@@ -64,7 +64,7 @@
 								<div class="d-flex align-items-center justify-content-between gap-2">
 									<DeviceTags :tags="loadpointTags(loadpoint)" usage="charge" />
 									<OcppReportButton
-										v-if="loadpoint.title"
+										v-if="loadpoint.title && !loadpointIsHeating(loadpoint)"
 										:loadpoint-title="loadpoint.title"
 										:rule="ocppReportRule(loadpoint.title)"
 										:connected="ocppReportConnected(loadpoint.title)"
@@ -1951,6 +1951,10 @@ export default defineComponent({
 			const meterTags = meter ? this.deviceTags("meter", meter) : {};
 			const tempSensorTags = tempSensor ? this.deviceTags("tempsensor", tempSensor) : {};
 			return { ...chargerTags, ...meterTags, ...tempSensorTags };
+		},
+		loadpointIsHeating(loadpoint: ConfigLoadpoint): boolean {
+			const { charger } = loadpoint;
+			return !!(charger && this.deviceTags("charger", charger)["heating"]?.value);
 		},
 		openModal,
 		loadpointError(loadpoint: ConfigLoadpoint): boolean {
