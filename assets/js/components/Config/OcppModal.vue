@@ -41,6 +41,18 @@
 							:forwardings="entry.forwardings"
 							@edit="editForwarding(entry.id, $event)"
 						/>
+						<OcppReportButton
+							v-if="
+								experimental &&
+								reportEnabled &&
+								entry.title &&
+								!stationHeating[entry.id]
+							"
+							:loadpoint-title="entry.title"
+							:rule="reportRule(entry.title)"
+							:connected="reportConnected(entry.title)"
+							:error="reportError(entry.title)"
+						/>
 					</li>
 				</ul>
 			</div>
@@ -54,7 +66,8 @@ import GenericModal from "../Helper/GenericModal.vue";
 import FormRow from "./FormRow.vue";
 import Markdown from "./Markdown.vue";
 import OcppStation from "./OcppStation.vue";
-import type { Ocpp, OcppForwarder } from "@/types/evcc";
+import OcppReportButton from "./OcppReportButton.vue";
+import type { Ocpp, OcppForwarder, OcppReportRule } from "@/types/evcc";
 import { openModal } from "@/configModal";
 import {
 	getOcppUrl,
@@ -62,6 +75,7 @@ import {
 	stationEntries,
 	type OcppStationEntry,
 } from "@/utils/ocpp";
+import store from "@/store";
 
 export default defineComponent({
 	name: "OcppModal",
@@ -70,6 +84,7 @@ export default defineComponent({
 		FormRow,
 		Markdown,
 		OcppStation,
+		OcppReportButton,
 	},
 	props: {
 		ocpp: {
@@ -84,6 +99,10 @@ export default defineComponent({
 			type: Object as PropType<Record<string, string>>,
 			default: () => ({}),
 		},
+		stationHeating: {
+			type: Object as PropType<Record<string, boolean>>,
+			default: () => ({}),
+		},
 	},
 	computed: {
 		ocppUrl(): string {
@@ -95,11 +114,28 @@ export default defineComponent({
 		entries(): OcppStationEntry[] {
 			return stationEntries(this.ocpp, this.forwarder, this.stationTitles);
 		},
+		experimental(): boolean {
+			return !!store.state?.experimental;
+		},
+		reportEnabled(): boolean {
+			return !!store.state?.ocppReportEnabled;
+		},
 	},
 	methods: {
 		// without an index a new forwarding is added
 		editForwarding(station: string, id?: number) {
 			openModal("ocppforwarder", { station, id });
+		},
+		reportRule(title: string): OcppReportRule | undefined {
+			return (store.state?.ocppreport?.config || []).find((r) => r.loadpointTitle === title);
+		},
+		reportError(title: string): string | undefined {
+			return (store.state?.ocppreport?.status || []).find((s) => s.loadpointTitle === title)
+				?.error;
+		},
+		reportConnected(title: string): boolean {
+			return !!(store.state?.ocppreport?.status || []).find((s) => s.loadpointTitle === title)
+				?.upstreamConnected;
 		},
 	},
 });
