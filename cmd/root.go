@@ -533,7 +533,7 @@ func runRoot(cmd *cobra.Command, args []string) {
 	valueChan <- util.Param{Key: keys.OptimizerSelfHosted, Val: core.OptimizerSelfHosted()}
 	valueChan <- util.Param{Key: keys.OptimizerAutomatic, Val: core.OptimizerAutomatic()}
 	valueChan <- util.Param{Key: keys.Mcp, Val: isMcp()}
-	valueChan <- util.Param{Key: keys.OcppReportEnabled, Val: isOcppReportEnabled()}
+	valueChan <- util.Param{Key: keys.OcppReportEnabled, Val: ocpp.ReportEnabledSetting()}
 
 	// run shutdown functions on stop
 	var once sync.Once
