@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/modbus"
 	gridx "github.com/grid-x/modbus"
@@ -29,6 +30,8 @@ type Modbus struct {
 	reg   modbus.Register
 	block modbus.Block
 	scale float64
+
+	notAvailable bool
 }
 
 func init() {
@@ -42,6 +45,7 @@ func NewModbusFromConfig(ctx context.Context, other map[string]any) (Plugin, err
 		Register        modbus.Register
 		Block           modbus.Block
 		Scale           float64
+		NotAvailable    bool // report the not-implemented sentinel of *nan encodings as missing instead of 0
 		ConnectDelay    time.Duration
 	}{
 		Scale: 1,
@@ -49,6 +53,10 @@ func NewModbusFromConfig(ctx context.Context, other map[string]any) (Plugin, err
 
 	if err := util.DecodeOther(other, &cc); err != nil {
 		return nil, err
+	}
+
+	if cc.NotAvailable && !cc.Register.HasNaN() {
+		return nil, errors.New("notavailable requires a *nan encoding")
 	}
 
 	modbus.Lock()
@@ -85,6 +93,8 @@ func NewModbusFromConfig(ctx context.Context, other map[string]any) (Plugin, err
 		reg:   cc.Register,
 		block: cc.Block,
 		scale: cc.Scale,
+
+		notAvailable: cc.NotAvailable,
 	}
 	return mb, nil
 }
@@ -151,8 +161,15 @@ func (m *Modbus) FloatGetter() (func() (f float64, err error), error) {
 			return 0, fmt.Errorf("read failed: %w", err)
 		}
 
-		return m.scale * decode(bytes), nil
+		return m.value(decode, bytes)
 	}, nil
+}
+
+func (m *Modbus) value(decode func([]byte) float64, b []byte) (float64, error) {
+	if m.notAvailable && m.reg.IsNaN(b) {
+		return 0, api.ErrNotAvailable
+	}
+	return m.scale * decode(b), nil
 }
 
 var _ IntGetter = (*Modbus)(nil)
