@@ -97,11 +97,9 @@ type Site struct {
 	batteryGridDischarge      bool     // allow battery discharge to grid (experimental)
 
 	// grid settings
-	gridExportLimit  float64   // static grid export power limit in W, 0 = disabled
-	gridPeakBaseline float64   // grid import peak target floor in W, 0 = disabled
-	gridPeak         gridPeak  // month's grid import peak
-	gridPeakTarget   float64   // grid import target from the month's peak in W, 0 = none
-	gridPowerUpdated time.Time // last grid meter reading
+	gridExportLimit  float64 // static grid export power limit in W, 0 = disabled
+	gridPeakBaseline float64 // grid import peak target floor in W, 0 = disabled
+	gridPeakTarget   float64 // grid import target from the month's peak in W, 0 = none
 
 	// forecast settings
 	solarAdjusted bool // adjust solar forecast to real production data
@@ -504,9 +502,6 @@ func (site *Site) restoreSettings() error {
 		if err := site.SetGridPeakBaseline(v); err != nil {
 			return err
 		}
-	}
-	if err := settings.Json(keys.GridPeak, &site.gridPeak); err != nil && !errors.Is(err, settings.ErrNotFound) {
-		site.log.WARN.Printf("grid peak: %v", err)
 	}
 	// restored after keys.BatteryGridDischarge above - a stored limit stays dormant
 	// while the opt-in is off
@@ -1071,7 +1066,6 @@ func (site *Site) updateGridMeter() error {
 
 		site.Lock()
 		site.gridPower = res
-		site.gridPowerUpdated = time.Now()
 		site.Unlock()
 
 		site.log.DEBUG.Printf("grid power: %.0fW", res)
@@ -1432,7 +1426,7 @@ func (site *Site) update(lp updater) {
 		site.updatePower(lp, state, totalChargePower, consumption, feedin)
 	}
 
-	site.updateGridPeak(time.Now())
+	site.updateGridPeak()
 
 	// re-evaluate against the updated loadpoint state
 	site.publishSuggestions()
@@ -1544,7 +1538,6 @@ func (site *Site) prepare() {
 	site.publish(keys.ResidualPower, site.GetResidualPower())
 	site.publish(keys.GridExportLimit, site.GetGridExportLimit())
 	site.publish(keys.GridPeakBaseline, site.GetGridPeakBaseline())
-	site.publishGridPeak(site.gridPeak.state(time.Now()))
 	site.publish(keys.ProfilePercentile, site.GetProfilePercentile())
 	site.publish(keys.OptimizerRiskProfile, site.GetOptimizerRiskProfile())
 	site.publish(keys.SmartCostAvailable, site.isDynamicTariff(api.TariffUsagePlanner))
