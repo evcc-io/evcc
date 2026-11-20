@@ -1386,6 +1386,9 @@ func (site *Site) update(lp updater) {
 	site.updateCircuits()
 	site.applyHemsLimits()
 
+	// before the loadpoint update, so the first cycle is limited already
+	site.updateGridPeak()
+
 	state, err := site.updateMeters()
 	if err != nil {
 		site.log.ERROR.Println(err)
@@ -1425,8 +1428,6 @@ func (site *Site) update(lp updater) {
 	if err == nil {
 		site.updatePower(lp, state, totalChargePower, consumption, feedin)
 	}
-
-	site.updateGridPeak()
 
 	// re-evaluate against the updated loadpoint state
 	site.publishSuggestions()
