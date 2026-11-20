@@ -31,6 +31,9 @@ countries:
     "PT",
     "GR",
     "BG",
+    "HU",
+    "SI",
+    "HR",
     "GB",
   ]
 params:
@@ -72,6 +75,9 @@ params:
         "PT",
         "GR",
         "BG",
+        "HU",
+        "SI",
+        "HR",
         "GB",
       ]
     help:
