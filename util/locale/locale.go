@@ -53,6 +53,9 @@ func Init() error {
 				Hems struct {
 					CSV map[string]string `json:"csv"`
 				} `json:"hems"`
+				Backup struct {
+					Error map[string]string `json:"error"`
+				} `json:"backup"`
 			} `json:"config"`
 		}
 
@@ -62,8 +65,9 @@ func Init() error {
 
 		var m []*i18n.Message
 		for prefix, msgs := range map[string]map[string]string{
-			"sessions.csv":    s.Sessions.CSV,
-			"config.hems.csv": s.Config.Hems.CSV,
+			"sessions.csv":        s.Sessions.CSV,
+			"config.hems.csv":     s.Config.Hems.CSV,
+			"config.backup.error": s.Config.Backup.Error,
 		} {
 			for k, v := range msgs {
 				m = append(m, &i18n.Message{

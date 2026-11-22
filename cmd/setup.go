@@ -20,6 +20,7 @@ import (
 	"github.com/eclipse/paho.golang/paho"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/globalconfig"
+	"github.com/evcc-io/evcc/backup"
 	"github.com/evcc-io/evcc/charger"
 	"github.com/evcc-io/evcc/charger/ocpp"
 	"github.com/evcc-io/evcc/cmd/demo"
@@ -773,6 +774,22 @@ func configureDatabase(conf globalconfig.DB) error {
 	}()
 
 	return nil
+}
+
+// configureBackup configures automatic database backups. Invalid configuration does not stop evcc,
+// the error is published as backup status instead.
+func configureBackup(conf *backup.Config, publish func(backup.Status)) (*backup.Service, error) {
+	if settings.Exists(keys.Backup) {
+		if err := settings.Json(keys.Backup, conf); err != nil {
+			return nil, err
+		}
+	}
+
+	if !conf.Configured() {
+		return nil, nil
+	}
+
+	return backup.New(*conf, publish)
 }
 
 // configureInflux configures influx database
