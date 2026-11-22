@@ -290,6 +290,8 @@ export interface State {
   mqtt?: MqttConfig;
   /** InfluxDB integration configuration. */
   influx?: InfluxConfig;
+  /** Automatic database backup configuration and status. */
+  backup?: Backup;
   /** Network configuration. */
   network?: Network;
   /** Home energy management system integration. */
@@ -394,6 +396,46 @@ export interface GenericConfigStatus extends ConfigStatus<unknown, unknown> {}
 
 /** Home energy management system integration. */
 export interface Hems extends ConfigStatus<HemsConfig, HemsStatus> {}
+
+/** Automatic database backup configuration and status. */
+export interface Backup extends ConfigStatus<BackupConfig, BackupStatus> {}
+
+/** Backup frequency. */
+export type BackupSchedule = "daily" | "weekly";
+
+/** Automatic database backup configuration. */
+export interface BackupConfig {
+  /** Backup frequency, empty if not configured. */
+  schedule: BackupSchedule | "";
+  /** Local time of day, HH:MM. */
+  time: string;
+  /** Day of week for weekly backups, 0 = Sunday. */
+  weekday?: number;
+  /** Number of backups to retain in the folder. */
+  keep: number;
+  /** Absolute path of the backup folder, empty if not configured. */
+  path: string;
+}
+
+/** Automatic database backup runtime status. */
+export interface BackupStatus {
+  /** A backup is currently being created. */
+  running: boolean;
+  /** Start time of the last successful backup. */
+  lastSuccess?: string;
+  /** File name of the last successful backup. */
+  lastFile?: string;
+  /** Error of the last failed backup, cleared on success. */
+  lastError?: string;
+  /** Time of the last failed backup. */
+  lastErrorTime?: string;
+  /** Classification of the last error, e.g. accessDenied. */
+  lastErrorCode?: string;
+  /** Next scheduled backup. */
+  next?: string;
+  /** The next backup is a retry of a failed backup. */
+  retry?: boolean;
+}
 
 export type YamlSource = "file" | "db" | undefined;
 
@@ -1182,6 +1224,7 @@ export enum MESSAGING_EVENTS {
   ASLEEP = "asleep",
   PLANOVERRUN = "planoverrun",
   SUGGESTION = "suggestion",
+  BACKUPFAILED = "backupfailed",
 }
 
 /** A configured notification message. */
