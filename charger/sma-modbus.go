@@ -80,6 +80,7 @@ const (
 	smaModbusRegRelease    = 41475 // ENUM32
 	smaModbusRegChargeLock = 41477 // ENUM32, access management: free charging mode or app/RFID release
 	smaModbusRegStpWhenFl  = 41485 // UINT32, disconnect after full charge
+	smaModbusRegUseMeter   = 41489 // ENUM32, operation with grid connection point meter
 	smaModbusRegWSptMax    = 41431 // INT32 W, active power setpoint upper bound
 	smaModbusRegWSptMin    = 41433 // INT32 W, active power setpoint lower bound
 	smaModbusRegTmsOutPrc  = 41525 // UINT32 0.01 s, active power control timeout
@@ -174,6 +175,11 @@ func NewSmaModbus(ctx context.Context, settings modbus.Settings) (api.Charger, e
 	// disconnecting after full charge ends the session on the charger side
 	if v, err := wb.readHolding32(smaModbusRegStpWhenFl); err == nil && v == smaModbusYes {
 		log.WARN.Println(`"Disconnect after full charge" must be set to "No"`)
+	}
+
+	// the charger's own surplus control must not compete with evcc
+	if v, err := wb.readHolding32(smaModbusRegUseMeter); err == nil && v == smaModbusYes {
+		log.WARN.Println(`"Operation with grid connection point meter" should be set to "No"`)
 	}
 
 	// setpoints fall back after the control timeout
@@ -669,6 +675,7 @@ func (wb *SmaModbus) Diagnose() {
 		{"Release", smaModbusRegRelease},
 		{"Charge lock", smaModbusRegChargeLock},
 		{"Disconnect after full charge", smaModbusRegStpWhenFl},
+		{"Grid connection point meter", smaModbusRegUseMeter},
 		{"Setpoint max", smaModbusRegWSptMax},
 		{"Setpoint min", smaModbusRegWSptMin},
 		{"Control TmsOutPrc", smaModbusRegTmsOutPrc},
