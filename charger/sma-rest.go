@@ -53,6 +53,7 @@ type SmaRest struct {
 	phases       int
 	current      float64
 	useSetpoint  bool // active power setpoint instead of WMaxIn and mode switching
+	maxAsym      float64
 	mu           sync.Mutex
 	setpoint     string // last written WSptMin and WSptMax
 	updated      time.Time
@@ -176,7 +177,13 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 	}
 
 	// the charger selects 1p below the threshold power, the legacy path never sets less than its 4500 W minimum
-	if maxPower := wb.maxPower(); wb.useSetpoint && maxPower > 0 && maxPower < sma.PhaseThreshold {
+	if v, err := wb.getParameter(sma.PCCWMaxAsym); err == nil {
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
+			wb.maxAsym = f
+		}
+	}
+
+	if maxPower := wb.maxPower(); wb.useSetpoint && maxPower > 0 && sma.Phases(maxPower, wb.maxAsym) == 1 {
 		wb.phases = 1
 	} else if wb.useSetpoint {
 		implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3p))
@@ -186,7 +193,7 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		if v, err := wb.getParameter(sma.SetpointWSptMin); err == nil {
 			if f, err := strconv.ParseFloat(v, 64); err == nil && f != 0 {
 				wb.power = math.Abs(f)
-				wb.phases = sma.Phases(wb.power)
+				wb.phases = sma.Phases(wb.power, wb.maxAsym)
 			}
 		}
 	}
@@ -433,6 +440,9 @@ func (wb *SmaRest) calcPower(current float64, phases int) float64 {
 			power = max(power, sma.MinPower3p)
 		} else {
 			power = min(power, sma.MaxPower1p)
+			if wb.maxAsym > 0 {
+				power = min(power, wb.maxAsym)
+			}
 		}
 
 		// the setpoint is limited by the configured maximum power
@@ -517,7 +527,7 @@ func (wb *SmaRest) getPhases() (int, error) {
 		return 0, nil
 	}
 
-	return sma.Phases(math.Abs(power)), nil
+	return sma.Phases(math.Abs(power), wb.maxAsym), nil
 }
 
 var _ api.MeterEnergy = (*SmaRest)(nil)

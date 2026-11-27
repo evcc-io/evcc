@@ -20,6 +20,7 @@ const (
 	ChrgUseEnergyMeter  = "Parameter.Chrg.UseEnergyMeter"
 	InverterWMaxIn      = "Parameter.Inverter.WMaxIn"
 	InverterTmsOutPrc   = "Parameter.Inverter.CtlComCfg.WCtlCom.TmsOutPrc"
+	PCCWMaxAsym         = "Parameter.PCC.WMaxAsym"
 	SetpointWSptMax     = "Setpoint.PlantControl.Inverter.WModCfg.WCtlComCfg.WSptMax"
 	SetpointWSptMin     = "Setpoint.PlantControl.Inverter.WModCfg.WCtlComCfg.WSptMin"
 )
@@ -31,9 +32,9 @@ const (
 	MaxPower1p     = 4300 // W
 )
 
-// Phases returns the phases the charger selects for the setpoint power
-func Phases(power float64) int {
-	if power >= PhaseThreshold {
+// Phases returns the phases the charger selects for the setpoint power, 1p cannot exceed the maximum unbalanced load (0 if unknown)
+func Phases(power, maxAsym float64) int {
+	if power >= PhaseThreshold || maxAsym > 0 && power > maxAsym {
 		return 3
 	}
 	return 1
