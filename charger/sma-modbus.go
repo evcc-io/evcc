@@ -95,11 +95,6 @@ const (
 
 	smaModbusNaN32 = 0x80000000
 
-	// the charger selects 3p from about 4350 W and 1p below without hysteresis, setpoints keep a margin
-	smaModbusPhaseThreshold = 4350 // W
-	smaModbusMinPower3p     = 4500 // W
-	smaModbusMaxPower1p     = 4300 // W
-
 	// setpoint refresh if the control timeout is unknown
 	smaModbusRefresh = 30 * time.Second
 )
@@ -154,11 +149,12 @@ func NewSmaModbus(ctx context.Context, settings modbus.Settings) (api.Charger, e
 	if v, err := wb.readHolding32(smaModbusRegMaxCurrent); err == nil {
 		wb.maxCurrent = smaModbusUint32(v) / 1e3
 	}
+	// power limits are reported as negative consumption values
 	if v, err := wb.readHolding32(smaModbusRegMinPower); err == nil {
-		wb.minPower = smaModbusInt32(v)
+		wb.minPower = math.Abs(smaModbusInt32(v))
 	}
 	if v, err := wb.readHolding32(smaModbusRegMaxPower); err == nil {
-		wb.maxPower = smaModbusInt32(v)
+		wb.maxPower = math.Abs(smaModbusInt32(v))
 	}
 	if v, err := wb.readHolding32(smaModbusRegMaxAsym); err == nil {
 		wb.maxAsym = smaModbusUint32(v)
@@ -392,60 +388,27 @@ func (wb *SmaModbus) calcPower(current float64, phases int) float64 {
 	// the charger derives the phase current from the setpoint and pauses below its minimum current
 	current = max(current, wb.minCurrent)
 
-	power := grid.CurrentToPower(current, phases) * wb.voltageFactor(phases)
+	power := grid.CurrentToPower(current, phases)
 
-	if phases > 1 {
-		power = max(power, smaModbusMinPower3p)
-	} else {
-		power = min(power, smaModbusMaxPower1p)
-		if wb.maxAsym > 0 {
-			power = min(power, wb.maxAsym)
-		}
+	// 1p cannot exceed the maximum unbalanced load
+	if phases == 1 && wb.maxAsym > 0 {
+		power = min(power, wb.maxAsym)
 	}
 
-	// limits are reported as negative consumption values
-	if minPower := math.Abs(wb.minPower); minPower > 0 {
-		power = max(power, minPower)
+	if wb.minPower > 0 {
+		power = max(power, wb.minPower)
 	}
-	if maxPower := math.Abs(wb.maxPower); maxPower > 0 {
-		power = min(power, maxPower)
+	if wb.maxPower > 0 {
+		power = min(power, wb.maxPower)
 	}
 
 	return power
 }
 
-// voltageFactor scales from nominal to measured voltage since the charger derives the phase current from the latter
-func (wb *SmaModbus) voltageFactor(phases int) float64 {
-	u1, u2, u3, err := wb.Voltages()
-	if err != nil {
-		return 1
-	}
-
-	us := []float64{u1}
-	if phases > 1 {
-		us = append(us, u2, u3)
-	}
-
-	// equal phase currents draw the sum of the phase voltages, hence the mean of the measured ones
-	var sum float64
-	var n int
-	for _, u := range us {
-		if u > 0 {
-			sum += u
-			n++
-		}
-	}
-	if n == 0 {
-		return 1
-	}
-
-	return sum / float64(n) / grid.Voltage
-}
-
-// phaseSwitching reports whether the charger reaches 3p, it selects 1p below the threshold power
+// phaseSwitching reports whether the maximum power reaches 3p at minimum current
 func (wb *SmaModbus) phaseSwitching() bool {
-	if maxPower := math.Abs(wb.maxPower); maxPower > 0 && wb.phasesFor(maxPower) == 1 {
-		wb.log.DEBUG.Printf("max power %.0fW below 3p threshold, charging 1p only", maxPower)
+	if wb.maxPower > 0 && !wb.reaches3p(wb.maxPower) {
+		wb.log.DEBUG.Printf("max power %.0fW below 3p minimum, charging 1p only", wb.maxPower)
 		return false
 	}
 
@@ -500,12 +463,31 @@ func (wb *SmaModbus) getPhases() (int, error) {
 	return wb.phasesFor(math.Abs(power)), nil
 }
 
-// phasesFor returns the phases the charger selects for the setpoint power, 1p cannot exceed the maximum unbalanced load
+// phasesFor returns the phases the charger selects for the setpoint power, the current phases if ambiguous
 func (wb *SmaModbus) phasesFor(power float64) int {
-	if power >= smaModbusPhaseThreshold || wb.maxAsym > 0 && power > wb.maxAsym {
+	min3p, max1p := wb.phasePowers()
+
+	switch {
+	// 3p cannot reach the power at minimum current, above the maximum unbalanced load the charger stays on 1p limited
+	case min3p > 0 && power < min3p:
+		return 1
+	// 1p cannot reach the power at maximum current nor the maximum unbalanced load
+	case max1p > 0 && power > max1p && (wb.maxAsym == 0 || power > wb.maxAsym):
 		return 3
+	default:
+		return wb.phases
 	}
-	return 1
+}
+
+// reaches3p reports whether the maximum power allows 3p charging
+func (wb *SmaModbus) reaches3p(maxPower float64) bool {
+	min3p, _ := wb.phasePowers()
+	return maxPower >= min3p
+}
+
+// phasePowers returns the 3p power at minimum current and the 1p power at maximum current, 0 if unknown
+func (wb *SmaModbus) phasePowers() (float64, float64) {
+	return grid.CurrentToPower(wb.minCurrent, 3), grid.CurrentToPower(wb.maxCurrent, 1)
 }
 
 var _ api.PowerLimiter = (*SmaModbus)(nil)
@@ -516,8 +498,7 @@ func (wb *SmaModbus) GetMinMaxPower() (float64, float64, error) {
 		return 0, 0, api.ErrNotAvailable
 	}
 
-	// limits are reported as negative consumption values
-	return math.Abs(wb.minPower), math.Abs(wb.maxPower), nil
+	return wb.minPower, wb.maxPower, nil
 }
 
 var _ api.Meter = (*SmaModbus)(nil)
