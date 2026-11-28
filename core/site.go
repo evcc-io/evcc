@@ -1409,6 +1409,10 @@ func (site *Site) updatePower(lp updater, state siteState, totalChargePower floa
 	res := site.sitePower(state, totalChargePower, flexiblePower)
 	state = res.state
 
+	// site power without the flexibility of the load point that triggered this update, so every
+	// caller publishes the same total
+	site.publish(keys.SitePower, res.power+flexiblePower)
+
 	// retain the estimates for the api getters and the green share
 	if site.gridMeter == nil || site.pvMeters == nil {
 		site.Lock()

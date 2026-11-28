@@ -110,6 +110,9 @@ components:
         homePower:
           description: Home consumption power in W.
           type: number
+        sitePower:
+          description: Site power in W without the flexibility of a single load point. Positive values mean consumption.
+          type: number
         residualPower:
           description: Configured grid operating point in W. Positive values maintain grid import.
           type: number
