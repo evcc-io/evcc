@@ -1,6 +1,7 @@
 package core
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -78,6 +79,72 @@ func TestEffectiveCurrentLimitsPhaseDependent(t *testing.T) {
 	// fixed 1p is limited by the 1p maximum
 	lp.phasesConfigured = 1
 	assert.InDelta(t, 4499, lp.EffectiveMaxPower(), 1e-6, "max power fixed 1p")
+}
+
+type gapPowerLimiter struct{}
+
+func (gapPowerLimiter) GetPhaseMinMaxPower(phases int) (float64, float64, error) {
+	if phases == 1 {
+		return 1380, 4499, nil
+	}
+	return 4500, 11000, nil
+}
+
+func TestEffectiveCurrentLimitsPhasePower(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	lp := NewLoadpoint(util.NewLogger("foo"), nil)
+	lp.maxCurrent = 32
+	lp.charger = struct {
+		*api.MockCharger
+		*api.MockPhaseSwitcher
+		gapPowerLimiter
+		millisCharger
+	}{
+		api.NewMockCharger(ctrl),
+		api.NewMockPhaseSwitcher(ctrl),
+		gapPowerLimiter{},
+		millisCharger{},
+	}
+
+	limits := lp.effectiveCurrentLimits()
+	assert.Equal(t, 6.0, limits.minCurrent(1), "min 1p")
+	assert.Equal(t, gapMax1p, limits.maxCurrent(1), "max 1p")
+	assert.Equal(t, gapMin3p, limits.minCurrent(3), "min 3p")
+	assert.Equal(t, gapMax3p, limits.maxCurrent(3), "max 3p")
+
+	assert.InDelta(t, 1380, lp.EffectiveMinPower(), 1e-6, "min power")
+	assert.InDelta(t, 11000, lp.EffectiveMaxPower(), 1e-6, "max power")
+}
+
+type invalidPhaseLimiter struct{}
+
+func (invalidPhaseLimiter) GetPhaseMinMaxCurrent(int) (float64, float64, error) {
+	return math.NaN(), math.Inf(1), nil
+}
+
+func (invalidPhaseLimiter) GetPhaseMinMaxPower(int) (float64, float64, error) {
+	return -1, math.NaN(), nil
+}
+
+// invalid per phase limits are unset
+func TestEffectiveCurrentLimitsPhaseInvalid(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	lp := NewLoadpoint(util.NewLogger("foo"), nil)
+	lp.charger = struct {
+		*api.MockCharger
+		*api.MockPhaseSwitcher
+		invalidPhaseLimiter
+		millisCharger
+	}{
+		api.NewMockCharger(ctrl),
+		api.NewMockPhaseSwitcher(ctrl),
+		invalidPhaseLimiter{},
+		millisCharger{},
+	}
+
+	assert.Equal(t, uniformCurrentLimits(6, 16), lp.effectiveCurrentLimits())
 }
 
 func TestEffectivePowerLimiterPhaseSwitching(t *testing.T) {

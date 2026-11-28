@@ -235,7 +235,8 @@ func (lp *Loadpoint) effectiveCurrentLimits() currentLimits {
 		}
 	}
 
-	phaseLimiter, hasPhaseLimiter := api.Cap[api.PhaseCurrentLimiter](lp.charger)
+	phaseCurrentLimiter, hasPhaseCurrentLimiter := api.Cap[api.PhaseCurrentLimiter](lp.charger)
+	phasePowerLimiter, hasPhasePowerLimiter := api.Cap[api.PhasePowerLimiter](lp.charger)
 
 	// coarse chargers truncate to full amps in setLimit, so round derived limits up to keep
 	// the enable gate reachable and a fixed power request (min == max) consistent (#31549)
@@ -251,24 +252,29 @@ func (lp *Loadpoint) effectiveCurrentLimits() currentLimits {
 		phases := i + 1
 		phaseMin, phaseMax := chargerMin, chargerMax
 
-		if hasPhaseLimiter {
-			if minCurrent, maxCurrent, err := phaseLimiter.GetPhaseMinMaxCurrent(phases); err == nil {
-				minCurrent, maxCurrent = validLimit(minCurrent), validLimit(maxCurrent)
-				if minCurrent > 0 {
-					phaseMin = max(phaseMin, derived(minCurrent))
-				}
-				if maxCurrent > 0 {
-					phaseMax = minPositive(phaseMax, derived(maxCurrent))
-				}
+		// combine further limits: the highest min and the lowest max win
+		combine := func(minCurrent, maxCurrent float64) {
+			if minCurrent > 0 {
+				phaseMin = max(phaseMin, derived(minCurrent))
+			}
+			if maxCurrent > 0 {
+				phaseMax = minPositive(phaseMax, derived(maxCurrent))
 			}
 		}
 
-		if minPower > 0 {
-			phaseMin = max(phaseMin, derived(grid.PowerToCurrent(minPower, phases)))
+		if hasPhaseCurrentLimiter {
+			if minCurrent, maxCurrent, err := phaseCurrentLimiter.GetPhaseMinMaxCurrent(phases); err == nil {
+				combine(validLimit(minCurrent), validLimit(maxCurrent))
+			}
 		}
-		if maxPower > 0 {
-			phaseMax = minPositive(phaseMax, derived(grid.PowerToCurrent(maxPower, phases)))
+
+		if hasPhasePowerLimiter {
+			if minP, maxP, err := phasePowerLimiter.GetPhaseMinMaxPower(phases); err == nil {
+				combine(grid.PowerToCurrent(validLimit(minP), phases), grid.PowerToCurrent(validLimit(maxP), phases))
+			}
 		}
+
+		combine(grid.PowerToCurrent(minPower, phases), grid.PowerToCurrent(maxPower, phases))
 
 		switch {
 		case max(vehicleMin, phaseMin) == 0:
