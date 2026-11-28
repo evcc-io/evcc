@@ -75,13 +75,15 @@ const (
 	smaModbusRegStatus      = 35463 // ENUM32
 
 	// holding registers
+	smaModbusRegOutPhs     = 40183 // UINT32, phase assignment
 	smaModbusRegMaxCurrent = 40480 // UINT32 0.001 A
+	smaModbusRegCtlComMss  = 41193 // UINT32, behaviour after the control timeout, 2507 fallback values, 2506 stop
 	smaModbusRegMinCurrent = 41473 // UINT32 0.1 A
 	smaModbusRegMode       = 41471 // ENUM32
 	smaModbusRegRelease    = 41475 // ENUM32
 	smaModbusRegChargeLock = 41477 // ENUM32, access management: free charging mode or app/RFID release
 	smaModbusRegStpWhenFl  = 41485 // UINT32, disconnect after full charge
-	smaModbusRegUseMeter   = 41489 // ENUM32, operation with grid connection point meter
+	smaModbusRegUseMeter   = 41489 // UINT32, operation with grid connection point meter
 	smaModbusRegWSptMax    = 41431 // INT32 W, active power setpoint upper bound
 	smaModbusRegWSptMin    = 41433 // INT32 W, active power setpoint lower bound
 	smaModbusRegTmsOutPrc  = 41525 // UINT32 0.01 s, active power control timeout
@@ -629,27 +631,30 @@ func (wb *SmaModbus) Diagnose() {
 		name string
 		reg  uint16
 	}{
-		{"Main model", smaModbusRegMainModel},
-		{"Model", smaModbusRegModel},
-		{"Vendor", smaModbusRegVendor},
-		{"Package revision", smaModbusRegPkgRev},
-		{"Status", smaModbusRegStatus},
-		{"Health", smaModbusRegHealth},
-		{"Event", smaModbusRegEvent},
-		{"Power limit source", smaModbusRegLimitSrc},
-		{"Rated max power", smaModbusRegMaxPowerRtg},
+		{"Parameter.Nameplate.MainModel", smaModbusRegMainModel},
+		{"Parameter.Nameplate.Model", smaModbusRegModel},
+		{"Parameter.Nameplate.Vendor", smaModbusRegVendor},
+		{"Parameter.Nameplate.PkgRev", smaModbusRegPkgRev},
+		{"Measurement.Operation.EVeh.ChaStt", smaModbusRegStatus},
+		{"Measurement.Operation.EVeh.Health", smaModbusRegHealth},
+		{"Measurement.Operation.Evt.Msg", smaModbusRegEvent},
+		{"Measurement.Operation.WMaxLimSrc", smaModbusRegLimitSrc},
 	} {
 		if v, err := wb.read32(r.reg, 1); err == nil {
 			fmt.Printf("\t%s:\t%d\n", r.name, v[0])
 		}
 	}
 
+	if v, err := wb.read32(smaModbusRegMaxPowerRtg, 1); err == nil {
+		fmt.Printf("\t%s:\t%d\n", "Parameter.Inverter.WMaxInRtg", int32(v[0]))
+	}
+
 	for _, r := range []struct {
 		name string
 		reg  uint16
 	}{
-		{"Serial", smaModbusRegSerial},
-		{"Software", smaModbusRegSwRev},
+		{"Parameter.Nameplate.ChrgCtrl.SerNumTxt", smaModbusRegSerial},
+		{"Parameter.Nameplate.ChrgCtrl.SwRevTxt", smaModbusRegSwRev},
 	} {
 		if s, err := wb.readString(r.reg, 16); err == nil {
 			fmt.Printf("\t%s:\t%s\n", r.name, s)
@@ -660,19 +665,21 @@ func (wb *SmaModbus) Diagnose() {
 		name string
 		reg  uint16
 	}{
-		{"Mode", smaModbusRegMode},
-		{"Release", smaModbusRegRelease},
-		{"Charge lock", smaModbusRegChargeLock},
-		{"Disconnect after full charge", smaModbusRegStpWhenFl},
-		{"Grid connection point meter", smaModbusRegUseMeter},
-		{"Setpoint max", smaModbusRegWSptMax},
-		{"Setpoint min", smaModbusRegWSptMin},
-		{"Control TmsOutPrc", smaModbusRegTmsOutPrc},
-		{"Max power", smaModbusRegMaxPower},
-		{"Min power", smaModbusRegMinPower},
-		{"Max unbalanced load", smaModbusRegMaxAsym},
-		{"Rated max current", smaModbusRegMaxCurrent},
-		{"Min current", smaModbusRegMinCurrent},
+		{"Parameter.Chrg.ActChaMod", smaModbusRegMode},
+		{"Parameter.Chrg.ChrgApv", smaModbusRegRelease},
+		{"Parameter.Chrg.ChrgLok", smaModbusRegChargeLock},
+		{"Parameter.Chrg.StpWhenFl", smaModbusRegStpWhenFl},
+		{"Parameter.Chrg.UseEnergyMeter", smaModbusRegUseMeter},
+		{"Setpoint.PlantControl.Inverter.WModCfg.WCtlComCfg.WSptMax", smaModbusRegWSptMax},
+		{"Setpoint.PlantControl.Inverter.WModCfg.WCtlComCfg.WSptMin", smaModbusRegWSptMin},
+		{"Parameter.Inverter.CtlComCfg.WCtlCom.TmsOutPrc", smaModbusRegTmsOutPrc},
+		{"Parameter.Inverter.CtlComCfg.WCtlCom.CtlComMssMod", smaModbusRegCtlComMss},
+		{"Parameter.Inverter.OutPhs", smaModbusRegOutPhs},
+		{"Parameter.Inverter.WMaxIn", smaModbusRegMaxPower},
+		{"Parameter.Inverter.WMinIn", smaModbusRegMinPower},
+		{"Parameter.PCC.WMaxAsym", smaModbusRegMaxAsym},
+		{"Parameter.Nameplate.ARtg", smaModbusRegMaxCurrent},
+		{"Parameter.Chrg.AMinCha", smaModbusRegMinCurrent},
 	} {
 		if b, err := wb.conn.ReadHoldingRegisters(r.reg, 2); err == nil {
 			fmt.Printf("\t%s:\t%d\n", r.name, int32(binary.BigEndian.Uint32(b)))
