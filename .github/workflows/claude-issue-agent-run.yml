@@ -276,7 +276,10 @@ jobs:
 
             0. COMPLETENESS: Do this BEFORE step 1 and 2 (investigating and
                commenting). The bug report form says incomplete issues are closed
-               without further comments. Apply that. A bug report is incomplete
+               without further comments. Apply that. Details the reporter added
+               later, by editing the issue or in comments, count as part of the
+               report: a previously closed issue reopened this way is judged on
+               all of it. A bug report is incomplete
                when key information the form asks for is missing or placeholder:
                - log details absent, a placeholder (`/`, `-`, `n/a`, `...`), or a
                  screenshot in place of log text; for device issues (charger,
@@ -306,8 +309,9 @@ jobs:
                To close, post the comment and close in one command:
                `gh issue close ${{ inputs.issue_number }} --reason "not planned" --comment "<text>"`
                The text names the missing items, links the reporting guide
-               (https://docs.evcc.io/en/report-a-problem/) and says the reporter
-               can edit the issue with the details and reopen it. Keep it short,
+               (https://docs.evcc.io/en/report-a-problem/) and says that adding
+               the details promptly, by editing the issue or replying here,
+               reopens it automatically. Keep it short,
                end with the footer from step 2.
                Then STOP: no investigation, no further comment, no label, no type,
                no PR.
