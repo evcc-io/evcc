@@ -77,6 +77,7 @@ const (
 
 	// measurements
 	ChargePower       = "chargePower"       // charge power
+	ChargePowerStatus = "chargePowerStatus" // charge power reading is current
 	ChargeCurrents    = "chargeCurrents"    // charge currents
 	ChargeVoltages    = "chargeVoltages"    // charge voltages
 	ChargedEnergy     = "chargedEnergy"     // charged energy

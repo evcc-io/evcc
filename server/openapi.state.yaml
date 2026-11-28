@@ -819,6 +819,9 @@ components:
         chargePower:
           description: Current charging power in W.
           type: number
+        chargePowerStatus:
+          description: Whether the charge power reading is current. Absent until the reading has been stale once, false while the meter does not answer.
+          type: boolean
         chargeRemainingDuration:
           description: Estimated remaining charging time in seconds.
           type: number

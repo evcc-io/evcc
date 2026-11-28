@@ -628,6 +628,8 @@ export interface Loadpoint {
   chargeDuration: number;
   /** Current charging power in W. */
   chargePower: number;
+  /** Whether the charge power reading is current. Absent until the reading has been stale once, false while the meter does not answer. */
+  chargePowerStatus?: boolean;
   /** Estimated remaining charging time in seconds. */
   chargeRemainingDuration?: number;
   /** Estimated remaining energy in Wh. */
