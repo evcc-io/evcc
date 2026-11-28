@@ -13,35 +13,45 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-// TestBatterySocRetainOnReadError guards that a failed soc read keeps the last
-// known soc instead of reporting the pack as empty (discussion #26560).
+// TestBatterySocRetainOnReadError guards that a failed SoC read keeps the last
+// known SoC instead of reporting the pack as empty (discussion #26560).
 func TestBatterySocRetainOnReadError(t *testing.T) {
-	for _, readErr := range []error{errors.New("read failed"), api.ErrNotAvailable} {
-		ctrl := gomock.NewController(t)
+	tc := []struct {
+		name string
+		err  error
+	}{
+		{"read error", errors.New("read failed")},
+		{"not available", api.ErrNotAvailable},
+	}
 
-		meter := api.NewMockMeter(ctrl)
-		meter.EXPECT().CurrentPower().Return(0.0, nil).AnyTimes()
+	for _, tc := range tc {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
 
-		battery := api.NewMockBattery(ctrl)
-		battery.EXPECT().Soc().Return(0.0, readErr).AnyTimes()
+			meter := api.NewMockMeter(ctrl)
+			meter.EXPECT().CurrentPower().Return(0.0, nil).AnyTimes()
 
-		var bat api.Meter = &struct {
-			api.Meter
-			api.Battery
-		}{
-			Meter:   meter,
-			Battery: battery,
-		}
+			battery := api.NewMockBattery(ctrl)
+			battery.EXPECT().Soc().Return(0.0, tc.err).Times(1)
 
-		site := &Site{
-			log:           util.NewLogger("foo"),
-			batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, bat)},
-		}
-		site.battery.Soc = 84
+			var bat api.Meter = &struct {
+				api.Meter
+				api.Battery
+			}{
+				Meter:   meter,
+				Battery: battery,
+			}
 
-		site.updateBatteryMeters()
+			site := &Site{
+				log:           util.NewLogger("foo"),
+				batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, bat)},
+			}
+			site.battery.Soc = 84
 
-		assert.Equal(t, 84.0, site.battery.Soc, "soc retained on %v", readErr)
+			site.updateBatteryMeters()
+
+			assert.Equal(t, 84.0, site.battery.Soc, "SoC retained on %v", tc.err)
+		})
 	}
 }
 
