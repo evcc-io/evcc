@@ -190,13 +190,24 @@ render: |
               type: writemultiple
               encoding: uint32
     default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-        type: writemultiple
-        encoding: uint32
-      scale: {{ divf .maxacpower 100 }} # % to W
+      source: sequence
+      set:
+        - source: const
+          value: 1 # Remote Communication
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 60301 # Energy Storage Communication Control Mode
+              type: writemultiple
+              decode: uint16
+        - source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+            type: writemultiple
+            encoding: uint32
+          scale: {{ divf .maxacpower 100 }} # % to W
   curtailed: # the power limit is expressed as percent of nominal AC power
     source: go
     in:
@@ -300,21 +311,23 @@ render: |
           source: sequence
           set:
             - source: const
-              value: 0 # Local: energy storage operates according to the locally set 'Self-consumption' or 'TOU' mode
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60301 # Energy Storage Communication Control Mode
-                  type: writemultiple
-                  decode: uint16
-            - source: const
               value: 2 # Exit forced charging/discharging (normal mode)
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
                 register:
                   address: 60310 # Energy Storage Forced Charging/Discharging
+                  type: writemultiple
+                  decode: uint16
+            - source: sleep
+              duration: 1s
+            - source: const
+              value: 1 # Remote Communication
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60301 # Energy Storage Communication Control Mode
                   type: writemultiple
                   decode: uint16
             {{- if eq .firmware ">=01.01.00.28.15" }}
@@ -566,15 +579,26 @@ render: |
       source: convert
       convert: bool2int
       set:
-        source: const
-        value: 0 # Set grid import limit to 0W
+        source: sequence
         set:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 60326 # Grid Maximum Import Power (kW * 1000)
-            type: writemultiple
-            encoding: uint32
+          - source: const
+            value: 1 # Remote Communication
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 60301 # Energy Storage Communication Control Mode
+                type: writemultiple
+                decode: uint16
+          - source: const
+            value: 0 # Set grid import limit to 0W
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 60326 # Grid Maximum Import Power (kW * 1000)
+                type: writemultiple
+                encoding: uint32
     else:
       source: convert
       convert: bool2int
