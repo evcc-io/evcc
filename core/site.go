@@ -679,11 +679,10 @@ func (site *Site) collectMeters(key string, meters []config.Device[api.Meter]) [
 		// power
 		var b bytes.Buffer
 		power, err := backoff.RetryWithData(meter.CurrentPower, modbus.Backoff())
-		mm[i].PowerFailed = err != nil
 		if err == nil {
 			mm[i].Power = power
 			site.log.DEBUG.Printf("%s %d power: %.0fW", key, i+1, power)
-		} else if !errors.Is(err, api.ErrNotAvailable) {
+		} else if mm[i].SetPowerFailed(); !errors.Is(err, api.ErrNotAvailable) {
 			if b.Len() > 0 {
 				site.log.ERROR.Println("\n" + b.String())
 			}
@@ -968,7 +967,7 @@ func weightedSumOfSocs(mm []types.Measurement) float64 {
 
 // sampledPower returns the measured power for metrics, NaN if the read failed.
 func sampledPower(m types.Measurement) float64 {
-	if m.PowerFailed {
+	if m.PowerFailed() {
 		return math.NaN()
 	}
 	return m.Power

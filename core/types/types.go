@@ -12,7 +12,6 @@ type Measurement struct {
 	Title         string      `json:"title,omitempty"`
 	Icon          string      `json:"icon,omitempty"`
 	Power         float64     `json:"power"`
-	PowerFailed   bool        `json:"-"` // power read failed, Power is a placeholder
 	Energy        *float64    `json:"energy,omitempty"`
 	ReturnEnergy  *float64    `json:"returnEnergy,omitempty"`
 	Powers        []float64   `json:"powers,omitempty"`
@@ -25,6 +24,18 @@ type Measurement struct {
 	Controllable  *bool       `json:"controllable,omitempty"`
 	Modes         []string    `json:"modes,omitempty"`
 	Suggestion    *Suggestion `json:"suggestion,omitempty"`
+
+	powerFailed bool // unexported, so neither JSON nor MQTT publish it
+}
+
+// SetPowerFailed marks Power as a placeholder for a failed read.
+func (m *Measurement) SetPowerFailed() {
+	m.powerFailed = true
+}
+
+// PowerFailed reports whether the power read failed.
+func (m Measurement) PowerFailed() bool {
+	return m.powerFailed
 }
 
 // Suggestion is the optimizer's advisory action for the current slot
