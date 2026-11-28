@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/util/grid"
 )
 
 // Channel ids as used by the REST and SEMP parameter interfaces
@@ -13,6 +14,8 @@ const (
 	OperationEVehChaStt = "Measurement.Operation.EVeh.ChaStt"
 	ChaSessWhIn         = "Measurement.ChaSess.WhIn"
 	ChrgActChaMod       = "Parameter.Chrg.ActChaMod"
+	ChrgAMinCha         = "Parameter.Chrg.AMinCha"
+	NameplateARtg       = "Parameter.Nameplate.ARtg"
 	ChrgChrgApv         = "Parameter.Chrg.ChrgApv"
 	ChrgChrgLok         = "Parameter.Chrg.ChrgLok"
 	ChrgMinSwTm         = "Parameter.Chrg.MinSwTm"
@@ -25,19 +28,31 @@ const (
 	SetpointWSptMin     = "Setpoint.PlantControl.Inverter.WModCfg.WCtlComCfg.WSptMin"
 )
 
-// The charger selects 3p from about 4350 W setpoint power and 1p below without hysteresis, setpoints keep a margin
-const (
-	PhaseThreshold = 4350 // W
-	MinPower3p     = 4500 // W
-	MaxPower1p     = 4300 // W
-)
+// PhasePowers returns the 3p power at minimum current and the 1p power at maximum current, 0 if unknown
+func PhasePowers(minCurrent, maxCurrent float64) (float64, float64) {
+	return grid.CurrentToPower(minCurrent, 3), grid.CurrentToPower(maxCurrent, 1)
+}
 
-// Phases returns the phases the charger selects for the setpoint power, 1p cannot exceed the maximum unbalanced load (0 if unknown)
-func Phases(power, maxAsym float64) int {
-	if power >= PhaseThreshold || maxAsym > 0 && power > maxAsym {
+// Phases returns the phases the charger selects for the setpoint power, the current phases if ambiguous.
+// Fixed only where the other is impossible. Above the maximum unbalanced load (0 if unknown) but below
+// the 3p power at minimum current the charger stays on 1p limited.
+func Phases(power, minCurrent, maxCurrent, maxAsym float64, phases int) int {
+	min3p, max1p := PhasePowers(minCurrent, maxCurrent)
+
+	switch {
+	case min3p > 0 && power < min3p:
+		return 1
+	case max1p > 0 && power > max1p && (maxAsym == 0 || power > maxAsym):
 		return 3
+	default:
+		return phases
 	}
-	return 1
+}
+
+// Reaches3p reports whether the maximum power reaches 3p at minimum current
+func Reaches3p(maxPower, minCurrent float64) bool {
+	min3p, _ := PhasePowers(minCurrent, 0)
+	return maxPower >= min3p
 }
 
 // Code is an SMA enum value
