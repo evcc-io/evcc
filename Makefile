@@ -47,17 +47,13 @@ clean::
 install::
 	go install tool
 
-# Vite+ is a devDependency (package.json pins vite-plus), so `npm ci` is enough:
-# prefer the repo's own binary and fall back to a global install.
+# prefer the repo-local vp (devDependency), fall back to a global install
 VP ?= $(if $(wildcard node_modules/.bin/vp),node_modules/.bin/vp,vp)
 
 # verify vp is Vite+ before running ui tasks
 check-vp::
-	@$(VP) --version 2>/dev/null | grep -q '^vp v' || { \
-		echo "vp not found, or not Vite+." >&2; \
-		echo "  run 'npm ci' first - it installs the vite-plus version pinned in package-lock.json;" >&2; \
-		echo "  alternatively install it globally: https://viteplus.dev/guide/#install-vp" >&2; \
-		exit 1; }
+	@command -v $(VP) >/dev/null || { echo "vp not found, run 'npm ci' or see https://viteplus.dev/guide/#install-vp" >&2; exit 1; }
+	@$(VP) --version 2>/dev/null | grep -q '^vp v' || { echo "$(VP) is not Vite+, run 'npm ci' or see https://viteplus.dev/guide/#install-vp" >&2; exit 1; }
 
 install-ui:: check-vp
 	$(VP) install
