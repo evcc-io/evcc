@@ -200,12 +200,14 @@ func (lp *Loadpoint) effectiveMinCurrent() float64 {
 	// W; convert to per-phase current so the PV enable gate covers it
 	if c, ok := api.Cap[api.PowerLimiter](lp.charger); ok {
 		if res, _, err := c.GetMinMaxPower(); err == nil && res > 0 {
-			chargerMin = grid.PowerToCurrent(res, lp.minActivePhases())
+			powerMin := grid.PowerToCurrent(res, lp.minActivePhases())
 			// coarse chargers truncate to full amps in setLimit, so round the
 			// demand up to keep the enable gate reachable (#31549)
 			if lp.coarseCurrent() {
-				chargerMin = math.Ceil(chargerMin)
+				powerMin = math.Ceil(powerMin)
 			}
+			// a lower power demand must not undercut the charger's min current
+			chargerMin = max(chargerMin, powerMin)
 		}
 	}
 

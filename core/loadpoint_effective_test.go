@@ -132,6 +132,39 @@ func TestEffectivePowerLimiter(t *testing.T) {
 	assert.Equal(t, 12.0, lp.effectiveMaxCurrent(), "max")
 }
 
+// a power derived min current must not undercut a higher charger min current
+func TestEffectiveMinCurrentCombinesLimiters(t *testing.T) {
+	for _, tc := range []struct {
+		currentMin, powerMin, expected float64
+	}{
+		{8, 6, 8},
+		{6, 10, 10},
+	} {
+		ctrl := gomock.NewController(t)
+
+		lp := NewLoadpoint(util.NewLogger("foo"), nil)
+		phases := float64(lp.minActivePhases())
+
+		currentLimiter := api.NewMockCurrentLimiter(ctrl)
+		currentLimiter.EXPECT().GetMinMaxCurrent().Return(tc.currentMin, 32.0, nil).AnyTimes()
+
+		powerLimiter := api.NewMockPowerLimiter(ctrl)
+		powerLimiter.EXPECT().GetMinMaxPower().Return(230*phases*tc.powerMin, 0.0, nil).AnyTimes()
+
+		lp.charger = struct {
+			api.Charger
+			api.CurrentLimiter
+			api.PowerLimiter
+		}{
+			Charger:        api.NewMockCharger(ctrl),
+			CurrentLimiter: currentLimiter,
+			PowerLimiter:   powerLimiter,
+		}
+
+		assert.Equal(t, tc.expected, lp.effectiveMinCurrent(), "%+v", tc)
+	}
+}
+
 // coarse power-limited charger with fixed request must not yield min > max (#31549)
 func TestEffectivePowerLimiterCoarse(t *testing.T) {
 	ctrl := gomock.NewController(t)
