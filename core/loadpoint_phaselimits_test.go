@@ -18,7 +18,7 @@ import (
 
 // charger selecting 3p from 4500 W on, with a 11 kW maximum
 var (
-	gapMax1p = 4499.0 / grid.Voltage
+	gapMax1p = 4349.0 / grid.Voltage
 	gapMin3p = 4500.0 / (3 * grid.Voltage)
 	gapMax3p = 11000.0 / (3 * grid.Voltage)
 )
@@ -78,14 +78,14 @@ func TestEffectiveCurrentLimitsPhaseDependent(t *testing.T) {
 
 	// fixed 1p is limited by the 1p maximum
 	lp.phasesConfigured = 1
-	assert.InDelta(t, 4499, lp.EffectiveMaxPower(), 1e-6, "max power fixed 1p")
+	assert.InDelta(t, 4349, lp.EffectiveMaxPower(), 1e-6, "max power fixed 1p")
 }
 
 type gapPowerLimiter struct{}
 
 func (gapPowerLimiter) GetPhaseMinMaxPower(phases int) (float64, float64, error) {
 	if phases == 1 {
-		return 1380, 4499, nil
+		return 1380, 4349, nil
 	}
 	return 4500, 11000, nil
 }
@@ -218,7 +218,8 @@ func TestPvScalePhasesPhaseDependentLimits(t *testing.T) {
 	}{
 		{"3p, below 3p min", 3, 4400, 100, 1, 1},
 		{"3p, above 3p min", 3, 4600, 0, 0, 3},
-		{"1p, below 1p max", 1, 4300, -100, 0, 1},
+		{"1p, below 1p max", 1, 4200, -100, 0, 1},
+		{"1p, above 1p max, below 3p min", 1, 4300, -100, 0, 1},
 		{"1p, above 1p max and 3p min", 1, 4400, -200, 3, 3},
 	} {
 		t.Run(tc.desc, func(t *testing.T) {
