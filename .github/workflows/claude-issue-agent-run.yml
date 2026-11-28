@@ -99,6 +99,8 @@ jobs:
       # logs, configs, CSVs, PDFs and screenshots for it; anything else,
       # archives included, is dropped
       - name: Fetch attachments
+        # missing attachments must not keep the agent from running
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE: ${{ inputs.issue_number }}
@@ -111,7 +113,7 @@ jobs:
           { grep -oE 'https://github\.com/user-attachments/(files|assets)/[A-Za-z0-9._/%-]+' "$text" || true; } \
             | sort -u | head -15 \
             | while read -r url; do
-                name=$(echo "${url#https://github.com/user-attachments/}" | tr -c 'A-Za-z0-9._-\n' '_')
+                name=$(echo "${url#https://github.com/user-attachments/}" | tr -c 'A-Za-z0-9._\n-' '_')
                 curl -sSfL --max-time 60 --max-filesize 20M -o "$name" "$url" || { rm -f "$name"; continue; }
                 case $(file -b --mime-type "$name") in
                   # logs, configs and csv are detected as text/*
