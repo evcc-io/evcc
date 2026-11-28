@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"math"
 	"time"
 
 	"github.com/evcc-io/evcc/db"
@@ -162,7 +163,15 @@ func (c *Collector) advanceSlot(now time.Time) error {
 	return fill(c.entity, persisted)
 }
 
-func (c *Collector) persist(recovered bool) error {
+func (c *Collector) persist(recovered bool) (err error) {
+	// the slot is retried on error, so it must not move the carry twice
+	energySmoother, returnEnergySmoother := c.energySmoother, c.returnEnergySmoother
+	defer func() {
+		if err != nil {
+			c.energySmoother, c.returnEnergySmoother = energySmoother, returnEnergySmoother
+		}
+	}()
+
 	energy, returnEnergy := c.slotEnergy(recovered)
 	if err := persist(c.entity, c.started, energy, returnEnergy, c.accu.SocTemp, recovered); err != nil {
 		return err
@@ -179,7 +188,8 @@ func (c *Collector) persist(recovered bool) error {
 }
 
 // slotEnergy checks the metered energy of the completed slot against its sampled power.
-// Power integrated directions are consistent by construction and only release a leftover carry.
+// Power integrated directions are consistent by construction and only release a leftover carry,
+// as do meter deltas reaching back before the slot's power samples (restart, failed reads).
 func (c *Collector) slotEnergy(recovered bool) (float64, float64) {
 	a := c.accu
 	energy, returnEnergy := a.Energy, a.ReturnEnergy
@@ -192,12 +202,12 @@ func (c *Collector) slotEnergy(recovered bool) (float64, float64) {
 	h := tariff.SlotDuration.Hours() / 1e3 // kWh per W
 	name := c.entity.Group + " " + c.entity.Name
 
-	if a.energyMeter.last != nil {
+	if a.energyMeter.last != nil && !a.energyGap {
 		energy = c.energySmoother.apply(name+" energy", energy, a.powerEnergy, max(0, a.power.min)*h, max(0, a.power.max)*h)
 	} else {
 		energy = c.energySmoother.flush(energy)
 	}
-	if a.returnEnergyMeter.last != nil {
+	if a.returnEnergyMeter.last != nil && !a.returnEnergyGap {
 		returnEnergy = c.returnEnergySmoother.apply(name+" return energy", returnEnergy, a.powerReturnEnergy, max(0, -a.power.max)*h, max(0, -a.power.min)*h)
 	} else {
 		returnEnergy = c.returnEnergySmoother.flush(returnEnergy)
@@ -303,6 +313,11 @@ func (c *Collector) SetReturnEnergyMeterTotal(v float64) error {
 func (c *Collector) AddEnergy(energyTotal, returnEnergyTotal *float64, power float64) error {
 	return c.process(func() {
 		c.accu.setPower(power)
+
+		// a failed power read is not sampled, but integrates as zero as before
+		if math.IsNaN(power) {
+			power = 0
+		}
 
 		// a direction that ever reported a total is metered, so a nil read is a
 		// transient failure rather than a power-only meter

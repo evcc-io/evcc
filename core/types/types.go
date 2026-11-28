@@ -12,6 +12,7 @@ type Measurement struct {
 	Title         string      `json:"title,omitempty"`
 	Icon          string      `json:"icon,omitempty"`
 	Power         float64     `json:"power"`
+	PowerFailed   bool        `json:"-"` // power read failed, Power is a placeholder
 	Energy        *float64    `json:"energy,omitempty"`
 	ReturnEnergy  *float64    `json:"returnEnergy,omitempty"`
 	Powers        []float64   `json:"powers,omitempty"`

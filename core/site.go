@@ -679,6 +679,7 @@ func (site *Site) collectMeters(key string, meters []config.Device[api.Meter]) [
 		// power
 		var b bytes.Buffer
 		power, err := backoff.RetryWithData(meter.CurrentPower, modbus.Backoff())
+		mm[i].PowerFailed = err != nil
 		if err == nil {
 			mm[i].Power = power
 			site.log.DEBUG.Printf("%s %d power: %.0fW", key, i+1, power)
@@ -779,7 +780,7 @@ func (site *Site) updatePvMeters() {
 	// persist per-meter PV energy slots (used for history and forecast scaling)
 	for i, dev := range site.pvMeters {
 		c := site.collectors[dev.Config().Name]
-		if err := c.AddEnergy(mm[i].Energy, mm[i].ReturnEnergy, mm[i].Power); err != nil {
+		if err := c.AddEnergy(mm[i].Energy, mm[i].ReturnEnergy, sampledPower(mm[i])); err != nil {
 			site.log.ERROR.Printf("persist pv %d energy: %v", i+1, err)
 		}
 	}
@@ -923,7 +924,7 @@ func (site *Site) updateBatteryMeters() {
 		if !ok {
 			continue
 		}
-		if err := c.AddEnergy(mm[i].ReturnEnergy, mm[i].Energy, -mm[i].Power); err != nil {
+		if err := c.AddEnergy(mm[i].ReturnEnergy, mm[i].Energy, -sampledPower(mm[i])); err != nil {
 			site.log.ERROR.Printf("persist battery %d energy: %v", i+1, err)
 		}
 		if mm[i].Soc != nil {
@@ -965,6 +966,14 @@ func weightedSumOfSocs(mm []types.Measurement) float64 {
 	})
 }
 
+// sampledPower returns the measured power for metrics, NaN if the read failed.
+func sampledPower(m types.Measurement) float64 {
+	if m.PowerFailed {
+		return math.NaN()
+	}
+	return m.Power
+}
+
 // addMeterEnergy persists per-meter energy (positive power = import).
 func (site *Site) addMeterEnergy(meters []config.Device[api.Meter], mm []types.Measurement) {
 	for i, dev := range meters {
@@ -973,7 +982,7 @@ func (site *Site) addMeterEnergy(meters []config.Device[api.Meter], mm []types.M
 		if !ok {
 			continue
 		}
-		if err := c.AddEnergy(mm[i].Energy, mm[i].ReturnEnergy, mm[i].Power); err != nil {
+		if err := c.AddEnergy(mm[i].Energy, mm[i].ReturnEnergy, sampledPower(mm[i])); err != nil {
 			site.log.ERROR.Printf("persist meter %s energy: %v", ref, err)
 		}
 	}

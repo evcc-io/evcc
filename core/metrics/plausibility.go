@@ -34,11 +34,12 @@ type smoother struct {
 	carry float64 // kWh metered but not yet stored, negative when stored ahead
 }
 
-// flush returns v together with the outstanding carry.
+// flush returns v together with the outstanding carry. Energy stored ahead that
+// v cannot repay stays as carry for a later meter step.
 func (s *smoother) flush(v float64) float64 {
-	v = max(0, v+s.carry)
-	s.carry = 0
-	return v
+	v += s.carry
+	s.carry = min(0, v)
+	return max(0, v)
 }
 
 // apply returns the slot energy to store for the metered delta. lo and hi are the

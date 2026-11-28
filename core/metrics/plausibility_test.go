@@ -67,3 +67,55 @@ func TestCollectorSmoothsCoarseMeter(t *testing.T) {
 	// the metered total survives the smoothing
 	assert.InDelta(t, 3.0, sum+col.energySmoother.carry, 1e-9)
 }
+
+func TestSmootherFlushKeepsDebt(t *testing.T) {
+	s := smoother{carry: -1}
+	assert.Equal(t, 0.0, s.flush(0.3))
+	assert.InDelta(t, -0.7, s.carry, 1e-9)
+	assert.InDelta(t, 0.3, s.flush(1), 1e-9)
+	assert.Equal(t, 0.0, s.carry)
+}
+
+func TestAccumulatorGap(t *testing.T) {
+	clock := clock.NewMock()
+
+	t.Run("restored reading", func(t *testing.T) {
+		a := NewAccumulator(WithClock(clock))
+		a.Restore(AccumulatorState{EnergyMeter: new(10.0)})
+		a.setPower(2000)
+		a.SetEnergyMeterTotal(16)
+		assert.True(t, a.energyGap)
+	})
+
+	t.Run("failed reads", func(t *testing.T) {
+		a := NewAccumulator(WithClock(clock))
+		a.setPower(2000)
+		a.SetEnergyMeterTotal(10)
+		clock.Add(time.Hour)
+		a.setPower(2000)
+		a.resetSlot()
+
+		clock.Add(time.Minute)
+		a.setPower(2000)
+		a.SetEnergyMeterTotal(12)
+		assert.True(t, a.energyGap)
+	})
+
+	t.Run("continuous reads", func(t *testing.T) {
+		a := NewAccumulator(WithClock(clock))
+		a.setPower(2000)
+		a.SetEnergyMeterTotal(10)
+		a.resetSlot()
+
+		clock.Add(time.Minute)
+		a.setPower(2000)
+		a.SetEnergyMeterTotal(11)
+		assert.False(t, a.energyGap)
+	})
+
+	t.Run("failed power is not sampled", func(t *testing.T) {
+		a := NewAccumulator(WithClock(clock))
+		a.setPower(math.NaN())
+		assert.False(t, a.power.valid)
+	})
+}
