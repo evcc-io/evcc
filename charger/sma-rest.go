@@ -137,7 +137,7 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 	}
 
 	// get version
-	pkgRev, err := wb.getParameter("Parameter.Nameplate.PkgRev")
+	pkgRev, err := wb.getParameter(sma.NameplatePkgRev)
 	if err != nil {
 		return nil, err
 	}
@@ -689,5 +689,53 @@ func value(id, value string) smarest.Value {
 		Timestamp: time.Now().UTC().Format(smarest.TimestampFormat),
 		ChannelId: id,
 		Value:     value,
+	}
+}
+
+var _ api.Diagnosis = (*SmaRest)(nil)
+
+// Diagnose implements the api.Diagnosis interface
+func (wb *SmaRest) Diagnose() {
+	fmt.Printf("\tSetpoint control:\t%t\n", wb.useSetpoint)
+
+	if v, err := wb.getMeasurement(sma.OperationEVehChaStt); err == nil {
+		fmt.Printf("\t%s:\t%.0f\n", sma.OperationEVehChaStt, v)
+	}
+
+	for _, id := range []string{
+		sma.NameplateModelStr,
+		sma.NameplatePkgRev,
+		sma.NameplateARtg,
+		sma.ChrgActChaMod,
+		sma.ChrgChrgApv,
+		sma.ChrgChrgLok,
+		sma.ChrgStpWhenFl,
+		sma.ChrgUseEnergyMeter,
+		sma.ChrgMinSwTm,
+		sma.ChrgAMinCha,
+		sma.InverterWMaxIn,
+		sma.InverterOutPhs,
+		sma.PCCWMaxAsym,
+		sma.InverterTmsOutPrc,
+		sma.InverterCtlComMssMod,
+		sma.SetpointWSptMax,
+		sma.SetpointWSptMin,
+	} {
+		p, err := wb.parameter(id)
+		if err != nil {
+			continue
+		}
+
+		fmt.Printf("\t%s:\t%s", id, p.Value)
+		if len(p.PossibleValues) > 0 {
+			fmt.Printf(" %v", p.PossibleValues)
+		}
+		if p.Min != nil && p.Max != nil {
+			fmt.Printf(" [%g, %g]", *p.Min, *p.Max)
+		}
+		if !p.Editable {
+			fmt.Print(" (read only)")
+		}
+		fmt.Println()
 	}
 }
