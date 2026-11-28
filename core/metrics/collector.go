@@ -29,6 +29,8 @@ type Collector struct {
 	restored   bool      // meter readings seeded from db
 	lastSlot   time.Time // last persisted slot at restore, for contiguity check
 	statsCache EnergyStats
+
+	energySmoother, returnEnergySmoother smoother
 }
 
 func NewCollector(group, name, title string, opt ...func(*Accumulator)) (*Collector, error) {
@@ -152,9 +154,7 @@ func (c *Collector) advanceSlot(now time.Time) error {
 		return nil
 	}
 
-	c.accu.Energy = 0
-	c.accu.ReturnEnergy = 0
-	c.accu.SocTemp = nil
+	c.accu.resetSlot()
 
 	if persisted.IsZero() {
 		return nil
@@ -163,7 +163,8 @@ func (c *Collector) advanceSlot(now time.Time) error {
 }
 
 func (c *Collector) persist(recovered bool) error {
-	if err := persist(c.entity, c.started, c.accu.Energy, c.accu.ReturnEnergy, c.accu.SocTemp, recovered); err != nil {
+	energy, returnEnergy := c.slotEnergy(recovered)
+	if err := persist(c.entity, c.started, energy, returnEnergy, c.accu.SocTemp, recovered); err != nil {
 		return err
 	}
 
@@ -175,6 +176,34 @@ func (c *Collector) persist(recovered bool) error {
 		"energy_meter":        s.EnergyMeter,
 		"return_energy_meter": s.ReturnEnergyMeter,
 	}).Error
+}
+
+// slotEnergy checks the metered energy of the completed slot against its sampled power.
+// Power integrated directions are consistent by construction and only release a leftover carry.
+func (c *Collector) slotEnergy(recovered bool) (float64, float64) {
+	a := c.accu
+	energy, returnEnergy := a.Energy, a.ReturnEnergy
+
+	// downtime energy has no matching power samples
+	if recovered || !a.power.valid {
+		return c.energySmoother.flush(energy), c.returnEnergySmoother.flush(returnEnergy)
+	}
+
+	h := tariff.SlotDuration.Hours() / 1e3 // kWh per W
+	name := c.entity.Group + " " + c.entity.Name
+
+	if a.energyMeter.last != nil {
+		energy = c.energySmoother.apply(name+" energy", energy, a.powerEnergy, max(0, a.power.min)*h, max(0, a.power.max)*h)
+	} else {
+		energy = c.energySmoother.flush(energy)
+	}
+	if a.returnEnergyMeter.last != nil {
+		returnEnergy = c.returnEnergySmoother.apply(name+" return energy", returnEnergy, a.powerReturnEnergy, max(0, -a.power.max)*h, max(0, -a.power.min)*h)
+	} else {
+		returnEnergy = c.returnEnergySmoother.flush(returnEnergy)
+	}
+
+	return energy, returnEnergy
 }
 
 // SetSocTemp records the slot-start soc (temperature when isTemp).
@@ -273,6 +302,8 @@ func (c *Collector) SetReturnEnergyMeterTotal(v float64) error {
 // so a transient failure is recovered via the next delta and not double-counted.
 func (c *Collector) AddEnergy(energyTotal, returnEnergyTotal *float64, power float64) error {
 	return c.process(func() {
+		c.accu.setPower(power)
+
 		// a direction that ever reported a total is metered, so a nil read is a
 		// transient failure rather than a power-only meter
 		hasEnergyMeter := energyTotal != nil || c.accu.energyMeter.last != nil

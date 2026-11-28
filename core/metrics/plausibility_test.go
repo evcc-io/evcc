@@ -1,0 +1,69 @@
+package metrics
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"github.com/benbjohnson/clock"
+	"github.com/evcc-io/evcc/db"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestSmoother(t *testing.T) {
+	for _, tc := range []struct {
+		name                        string
+		carry                       float64
+		metered, integrated, lo, hi float64
+		expected, expectedCarry     float64
+	}{
+		{"within band", 0, 0.5, 0.5, 0.5, 0.5, 0.5, 0},
+		{"fluctuating power", 0, 0.3, 0.3, 0, 1, 0.3, 0},
+		{"coarse step missing", 0, 0, 0.5, 0.5, 0.5, 0.44, -0.44},
+		{"coarse step catches up", -0.44, 1, 0.5, 0.5, 0.5, 0.56, 0},
+		{"jump replaced by power", 0, 1000, 0.5, 0.5, 0.5, 0.5, 0},
+		{"coarse step at low power is no jump", 0, 1, 0.05, 0.05, 0.05, 0.065, 0.935},
+		{"carry beyond limit is flushed", 1.9, 0.5, 0, 0, 0, 2.4, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := smoother{carry: tc.carry}
+			assert.InDelta(t, tc.expected, s.apply("test", tc.metered, tc.integrated, tc.lo, tc.hi), 1e-9)
+			assert.InDelta(t, tc.expectedCarry, s.carry, 1e-9)
+		})
+	}
+}
+
+func TestCollectorSmoothsCoarseMeter(t *testing.T) {
+	clock := clock.NewMock()
+
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	col, err := NewCollector(PV, "pv", "", WithClock(clock))
+	require.NoError(t, err)
+
+	// constant 2kW on a meter with 1kWh resolution
+	const power = 2000.0
+	total := func() *float64 {
+		return new(math.Floor(power * clock.Now().Sub(time.Unix(0, 0)).Hours() / 1e3))
+	}
+
+	for range 2 * 60 * 2 {
+		require.NoError(t, col.AddEnergy(total(), nil, power))
+		clock.Add(30 * time.Second)
+	}
+
+	var slots []meter
+	require.NoError(t, db.Instance.Where("meter = ?", col.entity.Id).Order("ts").Find(&slots).Error)
+	require.Len(t, slots, 7)
+
+	var sum float64
+	for _, s := range slots {
+		assert.InDelta(t, 0.5, s.Energy, 0.07, "slot %d", s.Timestamp)
+		sum += s.Energy
+	}
+
+	// the metered total survives the smoothing
+	assert.InDelta(t, 3.0, sum+col.energySmoother.carry, 1e-9)
+}

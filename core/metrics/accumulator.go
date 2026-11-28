@@ -3,6 +3,7 @@ package metrics
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -16,6 +17,12 @@ type Accumulator struct {
 	Energy            float64  `json:"energy"`       // kWh
 	ReturnEnergy      float64  `json:"returnEnergy"` // kWh
 	SocTemp           *float64 `json:"socTemp,omitempty"`
+
+	// sampled power of the slot, independent of how energy is metered
+	power             powerRange
+	powerEnergy       float64 // kWh
+	powerReturnEnergy float64 // kWh
+	sampled           time.Time
 }
 
 // meterTotal tracks a cumulative meter reading in kWh. A lower reading is ignored
@@ -72,6 +79,31 @@ func (m *Accumulator) setSocTemp(value float64) {
 	if m.SocTemp == nil {
 		m.SocTemp = &value
 	}
+}
+
+// setPower samples the power in W for the slot's plausibility bounds.
+func (m *Accumulator) setPower(v float64) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return
+	}
+
+	now := m.clock.Now()
+	if !m.sampled.IsZero() {
+		if e := v * now.Sub(m.sampled).Hours() / 1e3; e >= 0 {
+			m.powerEnergy += e
+		} else {
+			m.powerReturnEnergy -= e
+		}
+	}
+
+	m.sampled = now
+	m.power.add(v)
+}
+
+// resetSlot clears the per-slot values, keeping the meter readings.
+func (m *Accumulator) resetSlot() {
+	m.Energy, m.ReturnEnergy, m.SocTemp = 0, 0, nil
+	m.power, m.powerEnergy, m.powerReturnEnergy = powerRange{}, 0, 0
 }
 
 func WithClock(clock clock.Clock) func(*Accumulator) {
