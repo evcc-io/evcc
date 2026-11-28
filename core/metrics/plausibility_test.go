@@ -119,3 +119,37 @@ func TestAccumulatorGap(t *testing.T) {
 		assert.False(t, a.power.valid)
 	})
 }
+
+func TestCollectorBridgesMissingReadings(t *testing.T) {
+	clock := clock.NewMock()
+
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	col, err := NewCollector(PV, "pv", "", WithClock(clock))
+	require.NoError(t, err)
+
+	// constant 2kW, energy reads fail during the second half hour
+	const power = 2000.0
+	for i := range 2 * 60 * 2 {
+		total := new(power * clock.Now().Sub(time.Unix(0, 0)).Hours() / 1e3)
+		if i >= 60 && i < 120 {
+			total = nil
+		}
+		require.NoError(t, col.AddEnergy(total, nil, power))
+		clock.Add(30 * time.Second)
+	}
+
+	var slots []meter
+	require.NoError(t, db.Instance.Where("meter = ?", col.entity.Id).Order("ts").Find(&slots).Error)
+	require.Len(t, slots, 7)
+
+	var sum float64
+	for _, s := range slots {
+		assert.InDelta(t, 0.5, s.Energy, 0.02, "slot %d", s.Timestamp)
+		sum += s.Energy
+	}
+
+	// the metered total survives the substitution
+	assert.InDelta(t, 3.5, sum+col.energySmoother.carry, 1e-9)
+}

@@ -42,6 +42,14 @@ func (s *smoother) flush(v float64) float64 {
 	return max(0, v)
 }
 
+// substitute returns the power integrated energy for a slot without any meter reading.
+// It is booked against the carry, so the meter delta after the outage repays it.
+func (s *smoother) substitute(name string, integrated float64) float64 {
+	log.DEBUG.Printf("%s: no meter reading, using %.3fkWh from sampled power", name, integrated)
+	s.carry -= integrated
+	return integrated
+}
+
 // apply returns the slot energy to store for the metered delta. lo and hi are the
 // energies of constant minimum and maximum sampled power, integrated the energy
 // from the sampled power that replaces an implausible meter jump.

@@ -26,6 +26,8 @@ type Accumulator struct {
 	covered           time.Time // power samples of the slot span the time since
 	energyGap         bool      // a meter delta reaches back before covered
 	returnEnergyGap   bool
+	energyRead        bool // the meter reported during the slot
+	returnEnergyRead  bool
 }
 
 // meterTotal tracks a cumulative meter reading in kWh. A lower reading is ignored
@@ -117,6 +119,7 @@ func (m *Accumulator) resetSlot() {
 	m.Energy, m.ReturnEnergy, m.SocTemp = 0, 0, nil
 	m.power, m.powerEnergy, m.powerReturnEnergy = powerRange{}, 0, 0
 	m.covered, m.energyGap, m.returnEnergyGap = m.sampled, false, false
+	m.energyRead, m.returnEnergyRead = false, false
 }
 
 func WithClock(clock clock.Clock) func(*Accumulator) {
@@ -151,6 +154,7 @@ func (m *Accumulator) String() string {
 // SetEnergyMeterTotal adds the difference to the last total meter value in kWh
 func (m *Accumulator) SetEnergyMeterTotal(v float64) {
 	m.updated = m.clock.Now()
+	m.energyRead = true
 	delta, since := m.energyMeter.add(v, m.updated)
 	m.Energy += delta
 	m.energyGap = m.energyGap || gap(delta, since, m.covered)
@@ -159,6 +163,7 @@ func (m *Accumulator) SetEnergyMeterTotal(v float64) {
 // SetReturnEnergyMeterTotal adds the difference to the last total meter value in kWh
 func (m *Accumulator) SetReturnEnergyMeterTotal(v float64) {
 	m.updated = m.clock.Now()
+	m.returnEnergyRead = true
 	delta, since := m.returnEnergyMeter.add(v, m.updated)
 	m.ReturnEnergy += delta
 	m.returnEnergyGap = m.returnEnergyGap || gap(delta, since, m.covered)

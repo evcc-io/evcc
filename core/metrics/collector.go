@@ -192,28 +192,32 @@ func (c *Collector) persist(recovered bool) (err error) {
 // as do meter deltas reaching back before the slot's power samples (restart, failed reads).
 func (c *Collector) slotEnergy(recovered bool) (float64, float64) {
 	a := c.accu
-	energy, returnEnergy := a.Energy, a.ReturnEnergy
 
 	// downtime energy has no matching power samples
 	if recovered || !a.power.valid {
-		return c.energySmoother.flush(energy), c.returnEnergySmoother.flush(returnEnergy)
+		return c.energySmoother.flush(a.Energy), c.returnEnergySmoother.flush(a.ReturnEnergy)
 	}
 
 	h := tariff.SlotDuration.Hours() / 1e3 // kWh per W
 	name := c.entity.Group + " " + c.entity.Name
 
-	if a.energyMeter.last != nil && !a.energyGap {
-		energy = c.energySmoother.apply(name+" energy", energy, a.powerEnergy, max(0, a.power.min)*h, max(0, a.power.max)*h)
-	} else {
-		energy = c.energySmoother.flush(energy)
-	}
-	if a.returnEnergyMeter.last != nil && !a.returnEnergyGap {
-		returnEnergy = c.returnEnergySmoother.apply(name+" return energy", returnEnergy, a.powerReturnEnergy, max(0, -a.power.max)*h, max(0, -a.power.min)*h)
-	} else {
-		returnEnergy = c.returnEnergySmoother.flush(returnEnergy)
-	}
+	energy := directionEnergy(&c.energySmoother, name+" energy", a.energyMeter.last != nil, a.energyRead, a.energyGap,
+		a.Energy, a.powerEnergy, max(0, a.power.min)*h, max(0, a.power.max)*h)
+	returnEnergy := directionEnergy(&c.returnEnergySmoother, name+" return energy", a.returnEnergyMeter.last != nil, a.returnEnergyRead, a.returnEnergyGap,
+		a.ReturnEnergy, a.powerReturnEnergy, max(0, -a.power.max)*h, max(0, -a.power.min)*h)
 
 	return energy, returnEnergy
+}
+
+func directionEnergy(s *smoother, name string, metered, read, gap bool, energy, integrated, lo, hi float64) float64 {
+	switch {
+	case !metered || gap:
+		return s.flush(energy)
+	case !read:
+		return s.substitute(name, integrated)
+	default:
+		return s.apply(name, energy, integrated, lo, hi)
+	}
 }
 
 // SetSocTemp records the slot-start soc (temperature when isTemp).
