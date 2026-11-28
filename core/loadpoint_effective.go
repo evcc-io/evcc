@@ -179,6 +179,11 @@ func (lp *Loadpoint) SocBasedPlanning() bool {
 	return lp.socBasedPlanning()
 }
 
+// validLimit reports whether a charger limit is set, treating non-positive, NaN and infinite values as unset
+func validLimit(v float64) bool {
+	return v > 0 && !math.IsInf(v, 1)
+}
+
 // effectiveMinCurrent returns the effective min current
 func (lp *Loadpoint) effectiveMinCurrent() float64 {
 	lpMin := lp.getMinCurrent()
@@ -191,7 +196,7 @@ func (lp *Loadpoint) effectiveMinCurrent() float64 {
 	}
 
 	if c, ok := api.Cap[api.CurrentLimiter](lp.charger); ok {
-		if res, _, err := c.GetMinMaxCurrent(); err == nil {
+		if res, _, err := c.GetMinMaxCurrent(); err == nil && validLimit(res) {
 			chargerMin = res
 		}
 	}
@@ -199,7 +204,7 @@ func (lp *Loadpoint) effectiveMinCurrent() float64 {
 	// power-limited chargers (e.g. EEBus OHPCF heat pump) report their demand in
 	// W; convert to per-phase current so the PV enable gate covers it
 	if c, ok := api.Cap[api.PowerLimiter](lp.charger); ok {
-		if res, _, err := c.GetMinMaxPower(); err == nil && res > 0 {
+		if res, _, err := c.GetMinMaxPower(); err == nil && validLimit(res) {
 			powerMin := grid.PowerToCurrent(res, lp.minActivePhases())
 			// coarse chargers truncate to full amps in setLimit, so round the
 			// demand up to keep the enable gate reachable (#31549)
@@ -232,13 +237,13 @@ func (lp *Loadpoint) effectiveMaxCurrent() float64 {
 	}
 
 	if c, ok := api.Cap[api.CurrentLimiter](lp.charger); ok {
-		if _, res, err := c.GetMinMaxCurrent(); err == nil && res > 0 {
+		if _, res, err := c.GetMinMaxCurrent(); err == nil && validLimit(res) {
 			maxCurrent = min(maxCurrent, res)
 		}
 	}
 
 	if c, ok := api.Cap[api.PowerLimiter](lp.charger); ok {
-		if _, res, err := c.GetMinMaxPower(); err == nil && res > 0 {
+		if _, res, err := c.GetMinMaxPower(); err == nil && validLimit(res) {
 			powerMax := grid.PowerToCurrent(res, lp.maxActivePhases())
 			// match effectiveMinCurrent's rounding so a fixed power request
 			// (min == max) doesn't yield min > max on coarse chargers (#31549)
