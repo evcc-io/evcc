@@ -15,7 +15,7 @@ params:
     baudrate: 9600
     id: 247
   - name: maxacpower
-    required: true
+    deprecated: true # read from nameplate
   - name: battery
     default: 1
     type: choice
@@ -227,7 +227,13 @@ render: |
       type: holding
       decode: uint32nan
     scale: 0.1
-  maxacpower: {{ .maxacpower }} # W
+  maxacpower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 35001 # Rated power, W
+      type: holding
+      decode: uint16
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
