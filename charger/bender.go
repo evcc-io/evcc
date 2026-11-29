@@ -17,7 +17,8 @@ package charger
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// Supports all chargers based on Bender CC612/613 controller series
+// Supports all chargers based on Bender CC612/613 controller series and Mennekes iCC (AMTRON 4You/4Business and OEM variants)
+// Implements the Open Modbus Charge Control Interface (OMCCI), formerly Ebee Modbus TCP Server protocol
 // * The 'Modbus TCP Server for energy management systems' must be enabled.
 // * The setting 'Register Address Set' must NOT be set to 'Phoenix', 'TQ-DM100' or 'ISE/IGT Kassel'.
 //   -> Use the third selection labeled 'Ebee', 'Bender', 'MENNEKES' etc.
