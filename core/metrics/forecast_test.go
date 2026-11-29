@@ -31,6 +31,10 @@ func TestForecast(t *testing.T) {
 	}
 	require.Equal(t, []string{"[[1,2]]", "[[1,3]]", "[[1,2]]"}, snapshots())
 
+	var slots []int64
+	require.NoError(t, db.Instance.Model(new(forecast)).Distinct().Pluck("slot", &slots).Error)
+	require.Equal(t, []int64{ts.Unix()}, slots)
+
 	// deleting another entity keeps them
 	require.NoError(t, deleteForecasts(db.Instance, at(0), at(4), []EnergyFilter{{Group: PV, Title: Forecast}}))
 	require.Len(t, snapshots(), 3)

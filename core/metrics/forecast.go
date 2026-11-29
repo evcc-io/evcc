@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/db"
+	"github.com/evcc-io/evcc/tariff"
 	"gorm.io/gorm"
 )
 
@@ -11,6 +12,7 @@ import (
 // The first forecast of a slot is the earliest snapshot covering it.
 type forecast struct {
 	Timestamp int64  `gorm:"column:ts;primaryKey;autoIncrement:false"` // capture time, aliases the rowid so no index is needed
+	Slot      int64  `gorm:"column:slot"`                              // start of the slot the snapshot was taken in
 	Solar     string `gorm:"column:solar"`                             // [[ts, W], ...] as published to the UI
 }
 
@@ -26,9 +28,9 @@ func init() {
 
 // PersistForecast stores the solar forecast unless it equals the latest snapshot.
 func PersistForecast(ts time.Time, solar []byte) error {
-	return db.Instance.Exec(`INSERT OR IGNORE INTO forecasts (ts, solar)
-		SELECT @ts, @solar WHERE @solar IS NOT (SELECT solar FROM forecasts ORDER BY ts DESC LIMIT 1)`,
-		map[string]any{"ts": ts.Unix(), "solar": string(solar)},
+	return db.Instance.Exec(`INSERT OR IGNORE INTO forecasts (ts, slot, solar)
+		SELECT @ts, @slot, @solar WHERE @solar IS NOT (SELECT solar FROM forecasts ORDER BY ts DESC LIMIT 1)`,
+		map[string]any{"ts": ts.Unix(), "slot": ts.Truncate(tariff.SlotDuration).Unix(), "solar": string(solar)},
 	).Error
 }
 
