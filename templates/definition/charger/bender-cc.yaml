@@ -80,6 +80,9 @@ products:
   - brand: SMA
     description:
       generic: EV Charger Business
+  - brand: dezony
+    description:
+      generic: IQ
 capabilities: ["rfid", "dim"]
 requirements:
   description:
