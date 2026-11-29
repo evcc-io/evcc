@@ -26,6 +26,9 @@
 			:currency="currency"
 			:default-value="Default"
 		/>
+		<template v-if="chargeRateHint" #footer>
+			<div data-testid="charge-rate-hint">{{ chargeRateHint }}</div>
+		</template>
 	</FormRow>
 </template>
 
@@ -61,6 +64,7 @@ export default {
 		serviceLoading: Boolean,
 		modelValue: [String, Number, Boolean, Object],
 		currency: { type: String, default: "EUR" },
+		formValues: { type: Object, default: () => ({}) },
 	},
 	emits: ["update:modelValue"],
 	computed: {
@@ -74,6 +78,20 @@ export default {
 		},
 		label() {
 			return this.Description || `[${this.Name}]`;
+		},
+		// view only: what the charge rate in percent means in watts
+		chargeRateHint() {
+			if (this.Name !== "maxchargerate") return undefined;
+			// unset value: the prop is cast to false (Boolean type) or empty
+			const set =
+				this.modelValue !== false && this.modelValue !== "" && this.modelValue != null;
+			const rate = Number(set ? this.modelValue : this.Default);
+			const maxPower = Number(this.formValues?.["maxchargepower"]);
+			if (!(rate > 0) || !(maxPower > 0)) return undefined;
+			return this.$t("config.meter.chargeRateHint", {
+				power: this.fmtW((maxPower * rate) / 100),
+				max: this.fmtW(maxPower),
+			});
 		},
 		help() {
 			return this.Description === this.Help ? undefined : this.Help;

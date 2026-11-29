@@ -83,6 +83,7 @@ type batteryDetail struct {
 	loadpoint    *int              // originating loadpoint id for loadpoint/vehicle entries
 	controllable bool              // device can act on suggestions
 	modes        []api.BatteryMode // modes the battery controller supports
+	rateControl  bool              // battery accepts a charge rate while charging
 	precondition []float32         // late charging window charged by the loadpoint itself (Wh per slot)
 }
 

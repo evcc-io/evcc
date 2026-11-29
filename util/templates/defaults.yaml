@@ -425,8 +425,8 @@ params:
       en: Maximum charge rate
       de: Maximale prozentuale Ladeleistung
     help:
-      en: For forced charging of the battery in percent in relation to the maximum charge power of the battery inverter.
-      de: Für erzwungenes Laden des Speichers in Prozent in Relation zur maximalen Ladeleistung des Batteriewechselrichters.
+      en: For forced charging of the battery in percent in relation to the maximum charge power of the battery inverter. With charge rate control the optimizer may charge with less, never with more.
+      de: Für erzwungenes Laden des Speichers in Prozent in Relation zur maximalen Ladeleistung des Batteriewechselrichters. Mit Laderatensteuerung lädt der Optimizer ggf. mit weniger, nie mit mehr.
     default: 100
     advanced: true
   - name: maxdischargepower

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -231,6 +232,15 @@ func (site *Site) applyOptimizerResult(solve optimizerSolve, now time.Time) {
 			continue
 		}
 
+		// a battery with charge rate control spreads grid charging over the equal-price window
+		if detail.Type == batteryTypeBattery && detail.rateControl {
+			gridShare := func(i int) float64 {
+				return batteryGridShare(req, res, details, i, batRes)
+			}
+			power, limited := gridChargeWindow(batRes, req.TimeSeries, req.Grid, res.GridImport, slot, gridShare)
+			spreadGridCharge(&suggestion, power, limited, detail.modes)
+		}
+
 		if detail.loadpoint != nil {
 			suggestion.BatteryDischarge = batteryDischarge
 			suggestion.BatteryCharge = batteryCharge
@@ -377,4 +387,58 @@ func matchSoc(ts []float32, schedule optimizerSchedule, now time.Time, fun func(
 	}
 
 	return time.Time{}
+}
+
+// batteryGridShare returns the part of the battery's planned charge energy (Wh) in slot i that
+// comes from the grid. Home batteries share the PV surplus over home demand in proportion to
+// their charge, like the active slot's suggestion.
+func batteryGridShare(req optimizer.OptimizationInput, res optimizer.OptimizationResult, details requestDetails, i int, batRes optimizer.BatteryResult) float64 {
+	if i >= len(batRes.ChargingPower) {
+		return 0
+	}
+
+	charge := float64(batRes.ChargingPower[i])
+	if charge <= 0 {
+		return 0
+	}
+
+	var total float64
+	for j, detail := range details.BatteryDetails {
+		if detail.Type == batteryTypeBattery && j < len(res.Batteries) && i < len(res.Batteries[j].ChargingPower) {
+			total += float64(res.Batteries[j].ChargingPower[i])
+		}
+	}
+
+	var pvSurplus float64
+	if ts := req.TimeSeries; i < len(ts.Ft) && i < len(ts.Gt) {
+		pvSurplus = max(0, float64(ts.Ft[i]-ts.Gt[i]))
+	}
+
+	if total > 0 {
+		pvSurplus *= charge / total
+	}
+
+	return max(0, charge-pvSurplus)
+}
+
+// spreadGridCharge sets the grid charge power of a battery suggestion. Within an equal-price
+// window with planned grid charging, an idle battery that would only feed or hold while
+// importing starts charging at the spread power instead of waiting for the slot the plan
+// picked: same price, lower power.
+func spreadGridCharge(s *types.Suggestion, power float64, limited bool, modes []api.BatteryMode) {
+	if power <= suggestionThreshold {
+		return
+	}
+
+	switch s.Action {
+	case api.BatteryCharge.String():
+		s.GridCharge, s.GridChargeLimited = power, limited
+
+	case api.BatteryNormal.String(), api.BatteryHoldDischarge.String():
+		importing := s.Grid > suggestionThreshold
+		if importing && s.Discharge <= suggestionThreshold && slices.Contains(modes, api.BatteryCharge) {
+			s.Action = api.BatteryCharge.String()
+			s.GridCharge, s.GridChargeLimited = power, limited
+		}
+	}
 }

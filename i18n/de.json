@@ -750,6 +750,7 @@
     },
     "meter": {
       "cancel": "Abbrechen",
+      "chargeRateHint": "≈ {power} bei {max} maximaler Ladeleistung",
       "convertToConsumer": {
         "confirm": "Wandelt diesen \"zusätzlichen Zähler\" in einen \"Verbraucher\" um.",
         "link": "In Verbraucher umwandeln"

@@ -750,6 +750,7 @@
     },
     "meter": {
       "cancel": "Cancel",
+      "chargeRateHint": "≈ {power} at {max} max charge power",
       "convertToConsumer": {
         "confirm": "Converts this \"additional meter\" to a \"consumer\".",
         "link": "Convert to consumer"

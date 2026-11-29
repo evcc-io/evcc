@@ -199,6 +199,7 @@
 								:service-values="serviceValues[param.Name]"
 								:service-loading="serviceLoading[param.Name]"
 								:currency="currency"
+								:form-values="values"
 							/>
 
 							<PropertyCollapsible>
@@ -219,6 +220,7 @@
 										:service-values="serviceValues[param.Name]"
 										:service-loading="serviceLoading[param.Name]"
 										:currency="currency"
+										:form-values="values"
 									/>
 								</template>
 								<template v-if="$slots['collapsible-more']" #more>

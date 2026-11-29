@@ -122,6 +122,7 @@ type Site struct {
 	batteryModeExternal      api.BatteryMode            // Battery mode (external, runtime only, not persisted)
 	batteryModeExternalTimer time.Time                  // Battery mode timer for external control
 	batteryModeApplied       map[string]api.BatteryMode // Battery mode last applied per battery meter
+	batteryRateApplied       map[string]float64         // Battery charge rate (%) last applied per battery meter
 
 	optimizer optimizerState // optimizer runs, cached results and suggestions
 

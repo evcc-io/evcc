@@ -54,6 +54,14 @@ type BatteryPowerLimiter interface {
 	GetPowerLimits() (charge, discharge float64, err error)
 }
 
+// BatteryChargeRateController optionally sets the forced charge power in percent of the
+// battery's max charge power. The rate applies while the battery is in BatteryCharge mode.
+// MaxChargeRate is the configured upper bound in percent (100 if not limited).
+type BatteryChargeRateController interface {
+	MaxChargeRate() float64
+	SetBatteryChargeRate(rate float64) error
+}
+
 // BatterySocLimiter provides min/max battery soc in %
 type BatterySocLimiter interface {
 	GetSocLimits() (min, max float64, err error)

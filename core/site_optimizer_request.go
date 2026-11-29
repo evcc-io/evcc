@@ -507,6 +507,7 @@ func (site *Site) batteryRequest(dev config.Device[api.Meter], b types.Measureme
 	}
 	if controllable {
 		detail.modes = ctrl.BatteryModes()
+		detail.rateControl = api.HasCap[api.BatteryChargeRateController](instance)
 	}
 
 	// tariff forecast-based grid charging demand

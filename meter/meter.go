@@ -36,6 +36,8 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 		LimitSoc              *plugin.Config // optional
 		BatteryMode           *plugin.Config // optional
 		BatteryModes          []string       // optional, modes supported by batteryMode if it cannot report them itself
+		BatteryChargeRate     *plugin.Config // optional, forced charge power in % of max charge power
+		MaxChargeRate         float64        // optional, upper bound for batteryChargeRate in %
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
@@ -139,6 +141,27 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 
 		case limitController != nil:
 			implement.Has(m, implement.BatteryController(batteryModesSocLimit, limitController))
+		}
+
+		if cc.BatteryChargeRate != nil {
+			if !api.HasCap[api.BatteryController](m) {
+				return nil, errors.New("battery charge rate: requires batteryMode")
+			}
+
+			rateS, err := cc.BatteryChargeRate.FloatSetter(ctx, "batteryChargeRate")
+			if err != nil {
+				return nil, fmt.Errorf("battery charge rate: %w", err)
+			}
+
+			maxRate := cc.MaxChargeRate
+			if maxRate <= 0 || maxRate > 100 {
+				maxRate = 100
+			}
+
+			implement.Has(m, implement.BatteryChargeRateController(
+				func() float64 { return maxRate },
+				func(rate float64) error { return rateS(min(max(rate, 0), maxRate)) },
+			))
 		}
 
 		return m, nil

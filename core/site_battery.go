@@ -291,7 +291,13 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 			}
 		}
 
+		name := dev.Config().Name
+
 		if deviceMode == api.BatteryUnknown {
+			// mode unchanged: follow the planned charge power while charging
+			if err := site.applyBatteryChargeRate(dev, site.batteryModeApplied[name], false); err != nil {
+				return err
+			}
 			continue
 		}
 
@@ -302,8 +308,10 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 		}
 
 		// don't re-apply the mode the battery is already in
-		name := dev.Config().Name
 		if applyMode == site.batteryModeApplied[name] {
+			if err := site.applyBatteryChargeRate(dev, applyMode, false); err != nil {
+				return err
+			}
 			continue
 		}
 
@@ -321,6 +329,10 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 
 		site.batteryModeApplied[name] = deviceMode
 		site.log.DEBUG.Printf("set battery %s mode: %s", deviceTitleOrName(dev), deviceMode)
+
+		if err := site.applyBatteryChargeRate(dev, deviceMode, true); err != nil {
+			return err
+		}
 	}
 
 	return nil
