@@ -364,7 +364,10 @@ func (ms *mirrorSession) run(bo backoff.BackOff) {
 	defer close(ms.done)
 
 	for !ms.stopped() {
-		if ms.serve() {
+		start := time.Now()
+
+		// an upstream that accepts and drops at once must not cause a tight re-dial loop
+		if ms.serve() && time.Since(start) >= stableSessionDuration {
 			bo.Reset()
 		}
 
