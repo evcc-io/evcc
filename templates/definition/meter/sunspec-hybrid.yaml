@@ -18,6 +18,14 @@ params:
     help:
       de: Wird vom Gerät gelesen (SunSpec Model 802), falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
       en: Read from the device (SunSpec model 802) if available. Only set if the device does not report a value.
+  - name: maxchargepower
+    help:
+      de: Wird vom Gerät gelesen (SunSpec Model 802), falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: Read from the device (SunSpec model 802) if available. Only set if the device does not report a value.
+  - name: maxdischargepower
+    help:
+      de: Wird vom Gerät gelesen (SunSpec Model 802), falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: Read from the device (SunSpec model 802) if available. Only set if the device does not report a value.
 render: |
   type: custom
   # sunspec model 203 (int+sf)/ 213 (float) meter
@@ -156,5 +164,5 @@ render: |
       - 802:SoC
   {{- include "sunspec-capacity" . }}
   {{- include "battery-minmaxsoc" . }}
-  {{- include "battery-power" . }}
+  {{- include "sunspec-battery-power" . }}
   {{- end }}

@@ -92,6 +92,17 @@ func TestBatteryPowerLimitsPluginError(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestBatteryPowerLimitsUnavailable(t *testing.T) {
+	var cc batteryPowerLimitsCtx
+	require.NoError(t, util.DecodeOther(map[string]any{
+		"maxchargepower":    map[string]any{"source": "invalid"},
+		"maxdischargepower": map[string]any{"source": "invalid"},
+	}, &cc))
+	g, err := cc.Decorator(context.TODO())
+	require.NoError(t, err)
+	require.Nil(t, g)
+}
+
 func TestKeepOnce(t *testing.T) {
 	var reads int
 	g := keep(func() (float64, error) {
