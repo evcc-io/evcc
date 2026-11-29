@@ -30,3 +30,7 @@ render: |
     uri: http://{{ .host }}/api/inverter/id/{{ .id }}
     jq: .ch[0][6]
     cache: {{ .cache }}
+  maxacpower: # nameplate rating by part number, 0 until the inverter reported its hardware info
+    source: http
+    uri: http://{{ .host }}/api/inverter/id/{{ .id }}
+    jq: .max_pwr

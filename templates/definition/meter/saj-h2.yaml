@@ -90,6 +90,13 @@ render: |
       type: holding
       decode: uint32
     scale: 0.01
+  maxacpower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0x8F01 # Machine power (W)
+      type: holding
+      decode: uint16
   {{- end }}
   {{- if eq .usage "battery" }}
   power:

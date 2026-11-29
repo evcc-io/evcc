@@ -32,4 +32,12 @@ render: |
       type: holding
       decode: uint32s
     scale: 0.1
+  maxacpower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 16 # "Device rated power"
+      type: holding
+      decode: uint32s
+    scale: 0.1
   {{- end }}
