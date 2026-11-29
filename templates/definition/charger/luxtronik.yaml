@@ -309,6 +309,9 @@ render: |
           address: 10002 # Betriebsmodus [0=Heizen;1=WW;2=Schwimmbad;3=EVU;4=Abtauen;5=Aus;6=Ext. Energiequelle;7=Kühlung]
           type: input
           encoding: uint16
+        block: # shared sample with the other function's device in the same poll cycle
+          register: 10002
+          count: 1
     - name: power
       type: float
       config:
@@ -318,6 +321,9 @@ render: |
           address: 10301 # 10301 = kW x0.01 Power-In elektrisch
           type: input
           encoding: uint16
+        block: # shared sample with the other function's device in the same poll cycle
+          register: 10301
+          count: 1
         scale: 100
   {{- end }}
   energy:
