@@ -29,9 +29,9 @@ params:
   - name: capacity
     deprecated: true # read from nameplate
   - name: maxchargepower
-    default: 4200
+    deprecated: true # read from nameplate
   - name: maxdischargepower
-    default: 4200
+    deprecated: true # read from nameplate
   - name: watchdog
     default: 60s
     usages: ["battery"]
@@ -233,15 +233,32 @@ render: |
                 address: 40793 # CmpBMS.BatChaMinW - Minimale Batterieladeleistung
                 type: writemultiple
                 decode: uint32
-          - source: const
-            value: {{ .maxchargepower }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40795 # CmpBMS.BatChaMaxW - Maximale Batterieladeleistung
-                type: writemultiple
-                decode: uint32
+          - source: go
+            in:
+            - name: rated
+              type: int
+              config:
+                source: cached
+                cache: 1h # nameplate rating is static
+                value:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 33019 # Inverter.WMaxInRtg (negative W)
+                    type: holding
+                    decode: int32nan
+                  scale: -1
+            out:
+            - name: power
+              type: int
+              config:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 40795 # CmpBMS.BatChaMaxW - Maximale Batterieladeleistung
+                  type: writemultiple
+                  decode: uint32
+            script: rated
           - source: const
             value: 0
             set:
@@ -251,15 +268,31 @@ render: |
                 address: 40797 # CmpBMS.BatDschMinW - Minimale Batterieentladeleistung
                 type: writemultiple
                 decode: uint32
-          - source: const
-            value: {{ .maxdischargepower }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40799 # CmpBMS.BatDschMaxW - Maximale Batterieentladeleistung
-                type: writemultiple
-                decode: uint32
+          - source: go
+            in:
+            - name: rated
+              type: int
+              config:
+                source: cached
+                cache: 1h # nameplate rating is static
+                value:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 30203 # Operation.HealthStt.Ok, nominal power (W)
+                    type: holding
+                    decode: uint32nan
+            out:
+            - name: power
+              type: int
+              config:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 40799 # CmpBMS.BatDschMaxW - Maximale Batterieentladeleistung
+                  type: writemultiple
+                  decode: uint32
+            script: rated
           - source: const
             value: 0
             set:
@@ -291,15 +324,32 @@ render: |
                 address: 40793 # CmpBMS.BatChaMinW - Minimale Batterieladeleistung
                 type: writemultiple
                 decode: uint32
-          - source: const
-            value: {{ .maxchargepower }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40795 # CmpBMS.BatChaMaxW - Maximale Batterieladeleistung
-                type: writemultiple
-                decode: uint32
+          - source: go
+            in:
+            - name: rated
+              type: int
+              config:
+                source: cached
+                cache: 1h # nameplate rating is static
+                value:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 33019 # Inverter.WMaxInRtg (negative W)
+                    type: holding
+                    decode: int32nan
+                  scale: -1
+            out:
+            - name: power
+              type: int
+              config:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 40795 # CmpBMS.BatChaMaxW - Maximale Batterieladeleistung
+                  type: writemultiple
+                  decode: uint32
+            script: rated
           - source: const
             value: 0
             set:
@@ -340,24 +390,58 @@ render: |
                 address: 40236 # CmpBMS.OpMod - Betriebsart des BMS
                 type: writemultiple
                 decode: uint32
-          - source: const
-            value: {{ .maxchargepower }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40793 # CmpBMS.BatChaMinW - Minimale Batterieladeleistung
-                type: writemultiple
-                decode: uint32
-          - source: const
-            value: {{ .maxchargepower }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40795 # CmpBMS.BatChaMaxW - Maximale Batterieladeleistung
-                type: writemultiple
-                decode: uint32
+          - source: go
+            in:
+            - name: rated
+              type: int
+              config:
+                source: cached
+                cache: 1h # nameplate rating is static
+                value:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 33019 # Inverter.WMaxInRtg (negative W)
+                    type: holding
+                    decode: int32nan
+                  scale: -1
+            out:
+            - name: power
+              type: int
+              config:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 40793 # CmpBMS.BatChaMinW - Minimale Batterieladeleistung
+                  type: writemultiple
+                  decode: uint32
+            script: rated
+          - source: go
+            in:
+            - name: rated
+              type: int
+              config:
+                source: cached
+                cache: 1h # nameplate rating is static
+                value:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 33019 # Inverter.WMaxInRtg (negative W)
+                    type: holding
+                    decode: int32nan
+                  scale: -1
+            out:
+            - name: power
+              type: int
+              config:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 40795 # CmpBMS.BatChaMaxW - Maximale Batterieladeleistung
+                  type: writemultiple
+                  decode: uint32
+            script: rated
           - source: const
             value: 0
             set:
@@ -425,15 +509,31 @@ render: |
                 address: 40797 # CmpBMS.BatDschMinW - Minimale Batterieentladeleistung
                 type: writemultiple
                 decode: uint32
-          - source: const
-            value: {{ .maxdischargepower }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40799 # CmpBMS.BatDschMaxW - Maximale Batterieentladeleistung
-                type: writemultiple
-                decode: uint32
+          - source: go
+            in:
+            - name: rated
+              type: int
+              config:
+                source: cached
+                cache: 1h # nameplate rating is static
+                value:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 30203 # Operation.HealthStt.Ok, nominal power (W)
+                    type: holding
+                    decode: uint32nan
+            out:
+            - name: power
+              type: int
+              config:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 40799 # CmpBMS.BatDschMaxW - Maximale Batterieentladeleistung
+                  type: writemultiple
+                  decode: uint32
+            script: rated
           - source: const
             value: 0
             set:
@@ -445,5 +545,5 @@ render: |
                 decode: uint32
   {{- include "sma-capacity" . }}
   {{- include "battery-minmaxsoc" . }}
-  {{- include "battery-power" . }}
+  {{- include "sma-battery-power" . }}
   {{- end }}
