@@ -16,10 +16,6 @@ type forecast struct {
 	Solar     string `gorm:"column:solar"`                             // [[ts, W], ...] as published to the UI
 }
 
-func (forecast) TableName() string {
-	return "forecasts"
-}
-
 func init() {
 	db.Register(func(_ *gorm.DB) error {
 		return db.Instance.AutoMigrate(new(forecast))
