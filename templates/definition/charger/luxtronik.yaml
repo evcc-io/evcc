@@ -63,49 +63,76 @@ params:
       en: Heating temperature boost
     default: 0.0
     example: 2.0
+  - name: function
+    type: choice
+    choice: ["total", "heating", "warmwater"]
+    default: total
+    advanced: true
+    description:
+      de: Funktion
+      en: Function
+    help:
+      de: Für getrennte Geräte für Heizung und Warmwasser. Leistung, Energie, Temperatur und Anhebung beziehen sich dann nur auf die gewählte Funktion. Die Leistungsbegrenzung (§14a) steuert nur das Gerät mit total oder heating.
+      en: For separate heating and hot water devices. Power, energy, temperature and boost then only refer to the selected function. Only the total or heating device controls the power limit (§14a).
   - name: dimpower
 render: |
   type: sgready
+  {{- $fn := .function | default "total" }}
+  {{- $lpc := ne $fn "warmwater" }} {{- /* only one device per heat pump controls the power limit */}}
+  {{- $heatint := 0 }}
+  {{- if ne $fn "warmwater" }}{{ $heatint = mulf .heatoffset 10.0 | int64 }}{{ end }} {{- /* scale user input (float) and cast to int for comparison operations */}}
+  {{- $waterint := 0 }}
+  {{- if ne $fn "heating" }}{{ $waterint = mulf .wwoffset 10.0 | int64 }}{{ end }} {{- /* scale user input (float) and cast to int for comparison operations */}}
+  {{- if $lpc }}
   dimpower: {{ .dimpower }}
-  {{- $heatint := mulf .heatoffset 10.0 | int64 }} # scale user input (float) and cast to int for comparison operations
-  {{- $waterint := mulf .wwoffset 10.0 | int64 }} # scale user input (float) and cast to int for comparison operations
+  {{- end }}
   getmode:
     source: go
     script: |
       res := 2 // SGReady Normal (2)
       switch {
       case LPC == 2: res = 1 // LPC 2 (Lux hard limit) == SGReady 1 (dimm)
+      {{- if eq $fn "heating" }}
+      case HEAT > 0: res = 3 // heating boost set (offset(2) or setpoint(1)) --> SGReady 3 (boost)
+      {{- else if eq $fn "warmwater" }}
+      case WW > 0: res = 3 // hot water boost set (offset(2) or setpoint(1)) --> SGReady 3 (boost)
+      {{- else }}
       case HEAT > 0 || WW > 0: res = 3 // if any boost mode set (offset(2) or setpoint(1)) --> SGReady 3 (boost)
+      {{- end }}
       }
       res
     in:
     - name: LPC
       type: int
-      config: 
+      config:
         source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
           address: 10040 # LPC mode [0=No-Limit;1=Soft-Limit;2=Hard-Limit]
           type: holding
           encoding: uint16
+    {{- if ne $fn "warmwater" }}
     - name: HEAT
       type: int
-      config: 
+      config:
         source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
           address: 10000 # Heiz.Mode [0=Aus;1=Setpoint;2=Offset]
           type: holding
           encoding: uint16
+    {{- end }}
+    {{- if ne $fn "heating" }}
     - name: WW
       type: int
-      config: 
+      config:
         source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
           address: 10005 # WW Mode [0=Aus;1=Setpoint;2=Offset]
           type: holding
           encoding: uint16
+    {{- end }}
   setmode:
     source: switch
     switch:
@@ -113,6 +140,7 @@ render: |
       set:
         source: sequence
         set:
+        {{- if $lpc }}
         - source: const
           value: 2 # Lux Hard-Limit (2)
           set:
@@ -122,7 +150,8 @@ render: |
               address: 10040 # LPC mode [0=No-Limit;1=Soft-Limit;2=Hard-Limit]
               type: writesingle
               encoding: uint16
-        {{ if gt $heatint 0 -}}
+        {{- end }}
+        {{- if gt $heatint 0 }}
         - source: const
           value: 0 # 0 = Heiz.Mode Aus
           set:
@@ -133,7 +162,7 @@ render: |
               type: writesingle
               encoding: uint16
         {{- end }}
-        {{ if gt $waterint 0 -}}
+        {{- if gt $waterint 0 }}
         - source: const
           value: 0 # 0 = WW.Mode Aus
           set:
@@ -148,6 +177,7 @@ render: |
       set:
         source: sequence
         set:
+        {{- if $lpc }}
         - source: const
           value: 0 # Lux No-Limit (0)
           set:
@@ -157,7 +187,8 @@ render: |
               address: 10040 # LPC mode [0=No-Limit;1=Soft-Limit;2=Hard-Limit]
               type: writesingle
               encoding: uint16
-        {{ if gt $heatint 0 -}}
+        {{- end }}
+        {{- if gt $heatint 0 }}
         - source: const
           value: 0 # 0 = Heiz.Mode Aus
           set:
@@ -168,7 +199,7 @@ render: |
               type: writesingle
               encoding: uint16
         {{- end }}
-        {{ if gt $waterint 0 -}}
+        {{- if gt $waterint 0 }}
         - source: const
           value: 0 # 0 = WW.Mode Aus
           set:
@@ -183,6 +214,7 @@ render: |
       set:
         source: sequence
         set:
+        {{- if $lpc }}
         - source: const
           value: 0 # Lux No-Limit (0)
           set:
@@ -192,7 +224,8 @@ render: |
               address: 10040 # LPC mode [0=No-Limit;1=Soft-Limit;2=Hard-Limit]
               type: writesingle
               encoding: uint16
-        {{ if gt $heatint 0 -}}
+        {{- end }}
+        {{- if gt $heatint 0 }}
         - source: const
           value: 2 # 2 = Heiz.Mode Offset
           set:
@@ -212,7 +245,7 @@ render: |
               type: writesingle
               encoding: int16
         {{- end }}
-        {{ if gt $waterint 0 -}}
+        {{- if gt $waterint 0 }}
         - source: const
           value: 2 # 2 = WW Mode Offset
           set:
@@ -232,11 +265,12 @@ render: |
               type: writesingle
               encoding: int16
         {{- end }}
+  {{- $warmwatertemp := or (eq $fn "warmwater") (and (eq $fn "total") (gt $waterint 0)) }}
   temp:
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
-      address: {{ if gt $waterint 0 -}} 10120 {{ else }} 10100 {{- end }} # 10100 = Temp. x10 RL-Ist, 10120 = Temp x10 WW-Ist
+      address: {{ if $warmwatertemp }}10120{{ else }}10100{{ end }} # 10100 = Temp. x10 RL-Ist, 10120 = Temp x10 WW-Ist
       type: input
       encoding: uint16
     scale: 0.1
@@ -244,11 +278,12 @@ render: |
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
-      address: {{ if gt $waterint 0 -}} 10121 {{ else }} 10101 {{- end }} # 10101 = Temp. x10 RL-Soll, 10121 = Temp x10 WW-Soll, 10123 = Temp x10 Tdi_solltemp
+      address: {{ if $warmwatertemp }}10121{{ else }}10101{{ end }} # 10101 = Temp. x10 RL-Soll, 10121 = Temp x10 WW-Soll, 10123 = Temp x10 Tdi_solltemp
       type: input
       encoding: int16
     scale: 0.1
   power:
+  {{- if eq $fn "total" }}
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
@@ -256,12 +291,41 @@ render: |
       type: input
       encoding: uint16
     scale: 100
+  {{- else }}
+    source: go
+    script: |
+      res := 0.0
+      if {{ if eq $fn "warmwater" }}mode == 1{{ else }}mode != 1{{ end }} { // operating mode 1 = hot water, all other modes count as heating
+        res = power
+      }
+      res
+    in:
+    - name: mode
+      type: int
+      config:
+        source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 10002 # Betriebsmodus [0=Heizen;1=WW;2=Schwimmbad;3=EVU;4=Abtauen;5=Aus;6=Ext. Energiequelle;7=Kühlung]
+          type: input
+          encoding: uint16
+    - name: power
+      type: float
+      config:
+        source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 10301 # 10301 = kW x0.01 Power-In elektrisch
+          type: input
+          encoding: uint16
+        scale: 100
+  {{- end }}
   energy:
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
-      address: 10311 # 10311 = kWh x10 kumulierter Stromverbrauch
+      address: {{ if eq $fn "heating" }}10312{{ else if eq $fn "warmwater" }}10314{{ else }}10310{{ end }} # kWh x10 kumulierter Stromverbrauch: 10310 = gesamt, 10312 = Heizung, 10314 = Warmwasser
       type: input
-      decode: uint16
+      encoding: uint32
     scale: 0.1
   {{ include "heatpumpswitch" . }}
