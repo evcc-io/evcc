@@ -79,7 +79,7 @@ Per-entity cost follows the same slot rule. A consumer inherits home's source sp
 
 ## Forecast accuracy
 
-The PV forecast is persisted per slot alongside the meters. Accuracy for a finished period:
+The PV forecast is persisted per slot alongside the meters. That is the latest forecast, made while the slot ran. The earliest forecast for a slot, taken when the slot first entered the forecast horizon, goes to the `forecast_first` table keyed by slot start (Wh, zero slots included, so a missing row means the slot was never forecast ahead). Accuracy for a finished period:
 
 - Per bucket (slot, day or month depending on the view), error = |forecast - produced|.
 - Accuracy = 1 - Σ error / Σ forecast.

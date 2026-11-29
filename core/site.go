@@ -113,6 +113,7 @@ type Site struct {
 
 	collectors map[string]*metrics.Collector // keyed by meter ref
 	tariffSlot time.Time                     // last persisted tariff slot
+	forecastTo time.Time                     // end of the slots whose first forecast is persisted
 
 	// cached measurement state, guarded by RWMutex
 	siteState
