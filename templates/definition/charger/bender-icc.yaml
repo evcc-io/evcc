@@ -31,6 +31,15 @@ products:
   - brand: Mennekes
     description:
       generic: AMTRON 4Business 700 22 kW
+    capabilities: ["mA"]
+  - brand: Viessmann
+    description:
+      generic: Charging Station 11 kW
+    capabilities: ["1p3p", "mA"]
+  - brand: Viessmann
+    description:
+      generic: Charging Station 22 kW
+    capabilities: ["mA"]
 capabilities: ["dim"]
 requirements:
   description:
