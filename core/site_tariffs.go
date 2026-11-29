@@ -231,12 +231,13 @@ func (site *Site) solarDetails(solar api.Rates) solarDetails {
 		Complete: !last.Before(eot.AddDate(0, 0, 1)),
 	}
 
-	if err := site.collectors[metrics.Forecast].SetEnergy(forecastSlotEnergy(solar, time.Now())); err != nil {
+	fc := site.collectors[metrics.Forecast]
+	if err := fc.SetEnergy(forecastSlotEnergy(solar, time.Now())); err != nil {
 		site.log.ERROR.Printf("solar forecast collector: %v", err)
 	}
 
 	if b, err := res.Timeseries.MarshalJSON(); err == nil {
-		if err := metrics.PersistForecast(time.Now(), b); err != nil {
+		if err := fc.PersistForecast(b); err != nil {
 			site.log.ERROR.Printf("persist forecast: %v", err)
 		}
 	}

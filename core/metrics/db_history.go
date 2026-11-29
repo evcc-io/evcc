@@ -136,16 +136,18 @@ func DeleteEnergy(from, to time.Time, filter ...EnergyFilter) (int64, error) {
 
 	var rows int64
 	err := writeDays(from, to, func(tx *gorm.DB) error {
-		if err := deleteForecasts(tx, from, to, filter); err != nil {
-			return err
-		}
-
 		tx = tx.Where("ts >= ? AND ts < ?", from.Unix(), to.Unix())
 
 		if len(filter) > 0 {
 			if sub := entityQuery(filter[0]); sub != nil {
 				tx = tx.Where("meter IN (?)", sub)
 			}
+		}
+
+		// reusable for both tables
+		tx = tx.Session(&gorm.Session{})
+		if err := tx.Delete(new(forecast)).Error; err != nil {
+			return err
 		}
 
 		res := tx.Delete(new(meter))
