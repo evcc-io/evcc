@@ -322,6 +322,11 @@ func NewLoadpointFromConfig(log *util.Logger, settings settings.Settings, collec
 		if err := collector.SetCapabilities(energy, returnEnergy); err != nil {
 			return lp, err
 		}
+
+		// classify heating devices before the first temperature arrives
+		if err := collector.SetIsTemp(lp.chargerHasFeature(api.Heating)); err != nil {
+			return lp, err
+		}
 	}
 
 	// set title after collector is wired to refresh the metrics entity
