@@ -17,7 +17,7 @@ package charger
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// Supports all chargers based on Bender CC612/613 controller series and Mennekes iCC (AMTRON 4You/4Business and OEM variants)
+// Supports all chargers based on Bender CC612/613 and ICC controller series and the Mennekes AMTRON 4You/4Business protocol (incl. Kostal and Viessmann OEM variants)
 // Implements the Open Modbus Charge Control Interface (OMCCI), formerly Ebee Modbus TCP Server protocol
 // * The 'Modbus TCP Server for energy management systems' must be enabled.
 // * The setting 'Register Address Set' must NOT be set to 'Phoenix', 'TQ-DM100' or 'ISE/IGT Kassel'.
@@ -59,7 +59,7 @@ type BenderCC struct {
 	regCurr  uint16
 	regPower uint16
 	legacy   bool
-	icc      bool
+	mennekes bool
 	proto15  bool
 	log      *util.Logger
 	semp     sempHandler
@@ -78,22 +78,22 @@ const (
 	bendRegEVCCID           = 741  // ASCII representation of the Hex. Values corresponding to the EVCCID. Bytes 0 to 11.
 	bendRegHemsCurrentLimit = 1000 // HEMS Current Limit (A)
 
-	// iCC registers (Mennekes AMTRON 4You/4Business and OEM variants)
-	bendRegHemsCurrentLimit10 = 1001 // HEMS Current Limit (0.1 A). Deprecated from protocol 1.5.
-	bendRegHemsPowerLimit     = 1002 // HEMS Power Limit (W). Deprecated from protocol 1.5.
-	bendRegIccCurrentLimit10  = 2001 // HEMS Current Limit (0.1 A). Protocol 1.5+.
-	bendRegIccPowerLimit      = 2002 // HEMS Power Limit (W). Protocol 1.5+.
-	bendRegIccPowerLimitMin   = 2012 // HEMS Power Limit minimum and maximum (W, 2 registers). Protocol 1.5+.
-	bendRegIccPhaseSwitchMode = 2020 // 0: 1p only, 1: 3p only, 2: dynamic, 3: only without EV. Protocol 1.5+.
-	bendRegIccAssignedPhases  = 2023 // 0: none, 1: 1p, 2: 3p. Protocol 1.5+.
-	bendRegIccSoc             = 2200 // Present State of Charge (% 0-100, -101 not available). Protocol 1.6+.
+	// Mennekes AMTRON 4You/4Business protocol extensions
+	bendRegHemsCurrentLimit10      = 1001 // HEMS Current Limit (0.1 A). Deprecated from protocol 1.5.
+	bendRegHemsPowerLimit          = 1002 // HEMS Power Limit (W). Deprecated from protocol 1.5.
+	bendRegMennekesCurrentLimit10  = 2001 // HEMS Current Limit (0.1 A). Protocol 1.5+.
+	bendRegMennekesPowerLimit      = 2002 // HEMS Power Limit (W). Protocol 1.5+.
+	bendRegMennekesPowerLimitMin   = 2012 // HEMS Power Limit minimum and maximum (W, 2 registers). Protocol 1.5+.
+	bendRegMennekesPhaseSwitchMode = 2020 // 0: 1p only, 1: 3p only, 2: dynamic, 3: only without EV. Protocol 1.5+.
+	bendRegMennekesAssignedPhases  = 2023 // 0: none, 1: 1p, 2: 3p. Protocol 1.5+.
+	bendRegMennekesSoc             = 2200 // Present State of Charge (% 0-100, -101 not available). Protocol 1.6+.
 
 	bendRegFirmware             = 100 // Application version number
 	bendRegFirmwareMajor        = 153 // Firmware major, minor, patch (1 register each) and build number (2 registers)
 	bendRegOcppCpStatus         = 104 // Charge Point status according to the OCPP spec. enumaration
 	bendRegProtocolVersion      = 120 // Ebee Modbus TCP Server Protocol Version number
 	bendRegRelayState           = 140 // State of the internal relay (0: off, 1: 3 phases active 5: 1 phase active)
-	bendRegDeviceID             = 141 // 0xEBEE on Bender CC, two ASCII characters for the iCC manufacturer
+	bendRegDeviceID             = 141 // 0xEBEE on Bender, two ASCII characters for Mennekes protocol manufacturers
 	bendRegChargePointModel     = 142 // ChargePoint Model. Bytes 0 to 19.
 	bendRegSmartVehicleDetected = 740 // Returns 1 if an EV currently connected is a smart vehicle, or 0 if no EV connected or it is not a smart vehicle
 
@@ -107,8 +107,8 @@ const (
 	powerLimit3pMennekes uint16 = 0xffff
 )
 
-// iCC manufacturer IDs in register 141: Mennekes, Kostal, Viessmann
-var iccDeviceIDs = []string{"AM", "LK", "VI"}
+// Mennekes protocol manufacturer IDs in register 141: Mennekes, Kostal, Viessmann
+var mennekesDeviceIDs = []string{"AM", "LK", "VI"}
 
 func init() {
 	registry.AddCtx("bender", NewBenderCCFromConfig)
@@ -163,16 +163,16 @@ func NewBenderCC(ctx context.Context, settings modbus.TcpSettings, cache time.Du
 		model = bytesAsString(b)
 	}
 
-	// iCC firmware closes the modbus connection on access to unsupported registers like 720/730/740
+	// Mennekes firmware closes the modbus connection on access to unsupported registers like 720/730/740
 	if !wb.legacy {
-		wb.icc = strings.Contains(model, "4You") || strings.Contains(model, "4Business")
-		if b, err := wb.conn.ReadHoldingRegisters(bendRegDeviceID, 1); err == nil && slices.Contains(iccDeviceIDs, string(b)) {
-			wb.icc = true
+		wb.mennekes = strings.Contains(model, "4You") || strings.Contains(model, "4Business")
+		if b, err := wb.conn.ReadHoldingRegisters(bendRegDeviceID, 1); err == nil && slices.Contains(mennekesDeviceIDs, string(b)) {
+			wb.mennekes = true
 		}
 	}
 
 	var proto *version.Version
-	if wb.icc {
+	if wb.mennekes {
 		if b, err := wb.conn.ReadHoldingRegisters(bendRegProtocolVersion, 2); err == nil {
 			proto, _ = version.NewVersion(bytesAsString(bytes.TrimRight(b, "\x00")))
 		}
@@ -198,7 +198,7 @@ func NewBenderCC(ctx context.Context, settings modbus.TcpSettings, cache time.Du
 			implement.Has(wb, implement.PhaseVoltages(wb.voltages))
 		}
 
-		if !wb.legacy && !wb.icc {
+		if !wb.legacy && !wb.mennekes {
 			if _, err := wb.conn.ReadHoldingRegisters(bendRegEVBatteryState, 1); err == nil {
 				implement.Has(wb, implement.Battery(wb.soc))
 			}
@@ -206,15 +206,15 @@ func NewBenderCC(ctx context.Context, settings modbus.TcpSettings, cache time.Du
 	}
 
 	// check vehicle soc by protocol version since unsupported registers close the connection
-	if wb.icc && protoAtLeast("1.6") {
+	if wb.mennekes && protoAtLeast("1.6") {
 		implement.Has(wb, implement.Battery(wb.socMennekes))
 	}
 
-	// 0.1 A and power limit registers are iCC only, Bender CC firmware 6 reads 1001/1002 as 0 but rejects writes
-	if wb.icc {
+	// 0.1 A and power limit registers are Mennekes only, Bender firmware 6 reads 1001/1002 as 0 but rejects writes
+	if wb.mennekes {
 		wb.regCurr, wb.regPower = bendRegHemsCurrentLimit10, bendRegHemsPowerLimit
 		if wb.proto15 {
-			wb.regCurr, wb.regPower = bendRegIccCurrentLimit10, bendRegIccPowerLimit
+			wb.regCurr, wb.regPower = bendRegMennekesCurrentLimit10, bendRegMennekesPowerLimit
 		}
 
 		implement.Has(wb, implement.ChargerEx(wb.maxCurrentMillis))
@@ -225,7 +225,7 @@ func NewBenderCC(ctx context.Context, settings modbus.TcpSettings, cache time.Du
 		}
 	}
 
-	if !wb.icc && wb.supportsSEMPPhaseSwitching(settings.URI, cache) {
+	if !wb.mennekes && wb.supportsSEMPPhaseSwitching(settings.URI, cache) {
 		// set initial SEMP power limit to max so modbus control from 6 to 16 A is possible
 		if err := wb.semp.conn.SendDeviceControl(wb.semp.deviceID, 0xffff); err == nil {
 			implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3pSEMP))
@@ -238,7 +238,7 @@ func NewBenderCC(ctx context.Context, settings modbus.TcpSettings, cache time.Du
 	}
 
 	// check feature rfid
-	if !wb.icc {
+	if !wb.mennekes {
 		if _, err := wb.identify(); err == nil {
 			implement.Has(wb, implement.Identifier(wb.identify))
 		}
@@ -247,13 +247,13 @@ func NewBenderCC(ctx context.Context, settings modbus.TcpSettings, cache time.Du
 	return wb, nil
 }
 
-// supportsPhaseSwitchingMennekes checks the configured phase switch mode on iCC protocol 1.5+
+// supportsPhaseSwitchingMennekes checks the configured phase switch mode on Mennekes protocol 1.5+
 func (wb *BenderCC) supportsPhaseSwitchingMennekes() bool {
 	if !wb.proto15 {
 		return true
 	}
 
-	b, err := wb.conn.ReadHoldingRegisters(bendRegIccPhaseSwitchMode, 1)
+	b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesPhaseSwitchMode, 1)
 	if err != nil {
 		return false
 	}
@@ -394,7 +394,7 @@ func (wb *BenderCC) MaxCurrent(current int64) error {
 	return wb.maxCurrentMillis(float64(current))
 }
 
-// maxCurrentMillis implements the api.ChargerEx interface (iCC only)
+// maxCurrentMillis implements the api.ChargerEx interface (Mennekes protocol only)
 func (wb *BenderCC) maxCurrentMillis(current float64) error {
 	if current < 6 {
 		return fmt.Errorf("invalid current %.5g", current)
@@ -502,7 +502,7 @@ func (wb *BenderCC) voltages() (float64, float64, float64, error) {
 	return wb.getPhaseValues(bendRegVoltages, 1)
 }
 
-// phases1p3pMennekes implements the api.PhaseSwitcher interface for iCC chargers
+// phases1p3pMennekes implements the api.PhaseSwitcher interface for Mennekes protocol chargers
 func (wb *BenderCC) phases1p3pMennekes(phases int) error {
 	b := make([]byte, 2)
 	binary.BigEndian.PutUint16(b, powerLimit3pMennekes)
@@ -516,10 +516,10 @@ func (wb *BenderCC) phases1p3pMennekes(phases int) error {
 	return err
 }
 
-// getPhasesMennekes implements the api.PhaseGetter interface for iCC chargers
+// getPhasesMennekes implements the api.PhaseGetter interface for Mennekes protocol chargers
 func (wb *BenderCC) getPhasesMennekes() (int, error) {
 	if wb.proto15 {
-		b, err := wb.conn.ReadHoldingRegisters(bendRegIccAssignedPhases, 1)
+		b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesAssignedPhases, 1)
 		if err != nil {
 			return 0, err
 		}
@@ -589,7 +589,7 @@ func (wb *BenderCC) getPhases() (int, error) {
 func (wb *BenderCC) identify() ([]string, error) {
 	var ids []string
 
-	if !wb.legacy && !wb.icc {
+	if !wb.legacy && !wb.mennekes {
 		b, err := wb.conn.ReadHoldingRegisters(bendRegSmartVehicleDetected, 1)
 		if err == nil && binary.BigEndian.Uint16(b) != 0 {
 			b, err = wb.conn.ReadHoldingRegisters(bendRegEVCCID, 6)
@@ -637,7 +637,7 @@ func (wb *BenderCC) soc() (float64, error) {
 
 // socMennekes implements the api.Battery interface
 func (wb *BenderCC) socMennekes() (float64, error) {
-	b, err := wb.conn.ReadHoldingRegisters(bendRegIccSoc, 1)
+	b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesSoc, 1)
 	if err != nil {
 		return 0, err
 	}
@@ -654,7 +654,7 @@ var _ api.Diagnosis = (*BenderCC)(nil)
 // Diagnose implements the api.Diagnosis interface
 func (wb *BenderCC) Diagnose() {
 	fmt.Printf("\tLegacy:\t\t%t\n", wb.legacy)
-	fmt.Printf("\tiCC:\t\t%t\n", wb.icc)
+	fmt.Printf("\tMennekes:\t%t\n", wb.mennekes)
 	if !wb.legacy {
 		if b, err := wb.conn.ReadHoldingRegisters(bendRegChargePointModel, 10); err == nil {
 			fmt.Printf("\tModel:\t%s\n", b)
@@ -678,7 +678,7 @@ func (wb *BenderCC) Diagnose() {
 	if b, err := wb.conn.ReadHoldingRegisters(bendRegOcppCpStatus, 1); err == nil {
 		fmt.Printf("\tOCPP Status:\t%d\n", binary.BigEndian.Uint16(b))
 	}
-	if !wb.legacy && !wb.icc {
+	if !wb.legacy && !wb.mennekes {
 		if b, err := wb.conn.ReadHoldingRegisters(bendRegSmartVehicleDetected, 1); err == nil {
 			fmt.Printf("\tSmart Vehicle:\t%t\n", binary.BigEndian.Uint16(b) != 0)
 		}
@@ -686,7 +686,7 @@ func (wb *BenderCC) Diagnose() {
 			fmt.Printf("\tEVCCID:\t%s\n", b)
 		}
 	}
-	if !wb.icc {
+	if !wb.mennekes {
 		if b, err := wb.conn.ReadHoldingRegisters(bendRegUserID, 10); err == nil {
 			fmt.Printf("\tUserID:\t%s\n", b)
 		}
@@ -694,7 +694,7 @@ func (wb *BenderCC) Diagnose() {
 	if b, err := wb.conn.ReadHoldingRegisters(bendRegHemsCurrentLimit, 1); err == nil {
 		fmt.Printf("\tCurrent Limit:\t%d A\n", binary.BigEndian.Uint16(b))
 	}
-	if !wb.icc {
+	if !wb.mennekes {
 		return
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(wb.regCurr, 1); err == nil {
@@ -706,13 +706,13 @@ func (wb *BenderCC) Diagnose() {
 	if !wb.proto15 {
 		return
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(bendRegIccPowerLimitMin, 2); err == nil {
+	if b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesPowerLimitMin, 2); err == nil {
 		fmt.Printf("\tPower Limit Range:\t%d-%d W\n", binary.BigEndian.Uint16(b), binary.BigEndian.Uint16(b[2:]))
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(bendRegIccPhaseSwitchMode, 1); err == nil {
+	if b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesPhaseSwitchMode, 1); err == nil {
 		fmt.Printf("\tPhase Switch Mode:\t%d\n", binary.BigEndian.Uint16(b))
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(bendRegIccAssignedPhases, 1); err == nil {
+	if b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesAssignedPhases, 1); err == nil {
 		fmt.Printf("\tAssigned Phases:\t%d\n", binary.BigEndian.Uint16(b))
 	}
 }

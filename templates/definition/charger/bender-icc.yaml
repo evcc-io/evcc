@@ -1,11 +1,5 @@
 template: bender-icc
 products:
-  - brand: Bender
-    description:
-      generic: ICC1314
-  - brand: Bender
-    description:
-      generic: ICC1324
   - brand: Mennekes
     description:
       generic: AMTRON 4You 400
