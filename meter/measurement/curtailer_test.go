@@ -115,13 +115,55 @@ func TestCurtailPowerNominal(t *testing.T) {
 	_, _, err = cc.Configure(context.TODO())
 	require.ErrorIs(t, err, ErrMissingNominalPower)
 
-	// unavailable plugin reference fails on use and is retried
-	cc = curtailer(t, base)
-	cc.NominalPower = map[string]any{"source": "go", "vm": "nominal", "script": "0.0"}
-	set, _, err := cc.Configure(context.TODO())
+}
+
+func TestCurtailPowerNominalUnavailable(t *testing.T) {
+	cc := curtailer(t, map[string]any{
+		"curtailpower":   map[string]any{"source": "go", "vm": "unavailable", "script": "curtailPower"},
+		"curtailedpower": map[string]any{"source": "const", "value": "2500"},
+		"nominalpower":   map[string]any{"source": "go", "script": "0.0"},
+	})
+
+	set, get, err := cc.Configure(context.TODO())
 	require.NoError(t, err)
-	require.ErrorIs(t, set(50), ErrMissingNominalPower)
-	require.ErrorIs(t, set(50), ErrMissingNominalPower)
+
+	// partial curtailment falls back to 0 W
+	require.NoError(t, set(70))
+	assert.Equal(t, 0.0, read(t, "unavailable", "curtailPower"))
+
+	// 0 % needs no reference
+	require.NoError(t, set(0))
+	assert.Equal(t, 0.0, read(t, "unavailable", "curtailPower"))
+
+	// releasing without enable switch needs the reference
+	require.ErrorIs(t, set(100), ErrMissingNominalPower)
+
+	// intermediate limits cannot be converted
+	_, err = get()
+	require.ErrorIs(t, err, ErrMissingNominalPower)
+}
+
+func TestCurtailedPowerWithoutNominal(t *testing.T) {
+	for _, tc := range []struct {
+		power   string
+		percent int64
+	}{
+		{"0", 0},
+		{"-1", 100},
+	} {
+		cc := curtailer(t, map[string]any{
+			"curtailpower":   map[string]any{"source": "go", "script": "curtailPower"},
+			"curtailedpower": map[string]any{"source": "const", "value": tc.power},
+			"nominalpower":   map[string]any{"source": "go", "script": "0.0"},
+		})
+
+		_, get, err := cc.Configure(context.TODO())
+		require.NoError(t, err)
+
+		percent, err := get()
+		require.NoError(t, err)
+		assert.Equal(t, tc.percent, percent, tc.power)
+	}
 }
 
 func TestCurtailedPowerInvalid(t *testing.T) {

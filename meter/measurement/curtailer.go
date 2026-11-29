@@ -72,6 +72,28 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 		return nil, nil, ErrMissingNominalPower
 	}
 
+	log := util.ContextLoggerWithDefault(ctx, util.NewLogger("curtail"))
+
+	// limit converts percent to W. 0 % needs no reference. If the reference is unavailable
+	// below 100 %, the limit falls back to 0 W, curtailing more than requested is compliant.
+	limit := func(percent int64) (float64, error) {
+		percent = max(min(percent, 100), 0)
+		if percent == 0 {
+			return 0, nil
+		}
+
+		nominal, err := nominalG()
+		if err == nil {
+			return nominal * float64(percent) / 100, nil
+		}
+		if percent == 100 {
+			return 0, err
+		}
+
+		log.WARN.Printf("curtailing to 0 W: %v", err)
+		return 0, nil
+	}
+
 	setPercent := curtailS
 	if powerS != nil {
 		// the power limit and the enable switch are written as one update
@@ -83,11 +105,11 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 
 			// without enable switch the limit at 100 % is the nominal power
 			if percent < 100 || curtailS == nil {
-				nominal, err := nominalG()
+				power, err := limit(percent)
 				if err != nil {
 					return err
 				}
-				if err := powerS(nominal * float64(max(min(percent, 100), 0)) / 100); err != nil {
+				if err := powerS(power); err != nil {
 					return err
 				}
 			}
@@ -110,6 +132,9 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 			}
 			if power < 0 {
 				return 100, nil
+			}
+			if power == 0 {
+				return 0, nil
 			}
 			nominal, err := nominalG()
 			if err != nil {
