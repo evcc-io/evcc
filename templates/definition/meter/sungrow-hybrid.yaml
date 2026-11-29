@@ -36,7 +36,7 @@ params:
       de: Verbindung über den internen LAN-Anschluss des Wechselrichters statt über das WiNet-S-Dongle. Liefert Phasenströme, z.B. für Lastmanagement mit maximalem Strom.
       en: Connection via the internal LAN port of the inverter instead of the WiNet-S dongle. Provides phase currents, e.g. for load management with a maximum current.
   - name: maxacpower
-    service: modbus/read?address=5000&type=input&encoding=uint16&scale=100&{modbus} # Nominal output power, 0.1kW
+    deprecated: true # read from nameplate
   - preset: battery-params
   - name: maxchargepower
     service: modbus/read?address=5627&type=input&encoding=uint16&scale=100&{modbus} # BDC rated power, 0.1kW: Battery DC/DC Converters power, also inverter default value after delivery
@@ -45,7 +45,7 @@ params:
     service: modbus/read?address=5627&type=input&encoding=uint16&scale=100&{modbus} # BDC rated power, 0.1kW: Battery DC/DC Converters power, also inverter default value after delivery
     required: true
   - name: capacity
-    service: modbus/read?address=5638&type=input&encoding=uint16&scale=0.01&resulttype=float&{modbus} # Battery Capacity - High precision, 0.01kWh
+    deprecated: true # read from nameplate
   - name: timeout
     deprecated: true
 render: |
@@ -201,7 +201,14 @@ render: |
       register: 13000
       count: 47
     scale: 0.1
-  maxacpower: {{ .maxacpower }} # W
+  maxacpower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 5000 # Nominal output power (0.1 kW)
+      type: input
+      decode: uint16
+    scale: 100 # 0.1 kW to W
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -505,5 +512,14 @@ render: |
               address: 13051 # Battery max forced (dis)charge power
               type: writesingle
               decode: uint16
-  {{- include "battery-params" . }}
+  capacity: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 5638 # Battery capacity, high precision (0.01 kWh)
+      type: input
+      decode: uint16
+    scale: 0.01
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "battery-power" . }}
   {{- end }}

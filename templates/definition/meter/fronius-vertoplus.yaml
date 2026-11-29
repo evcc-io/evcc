@@ -24,6 +24,10 @@ params:
     deprecated: true # read from nameplate
   - name: maxchargerate
   - preset: battery-params
+  - name: capacity
+    help:
+      de: Wird vom Gerät gelesen (SunSpec Model 802), falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: Read from the device (SunSpec model 802) if available. Only set if the device does not report a value.
 render: |
   type: custom
   # sunspec model 20x (int+sf)/ 21x (float) meter
@@ -332,5 +336,7 @@ render: |
             {{- include "modbus-connection" . | indent 10 }}
             id: 1
             value: 124:0:InWRte
-  {{- include "battery-params" . }}
+  {{- include "sunspec-capacity-tcp" . }}
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "battery-power" . }}
   {{- end }}

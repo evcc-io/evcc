@@ -34,8 +34,13 @@ type batteryCapacityCtx struct {
 // capacity is read once, then cached.
 func (m *batteryCapacityCtx) Decorator(ctx context.Context) (func() (float64, error), error) {
 	get, err := resolveFloat(ctx, m.Capacity)
-	if err != nil || get == nil {
-		return nil, err
+	if err != nil {
+		// not all devices expose the rating- must not fail configuration
+		util.NewLogger("meter").WARN.Printf("capacity: %v", err)
+		return nil, nil
+	}
+	if get == nil {
+		return nil, nil
 	}
 	return keep(get, true), nil
 }

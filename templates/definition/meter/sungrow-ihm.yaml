@@ -16,8 +16,7 @@ params:
     id: 247
     port: 502
   - name: maxacpower
-    usages: ["pv"]
-    service: modbus/read?address=8144&type=input&encoding=uint32&scale=100&{modbus} # Register 8145 (Total rated active power, 0.1kW)
+    deprecated: true # read from nameplate
   - preset: battery-params
 render: |
   {{- if eq .usage "grid" }}
@@ -128,7 +127,14 @@ render: |
       register: 8154
       count: 9
     scale: 10
-  maxacpower: {{ .maxacpower }} # W
+  maxacpower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 8144 # Total rated active power (0.1 kW)
+      type: input
+      decode: uint32s
+    scale: 100 # 0.1 kW to W
   {{- end }}
   {{- if eq .usage "battery" }}
   type: custom

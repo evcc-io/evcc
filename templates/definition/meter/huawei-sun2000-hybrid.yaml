@@ -38,7 +38,7 @@ params:
   - name: timeout
     deprecated: true
   - name: maxacpower
-    service: modbus/read?address=30075&type=holding&encoding=uint32&{modbus}
+    deprecated: true # read from nameplate
   - name: curtailpercent
     description:
       de: Wirkleistungsbegrenzung in Prozent
@@ -61,7 +61,7 @@ params:
       de: AC-Laden bleibt aktiv (außer bei einer aktiven Leistungsreduzierung) zum Laden des Speichers aus anderen AC Quellen für Wechselrichterkaskaden. Verhindert u.U. den Standby mit älteren Firmware-Versionen.
   - preset: battery-params
   - name: capacity
-    service: modbus/read?address=37758&type=holding&encoding=uint32&scale=0.001&{modbus}
+    deprecated: true # read from nameplate
   - name: maxchargepower
     service: modbus/read?address=37046&type=holding&encoding=uint32&{modbus}
     required: true
@@ -220,7 +220,13 @@ render: |
       type: holding
       decode: uint32nan
     scale: 0.01
-  maxacpower: {{ .maxacpower }}
+  maxacpower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 30075 # Rated power (W)
+      type: holding
+      decode: uint32
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -685,5 +691,14 @@ render: |
                 address: 47100 # Forcible charge/discharge
                 type: writesingle
                 encoding: uint16
-  {{- include "battery-params" . }}
+  capacity: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 37758 # Rated ESS capacity (Wh)
+      type: holding
+      decode: uint32
+    scale: 0.001 # Wh to kWh
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "battery-power" . }}
   {{- end }}

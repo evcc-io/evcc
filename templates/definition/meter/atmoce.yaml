@@ -21,8 +21,7 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
-    required: true
-    service: modbus/read?address=60027&type=holding&encoding=uint32&scale=1&resulttype=int&{modbus}
+    deprecated: true # read from nameplate
   - preset: battery-minmaxsoc
   - name: minsoc
     advanced: true
@@ -173,7 +172,13 @@ render: |
       register: 60160
       count: 30
     scale: 0.01
-  maxacpower: {{ .maxacpower }}
+  maxacpower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 60027 # Rated Photovoltaic Power (kW * 1000)
+      type: holding
+      decode: uint32
   {{- if not ( eq .firmware "<01.01.00.28.15" ) }}
   curtail:
     source: switch
@@ -190,13 +195,32 @@ render: |
               type: writemultiple
               encoding: uint32
     default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-        type: writemultiple
-        encoding: uint32
-      scale: {{ divf .maxacpower 100 }} # % to W
+      source: go
+      in:
+        - name: maxacpower
+          type: int
+          config:
+            source: cached
+            cache: 1h # nameplate rating is static
+            value:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 60027 # Rated Photovoltaic Power (kW * 1000)
+                type: holding
+                decode: uint32
+      out:
+        - name: limit
+          type: int
+          config:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+              type: writemultiple
+              encoding: uint32
+      script: |
+        curtail * maxacpower / 100 // % to W
   curtailed: # the power limit is expressed as percent of nominal AC power
     source: go
     in:
@@ -212,8 +236,15 @@ render: |
       - name: maxacpower
         type: int
         config:
-          source: const
-          value: {{ .maxacpower }}
+          source: cached
+          cache: 1h # nameplate rating is static
+          value:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 60027 # Rated Photovoltaic Power (kW * 1000)
+              type: holding
+              decode: uint32
     script: |
       percent := 100
       if limit != 0xFFFFFFFF && maxacpower > 0 {
