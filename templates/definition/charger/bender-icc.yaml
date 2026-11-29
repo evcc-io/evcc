@@ -3,11 +3,9 @@ products:
   - brand: Bender
     description:
       generic: ICC1314
-    capabilities: ["rfid"]
   - brand: Bender
     description:
       generic: ICC1324
-    capabilities: ["rfid"]
   - brand: Mennekes
     description:
       generic: AMTRON 4You 400
@@ -15,31 +13,31 @@ products:
   - brand: Mennekes
     description:
       generic: AMTRON 4You 500 11 kW
-    capabilities: ["1p3p", "mA"]
+    capabilities: ["1p3p", "meter", "mA"]
   - brand: Mennekes
     description:
       generic: AMTRON 4You 500 22 kW
-    capabilities: ["mA"]
+    capabilities: ["meter", "mA"]
   - brand: Mennekes
     description:
       generic: AMTRON 4Business 600
-    capabilities: ["mA"]
+    capabilities: ["meter", "mA"]
   - brand: Mennekes
     description:
       generic: AMTRON 4Business 700 11 kW
-    capabilities: ["1p3p", "mA"]
+    capabilities: ["1p3p", "meter", "mA"]
   - brand: Mennekes
     description:
       generic: AMTRON 4Business 700 22 kW
-    capabilities: ["mA"]
+    capabilities: ["meter", "mA"]
   - brand: Viessmann
     description:
       generic: Charging Station 11 kW
-    capabilities: ["1p3p", "mA"]
+    capabilities: ["1p3p", "meter", "mA"]
   - brand: Viessmann
     description:
       generic: Charging Station 22 kW
-    capabilities: ["mA"]
+    capabilities: ["meter", "mA"]
 capabilities: ["dim"]
 requirements:
   description:

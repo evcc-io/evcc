@@ -80,6 +80,7 @@ products:
   - brand: SMA
     description:
       generic: EV Charger Business
+    capabilities: ["meter", "iso151182"]
   - brand: dezony
     description:
       generic: IQ
