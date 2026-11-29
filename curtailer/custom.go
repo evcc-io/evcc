@@ -24,7 +24,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.C
 		return nil, err
 	}
 
-	curtailS, curtailedG, err := cc.Curtailer.Configure(ctx, nil)
+	curtailS, curtailedG, err := cc.Curtailer.Configure(ctx)
 	if err != nil {
 		return nil, err
 	}

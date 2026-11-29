@@ -59,14 +59,16 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 	implement.May(m, implement.MeterEnergy(energyG))
 	implement.May(m, implement.MeterReturnEnergy(returnG))
 
-	// the rating is the default reference for a power based curtailment
-	maxACPower := cc.pvMaxACPowerCtx.Decorator(ctx)
+	// the rating is the default reference for a power based curtailment, read on use
+	if cc.Curtailer.NominalPower == nil {
+		cc.Curtailer.NominalPower = cc.pvMaxACPowerCtx.MaxACPower
+	}
 
 	// dim/curtail
 	if err := cc.Dimmer.Implement(ctx, m); err != nil {
 		return nil, err
 	}
-	if err := cc.Curtailer.Implement(ctx, m, maxACPower); err != nil {
+	if err := cc.Curtailer.Implement(ctx, m); err != nil {
 		return nil, err
 	}
 
@@ -155,7 +157,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 	implement.May(m, implement.PhaseCurrents(currentsG))
 	implement.May(m, implement.PhaseVoltages(voltagesG))
 	implement.May(m, implement.PhasePowers(powersG))
-	implement.May(m, implement.MaxACPowerGetter(maxACPower))
+	implement.May(m, implement.MaxACPowerGetter(cc.pvMaxACPowerCtx.Decorator(ctx)))
 
 	return m, nil
 }

@@ -23,12 +23,11 @@ type Curtailer struct {
 	Curtailed      *plugin.Config // optional, percent getter
 	CurtailPower   *plugin.Config // optional, power limit setter in W
 	CurtailedPower *plugin.Config // optional, power limit getter in W, negative or at least nominal power is uncurtailed
-	NominalPower   any            // optional, static W value or float plugin, defaults to maxacpower
+	NominalPower   any            // optional, static W value or float plugin, meters default to maxacpower
 }
 
-// Configure returns the percent setter and getter. nominal is the reference power for
-// curtailPower and curtailedPower if NominalPower is not configured.
-func (cc *Curtailer) Configure(ctx context.Context, nominal func() float64) (
+// Configure returns the percent setter and getter
+func (cc *Curtailer) Configure(ctx context.Context) (
 	func(int64) error,
 	func() (int64, error),
 	error,
@@ -65,7 +64,7 @@ func (cc *Curtailer) Configure(ctx context.Context, nominal func() float64) (
 		return curtailS, curtailedG, nil
 	}
 
-	nominalG, err := cc.nominalPower(ctx, nominal)
+	nominalG, err := cc.nominalPower(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("nominalpower: %w", err)
 	}
@@ -75,7 +74,13 @@ func (cc *Curtailer) Configure(ctx context.Context, nominal func() float64) (
 
 	setPercent := curtailS
 	if powerS != nil {
+		// the power limit and the enable switch are written as one update
+		var mu sync.Mutex
+
 		setPercent = func(percent int64) error {
+			mu.Lock()
+			defer mu.Unlock()
+
 			// without enable switch the limit at 100 % is the nominal power
 			if percent < 100 || curtailS == nil {
 				nominal, err := nominalG()
@@ -100,6 +105,9 @@ func (cc *Curtailer) Configure(ctx context.Context, nominal func() float64) (
 			if err != nil {
 				return 0, err
 			}
+			if !isFinite(power) {
+				return 0, fmt.Errorf("invalid curtailed power: %v", power)
+			}
 			if power < 0 {
 				return 100, nil
 			}
@@ -114,39 +122,51 @@ func (cc *Curtailer) Configure(ctx context.Context, nominal func() float64) (
 	return setPercent, getPercent, nil
 }
 
-// nominalPower resolves the configured nominal power, falling back to nominal.
-// The rating is static, the first valid reading is kept.
-func (cc *Curtailer) nominalPower(ctx context.Context, nominal func() float64) (func() (float64, error), error) {
-	var get func() (float64, error)
+func isFinite(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+// nominalPower resolves the nominal power. A static value that is not positive means none.
+// A plugin is read on use and its first valid reading is kept, the rating is static.
+func (cc *Curtailer) nominalPower(ctx context.Context) (func() (float64, error), error) {
+	var static float64
 
 	switch v := cc.NominalPower.(type) {
 	case nil:
-		if nominal == nil {
-			return nil, nil
-		}
-		get = func() (float64, error) { return nominal(), nil }
+		return nil, nil
 	case int:
-		get = func() (float64, error) { return float64(v), nil }
+		static = float64(v)
+	case int64:
+		static = float64(v)
 	case float64:
-		get = func() (float64, error) { return v, nil }
+		static = v
 	case string:
 		f, err := strconv.ParseFloat(v, 64)
 		if err != nil {
 			return nil, err
 		}
-		get = func() (float64, error) { return f, nil }
+		static = f
 	default:
 		var cfg plugin.Config
 		if err := util.DecodeOther(v, &cfg); err != nil {
 			return nil, err
 		}
-		g, err := cfg.FloatGetter(ctx)
+		get, err := cfg.FloatGetter(ctx)
 		if err != nil {
 			return nil, err
 		}
-		get = g
+		return keepRating(get), nil
 	}
 
+	if static <= 0 || !isFinite(static) {
+		return nil, nil
+	}
+
+	return func() (float64, error) { return static, nil }, nil
+}
+
+// keepRating keeps the first valid reading, failed or invalid readings are retried
+func keepRating(get func() (float64, error)) func() (float64, error) {
 	var (
 		mu  sync.Mutex
 		val float64
@@ -164,18 +184,18 @@ func (cc *Curtailer) nominalPower(ctx context.Context, nominal func() float64) (
 		if err != nil {
 			return 0, err
 		}
-		if v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+		if v <= 0 || !isFinite(v) {
 			return 0, ErrMissingNominalPower
 		}
 
 		val = v
 		return val, nil
-	}, nil
+	}
 }
 
 // Implement adds the curtailer capability. A power based curtailment without nominal power is skipped.
-func (cc *Curtailer) Implement(ctx context.Context, i implement.Caps, nominal func() float64) error {
-	curtailS, curtailedG, err := cc.Configure(ctx, nominal)
+func (cc *Curtailer) Implement(ctx context.Context, i implement.Caps) error {
+	setPercent, getPercent, err := cc.Configure(ctx)
 	if errors.Is(err, ErrMissingNominalPower) {
 		util.ContextLoggerWithDefault(ctx, util.NewLogger("curtail")).WARN.Println(err)
 		return nil
@@ -184,13 +204,14 @@ func (cc *Curtailer) Implement(ctx context.Context, i implement.Caps, nominal fu
 		return err
 	}
 
-	if curtailS != nil {
-		getPercent := func() (int, error) {
-			percent, err := curtailedG()
-			return int(percent), err
-		}
-		setPercent := func(percent int) error { return curtailS(int64(percent)) }
-		implement.May(i, implement.Curtailer(getPercent, setPercent))
+	if setPercent != nil {
+		implement.May(i, implement.Curtailer(
+			func() (int, error) {
+				percent, err := getPercent()
+				return int(percent), err
+			},
+			func(percent int) error { return setPercent(int64(percent)) },
+		))
 	}
 
 	return nil

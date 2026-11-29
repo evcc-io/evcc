@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,7 +39,7 @@ func TestCurtailPowerWithSwitch(t *testing.T) {
 		"nominalpower":   5000,
 	})
 
-	set, get, err := cc.Configure(context.TODO(), nil)
+	set, get, err := cc.Configure(context.TODO())
 	require.NoError(t, err)
 
 	require.NoError(t, set(60))
@@ -58,10 +60,10 @@ func TestCurtailPowerWithoutSwitch(t *testing.T) {
 	cc := curtailer(t, map[string]any{
 		"curtailpower":   map[string]any{"source": "go", "vm": "noswitch", "script": "curtailPower"},
 		"curtailedpower": map[string]any{"source": "const", "value": "0"},
+		"nominalpower":   int64(4000),
 	})
 
-	// nominal power defaults to the meter rating
-	set, _, err := cc.Configure(context.TODO(), func() float64 { return 4000 })
+	set, _, err := cc.Configure(context.TODO())
 	require.NoError(t, err)
 
 	require.NoError(t, set(100))
@@ -87,7 +89,7 @@ func TestCurtailedPower(t *testing.T) {
 			"nominalpower":   map[string]any{"source": "const", "value": "5000"},
 		})
 
-		_, get, err := cc.Configure(context.TODO(), nil)
+		_, get, err := cc.Configure(context.TODO())
 		require.NoError(t, err)
 
 		percent, err := get()
@@ -104,14 +106,56 @@ func TestCurtailPowerNominal(t *testing.T) {
 
 	// no reference at all
 	cc := curtailer(t, base)
-	_, _, err := cc.Configure(context.TODO(), nil)
+	_, _, err := cc.Configure(context.TODO())
 	require.ErrorIs(t, err, ErrMissingNominalPower)
 
-	// unavailable reference fails on use
+	// static reference that is not positive
 	cc = curtailer(t, base)
-	set, _, err := cc.Configure(context.TODO(), func() float64 { return 0 })
+	cc.NominalPower = 0
+	_, _, err = cc.Configure(context.TODO())
+	require.ErrorIs(t, err, ErrMissingNominalPower)
+
+	// unavailable plugin reference fails on use and is retried
+	cc = curtailer(t, base)
+	cc.NominalPower = map[string]any{"source": "go", "vm": "nominal", "script": "0.0"}
+	set, _, err := cc.Configure(context.TODO())
 	require.NoError(t, err)
 	require.ErrorIs(t, set(50), ErrMissingNominalPower)
+	require.ErrorIs(t, set(50), ErrMissingNominalPower)
+}
+
+func TestCurtailedPowerInvalid(t *testing.T) {
+	for _, value := range []string{"NaN", "+Inf"} {
+		cc := curtailer(t, map[string]any{
+			"curtailpower":   map[string]any{"source": "go", "script": "curtailPower"},
+			"curtailedpower": map[string]any{"source": "const", "value": value},
+			"nominalpower":   5000,
+		})
+
+		_, get, err := cc.Configure(context.TODO())
+		require.NoError(t, err)
+
+		_, err = get()
+		require.ErrorContains(t, err, "invalid curtailed power", value)
+	}
+}
+
+func TestCurtailPowerImplement(t *testing.T) {
+	cc := curtailer(t, map[string]any{
+		"curtailpower":   map[string]any{"source": "go", "script": "curtailPower"},
+		"curtailedpower": map[string]any{"source": "const", "value": "2500"},
+		"nominalpower":   5000,
+	})
+
+	caps := implement.New()
+	require.NoError(t, cc.Implement(context.TODO(), caps))
+
+	c, ok := api.Cap[api.Curtailer](caps)
+	require.True(t, ok)
+
+	percent, err := c.CurtailedPercent()
+	require.NoError(t, err)
+	assert.Equal(t, 50, percent)
 }
 
 func TestCurtailerExclusiveGetters(t *testing.T) {
@@ -121,6 +165,6 @@ func TestCurtailerExclusiveGetters(t *testing.T) {
 		"curtailedpower": map[string]any{"source": "const", "value": "0"},
 		"nominalpower":   5000,
 	})
-	_, _, err := cc.Configure(context.TODO(), nil)
+	_, _, err := cc.Configure(context.TODO())
 	require.Error(t, err)
 }

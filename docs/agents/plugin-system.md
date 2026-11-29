@@ -68,7 +68,8 @@ for meters it defaults to `maxacpower`.
   nominal power
 - `curtailedpower` returns a negative value while the device limit is off, any value
   at or above the nominal power also reads as 100 %
-- Without a nominal power the meter offers no curtailment
+- Without a static nominal power the meter offers no curtailment. A plugin rating is
+  read on use, so a device that reports it late is curtailed once the rating is available
 
 ## Param Suggestions and Discovery
 
