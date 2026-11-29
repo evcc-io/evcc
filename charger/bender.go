@@ -112,6 +112,8 @@ var mennekesDeviceIDs = []string{"AM", "LK", "VI"}
 
 func init() {
 	registry.AddCtx("bender", NewBenderCCFromConfig)
+	registry.AddCtx("omcci", NewBenderCCFromConfig)
+	registry.AddCtx("ebee", NewBenderCCFromConfig)
 }
 
 // NewBenderCCFromConfig creates a BenderCC charger from generic config
