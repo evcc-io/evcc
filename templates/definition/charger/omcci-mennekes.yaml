@@ -36,7 +36,7 @@ products:
   - brand: Kostal
     description:
       generic: ENECTOR G2
-    capabilities: ["meter", "mA"]
+    capabilities: ["1p3p", "meter", "mA"]
 capabilities: ["dim"]
 requirements:
   description:
