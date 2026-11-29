@@ -18,6 +18,9 @@ power: # current power
 #curtailed: # current feed-in limit in % (0..100, 100 = uncurtailed)
 #  source: const
 #  value: 100
+#curtailedpower: # alternative to curtailed: current feed-in limit in W, negative = uncurtailed
+#  source: const
+#  value: -1
 #soc: # state of charge in % (for battery)
 #  source: const
 #  value: 75
@@ -57,3 +60,6 @@ power: # current power
 #curtail: # set feed-in limit in % (0..100, 100 = uncurtailed)
 #  source: js
 #  script: console.log(curtail)
+#curtailpower: # alternative to curtail: set feed-in limit in W, relative to maxacpower
+#  source: js
+#  script: console.log(curtailPower)

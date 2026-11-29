@@ -183,7 +183,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.C
 	if err := cc.Dimmer.Implement(ctx, c); err != nil {
 		return nil, err
 	}
-	if err := cc.Curtailer.Implement(ctx, c); err != nil {
+	if err := cc.Curtailer.Implement(ctx, c, nil); err != nil {
 		return nil, err
 	}
 

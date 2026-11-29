@@ -26,3 +26,12 @@ curtailed: # current feed-in limit
 #curtailed:
 #  source: error
 #  error: ErrNotAvailable
+
+## devices with a power limit in W instead of percent
+#curtailpower: # set feed-in limit in W, written below 100 %
+#  source: js
+#  script: console.log(curtailPower)
+#curtailedpower: # current feed-in limit in W, negative = uncurtailed
+#  source: const
+#  value: -1
+#nominalpower: 10000 # reference for 100 % in W
