@@ -1,4 +1,5 @@
-template: bender-icc
+template: omcci-mennekes
+covers: ["bender-icc"]
 products:
   - brand: Mennekes
     description:
