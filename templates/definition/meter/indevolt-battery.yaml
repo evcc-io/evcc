@@ -43,9 +43,10 @@ params:
     default: 5s
   - preset: battery-params
   - name: minsoc
+    required: true
     help:
-      en: Backup SoC as set in the Indevolt app. Restored when leaving the discharge lock, which raises it to the current SoC.
-      de: Backup-SoC wie in der Indevolt-App eingestellt. Wird nach der Entladesperre, die ihn auf den aktuellen Ladestand anhebt, wiederhergestellt.
+      en: Backup reserve as set in the Indevolt app. Restored when leaving the discharge lock, which raises it to the current charge level.
+      de: Backup-Reserve wie in der Indevolt-App eingestellt. Wird nach der Entladesperre, die sie auf den aktuellen Ladestand anhebt, wiederhergestellt.
   - name: maxchargepower
     default: 2400
     help:
@@ -104,7 +105,7 @@ render: |
     jq: ."6007"
     cache: {{ .cache }}
   limitsoc:
-    # Backup SOC (1142): holddischarge raises it to the current soc so self-use stops discharging while pv keeps charging, normal restores minsoc
+    # Backup SoC (1142): holddischarge raises it to the current SoC so self-use stops discharging while PV keeps charging, normal restores minsoc
     source: http
     uri: 'http://{{ .host }}:8080/rpc/Indevolt.SetData?config={"f":16,"t":1142,"v":[{{ `{{ floor .limitSoc | printf "%.0f" }}` }}]}'
     method: POST
@@ -129,11 +130,11 @@ render: |
               method: POST
               {{- include "auth" . | indent 14 }}
               jq: .result
-      - case: 2 # holddischarge: self-use like normal, limitsoc has raised the backup soc to the current soc
+      - case: 2 # holddischarge: self-use like normal, limitsoc has raised the Backup SoC to the current SoC
         set:
           source: sequence
           set:
-            # Step 1: Disable grid charging (1143=0) so the raised backup soc is not recharged from the grid
+            # Step 1: Disable grid charging (1143=0) so the raised Backup SoC is not recharged from the grid
             - source: http
               uri: "http://{{ .host }}:8080/rpc/Indevolt.SetData?config={\"f\":16,\"t\":1143,\"v\":[0]}"
               method: POST
