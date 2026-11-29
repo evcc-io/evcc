@@ -28,6 +28,8 @@ params:
       de: "Kann im VRM Portal oder im RemoteUI ausgelesen werden."
       en: "Can be read out in VRM portal or via remoteUI."
   - preset: battery-params
+  - name: minsoc
+    required: true
 render: |
   type: custom
   {{- if eq .usage "grid" }}
