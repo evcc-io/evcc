@@ -121,7 +121,7 @@ func NewBenderCCFromConfig(ctx context.Context, other map[string]any) (api.Charg
 		Cache              time.Duration
 	}{
 		TcpSettings: modbus.TcpSettings{
-			ID: 255, // default
+			ID: 1, // default
 		},
 		Cache: 5 * time.Second,
 	}
