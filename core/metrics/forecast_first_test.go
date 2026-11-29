@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -11,7 +12,11 @@ import (
 
 func TestFirstForecast(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
-	require.NoError(t, db.Instance.AutoMigrate(new(forecastFirst)))
+	require.NoError(t, db.Instance.AutoMigrate(new(entity), new(forecastFirst)))
+	_, err := createEntity(Forecast, Forecast, Forecast)
+	require.NoError(t, err)
+	_, err = createEntity(PV, "pv1", Forecast) // unrelated entity titled like the forecast
+	require.NoError(t, err)
 
 	slot := time.Date(2026, 4, 15, 12, 0, 0, 0, time.UTC)
 	next := slot.Add(tariff.SlotDuration)
@@ -29,11 +34,12 @@ func TestFirstForecast(t *testing.T) {
 	require.NoError(t, PersistFirstForecast(map[time.Time]float64{slot: 1234.4}))
 
 	// a later forecast keeps the first value and adds the new slot
-	require.NoError(t, PersistFirstForecast(map[time.Time]float64{slot: 999, next: 0}))
+	require.NoError(t, PersistFirstForecast(map[time.Time]float64{slot: 999, next: 0, next.Add(tariff.SlotDuration): math.NaN()}))
 	require.Equal(t, map[int64]int64{slot.Unix(): 1234, next.Unix(): 0}, energy())
 
 	// deleting another entity keeps them
 	require.NoError(t, deleteFirstForecast(db.Instance, slot, next.Add(tariff.SlotDuration), []EnergyFilter{{Group: PV}}))
+	require.NoError(t, deleteFirstForecast(db.Instance, slot, next.Add(tariff.SlotDuration), []EnergyFilter{{Group: PV, Title: Forecast}}))
 	require.Len(t, energy(), 2)
 
 	require.NoError(t, deleteFirstForecast(db.Instance, slot, next, []EnergyFilter{{Group: Forecast}}))

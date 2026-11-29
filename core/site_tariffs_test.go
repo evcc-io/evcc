@@ -50,6 +50,10 @@ func TestFirstForecastSlots(t *testing.T) {
 	res, to = firstForecastSlots(rr, to, at(1))
 	assert.Empty(t, res)
 	assert.Equal(t, at(3), to)
+
+	// slots before the first rate are skipped
+	res, _ = firstForecastSlots(rr[1:], time.Time{}, at(-2))
+	assert.Equal(t, map[time.Time]float64{at(1): 2000, at(2): 1000}, res)
 }
 
 func TestForecastRates(t *testing.T) {

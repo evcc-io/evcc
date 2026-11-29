@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"math"
 	"time"
 
 	"github.com/evcc-io/evcc/db"
@@ -30,7 +31,10 @@ func init() {
 func PersistFirstForecast(energy map[time.Time]float64) error {
 	rows := make([]forecastFirst, 0, len(energy))
 	for ts, e := range energy {
-		rows = append(rows, forecastFirst{Timestamp: ts.Unix(), Energy: int64(e + 0.5)})
+		if math.IsNaN(e) || math.IsInf(e, 0) {
+			continue
+		}
+		rows = append(rows, forecastFirst{Timestamp: ts.Unix(), Energy: int64(math.Round(e))})
 	}
 	if len(rows) == 0 {
 		return nil
@@ -42,9 +46,10 @@ func PersistFirstForecast(energy map[time.Time]float64) error {
 // forecast entity's slots they belong to
 func deleteFirstForecast(tx *gorm.DB, from, to time.Time, filter []EnergyFilter) error {
 	if len(filter) > 0 {
-		for _, v := range []string{filter[0].Group, filter[0].Name, filter[0].Title} {
-			if v != "" && v != Forecast {
-				return nil
+		if sub := entityQuery(filter[0]); sub != nil {
+			var n int64
+			if err := tx.Model(new(entity)).Where(`id IN (?) AND "group" = ?`, sub, Forecast).Count(&n).Error; err != nil || n == 0 {
+				return err
 			}
 		}
 	}

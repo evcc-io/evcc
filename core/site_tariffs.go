@@ -211,6 +211,10 @@ func firstForecastSlots(solar api.Rates, from, now time.Time) (map[time.Time]flo
 	if from.Before(next) {
 		from = next
 	}
+	// a slot before the first rate would integrate only partially
+	for from.Before(solar[0].Start) {
+		from = from.Add(tariff.SlotDuration)
+	}
 
 	res := make(map[time.Time]float64)
 	end := solar[len(solar)-1].Start
