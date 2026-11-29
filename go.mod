@@ -114,7 +114,7 @@ require (
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 	gorm.io/gorm v1.31.2
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.63.1-0.20261129203028-29937e55a494
 )
 
 require (
