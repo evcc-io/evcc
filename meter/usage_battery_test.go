@@ -59,6 +59,19 @@ func TestBatteryCapacity(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, 12.5, v)
 	}
+
+	// unavailable plugin is not configured
+	{
+		var cc batteryCapacityCtx
+		require.NoError(t, util.DecodeOther(map[string]any{
+			"capacity": map[string]any{
+				"source": "invalid",
+			},
+		}, &cc))
+		g, err := cc.Decorator(ctx)
+		require.NoError(t, err)
+		require.Nil(t, g)
+	}
 }
 
 func TestBatteryPowerLimitsPluginError(t *testing.T) {

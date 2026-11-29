@@ -22,8 +22,7 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
-    required: true
-    service: modbus/read?address=60027&type=holding&encoding=uint32&scale=1&resulttype=int&{modbus}
+    deprecated: true # read from nameplate
   - preset: battery-minmaxsoc
   - name: minsoc
     advanced: true
@@ -174,7 +173,13 @@ render: |
       register: 60160
       count: 30
     scale: 0.01
-  maxacpower: {{ .maxacpower }}
+  maxacpower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 60027 # Rated Photovoltaic Power (kW * 1000)
+      type: holding
+      decode: uint32
   {{- end }}
   {{- if eq .usage "battery" }}
   capacity:

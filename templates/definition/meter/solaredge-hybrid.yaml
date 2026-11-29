@@ -25,9 +25,10 @@ params:
     id: 1
     port: 1502
   - name: maxacpower
-    required: true
-    usages: ["pv"]
+    deprecated: true # read from nameplate
   - preset: battery-params
+  - name: capacity
+    deprecated: true # read from nameplate
   - name: maxdischargepower
     default: 5000
   - name: watchdog
@@ -453,5 +454,14 @@ render: |
               out := rated
               if limit < out { out = limit }
               out
-  {{- include "battery-params" . }}
+  capacity: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0xE142 # Battery 1 Rated Energy (Wh)
+      type: holding
+      decode: float32s
+    scale: 0.001 # Wh to kWh
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "battery-power" . }}
   {{- end }}
