@@ -322,6 +322,7 @@ import { defineComponent, type PropType } from "vue";
 import {
 	SMART_COST_TYPE,
 	type BATTERY_MODE,
+	type OPTIMIZER_AUTOMATIC,
 	type Battery,
 	type Meter,
 	type CURRENCY,
@@ -355,6 +356,7 @@ export default defineComponent({
 		batteryDischargeControl: { type: Boolean },
 		batteryGridChargeLimit: { type: Number },
 		batteryGridChargeActive: { type: Boolean },
+		optimizerAutomatic: { type: String as PropType<OPTIMIZER_AUTOMATIC> },
 		batteryMode: { type: String as PropType<BATTERY_MODE> },
 		tariffGrid: { type: Number },
 		tariffFeedIn: { type: Number, default: 0 },
@@ -522,6 +524,9 @@ export default defineComponent({
 			return this.fmtPricePerKWh(this.tariffGrid, this.currency, true);
 		},
 		batteryGridChargeLimitSet() {
+			if (this.optimizerAutomatic && this.optimizerAutomatic !== "off") {
+				return false;
+			}
 			return (
 				this.batteryGridChargeLimit !== null && this.batteryGridChargeLimit !== undefined
 			);
