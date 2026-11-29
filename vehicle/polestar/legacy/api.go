@@ -2,10 +2,12 @@ package legacy
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
+	"github.com/evcc-io/evcc/util/transport"
 	"github.com/hasura/go-graphql-client"
 	"golang.org/x/oauth2"
 )
@@ -16,10 +18,13 @@ import (
 const (
 	ApiURI   = "https://pc-api.polestar.com/eu-north-1"
 	ApiURIv2 = ApiURI + "/mystar-v2"
+
+	// vehicle list endpoint of the current app
+	AppBackendURI = ApiURI + "/app-backend/api/graphql"
 )
 
 type API struct {
-	client *graphql.Client
+	client, appClient *graphql.Client
 }
 
 func NewAPI(log *util.Logger, identity oauth2.TokenSource) *API {
@@ -31,8 +36,33 @@ func NewAPI(log *util.Logger, identity oauth2.TokenSource) *API {
 		Source: identity,
 	}
 
+	// the app backend expects the token in a custom header, not as Authorization
+	appClient := request.NewClient(log)
+	appClient.Transport = &transport.Decorator{
+		Base: appClient.Transport,
+		Decorator: func(req *http.Request) error {
+			token, err := identity.Token()
+			if err != nil {
+				return err
+			}
+
+			for k, v := range map[string]string{
+				"User-Agent":                      "PolestarApp/5.11.0b1111 Android/14",
+				"X-Polestar-Force-Update-Version": "5.11.0",
+				"X-Polestar-Locale":               "SE",
+				"X-PolestarId-Authorization":      "Bearer " + token.AccessToken,
+				"X-Apollo-Operation-Name":         "GetVDMSCars",
+			} {
+				req.Header.Set(k, v)
+			}
+
+			return nil
+		},
+	}
+
 	v := &API{
-		client: graphql.NewClient(ApiURIv2, httpClient),
+		client:    graphql.NewClient(ApiURIv2, httpClient),
+		appClient: graphql.NewClient(AppBackendURI, appClient),
 	}
 
 	return v
@@ -40,12 +70,14 @@ func NewAPI(log *util.Logger, identity oauth2.TokenSource) *API {
 
 func (v *API) Vehicles(ctx context.Context) ([]ConsumerCar, error) {
 	var res struct {
-		GetConsumerCarsV2 []ConsumerCar `graphql:"getConsumerCarsV2"`
+		Vdms struct {
+			GetVehiclesInformation []ConsumerCar
+		}
 	}
 
-	err := v.client.Query(ctx, &res, nil, graphql.OperationName("getCars"))
+	err := v.appClient.Query(ctx, &res, nil, graphql.OperationName("GetVDMSCars"))
 
-	return res.GetConsumerCarsV2, err
+	return res.Vdms.GetVehiclesInformation, err
 }
 
 func (v *API) CarTelemetry(ctx context.Context, vin string) (CarTelemetryData, error) {

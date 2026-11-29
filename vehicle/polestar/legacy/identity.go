@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -68,7 +69,7 @@ func loginAction(body string) (string, error) {
 		return "", errors.New("could not find login action")
 	}
 
-	action := strings.ReplaceAll(m[1], `\/`, "/")
+	action := html.UnescapeString(strings.ReplaceAll(m[1], `\/`, "/"))
 
 	// credentials must only go to Polestar
 	if u, err := url.Parse(action); err != nil || u.Scheme != "https" || !strings.HasSuffix(u.Hostname(), ".polestar.com") {
