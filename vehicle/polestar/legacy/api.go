@@ -2,6 +2,7 @@ package legacy
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/evcc-io/evcc/api"
@@ -19,7 +20,7 @@ const (
 	ApiURI   = "https://pc-api.polestar.com/eu-north-1"
 	ApiURIv2 = ApiURI + "/mystar-v2"
 
-	// vehicle list endpoint of the current app
+	// mystar-v2 rejects Keycloak tokens for the vehicle list, the current app uses this
 	AppBackendURI = ApiURI + "/app-backend/api/graphql"
 )
 
@@ -41,9 +42,14 @@ func NewAPI(log *util.Logger, identity oauth2.TokenSource) *API {
 	appClient.Transport = &transport.Decorator{
 		Base: appClient.Transport,
 		Decorator: func(req *http.Request) error {
+			// token must not follow redirects to other hosts
+			if req.URL.Host != "pc-api.polestar.com" {
+				return fmt.Errorf("unexpected host: %s", req.URL.Host)
+			}
+
 			token, err := identity.Token()
 			if err != nil {
-				return err
+				return fmt.Errorf("app backend token: %w", err)
 			}
 
 			for k, v := range map[string]string{

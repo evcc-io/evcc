@@ -54,7 +54,8 @@ func NewIdentity(log *util.Logger, user, password string) (oauth2.TokenSource, e
 	}
 
 	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, v.Client)
-	return oauth2.ReuseTokenSource(token, oauth.Redacted(log, OAuth2Config.TokenSource(ctx, token))), nil
+	// nil initial token so the login token also passes the redaction
+	return oauth2.ReuseTokenSource(nil, oauth.Redacted(log, OAuth2Config.TokenSource(ctx, token))), nil
 }
 
 var (
