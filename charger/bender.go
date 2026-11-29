@@ -53,7 +53,7 @@ type sempHandler struct {
 type BenderCC struct {
 	implement.Caps
 	conn      *modbus.Connection
-	current   uint16
+	current   float64 // A
 	regCurr   uint16
 	legacy    bool
 	mennekes4 bool
@@ -72,12 +72,13 @@ const (
 	bendRegUserID             = 720  // User ID (OCPP IdTag) from the current session. Bytes 0 to 19.
 	bendRegEVBatteryState     = 730  // EV Battery State (% 0-100)
 	bendRegEVCCID             = 741  // ASCII representation of the Hex. Values corresponding to the EVCCID. Bytes 0 to 11.
-	bendRegHemsCurrentLimit   = 1000 // HEMS Current Limit (A). Only available on Mennekes Amtron 4You / 4Business chargers.
+	bendRegHemsCurrentLimit   = 1000 // HEMS Current Limit (A)
 	bendRegHemsCurrentLimit10 = 1001 // HEMS Current Limit 1/10 (0.1 A). Only available on Mennekes Amtron 4You / 4Business chargers.
 	bendRegHemsPowerLimit     = 1002 // HEMS Power Limit (W). Only available on Mennekes Amtron 4You / 4Business chargers.
 	bendRegMennekesSoc        = 2200 // Present State of Charge (% 0-100, -101 not available). Mennekes Amtron 4You / 4Business protocol 1.6+.
 
 	bendRegFirmware             = 100 // Application version number
+	bendRegFirmwareMajor        = 153 // Firmware major, minor, patch (1 register each) and build number (2 registers)
 	bendRegOcppCpStatus         = 104 // Charge Point status according to the OCPP spec. enumaration
 	bendRegProtocolVersion      = 120 // Ebee Modbus TCP Server Protocol Version number
 	bendRegRelayState           = 140 // State of the internal relay (0: off, 1: 3 phases active 5: 1 phase active)
@@ -182,28 +183,30 @@ func NewBenderCC(ctx context.Context, settings modbus.TcpSettings, cache time.Du
 		}
 	}
 
-	// check feature mA
-	if _, err := wb.conn.ReadHoldingRegisters(bendRegHemsCurrentLimit10, 1); err == nil {
-		implement.Has(wb, implement.ChargerEx(wb.maxCurrentMillis))
-		wb.regCurr = bendRegHemsCurrentLimit10
+	// registers 1001/1002 are Mennekes extensions, Bender firmware 6 reads them as 0 but rejects writes
+	var mennekesPowerLimit bool
+	if wb.mennekes4 {
+		if _, err := wb.conn.ReadHoldingRegisters(bendRegHemsCurrentLimit10, 1); err == nil {
+			implement.Has(wb, implement.ChargerEx(wb.maxCurrentMillis))
+			wb.regCurr = bendRegHemsCurrentLimit10
+		}
+
+		if _, err := wb.conn.ReadHoldingRegisters(bendRegHemsPowerLimit, 1); err == nil {
+			mennekesPowerLimit = true
+			implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3pMennekes))
+			implement.Has(wb, implement.PhaseGetter(wb.getPhasesMennekes))
+		}
 	}
 
-	// check feature modbus power control/1p3p for Mennekes 4you / 4business chargers
-	if _, err := wb.conn.ReadHoldingRegisters(bendRegHemsPowerLimit, 1); err == nil {
-		implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3pMennekes))
-		implement.Has(wb, implement.PhaseGetter(wb.getPhasesMennekes))
-	} else {
-		// check feature semp phase switching
-		if wb.supportsSEMPPhaseSwitching(settings.URI, cache) {
-			// set initial SEMP power limit to max so modbus control from 6 to 16 A is possible
-			if err := wb.semp.conn.SendDeviceControl(wb.semp.deviceID, 0xffff); err == nil {
-				implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3pSEMP))
-				implement.Has(wb, implement.PhaseGetter(wb.getPhases))
-				// start heartbeat to keep connection alive
-				go wb.heartbeat(ctx)
-			} else {
-				log.ERROR.Println("SEMP phase switching: could not set initial SEMP power limit:", err)
-			}
+	if !mennekesPowerLimit && wb.supportsSEMPPhaseSwitching(settings.URI, cache) {
+		// set initial SEMP power limit to max so modbus control from 6 to 16 A is possible
+		if err := wb.semp.conn.SendDeviceControl(wb.semp.deviceID, 0xffff); err == nil {
+			implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3pSEMP))
+			implement.Has(wb, implement.PhaseGetter(wb.getPhases))
+			// start heartbeat to keep connection alive
+			go wb.heartbeat(ctx)
+		} else {
+			log.ERROR.Println("SEMP phase switching: could not set initial SEMP power limit:", err)
 		}
 	}
 
@@ -318,49 +321,45 @@ func (wb *BenderCC) Enabled() (bool, error) {
 	return binary.BigEndian.Uint16(b) != 0, nil
 }
 
-// Enable implements the api.Charger interface
-func (wb *BenderCC) Enable(enable bool) error {
-	b := make([]byte, 2)
-	if enable {
-		binary.BigEndian.PutUint16(b, wb.current)
+// writeCurrent writes the current limit in the unit of the active current register
+func (wb *BenderCC) writeCurrent(current float64) error {
+	u := uint16(current)
+	if wb.regCurr == bendRegHemsCurrentLimit10 {
+		u = uint16(current * 10)
 	}
+
+	b := make([]byte, 2)
+	binary.BigEndian.PutUint16(b, u)
 
 	_, err := wb.conn.WriteMultipleRegisters(wb.regCurr, 1, b)
 
 	return err
 }
 
-// MaxCurrent implements the api.Charger interface
-func (wb *BenderCC) MaxCurrent(current int64) error {
-	if current < 6 {
-		return fmt.Errorf("invalid current %d", current)
+// Enable implements the api.Charger interface
+func (wb *BenderCC) Enable(enable bool) error {
+	var current float64
+	if enable {
+		current = wb.current
 	}
 
-	b := make([]byte, 2)
-	binary.BigEndian.PutUint16(b, uint16(current))
-
-	_, err := wb.conn.WriteMultipleRegisters(bendRegHemsCurrentLimit, 1, b)
-	if err == nil {
-		wb.current = uint16(current)
-	}
-
-	return err
+	return wb.writeCurrent(current)
 }
 
-// maxCurrentMillis implements the api.ChargerEx interface (Wallbe Firmware only)
+// MaxCurrent implements the api.Charger interface
+func (wb *BenderCC) MaxCurrent(current int64) error {
+	return wb.maxCurrentMillis(float64(current))
+}
+
+// maxCurrentMillis implements the api.ChargerEx interface (Mennekes Amtron 4You / 4Business only)
 func (wb *BenderCC) maxCurrentMillis(current float64) error {
 	if current < 6 {
 		return fmt.Errorf("invalid current %.5g", current)
 	}
 
-	curr := uint16(current * 10) // 0.1A Steps
-
-	b := make([]byte, 2)
-	binary.BigEndian.PutUint16(b, curr)
-
-	_, err := wb.conn.WriteMultipleRegisters(bendRegHemsCurrentLimit10, 1, b)
+	err := wb.writeCurrent(current)
 	if err == nil {
-		wb.current = curr
+		wb.current = current
 	}
 
 	return err
@@ -598,6 +597,7 @@ var _ api.Diagnosis = (*BenderCC)(nil)
 // Diagnose implements the api.Diagnosis interface
 func (wb *BenderCC) Diagnose() {
 	fmt.Printf("\tLegacy:\t\t%t\n", wb.legacy)
+	fmt.Printf("\tMennekes 4You/4Business:\t%t\n", wb.mennekes4)
 	if !wb.legacy {
 		if b, err := wb.conn.ReadHoldingRegisters(bendRegChargePointModel, 10); err == nil {
 			fmt.Printf("\tModel:\t%s\n", b)
@@ -605,6 +605,12 @@ func (wb *BenderCC) Diagnose() {
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(bendRegFirmware, 2); err == nil {
 		fmt.Printf("\tFirmware:\t%s\n", b)
+	}
+	if !wb.legacy && !wb.mennekes4 {
+		if b, err := wb.conn.ReadHoldingRegisters(bendRegFirmwareMajor, 5); err == nil {
+			fmt.Printf("\tFirmware Version:\t%d.%d.%d (build %d)\n",
+				binary.BigEndian.Uint16(b), binary.BigEndian.Uint16(b[2:]), binary.BigEndian.Uint16(b[4:]), binary.BigEndian.Uint32(b[6:]))
+		}
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(bendRegProtocolVersion, 2); err == nil {
 		fmt.Printf("\tProtocol:\t%s\n", b)
@@ -625,7 +631,15 @@ func (wb *BenderCC) Diagnose() {
 			fmt.Printf("\tUserID:\t%s\n", b)
 		}
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(wb.regCurr, 1); err == nil {
-		fmt.Printf("\tCurrent Limit:\t%d\n", binary.BigEndian.Uint16(b))
+	if b, err := wb.conn.ReadHoldingRegisters(bendRegHemsCurrentLimit, 1); err == nil {
+		fmt.Printf("\tCurrent Limit:\t%d A\n", binary.BigEndian.Uint16(b))
+	}
+	if wb.mennekes4 {
+		if b, err := wb.conn.ReadHoldingRegisters(bendRegHemsCurrentLimit10, 1); err == nil {
+			fmt.Printf("\tCurrent Limit:\t%.1f A\n", float64(binary.BigEndian.Uint16(b))/10)
+		}
+		if b, err := wb.conn.ReadHoldingRegisters(bendRegHemsPowerLimit, 1); err == nil {
+			fmt.Printf("\tPower Limit:\t%d W\n", binary.BigEndian.Uint16(b))
+		}
 	}
 }
