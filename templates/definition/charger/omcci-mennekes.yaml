@@ -33,6 +33,10 @@ products:
     description:
       generic: Charging Station 22 kW
     capabilities: ["meter", "mA"]
+  - brand: Kostal
+    description:
+      generic: ENECTOR G2
+    capabilities: ["meter", "mA"]
 capabilities: ["dim"]
 requirements:
   description:
