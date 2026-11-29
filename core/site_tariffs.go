@@ -203,41 +203,6 @@ func forecastSlotEnergy(solar api.Rates, now time.Time) float64 {
 	return solarEnergy(solar, slot, slot.Add(tariff.SlotDuration)) / 1e3
 }
 
-// firstForecastSlots returns the energy in Wh of the slots fully covered by the
-// forecast that start after now and at or after from, and the end of the last one.
-// Only slots that have not started count, so a first forecast is always ahead.
-func firstForecastSlots(solar api.Rates, from, now time.Time) (map[time.Time]float64, time.Time) {
-	next := now.Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
-	if from.Before(next) {
-		from = next
-	}
-	// a slot before the first rate would integrate only partially
-	for from.Before(solar[0].Start) {
-		from = from.Add(tariff.SlotDuration)
-	}
-
-	res := make(map[time.Time]float64)
-	end := solar[len(solar)-1].Start
-
-	ts := from
-	for ; !ts.Add(tariff.SlotDuration).After(end); ts = ts.Add(tariff.SlotDuration) {
-		res[ts] = solarEnergy(solar, ts, ts.Add(tariff.SlotDuration))
-	}
-
-	return res, ts
-}
-
-// persistFirstForecast stores the forecast of slots entering the horizon. A
-// restart repeats the horizon once, the stored values win.
-func (site *Site) persistFirstForecast(solar api.Rates) {
-	slots, to := firstForecastSlots(solar, site.forecastTo, time.Now())
-	if err := metrics.PersistFirstForecast(slots); err != nil {
-		site.log.ERROR.Printf("persist first forecast: %v", err)
-		return
-	}
-	site.forecastTo = to
-}
-
 func (site *Site) solarDetails(solar api.Rates) solarDetails {
 	res := solarDetails{
 		Timeseries: solarTimeseries(solar),
@@ -269,7 +234,12 @@ func (site *Site) solarDetails(solar api.Rates) solarDetails {
 	if err := site.collectors[metrics.Forecast].SetEnergy(forecastSlotEnergy(solar, time.Now())); err != nil {
 		site.log.ERROR.Printf("solar forecast collector: %v", err)
 	}
-	site.persistFirstForecast(solar)
+
+	if b, err := res.Timeseries.MarshalJSON(); err == nil {
+		if err := metrics.PersistForecast(time.Now(), b); err != nil {
+			site.log.ERROR.Printf("persist forecast: %v", err)
+		}
+	}
 
 	if r, err := tariff.At(site.GetTariff(api.TariffUsageTemperature), time.Now()); err == nil {
 		if err := site.collectors[metrics.Temperature].SetSocTemp(r.Value, true); err != nil {

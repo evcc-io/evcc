@@ -35,27 +35,6 @@ func TestForecastSlotEnergy(t *testing.T) {
 	assert.Equal(t, 0.0, forecastSlotEnergy(rr, slot.Add(2*tariff.SlotDuration)))
 }
 
-func TestFirstForecastSlots(t *testing.T) {
-	slot := time.Unix(1735689600, 0).Truncate(tariff.SlotDuration)
-	at := func(i int) time.Time { return slot.Add(time.Duration(i) * tariff.SlotDuration) }
-
-	rr := api.Rates{{Start: at(0), Value: 4000}, {Start: at(1), Value: 8000}, {Start: at(2), Value: 8000}, {Start: at(3), Value: 0}}
-
-	// the running slot is skipped, the last sample ends the horizon
-	res, to := firstForecastSlots(rr, time.Time{}, at(0).Add(time.Minute))
-	assert.Equal(t, map[time.Time]float64{at(1): 2000, at(2): 1000}, res)
-	assert.Equal(t, at(3), to)
-
-	// nothing new until the horizon grows
-	res, to = firstForecastSlots(rr, to, at(1))
-	assert.Empty(t, res)
-	assert.Equal(t, at(3), to)
-
-	// slots before the first rate are skipped
-	res, _ = firstForecastSlots(rr[1:], time.Time{}, at(-2))
-	assert.Equal(t, map[time.Time]float64{at(1): 2000, at(2): 1000}, res)
-}
-
 func TestForecastRates(t *testing.T) {
 	start := time.Unix(1735689600, 0)
 

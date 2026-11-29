@@ -136,7 +136,7 @@ func DeleteEnergy(from, to time.Time, filter ...EnergyFilter) (int64, error) {
 
 	var rows int64
 	err := writeDays(from, to, func(tx *gorm.DB) error {
-		if err := deleteFirstForecast(tx, from, to, filter); err != nil {
+		if err := deleteForecasts(tx, from, to, filter); err != nil {
 			return err
 		}
 
