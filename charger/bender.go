@@ -21,7 +21,7 @@ package charger
 // Implements the Open Modbus Charge Control Interface (OMCCI), formerly Ebee Modbus TCP Server protocol
 // * The 'Modbus TCP Server for energy management systems' must be enabled.
 // * The setting 'Register Address Set' must NOT be set to 'Phoenix', 'TQ-DM100' or 'ISE/IGT Kassel'.
-//   -> Use the third selection labeled 'Ebee', 'Bender', 'MENNEKES' etc.
+//   -> Use the selection labeled 'Ebee', 'Bender' or 'Open Modbus Charge Control Interface (OMCCI)'.
 // * Set 'Allow UID Disclose' to On
 
 import (
