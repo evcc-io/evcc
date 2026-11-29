@@ -50,4 +50,12 @@ render: |
       type: input
       decode: uint32s
     scale: 0.1
+  maxacpower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 5000 # Nominal output power (0.1 kW)
+      type: input
+      decode: uint16
+    scale: 100 # 0.1 kW to W
   {{- end }}
