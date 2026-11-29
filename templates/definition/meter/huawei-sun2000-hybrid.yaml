@@ -224,7 +224,7 @@ render: |
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
-      address: 30075 # Rated power (W)
+      address: 30075 # Maximum active power Pmax (W)
       type: holding
       decode: uint32
   {{- end }}
