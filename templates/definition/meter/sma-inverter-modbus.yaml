@@ -33,3 +33,4 @@ render: |
       type: holding
       decode: uint64nan
     scale: 0.001
+  {{- include "sma-maxacpower" . }}
