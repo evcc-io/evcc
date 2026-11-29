@@ -29,8 +29,10 @@ params:
   - preset: battery-params
   - name: capacity
     deprecated: true # read from nameplate
+  - name: maxchargepower
+    deprecated: true # read from nameplate
   - name: maxdischargepower
-    default: 5000
+    deprecated: true # read from nameplate
   - name: watchdog
     default: 60s
   - name: timeout
@@ -362,10 +364,7 @@ render: |
                     encoding: float32s
             script: |
               // self-consumption is self-limiting via load, uncapped by maxacpower (same in case 4)
-              limit := float64({{ .maxdischargepower }})
-              out := rated
-              if limit < out { out = limit }
-              out
+              rated
       - case: 2 # holddischarge
         set:
           source: sequence
@@ -510,10 +509,7 @@ render: |
                     encoding: float32s
             script: |
               // self-consumption is self-limiting via load, uncapped by maxacpower (same in case 1)
-              limit := float64({{ .maxdischargepower }})
-              out := rated
-              if limit < out { out = limit }
-              out
+              rated
       - case: 5 # discharge
         set:
           source: sequence
@@ -578,12 +574,7 @@ render: |
                     type: writemultiple
                     encoding: float32s
             script: |
-              // export push, not self-limiting - configure maxdischargepower below the
-              // inverter's real AC capability if that's the binding limit, not maxacpower
-              limit := float64({{ .maxdischargepower }})
-              out := rated
-              if limit < out { out = limit }
-              out
+              rated // export push, not self-limiting; the inverter caps it at its AC rating
   capacity: # nameplate rating
     source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -593,5 +584,18 @@ render: |
       decode: float32s
     scale: 0.001 # Wh to kWh
   {{- include "battery-minmaxsoc" . }}
-  {{- include "battery-power" . }}
+  maxchargepower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
+      type: holding
+      decode: float32nans
+  maxdischargepower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0xE146 # Battery 1 Max Discharge Continues Power (RO)
+      type: holding
+      decode: float32nans
   {{- end }}
