@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/metrics"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
@@ -203,6 +204,48 @@ func TestUpdateSolarHold(t *testing.T) {
 	// expires without new observation
 	site.updateSolarHold(solarNowcastResult{day: 0.01, dayOk: true}, now)
 	assert.Nil(t, site.updateSolarHold(solarNowcastResult{}, now.Add(solarHoldPlateau+solarHoldFade+time.Minute)))
+}
+
+func TestSolarNowcastFromSeries(t *testing.T) {
+	from := time.Date(2026, 11, 28, 13, 0, 0, 0, time.UTC)
+	slots := func(n int, start time.Time, energy float64) []metrics.Slot {
+		res := make([]metrics.Slot, n)
+		for i := range res {
+			res[i] = metrics.Slot{Start: start.Add(time.Duration(i) * tariff.SlotDuration), Energy: energy}
+		}
+		return res
+	}
+	fcst := metrics.Series{Group: metrics.Forecast, Data: slots(4, from, 1)}
+	pv := func(title string, n int, energy float64) metrics.Series {
+		return metrics.Series{Title: title, Group: metrics.PV, Data: slots(n, from, energy)}
+	}
+
+	t.Run("all meters complete", func(t *testing.T) {
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 4, 0.1), fcst}, 2, from)
+		require.True(t, res.ok)
+		assert.InDelta(t, 0.2, res.ratio, 1e-9)
+	})
+
+	t.Run("meter reports zero", func(t *testing.T) {
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 4, 0), fcst}, 2, from)
+		require.True(t, res.ok)
+		assert.InDelta(t, 0.1, res.ratio, 1e-9)
+	})
+
+	t.Run("meter without rows", func(t *testing.T) {
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), fcst}, 2, from)
+		assert.False(t, res.ok)
+		assert.False(t, res.dayOk)
+	})
+
+	t.Run("meter with a gap", func(t *testing.T) {
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 3, 0.1), fcst}, 2, from)
+		assert.False(t, res.ok)
+	})
+
+	t.Run("no pv meter", func(t *testing.T) {
+		assert.False(t, solarNowcastFromSeries([]metrics.Series{fcst}, 0, from).ok)
+	})
 }
 
 func TestNowcastRatio(t *testing.T) {

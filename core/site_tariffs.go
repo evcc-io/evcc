@@ -326,41 +326,59 @@ func (site *Site) querySolarNowcast() solarNowcastResult {
 	from := to.Add(-solarNowcastSlots * tariff.SlotDuration)
 	bod := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 
-	series, err := metrics.QueryEnergy(bod, to, "15m", true)
+	series, err := metrics.QueryEnergy(bod, to, "15m", false)
 	if err != nil {
 		site.log.ERROR.Printf("solar nowcast: %v", err)
 		return solarNowcastResult{}
 	}
 
-	pv := make(map[time.Time]float64)
+	res := solarNowcastFromSeries(series, len(site.pvMeters), from)
+	if res.ok {
+		site.log.DEBUG.Printf("solar nowcast: ratio %.3f, day %.3f", res.ratio, res.day)
+	}
+	return res
+}
+
+// solarNowcastFromSeries compares produced and forecasted energy per slot. A meter without
+// data in a slot reads as zero production, so only slots with a row of every pv meter
+// and of the forecast are comparable. The window starts at from, the day ratio uses all slots.
+func solarNowcastFromSeries(series []metrics.Series, pvMeters int, from time.Time) solarNowcastResult {
+	type slot struct {
+		energy float64
+		meters int
+	}
+	pv := make(map[time.Time]slot)
 	fcst := make(map[time.Time]float64)
 	for _, s := range series {
-		m := pv
 		switch s.Group {
 		case metrics.PV:
+			for _, d := range s.Data {
+				v := pv[d.Start]
+				pv[d.Start] = slot{v.energy + d.Energy, v.meters + 1}
+			}
 		case metrics.Forecast:
-			m = fcst
-		default:
-			continue
-		}
-		for _, d := range s.Data {
-			m[d.Start] = d.Energy
+			for _, d := range s.Data {
+				fcst[d.Start] += d.Energy
+			}
 		}
 	}
 
-	// a missing slot reads as zero production, so only slots present in both series are comparable
 	var res solarNowcastResult
+	if pvMeters == 0 {
+		return res
+	}
+
 	var pvDay, fcstDay, pvWin, fcstWin float64
 	var winSlots int
 	for start, f := range fcst {
 		p, ok := pv[start]
-		if !ok {
+		if !ok || p.meters != pvMeters {
 			continue
 		}
-		pvDay += p
+		pvDay += p.energy
 		fcstDay += f
 		if !start.Before(from) {
-			pvWin += p
+			pvWin += p.energy
 			fcstWin += f
 			winSlots++
 		}
@@ -368,9 +386,6 @@ func (site *Site) querySolarNowcast() solarNowcastResult {
 
 	if winSlots == solarNowcastSlots {
 		res.ratio, res.ok = nowcastRatio(pvWin, fcstWin)
-		if res.ok {
-			site.log.DEBUG.Printf("solar nowcast: produced %.3fkWh, forecasted %.3fkWh, ratio %.3f", pvWin, fcstWin, res.ratio)
-		}
 	}
 
 	if fcstDay >= solarHoldMinForecast {
