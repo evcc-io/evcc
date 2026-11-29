@@ -4,7 +4,7 @@ products:
   - brand: Mennekes
     description:
       generic: AMTRON 4You 400
-    capabilities: ["1p3p", "mA"]
+    capabilities: ["1p3p", "meter", "mA"]
   - brand: Mennekes
     description:
       generic: AMTRON 4You 500 11 kW
