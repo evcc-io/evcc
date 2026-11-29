@@ -80,7 +80,7 @@ func TestPowerWallFleetReserve(t *testing.T) {
 	limits := batterySocLimits{MinSoc: cc.MinSoc, MaxSoc: 100}
 
 	var reserve float64
-	ctrl := limits.LimitController(
+	ctrl, _ := limits.LimitController(
 		func() (float64, error) { return 50, nil },
 		func(limit float64) error { reserve = limit; return nil },
 	)

@@ -69,7 +69,7 @@ func NewPowerWallFleetFromConfig(other map[string]any) (api.Meter, error) {
 	// charge mode raises the reserve to full, normal mode restores the configured minimum
 	limits := batterySocLimits{MinSoc: cc.MinSoc, MaxSoc: 100}
 
-	implement.Has(m, implement.BatteryController(modes, limits.LimitController(func() (float64, error) {
+	ctrl, ratchet := limits.LimitController(func() (float64, error) {
 		ess, err := fleet.EnergySiteStatus(siteId)
 		if err != nil {
 			return 0, fmt.Errorf("get energy site status: %w", err)
@@ -78,7 +78,13 @@ func NewPowerWallFleetFromConfig(other map[string]any) (api.Meter, error) {
 		return math.Round(ess.PercentageCharged), nil
 	}, func(limit float64) error {
 		return fleet.SetBatteryReserve(siteId, teslaReserveLimit(limit))
-	})))
+	})
+
+	// the site reads the local gateway soc each cycle, which drives the ratchet
+	if m.usage == "battery" {
+		implement.Has(m, implement.Battery(ratchet.Soc(m.batterySoc)))
+	}
+	implement.Has(m, implement.BatteryController(modes, ctrl))
 
 	return m, nil
 }

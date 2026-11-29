@@ -3,6 +3,7 @@ package meter
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 
@@ -228,27 +229,104 @@ func declaredBatteryModes(names []string) ([]api.BatteryMode, error) {
 	return res, nil
 }
 
-// LimitController returns an api.BatteryController decorator
-func (m *batterySocLimits) LimitController(socG func() (float64, error), limitSocS func(float64) error) func(api.BatteryMode) error {
+// LimitController returns an api.BatteryController decorator and the ratchet
+// that raises the holddischarge limit while pv charges the battery
+func (m *batterySocLimits) LimitController(socG func() (float64, error), limitSocS func(float64) error) (func(api.BatteryMode) error, *holdRatchet) {
+	return limitController(
+		func() (float64, error) { return m.MinSoc, nil },
+		func() (float64, error) { return m.MaxSoc, nil },
+		socG, limitSocS,
+	)
+}
+
+// limitController expresses normal/holddischarge/charge through the reserve soc
+func limitController(minG, maxG, socG func() (float64, error), limitSocS func(float64) error) (func(api.BatteryMode) error, *holdRatchet) {
+	r := &holdRatchet{set: limitSocS}
+
 	return func(mode api.BatteryMode) error {
 		switch mode {
 		case api.BatteryNormal:
-			return limitSocS(m.MinSoc)
+			minSoc, err := floatOr0(minG)
+			if err != nil {
+				return err
+			}
+			r.release()
+			return limitSocS(minSoc)
 
 		case api.BatteryHoldDischarge:
 			soc, err := socG()
 			if err != nil {
 				return err
 			}
-			return limitSocS(min(100, max(soc, m.MinSoc)))
+			minSoc, err := floatOr0(minG)
+			if err != nil {
+				return err
+			}
+			return r.hold(min(100, max(soc, minSoc)))
 
 		case api.BatteryCharge:
-			return limitSocS(m.MaxSoc)
+			maxSoc, err := floatOr0(maxG)
+			if err != nil {
+				return err
+			}
+			r.release()
+			return limitSocS(maxSoc)
 
-		// BatteryHoldCharge implementable via limit soc
+		// BatteryHoldCharge not implementable via limit soc
 		default:
 			return errInvalidBatteryMode(mode)
 		}
+	}, r
+}
+
+// holdRatchet raises the holddischarge limit as the battery charges, so pv
+// stored during hold is not discharged again. The limit never decreases.
+type holdRatchet struct {
+	mu      sync.Mutex
+	holding bool
+	limit   float64
+	set     func(float64) error
+}
+
+func (r *holdRatchet) hold(limit float64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if err := r.set(limit); err != nil {
+		return err
+	}
+	r.holding, r.limit = true, limit
+
+	return nil
+}
+
+func (r *holdRatchet) release() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.holding = false
+}
+
+// Soc wraps the battery soc getter the site reads each cycle. Whole percent steps
+// keep the limit at or below the actual soc, which would otherwise trigger grid
+// charging on some devices. A failed write is retried on the next read.
+func (r *holdRatchet) Soc(socG func() (float64, error)) func() (float64, error) {
+	return func() (float64, error) {
+		soc, err := socG()
+		if err != nil {
+			return soc, err
+		}
+
+		r.mu.Lock()
+		defer r.mu.Unlock()
+
+		if limit := min(100, math.Floor(soc)); r.holding && limit >= r.limit+1 {
+			if r.set(limit) == nil {
+				r.limit = limit
+			}
+		}
+
+		return soc, nil
 	}
 }
 
@@ -283,42 +361,15 @@ func (m *batterySocLimitsCtx) Decorator(ctx context.Context) (func() (float64, f
 	return floatPair(minG, maxG), nil
 }
 
-// LimitController returns an api.BatteryController decorator
-func (m *batterySocLimitsCtx) LimitController(ctx context.Context, socG func() (float64, error), limitSocS func(float64) error) (func(api.BatteryMode) error, error) {
+// LimitController returns an api.BatteryController decorator and the ratchet
+// that raises the holddischarge limit while pv charges the battery
+func (m *batterySocLimitsCtx) LimitController(ctx context.Context, socG func() (float64, error), limitSocS func(float64) error) (func(api.BatteryMode) error, *holdRatchet, error) {
 	minG, maxG, err := m.getters(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return func(mode api.BatteryMode) error {
-		switch mode {
-		case api.BatteryNormal:
-			minSoc, err := floatOr0(minG)
-			if err != nil {
-				return err
-			}
-			return limitSocS(minSoc)
 
-		case api.BatteryHoldDischarge:
-			soc, err := socG()
-			if err != nil {
-				return err
-			}
-			minSoc, err := floatOr0(minG)
-			if err != nil {
-				return err
-			}
-			return limitSocS(min(100, max(soc, minSoc)))
+	ctrl, r := limitController(minG, maxG, socG, limitSocS)
 
-		case api.BatteryCharge:
-			maxSoc, err := floatOr0(maxG)
-			if err != nil {
-				return err
-			}
-			return limitSocS(maxSoc)
-
-		// BatteryHoldCharge not implementable via limit soc
-		default:
-			return errInvalidBatteryMode(mode)
-		}
-	}, nil
+	return ctrl, r, nil
 }
