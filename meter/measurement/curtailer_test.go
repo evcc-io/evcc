@@ -114,7 +114,6 @@ func TestCurtailPowerNominal(t *testing.T) {
 	cc.NominalPower = 0
 	_, _, err = cc.Configure(context.TODO())
 	require.ErrorIs(t, err, ErrMissingNominalPower)
-
 }
 
 func TestCurtailPowerNominalUnavailable(t *testing.T) {
