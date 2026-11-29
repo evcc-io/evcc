@@ -18,6 +18,8 @@ params:
       en: ModbusTCP server needs to be enabled.
       de: Der ModbusTCP Server muss aktiviert sein.
   - preset: battery-params
+  - name: capacity
+    deprecated: true # read from nameplate
   - name: maxchargepower
     default: 4200
     required: true
@@ -230,4 +232,6 @@ render: |
                 address: 40801 # CmpBMS.GridWSpt - Sollwert der Netzaustauschleistung
                 type: writemultiple
                 decode: uint32
-  {{- include "battery-params" . }}
+  {{- include "sma-capacity" . }}
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "battery-power" . }}
