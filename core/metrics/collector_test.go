@@ -594,19 +594,19 @@ func TestCollectorSetEnergy(t *testing.T) {
 	require.NoError(t, col.SetEnergy(1))
 	require.Equal(t, 1.0, col.accu.Energy)
 
-	// a revised value within the slot is ignored
+	// a revised value replaces it rather than accumulating
 	clk.Add(5 * time.Minute) // 00:10
 	require.NoError(t, col.SetEnergy(1.5))
-	require.Equal(t, 1.0, col.accu.Energy)
+	require.Equal(t, 1.5, col.accu.Energy)
 
-	// crossing the boundary persists the value first set in the completed slot
+	// crossing the boundary persists the value last set in the completed slot
 	clk.Add(5 * time.Minute) // 00:15
 	require.NoError(t, col.SetEnergy(2))
 	require.Equal(t, 2.0, col.accu.Energy)
 
 	v, ok := col.LastSlotEnergy()
 	require.True(t, ok)
-	require.Equal(t, 1.0, v)
+	require.Equal(t, 1.5, v)
 }
 
 // TestCollectorFallsBackToPowerAfterCapabilityLoss verifies that a meter which

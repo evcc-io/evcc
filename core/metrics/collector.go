@@ -218,19 +218,16 @@ func (c *Collector) LastSlotEnergy() (float64, bool) {
 	return m.Energy, true
 }
 
-// SetEnergy sets the current slot's energy in kWh for sources that yield the
-// slot total rather than a delta. The first value within a slot wins, so the
-// caller needs no tick bookkeeping of its own.
+// SetEnergy overwrites the current slot's energy in kWh for sources that yield
+// the slot total rather than a delta. Repeated calls within a slot are
+// idempotent, so the caller needs no tick bookkeeping of its own.
 func (c *Collector) SetEnergy(energy float64) error {
-	// advance first- the completed slot keeps the value it was first set to
-	started := c.started
+	// advance first- the completed slot keeps the value it was last set to
 	if err := c.advanceSlot(c.accu.clock.Now()); err != nil {
 		return err
 	}
 
-	if !c.started.Equal(started) {
-		c.accu.Energy = energy
-	}
+	c.accu.Energy = energy
 	return nil
 }
 

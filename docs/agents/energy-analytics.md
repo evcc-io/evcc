@@ -79,7 +79,7 @@ Per-entity cost follows the same slot rule. A consumer inherits home's source sp
 
 ## Forecast accuracy
 
-The PV forecast is persisted per slot alongside the meters. That is the first forecast seen after the slot started, later updates within the slot are ignored. The raw solar forecast is kept in the `forecasts` table whenever it changes, keyed like `meters` by the forecast entity and the slot it was taken in, in the `[[ts, W], ...]` notation of the websocket. At most one snapshot per slot, a second change waits for the next slot. The earliest forecast for a slot is the oldest snapshot taken before it. Accuracy for a finished period:
+The PV forecast is persisted per slot alongside the meters. That is the latest forecast, made while the slot ran. The entire raw solar forecast is kept in the `forecasts` table whenever it changes, keyed like `meters` by the forecast entity and the slot it was taken in, in the `[[ts, W], ...]` notation of the websocket. A slot holds the first forecast seen in it, a later change within the slot is stored with the next slot. The earliest forecast for a slot is the oldest snapshot taken before it. Accuracy for a finished period:
 
 - Per bucket (slot, day or month depending on the view), error = |forecast - produced|.
 - Accuracy = 1 - Σ error / Σ forecast.
