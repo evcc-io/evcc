@@ -45,8 +45,8 @@ func TestForecast(t *testing.T) {
 
 	res := snapshots()
 	require.Len(t, res, 2)
-	require.Equal(t, forecast{Meter: c.entity.Id, Ts: slot.Unix(), Created: slot.Unix(), Solar: "[[1,2]]"}, res[0])
-	require.Equal(t, forecast{Meter: c.entity.Id, Ts: slot.Add(15 * time.Minute).Unix(), Created: clk.Now().Unix(), Solar: "[[1,3]]"}, res[1])
+	require.Equal(t, forecast{Meter: c.entity.Id, Ts: slot.Unix(), Solar: "[[1,2]]"}, res[0])
+	require.Equal(t, forecast{Meter: c.entity.Id, Ts: slot.Add(15 * time.Minute).Unix(), Solar: "[[1,3]]"}, res[1])
 
 	// deleting another entity keeps them
 	_, err = DeleteEnergy(slot, slot.Add(time.Hour), EnergyFilter{Group: PV, Title: Forecast})
