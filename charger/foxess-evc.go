@@ -142,11 +142,12 @@ const (
 	foxStatusSwitching = 9 // undocumented: automatic phase switch in progress
 )
 
-// The per-connector values polled every cycle are read as a block of register ranges (status
-// registers plus the power setpoint) within a single connector selection.
+// The per-connector values polled every cycle are read as a block of register ranges within a single
+// connector selection. Unused registers are skipped, among them foxRegPhaseSequence which C-series rejects.
 var foxBlockRanges = []struct{ start, count uint16 }{
-	{foxRegStopReason, foxRegPhaseSequence - foxRegStopReason}, // C-series rejects any read including foxRegPhaseSequence
-	{foxRegMaxSupPower, foxRegModel - foxRegMaxSupPower},       // up to and including foxRegRFID
+	{foxRegStatus, 1},
+	{foxRegVoltages, foxRegLockStatus - foxRegVoltages},  // voltages, currents and power
+	{foxRegTotalEnergy, foxRegModel - foxRegTotalEnergy}, // energy meters, fault and RFID
 	{foxRegMaxPower, 1},
 }
 
