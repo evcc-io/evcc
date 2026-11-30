@@ -1,16 +1,9 @@
 import { echarts, forecastGrid } from "../Forecast/echarts";
 import { weekStart } from "@/units";
-import { SankeyChart, HeatmapChart, ThemeRiverChart } from "echarts/charts";
-import { CalendarComponent, SingleAxisComponent, VisualMapComponent } from "echarts/components";
+import { SankeyChart, HeatmapChart } from "echarts/charts";
+import { CalendarComponent, VisualMapComponent } from "echarts/components";
 
-echarts.use([
-  SankeyChart,
-  HeatmapChart,
-  ThemeRiverChart,
-  CalendarComponent,
-  SingleAxisComponent,
-  VisualMapComponent,
-]);
+echarts.use([SankeyChart, HeatmapChart, CalendarComponent, VisualMapComponent]);
 
 export * from "../Forecast/echarts";
 

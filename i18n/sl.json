@@ -1236,15 +1236,12 @@
     "consumers": {
       "chart": {
         "bars": "Stolpci",
-        "pattern": "Vzorec"
+        "pattern": "Vzorec",
+        "treemap": "Drevesni zemljevid"
       },
       "cost": "Stroški",
       "others": "Ostalo",
-      "title": "Porabniki",
-      "view": {
-        "river": "Energetski tok",
-        "treemap": "Drevesni zemljevid"
-      }
+      "title": "Porabniki"
     },
     "direction": {
       "battery": {

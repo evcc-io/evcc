@@ -1242,7 +1242,8 @@
     "consumers": {
       "chart": {
         "bars": "Stulpeliai",
-        "pattern": "Grafiko modelis"
+        "pattern": "Grafiko modelis",
+        "treemap": "Medis"
       },
       "cost": "Kaina",
       "others": "Kiti",
@@ -1251,11 +1252,7 @@
         "grid": "tinklas",
         "pv": "saulė"
       },
-      "title": "Vartotojai",
-      "view": {
-        "river": "Upė",
-        "treemap": "Medis"
-      }
+      "title": "Vartotojai"
     },
     "direction": {
       "battery": {

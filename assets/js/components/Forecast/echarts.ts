@@ -207,6 +207,8 @@ export interface TooltipRow {
   name?: string;
   values: string[];
   total?: boolean;
+  dim?: boolean; // steps back behind the row the pointer is on
+  active?: boolean; // the row the pointer is on, its name underlined
 }
 
 // Shared tooltip: bold date headline, non-bold rows, optional name + value columns.
@@ -230,12 +232,12 @@ export function tooltipTable(head: string, rows: TooltipRow[], headers?: string[
   const rowHtml = (r: TooltipRow) => {
     const cls = r.total ? " pt-1" : "";
     const nameTd = hasName
-      ? `<td class="fw-normal text-start${cls}">${escapeHtml(r.name ?? "")}</td>`
+      ? `<td class="fw-normal text-start${cls}${r.active ? " text-decoration-underline" : ""}">${escapeHtml(r.name ?? "")}</td>`
       : "";
     const valTds = r.values
       .map((v, i) => `<td class="fw-normal tabular ${valClsFn(i)}${cls}">${v}</td>`)
       .join("");
-    return `<tr>${nameTd}${valTds}</tr>`;
+    return `<tr${r.dim ? ' class="opacity-50"' : ""}>${nameTd}${valTds}</tr>`;
   };
   const body = rows
     .filter((r) => !r.total)
