@@ -117,28 +117,35 @@ func NewRCTFromConfig(ctx context.Context, other map[string]any) (api.Meter, err
 	return NewRCT(ctx, cc.Uri, cc.Usage, cc.batterySocLimits, cc.batteryPowerLimits, cc.Cache, cc.ExternalPower, cc.Capacity, cc.Capacity2, cc.pvMaxACPower.Decorator())
 }
 
+// RCTConnection returns the shared connection to the RCT device at uri
+func RCTConnection(ctx context.Context, uri string, timeout time.Duration) (*rct.Connection, error) {
+	rctMu.Lock()
+	defer rctMu.Unlock()
+
+	if conn, ok := rctCache[uri]; ok {
+		return conn, nil
+	}
+
+	log := util.NewLogger("rct")
+	conn, err := rct.NewConnection(ctx, uri, rct.WithErrorCallback(func(err error) {
+		if err != nil {
+			log.ERROR.Println(err)
+		}
+	}), rct.WithLogger(log.TRACE.Printf), rct.WithTimeout(timeout))
+	if err != nil {
+		return nil, err
+	}
+
+	rctCache[uri] = conn
+	return conn, nil
+}
+
 // NewRCT creates an RCT meter
 func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocLimits, batteryPowerLimits batteryPowerLimits, cache time.Duration, externalPower bool, capacity, capacity2 float64, maxACPower func() float64) (api.Meter, error) {
-	log := util.NewLogger("rct")
-
-	// re-use connections
-	rctMu.Lock()
-	conn, ok := rctCache[uri]
-	if !ok {
-		var err error
-		conn, err = rct.NewConnection(ctx, uri, rct.WithErrorCallback(func(err error) {
-			if err != nil {
-				log.ERROR.Println(err)
-			}
-		}), rct.WithLogger(log.TRACE.Printf), rct.WithTimeout(cache))
-		if err != nil {
-			rctMu.Unlock()
-			return nil, err
-		}
-
-		rctCache[uri] = conn
+	conn, err := RCTConnection(ctx, uri, cache)
+	if err != nil {
+		return nil, err
 	}
-	rctMu.Unlock()
 
 	m := &RCT{
 		Caps:          implement.New(),
@@ -154,17 +161,6 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 	}
 
 	if usage == "pv" {
-		curtail := func(percent int) error {
-			return m.conn.Write(rct.BufVControlPowerReduction, floatVal(float64(percent)/100))
-		}
-
-		curtailed := func() (int, error) {
-			r, err := m.queryFloat(rct.BufVControlPowerReduction)
-			// round, the float32 round-trip does not reproduce the written percent exactly
-			return int(math.Round(r * 100)), err
-		}
-
-		implement.Has(m, implement.Curtailer(curtailed, curtail))
 		implement.May(m, implement.MaxACPowerGetter(maxACPower))
 	}
 
