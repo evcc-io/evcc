@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/jinzhu/now"
@@ -179,4 +180,29 @@ func TestSurplusOnly(t *testing.T) {
 
 		assert.Equal(t, tc.expected, surplusOnly(lp), tc.name)
 	}
+}
+
+func TestHeatingPlanDemand(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	now := time.Date(2026, 1, 1, 10, 5, 0, 0, time.UTC)
+	eos := now.Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
+	slot := func(i int) time.Time { return eos.Add(time.Duration(i-1) * tariff.SlotDuration) }
+
+	lp := loadpoint.NewMockAPI(ctrl)
+	lp.EXPECT().EffectivePlanTime().Return(time.Time{})
+	assert.Equal(t, []float64{100}, heatingPlanDemand(lp, []float64{100}, 1, now), "no plan")
+
+	plan := api.Rates{{Start: slot(2), End: slot(4)}}
+	lp.EXPECT().EffectivePlanTime().Return(slot(4)).AnyTimes()
+	lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
+	lp.EXPECT().GetPlanGoal().Return(55.0, true).AnyTimes()
+	lp.EXPECT().EffectiveMaxPower().Return(2000.0).AnyTimes()
+	lp.EXPECT().GetPlanRequiredDuration(55.0, 2000.0).Return(30 * time.Minute).AnyTimes()
+	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Continuous: true}).AnyTimes()
+	lp.EXPECT().GetPlan(slot(4), 30*time.Minute, time.Duration(0), true).Return(plan).AnyTimes()
+
+	// history replaced up to the plan time, kept after
+	assert.Equal(t, []float64{0, 0, 500, 500, 100, 100}, heatingPlanDemand(lp, slices.Repeat([]float64{100}, 6), 6, now))
+	assert.Equal(t, []float64{0, 0, 500, 500, 0, 0}, heatingPlanDemand(lp, nil, 6, now), "without history")
 }

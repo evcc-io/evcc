@@ -74,13 +74,16 @@ func (site *Site) addHeatingDemand(gt []float64, minLen int) []heatingDemand {
 		} else if wp := lp.demandProfileWeekday(minLen); wp != nil {
 			p = wp
 			site.log.DEBUG.Printf("heating demand: added weekday forecast for %s (%d slots)", lp.GetTitle(), len(p))
-		} else {
-			continue
 		}
 
 		// profiles are kWh
 		for i := range p {
 			p[i] *= 1e3
+		}
+
+		p = heatingPlanDemand(lp, p, minLen, time.Now())
+		if p == nil {
+			continue
 		}
 
 		for i := range min(len(gt), len(p)) {
@@ -91,6 +94,40 @@ func (site *Site) addHeatingDemand(gt []float64, minLen int) []heatingDemand {
 	}
 
 	return res
+}
+
+// heatingPlanDemand replaces the historical demand (Wh) up to an active plan's time with the
+// plan's energy in its projected slots, since the history smears the moving plan window over the day
+func heatingPlanDemand(lp loadpoint.API, p []float64, minLen int, now time.Time) []float64 {
+	ts := lp.EffectivePlanTime()
+	if ts.IsZero() || lp.GetMode() == api.ModeOff {
+		return p
+	}
+
+	if p == nil {
+		p = make([]float64, minLen)
+	}
+
+	for i := range min(planSlot(now, ts)+1, len(p)) {
+		p[i] = 0
+	}
+
+	goal, _ := lp.GetPlanGoal()
+	maxPower := lp.EffectiveMaxPower()
+	required := lp.GetPlanRequiredDuration(goal, maxPower)
+	if required <= 0 {
+		return p
+	}
+
+	strategy := lp.EffectivePlanStrategy()
+	plan := lp.GetPlan(ts, required, strategy.Precondition, strategy.Continuous)
+
+	// heater soc is a temperature, the planner's duration at max power is the grid energy
+	for i, v := range planDemand(plan, nil, required.Hours()*maxPower, now, len(p)) {
+		p[i] += float64(v)
+	}
+
+	return p
 }
 
 // surplusOnly reports a loadpoint in smart mode without always charge, smart cost limit,
