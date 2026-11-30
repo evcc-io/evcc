@@ -44,6 +44,7 @@ type FoxESSEVC struct {
 	implement.Caps
 	log        *util.Logger
 	conn       *modbus.Connection
+	cacheMu    sync.Mutex    // keeps a status block fetch and a write with its invalidation from interleaving
 	cache      *modbus.Cache // status block, see readBlock
 	block      bool          // firmware supports reading the status block
 	mu         sync.Mutex    // guards the tracked state below against the heartbeat goroutine
@@ -238,6 +239,9 @@ func NewFoxESSEVC(ctx context.Context, settings modbus.TcpSettings, connector ui
 	// older firmware (e.g. A-series) has no connector count register
 	connectors, err := wb.readUint16(foxRegConnectors)
 	if err != nil {
+		if !modbus.IsException(err) {
+			return nil, fmt.Errorf("connector count: %w", err)
+		}
 		wb.log.DEBUG.Printf("connector count not supported: %v", err)
 		connectors = 1
 	}
@@ -261,6 +265,9 @@ func NewFoxESSEVC(ctx context.Context, settings modbus.TcpSettings, connector ui
 	}
 
 	if _, err := wb.readBlock(); err != nil {
+		if !modbus.IsException(err) {
+			return nil, fmt.Errorf("status block: %w", err)
+		}
 		wb.log.DEBUG.Printf("status block not supported: %v", err)
 	} else {
 		wb.block = true
@@ -375,6 +382,9 @@ func (wb *FoxESSEVC) withConnector(reg uint16, fn func() error) error {
 
 // readBlock returns the concatenated status block ranges, all read within one connector selection
 func (wb *FoxESSEVC) readBlock() ([]byte, error) {
+	wb.cacheMu.Lock()
+	defer wb.cacheMu.Unlock()
+
 	b, _, err := wb.cache.Fetch("block", func() ([]byte, error) {
 		var res []byte
 
@@ -464,6 +474,8 @@ func (wb *FoxESSEVC) getPhaseValues(reg uint16, divider float64) (float64, float
 
 // writeReg writes a single read/write register (0x10), selecting the connector if required
 func (wb *FoxESSEVC) writeReg(reg, val uint16) error {
+	wb.cacheMu.Lock()
+	defer wb.cacheMu.Unlock()
 	defer wb.cache.Clear()
 
 	return wb.withConnector(reg, func() error {
