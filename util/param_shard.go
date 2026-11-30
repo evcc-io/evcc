@@ -47,12 +47,13 @@ func (s *sharderImpl) ModifiedShards() iter.Seq2[string, any] {
 }
 
 func (s *sharderImpl) shards(useCache bool) iter.Seq2[string, any] {
-	if useCache {
-		shardMu.Lock()
-		defer shardMu.Unlock()
-	}
-
 	return func(yield func(string, any) bool) {
+		// lock while iterating, the cache is accessed when the sequence runs
+		if useCache {
+			shardMu.Lock()
+			defer shardMu.Unlock()
+		}
+
 		for _, f := range structs.Fields(s.struc) {
 			key := jsonKey(f)
 			if useCache && s.skipCachedShard(key, f.Value()) {
