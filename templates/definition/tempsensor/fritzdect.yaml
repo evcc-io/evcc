@@ -4,6 +4,7 @@ products:
   - { brand: AVM, description: { generic: "FRITZ!DECT 210" } }
   - { brand: "FRITZ!", description: { generic: "Smart Energy 200" } }
   - { brand: "FRITZ!", description: { generic: "Smart Energy 210" } }
+protocols: [http]
 params:
   - name: uri
     default: https://fritz.box
