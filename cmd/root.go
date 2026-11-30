@@ -16,6 +16,7 @@ import (
 	"github.com/evcc-io/evcc/charger/ocpp"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/keys"
+	"github.com/evcc-io/evcc/core/metrics"
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/messenger"
@@ -309,6 +310,11 @@ func runRoot(cmd *cobra.Command, args []string) {
 		site, err = configureSiteAndLoadpoints(&conf)
 	}
 
+	// roll up the energy history, an upgrade starts with all of it
+	if err == nil {
+		go metrics.Rollup()
+	}
+
 	// setup influx
 	if err == nil {
 		influx, ierr := configureInflux(&conf.Influx)
@@ -397,6 +403,13 @@ func runRoot(cmd *cobra.Command, args []string) {
 					},
 				}}
 			})
+		}
+	}
+
+	// publish grid meter via EEBus
+	if srv, eebusErr := eebus.Instance(); err == nil && eebusErr == nil {
+		if err := configureGridConnectionPoint(srv, site, tee, conf.Interval); err != nil {
+			log.ERROR.Println("eebus grid connection point:", err)
 		}
 	}
 

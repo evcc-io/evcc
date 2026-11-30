@@ -45,11 +45,13 @@ The usage view keeps that column, from minus import and discharge up to producti
 
 ## Metered versus attributed
 
-Headline numbers that a user can compare against their meter (grid import, grid export, production, home consumption, battery charge and discharge) are metered sums. Numbers that describe relationships (autarky, self-consumption, source mix, savings) are derived from the attribution. The two can differ slightly, which is accepted. A cost box never claims to explain more energy than the tariff-covered attributed energy.
+Headline numbers that a user can compare against their meter (grid import, grid export, production, home consumption, battery charge and discharge) are metered sums. Numbers that describe relationships (autarky, self-consumption, source mix, savings) are derived from the attribution. The two can differ, which is accepted: counters that tick in 0.1 kWh steps land a slot late and lose several percent to the attribution. A cost box never claims to explain more energy than the tariff-covered attributed energy.
+
+The flow chart follows the same split. Its node labels are the metered totals of the cards, its links are attributed and add up to less.
 
 ## Derived ratios
 
-- **Autarky** = 1 - grid share of what reached home and loadpoints.
+- **Autarky** = 1 - attributed grid import over what reached home and loadpoints. Grid energy charged into the battery counts as import, so it can be lower than the grid share of the summary ring suggests.
 - **Self-consumption** = 1 - export share of PV production.
 - **Source mix per sink** = share of each source in the energy that reached that sink.
 
@@ -105,6 +107,19 @@ Known data quality traits that are accepted, not fixed:
 - Chargers that report energy hourly (Easee) lump an hour into one slot. Daily sums are right, slot-level solar share and cost for those loadpoints are approximate.
 - Battery counters with coarse resolution can show cumulative discharge above charge. No efficiency figure is derived from them. Throughput and SoC are fine.
 - Entities have different "valid since" dates. Autarky without a grid meter, or savings before tariffs were persisted, is simply absent or covers less energy.
+
+## Daily rollup
+
+Reading every slot of a month or year is too slow on small devices, so completed local days are summed up once and stored (`core/metrics/daily.go`).
+
+- `meters_daily` holds the energy and grid cost sums per entity and day. `meters_flows_daily` holds the attribution of the day as JSON. A day is rolled up if and only if it has a row in `meters_flows_daily`, also without data. There is no other state, the rolled up days may have gaps.
+- Day and month aggregates and the flows read the rolled up days that are inside the period from start to end from these tables. Everything else comes from the slots: the current day, partial days at the edges of a period, days that are not rolled up, 15 minute and hourly aggregates. A reader gets the days and their rows in one statement, so it never sees half a day.
+- A day is rolled up once its slots cannot change anymore (`dailyDelay`). One background worker (`metrics.Rollup`, started by the run command) rolls up the days that are missing between the first slot and the last completed day: at startup, when the next day completes and after a change to completed days. A read never rolls up. A failed rollup is logged and retried after 15 minutes. Other commands (`evcc dump`, `evcc metrics`) read the rollup but do not write it.
+- Attribution stays per slot. A day stores the attributed sums, which add up over days. Never attribute daily sums.
+- A change to completed days goes through `writeDays`: slots, tariffs, deletes. It deletes the rollup of exactly these days in the transaction of the change and wakes up the worker. `dailyMu` keeps such a change and the worker apart, so no day is rolled up from slots that change meanwhile. Writes to the current day take neither the lock nor touch the rollup. A meter regrouped as consumer and a backfill of slot gaps (new `fillVersion`) drop the whole rollup. Slots edited outside of evcc need both tables cleared.
+- The rollup is dropped completely and rebuilt when the newest day is no local midnight anymore (time zone change). There is no version yet. The first change to attribution, pricing, the fields of `flowAcc` or the stored columns has to add one (a `version` column on `meters_flows_daily`, checked in `loadDaily`), otherwise past days are read with the new structure and sum up wrong. Rows written before count as version 0.
+- Slots changed by SQL do not pass `writeDays`. `evcc metrics reset` drops the rollup then, the worker of a running evcc rebuilds it within an hour.
+- All buckets are computed in Go from the local wall clock and passed to SQL as bounds. SQL never converts to local time. A day starts at the first instant of the local date, which is not midnight where daylight saving skips it. The hour repeated when daylight saving ends is one bucket.
 
 ## Tariff aggregation for charts
 

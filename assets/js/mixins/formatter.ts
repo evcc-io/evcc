@@ -209,13 +209,13 @@ export default defineComponent({
       }).format(value);
     },
     fmtCo2Short(gramms = 0) {
-      return `${this.fmtNumber(gramms, 0)} g`;
+      return `${this.fmtNumber(gramms, 0)}\u00a0g`;
     },
     fmtCo2Medium(gramms = 0) {
-      return `${this.fmtNumber(gramms, 0)} g/kWh`;
+      return `${this.fmtNumber(gramms, 0)}\u00a0g/kWh`;
     },
     fmtCo2Long(gramms = 0) {
-      return `${this.fmtNumber(gramms, 0)} gCO₂e/kWh`;
+      return `${this.fmtNumber(gramms, 0)}\u00a0gCO₂e/kWh`;
     },
     fmtNumberToLocale(val: number, pad = 0) {
       return val.toLocaleString(this.$i18n?.locale).padStart(pad, "0");
@@ -483,7 +483,7 @@ export default defineComponent({
         maximumFractionDigits,
       }).format(value);
       if (withUnit) {
-        return `${price} ${this.pricePerKWhUnit(currency, short)}`;
+        return `${price}\u00a0${this.pricePerKWhUnit(currency, short)}`;
       }
       return price;
     },

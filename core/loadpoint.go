@@ -148,6 +148,7 @@ type Loadpoint struct {
 	vehicleIdentifier   string
 
 	charger          api.Charger
+	dimApplied       dimState // last applied HEMS dim decision
 	chargeTimer      api.ChargeTimer
 	chargeRater      api.ChargeRater
 	chargedAtStartup float64 // session energy at startup
@@ -1030,13 +1031,16 @@ func (lp *Loadpoint) roundedCurrent(current float64) float64 {
 // actualMaxChargeCurrent returns the maximum of all phase currents.
 // If currents not measured falls back to offered current.
 func (lp *Loadpoint) actualMaxChargeCurrent() float64 {
-	if lp.chargeCurrents != nil {
-		return max(lp.chargeCurrents[0], lp.chargeCurrents[1], lp.chargeCurrents[2])
-	}
-	if lp.charging() {
+	// the charger may start drawing its offer any time, keep it reserved
+	if lp.chargeCurrents == nil {
 		return lp.offeredCurrent
 	}
-	return 0
+	current := max(lp.chargeCurrents[0], lp.chargeCurrents[1], lp.chargeCurrents[2])
+	// measurements drop to ~0 while phases switch, reserve the offered current
+	if lp.enabled && !lp.phaseSwitchCompleted() {
+		current = max(current, lp.offeredCurrent)
+	}
+	return current
 }
 
 // setLimit applies charger current limits and enables/disables accordingly
@@ -2206,6 +2210,24 @@ func (lp *Loadpoint) UpdateChargePowerAndCurrents() float64 {
 	return power
 }
 
+// updateChargeEnergy feeds the energy collector, preferring meter totals
+func (lp *Loadpoint) updateChargeEnergy() {
+	var importTotal *float64
+	if api.HasCap[api.MeterEnergy](lp.chargeMeter) {
+		if f := lp.chargeMeterTotal(); f > 0 {
+			lp.publish(keys.ChargeTotalImport, f)
+			importTotal = &f
+		}
+	}
+
+	if lp.chargeEnergy != nil {
+		lp.chargeEnergy.AddEnergy(importTotal, nil, lp.chargePower)
+		if v := lp.GetSoc(); v > 0 {
+			lp.chargeEnergy.SetSocTemp(v, lp.chargerHasFeature(api.Heating))
+		}
+	}
+}
+
 // phasesFromChargeCurrents uses PhaseCurrents interface to count phases with current >=1A
 func (lp *Loadpoint) phasesFromChargeCurrents() {
 	if lp.chargeCurrents == nil {
@@ -2323,22 +2345,6 @@ func (lp *Loadpoint) publishChargeProgress() {
 	// TODO deprecated: use sessionEnergy instead
 	lp.publish(keys.ChargedEnergy, lp.GetChargedEnergy())
 	lp.publish(keys.ChargeDuration, lp.chargeDuration)
-
-	// update energy, prefer totals
-	var importTotal *float64
-	if api.HasCap[api.MeterEnergy](lp.chargeMeter) {
-		if f := lp.chargeMeterTotal(); f > 0 {
-			lp.publish(keys.ChargeTotalImport, f)
-			importTotal = &f
-		}
-	}
-
-	if lp.chargeEnergy != nil {
-		lp.chargeEnergy.AddEnergy(importTotal, nil, lp.chargePower)
-		if v := lp.GetSoc(); v > 0 {
-			lp.chargeEnergy.SetSocTemp(v, lp.chargerHasFeature(api.Heating))
-		}
-	}
 
 	lp.publishEnergyStats()
 }
@@ -2546,7 +2552,7 @@ func (lp *Loadpoint) phaseSwitchCompleted() bool {
 }
 
 // Update is the main control function. It reevaluates meters and charger state
-func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, greenShare float64, effPrice, effCo2 *float64, dim *bool) {
+func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, greenShare float64, effPrice, effCo2 *float64, dim *dimState) {
 	// hold battery boost when SOC drops below the limit: stop draining the battery, but
 	// keep the vehicle prioritised over recharging it (via sitePower priorityAdjustment)
 	// until the vehicle disconnects or the limit is relaxed (see SetBatteryBoostLimit).
@@ -2599,17 +2605,22 @@ func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin
 		}
 
 		if dim != nil {
-			if *dim != dimmed {
-				if err := dimmer.Dim(*dim); err != nil {
+			active := dim.dimActive(dimmer)
+
+			// re-apply while dimmed if the limit decision changed
+			if active != dimmed || active && lp.dimApplied != *dim {
+				limit := dim.limit(dimmer)
+				if err := dimmer.Dim(active, limit); err != nil {
 					lp.log.ERROR.Printf("dim: %v", err)
 					return
 				}
 
-				lp.publish(keys.Dimmed, *dim)
-				lp.log.INFO.Printf("§14a dim: %t", *dim)
+				lp.dimApplied = *dim
+				lp.publish(keys.Dimmed, active)
+				lp.log.INFO.Printf("§14a dim: %t (%.0fW)", active, limit)
 			}
 
-			if *dim {
+			if active {
 				return
 			}
 		}

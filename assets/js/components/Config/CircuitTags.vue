@@ -10,6 +10,14 @@
 				<span class="flex-grow-1 min-w-0 fw-bold text-truncate">
 					{{ node.title }}
 				</span>
+				<button
+					v-if="noMeter"
+					type="button"
+					class="btn btn-link btn-sm text-warning flex-shrink-0 p-0"
+					@click="$emit('edit')"
+				>
+					{{ $t("config.circuit.meterNone") }}
+				</button>
 			</div>
 			<div class="measurement-grid d-grid align-items-center w-100 min-w-0 small lh-sm">
 				<div
@@ -132,6 +140,7 @@ const STATE_FILL: Record<LimitState, string> = {
 
 export default {
 	name: "CircuitTags",
+	emits: ["edit", "peak-limit"],
 	components: { SubdirectoryArrowRight },
 	mixins: [formatter],
 	props: {
@@ -151,8 +160,9 @@ export default {
 		peakLimit: Number,
 		/** The month's peak raised the limit above the configured value. */
 		peakLimitRaised: Boolean,
+		// root circuit without meter, not passed on to children
+		noMeter: Boolean,
 	},
-	emits: ["peak-limit"],
 	data() {
 		return { ICON_SIZE, STATE_TEXT, STATE_FILL };
 	},

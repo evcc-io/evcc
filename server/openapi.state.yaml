@@ -432,6 +432,11 @@ components:
           type: array
           items:
             type: number
+        voltages:
+          description: Voltage per phase in V.
+          type: array
+          items:
+            type: number
         soc:
           description: Charge level in %.
           type: number
@@ -693,8 +698,13 @@ components:
           items:
             $ref: "#/components/schemas/ForecastSlot"
         solar:
+          description: Solar production forecast. Expected power over time.
+          type: array
+          items:
+            $ref: "#/components/schemas/TimeseriesEntry"
+        solarDetails:
           $ref: "#/components/schemas/SolarDetails"
-          description: Solar production forecast.
+          description: Solar production forecast per day.
         planner:
           description: Charging cost forecast used by the plan optimizer per time slot.
           type: array
@@ -1365,6 +1375,11 @@ components:
           type: array
           items:
             type: number
+        voltages:
+          description: Voltage per phase in V.
+          type: array
+          items:
+            type: number
       required:
         - power
     ModbusBaudrate:
@@ -1839,7 +1854,7 @@ components:
         - priceforecast
         - pricestatic
     SolarDetails:
-      description: Solar production forecast.
+      description: Solar production forecast per day.
       type: object
       properties:
         scale:
@@ -1847,18 +1862,13 @@ components:
           type: number
         today:
           $ref: "#/components/schemas/EnergyByDay"
-          description: Expected production today.
+          description: Remaining expected production today.
         tomorrow:
           $ref: "#/components/schemas/EnergyByDay"
           description: Expected production tomorrow.
         dayAfterTomorrow:
           $ref: "#/components/schemas/EnergyByDay"
           description: Expected production the day after tomorrow.
-        timeseries:
-          description: Expected production power over time.
-          type: array
-          items:
-            $ref: "#/components/schemas/TimeseriesEntry"
     Sponsor:
       description: Sponsorship status.
       type: object
