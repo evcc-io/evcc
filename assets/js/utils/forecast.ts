@@ -1,4 +1,5 @@
 import type {
+  EnergyByDay,
   Forecast,
   ForecastSlot,
   SolarDetails,
@@ -24,12 +25,16 @@ function expandSlots(slots?: ForecastSlot[]): UiForecastSlot[] | undefined {
   }));
 }
 
+const copyDay = (day?: EnergyByDay) => day && { ...day };
+
+// today is left out: it changes every cycle and is merged by withSolarToday
 function expandSolar(solar?: SolarDetails): UiSolarDetails | undefined {
   if (!solar) return undefined;
-  const { timeseries, ...rest } = solar;
   return {
-    ...rest,
-    timeseries: timeseries?.map(([ts, val]) => ({ ts: ts * 1000, val })),
+    scale: solar.scale,
+    tomorrow: copyDay(solar.tomorrow),
+    dayAfterTomorrow: copyDay(solar.dayAfterTomorrow),
+    timeseries: solar.timeseries?.map(([ts, val]) => ({ ts: ts * 1000, val })),
   };
 }
 
@@ -46,6 +51,12 @@ export function expandForecast(forecast?: Forecast): UiForecast {
     feedin: expandSlots(feedin),
     temperature: expandSlots(temperature),
   };
+}
+
+// merge the remaining solar energy today without expanding the series again
+export function withSolarToday(forecast: UiForecast, today?: EnergyByDay): UiForecast {
+  if (!forecast.solar) return forecast;
+  return { ...forecast, solar: { ...forecast.solar, today: copyDay(today) } };
 }
 
 // return the date in local YYYY-MM-DD format

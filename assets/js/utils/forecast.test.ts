@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
-import { expandForecast, findLowestSumSlotIndex, isStaticTariff } from "./forecast";
+import { computed, reactive } from "vue";
+import type { Forecast } from "@/types/evcc";
+import { expandForecast, findLowestSumSlotIndex, isStaticTariff, withSolarToday } from "./forecast";
 
 describe("expandForecast", () => {
   test("expands slots to milliseconds", () => {
@@ -29,6 +31,39 @@ describe("expandForecast", () => {
       feedin: undefined,
       temperature: undefined,
     });
+  });
+});
+
+describe("withSolarToday", () => {
+  test("merges today and keeps the expanded series", () => {
+    const fc = expandForecast({ solar: { timeseries: [[1735689600, 100]] } });
+    const res = withSolarToday(fc, { energy: 1000, complete: true });
+    expect(res.solar?.today).toEqual({ energy: 1000, complete: true });
+    expect(res.solar?.timeseries).toBe(fc.solar?.timeseries);
+  });
+
+  test("today updates do not expand the series again", () => {
+    const state = reactive<{ forecast: Forecast }>({
+      forecast: {
+        solar: { today: { energy: 1, complete: true }, timeseries: [[1735689600, 100]] },
+      },
+    });
+    let expanded = 0;
+    const series = computed(() => {
+      expanded++;
+      return expandForecast(state.forecast);
+    });
+    const ui = computed(() => withSolarToday(series.value, state.forecast.solar?.today));
+
+    expect(ui.value.solar?.today?.energy).toBe(1);
+    state.forecast.solar!.today!.energy = 2; // nested shard update
+    expect(ui.value.solar?.today?.energy).toBe(2);
+    expect(expanded).toBe(1);
+  });
+
+  test("ignores today without solar", () => {
+    const fc = expandForecast({});
+    expect(withSolarToday(fc, { energy: 1000, complete: true })).toBe(fc);
   });
 });
 

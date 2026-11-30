@@ -26,6 +26,15 @@ func (s forecastSeries) MarshalBytes() ([]byte, error) {
 	return json.Marshal(s)
 }
 
+type forecast struct {
+	Co2         forecastSeries `json:"co2,omitempty"`
+	FeedIn      forecastSeries `json:"feedin,omitempty"`
+	Grid        forecastSeries `json:"grid,omitempty"`
+	Planner     forecastSeries `json:"planner,omitempty"`
+	Solar       *solarDetails  `json:"solar,omitempty"`
+	Temperature forecastSeries `json:"temperature,omitempty"`
+}
+
 type solarDetails struct {
 	Scale            float64      `json:"scale"`                // trailing percentile solar scale factor, 1 if unscaled
 	Today            dailyDetails `json:"today"`                // tomorrow
@@ -140,14 +149,7 @@ func (site *Site) publishTariffs(greenShareHome float64, greenShareLoadpoints fl
 		site.publish(keys.TariffCo2Loadpoints, v)
 	}
 
-	fc := struct {
-		Co2         forecastSeries `json:"co2,omitempty"`
-		FeedIn      forecastSeries `json:"feedin,omitempty"`
-		Grid        forecastSeries `json:"grid,omitempty"`
-		Planner     forecastSeries `json:"planner,omitempty"`
-		Solar       *solarDetails  `json:"solar,omitempty"`
-		Temperature forecastSeries `json:"temperature,omitempty"`
-	}{
+	fc := forecast{
 		Co2:         forecastRates(tariff.Rates(site.GetTariff(api.TariffUsageCo2))),
 		FeedIn:      forecastRates(tariff.Rates(site.GetTariff(api.TariffUsageFeedIn))),
 		Planner:     forecastRates(tariff.Rates(site.GetTariff(api.TariffUsagePlanner))),
