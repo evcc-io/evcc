@@ -48,12 +48,6 @@ func (s *sharderImpl) ModifiedShards() iter.Seq2[string, any] {
 
 func (s *sharderImpl) shards(useCache bool) iter.Seq2[string, any] {
 	return func(yield func(string, any) bool) {
-		// lock while iterating, the cache is accessed when the sequence runs
-		if useCache {
-			shardMu.Lock()
-			defer shardMu.Unlock()
-		}
-
 		for _, f := range structs.Fields(s.struc) {
 			key := jsonKey(f)
 			if useCache && s.skipCachedShard(key, f.Value()) {
@@ -86,6 +80,10 @@ func (s *sharderImpl) skipCachedShard(key string, value any) bool {
 
 	hash := sha256.Sum256(b)
 	cacheKey := s.prefix + key
+
+	// lock per access, not across yield, so callbacks may iterate other sharders
+	shardMu.Lock()
+	defer shardMu.Unlock()
 
 	if cached, ok := shardCache[cacheKey]; ok && hash == cached {
 		return true

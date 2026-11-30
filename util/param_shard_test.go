@@ -43,7 +43,9 @@ func TestSharderConcurrent(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 10 {
 		wg.Go(func() {
-			for range NewSharder("concurrent", S{i}).ModifiedShards() {
+			for j := range 100 {
+				for range NewSharder("concurrent", S{i + j}).ModifiedShards() {
+				}
 			}
 		})
 	}
