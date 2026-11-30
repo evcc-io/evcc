@@ -186,7 +186,7 @@ func (c *Collector) SetSocTemp(value float64, isTemp bool) error {
 	return c.SetIsTemp(isTemp)
 }
 
-// SetIsTemp marks the collector's soc/temp values as temperature, independent of a first reading
+// SetIsTemp sets whether the collector's soc/temp values are temperature
 func (c *Collector) SetIsTemp(isTemp bool) error {
 	return c.entity.updateIsTemp(isTemp)
 }
