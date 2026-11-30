@@ -62,6 +62,8 @@ func (site *Site) fromTo(requested, m api.BatteryMode) bool {
 }
 
 func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischargeActive bool, rate api.Rate) {
+	site.expireBatteryModeExternal()
+
 	batteryMode := site.requiredBatteryMode(batteryGridChargeActive, batteryGridDischargeActive, rate)
 
 	// put battery into holddischarge mode when charging is active and HEMS dimmed
