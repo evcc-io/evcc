@@ -203,6 +203,28 @@ func forecastSlotEnergy(solar api.Rates, now time.Time) float64 {
 	return solarEnergy(solar, slot, slot.Add(tariff.SlotDuration)) / 1e3
 }
 
+// persistForecast snapshots the solar forecast, serializing it only when the rates changed
+func (site *Site) persistForecast(fc *metrics.Collector, solar api.Rates, ts timeseries) {
+	if slices.EqualFunc(solar, site.solarSaved, func(a, b api.Rate) bool {
+		return a.Start.Equal(b.Start) && a.Value == b.Value
+	}) {
+		return
+	}
+
+	b, err := ts.MarshalJSON()
+	if err != nil {
+		site.log.ERROR.Printf("persist forecast: %v", err)
+		return
+	}
+
+	// a change within the slot of the last snapshot is retried until the next slot
+	if saved, err := fc.PersistForecast(b); err != nil {
+		site.log.ERROR.Printf("persist forecast: %v", err)
+	} else if saved {
+		site.solarSaved = solar
+	}
+}
+
 func (site *Site) solarDetails(solar api.Rates) solarDetails {
 	res := solarDetails{
 		Timeseries: solarTimeseries(solar),
@@ -236,11 +258,7 @@ func (site *Site) solarDetails(solar api.Rates) solarDetails {
 		site.log.ERROR.Printf("solar forecast collector: %v", err)
 	}
 
-	if b, err := res.Timeseries.MarshalJSON(); err == nil {
-		if err := fc.PersistForecast(b); err != nil {
-			site.log.ERROR.Printf("persist forecast: %v", err)
-		}
-	}
+	site.persistForecast(fc, solar, res.Timeseries)
 
 	if r, err := tariff.At(site.GetTariff(api.TariffUsageTemperature), time.Now()); err == nil {
 		if err := site.collectors[metrics.Temperature].SetSocTemp(r.Value, true); err != nil {

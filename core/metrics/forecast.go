@@ -3,6 +3,7 @@ package metrics
 import (
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/tariff"
+	"gorm.io/gorm/clause"
 )
 
 // forecast is a snapshot of the solar forecast, taken in the first slot it shows up in.
@@ -15,19 +16,24 @@ type forecast struct {
 	Solar   string `gorm:"column:solar"`   // [[ts, W], ...] as published to the UI
 }
 
-// PersistForecast stores the solar forecast unless it equals the latest snapshot.
-// A later change within the same slot is stored with the next slot.
-func (c *Collector) PersistForecast(solar []byte) error {
-	now := c.accu.clock.Now()
+// PersistForecast stores the solar forecast unless it equals the latest snapshot and
+// reports whether the latest snapshot now holds it. A change within the slot of the
+// latest snapshot is not stored, the caller retries with the next slot.
+func (c *Collector) PersistForecast(solar []byte) (bool, error) {
+	var latest string
+	if err := db.Instance.Raw(`SELECT solar FROM forecasts WHERE meter = ? ORDER BY ts DESC LIMIT 1`, c.entity.Id).Scan(&latest).Error; err != nil {
+		return false, err
+	}
+	if latest == string(solar) {
+		return true, nil
+	}
 
-	return db.Instance.Exec(`INSERT OR IGNORE INTO forecasts (meter, ts, created, solar)
-		SELECT @meter, @ts, @created, @solar
-		WHERE @solar IS NOT (SELECT solar FROM forecasts WHERE meter = @meter ORDER BY ts DESC LIMIT 1)`,
-		map[string]any{
-			"meter":   c.entity.Id,
-			"ts":      now.Truncate(tariff.SlotDuration).Unix(),
-			"created": now.Unix(),
-			"solar":   string(solar),
-		},
-	).Error
+	now := c.accu.clock.Now()
+	res := db.Instance.Clauses(clause.OnConflict{DoNothing: true}).Create(&forecast{
+		Meter:   c.entity.Id,
+		Ts:      now.Truncate(tariff.SlotDuration).Unix(),
+		Created: now.Unix(),
+		Solar:   string(solar),
+	})
+	return res.RowsAffected > 0, res.Error
 }

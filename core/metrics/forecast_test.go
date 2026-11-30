@@ -28,13 +28,20 @@ func TestForecast(t *testing.T) {
 		return res
 	}
 
+	persist := func(solar string, saved bool) {
+		t.Helper()
+		ok, err := c.PersistForecast([]byte(solar))
+		require.NoError(t, err)
+		require.Equal(t, saved, ok)
+	}
+
 	// unchanged forecasts are skipped, a second change in the slot waits for the next one
-	require.NoError(t, c.PersistForecast([]byte("[[1,2]]")))
+	persist("[[1,2]]", true)
 	clk.Add(time.Minute)
-	require.NoError(t, c.PersistForecast([]byte("[[1,2]]")))
-	require.NoError(t, c.PersistForecast([]byte("[[1,3]]")))
+	persist("[[1,2]]", true)
+	persist("[[1,3]]", false)
 	clk.Add(15 * time.Minute)
-	require.NoError(t, c.PersistForecast([]byte("[[1,3]]")))
+	persist("[[1,3]]", true)
 
 	res := snapshots()
 	require.Len(t, res, 2)
