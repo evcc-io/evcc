@@ -1241,7 +1241,8 @@
     "consumers": {
       "chart": {
         "bars": "Barras",
-        "pattern": "Padrão"
+        "pattern": "Padrão",
+        "treemap": "Treemap"
       },
       "cost": "Custo",
       "others": "Outros",
@@ -1250,11 +1251,7 @@
         "grid": "rede",
         "pv": "solar"
       },
-      "title": "Consumidores",
-      "view": {
-        "river": "Rio",
-        "treemap": "Treemap"
-      }
+      "title": "Consumidores"
     },
     "direction": {
       "battery": {

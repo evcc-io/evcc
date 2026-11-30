@@ -525,6 +525,7 @@
         "heating": "Heizgerät hinzufügen"
       },
       "addMeter": "Zähler hinzufügen",
+      "addTempSensor": "Temperatursensor hinzufügen",
       "advancedConfig": "Erweiterte Konfiguration",
       "cancel": "Abbrechen",
       "chargerError": {
@@ -621,6 +622,8 @@
       "solarTitle": "PV-Überschussverhalten",
       "temperatureRangeHelp": "Anzeigebereich für den Temperaturbalken. Beeinflusst die Regelung nicht.",
       "temperatureRangeTitle": "Temperaturbereich",
+      "tempSensorHelp": "Externer Sensor. Ersetzt die vom Gerät gemeldete Temperatur.",
+      "tempSensorLabel": "Dedizierter Temperatursensor",
       "thresholdDisableDelayHelp": "Stoppt, wenn für {delay} nicht genug Überschuss vorhanden ist.",
       "thresholdDisableDelayLabel": "Ausschaltverzögerung",
       "thresholdDisableHelpInvalid": "Bitte verwende einen positiven Wert.",
@@ -1204,6 +1207,13 @@
       "description": "Konfiguriere die Datenfreigabe, um evcc zu verbessern. Deine Privatsphäre ist uns wichtig und die Teilnahme ist völlig freiwillig.",
       "title": "Telemetrie"
     },
+    "tempsensor": {
+      "generic": "Generische Integrationen",
+      "specific": "Spezifische Integrationen",
+      "template": "Hersteller",
+      "titleAdd": "Temperatursensor hinzufügen",
+      "titleEdit": "Temperatursensor bearbeiten"
+    },
     "validation": {
       "failed": "fehlgeschlagen",
       "label": "Status",
@@ -1232,14 +1242,11 @@
     "consumers": {
       "chart": {
         "bars": "Balken",
-        "pattern": "Muster"
+        "pattern": "Muster",
+        "treemap": "Treemap"
       },
       "cost": "Kosten",
-      "others": "Sonstige",
-      "view": {
-        "river": "River",
-        "treemap": "Treemap"
-      }
+      "others": "Sonstige"
     },
     "direction": {
       "battery": {
@@ -1336,13 +1343,13 @@
     "stat": {
       "autarky": "Autarkie",
       "co2Saved": "CO₂ gespart",
-      "co2SavedTooltip": "Im Vergleich zum Bezug der verbrauchten {energy} aus dem Netz.",
+      "co2SavedTooltip": "Im Vergleich zu {energy} bei durchschnittlichem Netz-CO₂ des Zeitraums.",
       "configure": "Jetzt einrichten",
       "fromGrid": "{value} aus dem Netz",
       "noCo2": "Keine CO₂-Daten.",
       "noPrice": "Keine Preisdaten.",
       "savings": "Ersparnis",
-      "savingsTooltip": "Im Vergleich zum Bezug der verbrauchten {energy} aus dem Netz.",
+      "savingsTooltip": "Im Vergleich zu {energy} zum durchschnittlichen Netzpreis des Zeitraums.",
       "versus": "{value} statt {reference}"
     },
     "summary": "Zusammenfassung",
