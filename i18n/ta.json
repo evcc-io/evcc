@@ -1189,15 +1189,12 @@
     "consumers": {
       "chart": {
         "bars": "பட்டைகள்",
-        "pattern": "வடிவம்"
+        "pattern": "வடிவம்",
+        "treemap": "மரவரைபடம்"
       },
       "cost": "செலவு",
       "others": "மற்றவை",
-      "title": "நுகர்வோர்",
-      "view": {
-        "river": "நதி",
-        "treemap": "மரவரைபடம்"
-      }
+      "title": "நுகர்வோர்"
     },
     "direction": {
       "battery": {

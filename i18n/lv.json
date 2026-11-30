@@ -1247,7 +1247,8 @@
     "consumers": {
       "chart": {
         "bars": "Stabiņi",
-        "pattern": "Raksts"
+        "pattern": "Raksts",
+        "treemap": "Koku karte"
       },
       "cost": "Izmaksas",
       "others": "Citi",
@@ -1256,11 +1257,7 @@
         "grid": "tīkls",
         "pv": "saules"
       },
-      "title": "Patērētāji",
-      "view": {
-        "river": "Plūsma",
-        "treemap": "Koku karte"
-      }
+      "title": "Patērētāji"
     },
     "direction": {
       "battery": {

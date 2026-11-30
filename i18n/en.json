@@ -1409,14 +1409,11 @@
     "consumers": {
       "chart": {
         "bars": "Bars",
-        "pattern": "Pattern"
+        "pattern": "Pattern",
+        "treemap": "Treemap"
       },
       "cost": "Cost",
-      "others": "Others",
-      "view": {
-        "river": "River",
-        "treemap": "Treemap"
-      }
+      "others": "Others"
     },
     "direction": {
       "battery": {
@@ -1513,13 +1510,13 @@
     "stat": {
       "autarky": "Self-sufficiency",
       "co2Saved": "CO₂ saved",
-      "co2SavedTooltip": "Compared to drawing the consumed {energy} from the grid.",
+      "co2SavedTooltip": "Compared to {energy} at this period's average grid CO₂ intensity.",
       "configure": "Configure now",
       "fromGrid": "{value} from grid",
       "noCo2": "No CO₂ data.",
       "noPrice": "No price data.",
       "savings": "Savings",
-      "savingsTooltip": "Compared to buying the consumed {energy} from the grid.",
+      "savingsTooltip": "Compared to {energy} at this period's average grid price.",
       "versus": "{value} vs. {reference}"
     },
     "summary": "Summary",
