@@ -75,8 +75,8 @@ type measurements interface {
 	eebusapi.UseCaseBaseInterface
 	Power(entity spineapi.EntityRemoteInterface) (float64, error)
 	EnergyConsumed(entity spineapi.EntityRemoteInterface) (float64, error)
-	CurrentPerPhase(entity spineapi.EntityRemoteInterface) ([]float64, error)
-	VoltagePerPhase(entity spineapi.EntityRemoteInterface) ([]float64, error)
+	CurrentPerPhase(entity spineapi.EntityRemoteInterface) (map[model.ElectricalConnectionPhaseNameType]float64, error)
+	VoltagePerPhase(entity spineapi.EntityRemoteInterface) (map[model.ElectricalConnectionPhaseNameType]float64, error)
 }
 
 func init() {
@@ -242,13 +242,13 @@ func (c *EEBus) TotalEnergy() (float64, error) {
 	return c.readValue(c.scenarios.energy, c.mm.EnergyConsumed)
 }
 
-func (c *EEBus) readPhases(scenario uint, update func(entity spineapi.EntityRemoteInterface) ([]float64, error)) (float64, float64, float64, error) {
+func (c *EEBus) readPhases(scenario uint, update func(entity spineapi.EntityRemoteInterface) (map[model.ElectricalConnectionPhaseNameType]float64, error)) (float64, float64, float64, error) {
 	res, err := c.readValue(scenario, update)
 	if err != nil {
 		return 0, 0, 0, err
 	}
 
-	if len(res) == 0 {
+	if len(eebus.PhaseValues(res)) == 0 {
 		return 0, 0, 0, api.ErrNotAvailable
 	}
 
@@ -256,11 +256,7 @@ func (c *EEBus) readPhases(scenario uint, update func(entity spineapi.EntityRemo
 		return 0, 0, 0, fmt.Errorf("invalid phases: %v", res)
 	}
 
-	for len(res) < 3 {
-		res = append(res, 0)
-	}
-
-	return res[0], res[1], res[2], nil
+	return res[model.ElectricalConnectionPhaseNameTypeA], res[model.ElectricalConnectionPhaseNameTypeB], res[model.ElectricalConnectionPhaseNameTypeC], nil
 }
 
 var _ api.PhaseCurrents = (*EEBus)(nil)
