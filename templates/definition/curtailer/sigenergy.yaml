@@ -75,7 +75,7 @@ render: |
     source: go
     in:
       - name: limit
-        type: int
+        type: float # 0xFFFFFFFF does not fit into int on 32-bit hosts
         config:
           source: modbus
           {{- include "modbus" . | indent 8 }}
@@ -88,7 +88,7 @@ render: |
       p := 100
       if limit < {{ $normal }} {
         // round, the watt conversion does not reproduce the written percent exactly
-        p = (limit*100 + {{ $nominal }}/2) / {{ $nominal }}
+        p = int((limit*100 + {{ $nominal }}/2) / {{ $nominal }})
       }
       if p < 0 {
         p = 0
