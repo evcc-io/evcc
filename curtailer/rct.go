@@ -42,9 +42,7 @@ func NewRCTFromConfig(ctx context.Context, other map[string]any) (api.Curtailer,
 	}
 
 	curtail := func(percent int) error {
-		data := make([]byte, 4)
-		binary.BigEndian.PutUint32(data, math.Float32bits(float32(percent)/100))
-		return conn.Write(rct.BufVControlPowerReduction, data)
+		return conn.Write(rct.BufVControlPowerReduction, binary.BigEndian.AppendUint32(nil, math.Float32bits(float32(percent)/100)))
 	}
 
 	return implement.Curtailer(curtailed, curtail), nil
