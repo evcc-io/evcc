@@ -2,7 +2,6 @@ package eebus
 
 import (
 	"slices"
-	"time"
 
 	eebusapi "github.com/enbility/eebus-go/api"
 	ucapi "github.com/enbility/eebus-go/usecases/api"
@@ -126,7 +125,7 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 // Caller holds the mutex.
 func (c *EEBus) setConsumptionLimitData(limit ucapi.LoadLimit) {
 	c.consumptionLimit = limit
-	c.limitReceived = time.Now()
+	c.limitWritten()
 
 	if limitActive(c.consumptionLimitActivated) {
 		*c.consumptionLimitActivated = c.limitReceived
@@ -137,7 +136,7 @@ func (c *EEBus) setConsumptionLimitData(limit ucapi.LoadLimit) {
 // Caller holds the mutex.
 func (c *EEBus) setProductionLimitData(limit ucapi.LoadLimit) {
 	c.productionLimit = limit
-	c.limitReceived = time.Now()
+	c.limitWritten()
 
 	if limitActive(c.productionLimitActivated) {
 		*c.productionLimitActivated = c.limitReceived
