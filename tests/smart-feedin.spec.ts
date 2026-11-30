@@ -37,7 +37,7 @@ test.describe("smart feed-in priority", async () => {
 
     // check status
     await expect(lp.getByTestId("vehicle-status-smartfeedinpriority")).toBeVisible();
-    await expect(lp.getByTestId("vehicle-status-smartfeedinpriority")).toHaveText(/≥ 10\.0 ct/);
+    await expect(lp.getByTestId("vehicle-status-smartfeedinpriority")).toContainText("≥ 10.0 ct");
 
     // remove limit
     await lp.getByTestId("loadpoint-settings-button").nth(1).click();
@@ -66,9 +66,9 @@ test.describe("smart feed-in priority", async () => {
 
     // check lp1, lp2 status
     await expect(lp1.getByTestId("vehicle-status-smartfeedinpriority")).toBeVisible();
-    await expect(lp1.getByTestId("vehicle-status-smartfeedinpriority")).toHaveText(/≥ 10\.0 ct/);
+    await expect(lp1.getByTestId("vehicle-status-smartfeedinpriority")).toContainText("≥ 10.0 ct");
     await expect(lp2.getByTestId("vehicle-status-smartfeedinpriority")).toBeVisible();
-    await expect(lp2.getByTestId("vehicle-status-smartfeedinpriority")).toHaveText(/≥ 10\.0 ct/);
+    await expect(lp2.getByTestId("vehicle-status-smartfeedinpriority")).toContainText("≥ 10.0 ct");
 
     // check lp2 setting
     await lp2.getByTestId("loadpoint-settings-button").nth(1).click();
