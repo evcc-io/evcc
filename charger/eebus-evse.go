@@ -457,7 +457,7 @@ func (c *EEBus) maxCurrentMillis(current float64) error {
 		c.current = current
 	}
 
-	return nil
+	return err
 }
 
 // CurrentPower implements the api.Meter interface
