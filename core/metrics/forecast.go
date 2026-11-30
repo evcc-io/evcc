@@ -15,18 +15,16 @@ type forecast struct {
 	Solar  string `gorm:"column:solar"` // [[ts, W], ...] as published to the UI
 }
 
-// PersistForecast stores the solar forecast unless it equals the latest snapshot and
-// reports whether the latest snapshot now holds it. A change within the slot of the
-// latest snapshot is not stored, the caller retries with the next slot.
-func (c *Collector) PersistForecast(solar []byte) (bool, error) {
-	var latest string
-	if err := db.Instance.Raw(`SELECT solar FROM forecasts WHERE meter = ? ORDER BY ts DESC LIMIT 1`, c.entity.Id).Scan(&latest).Error; err != nil {
-		return false, err
-	}
-	if latest == string(solar) {
-		return true, nil
-	}
+// LatestForecast returns the solar forecast of the latest snapshot, empty if there is none.
+func (c *Collector) LatestForecast() (string, error) {
+	var res string
+	err := db.Instance.Raw(`SELECT solar FROM forecasts WHERE meter = ? ORDER BY ts DESC LIMIT 1`, c.entity.Id).Scan(&res).Error
+	return res, err
+}
 
+// PersistForecast stores a snapshot of the solar forecast and reports whether it was
+// stored. A slot holds one snapshot, the caller retries a later change with the next slot.
+func (c *Collector) PersistForecast(solar []byte) (bool, error) {
 	res := db.Instance.Clauses(clause.OnConflict{DoNothing: true}).Create(&forecast{
 		Meter: c.entity.Id,
 		Ts:    c.accu.clock.Now().Truncate(tariff.SlotDuration).Unix(),

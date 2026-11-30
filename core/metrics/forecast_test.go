@@ -35,13 +35,22 @@ func TestForecast(t *testing.T) {
 		require.Equal(t, saved, ok)
 	}
 
-	// unchanged forecasts are skipped, a second change in the slot waits for the next one
+	latest := func() string {
+		t.Helper()
+		s, err := c.LatestForecast()
+		require.NoError(t, err)
+		return s
+	}
+
+	require.Empty(t, latest())
+
+	// a second snapshot in the slot waits for the next one
 	persist("[[1,2]]", true)
 	clk.Add(time.Minute)
-	persist("[[1,2]]", true)
 	persist("[[1,3]]", false)
 	clk.Add(15 * time.Minute)
 	persist("[[1,3]]", true)
+	require.Equal(t, "[[1,3]]", latest())
 
 	res := snapshots()
 	require.Len(t, res, 2)

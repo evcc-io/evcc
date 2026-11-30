@@ -48,6 +48,18 @@ func TestForecastChanged(t *testing.T) {
 	assert.False(t, forecastChanged(saved, saved[1:]), "expired slot")
 	assert.True(t, forecastChanged(saved, api.Rates{rate(1, 2), rate(2, 4)}), "revised value")
 	assert.True(t, forecastChanged(saved, api.Rates{rate(1, 2), rate(2, 3), rate(3, 0)}), "longer horizon")
+
+	// a stored snapshot reads back unchanged, as after a restart
+	saved[1].Value = 2.123456789
+	b, err := timeseries(solarTimeseries(saved)).MarshalJSON()
+	require.NoError(t, err)
+	parsed, err := parseForecast(string(b))
+	require.NoError(t, err)
+	assert.False(t, forecastChanged(parsed, saved[1:]))
+
+	parsed, err = parseForecast("")
+	require.NoError(t, err)
+	assert.NotNil(t, parsed)
 }
 
 func TestForecastRates(t *testing.T) {

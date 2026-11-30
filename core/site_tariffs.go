@@ -218,8 +218,39 @@ func forecastChanged(saved, solar api.Rates) bool {
 	})
 }
 
+// parseForecast reads a snapshot in the [[ts, W], ...] notation of timeseries.MarshalJSON
+func parseForecast(s string) (api.Rates, error) {
+	res := api.Rates{}
+	if s == "" {
+		return res, nil
+	}
+
+	var ts [][2]float64
+	if err := json.Unmarshal([]byte(s), &ts); err != nil {
+		return res, err
+	}
+
+	for _, e := range ts {
+		res = append(res, api.Rate{Start: time.Unix(int64(e[0]), 0), Value: e[1]})
+	}
+
+	return res, nil
+}
+
 // persistForecast snapshots the solar forecast, serializing it only when the rates changed
 func (site *Site) persistForecast(solar api.Rates) {
+	// continue from the latest snapshot after a restart, non-nil once loaded
+	if site.solarSaved == nil {
+		s, err := site.collectors[metrics.Forecast].LatestForecast()
+		if err == nil {
+			site.solarSaved, err = parseForecast(s)
+		}
+		if err != nil {
+			site.log.ERROR.Printf("latest forecast: %v", err)
+			site.solarSaved = api.Rates{}
+		}
+	}
+
 	if !forecastChanged(site.solarSaved, solar) {
 		return
 	}
