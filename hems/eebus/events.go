@@ -2,6 +2,7 @@ package eebus
 
 import (
 	"slices"
+	"time"
 
 	eebusapi "github.com/enbility/eebus-go/api"
 	ucapi "github.com/enbility/eebus-go/usecases/api"
@@ -306,4 +307,8 @@ func (c *EEBus) updateHeartbeat() {
 	defer c.mux.Unlock()
 
 	c.heartbeat.Set(struct{}{})
+
+	if c.heartbeatSince.IsZero() {
+		c.heartbeatSince = time.Now()
+	}
 }
