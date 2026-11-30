@@ -1409,14 +1409,11 @@
     "consumers": {
       "chart": {
         "bars": "Bars",
-        "pattern": "Pattern"
+        "pattern": "Pattern",
+        "treemap": "Treemap"
       },
       "cost": "Cost",
-      "others": "Others",
-      "view": {
-        "river": "River",
-        "treemap": "Treemap"
-      }
+      "others": "Others"
     },
     "direction": {
       "battery": {

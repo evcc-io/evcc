@@ -1232,14 +1232,11 @@
     "consumers": {
       "chart": {
         "bars": "Balken",
-        "pattern": "Muster"
+        "pattern": "Muster",
+        "treemap": "Treemap"
       },
       "cost": "Kosten",
-      "others": "Sonstige",
-      "view": {
-        "river": "River",
-        "treemap": "Treemap"
-      }
+      "others": "Sonstige"
     },
     "direction": {
       "battery": {
