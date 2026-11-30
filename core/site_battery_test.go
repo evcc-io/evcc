@@ -436,8 +436,8 @@ func TestExternalBatteryModeChange(t *testing.T) {
 	}
 }
 
-// a mode set after the previous one expired, but before the battery returned
-// to normal, expires as well
+// a mode set after the previous one expired, while the battery has not yet
+// returned to normal, expires as well
 func TestExternalBatteryModeExpiresAfterReset(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	batCon := batteryControllerMock(ctrl)
@@ -458,8 +458,14 @@ func TestExternalBatteryModeExpiresAfterReset(t *testing.T) {
 	batCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge)
 	site.updateBatteryMode(false, false, api.Rate{})
 
-	// the timer expires and a new mode arrives before the next update
+	// the mode expires, returning to normal fails and leaves the timer set
 	expire()
+	batCon.EXPECT().SetBatteryMode(api.BatteryNormal).Return(errors.New("offline"))
+	site.updateBatteryMode(false, false, api.Rate{})
+	assert.Equal(t, api.BatteryUnknown, site.GetBatteryModeExternal())
+	assert.False(t, site.batteryModeExternalTimer.IsZero())
+
+	// a new mode arrives while the timer is still set
 	assert.NoError(t, site.SetBatteryModeExternal(api.BatteryCharge))
 	batCon.EXPECT().SetBatteryMode(api.BatteryCharge)
 	site.updateBatteryMode(false, false, api.Rate{})
@@ -471,6 +477,7 @@ func TestExternalBatteryModeExpiresAfterReset(t *testing.T) {
 
 	assert.Equal(t, api.BatteryUnknown, site.GetBatteryModeExternal())
 	assert.Equal(t, api.BatteryNormal, site.GetBatteryMode())
+	assert.True(t, site.batteryModeExternalTimer.IsZero())
 }
 
 func TestForcedBatteryChargeLimits(t *testing.T) {

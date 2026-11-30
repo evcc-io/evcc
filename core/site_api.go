@@ -776,8 +776,8 @@ func (site *Site) SetBatteryModeExternal(mode api.BatteryMode) error {
 	return nil
 }
 
-// expireBatteryModeExternal releases the external battery mode a minute after the last call.
-// The timer stays set, so the next battery mode update returns the battery to normal.
+// expireBatteryModeExternal releases the external battery mode on the first update more
+// than a minute after the last call. The timer stays set, so the battery returns to normal.
 func (site *Site) expireBatteryModeExternal() {
 	site.Lock()
 	defer site.Unlock()
