@@ -1178,15 +1178,12 @@
     "consumers": {
       "chart": {
         "bars": "Stupci",
-        "pattern": "Uzorak"
+        "pattern": "Uzorak",
+        "treemap": "Mapa stabla"
       },
       "cost": "Trošak",
       "others": "Ostali",
-      "title": "Potrošači",
-      "view": {
-        "river": "Rijeka",
-        "treemap": "Mapa stabla"
-      }
+      "title": "Potrošači"
     },
     "direction": {
       "battery": {

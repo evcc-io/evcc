@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vite-plus/test";
-import { expandForecast, findLowestSumSlotIndex, isStaticTariff } from "./forecast";
+import { computed, reactive } from "vue";
+import type { Forecast } from "@/types/evcc";
+import {
+  expandForecast,
+  findLowestSumSlotIndex,
+  isStaticTariff,
+  withSolarDetails,
+} from "./forecast";
 
 describe("expandForecast", () => {
   test("expands slots to milliseconds", () => {
@@ -15,9 +22,9 @@ describe("expandForecast", () => {
   });
 
   test("expands the solar timeseries", () => {
-    expect(expandForecast({ solar: { scale: 1, timeseries: [[1735689600, 1000]] } }).solar).toEqual(
-      { scale: 1, timeseries: [{ ts: 1735689600000, val: 1000 }] }
-    );
+    expect(expandForecast({ solar: [[1735689600, 1000]] }).solar).toEqual({
+      timeseries: [{ ts: 1735689600000, val: 1000 }],
+    });
   });
 
   test("handles missing input", () => {
@@ -29,6 +36,39 @@ describe("expandForecast", () => {
       feedin: undefined,
       temperature: undefined,
     });
+  });
+});
+
+describe("withSolarDetails", () => {
+  const today = { energy: 1000, complete: true };
+
+  test("merges details and keeps the expanded series", () => {
+    const fc = expandForecast({ solar: [[1735689600, 100]] });
+    const res = withSolarDetails(fc, { scale: 1, today });
+    expect(res.solar).toEqual({ scale: 1, today, timeseries: [{ ts: 1735689600000, val: 100 }] });
+    expect(res.solar?.timeseries).toBe(fc.solar?.timeseries);
+  });
+
+  test("details updates do not expand the series again", () => {
+    const state = reactive<{ forecast: Forecast }>({
+      forecast: { solar: [[1735689600, 100]], solarDetails: { today } },
+    });
+    let expanded = 0;
+    const series = computed(() => {
+      expanded++;
+      return expandForecast(state.forecast);
+    });
+    const ui = computed(() => withSolarDetails(series.value, state.forecast.solarDetails));
+
+    expect(ui.value.solar?.today?.energy).toBe(1000);
+    state.forecast.solarDetails = { today: { energy: 2, complete: true } }; // shard update
+    expect(ui.value.solar?.today?.energy).toBe(2);
+    expect(expanded).toBe(1);
+  });
+
+  test("keeps the forecast without solar", () => {
+    const fc = expandForecast({});
+    expect(withSolarDetails(fc, undefined)).toBe(fc);
   });
 });
 

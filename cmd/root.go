@@ -346,8 +346,8 @@ func runRoot(cmd *cobra.Command, args []string) {
 
 	// signal devices initialized
 	valueChan <- util.Param{Key: keys.StartupCompleted, Val: true}
-	// show onboarding UI
-	valueChan <- util.Param{Key: keys.SetupRequired, Val: site == nil || !site.IsConfigured()}
+	// show onboarding UI, a failed startup is no fresh installation
+	valueChan <- util.Param{Key: keys.SetupRequired, Val: err == nil && !site.IsConfigured()}
 	onboarding := server.OnboardingSettings()
 	if ok, _ := cmd.Flags().GetBool(flagDisableOnboarding); ok {
 		onboarding.Done = true
@@ -403,6 +403,13 @@ func runRoot(cmd *cobra.Command, args []string) {
 					},
 				}}
 			})
+		}
+	}
+
+	// publish grid meter via EEBus
+	if srv, eebusErr := eebus.Instance(); err == nil && eebusErr == nil {
+		if err := configureGridConnectionPoint(srv, site, tee, conf.Interval); err != nil {
+			log.ERROR.Println("eebus grid connection point:", err)
 		}
 	}
 

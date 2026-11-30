@@ -1242,15 +1242,12 @@
     "consumers": {
       "chart": {
         "bars": "Çubuklar",
-        "pattern": "Desen"
+        "pattern": "Desen",
+        "treemap": "Ağaç haritası"
       },
       "cost": "Maliyet",
       "others": "Diğerleri",
-      "title": "Tüketiciler",
-      "view": {
-        "river": "Akış",
-        "treemap": "Ağaç haritası"
-      }
+      "title": "Tüketiciler"
     },
     "direction": {
       "battery": {
