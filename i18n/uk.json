@@ -1183,15 +1183,12 @@
     "consumers": {
       "chart": {
         "bars": "Стовпці",
-        "pattern": "Профіль"
+        "pattern": "Профіль",
+        "treemap": "Деревоподібна карта"
       },
       "cost": "Вартість",
       "others": "Інші",
-      "title": "Споживачі",
-      "view": {
-        "river": "Потік",
-        "treemap": "Деревоподібна карта"
-      }
+      "title": "Споживачі"
     },
     "direction": {
       "battery": {
