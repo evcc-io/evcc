@@ -28,6 +28,7 @@ type Collector struct {
 	started    time.Time
 	restored   bool      // meter readings seeded from db
 	lastSlot   time.Time // last persisted slot at restore, for contiguity check
+	energySlot time.Time // slot of the last SetEnergy value
 	statsCache EnergyStats
 }
 
@@ -218,16 +219,21 @@ func (c *Collector) LastSlotEnergy() (float64, bool) {
 	return m.Energy, true
 }
 
-// SetEnergy overwrites the current slot's energy in kWh for sources that yield
-// the slot total rather than a delta. Repeated calls within a slot are
-// idempotent, so the caller needs no tick bookkeeping of its own.
+// SetEnergy sets the current slot's energy in kWh for sources that yield the
+// slot total rather than a delta. The first value within a slot wins, so the
+// caller needs no tick bookkeeping of its own.
 func (c *Collector) SetEnergy(energy float64) error {
-	// advance first- the completed slot keeps the value it was last set to
-	if err := c.advanceSlot(c.accu.clock.Now()); err != nil {
+	now := c.accu.clock.Now()
+
+	// advance first- the completed slot keeps the value it was first set to
+	if err := c.advanceSlot(now); err != nil {
 		return err
 	}
 
-	c.accu.Energy = energy
+	if slot := now.Truncate(tariff.SlotDuration); !slot.Equal(c.energySlot) {
+		c.accu.Energy = energy
+		c.energySlot = slot
+	}
 	return nil
 }
 
