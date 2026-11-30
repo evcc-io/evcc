@@ -1,5 +1,5 @@
 import * as echarts from "echarts/core";
-import colors from "@/colors";
+import colors, { setAlpha } from "@/colors";
 import { attachTouchTooltipGate, pointerState } from "@/utils/swipe";
 import escapeHtml from "@/utils/escapeHtml";
 import type { UiForecastSlot } from "@/types/evcc";
@@ -99,6 +99,25 @@ export function hoverDot(color: string, lineStyle: Record<string, unknown> = {})
   };
 }
 
+// diagonal-stripe fill for forecast areas
+export function hatchPattern(color: string) {
+  const size = 8;
+  const dpr = window.devicePixelRatio || 1;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size * dpr;
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(dpr, dpr);
+  ctx.strokeStyle = setAlpha(color, "66") || color;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (const o of [-size, 0, size]) {
+    ctx.moveTo(o, size);
+    ctx.lineTo(o + size, 0);
+  }
+  ctx.stroke();
+  return { image: canvas, repeat: "repeat" };
+}
+
 // wider box-colored twin drawn beneath a line so it stays readable over bars
 export function lineCasing(line: Record<string, unknown>, z: number): Record<string, unknown> {
   return {
@@ -188,6 +207,8 @@ export interface TooltipRow {
   name?: string;
   values: string[];
   total?: boolean;
+  dim?: boolean; // steps back behind the row the pointer is on
+  active?: boolean; // the row the pointer is on, its name underlined
 }
 
 // Shared tooltip: bold date headline, non-bold rows, optional name + value columns.
@@ -205,18 +226,18 @@ export function tooltipTable(head: string, rows: TooltipRow[], headers?: string[
   };
   const headerRow = headers?.length
     ? `<tr>${hasName ? "<td></td>" : ""}${headers
-        .map((h, i) => `<td class="fw-normal tabular ${valClsFn(i)}">${h}</td>`)
+        .map((h, i) => `<td class="fw-normal tabular ${valClsFn(i)}">${escapeHtml(h)}</td>`)
         .join("")}</tr>`
     : "";
   const rowHtml = (r: TooltipRow) => {
     const cls = r.total ? " pt-1" : "";
     const nameTd = hasName
-      ? `<td class="fw-normal text-start${cls}">${escapeHtml(r.name ?? "")}</td>`
+      ? `<td class="fw-normal text-start${cls}${r.active ? " text-decoration-underline" : ""}">${escapeHtml(r.name ?? "")}</td>`
       : "";
     const valTds = r.values
       .map((v, i) => `<td class="fw-normal tabular ${valClsFn(i)}${cls}">${v}</td>`)
       .join("");
-    return `<tr>${nameTd}${valTds}</tr>`;
+    return `<tr${r.dim ? ' class="opacity-50"' : ""}>${nameTd}${valTds}</tr>`;
   };
   const body = rows
     .filter((r) => !r.total)
@@ -229,7 +250,7 @@ export function tooltipTable(head: string, rows: TooltipRow[], headers?: string[
         .join("")}</tfoot>`
     : "";
   const thead = head
-    ? `<thead><tr><th colspan="${colCount}" class="fw-bold text-center pb-1">${head}</th></tr></thead>`
+    ? `<thead><tr><th colspan="${colCount}" class="fw-bold text-center pb-1">${escapeHtml(head)}</th></tr></thead>`
     : "";
   return `<table class="lh-sm">${thead}<tbody>${headerRow}${body}</tbody>${foot}</table>`;
 }

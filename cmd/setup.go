@@ -16,7 +16,8 @@ import (
 	"time"
 
 	"github.com/cenkalti/backoff/v4"
-	paho "github.com/eclipse/paho.mqtt.golang"
+	"github.com/eclipse/paho.golang/autopaho"
+	"github.com/eclipse/paho.golang/paho"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/globalconfig"
 	"github.com/evcc-io/evcc/charger"
@@ -44,6 +45,7 @@ import (
 	"github.com/evcc-io/evcc/server/modbus"
 	"github.com/evcc-io/evcc/server/providerauth"
 	"github.com/evcc-io/evcc/tariff"
+	"github.com/evcc-io/evcc/tempsensor"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/locale"
@@ -366,55 +368,18 @@ func configurableInstance[T any](typ string, conf *config.Config, newFromConf ne
 }
 
 func configureMeters(static []config.Named, names ...string) error {
-	var eg errgroup.Group
-
-	for i, cc := range static {
-		if cc.Name == "" {
-			return fmt.Errorf("cannot create meter %d: missing name", i+1)
-		}
-
-		// configure all, if no name refs are given
-		if len(names) > 0 && !slices.Contains(names, cc.Name) {
-			continue
-		}
-
-		if err := nameValid(cc.Name); err != nil {
-			log.WARN.Printf("create meter %d: %v", i+1, err)
-		}
-
-		eg.Go(func() error {
-			return staticInstance("meter", cc, meter.NewFromConfig, config.Meters())
-		})
-	}
-
-	// append devices from database
-	configurable, err := config.ConfigurationsByClass(templates.Meter)
-	if err != nil {
-		return err
-	}
-
-	for _, conf := range configurable {
-		eg.Go(func() error {
-			cc := conf.Named()
-
-			// always skip unreferenced db devices
-			if !slices.Contains(names, cc.Name) {
-				return nil
-			}
-
-			return configurableInstance("meter", &conf, meter.NewFromConfig, config.Meters())
-		})
-	}
-
-	return eg.Wait()
+	return configureClass(templates.Meter, meter.NewFromConfig, config.Meters(), static, names...)
 }
 
-func configureCurtailers(static []config.Named, names ...string) error {
+// configureClass creates the static devices and the referenced database devices of a class
+func configureClass[T any](class templates.Class, newFromConf newFromConfFunc[T], h config.Handler[T], static []config.Named, names ...string) error {
+	typ := class.String()
+
 	var eg errgroup.Group
 
 	for i, cc := range static {
 		if cc.Name == "" {
-			return fmt.Errorf("cannot create curtailer %d: missing name", i+1)
+			return fmt.Errorf("cannot create %s %d: missing name", typ, i+1)
 		}
 
 		// configure all, if no name refs are given
@@ -423,30 +388,28 @@ func configureCurtailers(static []config.Named, names ...string) error {
 		}
 
 		if err := nameValid(cc.Name); err != nil {
-			log.WARN.Printf("create curtailer %d: %v", i+1, err)
+			log.WARN.Printf("create %s %d: %v", typ, i+1, err)
 		}
 
 		eg.Go(func() error {
-			return staticInstance("curtailer", cc, curtailer.NewFromConfig, config.Curtailers())
+			return staticInstance(typ, cc, newFromConf, h)
 		})
 	}
 
 	// append devices from database
-	configurable, err := config.ConfigurationsByClass(templates.Curtailer)
+	configurable, err := config.ConfigurationsByClass(class)
 	if err != nil {
 		return err
 	}
 
 	for _, conf := range configurable {
 		eg.Go(func() error {
-			cc := conf.Named()
-
 			// always skip unreferenced db devices
-			if !slices.Contains(names, cc.Name) {
+			if !slices.Contains(names, conf.Named().Name) {
 				return nil
 			}
 
-			return configurableInstance("curtailer", &conf, curtailer.NewFromConfig, config.Curtailers())
+			return configurableInstance(typ, &conf, newFromConf, h)
 		})
 	}
 
@@ -815,19 +778,23 @@ func configureMqtt(conf *globalconfig.Mqtt) error {
 
 	log := util.NewLogger("mqtt")
 
-	instance, err := mqtt.RegisteredClient(log, conf.Broker, conf.User, conf.Password, conf.ClientID, 1, conf.Insecure, conf.CaCert, conf.ClientCert, conf.ClientKey, func(options *paho.ClientOptions) {
+	instance, err := mqtt.RegisteredClient(log, conf.Broker, conf.User, conf.Password, conf.ClientID, 1, conf.Insecure, conf.CaCert, conf.ClientCert, conf.ClientKey, func(cfg *autopaho.ClientConfig) {
 		if !runAsService || conf.Topic == "" {
 			return
 		}
 
 		topic := fmt.Sprintf("%s/status", strings.Trim(conf.Topic, "/"))
-		options.SetWill(topic, "offline", 1, true)
+		cfg.WillMessage = &paho.WillMessage{Topic: topic, Payload: []byte("offline"), QoS: 1, Retain: true}
 
-		oc := options.OnConnect
-		options.SetOnConnectHandler(func(client paho.Client) {
-			oc(client)                                   // original handler
-			_ = client.Publish(topic, 1, true, "online") // alive - not logged
-		})
+		up := cfg.OnConnectionUp
+		cfg.OnConnectionUp = func(cm *autopaho.ConnectionManager, ack *paho.Connack) {
+			up(cm, ack) // original handler
+
+			// alive - not logged, async as the handler must not block
+			go func() {
+				_, _ = cm.Publish(context.Background(), &paho.Publish{Topic: topic, QoS: 1, Retain: true, Payload: []byte("online")})
+			}()
+		}
 	})
 	if err != nil {
 		return fmt.Errorf("failed configuring mqtt: %w", err)
@@ -1057,6 +1024,37 @@ func configureEEBus(conf *eebus.Config) error {
 	}
 
 	shutdown.Register(srv.Shutdown)
+
+	return nil
+}
+
+// configureGridConnectionPoint publishes the grid meter via EEBus MGCP for downstream energy managers.
+// An EEBus grid meter is not re-published since the grid connection point is already on the network.
+func configureGridConnectionPoint(srv *eebus.EEBus, site *core.Site, tee *util.Tee, interval time.Duration) error {
+	if site == nil || site.GetGridMeterRef() == "" {
+		return nil
+	}
+
+	dev, err := config.Meters().ByName(site.GetGridMeterRef())
+	if err != nil {
+		return err
+	}
+
+	gm := dev.Instance()
+	if _, ok := gm.(*meter.EEBus); ok || gm == nil {
+		return nil
+	}
+
+	gcp, err := srv.AddGridConnectionPoint(gm)
+	if err != nil || gcp == nil {
+		return err
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	shutdown.Register(cancel)
+
+	// values turn invalid once the grid meter missed a few cycles
+	go gcp.Run(ctx, tee.Attach(), 3*interval)
 
 	return nil
 }
@@ -1375,8 +1373,12 @@ func configureDevices(conf globalconfig.All) error {
 		errs = append(errs, &ClassError{ClassCircuit, err})
 	}
 
-	if err := configureCurtailers(conf.Curtailers, references.curtailer...); err != nil {
+	if err := configureClass(templates.Curtailer, curtailer.NewFromConfig, config.Curtailers(), conf.Curtailers, references.curtailer...); err != nil {
 		errs = append(errs, &ClassError{ClassCurtailer, err})
+	}
+
+	if err := configureClass(templates.TempSensor, tempsensor.NewFromConfig, config.TempSensors(), conf.TempSensors, references.tempsensor...); err != nil {
+		errs = append(errs, &ClassError{ClassTempSensor, err})
 	}
 
 	return joinErrors(errs...)
@@ -1607,9 +1609,6 @@ func configureLoadpoints(conf globalconfig.All) error {
 func configureAuth(router *mux.Router, authMiddleware mux.MiddlewareFunc, paramC chan<- util.Param) {
 	auth := router.PathPrefix("/providerauth").Subrouter()
 	auth.Use(handlers.CompressHandler)
-	auth.Use(handlers.CORS(
-		handlers.AllowedHeaders([]string{"Content-Type"}),
-	))
 
 	// backwards-compatible revert of https://github.com/evcc-io/evcc/pull/21266
 	router.PathPrefix("/oauth").Handler(auth)
