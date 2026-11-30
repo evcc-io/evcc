@@ -203,13 +203,24 @@ func TestHeatingPlanDemand(t *testing.T) {
 		return lp
 	}
 
-	assert.Equal(t, history(), heatingPlanDemand(mock(time.Time{}, 0, nil), history(), 6, now), "no plan")
-	assert.Equal(t, history(), heatingPlanDemand(mock(now.Add(-time.Hour), time.Hour, nil), history(), 6, now), "overrun")
-	assert.Equal(t, history(), heatingPlanDemand(mock(slot(4), time.Hour, nil), history(), 6, now), "no projection")
-	assert.Equal(t, []float64{0, 0, 0, 0, 100, 100}, heatingPlanDemand(mock(slot(4), 0, nil), history(), 6, now), "goal reached")
+	plan := api.Rates{{Start: slot(2), End: slot(4)}}
 
-	// history replaced up to the plan time, kept after
-	lp := mock(slot(4), 30*time.Minute, api.Rates{{Start: slot(2), End: slot(4)}})
-	assert.Equal(t, []float64{0, 0, 500, 500, 100, 100}, heatingPlanDemand(lp, history(), 6, now))
-	assert.Equal(t, []float64{0, 0, 500, 500, 0, 0}, heatingPlanDemand(lp, nil, 6, now), "without history")
+	for _, tc := range []struct {
+		name     string
+		ts       time.Time
+		required time.Duration
+		plan     api.Rates
+		history  []float64
+		expected []float64
+	}{
+		{"no plan", time.Time{}, 0, nil, history(), history()},
+		{"overrun", now.Add(-time.Hour), time.Hour, nil, history(), history()},
+		{"no projection", slot(4), time.Hour, nil, history(), history()},
+		{"goal reached", slot(4), 0, nil, history(), []float64{0, 0, 0, 0, 100, 100}},
+		{"history replaced until plan time", slot(4), 30 * time.Minute, plan, history(), []float64{0, 0, 500, 500, 100, 100}},
+		{"without history", slot(4), 30 * time.Minute, plan, nil, []float64{0, 0, 500, 500, 0, 0}},
+	} {
+		lp := mock(tc.ts, tc.required, tc.plan)
+		assert.Equal(t, tc.expected, heatingPlanDemand(lp, tc.history, 6, now), tc.name)
+	}
 }

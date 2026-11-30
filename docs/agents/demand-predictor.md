@@ -104,7 +104,7 @@ Because the lookup indexes by both time-of-day and temperature it automatically 
 
 If `EnergyProfileTemperatureBinned()` returns `ErrNoBinnedData` (normal on first run before sufficient data is collected), `binned` is `nil`. A nil map lookup in `lookupBin` returns `(0, false)`, so all slots fall through cleanly to steps 3–4. This is expected, not an error condition.
 
-Note also that `demandProfile()` calls `EnergyProfile()` to build the baseline profile. If fewer than 96 slots are recorded (e.g. less than one full day of data), `EnergyProfile()` returns `ErrIncomplete` and `demandProfile()` returns nil. In that case `addHeatingDemand()` skips the loadpoint entirely. The physics model is only available once a full 96-slot profile exists.
+Note also that `demandProfile()` calls `EnergyProfile()` to build the baseline profile. If fewer than 96 slots are recorded (e.g. less than one full day of data), `EnergyProfile()` returns `ErrIncomplete` and `demandProfile()` returns nil. In that case `addHeatingDemand()` skips the loadpoint unless it has an active plan. The physics model is only available once a full 96-slot profile exists.
 
 On a fresh installation with at least one full day of data, the system uses the physics model for all slots. As it runs through its first season, bins accumulate for the temperatures seen. After a year, most common slot/temperature combinations have at least 2 observations and use the binned lookup. Rare temperature extremes or infrequently occupied slots may still fall back to physics indefinitely. Each slot independently promotes from physics to data-driven as its bin reaches the 2-sample threshold, with no retraining and no configuration change.
 
@@ -112,13 +112,14 @@ Seasonal transitions are handled naturally: the 1-year lookback carries observat
 
 ## Integration with the optimizer
 
-`addHeatingDemand()` in `site_load_predictor.go` iterates all loadpoints before the optimizer runs:
+`addHeatingDemand()` in `site_load_predictor.go` iterates all `Heating` loadpoints before the optimizer runs:
 
 - Skips loadpoints where status is not `StatusB` (connected, not charging) or `StatusC` (charging), i.e. disconnected or unknown
 - Skips non-`Continuous` loadpoints in `ModeOff`; `Continuous` devices in `ModeOff` mean "normal operation" and are included
 - Skips non-`Continuous` loadpoints charging from surplus only (`surplusOnly`: smart mode without always charge, smart cost limit, plan, battery boost or min soc charging); that consumption is never must-serve demand
 - Calls `lp.demandProfile()` for daily/temperature strategies, `lp.demandProfileWeekday()` for weekday
 - Temperature correction (`applyTemperatureCorrection`) is called when `demandProfile()` returns `correct = true`, even if binned data is not yet available (nil map falls through to physics)
+- With an active plan (`heatingPlanDemand`), the profile up to the plan time is replaced by the planner's projected window at max power, since history smears the daily moving plan window over the day. History after the plan time is kept. Without a projection (no rates, plan overrun) the profile stays unchanged
 - The resulting Wh values are added directly to the `gt` (grid total) forecast slice
 
 The optimizer therefore sees a home load that already includes all active heating loadpoints except those charging from surplus only, giving it an accurate demand baseline to plan solar surplus against.
