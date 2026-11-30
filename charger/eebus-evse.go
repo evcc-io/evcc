@@ -333,7 +333,6 @@ func (c *EEBus) Enable(enable bool) error {
 	return err
 }
 
-// currentLimits returns the min and max current limits of the phases present, in phase order
 func currentLimits(uc interface {
 	CurrentLimits(spineapi.EntityRemoteInterface) (map[model.ElectricalConnectionPhaseNameType]float64, map[model.ElectricalConnectionPhaseNameType]float64, map[model.ElectricalConnectionPhaseNameType]float64, error)
 }, entity spineapi.EntityRemoteInterface) ([]float64, []float64, error) {

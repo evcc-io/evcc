@@ -629,7 +629,6 @@ func TestEEBusIdentify(t *testing.T) {
 	assert.Nil(t, ids)
 }
 
-// phases maps the values to the phases in phase order
 func phases(v ...float64) map[model.ElectricalConnectionPhaseNameType]float64 {
 	res := make(map[model.ElectricalConnectionPhaseNameType]float64, len(v))
 	for i, f := range v {

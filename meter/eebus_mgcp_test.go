@@ -169,6 +169,15 @@ func TestMGCP_SCE5_ActiveACCurrent(t *testing.T) {
 		_, _, _, err := c.Currents()
 		assert.Error(t, err)
 	})
+
+	t.Run("no_single_phase_rejected", func(t *testing.T) {
+		c, mm, entity := newMGCPMeter(t)
+		mm.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.MGCPCurrentPerPhase).Return(true)
+		mm.EXPECT().CurrentPerPhase(entity).Return(map[model.ElectricalConnectionPhaseNameType]float64{"abc": 1}, nil)
+
+		_, _, _, err := c.Currents()
+		assert.ErrorIs(t, err, api.ErrNotAvailable)
+	})
 }
 
 // SCE6: phase-specific AC voltage (ATC_SCE6_*_MAACVoltage_*)
@@ -246,7 +255,6 @@ func TestMGCPNonCoverage(t *testing.T) {
 	}
 }
 
-// phases maps the values to the phases in phase order
 func phases(v ...float64) map[model.ElectricalConnectionPhaseNameType]float64 {
 	res := make(map[model.ElectricalConnectionPhaseNameType]float64, len(v))
 	for i, f := range v {
