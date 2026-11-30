@@ -1,8 +1,8 @@
 import type {
-  EnergyByDay,
   Forecast,
   ForecastSlot,
   SolarDetails,
+  TimeseriesEntry,
   UiForecast,
   UiForecastSlot,
   UiTimeseriesEntry,
@@ -25,17 +25,9 @@ function expandSlots(slots?: ForecastSlot[]): UiForecastSlot[] | undefined {
   }));
 }
 
-const copyDay = (day?: EnergyByDay) => day && { ...day };
-
-// today is left out: it changes every cycle and is merged by withSolarToday
-function expandSolar(solar?: SolarDetails): UiSolarDetails | undefined {
+function expandSolar(solar?: TimeseriesEntry[]): UiSolarDetails | undefined {
   if (!solar) return undefined;
-  return {
-    scale: solar.scale,
-    tomorrow: copyDay(solar.tomorrow),
-    dayAfterTomorrow: copyDay(solar.dayAfterTomorrow),
-    timeseries: solar.timeseries?.map(([ts, val]) => ({ ts: ts * 1000, val })),
-  };
+  return { timeseries: solar.map(([ts, val]) => ({ ts: ts * 1000, val })) };
 }
 
 // The API publishes forecast slots as [start, end, value] and solar entries as
@@ -53,10 +45,10 @@ export function expandForecast(forecast?: Forecast): UiForecast {
   };
 }
 
-// merge the remaining solar energy today without expanding the series again
-export function withSolarToday(forecast: UiForecast, today?: EnergyByDay): UiForecast {
-  if (!forecast.solar) return forecast;
-  return { ...forecast, solar: { ...forecast.solar, today: copyDay(today) } };
+// solar details change every cycle and are merged without expanding the series again
+export function withSolarDetails(forecast: UiForecast, details?: SolarDetails): UiForecast {
+  if (!forecast.solar && !details) return forecast;
+  return { ...forecast, solar: { ...details, timeseries: forecast.solar?.timeseries } };
 }
 
 // return the date in local YYYY-MM-DD format

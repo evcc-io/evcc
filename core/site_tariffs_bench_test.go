@@ -27,16 +27,15 @@ func BenchmarkForecastSocketBytes(b *testing.B) {
 
 	ts := start.Add(12 * time.Hour)
 	eod := start.AddDate(0, 0, 1)
-	timeseries := solarTimeseries(solar)
 
 	shards := func() util.Sharder {
 		return util.NewSharder("bench."+keys.Forecast, forecast{
-			Grid: forecastRates(grid),
-			Solar: &solarDetails{
-				Scale:      1,
-				Today:      dailyDetails{Yield: solarEnergy(solar, ts, eod)},
-				Tomorrow:   dailyDetails{Yield: solarEnergy(solar, eod, eod.AddDate(0, 0, 1)), Complete: true},
-				Timeseries: timeseries,
+			Grid:  forecastRates(grid),
+			Solar: solarTimeseries(solar),
+			SolarDetails: &solarDetails{
+				Scale:    1,
+				Today:    dailyDetails{Yield: solarEnergy(solar, ts, eod), Complete: true},
+				Tomorrow: dailyDetails{Yield: solarEnergy(solar, eod, eod.AddDate(0, 0, 1)), Complete: true},
 			},
 		})
 	}

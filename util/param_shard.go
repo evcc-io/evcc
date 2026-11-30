@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
-	"reflect"
 	"strings"
 	"sync"
 
@@ -48,80 +47,20 @@ func (s *sharderImpl) ModifiedShards() iter.Seq2[string, any] {
 }
 
 func (s *sharderImpl) shards(useCache bool) iter.Seq2[string, any] {
-	return func(yield func(string, any) bool) {
-		if useCache {
-			shardMu.Lock()
-			defer shardMu.Unlock()
-		}
-
-		s.walk("", s.struc, useCache, yield)
+	if useCache {
+		shardMu.Lock()
+		defer shardMu.Unlock()
 	}
-}
 
-// walk yields the leaf fields, nested structs are split into dotted keys
-func (s *sharderImpl) walk(prefix string, struc any, useCache bool, yield func(string, any) bool) bool {
-	for _, f := range structs.Fields(struc) {
-		if f.Tag("json") == "-" {
-			continue
-		}
-
-		key := prefix + jsonKey(f)
-		val := f.Value()
-
-		if nested(val) {
-			if useCache {
-				// a nil cached before must be resent once the struct is gone again
-				delete(shardCache, s.prefix+key)
-			}
-			if !s.walk(key+".", val, useCache, yield) {
-				return false
-			}
-			continue
-		}
-
-		if useCache {
-			if s.skipCachedShard(key, val) {
+	return func(yield func(string, any) bool) {
+		for _, f := range structs.Fields(s.struc) {
+			key := jsonKey(f)
+			if useCache && s.skipCachedShard(key, f.Value()) {
 				continue
 			}
-			if isNilPointer(val) {
-				// children must be resent once the struct returns
-				s.clearCachedShards(key + ".")
+			if !yield(key, f.Value()) {
+				break
 			}
-		}
-
-		if !yield(key, val) {
-			return false
-		}
-	}
-
-	return true
-}
-
-// nested returns true for (non-nil pointers to) structs that are split into shards
-func nested(val any) bool {
-	if isNilPointer(val) || !structs.IsStruct(val) {
-		return false
-	}
-	// custom encodings stay a single shard, also with pointer receivers
-	t := reflect.TypeOf(val)
-	if t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	if reflect.PointerTo(t).Implements(reflect.TypeFor[json.Marshaler]()) {
-		return false
-	}
-	return len(structs.Fields(val)) > 0
-}
-
-func isNilPointer(val any) bool {
-	rv := reflect.ValueOf(val)
-	return rv.Kind() == reflect.Pointer && rv.IsNil()
-}
-
-func (s *sharderImpl) clearCachedShards(prefix string) {
-	for k := range shardCache {
-		if strings.HasPrefix(k, s.prefix+prefix) {
-			delete(shardCache, k)
 		}
 	}
 }
