@@ -1,0 +1,99 @@
+template: sigenergy
+products:
+  - brand: Sigenergy
+    description:
+      generic: Sigen Hybrid
+  - brand: Sigenergy
+    description:
+      generic: Sigen PV Max
+  - brand: Sigenergy
+    description:
+      generic: SigenStor EC
+requirements:
+  description:
+    de: |
+      Modbus TCP muss in der Konfigurations-App mit Installateursrechten aktiviert werden. Die Abregelung nutzt die Anlagenregister (Geräte-ID 247).
+      Die Einspeisebegrenzung schreibt die maximale Einspeisung am Netzanschlusspunkt (Register 40038) als geforderten Prozentsatz der AC-Nennleistung. Dafür ist der Netzsensor bzw. das Gateway nötig.
+      Ist dauerhaft eine niedrigere Einspeisegrenze eingestellt (z. B. eine Vorgabe des Netzbetreibers), diese als „Einspeisegrenze im Normalbetrieb“ eintragen. Sie wird nach dem Ende der Begrenzung wiederhergestellt und nie überschritten.
+    en: |
+      Modbus TCP must be enabled in the configuration app with installer rights. Curtailment uses the plant registers (device ID 247).
+      Feed-in limitation writes the maximum export at the grid connection point (register 40038) as the requested percentage of the nominal AC power. A grid sensor or gateway is required.
+      If a lower export limit is permanently configured (e.g. required by the grid operator), enter it as "Export limit in normal operation". It is restored when curtailment ends and never exceeded.
+params:
+  - name: modbus
+    choice: ["tcpip"]
+    id: 247
+  - name: maxacpower
+    service: modbus/read?address=30010&type=holding&encoding=uint32&{modbus} # Plant max active power, kW with gain 1000 = W
+    required: true
+  - name: exportlimit
+    type: int
+    unit: W
+    description:
+      en: Export limit in normal operation
+      de: Einspeisegrenze im Normalbetrieb
+    help:
+      en: Export limit that applies without curtailment, e.g. a limit required by the grid operator. Leave empty for the nominal AC power.
+      de: Einspeisegrenze, die ohne Abregelung gilt, z. B. eine Vorgabe des Netzbetreibers. Leer lassen für die AC-Nennleistung.
+render: |
+  {{- $nominal := int (maxf .maxacpower 1) }}
+  {{- $normal := $nominal }}
+  {{- if or .exportlimit (eq (toString .exportlimit) "0") }}
+  {{- $normal = int (minf $nominal .exportlimit) }}
+  {{- end }}
+  type: custom
+  # EEG feed-in curtailment via the plant's grid point export limitation
+  #   40038 [Grid Point] Maximum export limitation, U32, kW with gain 1000 (raw value W),
+  #   takes effect regardless of the EMS operating mode, needs the grid sensor; 0xFFFFFFFF reads as not set
+  # The battery-control registers of the sigenergy meter (40046, 40048) are not touched.
+  curtail:
+    source: go
+    script: |
+      // percent of nominal AC power to W, never above the export limit of normal operation
+      limit := {{ $normal }}
+      if curtail < 100 {
+        limit = curtail * {{ $nominal }} / 100
+      }
+      if limit > {{ $normal }} {
+        limit = {{ $normal }}
+      }
+      if limit < 0 {
+        limit = 0
+      }
+      limit
+    out:
+      - name: limit
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 40038 # [Grid Point] Maximum export limitation, U32 W (high word 40038, low word 40039)
+            type: writemultiple
+            encoding: uint32
+  curtailed:
+    source: go
+    in:
+      - name: limit
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 40038 # [Grid Point] Maximum export limitation, U32 W (high word 40038, low word 40039)
+            type: holding
+            decode: uint32
+    script: |
+      // the normal export limit or more (e.g. 0xFFFFFFFF when never set) means uncurtailed
+      p := 100
+      if limit < {{ $normal }} {
+        // round, the watt conversion does not reproduce the written percent exactly
+        p = (limit*100 + {{ $nominal }}/2) / {{ $nominal }}
+      }
+      if p < 0 {
+        p = 0
+      }
+      if p > 100 {
+        p = 100
+      }
+      p
