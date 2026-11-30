@@ -203,11 +203,24 @@ func forecastSlotEnergy(solar api.Rates, now time.Time) float64 {
 	return solarEnergy(solar, slot, slot.Add(tariff.SlotDuration)) / 1e3
 }
 
+// forecastChanged reports whether solar differs from the saved forecast. Slots that
+// expired since are not a change, the tariff drops them on every read.
+func forecastChanged(saved, solar api.Rates) bool {
+	if len(solar) > 0 {
+		i, _ := slices.BinarySearchFunc(saved, solar[0].Start, func(r api.Rate, ts time.Time) int {
+			return r.Start.Compare(ts)
+		})
+		saved = saved[i:]
+	}
+
+	return !slices.EqualFunc(solar, saved, func(a, b api.Rate) bool {
+		return a.Start.Equal(b.Start) && a.Value == b.Value
+	})
+}
+
 // persistForecast snapshots the solar forecast, serializing it only when the rates changed
 func (site *Site) persistForecast(solar api.Rates) {
-	if slices.EqualFunc(solar, site.solarSaved, func(a, b api.Rate) bool {
-		return a.Start.Equal(b.Start) && a.Value == b.Value
-	}) {
+	if !forecastChanged(site.solarSaved, solar) {
 		return
 	}
 

@@ -35,6 +35,21 @@ func TestForecastSlotEnergy(t *testing.T) {
 	assert.Equal(t, 0.0, forecastSlotEnergy(rr, slot.Add(2*tariff.SlotDuration)))
 }
 
+func TestForecastChanged(t *testing.T) {
+	slot := time.Unix(1735689600, 0)
+	rate := func(i int, power float64) api.Rate {
+		return api.Rate{Start: slot.Add(time.Duration(i) * tariff.SlotDuration), Value: power}
+	}
+
+	saved := api.Rates{rate(0, 1), rate(1, 2), rate(2, 3)}
+
+	assert.True(t, forecastChanged(nil, saved))
+	assert.False(t, forecastChanged(saved, saved))
+	assert.False(t, forecastChanged(saved, saved[1:]), "expired slot")
+	assert.True(t, forecastChanged(saved, api.Rates{rate(1, 2), rate(2, 4)}), "revised value")
+	assert.True(t, forecastChanged(saved, api.Rates{rate(1, 2), rate(2, 3), rate(3, 0)}), "longer horizon")
+}
+
 func TestForecastRates(t *testing.T) {
 	start := time.Unix(1735689600, 0)
 
