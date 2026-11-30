@@ -17,7 +17,7 @@ requirements:
       Ist dauerhaft eine niedrigere Einspeisegrenze eingestellt (z. B. eine Vorgabe des Netzbetreibers), diese als „Einspeisegrenze im Normalbetrieb“ eintragen. Sie wird nach dem Ende der Begrenzung wiederhergestellt und nie überschritten.
     en: |
       Modbus TCP must be enabled in the configuration app with installer rights. Curtailment uses the plant registers (device ID 247).
-      Feed-in limitation writes the maximum export at the grid connection point (register 40038) as the requested percentage of the nominal AC power. A grid sensor or gateway is required.
+      Export limitation writes the maximum export at the grid connection point (register 40038) as the requested percentage of the nominal AC power. A grid sensor or gateway is required.
       If a lower export limit is permanently configured (e.g. required by the grid operator), enter it as "Export limit in normal operation". It is restored when curtailment ends and never exceeded.
 params:
   - name: modbus
@@ -39,7 +39,7 @@ render: |
   {{- $nominal := int (maxf .maxacpower 1) }}
   {{- $normal := $nominal }}
   {{- if or .exportlimit (eq (toString .exportlimit) "0") }}
-  {{- $normal = int (minf $nominal .exportlimit) }}
+  {{- $normal = int (maxf 0 (minf $nominal .exportlimit)) }}
   {{- end }}
   type: custom
   # EEG feed-in curtailment via the plant's grid point export limitation
