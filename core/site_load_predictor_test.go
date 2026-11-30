@@ -189,7 +189,7 @@ func TestHeatingPlanDemand(t *testing.T) {
 	eos := now.Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
 	slot := func(i int) time.Time { return eos.Add(time.Duration(i-1) * tariff.SlotDuration) }
 
-	history := func() []float64 { return slices.Repeat([]float64{100}, 6) }
+	history := slices.Repeat([]float64{100}, 6)
 
 	mock := func(ts time.Time, required time.Duration, plan api.Rates) *loadpoint.MockAPI {
 		lp := loadpoint.NewMockAPI(ctrl)
@@ -213,11 +213,11 @@ func TestHeatingPlanDemand(t *testing.T) {
 		history  []float64
 		expected []float64
 	}{
-		{"no plan", time.Time{}, 0, nil, history(), history()},
-		{"overrun", now.Add(-time.Hour), time.Hour, nil, history(), history()},
-		{"no projection", slot(4), time.Hour, nil, history(), history()},
-		{"goal reached", slot(4), 0, nil, history(), []float64{0, 0, 0, 0, 100, 100}},
-		{"history replaced until plan time", slot(4), 30 * time.Minute, plan, history(), []float64{0, 0, 500, 500, 100, 100}},
+		{"no plan", time.Time{}, 0, nil, history, history},
+		{"overrun", now.Add(-time.Hour), time.Hour, nil, history, history},
+		{"no projection", slot(4), time.Hour, nil, history, history},
+		{"goal reached", slot(4), 0, nil, history, []float64{0, 0, 0, 0, 100, 100}},
+		{"history replaced until plan time", slot(4), 30 * time.Minute, plan, history, []float64{0, 0, 500, 500, 100, 100}},
 		{"without history", slot(4), 30 * time.Minute, plan, nil, []float64{0, 0, 500, 500, 0, 0}},
 	} {
 		lp := mock(tc.ts, tc.required, tc.plan)
