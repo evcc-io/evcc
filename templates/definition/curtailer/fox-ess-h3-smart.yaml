@@ -12,7 +12,7 @@ requirements:
       Die Einspeisebegrenzung nutzt die Exportleistungsgrenze des Wechselrichters (Register 46616) und begrenzt die Einspeisung am Netzanschlusspunkt auf den geforderten Prozentsatz der AC-Nennleistung. Dafür muss der Netzzähler bzw. CT des Wechselrichters angeschlossen sein.
       Ist am Wechselrichter dauerhaft eine niedrigere Einspeisegrenze eingestellt (z. B. eine Vorgabe des Netzbetreibers), diese als „Einspeisegrenze im Normalbetrieb“ eintragen. Sie wird nach dem Ende der Begrenzung wiederhergestellt und nie überschritten.
     en: |
-      Feed-in limitation uses the inverter's export power limit (register 46616) and limits the export at the grid connection point to the requested percentage of the nominal AC power. The inverter's grid meter or CT must be connected.
+      Export limitation uses the inverter's export power limit (register 46616) and limits the export at the grid connection point to the requested percentage of the nominal AC power. The inverter's grid meter or CT must be connected.
       If a lower export limit is permanently configured on the inverter (e.g. required by the grid operator), enter it as "Export limit in normal operation". It is restored when curtailment ends and never exceeded.
 params:
   - name: modbus
@@ -34,7 +34,7 @@ render: |
   {{- $nominal := int (maxf .maxacpower 1) }}
   {{- $normal := $nominal }}
   {{- if or .exportlimit (eq (toString .exportlimit) "0") }}
-  {{- $normal = int (minf $nominal .exportlimit) }}
+  {{- $normal = int (maxf 0 (minf $nominal .exportlimit)) }}
   {{- end }}
   type: custom
   # EEG feed-in curtailment via the export power limit
