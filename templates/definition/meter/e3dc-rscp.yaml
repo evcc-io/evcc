@@ -7,11 +7,15 @@ requirements:
     de: |
       Die Kommunikation erfolgt lokal. evcc muss im selben Netzwerk wie das Hauskraftwerk sein.
 
-      **Achtung**: Die aktive Batteriesteuerung überschreibt Einstellungen im Smart-Power/Betriebsbereich.
+      Im Modus Normal übergibt evcc die Batteriesteuerung an das E3/DC-System. Die evcc-MinSoC-Grenze wird dabei nicht angewendet.
+
+      **Achtung**: Explizite Batteriemodi überschreiben Einstellungen im Smart-Power/Betriebsbereich.
     en: |
       The communication is done locally. evcc must be in the same network as the E3/DC system.
 
-      **Note**: Active battery control will override Smart-Power/Operating Range settings.
+      In Normal mode, evcc hands battery control to the E3/DC system. The evcc minimum SoC limit is not applied.
+
+      **Note**: Explicit battery modes override Smart-Power/Operating Range settings.
 discovery:
   mac: ["1CAE3E3", "0C86297"]
 params:
@@ -57,12 +61,35 @@ params:
     deprecated: true
   - name: dischargelimit
     description:
-      de: Entladelimit in W
-      en: Discharge limit in W
+      de: Maximale Entladeleistung in W
+      en: Maximum discharge power in W
     help:
-      de: Limitiert die Entladeleistung im 'Halten' Batteriemodus
-      en: Limits discharge power in 'holddischarge' battery mode
+      de: Begrenzt die angeforderte Entladeleistung.
+      en: Limits the requested discharge power.
     type: int
+    advanced: true
+    usages: ["battery"]
+  - name: maxgridpower
+    description:
+      de: Netzleistungsgrenze für HoldCharge
+      en: Grid power threshold for HoldCharge
+    help:
+      de: Die Netzaufnahme muss diese Grenze überschreiten, bevor die verzögerte Entladung startet.
+      en: Grid import must exceed this threshold before delayed discharge support starts.
+    type: int
+    unit: W
+    default: 200
+    advanced: true
+    usages: ["battery"]
+  - name: supporttimeout
+    description:
+      de: Verzögerung der HoldCharge-Entladung
+      en: HoldCharge discharge delay
+    help:
+      de: Netzaufnahme muss mindestens so lange über der Netzleistungsgrenze liegen, bevor entladen wird.
+      en: Grid import must stay above the threshold for this long before discharging.
+    type: duration
+    default: 1m
     advanced: true
     usages: ["battery"]
   - preset: battery-params
@@ -79,5 +106,7 @@ render: |
   {{- end }}
   {{- if eq .usage "battery" }}
   dischargelimit: {{ .dischargelimit }}
+  maxgridpower: {{ .maxgridpower }}
+  supporttimeout: {{ .supporttimeout }}
   {{- include "battery-params" . }}
   {{- end }}
