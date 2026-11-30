@@ -204,7 +204,7 @@ func TestWriteCurrentLimitData_AtMax(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// a failed write must reach the loadpoint, otherwise it assumes the limit is set and never retries
+// a failed write must be reported so it gets retried
 func TestMaxCurrentMillis_WriteError(t *testing.T) {
 	eebus, opev, _, evEntity := newTestEEBus(t)
 	evcc := mocks.NewCemEVCCInterface(t)
