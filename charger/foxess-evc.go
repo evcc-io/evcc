@@ -150,7 +150,10 @@ var foxBlockRanges = []struct{ start, count uint16 }{
 	{foxRegMaxPower, 1},
 }
 
-const foxBlockTTL = time.Second
+const (
+	foxBlockTTL = time.Second
+	foxTimeout  = 5 * time.Second // C-series takes up to 3s to answer the status block
+)
 
 // foxBlockOffset returns the byte offset of the given registers within the status block
 func foxBlockOffset(reg, words uint16) (int, bool) {
@@ -222,6 +225,7 @@ func NewFoxESSEVC(ctx context.Context, settings modbus.TcpSettings, connector ui
 
 	log := util.NewLogger("foxess-evc")
 	conn.Logger(log.TRACE)
+	conn.Timeout(foxTimeout)
 
 	wb := &FoxESSEVC{
 		Caps:  implement.New(),
@@ -325,6 +329,11 @@ func NewFoxESSEVC(ctx context.Context, settings modbus.TcpSettings, connector ui
 	if setpoint > 0 && wb.sessionActive(wb.status) {
 		wb.enabled = true
 		wb.current, wb.phases = wb.decodeSetpoint(setpoint)
+	}
+
+	// outside a session the charger restores the setpoint to its maximum (§2.31) and would start at full power on plug-in
+	if err := wb.applySetpoint(wb.calcSetpoint(wb.enabled, wb.current, wb.phases)); err != nil {
+		return nil, err
 	}
 
 	// keep the charger from considering evcc offline; see heartbeat (§2.34).
@@ -552,9 +561,9 @@ func (wb *FoxESSEVC) applySetpoint(val uint16) error {
 	return nil
 }
 
-// heartbeat re-asserts the power setpoint. The charger honours the last EMS command only for the
-// duration of the command validity window (foxRegTimeValidity, §2.34) and reverts to its max
-// supported power once it expires, so the interval must be shorter than that window.
+// heartbeat re-asserts the power setpoint derived from the tracked state. The charger honours the
+// last EMS command only for the duration of the command validity window (foxRegTimeValidity, §2.34)
+// and reverts to its max supported power once it expires, so the interval must be shorter than that window.
 func (wb *FoxESSEVC) heartbeat(ctx context.Context, interval time.Duration) {
 	for tick := time.Tick(interval); ; {
 		select {
@@ -564,7 +573,7 @@ func (wb *FoxESSEVC) heartbeat(ctx context.Context, interval time.Duration) {
 		}
 
 		wb.mu.Lock()
-		err := wb.writeReg(foxRegMaxPower, wb.setpoint)
+		err := wb.applySetpoint(wb.calcSetpoint(wb.enabled, wb.current, wb.phases))
 		wb.mu.Unlock()
 
 		if err != nil {
