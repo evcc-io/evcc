@@ -26,9 +26,9 @@ require (
 	github.com/denisbrodbeck/machineid v1.0.1
 	github.com/dylanmei/iso8601 v0.1.0
 	github.com/eclipse/paho.golang v0.23.0
-	github.com/enbility/eebus-go v0.7.1-0.20260720111250-363db3c5c262
-	github.com/enbility/ship-go v0.6.1-0.20260720110450-0aa90f64ac76
-	github.com/enbility/spine-go v0.7.1-0.20260629113257-b3bcc643f323
+	github.com/enbility/eebus-go v0.8.0
+	github.com/enbility/ship-go v0.7.0
+	github.com/enbility/spine-go v0.8.0
 	github.com/evcc-io/openapi-mcp v0.6.1-0.20260701153510-26c442199ef4
 	github.com/evcc-io/optimizer v0.0.0-20261123163355-5998ea97e0ba
 	github.com/evcc-io/rct v0.3.0
@@ -141,8 +141,8 @@ require (
 	github.com/dunglas/httpsfv v1.1.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/eclipse/paho.mqtt.golang v1.5.2 // indirect
-	github.com/enbility/go-avahi v0.0.0-20240909195612-d5de6b280d7a // indirect
-	github.com/enbility/zeroconf/v2 v2.0.0-20240920094356-be1cae74fda6 // indirect
+	github.com/enbility/go-avahi v1.1.0 // indirect
+	github.com/enbility/zeroconf/v3 v3.0.0 // indirect
 	github.com/fatih/color v1.18.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
@@ -184,7 +184,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.31 // indirect
 	github.com/mergermarket/go-pkcs7 v0.0.0-20170926155232-153b18ea13c9 // indirect
 	github.com/mgutz/ansi v0.0.0-20170206155736-9520e82c474b // indirect
-	github.com/miekg/dns v1.1.72 // indirect
+	github.com/miekg/dns v1.1.73 // indirect
 	github.com/mitchellh/copystructure v1.2.0 // indirect
 	github.com/mitchellh/reflectwalk v1.0.2 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
@@ -266,8 +266,6 @@ replace github.com/grid-x/modbus => github.com/evcc-io/modbus v0.0.0-20250501165
 
 replace github.com/lorenzodonini/ocpp-go => github.com/evcc-io/ocpp-go v0.0.0-20260812074841-a8aa5fef8a9e
 
-replace github.com/enbility/spine-go => github.com/andig/spine-go v0.7.1-0.20261105090651-157b61ff0ace
+replace github.com/enbility/spine-go => github.com/andig/spine-go v0.7.1-0.20261130230853-fbddb744aaa2
 
-replace github.com/enbility/eebus-go => github.com/andig/eebus-go v0.7.1-0.20261121153524-423553beea28
-
-replace github.com/enbility/ship-go => github.com/andig/ship-go v0.6.1-0.20261105091126-6d7902ac41a1
+replace github.com/enbility/eebus-go => github.com/andig/eebus-go v0.7.1-0.20261130230853-d7357e5e38b1

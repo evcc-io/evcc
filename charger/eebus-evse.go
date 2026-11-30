@@ -210,7 +210,7 @@ func (c *EEBus) isCharging(evEntity spineapi.EntityRemoteInterface) bool {
 	}
 
 	if c.lp == nil {
-		limitsMin, _, _, err := c.cem.OpEV.CurrentLimits(evEntity)
+		limitsMin, _, err := currentLimits(c.cem.OpEV, evEntity)
 		if err != nil || len(limitsMin) == 0 {
 			// sometimes a min limit is not provided by the EVSE, and we can't take it from the loadpoint
 			return false
@@ -286,7 +286,7 @@ func (c *EEBus) Enabled() (bool, error) {
 		return c.enabled, nil
 	}
 
-	minLimits, maxLimits, _, _ := c.cem.OpEV.CurrentLimits(evEntity)
+	minLimits, maxLimits, _ := currentLimits(c.cem.OpEV, evEntity)
 	numPhases := min(len(limits), activePhases(minLimits, maxLimits))
 
 	for _, limit := range limits[:numPhases] {
@@ -333,6 +333,14 @@ func (c *EEBus) Enable(enable bool) error {
 	return err
 }
 
+// currentLimits returns the min and max current limits of the phases present, in phase order
+func currentLimits(uc interface {
+	CurrentLimits(spineapi.EntityRemoteInterface) (map[model.ElectricalConnectionPhaseNameType]float64, map[model.ElectricalConnectionPhaseNameType]float64, map[model.ElectricalConnectionPhaseNameType]float64, error)
+}, entity spineapi.EntityRemoteInterface) ([]float64, []float64, error) {
+	minLimits, maxLimits, _, err := uc.CurrentLimits(entity)
+	return eebus.PhaseValues(minLimits), eebus.PhaseValues(maxLimits), err
+}
+
 func activePhases(limitSlices ...[]float64) int {
 	phases := len(ucapi.PhaseNameMapping)
 	for _, limits := range limitSlices {
@@ -350,7 +358,7 @@ func (c *EEBus) writeCurrentLimitData(evEntity spineapi.EntityRemoteInterface, c
 		return api.ErrNotAvailable
 	}
 
-	minLimits, maxLimits, _, err := c.cem.OpEV.CurrentLimits(evEntity)
+	minLimits, maxLimits, err := currentLimits(c.cem.OpEV, evEntity)
 	if err != nil {
 		c.log.DEBUG.Println("no limits from the EVSE are provided:", err)
 	}
@@ -408,7 +416,7 @@ func (c *EEBus) writeOscevLimits(evEntity spineapi.EntityRemoteInterface, curren
 		return
 	}
 
-	minLimits, maxLimits, _, err := c.cem.OscEV.CurrentLimits(evEntity)
+	minLimits, maxLimits, err := currentLimits(c.cem.OscEV, evEntity)
 	if err != nil {
 		return
 	}
@@ -472,7 +480,7 @@ func (c *EEBus) currentPower() (float64, error) {
 	if c.cem.EvCem.IsScenarioAvailableAtEntity(evEntity, eebus.EVCEMPowerTotal) {
 		// is power data available for real? Elli Gen1 says it supports it, but doesn't provide any data
 		if powerData, err := c.cem.EvCem.PowerPerPhase(evEntity); err == nil {
-			powers = powerData
+			powers = eebus.PhaseValues(powerData)
 		}
 	}
 
@@ -542,12 +550,7 @@ func (c *EEBus) currents() (float64, float64, float64, error) {
 		return 0, 0, 0, eebus.WrapError(err)
 	}
 
-	// fill phases
-	for len(res) < 3 {
-		res = append(res, 0)
-	}
-
-	return res[0], res[1], res[2], nil
+	return res[model.ElectricalConnectionPhaseNameTypeA], res[model.ElectricalConnectionPhaseNameTypeB], res[model.ElectricalConnectionPhaseNameTypeC], nil
 }
 
 var _ api.Identifier = (*EEBus)(nil)
@@ -627,7 +630,7 @@ func (c *EEBus) minMax() (minMax, error) {
 		return zero, api.ErrNotAvailable
 	}
 
-	minLimits, maxLimits, _, err := c.cem.OpEV.CurrentLimits(evEntity)
+	minLimits, maxLimits, err := currentLimits(c.cem.OpEV, evEntity)
 	if err != nil {
 		return zero, eebus.WrapError(err)
 	}
