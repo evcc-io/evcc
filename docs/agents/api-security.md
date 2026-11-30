@@ -27,18 +27,19 @@ Browser requests from foreign origins are rejected, independent of auth:
 
 ### Reverse proxies
 
-A reverse proxy must forward the original `Host` header. If it replaces it
-with the upstream address, the websocket fails and the UI shows as offline.
-Over plain HTTP, writes fail as well. The log then contains
+A reverse proxy must forward the original `Host` header including the port. If
+it replaces it with the upstream address, the websocket fails and the UI shows
+as offline. Over plain HTTP, writes fail as well. The log then contains
 `request Origin "…" is not authorized for Host "…"` for the websocket and
 `cross-origin request detected…` for writes.
 
-| Proxy   | Setting                                       |
-| ------- | --------------------------------------------- |
-| nginx   | `proxy_set_header Host $http_host;`           |
-| Apache  | `ProxyPreserveHost On`                        |
-| Caddy   | none, `reverse_proxy` keeps `Host` by default |
-| Traefik | none, `Host` is kept by default               |
+| Proxy   | Setting                                               |
+| ------- | ----------------------------------------------------- |
+| nginx   | `proxy_set_header Host $host;` on port 80 or 443      |
+| nginx   | `proxy_set_header Host $host:$server_port;` otherwise |
+| Apache  | `ProxyPreserveHost On`                                |
+| Caddy   | none, `reverse_proxy` keeps `Host` by default         |
+| Traefik | none, `Host` is kept by default                       |
 
 ## Auth Modes
 
