@@ -189,20 +189,27 @@ func TestHeatingPlanDemand(t *testing.T) {
 	eos := now.Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
 	slot := func(i int) time.Time { return eos.Add(time.Duration(i-1) * tariff.SlotDuration) }
 
-	lp := loadpoint.NewMockAPI(ctrl)
-	lp.EXPECT().EffectivePlanTime().Return(time.Time{})
-	assert.Equal(t, []float64{100}, heatingPlanDemand(lp, []float64{100}, 1, now), "no plan")
+	history := func() []float64 { return slices.Repeat([]float64{100}, 6) }
 
-	plan := api.Rates{{Start: slot(2), End: slot(4)}}
-	lp.EXPECT().EffectivePlanTime().Return(slot(4)).AnyTimes()
-	lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
-	lp.EXPECT().GetPlanGoal().Return(55.0, true).AnyTimes()
-	lp.EXPECT().EffectiveMaxPower().Return(2000.0).AnyTimes()
-	lp.EXPECT().GetPlanRequiredDuration(55.0, 2000.0).Return(30 * time.Minute).AnyTimes()
-	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Continuous: true}).AnyTimes()
-	lp.EXPECT().GetPlan(slot(4), 30*time.Minute, time.Duration(0), true).Return(plan).AnyTimes()
+	mock := func(ts time.Time, required time.Duration, plan api.Rates) *loadpoint.MockAPI {
+		lp := loadpoint.NewMockAPI(ctrl)
+		lp.EXPECT().EffectivePlanTime().Return(ts).AnyTimes()
+		lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
+		lp.EXPECT().GetPlanGoal().Return(55.0, true).AnyTimes()
+		lp.EXPECT().EffectiveMaxPower().Return(2000.0).AnyTimes()
+		lp.EXPECT().GetPlanRequiredDuration(55.0, 2000.0).Return(required).AnyTimes()
+		lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Continuous: true}).AnyTimes()
+		lp.EXPECT().GetPlan(ts, required, time.Duration(0), true).Return(plan).AnyTimes()
+		return lp
+	}
+
+	assert.Equal(t, history(), heatingPlanDemand(mock(time.Time{}, 0, nil), history(), 6, now), "no plan")
+	assert.Equal(t, history(), heatingPlanDemand(mock(now.Add(-time.Hour), time.Hour, nil), history(), 6, now), "overrun")
+	assert.Equal(t, history(), heatingPlanDemand(mock(slot(4), time.Hour, nil), history(), 6, now), "no projection")
+	assert.Equal(t, []float64{0, 0, 0, 0, 100, 100}, heatingPlanDemand(mock(slot(4), 0, nil), history(), 6, now), "goal reached")
 
 	// history replaced up to the plan time, kept after
-	assert.Equal(t, []float64{0, 0, 500, 500, 100, 100}, heatingPlanDemand(lp, slices.Repeat([]float64{100}, 6), 6, now))
+	lp := mock(slot(4), 30*time.Minute, api.Rates{{Start: slot(2), End: slot(4)}})
+	assert.Equal(t, []float64{0, 0, 500, 500, 100, 100}, heatingPlanDemand(lp, history(), 6, now))
 	assert.Equal(t, []float64{0, 0, 500, 500, 0, 0}, heatingPlanDemand(lp, nil, 6, now), "without history")
 }

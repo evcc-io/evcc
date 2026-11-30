@@ -42,7 +42,7 @@ func (site *Site) addHeatingDemand(gt []float64, minLen int) []heatingDemand {
 	var res []heatingDemand
 
 	for _, lp := range site.loadpoints {
-		if lp == nil {
+		if lp == nil || !lp.chargerHasFeature(api.Heating) {
 			continue
 		}
 
@@ -100,34 +100,34 @@ func (site *Site) addHeatingDemand(gt []float64, minLen int) []heatingDemand {
 // plan's energy in its projected slots, since the history smears the moving plan window over the day
 func heatingPlanDemand(lp loadpoint.API, p []float64, minLen int, now time.Time) []float64 {
 	ts := lp.EffectivePlanTime()
-	if ts.IsZero() || lp.GetMode() == api.ModeOff {
+	if !ts.After(now) || lp.GetMode() == api.ModeOff {
 		return p
-	}
-
-	if p == nil {
-		p = make([]float64, minLen)
-	}
-
-	for i := range min(planSlot(now, ts)+1, len(p)) {
-		p[i] = 0
 	}
 
 	goal, _ := lp.GetPlanGoal()
 	maxPower := lp.EffectiveMaxPower()
 	required := lp.GetPlanRequiredDuration(goal, maxPower)
-	if required <= 0 {
-		return p
+
+	var demand []float32
+	if required > 0 {
+		strategy := lp.EffectivePlanStrategy()
+		plan := lp.GetPlan(ts, required, strategy.Precondition, strategy.Continuous)
+
+		// heater soc is a temperature, the planner's duration at max power is the grid energy
+		if demand = planDemand(plan, nil, required.Hours()*maxPower, now, minLen); demand == nil {
+			return p
+		}
 	}
 
-	strategy := lp.EffectivePlanStrategy()
-	plan := lp.GetPlan(ts, required, strategy.Precondition, strategy.Continuous)
-
-	// heater soc is a temperature, the planner's duration at max power is the grid energy
-	for i, v := range planDemand(plan, nil, required.Hours()*maxPower, now, len(p)) {
-		p[i] += float64(v)
+	// a reached goal leaves nothing to heat until the plan time
+	from := planSlot(now, ts) + 1
+	res := make([]float64, minLen)
+	copy(res[min(from, minLen):], p[min(from, len(p)):])
+	for i, v := range demand {
+		res[i] += float64(v)
 	}
 
-	return p
+	return res
 }
 
 // surplusOnly reports a loadpoint in smart mode without always charge, smart cost limit,
