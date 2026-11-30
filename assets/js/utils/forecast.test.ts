@@ -147,15 +147,15 @@ describe("adjustedSolar", () => {
 
   test("nowcast fades back to the scale over the rest of today", () => {
     const res = adjustedSolar(solar(0.1));
-    // 1h ahead: 5/6 nowcast, 1/6 scale. Past slot and tomorrow keep the scale
+    // 1h ahead: half nowcast, half scale. Past slot and tomorrow keep the scale
     expect(res?.timeseries?.map((e) => e.val)).toEqual([
       500,
-      1000 * (0.5 + (0.1 - 0.5) * (5 / 6)),
+      1000 * (0.5 + (0.1 - 0.5) * (1 / 2)),
       500,
     ]);
     expect(res?.tomorrow?.energy).toBe(500);
     // remaining energy follows the adjusted slots
-    expect(res?.today?.energy).toBeCloseTo(1000 * (0.5 + (0.1 - 0.5) * (5 / 6)), 6);
+    expect(res?.today?.energy).toBeCloseTo(1000 * (0.5 + (0.1 - 0.5) * (1 / 2)), 6);
   });
 
   describe("hold", () => {

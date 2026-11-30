@@ -276,7 +276,7 @@ func (site *Site) effectiveSolarScale() float64 {
 const (
 	solarNowcastSlots       = 4             // trailing 15min slots compared, 1h smooths passing clouds
 	solarNowcastMinForecast = 0.3           // kWh forecasted in the window, below that the ratio is noise
-	solarNowcastHorizon     = 6 * time.Hour // the nowcast fades back to the long-term scale over this time
+	solarNowcastHorizon     = 2 * time.Hour // the nowcast fades back to the long-term scale over this time
 
 	solarHoldRatio       = 0.1            // produced/forecasted ratio of the day so far below which the correction is held
 	solarHoldMinForecast = 2.0            // kWh forecasted so far today, below that the day ratio is noise
