@@ -11,6 +11,8 @@ requirements:
   evcc: ["skiptest"]
 group: co2
 countries: ["CZ"]
+protocols: [http]
+cloud: true
 params:
   - name: apikey
     required: true

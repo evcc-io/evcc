@@ -239,6 +239,7 @@
 							:period="effectivePeriod"
 							:from="from"
 							:to="to"
+							:on-entity="pickPv"
 							@slot="drillDown"
 						/>
 						<LegendList
@@ -284,7 +285,9 @@
 						:to="to"
 						:currency="currency"
 						:chart="entityChart"
+						:group-chart="groupChart"
 						@update:chart="setEntityChart"
+						@update:group-chart="setGroupChart"
 						@drill="drillDown"
 						@sources="showSources"
 						@sources-change="refreshSources"
@@ -304,17 +307,11 @@
 					>
 						<template #icon><shopicon-regular-home></shopicon-regular-home></template>
 						<template v-if="!consumer" #actions>
-							<IconSelectGroup>
-								<IconSelectItem
-									v-for="option in consumerViewOptions"
-									:key="option.value"
-									:active="consumerView === option.value"
-									:title="option.name"
-									@click="setConsumerView(option.value)"
-								>
-									<component :is="option.icon" />
-								</IconSelectItem>
-							</IconSelectGroup>
+							<EntityChartToggle
+								grouped
+								:chart="groupChart"
+								@update:chart="setGroupChart"
+							/>
 						</template>
 						<template v-if="!consumer" #stats>
 							<StatRow :stats="consumersStats" inline />
@@ -322,55 +319,54 @@
 						<template v-if="!consumer" #ring>
 							<SourcesButton :rows="homeSources" @click="showHomeSources" />
 						</template>
-						<ConsumerTreemap
-							:consumers="consumers"
-							:others="others"
-							:device-colors="deviceColors"
-							:others-cost="othersCost"
+						<EntityDetail
+							v-if="consumer"
+							data-testid="consumer-detail"
+							:parent="$t('energy.group.consumer')"
+							:pickable="consumerPickable"
+							:device-color="deviceColors[consumerTitle] || ''"
+							sink="home"
+							:flows="consumerFlows"
+							:title="consumerTitle"
+							:color="consumerColor"
+							:series="consumerSeries ?? undefined"
+							:period="effectivePeriod"
+							:from="from"
+							:to="to"
 							:currency="currency"
-							:selected="consumer"
-							@select="selectConsumer"
+							:daily="consumerDaily ?? undefined"
+							:chart="entityChart"
+							:flow-sources="flowSources"
+							@update:chart="setEntityChart"
+							@drill="drillDown"
+							@sources="showSources"
+							@sources-change="refreshSources"
+							@close="selectConsumer(null)"
 						>
-							<template v-if="consumer" #chart>
-								<EntityDetail
-									data-testid="consumer-detail"
-									:parent="$t('energy.group.consumer')"
-									:pickable="consumerPickable"
-									:device-color="deviceColors[consumerTitle] || ''"
-									sink="home"
-									:flows="consumerFlows"
-									:title="consumerTitle"
-									:color="consumerColor"
-									:series="consumerSeries ?? undefined"
-									:period="effectivePeriod"
-									:from="from"
-									:to="to"
-									:currency="currency"
-									:daily="consumerDaily ?? undefined"
-									:chart="entityChart"
-									:flow-sources="flowSources"
-									@update:chart="setEntityChart"
-									@drill="drillDown"
-									@sources="showSources"
-									@sources-change="refreshSources"
-									@close="selectConsumer(null)"
-								>
-									<template #icon>
-										<shopicon-regular-home></shopicon-regular-home>
-									</template>
-								</EntityDetail>
+							<template #icon>
+								<shopicon-regular-home></shopicon-regular-home>
 							</template>
-							<template v-else-if="consumerView === CONSUMER_VIEW.RIVER" #chart>
-								<ConsumerRiver
-									:layers="riverLayers"
-									:selected="consumer"
-									:period="effectivePeriod"
-									:from="from"
-									:to="to"
-									@select="selectConsumer"
-								/>
-							</template>
-						</ConsumerTreemap>
+						</EntityDetail>
+						<GroupChart
+							v-else-if="groupChart === GROUP_CHART.BARS"
+							group="consumer"
+							:color="groupColor('consumer')"
+							:series="consumerStack"
+							:height="200"
+							:period="effectivePeriod"
+							:from="from"
+							:to="to"
+							:on-entity="selectConsumerSeries"
+							@slot="drillDown"
+						/>
+						<EntityTreemap v-else :tiles="consumerShares" @select="selectConsumer" />
+						<LegendList
+							class="mt-4"
+							:legends="consumerLegends"
+							:device-colors="deviceColors"
+							columns
+							@focus="selectConsumerLegend"
+						/>
 					</Card>
 					<!-- no individual consumers: the house consumption alone, nothing to break down -->
 					<Card
@@ -454,7 +450,7 @@ import { adjustedSolar } from "@/utils/forecast";
 import StatRow from "../components/Energy/StatRow.vue";
 import GridStats from "../components/Energy/GridStats.vue";
 import Summary from "../components/Energy/Summary.vue";
-import ConsumerTreemap from "../components/Energy/ConsumerTreemap.vue";
+import EntityTreemap from "../components/Energy/EntityTreemap.vue";
 import EntityDetail from "../components/Energy/EntityDetail.vue";
 import EntityGroup from "../components/Energy/EntityGroup.vue";
 import PatternChart from "../components/Energy/PatternChart.vue";
@@ -472,17 +468,15 @@ import {
 import { usageSplit } from "../components/Energy/usage";
 import MetersCard from "../components/Energy/MetersCard.vue";
 import SourcesModal from "../components/Energy/SourcesModal.vue";
-import ConsumerRiver, { type RiverLayer } from "../components/Energy/ConsumerRiver.vue";
-import TreemapIcon from "../components/MaterialIcon/Treemap.vue";
-import StreamIcon from "../components/MaterialIcon/Stream.vue";
 import type { HistorySeries, HistorySlot } from "../components/Energy/GroupChart.vue";
 import colors, { batteryColor, darken, deviceColorMap, resolveColors } from "../colors";
 import { PERIODS } from "../components/Sessions/types";
 import {
-	CONSUMER_VIEW,
 	ENTITY_CHART,
+	GROUP_CHART,
 	OVERVIEW_VIEW,
 	type ConsumerEnergy,
+	type TreemapTile,
 	type Flow,
 	type ChartFlow,
 	type FlowResult,
@@ -575,7 +569,7 @@ export default defineComponent({
 		StatRow,
 		GridStats,
 		Summary,
-		ConsumerTreemap,
+		EntityTreemap,
 		EntityDetail,
 		EntityGroup,
 		VehicleIcon,
@@ -584,7 +578,6 @@ export default defineComponent({
 		EntityChartToggle,
 		MetersCard,
 		SourcesModal,
-		ConsumerRiver,
 	},
 	mixins: [formatter],
 	props: {
@@ -605,7 +598,7 @@ export default defineComponent({
 			settings,
 			colors,
 			OVERVIEW_VIEW,
-			CONSUMER_VIEW,
+			GROUP_CHART,
 			OVERVIEW_HEIGHT,
 			loading: false,
 			// the period on screen, follows the route once its data is in: content of the
@@ -818,38 +811,58 @@ export default defineComponent({
 		consumerFlows(): Flow[] {
 			return entityFlows(this.flow?.entities, "consumer", this.activeConsumer ?? "");
 		},
-		// unknown stored values fall back to the treemap
-		consumerView(): CONSUMER_VIEW {
-			const stored = settings.energyConsumerView as CONSUMER_VIEW;
-			return Object.values(CONSUMER_VIEW).includes(stored) ? stored : CONSUMER_VIEW.TREEMAP;
+		// unknown stored values fall back to the bars
+		groupChart(): GROUP_CHART {
+			const stored = settings.energyGroupChart as GROUP_CHART;
+			return Object.values(GROUP_CHART).includes(stored) ? stored : GROUP_CHART.BARS;
 		},
-		consumerViewOptions(): { value: CONSUMER_VIEW; name: string; icon: object }[] {
-			return [
-				{ value: CONSUMER_VIEW.TREEMAP, icon: TreemapIcon },
-				{ value: CONSUMER_VIEW.RIVER, icon: StreamIcon },
-			].map((o) => ({ ...o, name: this.$t(`energy.consumers.view.${o.value}`) }));
-		},
-		// the consumers over time in the treemap's colors: others first, then by energy
-		riverLayers(): RiverLayer[] {
+		// the consumers over time, read from the top like the legend: others, then
+		// the largest down to the smallest
+		consumerStack(): HistorySeries[] {
 			const palette = this.consumerPalette;
-			const layers: RiverLayer[] = this.withData("consumer")
-				.map((s) => ({
-					key: s.title,
-					name: s.title,
-					color: palette[s.title] || "",
-					series: s,
-				}))
-				.sort((a, b) => sumEnergy(b.series) - sumEnergy(a.series));
+			const stack = this.withData("consumer")
+				.map((s) => ({ ...s, color: palette[s.title] || "" }))
+				.sort((a, b) => sumEnergy(a) - sumEnergy(b) || b.title.localeCompare(a.title));
 			const others = this.othersOf(this.series);
-			if (others && this.others > 0) {
-				layers.unshift({
+			return others && this.others > 0 ? [...stack, others] : stack;
+		},
+		// what each consumer and the rest of the house took, the largest first
+		consumerShares(): (TreemapTile & { cost?: number })[] {
+			const palette = this.consumerPalette;
+			const list = this.consumers
+				.filter((e) => e.energy > 0)
+				.map((e) => ({
+					key: e.title,
+					name: e.title,
+					value: e.energy,
+					cost: e.cost,
+					color: palette[e.title] || "",
+				}));
+			if (this.others > 0) {
+				list.push({
 					key: OTHERS,
 					name: this.$t("energy.consumers.others"),
+					value: this.others,
+					cost: this.othersCost,
 					color: colors.muted || "",
-					series: others,
 				});
 			}
-			return layers;
+			return list.sort((a, b) => b.value - a.value);
+		},
+		consumerLegends(): Legend[] {
+			return this.consumerShares.map((t) => ({
+				label: t.name,
+				color: t.color,
+				value:
+					t.cost === undefined
+						? this.fmtKWh(t.value)
+						: [this.fmtKWh(t.value), this.fmtMoneyWithSymbol(t.cost, this.currency)],
+				// pickable only for real devices, "Others" keeps the muted color
+				id: t.key === OTHERS ? undefined : t.key,
+				focusable: true,
+				focusKey: t.key,
+				dim: !!this.consumer && this.consumer !== t.key,
+			}));
 		},
 		// the consumer shown in detail: the selected one, or all of the house
 		// consumption when there are no individual consumers to pick from
@@ -869,7 +882,7 @@ export default defineComponent({
 			if (this.activeConsumer === OTHERS) return colors.muted || "";
 			return this.consumerPalette[this.activeConsumer ?? ""] || "";
 		},
-		// sorted so a consumer keeps its color, the treemap resolves the same way
+		// sorted so a consumer keeps its color across periods
 		consumerPalette(): Record<string, string> {
 			return resolveColors(this.consumers.map((e) => e.title).sort(), this.deviceColors);
 		},
@@ -1348,6 +1361,10 @@ export default defineComponent({
 			return this.ratio(this.selfConsumption);
 		},
 		// a system picked in the legend, the card then shows it alone
+		// a single production entity has nothing to focus
+		pickPv(): ((s: HistorySeries) => void) | undefined {
+			return this.pvSeries.length > 1 ? this.toggleFocusPvSeries : undefined;
+		},
 		focusedPvSeries(): HistorySeries | undefined {
 			return this.focusedPv === null ? undefined : this.pvSeries[this.focusedPv];
 		},
@@ -1626,7 +1643,13 @@ export default defineComponent({
 		toggleFocusPv(legend: Legend) {
 			if (legend.focusKey === undefined) return;
 			if (legend.focusKey === "forecast") return this.toggleForecastGap();
-			const key = legend.focusKey as number;
+			this.focusPv(legend.focusKey as number);
+		},
+		toggleFocusPvSeries(s: HistorySeries) {
+			this.focusPv(this.pvSeries.indexOf(s));
+		},
+		// a second pick of the focused entity shows all again
+		focusPv(key: number) {
 			this.focusedPv = this.focusedPv === key ? null : key;
 			this.forecastGap = false;
 		},
@@ -1830,12 +1853,16 @@ export default defineComponent({
 			const first = cards.findIndex((c) => c.bottom > line + 100);
 			return first < 0 ? cards.slice(-1) : cards.slice(first);
 		},
-		// a second click on the open entity closes it, like the production legend
-		// another view of the consumers starts without a selection
-		setConsumerView(view: CONSUMER_VIEW) {
-			settings.energyConsumerView = view;
-			if (this.consumer) this.selectConsumer(null);
+		setGroupChart(chart: GROUP_CHART) {
+			settings.energyGroupChart = chart;
 		},
+		selectConsumerSeries(s: HistorySeries) {
+			this.selectConsumer(s.virtual ? OTHERS : s.title);
+		},
+		selectConsumerLegend(legend: Legend) {
+			this.selectConsumer(legend.focusKey as string);
+		},
+		// a second click on the open entity closes it, like the production legend
 		selectConsumer(key: string | null) {
 			const next = key === this.consumer ? null : key;
 			const query = this.buildBaseQuery();
