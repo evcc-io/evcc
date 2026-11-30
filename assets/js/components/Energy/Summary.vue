@@ -181,7 +181,7 @@ export default defineComponent({
 					// effective price per kWh consumed vs. the average grid price
 					sub: this.$t("energy.stat.versus", {
 						value: fmt(effective),
-						reference: `ø ${this.fmtPricePerKWh(this.cost.avgGrid, this.currency)}`,
+						reference: this.fmtPricePerKWh(this.cost.avgGrid, this.currency),
 					}),
 					tooltip: this.$t("energy.stat.savingsTooltip", {
 						energy: this.fmtKWh(energy),
@@ -214,7 +214,7 @@ export default defineComponent({
 					format: (v: number) => this.fmtGrams(v),
 					sub: this.$t("energy.stat.versus", {
 						value: this.fmtNumber(effective, 0),
-						reference: `ø ${this.fmtCo2Medium(this.co2.avgCo2)}`,
+						reference: this.fmtCo2Medium(this.co2.avgCo2),
 					}),
 					tooltip: this.$t("energy.stat.co2SavedTooltip", {
 						energy: this.fmtKWh(this.co2.consumptionEnergy),

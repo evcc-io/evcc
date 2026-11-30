@@ -1336,13 +1336,13 @@
     "stat": {
       "autarky": "Autarkie",
       "co2Saved": "CO₂ gespart",
-      "co2SavedTooltip": "Im Vergleich zu {energy} bei durchschnittlichem Netz-CO₂.",
+      "co2SavedTooltip": "Im Vergleich zu {energy} bei durchschnittlichem Netz-CO₂ des Zeitraums.",
       "configure": "Jetzt einrichten",
       "fromGrid": "{value} aus dem Netz",
       "noCo2": "Keine CO₂-Daten.",
       "noPrice": "Keine Preisdaten.",
       "savings": "Ersparnis",
-      "savingsTooltip": "Im Vergleich zu {energy} zum durchschnittlichen Netzpreis.",
+      "savingsTooltip": "Im Vergleich zu {energy} zum durchschnittlichen Netzpreis des Zeitraums.",
       "versus": "{value} statt {reference}"
     },
     "summary": "Zusammenfassung",
