@@ -210,7 +210,7 @@ func (c *EEBus) isCharging(evEntity spineapi.EntityRemoteInterface) bool {
 	}
 
 	if c.lp == nil {
-		limitsMin, _, err := currentLimits(c.cem.OpEV, evEntity)
+		limitsMin, _, err := limitValues(c.cem.OpEV.CurrentLimits(evEntity))
 		if err != nil || len(limitsMin) == 0 {
 			// sometimes a min limit is not provided by the EVSE, and we can't take it from the loadpoint
 			return false
@@ -286,7 +286,7 @@ func (c *EEBus) Enabled() (bool, error) {
 		return c.enabled, nil
 	}
 
-	minLimits, maxLimits, _ := currentLimits(c.cem.OpEV, evEntity)
+	minLimits, maxLimits, _ := limitValues(c.cem.OpEV.CurrentLimits(evEntity))
 	numPhases := min(len(limits), activePhases(minLimits, maxLimits))
 
 	for _, limit := range limits[:numPhases] {
@@ -333,10 +333,7 @@ func (c *EEBus) Enable(enable bool) error {
 	return err
 }
 
-func currentLimits(uc interface {
-	CurrentLimits(spineapi.EntityRemoteInterface) (map[model.ElectricalConnectionPhaseNameType]float64, map[model.ElectricalConnectionPhaseNameType]float64, map[model.ElectricalConnectionPhaseNameType]float64, error)
-}, entity spineapi.EntityRemoteInterface) ([]float64, []float64, error) {
-	minLimits, maxLimits, _, err := uc.CurrentLimits(entity)
+func limitValues(minLimits, maxLimits, _ map[model.ElectricalConnectionPhaseNameType]float64, err error) ([]float64, []float64, error) {
 	return eebus.PhaseValues(minLimits), eebus.PhaseValues(maxLimits), err
 }
 
@@ -357,7 +354,7 @@ func (c *EEBus) writeCurrentLimitData(evEntity spineapi.EntityRemoteInterface, c
 		return api.ErrNotAvailable
 	}
 
-	minLimits, maxLimits, err := currentLimits(c.cem.OpEV, evEntity)
+	minLimits, maxLimits, err := limitValues(c.cem.OpEV.CurrentLimits(evEntity))
 	if err != nil {
 		c.log.DEBUG.Println("no limits from the EVSE are provided:", err)
 	}
@@ -415,7 +412,7 @@ func (c *EEBus) writeOscevLimits(evEntity spineapi.EntityRemoteInterface, curren
 		return
 	}
 
-	minLimits, maxLimits, err := currentLimits(c.cem.OscEV, evEntity)
+	minLimits, maxLimits, err := limitValues(c.cem.OscEV.CurrentLimits(evEntity))
 	if err != nil {
 		return
 	}
@@ -629,7 +626,7 @@ func (c *EEBus) minMax() (minMax, error) {
 		return zero, api.ErrNotAvailable
 	}
 
-	minLimits, maxLimits, err := currentLimits(c.cem.OpEV, evEntity)
+	minLimits, maxLimits, err := limitValues(c.cem.OpEV.CurrentLimits(evEntity))
 	if err != nil {
 		return zero, eebus.WrapError(err)
 	}
