@@ -356,8 +356,8 @@
 							:period="effectivePeriod"
 							:from="from"
 							:to="to"
+							:on-entity="selectConsumerSeries"
 							@slot="drillDown"
-							@entity="selectConsumerSeries"
 						/>
 						<EntityTreemap v-else :tiles="consumerShares" @select="selectConsumer" />
 						<LegendList
