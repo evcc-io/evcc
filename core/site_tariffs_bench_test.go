@@ -59,7 +59,10 @@ func BenchmarkForecastSocketBytes(b *testing.B) {
 
 	var total int
 	for b.Loop() {
-		ts = ts.Add(30 * time.Second) // one update interval, remaining solar today changes
+		// one update interval, remaining solar today changes; stay within the day
+		if ts = ts.Add(30 * time.Second); !ts.Before(eod) {
+			ts = start
+		}
 		total += size(shards().ModifiedShards())
 	}
 

@@ -48,7 +48,7 @@ const uiLoadpoints = useDebouncedComputed(
 // only computed while a forecast consumer is mounted
 const uiForecastSeries = computed(() => expandForecast(state.forecast));
 const uiForecast = computed(() =>
-  withSolarToday(uiForecastSeries.value, state.forecast.solar?.today)
+  withSolarToday(uiForecastSeries.value, state.forecast?.solar?.today)
 );
 
 export interface Store {

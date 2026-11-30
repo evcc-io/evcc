@@ -61,6 +61,10 @@ func (s *sharderImpl) shards(useCache bool) iter.Seq2[string, any] {
 // walk yields the leaf fields, nested structs are split into dotted keys
 func (s *sharderImpl) walk(prefix string, struc any, useCache bool, yield func(string, any) bool) bool {
 	for _, f := range structs.Fields(struc) {
+		if f.Tag("json") == "-" {
+			continue
+		}
+
 		key := prefix + jsonKey(f)
 		val := f.Value()
 
@@ -95,13 +99,18 @@ func (s *sharderImpl) walk(prefix string, struc any, useCache bool, yield func(s
 
 // nested returns true for (non-nil pointers to) structs that are split into shards
 func nested(val any) bool {
-	if isNilPointer(val) {
+	if isNilPointer(val) || !structs.IsStruct(val) {
 		return false
 	}
-	if _, ok := val.(json.Marshaler); ok {
+	// custom encodings stay a single shard, also with pointer receivers
+	t := reflect.TypeOf(val)
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if reflect.PointerTo(t).Implements(reflect.TypeFor[json.Marshaler]()) {
 		return false
 	}
-	return structs.IsStruct(val) && len(structs.Fields(val)) > 0
+	return len(structs.Fields(val)) > 0
 }
 
 func isNilPointer(val any) bool {

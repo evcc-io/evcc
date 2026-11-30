@@ -34,41 +34,52 @@ func TestSharder(t *testing.T) {
 	}, maps.Collect(s.ModifiedShards()), "cache modied")
 }
 
+type ptrMarshaler struct{ V int }
+
+func (p *ptrMarshaler) MarshalJSON() ([]byte, error) { return []byte("1"), nil }
+
 func TestSharderNested(t *testing.T) {
 	type Day struct {
 		Energy float64 `json:"energy"`
 	}
 	type Solar struct {
-		Today      Day       `json:"today"`
-		Timeseries []float64 `json:"timeseries"`
-		At         time.Time `json:"at"` // json.Marshaler, not split
+		Today      Day          `json:"today"`
+		Timeseries []float64    `json:"timeseries"`
+		At         time.Time    `json:"at"`     // value receiver marshaler, not split
+		Custom     ptrMarshaler `json:"custom"` // pointer receiver marshaler, not split
+		Hidden     string       `json:"-"`
 	}
 	type S struct {
 		Solar *Solar `json:"solar"`
 	}
 
 	at := time.Unix(0, 0)
-	s := NewSharder("nested", S{&Solar{Day{1}, []float64{1, 2}, at}})
+	solar := func(energy float64) *Solar {
+		return &Solar{Day{energy}, []float64{1, 2}, at, ptrMarshaler{1}, "secret"}
+	}
+	all := func(energy float64) map[string]any {
+		return map[string]any{
+			"solar.today.energy": energy,
+			"solar.timeseries":   []float64{1, 2},
+			"solar.at":           at,
+			"solar.custom":       ptrMarshaler{1},
+		}
+	}
 
-	assert.Equal(t, map[string]any{
-		"solar.today.energy": 1.0,
-		"solar.timeseries":   []float64{1, 2},
-		"solar.at":           at,
-	}, maps.Collect(s.ModifiedShards()), "split")
+	s := NewSharder("nested", S{solar(1)})
+	assert.Equal(t, all(1), maps.Collect(s.ModifiedShards()), "split")
 
-	s = NewSharder("nested", S{&Solar{Day{2}, []float64{1, 2}, at}})
-	assert.Equal(t, map[string]any{
-		"solar.today.energy": 2.0,
-	}, maps.Collect(s.ModifiedShards()), "modified leaf only")
+	s = NewSharder("nested", S{solar(2)})
+	assert.Equal(t, map[string]any{"solar.today.energy": 2.0}, maps.Collect(s.ModifiedShards()), "modified leaf only")
+
+	nilSolar := map[string]any{"solar": (*Solar)(nil)}
 
 	s = NewSharder("nested", S{})
-	assert.Equal(t, map[string]any{
-		"solar": (*Solar)(nil),
-	}, maps.Collect(s.ModifiedShards()), "nil struct")
+	assert.Equal(t, nilSolar, maps.Collect(s.ModifiedShards()), "nil struct")
 
-	s = NewSharder("nested", S{&Solar{Day{2}, []float64{1, 2}, at}})
-	assert.Len(t, maps.Collect(s.ModifiedShards()), 3, "struct returns with all shards")
+	s = NewSharder("nested", S{solar(2)})
+	assert.Equal(t, all(2), maps.Collect(s.ModifiedShards()), "struct returns with all shards")
 
 	s = NewSharder("nested", S{})
-	assert.Len(t, maps.Collect(s.ModifiedShards()), 1, "nil again")
+	assert.Equal(t, nilSolar, maps.Collect(s.ModifiedShards()), "nil again")
 }
