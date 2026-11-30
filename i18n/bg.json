@@ -1180,15 +1180,12 @@
     "consumers": {
       "chart": {
         "bars": "Колони",
-        "pattern": "Модел"
+        "pattern": "Модел",
+        "treemap": "Дървовидна карта"
       },
       "cost": "Разходи",
       "others": "Други",
-      "title": "Консуматори",
-      "view": {
-        "river": "Поток",
-        "treemap": "Дървовидна карта"
-      }
+      "title": "Консуматори"
     },
     "direction": {
       "battery": {

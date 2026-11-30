@@ -2,6 +2,7 @@ import type {
   Forecast,
   ForecastSlot,
   SolarDetails,
+  TimeseriesEntry,
   UiForecast,
   UiForecastSlot,
   UiTimeseriesEntry,
@@ -24,13 +25,9 @@ function expandSlots(slots?: ForecastSlot[]): UiForecastSlot[] | undefined {
   }));
 }
 
-function expandSolar(solar?: SolarDetails): UiSolarDetails | undefined {
+function expandSolar(solar?: TimeseriesEntry[]): UiSolarDetails | undefined {
   if (!solar) return undefined;
-  const { timeseries, ...rest } = solar;
-  return {
-    ...rest,
-    timeseries: timeseries?.map(([ts, val]) => ({ ts: ts * 1000, val })),
-  };
+  return { timeseries: solar.map(([ts, val]) => ({ ts: ts * 1000, val })) };
 }
 
 // The API publishes forecast slots as [start, end, value] and solar entries as
@@ -46,6 +43,12 @@ export function expandForecast(forecast?: Forecast): UiForecast {
     feedin: expandSlots(feedin),
     temperature: expandSlots(temperature),
   };
+}
+
+// solar details change every cycle and are merged without expanding the series again
+export function withSolarDetails(forecast: UiForecast, details?: SolarDetails): UiForecast {
+  if (!forecast.solar && !details) return forecast;
+  return { ...forecast, solar: { ...details, timeseries: forecast.solar?.timeseries } };
 }
 
 // return the date in local YYYY-MM-DD format

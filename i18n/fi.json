@@ -1241,15 +1241,12 @@
     "consumers": {
       "chart": {
         "bars": "Palkit",
-        "pattern": "Kuvio"
+        "pattern": "Kuvio",
+        "treemap": "Puunäkymä"
       },
       "cost": "Kustannus",
       "others": "Muut",
-      "title": "Sähkönkuluttajat",
-      "view": {
-        "river": "Vuonäkymä",
-        "treemap": "Puunäkymä"
-      }
+      "title": "Sähkönkuluttajat"
     },
     "direction": {
       "battery": {

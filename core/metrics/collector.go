@@ -183,6 +183,11 @@ func (c *Collector) SetSocTemp(value float64, isTemp bool) error {
 	if err := c.process(func() { c.accu.setSocTemp(value) }); err != nil {
 		return err
 	}
+	return c.SetIsTemp(isTemp)
+}
+
+// SetIsTemp sets whether the collector's soc/temp values are temperature
+func (c *Collector) SetIsTemp(isTemp bool) error {
 	return c.entity.updateIsTemp(isTemp)
 }
 

@@ -67,7 +67,7 @@ Per slot with a grid price:
 - **Consumption cost**: grid energy that reached home or loadpoints at the grid price, plus self-produced energy that reached them at the feed-in price. The feed-in price is the opportunity cost: that kWh could have been sold.
 - Each flow into home or loadpoints carries its own cost and priced energy under the same rule. Consumption cost is the sum of these flows, and it can be split by source.
 - **Baseline**: the same consumed energy at the period's average grid price, as if there were no PV and no battery. The page derives it from the average grid price and the priced consumption.
-- **Savings** = baseline - consumption cost.
+- **Savings** = baseline - consumption cost. The baseline is a household that uses the same energy spread evenly over the period, all from the grid. Consuming when the grid is cheaper or cleaner than average therefore counts as savings, load shifting is meant to show up here.
 
 CO2 works the same way with grid intensity, but self-produced energy counts as zero, so consumption CO2 is only the grid share.
 
