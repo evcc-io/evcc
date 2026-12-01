@@ -1,6 +1,7 @@
 package ocpp
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -119,12 +120,15 @@ func isBoundaryContext(c types.ReadingContext) bool {
 	return c == types.ReadingContextTransactionBegin || c == types.ReadingContextTransactionEnd
 }
 
+// maxStoppedTxn limits how many stopped transactions are remembered per connector
+const maxStoppedTxn = 8
+
 func (conn *Connector) OnMeterValues(request *core.MeterValuesRequest) (*core.MeterValuesConfirmation, error) {
 	conn.mu.Lock()
 	defer conn.mu.Unlock()
 
 	if request.TransactionId != nil && *request.TransactionId > 0 &&
-		*request.TransactionId != conn.stoppedTxnId &&
+		!slices.Contains(conn.stoppedTxn, *request.TransactionId) &&
 		conn.txnId == 0 && conn.status != nil &&
 		(conn.status.Status == core.ChargePointStatusCharging ||
 			conn.status.Status == core.ChargePointStatusSuspendedEV ||
@@ -315,7 +319,10 @@ func (conn *Connector) OnStopTransaction(request *core.StopTransactionRequest) (
 
 	conn.txnId = 0
 	conn.idTag = ""
-	conn.stoppedTxnId = request.TransactionId
+	conn.stoppedTxn = append(conn.stoppedTxn, request.TransactionId)
+	if len(conn.stoppedTxn) > maxStoppedTxn {
+		conn.stoppedTxn = conn.stoppedTxn[1:]
+	}
 
 	conn.updateEnergyRegister(float64(request.MeterStop))
 
