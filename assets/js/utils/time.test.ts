@@ -172,6 +172,13 @@ describe("day math", () => {
     expect(fromKeys("2026-03-11").toISOString()).toBe("2026-03-10T18:15:00.000Z");
   });
 
+  test("start of hour in the repeated hour", () => {
+    setTimeZone("Europe/Berlin");
+    // 02:30 for the second time on 2026-10-25
+    const second = new Date("2026-10-25T01:30:00Z");
+    expect(startOfHour(second).toISOString()).toBe("2026-10-25T01:00:00.000Z");
+  });
+
   test("addDays keeps the wall clock across daylight saving changes", () => {
     setTimeZone("Europe/Berlin");
     const before = new Date("2026-03-28T06:00:00Z"); // 07:00 CET

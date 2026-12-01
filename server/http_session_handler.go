@@ -88,10 +88,13 @@ func sessionHandler(w http.ResponseWriter, r *http.Request) {
 
 		// created is stored as text with its utc offset, compare instants
 		tx = tx.Where("unixepoch(created) >= ? AND unixepoch(created) < ?", from.Unix(), to.Unix())
+	} else if r.URL.Query().Get("month") != "" {
+		jsonError(w, http.StatusBadRequest, errors.New("month requires year"))
+		return
 	}
 
 	// TODO support other databases than Sqlite
-	if txn := tx.Order("unixepoch(created) DESC").Find(&res); txn.Error != nil {
+	if txn := tx.Order("unixepoch(created) DESC, id DESC").Find(&res); txn.Error != nil {
 		jsonError(w, http.StatusInternalServerError, txn.Error)
 		return
 	}

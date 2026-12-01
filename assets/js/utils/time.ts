@@ -86,9 +86,11 @@ export function startOfDay(date: Date | number, tz = state.timeZone): Date {
   return fromParts(year, month, day, 0, 0, 0, tz);
 }
 
+/** Start of the wall clock hour. Not rebuilt from its fields, so the repeated hour keeps its pass. */
 export function startOfHour(date: Date | number, tz = state.timeZone): Date {
-  const { year, month, day, hour } = dateParts(date, tz);
-  return fromParts(year, month, day, hour, 0, 0, tz);
+  const ts = new Date(date).getTime();
+  const { minute, second } = dateParts(ts, tz);
+  return new Date(ts - (ts % 1000) - (minute * 60 + second) * 1000);
 }
 
 /** Same wall clock minute the given number of hours later. */
