@@ -54,6 +54,7 @@ func TestSessionHandlerFilter(t *testing.T) {
 		{"year=2026&month=05", http.StatusOK, 3},
 		{"year=2026&month=6", http.StatusOK, 1},
 		{"year=2026&month=0", http.StatusBadRequest, 0},
+		{"month=5", http.StatusBadRequest, 0},
 		{"year=2026&month=13", http.StatusBadRequest, 0},
 		{"year=abc", http.StatusBadRequest, 0},
 		{"year=2026&month=abc", http.StatusBadRequest, 0},
