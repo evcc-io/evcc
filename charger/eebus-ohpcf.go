@@ -40,7 +40,6 @@ type EEBusOHPCF struct {
 	reboost time.Duration
 
 	mu          sync.RWMutex
-	ctrlMu      sync.Mutex // serializes control commands so a resume cannot overtake a pending disable
 	dimMu       sync.Mutex // serializes limit writes so a reconnect restatement cannot overtake a newer decision
 	log         *util.Logger
 	compressor  spineapi.EntityRemoteInterface
@@ -190,14 +189,9 @@ func (c *EEBusOHPCF) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spine
 
 		// react immediately to a freshly announced schedule/resume opportunity
 		// instead of waiting for the next reboost tick, which may miss it (#31549)
-		// TryLock: the event may be delivered while a command awaits its result
-		if c.ctrlMu.TryLock() {
-			defer c.ctrlMu.Unlock()
-
-			if c.lastEnabled() {
-				if err := c.apply(true); err != nil {
-					c.log.DEBUG.Printf("apply: %v", err)
-				}
+		if c.lastEnabled() {
+			if err := c.apply(true); err != nil {
+				c.log.DEBUG.Printf("apply: %v", err)
 			}
 		}
 
@@ -344,16 +338,15 @@ func (c *EEBusOHPCF) Enabled() (bool, error) {
 // Enable schedules/resumes the optional consumption when on, pauses/aborts it
 // when off; while on a reboost loop reschedules newly announced consumption.
 func (c *EEBusOHPCF) Enable(enable bool) error {
-	c.ctrlMu.Lock()
-	defer c.ctrlMu.Unlock()
+	// record the intent first so a state event during the command cannot undo it;
+	// restore on failure, otherwise Enabled() would report a state the compressor never reached
+	prev := c.lastEnabled()
+	c.setEnabled(enable)
 
-	// record the intent only once accepted, otherwise Enabled() would report a
-	// state the compressor never reached and the loadpoint runs out of sync
 	if err := c.apply(enable); err != nil {
+		c.setEnabled(prev)
 		return err
 	}
-
-	c.setEnabled(enable)
 
 	if enable {
 		c.startReboost()
@@ -394,27 +387,14 @@ func (c *EEBusOHPCF) reboostLoop() {
 		case <-c.ctx.Done():
 			return
 		case <-time.After(c.reboost):
-			if !c.reboostOnce() {
+			if !c.lastEnabled() {
 				return
+			}
+			if err := c.apply(true); err != nil {
+				c.log.DEBUG.Printf("reboost: %v", err)
 			}
 		}
 	}
-}
-
-// reboostOnce resumes the consumption if still enabled and reports whether the loop should continue.
-func (c *EEBusOHPCF) reboostOnce() bool {
-	c.ctrlMu.Lock()
-	defer c.ctrlMu.Unlock()
-
-	if !c.lastEnabled() {
-		return false
-	}
-
-	if err := c.apply(true); err != nil {
-		c.log.DEBUG.Printf("reboost: %v", err)
-	}
-
-	return true
 }
 
 type ohpcfAction int
@@ -469,9 +449,6 @@ func (c *EEBusOHPCF) stop(entity spineapi.EntityRemoteInterface) error {
 // MaxCurrent implements the api.Charger interface. OHPCF is on/off and cannot
 // be modulated, so the offered current is ignored.
 func (c *EEBusOHPCF) MaxCurrent(int64) error {
-	c.ctrlMu.Lock()
-	defer c.ctrlMu.Unlock()
-
 	return c.apply(c.lastEnabled())
 }
 
