@@ -145,8 +145,27 @@ func TestAuthorizeManualLockout(t *testing.T) {
 
 	lp.clock.(*clock.Mock).Add(authorizeLockout)
 
+	// further failures double the lockout
+	for range authorizeMaxFailures {
+		require.ErrorIs(t, lp.Authorize("0000"), ErrAuthorizeInvalidPin)
+	}
+	lp.clock.(*clock.Mock).Add(authorizeLockout)
+	assert.ErrorIs(t, lp.Authorize("1234"), ErrAuthorizeLocked)
+	lp.clock.(*clock.Mock).Add(authorizeLockout)
+
 	charger.MockAuthorizer.EXPECT().Authorize("").Return(nil).Times(1)
 	assert.NoError(t, lp.Authorize("1234"))
+	assert.Zero(t, lp.authorizeLockouts)
+}
+
+func TestAuthorizeManualBusy(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	charger := newAuthorizeCharger(ctrl, api.ReasonWaitingForAuthorization)
+	lp := newAuthorizeLoadpoint(charger)
+	lp.authorizing = true
+
+	assert.ErrorIs(t, lp.Authorize(""), ErrAuthorizeBusy)
 }
 
 func TestAuthorizeManualNotWaiting(t *testing.T) {

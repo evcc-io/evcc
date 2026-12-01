@@ -152,6 +152,8 @@ type Loadpoint struct {
 	statusVehicle       api.Vehicle // vehicle the api reported as connected during this connection
 	authorizeFailures   int         // failed manual authorization attempts
 	authorizeLocked     time.Time   // manual authorization blocked until
+	authorizeLockouts   int         // consecutive lockouts, each doubles the next one
+	authorizing         bool        // manual authorization in progress
 
 	charger          api.Charger
 	dimApplied       dimState // last applied HEMS dim decision

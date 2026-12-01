@@ -16,6 +16,7 @@ import (
 const (
 	authorizeMaxFailures = 5
 	authorizeLockout     = 5 * time.Minute
+	authorizeMaxLockout  = 24 * time.Hour
 )
 
 var (
@@ -23,6 +24,7 @@ var (
 	ErrAuthorizeNotWaiting   = errors.New("charger is not waiting for authorization")
 	ErrAuthorizeInvalidPin   = errors.New("invalid pin")
 	ErrAuthorizeLocked       = errors.New("too many failed attempts")
+	ErrAuthorizeBusy         = errors.New("authorization in progress")
 
 	authorizePinRegex = regexp.MustCompile(`^[0-9]{4}$`)
 )
@@ -85,16 +87,32 @@ func (lp *Loadpoint) Authorize(pin string) error {
 	if lp.authorizePin != "" && subtle.ConstantTimeCompare([]byte(pin), []byte(lp.authorizePin)) != 1 {
 		lp.authorizeFailures++
 		if lp.authorizeFailures >= authorizeMaxFailures {
-			lp.log.WARN.Printf("authorize: %d failed attempts, locked for %v", lp.authorizeFailures, authorizeLockout)
+			// each lockout doubles the previous one to slow down guessing
+			lockout := min(authorizeLockout<<min(lp.authorizeLockouts, 10), authorizeMaxLockout)
+			lp.log.WARN.Printf("authorize: %d failed attempts, locked for %v", lp.authorizeFailures, lockout)
 			lp.authorizeFailures = 0
-			lp.authorizeLocked = lp.clock.Now().Add(authorizeLockout)
+			lp.authorizeLockouts++
+			lp.authorizeLocked = lp.clock.Now().Add(lockout)
 		}
 		lp.Unlock()
 		return ErrAuthorizeInvalidPin
 	}
 
+	if lp.authorizing {
+		lp.Unlock()
+		return ErrAuthorizeBusy
+	}
+
 	lp.authorizeFailures = 0
+	lp.authorizeLockouts = 0
+	lp.authorizing = true
 	lp.Unlock()
+
+	defer func() {
+		lp.Lock()
+		lp.authorizing = false
+		lp.Unlock()
+	}()
 
 	if !lp.waitingForAuthorization() {
 		return ErrAuthorizeNotWaiting

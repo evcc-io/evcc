@@ -99,6 +99,8 @@ export default defineComponent({
 				}
 				this.pin = "";
 				this.errorMessage = this.errorFor(res.status, res.data?.error);
+			} catch {
+				this.errorMessage = this.$t("main.authorizeModal.failed");
 			} finally {
 				this.loading = false;
 			}

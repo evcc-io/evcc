@@ -206,6 +206,7 @@ func authorizeHandler(lp loadpoint.API) http.HandlerFunc {
 			Pin string `json:"pin"`
 		}
 
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
 		if err := jsonDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 			jsonError(w, http.StatusBadRequest, err)
 			return
@@ -218,7 +219,7 @@ func authorizeHandler(lp loadpoint.API) http.HandlerFunc {
 				status = http.StatusForbidden
 			case errors.Is(err, core.ErrAuthorizeLocked):
 				status = http.StatusTooManyRequests
-			case errors.Is(err, core.ErrAuthorizeNotWaiting):
+			case errors.Is(err, core.ErrAuthorizeNotWaiting), errors.Is(err, core.ErrAuthorizeBusy):
 				status = http.StatusConflict
 			}
 			jsonError(w, status, err)
