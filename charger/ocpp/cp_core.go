@@ -107,6 +107,10 @@ func (cp *CP) OnStopTransaction(request *core.StopTransactionRequest) (*core.Sto
 		return conn.OnStopTransaction(request)
 	}
 
+	if conn := cp.connectorByStoppedTransactionID(request.TransactionId); conn != nil {
+		return conn.OnStopTransaction(request)
+	}
+
 	res := &core.StopTransactionConfirmation{
 		IdTagInfo: &types.IdTagInfo{
 			Status: types.AuthorizationStatusAccepted, // accept old pending stop message during startup

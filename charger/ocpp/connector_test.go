@@ -680,3 +680,32 @@ func (suite *connTestSuite) TestOnMeterValuesIgnoresStoppedTxn() {
 	suite.NoError(err)
 	suite.Equal(43, suite.conn.txnId, "unknown transaction should be recovered")
 }
+
+func (suite *connTestSuite) TestStopAfterAvailableIgnoresStoppedTxn() {
+	suite.startTransactionAt(suite.clock.Now(), 0)
+	txnId := suite.conn.txnId
+	suite.NotZero(txnId)
+
+	status := func(s core.ChargePointStatus) {
+		suite.clock.Add(time.Second)
+		_, err := suite.cp.OnStatusNotification(&core.StatusNotificationRequest{
+			ConnectorId: 1,
+			Status:      s,
+			ErrorCode:   core.NoError,
+			Timestamp:   types.NewDateTime(suite.clock.Now()),
+		})
+		suite.NoError(err)
+	}
+
+	// Available arrives before StopTransaction
+	status(core.ChargePointStatusAvailable)
+	suite.Equal(0, suite.conn.txnId)
+
+	_, err := suite.cp.OnStopTransaction(&core.StopTransactionRequest{TransactionId: txnId, MeterStop: 1000})
+	suite.NoError(err)
+
+	status(core.ChargePointStatusSuspendedEVSE)
+	_, err = suite.cp.OnMeterValues(&core.MeterValuesRequest{ConnectorId: 1, TransactionId: &txnId})
+	suite.NoError(err)
+	suite.Equal(0, suite.conn.txnId, "stopped transaction must not be recovered")
+}
