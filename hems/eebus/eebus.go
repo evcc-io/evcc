@@ -299,12 +299,11 @@ func (c *EEBus) run() error {
 			return nil
 		}
 
-		// LPC-918/919/920 / LPP-equivalent: leave failsafe. Fall through to the
-		// LPC-914/1 block below, which will apply whatever fresh limit the EG sent
-		// (or release the limit if the EG has not sent an active limit).
-		status := StatusNormal
-		if heartbeatErr != nil {
-			status = StatusAutonomous
+		// LPC-918/919/920: a limit write leads to "limited" or "unlimited/controlled" and falls
+		// through to LPC-914/1 below. LPC-906/921: the 120s timeout leads to "unlimited/autonomous".
+		status := StatusAutonomous
+		if written {
+			status = StatusNormal
 		}
 		c.setStatus(status)
 

@@ -142,7 +142,7 @@ func TestRun_HeartbeatReturned_AppliesFreshLimit(t *testing.T) {
 }
 
 // TestRun_HeartbeatReturned_NoLimitWrite covers LPC-916/LPC-921: a returning heartbeat
-// alone does not end failsafe - without a following limit write it is kept for 120s.
+// alone does not end failsafe - without a following limit write it ends as "unlimited/autonomous" after 120s.
 func TestRun_HeartbeatReturned_NoLimitWrite(t *testing.T) {
 	c := newTestEEBus(t)
 
@@ -157,13 +157,20 @@ func TestRun_HeartbeatReturned_NoLimitWrite(t *testing.T) {
 	assert.Equal(t, StatusFailsafe, c.status, "heartbeat without a following limit must not end failsafe")
 	assertConsumptionLimit(t, c, testFailsafeConsumption)
 
-	// LPC-921: no limit write within 120s -> unlimited
+	// LPC-921: no limit write within 120s -> unlimited/autonomous
 	c.heartbeatReturned = time.Now().Add(-2 * failsafeReleaseTimeout)
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusNormal, c.status)
+	assert.Equal(t, StatusAutonomous, c.status)
 	assertConsumptionLimit(t, c, 0)
 	assertProductionLimit(t, c, false)
+
+	// a later heartbeat loss does not re-enter failsafe
+	c.heartbeat = util.NewValue[struct{}](time.Hour)
+
+	require.NoError(t, c.run())
+	assert.Equal(t, StatusAutonomous, c.status)
+	assertConsumptionLimit(t, c, 0)
 }
 
 // newStartingEEBus is a fresh EEBus whose first run is still pending
@@ -269,7 +276,7 @@ func TestRun_InitWithoutEnergyGuard(t *testing.T) {
 }
 
 // TestRun_InitWithoutLimitWrite covers LPC-906: a heartbeat without a following limit
-// write ends "init" 120s after entering it, not after the heartbeat.
+// write ends "init" 120s after entering it, not after the heartbeat, as "unlimited/autonomous".
 func TestRun_InitWithoutLimitWrite(t *testing.T) {
 	c := newStartingEEBus(t)
 
@@ -280,7 +287,7 @@ func TestRun_InitWithoutLimitWrite(t *testing.T) {
 	c.updateHeartbeat()
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusNormal, c.status)
+	assert.Equal(t, StatusAutonomous, c.status)
 	assertConsumptionLimit(t, c, 0)
 	assertProductionLimit(t, c, false)
 }
