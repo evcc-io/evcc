@@ -1,6 +1,7 @@
 package eebus
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
@@ -86,31 +87,49 @@ func TestApproveDeviceConfigurations(t *testing.T) {
 		KeyName: model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum,
 	}}}
 
-	approved := func(c *EEBus) bool {
-		var res bool
+	approve := func(t *testing.T, c *EEBus, expected bool) {
+		t.Helper()
+		var calls []bool
 		c.approveDeviceConfigurations(pending, func(_ model.MsgCounterType, approve bool, _ string) {
-			res = approve
+			calls = append(calls, approve)
 		})
-		return res
+		assert.Equal(t, []bool{expected}, calls)
 	}
 
-	for _, status := range []status{StatusInit, StatusFailsafe, StatusAutonomous} {
-		c := newTestEEBus(t)
-		c.setStatus(status)
-		assert.False(t, approved(c), "%v: no heartbeat", status)
+	for _, tc := range []struct {
+		status           status
+		started          bool
+		heartbeat, limit bool
+		expected         bool
+	}{
+		{status: StatusNormal, started: true, heartbeat: true, expected: true},
+		{status: StatusNormal, started: true, expected: false},
+		// before the first run the CS is in "init" already
+		{status: StatusNormal, heartbeat: true, expected: false},
+		{status: StatusNormal, heartbeat: true, limit: true, expected: true},
+		{status: StatusInit, started: true, expected: false},
+		{status: StatusInit, started: true, heartbeat: true, expected: false},
+		{status: StatusInit, started: true, heartbeat: true, limit: true, expected: true},
+		{status: StatusFailsafe, started: true, expected: false},
+		{status: StatusFailsafe, started: true, heartbeat: true, expected: false},
+		{status: StatusFailsafe, started: true, heartbeat: true, limit: true, expected: true},
+		{status: StatusAutonomous, started: true, expected: false},
+		{status: StatusAutonomous, started: true, heartbeat: true, expected: false},
+		{status: StatusAutonomous, started: true, heartbeat: true, limit: true, expected: true},
+	} {
+		t.Run(fmt.Sprintf("%v started=%v heartbeat=%v limit=%v", tc.status, tc.started, tc.heartbeat, tc.limit), func(t *testing.T) {
+			c := newTestEEBus(t)
+			c.setStatus(tc.status)
+			c.started = tc.started
 
-		c.updateHeartbeat()
-		assert.False(t, approved(c), "%v: heartbeat without limit", status)
+			if tc.heartbeat {
+				c.updateHeartbeat()
+			}
+			if tc.limit {
+				c.limitWritten()
+			}
 
-		c.limitWritten()
-		assert.True(t, approved(c), "%v: heartbeat and limit", status)
+			approve(t, c, tc.expected)
+		})
 	}
-
-	c := newTestEEBus(t)
-	c.setStatus(StatusNormal)
-	assert.True(t, approved(c))
-
-	// before the first run the CS is in "init" already
-	c.started = false
-	assert.False(t, approved(c))
 }

@@ -219,7 +219,8 @@ func (c *EEBus) approveDeviceConfigurations(
 	// LPC-003/2: in "init", "failsafe state" and "unlimited/autonomous" only a heartbeat
 	// and a following limit write are evaluated, other writes are declined
 	c.mux.Lock()
-	controlled := c.started && c.status == StatusNormal || c.limitFollowsHeartbeat()
+	_, heartbeatErr := c.heartbeat.Get()
+	controlled := heartbeatErr == nil && (c.started && c.status == StatusNormal || c.limitFollowsHeartbeat())
 	c.mux.Unlock()
 
 	for msg, configs := range pending {
