@@ -65,6 +65,29 @@ params:
     type: int
     advanced: true
     usages: ["battery"]
+  - name: maxgridpower
+    unit: W
+    description:
+      de: Netzbezugsgrenze
+      en: Grid import limit
+    help:
+      de: Bei dauerhaft höherem Netzbezug beginnt im Modus "Ladebegrenzung" nach der Verzögerung die Entladeunterstützung.
+      en: Sustained grid import above this limit starts discharge support after the delay in mode "holdCharge".
+    type: int
+    default: 200
+    advanced: true
+    usages: ["battery"]
+  - name: supporttimeout
+    description:
+      de: Verzögerung für Entladeunterstützung
+      en: Discharge support delay
+    help:
+      de: So lange muss der Netzbezug über der Netzbezugsgrenze liegen, bevor im Modus "Ladebegrenzung" die Batterie entlädt.
+      en: How long grid import must stay above the grid import limit before the battery discharges in mode "holdCharge".
+    type: duration
+    default: 1m
+    advanced: true
+    usages: ["battery"]
   - preset: battery-params
 render: |
   type: e3dc-rscp
@@ -79,5 +102,7 @@ render: |
   {{- end }}
   {{- if eq .usage "battery" }}
   dischargelimit: {{ .dischargelimit }}
+  maxgridpower: {{ .maxgridpower }}
+  supporttimeout: {{ .supporttimeout }}
   {{- include "battery-params" . }}
   {{- end }}

@@ -1,0 +1,421 @@
+package meter
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/evcc-io/evcc/api"
+	"github.com/sirupsen/logrus"
+	"github.com/spali/go-rscp/rscp"
+	"github.com/spf13/cast"
+)
+
+const (
+	e3dcControlInterval        = time.Second
+	e3dcControlRefreshInterval = 8 * time.Second
+	noEmergency                = uint8(2)
+)
+
+type e3dcPowerMode uint8
+
+const (
+	e3dcPowerModeAuto        e3dcPowerMode = 0
+	e3dcPowerModeIdle        e3dcPowerMode = 1
+	e3dcPowerModeDischarge   e3dcPowerMode = 2
+	e3dcPowerModeSolarCharge e3dcPowerMode = 3
+	e3dcPowerModeGridCharge  e3dcPowerMode = 4
+)
+
+type e3dcControlState uint8
+
+const (
+	controlAutomatic e3dcControlState = iota
+	controlIdle
+	controlCharge
+	controlDischarge
+	controlDelay
+)
+
+func (s e3dcControlState) String() string {
+	switch s {
+	case controlAutomatic:
+		return "AUTO"
+	case controlIdle:
+		return "IDLE"
+	case controlCharge:
+		return "CHARGE"
+	case controlDischarge:
+		return "DISCHARGE"
+	case controlDelay:
+		return "DELAY"
+	default:
+		return "UNKNOWN"
+	}
+}
+
+type e3dcControlInputs struct {
+	batterySoc float64
+	gridPower  int64
+}
+
+type batteryControl struct {
+	device *E3dc
+	mode   api.BatteryMode
+	state  e3dcControlState
+
+	stateSince     time.Time
+	wantedPower    int64
+	minSoc         float64
+	maxSoc         float64
+	maxCharge      uint32
+	maxDischarge   uint32
+	maxGridPower   int64
+	supportTimeout time.Duration
+
+	lastPowerMode e3dcPowerMode
+	lastPower     int32
+	lastPowerSent time.Time
+}
+
+func (m *E3dc) startControl(socLimits func() (float64, float64, error), maxGridPower int64, supportTimeout time.Duration) error {
+	minSoc, maxSoc := 0.0, 100.0
+	if socLimits != nil {
+		var err error
+		minSoc, maxSoc, err = socLimits()
+		if err != nil {
+			return err
+		}
+	}
+	if maxSoc == 0 {
+		maxSoc = 100
+	}
+	if math.IsNaN(minSoc) || math.IsInf(minSoc, 0) ||
+		math.IsNaN(maxSoc) || math.IsInf(maxSoc, 0) ||
+		minSoc < 0 || minSoc > 100 || maxSoc < 0 || maxSoc > 100 || minSoc > maxSoc {
+		return errors.New("invalid e3dc battery soc limits")
+	}
+
+	m.mu.Lock()
+	reserveSoc, err := m.controlSettings()
+	maxCharge, maxDischarge := m.maxCharge, m.maxDischarge
+	dischargeLimit := maxDischarge
+	if m.dischargeLimit > 0 {
+		dischargeLimit = min(dischargeLimit, m.dischargeLimit)
+	}
+	m.mu.Unlock()
+	if err != nil {
+		return err
+	}
+
+	minSoc = max(minSoc, reserveSoc)
+	if minSoc > maxSoc {
+		return fmt.Errorf("effective minimum battery soc %.1f%% exceeds maximum %.1f%%", minSoc, maxSoc)
+	}
+
+	control := &batteryControl{
+		device:         m,
+		mode:           api.BatteryNormal,
+		minSoc:         minSoc,
+		maxSoc:         maxSoc,
+		maxCharge:      maxCharge,
+		maxDischarge:   dischargeLimit,
+		maxGridPower:   maxGridPower,
+		supportTimeout: supportTimeout,
+		lastPowerMode:  e3dcPowerModeAuto,
+		lastPowerSent:  time.Now(),
+	}
+	go control.run()
+	return nil
+}
+
+func (m *batteryControl) run() {
+	var ticker *time.Ticker
+	var tick <-chan time.Time
+	defer func() {
+		if ticker != nil {
+			ticker.Stop()
+		}
+	}()
+
+	for {
+		m.applyPendingMode()
+		if err := m.cycle(time.Now()); err != nil {
+			// Keep the last setpoint on errors; E3/DC returns to automatic control if updates stop.
+			logrus.WithError(err).Error("e3dc control cycle")
+		}
+
+		if m.mode == api.BatteryNormal && m.lastPowerMode == e3dcPowerModeAuto {
+			if ticker != nil {
+				ticker.Stop()
+				ticker = nil
+				tick = nil
+			}
+		} else if ticker == nil {
+			ticker = time.NewTicker(e3dcControlInterval)
+			tick = ticker.C
+		}
+
+		select {
+		case mode := <-m.device.modeUpdates:
+			m.mode = mode
+		case <-tick:
+		}
+	}
+}
+
+func (m *batteryControl) applyPendingMode() {
+	m.device.modeMu.Lock()
+	defer m.device.modeMu.Unlock()
+	for {
+		select {
+		case mode := <-m.device.modeUpdates:
+			m.mode = mode
+		default:
+			return
+		}
+	}
+}
+
+func (m *batteryControl) cycle(now time.Time) error {
+	if m.mode == api.BatteryNormal {
+		return m.sendPowerControl(e3dcPowerModeAuto, 0, now)
+	}
+
+	readings, err := m.device.controlReadings()
+	if err != nil {
+		return err
+	}
+	m.applyPendingMode()
+	if m.mode == api.BatteryNormal {
+		return m.sendPowerControl(e3dcPowerModeAuto, 0, now)
+	}
+
+	status, err := parseEmergencyPowerStatus(readings[0])
+	if err != nil {
+		return err
+	}
+
+	var inputs e3dcControlInputs
+	if status == noEmergency && m.mode != api.BatteryNormal {
+		inputs, err = parseE3dcControlInputs(readings[1:])
+		if err != nil {
+			return err
+		}
+	}
+
+	powerMode, power, err := m.targetPowerWithStatus(now, status, inputs)
+	if err != nil {
+		return err
+	}
+	return m.sendPowerControl(powerMode, power, now)
+}
+
+func (m *E3dc) controlReadings() ([]rscp.Message, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	readings, err := m.retryMessages([]rscp.Message{
+		*rscp.NewMessage(rscp.EMS_REQ_EMERGENCY_POWER_STATUS, nil),
+		*rscp.NewMessage(rscp.EMS_REQ_BAT_SOC, nil),
+		*rscp.NewMessage(rscp.EMS_REQ_POWER_GRID, nil),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(readings) != 3 {
+		return nil, fmt.Errorf("invalid e3dc control reading count: %d", len(readings))
+	}
+	return readings, nil
+}
+
+func parseEmergencyPowerStatus(message rscp.Message) (uint8, error) {
+	return rscpValue(message, func(v any) (uint8, error) {
+		status, ok := v.(uint8)
+		if !ok {
+			return 0, fmt.Errorf("invalid emergency power status: %T", v)
+		}
+		return status, nil
+	})
+}
+
+func parseE3dcControlInputs(readings []rscp.Message) (e3dcControlInputs, error) {
+	if len(readings) != 2 {
+		return e3dcControlInputs{}, fmt.Errorf("invalid e3dc control measurement count: %d", len(readings))
+	}
+	batterySoc, err := rscpValue(readings[0], cast.ToFloat64E)
+	if err != nil {
+		return e3dcControlInputs{}, err
+	}
+	gridPower, err := rscpValue(readings[1], cast.ToInt64E)
+	if err != nil {
+		return e3dcControlInputs{}, err
+	}
+	inputs := e3dcControlInputs{batterySoc: batterySoc, gridPower: gridPower}
+	if math.IsNaN(inputs.batterySoc) || math.IsInf(inputs.batterySoc, 0) || inputs.batterySoc < 0 || inputs.batterySoc > 100 {
+		return inputs, errors.New("invalid e3dc battery soc")
+	}
+	return inputs, nil
+}
+
+func (m *batteryControl) targetPowerWithStatus(now time.Time, emergencyStatus uint8, inputs e3dcControlInputs) (e3dcPowerMode, int32, error) {
+	if m.mode == api.BatteryNormal || emergencyStatus != noEmergency {
+		m.setControlState(controlAutomatic, now)
+		m.wantedPower = 0
+		return e3dcPowerModeAuto, 0, nil
+	}
+
+	if reserveReached(inputs.batterySoc, m.minSoc) && m.mode == api.BatteryHoldCharge {
+		m.setControlState(controlIdle, now)
+		m.wantedPower = 0
+		return e3dcPowerModeIdle, 0, nil
+	}
+
+	switch m.mode {
+	case api.BatteryHoldDischarge:
+		if inputs.batterySoc < m.maxSoc {
+			m.setControlState(controlCharge, now)
+			return e3dcPowerModeSolarCharge, e3dcPowerValue(int64(m.maxCharge)), nil
+		}
+		m.setControlState(controlIdle, now)
+		return e3dcPowerModeIdle, 0, nil
+	case api.BatteryCharge:
+		if inputs.batterySoc < m.maxSoc {
+			m.setControlState(controlCharge, now)
+			return e3dcPowerModeGridCharge, e3dcPowerValue(int64(m.maxCharge)), nil
+		}
+		m.setControlState(controlIdle, now)
+		return e3dcPowerModeIdle, 0, nil
+	case api.BatteryHoldCharge:
+		mode, power := m.holdChargePower(now, inputs)
+		return mode, power, nil
+	default:
+		return 0, 0, errInvalidBatteryMode(m.mode)
+	}
+}
+
+func (m *batteryControl) holdChargePower(now time.Time, inputs e3dcControlInputs) (e3dcPowerMode, int32) {
+	switch m.state {
+	case controlDischarge:
+		m.wantedPower = min(m.wantedPower+inputs.gridPower/2, int64(m.maxDischarge))
+		if m.wantedPower <= m.maxGridPower {
+			m.wantedPower = 0
+			m.setControlState(controlIdle, now)
+		}
+	case controlDelay:
+		if inputs.gridPower+20 < m.maxGridPower {
+			m.wantedPower = 0
+			m.setControlState(controlIdle, now)
+		} else if now.Sub(m.stateSince) >= m.supportTimeout {
+			if inputs.gridPower > m.maxGridPower {
+				m.wantedPower = min(inputs.gridPower, int64(m.maxDischarge))
+				m.setControlState(controlDischarge, now)
+			} else {
+				m.wantedPower = 0
+				m.setControlState(controlIdle, now)
+			}
+		}
+	default:
+		if inputs.gridPower > m.maxGridPower {
+			m.wantedPower = 0
+			m.setControlState(controlDelay, now)
+		} else {
+			m.wantedPower = 0
+			m.setControlState(controlIdle, now)
+		}
+	}
+
+	if m.state != controlDischarge {
+		return e3dcPowerModeIdle, 0
+	}
+	power := e3dcPowerValue(m.wantedPower)
+	if power <= 0 {
+		m.wantedPower = 0
+		m.setControlState(controlIdle, now)
+		return e3dcPowerModeIdle, 0
+	}
+	return e3dcPowerModeDischarge, power
+}
+
+func reserveReached(soc, minSoc float64) bool {
+	return soc <= minSoc+0.5
+}
+
+func e3dcPowerValue(power int64) int32 {
+	const maxInt32 = int64(1<<31 - 1)
+	if power <= 0 {
+		return 0
+	}
+	if power > maxInt32 {
+		return int32(maxInt32)
+	}
+	return int32(power)
+}
+
+func (m *batteryControl) setControlState(state e3dcControlState, now time.Time) {
+	if m.state != state {
+		logrus.WithFields(logrus.Fields{
+			"from": m.state.String(),
+			"to":   state.String(),
+		}).Debug("e3dc control state")
+		m.state = state
+		m.stateSince = now
+	}
+}
+
+func (m *batteryControl) sendPowerControl(mode e3dcPowerMode, power int32, now time.Time) error {
+	if mode == m.lastPowerMode && power == m.lastPower {
+		if mode == e3dcPowerModeAuto || now.Sub(m.lastPowerSent) < e3dcControlRefreshInterval {
+			return nil
+		}
+	}
+
+	request := *rscp.NewMessage(rscp.EMS_REQ_SET_POWER, []rscp.Message{
+		*rscp.NewMessage(rscp.EMS_REQ_SET_POWER_MODE, uint8(mode)),
+		*rscp.NewMessage(rscp.EMS_REQ_SET_POWER_VALUE, power),
+	})
+	m.device.mu.Lock()
+	response, err := m.device.retryMessage(request)
+	if err == nil {
+		err = rscpError(*response)
+	}
+	m.device.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	m.lastPowerMode = mode
+	m.lastPower = power
+	m.lastPowerSent = now
+	return nil
+}
+
+func parseEmergencyPowerReserveSoc(message rscp.Message) (float64, error) {
+	if message.Tag != rscp.SE_EP_RESERVE {
+		return 0, fmt.Errorf("invalid e3dc emergency reserve response tag: %s", message.Tag)
+	}
+	params, err := rscpValue(message, func(v any) ([]rscp.Message, error) {
+		params, ok := v.([]rscp.Message)
+		if !ok {
+			return nil, fmt.Errorf("invalid e3dc emergency reserve response: %T", v)
+		}
+		return params, nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	for _, param := range params {
+		if param.Tag != rscp.SE_PARAM_EP_RESERVE {
+			continue
+		}
+		reserve, err := cast.ToFloat64E(param.Value)
+		if err != nil {
+			return 0, fmt.Errorf("invalid e3dc emergency reserve value: %w", err)
+		}
+		if math.IsNaN(reserve) || math.IsInf(reserve, 0) || reserve < 0 || reserve > 100 {
+			return 0, fmt.Errorf("invalid e3dc emergency reserve percentage: %v", reserve)
+		}
+		return reserve, nil
+	}
+	return 0, errors.New("missing e3dc emergency reserve percentage")
+}
