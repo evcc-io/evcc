@@ -11,6 +11,7 @@
 		>
 			<span
 				v-if="badge"
+				data-testid="tab-badge"
 				class="tab-badge circle-badge position-absolute"
 				:class="badge"
 			></span>

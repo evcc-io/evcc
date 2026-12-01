@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -708,6 +709,37 @@ func configureEnvironment(cmd *cobra.Command, conf *globalconfig.All) error {
 	return err
 }
 
+// configuredTimezone returns the saved time zone, empty for the system time zone
+func configuredTimezone() string {
+	name, _ := settings.String(keys.Timezone)
+	return name
+}
+
+// configureTimezone makes the configured time zone the local one, the system time zone applies without
+func configureTimezone() {
+	name := configuredTimezone()
+	if name == "" {
+		return
+	}
+
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		log.ERROR.Printf("invalid time zone %s, using the system time zone: %v", name, err)
+		return
+	}
+
+	// once and as early as the setting is known, later code only sees this time zone
+	time.Local = loc
+	log.INFO.Println("using time zone:", name)
+
+	// for processes started by script plugins. Windows reads another format from TZ
+	if runtime.GOOS != "windows" {
+		if err := os.Setenv("TZ", name); err != nil {
+			log.ERROR.Println("time zone:", err)
+		}
+	}
+}
+
 // configureDatabase configures session database
 func configureDatabase(conf globalconfig.DB) error {
 	if conf.Dsn == "" {
@@ -715,6 +747,13 @@ func configureDatabase(conf globalconfig.DB) error {
 	}
 
 	if err := db.NewInstance(conf.Type, conf.Dsn); err != nil {
+		return err
+	}
+
+	configureTimezone()
+
+	// days are local, a rollup of another time zone must not be read
+	if err := metrics.LoadDaily(); err != nil {
 		return err
 	}
 

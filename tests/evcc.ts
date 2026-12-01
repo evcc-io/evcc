@@ -17,6 +17,12 @@ export const WAIT_OPTS = { interval: 50, window: 50, log: LOG_ENABLED };
 // sometimes evcc startup fails due to infra issues in runner ususally fixed by retry. allowing some fails to avoid github annotations clutter
 let allowedStartupFails = IS_CI ? 2 : 0;
 
+// time zone the evcc instances run in, fixtures and expected times rely on it.
+// The browser uses another one (playwright.config.ts)
+// TEMPORARY: EVCC_TEST_TZ override for the time zone test matrix.
+// Delete once the time zone work is merged, the fixed zone stays.
+export const SERVER_TZ = process.env["EVCC_TEST_TZ"] || "Europe/Berlin";
+
 function workerPort() {
   const index = Number(process.env["TEST_WORKER_INDEX"] ?? 0);
   return 11000 + index;
@@ -115,6 +121,7 @@ async function _start(config?: string, flags: string[] = []) {
       // no network scan
       EVCC_DISCOVERY_HOSTS: "[]",
       ...process.env,
+      TZ: SERVER_TZ,
       EVCC_NETWORK_PORT: port.toString(),
       EVCC_OCPP_PORT: ocpp.toString(),
       EVCC_EEBUS_PORT: eebus.toString(),

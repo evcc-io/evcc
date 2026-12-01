@@ -5,7 +5,17 @@
 			:label="$t('config.general.site')"
 			:text="siteStatus"
 			@edit="openModal('site')"
-		/>
+		>
+			<template #text-prefix>
+				<span
+					v-if="timezoneMissing"
+					class="d-inline-block me-1 p-1 rounded-circle bg-warning"
+					role="img"
+					:title="$t('config.site.timezone.notice')"
+					:aria-label="$t('config.site.timezone.notice')"
+				></span>
+			</template>
+		</GeneralConfigEntry>
 		<SiteModal @changed="$emit('site-changed')" />
 
 		<GeneralConfigEntry
@@ -67,6 +77,7 @@ import GeneralConfigEntry from "./GeneralConfigEntry.vue";
 import { openModal } from "@/configModal";
 import store from "@/store";
 import formatter from "@/mixins/formatter";
+import { timeZoneMissing } from "@/utils/time";
 
 export default {
 	name: "GeneralConfig",
@@ -83,6 +94,9 @@ export default {
 		},
 		siteStatus() {
 			return store.state?.siteTitle || "---";
+		},
+		timezoneMissing() {
+			return timeZoneMissing(store.state?.timezoneConfigured, store.state?.timezone);
 		},
 		telemetryEnabled() {
 			return store.state?.telemetry === true;

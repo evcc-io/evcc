@@ -35,6 +35,19 @@ func TestReplace(t *testing.T) {
 	}
 }
 
+func TestFormatValueLocalTime(t *testing.T) {
+	local := time.Local
+	t.Cleanup(func() { time.Local = local })
+
+	var err error
+	time.Local, err = time.LoadLocation("Asia/Kathmandu")
+	require.NoError(t, err)
+
+	// a plan time as the api receives it
+	ts := time.Date(2026, 3, 10, 18, 15, 0, 0, time.UTC)
+	assert.Equal(t, "2026-03-11 00:00:00 +0545 +0545", FormatValue("", ts))
+}
+
 func TestReplaceMulti(t *testing.T) {
 	s, err := ReplaceFormatted("${foo}-${bar}", map[string]any{
 		"foo": "bar",

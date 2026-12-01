@@ -1,5 +1,5 @@
 import { test, expect, devices, type Page, type Locator } from "@playwright/test";
-import { start, stop, baseUrl, restart } from "./evcc";
+import { start, stop, baseUrl, restart, SERVER_TZ } from "./evcc";
 
 test.use({ baseURL: baseUrl() });
 test.describe.configure({ mode: "parallel" });
@@ -19,10 +19,12 @@ test.afterEach(async () => {
   await stop();
 });
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// weekday as the ui shows it, in the time zone of the server
 function getWeekday(offset = 1, style: "long" | "short" = "long") {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  return date.toLocaleDateString("en-US", { weekday: style });
+  const date = new Date(Date.now() + offset * DAY_MS);
+  return date.toLocaleDateString("en-US", { weekday: style, timeZone: SERVER_TZ });
 }
 
 // wait for the websocket update, the plan modal depends on the vehicle's SoC/capacity

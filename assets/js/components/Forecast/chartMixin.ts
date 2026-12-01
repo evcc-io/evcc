@@ -1,5 +1,6 @@
 import { defineComponent } from "vue";
 import echartsChart from "@/mixins/echartsChart";
+import { startOfHour } from "@/utils/time";
 import "./chartStyles.css";
 
 export default defineComponent({
@@ -33,9 +34,7 @@ export default defineComponent({
   },
   methods: {
     updateStartDate() {
-      const now = new Date();
-      now.setMinutes(0, 0, 0);
-      this.startDate = now;
+      this.startDate = startOfHour(new Date());
     },
     onScroll(e: Event) {
       this.$emit("scroll", (e.target as HTMLElement).scrollLeft);

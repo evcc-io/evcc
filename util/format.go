@@ -36,6 +36,9 @@ func FormatValue(format string, val any) string {
 		}
 	case time.Duration:
 		val = typed.Round(time.Second)
+	case time.Time:
+		// times set through the api carry the offset they were sent with
+		val = typed.Local()
 	}
 
 	if format == "" {
