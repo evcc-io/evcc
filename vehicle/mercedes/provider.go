@@ -8,8 +8,6 @@ import (
 	protos "github.com/evcc-io/evcc/vehicle/mercedes/pb"
 )
 
-const kmPerMile = 1.609344
-
 type Provider struct {
 	dataG func() (StatusResponse, error)
 	pushG func() (*protos.VEPUpdate, error)
@@ -69,12 +67,8 @@ func (v *Provider) Odometer() (float64, error) {
 		return 0, api.ErrNotAvailable
 	}
 
-	km := float64(odo.GetIntValue())
-	if odo.GetDistanceUnit() == protos.VehicleAttributeStatus_MILES {
-		km *= kmPerMile
-	}
-
-	return km, nil
+	// always km, the distance unit only describes the display
+	return float64(odo.GetIntValue()), nil
 }
 
 var _ api.SocLimiter = (*Provider)(nil)
