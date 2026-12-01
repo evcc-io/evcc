@@ -338,13 +338,15 @@ func (c *EEBusOHPCF) Enabled() (bool, error) {
 // Enable schedules/resumes the optional consumption when on, pauses/aborts it
 // when off; while on a reboost loop reschedules newly announced consumption.
 func (c *EEBusOHPCF) Enable(enable bool) error {
-	// record the intent only once accepted, otherwise Enabled() would report a
-	// state the compressor never reached and the loadpoint runs out of sync
+	// record the intent first so a state event during the command cannot undo it;
+	// restore on failure, otherwise Enabled() would report a state the compressor never reached
+	prev := c.lastEnabled()
+	c.setEnabled(enable)
+
 	if err := c.apply(enable); err != nil {
+		c.setEnabled(prev)
 		return err
 	}
-
-	c.setEnabled(enable)
 
 	if enable {
 		c.startReboost()
