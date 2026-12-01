@@ -80,3 +80,37 @@ func TestInvalidFailsafeLimit(t *testing.T) {
 	assert.False(t, invalidFailsafeLimit(config(model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum, -1)))
 	assert.False(t, invalidFailsafeLimit(ucapi.PendingDeviceConfiguration{}))
 }
+
+func TestApproveDeviceConfigurations(t *testing.T) {
+	pending := map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration{1: {{
+		KeyName: model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum,
+	}}}
+
+	approved := func(c *EEBus) bool {
+		var res bool
+		c.approveDeviceConfigurations(pending, func(_ model.MsgCounterType, approve bool, _ string) {
+			res = approve
+		})
+		return res
+	}
+
+	for _, status := range []status{StatusInit, StatusFailsafe, StatusAutonomous} {
+		c := newTestEEBus(t)
+		c.setStatus(status)
+		assert.False(t, approved(c), "%v: no heartbeat", status)
+
+		c.updateHeartbeat()
+		assert.False(t, approved(c), "%v: heartbeat without limit", status)
+
+		c.limitWritten()
+		assert.True(t, approved(c), "%v: heartbeat and limit", status)
+	}
+
+	c := newTestEEBus(t)
+	c.setStatus(StatusNormal)
+	assert.True(t, approved(c))
+
+	// before the first run the CS is in "init" already
+	c.started = false
+	assert.False(t, approved(c))
+}

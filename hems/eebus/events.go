@@ -36,8 +36,7 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 		c.consumptionWriteApprovalRequired()
 
 	// An incoming device configuration write (e.g. failsafe values) needs to be
-	// approved or denied. eebus-go <= v0.7.0 applied these automatically, so we
-	// keep that behaviour by approving all pending configuration writes.
+	// approved or denied
 	//
 	// Use Case LPC, Scenario 2
 	case lpc.ConfigurationWriteApprovalRequired:
@@ -86,8 +85,7 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 		c.productionWriteApprovalRequired()
 
 	// An incoming device configuration write (e.g. failsafe values) needs to be
-	// approved or denied. eebus-go <= v0.7.0 applied these automatically, so we
-	// keep that behaviour by approving all pending configuration writes.
+	// approved or denied
 	//
 	// Use Case LPP, Scenario 2
 	case lpp.ConfigurationWriteApprovalRequired:
@@ -218,7 +216,19 @@ func (c *EEBus) approveDeviceConfigurations(
 	pending map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration,
 	approve func(msgCounter model.MsgCounterType, approve bool, reason string),
 ) {
+	// LPC-003/2: in "init", "failsafe state" and "unlimited/autonomous" only a heartbeat
+	// and a following limit write are evaluated, other writes are declined
+	c.mux.Lock()
+	controlled := c.started && c.status == StatusNormal || c.limitFollowsHeartbeat()
+	c.mux.Unlock()
+
 	for msg, configs := range pending {
+		if !controlled {
+			c.log.DEBUG.Println("denying device configuration write without energy guard control:", msg, configs)
+			approve(msg, false, "no heartbeat and limit received")
+			continue
+		}
+
 		if slices.ContainsFunc(configs, invalidFailsafeLimit) {
 			c.log.ERROR.Println("denying device configuration write:", msg, configs)
 			approve(msg, false, "invalid limit")
