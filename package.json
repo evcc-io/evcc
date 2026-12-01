@@ -87,7 +87,7 @@
     "tsx": "^4.23.13",
     "typescript": "^6.0.3",
     "vite": "npm:@voidzero-dev/vite-plus-core@1.3.0",
-    "vite-plus": "1.3.0",
+    "vite-plus": "1.8.0",
     "vue-hot-reload-api": "^2.3.4",
     "vue-tsc": "3.3.11",
     "wait-on": "^9.1.0",
