@@ -65,7 +65,7 @@ func sessionHandler(w http.ResponseWriter, r *http.Request) {
 	filename := "session"
 	if year := r.URL.Query().Get("year"); year != "" {
 		y, err := strconv.Atoi(year)
-		if err != nil {
+		if err != nil || y <= 2000 {
 			jsonError(w, http.StatusBadRequest, fmt.Errorf("invalid year: %s", year))
 			return
 		}
