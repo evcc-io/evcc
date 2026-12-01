@@ -3,8 +3,11 @@ import {
   addDays,
   addHours,
   dayKey,
+  daysInMonth,
   fromParts,
   fromKeys,
+  plainDate,
+  plainDateOf,
   setTimeZone,
   startOfDay,
   startOfHour,
@@ -108,6 +111,21 @@ describe("fromParts", () => {
   test("day and month overflow", () => {
     expect(iso(fromParts(2026, 0, 32, 0, 0, 0, "Europe/Berlin"))).toBe("2026-01-31T23:00:00.000Z");
     expect(iso(fromParts(2026, 12, 1, 0, 0, 0, "Europe/Berlin"))).toBe("2026-12-31T23:00:00.000Z");
+  });
+});
+
+test("plain dates", () => {
+  expect(plainDate(2026, 3, 0)).toMatchObject({ year: 2026, month: 2, day: 28 });
+  expect(plainDate(2026, 13, 1)).toMatchObject({ year: 2027, month: 1, day: 1 });
+  expect(plainDate(2026, 3, 1).ts).toBeGreaterThan(plainDate(2026, 2, 28).ts);
+  expect(daysInMonth(2028, 2)).toBe(29);
+
+  // 23:30 utc is the next day in Auckland
+  setTimeZone("Pacific/Auckland");
+  expect(plainDateOf(new Date("2026-12-31T23:30:00Z"))).toMatchObject({
+    year: 2027,
+    month: 1,
+    day: 1,
   });
 });
 

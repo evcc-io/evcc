@@ -213,6 +213,7 @@ import { TYPES, GROUPS, PERIODS, type Session } from "../components/Sessions/typ
 import { defineComponent, type PropType } from "vue";
 import { CURRENCY, type Notification } from "@/types/evcc";
 import vehicleList from "@/utils/vehicleList";
+import { dateParts } from "@/utils/time";
 
 export default defineComponent({
 	name: "Sessions",
@@ -241,8 +242,8 @@ export default defineComponent({
 	mixins: [formatter],
 	props: {
 		notifications: Array as PropType<Notification[]>,
-		month: { type: Number, default: () => new Date().getMonth() + 1 },
-		year: { type: Number, default: () => new Date().getFullYear() },
+		month: { type: Number, default: () => dateParts(new Date()).month + 1 },
+		year: { type: Number, default: () => dateParts(new Date()).year },
 		period: { type: String as PropType<PERIODS>, default: PERIODS.MONTH },
 		loadpointFilter: { type: String, default: "" },
 		vehicleFilter: { type: String, default: "" },
@@ -453,14 +454,12 @@ export default defineComponent({
 		},
 		currentSessions() {
 			return this.sessionsWithDefaults.filter((session) => {
-				const date = new Date(session.created);
+				const { year, month } = dateParts(new Date(session.created));
 				switch (this.period) {
 					case PERIODS.MONTH:
-						return (
-							date.getFullYear() === this.year && date.getMonth() + 1 === this.month
-						);
+						return year === this.year && month + 1 === this.month;
 					case PERIODS.YEAR:
-						return date.getFullYear() === this.year;
+						return year === this.year;
 					case PERIODS.TOTAL:
 						return true;
 					default:
@@ -479,9 +478,7 @@ export default defineComponent({
 			return this.sessions.find((s) => s.id == this.selectedSessionId);
 		},
 		monthName() {
-			const date = new Date();
-			date.setMonth(this.month - 1, 1);
-			return this.fmtMonth(date, false);
+			return this.fmtMonthByIndex(this.month - 1, "long");
 		},
 		deviceColors(): DeviceColors {
 			return deviceColorMap(store.state.deviceColors);

@@ -98,6 +98,36 @@ export function addDays(date: Date | number, days: number, tz = state.timeZone):
   return fromParts(year, month, day + days, hour, minute, second, tz);
 }
 
+/** A date without time zone like Temporal.PlainDate: month 1..12, ts orders and compares them. */
+export interface PlainDate {
+  year: number;
+  month: number;
+  day: number;
+  ts: number;
+}
+
+/** Out of range values overflow into the neighbouring months and years. */
+export function plainDate(year: number, month: number, day: number): PlainDate {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth() + 1,
+    day: d.getUTCDate(),
+    ts: d.getTime(),
+  };
+}
+
+/** Date of an instant. */
+export function plainDateOf(date: Date | number, tz = state.timeZone): PlainDate {
+  const { year, month, day } = dateParts(date, tz);
+  return plainDate(year, month + 1, day);
+}
+
+/** Number of days of a month, 1..12. */
+export function daysInMonth(year: number, month: number): number {
+  return plainDate(year, month + 1, 0).day;
+}
+
 const pad = (value: number) => String(value).padStart(2, "0");
 
 /** "YYYY-MM-DD" */

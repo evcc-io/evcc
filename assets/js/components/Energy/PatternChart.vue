@@ -27,6 +27,7 @@ import { energyLabel } from "./groups";
 import type { HistorySeries } from "./GroupChart.vue";
 import { PERIODS } from "../Sessions/types";
 import { labelStep, DAY_STEPS, MONTH_STEPS } from "@/utils/labelStep";
+import { DAY_MS, dayKey, fromParts, fromKeys, dateParts } from "@/utils/time";
 import { is12hFormat, weekStart } from "@/units";
 import store from "@/store";
 import { PANEL_EXTRA, panelGrids, socTempPanel, type SubPanel } from "./subPanel";
@@ -211,20 +212,17 @@ export default defineComponent({
 		},
 		// month: hour of day over day of month
 		hourDayOption(): Record<string, unknown> {
-			const days = Math.round((this.to.getTime() - this.from.getTime()) / 864e5);
+			const days = Math.round((this.to.getTime() - this.from.getTime()) / DAY_MS);
 			const data = this.series.data.map((slot) => {
-				const d = new Date(slot.start);
-				return [d.getDate() - 1, d.getHours(), slot.energy];
+				const { day, hour } = dateParts(new Date(slot.start));
+				return [day - 1, hour, slot.energy];
 			});
 			return {
 				tooltip: {
 					...tooltipStyle(colors.text || ""),
 					formatter: (params: { value: [number, number, number] }) => {
-						const d = new Date(
-							this.from.getFullYear(),
-							this.from.getMonth(),
-							params.value[0] + 1
-						);
+						const { year, month } = dateParts(this.from);
+						const d = fromParts(year, month, params.value[0] + 1);
 						return tooltipTable(
 							`${this.fmtDayMonth(d)} · ${String(params.value[1]).padStart(2, "0")}:00`,
 							[{ values: [this.fmtKWh(params.value[2])] }]
@@ -282,7 +280,7 @@ export default defineComponent({
 		calendarOption(): Record<string, unknown> {
 			const last = new Date(this.to.getTime() - 1);
 			const days = new Map(
-				this.series.data.map((slot) => [this.dayKey(new Date(slot.start)), slot.energy])
+				this.series.data.map((slot) => [dayKey(new Date(slot.start)), slot.energy])
 			);
 			const cap = this.calendarMax;
 			// days above the scale keep its full color
@@ -292,7 +290,7 @@ export default defineComponent({
 				tooltip: {
 					...tooltipStyle(colors.text || ""),
 					formatter: (params: { value: [string, number] }) =>
-						tooltipTable(this.fmtDayMonthYear(new Date(params.value[0])), [
+						tooltipTable(this.fmtDayMonthYear(fromKeys(params.value[0])), [
 							{ values: [this.fmtKWh(days.get(params.value[0]) ?? 0)] },
 						]),
 				},
@@ -311,7 +309,7 @@ export default defineComponent({
 					right: 4,
 					top: 20,
 					bottom: 28,
-					range: [this.dayKey(this.from), this.dayKey(last)],
+					range: [dayKey(this.from), dayKey(last)],
 					cellSize: ["auto", "auto"],
 					splitLine: { show: false },
 					itemStyle: {
@@ -348,10 +346,9 @@ export default defineComponent({
 		// single letters when twelve short names would touch
 		monthNames(): string[] {
 			const narrow = this.chartWidth < 480;
-			return Array.from({ length: 12 }, (_, i) => {
-				const d = new Date(2000, i, 1);
-				return narrow ? this.fmtMonthNarrow(d) : this.fmtMonth(d, true);
-			});
+			return Array.from({ length: 12 }, (_, i) =>
+				this.fmtMonthByIndex(i, narrow ? "narrow" : "short")
+			);
 		},
 		dayNames(): string[] {
 			// echarts expects sunday first
@@ -387,8 +384,8 @@ export default defineComponent({
 			};
 		},
 		slotIndex(start: string): number {
-			const d = new Date(start);
-			return d.getHours() * 4 + Math.floor(d.getMinutes() / 15);
+			const { hour, minute } = dateParts(new Date(start));
+			return hour * 4 + Math.floor(minute / 15);
 		},
 		onChartInit() {
 			this.chartWidth = this.chart?.getWidth() ?? 0;
@@ -415,10 +412,6 @@ export default defineComponent({
 			this.chart?.resize();
 			this.chartWidth = this.chart?.getWidth() ?? 0;
 			this.chart?.setOption(this.chartOption, { notMerge: true });
-		},
-		dayKey(d: Date): string {
-			const p = (n: number) => String(n).padStart(2, "0");
-			return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 		},
 	},
 });

@@ -41,6 +41,7 @@ import type { PriceBand, PriceOverlay } from "./types";
 import { CURRENCY } from "@/types/evcc";
 import { energyAxisScale, type EnergyAxisScale } from "@/utils/energyAxis";
 import { labelStep, DAY_STEPS, MONTH_STEPS } from "@/utils/labelStep";
+import { fromParts, dateParts } from "@/utils/time";
 import {
 	PANEL_EXTRA,
 	panelGrids,
@@ -400,25 +401,17 @@ export default defineComponent({
 			return this.visibleSeries.find((s) => s.data.some((slot) => slot.socTemp != null));
 		},
 		categoryTimestamps(): number[] {
+			// wall clock steps: months, days or the 15-minute slots of a day
+			const next = (t: Date) => {
+				const { year, month, day, hour, minute } = dateParts(t);
+				if (this.period === PERIODS.YEAR) return fromParts(year, month + 1, 1);
+				if (this.period === PERIODS.MONTH) return fromParts(year, month, day + 1);
+				return fromParts(year, month, day, hour, minute + 15);
+			};
 			const out: number[] = [];
-			const cursor = new Date(this.from);
 			const end = this.to.getTime();
-			if (this.period === PERIODS.YEAR) {
-				while (cursor.getTime() < end) {
-					out.push(cursor.getTime());
-					cursor.setMonth(cursor.getMonth() + 1);
-				}
-			} else if (this.period === PERIODS.MONTH) {
-				while (cursor.getTime() < end) {
-					out.push(cursor.getTime());
-					cursor.setDate(cursor.getDate() + 1);
-				}
-			} else {
-				// DAY → 15-minute slots
-				while (cursor.getTime() < end) {
-					out.push(cursor.getTime());
-					cursor.setMinutes(cursor.getMinutes() + 15);
-				}
+			for (let cursor = this.from; cursor.getTime() < end; cursor = next(cursor)) {
+				out.push(cursor.getTime());
 			}
 			return out;
 		},
@@ -766,17 +759,15 @@ export default defineComponent({
 				// Skip 00:00 so the chart can align with the section title on the left.
 				const stepHours = this.labelStep;
 				return (t: number) => {
-					const d = new Date(t);
-					if (d.getMinutes() !== 0) return "";
-					const h = d.getHours();
-					if (h === 0 || h % stepHours !== 0) return "";
-					return this.hourShort(d);
+					const { hour, minute } = dateParts(t);
+					if (minute !== 0 || hour === 0 || hour % stepHours !== 0) return "";
+					return this.hourShort(new Date(t));
 				};
 			}
 			if (this.period === PERIODS.MONTH) {
 				const step = this.labelStep;
 				return (t: number) => {
-					const day = new Date(t).getDate();
+					const { day } = dateParts(t);
 					return (day - 1) % step === 0 ? `${day}` : "";
 				};
 			}
@@ -1250,10 +1241,10 @@ export default defineComponent({
 			this.chart?.dispatchAction({ type: "downplay" });
 		},
 		timestampKey(t: number): string {
-			const d = new Date(t);
-			if (this.period === PERIODS.YEAR) return `m${d.getMonth()}`;
-			if (this.period === PERIODS.MONTH) return `d${d.getDate()}`;
-			return `t${d.getHours()}:${d.getMinutes()}`;
+			const { month, day, hour, minute } = dateParts(t);
+			if (this.period === PERIODS.YEAR) return `m${month}`;
+			if (this.period === PERIODS.MONTH) return `d${day}`;
+			return `t${hour}:${minute}`;
 		},
 		// an energy and returnEnergy pair in the order the bars stack, top first
 		upperFirst<T>(pair: [T, T]): [T, T] {
