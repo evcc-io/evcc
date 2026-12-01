@@ -231,7 +231,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 
 				if strategy != nil {
 					writes = append(writes, func() error {
-						return m.conn.Write(rct.PowerMngSocStrategy, []byte{*strategy})
+						return m.writeSocStrategy(*strategy)
 					})
 				}
 
@@ -264,7 +264,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 
 				// strategy last so the hold targets are already in place
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngSocStrategy, []byte{rct.SOCTargetInternal})
+					return m.writeSocStrategy(rct.SOCTargetInternal)
 				})
 
 			case api.BatteryCharge:
@@ -282,7 +282,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 				})
 
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngSocStrategy, []byte{rct.SOCTargetExternal})
+					return m.writeSocStrategy(rct.SOCTargetExternal)
 				})
 
 			case api.BatteryHoldCharge:
@@ -296,7 +296,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 
 				// strategy last so the hold targets are already in place
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngSocStrategy, []byte{rct.SOCTargetInternal})
+					return m.writeSocStrategy(rct.SOCTargetInternal)
 				})
 
 			case api.BatteryDischarge:
@@ -309,7 +309,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 				})
 
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngSocStrategy, []byte{rct.SOCTargetExternal})
+					return m.writeSocStrategy(rct.SOCTargetExternal)
 				})
 
 			default:
@@ -441,6 +441,52 @@ func floatVal(f float64) []byte {
 	data := make([]byte, 4)
 	binary.BigEndian.PutUint32(data, math.Float32bits(float32(f)))
 	return data
+}
+
+// writeSocStrategy writes the soc strategy and reads it back, the inverter drops writes while waking from standby (#36498)
+func (m *RCT) writeSocStrategy(strategy uint8) error {
+	return writeVerified(strategy, func(v uint8) error {
+		return m.conn.Write(rct.PowerMngSocStrategy, []byte{v})
+	}, func() (uint8, error) {
+		return m.queryUint8Uncached(rct.PowerMngSocStrategy)
+	})
+}
+
+// writeVerified writes the value until reading it back confirms it was applied
+func writeVerified(val uint8, write func(uint8) error, read func() (uint8, error)) error {
+	var err error
+	for range 3 {
+		if err = write(val); err != nil {
+			return err
+		}
+
+		var res uint8
+		if res, err = read(); err == nil && res == val {
+			return nil
+		}
+		if err == nil {
+			err = fmt.Errorf("write not applied: got %d, want %d", res, val)
+		}
+	}
+
+	return err
+}
+
+// queryUint8Uncached reads the value from the device, ignoring values cached before the call
+func (m *RCT) queryUint8Uncached(id rct.Identifier) (uint8, error) {
+	start := time.Now()
+
+	return queryRCT(id, func(id rct.Identifier) (uint8, error) {
+		if dg, ts := m.conn.Get(id); dg != nil && ts.After(start) {
+			return dg.Uint8()
+		}
+
+		if _, err := m.conn.Send(&rct.Datagram{Cmd: rct.Read, Id: id}); err != nil {
+			return 0, err
+		}
+
+		return 0, rct.ErrMustRetry
+	})
 }
 
 func queryRCT[T any](id rct.Identifier, fun func(id rct.Identifier) (T, error)) (T, error) {

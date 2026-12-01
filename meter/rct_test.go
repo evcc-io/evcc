@@ -74,3 +74,26 @@ func TestRCTSocStrategyToRestore(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, s)
 }
+
+// TestRCTWriteVerified verifies a write dropped by the inverter is repeated (#36498)
+func TestRCTWriteVerified(t *testing.T) {
+	var writes int
+	device := uint8(rct.SOCTargetInternal)
+
+	write := func(v uint8) error {
+		if writes++; writes > 1 { // first write dropped
+			device = v
+		}
+		return nil
+	}
+	read := func() (uint8, error) { return device, nil }
+
+	require.NoError(t, writeVerified(rct.SOCTargetExternal, write, read))
+	assert.Equal(t, 2, writes)
+	assert.Equal(t, uint8(rct.SOCTargetExternal), device)
+
+	// never applied
+	writes = 0
+	assert.Error(t, writeVerified(rct.SOCTargetInternal, func(uint8) error { writes++; return nil }, read))
+	assert.Equal(t, 3, writes)
+}
