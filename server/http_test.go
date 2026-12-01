@@ -73,7 +73,7 @@ func TestCrossOrigin(t *testing.T) {
 		write   = "/api/buffersoc/50"
 		login   = "/api/auth/login"
 		foreign = "https://attacker.example"
-		proxy   = "http://127.0.0.1:8443"
+		other   = "http://127.0.0.1:8443"
 		public  = "https://evcc.example:8443"
 	)
 
@@ -92,11 +92,13 @@ func TestCrossOrigin(t *testing.T) {
 		{"websocket same origin", http.MethodGet, "/ws", http.Header{"Origin": {ts.URL}}, http.StatusSwitchingProtocols},
 		{"websocket foreign origin", http.MethodGet, "/ws", http.Header{"Origin": {foreign}}, http.StatusForbidden},
 		{"websocket null origin", http.MethodGet, "/ws", http.Header{"Origin": {"null"}}, http.StatusForbidden},
-		{"websocket other port", http.MethodGet, "/ws", http.Header{"Origin": {proxy}}, http.StatusSwitchingProtocols},
+		{"websocket other port", http.MethodGet, "/ws", http.Header{"Origin": {other}}, http.StatusForbidden},
+		{"websocket host without port", http.MethodGet, "/ws", http.Header{"Origin": {public}, "Host": {"evcc.example"}}, http.StatusSwitchingProtocols},
 		{"websocket forwarded host", http.MethodGet, "/ws", http.Header{"Origin": {public}, "X-Forwarded-Host": {"evcc.example:8443"}}, http.StatusSwitchingProtocols},
 		{"websocket forwarded host chain", http.MethodGet, "/ws", http.Header{"Origin": {public}, "X-Forwarded-Host": {"evcc.example, 10.0.0.1"}}, http.StatusSwitchingProtocols},
 		{"websocket forwarded host foreign", http.MethodGet, "/ws", http.Header{"Origin": {foreign}, "X-Forwarded-Host": {"evcc.example"}}, http.StatusForbidden},
-		{"write other port", http.MethodPost, write, http.Header{"Origin": {proxy}}, http.StatusOK},
+		{"write other port", http.MethodPost, write, http.Header{"Origin": {other}}, http.StatusForbidden},
+		{"write host without port", http.MethodPost, write, http.Header{"Origin": {public}, "Host": {"evcc.example"}}, http.StatusOK},
 		{"write forwarded host", http.MethodPost, write, http.Header{"Origin": {public}, "X-Forwarded-Host": {"evcc.example"}}, http.StatusOK},
 		{"write forwarded host foreign", http.MethodPost, write, http.Header{"Origin": {foreign}, "X-Forwarded-Host": {"evcc.example"}}, http.StatusForbidden},
 		{"write forwarded host cross-site", http.MethodPost, write, http.Header{"Origin": {public}, "X-Forwarded-Host": {"evcc.example"}, "Sec-Fetch-Site": {"cross-site"}}, http.StatusForbidden},
@@ -113,6 +115,7 @@ func TestCrossOrigin(t *testing.T) {
 			require.NoError(t, err)
 
 			maps.Copy(req.Header, tc.header)
+			req.Host = tc.header.Get("Host")
 			if tc.path == "/ws" {
 				req.Header.Set("Connection", "Upgrade")
 				req.Header.Set("Upgrade", "websocket")

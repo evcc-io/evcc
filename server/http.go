@@ -74,13 +74,13 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := cop.Check(r)
-		log.WARN.Printf("%s %s: %v (origin: %q, host: %q)", r.Method, r.URL.Path, err, r.Header.Get("Origin"), r.Host)
+		log.WARN.Printf("%s %s: %v (origin: %q, host: %q, forwarded host: %q)", r.Method, r.URL.Path, err, r.Header.Get("Origin"), r.Host, r.Header.Get("X-Forwarded-Host"))
 		http.Error(w, err.Error(), http.StatusForbidden)
 	}))
 	router.Use(func(next http.Handler) http.Handler {
 		protected := cop.Handler(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// without fetch metadata (plain http) fall back to the proxy-aware origin check
+			// without fetch metadata (plain HTTP) fall back to the proxy-aware origin check
 			if r.Header.Get("Sec-Fetch-Site") == "" && trustedOrigin(r) {
 				next.ServeHTTP(w, r)
 				return
@@ -194,7 +194,7 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 	return srv
 }
 
-// trustedOrigin matches the Origin hostname against Host or X-Forwarded-Host, ignoring ports, so reverse proxies work.
+// trustedOrigin matches the Origin against Host or X-Forwarded-Host. The port is ignored if the header has none, as behind port-stripping proxies.
 // Web pages cannot set X-Forwarded-Host, and requests without Origin are not from browsers.
 func trustedOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
@@ -209,7 +209,8 @@ func trustedOrigin(r *http.Request) bool {
 
 	forwarded, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
 	for _, host := range []string{r.Host, strings.TrimSpace(forwarded)} {
-		if strings.EqualFold(u.Hostname(), (&url.URL{Host: host}).Hostname()) {
+		h := &url.URL{Host: host}
+		if strings.EqualFold(u.Host, h.Host) || (h.Port() == "" && strings.EqualFold(u.Hostname(), h.Hostname())) {
 			return true
 		}
 	}

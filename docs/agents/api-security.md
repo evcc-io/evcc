@@ -24,15 +24,16 @@ Browser requests from foreign origins are rejected, independent of auth:
 - The websocket handshake is rejected unless the `Origin` passes the host check.
   Chrome sends no `Sec-Fetch-Site` on websocket handshakes, so it cannot be used
   there.
-- Host check: the `Origin` hostname equals the hostname of `Host` or of the
-  first `X-Forwarded-Host` entry. Ports are ignored.
+- Host check: the `Origin` host equals `Host` or the first `X-Forwarded-Host`
+  entry. If that header carries no port, only the hostname is compared.
 - Requests without an `Origin` header (integrations, scripts) pass.
 
 The host check is relaxed on purpose, so reverse proxies work without config:
 
-- Ignoring ports covers proxies that drop the port from `Host` (nginx `$host`,
-  Nginx Proxy Manager). Trade-off: pages from the same hostname on another port
-  are trusted.
+- A header without port covers proxies that drop it from `Host` (nginx `$host`,
+  Nginx Proxy Manager). Trade-off: behind such a proxy, or directly on port 80
+  or 443, pages from the same hostname on another port are trusted. They can
+  read the websocket and, over plain HTTP, write with the login cookie.
 - `X-Forwarded-Host` covers proxies that replace `Host` with the upstream
   address (Apache without `ProxyPreserveHost`). Web pages cannot set this header
   on a websocket handshake or on a write without a preflight, and non-browser
