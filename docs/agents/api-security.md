@@ -25,7 +25,7 @@ Browser requests from foreign origins are rejected, independent of auth:
   Chrome sends no `Sec-Fetch-Site` on websocket handshakes, so it cannot be used
   there.
 - Host check: the `Origin` host equals `Host` or the first `X-Forwarded-Host`
-  entry. If that header carries no port, only the hostname is compared.
+  entry. If that header carries no port, or the default port of the `Origin` scheme, only the hostname is compared.
 - Requests without an `Origin` header (integrations, scripts) pass.
 
 The host check is relaxed on purpose, so reverse proxies work without config:

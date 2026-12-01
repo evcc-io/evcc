@@ -210,7 +210,12 @@ func trustedOrigin(r *http.Request) bool {
 	forwarded, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
 	for _, host := range []string{r.Host, strings.TrimSpace(forwarded)} {
 		h := &url.URL{Host: host}
-		if strings.EqualFold(u.Host, h.Host) || (h.Port() == "" && strings.EqualFold(u.Hostname(), h.Hostname())) {
+		port := h.Port()
+		// Origin omits the default port, proxies may not (nginx $host:$server_port)
+		if u.Port() == "" && port == map[string]string{"http": "80", "https": "443"}[u.Scheme] {
+			port = ""
+		}
+		if strings.EqualFold(u.Host, h.Host) || (port == "" && strings.EqualFold(u.Hostname(), h.Hostname())) {
 			return true
 		}
 	}

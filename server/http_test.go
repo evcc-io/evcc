@@ -100,7 +100,9 @@ func TestCrossOrigin(t *testing.T) {
 		{"write other port", http.MethodPost, write, http.Header{"Origin": {other}}, http.StatusForbidden},
 		{"write host without port", http.MethodPost, write, http.Header{"Origin": {public}, "Host": {"evcc.example"}}, http.StatusOK},
 		{"write forwarded host", http.MethodPost, write, http.Header{"Origin": {public}, "X-Forwarded-Host": {"evcc.example"}}, http.StatusOK},
-		{"write forwarded host foreign", http.MethodPost, write, http.Header{"Origin": {foreign}, "X-Forwarded-Host": {"evcc.example"}}, http.StatusForbidden},
+		{"write host default port", http.MethodPost, write, http.Header{"Origin": {"https://evcc.example"}, "Host": {"evcc.example:443"}}, http.StatusOK},
+		{"write host default port mismatch", http.MethodPost, write, http.Header{"Origin": {public}, "Host": {"evcc.example:443"}}, http.StatusForbidden},
+		{"write forwarded host foreign",http.MethodPost, write, http.Header{"Origin": {foreign}, "X-Forwarded-Host": {"evcc.example"}}, http.StatusForbidden},
 		{"write forwarded host cross-site", http.MethodPost, write, http.Header{"Origin": {public}, "X-Forwarded-Host": {"evcc.example"}, "Sec-Fetch-Site": {"cross-site"}}, http.StatusForbidden},
 	}
 
