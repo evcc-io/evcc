@@ -987,3 +987,53 @@ func TestPendingSuggestionsAutomatic(t *testing.T) {
 		assert.ElementsMatch(t, tc.keys, slices.Collect(maps.Keys(site.pendingSuggestions(details))), tc.level)
 	}
 }
+
+// TestOptimizerLateChargingHold covers the room late charging needs right before the plan time:
+// neither surplus nor a schedule solved before it was used up may charge into it
+func TestOptimizerLateChargingHold(t *testing.T) {
+	enableAutomatic(t)
+
+	full := types.Suggestion{Action: actionCharge, Charge: 3680, Grid: 1000}
+
+	tc := []struct {
+		precondition time.Duration
+		ahead        time.Duration // until the plan time
+		expect       func(h *api.MockCharger)
+	}{
+		// 5kWh take 1.4h at 3680W, all of it fits the window
+		{2 * time.Hour, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		// the window only covers part of it, the optimizer charges the rest
+		{time.Hour, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		// no late charging
+		{0, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		// window started
+		{2 * time.Hour, time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+	}
+
+	for _, tc := range tc {
+		t.Log(tc)
+
+		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+		// an offline vehicle plans by energy
+		v := api.NewMockVehicle(ctrl)
+		v.EXPECT().Capacity().Return(50.0).AnyTimes()
+		v.EXPECT().Phases().Return(0).AnyTimes()
+		v.EXPECT().Features().Return([]api.Feature{api.Offline}).AnyTimes()
+		v.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+		v.EXPECT().GetTitle().Return("").AnyTimes()
+		v.EXPECT().Icon().Return("").AnyTimes()
+		v.EXPECT().Identifiers().Return(nil).AnyTimes()
+		lp.vehicle = v
+		lp.clock.(*clock.Mock).Add(time.Hour)
+		lp.pvTimer = elapsed
+		lp.planEnergy = 5
+		lp.planTime = lp.clock.Now().Add(tc.ahead)
+		lp.planStrategy = api.PlanStrategy{Precondition: tc.precondition}
+		lp.setSuggestion(&full)
+
+		tc.expect(charger)
+		lp.Update(2000, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+		ctrl.Finish()
+	}
+}
