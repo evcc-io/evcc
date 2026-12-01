@@ -23,7 +23,7 @@ params:
   - name: failsafeconsumptionpower
     type: float
     unit: W
-    advanced: true
+    required: true
     description:
       en: Failsafe consumption limit (Pmin, LPC)
       de: Failsafe-Bezugsgrenze der SteuVE (Pmin)
