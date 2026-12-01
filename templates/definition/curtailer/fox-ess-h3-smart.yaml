@@ -14,6 +14,7 @@ requirements:
     en: |
       Export limitation uses the inverter's export power limit (register 46616) and limits the export at the grid connection point to the requested percentage of the nominal AC power. The inverter's grid meter or CT must be connected.
       If a lower export limit is permanently configured on the inverter (e.g. required by the grid operator), enter it as "Export limit in normal operation". It is restored when curtailment ends and never exceeded.
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["rs485", "tcpip"]
