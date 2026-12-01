@@ -654,3 +654,25 @@ func (suite *connTestSuite) TestOnStatusChange() {
 		suite.Equal(tc.calls, calls, "%s %s", tc.status, tc.errorCode)
 	}
 }
+
+func (suite *connTestSuite) TestOnMeterValuesIgnoresStoppedTxn() {
+	_, err := suite.conn.OnStopTransaction(&core.StopTransactionRequest{TransactionId: 42})
+	suite.NoError(err)
+
+	_, err = suite.conn.OnStatusNotification(&core.StatusNotificationRequest{
+		ConnectorId: 1,
+		Status:      core.ChargePointStatusSuspendedEVSE,
+		ErrorCode:   core.NoError,
+	})
+	suite.NoError(err)
+
+	txnId := 42
+	_, err = suite.conn.OnMeterValues(&core.MeterValuesRequest{ConnectorId: 1, TransactionId: &txnId})
+	suite.NoError(err)
+	suite.Equal(0, suite.conn.txnId, "stopped transaction must not be recovered")
+
+	txnId = 43
+	_, err = suite.conn.OnMeterValues(&core.MeterValuesRequest{ConnectorId: 1, TransactionId: &txnId})
+	suite.NoError(err)
+	suite.Equal(43, suite.conn.txnId, "unknown transaction should be recovered")
+}
