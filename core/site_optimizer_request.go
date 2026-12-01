@@ -874,11 +874,8 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 
 	// a vehicle never discharges, so the cap at the last slot before the window holds for all slots before it
 	if slot := planCapSlot(now, start, minLen); held > 0 && slot >= 0 {
-		if bat.SCap == nil {
-			bat.SCap = make([]float32, minLen)
-		}
 		// 0 means no cap
-		bat.SCap[slot] = max(float32(goal-held), bat.SInitial, 1)
+		setPlanCap(bat, minLen, slot, max(goal-held, float64(bat.SInitial), 1))
 	}
 
 	// place sets the goal at its slot. Beyond the horizon, what full power cannot store between
@@ -903,11 +900,40 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 	}
 
 	// later plans let the optimizer charge ahead for them instead of replanning once the first goal is reached.
-	// Capped at s_max: the loadpoint only charges beyond its limit for the effective plan.
+	// The loadpoint only charges beyond its limit for the effective plan, so a goal above the limit
+	// is held at the limit until the plan before it has passed.
 	if socBased {
-		for _, g := range lp.GetSocPlanGoals() {
-			place(min(socToWh(vehicle.Capacity(), float64(g.Soc)), float64(bat.SMax)), g.Time)
+		goals := slices.SortedFunc(slices.Values(lp.GetSocPlanGoals()), func(a, b loadpoint.PlanGoal) int {
+			return a.Time.Compare(b.Time)
+		})
+
+		limit, prev := float64(bat.SMax), planSlot(now, ts)
+		for _, g := range goals {
+			goal := socToWh(vehicle.Capacity(), float64(g.Soc))
+			if goal > limit {
+				// without a plan time in the horizon to lift the limit at, the goal stays capped
+				if !g.Time.After(ts) || prev < 0 || prev >= minLen {
+					goal = limit
+				} else {
+					setPlanCap(bat, minLen, prev, limit)
+				}
+			}
+			place(goal, g.Time)
+
+			if g.Time.After(ts) {
+				limit, prev = max(limit, goal), planSlot(now, g.Time)
+			}
 		}
+	}
+}
+
+// setPlanCap caps the state (Wh) at slot, keeping a lower cap already set there
+func setPlanCap(bat *optimizer.BatteryConfig, minLen, slot int, limit float64) {
+	if bat.SCap == nil {
+		bat.SCap = make([]float32, minLen)
+	}
+	if c := bat.SCap[slot]; c == 0 || float32(limit) < c {
+		bat.SCap[slot] = float32(limit)
 	}
 }
 
@@ -922,7 +948,7 @@ func planCapSlot(now, start time.Time, minLen int) int {
 }
 
 // planGoalsInHorizon returns the vehicle plan goals within the horizon for display. Unlike the
-// goals passed to the optimizer they are not capped at the limit, which later plans lift.
+// goals passed to the optimizer they are never capped at the limit, which later plans lift.
 func planGoalsInHorizon(lp loadpoint.API, minLen int) []loadpoint.PlanGoal {
 	now := time.Now()
 	return lo.Filter(lp.GetSocPlanGoals(), func(g loadpoint.PlanGoal, _ int) bool {
