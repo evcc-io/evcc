@@ -121,6 +121,7 @@ func (cp *CP) GetConfigurationRequest(keys ...string) (*core.GetConfigurationCon
 	return res, wait(err, rc)
 }
 
+// ResetRequest restarts the charge point.
 func (cp *CP) ResetRequest(resetType core.ResetType) error {
 	if !cp.Connected() {
 		return api.ErrTimeout
@@ -139,6 +140,7 @@ func (cp *CP) ResetRequest(resetType core.ResetType) error {
 	return wait(err, rc)
 }
 
+// RemoteStopTransactionRequest asks the charge point to stop the given transaction.
 func (cp *CP) RemoteStopTransactionRequest(transactionId int) error {
 	if !cp.Connected() {
 		return api.ErrTimeout
@@ -157,6 +159,7 @@ func (cp *CP) RemoteStopTransactionRequest(transactionId int) error {
 	return wait(err, rc)
 }
 
+// UnlockConnectorRequest unlocks the cable at the given connector.
 func (cp *CP) UnlockConnectorRequest(connectorId int) error {
 	if !cp.Connected() {
 		return api.ErrTimeout

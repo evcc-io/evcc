@@ -117,6 +117,12 @@ func (cs *CS) stationInfo(id string) (StationInfo, error) {
 	for cid, info := range connectors {
 		if conn := cp.connectorByID(cid); conn != nil {
 			conn.mu.Lock()
+			// the connector rejects outdated notifications that the cache still holds
+			if conn.status != nil {
+				info.Status = conn.status.Status
+				info.ErrorCode = conn.status.ErrorCode
+				info.Info = conn.status.Info
+			}
 			info.TransactionID = conn.txnId
 			info.IdTag = conn.idTag
 			conn.mu.Unlock()

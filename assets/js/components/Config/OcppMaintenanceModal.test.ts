@@ -178,6 +178,49 @@ describe("OcppMaintenanceModal", () => {
     wrapper.unmount();
   });
 
+  test("matches responses per direction", async () => {
+    request.mockImplementation(({ url }: { url: string }) =>
+      Promise.resolve(
+        url.endsWith("/log")
+          ? {
+              status: 200,
+              data: [
+                { time: "2026-11-02T09:52:15Z", direction: "send", frame: '[2,"1","Reset",{}]' },
+                {
+                  time: "2026-11-02T09:52:15Z",
+                  direction: "recv",
+                  frame: '[2,"1","Heartbeat",{}]',
+                },
+                { time: "2026-11-02T09:52:16Z", direction: "recv", frame: '[3,"1",{}]' },
+                { time: "2026-11-02T09:52:16Z", direction: "send", frame: '[3,"1",{}]' },
+              ],
+            }
+          : { status: 200, data: station(42) }
+      )
+    );
+    const wrapper = await open();
+
+    const entries = wrapper.findAll("[data-testid=ocppmaintenance-log] .entry");
+    expect(entries[2]!.text()).toContain("Response to Reset");
+    expect(entries[3]!.text()).toContain("Response to Heartbeat");
+    wrapper.unmount();
+  });
+
+  test("shows log failure", async () => {
+    request.mockImplementation(({ url }: { url: string }) =>
+      Promise.resolve(
+        url.endsWith("/log")
+          ? { status: 500, data: { error: "log unavailable" } }
+          : { status: 200, data: station(42) }
+      )
+    );
+    const wrapper = await open();
+
+    expect(wrapper.find("[data-testid=ocppmaintenance-log]").text()).toContain("log unavailable");
+    expect(wrapper.text()).not.toContain("No messages recorded yet.");
+    wrapper.unmount();
+  });
+
   test("hides success after a while", async () => {
     vi.useFakeTimers();
     request.mockResolvedValue({ status: 200, data: station(42) });
@@ -186,6 +229,12 @@ describe("OcppMaintenanceModal", () => {
     await button(wrapper, "Soft reset").trigger("click");
     await wrapper.find("[data-testid=ocppmaintenance-confirm] .btn-primary").trigger("click");
     await flushPromises();
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "post",
+        url: "/config/ocpp/stations/station%2F1/reset/soft",
+      })
+    );
     expect(wrapper.find("[data-testid=ocppmaintenance-result]").exists()).toBe(true);
 
     await vi.advanceTimersByTimeAsync(5000);

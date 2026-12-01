@@ -166,7 +166,10 @@
 						{{ expandLabel }}
 					</button>
 				</div>
-				<p v-if="messages.length === 0" class="small text-muted">
+				<p v-if="logError" class="small text-danger" role="alert">
+					{{ logError }}
+				</p>
+				<p v-else-if="messages.length === 0" class="small text-muted">
 					{{ $t("config.ocppmaintenance.log.empty") }}
 				</p>
 				<OcppMessageLog
@@ -233,6 +236,9 @@ export default defineComponent({
 		return {
 			station: null as OcppStationInfo | null,
 			loadError: "",
+			logError: "",
+			loadSeq: 0,
+			logSeq: 0,
 			pending: null as Action | null,
 			busy: false,
 			result: null as { success: boolean; message: string } | null,
@@ -282,6 +288,7 @@ export default defineComponent({
 		open() {
 			this.station = null;
 			this.loadError = "";
+			this.logError = "";
 			this.pending = null;
 			this.clearResult();
 			this.showLog = false;
@@ -301,9 +308,12 @@ export default defineComponent({
 				this.timer = undefined;
 			}
 		},
+		// responses of superseded requests, e.g. for a previous station, are discarded
 		async load() {
 			if (!this.stationId) return;
+			const seq = ++this.loadSeq;
 			const res = await this.request("get", this.stationPath);
+			if (seq !== this.loadSeq) return;
 			if (res.status === 200) {
 				this.station = res.data as OcppStationInfo;
 				this.loadError = "";
@@ -313,8 +323,14 @@ export default defineComponent({
 		},
 		async loadLog() {
 			if (!this.stationId) return;
+			const seq = ++this.logSeq;
 			const res = await this.request("get", `${this.stationPath}/log`);
-			if (res.status !== 200) return;
+			if (seq !== this.logSeq) return;
+			if (res.status !== 200) {
+				this.logError = this.errorMessage(res);
+				return;
+			}
+			this.logError = "";
 			this.messages = Array.isArray(res.data) ? (res.data as OcppMessage[]) : [];
 		},
 		toggleLog() {

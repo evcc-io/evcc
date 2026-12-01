@@ -494,9 +494,16 @@ func (suite *ocppTestSuite) TestMaintenance() {
 
 	msgs, err := ocpp.GetStationMessages(id)
 	suite.Require().NoError(err)
-	suite.True(slices.ContainsFunc(msgs, func(m ocpp.Message) bool {
-		return m.Direction == "send" && strings.Contains(m.Frame, `"Reset",{"type":"Hard"}`)
-	}))
+	for _, cmd := range []string{
+		`"RemoteStopTransaction",{"transactionId":`,
+		`"UnlockConnector",{"connectorId":1}`,
+		`"Reset",{"type":"Soft"}`,
+		`"Reset",{"type":"Hard"}`,
+	} {
+		suite.True(slices.ContainsFunc(msgs, func(m ocpp.Message) bool {
+			return m.Direction == "send" && strings.Contains(m.Frame, cmd)
+		}), cmd)
+	}
 
 	_, err = ocpp.GetStationMessages(suite.stationID("unknown"))
 	suite.ErrorIs(err, ocpp.ErrUnknownStation)

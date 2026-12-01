@@ -67,8 +67,11 @@ type interceptingServer struct {
 
 // Write records frames sent to a charger, including relayed upstream frames.
 func (s *interceptingServer) Write(id string, data []byte) error {
+	if err := s.Server.Write(id, data); err != nil {
+		return err
+	}
 	messages.add(directionSend, id, data)
-	return s.Server.Write(id, data)
+	return nil
 }
 
 func (s *interceptingServer) SetMessageHandler(handler ws.MessageHandler) {

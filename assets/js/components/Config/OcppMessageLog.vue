@@ -114,12 +114,14 @@ export default defineComponent({
 
 				const [type, id] = frame;
 				entry.key = `${msg.direction}-${type}-${id}-${index}`;
+				// both sides number their calls independently, so ids are only unique per direction
+				const callKey = (direction: string) => `${direction}-${id}`;
 				if (type === CALL) {
-					actions.set(id, frame[2]);
+					actions.set(callKey(msg.direction), frame[2]);
 					entry.label = frame[2];
 					entry.payload = JSON.stringify(frame[3], null, 2);
 				} else if (type === CALL_RESULT) {
-					const action = actions.get(id);
+					const action = actions.get(callKey(msg.direction === "send" ? "recv" : "send"));
 					entry.label = action
 						? this.$t("config.ocppmaintenance.log.result", { action })
 						: this.$t("config.ocppmaintenance.log.resultUnknown");
