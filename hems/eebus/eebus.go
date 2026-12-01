@@ -52,6 +52,7 @@ type EEBus struct {
 	productionNominalMax     float64
 
 	heartbeat         *util.Value[struct{}]
+	heartbeatAt       time.Time // last heartbeat of the Energy Guard
 	heartbeatReturned time.Time // heartbeat resumed while in failsafe
 	heartbeatSince    time.Time // first heartbeat in the current state
 	limitReceived     time.Time // last limit written by the Energy Guard
@@ -62,6 +63,10 @@ type EEBus struct {
 // failsafeReleaseTimeout is how long the CS keeps the failsafe limit after the
 // heartbeat resumed but the Energy Guard has not stated a limit yet ([LPC-921]).
 const failsafeReleaseTimeout = 2 * time.Minute
+
+// limitWriteWindow is how long after a heartbeat a limit write is evaluated while the
+// Energy Guard does not control the CS (LPC/LPP 2.2)
+const limitWriteWindow = 60 * time.Second
 
 type Limits struct {
 	ContractualConsumptionNominalMax    float64
@@ -409,6 +414,18 @@ func (c *EEBus) limitWritten() {
 // in the current state. Caller holds the mutex.
 func (c *EEBus) limitFollowsHeartbeat() bool {
 	return !c.heartbeatSince.IsZero() && !c.limitReceived.Before(c.heartbeatSince)
+}
+
+// controlled reports whether the Energy Guard controls the CS ("limited" or "unlimited/controlled"),
+// also while its limit following a heartbeat awaits the next run. Caller holds the mutex.
+func (c *EEBus) controlled() bool {
+	return c.started && c.status == StatusNormal || c.limitFollowsHeartbeat()
+}
+
+// acceptsLimitWrite reports whether a limit write is evaluated: while controlled, else only within
+// limitWriteWindow after a heartbeat received in the current state (LPC/LPP 2.2). Caller holds the mutex.
+func (c *EEBus) acceptsLimitWrite() bool {
+	return c.controlled() || !c.heartbeatSince.IsZero() && time.Since(c.heartbeatAt) <= limitWriteWindow
 }
 
 func (c *EEBus) setStatus(status status) {
