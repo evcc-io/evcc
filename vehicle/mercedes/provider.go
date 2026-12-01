@@ -27,10 +27,18 @@ func NewProvider(api *API, vin string, cache time.Duration) *Provider {
 	return impl
 }
 
-// isInt reports whether the attribute holds an integer. Any other variant would read as zero.
+// attributeValid is the status of an attribute that holds a current value
+const attributeValid = 0
+
+// isInt reports whether the attribute holds a valid integer. Any other variant would read as zero.
 func isInt(attr *protos.VehicleAttributeStatus) bool {
 	_, ok := attr.GetAttributeType().(*protos.VehicleAttributeStatus_IntValue)
-	return ok
+	return ok && attr.GetStatus() == attributeValid
+}
+
+// isTrue reports whether the attribute holds a valid true boolean
+func isTrue(attr *protos.VehicleAttributeStatus) bool {
+	return attr.GetBoolValue() && attr.GetStatus() == attributeValid
 }
 
 // Soc implements the api.Vehicle interface
@@ -100,14 +108,17 @@ func (v *Provider) Status() (api.ChargeStatus, error) {
 		return api.StatusNone, api.ErrNotAvailable
 	}
 
-	// charging variants map to C, plugged without energy flow to B, unplugged (3) and unknown to A
+	// charging variants map to C, plugged without energy flow incl. failure (4) to B, unplugged (3) to A
 	switch status.GetIntValue() {
 	case 0, 5, 6, 9, 10, 11, 13, 14:
 		return api.StatusC, nil
-	case 1, 2, 4, 7, 8, 12, 15:
+	case 1, 2, 4, 7, 8, 15:
 		return api.StatusB, nil
-	default:
+	case 3:
 		return api.StatusA, nil
+	default:
+		// includes unknown (12)
+		return api.StatusNone, api.ErrNotAvailable
 	}
 }
 
@@ -122,7 +133,7 @@ func (v *Provider) Climater() (bool, error) {
 
 	// preconditioning is reported by two attributes, either one set means active
 	attrs := res.GetAttributes()
-	return attrs["precondNow"].GetBoolValue() || attrs["precondActive"].GetBoolValue(), nil
+	return isTrue(attrs["precondNow"]) || isTrue(attrs["precondActive"]), nil
 }
 
 var _ api.VehiclePosition = (*Provider)(nil)

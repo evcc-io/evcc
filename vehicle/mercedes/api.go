@@ -2,6 +2,7 @@ package mercedes
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
@@ -101,10 +102,12 @@ func (v *API) Status(vin string) (StatusResponse, error) {
 func (v *API) Push(vin string) (*protos.VEPUpdate, error) {
 	updates, err := v.identity.updatesG()
 	if err != nil {
-		return nil, err
+		v.log.DEBUG.Println(err)
+		return nil, api.ErrNotAvailable
 	}
 
-	update, ok := updates[vin]
+	// the push api keys by uppercase vin
+	update, ok := updates[strings.ToUpper(strings.TrimSpace(vin))]
 	if !ok {
 		return nil, api.ErrNotAvailable
 	}
