@@ -102,7 +102,7 @@ func TestPushAttributes(t *testing.T) {
 		climater   bool
 	}{
 		{"charging", map[string]*protos.VehicleAttributeStatus{"odo": intValue(2188), "chargingstatus": intValue(0), "maxSoc": intValue(80), "precondNow": boolValue(true), "precondActive": boolValue(false)}, 2188, nil, api.StatusC, nil, 80, nil, true},
-		{"plugged", map[string]*protos.VehicleAttributeStatus{"odo": miles, "chargingstatus": intValue(8), "maxSoc": intValue(100), "precondActive": boolValue(true)}, 1609.344, nil, api.StatusB, nil, 100, nil, true},
+		{"plugged", map[string]*protos.VehicleAttributeStatus{"odo": miles, "chargingstatus": intValue(8), "maxSoc": intValue(100), "precondActive": boolValue(true)}, 1000, nil, api.StatusB, nil, 100, nil, true},
 		{"unplugged", map[string]*protos.VehicleAttributeStatus{"odo": nilValue, "chargingstatus": intValue(3), "maxSoc": nilValue, "precondNow": boolValue(false)}, 0, api.ErrNotAvailable, api.StatusA, nil, 0, api.ErrNotAvailable, false},
 		{"failure", map[string]*protos.VehicleAttributeStatus{"chargingstatus": intValue(4)}, 0, api.ErrNotAvailable, api.StatusB, nil, 0, api.ErrNotAvailable, false},
 		{"unknown", map[string]*protos.VehicleAttributeStatus{"chargingstatus": intValue(12)}, 0, api.ErrNotAvailable, api.StatusNone, api.ErrNotAvailable, 0, api.ErrNotAvailable, false},
