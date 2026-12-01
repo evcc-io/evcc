@@ -57,6 +57,7 @@ func TestSessionHandlerFilter(t *testing.T) {
 		{"month=5", http.StatusBadRequest, 0},
 		{"year=2026&month=13", http.StatusBadRequest, 0},
 		{"year=abc", http.StatusBadRequest, 0},
+		{"year=2000", http.StatusBadRequest, 0},
 		{"year=2026&month=abc", http.StatusBadRequest, 0},
 	} {
 		rec := httptest.NewRecorder()
