@@ -1,12 +1,5 @@
 import type { Rate, Slot } from "../types/evcc";
-
-export const SLOT_MS = 15 * 60 * 1000;
-
-/** Start of the 15 minute slot. The same in every time zone, utc offsets are multiples of it. */
-export function startOfSlot(date: Date | number): Date {
-  const ts = new Date(date).getTime();
-  return new Date(ts - (ts % SLOT_MS));
-}
+import { SLOT_MS, startOfSlot } from "./time";
 
 export function calculateCostRange(slots: Slot[]): {
   min: number | undefined;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { calculateCostRange, findRateInRange, generateRateSlots, startOfSlot } from "./tariffSlots";
+import { calculateCostRange, findRateInRange, generateRateSlots } from "./tariffSlots";
 import type { Rate, Slot } from "../types/evcc";
 
 const d = new Date();
@@ -11,12 +11,6 @@ const t1h45 = new Date(now.getTime() + 1.75 * h);
 const t2 = new Date(now.getTime() + 2 * h);
 const t3 = new Date(now.getTime() + 3 * h);
 const t4 = new Date(now.getTime() + 4 * h);
-
-test("startOfSlot", () => {
-  expect(startOfSlot(new Date("2026-03-10T18:20:30Z")).toISOString()).toBe(
-    "2026-03-10T18:15:00.000Z"
-  );
-});
 
 describe("calculateCostRange", () => {
   test("min/max", () => {

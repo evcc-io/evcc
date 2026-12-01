@@ -56,7 +56,7 @@ import minuteTicker from "@/mixins/minuteTicker";
 import TariffChart from "../Tariff/TariffChart.vue";
 import OptimizerAuto from "../MaterialIcon/OptimizerAuto.vue";
 import { SMART_COST_TYPE, type CURRENCY, type Rate, type Slot } from "@/types/evcc";
-import { startOfSlot } from "@/utils/tariffSlots";
+import { SLOT_MS, startOfSlot } from "@/utils/time";
 
 export default defineComponent({
 	name: "ChargingPlanPreview",
@@ -156,13 +156,11 @@ export default defineComponent({
 		slots(): Slot[] {
 			const rates = this.convertDates(this.rates);
 			const plan = this.convertDates(this.plan);
-			const quarterHour = 15 * 60 * 1000;
-
 			const base = startOfSlot(this.startTime);
 
 			return Array.from({ length: 96 * 4 }, (_, i) => {
-				const start = new Date(base.getTime() + quarterHour * i);
-				const end = new Date(start.getTime() + quarterHour);
+				const start = new Date(base.getTime() + SLOT_MS * i);
+				const end = new Date(start.getTime() + SLOT_MS);
 				const charging = !!this.findSlotInRange(start, end, plan);
 				const warning =
 					charging &&
