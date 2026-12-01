@@ -342,38 +342,6 @@ func TestReserveLimitProtectsExplicitBatteryModes(t *testing.T) {
 	}
 }
 
-// TestEmergencyOverrideResetsEveryState checks that non-active status returns control to AUTO.
-func TestEmergencyOverrideResetsEveryState(t *testing.T) {
-	now := time.Unix(0, 0)
-	states := []controlState{
-		controlAutomatic,
-		controlIdle,
-		controlCharge,
-		controlDischarge,
-		controlDelay,
-	}
-
-	for _, state := range states {
-		m := &batteryControl{
-			state: state,
-		}
-		if !m.applyEmergencyOverride(1, now) {
-			t.Fatalf("expected emergency override for state %s", state)
-		}
-		if m.state != controlAutomatic {
-			t.Fatalf("expected state AUTO, got state=%s", m.state)
-		}
-	}
-
-	active := &batteryControl{state: controlDischarge}
-	if active.applyEmergencyOverride(2, now) {
-		t.Fatal("expected status 2 to allow the selected control mode")
-	}
-	if active.state != controlDischarge {
-		t.Fatalf("status 2 changed control state: state=%s", active.state)
-	}
-}
-
 // TestEmergencyOverrideControlsBatteryMode returns control to E3/DC when emergency backup is unavailable.
 func TestEmergencyOverrideControlsBatteryMode(t *testing.T) {
 	for _, tt := range []struct {

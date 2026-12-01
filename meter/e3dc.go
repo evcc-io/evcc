@@ -144,6 +144,7 @@ func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, controlConfig e3dc.Co
 		implement.Has(m, implement.Battery(m.conn.BatterySoc))
 		implement.Has(m, implement.BatteryController(m.getBatteryModes, m.setBatteryMode))
 		if err := m.conn.StartControl(controlConfig); err != nil {
+			m.conn.Close()
 			return nil, err
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -108,7 +109,13 @@ type batteryControl struct {
 	lastPowerMode e3dcPowerMode
 	lastPower     int32
 	lastPowerSent time.Time
+	modeResult    chan error
 }
+
+var modeRequestResults = struct {
+	sync.Mutex
+	requests map[*Connection]chan error
+}{requests: make(map[*Connection]chan error)}
 
 // SetBatteryMode queues a validated target mode; a newer request replaces an unprocessed one.
 func (m *Connection) SetBatteryMode(mode api.BatteryMode) error {
@@ -118,8 +125,14 @@ func (m *Connection) SetBatteryMode(mode api.BatteryMode) error {
 		return fmt.Errorf("invalid battery mode: %s", mode)
 	}
 
+	result := make(chan error, 1)
 	m.modeMu.Lock()
-	defer m.modeMu.Unlock()
+	modeRequestResults.Lock()
+	if previous := modeRequestResults.requests[m]; previous != nil {
+		previous <- errors.New("battery mode request superseded")
+	}
+	modeRequestResults.requests[m] = result
+	modeRequestResults.Unlock()
 
 	select {
 	case m.modeUpdates <- mode:
@@ -130,8 +143,9 @@ func (m *Connection) SetBatteryMode(mode api.BatteryMode) error {
 		}
 		m.modeUpdates <- mode
 	}
+	m.modeMu.Unlock()
 
-	return nil
+	return <-result
 }
 
 // StartControl reads fixed device limits and reserve once, validates SoC limits, then starts the control loop.
@@ -195,13 +209,15 @@ func (m *Connection) controlLoop(config ControlConfig, maxCharge, maxDischarge u
 	for {
 		control.applyPendingMode()
 
-		if err := control.controlCycle(time.Now()); err != nil {
+		err := control.controlCycle(time.Now())
+		control.finishModeRequest(err)
+		if err != nil {
 			logrus.WithError(err).Error("e3dc control cycle")
 		}
 
 		select {
 		case mode := <-m.modeUpdates:
-			control.mode = mode
+			control.applyModeUpdate(&mode)
 		case <-ticker.C:
 		}
 	}
@@ -231,11 +247,11 @@ func (m *batteryControl) controlCycle(now time.Time) error {
 	}
 
 	// Hand control back to E3/DC before applying evcc's reserve floor so emergency supply can use the reserve.
-	if m.applyEmergencyOverride(emergencyStatus, now) {
+	if emergencyStatus != 2 {
 		return m.sendAutomatic(now)
 	}
 
-	inputs, err := m.readControlInputs(readings[1:])
+	inputs, err := m.parseControlInputs(readings[1:])
 	if err != nil {
 		return err
 	}
@@ -249,18 +265,41 @@ func (m *batteryControl) controlCycle(now time.Time) error {
 
 // applyPendingMode drains queued updates and keeps the latest mode without waiting for a timer tick.
 func (m *batteryControl) applyPendingMode() {
+	m.applyModeUpdate(nil)
+}
+
+// applyModeUpdate records the latest queued mode and captures its result channel.
+func (m *batteryControl) applyModeUpdate(initial *api.BatteryMode) {
+	m.connection.modeMu.Lock()
+	defer m.connection.modeMu.Unlock()
+
+	if initial != nil {
+		m.mode = *initial
+	}
 	for {
 		select {
 		case mode := <-m.connection.modeUpdates:
 			m.mode = mode
 		default:
+			modeRequestResults.Lock()
+			m.modeResult = modeRequestResults.requests[m.connection]
+			delete(modeRequestResults.requests, m.connection)
+			modeRequestResults.Unlock()
 			return
 		}
 	}
 }
 
-// readControlInputs validates SoC and grid power returned by the RSCP control request.
-func (m *batteryControl) readControlInputs(readings []rscp.Message) (controlInputs, error) {
+// finishModeRequest delivers the result of the cycle that applied a requested mode.
+func (m *batteryControl) finishModeRequest(err error) {
+	if m.modeResult != nil {
+		m.modeResult <- err
+		m.modeResult = nil
+	}
+}
+
+// parseControlInputs validates SoC and grid power returned by the RSCP control request.
+func (m *batteryControl) parseControlInputs(readings []rscp.Message) (controlInputs, error) {
 	if len(readings) != 2 {
 		return controlInputs{}, fmt.Errorf("invalid e3dc control measurement count: %d", len(readings))
 	}
@@ -300,16 +339,6 @@ func (m *batteryControl) applyReserveLimit(inputs controlInputs, now time.Time) 
 // reserveReached reports whether SoC is at or within the safety margin above the reserve.
 func reserveReached(soc, minSoc float64) bool {
 	return soc <= minSoc+0.5
-}
-
-// applyEmergencyOverride returns control to the E3/DC unless emergency-power status is 2.
-func (m *batteryControl) applyEmergencyOverride(status uint8, now time.Time) bool {
-	if status == 2 {
-		return false
-	}
-
-	m.setControlState(controlAutomatic, now)
-	return true
 }
 
 // setControlState records and logs a state transition.
@@ -387,8 +416,8 @@ func (m *batteryControl) applyHoldChargeMode(inputs controlInputs, now time.Time
 	case controlDischarge:
 		// Grid power is positive for import and negative for export. Adjust the target
 		// in the opposite direction of the resulting grid flow.
-		m.wantedPower += math.Round(inputs.gridPower / 2)
-		if m.wantedPower <= m.config.MaxGridPower || -inputs.gridPower >= m.wantedPower {
+		m.wantedPower = min(m.wantedPower+math.Round(inputs.gridPower/2), m.dischargeLimit())
+		if m.wantedPower <= m.config.MaxGridPower {
 			m.wantedPower = 0
 			m.setControlState(controlIdle, now)
 		}
@@ -416,7 +445,7 @@ func (m *batteryControl) applyHoldChargeMode(inputs controlInputs, now time.Time
 	}
 
 	if m.state == controlDischarge {
-		power := powerValue(min(m.wantedPower, m.dischargeLimit()))
+		power := powerValue(m.wantedPower)
 		if power > 0 {
 			return m.sendPowerControl(e3dcPowerModeDischarge, power, now)
 		}

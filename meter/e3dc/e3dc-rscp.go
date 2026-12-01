@@ -1,6 +1,7 @@
 package e3dc
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -14,6 +15,8 @@ import (
 
 // Connection owns serialized RSCP access and queues battery-mode updates.
 type Connection struct {
+	ctx         context.Context
+	cancel      context.CancelFunc
 	requests    chan rscpRequest
 	modeUpdates chan api.BatteryMode
 	modeMu      sync.Mutex
@@ -42,19 +45,44 @@ func CreateConnection(cfg rscp.ClientConfig) (*Connection, error) {
 		return nil, err
 	}
 
+	ctx, cancel := context.WithCancel(context.Background())
 	conn := &Connection{
+		ctx:         ctx,
+		cancel:      cancel,
 		requests:    make(chan rscpRequest),
 		modeUpdates: make(chan api.BatteryMode, 1),
 	}
 
-	go conn.connectionLoop(client, cfg)
+	go conn.connectionLoop(ctx, client, cfg)
 
 	return conn, nil
 }
 
+// Stop cancels the connection and releases its RSCP client.
+func (m *Connection) Stop() {
+	m.cancel()
+}
+
 // connectionLoop owns the RSCP client, serializes requests, and reconnects after failures.
-func (m *Connection) connectionLoop(client *rscp.Client, cfg rscp.ClientConfig) {
-	for request := range m.requests {
+func (m *Connection) connectionLoop(ctx context.Context, client *rscp.Client, cfg rscp.ClientConfig) {
+	defer func() {
+		if client != nil {
+			client.Disconnect()
+		}
+	}()
+
+	for {
+		var request rscpRequest
+		select {
+		case <-ctx.Done():
+			return
+		case request = <-m.requests:
+			if ctx.Err() != nil {
+				request.response <- rscpResponse{err: ctx.Err()}
+				return
+			}
+		}
+
 		if client == nil {
 			var err error
 			client, err = rscp.NewClient(cfg)
@@ -67,6 +95,11 @@ func (m *Connection) connectionLoop(client *rscp.Client, cfg rscp.ClientConfig) 
 		response := sendRSCPRequest(client, request)
 		if response.err != nil {
 			client.Disconnect()
+			client = nil
+			if ctx.Err() != nil {
+				request.response <- rscpResponse{err: ctx.Err()}
+				return
+			}
 			client, response.err = rscp.NewClient(cfg)
 			if response.err == nil {
 				response = sendRSCPRequest(client, request)
@@ -90,23 +123,43 @@ func sendRSCPRequest(client *rscp.Client, request rscpRequest) rscpResponse {
 // retryMessage sends one RSCP message and waits for its response.
 func (m *Connection) retryMessage(msg rscp.Message) (*rscp.Message, error) {
 	response := make(chan rscpResponse, 1)
-	m.requests <- rscpRequest{
+	request := rscpRequest{
 		messages: []rscp.Message{msg},
 		response: response,
 	}
-	result := <-response
+	select {
+	case <-m.ctx.Done():
+		return nil, m.ctx.Err()
+	case m.requests <- request:
+	}
+	var result rscpResponse
+	select {
+	case <-m.ctx.Done():
+		return nil, m.ctx.Err()
+	case result = <-response:
+	}
 	return result.message, result.err
 }
 
 // retryMessages sends multiple RSCP messages as one request and waits for their responses.
 func (m *Connection) retryMessages(msgs []rscp.Message) ([]rscp.Message, error) {
 	response := make(chan rscpResponse, 1)
-	m.requests <- rscpRequest{
+	request := rscpRequest{
 		messages: msgs,
 		multiple: true,
 		response: response,
 	}
-	result := <-response
+	select {
+	case <-m.ctx.Done():
+		return nil, m.ctx.Err()
+	case m.requests <- request:
+	}
+	var result rscpResponse
+	select {
+	case <-m.ctx.Done():
+		return nil, m.ctx.Err()
+	case result = <-response:
+	}
 	return result.messages, result.err
 }
 
