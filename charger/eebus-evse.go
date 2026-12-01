@@ -101,7 +101,7 @@ func newEEBus(ctx context.Context, ski, ip string, coarseCurrent bool) (*EEBus, 
 	}
 
 	if err := c.connector.Wait(ctx); err != nil {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
 		return nil, err
 	}
 
