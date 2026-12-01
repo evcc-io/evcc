@@ -151,7 +151,7 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 	}
 
 	if err := c.Wait(ctx); err != nil {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
 		return nil, err
 	}
 

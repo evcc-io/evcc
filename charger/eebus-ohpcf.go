@@ -116,20 +116,20 @@ func NewEEBusOHPCF(ctx context.Context, embed *embed, ski, ip string, reboost ti
 	}
 
 	if err := c.connector.Wait(ctx); err != nil {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
 		return nil, err
 	}
 
 	// the compressor entity arrives with the use case data, not with the connection
 	if err := c.connector.WaitUseCase(ctx); err != nil {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
 		return nil, err
 	}
 
 	// a device without OHPCF never announces a compressor and would error on
 	// every cycle instead of failing here (#33461)
 	if _, ok := c.connectedCompressor(); !ok {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
 		return nil, fmt.Errorf("missing use case: %s", model.UseCaseNameTypeOptimizationOfSelfConsumptionByHeatPumpCompressorFlexibility)
 	}
 

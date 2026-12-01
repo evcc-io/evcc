@@ -137,13 +137,13 @@ func NewEEBus(ctx context.Context, ski, ip string, usage *templates.Usage, dimPo
 	}
 
 	if err := c.connector.Wait(ctx); err != nil {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
 		return nil, err
 	}
 
 	// the remote entities arrive with the use case data, not with the connection
 	if err := c.connector.WaitUseCase(ctx); err != nil {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
 		return nil, err
 	}
 
