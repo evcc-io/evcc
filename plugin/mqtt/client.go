@@ -187,7 +187,7 @@ func Connect(ctx context.Context, cfg autopaho.ClientConfig, timeout time.Durati
 		go func() { _ = cm.Disconnect(context.Background()) }()
 
 		// a 3.1.1-only broker answers with a CONNACK lacking MQTT 5 properties, or just hangs up
-		if errors.Is(err, io.EOF) {
+		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 			err = fmt.Errorf("%w: broker closed the connection, it may not support MQTT 5", err)
 		}
 
