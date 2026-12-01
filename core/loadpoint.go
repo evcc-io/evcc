@@ -2706,7 +2706,7 @@ NO_DIM:
 	// the optimizer schedules the plan itself, the planner only backstops it.
 	// A stalled optimizer has no suggestion and releases the planner again.
 	suggestion := lp.activeSuggestion()
-	lateChargingHold := suggestion != nil && lp.lateChargingHold()
+	lateChargingHold := lp.lateChargingHold()
 	if suggestion != nil {
 		plannerActive = lp.planDeadlineCritical() || !lateChargingHold && lp.optimizerPlanGap()
 	}
@@ -2765,7 +2765,7 @@ NO_DIM:
 		err = lp.fastCharging()
 
 	case mode == api.ModeSmart:
-		// surplus must not use up what late charging is to charge right before the plan time
+		// surplus and cheap slots must not use up what late charging is to charge right before the plan time
 		if lateChargingHold {
 			lp.log.DEBUG.Println("late charging: holding back until the plan requires it")
 			err = lp.disableUnlessClimater()

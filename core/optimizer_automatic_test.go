@@ -1014,16 +1014,7 @@ func TestOptimizerLateChargingHold(t *testing.T) {
 		t.Log(tc)
 
 		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
-		// an offline vehicle plans by energy
-		v := api.NewMockVehicle(ctrl)
-		v.EXPECT().Capacity().Return(50.0).AnyTimes()
-		v.EXPECT().Phases().Return(0).AnyTimes()
-		v.EXPECT().Features().Return([]api.Feature{api.Offline}).AnyTimes()
-		v.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
-		v.EXPECT().GetTitle().Return("").AnyTimes()
-		v.EXPECT().Icon().Return("").AnyTimes()
-		v.EXPECT().Identifiers().Return(nil).AnyTimes()
-		lp.vehicle = v
+		lp.vehicle = offlineVehicle(ctrl)
 		lp.clock.(*clock.Mock).Add(time.Hour)
 		lp.pvTimer = elapsed
 		lp.planEnergy = 5
@@ -1033,6 +1024,46 @@ func TestOptimizerLateChargingHold(t *testing.T) {
 
 		tc.expect(charger)
 		lp.Update(2000, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+		ctrl.Finish()
+	}
+}
+
+// offlineVehicle returns a vehicle without soc, which plans by energy
+func offlineVehicle(ctrl *gomock.Controller) api.Vehicle {
+	v := api.NewMockVehicle(ctrl)
+	v.EXPECT().Capacity().Return(50.0).AnyTimes()
+	v.EXPECT().Phases().Return(0).AnyTimes()
+	v.EXPECT().Features().Return([]api.Feature{api.Offline}).AnyTimes()
+	v.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+	v.EXPECT().GetTitle().Return("").AnyTimes()
+	v.EXPECT().Icon().Return("").AnyTimes()
+	v.EXPECT().Identifiers().Return(nil).AnyTimes()
+	return v
+}
+
+// TestLateChargingHoldPlanner covers the hold without optimizer: surplus must not charge into the window
+func TestLateChargingHoldPlanner(t *testing.T) {
+	tc := []struct {
+		precondition time.Duration
+		expect       func(h *api.MockCharger)
+	}{
+		{2 * time.Hour, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		{0, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+	}
+
+	for _, tc := range tc {
+		t.Log(tc)
+
+		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, false)
+		lp.vehicle = offlineVehicle(ctrl)
+		lp.clock.(*clock.Mock).Add(time.Hour)
+		lp.planEnergy = 5
+		lp.planTime = lp.clock.Now().Add(4 * time.Hour)
+		lp.planStrategy = api.PlanStrategy{Precondition: tc.precondition}
+
+		tc.expect(charger)
+		lp.Update(-5000, 0, nil, nil, false, false, 0, nil, nil, nil)
 
 		ctrl.Finish()
 	}
