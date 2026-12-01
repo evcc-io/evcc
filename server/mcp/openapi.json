@@ -1779,6 +1779,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid year or month"
           }
         }
       }

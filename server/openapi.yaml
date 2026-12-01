@@ -1078,6 +1078,8 @@ paths:
                 description: Download csv-file
                 type: string
                 format: binary
+        "400":
+          description: Invalid year or month
   /config/currency:
     put:
       operationId: setCurrency
