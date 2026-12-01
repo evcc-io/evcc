@@ -59,9 +59,8 @@ const (
 
 	maxSessionEnergy = 1e3 // kWh, above this a charge rater reading is treated as garbage
 
-	// chargePowerGrace is how many consecutive failed power readings are tolerated before a loadpoint
-	// goes dark. A single blip must not flicker the display; a power outage must not leave yesterday's
-	// wattage standing. At the usual 30 s interval this is 90 s.
+	// chargePowerGrace is the number of consecutive failed power readings tolerated before a loadpoint
+	// goes dark, 90 s at the usual 30 s interval.
 	chargePowerGrace = 3
 
 	chargerSwitchDuration = 60 * time.Second // allow out of sync during this timespan
@@ -2161,14 +2160,8 @@ func (lp *Loadpoint) pvEnableScalePhases(phases int) bool {
 	return err == nil
 }
 
-// chargePowerFailed records a failed power reading and returns the number of consecutive failures
-// plus whether this tick is the one that turns the loadpoint dark.
-//
-// The retained MQTT value is the reason this exists: an error used to leave both lp.chargePower and the
-// published topic untouched, so a consumer kept showing the last wattage for as long as the outage lasted
-// (measured 2026-11-01: a Stiebel radiator stood at 1807 W for 3,5 h while its plug had no power at all).
-// The value is kept and only its status changes: a timed out signal keeps its last value and the
-// consumer decides, the way AUTOSAR separates value and status.
+// chargePowerFailed records a failed power reading and returns the number of consecutive failures and
+// whether this tick is the one that turns the loadpoint dark.
 func (lp *Loadpoint) chargePowerFailed() (fails int, dark bool) {
 	lp.Lock()
 	lp.chargePowerOff++
@@ -2225,8 +2218,7 @@ func (lp *Loadpoint) UpdateChargePowerAndCurrents() float64 {
 		case fails < chargePowerGrace:
 			lp.log.ERROR.Printf("charge power: %v", err)
 		case fails%10 == 0:
-			// a heartbeat while it stays dark, not a line every tick: a 3,5 h outage would otherwise
-			// write 400 identical errors and bury the one line that mattered
+			// a heartbeat while it stays dark, so a long outage does not bury the line that mattered
 			lp.log.ERROR.Printf("charge power: still dark after %d ticks: %v", fails, err)
 		}
 	}
