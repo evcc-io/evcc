@@ -910,31 +910,31 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 		limit, prev := float64(bat.SMax), planSlot(now, ts)
 		for _, g := range goals {
 			goal := socToWh(vehicle.Capacity(), float64(g.Soc))
-			if goal > limit {
-				// without a plan time in the horizon to lift the limit at, the goal stays capped
-				if !g.Time.After(ts) || prev < 0 || prev >= minLen {
-					goal = limit
-				} else {
-					setPlanCap(bat, minLen, prev, limit)
-				}
+			later := g.Time.After(ts)
+
+			switch {
+			case goal <= limit:
+			case later && prev >= 0 && prev < minLen:
+				setPlanCap(bat, minLen, prev, limit)
+			default:
+				// no plan time in the horizon to lift the limit at
+				goal = limit
 			}
 			place(goal, g.Time)
 
-			if g.Time.After(ts) {
+			if later {
 				limit, prev = max(limit, goal), planSlot(now, g.Time)
 			}
 		}
 	}
 }
 
-// setPlanCap caps the state (Wh) at slot, keeping a lower cap already set there
+// setPlanCap caps the state (Wh) at slot
 func setPlanCap(bat *optimizer.BatteryConfig, minLen, slot int, limit float64) {
 	if bat.SCap == nil {
 		bat.SCap = make([]float32, minLen)
 	}
-	if c := bat.SCap[slot]; c == 0 || float32(limit) < c {
-		bat.SCap[slot] = float32(limit)
-	}
+	bat.SCap[slot] = float32(limit)
 }
 
 // planCapSlot returns the last slot that ends at or before start, the horizon's last slot for a
@@ -948,7 +948,7 @@ func planCapSlot(now, start time.Time, minLen int) int {
 }
 
 // planGoalsInHorizon returns the vehicle plan goals within the horizon for display. Unlike the
-// goals passed to the optimizer they are never capped at the limit, which later plans lift.
+// goals passed to the optimizer they are not capped at the limit, which later plans lift.
 func planGoalsInHorizon(lp loadpoint.API, minLen int) []loadpoint.PlanGoal {
 	now := time.Now()
 	return lo.Filter(lp.GetSocPlanGoals(), func(g loadpoint.PlanGoal, _ int) bool {
