@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"testing"
+	"time"
 
 	ucapi "github.com/enbility/eebus-go/usecases/api"
 	"github.com/enbility/eebus-go/usecases/mocks"
@@ -83,15 +84,16 @@ func TestInvalidFailsafeLimit(t *testing.T) {
 }
 
 func TestApproveDeviceConfigurations(t *testing.T) {
-	pending := map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration{1: {{
-		KeyName: model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum,
-	}}}
+	pending := map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration{1: failsafeDurationWrite(3 * time.Hour)}
 
 	approve := func(t *testing.T, c *EEBus, expected bool) {
 		t.Helper()
 		var calls []bool
 		c.approveDeviceConfigurations(pending, func(_ model.MsgCounterType, approve bool, _ string) {
 			calls = append(calls, approve)
+		}, func(time.Duration, bool) error {
+			t.Fatal("failsafe duration must not be set")
+			return nil
 		})
 		assert.Equal(t, []bool{expected}, calls)
 	}
