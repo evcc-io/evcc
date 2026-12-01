@@ -1,7 +1,6 @@
 import { describe, expect, test, afterEach } from "vite-plus/test";
 import {
   addDays,
-  addHours,
   dayKey,
   daysInMonth,
   fromParts,
@@ -11,6 +10,7 @@ import {
   setTimeZone,
   startOfDay,
   startOfHour,
+  startOfSlot,
   timeKey,
   timeZone,
   dateParts,
@@ -29,7 +29,6 @@ describe("dateParts", () => {
       hour: 0,
       minute: 5,
       second: 30,
-      weekday: 3,
     });
     expect(dateParts(instant, "America/Los_Angeles")).toMatchObject({ day: 10, hour: 11 });
     expect(dateParts(instant, "Pacific/Auckland")).toMatchObject({ day: 11, hour: 7 });
@@ -51,7 +50,6 @@ describe("dateParts", () => {
       hour: instant.getHours(),
       minute: instant.getMinutes(),
       second: instant.getSeconds(),
-      weekday: instant.getDay(),
     });
   });
 
@@ -147,7 +145,7 @@ describe("day math", () => {
     setTimeZone("Asia/Kathmandu");
     const instant = new Date("2026-03-10T18:20:30Z"); // 00:05:30
     expect(startOfHour(instant).toISOString()).toBe("2026-03-10T18:15:00.000Z");
-    expect(addHours(instant, 5).toISOString()).toBe("2026-03-10T23:20:30.000Z");
+    expect(startOfSlot(instant).toISOString()).toBe("2026-03-10T18:15:00.000Z");
     expect(fromKeys("2026-03-11", "07:30").toISOString()).toBe("2026-03-11T01:45:00.000Z");
     expect(fromKeys("2026-03-11").toISOString()).toBe("2026-03-10T18:15:00.000Z");
   });

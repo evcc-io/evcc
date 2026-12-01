@@ -23,7 +23,7 @@ export function timeZone(): string | undefined {
   return state.timeZone;
 }
 
-/** Wall clock fields like the Date getters: month 0..11, weekday 0 = Sunday. */
+/** Wall clock fields like the Date getters: month 0..11. */
 export interface DateParts {
   year: number;
   month: number;
@@ -31,10 +31,11 @@ export interface DateParts {
   hour: number;
   minute: number;
   second: number;
-  weekday: number;
 }
 
-export const DAY_MS = 24 * 60 * 60 * 1000;
+export const HOUR_MS = 60 * 60 * 1000;
+export const DAY_MS = 24 * HOUR_MS;
+export const SLOT_MS = 15 * 60 * 1000;
 
 export function dateParts(date: Date | number, tz = state.timeZone): DateParts {
   const d = new Date(date);
@@ -47,7 +48,6 @@ export function dateParts(date: Date | number, tz = state.timeZone): DateParts {
     hour: d.getHours(),
     minute: d.getMinutes(),
     second: d.getSeconds(),
-    weekday: d.getDay(),
   };
 }
 
@@ -81,17 +81,17 @@ export function startOfDay(date: Date | number, tz = state.timeZone): Date {
   return fromParts(year, month, day, 0, 0, 0, tz);
 }
 
+/** Start of the 15 minute slot. The same in every time zone, utc offsets are multiples of it. */
+export function startOfSlot(date: Date | number): Date {
+  const ts = new Date(date).getTime();
+  return new Date(ts - (ts % SLOT_MS));
+}
+
 /** Start of the wall clock hour. Not rebuilt from its fields, so the repeated hour keeps its pass. */
 export function startOfHour(date: Date | number, tz = state.timeZone): Date {
   const ts = new Date(date).getTime();
   const { minute, second } = dateParts(ts, tz);
   return new Date(ts - (ts % 1000) - (minute * 60 + second) * 1000);
-}
-
-/** Same wall clock minute the given number of hours later. */
-export function addHours(date: Date | number, hours: number, tz = state.timeZone): Date {
-  const { year, month, day, hour, minute, second } = dateParts(date, tz);
-  return fromParts(year, month, day, hour + hours, minute, second, tz);
 }
 
 /** Same wall clock time the given number of days later. */
@@ -148,8 +148,6 @@ export function timeKey(date: Date | number, tz = state.timeZone): string {
 // The only code that knows how a time zone works, everything above builds on it.
 // Kept until all supported browsers have Temporal, each function names its replacement.
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
 const formats = new Map<string, Intl.DateTimeFormat>();
 
 // stays for isTimeZone, the rest of it goes with partsIn
@@ -161,7 +159,6 @@ function format(tz: string): Intl.DateTimeFormat {
       timeZone: tz,
       // not hourCycle, older Safari ignores it and reports 12 hour values
       hour12: false,
-      weekday: "short",
       year: "numeric",
       month: "numeric",
       day: "numeric",
@@ -175,14 +172,11 @@ function format(tz: string): Intl.DateTimeFormat {
 }
 
 // Temporal: the fields of Temporal.Instant.fromEpochMilliseconds(ts).toZonedDateTimeISO(tz),
-// with month - 1 and dayOfWeek % 7
+// with month - 1
 function partsIn(ts: number, tz: string): DateParts {
-  const res = { year: 0, month: 0, day: 0, hour: 0, minute: 0, second: 0, weekday: 0 };
+  const res = { year: 0, month: 0, day: 0, hour: 0, minute: 0, second: 0 };
   for (const { type, value } of format(tz).formatToParts(ts)) {
     switch (type) {
-      case "weekday":
-        res.weekday = WEEKDAYS.indexOf(value);
-        break;
       case "month":
         res.month = Number(value) - 1;
         break;
