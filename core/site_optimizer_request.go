@@ -776,14 +776,14 @@ func coarseSlotsAfter(hosted bool) (time.Duration, error) {
 }
 
 // coarsenHorizon merges the quarter hour slots beyond after into clock hours. Quarter slots bridge
-// to the first full hour, and a plan goal ends its slot so the departure keeps its time. Energies
+// to the first full hour, and a plan goal or cap ends its slot so it keeps its time. Energies
 // are summed, prices averaged by duration.
 func coarsenHorizon(req *optimizer.OptimizationInput, details *requestDetails, after time.Duration) {
 	dt, ts := req.TimeSeries.Dt, details.Timestamps
 
 	goalEnds := func(i int) bool {
 		return slices.ContainsFunc(req.Batteries, func(b optimizer.BatteryConfig) bool {
-			return i < len(b.SGoal) && b.SGoal[i] != 0
+			return (i < len(b.SGoal) && b.SGoal[i] != 0) || (i < len(b.SCap) && b.SCap[i] != 0)
 		})
 	}
 
@@ -810,6 +810,13 @@ func coarsenHorizon(req *optimizer.OptimizationInput, details *requestDetails, a
 		}
 		return lo.Map(starts, func(s, g int) float32 { return lo.Sum(v[s:ends[g]]) })
 	}
+	// a goal or cap ends its group, so it sits in the group's last slot
+	last := func(v []float32) []float32 {
+		if v == nil {
+			return nil
+		}
+		return lo.Map(starts, func(_, g int) float32 { return v[ends[g]-1] })
+	}
 	mean := func(v []float32) []float32 {
 		return lo.Map(starts, func(s, g int) float32 {
 			var weighted float32
@@ -828,10 +835,8 @@ func coarsenHorizon(req *optimizer.OptimizationInput, details *requestDetails, a
 	for i := range req.Batteries {
 		b := &req.Batteries[i]
 		b.PDemand = sum(b.PDemand)
-		if b.SGoal != nil {
-			// a goal ends its group, so it sits in the group's last slot
-			b.SGoal = lo.Map(starts, func(s, g int) float32 { return b.SGoal[ends[g]-1] })
-		}
+		b.SGoal = last(b.SGoal)
+		b.SCap = last(b.SCap)
 	}
 	for i := range details.DemandDetails {
 		details.DemandDetails[i].Values = sum(details.DemandDetails[i].Values)
