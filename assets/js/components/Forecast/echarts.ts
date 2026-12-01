@@ -310,7 +310,7 @@ export function forecastXAxes(
         ...xAxisLabelStyle(),
         hideOverlap: false,
         // a day may start after midnight
-        customValues: [...hours, ...days],
+        customValues: [...new Set([...hours, ...days])],
         formatter: (value: number) => {
           const date = new Date(value);
           const label = hourShort(date);
@@ -329,7 +329,7 @@ export function forecastXAxes(
       axisLabel: { show: false },
       axisLine: { show: false },
       // split lines follow the ticks. The range edges are the min and max line that stay hidden
-      axisTick: { show: false, customValues: [start, ...days, end] },
+      axisTick: { show: false, customValues: [...new Set([start, ...days, end])] },
       splitLine: {
         show: true,
         showMinLine: false,
