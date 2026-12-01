@@ -19,6 +19,7 @@ requirements:
       Modbus TCP must be enabled in the configuration app with installer rights. Curtailment uses the plant registers (device ID 247).
       Export limitation writes the maximum export at the grid connection point (register 40038) as the requested percentage of the nominal AC power. A grid sensor or gateway is required.
       A permanent export limit in register 40038 (e.g. zero export or a limit required by the grid operator) is overwritten. Without curtailment, the nominal AC power is written.
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
