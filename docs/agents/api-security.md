@@ -19,27 +19,40 @@ Browser requests from foreign origins are rejected, independent of auth:
 
 - The API sends no CORS headers and routes do not answer `OPTIONS`, so other
   sites cannot read responses or pass a preflight.
-- Non-GET requests get a 403 unless `Sec-Fetch-Site` is `same-origin` or the
-  `Origin` host equals the `Host` header.
-- The websocket handshake is rejected unless the `Origin` host equals the
-  `Host` header.
+- Non-GET requests get a 403 unless `Sec-Fetch-Site` is `same-origin`. Without
+  `Sec-Fetch-Site` (plain HTTP), the `Origin` must pass the host check below.
+- The websocket handshake is rejected unless the `Origin` passes the host check.
+  Chrome sends no `Sec-Fetch-Site` on websocket handshakes, so it cannot be used
+  there.
+- Host check: the `Origin` hostname equals the hostname of `Host` or of the
+  first `X-Forwarded-Host` entry. Ports are ignored.
 - Requests without an `Origin` header (integrations, scripts) pass.
+
+The host check is relaxed on purpose, so reverse proxies work without config:
+
+- Ignoring ports covers proxies that drop the port from `Host` (nginx `$host`,
+  Nginx Proxy Manager). Trade-off: pages from the same hostname on another port
+  are trusted.
+- `X-Forwarded-Host` covers proxies that replace `Host` with the upstream
+  address (Apache without `ProxyPreserveHost`). Web pages cannot set this header
+  on a websocket handshake or on a write without a preflight, and non-browser
+  clients skip the check anyway, so it adds no attack path.
 
 ### Reverse proxies
 
-A reverse proxy must forward the original `Host` header including the port. If
-it replaces it with the upstream address, the websocket fails and the UI shows
-as offline. Over plain HTTP, writes fail as well. The log then contains
-`request Origin "…" is not authorized for Host "…"` for the websocket and
-`cross-origin request detected…` for writes.
+A reverse proxy must forward either the original `Host` or `X-Forwarded-Host`.
+Home Assistant Ingress forwards both unchanged, so the proxy in front of Home
+Assistant decides. If neither header carries the public hostname, the websocket
+fails and the UI shows as offline. Over plain HTTP, writes fail as well. The log
+then contains `request Origin "…" is not authorized for Host "…"` for the
+websocket and `cross-origin request detected…` for writes.
 
-| Proxy   | Setting                                               |
-| ------- | ----------------------------------------------------- |
-| nginx   | `proxy_set_header Host $host;` on port 80 or 443      |
-| nginx   | `proxy_set_header Host $host:$server_port;` otherwise |
-| Apache  | `ProxyPreserveHost On`                                |
-| Caddy   | none, `reverse_proxy` keeps `Host` by default         |
-| Traefik | none, `Host` is kept by default                       |
+| Proxy   | Setting                                       |
+| ------- | --------------------------------------------- |
+| nginx   | `proxy_set_header Host $host;`, port optional |
+| Apache  | none, `X-Forwarded-Host` is set by default    |
+| Caddy   | none, `reverse_proxy` keeps `Host` by default |
+| Traefik | none, `Host` is kept by default               |
 
 ## Auth Modes
 
