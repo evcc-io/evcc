@@ -555,8 +555,7 @@ func (c *EEBus) UnregisterDevice(ski string, device Device) {
 	}
 }
 
-// ReleaseDevice removes the device after a failed setup but keeps the ski trusted. Revoking
-// trust makes evcc abort the remote's reconnects, after which the remote may drop its trust in evcc.
+// ReleaseDevice removes the device but keeps the ski trusted, so a failed setup does not break the remote's pairing
 func (c *EEBus) ReleaseDevice(ski string, device Device) {
 	ski = shiputil.NormalizeSKI(ski)
 	c.log.TRACE.Printf("releasing ski: %s", ski)
