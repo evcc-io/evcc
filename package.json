@@ -82,7 +82,7 @@
     "license-compliance": "^4.0.0",
     "rollup-plugin-visualizer": "^7.1.1",
     "storybook": "^10.6.0",
-    "terser": "^5.51.2",
+    "terser": "^5.51.4",
     "ts-json-schema-generator": "^2.10.0",
     "tsx": "^4.23.13",
     "typescript": "^6.0.3",
