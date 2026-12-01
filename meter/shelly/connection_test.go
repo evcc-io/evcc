@@ -2,6 +2,7 @@ package shelly
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -143,4 +144,83 @@ func TestReversedSwitchConnection(t *testing.T) {
 	ret, err := conn.ReturnEnergy()
 	require.NoError(t, err)
 	assert.Equal(t, 4.0, ret)
+}
+
+// addOnServer emulates a Pro device with switch add-on, answering by component id
+func addOnServer(t *testing.T, meter, status string, switched *int) *httptest.Server {
+	t.Helper()
+
+	methods := []string{"Shelly.GetStatus", "ProOutputAddon.GetPeripherals", "Switch.GetStatus", "Switch.Set"}
+	for _, m := range []string{".GetStatus", ".GetConfig", "Data.GetStatus"} {
+		methods = append(methods, meter+m)
+	}
+
+	var components map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal([]byte(status), &components))
+
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req Gen2SetRpcPost
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		w.Header().Set("Content-Type", "application/json")
+
+		switch r.URL.Path {
+		case "/shelly":
+			json.NewEncoder(w).Encode(map[string]any{"gen": 2, "model": "SPEM-002CEBEU50"})
+		case "/rpc/Shelly.ListMethods":
+			json.NewEncoder(w).Encode(Gen2Methods{Methods: methods})
+		case "/rpc/Shelly.GetStatus":
+			w.Write([]byte(status))
+		case "/rpc/ProOutputAddon.GetPeripherals":
+			w.Write([]byte(`{"digital_out":{"switch:100":{}}}`))
+		case "/rpc/Switch.Set":
+			*switched = req.Id
+			w.Write([]byte(`{"was_on":false}`))
+		default:
+			comp := strings.ToLower(strings.SplitN(strings.TrimPrefix(r.URL.Path, "/rpc/"), ".", 2)[0])
+			res, ok := components[fmt.Sprintf("%s:%d", comp, req.Id)]
+			if !ok {
+				http.Error(w, fmt.Sprintf(`{"code":-105,"message":"Argument 'id', value %d not found!"}`, req.Id), http.StatusInternalServerError)
+				return
+			}
+			w.Write(res)
+		}
+	}))
+}
+
+func TestAddOnSwitch(t *testing.T) {
+	// Pro EM-50: own relay switch:0, add-on relay switch:100, meters em1:0/1
+	proEM := `{"em1:0":{"id":0,"act_power":1500},"em1:1":{"id":1,"act_power":20},"em1data:0":{"id":0,"total_act_energy":1000},"em1data:1":{"id":1,"total_act_energy":2000},"switch:0":{"id":0,"output":false},"switch:100":{"id":100,"output":true}}`
+	// Pro 3EM: add-on relay switch:100 only
+	pro3EM := `{"em:0":{"id":0,"total_act_power":3000},"emdata:0":{"id":0,"total_act":4000},"switch:100":{"id":100,"output":true}}`
+
+	for _, tc := range []struct {
+		name    string
+		meter   string
+		status  string
+		channel int
+		switch_ int
+		power   float64
+	}{
+		{"pro em own relay", "EM1", proEM, 0, 0, 1500},
+		{"pro em second meter", "EM1", proEM, 1, 100, 20},
+		{"pro em add-on relay", "EM1", proEM, 100, 100, 1500},
+		{"pro 3em add-on relay", "EM", pro3EM, 0, 100, 3000},
+		{"pro 3em add-on channel", "EM", pro3EM, 100, 100, 3000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			switched := -1
+			srv := addOnServer(t, tc.meter, tc.status, &switched)
+			defer srv.Close()
+
+			conn, err := NewConnection(srv.URL, "", "", tc.channel, time.Second)
+			require.NoError(t, err)
+
+			power, err := conn.CurrentPower()
+			require.NoError(t, err)
+			assert.Equal(t, tc.power, power)
+
+			require.NoError(t, conn.Enable(true))
+			assert.Equal(t, tc.switch_, switched)
+		})
+	}
 }

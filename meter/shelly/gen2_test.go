@@ -49,38 +49,20 @@ func TestUnmarshalGen2StatusResponse(t *testing.T) {
 
 	{
 		// ProOutputAddon.GetPeripherals Endpoint
-		var res Gen2ProAddOnGetPeripherals
-		channel := 0
-
-		// Test with a valid switch ID
-		jsonstr := `{"digital_out":{"switch:100":{}}}`
-		require.NoError(t, json.Unmarshal([]byte(jsonstr), &res))
-		assert.NotEmpty(t, res.DigitalOut)
-		assert.Equal(t, 100, parseAddOnSwitchID(channel, res))
-
-		// Test with no AddOn installed
-		res = Gen2ProAddOnGetPeripherals{}
-		jsonstr = `{"code":404,"message":"No handler for ProOutputAddon.GetPeripherals"}`
-		require.NoError(t, json.Unmarshal([]byte(jsonstr), &res))
-		assert.Equal(t, 0, parseAddOnSwitchID(channel, res))
-
-		// Test for empty digital_out map in AddOn response
-		res = Gen2ProAddOnGetPeripherals{}
-		jsonstr = `{"digital_out":{}}`
-		require.NoError(t, json.Unmarshal([]byte(jsonstr), &res))
-		assert.Equal(t, 0, parseAddOnSwitchID(channel, res))
-
-		// Test with multiple AddOns installed (only the first ID will be returned)
-		res = Gen2ProAddOnGetPeripherals{}
-		jsonstr = `{"digital_out":{"switch:100":{},"switch:101":{}}}`
-		require.NoError(t, json.Unmarshal([]byte(jsonstr), &res))
-		assert.Equal(t, 100, parseAddOnSwitchID(channel, res))
-
-		// Test for switch key <> 100
-		res = Gen2ProAddOnGetPeripherals{}
-		jsonstr = `{"digital_out":{"switch:abc":{}}}`
-		require.NoError(t, json.Unmarshal([]byte(jsonstr), &res))
-		assert.Equal(t, 0, parseAddOnSwitchID(channel, res))
+		for _, tc := range []struct {
+			json string
+			ok   bool
+		}{
+			{`{"digital_out":{"switch:100":{}}}`, true},
+			{`{"digital_out":{"switch:100":{},"switch:101":{}}}`, true},
+			{`{"code":404,"message":"No handler for ProOutputAddon.GetPeripherals"}`, false},
+			{`{"digital_out":{}}`, false},
+			{`{"digital_out":{"switch:abc":{}}}`, false},
+		} {
+			var res Gen2ProAddOnGetPeripherals
+			require.NoError(t, json.Unmarshal([]byte(tc.json), &res))
+			assert.Equal(t, tc.ok, hasAddOnSwitch(res), tc.json)
+		}
 	}
 }
 
