@@ -446,6 +446,32 @@ func TestCoarsenHorizon(t *testing.T) {
 	assert.InDelta(t, float32(4*47), lo.Sum(short.TimeSeries.Gt), 0.1)
 }
 
+func TestCoarsenHorizonCap(t *testing.T) {
+	now := time.Date(2025, 1, 1, 7, 23, 0, 0, time.Local)
+	minLen := 1 + 4*60
+	dt := timeSteps(minLen, now)
+
+	zero := make([]float32, minLen)
+	sCap := make([]float32, minLen)
+	sCap[201] = 4000 // slot 09:30-09:45 on Jan 3rd, the last before the late charging window
+	req := optimizer.OptimizationInput{
+		TimeSeries: optimizer.TimeSeries{Dt: dt, Gt: zero, Ft: zero, PN: zero, PE: zero},
+		Batteries:  []optimizer.BatteryConfig{{SCap: sCap}},
+	}
+	details := requestDetails{Timestamps: asTimestamps(dt, now)}
+
+	coarsenHorizon(&req, &details, defaultCoarseSlotsAfter)
+	res := req.TimeSeries
+
+	// the optimizer rejects series of differing length
+	require.Len(t, req.Batteries[0].SCap, len(res.Dt))
+	assert.Equal(t, []int{3600, 2700, 900, 3600}, res.Dt[195:199], "cap at 09:45 ends its hour early")
+	assert.Equal(t, float32(4000), req.Batteries[0].SCap[196])
+	assert.Equal(t, 1, lo.CountBy(req.Batteries[0].SCap, func(v float32) bool { return v != 0 }))
+	schedule := optimizerSchedule{timestamps: details.Timestamps, dt: res.Dt}
+	assert.Equal(t, time.Date(2025, 1, 3, 9, 45, 0, 0, time.Local), schedule.end(196))
+}
+
 func TestCoarseSlotsAfter(t *testing.T) {
 	for _, tc := range []struct {
 		env     string
