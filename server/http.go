@@ -194,7 +194,10 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 	return srv
 }
 
-// trustedOrigin matches the Origin against Host or X-Forwarded-Host. The port is ignored if the header has none, as behind port-stripping proxies.
+var defaultPort = map[string]string{"http": "80", "https": "443"}
+
+// trustedOrigin matches the Origin against Host or X-Forwarded-Host. The port is ignored
+// if the header has none, as behind port-stripping proxies.
 // Web pages cannot set X-Forwarded-Host, and requests without Origin are not from browsers.
 func trustedOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
@@ -210,12 +213,11 @@ func trustedOrigin(r *http.Request) bool {
 	forwarded, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
 	for _, host := range []string{r.Host, strings.TrimSpace(forwarded)} {
 		h := &url.URL{Host: host}
-		port := h.Port()
-		// Origin omits the default port, proxies may not (nginx $host:$server_port)
-		if u.Port() == "" && port == map[string]string{"http": "80", "https": "443"}[u.Scheme] {
-			port = ""
+		if !strings.EqualFold(u.Hostname(), h.Hostname()) {
+			continue
 		}
-		if strings.EqualFold(u.Host, h.Host) || (port == "" && strings.EqualFold(u.Hostname(), h.Hostname())) {
+		// Origin omits the default port, proxies may not (nginx $host:$server_port)
+		if port := h.Port(); port == "" || port == u.Port() || u.Port() == "" && port == defaultPort[u.Scheme] {
 			return true
 		}
 	}
