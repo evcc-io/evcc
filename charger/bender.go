@@ -260,9 +260,8 @@ func (wb *BenderCC) supportsPhaseSwitchingMennekes() bool {
 		return false
 	}
 
-	// dynamic or only without EV
-	mode := binary.BigEndian.Uint16(b)
-	return mode == 2 || mode == 3
+	// mode 3 only switches without EV, which the loadpoint cannot track while charging
+	return binary.BigEndian.Uint16(b) == 2
 }
 
 // heartbeat ensures that SEMP device control updates are sent about once per minute
