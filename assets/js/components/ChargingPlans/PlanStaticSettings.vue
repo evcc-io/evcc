@@ -157,6 +157,7 @@ import formatter from "@/mixins/formatter";
 import { energyOptions } from "@/utils/energyOptions.ts";
 import { defineComponent } from "vue";
 import settings from "@/settings";
+import { addDays, fromParts, fromKeys, startOfDay, dateParts } from "@/utils/time";
 
 const DEFAULT_TARGET_TIME = "7:00";
 
@@ -186,7 +187,7 @@ export default defineComponent({
 	},
 	computed: {
 		selectedDate() {
-			return new Date(`${this.selectedDay}T${this.selectedTime || "00:00"}`);
+			return fromKeys(this.selectedDay || "", this.selectedTime || "00:00");
 		},
 		socOptions() {
 			// a list of entries from 5 to 100 with a step of 5
@@ -299,31 +300,25 @@ export default defineComponent({
 		},
 		dayOptions() {
 			const options = [];
-			const date = new Date();
+			const today = startOfDay(new Date());
 			const labels = [
 				this.$t("main.targetCharge.today"),
 				this.$t("main.targetCharge.tomorrow"),
 			];
 			for (let i = 0; i < 7; i++) {
-				const dayNumber = date.toLocaleDateString(this.$i18n?.locale, {
-					day: "numeric",
-					month: "short",
-				});
-				const dayName =
-					labels[i] || date.toLocaleDateString(this.$i18n?.locale, { weekday: "short" });
+				const date = addDays(today, i);
+				const dayName = labels[i] || this.weekdayShort(date);
 				options.push({
 					value: this.fmtDayString(date),
-					name: `${dayNumber} (${dayName})`,
+					name: `${this.fmtDayMonthShort(date)} (${dayName})`,
 				});
-				date.setDate(date.getDate() + 1);
 			}
 			return options;
 		},
 		update() {
 			try {
-				const hours = this.selectedDate.getHours();
-				const minutes = this.selectedDate.getMinutes();
-				settings.lastTargetTime = `${hours}:${minutes}`;
+				const { hour, minute } = dateParts(this.selectedDate);
+				settings.lastTargetTime = `${hour}:${minute}`;
 				settings.lastSocGoal = this.selectedSoc;
 				settings.lastEnergyGoal = this.selectedEnergy;
 			} catch (e) {
@@ -360,16 +355,11 @@ export default defineComponent({
 			const hours = Number(lastTargetTime[0]);
 			const minutes = Number(lastTargetTime[1]);
 
-			const target = new Date();
-			target.setSeconds(0);
-			target.setMinutes(minutes);
-			target.setHours(hours);
+			const now = new Date();
+			const { year, month, day } = dateParts(now);
+			const target = fromParts(year, month, day, hours, minutes);
 			// today or tomorrow?
-			const isInPast = target < new Date();
-			if (isInPast) {
-				target.setDate(target.getDate() + 1);
-			}
-			return target;
+			return target < now ? addDays(target, 1) : target;
 		},
 	},
 });

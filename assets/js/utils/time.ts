@@ -1,0 +1,194 @@
+import { reactive } from "vue";
+
+// Date math in the instance time zone. Without one (undefined) everything
+// follows the browser zone through the native Date getters.
+
+const state = reactive<{ timeZone?: string }>({});
+
+// a zone the browser does not know falls back to the browser zone
+export function setTimeZone(timeZone?: string) {
+  state.timeZone = timeZone && isTimeZone(timeZone) ? timeZone : undefined;
+}
+
+export function isTimeZone(timeZone: string): boolean {
+  try {
+    format(timeZone);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function timeZone(): string | undefined {
+  return state.timeZone;
+}
+
+/** Wall clock fields like the Date getters: month 0..11, weekday 0 = Sunday. */
+export interface DateParts {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+  weekday: number;
+}
+
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function dateParts(date: Date | number, tz = state.timeZone): DateParts {
+  const d = new Date(date);
+  // Intl throws on an invalid date, the getters return NaN
+  if (tz && !isNaN(d.getTime())) return partsIn(d.getTime(), tz);
+  return {
+    year: d.getFullYear(),
+    month: d.getMonth(),
+    day: d.getDate(),
+    hour: d.getHours(),
+    minute: d.getMinutes(),
+    second: d.getSeconds(),
+    weekday: d.getDay(),
+  };
+}
+
+/**
+ * Instant of a wall clock time, month 0..11. Out of range values overflow like
+ * the Date constructor. A skipped time moves forward, a repeated one takes the first.
+ */
+export function fromParts(
+  year: number,
+  month: number,
+  day = 1,
+  hour = 0,
+  minute = 0,
+  second = 0,
+  tz = state.timeZone
+): Date {
+  if (!tz) return new Date(year, month, day, hour, minute, second);
+  const wall = Date.UTC(year, month, day, hour, minute, second);
+  return new Date(isNaN(wall) ? NaN : instantIn(wall, tz));
+}
+
+/** Instant of a "YYYY-MM-DD" day and "HH:mm" time, as date and time inputs report them. */
+export function fromKeys(day: string, time = "00:00", tz = state.timeZone): Date {
+  const [year, month, date] = day.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  return fromParts(year!, month! - 1, date, hour, minute, 0, tz);
+}
+
+export function startOfDay(date: Date | number, tz = state.timeZone): Date {
+  const { year, month, day } = dateParts(date, tz);
+  return fromParts(year, month, day, 0, 0, 0, tz);
+}
+
+export function startOfHour(date: Date | number, tz = state.timeZone): Date {
+  const { year, month, day, hour } = dateParts(date, tz);
+  return fromParts(year, month, day, hour, 0, 0, tz);
+}
+
+/** Same wall clock minute the given number of hours later. */
+export function addHours(date: Date | number, hours: number, tz = state.timeZone): Date {
+  const { year, month, day, hour, minute, second } = dateParts(date, tz);
+  return fromParts(year, month, day, hour + hours, minute, second, tz);
+}
+
+/** Same wall clock time the given number of days later. */
+export function addDays(date: Date | number, days: number, tz = state.timeZone): Date {
+  const { year, month, day, hour, minute, second } = dateParts(date, tz);
+  return fromParts(year, month, day + days, hour, minute, second, tz);
+}
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/** "YYYY-MM-DD" */
+export function dayKey(date: Date | number, tz = state.timeZone): string {
+  const { year, month, day } = dateParts(date, tz);
+  return `${year}-${pad(month + 1)}-${pad(day)}`;
+}
+
+/** "HH:mm" */
+export function timeKey(date: Date | number, tz = state.timeZone): string {
+  const { hour, minute } = dateParts(date, tz);
+  return `${pad(hour)}:${pad(minute)}`;
+}
+
+// ---- Temporal subset ----
+// The only code that knows how a time zone works, everything above builds on it.
+// Kept until all supported browsers have Temporal, each function names its replacement.
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+// stays for isTimeZone, the rest of it goes with partsIn
+function format(tz: string): Intl.DateTimeFormat {
+  let res = formats.get(tz);
+  if (!res) {
+    // fixed locale, the parts are parsed
+    res = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      // not hourCycle, older Safari ignores it and reports 12 hour values
+      hour12: false,
+      weekday: "short",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    });
+    formats.set(tz, res);
+  }
+  return res;
+}
+
+// Temporal: the fields of Temporal.Instant.fromEpochMilliseconds(ts).toZonedDateTimeISO(tz),
+// with month - 1 and dayOfWeek % 7
+function partsIn(ts: number, tz: string): DateParts {
+  const res = { year: 0, month: 0, day: 0, hour: 0, minute: 0, second: 0, weekday: 0 };
+  for (const { type, value } of format(tz).formatToParts(ts)) {
+    switch (type) {
+      case "weekday":
+        res.weekday = WEEKDAYS.indexOf(value);
+        break;
+      case "month":
+        res.month = Number(value) - 1;
+        break;
+      case "hour":
+        // some engines report midnight as 24
+        res.hour = Number(value) % 24;
+        break;
+      case "year":
+      case "day":
+      case "minute":
+      case "second":
+        res[type] = Number(value);
+        break;
+    }
+  }
+  return res;
+}
+
+// utc offset in ms. Temporal: offsetNanoseconds / 1e6 of the same ZonedDateTime
+function offsetIn(ts: number, tz: string): number {
+  const p = partsIn(ts, tz);
+  const wall = Date.UTC(p.year, p.month, p.day, p.hour, p.minute, p.second);
+  return wall - Math.floor(ts / 1000) * 1000;
+}
+
+// Instant of a wall clock time given as utc timestamp.
+// Temporal: plainDateTime.toZonedDateTime(tz).epochMilliseconds, its default
+// disambiguation "compatible" is the rule below
+function instantIn(wall: number, tz: string): number {
+  const before = offsetIn(wall - DAY_MS, tz);
+  const after = offsetIn(wall + DAY_MS, tz);
+
+  const first = wall - before;
+  if (before === after || offsetIn(first, tz) === before) return first;
+
+  const second = wall - after;
+  if (offsetIn(second, tz) === after) return second;
+
+  // skipped by a transition: keep the offset before it
+  return first;
+}

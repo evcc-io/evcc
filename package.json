@@ -32,7 +32,6 @@
     "bootstrap": "^5.3.8",
     "canvas-confetti": "^1.9.4",
     "countup.js": "^2.10.1",
-    "dayjs": "^1.11.23",
     "echarts": "^6.1.0",
     "marked": "^18.1.1",
     "qrcode": "^1.5.4",

@@ -148,6 +148,7 @@ import api from "@/api";
 import settings from "@/settings";
 import store from "../store";
 import { adjustedSolar, ForecastType, isStaticTariff } from "@/utils/forecast";
+import { addHours, startOfHour } from "@/utils/time";
 
 const MIN_HOURS = 76;
 const MAX_HOURS = 8 * 24;
@@ -196,14 +197,10 @@ export default defineComponent({
 			];
 		},
 		startDate(): Date {
-			const now = new Date();
-			now.setMinutes(0, 0, 0);
-			return now;
+			return startOfHour(new Date());
 		},
 		maxEndDate(): Date {
-			const end = new Date(this.startDate);
-			end.setHours(end.getHours() + MAX_HOURS);
-			return end;
+			return addHours(this.startDate, MAX_HOURS);
 		},
 		dataEndDate(): Date {
 			let latest = this.startDate.getTime();
@@ -226,8 +223,7 @@ export default defineComponent({
 			return end;
 		},
 		chartEndDate(): Date {
-			const minEnd = new Date(this.startDate);
-			minEnd.setHours(minEnd.getHours() + MIN_HOURS);
+			const minEnd = addHours(this.startDate, MIN_HOURS);
 			return this.dataEndDate > minEnd ? this.dataEndDate : minEnd;
 		},
 		chartWidth(): number {
