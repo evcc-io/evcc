@@ -1,7 +1,9 @@
 package eebus
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	eebusapi "github.com/enbility/eebus-go/api"
@@ -225,18 +227,18 @@ func (c *EEBus) approveDeviceConfigurations(
 
 	for msg, configs := range pending {
 		if !controlled {
-			c.log.DEBUG.Println("denying device configuration write without energy guard control:", msg, configs)
+			c.log.DEBUG.Println("denying device configuration write without energy guard control:", msg, formatConfigs(configs))
 			approve(msg, false, "no heartbeat and limit received")
 			continue
 		}
 
 		if slices.ContainsFunc(configs, invalidFailsafeLimit) {
-			c.log.ERROR.Println("denying device configuration write:", msg, configs)
+			c.log.ERROR.Println("denying device configuration write:", msg, formatConfigs(configs))
 			approve(msg, false, "invalid limit")
 			continue
 		}
 
-		c.log.DEBUG.Println("approving device configuration write:", msg, configs)
+		c.log.DEBUG.Println("approving device configuration write:", msg, formatConfigs(configs))
 		approve(msg, true, "")
 	}
 }
@@ -322,4 +324,25 @@ func (c *EEBus) updateHeartbeat() {
 	if c.heartbeatSince.IsZero() {
 		c.heartbeatSince = time.Now()
 	}
+}
+
+// formatConfigs renders configuration writes as key=value for logging
+func formatConfigs(configs []ucapi.PendingDeviceConfiguration) string {
+	res := make([]string, 0, len(configs))
+	for _, config := range configs {
+		var val any
+		switch v := config.Value; {
+		case v == nil:
+		case v.ScaledNumber != nil:
+			val = v.ScaledNumber.GetValue()
+		case v.Duration != nil:
+			val, _ = v.Duration.GetTimeDuration()
+		case v.Boolean != nil:
+			val = *v.Boolean
+		case v.String != nil:
+			val = *v.String
+		}
+		res = append(res, fmt.Sprintf("%s=%v", config.KeyName, val))
+	}
+	return strings.Join(res, " ")
 }
