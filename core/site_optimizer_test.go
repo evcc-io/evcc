@@ -264,7 +264,7 @@ func TestApplyPlanGoalSoc(t *testing.T) {
 	lp.EXPECT().GetSocPlanGoals().Return([]loadpoint.PlanGoal{
 		{Time: first, Soc: 50},
 		{Time: now.Add(5 * time.Hour), Soc: 70},
-		{Time: now.Add(6 * time.Hour), Soc: 90},   // above s_max, capped
+		{Time: now.Add(6 * time.Hour), Soc: 90},   // above the limit
 		{Time: now.Add(100 * time.Hour), Soc: 90}, // beyond horizon
 		{Time: now.Add(-time.Hour), Soc: 90},      // past
 	}).AnyTimes()
@@ -276,8 +276,13 @@ func TestApplyPlanGoalSoc(t *testing.T) {
 
 	require.Len(t, bat.SGoal, 32)
 	// goal values in slot order, independent of where applyPlanGoal's clock falls within the slot
-	assert.Equal(t, []float32{25000, 35000, 40000}, lo.Filter(bat.SGoal, func(g float32, _ int) bool { return g > 0 }))
-	assert.Equal(t, float32(40000), bat.SMax, "later goals must not raise s_max")
+	assert.Equal(t, []float32{25000, 35000, 45000}, lo.Filter(bat.SGoal, func(g float32, _ int) bool { return g > 0 }))
+	assert.Equal(t, float32(45000), bat.SMax)
+
+	// the limit holds until the plan before the goal above it has passed (#36467)
+	require.Len(t, bat.SCap, 32)
+	assert.Equal(t, float32(40000), bat.SCap[planSlot(now, now.Add(5*time.Hour))])
+	assert.Equal(t, 1, lo.CountBy(bat.SCap, func(c float32) bool { return c > 0 }))
 }
 
 // TestPlanGoalsInHorizon guards that the displayed goals keep their SoC above the limit
