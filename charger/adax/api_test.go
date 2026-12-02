@@ -94,12 +94,9 @@ func TestAPI(t *testing.T) {
 	_, ok = rooms[1].CurrentTemperature()
 	assert.False(t, ok)
 
-	require.NoError(t, api.SetHeating(ctx, 10, true, 21.3))
+	require.NoError(t, api.SetTarget(ctx, 10, 21.3))
 	assert.Equal(t, map[string]any{"id": 10.0, "heatingEnabled": true, "targetTemperature": 2130.0}, control)
 
-	require.NoError(t, api.SetHeating(ctx, 10, false, 21.3))
-	assert.Equal(t, map[string]any{"id": 10.0, "heatingEnabled": false}, control)
-
-	assert.EqualError(t, api.SetHeating(ctx, 11, false, 0), "room 11: NoAccess")
-	assert.EqualError(t, api.SetHeating(ctx, 12, false, 0), "room 12: missing control status")
+	assert.EqualError(t, api.SetTarget(ctx, 11, 20), "room 11: NoAccess")
+	assert.EqualError(t, api.SetTarget(ctx, 12, 20), "room 12: missing control status")
 }

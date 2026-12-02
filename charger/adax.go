@@ -45,6 +45,9 @@ func init() {
 // the Adax api accepts target temperatures from 5 to 35 °C
 const adaxMinTemp, adaxMaxTemp = 5.0, 35.0
 
+// delay until commands show up in the Adax api
+const adaxCommandLag = 5 * time.Minute
+
 // NewAdaxFromConfig creates an Adax heater charger from generic config
 func NewAdaxFromConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
 	cc := struct {
@@ -54,7 +57,6 @@ func NewAdaxFromConfig(ctx context.Context, other map[string]any) (api.Charger, 
 		Room     string
 		Normal   float64 // target temperature outside boost
 		Setpoint float64 // target temperature during boost
-		Power    int64   // rated heater power used to estimate consumption
 		Cache    time.Duration
 	}{
 		embed: embed{
@@ -109,41 +111,43 @@ func NewAdaxFromConfig(ctx context.Context, other map[string]any) (api.Charger, 
 
 	res := new(Adax)
 
-	target := func(mode int64) float64 {
-		return map[int64]float64{Normal: cc.Normal, Boost: cc.Setpoint}[mode]
-	}
-
-	// mode set by evcc, 0 until evcc first sets a mode
+	// mode and time of the last successful command
 	var (
 		mu      sync.Mutex
 		setMode int64
+		setAt   time.Time
 	)
 
 	set := func(mode int64) error {
-		if mode != Dim && mode != Normal && mode != Boost {
+		var temp float64
+		switch mode {
+		case Normal:
+			temp = cc.Normal
+		case Boost:
+			temp = cc.Setpoint
+		default:
 			return api.ErrNotAvailable
 		}
 
 		mu.Lock()
 		defer mu.Unlock()
 
-		t := target(mode)
-		if err := conn.SetHeating(ctx, room.Id, t > 0, t); err != nil {
+		if err := conn.SetTarget(ctx, room.Id, temp); err != nil {
 			return err
 		}
 
-		setMode = mode
+		setMode, setAt = mode, time.Now()
 
 		return nil
 	}
 
-	// the set mode takes precedence over the room's reported state, which lags behind control commands by several minutes
+	// commands show up in the api after several minutes plus cache duration, until then the set mode is trusted
 	getMode := func() (int64, error) {
 		mu.Lock()
-		mode := setMode
+		mode, at := setMode, setAt
 		mu.Unlock()
 
-		if mode != 0 {
+		if mode != 0 && time.Since(at) < cc.Cache+adaxCommandLag {
 			return mode, nil
 		}
 
@@ -174,67 +178,18 @@ func NewAdaxFromConfig(ctx context.Context, other map[string]any) (api.Charger, 
 		return temp, nil
 	}))
 
-	// the api only reports energy from a delayed snapshot, so power is estimated from the target heating state
-	if cc.Power > 0 {
-		implement.Has(res, implement.Meter(func() (float64, error) {
-			r, err := roomG()
-			if err != nil {
-				return 0, err
-			}
-
-			mu.Lock()
-			mode := setMode
-			mu.Unlock()
-
-			var setTarget *float64
-			if mode != 0 {
-				t := target(mode)
-				setTarget = &t
-			}
-
-			return adaxPower(r, setTarget, float64(cc.Power))
-		}))
-	}
-
 	return res, nil
 }
 
 // adaxMode derives the mode from the room's reported state
 func adaxMode(r adax.Room, setpoint float64) int64 {
-	if r.HeatingEnabled != nil && !*r.HeatingEnabled {
-		return Dim
-	}
-
-	if t, ok := r.TargetCelsius(); ok && t >= setpoint {
-		return Boost
-	}
-
-	return Normal
-}
-
-// adaxPower estimates power as rated power while the room is below target, using the target evcc has set if any
-func adaxPower(r adax.Room, setTarget *float64, power float64) (float64, error) {
-	temp, ok := r.CurrentTemperature()
-	if !ok {
-		return 0, api.ErrNotAvailable
-	}
-
-	var target float64
-	switch {
-	case setTarget != nil:
-		target = *setTarget
-	case r.HeatingEnabled != nil && !*r.HeatingEnabled:
-	default:
-		if target, ok = r.TargetCelsius(); !ok {
-			return 0, api.ErrNotAvailable
+	if r.HeatingEnabled != nil && *r.HeatingEnabled {
+		if t, ok := r.TargetCelsius(); ok && t >= setpoint {
+			return Boost
 		}
 	}
 
-	if target == 0 || temp >= target {
-		return 0, nil
-	}
-
-	return power, nil
+	return Normal
 }
 
 // adaxRoom selects the room by id or unique name, or the only room if none is configured

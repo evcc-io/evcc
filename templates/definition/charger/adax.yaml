@@ -20,13 +20,13 @@ requirements:
       In der Adax WiFi App (ab Version 3.7) unter Konto → Remote user client API eine Zugangsberechtigung anlegen. Benutzer ist die Konto-ID, Passwort ist das erzeugte Passwort.
       evcc setzt die Zieltemperatur des Raums: außerhalb des Boosts auf die normale Temperatur, während des Boosts auf die Boost Temperatur.
       Wochenprogramme in der Adax App und andere Dienste, die den Raum steuern (z.B. Tibber), deaktivieren. Sonst überschreiben sie die von evcc gesetzte Temperatur.
-      Die API liefert keine aktuelle Leistung. Ist die Nennleistung angegeben, wird die Leistung geschätzt. Für genaue Werte einen separaten Zähler verwenden.
+      Die API liefert keine aktuelle Leistung. evcc schätzt sie aus Strom und Phasen des Ladepunkts. Für genaue Werte einen separaten Zähler verwenden.
     en: |
       Controls the Adax heaters of a room via the Adax cloud API.
       In the Adax WiFi app (version 3.7 or later), create a credential under Account → Remote user client API. User is the account ID, password is the generated password.
       evcc sets the room target temperature: the normal temperature outside of boost, the boost temperature during boost.
       Disable weekly programs in the Adax app and other services controlling the room (e.g. Tibber). Otherwise they overwrite the temperature set by evcc.
-      The API does not report current power. If the rated power is given, power is estimated. Use a separate meter for accurate values.
+      The API does not report current power. evcc estimates it from the loadpoint's current and phases. Use a separate meter for accurate values.
 params:
   - name: user
     required: true
@@ -65,15 +65,6 @@ params:
     help:
       de: Zieltemperatur während des Boosts, muss über der normalen Temperatur liegen
       en: Target temperature during boost, must exceed the normal temperature
-  - name: power
-    type: int
-    unit: W
-    description:
-      de: Nennleistung
-      en: Rated power
-    help:
-      de: Summe der Nennleistung aller Heizkörper im Raum, zur Schätzung der Leistung
-      en: Combined rated power of all heaters in the room, used to estimate power
   - name: cache
     default: 5m
 render: |
@@ -85,7 +76,4 @@ render: |
   {{- end }}
   normal: {{ .normal }}
   setpoint: {{ .setpoint }}
-  {{- if .power }}
-  power: {{ .power }}
-  {{- end }}
   cache: {{ .cache }}

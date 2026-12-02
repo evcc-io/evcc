@@ -43,11 +43,11 @@ func celsius(v *int) (float64, bool) {
 	return float64(*v) / 100, true
 }
 
-// controlRoom is a room control command, target temperature is ignored while heating is disabled
+// controlRoom is a room control command
 type controlRoom struct {
 	Id                int64 `json:"id"`
 	HeatingEnabled    bool  `json:"heatingEnabled"`
-	TargetTemperature int   `json:"targetTemperature,omitempty"`
+	TargetTemperature int   `json:"targetTemperature"`
 }
 
 // TokenSource returns a token source for the account id and api credential password created in the Adax app.
@@ -107,12 +107,9 @@ func (api *API) Rooms(ctx context.Context) ([]Room, error) {
 	return res.Rooms, err
 }
 
-// SetHeating switches room heating on with the given target temperature in °C, or off
-func (api *API) SetHeating(ctx context.Context, roomId int64, enabled bool, temp float64) error {
-	room := controlRoom{Id: roomId, HeatingEnabled: enabled}
-	if enabled {
-		room.TargetTemperature = int(math.Round(temp * 100))
-	}
+// SetTarget switches room heating on with the given target temperature in °C
+func (api *API) SetTarget(ctx context.Context, roomId int64, temp float64) error {
+	room := controlRoom{Id: roomId, HeatingEnabled: true, TargetTemperature: int(math.Round(temp * 100))}
 
 	req, err := request.New(http.MethodPost, ApiURL+"/rest/v1/control/", request.MarshalJSON(map[string]any{
 		"rooms": []controlRoom{room},

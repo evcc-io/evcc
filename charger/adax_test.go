@@ -5,7 +5,6 @@ import (
 	"math"
 	"testing"
 
-	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/charger/adax"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -49,42 +48,10 @@ func TestAdaxMode(t *testing.T) {
 	on, off := true, false
 	t20, t22 := 2000, 2200
 
-	assert.Equal(t, Dim, adaxMode(adax.Room{HeatingEnabled: &off, TargetTemperature: &t22}, 22))
+	assert.Equal(t, Normal, adaxMode(adax.Room{HeatingEnabled: &off, TargetTemperature: &t22}, 22))
 	assert.Equal(t, Boost, adaxMode(adax.Room{HeatingEnabled: &on, TargetTemperature: &t22}, 22))
 	assert.Equal(t, Normal, adaxMode(adax.Room{HeatingEnabled: &on, TargetTemperature: &t20}, 22))
 	assert.Equal(t, Normal, adaxMode(adax.Room{}, 22))
-}
-
-func TestAdaxPower(t *testing.T) {
-	on, off := true, false
-	temp, target := 1500, 1400
-	room := adax.Room{HeatingEnabled: &on, Temperature: &temp, TargetTemperature: &target}
-
-	ptr := func(f float64) *float64 { return &f }
-
-	for _, tc := range []struct {
-		name      string
-		room      adax.Room
-		setTarget *float64
-		want      float64
-	}{
-		{"reported target reached", room, nil, 0},
-		{"reported heating off", adax.Room{HeatingEnabled: &off, Temperature: &temp, TargetTemperature: &target}, nil, 0},
-		{"boost set, report lagging", room, ptr(22), 1000},
-		{"set off", room, ptr(0), 0},
-		{"set target reached", room, ptr(15), 0},
-	} {
-		p, err := adaxPower(tc.room, tc.setTarget, 1000)
-		require.NoError(t, err, tc.name)
-		assert.Equal(t, tc.want, p, tc.name)
-	}
-
-	_, err := adaxPower(adax.Room{}, nil, 1000)
-	assert.ErrorIs(t, err, api.ErrNotAvailable)
-
-	// heating on but no reported target
-	_, err = adaxPower(adax.Room{HeatingEnabled: &on, Temperature: &temp}, nil, 1000)
-	assert.ErrorIs(t, err, api.ErrNotAvailable)
 }
 
 func TestAdaxInvalidTemperatures(t *testing.T) {
