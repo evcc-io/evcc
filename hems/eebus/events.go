@@ -2,6 +2,7 @@ package eebus
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -236,11 +237,26 @@ func (c *EEBus) approveDeviceConfigurations(
 	controlled := heartbeatErr == nil && (c.started && c.status == StatusNormal || c.limitFollowsHeartbeat())
 	c.mux.Unlock()
 
-	for msg, configs := range pending {
+	// oldest first, so a newer duration is not overwritten by the maximum of an older write
+	for _, msg := range slices.Sorted(maps.Keys(pending)) {
+		configs := pending[msg]
+
 		if !controlled {
 			c.log.DEBUG.Println("denying device configuration write without energy guard control:", msg, formatConfigs(configs))
 			approve(msg, false, "no heartbeat and limit received")
 			continue
+		}
+
+		// [LPC-022/5] applies also when the write is denied for another reason
+		tooLong := slices.ContainsFunc(configs, failsafeDurationTooLong)
+		if tooLong {
+			if err := setDuration(failsafeDurationMax, true); err != nil {
+				c.log.ERROR.Println("SetFailsafeDurationMinimum:", err)
+			}
+
+			c.mux.Lock()
+			c.failsafeDuration = failsafeDurationMax
+			c.mux.Unlock()
 		}
 
 		switch {
@@ -252,18 +268,9 @@ func (c *EEBus) approveDeviceConfigurations(
 			c.log.ERROR.Println("denying failsafe duration below minimum:", msg, formatConfigs(configs))
 			approve(msg, false, "failsafe duration below minimum")
 
-		case slices.ContainsFunc(configs, failsafeDurationTooLong):
+		case tooLong:
 			c.log.ERROR.Println("denying failsafe duration above maximum:", msg, formatConfigs(configs))
 			approve(msg, false, "failsafe duration above maximum")
-
-			if err := setDuration(failsafeDurationMax, true); err != nil {
-				c.log.ERROR.Println("SetFailsafeDurationMinimum:", err)
-				continue
-			}
-
-			c.mux.Lock()
-			c.failsafeDuration = failsafeDurationMax
-			c.mux.Unlock()
 
 		default:
 			c.log.DEBUG.Println("approving device configuration write:", msg, formatConfigs(configs))
@@ -272,7 +279,6 @@ func (c *EEBus) approveDeviceConfigurations(
 	}
 }
 
-// failsafeDurationOf returns the failsafe duration minimum a configuration write states
 func failsafeDurationOf(config ucapi.PendingDeviceConfiguration) (time.Duration, bool) {
 	if config.Value == nil || config.Value.Duration == nil {
 		return 0, false
@@ -281,18 +287,14 @@ func failsafeDurationOf(config ucapi.PendingDeviceConfiguration) (time.Duration,
 	return d, err == nil
 }
 
-// failsafeDurationTooShort reports whether a configuration write states an unreadable
-// failsafe duration minimum or one below 2h
 func failsafeDurationTooShort(config ucapi.PendingDeviceConfiguration) bool {
 	if config.KeyName != model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum {
 		return false
 	}
 	d, ok := failsafeDurationOf(config)
-	return !ok || d < failsafeDurationMin
+	return !ok || d < failsafeDurationMin // an unreadable duration is denied as well
 }
 
-// failsafeDurationTooLong reports whether a configuration write states a failsafe
-// duration minimum above our maximum
 func failsafeDurationTooLong(config ucapi.PendingDeviceConfiguration) bool {
 	if config.KeyName != model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum {
 		return false
