@@ -416,3 +416,20 @@ describe("relativeDayName", () => {
     expect(fmt.relativeDayName(day(2))).toBeNull();
   });
 });
+
+describe("older browsers", () => {
+  test("should fall back without Intl.DisplayNames", () => {
+    vi.stubGlobal("Intl", { ...Intl, DisplayNames: undefined });
+    try {
+      expect(fmt.fmtCountryName("DE")).toBe("DE");
+      expect(fmt.fmtCurrencyName(CURRENCY.EUR)).toBe("EUR");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("should return no name for a rejected time zone", () => {
+    expect(fmt.fmtTimeZoneName("Europe/Berlin")).toBe("Mitteleuropäische Zeit");
+    expect(fmt.fmtTimeZoneName("Not/AZone")).toBe("");
+  });
+});

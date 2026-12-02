@@ -106,11 +106,24 @@ const TIME_ZONES: string[] = [...new Set(["UTC", ...(Intl.supportedValuesOf?.("t
 // time zones of a country, not available in every browser
 function countryTimeZones(country: string): string[] {
 	if (!country) return [];
-	const locale = new Intl.Locale(`und-${country}`) as Intl.Locale & {
-		getTimeZones?: () => string[];
-		timeZones?: string[];
-	};
-	return locale.getTimeZones?.() ?? locale.timeZones ?? [];
+	try {
+		const locale = new Intl.Locale(`und-${country}`) as Intl.Locale & {
+			getTimeZones?: () => string[];
+			timeZones?: string[];
+		};
+		return locale.getTimeZones?.() ?? locale.timeZones ?? [];
+	} catch {
+		return [];
+	}
+}
+
+// country of the browser language, older browsers have no Intl.Locale
+function browserRegion(): string | undefined {
+	try {
+		return new Intl.Locale(navigator.language).maximize().region;
+	} catch {
+		return undefined;
+	}
 }
 
 export default defineComponent({
@@ -160,20 +173,20 @@ export default defineComponent({
 			);
 		},
 		browserCountry() {
-			const region = new Intl.Locale(navigator.language).maximize().region;
+			const region = browserRegion();
 			return this.countries.find((c) => c.code === region);
 		},
 		timezoneOptions(): ServiceOption[] {
 			const ofCountry = countryTimeZones(this.country);
 			// the city without underscores, so "new york" finds America/New_York
-			const city = (value: string) => value.split("/").pop()!.replaceAll("_", " ");
+			const city = (value: string) => value.split("/").pop()!.replace(/_/g, " ");
 			// a saved name may be one the browser does not list
 			const saved = this.initial.timezone;
 			const zones =
 				!saved || TIME_ZONES.includes(saved) ? TIME_ZONES : [saved, ...TIME_ZONES];
 			return zones.map((value) => ({
 				value,
-				label: `${city(value)}, ${this.fmtTimeZoneName(value)}`,
+				label: [city(value), this.fmtTimeZoneName(value)].filter(Boolean).join(", "),
 				hint: utcOffset(value),
 				match: ofCountry.includes(value),
 			}));
