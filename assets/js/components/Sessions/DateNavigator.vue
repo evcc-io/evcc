@@ -17,7 +17,7 @@
 					class="day-picker-input"
 					:value="dayIsoValue"
 					:min="dayIsoMin"
-					:max="dayIsoMax"
+					:max="dayIsoMax()"
 					data-testid="navigate-day"
 					@change="
 						onDateInputChange(
@@ -248,9 +248,6 @@ export default defineComponent({
 		dayIsoMin() {
 			return dayKey(this.startDate);
 		},
-		dayIsoMax() {
-			return dayKey(new Date());
-		},
 		monthName() {
 			return this.fmtMonthByIndex(this.month - 1, "long");
 		},
@@ -272,6 +269,9 @@ export default defineComponent({
 		// a method: read again on each navigation, the page may stay open over midnight
 		today() {
 			return plainDateOf(new Date());
+		},
+		dayIsoMax() {
+			return dayKey(new Date());
 		},
 		emitPrevDay() {
 			const { year, month, day } = plainDate(this.year, this.month, this.day - 1);
