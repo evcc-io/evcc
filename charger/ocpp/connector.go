@@ -33,9 +33,9 @@ type Connector struct {
 	meterStartUpdated time.Time // local receive time of meterStart, keeps the baseline readable after idle
 	measurements      map[types.Measurand]types.SampledValue
 
-	txnId      int
-	idTag      string
-	stoppedTxn []int // some charge points keep reporting stopped transactions in triggered meter values
+	txnId        int
+	idTag        string
+	stoppedTxnId int // some charge points keep reporting the stopped transaction in triggered meter values
 
 	remoteIdTag string
 

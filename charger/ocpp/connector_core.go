@@ -1,7 +1,6 @@
 package ocpp
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -120,15 +119,12 @@ func isBoundaryContext(c types.ReadingContext) bool {
 	return c == types.ReadingContextTransactionBegin || c == types.ReadingContextTransactionEnd
 }
 
-// maxStoppedTxn limits how many stopped transactions are remembered per connector
-const maxStoppedTxn = 8
-
 func (conn *Connector) OnMeterValues(request *core.MeterValuesRequest) (*core.MeterValuesConfirmation, error) {
 	conn.mu.Lock()
 	defer conn.mu.Unlock()
 
 	if request.TransactionId != nil && *request.TransactionId > 0 &&
-		!slices.Contains(conn.stoppedTxn, *request.TransactionId) &&
+		*request.TransactionId != conn.stoppedTxnId &&
 		conn.txnId == 0 && conn.status != nil &&
 		(conn.status.Status == core.ChargePointStatusCharging ||
 			conn.status.Status == core.ChargePointStatusSuspendedEV ||
@@ -240,7 +236,7 @@ func (conn *Connector) clearTransaction(reason string) {
 	}
 
 	conn.log.DEBUG.Printf("clearing stale transaction %d on %s", conn.txnId, reason)
-	conn.rememberStopped(conn.txnId)
+	conn.stoppedTxnId = conn.txnId
 	conn.txnId = 0
 	conn.idTag = ""
 	conn.assumeMeterStopped()
@@ -290,19 +286,6 @@ func (conn *Connector) assumeMeterStopped() {
 	}
 }
 
-// rememberStopped records a finished transaction so it is never recovered from meter values.
-// Must be called with conn.mu held.
-func (conn *Connector) rememberStopped(id int) {
-	if slices.Contains(conn.stoppedTxn, id) {
-		return
-	}
-
-	conn.stoppedTxn = append(conn.stoppedTxn, id)
-	if len(conn.stoppedTxn) > maxStoppedTxn {
-		conn.stoppedTxn = conn.stoppedTxn[1:]
-	}
-}
-
 // isZeroEnergy returns true if sample is a total or phase energy register reading of zero.
 func isZeroEnergy(sample types.SampledValue) bool {
 	if sample.Measurand != types.MeasurandEnergyActiveImportRegister {
@@ -333,7 +316,7 @@ func (conn *Connector) OnStopTransaction(request *core.StopTransactionRequest) (
 
 	conn.txnId = 0
 	conn.idTag = ""
-	conn.rememberStopped(request.TransactionId)
+	conn.stoppedTxnId = request.TransactionId
 
 	conn.updateEnergyRegister(float64(request.MeterStop))
 
