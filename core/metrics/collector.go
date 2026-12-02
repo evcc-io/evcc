@@ -193,30 +193,38 @@ func (c *Collector) persist(recovered bool) (err error) {
 func (c *Collector) slotEnergy(recovered bool) (float64, float64) {
 	a := c.accu
 
-	// downtime energy has no matching power samples
-	if recovered || !a.power.valid {
+	// downtime energy and failed power reads leave the slot without a reliable power range
+	if recovered || !a.power.valid || a.powerFailed {
 		return c.energySmoother.flush(a.Energy), c.returnEnergySmoother.flush(a.ReturnEnergy)
 	}
 
 	h := tariff.SlotDuration.Hours() / 1e3 // kWh per W
 	name := c.entity.Group + " " + c.entity.Name
 
-	energy := directionEnergy(&c.energySmoother, name+" energy", a.energyMeter.last != nil, a.energyRead, a.energyGap,
+	// opposing phase flows advance both counters while cancelling in net power
+	capped := a.energyMeter.last == nil || a.returnEnergyMeter.last == nil
+
+	energy := directionEnergy(&c.energySmoother, name+" energy", a.energyMeter.last != nil, a.energyRead, a.energyGap, capped,
 		a.Energy, a.powerEnergy, max(0, a.power.min)*h, max(0, a.power.max)*h)
-	returnEnergy := directionEnergy(&c.returnEnergySmoother, name+" return energy", a.returnEnergyMeter.last != nil, a.returnEnergyRead, a.returnEnergyGap,
+	returnEnergy := directionEnergy(&c.returnEnergySmoother, name+" return energy", a.returnEnergyMeter.last != nil, a.returnEnergyRead, a.returnEnergyGap, capped,
 		a.ReturnEnergy, a.powerReturnEnergy, max(0, -a.power.max)*h, max(0, -a.power.min)*h)
+
+	// settle the carry with the day, so daily totals match the meter
+	if end := c.started.Add(tariff.SlotDuration); end.Equal(now.With(end).BeginningOfDay()) {
+		energy, returnEnergy = c.energySmoother.flush(energy), c.returnEnergySmoother.flush(returnEnergy)
+	}
 
 	return energy, returnEnergy
 }
 
-func directionEnergy(s *smoother, name string, metered, read, gap bool, energy, integrated, lo, hi float64) float64 {
+func directionEnergy(s *smoother, name string, metered, read, gap, capped bool, energy, integrated, lo, hi float64) float64 {
 	switch {
 	case !metered || gap:
 		return s.flush(energy)
 	case !read:
 		return s.substitute(name, integrated)
 	default:
-		return s.apply(name, energy, integrated, lo, hi)
+		return s.apply(name, energy, integrated, lo, hi, capped)
 	}
 }
 

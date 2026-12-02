@@ -252,7 +252,9 @@ func TestSiteSkipsDisabledDevices(t *testing.T) {
 	})
 	require.Len(t, mm, 2)
 	assert.Equal(t, 2e3, mm[0].Power)
-	assert.Equal(t, types.Measurement{Name: "pv2"}, mm[1])
+	assert.Equal(t, "pv2", mm[1].Name)
+	assert.Zero(t, mm[1].Power)
+	assert.True(t, mm[1].PowerFailed())
 
 	assert.Error(t, site.updateGridMeter())
 	assert.Empty(t, site.curtailables())

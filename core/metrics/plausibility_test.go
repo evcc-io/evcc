@@ -28,7 +28,7 @@ func TestSmoother(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := smoother{carry: tc.carry}
-			assert.InDelta(t, tc.expected, s.apply("test", tc.metered, tc.integrated, tc.lo, tc.hi), 1e-9)
+			assert.InDelta(t, tc.expected, s.apply("test", tc.metered, tc.integrated, tc.lo, tc.hi, true), 1e-9)
 			assert.InDelta(t, tc.expectedCarry, s.carry, 1e-9)
 		})
 	}
@@ -152,4 +152,56 @@ func TestCollectorBridgesMissingReadings(t *testing.T) {
 
 	// the metered total survives the substitution
 	assert.InDelta(t, 3.5, sum+col.energySmoother.carry, 1e-9)
+}
+
+func TestSmootherUncapped(t *testing.T) {
+	// net power does not bound a directional counter, hi only detects jumps
+	var s smoother
+	assert.InDelta(t, 1.0, s.apply("test", 1, 0.5, 0.5, 0.5, false), 1e-9)
+	assert.Equal(t, 0.0, s.carry)
+	assert.InDelta(t, 0.5, s.apply("test", 1000, 0.5, 0.5, 0.5, false), 1e-9)
+}
+
+func TestAccumulatorPowerFailed(t *testing.T) {
+	clock := clock.NewMock()
+	a := NewAccumulator(WithClock(clock))
+	a.setPower(2000)
+	clock.Add(time.Hour)
+	a.setPower(math.NaN())
+	assert.True(t, a.powerFailed)
+
+	a.resetSlot()
+	clock.Add(time.Minute)
+	a.setPower(2000)
+	assert.False(t, a.powerFailed)
+	assert.Equal(t, 0.0, a.powerEnergy, "outage is not integrated")
+}
+
+func TestCollectorSettlesCarryAtDayEnd(t *testing.T) {
+	clock := clock.NewMock()
+	clock.Set(time.Date(2026, 1, 1, 23, 0, 0, 0, time.Local))
+
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	col, err := NewCollector(PV, "pv", "", WithClock(clock))
+	require.NoError(t, err)
+
+	// 2kW, the meter catches up 1kWh more than the band allows right before midnight
+	const power = 2000.0
+	start := clock.Now()
+	for range 2 * 60 * 2 {
+		h := clock.Now().Sub(start).Hours()
+		total := power * h / 1e3
+		if h >= 0.99 {
+			total++
+		}
+		require.NoError(t, col.AddEnergy(new(total), nil, power))
+		clock.Add(30 * time.Second)
+	}
+
+	midnight := time.Date(2026, 1, 2, 0, 0, 0, 0, time.Local)
+	var day float64
+	require.NoError(t, db.Instance.Model(&meter{}).Where("meter = ? AND ts < ?", col.entity.Id, midnight.Unix()).Select("COALESCE(SUM(energy), 0)").Scan(&day).Error)
+	assert.InDelta(t, 3.0, day, 1e-9, "day total matches the meter")
 }

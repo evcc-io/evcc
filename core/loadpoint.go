@@ -180,6 +180,7 @@ type Loadpoint struct {
 	// cached state
 	status         api.ChargeStatus // Charger status
 	chargePower    float64          // Charging power
+	chargePowerErr bool             // last charge power read failed, chargePower is stale
 	chargeCurrents []float64        // Phase currents
 	connectedTime  time.Time        // Time when vehicle was connected
 	connectPending bool             // connect notification deferred until vehicle detection settles
@@ -2161,11 +2162,14 @@ func (lp *Loadpoint) pvEnableScalePhases(phases int) bool {
 // UpdateChargePowerAndCurrents updates charge meter power and currents for load management
 func (lp *Loadpoint) UpdateChargePowerAndCurrents() float64 {
 	power, err := backoff.RetryWithData(lp.chargeMeter.CurrentPower, modbus.Backoff())
+	lp.Lock()
+	lp.chargePowerErr = err != nil
 	if err == nil {
-		lp.Lock()
 		lp.chargePower = power // update value if no error
-		lp.Unlock()
+	}
+	lp.Unlock()
 
+	if err == nil {
 		lp.log.DEBUG.Printf("charge power: %.0fW", power)
 		lp.publish(keys.ChargePower, power)
 
@@ -2220,7 +2224,11 @@ func (lp *Loadpoint) updateChargeEnergy() {
 	}
 
 	if lp.chargeEnergy != nil {
-		lp.chargeEnergy.AddEnergy(importTotal, nil, lp.chargePower)
+		power := lp.chargePower
+		if lp.chargePowerErr {
+			power = math.NaN()
+		}
+		lp.chargeEnergy.AddEnergy(importTotal, nil, power)
 		if v := lp.GetSoc(); v > 0 {
 			lp.chargeEnergy.SetSocTemp(v, lp.chargerHasFeature(api.Heating))
 		}

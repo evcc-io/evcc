@@ -28,6 +28,7 @@ type Accumulator struct {
 	returnEnergyGap   bool
 	energyRead        bool // the meter reported during the slot
 	returnEnergyRead  bool
+	powerFailed       bool // samples are missing, so the range does not bound the slot
 }
 
 // meterTotal tracks a cumulative meter reading in kWh. A lower reading is ignored
@@ -95,6 +96,8 @@ func (m *Accumulator) setSocTemp(value float64) {
 // setPower samples the power in W for the slot's plausibility bounds.
 func (m *Accumulator) setPower(v float64) {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
+		// break the integration, the outage must not count as sampled power
+		m.powerFailed, m.sampled = true, time.Time{}
 		return
 	}
 
@@ -120,6 +123,7 @@ func (m *Accumulator) resetSlot() {
 	m.power, m.powerEnergy, m.powerReturnEnergy = powerRange{}, 0, 0
 	m.covered, m.energyGap, m.returnEnergyGap = m.sampled, false, false
 	m.energyRead, m.returnEnergyRead = false, false
+	m.powerFailed = false
 }
 
 func WithClock(clock clock.Clock) func(*Accumulator) {

@@ -673,6 +673,7 @@ func (site *Site) collectMeters(key string, meters []config.Device[api.Meter]) [
 
 		// disabled at runtime, skipped until restart
 		if meter == nil {
+			mm[i].SetPowerFailed()
 			return
 		}
 
@@ -1059,7 +1060,7 @@ func (site *Site) updateGridMeter() error {
 		site.Unlock()
 
 		site.log.DEBUG.Printf("grid power: %.0fW", res)
-	} else if !errors.Is(err, api.ErrNotAvailable) {
+	} else if mm.SetPowerFailed(); !errors.Is(err, api.ErrNotAvailable) {
 		return fmt.Errorf("grid power: %v", err)
 	}
 
@@ -1106,7 +1107,7 @@ func (site *Site) updateGridMeter() error {
 	}
 
 	if c, ok := site.collectors[site.gridMeter.Config().Name]; ok {
-		c.AddEnergy(mm.Energy, mm.ReturnEnergy, mm.Power)
+		c.AddEnergy(mm.Energy, mm.ReturnEnergy, sampledPower(mm))
 	}
 
 	site.publish(keys.Grid, mm)

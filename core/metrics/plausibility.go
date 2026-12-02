@@ -52,8 +52,9 @@ func (s *smoother) substitute(name string, integrated float64) float64 {
 
 // apply returns the slot energy to store for the metered delta. lo and hi are the
 // energies of constant minimum and maximum sampled power, integrated the energy
-// from the sampled power that replaces an implausible meter jump.
-func (s *smoother) apply(name string, metered, integrated, lo, hi float64) float64 {
+// from the sampled power that replaces an implausible meter jump. Without capped,
+// hi only detects jumps, since net power does not bound a directional counter.
+func (s *smoother) apply(name string, metered, integrated, lo, hi float64, capped bool) float64 {
 	lo = max(0, lo*(1-bandTolerance)-bandOffset)
 	hi = hi*(1+bandTolerance) + bandOffset
 
@@ -63,7 +64,10 @@ func (s *smoother) apply(name string, metered, integrated, lo, hi float64) float
 	}
 
 	s.carry += metered
-	v := min(max(s.carry, lo), hi)
+	v := max(s.carry, lo)
+	if capped {
+		v = min(v, hi)
+	}
 	s.carry -= v
 
 	if math.Abs(s.carry) > carryLimit {
