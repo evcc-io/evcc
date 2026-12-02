@@ -185,7 +185,8 @@ func runRoot(cmd *cobra.Command, args []string) {
 
 	// load config and re-configure logging after reading config file
 	var err error
-	if ok, _ := cmd.Flags().GetBool(flagDemoMode); ok {
+	demo, _ := cmd.Flags().GetBool(flagDemoMode)
+	if demo {
 		log.INFO.Println("switching into demo mode as requested through the --demo flag")
 		if err := demoConfig(&conf); err != nil {
 			log.FATAL.Fatal(err)
@@ -200,6 +201,9 @@ func runRoot(cmd *cobra.Command, args []string) {
 	// setup environment
 	if err == nil {
 		err = configureEnvironment(cmd, &conf)
+	}
+	if err == nil && demo {
+		err = wrapErrorWithClass(ClassDatabase, seedDemoHistory(time.Now()))
 	}
 
 	// configure plugin external url
@@ -517,7 +521,7 @@ func runRoot(cmd *cobra.Command, args []string) {
 		valueChan <- util.Param{Key: keys.AuthDisabled, Val: true}
 	}
 
-	if ok, _ := cmd.Flags().GetBool(flagDemoMode); ok {
+	if demo {
 		log.WARN.Println("Authentication is locked in demo mode. Login-features are disabled.")
 		authObject.SetAuthMode(auth.Locked)
 		valueChan <- util.Param{Key: keys.DemoMode, Val: true}
