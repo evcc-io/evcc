@@ -654,3 +654,77 @@ func (suite *connTestSuite) TestOnStatusChange() {
 		suite.Equal(tc.calls, calls, "%s %s", tc.status, tc.errorCode)
 	}
 }
+
+func (suite *connTestSuite) TestOnMeterValuesIgnoresStoppedTxn() {
+	_, err := suite.conn.OnStopTransaction(&core.StopTransactionRequest{TransactionId: 42})
+	suite.NoError(err)
+
+	_, err = suite.conn.OnStatusNotification(&core.StatusNotificationRequest{
+		ConnectorId: 1,
+		Status:      core.ChargePointStatusSuspendedEVSE,
+		ErrorCode:   core.NoError,
+	})
+	suite.NoError(err)
+
+	txnId := 42
+	_, err = suite.conn.OnMeterValues(&core.MeterValuesRequest{ConnectorId: 1, TransactionId: &txnId})
+	suite.NoError(err)
+	suite.Equal(0, suite.conn.txnId, "stopped transaction must not be recovered")
+
+	txnId = 43
+	_, err = suite.conn.OnMeterValues(&core.MeterValuesRequest{ConnectorId: 1, TransactionId: &txnId})
+	suite.NoError(err)
+	suite.Equal(43, suite.conn.txnId, "unknown transaction should be recovered")
+}
+
+func (suite *connTestSuite) TestStopAfterAvailableIgnoresStoppedTxn() {
+	suite.startTransactionAt(suite.clock.Now(), 0)
+	txnId := suite.conn.txnId
+	suite.NotZero(txnId)
+
+	status := func(s core.ChargePointStatus) {
+		suite.clock.Add(time.Second)
+		_, err := suite.cp.OnStatusNotification(&core.StatusNotificationRequest{
+			ConnectorId: 1,
+			Status:      s,
+			ErrorCode:   core.NoError,
+			Timestamp:   types.NewDateTime(suite.clock.Now()),
+		})
+		suite.NoError(err)
+	}
+
+	// Available arrives before StopTransaction
+	status(core.ChargePointStatusAvailable)
+	suite.Equal(0, suite.conn.txnId)
+
+	_, err := suite.cp.OnStopTransaction(&core.StopTransactionRequest{TransactionId: txnId, MeterStop: 1000})
+	suite.NoError(err)
+
+	status(core.ChargePointStatusSuspendedEVSE)
+	_, err = suite.cp.OnMeterValues(&core.MeterValuesRequest{ConnectorId: 1, TransactionId: &txnId})
+	suite.NoError(err)
+	suite.Equal(0, suite.conn.txnId, "stopped transaction must not be recovered")
+}
+
+func (suite *connTestSuite) TestLateStopKeepsNewTxn() {
+	suite.startTransactionAt(suite.clock.Now(), 0)
+	oldTxn := suite.conn.txnId
+
+	suite.clock.Add(time.Second)
+	_, err := suite.cp.OnStatusNotification(&core.StatusNotificationRequest{
+		ConnectorId: 1,
+		Status:      core.ChargePointStatusAvailable,
+		ErrorCode:   core.NoError,
+		Timestamp:   types.NewDateTime(suite.clock.Now()),
+	})
+	suite.NoError(err)
+
+	suite.clock.Add(time.Second)
+	suite.startTransactionAt(suite.clock.Now(), 0)
+	newTxn := suite.conn.txnId
+	suite.NotEqual(oldTxn, newTxn)
+
+	_, err = suite.cp.OnStopTransaction(&core.StopTransactionRequest{TransactionId: oldTxn, MeterStop: 1000})
+	suite.NoError(err)
+	suite.Equal(newTxn, suite.conn.txnId, "late stop of a cleared transaction must not end the new one")
+}
