@@ -20,6 +20,7 @@ type PolestarGRPC struct {
 }
 
 func init() {
+	registry.Add("polestar", NewPolestarGRPCFromConfig)
 	registry.Add("polestar-grpc", NewPolestarGRPCFromConfig)
 }
 

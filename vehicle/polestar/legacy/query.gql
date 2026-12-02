@@ -9,31 +9,3 @@ query GetVDMSCars {
 		}
 	}
 }
-
-query CarTelematicsV2($vins: [String!]!) {
-	carTelematicsV2(vins: $vins) {
-		health {
-			vin
-			brakeFluidLevelWarning
-			daysToService
-			distanceToServiceKm
-			engineCoolantLevelWarning
-			oilLevelWarning
-			serviceWarning
-			timestamp { seconds nanos }
-		}
-		battery {
-			vin
-			batteryChargeLevelPercentage
-			chargingStatus
-			estimatedChargingTimeToFullMinutes
-			estimatedDistanceToEmptyKm
-			timestamp { seconds nanos }
-		}
-		odometer {
-			vin
-			odometerMeters
-			timestamp { seconds nanos }
-		}
-	}
-}
