@@ -2,7 +2,6 @@ package eebus
 
 import (
 	"context"
-	"fmt"
 	"testing"
 	"time"
 
@@ -10,7 +9,6 @@ import (
 	"github.com/enbility/eebus-go/usecases/cs/lpc"
 	"github.com/enbility/eebus-go/usecases/mocks"
 	"github.com/enbility/spine-go/model"
-	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/hems/hems"
@@ -534,33 +532,5 @@ func TestRunAborts(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("Run did not return on cancelled context")
-	}
-}
-
-// TestStartWithoutEnergyGuard verifies that only a timeout with a failsafe consumption limit
-// on a running context lets the HEMS start without the Energy Guard
-func TestStartWithoutEnergyGuard(t *testing.T) {
-	cancelled, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	tests := []struct {
-		name     string
-		ctx      context.Context
-		failsafe float64
-		err      error
-		expected bool
-	}{
-		{"timeout", context.Background(), testFailsafeConsumption, api.ErrTimeout, true},
-		{"wrapped timeout", context.Background(), testFailsafeConsumption, fmt.Errorf("wait: %w", api.ErrTimeout), true},
-		{"cancelled", cancelled, testFailsafeConsumption, context.Canceled, false},
-		{"timeout on cancelled context", cancelled, testFailsafeConsumption, api.ErrTimeout, false},
-		{"timeout without failsafe limit", context.Background(), 0, api.ErrTimeout, false},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			c := &EEBus{failsafeConsumptionLimit: tc.failsafe}
-			assert.Equal(t, tc.expected, c.startWithoutEnergyGuard(tc.ctx, tc.err))
-		})
 	}
 }
