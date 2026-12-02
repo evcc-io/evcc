@@ -51,7 +51,7 @@ type SmaModbus struct {
 	maxCurrent float64
 	minPower   float64
 	maxPower   float64
-	maxAsym    float64
+	voltage    float64
 }
 
 const (
@@ -76,6 +76,7 @@ const (
 
 	// holding registers
 	smaModbusRegOutPhs     = 40183 // UINT32, phase assignment
+	smaModbusRegVRef       = 40472 // UINT32 V, nominal grid voltage
 	smaModbusRegMaxCurrent = 40480 // UINT32 0.001 A
 	smaModbusRegCtlComMss  = 41193 // UINT32, behaviour after the control timeout, 2507 fallback values, 2506 stop
 	smaModbusRegMinCurrent = 41473 // UINT32 0.1 A
@@ -89,7 +90,6 @@ const (
 	smaModbusRegTmsOutPrc  = 41525 // UINT32 0.01 s, active power control timeout
 	smaModbusRegMaxPower   = 44383 // INT32 W, configured maximum power WMaxIn, must not be used for control
 	smaModbusRegMinPower   = 44387 // INT32 W
-	smaModbusRegMaxAsym    = 41493 // UINT32 W, maximum unbalanced load
 
 	smaModbusYes          = 1129
 	smaModbusChargeLockOn = smaModbusYes
@@ -137,6 +137,7 @@ func NewSmaModbus(ctx context.Context, settings modbus.Settings) (api.Charger, e
 		log:     log,
 		conn:    conn,
 		phases:  3,
+		voltage: grid.Voltage,
 		refresh: smaModbusRefresh,
 	}
 
@@ -158,8 +159,11 @@ func NewSmaModbus(ctx context.Context, settings modbus.Settings) (api.Charger, e
 	if v, err := wb.readHolding32(smaModbusRegMaxPower); err == nil {
 		wb.maxPower = math.Abs(smaModbusInt32(v))
 	}
-	if v, err := wb.readHolding32(smaModbusRegMaxAsym); err == nil {
-		wb.maxAsym = smaModbusUint32(v)
+	// phase voltage expected, a line voltage reference is not supported
+	if v, err := wb.readHolding32(smaModbusRegVRef); err == nil {
+		if u := smaModbusUint32(v); u > 0 && u < 300 {
+			wb.voltage = u
+		}
 	}
 
 	if wb.phaseSwitching() {
@@ -390,12 +394,7 @@ func (wb *SmaModbus) calcPower(current float64, phases int) float64 {
 	// the charger derives the phase current from the setpoint and pauses below its minimum current
 	current = max(current, wb.minCurrent)
 
-	power := grid.CurrentToPower(current, phases)
-
-	// 1p cannot exceed the maximum unbalanced load
-	if phases == 1 && wb.maxAsym > 0 {
-		power = min(power, wb.maxAsym)
-	}
+	power := wb.currentToPower(current, phases)
 
 	if wb.minPower > 0 {
 		power = max(power, wb.minPower)
@@ -416,7 +415,7 @@ func (wb *SmaModbus) phaseSwitching() bool {
 
 	// single phase devices are rated for the max current on one phase
 	if v, err := wb.read32(smaModbusRegMaxPowerRtg, 1); err == nil && wb.maxCurrent > 0 {
-		if rated := math.Abs(smaModbusInt32(v[0])); rated > 0 && math.Round(rated/(wb.maxCurrent*grid.Voltage)) == 1 {
+		if rated := math.Abs(smaModbusInt32(v[0])); rated > 0 && math.Round(rated/wb.currentToPower(wb.maxCurrent, 1)) == 1 {
 			wb.log.DEBUG.Println("single phase device")
 			return false
 		}
@@ -470,11 +469,11 @@ func (wb *SmaModbus) phasesFor(power float64) int {
 	min3p, max1p := wb.phasePowers()
 
 	switch {
-	// 3p cannot reach the power at minimum current, above the maximum unbalanced load the charger stays on 1p limited
+	// 3p cannot reach the power at minimum current, the charger stays on 1p limited
 	case min3p > 0 && power < min3p:
 		return 1
-	// 1p cannot reach the power at maximum current nor the maximum unbalanced load
-	case max1p > 0 && power > max1p && (wb.maxAsym == 0 || power > wb.maxAsym):
+	// 1p cannot reach the power at maximum current
+	case max1p > 0 && power > max1p:
 		return 3
 	default:
 		return wb.phases
@@ -489,7 +488,12 @@ func (wb *SmaModbus) reaches3p(maxPower float64) bool {
 
 // phasePowers returns the 3p power at minimum current and the 1p power at maximum current, 0 if unknown
 func (wb *SmaModbus) phasePowers() (float64, float64) {
-	return grid.CurrentToPower(wb.minCurrent, 3), grid.CurrentToPower(wb.maxCurrent, 1)
+	return wb.currentToPower(wb.minCurrent, 3), wb.currentToPower(wb.maxCurrent, 1)
+}
+
+// currentToPower converts per-phase current to total power at the charger's nominal voltage
+func (wb *SmaModbus) currentToPower(current float64, phases int) float64 {
+	return current * grid.Factor(phases) * wb.voltage
 }
 
 var _ api.PowerLimiter = (*SmaModbus)(nil)
@@ -677,7 +681,7 @@ func (wb *SmaModbus) Diagnose() {
 		{"Parameter.Inverter.OutPhs", smaModbusRegOutPhs},
 		{"Parameter.Inverter.WMaxIn", smaModbusRegMaxPower},
 		{"Parameter.Inverter.WMinIn", smaModbusRegMinPower},
-		{"Parameter.PCC.WMaxAsym", smaModbusRegMaxAsym},
+		{"Parameter.Inverter.PlntCtl.VRef", smaModbusRegVRef},
 		{"Parameter.Nameplate.ARtg", smaModbusRegMaxCurrent},
 		{"Parameter.Chrg.AMinCha", smaModbusRegMinCurrent},
 	} {
