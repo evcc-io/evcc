@@ -23,6 +23,7 @@ requirements:
       The default of 16 A is sufficient up to 1,500 W per stage.
   evcc: ["skiptest"]
 group: heatinggeneric
+protocols: []
 params:
   - name: stage1
     type: device
