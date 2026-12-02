@@ -1,6 +1,7 @@
 package eebus
 
 import (
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -84,6 +85,30 @@ func TestPublish_Autonomous(t *testing.T) {
 
 	lpc, _ := withPublishMocks(t, c)
 	lpc.EXPECT().SetConsumptionLimit(ucapi.LoadLimit{Value: 5000, IsChangeable: true}).Return(nil).Once()
+	c.publishLimitStates()
+}
+
+// TestPublish_RetriedAfterFailure checks that a deactivation the CS failed to state is
+// stated again on the next cycle.
+func TestPublish_RetriedAfterFailure(t *testing.T) {
+	c := newTestEEBus(t)
+	c.consumptionLimit = ucapi.LoadLimit{Value: 5000, IsActive: true, IsChangeable: true, Duration: time.Hour}
+	c.productionLimit = ucapi.LoadLimit{Value: -1000, IsActive: true, IsChangeable: true}
+
+	// heartbeat missing -> failsafe
+	require.NoError(t, c.run())
+	require.Equal(t, StatusFailsafe, c.status)
+
+	lpc, lpp := withPublishMocks(t, c)
+	lpc.EXPECT().SetConsumptionLimit(ucapi.LoadLimit{Value: 5000, IsChangeable: true}).Return(errors.New("failed")).Once()
+	lpp.EXPECT().SetProductionLimit(ucapi.LoadLimit{Value: -1000, IsChangeable: true}).Return(errors.New("failed")).Once()
+	c.publishLimitStates()
+
+	lpc.EXPECT().SetConsumptionLimit(ucapi.LoadLimit{Value: 5000, IsChangeable: true}).Return(nil).Once()
+	lpp.EXPECT().SetProductionLimit(ucapi.LoadLimit{Value: -1000, IsChangeable: true}).Return(nil).Once()
+	c.publishLimitStates()
+
+	// stated, nothing left to retry
 	c.publishLimitStates()
 }
 

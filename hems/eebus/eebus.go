@@ -417,12 +417,18 @@ func (c *EEBus) publishLimitStates() {
 	if pending.consumption {
 		if err := c.cs.CsLPCInterface.SetConsumptionLimit(ucapi.LoadLimit{Value: consumption, IsChangeable: true}); err != nil {
 			c.log.ERROR.Println("CS LPC SetConsumptionLimit:", err)
+			c.mux.Lock()
+			c.unpublished.consumption = true // retry next cycle
+			c.mux.Unlock()
 		}
 	}
 
 	if pending.production {
 		if err := c.cs.CsLPPInterface.SetProductionLimit(ucapi.LoadLimit{Value: production, IsChangeable: true}); err != nil {
 			c.log.ERROR.Println("CS LPP SetProductionLimit:", err)
+			c.mux.Lock()
+			c.unpublished.production = true // retry next cycle
+			c.mux.Unlock()
 		}
 	}
 }
