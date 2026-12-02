@@ -30,7 +30,6 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
-	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/sponsor"
 )
@@ -38,7 +37,6 @@ import (
 // ABLevcc charger implementation for the pre-modbus ABL SURSUM EVCC controller
 // https://web.archive.org/web/20160122105853/http://www.abl-sursum.com/global/downloads/bedienungsanleitungen/EVCC.pdf
 type ABLevcc struct {
-	implement.Caps
 	log     *util.Logger
 	mu      sync.Mutex
 	uri     string
@@ -125,13 +123,24 @@ func NewABLevcc(ctx context.Context, uri string, addr uint8, timeout time.Durati
 	}
 
 	wb := &ABLevcc{
-		Caps:    implement.New(),
 		log:     util.NewLogger("abl-evcc"),
 		uri:     uri,
 		timeout: timeout,
 		addr:    addr,
 		curr:    ablEvccPwm(ablEvccMinCurrent),
-		maxA:    ablEvccCurrent(ablEvccPwmMax),
+	}
+
+	// the available current is limited by the module's default current
+	v, err := wb.get(ablEvccCmdGetDefault)
+	if err != nil {
+		wb.close()
+		return nil, fmt.Errorf("default current: %w", err)
+	}
+	wb.maxA = ablEvccCurrent(v)
+
+	if _, err := wb.Enabled(); err != nil {
+		wb.close()
+		return nil, err
 	}
 
 	go func() {
@@ -140,21 +149,6 @@ func NewABLevcc(ctx context.Context, uri string, addr uint8, timeout time.Durati
 		defer wb.mu.Unlock()
 		wb.close()
 	}()
-
-	// verify device presence
-	if _, err := wb.transact(ablEvccCmdFirmware, ""); err != nil {
-		return nil, fmt.Errorf("firmware: %w", err)
-	}
-
-	// the available current is limited by the module's default current
-	if v, err := wb.get(ablEvccCmdGetDefault); err == nil {
-		wb.maxA = ablEvccCurrent(v)
-		implement.Has(wb, implement.CurrentLimiter(wb.getMinMaxCurrent))
-	}
-
-	if _, err := wb.Enabled(); err != nil {
-		return nil, err
-	}
 
 	return wb, nil
 }
@@ -377,7 +371,7 @@ var _ api.ChargerEx = (*ABLevcc)(nil)
 
 // MaxCurrentMillis implements the api.ChargerEx interface
 func (wb *ABLevcc) MaxCurrentMillis(current float64) error {
-	if current < ablEvccMinCurrent {
+	if !(current >= ablEvccMinCurrent) || math.IsInf(current, 0) {
 		return fmt.Errorf("invalid current %.1f", current)
 	}
 
@@ -412,8 +406,10 @@ func (wb *ABLevcc) GetMaxCurrent() (float64, error) {
 	return ablEvccCurrent(v), nil
 }
 
-// getMinMaxCurrent implements the api.CurrentLimiter interface
-func (wb *ABLevcc) getMinMaxCurrent() (float64, float64, error) {
+var _ api.CurrentLimiter = (*ABLevcc)(nil)
+
+// GetMinMaxCurrent implements the api.CurrentLimiter interface
+func (wb *ABLevcc) GetMinMaxCurrent() (float64, float64, error) {
 	return ablEvccMinCurrent, wb.maxA, nil
 }
 
