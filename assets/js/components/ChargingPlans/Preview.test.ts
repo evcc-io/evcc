@@ -1,10 +1,11 @@
 import { mount, config } from "@vue/test-utils";
-import { beforeAll, describe, expect, test } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 import Preview from "./Preview.vue";
 import type { Slot } from "@/types/evcc";
 import { setTimeZone, dateParts } from "@/utils/time";
 
-setTimeZone("Europe/Berlin");
+beforeAll(() => setTimeZone("Europe/Berlin"));
+afterAll(() => setTimeZone(undefined));
 const hour = (date: Date) => dateParts(date).hour;
 
 config.global.mocks["$i18n"] = { locale: "de-DE" };
