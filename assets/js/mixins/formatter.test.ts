@@ -419,7 +419,7 @@ describe("relativeDayName", () => {
 
 describe("older browsers", () => {
   test("should fall back without Intl.DisplayNames", () => {
-    vi.stubGlobal("Intl", { ...Intl, DisplayNames: undefined });
+    vi.stubGlobal("Intl", Object.create(Intl, { DisplayNames: { value: undefined } }));
     try {
       expect(fmt.fmtCountryName("DE")).toBe("DE");
       expect(fmt.fmtCurrencyName(CURRENCY.EUR)).toBe("EUR");

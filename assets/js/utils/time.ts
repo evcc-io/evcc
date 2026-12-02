@@ -150,10 +150,12 @@ export function utcOffset(tz: string, date: Date | number = Date.now()): string 
   return `${minutes < 0 ? "-" : "+"}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }
 
-/** Both time zones (IANA names) show the same wall clock, now and in the other half of the year. */
+/** Both time zones (IANA names) show the same wall clock, in January and in July. */
 export function sameClock(tz: string, otherTz: string): boolean {
-  const now = Date.now();
-  return [now, now + 182 * DAY_MS].every((ts) => utcOffset(tz, ts) === utcOffset(otherTz, ts));
+  const year = new Date().getUTCFullYear();
+  return [Date.UTC(year, 0, 1), Date.UTC(year, 6, 1)].every(
+    (ts) => utcOffset(tz, ts) === utcOffset(otherTz, ts)
+  );
 }
 
 /** No time zone is set and the system one is unknown or not what the browser shows. */

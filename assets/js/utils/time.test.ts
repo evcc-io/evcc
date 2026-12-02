@@ -93,6 +93,8 @@ describe("zones", () => {
     expect(sameClock("Europe/Berlin", "Europe/Amsterdam")).toBe(true);
     // same offset in winter only
     expect(sameClock("Europe/Berlin", "Africa/Lagos")).toBe(false);
+    // same offset in summer only
+    expect(sameClock("America/Los_Angeles", "America/Phoenix")).toBe(false);
     expect(sameClock("Europe/Berlin", "Europe/London")).toBe(false);
   });
 });

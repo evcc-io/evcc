@@ -16,7 +16,11 @@
 				></span>
 			</template>
 		</GeneralConfigEntry>
-		<SiteModal @changed="$emit('site-changed')" />
+		<SiteModal
+			:timezone="timezone"
+			:timezone-configured="timezoneConfigured"
+			@changed="$emit('site-changed')"
+		/>
 
 		<GeneralConfigEntry
 			test-id="generalconfig-security"
@@ -86,6 +90,9 @@ export default {
 	props: {
 		sponsorError: Boolean,
 		experimental: Boolean,
+		// time zone in use and the saved one
+		timezone: String,
+		timezoneConfigured: String,
 	},
 	emits: ["site-changed"],
 	computed: {
@@ -96,7 +103,7 @@ export default {
 			return store.state?.siteTitle || "---";
 		},
 		timezoneMissing() {
-			return timeZoneMissing(store.state?.timezoneConfigured, store.state?.timezone);
+			return timeZoneMissing(this.timezoneConfigured, this.timezone);
 		},
 		telemetryEnabled() {
 			return store.state?.telemetry === true;

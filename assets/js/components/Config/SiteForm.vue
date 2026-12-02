@@ -135,6 +135,9 @@ export default defineComponent({
 		compact: Boolean,
 		// dom ids, the form is rendered in the site modal and in the setup wizard
 		idPrefix: { type: String, default: "site" },
+		// time zone in use and the saved one, IANA names. The field itself is "timezone"
+		activeTimezone: String,
+		timezoneConfigured: String,
 	},
 	emits: ["saved"],
 	data() {
@@ -192,14 +195,15 @@ export default defineComponent({
 			}));
 		},
 		timezonePlaceholder(): string {
-			const timezone = store.state?.timezone;
+			// with a saved time zone the one in use is not the system's
+			const timezone = this.timezoneConfigured ? "" : this.activeTimezone;
 			return timezone
 				? this.$t("config.site.timezone.system", { timezone })
 				: this.$t("config.site.timezone.systemUnknown");
 		},
 		// until one is picked, the onboarding picks the browser's
 		timezoneWarning(): string | undefined {
-			const missing = timeZoneMissing(store.state?.timezoneConfigured, store.state?.timezone);
+			const missing = timeZoneMissing(this.timezoneConfigured, this.activeTimezone);
 			return missing && !this.timezone && !this.compact
 				? this.$t("config.site.timezone.warning")
 				: undefined;
@@ -279,7 +283,7 @@ export default defineComponent({
 			this.title = store.state?.siteTitle || "";
 			this.currency = store.state?.currency || CURRENCY.EUR;
 			this.country = store.state?.country || "";
-			this.timezone = store.state?.timezoneConfigured || "";
+			this.timezone = this.timezoneConfigured || "";
 			this.gridConnection =
 				store.state?.gridConnection ?? GRID_CONNECTION.THREE_PHASE_FOUR_WIRE;
 			this.initial = {

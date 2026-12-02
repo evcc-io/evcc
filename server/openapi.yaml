@@ -1102,6 +1102,26 @@ paths:
           $ref: "#/components/responses/BlankResponse"
         "400":
           description: Invalid country code
+  /config/timezone:
+    put:
+      operationId: setTimezone
+      summary: Set time zone
+      description: "Set the time zone of the instance. Applies after a restart. Empty string follows the system time zone."
+      tags:
+        - general
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: string
+              description: IANA time zone name
+              example: Europe/Berlin
+      responses:
+        "200":
+          $ref: "#/components/responses/BlankResponse"
+        "400":
+          description: Invalid time zone
   /config/gridconnection:
     put:
       operationId: setGridConnection

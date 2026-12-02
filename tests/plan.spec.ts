@@ -19,12 +19,13 @@ test.afterEach(async () => {
   await stop();
 });
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 // weekday as the ui shows it, in the time zone of the server
 function getWeekday(offset = 1, style: "long" | "short" = "long") {
-  const date = new Date(Date.now() + offset * DAY_MS);
-  return date.toLocaleDateString("en-US", { weekday: style, timeZone: SERVER_TZ });
+  // calendar days, a day with a daylight saving change is not 24 hours long
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: SERVER_TZ });
+  const [year, month, day] = today.split("-").map(Number);
+  const date = new Date(Date.UTC(year!, month! - 1, day! + offset, 12));
+  return date.toLocaleDateString("en-US", { weekday: style, timeZone: "UTC" });
 }
 
 // wait for the websocket update, the plan modal depends on the vehicle's SoC/capacity
