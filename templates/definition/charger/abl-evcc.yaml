@@ -24,6 +24,7 @@ requirements:
 
       The maximum current is limited by the module's default charging current
       (factory setting 16 A).
+protocols: [other]
 params:
   - name: device
     description:
