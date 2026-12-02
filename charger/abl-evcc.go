@@ -261,11 +261,15 @@ func (wb *ABLevcc) Enable(enable bool) error {
 	wb.enabled = false
 
 	// the module only accepts the stop command while charging (C/D)
-	if err := wb.setPwm(ablEvccPwmDisabled); err != nil && !errors.Is(err, ablevcc.ErrRejected) {
+	if err := wb.setPwm(ablEvccPwmDisabled); err != nil {
+		if errors.Is(err, ablevcc.ErrRejected) {
+			return nil
+		}
 		return err
 	}
 
-	return nil
+	// some EVs remain in C at 0A after stopping, a short CP interruption returns them to B1
+	return wb.interruptCp(5 * time.Second)
 }
 
 // MaxCurrent implements the api.Charger interface
@@ -337,14 +341,17 @@ var _ api.Resurrector = (*ABLevcc)(nil)
 
 // WakeUp implements the api.Resurrector interface
 func (wb *ABLevcc) WakeUp() error {
-	// CP off
+	return wb.interruptCp(3 * time.Second)
+}
+
+// interruptCp switches the CP off (state A') for the given duration
+func (wb *ABLevcc) interruptCp(d time.Duration) error {
 	if _, err := wb.conn.Transact(wb.addr, ablevcc.CmdLock, ""); err != nil {
 		return err
 	}
 
-	time.Sleep(3 * time.Second)
+	time.Sleep(d)
 
-	// CP on
 	_, err := wb.conn.Transact(wb.addr, ablevcc.CmdUnlock, "")
 
 	return err
