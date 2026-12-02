@@ -13,6 +13,9 @@ cloud: true
 params:
   - preset: vehicle-common
   - preset: vehicle-online
+  - name: capacity
+    required: true
+    advanced: false
   - name: clientid
     required: true
   - name: clientsecret
