@@ -12,34 +12,19 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// https://github.com/leeyuentuen/polestar_api
-// https://github.com/TA2k/ioBroker.polestar
+// https://github.com/kildahldev/unofficial-polestar-api
 
-const (
-	ApiURI   = "https://pc-api.polestar.com/eu-north-1"
-	ApiURIv2 = ApiURI + "/mystar-v2"
-
-	// mystar-v2 rejects Keycloak tokens, the current app uses this
-	AppBackendURI = ApiURI + "/app-backend/api/graphql"
-)
+const AppBackendURI = "https://pc-api.polestar.com/eu-north-1/app-backend/api/graphql"
 
 type API struct {
-	client, appClient *graphql.Client
+	client *graphql.Client
 }
 
 func NewAPI(log *util.Logger, identity oauth2.TokenSource) *API {
-	httpClient := request.NewClient(log)
-
-	// replace client transport with authenticated transport
-	httpClient.Transport = &oauth2.Transport{
-		Base:   httpClient.Transport,
-		Source: identity,
-	}
-
 	// the app backend expects the token in a custom header, not as Authorization
-	appClient := request.NewClient(log)
-	appClient.Transport = &transport.Decorator{
-		Base: appClient.Transport,
+	client := request.NewClient(log)
+	client.Transport = &transport.Decorator{
+		Base: client.Transport,
 		Decorator: func(req *http.Request) error {
 			// token must not follow redirects to other hosts
 			if req.URL.Host != "pc-api.polestar.com" {
@@ -65,12 +50,9 @@ func NewAPI(log *util.Logger, identity oauth2.TokenSource) *API {
 		},
 	}
 
-	v := &API{
-		client:    graphql.NewClient(ApiURIv2, httpClient),
-		appClient: graphql.NewClient(AppBackendURI, appClient),
+	return &API{
+		client: graphql.NewClient(AppBackendURI, client),
 	}
-
-	return v
 }
 
 func (v *API) Vehicles(ctx context.Context) ([]ConsumerCar, error) {
@@ -80,43 +62,7 @@ func (v *API) Vehicles(ctx context.Context) ([]ConsumerCar, error) {
 		}
 	}
 
-	err := v.appClient.Query(ctx, &res, nil, graphql.OperationName("GetVDMSCars"))
+	err := v.client.Query(ctx, &res, nil, graphql.OperationName("GetVDMSCars"))
 
 	return res.Vdms.GetVehiclesInformation, err
-}
-
-func (v *API) CarTelemetry(ctx context.Context, vin string) (CarTelemetryData, error) {
-	var res struct {
-		CarTelemetryData `graphql:"carTelematicsV2(vins: $vins)"`
-	}
-
-	err := v.client.Query(ctx, &res, map[string]any{
-		"vins": []string{vin},
-	}, graphql.OperationName("CarTelematicsV2"))
-
-	// Filter data for the requested VIN
-	var filteredData CarTelemetryData
-
-	// Filter health data
-	for _, health := range res.CarTelemetryData.Health {
-		if health.VIN == vin {
-			filteredData.Health = append(filteredData.Health, health)
-		}
-	}
-
-	// Filter battery data
-	for _, battery := range res.CarTelemetryData.Battery {
-		if battery.VIN == vin {
-			filteredData.Battery = append(filteredData.Battery, battery)
-		}
-	}
-
-	// Filter odometer data
-	for _, odometer := range res.CarTelemetryData.Odometer {
-		if odometer.VIN == vin {
-			filteredData.Odometer = append(filteredData.Odometer, odometer)
-		}
-	}
-
-	return filteredData, err
 }
