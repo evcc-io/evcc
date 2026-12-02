@@ -19,9 +19,7 @@ let allowedStartupFails = IS_CI ? 2 : 0;
 
 // time zone the evcc instances run in, fixtures and expected times rely on it.
 // The browser uses another one (playwright.config.ts)
-// TEMPORARY: EVCC_TEST_TZ override for the time zone test matrix.
-// Delete once the time zone work is merged, the fixed zone stays.
-export const SERVER_TZ = process.env["EVCC_TEST_TZ"] || "Europe/Berlin";
+export const SERVER_TZ = "Europe/Berlin";
 
 function workerPort() {
   const index = Number(process.env["TEST_WORKER_INDEX"] ?? 0);

@@ -19,9 +19,7 @@ export default defineConfig({
     actionTimeout: 20000, // 20s for individual actions
     reducedMotion: "reduce", // skips animations and transitions
     // far from the server (tests/evcc.ts): the ui must show its time, not the browser's
-    // TEMPORARY: PLAYWRIGHT_TIMEZONE override for the time zone test matrix.
-    // Delete once the time zone work is merged, the fixed zone stays.
-    timezoneId: process.env["PLAYWRIGHT_TIMEZONE"] || "Pacific/Auckland",
+    timezoneId: "Pacific/Auckland",
   },
   projects: [
     {
