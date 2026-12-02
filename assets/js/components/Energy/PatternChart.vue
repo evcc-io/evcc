@@ -22,7 +22,8 @@ import {
 import echartsChart from "@/mixins/echartsChart";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
 import colors, { setAlpha } from "@/colors";
-import { SLOT_MS, slotWatts } from "./slots";
+import { slotWatts } from "./slots";
+import { SLOT_MS } from "@/utils/time";
 import { energyLabel } from "./groups";
 import type { HistorySeries } from "./GroupChart.vue";
 import { PERIODS } from "../Sessions/types";

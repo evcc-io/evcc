@@ -5,6 +5,7 @@ import * as units from "../units";
 import settings from "../settings";
 import { defineComponent } from "vue";
 import { CURRENCY, GRID_CONNECTION } from "@/types/evcc";
+import { setTimeZone } from "@/utils/time";
 
 const is12hSpy = vi.spyOn(units, "is12hFormat").mockReturnValue(false);
 
@@ -368,6 +369,32 @@ describe("hourShort", () => {
     expect(fmt.hourShort(new Date(2026, 0, 1, 0))).toBe("12 AM");
     is12hSpy.mockReturnValue(false);
     config.global.mocks["$i18n"].locale = "de";
+  });
+});
+
+describe("instance time zone", () => {
+  // 2026-03-10 18:20 UTC
+  const instant = new Date(Date.UTC(2026, 2, 10, 18, 20));
+
+  test.each([
+    ["Pacific/Auckland", "2026-03-11", "07:20", "Mi"],
+    ["America/Los_Angeles", "2026-03-10", "11:20", "Di"],
+    ["Asia/Kathmandu", "2026-03-11", "00:05", "Mi"],
+  ])("%s", (timeZone, day, time, weekday) => {
+    setTimeZone(timeZone);
+    try {
+      expect(fmt.fmtDayString(instant)).toBe(day);
+      expect(fmt.fmtTimeString(instant)).toBe(time);
+      expect(fmt.fmtHourMinute(instant)).toBe(time);
+      expect(fmt.weekdayShort(instant)).toBe(weekday);
+      expect(fmt.fmtFullDateTime(instant)).toContain(time);
+      // labels without a date do not move with the zone
+      expect(fmt.fmtTimeStr("07:30")).toBe("7:30");
+      expect(fmt.fmtWeekdayByIndex(1, "long")).toBe("Montag");
+      expect(fmt.fmtMonthByIndex(0, "long")).toBe("Januar");
+    } finally {
+      setTimeZone(undefined);
+    }
   });
 });
 
