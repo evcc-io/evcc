@@ -447,7 +447,7 @@ import SankeyIcon from "../components/MaterialIcon/Sankey.vue";
 import PlugIcon from "../components/MaterialIcon/Plug.vue";
 import { groupColor } from "../components/Energy/groups";
 import { adjustedSolar } from "@/utils/forecast";
-import { daysInMonth, fromParts, dateParts } from "@/utils/time";
+import { SLOT_MS, daysInMonth, fromParts, dateParts } from "@/utils/time";
 import StatRow from "../components/Energy/StatRow.vue";
 import GridStats from "../components/Energy/GridStats.vue";
 import Summary from "../components/Energy/Summary.vue";
@@ -1329,7 +1329,8 @@ export default defineComponent({
 		bucketCount(): number {
 			switch (this.effectivePeriod) {
 				case PERIODS.DAY:
-					return 96;
+					// 92 or 100 on a day with a daylight saving change
+					return Math.round((this.to.getTime() - this.from.getTime()) / SLOT_MS);
 				case PERIODS.MONTH:
 					return daysInMonth(this.shown.year, this.shown.month);
 				default:
@@ -1590,15 +1591,13 @@ export default defineComponent({
 			return out;
 		},
 		bucketIndex(start: string): number {
-			const { month, day, hour, minute } = dateParts(new Date(start));
-			switch (this.effectivePeriod) {
-				case PERIODS.DAY:
-					return hour * 4 + Math.floor(minute / 15);
-				case PERIODS.MONTH:
-					return day - 1;
-				default:
-					return month;
+			const t = new Date(start).getTime();
+			// elapsed slots like the chart's categories, wall clock times repeat or skip
+			if (this.effectivePeriod === PERIODS.DAY) {
+				return Math.floor((t - this.from.getTime()) / SLOT_MS);
 			}
+			const { month, day } = dateParts(t);
+			return this.effectivePeriod === PERIODS.MONTH ? day - 1 : month;
 		},
 		total(list: HistorySeries[], key: "energy" | "returnEnergy" = "energy"): number {
 			return list.reduce((acc, s) => acc + sumEnergy(s, key), 0);

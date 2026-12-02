@@ -41,7 +41,7 @@ import type { PriceBand, PriceOverlay } from "./types";
 import { CURRENCY } from "@/types/evcc";
 import { energyAxisScale, type EnergyAxisScale } from "@/utils/energyAxis";
 import { labelStep, DAY_STEPS, MONTH_STEPS } from "@/utils/labelStep";
-import { fromParts, dateParts } from "@/utils/time";
+import { SLOT_MS, fromParts, dateParts } from "@/utils/time";
 import {
 	PANEL_EXTRA,
 	panelGrids,
@@ -401,12 +401,13 @@ export default defineComponent({
 			return this.visibleSeries.find((s) => s.data.some((slot) => slot.socTemp != null));
 		},
 		categoryTimestamps(): number[] {
-			// wall clock steps: months, days or the 15-minute slots of a day
+			// months and days in wall clock steps. A day in elapsed 15-minute slots, so a
+			// daylight saving change adds or drops an hour instead of merging two
 			const next = (t: Date) => {
-				const { year, month, day, hour, minute } = dateParts(t);
+				if (this.period === PERIODS.DAY) return new Date(t.getTime() + SLOT_MS);
+				const { year, month, day } = dateParts(t);
 				if (this.period === PERIODS.YEAR) return fromParts(year, month + 1, 1);
-				if (this.period === PERIODS.MONTH) return fromParts(year, month, day + 1);
-				return fromParts(year, month, day, hour, minute + 15);
+				return fromParts(year, month, day + 1);
 			};
 			const out: number[] = [];
 			const end = this.to.getTime();
@@ -1241,10 +1242,12 @@ export default defineComponent({
 			this.chart?.dispatchAction({ type: "downplay" });
 		},
 		timestampKey(t: number): string {
-			const { month, day, hour, minute } = dateParts(t);
-			if (this.period === PERIODS.YEAR) return `m${month}`;
-			if (this.period === PERIODS.MONTH) return `d${day}`;
-			return `t${hour}:${minute}`;
+			// the slot's position in the day, wall clock times repeat on a daylight saving change
+			if (this.period === PERIODS.DAY) {
+				return `t${Math.floor((t - this.from.getTime()) / SLOT_MS)}`;
+			}
+			const { month, day } = dateParts(t);
+			return this.period === PERIODS.YEAR ? `m${month}` : `d${day}`;
 		},
 		// an energy and returnEnergy pair in the order the bars stack, top first
 		upperFirst<T>(pair: [T, T]): [T, T] {

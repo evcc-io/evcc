@@ -33,8 +33,6 @@ import { is12hFormat, weekStart } from "@/units";
 import store from "@/store";
 import { PANEL_EXTRA, panelGrids, socTempPanel, type SubPanel } from "./subPanel";
 
-const DAY_SLOTS = 96;
-
 // energy of one entity as a pattern: a row of 15 minute cells for a day, hour by day for a month, day calendar for longer ranges
 export default defineComponent({
 	name: "PatternChart",
@@ -54,11 +52,15 @@ export default defineComponent({
 		return { chartWidth: 0 };
 	},
 	computed: {
+		// 92 or 100 on a day with a daylight saving change
+		daySlots(): number {
+			return Math.round((this.to.getTime() - this.from.getTime()) / SLOT_MS);
+		},
 		// day: soc or temperature per slot
 		socTempValues(): (number | null)[] | null {
 			if (this.period !== PERIODS.DAY) return null;
 			if (!this.series.data.some((slot) => slot.socTemp != null)) return null;
-			const values: (number | null)[] = Array.from({ length: DAY_SLOTS }, () => null);
+			const values: (number | null)[] = Array.from({ length: this.daySlots }, () => null);
 			for (const slot of this.series.data) {
 				values[this.slotIndex(slot.start)] = slot.socTemp ?? null;
 			}
@@ -125,17 +127,19 @@ export default defineComponent({
 			const grid = energyGrid();
 			const xAxis = {
 				type: "category",
-				data: Array.from({ length: DAY_SLOTS }, (_, i) => i),
+				data: Array.from({ length: this.daySlots }, (_, i) => i),
 				axisLine: { show: false },
 				axisTick: { show: false },
 				axisLabel: {
 					...xAxisLabelStyle(),
 					interval: 0,
 					// full hours in even steps, 00:00 skipped like the bar chart
-					formatter: (_: string, i: number) =>
-						i > 0 && i % (4 * step) === 0
-							? this.hourShort(new Date(this.from.getTime() + i * SLOT_MS))
-							: "",
+					formatter: (_: string, i: number) => {
+						const start = new Date(this.from.getTime() + i * SLOT_MS);
+						const { hour, minute } = dateParts(start);
+						if (minute !== 0 || hour === 0 || hour % step !== 0) return "";
+						return this.hourShort(start);
+					},
 				},
 			};
 			return {
@@ -384,9 +388,9 @@ export default defineComponent({
 				textStyle: { fontSize: 10, color: setAlpha(colors.muted, "bf") || "" },
 			};
 		},
+		// elapsed slots, like the labels and the bar chart
 		slotIndex(start: string): number {
-			const { hour, minute } = dateParts(new Date(start));
-			return hour * 4 + Math.floor(minute / 15);
+			return Math.floor((new Date(start).getTime() - this.from.getTime()) / SLOT_MS);
 		},
 		onChartInit() {
 			this.chartWidth = this.chart?.getWidth() ?? 0;
