@@ -1,29 +1,12 @@
-query getCars {
-	getConsumerCarsV2 {
-		vin
-		internalVehicleIdentifier
-		modelYear
-		content {
-			model {
-				code
-				name
-				__typename
-			}
-			images {
-				studio {
-					url
-					angles
-					__typename
-				}
-				__typename
-			}
-			__typename
+query GetVDMSCars {
+	vdms {
+		getVehiclesInformation {
+			vin
+			internalVehicleIdentifier
+			registrationNo
+			modelYear
+			content { model { name } }
 		}
-		hasPerformancePackage
-		registrationNo
-		deliveryDate
-		currentPlannedDeliveryDate
-		__typename
 	}
 }
 

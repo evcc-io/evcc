@@ -37,9 +37,10 @@ const (
 	defaultGrpcPort = 443
 )
 
-// GrpcAPI is the Polestar gRPC battery API client
+// GrpcAPI is the Polestar gRPC API client
 type GrpcAPI struct {
 	client      pb.BatteryServiceClient
+	odometer    pb.OdometerServiceClient
 	unsupported error // set once the backend permanently refuses the vehicle
 }
 
@@ -60,7 +61,8 @@ func NewGrpcAPI(log *util.Logger, ts oauth2.TokenSource) (*GrpcAPI, error) {
 	}
 
 	return &GrpcAPI{
-		client: pb.NewBatteryServiceClient(conn),
+		client:   pb.NewBatteryServiceClient(conn),
+		odometer: pb.NewOdometerServiceClient(conn),
 	}, nil
 }
 
@@ -141,6 +143,32 @@ func (v *GrpcAPI) Battery(ctx context.Context, vin string) (*pb.Battery, error) 
 	}
 
 	return battery, nil
+}
+
+// Odometer returns the odometer in km for the given VIN
+func (v *GrpcAPI) Odometer(ctx context.Context, vin string) (float64, error) {
+	ctx = metadata.AppendToOutgoingContext(ctx, "vin", vin)
+
+	// server streams updates, the first message is the latest state
+	stream, err := v.odometer.GetOdometer(ctx, &pb.GetOdometerRequest{
+		Id:  uuid.New().String(),
+		Vin: vin,
+	})
+	if err != nil {
+		return 0, grpcError(err)
+	}
+
+	res, err := stream.Recv()
+	if err != nil {
+		return 0, grpcError(err)
+	}
+
+	odo := res.GetOdometer()
+	if odo == nil {
+		return 0, api.ErrNotAvailable
+	}
+
+	return float64(odo.GetOdometerMeters()) / 1e3, nil
 }
 
 // grpcError marks transient gRPC errors as api.ErrMustRetry so util.Cached retries
