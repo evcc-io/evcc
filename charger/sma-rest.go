@@ -34,7 +34,6 @@ import (
 	"github.com/evcc-io/evcc/charger/sma"
 	smarest "github.com/evcc-io/evcc/charger/sma-rest"
 	"github.com/evcc-io/evcc/util"
-	"github.com/evcc-io/evcc/util/grid"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/sponsor"
 	"github.com/hashicorp/go-version"
@@ -53,9 +52,7 @@ type SmaRest struct {
 	phases       int
 	current      float64
 	useSetpoint  bool // active power setpoint instead of WMaxIn and mode switching
-	minCurrent   float64
-	maxCurrent   float64
-	maxAsym      float64
+	limits       sma.Limits
 	mu           sync.Mutex
 	setpoint     string // last written WSptMin and WSptMax
 	updated      time.Time
@@ -179,24 +176,21 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 	}
 
 	// the legacy path never sets less than its 4500 W minimum, hence no phase switching there
-	wb.minCurrent = 6
-	if v, err := wb.getParameter(sma.ChrgAMinCha); err == nil {
-		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
-			wb.minCurrent = f
-		}
+	wb.limits = sma.Limits{MinCurrent: 6}
+	if f := wb.positiveParameter(sma.ChrgAMinCha); f > 0 {
+		wb.limits.MinCurrent = f
 	}
-	if v, err := wb.getParameter(sma.NameplateARtg); err == nil {
-		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
-			wb.maxCurrent = f
-		}
+	wb.limits.MaxCurrent = wb.positiveParameter(sma.NameplateARtg)
+	// phase voltage expected, a line voltage reference is not supported
+	if f := wb.positiveParameter(sma.InverterVRef); f > 0 && f < 300 {
+		wb.limits.Voltage = f
 	}
-	if v, err := wb.getParameter(sma.PCCWMaxAsym); err == nil {
-		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
-			wb.maxAsym = f
-		}
+	// apparent power limit, taken as active power
+	if v, err := wb.code(sma.InverterWCtlAsymEna); err == nil && v == sma.On {
+		wb.limits.MaxAsym = wb.positiveParameter(sma.InverterVAMaxAsym)
 	}
 
-	if maxPower := wb.maxPower(); wb.useSetpoint && maxPower > 0 && !sma.Reaches3p(maxPower, wb.minCurrent) {
+	if maxPower := wb.maxPower(); wb.useSetpoint && maxPower > 0 && !wb.limits.Reaches3p(maxPower) {
 		wb.phases = 1
 	} else if wb.useSetpoint {
 		implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3p))
@@ -206,7 +200,7 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		if v, err := wb.getParameter(sma.SetpointWSptMin); err == nil {
 			if f, err := strconv.ParseFloat(v, 64); err == nil && f != 0 {
 				wb.power = math.Abs(f)
-				wb.phases = sma.Phases(wb.power, wb.minCurrent, wb.maxCurrent, wb.maxAsym, wb.phases)
+				wb.phases = wb.limits.Phases(wb.power, wb.phases)
 			}
 		}
 	}
@@ -358,7 +352,7 @@ func (wb *SmaRest) Enable(enable bool) error {
 	// the loadpoint sets the current before enabling, minimum current otherwise
 	power := wb.power
 	if enable && power == 0 {
-		power = wb.calcPower(wb.minCurrent, wb.phases)
+		power = wb.calcPower(wb.limits.MinCurrent, wb.phases)
 	}
 
 	wb.mu.Lock()
@@ -440,7 +434,7 @@ func (wb *SmaRest) setPower(current float64, phases int) error {
 
 // calcPower converts current and phases to the charging power within the charger limits
 func (wb *SmaRest) calcPower(current float64, phases int) float64 {
-	power := grid.CurrentToPower(current, phases)
+	power := wb.limits.CurrentToPower(current, phases)
 
 	p, err := wb.parameter(sma.InverterWMaxIn)
 	if err != nil {
@@ -449,11 +443,11 @@ func (wb *SmaRest) calcPower(current float64, phases int) float64 {
 
 	if wb.useSetpoint {
 		// the charger derives the phase current from the setpoint and pauses below its minimum current
-		power = grid.CurrentToPower(max(current, wb.minCurrent), phases)
+		power = wb.limits.CurrentToPower(max(current, wb.limits.MinCurrent), phases)
 
 		// 1p cannot exceed the maximum unbalanced load
-		if phases == 1 && wb.maxAsym > 0 {
-			power = min(power, wb.maxAsym)
+		if phases == 1 && wb.limits.MaxAsym > 0 {
+			power = min(power, wb.limits.MaxAsym)
 		}
 
 		// the setpoint is limited by the configured maximum power
@@ -538,7 +532,7 @@ func (wb *SmaRest) getPhases() (int, error) {
 		return 0, nil
 	}
 
-	return sma.Phases(math.Abs(power), wb.minCurrent, wb.maxCurrent, wb.maxAsym, wb.phases), nil
+	return wb.limits.Phases(math.Abs(power), wb.phases), nil
 }
 
 var _ api.MeterEnergy = (*SmaRest)(nil)
@@ -663,6 +657,18 @@ func (wb *SmaRest) getParameter(id string) (string, error) {
 	return p.Value, err
 }
 
+// positiveParameter returns a numeric parameter, 0 if unavailable or not positive
+func (wb *SmaRest) positiveParameter(id string) float64 {
+	v, err := wb.getParameter(id)
+	if err != nil {
+		return 0
+	}
+	if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
+		return f
+	}
+	return 0
+}
+
 func (wb *SmaRest) possibleValues(id string) ([]string, error) {
 	p, err := wb.parameter(id)
 	return p.PossibleValues, err
@@ -715,7 +721,11 @@ func (wb *SmaRest) Diagnose() {
 		sma.ChrgAMinCha,
 		sma.InverterWMaxIn,
 		sma.InverterOutPhs,
-		sma.PCCWMaxAsym,
+		sma.InverterVRef,
+		sma.InverterWCtlAsymEna,
+		sma.InverterVAMaxAsym,
+		sma.ChrgAmpCtlAsymEna,
+		sma.ChrgAMaxAsym,
 		sma.InverterTmsOutPrc,
 		sma.InverterCtlComMssMod,
 		sma.SetpointWSptMax,

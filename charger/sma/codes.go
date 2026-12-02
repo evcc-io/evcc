@@ -15,6 +15,8 @@ const (
 	ChaSessWhIn          = "Measurement.ChaSess.WhIn"
 	ChrgActChaMod        = "Parameter.Chrg.ActChaMod"
 	ChrgAMinCha          = "Parameter.Chrg.AMinCha"
+	ChrgAMaxAsym         = "Parameter.Chrg.WModCfg.AmpCtlAsym.AMaxAsym"
+	ChrgAmpCtlAsymEna    = "Parameter.Chrg.WModCfg.AmpCtlAsym.Ena"
 	NameplateARtg        = "Parameter.Nameplate.ARtg"
 	NameplateModelStr    = "Parameter.Nameplate.ModelStr"
 	NameplatePkgRev      = "Parameter.Nameplate.PkgRev"
@@ -25,28 +27,47 @@ const (
 	ChrgUseEnergyMeter   = "Parameter.Chrg.UseEnergyMeter"
 	InverterWMaxIn       = "Parameter.Inverter.WMaxIn"
 	InverterOutPhs       = "Parameter.Inverter.OutPhs"
+	InverterVRef         = "Parameter.Inverter.PlntCtl.VRef"
+	InverterVAMaxAsym    = "Parameter.Inverter.WModCfg.WCtlAsym.VAMaxAsym"
+	InverterWCtlAsymEna  = "Parameter.Inverter.WModCfg.WCtlAsym.Ena"
 	InverterCtlComMssMod = "Parameter.Inverter.CtlComCfg.WCtlCom.CtlComMssMod"
 	InverterTmsOutPrc    = "Parameter.Inverter.CtlComCfg.WCtlCom.TmsOutPrc"
-	PCCWMaxAsym          = "Parameter.PCC.WMaxAsym"
 	SetpointWSptMax      = "Setpoint.PlantControl.Inverter.WModCfg.WCtlComCfg.WSptMax"
 	SetpointWSptMin      = "Setpoint.PlantControl.Inverter.WModCfg.WCtlComCfg.WSptMin"
 )
 
+// Limits describe the charger's power range for the 1p/3p decision, zero values are unknown
+type Limits struct {
+	MinCurrent float64 // Parameter.Chrg.AMinCha
+	MaxCurrent float64 // Parameter.Nameplate.ARtg
+	MaxAsym    float64 // Parameter.Inverter.WModCfg.WCtlAsym.VAMaxAsym if enabled
+	Voltage    float64 // Parameter.Inverter.PlntCtl.VRef
+}
+
+// CurrentToPower converts per-phase current to total power at the nominal voltage
+func (l Limits) CurrentToPower(current float64, phases int) float64 {
+	voltage := l.Voltage
+	if voltage == 0 {
+		voltage = grid.Voltage
+	}
+	return current * grid.Factor(phases) * voltage
+}
+
 // PhasePowers returns the 3p power at minimum current and the 1p power at maximum current, 0 if unknown
-func PhasePowers(minCurrent, maxCurrent float64) (float64, float64) {
-	return grid.CurrentToPower(minCurrent, 3), grid.CurrentToPower(maxCurrent, 1)
+func (l Limits) PhasePowers() (float64, float64) {
+	return l.CurrentToPower(l.MinCurrent, 3), l.CurrentToPower(l.MaxCurrent, 1)
 }
 
 // Phases returns the phases the charger selects for the setpoint power, the current phases if ambiguous.
-// Fixed only where the other is impossible. Above the maximum unbalanced load (0 if unknown) but below
+// Fixed only where the other is impossible. Above the maximum unbalanced load but below
 // the 3p power at minimum current the charger stays on 1p limited.
-func Phases(power, minCurrent, maxCurrent, maxAsym float64, phases int) int {
-	min3p, max1p := PhasePowers(minCurrent, maxCurrent)
+func (l Limits) Phases(power float64, phases int) int {
+	min3p, max1p := l.PhasePowers()
 
 	switch {
 	case min3p > 0 && power < min3p:
 		return 1
-	case max1p > 0 && power > max1p && (maxAsym == 0 || power > maxAsym):
+	case max1p > 0 && power > max1p && (l.MaxAsym == 0 || power > l.MaxAsym):
 		return 3
 	default:
 		return phases
@@ -54,8 +75,8 @@ func Phases(power, minCurrent, maxCurrent, maxAsym float64, phases int) int {
 }
 
 // Reaches3p reports whether the maximum power reaches 3p at minimum current
-func Reaches3p(maxPower, minCurrent float64) bool {
-	min3p, _ := PhasePowers(minCurrent, 0)
+func (l Limits) Reaches3p(maxPower float64) bool {
+	min3p, _ := l.PhasePowers()
 	return maxPower >= min3p
 }
 
@@ -77,6 +98,12 @@ func ParseCode(s string) (Code, error) {
 const (
 	Yes Code = 1129
 	No  Code = 1130
+)
+
+// Generic switch values, e.g. Parameter.Inverter.WModCfg.WCtlAsym.Ena
+const (
+	Off Code = 303
+	On  Code = 308
 )
 
 // Measurement.Operation.EVeh.ChaStt
