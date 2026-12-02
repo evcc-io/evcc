@@ -303,14 +303,6 @@ func (conn *Connector) rememberStopped(id int) {
 	}
 }
 
-// hasStopped returns true if the transaction is known to be finished on this connector.
-func (conn *Connector) hasStopped(id int) bool {
-	conn.mu.Lock()
-	defer conn.mu.Unlock()
-
-	return slices.Contains(conn.stoppedTxn, id)
-}
-
 // isZeroEnergy returns true if sample is a total or phase energy register reading of zero.
 func isZeroEnergy(sample types.SampledValue) bool {
 	if sample.Measurand != types.MeasurandEnergyActiveImportRegister {

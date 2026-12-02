@@ -709,3 +709,26 @@ func (suite *connTestSuite) TestStopAfterAvailableIgnoresStoppedTxn() {
 	suite.NoError(err)
 	suite.Equal(0, suite.conn.txnId, "stopped transaction must not be recovered")
 }
+
+func (suite *connTestSuite) TestLateStopKeepsNewTxn() {
+	suite.startTransactionAt(suite.clock.Now(), 0)
+	oldTxn := suite.conn.txnId
+
+	suite.clock.Add(time.Second)
+	_, err := suite.cp.OnStatusNotification(&core.StatusNotificationRequest{
+		ConnectorId: 1,
+		Status:      core.ChargePointStatusAvailable,
+		ErrorCode:   core.NoError,
+		Timestamp:   types.NewDateTime(suite.clock.Now()),
+	})
+	suite.NoError(err)
+
+	suite.clock.Add(time.Second)
+	suite.startTransactionAt(suite.clock.Now(), 0)
+	newTxn := suite.conn.txnId
+	suite.NotEqual(oldTxn, newTxn)
+
+	_, err = suite.cp.OnStopTransaction(&core.StopTransactionRequest{TransactionId: oldTxn, MeterStop: 1000})
+	suite.NoError(err)
+	suite.Equal(newTxn, suite.conn.txnId, "late stop of a cleared transaction must not end the new one")
+}

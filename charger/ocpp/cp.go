@@ -110,21 +110,6 @@ func (cp *CP) connectorByTransactionID(id int) *Connector {
 	return nil
 }
 
-// connectorByStoppedTransactionID returns the connector that already closed the transaction,
-// e.g. because Available arrived before StopTransaction.
-func (cp *CP) connectorByStoppedTransactionID(id int) *Connector {
-	cp.mu.RLock()
-	defer cp.mu.RUnlock()
-
-	for _, conn := range cp.connectors {
-		if conn.hasStopped(id) {
-			return conn
-		}
-	}
-
-	return nil
-}
-
 func (cp *CP) ID() string {
 	cp.mu.RLock()
 	defer cp.mu.RUnlock()
