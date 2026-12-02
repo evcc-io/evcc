@@ -110,12 +110,14 @@ export function adjustedSolar(solar?: UiSolarDetails): UiSolarDetails | undefine
   const now = Date.now();
   const endOfToday = dayStart(now, 1);
   const holdSince = hold ? Date.parse(hold.since) : NaN;
-  // slots starting up to here are over, the running one is corrected as in the optimizer
+  // slots starting up to here are over and no longer count for today's energy
   const ended = now - SLOT;
 
-  // scale of a slot: a held ratio first, the nowcast of the next slots on top
-  const slotScale = (ts: number): number => {
-    if (ts <= ended) return scale;
+  // scale of a slot: a held ratio first, the nowcast of the next slots on top. The chart
+  // starts at the full hour, so slots before now keep the current correction instead of
+  // jumping back to the long-term scale.
+  const slotScale = (slotTs: number): number => {
+    const ts = Math.max(slotTs, now);
     let res = scale;
     if (hold && !Number.isNaN(holdSince)) {
       const age = ts - holdSince;

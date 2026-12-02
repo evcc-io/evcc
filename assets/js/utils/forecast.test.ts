@@ -188,28 +188,32 @@ describe("adjustedSolar", () => {
 
   test("nowcast fades back to the scale over the rest of today", () => {
     const res = adjustedSolar(solar(0.1));
-    // 1h ahead: half nowcast, half scale. Past slot and tomorrow keep the scale
-    expect(res?.timeseries?.map((e) => e.val)).toEqual([
-      500,
-      1000 * (0.5 + (0.1 - 0.5) * (1 / 2)),
-      500,
-    ]);
+    // 1h ahead: half nowcast, half scale. Past slot keeps the nowcast, tomorrow the scale
+    const vals = res?.timeseries?.map((e) => e.val) ?? [];
+    expect(vals[0]).toBeCloseTo(100, 6);
+    expect(vals[1]).toBeCloseTo(1000 * (0.5 + (0.1 - 0.5) * (1 / 2)), 6);
+    expect(vals[2]).toBe(500);
     expect(res?.tomorrow?.energy).toBe(500);
     // remaining energy follows the adjusted slots
     expect(res?.today?.energy).toBeCloseTo(1000 * (0.5 + (0.1 - 0.5) * (1 / 2)), 6);
   });
 
-  test("corrects the running slot, not the ended one", () => {
+  test("slots since the full hour keep the current correction", () => {
     const minute = 60 * 1000;
     const res = adjustedSolar({
       ...solar(0.1),
       timeseries: [
-        { ts: Date.now() - 15 * minute, val: 1000 },
+        { ts: Date.now() - 45 * minute, val: 1000 },
         { ts: Date.now() - 7 * minute, val: 1000 },
+        { ts: Date.now() + 8 * minute, val: 1000 },
       ],
     });
-    expect(res?.timeseries?.[0].val).toBe(500);
+    // no jump back to the long-term scale (500) at the start of the chart
+    expect(res?.timeseries?.[0].val).toBeCloseTo(100, 6);
     expect(res?.timeseries?.[1].val).toBeCloseTo(100, 6);
+    expect(res?.timeseries?.[2].val).toBeCloseTo(1000 * (0.1 + 0.4 * (8 / 120)), 6);
+    // the ended slot does not count for today's remaining energy
+    expect(res?.today?.energy).toBeCloseTo(1000 * (0.1 + 0.1 + 0.4 * (8 / 120)) * (1000 / 2000), 6);
   });
 
   describe("hold", () => {
