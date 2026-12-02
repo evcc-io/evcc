@@ -46,23 +46,34 @@ func TestUnmarshalGen2StatusResponse(t *testing.T) {
 		assert.Equal(t, 1264.15, res.TotalActEnergy)
 		assert.Equal(t, 144792.28, res.TotalActRetEnergy)
 	}
+}
 
-	{
-		// ProOutputAddon.GetPeripherals Endpoint
-		for _, tc := range []struct {
-			json string
-			ok   bool
-		}{
-			{`{"digital_out":{"switch:100":{}}}`, true},
-			{`{"digital_out":{"switch:100":{},"switch:101":{}}}`, true},
-			{`{"code":404,"message":"No handler for ProOutputAddon.GetPeripherals"}`, false},
-			{`{"digital_out":{}}`, false},
-			{`{"digital_out":{"switch:abc":{}}}`, false},
-		} {
-			var res Gen2ProAddOnGetPeripherals
-			require.NoError(t, json.Unmarshal([]byte(tc.json), &res))
-			assert.Equal(t, tc.ok, hasAddOnSwitch(res), tc.json)
-		}
+func TestResolveChannels(t *testing.T) {
+	proEM := `{"em1:0":{},"em1:1":{},"switch:0":{},"switch:100":{}}`
+	pro3EM := `{"em:0":{},"switch:100":{}}`
+	plug := `{"switch:0":{}}`
+
+	for _, tc := range []struct {
+		name           string
+		status         string
+		channel        int
+		relay, metered int
+	}{
+		{"pro em own relay", proEM, 0, 0, 0},
+		{"pro em meter without relay uses add-on", proEM, 1, 100, 1},
+		{"pro em add-on", proEM, 100, 100, 0},
+		{"pro 3em add-on", pro3EM, 0, 100, 0},
+		{"pro 3em add-on channel", pro3EM, 100, 100, 0},
+		{"plug", plug, 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var status map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(tc.status), &status))
+
+			relay, metered := resolveChannels(tc.channel, status)
+			assert.Equal(t, tc.relay, relay, "relay")
+			assert.Equal(t, tc.metered, metered, "meter")
+		})
 	}
 }
 

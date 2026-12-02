@@ -88,10 +88,6 @@ type Gen2EM1Data struct {
 	TotalActRetEnergy float64 `json:"total_act_ret_energy"`
 }
 
-type Gen2ProAddOnGetPeripherals struct {
-	DigitalOut map[string]any `json:"digital_out"`
-}
-
 var _ Generation = (*gen2)(nil)
 
 const apisrc string = "evcc"
@@ -139,18 +135,11 @@ func newGen2(helper *request.Helper, uri, model string, channel int, cache time.
 	c.methods = res.Methods
 
 	meterchannel := channel
-
-	// Optional change of switchchannel for Pro shellies with peripherals
-	if c.hasMethod("ProOutputAddon.GetPeripherals") {
-		var err error
-		c.switchchannel, err = c.getAddOnSwitchId(channel)
-		if err != nil {
-			return nil, err
-		}
-
-		// the add-on relay has no metering, measure on the device's first channel
-		if channel == addOnSwitchID {
-			meterchannel = 0
+	if c.hasMethod("Switch.GetStatus") {
+		// without status keep the configured channel, errors surface on read
+		var status map[string]json.RawMessage
+		if err := c.execCmd(channel, "Shelly.GetStatus", &status); err == nil {
+			c.switchchannel, meterchannel = resolveChannels(channel, status)
 		}
 	}
 
@@ -422,31 +411,20 @@ func (c *gen2) hasMethod(method string) bool {
 
 const addOnSwitchID = 100
 
-// getAddOnSwitchId returns the relay to switch. Devices without an own relay on the
-// channel (Pro 3EM) switch the add-on relay instead.
-func (c *gen2) getAddOnSwitchId(channel int) (int, error) {
-	var res Gen2ProAddOnGetPeripherals
-	if err := c.execCmd(channel, "ProOutputAddon.GetPeripherals", &res); err != nil {
-		return channel, err
+// resolveChannels returns the relay and meter channel. Channels without an own relay
+// (Pro 3EM, second meter of Pro EM) switch the add-on, which has no metering.
+func resolveChannels(channel int, status map[string]json.RawMessage) (switchchannel, meterchannel int) {
+	switchchannel, meterchannel = channel, channel
+
+	if _, ok := status[fmt.Sprintf("switch:%d", channel)]; !ok {
+		if _, ok := status[fmt.Sprintf("switch:%d", addOnSwitchID)]; ok {
+			switchchannel = addOnSwitchID
+		}
 	}
 
-	if !hasAddOnSwitch(res) || channel == addOnSwitchID {
-		return channel, nil
+	if channel == addOnSwitchID {
+		meterchannel = 0
 	}
 
-	var status map[string]json.RawMessage
-	if err := c.execCmd(channel, "Shelly.GetStatus", &status); err != nil {
-		return channel, err
-	}
-
-	if _, ok := status[fmt.Sprintf("switch:%d", channel)]; ok {
-		return channel, nil
-	}
-
-	return addOnSwitchID, nil
-}
-
-func hasAddOnSwitch(res Gen2ProAddOnGetPeripherals) bool {
-	_, ok := res.DigitalOut[fmt.Sprintf("switch:%d", addOnSwitchID)]
-	return ok
+	return switchchannel, meterchannel
 }
