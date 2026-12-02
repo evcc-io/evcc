@@ -447,6 +447,7 @@ import SankeyIcon from "../components/MaterialIcon/Sankey.vue";
 import PlugIcon from "../components/MaterialIcon/Plug.vue";
 import { groupColor } from "../components/Energy/groups";
 import { adjustedSolar } from "@/utils/forecast";
+import { SLOT_MS, daysInMonth, fromParts, dateParts } from "@/utils/time";
 import StatRow from "../components/Energy/StatRow.vue";
 import GridStats from "../components/Energy/GridStats.vue";
 import Summary from "../components/Energy/Summary.vue";
@@ -499,10 +500,6 @@ import store from "../store";
 const ENERGY_PERIODS = [PERIODS.DAY, PERIODS.MONTH, PERIODS.YEAR];
 const OVERVIEW_HEIGHT = 300;
 
-function daysInMonth(year: number, month: number) {
-	return new Date(year, month, 0).getDate();
-}
-
 interface Span {
 	period: PERIODS;
 	year: number;
@@ -514,17 +511,17 @@ interface Span {
 
 // the route's period with today filling the gaps
 function resolveSpan(period?: PERIODS, y?: number, m?: number, d?: number): Span {
-	const now = new Date();
+	const now = dateParts(new Date());
 	const p = period && ENERGY_PERIODS.includes(period) ? period : PERIODS.DAY;
-	const year = y ?? now.getFullYear();
-	const month = m ?? now.getMonth() + 1;
-	const day = Math.min(d ?? now.getDate(), daysInMonth(year, month));
+	const year = y ?? now.year;
+	const month = m ?? now.month + 1;
+	const day = Math.min(d ?? now.day, daysInMonth(year, month));
 	const from =
 		p === PERIODS.DAY
-			? new Date(year, month - 1, day)
+			? fromParts(year, month - 1, day)
 			: p === PERIODS.YEAR
-				? new Date(year, 0, 1)
-				: new Date(year, month - 1, 1);
+				? fromParts(year, 0, 1)
+				: fromParts(year, month - 1, 1);
 	return { period: p, year, month, day, from, to: shiftPeriod(p, from, 1) };
 }
 
@@ -540,14 +537,15 @@ function aggregateOf(period: PERIODS): string {
 }
 
 function shiftPeriod(period: PERIODS, from: Date, offset: number): Date {
+	const { year, month, day } = dateParts(from);
 	switch (period) {
 		case PERIODS.DAY:
-			return new Date(from.getFullYear(), from.getMonth(), from.getDate() + offset);
+			return fromParts(year, month, day + offset);
 		case PERIODS.YEAR:
-			return new Date(from.getFullYear() + offset, 0, 1);
+			return fromParts(year + offset, 0, 1);
 		case PERIODS.MONTH:
 		default:
-			return new Date(from.getFullYear(), from.getMonth() + offset, 1);
+			return fromParts(year, month + offset, 1);
 	}
 }
 
@@ -611,13 +609,16 @@ export default defineComponent({
 			// the forecast picked: the chart shows where it missed the production
 			forecastGap: false,
 			sourcesDetail: { owner: "", title: "", rows: [] } as SourcesDetail,
-			startDate: new Date(2020, 0, 1),
 		};
 	},
 	head() {
 		return { title: this.$t("energy.title") };
 	},
 	computed: {
+		// computed, the time zone arrives after the page is created
+		startDate(): Date {
+			return fromParts(2020, 0, 1);
+		},
 		currency(): CURRENCY {
 			return store.state.currency || CURRENCY.EUR;
 		},
@@ -789,7 +790,7 @@ export default defineComponent({
 				case PERIODS.MONTH:
 					return this.fmtMonthYear(this.from);
 				default:
-					return String(this.from.getFullYear());
+					return String(dateParts(this.from).year);
 			}
 		},
 		// sources with an entity, in attribution order
@@ -1328,7 +1329,8 @@ export default defineComponent({
 		bucketCount(): number {
 			switch (this.effectivePeriod) {
 				case PERIODS.DAY:
-					return 96;
+					// 92 or 100 on a day with a daylight saving change
+					return Math.round((this.to.getTime() - this.from.getTime()) / SLOT_MS);
 				case PERIODS.MONTH:
 					return daysInMonth(this.shown.year, this.shown.month);
 				default:
@@ -1342,10 +1344,7 @@ export default defineComponent({
 		},
 		// today's day view is still running, show what the forecast still expects
 		inFlightDay(): boolean {
-			return (
-				this.effectivePeriod === PERIODS.DAY &&
-				this.from.toDateString() === new Date().toDateString()
-			);
+			return this.effectivePeriod === PERIODS.DAY && this.isToday(this.from);
 		},
 		solar(): UiSolarDetails | undefined {
 			const solar = store.uiForecast.value.solar;
@@ -1592,15 +1591,13 @@ export default defineComponent({
 			return out;
 		},
 		bucketIndex(start: string): number {
-			const d = new Date(start);
-			switch (this.effectivePeriod) {
-				case PERIODS.DAY:
-					return d.getHours() * 4 + Math.floor(d.getMinutes() / 15);
-				case PERIODS.MONTH:
-					return d.getDate() - 1;
-				default:
-					return d.getMonth();
+			const t = new Date(start).getTime();
+			// elapsed slots like the chart's categories, wall clock times repeat or skip
+			if (this.effectivePeriod === PERIODS.DAY) {
+				return Math.floor((t - this.from.getTime()) / SLOT_MS);
 			}
+			const { month, day } = dateParts(t);
+			return this.effectivePeriod === PERIODS.MONTH ? day - 1 : month;
 		},
 		total(list: HistorySeries[], key: "energy" | "returnEnergy" = "energy"): number {
 			return list.reduce((acc, s) => acc + sumEnergy(s, key), 0);
@@ -1890,10 +1887,11 @@ export default defineComponent({
 		drillDown(start: Date) {
 			if (this.effectivePeriod === PERIODS.DAY) return;
 			const query = this.buildBaseQuery();
-			query["year"] = String(start.getFullYear());
-			query["month"] = String(start.getMonth() + 1);
+			const { year, month, day } = dateParts(start);
+			query["year"] = String(year);
+			query["month"] = String(month + 1);
 			if (this.effectivePeriod === PERIODS.MONTH) {
-				query["day"] = String(start.getDate());
+				query["day"] = String(day);
 				delete query["period"];
 			} else {
 				query["period"] = PERIODS.MONTH;
@@ -1922,11 +1920,10 @@ export default defineComponent({
 		changePeriod(newPeriod: PERIODS) {
 			const query = this.buildBaseQuery();
 			query["period"] = newPeriod === PERIODS.DAY ? undefined : newPeriod;
-			const now = new Date();
 			if (newPeriod === PERIODS.DAY) {
 				query["year"] = String(this.requested.year);
 				query["month"] = String(this.requested.month);
-				query["day"] = String(this.day ?? now.getDate());
+				query["day"] = String(this.day ?? dateParts(new Date()).day);
 			} else if (newPeriod === PERIODS.MONTH) {
 				query["year"] = String(this.requested.year);
 				query["month"] = String(this.requested.month);
@@ -1939,12 +1936,12 @@ export default defineComponent({
 			this.$router.push({ query });
 		},
 		showCurrent() {
-			const now = new Date();
+			const now = dateParts(new Date());
 			const { period } = this.requested;
 			this.updateDate({
-				year: now.getFullYear(),
-				month: period === PERIODS.YEAR ? undefined : now.getMonth() + 1,
-				day: period === PERIODS.DAY ? now.getDate() : undefined,
+				year: now.year,
+				month: period === PERIODS.YEAR ? undefined : now.month + 1,
+				day: period === PERIODS.DAY ? now.day : undefined,
 			});
 		},
 		updateDate({ year, month, day }: { year: number; month?: number; day?: number }) {

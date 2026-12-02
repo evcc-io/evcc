@@ -52,6 +52,7 @@ import SelectGroup from "../Helper/SelectGroup.vue";
 import LegendList from "../Sessions/LegendList.vue";
 import WindowNav from "./WindowNav.vue";
 import BatteryHistoryChart from "./BatteryHistoryChart.vue";
+import { addDays, dateParts } from "@/utils/time";
 
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
@@ -109,8 +110,8 @@ export default defineComponent({
 		},
 		windowLabel(): string {
 			// day of "now" shifted by paging; this is the only fully visible day
-			const d = new Date(this.now.getTime() + this.dayOffset * DAY);
-			return this.relativeDayName(d) ?? `${this.weekdayShort(d)} ${d.getDate()}.`;
+			const d = addDays(this.now, this.dayOffset);
+			return this.relativeDayName(d) ?? `${this.weekdayShort(d)} ${dateParts(d).day}.`;
 		},
 		prevDisabled(): boolean {
 			return this.dayOffset <= MIN_OFFSET;
