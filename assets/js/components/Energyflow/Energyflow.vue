@@ -265,8 +265,7 @@
 										<span v-if="batteryGridChargeActive">
 											{{ $t("main.energyflow.batteryGridChargeActive") }}
 											<span class="text-nowrap"
-												>(≤ <u>{{ batteryGridChargeLimitFmt }}</u
-												>)</span
+												>(≤ <u>{{ batteryGridChargeLimitFmt }}</u>)</span
 											>
 										</span>
 										<span v-else>

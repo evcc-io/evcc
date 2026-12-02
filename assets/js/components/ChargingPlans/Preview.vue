@@ -56,7 +56,7 @@ import minuteTicker from "@/mixins/minuteTicker";
 import TariffChart from "../Tariff/TariffChart.vue";
 import OptimizerAuto from "../MaterialIcon/OptimizerAuto.vue";
 import { SMART_COST_TYPE, type CURRENCY, type Rate, type Slot } from "@/types/evcc";
-import { SLOT_MS, startOfSlot } from "@/utils/time";
+import { HOUR_MS, SLOT_MS, startOfSlot } from "@/utils/time";
 
 export default defineComponent({
 	name: "ChargingPlanPreview",
@@ -111,7 +111,7 @@ export default defineComponent({
 			let hourSum = 0;
 			let valueSum = 0;
 			this.convertDates(this.plan).forEach((slot) => {
-				const hours = (slot.end.getTime() - slot.start.getTime()) / 3600000;
+				const hours = (slot.end.getTime() - slot.start.getTime()) / HOUR_MS;
 				if (slot.value) {
 					hourSum += hours;
 					valueSum += hours * slot.value;
@@ -145,7 +145,7 @@ export default defineComponent({
 		targetOffset(): number | undefined {
 			if (!this.targetTime) return undefined;
 			const start = startOfSlot(this.startTime);
-			return (this.targetTime.getTime() - start.getTime()) / (60 * 60 * 1000);
+			return (this.targetTime.getTime() - start.getTime()) / HOUR_MS;
 		},
 		targetText(): string | null {
 			if (!this.targetTime) {

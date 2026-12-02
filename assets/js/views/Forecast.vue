@@ -148,7 +148,7 @@ import api from "@/api";
 import settings from "@/settings";
 import store from "../store";
 import { adjustedSolar, ForecastType, isStaticTariff } from "@/utils/forecast";
-import { HOUR_MS, startOfHour } from "@/utils/time";
+import { HOUR_MS, SLOT_MS, startOfHour } from "@/utils/time";
 
 const MIN_HOURS = 76;
 const MAX_HOURS = 8 * 24;
@@ -228,7 +228,7 @@ export default defineComponent({
 		},
 		chartWidth(): number {
 			const ms = this.chartEndDate.getTime() - this.startDate.getTime();
-			const slots = Math.ceil(ms / (15 * 60 * 1000));
+			const slots = Math.ceil(ms / SLOT_MS);
 			return slots * 4 + 56;
 		},
 		currency() {

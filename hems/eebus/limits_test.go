@@ -1,6 +1,7 @@
 package eebus
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
@@ -79,4 +80,56 @@ func TestInvalidFailsafeLimit(t *testing.T) {
 	assert.False(t, invalidFailsafeLimit(config(model.DeviceConfigurationKeyNameTypeFailsafeProductionActivePowerLimit, 1000)))
 	assert.False(t, invalidFailsafeLimit(config(model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum, -1)))
 	assert.False(t, invalidFailsafeLimit(ucapi.PendingDeviceConfiguration{}))
+}
+
+func TestApproveDeviceConfigurations(t *testing.T) {
+	pending := map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration{1: {{
+		KeyName: model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum,
+	}}}
+
+	approve := func(t *testing.T, c *EEBus, expected bool) {
+		t.Helper()
+		var calls []bool
+		c.approveDeviceConfigurations(pending, func(_ model.MsgCounterType, approve bool, _ string) {
+			calls = append(calls, approve)
+		})
+		assert.Equal(t, []bool{expected}, calls)
+	}
+
+	for _, tc := range []struct {
+		status           status
+		started          bool
+		heartbeat, limit bool
+		expected         bool
+	}{
+		{status: StatusNormal, started: true, heartbeat: true, expected: true},
+		{status: StatusNormal, started: true, expected: false},
+		// before the first run the CS is in "init" already
+		{status: StatusNormal, heartbeat: true, expected: false},
+		{status: StatusNormal, heartbeat: true, limit: true, expected: true},
+		{status: StatusInit, started: true, expected: false},
+		{status: StatusInit, started: true, heartbeat: true, expected: false},
+		{status: StatusInit, started: true, heartbeat: true, limit: true, expected: true},
+		{status: StatusFailsafe, started: true, expected: false},
+		{status: StatusFailsafe, started: true, heartbeat: true, expected: false},
+		{status: StatusFailsafe, started: true, heartbeat: true, limit: true, expected: true},
+		{status: StatusAutonomous, started: true, expected: false},
+		{status: StatusAutonomous, started: true, heartbeat: true, expected: false},
+		{status: StatusAutonomous, started: true, heartbeat: true, limit: true, expected: true},
+	} {
+		t.Run(fmt.Sprintf("%v started=%v heartbeat=%v limit=%v", tc.status, tc.started, tc.heartbeat, tc.limit), func(t *testing.T) {
+			c := newTestEEBus(t)
+			c.setStatus(tc.status)
+			c.started = tc.started
+
+			if tc.heartbeat {
+				c.updateHeartbeat()
+			}
+			if tc.limit {
+				c.limitWritten()
+			}
+
+			approve(t, c, tc.expected)
+		})
+	}
 }
