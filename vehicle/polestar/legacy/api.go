@@ -19,7 +19,7 @@ const (
 	ApiURI   = "https://pc-api.polestar.com/eu-north-1"
 	ApiURIv2 = ApiURI + "/mystar-v2"
 
-	// mystar-v2 rejects Keycloak tokens for the vehicle list, the current app uses this
+	// mystar-v2 rejects Keycloak tokens, the current app uses this
 	AppBackendURI = ApiURI + "/app-backend/api/graphql"
 )
 
