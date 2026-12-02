@@ -373,7 +373,7 @@ describe("hourShort", () => {
 });
 
 describe("instance time zone", () => {
-  // 2026-03-10 18:20 utc
+  // 2026-03-10 18:20 UTC
   const instant = new Date(Date.UTC(2026, 2, 10, 18, 20));
 
   test.each([

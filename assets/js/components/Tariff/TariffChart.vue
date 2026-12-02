@@ -6,7 +6,7 @@
 		>
 			<div
 				v-for="(slot, index) in slots"
-				:key="`${slot.day}-${fmtHourMinute(slot.start)}`"
+				:key="slot.start.getTime()"
 				:data-index="index"
 				data-testid="tariff-slot"
 				class="slot user-select-none"
@@ -170,7 +170,7 @@ export default defineComponent({
 		hourLabel(slot: Slot): number | null {
 			const { hour, minute } = dateParts(slot.start);
 			if (minute !== 0 || hour % 2 !== 0) return null;
-			return is12hFormat() ? hour % 12 : hour;
+			return is12hFormat() ? hour % 12 || 12 : hour;
 		},
 	},
 });

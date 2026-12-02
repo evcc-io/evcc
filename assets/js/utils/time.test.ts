@@ -148,6 +148,13 @@ describe("day math", () => {
     expect(startOfSlot(instant).toISOString()).toBe("2026-03-10T18:15:00.000Z");
     expect(fromKeys("2026-03-11", "07:30").toISOString()).toBe("2026-03-11T01:45:00.000Z");
     expect(fromKeys("2026-03-11").toISOString()).toBe("2026-03-10T18:15:00.000Z");
+    expect(fromKeys("2026-03-11", "07:30:15").toISOString()).toBe("2026-03-11T01:45:15.000Z");
+  });
+
+  test("incomplete keys are invalid", () => {
+    expect(fromKeys("", "07:30").getTime()).toBeNaN();
+    expect(fromKeys("2026-03-11", "7").getTime()).toBeNaN();
+    expect(fromKeys("2026-03-11", "").getTime()).toBeNaN();
   });
 
   test("start of hour in the repeated hour", () => {
@@ -157,10 +164,31 @@ describe("day math", () => {
     expect(startOfHour(second).toISOString()).toBe("2026-10-25T01:00:00.000Z");
   });
 
+  test("start of hour with a half hour shift", () => {
+    setTimeZone("Australia/Lord_Howe");
+    // 01:45 for the second time on 2026-04-05, the hour restarts at 01:30
+    const second = new Date("2026-04-04T15:15:00Z");
+    expect(startOfHour(second).toISOString()).toBe("2026-04-04T15:00:00.000Z");
+    // 02:45 on 2026-10-04, the hour starts at 02:30
+    const skipped = new Date("2026-10-03T15:45:00Z");
+    expect(startOfHour(skipped).toISOString()).toBe("2026-10-03T15:30:00.000Z");
+  });
+
   test("addDays keeps the wall clock across daylight saving changes", () => {
     setTimeZone("Europe/Berlin");
     const before = new Date("2026-03-28T06:00:00Z"); // 07:00 CET
     expect(addDays(before, 1).toISOString()).toBe("2026-03-29T05:00:00.000Z"); // 07:00 CEST
     expect(addDays(before, -27).toISOString()).toBe("2026-03-01T06:00:00.000Z");
+  });
+
+  test("addDays keeps the instant for zero days and the milliseconds", () => {
+    setTimeZone("Europe/Berlin");
+    // 02:30 for the second time on 2026-10-25
+    expect(addDays(new Date("2026-10-25T01:30:00Z"), 0).toISOString()).toBe(
+      "2026-10-25T01:30:00.000Z"
+    );
+    expect(addDays(new Date("2026-06-01T10:00:00.789Z"), 1).toISOString()).toBe(
+      "2026-06-02T10:00:00.789Z"
+    );
   });
 });

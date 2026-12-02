@@ -53,6 +53,7 @@
 							:solar="solar"
 							:raw-solar="forecast.solar"
 							:chart-width="chartWidth"
+							:start-date="startDate"
 							:end-date="chartEndDate"
 							:scroll-left="scrollLeft"
 							@scroll="onChartScroll"
@@ -90,6 +91,7 @@
 							:currency="currency"
 							:zoom="priceZoom"
 							:chart-width="chartWidth"
+							:start-date="startDate"
 							:end-date="chartEndDate"
 							:scroll-left="scrollLeft"
 							@scroll="onChartScroll"
@@ -117,6 +119,7 @@
 							:type="t"
 							:rates="forecast[t]!"
 							:chart-width="chartWidth"
+							:start-date="startDate"
 							:end-date="chartEndDate"
 							:scroll-left="scrollLeft"
 							@scroll="onChartScroll"
@@ -144,6 +147,7 @@ import GridDetails from "../components/Forecast/GridDetails.vue";
 import ValueChart, { type ValueChartType } from "../components/Forecast/ValueChart.vue";
 import ValueDetails from "../components/Forecast/ValueDetails.vue";
 import formatter from "@/mixins/formatter";
+import minuteTicker from "@/mixins/minuteTicker";
 import api from "@/api";
 import settings from "@/settings";
 import store from "../store";
@@ -166,7 +170,7 @@ export default defineComponent({
 		ValueChart,
 		ValueDetails,
 	},
-	mixins: [formatter],
+	mixins: [formatter, minuteTicker],
 	data() {
 		return { ForecastType, scrollLeft: 0, isScrolling: false };
 	},
@@ -196,8 +200,12 @@ export default defineComponent({
 				{ type: "temperature", icon: "shopicon-regular-thermometerhalf" },
 			];
 		},
+		// a number, so the charts only update when the hour changes
+		startTime(): number {
+			return startOfHour(this.everyMinute).getTime();
+		},
 		startDate(): Date {
-			return startOfHour(new Date());
+			return new Date(this.startTime);
 		},
 		maxEndDate(): Date {
 			return new Date(this.startDate.getTime() + MAX_HOURS * HOUR_MS);

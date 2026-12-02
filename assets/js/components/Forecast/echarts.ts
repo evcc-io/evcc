@@ -282,7 +282,8 @@ function forecastTicks(start: number, end: number, stepHours: number) {
 
   const days: number[] = [];
   for (let i = 0; ; i++) {
-    const day = startOfDay(addDays(start, i)).getTime();
+    // stepped from midnight, a later time of day can be skipped by a transition and land a day late
+    const day = startOfDay(addDays(startOfDay(start), i)).getTime();
     if (day > end) break;
     if (day >= start) days.push(day);
   }
