@@ -1,13 +1,16 @@
 package eebus
 
 import (
+	"sync"
 	"testing"
 	"time"
 
 	ucapi "github.com/enbility/eebus-go/usecases/api"
 	"github.com/enbility/eebus-go/usecases/mocks"
+	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -101,4 +104,84 @@ func TestPublish_NothingToState(t *testing.T) {
 
 	withPublishMocks(t, c)
 	c.publishLimitStates()
+}
+
+// TestPublish_FreshLimitStaysActive guards that a limit accepted after the CS deactivated the
+// previous one is not stated as deactivated, whether it arrives before or during publication.
+func TestPublish_FreshLimitStaysActive(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		during bool // write arrives while the deactivation is being stated
+	}{
+		{"write before publication", false},
+		{"write during publication", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newTestEEBus(t)
+			c.heartbeat.Set(struct{}{})
+
+			// the previous limit expires and is to be stated as deactivated
+			c.consumptionLimit = ucapi.LoadLimit{Value: 4000, IsActive: true, IsChangeable: true, Duration: time.Millisecond}
+			require.NoError(t, c.run())
+			time.Sleep(5 * time.Millisecond)
+			require.NoError(t, c.run())
+			require.True(t, c.unpublished.consumption)
+
+			var (
+				mu     sync.Mutex
+				stated []string // changes of the stated limit in order
+			)
+			record := func(s string) {
+				mu.Lock()
+				defer mu.Unlock()
+				stated = append(stated, s)
+			}
+
+			entered, release := make(chan struct{}), make(chan struct{})
+
+			lpc, _ := withPublishMocks(t, c)
+			lpc.EXPECT().PendingConsumptionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
+				1: {Value: 5000, IsActive: true, IsChangeable: true},
+			}).Once()
+			lpc.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), true, "").Run(func(model.MsgCounterType, bool, string) {
+				record("approve")
+			}).Once()
+			lpc.EXPECT().SetConsumptionLimit(mock.Anything).RunAndReturn(func(ucapi.LoadLimit) error {
+				if tc.during {
+					close(entered)
+					<-release
+				}
+				record("deactivate")
+				return nil
+			}).Maybe()
+
+			if !tc.during {
+				c.consumptionWriteApprovalRequired()
+				c.publishLimitStates()
+			} else {
+				var wg sync.WaitGroup
+				wg.Go(c.publishLimitStates)
+				<-entered
+
+				done := make(chan struct{})
+				wg.Go(func() {
+					c.consumptionWriteApprovalRequired()
+					close(done)
+				})
+				select {
+				case <-done:
+				case <-time.After(100 * time.Millisecond):
+				}
+
+				close(release)
+				wg.Wait()
+			}
+
+			mu.Lock()
+			defer mu.Unlock()
+			require.NotEmpty(t, stated)
+			assert.Equal(t, "approve", stated[len(stated)-1], "stated: %v", stated)
+			assert.True(t, c.consumptionLimit.IsActive)
+		})
+	}
 }

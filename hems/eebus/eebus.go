@@ -60,6 +60,7 @@ type EEBus struct {
 
 	// limits to be stated as deactivated to the Energy Guard, see publishLimitStates
 	unpublished struct{ consumption, production bool }
+	publish     sync.Mutex // serializes limit write approvals with publishLimitStates
 }
 
 // failsafeReleaseTimeout is how long the CS keeps the failsafe limit after the
@@ -404,6 +405,9 @@ func (c *EEBus) deactivateLimits() {
 // was read as already expired, i.e. acknowledged but not applied. It calls into eebus-go
 // outside the mutex.
 func (c *EEBus) publishLimitStates() {
+	c.publish.Lock()
+	defer c.publish.Unlock()
+
 	c.mux.Lock()
 	pending := c.unpublished
 	c.unpublished.consumption, c.unpublished.production = false, false
