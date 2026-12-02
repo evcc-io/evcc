@@ -6,7 +6,7 @@
 		>
 			<div
 				v-for="(slot, index) in slots"
-				:key="`${slot.day}-${fmtHourMinute(slot.start)}`"
+				:key="slot.start.getTime()"
 				:data-index="index"
 				data-testid="tariff-slot"
 				class="slot user-select-none"
@@ -32,9 +32,7 @@
 					:class="{ unknown: slot.value === undefined && avgValue }"
 				></div>
 				<div class="slot-label">
-					<span v-if="slot.start.getMinutes() === 0 && slot.start.getHours() % 2 === 0">{{
-						formatHour(slot.start.getHours())
-					}}</span>
+					<span v-if="hourLabel(slot) !== null">{{ hourLabel(slot) }}</span>
 					<br />
 					<span v-if="showWeekday(index)">{{ slot.day }}</span>
 				</div>
@@ -65,6 +63,7 @@ import { is12hFormat } from "@/units";
 import PlanEndIcon from "../MaterialIcon/PlanEnd.vue";
 import formatter from "@/mixins/formatter";
 import type { Slot } from "@/types/evcc";
+import { dateParts } from "@/utils/time";
 const BAR_WIDTH = 8;
 
 export default defineComponent({
@@ -146,10 +145,8 @@ export default defineComponent({
 					return false;
 				}
 			}
-			if (slot.start.getHours() === 0 && slot.start.getMinutes() === 0) {
-				return true;
-			}
-			return false;
+			const { hour, minute } = dateParts(slot.start);
+			return hour === 0 && minute === 0;
 		},
 		valueStyle(value: number | undefined) {
 			const val = value === undefined ? this.avgValue : value;
@@ -169,8 +166,11 @@ export default defineComponent({
 			clearTimeout(this.longPressTimer);
 			this.hoverSlot(null);
 		},
-		formatHour(hour: number) {
-			return is12hFormat() ? hour % 12 : hour;
+		// every second full hour is labeled
+		hourLabel(slot: Slot): number | null {
+			const { hour, minute } = dateParts(slot.start);
+			if (minute !== 0 || hour % 2 !== 0) return null;
+			return is12hFormat() ? hour % 12 || 12 : hour;
 		},
 	},
 });

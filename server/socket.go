@@ -48,9 +48,7 @@ func NewSocketHub() *SocketHub {
 
 // ServeWebsocket handles websocket requests from the peer.
 func (h *SocketHub) ServeWebsocket(w http.ResponseWriter, r *http.Request) {
-	acceptOptions := &websocket.AcceptOptions{
-		InsecureSkipVerify: true,
-	}
+	acceptOptions := new(websocket.AcceptOptions)
 
 	// Safari deflate message compression is broken, enable for others
 	// see: https://github.com/gorilla/websocket/issues/731
@@ -59,9 +57,12 @@ func (h *SocketHub) ServeWebsocket(w http.ResponseWriter, r *http.Request) {
 		acceptOptions.CompressionMode = websocket.CompressionContextTakeover
 	}
 
+	// the library check requires an exact Origin/Host match, which fails behind reverse proxies
+	acceptOptions.InsecureSkipVerify = trustedOrigin(r)
+
 	conn, err := websocket.Accept(w, r, acceptOptions)
 	if err != nil {
-		log.ERROR.Println(err)
+		log.WARN.Println(err)
 		return
 	}
 	defer conn.Close(websocket.StatusInternalError, "")

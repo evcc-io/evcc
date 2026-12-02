@@ -36,6 +36,7 @@ type EEBus struct {
 
 	status        status
 	statusUpdated time.Time
+	started       bool // first run done
 
 	failsafeDuration time.Duration
 
@@ -52,7 +53,9 @@ type EEBus struct {
 
 	heartbeat         *util.Value[struct{}]
 	heartbeatReturned time.Time // heartbeat resumed while in failsafe
+	heartbeatSince    time.Time // first heartbeat in the current state
 	limitReceived     time.Time // last limit written by the Energy Guard
+	limitC            chan struct{}
 	interval          time.Duration
 }
 
@@ -148,7 +151,7 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 	}
 
 	if err := c.Wait(ctx); err != nil {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
 		return nil, err
 	}
 
@@ -217,7 +220,13 @@ func (c *EEBus) Connect(connected bool) {
 
 // Run applies limits until the device context is cancelled
 func (c *EEBus) Run() {
-	// LPC-TS-017: the first run applies the failsafe limit until the Energy Guard states one
+	limitC := make(chan struct{}, 1)
+
+	c.mux.Lock()
+	c.limitC = limitC
+	c.mux.Unlock()
+
+	// LPC-901/1: the first run applies the failsafe limit until the Energy Guard states one
 	for tick := time.Tick(c.interval); ; {
 		if err := c.run(); err != nil {
 			c.log.ERROR.Println(err)
@@ -229,6 +238,7 @@ func (c *EEBus) Run() {
 
 		select {
 		case <-tick:
+		case <-limitC:
 		case <-c.ctx.Done():
 			return
 		}
@@ -243,55 +253,72 @@ func (c *EEBus) run() error {
 
 	_, heartbeatErr := c.heartbeat.Get()
 
-	// the LPC-921 release window only runs while the heartbeat is back
+	// the LPC-921 release window and a following limit write need the heartbeat to be back
 	if heartbeatErr != nil {
 		c.heartbeatReturned = time.Time{}
+		c.heartbeatSince = time.Time{}
+	}
+
+	// LPC-901/1: the CS starts in "init" limited to the failsafe limit. Init began with the
+	// start, so a heartbeat received before the first run still counts.
+	if !c.started {
+		c.started = true
+		c.log.INFO.Println("waiting for energy guard- applying failsafe limits")
+
+		since := c.heartbeatSince
+		c.applyFailsafe(StatusInit)
+		c.heartbeatSince = since
 	}
 
 	// LPC-911 / LPP-911: heartbeat lost while operating, enter failsafe.
-	if heartbeatErr != nil && c.status != StatusFailsafe {
+	if heartbeatErr != nil && c.status == StatusNormal {
 		c.log.WARN.Println("missing heartbeat- entering failsafe mode")
-		c.setStatus(StatusFailsafe)
-
-		c.setConsumptionLimit(c.failsafeConsumptionLimit)
-
-		if c.failsafeProductionLimit != nil {
-			// production limit is negative, failsafe limits are always positive
-			c.setProductionLimit(-*c.failsafeProductionLimit, true)
-		} else {
-			// no failsafe limit configured, release any stale Energy Guard limit
-			c.setProductionLimit(0, false)
-		}
-
+		c.applyFailsafe(StatusFailsafe)
 		return nil
 	}
 
-	if c.status == StatusFailsafe {
-		if heartbeatErr != nil {
-			// LPC-921 / LPP-921: still no heartbeat - keep applying the failsafe
-			// limit. The failsafe limit is our self-determined protective default
-			// for the Unlimited-autonomous state.
-			return nil
-		}
-
-		if c.heartbeatReturned.IsZero() {
+	if c.status == StatusInit || c.status == StatusFailsafe {
+		if heartbeatErr == nil && c.heartbeatReturned.IsZero() {
 			c.heartbeatReturned = time.Now()
 		}
 
-		// LPC-916/LPP-916: the failsafe state is left on a heartbeat and a *following*
-		// limit write. Without one, LPC-921 grants 120s before going unlimited.
-		if c.limitReceived.Before(c.statusUpdated) && time.Since(c.heartbeatReturned) < failsafeReleaseTimeout {
+		// LPC-916/LPP-916: the state is left on a heartbeat and a *following* limit write
+		written := c.limitFollowsHeartbeat()
+
+		switch {
+		case written:
+			c.log.DEBUG.Println("limit received- leaving failsafe mode")
+		// LPC-906: without one within 120s of entering "init", the CS may go unlimited
+		case c.status == StatusInit && time.Since(c.statusUpdated) >= failsafeReleaseTimeout:
+			c.log.WARN.Println("no limit from energy guard- releasing failsafe limits")
+		// LPC-921: in "failsafe state" the 120s start once the heartbeat is back. Without
+		// heartbeat the failsafe limit is kept as the protective default.
+		case heartbeatErr == nil && time.Since(c.heartbeatReturned) >= failsafeReleaseTimeout:
+			c.log.DEBUG.Println("heartbeat returned- leaving failsafe mode")
+		default:
 			return nil
 		}
 
-		// LPC-918/919/920 / LPP-equivalent: leave failsafe. Fall through to the
-		// LPC-914/1 block below, which will apply whatever fresh limit the EG sent
-		// (or release the limit if the EG has not sent an active limit).
-		c.log.DEBUG.Println("heartbeat returned- leaving failsafe mode")
-		c.setStatus(StatusNormal)
+		// LPC-918/919/920: a limit write leads to "limited" or "unlimited/controlled" and falls
+		// through to LPC-914/1 below. LPC-906/921: the 120s timeout leads to "unlimited/autonomous".
+		status := StatusAutonomous
+		if written {
+			status = StatusNormal
+		}
+		c.setStatus(status)
 
 		c.setConsumptionLimit(0)
 		c.setProductionLimit(0, false)
+	}
+
+	// LPC-916: "unlimited/autonomous" is left on a heartbeat and a following limit write only
+	if c.status == StatusAutonomous {
+		if !c.limitFollowsHeartbeat() {
+			return nil
+		}
+
+		c.log.DEBUG.Println("limit received- leaving autonomous mode")
+		c.setStatus(StatusNormal)
 	}
 
 	// LPC-914/1
@@ -353,9 +380,41 @@ func activatedAt(active bool) *time.Time {
 	return new(time.Time)
 }
 
+// applyFailsafe enters status and applies the failsafe limits
+func (c *EEBus) applyFailsafe(status status) {
+	c.setStatus(status)
+
+	c.setConsumptionLimit(c.failsafeConsumptionLimit)
+
+	if c.failsafeProductionLimit != nil {
+		// production limit is negative, failsafe limits are always positive
+		c.setProductionLimit(-*c.failsafeProductionLimit, true)
+	} else {
+		// no failsafe limit configured, release any stale Energy Guard limit
+		c.setProductionLimit(0, false)
+	}
+}
+
+// limitWritten applies a limit written by the Energy Guard on the next run instead of the next tick. Caller holds the mutex.
+func (c *EEBus) limitWritten() {
+	c.limitReceived = time.Now()
+
+	select {
+	case c.limitC <- struct{}{}:
+	default:
+	}
+}
+
+// limitFollowsHeartbeat reports whether a limit was written after the first heartbeat
+// in the current state. Caller holds the mutex.
+func (c *EEBus) limitFollowsHeartbeat() bool {
+	return !c.heartbeatSince.IsZero() && !c.limitReceived.Before(c.heartbeatSince)
+}
+
 func (c *EEBus) setStatus(status status) {
 	c.status = status
 	c.statusUpdated = time.Now()
+	c.heartbeatSince = time.Time{}
 }
 
 func (c *EEBus) setConsumptionLimit(limit float64) {
@@ -381,10 +440,15 @@ func (c *EEBus) setProductionLimit(limit float64, active bool) {
 	}
 }
 
+// failsafe reports whether the failsafe limits apply. Caller holds the mutex.
+func (c *EEBus) failsafe() bool {
+	return c.status == StatusInit || c.status == StatusFailsafe
+}
+
 // effectiveConsumptionLimit returns the LPC limit in force: the configured failsafe
-// limit while in failsafe, else the Energy Guard's. Caller holds the mutex.
+// limit in "init" or failsafe, else the Energy Guard's. Caller holds the mutex.
 func (c *EEBus) effectiveConsumptionLimit() float64 {
-	if c.status == StatusFailsafe {
+	if c.failsafe() {
 		return c.failsafeConsumptionLimit
 	}
 	return c.consumptionLimit.Value
@@ -393,7 +457,7 @@ func (c *EEBus) effectiveConsumptionLimit() float64 {
 // effectiveProductionLimit returns the LPP limit in force as positive watts, see
 // effectiveConsumptionLimit. LPP states its limits as negative watts.
 func (c *EEBus) effectiveProductionLimit() float64 {
-	if c.status == StatusFailsafe && c.failsafeProductionLimit != nil {
+	if c.failsafe() && c.failsafeProductionLimit != nil {
 		return *c.failsafeProductionLimit
 	}
 	return -c.productionLimit.Value

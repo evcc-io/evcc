@@ -155,6 +155,24 @@ func (lp *Loadpoint) activeSuggestion() *types.Suggestion {
 	return lp.suggestion
 }
 
+// lateChargingHold returns true while all the plan goal still needs is reserved for late charging.
+// Charging on, e.g. from surplus, would use up what the window right before the plan time is to charge.
+func (lp *Loadpoint) lateChargingHold() bool {
+	precondition := lp.EffectivePlanStrategy().Precondition
+	planTime := lp.EffectivePlanTime()
+	if precondition <= 0 || planTime.IsZero() {
+		return false
+	}
+
+	goal, _ := lp.GetPlanGoal()
+	if goal <= 0 {
+		return false
+	}
+
+	required := lp.GetPlanRequiredDuration(goal, lp.EffectiveMaxPower())
+	return required > 0 && required <= precondition && required < lp.clock.Until(planTime)
+}
+
 // planDeadlineCritical returns true if the plan goal can only be reached by
 // charging now. Backstops a plan the optimizer can no longer satisfy.
 func (lp *Loadpoint) planDeadlineCritical() bool {
@@ -190,11 +208,13 @@ func (lp *Loadpoint) planDeadlineCritical() bool {
 
 // surplusRegime indicates that the suggested charge power matches the forecast
 // surplus, leaving the loadpoint to the pv loop instead of pinning it to a setpoint.
-// Full power is grid-fed by definition and never counts as surplus, nor does a
-// charge the home battery covers: the pv loop sees its discharge as deficit.
+// This includes full power covered by forecast pv, also with export left over: pinned,
+// a pv shortfall would be drawn from home battery and grid. A charge the home battery
+// covers does not count: the pv loop sees its discharge as deficit.
 func (lp *Loadpoint) surplusRegime(s *types.Suggestion) bool {
 	full := s.Charge >= lp.EffectiveMaxPower()-suggestionThreshold
-	return s.Action == actionCharge && !full && math.Abs(s.Grid) <= suggestionThreshold && s.BatteryDischarge <= suggestionThreshold
+	covered := math.Abs(s.Grid) <= suggestionThreshold || full && s.Grid < 0
+	return s.Action == actionCharge && covered && s.BatteryDischarge <= suggestionThreshold
 }
 
 // optimizerCharging applies the optimizer's charging decision. It returns false
