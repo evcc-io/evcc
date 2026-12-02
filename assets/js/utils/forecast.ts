@@ -93,6 +93,7 @@ export function highestSlotIndexByDay(entries: UiTimeseriesEntry[], day: number 
 const NOWCAST_FADE = 2 * 60 * 60 * 1000;
 const HOLD_PLATEAU = 24 * 60 * 60 * 1000;
 const HOLD_FADE = 24 * 60 * 60 * 1000;
+const SLOT = 15 * 60 * 1000;
 
 function dayStart(now: number, offset: number): number {
   const d = new Date(now);
@@ -109,10 +110,12 @@ export function adjustedSolar(solar?: UiSolarDetails): UiSolarDetails | undefine
   const now = Date.now();
   const endOfToday = dayStart(now, 1);
   const holdSince = hold ? Date.parse(hold.since) : NaN;
+  // slots starting up to here are over, the running one is corrected as in the optimizer
+  const ended = now - SLOT;
 
   // scale of a slot: a held ratio first, the nowcast of the next slots on top
   const slotScale = (ts: number): number => {
-    if (ts < now) return scale;
+    if (ts <= ended) return scale;
     let res = scale;
     if (hold && !Number.isNaN(holdSince)) {
       const age = ts - holdSince;
@@ -120,14 +123,15 @@ export function adjustedSolar(solar?: UiSolarDetails): UiSolarDetails | undefine
       res += (hold.ratio - res) * weight;
     }
     if (nowcast !== undefined && ts < endOfToday) {
-      res += (nowcast - res) * Math.max(0, 1 - (ts - now) / NOWCAST_FADE);
+      // the running slot started before now and gets the full nowcast
+      res += (nowcast - res) * Math.min(1, Math.max(0, 1 - (ts - now) / NOWCAST_FADE));
     }
     return res;
   };
 
   // raw and adjusted energy per day: today counts from now on
   const days = [
-    { from: now, to: endOfToday, raw: 0, adjusted: 0 },
+    { from: ended + 1, to: endOfToday, raw: 0, adjusted: 0 },
     { from: endOfToday, to: dayStart(now, 2), raw: 0, adjusted: 0 },
     { from: dayStart(now, 2), to: dayStart(now, 3), raw: 0, adjusted: 0 },
   ];

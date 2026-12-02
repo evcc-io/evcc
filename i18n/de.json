@@ -1471,11 +1471,10 @@
       "tomorrow": "Morgen"
     },
     "solarAdjust": "PV-Vorhersage anhand der realen Erzeugungsdaten anpassen{percent}.",
-    "solarAdjustLongTerm": "langfristig {percent}",
     "solarAdjustMedium": "an reale Erzeugungsdaten anpassen",
     "solarAdjustShort": "anpassen",
-    "solarAdjustShortTerm": "kurzfristig {percent}",
-    "solarAdjustTermsHint": "Langfristig: Abweichung der letzten 30 Tage, gilt für alle Tage. Kurzfristig: Abweichung der letzten Stunde, gilt für den Rest von heute und läuft über 2 Stunden zum Langfristwert zurück. Nach einem Tag mit fast keiner Erzeugung gilt sie auch für den nächsten Tag. Erfasst z. B. Schnee auf den Modulen oder Hochnebel.",
+    "solarNoticeHold": "Zuletzt kaum Erzeugung. Die Vorhersage ist entsprechend reduziert.",
+    "solarNoticeNowcast": "Erzeugung aktuell unter der Vorhersage. Die nächsten Stunden sind angepasst.",
     "temperature": {
       "average": "Durchschnitt",
       "range": "Bereich"

@@ -199,6 +199,19 @@ describe("adjustedSolar", () => {
     expect(res?.today?.energy).toBeCloseTo(1000 * (0.5 + (0.1 - 0.5) * (1 / 2)), 6);
   });
 
+  test("corrects the running slot, not the ended one", () => {
+    const minute = 60 * 1000;
+    const res = adjustedSolar({
+      ...solar(0.1),
+      timeseries: [
+        { ts: Date.now() - 15 * minute, val: 1000 },
+        { ts: Date.now() - 7 * minute, val: 1000 },
+      ],
+    });
+    expect(res?.timeseries?.[0].val).toBe(500);
+    expect(res?.timeseries?.[1].val).toBeCloseTo(100, 6);
+  });
+
   describe("hold", () => {
     const held = (since: number, nowcast?: number) => ({
       ...solar(nowcast),

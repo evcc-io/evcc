@@ -42,11 +42,7 @@
 								role="switch"
 								@change="changeAdjusted"
 							/>
-							<label
-								class="form-check-label text-muted"
-								for="solarForecastAdjust"
-								:title="$t('forecast.solarAdjustTermsHint')"
-							>
+							<label class="form-check-label text-muted" for="solarForecastAdjust">
 								<span class="d-md-none">{{ solarAdjustTextShort }}</span>
 								<span class="d-none d-md-inline">{{ solarAdjustTextMedium }}</span>
 							</label>
@@ -61,6 +57,13 @@
 							:scroll-left="scrollLeft"
 							@scroll="onChartScroll"
 						/>
+					</div>
+					<div
+						v-if="solarNotice"
+						class="d-flex align-items-start gap-2 small text-muted my-2"
+					>
+						<shopicon-regular-exclamationtriangle size="s" class="flex-shrink-0" />
+						<span>{{ solarNotice }}</span>
 					</div>
 					<SolarDetails :solar="solar" />
 				</Card>
@@ -147,6 +150,7 @@ import PriceChart from "../components/Forecast/PriceChart.vue";
 import GridDetails from "../components/Forecast/GridDetails.vue";
 import ValueChart, { type ValueChartType } from "../components/Forecast/ValueChart.vue";
 import ValueDetails from "../components/Forecast/ValueDetails.vue";
+import "@h2d2/shopicons/es/regular/exclamationtriangle";
 import formatter from "@/mixins/formatter";
 import api from "@/api";
 import settings from "@/settings";
@@ -272,20 +276,18 @@ export default defineComponent({
 		},
 		solarAdjustPercent(): string {
 			const scale = this.forecast.solar?.scale || 1;
-			const parts = [
-				this.$t("forecast.solarAdjustLongTerm", {
-					percent: this.fmtPercentage(scale * 100 - 100, 0, true),
-				}),
-			];
-			const nowcast = this.forecast.solar?.nowcast ?? this.forecast.solar?.hold?.ratio;
-			if (nowcast !== undefined) {
-				parts.push(
-					this.$t("forecast.solarAdjustShortTerm", {
-						percent: this.fmtPercentage(nowcast * 100 - 100, 0, true),
-					})
-				);
+			const percentDiff = scale * 100 - 100;
+			return this.fmtPercentage(percentDiff, 0, true);
+		},
+		// explains a strong short-term correction, empty otherwise
+		solarNotice(): string {
+			const solar = this.forecast.solar;
+			if (!this.showSolarAdjust || !this.solarAdjusted || !solar) return "";
+			if (solar.hold) return this.$t("forecast.solarNoticeHold");
+			if (solar.nowcast !== undefined && solar.nowcast < (solar.scale || 1) / 2) {
+				return this.$t("forecast.solarNoticeNowcast");
 			}
-			return parts.join(", ");
+			return "";
 		},
 		solarAdjustTextShort(): string {
 			return `${this.$t("forecast.solarAdjustShort")} (${this.solarAdjustPercent})`;
