@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
@@ -29,7 +30,7 @@ func TestWakeupRequest(t *testing.T) {
 
 	log := util.NewLogger("saic")
 	identity := NewIdentity(log, "", "", server.URL+"/")
-	identity.TokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
+	identity.tokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
 	require.NoError(t, NewAPI(log, identity).Wakeup("test-vin"))
 }
 
@@ -45,6 +46,7 @@ func TestWakeupResponse(t *testing.T) {
 		{name: "empty", status: http.StatusOK},
 		{name: "success", status: http.StatusOK, body: `{"code":0}`},
 		{name: "application error", status: http.StatusOK, body: `{"code":1100003,"message":"invalid vehicle"}`, wantErr: "1100003: invalid vehicle"},
+		{name: "accepted application error", status: http.StatusAccepted, body: `{"code":1100003,"message":"invalid vehicle"}`, wantErr: "1100003: invalid vehicle"},
 		{name: "invalid response", status: http.StatusOK, body: `{`, wantErr: "decode response"},
 	}
 	for _, tc := range tests {
@@ -57,7 +59,7 @@ func TestWakeupResponse(t *testing.T) {
 
 			log := util.NewLogger("saic")
 			identity := NewIdentity(log, "", "", server.URL+"/")
-			identity.TokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
+			identity.tokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
 			err := NewAPI(log, identity).Wakeup("test-vin")
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
@@ -65,6 +67,39 @@ func TestWakeupResponse(t *testing.T) {
 				require.NoError(t, err)
 			}
 		})
+	}
+}
+
+func TestIdentityConcurrentLoginAndToken(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"code":0,"data":{"access_token":"test","expires_in":3600}}`))
+	}))
+	defer server.Close()
+
+	identity := NewIdentity(util.NewLogger("saic"), "", "", server.URL+"/")
+	require.NoError(t, identity.Login())
+
+	const workers = 8
+	errs := make(chan error, workers)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			for range 10 {
+				if err := identity.Login(); err != nil {
+					errs <- err
+					return
+				}
+				if _, err := identity.Token(); err != nil {
+					errs <- err
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		assert.NoError(t, err)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/evcc-io/evcc/util"
@@ -19,7 +20,8 @@ import (
 type Identity struct {
 	*request.Helper
 	log         *util.Logger
-	TokenSource oauth2.TokenSource
+	mu          sync.Mutex
+	tokenSource oauth2.TokenSource
 	User        string
 	Password    string
 	deviceId    string
@@ -47,6 +49,9 @@ func NewIdentity(log *util.Logger, user, password, baseUrl string) *Identity {
 }
 
 func (v *Identity) Login() error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
 	data := url.Values{
 		"username":   {v.User},
 		"password":   {v.Password}, // Shold be Sha1 encoded
@@ -58,7 +63,7 @@ func (v *Identity) Login() error {
 		return err
 	}
 
-	v.TokenSource = oauth2.ReuseTokenSourceWithExpiry(token, oauth.RefreshTokenSource(v.log, token, v.refreshToken), 15*time.Minute)
+	v.tokenSource = oauth2.ReuseTokenSourceWithExpiry(token, oauth.RefreshTokenSource(v.log, token, v.refreshToken), 15*time.Minute)
 
 	return nil
 }
@@ -133,5 +138,8 @@ func (v *Identity) refreshToken(token *oauth2.Token) (*oauth2.Token, error) {
 }
 
 func (v *Identity) Token() (*oauth2.Token, error) {
-	return v.TokenSource.Token()
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	return v.tokenSource.Token()
 }

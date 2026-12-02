@@ -140,7 +140,7 @@ func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T]) (s
 
 	discardResult := result == nil
 	if discardResult {
-		if err := request.ResponseError(resp); err != nil || resp.StatusCode != http.StatusOK {
+		if err := request.ResponseError(resp); err != nil {
 			return event_id, err
 		}
 		result = new(requests.Answer[T])
