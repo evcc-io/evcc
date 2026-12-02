@@ -13,35 +13,24 @@ requirements:
     de: |
       Nur für frühe ABL-Wallboxen mit EVCC-Steuermodul (ohne Modbus).
 
-      Mehrere Wallboxen an einem seriellen Bus: jedem Modul eine eigene Adresse (1..8) zuweisen.
+      Anbindung über einen RS485-TCP/IP-Adapter (38400 8N1), je Wallbox ein eigener Adapter.
 
       Der maximal einstellbare Ladestrom wird durch den am Modul hinterlegten
       Default-Ladestrom begrenzt (Werkseinstellung 16 A).
     en: |
       For early ABL wallboxes with EVCC control module only (no Modbus).
 
-      For multiple wallboxes on a serial bus assign an individual address (1..8) to each module.
+      Connected via an RS485-TCP/IP adapter (38400 8N1), one adapter per wallbox.
 
       The maximum current is limited by the module's default charging current
       (factory setting 16 A).
 protocols: [other]
 params:
-  - name: device
-    description:
-      de: Serieller Anschluss (USB-RS485-Adapter)
-      en: Serial port (USB-RS485 adapter)
-    help:
-      de: z. B. /dev/ttyUSB0, alternativ zu uri
-      en: e.g. /dev/ttyUSB0, alternative to uri
-    service: hardware/serial
-    example: /dev/ttyUSB0
   - name: uri
     description:
       de: TCP-Endpunkt eines RS485-TCP/IP-Adapters
       en: TCP endpoint of an RS485-TCP/IP adapter
-    help:
-      de: z. B. localhost:4196, alternativ zu device
-      en: e.g. localhost:4196, alternative to device
+    required: true
     example: localhost:4196
   - name: address
     description:
@@ -54,10 +43,6 @@ params:
     advanced: true
 render: |
   type: abl-evcc
-  {{- if .uri }}
   uri: {{ .uri }}
-  {{- else }}
-  device: {{ .device }}
-  {{- end }}
   address: {{ .address }}
   timeout: {{ .timeout }}
