@@ -25,4 +25,10 @@ func TestSeedDemoHistory(t *testing.T) {
 	flow, err := metrics.QueryFlow(now.Add(-24*time.Hour), now)
 	require.NoError(t, err)
 	assert.NotEmpty(t, flow.Flows)
+
+	batteries, err := metrics.QueryEnergy(now.Add(-24*time.Hour), now, "15m", false, metrics.EnergyFilter{Group: metrics.Battery})
+	require.NoError(t, err)
+	require.Len(t, batteries, 1)
+	require.NotEmpty(t, batteries[0].Data)
+	assert.NotNil(t, batteries[0].Data[0].SocTemp)
 }

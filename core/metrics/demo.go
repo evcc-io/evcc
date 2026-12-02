@@ -50,7 +50,13 @@ func SeedDemoHistory(tx *gorm.DB, now time.Time) (bool, error) {
 		}
 		grid := home + charge + car - pv - discharge
 		for i, value := range [][2]float64{{pv, 0}, {home, 0}, {max(0, grid), max(0, -grid)}, {charge, discharge}, {car, 0}} {
-			history = append(history, meter{Meter: devices[i].Id, Timestamp: t.Unix(), Energy: value[0], ReturnEnergy: value[1], Recovered: slotMeasured})
+			slot := meter{Meter: devices[i].Id, Timestamp: t.Unix(), Energy: value[0], ReturnEnergy: value[1], Recovered: slotMeasured}
+			if devices[i].Group == Battery {
+				charged := min(1, max(0, (hour-9)/3))
+				discharged := min(1, max(0, (hour-19)/4))
+				slot.SocTemp = new(35 + 45*(charged-discharged))
+			}
+			history = append(history, slot)
 		}
 	}
 
