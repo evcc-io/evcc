@@ -53,7 +53,9 @@ type OCPP struct {
 	stackLevelZero      bool
 	profileKindRelative bool
 	txProfile           bool
+	profileSet          bool
 	profileCurrent      float64
+	profileBoots        int // connector boot count when the profile was sent
 	transactionID       int
 }
 
@@ -232,17 +234,22 @@ func (c *OCPP) Status() (api.ChargeStatus, error) {
 	if err != nil {
 		return api.StatusNone, err
 	}
+	// a rebooted charge point may have dropped the profile
+	reapply := c.profileSet && c.conn.BootCount() != c.profileBoots
+
 	if c.txProfile {
 		transactionID, err := c.conn.TransactionID()
 		if err != nil {
 			return api.StatusNone, err
 		}
 		// Transaction profiles expire even when the requested current stays unchanged.
-		if transactionID != c.transactionID {
-			// a failed update must not fail the status, it remains eligible for retry
-			if err := c.setCurrent(c.profileCurrent); err != nil {
-				c.log.WARN.Printf("reapply charging profile: %v", err)
-			}
+		reapply = reapply || transactionID != c.transactionID
+	}
+
+	if reapply {
+		// a failed update must not fail the status, it remains eligible for retry
+		if err := c.setCurrent(c.profileCurrent); err != nil {
+			c.log.WARN.Printf("reapply charging profile: %v", err)
 		}
 	}
 
@@ -346,6 +353,9 @@ func (c *OCPP) Enable(enable bool) error {
 
 // setCurrent applies the charging profile with the given current.
 func (c *OCPP) setCurrent(current float64) error {
+	// read before sending so that a reboot in between triggers another update
+	boots := c.conn.BootCount()
+
 	var transactionID int
 	if c.txProfile {
 		var err error
@@ -373,6 +383,8 @@ func (c *OCPP) setCurrent(current float64) error {
 	}
 	c.transactionID = transactionID
 	c.profileCurrent = current
+	c.profileBoots = boots
+	c.profileSet = true
 	return nil
 }
 

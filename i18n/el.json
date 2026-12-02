@@ -1204,15 +1204,12 @@
     "consumers": {
       "chart": {
         "bars": "Μπάρες",
-        "pattern": "Μοτίβο"
+        "pattern": "Μοτίβο",
+        "treemap": "Δενδροειδές διάγραμμα"
       },
       "cost": "Κόστος",
       "others": "Άλλοι",
-      "title": "Καταναλωτές",
-      "view": {
-        "river": "Ροή",
-        "treemap": "Δενδροειδές διάγραμμα"
-      }
+      "title": "Καταναλωτές"
     },
     "direction": {
       "battery": {

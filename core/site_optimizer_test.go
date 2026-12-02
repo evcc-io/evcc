@@ -108,7 +108,7 @@ func TestOptimizerRequestForecastUnavailable(t *testing.T) {
 	}
 }
 
-func TestPreconditionDemand(t *testing.T) {
+func TestLateChargingWindow(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
 	now := time.Date(2026, 1, 1, 10, 5, 0, 0, time.UTC) // 10 min left in current slot
@@ -122,41 +122,51 @@ func TestPreconditionDemand(t *testing.T) {
 
 	// no precondition configured
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{}).Times(1)
-	res, held, _ := preconditionDemand(lp, 0, 8, now)
-	assert.Nil(t, res)
+	held, _ := lateChargingWindow(lp, 0, now)
 	assert.Zero(t, held)
 
 	// goal reached
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 40 * time.Minute}).Times(1)
 	lp.EXPECT().GetPlanRemainingEnergy().Return(0.0).Times(1)
-	res, held, _ = preconditionDemand(lp, 0, 8, now)
-	assert.Nil(t, res)
+	held, _ = lateChargingWindow(lp, 0, now)
 	assert.Zero(t, held)
 
 	// 40 min window, 4 kWh missing: full power for 4000/0.9/8000 h = 33:20 min right before the plan at 11:05
-	grid, total := float32(4000/eta), float32(100.0/3)                                   // Wh, min
 	for _, precondition := range []time.Duration{40 * time.Minute, 7 * 24 * time.Hour} { // "everything" is limited to what is missing
 		lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: precondition}).Times(1)
 		lp.EXPECT().GetPlanRemainingEnergy().Return(4.0).Times(1)
-		res, held, start := preconditionDemand(lp, 0, 8, now)
+		held, start := lateChargingWindow(lp, 0, now)
 		assert.WithinDuration(t, plan.Add(-(33*time.Minute + 20*time.Second)), start, time.Second)
 		assert.InDelta(t, 4000, held, 1)
-		assert.InDeltaSlice(t, []float32{0, 0, grid * (total - 20) / total, grid * 15 / total, grid * 5 / total, 0, 0, 0}, res, 1)
 	}
 
 	// window reaches back to now: limited to what full power stores until the plan time
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 2 * time.Hour}).Times(1)
 	lp.EXPECT().GetPlanRemainingEnergy().Return(20.0).Times(1)
-	_, held, start := preconditionDemand(lp, 0, 8, now)
+	held, start := lateChargingWindow(lp, 0, now)
 	assert.WithinDuration(t, now, start, time.Second)
 	assert.InDelta(t, 8000*eta, held, 1)
 }
 
-// TestApplyPlanGoalPrecondition guards that the vehicle holds back the window energy until the window starts
-func TestApplyPlanGoalPrecondition(t *testing.T) {
+func TestPlanCapSlot(t *testing.T) {
+	now := time.Date(2026, 1, 1, 10, 5, 0, 0, time.UTC) // slot 0 ends 10:15
+	at := func(h, m int) time.Time { return time.Date(2026, 1, 1, h, m, 0, 0, time.UTC) }
+
+	assert.Equal(t, -1, planCapSlot(now, time.Time{}, 8), "no window")
+	assert.Equal(t, -1, planCapSlot(now, at(10, 10), 8), "window starts in the current slot")
+	assert.Equal(t, 0, planCapSlot(now, at(10, 15), 8))
+	assert.Equal(t, 0, planCapSlot(now, at(10, 29), 8), "slot ending before the window")
+	assert.Equal(t, 1, planCapSlot(now, at(10, 30), 8))
+	assert.Equal(t, 7, planCapSlot(now, at(18, 0), 8), "window beyond the horizon")
+}
+
+// TestApplyPlanGoalLateCharging guards that the vehicle holds back the window energy until the window starts
+func TestApplyPlanGoalLateCharging(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
-	plan := time.Now().Add(4 * time.Hour)
+	now := time.Now()
+	plan := now.Add(4 * time.Hour)
+	start := plan.Add(-time.Hour)
 
 	lp := loadpoint.NewMockAPI(ctrl)
 	lp.EXPECT().GetPlanGoal().Return(15.0, false).AnyTimes()
@@ -166,18 +176,32 @@ func TestApplyPlanGoalPrecondition(t *testing.T) {
 
 	site := &Site{log: util.NewLogger("foo")}
 
+	set := func(s []float32) []float32 {
+		return lo.Filter(s, func(v float32, _ int) bool { return v > 0 })
+	}
+
+	// the full goal at the plan time, capped by the window energy at the slot before the window
 	bat := optimizer.BatteryConfig{SMax: 66000}
-	site.applyPlanGoal(lp, &bat, 32, 4000, plan.Add(-time.Hour))
+	site.applyPlanGoal(lp, &bat, 32, 4000, start)
 
 	require.Len(t, bat.SGoal, 32)
-	assert.Equal(t, []float32{11000}, lo.Filter(bat.SGoal, func(g float32, _ int) bool { return g > 0 }))
-	assert.Equal(t, float32(11000), bat.SMax, "capped until the window")
+	require.Len(t, bat.SCap, 32)
+	assert.Equal(t, float32(15000), bat.SGoal[planSlot(now, plan)])
+	assert.Equal(t, float32(11000), bat.SCap[planCapSlot(now, start, 32)])
+	assert.Len(t, set(bat.SGoal), 1)
+	assert.Len(t, set(bat.SCap), 1)
+	assert.Equal(t, float32(66000), bat.SMax, "limit is kept after the window")
 
-	// inside the window the vehicle only holds what it has
+	// inside the window nothing is held back
 	bat = optimizer.BatteryConfig{SInitial: 2000, SMax: 66000}
-	site.applyPlanGoal(lp, &bat, 32, 15000, time.Now().Add(-time.Minute))
-	assert.Nil(t, bat.SGoal)
-	assert.Equal(t, float32(2000), bat.SMax)
+	site.applyPlanGoal(lp, &bat, 32, 15000, now.Add(-time.Minute))
+	assert.Nil(t, bat.SCap)
+	assert.Equal(t, []float32{17000}, set(bat.SGoal))
+
+	// never capped below the current state
+	bat = optimizer.BatteryConfig{SInitial: 14000, SMax: 66000}
+	site.applyPlanGoal(lp, &bat, 32, 20000, start)
+	assert.Equal(t, []float32{14000}, set(bat.SCap))
 }
 
 func TestPlanDemand(t *testing.T) {
@@ -240,7 +264,7 @@ func TestApplyPlanGoalSoc(t *testing.T) {
 	lp.EXPECT().GetSocPlanGoals().Return([]loadpoint.PlanGoal{
 		{Time: first, Soc: 50},
 		{Time: now.Add(5 * time.Hour), Soc: 70},
-		{Time: now.Add(6 * time.Hour), Soc: 90},   // above s_max, capped
+		{Time: now.Add(6 * time.Hour), Soc: 90},   // above the limit
 		{Time: now.Add(100 * time.Hour), Soc: 90}, // beyond horizon
 		{Time: now.Add(-time.Hour), Soc: 90},      // past
 	}).AnyTimes()
@@ -252,8 +276,13 @@ func TestApplyPlanGoalSoc(t *testing.T) {
 
 	require.Len(t, bat.SGoal, 32)
 	// goal values in slot order, independent of where applyPlanGoal's clock falls within the slot
-	assert.Equal(t, []float32{25000, 35000, 40000}, lo.Filter(bat.SGoal, func(g float32, _ int) bool { return g > 0 }))
-	assert.Equal(t, float32(40000), bat.SMax, "later goals must not raise s_max")
+	assert.Equal(t, []float32{25000, 35000, 45000}, lo.Filter(bat.SGoal, func(g float32, _ int) bool { return g > 0 }))
+	assert.Equal(t, float32(45000), bat.SMax)
+
+	// the limit holds until the plan before the goal above it has passed (#36467)
+	require.Len(t, bat.SCap, 32)
+	assert.Equal(t, float32(40000), bat.SCap[planSlot(now, now.Add(5*time.Hour))])
+	assert.Equal(t, 1, lo.CountBy(bat.SCap, func(c float32) bool { return c > 0 }))
 }
 
 // TestPlanGoalsInHorizon guards that the displayed goals keep their SoC above the limit
@@ -420,6 +449,32 @@ func TestCoarsenHorizon(t *testing.T) {
 	coarsenHorizon(&short, &after, 24*time.Hour)
 	assert.Less(t, len(short.TimeSeries.Dt), 4*47)
 	assert.InDelta(t, float32(4*47), lo.Sum(short.TimeSeries.Gt), 0.1)
+}
+
+func TestCoarsenHorizonCap(t *testing.T) {
+	now := time.Date(2025, 1, 1, 7, 23, 0, 0, time.Local)
+	minLen := 1 + 4*60
+	dt := timeSteps(minLen, now)
+
+	zero := make([]float32, minLen)
+	sCap := make([]float32, minLen)
+	sCap[201] = 4000 // slot 09:30-09:45 on Jan 3rd, the last before the late charging window
+	req := optimizer.OptimizationInput{
+		TimeSeries: optimizer.TimeSeries{Dt: dt, Gt: zero, Ft: zero, PN: zero, PE: zero},
+		Batteries:  []optimizer.BatteryConfig{{SCap: sCap}},
+	}
+	details := requestDetails{Timestamps: asTimestamps(dt, now)}
+
+	coarsenHorizon(&req, &details, defaultCoarseSlotsAfter)
+	res := req.TimeSeries
+
+	// the optimizer rejects series of differing length
+	require.Len(t, req.Batteries[0].SCap, len(res.Dt))
+	assert.Equal(t, []int{3600, 2700, 900, 3600}, res.Dt[195:199], "cap at 09:45 ends its hour early")
+	assert.Equal(t, float32(4000), req.Batteries[0].SCap[196])
+	assert.Equal(t, 1, lo.CountBy(req.Batteries[0].SCap, func(v float32) bool { return v != 0 }))
+	schedule := optimizerSchedule{timestamps: details.Timestamps, dt: res.Dt}
+	assert.Equal(t, time.Date(2025, 1, 3, 9, 45, 0, 0, time.Local), schedule.end(196))
 }
 
 func TestCoarseSlotsAfter(t *testing.T) {

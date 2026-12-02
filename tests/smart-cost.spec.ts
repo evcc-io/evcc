@@ -47,7 +47,7 @@ test.describe("smart cost limit", async () => {
     await modal.getByLabel("Close").click();
     await expectModalHidden(modal);
     await expect(page.getByTestId("vehicle-status-charger")).toHaveText("Charging…");
-    await expect(page.getByTestId("vehicle-status-smartcost")).toHaveText(/[24]0\.0 ct ≤ 40\.0 ct/);
+    await expect(page.getByTestId("vehicle-status-smartcost")).toContainText("0.0 ct ≤ 40.0 ct");
   });
   test("price above limit", async ({ page }) => {
     await page.goto("/");

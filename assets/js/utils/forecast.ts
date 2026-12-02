@@ -2,12 +2,14 @@ import type {
   Forecast,
   ForecastSlot,
   SolarDetails,
+  TimeseriesEntry,
   UiForecast,
   UiForecastSlot,
   UiTimeseriesEntry,
   UiSolarDetails,
 } from "@/types/evcc";
 import deepCopy from "./deepClone";
+import { addDays, dayKey } from "./time";
 
 export enum ForecastType {
   Solar = "solar",
@@ -24,13 +26,9 @@ function expandSlots(slots?: ForecastSlot[]): UiForecastSlot[] | undefined {
   }));
 }
 
-function expandSolar(solar?: SolarDetails): UiSolarDetails | undefined {
+function expandSolar(solar?: TimeseriesEntry[]): UiSolarDetails | undefined {
   if (!solar) return undefined;
-  const { timeseries, ...rest } = solar;
-  return {
-    ...rest,
-    timeseries: timeseries?.map(([ts, val]) => ({ ts: ts * 1000, val })),
-  };
+  return { timeseries: solar.map(([ts, val]) => ({ ts: ts * 1000, val })) };
 }
 
 // The API publishes forecast slots as [start, end, value] and solar entries as
@@ -48,12 +46,10 @@ export function expandForecast(forecast?: Forecast): UiForecast {
   };
 }
 
-// return the date in local YYYY-MM-DD format
-function toDayString(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+// solar details change every cycle and are merged without expanding the series again
+export function withSolarDetails(forecast: UiForecast, details?: SolarDetails): UiForecast {
+  if (!forecast.solar && !details) return forecast;
+  return { ...forecast, solar: { ...details, timeseries: forecast.solar?.timeseries } };
 }
 
 // return only slots that are on a given date, ignores slots that are in the past
@@ -64,16 +60,14 @@ export function filterEntriesByDate(
   const now = new Date();
   return entries.filter(({ ts }) => {
     const isPast = new Date(ts) < now;
-    const dateMatches = toDayString(new Date(ts)) === dayString;
+    const dateMatches = dayKey(new Date(ts)) === dayString;
     return !isPast && dateMatches;
   });
 }
 
-// return the date in local YYYY-MM-DD format
+// return the date in YYYY-MM-DD format
 export function dayStringByOffset(day: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + day);
-  return toDayString(date);
+  return dayKey(addDays(new Date(), day));
 }
 
 // return the highest slot for a given day (0 = today, 1 = tomorrow, etc.)

@@ -155,6 +155,24 @@ func (lp *Loadpoint) activeSuggestion() *types.Suggestion {
 	return lp.suggestion
 }
 
+// lateChargingHold returns true while all the plan goal still needs is reserved for late charging.
+// Charging on, e.g. from surplus, would use up what the window right before the plan time is to charge.
+func (lp *Loadpoint) lateChargingHold() bool {
+	precondition := lp.EffectivePlanStrategy().Precondition
+	planTime := lp.EffectivePlanTime()
+	if precondition <= 0 || planTime.IsZero() {
+		return false
+	}
+
+	goal, _ := lp.GetPlanGoal()
+	if goal <= 0 {
+		return false
+	}
+
+	required := lp.GetPlanRequiredDuration(goal, lp.EffectiveMaxPower())
+	return required > 0 && required <= precondition && required < lp.clock.Until(planTime)
+}
+
 // planDeadlineCritical returns true if the plan goal can only be reached by
 // charging now. Backstops a plan the optimizer can no longer satisfy.
 func (lp *Loadpoint) planDeadlineCritical() bool {

@@ -1247,15 +1247,12 @@
     "consumers": {
       "chart": {
         "bars": "Sloupce",
-        "pattern": "Vzorec"
+        "pattern": "Vzorec",
+        "treemap": "Mapa"
       },
       "cost": "Náklady",
       "others": "Ostatní",
-      "title": "Spotřebiče",
-      "view": {
-        "river": "Tok",
-        "treemap": "Mapa"
-      }
+      "title": "Spotřebiče"
     },
     "direction": {
       "battery": {

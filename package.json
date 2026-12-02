@@ -32,7 +32,6 @@
     "bootstrap": "^5.3.8",
     "canvas-confetti": "^1.9.4",
     "countup.js": "^2.10.1",
-    "dayjs": "^1.11.23",
     "echarts": "^6.1.0",
     "marked": "^18.1.1",
     "qrcode": "^1.5.4",
@@ -82,12 +81,12 @@
     "license-compliance": "^4.0.0",
     "rollup-plugin-visualizer": "^7.1.1",
     "storybook": "^10.6.0",
-    "terser": "^5.51.2",
+    "terser": "^5.51.4",
     "ts-json-schema-generator": "^2.10.0",
     "tsx": "^4.23.13",
     "typescript": "^6.0.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.3.0",
-    "vite-plus": "1.3.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+    "vite-plus": "1.8.0",
     "vue-hot-reload-api": "^2.3.4",
     "vue-tsc": "3.3.11",
     "wait-on": "^9.1.0",
@@ -100,7 +99,7 @@
       "editorconfig": "^4.0.1",
       "glob": "^14.0.2"
     },
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.3.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
     "storybook": {
       "vite-plus": "$vite-plus"
     }

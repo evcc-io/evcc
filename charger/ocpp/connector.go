@@ -25,6 +25,7 @@ type Connector struct {
 	status   *core.StatusNotificationRequest
 	statusC  chan struct{}
 	rebooted bool
+	boots    int
 
 	meterUpdated      time.Time // local receive time, drives watchdog and timeout
 	meterTimestamp    time.Time // charger sample time, orders incoming meter values
@@ -32,8 +33,9 @@ type Connector struct {
 	meterStartUpdated time.Time // local receive time of meterStart, keeps the baseline readable after idle
 	measurements      map[types.Measurand]types.SampledValue
 
-	txnId int
-	idTag string
+	txnId        int
+	idTag        string
+	stoppedTxnId int // some charge points keep reporting the stopped transaction in triggered meter values
 
 	remoteIdTag string
 
@@ -191,6 +193,14 @@ func (conn *Connector) Status() (core.ChargePointStatus, error) {
 	}
 
 	return conn.status.Status, nil
+}
+
+// BootCount returns the number of BootNotifications received since the connector was created.
+func (conn *Connector) BootCount() int {
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+
+	return conn.boots
 }
 
 // NeedsAuthentication checks if local authentication or an initial RemoteStartTransaction is required

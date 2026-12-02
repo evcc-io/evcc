@@ -205,8 +205,10 @@ func NewServer(other Config) (*EEBus, error) {
 		return nil, err
 	}
 
+	id := deviceIdentity(serial)
+
 	configuration, err := eebusapi.NewConfiguration(
-		BrandName, BrandName, Model, serial,
+		id.vendor, id.brand, id.model, id.serial,
 		[]shipapi.DeviceCategoryType{shipapi.DeviceCategoryTypeEnergyManagementSystem},
 		model.DeviceTypeTypeEnergyManagementSystem,
 		[]model.EntityTypeType{model.EntityTypeTypeCEM},
@@ -541,29 +543,43 @@ func (c *EEBus) replayUseCases(ski string, device Device) {
 	}
 }
 
+// UnregisterDevice removes the device and revokes the ski's trust once no other device uses it
 func (c *EEBus) UnregisterDevice(ski string, device Device) {
 	ski = shiputil.NormalizeSKI(ski)
 	c.log.TRACE.Printf("unregistering ski: %s", ski)
 
-	c.mux.Lock()
-	if idx := slices.Index(c.clients[ski], device); idx != -1 {
-		c.clients[ski] = slices.Delete(c.clients[ski], idx, idx+1)
-
-		if len(c.clients[ski]) == 0 {
-			delete(c.clients, ski)
-
-			// Tear down the SHIP session after releasing the mutex: ship-go's CloseConnection
-			// on a non-Complete state synchronously invokes HandleConnectionClosed,
-			// which calls back into evcc's connect(ski, false) — and that needs to
-			// acquire c.mux. Holding c.mux across this cross-layer call would
-			// deadlock the same goroutine on its own non-reentrant mutex. See #28942.
-			// The paired device stays trusted until unpaired.
-			if ski != pairedSki {
-				defer c.service.UnregisterRemoteService(shipapi.NewServiceIdentity(ski, "", ""))
-			}
-		}
+	// ship-go's CloseConnection calls back into connect(ski, false) which needs c.mux (#28942).
+	// The paired device stays trusted until unpaired.
+	if c.removeDevice(ski, device) && ski != pairedSki {
+		c.service.UnregisterRemoteService(shipapi.NewServiceIdentity(ski, "", ""))
 	}
-	c.mux.Unlock()
+}
+
+// ReleaseDevice removes the device but keeps the ski trusted, so a failed setup does not break the remote's pairing
+func (c *EEBus) ReleaseDevice(ski string, device Device) {
+	ski = shiputil.NormalizeSKI(ski)
+	c.log.TRACE.Printf("releasing ski: %s", ski)
+
+	c.removeDevice(ski, device)
+}
+
+// removeDevice removes the device and reports whether it was the ski's last one
+func (c *EEBus) removeDevice(ski string, device Device) bool {
+	c.mux.Lock()
+	defer c.mux.Unlock()
+
+	idx := slices.Index(c.clients[ski], device)
+	if idx == -1 {
+		return false
+	}
+
+	c.clients[ski] = slices.Delete(c.clients[ski], idx, idx+1)
+	if len(c.clients[ski]) > 0 {
+		return false
+	}
+
+	delete(c.clients, ski)
+	return true
 }
 
 func (c *EEBus) CustomerEnergyManagement() *CustomerEnergyManagement {

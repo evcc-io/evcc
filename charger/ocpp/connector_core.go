@@ -124,6 +124,7 @@ func (conn *Connector) OnMeterValues(request *core.MeterValuesRequest) (*core.Me
 	defer conn.mu.Unlock()
 
 	if request.TransactionId != nil && *request.TransactionId > 0 &&
+		*request.TransactionId != conn.stoppedTxnId &&
 		conn.txnId == 0 && conn.status != nil &&
 		(conn.status.Status == core.ChargePointStatusCharging ||
 			conn.status.Status == core.ChargePointStatusSuspendedEV ||
@@ -235,6 +236,7 @@ func (conn *Connector) clearTransaction(reason string) {
 	}
 
 	conn.log.DEBUG.Printf("clearing stale transaction %d on %s", conn.txnId, reason)
+	conn.stoppedTxnId = conn.txnId
 	conn.txnId = 0
 	conn.idTag = ""
 	conn.assumeMeterStopped()
@@ -247,6 +249,7 @@ func (conn *Connector) markRebooted() {
 	defer conn.mu.Unlock()
 
 	conn.rebooted = true
+	conn.boots++
 }
 
 func (conn *Connector) assumeMeterStopped() {
@@ -313,6 +316,7 @@ func (conn *Connector) OnStopTransaction(request *core.StopTransactionRequest) (
 
 	conn.txnId = 0
 	conn.idTag = ""
+	conn.stoppedTxnId = request.TransactionId
 
 	conn.updateEnergyRegister(float64(request.MeterStop))
 

@@ -96,6 +96,7 @@ import type {
 	FatalError,
 	EvOpt,
 	BATTERY_MODE,
+	OPTIMIZER_AUTOMATIC,
 	Vehicle,
 } from "@/types/evcc";
 import vehicleList from "@/utils/vehicleList";
@@ -134,6 +135,7 @@ export default defineComponent({
 		batteryGridChargeLimit: { type: [Number, null] as PropType<number | null>, default: null },
 		batteryGridChargeActive: Boolean,
 		batteryMode: String as PropType<BATTERY_MODE>,
+		optimizerAutomatic: String as PropType<OPTIMIZER_AUTOMATIC>,
 		battery: { type: Object as PropType<Battery> },
 		gridCurrents: Array,
 		prioritySoc: Number,
