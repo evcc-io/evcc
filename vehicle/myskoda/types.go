@@ -64,4 +64,11 @@ type ChargingProfiles struct {
 	CurrentVehiclePositionProfile *struct {
 		TargetStateOfChargeInPercent *int
 	}
+	Profiles []ChargingProfile
+}
+
+type ChargingProfile struct {
+	Settings struct {
+		TargetStateOfChargeInPercent *int
+	}
 }
