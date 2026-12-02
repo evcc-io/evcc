@@ -3678,6 +3678,10 @@
         "description": "Charging plan strategy.",
         "type": "object",
         "properties": {
+          "co2": {
+            "description": "Optimize by CO2 emissions instead of the default planner tariff.",
+            "type": "boolean"
+          },
           "continuous": {
             "description": "Force continuous charging without gaps.",
             "type": "boolean"
@@ -6223,6 +6227,10 @@
           "smartCostType": {
             "$ref": "#/components/schemas/SmartCostType",
             "description": "Type of the smart charging limit, price based or emission based."
+          },
+          "planCo2Available": {
+            "description": "A CO2 tariff is configured for charging plan optimization.",
+            "type": "boolean"
           },
           "smartFeedInPriorityAvailable": {
             "description": "A grid export tariff with forecast is configured.",

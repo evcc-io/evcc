@@ -50,6 +50,7 @@
 				:loadpoints="orderedVisibleLoadpoints"
 				:vehicles="vehicleList"
 				:smartCostType="smartCostType"
+				:planCo2Available="planCo2Available"
 				:smartCostAvailable="smartCostAvailable"
 				:smartFeedInPriorityAvailable="smartFeedInPriorityAvailable"
 				:tariffGrid="tariffGrid"
@@ -154,6 +155,7 @@ export default defineComponent({
 		tariffCo2Loadpoints: Number,
 
 		smartCostType: String as PropType<SMART_COST_TYPE>,
+		planCo2Available: Boolean,
 		smartCostAvailable: Boolean,
 		smartFeedInPriorityAvailable: Boolean,
 		fatal: { type: Array as PropType<FatalError[]>, default: () => [] },

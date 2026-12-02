@@ -14,17 +14,20 @@ type RepeatingPlan struct {
 }
 
 type PlanStrategy struct {
+	Co2          bool          `json:"co2"`          // optimize by emissions instead of the default planner tariff
 	Continuous   bool          `json:"continuous"`   // force continuous planning
 	Precondition time.Duration `json:"precondition"` // precondition duration in seconds
 }
 
 type planStrategy struct {
+	Co2          bool  `json:"co2"`
 	Continuous   bool  `json:"continuous"`   // force continuous planning
 	Precondition int64 `json:"precondition"` // precondition duration in seconds
 }
 
 func (ps PlanStrategy) MarshalJSON() ([]byte, error) {
 	return json.Marshal(planStrategy{
+		Co2:          ps.Co2,
 		Continuous:   ps.Continuous,
 		Precondition: int64(ps.Precondition.Seconds()),
 	})
@@ -37,6 +40,7 @@ func (ps *PlanStrategy) UnmarshalJSON(data []byte) error {
 	}
 
 	*ps = PlanStrategy{
+		Co2:          res.Co2,
 		Continuous:   res.Continuous,
 		Precondition: time.Duration(res.Precondition) * time.Second,
 	}

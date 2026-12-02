@@ -66,6 +66,7 @@
 				:loadpoints="loadpoints"
 				:vehicles="vehicles"
 				:smartCostType="smartCostType"
+				:planCo2Available="planCo2Available"
 				:currency="currency"
 				:forecast="forecast"
 			/>
@@ -115,6 +116,7 @@ export default defineComponent({
 		loadpoints: { type: Array as PropType<UiLoadpoint[]>, default: () => [] },
 		vehicles: { type: Array as PropType<Vehicle[]> },
 		smartCostType: String as PropType<SMART_COST_TYPE>,
+		planCo2Available: Boolean,
 		smartCostAvailable: Boolean,
 		smartFeedInPriorityAvailable: Boolean,
 		tariffGrid: Number,

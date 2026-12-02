@@ -30,7 +30,7 @@ func TestSettingsRoundtrip(t *testing.T) {
 		Enable:  loadpoint.ThresholdConfig{Delay: 2 * time.Minute, Threshold: -100},
 		Disable: loadpoint.ThresholdConfig{Delay: 4 * time.Minute, Threshold: 200},
 	}
-	strategy := api.PlanStrategy{Continuous: true, Precondition: 30 * time.Minute}
+	strategy := api.PlanStrategy{Co2: true, Continuous: true, Precondition: 30 * time.Minute}
 
 	ctrl := gomock.NewController(t)
 	charger := api.NewMockCharger(ctrl)

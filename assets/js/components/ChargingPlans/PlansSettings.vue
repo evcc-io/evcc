@@ -36,7 +36,9 @@
 					:id="id"
 					:precondition="effectivePlanStrategy?.precondition"
 					:continuous="effectivePlanStrategy?.continuous"
+					:co2="effectivePlanStrategy?.co2"
 					:smart-cost-type="smartCostType"
+					:co2-available="planCo2Available"
 					:optimizer-controlled="optimizerControlled"
 					@update="updatePlanStrategy"
 				/>
@@ -71,6 +73,7 @@ import api from "@/api";
 import deepEqual from "@/utils/deepEqual";
 import { debounceLeading } from "@/utils/debounceLeading";
 import { defineComponent, type PropType } from "vue";
+import { SMART_COST_TYPE } from "@/types/evcc";
 import type {
 	CURRENCY,
 	UiForecast,
@@ -79,7 +82,6 @@ import type {
 	PlanWrapper,
 	Rate,
 	RepeatingPlan,
-	SMART_COST_TYPE,
 	StaticEnergyPlan,
 	StaticPlan,
 	StaticSocPlan,
@@ -111,6 +113,7 @@ export default defineComponent({
 		socPerKwh: Number,
 		rangePerSoc: Number,
 		smartCostType: String as PropType<SMART_COST_TYPE>,
+		planCo2Available: Boolean,
 		optimizerControlled: Boolean,
 		currency: String as PropType<CURRENCY>,
 		mode: String,
@@ -148,14 +151,18 @@ export default defineComponent({
 			return this.collectProps(Warnings);
 		},
 		chargingPlanPreviewProps(): any {
-			const rates = (this.forecast?.planner || []).map(({ start, end, value }) => ({
-				start: new Date(start),
-				end: new Date(end),
-				value,
-			}));
+			const co2 = this.effectivePlanStrategy?.co2 && !this.plan.optimizer;
+			const rates = ((co2 ? this.forecast?.co2 : this.forecast?.planner) || []).map(
+				({ start, end, value }) => ({
+					start: new Date(start),
+					end: new Date(end),
+					value,
+				})
+			);
 			const { duration, plan, power, planTime, optimizer } = this.plan;
 			const targetTime = planTime ? new Date(planTime) : null;
-			const { currency, smartCostType } = this;
+			const { currency } = this;
+			const smartCostType = co2 ? SMART_COST_TYPE.CO2 : this.smartCostType;
 			return rates
 				? { duration, plan, power, rates, targetTime, currency, smartCostType, optimizer }
 				: null;

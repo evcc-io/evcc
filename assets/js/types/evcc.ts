@@ -333,6 +333,8 @@ export interface State {
   smartCostAvailable?: boolean;
   /** Type of the smart charging limit, price based or emission based. */
   smartCostType?: SMART_COST_TYPE;
+  /** A CO2 tariff is configured for charging plan optimization. */
+  planCo2Available?: boolean;
   /** A grid export tariff with forecast is configured. */
   smartFeedInPriorityAvailable?: boolean;
   /**
@@ -1382,6 +1384,8 @@ export interface RiskProfile {
 
 /** Charging plan strategy. */
 export interface PlanStrategy {
+  /** Optimize by CO2 emissions instead of the default planner tariff. */
+  co2?: boolean;
   /** Force continuous charging without gaps. */
   continuous: boolean;
   /** Duration of uninterrupted charging directly before the target time, in seconds. */

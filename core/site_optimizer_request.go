@@ -1016,7 +1016,7 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minL
 	}
 
 	strategy := lp.EffectivePlanStrategy()
-	plan := lp.GetPlan(ts, required, strategy.Precondition, strategy.Continuous)
+	plan := lp.GetPlan(ts, required, strategy)
 
 	return planDemand(plan, demand, energy/eta, time.Now(), minLen)
 }

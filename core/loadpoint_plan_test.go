@@ -5,12 +5,70 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/planner"
 	"github.com/evcc-io/evcc/core/soc"
+	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
+
+func TestPlanCo2Strategy(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	log := util.NewLogger("foo")
+	now := time.Now().Truncate(time.Second).Add(time.Minute)
+	target := now.Add(3 * time.Hour)
+
+	rates := func(values []float64) api.Rates {
+		var rr api.Rates
+		for i, value := range values {
+			start := now.Add(time.Duration(i) * time.Hour)
+			rr = append(rr, api.Rate{Start: start, End: start.Add(time.Hour), Value: value})
+		}
+		return rr
+	}
+	grid := api.NewMockTariff(ctrl)
+	grid.EXPECT().Rates().Return(rates([]float64{0.1, 0.3, 0.3}), nil).AnyTimes()
+	co2 := api.NewMockTariff(ctrl)
+	co2.EXPECT().Type().Return(api.TariffTypeCo2).AnyTimes()
+	co2.EXPECT().Rates().Return(rates([]float64{400, 100, 300}), nil).AnyTimes()
+
+	tariffs := &tariff.Tariffs{Co2: co2}
+	lp := &Loadpoint{
+		log:     log,
+		planner: planner.New(log, grid),
+		site:    &Site{tariffs: tariffs},
+	}
+
+	for _, tc := range []struct {
+		name     string
+		strategy api.PlanStrategy
+		start    time.Time
+		value    float64
+	}{
+		{"default", api.PlanStrategy{}, now, 0.1},
+		{"cleanest", api.PlanStrategy{Co2: true}, now.Add(time.Hour), 100},
+		{"continuous", api.PlanStrategy{Continuous: true}, now, 0.1},
+		{"cleanest continuous", api.PlanStrategy{Co2: true, Continuous: true}, now.Add(time.Hour), 100},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, _, optimized := lp.EffectivePlan(target, time.Hour, tc.strategy)
+			require.Len(t, plan, 1)
+			assert.False(t, optimized)
+			assert.Equal(t, tc.start, plan[0].Start)
+			assert.Equal(t, tc.value, plan[0].Value)
+		})
+	}
+
+	lp.planner = planner.New(log, tariffs.Get(api.TariffUsagePlanner))
+	plan := lp.GetPlan(target, time.Hour, api.PlanStrategy{})
+	require.Len(t, plan, 1)
+	assert.Equal(t, 100.0, plan[0].Value)
+
+	tariffs.Co2 = nil
+	assert.Nil(t, lp.GetPlan(target, time.Hour, api.PlanStrategy{Co2: true}))
+}
 
 func TestPlanRequiredDurationVehicleRemoved(t *testing.T) {
 	ctrl := gomock.NewController(t)

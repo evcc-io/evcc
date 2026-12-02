@@ -26,6 +26,7 @@
 					:socPerKwh="loadpoint?.socPerKwh"
 					:rangePerSoc="loadpoint?.rangePerSoc"
 					:smartCostType="smartCostType"
+					:planCo2Available="planCo2Available"
 					:currency="currency"
 					:mode="loadpoint?.mode"
 					:capacity="vehicle?.capacity"
@@ -71,6 +72,7 @@ export default defineComponent({
 		loadpoints: { type: Array as PropType<UiLoadpoint[]>, default: () => [] },
 		vehicles: { type: Array as PropType<Vehicle[]>, default: () => [] },
 		smartCostType: String as PropType<SMART_COST_TYPE>,
+		planCo2Available: Boolean,
 		currency: String as PropType<CURRENCY>,
 		forecast: Object as PropType<UiForecast>,
 	},

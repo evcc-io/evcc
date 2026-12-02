@@ -551,7 +551,7 @@ func (lp *Loadpoint) SetPlanStrategy(strategy api.PlanStrategy) error {
 	lp.Lock()
 	defer lp.Unlock()
 
-	lp.log.DEBUG.Printf("set plan strategy: continuous=%v, precondition=%v", strategy.Continuous, strategy.Precondition)
+	lp.log.DEBUG.Printf("set plan strategy: co2=%v, continuous=%v, precondition=%v", strategy.Co2, strategy.Continuous, strategy.Precondition)
 
 	return lp.setPlanStrategy(strategy)
 }

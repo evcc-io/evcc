@@ -81,5 +81,6 @@ const (
 
 	// smart charging
 	SmartCostAvailable           = "smartCostAvailable"           // smart cost available
+	PlanCo2Available             = "planCo2Available"             // CO2 planning available
 	SmartFeedInPriorityAvailable = "smartFeedInPriorityAvailable" // smart feed-in priority available
 )

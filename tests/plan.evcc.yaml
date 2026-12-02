@@ -101,3 +101,8 @@ tariffs:
     zones:
       - hours: 1-6
         price: 0.2
+  co2:
+    type: template
+    template: demo-co2-forecast
+    base: 80.7
+    variation: 1.07

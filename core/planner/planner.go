@@ -95,6 +95,14 @@ func continuousPlan(rates api.Rates, start, end time.Time) api.Rates {
 }
 
 func (t *Planner) Plan(requiredDuration, precondition time.Duration, targetTime time.Time, continuous bool) api.Rates {
+	if t == nil {
+		return nil
+	}
+	return t.PlanWithTariff(t.tariff, requiredDuration, precondition, targetTime, continuous)
+}
+
+// PlanWithTariff creates a plan using the given tariff instead of the default.
+func (t *Planner) PlanWithTariff(trf api.Tariff, requiredDuration, precondition time.Duration, targetTime time.Time, continuous bool) api.Rates {
 	if t == nil || requiredDuration <= 0 {
 		return nil
 	}
@@ -116,11 +124,11 @@ func (t *Planner) Plan(requiredDuration, precondition time.Duration, targetTime 
 	}
 
 	// target charging without tariff or late start
-	if t.tariff == nil {
+	if trf == nil {
 		return simplePlan
 	}
 
-	rates, err := t.tariff.Rates()
+	rates, err := trf.Rates()
 
 	// treat like normal target charging if we don't have rates
 	if len(rates) == 0 || err != nil {

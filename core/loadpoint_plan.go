@@ -147,20 +147,31 @@ func (lp *Loadpoint) GetPlanGoal() (float64, bool) {
 
 // GetPlan creates a charging plan for given time and duration
 // The plan is sorted by time
-func (lp *Loadpoint) GetPlan(targetTime time.Time, requiredDuration, precondition time.Duration, continuous bool) api.Rates {
+func (lp *Loadpoint) GetPlan(targetTime time.Time, requiredDuration time.Duration, strategy api.PlanStrategy) api.Rates {
 	if lp.planner == nil || targetTime.IsZero() {
 		return nil
 	}
 
-	pc := precondition.String()
-	if precondition >= 7*24*time.Hour {
+	pc := strategy.Precondition.String()
+	if strategy.Precondition >= 7*24*time.Hour {
 		pc = "everything" // 168h, UI sentinel for max
 	}
 
-	lp.log.TRACE.Printf("plan: creating plan with continuous=%v, precondition=%s, duration=%v, target=%v",
-		continuous, pc, requiredDuration.Round(time.Second), targetTime.Round(time.Second).Local())
+	lp.log.TRACE.Printf("plan: creating plan with co2=%v, continuous=%v, precondition=%s, duration=%v, target=%v",
+		strategy.Co2, strategy.Continuous, pc, requiredDuration.Round(time.Second), targetTime.Round(time.Second).Local())
 
-	return lp.planner.Plan(requiredDuration, precondition, targetTime, continuous)
+	if strategy.Co2 {
+		var co2 api.Tariff
+		if lp.site != nil {
+			co2 = lp.site.GetTariff(api.TariffUsageCo2)
+		}
+		if co2 == nil {
+			lp.log.WARN.Println("plan: CO2 tariff not configured")
+			return nil
+		}
+		return lp.planner.PlanWithTariff(co2, requiredDuration, strategy.Precondition, targetTime, strategy.Continuous)
+	}
+	return lp.planner.Plan(requiredDuration, strategy.Precondition, targetTime, strategy.Continuous)
 }
 
 // EffectivePlan returns the charging plan in effect. While in control the
@@ -173,7 +184,7 @@ func (lp *Loadpoint) EffectivePlan(planTime time.Time, requiredDuration time.Dur
 		}
 	}
 
-	return lp.GetPlan(planTime, requiredDuration, strategy.Precondition, strategy.Continuous), 0, false
+	return lp.GetPlan(planTime, requiredDuration, strategy), 0, false
 }
 
 // fullSocPlanContinues continues an active 100% plan as long as the vehicle is connected

@@ -96,7 +96,7 @@ func staticPlanPreviewHandler(lp loadpoint.API) http.HandlerFunc {
 		requiredDuration := lp.GetPlanRequiredDuration(goal, maxPower)
 		strategy := lp.EffectivePlanStrategy()
 
-		plan := lp.GetPlan(planTime, requiredDuration, strategy.Precondition, strategy.Continuous)
+		plan := lp.GetPlan(planTime, requiredDuration, strategy)
 
 		res := PlanPreviewResponse{
 			PlanTime: planTime,

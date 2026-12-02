@@ -638,6 +638,42 @@ test.describe("repeating", async () => {
 });
 
 test.describe("plan strategy", async () => {
+  for (const vehicle of [false, true]) {
+    test(`grid and co2: ${vehicle ? "vehicle" : "loadpoint"} strategy persists`, async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const lp = page.getByTestId("loadpoint").first();
+      if (vehicle) {
+        await selectVehicle(lp, "Vehicle with SoC with Capacity");
+      }
+      await lp.getByTestId("charging-plan-button").click();
+      const modal = page.getByTestId("charging-plan-modal");
+      const strategy = modal.getByTestId("plan-strategy");
+      await strategy.getByRole("button", { name: "cheapest" }).click();
+      const optimization = modal.getByLabel("Optimization");
+      for (const name of ["cheapest", "continuous", "cleanest"]) {
+        await expect(optimization.getByRole("option", { name, exact: true })).toHaveCount(1);
+      }
+      await optimization.selectOption({ label: "cleanest" });
+      await expect(strategy).toContainText("cleanest slots");
+      await expect(modal.getByTestId("tariff-value")).toContainText("CO₂");
+      await modal.getByRole("button", { name: "Close", exact: true }).click();
+
+      await restart(CONFIG);
+      await page.goto("/");
+      if (vehicle) {
+        await selectVehicle(lp, "Vehicle with SoC with Capacity");
+      }
+      await lp.getByTestId("charging-plan-button").click();
+      await expect(strategy.getByRole("button", { name: "cleanest" })).toBeVisible();
+      await strategy.getByRole("button", { name: "cleanest" }).click();
+      await expect(optimization).toHaveValue("co2");
+      await optimization.selectOption({ label: "cheapest" });
+      await expect(modal.getByTestId("tariff-value")).not.toContainText("CO₂");
+    });
+  }
+
   test("no dynamic tariff: options disabled", async ({ page }) => {
     await restart(CONFIG_NO_TARIFF);
     await page.goto("/");

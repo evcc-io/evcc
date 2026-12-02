@@ -40,16 +40,19 @@
 								<select
 									v-else
 									:id="formId('continuous')"
-									v-model="localContinuous"
+									v-model="optimization"
 									class="form-select"
 									:disabled="optimizerControlled"
 									@change="updateStrategy"
 								>
-									<option :value="false">
+									<option value="false" :disabled="defaultOptimizationDisabled">
 										{{ $t(`main.chargingPlan.optimization.${cheapestKey}`) }}
 									</option>
-									<option :value="true">
+									<option value="true" :disabled="defaultOptimizationDisabled">
 										{{ $t("main.chargingPlan.optimization.continuous") }}
+									</option>
+									<option v-if="co2Available && !defaultIsCo2" value="co2">
+										{{ $t("main.chargingPlan.optimization.cleanest") }}
 									</option>
 								</select>
 							</div>
@@ -147,6 +150,8 @@ export default defineComponent({
 		id: [String, Number],
 		precondition: { type: Number, default: 0 },
 		continuous: { type: Boolean, default: false },
+		co2: { type: Boolean, default: false },
+		co2Available: Boolean,
 		smartCostType: String as PropType<SMART_COST_TYPE>,
 		optimizerControlled: Boolean,
 	},
@@ -156,29 +161,45 @@ export default defineComponent({
 			open: false,
 			localPrecondition: this.precondition,
 			localContinuous: this.continuous,
+			localCo2: this.co2,
 		};
 	},
 	computed: {
-		disabled(): boolean {
+		defaultOptimizationDisabled(): boolean {
 			// options only make sense with a dynamic planner tariff
 			return !this.smartCostType || this.smartCostType === SMART_COST_TYPE.PRICE_STATIC;
+		},
+		disabled(): boolean {
+			return !this.localCo2 && this.defaultOptimizationDisabled;
+		},
+		optimization: {
+			get(): string {
+				return this.localCo2 ? "co2" : this.localContinuous ? "true" : "false";
+			},
+			set(value: string) {
+				this.localCo2 = value === "co2";
+				this.localContinuous = value === "true";
+			},
 		},
 		preconditionDisabled(): boolean {
 			// the optimizer holds charge back for late charging without a dynamic tariff too
 			return this.disabled && !this.optimizerControlled;
 		},
-		isCo2(): boolean {
+		defaultIsCo2(): boolean {
 			return this.smartCostType === SMART_COST_TYPE.CO2;
 		},
+		isCo2(): boolean {
+			return this.localCo2 || this.defaultIsCo2;
+		},
 		cheapestKey(): string {
-			return this.isCo2 ? "cleanest" : "cheapest";
+			return this.defaultIsCo2 ? "cleanest" : "cheapest";
 		},
 		preconditionAll(): boolean {
 			return this.localPrecondition >= EVERYTHING;
 		},
 		optimizationDisabled(): boolean {
 			// everything is charged late, nothing left to optimize
-			return this.disabled || this.preconditionAll;
+			return (this.defaultOptimizationDisabled && !this.co2Available) || this.preconditionAll;
 		},
 		summary(): string {
 			if (this.preconditionDisabled || this.precondition >= EVERYTHING) {
@@ -189,7 +210,9 @@ export default defineComponent({
 				? "cheapest"
 				: this.continuous
 					? "continuous"
-					: this.cheapestKey;
+					: this.isCo2
+						? "cleanest"
+						: "cheapest";
 			const parts = [this.$t(`main.chargingPlan.optimization.${optimization}`)];
 			if (this.precondition) {
 				parts.push(
@@ -211,7 +234,9 @@ export default defineComponent({
 				? this.isCo2
 					? "continuousCo2"
 					: "continuousPrice"
-				: this.cheapestKey;
+				: this.isCo2
+					? "cleanest"
+					: "cheapest";
 			return this.$t(`main.chargingPlan.optimization.${variant}Description`);
 		},
 		preconditionOptions() {
@@ -232,6 +257,9 @@ export default defineComponent({
 		},
 	},
 	watch: {
+		co2(newValue: boolean) {
+			this.localCo2 = newValue;
+		},
 		precondition: {
 			handler(newValue: number) {
 				// Only update if value actually changed from external source
@@ -257,6 +285,7 @@ export default defineComponent({
 		},
 		updateStrategy(): void {
 			const strategy: PlanStrategy = {
+				co2: this.localCo2,
 				continuous: this.localContinuous,
 				precondition: this.localPrecondition,
 			};

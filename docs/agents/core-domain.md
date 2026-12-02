@@ -137,6 +137,8 @@ Types: `TariffUsageGrid`, `TariffUsageFeedIn`, `TariffUsageCo2`, `TariffUsagePla
 - **Planner** (`core/planner/planner.go`) — finds cheapest time slots for target SOC/energy by deadline
   - `optimalPlan()` — cheapest non-contiguous slots
   - `continuousPlan()` — cheapest continuous window (fallback)
+  - Plan strategy `co2: true` selects the CO2 tariff independently of the grid price. The default tariff selection is unchanged when omitted. The charging plan UI offers cleanest alongside cheapest and continuous when a CO2 source is configured, and uses emissions for its preview.
+  - Automatic optimizer control still schedules by grid price and disables manual optimization selection.
 
 ## Optimizer Suggestions (core/site_optimizer.go)
 
