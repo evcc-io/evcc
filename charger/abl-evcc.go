@@ -288,6 +288,12 @@ func (wb *ABLevcc) Status() (api.ChargeStatus, error) {
 	}
 
 	switch {
+	case v == 17:
+		// A' is only left via RS485, recover from an interrupted CP interruption
+		if _, err := wb.transact(ablEvccCmdUnlock, ""); err != nil {
+			return api.StatusNone, err
+		}
+
 	case v == 12:
 		// with bBreakCharge set the state remains B1 after the EV has been unplugged
 		cp, err := wb.get(ablEvccCmdCpVoltage)
