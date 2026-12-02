@@ -179,31 +179,71 @@ func TestSolarCorrectionScale(t *testing.T) {
 	}
 }
 
+func TestSolarCorrections(t *testing.T) {
+	now := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	eod := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+
+	cc := solarCorrections{
+		{ratio: 0.02, anchor: now.Add(-10 * time.Hour), plateau: solarHoldPlateau, fade: solarHoldFade},
+		{ratio: 0.42, anchor: now, fade: solarNowcastHorizon, until: eod},
+	}
+
+	// the nowcast only corrects the next slots, then the held ratio applies again
+	assert.InDelta(t, 0.42, cc.scale(0.7, now), 1e-9)
+	assert.InDelta(t, 0.22, cc.scale(0.7, now.Add(solarNowcastHorizon/2)), 1e-9)
+	assert.InDelta(t, 0.02, cc.scale(0.7, now.Add(solarNowcastHorizon)), 1e-9)
+	assert.InDelta(t, 0.7, solarCorrections(nil).scale(0.7, now), 1e-9)
+}
+
+func TestSolarDayDone(t *testing.T) {
+	bod := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+
+	// 1kW from 8:00 to 16:00, forecast reaching into the next day
+	var solar api.Rates
+	for i := range 48 {
+		start := bod.Add(time.Duration(i) * time.Hour)
+		var power float64
+		if i >= 8 && i <= 16 {
+			power = 1000
+		}
+		solar = append(solar, api.Rate{Start: start, End: start.Add(time.Hour), Value: power})
+	}
+
+	assert.False(t, solarDayDone(solar, bod.Add(time.Hour)), "night before sunrise")
+	assert.False(t, solarDayDone(solar, bod.Add(9*time.Hour)), "morning")
+	assert.True(t, solarDayDone(solar, bod.Add(18*time.Hour)), "evening")
+	assert.False(t, solarDayDone(solar[:20], bod.Add(23*time.Hour)), "forecast ends today")
+	assert.False(t, solarDayDone(nil, bod.Add(18*time.Hour)), "no forecast")
+}
+
 func TestUpdateSolarHold(t *testing.T) {
-	now := time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 28, 17, 0, 0, 0, time.UTC)
 	site := &Site{log: util.NewLogger("foo")}
+	snow := solarNowcastResult{day: 0.01, dayOk: true}
 
 	// production is as expected, nothing to hold
-	assert.Nil(t, site.updateSolarHold(solarNowcastResult{day: 0.6, dayOk: true, ratio: 0.7, ok: true}, now))
+	assert.Nil(t, site.updateSolarHold(solarNowcastResult{day: 0.6, dayOk: true}, true, now))
 
-	// snow day: almost no production despite forecast
-	hold := site.updateSolarHold(solarNowcastResult{day: 0.01, dayOk: true, ratio: 0.01, ok: true}, now)
+	// a dip while the day is still running does not hold
+	assert.Nil(t, site.updateSolarHold(snow, false, now))
+
+	// completed day with almost no production despite forecast
+	hold := site.updateSolarHold(snow, true, now)
 	require.NotNil(t, hold)
 	assert.Equal(t, 0.01, hold.Ratio)
 
 	// night: no data, the hold stays
-	night := now.Add(10 * time.Hour)
-	assert.Equal(t, hold, site.updateSolarHold(solarNowcastResult{}, night))
+	assert.Equal(t, hold, site.updateSolarHold(solarNowcastResult{}, false, now.Add(10*time.Hour)))
 
 	// next morning, production resumes slowly: not released yet
-	assert.NotNil(t, site.updateSolarHold(solarNowcastResult{ratio: 0.2, ok: true}, now.Add(20*time.Hour)))
+	assert.NotNil(t, site.updateSolarHold(solarNowcastResult{ratio: 0.2, ok: true}, false, now.Add(17*time.Hour)))
 
 	// modules are clear again
-	assert.Nil(t, site.updateSolarHold(solarNowcastResult{ratio: 0.8, ok: true}, now.Add(21*time.Hour)))
+	assert.Nil(t, site.updateSolarHold(solarNowcastResult{ratio: 0.8, ok: true}, false, now.Add(18*time.Hour)))
 
 	// expires without new observation
-	site.updateSolarHold(solarNowcastResult{day: 0.01, dayOk: true}, now)
-	assert.Nil(t, site.updateSolarHold(solarNowcastResult{}, now.Add(solarHoldPlateau+solarHoldFade+time.Minute)))
+	site.updateSolarHold(snow, true, now)
+	assert.Nil(t, site.updateSolarHold(solarNowcastResult{}, false, now.Add(solarHoldPlateau+solarHoldFade+time.Minute)))
 }
 
 func TestSolarNowcastFromSeries(t *testing.T) {

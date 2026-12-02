@@ -41,12 +41,12 @@ type forecast struct {
 }
 
 type solarDetails struct {
-	Scale            float64           `json:"scale"`            // trailing percentile solar scale factor, 1 if unscaled
+	Scale            float64           `json:"scale"`             // trailing percentile solar scale factor, 1 if unscaled
 	Nowcast          *float64          `json:"nowcast,omitempty"` // produced/forecasted ratio of the last hour, capped at 1, if meaningful
 	Hold             *solarHoldDetails `json:"hold,omitempty"`    // held correction after a day without production, if any
-	Today            dailyDetails      `json:"today"`            // remaining today
-	Tomorrow         dailyDetails      `json:"tomorrow"`         // tomorrow
-	DayAfterTomorrow dailyDetails      `json:"dayAfterTomorrow"` // day after tomorrow
+	Today            dailyDetails      `json:"today"`             // remaining today
+	Tomorrow         dailyDetails      `json:"tomorrow"`          // tomorrow
+	DayAfterTomorrow dailyDetails      `json:"dayAfterTomorrow"`  // day after tomorrow
 }
 
 // solarHoldDetails is the held correction after a day without production
@@ -258,8 +258,8 @@ func (site *Site) solarDetails(solar api.Rates) solarDetails {
 	if nowcast := site.solarNowcast(); nowcast.ok {
 		res.Nowcast = &nowcast.ratio
 	}
-	if _, ok := site.solarCorrection(time.Now()); ok {
-		if hold := site.currentSolarHold(); hold != nil {
+	if site.GetSolarAdjusted() {
+		if hold := site.refreshSolarHold(site.solarNowcast(), time.Now()); hold != nil {
 			res.Hold = &solarHoldDetails{Ratio: hold.Ratio, Since: hold.Time}
 		}
 	}
@@ -281,8 +281,8 @@ const (
 	solarNowcastMinForecast = 0.3           // kWh forecasted in the window, below that the ratio is noise
 	solarNowcastHorizon     = 2 * time.Hour // the nowcast fades back to the long-term scale over this time
 
-	solarHoldRatio       = 0.1            // produced/forecasted ratio of the day so far below which the correction is held
-	solarHoldMinForecast = 2.0            // kWh forecasted so far today, below that the day ratio is noise
+	solarHoldRatio       = 0.1            // produced/forecasted ratio of a completed day below which the correction is held
+	solarHoldMinForecast = 2.0            // kWh forecasted on that day, below that the day ratio is noise
 	solarHoldRelease     = 0.5            // a nowcast above this ends the hold, the modules produce again
 	solarHoldPlateau     = 24 * time.Hour // the held correction applies fully for this long, so the next day is planned with it
 	solarHoldFade        = 24 * time.Hour // then it fades back to the long-term scale
@@ -398,14 +398,25 @@ func solarNowcastFromSeries(series []metrics.Series, pvMeters int, from time.Tim
 	return res
 }
 
-func (site *Site) currentSolarHold() *solarHold {
-	site.solarHoldMu.Lock()
-	defer site.solarHoldMu.Unlock()
-	return site.solarHold
+// refreshSolarHold updates the hold from the current measurements and forecast
+func (site *Site) refreshSolarHold(res solarNowcastResult, now time.Time) *solarHold {
+	return site.updateSolarHold(res, solarDayDone(tariff.Rates(site.GetTariff(api.TariffUsageSolar)), now), now)
 }
 
-// updateSolarHold sets, refreshes or clears the hold from the current nowcast and returns it
-func (site *Site) updateSolarHold(res solarNowcastResult, now time.Time) *solarHold {
+// solarDayDone is true once the forecast expects no relevant production for the rest
+// of the day. Before that a morning dip would be mistaken for a day without production.
+func solarDayDone(solar api.Rates, now time.Time) bool {
+	eod := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
+	// a forecast ending before tonight says nothing about the rest of the day
+	if len(solar) == 0 || solar[len(solar)-1].Start.Before(eod) {
+		return false
+	}
+	return solarEnergy(solar, now, eod)/1e3 < solarNowcastMinForecast
+}
+
+// updateSolarHold sets, refreshes or clears the hold and returns it. The day ratio
+// only counts once the day is done.
+func (site *Site) updateSolarHold(res solarNowcastResult, dayDone bool, now time.Time) *solarHold {
 	site.solarHoldMu.Lock()
 	defer site.solarHoldMu.Unlock()
 
@@ -413,7 +424,7 @@ func (site *Site) updateSolarHold(res solarNowcastResult, now time.Time) *solarH
 	hold := prev
 
 	switch {
-	case res.dayOk && res.day < solarHoldRatio:
+	case dayDone && res.dayOk && res.day < solarHoldRatio:
 		hold = &solarHold{Ratio: res.day, Time: now}
 	case hold != nil && res.ok && res.ratio > solarHoldRelease,
 		hold != nil && now.Sub(hold.Time) > solarHoldPlateau+solarHoldFade:
@@ -457,25 +468,31 @@ func (c solarCorrection) scale(longTerm float64, start time.Time) float64 {
 	return longTerm + (c.ratio-longTerm)*min(max(w, 0), 1)
 }
 
-// solarCorrection returns the correction of the solar forecast from measured
-// production, false if there is none. A day without production stays corrected
-// into the next day, otherwise only the rest of today follows the last hour.
-func (site *Site) solarCorrection(now time.Time) (solarCorrection, bool) {
-	res := site.solarNowcast()
-	hold := site.updateSolarHold(res, now)
+// solarCorrections are applied in order, a later one on top of the earlier ones
+type solarCorrections []solarCorrection
 
-	switch {
-	case hold != nil:
-		ratio := hold.Ratio
-		if res.ok {
-			ratio = res.ratio
-		}
-		return solarCorrection{ratio: ratio, anchor: hold.Time, plateau: solarHoldPlateau, fade: solarHoldFade}, true
-	case res.ok:
-		eod := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
-		return solarCorrection{ratio: res.ratio, anchor: now, fade: solarNowcastHorizon, until: eod}, true
+func (cc solarCorrections) scale(longTerm float64, start time.Time) float64 {
+	for _, c := range cc {
+		longTerm = c.scale(longTerm, start)
 	}
-	return solarCorrection{}, false
+	return longTerm
+}
+
+// solarCorrections returns the corrections of the solar forecast from measured
+// production. A day without production stays corrected into the next day, and the
+// last hour corrects the next slots of today on top of that.
+func (site *Site) solarCorrections(now time.Time) solarCorrections {
+	res := site.solarNowcast()
+
+	var cc solarCorrections
+	if hold := site.refreshSolarHold(res, now); hold != nil {
+		cc = append(cc, solarCorrection{ratio: hold.Ratio, anchor: hold.Time, plateau: solarHoldPlateau, fade: solarHoldFade})
+	}
+	if res.ok {
+		eod := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
+		cc = append(cc, solarCorrection{ratio: res.ratio, anchor: now, fade: solarNowcastHorizon, until: eod})
+	}
+	return cc
 }
 
 // nowcastRatio is the capped produced/forecasted ratio, false for too little forecast

@@ -110,17 +110,20 @@ export function adjustedSolar(solar?: UiSolarDetails): UiSolarDetails | undefine
   const endOfToday = dayStart(now, 1);
   const holdSince = hold ? Date.parse(hold.since) : NaN;
 
-  // weight of the short-term correction for a slot
-  const weight = (ts: number): number => {
-    if (ts < now) return 0;
+  // scale of a slot: a held ratio first, the nowcast of the next slots on top
+  const slotScale = (ts: number): number => {
+    if (ts < now) return scale;
+    let res = scale;
     if (hold && !Number.isNaN(holdSince)) {
       const age = ts - holdSince;
-      return age <= HOLD_PLATEAU ? 1 : Math.max(0, 1 - (age - HOLD_PLATEAU) / HOLD_FADE);
+      const weight = age <= HOLD_PLATEAU ? 1 : Math.max(0, 1 - (age - HOLD_PLATEAU) / HOLD_FADE);
+      res += (hold.ratio - res) * weight;
     }
-    if (nowcast !== undefined && ts < endOfToday) return Math.max(0, 1 - (ts - now) / NOWCAST_FADE);
-    return 0;
+    if (nowcast !== undefined && ts < endOfToday) {
+      res += (nowcast - res) * Math.max(0, 1 - (ts - now) / NOWCAST_FADE);
+    }
+    return res;
   };
-  const short = nowcast ?? hold?.ratio ?? scale;
 
   // raw and adjusted energy per day: today counts from now on
   const days = [
@@ -131,7 +134,7 @@ export function adjustedSolar(solar?: UiSolarDetails): UiSolarDetails | undefine
 
   result.timeseries?.forEach((entry) => {
     const raw = entry.val;
-    entry.val *= scale + (short - scale) * weight(entry.ts);
+    entry.val *= slotScale(entry.ts);
     const day = days.find((d) => entry.ts >= d.from && entry.ts < d.to);
     if (day) {
       day.raw += raw;

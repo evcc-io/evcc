@@ -218,9 +218,11 @@ describe("adjustedSolar", () => {
       expect(res?.timeseries?.[2].val).toBeCloseTo(500, 6);
     });
 
-    test("measured nowcast takes precedence", () => {
+    test("nowcast only corrects the next slots on top of the held ratio", () => {
       const res = adjustedSolar(held(Date.now() - hour, 0.3));
-      expect(res?.timeseries?.[0].val).toBeCloseTo(300, 6);
+      // 1h ahead: half nowcast, half held ratio. Tomorrow keeps the held ratio
+      expect(res?.timeseries?.[0].val).toBeCloseTo(160, 6);
+      expect(res?.timeseries?.[1].val).toBeCloseTo(20, 6);
     });
   });
 });

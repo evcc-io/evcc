@@ -141,9 +141,10 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 		}
 
 		scale := func(api.Rate) float64 { return site.effectiveSolarScale() }
-		if c, ok := site.solarCorrection(now); ok && site.GetSolarAdjusted() {
+		if site.GetSolarAdjusted() {
+			cc := site.solarCorrections(now)
 			longTerm := scale
-			scale = func(r api.Rate) float64 { return c.scale(longTerm(r), r.Start) }
+			scale = func(r api.Rate) float64 { return cc.scale(longTerm(r), r.Start) }
 		}
 
 		ft = prorate(scaleAndPruneFunc(solarEnergy, scale, minLen), firstSlotDuration)
