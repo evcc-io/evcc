@@ -49,7 +49,7 @@ func SeedDemoHistory(tx *gorm.DB, now time.Time) (bool, error) {
 			car = 0.9
 		}
 		grid := home + charge + car - pv - discharge
-		for i, value := range [][2]float64{{pv, 0}, {home, 0}, {max(0, grid), max(0, -grid)}, {discharge, charge}, {car, 0}} {
+		for i, value := range [][2]float64{{pv, 0}, {home, 0}, {max(0, grid), max(0, -grid)}, {charge, discharge}, {car, 0}} {
 			history = append(history, meter{Meter: devices[i].Id, Timestamp: t.Unix(), Energy: value[0], ReturnEnergy: value[1], Recovered: slotMeasured})
 		}
 	}
