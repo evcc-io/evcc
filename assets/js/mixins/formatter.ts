@@ -3,7 +3,7 @@ import { is12hFormat } from "@/units";
 import { CURRENCY, GRID_CONNECTION } from "../types/evcc";
 import settings from "@/settings";
 import type { DateFormat } from "@/settings";
-import { DAY_MS, dayKey, startOfDay, timeKey, timeZone, dateParts } from "@/utils/time";
+import { DAY_MS, HOUR_MS, dayKey, startOfDay, timeKey, timeZone, dateParts } from "@/utils/time";
 
 // dates render in the instance time zone unless options name another one
 function dateTimeFormat(locale: string | undefined, options: Intl.DateTimeFormatOptions) {
@@ -499,7 +499,7 @@ export default defineComponent({
     fmtTimeAgo(elapsed: number) {
       const units = {
         day: DAY_MS,
-        hour: 60 * 60 * 1000,
+        hour: HOUR_MS,
         minute: 60 * 1000,
         second: 1000,
       };
