@@ -71,9 +71,10 @@ export function fromParts(
 
 /** Instant of a "YYYY-MM-DD" day and "HH:mm" time, as date and time inputs report them. */
 export function fromKeys(day: string, time = "00:00", tz = state.timeZone): Date {
-  const [year, month, date] = day.split("-").map(Number);
-  const [hour, minute] = time.split(":").map(Number);
-  return fromParts(year!, month! - 1, date, hour, minute, 0, tz);
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?$/.exec(`${day} ${time}`);
+  if (!m) return new Date(NaN);
+  const [year, month, date, hour, minute, second] = m.slice(1).map((v) => Number(v ?? 0));
+  return fromParts(year!, month! - 1, date, hour, minute, second, tz);
 }
 
 export function startOfDay(date: Date | number, tz = state.timeZone): Date {
@@ -81,7 +82,7 @@ export function startOfDay(date: Date | number, tz = state.timeZone): Date {
   return fromParts(year, month, day, 0, 0, 0, tz);
 }
 
-/** Start of the 15 minute slot. The same in every time zone, utc offsets are multiples of it. */
+/** Start of the 15 minute slot. The same in every time zone, UTC offsets are multiples of it. */
 export function startOfSlot(date: Date | number): Date {
   const ts = new Date(date).getTime();
   return new Date(ts - (ts % SLOT_MS));
@@ -91,13 +92,19 @@ export function startOfSlot(date: Date | number): Date {
 export function startOfHour(date: Date | number, tz = state.timeZone): Date {
   const ts = new Date(date).getTime();
   const { minute, second } = dateParts(ts, tz);
-  return new Date(ts - (ts % 1000) - (minute * 60 + second) * 1000);
+  const res = ts - (ts % 1000) - (minute * 60 + second) * 1000;
+  // an offset change by a fraction of an hour inside this hour: it starts at the change
+  const rest = dateParts(res, tz).minute;
+  return new Date(rest ? res + (60 - rest) * 60 * 1000 : res);
 }
 
 /** Same wall clock time the given number of days later. */
 export function addDays(date: Date | number, days: number, tz = state.timeZone): Date {
-  const { year, month, day, hour, minute, second } = dateParts(date, tz);
-  return fromParts(year, month, day + days, hour, minute, second, tz);
+  const ts = new Date(date).getTime();
+  if (!days) return new Date(ts);
+  const { year, month, day, hour, minute, second } = dateParts(ts, tz);
+  const ms = ts - Math.floor(ts / 1000) * 1000;
+  return new Date(fromParts(year, month, day + days, hour, minute, second, tz).getTime() + ms);
 }
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -115,8 +122,7 @@ export function timeKey(date: Date | number, tz = state.timeZone): string {
 }
 
 // ---- Temporal subset ----
-// The only code that knows how a time zone works, everything above builds on it.
-// Kept until all supported browsers have Temporal, each function names its replacement.
+// The only code that knows how a time zone works. Each function names its Temporal replacement.
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 
@@ -165,16 +171,15 @@ function partsIn(ts: number, tz: string): DateParts {
   return res;
 }
 
-// utc offset in ms. Temporal: offsetNanoseconds / 1e6 of the same ZonedDateTime
+// UTC offset in ms. Temporal: offsetNanoseconds / 1e6 of the same ZonedDateTime
 function offsetIn(ts: number, tz: string): number {
   const p = partsIn(ts, tz);
   const wall = Date.UTC(p.year, p.month, p.day, p.hour, p.minute, p.second);
   return wall - Math.floor(ts / 1000) * 1000;
 }
 
-// Instant of a wall clock time given as utc timestamp.
-// Temporal: plainDateTime.toZonedDateTime(tz).epochMilliseconds, its default
-// disambiguation "compatible" is the rule below
+// Instant of a wall clock time given as UTC timestamp. Temporal: epochMilliseconds of
+// plainDateTime.toZonedDateTime(tz), its default disambiguation "compatible" is the rule below
 function instantIn(wall: number, tz: string): number {
   const before = offsetIn(wall - DAY_MS, tz);
   const after = offsetIn(wall + DAY_MS, tz);

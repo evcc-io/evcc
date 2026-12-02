@@ -33,6 +33,22 @@ describe("forecastXAxes", () => {
     expect(hourAxis.axisLabel.formatter(labels[0])).toBe("0\nday");
     expect(hourAxis.axisLabel.formatter(labels[1])).toBe("6");
   });
+
+  test("every day gets a line when the start time is skipped on a later day", () => {
+    setTimeZone("America/Nuuk");
+    const start = Date.parse("2026-03-27T01:00:00Z"); // Thursday 23:00, skipped on Saturday
+    const end = Date.parse("2026-03-31T01:00:00Z");
+
+    const [, dayAxis] = forecastXAxes(start, end, String, String) as any[];
+
+    const days: number[] = dayAxis.axisTick.customValues.slice(1, -1);
+    expect(days.map((t) => new Date(t).toISOString())).toEqual([
+      "2026-03-27T02:00:00.000Z",
+      "2026-03-28T02:00:00.000Z",
+      "2026-03-29T01:00:00.000Z",
+      "2026-03-30T01:00:00.000Z",
+    ]);
+  });
 });
 
 describe("tooltipTable", () => {
