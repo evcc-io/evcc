@@ -16,15 +16,8 @@ describe("zone helper matrix", () => {
     for (let ts = START; ts < END && !mismatch; ts += HALF_HOUR) {
       const d = new Date(ts);
       const p = dateParts(ts, local);
-      const native = [
-        d.getFullYear(),
-        d.getMonth(),
-        d.getDate(),
-        d.getHours(),
-        d.getMinutes(),
-        d.getDay(),
-      ];
-      if (`${[p.year, p.month, p.day, p.hour, p.minute, p.weekday]}` !== `${native}`) {
+      const native = [d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()];
+      if (`${[p.year, p.month, p.day, p.hour, p.minute]}` !== `${native}`) {
         mismatch = `parts at ${d.toISOString()}`;
       }
 

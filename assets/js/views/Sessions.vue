@@ -13,8 +13,8 @@
 					</template>
 					<template v-if="showDateNavigator" #navigator>
 						<DateNavigator
-							:month="month"
-							:year="year"
+							:month="shownMonth"
+							:year="shownYear"
 							:startDate="startDate"
 							:showMonth="showMonthNavigation"
 							:showYear="showYearNavigation"
@@ -242,8 +242,8 @@ export default defineComponent({
 	mixins: [formatter],
 	props: {
 		notifications: Array as PropType<Notification[]>,
-		month: { type: Number, default: () => dateParts(new Date()).month + 1 },
-		year: { type: Number, default: () => dateParts(new Date()).year },
+		month: Number,
+		year: Number,
 		period: { type: String as PropType<PERIODS>, default: PERIODS.MONTH },
 		loadpointFilter: { type: String, default: "" },
 		vehicleFilter: { type: String, default: "" },
@@ -266,6 +266,13 @@ export default defineComponent({
 		return { title: this.$t("sessions.title") };
 	},
 	computed: {
+		// computed, the time zone arrives after the page is created
+		shownMonth(): number {
+			return this.month ?? dateParts(new Date()).month + 1;
+		},
+		shownYear(): number {
+			return this.year ?? dateParts(new Date()).year;
+		},
 		selectedGroupWithoutNone() {
 			return this.selectedGroup !== this.groups.NONE ? this.selectedGroup : undefined;
 		},
@@ -457,9 +464,9 @@ export default defineComponent({
 				const { year, month } = dateParts(new Date(session.created));
 				switch (this.period) {
 					case PERIODS.MONTH:
-						return year === this.year && month + 1 === this.month;
+						return year === this.shownYear && month + 1 === this.shownMonth;
 					case PERIODS.YEAR:
-						return year === this.year;
+						return year === this.shownYear;
 					case PERIODS.TOTAL:
 						return true;
 					default:
@@ -478,7 +485,7 @@ export default defineComponent({
 			return this.sessions.find((s) => s.id == this.selectedSessionId);
 		},
 		monthName() {
-			return this.fmtMonthByIndex(this.month - 1, "long");
+			return this.fmtMonthByIndex(this.shownMonth - 1, "long");
 		},
 		deviceColors(): DeviceColors {
 			return deviceColorMap(store.state.deviceColors);
@@ -571,8 +578,8 @@ export default defineComponent({
 	},
 	methods: {
 		changePeriod(newPeriod: PERIODS) {
-			let month: number | undefined = this.month;
-			let year: number | undefined = this.year;
+			let month: number | undefined = this.shownMonth;
+			let year: number | undefined = this.shownYear;
 			let period: PERIODS | undefined = newPeriod;
 			switch (period) {
 				case PERIODS.TOTAL:
@@ -609,10 +616,10 @@ export default defineComponent({
 		downloadHref() {
 			const params = new URLSearchParams({ lang: this.$i18n?.locale });
 			if (this.period === PERIODS.MONTH || this.period === PERIODS.YEAR) {
-				params.append("year", this.year.toString());
+				params.append("year", this.shownYear.toString());
 			}
 			if (this.period === PERIODS.MONTH) {
-				params.append("month", this.month.toString());
+				params.append("month", this.shownMonth.toString());
 			}
 			return `./api/sessions?${params.toString()}`;
 		},

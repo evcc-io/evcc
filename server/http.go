@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,10 +74,20 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := cop.Check(r)
-		log.WARN.Printf("%s %s: %v (origin: %q, host: %q)", r.Method, r.URL.Path, err, r.Header.Get("Origin"), r.Host)
+		log.WARN.Printf("%s %s: %v (origin: %q, host: %q, forwarded host: %q)", r.Method, r.URL.Path, err, r.Header.Get("Origin"), r.Host, r.Header.Get("X-Forwarded-Host"))
 		http.Error(w, err.Error(), http.StatusForbidden)
 	}))
-	router.Use(cop.Handler)
+	router.Use(func(next http.Handler) http.Handler {
+		protected := cop.Handler(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// without fetch metadata (plain HTTP) fall back to the proxy-aware origin check
+			if r.Header.Get("Sec-Fetch-Site") == "" && trustedOrigin(r) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			protected.ServeHTTP(w, r)
+		})
+	})
 
 	// websocket
 	router.HandleFunc("/ws", socketHandler(hub))
@@ -181,6 +192,37 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 	srv.SetKeepAlivesEnabled(true)
 
 	return srv
+}
+
+var defaultPort = map[string]string{"http": "80", "https": "443"}
+
+// trustedOrigin matches the Origin against Host or X-Forwarded-Host. The port is ignored
+// if the header has none, as behind port-stripping proxies.
+// Web pages cannot set X-Forwarded-Host, and requests without Origin are not from browsers.
+func trustedOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+
+	u, err := url.Parse(origin)
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+
+	forwarded, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
+	for _, host := range []string{r.Host, strings.TrimSpace(forwarded)} {
+		h := &url.URL{Host: host}
+		if !strings.EqualFold(u.Hostname(), h.Hostname()) {
+			continue
+		}
+		// Origin omits the default port, proxies may not (nginx $host:$server_port)
+		if port := h.Port(); port == "" || port == u.Port() || u.Port() == "" && port == defaultPort[u.Scheme] {
+			return true
+		}
+	}
+
+	return false
 }
 
 // Router returns the main router

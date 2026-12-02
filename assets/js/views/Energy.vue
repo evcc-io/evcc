@@ -447,7 +447,7 @@ import SankeyIcon from "../components/MaterialIcon/Sankey.vue";
 import PlugIcon from "../components/MaterialIcon/Plug.vue";
 import { groupColor } from "../components/Energy/groups";
 import { adjustedSolar } from "@/utils/forecast";
-import { dayKey, daysInMonth, fromParts, dateParts } from "@/utils/time";
+import { daysInMonth, fromParts, dateParts } from "@/utils/time";
 import StatRow from "../components/Energy/StatRow.vue";
 import GridStats from "../components/Energy/GridStats.vue";
 import Summary from "../components/Energy/Summary.vue";
@@ -1343,7 +1343,7 @@ export default defineComponent({
 		},
 		// today's day view is still running, show what the forecast still expects
 		inFlightDay(): boolean {
-			return this.effectivePeriod === PERIODS.DAY && dayKey(this.from) === dayKey(new Date());
+			return this.effectivePeriod === PERIODS.DAY && this.isToday(this.from);
 		},
 		solar(): UiSolarDetails | undefined {
 			const solar = store.uiForecast.value.solar;

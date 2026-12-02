@@ -2,7 +2,7 @@ import { defineComponent, type PropType } from "vue";
 import formatter from "@/mixins/formatter";
 import echartsChart from "@/mixins/echartsChart";
 import { PERIODS, type Session } from "./types";
-import { fromParts, dateParts } from "@/utils/time";
+import { daysInMonth, fromParts, dateParts } from "@/utils/time";
 
 // chartOption is provided by each consuming component's computed
 type WithChartOption = { chartOption: Record<string, unknown> };
@@ -47,8 +47,7 @@ export default defineComponent({
         return [dateParts(this.firstDay).year, dateParts(this.lastDay).year];
       }
       const { year, month } = dateParts(this.lastDay);
-      // days of the month, calendar math is zone free
-      return [1, new Date(Date.UTC(year, month + 1, 0)).getUTCDate()];
+      return [1, daysInMonth(year, month + 1)];
     },
     tooltipHead(): (label: string) => string {
       if (this.period === PERIODS.TOTAL) {

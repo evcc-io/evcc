@@ -3,8 +3,7 @@ import colors, { setAlpha } from "@/colors";
 import { attachTouchTooltipGate, pointerState } from "@/utils/swipe";
 import escapeHtml from "@/utils/escapeHtml";
 import type { UiForecastSlot } from "@/types/evcc";
-import { SLOT_MS, startOfSlot } from "@/utils/tariffSlots";
-import { addDays, startOfDay, dateParts } from "@/utils/time";
+import { SLOT_MS, addDays, startOfDay, startOfSlot, dateParts } from "@/utils/time";
 import { BarChart, LineChart } from "echarts/charts";
 import {
   GridComponent,
@@ -273,6 +272,8 @@ export function xAxisLabelStyle() {
 
 // The time axis places ticks in browser time, so label and day ticks are given explicitly.
 function forecastTicks(start: number, end: number, stepHours: number) {
+  if (isNaN(start) || isNaN(end)) return { hours: [], days: [] };
+
   const hours: number[] = [];
   for (let ts = startOfSlot(start).getTime(); ts <= end; ts += SLOT_MS) {
     const { hour, minute } = dateParts(ts);
@@ -282,8 +283,7 @@ function forecastTicks(start: number, end: number, stepHours: number) {
   const days: number[] = [];
   for (let i = 0; ; i++) {
     const day = startOfDay(addDays(start, i)).getTime();
-    // also ends on an invalid range
-    if (!(day <= end)) break;
+    if (day > end) break;
     if (day >= start) days.push(day);
   }
 
