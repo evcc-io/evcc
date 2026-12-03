@@ -6,8 +6,8 @@ products:
 capabilities: ["meter", "dim"]
 requirements:
   description:
-    en: The wallbox has to be configured as loadpoint.
-    de: Die Wallbox muss als Ladepunkt konfiguriert sein.
+    en: The wallbox has to be configured as loadpoint. Warning: evcc >3.20.0 breaks the mqtt with the openWB 1.9.x
+    de: Die Wallbox muss als Ladepunkt konfiguriert sein. Achtung: evcc >3.20.0 macht die MQtt integration mit openWB 1.9.x kaputt
 discovery:
   hostname: ["openWB*"]
 protocols: [mqtt]
