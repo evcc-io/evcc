@@ -987,3 +987,84 @@ func TestPendingSuggestionsAutomatic(t *testing.T) {
 		assert.ElementsMatch(t, tc.keys, slices.Collect(maps.Keys(site.pendingSuggestions(details))), tc.level)
 	}
 }
+
+// TestOptimizerLateChargingHold covers the room late charging needs right before the plan time:
+// neither surplus nor a schedule solved before it was used up may charge into it
+func TestOptimizerLateChargingHold(t *testing.T) {
+	enableAutomatic(t)
+
+	full := types.Suggestion{Action: actionCharge, Charge: 3680, Grid: 1000}
+
+	tc := []struct {
+		precondition time.Duration
+		ahead        time.Duration // until the plan time
+		expect       func(h *api.MockCharger)
+	}{
+		// 5kWh take 1.4h at 3680W, all of it fits the window
+		{2 * time.Hour, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		// the window only covers part of it, the optimizer charges the rest
+		{time.Hour, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		// no late charging
+		{0, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		// window started
+		{2 * time.Hour, time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+	}
+
+	for _, tc := range tc {
+		t.Log(tc)
+
+		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+		lp.vehicle = offlineVehicle(ctrl)
+		lp.clock.(*clock.Mock).Add(time.Hour)
+		lp.pvTimer = elapsed
+		lp.planEnergy = 5
+		lp.planTime = lp.clock.Now().Add(tc.ahead)
+		lp.planStrategy = api.PlanStrategy{Precondition: tc.precondition}
+		lp.setSuggestion(&full)
+
+		tc.expect(charger)
+		lp.Update(2000, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+		ctrl.Finish()
+	}
+}
+
+// offlineVehicle returns a vehicle without soc, which plans by energy
+func offlineVehicle(ctrl *gomock.Controller) api.Vehicle {
+	v := api.NewMockVehicle(ctrl)
+	v.EXPECT().Capacity().Return(50.0).AnyTimes()
+	v.EXPECT().Phases().Return(0).AnyTimes()
+	v.EXPECT().Features().Return([]api.Feature{api.Offline}).AnyTimes()
+	v.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+	v.EXPECT().GetTitle().Return("").AnyTimes()
+	v.EXPECT().Icon().Return("").AnyTimes()
+	v.EXPECT().Identifiers().Return(nil).AnyTimes()
+	return v
+}
+
+// TestLateChargingHoldPlanner covers the hold without optimizer: surplus must not charge into the window
+func TestLateChargingHoldPlanner(t *testing.T) {
+	tc := []struct {
+		precondition time.Duration
+		expect       func(h *api.MockCharger)
+	}{
+		{2 * time.Hour, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		{0, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+	}
+
+	for _, tc := range tc {
+		t.Log(tc)
+
+		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, false)
+		lp.vehicle = offlineVehicle(ctrl)
+		lp.clock.(*clock.Mock).Add(time.Hour)
+		lp.planEnergy = 5
+		lp.planTime = lp.clock.Now().Add(4 * time.Hour)
+		lp.planStrategy = api.PlanStrategy{Precondition: tc.precondition}
+
+		tc.expect(charger)
+		lp.Update(-5000, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+		ctrl.Finish()
+	}
+}

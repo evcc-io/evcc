@@ -138,11 +138,7 @@ func SetupSchema() error {
 		return err
 	}
 
-	if err := backfill(); err != nil {
-		return err
-	}
-
-	return loadDaily()
+	return backfill()
 }
 
 const withoutRowid = "WITHOUT ROWID"

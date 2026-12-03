@@ -1,5 +1,5 @@
 import { test, expect, devices, type Page, type Locator } from "@playwright/test";
-import { start, stop, baseUrl, restart } from "./evcc";
+import { start, stop, baseUrl, restart, SERVER_TZ } from "./evcc";
 
 test.use({ baseURL: baseUrl() });
 test.describe.configure({ mode: "parallel" });
@@ -19,10 +19,13 @@ test.afterEach(async () => {
   await stop();
 });
 
+// weekday as the ui shows it, in the time zone of the server
 function getWeekday(offset = 1, style: "long" | "short" = "long") {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  return date.toLocaleDateString("en-US", { weekday: style });
+  // calendar days, a day with a daylight saving change is not 24 hours long
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: SERVER_TZ });
+  const [year, month, day] = today.split("-").map(Number);
+  const date = new Date(Date.UTC(year!, month! - 1, day! + offset, 12));
+  return date.toLocaleDateString("en-US", { weekday: style, timeZone: "UTC" });
 }
 
 // wait for the websocket update, the plan modal depends on the vehicle's SoC/capacity
@@ -153,6 +156,35 @@ test.describe("vehicle variations", async () => {
       await expect(energySelect).toHaveValue("32");
       await energySelect.selectOption("70");
       await expect(energySelect).toHaveValue("70");
+    });
+
+    test("plan date beyond the day dropdown range stays selected", async ({ page }) => {
+      await page.goto("/");
+      const lp1 = await page.getByTestId("loadpoint").first();
+
+      // verify guest vehicle
+      await expect(lp1.getByTestId("vehicle-name")).toHaveText("Guest vehicle");
+
+      // plan in 2050, beyond the 7 days the day dropdown offers. Noon UTC is the
+      // same calendar day in all time zones the ui could bucket it in.
+      const day = "2050-09-04";
+      const response = await page.request.post(
+        `/api/loadpoints/1/plan/energy/25/${day}T12:00:00.000Z`
+      );
+      expect(response.status()).toBe(200);
+
+      // verify plan is shown
+      const plan = await lp1.getByTestId("charging-plan");
+      await expect(plan).toContainText("25 kWh");
+
+      // open modal and verify dropdown
+      await plan.getByRole("button").click();
+      const modal = await page.getByTestId("charging-plan-modal").first();
+      const daySelect = modal.getByTestId("static-plan-day");
+      await expect(daySelect).toBeVisible();
+
+      // the out of range day is offered and selected, not silently dropped
+      await expect(daySelect).toHaveValue(day);
     });
   });
 

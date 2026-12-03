@@ -1,16 +1,10 @@
 import { echarts, forecastGrid } from "../Forecast/echarts";
 import { weekStart } from "@/units";
-import { SankeyChart, HeatmapChart, ThemeRiverChart } from "echarts/charts";
-import { CalendarComponent, SingleAxisComponent, VisualMapComponent } from "echarts/components";
+import { dateParts } from "@/utils/time";
+import { SankeyChart, HeatmapChart } from "echarts/charts";
+import { CalendarComponent, VisualMapComponent } from "echarts/components";
 
-echarts.use([
-  SankeyChart,
-  HeatmapChart,
-  ThemeRiverChart,
-  CalendarComponent,
-  SingleAxisComponent,
-  VisualMapComponent,
-]);
+echarts.use([SankeyChart, HeatmapChart, CalendarComponent, VisualMapComponent]);
 
 export * from "../Forecast/echarts";
 
@@ -25,7 +19,10 @@ export function energyGrid() {
 // boundary axis positions between the last day of a week and the first of the next
 export function weekBoundaries(from: Date, days: number, country?: string): number[] {
   const start = weekStart(country);
+  const { year, month } = dateParts(from);
+  // weekday of a calendar date, the same in every zone
+  const weekday = (day: number) => new Date(Date.UTC(year, month, day)).getUTCDay();
   return Array.from({ length: days - 1 }, (_, i) => i + 1)
-    .filter((i) => new Date(from.getFullYear(), from.getMonth(), i + 1).getDay() === start)
+    .filter((i) => weekday(i + 1) === start)
     .map((i) => i - 0.5);
 }

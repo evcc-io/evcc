@@ -26,9 +26,9 @@ func (conn *Connector) timestampValid(t time.Time) bool {
 	return !t.Before(conn.status.Timestamp.Time)
 }
 
-// statusClass maps a status to the charge status as seen by the loadpoint, api.StatusNone for errors
+// statusClass maps a status to the charge status as seen by the loadpoint, api.StatusNone for Faulted
 func statusClass(s *core.StatusNotificationRequest) api.ChargeStatus {
-	if s == nil || s.ErrorCode != core.NoError {
+	if s == nil {
 		return api.StatusNone
 	}
 
@@ -124,10 +124,12 @@ func (conn *Connector) OnMeterValues(request *core.MeterValuesRequest) (*core.Me
 	defer conn.mu.Unlock()
 
 	if request.TransactionId != nil && *request.TransactionId > 0 &&
+		*request.TransactionId != conn.stoppedTxnId &&
 		conn.txnId == 0 && conn.status != nil &&
 		(conn.status.Status == core.ChargePointStatusCharging ||
 			conn.status.Status == core.ChargePointStatusSuspendedEV ||
-			conn.status.Status == core.ChargePointStatusSuspendedEVSE) {
+			conn.status.Status == core.ChargePointStatusSuspendedEVSE ||
+			conn.status.Status == core.ChargePointStatusFaulted) {
 		conn.log.DEBUG.Printf("recovered transaction: %d", *request.TransactionId)
 		conn.txnId = *request.TransactionId
 	}
@@ -235,6 +237,7 @@ func (conn *Connector) clearTransaction(reason string) {
 	}
 
 	conn.log.DEBUG.Printf("clearing stale transaction %d on %s", conn.txnId, reason)
+	conn.stoppedTxnId = conn.txnId
 	conn.txnId = 0
 	conn.idTag = ""
 	conn.assumeMeterStopped()
@@ -247,6 +250,7 @@ func (conn *Connector) markRebooted() {
 	defer conn.mu.Unlock()
 
 	conn.rebooted = true
+	conn.boots++
 }
 
 func (conn *Connector) assumeMeterStopped() {
@@ -313,6 +317,7 @@ func (conn *Connector) OnStopTransaction(request *core.StopTransactionRequest) (
 
 	conn.txnId = 0
 	conn.idTag = ""
+	conn.stoppedTxnId = request.TransactionId
 
 	conn.updateEnergyRegister(float64(request.MeterStop))
 

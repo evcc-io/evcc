@@ -84,7 +84,7 @@ func (v *API) VehicleData(vin string) (*VehicleData, error) {
 		// Tesla rejects the whole request with 403 if the location scope is missing
 		var se *request.StatusError
 		if location && errors.As(err, &se) && se.HasStatus(http.StatusForbidden) {
-			v.log.WARN.Println("vehicle location unavailable: Fleet API app lacks the vehicle_location scope")
+			v.log.DEBUG.Println("vehicle location unavailable: Fleet API app lacks the vehicle_location scope")
 			v.noLocation.Store(true)
 			return v.VehicleData(vin)
 		}

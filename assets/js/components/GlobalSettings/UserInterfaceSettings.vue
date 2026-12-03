@@ -117,6 +117,7 @@ import { defineComponent, type PropType } from "vue";
 import { LENGTH_UNIT, THEME, TIME_FORMAT, type UiLoadpoint } from "@/types/evcc";
 import formatter from "@/mixins/formatter";
 import type { DateFormat } from "@/settings";
+import { fromParts } from "@/utils/time";
 
 export default defineComponent({
 	name: "UserInterfaceSettings",
@@ -147,7 +148,7 @@ export default defineComponent({
 			},
 		},
 		dateFormatExample(): string {
-			return this.fmtFullDateTime(new Date(2015, 9, 21, 16, 29));
+			return this.fmtFullDateTime(fromParts(2015, 9, 21, 16, 29));
 		},
 		languageOptions: () => {
 			const locales = Object.entries(LOCALES).map(([key, value]) => {
