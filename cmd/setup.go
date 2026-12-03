@@ -644,6 +644,11 @@ func configureEnvironment(cmd *cobra.Command, conf *globalconfig.All) error {
 	// setup persistence
 	err := wrapErrorWithClass(ClassDatabase, configureDatabase(conf.Database))
 
+	// the time zone is a setting, it needs the database
+	if err == nil {
+		configureTimezone()
+	}
+
 	// configure network
 	if err == nil {
 		err = networkSettings(&conf.Network)
@@ -706,6 +711,33 @@ func configureEnvironment(cmd *cobra.Command, conf *globalconfig.All) error {
 	}
 
 	return err
+}
+
+// configuredTimezone returns the saved time zone, empty for the system time zone or a name that does not load
+func configuredTimezone() string {
+	name, _ := settings.String(keys.Timezone)
+	if _, err := time.LoadLocation(name); err != nil {
+		return ""
+	}
+	return name
+}
+
+// configureTimezone makes the configured time zone the local one, the system time zone applies without
+func configureTimezone() {
+	name, _ := settings.String(keys.Timezone)
+	if name == "" {
+		return
+	}
+
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		log.ERROR.Printf("invalid time zone %s, using the system time zone: %v", name, err)
+		return
+	}
+
+	// once and as early as the setting is known, later code only sees this time zone
+	time.Local = loc
+	log.INFO.Println("using time zone:", name)
 }
 
 // configureDatabase configures session database

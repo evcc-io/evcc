@@ -1049,6 +1049,15 @@
         "description": "Displayed on main screen and browser tab.",
         "label": "Title"
       },
+      "timezone": {
+        "description": "All times are shown and scheduled in this time zone, on every device.",
+        "invalid": "Unknown time zone.",
+        "label": "Time zone",
+        "notice": "Time zone not set",
+        "system": "System time zone ({timezone})",
+        "systemUnknown": "System time zone",
+        "warning": "Not set yet. Select the time zone of your site and save."
+      },
       "title": "Site"
     },
     "sponsor": {

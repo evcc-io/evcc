@@ -452,13 +452,34 @@ export default defineComponent({
     fmtCurrencySymbol(currency = CURRENCY.EUR) {
       return CURRENCY_SYMBOLS[currency] || currency;
     },
+    // older browsers have no Intl.DisplayNames
     fmtCurrencyName(currency: CURRENCY) {
-      return (
-        new Intl.DisplayNames(this.$i18n?.locale, { type: "currency" }).of(currency) || currency
-      );
+      try {
+        return (
+          new Intl.DisplayNames(this.$i18n?.locale, { type: "currency" }).of(currency) || currency
+        );
+      } catch {
+        return currency;
+      }
+    },
+    // "Central European Time", empty where the browser does not know this name style
+    fmtTimeZoneName(timeZone: string) {
+      try {
+        return (
+          dateTimeFormat(this.$i18n?.locale, { timeZone, timeZoneName: "longGeneric" })
+            .formatToParts(new Date())
+            .find(({ type }) => type === "timeZoneName")?.value ?? ""
+        );
+      } catch {
+        return "";
+      }
     },
     fmtCountryName(country: string) {
-      return new Intl.DisplayNames(this.$i18n?.locale, { type: "region" }).of(country) || country;
+      try {
+        return new Intl.DisplayNames(this.$i18n?.locale, { type: "region" }).of(country) || country;
+      } catch {
+        return country;
+      }
     },
     fmtPricePerKWh(
       amout = 0,
@@ -485,9 +506,6 @@ export default defineComponent({
     fmtPriceRange(lo: number, hi: number, currency = CURRENCY.EUR, short = false) {
       if (lo === hi) return this.fmtPricePerKWh(lo, currency, short);
       return `${this.fmtPricePerKWh(lo, currency, short, false)} – ${this.fmtPricePerKWh(hi, currency, short)}`;
-    },
-    timezone() {
-      return Intl?.DateTimeFormat?.().resolvedOptions?.().timeZone || "UTC";
     },
     pricePerKWhUnit(currency = CURRENCY.EUR, short = false) {
       const unit = this.energyPriceSubunit(currency) || CURRENCY_SYMBOLS[currency] || currency;

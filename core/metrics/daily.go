@@ -10,7 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/db"
+	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"gorm.io/gorm"
@@ -88,17 +90,30 @@ func dailyFinal(now time.Time) time.Time {
 	return dayStart(now.Add(-dailyDelay))
 }
 
-// loadDaily drops a rollup of another time zone. A change to what a day sums
+// LoadDaily drops a rollup of another time zone. A change to what a day sums
 // up to needs the same: add a version to flowDay and drop on a mismatch.
-func loadDaily() error {
+// It runs after the time zone is configured, not with the schema.
+func LoadDaily() error {
 	var last flowDay
 	tx := db.Instance.Select("day").Order("day DESC").Limit(1).Find(&last)
 	if tx.Error != nil {
 		return tx.Error
 	}
 
-	if day := time.Unix(last.Day, 0); tx.RowsAffected > 0 && !day.Equal(dayStart(day)) {
-		return resetDaily(nil)
+	// zones can share the newest midnight, the name tells them apart where it is known
+	zone := util.Timezone()
+	stored, _ := settings.String(keys.MetricsDailyTZ)
+
+	day := time.Unix(last.Day, 0)
+	if tx.RowsAffected > 0 && (!day.Equal(dayStart(day)) || zone != "" && stored != "" && stored != zone) {
+		if err := resetDaily(nil); err != nil {
+			return err
+		}
+	}
+
+	// after the reset, a failed one is repeated on the next start
+	if zone != "" && zone != stored {
+		settings.SetString(keys.MetricsDailyTZ, zone)
 	}
 	return nil
 }

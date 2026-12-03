@@ -580,24 +580,6 @@ paths:
             application/json:
               schema:
                 $ref: "./openapi.state.yaml#/components/schemas/StaticEnergyPlan"
-  /loadpoints/{id}/plan/repeating/preview/{soc}/{weekdays}/{hourMinuteTime}/{timezone}:
-    get:
-      operationId: previewLoadpointRepeatingPlan
-      summary: Repeating plan preview
-      description: "Simulate repeating charging plan and return the result. Does not alter the actual charging plan."
-      externalDocs:
-        url: https://docs.evcc.io/en/features/plans
-      tags:
-        - loadpoints
-      parameters:
-        - $ref: "#/components/parameters/id"
-        - $ref: "#/components/parameters/soc"
-        - $ref: "#/components/parameters/weekdays"
-        - $ref: "#/components/parameters/hourMinuteTime"
-        - $ref: "#/components/parameters/timezone"
-      responses:
-        "200":
-          $ref: "#/components/responses/PlanRatesResult"
   /loadpoints/{id}/plan/static/preview/soc/{soc}/{timestamp}:
     get:
       operationId: previewLoadpointSocPlan
@@ -1054,7 +1036,7 @@ paths:
             example: de
         - name: month
           in: query
-          description: Month filter
+          description: Month filter, in the time zone of the instance
           schema:
             type: integer
             example: 2
@@ -1062,7 +1044,7 @@ paths:
             maximum: 12
         - name: year
           in: query
-          description: Year filter
+          description: Year filter, in the time zone of the instance
           schema:
             type: integer
             example: 2025
@@ -1120,6 +1102,26 @@ paths:
           $ref: "#/components/responses/BlankResponse"
         "400":
           description: Invalid country code
+  /config/timezone:
+    put:
+      operationId: setTimezone
+      summary: Set time zone
+      description: "Set the time zone of the instance. Applies after a restart. Empty string follows the system time zone."
+      tags:
+        - general
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: string
+              description: IANA time zone name
+              example: Europe/Berlin
+      responses:
+        "200":
+          $ref: "#/components/responses/BlankResponse"
+        "400":
+          description: Invalid time zone
   /config/gridconnection:
     put:
       operationId: setGridConnection
@@ -2112,18 +2114,6 @@ components:
       description: "Duration in seconds."
       type: integer
       example: 60
-    HourMinuteTime:
-      description: Time in `HH:MM` format
-      type: string
-      pattern: "[0-1][0-9]:[0-5][0-9]"
-      format: HH:MM
-      example: 12:30
-    IANATimeZone:
-      description: Timezone in IANA format
-      externalDocs:
-        url: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List
-      type: string
-      example: Europe/Berlin
     Id:
       description: Loadpoint index starting at 1.
       type: integer
@@ -2229,19 +2219,6 @@ components:
         url: https://docs.evcc.io/en/reference/configuration/vehicles#title
       type: string
       example: blauer e-Golf
-    Weekdays:
-      description: "The Weekdays"
-      type: array
-      uniqueItems: true
-      example:
-        - 1
-        - 3
-        - 4
-      items:
-        description: "0: Sunday, 1: Monday, 2: Tuesday, 3: Wednesday, 4: Thursday, 5: Friday, 6: Saturday"
-        type: integer
-        minimum: 0
-        maximum: 6
   parameters:
     historyFrom:
       name: from
@@ -2279,26 +2256,6 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Phases"
-    weekdays:
-      name: weekdays
-      description: "The Weekdays"
-      in: path
-      required: true
-      schema:
-        $ref: "#/components/schemas/Weekdays"
-    hourMinuteTime:
-      name: hourMinuteTime
-      description: Time in `HOURS:MINUTES` format
-      in: path
-      required: true
-      schema:
-        $ref: "#/components/schemas/HourMinuteTime"
-    timezone:
-      name: timezone
-      in: path
-      required: true
-      schema:
-        $ref: "#/components/schemas/IANATimeZone"
     logAreas:
       name: areas
       description: "Comma-separated list of log areas"
