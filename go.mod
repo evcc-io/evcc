@@ -25,7 +25,7 @@ require (
 	github.com/d2r2/go-i2c v0.0.0-20191123181816-73a8a799d6bc
 	github.com/denisbrodbeck/machineid v1.0.1
 	github.com/dylanmei/iso8601 v0.1.0
-	github.com/eclipse/paho.golang v0.24.0
+	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/enbility/eebus-go v0.8.0
 	github.com/enbility/ship-go v0.7.0
 	github.com/enbility/spine-go v0.8.0
@@ -140,7 +140,7 @@ require (
 	github.com/donovanhide/eventsource v0.0.0-20210830082556-c59027999da0 // indirect
 	github.com/dunglas/httpsfv v1.1.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/eclipse/paho.mqtt.golang v1.5.2 // indirect
+	github.com/eclipse/paho.golang v0.24.0 // indirect
 	github.com/enbility/go-avahi v1.1.0 // indirect
 	github.com/enbility/zeroconf/v3 v3.0.0 // indirect
 	github.com/fatih/color v1.18.0 // indirect

@@ -16,8 +16,7 @@ import (
 	"time"
 
 	"github.com/cenkalti/backoff/v4"
-	"github.com/eclipse/paho.golang/autopaho"
-	"github.com/eclipse/paho.golang/paho"
+	paho "github.com/eclipse/paho.mqtt.golang"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/globalconfig"
 	"github.com/evcc-io/evcc/charger"
@@ -810,23 +809,19 @@ func configureMqtt(conf *globalconfig.Mqtt) error {
 
 	log := util.NewLogger("mqtt")
 
-	instance, err := mqtt.RegisteredClient(log, conf.Broker, conf.User, conf.Password, conf.ClientID, 1, conf.Insecure, conf.CaCert, conf.ClientCert, conf.ClientKey, func(cfg *autopaho.ClientConfig) {
+	instance, err := mqtt.RegisteredClient(log, conf.Broker, conf.User, conf.Password, conf.ClientID, 1, conf.Insecure, conf.CaCert, conf.ClientCert, conf.ClientKey, func(options *paho.ClientOptions) {
 		if !runAsService || conf.Topic == "" {
 			return
 		}
 
 		topic := fmt.Sprintf("%s/status", strings.Trim(conf.Topic, "/"))
-		cfg.WillMessage = &paho.WillMessage{Topic: topic, Payload: []byte("offline"), QoS: 1, Retain: true}
+		options.SetWill(topic, "offline", 1, true)
 
-		up := cfg.OnConnectionUp
-		cfg.OnConnectionUp = func(cm *autopaho.ConnectionManager, ack *paho.Connack) {
-			up(cm, ack) // original handler
-
-			// alive - not logged, async as the handler must not block
-			go func() {
-				_, _ = cm.Publish(context.Background(), &paho.Publish{Topic: topic, QoS: 1, Retain: true, Payload: []byte("online")})
-			}()
-		}
+		oc := options.OnConnect
+		options.SetOnConnectHandler(func(client paho.Client) {
+			oc(client)                                   // original handler
+			_ = client.Publish(topic, 1, true, "online") // alive - not logged
+		})
 	})
 	if err != nil {
 		return fmt.Errorf("failed configuring mqtt: %w", err)
