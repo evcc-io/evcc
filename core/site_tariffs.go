@@ -28,7 +28,7 @@ func (s forecastSeries) MarshalBytes() ([]byte, error) {
 
 type solarDetails struct {
 	Scale            float64      `json:"scale"`                // trailing percentile solar scale factor, 1 if unscaled
-	Today            dailyDetails `json:"today"`                // tomorrow
+	Today            dailyDetails `json:"today"`                // remaining today
 	Tomorrow         dailyDetails `json:"tomorrow"`             // tomorrow
 	DayAfterTomorrow dailyDetails `json:"dayAfterTomorrow"`     // day after tomorrow
 	Timeseries       timeseries   `json:"timeseries,omitempty"` // timeseries of forecasted energy
@@ -203,6 +203,12 @@ func forecastSlotEnergy(solar api.Rates, now time.Time) float64 {
 	return solarEnergy(solar, slot, slot.Add(tariff.SlotDuration)) / 1e3
 }
 
+// remainingSolarEnergy is the energy from the start of the current slot until eod.
+// The slot counts in full, as in the published series, keeping the forecast stable within a slot.
+func remainingSolarEnergy(solar api.Rates, now, eod time.Time) float64 {
+	return solarEnergy(solar, now.Truncate(tariff.SlotDuration), eod)
+}
+
 func (site *Site) solarDetails(solar api.Rates) solarDetails {
 	res := solarDetails{
 		Timeseries: solarTimeseries(solar),
@@ -214,7 +220,7 @@ func (site *Site) solarDetails(solar api.Rates) solarDetails {
 	eod := bod.AddDate(0, 0, 1)
 	eot := eod.AddDate(0, 0, 1)
 
-	remainingToday := solarEnergy(solar, time.Now(), eod)
+	remainingToday := remainingSolarEnergy(solar, time.Now(), eod)
 	tomorrow := solarEnergy(solar, eod, eot)
 	dayAfterTomorrow := solarEnergy(solar, eot, eot.AddDate(0, 0, 1))
 

@@ -33,6 +33,11 @@ func TestForecastSlotEnergy(t *testing.T) {
 
 	// beyond the forecast horizon
 	assert.Equal(t, 0.0, forecastSlotEnergy(rr, slot.Add(2*tariff.SlotDuration)))
+
+	// remaining energy is slot aligned as well, in Wh
+	eod := slot.Add(time.Hour)
+	assert.Equal(t, 1500.0, remainingSolarEnergy(rr, slot.Add(time.Minute), eod))
+	assert.Equal(t, 0.0, remainingSolarEnergy(rr, slot.Add(tariff.SlotDuration), eod))
 }
 
 func TestForecastRates(t *testing.T) {
