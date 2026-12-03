@@ -198,14 +198,36 @@ func (v *MqttConnector) runMqtt(ctx context.Context, token *oauth2.Token) error 
 
 	v.log.DEBUG.Printf("connect streaming (using gcid %s, id_token %s, valid: %v)", gcid, idToken, token.Expiry.Round(time.Second))
 
+	timeout := 30 * time.Second
+	topic := fmt.Sprintf("%s/+", gcid)
+	errC := make(chan error, 1)
+
 	paho := mqtt.NewClient(
 		mqtt.NewClientOptions().
 			AddBroker(StreamingURL).
 			SetAutoReconnect(true).
 			SetUsername(gcid).
-			SetPassword(idToken))
+			SetPassword(idToken).
+			// the broker drops the subscription when the connection is lost
+			SetOnConnectHandler(func(c mqtt.Client) {
+				var err error
+				if t := c.Subscribe(topic, 0, v.handler); !t.WaitTimeout(timeout) {
+					err = errors.New("subscribe timeout")
+				} else if e := t.Error(); e != nil {
+					err = fmt.Errorf("subscribe: %w", e)
+				}
 
-	timeout := 30 * time.Second
+				if err != nil {
+					select {
+					case errC <- err:
+					default:
+					}
+					return
+				}
+
+				v.log.DEBUG.Println("connected streaming")
+			}))
+
 	if t := paho.Connect(); !t.WaitTimeout(timeout) {
 		return errors.New("connect timeout")
 	} else if err := t.Error(); err != nil {
@@ -213,22 +235,15 @@ func (v *MqttConnector) runMqtt(ctx context.Context, token *oauth2.Token) error 
 	}
 	defer paho.Disconnect(1000)
 
-	topic := fmt.Sprintf("%s/+", gcid)
-
-	if t := paho.Subscribe(topic, 0, v.handler); !t.WaitTimeout(timeout) {
-		return errors.New("subcribe timeout")
-	} else if err := t.Error(); err != nil {
-		return fmt.Errorf("subscribe: %w", err)
-	}
-
-	v.log.DEBUG.Println("connected streaming")
-
-	ctx, cancel := context.WithDeadline(ctx, token.Expiry)
+	expired, cancel := context.WithDeadline(ctx, token.Expiry)
 	defer cancel()
 
-	<-ctx.Done()
-
-	return nil
+	select {
+	case err := <-errC:
+		return err
+	case <-expired.Done():
+		return nil
+	}
 }
 
 func (v *MqttConnector) handler(_ mqtt.Client, m mqtt.Message) {
