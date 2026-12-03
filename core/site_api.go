@@ -706,28 +706,27 @@ func (site *Site) SetOptimizerChargingStrategy(strategy string) error {
 	return nil
 }
 
+// defaultRiskProfile applies until a risk profile is set or removed
+var defaultRiskProfile = api.RiskProfile{Solar: 0.3, Demand: 0.2, Budget: 8}
+
 // GetOptimizerRiskProfile returns the forecast uncertainty the optimizer hedges against, nil = none
 func (site *Site) GetOptimizerRiskProfile() *api.RiskProfile {
-	var res api.RiskProfile
-	if err := settings.Json(keys.OptimizerRiskProfile, &res); err != nil {
-		return nil
-	}
-	return &res
+	// default if never set, a removed profile is stored as null
+	res := new(defaultRiskProfile)
+	_ = settings.Json(keys.OptimizerRiskProfile, &res)
+	return res
 }
 
 // SetOptimizerRiskProfile sets the forecast uncertainty the optimizer hedges against, nil = none
 func (site *Site) SetOptimizerRiskProfile(profile *api.RiskProfile) error {
-	if profile == nil {
-		if err := settings.Delete(keys.OptimizerRiskProfile); err != nil {
-			return err
-		}
-	} else {
+	if profile != nil {
 		if err := profile.Validate(); err != nil {
 			return err
 		}
-		if err := settings.SetJson(keys.OptimizerRiskProfile, profile); err != nil {
-			return err
-		}
+	}
+
+	if err := settings.SetJson(keys.OptimizerRiskProfile, profile); err != nil {
+		return err
 	}
 
 	site.publish(keys.OptimizerRiskProfile, profile)
