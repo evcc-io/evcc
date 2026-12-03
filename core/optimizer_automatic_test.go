@@ -823,6 +823,34 @@ func TestOptimizerPlanGap(t *testing.T) {
 	}
 }
 
+// TestOptimizerPlanGapPower covers the power a plan gap is bridged with: the next
+// slot's instead of full power, which may switch phases for the gap only
+func TestOptimizerPlanGapPower(t *testing.T) {
+	enableAutomatic(t)
+
+	lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+	lp.clock.(*clock.Mock).Add(time.Hour)
+	lp.vehicleSoc = 50
+	lp.planActive = true
+
+	// plan far enough away not to be deadline critical
+	now := lp.clock.Now()
+	next := now.Add(10 * time.Minute)
+	lp.planLocked = PlanLock{Time: now.Add(24 * time.Hour), Soc: 100, Id: 1}
+	lp.setSuggestion(&types.Suggestion{Action: actionStop})
+	lp.setOptimizerPlan(optimizerPlan{
+		rates:  api.Rates{{Start: next, End: next.Add(15 * time.Minute)}},
+		energy: []float64{690}, // 2760W, 12A on 1p
+	})
+
+	charger.EXPECT().MaxCurrent(int64(12))
+	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+	assert.True(t, lp.planActive)
+
+	ctrl.Finish()
+}
+
 // TestOptimizerPlanAboveLimit covers a plan goal above the session soc limit (#34868):
 // the optimizer's active plan slot charges past the limit instead of being disabled by it
 func TestOptimizerPlanAboveLimit(t *testing.T) {
