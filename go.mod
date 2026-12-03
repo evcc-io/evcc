@@ -257,7 +257,6 @@ tool (
 	github.com/gokrazy/tools/cmd/gok
 	github.com/google/go-licenses/v2
 	go.uber.org/mock/mockgen
-	golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize
 )
 
 replace github.com/grid-x/modbus => github.com/evcc-io/modbus v0.0.0-20250501165638-8b6f1fbdb7ea

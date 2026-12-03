@@ -80,10 +80,9 @@ docs::
 
 lint::
 	golangci-lint run
-	go tool modernize -test -c 0 -stringsbuilder=false -omitzero=false ./...
 
 modernize:
-	go tool modernize -test -fix -stringsbuilder=false -omitzero=false ./...
+	golangci-lint run --enable-only modernize --fix
 
 lint-ui:: check-vp
 	$(VP) run lint
