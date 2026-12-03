@@ -28,6 +28,7 @@ func TestConfigureTimezone(t *testing.T) {
 	settings.SetString(keys.Timezone, "Not/AZone")
 	configureTimezone()
 	assert.Same(t, local, time.Local, "invalid")
+	assert.Empty(t, configuredTimezone(), "invalid")
 
 	settings.SetString(keys.Timezone, "Asia/Kathmandu")
 	configureTimezone()

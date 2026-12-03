@@ -709,15 +709,18 @@ func configureEnvironment(cmd *cobra.Command, conf *globalconfig.All) error {
 	return err
 }
 
-// configuredTimezone returns the saved time zone, empty for the system time zone
+// configuredTimezone returns the saved time zone, empty for the system time zone or a name that does not load
 func configuredTimezone() string {
 	name, _ := settings.String(keys.Timezone)
+	if _, err := time.LoadLocation(name); err != nil {
+		return ""
+	}
 	return name
 }
 
 // configureTimezone makes the configured time zone the local one, the system time zone applies without
 func configureTimezone() {
-	name := configuredTimezone()
+	name, _ := settings.String(keys.Timezone)
 	if name == "" {
 		return
 	}
