@@ -25,22 +25,22 @@ require (
 	github.com/d2r2/go-i2c v0.0.0-20191123181816-73a8a799d6bc
 	github.com/denisbrodbeck/machineid v1.0.1
 	github.com/dylanmei/iso8601 v0.1.0
-	github.com/eclipse/paho.golang v0.23.0
-	github.com/enbility/eebus-go v0.7.1-0.20260720111250-363db3c5c262
-	github.com/enbility/ship-go v0.6.1-0.20260720110450-0aa90f64ac76
-	github.com/enbility/spine-go v0.7.1-0.20260629113257-b3bcc643f323
+	github.com/eclipse/paho.golang v0.24.0
+	github.com/enbility/eebus-go v0.8.0
+	github.com/enbility/ship-go v0.7.0
+	github.com/enbility/spine-go v0.8.0
 	github.com/evcc-io/openapi-mcp v0.6.1-0.20260701153510-26c442199ef4
-	github.com/evcc-io/optimizer v0.0.0-20261123163355-5998ea97e0ba
+	github.com/evcc-io/optimizer v0.0.0-20261201173000-cf7e63678e62
 	github.com/evcc-io/rct v0.3.0
 	github.com/fatih/structs v1.1.0
 	github.com/getkin/kin-openapi v0.153.0
 	github.com/go-http-utils/etag v0.0.0-20161124023236-513ea8f21eb1
 	github.com/go-playground/validator/v10 v10.30.6
-	github.com/go-telegram/bot v1.30.0
+	github.com/go-telegram/bot v1.31.0
 	github.com/go-viper/mapstructure/v2 v2.5.0
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/gokrazy/updater v0.0.0-20261116075426-e284d6734437
-	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/go-github/v32 v32.1.0
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/handlers v1.5.2
@@ -52,7 +52,7 @@ require (
 	github.com/hashicorp/yamux v0.1.2
 	github.com/hasura/go-graphql-client v0.16.0
 	github.com/holoplot/go-evdev v0.0.0-20260909133534-d873ed210bda
-	github.com/icholy/digest v1.2.0
+	github.com/icholy/digest v1.2.1
 	github.com/influxdata/influxdb-client-go/v2 v2.14.0
 	github.com/insomniacslk/tapo v1.2.0
 	github.com/itchyny/gojq v0.12.20
@@ -70,9 +70,9 @@ require (
 	github.com/lunixbochs/struc v0.0.0-20241101090106-8d528fa2c543
 	github.com/mabunixda/wattpilot v1.8.5
 	github.com/mitchellh/go-homedir v1.1.0
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/muka/go-bluetooth v0.0.0-20240701044517-04c4f09c514e
-	github.com/nicholas-fedor/shoutrrr v0.25.0
+	github.com/nicholas-fedor/shoutrrr v0.25.1
 	github.com/nicksnyder/go-i18n/v2 v2.7.0
 	github.com/olekukonko/tablewriter v1.1.5
 	github.com/philippseith/signalr v0.11.0
@@ -92,7 +92,7 @@ require (
 	github.com/spf13/jwalterweatherman v1.1.0
 	github.com/spf13/viper v1.21.0
 	github.com/stretchr/testify v1.12.1
-	github.com/tah78/mazda-go v0.1.1
+	github.com/tah78/mazda-go v0.1.2
 	github.com/teslamotors/vehicle-command v0.4.1
 	github.com/tess1o/go-ecoflow v1.1.1-0.20251003083510-2ccc15a17e29
 	github.com/traefik/yaegi v0.16.3
@@ -105,16 +105,16 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/crypto v0.59.0
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261123192653-4dc4fb521066
-	golang.org/x/exp v0.0.0-20261124000051-d6646c509b6d
+	golang.org/x/exp v0.0.0-20261201141121-3a02d0e5bd21
 	golang.org/x/net v0.63.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/text v0.44.0
-	golang.org/x/tools v0.53.0
+	golang.org/x/tools v0.53.1-0.20261126161324-9b1bd87ef490
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 	gorm.io/gorm v1.31.2
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
@@ -141,8 +141,8 @@ require (
 	github.com/dunglas/httpsfv v1.1.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/eclipse/paho.mqtt.golang v1.5.2 // indirect
-	github.com/enbility/go-avahi v0.0.0-20240909195612-d5de6b280d7a // indirect
-	github.com/enbility/zeroconf/v2 v2.0.0-20240920094356-be1cae74fda6 // indirect
+	github.com/enbility/go-avahi v1.1.0 // indirect
+	github.com/enbility/zeroconf/v3 v3.0.0 // indirect
 	github.com/fatih/color v1.18.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
@@ -184,7 +184,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.31 // indirect
 	github.com/mergermarket/go-pkcs7 v0.0.0-20170926155232-153b18ea13c9 // indirect
 	github.com/mgutz/ansi v0.0.0-20170206155736-9520e82c474b // indirect
-	github.com/miekg/dns v1.1.72 // indirect
+	github.com/miekg/dns v1.1.73 // indirect
 	github.com/mitchellh/copystructure v1.2.0 // indirect
 	github.com/mitchellh/reflectwalk v1.0.2 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
@@ -266,8 +266,6 @@ replace github.com/grid-x/modbus => github.com/evcc-io/modbus v0.0.0-20250501165
 
 replace github.com/lorenzodonini/ocpp-go => github.com/evcc-io/ocpp-go v0.0.0-20260812074841-a8aa5fef8a9e
 
-replace github.com/enbility/spine-go => github.com/andig/spine-go v0.7.1-0.20261105090651-157b61ff0ace
+replace github.com/enbility/spine-go => github.com/andig/spine-go v0.7.1-0.20261130230853-fbddb744aaa2
 
-replace github.com/enbility/eebus-go => github.com/andig/eebus-go v0.7.1-0.20261121153524-423553beea28
-
-replace github.com/enbility/ship-go => github.com/andig/ship-go v0.6.1-0.20261105091126-6d7902ac41a1
+replace github.com/enbility/eebus-go => github.com/andig/eebus-go v0.7.1-0.20261130230853-d7357e5e38b1

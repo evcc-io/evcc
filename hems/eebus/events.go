@@ -1,7 +1,9 @@
 package eebus
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	eebusapi "github.com/enbility/eebus-go/api"
@@ -36,8 +38,7 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 		c.consumptionWriteApprovalRequired()
 
 	// An incoming device configuration write (e.g. failsafe values) needs to be
-	// approved or denied. eebus-go <= v0.7.0 applied these automatically, so we
-	// keep that behaviour by approving all pending configuration writes.
+	// approved or denied
 	//
 	// Use Case LPC, Scenario 2
 	case lpc.ConfigurationWriteApprovalRequired:
@@ -86,8 +87,7 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 		c.productionWriteApprovalRequired()
 
 	// An incoming device configuration write (e.g. failsafe values) needs to be
-	// approved or denied. eebus-go <= v0.7.0 applied these automatically, so we
-	// keep that behaviour by approving all pending configuration writes.
+	// approved or denied
 	//
 	// Use Case LPP, Scenario 2
 	case lpp.ConfigurationWriteApprovalRequired:
@@ -126,7 +126,7 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 // Caller holds the mutex.
 func (c *EEBus) setConsumptionLimitData(limit ucapi.LoadLimit) {
 	c.consumptionLimit = limit
-	c.limitReceived = time.Now()
+	c.limitWritten()
 
 	if limitActive(c.consumptionLimitActivated) {
 		*c.consumptionLimitActivated = c.limitReceived
@@ -137,7 +137,7 @@ func (c *EEBus) setConsumptionLimitData(limit ucapi.LoadLimit) {
 // Caller holds the mutex.
 func (c *EEBus) setProductionLimitData(limit ucapi.LoadLimit) {
 	c.productionLimit = limit
-	c.limitReceived = time.Now()
+	c.limitWritten()
 
 	if limitActive(c.productionLimitActivated) {
 		*c.productionLimitActivated = c.limitReceived
@@ -218,14 +218,27 @@ func (c *EEBus) approveDeviceConfigurations(
 	pending map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration,
 	approve func(msgCounter model.MsgCounterType, approve bool, reason string),
 ) {
+	// LPC-003/2: in "init", "failsafe state" and "unlimited/autonomous" only a heartbeat
+	// and a following limit write are evaluated, other writes are declined
+	c.mux.Lock()
+	_, heartbeatErr := c.heartbeat.Get()
+	controlled := heartbeatErr == nil && (c.started && c.status == StatusNormal || c.limitFollowsHeartbeat())
+	c.mux.Unlock()
+
 	for msg, configs := range pending {
+		if !controlled {
+			c.log.DEBUG.Println("denying device configuration write without energy guard control:", msg, formatConfigs(configs))
+			approve(msg, false, "no heartbeat and limit received")
+			continue
+		}
+
 		if slices.ContainsFunc(configs, invalidFailsafeLimit) {
-			c.log.ERROR.Println("denying device configuration write:", msg, configs)
+			c.log.ERROR.Println("denying device configuration write:", msg, formatConfigs(configs))
 			approve(msg, false, "invalid limit")
 			continue
 		}
 
-		c.log.DEBUG.Println("approving device configuration write:", msg, configs)
+		c.log.DEBUG.Println("approving device configuration write:", msg, formatConfigs(configs))
 		approve(msg, true, "")
 	}
 }
@@ -307,4 +320,29 @@ func (c *EEBus) updateHeartbeat() {
 	defer c.mux.Unlock()
 
 	c.heartbeat.Set(struct{}{})
+
+	if c.heartbeatSince.IsZero() {
+		c.heartbeatSince = time.Now()
+	}
+}
+
+// formatConfigs renders configuration writes as key=value for logging
+func formatConfigs(configs []ucapi.PendingDeviceConfiguration) string {
+	res := make([]string, 0, len(configs))
+	for _, config := range configs {
+		var val any
+		switch v := config.Value; {
+		case v == nil:
+		case v.ScaledNumber != nil:
+			val = v.ScaledNumber.GetValue()
+		case v.Duration != nil:
+			val, _ = v.Duration.GetTimeDuration()
+		case v.Boolean != nil:
+			val = *v.Boolean
+		case v.String != nil:
+			val = *v.String
+		}
+		res = append(res, fmt.Sprintf("%s=%v", config.KeyName, val))
+	}
+	return strings.Join(res, " ")
 }

@@ -44,6 +44,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 | [Energy Analytics](docs/agents/energy-analytics.md)           | Energy page metrics: attribution, cost/CO2, forecast accuracy, missing data  |
 | [Demand Predictor](docs/agents/demand-predictor.md)           | Heating demand forecast: strategies, physics model, temperature binning, kNN |
 | [Discovery Hints](docs/agents/discovery-hints.md)             | Vendor registry update, adding and reviewing template `discovery` hints      |
+| [Time and Time Zones](docs/agents/time.md)                    | Dates, times, day buckets, daylight saving, time zone in backend, UI, tests  |
 
 ### Loading guide by task type
 
@@ -61,6 +62,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - **Control loop / charging logic** — core-domain
 - **Heating demand forecast / predictor strategies / temperature binning** — demand-predictor + core-domain
 - **Energy page metrics (attribution, savings, accuracy)** — energy-analytics + charts
+- **Anything that reads, builds, buckets or formats a date or time** — time
 - **Bug in any area** — core-domain + relevant topic file(s)
 
 ## Architecture Guidelines

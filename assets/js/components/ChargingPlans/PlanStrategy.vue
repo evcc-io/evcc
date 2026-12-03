@@ -68,7 +68,7 @@
 							</label>
 							<div class="col-7 col-lg-12">
 								<select
-									v-if="disabled"
+									v-if="preconditionDisabled"
 									:id="formId('precondition')"
 									class="form-select"
 									disabled
@@ -100,7 +100,7 @@
 						<div class="small text-muted mt-1">
 							{{
 								$t(
-									`main.chargingPlan.precondition.${disabled ? "disabledDescription" : "description"}`
+									`main.chargingPlan.precondition.${preconditionDisabled ? "disabledDescription" : "description"}`
 								)
 							}}
 						</div>
@@ -163,6 +163,10 @@ export default defineComponent({
 			// options only make sense with a dynamic planner tariff
 			return !this.smartCostType || this.smartCostType === SMART_COST_TYPE.PRICE_STATIC;
 		},
+		preconditionDisabled(): boolean {
+			// the optimizer holds charge back for late charging without a dynamic tariff too
+			return this.disabled && !this.optimizerControlled;
+		},
 		isCo2(): boolean {
 			return this.smartCostType === SMART_COST_TYPE.CO2;
 		},
@@ -177,7 +181,7 @@ export default defineComponent({
 			return this.disabled || this.preconditionAll;
 		},
 		summary(): string {
-			if (this.disabled || this.precondition >= EVERYTHING) {
+			if (this.preconditionDisabled || this.precondition >= EVERYTHING) {
 				return this.$t("main.chargingPlan.precondition.summaryAll");
 			}
 			// the optimizer schedules by grid price and does not know "continuous"

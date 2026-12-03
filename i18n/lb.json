@@ -1241,7 +1241,8 @@
     "consumers": {
       "chart": {
         "bars": "Balken",
-        "pattern": "Muster"
+        "pattern": "Muster",
+        "treemap": "Treemap"
       },
       "cost": "Käschten",
       "others": "Anerer",
@@ -1250,11 +1251,7 @@
         "grid": "Netz",
         "pv": "Solar"
       },
-      "title": "Verbraucher",
-      "view": {
-        "river": "Floss",
-        "treemap": "Treemap"
-      }
+      "title": "Verbraucher"
     },
     "direction": {
       "battery": {

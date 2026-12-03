@@ -155,4 +155,18 @@ func TestGetLimitSocPrefersSavedLocation(t *testing.T) {
 	soc, err = v.GetLimitSoc()
 	require.NoError(t, err)
 	assert.EqualValues(t, global, soc)
+
+	// current profile omitted: the only profile applies
+	var profile ChargingProfile
+	profile.Settings.TargetStateOfChargeInPercent = &home
+	res.Vehicle.ChargingProfiles.Profiles = []ChargingProfile{profile}
+	soc, err = v.GetLimitSoc()
+	require.NoError(t, err)
+	assert.EqualValues(t, home, soc)
+
+	// several profiles are ambiguous, fall back to global limit
+	res.Vehicle.ChargingProfiles.Profiles = []ChargingProfile{profile, profile}
+	soc, err = v.GetLimitSoc()
+	require.NoError(t, err)
+	assert.EqualValues(t, global, soc)
 }

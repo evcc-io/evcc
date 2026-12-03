@@ -117,6 +117,10 @@ func (v *Provider) GetLimitSoc() (int64, error) {
 	if p := data.Vehicle.ChargingProfiles.CurrentVehiclePositionProfile; p != nil && p.TargetStateOfChargeInPercent != nil {
 		return int64(*p.TargetStateOfChargeInPercent), nil
 	}
+	// the api may omit the current profile at a saved location, assume the vehicle is at the only one
+	if p := data.Vehicle.ChargingProfiles.Profiles; len(p) == 1 && p[0].Settings.TargetStateOfChargeInPercent != nil {
+		return int64(*p[0].Settings.TargetStateOfChargeInPercent), nil
+	}
 	if res.Settings == nil || res.Settings.TargetStateOfChargeInPercent == nil {
 		return 0, api.ErrNotAvailable
 	}

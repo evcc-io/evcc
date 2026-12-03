@@ -41,6 +41,7 @@ import type { PriceBand, PriceOverlay } from "./types";
 import { CURRENCY } from "@/types/evcc";
 import { energyAxisScale, type EnergyAxisScale } from "@/utils/energyAxis";
 import { labelStep, DAY_STEPS, MONTH_STEPS } from "@/utils/labelStep";
+import { SLOT_MS, fromParts, dateParts } from "@/utils/time";
 import {
 	PANEL_EXTRA,
 	panelGrids,
@@ -92,6 +93,8 @@ export function stepAlpha(i: number, n: number): number {
 
 // Multiple entities stack into one bar; grid and meter render side-by-side.
 const STACKED_GROUPS: ReadonlySet<string> = new Set(["loadpoint", "consumer", "pv", "battery"]);
+// the entities next to the hovered one, as faint as the treemap's other tiles
+const FADED = 0.35;
 
 export default defineComponent({
 	name: "GroupChart",
@@ -132,23 +135,30 @@ export default defineComponent({
 		// what the parts above and below the baseline stand for, written along the left edge
 		upperLabel: { type: String, default: "" },
 		lowerLabel: { type: String, default: "" },
+		// `@entity` as a prop: the pointer shows a hand only where someone listens
+		onEntity: { type: Function as PropType<(s: HistorySeries) => void>, default: undefined },
 	},
 	emits: ["slot"],
 	data(): {
 		previousFocusedEntity: number | null;
+		previousHoveredEntity: number | null;
 		previousPeriod: PERIODS;
 		previousSeriesKey: string;
 		previousView: string;
 		activeSlot: number | null;
+		hoveredEntity: number | null;
 		chartWidth: number;
 	} {
 		return {
 			chartWidth: 0,
 			previousFocusedEntity: this.focusedEntity as number | null,
+			previousHoveredEntity: null,
 			previousPeriod: this.period as PERIODS,
 			previousSeriesKey: "",
 			previousView: `${this.stackThrough}-${!!this.prices}`,
 			activeSlot: null,
+			// stable index of the entity under the pointer, the rest of the stack fades
+			hoveredEntity: null,
 		};
 	},
 	computed: {
@@ -391,25 +401,18 @@ export default defineComponent({
 			return this.visibleSeries.find((s) => s.data.some((slot) => slot.socTemp != null));
 		},
 		categoryTimestamps(): number[] {
+			// months and days in wall clock steps. A day in elapsed 15-minute slots, so a
+			// daylight saving change adds or drops an hour instead of merging two
+			const next = (t: Date) => {
+				if (this.period === PERIODS.DAY) return new Date(t.getTime() + SLOT_MS);
+				const { year, month, day } = dateParts(t);
+				if (this.period === PERIODS.YEAR) return fromParts(year, month + 1, 1);
+				return fromParts(year, month, day + 1);
+			};
 			const out: number[] = [];
-			const cursor = new Date(this.from);
 			const end = this.to.getTime();
-			if (this.period === PERIODS.YEAR) {
-				while (cursor.getTime() < end) {
-					out.push(cursor.getTime());
-					cursor.setMonth(cursor.getMonth() + 1);
-				}
-			} else if (this.period === PERIODS.MONTH) {
-				while (cursor.getTime() < end) {
-					out.push(cursor.getTime());
-					cursor.setDate(cursor.getDate() + 1);
-				}
-			} else {
-				// DAY → 15-minute slots
-				while (cursor.getTime() < end) {
-					out.push(cursor.getTime());
-					cursor.setMinutes(cursor.getMinutes() + 15);
-				}
+			for (let cursor = this.from; cursor.getTime() < end; cursor = next(cursor)) {
+				out.push(cursor.getTime());
 			}
 			return out;
 		},
@@ -649,6 +652,8 @@ export default defineComponent({
 				// always cap; stacked groups cap the topmost non-zero entity so an empty
 				// top entity doesn't drop the rounding; a focused entity is solo.
 				const stableIdx = s.paletteIndex ?? i;
+				const opacity =
+					this.hoveredEntity !== null && this.hoveredEntity !== stableIdx ? FADED : 1;
 				const energyData: (
 					| number
 					| null
@@ -683,7 +688,7 @@ export default defineComponent({
 					type: "bar",
 					stack: stackName,
 					data: energyData,
-					itemStyle: { color: c, borderRadius: [0, 0, 0, 0] },
+					itemStyle: { color: c, opacity, borderRadius: [0, 0, 0, 0] },
 					barCategoryGap: "25%",
 					barGap,
 					...barEmphasis,
@@ -694,7 +699,7 @@ export default defineComponent({
 					type: "bar",
 					stack: stackName,
 					data: returnEnergyData,
-					itemStyle: { color: returnEnergyColor, borderRadius: [0, 0, 0, 0] },
+					itemStyle: { color: returnEnergyColor, opacity, borderRadius: [0, 0, 0, 0] },
 					barCategoryGap: "25%",
 					barGap,
 					...barEmphasis,
@@ -755,17 +760,15 @@ export default defineComponent({
 				// Skip 00:00 so the chart can align with the section title on the left.
 				const stepHours = this.labelStep;
 				return (t: number) => {
-					const d = new Date(t);
-					if (d.getMinutes() !== 0) return "";
-					const h = d.getHours();
-					if (h === 0 || h % stepHours !== 0) return "";
-					return this.hourShort(d);
+					const { hour, minute } = dateParts(t);
+					if (minute !== 0 || hour === 0 || hour % stepHours !== 0) return "";
+					return this.hourShort(new Date(t));
 				};
 			}
 			if (this.period === PERIODS.MONTH) {
 				const step = this.labelStep;
 				return (t: number) => {
-					const day = new Date(t).getDate();
+					const { day } = dateParts(t);
 					return (day - 1) % step === 0 ? `${day}` : "";
 				};
 			}
@@ -904,7 +907,11 @@ export default defineComponent({
 
 						// the overlay line's value in this slot, e.g. the solar forecast
 						const forecast = params.find((p) => p.seriesId === "overlay")?.value;
+						const hovered = this.hoveredEntity;
 						const rows: TooltipRow[] = indices.map((i, idx) => ({
+							// the hovered entity's row stands out like its bars
+							dim: several && hovered !== null && hovered !== i,
+							active: several && hovered === i,
 							// more than one row: each needs a name
 							name: several
 								? (nameByIdx.get(i) ?? "")
@@ -1064,17 +1071,26 @@ export default defineComponent({
 			};
 		},
 	},
+	watch: {
+		// under a resting pointer the bars change, it may be on another entity now
+		series() {
+			this.hoveredEntity = null;
+		},
+		focusedEntity() {
+			this.hoveredEntity = null;
+		},
+	},
 	mounted() {
 		const zr = this.chart?.getZr();
 		zr?.on("mousemove", this.onChartMouseMove);
-		zr?.on("globalout", this.clearHighlight);
+		zr?.on("globalout", this.clearHover);
 	},
 	methods: {
 		onChartInit() {
 			this.chartWidth = this.chart?.getWidth() ?? 0;
 			// whole column is clickable, not only the bar itself
 			this.chart?.getZr().on("click", (e: { offsetX: number; offsetY: number }) => {
-				this.emitSlotAt(e.offsetX, e.offsetY);
+				this.onChartTap(e.offsetX, e.offsetY);
 			});
 			// echarts lifts a highlighted element above its siblings, the svg renderer
 			// then re-inserts every bar on each hover step. Nothing overlaps here, so
@@ -1089,6 +1105,41 @@ export default defineComponent({
 		},
 		onChartTap(x: number, y: number) {
 			this.emitSlotAt(x, y);
+			// a day has nothing to drill into, the click picks an entity instead
+			const entity = this.period === PERIODS.DAY && this.entityAt(x, y);
+			if (entity) this.onEntity?.(entity);
+		},
+		// a longer period opens the slot, a day the entity under the pointer
+		clickableAt(x: number, y: number): boolean {
+			if (this.period === PERIODS.DAY) return !!this.onEntity && !!this.entityAt(x, y);
+			return this.series.length > 0 && this.inPlot([x, y]);
+		},
+		// the entity whose part of the stack is under the pointer
+		entityAt(x: number, y: number): HistorySeries | undefined {
+			const chart = this.chart;
+			if (!chart || !this.stackEntities) return undefined;
+			if (!chart.containPixel({ gridIndex: 0 }, [x, y])) return undefined;
+			const [slot, at] = chart.convertFromPixel({ gridIndex: 0 }, [x, y]) as number[];
+			const idx = Math.round(slot ?? -1);
+			const bars = (this as unknown as WithChartOption).chartOption["series"] as {
+				id?: string;
+				data?: (number | null | { value: number })[];
+			}[];
+			// bars are silent for the slot highlight, so walk the stack by hand
+			let up = 0;
+			let down = 0;
+			for (const bar of bars) {
+				const m = /^entity-\d+-(\d+)-/.exec(bar.id ?? "");
+				const item = bar.data?.[idx];
+				const value = (typeof item === "object" ? item?.value : item) ?? 0;
+				if (!m || !value || at === undefined) continue;
+				const from = value > 0 ? up : down;
+				if (value > 0) up += value;
+				else down += value;
+				if (at >= Math.min(from, from + value) && at <= Math.max(from, from + value))
+					return this.series[Number(m[1])];
+			}
+			return undefined;
 		},
 		// inside the bars or the panel below them, both share the x axis
 		inPlot(point: number[]): boolean {
@@ -1107,6 +1158,7 @@ export default defineComponent({
 			this.chartWidth = this.chart?.getWidth() ?? 0;
 			const opt = (this as unknown as WithChartOption).chartOption;
 			const focusChanged = this.previousFocusedEntity !== this.focusedEntity;
+			const hoverChanged = this.previousHoveredEntity !== this.hoveredEntity;
 			const periodChanged = this.previousPeriod !== this.period;
 			// Fingerprint the set of series IDs in their render order so we can
 			// detect when entities are added or removed (e.g. a filtered loadpoint
@@ -1124,7 +1176,7 @@ export default defineComponent({
 				fullReset
 					? { ...opt, animation: !viewChanged }
 					: {
-							animation: !focusChanged,
+							animation: !focusChanged && !hoverChanged,
 							xAxis: opt["xAxis"],
 							yAxis: opt["yAxis"],
 							series: opt["series"],
@@ -1133,17 +1185,29 @@ export default defineComponent({
 				fullReset ? { notMerge: true } : { replaceMerge: ["series", "yAxis"] }
 			);
 			this.previousFocusedEntity = this.focusedEntity as number | null;
+			this.previousHoveredEntity = this.hoveredEntity;
 			this.previousPeriod = this.period as PERIODS;
 			this.previousSeriesKey = newSeriesKey;
 			this.previousView = this.viewKey;
 		},
 		onTouchTooltipReset() {
-			this.clearHighlight();
+			this.clearHover();
 		},
 		// highlight the hovered slot. Manual, so slots without a bar are skipped and the panel's line gets its dot
 		onChartMouseMove(e: { offsetX: number; offsetY: number }) {
 			if (!this.chart) return;
 			const point: [number, number] = [e.offsetX, e.offsetY];
+			// zrender resets the cursor on every move
+			if (this.clickableAt(e.offsetX, e.offsetY))
+				this.chart.getZr().setCursorStyle("pointer");
+			// a focused entity is alone already
+			const entity =
+				this.focusedEntity === null &&
+				this.series.length > 1 &&
+				this.entityAt(e.offsetX, e.offsetY);
+			this.hoveredEntity = entity
+				? (entity.paletteIndex ?? this.series.indexOf(entity))
+				: null;
 			if (!this.inPlot(point)) {
 				this.clearHighlight();
 				return;
@@ -1168,16 +1232,22 @@ export default defineComponent({
 				...(this.slotsWithData[slot] ? {} : { seriesId: lines }),
 			});
 		},
+		clearHover() {
+			this.hoveredEntity = null;
+			this.clearHighlight();
+		},
 		clearHighlight() {
 			if (this.activeSlot === null) return;
 			this.activeSlot = null;
 			this.chart?.dispatchAction({ type: "downplay" });
 		},
 		timestampKey(t: number): string {
-			const d = new Date(t);
-			if (this.period === PERIODS.YEAR) return `m${d.getMonth()}`;
-			if (this.period === PERIODS.MONTH) return `d${d.getDate()}`;
-			return `t${d.getHours()}:${d.getMinutes()}`;
+			// the slot's position in the day, wall clock times repeat on a daylight saving change
+			if (this.period === PERIODS.DAY) {
+				return `t${Math.floor((t - this.from.getTime()) / SLOT_MS)}`;
+			}
+			const { month, day } = dateParts(t);
+			return this.period === PERIODS.YEAR ? `m${month}` : `d${day}`;
 		},
 		// an energy and returnEnergy pair in the order the bars stack, top first
 		upperFirst<T>(pair: [T, T]): [T, T] {

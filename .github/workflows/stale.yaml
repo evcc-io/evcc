@@ -11,7 +11,9 @@ on:
 
 jobs:
   stale:
+    concurrency: stale # runs share the _state cache key
     permissions:
+      actions: write # persist _state cache between runs
       contents: read
       issues: write
       pull-requests: write
