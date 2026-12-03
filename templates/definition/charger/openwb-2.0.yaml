@@ -12,7 +12,7 @@ requirements:
 
       * Steuerungsmodus: `secondary`
       * Steuerung über Modbus als secondary: `An`
-      Hinweis: bei einer Initialinstallation von >=v2.4.0 ist im Einrichtungsassistent von OpenWB zuerst eine minimale Konfiguration als Primary nötig. Erst nach Abschluss des Assistenten kann die OpenWB persistentals Secondary konfiguriert werden
+      Hinweis: bei einer Initialinstallation von >=v2.4.0 ist im Einrichtungsassistent von OpenWB zuerst eine minimale Konfiguration als Primary nötig. Erst nach Abschluss des Assistenten kann die OpenWB persistent als Secondary konfiguriert werden
 
       RFID-Autorisierung ist mit openWB Software 2.x leider aktuell nicht sinnvoll nutzbar, siehe
       [`openWB Issue 2832`](https://github.com/openWB/core/issues/2832)
