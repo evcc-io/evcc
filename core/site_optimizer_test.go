@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/types"
+	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
@@ -996,24 +998,31 @@ func TestProfilePercentile(t *testing.T) {
 
 func TestOptimizerRiskProfile(t *testing.T) {
 	site := &Site{log: util.NewLogger("foo")}
-	t.Cleanup(func() { require.NoError(t, site.SetOptimizerRiskProfile(nil)) })
+	t.Cleanup(func() { require.NoError(t, settings.Delete(keys.OptimizerRiskProfile)) })
 
-	// none by default
-	assert.Nil(t, site.GetOptimizerRiskProfile())
+	// default if never set
+	assert.Equal(t, &defaultRiskProfile, site.GetOptimizerRiskProfile())
+	require.NoError(t, defaultRiskProfile.Validate())
 
 	// out of range rejected, unchanged
 	require.Error(t, site.SetOptimizerRiskProfile(&api.RiskProfile{Solar: 1.1, Budget: 8}))
 	require.Error(t, site.SetOptimizerRiskProfile(&api.RiskProfile{Demand: -0.1, Budget: 8}))
 	require.Error(t, site.SetOptimizerRiskProfile(&api.RiskProfile{Solar: 0.3}))
 	require.Error(t, site.SetOptimizerRiskProfile(&api.RiskProfile{Solar: 0.3, Budget: 97}))
-	assert.Nil(t, site.GetOptimizerRiskProfile())
+	assert.Equal(t, &defaultRiskProfile, site.GetOptimizerRiskProfile())
 
-	profile := api.RiskProfile{Solar: 0.3, Demand: 0.2, Budget: 8}
+	profile := api.RiskProfile{Solar: 0.5, Demand: 0.1, Budget: 4}
 	require.NoError(t, site.SetOptimizerRiskProfile(&profile))
 	assert.Equal(t, &profile, site.GetOptimizerRiskProfile())
 
+	// removed stays empty instead of falling back to the default
 	require.NoError(t, site.SetOptimizerRiskProfile(nil))
 	assert.Nil(t, site.GetOptimizerRiskProfile())
+
+	// default is returned as copy
+	require.NoError(t, settings.Delete(keys.OptimizerRiskProfile))
+	site.GetOptimizerRiskProfile().Solar = 1
+	assert.Equal(t, 0.3, defaultRiskProfile.Solar)
 }
 
 func TestBlendMeasured(t *testing.T) {
