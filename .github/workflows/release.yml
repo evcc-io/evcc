@@ -234,6 +234,98 @@ jobs:
           git commit -am "Mirror evcc release"
           git push
 
+  # The agent reads pull requests, so it gets a read-only token and no release
+  # secrets. Its text leaves as an artifact and the notes job publishes it.
+  breaking-changes:
+    name: Explain Breaking Changes
+    needs:
+      - apt
+    # bun and the agent setup are x64
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      pull-requests: read
+
+    outputs:
+      found: ${{ steps.extract.outputs.found }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # changes without pull request are read from their commit
+          persist-credentials: false
+
+      - name: Extract breaking changes
+        id: extract
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir .notes
+          gh release view "$TAG" --json body --jq .body | .github/scripts/release-notes-bc.sh extract > .notes/breaking.md
+          cat .notes/breaking.md
+          if [ -s .notes/breaking.md ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Setup Bun
+        if: steps.extract.outputs.found == 'true'
+        id: bun
+        uses: ./.github/actions/setup-bun
+
+      # the base action, claude-code-action itself rejects push events
+      - name: Run Claude
+        if: steps.extract.outputs.found == 'true'
+        uses: anthropics/claude-code-action/base-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          path_to_bun_executable: ${{ steps.bun.outputs.path }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt_file: .github/scripts/release-notes-bc.md
+          claude_args: --allowed-tools "Read,Grep,Glob,Write,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git show:*),Bash(git log:*)" --disallowed-tools "Task"
+
+      - name: Upload summary
+        if: steps.extract.outputs.found == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: breaking-changes
+          path: .notes/summary.md
+          include-hidden-files: true
+          if-no-files-found: error
+
+  notes:
+    name: Update Release Notes
+    needs:
+      - guard
+      - breaking-changes
+    if: needs.breaking-changes.outputs.found == 'true'
+    runs-on: depot-ubuntu-24.04-arm
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: breaking-changes
+          path: ${{ runner.temp }}
+
+      - name: Update release notes
+        env:
+          # the workflow token would not trigger the hassio addon changelog
+          GH_TOKEN: ${{ secrets.RELEASE_DEPLOY_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          LATEST: ${{ needs.guard.outputs.latest }}
+        run: |
+          gh release view "$TAG" --json body --jq .body \
+            | .github/scripts/release-notes-bc.sh insert "$RUNNER_TEMP/summary.md" > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --latest="$LATEST"
+
   cleanup:
     name: Delete Release Branch
     needs:
