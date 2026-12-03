@@ -11,7 +11,9 @@ on:
 
 jobs:
   stale:
+    concurrency: stale # runs share the _state cache key
     permissions:
+      actions: write # persist _state cache between runs
       contents: read
       issues: write
       pull-requests: write
@@ -20,6 +22,7 @@ jobs:
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11
         id: stale
         with:
+          operations-per-run: 300
           days-before-stale: 7
           days-before-close: 5
           exempt-issue-labels: "pinned,security,backlog,bug,waiting for feedback"
