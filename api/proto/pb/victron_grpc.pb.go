@@ -86,7 +86,7 @@ func RegisterVictronServer(s grpc.ServiceRegistrar, srv VictronServer) {
 	s.RegisterService(&Victron_ServiceDesc, srv)
 }
 
-func _Victron_IsValidDevice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+func _Victron_IsValidDevice_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
 	in := new(VictronRequest)
 	if err := dec(in); err != nil {
 		return nil, err
@@ -98,7 +98,7 @@ func _Victron_IsValidDevice_Handler(srv interface{}, ctx context.Context, dec fu
 		Server:     srv,
 		FullMethod: Victron_IsValidDevice_FullMethodName,
 	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(VictronServer).IsValidDevice(ctx, req.(*VictronRequest))
 	}
 	return interceptor(ctx, in, info, handler)

@@ -102,7 +102,7 @@ func RegisterAuthServer(s grpc.ServiceRegistrar, srv AuthServer) {
 	s.RegisterService(&Auth_ServiceDesc, srv)
 }
 
-func _Auth_IsAuthorized_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+func _Auth_IsAuthorized_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
 	in := new(AuthRequest)
 	if err := dec(in); err != nil {
 		return nil, err
@@ -114,13 +114,13 @@ func _Auth_IsAuthorized_Handler(srv interface{}, ctx context.Context, dec func(i
 		Server:     srv,
 		FullMethod: Auth_IsAuthorized_FullMethodName,
 	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(AuthServer).IsAuthorized(ctx, req.(*AuthRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Auth_IsAuthorizedHardware_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+func _Auth_IsAuthorizedHardware_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
 	in := new(HardwareRequest)
 	if err := dec(in); err != nil {
 		return nil, err
@@ -132,7 +132,7 @@ func _Auth_IsAuthorizedHardware_Handler(srv interface{}, ctx context.Context, de
 		Server:     srv,
 		FullMethod: Auth_IsAuthorizedHardware_FullMethodName,
 	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(AuthServer).IsAuthorizedHardware(ctx, req.(*HardwareRequest))
 	}
 	return interceptor(ctx, in, info, handler)

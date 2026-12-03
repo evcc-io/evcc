@@ -101,7 +101,7 @@ func RegisterBatteryServiceServer(s grpc.ServiceRegistrar, srv BatteryServiceSer
 	s.RegisterService(&BatteryService_ServiceDesc, srv)
 }
 
-func _BatteryService_GetLatestBattery_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+func _BatteryService_GetLatestBattery_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
 	in := new(GetBatteryRequest)
 	if err := dec(in); err != nil {
 		return nil, err
@@ -113,7 +113,7 @@ func _BatteryService_GetLatestBattery_Handler(srv interface{}, ctx context.Conte
 		Server:     srv,
 		FullMethod: BatteryService_GetLatestBattery_FullMethodName,
 	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(BatteryServiceServer).GetLatestBattery(ctx, req.(*GetBatteryRequest))
 	}
 	return interceptor(ctx, in, info, handler)

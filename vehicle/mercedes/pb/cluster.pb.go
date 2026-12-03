@@ -160,7 +160,7 @@ func file_cluster_proto_rawDescGZIP() []byte {
 
 var file_cluster_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_cluster_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
-var file_cluster_proto_goTypes = []interface{}{
+var file_cluster_proto_goTypes = []any{
 	(MemberStatus)(0),                // 0: proto.MemberStatus
 	(*AppTwinMemberStatusValue)(nil), // 1: proto.AppTwinMemberStatusValue
 }
@@ -179,7 +179,7 @@ func file_cluster_proto_init() {
 		return
 	}
 	if !protoimpl.UnsafeEnabled {
-		file_cluster_proto_msgTypes[0].Exporter = func(v interface{}, i int) interface{} {
+		file_cluster_proto_msgTypes[0].Exporter = func(v any, i int) any {
 			switch v := v.(*AppTwinMemberStatusValue); i {
 			case 0:
 				return &v.state

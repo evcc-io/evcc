@@ -570,7 +570,7 @@ func file_client_proto_rawDescGZIP() []byte {
 }
 
 var file_client_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
-var file_client_proto_goTypes = []interface{}{
+var file_client_proto_goTypes = []any{
 	(*ClientMessage)(nil),                                       // 0: proto.ClientMessage
 	(*Logout)(nil),                                              // 1: proto.Logout
 	(*protos.UnsubscribeRequest)(nil),                           // 2: proto.UnsubscribeRequest
@@ -632,7 +632,7 @@ func file_client_proto_init() {
 	file_vehicle_events_proto_init()
 	file_vehicleapi_proto_init()
 	if !protoimpl.UnsafeEnabled {
-		file_client_proto_msgTypes[0].Exporter = func(v interface{}, i int) interface{} {
+		file_client_proto_msgTypes[0].Exporter = func(v any, i int) any {
 			switch v := v.(*ClientMessage); i {
 			case 0:
 				return &v.state
@@ -644,7 +644,7 @@ func file_client_proto_init() {
 				return nil
 			}
 		}
-		file_client_proto_msgTypes[1].Exporter = func(v interface{}, i int) interface{} {
+		file_client_proto_msgTypes[1].Exporter = func(v any, i int) any {
 			switch v := v.(*Logout); i {
 			case 0:
 				return &v.state
@@ -657,7 +657,7 @@ func file_client_proto_init() {
 			}
 		}
 	}
-	file_client_proto_msgTypes[0].OneofWrappers = []interface{}{
+	file_client_proto_msgTypes[0].OneofWrappers = []any{
 		(*ClientMessage_UnsubscribeRequest)(nil),
 		(*ClientMessage_CommandRequest)(nil),
 		(*ClientMessage_TrackingEvent)(nil),

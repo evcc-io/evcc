@@ -3842,7 +3842,7 @@ func file_vehicle_events_proto_rawDescGZIP() []byte {
 
 var file_vehicle_events_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
 var file_vehicle_events_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
-var file_vehicle_events_proto_goTypes = []interface{}{
+var file_vehicle_events_proto_goTypes = []any{
 	(ChargeProgram)(0),   // 0: proto.ChargeProgram
 	(AttributeStatus)(0), // 1: proto.AttributeStatus
 	(VehicleAttributeStatus_CombustionConsumptionUnit)(0),  // 2: proto.VehicleAttributeStatus.CombustionConsumptionUnit
@@ -3972,7 +3972,7 @@ func file_vehicle_events_proto_init() {
 	file_vehicle_commands_proto_init()
 	file_vehicleapi_proto_init()
 	if !protoimpl.UnsafeEnabled {
-		file_vehicle_events_proto_msgTypes[0].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[0].Exporter = func(v any, i int) any {
 			switch v := v.(*VEPUpdate); i {
 			case 0:
 				return &v.state
@@ -3984,7 +3984,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[1].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[1].Exporter = func(v any, i int) any {
 			switch v := v.(*VehicleAttributeStatus); i {
 			case 0:
 				return &v.state
@@ -3996,7 +3996,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[2].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[2].Exporter = func(v any, i int) any {
 			switch v := v.(*ChargeProgramsValue); i {
 			case 0:
 				return &v.state
@@ -4008,7 +4008,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[3].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[3].Exporter = func(v any, i int) any {
 			switch v := v.(*ChargeProgramParameters); i {
 			case 0:
 				return &v.state
@@ -4020,7 +4020,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[4].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[4].Exporter = func(v any, i int) any {
 			switch v := v.(*WeeklyProfileValue); i {
 			case 0:
 				return &v.state
@@ -4032,7 +4032,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[5].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[5].Exporter = func(v any, i int) any {
 			switch v := v.(*VVRTimeProfile); i {
 			case 0:
 				return &v.state
@@ -4044,7 +4044,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[6].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[6].Exporter = func(v any, i int) any {
 			switch v := v.(*EcoHistogramValue); i {
 			case 0:
 				return &v.state
@@ -4056,7 +4056,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[7].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[7].Exporter = func(v any, i int) any {
 			switch v := v.(*EcoHistogramBin); i {
 			case 0:
 				return &v.state
@@ -4068,7 +4068,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[8].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[8].Exporter = func(v any, i int) any {
 			switch v := v.(*SpeedAlertConfigurationValue); i {
 			case 0:
 				return &v.state
@@ -4080,7 +4080,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[9].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[9].Exporter = func(v any, i int) any {
 			switch v := v.(*SpeedAlertConfiguration); i {
 			case 0:
 				return &v.state
@@ -4092,7 +4092,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[10].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[10].Exporter = func(v any, i int) any {
 			switch v := v.(*WeeklySettingsHeadUnitValue); i {
 			case 0:
 				return &v.state
@@ -4104,7 +4104,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[11].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[11].Exporter = func(v any, i int) any {
 			switch v := v.(*WeeklySetting); i {
 			case 0:
 				return &v.state
@@ -4116,7 +4116,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[12].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[12].Exporter = func(v any, i int) any {
 			switch v := v.(*TemperaturePointsValue); i {
 			case 0:
 				return &v.state
@@ -4128,7 +4128,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[13].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[13].Exporter = func(v any, i int) any {
 			switch v := v.(*TemperaturePoint); i {
 			case 0:
 				return &v.state
@@ -4140,7 +4140,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[14].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[14].Exporter = func(v any, i int) any {
 			switch v := v.(*WeekdayTariffValue); i {
 			case 0:
 				return &v.state
@@ -4152,7 +4152,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[15].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[15].Exporter = func(v any, i int) any {
 			switch v := v.(*WeekendTariffValue); i {
 			case 0:
 				return &v.state
@@ -4164,7 +4164,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[16].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[16].Exporter = func(v any, i int) any {
 			switch v := v.(*Tariff); i {
 			case 0:
 				return &v.state
@@ -4176,7 +4176,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[17].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[17].Exporter = func(v any, i int) any {
 			switch v := v.(*StateOfChargeProfileValue); i {
 			case 0:
 				return &v.state
@@ -4188,7 +4188,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[18].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[18].Exporter = func(v any, i int) any {
 			switch v := v.(*StateOfCharge); i {
 			case 0:
 				return &v.state
@@ -4200,7 +4200,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[19].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[19].Exporter = func(v any, i int) any {
 			switch v := v.(*VEPUpdatesByVIN); i {
 			case 0:
 				return &v.state
@@ -4212,7 +4212,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[20].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[20].Exporter = func(v any, i int) any {
 			switch v := v.(*DebugMessage); i {
 			case 0:
 				return &v.state
@@ -4224,7 +4224,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[21].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[21].Exporter = func(v any, i int) any {
 			switch v := v.(*VehicleStatus); i {
 			case 0:
 				return &v.state
@@ -4236,7 +4236,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[22].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[22].Exporter = func(v any, i int) any {
 			switch v := v.(*PushMessage); i {
 			case 0:
 				return &v.state
@@ -4248,7 +4248,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[23].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[23].Exporter = func(v any, i int) any {
 			switch v := v.(*TrackingEvent); i {
 			case 0:
 				return &v.state
@@ -4260,7 +4260,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[24].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[24].Exporter = func(v any, i int) any {
 			switch v := v.(*PayloadValue); i {
 			case 0:
 				return &v.state
@@ -4272,7 +4272,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[25].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[25].Exporter = func(v any, i int) any {
 			switch v := v.(*AcknowledgeVEPRequest); i {
 			case 0:
 				return &v.state
@@ -4284,7 +4284,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[26].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[26].Exporter = func(v any, i int) any {
 			switch v := v.(*AcknowledgeVEPUpdatesByVIN); i {
 			case 0:
 				return &v.state
@@ -4296,7 +4296,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[27].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[27].Exporter = func(v any, i int) any {
 			switch v := v.(*ConfigurePingInterval); i {
 			case 0:
 				return &v.state
@@ -4308,7 +4308,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[28].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[28].Exporter = func(v any, i int) any {
 			switch v := v.(*AcknowledgeVehicleUpdated); i {
 			case 0:
 				return &v.state
@@ -4320,7 +4320,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[29].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[29].Exporter = func(v any, i int) any {
 			switch v := v.(*AcknowledgePreferredDealerChange); i {
 			case 0:
 				return &v.state
@@ -4332,7 +4332,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[30].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[30].Exporter = func(v any, i int) any {
 			switch v := v.(*VehicleUpdated); i {
 			case 0:
 				return &v.state
@@ -4344,7 +4344,7 @@ func file_vehicle_events_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_events_proto_msgTypes[31].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_events_proto_msgTypes[31].Exporter = func(v any, i int) any {
 			switch v := v.(*PreferredDealerChange); i {
 			case 0:
 				return &v.state
@@ -4357,7 +4357,7 @@ func file_vehicle_events_proto_init() {
 			}
 		}
 	}
-	file_vehicle_events_proto_msgTypes[1].OneofWrappers = []interface{}{
+	file_vehicle_events_proto_msgTypes[1].OneofWrappers = []any{
 		(*VehicleAttributeStatus_CombustionConsumptionUnit_)(nil),
 		(*VehicleAttributeStatus_GasConsumptionUnit_)(nil),
 		(*VehicleAttributeStatus_ElectricityConsumptionUnit_)(nil),
@@ -4384,7 +4384,7 @@ func file_vehicle_events_proto_init() {
 		(*VehicleAttributeStatus_WeeklyProfileValue)(nil),
 		(*VehicleAttributeStatus_ChargeProgramsValue)(nil),
 	}
-	file_vehicle_events_proto_msgTypes[22].OneofWrappers = []interface{}{
+	file_vehicle_events_proto_msgTypes[22].OneofWrappers = []any{
 		(*PushMessage_VepUpdate)(nil),
 		(*PushMessage_VepUpdates)(nil),
 		(*PushMessage_DebugMessage)(nil),
@@ -4400,7 +4400,7 @@ func file_vehicle_events_proto_init() {
 		(*PushMessage_ApptwinPendingCommandRequest)(nil),
 		(*PushMessage_AssignedVehicles)(nil),
 	}
-	file_vehicle_events_proto_msgTypes[24].OneofWrappers = []interface{}{
+	file_vehicle_events_proto_msgTypes[24].OneofWrappers = []any{
 		(*PayloadValue_StringValue)(nil),
 		(*PayloadValue_IntValue)(nil),
 		(*PayloadValue_BoolValue)(nil),

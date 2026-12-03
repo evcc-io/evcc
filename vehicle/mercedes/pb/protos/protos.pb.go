@@ -1155,7 +1155,7 @@ func file_protos_proto_rawDescGZIP() []byte {
 
 var file_protos_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_protos_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
-var file_protos_proto_goTypes = []interface{}{
+var file_protos_proto_goTypes = []any{
 	(SubscriptionErrorType)(0),                          // 0: proto.SubscriptionErrorType
 	(OperatingSystemName)(0),                            // 1: proto.OperatingSystemName
 	(ResubscribeToAppTwinResponse_ResubscribeResult)(0), // 2: proto.ResubscribeToAppTwinResponse.ResubscribeResult
@@ -1201,7 +1201,7 @@ func file_protos_proto_init() {
 		return
 	}
 	if !protoimpl.UnsafeEnabled {
-		file_protos_proto_msgTypes[0].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[0].Exporter = func(v any, i int) any {
 			switch v := v.(*SubscribeRequest); i {
 			case 0:
 				return &v.state
@@ -1213,7 +1213,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[1].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[1].Exporter = func(v any, i int) any {
 			switch v := v.(*SubscribeResponse); i {
 			case 0:
 				return &v.state
@@ -1225,7 +1225,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[2].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[2].Exporter = func(v any, i int) any {
 			switch v := v.(*UnsubscribeRequest); i {
 			case 0:
 				return &v.state
@@ -1237,7 +1237,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[3].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[3].Exporter = func(v any, i int) any {
 			switch v := v.(*UnsubscribeResponse); i {
 			case 0:
 				return &v.state
@@ -1249,7 +1249,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[4].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[4].Exporter = func(v any, i int) any {
 			switch v := v.(*SubscriptionError); i {
 			case 0:
 				return &v.state
@@ -1261,7 +1261,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[5].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[5].Exporter = func(v any, i int) any {
 			switch v := v.(*SubscribeToAppTwinRequest); i {
 			case 0:
 				return &v.state
@@ -1273,7 +1273,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[6].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[6].Exporter = func(v any, i int) any {
 			switch v := v.(*ResubscribeToAppTwinRequest); i {
 			case 0:
 				return &v.state
@@ -1285,7 +1285,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[7].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[7].Exporter = func(v any, i int) any {
 			switch v := v.(*ResubscribeToAppTwinResponse); i {
 			case 0:
 				return &v.state
@@ -1297,7 +1297,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[8].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[8].Exporter = func(v any, i int) any {
 			switch v := v.(*SubscribeToAppTwinResponse); i {
 			case 0:
 				return &v.state
@@ -1309,7 +1309,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[9].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[9].Exporter = func(v any, i int) any {
 			switch v := v.(*UnsubscribeFromAppTwinRequest); i {
 			case 0:
 				return &v.state
@@ -1321,7 +1321,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[10].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[10].Exporter = func(v any, i int) any {
 			switch v := v.(*UnsubscribeFromAppTwinResponse); i {
 			case 0:
 				return &v.state
@@ -1333,7 +1333,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[11].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[11].Exporter = func(v any, i int) any {
 			switch v := v.(*Heartbeat); i {
 			case 0:
 				return &v.state
@@ -1345,7 +1345,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[12].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[12].Exporter = func(v any, i int) any {
 			switch v := v.(*AssignedVehicles); i {
 			case 0:
 				return &v.state
@@ -1357,7 +1357,7 @@ func file_protos_proto_init() {
 				return nil
 			}
 		}
-		file_protos_proto_msgTypes[13].Exporter = func(v interface{}, i int) interface{} {
+		file_protos_proto_msgTypes[13].Exporter = func(v any, i int) any {
 			switch v := v.(*AcknowledgeAssignedVehicles); i {
 			case 0:
 				return &v.state

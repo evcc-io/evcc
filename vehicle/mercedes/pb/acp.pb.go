@@ -1998,7 +1998,7 @@ func file_acp_proto_rawDescGZIP() []byte {
 
 var file_acp_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
 var file_acp_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
-var file_acp_proto_goTypes = []interface{}{
+var file_acp_proto_goTypes = []any{
 	(VVA_CommandState)(0),           // 0: proto.VVA.CommandState
 	(VVA_CommandCondition)(0),       // 1: proto.VVA.CommandCondition
 	(VehicleAPI_CommandState)(0),    // 2: proto.VehicleAPI.CommandState
@@ -2023,7 +2023,7 @@ func file_acp_proto_init() {
 		return
 	}
 	if !protoimpl.UnsafeEnabled {
-		file_acp_proto_msgTypes[0].Exporter = func(v interface{}, i int) interface{} {
+		file_acp_proto_msgTypes[0].Exporter = func(v any, i int) any {
 			switch v := v.(*VVA); i {
 			case 0:
 				return &v.state
@@ -2035,7 +2035,7 @@ func file_acp_proto_init() {
 				return nil
 			}
 		}
-		file_acp_proto_msgTypes[1].Exporter = func(v interface{}, i int) interface{} {
+		file_acp_proto_msgTypes[1].Exporter = func(v any, i int) any {
 			switch v := v.(*VehicleAPI); i {
 			case 0:
 				return &v.state
@@ -2047,7 +2047,7 @@ func file_acp_proto_init() {
 				return nil
 			}
 		}
-		file_acp_proto_msgTypes[2].Exporter = func(v interface{}, i int) interface{} {
+		file_acp_proto_msgTypes[2].Exporter = func(v any, i int) any {
 			switch v := v.(*ACP); i {
 			case 0:
 				return &v.state

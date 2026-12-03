@@ -1349,7 +1349,7 @@ func file_user_events_proto_rawDescGZIP() []byte {
 }
 
 var file_user_events_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
-var file_user_events_proto_goTypes = []interface{}{
+var file_user_events_proto_goTypes = []any{
 	(*AcknowledgeUserDataUpdate)(nil),                           // 0: proto.AcknowledgeUserDataUpdate
 	(*UserDataUpdate)(nil),                                      // 1: proto.UserDataUpdate
 	(*AcknowledgeUserVehicleAuthChangedUpdate)(nil),             // 2: proto.AcknowledgeUserVehicleAuthChangedUpdate
@@ -1383,7 +1383,7 @@ func file_user_events_proto_init() {
 		return
 	}
 	if !protoimpl.UnsafeEnabled {
-		file_user_events_proto_msgTypes[0].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[0].Exporter = func(v any, i int) any {
 			switch v := v.(*AcknowledgeUserDataUpdate); i {
 			case 0:
 				return &v.state
@@ -1395,7 +1395,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[1].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[1].Exporter = func(v any, i int) any {
 			switch v := v.(*UserDataUpdate); i {
 			case 0:
 				return &v.state
@@ -1407,7 +1407,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[2].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[2].Exporter = func(v any, i int) any {
 			switch v := v.(*AcknowledgeUserVehicleAuthChangedUpdate); i {
 			case 0:
 				return &v.state
@@ -1419,7 +1419,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[3].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[3].Exporter = func(v any, i int) any {
 			switch v := v.(*AcknowledgeAbilityToGetVehicleMasterDataFromRestAPI); i {
 			case 0:
 				return &v.state
@@ -1431,7 +1431,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[4].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[4].Exporter = func(v any, i int) any {
 			switch v := v.(*UserVehicleAuthChangedUpdate); i {
 			case 0:
 				return &v.state
@@ -1443,7 +1443,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[5].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[5].Exporter = func(v any, i int) any {
 			switch v := v.(*CPDUserData); i {
 			case 0:
 				return &v.state
@@ -1455,7 +1455,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[6].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[6].Exporter = func(v any, i int) any {
 			switch v := v.(*CPDUserAddress); i {
 			case 0:
 				return &v.state
@@ -1467,7 +1467,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[7].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[7].Exporter = func(v any, i int) any {
 			switch v := v.(*CPDUserCommunicationPreference); i {
 			case 0:
 				return &v.state
@@ -1479,7 +1479,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[8].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[8].Exporter = func(v any, i int) any {
 			switch v := v.(*AcknowledgeUserPictureUpdate); i {
 			case 0:
 				return &v.state
@@ -1491,7 +1491,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[9].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[9].Exporter = func(v any, i int) any {
 			switch v := v.(*UserPictureUpdate); i {
 			case 0:
 				return &v.state
@@ -1503,7 +1503,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[10].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[10].Exporter = func(v any, i int) any {
 			switch v := v.(*AcknowledgeUserPINUpdate); i {
 			case 0:
 				return &v.state
@@ -1515,7 +1515,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[11].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[11].Exporter = func(v any, i int) any {
 			switch v := v.(*UserPINUpdate); i {
 			case 0:
 				return &v.state
@@ -1527,7 +1527,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[12].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[12].Exporter = func(v any, i int) any {
 			switch v := v.(*UpdateUserJWTRequest); i {
 			case 0:
 				return &v.state
@@ -1539,7 +1539,7 @@ func file_user_events_proto_init() {
 				return nil
 			}
 		}
-		file_user_events_proto_msgTypes[13].Exporter = func(v interface{}, i int) interface{} {
+		file_user_events_proto_msgTypes[13].Exporter = func(v any, i int) any {
 			switch v := v.(*AcknowledgeUpdateUserJWTRequest); i {
 			case 0:
 				return &v.state

@@ -102,7 +102,7 @@ func RegisterVehicleServer(s grpc.ServiceRegistrar, srv VehicleServer) {
 	s.RegisterService(&Vehicle_ServiceDesc, srv)
 }
 
-func _Vehicle_New_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+func _Vehicle_New_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
 	in := new(NewRequest)
 	if err := dec(in); err != nil {
 		return nil, err
@@ -114,13 +114,13 @@ func _Vehicle_New_Handler(srv interface{}, ctx context.Context, dec func(interfa
 		Server:     srv,
 		FullMethod: Vehicle_New_FullMethodName,
 	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(VehicleServer).New(ctx, req.(*NewRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Vehicle_SoC_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+func _Vehicle_SoC_Handler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
 	in := new(SoCRequest)
 	if err := dec(in); err != nil {
 		return nil, err
@@ -132,7 +132,7 @@ func _Vehicle_SoC_Handler(srv interface{}, ctx context.Context, dec func(interfa
 		Server:     srv,
 		FullMethod: Vehicle_SoC_FullMethodName,
 	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+	handler := func(ctx context.Context, req any) (any, error) {
 		return srv.(VehicleServer).SoC(ctx, req.(*SoCRequest))
 	}
 	return interceptor(ctx, in, info, handler)

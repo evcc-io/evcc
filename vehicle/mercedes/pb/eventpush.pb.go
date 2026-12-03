@@ -187,7 +187,7 @@ func file_eventpush_proto_rawDescGZIP() []byte {
 }
 
 var file_eventpush_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
-var file_eventpush_proto_goTypes = []interface{}{
+var file_eventpush_proto_goTypes = []any{
 	(*EventPushCommand)(nil),  // 0: proto.EventPushCommand
 	(VVA_CommandState)(0),     // 1: proto.VVA.CommandState
 	(VVA_CommandCondition)(0), // 2: proto.VVA.CommandCondition
@@ -211,7 +211,7 @@ func file_eventpush_proto_init() {
 	}
 	file_acp_proto_init()
 	if !protoimpl.UnsafeEnabled {
-		file_eventpush_proto_msgTypes[0].Exporter = func(v interface{}, i int) interface{} {
+		file_eventpush_proto_msgTypes[0].Exporter = func(v any, i int) any {
 			switch v := v.(*EventPushCommand); i {
 			case 0:
 				return &v.state

@@ -106,7 +106,7 @@ func RegisterOdometerServiceServer(s grpc.ServiceRegistrar, srv OdometerServiceS
 	s.RegisterService(&OdometerService_ServiceDesc, srv)
 }
 
-func _OdometerService_GetOdometer_Handler(srv interface{}, stream grpc.ServerStream) error {
+func _OdometerService_GetOdometer_Handler(srv any, stream grpc.ServerStream) error {
 	m := new(GetOdometerRequest)
 	if err := stream.RecvMsg(m); err != nil {
 		return err

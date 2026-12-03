@@ -5050,7 +5050,7 @@ func file_vehicle_commands_proto_rawDescGZIP() []byte {
 
 var file_vehicle_commands_proto_enumTypes = make([]protoimpl.EnumInfo, 15)
 var file_vehicle_commands_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
-var file_vehicle_commands_proto_goTypes = []interface{}{
+var file_vehicle_commands_proto_goTypes = []any{
 	(Door)(0),                       // 0: proto.Door
 	(ZEVPreconditioningType)(0),     // 1: proto.ZEVPreconditioningType
 	(TimeProfileDay)(0),             // 2: proto.TimeProfileDay
@@ -5226,7 +5226,7 @@ func file_vehicle_commands_proto_init() {
 		return
 	}
 	if !protoimpl.UnsafeEnabled {
-		file_vehicle_commands_proto_msgTypes[0].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[0].Exporter = func(v any, i int) any {
 			switch v := v.(*AcknowledgeCommandRequest); i {
 			case 0:
 				return &v.state
@@ -5238,7 +5238,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[1].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[1].Exporter = func(v any, i int) any {
 			switch v := v.(*CommandRequest); i {
 			case 0:
 				return &v.state
@@ -5250,7 +5250,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[2].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[2].Exporter = func(v any, i int) any {
 			switch v := v.(*DeactivateVehicleKeys); i {
 			case 0:
 				return &v.state
@@ -5262,7 +5262,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[3].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[3].Exporter = func(v any, i int) any {
 			switch v := v.(*ActivateVehicleKeys); i {
 			case 0:
 				return &v.state
@@ -5274,7 +5274,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[4].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[4].Exporter = func(v any, i int) any {
 			switch v := v.(*AuxheatStart); i {
 			case 0:
 				return &v.state
@@ -5286,7 +5286,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[5].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[5].Exporter = func(v any, i int) any {
 			switch v := v.(*AuxheatStop); i {
 			case 0:
 				return &v.state
@@ -5298,7 +5298,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[6].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[6].Exporter = func(v any, i int) any {
 			switch v := v.(*AuxheatConfigure); i {
 			case 0:
 				return &v.state
@@ -5310,7 +5310,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[7].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[7].Exporter = func(v any, i int) any {
 			switch v := v.(*DoorsLock); i {
 			case 0:
 				return &v.state
@@ -5322,7 +5322,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[8].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[8].Exporter = func(v any, i int) any {
 			switch v := v.(*DoorsUnlock); i {
 			case 0:
 				return &v.state
@@ -5334,7 +5334,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[9].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[9].Exporter = func(v any, i int) any {
 			switch v := v.(*EngineStart); i {
 			case 0:
 				return &v.state
@@ -5346,7 +5346,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[10].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[10].Exporter = func(v any, i int) any {
 			switch v := v.(*EngineStop); i {
 			case 0:
 				return &v.state
@@ -5358,7 +5358,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[11].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[11].Exporter = func(v any, i int) any {
 			switch v := v.(*SunroofOpen); i {
 			case 0:
 				return &v.state
@@ -5370,7 +5370,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[12].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[12].Exporter = func(v any, i int) any {
 			switch v := v.(*SunroofClose); i {
 			case 0:
 				return &v.state
@@ -5382,7 +5382,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[13].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[13].Exporter = func(v any, i int) any {
 			switch v := v.(*SunroofLift); i {
 			case 0:
 				return &v.state
@@ -5394,7 +5394,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[14].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[14].Exporter = func(v any, i int) any {
 			switch v := v.(*SunroofMove); i {
 			case 0:
 				return &v.state
@@ -5406,7 +5406,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[15].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[15].Exporter = func(v any, i int) any {
 			switch v := v.(*WindowsOpen); i {
 			case 0:
 				return &v.state
@@ -5418,7 +5418,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[16].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[16].Exporter = func(v any, i int) any {
 			switch v := v.(*WindowsClose); i {
 			case 0:
 				return &v.state
@@ -5430,7 +5430,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[17].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[17].Exporter = func(v any, i int) any {
 			switch v := v.(*WindowsVentilate); i {
 			case 0:
 				return &v.state
@@ -5442,7 +5442,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[18].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[18].Exporter = func(v any, i int) any {
 			switch v := v.(*WindowsMove); i {
 			case 0:
 				return &v.state
@@ -5454,7 +5454,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[19].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[19].Exporter = func(v any, i int) any {
 			switch v := v.(*SpeedalertStart); i {
 			case 0:
 				return &v.state
@@ -5466,7 +5466,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[20].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[20].Exporter = func(v any, i int) any {
 			switch v := v.(*SpeedalertStop); i {
 			case 0:
 				return &v.state
@@ -5478,7 +5478,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[21].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[21].Exporter = func(v any, i int) any {
 			switch v := v.(*ZEVPreconditioningStart); i {
 			case 0:
 				return &v.state
@@ -5490,7 +5490,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[22].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[22].Exporter = func(v any, i int) any {
 			switch v := v.(*ZEVPreconditioningStop); i {
 			case 0:
 				return &v.state
@@ -5502,7 +5502,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[23].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[23].Exporter = func(v any, i int) any {
 			switch v := v.(*ZEVPreconditioningConfigure); i {
 			case 0:
 				return &v.state
@@ -5514,7 +5514,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[24].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[24].Exporter = func(v any, i int) any {
 			switch v := v.(*ZEVPreconditioningConfigureSeats); i {
 			case 0:
 				return &v.state
@@ -5526,7 +5526,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[25].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[25].Exporter = func(v any, i int) any {
 			switch v := v.(*BatteryChargeProgramConfigure); i {
 			case 0:
 				return &v.state
@@ -5538,7 +5538,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[26].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[26].Exporter = func(v any, i int) any {
 			switch v := v.(*BatteryMaxSocConfigure); i {
 			case 0:
 				return &v.state
@@ -5550,7 +5550,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[27].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[27].Exporter = func(v any, i int) any {
 			switch v := v.(*ChargeProgramConfigure); i {
 			case 0:
 				return &v.state
@@ -5562,7 +5562,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[28].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[28].Exporter = func(v any, i int) any {
 			switch v := v.(*ChargeControlConfigure); i {
 			case 0:
 				return &v.state
@@ -5574,7 +5574,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[29].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[29].Exporter = func(v any, i int) any {
 			switch v := v.(*ChargeOptConfigure); i {
 			case 0:
 				return &v.state
@@ -5586,7 +5586,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[30].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[30].Exporter = func(v any, i int) any {
 			switch v := v.(*ChargeOptStart); i {
 			case 0:
 				return &v.state
@@ -5598,7 +5598,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[31].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[31].Exporter = func(v any, i int) any {
 			switch v := v.(*ChargeOptStop); i {
 			case 0:
 				return &v.state
@@ -5610,7 +5610,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[32].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[32].Exporter = func(v any, i int) any {
 			switch v := v.(*TemperatureConfigure); i {
 			case 0:
 				return &v.state
@@ -5622,7 +5622,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[33].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[33].Exporter = func(v any, i int) any {
 			switch v := v.(*WeekProfileConfigure); i {
 			case 0:
 				return &v.state
@@ -5634,7 +5634,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[34].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[34].Exporter = func(v any, i int) any {
 			switch v := v.(*WeekProfileConfigureV2); i {
 			case 0:
 				return &v.state
@@ -5646,7 +5646,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[35].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[35].Exporter = func(v any, i int) any {
 			switch v := v.(*TimeProfile); i {
 			case 0:
 				return &v.state
@@ -5658,7 +5658,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[36].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[36].Exporter = func(v any, i int) any {
 			switch v := v.(*SigPosStart); i {
 			case 0:
 				return &v.state
@@ -5670,7 +5670,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[37].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[37].Exporter = func(v any, i int) any {
 			switch v := v.(*TheftalarmConfirmDamagedetection); i {
 			case 0:
 				return &v.state
@@ -5682,7 +5682,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[38].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[38].Exporter = func(v any, i int) any {
 			switch v := v.(*TheftalarmDeselectDamagedetection); i {
 			case 0:
 				return &v.state
@@ -5694,7 +5694,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[39].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[39].Exporter = func(v any, i int) any {
 			switch v := v.(*TheftalarmDeselectInterior); i {
 			case 0:
 				return &v.state
@@ -5706,7 +5706,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[40].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[40].Exporter = func(v any, i int) any {
 			switch v := v.(*TheftalarmDeselectTow); i {
 			case 0:
 				return &v.state
@@ -5718,7 +5718,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[41].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[41].Exporter = func(v any, i int) any {
 			switch v := v.(*TheftalarmSelectDamagedetection); i {
 			case 0:
 				return &v.state
@@ -5730,7 +5730,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[42].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[42].Exporter = func(v any, i int) any {
 			switch v := v.(*TheftalarmSelectInterior); i {
 			case 0:
 				return &v.state
@@ -5742,7 +5742,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[43].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[43].Exporter = func(v any, i int) any {
 			switch v := v.(*TheftalarmSelectTow); i {
 			case 0:
 				return &v.state
@@ -5754,7 +5754,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[44].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[44].Exporter = func(v any, i int) any {
 			switch v := v.(*TheftalarmStart); i {
 			case 0:
 				return &v.state
@@ -5766,7 +5766,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[45].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[45].Exporter = func(v any, i int) any {
 			switch v := v.(*TheftalarmStop); i {
 			case 0:
 				return &v.state
@@ -5778,7 +5778,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[46].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[46].Exporter = func(v any, i int) any {
 			switch v := v.(*AutomaticValetParkingActivate); i {
 			case 0:
 				return &v.state
@@ -5790,7 +5790,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[47].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[47].Exporter = func(v any, i int) any {
 			switch v := v.(*ChargeFlapUnlock); i {
 			case 0:
 				return &v.state
@@ -5802,7 +5802,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[48].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[48].Exporter = func(v any, i int) any {
 			switch v := v.(*ChargeCouplerUnlock); i {
 			case 0:
 				return &v.state
@@ -5814,7 +5814,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[49].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[49].Exporter = func(v any, i int) any {
 			switch v := v.(*ChargeOptConfigure_Tariff); i {
 			case 0:
 				return &v.state
@@ -5826,7 +5826,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[50].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[50].Exporter = func(v any, i int) any {
 			switch v := v.(*TemperatureConfigure_TemperaturePoint); i {
 			case 0:
 				return &v.state
@@ -5838,7 +5838,7 @@ func file_vehicle_commands_proto_init() {
 				return nil
 			}
 		}
-		file_vehicle_commands_proto_msgTypes[51].Exporter = func(v interface{}, i int) interface{} {
+		file_vehicle_commands_proto_msgTypes[51].Exporter = func(v any, i int) any {
 			switch v := v.(*WeekProfileConfigure_WeeklySetHU); i {
 			case 0:
 				return &v.state
@@ -5851,7 +5851,7 @@ func file_vehicle_commands_proto_init() {
 			}
 		}
 	}
-	file_vehicle_commands_proto_msgTypes[1].OneofWrappers = []interface{}{
+	file_vehicle_commands_proto_msgTypes[1].OneofWrappers = []any{
 		(*CommandRequest_AuxheatStart)(nil),
 		(*CommandRequest_AuxheatStop)(nil),
 		(*CommandRequest_AuxheatConfigure)(nil),
