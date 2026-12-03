@@ -291,6 +291,9 @@ export default defineComponent({
 .chart.inactive .slot.warning .slot-bar {
 	background: var(--bs-gray-medium);
 }
+.chart.inactive .slot.warning .slot-bar {
+	mask-image: repeating-linear-gradient(-45deg, #000 0 2px, transparent 2px 4px);
+}
 .chart.inactive .slot.active .slot-label,
 .chart.inactive .slot.warning .slot-label {
 	color: var(--bs-gray-medium);
