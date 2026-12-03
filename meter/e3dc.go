@@ -49,12 +49,14 @@ func NewE3dcFromConfig(other map[string]any) (api.Meter, error) {
 		Key                string
 		ExternalPower      bool
 		DischargeLimit     uint32
-		MaxGridPower       int64
-		SupportTimeout     time.Duration
+		MaxGridPower       int64         `validate:"gte=0"`
+		MinFeedInPower     int64         `validate:"gte=0"`
+		SupportTimeout     time.Duration `validate:"gte=0"`
 		Timeout            time.Duration
 	}{
 		Timeout:        request.Timeout,
 		MaxGridPower:   200,
+		MinFeedInPower: 300,
 		SupportTimeout: time.Minute,
 	}
 
@@ -83,12 +85,12 @@ func NewE3dcFromConfig(other map[string]any) (api.Meter, error) {
 		ReceiveTimeout:    cc.Timeout,
 	}
 
-	return NewE3dc(cfg, cc.Usage, cc.DischargeLimit, cc.MaxGridPower, cc.SupportTimeout, cc.ExternalPower, cc.batteryCapacity.Decorator(), cc.pvMaxACPower.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits.Decorator())
+	return NewE3dc(cfg, cc.Usage, cc.DischargeLimit, cc.MaxGridPower, cc.MinFeedInPower, cc.SupportTimeout, cc.ExternalPower, cc.batteryCapacity.Decorator(), cc.pvMaxACPower.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits.Decorator())
 }
 
 var e3dcOnce sync.Once
 
-func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32, maxGridPower int64, supportTimeout time.Duration, externalPower bool, capacity func() (float64, error), maxacpower func() float64, batterySocLimits, batteryPowerLimits func() (float64, float64, error)) (api.Meter, error) {
+func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32, maxGridPower, minFeedInPower int64, supportTimeout time.Duration, externalPower bool, capacity func() (float64, error), maxacpower func() float64, batterySocLimits, batteryPowerLimits func() (float64, float64, error)) (api.Meter, error) {
 	e3dcOnce.Do(func() {
 		log := util.NewLogger("e3dc")
 		rscp.Log.SetLevel(logrus.DebugLevel)
@@ -123,7 +125,7 @@ func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32
 		implement.May(m, implement.BatteryCapacity(capacity))
 		implement.Has(m, implement.Battery(m.batterySoc))
 		implement.Has(m, implement.BatteryController(m.getBatteryModes, m.setBatteryMode))
-		if err := m.startControl(batterySocLimits, maxGridPower, supportTimeout); err != nil {
+		if err := m.startControl(batterySocLimits, maxGridPower, minFeedInPower, supportTimeout); err != nil {
 			m.conn.Disconnect()
 			return nil, err
 		}

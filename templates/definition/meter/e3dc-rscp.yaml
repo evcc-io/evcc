@@ -77,13 +77,25 @@ params:
     default: 200
     advanced: true
     usages: ["battery"]
+  - name: minfeedinpower
+    unit: W
+    description:
+      de: Mindesteinspeisung
+      en: Minimum grid export
+    help:
+      de: Einspeiseschwelle als positiven Wert eingeben. Bei anhaltender Einspeisung über dieser Schwelle beginnt im Modus "Entladebegrenzung" nach der Verzögerung das Laden.
+      en: Enter the grid export threshold as a positive value. Sustained grid export above this threshold starts charging after the delay in mode "holdDischarge".
+    type: int
+    default: 300
+    advanced: true
+    usages: ["battery"]
   - name: supporttimeout
     description:
-      de: Verzögerung für Entladeunterstützung
-      en: Discharge support delay
+      de: Verzögerung für Batterieunterstützung
+      en: Battery support delay
     help:
-      de: So lange muss der Netzbezug über der Netzbezugsgrenze liegen, bevor im Modus "Ladebegrenzung" die Batterie entlädt.
-      en: How long grid import must stay above the grid import limit before the battery discharges in mode "holdCharge".
+      de: So lange muss der Netzbezug über der Netzbezugsgrenze oder die Einspeisung über der Einspeiseschwelle liegen, bevor die Batterie im entsprechenden Haltemodus unterstützt.
+      en: How long grid import must stay above the import limit or grid export above the export threshold before the battery provides support in the corresponding hold mode.
     type: duration
     default: 1m
     advanced: true
@@ -103,6 +115,7 @@ render: |
   {{- if eq .usage "battery" }}
   dischargelimit: {{ .dischargelimit }}
   maxgridpower: {{ .maxgridpower }}
+  minfeedinpower: {{ .minfeedinpower }}
   supporttimeout: {{ .supporttimeout }}
   {{- include "battery-params" . }}
   {{- end }}

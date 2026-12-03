@@ -14,7 +14,7 @@ import (
 
 const (
 	e3dcControlInterval        = time.Second
-	e3dcControlRefreshInterval = 8 * time.Second
+	e3dcControlRefreshInterval = 4 * time.Second
 	noEmergency                = uint8(2)
 )
 
@@ -72,6 +72,7 @@ type batteryControl struct {
 	maxCharge      uint32
 	maxDischarge   uint32
 	maxGridPower   int64
+	minFeedInPower int64
 	supportTimeout time.Duration
 
 	lastPowerMode e3dcPowerMode
@@ -79,7 +80,7 @@ type batteryControl struct {
 	lastPowerSent time.Time
 }
 
-func (m *E3dc) startControl(socLimits func() (float64, float64, error), maxGridPower int64, supportTimeout time.Duration) error {
+func (m *E3dc) startControl(socLimits func() (float64, float64, error), maxGridPower, minFeedInPower int64, supportTimeout time.Duration) error {
 	minSoc, maxSoc := 0.0, 100.0
 	if socLimits != nil {
 		var err error
@@ -122,6 +123,7 @@ func (m *E3dc) startControl(socLimits func() (float64, float64, error), maxGridP
 		maxCharge:      maxCharge,
 		maxDischarge:   dischargeLimit,
 		maxGridPower:   maxGridPower,
+		minFeedInPower: minFeedInPower,
 		supportTimeout: supportTimeout,
 		lastPowerMode:  e3dcPowerModeAuto,
 		lastPowerSent:  time.Now(),
@@ -274,12 +276,13 @@ func (m *batteryControl) targetPowerWithStatus(now time.Time, emergencyStatus ui
 
 	switch m.mode {
 	case api.BatteryHoldDischarge:
-		if inputs.batterySoc < m.maxSoc {
-			m.setControlState(controlCharge, now)
-			return e3dcPowerModeSolarCharge, e3dcPowerValue(int64(m.maxCharge)), nil
+		if inputs.batterySoc >= m.maxSoc {
+			m.setControlState(controlIdle, now)
+			m.wantedPower = 0
+			return e3dcPowerModeIdle, 0, nil
 		}
-		m.setControlState(controlIdle, now)
-		return e3dcPowerModeIdle, 0, nil
+		mode, power := m.holdPower(now, inputs)
+		return mode, power, nil
 	case api.BatteryCharge:
 		if inputs.batterySoc < m.maxSoc {
 			m.setControlState(controlCharge, now)
@@ -288,36 +291,47 @@ func (m *batteryControl) targetPowerWithStatus(now time.Time, emergencyStatus ui
 		m.setControlState(controlIdle, now)
 		return e3dcPowerModeIdle, 0, nil
 	case api.BatteryHoldCharge:
-		mode, power := m.holdChargePower(now, inputs)
+		mode, power := m.holdPower(now, inputs)
 		return mode, power, nil
 	default:
 		return 0, 0, errInvalidBatteryMode(m.mode)
 	}
 }
 
-func (m *batteryControl) holdChargePower(now time.Time, inputs e3dcControlInputs) (e3dcPowerMode, int32) {
+func (m *batteryControl) holdPower(now time.Time, inputs e3dcControlInputs) (e3dcPowerMode, int32) {
+	nextState := controlDischarge
+	maxPower := int64(m.maxDischarge)
+	supportPower := inputs.gridPower
+	threshold := m.maxGridPower
+	if m.mode == api.BatteryHoldDischarge {
+		nextState = controlCharge
+		maxPower = int64(m.maxCharge)
+		supportPower = -inputs.gridPower
+		threshold = m.minFeedInPower
+	}
+
 	switch m.state {
-	case controlDischarge:
-		m.wantedPower = min(m.wantedPower+inputs.gridPower/2, int64(m.maxDischarge))
-		if m.wantedPower <= m.maxGridPower {
+	case nextState:
+		m.wantedPower = min(m.wantedPower+supportPower/2, maxPower)
+		if m.wantedPower <= threshold {
 			m.wantedPower = 0
 			m.setControlState(controlIdle, now)
 		}
 	case controlDelay:
-		if inputs.gridPower+20 < m.maxGridPower {
+		if supportPower+20 < threshold {
 			m.wantedPower = 0
 			m.setControlState(controlIdle, now)
 		} else if now.Sub(m.stateSince) >= m.supportTimeout {
-			if inputs.gridPower > m.maxGridPower {
-				m.wantedPower = min(inputs.gridPower, int64(m.maxDischarge))
-				m.setControlState(controlDischarge, now)
+			if supportPower > threshold {
+				m.wantedPower = min(int64(math.Round(float64(supportPower)*0.75)), maxPower)
+				m.setControlState(nextState, now)
 			} else {
 				m.wantedPower = 0
 				m.setControlState(controlIdle, now)
 			}
 		}
 	default:
-		if inputs.gridPower > m.maxGridPower {
+		if supportPower > threshold {
 			m.wantedPower = 0
 			m.setControlState(controlDelay, now)
 		} else {
@@ -326,7 +340,8 @@ func (m *batteryControl) holdChargePower(now time.Time, inputs e3dcControlInputs
 		}
 	}
 
-	if m.state != controlDischarge {
+	// idle or delay
+	if m.state != nextState {
 		return e3dcPowerModeIdle, 0
 	}
 	power := e3dcPowerValue(m.wantedPower)
@@ -334,6 +349,9 @@ func (m *batteryControl) holdChargePower(now time.Time, inputs e3dcControlInputs
 		m.wantedPower = 0
 		m.setControlState(controlIdle, now)
 		return e3dcPowerModeIdle, 0
+	}
+	if m.state == controlCharge {
+		return e3dcPowerModeSolarCharge, power
 	}
 	return e3dcPowerModeDischarge, power
 }
