@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
-	"github.com/sirupsen/logrus"
 	"github.com/spali/go-rscp/rscp"
 	"github.com/spf13/cast"
 )
@@ -145,7 +144,7 @@ func (m *batteryControl) run() {
 		m.applyPendingMode()
 		if err := m.cycle(time.Now()); err != nil {
 			// Keep the last setpoint on errors; E3/DC returns to automatic control if updates stop.
-			logrus.WithError(err).Error("e3dc control cycle")
+			m.device.log.ERROR.Printf("control cycle: %v", err)
 		}
 
 		if m.mode == api.BatteryNormal && m.lastPowerMode == e3dcPowerModeAuto {
@@ -189,11 +188,8 @@ func (m *batteryControl) cycle(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	logrus.WithFields(logrus.Fields{
-		"emergencyStatusRaw": readings[0].Value,
-		"batterySocRaw":      readings[1].Value,
-		"gridPowerRaw":       readings[2].Value,
-	}).Trace("e3dc control inputs")
+	m.device.log.TRACE.Printf("e3dc control inputs emergencyStatusRaw=%v batterySocRaw=%v gridPowerRaw=%v",
+		readings[0].Value, readings[1].Value, readings[2].Value)
 
 	m.applyPendingMode()
 	if m.mode == api.BatteryNormal {
@@ -218,19 +214,12 @@ func (m *batteryControl) cycle(now time.Time) error {
 		return err
 	}
 
-	fields := logrus.Fields{
-		"batteryMode":     m.mode.String(),
-		"emergencyStatus": status,
-		"controlState":    m.state.String(),
-		"powerMode":       uint8(powerMode),
-		"power":           power,
-		"wantedPower":     m.wantedPower,
-	}
+	inputsLog := ""
 	if status == noEmergency {
-		fields["batterySoc"] = inputs.batterySoc
-		fields["gridPower"] = inputs.gridPower
+		inputsLog = fmt.Sprintf(" batterySoc=%.1f gridPower=%d", inputs.batterySoc, inputs.gridPower)
 	}
-	logrus.WithFields(fields).Trace("e3dc control decision")
+	m.device.log.TRACE.Printf("e3dc control decision batteryMode=%s emergencyStatus=%d controlState=%s powerMode=%d power=%d wantedPower=%d%s",
+		m.mode, status, m.state, powerMode, power, m.wantedPower, inputsLog)
 
 	return m.sendPowerControl(powerMode, power, now)
 }
@@ -394,10 +383,9 @@ func e3dcPowerValue(power int64) int32 {
 
 func (m *batteryControl) setControlState(state e3dcControlState, now time.Time) {
 	if m.state != state {
-		logrus.WithFields(logrus.Fields{
-			"from": m.state.String(),
-			"to":   state.String(),
-		}).Debug("e3dc control state")
+		if m.device != nil && m.device.log != nil {
+			m.device.log.DEBUG.Printf("e3dc control state from=%s to=%s", m.state, state)
+		}
 		m.state = state
 		m.stateSince = now
 	}
@@ -406,18 +394,12 @@ func (m *batteryControl) setControlState(state e3dcControlState, now time.Time) 
 func (m *batteryControl) sendPowerControl(mode e3dcPowerMode, power int32, now time.Time) error {
 	if mode == m.lastPowerMode && power == m.lastPower {
 		if mode == e3dcPowerModeAuto || now.Sub(m.lastPowerSent) < e3dcControlRefreshInterval {
-			logrus.WithFields(logrus.Fields{
-				"mode":  uint8(mode),
-				"power": power,
-			}).Trace("e3dc power control unchanged")
+			m.device.log.TRACE.Printf("e3dc power control unchanged mode=%d power=%d", mode, power)
 			return nil
 		}
 	}
 
-	logrus.WithFields(logrus.Fields{
-		"mode":  uint8(mode),
-		"power": power,
-	}).Trace("e3dc power control request")
+	m.device.log.TRACE.Printf("e3dc power control request mode=%d power=%d", mode, power)
 
 	request := *rscp.NewMessage(rscp.EMS_REQ_SET_POWER, []rscp.Message{
 		*rscp.NewMessage(rscp.EMS_REQ_SET_POWER_MODE, uint8(mode)),
@@ -426,10 +408,7 @@ func (m *batteryControl) sendPowerControl(mode e3dcPowerMode, power int32, now t
 	m.device.mu.Lock()
 	response, err := m.device.retryMessage(request)
 	if err == nil {
-		logrus.WithFields(logrus.Fields{
-			"tag":   response.Tag.String(),
-			"value": response.Value,
-		}).Trace("e3dc power control response")
+		m.device.log.TRACE.Printf("e3dc power control response tag=%s value=%v", response.Tag, response.Value)
 		err = rscpError(*response)
 	}
 	m.device.mu.Unlock()

@@ -19,6 +19,7 @@ import (
 
 type E3dc struct {
 	implement.Caps
+	log            *util.Logger
 	mu             sync.Mutex
 	modeMu         sync.Mutex
 	modeUpdates    chan api.BatteryMode
@@ -90,8 +91,8 @@ func NewE3dcFromConfig(other map[string]any) (api.Meter, error) {
 var e3dcOnce sync.Once
 
 func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32, maxGridPower, minFeedInPower int64, supportTimeout time.Duration, externalPower bool, capacity func() (float64, error), maxacpower func() float64, batterySocLimits, batteryPowerLimits func() (float64, float64, error)) (api.Meter, error) {
+	log := util.NewLogger("e3dc")
 	e3dcOnce.Do(func() {
-		log := util.NewLogger("e3dc")
 		util.RouteLogrus(rscp.Log, log)
 	})
 
@@ -102,6 +103,7 @@ func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32
 
 	m := &E3dc{
 		Caps:           implement.New(),
+		log:            log,
 		usage:          usage,
 		conn:           conn,
 		externalPower:  externalPower,
