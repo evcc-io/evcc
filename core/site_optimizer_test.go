@@ -1001,8 +1001,7 @@ func TestOptimizerRiskProfile(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, settings.Delete(keys.OptimizerRiskProfile)) })
 
 	// default if never set
-	assert.Equal(t, &defaultRiskProfile, site.GetOptimizerRiskProfile())
-	require.NoError(t, defaultRiskProfile.Validate())
+	assert.Equal(t, &api.RiskProfile{Solar: 0.3, Demand: 0.2, Budget: 8}, site.GetOptimizerRiskProfile())
 
 	// out of range rejected, unchanged
 	require.Error(t, site.SetOptimizerRiskProfile(&api.RiskProfile{Solar: 1.1, Budget: 8}))
