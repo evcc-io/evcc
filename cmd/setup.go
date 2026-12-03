@@ -645,6 +645,11 @@ func configureEnvironment(cmd *cobra.Command, conf *globalconfig.All) error {
 	// setup persistence
 	err := wrapErrorWithClass(ClassDatabase, configureDatabase(conf.Database))
 
+	// the time zone is a setting, it needs the database
+	if err == nil {
+		configureTimezone()
+	}
+
 	// configure network
 	if err == nil {
 		err = networkSettings(&conf.Network)
@@ -750,13 +755,6 @@ func configureDatabase(conf globalconfig.DB) error {
 	}
 
 	if err := db.NewInstance(conf.Type, conf.Dsn); err != nil {
-		return err
-	}
-
-	configureTimezone()
-
-	// days are local, a rollup of another time zone must not be read
-	if err := metrics.LoadDaily(); err != nil {
 		return err
 	}
 

@@ -202,6 +202,11 @@ func runRoot(cmd *cobra.Command, args []string) {
 		err = configureEnvironment(cmd, &conf)
 	}
 
+	// reset the energy rollup after a time zone change
+	if err == nil {
+		err = wrapErrorWithClass(ClassDatabase, metrics.LoadDaily())
+	}
+
 	// configure plugin external url
 	if err == nil {
 		// network configuration complete, start dependent services like HomeAssistant discovery
