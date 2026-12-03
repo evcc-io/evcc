@@ -57,9 +57,13 @@ components:
           type: string
           example: linux/amd64
         timezone:
-          description: Server time zone abbreviation and UTC offset.
+          description: Time zone as IANA name. Empty if the system time zone has no known name.
           type: string
-          example: CEST +02:00
+          example: Europe/Berlin
+        timezoneConfigured:
+          description: Time zone set in the site settings as IANA name, applies after a restart. Empty if the system time zone is used.
+          type: string
+          example: Europe/Berlin
         battery:
           $ref: "#/components/schemas/Battery"
           description: Aggregated home battery state.
@@ -686,13 +690,8 @@ components:
           items:
             $ref: "#/components/schemas/ForecastSlot"
         solar:
-          description: Solar production forecast. Expected power over time.
-          type: array
-          items:
-            $ref: "#/components/schemas/TimeseriesEntry"
-        solarDetails:
           $ref: "#/components/schemas/SolarDetails"
-          description: Solar production forecast per day.
+          description: Solar production forecast.
         planner:
           description: Charging cost forecast used by the plan optimizer per time slot.
           type: array
@@ -1783,10 +1782,7 @@ components:
           items:
             type: number
         time:
-          description: Target time in HH:MM format.
-          type: string
-        tz:
-          description: Time zone of the target time, like Europe/Berlin.
+          description: Target time in HH:MM format, in the time zone of the `timezone` state.
           type: string
         soc:
           description: SoC goal in %.
@@ -1797,7 +1793,6 @@ components:
       required:
         - weekdays
         - time
-        - tz
         - soc
         - active
     RiskProfile:
@@ -1842,7 +1837,7 @@ components:
         - priceforecast
         - pricestatic
     SolarDetails:
-      description: Solar production forecast per day.
+      description: Solar production forecast.
       type: object
       properties:
         scale:
@@ -1850,13 +1845,18 @@ components:
           type: number
         today:
           $ref: "#/components/schemas/EnergyByDay"
-          description: Remaining expected production today.
+          description: Expected production today.
         tomorrow:
           $ref: "#/components/schemas/EnergyByDay"
           description: Expected production tomorrow.
         dayAfterTomorrow:
           $ref: "#/components/schemas/EnergyByDay"
           description: Expected production the day after tomorrow.
+        timeseries:
+          description: Expected production power over time.
+          type: array
+          items:
+            $ref: "#/components/schemas/TimeseriesEntry"
     Sponsor:
       description: Sponsorship status.
       type: object

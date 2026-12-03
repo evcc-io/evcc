@@ -153,7 +153,6 @@ export default defineComponent({
 		number: Number,
 		weekdays: { type: Array as PropType<number[]>, default: () => [] },
 		time: String,
-		tz: String,
 		soc: Number,
 		showHeader: Boolean,
 		active: Boolean,
@@ -230,7 +229,6 @@ export default defineComponent({
 				weekdays: this.selectedWeekdays,
 				time: this.selectedTime,
 				soc: this.selectedSoc,
-				tz: this.tz,
 				active: this.selectedActive,
 			};
 
