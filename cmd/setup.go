@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -739,13 +738,6 @@ func configureTimezone() {
 	// once and as early as the setting is known, later code only sees this time zone
 	time.Local = loc
 	log.INFO.Println("using time zone:", name)
-
-	// for processes started by script plugins. Windows reads another format from TZ
-	if runtime.GOOS != "windows" {
-		if err := os.Setenv("TZ", name); err != nil {
-			log.ERROR.Println("time zone:", err)
-		}
-	}
 }
 
 // configureDatabase configures session database
