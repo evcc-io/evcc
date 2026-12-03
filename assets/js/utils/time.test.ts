@@ -1,18 +1,21 @@
 import { describe, expect, test, afterEach } from "vite-plus/test";
 import {
   addDays,
+  browserTimeZone,
   dayKey,
   daysInMonth,
   fromParts,
   fromKeys,
   plainDate,
   plainDateOf,
+  sameClock,
   setTimeZone,
   startOfDay,
   startOfHour,
   startOfSlot,
   timeKey,
   timeZone,
+  utcOffset,
   dateParts,
 } from "./time";
 
@@ -74,6 +77,25 @@ describe("zones", () => {
     expect(timeZone()).toBe("Europe/Berlin");
     setTimeZone("");
     expect(timeZone()).toBeUndefined();
+    expect(browserTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
+  test("utc offset", () => {
+    const winter = new Date("2026-01-15T12:00:00Z");
+    expect(utcOffset("Europe/Berlin", winter)).toBe("+01:00");
+    expect(utcOffset("Asia/Kathmandu", winter)).toBe("+05:45");
+    expect(utcOffset("America/St_Johns", winter)).toBe("-03:30");
+    expect(utcOffset("UTC", winter)).toBe("+00:00");
+    expect(utcOffset("Not/AZone", winter)).toBe("");
+  });
+
+  test("same clock", () => {
+    expect(sameClock("Europe/Berlin", "Europe/Amsterdam")).toBe(true);
+    // same offset in winter only
+    expect(sameClock("Europe/Berlin", "Africa/Lagos")).toBe(false);
+    // same offset in summer only
+    expect(sameClock("America/Los_Angeles", "America/Phoenix")).toBe(false);
+    expect(sameClock("Europe/Berlin", "Europe/London")).toBe(false);
   });
 });
 

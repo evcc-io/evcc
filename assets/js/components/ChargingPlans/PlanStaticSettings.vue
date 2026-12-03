@@ -313,6 +313,15 @@ export default defineComponent({
 					name: `${this.fmtDayMonthShort(date)} (${dayName})`,
 				});
 			}
+			// keep a plan date beyond the regular range selectable
+			if (this.selectedDay && !options.some((o) => o.value === this.selectedDay)) {
+				const date = fromKeys(this.selectedDay, "00:00");
+				options.push({
+					value: this.selectedDay,
+					name: `${this.fmtDayMonthShort(date)} (${this.weekdayShort(date)})`,
+				});
+				options.sort((a, b) => a.value.localeCompare(b.value));
+			}
 			return options;
 		},
 		update() {

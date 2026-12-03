@@ -480,6 +480,7 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 			"site":                 {"GET", "/site", siteHandler(site)},
 			"updatesite":           {"PUT", "/site", updateSiteHandler(site)},
 			"updatecountry":        {"PUT", "/country", updateCountryHandler(site)},
+			"updatetimezone":       {"PUT", "/timezone", updateTimezoneHandler(pub)},
 			"updategridconnection": {"PUT", "/gridconnection", updateGridConnectionHandler(site)},
 		} {
 			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)

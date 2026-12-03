@@ -202,6 +202,11 @@ func runRoot(cmd *cobra.Command, args []string) {
 		err = configureEnvironment(cmd, &conf)
 	}
 
+	// reset the energy rollup after a time zone change
+	if err == nil {
+		err = wrapErrorWithClass(ClassDatabase, metrics.LoadDaily())
+	}
+
 	// configure plugin external url
 	if err == nil {
 		// network configuration complete, start dependent services like HomeAssistant discovery
@@ -275,6 +280,9 @@ func runRoot(cmd *cobra.Command, args []string) {
 	remoteAccess := remote.New(util.Getenv("EVCC_REMOTE_ACCESS", "api.evcc.cloud"), httpd.Router(), valueChan)
 
 	// signal ui listening
+	// time zone first, the ui needs it before it renders any time
+	valueChan <- util.Param{Key: keys.Timezone, Val: util.Timezone()}
+	valueChan <- util.Param{Key: keys.TimezoneConfigured, Val: configuredTimezone()}
 	valueChan <- util.Param{Key: keys.StartupCompleted, Val: false}
 	valueChan <- util.Param{Key: keys.ApiReady, Val: false}
 
@@ -487,7 +495,9 @@ func runRoot(cmd *cobra.Command, args []string) {
 	valueChan <- util.Param{Key: keys.Config, Val: viper.ConfigFileUsed()}
 	valueChan <- util.Param{Key: keys.Database, Val: db.FilePath()}
 	valueChan <- util.Param{Key: keys.System, Val: util.System()}
-	valueChan <- util.Param{Key: keys.Timezone, Val: time.Now().Format("MST -07:00")}
+	// mqtt and influx subscribed after the time zone was published above and get no replay
+	valueChan <- util.Param{Key: keys.Timezone, Val: util.Timezone()}
+	valueChan <- util.Param{Key: keys.TimezoneConfigured, Val: configuredTimezone()}
 	valueChan <- util.Param{Key: keys.Experimental, Val: isExperimental()}
 	valueChan <- util.Param{Key: keys.Optimizer, Val: isOptimizer()}
 	valueChan <- util.Param{Key: keys.OptimizerAutomatic, Val: core.OptimizerAutomatic()}

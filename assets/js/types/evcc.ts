@@ -219,10 +219,15 @@ export interface State {
    */
   system?: string;
   /**
-   * Server time zone abbreviation and UTC offset.
-   * @example "CEST +02:00"
+   * Time zone as IANA name. Empty if the system time zone has no known name.
+   * @example "Europe/Berlin"
    */
   timezone?: string;
+  /**
+   * Time zone set in the site settings as IANA name, applies after a restart. Empty if the system time zone is used.
+   * @example "Europe/Berlin"
+   */
+  timezoneConfigured?: string;
   /** Aggregated home battery state. */
   battery?: Battery;
   /** Current operation mode of the home battery. */
@@ -1327,10 +1332,8 @@ export interface BatteryMeter extends Meter {
 export interface RepeatingPlan {
   /** Weekdays the plan is active. 0 is Sunday, 6 is Saturday. */
   weekdays: number[];
-  /** Target time in HH:MM format. */
+  /** Target time in HH:MM format, in the time zone of the `timezone` state. */
   time: string;
-  /** Time zone of the target time, like Europe/Berlin. */
-  tz: string;
   /** SoC goal in %. */
   soc: number;
   /** Plan is active. */
@@ -1468,16 +1471,18 @@ export interface EnergyByDay {
   complete: boolean;
 }
 
-/** Solar production forecast per day. */
+/** Solar production forecast. */
 export interface SolarDetails {
   /** Correction factor applied to the forecast based on past production. */
   scale?: number;
-  /** Remaining expected production today. */
+  /** Expected production today. */
   today?: EnergyByDay;
   /** Expected production tomorrow. */
   tomorrow?: EnergyByDay;
   /** Expected production the day after tomorrow. */
   dayAfterTomorrow?: EnergyByDay;
+  /** Expected production power over time. */
+  timeseries?: TimeseriesEntry[];
 }
 
 /** Price, CO₂ and solar production forecasts. */
@@ -1486,10 +1491,8 @@ export interface Forecast {
   grid?: ForecastSlot[];
   /** CO₂ emission forecast in g/kWh per time slot. */
   co2?: ForecastSlot[];
-  /** Solar production forecast. Expected power over time. */
-  solar?: TimeseriesEntry[];
-  /** Solar production forecast per day. */
-  solarDetails?: SolarDetails;
+  /** Solar production forecast. */
+  solar?: SolarDetails;
   /** Charging cost forecast used by the plan optimizer per time slot. */
   planner?: ForecastSlot[];
   /** Grid export price forecast. Price per kWh in the configured currency per time slot. */
@@ -1513,7 +1516,7 @@ export interface UiForecastSlot {
   estimate?: boolean;
 }
 
-export interface UiSolarDetails extends SolarDetails {
+export interface UiSolarDetails extends Omit<SolarDetails, "timeseries"> {
   timeseries?: UiTimeseriesEntry[];
 }
 

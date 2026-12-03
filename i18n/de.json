@@ -1049,6 +1049,15 @@
         "description": "Wird in der Hauptansicht und im Browser-Tab angezeigt.",
         "label": "Titel"
       },
+      "timezone": {
+        "description": "Alle Zeiten werden in dieser Zeitzone angezeigt und geplant, auf jedem Gerät.",
+        "invalid": "Unbekannte Zeitzone.",
+        "label": "Zeitzone",
+        "notice": "Zeitzone nicht gesetzt",
+        "system": "Zeitzone des Systems ({timezone})",
+        "systemUnknown": "Zeitzone des Systems",
+        "warning": "Noch nicht gesetzt. Wähle die Zeitzone deines Standorts und speichere."
+      },
       "title": "Standort"
     },
     "sponsor": {

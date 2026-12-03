@@ -39,6 +39,8 @@
 						class="box-pull-out"
 						:experimental="experimental"
 						:sponsor-error="hasClassError('sponsorship')"
+						:timezone="timezone"
+						:timezone-configured="timezoneConfigured"
 						@site-changed="siteChanged"
 					/>
 				</ConfigSection>
@@ -1108,6 +1110,12 @@ export default defineComponent({
 		},
 		voltage() {
 			return store.state?.voltage;
+		},
+		timezone() {
+			return store.state?.timezone;
+		},
+		timezoneConfigured() {
+			return store.state?.timezoneConfigured;
 		},
 		gridConnection() {
 			return store.state?.gridConnection;

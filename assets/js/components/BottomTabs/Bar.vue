@@ -42,6 +42,7 @@
 				:installed="installed"
 				:available-version="availableVersion"
 				:custom-brand="customBrand"
+				:timezone-missing="timezoneMissing"
 			/>
 		</div>
 	</nav>
@@ -87,6 +88,7 @@ export default defineComponent({
 		offline: Boolean,
 		startupCompleted: Boolean,
 		wizardPending: Boolean,
+		timezoneMissing: Boolean,
 		optimizer: Boolean,
 		installed: String,
 		availableVersion: String,
