@@ -189,6 +189,12 @@ func (m *batteryControl) cycle(now time.Time) error {
 	if err != nil {
 		return err
 	}
+	logrus.WithFields(logrus.Fields{
+		"emergencyStatusRaw": readings[0].Value,
+		"batterySocRaw":      readings[1].Value,
+		"gridPowerRaw":       readings[2].Value,
+	}).Trace("e3dc control inputs")
+
 	m.applyPendingMode()
 	if m.mode == api.BatteryNormal {
 		return m.sendPowerControl(e3dcPowerModeAuto, 0, now)
@@ -211,6 +217,21 @@ func (m *batteryControl) cycle(now time.Time) error {
 	if err != nil {
 		return err
 	}
+
+	fields := logrus.Fields{
+		"batteryMode":     m.mode.String(),
+		"emergencyStatus": status,
+		"controlState":    m.state.String(),
+		"powerMode":       uint8(powerMode),
+		"power":           power,
+		"wantedPower":     m.wantedPower,
+	}
+	if status == noEmergency {
+		fields["batterySoc"] = inputs.batterySoc
+		fields["gridPower"] = inputs.gridPower
+	}
+	logrus.WithFields(fields).Trace("e3dc control decision")
+
 	return m.sendPowerControl(powerMode, power, now)
 }
 
@@ -385,9 +406,18 @@ func (m *batteryControl) setControlState(state e3dcControlState, now time.Time) 
 func (m *batteryControl) sendPowerControl(mode e3dcPowerMode, power int32, now time.Time) error {
 	if mode == m.lastPowerMode && power == m.lastPower {
 		if mode == e3dcPowerModeAuto || now.Sub(m.lastPowerSent) < e3dcControlRefreshInterval {
+			logrus.WithFields(logrus.Fields{
+				"mode":  uint8(mode),
+				"power": power,
+			}).Trace("e3dc power control unchanged")
 			return nil
 		}
 	}
+
+	logrus.WithFields(logrus.Fields{
+		"mode":  uint8(mode),
+		"power": power,
+	}).Trace("e3dc power control request")
 
 	request := *rscp.NewMessage(rscp.EMS_REQ_SET_POWER, []rscp.Message{
 		*rscp.NewMessage(rscp.EMS_REQ_SET_POWER_MODE, uint8(mode)),
@@ -396,6 +426,10 @@ func (m *batteryControl) sendPowerControl(mode e3dcPowerMode, power int32, now t
 	m.device.mu.Lock()
 	response, err := m.device.retryMessage(request)
 	if err == nil {
+		logrus.WithFields(logrus.Fields{
+			"tag":   response.Tag.String(),
+			"value": response.Value,
+		}).Trace("e3dc power control response")
 		err = rscpError(*response)
 	}
 	m.device.mu.Unlock()
