@@ -79,7 +79,7 @@ type batteryControl struct {
 	lastPowerSent time.Time
 }
 
-func (m *E3dc) startControl(socLimits func() (float64, float64, error), maxGridPower, minFeedInPower int64, supportTimeout time.Duration) error {
+func (m *E3dc) startControl(socLimits, batteryPowerLimits func() (float64, float64, error), maxGridPower, minFeedInPower int64, supportTimeout time.Duration) error {
 	minSoc, maxSoc := 0.0, 100.0
 	if socLimits != nil {
 		var err error
@@ -99,12 +99,13 @@ func (m *E3dc) startControl(socLimits func() (float64, float64, error), maxGridP
 
 	m.mu.Lock()
 	reserveSoc, err := m.controlSettings()
-	maxCharge, maxDischarge := m.maxCharge, m.maxDischarge
-	dischargeLimit := maxDischarge
-	if m.dischargeLimit > 0 {
-		dischargeLimit = min(dischargeLimit, m.dischargeLimit)
-	}
+	systemMaxCharge, systemMaxDischarge := m.maxCharge, m.maxDischarge
 	m.mu.Unlock()
+	if err != nil {
+		return err
+	}
+
+	effectiveMaxCharge, effectiveMaxDischarge, err := effectiveBatteryPowerLimits(systemMaxCharge, systemMaxDischarge, batteryPowerLimits, m.dischargeLimit)
 	if err != nil {
 		return err
 	}
@@ -119,8 +120,8 @@ func (m *E3dc) startControl(socLimits func() (float64, float64, error), maxGridP
 		mode:           api.BatteryNormal,
 		minSoc:         minSoc,
 		maxSoc:         maxSoc,
-		maxCharge:      maxCharge,
-		maxDischarge:   dischargeLimit,
+		maxCharge:      effectiveMaxCharge,
+		maxDischarge:   effectiveMaxDischarge,
 		maxGridPower:   maxGridPower,
 		minFeedInPower: minFeedInPower,
 		supportTimeout: supportTimeout,
@@ -129,6 +130,38 @@ func (m *E3dc) startControl(socLimits func() (float64, float64, error), maxGridP
 	}
 	go control.run()
 	return nil
+}
+
+func effectiveBatteryPowerLimits(systemMaxCharge, systemMaxDischarge uint32, templateLimits func() (float64, float64, error), dischargeLimit uint32) (uint32, uint32, error) {
+	effectiveMaxCharge, effectiveMaxDischarge := systemMaxCharge, systemMaxDischarge
+	if templateLimits != nil {
+		templateMaxCharge, templateMaxDischarge, err := templateLimits()
+		if err != nil {
+			return 0, 0, fmt.Errorf("get configured battery power limits: %w", err)
+		}
+		effectiveMaxCharge, err = effectivePowerLimit(effectiveMaxCharge, templateMaxCharge)
+		if err != nil {
+			return 0, 0, fmt.Errorf("invalid template maximum charge power: %w", err)
+		}
+		effectiveMaxDischarge, err = effectivePowerLimit(effectiveMaxDischarge, templateMaxDischarge)
+		if err != nil {
+			return 0, 0, fmt.Errorf("invalid template maximum discharge power: %w", err)
+		}
+	}
+	if dischargeLimit > 0 {
+		effectiveMaxDischarge = min(effectiveMaxDischarge, dischargeLimit)
+	}
+	return effectiveMaxCharge, effectiveMaxDischarge, nil
+}
+
+func effectivePowerLimit(systemLimit uint32, templateLimit float64) (uint32, error) {
+	if math.IsNaN(templateLimit) || math.IsInf(templateLimit, 0) || templateLimit < 0 {
+		return 0, fmt.Errorf("must be a finite non-negative value, got %v", templateLimit)
+	}
+	if templateLimit == 0 || templateLimit >= float64(systemLimit) {
+		return systemLimit, nil
+	}
+	return uint32(templateLimit), nil
 }
 
 func (m *batteryControl) run() {
