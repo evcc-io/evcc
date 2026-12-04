@@ -191,13 +191,24 @@ render: |
               type: writemultiple
               encoding: uint32
     default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-        type: writemultiple
-        encoding: uint32
-      scale: {{ divf .maxacpower 100 }} # % to W
+      source: sequence
+      set:
+        - source: const
+          value: 1 # Remote Communication
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 60301 # Energy Storage Communication Control Mode
+              type: writemultiple
+              decode: uint16
+        - source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+            type: writemultiple
+            encoding: uint32
+          scale: {{ divf .maxacpower 100 }} # % to W
   curtailed: # the power limit is expressed as percent of nominal AC power
     source: go
     in:
@@ -301,12 +312,23 @@ render: |
           source: sequence
           set:
             - source: const
-              value: 2
+              value: 2 # Exit forced charging/discharging (normal mode)
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
                 register:
-                  address: 60310 # Energy Storage Forced Charging/Discharging (0 = Forced charging, 1 = Forced discharging, 2 = Exit forced charging/discharging, 99 = Pause)
+                  address: 60310 # Energy Storage Forced Charging/Discharging
+                  type: writemultiple
+                  decode: uint16
+            - source: sleep
+              duration: 1s
+            - source: const
+              value: 1 # Remote Communication
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60301 # Energy Storage Communication Control Mode
                   type: writemultiple
                   decode: uint16
             {{- if eq .firmware ">=01.01.00.28.15" }}
@@ -334,12 +356,30 @@ render: |
           source: sequence
           set:
             - source: const
-              value: {{ if eq .firmware "<01.01.00.28.15" }}99{{ else }}2{{ end }}
+              value: 1 # Remote Communication
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
                 register:
-                  address: 60310 # Energy Storage Forced Charging/Discharging (0 = Forced charging, 1 = Forced discharging, 2 = Exit forced charging/discharging, 99 = Pause)
+                  address: 60301 # Energy Storage Communication Control Mode
+                  type: writemultiple
+                  decode: uint16
+            - source: const
+              value: 0
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60312 # Energy Storage Forced Charging/Discharging Target SOC (%)
+                  type: writemultiple
+                  decode: uint16
+            - source: const
+              value: {{ if eq .firmware "<01.01.00.28.15" }}99 # Pause{{ else }}4 # Self-consumption{{ end }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60310 # Energy Storage Forced Charging/Discharging
                   type: writemultiple
                   decode: uint16
             {{- if eq .firmware ">=01.01.00.28.15" }}
@@ -367,6 +407,15 @@ render: |
           source: sequence
           set:
             - source: const
+              value: 1 # Remote Communication
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60301 # Energy Storage Communication Control Mode
+                  type: writemultiple
+                  decode: uint16
+            - source: const
               value: {{ .maxsoc }}
               set:
                 source: modbus
@@ -376,21 +425,21 @@ render: |
                   type: writemultiple
                   decode: uint16
             - source: const
-              value: 0
+              value: 0 # Target SOC
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
                 register:
-                  address: 60311 # Energy Storage Forced Charging/Discharging Mode (0 = Target SOC, 1 = Charging/discharging duration)
+                  address: 60311 # Energy Storage Forced Charging/Discharging Mode
                   type: writemultiple
                   decode: uint16
             - source: const
-              value: 0
+              value: 0 # Forced charging
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
                 register:
-                  address: 60310 # Energy Storage Forced Charging/Discharging (0 = Forced charging, 1 = Forced discharging, 2 = Exit forced charging/discharging, 99 = Pause)
+                  address: 60310 # Energy Storage Forced Charging/Discharging
                   type: writemultiple
                   decode: uint16
             {{- if eq .firmware ">=01.01.00.28.15" }}
@@ -418,12 +467,30 @@ render: |
           source: sequence
           set:
             - source: const
-              value: {{ if eq .firmware "<01.01.00.28.15" }}99{{ else }}2{{ end }}
+              value: 1 # Remote Communication
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
                 register:
-                  address: 60310 # Energy Storage Forced Charging/Discharging (0 = Forced charging, 1 = Forced discharging, 2 = Exit forced charging/discharging, 99 = Pause)
+                  address: 60301 # Energy Storage Communication Control Mode
+                  type: writemultiple
+                  decode: uint16
+            - source: const
+              value: 0
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60312 # Energy Storage Forced Charging/Discharging Target SOC (%)
+                  type: writemultiple
+                  decode: uint16
+            - source: const
+              value: {{ if eq .firmware "<01.01.00.28.15" }}99 # Pause{{ else }}4 # Self-consumption{{ end }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60310 # Energy Storage Forced Charging/Discharging
                   type: writemultiple
                   decode: uint16
             {{- if eq .firmware ">=01.01.00.28.15" }}
@@ -451,6 +518,15 @@ render: |
           source: sequence
           set:
             - source: const
+              value: 1 # Remote Communication
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60301 # Energy Storage Communication Control Mode
+                  type: writemultiple
+                  decode: uint16
+            - source: const
               value: {{ .minsoc }}
               set:
                 source: modbus
@@ -460,21 +536,21 @@ render: |
                   type: writemultiple
                   decode: uint16
             - source: const
-              value: 0
+              value: 0 # Target SOC
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
                 register:
-                  address: 60311 # Energy Storage Forced Charging/Discharging Mode (0 = Target SOC, 1 = Charging/discharging duration)
+                  address: 60311 # Energy Storage Forced Charging/Discharging Mode
                   type: writemultiple
                   decode: uint16
             - source: const
-              value: 1
+              value: 1 # Forced discharging
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
                 register:
-                  address: 60310 # Energy Storage Forced Charging/Discharging (0 = Forced charging, 1 = Forced discharging, 2 = Exit forced charging/discharging, 99 = Pause)
+                  address: 60310 # Energy Storage Forced Charging/Discharging
                   type: writemultiple
                   decode: uint16
             {{- if eq .firmware ">=01.01.00.28.15" }}
@@ -504,15 +580,26 @@ render: |
       source: convert
       convert: bool2int
       set:
-        source: const
-        value: 0 # Set grid import limit to 0W
+        source: sequence
         set:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 60326 # Grid Maximum Import Power (kW * 1000)
-            type: writemultiple
-            encoding: uint32
+          - source: const
+            value: 1 # Remote Communication
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 60301 # Energy Storage Communication Control Mode
+                type: writemultiple
+                decode: uint16
+          - source: const
+            value: 0 # Set grid import limit to 0W
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 60326 # Grid Maximum Import Power (kW * 1000)
+                type: writemultiple
+                encoding: uint32
     else:
       source: convert
       convert: bool2int
