@@ -12,10 +12,12 @@ import (
 
 // Merged combines a primary tariff with a secondary (forecast) tariff.
 // Primary rates are used where available, secondary fills gaps after primary ends.
+// With from set, primary applies until then and secondary afterwards (supplier change).
 type Merged struct {
 	log       *util.Logger
 	primary   api.Tariff
 	secondary api.Tariff
+	from      time.Time
 }
 
 func init() {
@@ -25,9 +27,15 @@ func init() {
 func NewMergedFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		Primary, Secondary Typed
+		From               string
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
+		return nil, err
+	}
+
+	from, err := parseSwitchTime(cc.From)
+	if err != nil {
 		return nil, err
 	}
 
@@ -49,6 +57,25 @@ func NewMergedFromConfig(ctx context.Context, other map[string]any) (api.Tariff,
 		log:       util.NewLogger("merged"),
 		primary:   primary,
 		secondary: secondary,
+		from:      from,
+	}
+
+	return t, nil
+}
+
+// parseSwitchTime parses an RFC3339 timestamp or a local date
+func parseSwitchTime(s string) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
+	}
+
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t, nil
+	}
+
+	t, err := time.ParseInLocation(time.DateOnly, s, time.Local)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("invalid from: %s, expected date (2006-01-02) or RFC3339 timestamp", s)
 	}
 
 	return t, nil
@@ -64,6 +91,10 @@ func compatibleTariffTypes(a, b api.TariffType) bool {
 
 // Rates implements the api.Tariff interface
 func (t *Merged) Rates() (api.Rates, error) {
+	if !t.from.IsZero() {
+		return t.switchedRates()
+	}
+
 	result, err := t.primary.Rates()
 	if err != nil {
 		t.log.DEBUG.Printf("primary tariff failed, falling back to secondary: %v", err)
@@ -93,7 +124,48 @@ func (t *Merged) Rates() (api.Rates, error) {
 	return result, nil
 }
 
+// switchedRates returns primary rates before and secondary rates from the switch time
+func (t *Merged) switchedRates() (api.Rates, error) {
+	primaryRates, err := t.primary.Rates()
+	if err != nil {
+		t.log.DEBUG.Printf("primary tariff failed: %v", err)
+	}
+
+	secondaryRates, err2 := t.secondary.Rates()
+	if err2 != nil {
+		if err != nil {
+			return nil, err2
+		}
+		t.log.DEBUG.Printf("secondary tariff failed: %v", err2)
+	}
+
+	var res api.Rates
+
+	for _, r := range primaryRates {
+		if r.Start.Before(t.from) {
+			if r.End.After(t.from) {
+				r.End = t.from
+			}
+			res = append(res, r)
+		}
+	}
+
+	for _, r := range secondaryRates {
+		if r.End.After(t.from) {
+			if r.Start.Before(t.from) {
+				r.Start = t.from
+			}
+			res = append(res, r)
+		}
+	}
+
+	return res, nil
+}
+
 // Type implements the api.Tariff interface
 func (t *Merged) Type() api.TariffType {
+	if !t.from.IsZero() && !time.Now().Before(t.from) {
+		return t.secondary.Type()
+	}
 	return t.primary.Type()
 }

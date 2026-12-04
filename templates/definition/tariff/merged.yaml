@@ -25,6 +25,14 @@ params:
     description:
       de: Sekundärer Tarif
       en: Secondary tariff
+  - name: from
+    example: "2026-12-18"
+    description:
+      de: Umschaltdatum
+      en: Switch date
+    help:
+      de: Datum oder Zeitpunkt (RFC3339), ab dem nur noch der sekundäre Tarif gilt, zum Beispiel bei einem Anbieterwechsel. Ohne Angabe ergänzt der sekundäre Tarif den primären.
+      en: Date or timestamp (RFC3339) from which only the secondary tariff applies, for example when changing supplier. If empty, the secondary tariff extends the primary.
 render: |
   type: merged
   primary:
@@ -33,3 +41,6 @@ render: |
   secondary:
     type: device
     name: {{ .secondary }}
+  {{- if .from }}
+  from: "{{ .from }}"
+  {{- end }}

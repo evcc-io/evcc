@@ -206,6 +206,102 @@ func TestMergedFromConfigReferences(t *testing.T) {
 	assert.ErrorIs(t, err, config.ErrNotFound)
 }
 
+func TestMergedSwitch(t *testing.T) {
+	now := clock.NewMock().Now()
+
+	primaryRates := api.Rates{
+		{Start: now, End: now.Add(time.Hour), Value: 0.10},
+		{Start: now.Add(time.Hour), End: now.Add(2 * time.Hour), Value: 0.12},
+		{Start: now.Add(2 * time.Hour), End: now.Add(3 * time.Hour), Value: 0.14},
+	}
+
+	secondaryRates := api.Rates{
+		{Start: now, End: now.Add(2 * time.Hour), Value: 0.20},
+		{Start: now.Add(2 * time.Hour), End: now.Add(4 * time.Hour), Value: 0.22},
+	}
+
+	primary := &mockTariff{rates: primaryRates, typ: api.TariffTypePriceForecast}
+	secondary := &mockTariff{rates: secondaryRates, typ: api.TariffTypePriceStatic}
+
+	for _, tc := range []struct {
+		name     string
+		from     time.Time
+		expected api.Rates
+	}{
+		{"switch ahead, slots split", now.Add(90 * time.Minute), api.Rates{
+			{Start: now, End: now.Add(time.Hour), Value: 0.10},
+			{Start: now.Add(time.Hour), End: now.Add(90 * time.Minute), Value: 0.12},
+			{Start: now.Add(90 * time.Minute), End: now.Add(2 * time.Hour), Value: 0.20},
+			{Start: now.Add(2 * time.Hour), End: now.Add(4 * time.Hour), Value: 0.22},
+		}},
+		{"switch after secondary, no fill", now.Add(5 * time.Hour), primaryRates},
+		{"switch passed, primary ignored", now.Add(-time.Hour), secondaryRates},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ext := &Merged{log: util.NewLogger("foo"), primary: primary, secondary: secondary, from: tc.from}
+
+			rates, err := ext.Rates()
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, rates)
+		})
+	}
+}
+
+func TestMergedSwitchFailure(t *testing.T) {
+	now := clock.NewMock().Now()
+
+	rates := api.Rates{
+		{Start: now, End: now.Add(time.Hour), Value: 0.10},
+		{Start: now.Add(time.Hour), End: now.Add(2 * time.Hour), Value: 0.12},
+	}
+
+	ok := &mockTariff{rates: rates, typ: api.TariffTypePriceForecast}
+	failed := &mockTariff{err: assert.AnError, typ: api.TariffTypePriceForecast}
+
+	// primary gone after the switch, e.g. contract ended
+	ext := &Merged{log: util.NewLogger("foo"), primary: failed, secondary: ok, from: now.Add(time.Hour)}
+	res, err := ext.Rates()
+	require.NoError(t, err)
+	assert.Equal(t, rates[1:], res)
+
+	ext = &Merged{log: util.NewLogger("foo"), primary: ok, secondary: failed, from: now.Add(time.Hour)}
+	res, err = ext.Rates()
+	require.NoError(t, err)
+	assert.Equal(t, rates[:1], res)
+
+	ext = &Merged{log: util.NewLogger("foo"), primary: failed, secondary: failed, from: now.Add(time.Hour)}
+	_, err = ext.Rates()
+	require.Error(t, err)
+}
+
+func TestMergedSwitchType(t *testing.T) {
+	primary := &mockTariff{typ: api.TariffTypePriceForecast}
+	secondary := &mockTariff{typ: api.TariffTypePriceStatic}
+
+	ext := &Merged{log: util.NewLogger("foo"), primary: primary, secondary: secondary, from: time.Now().Add(time.Hour)}
+	assert.Equal(t, api.TariffTypePriceForecast, ext.Type())
+
+	ext.from = time.Now().Add(-time.Hour)
+	assert.Equal(t, api.TariffTypePriceStatic, ext.Type())
+}
+
+func TestMergedParseSwitchTime(t *testing.T) {
+	from, err := parseSwitchTime("")
+	require.NoError(t, err)
+	assert.True(t, from.IsZero())
+
+	from, err = parseSwitchTime("2026-12-18")
+	require.NoError(t, err)
+	assert.Equal(t, time.Date(2026, 12, 18, 0, 0, 0, 0, time.Local), from)
+
+	from, err = parseSwitchTime("2026-12-18T05:00:00+01:00")
+	require.NoError(t, err)
+	assert.True(t, time.Date(2026, 12, 18, 4, 0, 0, 0, time.UTC).Equal(from))
+
+	_, err = parseSwitchTime("18.12.2026")
+	require.Error(t, err)
+}
+
 func TestMergedCompatibleTariffTypes(t *testing.T) {
 	assert.True(t, compatibleTariffTypes(api.TariffTypePriceForecast, api.TariffTypePriceStatic))
 	assert.True(t, compatibleTariffTypes(api.TariffTypeCo2, api.TariffTypeCo2))
