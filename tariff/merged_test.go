@@ -237,6 +237,7 @@ func TestMergedSwitch(t *testing.T) {
 			{Start: now.Add(2 * time.Hour), End: now.Add(4 * time.Hour), Value: 0.22},
 		}},
 		{"switch after secondary, no fill", now.Add(5 * time.Hour), primaryRates},
+		{"primary ends before switch, no gap", now.Add(210 * time.Minute), primaryRates},
 		{"switch passed, primary ignored", now.Add(-time.Hour), secondaryRates},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

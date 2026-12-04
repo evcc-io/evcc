@@ -163,6 +163,11 @@ func (t *Merged) switchedRates() (api.Rates, error) {
 		}
 	}
 
+	// no gap: secondary joins once primary reaches the switch time
+	if len(res) > 0 && !res[len(res)-1].End.Equal(t.from) {
+		return res, nil
+	}
+
 	for _, r := range secondaryRates {
 		if r.End.After(t.from) {
 			if r.Start.Before(t.from) {
