@@ -135,7 +135,7 @@ render: |
         register: 30292
         count: 12
       scale: 0.01
-  powers: # sign the currents, which are reported unsigned
+  powers: # the currents are magnitudes on the device despite their signed type, evcc signs them by phase power
     - source: modbus
       {{- include "modbus-connection" . | indent 4 }}
       id: 247
