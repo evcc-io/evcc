@@ -42,5 +42,5 @@ render: |
     type: device
     name: {{ .secondary }}
   {{- if .from }}
-  from: "{{ .from }}"
+  from: {{ .from }}
   {{- end }}

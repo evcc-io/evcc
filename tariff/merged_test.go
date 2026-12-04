@@ -9,6 +9,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
+	"github.com/evcc-io/evcc/util/templates"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -361,4 +362,18 @@ from: `+from.Format(time.DateOnly)), &conf))
 
 	assert.True(t, rates[0].Start.Before(from))
 	assert.True(t, rates[len(rates)-1].End.After(from.Add(24*time.Hour)))
+}
+
+func TestMergedSwitchTemplate(t *testing.T) {
+	instance, err := templates.RenderInstance(templates.Tariff, map[string]any{
+		"template":  "merged",
+		"primary":   "db:1",
+		"secondary": "db:2",
+		"from":      "2026-12-18",
+	})
+	require.NoError(t, err)
+
+	from, err := parseSwitchTime(instance.Other["from"])
+	require.NoError(t, err)
+	assert.Equal(t, time.Date(2026, 12, 18, 0, 0, 0, 0, time.Local), from)
 }
