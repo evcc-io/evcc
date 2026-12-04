@@ -21,8 +21,12 @@ package charger
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -42,8 +46,11 @@ const (
 // Nexblue charger implementation
 type Nexblue struct {
 	*request.Helper
+	log     *util.Logger
 	serial  string
 	enabled bool
+	current float64 // requested dynamic current limit
+	applied float64 // dynamic current limit sent during the active session
 	statusG util.Cacheable[nexblueStatus]
 }
 
@@ -54,6 +61,25 @@ type nexblueStatus struct {
 	LifetimeEnergy float64   `json:"lifetime_energy"` // kWh (total)
 	CurrentLimit   int       `json:"current_limit"`   // A
 	VoltageList    []float64 `json:"voltage_list"`    // V per phase
+	// A, only reported by firmware supporting the dynamic current limit
+	DynamicCurrentLimit *float64 `json:"dynamic_current_limit"`
+}
+
+// active reports whether a charging session is running that accepts a dynamic current limit
+func (s nexblueStatus) active() bool {
+	return slices.Contains([]int{
+		2, // Charging
+		5, // Load Balancing
+		7, // EV Waiting
+	}, s.ChargingState)
+}
+
+var nexblueResults = map[int]string{
+	1: "charger unavailable for this operation",
+	2: "no permission to control this charger",
+	3: "RCD check failed",
+	4: "charger is disabled",
+	5: "charger is controlled by another user",
 }
 
 func init() {
@@ -92,6 +118,7 @@ func NewNexblue(ctx context.Context, user, password, serial string, cache time.D
 
 	wb := &Nexblue{
 		Helper: request.NewHelper(log),
+		log:    log,
 	}
 
 	// authHelper uses a separate client injected via context to avoid circular
@@ -166,6 +193,11 @@ func (wb *Nexblue) Status() (api.ChargeStatus, error) {
 		return api.StatusNone, err
 	}
 
+	// a failed current update must not hide the charger status
+	if err := wb.syncCurrent(res); err != nil {
+		wb.log.ERROR.Println(err)
+	}
+
 	switch res.ChargingState {
 	case 0: // Idle
 		return api.StatusA, nil
@@ -196,19 +228,8 @@ func (wb *Nexblue) Enable(enable bool) error {
 		cmd = "start_charging"
 	}
 
-	req, err := request.New(http.MethodPost, fmt.Sprintf("%s/chargers/%s/cmd/%s", nexblueAPI, wb.serial, cmd), nil, nil)
-	if err != nil {
+	if err := wb.command(cmd, nil); err != nil {
 		return err
-	}
-
-	var res struct {
-		Result int `json:"result"`
-	}
-	if err := wb.DoJSON(req, &res); err != nil {
-		return err
-	}
-	if res.Result != 0 {
-		return fmt.Errorf("command %s failed: %d", cmd, res.Result)
 	}
 
 	wb.enabled = enable
@@ -216,26 +237,94 @@ func (wb *Nexblue) Enable(enable bool) error {
 	return nil
 }
 
-// MaxCurrent implements the api.Charger interface
-func (wb *Nexblue) MaxCurrent(current int64) error {
-	uri := fmt.Sprintf("%s/chargers/%s/cmd/set_current_limit", nexblueAPI, wb.serial)
-	req, _ := request.New(http.MethodPost, uri, request.MarshalJSON(struct {
-		CurrentLimit int64 `json:"current_limit"`
-	}{
-		current,
-	}), request.JSONEncoding)
+// command executes a charger command, adding the json payload if given
+func (wb *Nexblue) command(cmd string, data any) error {
+	uri := fmt.Sprintf("%s/chargers/%s/cmd/%s", nexblueAPI, wb.serial, cmd)
+
+	req, err := request.New(http.MethodPost, uri, nil, nil)
+	if data != nil {
+		req, err = request.New(http.MethodPost, uri, request.MarshalJSON(data), request.JSONEncoding)
+	}
+	if err != nil {
+		return err
+	}
+
+	b, err := wb.DoBody(req)
+	if err != nil {
+		var res struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		}
+		if se, ok := errors.AsType[*request.StatusError](err); ok && json.Unmarshal(se.Body(), &res) == nil && res.Code != 0 {
+			return fmt.Errorf("%s: %s (%d)", cmd, res.Message, res.Code)
+		}
+		return err
+	}
 
 	var res struct {
 		Result int `json:"result"`
 	}
-	if err := wb.DoJSON(req, &res); err != nil {
+	if err := json.Unmarshal(b, &res); err != nil {
 		return err
 	}
 	if res.Result != 0 {
-		return fmt.Errorf("set current limit failed: %d", res.Result)
+		if msg, ok := nexblueResults[res.Result]; ok {
+			return fmt.Errorf("%s: %s (%d)", cmd, msg, res.Result)
+		}
+		return fmt.Errorf("%s failed: %d", cmd, res.Result)
 	}
 
 	return nil
+}
+
+// syncCurrent sends the requested dynamic current limit, which the charger only accepts during an active session
+func (wb *Nexblue) syncCurrent(res nexblueStatus) error {
+	if !res.active() {
+		wb.applied = 0
+		return nil
+	}
+
+	if wb.current == 0 || wb.current == wb.applied {
+		return nil
+	}
+
+	if err := wb.command("set_dynamic_current_limit", struct {
+		CurrentLimit float64 `json:"current_limit"`
+	}{
+		wb.current,
+	}); err != nil {
+		return err
+	}
+
+	wb.applied = wb.current
+	return nil
+}
+
+// MaxCurrent implements the api.Charger interface
+func (wb *Nexblue) MaxCurrent(current int64) error {
+	return wb.MaxCurrentMillis(float64(current))
+}
+
+var _ api.ChargerEx = (*Nexblue)(nil)
+
+// MaxCurrentMillis implements the api.ChargerEx interface
+func (wb *Nexblue) MaxCurrentMillis(current float64) error {
+	res, err := wb.statusG.Get()
+	if err != nil {
+		return err
+	}
+
+	// set_current_limit changes the persistent charger setting and gets the charger locked when called frequently
+	if res.DynamicCurrentLimit == nil {
+		return wb.command("set_current_limit", struct {
+			CurrentLimit int64 `json:"current_limit"`
+		}{
+			int64(current),
+		})
+	}
+
+	wb.current = math.Round(current*10) / 10
+	return wb.syncCurrent(res)
 }
 
 var _ api.Meter = (*Nexblue)(nil)
