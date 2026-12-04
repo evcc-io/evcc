@@ -179,8 +179,9 @@
       "meterNone": "Ingen måler",
       "meterSelectionHelpDedicatedMeter": "Tilføj en eksisterende måler til nedenstående kredsløb.",
       "meterSelectionHelpGridMeter": "Bruger den eksisterende elnetsmåler i installationen.",
-      "meterSelectionHelpNoMeter": "Summen af alle ladepunkter bruges.",
+      "meterSelectionHelpNoMeter": "Uden en måler beregnes belastningen som summen af alle benyttede ladepunkter, varmeenheder og kredsløb.",
       "meterSelectionLabel": "Vælg måler",
+      "meterSelectionWarningNoMeter": "Husets forbrug er ikke inkluderet, så grænserne kan overskrides. Det anbefales kraftigt at bruge en måler til hovedkredsløbet.",
       "parentCircuit": "Overordnet kredsløb",
       "template": "Kredsløb",
       "titleAdd": "Tilføj kredsløb",
@@ -530,6 +531,7 @@
         "heating": "Tilføj varmelegeme"
       },
       "addMeter": "Tilføj måler",
+      "addTempSensor": "Tilføj temperaturmåler",
       "advancedConfig": "Avanceret konfiguration",
       "cancel": "Afbryd",
       "chargerError": {
@@ -624,6 +626,8 @@
       "save": "Gem",
       "solarShareReset": "Fjern grænser",
       "solarTitle": "Sol overskud opførsel",
+      "tempSensorHelp": "Ekstern måler. Erstatter temperaturmåling fra enheden.",
+      "tempSensorLabel": "Dedikeret temeperaturmåler",
       "temperatureRangeHelp": "Visningsområde for temperaturbjælken. Påvirker ikke styringen.",
       "temperatureRangeTitle": "Temperatur område",
       "thresholdDisableDelayHelp": "Stopper når der ikke er nok overskud i {delay}.",
@@ -1053,6 +1057,15 @@
         "description": "Vises på hovedskærmen og i browserfanen.",
         "label": "Titel"
       },
+      "timezone": {
+        "description": "Alle tidspunkter vises og planlægges i denne tidszone på alle enheder.",
+        "invalid": "Ukendt tidszone.",
+        "label": "Tidszone",
+        "notice": "Tidszone er ikke indstillet",
+        "system": "Systemets tidszone ({timezone})",
+        "systemUnknown": "Systemets tidszone",
+        "warning": "Endnu ikke indstillet. Vælg din tidszone og gem."
+      },
       "title": "Anlæg"
     },
     "sponsor": {
@@ -1214,6 +1227,13 @@
       "description": "Konfigurér datadeling for at hjælpe med at forbedre evcc. Din privatlivsbeskyttelse er vigtig for os, og deltagelse er helt frivillig.",
       "title": "Telemetri"
     },
+    "tempsensor": {
+      "generic": "Generiske integrationer",
+      "specific": "Specifikke integrationer",
+      "template": "Producent",
+      "titleAdd": "Tilføj temperaturmåler",
+      "titleEdit": "Rediger temperaturmåler"
+    },
     "title": {
       "description": "Vises på hovedskærm og på browserfane.",
       "label": "Titel",
@@ -1297,6 +1317,7 @@
       "overview": "Overblik",
       "pv": "Produktion",
       "title": "Energiflow",
+      "totalConsumption": "Samlet forbrug",
       "usage": "Forbrugsfordeling,",
       "withdrawal": "Aftager"
     },
@@ -1356,14 +1377,14 @@
     "stat": {
       "autarky": "Selvforsyningsgrad",
       "co2Saved": "CO₂ sparet",
-      "co2SavedTooltip": "Sammenlignet med at trække den forbrugte {energy} fra elnettet.",
+      "co2SavedTooltip": "Sammenlignet med {energy} ud fra periodens gennemsnitlige CO₂-intensitet fra elnettet.",
       "configure": "Konfigurer nu",
       "energy": "Energi",
       "fromGrid": "{value} fra elnettet",
       "noCo2": "Ingen CO₂ data.",
       "noPrice": "Ingen pris data.",
       "savings": "Besparelser",
-      "savingsTooltip": "Sammenlignet med at købe det brugte {energy} fra elnettet.",
+      "savingsTooltip": "Sammenlignet med {energy} ud fra periodens gennemsnitlige elpris.",
       "versus": "{value} vs. {reference}"
     },
     "summary": "Oversigt",
@@ -1720,6 +1741,8 @@
     "heatingStatus": {
       "charging": "Opvarmer…",
       "connected": "Standby.",
+      "feedinPriorityPausing": "Opvarmning pauseret for at maksimere indfødning.",
+      "feedinPriorityReducing": "Opvarmning reduceret til minimum for at maksimere indfødning.",
       "minTemp": "Minimum opvarmning til {temp}.",
       "suggestionStartTooltip": "Optimering anbefaler opvarmning nu.",
       "suggestionStopTooltip": "Optimering anbefaler at pause opvarmningen.",
@@ -1925,6 +1948,7 @@
       "disconnected": "Afbrudt.",
       "feedinPriorityNextStart": "Høj indføringspris i {duration}.",
       "feedinPriorityPausing": "Solopladning sat på pause for at maksimere nettilførsel.",
+      "feedinPriorityReducing": "Opladning reduceret til minimum for at maksimere indfødning.",
       "finished": "Færdig.",
       "minCharge": "Minimum opladning til {soc}.",
       "optimizerControlledTooltip": "Automatic styring. Optimizer starter og stopper opladning.",
@@ -2227,8 +2251,13 @@
     "activeHoursLabel": "Aktiv tid",
     "batteryDescription": "Aflader hjemmebatteriet til elnettet, når indfødningsprisen er høj.",
     "description": "Sætter opladningen på pause under høje priser for at prioritere rentabel nettilførsel.",
+    "descriptionAlwaysCharge": "Reducerer opladningen til et minimum ved høje elpriser for at prioritere indtægtsgivende indfødning. Opladningen sættes ikke på pause, når »Oplad altid« er aktiveret.",
+    "descriptionAlwaysChargeHeating": "Reducerer opvarmning et minimum ved høje elpriser for at prioritere indtægtsgivende indfødning. Opladningen sættes ikke på pause, når »Oplad altid« er aktiveret.",
+    "descriptionHeating": "Pauserer opvarmning ved høje elpriser for at prioritere indtægtsgivende indfødning.",
+    "pausedHoursLabel": "Pause",
     "priceLabel": "Indfødningspris",
     "priceLimit": "Indfødningsgrænse",
+    "reducedHoursLabel": "Reduceret",
     "resetWarning": "Der er ingen dynamisk indfødnings tarif konfigureret. Der er dog stadig en grænse på {limit}. Ryd op i din konfiguration?",
     "title": "Indfødnings prioritet"
   },

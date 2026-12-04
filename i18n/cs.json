@@ -181,6 +181,7 @@
       "meterSelectionHelpGridMeter": "Použije stávající elektroměr vaší instalace.",
       "meterSelectionHelpNoMeter": "Použije se součet všech nabíjecích bodů.",
       "meterSelectionLabel": "Výběr elektroměru",
+      "meterSelectionWarningNoMeter": "Spotřeba domu není zahrnuta, takže limity mohou být překročeny. Pro hlavní okruh důrazně doporučujeme použít měřič.",
       "parentCircuit": "Nadřazený okruh",
       "template": "Okruh",
       "titleAdd": "Přidat okruh",
@@ -530,6 +531,7 @@
         "heating": "Přidat zařízení pro vytápění"
       },
       "addMeter": "Přidat elektroměr",
+      "addTempSensor": "Přidání snímače teploty",
       "advancedConfig": "Pokročilá konfigurace",
       "cancel": "Zrušit",
       "chargerError": {
@@ -624,6 +626,8 @@
       "save": "Uložit",
       "solarShareReset": "Odebrat prahové hodnoty",
       "solarTitle": "Chování při solárním přebytku",
+      "tempSensorHelp": "Externí senzor. Nahradí teplotu hlášenou zařízením.",
+      "tempSensorLabel": "Dedikovaný senzor teploty",
       "temperatureRangeHelp": "Zobrazit rozsah pro teplotu. Neovlivňuje řízení.",
       "temperatureRangeTitle": "Rozsah teplot",
       "thresholdDisableDelayHelp": "Zastaví se, pokud po dobu {delay} není dostatek přebytku.",
@@ -1214,6 +1218,13 @@
       "description": "Data konfigurace umožňují vylepšovat EVCC. Vaše soukromí je důležité a účast je zcela dobrovolná.",
       "title": "Telemetrie"
     },
+    "tempsensor": {
+      "generic": "Obecné integrace",
+      "specific": "Specifické integrace",
+      "template": "Výrobce",
+      "titleAdd": "Přidání snímače teploty",
+      "titleEdit": "Upravit snímač teploty"
+    },
     "title": {
       "description": "Zobrazeno na hlavní obrazovce a kartě prohlížeče.",
       "label": "Název",
@@ -1297,6 +1308,7 @@
       "overview": "Přehled",
       "pv": "Výroba",
       "title": "Tok energie",
+      "totalConsumption": "Celková spotřeba",
       "usage": "Využití",
       "withdrawal": "Odběr"
     },
@@ -1358,12 +1370,14 @@
       "co2Saved": "Ušetřené CO₂",
       "co2SavedTooltip": "Ve srovnání s odběrem spotřebovaných {energy} ze sítě.",
       "configure": "Nastavit nyní",
+      "fromGrid": "{value} ze sítě",
       "noCo2": "Žádná data o CO₂.",
       "noPrice": "Žádná data o cenách.",
       "savings": "Úspory",
       "savingsTooltip": "Ve srovnání s nákupem spotřebovaných {energy} ze sítě.",
       "versus": "{value} oproti {reference}"
     },
+    "summary": "Souhrn",
     "title": "Energie"
   },
   "footer": {
@@ -1675,7 +1689,8 @@
       "repeatingPlans": "Opakující se plány",
       "selectAll": "Vybrat vše",
       "strategy": {
-        "label": "Strategie nabíjení"
+        "label": "Strategie nabíjení",
+        "optimizerHint": "{optimizer} zatím nezohledňuje nastavení optimalizace a vždy vybírá nejlevnější sloty. Pokud to potřebujete, omezte automatické řízení na „Domácí baterie“."
       },
       "time": "Čas",
       "title": "Plán",
@@ -1701,8 +1716,9 @@
       "forecast": "Předpověď",
       "forecastTooltip": "předpověď: zbývající solární výroba dnes",
       "gridImport": "Odběr ze sítě",
+      "heaters": "Topení | Topení",
       "homePower": "Spotřeba domu",
-      "loadpoints": "Nabíječka | Nabíječka | {count} nabíječek",
+      "loadpoints": "Nabíječka | Nabíječky",
       "loadpointsLimit": "{limit} limit",
       "noEnergy": "Žádná data z měřiče",
       "pv": "FVE",
@@ -1722,7 +1738,7 @@
     },
     "hemsWarning": {
       "consumption": "Spotřeba",
-      "feedIn": "Export",
+      "feedIn": "Export do sítě",
       "title": "Externí limit: aktívní"
     },
     "loadpoint": {
@@ -1735,6 +1751,7 @@
       "fallbackName": "Nabíjecí bod",
       "finished": "Čas dokončení",
       "last24hEnergy": "Posledních 24h",
+      "last24hShort": "24 h",
       "last7dEnergy": "Poslední 7 dní",
       "last7dShort": "7 dní",
       "phasesMismatch": "Aktivních je více fází, než je nastaveno. Zkontrolujte nastavení fází.",
@@ -1743,6 +1760,7 @@
       "remaining": "Zbývající",
       "remoteDisabledHard": "{source}: vypnut",
       "remoteDisabledSoft": "{source}: adaptivní nabíjení ze slunce vypnuto",
+      "session": "Relace",
       "solar": "Solár",
       "todayEnergy": "Dnes"
     },
@@ -1963,6 +1981,7 @@
       "dismiss": "Zahodit",
       "legacyTariffs": "Používá se stará konfigurace tarifů.",
       "progress": "Hotovo {done} z {total}",
+      "suggestions": "1 návrh | {count} návrhů",
       "title": "Dokončete nastavení"
     },
     "control": {
