@@ -42,7 +42,7 @@ func (site *Site) addHeatingDemand(gt []float64, minLen int) []heatingDemand {
 	var res []heatingDemand
 
 	for _, lp := range site.loadpoints {
-		if lp == nil {
+		if lp == nil || !lp.chargerHasFeature(api.Heating) {
 			continue
 		}
 
@@ -74,8 +74,6 @@ func (site *Site) addHeatingDemand(gt []float64, minLen int) []heatingDemand {
 		} else if wp := lp.demandProfileWeekday(minLen); wp != nil {
 			p = wp
 			site.log.DEBUG.Printf("heating demand: added weekday forecast for %s (%d slots)", lp.GetTitle(), len(p))
-		} else {
-			continue
 		}
 
 		// profiles are kWh
@@ -83,11 +81,50 @@ func (site *Site) addHeatingDemand(gt []float64, minLen int) []heatingDemand {
 			p[i] *= 1e3
 		}
 
+		p = heatingPlanDemand(lp, p, minLen, time.Now())
+		if p == nil {
+			continue
+		}
+
 		for i := range min(len(gt), len(p)) {
 			gt[i] += p[i]
 		}
 
 		res = append(res, heatingDemand{lp, p})
+	}
+
+	return res
+}
+
+// heatingPlanDemand replaces the historical demand (Wh) up to an active plan's time with the
+// plan's energy in its projected slots, since the history smears the moving plan window over the day
+func heatingPlanDemand(lp loadpoint.API, p []float64, minLen int, now time.Time) []float64 {
+	ts := lp.EffectivePlanTime()
+	if !ts.After(now) || lp.GetMode() == api.ModeOff {
+		return p
+	}
+
+	goal, _ := lp.GetPlanGoal()
+	maxPower := lp.EffectiveMaxPower()
+	required := lp.GetPlanRequiredDuration(goal, maxPower)
+
+	var demand []float32
+	if required > 0 {
+		strategy := lp.EffectivePlanStrategy()
+		plan := lp.GetPlan(ts, required, strategy.Precondition, strategy.Continuous)
+
+		// heater soc is a temperature, the planner's duration at max power is the grid energy
+		if demand = planDemand(plan, nil, required.Hours()*maxPower, now, minLen); demand == nil {
+			return p
+		}
+	}
+
+	// a reached goal leaves nothing to heat until the plan time
+	from := planSlot(now, ts) + 1
+	res := make([]float64, minLen)
+	copy(res[min(from, minLen):], p[min(from, len(p)):])
+	for i, v := range demand {
+		res[i] += float64(v)
 	}
 
 	return res

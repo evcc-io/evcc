@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/jinzhu/now"
@@ -178,5 +179,48 @@ func TestSurplusOnly(t *testing.T) {
 		lp.vehicleSoc = 50
 
 		assert.Equal(t, tc.expected, surplusOnly(lp), tc.name)
+	}
+}
+
+func TestHeatingPlanDemand(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	now := time.Date(2026, 1, 1, 10, 5, 0, 0, time.UTC)
+	eos := now.Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
+	slot := func(i int) time.Time { return eos.Add(time.Duration(i-1) * tariff.SlotDuration) }
+
+	history := slices.Repeat([]float64{100}, 6)
+
+	mock := func(ts time.Time, required time.Duration, plan api.Rates) *loadpoint.MockAPI {
+		lp := loadpoint.NewMockAPI(ctrl)
+		lp.EXPECT().EffectivePlanTime().Return(ts).AnyTimes()
+		lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
+		lp.EXPECT().GetPlanGoal().Return(55.0, true).AnyTimes()
+		lp.EXPECT().EffectiveMaxPower().Return(2000.0).AnyTimes()
+		lp.EXPECT().GetPlanRequiredDuration(55.0, 2000.0).Return(required).AnyTimes()
+		lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Continuous: true}).AnyTimes()
+		lp.EXPECT().GetPlan(ts, required, time.Duration(0), true).Return(plan).AnyTimes()
+		return lp
+	}
+
+	plan := api.Rates{{Start: slot(2), End: slot(4)}}
+
+	for _, tc := range []struct {
+		name     string
+		ts       time.Time
+		required time.Duration
+		plan     api.Rates
+		history  []float64
+		expected []float64
+	}{
+		{"no plan", time.Time{}, 0, nil, history, history},
+		{"overrun", now.Add(-time.Hour), time.Hour, nil, history, history},
+		{"no projection", slot(4), time.Hour, nil, history, history},
+		{"goal reached", slot(4), 0, nil, history, []float64{0, 0, 0, 0, 100, 100}},
+		{"history replaced until plan time", slot(4), 30 * time.Minute, plan, history, []float64{0, 0, 500, 500, 100, 100}},
+		{"without history", slot(4), 30 * time.Minute, plan, nil, []float64{0, 0, 500, 500, 0, 0}},
+	} {
+		lp := mock(tc.ts, tc.required, tc.plan)
+		assert.Equal(t, tc.expected, heatingPlanDemand(lp, tc.history, 6, now), tc.name)
 	}
 }
