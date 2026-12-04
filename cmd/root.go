@@ -14,7 +14,6 @@ import (
 
 	"github.com/evcc-io/evcc/api/globalconfig"
 	"github.com/evcc-io/evcc/charger/ocpp"
-	"github.com/evcc-io/evcc/cmd/demo"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/metrics"
@@ -186,16 +185,11 @@ func runRoot(cmd *cobra.Command, args []string) {
 
 	// load config and re-configure logging after reading config file
 	var err error
-	demoMode, _ := cmd.Flags().GetBool(flagDemoMode)
-	if demoMode {
+	if ok, _ := cmd.Flags().GetBool(flagDemoMode); ok {
 		log.INFO.Println("switching into demo mode as requested through the --demo flag")
-		// no config file, cmd/demo holds the configuration
-		if err := viper.UnmarshalExact(&conf); err != nil {
+		if err := demoConfig(&conf); err != nil {
 			log.FATAL.Fatal(err)
 		}
-		// never touch an existing database
-		conf.Database.Dsn = ":memory:"
-		parseLogLevels()
 	} else {
 		if cfgErr := loadConfigFile(&conf, !cmd.Flag(flagIgnoreDatabase).Changed); cfgErr != nil {
 			// evcc.yaml found, might have errors
@@ -206,11 +200,6 @@ func runRoot(cmd *cobra.Command, args []string) {
 	// setup environment
 	if err == nil {
 		err = configureEnvironment(cmd, &conf)
-	}
-
-	// demo installation and history
-	if err == nil && demoMode {
-		err = wrapErrorWithClass(ClassDatabase, demo.Seed(time.Now()))
 	}
 
 	// reset the energy rollup after a time zone change
@@ -538,7 +527,7 @@ func runRoot(cmd *cobra.Command, args []string) {
 		valueChan <- util.Param{Key: keys.AuthDisabled, Val: true}
 	}
 
-	if demoMode {
+	if ok, _ := cmd.Flags().GetBool(flagDemoMode); ok {
 		log.WARN.Println("Authentication is locked in demo mode. Login-features are disabled.")
 		authObject.SetAuthMode(auth.Locked)
 		valueChan <- util.Param{Key: keys.DemoMode, Val: true}
