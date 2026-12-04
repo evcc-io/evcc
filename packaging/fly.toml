@@ -3,7 +3,6 @@ kill_signal = "SIGINT"
 kill_timeout = 5
 
 [env]
-TZ = "Europe/Berlin"
 
 [build]
 image = "evcc/evcc:latest"

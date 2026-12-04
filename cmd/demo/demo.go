@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/plugin/javascript"
@@ -41,8 +42,14 @@ func Seed(now time.Time) error {
 		settings.SetString(r.Key, r.Value)
 	}
 
+	// the database only exists after the regular time zone setup
+	name, _ := settings.String(keys.Timezone)
+	if time.Local, err = time.LoadLocation(name); err != nil {
+		return err
+	}
+
 	s := newSim()
-	if err := history(s, now); err != nil {
+	if err := history(s, now.Local()); err != nil {
 		return err
 	}
 

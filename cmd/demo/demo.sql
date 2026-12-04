@@ -72,6 +72,7 @@ INSERT INTO entities (id, "group", name, title, is_temp) VALUES
 INSERT INTO settings (key, value) VALUES
   ('title', 'Demo Mode'),
   ('interval', '3000000000'),
+  ('timezone', 'Europe/Berlin'),
   ('gridMeter', 'db:10'),
   ('pvMeters', 'db:1,db:2,db:3'),
   ('batteryMeters', 'db:4'),
