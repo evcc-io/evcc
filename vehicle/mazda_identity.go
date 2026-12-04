@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/db/settings"
@@ -43,23 +44,29 @@ var (
 	mazdaIdentities = make(map[string]*mazdaIdentity)
 )
 
+// refreshGrace is how long a refused token refresh is retried before a new
+// login is requested. The backend refuses refreshes transiently.
+const refreshGrace = time.Hour
+
 // mazdaIdentity is the Mazda account auth provider. The login runs server-side
 // with the stored credentials, only the emailed verification code needs the user.
 type mazdaIdentity struct {
 	mu      sync.Mutex
 	loginMu sync.Mutex
 
-	log      *util.Logger
-	redact   func(...string)
-	client   *mazda.Client
-	subject  string
-	user     string
-	password string
-	tokenKey string
+	log              *util.Logger
+	redact           func(...string)
+	client           *mazda.Client
+	subject          string
+	user             string
+	password         string
+	tokenKey         string
+	refreshFailedKey string
 
-	token   *oauth2.Token
-	onlineC chan<- bool
-	pending *mazda.LoginSession
+	token           *oauth2.Token
+	refreshFailedAt time.Time
+	onlineC         chan<- bool
+	pending         *mazda.LoginSession
 }
 
 var (
@@ -105,12 +112,13 @@ func newMazdaIdentity(log *util.Logger, user, password string) (*mazdaIdentity, 
 	}
 
 	o := &mazdaIdentity{
-		log:      log,
-		redact:   log.RotatingSlot(),
-		subject:  subject,
-		user:     user,
-		password: password,
-		tokenKey: subject + ".token",
+		log:              log,
+		redact:           log.RotatingSlot(),
+		subject:          subject,
+		user:             user,
+		password:         password,
+		tokenKey:         subject + ".token",
+		refreshFailedKey: subject + ".refreshFailedAt",
 	}
 
 	o.client = mazda.NewClient(request.NewClient(log), authHTTP, deviceID, o)
@@ -119,6 +127,10 @@ func newMazdaIdentity(log *util.Logger, user, password string) (*mazdaIdentity, 
 	if err := settings.Json(o.tokenKey, &token); err == nil && token.AccessToken != "" {
 		o.token = &token
 		o.redact(token.AccessToken, token.RefreshToken)
+	}
+
+	if ts, err := settings.Int(o.refreshFailedKey); err == nil && ts > 0 {
+		o.refreshFailedAt = time.Unix(ts, 0)
 	}
 
 	onlineC, err := providerauth.Register(subject, o)
@@ -170,15 +182,65 @@ func (o *mazdaIdentity) Refresh(ctx context.Context) error {
 
 	res, err := o.client.Refresh(ctx, o.token.AccessToken, o.token.RefreshToken)
 	if err != nil {
-		if mazda.IsAuthError(err) {
-			o.log.DEBUG.Printf("token refresh rejected: %v", err)
-			o.clearLocked()
-			return api.LoginRequiredError(o.subject)
-		}
-		return err
+		return o.refreshErrorLocked(err)
 	}
 
 	return o.setTokenLocked(res)
+}
+
+// refreshErrorLocked classifies a failed token refresh. Caller must hold o.mu.
+func (o *mazdaIdentity) refreshErrorLocked(err error) error {
+	if mazda.IsAuthError(err) {
+		o.log.DEBUG.Printf("token refresh rejected: %v", err)
+		o.clearLocked()
+		return api.LoginRequiredError(o.subject)
+	}
+
+	if !mazda.IsOperationFailed(err) {
+		return err
+	}
+
+	o.log.DEBUG.Printf("token refresh failed: %v", err)
+
+	if o.refreshFailedAt.IsZero() {
+		o.refreshFailedAt = time.Now()
+		o.persistRefreshFailureLocked()
+		return err
+	}
+
+	if time.Since(o.refreshFailedAt) < refreshGrace {
+		return err
+	}
+
+	o.log.INFO.Printf("token refresh refused for %s, new login required", refreshGrace)
+	o.clearLocked()
+	return api.LoginRequiredError(o.subject)
+}
+
+// persistRefreshFailureLocked stores the start of the grace period so a
+// restart does not restart it. Caller must hold o.mu.
+func (o *mazdaIdentity) persistRefreshFailureLocked() {
+	if o.refreshFailedKey == "" {
+		return
+	}
+
+	settings.SetInt(o.refreshFailedKey, o.refreshFailedAt.Unix())
+	if err := settings.Persist(); err != nil {
+		o.log.ERROR.Printf("saving refresh failure: %v", err)
+	}
+}
+
+// resetRefreshFailureLocked clears the grace period. Caller must hold o.mu.
+func (o *mazdaIdentity) resetRefreshFailureLocked() {
+	o.refreshFailedAt = time.Time{}
+
+	if o.refreshFailedKey == "" {
+		return
+	}
+
+	if err := settings.Delete(o.refreshFailedKey); err != nil {
+		o.log.ERROR.Printf("deleting refresh failure: %v", err)
+	}
 }
 
 // setTokenLocked persists and activates the token. Caller must hold o.mu.
@@ -188,6 +250,7 @@ func (o *mazdaIdentity) setTokenLocked(token *oauth2.Token) error {
 		return err
 	}
 
+	o.resetRefreshFailureLocked()
 	o.token = token
 	o.redact(token.AccessToken, token.RefreshToken)
 	o.setOnlineLocked(true)
@@ -198,10 +261,15 @@ func (o *mazdaIdentity) setTokenLocked(token *oauth2.Token) error {
 // clearLocked drops the token in memory and in settings. Caller must hold o.mu.
 func (o *mazdaIdentity) clearLocked() {
 	o.token = nil
+	o.resetRefreshFailureLocked()
 	o.setOnlineLocked(false)
 
 	if err := settings.Delete(o.tokenKey); err != nil {
 		o.log.ERROR.Printf("deleting token: %v", err)
+		// overwrite so a restart does not restore the rejected token
+		if err := persistJson(o.tokenKey, &oauth2.Token{}); err != nil {
+			o.log.ERROR.Printf("clearing token: %v", err)
+		}
 	}
 }
 
