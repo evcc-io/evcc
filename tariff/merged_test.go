@@ -11,6 +11,7 @@ import (
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v4"
 )
 
 type mockTariff struct {
@@ -286,7 +287,7 @@ func TestMergedSwitchType(t *testing.T) {
 }
 
 func TestMergedParseSwitchTime(t *testing.T) {
-	from, err := parseSwitchTime("")
+	from, err := parseSwitchTime(nil)
 	require.NoError(t, err)
 	assert.True(t, from.IsZero())
 
@@ -295,6 +296,16 @@ func TestMergedParseSwitchTime(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 12, 18, 0, 0, 0, 0, time.Local), from)
 
 	from, err = parseSwitchTime("2026-12-18T05:00:00+01:00")
+	require.NoError(t, err)
+	assert.True(t, time.Date(2026, 12, 18, 4, 0, 0, 0, time.UTC).Equal(from))
+
+	// unquoted yaml date
+	from, err = parseSwitchTime(time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	assert.Equal(t, time.Date(2026, 12, 18, 0, 0, 0, 0, time.Local), from)
+
+	// aligned to slots
+	from, err = parseSwitchTime("2026-12-18T05:07:00+01:00")
 	require.NoError(t, err)
 	assert.True(t, time.Date(2026, 12, 18, 4, 0, 0, 0, time.UTC).Equal(from))
 
@@ -307,4 +318,47 @@ func TestMergedCompatibleTariffTypes(t *testing.T) {
 	assert.True(t, compatibleTariffTypes(api.TariffTypeCo2, api.TariffTypeCo2))
 	assert.False(t, compatibleTariffTypes(api.TariffTypeCo2, api.TariffTypePriceForecast))
 	assert.False(t, compatibleTariffTypes(api.TariffTypeSolar, api.TariffTypeTemperature))
+}
+
+func TestMergedSwitchFromConfig(t *testing.T) {
+	now := time.Now()
+	from := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.Local)
+
+	var conf map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(`
+primary:
+  type: fixed
+  price: 0.5
+secondary:
+  type: fixed
+  price: 0.3157
+  zones:
+    - hours: 00:00-05:00
+      price: 0.2157
+from: `+from.Format(time.DateOnly)), &conf))
+
+	tariff, err := NewFromConfig(context.Background(), "merged", conf)
+	require.NoError(t, err)
+
+	rates, err := tariff.Rates()
+	require.NoError(t, err)
+	require.NotEmpty(t, rates)
+
+	for i, r := range rates {
+		if i > 0 {
+			require.Equal(t, rates[i-1].End, r.Start, "gapless")
+		}
+
+		switch {
+		case r.Start.Before(from):
+			assert.Equal(t, 0.5, r.Value, r.Start)
+		case r.Start.Hour() < 5:
+			assert.Equal(t, 0.2157, r.Value, r.Start)
+		default:
+			assert.Equal(t, 0.3157, r.Value, r.Start)
+		}
+	}
+
+	assert.True(t, rates[0].Start.Before(from))
+	assert.True(t, rates[len(rates)-1].End.After(from.Add(24*time.Hour)))
 }

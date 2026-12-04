@@ -27,7 +27,7 @@ func init() {
 func NewMergedFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		Primary, Secondary Typed
-		From               string
+		From               any
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
@@ -63,22 +63,35 @@ func NewMergedFromConfig(ctx context.Context, other map[string]any) (api.Tariff,
 	return t, nil
 }
 
-// parseSwitchTime parses an RFC3339 timestamp or a local date
-func parseSwitchTime(s string) (time.Time, error) {
-	if s == "" {
+// parseSwitchTime parses an RFC3339 timestamp or a local date, aligned to the slot duration
+func parseSwitchTime(v any) (time.Time, error) {
+	switch v := v.(type) {
+	case nil:
 		return time.Time{}, nil
+
+	case time.Time:
+		// yaml decodes an unquoted date as UTC midnight, the local day is meant
+		if h, m, s := v.Clock(); v.Location() == time.UTC && h == 0 && m == 0 && s == 0 {
+			y, mo, d := v.Date()
+			return time.Date(y, mo, d, 0, 0, 0, 0, time.Local), nil
+		}
+		return v.Truncate(SlotDuration), nil
+
+	case string:
+		if v == "" {
+			return time.Time{}, nil
+		}
+
+		if t, err := time.Parse(time.RFC3339, v); err == nil {
+			return t.Truncate(SlotDuration), nil
+		}
+
+		if t, err := time.ParseInLocation(time.DateOnly, v, time.Local); err == nil {
+			return t, nil
+		}
 	}
 
-	if t, err := time.Parse(time.RFC3339, s); err == nil {
-		return t, nil
-	}
-
-	t, err := time.ParseInLocation(time.DateOnly, s, time.Local)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("invalid from: %s, expected date (2006-01-02) or RFC3339 timestamp", s)
-	}
-
-	return t, nil
+	return time.Time{}, fmt.Errorf("invalid from: %v, expected date (2006-01-02) or RFC3339 timestamp", v)
 }
 
 // compatibleTariffTypes allows merging any price tariffs, other types only with their own kind
