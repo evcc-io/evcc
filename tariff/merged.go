@@ -2,6 +2,7 @@ package tariff
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -34,7 +35,7 @@ func NewMergedFromConfig(ctx context.Context, other map[string]any) (api.Tariff,
 		return nil, err
 	}
 
-	from, err := parseSwitchTime(cc.From)
+	from, err := parseSwitchDate(cc.From)
 	if err != nil {
 		return nil, err
 	}
@@ -63,27 +64,22 @@ func NewMergedFromConfig(ctx context.Context, other map[string]any) (api.Tariff,
 	return t, nil
 }
 
-// parseSwitchTime parses an RFC3339 timestamp or a local date, aligned to the slot duration
-func parseSwitchTime(v any) (time.Time, error) {
+// parseSwitchDate parses the switch date, the switch happens at local midnight
+func parseSwitchDate(v any) (time.Time, error) {
 	switch v := v.(type) {
 	case nil:
 		return time.Time{}, nil
 
 	case time.Time:
-		// yaml decodes an unquoted date as UTC midnight, the local day is meant
-		if h, m, s := v.Clock(); v.Location() == time.UTC && h == 0 && m == 0 && s == 0 {
-			y, mo, d := v.Date()
+		// yaml decodes an unquoted date as UTC midnight
+		if h, m, s := v.UTC().Clock(); h == 0 && m == 0 && s == 0 {
+			y, mo, d := v.UTC().Date()
 			return time.Date(y, mo, d, 0, 0, 0, 0, time.Local), nil
 		}
-		return v.Truncate(SlotDuration), nil
 
 	case string:
 		if v == "" {
 			return time.Time{}, nil
-		}
-
-		if t, err := time.Parse(time.RFC3339, v); err == nil {
-			return t.Truncate(SlotDuration), nil
 		}
 
 		if t, err := time.ParseInLocation(time.DateOnly, v, time.Local); err == nil {
@@ -91,7 +87,7 @@ func parseSwitchTime(v any) (time.Time, error) {
 		}
 	}
 
-	return time.Time{}, fmt.Errorf("invalid from: %v, expected date (2006-01-02) or RFC3339 timestamp", v)
+	return time.Time{}, fmt.Errorf("invalid from: %v, expected date (2006-01-02)", v)
 }
 
 // compatibleTariffTypes allows merging any price tariffs, other types only with their own kind
@@ -146,9 +142,6 @@ func (t *Merged) switchedRates() (api.Rates, error) {
 
 	secondaryRates, err2 := t.secondary.Rates()
 	if err2 != nil {
-		if err != nil {
-			return nil, err2
-		}
 		t.log.DEBUG.Printf("secondary tariff failed: %v", err2)
 	}
 
@@ -163,7 +156,7 @@ func (t *Merged) switchedRates() (api.Rates, error) {
 		}
 	}
 
-	// no gap: secondary joins once primary reaches the switch time
+	// consumers expect gapless rates: secondary joins once primary reaches the switch time
 	if len(res) > 0 && !res[len(res)-1].End.Equal(t.from) {
 		return res, nil
 	}
@@ -177,13 +170,20 @@ func (t *Merged) switchedRates() (api.Rates, error) {
 		}
 	}
 
+	// a failed tariff must not look like a tariff without rates
+	if len(res) == 0 {
+		return nil, errors.Join(err, err2)
+	}
+
 	return res, nil
 }
 
 // Type implements the api.Tariff interface
 func (t *Merged) Type() api.TariffType {
-	if !t.from.IsZero() && !time.Now().Before(t.from) {
-		return t.secondary.Type()
+	// consumers read the type once at startup: with a switch date report the more
+	// dynamic price type for the whole lifetime
+	if p, s := t.primary.Type(), t.secondary.Type(); !t.from.IsZero() && p != s {
+		return max(p, s)
 	}
 	return t.primary.Type()
 }

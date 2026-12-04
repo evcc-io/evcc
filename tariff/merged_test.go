@@ -275,44 +275,49 @@ func TestMergedSwitchFailure(t *testing.T) {
 	ext = &Merged{log: util.NewLogger("foo"), primary: failed, secondary: failed, from: now.Add(time.Hour)}
 	_, err = ext.Rates()
 	require.Error(t, err)
+
+	// primary without rates before the switch and secondary gone
+	ext = &Merged{log: util.NewLogger("foo"), primary: ok, secondary: failed, from: now.Add(-time.Hour)}
+	_, err = ext.Rates()
+	require.ErrorIs(t, err, assert.AnError)
 }
 
 func TestMergedSwitchType(t *testing.T) {
-	primary := &mockTariff{typ: api.TariffTypePriceForecast}
-	secondary := &mockTariff{typ: api.TariffTypePriceStatic}
+	forecast := &mockTariff{typ: api.TariffTypePriceForecast}
+	static := &mockTariff{typ: api.TariffTypePriceStatic}
 
-	ext := &Merged{log: util.NewLogger("foo"), primary: primary, secondary: secondary, from: time.Now().Add(time.Hour)}
-	assert.Equal(t, api.TariffTypePriceForecast, ext.Type())
+	// constant before and after the switch, consumers read the type once at startup
+	for _, from := range []time.Time{time.Now().Add(time.Hour), time.Now().Add(-time.Hour)} {
+		ext := &Merged{log: util.NewLogger("foo"), primary: forecast, secondary: static, from: from}
+		assert.Equal(t, api.TariffTypePriceForecast, ext.Type())
 
-	ext.from = time.Now().Add(-time.Hour)
+		ext = &Merged{log: util.NewLogger("foo"), primary: static, secondary: forecast, from: from}
+		assert.Equal(t, api.TariffTypePriceForecast, ext.Type())
+	}
+
+	// without switch date the primary decides
+	ext := &Merged{log: util.NewLogger("foo"), primary: static, secondary: forecast}
 	assert.Equal(t, api.TariffTypePriceStatic, ext.Type())
 }
 
-func TestMergedParseSwitchTime(t *testing.T) {
-	from, err := parseSwitchTime(nil)
+func TestMergedParseSwitchDate(t *testing.T) {
+	from, err := parseSwitchDate(nil)
 	require.NoError(t, err)
 	assert.True(t, from.IsZero())
 
-	from, err = parseSwitchTime("2026-12-18")
+	from, err = parseSwitchDate("2026-12-18")
 	require.NoError(t, err)
 	assert.Equal(t, time.Date(2026, 12, 18, 0, 0, 0, 0, time.Local), from)
-
-	from, err = parseSwitchTime("2026-12-18T05:00:00+01:00")
-	require.NoError(t, err)
-	assert.True(t, time.Date(2026, 12, 18, 4, 0, 0, 0, time.UTC).Equal(from))
 
 	// unquoted yaml date
-	from, err = parseSwitchTime(time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC))
+	from, err = parseSwitchDate(time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 	assert.Equal(t, time.Date(2026, 12, 18, 0, 0, 0, 0, time.Local), from)
 
-	// aligned to slots
-	from, err = parseSwitchTime("2026-12-18T05:07:00+01:00")
-	require.NoError(t, err)
-	assert.True(t, time.Date(2026, 12, 18, 4, 0, 0, 0, time.UTC).Equal(from))
-
-	_, err = parseSwitchTime("18.12.2026")
-	require.Error(t, err)
+	for _, v := range []any{"18.12.2026", "2026-12-18T05:00:00+01:00", time.Date(2026, 12, 18, 5, 0, 0, 0, time.UTC), 20261218} {
+		_, err = parseSwitchDate(v)
+		require.Error(t, err, v)
+	}
 }
 
 func TestMergedCompatibleTariffTypes(t *testing.T) {
@@ -374,7 +379,7 @@ func TestMergedSwitchTemplate(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	from, err := parseSwitchTime(instance.Other["from"])
+	from, err := parseSwitchDate(instance.Other["from"])
 	require.NoError(t, err)
 	assert.Equal(t, time.Date(2026, 12, 18, 0, 0, 0, 0, time.Local), from)
 }
