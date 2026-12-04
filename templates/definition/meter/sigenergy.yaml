@@ -67,6 +67,105 @@ render: |
       type: holding
       decode: uint64
     scale: 0.01
+  currents:
+    - source: modbus
+      {{- include "modbus-connection" . | indent 4 }}
+      id: 247
+      register:
+        address: 30292 # [Grid sensor] Phase A current
+        type: holding
+        decode: int32
+      block: # 30292-30303
+        register: 30292
+        count: 12
+      scale: 0.01
+    - source: modbus
+      {{- include "modbus-connection" . | indent 4 }}
+      id: 247
+      register:
+        address: 30294 # [Grid sensor] Phase B current
+        type: holding
+        decode: int32
+      block: # 30292-30303
+        register: 30292
+        count: 12
+      scale: 0.01
+    - source: modbus
+      {{- include "modbus-connection" . | indent 4 }}
+      id: 247
+      register:
+        address: 30296 # [Grid sensor] Phase C current
+        type: holding
+        decode: int32
+      block: # 30292-30303
+        register: 30292
+        count: 12
+      scale: 0.01
+  voltages:
+    - source: modbus
+      {{- include "modbus-connection" . | indent 4 }}
+      id: 247
+      register:
+        address: 30298 # [Grid sensor] Phase A voltage
+        type: holding
+        decode: uint32
+      block: # 30292-30303
+        register: 30292
+        count: 12
+      scale: 0.01
+    - source: modbus
+      {{- include "modbus-connection" . | indent 4 }}
+      id: 247
+      register:
+        address: 30300 # [Grid sensor] Phase B voltage
+        type: holding
+        decode: uint32
+      block: # 30292-30303
+        register: 30292
+        count: 12
+      scale: 0.01
+    - source: modbus
+      {{- include "modbus-connection" . | indent 4 }}
+      id: 247
+      register:
+        address: 30302 # [Grid sensor] Phase C voltage
+        type: holding
+        decode: uint32
+      block: # 30292-30303
+        register: 30292
+        count: 12
+      scale: 0.01
+  powers: # the currents are magnitudes on the device despite their signed type, evcc signs them by phase power
+    - source: modbus
+      {{- include "modbus-connection" . | indent 4 }}
+      id: 247
+      register:
+        address: 30052 # [Grid sensor] Phase A active power
+        type: holding
+        decode: int32
+      block: # 30052-30057
+        register: 30052
+        count: 6
+    - source: modbus
+      {{- include "modbus-connection" . | indent 4 }}
+      id: 247
+      register:
+        address: 30054 # [Grid sensor] Phase B active power
+        type: holding
+        decode: int32
+      block: # 30052-30057
+        register: 30052
+        count: 6
+    - source: modbus
+      {{- include "modbus-connection" . | indent 4 }}
+      id: 247
+      register:
+        address: 30056 # [Grid sensor] Phase C active power
+        type: holding
+        decode: int32
+      block: # 30052-30057
+        register: 30052
+        count: 6
   {{- end }}
   {{- if eq .usage "pv" }}
   power:
