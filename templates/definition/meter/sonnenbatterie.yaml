@@ -28,6 +28,7 @@ params:
     default: 8080
   - preset: battery-params
   - name: minsoc
+    required: true
     help:
       de: Untere Grenze wie am Batteriesystem eingestellt. Wird vom Optimizer genutzt. Die sonnenBatterie akzeptiert nur 0 oder 5 bis 100.
       en: Lower limit as configured on the battery system. Used by optimizer. The sonnenBatterie only accepts 0 or 5 to 100.

@@ -38,6 +38,8 @@ params:
         Uses the "Backup SoC" register (40046) instead of "Discharge Cut-Off SoC" (40048) to block discharge.
         This keeps the house powered during a grid outage.
   - preset: battery-params
+  - name: minsoc
+    required: true
 render: |
   type: custom
   {{- if eq .usage "grid" }}
