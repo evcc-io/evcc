@@ -712,7 +712,6 @@ func TestFixedDemandModelledEnergyPlan(t *testing.T) {
 
 	v := api.NewMockVehicle(ctrl)
 	v.EXPECT().Capacity().Return(0.0).AnyTimes()
-	v.EXPECT().Phases().Return(0).AnyTimes()
 	v.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
 
 	lp := NewLoadpoint(util.NewLogger("foo"), nil)
