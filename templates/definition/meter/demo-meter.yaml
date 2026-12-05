@@ -18,13 +18,6 @@ params:
       en: Power
     unit: W
     type: int
-  - name: curtailable
-    description:
-      de: Abregelbar
-      en: Curtailable
-    type: bool
-    advanced: true
-    usages: ["pv"]
   - name: energy
     description:
       de: Zählerstand
@@ -57,24 +50,14 @@ params:
     deprecated: true
   - name: maxacpower
     deprecated: true
+  - name: curtailable
+    deprecated: true
 
 render: |
   type: custom
   power:
     source: const
     value: {{ .power }}
-  {{- if .curtailable }}
-  curtail:
-    source: js
-    vm: shared
-    script: |
-      demoMeterCurtailed = curtail;
-  curtailed:
-    source: js
-    vm: shared
-    script: |
-      typeof demoMeterCurtailed === "undefined" ? 100 : demoMeterCurtailed
-  {{- end }}
   {{- if .energy }}
   energy:
     source: const

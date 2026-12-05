@@ -8,6 +8,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCurtailMoved(t *testing.T) {
+	_, err := NewConfigurableFromConfig(t.Context(), map[string]any{
+		"power":   map[string]any{"source": "const", "value": 1000},
+		"curtail": map[string]any{"source": "js", "script": "curtail"},
+	})
+	assert.ErrorContains(t, err, "curtailer device")
+}
+
 func TestPV(t *testing.T) {
 	m, err := NewConfigurableFromConfig(t.Context(), map[string]any{
 		"power": map[string]any{
