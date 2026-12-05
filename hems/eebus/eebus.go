@@ -57,6 +57,10 @@ type EEBus struct {
 	limitReceived     time.Time // last limit written by the Energy Guard
 	limitC            chan struct{}
 	interval          time.Duration
+
+	// limits to be stated as deactivated to the Energy Guard, see publishLimitStates
+	unpublished struct{ consumption, production bool }
+	publish     sync.Mutex // serializes limit write approvals with publishLimitStates
 }
 
 // failsafeReleaseTimeout is how long the CS keeps the failsafe limit after the
@@ -232,6 +236,8 @@ func (c *EEBus) Run() {
 			c.log.ERROR.Println(err)
 		}
 
+		c.publishLimitStates()
+
 		if c.publishFunc != nil {
 			c.publishFunc()
 		}
@@ -274,6 +280,7 @@ func (c *EEBus) run() error {
 	if heartbeatErr != nil && c.status == StatusNormal {
 		c.log.WARN.Println("missing heartbeat- entering failsafe mode")
 		c.applyFailsafe(StatusFailsafe)
+		c.deactivateLimits() // [LPC-009/3], [LPP-009/3]
 		return nil
 	}
 
@@ -307,6 +314,10 @@ func (c *EEBus) run() error {
 		}
 		c.setStatus(status)
 
+		if status == StatusAutonomous {
+			c.deactivateLimits() // [LPC-009/3], [LPP-009/3]
+		}
+
 		c.setConsumptionLimit(0)
 		c.setProductionLimit(0, false)
 	}
@@ -337,6 +348,8 @@ func (c *EEBus) run() error {
 			c.log.DEBUG.Println("consumption limit duration exceeded")
 			c.setConsumptionLimit(0)
 			c.consumptionLimit.IsActive = false
+			c.consumptionLimit.Duration = 0
+			c.unpublished.consumption = true // [LPC-007]
 		}
 	}
 
@@ -360,10 +373,64 @@ func (c *EEBus) run() error {
 			c.log.DEBUG.Println("production limit duration exceeded")
 			c.setProductionLimit(0, false)
 			c.productionLimit.IsActive = false
+			c.productionLimit.Duration = 0
+			c.unpublished.production = true // [LPP-007]
 		}
 	}
 
 	return nil
+}
+
+// deactivateLimits deactivates the limits written by the Energy Guard and removes their
+// duration. In "failsafe state" and "unlimited/autonomous" the power limit is stated as
+// deactivated ([LPC-009/3], [LPP-009/3]); leaving them requires a fresh limit anyway.
+// Caller holds the mutex.
+func (c *EEBus) deactivateLimits() {
+	if c.consumptionLimit.IsActive || c.consumptionLimit.Duration > 0 {
+		c.consumptionLimit.IsActive = false
+		c.consumptionLimit.Duration = 0
+		c.unpublished.consumption = true
+	}
+	if c.productionLimit.IsActive || c.productionLimit.Duration > 0 {
+		c.productionLimit.IsActive = false
+		c.productionLimit.Duration = 0
+		c.unpublished.production = true
+	}
+}
+
+// publishLimitStates states limits the CS deactivated itself as deactivated to the Energy
+// Guard and removes their expired duration ([LPC-007], [LPC-009], [LPP-007], [LPP-009]).
+// Without this the Energy Guard kept reading an expired or failsafe-suspended limit as
+// active, and a later limit written without a duration inherited the expired one and
+// was read as already expired, i.e. acknowledged but not applied. It calls into eebus-go
+// outside the mutex.
+func (c *EEBus) publishLimitStates() {
+	c.publish.Lock()
+	defer c.publish.Unlock()
+
+	c.mux.Lock()
+	pending := c.unpublished
+	c.unpublished.consumption, c.unpublished.production = false, false
+	consumption, production := c.consumptionLimit.Value, c.productionLimit.Value
+	c.mux.Unlock()
+
+	if pending.consumption {
+		if err := c.cs.CsLPCInterface.SetConsumptionLimit(ucapi.LoadLimit{Value: consumption, IsChangeable: true}); err != nil {
+			c.log.ERROR.Println("CS LPC SetConsumptionLimit:", err)
+			c.mux.Lock()
+			c.unpublished.consumption = true // retry next cycle
+			c.mux.Unlock()
+		}
+	}
+
+	if pending.production {
+		if err := c.cs.CsLPPInterface.SetProductionLimit(ucapi.LoadLimit{Value: production, IsChangeable: true}); err != nil {
+			c.log.ERROR.Println("CS LPP SetProductionLimit:", err)
+			c.mux.Lock()
+			c.unpublished.production = true // retry next cycle
+			c.mux.Unlock()
+		}
+	}
 }
 
 // limitActive reports whether t denotes a currently active limit: known (non-nil) and non-zero.

@@ -189,11 +189,14 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 			continue
 		}
 
+		c.publish.Lock()
 		c.cs.CsLPCInterface.ApproveOrDenyConsumptionLimit(msg, true, "")
 
 		c.mux.Lock()
+		c.unpublished.consumption = false // superseded by this limit
 		c.setConsumptionLimitData(limit)
 		c.mux.Unlock()
+		c.publish.Unlock()
 	}
 }
 
@@ -205,10 +208,14 @@ func (c *EEBus) productionWriteApprovalRequired() {
 			continue
 		}
 
+		c.publish.Lock()
 		c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, true, "")
+
 		c.mux.Lock()
+		c.unpublished.production = false // superseded by this limit
 		c.setProductionLimitData(limit)
 		c.mux.Unlock()
+		c.publish.Unlock()
 	}
 }
 
