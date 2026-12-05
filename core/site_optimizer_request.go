@@ -395,7 +395,7 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 	}
 
 	if hold >= 0 {
-		holdBeforeWindow(&bat, hold, firstSlotDuration)
+		holdBeforeWindow(&bat, hold)
 	}
 
 	return bat, detail
@@ -1074,16 +1074,15 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minL
 
 // holdBeforeWindow caps the state at slot, the last one before the planner's final window, to what the demand up to it stores.
 // Demand is only a minimum that ends at s_max, so filling the vehicle ahead of an expensive window would be cheaper.
-func holdBeforeWindow(bat *optimizer.BatteryConfig, slot int, firstSlotDuration time.Duration) {
+func holdBeforeWindow(bat *optimizer.BatteryConfig, slot int) {
 	// a slot charges at least min power
-	slotMin := float64(bat.CMin) / slotsPerHour * float64(firstSlotDuration) / float64(tariff.SlotDuration)
+	slotMin := float64(bat.CMin) / slotsPerHour
 	limit := float64(bat.SInitial)
 
 	for _, d := range bat.PDemand[:slot+1] {
 		if d > 0 {
 			limit += max(float64(d), slotMin) * eta
 		}
-		slotMin = float64(bat.CMin) / slotsPerHour
 	}
 
 	// 0 means no cap
