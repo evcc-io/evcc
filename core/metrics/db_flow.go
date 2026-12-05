@@ -1,11 +1,14 @@
 package metrics
 
 import (
+	"encoding/json"
 	"maps"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/evcc-io/evcc/db"
+	"github.com/evcc-io/evcc/tariff"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -41,7 +44,8 @@ type FlowCost struct {
 }
 
 // FlowCo2 sums the grid co2 intensity (kg) over the slots that carry a co2
-// value. Consumption counts only the grid share that went to home and loadpoints.
+// value. Consumption counts the grid share that went to home and loadpoints and
+// the co2 the battery took from the grid.
 type FlowCo2 struct {
 	Consumption       float64 `json:"consumption"`
 	ConsumptionEnergy float64 `json:"consumptionEnergy"` // kWh
@@ -63,10 +67,12 @@ type flowSlot struct {
 	Ts                                                  int64
 	PV, GridIn, GridOut, BatIn, BatOut, Home, Loadpoint float64
 	Grid, FeedIn, Co2                                   *float64
+	batCost, batPriced, batCo2                          float64 // per kWh discharged, see batStock.discharge
 }
 
-// price of energy from a source in this slot: grid at the grid price, own
-// energy at the feed-in price it could have earned. Nothing is priced without a grid price.
+// price of energy from a source in this slot: grid at the grid price, battery
+// at what it cost to charge, own energy at the feed-in price it could have
+// earned. Nothing is priced without a grid price.
 func (s flowSlot) price(from string, energy float64) (cost, priced float64) {
 	if s.Grid == nil {
 		return 0, 0
@@ -74,10 +80,84 @@ func (s flowSlot) price(from string, energy float64) (cost, priced float64) {
 	if from == Grid {
 		return energy * *s.Grid, energy
 	}
+	if from == Battery {
+		return energy * s.batCost, energy * s.batPriced
+	}
 	if s.FeedIn != nil {
 		return energy * *s.FeedIn, energy
 	}
 	return 0, energy
+}
+
+// batStock is the energy in the battery with what it cost and emitted, carried
+// from slot to slot. Charging adds energy at the price and co2 of its source,
+// discharging takes it out at the average.
+type batStock struct {
+	Energy   float64 `json:"e,omitempty"` // kWh
+	Cost     float64 `json:"c,omitempty"`
+	Priced   float64 `json:"p,omitempty"` // kWh with a price
+	Co2      float64 `json:"g,omitempty"` // g
+	Co2Known float64 `json:"k,omitempty"` // kWh with a co2 value
+}
+
+// batteryEfficiency is the share of the charged energy a discharge gets back.
+// Charged energy keeps its full cost and CO2, so a kWh out is dearer than a kWh in.
+var batteryEfficiency = 0.9
+
+func (b *batStock) charge(s flowSlot, from string, energy float64) {
+	c, p := s.price(from, energy)
+	stored := energy * batteryEfficiency
+	b.Energy += stored
+	b.Cost += c
+	b.Priced += p * batteryEfficiency
+
+	switch {
+	case from == Grid && s.Co2 != nil:
+		b.Co2 += energy * *s.Co2
+		b.Co2Known += stored
+	case from == PV && s.Co2 != nil:
+		b.Co2Known += stored
+	}
+}
+
+func (b *batStock) scale(f float64) {
+	b.Energy *= f
+	b.Cost *= f
+	b.Priced *= f
+	b.Co2 *= f
+	b.Co2Known *= f
+}
+
+// discharge takes the slot's battery output out of the stock and sets its
+// price and co2 per kWh. What the stock cannot cover is own energy at the
+// feed-in price and without co2.
+func (b *batStock) discharge(s *flowSlot) {
+	x := s.BatOut
+	if x <= 0 {
+		return
+	}
+
+	var take float64
+	if b.Energy > 0 {
+		take = min(1, x/b.Energy)
+	}
+	cost, priced := b.Cost*take, b.Priced*take
+	rest := x - b.Energy*take
+
+	// energy without a co2 value does not dilute the average
+	var co2 float64
+	if b.Co2Known > 0 {
+		co2 = b.Co2 / b.Co2Known * b.Energy * take
+	}
+
+	b.scale(1 - take)
+
+	if rest > 0 {
+		c, p := s.price(PV, rest)
+		cost += c
+		priced += p
+	}
+	s.batCost, s.batPriced, s.batCo2 = cost/x, priced/x, co2/x
 }
 
 // flowSum accumulates one flow over the period
@@ -164,9 +244,13 @@ type flowAcc struct {
 	CostSlots float64             `json:"costSlots"`
 	Co2       FlowCo2             `json:"co2"` // AvgCo2 holds the sum
 	Co2Slots  float64             `json:"co2Slots"`
+	Battery   batStock            `json:"battery"` // at the end of the period
 }
 
+// merge adds the period o, which follows a
 func (a *flowAcc) merge(o *flowAcc) {
+	a.Battery = o.Battery
+
 	for i := range a.Flows {
 		for j := range a.Flows[i] {
 			a.Flows[i][j].merge(o.Flows[i][j])
@@ -250,7 +334,7 @@ func sinkSlots(from, to time.Time) ([]flowSlot, error) {
 		Joins("LEFT JOIN tariffs t ON t.ts = m.ts").
 		Where(`e."group" IN ?`, []string{PV, Grid, Battery, Home}).
 		Where("m.ts >= ? AND m.ts < ?", from.Unix(), to.Unix()).
-		Group("m.ts")
+		Group("m.ts").Order("m.ts")
 
 	rows, err := tx.Rows()
 	if err != nil {
@@ -271,16 +355,89 @@ func sinkSlots(from, to time.Time) ([]flowSlot, error) {
 	return res, rows.Err()
 }
 
+// stockAt returns the battery stock at ts: the end of the last rolled up day
+// before it, advanced slot by slot. The rolled up days are a prefix of the
+// history, see writeDays.
+func stockAt(ts time.Time) (batStock, error) {
+	var last flowDay
+	if err := db.Instance.Where("day < ?", dayStart(ts).Unix()).Order("day DESC").Limit(1).Find(&last).Error; err != nil {
+		return batStock{}, err
+	}
+
+	var stock batStock
+	var from time.Time
+	if last.Data != "" {
+		var day flowAcc
+		if err := json.Unmarshal([]byte(last.Data), &day); err != nil {
+			return batStock{}, err
+		}
+		stock, from = day.Battery, nextDay(time.Unix(last.Day, 0))
+	}
+
+	if !from.Before(ts) {
+		return stock, nil
+	}
+
+	slots, err := sinkSlots(from, ts)
+	if err != nil {
+		return batStock{}, err
+	}
+	for _, s := range slots {
+		stock.discharge(&s)
+		attribute(s, func(from, to string, energy float64) {
+			if to == Battery {
+				stock.charge(s, from, energy)
+			}
+		})
+	}
+	return stock, nil
+}
+
+// BatteryValue returns the average cost per kWh and the CO2 in g/kWh of the
+// energy in the battery, as last computed by Rollup. A value is nil when the
+// stock knows no priced energy, or none with a CO2 value.
+func BatteryValue() (cost, co2 *float64) {
+	valueMu.Lock()
+	defer valueMu.Unlock()
+	return valueCost, valueCo2
+}
+
+// updateBatteryValue computes the stock at the start of the 15min slot of now
+func updateBatteryValue(now time.Time) error {
+	stock, err := stockAt(now.Truncate(tariff.SlotDuration))
+	if err != nil {
+		return err
+	}
+
+	var cost, co2 *float64
+	if stock.Priced > 0 {
+		cost = new(stock.Cost / stock.Priced)
+	}
+	if stock.Co2Known > 0 {
+		co2 = new(stock.Co2 / stock.Co2Known)
+	}
+
+	valueMu.Lock()
+	valueCost, valueCo2 = cost, co2
+	valueMu.Unlock()
+	return nil
+}
+
+var (
+	valueMu             sync.Mutex
+	valueCost, valueCo2 *float64
+)
+
 // accumulate attributes the energy of [from,to) from sources to sinks per
-// 15min slot.
-func accumulate(from, to time.Time) (*flowAcc, error) {
+// 15min slot, starting with the given battery stock.
+func accumulate(from, to time.Time, stock batStock) (*flowAcc, error) {
 	// consumers and loadpoints are priced individually
 	var ents []entity
 	if err := db.Instance.Select(`id, "group"`).Where(`"group" IN ?`, []string{Consumer, Loadpoint}).Find(&ents).Error; err != nil {
 		return nil, err
 	}
 
-	acc := &flowAcc{Entities: make(map[int]*flowEntity, len(ents))}
+	acc := &flowAcc{Entities: make(map[int]*flowEntity, len(ents)), Battery: stock}
 	for _, e := range ents {
 		acc.Entities[e.Id] = &flowEntity{entity: e}
 	}
@@ -315,19 +472,26 @@ func accumulate(from, to time.Time) (*flowAcc, error) {
 		// energy that reached home and loadpoints, and the grid's part of it.
 		// Consumption a slot's sources cannot cover (meter mismatch, coarse
 		// counters) stays out of the cost model on both sides.
-		var consumption, gridToConsumption float64
+		var consumption, gridToConsumption, batteryToConsumption float64
 		var homeSink, lpSink [3]float64 // per flowSources entry
+		acc.Battery.discharge(&s)
 		attribute(s, func(from, to string, energy float64) {
 			i := slices.Index(flowSources, from)
 			f := &acc.Flows[i][slices.Index(flowSinks, to)]
 			if to != Home && to != Loadpoint {
 				f.Energy += energy
+				if to == Battery {
+					acc.Battery.charge(s, from, energy)
+				}
 				return
 			}
 			f.add(s, from, energy)
 			consumption += energy
-			if from == Grid {
+			switch from {
+			case Grid:
 				gridToConsumption += energy
+			case Battery:
+				batteryToConsumption += energy
 			}
 			if to == Home {
 				homeSink[i] += energy
@@ -359,7 +523,7 @@ func accumulate(from, to time.Time) (*flowAcc, error) {
 		}
 
 		if s.Co2 != nil {
-			acc.Co2.Consumption += gridToConsumption * *s.Co2 / 1e3
+			acc.Co2.Consumption += (gridToConsumption**s.Co2 + batteryToConsumption*s.batCo2) / 1e3
 			acc.Co2.ConsumptionEnergy += consumption
 			acc.Co2.AvgCo2 += *s.Co2
 			acc.Co2Slots++

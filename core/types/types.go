@@ -70,4 +70,6 @@ type BatteryState struct {
 	Soc          float64          `json:"soc"`
 	Devices      []Measurement    `json:"devices,omitempty" influxdb:"battery"`
 	Forecast     *BatteryForecast `json:"forecast,omitempty"`
+	Cost         *float64         `json:"cost,omitempty"` // per kWh of the stored energy
+	Co2          *float64         `json:"co2,omitempty"`  // g/kWh of the stored energy
 }
