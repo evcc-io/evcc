@@ -1,6 +1,7 @@
 package shelly
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -87,10 +88,6 @@ type Gen2EM1Data struct {
 	TotalActRetEnergy float64 `json:"total_act_ret_energy"`
 }
 
-type Gen2ProAddOnGetPeripherals struct {
-	DigitalOut map[string]any `json:"digital_out"`
-}
-
 var _ Generation = (*gen2)(nil)
 
 const apisrc string = "evcc"
@@ -137,23 +134,23 @@ func newGen2(helper *request.Helper, uri, model string, channel int, cache time.
 
 	c.methods = res.Methods
 
-	// Optional change of switchchannel for Pro shellies with peripherals
-	if c.hasMethod("ProOutputAddon.GetPeripherals") {
-		var err error
-		c.switchchannel, err = c.getAddOnSwitchId(channel)
-		if err != nil {
-			return nil, err
+	meterchannel := channel
+	if c.hasMethod("Switch.GetStatus") {
+		// without status keep the configured channel, errors surface on read
+		var status map[string]json.RawMessage
+		if err := c.execCmd(channel, "Shelly.GetStatus", &status); err == nil {
+			c.switchchannel, meterchannel = resolveChannels(channel, status)
 		}
 	}
 
 	if c.hasMethod("PM1.GetStatus") {
-		c.switchstatus = util.ResettableCached(c.apiCall[Gen2SwitchStatus](channel, "PM1.GetStatus"), cache)
+		c.switchstatus = util.ResettableCached(c.apiCall[Gen2SwitchStatus](meterchannel, "PM1.GetStatus"), cache)
 	} else {
 		c.switchstatus = util.ResettableCached(c.apiCall[Gen2SwitchStatus](c.switchchannel, "Switch.GetStatus"), cache)
 	}
 	// device-side "Reverse power measurement" setting (requires restart, hence static)
 	var cfgMethod string
-	cfgChannel := channel
+	cfgChannel := meterchannel
 	switch {
 	case c.hasEM1Endpoint():
 		cfgMethod = "EM1.GetConfig"
@@ -172,10 +169,10 @@ func newGen2(helper *request.Helper, uri, model string, channel int, cache time.
 		c.reversed = cfg.Reverse
 	}
 
-	c.em1status = util.Cached(c.apiCall[Gen2EM1Status](channel, "EM1.GetStatus"), cache)
-	c.em1data = util.Cached(c.apiCall[Gen2EM1Data](channel, "EM1Data.GetStatus"), cache)
-	c.emstatus = util.Cached(c.apiCall[Gen2EMStatus](channel, "EM.GetStatus"), cache)
-	c.emdata = util.Cached(c.apiCall[Gen2EMData](channel, "EMData.GetStatus"), cache)
+	c.em1status = util.Cached(c.apiCall[Gen2EM1Status](meterchannel, "EM1.GetStatus"), cache)
+	c.em1data = util.Cached(c.apiCall[Gen2EM1Data](meterchannel, "EM1Data.GetStatus"), cache)
+	c.emstatus = util.Cached(c.apiCall[Gen2EMStatus](meterchannel, "EM.GetStatus"), cache)
+	c.emdata = util.Cached(c.apiCall[Gen2EMData](meterchannel, "EMData.GetStatus"), cache)
 
 	return c, nil
 }
@@ -412,20 +409,22 @@ func (c *gen2) hasMethod(method string) bool {
 	return slices.Contains(c.methods, method)
 }
 
-func (c *gen2) getAddOnSwitchId(channel int) (int, error) {
-	var res Gen2ProAddOnGetPeripherals
-	if err := c.execCmd(channel, "ProOutputAddon.GetPeripherals", &res); err != nil {
-		return channel, err
+const addOnSwitchID = 100
+
+// resolveChannels returns the relay and meter channel. Channels without an own relay
+// (Pro 3EM, second meter of Pro EM) switch the add-on, which has no metering.
+func resolveChannels(channel int, status map[string]json.RawMessage) (switchchannel, meterchannel int) {
+	switchchannel, meterchannel = channel, channel
+
+	if _, ok := status[fmt.Sprintf("switch:%d", channel)]; !ok {
+		if _, ok := status[fmt.Sprintf("switch:%d", addOnSwitchID)]; ok {
+			switchchannel = addOnSwitchID
+		}
 	}
 
-	return parseAddOnSwitchID(channel, res), nil
-}
-
-func parseAddOnSwitchID(channel int, res Gen2ProAddOnGetPeripherals) int {
-	if _, ok := res.DigitalOut["switch:100"]; ok {
-		return 100
+	if channel == addOnSwitchID {
+		meterchannel = 0
 	}
 
-	// if no switch ID is found, return the channel as default
-	return channel
+	return switchchannel, meterchannel
 }
