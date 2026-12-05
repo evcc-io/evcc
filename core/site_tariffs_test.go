@@ -35,6 +35,33 @@ func TestForecastSlotEnergy(t *testing.T) {
 	assert.Equal(t, 0.0, forecastSlotEnergy(rr, slot.Add(2*tariff.SlotDuration)))
 }
 
+func TestForecastChanged(t *testing.T) {
+	slot := time.Unix(1735689600, 0)
+	rate := func(i int, power float64) api.Rate {
+		return api.Rate{Start: slot.Add(time.Duration(i) * tariff.SlotDuration), Value: power}
+	}
+
+	saved := api.Rates{rate(0, 1), rate(1, 2), rate(2, 3)}
+
+	assert.True(t, forecastChanged(nil, saved))
+	assert.False(t, forecastChanged(saved, saved))
+	assert.False(t, forecastChanged(saved, saved[1:]), "expired slot")
+	assert.True(t, forecastChanged(saved, api.Rates{rate(1, 2), rate(2, 4)}), "revised value")
+	assert.True(t, forecastChanged(saved, api.Rates{rate(1, 2), rate(2, 3), rate(3, 0)}), "longer horizon")
+
+	// a stored snapshot reads back unchanged, as after a restart
+	saved[1].Value = 2.123456789
+	b, err := timeseries(solarTimeseries(saved)).MarshalJSON()
+	require.NoError(t, err)
+	parsed, err := parseForecast(string(b))
+	require.NoError(t, err)
+	assert.False(t, forecastChanged(parsed, saved[1:]))
+
+	parsed, err = parseForecast("")
+	require.NoError(t, err)
+	assert.NotNil(t, parsed)
+}
+
 func TestForecastRates(t *testing.T) {
 	start := time.Unix(1735689600, 0)
 

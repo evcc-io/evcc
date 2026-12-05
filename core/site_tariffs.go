@@ -203,6 +203,72 @@ func forecastSlotEnergy(solar api.Rates, now time.Time) float64 {
 	return solarEnergy(solar, slot, slot.Add(tariff.SlotDuration)) / 1e3
 }
 
+// forecastChanged reports whether solar differs from the saved forecast. Slots that
+// expired since are not a change, the tariff drops them on every read.
+func forecastChanged(saved, solar api.Rates) bool {
+	if len(solar) > 0 {
+		i, _ := slices.BinarySearchFunc(saved, solar[0].Start, func(r api.Rate, ts time.Time) int {
+			return r.Start.Compare(ts)
+		})
+		saved = saved[i:]
+	}
+
+	return !slices.EqualFunc(solar, saved, func(a, b api.Rate) bool {
+		return a.Start.Equal(b.Start) && a.Value == b.Value
+	})
+}
+
+// parseForecast reads a snapshot in the [[ts, W], ...] notation of timeseries.MarshalJSON
+func parseForecast(s string) (api.Rates, error) {
+	res := api.Rates{}
+	if s == "" {
+		return res, nil
+	}
+
+	var ts [][2]float64
+	if err := json.Unmarshal([]byte(s), &ts); err != nil {
+		return res, err
+	}
+
+	for _, e := range ts {
+		res = append(res, api.Rate{Start: time.Unix(int64(e[0]), 0), Value: e[1]})
+	}
+
+	return res, nil
+}
+
+// persistForecast snapshots the solar forecast, serializing it only when the rates changed
+func (site *Site) persistForecast(solar api.Rates) {
+	// continue from the latest snapshot after a restart, non-nil once loaded
+	if site.solarSaved == nil {
+		s, err := site.collectors[metrics.Forecast].LatestForecast()
+		if err == nil {
+			site.solarSaved, err = parseForecast(s)
+		}
+		if err != nil {
+			site.log.ERROR.Printf("latest forecast: %v", err)
+			site.solarSaved = api.Rates{}
+		}
+	}
+
+	if !forecastChanged(site.solarSaved, solar) {
+		return
+	}
+
+	b, err := timeseries(solarTimeseries(solar)).MarshalJSON()
+	if err != nil {
+		site.log.ERROR.Printf("persist forecast: %v", err)
+		return
+	}
+
+	// a change within the slot of the last snapshot is retried until the next slot
+	if saved, err := site.collectors[metrics.Forecast].PersistForecast(b); err != nil {
+		site.log.ERROR.Printf("persist forecast: %v", err)
+	} else if saved {
+		site.solarSaved = solar
+	}
+}
+
 func (site *Site) solarDetails(solar api.Rates) solarDetails {
 	res := solarDetails{
 		Timeseries: solarTimeseries(solar),
@@ -234,6 +300,8 @@ func (site *Site) solarDetails(solar api.Rates) solarDetails {
 	if err := site.collectors[metrics.Forecast].SetEnergy(forecastSlotEnergy(solar, time.Now())); err != nil {
 		site.log.ERROR.Printf("solar forecast collector: %v", err)
 	}
+
+	site.persistForecast(solar)
 
 	if r, err := tariff.At(site.GetTariff(api.TariffUsageTemperature), time.Now()); err == nil {
 		if err := site.collectors[metrics.Temperature].SetSocTemp(r.Value, true); err != nil {
