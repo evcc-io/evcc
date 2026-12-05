@@ -179,8 +179,9 @@
       "meterNone": "Geen meter",
       "meterSelectionHelpDedicatedMeter": "Voeg een bestaande meter toe aan dit circuit.",
       "meterSelectionHelpGridMeter": "Gebruikt de bestaande netmeter van uw installatie.",
-      "meterSelectionHelpNoMeter": "De som van alle laadpunten wordt gebruikt.",
+      "meterSelectionHelpNoMeter": "Zonder een meter, wordt de belasting berekend aan de hand van de som van alle laadpunten, verwarmers and onderliggende circuits.",
       "meterSelectionLabel": "Meterselectie",
+      "meterSelectionWarningNoMeter": "Het verbruik van de woning is niet inbegrepen, waardoor de limieten kunnen worden overschreden. Het is sterk aanbevolen om een meter te gebruiken voor het hoofdcircuit.",
       "parentCircuit": "Bovenliggend circuit",
       "template": "Circuit",
       "titleAdd": "Circuit toevoegen",
@@ -530,6 +531,7 @@
         "heating": "Verwarmingstoestel toevoegen"
       },
       "addMeter": "Meter toevoegen",
+      "addTempSensor": "Temperatuursensor toevoegen",
       "advancedConfig": "Geavanceerde configuratie",
       "cancel": "Annuleren",
       "chargerError": {
@@ -624,6 +626,8 @@
       "save": "Opslaan",
       "solarShareReset": "Drempelwaarden wissen",
       "solarTitle": "Gedrag bij overschot zonne-energie",
+      "tempSensorHelp": "Externe sensor. Vervangt de temperatuurwaarde gerapporteerd door het apparaat.",
+      "tempSensorLabel": "Toegewijde temperatuursensor",
       "temperatureRangeHelp": "Toont de range voor de temperatuurbalk. Heeft geen effect op de regeling.",
       "temperatureRangeTitle": "Tempartuurbereik",
       "thresholdDisableDelayHelp": "Stopt bij {delay} onvoldoende zonne-energie.",
@@ -683,7 +687,7 @@
       "welcomeBannerTitle": "Start met het configureren van uw systeem!"
     },
     "mcp": {
-      "description": "onthult een Model Context Protocol server, zodat AI assistenten zoals Claude de toestand van jouw systeem kunnen uitlezen en het laadproces controleren.",
+      "description": "Stelt een Model Context Protocol server beschikbaar, zodat AI assistenten zoals Claude de toestand van jouw systeem kunnen uitlezen en het laadproces beheren.",
       "exampleLabel": "voorbeeld: Claude CLI",
       "restartHint": "beschikbaar na herstart.",
       "title": "MCP server",
@@ -909,25 +913,25 @@
       "usernameHelp": "Voor HTTP Basic Auth richting de upstream server."
     },
     "optimizer": {
-      "automatic": "Automatische aansturing",
+      "automatic": "Automatisch beheer",
       "automaticLevel": {
         "battery": {
           "description": "Beheert alleen de thuisbatterij.",
           "label": "Thuisbatterij",
-          "status": "{automatic} controleert de thuisbatterij."
+          "status": "{automatic} beheert de thuisbatterij."
         },
         "full": {
-          "description": "Controleert de thuisbatterij, start en stopt het laden van de wagen in slimme modus, vervangt prijs en CO₂ limieten en neemt de planningen over. Ongewijzigd: uit en snelle modus, verwarmingstoestellen, schakelbare stopcontacten, voertuigen met ongekende capaciteit.",
+          "description": "Beheert de thuisbatterij, start en stopt het laden van de wagen in slimme modus, vervangt prijs- en CO₂-limieten en neemt de planningen over. Ongewijzigd: uit en snelle modus, verwarmingstoestellen, schakelbare stopcontacten, voertuigen met ongekende capaciteit.",
           "label": "Thuisbatterij & laadpunten",
-          "status": "{automatic} controleert de thuisbatterij en laadpunten."
+          "status": "{automatic} beheert de thuisbatterij en laadpunten."
         },
         "off": {
-          "description": "De optimizer stelt alleen voor. Er wordt niets gecontroleerd.",
+          "description": "De optimizer stelt alleen voor. Er wordt niets beheerd.",
           "status": "{automatic} staat uit. De optimizer stelt alleen voor."
         }
       },
-      "controlled": "Uitgeschakeld door automatische controle. De {optimizer} beslist.",
-      "controls": "Controles",
+      "controlled": "Uitgeschakeld door automatisch beheer. De {optimizer} beslist.",
+      "controls": "Beheert",
       "description": "Gebruikt zonne-energieprognoses, energieprijzen en je verbruikspatronen om de batterij en het opladen te plannen. Gegevens worden naar de evcc-optimalisatiedienst gestuurd.",
       "enable": "Activeer optimizer",
       "info": "Voor nieuwe installaties kan het tot 24 uur duren alvorens evcc voldoende data verzameld heeft.",
@@ -1052,6 +1056,15 @@
       "siteTitle": {
         "description": "Weergegeven op het hoofdscherm en in het browsertabblad.",
         "label": "Titel"
+      },
+      "timezone": {
+        "description": "Alle tijden worden getoond en gepland in deze tijdzone, op elk apparaat.",
+        "invalid": "Onbekende tijdzone.",
+        "label": "Tijdzone",
+        "notice": "Tijdzone niet geconfigureerd",
+        "system": "Tijdzone systeem ({timezone})",
+        "systemUnknown": "Tijdzone systeem",
+        "warning": "Nog niet geconfigureerd. Selecteer de tijdzone van jouw locatie en sla deze op."
       },
       "title": "Locatie"
     },
@@ -1214,6 +1227,13 @@
       "description": "Het delen van je data helpt om evcc te verbeteren. Uw privacy is belangrijk voor ons en deelname is geheel optioneel.",
       "title": "Telemetrie"
     },
+    "tempsensor": {
+      "generic": "Algemene integraties",
+      "specific": "Specifieke integraties",
+      "template": "Fabrikant",
+      "titleAdd": "Temperatuursensor Toevoegen",
+      "titleEdit": "Temperatuursensor Wijzigen"
+    },
     "title": {
       "description": "Wordt weergegeven op het hoofdscherm en op het browsertabblad.",
       "label": "Titel",
@@ -1239,7 +1259,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Lading",
       "charged": "Geladen",
+      "discharge": "Ontlading",
       "discharged": "Ontladen"
     },
     "consumers": {
@@ -1283,9 +1305,9 @@
       }
     },
     "empty": {
-      "description": "Geen energiedata voor deze periode.",
-      "descriptionCurrent": "Nog geen energie data. Waarden verschijnen zodra de eerste metingen zijn opgeslagen.",
-      "showCurrent": "Bekijk huidige periode"
+      "description": "Geen energiegegevens voor deze periode.",
+      "descriptionCurrent": "Nog geen energiegegevens. Waarden verschijnen zodra de eerste metingen zijn opgeslagen.",
+      "showCurrent": "Toon huidige periode"
     },
     "flow": {
       "battery": "Batterij",
@@ -1299,6 +1321,7 @@
       "overview": "Overzicht",
       "pv": "Productie",
       "title": "Energiestroom",
+      "totalConsumption": "Totaalverbruik",
       "usage": "Verbruik",
       "withdrawal": "Afname"
     },
@@ -1358,16 +1381,16 @@
     "stat": {
       "autarky": "Zelfvoorziening",
       "co2Saved": "CO₂ bespaard",
-      "co2SavedTooltip": "Vergeleken met het afnemen van de verbruikte {energy} van het net.",
+      "co2SavedTooltip": "Vergeleken met {energy} bij de gemiddelde CO₂-intensiteit van het net in deze periode.",
       "configure": "Nu configureren",
       "fromGrid": "{value} van het net",
       "noCo2": "Geen CO₂-gegevens.",
       "noPrice": "Geen prijsgegevens.",
       "savings": "Besparing",
-      "savingsTooltip": "Vergeleken met het inkopen van de verbruikte {energy} van het net.",
+      "savingsTooltip": "Vergeleken met {energie} tegen de gemiddelde netprijs van deze periode.",
       "versus": "{value} vs. {reference}"
     },
-    "summary": "Samenvatting",
+    "summary": "Overzicht",
     "title": "Energie"
   },
   "footer": {
@@ -1721,6 +1744,8 @@
     "heatingStatus": {
       "charging": "Bezig met verwarmen…",
       "connected": "Stand-by.",
+      "feedinPriorityPausing": "Verwarming gepauzeerd om netexport te maximaliseren.",
+      "feedinPriorityReducing": "Verwarming tot minimum gereduceerd om netexport te maximaliseren.",
       "minTemp": "Minimale verwarming tot {temp}.",
       "suggestionStartTooltip": "De optimizer beveelt aan om nu te verwarmen.",
       "suggestionStopTooltip": "De optimizer beveelt aan om het verwarmen te pauzeren.",
@@ -1926,9 +1951,10 @@
       "disconnected": "Niet verbonden.",
       "feedinPriorityNextStart": "Hoge terugleververgoeding start over {duration}.",
       "feedinPriorityPausing": "Zonne opladen gepauzeerd om terugleveren te maximaliseren.",
+      "feedinPriorityReducing": "Laden tot minimum gereduceerd om netexport te maximaliseren.",
       "finished": "Beëindigd.",
       "minCharge": "Minimaal opladen naar {soc}.",
-      "optimizerControlledTooltip": "Automatische controle. De optimizer start en stopt het opladen.",
+      "optimizerControlledTooltip": "Automatisch beheer. De optimizer start en stopt het opladen.",
       "pvDisable": "Onvoldoende PV overschot. Laden wordt binnenkort gepauzeerd.",
       "pvEnable": "Voldoende PV overschot beschikbaar. Laden wordt binnenkort gestart.",
       "scale1p": "Wordt gereduceerd naar laden op 1 fase.",
@@ -1973,6 +1999,7 @@
       "dismiss": "Afwijzen",
       "legacyTariffs": "Er wordt een verouderde tariefconfiguratie gebruikt.",
       "progress": "{done} uit {total} voltooid",
+      "suggestions": "1 suggestie | {count} suggesties",
       "title": "Jouw configuratie"
     },
     "control": {
@@ -2227,8 +2254,13 @@
     "activeHoursLabel": "Actieve tijd",
     "batteryDescription": "Ontlaadt de thuis accu naar het net wanneer de teruglever verhouding hoog is.",
     "description": "Pauzeert het opladen als terugleveren aan het net veel oplevert.",
+    "descriptionAlwaysCharge": "Reduceert het laden tot een minimum tijdens hoge energieprijzen om prioriteit te geven aan winstgevende netexport. Het laden wordt niet gepauzeerd wanneer “Altijd laden” is geactiveerd.",
+    "descriptionAlwaysChargeHeating": "Reduceert het verwarmen tot een minimum tijdens hoge energieprijzen om prioriteit te geven aan winstgevende netexport. Het verwarmen wordt niet gepauzeerd wanneer “Altijd verwarmen” is geactiveerd.",
+    "descriptionHeating": "Pauzeert het verwarmen tijdens hoge energieprijzen om prioriteit te geven aan winstgevende netexport.",
+    "pausedHoursLabel": "Gepauzeerd",
     "priceLabel": "Teruglevertarief",
     "priceLimit": "Terugleverprijs limiet",
+    "reducedHoursLabel": "Gereduceerd",
     "resetWarning": "Er is geen dynamisch teruglevertarief ingesteld. Er is echter nog steeds een limiet van {limit}. Configuratie opschonen?",
     "title": "Teruglever prioriteit"
   },

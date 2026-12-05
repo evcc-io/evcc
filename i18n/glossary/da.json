@@ -76,5 +76,6 @@
     "vehicle": "køretøj",
     "vehicleLimit": "køretøjets grænse",
     "vehicleRange": "rækkevidde",
-    "withdrawal": "aftag"
+    "withdrawal": "aftag",
+    "totalConsumption": "Samlet forbrug"
 }
