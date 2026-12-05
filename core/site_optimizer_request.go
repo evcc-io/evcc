@@ -376,7 +376,7 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 	}
 
 	var demand []float32
-	// without capacity the loadpoint follows its planner, see optimizerControlled
+	// without capacity the planner schedules the charging, see optimizerControlled
 	automatic := site.AutomaticLoadpoints() && capacity > 0
 
 	switch lp.GetMode() {
