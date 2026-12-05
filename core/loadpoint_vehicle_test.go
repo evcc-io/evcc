@@ -188,6 +188,49 @@ func TestPublishSocAndRangeVehiclesAndChargers(t *testing.T) {
 	}
 }
 
+func TestPublishSocAndRangeIsoChargerNotCharging(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	vehicle := api.NewMockVehicle(ctrl)
+	vehicle.EXPECT().Capacity().Return(50.0).AnyTimes()
+	vehicle.EXPECT().Features().AnyTimes()
+
+	chargerSoc := api.NewMockBattery(ctrl)
+	chargerSoc.EXPECT().Soc().Return(70.0, nil).AnyTimes()
+
+	isoCharger := struct {
+		*api.MockCharger
+		*api.MockBattery
+	}{
+		api.NewMockCharger(ctrl), chargerSoc,
+	}
+
+	lp := &Loadpoint{
+		log:         util.NewLogger("foo"),
+		bus:         evbus.New(),
+		clock:       clock.NewMock(),
+		charger:     isoCharger,
+		vehicle:     vehicle,
+		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
+		chargeRater: &Null{},                 // silence nil panics
+		chargeTimer: &Null{},                 // silence nil panics
+		status:      api.StatusC,
+		mode:        api.ModeNow,
+	}
+
+	lp.publishSocAndRange()
+	assert.Equal(t, 70.0, lp.vehicleSoc, "charging: charger soc")
+
+	lp.status = api.StatusB
+	vehicle.EXPECT().Soc().Return(67.0, nil)
+	lp.publishSocAndRange()
+	assert.Equal(t, 67.0, lp.vehicleSoc, "not charging: vehicle soc")
+
+	assert.False(t, lp.vehicleSocPollAllowed())
+	lp.publishSocAndRange()
+	assert.Equal(t, 67.0, lp.vehicleSoc, "stale charger soc must not return")
+}
+
 // limitSocCharger is a minimal heating charger with static temperature and limit temperature.
 type limitSocCharger struct {
 	integratedDeviceCharger
