@@ -59,6 +59,10 @@ const (
 
 	maxSessionEnergy = 1e3 // kWh, above this a charge rater reading is treated as garbage
 
+	// chargePowerGrace is the number of consecutive failed power readings tolerated before a loadpoint
+	// goes dark, 90 s at the usual 30 s interval.
+	chargePowerGrace = 3
+
 	chargerSwitchDuration = 60 * time.Second // allow out of sync during this timespan
 	phaseSwitchDuration   = 60 * time.Second // allow out of sync and do not measure phases during this timespan
 	welcomeChargeDuration = 60 * time.Second // keep charging enabled after connect for vehicles requiring it
@@ -183,6 +187,7 @@ type Loadpoint struct {
 	// cached state
 	status         api.ChargeStatus // Charger status
 	chargePower    float64          // Charging power
+	chargePowerOff int              // consecutive failed power readings
 	chargeCurrents []float64        // Phase currents
 	connectedTime  time.Time        // Time when vehicle was connected
 	connectPending bool             // connect notification deferred until vehicle detection settles
@@ -2177,6 +2182,33 @@ func (lp *Loadpoint) pvEnableScalePhases(phases int) bool {
 	return err == nil
 }
 
+// chargePowerFailed records a failed power reading and returns the number of consecutive failures and
+// whether this tick is the one that turns the loadpoint dark.
+func (lp *Loadpoint) chargePowerFailed() (fails int, dark bool) {
+	lp.Lock()
+	lp.chargePowerOff++
+	fails = lp.chargePowerOff
+	dark = fails == chargePowerGrace
+	lp.Unlock()
+
+	if dark {
+		lp.publish(keys.ChargePowerStatus, false)
+	}
+
+	return fails, dark
+}
+
+// chargePowerOK resets the failure counter and reports whether the reading had been dark before
+func (lp *Loadpoint) chargePowerOK() bool {
+	lp.Lock()
+	defer lp.Unlock()
+
+	was := lp.chargePowerOff >= chargePowerGrace
+	lp.chargePowerOff = 0
+
+	return was
+}
+
 // UpdateChargePowerAndCurrents updates charge meter power and currents for load management
 func (lp *Loadpoint) UpdateChargePowerAndCurrents() float64 {
 	power, err := backoff.RetryWithData(lp.chargeMeter.CurrentPower, modbus.Backoff())
@@ -2184,6 +2216,11 @@ func (lp *Loadpoint) UpdateChargePowerAndCurrents() float64 {
 		lp.Lock()
 		lp.chargePower = power // update value if no error
 		lp.Unlock()
+
+		if lp.chargePowerOK() {
+			lp.log.INFO.Println("charge power: reading is back")
+			lp.publish(keys.ChargePowerStatus, true)
+		}
 
 		lp.log.DEBUG.Printf("charge power: %.0fW", power)
 		lp.publish(keys.ChargePower, power)
@@ -2196,7 +2233,16 @@ func (lp *Loadpoint) UpdateChargePowerAndCurrents() float64 {
 		}
 	} else {
 		power = 0
-		lp.log.ERROR.Printf("charge power: %v", err)
+		fails, dark := lp.chargePowerFailed()
+		switch {
+		case dark:
+			lp.log.WARN.Printf("charge power: no reading for %d ticks, going dark: %v", fails, err)
+		case fails < chargePowerGrace:
+			lp.log.ERROR.Printf("charge power: %v", err)
+		case fails%10 == 0:
+			// a heartbeat while it stays dark, so a long outage does not bury the line that mattered
+			lp.log.ERROR.Printf("charge power: still dark after %d ticks: %v", fails, err)
+		}
 	}
 
 	// update charge currents
