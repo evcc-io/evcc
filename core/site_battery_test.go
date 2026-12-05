@@ -704,3 +704,22 @@ func TestEvFastChargingActiveDisabledLoadpoint(t *testing.T) {
 
 	assert.False(t, site.evFastChargingActive())
 }
+
+// TestFixedDemandModelledEnergyPlan guards that a vehicle without capacity counts as modelled
+// while its energy plan has energy left
+func TestFixedDemandModelledEnergyPlan(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	v := api.NewMockVehicle(ctrl)
+	v.EXPECT().Capacity().Return(0.0).AnyTimes()
+	v.EXPECT().Phases().Return(0).AnyTimes()
+	v.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+
+	lp := NewLoadpoint(util.NewLogger("foo"), nil)
+	lp.vehicle = v
+	assert.False(t, lp.fixedDemandModelled())
+
+	lp.planTime = time.Now().Add(time.Hour)
+	lp.planEnergy = 5
+	assert.True(t, lp.fixedDemandModelled())
+}
