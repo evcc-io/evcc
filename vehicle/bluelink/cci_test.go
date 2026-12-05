@@ -513,13 +513,13 @@ func TestCCIRefresherLogsInAgainWhenRefreshRejected(t *testing.T) {
 	priv, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 
-	var signins int
+	var logins int
 
 	loginMux := http.NewServeMux()
 	loginMux.HandleFunc("/auth/api/v2/user/oauth2/authorize", okHandler)
 	loginMux.HandleFunc("/auth/api/v1/accounts/certs", certsHandler(priv))
 	loginMux.HandleFunc("/auth/account/signin", func(w http.ResponseWriter, r *http.Request) {
-		signins++
+		logins++
 		w.Header().Set("Location", "https://oneapp.kia.com/redirect?code=testcode&state=ccsp")
 		w.WriteHeader(http.StatusFound)
 	})
@@ -549,9 +549,9 @@ func TestCCIRefresherLogsInAgainWhenRefreshRejected(t *testing.T) {
 	token, err := refresh(nil)
 	require.NoError(t, err)
 	assert.Equal(t, "fresh-ccs-token", token.AccessToken)
-	assert.Equal(t, 1, signins)
+	assert.Equal(t, 1, logins)
 
 	_, err = refresh(nil)
 	require.Error(t, err)
-	assert.Equal(t, 1, signins, "password login must be rate limited")
+	assert.Equal(t, 1, logins, "password login must be rate limited")
 }
