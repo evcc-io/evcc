@@ -19,9 +19,12 @@ params:
       en: ModbusTCP server needs to be enabled.
       de: Der ModbusTCP Server muss aktiviert sein.
   - preset: battery-params
+  - name: capacity
+    deprecated: true # read from nameplate
   - name: maxchargepower
-    default: 4200
-    required: true
+    deprecated: true # read from nameplate
+  - name: maxdischargepower
+    deprecated: true # read from nameplate
   - name: watchdog
     default: 60s
   - name: chargepower
@@ -94,15 +97,32 @@ render: |
         set:
           source: sequence
           set:
-          - source: const
-            value: -{{ .maxchargepower }} # Wirkleistungsvorgabe
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40149 # SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WSpt
-                type: writemultiple
-                decode: int32
+          - source: go
+            in:
+            - name: rated
+              type: int
+              config:
+                source: cached
+                cache: 1h # nameplate rating is static
+                value:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 33019 # Inverter.WMaxInRtg (negative W)
+                    type: holding
+                    decode: int32nan
+                  scale: -1
+            out:
+            - name: power
+              type: int
+              config:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 40149 # SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WSpt
+                  type: writemultiple
+                  decode: int32
+            script: -rated # Wirkleistungsvorgabe
           - source: const
             value: 802 # aktiv (Act)
             set:
@@ -112,4 +132,6 @@ render: |
                 address: 40151 # SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WCtlComAct
                 type: writemultiple
                 decode: uint32
-  {{- include "battery-params" . }}
+  {{- include "sma-capacity" . }}
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "sma-battery-power" . }}

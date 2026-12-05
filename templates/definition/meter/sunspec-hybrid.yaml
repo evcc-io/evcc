@@ -15,6 +15,18 @@ params:
   - name: maxacpower
     deprecated: true # read from nameplate
   - preset: battery-params
+  - name: capacity
+    help:
+      de: Wird vom Gerät gelesen (SunSpec Model 802), falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: Read from the device (SunSpec model 802) if available. Only set if the device does not report a value.
+  - name: maxchargepower
+    help:
+      de: Wird vom Gerät gelesen (SunSpec Model 802), falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: Read from the device (SunSpec model 802) if available. Only set if the device does not report a value.
+  - name: maxdischargepower
+    help:
+      de: Wird vom Gerät gelesen (SunSpec Model 802), falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: Read from the device (SunSpec model 802) if available. Only set if the device does not report a value.
 render: |
   type: custom
   # sunspec model 203 (int+sf)/ 213 (float) meter
@@ -151,5 +163,7 @@ render: |
     value:
       - 124:ChaState
       - 802:SoC
-  {{- include "battery-params" . }}
+  {{- include "sunspec-capacity" . }}
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "sunspec-battery-power" . }}
   {{- end }}

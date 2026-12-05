@@ -59,6 +59,19 @@ func TestBatteryCapacity(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, 12.5, v)
 	}
+
+	// unavailable plugin is not configured
+	{
+		var cc batteryCapacityCtx
+		require.NoError(t, util.DecodeOther(map[string]any{
+			"capacity": map[string]any{
+				"source": "invalid",
+			},
+		}, &cc))
+		g, err := cc.Decorator(ctx)
+		require.NoError(t, err)
+		require.Nil(t, g)
+	}
 }
 
 func TestBatteryPowerLimitsPluginError(t *testing.T) {
@@ -77,6 +90,17 @@ func TestBatteryPowerLimitsPluginError(t *testing.T) {
 	// a failed read must surface as error, not as a 0 limit
 	_, _, err = g()
 	require.Error(t, err)
+}
+
+func TestBatteryPowerLimitsUnavailable(t *testing.T) {
+	var cc batteryPowerLimitsCtx
+	require.NoError(t, util.DecodeOther(map[string]any{
+		"maxchargepower":    map[string]any{"source": "invalid"},
+		"maxdischargepower": map[string]any{"source": "invalid"},
+	}, &cc))
+	g, err := cc.Decorator(context.TODO())
+	require.NoError(t, err)
+	require.Nil(t, g)
 }
 
 func TestKeepOnce(t *testing.T) {
