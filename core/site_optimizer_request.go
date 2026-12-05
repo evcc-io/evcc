@@ -384,13 +384,19 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 	}
 
 	// the loadpoint follows its own planner in any mode, which the optimizer must not reschedule
+	var planned bool
 	if lp.GetMode() != api.ModeOff && !automatic {
-		demand = applyPlannerPlan(lp, demand, bat.SInitial, minLen)
+		demand, planned = applyPlannerPlan(lp, demand, bat.SInitial, minLen)
 	}
 
 	if demand != nil {
 		// after prorate, so the shortened first slot counts with the energy it really carries
 		bat.PDemand = clearDemandWhenFull(prorate(demand, firstSlotDuration), bat.SMax-bat.SInitial)
+	}
+
+	// without late charging the vehicle also charges ahead of its schedule, e.g. from surplus
+	if planned && lp.EffectivePlanStrategy().Precondition > 0 {
+		pinPlannerPlan(&bat, planSlot(time.Now(), lp.EffectivePlanTime()))
 	}
 
 	return bat, detail
@@ -1017,29 +1023,54 @@ func planSlot(now, ts time.Time) int {
 	return int((ts.Sub(eos) + tariff.SlotDuration - 1) / tariff.SlotDuration)
 }
 
-// applyPlannerPlan adds the planner's charging schedule as fixed demand, including precondition and continuous strategy
-func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minLen int) []float32 {
+// applyPlannerPlan adds the planner's charging schedule as fixed demand, including precondition and continuous strategy.
+// It returns false without a schedule.
+func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minLen int) ([]float32, bool) {
 	ts := lp.EffectivePlanTime()
 	if ts.IsZero() {
-		return demand
+		return demand, false
 	}
 
 	goal, socBased := lp.GetPlanGoal()
 	energy := planGoalWh(lp, goal, socBased, sInitial) - float64(sInitial)
 	if energy <= 0 {
-		return demand
+		return demand, false
 	}
 
 	maxPower := lp.EffectiveMaxPower()
 	required := lp.GetPlanRequiredDuration(goal, maxPower)
 	if required <= 0 {
-		return demand
+		return demand, false
 	}
 
 	strategy := lp.EffectivePlanStrategy()
 	plan := lp.GetPlan(ts, required, strategy.Precondition, strategy.Continuous)
+	if len(plan) == 0 {
+		return demand, false
+	}
 
-	return planDemand(plan, demand, energy/eta, time.Now(), minLen)
+	return planDemand(plan, demand, energy/eta, time.Now(), minLen), true
+}
+
+// pinPlannerPlan holds the vehicle back until the planner charges, like late charging does. Demand is only a
+// minimum that ends at s_max, so filling the vehicle ahead of an expensive charging window would be cheaper.
+// The state is capped at the last slot before each window up to slot end, to what the demand before it
+// stores. A vehicle never discharges, so that holds for all slots before it.
+func pinPlannerPlan(bat *optimizer.BatteryConfig, end int) {
+	// a slot charges at least min power
+	slotMin := float64(bat.CMin) / slotsPerHour
+	limit := float64(bat.SInitial)
+
+	for i := range min(end, len(bat.PDemand)-1) {
+		if d := float64(bat.PDemand[i]); d > 0 {
+			limit += max(d, slotMin) * eta
+			continue
+		}
+		if bat.PDemand[i+1] > 0 {
+			// 0 means no cap
+			setPlanCap(bat, len(bat.PDemand), i, max(limit, 1))
+		}
+	}
 }
 
 // planDemand spreads the plan's grid energy (Wh) evenly over its slots, which also covers the planner's
