@@ -1489,6 +1489,8 @@
     "solarAdjust": "PV-Vorhersage anhand der realen Erzeugungsdaten anpassen{percent}.",
     "solarAdjustMedium": "an reale Erzeugungsdaten anpassen",
     "solarAdjustShort": "anpassen",
+    "solarNoticeHold": "Zuletzt kaum Erzeugung. Die Vorhersage ist entsprechend reduziert.",
+    "solarNoticeNowcast": "Erzeugung aktuell unter der Vorhersage. Die nächsten Stunden sind angepasst.",
     "temperature": {
       "average": "Durchschnitt",
       "range": "Bereich"
