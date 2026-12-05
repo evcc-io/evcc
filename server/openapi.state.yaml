@@ -166,6 +166,9 @@ components:
         influx:
           $ref: "#/components/schemas/InfluxConfig"
           description: InfluxDB integration configuration.
+        backup:
+          $ref: "#/components/schemas/Backup"
+          description: Automatic database backup configuration and status.
         network:
           $ref: "#/components/schemas/Network"
           description: Network configuration.
@@ -334,6 +337,86 @@ components:
         required:
           - id
           - authenticated
+    Backup:
+      description: Automatic database backup configuration and status.
+      type: object
+      properties:
+        config:
+          $ref: "#/components/schemas/BackupConfig"
+          description: Static configuration.
+        status:
+          $ref: "#/components/schemas/BackupStatus"
+          description: Runtime status.
+        yamlSource:
+          description: Source of the configuration, evcc.yaml file or database.
+          type: string
+          enum:
+            - file
+            - db
+    BackupConfig:
+      description: Automatic database backup configuration.
+      type: object
+      properties:
+        schedule:
+          description: Backup frequency, empty if not configured.
+          anyOf:
+            - $ref: "#/components/schemas/BackupSchedule"
+            - type: string
+              enum:
+                - ""
+        time:
+          description: Local time of day, HH:MM.
+          type: string
+        weekday:
+          description: Day of week for weekly backups, 0 = Sunday.
+          type: number
+        keep:
+          description: Number of backups to retain in the folder.
+          type: number
+        path:
+          description: Absolute path of the backup folder, empty if not configured.
+          type: string
+      required:
+        - schedule
+        - time
+        - keep
+        - path
+    BackupSchedule:
+      description: Backup frequency.
+      type: string
+      enum:
+        - daily
+        - weekly
+    BackupStatus:
+      description: Automatic database backup runtime status.
+      type: object
+      properties:
+        running:
+          description: A backup is currently being created.
+          type: boolean
+        lastSuccess:
+          description: Start time of the last successful backup.
+          type: string
+        lastFile:
+          description: File name of the last successful backup.
+          type: string
+        lastError:
+          description: Error of the last failed backup, cleared on success.
+          type: string
+        lastErrorTime:
+          description: Time of the last failed backup.
+          type: string
+        lastErrorCode:
+          description: Classification of the last error, e.g. accessDenied.
+          type: string
+        next:
+          description: Next scheduled backup.
+          type: string
+        retry:
+          description: The next backup is a retry of a failed backup.
+          type: boolean
+      required:
+        - running
     Battery:
       description: Home battery state. Aggregated across all battery meters.
       type: object
@@ -1319,6 +1402,8 @@ components:
           $ref: "#/components/schemas/MessagingEvent"
         suggestion:
           $ref: "#/components/schemas/MessagingEvent"
+        backupfailed:
+          $ref: "#/components/schemas/MessagingEvent"
       required:
         - start
         - stop
@@ -1329,6 +1414,7 @@ components:
         - asleep
         - planoverrun
         - suggestion
+        - backupfailed
       additionalProperties: false
     Meter:
       description: Measurement data of a single meter.

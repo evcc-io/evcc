@@ -119,6 +119,58 @@
       "titleAdd": "Add Self-Regulating Consumer",
       "titleEdit": "Edit Self-Regulating Consumer"
     },
+    "backup": {
+      "title": "Automatic backup",
+      "description": "Regularly backs up the evcc database including configuration and all measurements to a local folder. Changes take effect after a restart.",
+      "yamlHint": "Automatic backup is configured in evcc.yaml and cannot be edited here. Remove the \"backup\" section from the file to set it up here.",
+      "runNow": "Back up now",
+      "runSuccess": "Backup created: {file}",
+      "status": {
+        "title": "Status",
+        "lastSuccess": "Last backup",
+        "lastError": "Last error",
+        "next": "Next backup",
+        "never": "none yet",
+        "failed": "failed",
+        "running": "running …",
+        "retry": "Next attempt",
+        "stored": "Stored",
+        "storedCount": "{count} of max. {keep} backups",
+        "storedUnknown": "Folder not readable",
+        "storedExcess": "Older backups are deleted with the next backup."
+      },
+      "folder": {
+        "title": "Location",
+        "path": "Folder",
+        "pathHelp": "Absolute path on the evcc device, e.g. a USB stick or a network share mounted by the operating system.",
+        "test": "Test folder",
+        "testSuccess": "Folder is writable."
+      },
+      "schedule": {
+        "retryHint": "If a backup fails, evcc retries after 15 minutes, 1 hour and 4 hours. You can set up a notification for a final failure under Notifications.",
+        "title": "Schedule",
+        "frequency": "Frequency",
+        "daily": "daily",
+        "weekly": "weekly",
+        "weekday": "Day of week",
+        "time": "Time",
+        "keep": "Number of backups",
+        "keepHelp": "This many backups are kept, older ones are deleted automatically."
+      },
+      "health": {
+        "ok": "Automatic backup is working.",
+        "running": "Backup in progress …",
+        "failed": "The last backup failed.",
+        "overdue": "The last successful backup is older than scheduled.",
+        "never": "No backup has been created yet."
+      },
+      "runRestartRequired": "The changed configuration takes effect after a restart. Restart evcc before backing up.",
+      "error": {
+        "config": "The folder is missing or not an absolute path.",
+        "accessDenied": "Access denied. evcc is not allowed to write to this folder.",
+        "notFound": "The folder was not found."
+      }
+    },
     "battery": {
       "title": "Battery",
       "titleAdd": "Add Battery",
@@ -251,6 +303,8 @@
       "activeClients": "Active clients",
       "amount": "Amount",
       "asleep": "sleeping",
+      "backupRetry": "Next attempt",
+      "backupTarget": "Folder",
       "broker": "Broker",
       "bucket": "Bucket / Database",
       "capacity": "Capacity",
@@ -284,11 +338,13 @@
       "gridPrice": "Grid import price",
       "heaterTempLimit": "Heater limit",
       "identifier": "RFID-Identifier",
+      "lastBackup": "Last backup",
       "loginBlocked": "Login limit reached",
       "max": "max",
       "maxCurrent": "Max. current",
       "maxPower": "Max. power",
       "messengers": "Services",
+      "nextBackup": "Next backup",
       "no": "no",
       "odometer": "Mileage",
       "org": "Organization",
@@ -693,6 +749,11 @@
           "messageDefault": "Charge release, vehicle {vehicleName} not charging.",
           "title": "When waiting for vehicle",
           "titleDefault": "Vehicle asleep"
+        },
+        "backupfailed": {
+          "title": "When an automatic backup fails",
+          "titleDefault": "Backup failed",
+          "messageDefault": "The automatic backup failed: {backupReason} ({backupError})"
         },
         "connect": {
           "messageDefault": "Vehicle connected at {pvPower}kW solar",
@@ -1117,7 +1178,15 @@
           "confirmationButton": "Restore & restart",
           "confirmationText": "This will overwrite your complete database. Ensure you've downloaded a backup first.",
           "description": "Restore your data from a backup file. This will overwrite all your current data.",
+          "errorFolderNotFound": "The backup was not found in the backup folder. Has it been deleted in the meantime?",
+          "errorFolderUnreadable": "The backup folder cannot be read: {error}",
+          "errorInvalidFile": "The file is not a valid evcc backup.",
+          "folderEmpty": "No backups found in the backup folder.",
+          "folderLoading": "Loading backups …",
           "labelFile": "Backup file",
+          "labelFolderFile": "Backup",
+          "sourceFile": "Upload backup file",
+          "sourceFolder": "From the automatic backup folder",
           "title": "Restore"
         },
         "title": "Backup & Restore"

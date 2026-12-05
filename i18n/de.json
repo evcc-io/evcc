@@ -119,6 +119,58 @@
       "titleAdd": "Selbstregelnden Verbraucher hinzufügen",
       "titleEdit": "Selbstregelnden Verbraucher bearbeiten"
     },
+    "backup": {
+      "title": "Automatische Sicherung",
+      "description": "Sichert die evcc-Datenbank mit Konfiguration und allen Messwerten regelmäßig in einen lokalen Ordner. Änderungen werden nach einem Neustart aktiv.",
+      "yamlHint": "Die automatische Sicherung ist in der evcc.yaml konfiguriert und kann hier nicht bearbeitet werden. Entferne den Abschnitt „backup“ aus der Datei, um sie hier einzurichten.",
+      "runNow": "Jetzt sichern",
+      "runSuccess": "Sicherung erstellt: {file}",
+      "status": {
+        "title": "Status",
+        "lastSuccess": "Letzte Sicherung",
+        "lastError": "Letzter Fehler",
+        "next": "Nächste Sicherung",
+        "never": "noch keine",
+        "failed": "fehlgeschlagen",
+        "running": "läuft …",
+        "retry": "Nächster Versuch",
+        "stored": "Gespeichert",
+        "storedCount": "{count} von max. {keep} Sicherungen",
+        "storedUnknown": "Ordner nicht lesbar",
+        "storedExcess": "Ältere Sicherungen werden bei der nächsten Sicherung gelöscht."
+      },
+      "folder": {
+        "title": "Speicherort",
+        "path": "Ordner",
+        "pathHelp": "Absoluter Pfad auf dem evcc-Gerät, z. B. ein USB-Stick oder eine im Betriebssystem eingebundene Netzwerkfreigabe.",
+        "test": "Ordner testen",
+        "testSuccess": "Ordner ist beschreibbar."
+      },
+      "schedule": {
+        "retryHint": "Schlägt eine Sicherung fehl, versucht evcc es nach 15 Minuten, 1 Stunde und 4 Stunden erneut. Eine Benachrichtigung bei endgültigem Fehlschlag kannst du unter Benachrichtigungen einrichten.",
+        "title": "Zeitplan",
+        "frequency": "Häufigkeit",
+        "daily": "täglich",
+        "weekly": "wöchentlich",
+        "weekday": "Wochentag",
+        "time": "Uhrzeit",
+        "keep": "Anzahl Sicherungen",
+        "keepHelp": "So viele Sicherungen werden aufbewahrt, ältere werden automatisch gelöscht."
+      },
+      "health": {
+        "ok": "Die automatische Sicherung funktioniert.",
+        "running": "Sicherung läuft …",
+        "failed": "Die letzte Sicherung ist fehlgeschlagen.",
+        "overdue": "Die letzte erfolgreiche Sicherung liegt länger zurück als geplant.",
+        "never": "Es wurde noch keine Sicherung erstellt."
+      },
+      "runRestartRequired": "Die geänderte Einstellung ist erst nach einem Neustart aktiv. Starte evcc neu, bevor du sicherst.",
+      "error": {
+        "config": "Der Ordner fehlt oder ist kein absoluter Pfad.",
+        "accessDenied": "Zugriff verweigert. evcc darf in diesem Ordner nicht schreiben.",
+        "notFound": "Der Ordner wurde nicht gefunden."
+      }
+    },
     "battery": {
       "title": "Batterie",
       "titleAdd": "Batterie hinzufügen",
@@ -251,6 +303,8 @@
       "activeClients": "Aktive Clients",
       "amount": "Anzahl",
       "asleep": "schläft",
+      "backupRetry": "Nächster Versuch",
+      "backupTarget": "Ordner",
       "broker": "Broker",
       "bucket": "Bucket / Datenbank",
       "capacity": "Kapazität",
@@ -284,11 +338,13 @@
       "gridPrice": "Netzbezugspreis",
       "heaterTempLimit": "Heizungslimit",
       "identifier": "RFID-Kennung",
+      "lastBackup": "Letzte Sicherung",
       "loginBlocked": "Login-Limit erreicht",
       "max": "max",
       "maxCurrent": "Max. Stromstärke",
       "maxPower": "Max. Leistung",
       "messengers": "Dienste",
+      "nextBackup": "Nächste Sicherung",
       "no": "Nein",
       "odometer": "Kilometerstand",
       "org": "Organisation",
@@ -693,6 +749,11 @@
           "messageDefault": "Ladefreigabe, Fahrzeug {vehicleName} lädt nicht.",
           "title": "Wenn Fahrzeug nicht lädt",
           "titleDefault": "Fahrzeug schläft"
+        },
+        "backupfailed": {
+          "title": "Wenn eine automatische Sicherung fehlschlägt",
+          "titleDefault": "Sicherung fehlgeschlagen",
+          "messageDefault": "Die automatische Sicherung ist fehlgeschlagen: {backupReason} ({backupError})"
         },
         "connect": {
           "messageDefault": "Fahrzeug verbunden bei {pvPower}kW PV",
@@ -1117,7 +1178,15 @@
           "confirmationButton": "Wiederherstellen & Neustart",
           "confirmationText": "Dies überschreibt deine komplette Datenbank. Stelle sicher, dass du zuerst eine Sicherung heruntergeladen hast.",
           "description": "Stelle deine Daten aus einer Sicherungsdatei wieder her. Dies überschreibt alle deine aktuellen Daten.",
+          "errorFolderNotFound": "Die Sicherung wurde im Sicherungsordner nicht gefunden. Wurde sie inzwischen gelöscht?",
+          "errorFolderUnreadable": "Der Sicherungsordner kann nicht gelesen werden: {error}",
+          "errorInvalidFile": "Die Datei ist keine gültige evcc-Sicherung.",
+          "folderEmpty": "Im Sicherungsordner wurden keine Sicherungen gefunden.",
+          "folderLoading": "Sicherungen werden geladen …",
           "labelFile": "Sicherungsdatei",
+          "labelFolderFile": "Sicherung",
+          "sourceFile": "Sicherungsdatei hochladen",
+          "sourceFolder": "Aus dem Ordner der automatischen Sicherung",
           "title": "Wiederherstellen"
         },
         "title": "Sichern & Wiederherstellen"

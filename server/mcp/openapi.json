@@ -2632,6 +2632,65 @@
         }
       }
     },
+    "/db/restore/folder": {
+      "post": {
+        "operationId": "restoreBackupFolder",
+        "summary": "Restore database from backup folder",
+        "description": "Restores the database from a backup stored in the configured automatic backup folder. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. The instance restarts after a successful restore.",
+        "tags": [
+          "db"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/adminPassword"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "Backup file name as listed in the folder"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Restore successful, instance is restarting"
+          },
+          "400": {
+            "description": "Not configured or invalid file"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Backup not found in the folder"
+          },
+          "500": {
+            "description": "Backup folder not readable"
+          }
+        }
+      }
+    },
     "/db/reset": {
       "post": {
         "operationId": "resetDatabase",
@@ -4942,6 +5001,119 @@
           "org"
         ]
       },
+      "BackupSchedule": {
+        "description": "Backup frequency.",
+        "type": "string",
+        "enum": [
+          "daily",
+          "weekly"
+        ]
+      },
+      "BackupConfig": {
+        "description": "Automatic database backup configuration.",
+        "type": "object",
+        "properties": {
+          "schedule": {
+            "description": "Backup frequency, empty if not configured.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupSchedule"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  ""
+                ]
+              }
+            ]
+          },
+          "time": {
+            "description": "Local time of day, HH:MM.",
+            "type": "string"
+          },
+          "weekday": {
+            "description": "Day of week for weekly backups, 0 = Sunday.",
+            "type": "number"
+          },
+          "keep": {
+            "description": "Number of backups to retain in the folder.",
+            "type": "number"
+          },
+          "path": {
+            "description": "Absolute path of the backup folder, empty if not configured.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule",
+          "time",
+          "keep",
+          "path"
+        ]
+      },
+      "BackupStatus": {
+        "description": "Automatic database backup runtime status.",
+        "type": "object",
+        "properties": {
+          "running": {
+            "description": "A backup is currently being created.",
+            "type": "boolean"
+          },
+          "lastSuccess": {
+            "description": "Start time of the last successful backup.",
+            "type": "string"
+          },
+          "lastFile": {
+            "description": "File name of the last successful backup.",
+            "type": "string"
+          },
+          "lastError": {
+            "description": "Error of the last failed backup, cleared on success.",
+            "type": "string"
+          },
+          "lastErrorTime": {
+            "description": "Time of the last failed backup.",
+            "type": "string"
+          },
+          "lastErrorCode": {
+            "description": "Classification of the last error, e.g. accessDenied.",
+            "type": "string"
+          },
+          "next": {
+            "description": "Next scheduled backup.",
+            "type": "string"
+          },
+          "retry": {
+            "description": "The next backup is a retry of a failed backup.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "running"
+        ]
+      },
+      "Backup": {
+        "description": "Automatic database backup configuration and status.",
+        "type": "object",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/BackupConfig",
+            "description": "Static configuration."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BackupStatus",
+            "description": "Runtime status."
+          },
+          "yamlSource": {
+            "description": "Source of the configuration, evcc.yaml file or database.",
+            "type": "string",
+            "enum": [
+              "file",
+              "db"
+            ]
+          }
+        }
+      },
       "Network": {
         "description": "Network configuration.",
         "type": "object",
@@ -5389,6 +5561,9 @@
           },
           "suggestion": {
             "$ref": "#/components/schemas/MessagingEvent"
+          },
+          "backupfailed": {
+            "$ref": "#/components/schemas/MessagingEvent"
           }
         },
         "required": [
@@ -5400,7 +5575,8 @@
           "guest",
           "asleep",
           "planoverrun",
-          "suggestion"
+          "suggestion",
+          "backupfailed"
         ],
         "additionalProperties": false
       },
@@ -6077,6 +6253,10 @@
           "influx": {
             "$ref": "#/components/schemas/InfluxConfig",
             "description": "InfluxDB integration configuration."
+          },
+          "backup": {
+            "$ref": "#/components/schemas/Backup",
+            "description": "Automatic database backup configuration and status."
           },
           "network": {
             "$ref": "#/components/schemas/Network",

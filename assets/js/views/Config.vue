@@ -372,6 +372,19 @@
 							</template>
 						</DeviceCard>
 						<DeviceCard
+							:title="$t('config.backup.title')"
+							editable
+							:unconfigured="isUnconfigured(backupTags)"
+							:badge="backupYamlSource === 'db'"
+							data-testid="backup"
+							@edit="openModal('backup')"
+						>
+							<template #icon><BackupIcon /></template>
+							<template #tags>
+								<DeviceTags :tags="backupTags" />
+							</template>
+						</DeviceCard>
+						<DeviceCard
 							:title="`${$t('config.circuits.title')}`"
 							:editable="circuitsYamlSource !== 'file'"
 							:error="hasClassError('circuit')"
@@ -571,6 +584,7 @@
 					@changed="chargerChanged"
 				/>
 				<InfluxModal @changed="loadDirty" />
+				<BackupModal @changed="loadDirty" />
 				<MqttModal @changed="loadDirty" />
 				<NetworkModal @changed="loadDirty" />
 				<ControlModal @changed="loadDirty" />
@@ -691,6 +705,8 @@ import ShmIcon from "../components/MaterialIcon/Shm.vue";
 import ShmModal from "@/components/Config/ShmModal.vue";
 import InfluxIcon from "../components/MaterialIcon/Influx.vue";
 import InfluxModal from "../components/Config/InfluxModal.vue";
+import BackupIcon from "../components/MaterialIcon/Backup.vue";
+import BackupModal from "../components/Config/BackupModal.vue";
 import LoadpointModal from "../components/Config/LoadpointModal.vue";
 import LoadpointIcon from "../components/MaterialIcon/Loadpoint.vue";
 import MessagingModal from "../components/Config/Messaging/MessagingModal.vue";
@@ -773,6 +789,7 @@ type DeviceTags = Record<
 >;
 
 import BackupRestoreModal from "@/components/Config/BackupRestoreModal.vue";
+import { backupHealth } from "@/components/Config/backupHealth";
 import SetupChecklist from "../components/Config/SetupChecklist.vue";
 import OnboardingModal from "../components/Config/Onboarding/OnboardingModal.vue";
 import { wizardPending } from "@/onboarding";
@@ -815,6 +832,8 @@ export default defineComponent({
 		ShmIcon,
 		InfluxIcon,
 		InfluxModal,
+		BackupIcon,
+		BackupModal,
 		MessagingLegacyModal,
 		MessagingModal,
 		MessengerModal,
@@ -1250,6 +1269,49 @@ export default defineComponent({
 				topic: { value: topic },
 			};
 		},
+		backupYamlSource() {
+			return store.state?.backup?.yamlSource;
+		},
+		backupLocation(): string {
+			return store.state?.backup?.config?.path || "";
+		},
+		backupTags(): DeviceTags {
+			const { config, status } = store.state?.backup || {};
+			if (!config?.path) return { configured: { value: false } };
+			const result: DeviceTags = { backupTarget: { value: config.path } };
+			const now = Date.now();
+
+			switch (backupHealth(config, status, now)) {
+				case "running":
+					result["lastBackup"] = { value: this.$t("config.backup.status.running") };
+					break;
+				case "failed":
+					result["lastBackup"] = {
+						value: this.$t("config.backup.status.failed"),
+						error: true,
+					};
+					break;
+				case "never":
+					result["lastBackup"] = {
+						value: this.$t("config.backup.status.never"),
+						muted: true,
+					};
+					break;
+				default:
+					result["lastBackup"] = {
+						value: this.fmtTimeAgo(new Date(status!.lastSuccess!).getTime() - now),
+						warning: backupHealth(config, status, now) === "overdue",
+					};
+			}
+
+			if (status?.next) {
+				result[status.retry ? "backupRetry" : "nextBackup"] = {
+					value: this.fmtTimeAgo(new Date(status.next).getTime() - now),
+				};
+			}
+
+			return result;
+		},
 		influxTags(): DeviceTags {
 			const { url, database, org } = store.state?.influx || {};
 			if (!url) return { configured: { value: false } };
@@ -1416,6 +1478,7 @@ export default defineComponent({
 			return {
 				authDisabled: this.authDisabled,
 				wizardPending: this.wizardPending,
+				backupLocation: this.backupLocation,
 			};
 		},
 		circuitsRoot(): CircuitNode | undefined {

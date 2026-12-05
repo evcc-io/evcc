@@ -13,11 +13,13 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api/globalconfig"
+	"github.com/evcc-io/evcc/backup"
 	"github.com/evcc-io/evcc/charger/ocpp"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/metrics"
 	"github.com/evcc-io/evcc/db"
+	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/messenger"
 	"github.com/evcc-io/evcc/server"
@@ -442,6 +444,49 @@ func runRoot(cmd *cobra.Command, args []string) {
 	if err == nil {
 		pushChan, err = configureMessengers(&conf.Messaging, &conf.MessagingEvents, site.Vehicles())
 		err = wrapErrorWithClass(ClassMessenger, err)
+	}
+
+	// setup automatic backup
+	if err == nil {
+		// settings stored via UI take precedence over yaml
+		backupYamlSource := globalconfig.YamlSourceNone
+		if conf.Backup.Configured() && !settings.Exists(keys.Backup) {
+			backupYamlSource = globalconfig.YamlSourceFile
+		}
+
+		// publish the saved configuration, it differs from the running one until restart
+		publishBackup := func(st backup.Status) {
+			valueChan <- util.Param{Key: keys.Backup, Val: globalconfig.ConfigStatus{Config: server.BackupConfig(), Status: st, YamlSource: backupYamlSource}}
+		}
+
+		svc, berr := configureBackup(&conf.Backup, publishBackup)
+		server.SetBackupConfig(conf.Backup)
+		switch {
+		case berr != nil:
+			log.ERROR.Printf("backup: %v", berr)
+			publishBackup(backup.Status{LastError: berr.Error(), LastErrorTime: time.Now(), LastErrorCode: backup.ErrorCode(berr)})
+		case svc != nil:
+			svc.OnFailure(func(err error) {
+				if pushChan == nil {
+					return
+				}
+				ev := messenger.Event{Event: backup.EventFailed, Attributes: map[string]any{
+					"backupError":  err.Error(),
+					"backupReason": backup.Reason(err),
+				}}
+				// never block the backup on a stalled notification queue
+				select {
+				case pushChan <- ev:
+				default:
+					log.WARN.Println("backup: notification queue full, dropping failure notification")
+				}
+			})
+			server.SetBackupService(svc)
+			publishBackup(svc.Status())
+			go svc.Run()
+		default:
+			publishBackup(backup.Status{})
+		}
 	}
 
 	// publish initial settings

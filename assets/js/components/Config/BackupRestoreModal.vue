@@ -36,20 +36,93 @@
 				</p>
 
 				<form @submit.prevent="openBackupRestoreConfirmModal('restore')">
+					<div v-if="backupLocation" class="mb-3" data-testid="restore-source">
+						<div class="form-check">
+							<input
+								id="restoreSourceFile"
+								v-model="restoreSource"
+								class="form-check-input"
+								type="radio"
+								value="file"
+							/>
+							<label class="form-check-label" for="restoreSourceFile">
+								{{ $t("config.system.backupRestore.restore.sourceFile") }}
+							</label>
+						</div>
+						<div class="form-check">
+							<input
+								id="restoreSourceFolder"
+								v-model="restoreSource"
+								class="form-check-input"
+								type="radio"
+								value="folder"
+							/>
+							<label class="form-check-label" for="restoreSourceFolder">
+								{{ $t("config.system.backupRestore.restore.sourceFolder") }}
+								<br />
+								<small class="text-break">{{ backupLocation }}</small>
+							</label>
+						</div>
+					</div>
+
 					<FormRow
+						v-if="restoreSource === 'folder'"
+						id="restoreFolderFile"
+						:label="$t('config.system.backupRestore.restore.labelFolderFile')"
+					>
+						<div
+							v-if="folderFilesLoading"
+							class="d-flex align-items-center gap-2"
+							data-testid="restore-folder-loading"
+						>
+							<span
+								class="spinner-border spinner-border-sm"
+								role="status"
+								aria-hidden="true"
+							></span>
+							{{ $t("config.system.backupRestore.restore.folderLoading") }}
+						</div>
+						<div
+							v-else-if="folderFilesError"
+							class="text-danger"
+							data-testid="restore-folder-error"
+						>
+							{{ folderFilesError }}
+						</div>
+						<div
+							v-else-if="folderFiles.length === 0"
+							data-testid="restore-folder-empty"
+						>
+							{{ $t("config.system.backupRestore.restore.folderEmpty") }}
+						</div>
+						<select
+							v-else
+							id="restoreFolderFile"
+							v-model="folderFile"
+							class="form-select"
+							data-testid="restore-folder-file"
+						>
+							<option v-for="f in folderFiles" :key="f.name" :value="f.name">
+								{{ folderFileLabel(f) }}
+							</option>
+						</select>
+					</FormRow>
+
+					<FormRow
+						v-else
 						id="restoreFile"
 						:label="$t('config.system.backupRestore.restore.labelFile')"
 					>
 						<PropertyFileField
 							id="restoreFile"
 							ref="fileInput"
-							:accepted="['.db']"
+							:accepted="['.db', '.gz']"
 							required
 							@file-changed="fileChanged"
 						/>
 					</FormRow>
 
-					<button class="btn btn-outline-danger mt-2" :disabled="file === null">
+					<button class="btn btn-outline-danger mt-2" :disabled="!restoreReady">
 						{{ $t("config.system.backupRestore.restore.action") }}
 					</button>
 				</form>
@@ -148,6 +221,15 @@
 					}}</span>
 				</p>
 
+				<div
+					v-if="restoreError"
+					class="alert alert-danger"
+					role="alert"
+					data-testid="backup-restore-error"
+				>
+					{{ restoreError }}
+				</div>
+
 				<PasswordInput
 					v-if="!authDisabled"
 					v-model:password="password"
@@ -198,6 +280,14 @@ import type { AxiosResponse } from "axios";
 import Modal from "bootstrap/js/dist/modal";
 import PasswordInput from "../Auth/PasswordInput.vue";
 import restart, { showRestarting } from "@/restart";
+import { is12hFormat } from "@/units";
+import { backupError } from "./backupErrors";
+
+/** Backup file stored in the automatic backup folder. */
+interface BackupFile {
+	name: string;
+	time: string;
+}
 
 const validateStatus = (code: number) => [200, 204, 401, 403].includes(code);
 
@@ -207,6 +297,8 @@ export default defineComponent({
 	props: {
 		authDisabled: Boolean,
 		wizardPending: Boolean,
+		/** Path of the automatic backup folder, empty when not configured. */
+		backupLocation: { type: String, default: "" },
 	},
 	data() {
 		return {
@@ -216,8 +308,14 @@ export default defineComponent({
 				remote: false,
 			},
 			file: null as File | null,
+			restoreSource: "file" as "file" | "folder",
+			folderFiles: [] as BackupFile[],
+			folderFile: "",
+			folderFilesLoading: false,
+			folderFilesError: "",
 			confirmType: "" as "backup" | "restore" | "reset" | "",
 			password: "",
+			restoreError: "",
 			loading: false,
 			iframeHint: false,
 			error: "",
@@ -228,8 +326,14 @@ export default defineComponent({
 		restarting() {
 			return restart.restarting;
 		},
+		restoreReady(): boolean {
+			return this.restoreSource === "folder" ? !!this.folderFile : this.file !== null;
+		},
 	},
 	watch: {
+		restoreSource(source) {
+			if (source === "folder") this.loadFolderFiles();
+		},
 		restarting(newVal) {
 			// wait for restarte before navigate (ensure lazy chunks are available)
 			if (!newVal && restart.navigateHomeAfterRestart) {
@@ -242,6 +346,7 @@ export default defineComponent({
 	methods: {
 		resetBackupRestoreConfirmModal() {
 			this.password = "";
+			this.restoreError = "";
 			this.loading = false;
 			this.iframeHint = false;
 			this.error = "";
@@ -253,6 +358,10 @@ export default defineComponent({
 				remote: false,
 			};
 			this.file = null;
+			this.restoreSource = "file";
+			this.folderFiles = [];
+			this.folderFile = "";
+			this.folderFilesError = "";
 			restart.navigateHomeAfterRestart = false;
 			this.hideBackupRestoreModal = false;
 			(
@@ -293,6 +402,48 @@ export default defineComponent({
 		fileChanged(file: File) {
 			this.file = file;
 		},
+		async loadFolderFiles() {
+			this.folderFilesLoading = true;
+			this.folderFilesError = "";
+			try {
+				const res = await api.get("/config/backup/files", {
+					validateStatus: (code: number) => code < 600,
+				});
+				if (res.status === 200) {
+					this.folderFiles = res.data || [];
+					this.folderFile = this.folderFiles[0]?.name || "";
+				} else {
+					this.folderFilesError = this.folderError(res.data, res.statusText);
+				}
+			} catch (err) {
+				console.error(err);
+				this.folderFilesError = err instanceof Error ? err.message : String(err);
+			} finally {
+				this.folderFilesLoading = false;
+			}
+		},
+		folderError(data?: { error?: string; code?: string }, fallback = ""): string {
+			const err = backupError(this.$t, data?.error || fallback, data?.code);
+			// explained errors replace the technical message
+			return err.detail
+				? err.message
+				: this.$t("config.system.backupRestore.restore.errorFolderUnreadable", {
+						error: err.message,
+					});
+		},
+		folderFileLabel(f: BackupFile): string {
+			// seconds tell apart backups created within the same minute
+			return new Date(f.time).toLocaleString(this.$i18n?.locale, {
+				weekday: "short",
+				day: "numeric",
+				month: "short",
+				year: "numeric",
+				hour: "2-digit",
+				minute: "2-digit",
+				second: "2-digit",
+				hour12: is12hFormat(),
+			});
+		},
 		async call(action: Promise<AxiosResponse>): Promise<AxiosResponse | null> {
 			let r = null;
 			this.loading = true;
@@ -308,6 +459,16 @@ export default defineComponent({
 					}
 				} else if (res.status === 401) {
 					this.error = this.$t("loginModal.invalid");
+				} else if (res.status === 400) {
+					this.restoreError = this.restoreErrorMessage(res.data?.error);
+				} else if (res.status === 404) {
+					this.restoreError = this.$t(
+						"config.system.backupRestore.restore.errorFolderNotFound"
+					);
+				} else if (res.status === 500) {
+					this.restoreError = res.data?.code
+						? this.folderError(res.data)
+						: res.data?.error || String(res.data || res.statusText);
 				}
 			} catch (err) {
 				console.error(err);
@@ -334,12 +495,21 @@ export default defineComponent({
 			}
 		},
 		async restoreDatabase() {
+			if (this.restoreSource === "folder") {
+				await this.restoreFromFolder();
+				return;
+			}
+
 			const headers = { "X-Admin-Password": this.password };
 			const formData = new FormData();
 			formData.append("file", this.file!);
 
+			this.restoreError = "";
 			const res = await this.call(
-				api.post("/db/restore", formData, { headers, validateStatus })
+				api.post("/db/restore", formData, {
+					headers,
+					validateStatus: (code: number) => validateStatus(code) || code === 400,
+				})
 			);
 
 			if (res) {
@@ -348,6 +518,33 @@ export default defineComponent({
 				this.closeConfirmModal();
 				showRestarting();
 			}
+		},
+		async restoreFromFolder() {
+			const headers = { "X-Admin-Password": this.password };
+			const body = { file: this.folderFile };
+
+			this.restoreError = "";
+			const res = await this.call(
+				api.post("/db/restore/folder", body, {
+					headers,
+					validateStatus: (code: number) =>
+						validateStatus(code) || [400, 404, 500].includes(code),
+				})
+			);
+
+			if (res) {
+				this.hideBackupRestoreModal = true;
+				restart.navigateHomeAfterRestart = true;
+				this.closeConfirmModal();
+				showRestarting();
+			}
+		},
+		restoreErrorMessage(error?: string): string {
+			// messages match the backup package errors
+			if (!error || error.startsWith("not a valid backup file")) {
+				return this.$t("config.system.backupRestore.restore.errorInvalidFile");
+			}
+			return error;
 		},
 		async resetDatabase() {
 			const headers = { "X-Admin-Password": this.password };
