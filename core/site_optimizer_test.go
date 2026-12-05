@@ -1444,6 +1444,29 @@ func TestCircuitMaxImport(t *testing.T) {
 	}
 }
 
+func TestCapDemandAtImportLimit(t *testing.T) {
+	lp := func(demand ...float32) optimizerBattery {
+		return optimizerBattery{
+			cfg:    optimizer.BatteryConfig{PDemand: demand},
+			detail: batteryDetail{loadpoint: new(int)},
+		}
+	}
+
+	// 3500W limit: 875Wh per slot, half of it in the shortened first slot
+	dt := []int{450, 900, 900, 900}
+	gt := []float32{50, 105, 0, 1000}
+	ft := []float32{0, 0, 60, 0}
+
+	first, second := lp(400, 875, 875, 875), lp(100, 100, 100)
+	home := optimizerBattery{cfg: optimizer.BatteryConfig{PDemand: []float32{900, 900, 900, 900}}}
+
+	capDemandAtImportLimit([]optimizerBattery{first, home, second}, gt, ft, dt, 3500)
+
+	assert.Equal(t, []float32{387.5, 770, 875, 0}, first.cfg.PDemand, "household first")
+	assert.Equal(t, []float32{0, 0, 60}, second.cfg.PDemand, "remaining headroom incl. solar")
+	assert.Equal(t, []float32{900, 900, 900, 900}, home.cfg.PDemand, "home battery untouched")
+}
+
 func TestOptimizerCircuits(t *testing.T) {
 	ctrl := gomock.NewController(t)
 

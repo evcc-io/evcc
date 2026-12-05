@@ -249,6 +249,10 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 		batteries = append(batteries, optimizerBattery{cfg: cfg, detail: detail})
 	}
 
+	if req.Grid.PMaxImp > 0 {
+		capDemandAtImportLimit(batteries, req.TimeSeries.Gt, req.TimeSeries.Ft, dt, req.Grid.PMaxImp)
+	}
+
 	for _, b := range batteries {
 		// vehicles cannot export
 		b.cfg.PA = endOfHorizonValue(req.TimeSeries.PN, req.TimeSeries.PE, eta, b.detail.loadpoint == nil)
@@ -401,6 +405,23 @@ func circuitMaxImport(c api.Circuit) float64 {
 		}
 	}
 	return res
+}
+
+// capDemandAtImportLimit limits the fixed loadpoint demand to the import the household leaves, like the root
+// circuit does. Demand above it forces the home battery to cover the house, grid charged in advance.
+func capDemandAtImportLimit(batteries []optimizerBattery, gt, ft []float32, dt []int, pMaxImp float32) {
+	for i := range min(len(gt), len(ft), len(dt)) {
+		headroom := max(0, pMaxImp*float32(dt[i])/3600-gt[i]+ft[i])
+
+		for _, b := range batteries {
+			if b.detail.loadpoint == nil || i >= len(b.cfg.PDemand) {
+				continue
+			}
+
+			b.cfg.PDemand[i] = min(b.cfg.PDemand[i], headroom)
+			headroom -= b.cfg.PDemand[i]
+		}
+	}
 }
 
 // optimizerCircuits limits the summed charging of the loadpoints below each limited sub-circuit.
