@@ -2439,6 +2439,12 @@ func (lp *Loadpoint) publishSocAndRange() {
 	}
 
 	socR, limitR, _ := socAndLimit(typ, dev, lp.charger)
+
+	// chargers reading the soc via ISO 15118 keep the last value once charging stops
+	if socR != nil && typ == "charger" && !lp.charging() && lp.vehicleProvidesSoc(v) {
+		socR = nil
+	}
+
 	if socR == nil && (lp.vehicleSocPollAllowed() || lp.chargerHasFeature(api.IntegratedDevice)) {
 		var socErr error
 		socR, limitR, socErr = socAndLimit("vehicle", v, v)
