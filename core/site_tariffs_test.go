@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -145,4 +146,51 @@ func TestPercentileOf(t *testing.T) {
 		p90, _ := percentileOf(ratios, 0.9, solarScaleMinSamples)
 		assert.Less(t, p50, p90)
 	})
+}
+
+func TestGreenShares(t *testing.T) {
+	for _, tc := range []struct {
+		title                 string
+		pv, battery, from, to float64
+		pvShare, batteryShare float64
+	}{
+		{"pv covers home", 2000, 0, 0, 1000, 1, 0},
+		{"battery covers home", 0, 1000, 0, 1000, 0, 1},
+		{"pv first, battery the rest", 400, 600, 0, 1000, 0.4, 0.6},
+		{"pv, battery and grid", 250, 250, 0, 1000, 0.25, 0.25},
+		{"battery charging is no source", 3000, -1000, 0, 1000, 1, 0},
+		{"grid only", 0, 0, 0, 1000, 0, 0},
+		{"consumption above home", 1500, 1000, 1000, 2000, 0.5, 0.5},
+	} {
+		t.Run(tc.title, func(t *testing.T) {
+			s := &Site{siteState: siteState{pvPower: tc.pv, battery: types.BatteryState{Power: tc.battery}}}
+
+			pv, battery := s.greenShares(tc.from, tc.to)
+			assert.InDelta(t, tc.pvShare, pv, 1e-9, "pv")
+			assert.InDelta(t, tc.batteryShare, battery, 1e-9, "battery")
+			assert.InDelta(t, s.greenShare(tc.from, tc.to), pv+battery, 1e-9, "green")
+		})
+	}
+}
+
+func TestEffectivePriceAndCo2(t *testing.T) {
+	fixed := func(price float64) api.Tariff {
+		tf, err := tariff.NewFixedFromConfig(map[string]any{"price": price})
+		require.NoError(t, err)
+		return tf
+	}
+
+	s := &Site{tariffs: &tariff.Tariffs{Grid: fixed(0.3), FeedIn: fixed(0.08), Co2: fixed(400)}}
+
+	// a quarter each from grid and pv, half from the battery
+	assert.InDelta(t, 0.3*0.25+0.08*0.25+0.2*0.5, *s.effectivePrice(0.25, 0.5, new(0.2)), 1e-9)
+	assert.InDelta(t, 400*0.25+500*0.5, *s.effectiveCo2(0.25, 0.5, new(500.0)), 1e-9)
+
+	// unknown stored energy is valued like pv
+	assert.InDelta(t, 0.3*0.25+0.08*0.75, *s.effectivePrice(0.25, 0.5, nil), 1e-9)
+	assert.InDelta(t, 400*0.25, *s.effectiveCo2(0.25, 0.5, nil), 1e-9)
+
+	s.tariffs = &tariff.Tariffs{}
+	assert.Nil(t, s.effectivePrice(0.25, 0.5, new(0.2)))
+	assert.Nil(t, s.effectiveCo2(0.25, 0.5, new(500.0)))
 }

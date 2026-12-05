@@ -146,13 +146,13 @@ components:
           description: Current cost of solar production per kWh in the configured currency.
           type: number
         tariffPriceHome:
-          description: Current energy price of home consumption per kWh, taking the green energy share into account.
+          description: Current energy price of home consumption per kWh. Solar at the feed-in price, home battery at the price of its stored energy.
           type: number
         tariffPriceLoadpoints:
           description: Current energy price of charging per kWh, taking the green energy share into account.
           type: number
         tariffCo2Home:
-          description: Current CO₂ emissions of home consumption in g/kWh, taking the green energy share into account.
+          description: Current CO₂ emissions of home consumption in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy.
           type: number
         tariffCo2Loadpoints:
           description: Current CO₂ emissions of charging in g/kWh, taking the green energy share into account.

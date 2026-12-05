@@ -112,6 +112,8 @@ greenShare = (max(pvPower,0) + max(batteryPower,0)) / totalChargePower
 effectivePrice = gridPrice * (1 - greenShare) + feedInPrice * greenShare
 ```
 
+Home consumption splits its green share into pv and battery, pv covering the consumption first. The battery share costs the price of the stored energy (`battery.price`, priced once per slot from the history), or the feed-in price while that is unknown. CO2 follows the same split. Loadpoints keep the combined green share until sessions track battery energy on their own.
+
 ## Concurrency Model
 
 - **Site** owns `RWMutex` for its state (meters, battery, tariffs)

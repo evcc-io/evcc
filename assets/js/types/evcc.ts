@@ -277,11 +277,11 @@ export interface State {
   tariffCo2?: number;
   /** Current cost of solar production per kWh in the configured currency. */
   tariffSolar?: number;
-  /** Current energy price of home consumption per kWh, taking the green energy share into account. */
+  /** Current energy price of home consumption per kWh. Solar at the feed-in price, home battery at the price of its stored energy. */
   tariffPriceHome?: number;
   /** Current energy price of charging per kWh, taking the green energy share into account. */
   tariffPriceLoadpoints?: number;
-  /** Current CO₂ emissions of home consumption in g/kWh, taking the green energy share into account. */
+  /** Current CO₂ emissions of home consumption in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy. */
   tariffCo2Home?: number;
   /** Current CO₂ emissions of charging in g/kWh, taking the green energy share into account. */
   tariffCo2Loadpoints?: number;
