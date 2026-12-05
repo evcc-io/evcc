@@ -245,6 +245,7 @@ render: |
       address: 0xE184 # Battery 1 State of Energy (SOE)
       type: holding
       decode: float32nans
+    notavailable: true # sentinel after inverter comm restarts, keep last SoC instead of 0
   energy:
     source: modbus
     {{- include "modbus" . | indent 2 }}

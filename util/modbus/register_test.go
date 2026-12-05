@@ -107,6 +107,10 @@ func TestDecoding(t *testing.T) {
 		{Register{Decode: "float32s"}, []byte{0x61, 0x4e, 0x4b, 0x3c}, 12345678},
 		{Register{Decode: "float32s"}, []byte{0xff, 0x7f, 0xff, 0xff}, 0},    // NaN swapped
 		{Register{Decode: "float32nans"}, []byte{0xff, 0xff, 0xff, 0x7f}, 0}, // NaN
+		{Register{Decode: "int16nan"}, []byte{0x80, 0x00}, 0},
+		{Register{Decode: "int16nan"}, []byte{0xff, 0xfe}, -2},
+		{Register{Decode: "uint32nan"}, []byte{0xff, 0xff, 0xff, 0xff}, 0},
+		{Register{Decode: "uint64nan"}, []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, 0},
 		{Register{Decode: "uint64"}, []byte{0x00, 0x04, 0x00, 0x03, 0x00, 0x02, 0x00, 0x01}, 0x0004000300020001},
 		{Register{Decode: "uint64s"}, []byte{0x00, 0x04, 0x00, 0x03, 0x00, 0x02, 0x00, 0x01}, 0x0001000200030004},
 	}
@@ -115,5 +119,26 @@ func TestDecoding(t *testing.T) {
 		fun, err := tc.r.DecodeFunc()
 		require.NoError(t, err, tc)
 		require.Equal(t, tc.out, fun(tc.in), tc)
+	}
+}
+
+func TestIsNaN(t *testing.T) {
+	tc := []struct {
+		r   Register
+		in  []byte
+		nan bool
+	}{
+		{Register{Decode: "float32nans"}, []byte{0xff, 0xff, 0xff, 0x7f}, true},
+		{Register{Decode: "float32nans"}, []byte{0xaa, 0xaa, 0x42, 0x3a}, false}, // 46.67
+		{Register{Decode: "float32s"}, []byte{0xff, 0xff, 0xff, 0x7f}, false},    // no sentinel without nan encoding
+		{Register{Decode: "int16nan"}, []byte{0x7f, 0xff}, true},
+		{Register{Decode: "uint16nan"}, []byte{0xff, 0xff}, true},
+		{Register{Decode: "int32nan"}, []byte{0x80, 0x00, 0x00, 0x00}, true},
+		{Register{Decode: "uint32nan"}, []byte{0x00, 0x00, 0x00, 0x01}, false},
+		{Register{Decode: "uint64snan"}, []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, true},
+	}
+
+	for _, tc := range tc {
+		require.Equal(t, tc.nan, tc.r.IsNaN(tc.in), tc)
 	}
 }

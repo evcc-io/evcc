@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"testing"
 
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util/modbus"
 	gridx "github.com/grid-x/modbus"
 	"github.com/stretchr/testify/assert"
@@ -50,4 +51,36 @@ func TestExtractBlockBounds(t *testing.T) {
 	// short payload is rejected
 	_, err = huaweiGridBlock.Extract(op(37121, 2), payload[:10])
 	require.Error(t, err)
+}
+
+func TestModbusNotAvailable(t *testing.T) {
+	sentinel := []byte{0xff, 0xff, 0xff, 0x7f}
+	soc := []byte{0xaa, 0xaa, 0x42, 0x3a} // 46.67
+
+	reg := modbus.Register{Type: "holding", Decode: "float32nans"}
+	decode, err := reg.DecodeFunc()
+	require.NoError(t, err)
+
+	m := &Modbus{reg: reg, scale: 1}
+	res, err := m.value(decode, sentinel)
+	require.NoError(t, err)
+	require.Equal(t, 0.0, res, "sentinel decodes to 0 by default")
+
+	m.notAvailable = true
+	_, err = m.value(decode, sentinel)
+	require.ErrorIs(t, err, api.ErrNotAvailable)
+
+	res, err = m.value(decode, soc)
+	require.NoError(t, err)
+	require.InDelta(t, 46.67, res, 0.01)
+}
+
+func TestModbusNotAvailableRequiresNaN(t *testing.T) {
+	_, err := NewModbusFromConfig(t.Context(), map[string]any{
+		"uri":          "127.0.0.1:502",
+		"id":           1,
+		"register":     map[string]any{"address": 1, "type": "holding", "decode": "float32s"},
+		"notavailable": true,
+	})
+	require.ErrorContains(t, err, "notavailable requires a *nan encoding")
 }
