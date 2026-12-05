@@ -229,12 +229,12 @@ func TestPlanDemand(t *testing.T) {
 func TestHoldBeforeWindow(t *testing.T) {
 	// nothing charged yet
 	bat := optimizer.BatteryConfig{PDemand: []float32{0, 0, 0, 2000}}
-	holdBeforeWindow(&bat, 2)
+	holdBeforeWindow(&bat, 3)
 	assert.Equal(t, []float32{0, 0, 1, 0}, bat.SCap, "0 means no cap")
 
 	// demand before the window is not held back: 2000 Wh and a min power slot of 300 Wh, with losses
 	bat = optimizer.BatteryConfig{SInitial: 1000, CMin: 1200, PDemand: []float32{2000, 100, 0, 2000}}
-	holdBeforeWindow(&bat, 2)
+	holdBeforeWindow(&bat, 3)
 	assert.Equal(t, []float32{0, 0, 1000 + 2300*eta, 0}, bat.SCap)
 }
 

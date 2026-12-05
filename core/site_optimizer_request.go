@@ -384,7 +384,7 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 	}
 
 	// the loadpoint follows its own planner in any mode, which the optimizer must not reschedule
-	hold := -1
+	var hold int
 	if lp.GetMode() != api.ModeOff && !automatic {
 		demand, hold = applyPlannerPlan(lp, demand, bat.SInitial, minLen)
 	}
@@ -394,7 +394,7 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 		bat.PDemand = clearDemandWhenFull(prorate(demand, firstSlotDuration), bat.SMax-bat.SInitial)
 	}
 
-	if hold >= 0 {
+	if hold > 0 {
 		holdBeforeWindow(&bat, hold)
 	}
 
@@ -1023,23 +1023,23 @@ func planSlot(now, ts time.Time) int {
 }
 
 // applyPlannerPlan adds the planner's charging schedule as fixed demand, including precondition and continuous strategy.
-// For late charging it also returns the last slot before the plan's final window, -1 if there is none to hold back for.
+// For late charging it also returns the number of slots before the plan's final window, 0 if there is none to hold back for.
 func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minLen int) ([]float32, int) {
 	ts := lp.EffectivePlanTime()
 	if ts.IsZero() {
-		return demand, -1
+		return demand, 0
 	}
 
 	goal, socBased := lp.GetPlanGoal()
 	energy := planGoalWh(lp, goal, socBased, sInitial) - float64(sInitial)
 	if energy <= 0 {
-		return demand, -1
+		return demand, 0
 	}
 
 	maxPower := lp.EffectiveMaxPower()
 	required := lp.GetPlanRequiredDuration(goal, maxPower)
 	if required <= 0 {
-		return demand, -1
+		return demand, 0
 	}
 
 	strategy := lp.EffectivePlanStrategy()
@@ -1048,7 +1048,7 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minL
 	now := time.Now()
 	planned := planDemand(plan, energy/eta, now, minLen)
 	if planned == nil {
-		return demand, -1
+		return demand, 0
 	}
 
 	if demand == nil {
@@ -1060,7 +1060,7 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minL
 
 	// the cheapest slots are not worth charging ahead of and leave the vehicle free for surplus
 	if strategy.Precondition <= 0 {
-		return demand, -1
+		return demand, 0
 	}
 
 	// the plan is sorted, its final window starts after the last gap
@@ -1069,24 +1069,24 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minL
 		start = plan[i-1].Start
 	}
 
-	return demand, planCapSlot(now, start, minLen)
+	return demand, planCapSlot(now, start, minLen) + 1
 }
 
-// holdBeforeWindow caps the state at slot, the last one before the planner's final window, to what the demand up to it stores.
+// holdBeforeWindow caps the state at the last of the slots before the planner's final window to what their demand stores.
 // Demand is only a minimum that ends at s_max, so filling the vehicle ahead of an expensive window would be cheaper.
-func holdBeforeWindow(bat *optimizer.BatteryConfig, slot int) {
+func holdBeforeWindow(bat *optimizer.BatteryConfig, slots int) {
 	// a slot charges at least min power
 	slotMin := float64(bat.CMin) / slotsPerHour
 	limit := float64(bat.SInitial)
 
-	for _, d := range bat.PDemand[:slot+1] {
+	for _, d := range bat.PDemand[:slots] {
 		if d > 0 {
 			limit += max(float64(d), slotMin) * eta
 		}
 	}
 
 	// 0 means no cap
-	setPlanCap(bat, len(bat.PDemand), slot, max(limit, 1))
+	setPlanCap(bat, len(bat.PDemand), slots-1, max(limit, 1))
 }
 
 // planDemand spreads the plan's grid energy (Wh) evenly over its slots, which also covers the planner's
