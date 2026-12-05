@@ -226,35 +226,16 @@ func TestPlanDemand(t *testing.T) {
 	assert.InDeltaSlice(t, []float32{0, 1000, 1000}, planDemand(plan, 4000, now, 3), 1)
 }
 
-func TestPinPlannerPlan(t *testing.T) {
-	w := func(slots ...int) []bool {
-		res := make([]bool, 9) // 8 slots and beyond the horizon
-		for _, i := range slots {
-			res[i] = true
-		}
-		return res
-	}
+func TestHoldBeforeWindow(t *testing.T) {
+	// nothing charged yet
+	bat := optimizer.BatteryConfig{PDemand: []float32{0, 0, 0, 2000}}
+	holdBeforeWindow(&bat, 2, tariff.SlotDuration)
+	assert.Equal(t, []float32{0, 0, 1, 0}, bat.SCap, "0 means no cap")
 
-	// two windows: held at the current state before the first, at what it stores before the second
-	bat := optimizer.BatteryConfig{SInitial: 1000, CMin: 1200, PDemand: []float32{0, 0, 2000, 100, 0, 0, 2000, 0}}
-	pinPlannerPlan(&bat, w(2, 3, 6), tariff.SlotDuration)
-	// 2000 Wh and a min power slot of 300 Wh, with losses
-	assert.Equal(t, []float32{0, 1000, 0, 0, 0, 1000 + 2300*eta, 0, 0}, bat.SCap)
-
-	// other demand is not held back, but counts for the cap. The shortened first slot has less min power
-	bat = optimizer.BatteryConfig{CMin: 1200, PDemand: []float32{50, 0, 2000, 0, 0, 2000, 0, 0}}
-	pinPlannerPlan(&bat, w(5), tariff.SlotDuration/3)
-	assert.Equal(t, []float32{0, 0, 0, 0, 2100 * eta, 0, 0, 0}, bat.SCap)
-
-	// charging beyond the horizon holds back until its end
-	bat = optimizer.BatteryConfig{PDemand: make([]float32, 8)}
-	pinPlannerPlan(&bat, w(8), tariff.SlotDuration)
-	assert.Equal(t, []float32{0, 0, 0, 0, 0, 0, 0, 1}, bat.SCap, "0 means no cap")
-
-	// charging already
-	bat = optimizer.BatteryConfig{PDemand: []float32{2000, 2000, 0, 0, 0, 0, 0, 0}}
-	pinPlannerPlan(&bat, w(0, 1), tariff.SlotDuration)
-	assert.Nil(t, bat.SCap)
+	// demand before the window is not held back: 2000 Wh and two min power slots of 300 and 100 Wh, with losses
+	bat = optimizer.BatteryConfig{SInitial: 1000, CMin: 1200, PDemand: []float32{50, 2000, 100, 0, 2000}}
+	holdBeforeWindow(&bat, 3, tariff.SlotDuration/3)
+	assert.Equal(t, []float32{0, 0, 0, 1000 + 2400*eta, 0}, bat.SCap)
 }
 
 // TestLoadpointRequestLatePlan guards that a vehicle following its planner is not charged ahead of late charging
@@ -264,7 +245,11 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 	now := time.Now()
 	eos := now.Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
 	planTime := eos.Add(5 * tariff.SlotDuration)
-	plan := api.Rates{{Start: planTime.Add(-30 * time.Minute), End: planTime}}
+	// a cheap slot and the window before the plan time
+	plan := api.Rates{
+		{Start: eos, End: eos.Add(tariff.SlotDuration)},
+		{Start: planTime.Add(-tariff.SlotDuration), End: planTime},
+	}
 
 	for _, tc := range []struct {
 		name         string
@@ -304,14 +289,15 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 
 			req, _ := site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
 
-			// 5 kWh stored take 5.6 kWh from the grid in the two slots before the plan time
-			assert.InDeltaSlice(t, []float32{0, 0, 0, 0, 2778, 2778, 0, 0}, req.PDemand, 1)
+			// 5 kWh stored take 5.6 kWh from the grid
+			assert.InDeltaSlice(t, []float32{0, 2778, 0, 0, 0, 2778, 0, 0}, req.PDemand, 1)
 
 			if !tc.pinned {
 				assert.Nil(t, req.SCap)
 				return
 			}
-			assert.Equal(t, []float32{0, 0, 0, 1, 0, 0, 0, 0}, req.SCap)
+			// only the final window is held back, to what the cheap slot stores
+			assert.InDeltaSlice(t, []float32{0, 0, 0, 0, 2500, 0, 0, 0}, req.SCap, 1)
 		})
 	}
 }

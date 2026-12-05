@@ -384,9 +384,9 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 	}
 
 	// the loadpoint follows its own planner in any mode, which the optimizer must not reschedule
-	var windows []bool
+	hold := -1
 	if lp.GetMode() != api.ModeOff && !automatic {
-		demand, windows = applyPlannerPlan(lp, demand, bat.SInitial, minLen)
+		demand, hold = applyPlannerPlan(lp, demand, bat.SInitial, minLen)
 	}
 
 	if demand != nil {
@@ -394,8 +394,8 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 		bat.PDemand = clearDemandWhenFull(prorate(demand, firstSlotDuration), bat.SMax-bat.SInitial)
 	}
 
-	if windows != nil {
-		pinPlannerPlan(&bat, windows, firstSlotDuration)
+	if hold >= 0 {
+		holdBeforeWindow(&bat, hold, firstSlotDuration)
 	}
 
 	return bat, detail
@@ -1023,23 +1023,23 @@ func planSlot(now, ts time.Time) int {
 }
 
 // applyPlannerPlan adds the planner's charging schedule as fixed demand, including precondition and continuous strategy.
-// For late charging it also returns the slots the planner charges in, the last entry standing for all beyond the horizon.
-func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minLen int) ([]float32, []bool) {
+// For late charging it also returns the last slot before the plan's final window, -1 if there is none to hold back for.
+func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minLen int) ([]float32, int) {
 	ts := lp.EffectivePlanTime()
 	if ts.IsZero() {
-		return demand, nil
+		return demand, -1
 	}
 
 	goal, socBased := lp.GetPlanGoal()
 	energy := planGoalWh(lp, goal, socBased, sInitial) - float64(sInitial)
 	if energy <= 0 {
-		return demand, nil
+		return demand, -1
 	}
 
 	maxPower := lp.EffectiveMaxPower()
 	required := lp.GetPlanRequiredDuration(goal, maxPower)
 	if required <= 0 {
-		return demand, nil
+		return demand, -1
 	}
 
 	strategy := lp.EffectivePlanStrategy()
@@ -1048,7 +1048,7 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minL
 	now := time.Now()
 	planned := planDemand(plan, energy/eta, now, minLen)
 	if planned == nil {
-		return demand, nil
+		return demand, -1
 	}
 
 	if demand == nil {
@@ -1058,33 +1058,36 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minL
 		demand[i] = max(demand[i], d)
 	}
 
-	// without late charging the vehicle also charges ahead of its schedule, e.g. from surplus
+	// the cheapest slots are not worth charging ahead of and leave the vehicle free for surplus
 	if strategy.Precondition <= 0 {
-		return demand, nil
+		return demand, -1
 	}
 
-	end := now.Truncate(tariff.SlotDuration).Add(time.Duration(minLen) * tariff.SlotDuration)
-	windows := lo.Map(planned, func(d float32, _ int) bool { return d > 0 })
+	// the plan is sorted, its final window starts after the last gap
+	start := plan[len(plan)-1].Start
+	for i := len(plan) - 1; i > 0 && !plan[i-1].End.Before(plan[i].Start); i-- {
+		start = plan[i-1].Start
+	}
 
-	return demand, append(windows, plan[len(plan)-1].End.After(end))
+	return demand, planCapSlot(now, start, minLen)
 }
 
-// pinPlannerPlan caps the state at the last slot before each planner window to what the demand before it stores.
+// holdBeforeWindow caps the state at slot, the last one before the planner's final window, to what the demand up to it stores.
 // Demand is only a minimum that ends at s_max, so filling the vehicle ahead of an expensive window would be cheaper.
-func pinPlannerPlan(bat *optimizer.BatteryConfig, windows []bool, firstSlotDuration time.Duration) {
+func holdBeforeWindow(bat *optimizer.BatteryConfig, slot int, firstSlotDuration time.Duration) {
 	// a slot charges at least min power
 	slotMin := float64(bat.CMin) / slotsPerHour * float64(firstSlotDuration) / float64(tariff.SlotDuration)
 	limit := float64(bat.SInitial)
 
-	for i, d := range bat.PDemand {
+	for _, d := range bat.PDemand[:slot+1] {
 		if d > 0 {
 			limit += max(float64(d), slotMin) * eta
-		} else if windows[i+1] {
-			// 0 means no cap
-			setPlanCap(bat, len(bat.PDemand), i, max(limit, 1))
 		}
 		slotMin = float64(bat.CMin) / slotsPerHour
 	}
+
+	// 0 means no cap
+	setPlanCap(bat, len(bat.PDemand), slot, max(limit, 1))
 }
 
 // planDemand spreads the plan's grid energy (Wh) evenly over its slots, which also covers the planner's

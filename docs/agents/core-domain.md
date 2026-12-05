@@ -145,7 +145,7 @@ The optimizer (`optimizer.evcc.io`, sponsor-gated) solves a linear program over 
 ### Request side: what becomes a battery
 
 - **Home battery meter**: `batteryRequest`. `controllable` = `api.HasCap[api.BatteryController]`. Only controllable batteries get `charge_from_grid` / `discharge_to_grid`.
-- **Loadpoint with vehicle**: `loadpointRequest`, `detail.Type = vehicle`, `detail.loadpoint = &id`, always `controllable`. Needs vehicle capacity (or a session energy limit) to model as storage. `ModeOff` sets `CMax = 0`; `ModeNow` and plans produce a `PDemand` / `SGoal`. A loadpoint the optimizer does not control sends its planner schedule as `PDemand`. That is only a minimum, so with late charging `pinPlannerPlan` caps the state (`SCap`) before each charging window, else the optimizer fills the vehicle ahead of it.
+- **Loadpoint with vehicle**: `loadpointRequest`, `detail.Type = vehicle`, `detail.loadpoint = &id`, always `controllable`. Needs vehicle capacity (or a session energy limit) to model as storage. `ModeOff` sets `CMax = 0`; `ModeNow` and plans produce a `PDemand` / `SGoal`. A loadpoint the optimizer does not control sends its planner schedule as `PDemand`. That is only a minimum, so with late charging `holdBeforeWindow` caps the state (`SCap`) before the plan's final window, else the optimizer fills the vehicle ahead of it.
 - **Unmodellable loadpoints** (no vehicle, no capacity and no energy limit, or heaters) are added to the home load (`addUnmodelledLoad`) and get no suggestion.
 - Disconnected loadpoints are skipped entirely.
 
