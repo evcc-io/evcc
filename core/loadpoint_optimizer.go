@@ -123,7 +123,7 @@ func (lp *Loadpoint) fixedDemandModelled() bool {
 		return false
 	}
 
-	if v := lp.GetVehicle(); v == nil || (v.Capacity() == 0 && lp.GetLimitEnergy() == 0) {
+	if !vehicleModelled(lp) {
 		return false
 	}
 

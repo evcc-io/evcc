@@ -208,10 +208,9 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 			continue
 		}
 
-		// no vehicle capacity and no session energy limit to model against, or a heater
-		// whose soc is a temperature: account for the consumption as uncontrollable load
-		if v := lp.GetVehicle(); v == nil || (v.Capacity() == 0 && lp.GetLimitEnergy() == 0) ||
-			site.loadpoints[id].chargerHasFeature(api.Heating) {
+		// nothing to model the vehicle against, or a heater whose soc is a temperature:
+		// account for the consumption as uncontrollable load
+		if !vehicleModelled(lp) || site.loadpoints[id].chargerHasFeature(api.Heating) {
 			site.addUnmodelledLoad(req.TimeSeries.Gt, &details, lp, minLen, firstSlotDuration)
 			continue
 		}
@@ -296,6 +295,21 @@ func validateDemand(dt []int, gt []float32, ts []time.Time) error {
 	return nil
 }
 
+// vehicleModelled reports a vehicle whose charge is bounded by its capacity, a session energy limit
+// or an energy plan with energy left
+func vehicleModelled(lp loadpoint.API) bool {
+	v := lp.GetVehicle()
+	if v == nil {
+		return false
+	}
+	if v.Capacity() > 0 || lp.GetLimitEnergy() > 0 {
+		return true
+	}
+
+	goal, socBased := lp.GetPlanGoal()
+	return goal > 0 && !socBased && !lp.EffectivePlanTime().IsZero() && lp.GetPlanRemainingEnergy() > 0
+}
+
 func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDuration time.Duration, planner api.Rates) (optimizer.BatteryConfig, batteryDetail) {
 	bat := optimizer.BatteryConfig{
 		ChargeFromGrid: true,
@@ -336,6 +350,10 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 			bat.SInitial = float32(lp.GetChargedEnergy() * eta) // Wh
 		}
 		bat.SMax = max(bat.SInitial, float32(maxSoc)) // prevent infeasible if current soc above maximum
+		if capacity == 0 {
+			// the energy plan bounds the charge
+			bat.SMax += float32(lp.GetPlanRemainingEnergy() * 1e3)
+		}
 	}
 
 	detail.Type = batteryTypeVehicle
@@ -358,7 +376,8 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 	}
 
 	var demand []float32
-	automatic := site.AutomaticLoadpoints()
+	// without capacity the planner schedules the charging, see optimizerControlled
+	automatic := site.AutomaticLoadpoints() && capacity > 0
 
 	switch lp.GetMode() {
 	case api.ModeOff:

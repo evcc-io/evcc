@@ -226,6 +226,36 @@ func TestPlanDemand(t *testing.T) {
 	assert.InDeltaSlice(t, []float32{0, 1000, 1000}, planDemand(plan, 4000, now, 3), 1)
 }
 
+func TestVehicleModelled(t *testing.T) {
+	for _, tc := range []struct {
+		name                             string
+		capacity, limit, plan, remaining float64 // kWh
+		want                             bool
+	}{
+		{"capacity", 50, 0, 0, 0, true},
+		{"energy limit", 0, 10, 0, 0, true},
+		{"energy plan", 0, 0, 5, 2, true},
+		{"energy plan reached", 0, 0, 5, 0, false},
+		{"nothing", 0, 0, 0, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			v := api.NewMockVehicle(ctrl)
+			v.EXPECT().Capacity().Return(tc.capacity).AnyTimes()
+
+			lp := loadpoint.NewMockAPI(ctrl)
+			lp.EXPECT().GetVehicle().Return(v).AnyTimes()
+			lp.EXPECT().GetLimitEnergy().Return(tc.limit).AnyTimes()
+			lp.EXPECT().GetPlanGoal().Return(tc.plan, false).AnyTimes()
+			lp.EXPECT().EffectivePlanTime().Return(time.Now().Add(time.Hour)).AnyTimes()
+			lp.EXPECT().GetPlanRemainingEnergy().Return(tc.remaining).AnyTimes()
+
+			assert.Equal(t, tc.want, vehicleModelled(lp))
+		})
+	}
+}
+
 func TestHoldBeforeWindow(t *testing.T) {
 	// nothing charged yet
 	bat := optimizer.BatteryConfig{PDemand: []float32{0, 0, 0, 2000}}
@@ -931,6 +961,7 @@ func TestLoadpointRequestChargeGoal(t *testing.T) {
 		{"no capacity, energy limit", 0, 0, 100, 10, 0, 0, 10000},
 		{"no capacity, energy limit partially charged", 0, 0, 100, 10, 4000, 4000, 10000},
 		{"no capacity, limit exceeded", 0, 0, 100, 10, 11000, 11000, 11000},
+		{"no capacity, energy plan", 0, 0, 100, 0, 2000, 1800, 6800},
 		{"capacity but no soc, energy limit", 50, 0, 100, 10, 0, 0, 10000},
 		{"capacity but no soc, no energy limit", 50, 0, 100, 0, 0, 0, 50000},
 		{"capacity but no soc, partially charged", 50, 0, 100, 0, 10000, 9000, 50000},
@@ -959,6 +990,7 @@ func TestLoadpointRequestChargeGoal(t *testing.T) {
 			lp.EXPECT().EffectivePlanTime().Return(time.Time{}).AnyTimes()
 			lp.EXPECT().GetPlanGoal().Return(0.0, false).AnyTimes()
 			lp.EXPECT().GetSocPlanGoals().Return(nil).AnyTimes()
+			lp.EXPECT().GetPlanRemainingEnergy().Return(5.0).AnyTimes()
 
 			req, detail := site.loadpointRequest(lp, 8, 15*time.Minute, nil)
 
