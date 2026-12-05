@@ -69,6 +69,7 @@ export default defineComponent({
 		batteries: { type: Array as PropType<BatterySeries[]>, default: () => [] },
 		now: { type: Object as PropType<Date>, required: true },
 		kwhAvailable: Boolean,
+		forecastEnabled: Boolean, // keeps the forecast layout while a result is missing
 	},
 	emits: ["range-start"],
 	data() {
@@ -100,12 +101,15 @@ export default defineComponent({
 		hasForecastData(): boolean {
 			return this.batteries.some((b) => b.forecast.length > 0);
 		},
+		showForecast(): boolean {
+			return this.forecastEnabled || this.hasForecastData;
+		},
 		winStart(): Date {
-			const baseStartH = this.hasForecastData ? 24 : 48;
+			const baseStartH = this.showForecast ? 24 : 48;
 			return new Date(this.now.getTime() - baseStartH * HOUR + this.dayOffset * DAY);
 		},
 		winEnd(): Date {
-			const baseEndH = this.hasForecastData ? 24 : 0;
+			const baseEndH = this.showForecast ? 24 : 0;
 			return new Date(this.now.getTime() + baseEndH * HOUR + this.dayOffset * DAY);
 		},
 		windowLabel(): string {
@@ -146,6 +150,10 @@ export default defineComponent({
 				this.$emit("range-start", start);
 			},
 			immediate: true,
+		},
+		// forecast gone while paged forward: the window must not stay ahead of now
+		maxOffset(max: number) {
+			if (this.dayOffset > max) this.dayOffset = max;
 		},
 		// drop a focus that points past the end after a battery is removed (else chart blanks)
 		"batteries.length"(len: number) {

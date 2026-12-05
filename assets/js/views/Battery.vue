@@ -15,6 +15,7 @@
 						:batteries="chartBatteries"
 						:now="now"
 						:kwh-available="kWhAvailable"
+						:forecast-enabled="optimizerEnabled"
 						@range-start="onRangeStart"
 					/>
 
@@ -116,6 +117,9 @@ export default defineComponent({
 		},
 		batteryAvailable(): boolean {
 			return this.devices.length > 0;
+		},
+		optimizerEnabled(): boolean {
+			return !!this.state.optimizer;
 		},
 		optimizerAutomatic(): boolean {
 			return (
