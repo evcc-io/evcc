@@ -228,15 +228,14 @@ func TestPlanDemand(t *testing.T) {
 
 func TestVehicleModelled(t *testing.T) {
 	for _, tc := range []struct {
-		name                             string
-		capacity, limit, plan, remaining float64 // kWh
-		want                             bool
+		name                       string
+		capacity, limit, remaining float64 // kWh
+		want                       bool
 	}{
-		{"capacity", 50, 0, 0, 0, true},
-		{"energy limit", 0, 10, 0, 0, true},
-		{"energy plan", 0, 0, 5, 2, true},
-		{"energy plan reached", 0, 0, 5, 0, false},
-		{"nothing", 0, 0, 0, 0, false},
+		{"capacity", 50, 0, 0, true},
+		{"energy limit", 0, 10, 0, true},
+		{"energy plan", 0, 0, 2, true},
+		{"energy plan reached", 0, 0, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -247,7 +246,6 @@ func TestVehicleModelled(t *testing.T) {
 			lp := loadpoint.NewMockAPI(ctrl)
 			lp.EXPECT().GetVehicle().Return(v).AnyTimes()
 			lp.EXPECT().GetLimitEnergy().Return(tc.limit).AnyTimes()
-			lp.EXPECT().GetPlanGoal().Return(tc.plan, false).AnyTimes()
 			lp.EXPECT().EffectivePlanTime().Return(time.Now().Add(time.Hour)).AnyTimes()
 			lp.EXPECT().GetPlanRemainingEnergy().Return(tc.remaining).AnyTimes()
 

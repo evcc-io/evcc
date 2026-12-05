@@ -306,8 +306,8 @@ func vehicleModelled(lp loadpoint.API) bool {
 		return true
 	}
 
-	goal, socBased := lp.GetPlanGoal()
-	return goal > 0 && !socBased && !lp.EffectivePlanTime().IsZero() && lp.GetPlanRemainingEnergy() > 0
+	// without capacity a plan is an energy plan
+	return !lp.EffectivePlanTime().IsZero() && lp.GetPlanRemainingEnergy() > 0
 }
 
 func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDuration time.Duration, planner api.Rates) (optimizer.BatteryConfig, batteryDetail) {
