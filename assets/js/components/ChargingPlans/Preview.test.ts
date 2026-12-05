@@ -1,7 +1,12 @@
 import { mount, config } from "@vue/test-utils";
-import { beforeAll, describe, expect, test } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 import Preview from "./Preview.vue";
 import type { Slot } from "@/types/evcc";
+import { setTimeZone, dateParts } from "@/utils/time";
+
+beforeAll(() => setTimeZone("Europe/Berlin"));
+afterAll(() => setTimeZone(undefined));
+const hour = (date: Date) => dateParts(date).hour;
 
 config.global.mocks["$i18n"] = { locale: "de-DE" };
 config.global.mocks["$t"] = (a: any) => a;
@@ -44,16 +49,16 @@ describe("basics", () => {
   });
 
   test("slots should be an hour apart", () => {
-    expect(result[3]!.start.getHours()).eq(11);
-    expect(result[3]!.end.getHours()).eq(12);
+    expect(hour(result[3]!.start)).eq(11);
+    expect(hour(result[3]!.end)).eq(12);
     expect(result[3]!.day).eq("Mi");
 
-    expect(result[4]!.start.getHours()).eq(12);
-    expect(result[4]!.end.getHours()).eq(12);
+    expect(hour(result[4]!.start)).eq(12);
+    expect(hour(result[4]!.end)).eq(12);
     expect(result[4]!.day).eq("Mi");
 
-    expect(result[11]!.start.getHours()).eq(13);
-    expect(result[11]!.end.getHours()).eq(14);
+    expect(hour(result[11]!.start)).eq(13);
+    expect(hour(result[11]!.end)).eq(14);
     expect(result[11]!.day).eq("Mi");
   });
 

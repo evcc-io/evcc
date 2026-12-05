@@ -19,6 +19,17 @@ import (
 	"github.com/evcc-io/evcc/util"
 )
 
+// PhaseValues returns the values of the phases present, in phase order
+func PhaseValues(m map[model.ElectricalConnectionPhaseNameType]float64) []float64 {
+	var res []float64
+	for _, phase := range ucapi.PhaseNameMapping {
+		if v, ok := m[phase]; ok {
+			res = append(res, v)
+		}
+	}
+	return res
+}
+
 func WrapError(err error) error {
 	if errors.Is(err, eebusapi.ErrDataNotAvailable) || errors.Is(err, eebusapi.ErrDataInvalid) {
 		return api.ErrNotAvailable

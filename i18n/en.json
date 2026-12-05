@@ -525,6 +525,7 @@
         "heating": "Add heating device"
       },
       "addMeter": "Add meter",
+      "addTempSensor": "Add temperature sensor",
       "advancedConfig": "Advanced configuration",
       "cancel": "Cancel",
       "chargerError": {
@@ -621,6 +622,8 @@
       "solarTitle": "Solar surplus behaviour",
       "temperatureRangeHelp": "Display range for the temperature bar. Does not affect control.",
       "temperatureRangeTitle": "Temperature range",
+      "tempSensorHelp": "External sensor. Replaces the temperature reported by the device.",
+      "tempSensorLabel": "Dedicated temperature sensor",
       "thresholdDisableDelayHelp": "Stops when there is not enough surplus for {delay}.",
       "thresholdDisableDelayLabel": "Disable delay",
       "thresholdDisableHelpInvalid": "Please use a positive value.",
@@ -1046,6 +1049,15 @@
         "description": "Displayed on main screen and browser tab.",
         "label": "Title"
       },
+      "timezone": {
+        "description": "All times are shown and scheduled in this time zone, on every device.",
+        "invalid": "Unknown time zone.",
+        "label": "Time zone",
+        "notice": "Time zone not set",
+        "system": "System time zone ({timezone})",
+        "systemUnknown": "System time zone",
+        "warning": "Not set yet. Select the time zone of your site and save."
+      },
       "title": "Site"
     },
     "sponsor": {
@@ -1203,6 +1215,13 @@
     "telemetry": {
       "description": "Configure data sharing to help improve evcc. Your privacy is important to us and participation is completely optional.",
       "title": "Telemetry"
+    },
+    "tempsensor": {
+      "generic": "Generic integrations",
+      "specific": "Specific integrations",
+      "template": "Manufacturer",
+      "titleAdd": "Add Temperature Sensor",
+      "titleEdit": "Edit Temperature Sensor"
     },
     "validation": {
       "failed": "failed",
@@ -1411,14 +1430,11 @@
     "consumers": {
       "chart": {
         "bars": "Bars",
-        "pattern": "Pattern"
+        "pattern": "Pattern",
+        "treemap": "Treemap"
       },
       "cost": "Cost",
-      "others": "Others",
-      "view": {
-        "river": "River",
-        "treemap": "Treemap"
-      }
+      "others": "Others"
     },
     "direction": {
       "battery": {
@@ -1515,13 +1531,13 @@
     "stat": {
       "autarky": "Self-sufficiency",
       "co2Saved": "CO₂ saved",
-      "co2SavedTooltip": "Compared to drawing the consumed {energy} from the grid.",
+      "co2SavedTooltip": "Compared to {energy} at this period's average grid CO₂ intensity.",
       "configure": "Configure now",
       "fromGrid": "{value} from grid",
       "noCo2": "No CO₂ data.",
       "noPrice": "No price data.",
       "savings": "Savings",
-      "savingsTooltip": "Compared to buying the consumed {energy} from the grid.",
+      "savingsTooltip": "Compared to {energy} at this period's average grid price.",
       "versus": "{value} vs. {reference}"
     },
     "summary": "Summary",
@@ -1700,6 +1716,8 @@
     "heatingStatus": {
       "charging": "Heating…",
       "connected": "Standby.",
+      "feedinPriorityPausing": "Heating paused to maximize feed-in.",
+      "feedinPriorityReducing": "Heating reduced to minimum to maximize feed-in.",
       "minTemp": "Minimum heating to {temp}.",
       "suggestionStartTooltip": "Optimizer recommends heating now.",
       "suggestionStopTooltip": "Optimizer recommends pausing the heating.",
@@ -1899,6 +1917,7 @@
       "disconnected": "Disconnected.",
       "feedinPriorityNextStart": "High feed-in rates start in {duration}.",
       "feedinPriorityPausing": "Solar charging paused to maximize feed-in.",
+      "feedinPriorityReducing": "Charging reduced to minimum to maximize feed-in.",
       "finished": "Finished.",
       "minCharge": "Minimum charging to {soc}.",
       "optimizerControlledTooltip": "Automatic control. The optimizer starts and stops charging.",
@@ -2196,8 +2215,13 @@
     "activeHoursLabel": "Active time",
     "batteryDescription": "Discharges the home battery to the grid while the feed-in rate is high.",
     "description": "Pauses charging during high prices to prioritize profitable grid feed-in.",
+    "descriptionAlwaysCharge": "Reduces charging to the minimum during high prices to prioritize profitable grid feed-in. Charging does not pause while “Always charge” is on.",
+    "descriptionAlwaysChargeHeating": "Reduces heating to the minimum during high prices to prioritize profitable grid feed-in. Heating does not pause while “Always heat” is on.",
+    "descriptionHeating": "Pauses heating during high prices to prioritize profitable grid feed-in.",
+    "pausedHoursLabel": "Paused",
     "priceLabel": "Feed-in rate",
     "priceLimit": "Feed-in limit",
+    "reducedHoursLabel": "Reduced",
     "resetWarning": "There is no dynamic feed-in tariff configured. However, there is still a limit of {limit}. Clean up your configuration?",
     "title": "Feed-in Priority"
   },
