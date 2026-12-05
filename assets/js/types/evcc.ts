@@ -256,6 +256,8 @@ export interface State {
   consumers?: Meter[];
   /** Home consumption power in W. */
   homePower?: number;
+  /** Site power in W without the flexibility of a single load point. Positive values mean consumption. */
+  sitePower?: number;
   /** Configured grid operating point in W. Positive values maintain grid import. */
   residualPower?: number;
   /** Static grid export power limit in W used as optimizer constraint, 0 = disabled. An active HEMS curtailment takes precedence. */
