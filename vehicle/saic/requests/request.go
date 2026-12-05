@@ -113,7 +113,7 @@ func decryptResponse(timeStamp, contentType, cipherText string) string {
 }
 
 func DecodeResponse(resp *http.Response) ([]byte, error) {
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return nil, errors.New(resp.Status)
 	}
 

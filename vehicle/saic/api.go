@@ -138,8 +138,12 @@ func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T]) (s
 
 	event_id := resp.Header.Get("event-id")
 
-	if result == nil {
-		return event_id, request.ResponseError(resp)
+	discardResult := result == nil
+	if discardResult {
+		if err := request.ResponseError(resp); err != nil {
+			return event_id, err
+		}
+		result = new(requests.Answer[T])
 	}
 
 	body, err2 := requests.DecodeResponse(resp)
@@ -147,9 +151,19 @@ func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T]) (s
 		return event_id, fmt.Errorf("decrypt: %w", err2)
 	}
 
-	v.log.TRACE.Printf("recv: %s", body)
+	if discardResult && len(body) == 0 {
+		return event_id, nil
+	}
 
-	if err2 := json.Unmarshal(body, result); err2 == nil && result.Code != 0 {
+	if !discardResult {
+		v.log.TRACE.Printf("recv: %s", body)
+	}
+
+	if err2 := json.Unmarshal(body, result); err2 != nil {
+		if discardResult {
+			return event_id, fmt.Errorf("decode response: %w", err2)
+		}
+	} else if result.Code != 0 {
 		switch result.Code {
 		case 4:
 			err = api.ErrMustRetry
@@ -181,7 +195,7 @@ func (v *API) Wakeup(vin string) error {
 		return err
 	}
 
-	path := "vehicle/status?vin=" + requests.Sha256(vin)
+	path := "vehicle/status?vin=" + requests.Sha256(vin) + "&vehStatusReqType=2"
 	req, err := requests.CreateRequest(
 		v.identity.baseUrl,
 		path,
