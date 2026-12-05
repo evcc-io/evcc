@@ -1,16 +1,12 @@
 package tasks
 
 import (
-	"context"
 	"errors"
 	"net"
-	"net/url"
 	"strconv"
 	"time"
 
-	"github.com/eclipse/paho.golang/autopaho"
-	"github.com/eclipse/paho.golang/paho"
-	"github.com/evcc-io/evcc/plugin/mqtt"
+	mqtt "github.com/eclipse/paho.mqtt.golang"
 	"github.com/evcc-io/evcc/util"
 )
 
@@ -43,42 +39,37 @@ type MqttHandler struct {
 func (h *MqttHandler) Test(log *util.Logger, in ResultDetails) []ResultDetails {
 	addr := net.JoinHostPort(in.IP, strconv.Itoa(h.Port))
 
-	recv := make(chan bool, 1)
-	ctx := context.Background()
+	opt := mqtt.NewClientOptions()
+	opt.AddBroker(addr)
+	opt.SetConnectTimeout(timeout)
 
-	client, err := mqtt.Connect(ctx, autopaho.ClientConfig{
-		ServerUrls:                    []*url.URL{{Scheme: "mqtt", Host: addr}},
-		CleanStartOnInitialConnection: true,
-		ConnectTimeout:                timeout,
-		ClientConfig: paho.ClientConfig{
-			PacketTimeout: timeout,
-			OnPublishReceived: mqtt.OnPublish(func(*paho.Publish) {
-				select {
-				case recv <- true:
-				default:
-				}
-			}),
-		},
-	}, timeout)
-	if err != nil {
-		return nil
-	}
-	defer func() { _ = client.Disconnect(ctx) }()
+	client := mqtt.NewClient(opt)
 
-	if h.Topic == "" {
-		return nil
+	var ok bool
+	token := client.Connect()
+	if token.Wait() {
+		ok = token.Error() == nil
 	}
 
-	_, _ = client.Subscribe(ctx, &paho.Subscribe{
-		Subscriptions: []paho.SubscribeOptions{{Topic: h.Topic, QoS: 1}},
-	})
+	if ok && h.Topic != "" {
+		recv := make(chan bool, 1)
+		_ = client.Subscribe(h.Topic, 1, func(mqtt.Client, mqtt.Message) {
+			recv <- true
+		})
 
-	select {
-	case <-recv:
-		out := in
-		out.Topic = h.Topic
-		return []ResultDetails{out}
-	case <-time.After(timeout):
-		return nil
+		timer := time.NewTimer(timeout)
+
+		for {
+			select {
+			case <-recv:
+				out := in
+				out.Topic = h.Topic
+				return []ResultDetails{out}
+			case <-timer.C:
+				return nil
+			}
+		}
 	}
+
+	return nil
 }
