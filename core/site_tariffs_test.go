@@ -241,6 +241,12 @@ func TestUpdateSolarHold(t *testing.T) {
 	// modules are clear again
 	assert.Nil(t, site.updateSolarHold(solarNowcastResult{ratio: 0.8, ok: true}, false, now.Add(18*time.Hour)))
 
+	// a completed day with production ends the hold, a running one does not
+	site.updateSolarHold(snow, true, now)
+	thaw := solarNowcastResult{day: 0.3, dayOk: true}
+	assert.NotNil(t, site.updateSolarHold(thaw, false, now.Add(20*time.Hour)))
+	assert.Nil(t, site.updateSolarHold(thaw, true, now.Add(24*time.Hour)))
+
 	// expires without new observation
 	site.updateSolarHold(snow, true, now)
 	assert.Nil(t, site.updateSolarHold(solarNowcastResult{}, false, now.Add(solarHoldPlateau+solarHoldFade+time.Minute)))

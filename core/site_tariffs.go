@@ -284,7 +284,7 @@ const (
 	solarHoldRatio       = 0.1            // produced/forecasted ratio of a completed day below which the correction is held
 	solarHoldMinForecast = 2.0            // kWh forecasted on that day, below that the day ratio is noise
 	solarHoldRelease     = 0.5            // a nowcast above this ends the hold, the modules produce again
-	solarHoldPlateau     = 24 * time.Hour // the held correction applies fully for this long, so the next day is planned with it
+	solarHoldPlateau     = 48 * time.Hour // full correction this long: tomorrow is planned before today refreshes the hold
 	solarHoldFade        = 24 * time.Hour // then it fades back to the long-term scale
 )
 
@@ -427,6 +427,7 @@ func (site *Site) updateSolarHold(res solarNowcastResult, dayDone bool, now time
 	case dayDone && res.dayOk && res.day < solarHoldRatio:
 		hold = &solarHold{Ratio: res.day, Time: now}
 	case hold != nil && res.ok && res.ratio > solarHoldRelease,
+		hold != nil && dayDone && res.dayOk,
 		hold != nil && now.Sub(hold.Time) > solarHoldPlateau+solarHoldFade:
 		hold = nil
 	}

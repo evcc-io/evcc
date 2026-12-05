@@ -91,7 +91,7 @@ export function highestSlotIndexByDay(entries: UiTimeseriesEntry[], day: number 
 
 // short-term correction timings, as in the optimizer
 const NOWCAST_FADE = 2 * 60 * 60 * 1000;
-const HOLD_PLATEAU = 24 * 60 * 60 * 1000;
+const HOLD_PLATEAU = 48 * 60 * 60 * 1000;
 const HOLD_FADE = 24 * 60 * 60 * 1000;
 const SLOT = 15 * 60 * 1000;
 

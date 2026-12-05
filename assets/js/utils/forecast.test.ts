@@ -223,13 +223,13 @@ describe("adjustedSolar", () => {
       timeseries: [
         { ts: Date.now() + hour, val: 1000 },
         { ts: Date.now() + 18 * hour, val: 1000 },
-        { ts: Date.now() + 60 * hour, val: 1000 },
+        { ts: Date.now() + 80 * hour, val: 1000 },
       ],
     });
 
     test("carries into the next day without a nowcast", () => {
       const res = adjustedSolar(held(Date.now() - hour));
-      // tomorrow is within the plateau, the day after has faded to the long-term scale
+      // tomorrow is within the plateau, beyond the fade the long-term scale applies
       expect(res?.timeseries?.[0].val).toBeCloseTo(20, 6);
       expect(res?.timeseries?.[1].val).toBeCloseTo(20, 6);
       expect(res?.timeseries?.[2].val).toBeCloseTo(500, 6);
