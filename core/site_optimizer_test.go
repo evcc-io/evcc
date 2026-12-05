@@ -238,8 +238,9 @@ func TestHoldBeforeWindow(t *testing.T) {
 	assert.Equal(t, []float32{0, 0, 1000 + 2300*eta, 0}, bat.SCap)
 }
 
-// TestLoadpointRequestLatePlan guards that a vehicle following its planner is not charged ahead of late charging
-func TestLoadpointRequestLatePlan(t *testing.T) {
+// TestLoadpointRequestHeldPlan guards that a vehicle following its planner is not charged ahead of late charging
+// or a continuous window
+func TestLoadpointRequestHeldPlan(t *testing.T) {
 	site := &Site{log: util.NewLogger("foo")}
 
 	now := time.Now()
@@ -254,10 +255,12 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		precondition time.Duration
+		continuous   bool
 		pinned       bool
 	}{
-		{"late charging", 7 * 24 * time.Hour, true},
-		{"cheapest", 0, false},
+		{"late charging", 7 * 24 * time.Hour, false, true},
+		{"continuous", 0, true, true},
+		{"cheapest", 0, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -284,8 +287,8 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 			lp.EXPECT().GetPlanGoal().Return(5.0, false).AnyTimes() // energy plan
 			lp.EXPECT().GetPlanRemainingEnergy().Return(5.0).AnyTimes()
 			lp.EXPECT().GetPlanRequiredDuration(5.0, 11040.0).Return(30 * time.Minute).AnyTimes()
-			lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: tc.precondition}).AnyTimes()
-			lp.EXPECT().GetPlan(planTime, 30*time.Minute, tc.precondition, false).Return(plan).AnyTimes()
+			lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: tc.precondition, Continuous: tc.continuous}).AnyTimes()
+			lp.EXPECT().GetPlan(planTime, 30*time.Minute, tc.precondition, tc.continuous).Return(plan).AnyTimes()
 
 			req, _ := site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
 

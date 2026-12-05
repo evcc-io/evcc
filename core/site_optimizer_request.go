@@ -1023,7 +1023,7 @@ func planSlot(now, ts time.Time) int {
 }
 
 // applyPlannerPlan adds the planner's charging schedule as fixed demand, including precondition and continuous strategy.
-// For late charging it also returns the number of slots before the plan's final window, 0 if there is none to hold back for.
+// For late charging and the continuous strategy it also returns the number of slots before the plan's final window, 0 if there is none to hold back for.
 func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minLen int) ([]float32, int) {
 	ts := lp.EffectivePlanTime()
 	if ts.IsZero() {
@@ -1059,7 +1059,7 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minL
 	}
 
 	// the cheapest slots are not worth charging ahead of and leave the vehicle free for surplus
-	if strategy.Precondition <= 0 {
+	if strategy.Precondition <= 0 && !strategy.Continuous {
 		return demand, 0
 	}
 
