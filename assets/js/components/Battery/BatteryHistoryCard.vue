@@ -151,6 +151,10 @@ export default defineComponent({
 			},
 			immediate: true,
 		},
+		// forecast gone while paged forward: the window must not stay ahead of now
+		maxOffset(max: number) {
+			if (this.dayOffset > max) this.dayOffset = max;
+		},
 		// drop a focus that points past the end after a battery is removed (else chart blanks)
 		"batteries.length"(len: number) {
 			if (this.focusedBattery !== null && this.focusedBattery >= len) {
