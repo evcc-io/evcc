@@ -46,6 +46,7 @@
 			:height="chartHeight"
 			:show-x-axis="showXAxis"
 			soc-temp
+			:on-entity="closeOnBar"
 			@slot="$emit('drill', $event)"
 		/>
 	</div>
@@ -132,6 +133,10 @@ export default defineComponent({
 		},
 	},
 	computed: {
+		// picked from a group: a click on its bars leads back, like a second click in the legend
+		closeOnBar(): (() => void) | undefined {
+			return this.parent ? () => this.$emit("close") : undefined;
+		},
 		shownStats(): StatItem[] {
 			if (this.stats) return this.stats;
 			const list: StatItem[] = [

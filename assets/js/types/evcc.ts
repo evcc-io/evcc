@@ -219,10 +219,15 @@ export interface State {
    */
   system?: string;
   /**
-   * Server time zone abbreviation and UTC offset.
-   * @example "CEST +02:00"
+   * Time zone as IANA name. Empty if the system time zone has no known name.
+   * @example "Europe/Berlin"
    */
   timezone?: string;
+  /**
+   * Time zone set in the site settings as IANA name, applies after a restart. Empty if the system time zone is used.
+   * @example "Europe/Berlin"
+   */
+  timezoneConfigured?: string;
   /** Aggregated home battery state. */
   battery?: Battery;
   /** Current operation mode of the home battery. */
@@ -526,6 +531,10 @@ export interface ConfigCharger extends Omit<Entity, "type"> {
   type: ConfigType;
 }
 
+export interface ConfigTempSensor extends Entity {
+  deviceProduct: string;
+}
+
 export interface ConfigMeter extends Entity {
   deviceProduct: string;
   deviceTitle?: string;
@@ -558,6 +567,7 @@ export interface ConfigLoadpoint {
   disable?: boolean;
   charger: string;
   meter: string;
+  tempSensor: string;
   vehicle: string;
   title: string;
   defaultMode: string;
@@ -1225,6 +1235,8 @@ export interface Meter {
   powers?: number[];
   /** Current per phase in A. */
   currents?: number[];
+  /** Voltage per phase in V. */
+  voltages?: number[];
 }
 
 /** Projected home battery charge levels based on the solar and price forecast. */
@@ -1320,10 +1332,8 @@ export interface BatteryMeter extends Meter {
 export interface RepeatingPlan {
   /** Weekdays the plan is active. 0 is Sunday, 6 is Saturday. */
   weekdays: number[];
-  /** Target time in HH:MM format. */
+  /** Target time in HH:MM format, in the time zone of the `timezone` state. */
   time: string;
-  /** Time zone of the target time, like Europe/Berlin. */
-  tz: string;
   /** SoC goal in %. */
   soc: number;
   /** Plan is active. */
@@ -1546,7 +1556,8 @@ export type DeviceType =
   | "tariff"
   | "hems"
   | "circuit"
-  | "curtailer";
+  | "curtailer"
+  | "tempsensor";
 export type MeterType =
   | "grid"
   | "pv"
@@ -1669,7 +1680,7 @@ export interface BatteryDetail {
 
 // Single profile summarized into the household demand time series
 export interface DemandDetail {
-  type: "home" | "heating" | "unmodelled" | "precondition"; // Origin of the profile
+  type: "home" | "heating" | "unmodelled"; // Origin of the profile
   title?: string; // Loadpoint title, unset for the base load
   values: number[]; // Energy per slot (Wh)
 }

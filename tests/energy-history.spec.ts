@@ -154,10 +154,27 @@ test.describe("axis and units", () => {
   });
 });
 
+test.describe("production card", () => {
+  // 2026-05-02 12:00: PV East 4 kW below, PV West 3.2 kW on top
+  test("day bar segment focuses its entity, its bar shows all again", async ({ page }) => {
+    await gotoDay(page, 2026, 5, 2);
+    const production = card(page, "pv");
+    const bars = chart(page, "pv");
+    const box = await bars.boundingBox();
+    if (!box) throw new Error("chart not visible");
+    const position = { x: 36 + ((box.width - 72) * 48.5) / 96, y: 36 + (box.height - 56) * 0.75 };
+
+    await bars.click({ position });
+    await expect(production.getByRole("heading", { name: "PV East" })).toBeVisible();
+    await bars.click({ position });
+    await expect(production.getByRole("heading", { name: "Production" })).toBeVisible();
+  });
+});
+
 test.describe("consumption breakdown", () => {
   // 2026-04-07: home = 1.0 kWh, Kitchen = 0.4 kWh, Office = 0.3 kWh,
   // virtual Others = home − meters = 0.3 kWh.
-  test("home total, tiles, virtual Others", async ({ page }) => {
+  test("home total, bars, tiles, virtual Others", async ({ page }) => {
     await gotoDay(page, 2026, 4, 7);
     const consumption = card(page, "consumer");
     await expect(consumption).toBeVisible();
@@ -165,37 +182,45 @@ test.describe("consumption breakdown", () => {
     // Card total = home, not sum of meters.
     await expect(consumption.getByTestId("energy-stat-energy")).toContainText("1.0 kWh");
 
-    // Others (virtual) + explicit meters, as tiles and legend rows.
-    for (const name of ["Others 300 Wh", "Kitchen 400 Wh", "Office 300 Wh"]) {
+    // Others (virtual) + explicit meters stacked over time, a legend row each
+    const names = ["Others 300 Wh", "Kitchen 400 Wh", "Office 300 Wh"];
+    await expect(consumption.getByRole("heading", { name: "Consumption" })).toBeVisible();
+    await expect(chart(page, "consumer")).toBeVisible();
+    for (const name of names) {
+      await expect(consumption.getByRole("button", { name })).toHaveCount(1);
+    }
+
+    // their shares of the day: a tile each on top of the legend
+    await consumption.getByTitle("Treemap").click();
+    await expect(chart(page, "consumer")).toHaveCount(0);
+    for (const name of names) {
       await expect(consumption.getByRole("button", { name })).toHaveCount(2);
     }
-    // the breakdown comes first, a timeline only opens for a selected consumer
-    await expect(consumption.getByRole("heading", { name: "Consumption" })).toBeVisible();
-    await expect(chart(page, "consumer")).toHaveCount(0);
   });
 
-  test("treemap or river, remembered", async ({ page }) => {
+  test("bars or treemap, remembered", async ({ page }) => {
     await gotoDay(page, 2026, 4, 7);
     const consumption = card(page, "consumer");
-    await expect(consumption.getByTestId("consumer-treemap")).toContainText("Kitchen");
-    await expect(consumption.getByTestId("consumer-river")).toHaveCount(0);
+    const treemap = consumption.getByTestId("entity-treemap");
+    await expect(chart(page, "consumer")).toBeVisible();
+    await expect(treemap).toHaveCount(0);
 
-    // the stream replaces the tiles, the legend stays
-    await consumption.getByTitle("River").click();
-    await expect(consumption.getByTestId("consumer-river")).toBeVisible();
-    await expect(consumption.getByRole("button", { name: "Kitchen 400 Wh" })).toHaveCount(1);
+    // the tiles replace the bars, the legend stays
+    await consumption.getByTitle("Treemap").click();
+    await expect(treemap).toContainText("Kitchen");
 
     await page.reload();
-    await expect(consumption.getByTestId("consumer-river")).toBeVisible();
+    await expect(treemap).toContainText("Kitchen");
 
     // a selected consumer takes the card over, the crumb leads back to the view
-    await consumption.getByRole("button", { name: "Kitchen 400 Wh" }).click();
+    await consumption.getByRole("button", { name: "Kitchen 400 Wh" }).first().click();
     await expect(page.getByTestId("consumer-detail")).toBeVisible();
     await expect(consumption.getByTitle("Treemap")).toHaveCount(0);
-    await expect(consumption.getByTestId("consumer-river")).toHaveCount(0);
+    await expect(consumption.getByTitle("Pattern")).toBeVisible();
+    await expect(treemap).toHaveCount(0);
     await consumption.getByRole("button", { name: "Consumption" }).click();
     await expect(page.getByTestId("consumer-detail")).toHaveCount(0);
-    await expect(consumption.getByTestId("consumer-river")).toBeVisible();
+    await expect(treemap).toBeVisible();
   });
 
   // 2026-03-24: home = 0.4 kWh, no meter entities with data.
@@ -208,7 +233,7 @@ test.describe("consumption breakdown", () => {
     // nothing to break down: no tiles, no legend, not closable
     await expect(consumption.getByRole("button", { name: "Others" })).toHaveCount(0);
     await expect(consumption.getByRole("button", { name: "Close" })).toHaveCount(0);
-    await expect(consumption.getByTitle("River")).toHaveCount(0);
+    await expect(consumption.getByTitle("Treemap")).toHaveCount(0);
   });
 
   // 2026-04-12: consumers are not a bidirectional group. Return energy is
@@ -221,7 +246,7 @@ test.describe("consumption breakdown", () => {
     await expect(consumption.getByRole("button", { name: "Others 600 Wh" }).first()).toBeVisible();
   });
 
-  test("tile opens the detail with its own axis, second click closes", async ({ page }) => {
+  test("legend row opens the detail with its own axis, second click closes", async ({ page }) => {
     await gotoDay(page, 2026, 4, 7);
     const consumption = card(page, "consumer");
     const kitchen = consumption.getByRole("button", { name: "Kitchen 400 Wh" }).first();
@@ -282,22 +307,45 @@ test.describe("consumption breakdown", () => {
     await expect(detail).toContainText("ø 20.0 ct");
     await expectSource(page, detail.getByRole("button", { name: "Sources" }), "Solar", "50%");
   });
-
-  test("river layer opens its consumer", async ({ page }) => {
+  test("day bar segment opens its consumer, its bar closes", async ({ page }) => {
     await gotoDay(page, 2026, 4, 7);
-    const consumption = card(page, "consumer");
-    await consumption.getByTitle("River").click();
-    const river = consumption.getByTestId("consumer-river");
-    const box = await river.boundingBox();
+    const bars = chart(page, "consumer");
+    const box = await bars.boundingBox();
     if (!box) throw new Error("chart not visible");
-    // 12:22, the stream is symmetric around its middle: Others below, Kitchen in
-    // the middle, Office on top
-    await river.click({
-      position: { x: (box.width * (12 * 60 + 22)) / 1440, y: 8 + (box.height - 32) / 2 },
+    // 12:15, half way up the stack: Office below, Kitchen in the middle, Others on top
+    await bars.click({
+      position: { x: 36 + ((box.width - 72) * 49.5) / 96, y: 36 + (box.height - 56) / 2 },
     });
-    await expect(
-      page.getByTestId("consumer-detail").getByRole("heading", { name: "Kitchen" })
-    ).toBeVisible();
+    const detail = page.getByTestId("consumer-detail");
+    await expect(detail.getByRole("heading", { name: "Kitchen" })).toBeVisible();
+
+    // alone Kitchen fills the lower 400 W of a 1000 W axis
+    await chart(page, "consumer").click({
+      position: { x: 36 + ((box.width - 72) * 49.5) / 96, y: 36 + (box.height - 56) * 0.8 },
+    });
+    await expect(detail).toHaveCount(0);
+  });
+});
+
+test.describe("charging card", () => {
+  // 2026-04-15: Carport 0.4 kWh, Garage 0.2 kWh
+  test("several loadpoints: treemap, pattern for a focused one", async ({ page }) => {
+    await gotoDay(page, 2026, 4, 15);
+    const charging = page.getByRole("region", { name: "Charging" });
+    await expect(charging.getByTitle("Pattern")).toHaveCount(0);
+
+    await charging.getByTitle("Treemap").click();
+    const treemap = charging.getByTestId("entity-treemap");
+    await expect(treemap).toContainText("Carport");
+    await expect(treemap).toContainText("Garage");
+
+    // a tile focuses its loadpoint, one color: the pattern takes the treemap's place
+    await treemap.getByRole("button", { name: "Carport" }).click();
+    await expect(charging.getByRole("heading", { name: "Carport" })).toBeVisible();
+    await expect(charging.getByTestId("energy-stat-energy")).toContainText("400 Wh");
+    await expect(treemap).toHaveCount(0);
+    await expect(charging.getByTitle("Treemap")).toHaveCount(0);
+    await expect(charging.getByTitle("Pattern")).toBeVisible();
   });
 });
 

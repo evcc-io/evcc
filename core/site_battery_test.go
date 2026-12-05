@@ -421,25 +421,63 @@ func TestExternalBatteryModeChange(t *testing.T) {
 			ctrl.Finish()
 		}
 
-		// 4. verify timer expiry
+		// 4. verify timer expiry: mode reverted to unknown and battery switched back
+		// to normal mode unless already applied in step 2
 		site.batteryModeExternalTimer = site.batteryModeExternalTimer.Add(-time.Hour)
-		site.batteryModeWatchdogExpired()
-
-		// mode reverted to unknown, timer still active
-		assert.Equal(t, site.batteryModeExternal, api.BatteryUnknown)
-		assert.False(t, site.batteryModeExternalTimer.IsZero())
-
-		// battery switched back to normal mode unless already applied in step 2
 		if tc.expected != api.BatteryNormal {
 			batCon.EXPECT().SetBatteryMode(api.BatteryNormal).Times(1)
 		}
 		site.updateBatteryMode(false, false, api.Rate{})
 
-		// timer disabled
-		assert.True(t, site.batteryModeExternalTimer.IsZero())
+		assert.Equal(t, site.batteryModeExternal, api.BatteryUnknown)
+		assert.True(t, site.batteryModeExternalTimer.IsZero(), "timer disabled")
 
 		ctrl.Finish()
 	}
+}
+
+// a mode set after the previous one expired, while the battery has not yet
+// returned to normal, expires as well
+func TestExternalBatteryModeExpiresAfterReset(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	batCon := batteryControllerMock(ctrl)
+
+	site := &Site{
+		log: util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, api.Meter(&struct {
+			api.Meter
+			api.BatteryController
+		}{BatteryController: batCon}))},
+	}
+
+	expire := func() {
+		site.batteryModeExternalTimer = site.batteryModeExternalTimer.Add(-time.Hour)
+	}
+
+	assert.NoError(t, site.SetBatteryModeExternal(api.BatteryHoldDischarge))
+	batCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge)
+	site.updateBatteryMode(false, false, api.Rate{})
+
+	// the mode expires, returning to normal fails and leaves the timer set
+	expire()
+	batCon.EXPECT().SetBatteryMode(api.BatteryNormal).Return(errors.New("offline"))
+	site.updateBatteryMode(false, false, api.Rate{})
+	assert.Equal(t, api.BatteryUnknown, site.GetBatteryModeExternal())
+	assert.False(t, site.batteryModeExternalTimer.IsZero())
+
+	// a new mode arrives while the timer is still set
+	assert.NoError(t, site.SetBatteryModeExternal(api.BatteryCharge))
+	batCon.EXPECT().SetBatteryMode(api.BatteryCharge)
+	site.updateBatteryMode(false, false, api.Rate{})
+
+	// the client stops calling
+	expire()
+	batCon.EXPECT().SetBatteryMode(api.BatteryNormal)
+	site.updateBatteryMode(false, false, api.Rate{})
+
+	assert.Equal(t, api.BatteryUnknown, site.GetBatteryModeExternal())
+	assert.Equal(t, api.BatteryNormal, site.GetBatteryMode())
+	assert.True(t, site.batteryModeExternalTimer.IsZero())
 }
 
 func TestForcedBatteryChargeLimits(t *testing.T) {
@@ -665,4 +703,23 @@ func TestEvFastChargingActiveDisabledLoadpoint(t *testing.T) {
 	site := &Site{loadpoints: []*Loadpoint{nil}}
 
 	assert.False(t, site.evFastChargingActive())
+}
+
+// TestFixedDemandModelledEnergyPlan guards that a vehicle without capacity counts as modelled
+// while its energy plan has energy left
+func TestFixedDemandModelledEnergyPlan(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	v := api.NewMockVehicle(ctrl)
+	v.EXPECT().Capacity().Return(0.0).AnyTimes()
+	v.EXPECT().Phases().Return(0).AnyTimes()
+	v.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+
+	lp := NewLoadpoint(util.NewLogger("foo"), nil)
+	lp.vehicle = v
+	assert.False(t, lp.fixedDemandModelled())
+
+	lp.planTime = time.Now().Add(time.Hour)
+	lp.planEnergy = 5
+	assert.True(t, lp.fixedDemandModelled())
 }

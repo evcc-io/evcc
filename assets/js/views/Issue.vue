@@ -413,6 +413,7 @@ import type { HelpType, IssueData, Sections } from "@/components/Issue/types";
 import type { State } from "@/types/evcc";
 import { docsPrefix } from "@/i18n";
 import { isNightly } from "@/utils/version";
+import { browserTimeZone } from "@/utils/time";
 
 // Keys that should be expanded (1-level expansion for arrays and objects)
 const EXPAND_KEYS = [
@@ -506,8 +507,11 @@ export default defineComponent({
 		systemString(): string {
 			return store.state.system || "";
 		},
+		// the time zone evcc runs on, and the browser's if it is another one
 		timezoneString(): string {
-			return store.state.timezone || "";
+			const server = store.state.timezone || "unknown";
+			const browser = browserTimeZone();
+			return browser && browser !== server ? `${server} (browser: ${browser})` : server;
 		},
 		configPath(): string | undefined {
 			return store.state.config;

@@ -10,7 +10,7 @@ import (
 
 const (
 	registerTimeout = 90 * time.Second
-	useCaseTimeout  = 5 * time.Second
+	useCaseTimeout  = 10 * time.Second
 )
 
 type Connector struct {

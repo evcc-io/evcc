@@ -103,6 +103,8 @@ func (t *Template) RenderDocumentation(product Product, lang string) ([]byte, er
 		"ProductGroup":           t.GroupTitle(lang),
 		"Link":                   product.Link,
 		"Capabilities":           product.Capabilities,
+		"Protocols":              t.Protocols,
+		"Cloud":                  t.Cloud,
 		"Countries":              t.Countries,
 		"Requirements":           t.Requirements.EVCC,
 		"RequirementDescription": t.Requirements.Description.String(lang),
