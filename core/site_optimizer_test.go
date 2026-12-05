@@ -227,20 +227,33 @@ func TestPlanDemand(t *testing.T) {
 }
 
 func TestPinPlannerPlan(t *testing.T) {
+	w := func(slots ...int) []bool {
+		res := make([]bool, 9) // 8 slots and beyond the horizon
+		for _, i := range slots {
+			res[i] = true
+		}
+		return res
+	}
+
 	// two windows: held at the current state before the first, at what it stores before the second
 	bat := optimizer.BatteryConfig{SInitial: 1000, CMin: 1200, PDemand: []float32{0, 0, 2000, 100, 0, 0, 2000, 0}}
-	pinPlannerPlan(&bat, 6)
+	pinPlannerPlan(&bat, w(2, 3, 6), tariff.SlotDuration)
 	// 2000 Wh and a min power slot of 300 Wh, with losses
 	assert.Equal(t, []float32{0, 1000, 0, 0, 0, 1000 + 2300*eta, 0, 0}, bat.SCap)
 
-	// windows past the plan time are not the planner's
-	bat = optimizer.BatteryConfig{PDemand: []float32{0, 0, 2000, 0, 2000}}
-	pinPlannerPlan(&bat, 2)
-	assert.Equal(t, []float32{0, 1, 0, 0, 0}, bat.SCap, "0 means no cap")
+	// other demand is not held back, but counts for the cap. The shortened first slot has less min power
+	bat = optimizer.BatteryConfig{CMin: 1200, PDemand: []float32{50, 0, 2000, 0, 0, 2000, 0, 0}}
+	pinPlannerPlan(&bat, w(5), tariff.SlotDuration/3)
+	assert.Equal(t, []float32{0, 0, 0, 0, 2100 * eta, 0, 0, 0}, bat.SCap)
+
+	// charging beyond the horizon holds back until its end
+	bat = optimizer.BatteryConfig{PDemand: make([]float32, 8)}
+	pinPlannerPlan(&bat, w(8), tariff.SlotDuration)
+	assert.Equal(t, []float32{0, 0, 0, 0, 0, 0, 0, 1}, bat.SCap, "0 means no cap")
 
 	// charging already
-	bat = optimizer.BatteryConfig{PDemand: []float32{2000, 2000, 0}}
-	pinPlannerPlan(&bat, 2)
+	bat = optimizer.BatteryConfig{PDemand: []float32{2000, 2000, 0, 0, 0, 0, 0, 0}}
+	pinPlannerPlan(&bat, w(0, 1), tariff.SlotDuration)
 	assert.Nil(t, bat.SCap)
 }
 
