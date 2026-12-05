@@ -103,9 +103,11 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 				return nil, fmt.Errorf("battery limit soc: %w", err)
 			}
 
-			if limitController, err = cc.batterySocLimitsCtx.LimitController(ctx, socG, limitSocS); err != nil {
+			var ratchet *holdRatchet
+			if limitController, ratchet, err = cc.batterySocLimitsCtx.LimitController(ctx, socG, limitSocS); err != nil {
 				return nil, err
 			}
+			implement.Has(m, implement.Battery(ratchet.Soc(socG)))
 		}
 
 		switch {

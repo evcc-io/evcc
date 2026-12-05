@@ -266,3 +266,80 @@ func TestBatterySocLimits(t *testing.T) {
 		require.Equal(t, expected, res.batterySocLimits)
 	}
 }
+
+func TestHoldRatchet(t *testing.T) {
+	limits := batterySocLimits{MinSoc: 20, MaxSoc: 90}
+
+	soc := 50.0
+	socG := func() (float64, error) { return soc, nil }
+
+	var writes []float64
+	ctrl, r := limits.LimitController(socG, func(limit float64) error {
+		writes = append(writes, limit)
+		return nil
+	})
+	read := r.Soc(socG)
+
+	step := func(s float64) {
+		soc = s
+		_, err := read()
+		require.NoError(t, err)
+	}
+
+	// no ratchet outside hold
+	step(60)
+	require.Empty(t, writes)
+
+	require.NoError(t, ctrl(api.BatteryHoldDischarge))
+	require.Equal(t, []float64{60}, writes)
+
+	// below one percent step, then floored to whole percent
+	step(60.9)
+	step(62.3)
+	require.Equal(t, []float64{60, 62}, writes)
+
+	// never decreases
+	step(61)
+	require.Equal(t, []float64{60, 62}, writes)
+
+	// capped at 100
+	step(100)
+	require.Equal(t, []float64{60, 62, 100}, writes)
+
+	// released by normal mode
+	require.NoError(t, ctrl(api.BatteryNormal))
+	step(55)
+	step(70)
+	require.Equal(t, []float64{60, 62, 100, 20}, writes)
+}
+
+func TestHoldRatchetRetry(t *testing.T) {
+	limits := batterySocLimits{MinSoc: 20}
+
+	soc := 50.0
+	socG := func() (float64, error) { return soc, nil }
+
+	fail := false
+	var writes []float64
+	ctrl, r := limits.LimitController(socG, func(limit float64) error {
+		if fail {
+			return errors.New("write failed")
+		}
+		writes = append(writes, limit)
+		return nil
+	})
+	read := r.Soc(socG)
+
+	require.NoError(t, ctrl(api.BatteryHoldDischarge))
+
+	// a failed write does not fail the soc read and is retried
+	fail, soc = true, 55
+	got, err := read()
+	require.NoError(t, err)
+	require.Equal(t, 55.0, got)
+
+	fail = false
+	_, err = read()
+	require.NoError(t, err)
+	require.Equal(t, []float64{50, 55}, writes)
+}

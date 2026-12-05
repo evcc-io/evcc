@@ -123,7 +123,9 @@ func NewEcoFlow(accessKey, secretKey string, serials []string, usage, uri string
 		// the backup reserve command is Stream-specific, the PowerOcean template shares this meter type
 		if soc == "cmsBattSoc" {
 			m.limitG = util.Cached(m.dischargeLimit, cache)
-			implement.Has(m, implement.BatteryController(batteryModesSocLimit, batterySocLimits.LimitController(m.soc, m.setBackupReserve)))
+			ctrl, ratchet := batterySocLimits.LimitController(m.soc, m.setBackupReserve)
+			implement.Has(m, implement.Battery(ratchet.Soc(m.soc)))
+			implement.Has(m, implement.BatteryController(batteryModesSocLimit, ctrl))
 		}
 	}
 
