@@ -1044,12 +1044,12 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minL
 
 	strategy := lp.EffectivePlanStrategy()
 	plan := lp.GetPlan(ts, required, strategy.Precondition, strategy.Continuous)
-	if len(plan) == 0 {
-		return demand, nil
-	}
 
 	now := time.Now()
-	planned := planDemand(plan, nil, energy/eta, now, minLen)
+	planned := planDemand(plan, energy/eta, now, minLen)
+	if planned == nil {
+		return demand, nil
+	}
 
 	if demand == nil {
 		demand = make([]float32, minLen)
@@ -1073,40 +1073,30 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minL
 // Demand is only a minimum that ends at s_max, so filling the vehicle ahead of an expensive window would be cheaper.
 func pinPlannerPlan(bat *optimizer.BatteryConfig, windows []bool, firstSlotDuration time.Duration) {
 	// a slot charges at least min power
-	slotMin := float64(bat.CMin) / slotsPerHour
+	slotMin := float64(bat.CMin) / slotsPerHour * float64(firstSlotDuration) / float64(tariff.SlotDuration)
 	limit := float64(bat.SInitial)
 
-	for i := range len(windows) - 1 {
-		var d float64
-		if i < len(bat.PDemand) {
-			d = float64(bat.PDemand[i])
-		}
-
-		switch {
-		case d > 0 && i == 0:
-			limit += max(d, slotMin*float64(firstSlotDuration)/float64(tariff.SlotDuration)) * eta
-		case d > 0:
-			limit += max(d, slotMin) * eta
-		case windows[i+1]:
+	for i, d := range bat.PDemand {
+		if d > 0 {
+			limit += max(float64(d), slotMin) * eta
+		} else if windows[i+1] {
 			// 0 means no cap
-			setPlanCap(bat, len(windows)-1, i, max(limit, 1))
+			setPlanCap(bat, len(bat.PDemand), i, max(limit, 1))
 		}
+		slotMin = float64(bat.CMin) / slotsPerHour
 	}
 }
 
 // planDemand spreads the plan's grid energy (Wh) evenly over its slots, which also covers the planner's
 // extra time for tapering. Slot 0 is the remainder of the current slot, its energy relative to the full
 // slot like the other demands before prorate.
-func planDemand(plan api.Rates, demand []float32, energy float64, now time.Time, minLen int) []float32 {
+func planDemand(plan api.Rates, energy float64, now time.Time, minLen int) []float32 {
 	total := lo.SumBy(plan, func(r api.Rate) time.Duration { return r.End.Sub(r.Start) })
 	if total <= 0 {
-		return demand
+		return nil
 	}
 
-	if demand == nil {
-		demand = make([]float32, minLen)
-	}
-
+	demand := make([]float32, minLen)
 	eos := now.Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
 
 	for i := range minLen {
@@ -1131,7 +1121,7 @@ func planDemand(plan api.Rates, demand []float32, energy float64, now time.Time,
 
 		if overlap > 0 {
 			slotEnergy := energy * float64(overlap) / float64(total)
-			demand[i] = max(demand[i], float32(slotEnergy*float64(tariff.SlotDuration)/float64(end.Sub(start))))
+			demand[i] = float32(slotEnergy * float64(tariff.SlotDuration) / float64(end.Sub(start)))
 		}
 	}
 

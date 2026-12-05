@@ -211,7 +211,7 @@ func TestPlanDemand(t *testing.T) {
 	eos := now.Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
 	slot := func(i int) time.Time { return eos.Add(time.Duration(i-1) * tariff.SlotDuration) }
 
-	assert.Nil(t, planDemand(nil, nil, 1000, now, 6))
+	assert.Nil(t, planDemand(nil, 1000, now, 6))
 
 	// 10 + 15 + 7.5 min: 4 kWh spread evenly, current slot relative to its full length before prorate
 	plan := api.Rates{
@@ -219,11 +219,11 @@ func TestPlanDemand(t *testing.T) {
 		{Start: slot(2), End: slot(3)},
 		{Start: slot(4), End: slot(4).Add(tariff.SlotDuration / 2)},
 	}
-	assert.InDeltaSlice(t, []float32{1846, 0, 1846, 0, 923, 0}, planDemand(plan, nil, 4000, now, 6), 1)
+	assert.InDeltaSlice(t, []float32{1846, 0, 1846, 0, 923, 0}, planDemand(plan, 4000, now, 6), 1)
 
-	// existing demand is kept where higher, plan beyond horizon ignored
+	// plan beyond horizon ignored
 	plan = api.Rates{{Start: slot(1), End: slot(5)}}
-	assert.InDeltaSlice(t, []float32{3000, 1000, 1000}, planDemand(plan, []float32{3000, 500, 0}, 4000, now, 3), 1)
+	assert.InDeltaSlice(t, []float32{0, 1000, 1000}, planDemand(plan, 4000, now, 3), 1)
 }
 
 func TestPinPlannerPlan(t *testing.T) {
