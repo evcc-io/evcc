@@ -28,6 +28,16 @@ params:
     help:
       de: "Kann im VRM Portal oder im RemoteUI ausgelesen werden."
       en: "Can be read out in VRM portal or via remoteUI."
+  - name: solarchargerid # solar charger VRM instance
+    description:
+      en: Solar charger VRM instance
+      de: Solarladeregler VRM Instanz
+    type: int
+    usages: ["pv"]
+    advanced: true
+    help:
+      de: "Optional, liefert den PV-Energiezähler. Nur verwenden, wenn die gesamte PV-Leistung über diesen einen Solarladeregler läuft."
+      en: "Optional, provides the PV energy total. Only use if all PV runs through this one solar charger."
   - preset: battery-params
 render: |
   type: custom
@@ -82,6 +92,24 @@ render: |
         type: input
         decode: int16
       scale: 0.1
+  energy:
+    source: modbus
+    {{- include "modbus-connection" . | indent 2 }}
+    id: {{ .meterid }}
+    register:
+      address: 2634 # forward energy
+      type: input
+      decode: uint32
+    scale: 0.01
+  returnenergy:
+    source: modbus
+    {{- include "modbus-connection" . | indent 2 }}
+    id: {{ .meterid }}
+    register:
+      address: 2636 # reverse energy
+      type: input
+      decode: uint32
+    scale: 0.01
   {{- end }}
   {{- end }}
   {{- if eq .usage "pv" }}
@@ -155,6 +183,17 @@ render: |
         address: 850 # DC pv power
         type: input
         decode: uint16
+  {{- if .solarchargerid }}
+  energy:
+    source: modbus
+    {{- include "modbus-connection" . | indent 2 }}
+    id: {{ .solarchargerid }}
+    register:
+      address: 790 # user yield
+      type: input
+      decode: uint16
+    scale: 0.1
+  {{- end }}
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- if eq .usage "battery" }}
