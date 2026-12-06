@@ -104,7 +104,7 @@ render: |
     {{- include "pypowerwall-http" . | nindent 2 }}
     uri: {{ include "pypowerwall-base" . }}/api/meters/aggregates
     jq: .solar.instant_power
-  # Cloud-backed PV lifetime counters are used only when the server marks this
+  # Cloud-backed lifetime counters are used only when the server marks this
   # section active; zero makes evcc integrate the local power instead.
   energy:
     {{- include "pypowerwall-http" . | nindent 2 }}
@@ -115,6 +115,8 @@ render: |
     {{- include "pypowerwall-http" . | nindent 2 }}
     uri: {{ include "pypowerwall-base" . }}/api/meters/aggregates
     jq: .battery.instant_power
+  # Cloud-backed lifetime counters are used only when the server marks this
+  # section active; zero makes evcc integrate the local power instead.
   # Powerwall energy_imported is charge and energy_exported is discharge;
   # evcc battery energy is discharge and returnenergy is charge.
   energy:
