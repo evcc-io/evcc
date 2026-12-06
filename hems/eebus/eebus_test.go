@@ -2,6 +2,7 @@ package eebus
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/enbility/eebus-go/usecases/cs/lpc"
 	"github.com/enbility/eebus-go/usecases/mocks"
 	"github.com/enbility/spine-go/model"
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/hems/hems"
@@ -533,4 +535,13 @@ func TestRunAborts(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("Run did not return on cancelled context")
 	}
+}
+
+// TestEnergyGuardOffline covers LPC-901: an Energy Guard that does not connect in time
+// leaves the CS operational, a cancelled start does not.
+func TestEnergyGuardOffline(t *testing.T) {
+	assert.True(t, energyGuardOffline(api.ErrTimeout))
+	assert.True(t, energyGuardOffline(fmt.Errorf("wait: %w", api.ErrTimeout)))
+	assert.False(t, energyGuardOffline(context.Canceled))
+	assert.False(t, energyGuardOffline(nil))
 }
