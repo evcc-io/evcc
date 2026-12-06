@@ -1,6 +1,7 @@
 package fnn
 
 import (
+	"math"
 	"testing"
 
 	"github.com/evcc-io/evcc/core/site"
@@ -41,13 +42,20 @@ func TestCurtailmentNotConfigured(t *testing.T) {
 func TestDimPowerMinimum(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 
-	for _, power := range []float64{0, 1e3, hems.MinConsumptionLimit - 1} {
-		_, err := NewFnn(&stubSite{}, power, 0, nil, nil, nil, boolG(false), 0)
-		assert.Error(t, err, power)
+	for _, tc := range []struct {
+		power float64
+		err   bool
+	}{
+		{0, true},
+		{1e3, true},
+		{hems.MinConsumptionLimit - 1, true},
+		{math.NaN(), true},
+		{math.Inf(1), true},
+		{hems.MinConsumptionLimit, false},
+	} {
+		_, err := NewFnn(&stubSite{}, tc.power, 0, nil, nil, nil, boolG(false), 0)
+		assert.Equal(t, tc.err, err != nil, tc.power)
 	}
-
-	_, err := NewFnn(&stubSite{}, hems.MinConsumptionLimit, 0, nil, nil, nil, boolG(false), 0)
-	assert.NoError(t, err)
 }
 
 // TestDimmingNotConfigured verifies that without W4 no dimming statement is
