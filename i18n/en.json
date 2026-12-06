@@ -132,22 +132,16 @@
         "next": "Next backup",
         "never": "none yet",
         "failed": "failed",
-        "running": "running …",
-        "retry": "Next attempt",
-        "stored": "Stored",
-        "storedCount": "{count} of max. {keep} backups",
-        "storedUnknown": "Folder not readable",
-        "storedExcess": "Older backups are deleted with the next backup."
+        "running": "running …"
       },
       "folder": {
         "title": "Location",
         "path": "Folder",
-        "pathHelp": "Absolute path on the evcc device, e.g. a USB stick or a network share mounted by the operating system.",
+        "pathHelp": "Absolute path on the evcc device, e.g. a USB stick or a network share mounted by the operating system. The folder must exist.",
         "test": "Test folder",
         "testSuccess": "Folder is writable."
       },
       "schedule": {
-        "retryHint": "If a backup fails, evcc retries after 15 minutes, 1 hour and 4 hours. You can set up a notification for a final failure under Notifications.",
         "title": "Schedule",
         "frequency": "Frequency",
         "daily": "daily",
@@ -156,13 +150,6 @@
         "time": "Time",
         "keep": "Number of backups",
         "keepHelp": "This many backups are kept, older ones are deleted automatically."
-      },
-      "health": {
-        "ok": "Automatic backup is working.",
-        "running": "Backup in progress …",
-        "failed": "The last backup failed.",
-        "overdue": "The last successful backup is older than scheduled.",
-        "never": "No backup has been created yet."
       },
       "runRestartRequired": "The changed configuration takes effect after a restart. Restart evcc before backing up.",
       "error": {
@@ -303,7 +290,6 @@
       "activeClients": "Active clients",
       "amount": "Amount",
       "asleep": "sleeping",
-      "backupRetry": "Next attempt",
       "backupTarget": "Folder",
       "broker": "Broker",
       "bucket": "Bucket / Database",
@@ -750,11 +736,6 @@
           "title": "When waiting for vehicle",
           "titleDefault": "Vehicle asleep"
         },
-        "backupfailed": {
-          "title": "When an automatic backup fails",
-          "titleDefault": "Backup failed",
-          "messageDefault": "The automatic backup failed: {backupReason} ({backupError})"
-        },
         "connect": {
           "messageDefault": "Vehicle connected at {pvPower}kW solar",
           "title": "When a vehicle connects",
@@ -1178,15 +1159,8 @@
           "confirmationButton": "Restore & restart",
           "confirmationText": "This will overwrite your complete database. Ensure you've downloaded a backup first.",
           "description": "Restore your data from a backup file. This will overwrite all your current data.",
-          "errorFolderNotFound": "The backup was not found in the backup folder. Has it been deleted in the meantime?",
-          "errorFolderUnreadable": "The backup folder cannot be read: {error}",
           "errorInvalidFile": "The file is not a valid evcc backup.",
-          "folderEmpty": "No backups found in the backup folder.",
-          "folderLoading": "Loading backups …",
           "labelFile": "Backup file",
-          "labelFolderFile": "Backup",
-          "sourceFile": "Upload backup file",
-          "sourceFolder": "From the automatic backup folder",
           "title": "Restore"
         },
         "title": "Backup & Restore"

@@ -146,18 +146,21 @@ func backupTestHandler(w http.ResponseWriter, r *http.Request) {
 	jsonWrite(w, true)
 }
 
+// errBackupNotConfigured is returned when a backup is requested without configuration
+var errBackupNotConfigured = errors.New("automatic backup not configured")
+
 // backupRunHandler creates a backup immediately
 func backupRunHandler(w http.ResponseWriter, r *http.Request) {
 	svc := backupService.Load()
 	if svc == nil {
-		backupError(w, http.StatusBadRequest, errors.New("automatic backup not configured"))
+		backupError(w, http.StatusBadRequest, errBackupNotConfigured)
 		return
 	}
 
 	// the service picks up a changed configuration only after restart,
 	// never silently back up to the previous folder
 	if !svc.Uses(BackupConfig()) {
-		backupError(w, http.StatusConflict, errBackupRestartRequired)
+		backupError(w, http.StatusConflict, backup.ErrRestartRequired)
 		return
 	}
 
@@ -170,80 +173,5 @@ func backupRunHandler(w http.ResponseWriter, r *http.Request) {
 		backupError(w, http.StatusInternalServerError, err)
 	default:
 		jsonWrite(w, name)
-	}
-}
-
-// errBackupRestartRequired is returned when the saved configuration is not active yet
-var errBackupRestartRequired = errors.New("configuration changed, restart required")
-
-// errBackupNotConfigured is returned when the backup folder is used without configuration
-var errBackupNotConfigured = errors.New("automatic backup not configured")
-
-// backupFolderConfig returns the effective backup configuration
-func backupFolderConfig() (backup.Config, error) {
-	backupMu.Lock()
-	conf := backupConf
-	backupMu.Unlock()
-
-	if !conf.Configured() {
-		return conf, errBackupNotConfigured
-	}
-	return conf, nil
-}
-
-// backupFilesHandler lists the backups stored in the folder
-func backupFilesHandler(w http.ResponseWriter, r *http.Request) {
-	conf, err := backupFolderConfig()
-	if err != nil {
-		backupError(w, http.StatusBadRequest, err)
-		return
-	}
-
-	files, err := backup.Files(conf.Path)
-	if err != nil {
-		status := http.StatusInternalServerError
-		if backup.ErrorCode(err) == backup.CodeConfig {
-			status = http.StatusBadRequest
-		}
-		backupError(w, status, err)
-		return
-	}
-
-	jsonWrite(w, files)
-}
-
-// restoreBackupFolder restores the database from a backup stored in the folder
-func restoreBackupFolder(shutdown func()) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			File string `json:"file"`
-		}
-
-		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&req); err != nil {
-			backupError(w, http.StatusBadRequest, err)
-			return
-		}
-
-		conf, err := backupFolderConfig()
-		if err != nil {
-			backupError(w, http.StatusBadRequest, err)
-			return
-		}
-
-		// opened right away, so that pruning cannot remove it before the restore
-		src, err := backup.Open(conf.Path, req.File)
-		if err != nil {
-			status := http.StatusInternalServerError
-			if errors.Is(err, backup.ErrNotFound) {
-				status = http.StatusNotFound
-			}
-			backupError(w, status, err)
-			return
-		}
-		defer src.Close()
-
-		restoreFromBackupFile(w, r, src, shutdown)
 	}
 }

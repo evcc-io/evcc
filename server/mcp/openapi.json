@@ -1919,7 +1919,7 @@
       "post": {
         "operationId": "testBackupFolder",
         "summary": "Test backup folder",
-        "description": "Checks that the backup folder of the given configuration is writable. The folder is created if it does not exist.",
+        "description": "Checks that the backup folder of the given configuration exists and is writable.",
         "tags": [
           "db"
         ],
@@ -1971,53 +1971,6 @@
           },
           "500": {
             "description": "Backup failed"
-          }
-        }
-      }
-    },
-    "/config/backup/files": {
-      "get": {
-        "operationId": "listBackupFiles",
-        "summary": "List backups in the folder",
-        "description": "Lists the backups stored in the configured backup folder, newest first.",
-        "tags": [
-          "db"
-        ],
-        "responses": {
-          "200": {
-            "description": "Backups in the folder",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "required": [
-                      "name",
-                      "time"
-                    ],
-                    "properties": {
-                      "name": {
-                        "type": "string",
-                        "description": "File name",
-                        "example": "evcc-backup-2026-11-20--03-00-00.db.gz"
-                      },
-                      "time": {
-                        "type": "string",
-                        "format": "date-time",
-                        "description": "Time the backup was created"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Automatic backup not configured"
-          },
-          "500": {
-            "description": "Backup folder not readable"
           }
         }
       }
@@ -2760,7 +2713,7 @@
                   "file": {
                     "type": "string",
                     "format": "binary",
-                    "description": "SQLite database backup file"
+                    "description": "SQLite database backup file, plain or gzip compressed"
                   }
                 }
               }
@@ -2776,65 +2729,6 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
-          }
-        }
-      }
-    },
-    "/db/restore/folder": {
-      "post": {
-        "operationId": "restoreBackupFolder",
-        "summary": "Restore database from backup folder",
-        "description": "Restores the database from a backup stored in the configured automatic backup folder. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. The instance restarts after a successful restore.",
-        "tags": [
-          "db"
-        ],
-        "security": [
-          {
-            "cookieAuth": []
-          },
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/adminPassword"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "file"
-                ],
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "description": "Backup file name as listed in the folder"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "Restore successful, instance is restarting"
-          },
-          "400": {
-            "description": "Not configured or invalid file"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "description": "Backup not found in the folder"
-          },
-          "500": {
-            "description": "Backup folder not readable"
           }
         }
       }
@@ -5230,10 +5124,6 @@
           "next": {
             "description": "Next scheduled backup.",
             "type": "string"
-          },
-          "retry": {
-            "description": "The next backup is a retry of a failed backup.",
-            "type": "boolean"
           }
         },
         "required": [
@@ -5709,9 +5599,6 @@
           },
           "suggestion": {
             "$ref": "#/components/schemas/MessagingEvent"
-          },
-          "backupfailed": {
-            "$ref": "#/components/schemas/MessagingEvent"
           }
         },
         "required": [
@@ -5723,8 +5610,7 @@
           "guest",
           "asleep",
           "planoverrun",
-          "suggestion",
-          "backupfailed"
+          "suggestion"
         ],
         "additionalProperties": false
       },

@@ -24,30 +24,13 @@ var (
 	magicGzip   = []byte{0x1f, 0x8b}
 )
 
-// Encode compresses the database file src into dst
-func Encode(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
+// Encode compresses the plain database read from r into w
+func Encode(w io.Writer, r io.Reader) error {
+	zw := gzip.NewWriter(w)
+	if _, err := io.Copy(zw, r); err != nil {
 		return err
 	}
-	defer in.Close()
-
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-
-	zw := gzip.NewWriter(out)
-	if _, err := io.Copy(zw, in); err != nil {
-		out.Close()
-		return err
-	}
-	if err := zw.Close(); err != nil {
-		out.Close()
-		return err
-	}
-
-	return out.Close()
+	return zw.Close()
 }
 
 // Decode writes the plain database contained in the backup r to the new temporary file

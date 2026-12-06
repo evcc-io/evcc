@@ -412,9 +412,6 @@ components:
         next:
           description: Next scheduled backup.
           type: string
-        retry:
-          description: The next backup is a retry of a failed backup.
-          type: boolean
       required:
         - running
     Battery:
@@ -1402,8 +1399,6 @@ components:
           $ref: "#/components/schemas/MessagingEvent"
         suggestion:
           $ref: "#/components/schemas/MessagingEvent"
-        backupfailed:
-          $ref: "#/components/schemas/MessagingEvent"
       required:
         - start
         - stop
@@ -1414,7 +1409,6 @@ components:
         - asleep
         - planoverrun
         - suggestion
-        - backupfailed
       additionalProperties: false
     Meter:
       description: Measurement data of a single meter.

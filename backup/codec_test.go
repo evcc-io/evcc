@@ -15,22 +15,16 @@ var sqliteContent = append([]byte("SQLite format 3\x00"), bytes.Repeat([]byte("e
 
 func TestCodec(t *testing.T) {
 	dir := t.TempDir()
-	src := filepath.Join(dir, "src.db")
-	enc := filepath.Join(dir, "backup")
 	dst := filepath.Join(dir, "dst.db")
 
-	require.NoError(t, os.WriteFile(src, sqliteContent, 0o644))
-	require.NoError(t, Encode(src, enc))
+	var enc bytes.Buffer
+	require.NoError(t, Encode(&enc, bytes.NewReader(sqliteContent)))
 
-	encoded, err := os.ReadFile(enc)
-	require.NoError(t, err)
+	encoded := enc.Bytes()
 	assert.True(t, bytes.HasPrefix(encoded, magicGzip))
 	assert.Less(t, len(encoded), len(sqliteContent), "compressed")
 
-	in, err := os.Open(enc)
-	require.NoError(t, err)
-	defer in.Close()
-	require.NoError(t, Decode(in, dst))
+	require.NoError(t, Decode(bytes.NewReader(encoded), dst))
 	decoded, err := os.ReadFile(dst)
 	require.NoError(t, err)
 	assert.Equal(t, sqliteContent, decoded)

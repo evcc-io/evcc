@@ -71,10 +71,10 @@ func TestBackupRunRequiresRestartAfterChange(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, rec.Code)
 
 	var res struct {
-		Error string `json:"error"`
+		Code string `json:"code"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
-	assert.Equal(t, errBackupRestartRequired.Error(), res.Error)
+	assert.Equal(t, backup.CodeRestartRequired, res.Code)
 
 	entries, err := os.ReadDir(running.Path)
 	require.NoError(t, err)

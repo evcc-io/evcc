@@ -84,7 +84,6 @@ const EVENT_PARAMS: Record<MESSAGING_EVENTS, Record<string, string>> = {
 	planoverrun: { vehicleTitle: "{{ if .vehicleTitle }} {{ .vehicleTitle }} {{end}}" },
 	suggestion: { suggestionTitle: "${suggestionTitle}", suggestionAction: "${suggestionAction}" },
 	guest: {},
-	backupfailed: { backupReason: "${backupReason}", backupError: "${backupError}" },
 };
 
 export default {

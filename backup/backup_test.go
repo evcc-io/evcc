@@ -41,7 +41,7 @@ func TestNext(t *testing.T) {
 	}
 }
 
-func TestNextPrevDaylightSaving(t *testing.T) {
+func TestNextDaylightSaving(t *testing.T) {
 	loc, err := time.LoadLocation("Europe/Berlin")
 	require.NoError(t, err)
 
@@ -64,14 +64,6 @@ func TestNextPrevDaylightSaving(t *testing.T) {
 	// 2026-10-25 02:30 occurs twice, the first pass counts
 	next = conf.Next(at("2026-10-25 01:00"))
 	assert.Equal(t, "2026-10-25 02:30 +0200", next.Format("2006-01-02 15:04 -0700"))
-
-	// previous occurrence
-	assert.Equal(t, at("2026-03-28 02:30"), conf.Prev(at("2026-03-29 01:00")))
-	assert.Equal(t, at("2026-03-29 03:30"), conf.Prev(at("2026-03-29 03:30")))
-
-	weekly := Config{Schedule: Weekly, Time: "03:00", Weekday: time.Sunday}
-	assert.Equal(t, at("2026-11-22 03:00"), weekly.Prev(at("2026-11-28 23:00")))
-	assert.Equal(t, at("2026-11-29 03:00"), weekly.Prev(at("2026-11-29 03:00")))
 }
 
 func TestValidate(t *testing.T) {
@@ -146,31 +138,19 @@ func TestBackupError(t *testing.T) {
 	assert.True(t, s.Status().LastSuccess.IsZero())
 }
 
-func TestBackupSameSecond(t *testing.T) {
+func TestBackupMissingFolder(t *testing.T) {
 	s, _, dir := newTestService(t, 3)
 
-	first, err := s.Backup(t.Context())
-	require.NoError(t, err)
-	second, err := s.Backup(t.Context())
-	require.NoError(t, err)
+	// e.g. a USB stick that is not mounted
+	missing := filepath.Join(dir, "usb")
+	s.dir = folder(missing)
 
-	assert.Equal(t, "evcc-backup-2026-11-20--03-00-00.db.gz", first)
-	assert.Equal(t, "evcc-backup-2026-11-20--03-00-01.db.gz", second, "next free second")
+	_, err := s.Backup(t.Context())
+	require.ErrorIs(t, err, os.ErrNotExist)
+	assert.Equal(t, CodeNotFound, s.Status().LastErrorCode)
 
-	files, err := Files(dir)
-	require.NoError(t, err)
-	assert.Len(t, files, 2, "first backup kept")
-}
-
-func TestBackupTimeout(t *testing.T) {
-	s, _, _ := newTestService(t, 3)
-
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	_, err := s.Backup(ctx)
-	assert.ErrorIs(t, err, context.Canceled, "write stops after timeout")
-	assert.False(t, s.Status().Running)
+	_, err = os.Stat(missing)
+	assert.ErrorIs(t, err, os.ErrNotExist, "folder not created")
 }
 
 func TestBackupRunning(t *testing.T) {
@@ -186,7 +166,7 @@ func TestBackupRunning(t *testing.T) {
 func TestPrune(t *testing.T) {
 	s, clk, dir := newTestService(t, 3)
 
-	// unrelated files and a manual download must survive, the manual download counts as backup
+	// unrelated files and manual downloads are never pruned
 	for _, name := range []string{"notes.txt", "evcc-backup-2026-11-01--10-00.db", "evcc.db"} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o644))
 	}
@@ -202,236 +182,88 @@ func TestPrune(t *testing.T) {
 	assert.ElementsMatch(t, []string{
 		"notes.txt",
 		"evcc.db",
+		"evcc-backup-2026-11-01--10-00.db",
 		"evcc-backup-2026-11-21--03-00-00.db.gz",
 		"evcc-backup-2026-11-22--03-00-00.db.gz",
 		"evcc-backup-2026-11-23--03-00-00.db.gz",
 	}, files)
 }
 
-func TestOverdue(t *testing.T) {
-	s, clk, _ := newTestService(t, 3)
-
-	assert.True(t, s.overdue(), "no backup yet")
-
-	_, err := s.Backup(t.Context())
-	require.NoError(t, err)
-	assert.False(t, s.overdue())
-
-	clk.Add(23 * time.Hour)
-	assert.False(t, s.overdue(), "before the next scheduled time")
-
-	clk.Add(time.Hour)
-	assert.True(t, s.overdue(), "scheduled time reached without backup")
-
-	// restart shortly after a missed run
-	clk.Add(30 * time.Minute)
-	assert.True(t, s.overdue(), "missed run shortly before startup")
-}
-
-func TestOverdueUnreadableFolder(t *testing.T) {
-	s, _, dir := newTestService(t, 3)
-
-	// a file where the folder is expected cannot be listed
-	file := filepath.Join(dir, "file")
-	require.NoError(t, os.WriteFile(file, nil, 0o600))
-	s.dir = folder(file)
-
-	assert.True(t, s.overdue(), "catch up once the folder is available")
-}
-
 func TestStatusFromFolder(t *testing.T) {
 	s, _, dir := newTestService(t, 3)
 
-	name := "evcc-backup-2026-11-20--03-00-00.db.gz"
-	require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o644))
+	for _, name := range []string{
+		"evcc-backup-2026-11-19--03-00-00.db.gz",
+		"evcc-backup-2026-11-20--03-00-00.db.gz",
+		"evcc-backup-2026-11-21--10-00.db", // manual download
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o644))
+	}
 
-	assert.False(t, s.overdue())
-	assert.Equal(t, name, s.Status().LastFile)
+	s.loadLastBackup()
+	assert.Equal(t, "evcc-backup-2026-11-20--03-00-00.db.gz", s.Status().LastFile)
 	assert.Equal(t, time.Date(2026, 11, 20, 3, 0, 0, 0, time.Local), s.Status().LastSuccess)
 }
 
-// retryService returns a service whose snapshot fails for the given number of attempts
-func retryService(t *testing.T, failures int) (*Service, *[]time.Duration, *[]error) {
-	t.Helper()
+func TestRun(t *testing.T) {
+	s, clk, dir := newTestService(t, 3)
+	clk.Set(time.Date(2026, 11, 20, 2, 0, 0, 0, time.Local))
 
-	s, clk, _ := newTestService(t, 3)
-
+	// the first run fails, the next scheduled run tries again
 	var attempts int
 	s.snapshot = func(_ context.Context, path string) error {
-		if attempts++; attempts <= failures {
+		if attempts++; attempts == 1 {
 			return assert.AnError
 		}
 		return os.WriteFile(path, []byte("sqlite content"), 0o644)
 	}
 
-	var sleeps []time.Duration
+	sleeps := make(chan time.Duration)
+	resume := make(chan struct{})
 	s.sleep = func(d time.Duration) {
-		sleeps = append(sleeps, d)
-		clk.Add(d)
+		sleeps <- d
+		<-resume
 	}
 
-	var notified []error
-	s.OnFailure(func(err error) { notified = append(notified, err) })
+	go s.Run()
 
-	return s, &sleeps, &notified
-}
-
-func TestRetryFailing(t *testing.T) {
-	s, sleeps, notified := retryService(t, 100)
-
-	s.scheduled()
-
-	assert.Equal(t, retryDelays, *sleeps, "all retries")
-	assert.True(t, s.Status().Retry)
-	require.Len(t, *notified, 1, "notified once")
-	assert.ErrorIs(t, (*notified)[0], assert.AnError)
-	assert.NotEmpty(t, s.Status().LastError)
-}
-
-func TestRetrySucceeds(t *testing.T) {
-	s, sleeps, notified := retryService(t, 1)
-
-	s.scheduled()
-
-	assert.Equal(t, retryDelays[:1], *sleeps)
-	assert.Empty(t, *notified)
-	assert.Empty(t, s.Status().LastError, "error cleared by success")
-	assert.True(t, s.Status().Retry, "next was a retry")
-	assert.False(t, s.Status().LastSuccess.IsZero())
-}
-
-func TestRetryBeforeNextSchedule(t *testing.T) {
-	s, sleeps, notified := retryService(t, 100)
-
-	// next scheduled run at 03:30, test clock starts at 03:00
-	s.conf.Time = "03:30"
-
-	s.scheduled()
-
-	assert.Equal(t, retryDelays[:1], *sleeps, "1h retry would pass the next run")
-	assert.Len(t, *notified, 1)
-}
-
-func TestRetryDelayFromFailure(t *testing.T) {
-	s, sleeps, notified := retryService(t, 100)
-
-	// every attempt takes 30 minutes, longer than the first retry delay
-	snapshot := s.snapshot
-	s.snapshot = func(ctx context.Context, path string) error {
-		s.clock.(*clock.Mock).Add(30 * time.Minute)
-		return snapshot(ctx, path)
+	// wait until the schedule sleeps, then let it run the backup
+	step := func(exp time.Duration) {
+		t.Helper()
+		require.Equal(t, exp, <-sleeps)
+		clk.Add(exp)
+		resume <- struct{}{}
 	}
 
-	s.scheduled()
+	step(time.Hour)
+	step(24 * time.Hour) // first backup failed
 
-	assert.Equal(t, retryDelays, *sleeps, "delays count from the failure")
-	assert.Len(t, *notified, 1)
+	// the next scheduled backup has run once the schedule sleeps again
+	assert.Equal(t, 24*time.Hour, <-sleeps)
+	assert.Equal(t, time.Date(2026, 11, 22, 3, 0, 0, 0, time.Local), s.Status().Next)
+	assert.Empty(t, s.Status().LastError, "error cleared by the next run")
+
+	files, err := listBackups(folder(dir))
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	assert.Equal(t, "evcc-backup-2026-11-21--03-00-00.db.gz", files[0].Name)
 }
 
-func TestScheduledWhileManualRunning(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		success bool
-		backups int
-	}{
-		{"manual backup succeeds", true, 0},
-		{"manual backup fails", false, 1},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s, _, dir := newTestService(t, 3)
+func TestRunWithoutNext(t *testing.T) {
+	s, _, _ := newTestService(t, 3)
+	s.conf.Time = "invalid"
 
-			waiting := make(chan struct{})
-			s.onWait = func() { close(waiting) }
+	done := make(chan struct{})
+	go func() {
+		s.Run()
+		close(done)
+	}()
 
-			s.run.Lock()
-			done := make(chan struct{})
-			go func() {
-				s.scheduled()
-				close(done)
-			}()
-
-			// the scheduled run waits for the manual one
-			<-waiting
-			if tc.success {
-				s.update(func(st *Status) { st.LastSuccess = s.clock.Now() })
-			}
-			s.run.Unlock()
-			<-done
-
-			files, err := Files(dir)
-			require.NoError(t, err)
-			assert.Len(t, files, tc.backups)
-		})
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("schedule must stop without next backup time")
 	}
-}
-
-func TestRetryStopsAfterManualBackup(t *testing.T) {
-	s, sleeps, notified := retryService(t, 100)
-
-	inner := s.sleep
-	s.sleep = func(d time.Duration) {
-		inner(d)
-		// user clicked "back up now" while waiting
-		s.update(func(st *Status) { st.LastSuccess = s.clock.Now() })
-	}
-
-	s.scheduled()
-
-	assert.Len(t, *sleeps, 1)
-	assert.Empty(t, *notified)
-}
-
-func TestFilesAndOpen(t *testing.T) {
-	dir := t.TempDir()
-
-	for name, content := range map[string]string{
-		"evcc-backup-2026-11-20--03-00-00.db.gz":     "old",
-		"evcc-backup-2026-11-22--03-00-00.db.gz":     "new",
-		"evcc-backup-2026-11-21--10-15.db.gz":        "manual",
-		"evcc-backup-2026-11-23--03-00-00.db.gz.age": "encrypted, not supported",
-		"notes.txt": "unrelated",
-	} {
-		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600))
-	}
-
-	files, err := Files(dir)
-	require.NoError(t, err)
-	require.Len(t, files, 3, "unrelated files ignored")
-
-	assert.Equal(t, "evcc-backup-2026-11-22--03-00-00.db.gz", files[0].Name, "newest first")
-	assert.Equal(t, time.Date(2026, 11, 22, 3, 0, 0, 0, time.Local), files[0].Time)
-	assert.Equal(t, "evcc-backup-2026-11-21--10-15.db.gz", files[1].Name)
-	assert.Equal(t, "evcc-backup-2026-11-20--03-00-00.db.gz", files[2].Name)
-
-	f, err := Open(dir, files[0].Name)
-	require.NoError(t, err)
-	b, err := io.ReadAll(f)
-	require.NoError(t, err)
-	assert.Equal(t, "new", string(b))
-
-	// an open backup stays readable when it is pruned
-	_, err = f.Seek(0, io.SeekStart)
-	require.NoError(t, err)
-	require.NoError(t, os.Remove(filepath.Join(dir, files[0].Name)))
-	b, err = io.ReadAll(f)
-	require.NoError(t, err)
-	assert.Equal(t, "new", string(b))
-	require.NoError(t, f.Close())
-
-	for _, name := range []string{
-		"notes.txt",                                  // not a backup
-		"evcc-backup-2026-11-24--03-00-00.db.gz",     // does not exist
-		"../evcc-backup-2026-11-22--03-00-00.db.gz",  // no path components
-		"sub/evcc-backup-2026-11-22--03-00-00.db.gz", // no path components
-	} {
-		_, err := Open(dir, name)
-		assert.ErrorIs(t, err, ErrNotFound, name)
-	}
-
-	// empty folder
-	files, err = Files(filepath.Join(dir, "missing"))
-	require.NoError(t, err)
-	assert.Empty(t, files)
 }
 
 // TestRoundTrip creates backups like the scheduler does, prunes old ones and restores the newest
@@ -449,11 +281,11 @@ func TestRoundTrip(t *testing.T) {
 		clk.Add(24 * time.Hour)
 	}
 
-	files, err := Files(dir)
+	files, err := listBackups(folder(dir))
 	require.NoError(t, err)
 	require.Len(t, files, 2, "pruned to keep")
 
-	src, err := Open(dir, files[0].Name)
+	src, err := os.Open(filepath.Join(dir, files[1].Name))
 	require.NoError(t, err)
 	defer src.Close()
 

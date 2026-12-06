@@ -511,7 +511,6 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 		api.Methods("DELETE").Path("/backup").HandlerFunc(deleteBackupHandler(pub))
 		api.Methods("POST").Path("/backup/test").HandlerFunc(backupTestHandler)
 		api.Methods("POST").Path("/backup/run").HandlerFunc(backupRunHandler)
-		api.Methods("GET").Path("/backup/files").HandlerFunc(backupFilesHandler)
 	}
 
 	{ // api/system
@@ -541,7 +540,6 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 		routes := map[string]route{
 			"backup":        {"GET", "/backup", getBackup()},
 			"restore":       {"POST", "/restore", restoreDatabase(shutdown)},
-			"restorefolder": {"POST", "/restore/folder", restoreBackupFolder(shutdown)},
 			"reset":         {"POST", "/reset", resetDatabase(shutdown)},
 			"deleteenergy":  {"DELETE", "/metrics/energy", deleteEnergyHandler},
 			"deletetariffs": {"DELETE", "/metrics/tariffs", deleteTariffsHandler},

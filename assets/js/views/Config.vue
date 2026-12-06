@@ -583,7 +583,7 @@
 					@changed="chargerChanged"
 				/>
 				<InfluxModal @changed="loadDirty" />
-				<BackupModal @changed="loadDirty" />
+				<BackupModal :backup="backup" @changed="loadDirty" />
 				<MqttModal @changed="loadDirty" />
 				<NetworkModal @changed="loadDirty" />
 				<ControlModal @changed="loadDirty" />
@@ -761,6 +761,7 @@ import type {
 	Notification,
 	Remote,
 	OnboardingItem,
+	Backup,
 } from "@/types/evcc";
 import { ConfigType, CURRENCY } from "@/types/evcc";
 import { circuitTree, type CircuitNode, type CircuitAssignmentLoadpoint } from "@/utils/circuits";
@@ -788,7 +789,6 @@ type DeviceTags = Record<
 >;
 
 import BackupRestoreModal from "@/components/Config/BackupRestoreModal.vue";
-import { backupHealth } from "@/components/Config/backupHealth";
 import SetupChecklist from "../components/Config/SetupChecklist.vue";
 import OnboardingModal from "../components/Config/Onboarding/OnboardingModal.vue";
 import { wizardPending } from "@/onboarding";
@@ -1268,40 +1268,36 @@ export default defineComponent({
 				topic: { value: topic },
 			};
 		},
-		backupLocation(): string {
-			return store.state?.backup?.config?.path || "";
+		backup(): Backup | undefined {
+			return store.state?.backup;
 		},
 		backupTags(): DeviceTags {
-			const { config, status } = store.state?.backup || {};
+			const { config, status } = this.backup || {};
 			if (!config?.path) return { configured: { value: false } };
 			const result: DeviceTags = { backupTarget: { value: config.path } };
 			const now = Date.now();
 
-			switch (backupHealth(config, status, now)) {
-				case "running":
-					result["lastBackup"] = { value: this.$t("config.backup.status.running") };
-					break;
-				case "failed":
-					result["lastBackup"] = {
-						value: this.$t("config.backup.status.failed"),
-						error: true,
-					};
-					break;
-				case "never":
-					result["lastBackup"] = {
-						value: this.$t("config.backup.status.never"),
-						muted: true,
-					};
-					break;
-				default:
-					result["lastBackup"] = {
-						value: this.fmtTimeAgo(new Date(status!.lastSuccess!).getTime() - now),
-						warning: backupHealth(config, status, now) === "overdue",
-					};
+			if (status?.running) {
+				result["lastBackup"] = { value: this.$t("config.backup.status.running") };
+			} else if (status?.lastError) {
+				// errors are cleared by the next successful backup
+				result["lastBackup"] = {
+					value: this.$t("config.backup.status.failed"),
+					error: true,
+				};
+			} else if (status?.lastSuccess) {
+				result["lastBackup"] = {
+					value: this.fmtTimeAgo(new Date(status.lastSuccess).getTime() - now),
+				};
+			} else {
+				result["lastBackup"] = {
+					value: this.$t("config.backup.status.never"),
+					muted: true,
+				};
 			}
 
 			if (status?.next) {
-				result[status.retry ? "backupRetry" : "nextBackup"] = {
+				result["nextBackup"] = {
 					value: this.fmtTimeAgo(new Date(status.next).getTime() - now),
 				};
 			}
@@ -1474,7 +1470,6 @@ export default defineComponent({
 			return {
 				authDisabled: this.authDisabled,
 				wizardPending: this.wizardPending,
-				backupLocation: this.backupLocation,
 			};
 		},
 		circuitsRoot(): CircuitNode | undefined {

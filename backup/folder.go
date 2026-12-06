@@ -22,12 +22,9 @@ func (dir folder) path(name string) string {
 	return filepath.Join(string(dir), filepath.Base(name))
 }
 
-// put stores the content under the given file name, replacing an existing file
-func (dir folder) put(name string, r io.Reader) error {
-	if err := os.MkdirAll(string(dir), 0o755); err != nil {
-		return err
-	}
-
+// put stores the content written by fun under the given file name, replacing an existing file.
+// The folder must exist, a missing mount must never fill up the root filesystem.
+func (dir folder) put(name string, fun func(io.Writer) error) error {
 	// write to a temp file first so that an interrupted write never leaves a truncated backup
 	tmp, err := os.CreateTemp(string(dir), tmpPrefix+"*")
 	if err != nil {
@@ -35,7 +32,7 @@ func (dir folder) put(name string, r io.Reader) error {
 	}
 	defer os.Remove(tmp.Name())
 
-	if _, err := io.Copy(tmp, r); err != nil {
+	if err := fun(tmp); err != nil {
 		tmp.Close()
 		return err
 	}
@@ -74,13 +71,9 @@ func (dir folder) delete(name string) error {
 	return os.Remove(dir.path(name))
 }
 
-// Check verifies that the backup folder is writable
+// Check verifies that the backup folder exists and is writable
 func Check(path string) error {
 	if err := validatePath(path); err != nil {
-		return err
-	}
-
-	if err := os.MkdirAll(path, 0o755); err != nil {
 		return err
 	}
 

@@ -614,64 +614,66 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 			return
 		}
 
-		f, err := os.Open(tmpName)
+		// unpack compressed backups, reject anything that is not a database
+		dbName, err := decodeBackup(tmpName)
 		if err != nil {
-			http.Error(w, "Upload failed", http.StatusInternalServerError)
+			status := http.StatusInternalServerError
+			if errors.Is(err, backup.ErrInvalidBackup) {
+				status = http.StatusBadRequest
+			}
+			backupError(w, status, err)
 			return
 		}
-		defer f.Close()
+		defer os.RemoveAll(filepath.Dir(dbName))
 
-		restoreFromBackupFile(w, r, f, shutdown)
+		settings.Persist()
+
+		// create local backup before overwriting
+		if err := createLocalDatabaseBackup(r.Context()); err != nil {
+			http.Error(w, "Backup failed", http.StatusInternalServerError)
+			return
+		}
+
+		if err := db.Restore(r.Context(), dbName); err != nil {
+			http.Error(w, "Restore failed", http.StatusInternalServerError)
+			return
+		}
+
+		// close DB so the WAL is checkpointed into the main file before shutdown
+		// hooks (e.g. settings.Persist) can overwrite the restored content
+		if err := db.Close(); err != nil {
+			http.Error(w, "DB close failed", http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusNoContent)
+		// flush before shutdown, the process may exit before the handler returns
+		_ = http.NewResponseController(w).Flush()
+		shutdown()
 	}
 }
 
-// restoreFromBackupFile replaces the database with the backup read from src and shuts down.
-// Plain and compressed backups are accepted.
-func restoreFromBackupFile(w http.ResponseWriter, r *http.Request, src io.Reader, shutdown func()) {
-	// unpack into a private temp directory, never next to the backup, which may be read-only
+// decodeBackup unpacks the plain or compressed backup file into a new temp directory
+// and returns the path of the database
+func decodeBackup(name string) (string, error) {
+	src, err := os.Open(name)
+	if err != nil {
+		return "", err
+	}
+	defer src.Close()
+
 	dir, err := os.MkdirTemp("", "evcc-restore-*")
 	if err != nil {
-		http.Error(w, "Failed to create temp file", http.StatusInternalServerError)
-		return
+		return "", err
 	}
-	defer os.RemoveAll(dir)
 
 	dbName := filepath.Join(dir, "evcc.db")
-
-	// unpack compressed backups, reject anything that is not a database
 	if err := backup.Decode(src, dbName); err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, backup.ErrInvalidBackup) {
-			status = http.StatusBadRequest
-		}
-		jsonError(w, status, err)
-		return
+		os.RemoveAll(dir)
+		return "", err
 	}
 
-	settings.Persist()
-
-	// create local backup before overwriting
-	if err := createLocalDatabaseBackup(r.Context()); err != nil {
-		http.Error(w, "Backup failed", http.StatusInternalServerError)
-		return
-	}
-
-	if err := db.Restore(r.Context(), dbName); err != nil {
-		http.Error(w, "Restore failed", http.StatusInternalServerError)
-		return
-	}
-
-	// close DB so the WAL is checkpointed into the main file before shutdown
-	// hooks (e.g. settings.Persist) can overwrite the restored content
-	if err := db.Close(); err != nil {
-		http.Error(w, "DB close failed", http.StatusInternalServerError)
-		return
-	}
-
-	w.WriteHeader(http.StatusNoContent)
-	// flush before shutdown, the process may exit before the handler returns
-	_ = http.NewResponseController(w).Flush()
-	shutdown()
+	return dbName, nil
 }
 
 func resetDatabase(shutdown func()) http.HandlerFunc {
