@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"dario.cat/mergo"
@@ -25,6 +26,7 @@ import (
 	"github.com/evcc-io/evcc/messenger"
 	"github.com/evcc-io/evcc/meter"
 	"github.com/evcc-io/evcc/tariff"
+	"github.com/evcc-io/evcc/tempsensor"
 	"github.com/evcc-io/evcc/util/auth"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/redact"
@@ -85,6 +87,9 @@ func devicesConfigHandler(w http.ResponseWriter, r *http.Request) {
 
 	case templates.Curtailer:
 		res, err = devicesConfig(class, config.Curtailers(), hidePrivate)
+
+	case templates.TempSensor:
+		res, err = devicesConfig(class, config.TempSensors(), hidePrivate)
 
 	case templates.Hems:
 		res, err = devicesConfig(class, config.Hems(), hidePrivate)
@@ -224,6 +229,9 @@ func deviceConfigHandler(w http.ResponseWriter, r *http.Request) {
 	case templates.Curtailer:
 		res, err = deviceConfig(class, id, config.Curtailers(), hidePrivate)
 
+	case templates.TempSensor:
+		res, err = deviceConfig(class, id, config.TempSensors(), hidePrivate)
+
 	case templates.Hems:
 		res, err = deviceConfig(class, id, config.Hems(), hidePrivate)
 
@@ -288,6 +296,9 @@ func deviceStatusHandler(w http.ResponseWriter, r *http.Request) {
 
 	case templates.Curtailer:
 		instance, err = deviceStatus(name, config.Curtailers())
+
+	case templates.TempSensor:
+		instance, err = deviceStatus(name, config.TempSensors())
 
 	case templates.Circuit, templates.Hems:
 		// live values are published with the site state
@@ -368,7 +379,7 @@ func newDeviceHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 			return
 		}
 
-		if !requireCriticalConfigAuth(w, r, authObject, req) {
+		if !requireCriticalConfigAuth(w, r, authObject, class, req) {
 			return
 		}
 
@@ -392,6 +403,9 @@ func newDeviceHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 
 		case templates.Curtailer:
 			conf, err = newDevice(ctx, class, req, curtailer.NewFromConfig, config.Curtailers(), force)
+
+		case templates.TempSensor:
+			conf, err = newDevice(ctx, class, req, tempsensor.NewFromConfig, config.TempSensors(), force)
 
 		case templates.Hems:
 			if existing, _ := config.ConfigurationByClass(templates.Hems); existing != nil {
@@ -474,7 +488,7 @@ func updateDeviceHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 			return
 		}
 
-		if !configUnchanged(id, req) && !requireCriticalConfigAuth(w, r, authObject, req) {
+		if !configUnchanged(id, req) && !requireCriticalConfigAuth(w, r, authObject, class, req) {
 			return
 		}
 
@@ -497,6 +511,9 @@ func updateDeviceHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 
 		case templates.Curtailer:
 			err = updateDevice(ctx, id, class, req, curtailer.NewFromConfig, config.Curtailers(), force)
+
+		case templates.TempSensor:
+			err = updateDevice(ctx, id, class, req, tempsensor.NewFromConfig, config.TempSensors(), force)
 
 		case templates.Hems:
 			err = updateDevice(ctx, id, class, req, newHemsFactory(site), config.Hems(), force)
@@ -651,6 +668,73 @@ func deleteMeter(site site.API, id int) error {
 	return err
 }
 
+// cleanupDeviceRefsIn removes references to a deleted device from devices of the given handler
+func cleanupDeviceRefsIn[T any](parentClass templates.Class, h config.Handler[T], class templates.Class, name string) {
+	for _, dev := range h.Devices() {
+		configurable, ok := dev.(config.ConfigurableDevice[T])
+		if !ok {
+			continue
+		}
+
+		conf := dev.Config()
+		tmpl, err := templateForConfig(parentClass, conf.Other)
+		if err != nil {
+			continue
+		}
+
+		var changed bool
+		for _, p := range tmpl.Params {
+			if p.Type == templates.TypeDevice && strings.EqualFold(p.Class, class.String()) && conf.Other[p.Name] == name {
+				delete(conf.Other, p.Name)
+				changed = true
+			}
+		}
+
+		if !changed {
+			continue
+		}
+
+		if err := configurable.Update(conf.Other, dev.Instance()); err != nil {
+			log.ERROR.Printf("cleanup %s reference %s: %v", class, conf.Name, err)
+		}
+	}
+}
+
+// cleanupDeviceRefs removes references to a deleted device from all devices referencing it through template params
+func cleanupDeviceRefs(class templates.Class, name string) {
+	cleanupDeviceRefsIn(templates.Charger, config.Chargers(), class, name)
+	cleanupDeviceRefsIn(templates.Tariff, config.Tariffs(), class, name)
+}
+
+// deleteOwnedDevices deletes the devices a device references through template params
+func deleteOwnedDevices(site site.API, class templates.Class, conf config.Named) {
+	for refClass, names := range config.DeviceRefs(class, conf) {
+		for _, name := range names {
+			if err := deleteOwnedDevice(site, refClass, name); err != nil {
+				log.ERROR.Printf("delete %s %s owned by %s: %v", refClass, name, conf.Name, err)
+			}
+		}
+	}
+}
+
+func deleteOwnedDevice(site site.API, class templates.Class, name string) error {
+	id, err := config.IDForName(name)
+	if err != nil {
+		return err
+	}
+
+	switch class {
+	case templates.Charger:
+		return deleteDevice(id, config.Chargers())
+	case templates.Meter:
+		return deleteMeter(site, id)
+	case templates.Tariff:
+		return deleteDevice(id, config.Tariffs())
+	}
+
+	return nil
+}
+
 // deleteDeviceHandler deletes a device from database by class
 func deleteDeviceHandler(site site.API) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -668,6 +752,11 @@ func deleteDeviceHandler(site site.API) func(w http.ResponseWriter, r *http.Requ
 		if err != nil {
 			jsonError(w, http.StatusBadRequest, err)
 			return
+		}
+
+		var owned config.Named
+		if conf, err := config.ConfigByID(id); err == nil {
+			owned = conf.Named()
 		}
 
 		switch class {
@@ -728,6 +817,17 @@ func deleteDeviceHandler(site site.API) func(w http.ResponseWriter, r *http.Requ
 			// cleanup references
 			cleanupSiteMeterRef(config.NameForID(id), site.GetCurtailerRefs, site.SetCurtailerRefs)
 
+		case templates.TempSensor:
+			err = deleteDevice(id, config.TempSensors())
+
+			// cleanup references
+			for _, dev := range h.Devices() {
+				lp := dev.Instance()
+				if lp != nil && lp.GetTempSensorRef() == config.NameForID(id) {
+					lp.SetTempSensorRef("")
+				}
+			}
+
 		case templates.Hems:
 			err = deleteDevice(id, config.Hems())
 
@@ -741,6 +841,11 @@ func deleteDeviceHandler(site site.API) func(w http.ResponseWriter, r *http.Requ
 
 		case templates.Messenger:
 			err = deleteDevice(id, config.Messengers())
+		}
+
+		if err == nil {
+			cleanupDeviceRefs(class, config.NameForID(id))
+			deleteOwnedDevices(site, class, owned)
 		}
 
 		setConfigDirty()
@@ -812,7 +917,7 @@ func testConfigHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 			return
 		}
 
-		if !requireCriticalConfigAuth(w, r, authObject, req) {
+		if !requireCriticalConfigAuth(w, r, authObject, class, req) {
 			return
 		}
 
@@ -834,6 +939,9 @@ func testConfigHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 
 		case templates.Curtailer:
 			instance, err = testConfig(ctx, id, class, req, curtailer.NewFromConfig, config.Curtailers())
+
+		case templates.TempSensor:
+			instance, err = testConfig(ctx, id, class, req, tempsensor.NewFromConfig, config.TempSensors())
 
 		case templates.Hems:
 			instance, err = testConfig(ctx, id, class, req, newHemsFactory(site), config.Hems())

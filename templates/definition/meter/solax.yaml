@@ -8,11 +8,13 @@ products:
     description:
       generic: Q.HOME ESS HYB-G3
 capabilities: ["battery-control"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
   - name: modbus
     choice: ["rs485", "tcpip"]
+    id: 1
     baudrate: 19200
   - name: mppt3
     type: bool
@@ -23,6 +25,15 @@ params:
     help:
       de: Der Wechselrichter hat einen dritten PV-Eingang (MPPT3)
       en: The inverter has a third PV input (MPPT3)
+  - name: gen6
+    type: bool
+    usages: ["pv"]
+    description:
+      de: Gen6 Wechselrichter
+      en: Gen6 inverter
+    help:
+      de: X1-VAST und X3-HYB G4 PRO, diese zählen die PV-Energie in Wh.
+      en: X1-VAST and X3-HYB G4 PRO, these count pv energy in Wh.
   - name: maxacpower
   - name: storageunit
   - preset: battery-params
@@ -39,14 +50,7 @@ render: |
       type: input
       decode: int32s
     scale: -1
-  energy:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 74 # 0x004A consum_energy_total(meter)
-      type: input
-      decode: uint32s
-    scale: 0.01
+  # no energy: 0x004A consum_energy_total(meter) sums per phase (not phase-balanced)
   currents:
     - source: modbus
       {{- include "modbus" . | indent 4 }}
@@ -123,7 +127,11 @@ render: |
       address: 148 # 0x0094 SolarEnergyTotal
       type: input
       decode: uint32s
+    {{- if .gen6 }}
+    scale: 0.001 # Wh
+    {{- else }}
     scale: 0.1
+    {{- end }}
   maxacpower: {{ .maxacpower }} # W
   {{- end }}
   {{- if eq .usage "battery" }}
@@ -171,7 +179,7 @@ render: |
             address: 0x001F # SolarChargeUseMode
             type: writesingle
             decode: uint16
-    - case: 2 # hold
+    - case: 2 # holddischarge
       set:
         source: sequence
         set:

@@ -46,17 +46,17 @@ type Battery interface {
 
 // BatteryCapacity provides a capacity in kWh
 type BatteryCapacity interface {
-	Capacity() float64
+	Capacity() (float64, error)
 }
 
 // BatteryPowerLimiter provides max AC charge- and discharge power in W
 type BatteryPowerLimiter interface {
-	GetPowerLimits() (charge, discharge float64)
+	GetPowerLimits() (charge, discharge float64, err error)
 }
 
 // BatterySocLimiter provides min/max battery soc in %
 type BatterySocLimiter interface {
-	GetSocLimits() (min, max float64)
+	GetSocLimits() (min, max float64, err error)
 }
 
 // MaxACPowerGetter provides max AC power in W
@@ -169,12 +169,12 @@ type PhaseDescriber interface {
 // Vehicle represents the EV and it's battery
 type Vehicle interface {
 	Battery
-	BatteryCapacity
 	IconDescriber
 	FeatureDescriber
 	PhaseDescriber
 	TitleDescriber
 	SetTitle(string)
+	Capacity() float64 // kWh, static configuration
 	Identifiers() []string
 	OnIdentified() ActionConfig
 }
@@ -212,7 +212,8 @@ type SocLimiter interface {
 // Dimmer provides EnWG §14a dimming
 type Dimmer interface {
 	Dimmed() (bool, error)
-	Dim(bool) error
+	Dim(dim bool, limit float64) error // limit: residual consumption power in W while dimmed, ignored by devices that cannot enforce it
+	DimPower() float64                 // configured residual consumption power in W while dimmed
 }
 
 // Curtailer provides EEG §9 curtailment
@@ -305,6 +306,7 @@ type Circuit interface {
 	SetHEMS(HEMS)
 	HasMeter() bool
 	GetMaxPower() float64
+	EffectiveMaxPower() float64
 	GetMaxCurrent() float64
 	SetMaxPower(float64)
 	SetMaxCurrent(float64)

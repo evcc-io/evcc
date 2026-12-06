@@ -5,6 +5,7 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -23,19 +24,17 @@ func testControllerLoadpoint(charger api.Charger, phasesConfigured, phases int) 
 }
 
 func TestControllerEnvelope(t *testing.T) {
-	Voltage = 230
-
 	tc := []struct {
 		desc                      string
 		switchable                bool
 		phasesConfigured, phases  int
 		activeMin, reachable, max float64
 	}{
-		{"auto switching, 3p active", true, 0, 3, 3 * minA * Voltage, minA * Voltage, 3 * maxA * Voltage},
-		{"auto switching, 1p active", true, 0, 1, minA * Voltage, minA * Voltage, 3 * maxA * Voltage},
-		{"locked 3p", true, 3, 3, 3 * minA * Voltage, 3 * minA * Voltage, 3 * maxA * Voltage},
-		{"locked 1p", true, 1, 1, minA * Voltage, minA * Voltage, maxA * Voltage},
-		{"fixed 3p, no switching", false, 3, 3, 3 * minA * Voltage, 3 * minA * Voltage, 3 * maxA * Voltage},
+		{"auto switching, 3p active", true, 0, 3, 3 * minA * grid.Voltage, minA * grid.Voltage, 3 * maxA * grid.Voltage},
+		{"auto switching, 1p active", true, 0, 1, minA * grid.Voltage, minA * grid.Voltage, 3 * maxA * grid.Voltage},
+		{"locked 3p", true, 3, 3, 3 * minA * grid.Voltage, 3 * minA * grid.Voltage, 3 * maxA * grid.Voltage},
+		{"locked 1p", true, 1, 1, minA * grid.Voltage, minA * grid.Voltage, maxA * grid.Voltage},
+		{"fixed 3p, no switching", false, 3, 3, 3 * minA * grid.Voltage, 3 * minA * grid.Voltage, 3 * maxA * grid.Voltage},
 	}
 
 	for _, tc := range tc {
@@ -64,7 +63,6 @@ func TestControllerEnvelope(t *testing.T) {
 
 func TestControllerSetPowerDisable(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	Voltage = 230
 
 	charger := api.NewMockCharger(ctrl)
 	charger.EXPECT().Enable(false).Return(nil)
@@ -78,8 +76,6 @@ func TestControllerSetPowerDisable(t *testing.T) {
 }
 
 func TestControllerSetPowerClampsToEnvelope(t *testing.T) {
-	Voltage = 230
-
 	tc := []struct {
 		desc     string
 		power    float64
@@ -87,9 +83,9 @@ func TestControllerSetPowerClampsToEnvelope(t *testing.T) {
 	}{
 		// a positive setpoint expresses that charging shall happen:
 		// sub-minimum targets are clamped up to the minimum
-		{"sub-min clamps up", minA * Voltage, int64(minA)}, // 1p min at 3p active
-		{"interior converts to current", 10 * 3 * Voltage, 10},
-		{"above max clamps down", (maxA + 5) * 3 * Voltage, int64(maxA)},
+		{"sub-min clamps up", minA * grid.Voltage, int64(minA)}, // 1p min at 3p active
+		{"interior converts to current", 10 * 3 * grid.Voltage, 10},
+		{"above max clamps down", (maxA + 5) * 3 * grid.Voltage, int64(maxA)},
 	}
 
 	for _, tc := range tc {
@@ -114,7 +110,6 @@ func TestControllerSetPowerClampsToEnvelope(t *testing.T) {
 
 func TestControllerSetPowerFastCharging(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	Voltage = 230
 
 	plainCharger := api.NewMockCharger(ctrl)
 	plainCharger.EXPECT().Enable(true).Return(nil)
@@ -141,7 +136,6 @@ func TestControllerSetPowerFastCharging(t *testing.T) {
 // envelope: a target above it stays interior instead of triggering fast charging
 func TestControllerSetPowerVehiclePowerLimitIsNotEnvelope(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	Voltage = 230
 
 	charger := api.NewMockCharger(ctrl)
 	charger.EXPECT().Enable(true).Return(nil)
@@ -165,7 +159,6 @@ func TestControllerSetPowerVehiclePowerLimitIsNotEnvelope(t *testing.T) {
 // decision: no phase switch, although a minimum request would scale down to 1p
 func TestPrepareStartupSyncDoesNotScalePhases(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	Voltage = 230
 
 	plainCharger := api.NewMockCharger(ctrl)
 	plainCharger.EXPECT().Enabled().Return(true, nil)
@@ -177,8 +170,7 @@ func TestPrepareStartupSyncDoesNotScalePhases(t *testing.T) {
 	}{plainCharger, api.NewMockPhaseSwitcher(ctrl)} // Phases1p3p must not be called
 
 	lp := testControllerLoadpoint(charger, 0, 3)
-	uiChan, pushChan, lpChan := createChannels(t)
-	lp.Prepare(new(Site), uiChan, pushChan, lpChan)
+	lp.Prepare(&Site{log: util.NewLogger("site")}, nil, nil, nil)
 
 	c := currentController(lp)
 	assert.Equal(t, 3, c.phases)
@@ -188,7 +180,6 @@ func TestPrepareStartupSyncDoesNotScalePhases(t *testing.T) {
 
 func TestControllerSurplusConsumedPerCycle(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	Voltage = 230
 
 	charger := api.NewMockCharger(ctrl)
 	charger.EXPECT().Enable(true).Return(nil)
@@ -199,7 +190,7 @@ func TestControllerSurplusConsumedPerCycle(t *testing.T) {
 	surplus := -1000.0
 	currentController(lp).Prepare(surplus, true)
 
-	require.NoError(t, currentController(lp).SetPower(10*3*Voltage))
+	require.NoError(t, currentController(lp).SetPower(10*3*grid.Voltage))
 	assert.Nil(t, currentController(lp).surplus, "surplus must be consumed")
 }
 
@@ -216,7 +207,6 @@ func (c *fakePowerCharger) SetPower(power float64) error {
 // a natively power-controlled charger receives the setpoint in W instead of a current write
 func TestControllerNativePowerCharger(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	Voltage = 230
 
 	charger := &fakePowerCharger{Charger: api.NewMockCharger(ctrl)}
 	charger.Charger.(*api.MockCharger).EXPECT().Enable(true).Return(nil)
@@ -224,7 +214,7 @@ func TestControllerNativePowerCharger(t *testing.T) {
 	lp := testControllerLoadpoint(charger, 1, 1)
 	c := currentController(lp)
 
-	require.NoError(t, c.SetPower(10*Voltage))
-	assert.Equal(t, 10*Voltage, charger.power, "expected watt write")
+	require.NoError(t, c.SetPower(10*grid.Voltage))
+	assert.Equal(t, 10*grid.Voltage, charger.power, "expected watt write")
 	assert.Equal(t, 10.0, c.offeredCurrent)
 }

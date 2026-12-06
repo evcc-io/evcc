@@ -5,11 +5,13 @@ products:
       en: SunSpec Battery (Model 802)
 capabilities: ["battery-control"]
 group: generic
+protocols: [modbus]
 params:
   - name: usage
     choice: ["battery"]
   - name: modbus
     choice: ["tcpip", "rs485"]
+    id: 1
   - preset: battery-params
 render: |
   {{- if eq .usage "battery" }}

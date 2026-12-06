@@ -10,6 +10,7 @@ import (
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	coresettings "github.com/evcc-io/evcc/core/settings"
+	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/templates"
@@ -19,10 +20,11 @@ import (
 
 func getLoadpointStaticConfig(lp loadpoint.API) loadpoint.StaticConfig {
 	return loadpoint.StaticConfig{
-		Charger: lp.GetChargerRef(),
-		Meter:   lp.GetMeterRef(),
-		Circuit: lp.GetCircuitRef(),
-		Vehicle: lp.GetDefaultVehicleRef(),
+		Charger:    lp.GetChargerRef(),
+		Meter:      lp.GetMeterRef(),
+		Circuit:    lp.GetCircuitRef(),
+		Vehicle:    lp.GetDefaultVehicleRef(),
+		TempSensor: lp.GetTempSensorRef(),
 	}
 }
 
@@ -39,6 +41,7 @@ func getLoadpointDynamicConfig(lp loadpoint.API) loadpoint.DynamicConfig {
 		SmartCostLimit:           lp.GetSmartCostLimit(),
 		SmartFeedInPriorityLimit: lp.GetSmartFeedInPriorityLimit(),
 		SolarShare:               lp.GetSolarShare(),
+		DemandPredictor:          lp.GetDemandPredictor(),
 		Thresholds:               lp.GetThresholds(),
 		Soc:                      lp.GetSocConfig(),
 		UI:                       lp.GetUI(),
@@ -48,6 +51,7 @@ func getLoadpointDynamicConfig(lp loadpoint.API) loadpoint.DynamicConfig {
 		BatteryBoostLimit:        lp.GetBatteryBoostLimit(),
 		LimitEnergy:              lp.GetLimitEnergy(),
 		LimitSoc:                 lp.GetLimitSoc(),
+		MinSoc:                   lp.GetMinSoc(),
 	}
 }
 
@@ -232,7 +236,7 @@ func newLoadpointHandler() http.HandlerFunc {
 		dev := config.NewConfigurableDevice[loadpoint.API](&conf, instance)
 		if err := dynamic.Apply(instance); err != nil {
 			conf.Delete()
-			jsonError(w, http.StatusBadRequest, err)
+			jsonError(w, errorStatus(err), err)
 			return
 		}
 
@@ -319,10 +323,16 @@ func updateLoadpointHandler() http.HandlerFunc {
 			return
 		}
 
+		tempSensorRef, _ := other["tempSensor"].(string)
+		if err := setDeviceDisable(tempSensorRef, config.TempSensors(), props.Disable); err != nil {
+			jsonError(w, http.StatusBadRequest, err)
+			return
+		}
+
 		// dynamic; instance is nil for a disabled loadpoint, takes effect on next restart
 		if instance != nil {
 			if err := dynamic.Apply(instance); err != nil {
-				jsonError(w, http.StatusBadRequest, err)
+				jsonError(w, errorStatus(err), err)
 				return
 			}
 		}
@@ -334,7 +344,7 @@ func updateLoadpointHandler() http.HandlerFunc {
 }
 
 // deleteLoadpointHandler deletes a loadpoint
-func deleteLoadpointHandler() http.HandlerFunc {
+func deleteLoadpointHandler(site site.API) http.HandlerFunc {
 	h := config.Loadpoints()
 
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -375,6 +385,7 @@ func deleteLoadpointHandler() http.HandlerFunc {
 				return
 			}
 
+			deleteOwnedDevices(site, templates.Charger, dev.Config())
 			setConfigDirty()
 		}
 
@@ -385,6 +396,13 @@ func deleteLoadpointHandler() http.HandlerFunc {
 			}
 
 			setConfigDirty()
+		}
+
+		if dev, err := configurableDevice(instance.GetTempSensorRef(), config.TempSensors()); err == nil {
+			if err := deleteDevice(dev.ID(), config.TempSensors()); err != nil {
+				jsonError(w, http.StatusBadRequest, err)
+				return
+			}
 		}
 
 		setConfigDirty()

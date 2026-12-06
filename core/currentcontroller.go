@@ -11,6 +11,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/evcc-io/evcc/util/modbus"
 )
 
@@ -115,7 +116,7 @@ func (c *CurrentController) SetPower(power float64) error {
 		return c.minCharging()
 	}
 
-	current := powerToCurrent(power, c.ActivePhases())
+	current := grid.PowerToCurrent(power, c.ActivePhases())
 	current = min(max(current, c.effectiveMinCurrent()), c.effectiveMaxCurrent())
 
 	return c.setLimit(current)
@@ -136,25 +137,19 @@ func (c *CurrentController) coarseCurrent() bool {
 	return !fine || c.lp.vehicleHasFeature(api.CoarseCurrent)
 }
 
-// maxPhaseCurrent returns the maximum charge current per phase or- if not available-
-// the offered current from either charger or charge meter
-func (c *CurrentController) maxPhaseCurrent() float64 {
-	if c.chargeCurrents == nil {
-		return c.offeredCurrent
-	}
-	return max(c.chargeCurrents[0], c.chargeCurrents[1], c.chargeCurrents[2])
-}
-
 // actualMaxChargeCurrent returns the maximum of all phase currents.
 // If currents not measured falls back to offered current.
 func (c *CurrentController) actualMaxChargeCurrent() float64 {
-	if c.chargeCurrents != nil {
-		return max(c.chargeCurrents[0], c.chargeCurrents[1], c.chargeCurrents[2])
-	}
-	if c.lp.charging() {
+	// the charger may start drawing its offer any time, keep it reserved
+	if c.chargeCurrents == nil {
 		return c.offeredCurrent
 	}
-	return 0
+	current := max(c.chargeCurrents[0], c.chargeCurrents[1], c.chargeCurrents[2])
+	// measurements drop to ~0 while phases switch, reserve the offered current
+	if c.enabled && !c.phaseSwitchCompleted() {
+		current = max(current, c.offeredCurrent)
+	}
+	return current
 }
 
 // publishOfferedCurrent publishes the current offered current
@@ -173,7 +168,7 @@ func (c *CurrentController) updateOfferedCurrent(current float64) {
 	c.lp.publish(keys.OfferedCurrent, published)
 
 	if c.lp.chargeMeter != nil && c.lp.chargeMeter.fake != nil {
-		power := current * float64(c.ActivePhases()) * Voltage
+		power := grid.CurrentToPower(current, c.ActivePhases())
 
 		// if disabled we cannot be charging
 		if !c.enabled || !c.lp.charging() {
@@ -226,6 +221,11 @@ func (c *CurrentController) phasesFromChargeCurrents() {
 			}
 		}
 
+		// single phase loads in IT grids draw current on two line conductors
+		if grid.NoNeutral() && phases == 2 {
+			phases = 1
+		}
+
 		if phases >= 1 {
 			c.lp.Lock()
 			c.measuredPhases = phases
@@ -269,12 +269,26 @@ func (c *CurrentController) setLimit(current float64) error {
 		currentLimit := c.lp.circuit.ValidateCurrent(c.actualMaxChargeCurrent(), current)
 
 		activePhases := c.ActivePhases()
-		powerLimit := c.lp.circuit.ValidatePower(c.lp.chargePower, currentToPower(current, activePhases))
-		currentLimitViaPower := powerToCurrent(powerLimit, activePhases)
+		requestedPower := grid.CurrentToPower(current, activePhases)
+		powerLimit := c.lp.circuit.ValidatePower(c.lp.chargePower, requestedPower)
 
-		limited := c.roundedCurrent(min(currentLimit, currentLimitViaPower))
+		// avoid float round trip through power if the circuit does not cap
+		limited := currentLimit
+		if powerLimit < requestedPower {
+			limited = min(limited, grid.PowerToCurrent(powerLimit, activePhases))
+		}
+		limited = c.roundedCurrent(limited)
 		if minCurrent := c.effectiveMinCurrent(); limited < minCurrent && current >= minCurrent {
-			c.lp.log.DEBUG.Printf("circuit limit %.3gA below min current %.3gA", limited, minCurrent)
+			// a charging loadpoint measures below its nominal request, so on a full circuit the gap
+			// alone would cap it below min current; keep min current unless the circuit is actually over limit
+			minPower := grid.CurrentToPower(minCurrent, activePhases)
+			if c.lp.charging() && c.offeredCurrent >= minCurrent &&
+				c.lp.circuit.ValidateCurrent(minCurrent, minCurrent) >= minCurrent &&
+				c.lp.circuit.ValidatePower(minPower, minPower) >= minPower {
+				limited = c.roundedCurrent(minCurrent)
+			} else {
+				c.lp.log.DEBUG.Printf("circuit limit %.3gA below min current %.3gA", limited, minCurrent)
+			}
 		}
 		current = limited
 	}
@@ -290,7 +304,7 @@ func (c *CurrentController) setLimit(current float64) error {
 		var err error
 		if pc, ok := api.Cap[api.PowerController](c.lp.charger); ok {
 			// natively power-controlled charger
-			err = pc.SetPower(currentToPower(current, c.ActivePhases()))
+			err = pc.SetPower(grid.CurrentToPower(current, c.ActivePhases()))
 		} else if charger, ok := api.Cap[api.ChargerEx](c.lp.charger); ok {
 			err = charger.MaxCurrentMillis(current)
 		} else {
@@ -298,8 +312,8 @@ func (c *CurrentController) setLimit(current float64) error {
 			if cc, ok := api.Cap[api.CurrentController](c.lp.charger); ok {
 				ctrl = cc
 			} else if rv := reflect.Indirect(reflect.ValueOf(c.lp.charger)); rv.IsValid() && rv.Kind() == reflect.Struct {
-				for i := range rv.NumField() {
-					if field := rv.Field(i); field.CanInterface() {
+				for _, field := range rv.Fields() {
+					if field.CanInterface() {
 						if cc, ok := api.Cap[api.CurrentController](field.Interface()); ok {
 							ctrl = cc
 							break
@@ -434,7 +448,7 @@ func (c *CurrentController) syncCharger() (bool, error) {
 		// use measured phase currents as fallback if charger does not provide max current or does not currently relay from vehicle (TWC3)
 		if !isCg || errors.Is(err, api.ErrNotAvailable) {
 			// validate if current too high by more than 1A (https://github.com/evcc-io/evcc/issues/14731)
-			if current := c.maxPhaseCurrent(); current > c.offeredCurrent+1.0 {
+			if current := c.actualMaxChargeCurrent(); current > c.offeredCurrent+1.0 {
 				if shouldBeConsistent && !c.lp.chargerHasFeature(api.Heating) {
 					c.lp.log.WARN.Printf("charger logic error: current mismatch (got %.3gA measured, expected %.3gA) - make sure your interval is at least 30s", current, c.offeredCurrent)
 				}
@@ -445,13 +459,19 @@ func (c *CurrentController) syncCharger() (bool, error) {
 
 		// sync phases
 		if shouldBeConsistent {
-			if err := c.syncChargerPhases(); err != nil {
+			if err := c.syncChargerPhases(false); err != nil {
 				return false, err
 			}
 		}
 
 	case enabled == c.enabled:
-		// sync disabled state
+		// sync disabled state, adopt phases so the next enable switches them
+		// fixed phases would be switched back right away, see scalePhasesRequired
+		if c.phasesConfigured == 0 && c.phaseSwitchCompleted() {
+			if err := c.syncChargerPhases(true); err != nil {
+				c.lp.log.ERROR.Println(err)
+			}
+		}
 
 	case !enabled && !c.phaseSwitchCompleted():
 		// some chargers (i.E. Easee in some configurations) disable themselves to be able to switch phases

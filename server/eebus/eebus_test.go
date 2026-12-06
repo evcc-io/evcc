@@ -77,6 +77,18 @@ func TestUnregisterDevice_MutexNotHeldDuringShipCall(t *testing.T) {
 	c.UnregisterDevice("aabbcc", dev)
 }
 
+func TestReleaseDeviceKeepsTrust(t *testing.T) {
+	dev := &mockDevice{}
+	c := &EEBus{
+		log:     util.NewLogger("test"),
+		clients: map[string][]Device{"aabbcc": {dev}},
+		service: eebusmocks.NewServiceInterface(t), // fails on any UnregisterRemoteService call
+	}
+
+	c.ReleaseDevice("aabbcc", dev)
+	require.NotContains(t, c.clients, "aabbcc")
+}
+
 // TestPairingDeniedOnlyWhenConfigured guards that an unknown ski is not denied
 // while device configuration is still running- its device may register the ski
 // moments later, and a denial locks the remote service out until the next restart.

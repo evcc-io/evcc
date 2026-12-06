@@ -10,9 +10,10 @@ import (
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/settings"
 	"github.com/evcc-io/evcc/core/soc"
-	"github.com/evcc-io/evcc/messenger"
+	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -37,46 +38,8 @@ func (n *Null) ChargeDuration() (time.Duration, error) {
 	return 0, nil
 }
 
-func createChannels(t *testing.T) (chan util.Param, chan messenger.Event, chan *Loadpoint) {
-	t.Helper()
-
-	uiChan := make(chan util.Param)
-	pushChan := make(chan messenger.Event)
-	lpChan := make(chan *Loadpoint)
-
-	log := false
-	go func() {
-		for {
-			select {
-			case v := <-uiChan:
-				if log {
-					t.Log(v)
-				}
-			case v := <-pushChan:
-				if log {
-					t.Log(v)
-				}
-			case v := <-lpChan:
-				if log {
-					t.Log(v)
-				}
-			}
-		}
-	}()
-
-	return uiChan, pushChan, lpChan
-}
-
-func attachChannels(lp *Loadpoint, uiChan chan util.Param, pushChan chan messenger.Event, lpChan chan *Loadpoint) {
-	lp.uiChan = uiChan
-	lp.pushChan = pushChan
-	lp.lpChan = lpChan
-}
-
 func attachListeners(t *testing.T, lp *Loadpoint) {
 	t.Helper()
-
-	Voltage = 230 // V
 
 	if lp.charger != nil && lp.chargeController == nil {
 		lp.configureChargeController()
@@ -87,8 +50,8 @@ func attachListeners(t *testing.T, lp *Loadpoint) {
 		charger.EXPECT().MaxCurrent(int64(currentController(lp).minCurrent)).Return(nil)
 	}
 
-	uiChan, pushChan, lpChan := createChannels(t)
-	lp.Prepare(new(Site), uiChan, pushChan, lpChan)
+	// the optimizer runs async- without a logger its panic recovery panics again
+	lp.Prepare(&Site{log: util.NewLogger("site")}, nil, nil, nil)
 }
 
 func TestNew(t *testing.T) {
@@ -220,10 +183,10 @@ func TestPVHysteresis(t *testing.T) {
 		}},
 		// enable when threshold not configured but min power met
 		{false, 0, 0, []se{
-			{-6 * 100 * phases, 0, 0},
-			{-6 * 100 * phases, 1, 0},
-			{-6 * 100 * phases, dt - 1, 0},
-			{-6 * 100 * phases, dt + 1, minA},
+			{-6 * grid.Voltage * phases, 0, 0},
+			{-6 * grid.Voltage * phases, 1, 0},
+			{-6 * grid.Voltage * phases, dt - 1, 0},
+			{-6 * grid.Voltage * phases, dt + 1, minA},
 		}},
 		// keep disabled when threshold not configured
 		{false, 0, 0, []se{
@@ -240,11 +203,11 @@ func TestPVHysteresis(t *testing.T) {
 			{-400, dt + 1, 0},
 		}},
 		// keep disabled when threshold (higher minCurrent) not met
-		{false, -7 * 100 * phases, 0, []se{
-			{-6 * 100 * phases, 0, 0},
-			{-6 * 100 * phases, 1, 0},
-			{-6 * 100 * phases, dt - 1, 0},
-			{-6 * 100 * phases, dt + 1, 0},
+		{false, -7 * grid.Voltage * phases, 0, []se{
+			{-6 * grid.Voltage * phases, 0, 0},
+			{-6 * grid.Voltage * phases, 1, 0},
+			{-6 * grid.Voltage * phases, dt - 1, 0},
+			{-6 * grid.Voltage * phases, dt + 1, 0},
 		}},
 		// enable when threshold met
 		{false, -500, 0, []se{
@@ -255,17 +218,17 @@ func TestPVHysteresis(t *testing.T) {
 		}},
 		// keep enabled at max
 		{true, 500, 0, []se{
-			{-16 * 100 * phases, 0, maxA},
-			{-16 * 100 * phases, 1, maxA},
-			{-16 * 100 * phases, dt - 1, maxA},
-			{-16 * 100 * phases, dt + 1, maxA},
+			{-16 * grid.Voltage * phases, 0, maxA},
+			{-16 * grid.Voltage * phases, 1, maxA},
+			{-16 * grid.Voltage * phases, dt - 1, maxA},
+			{-16 * grid.Voltage * phases, dt + 1, maxA},
 		}},
 		// keep enabled at min
 		{true, 500, 0, []se{
-			{-6 * 100 * phases, 0, minA},
-			{-6 * 100 * phases, 1, minA},
-			{-6 * 100 * phases, dt - 1, minA},
-			{-6 * 100 * phases, dt + 1, minA},
+			{-6 * grid.Voltage * phases, 0, minA},
+			{-6 * grid.Voltage * phases, 1, minA},
+			{-6 * grid.Voltage * phases, dt - 1, minA},
+			{-6 * grid.Voltage * phases, dt + 1, minA},
 		}},
 		// keep enabled at min (negative threshold)
 		{true, 0, 500, []se{
@@ -292,11 +255,11 @@ func TestPVHysteresis(t *testing.T) {
 		}},
 		// reset enable timer when threshold not met while timer active and threshold not configured
 		{false, 0, 0, []se{
-			{-6*100*10 - 1, dt + 1, 0},
-			{-6 * 100 * phases, dt + 1, 0},
-			{-6 * 100 * phases, dt + 2, 0},
-			{-6 * 100 * phases, 2 * dt, 0},
-			{-6 * 100 * phases, 2*dt + 1, minA},
+			{-6*grid.Voltage*10 - 1, dt + 1, 0},
+			{-6 * grid.Voltage * phases, dt + 1, 0},
+			{-6 * grid.Voltage * phases, dt + 2, 0},
+			{-6 * grid.Voltage * phases, 2 * dt, 0},
+			{-6 * grid.Voltage * phases, 2*dt + 1, minA},
 		}},
 		// reset disable timer when threshold not met while timer active
 		{true, 0, 500, []se{
@@ -317,7 +280,6 @@ func TestPVHysteresis(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			charger := api.NewMockCharger(ctrl)
 
-			Voltage = 100
 			lp := &Loadpoint{
 				log:        util.NewLogger("foo"),
 				clock:      clock,
@@ -353,7 +315,7 @@ func TestPVHysteresis(t *testing.T) {
 				currentController(lp).enabled = tc.enabled
 				power := lp.pvTargetPower(currentController(lp), se.site, 0, false, false)
 
-				if current := powerToCurrent(power, phases); current != se.current {
+				if current := grid.PowerToCurrent(power, phases); current != se.current {
 					t.Errorf("step %d: wanted %.1f, got %.1f", step, se.current, current)
 				}
 			}
@@ -369,7 +331,6 @@ func TestPVHysteresisForStatusOtherThanC(t *testing.T) {
 	clock := clock.NewMock()
 	ctrl := gomock.NewController(t)
 
-	Voltage = 100
 	lp := &Loadpoint{
 		log:        util.NewLogger("foo"),
 		clock:      clock,
@@ -384,7 +345,7 @@ func TestPVHysteresisForStatusOtherThanC(t *testing.T) {
 	lp.status = api.StatusA
 
 	// maxCurrent will read enabled state in PV mode
-	sitePower := -float64(phases)*minA*Voltage + 1 // 1W below min power
+	sitePower := -float64(phases)*minA*grid.Voltage + 1 // 1W below min power
 	power := lp.pvTargetPower(currentController(lp), sitePower, 0, false, false)
 
 	if power != 0 {
@@ -722,17 +683,17 @@ func TestPVHysteresisAfterPhaseSwitch(t *testing.T) {
 	}{
 		// immediately disable when threshold met after phase switch
 		{[]se{
-			{1200, 0, minA},
-			{1200, 1, minA},
-			{1200, dt - 1, minA},
-			{1200, dt + 1, 0},
+			{2 * grid.Voltage * minA, 0, minA},
+			{2 * grid.Voltage * minA, 1, minA},
+			{2 * grid.Voltage * minA, dt - 1, minA},
+			{2 * grid.Voltage * minA, dt + 1, 0},
 		}},
 		// stay enabled when threshold not met after phase switch
 		{[]se{
-			{500, 0, minA},
-			{500, 1, minA},
-			{500, dt - 1, minA},
-			{500, dt + 1, minA},
+			{5 * grid.Voltage, 0, minA},
+			{5 * grid.Voltage, 1, minA},
+			{5 * grid.Voltage, dt - 1, minA},
+			{5 * grid.Voltage, dt + 1, minA},
 		}},
 	}
 
@@ -756,7 +717,6 @@ func TestPVHysteresisAfterPhaseSwitch(t *testing.T) {
 			plainCharger, switcher,
 		}
 
-		Voltage = 100
 		lp := &Loadpoint{
 			log:         util.NewLogger("foo"),
 			bus:         evbus.New(),
@@ -767,7 +727,7 @@ func TestPVHysteresisAfterPhaseSwitch(t *testing.T) {
 				Delay: dt,
 			},
 			status:      api.StatusC,
-			chargePower: 3 * Voltage * minA, // charging 3p at min current
+			chargePower: 3 * grid.Voltage * minA, // charging 3p at min current
 			solarShare:  1,
 		}
 		currentController(lp).minCurrent = minA
@@ -779,7 +739,7 @@ func TestPVHysteresisAfterPhaseSwitch(t *testing.T) {
 		for step, se := range tc.series {
 			clock.Set(start.Add(se.delay))
 			power := lp.pvTargetPower(currentController(lp), se.site, 0, false, false)
-			assert.Equal(t, se.current*Voltage, power, step) // expected at min reachable phases (1p)
+			assert.Equal(t, se.current*grid.Voltage, power, step) // expected at min reachable phases (1p)
 			assert.NoError(t, currentController(lp).SetPower(power), step)
 		}
 
@@ -799,8 +759,6 @@ func TestPVTargetPowerNotCappedAtActivePhases(t *testing.T) {
 	}{
 		api.NewMockCharger(ctrl), api.NewMockPhaseSwitcher(ctrl),
 	}
-
-	Voltage = 230
 	lp := &Loadpoint{
 		log:         util.NewLogger("foo"),
 		bus:         evbus.New(),
@@ -808,7 +766,7 @@ func TestPVTargetPowerNotCappedAtActivePhases(t *testing.T) {
 		clock:       clock,
 		charger:     charger,
 		status:      api.StatusC,
-		chargePower: Voltage * maxA, // charging 1p at max current
+		chargePower: grid.Voltage * maxA, // charging 1p at max current
 		solarShare:  1,
 	}
 	c := currentController(lp)
@@ -819,7 +777,7 @@ func TestPVTargetPowerNotCappedAtActivePhases(t *testing.T) {
 	c.offeredCurrent = maxA
 
 	power := lp.pvTargetPower(c, -2000, 0, false, false)
-	assert.Equal(t, Voltage*maxA+2000, power)
+	assert.Equal(t, grid.Voltage*maxA+2000, power)
 }
 
 func TestConnectionDurationDropDetection(t *testing.T) {
@@ -868,7 +826,7 @@ func TestConnectionDurationDropDetection(t *testing.T) {
 	assert.NotEqual(t, connectedTime, lp.connectedTime)
 }
 
-func TestWelcomeChargeAppliedOnlyOnce(t *testing.T) {
+func TestWelcomeChargeExpires(t *testing.T) {
 	clock := clock.NewMock()
 	ctrl := gomock.NewController(t)
 	ch := api.NewMockCharger(ctrl)
@@ -905,20 +863,35 @@ func TestWelcomeChargeAppliedOnlyOnce(t *testing.T) {
 	currentController(lp).enabled = true
 	lp.status = api.StatusA
 
-	// No welcome charge when not connected
+	// no welcome charge when not connected
 	ch.EXPECT().Status().Return(api.StatusA, nil)
-	welcomeCharge, _ := lp.updateChargerStatus()
-	assert.False(t, welcomeCharge)
+	require.NoError(t, lp.updateChargerStatus())
+	assert.False(t, lp.welcomeActive())
 
-	// Welcome charge when connected
+	// welcome charge when connected
 	ch.EXPECT().Status().Return(api.StatusC, nil)
-	welcomeCharge, _ = lp.updateChargerStatus()
-	assert.True(t, welcomeCharge)
+	require.NoError(t, lp.updateChargerStatus())
+	assert.True(t, lp.welcomeActive())
 
-	// No welcome charge when still connected
+	// welcome charge remains active for its duration, covering strategies that
+	// would otherwise disable charging in the connect cycle (#32274)
+	clock.Add(welcomeChargeDuration - time.Second)
 	ch.EXPECT().Status().Return(api.StatusB, nil)
-	welcomeCharge, _ = lp.updateChargerStatus()
-	assert.False(t, welcomeCharge)
+	require.NoError(t, lp.updateChargerStatus())
+	assert.True(t, lp.welcomeActive())
+
+	// welcome charge expires
+	clock.Add(time.Second)
+	assert.False(t, lp.welcomeActive())
+
+	// disconnecting clears the deadline
+	ch.EXPECT().Status().Return(api.StatusC, nil)
+	require.NoError(t, lp.updateChargerStatus())
+	assert.False(t, lp.welcomeActive(), "welcome charge requires a connect event")
+
+	ch.EXPECT().Status().Return(api.StatusA, nil)
+	require.NoError(t, lp.updateChargerStatus())
+	assert.True(t, lp.welcomeUntil.IsZero())
 }
 
 // TestBatteryBoostHold verifies that in the hold state (soc limit reached) battery
@@ -948,7 +921,6 @@ func pv(lp *Loadpoint, site float64) float64 {
 // TestPVSolarShare verifies the pv enable/disable points derived from solarShare
 // and that manually configured thresholds take precedence over the solar share.
 func TestPVSolarShare(t *testing.T) {
-	Voltage = 100
 	ctrl := gomock.NewController(t)
 
 	newLp := func(share float64, enabled bool, enableT, disableT float64) *Loadpoint {
@@ -969,7 +941,7 @@ func TestPVSolarShare(t *testing.T) {
 		return lp
 	}
 
-	minPower := currentToPower(minA, 3)
+	minPower := grid.CurrentToPower(minA, 3)
 	// enable: share 1.0 requires the full min power as surplus
 	assert.Equal(t, minPower, pv(newLp(1, false, 0, 0), -minPower),
 		"should enable at full surplus")
@@ -996,6 +968,18 @@ func TestPVSolarShare(t *testing.T) {
 	assert.Equal(t, 0.0, pv(newLp(0.5, true, 0, 0), minPower/2+100),
 		"should disable above allowed grid import")
 
+	// enable: an integrated device's own draw counts towards the surplus
+	newIntegrated := func() *Loadpoint {
+		lp := newLp(1, false, 0, 0)
+		lp.charger = &integratedDeviceCharger{}
+		lp.chargePower = minPower / 2
+		return lp
+	}
+	assert.Equal(t, minA, newIntegrated().pvMaxCurrent(-minPower/2, 0, false, false),
+		"should enable when own draw covers half the min power")
+	assert.Equal(t, 0.0, newIntegrated().pvMaxCurrent(-minPower/2+100, 0, false, false),
+		"must not enable when own draw and surplus fall short")
+
 	// configured thresholds take precedence over solar share
 	assert.Equal(t, minPower, pv(newLp(1, false, 5000, 0), 4000),
 		"enable threshold should apply despite solar share")
@@ -1003,10 +987,102 @@ func TestPVSolarShare(t *testing.T) {
 		"disable threshold should apply despite solar share")
 }
 
+// TestPVSolarSharePrioritySoc verifies that below prioritySoc a discharging battery
+// does not cover the non-solar part of the min power (#34332)
+func TestPVSolarSharePrioritySoc(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	newLp := func(enabled bool, soc float64) *Loadpoint {
+		lp := &Loadpoint{
+			log:        util.NewLogger("foo"),
+			clock:      clock.NewMock(),
+			charger:    api.NewMockCharger(ctrl),
+			site:       &mockSite{batterySoc: soc, prioritySoc: 80},
+			solarShare: 0.5,
+		}
+		currentController(lp).minCurrent = minA
+		currentController(lp).maxCurrent = maxA
+		currentController(lp).phases = 3
+		currentController(lp).measuredPhases = 3
+		lp.status = api.StatusC
+		currentController(lp).enabled = enabled
+		return lp
+	}
+
+	minPower := grid.CurrentToPower(minA, 3)
+
+	// below prioritySoc a discharging battery drops the grid allowance
+	assert.Equal(t, 0.0, newLp(true, 50).pvMaxCurrent(minPower/2-100, 1000, false, false),
+		"should disable while battery discharges below prioritySoc")
+	assert.Equal(t, 0.0, newLp(false, 50).pvMaxCurrent(-minPower/2, 1000, false, false),
+		"must not enable while battery discharges below prioritySoc")
+
+	// a charging battery or one above prioritySoc keeps the allowance
+	assert.Equal(t, minA, newLp(true, 50).pvMaxCurrent(minPower/2-100, -1000, false, false),
+		"must not disable while battery charges")
+	assert.Equal(t, minA, newLp(true, 90).pvMaxCurrent(minPower/2-100, 1000, false, false),
+		"must not disable above prioritySoc")
+	assert.Equal(t, minA, newLp(false, 90).pvMaxCurrent(-minPower/2, 1000, false, false),
+		"should enable above prioritySoc")
+
+	// the solar share setting is disabled under optimizer control
+	optimizerLp := func(enabled bool) *Loadpoint {
+		lp := newLp(enabled, 90)
+		lp.site = &mockSite{automatic: true}
+		lp.vehicle = modelledVehicle(ctrl)
+		lp.setSuggestion(&types.Suggestion{Action: actionStop})
+		return lp
+	}
+
+	assert.Equal(t, 0.0, optimizerLp(false).pvMaxCurrent(-minPower/2, 0, false, false),
+		"must not enable on half surplus under optimizer")
+	assert.Equal(t, minA, optimizerLp(false).pvMaxCurrent(-minPower, 0, false, false),
+		"should enable on full surplus under optimizer")
+	assert.Equal(t, 0.0, optimizerLp(true).pvMaxCurrent(100, 0, false, false),
+		"should disable on grid import under optimizer")
+}
+
+// TestWelcomeChargeNoBatterySupport verifies that bufferSoc does not sustain a session
+// the welcome charge started until surplus confirms it (#32278)
+func TestWelcomeChargeNoBatterySupport(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	clck := clock.NewMock()
+
+	lp := &Loadpoint{
+		log:          util.NewLogger("foo"),
+		clock:        clck,
+		charger:      api.NewMockCharger(ctrl),
+		site:         &mockSite{},
+		Disable:      loadpoint.ThresholdConfig{Delay: 3 * time.Minute},
+		solarShare:   1,
+		status:       api.StatusC,
+		welcomeUntil: clck.Now().Add(-time.Minute), // expired welcome charge
+	}
+	currentController(lp).minCurrent = minA
+	currentController(lp).maxCurrent = maxA
+	currentController(lp).phases = 3
+	currentController(lp).measuredPhases = 3
+	currentController(lp).enabled = true
+
+	minPower := grid.CurrentToPower(minA, 3)
+
+	// battery covers the car, but the welcome charge started the session: disable timer runs
+	assert.Equal(t, minA, lp.pvMaxCurrent(minPower, minPower, true, false), "disable delay pending")
+	assert.False(t, lp.pvTimer.IsZero(), "welcome charge must not start battery support")
+	assert.False(t, lp.welcomeUntil.IsZero())
+
+	// surplus confirms the session
+	assert.Equal(t, minA, lp.pvMaxCurrent(-minPower, 0, true, false), "surplus charging")
+	assert.True(t, lp.welcomeUntil.IsZero(), "surplus must confirm the session")
+
+	// battery support sustains the confirmed session
+	assert.Equal(t, minA, lp.pvMaxCurrent(minPower, minPower, true, false), "battery covers demand")
+	assert.True(t, lp.pvTimer.IsZero(), "no disable timer while supported")
+}
+
 // TestBatterySupport verifies that battery-supported charging ends once the battery
 // is maxed out and grid import takes over (issue #32151)
 func TestBatterySupport(t *testing.T) {
-	Voltage = 230
 	ctrl := gomock.NewController(t)
 	clck := clock.NewMock()
 	site := &mockSite{}
@@ -1027,7 +1103,7 @@ func TestBatterySupport(t *testing.T) {
 	cc.measuredPhases = 3
 	cc.enabled = true
 
-	minPower := currentToPower(minA, 3)
+	minPower := grid.CurrentToPower(minA, 3)
 	pv := func(sitePower, batteryPower float64, batteryBuffered, batteryStart bool) float64 {
 		return lp.pvTargetPower(cc, sitePower, batteryPower, batteryBuffered, batteryStart)
 	}
@@ -1089,7 +1165,6 @@ func TestBatterySupport(t *testing.T) {
 }
 
 func TestBatteryStartEnableDelay(t *testing.T) {
-	Voltage = 230
 	ctrl := gomock.NewController(t)
 	clck := clock.NewMock()
 
@@ -1108,7 +1183,7 @@ func TestBatteryStartEnableDelay(t *testing.T) {
 	cc.phases = 3
 	cc.measuredPhases = 3
 
-	minPower := currentToPower(minA, 3)
+	minPower := grid.CurrentToPower(minA, 3)
 	surplus := -2 * minPower
 
 	assert.Equal(t, 0.0, lp.pvTargetPower(cc, surplus, 0, false, true), "enable delay pending")
@@ -1119,7 +1194,6 @@ func TestBatteryStartEnableDelay(t *testing.T) {
 // TestPVSolarSharePhases verifies that the derived switch points scale with the
 // phases charging actually runs on, not with the theoretical 1p minimum.
 func TestPVSolarSharePhases(t *testing.T) {
-	Voltage = 100
 	ctrl := gomock.NewController(t)
 
 	// 1p3p charger pinned to 3p cannot scale down, so the enable point must
@@ -1131,7 +1205,7 @@ func TestPVSolarSharePhases(t *testing.T) {
 		api.NewMockCharger(ctrl), api.NewMockPhaseSwitcher(ctrl),
 	}
 
-	minPower := currentToPower(minA, 3)
+	minPower := grid.CurrentToPower(minA, 3)
 	newLp := func(enabled bool) *Loadpoint {
 		lp := &Loadpoint{
 			log:        util.NewLogger("foo"),
@@ -1148,9 +1222,9 @@ func TestPVSolarSharePhases(t *testing.T) {
 		return lp
 	}
 
-	assert.Equal(t, 0.0, pv(newLp(false), -currentToPower(minA, 1)),
+	assert.Equal(t, 0.0, pv(newLp(false), -grid.CurrentToPower(minA, 1)),
 		"must not enable at 1p surplus while pinned to 3p")
-	assert.Equal(t, minPower, pv(newLp(false), -currentToPower(minA, 3)),
+	assert.Equal(t, minPower, pv(newLp(false), -grid.CurrentToPower(minA, 3)),
 		"should enable at 3p surplus")
 }
 
@@ -1177,6 +1251,27 @@ func TestNewLoadpointFromConfigDisabledVehicle(t *testing.T) {
 	require.Empty(t, config.Instances(config.Vehicles().Devices()))
 }
 
+func TestNewLoadpointFromConfigDemandPredictor(t *testing.T) {
+	config.Reset()
+	t.Cleanup(config.Reset)
+
+	ctrl := gomock.NewController(t)
+	require.NoError(t, config.Chargers().Add(config.NewStaticDevice(config.Named{Name: "charger"}, api.Charger(api.NewMockCharger(ctrl)))))
+
+	lp, err := NewLoadpointFromConfig(util.NewLogger("foo"), nil, nil, map[string]any{
+		"charger":         "charger",
+		"demandPredictor": "weekday",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "weekday", lp.GetDemandPredictor())
+
+	_, err = NewLoadpointFromConfig(util.NewLogger("foo"), nil, nil, map[string]any{
+		"charger":         "charger",
+		"demandPredictor": "monthly",
+	})
+	require.ErrorContains(t, err, "invalid demand predictor")
+}
+
 // TestPVDisableContinuousDeviceShortfall is a regression test for #32282: a continuous
 // device consuming less than its min power demand keeps the remainder out of site
 // power, so the disable gate never trips on the missing surplus. The shortfall
@@ -1192,25 +1287,24 @@ func TestPVDisableContinuousDeviceShortfall(t *testing.T) {
 		site        float64
 		current     float64
 	}{
-		// idle device, export below its 600W demand: disable
-		{"idle, insufficient surplus", api.StatusB, 0, -400, 0},
+		// idle device, export below its min power demand: disable
+		{"idle, insufficient surplus", api.StatusB, 0, -4 * grid.Voltage, 0},
 		// idle device, export covers its demand: keep enabled
-		{"idle, sufficient surplus", api.StatusB, 0, -700, 7},
+		{"idle, sufficient surplus", api.StatusB, 0, -7 * grid.Voltage, 7},
 		// idle device reporting StatusC (sgready-style): still disable
-		{"idle, StatusC, insufficient surplus", api.StatusC, 0, -400, 0},
+		{"idle, StatusC, insufficient surplus", api.StatusC, 0, -4 * grid.Voltage, 0},
 		// starting device: own draw plus surplus covers min power, keep enabled
-		{"starting, demand covered", api.StatusB, 300, -400, 7},
+		{"starting, demand covered", api.StatusB, 3 * grid.Voltage, -4 * grid.Voltage, 7},
 		// running below min power without surplus for the remaining demand: disable
-		{"running below min, insufficient surplus", api.StatusC, 300, -200, 0},
+		{"running below min, insufficient surplus", api.StatusC, 3 * grid.Voltage, -2 * grid.Voltage, 0},
 		// consuming min power, importing: unchanged disable behavior
-		{"consuming, importing", api.StatusC, 600, 100, 0},
+		{"consuming, importing", api.StatusC, 6 * grid.Voltage, grid.Voltage, 0},
 	}
 
 	for _, tc := range tc {
 		t.Run(tc.name, func(t *testing.T) {
 			clock := clock.NewMock()
 
-			Voltage = 100
 			lp := &Loadpoint{
 				log:         util.NewLogger("foo"),
 				clock:       clock,
@@ -1231,7 +1325,7 @@ func TestPVDisableContinuousDeviceShortfall(t *testing.T) {
 			for _, delay := range []time.Duration{0, dt + 1} {
 				clock.Set(start.Add(delay))
 				power := lp.pvTargetPower(currentController(lp), tc.site, 0, false, false)
-				current := powerToCurrent(power, 1)
+				current := grid.PowerToCurrent(power, 1)
 
 				// before the disable delay elapses the device keeps running
 				if delay == 0 {
@@ -1240,6 +1334,107 @@ func TestPVDisableContinuousDeviceShortfall(t *testing.T) {
 				}
 
 				assert.Equal(t, tc.current, current, "after disable delay")
+			}
+		})
+	}
+}
+
+func TestRequestUpdate(t *testing.T) {
+	ch := make(chan *Loadpoint, 2)
+	lp1 := &Loadpoint{lpChan: ch}
+	lp2 := &Loadpoint{lpChan: ch}
+
+	lp1.requestUpdate()
+	lp1.requestUpdate() // already queued
+	lp2.requestUpdate()
+
+	require.Len(t, ch, 2)
+	assert.Same(t, lp1, (<-ch).dequeued())
+	assert.Same(t, lp2, (<-ch).dequeued())
+
+	// queued again once the site has taken the request
+	lp1.requestUpdate()
+	assert.Same(t, lp1, <-ch)
+
+	// not prepared yet
+	new(Loadpoint).requestUpdate()
+}
+
+// the phase timer and the pv disable timer hand their shortfall over to each other, so
+// charging at 3p min stops within one disable delay under passing clouds (#34746)
+func TestPVDisablePhaseTimerHandover(t *testing.T) {
+	const dt = time.Minute
+
+	// charging 3p at min current: 1p min is not covered at import above 2 * 1p min
+	bad := 2*grid.Voltage*minA + 100 // disable instead of scaling down
+	good := grid.Voltage * minA / 2  // 1p covered, 3p not: scale down
+
+	type se struct {
+		site    float64
+		delay   time.Duration
+		current float64
+	}
+	tc := []struct {
+		name   string
+		series []se
+		scaled bool
+	}{
+		{"disables within one delay", []se{
+			{bad, 0, minA},
+			{good, 20 * time.Second, minA},
+			{bad, 40 * time.Second, minA},
+			// the phase timer elapses the pv disable timer when the target is applied
+			{bad, dt + time.Second, minA},
+			{bad, dt + 2*time.Second, 0},
+		}, false},
+		{"scales down within one delay", []se{
+			{bad, 0, minA},
+			{good, 20 * time.Second, minA},
+			{bad, 40 * time.Second, minA},
+			{good, dt + time.Second, minA},
+		}, true},
+	}
+
+	for _, tc := range tc {
+		t.Run(tc.name, func(t *testing.T) {
+			clock := clock.NewMock()
+			clock.Add(time.Hour) // avoid time.IsZero
+			ctrl := gomock.NewController(t)
+
+			switcher := api.NewMockPhaseSwitcher(ctrl)
+			if tc.scaled {
+				switcher.EXPECT().Phases1p3p(1)
+			}
+
+			charger := struct {
+				*api.MockCharger
+				*api.MockPhaseSwitcher
+			}{
+				api.NewMockCharger(ctrl), switcher,
+			}
+
+			lp := &Loadpoint{
+				log:         util.NewLogger("foo"),
+				wakeUpTimer: NewTimer(),
+				clock:       clock,
+				charger:     charger,
+				solarShare:  1,
+				Disable: loadpoint.ThresholdConfig{
+					Delay: dt,
+				},
+				status:      api.StatusC,
+				chargePower: 3 * grid.Voltage * minA,
+			}
+			currentController(lp).minCurrent = minA
+			currentController(lp).maxCurrent = maxA
+			currentController(lp).phases = 3
+			currentController(lp).measuredPhases = 3
+			currentController(lp).enabled = true
+
+			start := clock.Now()
+			for step, se := range tc.series {
+				clock.Set(start.Add(se.delay))
+				assert.Equal(t, se.current, lp.pvMaxCurrent(se.site, 0, false, false), step)
 			}
 		})
 	}

@@ -23,11 +23,12 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/evcc-io/evcc/util/modbus"
 	"github.com/evcc-io/evcc/util/sponsor"
 )
@@ -36,11 +37,13 @@ import (
 type MyPv struct {
 	myPvBase
 	log     *util.Logger
-	power   uint32
+	mu      sync.Mutex
+	power   uint16
 	scale   float64
 	name    string
 	statusC uint16
 	enabled bool
+	synced  bool
 }
 
 const (
@@ -53,6 +56,7 @@ const (
 	elwaRegOperationMode      = 1065 // https://github.com/evcc-io/evcc/discussions/23708
 	elwaRegMaxControlledPower = 1014 // max. power for linear controlled output
 	elwaRegMaxCombinedPower   = 1071 // (max. power for linear controlled output + configured relais power) * 1.10
+	elwaRegControlFirmware    = 1016 // control firmware version, 230 for a0023006
 )
 
 var elwaTemp = []uint16{1001, 1030, 1031}
@@ -121,6 +125,17 @@ func NewMyPv(ctx context.Context, name string, settings modbus.TcpSettings, temp
 		scale:    scale,
 	}
 
+	// AC Thor scales by itself since firmware a0023006
+	if name == "ac-thor" {
+		firmware, err := wb.readUint16(elwaRegControlFirmware)
+		if err != nil {
+			return nil, err
+		}
+		if firmware >= 230 {
+			wb.scale = 1
+		}
+	}
+
 	go wb.heartbeat(ctx, 30*time.Second)
 
 	return wb, nil
@@ -134,15 +149,17 @@ func (wb *MyPv) heartbeat(ctx context.Context, timeout time.Duration) {
 			return
 		}
 
-		if power := uint16(atomic.LoadUint32(&wb.power)); power > 0 {
-			enabled, err := wb.Enabled()
+		wb.mu.Lock()
+		if wb.enabled && wb.power > 0 {
+			enabled, err := wb.deviceEnabled()
 			if err == nil && enabled {
-				err = wb.setPower(power)
+				err = wb.setPower(wb.power)
 			}
 			if err != nil {
 				wb.log.ERROR.Println("heartbeat:", err)
 			}
 		}
+		wb.mu.Unlock()
 	}
 }
 
@@ -182,6 +199,25 @@ func (wb *MyPv) Status() (api.ChargeStatus, error) {
 
 // Enabled implements the api.Charger interface
 func (wb *MyPv) Enabled() (bool, error) {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
+	enabled, err := wb.deviceEnabled()
+	if err != nil {
+		return false, err
+	}
+
+	// adopt the device state once after a restart; later the device's own boost must not enable the heartbeat
+	if !wb.synced {
+		wb.enabled = enabled
+		wb.synced = true
+	}
+
+	return enabled, nil
+}
+
+// deviceEnabled reads the operation state, the caller holds the mutex
+func (wb *MyPv) deviceEnabled() (bool, error) {
 	// "ac-thor" and "ac-elwa-2"
 	reg := myPvRegOperationState
 	enabled := []uint16{1, 2} // heating PV excess, boost backup
@@ -219,17 +255,23 @@ func (wb *MyPv) setPower(power uint16) error {
 
 // Enable implements the api.Charger interface
 func (wb *MyPv) Enable(enable bool) error {
-	var power uint16
-	if enable {
-		power = uint16(atomic.LoadUint32(&wb.power))
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
+	wb.synced = true
+
+	if !enable {
+		wb.enabled = false
+		return wb.setPower(0)
 	}
 
-	res := wb.setPower(power)
-	if res == nil {
-		wb.enabled = enable
+	if err := wb.setPower(wb.power); err != nil {
+		return err
 	}
 
-	return res
+	wb.enabled = true
+
+	return nil
 }
 
 // MaxCurrent implements the api.Charger interface
@@ -248,21 +290,27 @@ func (wb *MyPv) MaxCurrentMillis(current float64) error {
 		}
 	}
 
-	return wb.SetPower(voltage * current * float64(phases))
+	return wb.SetPower(grid.CurrentToPower(current, phases))
 }
 
 var _ api.PowerController = (*MyPv)(nil)
 
 // SetPower implements the api.PowerController interface
 func (wb *MyPv) SetPower(power float64) error {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
 	p := uint16(min(max(power, 0), math.MaxUint16))
 
-	err := wb.setPower(p)
-	if err == nil {
-		atomic.StoreUint32(&wb.power, uint32(p))
+	if wb.enabled {
+		if err := wb.setPower(p); err != nil {
+			return err
+		}
 	}
 
-	return err
+	wb.power = p
+
+	return nil
 }
 
 var _ api.Meter = (*MyPv)(nil)

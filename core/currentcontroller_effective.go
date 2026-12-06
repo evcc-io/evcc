@@ -5,6 +5,7 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/keys"
+	"github.com/evcc-io/evcc/util/grid"
 )
 
 func (c *CurrentController) PublishEffectiveValues() {
@@ -33,7 +34,7 @@ func (c *CurrentController) effectiveMinCurrent() float64 {
 	// W; convert to per-phase current so the PV enable gate covers it
 	if pl, ok := api.Cap[api.PowerLimiter](c.lp.charger); ok {
 		if res, _, err := pl.GetMinMaxPower(); err == nil && res > 0 {
-			chargerMin = res / (Voltage * float64(c.minActivePhases()))
+			chargerMin = grid.PowerToCurrent(res, c.minActivePhases())
 			// coarse chargers truncate to full amps in setLimit, so round the
 			// demand up to keep the enable gate reachable (#31549)
 			if c.coarseCurrent() {
@@ -70,7 +71,7 @@ func (c *CurrentController) effectiveMaxCurrent() float64 {
 
 	if pl, ok := api.Cap[api.PowerLimiter](c.lp.charger); ok {
 		if _, res, err := pl.GetMinMaxPower(); err == nil && res > 0 {
-			powerMax := res / (Voltage * float64(c.maxActivePhases()))
+			powerMax := grid.PowerToCurrent(res, c.maxActivePhases())
 			// match effectiveMinCurrent's rounding so a fixed power request
 			// (min == max) doesn't yield min > max on coarse chargers (#31549)
 			if c.coarseCurrent() {
@@ -121,22 +122,22 @@ func (c *CurrentController) phaseScalePending() bool {
 // max power at the maximum active phases. Vehicle power limits are not part of
 // the envelope, they only bound the effective power used for planning.
 func (c *CurrentController) MaxPower() float64 {
-	return currentToPower(c.effectiveMaxCurrent(), c.maxActivePhases())
+	return grid.CurrentToPower(c.effectiveMaxCurrent(), c.maxActivePhases())
 }
 
 // effectiveMinPower returns the effective min power for the minimum active phases
 func (c *CurrentController) effectiveMinPower() float64 {
-	return Voltage * c.effectiveMinCurrent() * float64(c.minActivePhases())
+	return grid.CurrentToPower(c.effectiveMinCurrent(), c.minActivePhases())
 }
 
 // activeMinPower returns the min power at the currently active phases
 func (c *CurrentController) activeMinPower() float64 {
-	return currentToPower(c.effectiveMinCurrent(), c.ActivePhases())
+	return grid.CurrentToPower(c.effectiveMinCurrent(), c.ActivePhases())
 }
 
 // activeMaxPower returns the max power at the currently active phases
 func (c *CurrentController) activeMaxPower() float64 {
-	return currentToPower(c.effectiveMaxCurrent(), c.ActivePhases())
+	return grid.CurrentToPower(c.effectiveMaxCurrent(), c.ActivePhases())
 }
 
 // reachableMinPower returns the min power taking an immediate or pending
@@ -146,12 +147,12 @@ func (c *CurrentController) reachableMinPower() float64 {
 	if c.hasPhaseSwitching() && c.phasesConfigured < 3 && phases > 1 {
 		phases = 1
 	}
-	return currentToPower(c.effectiveMinCurrent(), phases)
+	return grid.CurrentToPower(c.effectiveMinCurrent(), phases)
 }
 
 // stepPower returns the power step of one full amp on the currently active phases
 func (c *CurrentController) stepPower() float64 {
-	return Voltage * float64(c.ActivePhases())
+	return grid.CurrentToPower(1, c.ActivePhases())
 }
 
 // phaseSwitchGapPower returns the extra power needed to bridge the gap between the
@@ -173,7 +174,7 @@ func (c *CurrentController) phaseSwitchGapPower() float64 {
 		maxPower = min(maxPower, circuitMaxPower)
 	}
 	activeMaxPower := min(maxPower, c.activeMaxPower())
-	return max(0, currentToPower(c.effectiveMinCurrent(), maxPhases)-activeMaxPower)
+	return max(0, grid.CurrentToPower(c.effectiveMinCurrent(), maxPhases)-activeMaxPower)
 }
 
 // effectivePower returns the currently effective charging power
@@ -182,12 +183,12 @@ func (c *CurrentController) effectivePower() float64 {
 	if c.lp.chargerHasFeature(api.IntegratedDevice) {
 		return c.lp.chargePower
 	}
-	return currentToPower(c.effectiveCurrent(), c.ActivePhases())
+	return grid.CurrentToPower(c.effectiveCurrent(), c.ActivePhases())
 }
 
 // effectiveMaxPower returns the effective max power taking vehicle capabilities and phase scaling into account
 func (c *CurrentController) effectiveMaxPower() float64 {
-	res := Voltage * c.effectiveMaxCurrent() * float64(c.maxActivePhases())
+	res := grid.CurrentToPower(c.effectiveMaxCurrent(), c.maxActivePhases())
 	if c.lp.vehicle != nil {
 		if maxPower, ok := c.lp.vehicle.OnIdentified().GetMaxPower(); ok {
 			return min(maxPower, res)

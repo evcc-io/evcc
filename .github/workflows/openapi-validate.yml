@@ -10,6 +10,7 @@ on:
       - "server/openapi.yaml"
       - "server/openapi.state.yaml"
       - ".github/workflows/openapi-validate.yml"
+      - "go.mod" # validator version follows go.mod
 
 jobs:
   validate-openapi:
@@ -18,9 +19,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
       - name: Validate OpenAPI spec
-        run: go run github.com/getkin/kin-openapi/cmd/validate@v0.133.0 -ext -- server/openapi.yaml
+        run: go tool validate -ext -- server/openapi.yaml

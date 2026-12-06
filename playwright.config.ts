@@ -17,6 +17,9 @@ export default defineConfig({
     screenshot: "only-on-failure",
     permissions: ["clipboard-write"],
     actionTimeout: 20000, // 20s for individual actions
+    reducedMotion: "reduce", // skips animations and transitions
+    // far from the server (tests/evcc.ts): the ui must show its time, not the browser's
+    timezoneId: "Pacific/Auckland",
   },
   projects: [
     {

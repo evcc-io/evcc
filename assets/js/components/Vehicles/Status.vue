@@ -62,6 +62,8 @@ import formatter from "@/mixins/formatter";
 import minuteTicker from "@/mixins/minuteTicker";
 import { defineComponent, type PropType } from "vue";
 import {
+	ALWAYS_CHARGE,
+	CHARGE_MODE,
 	SMART_COST_TYPE,
 	type CURRENCY,
 	type LoadpointSuggestion,
@@ -71,6 +73,7 @@ import {
 
 import ClimaterIcon from "../MaterialIcon/Climater.vue";
 import DynamicPriceIcon from "../MaterialIcon/DynamicPrice.vue";
+import OptimizerAutoIcon from "../MaterialIcon/OptimizerAuto.vue";
 import OptimizerChargeIcon from "../MaterialIcon/OptimizerCharge.vue";
 import OptimizerPauseIcon from "../MaterialIcon/OptimizerPause.vue";
 import PlanEndIcon from "../MaterialIcon/PlanEnd.vue";
@@ -116,6 +119,8 @@ export default defineComponent({
 		continuous: Boolean,
 		minSoc: { type: Number, default: 0 },
 		minSocNotReached: Boolean,
+		mode: String as PropType<CHARGE_MODE>,
+		optimizerControlled: Boolean,
 		phaseAction: { type: String, default: "" },
 		phaseRemainingInterpolated: Number,
 		planActive: Boolean,
@@ -130,6 +135,7 @@ export default defineComponent({
 		smartCostLimit: { type: Number, default: null },
 		smartCostNextStart: String,
 		smartCostType: String,
+		alwaysCharge: String as PropType<ALWAYS_CHARGE>,
 		smartFeedInPriorityActive: Boolean,
 		smartFeedInPriorityDisabled: Boolean,
 		smartFeedInPriorityLimit: { type: Number, default: null },
@@ -177,7 +183,10 @@ export default defineComponent({
 			return this.effectivePlanSoc > this.vehicleLimitSoc;
 		},
 		showSuggestions(): boolean {
-			return this.connected && Boolean(this.suggestion?.actionable);
+			return this.connected && Boolean(this.suggestion?.actionable) && !this.optimizerGating;
+		},
+		optimizerGating(): boolean {
+			return this.optimizerControlled && this.mode === CHARGE_MODE.SMART;
 		},
 		smartCostPrice() {
 			return this.smartCostType !== SMART_COST_TYPE.CO2;
@@ -199,6 +208,9 @@ export default defineComponent({
 				return this.fmtPricePerKWh(this.smartCostLimit, this.currency, true);
 			}
 			return this.fmtCo2Short(this.smartCostLimit);
+		},
+		alwaysChargeActive(): boolean {
+			return (this.alwaysCharge ?? ALWAYS_CHARGE.OFF) !== ALWAYS_CHARGE.OFF;
 		},
 		feedInNow() {
 			return this.fmtPricePerKWh(this.tariffFeedIn, this.currency, true);
@@ -293,7 +305,6 @@ export default defineComponent({
 					id: "vehicleLimit",
 					visible:
 						!this.heating &&
-						this.connected &&
 						this.vehicleLimitSoc > 0 &&
 						this.vehicleLimitSoc < (this.effectiveLimitSoc || 100),
 					content: this.fmtPercentage(this.vehicleLimitSoc),
@@ -343,7 +354,7 @@ export default defineComponent({
 				},
 				{
 					id: "smartCost",
-					visible: this.smartCostLimit !== null,
+					visible: this.smartCostLimit !== null && !this.optimizerControlled,
 					tooltipContent: this.getSmartCostTooltip(),
 					iconComponent: this.smartCostPrice ? DynamicPriceIcon : "shopicon-regular-eco1",
 					itemClass: this.smartCostDisabled
@@ -382,6 +393,15 @@ export default defineComponent({
 							? OptimizerChargeIcon
 							: OptimizerPauseIcon,
 					testId: "vehicle-status-suggestion",
+					clickable: true,
+					clickHandler: () => this.$router.push("/optimize"),
+				},
+				{
+					id: "optimizerControlled",
+					visible: this.connected && this.optimizerGating,
+					tooltipContent: this.translateStatus("optimizerControlledTooltip"),
+					iconComponent: OptimizerAutoIcon,
+					testId: "vehicle-status-optimizer-controlled",
 					clickable: true,
 					clickHandler: () => this.$router.push("/optimize"),
 				},
@@ -479,7 +499,9 @@ export default defineComponent({
 		getSmartFeedInPriorityTooltip() {
 			const prefix = "main.vehicleStatus.feedinPriority";
 			if (this.smartFeedInPriorityActive) {
-				return this.$t(`${prefix}Pausing`);
+				return this.translateStatus(
+					this.alwaysChargeActive ? "feedinPriorityReducing" : "feedinPriorityPausing"
+				);
 			}
 			if (this.smartFeedInPriorityNextStart) {
 				return this.$t(`${prefix}NextStart`, {

@@ -7,12 +7,19 @@ import (
 	"github.com/evcc-io/evcc/api"
 )
 
-// projectPhaseSwitch returns site power and min power after a pending scale down to the
-// reachable phases. The phase timer can only be active once the loadpoint is at min power.
+// projectPhaseSwitch returns site power and min power after a pending scale down to the reachable
+// phases: the loadpoint drops from its current draw, at least min power, to the reachable min power.
+// At 1p the phase timer can only be a scale up, which leaves site power as it is.
 func (lp *Loadpoint) projectPhaseSwitch(ctrl *CurrentController, env Envelope, sitePower float64) (float64, float64) {
+	// a disabled charger starts on its min phases unless surplus covers more, see pvEnablePhases
+	if !env.Enabled {
+		return sitePower, env.EffectiveMin
+	}
+
 	// read live: boostPower may have expired the phase timer after the snapshot
-	if ctrl.phaseScalePending() {
-		return sitePower - (env.ActiveMin - env.ReachableMin), env.ReachableMin
+	if ctrl.phaseScalePending() && env.ActivePhases > 1 {
+		// site power loses the current draw, at least min power on all phases, and gains the reachable min power
+		return sitePower - (max(lp.chargePower, env.ActiveMin) - env.ReachableMin), env.ReachableMin
 	}
 	return sitePower, env.ActiveMin
 }
@@ -73,13 +80,14 @@ func (lp *Loadpoint) boostPower(ctrl *CurrentController, env Envelope, batteryPo
 // Support ends once the battery is maxed out: the balance it has to cover exceeds
 // the pv disable threshold or its discharge limit would be exceeded (issue #32151).
 func (lp *Loadpoint) batterySupported(ctrl *CurrentController, env Envelope, sitePower, batteryPower float64, batteryBuffered, batteryStart bool) bool {
-	if !batteryStart && !(batteryBuffered && lp.charging()) {
+	// a session the welcome charge started is not surplus charging the battery should sustain
+	if !batteryStart && !(batteryBuffered && lp.charging() && lp.welcomeUntil.IsZero()) {
 		return false
 	}
 
 	// grid import while the battery discharges, net of residual power and controller tolerance
 	demand, minPower := lp.projectPhaseSwitch(ctrl, env, sitePower-batteryPower-lp.site.GetResidualPower()-lp.batteryTolerance())
-	if demand > lp.pvDisableThreshold(minPower) {
+	if demand > lp.pvDisableThreshold(minPower, batteryPower) {
 		lp.log.DEBUG.Printf("battery support: %.0fW grid import", demand)
 		return false
 	}
@@ -109,28 +117,43 @@ func (lp *Loadpoint) customThresholds() bool {
 	return lp.Enable.Threshold != 0 || lp.Disable.Threshold != 0
 }
 
+// effectiveSolarShare returns the solar share. Below prioritySoc a discharging battery
+// must not cover the non-solar part of the min power, so all of it must be surplus.
+func (lp *Loadpoint) effectiveSolarShare(batteryPower float64) float64 {
+	// the optimizer plans grid use itself, the solar share setting is disabled then
+	if lp.activeSuggestion() != nil {
+		return 1
+	}
+	share := lp.GetSolarShare()
+	if share < 1 && batteryPower > 0 && lp.GetBatteryBoost() == boostDisabled &&
+		lp.site.GetBatterySoc() < lp.site.GetPrioritySoc() {
+		return 1
+	}
+	return share
+}
+
 // pvDisableThreshold returns the pv disable switch point, derived from the solar share unless
 // custom thresholds are configured. minPower is the min power charging is expected to continue at.
-func (lp *Loadpoint) pvDisableThreshold(minPower float64) float64 {
+func (lp *Loadpoint) pvDisableThreshold(minPower, batteryPower float64) float64 {
 	if lp.customThresholds() {
 		return lp.Disable.Threshold
 	}
 	// allow grid import for the non-solar part of the min power
-	return (1 - lp.GetSolarShare()) * minPower
+	return (1 - lp.effectiveSolarShare(batteryPower)) * minPower
 }
 
-// pvEnableDecision returns the pv enable switch point and whether charging should start, derived
-// from the solar share unless custom thresholds are configured. availablePower is unclamped.
-func (lp *Loadpoint) pvEnableDecision(availablePower, minPower, sitePower float64) (float64, bool) {
+// pvEnableDecision returns the pv enable switch point and whether charging should start,
+// derived from the solar share unless custom thresholds are configured.
+// The threshold accounts for the loadpoint's own power, so site power <= threshold is the decision.
+func (lp *Loadpoint) pvEnableDecision(effectivePower, minPower, sitePower, batteryPower float64) (float64, bool) {
+	threshold := lp.Enable.Threshold
 	if !lp.customThresholds() {
 		// require the solar share of the min power to come from surplus
-		share := lp.GetSolarShare()
-		return -share * minPower, availablePower >= share*minPower
+		threshold = effectivePower - lp.effectiveSolarShare(batteryPower)*minPower
+	} else if threshold == 0 {
+		threshold = effectivePower - minPower
 	}
-
-	threshold := lp.Enable.Threshold
-	return threshold, (threshold == 0 && availablePower >= minPower) ||
-		(threshold != 0 && sitePower <= threshold)
+	return threshold, sitePower <= threshold
 }
 
 // pvTargetPower calculates the target charging power for smart mode (0 disables)
@@ -152,17 +175,41 @@ func (lp *Loadpoint) pvTargetPower(ctrl *CurrentController, sitePower, batteryPo
 	// provide surplus for phase reconciliation by the controller
 	ctrl.Prepare(sitePower, mayDisable)
 
+	// a disabled charger decides its start on the phases it switches to when enabled
+	enablePhases := ctrl.pvEnablePhases(sitePower, func(minPower float64) bool {
+		_, enable := lp.pvEnableDecision(0, minPower, sitePower, batteryPower)
+		return enable
+	})
+	activePhases := env.ActivePhases
+	if enablePhases > 0 {
+		activePhases = enablePhases
+		minPower = ctrl.minPower(enablePhases)
+		reachableMinPower = minPower
+	} else if !env.Enabled {
+		// the charger is enabled on its current phases
+		reachableMinPower = minPower
+	}
+
 	// calculate target charge power from delta power and actual power
 	availablePower := env.Effective - sitePower
 	targetPower := max(availablePower, 0)
 
+	// surplus confirms a session the welcome charge started
+	if targetPower >= minPower {
+		lp.welcomeUntil = time.Time{}
+	}
+
 	// with always charge or under special conditions return at least min power
 	if (alwaysCharge || battery) && targetPower < minPower {
-		lp.log.DEBUG.Printf("pv charge power: min %.0fW > %.0fW (%.0fW @ %dp, battery: %t)", minPower, targetPower, sitePower, env.ActivePhases, battery)
+		lp.log.DEBUG.Printf("pv charge power: min %.0fW > %.0fW (%.0fW @ %dp, battery: %t)", minPower, targetPower, sitePower, activePhases, battery)
+		// battery support is budgeted for the start phases, always charge starts on any phases
+		if !ctrl.pvEnableScalePhases(enablePhases) && !alwaysCharge {
+			return 0
+		}
 		return reachableMinPower
 	}
 
-	lp.log.DEBUG.Printf("pv charge power: %.0fW = %.0fW - %.0fW (@ %dp)", targetPower, env.Effective, sitePower, env.ActivePhases)
+	lp.log.DEBUG.Printf("pv charge power: %.0fW = %.0fW - %.0fW (@ %dp)", targetPower, env.Effective, sitePower, activePhases)
 
 	if !alwaysCharge && env.Enabled && targetPower < minPower {
 		projectedSitePower, projectedMinPower := lp.projectPhaseSwitch(ctrl, env, sitePower)
@@ -173,7 +220,7 @@ func (lp *Loadpoint) pvTargetPower(ctrl *CurrentController, sitePower, batteryPo
 			projectedSitePower += max(0, env.EffectiveMin-lp.chargePower)
 		}
 
-		disableThreshold := lp.pvDisableThreshold(projectedMinPower)
+		disableThreshold := lp.pvDisableThreshold(projectedMinPower, batteryPower)
 
 		// kick off disable sequence, unless climater keep-alive is holding
 		// charging at min power — otherwise the "pausing soon" badge would
@@ -205,6 +252,7 @@ func (lp *Loadpoint) pvTargetPower(ctrl *CurrentController, sitePower, batteryPo
 		} else {
 			// reset timer
 			lp.resetPVTimer("disable")
+			lp.welcomeUntil = time.Time{}
 		}
 
 		// lp.log.DEBUG.Println("pv disable timer: keep enabled")
@@ -212,7 +260,7 @@ func (lp *Loadpoint) pvTargetPower(ctrl *CurrentController, sitePower, batteryPo
 	}
 
 	if !alwaysCharge && !env.Enabled {
-		enableThreshold, shouldEnable := lp.pvEnableDecision(availablePower, reachableMinPower, sitePower)
+		enableThreshold, shouldEnable := lp.pvEnableDecision(env.Effective, minPower, sitePower, batteryPower)
 
 		// kick off enable sequence
 		if shouldEnable {
@@ -227,6 +275,11 @@ func (lp *Loadpoint) pvTargetPower(ctrl *CurrentController, sitePower, batteryPo
 
 			elapsed := lp.clock.Since(lp.pvTimer)
 			if elapsed >= lp.GetEnableDelay() {
+				// enabling on the wrong phases would draw more than the surplus allows, retry next cycle
+				if !ctrl.pvEnableScalePhases(enablePhases) {
+					return 0
+				}
+
 				lp.log.DEBUG.Println("pv enable timer elapsed")
 
 				// reset timer to prevent immediate charger re-disabling
@@ -250,6 +303,12 @@ func (lp *Loadpoint) pvTargetPower(ctrl *CurrentController, sitePower, batteryPo
 
 	// reset timer to disabled state
 	lp.resetPVTimer()
+
+	// always charge enables a disabled charger at min power, the next cycle ramps up on the new phases
+	if enablePhases > 0 {
+		ctrl.pvEnableScalePhases(enablePhases)
+		return minPower
+	}
 
 	// cap at maximum power
 	return min(targetPower, maxPower)

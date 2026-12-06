@@ -4,12 +4,12 @@ products:
   - brand: Amber Electric
 group: price
 countries: ["AU"]
+protocols: [http]
+cloud: true
 params:
   - name: token
     required: true
   - name: siteid
-    description:
-      generic: Site ID
     required: true
   - name: channel
     type: choice

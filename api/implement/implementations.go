@@ -21,7 +21,7 @@ func (i *iBattery) Soc() (float64, error) {
 	return i.battery0()
 }
 
-func BatteryCapacity(batteryCapacity0 func() float64) api.BatteryCapacity {
+func BatteryCapacity(batteryCapacity0 func() (float64, error)) api.BatteryCapacity {
 	if batteryCapacity0 == nil {
 		return nil
 	}
@@ -29,10 +29,10 @@ func BatteryCapacity(batteryCapacity0 func() float64) api.BatteryCapacity {
 }
 
 type iBatteryCapacity struct {
-	batteryCapacity0 func() float64
+	batteryCapacity0 func() (float64, error)
 }
 
-func (i *iBatteryCapacity) Capacity() float64 {
+func (i *iBatteryCapacity) Capacity() (float64, error) {
 	return i.batteryCapacity0()
 }
 
@@ -56,7 +56,7 @@ func (i *iBatteryController) SetBatteryMode(p0 api.BatteryMode) error {
 	return i.batteryController1(p0)
 }
 
-func BatteryPowerLimiter(batteryPowerLimiter0 func() (float64, float64)) api.BatteryPowerLimiter {
+func BatteryPowerLimiter(batteryPowerLimiter0 func() (float64, float64, error)) api.BatteryPowerLimiter {
 	if batteryPowerLimiter0 == nil {
 		return nil
 	}
@@ -64,14 +64,14 @@ func BatteryPowerLimiter(batteryPowerLimiter0 func() (float64, float64)) api.Bat
 }
 
 type iBatteryPowerLimiter struct {
-	batteryPowerLimiter0 func() (float64, float64)
+	batteryPowerLimiter0 func() (float64, float64, error)
 }
 
-func (i *iBatteryPowerLimiter) GetPowerLimits() (float64, float64) {
+func (i *iBatteryPowerLimiter) GetPowerLimits() (float64, float64, error) {
 	return i.batteryPowerLimiter0()
 }
 
-func BatterySocLimiter(batterySocLimiter0 func() (float64, float64)) api.BatterySocLimiter {
+func BatterySocLimiter(batterySocLimiter0 func() (float64, float64, error)) api.BatterySocLimiter {
 	if batterySocLimiter0 == nil {
 		return nil
 	}
@@ -79,10 +79,10 @@ func BatterySocLimiter(batterySocLimiter0 func() (float64, float64)) api.Battery
 }
 
 type iBatterySocLimiter struct {
-	batterySocLimiter0 func() (float64, float64)
+	batterySocLimiter0 func() (float64, float64, error)
 }
 
-func (i *iBatterySocLimiter) GetSocLimits() (float64, float64) {
+func (i *iBatterySocLimiter) GetSocLimits() (float64, float64, error) {
 	return i.batterySocLimiter0()
 }
 
@@ -211,24 +211,29 @@ func (i *iCurtailer) SetCurtailPercent(p0 int) error {
 	return i.curtailer1(p0)
 }
 
-func Dimmer(dimmer0 func(bool) error, dimmer1 func() (bool, error)) api.Dimmer {
-	if dimmer0 == nil || dimmer1 == nil {
+func Dimmer(dimmer0 func(bool, float64) error, dimmer1 func() float64, dimmer2 func() (bool, error)) api.Dimmer {
+	if dimmer0 == nil || dimmer1 == nil || dimmer2 == nil {
 		return nil
 	}
-	return &iDimmer{dimmer0, dimmer1}
+	return &iDimmer{dimmer0, dimmer1, dimmer2}
 }
 
 type iDimmer struct {
-	dimmer0 func(bool) error
-	dimmer1 func() (bool, error)
+	dimmer0 func(bool, float64) error
+	dimmer1 func() float64
+	dimmer2 func() (bool, error)
 }
 
-func (i *iDimmer) Dim(p0 bool) error {
-	return i.dimmer0(p0)
+func (i *iDimmer) Dim(p0 bool, p1 float64) error {
+	return i.dimmer0(p0, p1)
+}
+
+func (i *iDimmer) DimPower() float64 {
+	return i.dimmer1()
 }
 
 func (i *iDimmer) Dimmed() (bool, error) {
-	return i.dimmer1()
+	return i.dimmer2()
 }
 
 func Identifier(identifier0 func() ([]string, error)) api.Identifier {

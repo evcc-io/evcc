@@ -7,9 +7,11 @@ import (
 	"testing"
 
 	eebusapi "github.com/enbility/eebus-go/api"
+	ucapi "github.com/enbility/eebus-go/usecases/api"
 	mgcpmocks "github.com/enbility/eebus-go/usecases/mocks"
 	spineapi "github.com/enbility/spine-go/api"
 	spinemocks "github.com/enbility/spine-go/mocks"
+	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
@@ -124,7 +126,7 @@ func TestMGCP_SCE5_ActiveACCurrent(t *testing.T) {
 			t.Run(tc.dir, func(t *testing.T) {
 				c, mm, entity := newMGCPMeter(t)
 				mm.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.MGCPCurrentPerPhase).Return(true)
-				mm.EXPECT().CurrentPerPhase(entity).Return([]float64{tc.a, tc.b, tc.cc}, nil)
+				mm.EXPECT().CurrentPerPhase(entity).Return(phases(tc.a, tc.b, tc.cc), nil)
 
 				l1, l2, l3, err := c.Currents()
 				require.NoError(t, err)
@@ -151,7 +153,7 @@ func TestMGCP_SCE5_ActiveACCurrent(t *testing.T) {
 	t.Run("partial_phases_padded", func(t *testing.T) {
 		c, mm, entity := newMGCPMeter(t)
 		mm.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.MGCPCurrentPerPhase).Return(true)
-		mm.EXPECT().CurrentPerPhase(entity).Return([]float64{7.5}, nil)
+		mm.EXPECT().CurrentPerPhase(entity).Return(phases(7.5), nil)
 
 		l1, l2, l3, err := c.Currents()
 		require.NoError(t, err)
@@ -162,10 +164,19 @@ func TestMGCP_SCE5_ActiveACCurrent(t *testing.T) {
 	t.Run("too_many_phases_rejected", func(t *testing.T) {
 		c, mm, entity := newMGCPMeter(t)
 		mm.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.MGCPCurrentPerPhase).Return(true)
-		mm.EXPECT().CurrentPerPhase(entity).Return([]float64{1, 2, 3, 4}, nil)
+		mm.EXPECT().CurrentPerPhase(entity).Return(map[model.ElectricalConnectionPhaseNameType]float64{"a": 1, "b": 2, "c": 3, "ab": 4}, nil)
 
 		_, _, _, err := c.Currents()
 		assert.Error(t, err)
+	})
+
+	t.Run("no_single_phase_rejected", func(t *testing.T) {
+		c, mm, entity := newMGCPMeter(t)
+		mm.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.MGCPCurrentPerPhase).Return(true)
+		mm.EXPECT().CurrentPerPhase(entity).Return(map[model.ElectricalConnectionPhaseNameType]float64{"abc": 1}, nil)
+
+		_, _, _, err := c.Currents()
+		assert.ErrorIs(t, err, api.ErrNotAvailable)
 	})
 }
 
@@ -175,7 +186,7 @@ func TestMGCP_SCE6_ACVoltage(t *testing.T) {
 	t.Run("ATC_SCE6_PT_MAACVoltage", func(t *testing.T) {
 		c, mm, entity := newMGCPMeter(t)
 		mm.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.MGCPVoltagePerPhase).Return(true)
-		mm.EXPECT().VoltagePerPhase(entity).Return([]float64{230.1, 229.8, 231.0}, nil)
+		mm.EXPECT().VoltagePerPhase(entity).Return(phases(230.1, 229.8, 231.0), nil)
 
 		u1, u2, u3, err := c.Voltages()
 		require.NoError(t, err)
@@ -242,4 +253,12 @@ func TestMGCPNonCoverage(t *testing.T) {
 			t.Skip("not applicable: evcc grid meter does not expose this MGCP data point")
 		})
 	}
+}
+
+func phases(v ...float64) map[model.ElectricalConnectionPhaseNameType]float64 {
+	res := make(map[model.ElectricalConnectionPhaseNameType]float64, len(v))
+	for i, f := range v {
+		res[ucapi.PhaseNameMapping[i]] = f
+	}
+	return res
 }

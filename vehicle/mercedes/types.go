@@ -23,6 +23,9 @@ type PinResponse struct {
 
 type VehiclesResponse struct {
 	AssignedVehicles []Vehicle
+	Fleets           []struct {
+		BookedVehicles []Vehicle
+	}
 }
 
 type Vehicle struct {
@@ -47,10 +50,6 @@ type StatusResponse struct {
 		TimeStamp time.Time
 		Longitude float64
 		Latitude  float64
-	}
-	Preconditioning struct {
-		Active    bool
-		Timestamp time.Time
 	}
 	Timestamp time.Time
 }

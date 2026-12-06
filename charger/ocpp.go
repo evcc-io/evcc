@@ -31,6 +31,7 @@ import (
 	"github.com/evcc-io/evcc/charger/ocpp"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/evcc-io/evcc/util/sponsor"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/core"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/types"
@@ -47,10 +48,14 @@ type OCPP struct {
 	current float64
 	lp      loadpoint.API
 
+	enableSet bool // enabled reflects a profile actually sent
+
 	stackLevelZero      bool
 	profileKindRelative bool
 	txProfile           bool
+	profileSet          bool
 	profileCurrent      float64
+	profileBoots        int // connector boot count when the profile was sent
 	transactionID       int
 }
 
@@ -185,8 +190,11 @@ func NewOCPP(ctx context.Context,
 		return nil, fmt.Errorf("invalid connector: %d", connector)
 	}
 
+	// remotestart is the master switch, idtag only applies when it is enabled
 	if remoteStart {
 		idTag = cmp.Or(idTag, cp.IdTag, defaultIdTag)
+	} else {
+		idTag = ""
 	}
 
 	conn, err := ocpp.NewConnector(ctx, log, connector, cp, idTag, meterInterval)
@@ -226,17 +234,22 @@ func (c *OCPP) Status() (api.ChargeStatus, error) {
 	if err != nil {
 		return api.StatusNone, err
 	}
+	// a rebooted charge point may have dropped the profile
+	reapply := c.profileSet && c.conn.BootCount() != c.profileBoots
+
 	if c.txProfile {
 		transactionID, err := c.conn.TransactionID()
 		if err != nil {
 			return api.StatusNone, err
 		}
 		// Transaction profiles expire even when the requested current stays unchanged.
-		if transactionID != c.transactionID {
-			// a failed update must not fail the status, it remains eligible for retry
-			if err := c.setCurrent(c.profileCurrent); err != nil {
-				c.log.WARN.Printf("reapply charging profile: %v", err)
-			}
+		reapply = reapply || transactionID != c.transactionID
+	}
+
+	if reapply {
+		// a failed update must not fail the status, it remains eligible for retry
+		if err := c.setCurrent(c.profileCurrent); err != nil {
+			c.log.WARN.Printf("reapply charging profile: %v", err)
 		}
 	}
 
@@ -282,11 +295,18 @@ func (c *OCPP) StatusReason() (api.Reason, error) {
 
 // Enabled implements the api.Charger interface
 func (c *OCPP) Enabled() (bool, error) {
-	if s, err := c.conn.Status(); err == nil {
+	// a Faulted connector cannot tell if the vehicle or the charger suspended charging
+	if s, err := c.conn.Status(); err == nil && !(s == core.ChargePointStatusSuspendedEV && c.conn.Faulted()) {
 		switch s {
 		case
 			core.ChargePointStatusSuspendedEVSE:
 			return false, nil
+		case
+			// idle chargers may offer their hardware maximum regardless of the profile
+			core.ChargePointStatusAvailable:
+			if c.enableSet {
+				return c.enabled, nil
+			}
 		case
 			core.ChargePointStatusCharging,
 			core.ChargePointStatusSuspendedEV:
@@ -326,6 +346,7 @@ func (c *OCPP) Enable(enable bool) error {
 	if err == nil {
 		// cache enabled state as last fallback option
 		c.enabled = enable
+		c.enableSet = true
 	}
 
 	return err
@@ -333,6 +354,9 @@ func (c *OCPP) Enable(enable bool) error {
 
 // setCurrent applies the charging profile with the given current.
 func (c *OCPP) setCurrent(current float64) error {
+	// read before sending so that a reboot in between triggers another update
+	boots := c.conn.BootCount()
+
 	var transactionID int
 	if c.txProfile {
 		var err error
@@ -360,6 +384,8 @@ func (c *OCPP) setCurrent(current float64) error {
 	}
 	c.transactionID = transactionID
 	c.profileCurrent = current
+	c.profileBoots = boots
+	c.profileSet = true
 	return nil
 }
 
@@ -378,7 +404,7 @@ func (c *OCPP) createChargingProfile(current float64, transactionID int) *types.
 		if phases == 0 {
 			phases = 3
 		}
-		period = types.NewChargingSchedulePeriod(0, math.Trunc(230.0*current*float64(phases)))
+		period = types.NewChargingSchedulePeriod(0, math.Trunc(grid.CurrentToPower(current, phases)))
 	} else {
 		// OCPP assumes phases == 3 if not set
 		if phases != 0 {
@@ -510,4 +536,5 @@ var _ loadpoint.Controller = (*OCPP)(nil)
 // LoadpointControl implements loadpoint.Controller
 func (c *OCPP) LoadpointControl(lp loadpoint.API) {
 	c.lp = lp
+	c.conn.OnStatusChange(lp.RequestUpdate)
 }

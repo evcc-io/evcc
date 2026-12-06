@@ -50,9 +50,9 @@ func (c *CurrentController) resetPhaseTimer() {
 }
 
 // phaseTimerElapsed starts or continues the phase switch timer for the given action
-// and returns true once delay has elapsed. Scaling is immediate while not charging.
+// and returns true once delay has elapsed. Scaling is immediate while disabled.
 func (c *CurrentController) phaseTimerElapsed(delay time.Duration, action string) bool {
-	if !c.lp.charging() { // scale immediately if not charging
+	if !c.enabled { // scale immediately before enabling
 		c.phaseTimer = elapsed
 	}
 
@@ -177,7 +177,7 @@ func (c *CurrentController) phaseSwitchCompleted() bool {
 // syncChargerPhases synchronizes the assumed phase state with the charger's actual state.
 // Chargers may reconfigure phases internally, i.e. when the vehicle is (dis)connected.
 // Unknown phases (0, i.e. after startup) are seeded from the charger without warning.
-func (c *CurrentController) syncChargerPhases() error {
+func (c *CurrentController) syncChargerPhases(disabled bool) error {
 	phases := c.getPhases()
 	if !c.hasPhaseSwitching() {
 		return nil
@@ -193,12 +193,18 @@ func (c *CurrentController) syncChargerPhases() error {
 		}
 
 		if chargerPhases > 0 && chargerPhases != phases {
-			if phases > 0 {
+			// a disabled charger may switch phases without the loadpoint
+			if phases > 0 && !disabled {
 				c.lp.log.WARN.Printf("charger logic error: phases mismatch (got %d, expected %d)", chargerPhases, phases)
 			}
 			c.SetPhases(chargerPhases)
 		}
 
+		return nil
+	}
+
+	// measured phases are stale while disabled, keep the enabled-only fallback
+	if disabled {
 		return nil
 	}
 

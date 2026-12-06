@@ -3,7 +3,10 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	eapi "github.com/evcc-io/evcc/api"
@@ -21,6 +24,7 @@ import (
 	"github.com/evcc-io/evcc/util/auth"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/telemetry"
+	"github.com/evcc-io/evcc/util/templates"
 	"github.com/go-http-utils/etag"
 	"github.com/gorilla/handlers"
 	"github.com/gorilla/mux"
@@ -34,13 +38,6 @@ type route struct {
 	HandlerFunc http.HandlerFunc
 }
 
-func (r route) Methods() []string {
-	if r.Method == http.MethodGet {
-		return []string{r.Method}
-	}
-	return []string{r.Method, http.MethodOptions}
-}
-
 // HTTPd wraps an http.Server and adds the root router
 type HTTPd struct {
 	*http.Server
@@ -51,6 +48,7 @@ type Customization struct {
 	Css       string
 	LogoLight string
 	LogoDark  string
+	Icon      string
 	Brand     string
 	Website   string
 	Email     string
@@ -69,6 +67,25 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			log.TRACE.Printf("%s %s", r.Method, r.URL.Path)
 			next.ServeHTTP(w, r)
+		})
+	})
+
+	// reject browser requests from foreign origins
+	cop := http.NewCrossOriginProtection()
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		err := cop.Check(r)
+		log.WARN.Printf("%s %s: %v (origin: %q, host: %q, forwarded host: %q)", r.Method, r.URL.Path, err, r.Header.Get("Origin"), r.Host, r.Header.Get("X-Forwarded-Host"))
+		http.Error(w, err.Error(), http.StatusForbidden)
+	}))
+	router.Use(func(next http.Handler) http.Handler {
+		protected := cop.Handler(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// without fetch metadata (plain HTTP) fall back to the proxy-aware origin check
+			if r.Header.Get("Sec-Fetch-Site") == "" && trustedOrigin(r) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			protected.ServeHTTP(w, r)
 		})
 	})
 
@@ -133,8 +150,29 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 		serveCustomFile(path, file)
 	}
 
+	if custom.Icon != "" {
+		log.WARN.Printf("❗ using custom icon: %s", custom.Icon)
+		if _, err := os.Stat(custom.Icon); os.IsNotExist(err) {
+			log.FATAL.Fatalf("custom icon file does not exist: %s", custom.Icon)
+		}
+		// iOS ignores non-png touch icons
+		if !strings.EqualFold(filepath.Ext(custom.Icon), ".png") {
+			log.FATAL.Fatalf("custom icon must be a png file: %s", custom.Icon)
+		}
+		for _, path := range []string{
+			"/meta/apple-touch-icon.png",
+			"/meta/favicon-32x32.png",
+			"/meta/favicon-16x16.png",
+			"/meta/favicon.ico",
+			"/meta/android-chrome-512x512.png",
+		} {
+			serveCustomFile(path, custom.Icon)
+		}
+	}
+
 	static.HandleFunc("/globals.js", globalsJsHandler(custom))
-	static.HandleFunc("/", indexHandler())
+	static.HandleFunc("/", indexHandler(custom))
+	static.HandleFunc("/meta/site.webmanifest", manifestHandler(custom))
 	for _, dir := range []string{"assets", "meta"} {
 		static.PathPrefix("/" + dir).Handler(http.FileServer(http.FS(assets.Web)))
 	}
@@ -156,6 +194,37 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 	return srv
 }
 
+var defaultPort = map[string]string{"http": "80", "https": "443"}
+
+// trustedOrigin matches the Origin against Host or X-Forwarded-Host. The port is ignored
+// if the header has none, as behind port-stripping proxies.
+// Web pages cannot set X-Forwarded-Host, and requests without Origin are not from browsers.
+func trustedOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+
+	u, err := url.Parse(origin)
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+
+	forwarded, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
+	for _, host := range []string{r.Host, strings.TrimSpace(forwarded)} {
+		h := &url.URL{Host: host}
+		if !strings.EqualFold(u.Hostname(), h.Hostname()) {
+			continue
+		}
+		// Origin omits the default port, proxies may not (nginx $host:$server_port)
+		if port := h.Port(); port == "" || port == u.Port() || u.Port() == "" && port == defaultPort[u.Scheme] {
+			return true
+		}
+	}
+
+	return false
+}
+
 // Router returns the main router
 func (s *HTTPd) Router() *mux.Router {
 	return s.Handler.(*mux.Router)
@@ -169,16 +238,13 @@ func (s *HTTPd) RegisterSiteHandlers(site site.API) {
 	api := router.PathPrefix("/api").Subrouter()
 	api.Use(jsonHandler)
 	api.Use(handlers.CompressHandler)
-	api.Use(handlers.CORS(
-		handlers.AllowedHeaders([]string{"Content-Type"}),
-	))
 
 	// site api
-	smartCostLimit := func(lp loadpoint.API, limit *float64) {
-		lp.SetSmartCostLimit(limit)
+	smartCostLimit := func(lp loadpoint.API, limit *float64) error {
+		return lp.SetSmartCostLimit(limit)
 	}
-	smartFeedInPriorityLimit := func(lp loadpoint.API, limit *float64) {
-		lp.SetSmartFeedInPriorityLimit(limit)
+	smartFeedInPriorityLimit := func(lp loadpoint.API, limit *float64) error {
+		return lp.SetSmartFeedInPriorityLimit(limit)
 	}
 
 	routes := map[string]route{
@@ -204,19 +270,21 @@ func (s *HTTPd) RegisterSiteHandlers(site site.API) {
 		"smartfeedindelete":               {"DELETE", "/smartfeedinprioritylimit", updateSmartCostLimit(site, smartFeedInPriorityLimit)},
 		"tariff":                          {"GET", "/tariff/{tariff:[a-z0-9]+}", tariffHandler(site)},
 		"sessions":                        {"GET", "/sessions", sessionHandler},
-		"updatesession":                   {"PUT", "/session/{id:[0-9]+}", updateSessionHandler},
-		"deletesession":                   {"DELETE", "/session/{id:[0-9]+}", deleteSessionHandler},
 		"gridsessions":                    {"GET", "/gridsessions", gridSessionsHandler},
 		"energyhistory":                   {"GET", "/history/energy", energyHistoryHandler},
+		"energyflow":                      {"GET", "/history/flow", energyFlowHandler},
+		"tariffhistory":                   {"GET", "/history/tariffs", tariffHistoryHandler},
 		"optimize":                        {"POST", "/optimize", callHandler(site.Optimize)},
 		"telemetry2":                      {"POST", "/settings/telemetry/{value:[01truefalse]+}", boolHandler(telemetry.Enable, telemetry.Enabled)},
 		"devicecolors":                    {"PUT", "/devicecolors", updateDeviceColor(site)},
 
-		"optimizerchargingstrategy": {"POST", "/optimizerchargingstrategy/{value:[a-z_]+}", stringHandler(site.SetOptimizerChargingStrategy, site.GetOptimizerChargingStrategy)},
+		"optimizerchargingstrategy":  {"POST", "/optimizerchargingstrategy/{value:[a-z_]+}", stringHandler(site.SetOptimizerChargingStrategy, site.GetOptimizerChargingStrategy)},
+		"optimizerriskprofile":       {"POST", "/optimizerriskprofile", optimizerRiskProfileHandler(site)},
+		"optimizerriskprofiledelete": {"DELETE", "/optimizerriskprofile", optimizerRiskProfileHandler(site)},
 	}
 
 	for _, r := range routes {
-		api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
+		api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
 	}
 
 	// vehicle api
@@ -234,7 +302,7 @@ func (s *HTTPd) RegisterSiteHandlers(site site.API) {
 	}
 
 	for _, r := range vehicles {
-		api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
+		api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
 	}
 
 	// loadpoint api
@@ -263,18 +331,18 @@ func (s *HTTPd) RegisterSiteHandlers(site site.API) {
 			"enableDelay":               {"POST", "/enable/delay/{value:[0-9]+}", durationHandler(pass(lp.SetEnableDelay), lp.GetEnableDelay)},
 			"disableThreshold":          {"POST", "/disable/threshold/{value:-?[0-9.]+}", floatHandler(pass(lp.SetDisableThreshold), lp.GetDisableThreshold)},
 			"disableDelay":              {"POST", "/disable/delay/{value:[0-9]+}", durationHandler(pass(lp.SetDisableDelay), lp.GetDisableDelay)},
-			"smartCost":                 {"POST", "/smartcostlimit/{value:-?[0-9.]+}", floatPtrHandler(pass(lp.SetSmartCostLimit), lp.GetSmartCostLimit)},
-			"smartCostDelete":           {"DELETE", "/smartcostlimit", floatPtrHandler(pass(lp.SetSmartCostLimit), lp.GetSmartCostLimit)},
+			"smartCost":                 {"POST", "/smartcostlimit/{value:-?[0-9.]+}", floatPtrHandler(lp.SetSmartCostLimit, lp.GetSmartCostLimit)},
+			"smartCostDelete":           {"DELETE", "/smartcostlimit", floatPtrHandler(lp.SetSmartCostLimit, lp.GetSmartCostLimit)},
 			"solarShare":                {"POST", "/solarshare/{value:-?[0-9.]+}", floatHandler(pass(lp.SetSolarShare), lp.GetSolarShare)},
-			"smartFeedInPriority":       {"POST", "/smartfeedinprioritylimit/{value:-?[0-9.]+}", floatPtrHandler(pass(lp.SetSmartFeedInPriorityLimit), lp.GetSmartFeedInPriorityLimit)},
-			"smartFeedInPriorityDelete": {"DELETE", "/smartfeedinprioritylimit", floatPtrHandler(pass(lp.SetSmartFeedInPriorityLimit), lp.GetSmartFeedInPriorityLimit)},
+			"smartFeedInPriority":       {"POST", "/smartfeedinprioritylimit/{value:-?[0-9.]+}", floatPtrHandler(lp.SetSmartFeedInPriorityLimit, lp.GetSmartFeedInPriorityLimit)},
+			"smartFeedInPriorityDelete": {"DELETE", "/smartfeedinprioritylimit", floatPtrHandler(lp.SetSmartFeedInPriorityLimit, lp.GetSmartFeedInPriorityLimit)},
 			"priority":                  {"POST", "/priority/{value:[0-9]+}", intHandler(pass(lp.SetPriority), lp.GetPriority)},
 			"batteryBoost":              {"POST", "/batteryboost/{value:[01truefalse]+}", boolHandler(lp.SetBatteryBoost, func() bool { return lp.GetBatteryBoost() > 0 })},
 			"batteryBoostLimit":         {"POST", "/batteryboostlimit/{value:[0-9]+}", intHandler(pass(lp.SetBatteryBoostLimit), lp.GetBatteryBoostLimit)},
 		}
 
 		for _, r := range routes {
-			api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
+			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
 		}
 	}
 }
@@ -287,9 +355,6 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 	api := router.PathPrefix("/api").Subrouter()
 	api.Use(jsonHandler)
 	api.Use(handlers.CompressHandler)
-	api.Use(handlers.CORS(
-		handlers.AllowedHeaders([]string{"Content-Type"}),
-	))
 
 	if site == nil {
 		// If site is nil, create a new empty site. Settings will be loaded during this process and
@@ -304,12 +369,18 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 
 	{ // /api
 		routes := map[string]route{
-			"state": {"GET", "/state", stateHandler(cache)},
+			"state":                    {"GET", "/state", stateHandler(cache)},
+			"optimizerexplain":         {"POST", "/optimizer/explain", optimizerExplainHandler(site)},
+			"optimizerexplainfeedback": {"POST", "/optimizer/explain/feedback", optimizerExplainFeedbackHandler(site)},
 		}
 
 		for _, r := range routes {
-			api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
+			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
 		}
+
+		ensureAuth := EnsureAuthHandler(auth)
+		api.Methods("PUT").Path("/session/{id:[0-9]+}").Handler(ensureAuth(http.HandlerFunc(updateSessionHandler)))
+		api.Methods("DELETE").Path("/session/{id:[0-9]+}").Handler(ensureAuth(http.HandlerFunc(deleteSessionHandler)))
 	}
 
 	{
@@ -324,7 +395,7 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 		}
 
 		for _, r := range routes {
-			api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
+			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
 		}
 
 		// API key endpoints require an authenticated session.
@@ -355,8 +426,10 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 			"interval":           {"POST", "/interval/{value:[0-9.]+}", settingsSetDurationHandler(keys.Interval, pub)},
 			"updatesponsortoken": {"POST", "/sponsortoken", updateSponsortokenHandler(pub)},
 			"deletesponsortoken": {"DELETE", "/sponsortoken", deleteSponsorTokenHandler(pub)},
+			"onboarding":         {"PUT", "/onboarding", updateOnboardingHandler(pub)},
 			"experimental":       {"POST", "/experimental/{value:[01truefalse]+}", boolHandler(setExperimental(pub), getExperimental)},
 			"optimizer":          {"POST", "/optimizer/{value:[01truefalse]+}", boolHandler(setOptimizer(pub), getOptimizer)},
+			"optimizerAutomatic": {"POST", "/optimizerautomatic/{value:[a-z]+}", stringHandler(setOptimizerAutomatic(pub, site), core.OptimizerAutomatic)},
 			"remote":             {"POST", "/remote/{value:[01truefalse]+}", boolHandler(remoteAccess.Enable, remoteAccess.Enabled)},
 			"remoteclients":      {"GET", "/remote/clients", remoteClientsHandler(remoteAccess)},
 			"createremoteclient": {"POST", "/remote/clients", createRemoteClientHandler(remoteAccess)},
@@ -364,15 +437,17 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 		}
 
 		// yaml handlers
-		for key, fun := range map[string]func() (any, any){
-			keys.Hems:      func() (any, any) { return map[string]any{}, config.Typed{} },
-			keys.Tariffs:   func() (any, any) { return map[string]any{}, globalconfig.Tariffs{} },
-			keys.Messaging: func() (any, any) { return map[string]any{}, globalconfig.Messaging{} }, // has default
-			keys.Circuits:  func() (any, any) { return []map[string]any{}, []config.Named{} },       // slice
+		for key, fun := range map[string]func() (templates.Class, any, any){
+			keys.Hems:    func() (templates.Class, any, any) { return templates.Hems, map[string]any{}, config.Typed{} },
+			keys.Tariffs: func() (templates.Class, any, any) { return templates.Tariff, map[string]any{}, globalconfig.Tariffs{} },
+			keys.Messaging: func() (templates.Class, any, any) {
+				return templates.Messenger, map[string]any{}, globalconfig.Messaging{}
+			}, // has default
+			keys.Circuits: func() (templates.Class, any, any) { return templates.Circuit, []map[string]any{}, []config.Named{} }, // slice
 		} {
-			other, struc := fun()
+			class, other, struc := fun()
 			routes[key] = route{Method: "GET", Pattern: "/" + key, HandlerFunc: settingsGetStringHandler(key)}
-			routes["update"+key] = route{Method: "POST", Pattern: "/" + key, HandlerFunc: settingsSetYamlHandler(key, other, struc, auth)}
+			routes["update"+key] = route{Method: "POST", Pattern: "/" + key, HandlerFunc: settingsSetYamlHandler(key, class, other, struc, auth)}
 			routes["delete"+key] = route{Method: "DELETE", Pattern: "/" + key, HandlerFunc: settingsDeleteHandler(key)}
 		}
 
@@ -394,7 +469,7 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 		routes["updateocppforwarder"] = route{Method: "POST", Pattern: "/ocppforwarder", HandlerFunc: updateOcppForwarderHandler}
 
 		for _, r := range routes {
-			api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
+			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
 		}
 
 		// services
@@ -402,11 +477,13 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 
 		// site
 		for _, r := range map[string]route{
-			"site":          {"GET", "/site", siteHandler(site)},
-			"updatesite":    {"PUT", "/site", updateSiteHandler(site)},
-			"updatecountry": {"PUT", "/country", updateCountryHandler(site)},
+			"site":                 {"GET", "/site", siteHandler(site)},
+			"updatesite":           {"PUT", "/site", updateSiteHandler(site)},
+			"updatecountry":        {"PUT", "/country", updateCountryHandler(site)},
+			"updatetimezone":       {"PUT", "/timezone", updateTimezoneHandler(pub)},
+			"updategridconnection": {"PUT", "/gridconnection", updateGridConnectionHandler(site)},
 		} {
-			api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
+			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
 		}
 
 		// tariffs
@@ -415,7 +492,7 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 			"updatetariff":   {"PUT", "/tariff", updateTariffHandler},
 			"updatecurrency": {"PUT", "/currency", updateCurrencyHandler(pub)},
 		} {
-			api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
+			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
 		}
 
 		// loadpoints
@@ -423,10 +500,10 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 			"loadpoints":      {"GET", "/loadpoints", loadpointsConfigHandler()},
 			"loadpoint":       {"GET", "/loadpoints/{id:[0-9.]+}", loadpointConfigHandler()},
 			"updateloadpoint": {"PUT", "/loadpoints/{id:[0-9.]+}", updateLoadpointHandler()},
-			"deleteloadpoint": {"DELETE", "/loadpoints/{id:[0-9.]+}", deleteLoadpointHandler()},
+			"deleteloadpoint": {"DELETE", "/loadpoints/{id:[0-9.]+}", deleteLoadpointHandler(site)},
 			"newloadpoint":    {"POST", "/loadpoints", newLoadpointHandler()},
 		} {
-			api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
+			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
 		}
 	}
 
@@ -446,7 +523,7 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 		}
 
 		for _, r := range routes {
-			api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
+			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
 		}
 	}
 
@@ -463,7 +540,7 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 		}
 
 		for _, r := range routes {
-			api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
+			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
 		}
 	}
 }
