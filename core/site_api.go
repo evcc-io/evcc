@@ -706,28 +706,27 @@ func (site *Site) SetOptimizerChargingStrategy(strategy string) error {
 	return nil
 }
 
+// defaultRiskProfile applies until a risk profile is set or removed
+var defaultRiskProfile = api.RiskProfile{Solar: 0.3, Demand: 0.2, Budget: 8}
+
 // GetOptimizerRiskProfile returns the forecast uncertainty the optimizer hedges against, nil = none
 func (site *Site) GetOptimizerRiskProfile() *api.RiskProfile {
-	var res api.RiskProfile
-	if err := settings.Json(keys.OptimizerRiskProfile, &res); err != nil {
-		return nil
-	}
-	return &res
+	// default if never set, a removed profile is stored as null
+	res := new(defaultRiskProfile)
+	_ = settings.Json(keys.OptimizerRiskProfile, &res)
+	return res
 }
 
 // SetOptimizerRiskProfile sets the forecast uncertainty the optimizer hedges against, nil = none
 func (site *Site) SetOptimizerRiskProfile(profile *api.RiskProfile) error {
-	if profile == nil {
-		if err := settings.Delete(keys.OptimizerRiskProfile); err != nil {
-			return err
-		}
-	} else {
+	if profile != nil {
 		if err := profile.Validate(); err != nil {
 			return err
 		}
-		if err := settings.SetJson(keys.OptimizerRiskProfile, profile); err != nil {
-			return err
-		}
+	}
+
+	if err := settings.SetJson(keys.OptimizerRiskProfile, profile); err != nil {
+		return err
 	}
 
 	site.publish(keys.OptimizerRiskProfile, profile)
@@ -763,41 +762,28 @@ func (site *Site) SetBatteryModeExternal(mode api.BatteryMode) error {
 	site.Lock()
 	defer site.Unlock()
 
-	disable := mode == api.BatteryUnknown
-
 	if mode != site.batteryModeExternal {
 		site.batteryModeExternal = mode
 		site.publish(keys.BatteryModeExternal, mode)
-
-		// start watchdog if not running
-		if !disable && site.batteryModeExternalTimer.IsZero() {
-			go func() {
-				for range time.Tick(time.Second) {
-					if site.batteryModeWatchdogExpired() {
-						return
-					}
-				}
-			}()
-		}
 	}
 
 	// reset timer
-	if !disable {
+	if mode != api.BatteryUnknown {
 		site.batteryModeExternalTimer = time.Now()
 	}
 
 	return nil
 }
 
-func (site *Site) batteryModeWatchdogExpired() bool {
-	site.RLock()
-	elapsed := time.Since(site.batteryModeExternalTimer)
-	site.RUnlock()
+// expireBatteryModeExternal releases the external battery mode on the first update more
+// than a minute after the last call. The timer stays set, so the battery returns to normal.
+func (site *Site) expireBatteryModeExternal() {
+	site.Lock()
+	defer site.Unlock()
 
-	if elapsed > time.Minute && !site.batteryModeExternalTimer.IsZero() {
-		site.SetBatteryModeExternal(api.BatteryUnknown)
-		return true
+	if site.batteryModeExternal != api.BatteryUnknown && time.Since(site.batteryModeExternalTimer) > time.Minute {
+		site.log.DEBUG.Println("external battery mode expired")
+		site.batteryModeExternal = api.BatteryUnknown
+		site.publish(keys.BatteryModeExternal, api.BatteryUnknown)
 	}
-
-	return false
 }

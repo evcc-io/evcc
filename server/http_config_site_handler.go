@@ -3,7 +3,10 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"strings"
+	"time"
 
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util/config"
@@ -145,6 +148,32 @@ func updateSiteHandler(site site.API) http.HandlerFunc {
 
 		status := map[bool]int{false: http.StatusOK, true: http.StatusAccepted}
 		w.WriteHeader(status[ConfigDirty()])
+	}
+}
+
+// updateTimezoneHandler saves the time zone as IANA name, empty string follows the system.
+// It applies on restart, the running time zone stays published.
+func updateTimezoneHandler(pub publisher) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var val string
+		if err := jsonDecoder(r.Body).Decode(&val); err != nil {
+			jsonError(w, http.StatusBadRequest, err)
+			return
+		}
+
+		// Local and relative paths load but are no zone names
+		if _, err := time.LoadLocation(val); err != nil || val == "Local" || strings.Contains(val, ".") {
+			jsonError(w, http.StatusBadRequest, fmt.Errorf("invalid time zone: %s", val))
+			return
+		}
+
+		if current, _ := settings.String(keys.Timezone); val != current {
+			settings.SetString(keys.Timezone, val)
+			pub(keys.TimezoneConfigured, val)
+			setConfigDirty()
+		}
+
+		w.WriteHeader(http.StatusOK)
 	}
 }
 

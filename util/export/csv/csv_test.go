@@ -51,7 +51,7 @@ func TestWriteStructSlice_WithData(t *testing.T) {
 			Name:     "Test",
 			Value:    123.456,
 			OptValue: &val,
-			Created:  time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC),
+			Created:  time.Date(2024, 1, 1, 12, 0, 0, 0, time.Local),
 		},
 	}
 
@@ -74,7 +74,7 @@ func TestWriteStructSlice_WithData(t *testing.T) {
 		t.Errorf("Expected header: Name,Value,OptValue,Created\nGot: %s", lines[0])
 	}
 
-	if !strings.Contains(lines[1], "Test,123.456,42.5,2024-01-01") {
+	if !strings.Contains(lines[1], "Test,123.456,42.5,2024-01-01 12:00:00") {
 		t.Errorf("Expected data row to contain Test data\nGot: %s", lines[1])
 	}
 }

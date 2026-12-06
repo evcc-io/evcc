@@ -43,6 +43,7 @@ requirements:
 
       The specific configuration and the actual usable functionality depend on the charging station model and its software.
   evcc: ["sponsorship", "skiptest"]
+protocols: [ocpp]
 params:
   - name: stationid
     description:

@@ -23,11 +23,16 @@ Presentation:
 
 - One shared look for all charts: a heading with the time or category, rows with name and value, no color swatches.
 - Tooltip values carry their unit and pick it per value (auto W/kW), independent of the axis unit.
+- Energy page: a header row names the columns, rows are entities. The name column appears only with more than one row, several entities add a Total.
+- Energy page values are energy in every period. The day view adds a "ø Power" column where there is one energy column, and charge or temperature for a single entity. Two directions (battery, grid) get two energy columns and no power column. The grid with tariff lists quantities as rows and adds "ø Power" as one of them.
+- Energy column labels come from `energy.direction.<group>` via `energyLabel` in `assets/js/components/Energy/groups.ts`.
 
 ## Layout
 
 - Value axes sit on the right for bar and history charts.
 - Axis units stay short (kg, g/kWh, W).
-- Entities sort alphabetically so colors and order stay stable across periods.
+- Entities sort alphabetically so colors and order stay stable across periods. The consumption stack follows its legend instead: read from the top, others first, then the largest down to the smallest.
 - Polar charts round only outer corners; ticks render under the segments.
 - Bar charts do not animate.
+- Energy page cards start with bars. The second view is the pattern where one hue shows (grid, production, battery, a single entity) and the treemap where several entities have a color each (consumption, charging, heating).
+- Stacked bars on the Energy page: hovering a segment fades the other entities. A click opens the slot in month and year view. In the day view it focuses the entity, a second click shows all again. The pointer is a hand wherever a click acts.
