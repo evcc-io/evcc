@@ -83,6 +83,7 @@ func TestEEBusNoLimitContract(t *testing.T) {
 	require.Nil(t, c.MaxConsumptionPower())
 	require.Nil(t, c.MaxProductionPower())
 
+	withEntityMocks(t, c)
 	c.Connect(true)
 
 	assertConsumptionLimit(t, c, 0)

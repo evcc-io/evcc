@@ -38,6 +38,10 @@ type EEBus struct {
 	statusUpdated time.Time
 	started       bool // first run done
 
+	ski            string    // of the Energy Guard
+	connected      bool      // the Energy Guard connected at least once
+	connectWarning time.Time // next warning while the Energy Guard has not connected
+
 	failsafeDuration time.Duration
 
 	smartgridConsumptionId    uint
@@ -93,22 +97,6 @@ func (l Limits) validate() error {
 	return nil
 }
 
-// service is the part of the EEBus server used by the HEMS
-type service interface {
-	RegisterDevice(ski, ip string, device eebus.Device) error
-	UnregisterDevice(ski string, device eebus.Device)
-	ControllableSystem() *eebus.ControllableSystem
-}
-
-// instance returns the EEBus server, replaced in tests
-var instance = func() (service, error) {
-	inst, err := eebus.Instance()
-	if err != nil {
-		return nil, err
-	}
-	return inst, nil
-}
-
 // NewFromConfig creates an EEBus HEMS from generic config
 func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*EEBus, error) {
 	cc := struct {
@@ -141,7 +129,7 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 		return nil, err
 	}
 
-	inst, err := instance()
+	inst, err := eebus.Instance()
 	if err != nil {
 		return nil, err
 	}
@@ -155,6 +143,7 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 		Connector:   eebus.NewConnector(),
 		heartbeat:   util.NewValue[struct{}](2 * time.Minute), // LPC-031
 		interval:    interval,
+		ski:         ski,
 
 		failsafeDuration:         limits.FailsafeDurationMinimum,
 		failsafeConsumptionLimit: limits.FailsafeConsumptionActivePowerLimit,
@@ -167,15 +156,20 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 	}
 
 	// Do not wait for the Energy Guard: in "init" Run applies the failsafe limits ([LPC-901/1]).
-	// Unregister when the context ends, so short-lived instances do not stay registered.
+	// On context end only revoke the trust of a ski that connected, so a failed test keeps its pairing.
 	go func() {
 		<-ctx.Done()
-		inst.UnregisterDevice(ski, c)
-	}()
 
-	// controllable system
-	eebus.LogEntities(c.log.DEBUG, "CS LPC", c.cs.CsLPCInterface)
-	eebus.LogEntities(c.log.DEBUG, "CS LPP", c.cs.CsLPPInterface)
+		c.mux.RLock()
+		connected := c.connected
+		c.mux.RUnlock()
+
+		if connected {
+			inst.UnregisterDevice(ski, c)
+		} else {
+			inst.ReleaseDevice(ski, c)
+		}
+	}()
 
 	// set initial values
 	if limits.ContractualConsumptionNominalMax > 0 {
@@ -216,8 +210,11 @@ func (c *EEBus) SetUpdated(f func()) {
 	c.publishFunc = f
 }
 
-// Connect overrides the embedded Connector: on first connect, limit state
-// becomes valid (nil -> known). A later disconnect/reconnect is a no-op here.
+// connectWarningInterval repeats the warning while the Energy Guard has not connected
+const connectWarningInterval = 10 * time.Minute
+
+// Connect overrides the embedded Connector: on connect it logs the remote entities, on first
+// connect limit state becomes valid (nil -> known). A disconnect is a no-op here.
 func (c *EEBus) Connect(connected bool) {
 	c.Connector.Connect(connected)
 
@@ -225,8 +222,13 @@ func (c *EEBus) Connect(connected bool) {
 		return
 	}
 
+	eebus.LogEntities(c.log.DEBUG, "CS LPC", c.cs.CsLPCInterface)
+	eebus.LogEntities(c.log.DEBUG, "CS LPP", c.cs.CsLPPInterface)
+
 	c.mux.Lock()
 	defer c.mux.Unlock()
+
+	c.connected = true
 
 	if c.consumptionLimitActivated == nil {
 		c.consumptionLimitActivated = new(time.Time)
@@ -281,11 +283,18 @@ func (c *EEBus) run() error {
 	// start, so a heartbeat received before the first run still counts.
 	if !c.started {
 		c.started = true
+		c.connectWarning = time.Now().Add(failsafeReleaseTimeout)
 		c.log.INFO.Println("waiting for energy guard- applying failsafe limits")
 
 		since := c.heartbeatSince
 		c.applyFailsafe(StatusInit)
 		c.heartbeatSince = since
+	}
+
+	// a wrong ski does not fail the start, so name it while the Energy Guard has not connected
+	if !c.connected && time.Now().After(c.connectWarning) {
+		c.log.WARN.Printf("energy guard %s not connected", c.ski)
+		c.connectWarning = time.Now().Add(connectWarningInterval)
 	}
 
 	// LPC-911 / LPP-911: heartbeat lost while operating, enter failsafe.

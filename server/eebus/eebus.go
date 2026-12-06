@@ -569,6 +569,9 @@ func (c *EEBus) ReleaseDevice(ski string, device Device) {
 	ski = shiputil.NormalizeSKI(ski)
 	c.log.TRACE.Printf("releasing ski: %s", ski)
 
+	c.lifecycle.Lock()
+	defer c.lifecycle.Unlock()
+
 	c.removeDevice(ski, device)
 }
 
