@@ -22,11 +22,11 @@ requirements:
     de: |
       Nutzt [pypowerwall-server](https://github.com/jasonacox/pypowerwall-server) als Backend. Die Lesezugriffe kommen über dessen Proxy-API, die Batteriesteuerung über die authentifizierten `/control/*`-Routen. Für die Batteriesteuerung muss im Server `PW_CONTROL_SECRET` gesetzt sein; `reserve_hold` benötigt pypowerwall-server v0.10.0 oder neuer.
       Ab pypowerwall-server v0.14.0 kann der Server optional auch HTTPS auf Port 8775 anbieten. Ohne TLS-Reverse-Proxy oder aktivierten HTTPS-Listener bleibt es bei HTTP; mit `controlSecret` sollte HTTPS oder ein vertrauenswürdiges Netz verwendet werden.
-      Optional `PW_CLOUD_ENERGY=yes` im pypowerwall-server aktivieren, um Tesla-Cloud-Lifetime-Zähler für Netz, Batterie und PV zu verwenden; andernfalls integriert evcc die lokale Leistung.
+      Cloud-Lifetime-Zähler benötigen pypowerwall-server v0.17.0 oder neuer. Dort `PW_CLOUD_ENERGY=yes` aktivieren, um Tesla-Cloud-Lifetime-Zähler für Netz, Batterie und PV zu verwenden; ältere Server oder Server ohne diese Funktion integrieren weiterhin die lokale Leistung.
     en: |
       Uses [pypowerwall-server](https://github.com/jasonacox/pypowerwall-server) as backend. Reads come from its proxy API, battery control uses its authenticated `/control/*` routes. For battery control, `PW_CONTROL_SECRET` must be set on the server; `reserve_hold` requires pypowerwall-server v0.10.0 or later.
       Since pypowerwall-server v0.14.0 the server can optionally serve HTTPS on port 8775. Without a TLS reverse proxy or the HTTPS listener it stays plain HTTP; with `controlSecret`, prefer HTTPS or a trusted network.
-      Optionally set `PW_CLOUD_ENERGY=yes` on pypowerwall-server to use Tesla Cloud lifetime grid, battery and PV counters; otherwise evcc integrates the local power.
+      Cloud lifetime counters require pypowerwall-server v0.17.0 or later. Set `PW_CLOUD_ENERGY=yes` on that server to use Tesla Cloud lifetime grid, battery and PV counters; older servers, or servers without this feature, keep integrating the local power.
 protocols: [http]
 params:
   - name: usage
