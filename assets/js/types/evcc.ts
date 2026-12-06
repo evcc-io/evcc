@@ -444,8 +444,6 @@ export interface BackupStatus {
   lastErrorCode?: string;
   /** Next scheduled backup. */
   next?: string;
-  /** The next backup is a retry of a failed backup. */
-  retry?: boolean;
 }
 
 export type YamlSource = "file" | "db" | undefined;
@@ -1246,7 +1244,6 @@ export enum MESSAGING_EVENTS {
   ASLEEP = "asleep",
   PLANOVERRUN = "planoverrun",
   SUGGESTION = "suggestion",
-  BACKUPFAILED = "backupfailed",
 }
 
 /** A configured notification message. */

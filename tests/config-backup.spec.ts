@@ -43,47 +43,28 @@ test.describe("automatic backup", async () => {
     await page.getByTestId("backup").getByRole("button", { name: "edit" }).click();
     await expectModalVisible(modal);
     await modal.getByTestId("backup-run").click();
-    await expect(modal.getByTestId("backup-status")).toContainText("Access denied");
-
-    await expect(modal.getByTestId("backup-health")).toHaveText("The last backup failed.");
-    await expect(modal.getByText("Access denied")).toHaveCount(1);
-    await expect(modal.getByTestId("backup-health")).toHaveClass(/alert-danger/);
     await expect(modal.getByTestId("backup-last-error")).toContainText("Access denied");
     await expect(modal.getByTestId("backup-last-error")).toContainText("permission denied");
+    await expect(modal.getByText("Access denied")).toHaveCount(1);
 
     await modal.getByRole("button", { name: "Cancel" }).click();
     await expectModalHidden(modal);
-    const lastBackup = page.getByTestId("backup").getByTestId("device-tag-lastBackup");
-    await expect(lastBackup).toContainText("failed");
-    await expect(lastBackup.locator(".value")).toHaveClass(/value--error/);
+    await expect(page.getByTestId("backup").getByTestId("device-tag-lastBackup")).toContainText(
+      "failed"
+    );
   });
 
-  test("overdue backup is shown as warning", async ({ page }) => {
-    // the newest backup in the folder tells when the last backup happened
-    const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const ts = `${old.getFullYear()}-${pad(old.getMonth() + 1)}-${pad(old.getDate())}--${pad(old.getHours())}-${pad(old.getMinutes())}-${pad(old.getSeconds())}`;
-    fs.writeFileSync(path.join(backupDir, `evcc-backup-${ts}.db.gz`), "old");
+  test("missing folder is not created", async ({ page }) => {
+    // e.g. a USB stick that is not mounted
+    const missing = path.join(backupDir, "usb");
 
     await page.getByTestId("backup").getByRole("button", { name: "edit" }).click();
     const modal = page.getByTestId("backup-modal");
     await expectModalVisible(modal);
-    await modal.getByLabel("Folder").fill(backupDir);
-    await modal.getByRole("button", { name: "Save" }).click();
-    await expectModalHidden(modal);
-    await restart();
-
-    const lastBackup = page.getByTestId("backup").getByTestId("device-tag-lastBackup");
-    await expect(lastBackup).toContainText("2 days ago");
-    await expect(lastBackup.locator(".value")).toHaveClass(/value--warning/);
-
-    await page.getByTestId("backup").getByRole("button", { name: "edit" }).click();
-    await expectModalVisible(modal);
-    await expect(modal.getByTestId("backup-health")).toHaveText(
-      "The last successful backup is older than scheduled."
-    );
-    await expect(modal.getByTestId("backup-health")).toHaveClass(/alert-warning/);
-    await expect(modal.getByTestId("backup-stored")).toContainText("1 of max. 7 backups");
+    await modal.getByLabel("Folder").fill(missing);
+    await modal.getByTestId("backup-test").click();
+    await expect(modal.getByTestId("backup-test-result")).toContainText("The folder was not found");
+    expect(fs.existsSync(missing)).toBe(false);
   });
 
   test("configure folder, back up and remove", async ({ page }) => {
@@ -94,7 +75,6 @@ test.describe("automatic backup", async () => {
     // relative paths are rejected by the folder test
     await modal.getByLabel("Folder").fill("evcc");
     await modal.getByTestId("backup-test").click();
-    await expect(modal.getByTestId("backup-test-result")).toHaveClass(/text-danger/);
     await expect(modal.getByTestId("backup-test-result")).toContainText(
       "The folder is missing or not an absolute path"
     );
@@ -129,29 +109,17 @@ test.describe("automatic backup", async () => {
     const files = fs.readdirSync(backupDir).filter((f) => f.endsWith(".db.gz"));
     expect(files).toHaveLength(1);
     await expect(modal.getByTestId("backup-status")).toContainText(files[0]!);
-    await expect(modal.getByTestId("backup-health")).toContainText("Automatic backup is working");
+    await expect(modal.getByTestId("backup-last-success")).toContainText(files[0]!);
     await modal.getByRole("button", { name: "Cancel" }).click();
     await expectModalHidden(modal);
 
-    // the backup is offered for restore
-    await page.getByRole("button", { name: "Backup & Restore" }).click();
-    const restoreModal = page.getByTestId("backup-restore-modal");
-    await expectModalVisible(restoreModal);
-    await restoreModal.getByLabel("From the automatic backup folder").check();
-    const option = restoreModal.getByTestId("restore-folder-file").locator("option");
-    await expect(option).toHaveCount(1);
-
-    // shown in the instance time zone (file name), not in the browser time zone
-    const [, hh, mm] = files[0]!.match(/--(\d{2})-(\d{2})-\d{2}\.db\.gz$/)!;
-    const hour = Number(hh);
-    const h12 = `${hour % 12 || 12}:${mm}\\s?${hour < 12 ? "AM" : "PM"}`;
-    await expect(option).toHaveText(new RegExp(`(\\b${hh}:${mm}\\b|${h12})`));
-    await page.keyboard.press("Escape");
-    await expectModalHidden(restoreModal);
-
-    // remove
+    // the last backup is found in the folder after a restart
+    await restart();
     await page.getByTestId("backup").getByRole("button", { name: "edit" }).click();
     await expectModalVisible(modal);
+    await expect(modal.getByTestId("backup-last-success")).toContainText(files[0]!);
+
+    // remove
     await modal.getByRole("button", { name: "Remove" }).click();
     await expectModalHidden(modal);
     await restart();

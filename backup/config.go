@@ -104,16 +104,3 @@ func (c Config) Next(now time.Time) time.Time {
 	}
 	return time.Time{}
 }
-
-// Prev returns the latest scheduled backup time at or before now
-func (c Config) Prev(now time.Time) time.Time {
-	var prev time.Time
-	// search from more than a week back, the first match is at most one period before now
-	for _, ts := range c.occurrences(now.AddDate(0, 0, -8), 9) {
-		if ts.After(now) {
-			break
-		}
-		prev = ts
-	}
-	return prev
-}

@@ -18,27 +18,15 @@
 
 			<div v-if="configured" class="mb-4" data-testid="backup-status">
 				<h6>{{ $t("config.backup.status.title") }}</h6>
-				<div
-					class="alert py-2 d-flex align-items-center gap-2"
-					:class="`alert-${healthVariant}`"
-					role="status"
-					data-testid="backup-health"
-				>
-					<span
-						v-if="health === 'running'"
-						class="spinner-border spinner-border-sm"
-						aria-hidden="true"
-					></span>
-					{{ $t(`config.backup.health.${health}`) }}
-				</div>
 				<dl class="row mb-0">
 					<dt class="col-sm-4">{{ $t("config.backup.status.lastSuccess") }}</dt>
 					<dd class="col-sm-8" data-testid="backup-last-success">
-						<template v-if="status.lastSuccess">
-							<span :class="{ 'text-warning': health === 'overdue' }">
-								{{ fmtFullDateTime(new Date(status.lastSuccess)) }}
-								({{ fmtTimeAgo(new Date(status.lastSuccess).getTime() - now) }})
-							</span>
+						<template v-if="status.running">
+							{{ $t("config.backup.status.running") }}
+						</template>
+						<template v-else-if="status.lastSuccess">
+							{{ fmtFullDateTime(new Date(status.lastSuccess)) }}
+							({{ fmtTimeAgo(new Date(status.lastSuccess).getTime() - now) }})
 							<span class="d-block text-muted text-break">{{ status.lastFile }}</span>
 						</template>
 						<template v-else>{{ $t("config.backup.status.never") }}</template>
@@ -56,45 +44,10 @@
 						</dd>
 					</template>
 					<template v-if="status.next">
-						<dt class="col-sm-4">
-							{{
-								status.retry
-									? $t("config.backup.status.retry")
-									: $t("config.backup.status.next")
-							}}
-						</dt>
+						<dt class="col-sm-4">{{ $t("config.backup.status.next") }}</dt>
 						<dd class="col-sm-8" data-testid="backup-next">
 							{{ fmtFullDateTime(new Date(status.next)) }}
 							({{ fmtTimeAgo(new Date(status.next).getTime() - now) }})
-						</dd>
-					</template>
-					<template v-if="!filesInvalid">
-						<dt class="col-sm-4">{{ $t("config.backup.status.stored") }}</dt>
-						<dd class="col-sm-8" data-testid="backup-stored">
-							<span
-								v-if="filesLoading"
-								class="spinner-border spinner-border-sm"
-								role="status"
-								aria-hidden="true"
-							></span>
-							<span v-else-if="filesError" class="text-danger">
-								{{ $t("config.backup.status.storedUnknown") }}
-							</span>
-							<template v-else-if="filesCount !== null">
-								{{
-									$t("config.backup.status.storedCount", {
-										count: filesCount,
-										keep: savedConfig?.keep,
-									})
-								}}
-								<span
-									v-if="savedConfig?.keep && filesCount > savedConfig.keep"
-									class="d-block text-warning"
-									data-testid="backup-stored-excess"
-								>
-									{{ $t("config.backup.status.storedExcess") }}
-								</span>
-							</template>
 						</dd>
 					</template>
 				</dl>
@@ -222,30 +175,28 @@
 						required
 					/>
 				</FormRow>
-
-				<p class="evcc-gray mb-4" data-testid="backup-retry-hint">
-					{{ $t("config.backup.schedule.retryHint") }}
-				</p>
 			</template>
 		</template>
 	</JsonModal>
 </template>
 
 <script lang="ts">
-import { defineComponent } from "vue";
+import { defineComponent, type PropType } from "vue";
 import JsonModal from "./JsonModal.vue";
 import FormRow from "./FormRow.vue";
 import formatter from "@/mixins/formatter";
 import api from "@/api";
-import store from "@/store";
-import type { BackupConfig, BackupStatus } from "@/types/evcc";
-import { backupHealth, type BackupHealth } from "./backupHealth";
+import type { Backup, BackupConfig, BackupStatus } from "@/types/evcc";
 import { backupError, type BackupError } from "./backupErrors";
 
 export default defineComponent({
 	name: "BackupModal",
 	components: { FormRow, JsonModal },
 	mixins: [formatter],
+	props: {
+		/** Saved configuration and status of the automatic backup. */
+		backup: { type: Object as PropType<Backup>, default: undefined },
+	},
 	emits: ["changed"],
 	data() {
 		return {
@@ -255,44 +206,21 @@ export default defineComponent({
 			running: false,
 			runMessage: "",
 			runFailed: false,
-			filesCount: null as number | null,
-			filesLoading: false,
-			filesError: false,
-			// invalid settings, the folder cannot be listed at all
-			filesInvalid: false,
 			now: Date.now(),
 		};
 	},
 	computed: {
 		configured(): boolean {
-			return !!store.state.backup?.config?.path;
+			return !!this.backup?.config?.path;
 		},
 		fromYaml(): boolean {
-			return store.state.backup?.yamlSource === "file";
+			return this.backup?.yamlSource === "file";
 		},
 		status(): BackupStatus {
-			return store.state.backup?.status || { running: false };
+			return this.backup?.status || { running: false };
 		},
 		lastError(): BackupError {
 			return backupError(this.$t, this.status.lastError, this.status.lastErrorCode);
-		},
-		savedConfig(): BackupConfig | undefined {
-			return store.state.backup?.config;
-		},
-		health(): BackupHealth {
-			return backupHealth(this.savedConfig, this.status, this.now);
-		},
-		healthVariant(): string {
-			switch (this.health) {
-				case "ok":
-					return "success";
-				case "failed":
-					return "danger";
-				case "overdue":
-					return "warning";
-				default:
-					return "secondary";
-			}
 		},
 		runDisabled(): boolean {
 			// the service only runs after a restart with a saved configuration
@@ -321,30 +249,6 @@ export default defineComponent({
 		},
 		onOpen() {
 			this.now = Date.now();
-			this.resetMessages();
-			if (this.configured) this.loadFiles();
-		},
-		async loadFiles() {
-			this.filesLoading = true;
-			this.filesError = false;
-			this.filesInvalid = false;
-			try {
-				const res = await api.get("/config/backup/files", {
-					validateStatus: (code: number) => code === 200 || code === 400,
-				});
-				if (res.status === 400) {
-					this.filesInvalid = true;
-					this.filesCount = null;
-				} else {
-					this.filesCount = res.data?.length ?? 0;
-				}
-			} catch {
-				this.filesError = true;
-				this.filesCount = null;
-			}
-			this.filesLoading = false;
-		},
-		resetMessages() {
 			this.testResult = null;
 			this.runMessage = "";
 			this.runDetail = "";
@@ -376,17 +280,12 @@ export default defineComponent({
 				});
 				this.runFailed = res.status !== 200;
 				this.now = Date.now();
-				if (res.status === 200) this.loadFiles();
 				if (res.status === 200) {
 					this.runMessage = this.$t("config.backup.runSuccess", { file: res.data });
-					this.runDetail = "";
 				} else if (res.status === 500) {
 					// the failed backup is shown as last error in the status
-					this.runMessage = "";
-					this.runDetail = "";
-				} else if (res.data?.error === "configuration changed, restart required") {
+				} else if (res.data?.code === "restartRequired") {
 					this.runMessage = this.$t("config.backup.runRestartRequired");
-					this.runDetail = "";
 				} else {
 					const err = backupError(this.$t, res.data?.error, res.data?.code);
 					this.runMessage = err.message;
