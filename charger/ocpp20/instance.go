@@ -85,7 +85,8 @@ func Instance() *CSMS {
 			CSMS: csms,
 		}
 
-		ocppj.SetLogger(ocpp.Logger{Log: log})
+		// the library logger is global: same logger as 1.6 so its name does not depend on start order
+		ocppj.SetLogger(ocpp.Logger{Log: util.NewLogger("ocpp")})
 
 		csms.SetProvisioningHandler(instance)
 		csms.SetAuthorizationHandler(instance)
