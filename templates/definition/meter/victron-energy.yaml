@@ -82,6 +82,24 @@ render: |
         type: input
         decode: int16
       scale: 0.1
+  energy:
+    source: modbus
+    {{- include "modbus-connection" . | indent 2 }}
+    id: {{ .meterid }}
+    register:
+      address: 2634 # forward energy
+      type: input
+      decode: uint32
+    scale: 0.01
+  returnenergy:
+    source: modbus
+    {{- include "modbus-connection" . | indent 2 }}
+    id: {{ .meterid }}
+    register:
+      address: 2636 # reverse energy
+      type: input
+      decode: uint32
+    scale: 0.01
   {{- end }}
   {{- end }}
   {{- if eq .usage "pv" }}
