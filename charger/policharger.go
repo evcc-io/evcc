@@ -22,6 +22,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
@@ -34,7 +35,9 @@ import (
 // starts about 200 s after the setpoint reached the start threshold, so the setpoint
 // is kept at or above it between sessions and lowered once charging has started.
 type Policharger struct {
+	log      *util.Logger
 	conn     *modbus.Connection
+	mu       sync.Mutex // Status may run concurrently with the control loop
 	current  uint16
 	setpoint uint16
 }
@@ -88,6 +91,7 @@ func NewPolicharger(ctx context.Context, settings modbus.Settings) (api.Charger,
 	conn.Logger(log.TRACE)
 
 	wb := &Policharger{
+		log:     log,
 		conn:    conn,
 		current: 6,
 	}
@@ -103,9 +107,19 @@ func NewPolicharger(ctx context.Context, settings modbus.Settings) (api.Charger,
 		return nil, fmt.Errorf("setpoint: %w", err)
 	}
 
-	// keep a running session at its current until evcc requests another one
-	if wb.setpoint >= 6 && wb.setpoint <= 32 {
-		wb.current = wb.setpoint
+	charging, err := wb.get(polRegCharging)
+	if err != nil {
+		return nil, fmt.Errorf("charging: %w", err)
+	}
+
+	if charging != 0 {
+		// keep a running session at its current until evcc requests another one
+		if wb.setpoint >= 6 && wb.setpoint <= 32 {
+			wb.current = wb.setpoint
+		}
+	} else if err := wb.Enable(false); err != nil {
+		// an unlocked idle charger would start once the setpoint is raised
+		return nil, fmt.Errorf("charge lock: %w", err)
 	}
 
 	return wb, nil
@@ -150,13 +164,17 @@ func (wb *Policharger) updateSetpoint(charging bool, current uint16) error {
 
 // Status implements the api.Charger interface
 func (wb *Policharger) Status() (api.ChargeStatus, error) {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
 	charging, err := wb.get(polRegCharging)
 	if err != nil {
 		return api.StatusNone, err
 	}
 
+	// keep reporting status so the loadpoint can still stop charging
 	if err := wb.updateSetpoint(charging != 0, wb.current); err != nil {
-		return api.StatusNone, err
+		wb.log.WARN.Printf("setpoint: %v", err)
 	}
 
 	if charging != 0 {
@@ -197,6 +215,9 @@ func (wb *Policharger) MaxCurrent(current int64) error {
 	if current < 6 || current > 32 {
 		return fmt.Errorf("invalid current %d", current)
 	}
+
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
 
 	charging, err := wb.get(polRegCharging)
 	if err != nil {
