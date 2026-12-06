@@ -47,19 +47,8 @@ func (suite *ocpp20TestSuite) startStation(id string, phaseSwitchOK bool) (ocpp2
 
 	station := ocpp2.NewChargingStation(id, nil, nil)
 	station.SetProvisioningHandler(handler)
-	station.SetAvailabilityHandler(handler)
-	station.SetTransactionsHandler(handler)
 	station.SetRemoteControlHandler(handler)
-	station.SetReservationHandler(handler)
-	station.SetLocalAuthListHandler(handler)
-	station.SetSecurityHandler(handler)
 	station.SetSmartChargingHandler(handler)
-	station.SetFirmwareHandler(handler)
-	station.SetISO15118Handler(handler)
-	station.SetDiagnosticsHandler(handler)
-	station.SetDisplayHandler(handler)
-	station.SetDataHandler(handler)
-	station.SetTariffCostHandler(handler)
 
 	// auto-respond to CSMS-triggered BootNotification
 	go func() {
