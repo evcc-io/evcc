@@ -5,9 +5,7 @@ permissions: {}
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 0 * * *"
-  issue_comment:
-    types: [created]
+    - cron: "0 * * * *"
 
 jobs:
   stale:
