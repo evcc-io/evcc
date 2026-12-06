@@ -1,0 +1,142 @@
+template: soluxion-hems-plus
+products:
+  - brand: Soluxion
+    description:
+      generic: HEMS Plus
+requirements:
+  description:
+    en: The DI service of the HEMS Plus reads the digital inputs and publishes the terminal levels via the local MQTT broker. The grid operator defines the contact principle of each signal; for W3 and W4 it also determines whether the NO or the NC terminal is wired.
+    de: Der DI-Dienst des HEMS Plus liest die Digitaleingänge und meldet die Klemmenpegel über den lokalen MQTT-Broker. Das Kontaktprinzip je Signal legt der Netzbetreiber fest; bei W3 und W4 bestimmt es auch, ob die Klemme NO oder NC belegt ist.
+protocols: [mqtt]
+params:
+  - name: w4
+    type: choice
+    choice: ["unused", "normallyopen", "normallyclosed"]
+    default: normallyopen
+    description:
+      en: W4 signal (dim controllable loads)
+      de: W4-Signal (steuerbare Verbraucher dimmen)
+    help:
+      en: "unused: not wired. normallyopen: normally open contact, NO terminal. normallyclosed: normally closed contact (fail-safe), NC terminal."
+      de: "unused: nicht belegt. normallyopen: Arbeitsstrom (Schließer), Klemme NO. normallyclosed: Ruhestrom (Öffner), Klemme NC."
+  - name: maxconsumptionpower
+    type: float
+    unit: W
+    example: 4200
+    description:
+      en: Guaranteed minimum power (Pmin)
+      de: Garantierte Mindestleistung (Pmin)
+    help:
+      en: Power limit applied to the root circuit while W4 is active. Required if W4 is used. Values below 4200 W are applied as 4200 W, the minimum power according to BNetzA BK6-22-300.
+      de: Leistungsbegrenzung des Hauptstromkreises, solange W4 aktiv ist. Erforderlich, wenn W4 genutzt wird. Werte unter 4200 W wirken als 4200 W, die Mindestleistung nach BNetzA BK6-22-300.
+  - name: w3
+    type: choice
+    choice: ["unused", "normallyopen", "normallyclosed"]
+    default: unused
+    description:
+      en: W3 signal (zero export, 0%)
+      de: W3-Signal (keine Einspeisung, 0 %)
+    help:
+      en: "unused: not wired. normallyopen: normally open contact, NO terminal. normallyclosed: normally closed contact (fail-safe), NC terminal."
+      de: "unused: nicht belegt. normallyopen: Arbeitsstrom (Schließer), Klemme NO. normallyclosed: Ruhestrom (Öffner), Klemme NC."
+  - name: s1
+    type: choice
+    choice: ["unused", "normallyopen", "normallyclosed"]
+    default: unused
+    description:
+      en: S1 signal (60% export limit)
+      de: S1-Signal (Einspeisung auf 60 %)
+    help:
+      en: "unused: not wired. normallyopen: normally open contact. normallyclosed: normally closed contact (fail-safe), the input is inverted."
+      de: "unused: nicht belegt. normallyopen: Arbeitsstrom (Schließer). normallyclosed: Ruhestrom (Öffner), der Eingang wird invertiert."
+  - name: s2
+    type: choice
+    choice: ["unused", "normallyopen", "normallyclosed"]
+    default: unused
+    description:
+      en: S2 signal (30% export limit)
+      de: S2-Signal (Einspeisung auf 30 %)
+    help:
+      en: "unused: not wired. normallyopen: normally open contact. normallyclosed: normally closed contact (fail-safe), the input is inverted."
+      de: "unused: nicht belegt. normallyopen: Arbeitsstrom (Schließer). normallyclosed: Ruhestrom (Öffner), der Eingang wird invertiert."
+  - name: productionnominalmax
+    type: float
+    unit: Wp
+    example: 10000
+    description:
+      en: Installed generator power
+      de: Installierte Generatorleistung
+    help:
+      en: Rated generator/module power of the installation (reference value according to §9 EEG). Required for W3, S1, S2 and the 60% limit.
+      de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach §9 EEG). Erforderlich für W3, S1, S2 und die 60-%-Begrenzung.
+  - name: limit60
+    type: bool
+    default: false
+    description:
+      en: Permanently limit export to 60%
+      de: Einspeisung dauerhaft auf 60 % begrenzen
+    help:
+      en: Limits export to 60% of the installed power according to §9 (2) EEG until the smart meter gateway and control box are installed. Applied like the S1 signal; W3 and S2 of the grid operator take precedence.
+      de: Begrenzt die Einspeisung auf 60 % der installierten Leistung nach §9 Abs. 2 EEG, bis Smart-Meter-Gateway und Steuerbox eingebaut sind. Wirkt wie das Signal S1; W3 und S2 des Netzbetreibers gehen vor.
+  - name: broker
+    default: 127.0.0.1:1883
+    advanced: true
+    description:
+      en: MQTT broker
+      de: MQTT-Broker
+    help:
+      en: Broker the DI service publishes the terminal levels to.
+      de: Broker, an den der DI-Dienst die Klemmenpegel meldet.
+  - name: timeout
+    default: 90s
+    advanced: true
+    help:
+      en: Older messages of the DI service are rejected. The DI service publishes on every change and at least every 30 s.
+      de: Ältere Meldungen des DI-Dienstes werden verworfen. Der DI-Dienst meldet bei jeder Änderung und mindestens alle 30 s.
+render: |
+  {{- define "soluxion-input" }}
+    source: mqtt
+    broker: {{ .broker }}
+    topic: soluxion/di/raw
+    timeout: {{ .timeout }}
+    jq: {{ .jq }}
+  {{- end }}
+  {{- $export := or (ne .w3 "unused") (ne .s1 "unused") (ne .s2 "unused") .limit60 }}
+  {{- if and (eq .w3 "unused") (eq .w4 "unused") (eq .s1 "unused") (eq .s2 "unused") }}
+  {{- fail "at least one of the signals W3, W4, S1 or S2 must be used" }}
+  {{- end }}
+  {{- if and (ne .w4 "unused") (le (float64 .maxconsumptionpower) 0.0) }}
+  {{- fail "maxconsumptionpower (Pmin) is required for W4" }}
+  {{- end }}
+  {{- if and $export (le (float64 .productionnominalmax) 0.0) }}
+  {{- fail "productionnominalmax is required for W3, S1, S2 or the 60% limit" }}
+  {{- end }}
+  type: fnn
+  {{- if ne .w4 "unused" }}
+  maxdimpower: {{ maxf 4200.0 (float64 .maxconsumptionpower) }}
+  w4:
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.w4_nc | not'" ".w4_no" (eq .w4 "normallyclosed"))) }}
+  {{- end }}
+  {{- if $export }}
+  productionnominalmax: {{ .productionnominalmax }}
+  w3:
+  {{- if ne .w3 "unused" }}
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.w3_nc | not'" ".w3_no" (eq .w3 "normallyclosed"))) }}
+  {{- else }}
+    # export limits are only evaluated with W3 configured, W3 itself is never active here
+    source: const
+    value: "false"
+  {{- end }}
+  {{- if .limit60 }}
+  s1:
+    source: const
+    value: "true"
+  {{- else if ne .s1 "unused" }}
+  s1:
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.s1 | not'" ".s1" (eq .s1 "normallyclosed"))) }}
+  {{- end }}
+  {{- if ne .s2 "unused" }}
+  s2:
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.s2 | not'" ".s2" (eq .s2 "normallyclosed"))) }}
+  {{- end }}
+  {{- end }}
