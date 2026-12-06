@@ -20,6 +20,7 @@ package charger
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -36,8 +37,9 @@ type PCElectricModbus struct {
 	implement.Caps
 	log     *util.Logger
 	conn    *modbus.Connection
+	mu      sync.Mutex
 	current uint16 // mA
-	phases  int
+	phases  int    // 0 without phase switching, the setpoint then never selects phases
 }
 
 // register addresses are the documented 4xxxx numbers minus 40001
@@ -59,6 +61,9 @@ const (
 	pceRegHeartbeat       = 203 // uint16
 
 	pcePhases3p = 1 << 15
+
+	pceMinCurrent = 6
+	pceMaxCurrent = 16
 
 	// the heartbeat value must change at least every 60s
 	pceHeartbeatInterval = 20 * time.Second
@@ -99,25 +104,36 @@ func NewPCElectricModbus(ctx context.Context, settings modbus.TcpSettings) (api.
 		Caps:    implement.New(),
 		log:     log,
 		conn:    conn,
-		current: 6000,
-		phases:  3,
+		current: pceMinCurrent * 1e3,
+	}
+
+	b, err := wb.conn.ReadHoldingRegisters(pceRegPhaseAutoswitch, 1)
+	if err != nil && !modbus.IsException(err) {
+		return nil, fmt.Errorf("phase autoswitch: %w", err)
+	}
+	if err == nil && encoding.Uint16(b) == 1 {
+		wb.phases = 3
+		implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3p))
 	}
 
 	// adopt the active setpoint
-	b, err := wb.conn.ReadHoldingRegisters(pceRegChargingCurrent, 1)
+	b, err = wb.conn.ReadHoldingRegisters(pceRegChargingCurrent, 1)
 	if err != nil {
 		return nil, fmt.Errorf("charging current: %w", err)
 	}
 	if u := encoding.Uint16(b); u != 0 {
-		wb.current, wb.phases = pceDecode(u)
+		current, phases := pceDecode(u)
+		wb.current = current
+		if wb.phases != 0 {
+			wb.phases = phases
+		}
 	}
 
-	if b, err := wb.conn.ReadHoldingRegisters(pceRegPhaseAutoswitch, 1); err == nil && encoding.Uint16(b) == 1 {
-		implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3p))
+	hasMeter, err := wb.hasMeter()
+	if err != nil {
+		return nil, fmt.Errorf("meter: %w", err)
 	}
-
-	// meter values need firmware 0.25 and a connected meter
-	if b, err := wb.conn.ReadHoldingRegisters(pceRegVoltages, 1); err == nil && encoding.Uint16(b) > 0 {
+	if hasMeter {
 		implement.Has(wb, implement.Meter(wb.currentPower))
 		implement.Has(wb, implement.MeterEnergy(wb.totalEnergy))
 		implement.Has(wb, implement.PhaseCurrents(wb.currents))
@@ -128,6 +144,25 @@ func NewPCElectricModbus(ctx context.Context, settings modbus.TcpSettings) (api.
 	go wb.heartbeat(ctx)
 
 	return wb, nil
+}
+
+// hasMeter detects a meter by any phase voltage or a meter reading, voltages may be measured behind the contactor
+func (wb *PCElectricModbus) hasMeter() (bool, error) {
+	u1, u2, u3, err := wb.voltages()
+	if modbus.IsException(err) {
+		// firmware before 0.25 lacks the meter registers
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	energy, err := wb.totalEnergy()
+	if err != nil {
+		return false, err
+	}
+
+	return u1+u2+u3 > 0 || energy > 0, nil
 }
 
 // pceEncode combines current and phases into the charging current setpoint
@@ -200,6 +235,9 @@ func (wb *PCElectricModbus) Enabled() (bool, error) {
 
 // Enable implements the api.Charger interface
 func (wb *PCElectricModbus) Enable(enable bool) error {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
 	var u uint16
 	if enable {
 		u = pceEncode(wb.current, wb.phases)
@@ -209,7 +247,7 @@ func (wb *PCElectricModbus) Enable(enable bool) error {
 	return err
 }
 
-// update writes the setpoint if the charger is enabled, zero would pause it
+// update writes the setpoint if the charger is enabled, zero would pause it. Callers must hold mu.
 func (wb *PCElectricModbus) update(current uint16, phases int) error {
 	enabled, err := wb.Enabled()
 	if err != nil {
@@ -236,15 +274,29 @@ var _ api.ChargerEx = (*PCElectricModbus)(nil)
 
 // MaxCurrentMillis implements the api.ChargerEx interface
 func (wb *PCElectricModbus) MaxCurrentMillis(current float64) error {
-	if current < 6 || current > 16 {
+	// also guards the phase bit against overflow and rejects NaN
+	if !(current >= pceMinCurrent && current <= pceMaxCurrent) {
 		return fmt.Errorf("invalid current %.3g", current)
 	}
+
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
 
 	return wb.update(uint16(current*1e3), wb.phases)
 }
 
+var _ api.CurrentLimiter = (*PCElectricModbus)(nil)
+
+// GetMinMaxCurrent implements the api.CurrentLimiter interface
+func (wb *PCElectricModbus) GetMinMaxCurrent() (float64, float64, error) {
+	return pceMinCurrent, pceMaxCurrent, nil
+}
+
 // phases1p3p implements the api.PhaseSwitcher interface
 func (wb *PCElectricModbus) phases1p3p(phases int) error {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
 	return wb.update(wb.current, phases)
 }
 

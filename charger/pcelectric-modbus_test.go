@@ -23,4 +23,7 @@ func TestPCElectricModbusSetpoint(t *testing.T) {
 		assert.Equal(t, tc.current, current)
 		assert.Equal(t, tc.phases, phases)
 	}
+
+	// without phase switching the setpoint carries the current only
+	assert.Equal(t, uint16(16000), pceEncode(16000, 0))
 }
