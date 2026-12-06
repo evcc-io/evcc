@@ -30,7 +30,7 @@ require (
 	github.com/enbility/ship-go v0.7.0
 	github.com/enbility/spine-go v0.8.0
 	github.com/evcc-io/openapi-mcp v0.7.0
-	github.com/evcc-io/optimizer v0.0.0-20261201232721-8278ca31e933
+	github.com/evcc-io/optimizer v0.0.0-20261206150214-61c74f360f46
 	github.com/evcc-io/rct v0.3.0
 	github.com/fatih/structs v1.1.0
 	github.com/getkin/kin-openapi v0.153.0

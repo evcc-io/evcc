@@ -134,8 +134,8 @@ github.com/evcc-io/ocpp-go v0.0.0-20260812074841-a8aa5fef8a9e h1:NHimNp7oIn4YERn
 github.com/evcc-io/ocpp-go v0.0.0-20260812074841-a8aa5fef8a9e/go.mod h1:2kcukDdhui4u730VfnYVWuwzDLgw+mBRGDir/QAyBhg=
 github.com/evcc-io/openapi-mcp v0.7.0 h1:rC61GDilIUvkherCZ5mzkYY4ifodkR+oARuc31tZmS0=
 github.com/evcc-io/openapi-mcp v0.7.0/go.mod h1:0oKQp0E+Spw+cYswRmCO9QvZlm40e4mufQapCaVwm6U=
-github.com/evcc-io/optimizer v0.0.0-20261201232721-8278ca31e933 h1:s1/fBs8BgTHrjAKHWZmxCD+KcUzvYDrLsDMIZQ0iSLA=
-github.com/evcc-io/optimizer v0.0.0-20261201232721-8278ca31e933/go.mod h1:xpgtmxTi0OUd3PBFwSz6KaA8/CZln9bpiEmN5RBzg1I=
+github.com/evcc-io/optimizer v0.0.0-20261206150214-61c74f360f46 h1:0NfU2O0N3iDPLizpQsPrVvw7l9jZQey0CpWgg1hFelw=
+github.com/evcc-io/optimizer v0.0.0-20261206150214-61c74f360f46/go.mod h1:xpgtmxTi0OUd3PBFwSz6KaA8/CZln9bpiEmN5RBzg1I=
 github.com/evcc-io/rct v0.3.0 h1:BZ0QCG72G1AcOk+RXE/vbJ4O7n0zA5ka3zntClzcYBI=
 github.com/evcc-io/rct v0.3.0/go.mod h1:n6MTBU36QOadGlxxiADu86VaT5l0eYdbmFBHF14AD/s=
 github.com/fatih/camelcase v1.0.0/go.mod h1:yN2Sb0lFhZJUdVvtELVWefmrXpuZESvPmqwoZc+/fpc=
