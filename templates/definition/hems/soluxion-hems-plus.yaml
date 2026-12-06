@@ -102,9 +102,6 @@ render: |
     jq: {{ .jq }}
   {{- end }}
   {{- $export := or (ne .w3 "unused") (ne .s1 "unused") (ne .s2 "unused") .limit60 }}
-  {{- if and (eq .w3 "unused") (eq .w4 "unused") (eq .s1 "unused") (eq .s2 "unused") (not .limit60) }}
-  {{- fail "at least one of the signals W3, W4, S1 or S2 or the 60% limit must be used" }}
-  {{- end }}
   {{- if and (ne .w4 "unused") (le (float64 .maxconsumptionpower) 0.0) }}
   {{- fail "maxconsumptionpower (Pmin) is required for W4" }}
   {{- end }}
