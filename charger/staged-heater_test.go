@@ -66,7 +66,7 @@ func (s switchOnly) Enabled() (bool, error)            { return s.r.Enabled() }
 func (s switchOnly) Enable(on bool) error              { return s.r.Enable(on) }
 func (s switchOnly) MaxCurrent(i int64) error          { return s.r.MaxCurrent(i) }
 
-func newTestHeater(t *testing.T, hysteresis float64, fakes ...*fakeRelay) *StagedHeater {
+func newTestHeater(t *testing.T, fakes ...*fakeRelay) *StagedHeater {
 	t.Helper()
 
 	relays := make([]api.Charger, len(fakes))
@@ -74,7 +74,7 @@ func newTestHeater(t *testing.T, hysteresis float64, fakes ...*fakeRelay) *Stage
 		relays[i] = f
 	}
 
-	wb, err := NewStagedHeater(&embed{}, relays, 1500, hysteresis)
+	wb, err := NewStagedHeater(&embed{}, relays, 1500)
 	require.NoError(t, err)
 
 	return wb
@@ -108,25 +108,19 @@ func TestStagedHeaterStagesForPower(t *testing.T) {
 	below := func(f float64) float64 { return f - 0.001 }
 
 	for _, tc := range []struct {
-		hysteresis, power float64
-		active, want      int
+		power float64
+		want  int
 	}{
-		{0, 0, 0, 1}, // enabled heater keeps at least one stage
-		{0, below(3000), 0, 1},
-		{0, 3000, 0, 2},
-		{0, math.Nextafter(3000, 0), 0, 2}, // float tolerance at boundaries
-		{0, 10000, 0, 3},
-		{0, below(3000), 3, 1}, // dropping is immediate
-		{300, 3000, 0, 2},      // enabling: no hysteresis
-		{300, below(3300), 1, 1},
-		{300, 3300, 1, 2},
-		{300, 6300, 1, 3},
-		{300, below(4500), 2, 2},
-		{300, 4500, 2, 3}, // last stage: no hysteresis, the loadpoint never requests more
-		{300, below(3000), 2, 1},
+		{0, 1}, // enabled heater keeps at least one stage
+		{below(3000), 1},
+		{3000, 2},
+		{math.Nextafter(3000, 0), 2}, // float tolerance at boundaries
+		{below(4500), 2},
+		{4500, 3},
+		{10000, 3},
 	} {
-		wb := newTestHeater(t, tc.hysteresis, threeRelays()...)
-		assert.Equal(t, tc.want, wb.stagesForPower(tc.power, tc.active), "%+v", tc)
+		wb := newTestHeater(t, threeRelays()...)
+		assert.Equal(t, tc.want, wb.stagesForPower(tc.power), "%+v", tc)
 	}
 }
 
@@ -134,21 +128,16 @@ func TestStagedHeaterConfig(t *testing.T) {
 	relays := []api.Charger{new(fakeRelay)}
 
 	for _, step := range []float64{0, -1, 499} {
-		_, err := NewStagedHeater(&embed{}, relays, step, 0)
+		_, err := NewStagedHeater(&embed{}, relays, step)
 		assert.Error(t, err, "step %v", step)
 	}
 
-	for _, hyst := range []float64{-1, 1500} {
-		_, err := NewStagedHeater(&embed{}, relays, 1500, hyst)
-		assert.Error(t, err, "hysteresis %v", hyst)
-	}
-
 	for _, n := range []int{0, 4} {
-		_, err := NewStagedHeater(&embed{}, make([]api.Charger, n), 1500, 0)
+		_, err := NewStagedHeater(&embed{}, make([]api.Charger, n), 1500)
 		assert.Error(t, err, "%d stages", n)
 	}
 
-	wb, err := NewStagedHeater(&embed{}, relays, 1500, 0)
+	wb, err := NewStagedHeater(&embed{}, relays, 1500)
 	require.NoError(t, err)
 	assert.Error(t, wb.MaxCurrentMillis(-1))
 }
@@ -156,7 +145,7 @@ func TestStagedHeaterConfig(t *testing.T) {
 func TestStagedHeaterControl(t *testing.T) {
 	for _, phases := range []int{1, 3} {
 		fakes := threeRelays()
-		wb := newTestHeater(t, 0, fakes...)
+		wb := newTestHeater(t, fakes...)
 		withPhases(t, wb, phases)
 
 		// loadpoint sets the current before enabling
@@ -187,28 +176,24 @@ func TestStagedHeaterControl(t *testing.T) {
 	}
 }
 
-func TestStagedHeaterHysteresis(t *testing.T) {
+func TestStagedHeaterFollowsRequest(t *testing.T) {
 	fakes := threeRelays()
-	wb := newTestHeater(t, 300, fakes...)
+	wb := newTestHeater(t, fakes...)
 	withPhases(t, wb, 3)
 
 	require.NoError(t, wb.Enable(true))
 
-	// power oscillating around the stage boundary must not switch relays
+	// stages follow every request at the stage boundary without delay
 	for _, p := range []float64{2900, 3100, 2950, 3250} {
 		require.NoError(t, wb.MaxCurrentMillis(current(p, 3)))
 	}
-	assert.Equal(t, 0, fakes[1].switches)
-
-	require.NoError(t, wb.MaxCurrentMillis(current(3300, 3)))
+	assert.Equal(t, 3, fakes[1].switches)
 	assert.Equal(t, []bool{true, true, false}, states(fakes))
-	require.NoError(t, wb.MaxCurrentMillis(current(2999, 3)))
-	assert.Equal(t, []bool{true, false, false}, states(fakes))
 }
 
 func TestStagedHeaterFailures(t *testing.T) {
 	fakes := threeRelays()
-	wb := newTestHeater(t, 0, fakes...)
+	wb := newTestHeater(t, fakes...)
 	withPhases(t, wb, 3)
 	require.NoError(t, wb.Enable(true))
 
@@ -271,7 +256,7 @@ func TestStagedHeaterFailures(t *testing.T) {
 
 func TestStagedHeaterExternalState(t *testing.T) {
 	fakes := threeRelays()
-	wb := newTestHeater(t, 0, fakes...)
+	wb := newTestHeater(t, fakes...)
 	withPhases(t, wb, 3)
 
 	require.NoError(t, wb.MaxCurrentMillis(current(1500, 3)))
@@ -313,7 +298,7 @@ func TestStagedHeaterExternalState(t *testing.T) {
 
 func TestStagedHeaterStartup(t *testing.T) {
 	fakes := []*fakeRelay{{on: true}, {on: true}, {on: true}}
-	wb := newTestHeater(t, 300, fakes...)
+	wb := newTestHeater(t, fakes...)
 
 	// the constructor adopts the running heater: with the third relay unreadable,
 	// its power is estimated from the state read at construction
@@ -333,7 +318,7 @@ func TestStagedHeaterStartup(t *testing.T) {
 	require.NoError(t, wb.MaxCurrentMillis(current(minPower, 3)))
 	assert.Equal(t, []bool{true, false, false}, states(fakes))
 
-	_, err = NewStagedHeater(&embed{}, []api.Charger{&fakeRelay{failGet: true}}, 1500, 0)
+	_, err = NewStagedHeater(&embed{}, []api.Charger{&fakeRelay{failGet: true}}, 1500)
 	assert.Error(t, err, "no known state for unreachable relay")
 }
 
@@ -343,7 +328,7 @@ func TestStagedHeaterMeasurement(t *testing.T) {
 		{energy: 2},
 		{power: 1510, energy: 3.5, amps: 6.6},
 	}
-	wb := newTestHeater(t, 0, fakes...)
+	wb := newTestHeater(t, fakes...)
 
 	minP, maxP, err := wb.GetMinMaxPower()
 	require.NoError(t, err)
@@ -376,7 +361,7 @@ func TestStagedHeaterSwitchOnly(t *testing.T) {
 	fakes := threeRelays()
 	relays := []api.Charger{switchOnly{fakes[0]}, switchOnly{fakes[1]}, fakes[2]}
 
-	wb, err := NewStagedHeater(&embed{}, relays, 1500, 0)
+	wb, err := NewStagedHeater(&embed{}, relays, 1500)
 	require.NoError(t, err)
 
 	// measurements are only provided if all relays measure
@@ -420,7 +405,6 @@ func TestStagedHeaterFromConfig(t *testing.T) {
 	require.NoError(t, err)
 
 	wb := c.(*StagedHeater)
-	assert.Equal(t, 300.0, wb.hysteresis, "default hysteresis")
 
 	require.NoError(t, wb.MaxCurrentMillis(current(4500, 1)))
 	require.NoError(t, wb.Enable(true))

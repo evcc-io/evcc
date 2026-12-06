@@ -41,10 +41,9 @@ import (
 type StagedHeater struct {
 	*embed
 	implement.Caps
-	log        *util.Logger
-	relays     []api.Charger
-	stepPower  float64
-	hysteresis float64
+	log       *util.Logger
+	relays    []api.Charger
+	stepPower float64
 
 	mu      sync.Mutex
 	lp      loadpoint.API
@@ -66,13 +65,11 @@ func NewStagedHeaterFromConfig(ctx context.Context, other map[string]any) (api.C
 		embed                  `mapstructure:",squash"`
 		Stage1, Stage2, Stage3 *config.Typed
 		StepPower              float64
-		Hysteresis             float64
 	}{
 		embed: embed{
 			Icon_:     "waterheater",
 			Features_: []api.Feature{api.Heating, api.IntegratedDevice},
 		},
-		Hysteresis: 300,
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
@@ -106,30 +103,26 @@ func NewStagedHeaterFromConfig(ctx context.Context, other map[string]any) (api.C
 		relays = append(relays, relay)
 	}
 
-	return NewStagedHeater(&cc.embed, relays, cc.StepPower, cc.Hysteresis)
+	return NewStagedHeater(&cc.embed, relays, cc.StepPower)
 }
 
 // NewStagedHeater creates a staged heater from its stage relays. Power, energy and phase
 // currents are provided if all relays provide them.
-func NewStagedHeater(embed *embed, relays []api.Charger, stepPower, hysteresis float64) (*StagedHeater, error) {
+func NewStagedHeater(embed *embed, relays []api.Charger, stepPower float64) (*StagedHeater, error) {
 	if len(relays) < 1 || len(relays) > 3 {
 		return nil, fmt.Errorf("invalid number of stages: %d (1-3)", len(relays))
 	}
 	if stepPower < stagedHeaterMinStepPower {
 		return nil, fmt.Errorf("invalid step power: %g (min %dW)", stepPower, stagedHeaterMinStepPower)
 	}
-	if hysteresis < 0 || hysteresis >= stepPower {
-		return nil, fmt.Errorf("invalid hysteresis: %g", hysteresis)
-	}
 
 	wb := &StagedHeater{
-		embed:      embed,
-		Caps:       implement.New(),
-		log:        util.NewLogger("staged-heater"),
-		relays:     relays,
-		stepPower:  stepPower,
-		hysteresis: hysteresis,
-		on:         make([]bool, len(relays)),
+		embed:     embed,
+		Caps:      implement.New(),
+		log:       util.NewLogger("staged-heater"),
+		relays:    relays,
+		stepPower: stepPower,
+		on:        make([]bool, len(relays)),
 	}
 
 	// adopt a running heater
@@ -195,14 +188,10 @@ func (wb *StagedHeater) stages() int {
 	return lo.Count(wb.on, true)
 }
 
-func (wb *StagedHeater) stagesForPower(power float64, active int) int {
+func (wb *StagedHeater) stagesForPower(power float64) int {
 	const eps = 1e-9 // float conversion at exact stage boundaries
 
 	n := int(math.Floor(power/wb.stepPower + eps))
-	if active > 0 && n > active && n < len(wb.relays) {
-		n = max(active, int(math.Floor((power-wb.hysteresis)/wb.stepPower+eps)))
-	}
-
 	return min(max(n, 1), len(wb.relays))
 }
 
@@ -290,7 +279,7 @@ func (wb *StagedHeater) Enable(enable bool) error {
 	defer wb.mu.Unlock()
 
 	if enable {
-		return wb.setStages(wb.stagesForPower(wb.power(wb.current), 0))
+		return wb.setStages(wb.stagesForPower(wb.power(wb.current)))
 	}
 
 	// switch off every relay regardless of its last known state
@@ -335,8 +324,8 @@ func (wb *StagedHeater) MaxCurrentMillis(current float64) error {
 	defer wb.mu.Unlock()
 
 	// switch only while enabled, Enable applies the current later
-	if active := wb.stages(); active > 0 {
-		if err := wb.setStages(wb.stagesForPower(wb.power(current), active)); err != nil {
+	if wb.stages() > 0 {
+		if err := wb.setStages(wb.stagesForPower(wb.power(current))); err != nil {
 			return err
 		}
 	}
