@@ -1,5 +1,6 @@
 import { test, expect, devices, type Page, type Locator } from "@playwright/test";
 import { start, stop, baseUrl, restart, SERVER_TZ } from "./evcc";
+import { addDemoCharger, expectModalHidden, finishLoadpoint, newLoadpoint } from "./utils";
 
 test.use({ baseURL: baseUrl() });
 test.describe.configure({ mode: "parallel" });
@@ -760,5 +761,40 @@ test.describe("plan strategy", async () => {
     // Verify the selections work
     await expect(modal.getByLabel("Optimization")).toHaveValue("true");
     await expect(modal.getByLabel("Late Charging")).toHaveValue("3600");
+  });
+
+  test("ui loadpoint keeps late charging", async ({ page }) => {
+    const lp = page.getByTestId("loadpoint").last();
+    const planButton = lp.getByTestId("charging-plan").getByRole("button", { name: "none" });
+    const modal = page.getByTestId("charging-plan-modal");
+    const lpModal = page.getByTestId("loadpoint-modal");
+
+    await page.goto("/#/config");
+    await newLoadpoint(page, "Garage");
+    await addDemoCharger(page);
+    await finishLoadpoint(page);
+    await restart(CONFIG);
+
+    // guest vehicle: energy plan, strategy is stored with the loadpoint
+    await page.goto("/");
+    await planButton.click();
+    await modal.getByRole("button", { name: "Strategy" }).click();
+    await modal.getByLabel("Late Charging").selectOption("1 hour");
+    await modal.getByRole("button", { name: "Strategy" }).click();
+    await expect(modal.getByText("1 hour before")).toBeVisible();
+    await modal.getByRole("button", { name: "Close", exact: true }).click();
+    await expectModalHidden(modal);
+
+    // save loadpoint config and restart
+    await page.goto("/#/config");
+    await lp.getByRole("button", { name: "edit" }).click();
+    await expect(lpModal.getByLabel("Title")).toHaveValue("Garage");
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+    await restart(CONFIG);
+
+    await page.goto("/");
+    await planButton.click();
+    await expect(modal.getByText("1 hour before")).toBeVisible();
   });
 });
