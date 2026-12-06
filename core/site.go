@@ -1400,7 +1400,7 @@ func (site *Site) update(lp updater) {
 
 	// the battery has priority: the circuit does not reserve its grant, so a loadpoint updated
 	// in the cycle grid charging starts would be offered the same headroom
-	if started := site.updateBatteryMode(batteryGridChargeActive, batteryGridDischargeActive, rate); started && lp != nil && lp.GetCircuit() != nil {
+	if site.updateBatteryMode(batteryGridChargeActive, batteryGridDischargeActive, rate) && lp != nil && lp.GetCircuit() != nil {
 		lp = nil
 	}
 

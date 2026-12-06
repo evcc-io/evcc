@@ -693,8 +693,8 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 				}
 				return min(new, max(0, tc.maxCurrent-tc.current))
 			}).AnyTimes()
-			if power := tc.chargeLimit; power > 0 {
-				circuit.EXPECT().ValidatePower(0.0, power).Return(tc.validated).AnyTimes()
+			if tc.chargeLimit > 0 {
+				circuit.EXPECT().ValidatePower(0.0, tc.chargeLimit).Return(tc.validated).AnyTimes()
 			}
 
 			site := &Site{

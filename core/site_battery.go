@@ -236,7 +236,7 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 		return true
 	}
 
-	// shortcut: assumes three-phase battery charging like the optimizer's import limit, upgrade when battery phases are known
+	// assumes three-phase charging, battery phases are unknown
 	chargeCurrent := grid.PowerToCurrent(chargePower, 3)
 	if available := site.circuit.ValidateCurrent(0, chargeCurrent); available < chargeCurrent {
 		site.log.DEBUG.Printf("battery mode: circuit headroom %.3gA < %.3gA, don't start charging", available, chargeCurrent)
