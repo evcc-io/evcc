@@ -2,7 +2,6 @@ package loadpoint
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -40,7 +39,7 @@ type DynamicConfig struct {
 	LimitSoc                 int       `json:"limitSoc"`
 	MinSoc                   int       `json:"minSoc"`
 
-	PlanStrategy api.PlanStrategy `json:"planStrategy" mapstructure:"-"` // decoded as JSON, see SplitConfig
+	PlanStrategy api.PlanStrategy `json:"planStrategy"`
 
 	Thresholds ThresholdsConfig `json:"thresholds"`
 	Soc        SocConfig        `json:"soc"`
@@ -64,18 +63,6 @@ func SplitConfig(payload map[string]any) (DynamicConfig, map[string]any, error) 
 
 	if err := util.DecodeOther(payload, &cc); err != nil {
 		return DynamicConfig{}, nil, err
-	}
-
-	// mapstructure skips the strategy's JSON format and would read its seconds as nanoseconds
-	if v, ok := cc.Other["planStrategy"]; ok {
-		b, err := json.Marshal(v)
-		if err == nil {
-			err = json.Unmarshal(b, &cc.PlanStrategy)
-		}
-		if err != nil {
-			return DynamicConfig{}, nil, err
-		}
-		delete(cc.Other, "planStrategy")
 	}
 
 	// TODO: proper handling of id/name
