@@ -146,9 +146,9 @@ func NewPCElectricModbus(ctx context.Context, settings modbus.TcpSettings) (api.
 	return wb, nil
 }
 
-// hasMeter detects a meter by any phase voltage or a meter reading, voltages may be measured behind the contactor
+// hasMeter detects a meter by its energy reading
 func (wb *PCElectricModbus) hasMeter() (bool, error) {
-	u1, u2, u3, err := wb.voltages()
+	energy, err := wb.totalEnergy()
 	if modbus.IsException(err) {
 		// firmware before 0.25 lacks the meter registers
 		return false, nil
@@ -157,12 +157,7 @@ func (wb *PCElectricModbus) hasMeter() (bool, error) {
 		return false, err
 	}
 
-	energy, err := wb.totalEnergy()
-	if err != nil {
-		return false, err
-	}
-
-	return u1+u2+u3 > 0 || energy > 0, nil
+	return energy > 0, nil
 }
 
 // pceEncode combines current and phases into the charging current setpoint
