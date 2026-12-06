@@ -129,6 +129,14 @@ test.describe("section indicators", async () => {
     await expect(nav.getByRole("button", { name: "Grid" })).toContainText("1");
   });
 
+  test("warning without time zone", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+
+    const warning = page.getByRole("button", { name: "General" }).getByTestId("section-warning");
+    await expect(warning).toBeVisible();
+  });
+
   test("error indicator on fatal device error", async ({ page }) => {
     await start("config-invalid-references-vehicle.evcc.yaml");
     await page.goto("/#/config#loadpoints");

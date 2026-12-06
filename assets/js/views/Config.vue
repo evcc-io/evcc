@@ -707,6 +707,7 @@ import MqttModal from "../components/Config/MqttModal.vue";
 import RemoteAccessIcon from "../components/MaterialIcon/RemoteAccess.vue";
 import RemoteModal from "../components/Config/Remote/RemoteModal.vue";
 import { isRemoteClientActive } from "@/utils/remote";
+import { timeZoneMissing } from "@/utils/time";
 import NetworkModal from "../components/Config/NetworkModal.vue";
 import NotificationIcon from "../components/MaterialIcon/Notification.vue";
 import OptimizerIcon from "../components/MaterialIcon/Optimizer.vue";
@@ -979,7 +980,7 @@ export default defineComponent({
 					icon: "shopicon-regular-settings",
 					subline: this.siteTitle || undefined,
 					error: this.hasClassError("sponsorship"),
-					warning: !!this.sponsor?.status?.expiresSoon,
+					warning: this.sponsorExpires || this.timezoneMissing,
 				},
 				{
 					slug: "loadpoints",
@@ -1116,6 +1117,9 @@ export default defineComponent({
 		},
 		timezoneConfigured() {
 			return store.state?.timezoneConfigured;
+		},
+		timezoneMissing() {
+			return timeZoneMissing(this.timezoneConfigured, this.timezone);
 		},
 		gridConnection() {
 			return store.state?.gridConnection;
@@ -1337,6 +1341,9 @@ export default defineComponent({
 		},
 		isSponsor(): boolean {
 			return !!this.sponsor?.status?.name;
+		},
+		sponsorExpires(): boolean {
+			return !!this.sponsor?.status?.expiresSoon;
 		},
 		ocpp() {
 			return store.state?.ocpp;
