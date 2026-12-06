@@ -537,11 +537,30 @@ func TestRunAborts(t *testing.T) {
 	}
 }
 
-// TestEnergyGuardOffline covers LPC-901: an Energy Guard that does not connect in time
-// leaves the CS operational, a cancelled start does not.
-func TestEnergyGuardOffline(t *testing.T) {
-	assert.True(t, energyGuardOffline(api.ErrTimeout))
-	assert.True(t, energyGuardOffline(fmt.Errorf("wait: %w", api.ErrTimeout)))
-	assert.False(t, energyGuardOffline(context.Canceled))
-	assert.False(t, energyGuardOffline(nil))
+// TestStartWithoutEnergyGuard verifies that only a timeout with a failsafe consumption limit
+// on a running context lets the HEMS start without the Energy Guard
+func TestStartWithoutEnergyGuard(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	tests := []struct {
+		name     string
+		ctx      context.Context
+		failsafe float64
+		err      error
+		expected bool
+	}{
+		{"timeout", context.Background(), testFailsafeConsumption, api.ErrTimeout, true},
+		{"wrapped timeout", context.Background(), testFailsafeConsumption, fmt.Errorf("wait: %w", api.ErrTimeout), true},
+		{"cancelled", cancelled, testFailsafeConsumption, context.Canceled, false},
+		{"timeout on cancelled context", cancelled, testFailsafeConsumption, api.ErrTimeout, false},
+		{"timeout without failsafe limit", context.Background(), 0, api.ErrTimeout, false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &EEBus{failsafeConsumptionLimit: tc.failsafe}
+			assert.Equal(t, tc.expected, c.startWithoutEnergyGuard(tc.ctx, tc.err))
+		})
+	}
 }

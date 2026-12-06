@@ -151,12 +151,12 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 	}
 
 	if err := c.Wait(ctx); err != nil {
-		if !energyGuardOffline(err) {
+		if !c.startWithoutEnergyGuard(ctx, err) {
 			inst.ReleaseDevice(ski, c)
 			return nil, err
 		}
 
-		// LPC-901: init applies the failsafe limits without the Energy Guard, failing would stop the site
+		// failing here would stop the site, init applies the failsafe limits until the Energy Guard connects
 		c.log.WARN.Println("energy guard not connected- starting with failsafe limits")
 	}
 
@@ -197,10 +197,10 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 	return c, nil
 }
 
-// energyGuardOffline reports whether the Energy Guard did not connect in time, which
-// leaves the CS operational in "init" instead of failing the HEMS
-func energyGuardOffline(err error) bool {
-	return errors.Is(err, api.ErrTimeout)
+// startWithoutEnergyGuard reports whether the HEMS can start in "init" after the Energy Guard
+// did not connect in time, which requires a failsafe consumption limit and a running context
+func (c *EEBus) startWithoutEnergyGuard(ctx context.Context, err error) bool {
+	return errors.Is(err, api.ErrTimeout) && ctx.Err() == nil && c.failsafeConsumptionLimit > 0
 }
 
 func (c *EEBus) SetUpdated(f func()) {
