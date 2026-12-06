@@ -1,0 +1,78 @@
+template: heliotherm
+products:
+  - brand: Heliotherm
+    description:
+      generic: Remote Control Gateway
+group: heating
+protocols: [modbus]
+capabilities: ["meter", "dim"]
+requirements:
+  description:
+    de: |
+      Die Wärmepumpe muss über ein RCG2 oder RCG-X mit Modbus TCP erreichbar sein.
+      Sehr wichtig ist, dass die Ansteuerung der Energiequellenpumpe sowie der Heizkreispumpe über den
+      Webregler erfolgen, damit ein Durchfluss auf beiden Seiten immer gewährleistet ist.
+
+      Im Webregler:
+      - Unter Einstellungen / Service → Modbus TCP einschalten
+      - Unter Einstallungen / Service / WNA Einstellung → FU Extern einschalten.
+      - Unter Einstellungen / Benutzer → Photovoltaik Modbus Slave einschalten
+      - Heizkurve / Heizung (und falls vorhanden Mischer): Offset passend wählen (z.B. Heizung + 3, Mischer +1)
+      evcc liest die elektrische Aufnahmeleistung über die Eingangsregister 70 und 71 und schreibt den Leistungssollwert in Watt über Register 125. Der RCG erzeugt daraus selbst die PV-Anforderung; 
+
+      evcc sendet den Sollwert standardmäßig alle 30 Sekunden erneut, damit der RCG nicht wegen eines Kommunikations-Timeouts aussteigt. Der Watchdog-Timeout lässt sich konfigurieren.
+
+      Der RCG wendet seine Leistungsschwelle, Hysterese, Mindestlaufzeit und Ausschaltverzögerung auch auf die externe Leistungsvorgabe an. Die im RCG hinterlegten Werte sind Empfehlungen. Bei der benutzerdefinierten Variante von „Wärmepumpe Leistung“ lassen sich die Parameter anpassen. Eine Leistungsvorgabe von 0 nimmt die Anforderung zurück; der RCG schaltet die Wärmepumpe unter Beachtung der Mindestlaufzeit von 900 Sekunden normal aus.
+
+      Bei einer Schwelle von beispielsweise 1000 W kann es erforderlich sein, die PI-Regelung anzupassen, damit die Leistung der Vorgabe folgt. 
+    en: |
+      The heat pump must be reachable via Modbus TCP through an RCG2 or RCG-X gateway.
+      It is essential that the web controller operates both the source pump and the heating circuit pump
+      to ensure flow on both sides at all times.
+
+      In the web controller:
+      - Enable Modbus TCP under Settings / Service → Modbus TCP.
+      - Configure the basic settings under Settings / User → Photovoltaic, especially Heat pump power.
+      - Enable External via Main menu → WNA.
+      - Domestic hot water: set WW Max to 53.
+      - Heating circuit and mixers 1 and 2: set PV/SG overheat to 3.
+
+      evcc reads the electrical power consumption from input registers 70 and 71 and writes the power setpoint in watts to register 125. The RCG uses this setpoint to generate the PV request itself.
+
+      evcc re-sends the setpoint every 30 seconds by default to prevent the RCG communication timeout. The watchdog timeout can be configured.
+
+      The RCG also applies its power threshold, hysteresis, minimum runtime, and switch-off delay to the external power setpoint. The values configured in the RCG are recommendations. These parameters can be adjusted when using the custom "Heat pump power" variant. A power setpoint of 0 withdraws the request; the RCG switches off the heat pump normally while observing the 900-second minimum runtime.
+
+params:
+  - name: host
+  - name: port
+    default: 502
+  - name: id
+    default: 1
+  - name: watchdog
+    default: 60s
+    description:
+      de: Timeout für Wiederholung nach halber Zeit
+      en: Resend timeout (re-sent after half the timeout)
+render: |
+  type: heatpump
+  power:
+    source: modbus
+    uri: {{ joinHostPort .host .port }}
+    id: {{ .id }}
+    register:
+      address: 70 # power consumption in W, registers 70-71
+      type: input
+      encoding: uint32
+  setmaxpower:
+    source: watchdog
+    timeout: {{ .watchdog }}
+    initial: 0
+    set:
+      source: modbus
+      uri: {{ joinHostPort .host .port }}
+      id: {{ .id }}
+      register:
+        address: 125 # power setpoint in W
+        type: writesingle
+        encoding: int16
