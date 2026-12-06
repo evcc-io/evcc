@@ -38,6 +38,22 @@
 			/>
 		</div>
 
+		<div v-if="hasPrice || hasCo2" class="values mt-3 pt-3 border-top">
+			<LabelAndValue
+				v-if="hasPrice"
+				:label="$t('battery.card.price')"
+				:value="priceValue"
+				align="start"
+			/>
+			<LabelAndValue
+				v-if="hasCo2"
+				:class="hasPrice ? 'text-center' : 'text-start'"
+				:label="$t('battery.card.co2')"
+				:value="co2Value"
+				:align="hasPrice ? 'center' : 'start'"
+			/>
+		</div>
+
 		<OptimizerInfo
 			v-if="suggestion || forecast?.highest || forecast?.lowest"
 			class="mt-3 pt-3 border-top"
@@ -56,7 +72,7 @@ import Card from "../Helper/Card.vue";
 import LabelAndValue from "../Helper/LabelAndValue.vue";
 import SocGauge from "./SocGauge.vue";
 import OptimizerInfo from "./OptimizerInfo.vue";
-import { BATTERY_MODE, type BatteryForecast, type BatterySuggestion } from "@/types/evcc";
+import { BATTERY_MODE, CURRENCY, type BatteryForecast, type BatterySuggestion } from "@/types/evcc";
 
 export default defineComponent({
 	name: "BatteryStatusCard",
@@ -74,6 +90,9 @@ export default defineComponent({
 		batteryMode: String as PropType<BATTERY_MODE>,
 		suggestion: { type: Object as PropType<BatterySuggestion | null>, default: null },
 		forecast: { type: Object as PropType<BatteryForecast | null>, default: null },
+		price: Number, // per kWh of the stored energy
+		co2: Number, // g/kWh of the stored energy
+		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
 	},
 	computed: {
 		hasCapacity(): boolean {
@@ -96,6 +115,18 @@ export default defineComponent({
 			return this.$t("battery.card.ofTotal", {
 				total: this.fmtWh(this.capacity * 1e3, POWER_UNIT.KW, true, 1),
 			});
+		},
+		hasPrice(): boolean {
+			return typeof this.price === "number";
+		},
+		hasCo2(): boolean {
+			return typeof this.co2 === "number";
+		},
+		priceValue(): string {
+			return this.fmtPricePerKWh(this.price ?? 0, this.currency);
+		},
+		co2Value(): string {
+			return this.fmtCo2Medium(this.co2 ?? 0);
 		},
 		powerValue(): string {
 			return this.fmtW(Math.abs(this.power), POWER_UNIT.AUTO);

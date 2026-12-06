@@ -8,6 +8,7 @@
 						class="mb-4 box-pull-out"
 						:battery="state.battery"
 						:battery-mode="state.batteryMode"
+						:currency="state.currency"
 					/>
 
 					<BatteryHistoryCard

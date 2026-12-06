@@ -1,6 +1,6 @@
 <template>
 	<div v-if="showSplit" class="cards cards--split gap-4">
-		<BatteryStatusCard v-bind="cards[0]" :battery-mode="batteryMode" />
+		<BatteryStatusCard v-bind="cards[0]" :battery-mode="batteryMode" :currency="currency" />
 		<Card data-testid="battery-optimizer-card">
 			<OptimizerInfo :suggestion="singleSuggestion" :forecast="batteryForecast" />
 		</Card>
@@ -11,6 +11,7 @@
 			:key="index"
 			v-bind="card"
 			:battery-mode="batteryMode"
+			:currency="currency"
 		/>
 	</div>
 </template>
@@ -24,6 +25,7 @@ import type {
 	BatteryForecast,
 	BatteryMeter,
 	BatterySuggestion,
+	CURRENCY,
 } from "@/types/evcc";
 import Card from "../Helper/Card.vue";
 import BatteryStatusCard from "./BatteryStatusCard.vue";
@@ -38,6 +40,7 @@ export default defineComponent({
 	props: {
 		battery: { type: Object as PropType<Battery> },
 		batteryMode: String as PropType<BATTERY_MODE>,
+		currency: String as PropType<CURRENCY>,
 	},
 	computed: {
 		devices(): BatteryMeter[] {
@@ -66,6 +69,9 @@ export default defineComponent({
 				// single battery shows the suggestion on the dedicated optimizer card
 				suggestion: multiple ? this.deviceSuggestion(d) : null,
 				forecast: null, // aggregate forecast lives on the combined / dedicated card
+				// site-wide values, a single battery is the site
+				price: multiple ? undefined : this.battery?.price,
+				co2: multiple ? undefined : this.battery?.co2,
 			}));
 			// combined uses the site aggregate soc/power, not per-device sums; the site-wide
 			// battery mode always applies here regardless of per-device controllability
@@ -79,6 +85,8 @@ export default defineComponent({
 					controllable: true,
 					suggestion: null, // no aggregate; device cards show their own
 					forecast: this.batteryForecast,
+					price: this.battery?.price,
+					co2: this.battery?.co2,
 				});
 			}
 			return list;

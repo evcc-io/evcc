@@ -35,6 +35,7 @@
     "card": {
       "capacityMissing": "Kapazität fehlt.",
       "charging": "lädt",
+      "co2": "CO₂",
       "configure": "Jetzt einrichten",
       "discharging": "entlädt",
       "energy": "Energie",
@@ -44,6 +45,7 @@
       "holdDischarge": "Entladesperre",
       "ofTotal": "von {total}",
       "power": "Leistung",
+      "price": "Preis",
       "soc": "Ladestand"
     },
     "combined": "Gesamt",

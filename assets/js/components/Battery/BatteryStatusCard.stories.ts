@@ -168,3 +168,15 @@ export const CurrentVsSuggested = () => ({
   </div>`,
 });
 CurrentVsSuggested.parameters = { layout: "padded" };
+
+// price and co2 of the stored energy, shown on the card that represents the site
+export const WithStoredEnergy = Narrow.bind({});
+WithStoredEnergy.args = { ...base, soc: 56, power: 1400, price: 0.213, co2: 380 };
+
+// battery without a CO₂ tariff, only the price is shown
+export const WithStoredPriceOnly = Narrow.bind({});
+WithStoredPriceOnly.args = { ...base, soc: 56, power: 1400, price: 0.213 };
+
+// battery without a price, only CO₂ is shown
+export const WithStoredCo2Only = Narrow.bind({});
+WithStoredCo2Only.args = { ...base, soc: 56, power: 1400, co2: 380 };

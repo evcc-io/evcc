@@ -35,6 +35,7 @@
     "card": {
       "capacityMissing": "Capacity missing.",
       "charging": "charging",
+      "co2": "CO₂",
       "configure": "Configure now",
       "discharging": "discharging",
       "energy": "Energy",
@@ -44,6 +45,7 @@
       "holdDischarge": "discharge locked",
       "ofTotal": "of {total}",
       "power": "Power",
+      "price": "Price",
       "soc": "Charge"
     },
     "combined": "Combined",

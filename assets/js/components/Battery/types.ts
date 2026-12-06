@@ -26,6 +26,8 @@ export interface BatteryStatusCardModel {
   controllable: boolean;
   suggestion: BatterySuggestion | null;
   forecast: BatteryForecast | null;
+  price?: number; // per kWh of the stored energy, site-wide
+  co2?: number; // g/kWh of the stored energy, site-wide
 }
 
 export interface BatteryHistorySlot {
