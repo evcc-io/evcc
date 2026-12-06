@@ -162,7 +162,6 @@ func (cs *CSMS) RegisterChargingStation(id string, newfun func() *Station, init 
 	}
 
 	return cp, nil
-
 }
 
 // NewChargingStation implements ocpp2.ChargingStationConnectionHandler
