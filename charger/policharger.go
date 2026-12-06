@@ -100,7 +100,7 @@ func NewPolicharger(ctx context.Context, settings modbus.Settings) (api.Charger,
 	if v, err := wb.get(polRegLockType); err != nil {
 		return nil, fmt.Errorf("lock type: %w", err)
 	} else if v != polLockTypeNormallyLocked {
-		return nil, errors.New("lock type must be set to normally locked in the charger menu")
+		return nil, errors.New(`lock type ("Tipo de bloqueo") must be set to "1 Bloqueado" in the charger menu`)
 	}
 
 	if wb.setpoint, err = wb.get(polRegSetpoint); err != nil {
@@ -241,14 +241,14 @@ func (wb *Policharger) Diagnose() {
 		name string
 	}{
 		{polRegModel, "Model"},
-		{polRegConnector, "Connector"},
+		{polRegConnector, "Connector type"},
 		{polRegLockType, "Lock type"},
 		{polRegConnected, "Connected"},
 		{polRegCharging, "Charging"},
-		{polRegReference, "Reference current"},
-		{polRegManualLimit, "Manual current limit"},
+		{polRegReference, "Offered current"},
+		{polRegManualLimit, "Manual charging current limit"},
 		{polRegSetpoint, "Current setpoint"},
-		{polRegConnectedPin, "Connected (pin 1)"},
+		{polRegConnectedPin, "Connected pin 1"},
 		{polRegChargeLock, "Charge lock 1"},
 	} {
 		if v, err := wb.get(reg.addr); err == nil {
@@ -257,6 +257,6 @@ func (wb *Policharger) Diagnose() {
 	}
 
 	if b, err := wb.conn.ReadHoldingRegisters(polRegSoftware, 2); err == nil {
-		fmt.Printf("\t%d Software:\t%d.%02d\n", polRegSoftware, binary.BigEndian.Uint16(b), binary.BigEndian.Uint16(b[2:]))
+		fmt.Printf("\t%d Software version:\t%d.%02d\n", polRegSoftware, binary.BigEndian.Uint16(b), binary.BigEndian.Uint16(b[2:]))
 	}
 }
