@@ -32,8 +32,8 @@ params:
       en: Guaranteed minimum power (Pmin)
       de: Garantierte Mindestleistung (Pmin)
     help:
-      en: Power limit applied to the root circuit while W4 is active. Required if W4 is used, at least 4200 W, the minimum power according to BNetzA BK6-22-300.
-      de: Leistungsbegrenzung des Hauptstromkreises, solange W4 aktiv ist. Erforderlich, wenn W4 genutzt wird, mindestens 4200 W, die Mindestleistung nach BNetzA BK6-22-300.
+      en: Power limit applied to the root circuit while W4 is active. Required if W4 is used. The minimum power for all controllable loads according to BK6-22-300, calculated with the simultaneity factor (GZF).
+      de: Leistungsbegrenzung des Hauptstromkreises, solange W4 aktiv ist. Erforderlich, wenn W4 genutzt wird. Die per GZF berechnete Mindestleistung nach BK6-22-300 für alle steuerbaren Verbrauchseinrichtungen.
   - name: w3
     type: bool
     default: false
@@ -119,9 +119,6 @@ render: |
     jq: {{ .jq }}
   {{- end }}
   {{- $export := or .w3 .s1 .s2 }}
-  {{- if and .w4 (lt (float64 .maxconsumptionpower) 4200.0) }}
-  {{- fail "maxconsumptionpower (Pmin) of at least 4200 W is required for W4" }}
-  {{- end }}
   {{- if and $export (le (float64 .productionnominalmax) 0.0) }}
   {{- fail "productionnominalmax is required for W3, S1 or S2" }}
   {{- end }}
