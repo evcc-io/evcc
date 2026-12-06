@@ -80,5 +80,5 @@ func TestBackupRunRequiresRestartAfterChange(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, entries, "no backup to the previous folder")
 
-	assert.Equal(t, saved, BackupConfig(), "published config is the saved one")
+	assert.Equal(t, saved.WithDefaults(), BackupConfig(), "published config is the saved one with defaults")
 }

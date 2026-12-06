@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -613,17 +614,31 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 			return
 		}
 
-		restoreFromBackupFile(w, r, tmpName, shutdown)
+		f, err := os.Open(tmpName)
+		if err != nil {
+			http.Error(w, "Upload failed", http.StatusInternalServerError)
+			return
+		}
+		defer f.Close()
+
+		restoreFromBackupFile(w, r, f, shutdown)
 	}
 }
 
-// restoreFromBackupFile replaces the database with the backup file src and shuts down.
+// restoreFromBackupFile replaces the database with the backup read from src and shuts down.
 // Plain and compressed backups are accepted.
-func restoreFromBackupFile(w http.ResponseWriter, r *http.Request, src string, shutdown func()) {
-	// unpack compressed backups, reject anything that is not a database
-	dbName := src + ".decoded"
-	defer os.Remove(dbName)
+func restoreFromBackupFile(w http.ResponseWriter, r *http.Request, src io.Reader, shutdown func()) {
+	// unpack into a private temp directory, never next to the backup, which may be read-only
+	dir, err := os.MkdirTemp("", "evcc-restore-*")
+	if err != nil {
+		http.Error(w, "Failed to create temp file", http.StatusInternalServerError)
+		return
+	}
+	defer os.RemoveAll(dir)
 
+	dbName := filepath.Join(dir, "evcc.db")
+
+	// unpack compressed backups, reject anything that is not a database
 	if err := backup.Decode(src, dbName); err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, backup.ErrInvalidBackup) {

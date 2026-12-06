@@ -5,15 +5,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // tmpPrefix marks incomplete files. Files are renamed to their final name once complete,
 // so an interrupted write never looks like a valid backup.
 const tmpPrefix = ".evcc-upload-"
 
-// checkFile is written and removed to verify that the folder is writable
-const checkFile = ".evcc-write-test"
+// checkPrefix marks the probe file written and removed to verify that the folder is writable
+const checkPrefix = ".evcc-write-test-"
 
 // folder stores backups in a local directory, e.g. a USB stick or a network share mounted by the OS
 type folder string
@@ -81,10 +80,28 @@ func Check(path string) error {
 		return err
 	}
 
-	dir := folder(path)
-	if err := dir.put(checkFile, strings.NewReader("evcc")); err != nil {
+	if err := os.MkdirAll(path, 0o755); err != nil {
 		return err
 	}
 
-	return dir.delete(checkFile)
+	// a unique probe never touches an existing file
+	f, err := os.CreateTemp(path, checkPrefix+"*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+
+	if _, err := f.WriteString("evcc"); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+
+	return os.Remove(f.Name())
 }

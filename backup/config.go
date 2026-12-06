@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"time"
+
+	"github.com/evcc-io/evcc/util"
 )
 
 // Schedule frequencies
@@ -28,8 +30,8 @@ func (c Config) Configured() bool {
 	return c.Path != ""
 }
 
-// withDefaults returns the config with defaults applied
-func (c Config) withDefaults() Config {
+// WithDefaults returns the config with defaults applied, i.e. the configuration the service runs with
+func (c Config) WithDefaults() Config {
 	if c.Schedule == "" {
 		c.Schedule = Daily
 	}
@@ -44,10 +46,10 @@ func (c Config) withDefaults() Config {
 
 // Validate checks the configuration for consistency
 func (c Config) Validate() error {
-	c = c.withDefaults()
+	c = c.WithDefaults()
 
-	if _, _, err := c.timeOfDay(); err != nil {
-		return err
+	if _, err := time.Parse("15:04", c.Time); err != nil {
+		return fmt.Errorf("invalid time %q, expected HH:MM", c.Time)
 	}
 
 	switch c.Schedule {
@@ -75,38 +77,43 @@ func validatePath(path string) error {
 	return nil
 }
 
-func (c Config) timeOfDay() (int, int, error) {
-	t, err := time.Parse("15:04", c.Time)
-	if err != nil {
-		return 0, 0, fmt.Errorf("invalid time %q, expected HH:MM", c.Time)
+// weekdays returns the weekdays with a scheduled backup
+func (c Config) weekdays() []int {
+	if c.Schedule == Weekly {
+		return []int{int(c.Weekday)}
 	}
-	return t.Hour(), t.Minute(), nil
+	return []int{0, 1, 2, 3, 4, 5, 6}
 }
 
-// period is the nominal interval between two backups
-func (c Config) period() time.Duration {
-	if c.Schedule == Weekly {
-		return 7 * 24 * time.Hour
+// occurrences returns the scheduled backup times from the first one at or after from,
+// within the given number of days. Daylight saving is handled by util.NextOccurrences.
+func (c Config) occurrences(from time.Time, days int) []time.Time {
+	res, err := util.NextOccurrences(from, c.weekdays(), c.Time, days)
+	if err != nil {
+		return nil
 	}
-	return 24 * time.Hour
+	return res
 }
 
 // Next returns the next scheduled backup time strictly after now
 func (c Config) Next(now time.Time) time.Time {
-	hour, minute, _ := c.timeOfDay()
-
-	next := time.Date(now.Year(), now.Month(), now.Day(), hour, minute, 0, 0, now.Location())
-
-	if c.Schedule == Weekly {
-		next = next.AddDate(0, 0, (int(c.Weekday)-int(next.Weekday())+7)%7)
-		if !next.After(now) {
-			next = next.AddDate(0, 0, 7)
+	for _, ts := range c.occurrences(now, 8) {
+		if ts.After(now) {
+			return ts
 		}
-		return next
 	}
+	return time.Time{}
+}
 
-	if !next.After(now) {
-		next = next.AddDate(0, 0, 1)
+// Prev returns the latest scheduled backup time at or before now
+func (c Config) Prev(now time.Time) time.Time {
+	var prev time.Time
+	// search from more than a week back, the first match is at most one period before now
+	for _, ts := range c.occurrences(now.AddDate(0, 0, -8), 9) {
+		if ts.After(now) {
+			break
+		}
+		prev = ts
 	}
-	return next
+	return prev
 }

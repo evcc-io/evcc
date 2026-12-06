@@ -21,6 +21,10 @@ var (
 
 	backupMu   sync.Mutex
 	backupConf backup.Config // effective configuration
+
+	// backupSaveMu serializes configuration changes, so that the stored setting,
+	// the effective configuration and the published state always agree
+	backupSaveMu sync.Mutex
 )
 
 // SetBackupService registers the running automatic backup service
@@ -28,8 +32,12 @@ func SetBackupService(s *backup.Service) {
 	backupService.Store(s)
 }
 
-// SetBackupConfig registers the effective backup configuration
+// SetBackupConfig registers the effective backup configuration with defaults applied
 func SetBackupConfig(conf backup.Config) {
+	if conf.Configured() {
+		conf = conf.WithDefaults()
+	}
+
 	backupMu.Lock()
 	defer backupMu.Unlock()
 	backupConf = conf
@@ -87,6 +95,9 @@ func updateBackupHandler(pub publisher) http.HandlerFunc {
 			return
 		}
 
+		backupSaveMu.Lock()
+		defer backupSaveMu.Unlock()
+
 		if err := settings.SetJson(keys.Backup, conf); err != nil {
 			backupError(w, http.StatusInternalServerError, err)
 			return
@@ -94,7 +105,7 @@ func updateBackupHandler(pub publisher) http.HandlerFunc {
 		SetBackupConfig(conf)
 		setConfigDirty()
 
-		pub(keys.Backup, globalconfig.ConfigStatus{Config: conf, Status: backupStatus()})
+		pub(keys.Backup, globalconfig.ConfigStatus{Config: BackupConfig(), Status: backupStatus()})
 
 		jsonWrite(w, true)
 	}
@@ -103,6 +114,9 @@ func updateBackupHandler(pub publisher) http.HandlerFunc {
 // deleteBackupHandler disables automatic backups after restart
 func deleteBackupHandler(pub publisher) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		backupSaveMu.Lock()
+		defer backupSaveMu.Unlock()
+
 		settings.SetString(keys.Backup, "")
 		SetBackupConfig(backup.Config{})
 		setConfigDirty()
@@ -218,7 +232,8 @@ func restoreBackupFolder(shutdown func()) http.HandlerFunc {
 			return
 		}
 
-		src, err := backup.Lookup(conf.Path, req.File)
+		// opened right away, so that pruning cannot remove it before the restore
+		src, err := backup.Open(conf.Path, req.File)
 		if err != nil {
 			status := http.StatusInternalServerError
 			if errors.Is(err, backup.ErrNotFound) {
@@ -227,6 +242,7 @@ func restoreBackupFolder(shutdown func()) http.HandlerFunc {
 			backupError(w, status, err)
 			return
 		}
+		defer src.Close()
 
 		restoreFromBackupFile(w, r, src, shutdown)
 	}

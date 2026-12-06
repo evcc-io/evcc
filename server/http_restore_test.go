@@ -89,3 +89,29 @@ func TestRestoreFolderRejectsBadInput(t *testing.T) {
 		})
 	}
 }
+
+func TestRestoreFolderReadOnly(t *testing.T) {
+	dir := t.TempDir()
+	name := "evcc-backup-2026-11-22--03-00-00.db.gz"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("corrupt"), 0o600))
+
+	// e.g. a network share mounted read-only
+	require.NoError(t, os.Chmod(dir, 0o555))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+	SetBackupConfig(backup.Config{Path: dir})
+	t.Cleanup(func() { SetBackupConfig(backup.Config{}) })
+
+	rec := restoreFolderRequest(t, `{"file":"`+name+`"}`)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, "decoded outside the folder")
+
+	var res struct {
+		Error string `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
+	assert.Equal(t, backup.ErrInvalidBackup.Error(), res.Error)
+
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "nothing written to the folder")
+}

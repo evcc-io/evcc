@@ -138,7 +138,14 @@ test.describe("automatic backup", async () => {
     const restoreModal = page.getByTestId("backup-restore-modal");
     await expectModalVisible(restoreModal);
     await restoreModal.getByLabel("From the automatic backup folder").check();
-    await expect(restoreModal.getByTestId("restore-folder-file").locator("option")).toHaveCount(1);
+    const option = restoreModal.getByTestId("restore-folder-file").locator("option");
+    await expect(option).toHaveCount(1);
+
+    // shown in the instance time zone (file name), not in the browser time zone
+    const [, hh, mm] = files[0]!.match(/--(\d{2})-(\d{2})-\d{2}\.db\.gz$/)!;
+    const hour = Number(hh);
+    const h12 = `${hour % 12 || 12}:${mm}\\s?${hour < 12 ? "AM" : "PM"}`;
+    await expect(option).toHaveText(new RegExp(`(\\b${hh}:${mm}\\b|${h12})`));
     await page.keyboard.press("Escape");
     await expectModalHidden(restoreModal);
 

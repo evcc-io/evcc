@@ -27,7 +27,10 @@ func TestCodec(t *testing.T) {
 	assert.True(t, bytes.HasPrefix(encoded, magicGzip))
 	assert.Less(t, len(encoded), len(sqliteContent), "compressed")
 
-	require.NoError(t, Decode(enc, dst))
+	in, err := os.Open(enc)
+	require.NoError(t, err)
+	defer in.Close()
+	require.NoError(t, Decode(in, dst))
 	decoded, err := os.ReadFile(dst)
 	require.NoError(t, err)
 	assert.Equal(t, sqliteContent, decoded)
@@ -60,6 +63,31 @@ func TestDecodeInvalid(t *testing.T) {
 		_, err := decodeBytes(content)
 		assert.ErrorIs(t, err, ErrInvalidBackup, name)
 	}
+}
+
+func TestDecodeCorruptGzip(t *testing.T) {
+	// valid header, but the data is cut off or damaged after it
+	valid := gzipped(t, append(sqliteContent, bytes.Repeat([]byte("x"), 4096)...))
+
+	truncated := valid[:len(valid)-10]
+	_, err := decodeBytes(truncated)
+	assert.ErrorIs(t, err, ErrInvalidBackup, "truncated")
+
+	damaged := bytes.Clone(valid)
+	damaged[len(damaged)-5] ^= 0xff // checksum
+	_, err = decodeBytes(damaged)
+	assert.ErrorIs(t, err, ErrInvalidBackup, "checksum")
+}
+
+func TestDecodeExistingTarget(t *testing.T) {
+	dst := filepath.Join(t.TempDir(), "existing.db")
+	require.NoError(t, os.WriteFile(dst, []byte("keep"), 0o600))
+
+	assert.Error(t, Decode(bytes.NewReader(sqliteContent), dst), "never overwrites")
+
+	b, err := os.ReadFile(dst)
+	require.NoError(t, err)
+	assert.Equal(t, "keep", string(b))
 }
 
 func gzipped(t *testing.T, b []byte) []byte {
