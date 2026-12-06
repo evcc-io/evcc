@@ -2,7 +2,7 @@ template: soluxion-hems-plus
 products:
   - brand: Soluxion
     description:
-      generic: HEMS Plus
+      generic: HEMS Plus (FNN-Schaltkontakte)
 requirements:
   description:
     en: The DI service of the HEMS Plus reads the digital inputs and publishes the terminal levels via the local MQTT broker. The grid operator defines the contact principle of each signal; for W3 and W4 it also determines whether the NO or the NC terminal is wired.
