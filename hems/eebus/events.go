@@ -241,7 +241,7 @@ func (c *EEBus) approveDeviceConfigurations(
 	// and a following limit write are evaluated, other writes are declined
 	c.mux.Lock()
 	_, heartbeatErr := c.heartbeat.Get()
-	controlled := heartbeatErr == nil && (c.started && c.status == StatusNormal || c.limitFollowsHeartbeat())
+	controlled := heartbeatErr == nil && c.controlled()
 	c.mux.Unlock()
 
 	for msg, configs := range pending {

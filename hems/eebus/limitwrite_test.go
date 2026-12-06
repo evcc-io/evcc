@@ -110,17 +110,80 @@ func TestLimitWrite_InitAfterHeartbeat(t *testing.T) {
 	assertConsumptionLimit(t, c, testPendingConsumption)
 }
 
-// TestLimitWrite_HeartbeatTooOld rejects a write more than 60s after the last heartbeat
-// while not controlled (LPC/LPP 2.2).
-func TestLimitWrite_HeartbeatTooOld(t *testing.T) {
-	c := newStartingEEBus(t)
-	require.NoError(t, c.run())
+// TestLimitWrite_HeartbeatAge covers LPC/LPP 2.2 while not controlled: a write is evaluated
+// within 60s after the last heartbeat plus a few seconds of slack, later ones are rejected.
+func TestLimitWrite_HeartbeatAge(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		age     time.Duration
+		approve bool
+	}{
+		{"within 60s", 55 * time.Second, true},
+		{"within slack", 62 * time.Second, true},
+		{"too old", limitWriteWindow + time.Second, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newStartingEEBus(t)
+			require.NoError(t, c.run())
 
-	c.updateHeartbeat()
-	c.heartbeatAt = time.Now().Add(-limitWriteWindow - time.Second)
+			c.updateHeartbeat()
+			c.heartbeatAt = time.Now().Add(-tc.age)
 
-	writeLimits(t, c, false)
-	assertRejectedNotApplied(t, c, StatusInit)
+			writeLimits(t, c, tc.approve)
+
+			if !tc.approve {
+				assertRejectedNotApplied(t, c, StatusInit)
+				return
+			}
+
+			require.NoError(t, c.run())
+			assert.Equal(t, StatusNormal, c.status)
+			assertConsumptionLimit(t, c, testPendingConsumption)
+		})
+	}
+}
+
+// TestLimitWrite_AfterSwitchToAutonomous covers [LPC-TS-036]: a heartbeat shortly before the switch
+// to "unlimited/autonomous" still counts, so a limit right after the switch ends that state.
+func TestLimitWrite_AfterSwitchToAutonomous(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		before func(t *testing.T) *EEBus
+	}{
+		{"from init after 120s", func(t *testing.T) *EEBus {
+			c := newStartingEEBus(t)
+			require.NoError(t, c.run())
+
+			c.updateHeartbeat()
+			c.statusUpdated = time.Now().Add(-failsafeReleaseTimeout)
+			return c
+		}},
+		{"from failsafe 120s after the heartbeat returned", func(t *testing.T) *EEBus {
+			c := newTestEEBus(t)
+			require.NoError(t, c.run())
+			require.Equal(t, StatusFailsafe, c.status)
+
+			c.updateHeartbeat()
+			require.NoError(t, c.run())
+			require.Equal(t, StatusFailsafe, c.status)
+
+			c.heartbeatReturned = time.Now().Add(-failsafeReleaseTimeout)
+			return c
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := tc.before(t)
+
+			require.NoError(t, c.run())
+			require.Equal(t, StatusAutonomous, c.status)
+
+			writeLimits(t, c, true)
+
+			require.NoError(t, c.run())
+			assert.Equal(t, StatusNormal, c.status)
+			assertConsumptionLimit(t, c, testPendingConsumption)
+		})
+	}
 }
 
 // TestLimitWrite_FailsafeBeforeHeartbeat covers ATC_COM_PT_CSFS_001: in "failsafe state"

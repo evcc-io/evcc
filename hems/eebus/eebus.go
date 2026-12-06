@@ -54,7 +54,7 @@ type EEBus struct {
 	heartbeat         *util.Value[struct{}]
 	heartbeatAt       time.Time // last heartbeat of the Energy Guard
 	heartbeatReturned time.Time // heartbeat resumed while in failsafe
-	heartbeatSince    time.Time // first heartbeat in the current state
+	heartbeatSince    time.Time // first heartbeat counting in the current state
 	limitReceived     time.Time // last limit written by the Energy Guard
 	limitC            chan struct{}
 	interval          time.Duration
@@ -65,8 +65,8 @@ type EEBus struct {
 const failsafeReleaseTimeout = 2 * time.Minute
 
 // limitWriteWindow is how long after a heartbeat a limit write is evaluated while the
-// Energy Guard does not control the CS (LPC/LPP 2.2)
-const limitWriteWindow = 60 * time.Second
+// Energy Guard does not control the CS (LPC/LPP 2.2), with slack for the callback timing
+const limitWriteWindow = 60*time.Second + 5*time.Second
 
 type Limits struct {
 	ContractualConsumptionNominalMax    float64
@@ -411,7 +411,7 @@ func (c *EEBus) limitWritten() {
 }
 
 // limitFollowsHeartbeat reports whether a limit was written after the first heartbeat
-// in the current state. Caller holds the mutex.
+// counting in the current state. Caller holds the mutex.
 func (c *EEBus) limitFollowsHeartbeat() bool {
 	return !c.heartbeatSince.IsZero() && !c.limitReceived.Before(c.heartbeatSince)
 }
@@ -423,15 +423,20 @@ func (c *EEBus) controlled() bool {
 }
 
 // acceptsLimitWrite reports whether a limit write is evaluated: while controlled, else only within
-// limitWriteWindow after a heartbeat received in the current state (LPC/LPP 2.2). Caller holds the mutex.
+// limitWriteWindow after a heartbeat counting in the current state (LPC/LPP 2.2). Caller holds the mutex.
 func (c *EEBus) acceptsLimitWrite() bool {
 	return c.controlled() || !c.heartbeatSince.IsZero() && time.Since(c.heartbeatAt) <= limitWriteWindow
 }
 
+// setStatus enters status, where a valid heartbeat within limitWriteWindow still counts ([LPC-TS-036])
 func (c *EEBus) setStatus(status status) {
 	c.status = status
 	c.statusUpdated = time.Now()
+
 	c.heartbeatSince = time.Time{}
+	if _, err := c.heartbeat.Get(); err == nil && time.Since(c.heartbeatAt) <= limitWriteWindow {
+		c.heartbeatSince = c.heartbeatAt
+	}
 }
 
 func (c *EEBus) setConsumptionLimit(limit float64) {
