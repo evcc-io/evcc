@@ -219,16 +219,16 @@ func (wb *Policharger) Diagnose() {
 		addr uint16
 		name string
 	}{
-		{polRegModel, "Modelo"},
-		{polRegConnector, "Conector"},
-		{polRegLockType, "TipoDeBloqueo"},
-		{polRegConnected, "Conectado"},
-		{polRegCharging, "Cargando"},
-		{polRegReference, "IntensidadReferenciaCarga"},
-		{polRegManualLimit, "IntensidadLimiteCargaManual"},
-		{polRegSetpoint, "IntRepartida"},
-		{polRegConnectedPin, "ConectadoPin1"},
-		{polRegChargeLock, "BloqueoCarga1"},
+		{polRegModel, "Model"},
+		{polRegConnector, "Connector"},
+		{polRegLockType, "Lock type"},
+		{polRegConnected, "Connected"},
+		{polRegCharging, "Charging"},
+		{polRegReference, "Reference current"},
+		{polRegManualLimit, "Manual current limit"},
+		{polRegSetpoint, "Current setpoint"},
+		{polRegConnectedPin, "Connected (pin 1)"},
+		{polRegChargeLock, "Charge lock 1"},
 	} {
 		if v, err := wb.get(reg.addr); err == nil {
 			fmt.Printf("\t%d %s:\t%d\n", reg.addr, reg.name, v)
