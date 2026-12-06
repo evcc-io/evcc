@@ -5,7 +5,7 @@ permissions: {}
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 * * * *"
+    - cron: "*/15 * * * *"
 
 jobs:
   stale:
@@ -22,7 +22,7 @@ jobs:
         with:
           days-before-stale: 7
           days-before-close: 5
-          operations-per-run: 200
+          operations-per-run: 50
           exempt-issue-labels: "pinned,security,backlog,bug,waiting for feedback"
           exempt-pr-labels: "pinned,security,backlog,bug"
 
@@ -35,6 +35,6 @@ jobs:
           days-before-issue-close: 0
           days-before-pr-stale: -1
           days-before-pr-close: -1
-          operations-per-run: 200
+          operations-per-run: 50
           exempt-issue-labels: "pinned,security,backlog"
           close-issue-message: "Closing since the requested feedback was not provided. You can still comment with requested feedback and we'll reopen."
