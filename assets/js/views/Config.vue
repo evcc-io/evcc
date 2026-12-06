@@ -374,7 +374,6 @@
 							:title="$t('config.backup.title')"
 							editable
 							:unconfigured="isUnconfigured(backupTags)"
-							:badge="backupYamlSource === 'db'"
 							data-testid="backup"
 							@edit="openModal('backup')"
 						>
@@ -1283,9 +1282,6 @@ export default defineComponent({
 				broker: { value: broker },
 				topic: { value: topic },
 			};
-		},
-		backupYamlSource() {
-			return store.state?.backup?.yamlSource;
 		},
 		backupLocation(): string {
 			return store.state?.backup?.config?.path || "";

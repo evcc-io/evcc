@@ -302,11 +302,10 @@ export default defineComponent({
 			return this.runFailed ? "text-danger" : "text-success";
 		},
 		weekdays(): { value: number; name: string }[] {
-			const fmt = new Intl.DateTimeFormat(this.$i18n?.locale, { weekday: "long" });
-			// 2026-11-16 is a Monday, list Monday first
+			// list Monday first
 			return [1, 2, 3, 4, 5, 6, 0].map((value) => ({
 				value,
-				name: fmt.format(new Date(2026, 10, 15 + value)),
+				name: this.fmtWeekdayByIndex(value, "long"),
 			}));
 		},
 	},

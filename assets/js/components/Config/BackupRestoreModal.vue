@@ -103,7 +103,7 @@
 							data-testid="restore-folder-file"
 						>
 							<option v-for="f in folderFiles" :key="f.name" :value="f.name">
-								{{ folderFileLabel(f) }}
+								{{ folderFileLabels[f.name] }}
 							</option>
 						</select>
 					</FormRow>
@@ -280,7 +280,7 @@ import type { AxiosResponse } from "axios";
 import Modal from "bootstrap/js/dist/modal";
 import PasswordInput from "../Auth/PasswordInput.vue";
 import restart, { showRestarting } from "@/restart";
-import { is12hFormat } from "@/units";
+import formatter from "@/mixins/formatter";
 import { backupError } from "./backupErrors";
 
 /** Backup file stored in the automatic backup folder. */
@@ -294,6 +294,7 @@ const validateStatus = (code: number) => [200, 204, 401, 403].includes(code);
 export default defineComponent({
 	name: "BackupRestoreModal",
 	components: { GenericModal, PropertyFileField, FormRow, PasswordInput },
+	mixins: [formatter],
 	props: {
 		authDisabled: Boolean,
 		wizardPending: Boolean,
@@ -323,6 +324,17 @@ export default defineComponent({
 		};
 	},
 	computed: {
+		folderFileLabels(): Record<string, string> {
+			// formatted in the instance time zone, the file name tells apart backups of the same minute
+			const labels = this.folderFiles.map((f) => this.fmtFullDateTime(new Date(f.time)));
+			return Object.fromEntries(
+				this.folderFiles.map((f, i) => {
+					const label = labels[i]!;
+					const ambiguous = labels.indexOf(label) !== labels.lastIndexOf(label);
+					return [f.name, ambiguous ? `${label} (${f.name})` : label];
+				})
+			);
+		},
 		restarting() {
 			return restart.restarting;
 		},
@@ -430,19 +442,6 @@ export default defineComponent({
 				: this.$t("config.system.backupRestore.restore.errorFolderUnreadable", {
 						error: err.message,
 					});
-		},
-		folderFileLabel(f: BackupFile): string {
-			// seconds tell apart backups created within the same minute
-			return new Date(f.time).toLocaleString(this.$i18n?.locale, {
-				weekday: "short",
-				day: "numeric",
-				month: "short",
-				year: "numeric",
-				hour: "2-digit",
-				minute: "2-digit",
-				second: "2-digit",
-				hour12: is12hFormat(),
-			});
 		},
 		async call(action: Promise<AxiosResponse>): Promise<AxiosResponse | null> {
 			let r = null;

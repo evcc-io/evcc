@@ -58,6 +58,18 @@ func TestCheck(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, entries, "test file removed")
 
+	// an existing file with the old probe name is never touched
+	existing := filepath.Join(dir, ".evcc-write-test")
+	require.NoError(t, os.WriteFile(existing, []byte("user data"), 0o600))
+	require.NoError(t, Check(dir))
+	b, err := os.ReadFile(existing)
+	require.NoError(t, err)
+	assert.Equal(t, "user data", string(b))
+
+	entries, err = os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "only the existing file left")
+
 	assert.ErrorIs(t, Check(""), ErrMissingPath)
 	assert.ErrorIs(t, Check("evcc"), ErrRelativePath)
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -57,15 +58,17 @@ type Service struct {
 	publish  func(Status)
 	notify   func(error)         // called when a scheduled backup finally failed
 	sleep    func(time.Duration) // injectable for tests
+	onWait   func()              // called before waiting for a running backup, for tests
 
 	run    sync.Mutex // serializes backup runs
+	pub    sync.Mutex // orders status publication
 	mu     sync.Mutex // guards status
 	status Status
 }
 
 // New creates a backup service. The publish callback receives every status change.
 func New(conf Config, publish func(Status)) (*Service, error) {
-	conf = conf.withDefaults()
+	conf = conf.WithDefaults()
 	if err := conf.Validate(); err != nil {
 		return nil, err
 	}
@@ -103,7 +106,7 @@ func databaseSnapshot(ctx context.Context, path string) error {
 
 // Uses reports whether the service runs with the given configuration
 func (s *Service) Uses(conf Config) bool {
-	return s.conf == conf.withDefaults()
+	return s.conf == conf.WithDefaults()
 }
 
 // Status returns the current status
@@ -114,6 +117,10 @@ func (s *Service) Status() Status {
 }
 
 func (s *Service) update(fun func(*Status)) {
+	// publish in the order of the updates, an older status must never overwrite a newer one
+	s.pub.Lock()
+	defer s.pub.Unlock()
+
 	s.mu.Lock()
 	fun(&s.status)
 	status := s.status
@@ -151,11 +158,21 @@ var retryDelays = []time.Duration{15 * time.Minute, time.Hour, 4 * time.Hour}
 // scheduled runs a scheduled backup and retries on failure. Retries never reach into the next
 // scheduled run. If the backup still fails, the failure callback is invoked once.
 func (s *Service) scheduled() {
-	for attempt := 0; ; attempt++ {
-		started := s.clock.Now()
+	started := s.clock.Now()
+
+	for attempt := 0; ; {
+		prev := s.Status().LastSuccess
 
 		_, err := s.Backup(context.Background())
-		if err == nil || errors.Is(err, ErrRunning) {
+		if errors.Is(err, ErrRunning) {
+			// a manual backup is in progress, it replaces this run only if it succeeds
+			s.waitRunning()
+			if !s.Status().LastSuccess.Equal(prev) {
+				return
+			}
+			continue
+		}
+		if err == nil {
 			return
 		}
 
@@ -164,13 +181,15 @@ func (s *Service) scheduled() {
 			return
 		}
 
-		retry := started.Add(retryDelays[attempt])
+		// the delay counts from the failure, a slow attempt must not shorten it
+		retry := s.clock.Now().Add(retryDelays[attempt])
 		if !retry.Before(s.conf.Next(started)) {
 			s.notify(err)
 			return
 		}
+		attempt++
 
-		s.log.INFO.Printf("retrying backup at %v (%d/%d)", retry.Round(time.Second), attempt+1, len(retryDelays))
+		s.log.INFO.Printf("retrying backup at %v (%d/%d)", retry.Round(time.Second), attempt, len(retryDelays))
 		s.update(func(st *Status) { st.Next, st.Retry = retry, true })
 		s.sleep(s.clock.Until(retry))
 
@@ -181,13 +200,23 @@ func (s *Service) scheduled() {
 	}
 }
 
-// overdue checks whether the newest backup in the folder is older than the schedule permits,
-// e.g. because evcc was not running at the scheduled time
+// waitRunning waits until a running backup has finished
+func (s *Service) waitRunning() {
+	if s.onWait != nil {
+		s.onWait()
+	}
+	s.run.Lock()
+	defer s.run.Unlock()
+}
+
+// overdue checks whether a scheduled backup was missed, e.g. because evcc was not running at
+// the scheduled time. A folder that cannot be listed counts as overdue, the catch-up then
+// retries until the folder is available again.
 func (s *Service) overdue() bool {
 	files, err := listBackups(s.dir)
 	if err != nil {
 		s.log.WARN.Printf("listing backups: %v", err)
-		return false
+		return true
 	}
 
 	if len(files) == 0 {
@@ -203,7 +232,8 @@ func (s *Service) overdue() bool {
 		}
 	})
 
-	return s.clock.Since(newest.Time) > s.conf.period()+time.Hour
+	// file names have a resolution of one second
+	return newest.Time.Before(s.conf.Prev(s.clock.Now()).Truncate(time.Second))
 }
 
 // Backup creates a backup immediately and returns the name of the created file
@@ -257,7 +287,11 @@ func (s *Service) backup(ctx context.Context, ts time.Time) (string, error) {
 		return "", fmt.Errorf("database snapshot: %w", err)
 	}
 
-	name := filePrefix + ts.Format(timeLayout) + Extension
+	name, err := s.uniqueName(ts)
+	if err != nil {
+		return "", err
+	}
+
 	out := filepath.Join(dir, name)
 	if err := Encode(raw, out); err != nil {
 		return "", fmt.Errorf("encoding: %w", err)
@@ -269,7 +303,7 @@ func (s *Service) backup(ctx context.Context, ts time.Time) (string, error) {
 	}
 	defer f.Close()
 
-	if err := s.dir.put(name, f); err != nil {
+	if err := s.dir.put(name, ctxReader{ctx, f}); err != nil {
 		return "", fmt.Errorf("write: %w", err)
 	}
 
@@ -279,6 +313,36 @@ func (s *Service) backup(ctx context.Context, ts time.Time) (string, error) {
 	}
 
 	return name, nil
+}
+
+// uniqueName returns the file name for a backup started at ts. Runs are serialized,
+// a run within the same second as an existing backup gets the next free second.
+func (s *Service) uniqueName(ts time.Time) (string, error) {
+	files, err := listBackups(s.dir)
+	if err != nil {
+		return "", err
+	}
+
+	for {
+		name := filePrefix + ts.Format(timeLayout) + Extension
+		if !slices.ContainsFunc(files, func(f File) bool { return f.Name == name }) {
+			return name, nil
+		}
+		ts = ts.Add(time.Second)
+	}
+}
+
+// ctxReader stops reading once the context is done, e.g. after the backup timeout
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r ctxReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
 }
 
 // File is a backup file stored in the backup folder
@@ -341,26 +405,31 @@ func Files(path string) ([]File, error) {
 // ErrNotFound is returned when the requested backup does not exist in the folder
 var ErrNotFound = errors.New("backup not found")
 
-// Lookup returns the full path of the backup file name in the folder.
-// Only backups created by evcc can be looked up.
-func Lookup(path, name string) (string, error) {
+// Open opens the backup file name in the folder for reading.
+// Only backups created by evcc can be opened. An open file stays readable
+// even if it is pruned in the meantime.
+func Open(path, name string) (*os.File, error) {
 	if _, ok := parseFile(name); !ok {
-		return "", ErrNotFound
+		return nil, ErrNotFound
 	}
 
 	if err := validatePath(path); err != nil {
-		return "", err
+		return nil, err
 	}
 
 	files, err := listBackups(folder(path))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if !slices.ContainsFunc(files, func(f File) bool { return f.Name == name }) {
-		return "", ErrNotFound
+		return nil, ErrNotFound
 	}
 
-	return folder(path).path(name), nil
+	f, err := os.Open(folder(path).path(name))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, ErrNotFound
+	}
+	return f, err
 }
 
 // prune deletes the oldest backups exceeding the configured number
