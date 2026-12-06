@@ -25,6 +25,12 @@ func withPublishMocks(t *testing.T, c *EEBus) (*mocks.CsLPCInterface, *mocks.CsL
 	return lpc, lpp
 }
 
+// expireConsumptionLimit moves the activation of the consumption limit back past its duration
+func expireConsumptionLimit(c *EEBus) {
+	activated := time.Now().Add(-c.consumptionLimit.Duration - time.Second)
+	c.consumptionLimitActivated = &activated
+}
+
 // TestPublish_DurationExpired covers [LPC-007] and ATC_COM_PT_CSTransition6_001: when the
 // duration of an active limit expires the CS deactivates the limit it states to the
 // Energy Guard and removes the expired duration.
@@ -32,11 +38,11 @@ func TestPublish_DurationExpired(t *testing.T) {
 	c := newTestEEBus(t)
 	c.heartbeat.Set(struct{}{})
 
-	c.consumptionLimit = ucapi.LoadLimit{Value: 5000, IsActive: true, IsChangeable: true, Duration: time.Millisecond}
+	c.consumptionLimit = ucapi.LoadLimit{Value: 5000, IsActive: true, IsChangeable: true, Duration: time.Minute}
 	require.NoError(t, c.run())
 	assertConsumptionLimit(t, c, 5000)
 
-	time.Sleep(5 * time.Millisecond)
+	expireConsumptionLimit(c)
 	require.NoError(t, c.run())
 	assertConsumptionLimit(t, c, 0)
 
@@ -146,9 +152,9 @@ func TestPublish_FreshLimitStaysActive(t *testing.T) {
 			c.heartbeat.Set(struct{}{})
 
 			// the previous limit expires and is to be stated as deactivated
-			c.consumptionLimit = ucapi.LoadLimit{Value: 4000, IsActive: true, IsChangeable: true, Duration: time.Millisecond}
+			c.consumptionLimit = ucapi.LoadLimit{Value: 4000, IsActive: true, IsChangeable: true, Duration: time.Minute}
 			require.NoError(t, c.run())
-			time.Sleep(5 * time.Millisecond)
+			expireConsumptionLimit(c)
 			require.NoError(t, c.run())
 			require.True(t, c.unpublished.consumption)
 

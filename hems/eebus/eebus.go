@@ -404,12 +404,8 @@ func (c *EEBus) deactivateLimits() {
 	}
 }
 
-// publishLimitStates states limits the CS deactivated itself as deactivated to the Energy
-// Guard and removes their expired duration ([LPC-007], [LPC-009], [LPP-007], [LPP-009]).
-// Without this the Energy Guard kept reading an expired or failsafe-suspended limit as
-// active, and a later limit written without a duration inherited the expired one and
-// was read as already expired, i.e. acknowledged but not applied. It calls into eebus-go
-// outside the mutex.
+// publishLimitStates states limits the CS deactivated itself as deactivated and without their expired
+// duration, so the Energy Guard stops reading them as active ([LPC-007], [LPC-009], [LPP-007], [LPP-009]).
 func (c *EEBus) publishLimitStates() {
 	c.publish.Lock()
 	defer c.publish.Unlock()
