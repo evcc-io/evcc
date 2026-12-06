@@ -23,8 +23,8 @@ params:
       en: Failsafe consumption limit (Pmin, LPC)
       de: Failsafe-Bezugsgrenze der SteuVE (Pmin)
     help:
-      en: Minimum consumption power (Pmin) applied when the heartbeat of the control box is lost, until the control box transmits its own failsafe values. Values below 4200 W are applied as 4200 W, the minimum power according to BNetzA BK6-22-300.
-      de: Mindestbezugsleistung (Pmin), die bei ausbleibendem Heartbeat der Steuerbox gilt, bis die Steuerbox eigene Failsafe-Werte überträgt. Werte unter 4200 W wirken als 4200 W, die Mindestleistung nach BNetzA BK6-22-300.
+      en: Minimum consumption power (Pmin) applied when the heartbeat of the control box is lost, until the control box transmits its own failsafe values. At least 4200 W, the minimum power according to BNetzA BK6-22-300.
+      de: Mindestbezugsleistung (Pmin), die bei ausbleibendem Heartbeat der Steuerbox gilt, bis die Steuerbox eigene Failsafe-Werte überträgt. Mindestens 4200 W, die Mindestleistung nach BNetzA BK6-22-300.
   - name: productionnominalmax
     type: float
     unit: Wp
@@ -57,15 +57,12 @@ params:
       en: Minimum time the failsafe limit stays active once entered (default 2h); the control box overwrites it once it transmits its own value.
       de: Mindestdauer, für die der Failsafe-Wert nach Aktivierung gehalten wird (Standard 2h); wird von der Steuerbox überschrieben, sobald diese einen eigenen Wert überträgt.
 render: |
-  {{- if le (float64 .failsafeconsumptionpower) 0.0 }}
-  {{- fail "failsafeconsumptionpower (Pmin) is required" }}
-  {{- end }}
-  {{- if le (float64 .productionnominalmax) 0.0 }}
-  {{- fail "productionnominalmax is required" }}
+  {{- if lt (float64 .failsafeconsumptionpower) 4200.0 }}
+  {{- fail "failsafeconsumptionpower (Pmin) must be at least 4200 W" }}
   {{- end }}
   type: eebus
   ski: {{ .ski }}
-  failsafeconsumptionactivepowerlimit: {{ maxf 4200.0 (float64 .failsafeconsumptionpower) }}
+  failsafeconsumptionactivepowerlimit: {{ .failsafeconsumptionpower }}
   productionnominalmax: {{ .productionnominalmax }}
   failsafeproductionactivepowerlimit: {{ float64 .failsafeproductionpower }}
   {{- if .failsafeduration }}
