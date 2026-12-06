@@ -25,14 +25,12 @@ type Station struct {
 	connected bool
 	bootTimer *time.Timer // timeout for BootNotification wait after WebSocket connect
 	connectC  chan struct{}
-	meterC    chan struct{}
 
 	// configuration properties
-	PhaseSwitching          bool
-	HasRemoteTriggerFeature bool
-	ChargingRateUnit        types.ChargingRateUnitType
-	ChargingProfileId       int
-	StackLevel              int
+	PhaseSwitching    bool
+	ChargingRateUnit  types.ChargingRateUnitType
+	ChargingProfileId int
+	StackLevel        int
 
 	bootNotificationRequestC chan *provisioning.BootNotificationRequest
 	BootNotificationResult   *provisioning.BootNotificationRequest
@@ -54,11 +52,9 @@ func NewStation(log *util.Logger, id string) *Station {
 		evses: make(map[evseKey]*EVSE),
 
 		connectC:                 make(chan struct{}, 1),
-		meterC:                   make(chan struct{}, 1),
 		bootNotificationRequestC: make(chan *provisioning.BootNotificationRequest, 1),
 
-		ChargingRateUnit:        types.ChargingRateUnitAmperes,
-		HasRemoteTriggerFeature: true, // assume remote trigger feature is available
+		ChargingRateUnit: types.ChargingRateUnitAmperes,
 	}
 }
 

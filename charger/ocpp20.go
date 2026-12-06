@@ -26,7 +26,6 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/charger/ocpp"
 	"github.com/evcc-io/evcc/charger/ocpp20"
-	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/sponsor"
 	"github.com/lorenzodonini/ocpp-go/ocpp2.0.1/availability"
@@ -47,7 +46,6 @@ type OCPP20 struct {
 
 	stackLevelZero      bool
 	profileKindRelative bool
-	lp                  loadpoint.API
 }
 
 const defaultIdTag20 = "evcc" // RemoteStartTransaction only
@@ -66,7 +64,7 @@ func NewOCPP20FromConfig(ctx context.Context, other map[string]any) (api.Charger
 		MeterInterval  time.Duration
 		ConnectTimeout time.Duration // Initial Timeout
 
-		StackLevelZero      *bool
+		StackLevelZero      bool
 		ProfileKindRelative bool
 		RemoteStart         bool
 		PhaseSwitching      bool
@@ -81,56 +79,32 @@ func NewOCPP20FromConfig(ctx context.Context, other map[string]any) (api.Charger
 		return nil, err
 	}
 
-	stackLevelZero := cc.StackLevelZero != nil && *cc.StackLevelZero
-	profileKindRelative := cc.ProfileKindRelative
-
 	c, err := NewOCPP20(ctx,
 		cc.StationId, cc.EVSE, cc.Connector, cc.IdTag,
 		cc.MeterInterval,
-		stackLevelZero, profileKindRelative, cc.RemoteStart,
+		cc.StackLevelZero, cc.ProfileKindRelative, cc.RemoteStart,
 		cc.PhaseSwitching,
 		cc.ConnectTimeout)
 	if err != nil {
-		return c, err
+		return nil, err
 	}
 
 	if !sponsor.IsAuthorized() {
 		return nil, api.ErrSponsorRequired
 	}
 
-	var (
-		powerG, totalEnergyG, socG func() (float64, error)
-		currentsG, voltagesG       func() (float64, float64, float64, error)
-	)
-
-	// Power measurement - always register, values arrive later via TransactionEvent
-	powerG = c.evse.CurrentPower
-
-	// Energy measurement - always register, values arrive later via TransactionEvent
-	totalEnergyG = c.evse.TotalEnergy
-
-	// Current measurement - always register, values arrive later via TransactionEvent
-	currentsG = c.evse.Currents
-
-	// Voltage measurement - always register, values arrive later via TransactionEvent
-	voltagesG = c.evse.Voltages
-
-	// SOC measurement - always register, values arrive later via TransactionEvent
-	socG = c.evse.Soc
-
-	// Current getter
 	var currentG func() (float64, error)
 	if _, err := c.evse.GetMaxCurrent(); err == nil {
 		currentG = c.evse.GetMaxCurrent
 	}
 
-	// Phase switching is wired when either GetVariables discovery or manual config enables it.
 	var phasesS func(int) error
 	if c.cp.PhaseSwitching {
 		phasesS = c.phases1p3p
 	}
 
-	return decorateOCPP20(c, powerG, totalEnergyG, currentsG, voltagesG, currentG, phasesS, socG), nil
+	// meter values arrive later with the transaction events, so the meters are always registered
+	return decorateOCPP20(c, c.evse.CurrentPower, c.evse.TotalEnergy, c.evse.Currents, c.evse.Voltages, currentG, phasesS, c.evse.Soc), nil
 }
 
 // NewOCPP20 creates an OCPP 2.0.1 charger
@@ -217,20 +191,12 @@ func (c *OCPP20) phases1p3p(phases int) error {
 	return c.setCurrent(current)
 }
 
-// EVSE returns the EVSE instance
-func (c *OCPP20) EVSE() *ocpp20.EVSE {
-	return c.evse
-}
-
 // Status implements the api.Charger interface
 func (c *OCPP20) Status() (api.ChargeStatus, error) {
 	status, err := c.evse.Status()
 	if err != nil {
 		return api.StatusNone, err
 	}
-
-	// Get charging state from transaction
-	chargingState, hasTransaction := c.evse.ChargingState()
 
 	switch status {
 	case availability.ConnectorStatusAvailable,
@@ -239,17 +205,8 @@ func (c *OCPP20) Status() (api.ChargeStatus, error) {
 		return api.StatusA, nil
 
 	case availability.ConnectorStatusOccupied:
-		// Check charging state
-		if hasTransaction {
-			switch chargingState {
-			case transactions.ChargingStateCharging:
-				return api.StatusC, nil
-			case transactions.ChargingStateEVConnected,
-				transactions.ChargingStateSuspendedEV,
-				transactions.ChargingStateSuspendedEVSE,
-				transactions.ChargingStateIdle:
-				return api.StatusB, nil
-			}
+		if state, ok := c.evse.ChargingState(); ok && state == transactions.ChargingStateCharging {
+			return api.StatusC, nil
 		}
 		return api.StatusB, nil
 
@@ -286,12 +243,10 @@ func (c *OCPP20) Enabled() (bool, error) {
 					state == transactions.ChargingStateSuspendedEV, nil
 			}
 			return true, nil
+		case availability.ConnectorStatusAvailable:
+			// offered measurands report hardware limits, not evcc state
+			return c.enabled, nil
 		}
-	}
-
-	// for Available status, use cached value (offered measurands report hardware limits, not evcc state)
-	if s, err := c.evse.Status(); err == nil && s == availability.ConnectorStatusAvailable {
-		return c.enabled, nil
 	}
 
 	// fallback to the "offered" measurands
@@ -381,15 +336,13 @@ func (c *OCPP20) createTxDefaultChargingProfile(current float64) *types.Charging
 		}
 	}
 
-	scheduleID := 1
-
 	res := &types.ChargingProfile{
 		ID:                     c.cp.ChargingProfileId,
 		StackLevel:             c.cp.StackLevel,
 		ChargingProfilePurpose: types.ChargingProfilePurposeTxDefaultProfile,
 		ChargingProfileKind:    types.ChargingProfileKindAbsolute,
 		ChargingSchedule: []types.ChargingSchedule{{
-			ID:                     scheduleID,
+			ID:                     1,
 			ChargingRateUnit:       c.cp.ChargingRateUnit,
 			ChargingSchedulePeriod: []types.ChargingSchedulePeriod{period},
 		}},
@@ -428,10 +381,6 @@ func (c *OCPP20) MaxCurrentMillis(current float64) error {
 var _ api.Identifier = (*OCPP20)(nil)
 
 // Identify implements the api.Identifier interface
-//func (c *OCPP20) Identify() (string, error) {
-//	return c.evse.IdTag(), nil
-//}
-
 func (c *OCPP20) Identify() ([]string, error) {
 	if tag := c.evse.IdTag(); tag != "" {
 		return []string{tag}, nil
@@ -456,14 +405,4 @@ func (c *OCPP20) Diagnose() {
 			fmt.Printf("\t\tFirmwareVersion: %s\n", c.cp.BootNotificationResult.ChargingStation.FirmwareVersion)
 		}
 	}
-
-	// TODO: Add GetVariables-based configuration dump
-	fmt.Printf("\tConfiguration: (GetVariables not yet implemented)\n")
-}
-
-var _ loadpoint.Controller = (*OCPP20)(nil)
-
-// LoadpointControl implements loadpoint.Controller
-func (c *OCPP20) LoadpointControl(lp loadpoint.API) {
-	c.lp = lp
 }

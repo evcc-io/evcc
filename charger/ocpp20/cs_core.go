@@ -149,8 +149,7 @@ func (cs *CSMS) OnMeterValues(chargingStationId string, request *meter.MeterValu
 		return nil, err
 	}
 
-	// MeterValues has no connector field — fan out to every EVSE listener
-	// registered for this EVSE id (multi-connector consumers see EVSE-wide samples).
+	// MeterValues has no connector field, so every listener of this EVSE gets the samples
 	for _, evse := range cp.evsesForEvse(request.EvseID) {
 		evse.updateMeterValues(request.MeterValue)
 	}

@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/charger/ocpp"
 	"github.com/evcc-io/evcc/util"
 	"github.com/lorenzodonini/ocpp-go/ocpp2.0.1/availability"
@@ -21,8 +20,6 @@ import (
 type Transaction struct {
 	id            string
 	chargingState transactions.ChargingState
-	startTime     time.Time
-	seqNo         int
 }
 
 // measurementKey identifies a unique measurement by measurand and phase
@@ -38,7 +35,6 @@ type measurementKey struct {
 type EVSE struct {
 	log         *util.Logger
 	mu          sync.Mutex
-	clock       clock.Clock
 	cp          *Station
 	id          int
 	connectorID int // connector to target on this EVSE (0 = EVSE-wide)
@@ -46,30 +42,25 @@ type EVSE struct {
 	status     *availability.StatusNotificationRequest
 	statusC    chan struct{}
 	statusOnce sync.Once
-	statusTime time.Time
 
-	meterUpdated time.Time
 	measurements map[measurementKey]types.SampledValue // latest sample per (measurand, phase)
 
-	transaction   *Transaction
-	idTag         string
-	remoteIdTag   string
-	meterInterval time.Duration
+	transaction *Transaction
+	idTag       string
+	remoteIdTag string
 }
 
 // NewEVSE creates a new EVSE for OCPP 2.0.1.
 // connectorID selects the connector under this EVSE (0 = EVSE-wide).
 func NewEVSE(ctx context.Context, log *util.Logger, id, connectorID int, cp *Station, idTag string, meterInterval time.Duration) (*EVSE, error) {
 	evse := &EVSE{
-		log:           log,
-		clock:         clock.New(),
-		cp:            cp,
-		id:            id,
-		connectorID:   connectorID,
-		statusC:       make(chan struct{}),
-		measurements:  make(map[measurementKey]types.SampledValue),
-		meterInterval: meterInterval,
-		remoteIdTag:   idTag,
+		log:          log,
+		cp:           cp,
+		id:           id,
+		connectorID:  connectorID,
+		statusC:      make(chan struct{}),
+		measurements: make(map[measurementKey]types.SampledValue),
+		remoteIdTag:  idTag,
 	}
 
 	if err := cp.registerEVSE(id, connectorID, evse); err != nil {
@@ -93,21 +84,18 @@ func NewEVSE(ctx context.Context, log *util.Logger, id, connectorID int, cp *Sta
 
 // Initialized waits for initial status notification
 func (e *EVSE) Initialized() error {
-	// try to trigger a status notification if station supports it
-	if e.cp.HasRemoteTriggerFeature {
-		go func() {
-			if err := Instance().TriggerMessage(
-				e.cp.ID(),
-				func(conf *remotecontrol.TriggerMessageResponse, err error) {},
-				remotecontrol.MessageTriggerStatusNotification,
-				func(request *remotecontrol.TriggerMessageRequest) {
-					request.Evse = &types.EVSE{ID: e.id}
-				},
-			); err != nil {
-				e.log.DEBUG.Printf("evse %d: trigger status notification failed: %v", e.id, err)
-			}
-		}()
-	}
+	go func() {
+		if err := Instance().TriggerMessage(
+			e.cp.ID(),
+			func(conf *remotecontrol.TriggerMessageResponse, err error) {},
+			remotecontrol.MessageTriggerStatusNotification,
+			func(request *remotecontrol.TriggerMessageRequest) {
+				request.Evse = &types.EVSE{ID: e.id}
+			},
+		); err != nil {
+			e.log.DEBUG.Printf("evse %d: trigger status notification failed: %v", e.id, err)
+		}
+	}()
 
 	// wait for initial status or timeout
 	timeout := time.NewTimer(ocpp.Timeout)
@@ -121,12 +109,6 @@ func (e *EVSE) Initialized() error {
 	}
 }
 
-// WatchDog triggers meter values periodically
-func (e *EVSE) WatchDog(ctx context.Context, meterInterval time.Duration) {
-	// TODO: Implement watchdog for OCPP 2.0.1
-	// In 2.0.1, meter values typically come via TransactionEvent
-}
-
 // OnStatusNotification handles status notifications.
 // Connector-level filtering is done by the CSMS dispatcher; this method
 // unconditionally records what it is given.
@@ -135,7 +117,6 @@ func (e *EVSE) OnStatusNotification(request *availability.StatusNotificationRequ
 	defer e.mu.Unlock()
 
 	e.status = request
-	e.statusTime = time.Now()
 
 	// signal initialization (once only, safe for concurrent calls)
 	e.statusOnce.Do(func() {
@@ -153,8 +134,6 @@ func (e *EVSE) OnTransactionEvent(request *transactions.TransactionEventRequest)
 		e.transaction = &Transaction{
 			id:            request.TransactionInfo.TransactionID,
 			chargingState: request.TransactionInfo.ChargingState,
-			startTime:     request.Timestamp.Time,
-			seqNo:         request.SequenceNo,
 		}
 		if request.IDToken != nil {
 			e.idTag = request.IDToken.IdToken
@@ -163,7 +142,6 @@ func (e *EVSE) OnTransactionEvent(request *transactions.TransactionEventRequest)
 
 	case transactions.TransactionEventUpdated:
 		if e.transaction != nil && e.transaction.id == request.TransactionInfo.TransactionID {
-			e.transaction.seqNo = request.SequenceNo
 			e.transaction.chargingState = request.TransactionInfo.ChargingState
 		}
 
@@ -198,7 +176,6 @@ func (e *EVSE) updateMeterValuesLocked(meterValues []types.MeterValue) {
 			e.measurements[measurementKey{sv.Measurand, sv.Phase}] = sv
 		}
 	}
-	e.meterUpdated = time.Now()
 }
 
 // Status returns the current connector status
@@ -328,34 +305,29 @@ func (e *EVSE) Soc() (float64, error) {
 	return e.getMeasurement(types.MeasurandSoC)
 }
 
-// Currents returns the phase currents
-func (e *EVSE) Currents() (float64, float64, float64, error) {
+// phaseValues returns the per-phase values of a measurand, 0 where missing
+func (e *EVSE) phaseValues(measurand types.Measurand) (float64, float64, float64, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	getPhase := func(phase types.Phase) float64 {
-		if sv, ok := e.measurements[measurementKey{types.MeasurandCurrentImport, phase}]; ok {
-			return e.scale(sv)
+	var res [3]float64
+	for i, phase := range []types.Phase{types.PhaseL1, types.PhaseL2, types.PhaseL3} {
+		if sv, ok := e.measurements[measurementKey{measurand, phase}]; ok {
+			res[i] = e.scale(sv)
 		}
-		return 0
 	}
 
-	return getPhase(types.PhaseL1), getPhase(types.PhaseL2), getPhase(types.PhaseL3), nil
+	return res[0], res[1], res[2], nil
+}
+
+// Currents returns the phase currents
+func (e *EVSE) Currents() (float64, float64, float64, error) {
+	return e.phaseValues(types.MeasurandCurrentImport)
 }
 
 // Voltages returns the phase voltages
 func (e *EVSE) Voltages() (float64, float64, float64, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-
-	getPhase := func(phase types.Phase) float64 {
-		if sv, ok := e.measurements[measurementKey{types.MeasurandVoltage, phase}]; ok {
-			return e.scale(sv)
-		}
-		return 0
-	}
-
-	return getPhase(types.PhaseL1), getPhase(types.PhaseL2), getPhase(types.PhaseL3), nil
+	return e.phaseValues(types.MeasurandVoltage)
 }
 
 // GetMaxCurrent returns the offered current

@@ -68,7 +68,7 @@ func (suite *ocpp20TestSuite) TestE2E() {
 	suite.Require().NoError(station.Start(ocpp20TestUrl))
 	suite.Require().True(station.IsConnected())
 
-	// volunteer a BootNotification — the CSMS expects it before accepting other messages
+	// volunteer a BootNotification, the CSMS expects it before accepting other messages
 	_, err := station.BootNotification(provisioning.BootReasonPowerUp, "model", "vendor")
 	suite.Require().NoError(err)
 
@@ -150,7 +150,7 @@ func (suite *ocpp20TestSuite) TestE2E() {
 	// 6. evcc → station: MaxCurrent triggers SetChargingProfile (handler accepts)
 	suite.Require().NoError(c.MaxCurrent(16))
 
-	// 7. transaction ends — evse clears it
+	// 7. transaction ends, evse clears it
 	_, err = station.TransactionEvent(
 		transactions.TransactionEventEnded,
 		types.NewDateTime(time.Now()),
