@@ -1370,14 +1370,16 @@ func (site *Site) update(lp updater) {
 	site.updateCircuits()
 	site.applyHemsLimits()
 
-	state, metersErr := site.updateMeters()
-	if metersErr != nil {
-		site.log.ERROR.Println(metersErr)
-	} else if sponsor.IsAuthorized() && optimizerEnabled() {
-		site.reapplySuggestions(time.Now())
+	state, err := site.updateMeters()
+	if err != nil {
+		site.log.ERROR.Println(err)
 	} else {
-		// don't resurrect the pre-disable solve on re-enable
-		site.setLastOptimizerSolve(nil)
+		if sponsor.IsAuthorized() && optimizerEnabled() {
+			site.reapplySuggestions(time.Now())
+		} else {
+			// don't resurrect the pre-disable solve on re-enable
+			site.setLastOptimizerSolve(nil)
+		}
 	}
 
 	// smart grid charging
@@ -1404,7 +1406,7 @@ func (site *Site) update(lp updater) {
 		lp = nil
 	}
 
-	if metersErr == nil {
+	if err == nil {
 		site.updatePower(lp, state, totalChargePower, consumption, feedin)
 	}
 
