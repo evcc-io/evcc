@@ -76,8 +76,8 @@ params:
       en: Permanently limit export to 60%
       de: Einspeisung dauerhaft auf 60 % begrenzen
     help:
-      en: Limits export to 60% of the installed power according to §9 (2) EEG until the smart meter gateway and control box are installed. Applied like the S1 signal; W3 and S2 of the grid operator take precedence.
-      de: Begrenzt die Einspeisung auf 60 % der installierten Leistung nach §9 Abs. 2 EEG, bis Smart-Meter-Gateway und Steuerbox eingebaut sind. Wirkt wie das Signal S1; W3 und S2 des Netzbetreibers gehen vor.
+      en: Limits export to 60% of the installed power according to §9 (2) EEG until the smart meter gateway and control box are installed, also without any wired signal. Applied like the S1 signal; W3 and S2 of the grid operator take precedence.
+      de: Begrenzt die Einspeisung auf 60 % der installierten Leistung nach §9 Abs. 2 EEG, bis Smart-Meter-Gateway und Steuerbox eingebaut sind, auch ohne belegtes Signal. Wirkt wie das Signal S1; W3 und S2 des Netzbetreibers gehen vor.
   - name: broker
     default: 127.0.0.1:1883
     advanced: true
@@ -102,8 +102,8 @@ render: |
     jq: {{ .jq }}
   {{- end }}
   {{- $export := or (ne .w3 "unused") (ne .s1 "unused") (ne .s2 "unused") .limit60 }}
-  {{- if and (eq .w3 "unused") (eq .w4 "unused") (eq .s1 "unused") (eq .s2 "unused") }}
-  {{- fail "at least one of the signals W3, W4, S1 or S2 must be used" }}
+  {{- if and (eq .w3 "unused") (eq .w4 "unused") (eq .s1 "unused") (eq .s2 "unused") (not .limit60) }}
+  {{- fail "at least one of the signals W3, W4, S1 or S2 or the 60% limit must be used" }}
   {{- end }}
   {{- if and (ne .w4 "unused") (le (float64 .maxconsumptionpower) 0.0) }}
   {{- fail "maxconsumptionpower (Pmin) is required for W4" }}
