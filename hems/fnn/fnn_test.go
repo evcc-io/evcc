@@ -26,7 +26,7 @@ func boolG(v bool) func() (bool, error) {
 func TestCurtailmentNotConfigured(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 
-	fnn, err := NewFnn(&stubSite{}, 1e3, 1e3, nil, nil, nil, boolG(true), 0)
+	fnn, err := NewFnn(&stubSite{}, hems.MinConsumptionLimit, 1e3, nil, nil, nil, boolG(true), 0)
 	require.NoError(t, err)
 
 	assert.Nil(t, fnn.CurtailedPercent())
@@ -35,6 +35,19 @@ func TestCurtailmentNotConfigured(t *testing.T) {
 
 	assert.NotNil(t, fnn.MaxConsumptionPower())
 	assert.NotNil(t, hems.Dimmed(fnn))
+}
+
+// TestDimPowerMinimum verifies that W4 requires the §14a minimum power.
+func TestDimPowerMinimum(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+
+	for _, power := range []float64{0, 1e3, hems.MinConsumptionLimit - 1} {
+		_, err := NewFnn(&stubSite{}, power, 0, nil, nil, nil, boolG(false), 0)
+		assert.Error(t, err, power)
+	}
+
+	_, err := NewFnn(&stubSite{}, hems.MinConsumptionLimit, 0, nil, nil, nil, boolG(false), 0)
+	assert.NoError(t, err)
 }
 
 // TestDimmingNotConfigured verifies that without W4 no dimming statement is

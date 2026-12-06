@@ -3,6 +3,7 @@ package fnn
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"sync"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/hems/config"
+	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/hems/smartgrid"
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
@@ -80,6 +82,10 @@ func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*F
 func NewFnn(site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, s2G, w4G func() (bool, error), interval time.Duration) (*Fnn, error) {
 	if w4G != nil && maxDimPower == 0 {
 		return nil, errors.New("cannot have w4 without power limit")
+	}
+
+	if w4G != nil && maxDimPower < hems.MinConsumptionLimit {
+		return nil, fmt.Errorf("w4 power limit below %.0fW: %.0fW", hems.MinConsumptionLimit, maxDimPower)
 	}
 
 	if (s1G != nil || s2G != nil) && productionNominalMax <= 0 {

@@ -8,6 +8,7 @@ import (
 	ucapi "github.com/enbility/eebus-go/usecases/api"
 	"github.com/enbility/eebus-go/usecases/mocks"
 	"github.com/enbility/spine-go/model"
+	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,7 +18,7 @@ func TestLimitsValidate(t *testing.T) {
 	require.NoError(t, Limits{}.validate())
 	require.NoError(t, Limits{
 		ContractualConsumptionNominalMax:    1,
-		FailsafeConsumptionActivePowerLimit: 1,
+		FailsafeConsumptionActivePowerLimit: hems.MinConsumptionLimit,
 		ProductionNominalMax:                1,
 		FailsafeProductionActivePowerLimit:  new(0.0),
 	}.validate())
@@ -25,6 +26,7 @@ func TestLimitsValidate(t *testing.T) {
 	for name, l := range map[string]Limits{
 		"contractual consumption": {ContractualConsumptionNominalMax: -1},
 		"failsafe consumption":    {FailsafeConsumptionActivePowerLimit: -1},
+		"failsafe below minimum":  {FailsafeConsumptionActivePowerLimit: hems.MinConsumptionLimit - 1},
 		"production nominal":      {ProductionNominalMax: -1},
 		"failsafe production":     {FailsafeProductionActivePowerLimit: new(-1.0)},
 		"not a number":            {ProductionNominalMax: math.NaN()},

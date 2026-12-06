@@ -12,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/hems/config"
+	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/hems/smartgrid"
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/server/eebus"
@@ -85,6 +86,8 @@ func (l Limits) validate() error {
 		return fmt.Errorf("invalid contractualconsumptionnominalmax: %.0fW", l.ContractualConsumptionNominalMax)
 	case invalidLimit(l.FailsafeConsumptionActivePowerLimit):
 		return fmt.Errorf("invalid failsafeconsumptionactivepowerlimit: %.0fW", l.FailsafeConsumptionActivePowerLimit)
+	case l.FailsafeConsumptionActivePowerLimit > 0 && l.FailsafeConsumptionActivePowerLimit < hems.MinConsumptionLimit:
+		return fmt.Errorf("failsafeconsumptionactivepowerlimit below %.0fW: %.0fW", hems.MinConsumptionLimit, l.FailsafeConsumptionActivePowerLimit)
 	case invalidLimit(l.ProductionNominalMax):
 		return fmt.Errorf("invalid productionnominalmax: %.0fW", l.ProductionNominalMax)
 	case l.FailsafeProductionActivePowerLimit != nil && invalidLimit(*l.FailsafeProductionActivePowerLimit):
