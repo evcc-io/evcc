@@ -273,6 +273,9 @@ func TestRequestKeepsExistingAuthorization(t *testing.T) {
 	assert.Equal(t, "Bearer ctrl", req.Header.Get("Authorization"))
 }
 
+// testPassword is the account password of the refresh rejection tests
+const testPassword = "s3cret-Passw0rd!"
+
 // newRefreshRejectionServers serves a CCI login whose first token expires
 // inside oauth2's expiry buffer and a token-refresh endpoint answering with
 // refreshStatus. It returns the login and CCI URLs and the login counter.
@@ -286,7 +289,15 @@ func newRefreshRejectionServers(t *testing.T, refreshStatus int) (string, string
 	loginMux := http.NewServeMux()
 	loginMux.HandleFunc("/auth/api/v2/user/oauth2/authorize", okHandler)
 	loginMux.HandleFunc("/auth/api/v1/accounts/certs", certsHandler(priv))
-	loginMux.HandleFunc("/auth/account/signin", func(w http.ResponseWriter, _ *http.Request) {
+	loginMux.HandleFunc("/auth/account/signin", func(w http.ResponseWriter, r *http.Request) {
+		// every login, including the fallback, must send the configured password
+		require.NoError(t, r.ParseForm())
+		ciphertext, err := hex.DecodeString(r.FormValue("password"))
+		require.NoError(t, err)
+		plain, err := rsa.DecryptPKCS1v15(rand.Reader, priv, ciphertext)
+		require.NoError(t, err)
+		assert.Equal(t, testPassword, string(plain))
+
 		logins.Add(1)
 		w.Header().Set("Location", "https://oneapp.kia.com/redirect?code=testcode&state=ccsp")
 		w.WriteHeader(http.StatusFound)
@@ -335,7 +346,7 @@ func TestLoginFallsBackToPasswordLoginWhenRefreshRejected(t *testing.T) {
 			defer deviceSrv.Close()
 
 			identity := newLoginTestIdentity(t, loginURL, deviceSrv.URL, cciURL, testCCIConfig())
-			require.NoError(t, identity.Login("user@example.com", "s3cret-Passw0rd!", "en", "kia"))
+			require.NoError(t, identity.Login("user@example.com", testPassword, "en", "kia"))
 			require.EqualValues(t, 1, logins.Load())
 
 			token, err := identity.Token()
@@ -355,7 +366,7 @@ func TestLoginKeepsRefreshOnServerError(t *testing.T) {
 	defer deviceSrv.Close()
 
 	identity := newLoginTestIdentity(t, loginURL, deviceSrv.URL, cciURL, testCCIConfig())
-	require.NoError(t, identity.Login("user@example.com", "s3cret-Passw0rd!", "en", "kia"))
+	require.NoError(t, identity.Login("user@example.com", testPassword, "en", "kia"))
 
 	_, err := identity.Token()
 	require.Error(t, err)
@@ -372,10 +383,10 @@ func TestRefreshCCIOrLoginLimitsRelogins(t *testing.T) {
 	defer deviceSrv.Close()
 
 	identity := newLoginTestIdentity(t, loginURL, deviceSrv.URL, cciURL, testCCIConfig())
-	require.NoError(t, identity.Login("user@example.com", "s3cret-Passw0rd!", "en", "kia"))
+	require.NoError(t, identity.Login("user@example.com", testPassword, "en", "kia"))
 	require.EqualValues(t, 1, logins.Load())
 
-	refresh := identity.refreshCCIOrLogin("s3cret-Passw0rd!")
+	refresh := identity.refreshCCIOrLogin(testPassword)
 
 	// first rejection logs in again
 	_, err := refresh(nil)

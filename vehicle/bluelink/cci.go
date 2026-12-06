@@ -123,11 +123,11 @@ func (v *Identity) loginCCIPassword(password string) (*oauth2.Token, error) {
 	if err != nil {
 		return nil, err
 	}
-	v.Client.Jar = jar
-	defer func() {
-		v.Client.Jar = nil
-		v.Client.CheckRedirect = nil
-	}()
+
+	// the login host needs a cookie jar and an unfollowed signin redirect. Use a
+	// dedicated client, as this login also runs while other requests use v.Client.
+	login := request.NewHelper(v.log)
+	login.Client.Jar = jar
 
 	// the OneApp client_id is not on the WAF block list
 	authURL := fmt.Sprintf(
@@ -141,7 +141,7 @@ func (v *Identity) loginCCIPassword(password string) (*oauth2.Token, error) {
 		return nil, err
 	}
 
-	authResp, err := v.Client.Do(authReq)
+	authResp, err := login.Client.Do(authReq)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,7 @@ func (v *Identity) loginCCIPassword(password string) (*oauth2.Token, error) {
 			E   string
 		}
 	}
-	if err := v.DoJSON(certReq, &certRes); err != nil {
+	if err := login.DoJSON(certReq, &certRes); err != nil {
 		return nil, fmt.Errorf("fetching rsa certs failed: %w", err)
 	}
 
@@ -204,9 +204,8 @@ func (v *Identity) loginCCIPassword(password string) (*oauth2.Token, error) {
 	}
 
 	// the auth code arrives in the Location header, so redirects must not be followed
-	v.Client.CheckRedirect = request.DontFollow
-	signinResp, err := v.Client.Do(signinReq)
-	v.Client.CheckRedirect = nil
+	login.Client.CheckRedirect = request.DontFollow
+	signinResp, err := login.Client.Do(signinReq)
 	if err != nil {
 		return nil, err
 	}
