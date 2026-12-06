@@ -103,31 +103,35 @@ func NewPolicharger(ctx context.Context, settings modbus.Settings) (api.Charger,
 		return nil, fmt.Errorf("setpoint: %w", err)
 	}
 
+	// keep a running session at its current until evcc requests another one
+	if wb.setpoint >= 6 && wb.setpoint <= 32 {
+		wb.current = wb.setpoint
+	}
+
 	return wb, nil
 }
 
 func (wb *Policharger) get(reg uint16) (uint16, error) {
 	b, err := wb.conn.ReadHoldingRegisters(reg, 1)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("read register %d: %w", reg, err)
 	}
 	return binary.BigEndian.Uint16(b), nil
 }
 
 func (wb *Policharger) set(reg, val uint16) error {
-	_, err := wb.conn.WriteSingleRegister(reg, val)
-	return err
+	if _, err := wb.conn.WriteSingleRegister(reg, val); err != nil {
+		return fmt.Errorf("write register %d: %w", reg, err)
+	}
+	return nil
 }
 
 // updateSetpoint keeps the setpoint at the start threshold while idle and applies
 // the requested current while charging. Writing the setpoint restarts the start delay.
 func (wb *Policharger) updateSetpoint(charging bool, current uint16) error {
-	setpoint := current
-	if !charging {
-		if wb.setpoint >= polStartCurrent {
-			return nil
-		}
-		setpoint = max(current, polStartCurrent)
+	setpoint := uint16(polStartCurrent)
+	if charging {
+		setpoint = current
 	}
 
 	if setpoint == wb.setpoint {
@@ -135,6 +139,8 @@ func (wb *Policharger) updateSetpoint(charging bool, current uint16) error {
 	}
 
 	if err := wb.set(polRegSetpoint, setpoint); err != nil {
+		// the write may have been applied despite the error, force a rewrite
+		wb.setpoint = 0
 		return err
 	}
 
