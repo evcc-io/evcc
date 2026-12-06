@@ -508,8 +508,9 @@ func TestCoarsenHorizon(t *testing.T) {
 	goal[204] = 5000 // slot 10:15-10:30 on Jan 3rd, the departure
 	req := optimizer.OptimizationInput{
 		TimeSeries: optimizer.TimeSeries{Dt: dt, Gt: series(100), Ft: series(200), PN: series(0.3), PE: series(0.1)},
-		Batteries:  []optimizer.BatteryConfig{{PDemand: series(10), SGoal: goal}, {}},
+		Batteries:  []optimizer.BatteryConfig{{PDemand: series(10), SGoal: goal, RDeparture: departureProfile(minLen, 7*time.Minute)}, {}},
 	}
+	departure := lo.Sum(req.Batteries[0].RDeparture)
 	details := requestDetails{Timestamps: ts, DemandDetails: []demandDetail{{Values: series(50)}}}
 	gt, ft, home := lo.Sum(req.TimeSeries.Gt), lo.Sum(req.TimeSeries.Ft), lo.Sum(details.DemandDetails[0].Values)
 	pn, demand := req.TimeSeries.PN, req.Batteries[0].PDemand
@@ -534,6 +535,8 @@ func TestCoarsenHorizon(t *testing.T) {
 	assert.InDelta(t, home, lo.Sum(details.DemandDetails[0].Values), 0.1)
 	assert.InDelta(t, lo.Mean(pn[195:199]), res.PN[195], 1e-4)
 	assert.InDelta(t, lo.Sum(demand[195:199]), req.Batteries[0].PDemand[195], 0.01)
+	assert.Len(t, req.Batteries[0].RDeparture, len(res.Dt))
+	assert.InDelta(t, departure, lo.Sum(req.Batteries[0].RDeparture), 1e-4)
 	assert.Equal(t, float32(5000), req.Batteries[0].SGoal[197])
 	assert.Equal(t, 1, lo.CountBy(req.Batteries[0].SGoal, func(v float32) bool { return v != 0 }))
 	assert.Nil(t, req.Batteries[1].PDemand)
