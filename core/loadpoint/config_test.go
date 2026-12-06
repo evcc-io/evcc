@@ -46,12 +46,15 @@ func TestSplitConfigAlwaysCharge(t *testing.T) {
 func TestSplitConfigPlanStrategy(t *testing.T) {
 	want := api.PlanStrategy{Continuous: true, Precondition: time.Hour}
 
-	for name, strategy := range map[string]any{
-		"stored":    map[string]any{"continuous": true, "precondition": 3600},
-		"in memory": want,
+	for _, tc := range []struct {
+		name     string
+		strategy any
+	}{
+		{"stored", map[string]any{"continuous": true, "precondition": 3600}},
+		{"in memory", want},
 	} {
-		t.Run(name, func(t *testing.T) {
-			dynamic, static, err := SplitConfig(map[string]any{"charger": "foo", "planStrategy": strategy})
+		t.Run(tc.name, func(t *testing.T) {
+			dynamic, static, err := SplitConfig(map[string]any{"charger": "foo", "planStrategy": tc.strategy})
 			require.NoError(t, err)
 			assert.Equal(t, want, dynamic.PlanStrategy)
 			assert.Equal(t, map[string]any{"charger": "foo"}, static)
