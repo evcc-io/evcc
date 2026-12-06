@@ -306,6 +306,39 @@ func (v *Identity) refreshCCI(_ *oauth2.Token) (*oauth2.Token, error) {
 	return bundle.token(), nil
 }
 
+// cciReloginInterval limits password logins after a rejected refresh, so a
+// persistently failing account does not hammer the WAF-protected login
+const cciReloginInterval = time.Hour
+
+// refreshCCIOrLogin returns a refresher that falls back to a password login
+// once the server rejects the CCI refresh for good, e.g. after it revoked the
+// refresh token. Without it, a running instance stays logged out until restart.
+// The token source serialises refreshes, so lastRelogin needs no extra lock.
+func (v *Identity) refreshCCIOrLogin(password string) func(*oauth2.Token) (*oauth2.Token, error) {
+	return func(token *oauth2.Token) (*oauth2.Token, error) {
+		res, err := v.refreshCCI(token)
+		if err == nil || !isAuthRejection(err) {
+			return res, err
+		}
+
+		if !v.lastRelogin.IsZero() && time.Since(v.lastRelogin) < cciReloginInterval {
+			return res, err
+		}
+		v.lastRelogin = time.Now()
+
+		v.log.WARN.Printf("cci: refreshing token failed, logging in again: %v", err)
+		return v.loginCCIPassword(password)
+	}
+}
+
+// isAuthRejection reports whether err is a client error that a retry with the
+// same tokens cannot fix. Server errors stay with the refresh, as a password
+// login would hit the same unavailable backend.
+func isAuthRejection(err error) bool {
+	se, ok := errors.AsType[*request.StatusError](err)
+	return ok && se.HasStatus(http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden)
+}
+
 func (v *Identity) persistBundle(bundle cciBundle) {
 	v.bundle = bundle
 	if err := settings.SetJson(v.settingsKey(), bundle); err != nil {

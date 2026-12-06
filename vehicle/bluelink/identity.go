@@ -60,6 +60,10 @@ type Identity struct {
 	user     string
 	language string
 	bundle   cciBundle
+
+	// lastRelogin is the last password login after a rejected refresh
+	lastRelogin time.Time
+
 	oauth2.TokenSource
 }
 
@@ -219,7 +223,7 @@ func (v *Identity) Login(user, password, language, brand string) error {
 	// CCI-capable brands (EU Kia/Hyundai/Genesis) additionally accept the
 	// account password, as generating a legacy refresh_token is WAF-blocked
 	if err != nil && v.config.CCI != nil {
-		refresher = v.refreshCCI
+		refresher = v.refreshCCIOrLogin(password)
 		token, err = v.loginCCI(password)
 	}
 

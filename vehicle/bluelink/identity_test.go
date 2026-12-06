@@ -272,3 +272,125 @@ func TestRequestKeepsExistingAuthorization(t *testing.T) {
 	require.NoError(t, identity.Request(req))
 	assert.Equal(t, "Bearer ctrl", req.Header.Get("Authorization"))
 }
+
+// newRefreshRejectionServers serves a CCI login whose first token expires
+// inside oauth2's expiry buffer and a token-refresh endpoint answering with
+// refreshStatus. It returns the login and CCI URLs and the login counter.
+func newRefreshRejectionServers(t *testing.T, refreshStatus int) (string, string, *atomic.Int32) {
+	t.Helper()
+
+	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	var logins atomic.Int32
+	loginMux := http.NewServeMux()
+	loginMux.HandleFunc("/auth/api/v2/user/oauth2/authorize", okHandler)
+	loginMux.HandleFunc("/auth/api/v1/accounts/certs", certsHandler(priv))
+	loginMux.HandleFunc("/auth/account/signin", func(w http.ResponseWriter, _ *http.Request) {
+		logins.Add(1)
+		w.Header().Set("Location", "https://oneapp.kia.com/redirect?code=testcode&state=ccsp")
+		w.WriteHeader(http.StatusFound)
+	})
+	loginSrv := httptest.NewServer(loginMux)
+	t.Cleanup(loginSrv.Close)
+
+	var exchanges atomic.Int32
+	cciMux := http.NewServeMux()
+	cciMux.HandleFunc("POST /auth/v1/token", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"accessToken": "cci-access", "refreshToken": "cci-refresh", "expiresIn": 3599,
+		})
+	})
+	cciMux.HandleFunc("POST /auth/v1/token-exchange", func(w http.ResponseWriter, _ *http.Request) {
+		// the first (login) exchange expires inside the expiry buffer, so the
+		// next Token() call has to refresh
+		n := exchanges.Add(1)
+		resp := map[string]any{"accessToken": fmt.Sprintf("ccs-token-%d", n), "expiresTime": time.Now().Add(time.Hour).Unix()}
+		if n == 1 {
+			resp["expiresTime"] = time.Now().Add(5 * time.Second).Unix()
+		}
+		_ = json.NewEncoder(w).Encode(resp)
+	})
+	cciMux.HandleFunc("POST /auth/v2/token-refresh", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(refreshStatus)
+	})
+	cciMux.HandleFunc("POST /domain/api/v2/auth/token-refresh", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(refreshStatus)
+	})
+	cciSrv := httptest.NewServer(cciMux)
+	t.Cleanup(cciSrv.Close)
+
+	return loginSrv.URL, cciSrv.URL, &logins
+}
+
+// TestLoginFallsBackToPasswordLoginWhenRefreshRejected covers a refresh token
+// the server revoked while evcc is running: the token source must log in
+// again with the password instead of failing until restart
+func TestLoginFallsBackToPasswordLoginWhenRefreshRejected(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			loginURL, cciURL, logins := newRefreshRejectionServers(t, status)
+
+			deviceSrv := httptest.NewServer(http.HandlerFunc(deviceIDHandler))
+			defer deviceSrv.Close()
+
+			identity := newLoginTestIdentity(t, loginURL, deviceSrv.URL, cciURL, testCCIConfig())
+			require.NoError(t, identity.Login("user@example.com", "s3cret-Passw0rd!", "en", "kia"))
+			require.EqualValues(t, 1, logins.Load())
+
+			token, err := identity.Token()
+			require.NoError(t, err)
+			assert.Equal(t, "ccs-token-2", token.AccessToken)
+			assert.EqualValues(t, 2, logins.Load(), "expected a password login after the rejected refresh")
+		})
+	}
+}
+
+// TestLoginKeepsRefreshOnServerError covers a temporarily unavailable backend:
+// a password login would not help, so the refresh error must surface as is
+func TestLoginKeepsRefreshOnServerError(t *testing.T) {
+	loginURL, cciURL, logins := newRefreshRejectionServers(t, http.StatusBadGateway)
+
+	deviceSrv := httptest.NewServer(http.HandlerFunc(deviceIDHandler))
+	defer deviceSrv.Close()
+
+	identity := newLoginTestIdentity(t, loginURL, deviceSrv.URL, cciURL, testCCIConfig())
+	require.NoError(t, identity.Login("user@example.com", "s3cret-Passw0rd!", "en", "kia"))
+
+	_, err := identity.Token()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "502")
+	assert.EqualValues(t, 1, logins.Load(), "unexpected password login on a server error")
+}
+
+// TestRefreshCCIOrLoginLimitsRelogins covers a refresh the server keeps
+// rejecting: at most one password login per cciReloginInterval
+func TestRefreshCCIOrLoginLimitsRelogins(t *testing.T) {
+	loginURL, cciURL, logins := newRefreshRejectionServers(t, http.StatusBadRequest)
+
+	deviceSrv := httptest.NewServer(http.HandlerFunc(deviceIDHandler))
+	defer deviceSrv.Close()
+
+	identity := newLoginTestIdentity(t, loginURL, deviceSrv.URL, cciURL, testCCIConfig())
+	require.NoError(t, identity.Login("user@example.com", "s3cret-Passw0rd!", "en", "kia"))
+	require.EqualValues(t, 1, logins.Load())
+
+	refresh := identity.refreshCCIOrLogin("s3cret-Passw0rd!")
+
+	// first rejection logs in again
+	_, err := refresh(nil)
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, logins.Load())
+
+	// a further rejection within the interval surfaces the refresh error
+	_, err = refresh(nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "400")
+	assert.EqualValues(t, 2, logins.Load(), "unexpected password login within the interval")
+
+	// once the interval has passed, the next rejection logs in again
+	identity.lastRelogin = time.Now().Add(-cciReloginInterval - time.Minute)
+	_, err = refresh(nil)
+	require.NoError(t, err)
+	assert.EqualValues(t, 3, logins.Load())
+}
