@@ -1370,9 +1370,9 @@ func (site *Site) update(lp updater) {
 	site.updateCircuits()
 	site.applyHemsLimits()
 
-	state, err := site.updateMeters()
-	if err != nil {
-		site.log.ERROR.Println(err)
+	state, metersErr := site.updateMeters()
+	if metersErr != nil {
+		site.log.ERROR.Println(metersErr)
 	} else if sponsor.IsAuthorized() && optimizerEnabled() {
 		site.reapplySuggestions(time.Now())
 	} else {
@@ -1400,11 +1400,11 @@ func (site *Site) update(lp updater) {
 
 	// the battery has priority: the circuit does not reserve its grant, so a loadpoint updated
 	// in the cycle grid charging starts would be offered the same headroom
-	if site.updateBatteryMode(batteryGridChargeActive, batteryGridDischargeActive, rate) {
+	if started := site.updateBatteryMode(batteryGridChargeActive, batteryGridDischargeActive, rate); started && lp != nil && lp.GetCircuit() != nil {
 		lp = nil
 	}
 
-	if err == nil {
+	if metersErr == nil {
 		site.updatePower(lp, state, totalChargePower, consumption, feedin)
 	}
 

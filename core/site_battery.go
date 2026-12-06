@@ -98,7 +98,7 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 		}
 	}
 
-	return site.circuit != nil && previous != api.BatteryCharge && site.batteryMode == api.BatteryCharge
+	return site.batteryCircuitManaged() && previous != api.BatteryCharge && site.batteryMode == api.BatteryCharge
 }
 
 // requiredBatteryMode determines required battery mode based on grid charge/discharge and rate
@@ -211,42 +211,44 @@ func (site *Site) batterySuggestionMode() (api.BatteryMode, bool) {
 // batteryChargeExceedsCircuit reports whether grid charging exceeds the root circuit's limits: starting needs
 // headroom for the batteries' charge limits, charging stops when over limit
 func (site *Site) batteryChargeExceedsCircuit() bool {
-	if site.circuit == nil {
+	if !site.batteryCircuitManaged() {
 		return false
 	}
 
-	// a meterless circuit sums loadpoints only, stopping the battery would not reduce its load
-	if site.circuit.HasMeter() {
-		maxPower, power := site.circuit.GetMaxPower(), site.circuit.GetChargePower()
-		maxCurrent, current := site.circuit.GetMaxCurrent(), site.circuit.GetMaxPhaseCurrent()
-		if maxPower > 0 && power > maxPower || maxCurrent > 0 && current > maxCurrent {
-			site.log.DEBUG.Printf("battery mode: circuit over limit (%.0fW/%.0fW, %.3gA/%.3gA), no charging", power, maxPower, current, maxCurrent)
-			return true
-		}
+	maxPower, power := site.circuit.EffectiveMaxPower(), site.circuit.GetChargePower()
+	maxCurrent, current := site.circuit.GetMaxCurrent(), site.circuit.GetMaxPhaseCurrent()
+	if maxPower > 0 && power > maxPower || maxCurrent > 0 && current > maxCurrent {
+		site.log.DEBUG.Printf("battery mode: circuit over limit (%.0fW/%.0fW, %.3gA/%.3gA), no charging", power, maxPower, current, maxCurrent)
+		return true
 	}
 
 	if site.batteryMode == api.BatteryCharge {
 		return false
 	}
 
-	power := site.batteryMaxChargePower()
-	if power == 0 {
+	chargePower := site.batteryMaxChargePower()
+	if chargePower == 0 {
 		return false
 	}
 
-	if available := site.circuit.ValidatePower(0, power); available < power {
-		site.log.DEBUG.Printf("battery mode: circuit headroom %.0fW < %.0fW, don't start charging", available, power)
+	if available := site.circuit.ValidatePower(0, chargePower); available < chargePower {
+		site.log.DEBUG.Printf("battery mode: circuit headroom %.0fW < %.0fW, don't start charging", available, chargePower)
 		return true
 	}
 
 	// shortcut: assumes three-phase battery charging like the optimizer's import limit, upgrade when battery phases are known
-	current := grid.PowerToCurrent(power, 3)
-	if available := site.circuit.ValidateCurrent(0, current); available < current {
-		site.log.DEBUG.Printf("battery mode: circuit headroom %.3gA < %.3gA, don't start charging", available, current)
+	chargeCurrent := grid.PowerToCurrent(chargePower, 3)
+	if available := site.circuit.ValidateCurrent(0, chargeCurrent); available < chargeCurrent {
+		site.log.DEBUG.Printf("battery mode: circuit headroom %.3gA < %.3gA, don't start charging", available, chargeCurrent)
 		return true
 	}
 
 	return false
+}
+
+// batteryCircuitManaged reports whether the root circuit sees the battery: a meterless circuit sums loadpoints only
+func (site *Site) batteryCircuitManaged() bool {
+	return site.circuit != nil && site.circuit.HasMeter()
 }
 
 // batteryMaxChargePower returns the summed charge power limit of the controllable batteries, 0 if any is unknown
@@ -264,7 +266,7 @@ func (site *Site) batteryMaxChargePower() float64 {
 		}
 
 		charge, _, err := bpl.GetPowerLimits()
-		if err != nil {
+		if err != nil || charge <= 0 {
 			return 0
 		}
 		res += charge

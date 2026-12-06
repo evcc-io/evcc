@@ -632,33 +632,38 @@ func TestBatteryDischargeHemsCurtailed(t *testing.T) {
 	ctrl.Finish()
 }
 
-// TestBatteryGridChargeCircuit guards that grid charging respects the root circuit's limits: no start
-// without headroom for the expected charge power, stop once over limit (discussion #25326, issue #36457).
+// TestBatteryGridChargeCircuit guards that grid charging respects the limits of a metered root circuit:
+// no start without headroom for the charge power limit, stop once over limit.
 func TestBatteryGridChargeCircuit(t *testing.T) {
+	const hold = api.BatteryHoldDischarge
+
 	for _, tc := range []struct {
 		name         string
 		mode         api.BatteryMode // current site mode
-		chargeLimit  float64         // battery charge power limit, 0 = unknown
+		chargeLimit  float64         // battery charge power limit, 0 = no limiter
+		zeroLimit    bool            // limiter reports no charge power limit
 		validated    float64         // circuit headroom granted for the start request
-		circuitPower float64         // circuit power while charging (limit 10 kW)
+		circuitPower float64         // circuit power (limit 10 kW)
+		maxCurrent   float64         // circuit current limit, 0 = none
+		current      float64         // circuit current
+		meterless    bool            // circuit power sums loadpoints only
 		expect       api.BatteryMode
 		expectApply  bool
-		meterless    bool    // circuit power sums loadpoints only
-		maxCurrent   float64 // circuit current limit, 0 = none
-		current      float64 // circuit current
 	}{
-		{"start with headroom", api.BatteryNormal, 5000, 5000, 0, api.BatteryCharge, true, false, 0, 0},
-		{"start without headroom", api.BatteryNormal, 5000, 3000, 0, api.BatteryHoldDischarge, true, false, 0, 0},
-		{"start with unknown power", api.BatteryNormal, 0, 0, 0, api.BatteryCharge, true, false, 0, 0},
-		{"restart needs headroom", api.BatteryHoldDischarge, 4000, 2000, 0, api.BatteryHoldDischarge, true, false, 0, 0},
-		{"no restart with unknown power when over power", api.BatteryHoldDischarge, 0, 0, 12000, api.BatteryHoldDischarge, true, false, 0, 0},
-		{"stop when over power", api.BatteryCharge, 0, 0, 12000, api.BatteryHoldDischarge, true, false, 0, 0},
-		{"keep charging within limit", api.BatteryCharge, 0, 0, 8000, api.BatteryCharge, false, false, 0, 0},
-		{"keep charging over power without meter", api.BatteryCharge, 0, 0, 12000, api.BatteryCharge, false, true, 0, 0},
-		{"start with current headroom", api.BatteryNormal, 5800, 5800, 0, api.BatteryCharge, true, false, 34, 20},
-		{"start without current headroom", api.BatteryNormal, 5800, 5800, 0, api.BatteryHoldDischarge, true, false, 34, 32},
-		{"stop when over current", api.BatteryCharge, 0, 0, 8000, api.BatteryHoldDischarge, true, false, 34, 40},
-		{"keep charging over current without meter", api.BatteryCharge, 0, 0, 8000, api.BatteryCharge, false, true, 34, 40},
+		{name: "start with headroom", mode: api.BatteryNormal, chargeLimit: 5000, validated: 5000, expect: api.BatteryCharge, expectApply: true},
+		{name: "start without headroom", mode: api.BatteryNormal, chargeLimit: 5000, validated: 3000, expect: hold, expectApply: true},
+		{name: "start without headroom without meter", mode: api.BatteryNormal, chargeLimit: 5000, validated: 3000, meterless: true, expect: api.BatteryCharge, expectApply: true},
+		{name: "start with unknown power", mode: api.BatteryNormal, expect: api.BatteryCharge, expectApply: true},
+		{name: "start with zero charge limit", mode: api.BatteryNormal, zeroLimit: true, expect: api.BatteryCharge, expectApply: true},
+		{name: "restart needs headroom", mode: hold, chargeLimit: 4000, validated: 2000, expect: hold, expectApply: true},
+		{name: "no restart with unknown power when over power", mode: hold, circuitPower: 12000, expect: hold, expectApply: true},
+		{name: "stop when over power", mode: api.BatteryCharge, circuitPower: 12000, expect: hold, expectApply: true},
+		{name: "keep charging within limit", mode: api.BatteryCharge, circuitPower: 8000, expect: api.BatteryCharge},
+		{name: "keep charging over power without meter", mode: api.BatteryCharge, circuitPower: 12000, meterless: true, expect: api.BatteryCharge},
+		{name: "start with current headroom", mode: api.BatteryNormal, chargeLimit: 5800, validated: 5800, maxCurrent: 34, current: 20, expect: api.BatteryCharge, expectApply: true},
+		{name: "start without current headroom", mode: api.BatteryNormal, chargeLimit: 5800, validated: 5800, maxCurrent: 34, current: 32, expect: hold, expectApply: true},
+		{name: "stop when over current", mode: api.BatteryCharge, circuitPower: 8000, maxCurrent: 34, current: 40, expect: hold, expectApply: true},
+		{name: "keep charging over current without meter", mode: api.BatteryCharge, circuitPower: 8000, maxCurrent: 34, current: 40, meterless: true, expect: api.BatteryCharge},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -668,7 +673,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 				api.Meter
 				api.BatteryController
 			}{BatteryController: batCon}
-			if tc.chargeLimit > 0 {
+			if tc.chargeLimit > 0 || tc.zeroLimit {
 				bat = &struct {
 					api.Meter
 					api.BatteryController
@@ -677,7 +682,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 			}
 
 			circuit := api.NewMockCircuit(ctrl)
-			circuit.EXPECT().GetMaxPower().Return(10000.0).AnyTimes()
+			circuit.EXPECT().EffectiveMaxPower().Return(10000.0).AnyTimes()
 			circuit.EXPECT().GetChargePower().Return(tc.circuitPower).AnyTimes()
 			circuit.EXPECT().HasMeter().Return(!tc.meterless).AnyTimes()
 			circuit.EXPECT().GetMaxCurrent().Return(tc.maxCurrent).AnyTimes()
@@ -706,7 +711,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 			started := site.updateBatteryMode(true, false, api.Rate{})
 
 			assert.Equal(t, tc.expect, site.GetBatteryMode())
-			assert.Equal(t, tc.mode != api.BatteryCharge && tc.expect == api.BatteryCharge, started, "charging started")
+			assert.Equal(t, !tc.meterless && tc.mode != api.BatteryCharge && tc.expect == api.BatteryCharge, started, "charging started")
 
 			ctrl.Finish()
 		})
