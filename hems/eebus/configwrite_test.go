@@ -62,38 +62,32 @@ func TestDeviceConfiguration_FailsafeDurationRange(t *testing.T) {
 		durationErr error
 		expected    approval
 		durations   []time.Duration // set on the CS
-		duration    time.Duration   // stored by the HEMS
 	}{
 		{
 			name:     "below minimum",
 			write:    failsafeDurationWrite(time.Hour + 54*time.Minute),
 			expected: approval{false, "failsafe duration below minimum"},
-			duration: testFailsafeDuration,
 		},
 		{
 			name:     "minimum",
 			write:    failsafeDurationWrite(2 * time.Hour),
 			expected: approval{true, ""},
-			duration: testFailsafeDuration,
 		},
 		{
 			name:     "within range",
 			write:    failsafeDurationWrite(3 * time.Hour),
 			expected: approval{true, ""},
-			duration: testFailsafeDuration,
 		},
 		{
 			name:     "maximum",
 			write:    failsafeDurationWrite(24 * time.Hour),
 			expected: approval{true, ""},
-			duration: testFailsafeDuration,
 		},
 		{
 			name:      "above maximum",
 			write:     failsafeDurationWrite(25 * time.Hour),
 			expected:  approval{false, "failsafe duration above maximum"},
 			durations: []time.Duration{failsafeDurationMax},
-			duration:  failsafeDurationMax,
 		},
 		{
 			name:        "above maximum, setting the maximum fails",
@@ -101,20 +95,17 @@ func TestDeviceConfiguration_FailsafeDurationRange(t *testing.T) {
 			durationErr: errors.New("failed"),
 			expected:    approval{false, "failsafe duration above maximum"},
 			durations:   []time.Duration{failsafeDurationMax},
-			duration:    failsafeDurationMax,
 		},
 		{
 			name:      "invalid limit and duration above maximum",
 			write:     append(failsafeLimitWrite(-1), failsafeDurationWrite(25*time.Hour)...),
 			expected:  approval{false, "invalid limit"},
 			durations: []time.Duration{failsafeDurationMax},
-			duration:  failsafeDurationMax,
 		},
 		{
 			name:     "failsafe limit",
 			write:    failsafeLimitWrite(3500),
 			expected: approval{true, ""},
-			duration: testFailsafeDuration,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -129,7 +120,6 @@ func TestDeviceConfiguration_FailsafeDurationRange(t *testing.T) {
 
 			assert.Equal(t, tc.expected, r.decisions[1])
 			assert.Equal(t, tc.durations, r.durations)
-			assert.Equal(t, tc.duration, c.failsafeDuration)
 		})
 	}
 }
@@ -164,7 +154,6 @@ func TestDeviceConfiguration_NotControlledBeforeRange(t *testing.T) {
 
 	assert.False(t, r.decisions[1].approve)
 	assert.Empty(t, r.durations)
-	assert.Equal(t, testFailsafeDuration, c.failsafeDuration)
 }
 
 func TestFailsafeDurationChecks(t *testing.T) {

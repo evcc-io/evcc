@@ -253,10 +253,6 @@ func (c *EEBus) approveDeviceConfigurations(
 			if err := setDuration(failsafeDurationMax, true); err != nil {
 				c.log.ERROR.Println("SetFailsafeDurationMinimum:", err)
 			}
-
-			c.mux.Lock()
-			c.failsafeDuration = failsafeDurationMax
-			c.mux.Unlock()
 		}
 
 		switch {
