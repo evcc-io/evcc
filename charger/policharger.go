@@ -1,0 +1,235 @@
+package charger
+
+// LICENSE
+
+// Copyright (c) evcc.io (andig, naltatis, premultiply)
+
+// This module is NOT covered by the MIT license. All rights reserved.
+
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+
+	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/modbus"
+	"github.com/evcc-io/evcc/util/sponsor"
+)
+
+// Policharger charger implementation for the Ulartec Policharger 8.1 series.
+// Charging is switched by the charge lock in "normally locked" mode. A session only
+// starts about 200 s after the setpoint reached the start threshold, so the setpoint
+// is kept at or above it between sessions and lowered once charging has started.
+type Policharger struct {
+	conn     *modbus.Connection
+	current  uint16
+	setpoint uint16
+}
+
+const (
+	polRegModel        = 1
+	polRegConnector    = 2
+	polRegSoftware     = 3 // major, minor
+	polRegLockType     = 30
+	polRegConnected    = 39 // 0 while locked
+	polRegCharging     = 41
+	polRegReference    = 43
+	polRegManualLimit  = 44
+	polRegSetpoint     = 80
+	polRegConnectedPin = 86 // valid in normally locked mode only
+	polRegChargeLock   = 88
+
+	polLockTypeNormallyLocked = 1
+	polStartCurrent           = 16
+)
+
+func init() {
+	registry.AddCtx("policharger", NewPolichargerFromConfig)
+}
+
+// NewPolichargerFromConfig creates a Policharger charger from generic config
+func NewPolichargerFromConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
+	cc := modbus.Settings{
+		ID: 1,
+	}
+
+	if err := util.DecodeOther(other, &cc); err != nil {
+		return nil, err
+	}
+
+	return NewPolicharger(ctx, cc)
+}
+
+// NewPolicharger creates a Policharger charger
+func NewPolicharger(ctx context.Context, settings modbus.Settings) (api.Charger, error) {
+	conn, err := settings.Connection(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if !sponsor.IsAuthorized() {
+		return nil, api.ErrSponsorRequired
+	}
+
+	log := util.NewLogger("policharger")
+	conn.Logger(log.TRACE)
+
+	wb := &Policharger{
+		conn:    conn,
+		current: 6,
+	}
+
+	// in normal mode the raised setpoint would start charging without evcc
+	if v, err := wb.get(polRegLockType); err != nil {
+		return nil, fmt.Errorf("lock type: %w", err)
+	} else if v != polLockTypeNormallyLocked {
+		return nil, errors.New("lock type must be set to normally locked in the charger menu")
+	}
+
+	if wb.setpoint, err = wb.get(polRegSetpoint); err != nil {
+		return nil, fmt.Errorf("setpoint: %w", err)
+	}
+
+	return wb, nil
+}
+
+func (wb *Policharger) get(reg uint16) (uint16, error) {
+	b, err := wb.conn.ReadHoldingRegisters(reg, 1)
+	if err != nil {
+		return 0, err
+	}
+	return binary.BigEndian.Uint16(b), nil
+}
+
+func (wb *Policharger) set(reg, val uint16) error {
+	_, err := wb.conn.WriteSingleRegister(reg, val)
+	return err
+}
+
+// updateSetpoint keeps the setpoint at the start threshold while idle and applies
+// the requested current while charging. Writing the setpoint restarts the start delay.
+func (wb *Policharger) updateSetpoint(charging bool, current uint16) error {
+	setpoint := current
+	if !charging {
+		if wb.setpoint >= polStartCurrent {
+			return nil
+		}
+		setpoint = max(current, polStartCurrent)
+	}
+
+	if setpoint == wb.setpoint {
+		return nil
+	}
+
+	if err := wb.set(polRegSetpoint, setpoint); err != nil {
+		return err
+	}
+
+	wb.setpoint = setpoint
+	return nil
+}
+
+// Status implements the api.Charger interface
+func (wb *Policharger) Status() (api.ChargeStatus, error) {
+	charging, err := wb.get(polRegCharging)
+	if err != nil {
+		return api.StatusNone, err
+	}
+
+	if err := wb.updateSetpoint(charging != 0, wb.current); err != nil {
+		return api.StatusNone, err
+	}
+
+	if charging != 0 {
+		return api.StatusC, nil
+	}
+
+	for _, reg := range []uint16{polRegConnectedPin, polRegConnected} {
+		v, err := wb.get(reg)
+		if err != nil {
+			return api.StatusNone, err
+		}
+		if v != 0 {
+			return api.StatusB, nil
+		}
+	}
+
+	return api.StatusA, nil
+}
+
+// Enabled implements the api.Charger interface
+func (wb *Policharger) Enabled() (bool, error) {
+	v, err := wb.get(polRegChargeLock)
+	return v == 0, err
+}
+
+// Enable implements the api.Charger interface
+func (wb *Policharger) Enable(enable bool) error {
+	var lock uint16
+	if !enable {
+		lock = 1
+	}
+
+	return wb.set(polRegChargeLock, lock)
+}
+
+// MaxCurrent implements the api.Charger interface
+func (wb *Policharger) MaxCurrent(current int64) error {
+	if current < 6 || current > 32 {
+		return fmt.Errorf("invalid current %d", current)
+	}
+
+	charging, err := wb.get(polRegCharging)
+	if err != nil {
+		return err
+	}
+
+	if err := wb.updateSetpoint(charging != 0, uint16(current)); err != nil {
+		return err
+	}
+
+	wb.current = uint16(current)
+	return nil
+}
+
+var _ api.Diagnosis = (*Policharger)(nil)
+
+// Diagnose implements the api.Diagnosis interface
+func (wb *Policharger) Diagnose() {
+	for _, reg := range []struct {
+		addr uint16
+		name string
+	}{
+		{polRegModel, "Modelo"},
+		{polRegConnector, "Conector"},
+		{polRegLockType, "TipoDeBloqueo"},
+		{polRegConnected, "Conectado"},
+		{polRegCharging, "Cargando"},
+		{polRegReference, "IntensidadReferenciaCarga"},
+		{polRegManualLimit, "IntensidadLimiteCargaManual"},
+		{polRegSetpoint, "IntRepartida"},
+		{polRegConnectedPin, "ConectadoPin1"},
+		{polRegChargeLock, "BloqueoCarga1"},
+	} {
+		if v, err := wb.get(reg.addr); err == nil {
+			fmt.Printf("\t%d %s:\t%d\n", reg.addr, reg.name, v)
+		}
+	}
+
+	if b, err := wb.conn.ReadHoldingRegisters(polRegSoftware, 2); err == nil {
+		fmt.Printf("\t%d Software:\t%d.%02d\n", polRegSoftware, binary.BigEndian.Uint16(b), binary.BigEndian.Uint16(b[2:]))
+	}
+}

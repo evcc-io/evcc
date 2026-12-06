@@ -1,0 +1,25 @@
+template: policharger
+products:
+  - brand: Policharger
+    description:
+      generic: IN, NW, ÖN, OUT, PRO (8.1)
+requirements:
+  description:
+    de: |
+      Im Menü der Wallbox Modbus aktivieren und unter erweiterter Konfiguration den Sperrtyp "normalerweise gesperrt" wählen. Ohne Freigabe durch evcc lädt die Wallbox dann nicht mehr.
+      Programmierte Ladungen, Talzeitkonfiguration und den Gesamtsensor deaktivieren.
+      Ein Ladevorgang beginnt mit 16 A und wird nach dem Start auf den angeforderten Strom reduziert.
+      Bei Modellen mit zwei Anschlüssen wird nur der erste unterstützt.
+    en: |
+      Enable Modbus in the charger menu and set the lock type to "normally locked" under advanced configuration. The charger then no longer charges unless released by evcc.
+      Disable scheduled charging, off-peak configuration and the general sensor.
+      A session starts at 16 A and is reduced to the requested current once started.
+      On dual-connector models only the first connector is supported.
+  evcc: ["sponsorship"]
+protocols: [modbus]
+params:
+  - name: modbus
+    choice: ["rs485", "tcpip"]
+render: |
+  type: policharger
+  {{- include "modbus" . }}
