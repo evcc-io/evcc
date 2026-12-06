@@ -1276,8 +1276,8 @@ export interface Battery {
   devices?: BatteryMeter[];
   /** Projected charge levels based on the solar and price forecast. */
   forecast?: BatteryForecast;
-  /** Average cost of the stored energy per kWh, in the configured currency. Derived from how the battery was charged. */
-  cost?: number;
+  /** Average price of the stored energy per kWh, in the configured currency. Derived from how the battery was charged. */
+  price?: number;
   /** Average CO₂ emissions of the stored energy in g/kWh. Derived from how the battery was charged. */
   co2?: number;
 }

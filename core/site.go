@@ -862,7 +862,7 @@ func (site *Site) updateBatteryMeters() {
 	// meter error does not report the pack as empty (0%)
 	socFailed := lo.EveryBy(mm, func(m types.Measurement) bool { return m.Soc == nil })
 
-	cost, co2 := metrics.BatteryValue()
+	price, co2 := metrics.BatteryValue()
 
 	// written from the meter goroutine, read via state and GetBatteryMaxDischargePower
 	site.Lock()
@@ -907,7 +907,7 @@ func (site *Site) updateBatteryMeters() {
 		return *m.ReturnEnergy
 	})
 	site.battery.Devices = mm
-	site.battery.Cost, site.battery.Co2 = cost, co2
+	site.battery.Price, site.battery.Co2 = price, co2
 
 	battery := site.battery
 	site.Unlock()

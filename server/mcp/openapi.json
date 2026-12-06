@@ -4768,8 +4768,8 @@
             "$ref": "#/components/schemas/BatteryForecast",
             "description": "Projected charge levels based on the solar and price forecast."
           },
-          "cost": {
-            "description": "Average cost of the stored energy per kWh, in the configured currency. Derived from how the battery was charged.",
+          "price": {
+            "description": "Average price of the stored energy per kWh, in the configured currency. Derived from how the battery was charged.",
             "type": "number"
           },
           "co2": {
