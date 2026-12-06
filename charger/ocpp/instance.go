@@ -184,7 +184,7 @@ func NewServer(cfg Config, networkExternalUrl string) {
 
 	inst.txnId.Store(time.Now().UTC().Unix())
 
-	ocppj.SetLogger(inst)
+	ocppj.SetLogger(Logger{log})
 
 	cs.SetCoreHandler(inst)
 	cs.SetSecurityHandler(inst)

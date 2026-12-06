@@ -85,7 +85,7 @@ func Instance() *CSMS {
 			CSMS: csms,
 		}
 
-		ocppj.SetLogger(instance)
+		ocppj.SetLogger(ocpp.Logger{Log: log})
 
 		csms.SetProvisioningHandler(instance)
 		csms.SetAuthorizationHandler(instance)
@@ -100,23 +100,12 @@ func Instance() *CSMS {
 		go instance.errorHandler(csms.Errors())
 		go csms.Start(ocpp.Port20(), "/{ws}")
 
-		// wait for server to start with timeout
-		timeout := time.NewTimer(5 * time.Second)
-		ticker := time.NewTicker(10 * time.Millisecond)
-		defer ticker.Stop()
-		defer timeout.Stop()
-
-		for {
-			select {
-			case <-ticker.C:
-				if dispatcher.IsRunning() {
-					goto started
-				}
-			case <-timeout.C:
+		// wait for server to start
+		for deadline := time.Now().Add(5 * time.Second); !dispatcher.IsRunning(); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
 				log.FATAL.Fatal("OCPP 2.0.1 server failed to start within 5 seconds")
 			}
 		}
-	started:
 	})
 
 	return instance
