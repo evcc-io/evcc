@@ -11,14 +11,14 @@ protocols: [mqtt]
 params:
   - name: w4
     type: choice
-    choice: ["unused", "normallyopen", "normallyclosed"]
-    default: normallyopen
+    choice: ["unused", "normallyopen (NO)", "normallyclosed (NC)"]
+    default: "normallyopen (NO)"
     description:
       en: W4 signal (dim controllable loads)
       de: W4-Signal (steuerbare Verbraucher dimmen)
     help:
-      en: "unused: not wired. normallyopen: normally open contact, NO terminal. normallyclosed: normally closed contact (fail-safe), NC terminal."
-      de: "unused: nicht belegt. normallyopen: Arbeitsstrom (Schließer), Klemme NO. normallyclosed: Ruhestrom (Öffner), Klemme NC."
+      en: "unused: not wired. normallyopen (NO): normally open contact, NO terminal. normallyclosed (NC): normally closed contact (fail-safe), NC terminal."
+      de: "unused: nicht belegt. normallyopen (NO): Arbeitsstrom (Schließer), Klemme NO. normallyclosed (NC): Ruhestrom (Öffner), Klemme NC."
   - name: maxconsumptionpower
     type: float
     unit: W
@@ -31,34 +31,34 @@ params:
       de: Leistungsbegrenzung des Hauptstromkreises, solange W4 aktiv ist. Erforderlich, wenn W4 genutzt wird. Werte unter 4200 W wirken als 4200 W, die Mindestleistung nach BNetzA BK6-22-300.
   - name: w3
     type: choice
-    choice: ["unused", "normallyopen", "normallyclosed"]
+    choice: ["unused", "normallyopen (NO)", "normallyclosed (NC)"]
     default: unused
     description:
       en: W3 signal (zero export, 0%)
       de: W3-Signal (keine Einspeisung, 0 %)
     help:
-      en: "unused: not wired. normallyopen: normally open contact, NO terminal. normallyclosed: normally closed contact (fail-safe), NC terminal."
-      de: "unused: nicht belegt. normallyopen: Arbeitsstrom (Schließer), Klemme NO. normallyclosed: Ruhestrom (Öffner), Klemme NC."
+      en: "unused: not wired. normallyopen (NO): normally open contact, NO terminal. normallyclosed (NC): normally closed contact (fail-safe), NC terminal."
+      de: "unused: nicht belegt. normallyopen (NO): Arbeitsstrom (Schließer), Klemme NO. normallyclosed (NC): Ruhestrom (Öffner), Klemme NC."
   - name: s1
     type: choice
-    choice: ["unused", "normallyopen", "normallyclosed"]
+    choice: ["unused", "normallyopen (NO)", "normallyclosed (NC)"]
     default: unused
     description:
       en: S1 signal (60% export limit)
       de: S1-Signal (Einspeisung auf 60 %)
     help:
-      en: "unused: not wired. normallyopen: normally open contact. normallyclosed: normally closed contact (fail-safe), the input is inverted."
-      de: "unused: nicht belegt. normallyopen: Arbeitsstrom (Schließer). normallyclosed: Ruhestrom (Öffner), der Eingang wird invertiert."
+      en: "unused: not wired. normallyopen (NO): normally open contact. normallyclosed (NC): normally closed contact (fail-safe), the input is inverted."
+      de: "unused: nicht belegt. normallyopen (NO): Arbeitsstrom (Schließer). normallyclosed (NC): Ruhestrom (Öffner), der Eingang wird invertiert."
   - name: s2
     type: choice
-    choice: ["unused", "normallyopen", "normallyclosed"]
+    choice: ["unused", "normallyopen (NO)", "normallyclosed (NC)"]
     default: unused
     description:
       en: S2 signal (30% export limit)
       de: S2-Signal (Einspeisung auf 30 %)
     help:
-      en: "unused: not wired. normallyopen: normally open contact. normallyclosed: normally closed contact (fail-safe), the input is inverted."
-      de: "unused: nicht belegt. normallyopen: Arbeitsstrom (Schließer). normallyclosed: Ruhestrom (Öffner), der Eingang wird invertiert."
+      en: "unused: not wired. normallyopen (NO): normally open contact. normallyclosed (NC): normally closed contact (fail-safe), the input is inverted."
+      de: "unused: nicht belegt. normallyopen (NO): Arbeitsstrom (Schließer). normallyclosed (NC): Ruhestrom (Öffner), der Eingang wird invertiert."
   - name: productionnominalmax
     type: float
     unit: Wp
@@ -115,13 +115,13 @@ render: |
   {{- if ne .w4 "unused" }}
   maxdimpower: {{ maxf 4200.0 (float64 .maxconsumptionpower) }}
   w4:
-  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.w4_nc | not'" ".w4_no" (eq .w4 "normallyclosed"))) }}
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.w4_nc | not'" ".w4_no" (eq .w4 "normallyclosed (NC)"))) }}
   {{- end }}
   {{- if $export }}
   productionnominalmax: {{ .productionnominalmax }}
   w3:
   {{- if ne .w3 "unused" }}
-  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.w3_nc | not'" ".w3_no" (eq .w3 "normallyclosed"))) }}
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.w3_nc | not'" ".w3_no" (eq .w3 "normallyclosed (NC)"))) }}
   {{- else }}
     # export limits are only evaluated with W3 configured, W3 itself is never active here
     source: const
@@ -133,10 +133,10 @@ render: |
     value: "true"
   {{- else if ne .s1 "unused" }}
   s1:
-  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.s1 | not'" ".s1" (eq .s1 "normallyclosed"))) }}
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.s1 | not'" ".s1" (eq .s1 "normallyclosed (NC)"))) }}
   {{- end }}
   {{- if ne .s2 "unused" }}
   s2:
-  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.s2 | not'" ".s2" (eq .s2 "normallyclosed"))) }}
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.s2 | not'" ".s2" (eq .s2 "normallyclosed (NC)"))) }}
   {{- end }}
   {{- end }}
