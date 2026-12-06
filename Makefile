@@ -47,8 +47,8 @@ clean::
 install::
 	go install tool
 
-# prefer the repo-local vp, fall back to global. Windows: global only, cmd.exe can't run the local path
-VP ?= $(if $(filter Windows_NT,$(OS)),vp,$(if $(wildcard node_modules/.bin/vp),node_modules/.bin/vp,vp))
+# prefer the repo-local vp, fall back to global. Windows: run it via sh, cmd.exe can't run the local path
+VP ?= $(if $(wildcard node_modules/.bin/vp),$(if $(filter Windows_NT,$(OS)),sh )node_modules/.bin/vp,vp)
 
 # verify vp is Vite+ before running ui tasks
 check-vp::
