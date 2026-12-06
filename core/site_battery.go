@@ -69,11 +69,6 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 	previous := site.batteryMode
 	batteryMode := site.requiredBatteryMode(batteryGridChargeActive, batteryGridDischargeActive, rate)
 
-	// grid charging no longer requested, forget the last load management stop
-	if !site.fromTo(batteryMode, api.BatteryCharge) {
-		site.batteryChargeStopPower = 0
-	}
-
 	// put battery into holddischarge mode when charging is active and HEMS dimmed
 	if dimmed := hems.Dimmed(site.hems); site.fromTo(batteryMode, api.BatteryCharge) && dimmed != nil && *dimmed {
 		site.log.DEBUG.Println("battery mode: HEMS dimmed")
@@ -214,7 +209,7 @@ func (site *Site) batterySuggestionMode() (api.BatteryMode, bool) {
 }
 
 // batteryChargeExceedsCircuit reports whether grid charging exceeds the root circuit's limits: starting needs
-// headroom for the batteries' charge limits (or the charge power at the last stop), charging stops when over limit
+// headroom for the batteries' charge limits, charging stops when over limit
 func (site *Site) batteryChargeExceedsCircuit() bool {
 	if site.circuit == nil {
 		return false
@@ -225,11 +220,7 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 		maxPower, power := site.circuit.GetMaxPower(), site.circuit.GetChargePower()
 		maxCurrent, current := site.circuit.GetMaxCurrent(), site.circuit.GetMaxPhaseCurrent()
 		if maxPower > 0 && power > maxPower || maxCurrent > 0 && current > maxCurrent {
-			// restarting needs headroom for at least this power (charging is negative), keep the last one when idle
-			if charge := -site.state().battery.Power; site.batteryMode == api.BatteryCharge && charge > 0 {
-				site.batteryChargeStopPower = charge
-			}
-			site.log.DEBUG.Printf("battery mode: circuit over limit (%.0fW/%.0fW, %.3gA/%.3gA), no charging, stopped at %.0fW", power, maxPower, current, maxCurrent, site.batteryChargeStopPower)
+			site.log.DEBUG.Printf("battery mode: circuit over limit (%.0fW/%.0fW, %.3gA/%.3gA), no charging", power, maxPower, current, maxCurrent)
 			return true
 		}
 	}
@@ -239,9 +230,6 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 	}
 
 	power := site.batteryMaxChargePower()
-	if power == 0 {
-		power = site.batteryChargeStopPower
-	}
 	if power == 0 {
 		return false
 	}
