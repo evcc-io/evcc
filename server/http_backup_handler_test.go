@@ -17,68 +17,64 @@ func backupRequest(t *testing.T, conf any) *http.Request {
 	t.Helper()
 	b, err := json.Marshal(conf)
 	require.NoError(t, err)
-	return httptest.NewRequest(http.MethodPost, "/api/config/backup", strings.NewReader(string(b)))
+	return httptest.NewRequest(http.MethodPost, "/api/db/autobackup", strings.NewReader(string(b)))
+}
+
+func backupConfig(path string) backup.Config {
+	return backup.Config{Schedule: backup.Daily, Time: "03:00", Keep: 7, Path: path}
 }
 
 func TestBackupConfigFromRequest(t *testing.T) {
-	conf, err := backupConfigFromRequest(backupRequest(t, backup.Config{Path: " /media/usb/evcc "}))
+	conf, err := backupConfigFromRequest(backupRequest(t, backupConfig(" /media/usb/evcc ")))
 	require.NoError(t, err)
 	assert.Equal(t, "/media/usb/evcc", conf.Path, "trimmed")
 
-	_, err = backupConfigFromRequest(backupRequest(t, backup.Config{}))
+	_, err = backupConfigFromRequest(backupRequest(t, backupConfig("")))
 	assert.ErrorIs(t, err, backup.ErrMissingPath)
+
+	_, err = backupConfigFromRequest(backupRequest(t, backup.Config{Path: "/media/usb/evcc"}))
+	assert.Error(t, err, "all fields required")
 
 	_, err = backupConfigFromRequest(backupRequest(t, map[string]any{"unknown": true}))
 	assert.Error(t, err, "unknown field")
 }
 
-func TestBackupTestHandler(t *testing.T) {
-	rec := httptest.NewRecorder()
-	backupTestHandler(rec, backupRequest(t, backup.Config{Path: t.TempDir()}))
-	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-
-	// relative path
-	rec = httptest.NewRecorder()
-	backupTestHandler(rec, backupRequest(t, backup.Config{Path: "backups"}))
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
+func TestUpdateBackupHandlerChecksFolder(t *testing.T) {
+	m := backup.NewManager(nil)
+	SetBackupManager(m)
+	t.Cleanup(func() { backupManager.Store(nil) })
 
 	var res struct {
 		Error string `json:"error"`
 		Code  string `json:"code"`
 	}
+
+	// relative path
+	rec := httptest.NewRecorder()
+	updateBackupHandler(rec, backupRequest(t, backupConfig("backups")))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
 	assert.Contains(t, res.Error, "absolute")
 	assert.Equal(t, backup.CodeConfig, res.Code, "classified for the ui")
+
+	// missing folder is not created
+	missing := t.TempDir() + "/usb"
+	rec = httptest.NewRecorder()
+	updateBackupHandler(rec, backupRequest(t, backupConfig(missing)))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
+	assert.Equal(t, backup.CodeNotFound, res.Code)
+	_, err := os.Stat(missing)
+	assert.True(t, os.IsNotExist(err))
+
+	assert.Equal(t, backup.Config{}, m.Config(), "nothing applied")
 }
 
-func TestBackupRunRequiresRestartAfterChange(t *testing.T) {
-	running := backup.Config{Path: t.TempDir()}
-	svc, err := backup.New(running, nil)
-	require.NoError(t, err)
-
-	SetBackupService(svc)
-	t.Cleanup(func() {
-		backupService.Store(nil)
-		SetBackupConfig(backup.Config{})
-	})
-
-	// saved configuration points to a different folder than the running service
-	saved := backup.Config{Path: t.TempDir()}
-	SetBackupConfig(saved)
+func TestBackupRunNotConfigured(t *testing.T) {
+	SetBackupManager(backup.NewManager(nil))
+	t.Cleanup(func() { backupManager.Store(nil) })
 
 	rec := httptest.NewRecorder()
-	backupRunHandler(rec, httptest.NewRequest(http.MethodPost, "/api/config/backup/run", nil))
-	assert.Equal(t, http.StatusConflict, rec.Code)
-
-	var res struct {
-		Code string `json:"code"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
-	assert.Equal(t, backup.CodeRestartRequired, res.Code)
-
-	entries, err := os.ReadDir(running.Path)
-	require.NoError(t, err)
-	assert.Empty(t, entries, "no backup to the previous folder")
-
-	assert.Equal(t, saved.WithDefaults(), BackupConfig(), "published config is the saved one with defaults")
+	backupRunHandler(rec, httptest.NewRequest(http.MethodPost, "/api/db/autobackup/run", nil))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }

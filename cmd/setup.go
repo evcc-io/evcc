@@ -780,47 +780,29 @@ func configureDatabase(conf globalconfig.DB) error {
 // configureBackup starts automatic database backups. An invalid configuration does not stop evcc,
 // the error is published as backup status instead.
 func configureBackup(conf *backup.Config, valueChan chan<- util.Param) {
+	m := backup.NewManager(func(conf backup.Config, st backup.Status) {
+		valueChan <- util.Param{Key: keys.Backup, Val: globalconfig.ConfigStatus{
+			Config:     conf,
+			Status:     st,
+			YamlSource: yamlSource.backup,
+		}}
+	})
+	server.SetBackupManager(m)
+
 	// settings stored via UI take precedence over yaml
 	if settings.Exists(keys.Backup) {
 		if err := settings.Json(keys.Backup, conf); err != nil {
-			*conf = backup.Config{}
-			publishBackupError(err, valueChan)
+			log.ERROR.Printf("backup: %v", err)
+			m.Fail(err)
 			return
 		}
 	} else if conf.Configured() {
 		yamlSource.backup = globalconfig.YamlSourceFile
 	}
 
-	server.SetBackupConfig(*conf)
-
-	if !conf.Configured() {
-		publishBackup(backup.Status{}, valueChan)
-		return
+	if err := m.Apply(*conf); err != nil {
+		log.ERROR.Printf("backup: %v", err)
 	}
-
-	// publish the saved configuration, it differs from the running one until restart
-	svc, err := backup.New(*conf, func(st backup.Status) { publishBackup(st, valueChan) })
-	if err != nil {
-		publishBackupError(err, valueChan)
-		return
-	}
-
-	server.SetBackupService(svc)
-	publishBackup(svc.Status(), valueChan)
-	go svc.Run()
-}
-
-func publishBackup(st backup.Status, valueChan chan<- util.Param) {
-	valueChan <- util.Param{Key: keys.Backup, Val: globalconfig.ConfigStatus{
-		Config:     server.BackupConfig(),
-		Status:     st,
-		YamlSource: yamlSource.backup,
-	}}
-}
-
-func publishBackupError(err error, valueChan chan<- util.Param) {
-	log.ERROR.Printf("backup: %v", err)
-	publishBackup(backup.Status{LastError: err.Error(), LastErrorTime: time.Now(), LastErrorCode: backup.ErrorCode(err)}, valueChan)
 }
 
 // configureInflux configures influx database

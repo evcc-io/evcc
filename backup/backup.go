@@ -51,7 +51,7 @@ type Service struct {
 	dir      folder
 	snapshot func(ctx context.Context, path string) error
 	publish  func(Status)
-	sleep    func(time.Duration) // injectable for tests
+	sleep    func(context.Context, time.Duration) bool // injectable for tests, false if cancelled
 
 	run    sync.Mutex // serializes backup runs
 	pub    sync.Mutex // orders status publication
@@ -61,7 +61,6 @@ type Service struct {
 
 // New creates a backup service. The publish callback receives every status change.
 func New(conf Config, publish func(Status)) (*Service, error) {
-	conf = conf.WithDefaults()
 	if err := conf.Validate(); err != nil {
 		return nil, err
 	}
@@ -78,7 +77,7 @@ func New(conf Config, publish func(Status)) (*Service, error) {
 		snapshot: databaseSnapshot,
 		publish:  publish,
 	}
-	s.sleep = func(d time.Duration) { s.clock.Sleep(d) }
+	s.sleep = s.sleepCtx
 
 	return s, nil
 }
@@ -91,9 +90,17 @@ func databaseSnapshot(ctx context.Context, path string) error {
 	return db.Backup(ctx, path)
 }
 
-// Uses reports whether the service runs with the given configuration
-func (s *Service) Uses(conf Config) bool {
-	return s.conf == conf.WithDefaults()
+// sleepCtx waits for the duration and returns false if the context is cancelled first
+func (s *Service) sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := s.clock.Timer(d)
+	defer t.Stop()
+
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // Status returns the current status
@@ -116,8 +123,9 @@ func (s *Service) update(fun func(*Status)) {
 	s.publish(status)
 }
 
-// Run executes backups according to the schedule. It returns only if no next backup time can be determined.
-func (s *Service) Run() {
+// Run executes backups according to the schedule until the context is cancelled
+// or no next backup time can be determined.
+func (s *Service) Run(ctx context.Context) {
 	s.loadLastBackup()
 
 	for {
@@ -130,10 +138,12 @@ func (s *Service) Run() {
 		s.update(func(st *Status) { st.Next = next })
 		s.log.DEBUG.Printf("next backup at %v", next.Round(time.Second))
 
-		s.sleep(s.clock.Until(next))
+		if !s.sleep(ctx, s.clock.Until(next)) {
+			return
+		}
 
 		// a failed backup is shown in the status, the next scheduled run tries again
-		if _, err := s.Backup(context.Background()); errors.Is(err, ErrRunning) {
+		if _, err := s.Backup(ctx); errors.Is(err, ErrRunning) {
 			s.log.DEBUG.Println("skipping scheduled backup, manual backup running")
 		}
 	}
