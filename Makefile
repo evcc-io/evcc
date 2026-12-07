@@ -47,21 +47,25 @@ clean::
 install::
 	go install tool
 
+# prefer the repo-local vp, fall back to global. Windows: run it via sh, cmd.exe can't run the local path
+VP ?= $(if $(wildcard node_modules/.bin/vp),$(if $(filter Windows_NT,$(OS)),sh )node_modules/.bin/vp,vp)
+
 # verify vp is Vite+ before running ui tasks
 check-vp::
-	@vp --version 2>/dev/null | grep -q '^vp v' || { echo "vp is not Vite+, see https://viteplus.dev/guide/#install-vp" >&2; exit 1; }
+	@command -v $(VP) >/dev/null || { echo "vp not found, run 'npm ci' or see https://viteplus.dev/guide/#install-vp" >&2; exit 1; }
+	@$(VP) --version 2>/dev/null | grep -q '^vp v' || { echo "$(VP) is not Vite+, run 'npm ci' or see https://viteplus.dev/guide/#install-vp" >&2; exit 1; }
 
 install-ui:: check-vp
-	vp install
+	$(VP) install
 
 ui:: check-vp
-	vp run build
+	$(VP) run build
 
 assets::
 	go generate ./...
 
-openapi::
-	vp run openapi
+openapi:: check-vp
+	$(VP) run openapi
 
 # update the embedded IEEE vendor registry, the registry rejects the Go http client
 oui-update::
@@ -76,13 +80,12 @@ docs::
 
 lint::
 	golangci-lint run
-	go tool modernize -test -c 0 -stringsbuilder=false -omitzero=false ./...
 
 modernize:
-	go tool modernize -test -fix -stringsbuilder=false -omitzero=false ./...
+	golangci-lint run --enable-only modernize --fix
 
-lint-ui::
-	vp run lint
+lint-ui:: check-vp
+	$(VP) run lint
 
 license::
 	go tool go-licenses check \
@@ -93,15 +96,16 @@ license::
 	--ignore filippo.io/nistec \
 	--ignore github.com/modern-go/reflect2 \
 	--ignore github.com/prometheus/client_golang \
+	--ignore github.com/segmentio/asm \
 	--ignore golang.org/x \
 	--allowed_licenses=MIT,Apache-2.0,BSD-0-Clause,BSD-2-Clause,BSD-3-Clause,ISC,LGPL-2.1,EPL-2.0,MPL-2.0 \
 	./...
 
-license-ui::
-	vp run license
+license-ui:: check-vp
+	$(VP) run license
 
-test-ui::
-	vp run test
+test-ui:: check-vp
+	$(VP) run test
 
 test::
 	@echo "Running testsuite"

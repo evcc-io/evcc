@@ -4,9 +4,11 @@ permissions: {}
 
 on:
   issues:
-    # reopened: the triage agent closes incomplete reports and asks the reporter
-    # to add the details and reopen, which re-runs triage (see the agent job)
-    types: [opened, reopened]
+    # reopened: a reporter reopening an issue they closed themselves re-runs
+    # triage (see the agent job)
+    # edited: a reporter adding details to an incomplete report closed by the
+    # bot reopens it (see the reopen job)
+    types: [opened, reopened, edited]
   # a reporter answering an earlier request for information re-runs the agent,
   # see the reanalyze job below
   issue_comment:
@@ -26,7 +28,8 @@ jobs:
     # has taken over
     if: |
       github.event_name == 'issues' &&
-      (github.event.action == 'opened' || github.event.sender.login == github.event.issue.user.login)
+      (github.event.action == 'opened' ||
+       (github.event.action == 'reopened' && github.event.sender.login == github.event.issue.user.login))
     permissions:
       contents: write # push the fix branch (open-pr job only, the agent job reduces to read)
       issues: write # add labels + comment analysis + close duplicates
@@ -96,35 +99,66 @@ jobs:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
-  # The triage agent closes duplicates and tells the reporter that a reply
-  # reopens the issue. Only a duplicate closed by the bot and answered by its
-  # reporter qualifies: a maintainer's own closing stays closed. Reopening with
-  # GITHUB_TOKEN raises no `reopened` event, so triage does not run again.
-  reopen-duplicate:
-    name: Reopen duplicate on reply
+  # The triage agent closes duplicates and incomplete reports and tells the
+  # reporter that a reply (or, for incomplete reports, an edit) reopens the
+  # issue: GitHub does not let them reopen an issue they did not close. Only a
+  # close by the bot qualifies, a maintainer's own closing stays closed.
+  # Reopening with GITHUB_TOKEN raises no `reopened` event, so the retriage job
+  # below re-runs triage for incomplete reports explicitly.
+  reopen:
+    name: Reopen on reporter feedback
     if: |
-      github.event_name == 'issue_comment' &&
-      !github.event.issue.pull_request &&
       github.event.issue.state == 'closed' &&
-      github.event.issue.state_reason == 'duplicate' &&
-      github.event.comment.user.login == github.event.issue.user.login
+      !github.event.issue.pull_request &&
+      github.event.sender.login == github.event.issue.user.login &&
+      (github.event_name == 'issue_comment' || (github.event_name == 'issues' && github.event.action == 'edited'))
     runs-on: ubuntu-latest
+    # serializes a burst of edits and replies, the first one reopens
+    concurrency:
+      group: reopen-${{ github.event.issue.number }}
     permissions:
       issues: write
+    outputs:
+      retriage: ${{ steps.reopen.outputs.retriage }}
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        id: reopen
         with:
           script: |
             const { owner, repo } = context.repo;
             const issue_number = context.payload.issue.number;
 
-            const events = await github.paginate(github.rest.issues.listEvents, {
-              owner,
-              repo,
-              issue_number,
-            });
-            const closed = events.filter((e) => e.event === 'closed').at(-1);
+            // live state, the payload predates earlier runs of this job
+            const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number });
+            if (issue.state !== 'closed') return;
+
+            // triage closes incomplete reports unlabeled, the stale workflow's
+            // not_planned closes carry labels and stay closed
+            const incomplete = issue.state_reason === 'not_planned' && issue.labels.length === 0;
+            if (!incomplete && issue.state_reason !== 'duplicate') return;
+
+            // an edit only counts for incomplete reports, and only to the body
+            if (context.eventName === 'issues' && !(incomplete && context.payload.changes?.body)) return;
+
+            const events = await github.paginate(github.rest.issues.listEvents, { owner, repo, issue_number });
+            const closes = events.filter((e) => e.event === 'closed');
+            const closed = closes.at(-1);
             if (closed?.actor?.login !== 'github-actions[bot]') return;
+
+            if (incomplete) {
+              // each reopen costs a triage run: one retry, within the stale period
+              const botCloses = closes.filter((e) => e.actor?.login === 'github-actions[bot]');
+              if (botCloses.length > 1) return;
+              const staleDays = 7;
+              if (Date.now() - Date.parse(closed.created_at) > staleDays * 86400e3) return;
+
+              // a maintainer who joined the thread has taken over
+              const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+              const others = comments.filter(
+                (c) => c.user.login !== 'github-actions[bot]' && c.user.login !== issue.user.login,
+              );
+              if (others.length > 0) return;
+            }
 
             await github.rest.issues.update({
               owner,
@@ -133,6 +167,27 @@ jobs:
               state: 'open',
               state_reason: 'reopened',
             });
+
+            core.setOutput('retriage', String(incomplete));
+
+  # Triage decides whether the added details make the report complete. If they
+  # do not, it closes the issue again.
+  retriage:
+    name: Re-triage after reopen
+    needs: reopen
+    if: needs.reopen.outputs.retriage == 'true'
+    permissions:
+      contents: write # see the agent job
+      issues: write
+      pull-requests: write
+      discussions: read
+      actions: read
+    uses: ./.github/workflows/claude-issue-agent-run.yml
+    with:
+      issue_number: ${{ github.event.issue.number }}
+      mode: triage
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
   pr-label:
     name: PR labeling
@@ -162,7 +217,7 @@ jobs:
         uses: ./.github/actions/setup-bun
 
       - name: Run Claude PR Labeler
-        uses: anthropics/claude-code-action@4fa93a88de49bbef68b10eb15aabedf28ca0e1ed # v1.0.271
+        uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         with:
           path_to_bun_executable: ${{ steps.bun.outputs.path }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

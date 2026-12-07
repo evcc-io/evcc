@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/evcc-io/evcc/core/keys"
@@ -24,80 +25,85 @@ func profilePercentile() float64 {
 	return v / 100
 }
 
-// energyProfileFiltered queries the 96-slot profile at the given percentile
+// localSlot returns the 15min slot of the local day (0..95)
+func localSlot(t time.Time) int {
+	return (t.Hour()*60 + t.Minute()) / 15
+}
+
+// percentileOrAvg returns the value at the percentile (0..1) with linear interpolation
+// between ranks, the average for percentile 0. It sorts vals.
+func percentileOrAvg(vals []float64, percentile float64) float64 {
+	if percentile <= 0 {
+		var sum float64
+		for _, v := range vals {
+			sum += v
+		}
+		return sum / float64(len(vals))
+	}
+
+	slices.Sort(vals)
+
+	pos := percentile * float64(len(vals)-1)
+	lo := int(pos)
+	if lo+1 >= len(vals) {
+		return vals[len(vals)-1]
+	}
+
+	frac := pos - float64(lo)
+	return vals[lo]*(1-frac) + vals[lo+1]*frac
+}
+
+// energyProfileFiltered returns the 96-slot profile of the local day at the given percentile
 // (0..1, linear interpolation between ranks; 0 = average), optionally
-// restricted to a single weekday (strftime %w, 0=Sunday).
+// restricted to a single weekday (0=Sunday).
 func energyProfileFiltered(entity entity, from time.Time, weekday *int, percentile float64) (*[96]float64, error) {
 	database, err := db.Instance.DB()
 	if err != nil {
 		return nil, err
 	}
 
-	args := []any{entity.Id, from.Unix()}
-
-	var weekdayFilter string
-	if weekday != nil {
-		// CAST is required, strftime returns TEXT which never compares equal to an integer
-		weekdayFilter = ` AND CAST(strftime('%w', ts, 'unixepoch', 'localtime') AS INTEGER) = ?`
-		args = append(args, *weekday)
-	}
-
 	// COALESCE guards against legacy rows with NULL energy
-	slots := `SELECT COALESCE(energy, 0) AS energy, strftime('%H:%M', ts, 'unixepoch', 'localtime') AS slot
+	rows, err := database.Query(`SELECT ts, COALESCE(energy, 0)
 		FROM meters
-		WHERE meter = ? AND ts >= ? AND COALESCE(recovered, 0) <> 1` + weekdayFilter
-
-	query := `WITH slots AS (` + slots + `)
-		SELECT avg(energy) AS energy
-		FROM slots
-		GROUP BY slot
-		ORDER BY slot ASC`
-
-	if percentile > 0 {
-		// rank each slot's values and weight the two ranks enclosing the percentile
-		// position (1-based, pos = p * (n-1) + 1) by their distance to it.
-		// The slots CTE must stay first to keep the placeholder order.
-		args = append(args, percentile)
-		query = `WITH slots AS (` + slots + `), ranked AS (
-			SELECT slot, energy,
-				row_number() OVER (PARTITION BY slot ORDER BY energy) AS rn,
-				? * (count(*) OVER (PARTITION BY slot) - 1) + 1 AS pos
-			FROM slots
-		)
-		SELECT sum(energy * (1 - abs(rn - pos))) AS energy
-		FROM ranked
-		WHERE abs(rn - pos) < 1
-		GROUP BY slot
-		ORDER BY slot ASC`
-	}
-
-	rows, err := database.Query(query, args...)
+		WHERE meter = ? AND ts >= ? AND COALESCE(recovered, 0) <> 1`, entity.Id, from.Unix())
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	res := make([]float64, 0, 96)
+	// slots follow the local wall clock, SQL never converts to local time
+	var slots [96][]float64
 
 	for rows.Next() {
-		var val float64
+		var ts int64
+		var energy float64
 
-		if err := rows.Scan(&val); err != nil {
+		if err := rows.Scan(&ts, &energy); err != nil {
 			return nil, err
 		}
 
-		res = append(res, val)
+		t := time.Unix(ts, 0)
+		if weekday != nil && int(t.Weekday()) != *weekday {
+			continue
+		}
+
+		slot := localSlot(t)
+		slots[slot] = append(slots[slot], energy)
 	}
 
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
-	if len(res) != 96 {
-		return nil, ErrIncomplete
+	var res [96]float64
+	for i, vals := range slots {
+		if len(vals) == 0 {
+			return nil, ErrIncomplete
+		}
+		res[i] = percentileOrAvg(vals, percentile)
 	}
 
-	return (*[96]float64)(res), nil
+	return &res, nil
 }
 
 // energyProfileTemperatureBinned returns the energy per 15min slot (0..95) and integer outdoor
@@ -110,63 +116,48 @@ func energyProfileTemperatureBinned(entity entity) (map[int]map[int]float64, err
 
 	from := now.BeginningOfDay().AddDate(-1, 0, 0).Unix()
 
-	slots := `SELECT (CAST(strftime('%H', m.ts, 'unixepoch', 'localtime') AS INTEGER) * 4 +
-		CAST(strftime('%M', m.ts, 'unixepoch', 'localtime') AS INTEGER) / 15) AS slot_idx,
-		CAST(round(t.temperature) AS INTEGER) AS temp_bin,
-		m.energy AS energy
-	FROM meters m
-	JOIN tariffs t ON m.ts = t.ts
-	WHERE m.meter = ? AND m.ts >= ? AND COALESCE(m.recovered, 0) <> 1
-		AND m.energy IS NOT NULL AND t.temperature IS NOT NULL`
-
-	args := []any{entity.Id, from}
-
-	query := `WITH slots AS (` + slots + `)
-		SELECT slot_idx, temp_bin, avg(energy) AS energy
-		FROM slots
-		GROUP BY slot_idx, temp_bin
-		HAVING count(*) >= 2`
-
-	if percentile := profilePercentile(); percentile > 0 {
-		args = append(args, percentile)
-		query = `WITH slots AS (` + slots + `), ranked AS (
-			SELECT slot_idx, temp_bin, energy,
-				row_number() OVER (PARTITION BY slot_idx, temp_bin ORDER BY energy) AS rn,
-				count(*) OVER (PARTITION BY slot_idx, temp_bin) AS cnt,
-				? * (count(*) OVER (PARTITION BY slot_idx, temp_bin) - 1) + 1 AS pos
-			FROM slots
-		)
-		SELECT slot_idx, temp_bin, sum(energy * (1 - abs(rn - pos))) AS energy
-		FROM ranked
-		WHERE cnt >= 2 AND abs(rn - pos) < 1
-		GROUP BY slot_idx, temp_bin`
-	}
-
-	rows, err := database.Query(query, args...)
+	rows, err := database.Query(`SELECT m.ts, CAST(round(t.temperature) AS INTEGER), m.energy
+		FROM meters m
+		JOIN tariffs t ON m.ts = t.ts
+		WHERE m.meter = ? AND m.ts >= ? AND COALESCE(m.recovered, 0) <> 1
+			AND m.energy IS NOT NULL AND t.temperature IS NOT NULL`, entity.Id, from)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	res := make(map[int]map[int]float64)
+	type bin struct{ slot, temp int }
+	bins := make(map[bin][]float64)
 
 	for rows.Next() {
-		var slotIdx int
-		var tempBin int
+		var ts int64
+		var temp int
 		var energy float64
 
-		if err := rows.Scan(&slotIdx, &tempBin, &energy); err != nil {
+		if err := rows.Scan(&ts, &temp, &energy); err != nil {
 			return nil, err
 		}
 
-		if res[slotIdx] == nil {
-			res[slotIdx] = make(map[int]float64)
-		}
-		res[slotIdx][tempBin] = energy
+		b := bin{localSlot(time.Unix(ts, 0)), temp}
+		bins[b] = append(bins[b], energy)
 	}
 
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+
+	percentile := profilePercentile()
+	res := make(map[int]map[int]float64)
+
+	for b, vals := range bins {
+		if len(vals) < 2 {
+			continue
+		}
+
+		if res[b.slot] == nil {
+			res[b.slot] = make(map[int]float64)
+		}
+		res[b.slot][b.temp] = percentileOrAvg(vals, percentile)
 	}
 
 	if len(res) == 0 {

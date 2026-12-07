@@ -5,6 +5,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	_ "time/tzdata" // time zones for systems without zoneinfo
 
 	"github.com/evcc-io/evcc/cmd"
 	"github.com/evcc-io/evcc/server/assets"
