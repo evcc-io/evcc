@@ -112,6 +112,13 @@ func NewAmperfied(ctx context.Context, settings modbus.TcpSettings, phases bool)
 		go wb.heartbeat(ctx, time.Duration(u)*time.Millisecond/2)
 	}
 
+	// hardware switch setting, read once
+	if minCurrent, maxCurrent, err := wb.currentLimits(); err == nil && maxCurrent > 0 {
+		implement.Has(wb, implement.CurrentLimiter(func() (float64, float64, error) {
+			return minCurrent, maxCurrent, nil
+		}))
+	}
+
 	if phases {
 		implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3p))
 		implement.Has(wb, implement.PhaseGetter(wb.getPhases))
@@ -246,10 +253,8 @@ func (wb *Amperfied) MaxCurrentMillis(current float64) error {
 	return err
 }
 
-var _ api.CurrentLimiter = (*Amperfied)(nil)
-
-// GetMinMaxCurrent implements the api.CurrentLimiter interface
-func (wb *Amperfied) GetMinMaxCurrent() (float64, float64, error) {
+// currentLimits reads the hardware min and max current
+func (wb *Amperfied) currentLimits() (float64, float64, error) {
 	b, err := wb.conn.ReadInputRegisters(ampRegHwCurrentLimits, 2)
 	if err != nil {
 		return 0, 0, err
@@ -334,7 +339,7 @@ func (wb *Amperfied) Diagnose() {
 	if b, err := wb.conn.ReadInputRegisters(ampRegTemperature, 1); err == nil {
 		fmt.Printf("Temperature:\t%.1fC\n", float64(int16(binary.BigEndian.Uint16(b)))/10)
 	}
-	if minCurrent, maxCurrent, err := wb.GetMinMaxCurrent(); err == nil {
+	if minCurrent, maxCurrent, err := wb.currentLimits(); err == nil {
 		fmt.Printf("HW Current:\t%.0f-%.0fA\n", minCurrent, maxCurrent)
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(ampRegTimeoutConfig, 1); err == nil {
