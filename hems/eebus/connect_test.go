@@ -1,11 +1,15 @@
 package eebus
 
 import (
+	"bytes"
+	"io"
 	"testing"
 	"time"
 
 	"github.com/enbility/eebus-go/usecases/mocks"
 	"github.com/evcc-io/evcc/server/eebus"
+	"github.com/evcc-io/evcc/util"
+	jww "github.com/spf13/jwalterweatherman"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,28 +25,39 @@ func withEntityMocks(t *testing.T, c *EEBus) {
 	c.cs = &eebus.ControllableSystem{CsLPCInterface: lpc, CsLPPInterface: lpp}
 }
 
-// TestRun_ConnectWarning covers the warning naming the ski while the Energy Guard has not
-// connected: first after 120s, then every connectWarningInterval, none once it connected.
-func TestRun_ConnectWarning(t *testing.T) {
-	c := newStartingEEBus(t)
-	c.ski = "abcd"
+// TestRun_ReleaseNamesSki covers the single warning when "init" is left after 120s ([LPC-906]):
+// a wrong ski does not fail the start, so it is named while the Energy Guard never connected.
+func TestRun_ReleaseNamesSki(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		connected bool
+		warning   string
+	}{
+		{"never connected", false, "energy guard abcd not connected- releasing failsafe limits"},
+		{"connected", true, "no limit from energy guard- releasing failsafe limits"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newStartingEEBus(t)
+			c.ski = "abcd"
 
-	require.NoError(t, c.run())
-	first := c.connectWarning
-	assert.WithinDuration(t, time.Now().Add(failsafeReleaseTimeout), first, time.Second, "first warning after 120s")
+			var warnings bytes.Buffer
+			c.log = &util.Logger{Notepad: jww.NewNotepad(jww.LevelWarn, jww.LevelWarn, io.Discard, &warnings, "", 0)}
 
-	require.NoError(t, c.run())
-	assert.Equal(t, first, c.connectWarning, "no warning within 120s")
+			if tc.connected {
+				withEntityMocks(t, c)
+				c.Connect(true)
+			}
 
-	c.connectWarning = time.Now().Add(-time.Second)
-	require.NoError(t, c.run())
-	assert.WithinDuration(t, time.Now().Add(connectWarningInterval), c.connectWarning, time.Second, "warned, next one later")
+			require.NoError(t, c.run())
+			require.NoError(t, c.run())
+			assert.Empty(t, warnings.String(), "no warning within 120s")
 
-	withEntityMocks(t, c)
-	c.Connect(true)
+			c.statusUpdated = time.Now().Add(-failsafeReleaseTimeout)
+			require.NoError(t, c.run())
+			require.Equal(t, StatusAutonomous, c.status)
 
-	due := time.Now().Add(-time.Second)
-	c.connectWarning = due
-	require.NoError(t, c.run())
-	assert.Equal(t, due, c.connectWarning, "no warning once connected")
+			require.NoError(t, c.run())
+			assert.Equal(t, "WARN "+tc.warning+"\n", warnings.String(), "a single warning")
+		})
+	}
 }

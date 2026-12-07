@@ -38,9 +38,8 @@ type EEBus struct {
 	statusUpdated time.Time
 	started       bool // first run done
 
-	ski            string    // of the Energy Guard
-	connected      bool      // the Energy Guard connected at least once
-	connectWarning time.Time // next warning while the Energy Guard has not connected
+	ski       string // of the Energy Guard
+	connected bool   // the Energy Guard connected at least once
 
 	failsafeDuration time.Duration
 
@@ -210,9 +209,6 @@ func (c *EEBus) SetUpdated(f func()) {
 	c.publishFunc = f
 }
 
-// connectWarningInterval repeats the warning while the Energy Guard has not connected
-const connectWarningInterval = 10 * time.Minute
-
 // Connect overrides the embedded Connector: on connect it logs the remote entities, on first
 // connect limit state becomes valid (nil -> known). A disconnect is a no-op here.
 func (c *EEBus) Connect(connected bool) {
@@ -283,18 +279,11 @@ func (c *EEBus) run() error {
 	// start, so a heartbeat received before the first run still counts.
 	if !c.started {
 		c.started = true
-		c.connectWarning = time.Now().Add(failsafeReleaseTimeout)
 		c.log.INFO.Println("waiting for energy guard- applying failsafe limits")
 
 		since := c.heartbeatSince
 		c.applyFailsafe(StatusInit)
 		c.heartbeatSince = since
-	}
-
-	// a wrong ski does not fail the start, so name it while the Energy Guard has not connected
-	if !c.connected && time.Now().After(c.connectWarning) {
-		c.log.WARN.Printf("energy guard %s not connected", c.ski)
-		c.connectWarning = time.Now().Add(connectWarningInterval)
 	}
 
 	// LPC-911 / LPP-911: heartbeat lost while operating, enter failsafe.
@@ -317,7 +306,12 @@ func (c *EEBus) run() error {
 			c.log.DEBUG.Println("limit received- leaving failsafe mode")
 		// LPC-906: without one within 120s of entering "init", the CS may go unlimited
 		case c.status == StatusInit && time.Since(c.statusUpdated) >= failsafeReleaseTimeout:
-			c.log.WARN.Println("no limit from energy guard- releasing failsafe limits")
+			if c.connected {
+				c.log.WARN.Println("no limit from energy guard- releasing failsafe limits")
+			} else {
+				// a wrong ski does not fail the start, so name it
+				c.log.WARN.Printf("energy guard %s not connected- releasing failsafe limits", c.ski)
+			}
 		// LPC-921: in "failsafe state" the 120s start once the heartbeat is back. Without
 		// heartbeat the failsafe limit is kept as the protective default.
 		case heartbeatErr == nil && time.Since(c.heartbeatReturned) >= failsafeReleaseTimeout:
