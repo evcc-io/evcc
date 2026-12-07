@@ -83,16 +83,23 @@ export interface ConsumerEnergy {
   cost?: number; // undefined without price data
 }
 
-// loadpoint and consumer charts
+// a single entity or a group in one hue
 export enum ENTITY_CHART {
   BARS = "bars",
   PATTERN = "pattern",
 }
 
-// the consumers card: shares of the period, or the consumers over time
-export enum CONSUMER_VIEW {
+// several entities with a color each: over time, or their shares of the period
+export enum GROUP_CHART {
+  BARS = "bars",
   TREEMAP = "treemap",
-  RIVER = "river",
+}
+
+export interface TreemapTile {
+  key: string; // entity title or OTHERS
+  name: string;
+  value: number; // kWh
+  color: string;
 }
 
 // the overview card

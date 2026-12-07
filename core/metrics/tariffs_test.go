@@ -58,7 +58,8 @@ func TestQueryTariffs(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 	require.NoError(t, db.Instance.AutoMigrate(new(tariffValue)))
 
-	slot := time.Date(2026, 4, 15, 16, 0, 0, 0, time.UTC)
+	// start of a local hour, hour buckets follow the local wall clock
+	slot := time.Date(2026, 4, 15, 16, 0, 0, 0, time.Local)
 	grid := 0.3
 	for i := range 3 {
 		v := grid + float64(i)/10

@@ -58,9 +58,10 @@ func NewHandler(host http.Handler) (http.Handler, error) {
 		Description: "Documentation",
 	}, docsTool)
 
+	// stateless, so that clients survive a restart with their session
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		return srv
-	}, nil)
+	}, &mcp.StreamableHTTPOptions{Stateless: true})
 
 	return handler, nil
 }

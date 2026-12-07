@@ -1,7 +1,7 @@
 {
     "autarky": {
-        "description": "Share of consumption covered without the grid.",
-        "other": "autarky"
+        "description": "Share of total consumption covered without the grid.",
+        "other": "self-sufficiency"
     },
     "authorization": {
         "description": "Releasing a charging point for charging, e.g. by RFID or app.",
@@ -102,6 +102,10 @@
     "dialog": {
         "description": "Overlay opened from a page for settings or confirmations. Called modal only in code.",
         "other": "dialog"
+    },
+    "dimPower": {
+        "description": "Maximum consumption a device keeps while the external limit dims it.",
+        "other": "power while dimmed"
     },
     "dynamicTariff": {
         "description": "Tariff whose prices change over time, e.g. every hour or 15 minutes.",
@@ -290,6 +294,10 @@
     "tariffSurcharge": {
         "description": "Fixed amount per kWh added to the energy price, e.g. grid fees or provider margin. Not the charge level.",
         "other": "surcharge"
+    },
+    "totalConsumption": {
+        "description": "Consumption plus charging and heating controlled by evcc. Basis for self-sufficiency and savings.",
+        "other": "total consumption"
     },
     "usage": {
         "description": "Energy overview view showing where energy went.",

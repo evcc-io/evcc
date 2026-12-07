@@ -170,7 +170,8 @@
       "addMeter": "Add dedicated energy meter",
       "meterSelectionLabel": "Meter Selection",
       "meterNone": "No meter",
-      "meterSelectionHelpNoMeter": "The sum of all charging points is used.",
+      "meterSelectionHelpNoMeter": "Without a meter, the load is calculated as the sum of all assigned charging points, heaters and sub-circuits.",
+      "meterSelectionWarningNoMeter": "House consumption is not included, so the limits can be exceeded. Using a meter is highly recommended for the root circuit.",
       "meterSelectionHelpDedicatedMeter": "Add an existing meter to this circuit below.",
       "meterSelectionHelpGridMeter": "Uses the existing grid meter of your installation.",
       "meterGrid": "Grid meter",
@@ -412,13 +413,14 @@
       "authPerformHint": "Will open in a new tab. Return here to continue.",
       "authPrepare": "Prepare connection",
       "cancel": "Cancel",
-      "continue": "Continue",
       "change": "Change",
       "clear": "Clear",
       "close": "Close",
+      "configured": "Configured",
       "confirmDisable": "Disable this device? It will be ignored after the next restart.",
       "confirmEnable": "Enable this device again?",
       "confirmSave": "There are unsaved changes. Save now?",
+      "continue": "Continue",
       "copied": "Copied!",
       "copy": "Copy",
       "customHelp": "Create a user-defined device using evcc's plugin system.",
@@ -427,6 +429,8 @@
       "disable": "Disable",
       "disabled": "disabled",
       "dismiss": "Dismiss",
+      "dismissAll": "Dismiss all",
+      "dismissed": "Dismissed",
       "docsLink": "See documentation.",
       "dragHandle": "Drag handle",
       "dragItem": "Draggable: {title}",
@@ -453,10 +457,10 @@
       "saving": "Saving…",
       "selectFile": "Browse",
       "showAdvancedSettings": "Show advanced settings",
+      "site": "Site",
       "telemetry": "Telemetry",
       "templateLoading": "Loading...",
       "title": "Title",
-      "site": "Site",
       "typeDeprecated": "The type '{type}' is outdated and will be removed in a future version. Please check the changelog and recreate this device.",
       "validateSave": "Validate & save"
     },
@@ -521,6 +525,7 @@
         "heating": "Add heating device"
       },
       "addMeter": "Add meter",
+      "addTempSensor": "Add temperature sensor",
       "advancedConfig": "Advanced configuration",
       "cancel": "Cancel",
       "chargerError": {
@@ -617,6 +622,8 @@
       "solarTitle": "Solar surplus behaviour",
       "temperatureRangeHelp": "Display range for the temperature bar. Does not affect control.",
       "temperatureRangeTitle": "Temperature range",
+      "tempSensorHelp": "External sensor. Replaces the temperature reported by the device.",
+      "tempSensorLabel": "Dedicated temperature sensor",
       "thresholdDisableDelayHelp": "Stops when there is not enough surplus for {delay}.",
       "thresholdDisableDelayLabel": "Disable delay",
       "thresholdDisableHelpInvalid": "Please use a positive value.",
@@ -1042,6 +1049,15 @@
         "description": "Displayed on main screen and browser tab.",
         "label": "Title"
       },
+      "timezone": {
+        "description": "All times are shown and scheduled in this time zone, on every device.",
+        "invalid": "Unknown time zone.",
+        "label": "Time zone",
+        "notice": "Time zone not set",
+        "system": "System time zone ({timezone})",
+        "systemUnknown": "System time zone",
+        "warning": "Not set yet. Select the time zone of your site and save."
+      },
       "title": "Site"
     },
     "sponsor": {
@@ -1200,6 +1216,13 @@
       "description": "Configure data sharing to help improve evcc. Your privacy is important to us and participation is completely optional.",
       "title": "Telemetry"
     },
+    "tempsensor": {
+      "generic": "Generic integrations",
+      "specific": "Specific integrations",
+      "template": "Manufacturer",
+      "titleAdd": "Add Temperature Sensor",
+      "titleEdit": "Edit Temperature Sensor"
+    },
     "validation": {
       "failed": "failed",
       "label": "Status",
@@ -1327,6 +1350,7 @@
     "price": {
       "average": "Average",
       "constant": "Price",
+      "estimate": "estimate",
       "lowestHour": "Cheapest hour",
       "range": "Range"
     },
@@ -1396,33 +1420,44 @@
   },
   "energy": {
     "battery": {
+      "charge": "Charge",
       "charged": "Charged",
+      "discharge": "Discharge",
       "discharged": "Discharged"
     },
     "consumers": {
       "chart": {
         "bars": "Bars",
-        "pattern": "Pattern"
+        "pattern": "Pattern",
+        "treemap": "Treemap"
       },
       "cost": "Cost",
-      "others": "Others",
-      "view": {
-        "river": "River",
-        "treemap": "Treemap"
-      }
+      "others": "Others"
     },
     "direction": {
       "battery": {
-        "energy": "charged",
-        "returnEnergy": "discharged"
+        "energy": "Charged",
+        "returnEnergy": "Discharged"
+      },
+      "consumer": {
+        "energy": "Consumed"
       },
       "grid": {
-        "energy": "Import",
-        "returnEnergy": "Export"
+        "energy": "Imported",
+        "returnEnergy": "Exported"
+      },
+      "heating": {
+        "energy": "Consumed"
+      },
+      "loadpoint": {
+        "energy": "Charged"
       },
       "meter": {
         "energy": "Energy",
         "returnEnergy": "Energy (reverse)"
+      },
+      "pv": {
+        "energy": "Produced"
       }
     },
     "empty": {
@@ -1442,6 +1477,7 @@
       "overview": "Overview",
       "pv": "Production",
       "title": "Energy flow",
+      "totalConsumption": "Total consumption",
       "usage": "Usage",
       "withdrawal": "Withdrawal"
     },
@@ -1467,16 +1503,16 @@
     },
     "production": {
       "accuracy": "accuracy",
+      "deviation": "Deviation",
       "produced": "Produced",
       "remainingToday": "remaining today",
       "selfConsumed": "Self-consumed",
       "title": "Production"
     },
     "socTemp": {
-      "charged": "charged",
-      "soc": "charge",
-      "temperature": "temperature",
-      "used": "used"
+      "power": "Power",
+      "soc": "Charge",
+      "temperature": "Temperature"
     },
     "sources": {
       "battery": "Battery",
@@ -1491,16 +1527,15 @@
       "total": "Total"
     },
     "stat": {
-      "autarky": "Autarky",
+      "autarky": "Self-sufficiency",
       "co2Saved": "CO₂ saved",
-      "co2SavedTooltip": "Compared to drawing the consumed {energy} from the grid.",
+      "co2SavedTooltip": "Compared to {energy} at this period's average grid CO₂ intensity.",
       "configure": "Configure now",
-      "energy": "Energy",
       "fromGrid": "{value} from grid",
       "noCo2": "No CO₂ data.",
       "noPrice": "No price data.",
       "savings": "Savings",
-      "savingsTooltip": "Compared to buying the consumed {energy} from the grid.",
+      "savingsTooltip": "Compared to {energy} at this period's average grid price.",
       "versus": "{value} vs. {reference}"
     },
     "summary": "Summary",
@@ -1621,8 +1656,7 @@
         "continuousCo2Description": "Selects the cleanest uninterrupted series of slots.",
         "continuousPriceDescription": "Selects the cheapest uninterrupted series of slots.",
         "disabledDescription": "Requires a dynamic tariff or CO₂ forecast.",
-        "label": "Optimization",
-        "optimizerDescription": "The {optimizer} selects the cheapest slots. May result in multiple starts and stops."
+        "label": "Optimization"
       },
       "planNumber": "Plan {number}",
       "precondition": {
@@ -1639,7 +1673,8 @@
       "repeatingPlans": "Repeating plans",
       "selectAll": "Select all",
       "strategy": {
-        "label": "Strategy"
+        "label": "Strategy",
+        "optimizerHint": "The {optimizer} does not take the optimization setting into account yet and always chooses the cheapest slots. Limit automatic control to “Home battery” if you need it."
       },
       "time": "Time",
       "title": "Plan",
@@ -1679,6 +1714,8 @@
     "heatingStatus": {
       "charging": "Heating…",
       "connected": "Standby.",
+      "feedinPriorityPausing": "Heating paused to maximize feed-in.",
+      "feedinPriorityReducing": "Heating reduced to minimum to maximize feed-in.",
       "minTemp": "Minimum heating to {temp}.",
       "suggestionStartTooltip": "Optimizer recommends heating now.",
       "suggestionStopTooltip": "Optimizer recommends pausing the heating.",
@@ -1878,6 +1915,7 @@
       "disconnected": "Disconnected.",
       "feedinPriorityNextStart": "High feed-in rates start in {duration}.",
       "feedinPriorityPausing": "Solar charging paused to maximize feed-in.",
+      "feedinPriorityReducing": "Charging reduced to minimum to maximize feed-in.",
       "finished": "Finished.",
       "minCharge": "Minimum charging to {soc}.",
       "optimizerControlledTooltip": "Automatic control. The optimizer starts and stops charging.",
@@ -1913,10 +1951,9 @@
       "title": "Do you have a home battery?"
     },
     "checklist": {
-      "dismiss": "Dismiss",
       "legacyTariffs": "Legacy tariff configuration in use.",
-      "progress": "{done} of {total} done",
-      "title": "Complete your setup"
+      "suggestions": "1 suggestion | {count} suggestions",
+      "title": "Your setup"
     },
     "control": {
       "description": "Start with your first one. More can be added later on the configuration page.",
@@ -2176,8 +2213,13 @@
     "activeHoursLabel": "Active time",
     "batteryDescription": "Discharges the home battery to the grid while the feed-in rate is high.",
     "description": "Pauses charging during high prices to prioritize profitable grid feed-in.",
+    "descriptionAlwaysCharge": "Reduces charging to the minimum during high prices to prioritize profitable grid feed-in. Charging does not pause while “Always charge” is on.",
+    "descriptionAlwaysChargeHeating": "Reduces heating to the minimum during high prices to prioritize profitable grid feed-in. Heating does not pause while “Always heat” is on.",
+    "descriptionHeating": "Pauses heating during high prices to prioritize profitable grid feed-in.",
+    "pausedHoursLabel": "Paused",
     "priceLabel": "Feed-in rate",
     "priceLimit": "Feed-in limit",
+    "reducedHoursLabel": "Reduced",
     "resetWarning": "There is no dynamic feed-in tariff configured. However, there is still a limit of {limit}. Clean up your configuration?",
     "title": "Feed-in Priority"
   },
@@ -2197,7 +2239,6 @@
   "tabBar": {
     "battery": "Battery",
     "charge": "Charge",
-    "comingSoon": "This page is under construction.",
     "energy": "Energy",
     "forecast": "Forecast",
     "more": "More",

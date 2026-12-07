@@ -1,5 +1,6 @@
 import { test, expect, devices, type Page, type Locator } from "@playwright/test";
-import { start, stop, baseUrl, restart } from "./evcc";
+import { start, stop, baseUrl, restart, SERVER_TZ } from "./evcc";
+import { addDemoCharger, expectModalHidden, finishLoadpoint, newLoadpoint } from "./utils";
 
 test.use({ baseURL: baseUrl() });
 test.describe.configure({ mode: "parallel" });
@@ -19,10 +20,13 @@ test.afterEach(async () => {
   await stop();
 });
 
+// weekday as the ui shows it, in the time zone of the server
 function getWeekday(offset = 1, style: "long" | "short" = "long") {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  return date.toLocaleDateString("en-US", { weekday: style });
+  // calendar days, a day with a daylight saving change is not 24 hours long
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: SERVER_TZ });
+  const [year, month, day] = today.split("-").map(Number);
+  const date = new Date(Date.UTC(year!, month! - 1, day! + offset, 12));
+  return date.toLocaleDateString("en-US", { weekday: style, timeZone: "UTC" });
 }
 
 // wait for the websocket update, the plan modal depends on the vehicle's SoC/capacity
@@ -153,6 +157,35 @@ test.describe("vehicle variations", async () => {
       await expect(energySelect).toHaveValue("32");
       await energySelect.selectOption("70");
       await expect(energySelect).toHaveValue("70");
+    });
+
+    test("plan date beyond the day dropdown range stays selected", async ({ page }) => {
+      await page.goto("/");
+      const lp1 = await page.getByTestId("loadpoint").first();
+
+      // verify guest vehicle
+      await expect(lp1.getByTestId("vehicle-name")).toHaveText("Guest vehicle");
+
+      // plan in 2050, beyond the 7 days the day dropdown offers. Noon UTC is the
+      // same calendar day in all time zones the ui could bucket it in.
+      const day = "2050-09-04";
+      const response = await page.request.post(
+        `/api/loadpoints/1/plan/energy/25/${day}T12:00:00.000Z`
+      );
+      expect(response.status()).toBe(200);
+
+      // verify plan is shown
+      const plan = await lp1.getByTestId("charging-plan");
+      await expect(plan).toContainText("25 kWh");
+
+      // open modal and verify dropdown
+      await plan.getByRole("button").click();
+      const modal = await page.getByTestId("charging-plan-modal").first();
+      const daySelect = modal.getByTestId("static-plan-day");
+      await expect(daySelect).toBeVisible();
+
+      // the out of range day is offered and selected, not silently dropped
+      await expect(daySelect).toHaveValue(day);
     });
   });
 
@@ -728,5 +761,40 @@ test.describe("plan strategy", async () => {
     // Verify the selections work
     await expect(modal.getByLabel("Optimization")).toHaveValue("true");
     await expect(modal.getByLabel("Late Charging")).toHaveValue("3600");
+  });
+
+  test("ui loadpoint keeps late charging", async ({ page }) => {
+    const lp = page.getByTestId("loadpoint").last();
+    const planButton = lp.getByTestId("charging-plan").getByRole("button", { name: "none" });
+    const modal = page.getByTestId("charging-plan-modal");
+    const lpModal = page.getByTestId("loadpoint-modal");
+
+    await page.goto("/#/config");
+    await newLoadpoint(page, "Garage");
+    await addDemoCharger(page);
+    await finishLoadpoint(page);
+    await restart(CONFIG);
+
+    // guest vehicle: energy plan, strategy is stored with the loadpoint
+    await page.goto("/");
+    await planButton.click();
+    await modal.getByRole("button", { name: "Strategy" }).click();
+    await modal.getByLabel("Late Charging").selectOption("1 hour");
+    await modal.getByRole("button", { name: "Strategy" }).click();
+    await expect(modal.getByText("1 hour before")).toBeVisible();
+    await modal.getByRole("button", { name: "Close", exact: true }).click();
+    await expectModalHidden(modal);
+
+    // save loadpoint config and restart
+    await page.goto("/#/config");
+    await lp.getByRole("button", { name: "edit" }).click();
+    await expect(lpModal.getByLabel("Title")).toHaveValue("Garage");
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+    await restart(CONFIG);
+
+    await page.goto("/");
+    await planButton.click();
+    await expect(modal.getByText("1 hour before")).toBeVisible();
   });
 });
