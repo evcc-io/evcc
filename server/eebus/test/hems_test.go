@@ -40,8 +40,8 @@ func startServer(t *testing.T) *server.EEBus {
 }
 
 // TestHems_NeverConnectedKeepsTrust covers [LPC-901/1] and a failed device test: the HEMS
-// starts without waiting for the Energy Guard and, as it never connected, keeps the ski
-// trusted when its context ends, so the Energy Guard can still connect.
+// starts without waiting for the Energy Guard and keeps the ski trusted when its context
+// ends, so the Energy Guard can still connect.
 func TestHems_NeverConnectedKeepsTrust(t *testing.T) {
 	inst := startServer(t)
 
@@ -63,9 +63,10 @@ func TestHems_NeverConnectedKeepsTrust(t *testing.T) {
 	require.Eventually(t, box.isConnected.Load, 30*time.Second, 100*time.Millisecond, "energy guard connects to the trusted ski")
 }
 
-// TestHems_ConnectedUnregisters: once the Energy Guard connected, the end of the context
-// unregisters the device and revokes the ski's trust.
-func TestHems_ConnectedUnregisters(t *testing.T) {
+// TestHems_ConnectedKeepsConnection: once the Energy Guard connected, the end of the context
+// releases the device without revoking the ski's trust, so the connection stays up and the
+// next instance for the ski is connected at once.
+func TestHems_ConnectedKeepsConnection(t *testing.T) {
 	inst := startServer(t)
 
 	box, err := createControlbox(t.Context(), inst.Ski(), freePort(t))
@@ -81,7 +82,13 @@ func TestHems_ConnectedUnregisters(t *testing.T) {
 	require.Eventually(t, box.isConnected.Load, 30*time.Second, 100*time.Millisecond)
 
 	cancel()
-	require.Eventually(t, func() bool {
-		return !inst.HasDevices(box.ski) && !box.isConnected.Load()
-	}, 30*time.Second, 100*time.Millisecond, "device unregistered, trust revoked")
+	require.Eventually(t, func() bool { return !inst.HasDevices(box.ski) }, 5*time.Second, 10*time.Millisecond, "device released")
+	require.Never(t, func() bool { return !box.isConnected.Load() }, 500*time.Millisecond, 10*time.Millisecond, "connection kept")
+
+	next, err := hems.NewEEBus(t.Context(), box.ski, hems.Limits{}, nil, nil, time.Second)
+	require.NoError(t, err, "next hems")
+
+	nextCtx, nextCancel := context.WithTimeout(t.Context(), time.Second)
+	defer nextCancel()
+	require.NoError(t, next.Wait(nextCtx), "next instance connected at once")
 }

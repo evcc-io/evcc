@@ -155,19 +155,11 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 	}
 
 	// Do not wait for the Energy Guard: in "init" Run applies the failsafe limits ([LPC-901/1]).
-	// On context end only revoke the trust of a ski that connected, so a failed test keeps its pairing.
+	// The context ends for the device test. Releasing keeps the ski trusted, so the test does not
+	// give up the pairing, and the Energy Guard's writes are no longer approved by this instance.
 	go func() {
 		<-ctx.Done()
-
-		c.mux.RLock()
-		connected := c.connected
-		c.mux.RUnlock()
-
-		if connected {
-			inst.UnregisterDevice(ski, c)
-		} else {
-			inst.ReleaseDevice(ski, c)
-		}
+		inst.ReleaseDevice(ski, c)
 	}()
 
 	// set initial values
