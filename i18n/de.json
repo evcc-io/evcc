@@ -1342,7 +1342,7 @@
       "cost": "Kosten",
       "energy": "Energie",
       "grid": "Netz",
-      "hint": "PV- und Batteriestrom zum Einspeisepreis bewertet.",
+      "hint": "PV-Strom zum Einspeisepreis bewertet, Batteriestrom zu seinem Ladepreis.",
       "price": "Preis/kWh",
       "pv": "PV",
       "source": "Quelle",

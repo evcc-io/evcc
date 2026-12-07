@@ -1519,7 +1519,7 @@
       "cost": "Cost",
       "energy": "Energy",
       "grid": "Grid",
-      "hint": "Solar and battery energy valued at grid export price.",
+      "hint": "Solar energy valued at grid export price, battery energy at its charging price.",
       "price": "Price/kWh",
       "pv": "Solar",
       "source": "Source",
