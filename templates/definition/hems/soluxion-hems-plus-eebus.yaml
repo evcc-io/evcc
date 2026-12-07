@@ -34,8 +34,8 @@ params:
       en: Installed generator power
       de: Installierte Generatorleistung
     help:
-      en: Rated generator/module power of the installation (reference value according to §9 EEG). Required to apply export limits (LPP) of the control box.
-      de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach §9 EEG). Erforderlich, damit Einspeiselimits (LPP) der Steuerbox wirken.
+      en: Rated generator/module power of the installation (reference value according to § 9 EEG). Required to apply export limits (LPP) of the control box.
+      de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach § 9 EEG). Erforderlich, damit Einspeiselimits (LPP) der Steuerbox wirken.
   - name: failsafeproductionpower
     type: float
     unit: W

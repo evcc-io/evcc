@@ -2,7 +2,8 @@ template: soluxion-hems-plus
 products:
   - brand: Soluxion
     description:
-      generic: HEMS Plus (FNN-Schaltkontakte)
+      en: HEMS Plus (FNN relay contacts)
+      de: HEMS Plus (FNN-Schaltkontakte)
 requirements:
   description:
     en: The DI service of the HEMS Plus reads the digital inputs and publishes the terminal levels via the local MQTT broker. The grid operator defines the contact principle of each signal; for W3 and W4 it also determines whether the NO or the NC terminal is wired.
@@ -93,8 +94,8 @@ params:
       en: Installed generator power
       de: Installierte Generatorleistung
     help:
-      en: Rated generator/module power of the installation (reference value according to §9 EEG). Required for W3, S1 and S2.
-      de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach §9 EEG). Erforderlich für W3, S1 und S2.
+      en: Rated generator/module power of the installation (reference value according to § 9 EEG). Required for W3, S1 and S2.
+      de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach § 9 EEG). Erforderlich für W3, S1 und S2.
   - name: broker
     default: 127.0.0.1:1883
     advanced: true
