@@ -66,22 +66,38 @@ func TestNextDaylightSaving(t *testing.T) {
 	assert.Equal(t, "2026-10-25 02:30 +0200", next.Format("2006-01-02 15:04 -0700"))
 }
 
-func TestValidate(t *testing.T) {
-	const dir = "/tmp/x"
+// testConfig returns a complete daily configuration for the folder
+func testConfig(dir string) Config {
+	return Config{Schedule: Daily, Time: "03:00", Keep: 7, Path: dir}
+}
 
-	assert.NoError(t, Config{Path: dir}.Validate(), "defaults")
-	assert.Error(t, Config{Path: dir, Time: "25:00"}.Validate())
-	assert.Error(t, Config{Path: dir, Schedule: "hourly"}.Validate())
-	assert.Error(t, Config{Path: dir, Schedule: Weekly, Weekday: 7}.Validate())
-	assert.ErrorIs(t, Config{}.Validate(), ErrMissingPath)
-	assert.ErrorIs(t, Config{Path: "backups"}.Validate(), ErrRelativePath)
+func TestValidate(t *testing.T) {
+	valid := testConfig("/tmp/x")
+	assert.NoError(t, valid.Validate())
+
+	with := func(fun func(*Config)) Config {
+		c := valid
+		fun(&c)
+		return c
+	}
+
+	assert.Error(t, with(func(c *Config) { c.Time = "25:00" }).Validate())
+	assert.Error(t, with(func(c *Config) { c.Time = "" }).Validate(), "time required")
+	assert.Error(t, with(func(c *Config) { c.Schedule = "hourly" }).Validate())
+	assert.Error(t, with(func(c *Config) { c.Schedule = "" }).Validate(), "schedule required")
+	assert.Error(t, with(func(c *Config) { c.Schedule, c.Weekday = Weekly, 7 }).Validate())
+	assert.Error(t, with(func(c *Config) { c.Keep = 0 }).Validate(), "keep required")
+	assert.ErrorIs(t, with(func(c *Config) { c.Path = "" }).Validate(), ErrMissingPath)
+	assert.ErrorIs(t, with(func(c *Config) { c.Path = "backups" }).Validate(), ErrRelativePath)
 }
 
 func newTestService(t *testing.T, keep int) (*Service, *clock.Mock, string) {
 	t.Helper()
 
 	dir := t.TempDir()
-	s, err := New(Config{Keep: keep, Path: dir}, nil)
+	conf := testConfig(dir)
+	conf.Keep = keep
+	s, err := New(conf, nil)
 	require.NoError(t, err)
 
 	clk := clock.NewMock()
@@ -220,12 +236,13 @@ func TestRun(t *testing.T) {
 
 	sleeps := make(chan time.Duration)
 	resume := make(chan struct{})
-	s.sleep = func(d time.Duration) {
+	s.sleep = func(_ context.Context, d time.Duration) bool {
 		sleeps <- d
 		<-resume
+		return true
 	}
 
-	go s.Run()
+	go s.Run(t.Context())
 
 	// wait until the schedule sleeps, then let it run the backup
 	step := func(exp time.Duration) {
@@ -255,7 +272,7 @@ func TestRunWithoutNext(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		s.Run()
+		s.Run(t.Context())
 		close(done)
 	}()
 
@@ -296,18 +313,26 @@ func TestRoundTrip(t *testing.T) {
 	assert.Equal(t, "SQLite format 3\x00day 3", string(b))
 }
 
-func TestUses(t *testing.T) {
-	conf := Config{Path: t.TempDir()}
-	s, err := New(conf, nil)
+func TestRunCancel(t *testing.T) {
+	s, _, dir := newTestService(t, 3)
+	s.clock = clock.New()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		s.Run(ctx)
+		close(done)
+	}()
+
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("schedule must stop when cancelled")
+	}
+
+	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
-
-	assert.True(t, s.Uses(conf), "defaults applied")
-
-	changed := conf
-	changed.Path = t.TempDir()
-	assert.False(t, s.Uses(changed), "folder changed")
-
-	changed = conf
-	changed.Keep = 3
-	assert.False(t, s.Uses(changed), "retention changed")
+	assert.Empty(t, entries, "no backup when cancelled")
 }

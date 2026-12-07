@@ -1144,72 +1144,6 @@ paths:
           $ref: "#/components/responses/BlankResponse"
         "400":
           description: Invalid grid connection
-  /config/backup:
-    post:
-      operationId: setBackupConfig
-      summary: Configure automatic backup
-      description: "Saves the automatic database backup configuration. It applies after a restart. The saved configuration and the status are published via the state key backup."
-      tags:
-        - db
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "./openapi.state.yaml#/components/schemas/BackupConfig"
-      responses:
-        "200":
-          $ref: "#/components/responses/BlankResponse"
-        "400":
-          description: Invalid configuration
-    delete:
-      operationId: deleteBackupConfig
-      summary: Disable automatic backup
-      description: "Removes the automatic database backup configuration. It applies after a restart. Existing backups are kept."
-      tags:
-        - db
-      responses:
-        "200":
-          $ref: "#/components/responses/BlankResponse"
-  /config/backup/test:
-    post:
-      operationId: testBackupFolder
-      summary: Test backup folder
-      description: "Checks that the backup folder of the given configuration exists and is writable."
-      tags:
-        - db
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "./openapi.state.yaml#/components/schemas/BackupConfig"
-      responses:
-        "200":
-          $ref: "#/components/responses/BlankResponse"
-        "400":
-          description: Invalid configuration or folder not writable
-  /config/backup/run:
-    post:
-      operationId: runBackup
-      summary: Back up now
-      description: "Creates a backup in the configured folder immediately."
-      tags:
-        - db
-      responses:
-        "200":
-          description: Name of the created backup file
-          content:
-            application/json:
-              schema:
-                type: string
-                example: evcc-backup-2026-11-20--03-00-00.db.gz
-        "400":
-          description: Automatic backup not configured
-        "409":
-          description: A backup is already running, or the saved configuration needs a restart first
-        "500":
-          description: Backup failed
   /settings/telemetry/{enable}:
     post:
       operationId: setTelemetryStatus
@@ -1630,6 +1564,75 @@ paths:
                 format: binary
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /db/autobackup:
+    post:
+      operationId: setAutoBackup
+      summary: Configure automatic backup
+      description: "Checks that the folder exists and is writable, saves the automatic database backup configuration and applies it immediately. All fields are required. The configuration and the status are published via the state key backup. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt."
+      tags:
+        - db
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/adminPassword"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./openapi.state.yaml#/components/schemas/BackupConfig"
+      responses:
+        "200":
+          $ref: "#/components/responses/BlankResponse"
+        "400":
+          description: Invalid configuration or folder not writable
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    delete:
+      operationId: deleteAutoBackup
+      summary: Disable automatic backup
+      description: "Removes the automatic database backup configuration, effective immediately. Existing backups are kept. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt."
+      tags:
+        - db
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/adminPassword"
+      responses:
+        "200":
+          $ref: "#/components/responses/BlankResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /db/autobackup/run:
+    post:
+      operationId: runAutoBackup
+      summary: Back up now
+      description: "Creates a backup in the configured folder immediately. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt."
+      tags:
+        - db
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/adminPassword"
+      responses:
+        "200":
+          description: Name of the created backup file
+          content:
+            application/json:
+              schema:
+                type: string
+                example: evcc-backup-2026-11-20--03-00-00.db.gz
+        "400":
+          description: Automatic backup not configured
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: A backup is already running
+        "500":
+          description: Backup failed
   /db/restore:
     post:
       operationId: restoreBackup

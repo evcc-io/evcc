@@ -372,11 +372,10 @@
 							</template>
 						</DeviceCard>
 						<DeviceCard
-							:title="$t('config.backup.title')"
+							:title="$t('config.system.backupRestore.title')"
 							editable
-							:unconfigured="isUnconfigured(backupTags)"
 							data-testid="backup"
-							@edit="openModal('backup')"
+							@edit="openModal('backuprestore')"
 						>
 							<template #icon><BackupIcon /></template>
 							<template #tags>
@@ -518,13 +517,6 @@
 							{{ $t("help.issueButton") }}
 						</router-link>
 						<button
-							data-testid="backup-restore"
-							class="btn btn-outline-secondary text-truncate"
-							@click="openModal('backuprestore')"
-						>
-							{{ $t("config.system.backupRestore.title") }}
-						</button>
-						<button
 							v-if="experimental"
 							class="btn btn-outline-secondary text-truncate"
 							@click="openModal('discovery')"
@@ -583,7 +575,6 @@
 					@changed="chargerChanged"
 				/>
 				<InfluxModal @changed="loadDirty" />
-				<BackupModal :backup="backup" @changed="loadDirty" />
 				<MqttModal @changed="loadDirty" />
 				<NetworkModal @changed="loadDirty" />
 				<ControlModal @changed="loadDirty" />
@@ -705,7 +696,6 @@ import ShmModal from "@/components/Config/ShmModal.vue";
 import InfluxIcon from "../components/MaterialIcon/Influx.vue";
 import InfluxModal from "../components/Config/InfluxModal.vue";
 import BackupIcon from "../components/MaterialIcon/Backup.vue";
-import BackupModal from "../components/Config/BackupModal.vue";
 import LoadpointModal from "../components/Config/LoadpointModal.vue";
 import LoadpointIcon from "../components/MaterialIcon/Loadpoint.vue";
 import MessagingModal from "../components/Config/Messaging/MessagingModal.vue";
@@ -832,7 +822,6 @@ export default defineComponent({
 		InfluxIcon,
 		InfluxModal,
 		BackupIcon,
-		BackupModal,
 		MessagingLegacyModal,
 		MessagingModal,
 		MessengerModal,
@@ -1273,7 +1262,7 @@ export default defineComponent({
 		},
 		backupTags(): DeviceTags {
 			const { config, status } = this.backup || {};
-			if (!config?.path) return { configured: { value: false } };
+			if (!config?.path) return { autoBackup: { value: false } };
 			const result: DeviceTags = { backupTarget: { value: config.path } };
 			const now = Date.now();
 
@@ -1470,6 +1459,7 @@ export default defineComponent({
 			return {
 				authDisabled: this.authDisabled,
 				wizardPending: this.wizardPending,
+				backup: this.backup,
 			};
 		},
 		circuitsRoot(): CircuitNode | undefined {

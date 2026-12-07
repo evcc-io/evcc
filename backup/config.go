@@ -14,9 +14,7 @@ const (
 	Weekly = "weekly"
 )
 
-const defaultKeep = 7
-
-// Config is the automatic backup configuration
+// Config is the automatic backup configuration. All fields are required, defaults are provided by the UI.
 type Config struct {
 	Schedule string       `json:"schedule"`          // daily or weekly
 	Time     string       `json:"time"`              // local time of day, HH:MM
@@ -30,24 +28,8 @@ func (c Config) Configured() bool {
 	return c.Path != ""
 }
 
-// WithDefaults returns the config with defaults applied, i.e. the configuration the service runs with
-func (c Config) WithDefaults() Config {
-	if c.Schedule == "" {
-		c.Schedule = Daily
-	}
-	if c.Time == "" {
-		c.Time = "03:00"
-	}
-	if c.Keep <= 0 {
-		c.Keep = defaultKeep
-	}
-	return c
-}
-
 // Validate checks the configuration for consistency
 func (c Config) Validate() error {
-	c = c.WithDefaults()
-
 	if _, err := time.Parse("15:04", c.Time); err != nil {
 		return fmt.Errorf("invalid time %q, expected HH:MM", c.Time)
 	}
@@ -60,6 +42,10 @@ func (c Config) Validate() error {
 		}
 	default:
 		return fmt.Errorf("invalid schedule: %s", c.Schedule)
+	}
+
+	if c.Keep < 1 {
+		return fmt.Errorf("invalid number of backups to keep: %d", c.Keep)
 	}
 
 	return validatePath(c.Path)

@@ -17,7 +17,6 @@ func TestErrorCode(t *testing.T) {
 	assert.Equal(t, CodeConfig, ErrorCode(Check("evcc")))
 	assert.Equal(t, CodeNotFound, ErrorCode(Check(filepath.Join(t.TempDir(), "missing"))))
 	assert.Equal(t, CodeNotFound, ErrorCode(fmt.Errorf("write: %w", fs.ErrNotExist)))
-	assert.Equal(t, CodeRestartRequired, ErrorCode(ErrRestartRequired))
 	assert.Equal(t, CodeInvalidBackup, ErrorCode(fmt.Errorf("%w: corrupt", ErrInvalidBackup)))
 	assert.Empty(t, ErrorCode(nil))
 	assert.Empty(t, ErrorCode(errors.New("something else")))

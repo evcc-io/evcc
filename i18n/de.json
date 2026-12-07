@@ -121,9 +121,13 @@
     },
     "backup": {
       "title": "Automatische Sicherung",
-      "description": "Sichert die evcc-Datenbank mit Konfiguration und allen Messwerten regelmäßig in einen lokalen Ordner. Änderungen werden nach einem Neustart aktiv.",
+      "description": "Sichert die Datenbank mit Konfiguration und allen Messwerten regelmäßig in einen lokalen Ordner.",
       "yamlHint": "Die automatische Sicherung ist in der evcc.yaml konfiguriert und kann hier nicht bearbeitet werden. Entferne den Abschnitt „backup“ aus der Datei, um sie hier einzurichten.",
-      "runNow": "Jetzt sichern",
+      "runNow": "Jetzt sichern...",
+      "setup": "Einrichten",
+      "edit": "Bearbeiten",
+      "save": "Speichern...",
+      "remove": "Entfernen...",
       "runSuccess": "Sicherung erstellt: {file}",
       "status": {
         "title": "Status",
@@ -137,9 +141,7 @@
       "folder": {
         "title": "Speicherort",
         "path": "Ordner",
-        "pathHelp": "Absoluter Pfad auf dem evcc-Gerät, z. B. ein USB-Stick oder eine im Betriebssystem eingebundene Netzwerkfreigabe. Der Ordner muss vorhanden sein.",
-        "test": "Ordner testen",
-        "testSuccess": "Ordner ist beschreibbar."
+        "pathHelp": "Absoluter Pfad, z. B. ein USB-Stick oder eine im Betriebssystem eingebundene Netzwerkfreigabe. Der Ordner muss vorhanden sein."
       },
       "schedule": {
         "title": "Zeitplan",
@@ -151,10 +153,9 @@
         "keep": "Anzahl Sicherungen",
         "keepHelp": "So viele Sicherungen werden aufbewahrt, ältere werden automatisch gelöscht."
       },
-      "runRestartRequired": "Die geänderte Einstellung ist erst nach einem Neustart aktiv. Starte evcc neu, bevor du sicherst.",
       "error": {
         "config": "Der Ordner fehlt oder ist kein absoluter Pfad.",
-        "accessDenied": "Zugriff verweigert. evcc darf in diesem Ordner nicht schreiben.",
+        "accessDenied": "Zugriff verweigert. Keine Schreibrechte für diesen Ordner.",
         "notFound": "Der Ordner wurde nicht gefunden."
       }
     },
@@ -290,6 +291,7 @@
       "activeClients": "Aktive Clients",
       "amount": "Anzahl",
       "asleep": "schläft",
+      "autoBackup": "Automatische Sicherung",
       "backupTarget": "Ordner",
       "broker": "Broker",
       "bucket": "Bucket / Datenbank",
@@ -1131,6 +1133,21 @@
     },
     "system": {
       "backupRestore": {
+        "autoRemove": {
+          "confirmationButton": "Entfernen",
+          "confirmationText": "Die automatischen Sicherungen werden beendet. Vorhandene Sicherungen im Ordner bleiben erhalten.",
+          "title": "Automatische Sicherung entfernen"
+        },
+        "autoRun": {
+          "confirmationButton": "Jetzt sichern",
+          "confirmationText": "Erstellt eine Sicherung im eingestellten Ordner.",
+          "title": "Jetzt sichern"
+        },
+        "autoSave": {
+          "confirmationButton": "Speichern",
+          "confirmationText": "Der Ordner wird geprüft und die Einstellungen gelten sofort.",
+          "title": "Automatische Sicherung speichern"
+        },
         "backup": {
           "action": "Sicherung herunterladen...",
           "confirmationButton": "Sicherung herunterladen",
@@ -1159,7 +1176,7 @@
           "confirmationButton": "Wiederherstellen & Neustart",
           "confirmationText": "Dies überschreibt deine komplette Datenbank. Stelle sicher, dass du zuerst eine Sicherung heruntergeladen hast.",
           "description": "Stelle deine Daten aus einer Sicherungsdatei wieder her. Dies überschreibt alle deine aktuellen Daten.",
-          "errorInvalidFile": "Die Datei ist keine gültige evcc-Sicherung.",
+          "errorInvalidFile": "Die Datei ist keine gültige Sicherung.",
           "labelFile": "Sicherungsdatei",
           "title": "Wiederherstellen"
         },
