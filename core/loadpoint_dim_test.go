@@ -6,6 +6,7 @@ import (
 	evbus "github.com/asaskevich/EventBus"
 	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
@@ -123,6 +124,22 @@ func TestLoadpointDimShared(t *testing.T) {
 	}
 	attachListeners(t, lp)
 
+	paramC := make(chan util.Param, 100)
+	lp.uiChan = paramC
+
+	// expectDimmed asserts the dimmed state published by the last update
+	expectDimmed := func(expected bool) {
+		t.Helper()
+
+		var published []any
+		for len(paramC) > 0 {
+			if p := <-paramC; p.Key == keys.Dimmed {
+				published = append(published, p.Val)
+			}
+		}
+		assert.Equal(t, []any{expected}, published)
+	}
+
 	dimmer.EXPECT().DimPower().Return(0.0).AnyTimes()
 
 	for range 2 {
@@ -130,13 +147,16 @@ func TestLoadpointDimShared(t *testing.T) {
 		dimmer.EXPECT().Dimmed().Return(true, nil)
 		dimmer.EXPECT().Dim(true, 0.0).Return(nil)
 		lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, &dimState{active: true})
+		expectDimmed(true)
 
 		dimmer.EXPECT().Dimmed().Return(true, nil)
 		lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, &dimState{active: true})
+		expectDimmed(true)
 
 		// already released by the other loadpoint
 		dimmer.EXPECT().Dimmed().Return(false, nil)
 		lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, &dimState{active: false})
+		expectDimmed(false)
 	}
 
 	assert.True(t, ctrl.Satisfied())
