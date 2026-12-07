@@ -258,6 +258,47 @@ func TestPvScalePhasesPhaseDependentLimits(t *testing.T) {
 	}
 }
 
+// powerMinLimiter has a 1p min above the 3p min
+type powerMinLimiter struct{}
+
+func (powerMinLimiter) GetMinMaxCurrent() (float64, float64, error) { return 6, 20, nil }
+func (powerMinLimiter) GetMinMaxPower() (float64, float64, error)   { return 1515, 11000, nil }
+
+func TestScalePhasesKeepsActiveMinCurrent(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	charger := &struct {
+		*api.MockCharger
+		*api.MockPhaseSwitcher
+		powerMinLimiter
+		millisCharger
+	}{api.NewMockCharger(ctrl), api.NewMockPhaseSwitcher(ctrl), powerMinLimiter{}, millisCharger{}}
+
+	lp := &Loadpoint{
+		log:            util.NewLogger("foo"),
+		bus:            evbus.New(),
+		wakeUpTimer:    NewTimer(),
+		clock:          clock.NewMock(),
+		charger:        charger,
+		minCurrent:     6,
+		maxCurrent:     32,
+		phases:         1,
+		measuredPhases: 1,
+		offeredCurrent: 20,
+		status:         api.StatusC,
+		enabled:        true,
+	}
+
+	limits := lp.effectiveCurrentLimits()
+	require.Greater(t, limits.minCurrent(1), limits.minCurrent(3))
+
+	charger.MockPhaseSwitcher.EXPECT().Phases1p3p(3).Return(nil)
+
+	require.NoError(t, lp.scalePhases(3))
+	assert.True(t, lp.enabled)
+	assert.Equal(t, 3, lp.phases)
+	assert.InDelta(t, limits.minCurrent(1), lp.offeredCurrent, 1e-9)
+}
+
 func TestPvEnablePhasesPhaseDependentLimits(t *testing.T) {
 	for _, tc := range []struct {
 		desc      string

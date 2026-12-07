@@ -1527,7 +1527,9 @@ func (lp *Loadpoint) scalePhases(phases int) error {
 	if lp.GetPhases() != phases {
 		// drop to min current before scaling up so the 1p current is not applied to all phases
 		if lp.enabled && phases > 1 {
-			if err := lp.setLimit(lp.effectiveCurrentLimits().minCurrent(phases)); err != nil {
+			// staying above the active phases' min current keeps setLimit from disabling the charger
+			limits := lp.effectiveCurrentLimits()
+			if err := lp.setLimit(max(limits.minCurrent(phases), limits.minCurrent(lp.limitPhases()))); err != nil {
 				return err
 			}
 		}
