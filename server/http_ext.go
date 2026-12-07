@@ -1,68 +1,21 @@
 package server
 
 import (
-	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"net/http/httputil"
-	"net/netip"
 	"net/textproto"
 	"net/url"
 	"path"
-	"strconv"
+	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/evcc-io/evcc/util"
 )
 
 // extPrefix is the fixed path the custom extension service is served under
-const extPrefix = "/ext/custom"
-
-// parseExtURL accepts only plain http to a loopback IP literal, so the target is
-// always a service on the same device
-func parseExtURL(s string) (*url.URL, error) {
-	u, err := url.Parse(s)
-	if err != nil {
-		return nil, err
-	}
-
-	if u.Scheme != "http" {
-		return nil, errors.New("scheme must be http")
-	}
-
-	if u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" && u.Path != "/" {
-		return nil, errors.New("must not contain credentials, path, query or fragment")
-	}
-
-	if addr, err := netip.ParseAddr(u.Hostname()); err != nil || !addr.IsLoopback() || addr.Zone() != "" {
-		return nil, errors.New("host must be a loopback IP address")
-	}
-
-	if port := u.Port(); port != "" {
-		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
-			return nil, errors.New("invalid port")
-		}
-	}
-
-	return &url.URL{Scheme: u.Scheme, Host: u.Host}, nil
-}
-
-// loopbackOnly refuses connections to anything but loopback addresses
-func loopbackOnly(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-
-	if addr, err := netip.ParseAddr(host); err != nil || !addr.IsLoopback() {
-		return fmt.Errorf("not a loopback address: %s", address)
-	}
-
-	return nil
-}
+const extPrefix = "/ext"
 
 // extHandler proxies the prefix to the target. The service shares evcc's origin, so it must
 // never receive evcc credentials or change evcc's session cookie.
@@ -89,12 +42,13 @@ func extHandler(target *url.URL, log *util.Logger) http.Handler {
 		},
 		ModifyResponse: func(res *http.Response) error {
 			scopeSetCookies(res.Header)
-			scopeLocation(res.Header, target)
+			scopeLocation(res.Header, target.Host, res.Request.Host, res.Request.Header.Get("X-Forwarded-Host"))
 
 			// would reach beyond the prefix: clear evcc's cookies and storage, let a service worker control
-			// the UI, or open the evcc origin to other sites
-			res.Header.Del("Clear-Site-Data")
-			res.Header.Del("Service-Worker-Allowed")
+			// the UI, act on the whole host, prompt for credentials or open the evcc origin to other sites
+			for _, key := range []string{"Clear-Site-Data", "Service-Worker-Allowed", "Strict-Transport-Security", "Alt-Svc", "WWW-Authenticate"} {
+				res.Header.Del(key)
+			}
 			for key := range res.Header {
 				if strings.HasPrefix(key, "Access-Control-") {
 					res.Header.Del(key)
@@ -114,7 +68,6 @@ func extHandler(target *url.URL, log *util.Logger) http.Handler {
 			DialContext: (&net.Dialer{
 				Timeout:   5 * time.Second,
 				KeepAlive: 30 * time.Second,
-				Control:   loopbackOnly,
 			}).DialContext,
 			MaxIdleConns:          10,
 			IdleConnTimeout:       90 * time.Second,
@@ -150,9 +103,11 @@ func extRedirectHandler() http.Handler {
 	})
 }
 
-// scopeLocation moves redirects to the service's own paths below the prefix. Locations already
-// below the prefix come from services that honour X-Forwarded-Prefix and stay unchanged.
-func scopeLocation(h http.Header, target *url.URL) {
+// scopeLocation moves redirects to the service's own paths below the prefix. Absolute redirects
+// count as the service's own if they use one of its hosts: the target, the browser's or a
+// forwarded host. Locations already below the prefix come from services that honour
+// X-Forwarded-Prefix and stay unchanged.
+func scopeLocation(h http.Header, hosts ...string) {
 	loc, err := url.Parse(h.Get("Location"))
 	if err != nil || loc.Opaque != "" {
 		return
@@ -160,10 +115,12 @@ func scopeLocation(h http.Header, target *url.URL) {
 
 	if loc.Host != "" {
 		// other sites stay untouched, the service itself is only reachable via the prefix
-		if !strings.EqualFold(loc.Host, target.Host) {
+		if !slices.ContainsFunc(hosts, func(host string) bool {
+			return host != "" && strings.EqualFold(loc.Host, host)
+		}) {
 			return
 		}
-		loc.Scheme, loc.Host = "", ""
+		loc.Scheme, loc.Host, loc.User = "", "", nil
 		loc.Path = "/" + strings.TrimPrefix(loc.Path, "/")
 	} else if !strings.HasPrefix(loc.Path, "/") {
 		return
@@ -171,7 +128,9 @@ func scopeLocation(h http.Header, target *url.URL) {
 
 	if loc.Path != extPrefix && !strings.HasPrefix(loc.Path, extPrefix+"/") {
 		loc.Path = extPrefix + loc.Path
-		loc.RawPath = ""
+		if loc.RawPath != "" {
+			loc.RawPath = extPrefix + loc.RawPath
+		}
 	}
 
 	h.Set("Location", loc.String())

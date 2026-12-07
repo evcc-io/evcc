@@ -2,10 +2,12 @@ package server
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,7 +56,7 @@ type Customization struct {
 	Email     string
 	Phone     string
 	Theme     string
-	ExtURL    string
+	ExtPort   string
 	ExtTitle  string
 }
 
@@ -172,15 +174,17 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 		}
 	}
 
-	if custom.ExtTitle != "" && custom.ExtURL == "" {
-		log.FATAL.Fatal("custom ext title requires custom ext URL")
+	if custom.ExtTitle != "" && custom.ExtPort == "" {
+		log.FATAL.Fatal("custom ext title requires custom ext port")
 	}
 
-	if custom.ExtURL != "" {
-		target, err := parseExtURL(custom.ExtURL)
-		if err != nil {
-			log.FATAL.Fatalf("invalid custom ext URL %q: %v", custom.ExtURL, err)
+	if custom.ExtPort != "" {
+		port, err := strconv.Atoi(custom.ExtPort)
+		if err != nil || port < 1 || port > 65535 {
+			log.FATAL.Fatalf("invalid custom ext port %q", custom.ExtPort)
 		}
+
+		target := &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(port))}
 		log.WARN.Printf("❗ proxying %s/ to %s, its pages can use the API with the logged-in user's session", extPrefix, target)
 
 		// on the main router, the static middlewares would break streaming and websockets

@@ -12,65 +12,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestParseExtURL(t *testing.T) {
-	for _, tc := range []struct {
-		url, target string
-	}{
-		{"http://127.0.0.1:8090", "http://127.0.0.1:8090"},
-		{"http://127.0.0.1:8090/", "http://127.0.0.1:8090"},
-		{"http://127.1.2.3", "http://127.1.2.3"},
-		{"http://[::1]:8090", "http://[::1]:8090"},
-		{"http://localhost:8090", ""},
-		{"http://192.168.1.10:8090", ""},
-		{"http://example.com", ""},
-		{"https://127.0.0.1:8090", ""},
-		{"http://127.0.0.1:8090/app", ""},
-		{"http://127.0.0.1:8090/?x=1", ""},
-		{"http://user:pass@127.0.0.1:8090", ""},
-		{"http://[fe80::1%25lo]:8090", ""},
-		{"http://[::1%25lo0]:8090", ""},
-		{"http://127.0.0.1:70000", ""},
-		{"http://127.0.0.1:0", ""},
-		{"127.0.0.1:8090", ""},
-	} {
-		t.Run(tc.url, func(t *testing.T) {
-			u, err := parseExtURL(tc.url)
-			if tc.target == "" {
-				assert.Error(t, err)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, tc.target, u.String())
-		})
-	}
-}
-
-func TestLoopbackOnly(t *testing.T) {
-	for addr, ok := range map[string]bool{
-		"127.0.0.1:8090":     true,
-		"[::1]:8090":         true,
-		"192.168.1.10:8090":  false,
-		"[2001:db8::1]:8090": false,
-		"example.com:8090":   false,
-	} {
-		err := loopbackOnly("tcp", addr, nil)
-		assert.Equal(t, ok, err == nil, addr)
-	}
+// upstreamPort returns the port of a test server on 127.0.0.1
+func upstreamPort(t *testing.T, rawURL string) string {
+	t.Helper()
+	u, err := url.Parse(rawURL)
+	require.NoError(t, err)
+	require.Equal(t, "127.0.0.1", u.Hostname())
+	return u.Port()
 }
 
 func TestScopeSetCookies(t *testing.T) {
 	for _, tc := range []struct {
 		in, out string
 	}{
-		{"session=1; Path=/; HttpOnly", "session=1; HttpOnly; Path=/ext/custom/"},
-		{"assets=2; Path=/static", "assets=2; Path=/ext/custom/static"},
+		{"session=1; Path=/; HttpOnly", "session=1; HttpOnly; Path=/ext/"},
+		{"assets=2; Path=/static", "assets=2; Path=/ext/static"},
 		{"lang=de", "lang=de"},
-		{"scoped=3; Path=/ext/custom", "scoped=3; Path=/ext/custom"},
-		{"scoped=4; path=/ext/custom/", "scoped=4; Path=/ext/custom/"},
-		{"last=5; Path=/a; Path=/b", "last=5; Path=/ext/custom/b"},
+		{"scoped=3; Path=/ext", "scoped=3; Path=/ext"},
+		{"scoped=4; path=/ext/", "scoped=4; Path=/ext/"},
+		{"extra=8; Path=/extra", "extra=8; Path=/ext/extra"},
+		{"last=5; Path=/a; Path=/b", "last=5; Path=/ext/b"},
 		{"relative=6; Path=foo", "relative=6"},
-		{"wide=7; Domain=example.com; Path=/", "wide=7; Path=/ext/custom/"},
-		{`prefs={"a":1}; Path=/; Priority=High`, `prefs={"a":1}; Priority=High; Path=/ext/custom/`},
+		{"wide=7; Domain=example.com; Path=/", "wide=7; Path=/ext/"},
+		{`prefs={"a":1}; Path=/; Priority=High`, `prefs={"a":1}; Priority=High; Path=/ext/`},
 		{"auth=forged; Path=/", ""},
 		{" auth =forged", ""},
 		{"=auth=forged", ""},
@@ -85,17 +49,25 @@ func TestScopeSetCookies(t *testing.T) {
 }
 
 func TestScopeLocation(t *testing.T) {
-	target := &url.URL{Scheme: "http", Host: "127.0.0.1:8090"}
+	// target, browser's host, forwarded host
+	hosts := []string{"127.0.0.1:8090", "evcc.local:7070", "home.example.com"}
 
 	for _, tc := range []struct {
 		in, out string
 	}{
-		{"/login?next=%2F", "/ext/custom/login?next=%2F"},
-		{"/", "/ext/custom/"},
-		{"/ext/custom/14a", "/ext/custom/14a"},
-		{"/ext/custom", "/ext/custom"},
-		{"http://127.0.0.1:8090/setup", "/ext/custom/setup"},
-		{"http://127.0.0.1:8090", "/ext/custom/"},
+		{"/login?next=%2F", "/ext/login?next=%2F"},
+		{"/", "/ext/"},
+		{"/ext/14a", "/ext/14a"},
+		{"/ext", "/ext"},
+		{"/extra", "/ext/extra"},
+		{"/files/a%2Fb", "/ext/files/a%2Fb"},
+		{"http://127.0.0.1:8090/setup", "/ext/setup"},
+		{"http://127.0.0.1:8090", "/ext/"},
+		{"http://evcc.local:7070/docs/", "/ext/docs/"},
+		{"http://EVCC.local:7070/files/a%2Fb?x=1", "/ext/files/a%2Fb?x=1"},
+		{"https://home.example.com/docs/", "/ext/docs/"},
+		{"//evcc.local:7070/docs/", "/ext/docs/"},
+		{"http://evcc.local/docs/", "http://evcc.local/docs/"},
 		{"https://example.com/docs", "https://example.com/docs"},
 		{"//example.com/x", "//example.com/x"},
 		{"http://10.42.0.1/", "http://10.42.0.1/"},
@@ -104,7 +76,7 @@ func TestScopeLocation(t *testing.T) {
 	} {
 		t.Run(tc.in, func(t *testing.T) {
 			h := http.Header{"Location": {tc.in}}
-			scopeLocation(h, target)
+			scopeLocation(h, hosts...)
 			assert.Equal(t, tc.out, h.Get("Location"))
 		})
 	}
@@ -123,11 +95,15 @@ func TestExtProxy(t *testing.T) {
 		w.Header().Set("Service-Worker-Allowed", "/")
 		w.Header().Set("Access-Control-Allow-Origin", "https://evil.example")
 		w.Header().Set("Access-Control-Allow-Credentials", "true")
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		w.Header().Set("Alt-Svc", `h3=":443"`)
+		w.Header().Set("WWW-Authenticate", `Basic realm="service"`)
+		w.Header().Set("Location", "http://"+r.Host+"/docs/")
 		_, _ = w.Write([]byte("ext"))
 	}))
 	t.Cleanup(upstream.Close)
 
-	srv := NewHTTPd("", NewSocketHub(), Customization{ExtURL: upstream.URL})
+	srv := NewHTTPd("", NewSocketHub(), Customization{ExtPort: upstreamPort(t, upstream.URL)})
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
 
@@ -138,7 +114,7 @@ func TestExtProxy(t *testing.T) {
 	}
 
 	t.Run("request", func(t *testing.T) {
-		req, err := http.NewRequest(http.MethodGet, ts.URL+"/ext/custom/page?x=1", nil)
+		req, err := http.NewRequest(http.MethodGet, ts.URL+"/ext/page?x=1", nil)
 		require.NoError(t, err)
 		req.SetBasicAuth("remote", "secret")
 		req.Header.Set("Cookie", "auth=jwt; lang=de")
@@ -156,20 +132,24 @@ func TestExtProxy(t *testing.T) {
 		assert.Equal(t, strings.TrimPrefix(ts.URL, "http://"), got.Host)
 		assert.Equal(t, got.Host, got.Header.Get("X-Forwarded-Host"))
 		assert.Equal(t, "http", got.Header.Get("X-Forwarded-Proto"))
-		assert.Equal(t, "/ext/custom", got.Header.Get("X-Forwarded-Prefix"))
+		assert.Equal(t, "/ext", got.Header.Get("X-Forwarded-Prefix"))
 		assert.Equal(t, "127.0.0.1", got.Header.Get("X-Forwarded-For"))
 		assert.Empty(t, got.Header.Get("Authorization"))
 		assert.Equal(t, []string{"lang=de"}, got.Header.Values("Cookie"))
 
-		assert.Equal(t, []string{"session=1; HttpOnly; Path=/ext/custom/"}, resp.Header.Values("Set-Cookie"))
+		assert.Equal(t, []string{"session=1; HttpOnly; Path=/ext/"}, resp.Header.Values("Set-Cookie"))
+		assert.Equal(t, "/ext/docs/", resp.Header.Get("Location"))
 		assert.Empty(t, resp.Header.Get("Clear-Site-Data"))
 		assert.Empty(t, resp.Header.Get("Service-Worker-Allowed"))
 		assert.Empty(t, resp.Header.Get("Access-Control-Allow-Origin"))
 		assert.Empty(t, resp.Header.Get("Access-Control-Allow-Credentials"))
+		assert.Empty(t, resp.Header.Get("Strict-Transport-Security"))
+		assert.Empty(t, resp.Header.Get("Alt-Svc"))
+		assert.Empty(t, resp.Header.Get("WWW-Authenticate"))
 	})
 
 	t.Run("outer proxy", func(t *testing.T) {
-		req, err := http.NewRequest(http.MethodGet, ts.URL+"/ext/custom/", nil)
+		req, err := http.NewRequest(http.MethodGet, ts.URL+"/ext/", nil)
 		require.NoError(t, err)
 		req.Header.Set("X-Forwarded-Host", "home.example.com")
 		req.Header.Set("X-Forwarded-Proto", "https")
@@ -184,16 +164,16 @@ func TestExtProxy(t *testing.T) {
 	})
 
 	t.Run("redirect", func(t *testing.T) {
-		resp, err := client.Get(ts.URL + "/ext/custom?step=2")
+		resp, err := client.Get(ts.URL + "/ext?step=2")
 		require.NoError(t, err)
 		resp.Body.Close()
 
 		assert.Equal(t, http.StatusMovedPermanently, resp.StatusCode)
-		assert.Equal(t, "custom/?step=2", resp.Header.Get("Location"))
+		assert.Equal(t, "ext/?step=2", resp.Header.Get("Location"))
 	})
 
 	t.Run("cross-origin", func(t *testing.T) {
-		req, err := http.NewRequest(http.MethodPost, ts.URL+"/ext/custom/save", nil)
+		req, err := http.NewRequest(http.MethodPost, ts.URL+"/ext/save", nil)
 		require.NoError(t, err)
 		req.Header.Set("Sec-Fetch-Site", "cross-site")
 
@@ -223,11 +203,11 @@ func TestExtProxyWebsocket(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 
-	srv := NewHTTPd("", NewSocketHub(), Customization{ExtURL: upstream.URL})
+	srv := NewHTTPd("", NewSocketHub(), Customization{ExtPort: upstreamPort(t, upstream.URL)})
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
 
-	uri := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ext/custom/ws"
+	uri := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ext/ws"
 
 	for origin, ok := range map[string]bool{
 		"":                    true,
@@ -261,11 +241,11 @@ func TestExtProxyUnavailable(t *testing.T) {
 	upstream := httptest.NewServer(http.NotFoundHandler())
 	upstream.Close()
 
-	srv := NewHTTPd("", NewSocketHub(), Customization{ExtURL: upstream.URL})
+	srv := NewHTTPd("", NewSocketHub(), Customization{ExtPort: upstreamPort(t, upstream.URL)})
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
 
-	resp, err := http.Get(ts.URL + "/ext/custom/")
+	resp, err := http.Get(ts.URL + "/ext/")
 	require.NoError(t, err)
 	resp.Body.Close()
 

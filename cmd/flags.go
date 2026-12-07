@@ -55,11 +55,11 @@ const (
 	flagCustomTheme            = "custom-theme"
 	flagCustomThemeDescription = "Default UI theme (auto, light, dark). Users can override in the UI."
 
-	flagCustomExtURL            = "custom-ext-url"
-	flagCustomExtURLDescription = "Local web service proxied at /ext/custom/, also via remote access. Loopback IP only, e.g. http://127.0.0.1:8090. The service shares the evcc origin, its pages can use the evcc API with the logged-in user's session. Only use trusted services with their own authentication."
+	flagCustomExtPort            = "custom-ext-port"
+	flagCustomExtPortDescription = "Port of a local web service proxied at /ext/, also via remote access. The service is reached via HTTP on 127.0.0.1, its login must be cookie or form based. It shares the evcc origin, its pages can use the evcc API with the logged-in user's session. Only use trusted services with their own authentication."
 
 	flagCustomExtTitle            = "custom-ext-title"
-	flagCustomExtTitleDescription = "Title of the more menu entry linking to custom-ext-url"
+	flagCustomExtTitleDescription = "Title of the more menu entry linking to the custom-ext-port service"
 
 	flagBatteryMode                = "battery-mode"
 	flagBatteryModeDescription     = "Set battery mode (normal, holddischarge, charge, holdcharge, discharge)"

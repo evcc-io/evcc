@@ -73,7 +73,7 @@
 			{{ $t("config.main.title") }}
 		</router-link>
 		<!-- full page load, served by the backend proxy -->
-		<a v-if="customExtTitle" class="dropdown-item" href="./ext/custom/">
+		<a v-if="customExtTitle" class="dropdown-item" href="./ext/">
 			{{ customExtTitle }}
 		</a>
 		<router-link

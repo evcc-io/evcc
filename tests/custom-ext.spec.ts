@@ -18,8 +18,8 @@ test.beforeAll(async () => {
 
   await start("basics.evcc.yaml", null, [
     "--disable-auth",
-    "--custom-ext-url",
-    `http://127.0.0.1:${port}`,
+    "--custom-ext-port",
+    String(port),
     "--custom-ext-title",
     "Setup",
   ]);
@@ -36,6 +36,6 @@ test("more menu opens proxied service", async ({ page }) => {
   const menu = await openMoreMenu(page);
   await menu.getByRole("link", { name: "Setup" }).click();
 
-  await expect(page).toHaveURL(/\/ext\/custom\/$/);
-  await expect(page.getByRole("heading")).toHaveText("Setup / /ext/custom");
+  await expect(page).toHaveURL(/\/ext\/$/);
+  await expect(page.getByRole("heading")).toHaveText("Setup / /ext");
 });
