@@ -14,9 +14,9 @@ caveats:
         The actual backup reserve is read from the server cache and may update only after the next poll following a control action.
   - description:
       de: |
-        Netz-, Batterie- und PV-Energiezähler werden nur gelesen, wenn pypowerwall-server für den jeweiligen Abschnitt `cloud_energy_active` meldet. Ohne diesen Marker integriert evcc die lokale Leistung, statt möglicherweise unbalancierte Lifetime-Zähler zu verwenden.
+        Netz-, Batterie- und PV-Energiezähler werden nur gelesen, wenn pypowerwall-server für den jeweiligen Abschnitt `cloud_energy_active` meldet. Ohne diesen Marker integriert evcc bei einem neuen Meter die lokale Leistung; ein bereits persistierter Meterstand kann dagegen bis zum Zurücksetzen der Meter-/Statistik-Historie stehen bleiben. Bei der ersten Aktivierung wird der Cloud-Zähler zur neuen Basis und kann einen einmaligen Sprung erzeugen; ein Meter-/Statistik-Reset beim Wechsel wird empfohlen.
       en: |
-        Grid, battery and PV energy counters are only read when pypowerwall-server reports `cloud_energy_active` for that section. Without that flag, evcc integrates the local power instead of using possibly unbalanced lifetime counters.
+        Grid, battery and PV energy counters are only read when pypowerwall-server reports `cloud_energy_active` for that section. Without that flag, a new meter integrates the local power; an existing persisted meter reading may keep its last value until the meter/statistics history is reset. On first activation, the Cloud counter becomes the new baseline and can create a one-time jump; a meter/statistics reset is recommended when switching.
 requirements:
   description:
     de: |
