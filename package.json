@@ -37,7 +37,7 @@
     "qrcode": "^1.5.4",
     "smoothscroll-polyfill": "^0.4.4",
     "vue": "^3.5.43",
-    "vue-i18n": "^11.4.12",
+    "vue-i18n": "^11.4.25",
     "vue-router": "^5.3.1"
   },
   "engines": {
