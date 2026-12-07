@@ -39,6 +39,7 @@ type Amperfied struct {
 	current uint16
 	phases  int
 	wakeup  bool
+	hwLimit uint16 // A, 0 if unknown
 }
 
 const (
@@ -46,6 +47,7 @@ const (
 	ampRegCurrents           = 6    // Input 6,7,8
 	ampRegTemperature        = 9    // Input
 	ampRegVoltages           = 10   // Input 10,11,12
+	ampRegHwMaxCurrent       = 100  // Input, whole amperes
 	ampRegPower              = 14   // Input
 	ampRegEnergy             = 17   // Input
 	ampRegTimeoutConfig      = 257  // Holding
@@ -98,6 +100,11 @@ func NewAmperfied(ctx context.Context, settings modbus.TcpSettings, phases bool)
 		log:     log,
 		conn:    conn,
 		current: 60, // assume min current
+	}
+
+	// optional, not available on all firmware versions
+	if b, err := wb.conn.ReadInputRegisters(ampRegHwMaxCurrent, 1); err == nil {
+		wb.hwLimit = binary.BigEndian.Uint16(b)
 	}
 
 	// get failsafe timeout from charger
@@ -228,6 +235,10 @@ var _ api.ChargerEx = (*Amperfied)(nil)
 func (wb *Amperfied) MaxCurrentMillis(current float64) error {
 	if current < 6 {
 		return fmt.Errorf("invalid current %.1f", current)
+	}
+
+	if wb.hwLimit > 0 && current > float64(wb.hwLimit) {
+		return fmt.Errorf("current %.1fA exceeds hardware limit %dA", current, wb.hwLimit)
 	}
 
 	curr := uint16(10 * current)
