@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -78,7 +79,13 @@ func TestEcoflowMainDevice(t *testing.T) {
 
 	var lookups atomic.Int32
 	var failing atomic.Bool
-	var read, written, reserve atomic.Value
+	var written, reserve atomic.Value
+
+	var read sync.Map // quota to serial
+	readFrom := func(quota string) any {
+		sn, _ := read.Load(quota)
+		return sn
+	}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/iot-open/sign/device/system/main/sn" {
@@ -104,7 +111,10 @@ func TestEcoflowMainDevice(t *testing.T) {
 			fmt.Fprint(w, `{"code":"0","message":"Success"}`)
 			return
 		}
-		read.Store(req.Sn)
+		quotas, _ := req.Params["quotas"].([]any)
+		for _, quota := range quotas {
+			read.Store(quota, req.Sn)
+		}
 
 		// followers report zero system values
 		var pwr, soc int
@@ -138,13 +148,13 @@ func TestEcoflowMainDevice(t *testing.T) {
 		p, err := m.CurrentPower()
 		require.NoError(t, err)
 		assert.Equal(t, 0.0, p)
-		assert.Equal(t, "A", read.Load())
+		assert.Equal(t, "A", readFrom("powGetBpCms"))
 
 		// commands follow the main device, hold uses its soc
 		ctrl, ok := api.Cap[api.BatteryController](m)
 		require.True(t, ok)
 		require.NoError(t, ctrl.SetBatteryMode(api.BatteryHoldDischarge))
-		assert.Equal(t, "B", read.Load(), "discharge limit")
+		assert.Equal(t, "B", readFrom("cmsMinDsgSoc"), "discharge limit")
 		assert.Equal(t, "B", written.Load(), "backup reserve")
 		assert.EqualValues(t, 50, reserve.Load(), "hold soc")
 
