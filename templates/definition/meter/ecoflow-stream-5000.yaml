@@ -22,6 +22,8 @@ requirements:
       - The main device serial number of your Stream 5000 system
 
       These credentials can be obtained through the EcoFlow Developer Console after registering your application.
+protocols: [http]
+cloud: true
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
