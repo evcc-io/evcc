@@ -331,6 +331,9 @@ func (wb *Amperfied) Diagnose() {
 	if b, err := wb.conn.ReadInputRegisters(ampRegTemperature, 1); err == nil {
 		fmt.Printf("Temperature:\t%.1fC\n", float64(int16(binary.BigEndian.Uint16(b)))/10)
 	}
+	if minCurrent, maxCurrent, err := wb.getMinMaxCurrent(); err == nil {
+		fmt.Printf("HW Current:\t%.0f-%.0fA\n", minCurrent, maxCurrent)
+	}
 	if b, err := wb.conn.ReadHoldingRegisters(ampRegTimeoutConfig, 1); err == nil {
 		fmt.Printf("Timeout:\t%d\n", binary.BigEndian.Uint16(b))
 	}
