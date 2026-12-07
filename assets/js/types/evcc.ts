@@ -20,6 +20,7 @@ declare global {
       customEmail: string;
       customPhone: string;
       customTheme: THEME;
+      customExtTitle: string;
     };
   }
   interface Window {

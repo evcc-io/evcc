@@ -54,6 +54,8 @@ type Customization struct {
 	Email     string
 	Phone     string
 	Theme     string
+	ExtURL    string
+	ExtTitle  string
 }
 
 // NewHTTPd creates HTTP server with configured routes for loadpoint
@@ -168,6 +170,22 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 		} {
 			serveCustomFile(path, custom.Icon)
 		}
+	}
+
+	if custom.ExtTitle != "" && custom.ExtURL == "" {
+		log.FATAL.Fatal("custom ext title requires custom ext URL")
+	}
+
+	if custom.ExtURL != "" {
+		target, err := parseExtURL(custom.ExtURL)
+		if err != nil {
+			log.FATAL.Fatalf("invalid custom ext URL %q: %v", custom.ExtURL, err)
+		}
+		log.WARN.Printf("❗ proxying %s/ to %s", extPrefix, target)
+
+		// on the main router, the static middlewares would break streaming and websockets
+		router.PathPrefix(extPrefix + "/").Handler(extHandler(target, log))
+		router.Handle(extPrefix, extRedirectHandler())
 	}
 
 	static.HandleFunc("/globals.js", globalsJsHandler(custom))
