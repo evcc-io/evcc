@@ -263,7 +263,12 @@ func (lp *Loadpoint) effectiveCurrentLimits() currentLimits {
 
 		if hasPhaseCurrentLimiter {
 			if minCurrent, maxCurrent, err := phaseCurrentLimiter.GetPhaseMinMaxCurrent(phases); err == nil {
-				combine(validLimit(minCurrent), validLimit(maxCurrent))
+				// coarse chargers truncate to full amps, a fractional min must stay reachable
+				minCurrent = validLimit(minCurrent)
+				if lp.coarseCurrent() {
+					minCurrent = math.Ceil(minCurrent)
+				}
+				combine(minCurrent, validLimit(maxCurrent))
 			}
 		}
 
@@ -315,11 +320,11 @@ func minPositive(a, b float64) float64 {
 	}
 }
 
-// limitPhases returns the active phases the current limits apply to without logging
-// phase mismatches. Non-switching chargers keep the maximum active phases.
+// limitPhases returns the active phases the current limits apply to.
+// Non-switching chargers keep the maximum active phases.
 func (lp *Loadpoint) limitPhases() int {
 	if lp.hasPhaseSwitching() {
-		return min(expect(lp.phases), lp.maxActivePhases())
+		return lp.expectedActivePhases()
 	}
 	return lp.maxActivePhases()
 }

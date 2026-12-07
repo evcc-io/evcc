@@ -1527,9 +1527,11 @@ func (lp *Loadpoint) scalePhases(phases int) error {
 	if lp.GetPhases() != phases {
 		// drop to min current before scaling up so the 1p current is not applied to all phases
 		if lp.enabled && phases > 1 {
-			// staying above the active phases' min current keeps setLimit from disabling the charger
+			// stay within the active phases' range so setLimit neither disables the charger nor exceeds its max
 			limits := lp.effectiveCurrentLimits()
-			if err := lp.setLimit(max(limits.minCurrent(phases), limits.minCurrent(lp.limitPhases()))); err != nil {
+			active := lp.limitPhases()
+			current := min(max(limits.minCurrent(phases), limits.minCurrent(active)), limits.maxCurrent(active))
+			if err := lp.setLimit(current); err != nil {
 				return err
 			}
 		}
@@ -1552,6 +1554,11 @@ func (lp *Loadpoint) scalePhases(phases int) error {
 	}
 
 	return nil
+}
+
+// circuitAllowsCurrent checks if the circuit current limit allows charging at minCurrent
+func (lp *Loadpoint) circuitAllowsCurrent(minCurrent float64) bool {
+	return lp.circuit == nil || lp.circuit.ValidateCurrent(lp.actualMaxChargeCurrent(), minCurrent) >= minCurrent
 }
 
 // circuitAllowsPhases checks if the circuit power limit allows charging at minCurrent on phases
@@ -1761,7 +1768,7 @@ func (lp *Loadpoint) pvScalePhases(sitePower float64, limits currentLimits, mayD
 
 	// scaling up is pointless unless load management allows min current and power on maxPhases
 	scalable = maxPhases > 1 && phases < maxPhases && target1pCurrent > maxCurrent &&
-		maxCurrent >= minCurrent && lp.circuitAllowsPhases(maxPhases, minCurrent)
+		lp.circuitAllowsCurrent(minCurrent) && lp.circuitAllowsPhases(maxPhases, minCurrent)
 
 	// scale up phases
 	if targetCurrent := grid.PowerToCurrent(availablePower, maxPhases); targetCurrent >= minCurrent && scalable {
@@ -2160,7 +2167,7 @@ func (lp *Loadpoint) pvEnablePhases(sitePower, batteryPower float64, limits curr
 	availablePower := lp.chargePower - sitePower
 	_, enable := lp.pvEnableDecision(0, minCurrent, sitePower, batteryPower, maxPhases)
 	startMax := enable && grid.PowerToCurrent(availablePower, maxPhases) >= minCurrent &&
-		maxCurrent >= minCurrent && lp.circuitAllowsPhases(maxPhases, minCurrent)
+		lp.circuitAllowsCurrent(minCurrent) && lp.circuitAllowsPhases(maxPhases, minCurrent)
 
 	switch phases := lp.GetPhases(); {
 	case phases == 1 && startMax && grid.PowerToCurrent(availablePower, 1) > maxCurrent:

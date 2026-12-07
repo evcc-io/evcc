@@ -117,7 +117,7 @@ func TestEffectiveCurrentLimitsPhasePower(t *testing.T) {
 	assert.InDelta(t, 11000, lp.EffectiveMaxPower(), 1e-6, "max power")
 }
 
-// coarse chargers round only currents derived from power, never native currents
+// coarse chargers round native min currents and currents derived from power up, never a native max
 func TestEffectiveCurrentLimitsCoarse(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
@@ -130,7 +130,7 @@ func TestEffectiveCurrentLimitsCoarse(t *testing.T) {
 			*api.MockCharger
 			gapLimiter
 		}{api.NewMockCharger(ctrl), gapLimiter{}},
-			[3]float64{6, gapMin3p, gapMin3p}, [3]float64{gapMax1p, gapMax3p, gapMax3p}},
+			[3]float64{6, 7, 7}, [3]float64{gapMax1p, gapMax3p, gapMax3p}},
 		{"derived from power", struct {
 			*api.MockCharger
 			gapPowerLimiter
@@ -359,4 +359,80 @@ func TestPvEnablePhasesPhaseDependentLimits(t *testing.T) {
 			assert.Equal(t, tc.toPhases, lp.pvEnablePhases(tc.sitePower, 0, lp.effectiveCurrentLimits()))
 		})
 	}
+}
+
+// narrowLimiter has a 1p max below the 3p min
+type narrowLimiter struct{}
+
+func (narrowLimiter) GetPhaseMinMaxCurrent(phases int) (float64, float64, error) {
+	if phases == 1 {
+		return 6, 6.5, nil
+	}
+	return 7, 16, nil
+}
+
+func newNarrowLoadpoint(ctrl *gomock.Controller) (*Loadpoint, *api.MockPhaseSwitcher) {
+	switcher := api.NewMockPhaseSwitcher(ctrl)
+	clck := clock.NewMock()
+	clck.Add(time.Hour)
+
+	return &Loadpoint{
+		log:         util.NewLogger("foo"),
+		bus:         evbus.New(),
+		wakeUpTimer: NewTimer(),
+		clock:       clck,
+		charger: &struct {
+			*api.MockCharger
+			*api.MockPhaseSwitcher
+			narrowLimiter
+			millisCharger
+		}{api.NewMockCharger(ctrl), switcher, narrowLimiter{}, millisCharger{}},
+		minCurrent:     6,
+		maxCurrent:     32,
+		phases:         1,
+		measuredPhases: 1,
+		offeredCurrent: 6.5,
+		chargePower:    6.5 * grid.Voltage,
+		status:         api.StatusC,
+		enabled:        true,
+		phaseTimer:     elapsed,
+	}, switcher
+}
+
+func TestScalePhasesKeepsActiveMaxCurrent(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	lp, switcher := newNarrowLoadpoint(ctrl)
+	lp.offeredCurrent = 6
+
+	switcher.EXPECT().Phases1p3p(3).Return(nil)
+
+	require.NoError(t, lp.scalePhases(3))
+	assert.True(t, lp.enabled)
+	assert.Equal(t, 6.5, lp.offeredCurrent)
+}
+
+func TestPvScalePhasesAboveActiveMax(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	lp, switcher := newNarrowLoadpoint(ctrl)
+
+	switcher.EXPECT().Phases1p3p(3).Return(nil)
+
+	// 5000 W cover the 3p min of 7 A
+	assert.Equal(t, 3, lp.pvScalePhases(lp.chargePower-5000, lp.effectiveCurrentLimits(), true))
+}
+
+func TestLimitPhasesUnknownPhasesMeasured(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	lp := NewLoadpoint(util.NewLogger("foo"), nil)
+	lp.charger = newGapCharger(ctrl)
+	lp.minCurrent = 6
+	lp.maxCurrent = 32
+	lp.phases = 0
+
+	assert.Equal(t, gapMin3p, lp.effectiveMinCurrent(), "unmeasured")
+
+	lp.measuredPhases = 1
+	assert.Equal(t, 6.0, lp.effectiveMinCurrent(), "measured 1p")
+	assert.Equal(t, gapMax1p, lp.effectiveMaxCurrent(), "measured 1p")
 }
