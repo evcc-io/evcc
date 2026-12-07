@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/oauth"
 	"github.com/evcc-io/evcc/util/request"
@@ -45,6 +46,7 @@ const (
 
 // Nexblue charger implementation
 type Nexblue struct {
+	implement.Caps
 	*request.Helper
 	log     *util.Logger
 	serial  string
@@ -61,8 +63,18 @@ type nexblueStatus struct {
 	LifetimeEnergy float64   `json:"lifetime_energy"` // kWh (total)
 	CurrentLimit   int       `json:"current_limit"`   // A
 	VoltageList    []float64 `json:"voltage_list"`    // V per phase
-	// A, only reported by firmware supporting the dynamic current limit
+	// A, only reported by protocol 00.17 and later
 	DynamicCurrentLimit *float64 `json:"dynamic_current_limit"`
+	ProtocolVersion     string   `json:"protocol_version"`
+}
+
+// protocol returns the protocol version as major*100+minor, 0 if unknown
+func (s nexblueStatus) protocol() int {
+	var major, minor int
+	if _, err := fmt.Sscanf(s.ProtocolVersion, "%d.%d", &major, &minor); err != nil {
+		return 0
+	}
+	return major*100 + minor
 }
 
 // active reports whether a charging session is running that accepts a dynamic current limit
@@ -117,6 +129,7 @@ func NewNexblue(ctx context.Context, user, password, serial string, cache time.D
 	}
 
 	wb := &Nexblue{
+		Caps:   implement.New(),
 		Helper: request.NewHelper(log),
 		log:    log,
 	}
@@ -167,6 +180,15 @@ func NewNexblue(ctx context.Context, user, password, serial string, cache time.D
 		var res nexblueStatus
 		return res, wb.GetJSON(fmt.Sprintf("%s/chargers/%s/cmd/status", nexblueAPI, wb.serial), &res)
 	}, cache)
+
+	res, err := wb.statusG.Get()
+	if err != nil {
+		return nil, err
+	}
+
+	if res.protocol() >= 17 {
+		implement.Has(wb, implement.CurrentGetter(wb.getMaxCurrent))
+	}
 
 	return wb, nil
 }
@@ -315,7 +337,7 @@ func (wb *Nexblue) MaxCurrentMillis(current float64) error {
 	}
 
 	// set_current_limit changes the persistent charger setting and gets the charger locked when called frequently
-	if res.DynamicCurrentLimit == nil {
+	if res.protocol() < 16 {
 		return wb.command("set_current_limit", struct {
 			CurrentLimit int64 `json:"current_limit"`
 		}{
@@ -325,6 +347,21 @@ func (wb *Nexblue) MaxCurrentMillis(current float64) error {
 
 	wb.current = math.Round(current*10) / 10
 	return wb.syncCurrent(res)
+}
+
+// getMaxCurrent implements the api.CurrentGetter interface
+func (wb *Nexblue) getMaxCurrent() (float64, error) {
+	res, err := wb.statusG.Get()
+	if err != nil {
+		return 0, err
+	}
+
+	// the reported limit is stale until the requested one has been sent
+	if res.DynamicCurrentLimit == nil || wb.applied == 0 {
+		return 0, api.ErrNotAvailable
+	}
+
+	return *res.DynamicCurrentLimit, nil
 }
 
 var _ api.Meter = (*Nexblue)(nil)

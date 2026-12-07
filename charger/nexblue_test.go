@@ -46,21 +46,30 @@ func TestNexblueCurrentLimit(t *testing.T) {
 	}
 	wb.Client.Transport = tr
 
-	// firmware without dynamic current limit
+	// protocol without dynamic current limit
 	require.NoError(t, wb.MaxCurrent(8))
 	assert.Equal(t, []string{`set_current_limit{"current_limit":8}`}, tr.cmds)
 
 	// deferred until the session is active
 	tr.cmds = nil
-	status = nexblueStatus{ChargingState: 1, DynamicCurrentLimit: new(float64)}
+	status = nexblueStatus{ChargingState: 1, ProtocolVersion: "00.16.00"}
 	require.NoError(t, wb.MaxCurrentMillis(6.34))
 	assert.Empty(t, tr.cmds)
+
+	_, err := wb.getMaxCurrent()
+	assert.ErrorIs(t, err, api.ErrNotAvailable)
 
 	status.ChargingState = 2
 	res, err := wb.Status()
 	require.NoError(t, err)
 	assert.Equal(t, api.StatusC, res)
 	assert.Equal(t, []string{`set_dynamic_current_limit{"current_limit":6.3}`}, tr.cmds)
+
+	// protocol 00.17 reports the limit
+	status.ProtocolVersion, status.DynamicCurrentLimit = "00.17.00", new(6.3)
+	current, err := wb.getMaxCurrent()
+	require.NoError(t, err)
+	assert.Equal(t, 6.3, current)
 
 	// unchanged current is not sent again
 	require.NoError(t, wb.MaxCurrentMillis(6.3))
