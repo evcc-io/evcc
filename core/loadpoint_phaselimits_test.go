@@ -117,6 +117,37 @@ func TestEffectiveCurrentLimitsPhasePower(t *testing.T) {
 	assert.InDelta(t, 11000, lp.EffectiveMaxPower(), 1e-6, "max power")
 }
 
+// coarse chargers round only currents derived from power, never native currents
+func TestEffectiveCurrentLimitsCoarse(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	for _, tc := range []struct {
+		desc     string
+		charger  api.Charger
+		min, max [3]float64
+	}{
+		{"native current", struct {
+			*api.MockCharger
+			gapLimiter
+		}{api.NewMockCharger(ctrl), gapLimiter{}},
+			[3]float64{6, gapMin3p, gapMin3p}, [3]float64{gapMax1p, gapMax3p, gapMax3p}},
+		{"derived from power", struct {
+			*api.MockCharger
+			gapPowerLimiter
+		}{api.NewMockCharger(ctrl), gapPowerLimiter{}},
+			[3]float64{6, 10, 7}, [3]float64{19, 24, 16}},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			lp := NewLoadpoint(util.NewLogger("foo"), nil)
+			lp.maxCurrent = 32
+			lp.charger = tc.charger
+
+			require.True(t, lp.coarseCurrent())
+			assert.Equal(t, currentLimits{min: tc.min, max: tc.max}, lp.effectiveCurrentLimits())
+		})
+	}
+}
+
 type invalidPhaseLimiter struct{}
 
 func (invalidPhaseLimiter) GetPhaseMinMaxCurrent(int) (float64, float64, error) {

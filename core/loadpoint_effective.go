@@ -236,9 +236,10 @@ func (lp *Loadpoint) effectiveCurrentLimits() currentLimits {
 	phaseCurrentLimiter, hasPhaseCurrentLimiter := api.Cap[api.PhaseCurrentLimiter](lp.charger)
 	phasePowerLimiter, hasPhasePowerLimiter := api.Cap[api.PhasePowerLimiter](lp.charger)
 
-	// coarse chargers truncate to full amps in setLimit, so round derived limits up to keep
-	// the enable gate reachable and a fixed power request (min == max) consistent (#31549)
-	derived := func(current float64) float64 {
+	// coarse chargers truncate to full amps in setLimit, so round currents derived from power up
+	// to keep the enable gate reachable and a fixed power request (min == max) consistent (#31549)
+	derived := func(power float64, phases int) float64 {
+		current := grid.PowerToCurrent(power, phases)
 		if lp.coarseCurrent() {
 			return math.Ceil(current)
 		}
@@ -253,10 +254,10 @@ func (lp *Loadpoint) effectiveCurrentLimits() currentLimits {
 		// combine further limits: the highest min and the lowest max win
 		combine := func(minCurrent, maxCurrent float64) {
 			if minCurrent > 0 {
-				phaseMin = max(phaseMin, derived(minCurrent))
+				phaseMin = max(phaseMin, minCurrent)
 			}
 			if maxCurrent > 0 {
-				phaseMax = minPositive(phaseMax, derived(maxCurrent))
+				phaseMax = minPositive(phaseMax, maxCurrent)
 			}
 		}
 
@@ -268,11 +269,11 @@ func (lp *Loadpoint) effectiveCurrentLimits() currentLimits {
 
 		if hasPhasePowerLimiter {
 			if minP, maxP, err := phasePowerLimiter.GetPhaseMinMaxPower(phases); err == nil {
-				combine(grid.PowerToCurrent(validLimit(minP), phases), grid.PowerToCurrent(validLimit(maxP), phases))
+				combine(derived(validLimit(minP), phases), derived(validLimit(maxP), phases))
 			}
 		}
 
-		combine(grid.PowerToCurrent(minPower, phases), grid.PowerToCurrent(maxPower, phases))
+		combine(derived(minPower, phases), derived(maxPower, phases))
 
 		switch {
 		case max(vehicleMin, phaseMin) == 0:
