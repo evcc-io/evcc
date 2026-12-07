@@ -39,7 +39,6 @@ type Amperfied struct {
 	current uint16
 	phases  int
 	wakeup  bool
-	hwLimit uint16 // A, 0 if unknown
 }
 
 const (
@@ -47,7 +46,7 @@ const (
 	ampRegCurrents           = 6    // Input 6,7,8
 	ampRegTemperature        = 9    // Input
 	ampRegVoltages           = 10   // Input 10,11,12
-	ampRegHwMaxCurrent       = 100  // Input, whole amperes
+	ampRegHwCurrentLimits    = 100  // Input 100,101: max, min in whole amperes
 	ampRegPower              = 14   // Input
 	ampRegEnergy             = 17   // Input
 	ampRegTimeoutConfig      = 257  // Holding
@@ -102,11 +101,6 @@ func NewAmperfied(ctx context.Context, settings modbus.TcpSettings, phases bool)
 		current: 60, // assume min current
 	}
 
-	// optional, not available on all firmware versions
-	if b, err := wb.conn.ReadInputRegisters(ampRegHwMaxCurrent, 1); err == nil {
-		wb.hwLimit = binary.BigEndian.Uint16(b)
-	}
-
 	// get failsafe timeout from charger
 	b, err := wb.conn.ReadHoldingRegisters(ampRegTimeoutConfig, 1)
 	if err != nil {
@@ -114,6 +108,11 @@ func NewAmperfied(ctx context.Context, settings modbus.TcpSettings, phases bool)
 	}
 	if u := binary.BigEndian.Uint16(b); u > 0 {
 		go wb.heartbeat(ctx, time.Duration(u)*time.Millisecond/2)
+	}
+
+	// hardware limits not available on all firmware versions
+	if _, maxCurrent, err := wb.getMinMaxCurrent(); err == nil && maxCurrent > 0 {
+		implement.Has(wb, implement.CurrentLimiter(wb.getMinMaxCurrent))
 	}
 
 	if phases {
@@ -237,10 +236,6 @@ func (wb *Amperfied) MaxCurrentMillis(current float64) error {
 		return fmt.Errorf("invalid current %.1f", current)
 	}
 
-	if wb.hwLimit > 0 && current > float64(wb.hwLimit) {
-		return fmt.Errorf("current %.1fA exceeds hardware limit %dA", current, wb.hwLimit)
-	}
-
 	curr := uint16(10 * current)
 
 	b := make([]byte, 2)
@@ -252,6 +247,16 @@ func (wb *Amperfied) MaxCurrentMillis(current float64) error {
 	}
 
 	return err
+}
+
+// getMinMaxCurrent implements the api.CurrentLimiter interface
+func (wb *Amperfied) getMinMaxCurrent() (float64, float64, error) {
+	b, err := wb.conn.ReadInputRegisters(ampRegHwCurrentLimits, 2)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	return float64(binary.BigEndian.Uint16(b[2:])), float64(binary.BigEndian.Uint16(b)), nil
 }
 
 var _ api.Meter = (*Amperfied)(nil)
