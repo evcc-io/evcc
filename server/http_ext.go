@@ -10,6 +10,7 @@ import (
 	"net/textproto"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -38,6 +39,12 @@ func parseExtURL(s string) (*url.URL, error) {
 
 	if addr, err := netip.ParseAddr(u.Hostname()); err != nil || !addr.IsLoopback() || addr.Zone() != "" {
 		return nil, errors.New("host must be a loopback IP address")
+	}
+
+	if port := u.Port(); port != "" {
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return nil, errors.New("invalid port")
+		}
 	}
 
 	return &url.URL{Scheme: u.Scheme, Host: u.Host}, nil
@@ -82,10 +89,17 @@ func extHandler(target *url.URL, log *util.Logger) http.Handler {
 		},
 		ModifyResponse: func(res *http.Response) error {
 			scopeSetCookies(res.Header)
+			scopeLocation(res.Header, target)
 
-			// would reach beyond the prefix: clear evcc's cookies and storage, or let a service worker control the UI
+			// would reach beyond the prefix: clear evcc's cookies and storage, let a service worker control
+			// the UI, or open the evcc origin to other sites
 			res.Header.Del("Clear-Site-Data")
 			res.Header.Del("Service-Worker-Allowed")
+			for key := range res.Header {
+				if strings.HasPrefix(key, "Access-Control-") {
+					res.Header.Del(key)
+				}
+			}
 
 			return nil
 		},
@@ -102,8 +116,9 @@ func extHandler(target *url.URL, log *util.Logger) http.Handler {
 				KeepAlive: 30 * time.Second,
 				Control:   loopbackOnly,
 			}).DialContext,
-			MaxIdleConns:    10,
-			IdleConnTimeout: 90 * time.Second,
+			MaxIdleConns:          10,
+			IdleConnTimeout:       90 * time.Second,
+			ResponseHeaderTimeout: 30 * time.Second,
 		},
 		ErrorLog: log.DEBUG,
 	}
@@ -117,11 +132,6 @@ func extHandler(target *url.URL, log *util.Logger) http.Handler {
 			http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
 			return
 		}
-
-		// the service applies its own timeouts, as it does via remote access
-		rc := http.NewResponseController(w)
-		_ = rc.SetReadDeadline(time.Time{})
-		_ = rc.SetWriteDeadline(time.Time{})
 
 		handler.ServeHTTP(w, r)
 	})
@@ -138,6 +148,33 @@ func extRedirectHandler() http.Handler {
 		w.Header().Set("Location", loc)
 		w.WriteHeader(http.StatusMovedPermanently)
 	})
+}
+
+// scopeLocation moves redirects to the service's own paths below the prefix. Locations already
+// below the prefix come from services that honour X-Forwarded-Prefix and stay unchanged.
+func scopeLocation(h http.Header, target *url.URL) {
+	loc, err := url.Parse(h.Get("Location"))
+	if err != nil || loc.Opaque != "" {
+		return
+	}
+
+	if loc.Host != "" {
+		// other sites stay untouched, the service itself is only reachable via the prefix
+		if !strings.EqualFold(loc.Host, target.Host) {
+			return
+		}
+		loc.Scheme, loc.Host = "", ""
+		loc.Path = "/" + strings.TrimPrefix(loc.Path, "/")
+	} else if !strings.HasPrefix(loc.Path, "/") {
+		return
+	}
+
+	if loc.Path != extPrefix && !strings.HasPrefix(loc.Path, extPrefix+"/") {
+		loc.Path = extPrefix + loc.Path
+		loc.RawPath = ""
+	}
+
+	h.Set("Location", loc.String())
 }
 
 // removeCookie removes a single cookie from the request's Cookie headers
@@ -160,8 +197,8 @@ func removeCookie(h http.Header, name string) {
 	}
 }
 
-// scopeSetCookies drops cookies that could replace evcc's session cookie and moves all others
-// below the prefix. Lines are edited as text, browsers accept more than Go's cookie parser.
+// scopeSetCookies drops cookies that could replace evcc's session cookie and keeps all others
+// host-only and below the prefix. Lines are edited as text, browsers accept more than Go's parser.
 func scopeSetCookies(h http.Header) {
 	values := h.Values("Set-Cookie")
 	h.Del("Set-Cookie")
@@ -179,10 +216,12 @@ func scopeSetCookies(h http.Header) {
 		var cookiePath string
 		for attr := range strings.SplitSeq(attrs, ";") {
 			key, val, _ := strings.Cut(attr, "=")
-			switch {
-			case strings.EqualFold(textproto.TrimString(key), "path"):
+			switch key = textproto.TrimString(key); {
+			case strings.EqualFold(key, "path"):
 				// the last one wins
 				cookiePath = textproto.TrimString(val)
+			case strings.EqualFold(key, "domain"):
+				// host-only, like evcc's own cookie
 			case textproto.TrimString(attr) != "":
 				res = append(res, attr)
 			}

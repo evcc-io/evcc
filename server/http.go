@@ -181,7 +181,7 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 		if err != nil {
 			log.FATAL.Fatalf("invalid custom ext URL %q: %v", custom.ExtURL, err)
 		}
-		log.WARN.Printf("❗ proxying %s/ to %s", extPrefix, target)
+		log.WARN.Printf("❗ proxying %s/ to %s, its pages can use the API with the logged-in user's session", extPrefix, target)
 
 		// on the main router, the static middlewares would break streaming and websockets
 		router.PathPrefix(extPrefix + "/").Handler(extHandler(target, log))

@@ -1,14 +1,11 @@
 package server
 
 import (
-	"fmt"
-	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/coder/websocket"
 	"github.com/stretchr/testify/assert"
@@ -32,6 +29,8 @@ func TestParseExtURL(t *testing.T) {
 		{"http://user:pass@127.0.0.1:8090", ""},
 		{"http://[fe80::1%25lo]:8090", ""},
 		{"http://[::1%25lo0]:8090", ""},
+		{"http://127.0.0.1:70000", ""},
+		{"http://127.0.0.1:0", ""},
 		{"127.0.0.1:8090", ""},
 	} {
 		t.Run(tc.url, func(t *testing.T) {
@@ -70,6 +69,7 @@ func TestScopeSetCookies(t *testing.T) {
 		{"scoped=4; path=/ext/custom/", "scoped=4; Path=/ext/custom/"},
 		{"last=5; Path=/a; Path=/b", "last=5; Path=/ext/custom/b"},
 		{"relative=6; Path=foo", "relative=6"},
+		{"wide=7; Domain=example.com; Path=/", "wide=7; Path=/ext/custom/"},
 		{`prefs={"a":1}; Path=/; Priority=High`, `prefs={"a":1}; Priority=High; Path=/ext/custom/`},
 		{"auth=forged; Path=/", ""},
 		{" auth =forged", ""},
@@ -80,6 +80,32 @@ func TestScopeSetCookies(t *testing.T) {
 			h := http.Header{"Set-Cookie": {tc.in}}
 			scopeSetCookies(h)
 			assert.Equal(t, tc.out, h.Get("Set-Cookie"))
+		})
+	}
+}
+
+func TestScopeLocation(t *testing.T) {
+	target := &url.URL{Scheme: "http", Host: "127.0.0.1:8090"}
+
+	for _, tc := range []struct {
+		in, out string
+	}{
+		{"/login?next=%2F", "/ext/custom/login?next=%2F"},
+		{"/", "/ext/custom/"},
+		{"/ext/custom/14a", "/ext/custom/14a"},
+		{"/ext/custom", "/ext/custom"},
+		{"http://127.0.0.1:8090/setup", "/ext/custom/setup"},
+		{"http://127.0.0.1:8090", "/ext/custom/"},
+		{"https://example.com/docs", "https://example.com/docs"},
+		{"//example.com/x", "//example.com/x"},
+		{"http://10.42.0.1/", "http://10.42.0.1/"},
+		{"setup", "setup"},
+		{"?lang=de", "?lang=de"},
+	} {
+		t.Run(tc.in, func(t *testing.T) {
+			h := http.Header{"Location": {tc.in}}
+			scopeLocation(h, target)
+			assert.Equal(t, tc.out, h.Get("Location"))
 		})
 	}
 }
@@ -95,6 +121,8 @@ func TestExtProxy(t *testing.T) {
 		w.Header().Add("Set-Cookie", "session=1; Path=/; HttpOnly")
 		w.Header().Set("Clear-Site-Data", `"cookies"`)
 		w.Header().Set("Service-Worker-Allowed", "/")
+		w.Header().Set("Access-Control-Allow-Origin", "https://evil.example")
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
 		_, _ = w.Write([]byte("ext"))
 	}))
 	t.Cleanup(upstream.Close)
@@ -136,6 +164,8 @@ func TestExtProxy(t *testing.T) {
 		assert.Equal(t, []string{"session=1; HttpOnly; Path=/ext/custom/"}, resp.Header.Values("Set-Cookie"))
 		assert.Empty(t, resp.Header.Get("Clear-Site-Data"))
 		assert.Empty(t, resp.Header.Get("Service-Worker-Allowed"))
+		assert.Empty(t, resp.Header.Get("Access-Control-Allow-Origin"))
+		assert.Empty(t, resp.Header.Get("Access-Control-Allow-Credentials"))
 	})
 
 	t.Run("outer proxy", func(t *testing.T) {
@@ -225,46 +255,6 @@ func TestExtProxyWebsocket(t *testing.T) {
 			assert.Equal(t, "ping", string(msg))
 		})
 	}
-}
-
-// TestExtProxyTimeouts ensures the server's read and write timeouts do not cut proxied
-// requests, matching remote access where the tunnel has none
-func TestExtProxyTimeouts(t *testing.T) {
-	timeout := 200 * time.Millisecond
-
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		time.Sleep(2 * timeout)
-		fmt.Fprintf(w, "%d", len(b))
-	}))
-	t.Cleanup(upstream.Close)
-
-	srv := NewHTTPd("", NewSocketHub(), Customization{ExtURL: upstream.URL})
-	srv.ReadTimeout = timeout
-	srv.WriteTimeout = timeout
-
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	go func() { _ = srv.Serve(l) }()
-	t.Cleanup(func() { srv.Close() })
-
-	pr, pw := io.Pipe()
-	go func() {
-		for range 4 {
-			_, _ = pw.Write([]byte("data"))
-			time.Sleep(timeout / 2)
-		}
-		pw.Close()
-	}()
-
-	resp, err := http.Post("http://"+l.Addr().String()+"/ext/custom/upload", "text/plain", pr)
-	require.NoError(t, err)
-	defer resp.Body.Close()
-
-	b, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.Equal(t, "16", string(b))
 }
 
 func TestExtProxyUnavailable(t *testing.T) {
