@@ -156,7 +156,7 @@ render: |
       {{- end }}
       cache: {{ .cache }}
       timeout: {{ .timeout }}
-      jq: if (( .production[] | select(.measurementType == "production").activeCount >= 1 ) and ( .production[] | select(.measurementType == "production").lines | length >= 1 )) then .production[] | select(.measurementType == "production").lines[0].rmsVoltage else 0 end
+      jq: if (( (first(.production[] | select(.measurementType == "production")) // {}).activeCount >= 1 ) and ( (first(.production[] | select(.measurementType == "production")) // {}).lines | length >= 1 )) then (first(.production[] | select(.measurementType == "production")) // {}).lines[0].rmsVoltage else 0 end
     - source: http
       uri: {{ .schema }}://{{ .host }}/production.json?details=1
       {{- if .token }}
@@ -167,7 +167,7 @@ render: |
       {{- end }}
       cache: {{ .cache }}
       timeout: {{ .timeout }}
-      jq: if (( .production[] | select(.measurementType == "production").activeCount >= 1 ) and ( .production[] | select(.measurementType == "production").lines | length >= 2 )) then .production[] | select(.measurementType == "production").lines[1].rmsVoltage else 0 end
+      jq: if (( (first(.production[] | select(.measurementType == "production")) // {}).activeCount >= 1 ) and ( (first(.production[] | select(.measurementType == "production")) // {}).lines | length >= 2 )) then (first(.production[] | select(.measurementType == "production")) // {}).lines[1].rmsVoltage else 0 end
     - source: http
       uri: {{ .schema }}://{{ .host }}/production.json?details=1
       {{- if .token }}
@@ -178,7 +178,7 @@ render: |
       {{- end }}
       cache: {{ .cache }}
       timeout: {{ .timeout }}
-      jq: if (( .production[] | select(.measurementType == "production").activeCount >= 1 ) and ( .production[] | select(.measurementType == "production").lines | length >= 3 )) then .production[] | select(.measurementType == "production").lines[2].rmsVoltage else 0 end
+      jq: if (( (first(.production[] | select(.measurementType == "production")) // {}).activeCount >= 1 ) and ( (first(.production[] | select(.measurementType == "production")) // {}).lines | length >= 3 )) then (first(.production[] | select(.measurementType == "production")) // {}).lines[2].rmsVoltage else 0 end
   currents:
     - source: http
       uri: {{ .schema }}://{{ .host }}/production.json?details=1
@@ -190,7 +190,7 @@ render: |
       {{- end }}
       cache: {{ .cache }}
       timeout: {{ .timeout }}
-      jq: if (( .production[] | select(.measurementType == "production").activeCount >= 1 ) and ( .production[] | select(.measurementType == "production").lines | length >= 1 )) then .production[] | select(.measurementType == "production").lines[0].rmsCurrent else 0 end
+      jq: if (( (first(.production[] | select(.measurementType == "production")) // {}).activeCount >= 1 ) and ( (first(.production[] | select(.measurementType == "production")) // {}).lines | length >= 1 )) then (first(.production[] | select(.measurementType == "production")) // {}).lines[0].rmsCurrent else 0 end
     - source: http
       uri: {{ .schema }}://{{ .host }}/production.json?details=1
       {{- if .token }}
@@ -201,7 +201,7 @@ render: |
       {{- end }}
       cache: {{ .cache }}
       timeout: {{ .timeout }}
-      jq: if (( .production[] | select(.measurementType == "production").activeCount >= 1 ) and ( .production[] | select(.measurementType == "production").lines | length >= 2 )) then .production[] | select(.measurementType == "production").lines[1].rmsCurrent else 0 end
+      jq: if (( (first(.production[] | select(.measurementType == "production")) // {}).activeCount >= 1 ) and ( (first(.production[] | select(.measurementType == "production")) // {}).lines | length >= 2 )) then (first(.production[] | select(.measurementType == "production")) // {}).lines[1].rmsCurrent else 0 end
     - source: http
       uri: {{ .schema }}://{{ .host }}/production.json?details=1
       {{- if .token }}
@@ -212,7 +212,7 @@ render: |
       {{- end }}
       cache: {{ .cache }}
       timeout: {{ .timeout }}
-      jq: if (( .production[] | select(.measurementType == "production").activeCount >= 1 ) and ( .production[] | select(.measurementType == "production").lines | length >= 3 )) then .production[] | select(.measurementType == "production").lines[2].rmsCurrent else 0 end
+      jq: if (( (first(.production[] | select(.measurementType == "production")) // {}).activeCount >= 1 ) and ( (first(.production[] | select(.measurementType == "production")) // {}).lines | length >= 3 )) then (first(.production[] | select(.measurementType == "production")) // {}).lines[2].rmsCurrent else 0 end
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
