@@ -14,6 +14,7 @@ requirements:
       Feed-in limitation limits the export power at the grid connection point to the requested percentage of the installed generator power.
 discovery:
   mdns: ["_solaredge-modbus._tcp"]
+  hostname: ["solaredgeinv-*"]
   mac: ["002702", "84D6C5", "28B77C1", "9405BBA", "480BB25", "88A9A71"]
 protocols: [modbus]
 params:
