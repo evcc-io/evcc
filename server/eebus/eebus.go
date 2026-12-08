@@ -83,9 +83,6 @@ type EEBus struct {
 	mux sync.Mutex
 	log *util.Logger
 
-	// lifecycle serializes device registration including its SHIP calls, which run outside mux
-	lifecycle sync.Mutex
-
 	// configured is set once device configuration has finished. Until then, an
 	// unknown ski may still belong to a device that is not configured yet.
 	configured bool
@@ -492,9 +489,6 @@ func (c *EEBus) RegisterDevice(ski, ip string, device Device) error {
 		return errors.New("device ski can not be identical to host ski")
 	}
 
-	c.lifecycle.Lock()
-	defer c.lifecycle.Unlock()
-
 	// trust for the paired device is established by pairing, not by configuration
 	if ski != pairedSki {
 		identity := shipapi.NewServiceIdentity(ski, "", "")
@@ -554,9 +548,6 @@ func (c *EEBus) UnregisterDevice(ski string, device Device) {
 	ski = shiputil.NormalizeSKI(ski)
 	c.log.TRACE.Printf("unregistering ski: %s", ski)
 
-	c.lifecycle.Lock()
-	defer c.lifecycle.Unlock()
-
 	// ship-go's CloseConnection calls back into connect(ski, false) which needs c.mux (#28942).
 	// The paired device stays trusted until unpaired.
 	if c.removeDevice(ski, device) && ski != pairedSki {
@@ -568,9 +559,6 @@ func (c *EEBus) UnregisterDevice(ski string, device Device) {
 func (c *EEBus) ReleaseDevice(ski string, device Device) {
 	ski = shiputil.NormalizeSKI(ski)
 	c.log.TRACE.Printf("releasing ski: %s", ski)
-
-	c.lifecycle.Lock()
-	defer c.lifecycle.Unlock()
 
 	c.removeDevice(ski, device)
 }

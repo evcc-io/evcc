@@ -38,8 +38,7 @@ type EEBus struct {
 	statusUpdated time.Time
 	started       bool // first run done
 
-	ski       string // of the Energy Guard
-	connected bool   // the Energy Guard connected at least once
+	ski string // of the Energy Guard
 
 	failsafeDuration time.Duration
 
@@ -154,13 +153,9 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 		return nil, err
 	}
 
-	// Do not wait for the Energy Guard: in "init" Run applies the failsafe limits ([LPC-901/1]).
-	// The context ends for the device test. Releasing keeps the ski trusted, so the test does not
-	// give up the pairing, and the Energy Guard's writes are no longer approved by this instance.
-	go func() {
-		<-ctx.Done()
-		inst.ReleaseDevice(ski, c)
-	}()
+	// no wait for the Energy Guard: "init" applies the failsafe limits ([LPC-901/1]).
+	// The context ends after a device test, releasing keeps the ski trusted.
+	context.AfterFunc(ctx, func() { inst.ReleaseDevice(ski, c) })
 
 	// set initial values
 	if limits.ContractualConsumptionNominalMax > 0 {
@@ -217,8 +212,6 @@ func (c *EEBus) Connect(connected bool) {
 
 	c.mux.Lock()
 	defer c.mux.Unlock()
-
-	c.connected = true
 
 	if c.consumptionLimitActivated == nil {
 		c.consumptionLimitActivated = new(time.Time)
@@ -300,12 +293,8 @@ func (c *EEBus) run() error {
 			c.log.DEBUG.Println("limit received- leaving failsafe mode")
 		// LPC-906: without one within 120s of entering "init", the CS may go unlimited
 		case c.status == StatusInit && time.Since(c.statusUpdated) >= failsafeReleaseTimeout:
-			if c.connected {
-				c.log.WARN.Println("no limit from energy guard- releasing failsafe limits")
-			} else {
-				// a wrong ski does not fail the start, so name it
-				c.log.WARN.Printf("energy guard %s not connected- releasing failsafe limits", c.ski)
-			}
+			// a wrong ski does not fail the start, so name it
+			c.log.WARN.Printf("no limit from energy guard %s- releasing failsafe limits", c.ski)
 		// LPC-921: in "failsafe state" the 120s start once the heartbeat is back. Without
 		// heartbeat the failsafe limit is kept as the protective default.
 		case heartbeatErr == nil && time.Since(c.heartbeatReturned) >= failsafeReleaseTimeout:
