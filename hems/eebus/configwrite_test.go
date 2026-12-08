@@ -66,7 +66,7 @@ func TestDeviceConfiguration_FailsafeDurationRange(t *testing.T) {
 		{
 			name:     "below minimum",
 			write:    failsafeDurationWrite(time.Hour + 54*time.Minute),
-			expected: approval{false, "failsafe duration below minimum"},
+			expected: approval{false, "invalid"},
 		},
 		{
 			name:     "minimum",
@@ -86,20 +86,20 @@ func TestDeviceConfiguration_FailsafeDurationRange(t *testing.T) {
 		{
 			name:      "above maximum",
 			write:     failsafeDurationWrite(25 * time.Hour),
-			expected:  approval{false, "failsafe duration above maximum"},
+			expected:  approval{false, "invalid"},
 			durations: []time.Duration{failsafeDurationMax},
 		},
 		{
 			name:        "above maximum, setting the maximum fails",
 			write:       failsafeDurationWrite(25 * time.Hour),
 			durationErr: errors.New("failed"),
-			expected:    approval{false, "failsafe duration above maximum"},
+			expected:    approval{false, "invalid"},
 			durations:   []time.Duration{failsafeDurationMax},
 		},
 		{
 			name:      "invalid limit and duration above maximum",
 			write:     append(failsafeLimitWrite(-1), failsafeDurationWrite(25*time.Hour)...),
-			expected:  approval{false, "invalid limit"},
+			expected:  approval{false, "invalid"},
 			durations: []time.Duration{failsafeDurationMax},
 		},
 		{
@@ -160,12 +160,12 @@ func TestFailsafeDurationChecks(t *testing.T) {
 	for _, tc := range []struct {
 		name              string
 		config            ucapi.PendingDeviceConfiguration
-		tooShort, tooLong bool
+		invalid, aboveMax bool
 	}{
 		{
-			name:     "unreadable duration",
-			config:   ucapi.PendingDeviceConfiguration{KeyName: model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum},
-			tooShort: true,
+			name:    "unreadable duration",
+			config:  ucapi.PendingDeviceConfiguration{KeyName: model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum},
+			invalid: true,
 		},
 		{
 			name:   "other key with small value",
@@ -177,8 +177,8 @@ func TestFailsafeDurationChecks(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.tooShort, failsafeDurationTooShort(tc.config))
-			assert.Equal(t, tc.tooLong, failsafeDurationTooLong(tc.config))
+			assert.Equal(t, tc.invalid, invalidFailsafeDuration(tc.config))
+			assert.Equal(t, tc.aboveMax, failsafeDurationAboveMax(tc.config))
 		})
 	}
 }

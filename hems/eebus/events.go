@@ -219,12 +219,10 @@ const (
 	failsafeDurationMax = 24 * time.Hour // our maximum, see [LPC-022/4]
 )
 
-// approveDeviceConfigurations approves pending device configuration writes. It denies
-//   - all writes while the Energy Guard does not control the CS
-//   - writes stating an invalid failsafe limit
-//   - a failsafe duration minimum below 2h ([LPC-003/2], [LPC-022/3])
-//   - a failsafe duration minimum above our maximum, which then becomes the failsafe
-//     duration minimum ([LPC-022/4], [LPC-022/5])
+// approveDeviceConfigurations approves pending device configuration writes. It denies all writes
+// while the Energy Guard does not control the CS, and writes stating an invalid failsafe limit or a
+// failsafe duration minimum outside 2h to 24h ([LPC-003/2], [LPC-022/3]). Above 24h, our maximum,
+// the failsafe duration minimum is set to it ([LPC-022/4], [LPC-022/5]).
 func (c *EEBus) approveDeviceConfigurations(
 	pending map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration,
 	approve func(msgCounter model.MsgCounterType, approve bool, reason string),
@@ -247,31 +245,21 @@ func (c *EEBus) approveDeviceConfigurations(
 			continue
 		}
 
-		// [LPC-022/5] applies also when the write is denied for another reason
-		tooLong := slices.ContainsFunc(configs, failsafeDurationTooLong)
-		if tooLong {
+		// [LPC-022/5] above our maximum, the maximum becomes the failsafe duration minimum
+		if slices.ContainsFunc(configs, failsafeDurationAboveMax) {
 			if err := setDuration(failsafeDurationMax, true); err != nil {
 				c.log.ERROR.Println("SetFailsafeDurationMinimum:", err)
 			}
 		}
 
-		switch {
-		case slices.ContainsFunc(configs, invalidFailsafeLimit):
+		if slices.ContainsFunc(configs, invalidFailsafeLimit) || slices.ContainsFunc(configs, invalidFailsafeDuration) {
 			c.log.ERROR.Println("denying device configuration write:", msg, formatConfigs(configs))
-			approve(msg, false, "invalid limit")
-
-		case slices.ContainsFunc(configs, failsafeDurationTooShort):
-			c.log.ERROR.Println("denying failsafe duration below minimum:", msg, formatConfigs(configs))
-			approve(msg, false, "failsafe duration below minimum")
-
-		case tooLong:
-			c.log.ERROR.Println("denying failsafe duration above maximum:", msg, formatConfigs(configs))
-			approve(msg, false, "failsafe duration above maximum")
-
-		default:
-			c.log.DEBUG.Println("approving device configuration write:", msg, formatConfigs(configs))
-			approve(msg, true, "")
+			approve(msg, false, "invalid")
+			continue
 		}
+
+		c.log.DEBUG.Println("approving device configuration write:", msg, formatConfigs(configs))
+		approve(msg, true, "")
 	}
 }
 
@@ -283,15 +271,19 @@ func failsafeDurationOf(config ucapi.PendingDeviceConfiguration) (time.Duration,
 	return d, err == nil
 }
 
-func failsafeDurationTooShort(config ucapi.PendingDeviceConfiguration) bool {
+// invalidFailsafeDuration reports whether a configuration write states a failsafe duration minimum
+// outside 2h to 24h, an unreadable one included
+func invalidFailsafeDuration(config ucapi.PendingDeviceConfiguration) bool {
 	if config.KeyName != model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum {
 		return false
 	}
 	d, ok := failsafeDurationOf(config)
-	return !ok || d < failsafeDurationMin // an unreadable duration is denied as well
+	return !ok || d < failsafeDurationMin || d > failsafeDurationMax
 }
 
-func failsafeDurationTooLong(config ucapi.PendingDeviceConfiguration) bool {
+// failsafeDurationAboveMax reports whether a configuration write states a failsafe duration minimum
+// above our maximum
+func failsafeDurationAboveMax(config ucapi.PendingDeviceConfiguration) bool {
 	if config.KeyName != model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum {
 		return false
 	}
