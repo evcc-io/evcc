@@ -6,11 +6,11 @@ products:
       generic: Predicted spot prices
 requirements:
   description:
-    en: "Day-ahead prices for Czechia (OTE, CZK) or Slovakia (OKTE, EUR) in 15-minute intervals plus a 72-hour forecast. The market follows your account settings at spotovyradar.cz; set the matching currency in evcc. Optionally the final price including supplier fee, distribution (CZ) and VAT from your tariff settings. Requires an API key from [spotovyradar.cz](https://spotovyradar.cz/ucet/api) (Smart Home plan)."
-    de: "Day-Ahead-Preise für Tschechien (OTE, CZK) oder die Slowakei (OKTE, EUR) in 15-Minuten-Intervallen plus 72-Stunden-Prognose. Der Markt folgt den Kontoeinstellungen auf spotovyradar.cz; die passende Währung in evcc einstellen. Optional der Endpreis inklusive Händleraufschlag, Netzentgelte (CZ) und Mehrwertsteuer aus den Tarifeinstellungen. Benötigt einen API-Key von [spotovyradar.cz](https://spotovyradar.cz/ucet/api) (Tarif Smart Home)."
+    en: "Day-ahead prices for Czechia (OTE, CZK), Slovakia (OKTE, EUR) or Poland (PSE RCE, PLN) in 15-minute intervals plus a 72-hour forecast. The market follows your account settings at spotovyradar.cz; set the matching currency in evcc. Optionally the final price including supplier fee, distribution (CZ) and VAT from your tariff settings. Requires an API key from [spotovyradar.cz](https://spotovyradar.cz/ucet/api) (Smart Home plan)."
+    de: "Day-Ahead-Preise für Tschechien (OTE, CZK), die Slowakei (OKTE, EUR) oder Polen (PSE RCE, PLN) in 15-Minuten-Intervallen plus 72-Stunden-Prognose. Der Markt folgt den Kontoeinstellungen auf spotovyradar.cz; die passende Währung in evcc einstellen. Optional der Endpreis inklusive Händleraufschlag, Netzentgelte (CZ) und Mehrwertsteuer aus den Tarifeinstellungen. Benötigt einen API-Key von [spotovyradar.cz](https://spotovyradar.cz/ucet/api) (Tarif Smart Home)."
   evcc: ["skiptest"]
 group: price
-countries: ["CZ", "SK"]
+countries: ["CZ", "SK", "PL"]
 protocols: [http]
 cloud: true
 params:
