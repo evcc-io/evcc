@@ -18,11 +18,13 @@ discovery:
   mdns: ["_http._tcp:WiNet-WebServer"]
   hostname: ["sungrow*"]
   mac: ["AC199F"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
   - name: modbus
     choice: ["rs485", "tcpip"]
+    id: 1
     baudrate: 9600
   - name: lan
     type: bool

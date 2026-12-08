@@ -14,6 +14,7 @@ requirements:
       Support for Atmoce MG100 (included with MC100 and MC100-T).
       Requires installer to enable Modbus TCP in configuration or through Atmozen app; available in firmware 01.01.00.18.10 or later.
       'Grid Recharging' and 'Export Power' must be enabled in the Atmozen app to allow battery (dis)charging to/from grid.
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -21,6 +22,7 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
+    required: true
     service: modbus/read?address=60027&type=holding&encoding=uint32&scale=1&resulttype=int&{modbus}
   - preset: battery-minmaxsoc
   - name: minsoc
@@ -189,26 +191,13 @@ render: |
               type: writemultiple
               encoding: uint32
     default:
-      source: go
-      in:
-        - name: maxacpower
-          type: int
-          config:
-            source: const
-            value: {{ .maxacpower }}
-      script: |
-        powerlimit := ( maxacpower * curtail ) / 100
-        powerlimit
-      out:
-        - name: powerlimit
-          type: int
-          config:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-              type: writemultiple
-              encoding: uint32
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+        type: writemultiple
+        encoding: uint32
+      scale: {{ divf .maxacpower 100 }} # % to W
   curtailed: # the power limit is expressed as percent of nominal AC power
     source: go
     in:

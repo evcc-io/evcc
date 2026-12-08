@@ -1,21 +1,21 @@
 <template>
 	<div class="container px-4 safe-area-inset d-flex flex-column">
-		<TopHeader :title="`${$t('energy.title')} 🧪`" />
+		<TopHeader :title="$t('energy.title')" />
 		<div class="row flex-grow-1 d-flex">
 			<main class="col-12 d-flex flex-column">
-				<PeriodHeader ref="header">
+				<PeriodHeader ref="header" :loading="loading">
 					<template #period>
 						<PeriodSelector
-							:period="effectivePeriod"
+							:period="requested.period"
 							:periodOptions="periodOptions"
 							@update:period="changePeriod"
 						/>
 					</template>
 					<template #navigator>
 						<DateNavigator
-							:day="effectiveDay"
-							:month="effectiveMonth"
-							:year="effectiveYear"
+							:day="requested.day"
+							:month="requested.month"
+							:year="requested.year"
 							:startDate="startDate"
 							:showDay="showDayNavigation"
 							:showMonth="showMonthNavigation"
@@ -25,15 +25,29 @@
 					</template>
 				</PeriodHeader>
 
-				<div v-if="!hasData && !loading" class="flex-grow-1 d-flex">
-					<div class="empty-box p-5 text-center">
-						<span class="text-muted">{{ $t("energy.empty") }}</span>
-					</div>
-				</div>
-				<template v-else>
+				<Card
+					v-if="!hasData && !loading"
+					edge-to-edge
+					class="box-pull-out mb-4 text-center text-muted"
+				>
+					<p class="my-5">
+						{{ emptyDescription }}
+						<button
+							v-if="!isCurrentSpan"
+							type="button"
+							class="btn btn-link btn-sm text-muted d-block mx-auto mt-2"
+							@click="showCurrent"
+						>
+							{{ $t("energy.empty.showCurrent") }}
+						</button>
+					</p>
+				</Card>
+				<div v-else :class="{ stale }" :aria-busy="loading">
 					<Summary
-						v-if="hasSummary"
-						:has-battery="batteries.length > 0"
+						v-if="showSummary"
+						:pending="cold"
+						:has-pv="framePv"
+						:has-battery="summaryHasBattery"
 						:has-price-tariff="hasPriceTariff"
 						:has-co2-tariff="hasCo2Tariff"
 						:autarky="autarky"
@@ -49,7 +63,7 @@
 						:title="overviewTitle"
 						edge-to-edge
 						class="box-pull-out mb-4"
-						data-testid="energy-flow"
+						:label="$t('energy.flow.overview')"
 						data-anchor
 					>
 						<template #actions>
@@ -71,7 +85,8 @@
 								<div :style="{ height: `${OVERVIEW_HEIGHT}px` }"></div>
 								<LegendList class="mt-4" :legends="stackLegends" />
 							</div>
-							<FlowChart :flows="flows" :loadpoint-labels="loadpointLabels" />
+							<div v-if="cold" class="skeleton-chart"></div>
+							<FlowChart v-else :flows="flowChartFlows" :totals="flowChartTotals" />
 						</div>
 						<template v-else>
 							<GroupChart
@@ -93,273 +108,304 @@
 							<LegendList class="mt-4" :legends="stackLegends" />
 						</template>
 					</Card>
-				</template>
-				<Card
-					v-if="hasGrid"
-					:title="$t('energy.grid.title')"
-					edge-to-edge
-					class="box-pull-out mb-4"
-					data-testid="energy-grid"
-					data-anchor
-				>
-					<template #icon>
-						<shopicon-regular-powersupply></shopicon-regular-powersupply>
+					<template v-if="cold">
+						<Card
+							v-for="card in frameCards"
+							:key="card.key"
+							:title="card.title"
+							edge-to-edge
+							class="box-pull-out mb-4"
+						>
+							<template #icon>
+								<component :is="card.icon" v-if="card.icon" />
+								<VehicleIcon v-else name="heater" />
+							</template>
+							<template #stats>
+								<StatRow :stats="card.stats" inline />
+							</template>
+							<GroupChart
+								:group="card.key"
+								color=""
+								:height="card.height"
+								:period="effectivePeriod"
+								:from="from"
+								:to="to"
+							/>
+							<!-- the legend's line -->
+							<div class="mt-4"><span class="skeleton-value"></span></div>
+						</Card>
 					</template>
-					<template #stats>
-						<GridStats
-							:import-energy="gridImport"
-							:export-energy="gridExport"
-							:cost="flow?.cost"
-							:currency="currency"
-							:direction="gridDaily ? gridDirection : undefined"
-							@update:direction="setGridDirection"
-						/>
-					</template>
-					<template v-if="!isDay" #actions>
-						<EntityChartToggle :chart="entityChart" @update:chart="setEntityChart" />
-					</template>
-					<PatternChart
-						v-if="gridDaily"
-						:series="gridDaily"
-						:color="gridDailyColor"
-						:period="effectivePeriod"
-						:from="from"
-						:to="to"
-						:height="gridDailyHeight"
-					/>
-					<GroupChart
-						v-else
-						group="grid"
-						:color="colors.grid || ''"
-						:series="gridSeries"
-						:prices="chartPrices"
-						:currency="currency"
-						:height="200"
-						:period="effectivePeriod"
-						:from="from"
-						:to="to"
-						@slot="drillDown"
-					/>
-					<LegendList class="mt-4" :legends="gridLegends" @focus="focusGridLegend" />
-				</Card>
-				<Card
-					v-if="pvSeries.length"
-					:title="productionTitle"
-					:parent="productionParent"
-					:parent-static="!focusedPvSeries"
-					edge-to-edge
-					class="box-pull-out mb-4"
-					data-testid="energy-production"
-					data-anchor
-					@parent="clearFocusPv"
-				>
-					<template #icon>
-						<shopicon-regular-sun></shopicon-regular-sun>
-					</template>
-					<template #stats>
-						<StatRow
-							:stats="productionStats"
-							inline
-							:selected="forecastSelected"
-							@select="toggleForecastGap"
-						/>
-					</template>
-					<template v-if="!isDay" #actions>
-						<EntityChartToggle :chart="entityChart" @update:chart="setEntityChart" />
-					</template>
-					<PatternChart
-						v-if="pvDaily"
-						:series="pvDaily"
-						:color="groupColor('pv')"
-						:period="effectivePeriod"
-						:from="from"
-						:to="to"
-						:height="260"
-					/>
-					<GroupChart
-						v-else
-						group="pv"
-						:color="groupColor('pv')"
-						:series="pvSeries"
-						:overlay="forecastSeries"
-						:overlay-color="groupColor('forecast')"
-						:overlay-label="$t('energy.group.forecast')"
-						:show-overlay="hasForecast && focusedPv === null"
-						:overlay-gap="showForecastGap"
-						:height="260"
-						:focused-entity="focusedPv"
-						:period="effectivePeriod"
-						:from="from"
-						:to="to"
-						@slot="drillDown"
-					/>
-					<LegendList
-						v-if="productionLegends.length"
-						class="mt-4"
-						:legends="productionLegends"
-						@focus="toggleFocusPv"
-					/>
-				</Card>
-				<EntityGroup
-					v-if="batteries.length"
-					group="battery"
-					:title="$t('energy.group.battery')"
-					:entities="batteries"
-					:colors="batteryColors"
-					:daily="batteryDaily"
-					:period="effectivePeriod"
-					:from="from"
-					:to="to"
-					:chart="entityChart"
-					:direction="batteryDirection"
-					data-testid="energy-battery"
-					@update:chart="setEntityChart"
-					@update:direction="setBatteryDirection"
-					@drill="drillDown"
-				>
-					<template #icon>
-						<shopicon-regular-batterythreequarters></shopicon-regular-batterythreequarters>
-					</template>
-				</EntityGroup>
-				<EntityGroup
-					v-for="lps in loadpointGroups"
-					:key="lps.key"
-					group="loadpoint"
-					:title="lps.title"
-					:entities="lps.entities"
-					:colors="loadpointColors"
-					:device-colors="deviceColors"
-					:flows="flow?.entities"
-					:flow-sources="flowSources"
-					:daily="loadpointDaily"
-					:period="effectivePeriod"
-					:from="from"
-					:to="to"
-					:currency="currency"
-					:chart="entityChart"
-					:data-testid="`energy-${lps.key}`"
-					@update:chart="setEntityChart"
-					@drill="drillDown"
-					@sources="showSources"
-					@sources-change="refreshSources"
-				>
-					<template #icon><VehicleIcon :name="lps.icon" /></template>
-				</EntityGroup>
-				<Card
-					v-if="consumers.length"
-					:title="consumer ? '' : $t('energy.group.consumer')"
-					edge-to-edge
-					class="box-pull-out mb-4"
-					data-testid="energy-consumers"
-					data-anchor="consumers"
-				>
-					<template #icon><shopicon-regular-home></shopicon-regular-home></template>
-					<template v-if="!consumer" #actions>
-						<IconSelectGroup>
-							<IconSelectItem
-								v-for="option in consumerViewOptions"
-								:key="option.value"
-								:active="consumerView === option.value"
-								:title="option.name"
-								@click="setConsumerView(option.value)"
-							>
-								<component :is="option.icon" />
-							</IconSelectItem>
-						</IconSelectGroup>
-					</template>
-					<template v-if="!consumer" #stats>
-						<StatRow :stats="consumersStats" inline />
-					</template>
-					<template v-if="!consumer" #ring>
-						<SourcesButton :rows="homeSources" @click="showHomeSources" />
-					</template>
-					<ConsumerTreemap
-						:consumers="consumers"
-						:others="others"
-						:device-colors="deviceColors"
-						:others-cost="othersCost"
-						:currency="currency"
-						:selected="consumer"
-						@select="selectConsumer"
+					<Card
+						v-if="hasGrid"
+						:title="$t('energy.grid.title')"
+						edge-to-edge
+						class="box-pull-out mb-4"
+						data-anchor
 					>
-						<template v-if="consumer" #chart>
-							<EntityDetail
-								data-testid="consumer-detail"
-								:parent="$t('energy.group.consumer')"
-								:pickable="consumerPickable"
-								:device-color="deviceColors[consumerTitle] || ''"
-								sink="home"
-								:flows="consumerFlows"
-								:title="consumerTitle"
-								:color="consumerColor"
-								:series="consumerSeries ?? undefined"
-								:period="effectivePeriod"
-								:from="from"
-								:to="to"
-								:currency="currency"
-								:daily="consumerDaily ?? undefined"
-								:chart="entityChart"
-								:flow-sources="flowSources"
-								@update:chart="setEntityChart"
-								@drill="drillDown"
-								@sources="showSources"
-								@sources-change="refreshSources"
-								@close="selectConsumer(null)"
-							>
-								<template #icon>
-									<shopicon-regular-home></shopicon-regular-home>
-								</template>
-							</EntityDetail>
+						<template #icon>
+							<shopicon-regular-powersupply></shopicon-regular-powersupply>
 						</template>
-						<template v-else-if="consumerView === CONSUMER_VIEW.RIVER" #chart>
-							<ConsumerRiver
-								:layers="riverLayers"
-								:selected="consumer"
-								:period="effectivePeriod"
-								:from="from"
-								:to="to"
-								@select="selectConsumer"
+						<template #stats>
+							<GridStats
+								:import-energy="gridImport"
+								:export-energy="gridExport"
+								:cost="flow?.cost"
+								:currency="currency"
+								:direction="gridDaily ? gridDirection : undefined"
+								@update:direction="setGridDirection"
 							/>
 						</template>
-					</ConsumerTreemap>
-				</Card>
-				<!-- no individual consumers: the house consumption alone, nothing to break down -->
-				<Card
-					v-else-if="homeEnergy > 0"
-					edge-to-edge
-					class="box-pull-out mb-4"
-					data-testid="energy-consumers"
-					data-anchor="consumers"
-				>
-					<EntityDetail
-						sink="home"
-						:flows="consumerFlows"
-						:title="consumerTitle"
-						:color="consumerColor"
-						:series="consumerSeries ?? undefined"
+						<template v-if="!isDay" #actions>
+							<EntityChartToggle
+								:chart="entityChart"
+								@update:chart="setEntityChart"
+							/>
+						</template>
+						<PatternChart
+							v-if="gridDaily"
+							:series="gridDaily"
+							:color="gridDailyColor"
+							:period="effectivePeriod"
+							:from="from"
+							:to="to"
+							:height="gridDailyHeight"
+						/>
+						<GroupChart
+							v-else
+							group="grid"
+							:color="colors.grid || ''"
+							:series="gridSeries"
+							:upper-label="$t('energy.grid.export')"
+							:lower-label="$t('energy.grid.import')"
+							:prices="chartPrices"
+							:currency="currency"
+							:height="200"
+							:period="effectivePeriod"
+							:from="from"
+							:to="to"
+							@slot="drillDown"
+						/>
+						<LegendList class="mt-4" :legends="gridLegends" @focus="focusGridLegend" />
+					</Card>
+					<Card
+						v-if="pvSeries.length"
+						:title="productionTitle"
+						:parent="productionParent"
+						:parent-static="!focusedPvSeries"
+						edge-to-edge
+						class="box-pull-out mb-4"
+						:label="$t('energy.production.title')"
+						data-anchor
+						@parent="clearFocusPv"
+					>
+						<template #icon>
+							<shopicon-regular-sun></shopicon-regular-sun>
+						</template>
+						<template #stats>
+							<StatRow
+								:stats="productionStats"
+								inline
+								:selected="forecastSelected"
+								@select="toggleForecastGap"
+							/>
+						</template>
+						<template v-if="!isDay" #actions>
+							<EntityChartToggle
+								:chart="entityChart"
+								@update:chart="setEntityChart"
+							/>
+						</template>
+						<PatternChart
+							v-if="pvDaily"
+							:series="pvDaily"
+							:color="groupColor('pv')"
+							:period="effectivePeriod"
+							:from="from"
+							:to="to"
+							:height="260"
+						/>
+						<GroupChart
+							v-else
+							group="pv"
+							:color="groupColor('pv')"
+							:series="pvSeries"
+							:overlay="forecastSeries"
+							:overlay-color="groupColor('forecast')"
+							:overlay-label="$t('energy.group.forecast')"
+							:show-overlay="hasForecast && focusedPv === null"
+							:overlay-gap="showForecastGap"
+							:height="260"
+							:focused-entity="focusedPv"
+							:period="effectivePeriod"
+							:from="from"
+							:to="to"
+							:on-entity="pickPv"
+							@slot="drillDown"
+						/>
+						<LegendList
+							v-if="productionLegends.length"
+							class="mt-4"
+							:legends="productionLegends"
+							@focus="toggleFocusPv"
+						/>
+					</Card>
+					<EntityGroup
+						v-if="batteries.length"
+						group="battery"
+						:title="$t('energy.group.battery')"
+						:entities="batteries"
+						:colors="batteryColors"
+						:daily="batteryDaily"
+						:period="effectivePeriod"
+						:from="from"
+						:to="to"
+						:chart="entityChart"
+						:direction="batteryDirection"
+						@update:chart="setEntityChart"
+						@update:direction="setBatteryDirection"
+						@drill="drillDown"
+					>
+						<template #icon>
+							<shopicon-regular-batterythreequarters></shopicon-regular-batterythreequarters>
+						</template>
+					</EntityGroup>
+					<EntityGroup
+						v-for="lps in loadpointGroups"
+						:key="lps.key"
+						group="loadpoint"
+						:title="lps.title"
+						:entities="lps.entities"
+						:colors="loadpointColors"
+						:device-colors="deviceColors"
+						:flows="flow?.entities"
+						:flow-sources="flowSources"
+						:daily="loadpointDaily"
 						:period="effectivePeriod"
 						:from="from"
 						:to="to"
 						:currency="currency"
-						:daily="consumerDaily ?? undefined"
 						:chart="entityChart"
-						:flow-sources="flowSources"
+						:group-chart="groupChart"
 						@update:chart="setEntityChart"
+						@update:group-chart="setGroupChart"
 						@drill="drillDown"
 						@sources="showSources"
 						@sources-change="refreshSources"
+					>
+						<template #icon>
+							<LoadpointIcon v-if="lps.key === 'charging'" />
+							<VehicleIcon v-else name="heater" />
+						</template>
+					</EntityGroup>
+					<Card
+						v-if="consumers.length"
+						:title="consumer ? '' : $t('energy.group.consumer')"
+						edge-to-edge
+						class="box-pull-out mb-4"
+						:label="$t('energy.group.consumer')"
+						data-anchor="consumers"
+					>
+						<template #icon><shopicon-regular-home></shopicon-regular-home></template>
+						<template v-if="!consumer" #actions>
+							<EntityChartToggle
+								grouped
+								:chart="groupChart"
+								@update:chart="setGroupChart"
+							/>
+						</template>
+						<template v-if="!consumer" #stats>
+							<StatRow :stats="consumersStats" inline />
+						</template>
+						<template v-if="!consumer" #ring>
+							<SourcesButton :rows="homeSources" @click="showHomeSources" />
+						</template>
+						<EntityDetail
+							v-if="consumer"
+							data-testid="consumer-detail"
+							:parent="$t('energy.group.consumer')"
+							:pickable="consumerPickable"
+							:device-color="deviceColors[consumerTitle] || ''"
+							sink="home"
+							:flows="consumerFlows"
+							:title="consumerTitle"
+							:color="consumerColor"
+							:series="consumerSeries ?? undefined"
+							:period="effectivePeriod"
+							:from="from"
+							:to="to"
+							:currency="currency"
+							:daily="consumerDaily ?? undefined"
+							:chart="entityChart"
+							:flow-sources="flowSources"
+							@update:chart="setEntityChart"
+							@drill="drillDown"
+							@sources="showSources"
+							@sources-change="refreshSources"
+							@close="selectConsumer(null)"
+						>
+							<template #icon>
+								<shopicon-regular-home></shopicon-regular-home>
+							</template>
+						</EntityDetail>
+						<GroupChart
+							v-else-if="groupChart === GROUP_CHART.BARS"
+							group="consumer"
+							:color="groupColor('consumer')"
+							:series="consumerStack"
+							:height="200"
+							:period="effectivePeriod"
+							:from="from"
+							:to="to"
+							:on-entity="selectConsumerSeries"
+							@slot="drillDown"
+						/>
+						<EntityTreemap v-else :tiles="consumerShares" @select="selectConsumer" />
+						<LegendList
+							class="mt-4"
+							:legends="consumerLegends"
+							:device-colors="deviceColors"
+							columns
+							@focus="selectConsumerLegend"
+						/>
+					</Card>
+					<!-- no individual consumers: the house consumption alone, nothing to break down -->
+					<Card
+						v-else-if="homeEnergy > 0"
+						edge-to-edge
+						class="box-pull-out mb-4"
+						:label="$t('energy.group.consumer')"
+						data-anchor="consumers"
+					>
+						<EntityDetail
+							sink="home"
+							:flows="consumerFlows"
+							:title="consumerTitle"
+							:color="consumerColor"
+							:series="consumerSeries ?? undefined"
+							:period="effectivePeriod"
+							:from="from"
+							:to="to"
+							:currency="currency"
+							:daily="consumerDaily ?? undefined"
+							:chart="entityChart"
+							:flow-sources="flowSources"
+							@update:chart="setEntityChart"
+							@drill="drillDown"
+							@sources="showSources"
+							@sources-change="refreshSources"
+						/>
+					</Card>
+					<MetersCard
+						v-if="meters.length"
+						:meters="meters"
+						:colors="meterColors"
+						:device-colors="deviceColors"
+						:period="effectivePeriod"
+						:from="from"
+						:to="to"
+						@drill="drillDown"
 					/>
-				</Card>
-				<MetersCard
-					v-if="meters.length"
-					:meters="meters"
-					:colors="meterColors"
-					:device-colors="deviceColors"
-					:period="effectivePeriod"
-					:from="from"
-					:to="to"
-					@drill="drillDown"
-				/>
+				</div>
 				<SourcesModal
 					ref="sourcesModal"
 					:title="sourcesDetail.title"
@@ -396,14 +442,16 @@ import type { Legend } from "../components/Sessions/types";
 import IconSelectGroup from "../components/Helper/IconSelectGroup.vue";
 import IconSelectItem from "../components/Helper/IconSelectItem.vue";
 import BarChartIcon from "../components/MaterialIcon/BarChart.vue";
+import LoadpointIcon from "../components/MaterialIcon/Loadpoint.vue";
 import SankeyIcon from "../components/MaterialIcon/Sankey.vue";
 import PlugIcon from "../components/MaterialIcon/Plug.vue";
 import { groupColor } from "../components/Energy/groups";
 import { adjustedSolar } from "@/utils/forecast";
+import { SLOT_MS, daysInMonth, fromParts, dateParts } from "@/utils/time";
 import StatRow from "../components/Energy/StatRow.vue";
 import GridStats from "../components/Energy/GridStats.vue";
 import Summary from "../components/Energy/Summary.vue";
-import ConsumerTreemap from "../components/Energy/ConsumerTreemap.vue";
+import EntityTreemap from "../components/Energy/EntityTreemap.vue";
 import EntityDetail from "../components/Energy/EntityDetail.vue";
 import EntityGroup from "../components/Energy/EntityGroup.vue";
 import PatternChart from "../components/Energy/PatternChart.vue";
@@ -413,6 +461,7 @@ import {
 	entityFlows,
 	sinkPrice,
 	sourceBreakdown,
+	splitLoadpointFlows,
 	sumEnergy,
 	sumSeries,
 	type SourceRow,
@@ -420,18 +469,17 @@ import {
 import { usageSplit } from "../components/Energy/usage";
 import MetersCard from "../components/Energy/MetersCard.vue";
 import SourcesModal from "../components/Energy/SourcesModal.vue";
-import ConsumerRiver, { type RiverLayer } from "../components/Energy/ConsumerRiver.vue";
-import TreemapIcon from "../components/MaterialIcon/Treemap.vue";
-import StreamIcon from "../components/MaterialIcon/Stream.vue";
 import type { HistorySeries, HistorySlot } from "../components/Energy/GroupChart.vue";
 import colors, { batteryColor, darken, deviceColorMap, resolveColors } from "../colors";
 import { PERIODS } from "../components/Sessions/types";
 import {
-	CONSUMER_VIEW,
 	ENTITY_CHART,
+	GROUP_CHART,
 	OVERVIEW_VIEW,
 	type ConsumerEnergy,
+	type TreemapTile,
 	type Flow,
+	type ChartFlow,
 	type FlowResult,
 	type FlowSource,
 	type StatItem,
@@ -440,6 +488,7 @@ import {
 	type PriceOverlay,
 	type TariffSlot,
 	OTHERS,
+	pendingStat,
 } from "../components/Energy/types";
 import type { DeviceColors, UiSolarDetails } from "@/types/evcc";
 import { CURRENCY } from "@/types/evcc";
@@ -451,25 +500,59 @@ import store from "../store";
 const ENERGY_PERIODS = [PERIODS.DAY, PERIODS.MONTH, PERIODS.YEAR];
 const OVERVIEW_HEIGHT = 300;
 
-function daysInMonth(year: number, month: number) {
-	return new Date(year, month, 0).getDate();
+interface Span {
+	period: PERIODS;
+	year: number;
+	month: number;
+	day: number;
+	from: Date;
+	to: Date;
+}
+
+// the route's period with today filling the gaps
+function resolveSpan(period?: PERIODS, y?: number, m?: number, d?: number): Span {
+	const now = dateParts(new Date());
+	const p = period && ENERGY_PERIODS.includes(period) ? period : PERIODS.DAY;
+	const year = y ?? now.year;
+	const month = m ?? now.month + 1;
+	const day = Math.min(d ?? now.day, daysInMonth(year, month));
+	const from =
+		p === PERIODS.DAY
+			? fromParts(year, month - 1, day)
+			: p === PERIODS.YEAR
+				? fromParts(year, 0, 1)
+				: fromParts(year, month - 1, 1);
+	return { period: p, year, month, day, from, to: shiftPeriod(p, from, 1) };
+}
+
+function aggregateOf(period: PERIODS): string {
+	switch (period) {
+		case PERIODS.DAY:
+			return "15m";
+		case PERIODS.MONTH:
+			return "day";
+		default:
+			return "month";
+	}
 }
 
 function shiftPeriod(period: PERIODS, from: Date, offset: number): Date {
+	const { year, month, day } = dateParts(from);
 	switch (period) {
 		case PERIODS.DAY:
-			return new Date(from.getFullYear(), from.getMonth(), from.getDate() + offset);
+			return fromParts(year, month, day + offset);
 		case PERIODS.YEAR:
-			return new Date(from.getFullYear() + offset, 0, 1);
+			return fromParts(year + offset, 0, 1);
 		case PERIODS.MONTH:
 		default:
-			return new Date(from.getFullYear(), from.getMonth() + offset, 1);
+			return fromParts(year, month + offset, 1);
 	}
 }
 
 export default defineComponent({
 	name: "Energy",
 	components: {
+		LoadpointIcon,
 		TopHeader: Header,
 		Card,
 		DownloadButton,
@@ -484,7 +567,7 @@ export default defineComponent({
 		StatRow,
 		GridStats,
 		Summary,
-		ConsumerTreemap,
+		EntityTreemap,
 		EntityDetail,
 		EntityGroup,
 		VehicleIcon,
@@ -493,7 +576,6 @@ export default defineComponent({
 		EntityChartToggle,
 		MetersCard,
 		SourcesModal,
-		ConsumerRiver,
 	},
 	mixins: [formatter],
 	props: {
@@ -514,9 +596,12 @@ export default defineComponent({
 			settings,
 			colors,
 			OVERVIEW_VIEW,
-			CONSUMER_VIEW,
+			GROUP_CHART,
 			OVERVIEW_HEIGHT,
 			loading: false,
+			// the period on screen, follows the route once its data is in: content of the
+			// previous period keeps its own axes until then
+			shown: resolveSpan(this.period, this.year, this.month, this.day),
 			// the scroll position is held until this time, see holdScroll
 			holdUntil: 0,
 			holdStop: null as (() => void) | null,
@@ -524,13 +609,16 @@ export default defineComponent({
 			// the forecast picked: the chart shows where it missed the production
 			forecastGap: false,
 			sourcesDetail: { owner: "", title: "", rows: [] } as SourcesDetail,
-			startDate: new Date(2020, 0, 1),
 		};
 	},
 	head() {
 		return { title: this.$t("energy.title") };
 	},
 	computed: {
+		// computed, the time zone arrives after the page is created
+		startDate(): Date {
+			return fromParts(2020, 0, 1);
+		},
 		currency(): CURRENCY {
 			return store.state.currency || CURRENCY.EUR;
 		},
@@ -545,6 +633,102 @@ export default defineComponent({
 			return this.series.some((s) =>
 				s.data.some((slot) => slot.energy > 0 || slot.returnEnergy > 0)
 			);
+		},
+		isCurrentSpan(): boolean {
+			const now = new Date();
+			return this.requested.from <= now && now < this.requested.to;
+		},
+		emptyDescription(): string {
+			const key = this.isCurrentSpan ? "descriptionCurrent" : "description";
+			return this.$t(`energy.empty.${key}`);
+		},
+		cold(): boolean {
+			return this.loading && !this.hasData;
+		},
+		stale(): boolean {
+			return this.loading && this.hasData;
+		},
+		framePv(): boolean {
+			return !!store.state.pv?.length;
+		},
+		frameBattery(): boolean {
+			return !!store.state.battery?.devices?.length;
+		},
+		showSummary(): boolean {
+			return this.cold ? this.framePv || this.frameBattery : this.hasSummary;
+		},
+		summaryHasBattery(): boolean {
+			return this.cold ? this.frameBattery : this.batteries.length > 0;
+		},
+		// first load: the cards the configured devices are expected to fill, with the
+		// stats every site with that device gets and a subline where one follows
+		frameCards(): {
+			key: string;
+			title: string;
+			height: number;
+			icon: string;
+			stats: StatItem[];
+		}[] {
+			const { grid, pv, battery, loadpoints = [] } = store.state;
+			const wait = (key: string, label: string, sub = "") =>
+				pendingStat(key, this.$t(label), sub);
+			const cost = this.hasPriceTariff ? "…" : "";
+			const consumed = (label: string) => [
+				wait("energy", label),
+				...(cost ? [wait("cost", "energy.consumers.cost", cost)] : []),
+			];
+			const cards = [
+				{
+					show: !!grid,
+					key: "grid",
+					title: "energy.grid.title",
+					height: 200,
+					icon: "shopicon-regular-powersupply",
+					stats: [
+						wait("gridExport", "energy.direction.grid.returnEnergy", cost),
+						wait("gridImport", "energy.direction.grid.energy", cost),
+					],
+				},
+				{
+					show: !!pv?.length,
+					key: "pv",
+					title: "energy.production.title",
+					height: 260,
+					icon: "shopicon-regular-sun",
+					stats: [
+						wait("energy", "energy.production.produced"),
+						wait("selfConsumed", "energy.production.selfConsumed", "…"),
+					],
+				},
+				{
+					show: !!battery?.devices?.length,
+					key: "battery",
+					title: "energy.group.battery",
+					height: 200,
+					icon: "shopicon-regular-batterythreequarters",
+					stats: [
+						wait("charged", "energy.battery.charged"),
+						wait("discharged", "energy.battery.discharged"),
+					],
+				},
+				{
+					show: loadpoints.some((lp) => !lp.chargerFeatureHeating),
+					key: "charging",
+					title: "energy.flow.charging",
+					height: 200,
+					icon: "LoadpointIcon",
+					stats: consumed("energy.direction.loadpoint.energy"),
+				},
+				{
+					show: loadpoints.some((lp) => lp.chargerFeatureHeating),
+					key: "heating",
+					title: "energy.flow.heating",
+					height: 200,
+					icon: "",
+					stats: consumed("energy.direction.heating.energy"),
+				},
+			];
+			return cards.filter((c) => c.show).map((c) => ({ ...c, title: this.$t(c.title) }));
 		},
 		deviceColors(): DeviceColors {
 			return deviceColorMap(store.state.deviceColors);
@@ -572,7 +756,7 @@ export default defineComponent({
 			const list: StatItem[] = [
 				{
 					key: "energy",
-					label: this.$t("energy.stat.energy"),
+					label: this.$t("energy.direction.consumer.energy"),
 					number: this.homeEnergy,
 					format: (v: number) => this.fmtKWh(v),
 				},
@@ -606,7 +790,7 @@ export default defineComponent({
 				case PERIODS.MONTH:
 					return this.fmtMonthYear(this.from);
 				default:
-					return String(this.from.getFullYear());
+					return String(dateParts(this.from).year);
 			}
 		},
 		// sources with an entity, in attribution order
@@ -628,38 +812,58 @@ export default defineComponent({
 		consumerFlows(): Flow[] {
 			return entityFlows(this.flow?.entities, "consumer", this.activeConsumer ?? "");
 		},
-		// unknown stored values fall back to the treemap
-		consumerView(): CONSUMER_VIEW {
-			const stored = settings.energyConsumerView as CONSUMER_VIEW;
-			return Object.values(CONSUMER_VIEW).includes(stored) ? stored : CONSUMER_VIEW.TREEMAP;
+		// unknown stored values fall back to the bars
+		groupChart(): GROUP_CHART {
+			const stored = settings.energyGroupChart as GROUP_CHART;
+			return Object.values(GROUP_CHART).includes(stored) ? stored : GROUP_CHART.BARS;
 		},
-		consumerViewOptions(): { value: CONSUMER_VIEW; name: string; icon: object }[] {
-			return [
-				{ value: CONSUMER_VIEW.TREEMAP, icon: TreemapIcon },
-				{ value: CONSUMER_VIEW.RIVER, icon: StreamIcon },
-			].map((o) => ({ ...o, name: this.$t(`energy.consumers.view.${o.value}`) }));
-		},
-		// the consumers over time in the treemap's colors: others first, then by energy
-		riverLayers(): RiverLayer[] {
+		// the consumers over time, read from the top like the legend: others, then
+		// the largest down to the smallest
+		consumerStack(): HistorySeries[] {
 			const palette = this.consumerPalette;
-			const layers: RiverLayer[] = this.withData("consumer")
-				.map((s) => ({
-					key: s.title,
-					name: s.title,
-					color: palette[s.title] || "",
-					series: s,
-				}))
-				.sort((a, b) => sumEnergy(b.series) - sumEnergy(a.series));
+			const stack = this.withData("consumer")
+				.map((s) => ({ ...s, color: palette[s.title] || "" }))
+				.sort((a, b) => sumEnergy(a) - sumEnergy(b) || b.title.localeCompare(a.title));
 			const others = this.othersOf(this.series);
-			if (others && this.others > 0) {
-				layers.unshift({
+			return others && this.others > 0 ? [...stack, others] : stack;
+		},
+		// what each consumer and the rest of the house took, the largest first
+		consumerShares(): (TreemapTile & { cost?: number })[] {
+			const palette = this.consumerPalette;
+			const list = this.consumers
+				.filter((e) => e.energy > 0)
+				.map((e) => ({
+					key: e.title,
+					name: e.title,
+					value: e.energy,
+					cost: e.cost,
+					color: palette[e.title] || "",
+				}));
+			if (this.others > 0) {
+				list.push({
 					key: OTHERS,
 					name: this.$t("energy.consumers.others"),
+					value: this.others,
+					cost: this.othersCost,
 					color: colors.muted || "",
-					series: others,
 				});
 			}
-			return layers;
+			return list.sort((a, b) => b.value - a.value);
+		},
+		consumerLegends(): Legend[] {
+			return this.consumerShares.map((t) => ({
+				label: t.name,
+				color: t.color,
+				value:
+					t.cost === undefined
+						? this.fmtKWh(t.value)
+						: [this.fmtKWh(t.value), this.fmtMoneyWithSymbol(t.cost, this.currency)],
+				// pickable only for real devices, "Others" keeps the muted color
+				id: t.key === OTHERS ? undefined : t.key,
+				focusable: true,
+				focusKey: t.key,
+				dim: !!this.consumer && this.consumer !== t.key,
+			}));
 		},
 		// the consumer shown in detail: the selected one, or all of the house
 		// consumption when there are no individual consumers to pick from
@@ -679,7 +883,7 @@ export default defineComponent({
 			if (this.activeConsumer === OTHERS) return colors.muted || "";
 			return this.consumerPalette[this.activeConsumer ?? ""] || "";
 		},
-		// sorted so a consumer keeps its color, the treemap resolves the same way
+		// sorted so a consumer keeps its color across periods
 		consumerPalette(): Record<string, string> {
 			return resolveColors(this.consumers.map((e) => e.title).sort(), this.deviceColors);
 		},
@@ -884,14 +1088,21 @@ export default defineComponent({
 		loadpoints(): HistorySeries[] {
 			return this.withData("loadpoint");
 		},
-		loadpointLabels(): string[] {
-			const charging = this.loadpoints.some((lp) => !lp.isTemp);
-			const heating = this.loadpoints.some((lp) => lp.isTemp);
-			const both = charging === heating;
-			return [
-				...(charging || both ? [this.$t("energy.flow.charging")] : []),
-				...(heating || both ? [this.$t("energy.flow.heating")] : []),
-			];
+		flowChartFlows(): ChartFlow[] {
+			const heatingTitles = this.loadpoints.filter((lp) => lp.isTemp).map((lp) => lp.title);
+			return splitLoadpointFlows(this.flows, this.flow?.entities, heatingTitles);
+		},
+		flowChartTotals(): Record<string, number> {
+			const groups = this.loadpointGroups.map((g) => [`to-${g.key}`, this.total(g.entities)]);
+			return {
+				"from-pv": this.pvTotal,
+				"from-battery": this.total(this.batteries, "returnEnergy"),
+				"from-grid": this.gridImport,
+				"to-home": this.homeEnergy,
+				...Object.fromEntries(groups),
+				"to-battery": this.total(this.batteries),
+				"to-export": this.gridExport,
+			};
 		},
 		loadpointColors(): Record<string, string> {
 			return this.entityColors(this.loadpoints);
@@ -899,20 +1110,17 @@ export default defineComponent({
 		// chargers and heaters in a card each
 		loadpointGroups(): {
 			key: string;
-			icon: string;
 			title: string;
 			entities: HistorySeries[];
 		}[] {
 			return [
 				{
 					key: "charging",
-					icon: "car",
 					title: this.$t("energy.flow.charging"),
 					entities: this.loadpoints.filter((lp) => !lp.isTemp),
 				},
 				{
 					key: "heating",
-					icon: "heater",
 					title: this.$t("energy.flow.heating"),
 					entities: this.loadpoints.filter((lp) => lp.isTemp),
 				},
@@ -986,18 +1194,19 @@ export default defineComponent({
 			const shown = this.gridDaily ? this.gridDirection : null;
 			const pick = (direction: "import" | "export") =>
 				shown ? { focusable: true, focusKey: direction, dim: shown !== direction } : {};
+			// export first, the chart draws it above the baseline
 			const list: Legend[] = [
-				{
-					label: this.$t("energy.grid.import"),
-					color: colors.grid || "",
-					value: this.fmtKWh(this.gridImport),
-					...pick("import"),
-				},
 				{
 					label: this.$t("energy.grid.export"),
 					color: colors.export || "",
 					value: this.fmtKWh(this.gridExport),
 					...pick("export"),
+				},
+				{
+					label: this.$t("energy.grid.import"),
+					color: colors.grid || "",
+					value: this.fmtKWh(this.gridImport),
+					...pick("import"),
 				},
 			];
 			const prices = this.gridPrices;
@@ -1015,20 +1224,20 @@ export default defineComponent({
 				this.isDay || !amount || !energy
 					? range(band)
 					: `ø ${this.fmtPricePerKWh(amount / energy, this.currency)}`;
-			if (prices?.import) {
-				list.push({
-					label: this.$t("energy.grid.importPrice"),
-					color: colors.price || "",
-					value: price(prices.import, cost?.import, cost?.importEnergy),
-					type: "line",
-					dim: !!shown,
-				});
-			}
 			if (prices?.feedin) {
 				list.push({
 					label: this.$t("energy.grid.exportPrice"),
 					color: colors.export || "",
 					value: price(prices.feedin, cost?.export, cost?.exportEnergy),
+					type: "line",
+					dim: !!shown,
+				});
+			}
+			if (prices?.import) {
+				list.push({
+					label: this.$t("energy.grid.importPrice"),
+					color: colors.price || "",
+					value: price(prices.import, cost?.import, cost?.importEnergy),
 					type: "line",
 					dim: !!shown,
 				});
@@ -1093,7 +1302,7 @@ export default defineComponent({
 			return this.gridSeries.reduce((acc, s) => acc + sumEnergy(s), 0);
 		},
 		gridExport(): number {
-			return this.gridSeries.reduce((acc, s) => acc + sumEnergy(s, "returnEnergy"), 0);
+			return this.total(this.gridSeries, "returnEnergy");
 		},
 		// no grid meter rows in the period, the cards would only show zeros
 		hasGrid(): boolean {
@@ -1120,9 +1329,10 @@ export default defineComponent({
 		bucketCount(): number {
 			switch (this.effectivePeriod) {
 				case PERIODS.DAY:
-					return 96;
+					// 92 or 100 on a day with a daylight saving change
+					return Math.round((this.to.getTime() - this.from.getTime()) / SLOT_MS);
 				case PERIODS.MONTH:
-					return daysInMonth(this.effectiveYear, this.effectiveMonth);
+					return daysInMonth(this.shown.year, this.shown.month);
 				default:
 					return 12;
 			}
@@ -1134,10 +1344,7 @@ export default defineComponent({
 		},
 		// today's day view is still running, show what the forecast still expects
 		inFlightDay(): boolean {
-			return (
-				this.effectivePeriod === PERIODS.DAY &&
-				this.from.toDateString() === new Date().toDateString()
-			);
+			return this.effectivePeriod === PERIODS.DAY && this.isToday(this.from);
 		},
 		solar(): UiSolarDetails | undefined {
 			const solar = store.uiForecast.value.solar;
@@ -1153,6 +1360,10 @@ export default defineComponent({
 			return this.ratio(this.selfConsumption);
 		},
 		// a system picked in the legend, the card then shows it alone
+		// a single production entity has nothing to focus
+		pickPv(): ((s: HistorySeries) => void) | undefined {
+			return this.pvSeries.length > 1 ? this.toggleFocusPvSeries : undefined;
+		},
 		focusedPvSeries(): HistorySeries | undefined {
 			return this.focusedPv === null ? undefined : this.pvSeries[this.focusedPv];
 		},
@@ -1253,6 +1464,14 @@ export default defineComponent({
 					dim: this.focusedPv !== null,
 				});
 			}
+			if (this.showForecastGap) {
+				list.push({
+					label: this.$t("energy.production.deviation"),
+					color: groupColor("forecast"),
+					value: "",
+					type: "hatched",
+				});
+			}
 			return list;
 		},
 		entityChart(): ENTITY_CHART {
@@ -1273,7 +1492,7 @@ export default defineComponent({
 			const titles = [this.activeConsumer, ...this.loadpoints.map((s) => s.title)].filter(
 				Boolean
 			);
-			return pattern ? `${this.fetchKey}|${titles.join(",")}` : "";
+			return pattern ? `${this.shownKey}|${titles.join(",")}` : "";
 		},
 		// csv of the period's series, same query as the charts
 		downloadHref(): string {
@@ -1286,14 +1505,7 @@ export default defineComponent({
 			return `./api/history/energy?${params.toString()}`;
 		},
 		aggregate(): string {
-			switch (this.effectivePeriod) {
-				case PERIODS.DAY:
-					return "15m";
-				case PERIODS.MONTH:
-					return "day";
-				default:
-					return "month";
-			}
+			return aggregateOf(this.effectivePeriod);
 		},
 		others(): number {
 			return (
@@ -1301,21 +1513,12 @@ export default defineComponent({
 			);
 		},
 
+		// what the route asks for: the header and the next request
+		requested(): Span {
+			return resolveSpan(this.period, this.year, this.month, this.day);
+		},
 		effectivePeriod(): PERIODS {
-			return this.period && ENERGY_PERIODS.includes(this.period)
-				? (this.period as PERIODS)
-				: PERIODS.DAY;
-		},
-		effectiveYear(): number {
-			return this.year ?? new Date().getFullYear();
-		},
-		effectiveMonth(): number {
-			return this.month ?? new Date().getMonth() + 1;
-		},
-		effectiveDay(): number {
-			const fallback = new Date().getDate();
-			const d = this.day ?? fallback;
-			return Math.min(d, daysInMonth(this.effectiveYear, this.effectiveMonth));
+			return this.shown.period;
 		},
 		periodOptions() {
 			return ENERGY_PERIODS.map((value) => ({
@@ -1324,28 +1527,24 @@ export default defineComponent({
 			}));
 		},
 		showDayNavigation(): boolean {
-			return this.effectivePeriod === PERIODS.DAY;
+			return this.requested.period === PERIODS.DAY;
 		},
 		showMonthNavigation(): boolean {
-			return this.effectivePeriod === PERIODS.MONTH;
+			return this.requested.period === PERIODS.MONTH;
 		},
 		showYearNavigation(): boolean {
-			return [PERIODS.MONTH, PERIODS.YEAR].includes(this.effectivePeriod);
+			return [PERIODS.MONTH, PERIODS.YEAR].includes(this.requested.period);
 		},
 		from(): Date {
-			switch (this.effectivePeriod) {
-				case PERIODS.DAY:
-					return new Date(this.effectiveYear, this.effectiveMonth - 1, this.effectiveDay);
-				case PERIODS.YEAR:
-					return new Date(this.effectiveYear, 0, 1);
-				default:
-					return new Date(this.effectiveYear, this.effectiveMonth - 1, 1);
-			}
+			return this.shown.from;
 		},
 		to(): Date {
-			return shiftPeriod(this.effectivePeriod, this.from, 1);
+			return this.shown.to;
 		},
 		fetchKey(): string {
+			return `${this.requested.from.getTime()}|${this.requested.to.getTime()}`;
+		},
+		shownKey(): string {
 			return `${this.from.getTime()}|${this.to.getTime()}`;
 		},
 	},
@@ -1392,18 +1591,16 @@ export default defineComponent({
 			return out;
 		},
 		bucketIndex(start: string): number {
-			const d = new Date(start);
-			switch (this.effectivePeriod) {
-				case PERIODS.DAY:
-					return d.getHours() * 4 + Math.floor(d.getMinutes() / 15);
-				case PERIODS.MONTH:
-					return d.getDate() - 1;
-				default:
-					return d.getMonth();
+			const t = new Date(start).getTime();
+			// elapsed slots like the chart's categories, wall clock times repeat or skip
+			if (this.effectivePeriod === PERIODS.DAY) {
+				return Math.floor((t - this.from.getTime()) / SLOT_MS);
 			}
+			const { month, day } = dateParts(t);
+			return this.effectivePeriod === PERIODS.MONTH ? day - 1 : month;
 		},
-		total(list: HistorySeries[]): number {
-			return list.reduce((acc, s) => acc + sumEnergy(s), 0);
+		total(list: HistorySeries[], key: "energy" | "returnEnergy" = "energy"): number {
+			return list.reduce((acc, s) => acc + sumEnergy(s, key), 0);
 		},
 		// entities of a group that metered anything in the period
 		withData(group: string): HistorySeries[] {
@@ -1443,21 +1640,29 @@ export default defineComponent({
 		toggleFocusPv(legend: Legend) {
 			if (legend.focusKey === undefined) return;
 			if (legend.focusKey === "forecast") return this.toggleForecastGap();
-			const key = legend.focusKey as number;
+			this.focusPv(legend.focusKey as number);
+		},
+		toggleFocusPvSeries(s: HistorySeries) {
+			this.focusPv(this.pvSeries.indexOf(s));
+		},
+		// a second pick of the focused entity shows all again
+		focusPv(key: number) {
 			this.focusedPv = this.focusedPv === key ? null : key;
 			this.forecastGap = false;
 		},
 		async fetchData() {
 			this.loading = true;
 			const requestKey = this.fetchKey;
+			const span = this.requested;
 			try {
 				const [flow, energy, tariffs] = await Promise.all([
-					this.fetchFlow(this.from, this.to),
-					this.fetchEnergy(this.from, this.to),
-					this.fetchTariffs(this.from, this.to),
+					this.fetchFlow(span.from, span.to),
+					this.fetchEnergy(span.from, span.to, span.period),
+					this.fetchTariffs(span.from, span.to, span.period),
 				]);
 				// a newer request superseded this one
 				if (requestKey !== this.fetchKey) return;
+				this.shown = span;
 				this.flow = flow.data || null;
 				this.series = energy.data || [];
 				this.tariffs = tariffs.data || [];
@@ -1466,6 +1671,13 @@ export default defineComponent({
 				this.prefetchAdjacent();
 			} catch (e) {
 				console.error("Failed to load energy flow", e);
+				// another period failed: its header must not sit above the previous data
+				if (requestKey === this.fetchKey && requestKey !== this.shownKey) {
+					this.shown = span;
+					this.flow = null;
+					this.series = [];
+					this.tariffs = [];
+				}
 			} finally {
 				if (requestKey === this.fetchKey) {
 					this.loading = false;
@@ -1479,21 +1691,21 @@ export default defineComponent({
 				params: { from: from.toISOString(), to: to.toISOString() },
 			});
 		},
-		fetchTariffs(from: Date, to: Date) {
+		fetchTariffs(from: Date, to: Date, period: PERIODS) {
 			return api.get("history/tariffs", {
 				params: {
 					from: from.toISOString(),
 					to: to.toISOString(),
-					aggregate: this.aggregate,
+					aggregate: aggregateOf(period),
 				},
 			});
 		},
-		fetchEnergy(from: Date, to: Date) {
+		fetchEnergy(from: Date, to: Date, period: PERIODS) {
 			return api.get("history/energy", {
 				params: {
 					from: from.toISOString(),
 					to: to.toISOString(),
-					aggregate: this.aggregate,
+					aggregate: aggregateOf(period),
 				},
 			});
 		},
@@ -1614,9 +1826,9 @@ export default defineComponent({
 			};
 			frame = requestAnimationFrame(tick);
 			this.holdStop = stop;
-			// the user takes over
+			// the user takes over. Capture phase: the chart touch gate stops propagation
 			for (const event of ["wheel", "touchstart", "keydown"]) {
-				window.addEventListener(event, stop, { once: true, passive: true });
+				window.addEventListener(event, stop, { once: true, passive: true, capture: true });
 			}
 		},
 		// the card under the sticky header first, then the ones below it. A card that
@@ -1638,12 +1850,16 @@ export default defineComponent({
 			const first = cards.findIndex((c) => c.bottom > line + 100);
 			return first < 0 ? cards.slice(-1) : cards.slice(first);
 		},
-		// a second click on the open entity closes it, like the production legend
-		// another view of the consumers starts without a selection
-		setConsumerView(view: CONSUMER_VIEW) {
-			settings.energyConsumerView = view;
-			if (this.consumer) this.selectConsumer(null);
+		setGroupChart(chart: GROUP_CHART) {
+			settings.energyGroupChart = chart;
 		},
+		selectConsumerSeries(s: HistorySeries) {
+			this.selectConsumer(s.virtual ? OTHERS : s.title);
+		},
+		selectConsumerLegend(legend: Legend) {
+			this.selectConsumer(legend.focusKey as string);
+		},
+		// a second click on the open entity closes it, like the production legend
 		selectConsumer(key: string | null) {
 			const next = key === this.consumer ? null : key;
 			const query = this.buildBaseQuery();
@@ -1671,10 +1887,11 @@ export default defineComponent({
 		drillDown(start: Date) {
 			if (this.effectivePeriod === PERIODS.DAY) return;
 			const query = this.buildBaseQuery();
-			query["year"] = String(start.getFullYear());
-			query["month"] = String(start.getMonth() + 1);
+			const { year, month, day } = dateParts(start);
+			query["year"] = String(year);
+			query["month"] = String(month + 1);
 			if (this.effectivePeriod === PERIODS.MONTH) {
-				query["day"] = String(start.getDate());
+				query["day"] = String(day);
 				delete query["period"];
 			} else {
 				query["period"] = PERIODS.MONTH;
@@ -1689,7 +1906,8 @@ export default defineComponent({
 				const to = shiftPeriod(this.effectivePeriod, this.from, offset + 1);
 				if (from > new Date() || to <= this.startDate) continue;
 				this.fetchFlow(from, to).catch(() => {});
-				this.fetchEnergy(from, to).catch(() => {});
+				this.fetchEnergy(from, to, this.effectivePeriod).catch(() => {});
+				this.fetchTariffs(from, to, this.effectivePeriod).catch(() => {});
 			}
 		},
 		buildBaseQuery(): Record<string, string | undefined> {
@@ -1702,21 +1920,29 @@ export default defineComponent({
 		changePeriod(newPeriod: PERIODS) {
 			const query = this.buildBaseQuery();
 			query["period"] = newPeriod === PERIODS.DAY ? undefined : newPeriod;
-			const now = new Date();
 			if (newPeriod === PERIODS.DAY) {
-				query["year"] = String(this.effectiveYear);
-				query["month"] = String(this.effectiveMonth);
-				query["day"] = String(this.day ?? now.getDate());
+				query["year"] = String(this.requested.year);
+				query["month"] = String(this.requested.month);
+				query["day"] = String(this.day ?? dateParts(new Date()).day);
 			} else if (newPeriod === PERIODS.MONTH) {
-				query["year"] = String(this.effectiveYear);
-				query["month"] = String(this.effectiveMonth);
+				query["year"] = String(this.requested.year);
+				query["month"] = String(this.requested.month);
 				delete query["day"];
 			} else {
-				query["year"] = String(this.effectiveYear);
+				query["year"] = String(this.requested.year);
 				delete query["month"];
 				delete query["day"];
 			}
 			this.$router.push({ query });
+		},
+		showCurrent() {
+			const now = dateParts(new Date());
+			const { period } = this.requested;
+			this.updateDate({
+				year: now.year,
+				month: period === PERIODS.YEAR ? undefined : now.month + 1,
+				day: period === PERIODS.DAY ? now.day : undefined,
+			});
 		},
 		updateDate({ year, month, day }: { year: number; month?: number; day?: number }) {
 			const query = this.buildBaseQuery();
@@ -1724,7 +1950,7 @@ export default defineComponent({
 			if (month !== undefined) query["month"] = String(month);
 			else delete query["month"];
 			if (day !== undefined) query["day"] = String(day);
-			else if (this.effectivePeriod !== PERIODS.DAY) delete query["day"];
+			else if (this.requested.period !== PERIODS.DAY) delete query["day"];
 			this.$router.push({ query });
 		},
 	},

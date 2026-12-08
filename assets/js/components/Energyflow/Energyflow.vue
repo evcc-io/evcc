@@ -32,7 +32,6 @@
 				:homePower="homePower"
 				:batterySoc="batterySoc"
 				:powerUnit="powerUnit"
-				:vehicleIcons="vehicleIcons"
 				:inPower="inPower"
 				:outPower="outPower"
 			/>
@@ -110,7 +109,7 @@
 									:key="index"
 									:name="p.title || p.name"
 									:power="p.power"
-									:powerUnit="powerUnit"
+									:powerUnit="pvPowerUnit"
 									:data-testid="`energyflow-entry-production-${index}`"
 								/>
 							</template>
@@ -142,7 +141,7 @@
 										:details="b.soc"
 										:detailsFmt="batteryFmt"
 										:power="dischargePower(b.power)"
-										:powerUnit="powerUnit"
+										:powerUnit="batteryPowerUnit"
 									/>
 								</template>
 							</EnergyflowEntry>
@@ -191,55 +190,52 @@
 										:key="index"
 										:name="c.title || c.name"
 										:power="c.power"
-										:powerUnit="powerUnit"
+										:powerUnit="consumersPowerUnit"
 										icon="vehicle"
 										data-testid="energyflow-entry-consumer"
-										:iconProps="{ names: [c.icon || 'generic'] }"
+										:iconProps="{ name: c.icon || 'generic' }"
 									/>
 									<EnergyflowEntry
 										:name="$t('energy.consumers.others')"
 										:power="otherPower"
-										:powerUnit="powerUnit"
+										:powerUnit="consumersPowerUnit"
 										icon="vehicle"
 										data-testid="energyflow-entry-consumer-other"
-										:iconProps="{ names: ['generic'] }"
+										:iconProps="{ name: 'generic' }"
 									/>
 								</template>
 							</EnergyflowEntry>
 							<EnergyflowEntry
-								:key="`loadpoints-${showCo2}`"
-								:name="loadpointsLabel"
-								icon="vehicle"
-								:iconProps="{ names: vehicleIcons }"
-								:power="loadpointsPower"
+								v-for="g in loadpointGroups"
+								:key="`${g.id}-${showCo2}`"
+								:name="g.label"
+								:icon="g.icon"
+								:iconProps="g.iconProps"
+								:power="g.power"
 								:powerUnit="powerUnit"
 								:details="
-									activeLoadpointsCount
+									g.active
 										? detailsValue(tariffPriceLoadpoints, tariffCo2Loadpoints)
 										: undefined
 								"
 								:detailsFmt="detailsFmt"
 								:detailsClickable="hasPriceAndCo2"
-								data-testid="energyflow-entry-loadpoints"
-								:expanded="loadpointsExpanded"
+								:data-testid="`energyflow-entry-${g.id}`"
+								:expanded="g.expanded"
 								@details-clicked="toggleCo2"
-								@toggle="toggleLoadpoints"
+								@toggle="toggleLoadpoints(g.id)"
 							>
-								<template v-if="loadpoints.length > 0" #expanded>
+								<template v-if="g.loadpoints.length > 0" #expanded>
 									<EnergyflowEntry
-										v-for="lp in loadpoints"
+										v-for="lp in g.loadpoints"
 										:key="lp.id"
 										:name="lp.displayTitle"
 										:power="lp.chargePower"
-										:powerUnit="powerUnit"
+										:powerUnit="g.powerUnit"
 										icon="vehicle"
-										:iconProps="{ names: [lp.icon] }"
+										:iconProps="{ name: lp.icon }"
 										:details="lp.vehicleSoc || undefined"
-										:detailsFmt="
-											lp.chargerFeatureHeating
-												? fmtLoadpointTemp
-												: fmtLoadpointSoc
-										"
+										:detailsFmt="g.detailsFmt"
 									/>
 								</template>
 							</EnergyflowEntry>
@@ -269,8 +265,7 @@
 										<span v-if="batteryGridChargeActive">
 											{{ $t("main.energyflow.batteryGridChargeActive") }}
 											<span class="text-nowrap"
-												>(≤ <u>{{ batteryGridChargeLimitFmt }}</u
-												>)</span
+												>(≤ <u>{{ batteryGridChargeLimitFmt }}</u>)</span
 											>
 										</span>
 										<span v-else>
@@ -289,7 +284,7 @@
 										:details="b.soc"
 										:detailsFmt="batteryFmt"
 										:power="chargePower(b.power)"
-										:powerUnit="powerUnit"
+										:powerUnit="batteryPowerUnit"
 									/>
 								</template>
 							</EnergyflowEntry>
@@ -324,6 +319,7 @@ import settings from "@/settings";
 import collector from "@/mixins/collector.js";
 import { defineComponent, type PropType } from "vue";
 import {
+	OPTIMIZER_AUTOMATIC,
 	SMART_COST_TYPE,
 	type BATTERY_MODE,
 	type Battery,
@@ -360,6 +356,7 @@ export default defineComponent({
 		batteryGridChargeLimit: { type: Number },
 		batteryGridChargeActive: { type: Boolean },
 		batteryMode: { type: String as PropType<BATTERY_MODE> },
+		optimizerAutomatic: { type: String as PropType<OPTIMIZER_AUTOMATIC> },
 		tariffGrid: { type: Number },
 		tariffFeedIn: { type: Number, default: 0 },
 		tariffCo2: { type: Number },
@@ -446,17 +443,32 @@ export default defineComponent({
 		selfBattery() {
 			return Math.min(this.batteryDischarge, this.consumption - this.selfPv);
 		},
-		activeLoadpoints() {
-			return this.loadpoints.filter((lp) => lp.charging || lp.chargePower > 10);
-		},
-		activeLoadpointsCount() {
-			return this.activeLoadpoints.length;
-		},
-		vehicleIcons() {
-			if (this.activeLoadpointsCount > 0) {
-				return this.activeLoadpoints.map((lp) => lp.icon);
-			}
-			return ["car"];
+		loadpointGroups() {
+			const group = (id: "charging" | "heating", expanded: boolean) => {
+				const heating = id === "heating";
+				const loadpoints = this.loadpoints.filter(
+					(lp) => !!lp.chargerFeatureHeating === heating
+				);
+				const labelKey = `main.energyflow.${heating ? "heaters" : "loadpoints"}`;
+				return {
+					id,
+					label: this.$t(labelKey, loadpoints.length),
+					loadpoints,
+					power: loadpoints.reduce((sum, lp) => sum + (lp.chargePower || 0), 0),
+					powerUnit: this.groupPowerUnit(loadpoints.map((lp) => lp.chargePower)),
+					active: loadpoints.some((lp) => lp.charging || lp.chargePower > 10),
+					icon: heating ? "vehicle" : "loadpoint",
+					iconProps: heating ? { name: "heater" } : {},
+					expanded,
+					detailsFmt: heating
+						? (temp: number) => this.fmtTemperature(temp)
+						: (soc: number) => this.fmtPercentage(soc, 0),
+				};
+			};
+			return [
+				group("charging", settings.energyflowLoadpoints),
+				group("heating", settings.energyflowHeating),
+			].filter((g) => g.loadpoints.length > 0);
 		},
 		loadpointsPower() {
 			return this.loadpoints.reduce((sum, lp) => {
@@ -470,6 +482,15 @@ export default defineComponent({
 			return this.getPowerUnit(
 				Math.max(this.gridImport, this.selfPv, this.selfBattery, this.pvExport)
 			);
+		},
+		pvPowerUnit() {
+			return this.groupPowerUnit(this.pv.map((p) => p.power));
+		},
+		batteryPowerUnit() {
+			return this.groupPowerUnit(this.batteryDevices.map((b) => b.power));
+		},
+		consumersPowerUnit() {
+			return this.groupPowerUnit([...this.allConsumers.map((c) => c.power), this.otherPower]);
 		},
 		inPower() {
 			return this.gridImport + this.pvProduction + this.batteryDischarge;
@@ -489,12 +510,6 @@ export default defineComponent({
 		batteryFmt() {
 			return (soc: number) => this.fmtPercentage(soc, 0);
 		},
-		fmtLoadpointSoc() {
-			return (soc: number) => this.fmtPercentage(soc, 0);
-		},
-		fmtLoadpointTemp() {
-			return (temp: number) => this.fmtTemperature(temp);
-		},
 		smartCostCo2() {
 			return this.smartCostType === SMART_COST_TYPE.CO2;
 		},
@@ -508,6 +523,10 @@ export default defineComponent({
 			return this.fmtPricePerKWh(this.tariffGrid, this.currency, true);
 		},
 		batteryGridChargeLimitSet() {
+			// the optimizer replaces the grid charge limit in automatic mode
+			if (this.optimizerAutomatic && this.optimizerAutomatic !== OPTIMIZER_AUTOMATIC.OFF) {
+				return false;
+			}
 			return (
 				this.batteryGridChargeLimit !== null && this.batteryGridChargeLimit !== undefined
 			);
@@ -548,17 +567,8 @@ export default defineComponent({
 		batteryExpanded() {
 			return settings.energyflowBattery;
 		},
-		loadpointsExpanded() {
-			return settings.energyflowLoadpoints;
-		},
 		consumersExpanded() {
 			return settings.energyflowConsumers;
-		},
-		loadpointsLabel() {
-			// @ts-expect-error plural
-			return this.$t("main.energyflow.loadpoints", this.activeLoadpointsCount, {
-				count: this.activeLoadpointsCount,
-			});
 		},
 		allConsumers() {
 			const label = (m: Meter) => m.title || m.name || "";
@@ -620,6 +630,10 @@ export default defineComponent({
 			if (typeof watt !== "number") return "";
 			return this.fmtW(watt, this.powerUnit);
 		},
+		// sub-entries share a unit within their group, independent of the top-level unit
+		groupPowerUnit(powers: (number | undefined)[]) {
+			return this.getPowerUnit(Math.max(0, ...powers.map((p) => Math.abs(p || 0))));
+		},
 		toggleDetails() {
 			this.updateHeight();
 			this.detailsOpen = !this.detailsOpen;
@@ -648,8 +662,12 @@ export default defineComponent({
 			settings.energyflowPv = !settings.energyflowPv;
 			this.$nextTick(this.updateHeight);
 		},
-		toggleLoadpoints() {
-			settings.energyflowLoadpoints = !settings.energyflowLoadpoints;
+		toggleLoadpoints(id: "charging" | "heating") {
+			if (id === "heating") {
+				settings.energyflowHeating = !settings.energyflowHeating;
+			} else {
+				settings.energyflowLoadpoints = !settings.energyflowLoadpoints;
+			}
 			this.$nextTick(this.updateHeight);
 		},
 		toggleConsumers() {

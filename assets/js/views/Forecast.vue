@@ -53,6 +53,7 @@
 							:solar="solar"
 							:raw-solar="forecast.solar"
 							:chart-width="chartWidth"
+							:start-date="startDate"
 							:end-date="chartEndDate"
 							:scroll-left="scrollLeft"
 							@scroll="onChartScroll"
@@ -90,6 +91,7 @@
 							:currency="currency"
 							:zoom="priceZoom"
 							:chart-width="chartWidth"
+							:start-date="startDate"
 							:end-date="chartEndDate"
 							:scroll-left="scrollLeft"
 							@scroll="onChartScroll"
@@ -100,6 +102,7 @@
 						:feedin="forecast.feedin"
 						:currency="currency"
 						:show-feedin="showFeedin"
+						:end-date="chartEndDate"
 						@toggle-feedin="toggleFeedin"
 					/>
 				</Card>
@@ -116,12 +119,13 @@
 							:type="t"
 							:rates="forecast[t]!"
 							:chart-width="chartWidth"
+							:start-date="startDate"
 							:end-date="chartEndDate"
 							:scroll-left="scrollLeft"
 							@scroll="onChartScroll"
 						/>
 					</div>
-					<ValueDetails :type="t" :rates="forecast[t]" />
+					<ValueDetails :type="t" :rates="forecast[t]" :end-date="chartEndDate" />
 				</Card>
 			</main>
 		</div>
@@ -143,13 +147,15 @@ import GridDetails from "../components/Forecast/GridDetails.vue";
 import ValueChart, { type ValueChartType } from "../components/Forecast/ValueChart.vue";
 import ValueDetails from "../components/Forecast/ValueDetails.vue";
 import formatter from "@/mixins/formatter";
+import minuteTicker from "@/mixins/minuteTicker";
 import api from "@/api";
 import settings from "@/settings";
 import store from "../store";
 import { adjustedSolar, ForecastType, isStaticTariff } from "@/utils/forecast";
+import { HOUR_MS, SLOT_MS, startOfHour } from "@/utils/time";
 
 const MIN_HOURS = 76;
-const MAX_HOURS = 96;
+const MAX_HOURS = 8 * 24;
 
 export default defineComponent({
 	name: "Forecast",
@@ -164,7 +170,7 @@ export default defineComponent({
 		ValueChart,
 		ValueDetails,
 	},
-	mixins: [formatter],
+	mixins: [formatter, minuteTicker],
 	data() {
 		return { ForecastType, scrollLeft: 0, isScrolling: false };
 	},
@@ -194,23 +200,26 @@ export default defineComponent({
 				{ type: "temperature", icon: "shopicon-regular-thermometerhalf" },
 			];
 		},
+		// a number, so the charts only update when the hour changes
+		startTime(): number {
+			return startOfHour(this.everyMinute).getTime();
+		},
 		startDate(): Date {
-			const now = new Date();
-			now.setMinutes(0, 0, 0);
-			return now;
+			return new Date(this.startTime);
 		},
 		maxEndDate(): Date {
-			const end = new Date(this.startDate);
-			end.setHours(end.getHours() + MAX_HOURS);
-			return end;
+			return new Date(this.startDate.getTime() + MAX_HOURS * HOUR_MS);
 		},
 		dataEndDate(): Date {
 			let latest = this.startDate.getTime();
-			for (const s of [
-				...(this.forecast.grid || []),
-				...(this.forecast.co2 || []),
-				...(this.forecast.temperature || []),
-			]) {
+			// constant series carry no information and must not extend the chart
+			const series = [
+				this.forecast.grid,
+				this.forecast.feedin,
+				this.forecast.co2,
+				this.forecast.temperature,
+			].filter((s) => !isStaticTariff(s));
+			for (const s of series.flatMap((s) => s || [])) {
 				const t = new Date(s.end).getTime();
 				if (t > latest) latest = t;
 			}
@@ -222,13 +231,12 @@ export default defineComponent({
 			return end;
 		},
 		chartEndDate(): Date {
-			const minEnd = new Date(this.startDate);
-			minEnd.setHours(minEnd.getHours() + MIN_HOURS);
+			const minEnd = new Date(this.startDate.getTime() + MIN_HOURS * HOUR_MS);
 			return this.dataEndDate > minEnd ? this.dataEndDate : minEnd;
 		},
 		chartWidth(): number {
 			const ms = this.chartEndDate.getTime() - this.startDate.getTime();
-			const slots = Math.ceil(ms / (15 * 60 * 1000));
+			const slots = Math.ceil(ms / SLOT_MS);
 			return slots * 4 + 56;
 		},
 		currency() {

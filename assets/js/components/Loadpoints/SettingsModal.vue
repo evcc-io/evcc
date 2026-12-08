@@ -28,6 +28,8 @@
 				:currency="currency"
 				:loadpoint-id="id"
 				is-loadpoint
+				:always-charge-active="alwaysChargeActive"
+				:heating="heating"
 				:multiple-loadpoints="multipleLoadpoints"
 				:possible="smartFeedInPriorityAvailable"
 				:disabled-hint="optimizerHint"
@@ -221,6 +223,7 @@ import OptimizerAuto from "../MaterialIcon/OptimizerAuto.vue";
 import SolarShareSlider from "./SolarShareSlider.vue";
 import { defineComponent, type PropType } from "vue";
 import {
+	ALWAYS_CHARGE,
 	PHASES,
 	CURRENCY,
 	GRID_CONNECTION,
@@ -300,6 +303,9 @@ export default defineComponent({
 		},
 		heating() {
 			return this.loadpoint?.chargerFeatureHeating;
+		},
+		alwaysChargeActive(): boolean {
+			return (this.loadpoint?.alwaysCharge ?? ALWAYS_CHARGE.OFF) !== ALWAYS_CHARGE.OFF;
 		},
 		minTemp() {
 			// stored as loadpoint minSoc, interpreted as temperature for heating devices

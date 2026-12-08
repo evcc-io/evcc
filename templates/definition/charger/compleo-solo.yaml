@@ -8,9 +8,11 @@ requirements:
   evcc: ["sponsorship"]
 discovery:
   mac: ["F81E6F"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
+    id: 1
 render: |
   type: compleo
   {{- include "modbus" . }}

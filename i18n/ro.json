@@ -1188,10 +1188,7 @@
         "pattern": "Tipar"
       },
       "others": "Altele",
-      "title": "Consumatori",
-      "view": {
-        "river": "Flux"
-      }
+      "title": "Consumatori"
     },
     "direction": {
       "battery": {

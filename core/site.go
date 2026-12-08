@@ -28,7 +28,6 @@ import (
 	"github.com/evcc-io/evcc/core/vehicle"
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/db/settings"
-	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/messenger"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
@@ -48,7 +47,7 @@ const standbyPower = 10 // consider less than 10W as charger in standby
 // updater abstracts the Loadpoint implementation for testing
 type updater interface {
 	loadpoint.API
-	Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, greenShare float64, effectivePrice, effectiveCo2 *float64, dim *bool)
+	Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, greenShare float64, effectivePrice, effectiveCo2 *float64, dim *dimState)
 	activeSuggestion() *types.Suggestion
 }
 
@@ -81,8 +80,11 @@ type Site struct {
 	consumerMeters []config.Device[api.Meter] // Consumer meters
 	curtailers     []config.Device[api.Curtailer]
 
+	// current HEMS dim decision, nil without HEMS statement
+	dimState *dimState
+
 	// last applied HEMS state, nil until applied or after a failed attempt
-	dimmed         *bool
+	dimmed         *dimApplied
 	curtailPercent *int
 
 	// battery settings
@@ -224,9 +226,6 @@ func (site *Site) Boot(log *util.Logger, loadpoints []*Loadpoint, tariffs *tarif
 		return err
 	}
 	site.collectors[metrics.Home] = me
-
-	// reload history in the UI on each persisted 15min slot instead of polling
-	metrics.OnPersist = func(slot time.Time) { site.publish(keys.HistoryUpdated, slot) }
 
 	// upload telemetry on shutdown
 	if telemetry.Enabled() {
@@ -1080,6 +1079,15 @@ func (site *Site) updateGridMeter() error {
 		}
 	}
 
+	if phaseMeter, ok := api.Cap[api.PhaseVoltages](meter); ok {
+		if u1, u2, u3, err := phaseMeter.Voltages(); err == nil {
+			mm.Voltages = []float64{u1, u2, u3}
+			site.log.DEBUG.Printf("grid voltages: %.0fV", mm.Voltages)
+		} else if !errors.Is(err, api.ErrNotAvailable) {
+			site.log.ERROR.Printf("grid voltages: %v", err)
+		}
+	}
+
 	// grid energy (import); nil when the device has no MeterEnergy capability or the read fails
 	// ignore spurious zero readings (NaN-derived or nightly reset, #30950)
 	if energyMeter, ok := api.Cap[api.MeterEnergy](meter); ok {
@@ -1269,6 +1277,7 @@ func (site *Site) updateLoadpoints(rates api.Rates) float64 {
 	for _, lp := range site.activeLoadpoints() {
 		wg.Go(func() {
 			power := lp.UpdateChargePowerAndCurrents()
+			lp.updateChargeEnergy()
 			site.prioritizer.UpdateChargePowerFlexibility(lp, rates)
 
 			mu.Lock()
@@ -1300,7 +1309,14 @@ func (site *Site) loadpointSitePower(lp updater, res sitePowerResult) float64 {
 	// a charge next to planned battery charging gives the battery priority, too: the PV loop
 	// would otherwise take the battery's charge power and invert the optimizer's PV split
 	if suggestion != nil && (suggestion.Action != actionCharge || suggestion.BatteryCharge > suggestionThreshold) && res.state.battery.Power < 0 {
-		sitePower -= res.state.battery.Power + res.state.excessDCPower
+		hide := -(res.state.battery.Power + res.state.excessDCPower)
+
+		// only the planned share: a battery charging beyond it would keep the vehicle below its minimum power
+		if suggestion.Action == actionCharge {
+			hide = min(hide, suggestion.BatteryCharge)
+		}
+
+		sitePower += hide
 	}
 
 	return sitePower
@@ -1334,6 +1350,8 @@ func (site *Site) reservedPVPower(lp updater) float64 {
 
 func (site *Site) update(lp updater) {
 	site.log.DEBUG.Println("----")
+
+	slot := time.Now().Truncate(tariff.SlotDuration)
 
 	// smart cost and battery mode handling
 	consumption, err := site.tariffRates(api.TariffUsagePlanner)
@@ -1389,6 +1407,9 @@ func (site *Site) update(lp updater) {
 	site.publishSuggestions()
 
 	site.stats.Update(site)
+
+	// slot from cycle start, all collectors have persisted the previous one by now
+	site.publish(keys.HistoryUpdated, slot)
 }
 
 // updatePower calculates the site power balance and updates the given loadpoint
@@ -1431,7 +1452,7 @@ func (site *Site) updatePower(lp updater, state siteState, totalChargePower floa
 		lp.Update(
 			site.loadpointSitePower(lp, res), state.battery.Power, consumption, feedin, res.batteryBuffered, res.batteryStart,
 			greenShareLoadpoints, site.effectivePrice(greenShareLoadpoints), site.effectiveCo2(greenShareLoadpoints),
-			hems.Dimmed(site.hems),
+			site.dimState,
 		)
 	}
 
@@ -1489,6 +1510,7 @@ func (site *Site) prepare() {
 	site.publish(keys.ResidualPower, site.GetResidualPower())
 	site.publish(keys.GridExportLimit, site.GetGridExportLimit())
 	site.publish(keys.ProfilePercentile, site.GetProfilePercentile())
+	site.publish(keys.OptimizerRiskProfile, site.GetOptimizerRiskProfile())
 	site.publish(keys.SmartCostAvailable, site.isDynamicTariff(api.TariffUsagePlanner))
 	site.publish(keys.SmartFeedInPriorityAvailable, site.isDynamicTariff(api.TariffUsageFeedIn))
 
@@ -1589,6 +1611,7 @@ func (site *Site) loopLoadpoints(next chan<- updater) {
 
 	for {
 		// optimizer runs on its own cadence, checked once per loadpoint cycle
+		// async: sponsor and settings checks may block behind a slow save or authorization
 		go site.optimizerUpdateAsync(false)
 
 		if len(active) == 0 {

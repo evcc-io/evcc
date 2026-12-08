@@ -11,6 +11,7 @@ const SETTINGS_ENERGYFLOW_CO2 = "settings_energyflow_co2";
 const SETTINGS_ENERGYFLOW_PV = "settings_energyflow_pv";
 const SETTINGS_ENERGYFLOW_BATTERY = "settings_energyflow_battery";
 const SETTINGS_ENERGYFLOW_LOADPOINTS = "settings_energyflow_loadpoints";
+const SETTINGS_ENERGYFLOW_HEATING = "settings_energyflow_heating";
 const SETTINGS_ENERGYFLOW_CONSUMERS = "settings_energyflow_consumers";
 const LOADPOINTS = "loadpoints";
 const SESSION_COLUMNS = "session_columns";
@@ -23,7 +24,7 @@ const ENERGY_ENTITY_CHART = "energy_entity_chart";
 const ENERGY_GRID_DIRECTION = "energy_grid_direction";
 const ENERGY_BATTERY_DIRECTION = "energy_battery_direction";
 const ENERGY_OVERVIEW = "energy_overview";
-const ENERGY_CONSUMER_VIEW = "energy_consumer_view";
+const ENERGY_GROUP_CHART = "energy_group_chart";
 const BATTERY_UNIT = "battery_unit";
 const SETTINGS_PRICE_ZOOM = "settings_price_zoom";
 const SETTINGS_HIDE_FEEDIN = "settings_hide_feedin";
@@ -127,6 +128,7 @@ export interface Settings {
   energyflowPv: boolean;
   energyflowBattery: boolean;
   energyflowLoadpoints: boolean;
+  energyflowHeating: boolean;
   energyflowConsumers: boolean;
   sessionColumns: string[];
   savingsPeriod: string;
@@ -138,7 +140,7 @@ export interface Settings {
   energyGridDirection: string;
   energyBatteryDirection: string;
   energyOverview: string;
-  energyConsumerView: string;
+  energyGroupChart: string;
   batteryUnit: string;
   priceZoom: boolean;
   hideFeedin: boolean;
@@ -163,6 +165,7 @@ const settings: Settings = reactive({
   energyflowPv: readBool(SETTINGS_ENERGYFLOW_PV),
   energyflowBattery: readBool(SETTINGS_ENERGYFLOW_BATTERY),
   energyflowLoadpoints: readBool(SETTINGS_ENERGYFLOW_LOADPOINTS),
+  energyflowHeating: readBool(SETTINGS_ENERGYFLOW_HEATING),
   energyflowConsumers: readBool(SETTINGS_ENERGYFLOW_CONSUMERS),
   sessionColumns: readArray(SESSION_COLUMNS),
   savingsPeriod: read(SAVINGS_PERIOD),
@@ -174,7 +177,7 @@ const settings: Settings = reactive({
   energyGridDirection: read(ENERGY_GRID_DIRECTION),
   energyBatteryDirection: read(ENERGY_BATTERY_DIRECTION),
   energyOverview: read(ENERGY_OVERVIEW),
-  energyConsumerView: read(ENERGY_CONSUMER_VIEW),
+  energyGroupChart: read(ENERGY_GROUP_CHART),
   batteryUnit: read(BATTERY_UNIT),
   priceZoom: readBool(SETTINGS_PRICE_ZOOM),
   hideFeedin: readBool(SETTINGS_HIDE_FEEDIN),
@@ -198,6 +201,7 @@ watch(() => settings.energyflowCo2, saveBool(SETTINGS_ENERGYFLOW_CO2));
 watch(() => settings.energyflowPv, saveBool(SETTINGS_ENERGYFLOW_PV));
 watch(() => settings.energyflowBattery, saveBool(SETTINGS_ENERGYFLOW_BATTERY));
 watch(() => settings.energyflowLoadpoints, saveBool(SETTINGS_ENERGYFLOW_LOADPOINTS));
+watch(() => settings.energyflowHeating, saveBool(SETTINGS_ENERGYFLOW_HEATING));
 watch(() => settings.energyflowConsumers, saveBool(SETTINGS_ENERGYFLOW_CONSUMERS));
 watch(() => settings.sessionColumns as string[], saveArray(SESSION_COLUMNS));
 watch(() => settings.savingsPeriod, save(SAVINGS_PERIOD));
@@ -209,7 +213,7 @@ watch(() => settings.energyEntityChart, save(ENERGY_ENTITY_CHART));
 watch(() => settings.energyGridDirection, save(ENERGY_GRID_DIRECTION));
 watch(() => settings.energyBatteryDirection, save(ENERGY_BATTERY_DIRECTION));
 watch(() => settings.energyOverview, save(ENERGY_OVERVIEW));
-watch(() => settings.energyConsumerView, save(ENERGY_CONSUMER_VIEW));
+watch(() => settings.energyGroupChart, save(ENERGY_GROUP_CHART));
 watch(() => settings.batteryUnit, save(BATTERY_UNIT));
 watch(() => settings.priceZoom, saveBool(SETTINGS_PRICE_ZOOM));
 watch(() => settings.hideFeedin, saveBool(SETTINGS_HIDE_FEEDIN));

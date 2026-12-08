@@ -6,11 +6,13 @@ products:
   - brand: ORNO
     description:
       generic: OR-WE-517
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "charge"]
   - name: modbus
     choice: ["rs485"]
+    id: 1
     comset: "8E1"
 render: |
   type: mbmd

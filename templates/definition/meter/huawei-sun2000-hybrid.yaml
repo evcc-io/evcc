@@ -28,11 +28,13 @@ caveats:
         Parallel clients (e.g. Home Assistant) accessing the Huawei solar system via Modbus proxy may cause communication errors.
 discovery:
   hostname: ["sdongle*"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
   - name: modbus
     choice: ["rs485", "tcpip"]
+    id: 1
     timeout: 5s
   - name: timeout
     deprecated: true
@@ -92,7 +94,7 @@ render: |
     register:
       address: 37121 # Active energy imported from the grid
       type: holding
-      decode: uint32nan
+      decode: int32nan
     block: # 37101-37137
       register: 37101
       count: 37
@@ -103,7 +105,7 @@ render: |
     register:
       address: 37119 # Active energy exported to the grid
       type: holding
-      decode: uint32nan
+      decode: int32nan
     block: # 37101-37137
       register: 37101
       count: 37
