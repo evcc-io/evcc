@@ -293,7 +293,7 @@ func (c *EEBus) run() error {
 		c.heartbeatReturned = time.Now()
 	}
 
-	if c.updateState(&c.lpc, heartbeatErr, c.applyConsumptionFailsafe, func() { c.setConsumptionLimit(0) }, c.deactivateConsumptionLimit) {
+	if c.updateState(&c.lpc, heartbeatErr, c.applyConsumptionFailsafe, func() { c.setConsumptionLimit(0, false) }, c.deactivateConsumptionLimit) {
 		c.applyConsumptionLimit()
 	}
 
@@ -370,7 +370,7 @@ func (c *EEBus) applyConsumptionLimit() {
 	if !limitActive(c.consumptionLimitActivated) {
 		if c.consumptionLimit.IsActive {
 			c.log.WARN.Println("activating consumption limit")
-			c.setConsumptionLimit(c.consumptionLimit.Value)
+			c.setConsumptionLimit(c.consumptionLimit.Value, true)
 		}
 		return
 	}
@@ -378,11 +378,11 @@ func (c *EEBus) applyConsumptionLimit() {
 	switch {
 	case !c.consumptionLimit.IsActive:
 		c.log.DEBUG.Println("consumption limit released")
-		c.setConsumptionLimit(0)
+		c.setConsumptionLimit(0, false)
 	// a limit stated without duration does not expire
 	case c.consumptionLimit.Duration > 0 && time.Since(*c.consumptionLimitActivated) > c.consumptionLimit.Duration:
 		c.log.DEBUG.Println("consumption limit duration exceeded")
-		c.setConsumptionLimit(0)
+		c.setConsumptionLimit(0, false)
 		c.unpublished.consumption = deactivate(&c.consumptionLimit) // [LPC-007] [LPC-TS-008] [LPC-TS-008/1]
 	}
 }
@@ -484,7 +484,7 @@ func activatedAt(active bool) *time.Time {
 
 // applyConsumptionFailsafe applies the LPC failsafe limit. Caller holds the mutex.
 func (c *EEBus) applyConsumptionFailsafe() {
-	c.setConsumptionLimit(c.failsafeConsumptionLimit)
+	c.setConsumptionLimit(c.failsafeConsumptionLimit, c.failsafeConsumptionLimit > 0)
 }
 
 // applyProductionFailsafe applies the LPP failsafe limit. Caller holds the mutex.
@@ -535,8 +535,7 @@ func (c *EEBus) acceptsLimitWrite(uc *useCase) bool {
 	return c.controlled(uc) || !c.heartbeatSince.IsZero() && c.heartbeat.Age() <= limitWriteWindow
 }
 
-func (c *EEBus) setConsumptionLimit(limit float64) {
-	active := limit > 0
+func (c *EEBus) setConsumptionLimit(limit float64, active bool) {
 	c.consumptionLimitActivated = activatedAt(active)
 
 	if err := smartgrid.UpdateSession(&c.smartgridConsumptionId, smartgrid.Dim, c.site.GetGridPower(), limit, active); err != nil {
@@ -544,7 +543,7 @@ func (c *EEBus) setConsumptionLimit(limit float64) {
 	}
 
 	if c.passthrough != nil {
-		if err := c.passthrough(limit > 0); err != nil {
+		if err := c.passthrough(active); err != nil {
 			c.log.ERROR.Printf("passthrough failed: %v", err)
 		}
 	}
