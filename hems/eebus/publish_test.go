@@ -11,6 +11,7 @@ import (
 	"github.com/enbility/eebus-go/usecases/mocks"
 	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/server/eebus"
+	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -193,4 +194,29 @@ func TestPublish_FreshLimitDuringPublication(t *testing.T) {
 	wg.Wait()
 
 	assert.True(t, c.consumptionLimit.IsActive)
+}
+
+// TestPublish_FailsafeDeniedWrite covers ATC_COM_PT_CSFS_001 with [LPC-009/3]: in "failsafe
+// state" a limit written before the heartbeat returns is denied, and the previous limit is
+// still stated as deactivated.
+func TestPublish_FailsafeDeniedWrite(t *testing.T) {
+	c := newTestEEBus(t)
+	c.updateHeartbeat()
+	c.consumptionLimit = ucapi.LoadLimit{Value: 4000, IsActive: true, IsChangeable: true}
+	c.productionLimit = ucapi.LoadLimit{Value: -1000, IsActive: true, IsChangeable: true}
+	require.NoError(t, c.run())
+
+	// heartbeat lost -> failsafe
+	c.heartbeat = util.NewValue[struct{}](time.Hour)
+	require.NoError(t, c.run())
+	require.Equal(t, StatusFailsafe, c.status)
+
+	writeLimits(t, c, false)
+	assert.False(t, c.consumptionLimit.IsActive)
+	assert.False(t, c.productionLimit.IsActive)
+
+	lpc, lpp := withPublishMocks(t, c)
+	lpc.EXPECT().SetConsumptionLimit(ucapi.LoadLimit{Value: 4000, IsChangeable: true}).Return(nil).Once()
+	lpp.EXPECT().SetProductionLimit(ucapi.LoadLimit{Value: -1000, IsChangeable: true}).Return(nil).Once()
+	c.publishLimitStates()
 }
