@@ -61,19 +61,22 @@ func TestDimming(t *testing.T) {
 func TestHemsDimState(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
+		dimmed *bool
 		limit  *float64
 		powers []float64
 		want   *dimState
 	}{
-		{"no statement", nil, nil, nil},
-		{"not dimmed", new(0.0), []float64{4200}, &dimState{}},
-		{"within limit", new(4200.0), []float64{4200, 0}, &dimState{active: true}},
-		{"exceeds limit", new(4200.0), []float64{4200, 1000}, &dimState{active: true, fallback: true}},
+		{"no statement", nil, nil, nil, nil},
+		{"not dimmed", new(false), new(0.0), []float64{4200}, &dimState{}},
+		{"within limit", new(true), new(4200.0), []float64{4200, 0}, &dimState{active: true}},
+		{"exceeds limit", new(true), new(4200.0), []float64{4200, 1000}, &dimState{active: true, fallback: true}},
+		{"zero limit", new(true), new(0.0), []float64{4200}, &dimState{active: true, fallback: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 
 			hems := api.NewMockHEMS(ctrl)
+			hems.EXPECT().Dimmed().Return(tc.dimmed).AnyTimes()
 			hems.EXPECT().MaxConsumptionPower().Return(tc.limit).AnyTimes()
 
 			var dimmers []api.Dimmer

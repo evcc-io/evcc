@@ -1287,7 +1287,7 @@ export default defineComponent({
 			if (!status) {
 				return { ...result, configured: { value: true } };
 			}
-			if (status.dimmed && status.maxConsumptionPower) {
+			if (status.dimmed && status.maxConsumptionPower !== undefined) {
 				result["dimLimit"] = {
 					value: status.maxConsumptionPower,
 					warning: true,
