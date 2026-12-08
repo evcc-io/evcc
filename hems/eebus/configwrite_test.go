@@ -11,32 +11,18 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-type approval struct {
-	approve bool
-	reason  string
-}
+type pendingConfigs = map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration
 
-// approveRecorder records the decision on each pending configuration write
-type approveRecorder struct {
-	decisions   map[model.MsgCounterType]approval
-	durations   []time.Duration
-	calls       []string
-	durationErr error
-}
-
-func newApproveRecorder() *approveRecorder {
-	return &approveRecorder{decisions: make(map[model.MsgCounterType]approval)}
-}
-
-func (r *approveRecorder) approve(msg model.MsgCounterType, approve bool, reason string) {
-	r.decisions[msg] = approval{approve, reason}
-	r.calls = append(r.calls, fmt.Sprintf("approve %d %t", msg, approve))
-}
-
-func (r *approveRecorder) setDuration(d time.Duration, _ bool) error {
-	r.durations = append(r.durations, d)
-	r.calls = append(r.calls, "set "+d.String())
-	return r.durationErr
+// configWriteCalls returns the calls made while evaluating pending configuration writes
+func configWriteCalls(c *EEBus, pending pendingConfigs, setErr error) []string {
+	var calls []string
+	c.approveDeviceConfigurations(pending, func(msg model.MsgCounterType, approve bool, _ string) {
+		calls = append(calls, fmt.Sprintf("approve %d %t", msg, approve))
+	}, func(d time.Duration, _ bool) error {
+		calls = append(calls, "set "+d.String())
+		return setErr
+	})
+	return calls
 }
 
 func failsafeLimitWrite(value float64) []ucapi.PendingDeviceConfiguration {
@@ -53,132 +39,65 @@ func failsafeDurationWrite(d time.Duration) []ucapi.PendingDeviceConfiguration {
 	}}
 }
 
-// TestDeviceConfiguration_FailsafeDurationRange covers ATC_COM_PT_CSConnection_005/008:
-// the Energy Guard chooses the failsafe duration minimum between 2h and 24h.
+// ATC_COM_PT_CSConnection_005/008
 func TestDeviceConfiguration_FailsafeDurationRange(t *testing.T) {
+	const approved, denied, setMax = "approve 1 true", "approve 1 false", "set 24h0m0s"
+
 	for _, tc := range []struct {
-		name        string
-		write       []ucapi.PendingDeviceConfiguration
-		durationErr error
-		expected    approval
-		durations   []time.Duration // set on the CS
+		name     string
+		write    []ucapi.PendingDeviceConfiguration
+		setErr   error
+		expected []string
 	}{
+		{name: "below minimum", write: failsafeDurationWrite(2*time.Hour - time.Second), expected: []string{denied}},
+		{name: "minimum", write: failsafeDurationWrite(2 * time.Hour), expected: []string{approved}},
+		{name: "maximum", write: failsafeDurationWrite(24 * time.Hour), expected: []string{approved}},
+		{name: "above maximum", write: failsafeDurationWrite(25 * time.Hour), expected: []string{setMax, denied}},
 		{
-			name:     "below minimum",
-			write:    failsafeDurationWrite(time.Hour + 54*time.Minute),
-			expected: approval{false, "invalid"},
+			name:     "above maximum, setting the maximum fails",
+			write:    failsafeDurationWrite(25 * time.Hour),
+			setErr:   errors.New("failed"),
+			expected: []string{setMax, denied},
 		},
 		{
-			name:     "minimum",
-			write:    failsafeDurationWrite(2 * time.Hour),
-			expected: approval{true, ""},
+			name:     "invalid limit and duration above maximum",
+			write:    append(failsafeLimitWrite(-1), failsafeDurationWrite(25*time.Hour)...),
+			expected: []string{setMax, denied},
 		},
 		{
-			name:     "within range",
-			write:    failsafeDurationWrite(3 * time.Hour),
-			expected: approval{true, ""},
+			name:     "unreadable duration",
+			write:    []ucapi.PendingDeviceConfiguration{{KeyName: model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum}},
+			expected: []string{denied},
 		},
-		{
-			name:     "maximum",
-			write:    failsafeDurationWrite(24 * time.Hour),
-			expected: approval{true, ""},
-		},
-		{
-			name:      "above maximum",
-			write:     failsafeDurationWrite(25 * time.Hour),
-			expected:  approval{false, "invalid"},
-			durations: []time.Duration{failsafeDurationMax},
-		},
-		{
-			name:        "above maximum, setting the maximum fails",
-			write:       failsafeDurationWrite(25 * time.Hour),
-			durationErr: errors.New("failed"),
-			expected:    approval{false, "invalid"},
-			durations:   []time.Duration{failsafeDurationMax},
-		},
-		{
-			name:      "invalid limit and duration above maximum",
-			write:     append(failsafeLimitWrite(-1), failsafeDurationWrite(25*time.Hour)...),
-			expected:  approval{false, "invalid"},
-			durations: []time.Duration{failsafeDurationMax},
-		},
-		{
-			name:     "failsafe limit",
-			write:    failsafeLimitWrite(3500),
-			expected: approval{true, ""},
-		},
+		{name: "failsafe limit", write: failsafeLimitWrite(3500), expected: []string{approved}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newTestEEBus(t)
 			c.updateHeartbeat() // controlled by the Energy Guard
 
-			r := newApproveRecorder()
-			r.durationErr = tc.durationErr
-			c.approveDeviceConfigurations(map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration{
-				1: tc.write,
-			}, r.approve, r.setDuration)
-
-			assert.Equal(t, tc.expected, r.decisions[1])
-			assert.Equal(t, tc.durations, r.durations)
+			assert.Equal(t, tc.expected, configWriteCalls(c, pendingConfigs{1: tc.write}, tc.setErr))
 		})
 	}
 }
 
-// TestDeviceConfiguration_NewestDurationWins checks that the maximum set for an older
-// write does not overwrite a newer duration approved in the same evaluation.
 func TestDeviceConfiguration_NewestDurationWins(t *testing.T) {
 	c := newTestEEBus(t)
 	c.updateHeartbeat()
 
 	// map iteration order is random
 	for range 20 {
-		r := newApproveRecorder()
-		c.approveDeviceConfigurations(map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration{
+		calls := configWriteCalls(c, pendingConfigs{
 			7: failsafeDurationWrite(3 * time.Hour),
 			5: failsafeDurationWrite(25 * time.Hour),
-		}, r.approve, r.setDuration)
+		}, nil)
 
-		assert.Equal(t, []string{"set 24h0m0s", "approve 5 false", "approve 7 true"}, r.calls)
+		assert.Equal(t, []string{"set 24h0m0s", "approve 5 false", "approve 7 true"}, calls)
 	}
 }
 
-// TestDeviceConfiguration_NotControlledBeforeRange checks that a failsafe duration above
-// the maximum written without Energy Guard control is declined without setting the maximum.
-func TestDeviceConfiguration_NotControlledBeforeRange(t *testing.T) {
+func TestDeviceConfiguration_NotControlled(t *testing.T) {
 	c := newTestEEBus(t) // no heartbeat
 
-	r := newApproveRecorder()
-	c.approveDeviceConfigurations(map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration{
-		1: failsafeDurationWrite(25 * time.Hour),
-	}, r.approve, r.setDuration)
-
-	assert.False(t, r.decisions[1].approve)
-	assert.Empty(t, r.durations)
-}
-
-func TestFailsafeDurationChecks(t *testing.T) {
-	for _, tc := range []struct {
-		name              string
-		config            ucapi.PendingDeviceConfiguration
-		invalid, aboveMax bool
-	}{
-		{
-			name:    "unreadable duration",
-			config:  ucapi.PendingDeviceConfiguration{KeyName: model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum},
-			invalid: true,
-		},
-		{
-			name:   "other key with small value",
-			config: failsafeLimitWrite(1)[0],
-		},
-		{
-			name:   "other key with large value",
-			config: failsafeLimitWrite(1e9)[0],
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.invalid, invalidFailsafeDuration(tc.config))
-			assert.Equal(t, tc.aboveMax, failsafeDurationAboveMax(tc.config))
-		})
-	}
+	calls := configWriteCalls(c, pendingConfigs{1: failsafeDurationWrite(25 * time.Hour)}, nil)
+	assert.Equal(t, []string{"approve 1 false"}, calls)
 }
