@@ -1658,7 +1658,8 @@
         "continuousCo2Description": "Selects the cleanest uninterrupted series of slots.",
         "continuousPriceDescription": "Selects the cheapest uninterrupted series of slots.",
         "disabledDescription": "Requires a dynamic tariff or CO₂ forecast.",
-        "label": "Optimization"
+        "label": "Optimization",
+        "optimizerDescription": "The {optimizer} always chooses the cheapest slots, which may interrupt charging. For continuous charging, limit automatic control to “Home battery”."
       },
       "planNumber": "Plan {number}",
       "precondition": {
@@ -1675,8 +1676,7 @@
       "repeatingPlans": "Repeating plans",
       "selectAll": "Select all",
       "strategy": {
-        "label": "Strategy",
-        "optimizerHint": "The {optimizer} does not take the optimization setting into account yet and always chooses the cheapest slots. Limit automatic control to “Home battery” if you need it."
+        "label": "Strategy"
       },
       "time": "Time",
       "title": "Plan",
