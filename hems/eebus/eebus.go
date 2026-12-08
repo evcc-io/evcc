@@ -285,7 +285,7 @@ func (c *EEBus) run() error {
 	if heartbeatErr != nil && c.status == StatusNormal {
 		c.log.WARN.Println("missing heartbeat- entering failsafe mode")
 		c.applyFailsafe(StatusFailsafe)
-		c.deactivateLimits() // [LPC-009/3], [LPP-009/3]
+		c.deactivateLimits()
 		return nil
 	}
 
@@ -321,7 +321,7 @@ func (c *EEBus) run() error {
 		c.setStatus(status)
 
 		if status == StatusAutonomous {
-			c.deactivateLimits() // [LPC-009/3], [LPP-009/3]
+			c.deactivateLimits()
 		}
 
 		c.setConsumptionLimit(0)
@@ -353,9 +353,7 @@ func (c *EEBus) run() error {
 		case c.consumptionLimit.Duration > 0 && time.Since(*c.consumptionLimitActivated) > c.consumptionLimit.Duration:
 			c.log.DEBUG.Println("consumption limit duration exceeded")
 			c.setConsumptionLimit(0)
-			c.consumptionLimit.IsActive = false
-			c.consumptionLimit.Duration = 0
-			c.unpublished.consumption = true // [LPC-007]
+			c.unpublished.consumption = deactivate(&c.consumptionLimit) // [LPC-007]
 		}
 	}
 
@@ -378,28 +376,27 @@ func (c *EEBus) run() error {
 		case c.productionLimit.Duration > 0 && time.Since(*c.productionLimitActivated) > c.productionLimit.Duration:
 			c.log.DEBUG.Println("production limit duration exceeded")
 			c.setProductionLimit(0, false)
-			c.productionLimit.IsActive = false
-			c.productionLimit.Duration = 0
-			c.unpublished.production = true // [LPP-007]
+			c.unpublished.production = deactivate(&c.productionLimit) // [LPP-007]
 		}
 	}
 
 	return nil
 }
 
-// deactivateLimits deactivates the limits written by the Energy Guard and removes their
-// duration. In "failsafe state" and "unlimited/autonomous" the power limit is stated as
-// deactivated ([LPC-009/3], [LPP-009/3]); leaving them requires a fresh limit anyway.
-// Caller holds the mutex.
+// deactivate marks a limit as inactive without duration and reports whether that changed it
+func deactivate(limit *ucapi.LoadLimit) bool {
+	changed := limit.IsActive || limit.Duration > 0
+	limit.IsActive, limit.Duration = false, 0
+	return changed
+}
+
+// deactivateLimits deactivates the limits written by the Energy Guard for "failsafe state" and
+// "unlimited/autonomous" ([LPC-009/3], [LPP-009/3]). Caller holds the mutex.
 func (c *EEBus) deactivateLimits() {
-	if c.consumptionLimit.IsActive || c.consumptionLimit.Duration > 0 {
-		c.consumptionLimit.IsActive = false
-		c.consumptionLimit.Duration = 0
+	if deactivate(&c.consumptionLimit) {
 		c.unpublished.consumption = true
 	}
-	if c.productionLimit.IsActive || c.productionLimit.Duration > 0 {
-		c.productionLimit.IsActive = false
-		c.productionLimit.Duration = 0
+	if deactivate(&c.productionLimit) {
 		c.unpublished.production = true
 	}
 }

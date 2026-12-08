@@ -3,6 +3,7 @@ package eebus
 import (
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,16 +26,10 @@ func withPublishMocks(t *testing.T, c *EEBus) (*mocks.CsLPCInterface, *mocks.CsL
 	return lpc, lpp
 }
 
-// expireConsumptionLimit moves the activation of the consumption limit back past its duration
-func expireConsumptionLimit(c *EEBus) {
-	activated := time.Now().Add(-c.consumptionLimit.Duration - time.Second)
-	c.consumptionLimitActivated = &activated
-}
+// newExpiredEEBus returns an EEBus whose consumption limit of 5000W just expired
+func newExpiredEEBus(t *testing.T) *EEBus {
+	t.Helper()
 
-// TestPublish_DurationExpired covers [LPC-007] and ATC_COM_PT_CSTransition6_001: when the
-// duration of an active limit expires the CS deactivates the limit it states to the
-// Energy Guard and removes the expired duration.
-func TestPublish_DurationExpired(t *testing.T) {
 	c := newTestEEBus(t)
 	c.heartbeat.Set(struct{}{})
 
@@ -42,9 +37,26 @@ func TestPublish_DurationExpired(t *testing.T) {
 	require.NoError(t, c.run())
 	assertConsumptionLimit(t, c, 5000)
 
-	expireConsumptionLimit(c)
+	*c.consumptionLimitActivated = time.Now().Add(-2 * time.Minute)
 	require.NoError(t, c.run())
 	assertConsumptionLimit(t, c, 0)
+
+	return c
+}
+
+// expectLimitWrite serves one pending consumption limit write and expects its approval
+func expectLimitWrite(lpc *mocks.CsLPCInterface) *mocks.CsLPCInterface_ApproveOrDenyConsumptionLimit_Call {
+	lpc.EXPECT().PendingConsumptionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
+		1: {Value: 4000, IsActive: true, IsChangeable: true},
+	}).Once()
+	return lpc.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), true, "")
+}
+
+// TestPublish_DurationExpired covers [LPC-007] and ATC_COM_PT_CSTransition6_001: when the
+// duration of an active limit expires the CS deactivates the limit it states to the
+// Energy Guard and removes the expired duration.
+func TestPublish_DurationExpired(t *testing.T) {
+	c := newExpiredEEBus(t)
 
 	lpc, _ := withPublishMocks(t, c)
 	lpc.EXPECT().SetConsumptionLimit(ucapi.LoadLimit{Value: 5000, IsChangeable: true}).Return(nil).Once()
@@ -137,82 +149,48 @@ func TestPublish_NothingToState(t *testing.T) {
 	c.publishLimitStates()
 }
 
-// TestPublish_FreshLimitStaysActive guards that a limit accepted after the CS deactivated the
-// previous one is not stated as deactivated, whether it arrives before or during publication.
-func TestPublish_FreshLimitStaysActive(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		during bool // write arrives while the deactivation is being stated
-	}{
-		{"write before publication", false},
-		{"write during publication", true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			c := newTestEEBus(t)
-			c.heartbeat.Set(struct{}{})
+// TestPublish_FreshLimitBeforePublication guards that a limit accepted after the CS deactivated
+// the previous one is not stated as deactivated.
+func TestPublish_FreshLimitBeforePublication(t *testing.T) {
+	c := newExpiredEEBus(t)
 
-			// the previous limit expires and is to be stated as deactivated
-			c.consumptionLimit = ucapi.LoadLimit{Value: 4000, IsActive: true, IsChangeable: true, Duration: time.Minute}
-			require.NoError(t, c.run())
-			expireConsumptionLimit(c)
-			require.NoError(t, c.run())
-			require.True(t, c.unpublished.consumption)
+	lpc, _ := withPublishMocks(t, c) // stating a limit fails the test
+	expectLimitWrite(lpc)
 
-			var (
-				mu     sync.Mutex
-				stated []string // changes of the stated limit in order
-			)
-			record := func(s string) {
-				mu.Lock()
-				defer mu.Unlock()
-				stated = append(stated, s)
-			}
+	c.consumptionWriteApprovalRequired()
+	c.publishLimitStates()
 
-			entered, release := make(chan struct{}), make(chan struct{})
+	assert.True(t, c.consumptionLimit.IsActive)
+}
 
-			lpc, _ := withPublishMocks(t, c)
-			lpc.EXPECT().PendingConsumptionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
-				1: {Value: 5000, IsActive: true, IsChangeable: true},
-			}).Once()
-			lpc.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), true, "").Run(func(model.MsgCounterType, bool, string) {
-				record("approve")
-			}).Once()
-			lpc.EXPECT().SetConsumptionLimit(mock.Anything).RunAndReturn(func(ucapi.LoadLimit) error {
-				if tc.during {
-					close(entered)
-					<-release
-				}
-				record("deactivate")
-				return nil
-			}).Maybe()
+// TestPublish_FreshLimitDuringPublication guards that a limit written while a deactivation is
+// being stated is approved afterwards, so the deactivation does not overwrite it.
+func TestPublish_FreshLimitDuringPublication(t *testing.T) {
+	c := newExpiredEEBus(t)
 
-			if !tc.during {
-				c.consumptionWriteApprovalRequired()
-				c.publishLimitStates()
-			} else {
-				var wg sync.WaitGroup
-				wg.Go(c.publishLimitStates)
-				<-entered
+	var stating atomic.Bool
+	entered, release := make(chan struct{}), make(chan struct{})
 
-				done := make(chan struct{})
-				wg.Go(func() {
-					c.consumptionWriteApprovalRequired()
-					close(done)
-				})
-				select {
-				case <-done:
-				case <-time.After(100 * time.Millisecond):
-				}
+	lpc, _ := withPublishMocks(t, c)
+	lpc.EXPECT().SetConsumptionLimit(mock.Anything).RunAndReturn(func(ucapi.LoadLimit) error {
+		stating.Store(true)
+		close(entered)
+		<-release
+		stating.Store(false)
+		return nil
+	}).Once()
+	expectLimitWrite(lpc).Run(func(model.MsgCounterType, bool, string) {
+		assert.False(t, stating.Load(), "approved while the deactivation is being stated")
+	})
 
-				close(release)
-				wg.Wait()
-			}
+	var wg sync.WaitGroup
+	wg.Go(c.publishLimitStates)
+	<-entered
+	wg.Go(c.consumptionWriteApprovalRequired)
 
-			mu.Lock()
-			defer mu.Unlock()
-			require.NotEmpty(t, stated)
-			assert.Equal(t, "approve", stated[len(stated)-1], "stated: %v", stated)
-			assert.True(t, c.consumptionLimit.IsActive)
-		})
-	}
+	time.Sleep(100 * time.Millisecond) // let the approval run if it is not serialized
+	close(release)
+	wg.Wait()
+
+	assert.True(t, c.consumptionLimit.IsActive)
 }
