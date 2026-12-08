@@ -8,6 +8,7 @@ import (
 
 // Measurement is the device measurements struct
 type Measurement struct {
+	ID            int         `json:"id,omitempty" influxdb:"-"`
 	Name          string      `json:"name,omitempty"`
 	Title         string      `json:"title,omitempty"`
 	Icon          string      `json:"icon,omitempty"`

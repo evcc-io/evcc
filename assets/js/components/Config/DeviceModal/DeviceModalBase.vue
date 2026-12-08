@@ -8,6 +8,7 @@
 		:config-modal-name="name"
 		:prevent-dismiss="dirty"
 		@open="handleOpen"
+		@opened="focusRequestedField"
 		@close="handleClose"
 		@visibilitychange="handleVisibilityChange"
 	>
@@ -201,7 +202,7 @@
 								:currency="currency"
 							/>
 
-							<PropertyCollapsible>
+							<PropertyCollapsible :expanded="focusAdvanced">
 								<template v-if="advancedParams.length || modbus" #advanced>
 									<ModbusAdvanced
 										v-if="modbus"
@@ -476,6 +477,12 @@ export default defineComponent({
 		advancedParams() {
 			return this.templateParams.filter((p) => p.Advanced || p.Deprecated);
 		},
+		focusParam(): string | undefined {
+			return this.name ? getModal(this.name)?.focus : undefined;
+		},
+		focusAdvanced(): boolean {
+			return this.advancedParams.some((p) => p.Name === this.focusParam);
+		},
 		visibleParams() {
 			return this.authRequired ? this.authParams : this.templateParams;
 		},
@@ -674,6 +681,9 @@ export default defineComponent({
 				this.templateName = null;
 				this.succeeded = false;
 			}
+		},
+		template() {
+			this.$nextTick(this.focusRequestedField);
 		},
 		templateName(newValue, oldValue) {
 			// Sync back to parent if using externalTemplate
@@ -1008,6 +1018,11 @@ export default defineComponent({
 			if (this.id === undefined) return;
 			this.$emit("disable", { id: this.id, disable });
 			await closeModal();
+		},
+		// bootstrap moves focus to the modal once it is shown, so this runs again on opened
+		focusRequestedField() {
+			if (!this.focusParam || !this.isModalVisible) return;
+			document.getElementById(`${this.idPrefix}Param${this.focusParam}`)?.focus();
 		},
 		handleOpen() {
 			this.isModalVisible = true;
