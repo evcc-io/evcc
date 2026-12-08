@@ -2,6 +2,7 @@ package eebus
 
 import (
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -157,14 +158,8 @@ func TestRegisterDevice_SerializedWithCleanup(t *testing.T) {
 	const ski = "aabbcc"
 	identity := shipapi.NewServiceIdentity(ski, "", "")
 
-	for _, tc := range []struct {
-		name  string
-		block string // SHIP call held until the other operation had the chance to run
-	}{
-		{"registration during cleanup", "unregister"},
-		{"cleanup during registration", "register"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, slow := range []string{"register", "unregister"} {
+		t.Run("slow "+slow, func(t *testing.T) {
 			old, replacement := &mockDevice{}, &mockDevice{}
 
 			c := &EEBus{
@@ -172,66 +167,43 @@ func TestRegisterDevice_SerializedWithCleanup(t *testing.T) {
 				clients: map[string][]Device{ski: {old}},
 			}
 
-			var (
-				mu    sync.Mutex
-				trust []string // effective SHIP trust changes in order
-			)
-			record := func(s string) {
-				mu.Lock()
-				defer mu.Unlock()
-				trust = append(trust, s)
+			// the slow SHIP call gives the other operation the chance to overtake
+			started := make(chan struct{})
+			pause := func(op string) {
+				if op == slow {
+					close(started)
+					time.Sleep(100 * time.Millisecond)
+				}
 			}
 
-			entered, release := make(chan struct{}), make(chan struct{})
-			hold := func() {
-				close(entered)
-				<-release
-			}
-
+			var trusted atomic.Bool
 			service := eebusmocks.NewServiceInterface(t)
 			service.EXPECT().RegisterRemoteService(identity).Run(func(shipapi.ServiceIdentity) {
-				record("register")
-				if tc.block == "register" {
-					hold()
-				}
+				trusted.Store(true)
+				pause("register")
 			}).Once()
 			service.EXPECT().UnregisterRemoteService(identity).Run(func(shipapi.ServiceIdentity) {
-				if tc.block == "unregister" {
-					hold()
-				}
-				record("unregister")
+				pause("unregister")
+				trusted.Store(false)
 			}).Maybe()
 			c.service = service
 
-			register := func() { require.NoError(t, c.RegisterDevice(ski, "", replacement)) }
+			register := func() { assert.NoError(t, c.RegisterDevice(ski, "", replacement)) }
 			unregister := func() { c.UnregisterDevice(ski, old) }
 
-			first, second := unregister, register
-			if tc.block == "register" {
-				first, second = register, unregister
+			first, second := register, unregister
+			if slow == "unregister" {
+				first, second = unregister, register
 			}
 
 			var wg sync.WaitGroup
 			wg.Go(first)
-			<-entered
-
-			done := make(chan struct{})
-			wg.Go(func() {
-				second()
-				close(done)
-			})
-			select {
-			case <-done:
-			case <-time.After(100 * time.Millisecond):
-			}
-
-			close(release)
+			<-started
+			second()
 			wg.Wait()
 
+			assert.True(t, trusted.Load())
 			assert.Equal(t, []Device{replacement}, c.clients[ski])
-			mu.Lock()
-			defer mu.Unlock()
-			assert.Equal(t, "register", trust[len(trust)-1], "trust changes: %v", trust)
 		})
 	}
 }
