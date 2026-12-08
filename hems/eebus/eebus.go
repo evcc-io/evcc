@@ -38,16 +38,18 @@ type EEBus struct {
 	statusUpdated time.Time
 	started       bool // first run done
 
+	ski string // of the Energy Guard
+
 	failsafeDuration time.Duration
 
 	smartgridConsumptionId    uint
 	consumptionLimit          ucapi.LoadLimit // LPC-041
-	consumptionLimitActivated *time.Time      // nil until first connected, then always set
+	consumptionLimitActivated *time.Time      // nil until first run or connect, then always set
 	failsafeConsumptionLimit  float64
 
 	smartgridProductionId    uint
 	productionLimit          ucapi.LoadLimit // feed-in limit (NOT production despite its name)
-	productionLimitActivated *time.Time      // nil until first connected, then always set
+	productionLimitActivated *time.Time      // nil until first run or connect, then always set
 	failsafeProductionLimit  *float64        // feed-in limit (NOT production despite its name)
 	productionNominalMax     float64
 
@@ -143,6 +145,7 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 		Connector:   eebus.NewConnector(),
 		heartbeat:   util.NewValue[struct{}](2 * time.Minute), // LPC-031
 		interval:    interval,
+		ski:         ski,
 
 		failsafeDuration:         limits.FailsafeDurationMinimum,
 		failsafeConsumptionLimit: limits.FailsafeConsumptionActivePowerLimit,
@@ -154,19 +157,9 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 		return nil, err
 	}
 
-	if err := c.Wait(ctx); err != nil {
-		if !c.startWithoutEnergyGuard(ctx, err) {
-			inst.ReleaseDevice(ski, c)
-			return nil, err
-		}
-
-		// failing here would stop the site, init applies the failsafe limits until the Energy Guard connects
-		c.log.WARN.Println("energy guard not connected- starting with failsafe limits")
-	}
-
-	// controllable system
-	eebus.LogEntities(c.log.DEBUG, "CS LPC", c.cs.CsLPCInterface)
-	eebus.LogEntities(c.log.DEBUG, "CS LPP", c.cs.CsLPPInterface)
+	// no wait for the Energy Guard: "init" applies the failsafe limits ([LPC-901/1]).
+	// The context ends after a device test, releasing keeps the ski trusted.
+	context.AfterFunc(ctx, func() { inst.ReleaseDevice(ski, c) })
 
 	// set initial values
 	if limits.ContractualConsumptionNominalMax > 0 {
@@ -178,6 +171,8 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 		if err := c.cs.CsLPCInterface.SetFailsafeConsumptionActivePowerLimit(c.failsafeConsumptionLimit, true); err != nil {
 			c.log.ERROR.Println("CS LPC SetFailsafeConsumptionActivePowerLimit:", err)
 		}
+	} else {
+		c.log.WARN.Println("no failsafe consumption limit configured- failsafe mode does not limit consumption")
 	}
 
 	if err := c.cs.CsLPPInterface.SetProductionNominalMax(limits.ProductionNominalMax); err != nil {
@@ -201,26 +196,23 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 	return c, nil
 }
 
-// startWithoutEnergyGuard reports whether the HEMS can start in "init" after the Energy Guard
-// did not connect in time, which requires a failsafe consumption limit and a running context
-func (c *EEBus) startWithoutEnergyGuard(ctx context.Context, err error) bool {
-	return errors.Is(err, api.ErrTimeout) && ctx.Err() == nil && c.failsafeConsumptionLimit > 0
-}
-
 func (c *EEBus) SetUpdated(f func()) {
 	c.mux.Lock()
 	defer c.mux.Unlock()
 	c.publishFunc = f
 }
 
-// Connect overrides the embedded Connector: on first connect, limit state
-// becomes valid (nil -> known). A later disconnect/reconnect is a no-op here.
+// Connect overrides the embedded Connector: on connect it logs the remote entities, on first
+// connect limit state becomes valid (nil -> known). A disconnect is a no-op here.
 func (c *EEBus) Connect(connected bool) {
 	c.Connector.Connect(connected)
 
 	if !connected {
 		return
 	}
+
+	eebus.LogEntities(c.log.DEBUG, "CS LPC", c.cs.CsLPCInterface)
+	eebus.LogEntities(c.log.DEBUG, "CS LPP", c.cs.CsLPPInterface)
 
 	c.mux.Lock()
 	defer c.mux.Unlock()
@@ -303,7 +295,8 @@ func (c *EEBus) run() error {
 			c.log.DEBUG.Println("limit received- leaving failsafe mode")
 		// LPC-906: without one within 120s of entering "init", the CS may go unlimited
 		case c.status == StatusInit && time.Since(c.statusUpdated) >= failsafeReleaseTimeout:
-			c.log.WARN.Println("no limit from energy guard- releasing failsafe limits")
+			// a wrong ski does not fail the start, so name it
+			c.log.WARN.Printf("no limit from energy guard %s- releasing failsafe limits", c.ski)
 		// LPC-921: in "failsafe state" the 120s start once the heartbeat is back. Without
 		// heartbeat the failsafe limit is kept as the protective default.
 		case heartbeatErr == nil && time.Since(c.heartbeatReturned) >= failsafeReleaseTimeout:
@@ -495,7 +488,7 @@ func (c *EEBus) CurtailedPercent() *int {
 	c.mux.RLock()
 	defer c.mux.RUnlock()
 
-	// no statement until first connected
+	// no statement until first run or connect
 	if c.productionLimitActivated == nil {
 		return nil
 	}
@@ -514,7 +507,7 @@ func (c *EEBus) CurtailedPercent() *int {
 	return &percent
 }
 
-// MaxConsumptionPower implements api.HEMS: nil until first connected,
+// MaxConsumptionPower implements api.HEMS: nil until first run or connect,
 // else failsafe limit in failsafe, else the active EG-supplied LPC limit, else 0.
 func (c *EEBus) MaxConsumptionPower() *float64 {
 	c.mux.RLock()
@@ -528,7 +521,7 @@ func (c *EEBus) MaxConsumptionPower() *float64 {
 	return new(c.effectiveConsumptionLimit())
 }
 
-// MaxProductionPower implements api.HEMS: nil until first connected,
+// MaxProductionPower implements api.HEMS: nil until first run or connect,
 // else failsafe limit in failsafe, else the active EG-supplied LPP limit, else 0.
 func (c *EEBus) MaxProductionPower() *float64 {
 	c.mux.RLock()
