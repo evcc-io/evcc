@@ -189,7 +189,7 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 			continue
 		}
 
-		c.publish.Lock()
+		c.publishMu.Lock()
 		c.mux.Lock()
 		accept := c.acceptsLimitWrite()
 		if accept {
@@ -199,14 +199,14 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 		c.mux.Unlock()
 
 		if !accept {
-			c.publish.Unlock()
+			c.publishMu.Unlock()
 			c.log.DEBUG.Println("CS LPC: denying limit without preceding heartbeat:", msg)
 			c.cs.CsLPCInterface.ApproveOrDenyConsumptionLimit(msg, false, "no preceding heartbeat")
 			continue
 		}
 
 		c.cs.CsLPCInterface.ApproveOrDenyConsumptionLimit(msg, true, "")
-		c.publish.Unlock()
+		c.publishMu.Unlock()
 	}
 }
 
@@ -218,7 +218,7 @@ func (c *EEBus) productionWriteApprovalRequired() {
 			continue
 		}
 
-		c.publish.Lock()
+		c.publishMu.Lock()
 		c.mux.Lock()
 		accept := c.acceptsLimitWrite()
 		if accept {
@@ -228,14 +228,14 @@ func (c *EEBus) productionWriteApprovalRequired() {
 		c.mux.Unlock()
 
 		if !accept {
-			c.publish.Unlock()
+			c.publishMu.Unlock()
 			c.log.DEBUG.Println("CS LPP: denying limit without preceding heartbeat:", msg)
 			c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, false, "no preceding heartbeat")
 			continue
 		}
 
 		c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, true, "")
-		c.publish.Unlock()
+		c.publishMu.Unlock()
 	}
 }
 
