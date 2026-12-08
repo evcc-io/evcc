@@ -396,6 +396,9 @@ components:
       description: Measurement data of a single home battery meter.
       type: object
       properties:
+        id:
+          description: Config id of the meter. Unset for meters defined in evcc.yaml.
+          type: number
         name:
           description: Unique device name of the meter.
           type: string
@@ -1334,6 +1337,9 @@ components:
       description: Measurement data of a single meter.
       type: object
       properties:
+        id:
+          description: Config id of the meter. Unset for meters defined in evcc.yaml.
+          type: number
         name:
           description: Unique device name of the meter.
           type: string

@@ -16,11 +16,18 @@
 			<LabelAndValue
 				class="text-center"
 				:label="$t('battery.card.energy')"
-				:value="hasCapacity ? energyKWh : '–'"
-				:valueFmt="hasCapacity ? energyFmt : undefined"
-				:extraValue="hasCapacity ? energySub : undefined"
+				:value="energyKWh"
+				:valueFmt="energyFmt"
+				:extraValue="energySub"
 				align="center"
-			/>
+			>
+				<template v-if="!hasCapacity" #default>
+					<div class="text-warning">{{ $t("battery.card.capacityMissing") }}</div>
+					<router-link v-if="configRoute" :to="configRoute" class="small">
+						{{ $t("battery.card.configure") }}
+					</router-link>
+				</template>
+			</LabelAndValue>
 
 			<LabelAndValue
 				class="text-end"
@@ -42,6 +49,8 @@
 
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
+import type { RouteLocationRaw } from "vue-router";
+import { buildQuery } from "@/configModal";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
 import Card from "../Helper/Card.vue";
 import LabelAndValue from "../Helper/LabelAndValue.vue";
@@ -56,6 +65,7 @@ export default defineComponent({
 	inheritAttrs: false,
 	props: {
 		title: { type: String, default: "" },
+		id: Number,
 		soc: { type: Number, default: 0 },
 		power: { type: Number, default: 0 }, // W, + discharging / - charging
 		capacity: { type: Number, default: 0 }, // kWh, 0 = unspecified
@@ -68,6 +78,13 @@ export default defineComponent({
 	computed: {
 		hasCapacity(): boolean {
 			return this.capacity > 0;
+		},
+		configRoute(): RouteLocationRaw | null {
+			if (!this.id) {
+				return null;
+			}
+			const entry = { name: "meter", type: "battery", id: this.id, focus: "capacity" };
+			return { path: "/config", query: buildQuery([entry]), hash: "#pv-battery" };
 		},
 		energyKWh(): number {
 			return (this.soc / 100) * this.capacity;

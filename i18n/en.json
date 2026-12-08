@@ -33,7 +33,9 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Capacity missing.",
       "charging": "charging",
+      "configure": "Configure now",
       "discharging": "discharging",
       "energy": "Energy",
       "gridCharge": "grid charging",
