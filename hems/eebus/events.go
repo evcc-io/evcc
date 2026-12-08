@@ -339,7 +339,6 @@ func (c *EEBus) updateHeartbeat() {
 	defer c.mux.Unlock()
 
 	c.heartbeat.Set(struct{}{})
-	c.heartbeatAt = time.Now()
 
 	if c.heartbeatSince.IsZero() {
 		c.heartbeatSince = time.Now()

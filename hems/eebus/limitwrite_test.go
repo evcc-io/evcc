@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/benbjohnson/clock"
 	ucapi "github.com/enbility/eebus-go/usecases/api"
 	"github.com/enbility/eebus-go/usecases/mocks"
 	"github.com/enbility/spine-go/model"
@@ -18,6 +19,14 @@ const (
 	testPendingConsumption = 5000.0
 	testPendingProduction  = 1500.0
 )
+
+// ageHeartbeat receives a heartbeat that is age old
+func ageHeartbeat(c *EEBus, age time.Duration) {
+	clk := clock.NewMock()
+	c.heartbeat.WithClock(clk)
+	c.updateHeartbeat()
+	clk.Add(age)
+}
 
 // writeLimits sends one pending LPC and LPP limit write each and expects them approved or denied
 func writeLimits(t *testing.T, c *EEBus, approve bool) {
@@ -117,8 +126,7 @@ func TestLimitWrite_HeartbeatAge(t *testing.T) {
 			c := newStartingEEBus(t)
 			require.NoError(t, c.run())
 
-			c.updateHeartbeat()
-			c.heartbeatAt = time.Now().Add(-tc.age)
+			ageHeartbeat(c, tc.age)
 
 			writeLimits(t, c, tc.approve)
 
@@ -197,7 +205,7 @@ func TestLimitWrite_FailsafeBeforeHeartbeat(t *testing.T) {
 // controlled, a limit is accepted even if the heartbeat is briefly missing.
 func TestLimitWrite_ControlledWithoutRecentHeartbeat(t *testing.T) {
 	c := newTestEEBus(t)
-	c.heartbeatAt = time.Now().Add(-90 * time.Second)
+	ageHeartbeat(c, 90*time.Second)
 
 	writeLimits(t, c, true)
 	assert.Equal(t, testPendingConsumption, c.consumptionLimit.Value)
@@ -226,8 +234,7 @@ func TestLimitWrite_Autonomous(t *testing.T) {
 
 	t.Run("heartbeat older than 60s", func(t *testing.T) {
 		c := autonomous(t)
-		c.updateHeartbeat()
-		c.heartbeatAt = time.Now().Add(-limitWriteWindow - time.Second)
+		ageHeartbeat(c, limitWriteWindow+time.Second)
 
 		writeLimits(t, c, false)
 		assertRejectedNotApplied(t, c, StatusAutonomous)

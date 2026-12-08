@@ -52,7 +52,6 @@ type EEBus struct {
 	productionNominalMax     float64
 
 	heartbeat         *util.Value[struct{}]
-	heartbeatAt       time.Time // last heartbeat of the Energy Guard
 	heartbeatReturned time.Time // heartbeat resumed while in failsafe
 	heartbeatSince    time.Time // first heartbeat since it was last missing
 	limitReceived     time.Time // last limit written by the Energy Guard
@@ -423,7 +422,7 @@ func (c *EEBus) controlled() bool {
 // acceptsLimitWrite reports whether a limit write is evaluated: while controlled, else only within
 // limitWriteWindow after a heartbeat (LPC/LPP 2.2). Caller holds the mutex.
 func (c *EEBus) acceptsLimitWrite() bool {
-	return c.controlled() || !c.heartbeatSince.IsZero() && time.Since(c.heartbeatAt) <= limitWriteWindow
+	return c.controlled() || !c.heartbeatSince.IsZero() && c.heartbeat.Age() <= limitWriteWindow
 }
 
 func (c *EEBus) setStatus(status status) {
