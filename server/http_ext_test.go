@@ -21,33 +21,6 @@ func upstreamPort(t *testing.T, rawURL string) string {
 	return u.Port()
 }
 
-func TestScopeSetCookies(t *testing.T) {
-	for _, tc := range []struct {
-		in, out string
-	}{
-		{"session=1; Path=/; HttpOnly", "session=1; HttpOnly; Path=/ext/"},
-		{"assets=2; Path=/static", "assets=2; Path=/ext/static"},
-		{"lang=de", "lang=de"},
-		{"scoped=3; Path=/ext", "scoped=3; Path=/ext"},
-		{"scoped=4; path=/ext/", "scoped=4; Path=/ext/"},
-		{"extra=8; Path=/extra", "extra=8; Path=/ext/extra"},
-		{"last=5; Path=/a; Path=/b", "last=5; Path=/ext/b"},
-		{"relative=6; Path=foo", "relative=6"},
-		{"wide=7; Domain=example.com; Path=/", "wide=7; Path=/ext/"},
-		{`prefs={"a":1}; Path=/; Priority=High`, `prefs={"a":1}; Priority=High; Path=/ext/`},
-		{"auth=forged; Path=/", ""},
-		{" auth =forged", ""},
-		{"=auth=forged", ""},
-		{"auth", ""},
-	} {
-		t.Run(tc.in, func(t *testing.T) {
-			h := http.Header{"Set-Cookie": {tc.in}}
-			scopeSetCookies(h)
-			assert.Equal(t, tc.out, h.Get("Set-Cookie"))
-		})
-	}
-}
-
 func TestScopeLocation(t *testing.T) {
 	// target, browser's host, forwarded host
 	hosts := []string{"127.0.0.1:8090", "evcc.local:7070", "home.example.com"}
@@ -89,15 +62,8 @@ func TestExtProxy(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reqs <- r.Clone(r.Context())
 
-		w.Header().Add("Set-Cookie", "auth=forged; Path=/")
 		w.Header().Add("Set-Cookie", "session=1; Path=/; HttpOnly")
-		w.Header().Set("Clear-Site-Data", `"cookies"`)
 		w.Header().Set("Service-Worker-Allowed", "/")
-		w.Header().Set("Access-Control-Allow-Origin", "https://evil.example")
-		w.Header().Set("Access-Control-Allow-Credentials", "true")
-		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
-		w.Header().Set("Alt-Svc", `h3=":443"`)
-		w.Header().Set("WWW-Authenticate", `Basic realm="service"`)
 		w.Header().Set("Location", "http://"+r.Host+"/docs/")
 		_, _ = w.Write([]byte("ext"))
 	}))
@@ -135,17 +101,12 @@ func TestExtProxy(t *testing.T) {
 		assert.Equal(t, "/ext", got.Header.Get("X-Forwarded-Prefix"))
 		assert.Equal(t, "127.0.0.1", got.Header.Get("X-Forwarded-For"))
 		assert.Empty(t, got.Header.Get("Authorization"))
-		assert.Equal(t, []string{"lang=de"}, got.Header.Values("Cookie"))
+		// trusted service, the session cookie passes on purpose
+		assert.Equal(t, []string{"auth=jwt; lang=de"}, got.Header.Values("Cookie"))
 
-		assert.Equal(t, []string{"session=1; HttpOnly; Path=/ext/"}, resp.Header.Values("Set-Cookie"))
+		assert.Equal(t, []string{"session=1; Path=/; HttpOnly"}, resp.Header.Values("Set-Cookie"))
+		assert.Equal(t, "/", resp.Header.Get("Service-Worker-Allowed"))
 		assert.Equal(t, "/ext/docs/", resp.Header.Get("Location"))
-		assert.Empty(t, resp.Header.Get("Clear-Site-Data"))
-		assert.Empty(t, resp.Header.Get("Service-Worker-Allowed"))
-		assert.Empty(t, resp.Header.Get("Access-Control-Allow-Origin"))
-		assert.Empty(t, resp.Header.Get("Access-Control-Allow-Credentials"))
-		assert.Empty(t, resp.Header.Get("Strict-Transport-Security"))
-		assert.Empty(t, resp.Header.Get("Alt-Svc"))
-		assert.Empty(t, resp.Header.Get("WWW-Authenticate"))
 	})
 
 	t.Run("outer proxy", func(t *testing.T) {

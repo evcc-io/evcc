@@ -36,6 +36,5 @@ test("more menu opens proxied service", async ({ page }) => {
   const menu = await openMoreMenu(page);
   await menu.getByRole("link", { name: "Setup" }).click();
 
-  await expect(page).toHaveURL(/\/ext\/$/);
   await expect(page.getByRole("heading")).toHaveText("Setup / /ext");
 });

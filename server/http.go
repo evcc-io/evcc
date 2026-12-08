@@ -185,7 +185,7 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 		}
 
 		target := &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(port))}
-		log.WARN.Printf("❗ proxying %s/ to %s, its pages can use the API with the logged-in user's session", extPrefix, target)
+		log.WARN.Printf("❗ proxying %s/ to %s, the service receives the logged-in user's session", extPrefix, target)
 
 		// on the main router, the static middlewares would break streaming and websockets
 		router.PathPrefix(extPrefix + "/").Handler(extHandler(target, log))

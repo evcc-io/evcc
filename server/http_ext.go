@@ -4,7 +4,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
-	"net/textproto"
 	"net/url"
 	"path"
 	"slices"
@@ -17,8 +16,8 @@ import (
 // extPrefix is the fixed path the custom extension service is served under
 const extPrefix = "/ext"
 
-// extHandler proxies the prefix to the target. The service shares evcc's origin, so it must
-// never receive evcc credentials or change evcc's session cookie.
+// extHandler proxies the prefix to the target. The service is trusted code on 127.0.0.1 that
+// shares evcc's origin, its cookies and headers pass unchanged except for redirects.
 func extHandler(target *url.URL, log *util.Logger) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
@@ -36,25 +35,11 @@ func extHandler(target *url.URL, log *util.Logger) http.Handler {
 			}
 			r.Out.Header.Set("X-Forwarded-Prefix", extPrefix)
 
-			// remote access basic auth or API key
+			// via remote access it carries the per-device basic auth credentials
 			r.Out.Header.Del("Authorization")
-			removeCookie(r.Out.Header, authCookieName)
 		},
 		ModifyResponse: func(res *http.Response) error {
-			scopeSetCookies(res.Header)
 			scopeLocation(res.Header, target.Host, res.Request.Host, res.Request.Header.Get("X-Forwarded-Host"))
-
-			// would reach beyond the prefix: clear evcc's cookies and storage, let a service worker control
-			// the UI, act on the whole host, prompt for credentials or open the evcc origin to other sites
-			for _, key := range []string{"Clear-Site-Data", "Service-Worker-Allowed", "Strict-Transport-Security", "Alt-Svc", "WWW-Authenticate"} {
-				res.Header.Del(key)
-			}
-			for key := range res.Header {
-				if strings.HasPrefix(key, "Access-Control-") {
-					res.Header.Del(key)
-				}
-			}
-
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -134,66 +119,4 @@ func scopeLocation(h http.Header, hosts ...string) {
 	}
 
 	h.Set("Location", loc.String())
-}
-
-// removeCookie removes a single cookie from the request's Cookie headers
-func removeCookie(h http.Header, name string) {
-	values := h.Values("Cookie")
-	h.Del("Cookie")
-
-	for _, line := range values {
-		var keep []string
-		for part := range strings.SplitSeq(line, ";") {
-			part = strings.TrimSpace(part)
-			if n, _, _ := strings.Cut(part, "="); part != "" && n != name {
-				keep = append(keep, part)
-			}
-		}
-
-		if len(keep) > 0 {
-			h.Add("Cookie", strings.Join(keep, "; "))
-		}
-	}
-}
-
-// scopeSetCookies drops cookies that could replace evcc's session cookie and keeps all others
-// host-only and below the prefix. Lines are edited as text, browsers accept more than Go's parser.
-func scopeSetCookies(h http.Header) {
-	values := h.Values("Set-Cookie")
-	h.Del("Set-Cookie")
-
-	for _, line := range values {
-		pair, attrs, _ := strings.Cut(line, ";")
-
-		// browsers send nameless cookies as their bare value, which could read as auth=...
-		name, _, ok := strings.Cut(pair, "=")
-		if name = textproto.TrimString(name); !ok || name == "" || name == authCookieName {
-			continue
-		}
-
-		res := []string{pair}
-		var cookiePath string
-		for attr := range strings.SplitSeq(attrs, ";") {
-			key, val, _ := strings.Cut(attr, "=")
-			switch key = textproto.TrimString(key); {
-			case strings.EqualFold(key, "path"):
-				// the last one wins
-				cookiePath = textproto.TrimString(val)
-			case strings.EqualFold(key, "domain"):
-				// host-only, like evcc's own cookie
-			case textproto.TrimString(attr) != "":
-				res = append(res, attr)
-			}
-		}
-
-		// without a valid path, browsers use the request's directory, which is below the prefix
-		if strings.HasPrefix(cookiePath, "/") {
-			if cookiePath != extPrefix && !strings.HasPrefix(cookiePath, extPrefix+"/") {
-				cookiePath = extPrefix + cookiePath
-			}
-			res = append(res, " Path="+cookiePath)
-		}
-
-		h.Add("Set-Cookie", strings.Join(res, ";"))
-	}
 }
