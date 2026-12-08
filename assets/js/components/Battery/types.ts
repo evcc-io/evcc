@@ -17,7 +17,7 @@ export interface BatterySeries {
 }
 
 export interface BatteryStatusCardModel {
-  id: string;
+  id?: number;
   title: string;
   soc: number;
   power: number;

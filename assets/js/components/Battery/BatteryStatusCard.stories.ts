@@ -48,7 +48,7 @@ export const Empty = Narrow.bind({});
 Empty.args = { ...base, title: "Battery", capacity: 13.4, soc: 4, power: -600 };
 
 export const NoCapacity = Narrow.bind({});
-NoCapacity.args = { ...base, title: "Battery", capacity: 0, soc: 55, power: 300 };
+NoCapacity.args = { ...base, title: "Battery", id: 1, capacity: 0, soc: 55, power: 300 };
 
 // optimizer states, stacked below the values (as on the combined card)
 export const OptimizerNormal = Narrow.bind({});

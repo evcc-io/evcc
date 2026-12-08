@@ -33,7 +33,9 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Kapazität fehlt.",
       "charging": "lädt",
+      "configure": "Jetzt einrichten",
       "discharging": "entlädt",
       "energy": "Energie",
       "gridCharge": "Netzladen",
