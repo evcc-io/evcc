@@ -42,11 +42,12 @@ func TestSyncCharger(t *testing.T) {
 			clock:   clock.New(),
 			charger: charger,
 			status:  tc.status,
-			enabled: tc.expected,
 		}
+		currentController(lp).enabled = tc.expected
 
-		require.NoError(t, lp.syncCharger())
-		assert.Equal(t, tc.corrected, lp.enabled)
+		_, err := currentController(lp).syncCharger()
+		require.NoError(t, err)
+		assert.Equal(t, tc.corrected, currentController(lp).enabled)
 	}
 }
 
@@ -63,8 +64,9 @@ func TestSyncChargerContinuousDisabledButCharging(t *testing.T) {
 		status:  api.StatusC,
 	}
 
-	require.NoError(t, lp.syncCharger())
-	assert.False(t, lp.enabled)
+	_, err := currentController(lp).syncCharger()
+	require.NoError(t, err)
+	assert.False(t, currentController(lp).enabled)
 }
 
 func TestSyncChargerDuringPhaseSwitch(t *testing.T) {
@@ -76,21 +78,22 @@ func TestSyncChargerDuringPhaseSwitch(t *testing.T) {
 
 	clock := clock.NewMock()
 	lp := &Loadpoint{
-		log:            util.NewLogger("foo"),
-		clock:          clock,
-		charger:        charger,
-		status:         api.StatusC,
-		enabled:        true,
-		phasesSwitched: clock.Now(),
+		log:     util.NewLogger("foo"),
+		clock:   clock,
+		charger: charger,
+		status:  api.StatusC,
 	}
+	currentController(lp).enabled = true
+	currentController(lp).phasesSwitched = clock.Now()
 
 	changes, err := lp.getStatusChanges()
 	require.NoError(t, err)
 	require.Empty(t, changes)
 	require.Equal(t, api.StatusC, lp.GetStatus())
 
-	require.NoError(t, lp.syncCharger())
-	assert.True(t, lp.enabled)
+	_, err = currentController(lp).syncCharger()
+	require.NoError(t, err)
+	assert.True(t, currentController(lp).enabled)
 }
 
 func TestSyncChargerCurrentsByGetter(t *testing.T) {
@@ -121,18 +124,19 @@ func TestSyncChargerCurrentsByGetter(t *testing.T) {
 		cg.EXPECT().GetMaxCurrent().Return(tc.actualCurrent, nil).MaxTimes(1)
 
 		lp := &Loadpoint{
-			log:            util.NewLogger("foo"),
-			bus:            evbus.New(),
-			clock:          clock.New(),
-			charger:        charger,
-			status:         api.StatusC,
-			enabled:        true,
-			phases:         3,
-			offeredCurrent: tc.lpCurrent,
+			log:     util.NewLogger("foo"),
+			bus:     evbus.New(),
+			clock:   clock.New(),
+			charger: charger,
+			status:  api.StatusC,
 		}
+		currentController(lp).enabled = true
+		currentController(lp).phases = 3
+		currentController(lp).offeredCurrent = tc.lpCurrent
 
-		require.NoError(t, lp.syncCharger())
-		assert.Equal(t, tc.outCurrent, lp.offeredCurrent)
+		_, err := currentController(lp).syncCharger()
+		require.NoError(t, err)
+		assert.Equal(t, tc.outCurrent, currentController(lp).offeredCurrent)
 	}
 }
 
@@ -157,19 +161,20 @@ func TestSyncChargerCurrentsByMeasurement(t *testing.T) {
 		charger.EXPECT().Enabled().Return(true, nil)
 
 		lp := &Loadpoint{
-			log:            util.NewLogger("foo"),
-			bus:            evbus.New(),
-			clock:          clock.New(),
-			charger:        charger,
-			status:         api.StatusC,
-			enabled:        true,
-			phases:         3,
-			offeredCurrent: tc.lpCurrent,
-			chargeCurrents: []float64{tc.actualCurrent, 0, 0},
+			log:     util.NewLogger("foo"),
+			bus:     evbus.New(),
+			clock:   clock.New(),
+			charger: charger,
+			status:  api.StatusC,
 		}
+		currentController(lp).chargeCurrents = []float64{tc.actualCurrent, 0, 0}
+		currentController(lp).enabled = true
+		currentController(lp).phases = 3
+		currentController(lp).offeredCurrent = tc.lpCurrent
 
-		require.NoError(t, lp.syncCharger())
-		assert.Equal(t, tc.outCurrent, lp.offeredCurrent)
+		_, err := currentController(lp).syncCharger()
+		require.NoError(t, err)
+		assert.Equal(t, tc.outCurrent, currentController(lp).offeredCurrent)
 	}
 }
 
@@ -208,18 +213,19 @@ func TestSyncChargerPhasesByGetter(t *testing.T) {
 		pg.EXPECT().GetPhases().Return(tc.actualPhases, nil).MaxTimes(1)
 
 		lp := &Loadpoint{
-			log:            util.NewLogger("foo"),
-			bus:            evbus.New(),
-			clock:          clock.New(),
-			charger:        charger,
-			status:         api.StatusC,
-			enabled:        true,
-			phases:         tc.lpPhases,
-			measuredPhases: tc.actualPhases,
+			log:     util.NewLogger("foo"),
+			bus:     evbus.New(),
+			clock:   clock.New(),
+			charger: charger,
+			status:  api.StatusC,
 		}
+		currentController(lp).measuredPhases = tc.actualPhases
+		currentController(lp).enabled = true
+		currentController(lp).phases = tc.lpPhases
 
-		require.NoError(t, lp.syncCharger())
-		assert.Equal(t, tc.outPhases, lp.phases)
+		_, err := currentController(lp).syncCharger()
+		require.NoError(t, err)
+		assert.Equal(t, tc.outPhases, currentController(lp).phases)
 	}
 }
 
@@ -244,28 +250,28 @@ func TestSyncChargerPhasesDisabled(t *testing.T) {
 	pg.EXPECT().GetPhases().Return(1, nil)
 
 	lp := &Loadpoint{
-		log:            util.NewLogger("foo"),
-		bus:            evbus.New(),
-		clock:          clock.New(),
-		charger:        charger,
-		status:         api.StatusB,
-		phases:         3,
-		measuredPhases: 3,
+		log:     util.NewLogger("foo"),
+		bus:     evbus.New(),
+		clock:   clock.New(),
+		charger: charger,
+		status:  api.StatusB,
 	}
+	currentController(lp).phases = 3
+	currentController(lp).measuredPhases = 3
 
-	require.NoError(t, lp.syncCharger())
-	assert.Equal(t, 1, lp.phases)
+	require.NoError(t, syncCharger(lp))
+	assert.Equal(t, 1, currentController(lp).phases)
 
 	// measured currents are stale while disabled
-	lp.measuredPhases = 3
+	currentController(lp).measuredPhases = 3
 	ch.EXPECT().Enabled().Return(false, nil)
 	lp.charger = struct {
 		api.Charger
 		api.PhaseSwitcher
 	}{ch, ps}
 
-	require.NoError(t, lp.syncCharger())
-	assert.Equal(t, 1, lp.phases)
+	require.NoError(t, syncCharger(lp))
+	assert.Equal(t, 1, currentController(lp).phases)
 }
 
 // fixed phases are not adopted while disabled, scalePhasesRequired would switch them back,
@@ -286,24 +292,24 @@ func TestSyncChargerPhasesDisabledGates(t *testing.T) {
 	}
 
 	lp := &Loadpoint{
-		log:              util.NewLogger("foo"),
-		bus:              evbus.New(),
-		clock:            clock.New(),
-		charger:          charger,
-		status:           api.StatusB,
-		phases:           3,
-		phasesConfigured: 3,
+		log:     util.NewLogger("foo"),
+		bus:     evbus.New(),
+		clock:   clock.New(),
+		charger: charger,
+		status:  api.StatusB,
 	}
+	currentController(lp).phases = 3
+	currentController(lp).phasesConfigured = 3
 
 	ch.EXPECT().Enabled().Return(false, nil)
-	require.NoError(t, lp.syncCharger())
-	assert.Equal(t, 3, lp.phases)
+	require.NoError(t, syncCharger(lp))
+	assert.Equal(t, 3, currentController(lp).phases)
 
-	lp.phasesConfigured = 0
+	currentController(lp).phasesConfigured = 0
 	ch.EXPECT().Enabled().Return(false, nil)
 	pg.EXPECT().GetPhases().Return(0, errors.New("timeout"))
-	require.NoError(t, lp.syncCharger())
-	assert.Equal(t, 3, lp.phases)
+	require.NoError(t, syncCharger(lp))
+	assert.Equal(t, 3, currentController(lp).phases)
 }
 
 func TestSyncChargerPhasesByMeasurement(t *testing.T) {
@@ -340,17 +346,18 @@ func TestSyncChargerPhasesByMeasurement(t *testing.T) {
 		ch.EXPECT().Enabled().Return(true, nil)
 
 		lp := &Loadpoint{
-			log:            util.NewLogger("foo"),
-			bus:            evbus.New(),
-			clock:          clock.New(),
-			charger:        charger,
-			status:         api.StatusC,
-			enabled:        true,
-			phases:         tc.lpPhases,
-			measuredPhases: tc.actualPhases,
+			log:     util.NewLogger("foo"),
+			bus:     evbus.New(),
+			clock:   clock.New(),
+			charger: charger,
+			status:  api.StatusC,
 		}
+		currentController(lp).measuredPhases = tc.actualPhases
+		currentController(lp).enabled = true
+		currentController(lp).phases = tc.lpPhases
 
-		require.NoError(t, lp.syncCharger())
-		assert.Equal(t, tc.outPhases, lp.phases)
+		_, err := currentController(lp).syncCharger()
+		require.NoError(t, err)
+		assert.Equal(t, tc.outPhases, currentController(lp).phases)
 	}
 }

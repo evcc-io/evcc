@@ -17,21 +17,23 @@ import (
 // meterlessLoadpoint returns a loadpoint with a wrapped charge meter, i.e. without
 // measured currents
 func meterlessLoadpoint(chg api.Charger, c api.Circuit, status api.ChargeStatus, offered float64) *Loadpoint {
-	return &Loadpoint{
-		log:            util.NewLogger("lp"),
-		bus:            evbus.New(),
-		clock:          clock.New(),
-		charger:        chg,
-		chargeMeter:    newChargeMeter(new(wrapper.ChargeMeter)),
-		circuit:        c,
-		wakeUpTimer:    NewTimer(),
-		status:         status,
-		offeredCurrent: offered,
-		enabled:        true,
-		minCurrent:     6,
-		maxCurrent:     16,
-		phases:         1,
+	lp := &Loadpoint{
+		log:         util.NewLogger("lp"),
+		bus:         evbus.New(),
+		clock:       clock.New(),
+		charger:     chg,
+		chargeMeter: newChargeMeter(new(wrapper.ChargeMeter)),
+		circuit:     c,
+		wakeUpTimer: NewTimer(),
+		status:      status,
 	}
+	cc := currentController(lp)
+	cc.offeredCurrent = offered
+	cc.enabled = true
+	cc.minCurrent = 6
+	cc.maxCurrent = 16
+	cc.phases = 1
+	return lp
 }
 
 // siteCycle samples the loadpoints and updates the circuit, in the order site.update does
@@ -63,8 +65,8 @@ func TestSetLimitDeadlockPrevention(t *testing.T) {
 
 	chg.EXPECT().MaxCurrent(int64(16)).Return(nil)
 
-	require.NoError(t, lp.setLimit(16))
-	assert.Equal(t, 16.0, lp.offeredCurrent)
+	require.NoError(t, currentController(lp).setLimit(16))
+	assert.Equal(t, 16.0, currentController(lp).offeredCurrent)
 }
 
 // an increase is capped at the remaining circuit headroom
@@ -81,8 +83,8 @@ func TestSetLimitWithMeterlessCircuitAndMeterlessCharger(t *testing.T) {
 
 	chg.EXPECT().MaxCurrent(int64(12)).Return(nil)
 
-	require.NoError(t, lp.setLimit(16))
-	assert.Equal(t, 12.0, lp.offeredCurrent)
+	require.NoError(t, currentController(lp).setLimit(16))
+	assert.Equal(t, 12.0, currentController(lp).offeredCurrent)
 }
 
 // an offered but not yet drawn current stays reserved, the charger may start any time
@@ -100,9 +102,9 @@ func TestSetLimitMeterlessReservesOffer(t *testing.T) {
 
 	chg2.EXPECT().Enable(false).Return(nil)
 
-	require.NoError(t, lp2.setLimit(16))
-	assert.False(t, lp2.enabled)
-	assert.Equal(t, 0.0, lp2.offeredCurrent)
+	require.NoError(t, currentController(lp2).setLimit(16))
+	assert.False(t, currentController(lp2).enabled)
+	assert.Equal(t, 0.0, currentController(lp2).offeredCurrent)
 }
 
 // once both loadpoints charge the circuit limit applies again
@@ -121,8 +123,8 @@ func TestSetLimitMeterlessBothCharging(t *testing.T) {
 
 	chg2.EXPECT().Enable(false).Return(nil)
 
-	require.NoError(t, lp2.setLimit(16))
-	assert.Equal(t, 0.0, lp2.offeredCurrent)
+	require.NoError(t, currentController(lp2).setLimit(16))
+	assert.Equal(t, 0.0, currentController(lp2).offeredCurrent)
 }
 
 // A charging loadpoint measuring below its offer on a full circuit keeps its min current
@@ -150,27 +152,27 @@ func TestSetLimitCircuitKeepsMinCurrent(t *testing.T) {
 			}).AnyTimes()
 
 			lp := &Loadpoint{
-				log:            util.NewLogger("foo"),
-				bus:            evbus.New(),
-				clock:          clock.New(),
-				charger:        charger,
-				circuit:        circuit,
-				wakeUpTimer:    NewTimer(),
-				minCurrent:     6,
-				maxCurrent:     16,
-				phases:         3,
-				status:         tc.status,
-				enabled:        true,
-				offeredCurrent: 6,
-				chargeCurrents: []float64{5.9, 5.9, 5.9},
+				log:         util.NewLogger("foo"),
+				bus:         evbus.New(),
+				clock:       clock.New(),
+				charger:     charger,
+				circuit:     circuit,
+				wakeUpTimer: NewTimer(),
+				status:      tc.status,
 			}
+			currentController(lp).minCurrent = 6
+			currentController(lp).maxCurrent = 16
+			currentController(lp).phases = 3
+			currentController(lp).enabled = true
+			currentController(lp).offeredCurrent = 6
+			currentController(lp).chargeCurrents = []float64{5.9, 5.9, 5.9}
 
 			if tc.disable {
 				charger.EXPECT().Enable(false).Return(nil)
 			}
 
-			require.NoError(t, lp.setLimit(16))
-			require.Equal(t, !tc.disable, lp.enabled)
+			require.NoError(t, currentController(lp).setLimit(16))
+			require.Equal(t, !tc.disable, currentController(lp).enabled)
 		})
 	}
 }

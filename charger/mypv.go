@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"slices"
 	"sync"
 	"time"
@@ -282,9 +283,6 @@ var _ api.ChargerEx = (*MyPv)(nil)
 
 // MaxCurrentMillis implements the api.ChargerEx interface
 func (wb *MyPv) MaxCurrentMillis(current float64) error {
-	wb.mu.Lock()
-	defer wb.mu.Unlock()
-
 	phases := 1
 	if wb.lp != nil {
 		if p := wb.lp.ActivePhases(); p != 0 {
@@ -292,15 +290,25 @@ func (wb *MyPv) MaxCurrentMillis(current float64) error {
 		}
 	}
 
-	power := uint16(grid.CurrentToPower(current, phases))
+	return wb.SetPower(grid.CurrentToPower(current, phases))
+}
+
+var _ api.PowerController = (*MyPv)(nil)
+
+// SetPower implements the api.PowerController interface
+func (wb *MyPv) SetPower(power float64) error {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
+	p := uint16(min(max(power, 0), math.MaxUint16))
 
 	if wb.enabled {
-		if err := wb.setPower(power); err != nil {
+		if err := wb.setPower(p); err != nil {
 			return err
 		}
 	}
 
-	wb.power = power
+	wb.power = p
 
 	return nil
 }

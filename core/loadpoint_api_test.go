@@ -24,12 +24,12 @@ func TestGetMaxPhaseCurrentPhaseSwitch(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			clck := clock.NewMock()
 			lp := &Loadpoint{
-				clock:          clck,
-				enabled:        tc.enabled,
-				offeredCurrent: 7,
-				chargeCurrents: []float64{0.4, 0.3, 0.3},
-				phasesSwitched: clck.Now().Add(-tc.since),
+				clock: clck,
 			}
+			currentController(lp).enabled = tc.enabled
+			currentController(lp).offeredCurrent = 7
+			currentController(lp).chargeCurrents = []float64{0.4, 0.3, 0.3}
+			currentController(lp).phasesSwitched = clck.Now().Add(-tc.since)
 
 			assert.Equal(t, tc.want, lp.GetMaxPhaseCurrent())
 		})
