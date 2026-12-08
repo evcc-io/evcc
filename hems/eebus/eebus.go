@@ -54,7 +54,7 @@ type EEBus struct {
 	heartbeat         *util.Value[struct{}]
 	heartbeatAt       time.Time // last heartbeat of the Energy Guard
 	heartbeatReturned time.Time // heartbeat resumed while in failsafe
-	heartbeatSince    time.Time // first heartbeat counting in the current state
+	heartbeatSince    time.Time // first heartbeat since it was last missing
 	limitReceived     time.Time // last limit written by the Energy Guard
 	limitC            chan struct{}
 	interval          time.Duration
@@ -270,9 +270,7 @@ func (c *EEBus) run() error {
 		c.started = true
 		c.log.INFO.Println("waiting for energy guard- applying failsafe limits")
 
-		since := c.heartbeatSince
 		c.applyFailsafe(StatusInit)
-		c.heartbeatSince = since
 	}
 
 	// LPC-911 / LPP-911: heartbeat lost while operating, enter failsafe.
@@ -411,7 +409,7 @@ func (c *EEBus) limitWritten() {
 }
 
 // limitFollowsHeartbeat reports whether a limit was written after the first heartbeat
-// counting in the current state. Caller holds the mutex.
+// since it was last missing. Caller holds the mutex.
 func (c *EEBus) limitFollowsHeartbeat() bool {
 	return !c.heartbeatSince.IsZero() && !c.limitReceived.Before(c.heartbeatSince)
 }
@@ -423,20 +421,14 @@ func (c *EEBus) controlled() bool {
 }
 
 // acceptsLimitWrite reports whether a limit write is evaluated: while controlled, else only within
-// limitWriteWindow after a heartbeat counting in the current state (LPC/LPP 2.2). Caller holds the mutex.
+// limitWriteWindow after a heartbeat (LPC/LPP 2.2). Caller holds the mutex.
 func (c *EEBus) acceptsLimitWrite() bool {
 	return c.controlled() || !c.heartbeatSince.IsZero() && time.Since(c.heartbeatAt) <= limitWriteWindow
 }
 
-// setStatus enters status, where a valid heartbeat within limitWriteWindow still counts ([LPC-TS-036])
 func (c *EEBus) setStatus(status status) {
 	c.status = status
 	c.statusUpdated = time.Now()
-
-	c.heartbeatSince = time.Time{}
-	if _, err := c.heartbeat.Get(); err == nil && time.Since(c.heartbeatAt) <= limitWriteWindow {
-		c.heartbeatSince = c.heartbeatAt
-	}
 }
 
 func (c *EEBus) setConsumptionLimit(limit float64) {

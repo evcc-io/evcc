@@ -13,31 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// pending limit writes served by withLimitMocks, distinct from the failsafe limits
+// pending limit writes served by writeLimits, distinct from the failsafe limits
 const (
 	testPendingConsumption = 5000.0
 	testPendingProduction  = 1500.0
 )
 
-// withLimitMocks wires CS mocks that serve one pending LPC and LPP limit write each
-func withLimitMocks(t *testing.T, c *EEBus) (*mocks.CsLPCInterface, *mocks.CsLPPInterface) {
-	t.Helper()
-
-	lpc := mocks.NewCsLPCInterface(t)
-	lpp := mocks.NewCsLPPInterface(t)
-	c.cs = &eebus.ControllableSystem{CsLPCInterface: lpc, CsLPPInterface: lpp}
-
-	lpc.EXPECT().PendingConsumptionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
-		1: {Value: testPendingConsumption, IsActive: true},
-	}).Maybe()
-	lpp.EXPECT().PendingProductionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
-		2: {Value: -testPendingProduction, IsActive: true},
-	}).Maybe()
-
-	return lpc, lpp
-}
-
-// writeLimits sends the pending LPC and LPP limit writes and expects them approved or denied
+// writeLimits sends one pending LPC and LPP limit write each and expects them approved or denied
 func writeLimits(t *testing.T, c *EEBus, approve bool) {
 	t.Helper()
 
@@ -46,7 +28,16 @@ func writeLimits(t *testing.T, c *EEBus, approve bool) {
 		reason = "no preceding heartbeat"
 	}
 
-	lpc, lpp := withLimitMocks(t, c)
+	lpc := mocks.NewCsLPCInterface(t)
+	lpp := mocks.NewCsLPPInterface(t)
+	c.cs = &eebus.ControllableSystem{CsLPCInterface: lpc, CsLPPInterface: lpp}
+
+	lpc.EXPECT().PendingConsumptionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
+		1: {Value: testPendingConsumption, IsActive: true},
+	})
+	lpp.EXPECT().PendingProductionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
+		2: {Value: -testPendingProduction, IsActive: true},
+	})
 	lpc.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), approve, reason).Once()
 	lpp.EXPECT().ApproveOrDenyProductionLimit(model.MsgCounterType(2), approve, reason).Once()
 
