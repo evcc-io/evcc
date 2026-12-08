@@ -50,10 +50,11 @@ render: |
             decode: int32
     script: |
       // the nominal power or more (e.g. the inverter's unset default) means uncurtailed
+      nominal := {{ $nominal }} // typed: the constant N/2 evaluates to 0 inside the assignment for odd N
       p := 100
-      if limit < {{ $nominal }} {
+      if limit < nominal {
         // round, the watt conversion does not reproduce the written percent exactly
-        p = (limit*100 + {{ $nominal }}/2) / {{ $nominal }}
+        p = (limit*100 + nominal/2) / nominal
       }
       if p < 0 {
         p = 0
