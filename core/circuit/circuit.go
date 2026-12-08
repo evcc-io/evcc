@@ -10,6 +10,7 @@ import (
 
 	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
@@ -206,31 +207,23 @@ func (c *Circuit) GetMaxPower() float64 {
 // consumption limit, nil if unlimited. Only the root circuit applies the HEMS
 // clamp; non-root callers walk up the parent chain via ValidatePower.
 func (c *Circuit) EffectiveMaxPower() *float64 {
-	// unconfigured maxPower means unlimited
-	var res *float64
-	if maxPower := c.GetMaxPower(); maxPower != 0 {
-		res = &maxPower
+	maxPower := c.GetMaxPower()
+
+	if dimmed := hems.Dimmed(c.hems); dimmed != nil && *dimmed {
+		if limit := c.hems.MaxConsumptionPower(); limit != nil {
+			// unconfigured maxPower means unlimited, so the HEMS limit applies alone
+			if maxPower <= 0 {
+				return limit
+			}
+			return new(min(*limit, maxPower))
+		}
 	}
 
-	if c.hems == nil {
-		return res
+	if maxPower == 0 {
+		return nil
 	}
 
-	if dimmed := c.hems.Dimmed(); dimmed == nil || !*dimmed {
-		return res
-	}
-
-	hemsLimit := c.hems.MaxConsumptionPower()
-	if hemsLimit == nil {
-		return res
-	}
-
-	// without a positive maxPower the HEMS limit applies alone
-	if res == nil || *res <= 0 {
-		return hemsLimit
-	}
-
-	return new(min(*hemsLimit, *res))
+	return &maxPower
 }
 
 // SetMaxPower sets the max power
