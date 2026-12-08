@@ -49,9 +49,6 @@ params:
     default: 1
   - name: watchdog
     default: 60s
-    description:
-      de: Timeout für Wiederholung nach halber Zeit
-      en: Resend timeout (re-sent after half the timeout)
 render: |
   type: heatpump
   power:
