@@ -1,4 +1,4 @@
-template: soluxion-hems-plus
+template: soluxion-hems-plus-fnn
 products:
   - brand: Soluxion
     description:
@@ -117,30 +117,33 @@ render: |
     broker: {{ .broker }}
     topic: soluxion/di/raw
     timeout: {{ .timeout }}
-    jq: {{ .jq }}
+    jq: 'if (.{{ .field }} | type) != "boolean" then error("{{ .field }} must be boolean") else .{{ .field }} end{{ if .nc }} | not{{ end }}'
   {{- end }}
   {{- $export := or .w3 .s1 .s2 }}
   {{- if and $export (le (float64 .productionnominalmax) 0.0) }}
   {{- fail "productionnominalmax is required for W3, S1 or S2" }}
   {{- end }}
+  {{- if and .w4 (le (float64 .maxconsumptionpower) 0.0) }}
+  {{- fail "maxconsumptionpower is required for W4" }}
+  {{- end }}
   type: fnn
   {{- if .w4 }}
   maxdimpower: {{ .maxconsumptionpower }}
   w4:
-  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.w4_nc | not'" ".w4_no" .w4nc)) }}
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "field" (ternary "w4_nc" "w4_no" .w4nc) "nc" .w4nc) }}
   {{- end }}
   {{- if $export }}
   productionnominalmax: {{ .productionnominalmax }}
   {{- end }}
   {{- if .w3 }}
   w3:
-  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.w3_nc | not'" ".w3_no" .w3nc)) }}
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "field" (ternary "w3_nc" "w3_no" .w3nc) "nc" .w3nc) }}
   {{- end }}
   {{- if .s1 }}
   s1:
-  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.s1 | not'" ".s1" .s1nc)) }}
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "field" "s1" "nc" .s1nc) }}
   {{- end }}
   {{- if .s2 }}
   s2:
-  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "jq" (ternary "'.s2 | not'" ".s2" .s2nc)) }}
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "field" "s2" "nc" .s2nc) }}
   {{- end }}
