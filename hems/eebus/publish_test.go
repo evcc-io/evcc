@@ -11,7 +11,6 @@ import (
 	"github.com/enbility/eebus-go/usecases/mocks"
 	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/server/eebus"
-	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -201,13 +200,10 @@ func TestPublish_FreshLimitDuringPublication(t *testing.T) {
 // still stated as deactivated.
 func TestPublish_FailsafeDeniedWrite(t *testing.T) {
 	c := newTestEEBus(t)
-	c.updateHeartbeat()
 	c.consumptionLimit = ucapi.LoadLimit{Value: 4000, IsActive: true, IsChangeable: true}
 	c.productionLimit = ucapi.LoadLimit{Value: -1000, IsActive: true, IsChangeable: true}
-	require.NoError(t, c.run())
 
-	// heartbeat lost -> failsafe
-	c.heartbeat = util.NewValue[struct{}](time.Hour)
+	// heartbeat missing -> failsafe
 	require.NoError(t, c.run())
 	require.Equal(t, StatusFailsafe, c.status)
 
