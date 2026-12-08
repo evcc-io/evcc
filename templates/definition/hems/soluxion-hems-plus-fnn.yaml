@@ -1,0 +1,149 @@
+template: soluxion-hems-plus-fnn
+products:
+  - brand: Soluxion
+    description:
+      en: HEMS Plus (FNN relay contacts)
+      de: HEMS Plus (FNN-Schaltkontakte)
+requirements:
+  description:
+    en: The DI service of the HEMS Plus reads the digital inputs and publishes the terminal levels via the local MQTT broker. The grid operator defines the contact principle of each signal; for W3 and W4 it also determines whether the NO or the NC terminal is wired.
+    de: Der DI-Dienst des HEMS Plus liest die Digitaleingänge und meldet die Klemmenpegel über den lokalen MQTT-Broker. Das Kontaktprinzip je Signal legt der Netzbetreiber fest; bei W3 und W4 bestimmt es auch, ob die Klemme NO oder NC belegt ist.
+protocols: [mqtt]
+params:
+  - name: w4
+    type: bool
+    default: true
+    description:
+      en: W4 signal (dim controllable loads)
+      de: W4-Signal (steuerbare Verbraucher dimmen)
+  - name: w4nc
+    type: bool
+    default: false
+    description:
+      en: W4 normally closed (NC) instead of open (NO)
+      de: W4 Ruhestrom (NC) statt Arbeitsstrom (NO)
+    help:
+      en: "On: normally closed contact (fail-safe), the NC terminal is read. Off: normally open contact, the NO terminal is read."
+      de: "An: Ruhestrom (Öffner, eigensicher), ausgewertet wird die Klemme NC. Aus: Arbeitsstrom (Schließer), ausgewertet wird die Klemme NO."
+  - name: maxconsumptionpower
+    type: float
+    unit: W
+    example: 4200
+    description:
+      en: Guaranteed minimum power (Pmin)
+      de: Garantierte Mindestleistung (Pmin)
+    help:
+      en: Power limit applied to the root circuit while W4 is active. Required if W4 is used. The minimum power for all controllable loads according to BK6-22-300, calculated with the simultaneity factor (GZF).
+      de: Leistungsbegrenzung des Hauptstromkreises, solange W4 aktiv ist. Erforderlich, wenn W4 genutzt wird. Die per GZF berechnete Mindestleistung nach BK6-22-300 für alle steuerbaren Verbrauchseinrichtungen.
+  - name: w3
+    type: bool
+    default: false
+    description:
+      en: W3 signal (zero export, 0%)
+      de: W3-Signal (keine Einspeisung, 0 %)
+  - name: w3nc
+    type: bool
+    default: false
+    description:
+      en: W3 normally closed (NC) instead of open (NO)
+      de: W3 Ruhestrom (NC) statt Arbeitsstrom (NO)
+    help:
+      en: "On: normally closed contact (fail-safe), the NC terminal is read. Off: normally open contact, the NO terminal is read."
+      de: "An: Ruhestrom (Öffner, eigensicher), ausgewertet wird die Klemme NC. Aus: Arbeitsstrom (Schließer), ausgewertet wird die Klemme NO."
+  - name: s1
+    type: bool
+    default: false
+    description:
+      en: S1 signal (60% export limit)
+      de: S1-Signal (Einspeisung auf 60 %)
+    help:
+      en: Only evaluated if W3 is used.
+      de: Wird nur ausgewertet, wenn W3 genutzt wird.
+  - name: s1nc
+    type: bool
+    default: false
+    description:
+      en: S1 normally closed (NC) instead of open (NO)
+      de: S1 Ruhestrom (NC) statt Arbeitsstrom (NO)
+    help:
+      en: "On: normally closed contact (fail-safe), the input is inverted. Off: normally open contact."
+      de: "An: Ruhestrom (Öffner, eigensicher), der Eingang wird invertiert. Aus: Arbeitsstrom (Schließer)."
+  - name: s2
+    type: bool
+    default: false
+    description:
+      en: S2 signal (30% export limit)
+      de: S2-Signal (Einspeisung auf 30 %)
+    help:
+      en: Only evaluated if W3 is used.
+      de: Wird nur ausgewertet, wenn W3 genutzt wird.
+  - name: s2nc
+    type: bool
+    default: false
+    description:
+      en: S2 normally closed (NC) instead of open (NO)
+      de: S2 Ruhestrom (NC) statt Arbeitsstrom (NO)
+    help:
+      en: "On: normally closed contact (fail-safe), the input is inverted. Off: normally open contact."
+      de: "An: Ruhestrom (Öffner, eigensicher), der Eingang wird invertiert. Aus: Arbeitsstrom (Schließer)."
+  - name: productionnominalmax
+    type: float
+    unit: Wp
+    example: 10000
+    description:
+      en: Installed generator power
+      de: Installierte Generatorleistung
+    help:
+      en: Rated generator/module power of the installation (reference value according to § 9 EEG). Required for W3, S1 and S2.
+      de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach § 9 EEG). Erforderlich für W3, S1 und S2.
+  - name: broker
+    default: 127.0.0.1:1883
+    advanced: true
+    description:
+      en: MQTT broker
+      de: MQTT-Broker
+    help:
+      en: Broker the DI service publishes the terminal levels to.
+      de: Broker, an den der DI-Dienst die Klemmenpegel meldet.
+  - name: timeout
+    default: 90s
+    advanced: true
+    help:
+      en: Older messages of the DI service are rejected. The DI service publishes on every change and at least every 30 s.
+      de: Ältere Meldungen des DI-Dienstes werden verworfen. Der DI-Dienst meldet bei jeder Änderung und mindestens alle 30 s.
+render: |
+  {{- define "soluxion-input" }}
+    source: mqtt
+    broker: {{ .broker }}
+    topic: soluxion/di/raw
+    timeout: {{ .timeout }}
+    jq: 'if (.{{ .field }} | type) != "boolean" then error("{{ .field }} must be boolean") else .{{ .field }} end{{ if .nc }} | not{{ end }}'
+  {{- end }}
+  {{- $export := or .w3 .s1 .s2 }}
+  {{- if and $export (le (float64 .productionnominalmax) 0.0) }}
+  {{- fail "productionnominalmax is required for W3, S1 or S2" }}
+  {{- end }}
+  {{- if and .w4 (le (float64 .maxconsumptionpower) 0.0) }}
+  {{- fail "maxconsumptionpower is required for W4" }}
+  {{- end }}
+  type: fnn
+  {{- if .w4 }}
+  maxdimpower: {{ .maxconsumptionpower }}
+  w4:
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "field" (ternary "w4_nc" "w4_no" .w4nc) "nc" .w4nc) }}
+  {{- end }}
+  {{- if $export }}
+  productionnominalmax: {{ .productionnominalmax }}
+  {{- end }}
+  {{- if .w3 }}
+  w3:
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "field" (ternary "w3_nc" "w3_no" .w3nc) "nc" .w3nc) }}
+  {{- end }}
+  {{- if .s1 }}
+  s1:
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "field" "s1" "nc" .s1nc) }}
+  {{- end }}
+  {{- if .s2 }}
+  s2:
+  {{- template "soluxion-input" (dict "broker" .broker "timeout" .timeout "field" "s2" "nc" .s2nc) }}
+  {{- end }}
