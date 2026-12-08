@@ -1543,7 +1543,7 @@ func TestCircuitMaxImport(t *testing.T) {
 	} {
 		ctrl := gomock.NewController(t)
 		c := api.NewMockCircuit(ctrl)
-		c.EXPECT().EffectiveMaxPower().Return(tc.power)
+		c.EXPECT().EffectiveMaxPower().Return(&tc.power)
 		c.EXPECT().GetMaxCurrent().Return(tc.current)
 
 		assert.Equal(t, tc.expected, circuitMaxImport(c), "power %.0f current %.0f", tc.power, tc.current)
@@ -1579,7 +1579,7 @@ func TestOptimizerCircuits(t *testing.T) {
 	circuit := func(parent api.Circuit, power float64) *api.MockCircuit {
 		c := api.NewMockCircuit(ctrl)
 		c.EXPECT().GetParent().Return(parent).AnyTimes()
-		c.EXPECT().EffectiveMaxPower().Return(power).AnyTimes()
+		c.EXPECT().EffectiveMaxPower().Return(&power).AnyTimes()
 		c.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
 		return c
 	}

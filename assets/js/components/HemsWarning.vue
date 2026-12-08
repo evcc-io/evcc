@@ -33,7 +33,7 @@ export default defineComponent({
 	},
 	computed: {
 		consumptionLimit(): string | null {
-			return this.status?.dimmed && this.status.maxConsumptionPower
+			return this.status?.dimmed && this.status.maxConsumptionPower !== undefined
 				? this.fmtW(this.status.maxConsumptionPower, POWER_UNIT.KW)
 				: null;
 		},

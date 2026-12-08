@@ -203,25 +203,34 @@ func (c *Circuit) GetMaxPower() float64 {
 }
 
 // EffectiveMaxPower returns the configured max power clamped by the HEMS
-// consumption limit. Only the root circuit applies the HEMS clamp; non-root
-// callers walk up the parent chain via ValidatePower.
-func (c *Circuit) EffectiveMaxPower() float64 {
-	maxPower := c.GetMaxPower()
+// consumption limit, nil if unlimited. Only the root circuit applies the HEMS
+// clamp; non-root callers walk up the parent chain via ValidatePower.
+func (c *Circuit) EffectiveMaxPower() *float64 {
+	// unconfigured maxPower means unlimited
+	var res *float64
+	if maxPower := c.GetMaxPower(); maxPower != 0 {
+		res = &maxPower
+	}
+
 	if c.hems == nil {
-		return maxPower
+		return res
+	}
+
+	if dimmed := c.hems.Dimmed(); dimmed == nil || !*dimmed {
+		return res
 	}
 
 	hemsLimit := c.hems.MaxConsumptionPower()
-	if hemsLimit == nil || *hemsLimit <= 0 {
-		return maxPower
+	if hemsLimit == nil {
+		return res
 	}
 
-	// unconfigured maxPower means unlimited, so the HEMS limit applies alone
-	if maxPower <= 0 {
-		return *hemsLimit
+	// without a positive maxPower the HEMS limit applies alone
+	if res == nil || *res <= 0 {
+		return hemsLimit
 	}
 
-	return min(*hemsLimit, maxPower)
+	return new(min(*hemsLimit, *res))
 }
 
 // SetMaxPower sets the max power
@@ -370,7 +379,8 @@ func (c *Circuit) GetMaxPhaseCurrent() float64 {
 
 // ValidatePower validates power request
 func (c *Circuit) ValidatePower(old, new float64) float64 {
-	if maxPower := c.EffectiveMaxPower(); maxPower != 0 {
+	if limit := c.EffectiveMaxPower(); limit != nil {
+		maxPower := *limit
 		delta := max(0, new-old)
 		potential := maxPower - c.power
 

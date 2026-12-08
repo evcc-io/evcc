@@ -293,7 +293,7 @@ type Circuit interface {
 	SetHEMS(HEMS)
 	HasMeter() bool
 	GetMaxPower() float64
-	EffectiveMaxPower() float64
+	EffectiveMaxPower() *float64 // nil = unlimited
 	GetMaxCurrent() float64
 	SetMaxPower(float64)
 	SetMaxCurrent(float64)
@@ -307,7 +307,8 @@ type HEMS interface {
 	SetUpdated(func())
 	CurtailedPercent() *int        // allowed feed-in percent of nominal production power (0..100), nil = no statement
 	MaxProductionPower() *float64  // nil = limiting undefined, else active limit
-	MaxConsumptionPower() *float64 // nil = limiting undefined, else active limit (0 = none)
+	Dimmed() *bool                 // consumption limit active, nil = no statement
+	MaxConsumptionPower() *float64 // nil = limiting undefined, else consumption limit while dimmed (0 = 0W)
 }
 
 // Redactor is an interface to redact sensitive data
