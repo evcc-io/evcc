@@ -324,7 +324,7 @@ func (c *EEBus) run() error {
 			c.deactivateLimits()
 		}
 
-		c.setConsumptionLimit(0)
+		c.setConsumptionLimit(0, false)
 		c.setProductionLimit(0, false)
 	}
 
@@ -342,17 +342,17 @@ func (c *EEBus) run() error {
 	if !limitActive(c.consumptionLimitActivated) {
 		if c.consumptionLimit.IsActive {
 			c.log.WARN.Println("activating consumption limit")
-			c.setConsumptionLimit(c.consumptionLimit.Value)
+			c.setConsumptionLimit(c.consumptionLimit.Value, true)
 		}
 	} else {
 		switch {
 		case !c.consumptionLimit.IsActive:
 			c.log.DEBUG.Println("consumption limit released")
-			c.setConsumptionLimit(0)
+			c.setConsumptionLimit(0, false)
 		// a limit stated without duration does not expire
 		case c.consumptionLimit.Duration > 0 && time.Since(*c.consumptionLimitActivated) > c.consumptionLimit.Duration:
 			c.log.DEBUG.Println("consumption limit duration exceeded")
-			c.setConsumptionLimit(0)
+			c.setConsumptionLimit(0, false)
 			c.unpublished.consumption = deactivate(&c.consumptionLimit) // [LPC-007]
 		}
 	}
@@ -450,7 +450,7 @@ func activatedAt(active bool) *time.Time {
 func (c *EEBus) applyFailsafe(status status) {
 	c.setStatus(status)
 
-	c.setConsumptionLimit(c.failsafeConsumptionLimit)
+	c.setConsumptionLimit(c.failsafeConsumptionLimit, c.failsafeConsumptionLimit > 0)
 
 	if c.failsafeProductionLimit != nil {
 		// production limit is negative, failsafe limits are always positive
@@ -494,8 +494,7 @@ func (c *EEBus) setStatus(status status) {
 	c.statusUpdated = time.Now()
 }
 
-func (c *EEBus) setConsumptionLimit(limit float64) {
-	active := limit > 0
+func (c *EEBus) setConsumptionLimit(limit float64, active bool) {
 	c.consumptionLimitActivated = activatedAt(active)
 
 	if err := smartgrid.UpdateSession(&c.smartgridConsumptionId, smartgrid.Dim, c.site.GetGridPower(), limit, active); err != nil {
@@ -503,7 +502,7 @@ func (c *EEBus) setConsumptionLimit(limit float64) {
 	}
 
 	if c.passthrough != nil {
-		if err := c.passthrough(limit > 0); err != nil {
+		if err := c.passthrough(active); err != nil {
 			c.log.ERROR.Printf("passthrough failed: %v", err)
 		}
 	}
