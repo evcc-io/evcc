@@ -1021,7 +1021,7 @@ export default defineComponent({
 		},
 		// bootstrap moves focus to the modal once it is shown, so this runs again on opened
 		focusRequestedField() {
-			if (!this.focusParam) return;
+			if (!this.focusParam || !this.isModalVisible) return;
 			document.getElementById(`${this.idPrefix}Param${this.focusParam}`)?.focus();
 		},
 		handleOpen() {
