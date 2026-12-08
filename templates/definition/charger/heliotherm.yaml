@@ -15,27 +15,25 @@ requirements:
 
       Im Webregler:
       - Unter Einstellungen / Service → Modbus TCP einschalten
-      - Unter Einstallungen / Service / WNA Einstellung → FU Extern einschalten.
+      - Unter Einstellungen / Service / WNA Einstellung → FU Extern einschalten.
       - Unter Einstellungen / Benutzer → Photovoltaik Modbus Slave einschalten
       - Heizkurve / Heizung (und falls vorhanden Mischer): Offset passend wählen (z.B. Heizung + 3, Mischer +1)
-      evcc liest die elektrische Aufnahmeleistung über die Eingangsregister 70 und 71 und schreibt den Leistungssollwert in Watt über Register 125. Der RCG erzeugt daraus selbst die PV-Anforderung; 
+      evcc liest die elektrische Aufnahmeleistung über die Eingangsregister 70 und 71 und schreibt den Leistungssollwert in Watt über Register 125. Der RCG erzeugt daraus selbst die PV-Anforderung.
 
       evcc sendet den Sollwert standardmäßig alle 30 Sekunden erneut, damit der RCG nicht wegen eines Kommunikations-Timeouts aussteigt. Der Watchdog-Timeout lässt sich konfigurieren.
 
       Der RCG wendet seine Leistungsschwelle, Hysterese, Mindestlaufzeit und Ausschaltverzögerung auch auf die externe Leistungsvorgabe an. Die im RCG hinterlegten Werte sind Empfehlungen. Bei der benutzerdefinierten Variante von „Wärmepumpe Leistung“ lassen sich die Parameter anpassen. Eine Leistungsvorgabe von 0 nimmt die Anforderung zurück; der RCG schaltet die Wärmepumpe unter Beachtung der Mindestlaufzeit von 900 Sekunden normal aus.
 
-      Bei einer Schwelle von beispielsweise 1000 W kann es erforderlich sein, die PI-Regelung anzupassen, damit die Leistung der Vorgabe folgt. 
     en: |
       The heat pump must be reachable via Modbus TCP through an RCG2 or RCG-X gateway.
       It is essential that the web controller operates both the source pump and the heating circuit pump
       to ensure flow on both sides at all times.
 
       In the web controller:
-      - Enable Modbus TCP under Settings / Service → Modbus TCP.
-      - Configure the basic settings under Settings / User → Photovoltaic, especially Heat pump power.
-      - Enable External via Main menu → WNA.
-      - Domestic hot water: set WW Max to 53.
-      - Heating circuit and mixers 1 and 2: set PV/SG overheat to 3.
+      - Enable Modbus TCP under Settings / Service.
+      - Enable FU Extern under Settings / Service / WNA settings.
+      - Enable Photovoltaic Modbus Slave under Settings / User.
+      - Set a suitable heating curve offset under Heating (and Mixer, if available), e.g. Heating +3 and Mixer +1.
 
       evcc reads the electrical power consumption from input registers 70 and 71 and writes the power setpoint in watts to register 125. The RCG uses this setpoint to generate the PV request itself.
 
