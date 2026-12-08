@@ -267,7 +267,7 @@
 							v-if="chargerIsSwitchDevice"
 							id="loadpointExpectedPower"
 							:label="$t('config.loadpoint.expectedPowerLabel')"
-							:help="$t('config.loadpoint.expectedPowerHelp')"
+							:help="expectedPowerHelp"
 						>
 							<div class="d-flex align-items-center gap-2">
 								<PropertyField
@@ -964,6 +964,11 @@ export default {
 				);
 				this.values.minCurrent = Math.round(current * 1000) / 1000;
 			},
+		},
+		expectedPowerHelp() {
+			return this.chargerIsContinuous
+				? this.$t("config.loadpoint.expectedPowerHelpBoost")
+				: this.$t("config.loadpoint.expectedPowerHelp");
 		},
 		expectedCurrentHint() {
 			return this.fmtA(this.values.minCurrent);

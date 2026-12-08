@@ -125,15 +125,24 @@ func TestEffectiveMinMaxCurrentSwitchDevice(t *testing.T) {
 
 	assert.Equal(t, 6.0, lp.effectiveMaxCurrent(), "max follows default min")
 
-	// min above max raises max
+	// max follows min in both directions
 	require.NoError(t, lp.SetMinCurrent(20))
 	assert.Equal(t, 20.0, lp.effectiveMinCurrent(), "min")
 	assert.Equal(t, 20.0, lp.GetMaxCurrent(), "max raised to min")
 
-	// lower max is clamped
+	require.NoError(t, lp.SetMinCurrent(10))
+	assert.Equal(t, 10.0, lp.GetMaxCurrent(), "max lowered to min")
+
+	// max is not set on its own
 	require.NoError(t, lp.SetMaxCurrent(16))
-	assert.Equal(t, 20.0, lp.GetMaxCurrent(), "max clamped to min")
-	assert.Equal(t, 20.0, lp.effectiveMaxCurrent(), "max follows min")
+	assert.Equal(t, 10.0, lp.GetMaxCurrent(), "max ignored")
+	assert.Equal(t, 10.0, lp.effectiveMaxCurrent(), "max follows min")
+
+	// measured phases do not change the expected power
+	lp.status = api.StatusC
+	lp.chargeCurrents = []float64{10, 0, 0}
+	lp.phasesFromChargeCurrents()
+	assert.Equal(t, 0, lp.GetMeasuredPhases(), "measured phases ignored")
 }
 
 func TestEffectivePowerLimiter(t *testing.T) {

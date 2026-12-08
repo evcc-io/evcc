@@ -587,7 +587,8 @@
         }
       },
       "estimateLabel": "Interpolate charge level between API updates",
-      "expectedPowerHelp": "Power the device draws when switched on. Used for the surplus threshold and plan duration.",
+      "expectedPowerHelp": "Power the device draws when switched on. Determines how much surplus is required to start and how long plans take.",
+      "expectedPowerHelpBoost": "Power the heating device draws in boost mode. Determines how much surplus is required for that.",
       "expectedPowerLabel": "Expected power",
       "maxCurrentHelp": "Must be greater than minimum current.",
       "maxCurrentLabel": "Maximum current",
