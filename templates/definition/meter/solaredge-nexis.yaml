@@ -18,6 +18,7 @@ caveats:
   - description:
       de: Nexis benötigt Firmware mit Zugriff auf die Modbus-Batterieregister. Für die aktive Batteriesteuerung muss die Firmware auch Schreibzugriffe unterstützen.
       en: Nexis requires firmware that exposes the battery registers over Modbus. Active battery control also requires firmware that permits writes.
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
