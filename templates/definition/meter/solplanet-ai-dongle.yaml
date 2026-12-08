@@ -9,12 +9,10 @@ requirements:
       Nutzt die lokale HTTP-Schnittstelle des AI-Dongle (z.B. BA121T-30) statt Modbus TCP.
       Die Seriennummer (isn) des Wechselrichters kann über `http://<host>:8484/getdev.cgi?device=2` ausgelesen werden.
       Ladeleistung der Batteriesteuerung ist auf 5000 W fest limitiert.
-      Die Batteriesteuerung wiederholt den zuletzt gesetzten Modus regelmäßig (Watchdog), da der Wechselrichter zum Tageswechsel in den Eigenverbrauchsmodus zurückfällt.
     en: |
       Uses the AI-Dongle local HTTP API (e.g. BA121T-30) instead of Modbus TCP.
       The inverter serial number (isn) can be read via `http://<host>:8484/getdev.cgi?device=2`.
       Battery control charge power is fixed at 5000 W.
-      Battery control regularly repeats the last set mode (watchdog), because the inverter falls back to self-consumption mode at midnight.
 capabilities: ["battery-control"]
 params:
   - name: usage
