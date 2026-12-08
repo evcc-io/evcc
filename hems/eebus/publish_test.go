@@ -194,3 +194,25 @@ func TestPublish_FreshLimitDuringPublication(t *testing.T) {
 
 	assert.True(t, c.consumptionLimit.IsActive)
 }
+
+// TestPublish_FailsafeDeniedWrite covers ATC_COM_PT_CSFS_001 with [LPC-009/3]: in "failsafe
+// state" a limit written before the heartbeat returns is denied, and the previous limit is
+// still stated as deactivated.
+func TestPublish_FailsafeDeniedWrite(t *testing.T) {
+	c := newTestEEBus(t)
+	c.consumptionLimit = ucapi.LoadLimit{Value: 4000, IsActive: true, IsChangeable: true}
+	c.productionLimit = ucapi.LoadLimit{Value: -1000, IsActive: true, IsChangeable: true}
+
+	// heartbeat missing -> failsafe
+	require.NoError(t, c.run())
+	require.Equal(t, StatusFailsafe, c.status)
+
+	writeLimits(t, c, false)
+	assert.False(t, c.consumptionLimit.IsActive)
+	assert.False(t, c.productionLimit.IsActive)
+
+	lpc, lpp := withPublishMocks(t, c)
+	lpc.EXPECT().SetConsumptionLimit(ucapi.LoadLimit{Value: 4000, IsChangeable: true}).Return(nil).Once()
+	lpp.EXPECT().SetProductionLimit(ucapi.LoadLimit{Value: -1000, IsChangeable: true}).Return(nil).Once()
+	c.publishLimitStates()
+}
