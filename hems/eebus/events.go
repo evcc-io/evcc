@@ -2,6 +2,7 @@ package eebus
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -42,7 +43,7 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 	//
 	// Use Case LPC, Scenario 2
 	case lpc.ConfigurationWriteApprovalRequired:
-		c.approveDeviceConfigurations(c.cs.CsLPCInterface.PendingDeviceConfigurations(), c.cs.CsLPCInterface.ApproveOrDenyDeviceConfiguration)
+		c.approveDeviceConfigurations(c.cs.CsLPCInterface.PendingDeviceConfigurations(), c.cs.CsLPCInterface.ApproveOrDenyDeviceConfiguration, c.cs.CsLPCInterface.SetFailsafeDurationMinimum)
 
 	// Failsafe limit for the consumed active (real) power of the
 	// Controllable System data update received
@@ -91,7 +92,7 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 	//
 	// Use Case LPP, Scenario 2
 	case lpp.ConfigurationWriteApprovalRequired:
-		c.approveDeviceConfigurations(c.cs.CsLPPInterface.PendingDeviceConfigurations(), c.cs.CsLPPInterface.ApproveOrDenyDeviceConfiguration)
+		c.approveDeviceConfigurations(c.cs.CsLPPInterface.PendingDeviceConfigurations(), c.cs.CsLPPInterface.ApproveOrDenyDeviceConfiguration, c.cs.CsLPPInterface.SetFailsafeDurationMinimum)
 
 	// Failsafe limit for the produced active (real) power of the
 	// Controllable System data update received
@@ -189,11 +190,24 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 			continue
 		}
 
-		c.cs.CsLPCInterface.ApproveOrDenyConsumptionLimit(msg, true, "")
-
+		c.publishMu.Lock()
 		c.mux.Lock()
-		c.setConsumptionLimitData(limit)
+		accept := c.acceptsLimitWrite()
+		if accept {
+			c.unpublished.consumption = false // superseded by this limit
+			c.setConsumptionLimitData(limit)
+		}
 		c.mux.Unlock()
+
+		if !accept {
+			c.publishMu.Unlock()
+			c.log.DEBUG.Println("CS LPC: denying limit without preceding heartbeat:", msg)
+			c.cs.CsLPCInterface.ApproveOrDenyConsumptionLimit(msg, false, "no preceding heartbeat")
+			continue
+		}
+
+		c.cs.CsLPCInterface.ApproveOrDenyConsumptionLimit(msg, true, "")
+		c.publishMu.Unlock()
 	}
 }
 
@@ -205,42 +219,97 @@ func (c *EEBus) productionWriteApprovalRequired() {
 			continue
 		}
 
-		c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, true, "")
+		c.publishMu.Lock()
 		c.mux.Lock()
-		c.setProductionLimitData(limit)
+		accept := c.acceptsLimitWrite()
+		if accept {
+			c.unpublished.production = false // superseded by this limit
+			c.setProductionLimitData(limit)
+		}
 		c.mux.Unlock()
+
+		if !accept {
+			c.publishMu.Unlock()
+			c.log.DEBUG.Println("CS LPP: denying limit without preceding heartbeat:", msg)
+			c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, false, "no preceding heartbeat")
+			continue
+		}
+
+		c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, true, "")
+		c.publishMu.Unlock()
 	}
 }
 
-// approveDeviceConfigurations approves pending device configuration writes,
-// denying those that state an invalid failsafe limit
+// failsafe duration minimum range ([LPC-022/3], [LPP-022/3])
+const (
+	failsafeDurationMin = 2 * time.Hour
+	failsafeDurationMax = 24 * time.Hour
+)
+
+// approveDeviceConfigurations approves pending device configuration writes, denying all while the
+// Energy Guard does not control the CS and those stating an invalid failsafe limit or duration
 func (c *EEBus) approveDeviceConfigurations(
 	pending map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration,
 	approve func(msgCounter model.MsgCounterType, approve bool, reason string),
+	setDuration func(duration time.Duration, changeable bool) error,
 ) {
 	// LPC-003/2: in "init", "failsafe state" and "unlimited/autonomous" only a heartbeat
 	// and a following limit write are evaluated, other writes are declined
 	c.mux.Lock()
 	_, heartbeatErr := c.heartbeat.Get()
-	controlled := heartbeatErr == nil && (c.started && c.status == StatusNormal || c.limitFollowsHeartbeat())
+	controlled := heartbeatErr == nil && c.controlled()
 	c.mux.Unlock()
 
-	for msg, configs := range pending {
+	// oldest first, so a newer duration is not overwritten by the maximum of an older write
+	for _, msg := range slices.Sorted(maps.Keys(pending)) {
+		configs := pending[msg]
+
 		if !controlled {
 			c.log.DEBUG.Println("denying device configuration write without energy guard control:", msg, formatConfigs(configs))
 			approve(msg, false, "no heartbeat and limit received")
 			continue
 		}
 
-		if slices.ContainsFunc(configs, invalidFailsafeLimit) {
+		invalid := slices.ContainsFunc(configs, invalidFailsafeLimit)
+		for _, config := range configs {
+			d, ok := failsafeDuration(config)
+			if !ok {
+				continue
+			}
+			invalid = invalid || d < failsafeDurationMin || d > failsafeDurationMax
+
+			// [LPC-022/5] above our maximum, the maximum becomes the failsafe duration minimum
+			if d > failsafeDurationMax {
+				if err := setDuration(failsafeDurationMax, true); err != nil {
+					c.log.ERROR.Println("SetFailsafeDurationMinimum:", err)
+				}
+			}
+		}
+
+		if invalid {
 			c.log.ERROR.Println("denying device configuration write:", msg, formatConfigs(configs))
-			approve(msg, false, "invalid limit")
+			approve(msg, false, "invalid")
 			continue
 		}
 
 		c.log.DEBUG.Println("approving device configuration write:", msg, formatConfigs(configs))
 		approve(msg, true, "")
 	}
+}
+
+// failsafeDuration returns the failsafe duration minimum a configuration write states, zero if unreadable
+func failsafeDuration(config ucapi.PendingDeviceConfiguration) (time.Duration, bool) {
+	if config.KeyName != model.DeviceConfigurationKeyNameTypeFailsafeDurationMinimum {
+		return 0, false
+	}
+	if config.Value == nil || config.Value.Duration == nil {
+		return 0, true
+	}
+	d, err := config.Value.Duration.GetTimeDuration()
+	if err != nil {
+		return 0, true
+	}
+	return d, true
 }
 
 // invalidFailsafeLimit reports whether a configuration write states an invalid failsafe limit
