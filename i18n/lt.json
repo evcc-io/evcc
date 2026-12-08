@@ -179,8 +179,9 @@
       "meterNone": "Nėra skaitiklio",
       "meterSelectionHelpDedicatedMeter": "Pridėkite esamą skaitiklį prie šios grandinės.",
       "meterSelectionHelpGridMeter": "Naudoja esamą jūsų sistemos tinklo skaitiklį.",
-      "meterSelectionHelpNoMeter": "Naudojama visų įkroviklių suma.",
+      "meterSelectionHelpNoMeter": "Kai nėra skaitiklio, apkrova skaičiuojama kaip visų įkroviklių, šildytuvų ir dukterinių grandinių apkrovų suma.",
       "meterSelectionLabel": "Skaitiklio Pasirinkimas",
+      "meterSelectionWarningNoMeter": "Namų vartojimas neįtrauktas, todėl ribos gali būti viršytos. Pagrindinei grandinei labai rekomenduojama naudoti skaitiklį.",
       "parentCircuit": "Pagrindinė grandinė",
       "template": "Grandinė",
       "titleAdd": "Pridėti grandinę",
@@ -421,6 +422,7 @@
       "change": "Pakeisti",
       "clear": "Išvalyti",
       "close": "Uždaryti",
+      "configured": "Sukonfigūruota",
       "confirmDisable": "Išjungti šį įrenginį? Jis bus ignoruojamas po evcc paleidimo iš naujo.",
       "confirmEnable": "Vėl įjungti šį įrenginį?",
       "confirmSave": "Yra neišsaugotų pakeitimų. Išsaugoti dabar ?",
@@ -433,6 +435,8 @@
       "disable": "Išjungti",
       "disabled": "išjungta",
       "dismiss": "Atmesti",
+      "dismissAll": "Atmesti viską",
+      "dismissed": "Atmesta",
       "docsLink": "Žiūrėkite dokumentaciją.",
       "dragHandle": "Vilkti",
       "dragItem": "Galima vilkti: {title}",
@@ -527,6 +531,7 @@
         "heating": "Pridėti šildytuvą"
       },
       "addMeter": "Pridėti skaitiklį",
+      "addTempSensor": "Pridėti temperatūros jutiklį",
       "advancedConfig": "Išplėstinė konfigūracija",
       "cancel": "Atšaukti",
       "chargerError": {
@@ -621,6 +626,8 @@
       "save": "Išsaugoti",
       "solarShareReset": "Pašalinti slenksčius",
       "solarTitle": "Saulės pertekliaus elgesys",
+      "tempSensorHelp": "Išorinis jutiklis. Pakeičia įrenginio skelbiamą temperatūrą.",
+      "tempSensorLabel": "Dedikuotas temperatūros jutiklis",
       "temperatureRangeHelp": "Temperatūros juostos rodymo diapazonas. Neturi įtakos valdymui.",
       "temperatureRangeTitle": "Temperatūros diapazonas",
       "thresholdDisableDelayHelp": "Sustoja, kai nėra pakankamai pertekliaus per {delay}.",
@@ -1050,6 +1057,15 @@
         "description": "Rodoma pagrindiniame ekrane ir naršyklės skirtuke.",
         "label": "Pavadinimas"
       },
+      "timezone": {
+        "description": "Visi laikai yra rodomi ir planuojami šioje laiko juostoje, visuose įrenginiuose.",
+        "invalid": "Nežinoma laiko juosta.",
+        "label": "Laiko juosta",
+        "notice": "Laiko juosta nenustatyta",
+        "system": "Sistemos laiko juosta ({timezone})",
+        "systemUnknown": "Sistemos laiko juosta",
+        "warning": "Kol kas nenustatyta. Pasirinkite laiko juostą ir išsaugokite."
+      },
       "title": "Vieta"
     },
     "sponsor": {
@@ -1211,6 +1227,13 @@
       "description": "Konfigūruokite duomenų bendrinimą, kuris padeda tobulinti evcc. Jūsų privatumas mums yra svarbus, todėl dalyvavimas yra laisvai pasirenkamas.",
       "title": "Duomenų perdavimas"
     },
+    "tempsensor": {
+      "generic": "Tipinės integracijos",
+      "specific": "Specifinės integracijos",
+      "template": "Gamintojas",
+      "titleAdd": "Pridėti Temperatūros Jutiklį",
+      "titleEdit": "Redaguoti Temperatūros Jutiklį"
+    },
     "title": {
       "description": "Rodoma pagrindiniame ekrane ir naršyklės kortelėje.",
       "label": "Pavadinimas",
@@ -1236,7 +1259,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Įkrauti",
       "charged": "Įkrauta",
+      "discharge": "Iškrauti",
       "discharged": "Iškrauta"
     },
     "consumers": {
@@ -1263,8 +1288,8 @@
         "energy": "Suvartota"
       },
       "grid": {
-        "energy": "iš tinklo",
-        "returnEnergy": "į tinklą"
+        "energy": "Importuota",
+        "returnEnergy": "Eksportuota"
       },
       "heating": {
         "energy": "Suvartota"
@@ -1275,6 +1300,9 @@
       "meter": {
         "energy": "Energija iš tinklo",
         "returnEnergy": "Energija (patiekta į tinklą)"
+      },
+      "pv": {
+        "energy": "Pagaminta"
       }
     },
     "empty": {
@@ -1294,6 +1322,7 @@
       "overview": "Apžvalga",
       "pv": "Gamyba",
       "title": "Energijos tėkmė",
+      "totalConsumption": "Bendras suvartojimas",
       "usage": "Vartojimas",
       "withdrawal": "Išimta"
     },
@@ -1353,13 +1382,13 @@
     "stat": {
       "autarky": "Savarankiškumas",
       "co2Saved": "CO₂ sutaupyta",
-      "co2SavedTooltip": "Palyginus su suvartojimu {energy} iš tinklo.",
+      "co2SavedTooltip": "Palyginus su šio periodo tinklo CO₂ intensyvumo {energy}.",
       "configure": "Konfigūruoti dabar",
       "fromGrid": "{value} iš tinklo",
       "noCo2": "Nėra CO₂ duomenų.",
       "noPrice": "Nėra kainos duomenų.",
       "savings": "Sutaupymai",
-      "savingsTooltip": "Palyginus su suvartotos {energy} pirkimu iš tinklo.",
+      "savingsTooltip": "Palyginus su {energy} pirkimo iš tinklo vidutine laikotarpio kaina.",
       "versus": "{value} vs. {reference}"
     },
     "summary": "Santrauka",
@@ -1716,6 +1745,8 @@
     "heatingStatus": {
       "charging": "Šildoma…",
       "connected": "Budėjimo režimas.",
+      "feedinPriorityPausing": "Šildymo pauzė, skirta maksimalizuoti pardavimą.",
+      "feedinPriorityReducing": "Šildymas sumažintas iki minimalaus, pardavimo maksimalizavimui.",
       "minTemp": "Minimalus šildymas iki {temp}.",
       "suggestionStartTooltip": "Optimizatorius rekomenduoja šildyti dabar.",
       "suggestionStopTooltip": "Optimizatorius rekomenduoja pristabdyti šildymą.",
@@ -1921,6 +1952,7 @@
       "disconnected": "Neprijungtas.",
       "feedinPriorityNextStart": "Aukštos pardavimo kainos prasideda už {duration}.",
       "feedinPriorityPausing": "Įkrovimas saulės energija pristabdytas, tam, kad pasinaudoti aukšta energijos pardavimo kaina.",
+      "feedinPriorityReducing": "Įkrovimas sumažintas iki minimalaus, pardavimo maksimalizavimui.",
       "finished": "Baigta.",
       "minCharge": "Minimalus įkrovimas iki {soc}.",
       "optimizerControlledTooltip": "Automatinis valdymas. Optimizatorius pradeda ir sustabdo įkrovimą.",
@@ -1968,7 +2000,8 @@
       "dismiss": "Atmesti",
       "legacyTariffs": "Yra naudojama pasenusi tarifų konfigūracija.",
       "progress": "{done} iš {total} atlikta",
-      "title": "Užbaikite nustatymus"
+      "suggestions": "1 patarimas | {count} patarimai",
+      "title": "Jūsų nustatymai"
     },
     "control": {
       "description": "Pradėkite nuo pirmojo. Vėliau konfigūracijos puslapyje bus galima pridėti daugiau.",
@@ -2222,8 +2255,13 @@
     "activeHoursLabel": "Aktyvus laikas",
     "batteryDescription": "Iškrauna namų kaupiklį į tinklą, kai eksporto kaina didelė.",
     "description": "Pristabdo įkrovimą aukštos energijos kainos periodu, prioritetas - pelningam energijos pardavimui.",
+    "descriptionAlwaysCharge": "Sumažina įkrovimą iki minimalaus, aukštų kainų laikotarpiais, prioritetas skiriamas pelningam pardavimui. Įkrovimas nestabdomas kai įjungtas “Nuolat įkrauti”.",
+    "descriptionAlwaysChargeHeating": "Sumažina šildymą iki minimalaus, aukštų kainų laikotarpiais, prioritetas skiriamas pelningam pardavimui. Šildymas nestabdomas kai įjungtas “Nuolat šildyti”.",
+    "descriptionHeating": "Pristabdo šildymą brangiu laikotarpiu, prioritetas pelningam pardavimui.",
+    "pausedHoursLabel": "Pauzė",
     "priceLabel": "Pardavimo kaina",
     "priceLimit": "Pardavimo limitas",
+    "reducedHoursLabel": "Sumažintas",
     "resetWarning": "Kintamas pardavimo tarifas nesukonfigūruotas. Tačiau, yra įvestas limitas {limit}. Išvalyti konfigūraciją?",
     "title": "Pardavimo pirmenybė"
   },

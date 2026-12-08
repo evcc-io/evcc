@@ -179,8 +179,9 @@
       "meterNone": "Ingen mätare",
       "meterSelectionHelpDedicatedMeter": "Lägg till en befintlig mätare i kretsen nedan.",
       "meterSelectionHelpGridMeter": "Anläggningens befintliga elnätsmätare används.",
-      "meterSelectionHelpNoMeter": "Den sammanlagda belastningen från alla laddpunkter används.",
+      "meterSelectionHelpNoMeter": "Utan mätare beräknas lasten som summan av alla tilldelade laddpunkter, värmare och delkretsar.",
       "meterSelectionLabel": "Val av mätare",
+      "meterSelectionWarningNoMeter": "Hushållets förbrukning ingår inte, vilket innebär att gränserna kan överskridas. Det rekommenderas starkt att använda en mätare för huvudkretsen.",
       "parentCircuit": "Överordnad krets",
       "template": "Krets",
       "titleAdd": "Lägg till krets",
@@ -530,6 +531,7 @@
         "heating": "Lägg till värmekälla"
       },
       "addMeter": "Lägg till mätare",
+      "addTempSensor": "Lägg till temperatursensor",
       "advancedConfig": "Avancerade inställningar",
       "cancel": "Avbryt",
       "chargerError": {
@@ -624,6 +626,8 @@
       "save": "Spara",
       "solarShareReset": "Ta bort gränser",
       "solarTitle": "Styrning vid solcellsöverskott",
+      "tempSensorHelp": "Extern sensor. Ersätter temperaturen som rapporteras av enheten.",
+      "tempSensorLabel": "Dedikerad temperatursensor",
       "temperatureRangeHelp": "Intervallet som visas på temperaturstapeln. Påverkar inte styrningen.",
       "temperatureRangeTitle": "Temperaturintervall",
       "thresholdDisableDelayHelp": "Stoppar när överskottet har varit otillräckligt i {delay}.",
@@ -811,7 +815,7 @@
       "port": "Port",
       "protocol": "Modbus-protokoll",
       "protocolHintRtu": "Anslutning via en adapter från RS485 till Ethernet utan protokollomvandling.",
-      "protocolHintTcp": "Enheten har inbyggt stöd för LAN eller wifi, eller är ansluten via en adapter från RS485 till Ethernet med protokollomvandling.",
+      "protocolHintTcp": "Enheten har inbyggt stöd för LAN/WiFi, eller är ansluten via en adapter från RS485 till Ethernet med protokollomvandling.",
       "protocolValueRtu": "RTU",
       "protocolValueTcp": "TCP",
       "timeout": "Tidsgräns",
@@ -1053,6 +1057,15 @@
         "description": "Visas på startsidan och i webbläsarfliken.",
         "label": "Titel"
       },
+      "timezone": {
+        "description": "Alla tider visas och schemaläggs i denna tidszon, på alla enheter.",
+        "invalid": "Okänd tidszon.",
+        "label": "Tidszon",
+        "notice": "Tidszonen är inte inställd",
+        "system": "Systemets tidszon ({timezone})",
+        "systemUnknown": "Systemets tidszon",
+        "warning": "Ännu ej inställt. Välj tidszon för din plats och spara."
+      },
       "title": "Anläggning"
     },
     "sponsor": {
@@ -1214,6 +1227,13 @@
       "description": "Välj om du vill dela data för att hjälpa oss att förbättra evcc. Din integritet är viktig för oss och det är helt frivilligt att delta.",
       "title": "Telemetri"
     },
+    "tempsensor": {
+      "generic": "Generiska integrationer",
+      "specific": "Specifika integrationer",
+      "template": "Tillverkare",
+      "titleAdd": "Lägg till temperatursensor",
+      "titleEdit": "Redigera temperatursensor"
+    },
     "title": {
       "description": "Visas på huvudskärm och tabbar.",
       "label": "Titel",
@@ -1297,6 +1317,7 @@
       "overview": "Översikt",
       "pv": "Produktion",
       "title": "Energiflöde",
+      "totalConsumption": "Total förbrukning",
       "usage": "Användning",
       "withdrawal": "Uttag"
     },
@@ -1356,13 +1377,13 @@
     "stat": {
       "autarky": "Självförsörjning",
       "co2Saved": "Minskade CO₂-utsläpp",
-      "co2SavedTooltip": "Jämfört med om hela förbrukningen på {energy} hade täckts med el från nätet.",
+      "co2SavedTooltip": "Jämfört med {energy} vid denna periods genomsnittliga rutnäts-CO₂-intensitet.",
       "configure": "Konfigurera nu",
       "fromGrid": "{value} från elnät",
       "noCo2": "Inga CO₂-data.",
       "noPrice": "Inga prisdata.",
       "savings": "Sparat",
-      "savingsTooltip": "Jämfört med om hela förbrukningen på {energy} hade köpts från elnätet.",
+      "savingsTooltip": "Jämfört med {energy} vid denna periods genomsnittliga nätpris.",
       "versus": "{value} mot {reference}"
     },
     "summary": "Sammanfattning",
@@ -1719,6 +1740,8 @@
     "heatingStatus": {
       "charging": "Värmer…",
       "connected": "Viloläge.",
+      "feedinPriorityPausing": "Uppvärmningen pausad för att maximera inflödet.",
+      "feedinPriorityReducing": "Uppvärmningen sänkt till ett minimum för att maximera inflödet.",
       "minTemp": "Värmer till minimitemperaturen {temp}.",
       "suggestionStartTooltip": "Optimeraren rekommenderar att uppvärmningen startas nu.",
       "suggestionStopTooltip": "Optimeraren rekommenderar att uppvärmningen pausas.",
@@ -1924,6 +1947,7 @@
       "disconnected": "Frånkopplad.",
       "feedinPriorityNextStart": "Inmatningsersättningen blir hög om {duration}.",
       "feedinPriorityPausing": "Laddningen med solel har pausats för att mata ut så mycket el som möjligt till elnätet.",
+      "feedinPriorityReducing": "Laddningen har sänkts till ett minimum för att maximera inflödet.",
       "finished": "Färdig.",
       "minCharge": "Laddar till miniminivån {soc}.",
       "optimizerControlledTooltip": "Automatisk styrning. Optimeraren startar och stoppar laddningen.",
@@ -2226,8 +2250,13 @@
     "activeHoursLabel": "Aktiv tid",
     "batteryDescription": "Laddar ur hembatteriet till elnätet när ersättningen för inmatad el är hög.",
     "description": "Pausar laddningen vid höga priser för att prioritera lönsam inmatning till elnätet.",
+    "descriptionAlwaysCharge": "Minskar laddningen till ett minimum vid höga priser för att prioritera lönsamt inflöde till elnätet. Laddningen pausas inte när ”Ladda alltid” är aktiverat.",
+    "descriptionAlwaysChargeHeating": "Minskar uppvärmningen till ett minimum vid höga priser för att prioritera lönsamt inflöde till elnätet. Uppvärmningen pausas inte när ”Värm alltid” är aktiverat.",
+    "descriptionHeating": "Pausar uppvärmningen vid höga priser för att prioritera lönsamt inflöde till elnätet.",
+    "pausedHoursLabel": "Pausad",
     "priceLabel": "Inmatningstaxa",
     "priceLimit": "Prisgräns för inmatning",
+    "reducedHoursLabel": "Reducerat",
     "resetWarning": "Ingen dynamisk inmatningstariff har angetts, men gränsen {limit} finns kvar. Vill du ta bort gränsen?",
     "title": "Inmatningsprioritet"
   },

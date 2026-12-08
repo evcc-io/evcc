@@ -179,8 +179,9 @@
       "meterNone": "Nav skaitītāja",
       "meterSelectionHelpDedicatedMeter": "Pievienojiet esošu skaitītāju šai ķēdei zemāk.",
       "meterSelectionHelpGridMeter": "Izmanto jūsu iekārtas esošo tīkla skaitītāju.",
-      "meterSelectionHelpNoMeter": "Tiek izmantota visu uzlādes punktu summa.",
+      "meterSelectionHelpNoMeter": "Bez skaitītāja slodze tiek aprēķināta kā visu piešķirto uzlādes punktu, sildītāju un apakšķēžu summa.",
       "meterSelectionLabel": "Skaitītāja izvēle",
+      "meterSelectionWarningNoMeter": "Mājas patēriņš netiek iekļauts, tāpēc ierobežojumus var pārsniegt. Saknes ķēdei ļoti ieteicams izmantot skaitītāju.",
       "parentCircuit": "Galvenā ķēde",
       "template": "Ķēde",
       "titleAdd": "Pievienot ķēdi",
@@ -530,6 +531,7 @@
         "heating": "Pievienot sildierīci"
       },
       "addMeter": "Pievienot skaitītāju",
+      "addTempSensor": "Pievienot temperatūras sensoru",
       "advancedConfig": "Paplašinātā konfigurācija",
       "cancel": "Atcelt",
       "chargerError": {
@@ -624,6 +626,8 @@
       "save": "Saglabāt",
       "solarShareReset": "Noņemt sliekšņus",
       "solarTitle": "Rīcība ar saules pārpalikumu",
+      "tempSensorHelp": "Ārējais sensors. Aizstāj ierīces ziņoto temperatūru.",
+      "tempSensorLabel": "Specializēts temperatūras sensors",
       "temperatureRangeHelp": "Temperatūras joslas attēlošanas diapazons. Neietekmē vadību.",
       "temperatureRangeTitle": "Temperatūras diapazons",
       "thresholdDisableDelayHelp": "Aptur, ja ilgāk par {delay} nav pietiekama pārpalikuma.",
@@ -811,7 +815,7 @@
       "port": "Ports",
       "protocol": "Modbus protokols",
       "protocolHintRtu": "Savienojums caur RS485 uz Ethernet adapteri bez protokola translācijas.",
-      "protocolHintTcp": "Ierīcei ir iebūvēts LAN/Wifi atbalsts vai tā ir savienota caur RS485 uz Ethernet adapteri ar protokola translāciju.",
+      "protocolHintTcp": "Ierīcei ir iebūvēts LAN/WiFi atbalsts vai tā ir pievienota, izmantojot RS485–Ethernet adapteri ar protokola tulkošanu.",
       "protocolValueRtu": "RTU",
       "protocolValueTcp": "TCP",
       "timeout": "Noildze",
@@ -1053,6 +1057,15 @@
         "description": "Tiek parādīts galvenajā ekrānā un pārlūkprogrammas cilnē.",
         "label": "Nosaukums"
       },
+      "timezone": {
+        "description": "Visi laiki tiek rādīti un plānoti šajā laika joslā visās ierīcēs.",
+        "invalid": "Nezināma laika josla.",
+        "label": "Laika zona",
+        "notice": "Laika josla nav iestatīta",
+        "system": "Sistēmas laika josla ({timezone})",
+        "systemUnknown": "Sistēmas laika josla",
+        "warning": "Vēl nav iestatīta. Izvēlieties savas atrašanās vietas laika joslu un saglabājiet."
+      },
       "title": "Vietne"
     },
     "sponsor": {
@@ -1214,6 +1227,13 @@
       "description": "Konfigurējiet datu koplietošanu, lai palīdzētu uzlabot evcc. Jūsu privātums mums ir svarīgs un dalība ir pilnīgi brīvprātīga.",
       "title": "Telemetrija"
     },
+    "tempsensor": {
+      "generic": "Vispārīgas integrācijas",
+      "specific": "Konkrētas integrācijas",
+      "template": "Ražotājs",
+      "titleAdd": "Pievienot temperatūras sensoru ierīci",
+      "titleEdit": "Rediģēt temperatūras sensoru ierīci"
+    },
     "title": {
       "description": "Tiek attēlots galvenajā ekrānā un pārlūka cilnē.",
       "label": "Nosaukums",
@@ -1302,6 +1322,7 @@
       "overview": "Pārskats",
       "pv": "Ražošana",
       "title": "Enerģijas plūsma",
+      "totalConsumption": "Kopējais patēriņš",
       "usage": "Lietojums",
       "withdrawal": "Ņemšana no tīkla"
     },
@@ -1359,15 +1380,15 @@
       "total": "Kopā"
     },
     "stat": {
-      "autarky": "Autarkija",
+      "autarky": "Pašpietiekamība",
       "co2Saved": "Ietaupītais CO₂",
-      "co2SavedTooltip": "Salīdzinot ar patērētās {energy} iegūšanu no tīkla.",
+      "co2SavedTooltip": "Salīdzinot ar {energy} patēriņu pie šī perioda vidējās tīkla CO₂ intensitātes.",
       "configure": "Konfigurēt tagad",
       "fromGrid": "{value} no tīkla",
       "noCo2": "Nav CO₂ datu.",
       "noPrice": "Nav cenu datu.",
       "savings": "Ietaupījums",
-      "savingsTooltip": "Salīdzinot ar patērētās {energy} iegādi no tīkla.",
+      "savingsTooltip": "Salīdzinot ar {energy} patēriņu pie šī perioda vidējās tīkla cenas.",
       "versus": "{value} pret {reference}"
     },
     "summary": "Kopsavilkums",
@@ -1724,6 +1745,8 @@
     "heatingStatus": {
       "charging": "Silda…",
       "connected": "Gaidīšanas režīms.",
+      "feedinPriorityPausing": "Sildīšana apturēta, lai maksimāli palielinātu atdevi tīklā.",
+      "feedinPriorityReducing": "Sildīšana samazināta līdz minimumam, lai maksimāli palielinātu atdevi tīklā.",
       "minTemp": "Minimālā sildīšana līdz {temp}.",
       "suggestionStartTooltip": "Optimizētājs iesaka sildīt tagad.",
       "suggestionStopTooltip": "Optimizētājs iesaka apturēt sildīšanu.",
@@ -1929,6 +1952,7 @@
       "disconnected": "Atvienots.",
       "feedinPriorityNextStart": "Augstas atdeves likmes sākas pēc {duration}.",
       "feedinPriorityPausing": "Saules enerģijas uzlāde apturēta, lai maksimizētu atdevi.",
+      "feedinPriorityReducing": "Uzlāde samazināta līdz minimumam, lai maksimāli palielinātu atdevi tīklā.",
       "finished": "Pabeigts.",
       "minCharge": "Minimālā uzlāde līdz {soc}.",
       "optimizerControlledTooltip": "Automātiskā vadība. Optimizators sāk un aptur uzlādi.",
@@ -2181,7 +2205,7 @@
       "show": "Rādīt {title}"
     },
     "sponsorToken": {
-      "expires": "Jūsu sponsora marķieris beidzas pēc {inXDays}.",
+      "expires": "Jūsu sponsora tokens beigsies pēc {inXDays}.",
       "expiresUpdateUi": "{getNewToken} un atjauniniet to šeit.",
       "expiresUpdateYaml": "{getNewToken} un atjauniniet to savā evcc.yaml.",
       "getNewToken": "Paņemiet jaunu",
@@ -2231,8 +2255,13 @@
     "activeHoursLabel": "Aktīvais laiks",
     "batteryDescription": "Izlādē mājas akumulatoru tīklā, kamēr atdeves tarifs ir augsts.",
     "description": "Aptur uzlādi augstu cenu laikā, lai dotu priekšroku izdevīgai atdevei tīklā.",
+    "descriptionAlwaysCharge": "Augstu cenu laikā samazina uzlādi līdz minimumam, lai prioritizētu ienesīgu atdevi tīklā. Uzlāde netiek apturēta, kamēr ir ieslēgts “Vienmēr uzlādēt”.",
+    "descriptionAlwaysChargeHeating": "Augstu cenu laikā samazina sildīšanu līdz minimumam, lai prioritizētu ienesīgu atdevi tīklā. Sildīšana netiek apturēta, kamēr ir ieslēgts “Vienmēr sildīt”.",
+    "descriptionHeating": "Augstu cenu laikā aptur sildīšanu, lai prioritizētu ienesīgu atdevi tīklā.",
+    "pausedHoursLabel": "Apturēts",
     "priceLabel": "Atdeves likme",
     "priceLimit": "Atdeves ierobežojums",
+    "reducedHoursLabel": "Samazināts",
     "resetWarning": "Nav konfigurēts dinamisks atdeves tarifs. Tomēr joprojām ir ierobežojums {limit}. Rediģēt konfigurāciju?",
     "title": "Atdeves prioritāte"
   },

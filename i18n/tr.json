@@ -179,8 +179,9 @@
       "meterNone": "Sayaç yok",
       "meterSelectionHelpDedicatedMeter": "Aşağıdaki devreye mevcut bir sayacı ekle.",
       "meterSelectionHelpGridMeter": "Tesisatındaki mevcut elektrik sayacını kullanır.",
-      "meterSelectionHelpNoMeter": "Doldurma noktalarının toplamı kullanılır.",
+      "meterSelectionHelpNoMeter": "Sayaç olmadığında, yük, atanan tüm doldurma noktaları, ısıtıcılar ve alt devrelerin toplamı olarak hesaplanır.",
       "meterSelectionLabel": "Sayaç Seçimi",
+      "meterSelectionWarningNoMeter": "Ev tüketimi dahil değil, bu nedenle sınırlar aşılabilir. Ana devre için sayaç kullanılması şiddetle tavsiye edilir.",
       "parentCircuit": "Ana devre",
       "template": "Devre",
       "titleAdd": "Devre ekle",
@@ -291,7 +292,7 @@
       "identifier": "RFID tanımlayıcısı",
       "loginBlocked": "Giriş sınırına ulaşıldı",
       "max": "azami",
-      "maxCurrent": "Azami akım",
+      "maxCurrent": "Az. akım",
       "maxPower": "Azami güç",
       "messengers": "Hizmetler",
       "no": "hayır",
@@ -421,6 +422,7 @@
       "change": "Değiştir",
       "clear": "Temizle",
       "close": "Kapat",
+      "configured": "Yapılandırıldı",
       "confirmDisable": "Bu cihazı devre dışı mı kalsın? Bir sonraki yeniden başlatmanın ardından bu ayar göz ardı edilecek.",
       "confirmEnable": "Bu cihaz tekrar etkinleştirilsin mi?",
       "confirmSave": "Kaydedilmemiş değişiklikler var. Şimdi kaydedilsin mi?",
@@ -433,6 +435,8 @@
       "disable": "Devre dışı bırak",
       "disabled": "Devre dışı",
       "dismiss": "Kapat",
+      "dismissAll": "Tümünü kapat",
+      "dismissed": "Kapatıldı",
       "docsLink": "Belgelere bak.",
       "dragHandle": "Sürükleme kolu",
       "dragItem": "Sürüklenebilir: {title}",
@@ -443,7 +447,7 @@
       "forceEnable": "Yine de etkinleştir",
       "forceSave": "Yine de kaydet",
       "fromYamlHint": "Not: evcc.yaml aracılığıyla yapılandırıldı. Burada düzenlemeyi etkinleştirmek için dosyadan öğeyi kaldır.",
-      "hideAdvancedSettings": "“Gelişmiş ayarları gizle”",
+      "hideAdvancedSettings": "Gelişmiş ayarları gizle",
       "invalidFileSelected": "Geçersiz dosya seçildi",
       "legacy": "eskimiş",
       "moreInfo": "Daha fazla bilgi:",
@@ -458,13 +462,13 @@
       "saved": "Kaydedildi.",
       "saving": "Kaydediliyor…",
       "selectFile": "Gözat",
-      "showAdvancedSettings": "“Gelişmiş ayarları göster”",
+      "showAdvancedSettings": "Gelişmiş ayarları göster",
       "site": "Konum",
       "telemetry": "Uzölçüm",
       "templateLoading": "Dolduruyorum...",
       "title": "Başlık",
       "typeDeprecated": "'{type}' türü eski bir türdür ve gelecek sürümlerde kaldırılacaktır. Değişiklik günlüğünü kontrol et ve bu cihazı yeniden oluştur.",
-      "validateSave": "“Doğrula ve kaydet”"
+      "validateSave": "Doğrula ve kaydet"
     },
     "grid": {
       "title": "Şebeke sayacı",
@@ -509,9 +513,9 @@
       "description": "Doldurma verilerini ve diğer ölçümleri InfluxDB'ye yazar. Verileri görselleştirmek için Grafana veya başka araçlar kullan.",
       "descriptionToken": "Nasıl oluşturulacağını öğrenmek için InfluxDB belgelerine göz at. https://docs.influxdata.com/influxdb/v2/admin/",
       "labelBucket": "Kova / Veritabanı",
-      "labelCheckInsecure": "“Güvensiz bağlantılara izin ver”",
+      "labelCheckInsecure": "Güvensiz bağlantılara izin ver",
       "labelDatabase": "Veritabanı",
-      "labelInsecure": "“Sertifika doğrulama”",
+      "labelInsecure": "Sertifika doğrulama",
       "labelOrg": "Organizasyon",
       "labelPassword": "Parola",
       "labelToken": "API Jetonu",
@@ -523,24 +527,25 @@
     },
     "loadpoint": {
       "addCharger": {
-        "charging": "“Doldurma cihazı ekle”",
+        "charging": "Doldurma cihazı ekle",
         "heating": "Isıtma cihazı ekle"
       },
       "addMeter": "Sayaç ekle",
+      "addTempSensor": "Sıcaklık sensörü ekle",
       "advancedConfig": "Gelişmiş yapılandırma",
-      "cancel": "“İptal”",
+      "cancel": "İptal",
       "chargerError": {
         "charging": "Doldurma cihazı yapılandırılmalı.",
         "heating": "Bir ısıtma cihazının yapılandırılması gerekiyor."
       },
       "chargerLabel": {
-        "charging": "“Doldurma cihazı”",
+        "charging": "Doldurma cihazı",
         "heating": "Isıtma cihazı"
       },
       "circuitHelp": "Güç ve akım limitlerinin aşılmaması için yük yönetim ataması.",
       "circuitInvalid": "Devre mevcut değil",
-      "circuitLabel": "“Devre”",
-      "circuitUnassigned": "“atanmamış”",
+      "circuitLabel": "Devre",
+      "circuitUnassigned": "atanmamış",
       "created": "“{name}” oluşturuldu ve makul varsayılan değerleri kullanıyor.",
       "createdTitle": {
         "charging": "Doldurma noktası oluşturuldu",
@@ -560,8 +565,8 @@
       },
       "defaultModeHelpKeep": "Son seçilen modu korur.",
       "defaultModeKeep": "olduğu gibi bırak",
-      "defaultModeLabel": "“Varsayılan şekil”",
-      "delete": "“Sil”",
+      "defaultModeLabel": "Varsayılan şekil",
+      "delete": "Sil",
       "demandPredictor": {
         "daily": {
           "description": "Son günlerin ortalaması. Günlük tüketimi sabit olan cihazlar için.",
@@ -587,52 +592,54 @@
       "electricalTitle": "Elektrik",
       "energyMeterHelp": "Doldurma cihazında bütünleşik bir sayaç yoksa ek sayaç.",
       "energyMeterLabel": "Özel enerji sayacı",
-      "estimateLabel": "“API güncellemeleri arasında doldurma seviyesini hesapla”",
+      "estimateLabel": "API güncellemeleri arasında doldurma seviyesini hesapla",
       "maxCurrentHelp": "Asgari akımdan büyük olmalı.",
-      "maxCurrentLabel": "“Azami akım”",
+      "maxCurrentLabel": "Azami akım",
       "maxTempHelp": "Asgari sıcaklıktan büyük olmalı.",
       "maxTempLabel": "Azami sıcaklık",
       "minCurrentHelp": "Sadece ne yaptığını biliyorsan 6 A altına in.",
-      "minCurrentLabel": "“Asgari akım”",
+      "minCurrentLabel": "Asgari akım",
       "minTempLabel": "Asgari ısı",
       "noVehicles": "Hiç araç yapılandırılmamış.",
       "option": {
         "charging": "Doldurma noktası ekle",
         "heating": "Isıtma cihazı ekle"
       },
-      "phases1p": "“1 aşamalı”",
-      "phases3p": "“3 aşamalı”",
-      "phasesAutomatic": "“Otomatik aşamalar”",
+      "phases1p": "1-aşamalı",
+      "phases3p": "3-aşamalı",
+      "phasesAutomatic": "Otomatik aşamalar",
       "phasesAutomaticHelp": "Doldurma cihazın 1 ve 3 aşamalı doldurma arasında otomatik geçişi destekliyor. Ana görüntüde doldurma sırasında aşama davranışını ayarlayabilirsin.",
       "phasesHelp": "Bağlı olan aşama sayısı.",
-      "phasesLabel": "“Aşamalar”",
+      "phasesLabel": "Aşamalar",
       "pollIntervalDanger": "Aracın sürekli sorgulanması araç bataryasını boşaltabilir. Bazı araç üreticileri bu durumda doldurma işlemini etkin bir şekilde engelleyebilir. Tavsiye etmiyoruz! Bunu yalnızca risklerin farkındaysan kullan.",
       "pollIntervalHelp": "Araç API güncellemeleri arasındaki süre. Kısa aralıklar aracın bataryasını tüketebilir.",
-      "pollIntervalLabel": "“Güncelleme aralığı”",
-      "pollModeAlways": "“daima”",
+      "pollIntervalLabel": "Güncelleme aralığı",
+      "pollModeAlways": "daima",
       "pollModeAlwaysHelp": "Daima düzenli aralıklarla durum sorgulaması yap.",
       "pollModeCharging": "sadece doldururken",
       "pollModeChargingHelp": "Sadece doldururken araç durum güncellemelerini talep et.",
-      "pollModeConnected": "“bağlıyken”",
+      "pollModeConnected": "bağlıyken",
       "pollModeConnectedHelp": "Bağlıyken araç durumunu düzenli aralıklarla güncelle.",
-      "pollModeLabel": "“Güncelleme davranışı”",
+      "pollModeLabel": "Güncelleme davranışı",
       "priorityHelp": "Öncelikli olanlar güneş enerjisi fazlasına öncelikli erişir.",
-      "priorityLabel": "“Öncelik”",
-      "save": "“Kaydet”",
+      "priorityLabel": "Öncelik",
+      "save": "Kaydet",
       "solarShareReset": "Eşikleri kaldır",
       "solarTitle": "Güneş enerjisi fazlası davranışı",
+      "tempSensorHelp": "Harici sensör. Cihazın bildirdiği sıcaklık değerinin yerine geçer.",
+      "tempSensorLabel": "Özel sıcaklık sensörü",
       "temperatureRangeHelp": "Sıcaklık çubuğunun gösterim aralığı. Kontrolü etkilemez.",
       "temperatureRangeTitle": "Sıcaklık aralığı",
       "thresholdDisableDelayHelp": "{delay} için yeterli fazlalık olmadığında durur.",
-      "thresholdDisableDelayLabel": "“Kapatma gecikmesi”",
+      "thresholdDisableDelayLabel": "Kapatma gecikmesi",
       "thresholdDisableHelpInvalid": "Lütfen pozitif bir değer kullan.",
       "thresholdDisableHelpPositive": "{delay} süresince şebekeden {power} değerinden fazla güç kullanıldığında durdur.",
-      "thresholdDisableLabel": "“Şebeke elektriğini kapat”",
+      "thresholdDisableLabel": "Şebeke elektriğini kapat",
       "thresholdEnableDelayHelp": "{delay} için yeterli fazlalık olduğunda başlar.",
-      "thresholdEnableDelayLabel": "“Açma gecikmesi”",
+      "thresholdEnableDelayLabel": "Açma gecikmesi",
       "thresholdEnableHelpInvalid": "Lütfen negatif bir değer kullan.",
       "thresholdEnableHelpNegative": "{delay} için {surplus} fazlalık varsa doldurmaya başla.",
-      "thresholdEnableLabel": "“Şebeke gücünü aç”",
+      "thresholdEnableLabel": "Şebeke gücünü aç",
       "thresholdsNote": {
         "charging": "Güneş enerjisiyle doldurma sırasında şebeke kullanımını kontrol etmek için lütfen {page} sayfasındaki doldurma noktası ayarlarında bulunan {slider} kaydırma çubuğunu kullan. Buradaki değerleri yalnızca özel durumlarda ayarla.",
         "heating": "Güneş enerjisiyle ısıtma sırasında şebeke kullanımını kontrol etmek için lütfen {page} sayfasındaki ısıtıcı ayarlarında bulunan {slider} kaydırma çubuğunu kullan. Yalnızca özel durumlarda buraya değerler gir."
@@ -652,27 +659,27 @@
         "charging": "Garaj, Carport, vb.",
         "heating": "Isı pompası, Isıtıcı, vb."
       },
-      "titleLabel": "“Başlık”",
-      "vehicleAutoDetection": "“otomatik algılama”",
+      "titleLabel": "Başlık",
+      "vehicleAutoDetection": "otomatik algılama",
       "vehicleHelpAutoDetection": "Otomatik olarak en makul aracı seçer. Elden değiştirme mümkündür.",
       "vehicleHelpDefault": "Her zaman bu aracın burada doldurduğunu varsayar. Otomatik algılama devre dışı. Elden değiştirme mümkün.",
       "vehicleInvalid": "Araç mevcut değil",
-      "vehicleLabel": "“Varsayılan araç”",
-      "vehiclesTitle": "“Araçlar”"
+      "vehicleLabel": "Varsayılan araç",
+      "vehiclesTitle": "Araçlar"
     },
     "main": {
       "addAdditional": "Ek sayaç ekle",
       "addConsumer": "Tüketici ekle",
       "addCurtailer": "Sınırlama cihazı ekle",
-      "addGrid": "“Elektrik sayacı ekle”",
+      "addGrid": "Elektrik sayacı ekle",
       "addLoadpoint": "Doldurma cihazı veya ısıtıcı ekle",
       "addPvBattery": "Güneş enerjisi veya enerji deposu ekle",
-      "addTariffs": "“Tarife ekle”",
+      "addTariffs": "Tarifeler ekle",
       "addVehicle": "Araç ekle",
       "configured": "yapılandırıldı",
       "edit": "düzenle",
       "loadpointRequired": "En az bir doldurma noktası yapılandırılmalı.",
-      "name": "“İsim”",
+      "name": "İsim",
       "title": "Yapılandırma",
       "unconfigured": "yapılandırılmadı",
       "vehicles": "Araçlarım",
@@ -788,7 +795,7 @@
         "label": "Kullanım",
         "pv": "Üretim"
       },
-      "validateSave": "Doğrula ve kaydet"
+      "validateSave": "Doğrula & kaydet"
     },
     "modbus": {
       "baudrate": "Baud hızı",
@@ -850,7 +857,7 @@
       "labelPassword": "Parola",
       "labelTopic": "Konu",
       "labelUser": "Kullanıcı Adı",
-      "publishing": "Yayınla\"",
+      "publishing": "Yayınla",
       "title": "MQTT"
     },
     "network": {
@@ -927,7 +934,7 @@
       "controls": "Kontrol eder",
       "description": "Güneş enerjisi öngörülerini, enerji fiyatlarını ve tüketim alışkanlıklarını kullanarak batarya ve doldurma işlemlerini planlar. Veriler, evcc iyileştirme hizmetine gönderilir.",
       "enable": "İyileştiriciyi Etkinleştir",
-      "info": "İyileştirici menü öğesinin görünür hale gelmesi birkaç dakika sürebilir. Yeni kurulumlarda, evcc'nin yeterli veriyi toplaması 24 saate kadar sürebilir.",
+      "info": "Yeni kurulumlarda, evcc’nin yeterli miktarda veri toplaması 24 saate kadar sürebilir.",
       "linkWord": "iyileştirici",
       "title": "İyileştirici"
     },
@@ -982,7 +989,7 @@
       "manualLogin": "Ya da browserinden {url} adresine şu kimlik bilgilerini kullanarak elle giriş yapabilirsin:",
       "noClients": "Henüz müşteri yok. Henüz kimse bağlanamıyor.",
       "password": "Şifre",
-      "passwordOnce": "Bu şifre yalnızca bir kez görüntülenir. QR kodunu tara veya hemen kopyala. Bir daha göremeyeceksin.",
+      "passwordOnce": "Bu şifre yalnızca bir kez gösterilir. QR kodunu tara, şimdi kopyala veya yazdır. Bir daha göremeyeceksin.",
       "print": "Yazdır / PDF",
       "privacy": "Bu özelliği etkinleştirerek {0} kabul etmiş olursun.",
       "privacyLink": "gizlilik politikamızı",
@@ -999,7 +1006,7 @@
       "general": "Genel",
       "grid": "Şebeke",
       "integrations": "Bütünleştirmeler",
-      "loadpoints": "Doldurma ve Isıtma",
+      "loadpoints": "Doldurma noktaları ve ısıtıcılar",
       "meter": "GES ve batarya",
       "services": "Hizmetler",
       "system": "Sistem",
@@ -1143,7 +1150,7 @@
       },
       "generic": "Genel bütünleştirmeler",
       "grid": {
-        "description": "Şebeke tüketimi için elektrik fiyatı. Gerçek doldurma maliyetlerini hesaplamak ve araçların doldurulmasını, ısıtma cihazlarının yönetimini veya ev bataryalarının şebekeden doldurmasını fiyat iyileştirmeli sağlamak için.",
+        "description": "Şebekeden alım için enerji fiyatı. Gerçek doldurma maliyetlerini hesaplamak ve araçların doldurulmasını, ısıtma cihazlarının yönetimini veya ev bataryalarının şebekeden doldurmasını fiyat iyileştirmeli sağlamak için.",
         "titleAdd": "Şebekeden İthalat Tarifesi Ekle",
         "titleEdit": "Şebekeden İthalat Tarifesini Düzenle"
       },
@@ -1211,6 +1218,13 @@
       "description": "evcc'yi iyileştirmek için veri paylaşımını yapılandır. Gizliliğin bizim için önemlidir ve katılım tamamen isteğe bağlıdır.",
       "title": "Uzaktan ölçüm"
     },
+    "tempsensor": {
+      "generic": "Genel entegrasyonlar",
+      "specific": "Özel entegrasyonlar",
+      "template": "Üretici",
+      "titleAdd": "Sıcaklık Sensörü Ekle",
+      "titleEdit": "Sıcaklık Sensörünü Düzenle"
+    },
     "title": {
       "description": "Ana ekranda ve tarayıcı sekmesinde görüntülenir.",
       "label": "Başlık",
@@ -1236,7 +1250,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Doldurma",
       "charged": "Dolduruldu",
+      "discharge": "Boşaltma",
       "discharged": "Boşaltıldı"
     },
     "consumers": {
@@ -1251,15 +1267,15 @@
     },
     "direction": {
       "battery": {
-        "energy": "doldu",
-        "returnEnergy": "boşaldı"
+        "energy": "Doldu",
+        "returnEnergy": "Boşaldı"
       },
       "consumer": {
         "energy": "Tüketildi"
       },
       "grid": {
-        "energy": "alındı",
-        "returnEnergy": "satıldı"
+        "energy": "Alındı",
+        "returnEnergy": "Satıldı"
       },
       "heating": {
         "energy": "Tüketildi"
@@ -1270,6 +1286,9 @@
       "meter": {
         "energy": "Enerji",
         "returnEnergy": "Enerji (ters)"
+      },
+      "pv": {
+        "energy": "Üretilen"
       }
     },
     "empty": {
@@ -1279,9 +1298,9 @@
     },
     "flow": {
       "battery": "Batarya",
-      "batteryCharge": "Batarya doldurma",
-      "batteryDischarge": "Batarya boşaltma",
-      "charging": "Doldurma",
+      "batteryCharge": "Batarya doldurması",
+      "batteryDischarge": "Batarya boşaltması",
+      "charging": "Doldur",
       "export": "Şebekeye satış",
       "grid": "Şebekeden alım",
       "heating": "Isıtma",
@@ -1289,6 +1308,7 @@
       "overview": "Genel Bakış",
       "pv": "Üretim",
       "title": "Enerji akışı",
+      "totalConsumption": "Toplam tüketim",
       "usage": "Kullanım",
       "withdrawal": "Çekilen"
     },
@@ -1310,7 +1330,7 @@
       "forecast": "Öngörü",
       "grid": "Şebeke",
       "loadpoint": "Doldurma ve Isıtma",
-      "meter": "Tüketim",
+      "meter": "Ek sayaçlar",
       "pv": "Üretim"
     },
     "production": {
@@ -1322,14 +1342,14 @@
       "exported": "{value} satıldı",
       "produced": "Üretildi",
       "remainingToday": "bugün kalan",
-      "selfConsumed": "Öz tüketim",
+      "selfConsumed": "Kendi tüketimim",
       "title": "Üretim"
     },
     "socTemp": {
       "charged": "doldu",
       "power": "Güç",
-      "soc": "doluluk",
-      "temperature": "sıcaklık",
+      "soc": "Doluluk",
+      "temperature": "Sıcaklık",
       "used": "kullanıldı"
     },
     "sources": {
@@ -1367,7 +1387,7 @@
       "greenEnergySub2": "Ekim 2022'den beri",
       "greenShare": "Güneş enerjisi payı",
       "greenShareSub1": "güneş enerjisi ve enerji deposu",
-      "greenShareSub2": "tarafından sağlanan enerji",
+      "greenShareSub2": "GES ve ev bataryası",
       "power": "Doldurma gücü",
       "powerSub1": "{totalClients} katılımcıdan {activeClients} katılımcı",
       "powerSub2": "şu an dolduruyor.",
@@ -1425,14 +1445,14 @@
       "optInSponsorship": "Destekçi olman gerekiyor."
     },
     "version": {
-      "availableLong": "yeni sürüm mevcut",
+      "availableLong": "güncelleme mevcut",
       "community": "evcc topluluğu",
       "labelEmail": "E-posta",
       "labelPhone": "Telefon",
       "labelRelease": "Yayın",
       "labelVersion": "Sürüm",
       "labelWebsite": "Web sitesi",
-      "latestVersion": "en son sürüm",
+      "latestVersion": "güncel",
       "madeByCommunity": "{0} tarafından hazırlandı.",
       "modalCancel": "İptal",
       "modalDownload": "İndir",
@@ -1459,7 +1479,7 @@
     },
     "empty": {
       "co2": "Bölgendeki şebeke enerjisinin ne zaman temiz olduğunu gör. Doldurma planları, düşük emisyonlara göre iyileştirilecek ve CO₂ tasarrufu hesaplanacak.",
-      "price": "Dinamik elektrik tarifeni yapılandırarak doldurma planlarını otomatik olarak iyileştir ve tasarrufları hesapla.",
+      "price": "Dinamik tarifeni yapılandırarak doldurma planlarını otomatik olarak iyileştir ve tasarrufları hesapla.",
       "setup": "Tarifeler ve öngörüler oluştur",
       "solar": "Bugün ve önümüzdeki günler için beklenen güneş enerjisi üretimini gör. Bu veriler gelecekte otomatik doldurma iyileştirmesi için de kullanılacak.",
       "temperature": "Konumun için beklenen dış hava sıcaklığını gör. Isıtma ihtiyacını tahmin etmek için kullanılır."
@@ -1479,8 +1499,8 @@
       "dayAfterTomorrow": "“Yarından sonra”",
       "partly": "“kısmen”",
       "remaining": "“kalan”",
-      "today": "“Bugün”",
-      "tomorrow": "“Yarın”"
+      "today": "Bugün",
+      "tomorrow": "Yarın"
     },
     "solarAdjust": "Güneş enerjisi öngörülerini gerçek üretim verilerine göre ayarla{percent}.",
     "solarAdjustMedium": "gerçek verilere ayarla",
@@ -1961,6 +1981,7 @@
       "dismiss": "Kapat",
       "legacyTariffs": "Eski tarife yapılandırması kullanılıyor.",
       "progress": "{done} / {total} tamamlandı",
+      "suggestions": "1 öneri | {count} öneri",
       "title": "Kurulumunu tamamla"
     },
     "control": {
@@ -2064,13 +2085,13 @@
       "energySubSolar": "“{value} güneş”",
       "energySubTotal": "{value} toplam",
       "groupedCo2ByGroup": "CO₂-Miktarı {byGroup}",
-      "groupedPriceByGroup": "“Toplam Maliyet {byGroup}\"",
+      "groupedPriceByGroup": "Toplam Maliyet {byGroup}",
       "historyCo2": "“CO₂ Salınımları”",
       "historyCo2Sub": "{value} toplam",
       "historyPrice": "“Doldurma Maliyetleri”",
       "historyPriceSub": "{value} toplam",
       "solar": "“Yıl İçindeki Güneş Payı”",
-      "solarByGroup": "“Güneş Payı {byGroup}\""
+      "solarByGroup": "Güneş Payı {byGroup}"
     },
     "co2": "⌀ CO₂",
     "csv": {
