@@ -20,7 +20,6 @@ package charger
 import (
 	"context"
 	"encoding/binary"
-	"errors"
 	"fmt"
 
 	"github.com/evcc-io/evcc/api"
@@ -145,8 +144,6 @@ func (wb *PrachtAlpha) Status() (api.ChargeStatus, error) {
 		return api.StatusB, nil
 	case 2, 3:
 		return api.StatusC, nil
-	case 4:
-		return api.StatusNone, errors.New("short circuit")
 	default:
 		return api.StatusNone, fmt.Errorf("invalid status: %d", u)
 	}
