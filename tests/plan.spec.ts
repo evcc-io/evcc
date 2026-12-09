@@ -424,12 +424,12 @@ test.describe("warnings", async () => {
     await expect(page.getByTestId("plan-entry-warnings")).not.toBeVisible();
 
     await page.getByTestId("static-plan-day").selectOption({ index: 0 });
-    await page.getByTestId("static-plan-time").fill("00:01");
+    await page.getByTestId("static-plan-time").fill("00:00");
 
     await expect(page.getByTestId("plan-entry-warnings")).toContainText(
       "Pick a time in the future, Marty."
     );
-    await page.getByTestId("static-plan-time").fill("00:01");
+    await page.getByTestId("static-plan-time").fill("00:00");
   });
 });
 
