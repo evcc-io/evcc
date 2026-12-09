@@ -34,16 +34,22 @@ type PrachtAlpha struct {
 	conn    *modbus.Connection
 	vehicle uint16
 	curr    uint16
+	control bool // per-connector release and lock, module software version 2+
 }
 
 const (
 	prachtTotalCurrent = 40003 - 40001 //   2 total limit of all connectors
 	prachtConnCurrent  = 40004 - 40001 //   3 (+1 for second connector)
 	prachtRfidCount    = 30075 - 30001 //  74
-	prachtFirmwareVer1 = 30101 - 30001 // 100
-	prachtFirmwareVer2 = 30102 - 30001 // 101
+	prachtModuleVer    = 30101 - 30001 // 100 RFID and Modbus module
+	prachtMainboardVer = 30102 - 30001 // 101
+	prachtConnControl  = 40103 - 40001 // 102 release/lock, module version 2+
 	prachtEnclTemp     = 30104 - 30001 // 103
 	prachtConnStatus   = 30107 - 30001 // 106 (+1 for second connector)
+
+	prachtControlRelease = 1 // + 10 * connector
+	prachtControlLock    = 2 // + 10 * connector
+	prachtTotalDefault   = 255
 )
 
 func init() {
@@ -89,24 +95,39 @@ func NewPrachtAlpha(ctx context.Context, settings modbus.Settings, vehicle uint1
 		curr:    6,
 	}
 
-	// total limit of all connectors is an installation setting and not written
-	b, err := wb.conn.ReadHoldingRegisters(prachtTotalCurrent, 1)
+	b, err := wb.conn.ReadHoldingRegisters(prachtModuleVer, 1)
 	if err != nil {
+		return nil, fmt.Errorf("module version: %w", err)
+	}
+
+	// module version 1 cannot stop a connector by its setpoint alone (https://github.com/evcc-io/evcc/issues/3738)
+	wb.control = binary.BigEndian.Uint16(b) >= 2
+	if !wb.control {
+		return wb, nil
+	}
+
+	// total limit of all connectors is an installation setting, 0 is a leftover from writing it as setpoint
+	if b, err = wb.conn.ReadHoldingRegisters(prachtTotalCurrent, 1); err != nil {
 		return nil, fmt.Errorf("total current limit: %w", err)
 	}
 	if binary.BigEndian.Uint16(b) == 0 {
-		return nil, errors.New("total current limit is 0, charging is disabled by the charger configuration")
+		if _, err := wb.conn.WriteSingleRegister(prachtTotalCurrent, prachtTotalDefault); err != nil {
+			return nil, fmt.Errorf("total current limit: %w", err)
+		}
 	}
 
 	return wb, nil
 }
 
-func (wb *PrachtAlpha) register(reg int) uint16 {
-	res := uint16(reg)
+func (wb *PrachtAlpha) connector() uint16 {
 	if wb.vehicle > 1 {
-		res++
+		return 2
 	}
-	return res
+	return 1
+}
+
+func (wb *PrachtAlpha) register(reg int) uint16 {
+	return uint16(reg) + wb.connector() - 1
 }
 
 // Status implements the api.Charger interface
@@ -124,6 +145,8 @@ func (wb *PrachtAlpha) Status() (api.ChargeStatus, error) {
 		return api.StatusB, nil
 	case 2, 3:
 		return api.StatusC, nil
+	case 4:
+		return api.StatusNone, errors.New("short circuit")
 	default:
 		return api.StatusNone, fmt.Errorf("invalid status: %d", u)
 	}
@@ -138,7 +161,16 @@ func (wb *PrachtAlpha) Enabled() (bool, error) {
 		return false, err
 	}
 
-	return binary.BigEndian.Uint16(b) > 0, nil
+	if wb.control || binary.BigEndian.Uint16(b) == 0 {
+		return binary.BigEndian.Uint16(b) > 0, nil
+	}
+
+	t, err := wb.conn.ReadHoldingRegisters(prachtTotalCurrent, 1)
+	if err != nil {
+		return false, err
+	}
+
+	return binary.BigEndian.Uint16(t) > 0, nil
 }
 
 // Enable implements the api.Charger interface
@@ -148,11 +180,27 @@ func (wb *PrachtAlpha) Enable(enable bool) error {
 		curr = wb.curr
 	}
 
-	return wb.setCurrent(curr)
+	if err := wb.setCurrent(curr); err != nil || !wb.control {
+		return err
+	}
+
+	cmd := uint16(prachtControlLock)
+	if enable {
+		cmd = prachtControlRelease
+	}
+
+	// register resets to 255 after processing, state is not readable
+	_, err := wb.conn.WriteSingleRegister(prachtConnControl, 10*wb.connector()+cmd)
+	return err
 }
 
 func (wb *PrachtAlpha) setCurrent(current uint16) error {
 	_, err := wb.conn.WriteSingleRegister(wb.register(prachtConnCurrent), current)
+
+	if err == nil && !wb.control {
+		_, err = wb.conn.WriteSingleRegister(prachtTotalCurrent, current)
+	}
+
 	return err
 }
 
@@ -178,11 +226,11 @@ func (wb *PrachtAlpha) Diagnose() {
 	if b, err := wb.conn.ReadHoldingRegisters(prachtRfidCount, 1); err == nil {
 		fmt.Printf("\tRFID cards learned:\t%d\n", binary.BigEndian.Uint16(b))
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(prachtFirmwareVer1, 1); err == nil {
-		fmt.Printf("\tFirmware Version 1:\t%d\n", binary.BigEndian.Uint16(b))
+	if b, err := wb.conn.ReadHoldingRegisters(prachtModuleVer, 1); err == nil {
+		fmt.Printf("\tModule Version:\t%d\n", binary.BigEndian.Uint16(b))
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(prachtFirmwareVer2, 1); err == nil {
-		fmt.Printf("\tFirmware Version 2:\t%d\n", binary.BigEndian.Uint16(b))
+	if b, err := wb.conn.ReadHoldingRegisters(prachtMainboardVer, 1); err == nil {
+		fmt.Printf("\tMainboard Version:\t%d\n", binary.BigEndian.Uint16(b))
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(prachtEnclTemp, 1); err == nil {
 		fmt.Printf("\tEnclosure Temperature:\t%d\n", binary.BigEndian.Uint16(b))
