@@ -20,6 +20,7 @@ package charger
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 
 	"github.com/evcc-io/evcc/api"
@@ -88,7 +89,16 @@ func NewPrachtAlpha(ctx context.Context, settings modbus.Settings, vehicle uint1
 		curr:    6,
 	}
 
-	return wb, err
+	// total limit of all connectors is an installation setting and not written
+	b, err := wb.conn.ReadHoldingRegisters(prachtTotalCurrent, 1)
+	if err != nil {
+		return nil, fmt.Errorf("total current limit: %w", err)
+	}
+	if binary.BigEndian.Uint16(b) == 0 {
+		return nil, errors.New("total current limit is 0, charging is disabled by the charger configuration")
+	}
+
+	return wb, nil
 }
 
 func (wb *PrachtAlpha) register(reg int) uint16 {
@@ -142,7 +152,6 @@ func (wb *PrachtAlpha) Enable(enable bool) error {
 }
 
 func (wb *PrachtAlpha) setCurrent(current uint16) error {
-	// total limit of all connectors is an installation setting and not written
 	_, err := wb.conn.WriteSingleRegister(wb.register(prachtConnCurrent), current)
 	return err
 }
