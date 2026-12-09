@@ -76,10 +76,6 @@ func NewPrachtAlphaFromConfig(ctx context.Context, other map[string]any) (api.Ch
 
 // NewPrachtAlpha creates PrachtAlpha charger
 func NewPrachtAlpha(ctx context.Context, settings modbus.Settings, connector uint16) (api.Charger, error) {
-	if connector < 1 || connector > 2 {
-		return nil, fmt.Errorf("invalid connector %d, must be 1 or 2", connector)
-	}
-
 	conn, err := settings.Connection(ctx)
 	if err != nil {
 		return nil, err
@@ -91,6 +87,13 @@ func NewPrachtAlpha(ctx context.Context, settings modbus.Settings, connector uin
 
 	log := util.NewLogger("pracht")
 	conn.Logger(log.TRACE)
+
+	// values other than 1 and 2 are accepted for compatibility
+	if connector > 1 {
+		connector = 2
+	} else {
+		connector = 1
+	}
 
 	wb := &PrachtAlpha{
 		conn:      conn,
