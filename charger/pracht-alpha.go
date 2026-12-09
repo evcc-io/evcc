@@ -45,6 +45,7 @@ const (
 	prachtConnControl  = 40103 - 40001 // 102 release/lock, module version 2+
 	prachtEnclTemp     = 30104 - 30001 // 103
 	prachtConnStatus   = 30107 - 30001 // 106 (+1 for second connector)
+	prachtSupplyCurr   = 30115 - 30001 // 114 supply current setting
 
 	prachtControlRelease = 1 // + 10 * connector
 	prachtControlLock    = 2 // + 10 * connector
@@ -112,13 +113,18 @@ func NewPrachtAlpha(ctx context.Context, settings modbus.Settings, connector uin
 		return wb, nil
 	}
 
-	// total limit of all connectors is an installation setting, 0 is a leftover from writing it as setpoint
+	// total limit of all connectors is an installation setting, earlier versions wrote connector setpoints to it
 	if b, err = wb.conn.ReadHoldingRegisters(prachtTotalCurrent, 1); err != nil {
 		return nil, fmt.Errorf("total current limit: %w", err)
 	}
-	if binary.BigEndian.Uint16(b) == 0 {
+
+	if total := binary.BigEndian.Uint16(b); total == 0 {
 		if _, err := wb.conn.WriteSingleRegister(prachtTotalCurrent, prachtTotalDefault); err != nil {
 			return nil, fmt.Errorf("total current limit: %w", err)
+		}
+	} else if b, err := wb.conn.ReadHoldingRegisters(prachtSupplyCurr, 1); err == nil {
+		if supply := binary.BigEndian.Uint16(b); supply < prachtTotalDefault && total < supply {
+			log.WARN.Printf("total current limit %dA is below supply current %dA, check \"Wallbox gesamt\" in the PNI web UI", total, supply)
 		}
 	}
 
