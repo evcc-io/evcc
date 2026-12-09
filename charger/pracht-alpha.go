@@ -30,10 +30,10 @@ import (
 
 // PrachtAlpha charger implementation
 type PrachtAlpha struct {
-	conn    *modbus.Connection
-	vehicle uint16
-	curr    uint16
-	control bool // per-connector release and lock, module software version 2+
+	conn      *modbus.Connection
+	connector uint16
+	curr      uint16
+	control   bool // per-connector release and lock, module software version 2+
 }
 
 const (
@@ -75,7 +75,11 @@ func NewPrachtAlphaFromConfig(ctx context.Context, other map[string]any) (api.Ch
 }
 
 // NewPrachtAlpha creates PrachtAlpha charger
-func NewPrachtAlpha(ctx context.Context, settings modbus.Settings, vehicle uint16) (api.Charger, error) {
+func NewPrachtAlpha(ctx context.Context, settings modbus.Settings, connector uint16) (api.Charger, error) {
+	if connector < 1 || connector > 2 {
+		return nil, fmt.Errorf("invalid connector %d, must be 1 or 2", connector)
+	}
+
 	conn, err := settings.Connection(ctx)
 	if err != nil {
 		return nil, err
@@ -89,9 +93,9 @@ func NewPrachtAlpha(ctx context.Context, settings modbus.Settings, vehicle uint1
 	conn.Logger(log.TRACE)
 
 	wb := &PrachtAlpha{
-		conn:    conn,
-		vehicle: vehicle,
-		curr:    6,
+		conn:      conn,
+		connector: connector,
+		curr:      6,
 	}
 
 	b, err := wb.conn.ReadHoldingRegisters(prachtModuleVer, 1)
@@ -118,15 +122,8 @@ func NewPrachtAlpha(ctx context.Context, settings modbus.Settings, vehicle uint1
 	return wb, nil
 }
 
-func (wb *PrachtAlpha) connector() uint16 {
-	if wb.vehicle > 1 {
-		return 2
-	}
-	return 1
-}
-
 func (wb *PrachtAlpha) register(reg int) uint16 {
-	return uint16(reg) + wb.connector() - 1
+	return uint16(reg) + wb.connector - 1
 }
 
 // Status implements the api.Charger interface
@@ -187,7 +184,7 @@ func (wb *PrachtAlpha) Enable(enable bool) error {
 	}
 
 	// register resets to 255 after processing, state is not readable
-	_, err := wb.conn.WriteSingleRegister(prachtConnControl, 10*wb.connector()+cmd)
+	_, err := wb.conn.WriteSingleRegister(prachtConnControl, 10*wb.connector+cmd)
 	return err
 }
 
@@ -218,7 +215,7 @@ func (wb *PrachtAlpha) Diagnose() {
 		fmt.Printf("\tTotal Current Limit:\t%d\n", binary.BigEndian.Uint16(b))
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(wb.register(prachtConnCurrent), 1); err == nil {
-		fmt.Printf("\tConn %d Current Limit:\t%d\n", wb.vehicle, binary.BigEndian.Uint16(b))
+		fmt.Printf("\tConn %d Current Limit:\t%d\n", wb.connector, binary.BigEndian.Uint16(b))
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(prachtRfidCount, 1); err == nil {
 		fmt.Printf("\tRFID cards learned:\t%d\n", binary.BigEndian.Uint16(b))
