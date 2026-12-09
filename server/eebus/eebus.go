@@ -489,7 +489,7 @@ func (c *EEBus) HasUseCases(ski string) bool {
 
 	for _, remote := range c.service.LocalDevice().RemoteDevices() {
 		rs := remote.Ski()
-		if rs != ski && (ski != pairedSki || !c.connected[rs] || !c.isPaired(rs)) {
+		if rs != ski && (ski != pairedSki || !c.isPaired(rs)) {
 			continue
 		}
 		if len(remote.UseCases()) > 0 {
