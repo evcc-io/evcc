@@ -3,21 +3,18 @@ products:
   - brand: SolarEdge
     description:
       generic: Nexis Inverter
-capabilities: ["battery-control"]
 requirements:
   description:
     de: |
       Nur ein System kann und darf zeitgleich eine Modbus TCP-Verbindung zum Wechselrichter haben!
-      Für die optionale Batteriesteuerung muss StorageConf_CtrlMode (0xE004) auf 4 "Remote" stehen.
-      Curtailment begrenzt die Einspeiseleistung auf den gewünschten Prozentsatz der maximalen AC-Leistung. Der Wechselrichter begrenzt automatisch die PV-Leistung, um dies zu erreichen.
+      Das Template nutzt Modbus ausschließlich zum Lesen von Messwerten.
     en: |
       Only one system can and may have a Modbus TCP connection to the inverter at the same time!
-      For optional battery control, StorageConf_CtrlMode (0xE004) must be set to 4 "Remote".
-      Curtailment will limit the export power to the desired percentage of the maximum AC power. The inverter will automatically limit the PV power to achieve this.
+      This template uses Modbus only to read measurements.
 caveats:
   - description:
-      de: Nexis benötigt Firmware mit Zugriff auf die Modbus-Batterieregister. Für die aktive Batteriesteuerung muss die Firmware auch Schreibzugriffe unterstützen.
-      en: Nexis requires firmware that exposes the battery registers over Modbus. Active battery control also requires firmware that permits writes.
+      de: Nexis benötigt Firmware mit Zugriff auf die Modbus-Batterieregister.
+      en: Nexis requires firmware that exposes the battery registers over Modbus.
 protocols: [modbus]
 params:
   - name: usage
@@ -26,9 +23,6 @@ params:
     choice: ["tcpip", "rs485"]
     id: 1
     port: 1502
-  - name: maxacpower
-    required: true
-    usages: ["pv"]
   - name: batterylinks
     type: choice
     choice: ["1", "2", "3"]
@@ -45,14 +39,8 @@ params:
     help:
       de: Gesamtkapazität des Speichers. Bei mehreren Battery Links wird sie automatisch ermittelt, wenn das Feld leer bleibt.
       en: Total battery capacity. With multiple Battery Links, leave this field empty to read it automatically.
-  - name: maxchargepower
-    help:
-      de: Höchste Ladeleistung des gesamten Speichers. Bei mehreren Battery Links begrenzt sie auch die Ladeleistung am Wechselrichter.
-      en: Maximum charge power of the entire battery system. With multiple Battery Links, it also caps the inverter's charge limit.
   - name: maxdischargepower
     default: 5000
-  - name: watchdog
-    default: 60s
 render: |
   {{- define "solaredge-battery-register" -}}
   source: modbus
@@ -103,31 +91,6 @@ render: |
     {{- range $i, $base := .bases }}
     - {{ include "solaredge-battery-value" (dict "config" $.config "base" $base "offset" $.offset "encoding" (or $.encoding "float32nans") "block" $.block "strict" $.multi "link" (add1 $i) "positive" $.positive "scale" $.scale) | indent 4 | trim }}
     {{- end }}
-  {{- end }}
-  {{- define "solaredge-battery-limit" -}}
-  source: cached
-  cache: 1h
-  value:
-    {{- if .limit }}
-    source: calc
-    min:
-      - source: const
-        value: {{ .limit }}
-      - {{ include "solaredge-battery-sum" . | indent 6 | trim }}
-    {{- else }}
-    {{- include "solaredge-battery-sum" . | nindent 2 }}
-    {{- end }}
-  {{- end }}
-  {{- define "solaredge-battery-command" -}}
-  - source: const
-    value: {{ .command }}
-    set:
-      source: modbus
-      {{- include "modbus" .config | indent 4 }}
-      register:
-        address: 0xE00D # StorageRemoteCtrl_CommandMode
-        type: writesingle
-        encoding: uint16
   {{- end }}
   type: custom
   {{- $bases := list }}
@@ -233,110 +196,6 @@ render: |
     {{- include "modbus" . | indent 2 }}
     subdevice: 1
     value: 702:WMaxRtg
-  curtail:
-    source: sequence
-    set:
-      - source: switch
-        switch:
-          - case: 100
-            set:
-              source: go
-              in:
-                - name: mode
-                  type: int
-                  config:
-                    source: modbus
-                    {{- include "modbus" . | indent 18 }}
-                    register:
-                      address: 57344 # Export Control Mode
-                      type: holding
-                      decode: uint16
-              out:
-                - name: out
-                  type: int
-                  config:
-                    source: modbus
-                    {{- include "modbus" . | indent 18 }}
-                    register:
-                      address: 57344 # Export Control Mode
-                      type: writesingle
-                      encoding: uint16
-              script: |
-                mode &^ 1 // clear bit 0 (export limitation), preserve other bits (e.g. indirect production limitation)
-        default:
-          source: go
-          in:
-            - name: mode
-              type: int
-              config:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 57344 # Export Control Mode
-                  type: holding
-                  decode: uint16
-          out:
-            - name: out
-              type: int
-              config:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 57344 # Export Control Mode
-                  type: writesingle
-                  encoding: uint16
-          script: |
-            mode | 1 // set bit 0 (export limitation via meter), preserve other bits
-      - source: const
-        value: 0 # Total
-        set:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 57345 # Export Control Limit Mode
-            type: writesingle
-            encoding: uint16
-      - source: modbus
-        {{- include "modbus" . | indent 6 }}
-        register:
-          address: 57346 # Export Control Site Limit
-          type: writemultiple
-          encoding: float32s
-        scale: {{ divf (maxf .maxacpower 1) 100 }} # % to W
-  curtailed:
-    source: go
-    in:
-      - name: mode
-        type: int
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 57344 # Export Control Mode
-            type: holding
-            decode: uint16
-      - name: limit
-        type: float
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 57346 # Export Control Site Limit
-            type: holding
-            decode: float32s
-    script: |
-      percent := 100.0
-      if mode&1 != 0 {
-        percent = limit * 100 / {{ maxf .maxacpower 1 }}
-      }
-      p := int(percent + 0.5)
-      if p < 0 {
-        p = 0
-      }
-      if p > 100 {
-        p = 100
-      }
-      p
   {{- end }}
   {{- if eq .usage "battery" }}
   {{- $maxEnergyOffset := 0x7E }}
@@ -386,70 +245,4 @@ render: |
   {{- end }}
   {{- include "battery-minmaxsoc" . }}
   {{- include "battery-power" . }}
-  {{- $chargeLimit := dict "config" . "bases" $bases "offset" 0x44 "multi" $multi "positive" true }}
-  {{- $dischargeLimit := dict "config" . "bases" $bases "offset" 0x46 "multi" $multi "positive" true "limit" .maxdischargepower }}
-  {{- if and $multi (float64 .maxchargepower) }}{{ $_ := set $chargeLimit "limit" .maxchargepower }}{{ end }}
-  batterymode:
-    source: watchdog
-    timeout: {{ .watchdog }}
-    reset: 1 # reset watchdog on normal
-    set:
-      source: switch
-      switch:
-      {{- $modes := list
-        (dict "case" 1 "command" 7)
-        (dict "case" 2 "command" 7 "holdDischarge" true)
-        (dict "case" 3 "command" 3 "holdDischarge" true)
-        (dict "case" 4 "command" 7 "holdCharge" true)
-        (dict "case" 5 "command" 4)
-      }}
-      {{- range $mode := $modes }}
-      - case: {{ $mode.case }}
-        set:
-          source: sequence
-          set:
-          {{- $command := include "solaredge-battery-command" (dict "config" $ "command" $mode.command) }}
-          {{- if not $multi }}
-          {{- $command | nindent 8 }}
-          {{- end }}
-          {{- $limits := list
-            (dict "address" "0xE00E" "hold" $mode.holdCharge "config" $chargeLimit)
-            (dict "address" "0xE010" "hold" $mode.holdDischarge "config" $dischargeLimit)
-          }}
-          {{- range $limit := $limits }}
-          {{- if $limit.hold }}
-          - source: const
-            value: 0
-            set:
-              source: modbus
-              {{- include "modbus" $ | indent 12 }}
-              register:
-                address: {{ $limit.address }}
-                type: writemultiple
-                encoding: float32s
-          {{- else }}
-          - source: go
-            in:
-              - name: rated
-                type: float
-                config:
-                  {{- include "solaredge-battery-limit" $limit.config | nindent 16 }}
-            out:
-              - name: limit
-                type: float
-                config:
-                  source: modbus
-                  {{- include "modbus" $ | indent 16 }}
-                  register:
-                    address: {{ $limit.address }}
-                    type: writemultiple
-                    encoding: float32s
-            script: rated
-          {{- end }}
-          {{- end }}
-          {{- if $multi }}
-          {{- /* A failed rating read must not activate a new command with stale limits. */}}
-          {{- $command | nindent 8 }}
-          {{- end }}
-      {{- end }}
   {{- end }}
