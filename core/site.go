@@ -1455,7 +1455,7 @@ func (site *Site) updatePower(lp updater, state siteState, totalChargePower floa
 
 	// TODO
 	if lp != nil {
-		// sessions keep valuing battery energy like pv until they track it on its own
+		// sessions keep valuing battery energy like PV until they track it on its own
 		lp.Update(
 			site.loadpointSitePower(lp, res), state.battery.Power, consumption, feedin, res.batteryBuffered, res.batteryStart,
 			greenShareLoadpoints, site.effectivePrice(greenShareLoadpoints, 0, nil), site.effectiveCo2(greenShareLoadpoints, 0, nil),

@@ -90,8 +90,8 @@ func (site *Site) greenShare(powerFrom float64, powerTo float64) float64 {
 	return coveredShare(math.Max(0, state.pvPower)+math.Max(0, state.battery.Power), powerFrom, powerTo)
 }
 
-// greenShares splits the green share of the consumption between powerFrom and powerTo into pv
-// and battery. Pv covers the consumption before the battery, as in the energy attribution.
+// greenShares splits the green share of the consumption between powerFrom and powerTo into PV
+// and battery. PV covers the consumption before the battery, as in the energy attribution.
 func (site *Site) greenShares(powerFrom float64, powerTo float64) (pv, battery float64) {
 	state := site.state()
 	pvPower := math.Max(0, state.pvPower)
@@ -103,7 +103,7 @@ func (site *Site) greenShares(powerFrom float64, powerTo float64) (pv, battery f
 }
 
 // effectivePrice calculates the real energy price based on self-produced and grid-imported energy.
-// Battery energy costs the price of the stored energy, or the feed-in price like pv while that is unknown.
+// Battery energy costs the price of the stored energy, or the feed-in price like PV while that is unknown.
 func (site *Site) effectivePrice(pvShare, batteryShare float64, battery *float64) *float64 {
 	grid, err := tariff.Now(site.GetTariff(api.TariffUsageGrid))
 	if err != nil {
@@ -125,7 +125,7 @@ func (site *Site) effectivePrice(pvShare, batteryShare float64, battery *float64
 }
 
 // effectiveCo2 calculates the amount of emitted co2 based on self-produced and grid-imported energy.
-// Battery energy carries the co2 of the stored energy, or none like pv while that is unknown.
+// Battery energy carries the CO2 of the stored energy, or none like PV while that is unknown.
 func (site *Site) effectiveCo2(pvShare, batteryShare float64, battery *float64) *float64 {
 	co2, err := tariff.Now(site.GetTariff(api.TariffUsageCo2))
 	if err != nil {
