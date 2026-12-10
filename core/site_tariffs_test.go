@@ -7,8 +7,10 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/metrics"
+	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -289,9 +291,68 @@ func TestSolarNowcastFromSeries(t *testing.T) {
 		assert.False(t, res.ok)
 	})
 
+	t.Run("day mostly without meter data", func(t *testing.T) {
+		long := metrics.Series{Group: metrics.Forecast, Data: slots(12, from, 1)}
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0), long}, 1, from)
+		assert.False(t, res.dayOk)
+	})
+
 	t.Run("no pv meter", func(t *testing.T) {
 		assert.False(t, solarNowcastFromSeries([]metrics.Series{fcst}, 0, from).ok)
 	})
+}
+
+func TestQuerySolarNowcastSharedTitle(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, metrics.SetupSchema())
+
+	for _, e := range []struct{ group, name string }{
+		{metrics.PV, "pv1"}, {metrics.PV, "pv2"}, {metrics.Forecast, metrics.Forecast},
+	} {
+		_, err := metrics.NewCollector(e.group, e.name, "same title")
+		require.NoError(t, err)
+	}
+
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.Local)
+	for i := range solarNowcastSlots {
+		ts := solarNowcastStart(now).Add(time.Duration(i) * tariff.SlotDuration)
+		require.NoError(t, db.Instance.Exec(
+			`INSERT INTO meters (meter, ts, energy, return_energy)
+			SELECT id, ?, CASE "group" WHEN ? THEN 1.0 ELSE 0.25 END, 0 FROM entities WHERE name IN ?`,
+			ts.Unix(), metrics.Forecast, []string{"pv1", "pv2", metrics.Forecast},
+		).Error)
+	}
+
+	meter := func(name string) config.Device[api.Meter] {
+		return config.NewStaticDevice(config.Named{Name: name}, api.Meter(nil))
+	}
+	site := &Site{log: util.NewLogger("foo"), pvMeters: []config.Device[api.Meter]{meter("pv1"), meter("pv2")}}
+
+	res := site.querySolarNowcast(now)
+	require.True(t, res.ok)
+	assert.InDelta(t, 0.5, res.ratio, 1e-9)
+}
+
+func TestSolarNowcastWithoutCurtailed(t *testing.T) {
+	now := time.Date(2026, 6, 1, 12, 5, 0, 0, time.Local)
+	res := solarNowcastResult{ok: true, dayOk: true}
+
+	tc := []struct {
+		name      string
+		curtailed time.Time
+		ok, dayOk bool
+	}{
+		{"within the compared hour", now.Add(-time.Hour), false, false},
+		{"earlier today", now.Add(-3 * time.Hour), true, false},
+		{"yesterday", now.AddDate(0, 0, -1), true, true},
+	}
+	for _, tc := range tc {
+		t.Run(tc.name, func(t *testing.T) {
+			got := res.withoutCurtailed(tc.curtailed, now)
+			assert.Equal(t, tc.ok, got.ok)
+			assert.Equal(t, tc.dayOk, got.dayOk)
+		})
+	}
 }
 
 func TestNowcastRatio(t *testing.T) {

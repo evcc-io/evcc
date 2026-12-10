@@ -8,6 +8,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -128,6 +129,8 @@ type Site struct {
 	solarScaleCached func() (float64, error) // util.Cached wrapper around querySolarScale
 
 	solarNowcastCached func() (solarNowcastResult, error) // util.Cached wrapper around querySolarNowcast
+
+	solarCurtailed atomic.Pointer[time.Time] // last curtailment seen, its production says nothing
 
 	solarHoldMu sync.Mutex
 	solarHold   *solarHold // correction held after a day without production, persisted
@@ -420,7 +423,7 @@ func NewSite() *Site {
 	}, 24*time.Hour)
 
 	site.solarNowcastCached = util.Cached(func() (solarNowcastResult, error) {
-		return site.querySolarNowcast(), nil
+		return site.querySolarNowcast(time.Now()), nil
 	}, time.Minute)
 
 	return site
