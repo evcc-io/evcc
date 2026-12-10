@@ -1282,6 +1282,8 @@ export interface Battery {
   price?: number;
   /** Average CO₂ emissions of the stored energy in g/kWh. Derived from how the battery was charged. */
   co2?: number;
+  /** Share of solar energy in the stored energy, between 0 and 1. Derived from how the battery was charged. */
+  pvShare?: number;
 }
 
 /** Battery optimizer suggestion for a home battery. */

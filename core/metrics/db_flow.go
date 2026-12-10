@@ -415,13 +415,13 @@ func stockAt(ts time.Time) (batStock, error) {
 	return stock, nil
 }
 
-// BatteryValue returns the average price per kWh and the CO2 in g/kWh of the
-// energy in the battery, as last computed by Rollup. A value is nil when the
-// stock knows no priced energy, or none with a CO2 value.
-func BatteryValue() (price, co2 *float64) {
+// BatteryValue returns the average price per kWh, the CO2 in g/kWh and the pv
+// share of the energy in the battery, as last computed by Rollup. A value is nil
+// when the stock knows no priced energy, none with a CO2 value or none at all.
+func BatteryValue() (price, co2, pvShare *float64) {
 	valueMu.Lock()
 	defer valueMu.Unlock()
-	return valuePrice, valueCo2
+	return valuePrice, valueCo2, valuePvShare
 }
 
 // updateBatteryValue computes the stock at the start of the 15min slot of now
@@ -431,23 +431,26 @@ func updateBatteryValue(now time.Time) error {
 		return err
 	}
 
-	var price, co2 *float64
+	var price, co2, pvShare *float64
 	if stock.Priced > 0 {
 		price = new(stock.Cost / stock.Priced)
 	}
 	if stock.Co2Known > 0 {
 		co2 = new(stock.Co2 / stock.Co2Known)
 	}
+	if stock.Energy > 0 {
+		pvShare = new(stock.Pv / stock.Energy)
+	}
 
 	valueMu.Lock()
-	valuePrice, valueCo2 = price, co2
+	valuePrice, valueCo2, valuePvShare = price, co2, pvShare
 	valueMu.Unlock()
 	return nil
 }
 
 var (
-	valueMu              sync.Mutex
-	valuePrice, valueCo2 *float64
+	valueMu                            sync.Mutex
+	valuePrice, valueCo2, valuePvShare *float64
 )
 
 // accumulate attributes the energy of [from,to) from sources to sinks per

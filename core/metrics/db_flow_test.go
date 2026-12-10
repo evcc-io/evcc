@@ -401,14 +401,14 @@ func TestQueryFlowBatteryAcrossDays(t *testing.T) {
 
 	// the stock after the night, and empty after the noon
 	require.NoError(t, updateBatteryValue(day2.Add(6*time.Hour)))
-	c, g := BatteryValue()
+	c, g, _ := BatteryValue()
 	require.NotNil(t, c)
 	require.NotNil(t, g)
 	assert.InDelta(t, 0.25, *c, 1e-9)
 	assert.InDelta(t, 400, *g, 1e-9)
 
 	require.NoError(t, updateBatteryValue(day2.Add(13*time.Hour)))
-	c, g = BatteryValue()
+	c, g, _ = BatteryValue()
 	assert.Nil(t, c)
 	assert.Nil(t, g)
 }

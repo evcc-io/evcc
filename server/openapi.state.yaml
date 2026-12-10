@@ -367,6 +367,9 @@ components:
         co2:
           description: Average CO₂ emissions of the stored energy in g/kWh. Derived from how the battery was charged.
           type: number
+        pvShare:
+          description: Share of solar energy in the stored energy, between 0 and 1. Derived from how the battery was charged.
+          type: number
       required:
         - power
         - capacity
