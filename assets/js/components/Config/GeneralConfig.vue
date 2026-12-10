@@ -4,18 +4,10 @@
 			test-id="generalconfig-site"
 			:label="$t('config.general.site')"
 			:text="siteStatus"
+			:badge-class="siteBadgeClass"
+			:badge-title="$t('config.site.timezone.notice')"
 			@edit="openModal('site')"
-		>
-			<template #text-prefix>
-				<span
-					v-if="timezoneMissing"
-					class="d-inline-block me-1 p-1 rounded-circle bg-warning"
-					role="img"
-					:title="$t('config.site.timezone.notice')"
-					:aria-label="$t('config.site.timezone.notice')"
-				></span>
-			</template>
-		</GeneralConfigEntry>
+		/>
 		<SiteModal
 			:timezone="timezone"
 			:timezone-configured="timezoneConfigured"
@@ -48,16 +40,9 @@
 			:label="$t('config.sponsor.title')"
 			:text="sponsorStatus.title"
 			:text-class="sponsorStatus.textClass"
+			:badge-class="sponsorStatus.badgeClass"
 			@edit="openModal('sponsor')"
-		>
-			<template #text-prefix>
-				<span
-					v-if="sponsorStatus.badgeClass"
-					class="d-inline-block me-1 p-1 rounded-circle"
-					:class="sponsorStatus.badgeClass"
-				></span>
-			</template>
-		</GeneralConfigEntry>
+		/>
 
 		<GeneralConfigEntry
 			test-id="generalconfig-network"
@@ -102,8 +87,8 @@ export default {
 		siteStatus() {
 			return store.state?.siteTitle || "---";
 		},
-		timezoneMissing() {
-			return timeZoneMissing(this.timezoneConfigured, this.timezone);
+		siteBadgeClass() {
+			return timeZoneMissing(this.timezoneConfigured, this.timezone) ? "bg-warning" : "";
 		},
 		telemetryEnabled() {
 			return store.state?.telemetry === true;

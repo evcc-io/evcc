@@ -9,6 +9,7 @@ export interface ModalEntry {
   choices?: string[];
   station?: string;
   parent?: number;
+  focus?: string;
 }
 
 export type ModalParams = Omit<ModalEntry, "name">;
@@ -136,39 +137,25 @@ function syncAllModals(): void {
 
 // Parse brackets: "meter[type:grid]" => { name: "meter", type: "grid" }
 // "meter[choices:pv,battery]" => { name: "meter", choices: ["pv", "battery"] }
-export function parseKey(key: string): {
-  name: string;
-  type?: string;
-  choices?: string[];
-  station?: string;
-  parent?: number;
-} {
+// "meter[type:battery;focus:capacity]" => { name: "meter", type: "battery", focus: "capacity" }
+export function parseKey(key: string): Omit<ModalEntry, "id"> {
   const bracketMatch = key.match(/^([^[]+)\[([^\]]+)\]$/);
   if (!bracketMatch) {
     return { name: key };
   }
-  const name = bracketMatch[1]!;
-  const inner = bracketMatch[2]!;
-  // inner is "type:grid" or "choices:pv,battery"
-  const colonIdx = inner.indexOf(":");
-  if (colonIdx === -1) {
-    return { name };
+  const entry: Omit<ModalEntry, "id"> = { name: bracketMatch[1]! };
+  for (const part of bracketMatch[2]!.split(";")) {
+    const colonIdx = part.indexOf(":");
+    if (colonIdx === -1) continue;
+    const paramKey = part.substring(0, colonIdx);
+    const paramValue = part.substring(colonIdx + 1);
+    if (paramKey === "type") entry.type = paramValue;
+    if (paramKey === "choices") entry.choices = paramValue.split(",");
+    if (paramKey === "station") entry.station = paramValue;
+    if (paramKey === "parent") entry.parent = parseInt(paramValue, 10);
+    if (paramKey === "focus") entry.focus = paramValue;
   }
-  const paramKey = inner.substring(0, colonIdx);
-  const paramValue = inner.substring(colonIdx + 1);
-  if (paramKey === "type") {
-    return { name, type: paramValue };
-  }
-  if (paramKey === "choices") {
-    return { name, choices: paramValue.split(",") };
-  }
-  if (paramKey === "station") {
-    return { name, station: paramValue };
-  }
-  if (paramKey === "parent") {
-    return { name, parent: parseInt(paramValue, 10) };
-  }
-  return { name };
+  return entry;
 }
 
 // Parse raw query string into ordered stack entries
@@ -190,18 +177,13 @@ export function parseQueryString(queryString: string): ModalEntry[] {
     if (key.includes("callback") || key.includes("Callback")) {
       continue;
     }
-    const parsed = parseKey(key);
-    const entry: ModalEntry = { name: parsed.name };
+    const entry: ModalEntry = parseKey(key);
     if (value !== undefined && value !== "") {
       entry.id = parseInt(value, 10);
       if (isNaN(entry.id)) {
         entry.id = undefined;
       }
     }
-    if (parsed.type) entry.type = parsed.type;
-    if (parsed.choices) entry.choices = parsed.choices;
-    if (parsed.station) entry.station = parsed.station;
-    if (parsed.parent) entry.parent = parsed.parent;
     entries.push(entry);
   }
   return entries;
@@ -211,16 +193,18 @@ export function parseQueryString(queryString: string): ModalEntry[] {
 export function buildQuery(stack: ModalEntry[]): Record<string, string> {
   const query: Record<string, string> = {};
   for (const entry of stack) {
-    let key = entry.name;
+    const params: string[] = [];
     if (entry.type) {
-      key += `[type:${entry.type}]`;
+      params.push(`type:${entry.type}`);
     } else if (entry.choices?.length) {
-      key += `[choices:${entry.choices.join(",")}]`;
+      params.push(`choices:${entry.choices.join(",")}`);
     } else if (entry.station) {
-      key += `[station:${entry.station}]`;
+      params.push(`station:${entry.station}`);
     } else if (entry.parent) {
-      key += `[parent:${entry.parent}]`;
+      params.push(`parent:${entry.parent}`);
     }
+    if (entry.focus) params.push(`focus:${entry.focus}`);
+    const key = params.length ? `${entry.name}[${params.join(";")}]` : entry.name;
     query[key] = entry.id !== undefined ? String(entry.id) : "";
   }
   return query;
@@ -286,6 +270,7 @@ function toEntry(name: string, params?: ModalParams): ModalEntry {
   if (params?.choices) entry.choices = params.choices;
   if (params?.station) entry.station = params.station;
   if (params?.parent) entry.parent = params.parent;
+  if (params?.focus) entry.focus = params.focus;
   return entry;
 }
 

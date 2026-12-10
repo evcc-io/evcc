@@ -40,6 +40,14 @@ jobs:
     permissions:
       contents: read
 
+  windows:
+    name: Call Windows Build
+    needs: check_date
+    if: needs.check_date.outputs.should_run != 'false'
+    uses: ./.github/workflows/windows.yml
+    permissions:
+      contents: read
+
   docker:
     needs:
       - call-build-workflow
