@@ -592,7 +592,7 @@ func TestChargeProgressIgnoresEnergyWhileDisconnected(t *testing.T) {
 		status:      api.StatusA,
 	}
 
-	// go-e keeps the last session's energy while disconnected (#36909)
+	// go-e keeps the last session's energy while disconnected
 	rater.EXPECT().ChargedEnergy().Return(61.14, nil)
 	lp.publishChargeProgress()
 	assert.Zero(t, lp.GetChargedEnergy())
