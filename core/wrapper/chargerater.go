@@ -64,11 +64,13 @@ func (cr *ChargeRater) StartCharge(continued bool) {
 		if f, err := m.TotalEnergy(); err == nil {
 			start := f
 
-			// charging may start before the status update detects it, count from the enable reading
-			if e := cr.enableEnergy; continued && e != nil && *e <= f && cr.clck.Since(cr.enabled) <= maxStartDelay {
-				start = *e
-			} else if continued {
-				cr.addTailEnergy(f)
+			if continued {
+				// charging may start before the status update detects it, count from the enable reading
+				if e := cr.enableEnergy; e != nil && *e <= f && cr.clck.Since(cr.enabled) <= maxStartDelay {
+					start = *e
+				} else {
+					cr.addTailEnergy(f)
+				}
 			}
 
 			cr.startEnergy = &start
