@@ -20,6 +20,7 @@
 import { defineComponent, type PropType } from "vue";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
 import type { UiSolarDetails } from "@/types/evcc";
+import { solarDay } from "@/utils/forecast";
 import { addDays } from "@/utils/time";
 
 export default defineComponent({
@@ -39,38 +40,40 @@ export default defineComponent({
 			const s = this.solar;
 			if (!s) return [];
 			const dayAfterLabel = this.weekdayLong(addDays(new Date(), 2));
+			const today = solarDay(s, 0);
+			const dayAfterTomorrow = solarDay(s, 2);
 			const days = [
 				{
 					key: "today",
-					data: s.today,
+					energy: today?.remaining,
 					label: this.$t("forecast.solar.today"),
 					align: "start",
 					note: this.$t("forecast.solar.remaining"),
 				},
 				{
 					key: "tomorrow",
-					data: s.tomorrow,
+					energy: solarDay(s, 1)?.energy,
 					label: this.$t("forecast.solar.tomorrow"),
 					align: "center",
 					note: "",
 				},
 				{
 					key: "dayAfterTomorrow",
-					data: s.dayAfterTomorrow,
+					energy: dayAfterTomorrow?.energy,
 					label: dayAfterLabel,
 					align: "end",
 					note:
-						s.dayAfterTomorrow && !s.dayAfterTomorrow.complete
+						dayAfterTomorrow && !dayAfterTomorrow.complete
 							? this.$t("forecast.solar.partly")
 							: "",
 				},
 			];
 			return days.map((d) => ({
 				key: d.key,
-				energy: d.data?.energy ? this.fmtWh(d.data.energy, POWER_UNIT.AUTO) : "-",
+				energy: d.energy ? this.fmtWh(d.energy, POWER_UNIT.AUTO) : "-",
 				label: d.label,
 				align: d.align,
-				note: d.data?.energy ? d.note : "",
+				note: d.energy ? d.note : "",
 			}));
 		},
 	},

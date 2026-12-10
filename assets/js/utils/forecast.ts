@@ -5,6 +5,7 @@ import type {
   TimeseriesEntry,
   UiForecast,
   UiForecastSlot,
+  UiEnergyByDay,
   UiTimeseriesEntry,
   UiSolarDetails,
 } from "@/types/evcc";
@@ -49,7 +50,8 @@ export function expandForecast(forecast?: Forecast): UiForecast {
 // solar details change every cycle and are merged without expanding the series again
 export function withSolarDetails(forecast: UiForecast, details?: SolarDetails): UiForecast {
   if (!forecast.solar && !details) return forecast;
-  return { ...forecast, solar: { ...details, timeseries: forecast.solar?.timeseries } };
+  const days = details?.days?.map((day) => ({ ...day, ts: day.ts * 1000 }));
+  return { ...forecast, solar: { ...details, days, timeseries: forecast.solar?.timeseries } };
 }
 
 // return only slots that are on a given date, ignores slots that are in the past
@@ -70,9 +72,18 @@ export function dayStringByOffset(day: number): string {
   return dayKey(addDays(new Date(), day));
 }
 
-// return the highest slot for a given day (0 = today, 1 = tomorrow, etc.)
-export function highestSlotIndexByDay(entries: UiTimeseriesEntry[], day: number = 0): number {
+// return the forecast of a given day (0 = today, 1 = tomorrow, etc.)
+export function solarDay(
+  solar: UiSolarDetails | undefined,
+  day: number
+): UiEnergyByDay | undefined {
   const dayString = dayStringByOffset(day);
+  return solar?.days?.find(({ ts }) => dayKey(new Date(ts)) === dayString);
+}
+
+// return the highest slot of the day starting at ts (unix milliseconds)
+export function highestSlotIndexByDay(entries: UiTimeseriesEntry[], ts: number): number {
+  const dayString = dayKey(new Date(ts));
   const dayEntries = filterEntriesByDate(entries, dayString);
   const sortedEntries = dayEntries.sort((a, b) => b.val - a.val);
   const highestEntry = sortedEntries[0];
@@ -86,9 +97,10 @@ export function adjustedSolar(solar?: UiSolarDetails): UiSolarDetails | undefine
   const { scale } = solar;
   const result = deepCopy(solar);
 
-  if (result.today) result.today.energy *= scale;
-  if (result.tomorrow) result.tomorrow.energy *= scale;
-  if (result.dayAfterTomorrow) result.dayAfterTomorrow.energy *= scale;
+  result.days?.forEach((day) => {
+    day.energy *= scale;
+    if (day.remaining !== undefined) day.remaining *= scale;
+  });
   if (result.timeseries) {
     result.timeseries.forEach((entry) => {
       entry.val *= scale;

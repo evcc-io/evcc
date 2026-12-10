@@ -51,13 +51,8 @@ export default defineComponent({
 		},
 		markPoints(): { coord: [number, number]; value: string }[] {
 			const points: { coord: [number, number]; value: string }[] = [];
-			const days = [
-				{ energy: this.solar?.today?.energy, day: 0 },
-				{ energy: this.solar?.tomorrow?.energy, day: 1 },
-				{ energy: this.solar?.dayAfterTomorrow?.energy, day: 2 },
-			];
-			for (const { energy, day } of days) {
-				const idx = highestSlotIndexByDay(this.entries, day);
+			for (const { energy, ts } of this.solar?.days || []) {
+				const idx = highestSlotIndexByDay(this.entries, ts);
 				if (idx >= 0 && this.entries[idx] && energy) {
 					const entry = this.entries[idx]!;
 					points.push({
