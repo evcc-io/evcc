@@ -111,6 +111,11 @@ type PhaseGetter interface {
 	GetPhases() (int, error)
 }
 
+// PhaseSwitchAvailability reports whether a phase switch can currently be attempted.
+type PhaseSwitchAvailability interface {
+	PhaseSwitchAvailable() bool
+}
+
 // Diagnosis is a helper interface that allows to dump diagnostic data to console
 type Diagnosis interface {
 	Diagnose()

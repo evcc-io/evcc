@@ -1,6 +1,7 @@
 package charger
 
 import (
+	"context"
 	"encoding/json"
 	"sync/atomic"
 	"testing"
@@ -15,6 +16,34 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestWaitForOCPPPause(t *testing.T) {
+	t.Run("waits for EVSE suspension", func(t *testing.T) {
+		calls := 0
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		require.NoError(t, waitForOCPPPause(ctx, func() (core.ChargePointStatus, error) {
+			calls++
+			switch calls {
+			case 1:
+				return core.ChargePointStatusCharging, nil
+			case 2:
+				return core.ChargePointStatusSuspendedEV, nil
+			default:
+				return core.ChargePointStatusSuspendedEVSE, nil
+			}
+		}))
+		require.Equal(t, 3, calls)
+	})
+	t.Run("cancellation leaves pause unconfirmed", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		require.ErrorIs(t, waitForOCPPPause(ctx, func() (core.ChargePointStatus, error) {
+			cancel()
+			return core.ChargePointStatusCharging, nil
+		}), context.Canceled)
+	})
+}
 
 func TestOCPPChargingProfile(t *testing.T) {
 	for _, tc := range []struct {
@@ -96,6 +125,29 @@ func TestOCPPChargingProfileTemplates(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestEaseeOCPPTemplate(t *testing.T) {
+	tmpl, err := templates.ByName(templates.Charger, "ocpp-easee")
+	require.NoError(t, err)
+	params := map[string]any{
+		"stationid":   "EH123456",
+		"user":        "test@example.com",
+		"password":    "test-password",
+		"cloudphases": false,
+	}
+	rendered, _, err := tmpl.RenderResult(templates.Charger, templates.RenderModeInstance, params)
+	require.NoError(t, err)
+	assert.Contains(t, string(rendered), "type: ocpp\nstationid: EH123456")
+	assert.NotContains(t, string(rendered), "password:")
+
+	params["cloudphases"] = true
+	rendered, _, err = tmpl.RenderResult(templates.Charger, templates.RenderModeInstance, params)
+	require.NoError(t, err)
+	assert.Contains(t, string(rendered), "type: ocpp-easee")
+	assert.Contains(t, string(rendered), "stationid: EH123456")
+	assert.Contains(t, string(rendered), "meterinterval: 30s")
+	assert.Contains(t, string(rendered), "password: test-password")
 }
 
 type ocppProfileHandler struct {

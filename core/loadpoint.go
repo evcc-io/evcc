@@ -1009,9 +1009,8 @@ func (lp *Loadpoint) syncCharger() error {
 		}
 
 	case enabled == lp.enabled:
-		// sync disabled state, adopt phases so the next enable switches them
-		// fixed phases would be switched back right away, see scalePhasesRequired
-		if lp.phasesConfigured == 0 && lp.phaseSwitchCompleted() {
+		// A charger that can lose phase control may have changed phases during the outage.
+		if (lp.phasesConfigured == 0 || api.HasCap[api.PhaseSwitchAvailability](lp.charger)) && lp.phaseSwitchCompleted() {
 			if err := lp.syncChargerPhases(true); err != nil {
 				lp.log.ERROR.Println(err)
 			}
@@ -1522,6 +1521,10 @@ func (lp *Loadpoint) scalePhases(phases int) error {
 	cp, ok := api.Cap[api.PhaseSwitcher](lp.charger)
 	if !ok {
 		panic("charger does not implement api.PhaseSwitcher")
+	}
+
+	if !lp.phaseSwitchAvailable() {
+		return api.ErrNotAvailable
 	}
 
 	if lp.GetPhases() != phases {
@@ -2128,7 +2131,7 @@ func (lp *Loadpoint) pvMaxCurrent(sitePower, batteryPower float64, batteryBuffer
 // or 0 to keep its phases. Like scaling while charging, 3p needs its min current covered
 // and 1p capped at max current, 1p is used otherwise.
 func (lp *Loadpoint) pvEnablePhases(sitePower, batteryPower, minCurrent, maxCurrent float64) int {
-	if lp.enabled || !lp.hasPhaseSwitching() || lp.phasesConfigured != 0 {
+	if lp.enabled || !lp.hasPhaseSwitching() || lp.phasesConfigured != 0 || !lp.phaseSwitchAvailable() {
 		return 0
 	}
 
@@ -2732,8 +2735,14 @@ NO_DIM:
 		// https://github.com/evcc-io/evcc/issues/105
 		err = lp.setLimit(0)
 
-	case lp.scalePhasesRequired():
+	case mode == api.ModeOff && !lp.welcomeActive():
+		err = lp.setLimit(0)
+
+	case lp.scalePhasesRequired() && lp.phaseSwitchAvailable():
 		if err = lp.scalePhases(lp.phasesConfigured); errors.Is(err, api.ErrNotAvailable) {
+			if api.HasCap[api.PhaseSwitchAvailability](lp.charger) {
+				break
+			}
 			// the charger cannot switch phases right now (e.g. EEBus charger
 			// with an ISO 15118 vehicle). Adopt the configured phase count so
 			// the switch is not re-attempted on every cycle (issue #29974).
@@ -2750,9 +2759,6 @@ NO_DIM:
 	// welcome charge takes precedence over mode and limits
 	case lp.welcomeActive():
 		err = lp.setLimit(lp.effectiveMinCurrent())
-
-	case mode == api.ModeOff:
-		err = lp.setLimit(0)
 
 	// minimum or target charging
 	case minSocNotReached || plannerActive:

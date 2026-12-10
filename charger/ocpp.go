@@ -67,6 +67,10 @@ func init() {
 
 // NewOCPPFromConfig creates a OCPP charger from generic config
 func NewOCPPFromConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
+	return newOCPPFromConfig(ctx, other, false)
+}
+
+func newOCPPFromConfig(ctx context.Context, other map[string]any, easeeCloudPhases bool) (*OCPP, error) {
 	cc := struct {
 		StationId      string
 		IdTag          string
@@ -97,6 +101,14 @@ func NewOCPPFromConfig(ctx context.Context, other map[string]any) (api.Charger, 
 
 	if err := util.DecodeOther(other, &cc); err != nil {
 		return nil, err
+	}
+	if easeeCloudPhases {
+		if cc.StationId == "" {
+			return nil, errors.New("Easee cloud phase switching requires an explicit station ID")
+		}
+		if cc.ForcePowerCtrl {
+			return nil, errors.New("Easee cloud phase switching requires amp-based OCPP profiles")
+		}
 	}
 	if cc.ChargingProfile != types.ChargingProfilePurposeTxDefaultProfile && cc.ChargingProfile != types.ChargingProfilePurposeTxProfile {
 		return nil, fmt.Errorf("invalid charging profile: %s", cc.ChargingProfile)
@@ -143,7 +155,10 @@ func NewOCPPFromConfig(ctx context.Context, other map[string]any) (api.Charger, 
 		implement.Has(c, implement.Battery(c.conn.Soc))
 	}
 
-	if c.cp.PhaseSwitching {
+	if easeeCloudPhases && c.cp.ChargingRateUnit != types.ChargingRateUnitAmperes {
+		return nil, errors.New("Easee cloud phase switching requires amp-based OCPP profiles")
+	}
+	if !easeeCloudPhases && c.cp.PhaseSwitching {
 		implement.Has(c, implement.PhaseSwitcher(c.phases1p3p))
 	}
 

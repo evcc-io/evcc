@@ -92,6 +92,15 @@ func (lp *Loadpoint) activePhases() int {
 	measured := lp.getMeasuredPhases()
 	charger := lp.getChargerPhysicalPhases()
 
+	if api.HasCap[api.PhaseSwitchAvailability](lp.charger) {
+		if getter, ok := api.Cap[api.PhaseGetter](lp.charger); ok {
+			phases, err := getter.GetPhases()
+			if err != nil || phases == 0 {
+				return min(expect(vehicle), expect(charger))
+			}
+		}
+	}
+
 	active := min(expect(vehicle), expect(physical), expect(measured), expect(charger))
 
 	// sanity check - we should not assume less active phases than actually measured
@@ -166,6 +175,11 @@ func (lp *Loadpoint) hasPhaseSwitching() bool {
 	return api.HasCap[api.PhaseSwitcher](lp.charger)
 }
 
+func (lp *Loadpoint) phaseSwitchAvailable() bool {
+	availability, ok := api.Cap[api.PhaseSwitchAvailability](lp.charger)
+	return !ok || availability.PhaseSwitchAvailable()
+}
+
 // syncChargerPhases synchronizes the assumed phase state with the charger's actual state.
 // Chargers may reconfigure phases internally, i.e. when the vehicle is (dis)connected.
 // Unknown phases (0, i.e. after startup) are seeded from the charger without warning.
@@ -184,7 +198,9 @@ func (lp *Loadpoint) syncChargerPhases(disabled bool) error {
 			return fmt.Errorf("charger get phases: %w", err)
 		}
 
-		if chargerPhases > 0 && chargerPhases != phases {
+		if chargerPhases == 0 && api.HasCap[api.PhaseSwitchAvailability](lp.charger) {
+			lp.SetPhases(0)
+		} else if chargerPhases > 0 && chargerPhases != phases {
 			// a disabled charger may switch phases without the loadpoint
 			if phases > 0 && !disabled {
 				lp.log.WARN.Printf("charger logic error: phases mismatch (got %d, expected %d)", chargerPhases, phases)

@@ -72,7 +72,9 @@ type Easee struct {
 	rfid              string
 	lp                loadpoint.API
 
-	dispatcher *easee.CommandDispatcher
+	dispatcher      *easee.CommandDispatcher
+	phaseOnly       bool
+	streamConnected bool
 
 	obsC            chan easee.Observation
 	obsTime         map[easee.ObservationID]time.Time
@@ -109,6 +111,10 @@ func NewEaseeFromConfig(ctx context.Context, other map[string]any) (api.Charger,
 
 // NewEasee creates Easee charger
 func NewEasee(ctx context.Context, user, password, charger string, timeout time.Duration, authorize bool) (*Easee, error) {
+	return newEaseeClient(ctx, user, password, charger, timeout, authorize, false)
+}
+
+func newEaseeClient(ctx context.Context, user, password, charger string, timeout time.Duration, authorize, phaseOnly bool) (*Easee, error) {
 	log := util.NewLogger("easee").Redact(user, password)
 
 	if !sponsor.IsAuthorized() {
@@ -121,6 +127,7 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 		Helper:    request.NewHelper(log),
 		charger:   charger,
 		authorize: authorize,
+		phaseOnly: phaseOnly,
 		log:       log,
 		current:   6, // default current
 		startDone: sync.OnceFunc(func() { close(done) }),
@@ -177,13 +184,19 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 	)
 
 	if err == nil {
-		c.subscribe(client)
+		c.subscribe(ctx, client)
 
 		client.Start()
+		if phaseOnly {
+			return c, nil
+		}
 
 		ctx, cancel := context.WithTimeout(ctx, request.Timeout)
 		defer cancel()
 		err = <-client.WaitForState(ctx, signalr.ClientConnected)
+	}
+	if phaseOnly {
+		return nil, err
 	}
 
 	// wait for first update
@@ -297,15 +310,37 @@ func (c *Easee) connect(ts oauth2.TokenSource) func() (signalr.Connection, error
 }
 
 // subscribe listen to state changes and sends subscription requests when connection is established
-func (c *Easee) subscribe(client signalr.Client) {
+func (c *Easee) subscribe(ctx context.Context, client signalr.Client) {
 	stateC := make(chan signalr.ClientState, 1)
-	_ = client.ObserveStateChanged(stateC)
+	stopObserving := client.ObserveStateChanged(stateC)
 
 	go func() {
-		for state := range stateC {
+		defer stopObserving()
+		for {
+			var state signalr.ClientState
+			select {
+			case <-ctx.Done():
+				return
+			case next, ok := <-stateC:
+				if !ok {
+					return
+				}
+				state = next
+			}
+			if c.phaseOnly {
+				c.mux.Lock()
+				c.streamConnected = state == signalr.ClientConnected
+				clear(c.obsTime)
+				c.mux.Unlock()
+			}
 			if state == signalr.ClientConnected {
-				if err := <-client.Send("SubscribeWithCurrentState", c.charger, true); err != nil {
-					c.log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
+				select {
+				case err := <-client.Send("SubscribeWithCurrentState", c.charger, true):
+					if err != nil {
+						c.log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
+					}
+				case <-ctx.Done():
+					return
 				}
 			}
 		}
@@ -753,6 +788,10 @@ var _ api.PhaseSwitcher = (*Easee)(nil)
 
 // Phases1p3p implements the api.PhaseSwitcher interface
 func (c *Easee) Phases1p3p(phases int) error {
+	return c.switchPhases(phases, func() error { return c.Enable(false) })
+}
+
+func (c *Easee) switchPhases(phases int, pause func() error) error {
 	var err error
 	if c.circuit != 0 {
 		// circuit level
@@ -794,7 +833,10 @@ func (c *Easee) Phases1p3p(phases int) error {
 	} else {
 		// charger level: phaseMode 1 and 3 lock the phases, 2 would leave them to the charger
 		// change phaseMode only if necessary
-		if phases != c.phaseMode {
+		c.mux.RLock()
+		phaseMode := c.phaseMode
+		c.mux.RUnlock()
+		if phases != phaseMode {
 			data := easee.ChargerSettings{
 				PhaseMode: &phases,
 			}
@@ -806,7 +848,7 @@ func (c *Easee) Phases1p3p(phases int) error {
 			}
 		}
 		// disable charger to activate changed settings (loadpoint will reenable it)
-		err = c.Enable(false)
+		err = pause()
 	}
 
 	return err
@@ -818,6 +860,10 @@ var _ api.PhaseGetter = (*Easee)(nil)
 func (c *Easee) GetPhases() (int, error) {
 	c.mux.RLock()
 	defer c.mux.RUnlock()
+	return c.getPhases(), nil
+}
+
+func (c *Easee) getPhases() int {
 	var phases int
 	if c.circuit != 0 {
 		// circuit level controlled charger
@@ -832,7 +878,7 @@ func (c *Easee) GetPhases() (int, error) {
 			phases = c.phaseMode
 		}
 	}
-	return phases, nil
+	return phases
 }
 
 var _ api.StatusReasoner = (*Easee)(nil)

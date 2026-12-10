@@ -12,7 +12,7 @@ products:
   - brand: Easee
     description:
       generic: Charge Core (OCPP)
-capabilities: ["rfid", "dim"]
+capabilities: ["rfid", "1p3p", "dim"]
 requirements:
   description:
     de: |
@@ -47,8 +47,28 @@ requirements:
 protocols: [ocpp]
 params:
   - preset: ocpp
+  - name: cloudphases
+    type: bool
+    advanced: true
+    description:
+      de: Phasenumschaltung über Easee Cloud
+      en: Phase switching via Easee Cloud
+    help:
+      de: Benötigt eine explizite Station-ID (Seriennummer) und Easee-Zugangsdaten. Bei einem einzelnen Ladepunkt im TN-Stromkreis darf kein anderer Dienst die dynamischen Stromkreisgrenzen steuern.
+      en: Experimental. Requires an explicit station ID (serial number) and Easee credentials. On a single-charger TN circuit, no other service may control the dynamic circuit limits.
+  - name: user
+    advanced: true
+  - name: password
+    advanced: true
   - name: metervalues
     default: Energy.Active.Import.Register,Power.Active.Import,Current.Import
 render: |
+  {{- if .cloudphases }}
+  type: ocpp-easee
+  {{ include "ocpp-settings" . }}
+  user: {{ .user }}
+  password: {{ .password }}
+  {{- else }}
   {{ include "ocpp" . }}
+  {{- end }}
   meterinterval: 30s

@@ -1,5 +1,8 @@
 {{ define "ocpp" }}
 type: ocpp
+{{- template "ocpp-settings" . -}}
+{{ end }}
+{{ define "ocpp-settings" }}
 {{- if .stationid }}
 stationid: {{ .stationid }}
 {{- end }}

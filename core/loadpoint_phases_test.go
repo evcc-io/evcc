@@ -1146,6 +1146,38 @@ func TestPvEnablePhasesSwitchFailed(t *testing.T) {
 	require.Equal(t, 3, lp.phases)
 }
 
+type unavailablePhaseSwitch struct{}
+
+func (unavailablePhaseSwitch) PhaseSwitchAvailable() bool { return false }
+func (unavailablePhaseSwitch) GetPhases() (int, error)    { return 0, api.ErrNotAvailable }
+
+func TestPVStartWithoutPhaseControl(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	clck := clock.NewMock()
+	clck.Add(time.Hour)
+	lp := &Loadpoint{
+		log:   util.NewLogger("test"),
+		clock: clck,
+		charger: struct {
+			*api.MockCharger
+			*api.MockPhaseSwitcher
+			unavailablePhaseSwitch
+		}{api.NewMockCharger(ctrl), api.NewMockPhaseSwitcher(ctrl), unavailablePhaseSwitch{}},
+		site:       &mockSite{},
+		minCurrent: minA,
+		maxCurrent: maxA,
+		phases:     3,
+		Enable:     loadpoint.ThresholdConfig{Delay: time.Minute, Threshold: -1000},
+		status:     api.StatusB,
+	}
+
+	// The configured threshold permits starting without enough surplus for 3p minimum power.
+	require.Zero(t, lp.pvMaxCurrent(-1500, 0, false, false))
+	clck.Add(time.Minute)
+	require.Equal(t, minA, lp.pvMaxCurrent(-1500, 0, false, false))
+	require.Equal(t, 3, lp.GetPhases())
+}
+
 // battery start budgets the 1p min power a disabled charger starts on
 func TestPvEnablePhasesBatteryStart(t *testing.T) {
 	ctrl := gomock.NewController(t)

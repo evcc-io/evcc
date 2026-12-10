@@ -2,6 +2,7 @@ package charger
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -1050,4 +1051,78 @@ func TestTotalEnergy_PlugInSequence(t *testing.T) {
 	total, err = e.TotalEnergy()
 	require.NoError(t, err)
 	assert.Equal(t, 10001.0, total)
+}
+
+func TestEaseePhaseModeUsesProvidedPause(t *testing.T) {
+	e := newEasee()
+	e.phaseMode = 3
+	var paused bool
+	require.NoError(t, e.switchPhases(3, func() error {
+		paused = true
+		return nil
+	}))
+	assert.True(t, paused)
+}
+
+func TestEaseeOCPPPhaseRecovery(t *testing.T) {
+	e := newEasee()
+	e.phaseMode = 3
+	e.obsTime[easee.PHASE_MODE] = time.Now()
+	hybrid := &easeeOCPP{OCPP: &OCPP{log: e.log}, ctx: t.Context(), cloud: e}
+	_, err := hybrid.GetPhases()
+	require.ErrorIs(t, err, api.ErrNotAvailable)
+	e.streamConnected = true
+	phases, err := hybrid.GetPhases()
+	require.NoError(t, err)
+	assert.Equal(t, 3, phases)
+
+	pauseErr := errors.New("profile rejected")
+	require.ErrorIs(t, hybrid.switchPhases(3, func() error { return pauseErr }), pauseErr)
+	phases, err = hybrid.GetPhases()
+	require.NoError(t, err)
+	assert.Zero(t, phases)
+
+	require.NoError(t, hybrid.switchPhases(3, func() error { return nil }))
+	phases, err = hybrid.GetPhases()
+	require.NoError(t, err)
+	assert.Equal(t, 3, phases)
+
+	e.streamConnected = false
+	_, err = hybrid.GetPhases()
+	require.ErrorIs(t, err, api.ErrNotAvailable)
+}
+
+func TestEaseeOCPPCircuitSwitch(t *testing.T) {
+	e := newEasee()
+	e.circuit = 2
+	e.site = 1
+	e.streamConnected = true
+	e.dynamicCircuitCurrent = [3]float64{16, 16, 16}
+	for _, id := range []easee.ObservationID{easee.DYNAMIC_CIRCUIT_CURRENT_P1, easee.DYNAMIC_CIRCUIT_CURRENT_P2} {
+		e.obsTime[id] = time.Now()
+	}
+	hybrid := &easeeOCPP{OCPP: &OCPP{log: e.log}, ctx: t.Context(), cloud: e}
+	assert.False(t, hybrid.PhaseSwitchAvailable())
+	e.obsTime[easee.DYNAMIC_CIRCUIT_CURRENT_P3] = time.Now()
+
+	httpmock.ActivateNonDefault(e.Client)
+	defer httpmock.DeactivateAndReset()
+	uri := easee.API + "/sites/1/circuits/2/settings"
+	httpmock.RegisterResponder(http.MethodGet, uri, httpmock.NewStringResponder(200, `{"maxCircuitCurrentP1":16,"maxCircuitCurrentP2":16,"maxCircuitCurrentP3":16}`))
+	httpmock.RegisterResponder(http.MethodPost, uri, func(req *http.Request) (*http.Response, error) {
+		var data easee.CircuitSettings
+		if err := json.NewDecoder(req.Body).Decode(&data); err != nil {
+			return nil, err
+		}
+		require.NotNil(t, data.DynamicCircuitCurrentP1)
+		require.NotNil(t, data.DynamicCircuitCurrentP2)
+		require.NotNil(t, data.DynamicCircuitCurrentP3)
+		e.dynamicCircuitCurrent = [3]float64{*data.DynamicCircuitCurrentP1, *data.DynamicCircuitCurrentP2, *data.DynamicCircuitCurrentP3}
+		assert.Equal(t, [3]float64{16, 0, 0}, e.dynamicCircuitCurrent)
+		return httpmock.NewStringResponse(200, ""), nil
+	})
+	require.NoError(t, hybrid.switchPhases(1, func() error { return errors.New("unexpected OCPP pause") }))
+	phases, err := hybrid.GetPhases()
+	require.NoError(t, err)
+	assert.Equal(t, 1, phases)
 }
