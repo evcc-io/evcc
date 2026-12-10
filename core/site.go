@@ -1376,7 +1376,8 @@ func (site *Site) update(lp updater) {
 	site.updateCircuits()
 	site.applyHemsLimits()
 
-	if state, err := site.updateMeters(); err != nil {
+	state, err := site.updateMeters()
+	if err != nil {
 		site.log.ERROR.Println(err)
 	} else {
 		if sponsor.IsAuthorized() && optimizerEnabled() {
@@ -1385,8 +1386,6 @@ func (site *Site) update(lp updater) {
 			// don't resurrect the pre-disable solve on re-enable
 			site.setLastOptimizerSolve(nil)
 		}
-
-		site.updatePower(lp, state, totalChargePower, consumption, feedin)
 	}
 
 	// smart grid charging
@@ -1407,7 +1406,15 @@ func (site *Site) update(lp updater) {
 	}
 	site.publish(keys.BatteryGridDischargeActive, batteryGridDischargeActive)
 
-	site.updateBatteryMode(batteryGridChargeActive, batteryGridDischargeActive, rate)
+	// the battery has priority: the circuit does not reserve its grant, so a loadpoint updated
+	// in the cycle grid charging starts would be offered the same headroom
+	if site.updateBatteryMode(batteryGridChargeActive, batteryGridDischargeActive, rate) && lp != nil && lp.GetCircuit() != nil {
+		lp = nil
+	}
+
+	if err == nil {
+		site.updatePower(lp, state, totalChargePower, consumption, feedin)
+	}
 
 	// re-evaluate against the updated loadpoint state
 	site.publishSuggestions()

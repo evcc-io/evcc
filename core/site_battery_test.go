@@ -632,6 +632,92 @@ func TestBatteryDischargeHemsCurtailed(t *testing.T) {
 	ctrl.Finish()
 }
 
+// TestBatteryGridChargeCircuit guards that grid charging respects the limits of a metered root circuit:
+// no start without headroom for the charge power limit, stop once over limit.
+func TestBatteryGridChargeCircuit(t *testing.T) {
+	const hold = api.BatteryHoldDischarge
+
+	for _, tc := range []struct {
+		name         string
+		mode         api.BatteryMode // current site mode
+		chargeLimit  float64         // battery charge power limit, 0 = no limiter
+		zeroLimit    bool            // limiter reports no charge power limit
+		validated    float64         // circuit headroom granted for the start request
+		circuitPower float64         // circuit power (limit 10 kW)
+		maxCurrent   float64         // circuit current limit, 0 = none
+		current      float64         // circuit current
+		meterless    bool            // circuit power sums loadpoints only
+		expect       api.BatteryMode
+		expectApply  bool
+	}{
+		{name: "start with headroom", mode: api.BatteryNormal, chargeLimit: 5000, validated: 5000, expect: api.BatteryCharge, expectApply: true},
+		{name: "start without headroom", mode: api.BatteryNormal, chargeLimit: 5000, validated: 3000, expect: hold, expectApply: true},
+		{name: "start without headroom without meter", mode: api.BatteryNormal, chargeLimit: 5000, validated: 3000, meterless: true, expect: api.BatteryCharge, expectApply: true},
+		{name: "start with unknown power", mode: api.BatteryNormal, expect: api.BatteryCharge, expectApply: true},
+		{name: "start with zero charge limit", mode: api.BatteryNormal, zeroLimit: true, expect: api.BatteryCharge, expectApply: true},
+		{name: "restart needs headroom", mode: hold, chargeLimit: 4000, validated: 2000, expect: hold, expectApply: true},
+		{name: "no restart with unknown power when over power", mode: hold, circuitPower: 12000, expect: hold, expectApply: true},
+		{name: "stop when over power", mode: api.BatteryCharge, circuitPower: 12000, expect: hold, expectApply: true},
+		{name: "keep charging within limit", mode: api.BatteryCharge, circuitPower: 8000, expect: api.BatteryCharge},
+		{name: "keep charging over power without meter", mode: api.BatteryCharge, circuitPower: 12000, meterless: true, expect: api.BatteryCharge},
+		{name: "start with current headroom", mode: api.BatteryNormal, chargeLimit: 5800, validated: 5800, maxCurrent: 34, current: 20, expect: api.BatteryCharge, expectApply: true},
+		{name: "start without current headroom", mode: api.BatteryNormal, chargeLimit: 5800, validated: 5800, maxCurrent: 34, current: 32, expect: hold, expectApply: true},
+		{name: "stop when over current", mode: api.BatteryCharge, circuitPower: 8000, maxCurrent: 34, current: 40, expect: hold, expectApply: true},
+		{name: "keep charging over current without meter", mode: api.BatteryCharge, circuitPower: 8000, maxCurrent: 34, current: 40, meterless: true, expect: api.BatteryCharge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			batCon := batteryControllerMock(ctrl)
+			var bat api.Meter = &struct {
+				api.Meter
+				api.BatteryController
+			}{BatteryController: batCon}
+			if tc.chargeLimit > 0 || tc.zeroLimit {
+				bat = &struct {
+					api.Meter
+					api.BatteryController
+					api.BatteryPowerLimiter
+				}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: tc.chargeLimit}}
+			}
+
+			circuit := api.NewMockCircuit(ctrl)
+			circuit.EXPECT().EffectiveMaxPower().Return(10000.0).AnyTimes()
+			circuit.EXPECT().GetChargePower().Return(tc.circuitPower).AnyTimes()
+			circuit.EXPECT().HasMeter().Return(!tc.meterless).AnyTimes()
+			circuit.EXPECT().GetMaxCurrent().Return(tc.maxCurrent).AnyTimes()
+			circuit.EXPECT().GetMaxPhaseCurrent().Return(tc.current).AnyTimes()
+			circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, new float64) float64 {
+				if tc.maxCurrent == 0 {
+					return new
+				}
+				return min(new, max(0, tc.maxCurrent-tc.current))
+			}).AnyTimes()
+			if tc.chargeLimit > 0 {
+				circuit.EXPECT().ValidatePower(0.0, tc.chargeLimit).Return(tc.validated).AnyTimes()
+			}
+
+			site := &Site{
+				log:           util.NewLogger("foo"),
+				batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, bat)},
+				circuit:       circuit,
+				batteryMode:   tc.mode,
+			}
+
+			if tc.expectApply {
+				batCon.EXPECT().SetBatteryMode(tc.expect).Times(1)
+			}
+
+			started := site.updateBatteryMode(true, false, api.Rate{})
+
+			assert.Equal(t, tc.expect, site.GetBatteryMode())
+			assert.Equal(t, !tc.meterless && tc.mode != api.BatteryCharge && tc.expect == api.BatteryCharge, started, "charging started")
+
+			ctrl.Finish()
+		})
+	}
+}
+
 // TestBatteryGridDischargeEvFastCharging ensures grid discharge is held back while an EV
 // is fast charging, regardless of the (opt-in, off by default) batteryDischargeControl
 // toggle - forcing the battery to sell while an EV needs a fast charge is a materially
