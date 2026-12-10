@@ -32,7 +32,17 @@ func NewFritzDECTFromConfig(other map[string]any) (api.Meter, error) {
 
 	// Use new REST API if firmware82 is set, otherwise use legacy LUA API
 	if cc.Firmware82 {
-		return smarthome.NewConnection(cc.URI, cc.AIN, cc.User, cc.Password, cc.Unit)
+		conn, err := smarthome.NewConnection(cc.URI, cc.AIN, cc.User, cc.Password, cc.Unit)
+		if err != nil {
+			return nil, err
+		}
+
+		if conn.HasEnergy() {
+			return conn, nil
+		}
+
+		// hide TotalEnergy so metrics integrate power instead
+		return &struct{ api.Meter }{conn}, nil
 	}
 
 	return aha.NewConnection(cc.URI, cc.AIN, cc.User, cc.Password)

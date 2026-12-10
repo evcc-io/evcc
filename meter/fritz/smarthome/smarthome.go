@@ -142,6 +142,13 @@ func (c *Connection) TotalEnergy() (float64, error) {
 	return unitEnergy(unit)
 }
 
+// HasEnergy reports if the unit provides a meter reading, which smart meters with reduced resolution lack.
+// Assumes it does if the unit cannot be read.
+func (c *Connection) HasEnergy() bool {
+	unit, err := c.unitG.Get()
+	return err != nil || unit.multimeter() != nil
+}
+
 // multimeter returns the multimeter interface if it holds valid data
 func (u Unit) multimeter() *MultimeterInterface {
 	if u.Interfaces != nil && u.Interfaces.MultimeterInterface != nil && u.Interfaces.MultimeterInterface.State == "valid" {

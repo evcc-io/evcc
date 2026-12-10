@@ -3,8 +3,10 @@ package smarthome
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -42,4 +44,17 @@ func TestUnitPowerEnergy(t *testing.T) {
 
 	_, err = unitEnergy(u)
 	assert.ErrorIs(t, err, api.ErrNotAvailable)
+}
+
+func TestHasEnergy(t *testing.T) {
+	conn := func(u Unit, err error) *Connection {
+		return &Connection{unitG: util.ResettableCached(func() (Unit, error) { return u, err }, time.Minute)}
+	}
+
+	valid := Unit{Interfaces: &Interfaces{MultimeterInterface: &MultimeterInterface{State: "valid"}}}
+	unknown := Unit{Interfaces: &Interfaces{MultimeterInterface: &MultimeterInterface{State: "unknown"}}}
+
+	assert.True(t, conn(valid, nil).HasEnergy())
+	assert.False(t, conn(unknown, nil).HasEnergy())
+	assert.True(t, conn(Unit{}, api.ErrNotAvailable).HasEnergy())
 }
