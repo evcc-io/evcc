@@ -81,14 +81,14 @@ func TestEaseeOCPPCloudWriteFailure(t *testing.T) {
 	httpmock.RegisterResponder(http.MethodPost, easee.API+"/chargers/EH123456/settings",
 		httpmock.NewStringResponder(http.StatusServiceUnavailable, ""))
 
-	require.True(t, hybrid.PhaseSwitchAvailable())
+	require.True(t, hybrid.phaseSwitchAvailable())
 	err := hybrid.switchPhases(3, func() error {
 		t.Error("attempted OCPP pause after failed cloud write")
 		return nil
 	})
 	require.ErrorIs(t, err, api.ErrNotAvailable)
 	require.ErrorContains(t, err, "503")
-	require.False(t, hybrid.PhaseSwitchAvailable())
+	require.False(t, hybrid.phaseSwitchAvailable())
 }
 
 // Helper function to create a payload
@@ -1174,7 +1174,7 @@ func TestEaseeOCPPCircuitSwitch(t *testing.T) {
 		e.obsTime[id] = time.Now()
 	}
 	hybrid := &easeeOCPP{OCPP: &OCPP{log: e.log}, ctx: t.Context(), cloud: e}
-	assert.False(t, hybrid.PhaseSwitchAvailable())
+	assert.False(t, hybrid.phaseSwitchAvailable())
 	e.obsTime[easee.DYNAMIC_CIRCUIT_CURRENT_P3] = time.Now()
 
 	httpmock.ActivateNonDefault(e.Client)

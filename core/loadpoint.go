@@ -1009,8 +1009,9 @@ func (lp *Loadpoint) syncCharger() error {
 		}
 
 	case enabled == lp.enabled:
-		// A charger that can lose phase control may have changed phases during the outage.
-		if (lp.phasesConfigured == 0 || api.HasCap[api.PhaseSwitchAvailability](lp.charger)) && lp.phaseSwitchCompleted() {
+		// sync disabled state, adopt phases so the next enable switches them
+		// fixed phases would be switched back right away, see scalePhasesRequired
+		if lp.phasesConfigured == 0 && lp.phaseSwitchCompleted() {
 			if err := lp.syncChargerPhases(true); err != nil {
 				lp.log.ERROR.Println(err)
 			}
@@ -1523,10 +1524,6 @@ func (lp *Loadpoint) scalePhases(phases int) error {
 		panic("charger does not implement api.PhaseSwitcher")
 	}
 
-	if !lp.phaseSwitchAvailable() {
-		return api.ErrNotAvailable
-	}
-
 	if lp.GetPhases() != phases {
 		// drop to min current before scaling up so the 1p current is not applied to all phases
 		if lp.enabled && phases > 1 {
@@ -1808,10 +1805,6 @@ func (lp *Loadpoint) publishTimer(name string, delay time.Duration, action strin
 // the loadpoint drops from its current draw, at least min power, to min current on 1p.
 // At 1p the phase timer can only be a scale up, which leaves site power as it is.
 func (lp *Loadpoint) projectPhaseSwitch(sitePower, minCurrent float64) (float64, int) {
-	if !lp.phaseSwitchAvailable() {
-		return sitePower, lp.ActivePhases()
-	}
-
 	// a disabled charger starts on 1p unless surplus covers more, see pvEnablePhases
 	if !lp.enabled && lp.minActivePhases() == 1 {
 		return sitePower, 1
@@ -1984,11 +1977,7 @@ func (lp *Loadpoint) pvMaxCurrent(sitePower, batteryPower float64, batteryBuffer
 
 	// switch phases up/down
 	var scaledTo int
-	if !lp.phaseSwitchAvailable() {
-		if !lp.phaseTimer.IsZero() {
-			lp.resetPhaseTimer()
-		}
-	} else if lp.hasPhaseSwitching() && lp.phaseSwitchCompleted() {
+	if lp.hasPhaseSwitching() && lp.phaseSwitchCompleted() {
 		scaledTo = lp.pvScalePhases(sitePower, minCurrent, maxCurrent, mayDisable)
 	}
 
@@ -2139,7 +2128,7 @@ func (lp *Loadpoint) pvMaxCurrent(sitePower, batteryPower float64, batteryBuffer
 // or 0 to keep its phases. Like scaling while charging, 3p needs its min current covered
 // and 1p capped at max current, 1p is used otherwise.
 func (lp *Loadpoint) pvEnablePhases(sitePower, batteryPower, minCurrent, maxCurrent float64) int {
-	if lp.enabled || !lp.hasPhaseSwitching() || lp.phasesConfigured != 0 || !lp.phaseSwitchAvailable() {
+	if lp.enabled || !lp.hasPhaseSwitching() || lp.phasesConfigured != 0 {
 		return 0
 	}
 
@@ -2736,21 +2725,6 @@ NO_DIM:
 	minSocNotReached := lp.minSocNotReached()
 	lp.publish(keys.MinSocNotReached, minSocNotReached)
 
-	phaseSwitchHandled := lp.connected() && (mode != api.ModeOff || lp.welcomeActive()) &&
-		lp.scalePhasesRequired() && lp.phaseSwitchAvailable()
-	if phaseSwitchHandled {
-		err = lp.scalePhases(lp.phasesConfigured)
-		if errors.Is(err, api.ErrNotAvailable) {
-			if api.HasCap[api.PhaseSwitchAvailability](lp.charger) {
-				phaseSwitchHandled = false
-			} else {
-				// Some chargers require evcc to adopt the configured phases (issue #29974).
-				lp.SetPhases(lp.phasesConfigured)
-			}
-			err = nil
-		}
-	}
-
 	// execute loading strategy
 	switch {
 	case !lp.connected():
@@ -2758,15 +2732,27 @@ NO_DIM:
 		// https://github.com/evcc-io/evcc/issues/105
 		err = lp.setLimit(0)
 
-	case mode == api.ModeOff && !lp.welcomeActive():
-		err = lp.setLimit(0)
+	case lp.scalePhasesRequired():
+		if err = lp.scalePhases(lp.phasesConfigured); errors.Is(err, api.ErrNotAvailable) {
+			// the charger cannot switch phases right now (e.g. EEBus charger
+			// with an ISO 15118 vehicle). Adopt the configured phase count so
+			// the switch is not re-attempted on every cycle (issue #29974).
+			lp.SetPhases(lp.phasesConfigured)
+			err = nil
+		}
 
-	case phaseSwitchHandled && (err != nil || !lp.welcomeActive()):
-		// Leave the rest of the cycle to a fixed phase switch, except for welcome charging.
+		// the welcome charge must not miss its connect cycle on the new phases (#34853)
+		if err != nil || !lp.welcomeActive() {
+			break
+		}
+		fallthrough
 
 	// welcome charge takes precedence over mode and limits
 	case lp.welcomeActive():
 		err = lp.setLimit(lp.effectiveMinCurrent())
+
+	case mode == api.ModeOff:
+		err = lp.setLimit(0)
 
 	// minimum or target charging
 	case minSocNotReached || plannerActive:

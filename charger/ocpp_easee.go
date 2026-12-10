@@ -125,9 +125,7 @@ func (c *Easee) phaseState() (int, bool) {
 	return 0, true
 }
 
-var _ api.PhaseSwitchAvailability = (*easeeOCPP)(nil)
-
-func (c *easeeOCPP) PhaseSwitchAvailable() bool {
+func (c *easeeOCPP) phaseSwitchAvailable() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var ready bool
@@ -199,7 +197,7 @@ func (c *easeeOCPP) switchPhases(phases int, pause func() error) error {
 	if phases != 1 && phases != 3 {
 		return fmt.Errorf("invalid number of phases: %d", phases)
 	}
-	if !c.PhaseSwitchAvailable() {
+	if !c.phaseSwitchAvailable() {
 		return api.ErrNotAvailable
 	}
 	c.mu.Lock()
@@ -264,7 +262,7 @@ func (c *easeeOCPP) waitForPhases(cloud *Easee, phases int) error {
 
 func (c *easeeOCPP) Diagnose() {
 	c.OCPP.Diagnose()
-	ready := c.PhaseSwitchAvailable()
+	ready := c.phaseSwitchAvailable()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	fmt.Printf("\tEasee cloud phase switching available: %t\n", ready)

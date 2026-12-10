@@ -151,14 +151,6 @@ func TestUpdatePowerZero(t *testing.T) {
 
 		lp.mode = tc.mode
 		lp.alwaysCharge = tc.alwaysCharge
-		if tc.mode == api.ModeOff && tc.status == api.StatusC {
-			lp.charger = struct {
-				*api.MockCharger
-				*api.MockPhaseSwitcher
-			}{charger, api.NewMockPhaseSwitcher(ctrl)}
-			lp.phasesConfigured = 3
-			lp.enabled = true
-		}
 		lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil) // false,sitePower false,0
 
 		ctrl.Finish()
