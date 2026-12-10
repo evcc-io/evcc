@@ -3415,7 +3415,7 @@
             "type": "number",
             "description": "kWh where a price exists"
           },
-          "solarEnergy": {
+          "pvEnergy": {
             "type": "number",
             "description": "kWh produced by the solar system, directly or stored in the battery, for home and loadpoint"
           }

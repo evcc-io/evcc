@@ -105,7 +105,7 @@ func TestQueryFlow(t *testing.T) {
 
 	// only slot 1 is priced: grid to home and loadpoint at 0.3, half the loadpoint stays uncovered
 	assert.Equal(t, []Flow{
-		{From: PV, To: Home, Energy: 0.5, SolarEnergy: 0.5},
+		{From: PV, To: Home, Energy: 0.5, PvEnergy: 0.5},
 		{From: PV, To: Battery, Energy: 0.5},
 		{From: PV, To: Export, Energy: 1},
 		{From: Battery, To: Export, Energy: 0.5},
@@ -185,8 +185,8 @@ func TestQueryFlowEntities(t *testing.T) {
 
 	// the sinks as before, consumers never enter the attribution
 	assert.Equal(t, []Flow{
-		{From: PV, To: Home, Energy: 1, Cost: 0.1, PricedEnergy: 1, SolarEnergy: 1},
-		{From: PV, To: Loadpoint, Energy: 1, Cost: 0.1, PricedEnergy: 1, SolarEnergy: 1},
+		{From: PV, To: Home, Energy: 1, Cost: 0.1, PricedEnergy: 1, PvEnergy: 1},
+		{From: PV, To: Loadpoint, Energy: 1, Cost: 0.1, PricedEnergy: 1, PvEnergy: 1},
 		{From: Grid, To: Home, Energy: 2, Cost: 0.75, PricedEnergy: 2},
 		{From: Grid, To: Loadpoint, Energy: 1, Cost: 0.4, PricedEnergy: 1},
 	}, round(res.Flows))
@@ -202,17 +202,17 @@ func TestQueryFlowEntities(t *testing.T) {
 			{From: Grid, To: Home, Energy: 0.8, Cost: 0.24, PricedEnergy: 0.8},
 		}},
 		{Group: Consumer, Title: "noon", Flows: []Flow{
-			{From: PV, To: Home, Energy: 0.4, Cost: 0.04, PricedEnergy: 0.4, SolarEnergy: 0.4},
+			{From: PV, To: Home, Energy: 0.4, Cost: 0.04, PricedEnergy: 0.4, PvEnergy: 0.4},
 			{From: Grid, To: Home, Energy: 0.6, Cost: 0.18, PricedEnergy: 0.6},
 		}},
 		{Group: Loadpoint, Title: "carport", Flows: []Flow{
-			{From: PV, To: Loadpoint, Energy: 1, Cost: 0.1, PricedEnergy: 1, SolarEnergy: 1},
+			{From: PV, To: Loadpoint, Energy: 1, Cost: 0.1, PricedEnergy: 1, PvEnergy: 1},
 		}},
 		{Group: Loadpoint, Title: "garage", Flows: []Flow{
 			{From: Grid, To: Loadpoint, Energy: 1, Cost: 0.4, PricedEnergy: 1},
 		}},
 		{Group: Consumer, Virtual: true, Flows: []Flow{
-			{From: PV, To: Home, Energy: 0.6, Cost: 0.06, PricedEnergy: 0.6, SolarEnergy: 0.6},
+			{From: PV, To: Home, Energy: 0.6, Cost: 0.06, PricedEnergy: 0.6, PvEnergy: 0.6},
 			{From: Grid, To: Home, Energy: 0.9, Cost: 0.39, PricedEnergy: 0.9},
 		}},
 	}, res.Entities)
@@ -228,7 +228,7 @@ func TestBatStock(t *testing.T) {
 	// charged from grid at 0.5 and from pv at 0.1: 2 kWh for 0.6
 	stock.charge(slot(0), Grid, 1)
 	stock.charge(slot(0), PV, 1)
-	assert.Equal(t, batStock{Energy: 2, Cost: 0.6, Priced: 2, Solar: 1}, stock)
+	assert.Equal(t, batStock{Energy: 2, Cost: 0.6, Priced: 2, Pv: 1}, stock)
 
 	// half of it out at the average 0.3
 	s := slot(1)
@@ -237,20 +237,20 @@ func TestBatStock(t *testing.T) {
 	assert.InDelta(t, 1, s.batPriced, 1e-9)
 	assert.InDelta(t, 1, stock.Energy, 1e-9)
 	assert.InDelta(t, 0.3, stock.Cost, 1e-9)
-	assert.InDelta(t, 0.5, s.batSolar, 1e-9)
+	assert.InDelta(t, 0.5, s.batPv, 1e-9)
 
 	// more than left: the stock at 0.3, the remaining 2 kWh at the feed-in price
 	s = slot(3)
 	stock.discharge(&s)
 	assert.InDelta(t, (0.3+2*0.1)/3, s.batCost, 1e-9)
-	assert.InDelta(t, (0.5+2)/3, s.batSolar, 1e-9)
+	assert.InDelta(t, (0.5+2)/3, s.batPv, 1e-9)
 	assert.Equal(t, batStock{}, stock)
 
 	// empty stock, own energy at the feed-in price
 	s = slot(1)
 	stock.discharge(&s)
 	assert.InDelta(t, 0.1, s.batCost, 1e-9)
-	assert.InDelta(t, 1, s.batSolar, 1e-9)
+	assert.InDelta(t, 1, s.batPv, 1e-9)
 
 	// energy charged without a price does not dilute the average
 	stock.charge(flowSlot{}, Grid, 1)
@@ -259,7 +259,7 @@ func TestBatStock(t *testing.T) {
 	stock.discharge(&s)
 	assert.InDelta(t, 0.25, s.batCost, 1e-9)
 	assert.InDelta(t, 0.5, s.batPriced, 1e-9)
-	assert.Zero(t, s.batSolar)
+	assert.Zero(t, s.batPv)
 }
 
 func TestBatStockCo2(t *testing.T) {
@@ -377,7 +377,7 @@ func TestQueryFlowBatteryAcrossDays(t *testing.T) {
 		f := flow(res, Battery, Home)
 		assert.InDelta(t, 0.5, f.Cost, 1e-9, rolledUp)
 		assert.InDelta(t, 2, f.PricedEnergy, 1e-9, rolledUp)
-		assert.Zero(t, f.SolarEnergy, rolledUp)
+		assert.Zero(t, f.PvEnergy, rolledUp)
 
 		// the battery carries the co2 of the night: 2 kWh at 400 g
 		require.NotNil(t, res.Co2)

@@ -64,7 +64,8 @@ const (
 	// days rolled up per transaction
 	dailyChunk = 31
 
-	// a slot is persisted with the first reading after it, one update interval
+	// a slot is persisted with the first reading after it, a minute covers the
+	// default interval, a longer one lags the battery value by one slot
 	valueDelay = time.Minute
 )
 
@@ -102,7 +103,7 @@ func dailyFinal(now time.Time) time.Time {
 // It runs after the time zone is configured, not with the schema.
 func LoadDaily() error {
 	var stale int64
-	if err := db.Instance.Model(new(flowDay)).Where("version <> ?", flowVersion).Limit(1).Count(&stale).Error; err != nil {
+	if err := db.Instance.Model(new(flowDay)).Where("version <> ?", flowVersion).Count(&stale).Error; err != nil {
 		return err
 	}
 	if stale > 0 {

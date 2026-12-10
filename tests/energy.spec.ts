@@ -27,11 +27,11 @@ test.describe("api", () => {
       pricedEnergy,
     });
     expect(data.flows).toEqual([
-      { from: "pv", to: "home", energy: 1, ...priced(0.1, 1), solarEnergy: 1 },
+      { from: "pv", to: "home", energy: 1, ...priced(0.1, 1), pvEnergy: 1 },
       { from: "pv", to: "battery", energy: 1 },
-      { from: "pv", to: "loadpoint", energy: 1, ...priced(0.1, 1), solarEnergy: 1 },
+      { from: "pv", to: "loadpoint", energy: 1, ...priced(0.1, 1), pvEnergy: 1 },
       { from: "pv", to: "export", energy: 1 },
-      { from: "battery", to: "home", energy: 1, ...priced(0.11, 1), solarEnergy: 1 },
+      { from: "battery", to: "home", energy: 1, ...priced(0.11, 1), pvEnergy: 1 },
       { from: "grid", to: "loadpoint", energy: 2, ...priced(0.6, 2) },
     ]);
     // import 2 kWh × 0.30, export 1 kWh × 0.10
