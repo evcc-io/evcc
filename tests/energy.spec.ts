@@ -21,16 +21,17 @@ test.describe("api", () => {
 
     const data = await res.json();
     // what reached home and loadpoint is priced: self-produced at feed-in 0.10, grid at ø 0.30
+    // battery: 0.9 kWh stock at 0.10/0.9, the uncovered 0.1 kWh at feed-in, all of it solar
     const priced = (cost: number, pricedEnergy: number) => ({
       cost: expect.closeTo(cost, 6),
       pricedEnergy,
     });
     expect(data.flows).toEqual([
-      { from: "pv", to: "home", energy: 1, ...priced(0.1, 1) },
+      { from: "pv", to: "home", energy: 1, ...priced(0.1, 1), pvEnergy: 1 },
       { from: "pv", to: "battery", energy: 1 },
-      { from: "pv", to: "loadpoint", energy: 1, ...priced(0.1, 1) },
+      { from: "pv", to: "loadpoint", energy: 1, ...priced(0.1, 1), pvEnergy: 1 },
       { from: "pv", to: "export", energy: 1 },
-      { from: "battery", to: "home", energy: 1, ...priced(0.1, 1) },
+      { from: "battery", to: "home", energy: 1, ...priced(0.11, 1), pvEnergy: 1 },
       { from: "grid", to: "loadpoint", energy: 2, ...priced(0.6, 2) },
     ]);
     // import 2 kWh × 0.30, export 1 kWh × 0.10
@@ -140,8 +141,8 @@ test.describe("page", () => {
     await expect(consumers.getByRole("heading", { name: "Consumption" })).toBeVisible();
     await expect(consumers.getByTestId("energy-stat-energy")).toContainText("2.0 kWh");
 
-    // savings 1.50 - 0.90
-    await expect(page.getByTestId("energy-stat-savings")).toContainText("0.60 €");
+    // savings 1.50 - 0.91
+    await expect(page.getByTestId("energy-stat-savings")).toContainText("0.59 €");
     // co2 saved 2 kg - 0.8 kg
     await expect(page.getByTestId("energy-stat-co2")).toContainText("1 kg");
   });
@@ -269,7 +270,6 @@ test.describe("page", () => {
       const total = modal.getByRole("row", { name: "Total" });
       await expect(total).toContainText("3.0 kWh");
       await expect(total).toContainText("0.70 €");
-      await expect(modal.getByText("valued at grid export price")).toBeVisible();
     });
 
     test("no price data", async ({ page }) => {
@@ -286,7 +286,6 @@ test.describe("page", () => {
       await expect(modal.getByRole("row", { name: "Battery" })).toHaveCount(0);
       await expect(modal.getByRole("row", { name: "Grid" })).toHaveCount(0);
       await expect(modal.getByRole("columnheader", { name: "Cost" })).toHaveCount(0);
-      await expect(modal.getByText("valued at grid export price")).toHaveCount(0);
     });
 
     test("battery leads without solar", async ({ page }) => {
