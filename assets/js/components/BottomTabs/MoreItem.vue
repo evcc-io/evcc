@@ -22,6 +22,7 @@
 				:installed="installed"
 				:available-version="availableVersion"
 				:custom-brand="customBrand"
+				:custom-ext-title="customExtTitle"
 				:timezone-missing="timezoneMissing"
 				@close="open = false"
 			/>
@@ -55,6 +56,7 @@ export default defineComponent({
 		installed: String,
 		availableVersion: String,
 		customBrand: String,
+		customExtTitle: String,
 		timezoneMissing: Boolean,
 	},
 	data() {
