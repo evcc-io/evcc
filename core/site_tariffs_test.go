@@ -159,20 +159,46 @@ func TestSolarDays(t *testing.T) {
 	days := solarDays(rr, bod.Add(12*time.Hour))
 	require.Len(t, days, 3)
 
-	assert.Equal(t, bod.Unix(), days[0].Ts)
+	assert.Equal(t, bod.Unix(), days[0].Timestamp)
 	assert.InDelta(t, 24000, days[0].Energy, 1e-6)
 	require.NotNil(t, days[0].Remaining)
 	assert.InDelta(t, 12000, *days[0].Remaining, 1e-6)
 	assert.True(t, days[0].Complete)
 
-	assert.Equal(t, bod.AddDate(0, 0, 1).Unix(), days[1].Ts)
+	assert.Equal(t, bod.AddDate(0, 0, 1).Unix(), days[1].Timestamp)
 	assert.InDelta(t, 24000, days[1].Energy, 1e-6)
 	assert.Nil(t, days[1].Remaining)
 	assert.True(t, days[1].Complete)
 
-	assert.Equal(t, bod.AddDate(0, 0, 2).Unix(), days[2].Ts)
+	assert.Equal(t, bod.AddDate(0, 0, 2).Unix(), days[2].Timestamp)
 	assert.InDelta(t, 11000, days[2].Energy, 1e-6) // integrated up to the last slot start
 	assert.False(t, days[2].Complete)
 
 	assert.Nil(t, solarDays(nil, bod))
+}
+
+func TestSolarDaysDST(t *testing.T) {
+	loc, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+
+	// 2026-03-29 has 23 hours, 2026-10-25 has 25 hours
+	for _, tc := range []struct {
+		day   time.Time
+		hours float64
+	}{
+		{time.Date(2026, 3, 29, 0, 0, 0, 0, loc), 23},
+		{time.Date(2026, 10, 25, 0, 0, 0, 0, loc), 25},
+	} {
+		var rr api.Rates
+		for i := range 72 {
+			start := tc.day.Add(time.Duration(i) * time.Hour)
+			rr = append(rr, api.Rate{Start: start, End: start.Add(time.Hour), Value: 1000})
+		}
+
+		days := solarDays(rr, tc.day)
+		require.NotEmpty(t, days)
+		assert.Equal(t, tc.day.Unix(), days[0].Timestamp)
+		assert.InDelta(t, tc.hours*1000, days[0].Energy, 1e-6, tc.day)
+		assert.Equal(t, tc.day.AddDate(0, 0, 1).Unix(), days[1].Timestamp)
+	}
 }

@@ -39,7 +39,7 @@ func (d solarDetails) MarshalBytes() ([]byte, error) {
 }
 
 type dailyDetails struct {
-	Ts        int64    `json:"ts"`                  // start of day, unix seconds
+	Timestamp int64    `json:"ts"`                  // start of day, unix seconds
 	Energy    float64  `json:"energy"`              // whole day, Wh
 	Remaining *float64 `json:"remaining,omitempty"` // rest of today from now, Wh
 	Complete  bool     `json:"complete"`            // forecast covers the whole day
@@ -216,9 +216,9 @@ func solarDays(solar api.Rates, ts time.Time) []dailyDetails {
 		eod := bod.AddDate(0, 0, 1)
 
 		day := dailyDetails{
-			Ts:       bod.Unix(),
-			Energy:   solarEnergy(solar, bod, eod),
-			Complete: !last.Before(eod),
+			Timestamp: bod.Unix(),
+			Energy:    solarEnergy(solar, bod, eod),
+			Complete:  !last.Before(eod),
 		}
 
 		if len(res) == 0 {
