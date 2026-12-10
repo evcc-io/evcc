@@ -21,17 +21,17 @@ test.describe("api", () => {
 
     const data = await res.json();
     // what reached home and loadpoint is priced: self-produced at feed-in 0.10, grid at ø 0.30
-    // battery: 0.9 kWh stock at 0.10/0.9, the uncovered 0.1 kWh at feed-in
+    // battery: 0.9 kWh stock at 0.10/0.9, the uncovered 0.1 kWh at feed-in, all of it solar
     const priced = (cost: number, pricedEnergy: number) => ({
       cost: expect.closeTo(cost, 6),
       pricedEnergy,
     });
     expect(data.flows).toEqual([
-      { from: "pv", to: "home", energy: 1, ...priced(0.1, 1) },
+      { from: "pv", to: "home", energy: 1, ...priced(0.1, 1), solarEnergy: 1 },
       { from: "pv", to: "battery", energy: 1 },
-      { from: "pv", to: "loadpoint", energy: 1, ...priced(0.1, 1) },
+      { from: "pv", to: "loadpoint", energy: 1, ...priced(0.1, 1), solarEnergy: 1 },
       { from: "pv", to: "export", energy: 1 },
-      { from: "battery", to: "home", energy: 1, ...priced(0.11, 1) },
+      { from: "battery", to: "home", energy: 1, ...priced(0.11, 1), solarEnergy: 1 },
       { from: "grid", to: "loadpoint", energy: 2, ...priced(0.6, 2) },
     ]);
     // import 2 kWh × 0.30, export 1 kWh × 0.10
