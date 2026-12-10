@@ -2332,6 +2332,10 @@ func (lp *Loadpoint) publishChargeProgress() {
 		// workaround for Go-E resetting during disconnect, see
 		// https://github.com/evcc-io/evcc/issues/5092
 		switch session := f - lp.chargedAtStartup; {
+		case !lp.connected():
+			// chargers like go-e keep the last session's energy while disconnected, see
+			// https://github.com/evcc-io/evcc/issues/36909
+
 		case session > maxSessionEnergy:
 			// guard against meters reporting register garbage, see
 			// https://github.com/evcc-io/evcc/issues/32159
