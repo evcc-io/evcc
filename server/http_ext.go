@@ -30,7 +30,8 @@ func extHandler(target *url.URL, log *util.Logger) http.Handler {
 			if host, _, _ := strings.Cut(r.In.Header.Get("X-Forwarded-Host"), ","); strings.TrimSpace(host) != "" {
 				r.Out.Header.Set("X-Forwarded-Host", strings.TrimSpace(host))
 			}
-			if proto := r.In.Header.Get("X-Forwarded-Proto"); proto == "http" || proto == "https" {
+			proto, _, _ := strings.Cut(r.In.Header.Get("X-Forwarded-Proto"), ",")
+			if proto = strings.ToLower(strings.TrimSpace(proto)); proto == "http" || proto == "https" {
 				r.Out.Header.Set("X-Forwarded-Proto", proto)
 			}
 			r.Out.Header.Set("X-Forwarded-Prefix", extPrefix)
@@ -107,7 +108,8 @@ func scopeLocation(h http.Header, hosts ...string) {
 		}
 		loc.Scheme, loc.Host, loc.User = "", "", nil
 		loc.Path = "/" + strings.TrimPrefix(loc.Path, "/")
-	} else if !strings.HasPrefix(loc.Path, "/") {
+	} else if loc.Scheme != "" || !strings.HasPrefix(loc.Path, "/") {
+		// app links like vendorapp:///done have a scheme but no host
 		return
 	}
 

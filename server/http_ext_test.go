@@ -44,6 +44,8 @@ func TestScopeLocation(t *testing.T) {
 		{"https://example.com/docs", "https://example.com/docs"},
 		{"//example.com/x", "//example.com/x"},
 		{"http://10.42.0.1/", "http://10.42.0.1/"},
+		{"vendorapp:///done?code=1", "vendorapp:///done?code=1"},
+		{"vendorapp:/done", "vendorapp:/done"},
 		{"setup", "setup"},
 		{"?lang=de", "?lang=de"},
 	} {
@@ -113,7 +115,7 @@ func TestExtProxy(t *testing.T) {
 		req, err := http.NewRequest(http.MethodGet, ts.URL+"/ext/", nil)
 		require.NoError(t, err)
 		req.Header.Set("X-Forwarded-Host", "home.example.com")
-		req.Header.Set("X-Forwarded-Proto", "https")
+		req.Header.Set("X-Forwarded-Proto", "HTTPS, http")
 
 		resp, err := client.Do(req)
 		require.NoError(t, err)
