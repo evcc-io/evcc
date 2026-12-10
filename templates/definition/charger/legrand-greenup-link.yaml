@@ -27,7 +27,7 @@ render: |
   type: custom
   status:
     source: http
-    uri: http://{{ .host }}:{{ .port }}/api/connectors/{{ .connector }}
+    uri: http://{{ joinHostPort .host .port }}/api/connectors/{{ .connector }}
     jq: .status.iec
     cache: {{ .cache }}
     timeout: 10s
@@ -37,9 +37,8 @@ render: |
     {{- end }}
   enabled:
     source: http
-    uri: http://{{ .host }}:{{ .port }}/api/connectors/{{ .connector }}
+    uri: http://{{ joinHostPort .host .port }}/api/connectors/{{ .connector }}
     jq: .control.charge_authorized
-    cache: {{ .cache }}
     timeout: 10s
     {{- if .token }}
     headers:
@@ -47,7 +46,7 @@ render: |
     {{- end }}
   enable:
     source: http
-    uri: http://{{ .host }}:{{ .port }}/api/charge?side={{ .connector }}
+    uri: http://{{ joinHostPort .host .port }}/api/charge?side={{ .connector }}
     method: POST
     headers:
       - Content-Type: application/json
@@ -58,7 +57,7 @@ render: |
     timeout: 10s
   maxcurrent:
     source: http
-    uri: http://{{ .host }}:{{ .port }}/api/current/{{ "{{.maxcurrent}}" }}?side={{ .connector }}
+    uri: http://{{ joinHostPort .host .port }}/api/current/{{ "{{.maxcurrent}}" }}?side={{ .connector }}
     method: POST
     {{- if .token }}
     headers:
@@ -67,18 +66,8 @@ render: |
     timeout: 10s
   power:
     source: http
-    uri: http://{{ .host }}:{{ .port }}/api/connectors/{{ .connector }}
+    uri: http://{{ joinHostPort .host .port }}/api/connectors/{{ .connector }}
     jq: .meter.power_w
-    cache: {{ .cache }}
-    timeout: 10s
-    {{- if .token }}
-    headers:
-      - Authorization: Bearer {{ .token }}
-    {{- end }}
-  energy:
-    source: http
-    uri: http://{{ .host }}:{{ .port }}/api/connectors/{{ .connector }}
-    jq: .meter.energy_kwh
     cache: {{ .cache }}
     timeout: 10s
     {{- if .token }}
