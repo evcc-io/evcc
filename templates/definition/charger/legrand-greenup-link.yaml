@@ -1,0 +1,99 @@
+template: legrand-greenup-link
+products:
+  - brand: Legrand
+    description:
+      generic: Green'Up Premium (Green'Up Link)
+capabilities: ["meter"]
+requirements:
+  evcc: ["skiptest"]
+  description:
+    en: |
+      Requires the open-source [Green'Up Link](https://github.com/BolzaW/greenup-link) bridge connected to the Legrand Green'Up Premium ATmega2560 serial interface.
+    de: |
+      Erfordert die Open-Source-Bridge [Green'Up Link](https://github.com/BolzaW/greenup-link), die mit der seriellen Schnittstelle (ATmega2560) der Legrand Green'Up Premium verbunden ist.
+protocols: [http]
+params:
+  - name: host
+  - name: port
+    default: 8080
+  - name: token
+    mask: true
+    description:
+      en: API token
+      de: API-Token
+    help:
+      en: Optional, if `http.api_token` is configured in `greenup.toml`
+      de: Optional, falls `http.api_token` in `greenup.toml` konfiguriert ist
+  - name: connector
+    default: 1
+    type: int
+    description:
+      en: Charge point connector
+      de: Ladepunkt
+    help:
+      en: Connector 1 or 2 (for dual-point stations)
+      de: Ladepunkt 1 oder 2 (bei Dual-Ladestationen)
+  - name: cache
+    default: 1s
+render: |
+  type: custom
+  status:
+    source: http
+    uri: http://{{ .host }}:{{ .port }}/api/connectors/{{ .connector }}
+    jq: .status.iec
+    cache: {{ .cache }}
+    timeout: 10s
+    {{- if .token }}
+    headers:
+      - Authorization: Bearer {{ .token }}
+    {{- end }}
+  enabled:
+    source: http
+    uri: http://{{ .host }}:{{ .port }}/api/connectors/{{ .connector }}
+    jq: .control.charge_authorized
+    cache: {{ .cache }}
+    timeout: 10s
+    {{- if .token }}
+    headers:
+      - Authorization: Bearer {{ .token }}
+    {{- end }}
+  enable:
+    source: http
+    uri: http://{{ .host }}:{{ .port }}/api/charge?side={{ .connector }}
+    method: POST
+    headers:
+      - Content-Type: application/json
+      {{- if .token }}
+      - Authorization: Bearer {{ .token }}
+      {{- end }}
+    body: '{"action": "{{ "{{if .enable}}enable{{else}}disable{{end}}" }}"}'
+    timeout: 10s
+  maxcurrent:
+    source: http
+    uri: http://{{ .host }}:{{ .port }}/api/current/{{ "{{.maxcurrent}}" }}?side={{ .connector }}
+    method: POST
+    {{- if .token }}
+    headers:
+      - Authorization: Bearer {{ .token }}
+    {{- end }}
+    timeout: 10s
+  power:
+    source: http
+    uri: http://{{ .host }}:{{ .port }}/api/connectors/{{ .connector }}
+    jq: .meter.power_w
+    cache: {{ .cache }}
+    timeout: 10s
+    {{- if .token }}
+    headers:
+      - Authorization: Bearer {{ .token }}
+    {{- end }}
+  energy:
+    source: http
+    uri: http://{{ .host }}:{{ .port }}/api/connectors/{{ .connector }}
+    jq: .meter.energy_kwh
+    cache: {{ .cache }}
+    timeout: 10s
+    {{- if .token }}
+    headers:
+      - Authorization: Bearer {{ .token }}
+    {{- end }}
