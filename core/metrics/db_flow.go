@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -49,9 +50,16 @@ type FlowCo2 struct {
 	AvgCo2            float64 `json:"avgCo2"` // g/kWh
 }
 
+// FlowBucket is the source to sink energy attribution of one bucket of a period
+type FlowBucket struct {
+	Start time.Time `json:"start"`
+	Flows []Flow    `json:"flows"`
+}
+
 // FlowResult is the source to sink energy attribution of a period.
 type FlowResult struct {
 	Flows    []Flow              `json:"flows"`
+	Buckets  []FlowBucket        `json:"buckets,omitempty"` // set by the caller
 	Entities []EntityFlows       `json:"entities,omitempty"`
 	Cost     *FlowCost           `json:"cost,omitempty"`
 	Co2      *FlowCo2            `json:"co2,omitempty"`
@@ -274,6 +282,12 @@ func sinkSlots(from, to time.Time) ([]flowSlot, error) {
 // accumulate attributes the energy of [from,to) from sources to sinks per
 // 15min slot.
 func accumulate(from, to time.Time) (*flowAcc, error) {
+	return accumulateSlots(from, to, nil)
+}
+
+// accumulateSlots is accumulate, also reporting every flow of a slot by its
+// flowSources and flowSinks index
+func accumulateSlots(from, to time.Time, each func(ts int64, source, sink int, energy float64)) (*flowAcc, error) {
 	// consumers and loadpoints are priced individually
 	var ents []entity
 	if err := db.Instance.Select(`id, "group"`).Where(`"group" IN ?`, []string{Consumer, Loadpoint}).Find(&ents).Error; err != nil {
@@ -318,8 +332,11 @@ func accumulate(from, to time.Time) (*flowAcc, error) {
 		var consumption, gridToConsumption float64
 		var homeSink, lpSink [3]float64 // per flowSources entry
 		attribute(s, func(from, to string, energy float64) {
-			i := slices.Index(flowSources, from)
-			f := &acc.Flows[i][slices.Index(flowSinks, to)]
+			i, j := slices.Index(flowSources, from), slices.Index(flowSinks, to)
+			if each != nil {
+				each(s.Ts, i, j, energy)
+			}
+			f := &acc.Flows[i][j]
 			if to != Home && to != Loadpoint {
 				f.Energy += energy
 				return
@@ -448,4 +465,60 @@ func QueryFlow(from, to time.Time) (FlowResult, error) {
 		return FlowResult{}, err
 	}
 	return acc.result()
+}
+
+// QueryFlowBuckets attributes the energy of [from,to) per bucket of the
+// aggregate. Days and months read the rolled up days, shorter buckets the slots.
+// Buckets without a flow are left out. Zero bounds are open ended.
+func QueryFlowBuckets(from, to time.Time, aggregate string) ([]FlowBucket, error) {
+	bucketStart, ok := aggregateStarts[aggregate]
+	if !ok {
+		return nil, errors.New("invalid aggregate value")
+	}
+
+	from, to, err := closeBounds(from, to, slotRange)
+	if err != nil {
+		return nil, err
+	}
+
+	sums := make(map[int64]*[3][4]float64)
+	add := func(ts int64, source, sink int, energy float64) {
+		start := bucketStart(time.Unix(ts, 0)).Unix()
+		if sums[start] == nil {
+			sums[start] = new([3][4]float64)
+		}
+		sums[start][source][sink] += energy
+	}
+
+	if aggregate == "day" || aggregate == "month" {
+		for _, b := range buckets(from, to, aggregate) {
+			acc, err := dailyFlow(time.Unix(b[0], 0), time.Unix(b[1], 0))
+			if err != nil {
+				return nil, err
+			}
+			for i, row := range acc.Flows {
+				for j, f := range row {
+					add(b[0], i, j, f.Energy)
+				}
+			}
+		}
+	} else if _, err := accumulateSlots(from, to, add); err != nil {
+		return nil, err
+	}
+
+	var res []FlowBucket
+	for _, start := range slices.Sorted(maps.Keys(sums)) {
+		var flows []Flow
+		for i, from := range flowSources {
+			for j, to := range flowSinks {
+				if energy := roundEnergy(sums[start][i][j]); energy > 0 {
+					flows = append(flows, Flow{From: from, To: to, Energy: energy})
+				}
+			}
+		}
+		if len(flows) > 0 {
+			res = append(res, FlowBucket{Start: time.Unix(start, 0), Flows: flows})
+		}
+	}
+	return res, nil
 }

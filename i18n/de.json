@@ -1295,6 +1295,7 @@
       "batteryCharge": "Batterieladung",
       "batteryDischarge": "Batterieentladung",
       "charging": "Laden",
+      "directUse": "Direktverbrauch",
       "export": "Einspeisung",
       "grid": "Netzbezug",
       "heating": "Heizen",
