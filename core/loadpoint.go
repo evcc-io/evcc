@@ -1808,6 +1808,10 @@ func (lp *Loadpoint) publishTimer(name string, delay time.Duration, action strin
 // the loadpoint drops from its current draw, at least min power, to min current on 1p.
 // At 1p the phase timer can only be a scale up, which leaves site power as it is.
 func (lp *Loadpoint) projectPhaseSwitch(sitePower, minCurrent float64) (float64, int) {
+	if !lp.phaseSwitchAvailable() {
+		return sitePower, lp.ActivePhases()
+	}
+
 	// a disabled charger starts on 1p unless surplus covers more, see pvEnablePhases
 	if !lp.enabled && lp.minActivePhases() == 1 {
 		return sitePower, 1
@@ -1980,7 +1984,11 @@ func (lp *Loadpoint) pvMaxCurrent(sitePower, batteryPower float64, batteryBuffer
 
 	// switch phases up/down
 	var scaledTo int
-	if lp.hasPhaseSwitching() && lp.phaseSwitchCompleted() {
+	if !lp.phaseSwitchAvailable() {
+		if !lp.phaseTimer.IsZero() {
+			lp.resetPhaseTimer()
+		}
+	} else if lp.hasPhaseSwitching() && lp.phaseSwitchCompleted() {
 		scaledTo = lp.pvScalePhases(sitePower, minCurrent, maxCurrent, mayDisable)
 	}
 
@@ -2728,6 +2736,21 @@ NO_DIM:
 	minSocNotReached := lp.minSocNotReached()
 	lp.publish(keys.MinSocNotReached, minSocNotReached)
 
+	phaseSwitchHandled := lp.connected() && (mode != api.ModeOff || lp.welcomeActive()) &&
+		lp.scalePhasesRequired() && lp.phaseSwitchAvailable()
+	if phaseSwitchHandled {
+		err = lp.scalePhases(lp.phasesConfigured)
+		if errors.Is(err, api.ErrNotAvailable) {
+			if api.HasCap[api.PhaseSwitchAvailability](lp.charger) {
+				phaseSwitchHandled = false
+			} else {
+				// Some chargers require evcc to adopt the configured phases (issue #29974).
+				lp.SetPhases(lp.phasesConfigured)
+			}
+			err = nil
+		}
+	}
+
 	// execute loading strategy
 	switch {
 	case !lp.connected():
@@ -2738,23 +2761,8 @@ NO_DIM:
 	case mode == api.ModeOff && !lp.welcomeActive():
 		err = lp.setLimit(0)
 
-	case lp.scalePhasesRequired() && lp.phaseSwitchAvailable():
-		if err = lp.scalePhases(lp.phasesConfigured); errors.Is(err, api.ErrNotAvailable) {
-			if api.HasCap[api.PhaseSwitchAvailability](lp.charger) {
-				break
-			}
-			// the charger cannot switch phases right now (e.g. EEBus charger
-			// with an ISO 15118 vehicle). Adopt the configured phase count so
-			// the switch is not re-attempted on every cycle (issue #29974).
-			lp.SetPhases(lp.phasesConfigured)
-			err = nil
-		}
-
-		// the welcome charge must not miss its connect cycle on the new phases (#34853)
-		if err != nil || !lp.welcomeActive() {
-			break
-		}
-		fallthrough
+	case phaseSwitchHandled && (err != nil || !lp.welcomeActive()):
+		// Leave the rest of the cycle to a fixed phase switch, except for welcome charging.
 
 	// welcome charge takes precedence over mode and limits
 	case lp.welcomeActive():

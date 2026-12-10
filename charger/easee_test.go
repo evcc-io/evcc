@@ -1,6 +1,7 @@
 package charger
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,10 +15,81 @@ import (
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/jarcoal/httpmock"
+	"github.com/philippseith/signalr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
+
+type testEaseeStream struct {
+	signalr.Client
+	closed <-chan error
+}
+
+func (s testEaseeStream) WaitForState(context.Context, signalr.ClientState) <-chan error {
+	return s.closed
+}
+
+func TestEaseeOCPPReopensClosedStream(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	hybrid := &easeeOCPP{ctx: ctx}
+	attempts := make(chan context.Context, 2)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		count := 0
+		hybrid.superviseCloud(util.NewLogger("test"), func(attempt context.Context) (*Easee, error) {
+			count++
+			attempts <- attempt
+			if count == 1 {
+				closed := make(chan error)
+				close(closed)
+				return &Easee{stream: testEaseeStream{closed: closed}}, nil
+			}
+			<-attempt.Done()
+			return nil, attempt.Err()
+		})
+	}()
+	awaitAttempt := func() context.Context {
+		t.Helper()
+		select {
+		case attempt := <-attempts:
+			return attempt
+		case <-time.After(3 * time.Second):
+			t.Fatal("cloud stream was not opened")
+			return nil
+		}
+	}
+	first := awaitAttempt()
+	second := awaitAttempt()
+	require.ErrorIs(t, first.Err(), context.Canceled)
+	require.NoError(t, second.Err())
+	cancel()
+	<-done
+}
+
+func TestEaseeOCPPCloudWriteFailure(t *testing.T) {
+	e := newEasee()
+	e.charger = "EH123456"
+	e.streamConnected = true
+	e.phaseMode = 1
+	e.obsTime[easee.PHASE_MODE] = time.Now()
+	hybrid := &easeeOCPP{OCPP: &OCPP{log: e.log}, ctx: t.Context(), cloud: e}
+	httpmock.ActivateNonDefault(e.Client)
+	defer httpmock.DeactivateAndReset()
+	httpmock.RegisterResponder(http.MethodPost, easee.API+"/chargers/EH123456/settings",
+		httpmock.NewStringResponder(http.StatusServiceUnavailable, ""))
+
+	require.True(t, hybrid.PhaseSwitchAvailable())
+	err := hybrid.switchPhases(3, func() error {
+		t.Error("attempted OCPP pause after failed cloud write")
+		return nil
+	})
+	require.ErrorIs(t, err, api.ErrNotAvailable)
+	require.ErrorContains(t, err, "503")
+	require.False(t, hybrid.PhaseSwitchAvailable())
+}
 
 // Helper function to create a payload
 func createPayload(id easee.ObservationID, timestamp time.Time, dataType easee.DataType, value string) json.RawMessage {

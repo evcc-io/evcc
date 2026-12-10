@@ -75,6 +75,7 @@ type Easee struct {
 	dispatcher      *easee.CommandDispatcher
 	phaseOnly       bool
 	streamConnected bool
+	stream          signalr.Client
 
 	obsC            chan easee.Observation
 	obsTime         map[easee.ObservationID]time.Time
@@ -188,6 +189,7 @@ func newEaseeClient(ctx context.Context, user, password, charger string, timeout
 
 		client.Start()
 		if phaseOnly {
+			c.stream = client
 			return c, nil
 		}
 
@@ -316,6 +318,13 @@ func (c *Easee) subscribe(ctx context.Context, client signalr.Client) {
 
 	go func() {
 		defer stopObserving()
+		if c.phaseOnly {
+			defer func() {
+				c.mux.Lock()
+				c.streamConnected = false
+				c.mux.Unlock()
+			}()
+		}
 		for {
 			var state signalr.ClientState
 			select {
