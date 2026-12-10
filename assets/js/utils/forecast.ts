@@ -77,20 +77,69 @@ export function highestSlotIndexByDay(entries: UiTimeseriesEntry[], day: number 
   return entries.findIndex((entry) => entry.ts === highestEntry.ts);
 }
 
+// short-term correction timings, as in the optimizer
+const NOWCAST_FADE = 2 * 60 * 60 * 1000;
+const HOLD_PLATEAU = 48 * 60 * 60 * 1000;
+const HOLD_FADE = 24 * 60 * 60 * 1000;
+const SLOT = 15 * 60 * 1000;
+
+function dayStart(now: number, offset: number): number {
+  const d = new Date(now);
+  d.setDate(d.getDate() + offset);
+  return d.setHours(0, 0, 0, 0);
+}
+
 export function adjustedSolar(solar?: UiSolarDetails): UiSolarDetails | undefined {
   if (!solar?.scale) return solar;
 
-  const { scale } = solar;
+  const { scale, nowcast, hold } = solar;
   const result = deepCopy(solar);
 
-  if (result.today) result.today.energy *= scale;
-  if (result.tomorrow) result.tomorrow.energy *= scale;
-  if (result.dayAfterTomorrow) result.dayAfterTomorrow.energy *= scale;
-  if (result.timeseries) {
-    result.timeseries.forEach((entry) => {
-      entry.val *= scale;
-    });
-  }
+  const now = Date.now();
+  const endOfToday = dayStart(now, 1);
+  const holdSince = hold ? Date.parse(hold.since) : NaN;
+  // slots starting up to here are over and no longer count for today's energy
+  const ended = now - SLOT;
+
+  // scale of a slot: a held ratio first, the nowcast of the next slots on top. The chart
+  // starts at the full hour, so slots before now keep the current correction instead of
+  // jumping back to the long-term scale.
+  const slotScale = (slotTs: number): number => {
+    const ts = Math.max(slotTs, now);
+    let res = scale;
+    if (hold && !Number.isNaN(holdSince)) {
+      const age = ts - holdSince;
+      const weight = age <= HOLD_PLATEAU ? 1 : Math.max(0, 1 - (age - HOLD_PLATEAU) / HOLD_FADE);
+      res += (hold.ratio - res) * weight;
+    }
+    if (nowcast !== undefined && ts < endOfToday) {
+      // the running slot started before now and gets the full nowcast
+      res += (nowcast - res) * Math.min(1, Math.max(0, 1 - (ts - now) / NOWCAST_FADE));
+    }
+    return res;
+  };
+
+  // raw and adjusted energy per day: today counts from now on
+  const days = [
+    { from: ended + 1, to: endOfToday, raw: 0, adjusted: 0 },
+    { from: endOfToday, to: dayStart(now, 2), raw: 0, adjusted: 0 },
+    { from: dayStart(now, 2), to: dayStart(now, 3), raw: 0, adjusted: 0 },
+  ];
+
+  result.timeseries?.forEach((entry) => {
+    const raw = entry.val;
+    entry.val *= slotScale(entry.ts);
+    const day = days.find((d) => entry.ts >= d.from && entry.ts < d.to);
+    if (day) {
+      day.raw += raw;
+      day.adjusted += entry.val;
+    }
+  });
+
+  const dayScale = (i: number) => (days[i].raw > 0 ? days[i].adjusted / days[i].raw : scale);
+  if (result.today) result.today.energy *= dayScale(0);
+  if (result.tomorrow) result.tomorrow.energy *= dayScale(1);
+  if (result.dayAfterTomorrow) result.dayAfterTomorrow.energy *= dayScale(2);
 
   result.scale = 1 / scale; // invert to allow back-adjustment
 

@@ -231,6 +231,10 @@
         "description": "Charge mode: surplus plus cheap or clean grid energy, following plans and limits. Keep the English word in your language. Translate only if the English word would irritate users.",
         "other": "smart"
     },
+    "nowcast": {
+        "description": "Correction of the solar forecast from the production measured in the last hour.",
+        "other": "nowcast"
+    },
     "optimizer": {
         "description": "Battery and charging optimization feature. Keep the English word in your language. Translate only if the English word would irritate users.",
         "other": "optimizer"

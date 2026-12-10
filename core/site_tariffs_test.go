@@ -6,7 +6,11 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/metrics"
+	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/tariff"
+	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -145,4 +149,231 @@ func TestPercentileOf(t *testing.T) {
 		p90, _ := percentileOf(ratios, 0.9, solarScaleMinSamples)
 		assert.Less(t, p50, p90)
 	})
+}
+
+func TestSolarCorrectionScale(t *testing.T) {
+	now := time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC)
+	eod := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+
+	nowcast := solarCorrection{ratio: 0.1, anchor: now, fade: solarNowcastHorizon, until: eod}
+	hold := solarCorrection{ratio: 0.02, anchor: now, plateau: solarHoldPlateau, fade: solarHoldFade}
+
+	tc := []struct {
+		name  string
+		c     solarCorrection
+		start time.Time
+		want  float64
+	}{
+		{"nowcast current slot", nowcast, now, 0.1},
+		{"nowcast already started", nowcast, now.Add(-10 * time.Minute), 0.1},
+		{"nowcast half way", nowcast, now.Add(solarNowcastHorizon / 2), 0.4},
+		{"nowcast horizon", nowcast, now.Add(solarNowcastHorizon), 0.7},
+		{"nowcast not applied tomorrow", nowcast, eod.Add(time.Hour), 0.7},
+		{"hold next morning", hold, now.Add(18 * time.Hour), 0.02},
+		{"hold end of plateau", hold, now.Add(solarHoldPlateau), 0.02},
+		{"hold fading", hold, now.Add(solarHoldPlateau + solarHoldFade/2), 0.36},
+		{"hold faded", hold, now.Add(solarHoldPlateau + solarHoldFade), 0.7},
+	}
+	for _, tc := range tc {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.InDelta(t, tc.want, tc.c.scale(0.7, tc.start), 1e-9)
+		})
+	}
+}
+
+func TestSolarCorrections(t *testing.T) {
+	now := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	eod := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+
+	cc := solarCorrections{
+		{ratio: 0.02, anchor: now.Add(-10 * time.Hour), plateau: solarHoldPlateau, fade: solarHoldFade},
+		{ratio: 0.42, anchor: now, fade: solarNowcastHorizon, until: eod},
+	}
+
+	// the nowcast only corrects the next slots, then the held ratio applies again
+	assert.InDelta(t, 0.42, cc.scale(0.7, now), 1e-9)
+	assert.InDelta(t, 0.22, cc.scale(0.7, now.Add(solarNowcastHorizon/2)), 1e-9)
+	assert.InDelta(t, 0.02, cc.scale(0.7, now.Add(solarNowcastHorizon)), 1e-9)
+	assert.InDelta(t, 0.7, solarCorrections(nil).scale(0.7, now), 1e-9)
+}
+
+func TestSolarDayDone(t *testing.T) {
+	bod := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+
+	// 1kW from 8:00 to 16:00, forecast reaching into the next day
+	var solar api.Rates
+	for i := range 48 {
+		start := bod.Add(time.Duration(i) * time.Hour)
+		var power float64
+		if i >= 8 && i <= 16 {
+			power = 1000
+		}
+		solar = append(solar, api.Rate{Start: start, End: start.Add(time.Hour), Value: power})
+	}
+
+	assert.False(t, solarDayDone(solar, bod.Add(time.Hour)), "night before sunrise")
+	assert.False(t, solarDayDone(solar, bod.Add(9*time.Hour)), "morning")
+	assert.True(t, solarDayDone(solar, bod.Add(18*time.Hour)), "evening")
+	assert.False(t, solarDayDone(solar[:20], bod.Add(23*time.Hour)), "forecast ends today")
+	assert.False(t, solarDayDone(nil, bod.Add(18*time.Hour)), "no forecast")
+}
+
+func TestUpdateSolarHold(t *testing.T) {
+	now := time.Date(2026, 11, 28, 17, 0, 0, 0, time.UTC)
+	site := &Site{log: util.NewLogger("foo")}
+	snow := solarNowcastResult{day: 0.01, dayOk: true}
+
+	// production is as expected, nothing to hold
+	assert.Nil(t, site.updateSolarHold(solarNowcastResult{day: 0.6, dayOk: true}, true, now))
+
+	// a dip while the day is still running does not hold
+	assert.Nil(t, site.updateSolarHold(snow, false, now))
+
+	// completed day with almost no production despite forecast
+	hold := site.updateSolarHold(snow, true, now)
+	require.NotNil(t, hold)
+	assert.Equal(t, 0.01, hold.Ratio)
+
+	// night: no data, the hold stays
+	assert.Equal(t, hold, site.updateSolarHold(solarNowcastResult{}, false, now.Add(10*time.Hour)))
+
+	// next morning, production resumes slowly: not released yet
+	assert.NotNil(t, site.updateSolarHold(solarNowcastResult{ratio: 0.2, ok: true}, false, now.Add(17*time.Hour)))
+
+	// modules are clear again
+	assert.Nil(t, site.updateSolarHold(solarNowcastResult{ratio: 0.8, ok: true}, false, now.Add(18*time.Hour)))
+
+	// a completed day with production ends the hold, a running one does not
+	site.updateSolarHold(snow, true, now)
+	thaw := solarNowcastResult{day: 0.3, dayOk: true}
+	assert.NotNil(t, site.updateSolarHold(thaw, false, now.Add(20*time.Hour)))
+	assert.Nil(t, site.updateSolarHold(thaw, true, now.Add(24*time.Hour)))
+
+	// expires without new observation
+	site.updateSolarHold(snow, true, now)
+	assert.Nil(t, site.updateSolarHold(solarNowcastResult{}, false, now.Add(solarHoldPlateau+solarHoldFade+time.Minute)))
+}
+
+func TestSolarNowcastFromSeries(t *testing.T) {
+	from := time.Date(2026, 11, 28, 13, 0, 0, 0, time.UTC)
+	slots := func(n int, start time.Time, energy float64) []metrics.Slot {
+		res := make([]metrics.Slot, n)
+		for i := range res {
+			res[i] = metrics.Slot{Start: start.Add(time.Duration(i) * tariff.SlotDuration), Energy: energy}
+		}
+		return res
+	}
+	fcst := metrics.Series{Group: metrics.Forecast, Data: slots(4, from, 1)}
+	pv := func(title string, n int, energy float64) metrics.Series {
+		return metrics.Series{Title: title, Group: metrics.PV, Data: slots(n, from, energy)}
+	}
+
+	t.Run("all meters complete", func(t *testing.T) {
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 4, 0.1), fcst}, 2, from)
+		require.True(t, res.ok)
+		assert.InDelta(t, 0.2, res.ratio, 1e-9)
+	})
+
+	t.Run("meter reports zero", func(t *testing.T) {
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 4, 0), fcst}, 2, from)
+		require.True(t, res.ok)
+		assert.InDelta(t, 0.1, res.ratio, 1e-9)
+	})
+
+	t.Run("meter without rows", func(t *testing.T) {
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), fcst}, 2, from)
+		assert.False(t, res.ok)
+		assert.False(t, res.dayOk)
+	})
+
+	t.Run("meter with a gap", func(t *testing.T) {
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 3, 0.1), fcst}, 2, from)
+		assert.False(t, res.ok)
+	})
+
+	t.Run("day mostly without meter data", func(t *testing.T) {
+		long := metrics.Series{Group: metrics.Forecast, Data: slots(12, from, 1)}
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0), long}, 1, from)
+		assert.False(t, res.dayOk)
+	})
+
+	t.Run("no pv meter", func(t *testing.T) {
+		assert.False(t, solarNowcastFromSeries([]metrics.Series{fcst}, 0, from).ok)
+	})
+}
+
+func TestQuerySolarNowcastSharedTitle(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, metrics.SetupSchema())
+
+	for _, e := range []struct{ group, name string }{
+		{metrics.PV, "pv1"}, {metrics.PV, "pv2"}, {metrics.Forecast, metrics.Forecast},
+	} {
+		_, err := metrics.NewCollector(e.group, e.name, "same title")
+		require.NoError(t, err)
+	}
+
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.Local)
+	for i := range solarNowcastSlots {
+		ts := solarNowcastStart(now).Add(time.Duration(i) * tariff.SlotDuration)
+		require.NoError(t, db.Instance.Exec(
+			`INSERT INTO meters (meter, ts, energy, return_energy)
+			SELECT id, ?, CASE "group" WHEN ? THEN 1.0 ELSE 0.25 END, 0 FROM entities WHERE name IN ?`,
+			ts.Unix(), metrics.Forecast, []string{"pv1", "pv2", metrics.Forecast},
+		).Error)
+	}
+
+	meter := func(name string) config.Device[api.Meter] {
+		return config.NewStaticDevice(config.Named{Name: name}, api.Meter(nil))
+	}
+	site := &Site{log: util.NewLogger("foo"), pvMeters: []config.Device[api.Meter]{meter("pv1"), meter("pv2")}}
+
+	res := site.querySolarNowcast(now)
+	require.True(t, res.ok)
+	assert.InDelta(t, 0.5, res.ratio, 1e-9)
+}
+
+func TestSolarNowcastWithoutCurtailed(t *testing.T) {
+	now := time.Date(2026, 6, 1, 12, 5, 0, 0, time.Local)
+	res := solarNowcastResult{ok: true, dayOk: true}
+
+	tc := []struct {
+		name      string
+		curtailed time.Time
+		ok, dayOk bool
+	}{
+		{"within the compared hour", now.Add(-time.Hour), false, false},
+		{"earlier today", now.Add(-3 * time.Hour), true, false},
+		{"yesterday", now.AddDate(0, 0, -1), true, true},
+	}
+	for _, tc := range tc {
+		t.Run(tc.name, func(t *testing.T) {
+			got := res.withoutCurtailed(tc.curtailed, now)
+			assert.Equal(t, tc.ok, got.ok)
+			assert.Equal(t, tc.dayOk, got.dayOk)
+		})
+	}
+}
+
+func TestNowcastRatio(t *testing.T) {
+	tc := []struct {
+		name     string
+		pv, fcst float64
+		want     float64
+		wantOk   bool
+	}{
+		{"night", 0, 0, 0, false},
+		{"too little forecast", 0.01, 0.2, 0, false},
+		{"snow", 0.02, 1.5, 0.02 / 1.5, true},
+		{"on forecast", 1.5, 1.5, 1, true},
+		{"above forecast capped", 2.5, 1.5, 1, true},
+		{"zero production", 0, 1, 0, true},
+	}
+	for _, tc := range tc {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := nowcastRatio(tc.pv, tc.fcst)
+			assert.Equal(t, tc.wantOk, ok)
+			assert.InDelta(t, tc.want, got, 1e-9)
+		})
+	}
 }

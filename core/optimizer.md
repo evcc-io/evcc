@@ -40,6 +40,12 @@ using the last completed 15min metrics slot, decaying linearly over 4 slots:
 - base load: the measured home consumption replaces the first slot and decays into the profile
 - solar: the scale factor measured production/forecasted production is applied to the first slot and decays towards 1
 
+### Solar nowcast
+
+If forecast adjustment is enabled, the produced/forecasted solar ratio of the last hour (capped at 1) replaces the long-term scale for the next slots of today. It fades linearly back to the long-term scale over the following 2 hours. Replays against measured production showed a longer fade to predict worse than the long-term scale, as fog lifts and low sun or shading dips recover. This catches what forecast models miss, like snow on the modules or low stratus. It is skipped while the forecast in that hour is negligible (night), when pv metering data of the hour is incomplete, and during HEMS curtailment or while the hour still includes it.
+
+Once the forecast expects no more production for today, a day on which less than 10% of its forecast (at least 2 kWh) was produced is held. The ratio only counts if complete metering data covers at least half of the forecast recorded that day and there was no curtailment. A held day is handled as follows: the day ratio is stored, applies in full for 48 hours and then fades back to the long-term scale over another 24 hours. The 48 hours cover planning for tomorrow while today has not yet refreshed the hold. This covers snow on the modules, which stays through the night while day-ahead prices are planned against. The nowcast of the last hour still corrects the next slots on top of the held ratio, and a nowcast above 50% or a completed day of 10% or more ends the hold. Without a hold, tomorrow and later keep the long-term scale.
+
 ### End of forecast commercial value
 
 Use minimum of energy consumption cost.

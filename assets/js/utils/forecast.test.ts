@@ -1,5 +1,5 @@
-import { describe, expect, test } from "vite-plus/test";
-import { expandForecast, findLowestSumSlotIndex, isStaticTariff } from "./forecast";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { adjustedSolar, expandForecast, findLowestSumSlotIndex, isStaticTariff } from "./forecast";
 
 describe("expandForecast", () => {
   test("expands slots to milliseconds", () => {
@@ -112,5 +112,93 @@ describe("isStaticTariff", () => {
       { start: 1735691400000, end: 1735692300000, value: 0.25 },
     ];
     expect(isStaticTariff(slots)).toBe(false);
+  });
+});
+
+describe("adjustedSolar", () => {
+  const hour = 3600 * 1000;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 28, 11, 0));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const solar = (nowcast?: number) => {
+    const now = Date.now();
+    return {
+      scale: 0.5,
+      nowcast,
+      today: { energy: 1000, complete: true },
+      tomorrow: { energy: 1000, complete: true },
+      timeseries: [
+        { ts: now - hour, val: 1000 },
+        { ts: now + hour, val: 1000 },
+        { ts: now + 24 * hour, val: 1000 },
+      ],
+    };
+  };
+
+  test("long-term scale without nowcast", () => {
+    const res = adjustedSolar(solar());
+    expect(res?.today?.energy).toBe(500);
+    expect(res?.timeseries?.map((e) => e.val)).toEqual([500, 500, 500]);
+  });
+
+  test("nowcast fades back to the scale over the rest of today", () => {
+    const res = adjustedSolar(solar(0.1));
+    // 1h ahead: half nowcast, half scale. Past slot keeps the nowcast, tomorrow the scale
+    const vals = res?.timeseries?.map((e) => e.val) ?? [];
+    expect(vals[0]).toBeCloseTo(100, 6);
+    expect(vals[1]).toBeCloseTo(1000 * (0.5 + (0.1 - 0.5) * (1 / 2)), 6);
+    expect(vals[2]).toBe(500);
+    expect(res?.tomorrow?.energy).toBe(500);
+    // remaining energy follows the adjusted slots
+    expect(res?.today?.energy).toBeCloseTo(1000 * (0.5 + (0.1 - 0.5) * (1 / 2)), 6);
+  });
+
+  test("slots since the full hour keep the current correction", () => {
+    const minute = 60 * 1000;
+    const res = adjustedSolar({
+      ...solar(0.1),
+      timeseries: [
+        { ts: Date.now() - 45 * minute, val: 1000 },
+        { ts: Date.now() - 7 * minute, val: 1000 },
+        { ts: Date.now() + 8 * minute, val: 1000 },
+      ],
+    });
+    // no jump back to the long-term scale (500) at the start of the chart
+    expect(res?.timeseries?.[0].val).toBeCloseTo(100, 6);
+    expect(res?.timeseries?.[1].val).toBeCloseTo(100, 6);
+    expect(res?.timeseries?.[2].val).toBeCloseTo(1000 * (0.1 + 0.4 * (8 / 120)), 6);
+    // the ended slot does not count for today's remaining energy
+    expect(res?.today?.energy).toBeCloseTo(1000 * (0.1 + 0.1 + 0.4 * (8 / 120)) * (1000 / 2000), 6);
+  });
+
+  describe("hold", () => {
+    const held = (since: number, nowcast?: number) => ({
+      ...solar(nowcast),
+      hold: { ratio: 0.02, since: new Date(since).toISOString() },
+      timeseries: [
+        { ts: Date.now() + hour, val: 1000 },
+        { ts: Date.now() + 18 * hour, val: 1000 },
+        { ts: Date.now() + 80 * hour, val: 1000 },
+      ],
+    });
+
+    test("carries into the next day without a nowcast", () => {
+      const res = adjustedSolar(held(Date.now() - hour));
+      // tomorrow is within the plateau, beyond the fade the long-term scale applies
+      expect(res?.timeseries?.[0].val).toBeCloseTo(20, 6);
+      expect(res?.timeseries?.[1].val).toBeCloseTo(20, 6);
+      expect(res?.timeseries?.[2].val).toBeCloseTo(500, 6);
+    });
+
+    test("nowcast only corrects the next slots on top of the held ratio", () => {
+      const res = adjustedSolar(held(Date.now() - hour, 0.3));
+      // 1h ahead: half nowcast, half held ratio. Tomorrow keeps the held ratio
+      expect(res?.timeseries?.[0].val).toBeCloseTo(160, 6);
+      expect(res?.timeseries?.[1].val).toBeCloseTo(20, 6);
+    });
   });
 });
