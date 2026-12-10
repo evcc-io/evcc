@@ -22,6 +22,7 @@ type Flow struct {
 	Energy       float64 `json:"energy"`                 // kWh
 	Cost         float64 `json:"cost,omitempty"`         // home and loadpoint only
 	PricedEnergy float64 `json:"pricedEnergy,omitempty"` // kWh with a price
+	SolarEnergy  float64 `json:"solarEnergy,omitempty"`  // kWh from solar, directly or via the battery, home and loadpoint only
 }
 
 // EntityFlows is what reached one consumer or loadpoint: per slot the sink's
@@ -67,7 +68,7 @@ type flowSlot struct {
 	Ts                                                  int64
 	PV, GridIn, GridOut, BatIn, BatOut, Home, Loadpoint float64
 	Grid, FeedIn, Co2                                   *float64
-	batCost, batPriced, batCo2                          float64 // per kWh discharged, see batStock.discharge
+	batCost, batPriced, batCo2, batSolar                float64 // per kWh discharged, see batStock.discharge
 }
 
 // price of energy from a source in this slot: grid at the grid price, battery
@@ -89,6 +90,17 @@ func (s flowSlot) price(from string, energy float64) (cost, priced float64) {
 	return 0, energy
 }
 
+// solar is the part of energy from a source in this slot that was produced on site
+func (s flowSlot) solar(from string, energy float64) float64 {
+	switch from {
+	case PV:
+		return energy
+	case Battery:
+		return energy * s.batSolar
+	}
+	return 0
+}
+
 // batStock is the energy in the battery with what it cost and emitted, carried
 // from slot to slot. Charging adds energy at the price and co2 of its source,
 // discharging takes it out at the average.
@@ -98,6 +110,7 @@ type batStock struct {
 	Priced   float64 `json:"p,omitempty"` // kWh with a price
 	Co2      float64 `json:"g,omitempty"` // g
 	Co2Known float64 `json:"k,omitempty"` // kWh with a co2 value
+	Solar    float64 `json:"s,omitempty"` // kWh charged from solar
 }
 
 // batteryEfficiency is the share of the charged energy a discharge gets back.
@@ -118,6 +131,10 @@ func (b *batStock) charge(s flowSlot, from string, energy float64) {
 	case from == PV && s.Co2 != nil:
 		b.Co2Known += stored
 	}
+
+	if from == PV {
+		b.Solar += stored
+	}
 }
 
 func (b *batStock) scale(f float64) {
@@ -126,11 +143,12 @@ func (b *batStock) scale(f float64) {
 	b.Priced *= f
 	b.Co2 *= f
 	b.Co2Known *= f
+	b.Solar *= f
 }
 
 // discharge takes the slot's battery output out of the stock and sets its
-// price and co2 per kWh. What the stock cannot cover is own energy at the
-// feed-in price and without co2.
+// price, co2 and solar share per kWh. What the stock cannot cover is own
+// energy from solar at the feed-in price and without co2.
 func (b *batStock) discharge(s *flowSlot) {
 	x := s.BatOut
 	if x <= 0 {
@@ -143,6 +161,7 @@ func (b *batStock) discharge(s *flowSlot) {
 	}
 	cost, priced := b.Cost*take, b.Priced*take
 	rest := x - b.Energy*take
+	solar := b.Solar*take + rest
 
 	// energy without a co2 value does not dilute the average
 	var co2 float64
@@ -157,7 +176,7 @@ func (b *batStock) discharge(s *flowSlot) {
 		cost += c
 		priced += p
 	}
-	s.batCost, s.batPriced, s.batCo2 = cost/x, priced/x, co2/x
+	s.batCost, s.batPriced, s.batCo2, s.batSolar = cost/x, priced/x, co2/x, solar/x
 }
 
 // flowSum accumulates one flow over the period
@@ -165,6 +184,7 @@ type flowSum struct {
 	Energy float64 `json:"e,omitempty"`
 	Cost   float64 `json:"c,omitempty"`
 	Priced float64 `json:"p,omitempty"`
+	Solar  float64 `json:"s,omitempty"`
 }
 
 func (f *flowSum) add(s flowSlot, from string, energy float64) {
@@ -172,12 +192,14 @@ func (f *flowSum) add(s flowSlot, from string, energy float64) {
 	f.Energy += energy
 	f.Cost += c
 	f.Priced += p
+	f.Solar += s.solar(from, energy)
 }
 
 func (f *flowSum) merge(o flowSum) {
 	f.Energy += o.Energy
 	f.Cost += o.Cost
 	f.Priced += o.Priced
+	f.Solar += o.Solar
 }
 
 var (
@@ -565,7 +587,7 @@ func (a *flowAcc) result() (FlowResult, error) {
 	for i, from := range flowSources {
 		for j, to := range flowSinks {
 			if f := a.Flows[i][j]; roundEnergy(f.Energy) > 0 {
-				res.Flows = append(res.Flows, Flow{From: from, To: to, Energy: roundEnergy(f.Energy), Cost: f.Cost, PricedEnergy: f.Priced})
+				res.Flows = append(res.Flows, Flow{From: from, To: to, Energy: roundEnergy(f.Energy), Cost: f.Cost, PricedEnergy: f.Priced, SolarEnergy: roundEnergy(f.Solar)})
 			}
 		}
 	}
@@ -579,7 +601,7 @@ func (a *flowAcc) result() (FlowResult, error) {
 		for i, from := range flowSources {
 			f := e.Flows[i]
 			if energy := roundEnergy(f.Energy); energy > 0 {
-				ef.Flows = append(ef.Flows, Flow{From: from, To: sink, Energy: energy, Cost: f.Cost, PricedEnergy: f.Priced})
+				ef.Flows = append(ef.Flows, Flow{From: from, To: sink, Energy: energy, Cost: f.Cost, PricedEnergy: f.Priced, SolarEnergy: roundEnergy(f.Solar)})
 			}
 		}
 		if len(ef.Flows) > 0 {
