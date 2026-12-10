@@ -36,7 +36,7 @@ import (
 const (
 	evChargeStart         = "start"      // update chargeTimer
 	evChargeStop          = "stop"       // update chargeTimer
-	evChargerEnable       = "enabled"    // charger enabled
+	evChargerEnable       = "enable"     // charger enabled
 	evChargeCurrent       = "current"    // update fakeChargeMeter
 	evChargePower         = "power"      // update chargeRater
 	evVehicleConnect      = "connect"    // vehicle connected
