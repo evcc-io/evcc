@@ -17,22 +17,10 @@ params:
   - name: port
     default: 8080
   - name: token
-    mask: true
-    description:
-      en: API token
-      de: API-Token
     help:
       en: Optional, if `http.api_token` is configured in `greenup.toml`
       de: Optional, falls `http.api_token` in `greenup.toml` konfiguriert ist
   - name: connector
-    default: 1
-    type: int
-    description:
-      en: Charge point connector
-      de: Ladepunkt
-    help:
-      en: Connector 1 or 2 (for dual-point stations)
-      de: Ladepunkt 1 oder 2 (bei Dual-Ladestationen)
   - name: cache
     default: 1s
 render: |
