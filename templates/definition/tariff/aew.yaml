@@ -1,0 +1,72 @@
+# Documentation: https://portal.dynamische-stromtarife.ch/docs/apiv3 (Innostrom API v3, SmartGridReady dynamic tariff v2)
+#
+# Limitations:
+# - Only the customer API token + metering code authentication is supported, the OAuth2/emsLink flow is not.
+# - Prices are returned without VAT. Feed-in remuneration (tariff type feed_in) is usually VAT-free, set tax to 0 there.
+
+template: aew
+link: https://www.aew.ch
+products:
+  - brand: AEW Energie AG
+    description:
+      de: Dynamischer Tarif
+      en: Dynamic tariff
+requirements:
+  evcc: ["skiptest"]
+  description:
+    de: "API-Token und Messpunktnummer findest du im Kundenportal [portal.dynamische-stromtarife.ch](https://portal.dynamische-stromtarife.ch)."
+    en: "You can find the API token and metering point number in the customer portal [portal.dynamische-stromtarife.ch](https://portal.dynamische-stromtarife.ch)."
+group: price
+countries: ["CH"]
+protocols: [http]
+cloud: true
+params:
+  - preset: tariff-base
+  - name: token
+    required: true
+    help:
+      de: Kundenspezifischer API-Token
+      en: Customer specific API token
+  - name: meteringCode
+    required: true
+    description:
+      de: Messpunktnummer
+      en: Metering point number
+    example: CH1018601234500000000000000011642
+  - name: tariff
+    type: choice
+    choice:
+      [
+        "integrated_complete",
+        "integrated",
+        "electricity",
+        "dso_complete",
+        "dso",
+        "feed_in",
+      ]
+    default: integrated_complete
+    description:
+      de: Tariftyp
+      en: Tariff type
+    help:
+      de: "integrated_complete = Energie + Netz + alle Abgaben (Netzbezug), feed_in = Abnahmevergütung (Einspeisung)"
+      en: "integrated_complete = energy + grid + all fees (grid import), feed_in = feed-in remuneration (export)"
+  - name: tax
+    default: 0.081
+render: |
+  type: custom
+  {{ include "base" . }}
+  forecast:
+    source: http
+    uri: https://portal.dynamische-stromtarife.ch/api/v3/customerTariffs?metering_code={{ .meteringCode }}&tariff_type={{ .tariff }}&start_timestamp={{ `{{ dateInZone "2006-01-02T15" (now.UTC | mustDateModify "-1h") "UTC" }}` }}:00:00Z&end_timestamp={{ `{{ dateInZone "2006-01-02T15" (addDate now.UTC 0 0 2) "UTC" }}` }}:00:00Z
+    headers:
+      - Authorization: Bearer {{ .token }}
+    jq: |
+      [.prices[] |
+        {
+          start: .start_timestamp,
+          end: .end_timestamp,
+          value: .["{{ .tariff }}"].energy.value
+        } | select(.value != null)
+      ] | tostring
+  cache: 1h
