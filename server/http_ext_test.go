@@ -1,11 +1,14 @@
 package server
 
 import (
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coder/websocket"
 	"github.com/stretchr/testify/assert"
@@ -213,4 +216,41 @@ func TestExtProxyUnavailable(t *testing.T) {
 	resp.Body.Close()
 
 	assert.Equal(t, http.StatusBadGateway, resp.StatusCode)
+}
+
+// TestExtProxyTimeouts ensures slow uploads and responses outlast the server timeouts
+func TestExtProxyTimeouts(t *testing.T) {
+	timeout := 200 * time.Millisecond
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		time.Sleep(2 * timeout)
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(upstream.Close)
+
+	srv := NewHTTPd("", NewSocketHub(), Customization{ExtPort: upstreamPort(t, upstream.URL)})
+	srv.ReadTimeout = timeout
+	srv.WriteTimeout = timeout
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	go srv.Serve(l)
+	t.Cleanup(func() { srv.Close() })
+
+	pr, pw := io.Pipe()
+	go func() {
+		time.Sleep(2 * timeout)
+		_, _ = pw.Write([]byte("upload"))
+		pw.Close()
+	}()
+
+	resp, err := http.Post("http://"+l.Addr().String()+"/ext/upload", "application/octet-stream", pr)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, "upload", string(body))
 }

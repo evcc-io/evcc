@@ -72,6 +72,11 @@ func extHandler(target *url.URL, log *util.Logger) http.Handler {
 			return
 		}
 
+		// uploads and streams outlast the server's read and write timeouts
+		rc := http.NewResponseController(w)
+		_ = rc.SetReadDeadline(time.Time{})
+		_ = rc.SetWriteDeadline(time.Time{})
+
 		handler.ServeHTTP(w, r)
 	})
 }
