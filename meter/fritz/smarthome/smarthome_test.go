@@ -46,15 +46,26 @@ func TestUnitPowerEnergy(t *testing.T) {
 	assert.ErrorIs(t, err, api.ErrNotAvailable)
 }
 
-func TestHasEnergy(t *testing.T) {
-	conn := func(u Unit, err error) *Connection {
+func TestReducedResolution(t *testing.T) {
+	conn := func(s string, err error) *Connection {
+		var u Unit
+		require.NoError(t, json.Unmarshal([]byte(s), &u))
 		return &Connection{unitG: util.ResettableCached(func() (Unit, error) { return u, err }, time.Minute)}
 	}
 
-	valid := Unit{Interfaces: &Interfaces{MultimeterInterface: &MultimeterInterface{State: "valid"}}}
-	unknown := Unit{Interfaces: &Interfaces{MultimeterInterface: &MultimeterInterface{State: "unknown"}}}
+	for _, tc := range []struct {
+		json    string
+		reduced bool
+	}{
+		{`{"interfaces": {"multimeterInterface": {"state": "valid"}}}`, false},
+		{`{"interfaces": {"smartmeterInterface": {"state": "valid", "smartmeterState": ["temporaryNoData"]}}}`, false},
+		{`{"interfaces": {"smartmeterInterface": {"state": "valid", "smartmeterState": ["reducedResolution"]}}}`, true},
+	} {
+		reduced, err := conn(tc.json, nil).ReducedResolution()
+		require.NoError(t, err)
+		assert.Equal(t, tc.reduced, reduced, tc.json)
+	}
 
-	assert.True(t, conn(valid, nil).HasEnergy())
-	assert.False(t, conn(unknown, nil).HasEnergy())
-	assert.True(t, conn(Unit{}, api.ErrNotAvailable).HasEnergy())
+	_, err := conn(`{}`, api.ErrNotAvailable).ReducedResolution()
+	assert.ErrorIs(t, err, api.ErrNotAvailable)
 }

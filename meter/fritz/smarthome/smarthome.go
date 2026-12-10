@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -142,11 +143,15 @@ func (c *Connection) TotalEnergy() (float64, error) {
 	return unitEnergy(unit)
 }
 
-// HasEnergy reports if the unit provides a meter reading, which smart meters with reduced resolution lack.
-// Assumes it does if the unit cannot be read.
-func (c *Connection) HasEnergy() bool {
+// ReducedResolution reports if the unit is a smart meter with reduced resolution, which has no meter reading
+func (c *Connection) ReducedResolution() (bool, error) {
 	unit, err := c.unitG.Get()
-	return err != nil || unit.multimeter() != nil
+	if err != nil {
+		return false, err
+	}
+
+	return unit.Interfaces != nil && unit.Interfaces.SmartmeterInterface != nil &&
+		slices.Contains(unit.Interfaces.SmartmeterInterface.SmartmeterState, "reducedResolution"), nil
 }
 
 // multimeter returns the multimeter interface if it holds valid data

@@ -37,11 +37,16 @@ func NewFritzDECTFromConfig(other map[string]any) (api.Meter, error) {
 			return nil, err
 		}
 
-		if conn.HasEnergy() {
+		reduced, err := conn.ReducedResolution()
+		if err != nil {
+			return nil, err
+		}
+
+		if !reduced {
 			return conn, nil
 		}
 
-		// hide TotalEnergy so metrics integrate power instead
+		// no meter reading, hide TotalEnergy so metrics integrate power instead
 		return &struct{ api.Meter }{conn}, nil
 	}
 
