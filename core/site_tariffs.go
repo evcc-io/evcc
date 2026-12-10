@@ -27,11 +27,9 @@ func (s forecastSeries) MarshalBytes() ([]byte, error) {
 }
 
 type solarDetails struct {
-	Scale            float64      `json:"scale"`                // trailing percentile solar scale factor, 1 if unscaled
-	Today            dailyDetails `json:"today"`                // tomorrow
-	Tomorrow         dailyDetails `json:"tomorrow"`             // tomorrow
-	DayAfterTomorrow dailyDetails `json:"dayAfterTomorrow"`     // day after tomorrow
-	Timeseries       timeseries   `json:"timeseries,omitempty"` // timeseries of forecasted energy
+	Scale      float64        `json:"scale"`                // trailing percentile solar scale factor, 1 if unscaled
+	Days       []dailyDetails `json:"days,omitempty"`       // energy per day, starting today
+	Timeseries timeseries     `json:"timeseries,omitempty"` // timeseries of forecasted energy
 }
 
 var _ api.BytesMarshaler = (*solarDetails)(nil)
@@ -41,8 +39,10 @@ func (d solarDetails) MarshalBytes() ([]byte, error) {
 }
 
 type dailyDetails struct {
-	Yield    float64 `json:"energy"`
-	Complete bool    `json:"complete"`
+	Ts        int64    `json:"ts"`                  // start of day, unix seconds
+	Energy    float64  `json:"energy"`              // whole day, Wh
+	Remaining *float64 `json:"remaining,omitempty"` // rest of today from now, Wh
+	Complete  bool     `json:"complete"`            // forecast covers the whole day
 }
 
 // forecastRates publishes rates as [start, end, value] with the timestamps in
@@ -203,32 +203,38 @@ func forecastSlotEnergy(solar api.Rates, now time.Time) float64 {
 	return solarEnergy(solar, slot, slot.Add(tariff.SlotDuration)) / 1e3
 }
 
-func (site *Site) solarDetails(solar api.Rates) solarDetails {
-	res := solarDetails{
-		Timeseries: solarTimeseries(solar),
+// solarDays returns the forecast energy of each day from today until the forecast ends
+func solarDays(solar api.Rates, ts time.Time) []dailyDetails {
+	if len(solar) == 0 {
+		return nil
 	}
 
 	last := solar[len(solar)-1].Start
 
-	bod := now.BeginningOfDay()
-	eod := bod.AddDate(0, 0, 1)
-	eot := eod.AddDate(0, 0, 1)
+	var res []dailyDetails
+	for bod := now.With(ts).BeginningOfDay(); bod.Before(last); bod = bod.AddDate(0, 0, 1) {
+		eod := bod.AddDate(0, 0, 1)
 
-	remainingToday := solarEnergy(solar, time.Now(), eod)
-	tomorrow := solarEnergy(solar, eod, eot)
-	dayAfterTomorrow := solarEnergy(solar, eot, eot.AddDate(0, 0, 1))
+		day := dailyDetails{
+			Ts:       bod.Unix(),
+			Energy:   solarEnergy(solar, bod, eod),
+			Complete: !last.Before(eod),
+		}
 
-	res.Today = dailyDetails{
-		Yield:    remainingToday,
-		Complete: !last.Before(eod),
+		if len(res) == 0 {
+			day.Remaining = new(solarEnergy(solar, ts, eod))
+		}
+
+		res = append(res, day)
 	}
-	res.Tomorrow = dailyDetails{
-		Yield:    tomorrow,
-		Complete: !last.Before(eot),
-	}
-	res.DayAfterTomorrow = dailyDetails{
-		Yield:    dayAfterTomorrow,
-		Complete: !last.Before(eot.AddDate(0, 0, 1)),
+
+	return res
+}
+
+func (site *Site) solarDetails(solar api.Rates) solarDetails {
+	res := solarDetails{
+		Days:       solarDays(solar, time.Now()),
+		Timeseries: solarTimeseries(solar),
 	}
 
 	if err := site.collectors[metrics.Forecast].SetEnergy(forecastSlotEnergy(solar, time.Now())); err != nil {

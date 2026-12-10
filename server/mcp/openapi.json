@@ -4406,8 +4406,16 @@
         "description": "Expected solar production energy of a day.",
         "type": "object",
         "properties": {
+          "ts": {
+            "description": "Start of the day in unix seconds.",
+            "type": "number"
+          },
           "energy": {
-            "description": "Expected production energy in kWh.",
+            "description": "Expected production energy of the whole day in Wh.",
+            "type": "number"
+          },
+          "remaining": {
+            "description": "Expected production energy from now until the end of the day in Wh. Only set for today.",
             "type": "number"
           },
           "complete": {
@@ -4416,6 +4424,7 @@
           }
         },
         "required": [
+          "ts",
           "energy",
           "complete"
         ]
@@ -4437,17 +4446,12 @@
             "description": "Correction factor applied to the forecast based on past production.",
             "type": "number"
           },
-          "today": {
-            "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production today."
-          },
-          "tomorrow": {
-            "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production tomorrow."
-          },
-          "dayAfterTomorrow": {
-            "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production the day after tomorrow."
+          "days": {
+            "description": "Expected production per day, starting today.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnergyByDay"
+            }
           },
           "timeseries": {
             "description": "Expected production power over time.",

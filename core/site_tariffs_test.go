@@ -146,3 +146,33 @@ func TestPercentileOf(t *testing.T) {
 		assert.Less(t, p50, p90)
 	})
 }
+
+func TestSolarDays(t *testing.T) {
+	bod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local)
+
+	var rr api.Rates
+	for i := range 60 {
+		start := bod.Add(time.Duration(i) * time.Hour)
+		rr = append(rr, api.Rate{Start: start, End: start.Add(time.Hour), Value: 1000})
+	}
+
+	days := solarDays(rr, bod.Add(12*time.Hour))
+	require.Len(t, days, 3)
+
+	assert.Equal(t, bod.Unix(), days[0].Ts)
+	assert.InDelta(t, 24000, days[0].Energy, 1e-6)
+	require.NotNil(t, days[0].Remaining)
+	assert.InDelta(t, 12000, *days[0].Remaining, 1e-6)
+	assert.True(t, days[0].Complete)
+
+	assert.Equal(t, bod.AddDate(0, 0, 1).Unix(), days[1].Ts)
+	assert.InDelta(t, 24000, days[1].Energy, 1e-6)
+	assert.Nil(t, days[1].Remaining)
+	assert.True(t, days[1].Complete)
+
+	assert.Equal(t, bod.AddDate(0, 0, 2).Unix(), days[2].Ts)
+	assert.InDelta(t, 11000, days[2].Energy, 1e-6) // integrated up to the last slot start
+	assert.False(t, days[2].Complete)
+
+	assert.Nil(t, solarDays(nil, bod))
+}

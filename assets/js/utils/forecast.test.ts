@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vite-plus/test";
-import { expandForecast, findLowestSumSlotIndex, isStaticTariff } from "./forecast";
+import {
+  expandForecast,
+  findLowestSumSlotIndex,
+  highestSlotIndexByDay,
+  isStaticTariff,
+  solarDay,
+} from "./forecast";
+import { addDays } from "./time";
 
 describe("expandForecast", () => {
   test("expands slots to milliseconds", () => {
@@ -18,6 +25,14 @@ describe("expandForecast", () => {
     expect(expandForecast({ solar: { scale: 1, timeseries: [[1735689600, 1000]] } }).solar).toEqual(
       { scale: 1, timeseries: [{ ts: 1735689600000, val: 1000 }] }
     );
+  });
+
+  test("expands the solar days", () => {
+    expect(
+      expandForecast({
+        solar: { days: [{ ts: 1735689600, energy: 2000, remaining: 1000, complete: true }] },
+      }).solar?.days
+    ).toEqual([{ ts: 1735689600000, energy: 2000, remaining: 1000, complete: true }]);
   });
 
   test("handles missing input", () => {
@@ -112,5 +127,34 @@ describe("isStaticTariff", () => {
       { start: 1735691400000, end: 1735692300000, value: 0.25 },
     ];
     expect(isStaticTariff(slots)).toBe(false);
+  });
+});
+
+describe("solarDay", () => {
+  const midnight = (offset: number) => {
+    const d = addDays(new Date(), offset);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  };
+
+  test("finds a day by its timestamp, not its position", () => {
+    const solar = {
+      days: [
+        { ts: midnight(1), energy: 2000, complete: true },
+        { ts: midnight(3), energy: 4000, complete: false },
+      ],
+    };
+    expect(solarDay(solar, 0)).toBeUndefined();
+    expect(solarDay(solar, 1)?.energy).toBe(2000);
+    expect(solarDay(solar, 3)?.energy).toBe(4000);
+  });
+
+  test("finds the highest slot of a day after tomorrow", () => {
+    const entries = [
+      { ts: midnight(3) + 10 * 3600e3, val: 1000 },
+      { ts: midnight(3) + 12 * 3600e3, val: 3000 },
+      { ts: midnight(4) + 12 * 3600e3, val: 5000 },
+    ];
+    expect(highestSlotIndexByDay(entries, midnight(3))).toBe(1);
   });
 });

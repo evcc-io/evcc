@@ -446,7 +446,7 @@ import LoadpointIcon from "../components/MaterialIcon/Loadpoint.vue";
 import SankeyIcon from "../components/MaterialIcon/Sankey.vue";
 import PlugIcon from "../components/MaterialIcon/Plug.vue";
 import { groupColor } from "../components/Energy/groups";
-import { adjustedSolar } from "@/utils/forecast";
+import { adjustedSolar, solarDay } from "@/utils/forecast";
 import { SLOT_MS, daysInMonth, fromParts, dateParts } from "@/utils/time";
 import StatRow from "../components/Energy/StatRow.vue";
 import GridStats from "../components/Energy/GridStats.vue";
@@ -1352,8 +1352,8 @@ export default defineComponent({
 		},
 		// forecast energies are Wh
 		remainingForecast(): number | undefined {
-			const today = this.solar?.today;
-			return today ? today.energy / 1e3 : undefined;
+			const remaining = solarDay(this.solar, 0)?.remaining;
+			return remaining !== undefined ? remaining / 1e3 : undefined;
 		},
 		// production split into what was used and what went to the grid
 		selfShare(): number {
