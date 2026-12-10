@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -473,7 +472,7 @@ func QueryFlow(from, to time.Time) (FlowResult, error) {
 func QueryFlowBuckets(from, to time.Time, aggregate string) ([]FlowBucket, error) {
 	bucketStart, ok := aggregateStarts[aggregate]
 	if !ok {
-		return nil, errors.New("invalid aggregate value")
+		return nil, ErrInvalidAggregate
 	}
 
 	from, to, err := closeBounds(from, to, slotRange)

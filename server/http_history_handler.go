@@ -102,8 +102,12 @@ func energyFlowHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	buckets, err := metrics.QueryFlowBuckets(from, to, r.URL.Query().Get("aggregate"))
-	if err != nil {
+	if errors.Is(err, metrics.ErrInvalidAggregate) {
 		jsonError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, err)
 		return
 	}
 	res, err := metrics.QueryFlow(from, to)

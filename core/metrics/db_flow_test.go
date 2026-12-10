@@ -287,5 +287,5 @@ func TestQueryFlowBuckets(t *testing.T) {
 	t.Run("from rolled up days", check)
 
 	_, err := QueryFlowBuckets(at(1, 0), at(31, 0), "week")
-	assert.Error(t, err)
+	assert.ErrorIs(t, err, ErrInvalidAggregate)
 }

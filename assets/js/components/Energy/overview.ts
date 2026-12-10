@@ -1,12 +1,10 @@
 import type { Flow, FlowSink } from "./types";
 
-// one bucket of the overview chart
 export interface ProductionBucket {
   pv: number; // metered, kWh
   flows: Flow[]; // attributed
 }
 
-// where a bucket's production went
 export interface ProductionSplit {
   directUse: number;
   batteryCharge: number;
