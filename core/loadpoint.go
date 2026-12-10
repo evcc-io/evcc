@@ -36,6 +36,7 @@ import (
 const (
 	evChargeStart         = "start"      // update chargeTimer
 	evChargeStop          = "stop"       // update chargeTimer
+	evChargerEnable       = "enabled"    // charger enabled
 	evChargeCurrent       = "current"    // update fakeChargeMeter
 	evChargePower         = "power"      // update chargeRater
 	evVehicleConnect      = "connect"    // vehicle connected
@@ -541,6 +542,7 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 		rt := wrapper.NewChargeRater(lp.log, lp.chargeMeter)
 		_ = lp.bus.Subscribe(evChargePower, rt.SetChargePower)
 		_ = lp.bus.Subscribe(evVehicleConnect, func() { rt.StartCharge(false) })
+		_ = lp.bus.Subscribe(evChargerEnable, rt.EnableCharge)
 		_ = lp.bus.Subscribe(evChargeStart, func() { rt.StartCharge(true) })
 		_ = lp.bus.Subscribe(evChargeStop, rt.StopCharge)
 		lp.chargeRater = rt
@@ -552,6 +554,7 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 	} else {
 		ct := wrapper.NewChargeTimer()
 		_ = lp.bus.Subscribe(evVehicleConnect, func() { ct.StartCharge(false) })
+		_ = lp.bus.Subscribe(evChargerEnable, ct.EnableCharge)
 		_ = lp.bus.Subscribe(evChargeStart, func() { ct.StartCharge(true) })
 		_ = lp.bus.Subscribe(evChargeStop, ct.StopCharge)
 		lp.chargeTimer = ct
@@ -1156,6 +1159,7 @@ func (lp *Loadpoint) setLimit(current float64) error {
 
 		// start/stop vehicle wake-up timer
 		if enabled {
+			lp.bus.Publish(evChargerEnable)
 			lp.startWakeUpTimer()
 		} else {
 			lp.stopWakeUpTimer()

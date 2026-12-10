@@ -23,12 +23,17 @@ type ChargeRater struct {
 	start         time.Time
 	startEnergy   *float64 // nil until baseline successfully read from meter
 	stopEnergy    *float64 // meter reading when charging stopped
+	enableEnergy  *float64 // meter reading when the charger was enabled
+	enabled       time.Time
 	stopped       time.Time
 	chargedEnergy float64
 }
 
 // maxTailDuration limits the time after a stop in which the meter is still read, excluding standby consumption
 const maxTailDuration = time.Minute
+
+// maxStartDelay limits counting from charger enable, as loadpoint status is only read every n × interval
+const maxStartDelay = 5 * time.Minute
 
 // ChargeResetter resets the charging session
 type ChargeResetter interface {
@@ -57,23 +62,51 @@ func (cr *ChargeRater) StartCharge(continued bool) {
 	// get end energy amount
 	if m, ok := api.Cap[api.MeterEnergy](cr.meter); ok {
 		if f, err := m.TotalEnergy(); err == nil {
-			if continued {
+			start := f
+
+			// charging may start before the status update detects it, count from the enable reading
+			if e := cr.enableEnergy; continued && e != nil && *e <= f && cr.clck.Since(cr.enabled) <= maxStartDelay {
+				start = *e
+			} else if continued {
 				cr.addTailEnergy(f)
 			}
 
-			cr.startEnergy = &f
+			cr.startEnergy = &start
 			cr.stopEnergy = nil
-			cr.log.DEBUG.Printf("charge start energy: %.3fkWh", f)
+			cr.log.DEBUG.Printf("charge start energy: %.3fkWh", start)
 		} else if !loadpoint.AcceptableError(err) {
 			cr.log.ERROR.Printf("charge total import: %v", err)
 		}
 	}
+
+	cr.enableEnergy = nil
 
 	if continued {
 		cr.charging = true
 	} else {
 		cr.chargedEnergy = 0
 		cr.stopEnergy = nil
+	}
+}
+
+// EnableCharge records the meter reading when the charger is enabled
+func (cr *ChargeRater) EnableCharge() {
+	cr.Lock()
+	defer cr.Unlock()
+
+	if cr.charging {
+		return
+	}
+
+	cr.enableEnergy = nil
+
+	if m, ok := api.Cap[api.MeterEnergy](cr.meter); ok {
+		if f, err := m.TotalEnergy(); err == nil {
+			cr.enableEnergy = &f
+			cr.enabled = cr.clck.Now()
+		} else if !loadpoint.AcceptableError(err) {
+			cr.log.ERROR.Printf("charge total import: %v", err)
+		}
 	}
 }
 

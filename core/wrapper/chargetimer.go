@@ -14,6 +14,7 @@ type ChargeTimer struct {
 
 	charging bool
 	start    time.Time
+	enabled  time.Time // charger enabled, charging may start before it is detected
 	duration time.Duration
 }
 
@@ -31,11 +32,25 @@ func (m *ChargeTimer) StartCharge(continued bool) {
 	defer m.Unlock()
 
 	m.start = m.clck.Now()
+	if continued && !m.enabled.IsZero() && m.clck.Since(m.enabled) <= maxStartDelay {
+		m.start = m.enabled
+	}
+	m.enabled = time.Time{}
 
 	if continued {
 		m.charging = true
 	} else {
 		m.duration = 0
+	}
+}
+
+// EnableCharge records when the charger is enabled
+func (m *ChargeTimer) EnableCharge() {
+	m.Lock()
+	defer m.Unlock()
+
+	if !m.charging {
+		m.enabled = m.clck.Now()
 	}
 }
 

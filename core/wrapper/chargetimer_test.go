@@ -30,3 +30,43 @@ func TestTimer(t *testing.T) {
 		t.Error(d, err)
 	}
 }
+
+func TestTimerEnable(t *testing.T) {
+	ct := NewChargeTimer()
+	clck := clock.NewMock()
+	ct.clck = clck
+
+	ct.StartCharge(false)
+	ct.EnableCharge()
+
+	// charging detected 90s after enable
+	clck.Add(90 * time.Second)
+	ct.StartCharge(true)
+	clck.Add(time.Hour)
+	ct.StopCharge()
+
+	if d, err := ct.ChargeDuration(); d != time.Hour+90*time.Second || err != nil {
+		t.Error(d, err)
+	}
+
+	// start without enable counts from detection
+	clck.Add(time.Hour)
+	ct.StartCharge(true)
+	clck.Add(time.Hour)
+	ct.StopCharge()
+
+	if d, err := ct.ChargeDuration(); d != 2*time.Hour+90*time.Second || err != nil {
+		t.Error(d, err)
+	}
+
+	// enable long before charging starts is ignored
+	ct.EnableCharge()
+	clck.Add(time.Hour)
+	ct.StartCharge(true)
+	clck.Add(time.Hour)
+	ct.StopCharge()
+
+	if d, err := ct.ChargeDuration(); d != 3*time.Hour+90*time.Second || err != nil {
+		t.Error(d, err)
+	}
+}

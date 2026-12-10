@@ -277,3 +277,65 @@ func TestTailEnergyDeferredBaseline(t *testing.T) {
 		t.Errorf("energy: %.3f %v", f, err)
 	}
 }
+
+func TestEnableEnergy(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mm := api.NewMockMeter(ctrl)
+	me := api.NewMockMeterEnergy(ctrl)
+
+	type EnergyDecorator struct {
+		api.Meter
+		api.MeterEnergy
+	}
+
+	cr := NewChargeRater(util.NewLogger("foo"), &EnergyDecorator{Meter: mm, MeterEnergy: me})
+	clck := clock.NewMock()
+	cr.clck = clck
+
+	me.EXPECT().TotalEnergy().Return(100.0, nil)
+	cr.StartCharge(false)
+
+	// charging starts before the status update detects it
+	me.EXPECT().TotalEnergy().Return(100.1, nil)
+	cr.EnableCharge()
+
+	clck.Add(2 * time.Minute)
+	me.EXPECT().TotalEnergy().Return(100.4, nil)
+	cr.StartCharge(true)
+
+	me.EXPECT().TotalEnergy().Return(101.0, nil).Times(2)
+	cr.StopCharge()
+
+	if f, err := cr.ChargedEnergy(); f < 0.899 || f > 0.901 || err != nil {
+		t.Errorf("energy: %.3f %v", f, err)
+	}
+
+	// later start without enable uses its own reading, standby is excluded
+	clck.Add(maxTailDuration + time.Second)
+	me.EXPECT().TotalEnergy().Return(101.5, nil)
+	cr.StartCharge(true)
+
+	me.EXPECT().TotalEnergy().Return(102.0, nil).Times(2)
+	cr.StopCharge()
+
+	if f, err := cr.ChargedEnergy(); f < 1.399 || f > 1.401 || err != nil {
+		t.Errorf("energy: %.3f %v", f, err)
+	}
+
+	// enable long before charging starts is ignored
+	me.EXPECT().TotalEnergy().Return(102.5, nil)
+	cr.EnableCharge()
+
+	clck.Add(maxStartDelay + time.Second)
+	me.EXPECT().TotalEnergy().Return(103.0, nil)
+	cr.StartCharge(true)
+
+	me.EXPECT().TotalEnergy().Return(103.5, nil).Times(2)
+	cr.StopCharge()
+
+	if f, err := cr.ChargedEnergy(); f < 1.899 || f > 1.901 || err != nil {
+		t.Errorf("energy: %.3f %v", f, err)
+	}
+}
