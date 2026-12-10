@@ -153,12 +153,12 @@ func (u Unit) multimeter() *MultimeterInterface {
 // unitPower returns the current power in W
 func unitPower(unit Unit) (float64, error) {
 	if m := unit.multimeter(); m != nil {
-		return m.Power / 1e3, nil
+		return m.Power / 1000, nil
 	}
 
 	if unit.Statistics != nil && len(unit.Statistics.Powers) > 0 {
 		if stats := unit.Statistics.Powers[0].Values; len(stats) > 0 {
-			return float64(stats[0]) / 1e3, nil
+			return (float64)(stats[0]) / 1000, nil
 		}
 	}
 
@@ -168,7 +168,7 @@ func unitPower(unit Unit) (float64, error) {
 // unitEnergy returns the meter reading in kWh
 func unitEnergy(unit Unit) (float64, error) {
 	if m := unit.multimeter(); m != nil {
-		return m.Energy / 1e3, nil
+		return m.Energy / 1000, nil
 	}
 
 	return 0, api.ErrNotAvailable

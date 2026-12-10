@@ -10,45 +10,36 @@ import (
 )
 
 func TestUnitPowerEnergy(t *testing.T) {
-	stats := `"statistics": {
-		"powers": [{"period": "hour", "statisticsState": "valid", "values": [1680]}],
-		"energies": [
-			{"period": "day", "statisticsState": "valid", "values": [12, 10]},
-			{"period": "month", "statisticsState": "valid", "values": [27, 64]}
-		]
-	}`
-
-	for _, tc := range []struct {
-		name          string
-		json          string
-		power, energy float64
-	}{
-		{"meter reading", `{
-			"interfaces": {"multimeterInterface": {"state": "valid", "power": 2754950, "energy": 4702936}},
-			` + stats + `}`, 2754.95, 4702.936},
-		{"reduced resolution", `{
-			"interfaces": {"multimeterInterface": {"state": "unknown"}},
-			` + stats + `}`, 1.68, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var unit Unit
-			require.NoError(t, json.Unmarshal([]byte(tc.json), &unit))
-
-			power, err := unitPower(unit)
-			require.NoError(t, err)
-			assert.InDelta(t, tc.power, power, 1e-9)
-
-			energy, err := unitEnergy(unit)
-			if tc.energy == 0 {
-				// statistics are no meter reading
-				assert.ErrorIs(t, err, api.ErrNotAvailable)
-				return
+	unit := func(multimeter string) Unit {
+		var u Unit
+		require.NoError(t, json.Unmarshal([]byte(`{
+			"interfaces": {"multimeterInterface": `+multimeter+`},
+			"statistics": {
+				"powers": [{"period": "hour", "statisticsState": "valid", "values": [1680]}],
+				"energies": [{"period": "twoYears", "statisticsState": "valid", "values": [287, 1534]}]
 			}
-			require.NoError(t, err)
-			assert.InDelta(t, tc.energy, energy, 1e-9)
-		})
+		}`), &u))
+		return u
 	}
 
-	_, err := unitEnergy(Unit{})
+	// meter reading
+	u := unit(`{"state": "valid", "power": 2754950, "energy": 4702936}`)
+
+	power, err := unitPower(u)
+	require.NoError(t, err)
+	assert.InDelta(t, 2754.95, power, 1e-9)
+
+	energy, err := unitEnergy(u)
+	require.NoError(t, err)
+	assert.InDelta(t, 4702.936, energy, 1e-9)
+
+	// reduced resolution: power from statistics, no meter reading
+	u = unit(`{"state": "unknown"}`)
+
+	power, err = unitPower(u)
+	require.NoError(t, err)
+	assert.InDelta(t, 1.68, power, 1e-9)
+
+	_, err = unitEnergy(u)
 	assert.ErrorIs(t, err, api.ErrNotAvailable)
 }
