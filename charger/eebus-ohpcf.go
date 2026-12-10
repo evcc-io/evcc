@@ -129,8 +129,14 @@ func NewEEBusOHPCF(ctx context.Context, embed *embed, ski, ip string, reboost ti
 	// a device without OHPCF never announces a compressor and would error on
 	// every cycle instead of failing here (#33461)
 	if _, ok := c.connectedCompressor(); !ok {
+		// a remote that stays silent is not the same as one without OHPCF
+		err := errors.New("remote did not announce any use cases")
+		if inst.HasUseCases(ski) {
+			err = fmt.Errorf("missing use case: %s", model.UseCaseNameTypeOptimizationOfSelfConsumptionByHeatPumpCompressorFlexibility)
+		}
+
 		inst.ReleaseDevice(ski, c)
-		return nil, fmt.Errorf("missing use case: %s", model.UseCaseNameTypeOptimizationOfSelfConsumptionByHeatPumpCompressorFlexibility)
+		return nil, err
 	}
 
 	// unregister device when context is cancelled (e.g. UI config validation)

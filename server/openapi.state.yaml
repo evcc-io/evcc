@@ -361,6 +361,15 @@ components:
         forecast:
           $ref: "#/components/schemas/BatteryForecast"
           description: Projected charge levels based on the solar and price forecast.
+        price:
+          description: Average price of the stored energy per kWh, in the configured currency. Derived from how the battery was charged.
+          type: number
+        co2:
+          description: Average CO₂ emissions of the stored energy in g/kWh. Derived from how the battery was charged.
+          type: number
+        pvShare:
+          description: Share of solar energy in the stored energy, between 0 and 1. Derived from how the battery was charged.
+          type: number
       required:
         - power
         - capacity
@@ -396,6 +405,9 @@ components:
       description: Measurement data of a single home battery meter.
       type: object
       properties:
+        id:
+          description: Config id of the meter. Unset for meters defined in evcc.yaml.
+          type: number
         name:
           description: Unique device name of the meter.
           type: string
@@ -1339,6 +1351,9 @@ components:
       description: Measurement data of a single meter.
       type: object
       properties:
+        id:
+          description: Config id of the meter. Unset for meters defined in evcc.yaml.
+          type: number
         name:
           description: Unique device name of the meter.
           type: string

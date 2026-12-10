@@ -1,6 +1,15 @@
 <template>
 	<Card edge-to-edge>
 		<template #nav>
+			<div class="col d-flex">
+				<SelectGroup
+					v-if="showUnitToggle"
+					id="batteryUnit"
+					:options="unitOptions"
+					:modelValue="effectiveUnit"
+					@update:model-value="updateUnit"
+				/>
+			</div>
 			<WindowNav
 				:label="windowLabel"
 				:prev-disabled="prevDisabled"
@@ -10,15 +19,8 @@
 				@prev="changeOffset(-1)"
 				@next="changeOffset(1)"
 			/>
-		</template>
-		<template #actions>
-			<SelectGroup
-				v-if="showUnitToggle"
-				id="batteryUnit"
-				:options="unitOptions"
-				:modelValue="effectiveUnit"
-				@update:model-value="updateUnit"
-			/>
+			<!-- equal column centers the date above the anchor point, without forecast that is the right edge -->
+			<div v-if="hasForecastData" class="col"></div>
 		</template>
 		<BatteryHistoryChart
 			:batteries="batteries"
@@ -52,7 +54,7 @@ import SelectGroup from "../Helper/SelectGroup.vue";
 import LegendList from "../Sessions/LegendList.vue";
 import WindowNav from "./WindowNav.vue";
 import BatteryHistoryChart from "./BatteryHistoryChart.vue";
-import { addDays, dateParts } from "@/utils/time";
+import { addDays } from "@/utils/time";
 
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
@@ -109,9 +111,9 @@ export default defineComponent({
 			return new Date(this.now.getTime() + baseEndH * HOUR + this.dayOffset * DAY);
 		},
 		windowLabel(): string {
-			// day of "now" shifted by paging; this is the only fully visible day
+			// day of the anchor point: "now" shifted by paging
 			const d = addDays(this.now, this.dayOffset);
-			return this.relativeDayName(d) ?? `${this.weekdayShort(d)} ${dateParts(d).day}.`;
+			return this.relativeDayName(d) ?? this.fmtDayMonth(d);
 		},
 		prevDisabled(): boolean {
 			return this.dayOffset <= MIN_OFFSET;

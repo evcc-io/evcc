@@ -18,6 +18,13 @@ func collectFlows(s flowSlot) map[string]float64 {
 	return res
 }
 
+func withEfficiency(t *testing.T, eta float64) {
+	t.Helper()
+	prev := batteryEfficiency
+	batteryEfficiency = eta
+	t.Cleanup(func() { batteryEfficiency = prev })
+}
+
 func TestAttribute(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -98,7 +105,7 @@ func TestQueryFlow(t *testing.T) {
 
 	// only slot 1 is priced: grid to home and loadpoint at 0.3, half the loadpoint stays uncovered
 	assert.Equal(t, []Flow{
-		{From: PV, To: Home, Energy: 0.5},
+		{From: PV, To: Home, Energy: 0.5, PvEnergy: 0.5},
 		{From: PV, To: Battery, Energy: 0.5},
 		{From: PV, To: Export, Energy: 1},
 		{From: Battery, To: Export, Energy: 0.5},
@@ -178,8 +185,8 @@ func TestQueryFlowEntities(t *testing.T) {
 
 	// the sinks as before, consumers never enter the attribution
 	assert.Equal(t, []Flow{
-		{From: PV, To: Home, Energy: 1, Cost: 0.1, PricedEnergy: 1},
-		{From: PV, To: Loadpoint, Energy: 1, Cost: 0.1, PricedEnergy: 1},
+		{From: PV, To: Home, Energy: 1, Cost: 0.1, PricedEnergy: 1, PvEnergy: 1},
+		{From: PV, To: Loadpoint, Energy: 1, Cost: 0.1, PricedEnergy: 1, PvEnergy: 1},
 		{From: Grid, To: Home, Energy: 2, Cost: 0.75, PricedEnergy: 2},
 		{From: Grid, To: Loadpoint, Energy: 1, Cost: 0.4, PricedEnergy: 1},
 	}, round(res.Flows))
@@ -195,18 +202,213 @@ func TestQueryFlowEntities(t *testing.T) {
 			{From: Grid, To: Home, Energy: 0.8, Cost: 0.24, PricedEnergy: 0.8},
 		}},
 		{Group: Consumer, Title: "noon", Flows: []Flow{
-			{From: PV, To: Home, Energy: 0.4, Cost: 0.04, PricedEnergy: 0.4},
+			{From: PV, To: Home, Energy: 0.4, Cost: 0.04, PricedEnergy: 0.4, PvEnergy: 0.4},
 			{From: Grid, To: Home, Energy: 0.6, Cost: 0.18, PricedEnergy: 0.6},
 		}},
 		{Group: Loadpoint, Title: "carport", Flows: []Flow{
-			{From: PV, To: Loadpoint, Energy: 1, Cost: 0.1, PricedEnergy: 1},
+			{From: PV, To: Loadpoint, Energy: 1, Cost: 0.1, PricedEnergy: 1, PvEnergy: 1},
 		}},
 		{Group: Loadpoint, Title: "garage", Flows: []Flow{
 			{From: Grid, To: Loadpoint, Energy: 1, Cost: 0.4, PricedEnergy: 1},
 		}},
 		{Group: Consumer, Virtual: true, Flows: []Flow{
-			{From: PV, To: Home, Energy: 0.6, Cost: 0.06, PricedEnergy: 0.6},
+			{From: PV, To: Home, Energy: 0.6, Cost: 0.06, PricedEnergy: 0.6, PvEnergy: 0.6},
 			{From: Grid, To: Home, Energy: 0.9, Cost: 0.39, PricedEnergy: 0.9},
 		}},
 	}, res.Entities)
+}
+
+func TestBatStock(t *testing.T) {
+	withEfficiency(t, 1)
+
+	grid, feedIn := 0.5, 0.1
+	slot := func(batOut float64) flowSlot { return flowSlot{BatOut: batOut, Grid: &grid, FeedIn: &feedIn} }
+
+	var stock batStock
+	// charged from grid at 0.5 and from pv at 0.1: 2 kWh for 0.6
+	stock.charge(slot(0), Grid, 1)
+	stock.charge(slot(0), PV, 1)
+	assert.Equal(t, batStock{Energy: 2, Cost: 0.6, Priced: 2, Pv: 1}, stock)
+
+	// half of it out at the average 0.3
+	s := slot(1)
+	stock.discharge(&s)
+	assert.InDelta(t, 0.3, s.batCost, 1e-9)
+	assert.InDelta(t, 1, s.batPriced, 1e-9)
+	assert.InDelta(t, 1, stock.Energy, 1e-9)
+	assert.InDelta(t, 0.3, stock.Cost, 1e-9)
+	assert.InDelta(t, 0.5, s.batPv, 1e-9)
+
+	// more than left: the stock at 0.3, the remaining 2 kWh at the feed-in price
+	s = slot(3)
+	stock.discharge(&s)
+	assert.InDelta(t, (0.3+2*0.1)/3, s.batCost, 1e-9)
+	assert.InDelta(t, (0.5+2)/3, s.batPv, 1e-9)
+	assert.Equal(t, batStock{}, stock)
+
+	// empty stock, own energy at the feed-in price
+	s = slot(1)
+	stock.discharge(&s)
+	assert.InDelta(t, 0.1, s.batCost, 1e-9)
+	assert.InDelta(t, 1, s.batPv, 1e-9)
+
+	// energy charged without a price does not dilute the average
+	stock.charge(flowSlot{}, Grid, 1)
+	stock.charge(slot(0), Grid, 1)
+	s = slot(2)
+	stock.discharge(&s)
+	assert.InDelta(t, 0.25, s.batCost, 1e-9)
+	assert.InDelta(t, 0.5, s.batPriced, 1e-9)
+	assert.Zero(t, s.batPv)
+}
+
+func TestBatStockCo2(t *testing.T) {
+	withEfficiency(t, 1)
+
+	grid, feedIn, co2 := 0.5, 0.1, 400.0
+	slot := func(batOut float64, co2 *float64) flowSlot {
+		return flowSlot{BatOut: batOut, Grid: &grid, FeedIn: &feedIn, Co2: co2}
+	}
+
+	var stock batStock
+	// 1 kWh from the grid at 400 g and 1 kWh from pv: 200 g/kWh
+	stock.charge(slot(0, &co2), Grid, 1)
+	stock.charge(slot(0, &co2), PV, 1)
+
+	s := slot(1, &co2)
+	stock.discharge(&s)
+	assert.InDelta(t, 200, s.batCo2, 1e-9)
+	assert.InDelta(t, 200, stock.Co2, 1e-9)
+
+	// more than left: the remaining 3 kWh are own energy without co2
+	s = slot(4, &co2)
+	stock.discharge(&s)
+	assert.InDelta(t, 200.0/4, s.batCo2, 1e-9)
+	assert.Equal(t, batStock{}, stock)
+
+	// grid energy without a co2 value does not dilute the average
+	stock.charge(slot(0, nil), Grid, 1)
+	stock.charge(slot(0, &co2), Grid, 1)
+	s = slot(2, &co2)
+	stock.discharge(&s)
+	assert.InDelta(t, 400, s.batCo2, 1e-9)
+
+	// neither does pv: without any co2 value the stock knows none
+	stock.charge(slot(0, nil), Grid, 1)
+	stock.charge(slot(0, nil), PV, 1)
+	assert.Zero(t, stock.Co2Known)
+}
+
+// 10% lost on the way in: 2 kWh from the grid at 0.5 leave 1.8 kWh in the battery
+func TestBatStockEfficiency(t *testing.T) {
+	withEfficiency(t, 0.9)
+
+	grid, feedIn, co2 := 0.5, 0.1, 400.0
+	slot := flowSlot{Grid: &grid, FeedIn: &feedIn, Co2: &co2}
+
+	var stock batStock
+	stock.charge(slot, Grid, 2)
+	assert.InDelta(t, 1.8, stock.Energy, 1e-9)
+
+	s := flowSlot{BatOut: 1.8, Grid: &grid, FeedIn: &feedIn, Co2: &co2}
+	stock.discharge(&s)
+	assert.InDelta(t, 1/1.8, s.batCost, 1e-9)
+	assert.InDelta(t, 1, s.batPriced, 1e-9)
+	assert.InDelta(t, 800/1.8, s.batCo2, 1e-9)
+	assert.Equal(t, batStock{}, stock)
+}
+
+// the battery is charged from the grid at night and discharged on the next day
+func TestQueryFlowBatteryAcrossDays(t *testing.T) {
+	withEfficiency(t, 1)
+
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	entities := make(map[string]entity)
+	for _, group := range []string{PV, Grid, Battery, Home} {
+		e := entity{Name: group, Group: group}
+		require.NoError(t, db.Instance.FirstOrCreate(&e, entity{Name: group}).Error)
+		entities[group] = e
+	}
+
+	day1 := time.Date(2026, 9, 1, 0, 0, 0, 0, time.Local)
+	day2, day3 := nextDay(day1), nextDay(nextDay(day1))
+
+	// day 1 night: 2 kWh from the grid into the battery at 0.25
+	// day 2 noon: home takes them from the battery while the grid costs 0.5, the battery cost 0.25
+	night, noon := day1.Add(2*time.Hour), day2.Add(12*time.Hour)
+	for ts := day1; ts.Before(day3); ts = ts.Add(15 * time.Minute) {
+		var grid, batIn, batOut, home float64
+		switch ts {
+		case night:
+			grid, batIn = 2, 2
+		case noon:
+			batOut, home = 2, 2
+		}
+		require.NoError(t, persist(entities[PV], ts, 0, 0, nil, false))
+		require.NoError(t, persist(entities[Home], ts, home, 0, nil, false))
+		require.NoError(t, persist(entities[Grid], ts, grid, 0, nil, false))
+		require.NoError(t, persist(entities[Battery], ts, batIn, batOut, nil, false))
+		price, co2 := 0.25, 400.0
+		if ts.Day() == day2.Day() {
+			price, co2 = 0.5, 100
+		}
+		require.NoError(t, PersistTariffs(ts, &price, new(0.125), &co2, nil))
+	}
+
+	flow := func(r FlowResult, from, to string) Flow {
+		for _, f := range r.Flows {
+			if f.From == from && f.To == to {
+				return f
+			}
+		}
+		return Flow{}
+	}
+
+	// from the slots, from the stock of the rolled up first day, from both days rolled up
+	for rolledUp, now := range []time.Time{day1, day2.Add(12 * time.Hour), day3.Add(12 * time.Hour)} {
+		require.NoError(t, rollupDays(now))
+		require.Len(t, rolled(t), rolledUp)
+
+		// the second day alone knows what the battery cost on the first
+		res, err := QueryFlow(day2, day3)
+		require.NoError(t, err)
+		f := flow(res, Battery, Home)
+		assert.InDelta(t, 0.5, f.Cost, 1e-9, rolledUp)
+		assert.InDelta(t, 2, f.PricedEnergy, 1e-9, rolledUp)
+		assert.Zero(t, f.PvEnergy, rolledUp)
+
+		// the battery carries the co2 of the night: 2 kWh at 400 g
+		require.NotNil(t, res.Co2)
+		assert.InDelta(t, 0.8, res.Co2.Consumption, 1e-9, rolledUp)
+
+		// the grid energy is priced once, when the battery discharges
+		res, err = QueryFlow(day1, day3)
+		require.NoError(t, err)
+		assert.InDelta(t, 0.5, flow(res, Battery, Home).Cost, 1e-9, rolledUp)
+		f = flow(res, Grid, Battery)
+		assert.InDelta(t, 2, f.Energy, 1e-9, rolledUp)
+		assert.Zero(t, f.Cost, rolledUp)
+		require.NotNil(t, res.Co2)
+		assert.InDelta(t, 0.8, res.Co2.Consumption, 1e-9, rolledUp)
+
+		// a period that starts in the middle of the first day
+		res, err = QueryFlow(day1.Add(3*time.Hour), day3)
+		require.NoError(t, err)
+		assert.InDelta(t, 0.5, flow(res, Battery, Home).Cost, 1e-9, rolledUp)
+	}
+
+	// the stock after the night, and empty after the noon
+	require.NoError(t, updateBatteryValue(day2.Add(6*time.Hour)))
+	c, g, _ := BatteryValue()
+	require.NotNil(t, c)
+	require.NotNil(t, g)
+	assert.InDelta(t, 0.25, *c, 1e-9)
+	assert.InDelta(t, 400, *g, 1e-9)
+
+	require.NoError(t, updateBatteryValue(day2.Add(13*time.Hour)))
+	c, g, _ = BatteryValue()
+	assert.Nil(t, c)
+	assert.Nil(t, g)
 }

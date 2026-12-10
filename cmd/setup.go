@@ -22,6 +22,7 @@ import (
 	"github.com/evcc-io/evcc/api/globalconfig"
 	"github.com/evcc-io/evcc/charger"
 	"github.com/evcc-io/evcc/charger/ocpp"
+	"github.com/evcc-io/evcc/cmd/demo"
 	"github.com/evcc-io/evcc/cmd/shutdown"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/circuit"
@@ -708,6 +709,11 @@ func configureEnvironment(cmd *cobra.Command, conf *globalconfig.All) error {
 	// setup go VMs
 	if err == nil {
 		err = wrapErrorWithClass(ClassGo, configureGo(conf.Go))
+	}
+
+	// demo installation and history
+	if ok, _ := cmd.Flags().GetBool(flagDemoMode); err == nil && ok {
+		err = wrapErrorWithClass(ClassDatabase, demo.Seed(time.Now()))
 	}
 
 	return err

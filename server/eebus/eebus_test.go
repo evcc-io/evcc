@@ -8,6 +8,8 @@ import (
 	eebusmocks "github.com/enbility/eebus-go/mocks"
 	shipapi "github.com/enbility/ship-go/api"
 	spineapi "github.com/enbility/spine-go/api"
+	spinemocks "github.com/enbility/spine-go/mocks"
+	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -87,6 +89,30 @@ func TestReleaseDeviceKeepsTrust(t *testing.T) {
 
 	c.ReleaseDevice("aabbcc", dev)
 	require.NotContains(t, c.clients, "aabbcc")
+}
+
+func TestHasUseCases(t *testing.T) {
+	remote := func(ski string, useCases []model.UseCaseInformationDataType) spineapi.DeviceRemoteInterface {
+		r := spinemocks.NewDeviceRemoteInterface(t)
+		r.EXPECT().Ski().Return(ski).Maybe()
+		r.EXPECT().UseCases().Return(useCases).Maybe()
+		return r
+	}
+
+	local := spinemocks.NewDeviceLocalInterface(t)
+	local.EXPECT().RemoteDevices().Return([]spineapi.DeviceRemoteInterface{
+		remote("silent", nil),
+		remote("announced", []model.UseCaseInformationDataType{{}}),
+	})
+
+	service := eebusmocks.NewServiceInterface(t)
+	service.EXPECT().LocalDevice().Return(local)
+
+	c := &EEBus{service: service}
+
+	require.False(t, c.HasUseCases("silent"))
+	require.True(t, c.HasUseCases("announced"))
+	require.False(t, c.HasUseCases("unknown"))
 }
 
 // TestPairingDeniedOnlyWhenConfigured guards that an unknown ski is not denied
