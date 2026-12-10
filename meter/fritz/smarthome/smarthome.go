@@ -128,14 +128,7 @@ func (c *Connection) CurrentPower() (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-
-	if unit.Statistics != nil && len(unit.Statistics.Powers) > 0 {
-		if stats := unit.Statistics.Powers[0].Values; len(stats) > 0 {
-			return (float64)(stats[0]) / 1000, nil
-		}
-	}
-
-	return 0, api.ErrNotAvailable
+	return unitPower(unit)
 }
 
 var _ api.MeterEnergy = (*Connection)(nil)
@@ -146,11 +139,36 @@ func (c *Connection) TotalEnergy() (float64, error) {
 	if err != nil {
 		return 0, err
 	}
+	return unitEnergy(unit)
+}
 
-	if unit.Statistics != nil && len(unit.Statistics.Energies) > 0 {
-		if stats := unit.Statistics.Energies[len(unit.Statistics.Energies)-1].Values; len(stats) > 0 {
-			return (float64)(stats[0]) / 1000, nil
+// multimeter returns the multimeter interface if it holds valid data
+func (u Unit) multimeter() *MultimeterInterface {
+	if u.Interfaces != nil && u.Interfaces.MultimeterInterface != nil && u.Interfaces.MultimeterInterface.State == "valid" {
+		return u.Interfaces.MultimeterInterface
+	}
+	return nil
+}
+
+// unitPower returns the current power in W
+func unitPower(unit Unit) (float64, error) {
+	if m := unit.multimeter(); m != nil {
+		return m.Power / 1e3, nil
+	}
+
+	if unit.Statistics != nil && len(unit.Statistics.Powers) > 0 {
+		if stats := unit.Statistics.Powers[0].Values; len(stats) > 0 {
+			return float64(stats[0]) / 1e3, nil
 		}
+	}
+
+	return 0, api.ErrNotAvailable
+}
+
+// unitEnergy returns the meter reading in kWh
+func unitEnergy(unit Unit) (float64, error) {
+	if m := unit.multimeter(); m != nil {
+		return m.Energy / 1e3, nil
 	}
 
 	return 0, api.ErrNotAvailable

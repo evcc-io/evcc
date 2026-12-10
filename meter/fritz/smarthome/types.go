@@ -52,10 +52,10 @@ type Element struct {
 // MultimeterInterface contains power/energy measurements
 type MultimeterInterface struct {
 	State   string  `json:"state"`
-	Power   float64 `json:"power"`   // W
-	Voltage float64 `json:"voltage"` // V
-	Current float64 `json:"current"` // A
-	Energy  float64 `json:"energy"`  // Wh
+	Power   float64 `json:"power"`   // mW
+	Voltage float64 `json:"voltage"` // mV
+	Current float64 `json:"current"` // mA
+	Energy  float64 `json:"energy"`  // Wh, total since start of record
 }
 
 // OnOffInterface contains switch state
