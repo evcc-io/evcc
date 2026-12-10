@@ -424,7 +424,10 @@ render: |
                     type: writemultiple
                     encoding: float32s
             script: |
-              rated // unblock charging (holdcharge may zero this); DC-coupled PV bypasses AC, uncapped by maxacpower
+              limit := float64({{ default 0 .maxchargepower }})
+              out := rated
+              if limit > 0 && limit < out { out = limit }
+              out
           - source: const
             value: 0 # W
             set:
