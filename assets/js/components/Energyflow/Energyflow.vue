@@ -316,6 +316,7 @@ import Entry from "./Entry.vue";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
 import AnimatedNumber from "../Helper/AnimatedNumber.vue";
 import settings from "@/settings";
+import { solarDay } from "@/utils/forecast";
 import collector from "@/mixins/collector.js";
 import { defineComponent, type PropType } from "vue";
 import {
@@ -547,9 +548,9 @@ export default defineComponent({
 			if (!this.forecast?.solar) {
 				return undefined;
 			}
-			const { today, scale } = this.forecast.solar || {};
+			const { scale } = this.forecast.solar;
 			const factor = this.experimental && this.solarAdjusted && scale ? scale : 1;
-			const energy = today?.energy || 0;
+			const energy = solarDay(this.forecast.solar, 0)?.remaining || 0;
 			return energy * factor;
 		},
 		solarForecastIcon() {

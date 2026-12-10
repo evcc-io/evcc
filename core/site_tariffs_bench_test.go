@@ -33,9 +33,8 @@ func BenchmarkForecastSocketBytes(b *testing.B) {
 			Grid:  forecastRates(grid),
 			Solar: solarTimeseries(solar),
 			SolarDetails: &solarDetails{
-				Scale:    1,
-				Today:    dailyDetails{Yield: solarEnergy(solar, ts, eod), Complete: true},
-				Tomorrow: dailyDetails{Yield: solarEnergy(solar, eod, eod.AddDate(0, 0, 1)), Complete: true},
+				Scale: 1,
+				Days:  solarDays(solar, ts),
 			},
 		})
 	}

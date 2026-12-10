@@ -4,9 +4,12 @@ import type { Forecast } from "@/types/evcc";
 import {
   expandForecast,
   findLowestSumSlotIndex,
+  highestSlotIndexByDay,
   isStaticTariff,
+  solarDay,
   withSolarDetails,
 } from "./forecast";
+import { addDays } from "./time";
 
 describe("expandForecast", () => {
   test("expands slots to milliseconds", () => {
@@ -40,18 +43,22 @@ describe("expandForecast", () => {
 });
 
 describe("withSolarDetails", () => {
-  const today = { energy: 1000, complete: true };
+  const day = { ts: 1735689600, energy: 1000, complete: true };
 
   test("merges details and keeps the expanded series", () => {
     const fc = expandForecast({ solar: [[1735689600, 100]] });
-    const res = withSolarDetails(fc, { scale: 1, today });
-    expect(res.solar).toEqual({ scale: 1, today, timeseries: [{ ts: 1735689600000, val: 100 }] });
+    const res = withSolarDetails(fc, { scale: 1, days: [day] });
+    expect(res.solar).toEqual({
+      scale: 1,
+      days: [{ ...day, ts: 1735689600000 }],
+      timeseries: [{ ts: 1735689600000, val: 100 }],
+    });
     expect(res.solar?.timeseries).toBe(fc.solar?.timeseries);
   });
 
   test("details updates do not expand the series again", () => {
     const state = reactive<{ forecast: Forecast }>({
-      forecast: { solar: [[1735689600, 100]], solarDetails: { today } },
+      forecast: { solar: [[1735689600, 100]], solarDetails: { days: [day] } },
     });
     let expanded = 0;
     const series = computed(() => {
@@ -60,9 +67,9 @@ describe("withSolarDetails", () => {
     });
     const ui = computed(() => withSolarDetails(series.value, state.forecast.solarDetails));
 
-    expect(ui.value.solar?.today?.energy).toBe(1000);
-    state.forecast.solarDetails = { today: { energy: 2, complete: true } }; // shard update
-    expect(ui.value.solar?.today?.energy).toBe(2);
+    expect(ui.value.solar?.days?.[0]?.energy).toBe(1000);
+    state.forecast.solarDetails = { days: [{ ...day, energy: 2 }] }; // shard update
+    expect(ui.value.solar?.days?.[0]?.energy).toBe(2);
     expect(expanded).toBe(1);
   });
 
@@ -152,5 +159,34 @@ describe("isStaticTariff", () => {
       { start: 1735691400000, end: 1735692300000, value: 0.25 },
     ];
     expect(isStaticTariff(slots)).toBe(false);
+  });
+});
+
+describe("solarDay", () => {
+  const midnight = (offset: number) => {
+    const d = addDays(new Date(), offset);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  };
+
+  test("finds a day by its timestamp, not its position", () => {
+    const solar = {
+      days: [
+        { ts: midnight(1), energy: 2000, complete: true },
+        { ts: midnight(3), energy: 4000, complete: false },
+      ],
+    };
+    expect(solarDay(solar, 0)).toBeUndefined();
+    expect(solarDay(solar, 1)?.energy).toBe(2000);
+    expect(solarDay(solar, 3)?.energy).toBe(4000);
+  });
+
+  test("finds the highest slot of a day after tomorrow", () => {
+    const entries = [
+      { ts: midnight(3) + 10 * 3600e3, val: 1000 },
+      { ts: midnight(3) + 12 * 3600e3, val: 3000 },
+      { ts: midnight(4) + 12 * 3600e3, val: 5000 },
+    ];
+    expect(highestSlotIndexByDay(entries, midnight(3))).toBe(1);
   });
 });
