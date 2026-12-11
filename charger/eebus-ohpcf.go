@@ -3,6 +3,8 @@ package charger
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"sync"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	spineapi "github.com/enbility/spine-go/api"
 	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
 )
@@ -27,6 +30,7 @@ import (
 // enabling the charger schedules or resumes the optional consumption, disabling
 // it pauses or aborts the running process.
 type EEBusOHPCF struct {
+	implement.Caps
 	*embed
 	cem *eebus.CustomerEnergyManagement
 	ma  *eebus.MonitoringAppliance
@@ -36,6 +40,7 @@ type EEBusOHPCF struct {
 	reboost time.Duration
 
 	mu          sync.RWMutex
+	dimMu       sync.Mutex // serializes limit writes so a reconnect restatement cannot overtake a newer decision
 	log         *util.Logger
 	compressor  spineapi.EntityRemoteInterface
 	mpcEntity   spineapi.EntityRemoteInterface
@@ -43,6 +48,9 @@ type EEBusOHPCF struct {
 	egLpcEntity spineapi.EntityRemoteInterface
 	enabled     bool
 	reboosting  bool
+	dimPower    float64 // configured residual consumption power while dimmed
+	dimmedState bool    // last limit written, re-stated on reconnect
+	dimLimit    float64
 
 	connector *eebus.Connector
 }
@@ -57,10 +65,12 @@ func init() {
 // NewEEBusOHPCFFromConfig creates an EEBus OHPCF charger from generic config
 func NewEEBusOHPCFFromConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
 	cc := struct {
-		embed   `mapstructure:",squash"`
-		Ski     string
-		Ip      string
-		Reboost time.Duration
+		embed               `mapstructure:",squash"`
+		Ski                 string
+		Ip                  string
+		Reboost             time.Duration
+		DisablePowerLimiter bool
+		DimPower            float64
 	}{
 		embed: embed{
 			Icon_:     "heatpump",
@@ -73,18 +83,19 @@ func NewEEBusOHPCFFromConfig(ctx context.Context, other map[string]any) (api.Cha
 		return nil, err
 	}
 
-	return NewEEBusOHPCF(ctx, &cc.embed, cc.Ski, cc.Ip, cc.Reboost)
+	return NewEEBusOHPCF(ctx, &cc.embed, cc.Ski, cc.Ip, cc.Reboost, cc.DisablePowerLimiter, cc.DimPower)
 }
 
 // NewEEBusOHPCF creates an EEBus OHPCF charger, registers it with the EEBus
 // instance and waits for the connection.
-func NewEEBusOHPCF(ctx context.Context, embed *embed, ski, ip string, reboost time.Duration) (api.Charger, error) {
+func NewEEBusOHPCF(ctx context.Context, embed *embed, ski, ip string, reboost time.Duration, disablePowerLimiter bool, dimPower float64) (api.Charger, error) {
 	inst, err := eebus.Instance()
 	if err != nil {
 		return nil, err
 	}
 
 	c := &EEBusOHPCF{
+		Caps:      implement.New(),
 		embed:     embed,
 		log:       util.NewLogger("eebus-ohpcf"),
 		cem:       inst.CustomerEnergyManagement(),
@@ -93,6 +104,11 @@ func NewEEBusOHPCF(ctx context.Context, embed *embed, ski, ip string, reboost ti
 		connector: eebus.NewConnector(),
 		ctx:       ctx,
 		reboost:   reboost,
+		dimPower:  dimPower,
+	}
+
+	if !disablePowerLimiter {
+		implement.Has(c, implement.PowerLimiter(c.getMinMaxPower))
 	}
 
 	if err := inst.RegisterDevice(ski, ip, c); err != nil {
@@ -100,7 +116,26 @@ func NewEEBusOHPCF(ctx context.Context, embed *embed, ski, ip string, reboost ti
 	}
 
 	if err := c.connector.Wait(ctx); err != nil {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
+		return nil, err
+	}
+
+	// the compressor entity arrives with the use case data, not with the connection
+	if err := c.connector.WaitUseCase(ctx); err != nil {
+		inst.ReleaseDevice(ski, c)
+		return nil, err
+	}
+
+	// a device without OHPCF never announces a compressor and would error on
+	// every cycle instead of failing here (#33461)
+	if _, ok := c.connectedCompressor(); !ok {
+		// a remote that stays silent is not the same as one without OHPCF
+		err := errors.New("remote did not announce any use cases")
+		if inst.HasUseCases(ski) {
+			err = fmt.Errorf("missing use case: %s", model.UseCaseNameTypeOptimizationOfSelfConsumptionByHeatPumpCompressorFlexibility)
+		}
+
+		inst.ReleaseDevice(ski, c)
 		return nil, err
 	}
 
@@ -111,6 +146,21 @@ func NewEEBusOHPCF(ctx context.Context, embed *embed, ski, ip string, reboost ti
 	}()
 
 	return c, nil
+}
+
+// Capability implements api.Capable. LPC may be announced after OHPCF setup.
+func (c *EEBusOHPCF) Capability(typ reflect.Type) (any, bool) {
+	if typ == reflect.TypeFor[api.Dimmer]() {
+		c.mu.RLock()
+		defer c.mu.RUnlock()
+
+		if c.egLpcEntity != nil && c.eg.EgLPCInterface.IsScenarioAvailableAtEntity(c.egLpcEntity, eebus.LPCLimit) {
+			return implement.Dimmer(c.dim, c.getDimPower, c.dimmed), true
+		}
+		return nil, false
+	}
+
+	return c.Caps.Capability(typ)
 }
 
 var _ eebus.Device = (*EEBusOHPCF)(nil)
@@ -141,32 +191,37 @@ func (c *EEBusOHPCF) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spine
 
 	switch event {
 	case ohpcf.DataUpdateConsumptionState:
-		c.mu.Lock()
-		c.compressor = entity
-		c.mu.Unlock()
+		c.setCompressor(entity)
 
 		// react immediately to a freshly announced schedule/resume opportunity
 		// instead of waiting for the next reboost tick, which may miss it (#31549)
 		if c.lastEnabled() {
-			if err := c.apply(); err != nil {
+			if err := c.apply(true); err != nil {
 				c.log.DEBUG.Printf("apply: %v", err)
 			}
 		}
 
-	case ohpcf.UseCaseSupportUpdate,
-		ohpcf.DataUpdateRequestedPowerEstimate,
+	case ohpcf.UseCaseSupportUpdate:
+		if eebus.EntityRemoved(c.cem.OHPCF, &c.mu, &c.compressor, entity) {
+			return
+		}
+		fallthrough
+
+	case ohpcf.DataUpdateRequestedPowerEstimate,
 		ohpcf.DataUpdateRequestedPowerMax,
 		ohpcf.DataUpdateConsumptionIsStoppable,
 		ohpcf.DataUpdateConsumptionIsPausable,
 		ohpcf.DataUpdateConsumptionStartTime,
 		ohpcf.DataUpdateMinimalRunDuration,
 		ohpcf.DataUpdateMinimalPauseDuration:
-		c.mu.Lock()
-		c.compressor = entity
-		c.mu.Unlock()
+		c.setCompressor(entity)
 
 	// Monitoring Appliance MPC provides the measured power consumption
 	case mpc.UseCaseSupportUpdate:
+		if eebus.EntityRemoved(c.ma.MaMPCInterface, &c.mu, &c.mpcEntity, entity) {
+			return
+		}
+
 		c.mu.Lock()
 		// use most specific selector
 		if c.mpcEntity == nil || len(entity.Address().Entity) < len(c.mpcEntity.Address().Entity) {
@@ -175,20 +230,46 @@ func (c *EEBusOHPCF) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spine
 		c.mu.Unlock()
 
 	// Monitoring Appliance MDT provides the DHW temperature
-	case mdt.UseCaseSupportUpdate, mdt.DataUpdateTemperature:
+	case mdt.UseCaseSupportUpdate:
+		if eebus.EntityRemoved(c.ma.MaMDTInterface, &c.mu, &c.dhwEntity, entity) {
+			return
+		}
+		fallthrough
+
+	case mdt.DataUpdateTemperature:
 		c.mu.Lock()
 		c.dhwEntity = entity
 		c.mu.Unlock()
 
 	// Energy Guard LPC carries the §14a/LPC consumption limit
 	case lpc.UseCaseSupportUpdate:
+		if eebus.EntityRemoved(c.eg.EgLPCInterface, &c.mu, &c.egLpcEntity, entity) {
+			return
+		}
+
 		c.mu.Lock()
 		// use most specific selector
 		if c.egLpcEntity == nil || len(entity.Address().Entity) < len(c.egLpcEntity.Address().Entity) {
 			c.egLpcEntity = entity
+
+			// [LPC-913]: state the limit to the newly available CS
+			go func() {
+				eebus.AssertLimit(c.ctx, c.log, c.restateDim)
+				eebus.WriteFailsafeConsumptionLimit(c.ctx, c.log, c.eg.EgLPCInterface, entity, c.dimPower)
+			}()
 		}
 		c.mu.Unlock()
 	}
+}
+
+// setCompressor caches the compressor entity and releases a pending WaitUseCase,
+// which fires on the first OHPCF event, the point Status and Enabled become usable.
+func (c *EEBusOHPCF) setCompressor(entity spineapi.EntityRemoteInterface) {
+	c.mu.Lock()
+	c.compressor = entity
+	c.mu.Unlock()
+
+	c.connector.UseCase()
 }
 
 func (c *EEBusOHPCF) connectedCompressor() (spineapi.EntityRemoteInterface, bool) {
@@ -210,6 +291,17 @@ func (c *EEBusOHPCF) lastEnabled() bool {
 	defer c.mu.RUnlock()
 
 	return c.enabled
+}
+
+func (c *EEBusOHPCF) lastDimmed() (bool, float64) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	return c.dimmedState, c.dimLimit
+}
+
+func (c *EEBusOHPCF) getDimPower() float64 {
+	return c.dimPower
 }
 
 // ohpcfStatus maps the compressor process state to a charge status: running is
@@ -252,13 +344,21 @@ func (c *EEBusOHPCF) Enabled() (bool, error) {
 // Enable schedules/resumes the optional consumption when on, pauses/aborts it
 // when off; while on a reboost loop reschedules newly announced consumption.
 func (c *EEBusOHPCF) Enable(enable bool) error {
+	// record the intent first so a state event during the command cannot undo it;
+	// restore on failure, otherwise Enabled() would report a state the compressor never reached
+	prev := c.lastEnabled()
 	c.setEnabled(enable)
+
+	if err := c.apply(enable); err != nil {
+		c.setEnabled(prev)
+		return err
+	}
 
 	if enable {
 		c.startReboost()
 	}
 
-	return c.apply()
+	return nil
 }
 
 // startReboost launches the reboost loop, unless one is already running or no
@@ -296,7 +396,7 @@ func (c *EEBusOHPCF) reboostLoop() {
 			if !c.lastEnabled() {
 				return
 			}
-			if err := c.apply(); err != nil {
+			if err := c.apply(true); err != nil {
 				c.log.DEBUG.Printf("reboost: %v", err)
 			}
 		}
@@ -355,14 +455,12 @@ func (c *EEBusOHPCF) stop(entity spineapi.EntityRemoteInterface) error {
 // MaxCurrent implements the api.Charger interface. OHPCF is on/off and cannot
 // be modulated, so the offered current is ignored.
 func (c *EEBusOHPCF) MaxCurrent(int64) error {
-	return c.apply()
+	return c.apply(c.lastEnabled())
 }
 
-var _ api.Dimmer = (*EEBusOHPCF)(nil)
-
-// Dimmed implements the api.Dimmer interface, reporting whether a §14a/LPC
+// dimmed implements the api.Dimmer interface, reporting whether a §14a/LPC
 // consumption limit is currently active on the heat pump.
-func (c *EEBusOHPCF) Dimmed() (bool, error) {
+func (c *EEBusOHPCF) dimmed() (bool, error) {
 	c.mu.RLock()
 	entity := c.egLpcEntity
 	c.mu.RUnlock()
@@ -382,14 +480,29 @@ func (c *EEBusOHPCF) Dimmed() (bool, error) {
 		return false, err
 	}
 
-	// an active limit means dimmed; the applied §14a limit value is 0W, so a
+	// an active limit means dimmed; the applied §14a limit value may be 0W, so a
 	// value-based check would never report the dimmed state and never release it
 	return limit.IsActive, nil
 }
 
-// Dim implements the api.Dimmer interface. It writes a §14a/LPC consumption
-// limit (fixed 0W safe limit) to the heat pump while dimmed, releasing it otherwise.
-func (c *EEBusOHPCF) Dim(dim bool) error {
+// dim implements the api.Dimmer interface. It writes a §14a/LPC consumption
+// limit to the heat pump while dimmed, releasing it otherwise.
+func (c *EEBusOHPCF) dim(dim bool, limit float64) error {
+	c.dimMu.Lock()
+	defer c.dimMu.Unlock()
+
+	return c.writeDim(dim, limit)
+}
+
+// restateDim writes the last applied limit again
+func (c *EEBusOHPCF) restateDim() error {
+	c.dimMu.Lock()
+	defer c.dimMu.Unlock()
+
+	return c.writeDim(c.lastDimmed())
+}
+
+func (c *EEBusOHPCF) writeDim(dim bool, limit float64) error {
 	c.mu.RLock()
 	entity := c.egLpcEntity
 	c.mu.RUnlock()
@@ -398,15 +511,28 @@ func (c *EEBusOHPCF) Dim(dim bool) error {
 		return api.ErrNotAvailable
 	}
 
-	// TODO: change api.Dimmer to make the limit configurable; use a fixed 0W safe limit for now
-	return eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
-		return c.eg.EgLPCInterface.WriteConsumptionLimit(entity, ucapi.LoadLimit{Value: 0, IsActive: dim}, cb)
-	})
+	var value float64
+	if dim {
+		value = limit
+	}
+
+	if err := eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
+		return c.eg.EgLPCInterface.WriteConsumptionLimit(entity, ucapi.LoadLimit{Value: value, IsActive: dim}, cb)
+	}); err != nil {
+		return err
+	}
+
+	c.mu.Lock()
+	c.dimmedState = dim
+	c.dimLimit = value
+	c.mu.Unlock()
+
+	return nil
 }
 
 // apply issues the command to align the optional consumption with the on/off
 // intent. It is idempotent: ohpcfControlAction only acts on a state transition.
-func (c *EEBusOHPCF) apply() error {
+func (c *EEBusOHPCF) apply(enable bool) error {
 	entity, ok := c.connectedCompressor()
 	if !ok {
 		return errNotConnected
@@ -418,7 +544,7 @@ func (c *EEBusOHPCF) apply() error {
 		return nil
 	}
 
-	switch ohpcfControlAction(state, c.lastEnabled()) {
+	switch ohpcfControlAction(state, enable) {
 	case ohpcfSchedule:
 		return eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
 			// 0 = start immediately (relative schedule, see SchedulePowerConsumptionProcess)
@@ -435,11 +561,8 @@ func (c *EEBusOHPCF) apply() error {
 	return nil
 }
 
-var _ api.PowerLimiter = (*EEBusOHPCF)(nil)
-
-// GetMinMaxPower implements the api.PowerLimiter interface, reporting the
-// optional consumption as expected min/max or ErrNotAvailable if none.
-func (c *EEBusOHPCF) GetMinMaxPower() (float64, float64, error) {
+// getMinMaxPower is the callback used to provide the optional power limits.
+func (c *EEBusOHPCF) getMinMaxPower() (float64, float64, error) {
 	entity, ok := c.connectedCompressor()
 	if !ok {
 		return 0, 0, errNotConnected

@@ -1,4 +1,4 @@
-# GENERATED FILE - DO NOT EDIT (source: assets/js/types/evcc.ts, update: npm run openapi)
+# GENERATED FILE - DO NOT EDIT (source: assets/js/types/evcc.ts, update: make openapi)
 components:
   schemas:
     State:
@@ -14,6 +14,9 @@ components:
         setupRequired:
           description: Initial setup is required.
           type: boolean
+        onboarding:
+          $ref: "#/components/schemas/OnboardingState"
+          description: Setup wizard and checklist state.
         startupCompleted:
           description: Startup has completed.
           type: boolean
@@ -31,6 +34,10 @@ components:
         currency:
           $ref: "#/components/schemas/Currency"
           description: Configured currency for all monetary values.
+        country:
+          description: Configured site country as ISO 3166-1 alpha-2 code. Empty when not set.
+          type: string
+          example: DE
         fatal:
           description: Fatal startup errors.
           type: array
@@ -50,9 +57,13 @@ components:
           type: string
           example: linux/amd64
         timezone:
-          description: Server time zone abbreviation and UTC offset.
+          description: Time zone as IANA name. Empty if the system time zone has no known name.
           type: string
-          example: CEST +02:00
+          example: Europe/Berlin
+        timezoneConfigured:
+          description: Time zone set in the site settings as IANA name, applies after a restart. Empty if the system time zone is used.
+          type: string
+          example: Europe/Berlin
         battery:
           $ref: "#/components/schemas/Battery"
           description: Aggregated home battery state.
@@ -65,16 +76,22 @@ components:
         gridConfigured:
           description: A grid meter is configured.
           type: boolean
+        gridConnection:
+          $ref: "#/components/schemas/GRID_CONNECTION"
+          description: Grid connection, with or without neutral conductor.
+        voltage:
+          description: Nominal grid voltage in V, line-to-line without neutral.
+          type: number
         pv:
-          description: Solar generation meters. One entry per configured pv meter.
+          description: Solar meters. One entry per configured meter.
           type: array
           items:
             $ref: "#/components/schemas/Meter"
         pvPower:
-          description: Total solar generation power in W. Sum of all pv meters.
+          description: Total solar power in W. Sum of all solar meters.
           type: number
         pvEnergy:
-          description: Total solar generation energy in kWh.
+          description: Total solar production in kWh.
           type: number
         aux:
           description: Auxiliary consumption meters. Their power is treated as available for charging.
@@ -100,6 +117,13 @@ components:
         residualPower:
           description: Configured grid operating point in W. Positive values maintain grid import.
           type: number
+        gridExportLimit:
+          description: Static grid export power limit in W used as optimizer constraint, 0 = disabled. An active HEMS curtailment takes precedence.
+          type: number
+        profilePercentile:
+          description: Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average.
+          type: number
+          nullable: true
         greenShareHome:
           description: Share of green energy in home consumption, between 0 and 1.
           type: number
@@ -113,13 +137,13 @@ components:
           description: Current grid energy price per kWh in the configured currency.
           type: number
         tariffFeedIn:
-          description: Current feed-in rate per kWh in the configured currency.
+          description: Current grid export price per kWh in the configured currency.
           type: number
         tariffCo2:
           description: Current grid CO₂ emissions in g/kWh.
           type: number
         tariffSolar:
-          description: Current cost of solar generation per kWh in the configured currency.
+          description: Current cost of solar production per kWh in the configured currency.
           type: number
         tariffPriceHome:
           description: Current energy price of home consumption per kWh, taking the green energy share into account.
@@ -134,6 +158,7 @@ components:
           description: Current CO₂ emissions of charging in g/kWh, taking the green energy share into account.
           type: number
         tariffTemperature:
+          description: Current outside temperature in °C.
           type: number
         mqtt:
           $ref: "#/components/schemas/MqttConfig"
@@ -155,7 +180,7 @@ components:
           description: Sponsorship status.
         eebus:
           $ref: "#/components/schemas/Eebus"
-          description: EEBus integration configuration and status.
+          description: EEBUS integration configuration and status.
         remote:
           $ref: "#/components/schemas/Remote"
           description: Remote access configuration and connection status.
@@ -181,8 +206,11 @@ components:
           type: object
           additionalProperties:
             $ref: "#/components/schemas/Circuit"
+        circuitsConfig:
+          $ref: "#/components/schemas/GenericConfigStatus"
+          description: Load management configuration.
         bufferSoc:
-          description: Battery buffer SoC in %. Energy above this level may be used for charging in solar mode.
+          description: Battery buffer SoC in %. Energy above this level may be used for charging in smart mode.
           type: number
         prioritySoc:
           description: Battery priority SoC in %. Home battery is charged first while below this level.
@@ -197,6 +225,7 @@ components:
           description: Home battery is allowed to discharge to the grid (experimental).
           type: boolean
         solarAdjusted:
+          description: Solar forecast is adjusted to real production data (experimental).
           type: boolean
         batteryGridChargeLimit:
           description: Price or emission limit for charging the home battery from grid.
@@ -205,6 +234,13 @@ components:
         batteryGridChargeActive:
           description: Home battery is currently charged from grid.
           type: boolean
+        batteryGridDischargeLimit:
+          description: Grid export price limit for discharging the home battery to the grid (experimental).
+          type: number
+          nullable: true
+        batteryGridDischargeActive:
+          description: Home battery is currently discharged to the grid.
+          type: boolean
         smartCostAvailable:
           description: A dynamic grid price or CO₂ forecast is configured.
           type: boolean
@@ -212,7 +248,7 @@ components:
           $ref: "#/components/schemas/SmartCostType"
           description: Type of the smart charging limit, price based or emission based.
         smartFeedInPriorityAvailable:
-          description: A feed-in tariff with forecast is configured.
+          description: A grid export tariff with forecast is configured.
           type: boolean
         historyUpdated:
           description: Time of the last energy history update.
@@ -252,6 +288,9 @@ components:
         optimizer:
           description: Battery optimizer is enabled.
           type: boolean
+        optimizerAutomatic:
+          $ref: "#/components/schemas/OptimizerAutomatic"
+          description: "What the optimizer controls instead of only advising: nothing, the home battery, or battery and loadpoints."
         optimizerChargingStrategy:
           description: Selected battery optimizer charging strategy.
           type: string
@@ -260,6 +299,11 @@ components:
           type: array
           items:
             type: string
+        optimizerRiskProfile:
+          description: Forecast uncertainty the optimizer hedges against. Null plans on the forecasts as they are.
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/RiskProfile"
         mcp:
           description: Built-in MCP server is enabled.
           type: boolean
@@ -270,6 +314,13 @@ components:
         - loadpoints
         - forecast
         - vehicles
+    AlwaysCharge:
+      description: Always charge state. Smart mode charges continuously at least at minimum power.
+      type: string
+      enum:
+        - off
+        - on
+        - once
     AuthProviders:
       description: Status of configured vehicle authentication providers, keyed by provider name.
       type: object
@@ -297,7 +348,10 @@ components:
           description: Charge level in %. Weighted by capacity across all batteries.
           type: number
         energy:
-          description: Total battery energy in kWh.
+          description: Total discharged energy in kWh.
+          type: number
+        returnEnergy:
+          description: Total charged energy in kWh.
           type: number
         devices:
           description: Measurement data per battery meter.
@@ -307,6 +361,15 @@ components:
         forecast:
           $ref: "#/components/schemas/BatteryForecast"
           description: Projected charge levels based on the solar and price forecast.
+        price:
+          description: Average price of the stored energy per kWh, in the configured currency. Derived from how the battery was charged.
+          type: number
+        co2:
+          description: Average CO₂ emissions of the stored energy in g/kWh. Derived from how the battery was charged.
+          type: number
+        pvShare:
+          description: Share of solar energy in the stored energy, between 0 and 1. Derived from how the battery was charged.
+          type: number
       required:
         - power
         - capacity
@@ -342,6 +405,9 @@ components:
       description: Measurement data of a single home battery meter.
       type: object
       properties:
+        id:
+          description: Config id of the meter. Unset for meters defined in evcc.yaml.
+          type: number
         name:
           description: Unique device name of the meter.
           type: string
@@ -370,14 +436,30 @@ components:
           type: array
           items:
             type: number
+        voltages:
+          description: Voltage per phase in V.
+          type: array
+          items:
+            type: number
         soc:
           description: Charge level in %.
           type: number
         controllable:
           description: Battery supports external control of its operation mode.
           type: boolean
+        modes:
+          description: Battery modes supported by the device.
+          type: array
+          items:
+            type: string
         capacity:
           description: Battery capacity in kWh. Zero when not specified.
+          type: number
+        minSoc:
+          description: Minimum soc (reserve) in % as configured on the device.
+          type: number
+        maxSoc:
+          description: Maximum soc (charge limit) in % as configured on the device.
           type: number
         suggestion:
           $ref: "#/components/schemas/BatterySuggestion"
@@ -393,9 +475,10 @@ components:
       enum:
         - unknown
         - normal
-        - hold
+        - holddischarge
         - charge
         - holdcharge
+        - discharge
     BatterySuggestion:
       description: Battery optimizer suggestion for a home battery.
       type: object
@@ -405,7 +488,7 @@ components:
           type: string
           enum:
             - normal
-            - hold
+            - holddischarge
             - charge
             - holdcharge
             - discharge
@@ -414,6 +497,9 @@ components:
           type: number
         discharge:
           description: Recommended discharge power in W.
+          type: number
+        grid:
+          description: Planned site grid flow of the slot in W, positive means import.
           type: number
         actionable:
           description: Suggestion differs from the current operating mode.
@@ -438,9 +524,8 @@ components:
       type: string
       enum:
         - off
+        - smart
         - now
-        - minpv
-        - pv
     ChargerStatusReason:
       description: Reason why the charger is waiting.
       type: string
@@ -452,6 +537,9 @@ components:
       description: A load management circuit limiting power and current of its assigned loadpoints.
       type: object
       properties:
+        name:
+          description: Circuit name used as configuration reference.
+          type: string
         title:
           description: Circuit title for UI display.
           type: string
@@ -501,19 +589,26 @@ components:
         - ZAR
         - TRY
         - MYR
+        - THB
+        - BYN
+        - UAH
+        - RUB
+        - KZT
     DeviceColorEntry:
       description: Color assigned to a device for consistent UI display.
       type: object
       properties:
         title:
+          description: Device title the color is assigned to.
           type: string
         color:
+          description: Assigned color as CSS value.
           type: string
       required:
         - title
         - color
     Eebus:
-      description: EEBus integration configuration and status.
+      description: EEBUS integration configuration and status.
       type: object
       properties:
         config:
@@ -529,20 +624,20 @@ components:
             - file
             - db
     EebusConfig:
-      description: EEBus integration configuration.
+      description: EEBUS integration configuration.
       type: object
       properties:
         uri:
-          description: URI the EEBus service listens on.
+          description: URI the EEBUS service listens on.
           type: string
         port:
-          description: Port the EEBus service listens on.
+          description: Port the EEBUS service listens on.
           type: number
         shipid:
           description: SHIP id.
           type: string
         interfaces:
-          description: Network interfaces the EEBus service uses.
+          description: Network interfaces the EEBUS service uses.
           type: array
           items:
             type: string
@@ -553,7 +648,7 @@ components:
         - port
         - shipid
     EebusStatus:
-      description: EEBus runtime status.
+      description: EEBUS runtime status.
       type: object
       properties:
         ski:
@@ -615,33 +710,28 @@ components:
           items:
             $ref: "#/components/schemas/ForecastSlot"
         feedin:
-          description: Feed-in rate forecast. Rate per kWh in the configured currency per time slot.
+          description: Grid export price forecast. Price per kWh in the configured currency per time slot.
           type: array
           items:
             $ref: "#/components/schemas/ForecastSlot"
         temperature:
+          description: Temperature forecast in °C per time slot.
           type: array
           items:
             $ref: "#/components/schemas/ForecastSlot"
     ForecastSlot:
-      description: A forecast value for a time slot.
-      type: object
-      properties:
-        start:
-          description: Start of the time slot.
-          type: string
-          format: date-time
-        end:
-          description: End of the time slot.
-          type: string
-          format: date-time
-        value:
-          description: Forecast value of the time slot. Unit depends on the forecast type.
-          type: number
-      required:
-        - start
-        - end
-        - value
+      description: A forecast time slot as [start, end, value] array. Start and end are unix seconds. Value unit depends on the forecast type. A trailing 1 marks an estimate.
+      anyOf:
+        - type: array
+          items:
+            type: number
+          minItems: 3
+          maxItems: 3
+        - type: array
+          items:
+            type: number
+          minItems: 4
+          maxItems: 4
     GenericConfigStatus:
       description: Configuration and runtime status of an integration. Structure depends on configuration.
       type: object
@@ -656,6 +746,12 @@ components:
           enum:
             - file
             - db
+    GRID_CONNECTION:
+      description: Grid connection, with or without neutral conductor.
+      type: string
+      enum:
+        - 3p4w
+        - 3p3w
     Hems:
       description: Home energy management system integration.
       type: object
@@ -689,7 +785,7 @@ components:
           description: Consumption is currently limited.
           type: boolean
         curtailed:
-          description: Allowed feed-in in %. Values below 100 mean production is curtailed.
+          description: Allowed grid export in %. Values below 100 mean production is curtailed.
           type: number
         maxConsumptionPower:
           description: Maximum allowed consumption power in W.
@@ -733,6 +829,9 @@ components:
         name:
           description: Unique loadpoint identifier used in API routes and configuration.
           type: string
+        alwaysCharge:
+          $ref: "#/components/schemas/AlwaysCharge"
+          description: Always charge state. Smart mode charges continuously at least at minimum power.
         batteryBoost:
           description: Battery boost is active. When enabled, home battery power is used for fast charging.
           type: boolean
@@ -751,7 +850,7 @@ components:
           description: Estimated remaining charging time in seconds.
           type: number
         chargeRemainingEnergy:
-          description: Estimated remaining energy in kWh.
+          description: Estimated remaining energy in Wh.
           type: number
         chargeTotalImport:
           description: Total energy imported by the charge meter in kWh.
@@ -762,7 +861,7 @@ components:
           items:
             type: number
         chargedEnergy:
-          description: Energy charged in the current charging session in kWh.
+          description: Energy charged in the current charging session in Wh.
           type: number
         chargerFeatureAutodetectDisabled:
           description: The connected vehicle is not identified automatically by its status.
@@ -781,6 +880,12 @@ components:
           type: boolean
         chargerFeatureContinuous:
           description: Charger is a heating device where disabled means normal operation.
+          type: boolean
+        chargerFeatureDemandTemperature:
+          description: Heating device demand forecast uses daily average profile scaled by outdoor temperature.
+          type: boolean
+        chargerFeatureDemandWeekday:
+          description: Heating device demand forecast uses same-weekday average over past 4 weeks.
           type: boolean
         chargerFeatureHeating:
           description: Charger is a heating device. SoC values represent temperature in degrees.
@@ -830,11 +935,14 @@ components:
         connectedDuration:
           description: Duration since the vehicle was connected, in seconds.
           type: number
+        disabled:
+          description: Loadpoint is disabled via configuration.
+          type: boolean
         disableDelay:
-          description: Delay before charging stops in solar mode, in seconds.
+          description: Delay before charging stops in smart mode, in seconds.
           type: number
         disableThreshold:
-          description: Grid draw power above which charging stops in solar mode, in W.
+          description: Grid draw power above which charging stops in smart mode, in W.
           type: number
         effectiveLimitSoc:
           description: Currently applied SoC limit in %.
@@ -866,10 +974,10 @@ components:
           description: Currently applied priority.
           type: number
         enableDelay:
-          description: Delay before charging starts in solar mode, in seconds.
+          description: Delay before charging starts in smart mode, in seconds.
           type: number
         enableThreshold:
-          description: Available surplus power above which charging starts in solar mode, in W.
+          description: Available surplus power above which charging starts in smart mode, in W.
           type: number
         enabled:
           description: Charger is currently allowed to charge.
@@ -898,9 +1006,12 @@ components:
         offeredCurrent:
           description: Current offered to the vehicle in A.
           type: number
+        optimizerControlled:
+          description: Optimizer decides start/stop for this loadpoint, replacing the price limits.
+          type: boolean
         phaseAction:
           $ref: "#/components/schemas/PhaseAction"
-          description: Pending phase switching action in solar mode.
+          description: Pending phase switching action in smart mode.
         phaseRemaining:
           description: Remaining time until the pending phase switching action executes, in seconds.
           type: number
@@ -948,20 +1059,22 @@ components:
           type: number
         pvAction:
           $ref: "#/components/schemas/PvAction"
-          description: Pending charge start or stop action in solar mode.
+          description: Pending charge start or stop action in smart mode.
         pvRemaining:
           description: Remaining time until the pending charge start or stop action executes, in seconds.
           type: number
-        last24hEnergy:
-          type: number
-        last7dEnergy:
-          type: number
+        last24h:
+          $ref: "#/components/schemas/PeriodStats"
+          description: Energy stats of the last 24 hours.
+        last7d:
+          $ref: "#/components/schemas/PeriodStats"
+          description: Energy stats of the last 7 days.
         sessionCo2PerKWh:
           description: Average CO₂ emissions of the current charging session in g/kWh.
           type: number
           nullable: true
         sessionEnergy:
-          description: Energy charged in the current charging session in kWh.
+          description: Energy charged in the current charging session in Wh.
           type: number
         sessionPrice:
           description: Total cost of the current charging session in the configured currency.
@@ -998,6 +1111,9 @@ components:
           type: string
           nullable: true
           format: date-time
+        solarShare:
+          description: Required solar share. Usually 0 to 1; values outside that range are possible via API for special cases.
+          type: number
         suggestion:
           description: Charging suggestion from the battery optimizer.
           nullable: true
@@ -1007,6 +1123,7 @@ components:
           description: Loadpoint title for UI display.
           type: string
         todayEnergy:
+          description: Energy used since midnight in Wh.
           type: number
         vehicleClimaterActive:
           description: Climater of the connected vehicle is active.
@@ -1044,6 +1161,7 @@ components:
           description: Display-only UI settings.
       required:
         - name
+        - alwaysCharge
         - batteryBoost
         - chargeDuration
         - chargePower
@@ -1054,6 +1172,8 @@ components:
         - chargerFeatureClimaterDisabled
         - chargerFeatureCoarseCurrent
         - chargerFeatureContinuous
+        - chargerFeatureDemandTemperature
+        - chargerFeatureDemandWeekday
         - chargerFeatureHeating
         - chargerFeatureIntegratedDevice
         - chargerFeatureOffline
@@ -1090,6 +1210,7 @@ components:
         - minSocNotReached
         - mode
         - offeredCurrent
+        - optimizerControlled
         - phaseAction
         - phaseRemaining
         - phasesActive
@@ -1116,6 +1237,7 @@ components:
         - smartFeedInPriorityActive
         - smartFeedInPriorityLimit
         - smartFeedInPriorityNextStart
+        - solarShare
         - title
         - vehicleClimaterActive
         - vehicleDetectionActive
@@ -1142,6 +1264,15 @@ components:
           type: number
         discharge:
           description: Recommended discharge power in W.
+          type: number
+        grid:
+          description: Planned site grid flow of the slot in W, positive means import.
+          type: number
+        batteryDischarge:
+          description: Planned home battery discharge feeding the site in W.
+          type: number
+        batteryCharge:
+          description: Planned home battery charge in W.
           type: number
         actionable:
           description: Suggestion differs from the current operating mode.
@@ -1215,6 +1346,9 @@ components:
       description: Measurement data of a single meter.
       type: object
       properties:
+        id:
+          description: Config id of the meter. Unset for meters defined in evcc.yaml.
+          type: number
         name:
           description: Unique device name of the meter.
           type: string
@@ -1240,6 +1374,11 @@ components:
             type: number
         currents:
           description: Current per phase in A.
+          type: array
+          items:
+            type: number
+        voltages:
+          description: Voltage per phase in V.
           type: array
           items:
             type: number
@@ -1367,8 +1506,10 @@ components:
       properties:
         config:
           $ref: "#/components/schemas/OcppConfig"
+          description: OCPP server configuration.
         status:
           $ref: "#/components/schemas/OcppStatus"
+          description: OCPP server status.
       required:
         - config
         - status
@@ -1486,8 +1627,70 @@ components:
             $ref: "#/components/schemas/OcppStationStatus"
       required:
         - stations
+    OnboardingItem:
+      description: Setup checklist item.
+      type: string
+      enum:
+        - battery
+        - pv
+        - grid
+        - loadpoint
+        - heater
+        - consumer
+        - gridImport
+        - gridExport
+        - co2
+        - solar
+    OnboardingState:
+      description: Setup wizard and checklist state.
+      type: object
+      properties:
+        done:
+          description: Setup wizard was finished or skipped.
+          type: boolean
+        dismissed:
+          description: Dismissed setup checklist items.
+          type: array
+          items:
+            $ref: "#/components/schemas/OnboardingItem"
+      required:
+        - done
+        - dismissed
+    OptimizerAutomatic:
+      type: string
+      enum:
+        - off
+        - battery
+        - full
+    PeriodStats:
+      description: Energy stats of a loadpoint over a period, attributed per 15-minute slot like the energy page.
+      type: object
+      properties:
+        energy:
+          description: Energy used in Wh.
+          type: number
+        pvEnergy:
+          description: Energy from solar in Wh.
+          type: number
+        batteryEnergy:
+          description: Energy from the home battery in Wh.
+          type: number
+        pricePerKWh:
+          description: Average energy price per kWh in the configured currency.
+          type: number
+          nullable: true
+        price:
+          description: Total cost in the configured currency.
+          type: number
+          nullable: true
+      required:
+        - energy
+        - pvEnergy
+        - batteryEnergy
+        - pricePerKWh
+        - price
     PhaseAction:
-      description: Pending phase switching action in solar mode.
+      description: Pending phase switching action in smart mode.
       type: string
       enum:
         - inactive
@@ -1507,7 +1710,7 @@ components:
         - continuous
         - precondition
     PvAction:
-      description: Pending charge start or stop action in solar mode.
+      description: Pending charge start or stop action in smart mode.
       type: string
       enum:
         - inactive
@@ -1528,6 +1731,9 @@ components:
         value:
           description: Price per kWh in the configured currency or emissions in g/kWh.
           type: number
+        estimate:
+          description: Predicted value that may still be replaced by an actual one.
+          type: boolean
       required:
         - start
         - end
@@ -1575,6 +1781,9 @@ components:
           type: object
           additionalProperties:
             type: string
+        error:
+          description: Last connection error.
+          type: string
       required:
         - connected
         - loginBlocked
@@ -1588,10 +1797,7 @@ components:
           items:
             type: number
         time:
-          description: Target time in HH:MM format.
-          type: string
-        tz:
-          description: Time zone of the target time, like Europe/Berlin.
+          description: Target time in HH:MM format, in the time zone of the `timezone` state.
           type: string
         soc:
           description: SoC goal in %.
@@ -1602,9 +1808,25 @@ components:
       required:
         - weekdays
         - time
-        - tz
         - soc
         - active
+    RiskProfile:
+      description: Forecast uncertainty the optimizer hedges against.
+      type: object
+      properties:
+        solar:
+          description: Share of the solar forecast a slot may fall short of, between 0 and 1.
+          type: number
+        demand:
+          description: Share of the demand forecast a slot may exceed, between 0 and 1.
+          type: number
+        budget:
+          description: 15min slots per day that deviate adversely, above 0 up to 96.
+          type: number
+      required:
+        - solar
+        - demand
+        - budget
     ShmConfig:
       description: SMA Home Manager configuration.
       type: object
@@ -1628,6 +1850,7 @@ components:
         - co2
         - pricedynamic
         - priceforecast
+        - pricestatic
     SolarDetails:
       description: Solar production forecast.
       type: object
@@ -1681,6 +1904,9 @@ components:
         token:
           description: Sponsor token. Redacted.
           type: string
+        hardware:
+          description: Hardware sponsorship.
+          type: boolean
     StaticEnergyPlan:
       description: Charging plan with an energy goal.
       type: object
@@ -1753,19 +1979,12 @@ components:
         - chargedKWh
         - solarPercentage
     TimeseriesEntry:
-      description: A forecast value at a point in time.
-      type: object
-      properties:
-        val:
-          description: Forecast power in W.
-          type: number
-        ts:
-          description: Time of the forecast value.
-          type: string
-          format: date-time
-      required:
-        - val
-        - ts
+      description: A forecast value at a point in time as [ts, val] array. ts is unix seconds, val is power in W.
+      type: array
+      items:
+        type: number
+      minItems: 2
+      maxItems: 2
     Vehicle:
       description: A configured vehicle.
       type: object
@@ -1777,6 +1996,13 @@ components:
           description: Charge mode applied when the vehicle connects.
           anyOf:
             - $ref: "#/components/schemas/ChargeMode"
+            - type: string
+              enum:
+                - ""
+        alwaysCharge:
+          description: Always charge state applied when the vehicle connects.
+          anyOf:
+            - $ref: "#/components/schemas/AlwaysCharge"
             - type: string
               enum:
                 - ""
@@ -1808,6 +2034,9 @@ components:
             type: string
         capacity:
           description: Usable battery capacity in kWh.
+          type: number
+        phases:
+          description: Maximum number of phases supported by the vehicle. Zero means unknown.
           type: number
         icon:
           description: Vehicle icon name for UI display.

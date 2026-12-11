@@ -1,12 +1,12 @@
 # STEP 1 build ui
-FROM --platform=$BUILDPLATFORM node:26-alpine AS node
+FROM --platform=$BUILDPLATFORM ghcr.io/voidzero-dev/vite-plus:1.8.0@sha256:648c4e90a1da9f9376ff869e9c1f823faeabc953a0213a67748bbdbdf90b31ae AS node
 
-RUN apk update && apk add --no-cache make
+USER root
 
 WORKDIR /build
 
 # install node tools
-COPY package*.json ./
+COPY .node-version package*.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 # build ui
@@ -21,7 +21,7 @@ RUN make ui
 
 
 # STEP 2 build executable binary
-FROM --platform=$BUILDPLATFORM golang:1.26.3-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS builder
 
 # Install git + SSL ca certificates.
 # Git is required for fetching the dependencies.
@@ -45,14 +45,13 @@ RUN --mount=type=cache,target=${GOMODCACHE} go mod download
 # install tools
 COPY Makefile .
 COPY cmd/implement/ cmd/implement/
-COPY cmd/openapi/ cmd/openapi/
 COPY api/ api/
-RUN --mount=type=cache,target=${GOMODCACHE} make install
+RUN --mount=type=cache,target=${GOMODCACHE} --mount=type=cache,target=${GOCACHE} make install
 
 # prepare
 COPY . .
 RUN make patch-asn1
-RUN --mount=type=cache,target=${GOMODCACHE} make assets
+RUN --mount=type=cache,target=${GOMODCACHE} --mount=type=cache,target=${GOCACHE} make assets
 
 # copy ui
 COPY --from=node /build/dist /build/dist
@@ -70,6 +69,12 @@ RUN --mount=type=cache,target=${GOCACHE} --mount=type=cache,target=${GOMODCACHE}
 # STEP 3 build a small image including module support
 FROM alpine:3.23@sha256:5b10f432ef3da1b8d4c7eb6c487f2f5a8f096bc91145e68878dd4a5019afde11
 
+# add labels
+LABEL org.opencontainers.image.documentation="https://docs.evcc.io"
+LABEL org.opencontainers.image.source="https://github.com/evcc-io/evcc"
+LABEL org.opencontainers.image.url="https://github.com/evcc-io/evcc"
+LABEL org.opencontainers.image.licenses="MIT"
+
 WORKDIR /app
 
 ENV TZ=Europe/Berlin
@@ -81,8 +86,6 @@ COPY --from=builder /build/evcc /usr/local/bin/evcc
 
 COPY packaging/docker/bin/* /app/
 
-# mDNS
-EXPOSE 5353/udp
 # EEBus
 EXPOSE 4712/tcp
 # mDNS
@@ -105,7 +108,7 @@ HEALTHCHECK \
   --timeout=5s \
   --start-period=30s \
   --retries=3 \
-  CMD wget -qO /dev/null http://localhost:7070 || exit 1
+  CMD wget -qO /dev/null "http://localhost:${EVCC_NETWORK_PORT:-7070}" || exit 1
 
 ENTRYPOINT [ "/app/entrypoint.sh" ]
 CMD [ "evcc" ]

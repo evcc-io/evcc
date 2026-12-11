@@ -15,6 +15,8 @@ requirements:
     en: |
       Reads vehicle data (state of charge, target soc) via the Octopus Energy Germany Kraken API.
       The vehicle or charge point must be connected in the Octopus account (Intelligent Octopus).
+protocols: [http]
+cloud: true
 params:
   - preset: vehicle-common
   - preset: vehicle-online
@@ -44,10 +46,10 @@ params:
     default: 15m
 render: |
   type: octopus-de
-  {{- include "vehicle-common" . }}
+  {{- include "common" . }}
   email: {{ .email }}
   password: {{ .password }}
   accountnumber: {{ .accountnumber }}
   device: {{ .device }}
   cache: {{ .cache }}
-  {{ include "vehicle-features" . }}
+  {{ include "features" . }}

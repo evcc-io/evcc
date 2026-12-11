@@ -1,4 +1,5 @@
 template: pun
+link: https://www.mercatoelettrico.org/en-us/Home/Results/Electricity/MGP/Outcomes/PUN-Index-GME
 products:
   - brand: PUN Orario
 requirements:
@@ -8,6 +9,8 @@ requirements:
     en: "Price data from [mercatoelettrico.org](https://www.mercatoelettrico.org/it/). Often used for feeding into the grid."
 group: price
 countries: ["IT"]
+protocols: [http]
+cloud: true
 params:
   - preset: tariff-base
   - name: zone
@@ -21,5 +24,5 @@ params:
       en: Italian electricity market zone. If no zone is specified, the national unit price (PUN) is used.
 render: |
   type: pun
-  {{ include "tariff-base" . }}
+  {{ include "base" . }}
   zone: {{ .zone }}

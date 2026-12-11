@@ -16,11 +16,14 @@
 				:sponsor="sponsor"
 				:fatal="fatal"
 				:experimental="experimental"
+				:hide-sessions="hideSessions"
 				:auth-disabled="authDisabled"
-				:evopt="evopt"
+				:optimizer="optimizer"
 				:installed="installed"
-				:commit="commit"
 				:available-version="availableVersion"
+				:custom-brand="customBrand"
+				:custom-ext-title="customExtTitle"
+				:timezone-missing="timezoneMissing"
 				@close="open = false"
 			/>
 		</template>
@@ -35,7 +38,7 @@ import MoreMenu from "./MoreMenu.vue";
 import { isUserConfigError } from "@/utils/fatal";
 import { isNewVersionAvailable, isNewVersionUnacknowledged } from "@/utils/version";
 import settings from "@/settings";
-import type { FatalError, Sponsor, EvOpt, AuthProviders, Vehicle } from "@/types/evcc";
+import type { FatalError, Sponsor, AuthProviders, Vehicle } from "@/types/evcc";
 
 export default defineComponent({
 	name: "MoreItem",
@@ -47,11 +50,14 @@ export default defineComponent({
 		sponsor: { type: Object as PropType<Sponsor>, default: () => ({}) },
 		fatal: { type: Array as PropType<FatalError[]>, default: () => [] },
 		experimental: Boolean,
+		hideSessions: Boolean,
 		authDisabled: Boolean,
-		evopt: { type: Object as PropType<EvOpt>, required: false },
+		optimizer: Boolean,
 		installed: String,
-		commit: String,
 		availableVersion: String,
+		customBrand: String,
+		customExtTitle: String,
+		timezoneMissing: Boolean,
 	},
 	data() {
 		return { open: false };
@@ -73,7 +79,7 @@ export default defineComponent({
 			return !!this.sponsor?.status?.expiresSoon;
 		},
 		showConfigBadge() {
-			return this.sponsorExpires || isUserConfigError(this.fatal);
+			return this.sponsorExpires || isUserConfigError(this.fatal) || this.timezoneMissing;
 		},
 		newVersionAvailable() {
 			return isNewVersionAvailable(this.installed, this.availableVersion);
@@ -98,9 +104,21 @@ export default defineComponent({
 			return "bg-darker-green";
 		},
 	},
+	mounted() {
+		document.addEventListener("click", this.closeOnClickOutside, true);
+	},
+	unmounted() {
+		document.removeEventListener("click", this.closeOnClickOutside, true);
+	},
 	methods: {
 		toggleMenu() {
 			this.open = !this.open;
+		},
+		// the tab item wraps both toggle and menu, clicks inside are handled by them
+		closeOnClickOutside(e: MouseEvent) {
+			if (this.open && !this.$el.contains(e.target as Node)) {
+				this.open = false;
+			}
 		},
 	},
 });

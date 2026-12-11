@@ -1,0 +1,11 @@
+query GetVDMSCars {
+	vdms {
+		getVehiclesInformation {
+			vin
+			internalVehicleIdentifier
+			registrationNo
+			modelYear
+			content { model { name } }
+		}
+	}
+}

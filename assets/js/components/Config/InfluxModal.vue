@@ -3,7 +3,7 @@
 		name="influx"
 		:title="$t('config.influx.title')"
 		:description="$t('config.influx.description')"
-		docs="/docs/reference/configuration/influx"
+		docs="/reference/configuration/influx"
 		endpoint="/config/influx"
 		state-key="influx"
 		@changed="$emit('changed')"
@@ -27,8 +27,9 @@
 				id="influxOrg"
 				:label="$t('config.influx.labelOrg')"
 				example="home"
+				optional
 			>
-				<input id="influxOrg" v-model="values.org" class="form-control" required />
+				<input id="influxOrg" v-model="values.org" class="form-control" />
 			</FormRow>
 			<FormRow
 				id="influxDatabase"

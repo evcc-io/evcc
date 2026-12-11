@@ -19,36 +19,39 @@ import {
 	filterForecastSlots,
 	minSlotIndex,
 	maxSlotIndex,
+	hoverDot,
+	lineDefaults,
+	hatchPattern,
 } from "./echarts";
 import colors, { lighterColor } from "@/colors";
 import formatter from "@/mixins/formatter";
 import chartMixin from "./chartMixin";
-import type { CURRENCY, ForecastSlot } from "@/types/evcc";
+import type { CURRENCY, UiForecastSlot } from "@/types/evcc";
 
 export default defineComponent({
 	name: "PriceChart",
 	mixins: [formatter, chartMixin],
 	props: {
-		grid: { type: Array as PropType<ForecastSlot[]>, required: true },
-		feedin: { type: Array as PropType<ForecastSlot[]> },
+		grid: { type: Array as PropType<UiForecastSlot[]>, required: true },
+		feedin: { type: Array as PropType<UiForecastSlot[]> },
 		currency: { type: String as PropType<CURRENCY> },
 		zoom: { type: Boolean, default: false },
 	},
 	computed: {
-		slots(): ForecastSlot[] {
+		slots(): UiForecastSlot[] {
 			return filterForecastSlots(this.grid, this.startDate, this.endDate);
 		},
-		feedinSlots(): ForecastSlot[] {
+		feedinSlots(): UiForecastSlot[] {
 			return this.feedin
 				? filterForecastSlots(this.feedin, this.startDate, this.endDate)
 				: [];
 		},
-		markPoints(): { coord: [string, number]; value: string }[] {
+		markPoints(): { coord: [number, number]; value: string }[] {
 			const slots = this.slots;
 			if (!slots.length) return [];
 			const minIdx = minSlotIndex(slots);
 			const maxIdx = maxSlotIndex(slots);
-			const points: { coord: [string, number]; value: string }[] = [];
+			const points: { coord: [number, number]; value: string }[] = [];
 			if (slots[minIdx]) {
 				points.push({
 					coord: [clampStart(slots[minIdx]!.start, this.startDate), slots[minIdx]!.value],
@@ -86,9 +89,8 @@ export default defineComponent({
 		},
 		chartOption(): Record<string, unknown> {
 			const priceColor = colors.price || "";
-			const exportColor = colors.export || "";
 
-			// eslint-disable-next-line @typescript-eslint/no-this-alias
+			// oxlint-disable-next-line typescript/no-this-alias
 			const vThis = this;
 			return {
 				animationDuration: 0,
@@ -98,19 +100,26 @@ export default defineComponent({
 				tooltip: {
 					trigger: "axis",
 					axisPointer: { type: "line", snap: true, lineStyle: { color: "transparent" } },
-					...tooltipStyle(priceColor, () => this.chart),
-					formatter(params: { value: [string, number]; seriesIndex: number }[]) {
-						const p = params[0];
+					...tooltipStyle(priceColor),
+					formatter(
+						params: {
+							value: [string, number];
+							seriesName: string;
+							data?: { closing?: boolean; estimate?: boolean };
+						}[]
+					) {
+						const points = params.filter((s) => !s.data?.closing);
+						const p = points[0];
 						if (!p) return "";
 						const d = new Date(p.value[0]);
 						const time = `${vThis.weekdayShort(d)} ${vThis.fmtHourMinute(d)}`;
-						const showLabels = params.length > 1;
-						const labels = [
-							vThis.$t("main.energyflow.gridImport"),
-							vThis.$t("main.energyflow.pvExport"),
-						];
-						const rows = params.map((s) => ({
-							name: showLabels ? labels[s.seriesIndex] : undefined,
+						const showLabels = points.length > 1;
+						const estimate = vThis.$t("forecast.price.estimate");
+						const rows = points.map((s) => ({
+							name: vThis.rowLabel(
+								showLabels ? s.seriesName : undefined,
+								s.data?.estimate ? estimate : undefined
+							),
 							values: [vThis.fmtPricePerKWh(s.value[1], vThis.currency, true, true)],
 						}));
 						return tooltipTable(time, rows);
@@ -136,55 +145,81 @@ export default defineComponent({
 					},
 				}),
 				series: [
-					this.priceSeries(this.slots, priceColor, this.markPoints),
-					this.priceSeries(this.feedinSlots, exportColor),
+					...this.priceSeries(
+						this.slots,
+						priceColor,
+						this.$t("main.energyflow.gridImport"),
+						this.markPoints
+					),
+					...this.priceSeries(
+						this.feedinSlots,
+						colors.export || "",
+						this.$t("main.energyflow.pvExport")
+					),
 				],
 			};
 		},
 	},
 	methods: {
+		rowLabel(name?: string, hint?: string): string | undefined {
+			if (name && hint) return `${name} (${hint})`;
+			return name || hint;
+		},
+		// known prices with gradient, estimates hatched with a thin line
 		priceSeries(
-			slots: ForecastSlot[],
+			slots: UiForecastSlot[],
 			color: string,
-			points?: { coord: [string, number]; value: string }[]
-		): Record<string, unknown> {
+			name: string,
+			points?: { coord: [number, number]; value: string }[]
+		): Record<string, unknown>[] {
 			const avg = slots.length ? slots.reduce((a, s) => a + s.value, 0) / slots.length : 0;
 			const gradientDown = avg >= 0;
-			return {
-				type: "line",
-				step: "start",
-				cursor: "default",
-				showSymbol: false,
-				data: slots.map((s) => ({
-					value: [clampStart(s.start, this.startDate), s.value],
-				})),
-				lineStyle: { color, width: 2 },
-				areaStyle: {
-					color: new echarts.graphic.LinearGradient(
-						0,
-						gradientDown ? 0 : 1,
-						0,
-						gradientDown ? 1 : 0,
-						[
-							{ offset: 0, color: lighterColor(color) || color },
-							{ offset: 0.75, color: color + "00" },
-							{ offset: 1, color: color + "00" },
-						]
-					),
-				},
-				itemStyle: { color },
-				emphasis: { disabled: true },
-				...(points
-					? {
-							markPoint: markPointLabel(
-								color,
-								this.tooltipVisible ? [] : points,
-								this.startDate,
-								this.endDate
-							),
-						}
-					: {}),
+			const known = slots.filter((s) => !s.estimate);
+			const estimates = slots.filter((s) => s.estimate);
+			const gradient = new echarts.graphic.LinearGradient(
+				0,
+				gradientDown ? 0 : 1,
+				0,
+				gradientDown ? 1 : 0,
+				[
+					{ offset: 0, color: lighterColor(color) || color },
+					{ offset: 0.75, color: color + "00" },
+					{ offset: 1, color: color + "00" },
+				]
+			);
+			const segment = (part: UiForecastSlot[], estimate: boolean) => {
+				const last = part[part.length - 1];
+				// known prices close on the first estimate so both parts connect
+				const close = (!estimate && estimates[0]) || last;
+				const line = estimate ? { width: 1 } : {};
+				return {
+					name,
+					type: "line",
+					step: "end",
+					cursor: "default",
+					...hoverDot(color, line),
+					lineStyle: { color, ...lineDefaults, ...line },
+					areaStyle: { color: estimate ? hatchPattern(color) : gradient },
+					data: [
+						...part.map((s) => ({
+							value: [clampStart(s.start, this.startDate), s.value],
+							estimate,
+						})),
+						...(last && close
+							? [{ value: [last.end, close.value], closing: true }]
+							: []),
+					],
+				};
 			};
+			const markPoint = points && {
+				markPoint: markPointLabel(
+					color,
+					this.tooltipVisible ? [] : points,
+					this.startDate,
+					this.endDate
+				),
+			};
+			return [{ ...segment(known, false), ...markPoint }, segment(estimates, true)];
 		},
 	},
 });

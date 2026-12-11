@@ -12,6 +12,7 @@ export interface Session {
   chargeDuration: number;
   socStart: number | null;
   socEnd: number | null;
+  addedRange: number | null;
   solarPercentage: number;
   price: number | null;
   pricePerKWh: number | null;
@@ -22,7 +23,7 @@ export interface Legend {
   label: string;
   color: any;
   value: string | string[];
-  type?: "area" | "line";
+  type?: "area" | "line" | "hatched";
   id?: string;
   dim?: boolean;
   focusable?: boolean;

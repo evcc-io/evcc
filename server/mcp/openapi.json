@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "evcc",
-    "description": "Solar charging. Super simple.",
+    "description": "smart charging. open source energy management.",
     "version": "0.2.0",
     "contact": {
       "url": "https://github.com/evcc-io/evcc"
@@ -287,21 +287,33 @@
       "post": {
         "operationId": "setBatteryGridDischarge",
         "summary": "Control battery grid discharge",
-        "description": "Allow the home battery to discharge to the grid (experimental).",
+        "description": "Allow the home battery to discharge to the grid. Enabling may require `force=true` to confirm country-specific grid export restrictions.",
         "externalDocs": {
           "url": "https://docs.evcc.io/en/features/battery"
         },
         "tags": [
-          "battery"
+          "battery",
+          "experimental"
         ],
         "parameters": [
           {
             "$ref": "#/components/parameters/enable"
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "description": "Confirm country-specific grid export restrictions",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
           "200": {
             "$ref": "#/components/responses/BooleanResult"
+          },
+          "428": {
+            "description": "Confirmation required"
           }
         }
       }
@@ -329,6 +341,47 @@
         "operationId": "setBatteryGridChargeLimit",
         "summary": "Set battery grid charge limit",
         "description": "Charge home battery from grid when price or emissions are below the threshold. Uses price if a dynamic tariff exists. Uses emissions if a CO₂-tariff is configured. Ignored otherwise.",
+        "externalDocs": {
+          "url": "https://docs.evcc.io/en/features/battery"
+        },
+        "tags": [
+          "battery"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/costLimit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/NumberResult"
+          }
+        }
+      }
+    },
+    "/batterygriddischargelimit": {
+      "delete": {
+        "operationId": "removeBatteryGridDischargeLimit",
+        "summary": "Remove battery grid discharge limit",
+        "description": "Remove battery grid discharge limit (experimental).",
+        "externalDocs": {
+          "url": "https://docs.evcc.io/en/features/battery"
+        },
+        "tags": [
+          "battery"
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/NullResult"
+          }
+        }
+      }
+    },
+    "/batterygriddischargelimit/{cost}": {
+      "post": {
+        "operationId": "setBatteryGridDischargeLimit",
+        "summary": "Set battery grid discharge limit",
+        "description": "Discharge home battery to grid when the grid export price is at or above the threshold (experimental). Requires a grid export tariff and the battery grid discharge setting. Ignored otherwise.",
         "externalDocs": {
           "url": "https://docs.evcc.io/en/features/battery"
         },
@@ -428,6 +481,42 @@
         }
       }
     },
+    "/loadpoints/{id}/alwayscharge/{alwaysCharge}": {
+      "post": {
+        "operationId": "setLoadpointAlwaysCharge",
+        "summary": "Set always charge",
+        "description": "Updates the always charge state. When active, smart mode charges continuously at least at minimum power. The once state resets when the vehicle is disconnected.",
+        "externalDocs": {
+          "url": "https://docs.evcc.io/en/features/solar-charging"
+        },
+        "tags": [
+          "loadpoints"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/alwaysCharge"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlwaysCharge"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not supported for chargers without current control."
+          }
+        }
+      }
+    },
     "/loadpoints/{id}/batteryboost/{enable}": {
       "post": {
         "operationId": "setLoadpointBatteryBoost",
@@ -484,7 +573,7 @@
       "post": {
         "operationId": "setLoadpointDisableDelay",
         "summary": "Disable threshold-delay",
-        "description": "Delay before charging stops in solar mode.",
+        "description": "Delay before charging stops in smart mode.",
         "externalDocs": {
           "url": "https://docs.evcc.io/en/reference/configuration/loadpoints"
         },
@@ -510,7 +599,7 @@
       "post": {
         "operationId": "setLoadpointDisableThreshold",
         "summary": "Disable threshold",
-        "description": "Specifies the grid draw power to stop charging in solar mode.",
+        "description": "Specifies the grid draw power to stop charging in smart mode.",
         "externalDocs": {
           "url": "https://docs.evcc.io/en/reference/configuration/loadpoints#threshold-1"
         },
@@ -536,7 +625,7 @@
       "post": {
         "operationId": "setLoadpointEnableDelay",
         "summary": "Enable threshold-delay",
-        "description": "Delay before charging starts in solar mode.",
+        "description": "Delay before charging starts in smart mode.",
         "externalDocs": {
           "url": "https://docs.evcc.io/en/reference/configuration/loadpoints#delay"
         },
@@ -562,7 +651,7 @@
       "post": {
         "operationId": "setLoadpointEnableThreshold",
         "summary": "Enable threshold",
-        "description": "Specifies the available surplus power to start charging in solar mode.",
+        "description": "Specifies the available surplus power to start charging in smart mode.",
         "externalDocs": {
           "url": "https://docs.evcc.io/en/reference/configuration/loadpoints#threshold"
         },
@@ -765,7 +854,7 @@
             "$ref": "#/components/responses/NumberResult"
           },
           "400": {
-            "description": "Invalid phases-value. You have most likely entered the value 0 for a wallbox that cannot switch phases automatically."
+            "description": "Invalid phases-value. You have most likely entered the value 0 for a charger that cannot switch phases automatically."
           }
         }
       }
@@ -871,45 +960,10 @@
         }
       }
     },
-    "/loadpoints/{id}/plan/repeating/preview/{soc}/{weekdays}/{hourMinuteTime}/{timezone}": {
-      "get": {
-        "operationId": "previewLoadpointRepeatingPlan",
-        "summary": "Repeating plan preview",
-        "description": "Simulate repeating charging plan and return the result. Does not alter the actual charging plan.",
-        "externalDocs": {
-          "url": "https://docs.evcc.io/en/features/plans"
-        },
-        "tags": [
-          "loadpoints"
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/id"
-          },
-          {
-            "$ref": "#/components/parameters/soc"
-          },
-          {
-            "$ref": "#/components/parameters/weekdays"
-          },
-          {
-            "$ref": "#/components/parameters/hourMinuteTime"
-          },
-          {
-            "$ref": "#/components/parameters/timezone"
-          }
-        ],
-        "responses": {
-          "200": {
-            "$ref": "#/components/responses/PlanRatesResult"
-          }
-        }
-      }
-    },
     "/loadpoints/{id}/plan/static/preview/soc/{soc}/{timestamp}": {
       "get": {
         "operationId": "previewLoadpointSocPlan",
-        "summary": "Simulate soc-based charging plan",
+        "summary": "Simulate SoC-based charging plan",
         "description": "Simulate charging plan based on SoC goal. Does not alter the actual charging plan.",
         "externalDocs": {
           "url": "https://docs.evcc.io/en/features/plans"
@@ -1130,6 +1184,36 @@
         }
       }
     },
+    "/loadpoints/{id}/solarshare/{share}": {
+      "post": {
+        "operationId": "setLoadpointSolarShare",
+        "summary": "Set solar share",
+        "description": "Set the share of the minimum charging power that must come from solar surplus in smart mode. 1 (default) requires full surplus, 0 starts charging as soon as there is no grid import. Ignored while enable/disable thresholds are configured. Usually 0 to 1; values outside that range are possible for special cases.",
+        "tags": [
+          "loadpoints"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "name": "share",
+            "in": "path",
+            "description": "Solar share of the minimum charging power.",
+            "required": true,
+            "example": 0.5,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/NumberResult"
+          }
+        }
+      }
+    },
     "/loadpoints/{id}/vehicle": {
       "delete": {
         "operationId": "removeLoadpointVehicle",
@@ -1258,6 +1342,26 @@
         }
       }
     },
+    "/gridexportlimit/{power}": {
+      "post": {
+        "operationId": "setGridExportLimit",
+        "summary": "Set grid export limit",
+        "description": "Set the static grid export power limit in W used as optimizer constraint. 0 disables the limit. An active HEMS curtailment takes precedence.",
+        "tags": [
+          "general"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/power"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/NumberResult"
+          }
+        }
+      }
+    },
     "/solaradjusted/{enable}": {
       "post": {
         "operationId": "setSolarAdjusted",
@@ -1274,6 +1378,136 @@
         "responses": {
           "200": {
             "$ref": "#/components/responses/BooleanResult"
+          }
+        }
+      }
+    },
+    "/optimizerriskprofile": {
+      "post": {
+        "operationId": "setOptimizerRiskProfile",
+        "summary": "Set optimizer risk profile",
+        "description": "Make the optimizer hedge against forecast errors. A slot may deliver less solar and need more energy than forecasted by the given shares, in at most `budget` slots per day.",
+        "tags": [
+          "experimental"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskProfile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk profile."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeOptimizerRiskProfile",
+        "summary": "Remove optimizer risk profile",
+        "description": "The optimizer plans on the forecasts as they are.",
+        "tags": [
+          "experimental"
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/NullResult"
+          }
+        }
+      }
+    },
+    "/config/optimizerautomatic/{value}": {
+      "post": {
+        "operationId": "setOptimizerAutomatic",
+        "summary": "Set optimizer automatic level",
+        "description": "Let the optimizer directly control the home battery (`battery`) or home battery and loadpoints (`full`) instead of only advising (`off`). Requires a sponsor token.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "experimental"
+        ],
+        "parameters": [
+          {
+            "name": "value",
+            "description": "What the optimizer controls.",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "off",
+                "battery",
+                "full"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/StringResult"
+          }
+        }
+      }
+    },
+    "/config/onboarding": {
+      "put": {
+        "operationId": "setOnboarding",
+        "summary": "Set onboarding state",
+        "description": "Setup wizard completion and dismissed setup checklist items.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "general"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingState"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated onboarding state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid item"
           }
         }
       }
@@ -1326,6 +1560,14 @@
         "externalDocs": {
           "url": "https://docs.evcc.io/en/features/sessions"
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "tags": [
           "sessions"
         ],
@@ -1363,6 +1605,14 @@
         "externalDocs": {
           "url": "https://docs.evcc.io/en/features/sessions"
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "tags": [
           "sessions"
         ],
@@ -1459,7 +1709,7 @@
           {
             "name": "month",
             "in": "query",
-            "description": "Month filter",
+            "description": "Month filter, in the time zone of the instance",
             "schema": {
               "type": "integer",
               "example": 2,
@@ -1470,7 +1720,7 @@
           {
             "name": "year",
             "in": "query",
-            "description": "Year filter",
+            "description": "Year filter, in the time zone of the instance",
             "schema": {
               "type": "integer",
               "example": 2025
@@ -1494,6 +1744,132 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid year or month"
+          }
+        }
+      }
+    },
+    "/config/currency": {
+      "put": {
+        "operationId": "setCurrency",
+        "summary": "Set currency",
+        "description": "Set the currency used for prices, costs and savings.",
+        "tags": [
+          "general"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string",
+                "description": "ISO 4217 currency code",
+                "example": "EUR"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BlankResponse"
+          },
+          "400": {
+            "description": "Invalid currency code"
+          }
+        }
+      }
+    },
+    "/config/country": {
+      "put": {
+        "operationId": "setCountry",
+        "summary": "Set country",
+        "description": "Set the site country. Used for region-specific hints and defaults. Empty string clears the setting.",
+        "tags": [
+          "general"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string",
+                "description": "ISO 3166-1 alpha-2 country code",
+                "example": "DE"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BlankResponse"
+          },
+          "400": {
+            "description": "Invalid country code"
+          }
+        }
+      }
+    },
+    "/config/timezone": {
+      "put": {
+        "operationId": "setTimezone",
+        "summary": "Set time zone",
+        "description": "Set the time zone of the instance. Applies after a restart. Empty string follows the system time zone.",
+        "tags": [
+          "general"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string",
+                "description": "IANA time zone name",
+                "example": "Europe/Berlin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BlankResponse"
+          },
+          "400": {
+            "description": "Invalid time zone"
+          }
+        }
+      }
+    },
+    "/config/gridconnection": {
+      "put": {
+        "operationId": "setGridConnection",
+        "summary": "Set grid connection",
+        "description": "Set the grid connection. 3p4w for three-phase four-wire grids with neutral (3 x 230/400 V), 3p3w for three-phase three-wire grids without neutral (3 x 230 V).",
+        "tags": [
+          "general"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "3p4w",
+                  "3p3w"
+                ],
+                "example": "3p3w"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BlankResponse"
+          },
+          "400": {
+            "description": "Invalid grid connection"
           }
         }
       }
@@ -1561,11 +1937,11 @@
     },
     "/state": {
       "get": {
-        "operationId": "state",
+        "operationId": "getState",
         "summary": "System state",
         "description": "Returns the complete state of the system. This structure is used by the UI and also published via websocket and MQTT. It can be filtered by JQ to only return a subset of the data. Note: the response mirrors the internal UI state and carries no compatibility promise. Fields may change or disappear between releases.",
         "externalDocs": {
-          "url": "https://docs.evcc.io/integrations/rest-api"
+          "url": "https://docs.evcc.io/en/reference/state"
         },
         "tags": [
           "state"
@@ -1927,6 +2303,89 @@
         }
       }
     },
+    "/vehicles/{name}/alwayscharge": {
+      "delete": {
+        "operationId": "deleteVehicleAlwaysCharge",
+        "summary": "Reset always charge",
+        "description": "Resets the vehicle always charge default to keep the loadpoint state.",
+        "externalDocs": {
+          "url": "https://docs.evcc.io/en/features/solar-charging"
+        },
+        "tags": [
+          "vehicles"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/vehicleName"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "alwaysCharge": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/VehicleAlwaysCharge"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vehicles/{name}/alwayscharge/{alwaysCharge}": {
+      "post": {
+        "operationId": "setVehicleAlwaysCharge",
+        "summary": "Set always charge",
+        "description": "Sets the always charge state applied when this vehicle becomes active on a loadpoint.",
+        "externalDocs": {
+          "url": "https://docs.evcc.io/en/features/solar-charging"
+        },
+        "tags": [
+          "vehicles"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/vehicleName"
+          },
+          {
+            "$ref": "#/components/parameters/vehicleAlwaysCharge"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "alwaysCharge": {
+                      "$ref": "#/components/schemas/VehicleAlwaysCharge"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/vehicles/{name}/plan/repeating": {
       "post": {
         "operationId": "updateVehicleRepeatingPlans",
@@ -2177,7 +2636,7 @@
       "post": {
         "operationId": "resetDatabase",
         "summary": "Reset database",
-        "description": "Selectively deletes sessions and/or settings from the database. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. The instance restarts after a successful reset.",
+        "description": "Selectively deletes sessions, settings and/or remote access data from the database. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. The instance restarts after a successful reset.",
         "tags": [
           "db"
         ],
@@ -2208,6 +2667,10 @@
                   "settings": {
                     "type": "boolean",
                     "description": "Delete all settings, configs, and meters"
+                  },
+                  "remote": {
+                    "type": "boolean",
+                    "description": "Delete remote access configuration and registered clients"
                   }
                 }
               }
@@ -2217,6 +2680,171 @@
         "responses": {
           "204": {
             "description": "Reset successful, instance is restarting"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/db/metrics/energy": {
+      "delete": {
+        "operationId": "deleteEnergyMetrics",
+        "summary": "Delete energy metrics",
+        "description": "Deletes recorded energy slots in the given time range, optionally narrowed by entity. Filter parameters match /history/energy, so the same request can be previewed there before deleting. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt.",
+        "tags": [
+          "db"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/adminPassword"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "description": "Start time, inclusive (RFC3339)",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "example": "2026-07-01T00:00:00Z"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "End time, exclusive (RFC3339)",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "example": "2026-07-02T00:00:00Z"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "Filter by entity group",
+            "schema": {
+              "type": "string",
+              "example": "forecast",
+              "enum": [
+                "forecast",
+                "battery",
+                "grid",
+                "pv",
+                "home",
+                "loadpoint",
+                "meter",
+                "consumer",
+                "temperature"
+              ]
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Filter by entity name",
+            "schema": {
+              "type": "string",
+              "example": "db:8"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "description": "Filter by entity title",
+            "schema": {
+              "type": "string",
+              "example": "Battery"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Deleted"
+          },
+          "400": {
+            "description": "Invalid parameters or database offline"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/db/metrics/tariffs": {
+      "delete": {
+        "operationId": "deleteTariffMetrics",
+        "summary": "Delete tariff metrics",
+        "description": "Deletes recorded tariff values in the given time range. Without usage the entire record is removed, otherwise only that usage is cleared and records left without any value are removed. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt.",
+        "tags": [
+          "db"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/adminPassword"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "description": "Start time, inclusive (RFC3339)",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "example": "2026-07-01T00:00:00Z"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "End time, exclusive (RFC3339)",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "example": "2026-07-02T00:00:00Z"
+            }
+          },
+          {
+            "name": "usage",
+            "in": "query",
+            "description": "Limit deletion to a single tariff usage",
+            "schema": {
+              "type": "string",
+              "example": "co2",
+              "enum": [
+                "grid",
+                "feedin",
+                "co2",
+                "temperature"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Deleted"
+          },
+          "400": {
+            "description": "Invalid parameters or database offline"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -2234,24 +2862,10 @@
         ],
         "parameters": [
           {
-            "name": "from",
-            "in": "query",
-            "description": "Start time (RFC3339)",
-            "schema": {
-              "type": "string",
-              "format": "date-time",
-              "example": "2026-07-01T00:00:00Z"
-            }
+            "$ref": "#/components/parameters/historyFrom"
           },
           {
-            "name": "to",
-            "in": "query",
-            "description": "End time (RFC3339)",
-            "schema": {
-              "type": "string",
-              "format": "date-time",
-              "example": "2026-07-02T00:00:00Z"
-            }
+            "$ref": "#/components/parameters/historyTo"
           },
           {
             "name": "aggregate",
@@ -2340,12 +2954,284 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "array",
+                  "description": "One series per entity, or per group when grouped",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "description": "Entity title, omitted when grouped"
+                      },
+                      "group": {
+                        "type": "string",
+                        "enum": [
+                          "pv",
+                          "battery",
+                          "grid",
+                          "loadpoint",
+                          "consumer",
+                          "meter",
+                          "home",
+                          "forecast",
+                          "temperature"
+                        ]
+                      },
+                      "isTemp": {
+                        "type": "boolean",
+                        "description": "socTemp values are temperatures, not state of charge"
+                      },
+                      "data": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "start": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "end": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "energy": {
+                              "type": "number",
+                              "description": "kWh"
+                            },
+                            "returnEnergy": {
+                              "type": "number",
+                              "description": "kWh exported or discharged"
+                            },
+                            "socTemp": {
+                              "type": "number",
+                              "description": "State of charge in percent or temperature of a single slot"
+                            },
+                            "cost": {
+                              "type": "number",
+                              "description": "Grid import cost, where a price exists"
+                            },
+                            "pricedEnergy": {
+                              "type": "number",
+                              "description": "kWh imported where a price exists"
+                            },
+                            "returnCost": {
+                              "type": "number",
+                              "description": "Grid export revenue, where a price exists"
+                            },
+                            "pricedReturnEnergy": {
+                              "type": "number",
+                              "description": "kWh exported where a price exists"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               },
               "text/csv": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters or database offline"
+          }
+        }
+      }
+    },
+    "/history/flow": {
+      "get": {
+        "operationId": "getEnergyFlow",
+        "summary": "Energy flow",
+        "description": "Returns the energy attributed from sources (pv, battery, grid) to sinks (home, battery, loadpoint, export) over the period, plus grid cost and CO₂ sums where tariff data exists.",
+        "tags": [
+          "experimental"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/historyFrom"
+          },
+          {
+            "$ref": "#/components/parameters/historyTo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Energy flow data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "flows": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Flow"
+                      }
+                    },
+                    "entities": {
+                      "type": "array",
+                      "description": "Flows into each consumer and loadpoint, priced per slot",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "group": {
+                            "type": "string",
+                            "enum": [
+                              "consumer",
+                              "loadpoint"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "virtual": {
+                            "type": "boolean",
+                            "description": "Home consumption not covered by a consumer"
+                          },
+                          "flows": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/Flow"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "cost": {
+                      "type": "object",
+                      "description": "Grid cost sums, omitted without grid price data",
+                      "properties": {
+                        "import": {
+                          "type": "number"
+                        },
+                        "export": {
+                          "type": "number"
+                        },
+                        "importEnergy": {
+                          "type": "number",
+                          "description": "kWh where a price exists"
+                        },
+                        "exportEnergy": {
+                          "type": "number",
+                          "description": "kWh where a price exists"
+                        },
+                        "avgGrid": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "co2": {
+                      "type": "object",
+                      "description": "Grid CO₂ sums in kg, omitted without CO₂ data",
+                      "properties": {
+                        "consumption": {
+                          "type": "number",
+                          "description": "Emissions of the grid share that went to home and loadpoints"
+                        },
+                        "consumptionEnergy": {
+                          "type": "number",
+                          "description": "kWh"
+                        },
+                        "baseline": {
+                          "type": "number"
+                        },
+                        "avgCo2": {
+                          "type": "number",
+                          "description": "g/kWh"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters or database offline"
+          }
+        }
+      }
+    },
+    "/history/tariffs": {
+      "get": {
+        "operationId": "getTariffHistory",
+        "summary": "Tariff history",
+        "description": "Returns the persisted 15 minute tariff slots in the period, or their averages per hour, day or month.",
+        "tags": [
+          "experimental"
+        ],
+        "parameters": [
+          {
+            "name": "aggregate",
+            "in": "query",
+            "description": "Bucket size, 15 minute slots by default",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "15m",
+                "hour",
+                "day",
+                "month"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/historyFrom"
+          },
+          {
+            "$ref": "#/components/parameters/historyTo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tariff slots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "grid": {
+                        "type": "number",
+                        "description": "Grid price per kWh, the bucket average when aggregated"
+                      },
+                      "gridMin": {
+                        "type": "number",
+                        "description": "Lowest slot price in the bucket, aggregated only"
+                      },
+                      "gridMax": {
+                        "type": "number",
+                        "description": "Highest slot price in the bucket, aggregated only"
+                      },
+                      "feedin": {
+                        "type": "number",
+                        "description": "Grid export price per kWh, the bucket average when aggregated"
+                      },
+                      "feedinMin": {
+                        "type": "number"
+                      },
+                      "feedinMax": {
+                        "type": "number"
+                      },
+                      "co2": {
+                        "type": "number",
+                        "description": "g/kWh"
+                      },
+                      "temperature": {
+                        "type": "number",
+                        "description": "°C"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -2465,6 +3351,26 @@
           }
         }
       },
+      "VehicleAlwaysCharge": {
+        "description": "Always charge default applied on identification. Once is not supported for vehicles.",
+        "type": "string",
+        "enum": [
+          "off",
+          "on"
+        ]
+      },
+      "ChargeModeInput": {
+        "description": "Charging behavior. The values `pv` and `minpv` are deprecated aliases: `pv` maps to `smart`, `minpv` maps to `smart` with always charge enabled.",
+        "type": "string",
+        "enum": [
+          "off",
+          "smart",
+          "now",
+          "pv",
+          "minpv"
+        ],
+        "example": "smart"
+      },
       "Current": {
         "description": "Electric current in A",
         "type": "number",
@@ -2477,25 +3383,48 @@
         "example": 25.5,
         "minimum": 0
       },
+      "Flow": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "enum": [
+              "pv",
+              "battery",
+              "grid"
+            ]
+          },
+          "to": {
+            "type": "string",
+            "enum": [
+              "home",
+              "battery",
+              "loadpoint",
+              "export"
+            ]
+          },
+          "energy": {
+            "type": "number",
+            "description": "kWh"
+          },
+          "cost": {
+            "type": "number",
+            "description": "Cost of the energy, for home and loadpoint"
+          },
+          "pricedEnergy": {
+            "type": "number",
+            "description": "kWh where a price exists"
+          },
+          "pvEnergy": {
+            "type": "number",
+            "description": "kWh produced by the solar system, directly or stored in the battery, for home and loadpoint"
+          }
+        }
+      },
       "Delay": {
         "description": "Duration in seconds.",
         "type": "integer",
         "example": 60
-      },
-      "HourMinuteTime": {
-        "description": "Time in `HH:MM` format",
-        "type": "string",
-        "pattern": "[0-1][0-9]:[0-5][0-9]",
-        "format": "HH:MM",
-        "example": "12:30"
-      },
-      "IANATimeZone": {
-        "description": "Timezone in IANA format",
-        "externalDocs": {
-          "url": "https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List"
-        },
-        "type": "string",
-        "example": "Europe/Berlin"
       },
       "Id": {
         "description": "Loadpoint index starting at 1.",
@@ -2602,7 +3531,7 @@
         }
       },
       "Soc": {
-        "description": "SOC in %",
+        "description": "SoC in %",
         "type": "number",
         "example": 60,
         "minimum": 0,
@@ -2635,31 +3564,25 @@
         "type": "string",
         "example": "blauer e-Golf"
       },
-      "Weekdays": {
-        "description": "The Weekdays",
-        "type": "array",
-        "uniqueItems": true,
-        "example": [
-          1,
-          3,
-          4
-        ],
-        "items": {
-          "description": "0: Sunday, 1: Monday, 2: Tuesday, 3: Wednesday, 4: Thursday, 5: Friday, 6: Saturday",
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 6
-        }
-      },
       "BatteryMode": {
         "description": "Battery operation mode.",
         "type": "string",
         "enum": [
           "unknown",
           "normal",
-          "hold",
+          "holddischarge",
           "charge",
-          "holdcharge"
+          "holdcharge",
+          "discharge"
+        ]
+      },
+      "AlwaysCharge": {
+        "description": "Always charge state. Smart mode charges continuously at least at minimum power.",
+        "type": "string",
+        "enum": [
+          "off",
+          "on",
+          "once"
         ]
       },
       "ChargeMode": {
@@ -2667,9 +3590,8 @@
         "type": "string",
         "enum": [
           "off",
-          "now",
-          "minpv",
-          "pv"
+          "smart",
+          "now"
         ]
       },
       "Rate": {
@@ -2689,6 +3611,10 @@
           "value": {
             "description": "Price per kWh in the configured currency or emissions in g/kWh.",
             "type": "number"
+          },
+          "estimate": {
+            "description": "Predicted value that may still be replaced by an actual one.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2734,6 +3660,66 @@
           "precondition"
         ]
       },
+      "RiskProfile": {
+        "description": "Forecast uncertainty the optimizer hedges against.",
+        "type": "object",
+        "properties": {
+          "solar": {
+            "description": "Share of the solar forecast a slot may fall short of, between 0 and 1.",
+            "type": "number"
+          },
+          "demand": {
+            "description": "Share of the demand forecast a slot may exceed, between 0 and 1.",
+            "type": "number"
+          },
+          "budget": {
+            "description": "15min slots per day that deviate adversely, above 0 up to 96.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "solar",
+          "demand",
+          "budget"
+        ]
+      },
+      "OnboardingItem": {
+        "description": "Setup checklist item.",
+        "type": "string",
+        "enum": [
+          "battery",
+          "pv",
+          "grid",
+          "loadpoint",
+          "heater",
+          "consumer",
+          "gridImport",
+          "gridExport",
+          "co2",
+          "solar"
+        ]
+      },
+      "OnboardingState": {
+        "description": "Setup wizard and checklist state.",
+        "type": "object",
+        "properties": {
+          "done": {
+            "description": "Setup wizard was finished or skipped.",
+            "type": "boolean"
+          },
+          "dismissed": {
+            "description": "Dismissed setup checklist items.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingItem"
+            }
+          }
+        },
+        "required": [
+          "done",
+          "dismissed"
+        ]
+      },
       "ChargerStatusReason": {
         "description": "Reason why the charger is waiting.",
         "type": "string",
@@ -2744,7 +3730,7 @@
         ]
       },
       "PhaseAction": {
-        "description": "Pending phase switching action in solar mode.",
+        "description": "Pending phase switching action in smart mode.",
         "type": "string",
         "enum": [
           "inactive",
@@ -2753,12 +3739,47 @@
         ]
       },
       "PvAction": {
-        "description": "Pending charge start or stop action in solar mode.",
+        "description": "Pending charge start or stop action in smart mode.",
         "type": "string",
         "enum": [
           "inactive",
           "enable",
           "disable"
+        ]
+      },
+      "PeriodStats": {
+        "description": "Energy stats of a loadpoint over a period, attributed per 15-minute slot like the energy page.",
+        "type": "object",
+        "properties": {
+          "energy": {
+            "description": "Energy used in Wh.",
+            "type": "number"
+          },
+          "pvEnergy": {
+            "description": "Energy from solar in Wh.",
+            "type": "number"
+          },
+          "batteryEnergy": {
+            "description": "Energy from the home battery in Wh.",
+            "type": "number"
+          },
+          "pricePerKWh": {
+            "description": "Average energy price per kWh in the configured currency.",
+            "type": "number",
+            "nullable": true
+          },
+          "price": {
+            "description": "Total cost in the configured currency.",
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "energy",
+          "pvEnergy",
+          "batteryEnergy",
+          "pricePerKWh",
+          "price"
         ]
       },
       "LoadpointSuggestion": {
@@ -2779,6 +3800,18 @@
           },
           "discharge": {
             "description": "Recommended discharge power in W.",
+            "type": "number"
+          },
+          "grid": {
+            "description": "Planned site grid flow of the slot in W, positive means import.",
+            "type": "number"
+          },
+          "batteryDischarge": {
+            "description": "Planned home battery discharge feeding the site in W.",
+            "type": "number"
+          },
+          "batteryCharge": {
+            "description": "Planned home battery charge in W.",
             "type": "number"
           },
           "actionable": {
@@ -2816,6 +3849,10 @@
             "description": "Unique loadpoint identifier used in API routes and configuration.",
             "type": "string"
           },
+          "alwaysCharge": {
+            "$ref": "#/components/schemas/AlwaysCharge",
+            "description": "Always charge state. Smart mode charges continuously at least at minimum power."
+          },
           "batteryBoost": {
             "description": "Battery boost is active. When enabled, home battery power is used for fast charging.",
             "type": "boolean"
@@ -2840,7 +3877,7 @@
             "type": "number"
           },
           "chargeRemainingEnergy": {
-            "description": "Estimated remaining energy in kWh.",
+            "description": "Estimated remaining energy in Wh.",
             "type": "number"
           },
           "chargeTotalImport": {
@@ -2855,7 +3892,7 @@
             }
           },
           "chargedEnergy": {
-            "description": "Energy charged in the current charging session in kWh.",
+            "description": "Energy charged in the current charging session in Wh.",
             "type": "number"
           },
           "chargerFeatureAutodetectDisabled": {
@@ -2880,6 +3917,14 @@
           },
           "chargerFeatureContinuous": {
             "description": "Charger is a heating device where disabled means normal operation.",
+            "type": "boolean"
+          },
+          "chargerFeatureDemandTemperature": {
+            "description": "Heating device demand forecast uses daily average profile scaled by outdoor temperature.",
+            "type": "boolean"
+          },
+          "chargerFeatureDemandWeekday": {
+            "description": "Heating device demand forecast uses same-weekday average over past 4 weeks.",
             "type": "boolean"
           },
           "chargerFeatureHeating": {
@@ -2948,12 +3993,16 @@
             "description": "Duration since the vehicle was connected, in seconds.",
             "type": "number"
           },
+          "disabled": {
+            "description": "Loadpoint is disabled via configuration.",
+            "type": "boolean"
+          },
           "disableDelay": {
-            "description": "Delay before charging stops in solar mode, in seconds.",
+            "description": "Delay before charging stops in smart mode, in seconds.",
             "type": "number"
           },
           "disableThreshold": {
-            "description": "Grid draw power above which charging stops in solar mode, in W.",
+            "description": "Grid draw power above which charging stops in smart mode, in W.",
             "type": "number"
           },
           "effectiveLimitSoc": {
@@ -2995,11 +4044,11 @@
             "type": "number"
           },
           "enableDelay": {
-            "description": "Delay before charging starts in solar mode, in seconds.",
+            "description": "Delay before charging starts in smart mode, in seconds.",
             "type": "number"
           },
           "enableThreshold": {
-            "description": "Available surplus power above which charging starts in solar mode, in W.",
+            "description": "Available surplus power above which charging starts in smart mode, in W.",
             "type": "number"
           },
           "enabled": {
@@ -3038,9 +4087,13 @@
             "description": "Current offered to the vehicle in A.",
             "type": "number"
           },
+          "optimizerControlled": {
+            "description": "Optimizer decides start/stop for this loadpoint, replacing the price limits.",
+            "type": "boolean"
+          },
           "phaseAction": {
             "$ref": "#/components/schemas/PhaseAction",
-            "description": "Pending phase switching action in solar mode."
+            "description": "Pending phase switching action in smart mode."
           },
           "phaseRemaining": {
             "description": "Remaining time until the pending phase switching action executes, in seconds.",
@@ -3102,17 +4155,19 @@
           },
           "pvAction": {
             "$ref": "#/components/schemas/PvAction",
-            "description": "Pending charge start or stop action in solar mode."
+            "description": "Pending charge start or stop action in smart mode."
           },
           "pvRemaining": {
             "description": "Remaining time until the pending charge start or stop action executes, in seconds.",
             "type": "number"
           },
-          "last24hEnergy": {
-            "type": "number"
+          "last24h": {
+            "$ref": "#/components/schemas/PeriodStats",
+            "description": "Energy stats of the last 24 hours."
           },
-          "last7dEnergy": {
-            "type": "number"
+          "last7d": {
+            "$ref": "#/components/schemas/PeriodStats",
+            "description": "Energy stats of the last 7 days."
           },
           "sessionCo2PerKWh": {
             "description": "Average CO₂ emissions of the current charging session in g/kWh.",
@@ -3120,7 +4175,7 @@
             "nullable": true
           },
           "sessionEnergy": {
-            "description": "Energy charged in the current charging session in kWh.",
+            "description": "Energy charged in the current charging session in Wh.",
             "type": "number"
           },
           "sessionPrice": {
@@ -3167,6 +4222,10 @@
             "nullable": true,
             "format": "date-time"
           },
+          "solarShare": {
+            "description": "Required solar share. Usually 0 to 1; values outside that range are possible via API for special cases.",
+            "type": "number"
+          },
           "suggestion": {
             "description": "Charging suggestion from the battery optimizer.",
             "nullable": true,
@@ -3181,6 +4240,7 @@
             "type": "string"
           },
           "todayEnergy": {
+            "description": "Energy used since midnight in Wh.",
             "type": "number"
           },
           "vehicleClimaterActive": {
@@ -3231,6 +4291,7 @@
         },
         "required": [
           "name",
+          "alwaysCharge",
           "batteryBoost",
           "chargeDuration",
           "chargePower",
@@ -3241,6 +4302,8 @@
           "chargerFeatureClimaterDisabled",
           "chargerFeatureCoarseCurrent",
           "chargerFeatureContinuous",
+          "chargerFeatureDemandTemperature",
+          "chargerFeatureDemandWeekday",
           "chargerFeatureHeating",
           "chargerFeatureIntegratedDevice",
           "chargerFeatureOffline",
@@ -3277,6 +4340,7 @@
           "minSocNotReached",
           "mode",
           "offeredCurrent",
+          "optimizerControlled",
           "phaseAction",
           "phaseRemaining",
           "phasesActive",
@@ -3303,6 +4367,7 @@
           "smartFeedInPriorityActive",
           "smartFeedInPriorityLimit",
           "smartFeedInPriorityNextStart",
+          "solarShare",
           "title",
           "vehicleClimaterActive",
           "vehicleDetectionActive",
@@ -3317,28 +4382,24 @@
         ]
       },
       "ForecastSlot": {
-        "description": "A forecast value for a time slot.",
-        "type": "object",
-        "properties": {
-          "start": {
-            "description": "Start of the time slot.",
-            "type": "string",
-            "format": "date-time"
+        "description": "A forecast time slot as [start, end, value] array. Start and end are unix seconds. Value unit depends on the forecast type. A trailing 1 marks an estimate.",
+        "anyOf": [
+          {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
           },
-          "end": {
-            "description": "End of the time slot.",
-            "type": "string",
-            "format": "date-time"
-          },
-          "value": {
-            "description": "Forecast value of the time slot. Unit depends on the forecast type.",
-            "type": "number"
+          {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4
           }
-        },
-        "required": [
-          "start",
-          "end",
-          "value"
         ]
       },
       "EnergyByDay": {
@@ -3360,23 +4421,13 @@
         ]
       },
       "TimeseriesEntry": {
-        "description": "A forecast value at a point in time.",
-        "type": "object",
-        "properties": {
-          "val": {
-            "description": "Forecast power in W.",
-            "type": "number"
-          },
-          "ts": {
-            "description": "Time of the forecast value.",
-            "type": "string",
-            "format": "date-time"
-          }
+        "description": "A forecast value at a point in time as [ts, val] array. ts is unix seconds, val is power in W.",
+        "type": "array",
+        "items": {
+          "type": "number"
         },
-        "required": [
-          "val",
-          "ts"
-        ]
+        "minItems": 2,
+        "maxItems": 2
       },
       "SolarDetails": {
         "description": "Solar production forecast.",
@@ -3437,13 +4488,14 @@
             }
           },
           "feedin": {
-            "description": "Feed-in rate forecast. Rate per kWh in the configured currency per time slot.",
+            "description": "Grid export price forecast. Price per kWh in the configured currency per time slot.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ForecastSlot"
             }
           },
           "temperature": {
+            "description": "Temperature forecast in °C per time slot.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ForecastSlot"
@@ -3476,7 +4528,12 @@
           "SEK",
           "ZAR",
           "TRY",
-          "MYR"
+          "MYR",
+          "THB",
+          "BYN",
+          "UAH",
+          "RUB",
+          "KZT"
         ]
       },
       "FatalError": {
@@ -3528,7 +4585,7 @@
             "type": "string",
             "enum": [
               "normal",
-              "hold",
+              "holddischarge",
               "charge",
               "holdcharge",
               "discharge"
@@ -3540,6 +4597,10 @@
           },
           "discharge": {
             "description": "Recommended discharge power in W.",
+            "type": "number"
+          },
+          "grid": {
+            "description": "Planned site grid flow of the slot in W, positive means import.",
             "type": "number"
           },
           "actionable": {
@@ -3555,6 +4616,10 @@
         "description": "Measurement data of a single home battery meter.",
         "type": "object",
         "properties": {
+          "id": {
+            "description": "Config id of the meter. Unset for meters defined in evcc.yaml.",
+            "type": "number"
+          },
           "name": {
             "description": "Unique device name of the meter.",
             "type": "string"
@@ -3593,6 +4658,13 @@
               "type": "number"
             }
           },
+          "voltages": {
+            "description": "Voltage per phase in V.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
           "soc": {
             "description": "Charge level in %.",
             "type": "number"
@@ -3601,8 +4673,23 @@
             "description": "Battery supports external control of its operation mode.",
             "type": "boolean"
           },
+          "modes": {
+            "description": "Battery modes supported by the device.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "capacity": {
             "description": "Battery capacity in kWh. Zero when not specified.",
+            "type": "number"
+          },
+          "minSoc": {
+            "description": "Minimum soc (reserve) in % as configured on the device.",
+            "type": "number"
+          },
+          "maxSoc": {
+            "description": "Maximum soc (charge limit) in % as configured on the device.",
             "type": "number"
           },
           "suggestion": {
@@ -3671,7 +4758,11 @@
             "type": "number"
           },
           "energy": {
-            "description": "Total battery energy in kWh.",
+            "description": "Total discharged energy in kWh.",
+            "type": "number"
+          },
+          "returnEnergy": {
+            "description": "Total charged energy in kWh.",
             "type": "number"
           },
           "devices": {
@@ -3684,6 +4775,18 @@
           "forecast": {
             "$ref": "#/components/schemas/BatteryForecast",
             "description": "Projected charge levels based on the solar and price forecast."
+          },
+          "price": {
+            "description": "Average price of the stored energy per kWh, in the configured currency. Derived from how the battery was charged.",
+            "type": "number"
+          },
+          "co2": {
+            "description": "Average CO₂ emissions of the stored energy in g/kWh. Derived from how the battery was charged.",
+            "type": "number"
+          },
+          "pvShare": {
+            "description": "Share of solar energy in the stored energy, between 0 and 1. Derived from how the battery was charged.",
+            "type": "number"
           }
         },
         "required": [
@@ -3696,6 +4799,10 @@
         "description": "Measurement data of a single meter.",
         "type": "object",
         "properties": {
+          "id": {
+            "description": "Config id of the meter. Unset for meters defined in evcc.yaml.",
+            "type": "number"
+          },
           "name": {
             "description": "Unique device name of the meter.",
             "type": "string"
@@ -3733,10 +4840,25 @@
             "items": {
               "type": "number"
             }
+          },
+          "voltages": {
+            "description": "Voltage per phase in V.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
           }
         },
         "required": [
           "power"
+        ]
+      },
+      "GRID_CONNECTION": {
+        "description": "Grid connection, with or without neutral conductor.",
+        "type": "string",
+        "enum": [
+          "3p4w",
+          "3p3w"
         ]
       },
       "GenericConfigStatus": {
@@ -3896,7 +5018,7 @@
             "type": "boolean"
           },
           "curtailed": {
-            "description": "Allowed feed-in in %. Values below 100 mean production is curtailed.",
+            "description": "Allowed grid export in %. Values below 100 mean production is curtailed.",
             "type": "number"
           },
           "maxConsumptionPower": {
@@ -3973,6 +5095,10 @@
           "token": {
             "description": "Sponsor token. Redacted.",
             "type": "string"
+          },
+          "hardware": {
+            "description": "Hardware sponsorship.",
+            "type": "boolean"
           }
         }
       },
@@ -4016,15 +5142,15 @@
         ]
       },
       "EebusConfig": {
-        "description": "EEBus integration configuration.",
+        "description": "EEBUS integration configuration.",
         "type": "object",
         "properties": {
           "uri": {
-            "description": "URI the EEBus service listens on.",
+            "description": "URI the EEBUS service listens on.",
             "type": "string"
           },
           "port": {
-            "description": "Port the EEBus service listens on.",
+            "description": "Port the EEBUS service listens on.",
             "type": "number"
           },
           "shipid": {
@@ -4032,7 +5158,7 @@
             "type": "string"
           },
           "interfaces": {
-            "description": "Network interfaces the EEBus service uses.",
+            "description": "Network interfaces the EEBUS service uses.",
             "type": "array",
             "items": {
               "type": "string"
@@ -4049,7 +5175,7 @@
         ]
       },
       "EebusStatus": {
-        "description": "EEBus runtime status.",
+        "description": "EEBUS runtime status.",
         "type": "object",
         "properties": {
           "ski": {
@@ -4066,7 +5192,7 @@
         ]
       },
       "Eebus": {
-        "description": "EEBus integration configuration and status.",
+        "description": "EEBUS integration configuration and status.",
         "type": "object",
         "properties": {
           "config": {
@@ -4122,6 +5248,10 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "error": {
+            "description": "Last connection error.",
+            "type": "string"
           }
         },
         "required": [
@@ -4302,6 +5432,10 @@
         "description": "A load management circuit limiting power and current of its assigned loadpoints.",
         "type": "object",
         "properties": {
+          "name": {
+            "description": "Circuit name used as configuration reference.",
+            "type": "string"
+          },
           "title": {
             "description": "Circuit title for UI display.",
             "type": "string"
@@ -4341,7 +5475,8 @@
         "enum": [
           "co2",
           "pricedynamic",
-          "priceforecast"
+          "priceforecast",
+          "pricestatic"
         ]
       },
       "DeviceColorEntry": {
@@ -4349,9 +5484,11 @@
         "type": "object",
         "properties": {
           "title": {
+            "description": "Device title the color is assigned to.",
             "type": "string"
           },
           "color": {
+            "description": "Assigned color as CSS value.",
             "type": "string"
           }
         },
@@ -4402,11 +5539,7 @@
             }
           },
           "time": {
-            "description": "Target time in HH:MM format.",
-            "type": "string"
-          },
-          "tz": {
-            "description": "Time zone of the target time, like Europe/Berlin.",
+            "description": "Target time in HH:MM format, in the time zone of the `timezone` state.",
             "type": "string"
           },
           "soc": {
@@ -4421,7 +5554,6 @@
         "required": [
           "weekdays",
           "time",
-          "tz",
           "soc",
           "active"
         ]
@@ -4439,6 +5571,20 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ChargeMode"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  ""
+                ]
+              }
+            ]
+          },
+          "alwaysCharge": {
+            "description": "Always charge state applied when the vehicle connects.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlwaysCharge"
               },
               {
                 "type": "string",
@@ -4485,6 +5631,10 @@
           },
           "capacity": {
             "description": "Usable battery capacity in kWh.",
+            "type": "number"
+          },
+          "phases": {
+            "description": "Maximum number of phases supported by the vehicle. Zero means unknown.",
             "type": "number"
           },
           "icon": {
@@ -4615,10 +5765,12 @@
         "type": "object",
         "properties": {
           "config": {
-            "$ref": "#/components/schemas/OcppConfig"
+            "$ref": "#/components/schemas/OcppConfig",
+            "description": "OCPP server configuration."
           },
           "status": {
-            "$ref": "#/components/schemas/OcppStatus"
+            "$ref": "#/components/schemas/OcppStatus",
+            "description": "OCPP server status."
           }
         },
         "required": [
@@ -4723,6 +5875,14 @@
           }
         }
       },
+      "OptimizerAutomatic": {
+        "type": "string",
+        "enum": [
+          "off",
+          "battery",
+          "full"
+        ]
+      },
       "State": {
         "description": "Complete system state as returned by /api/state and pushed via websocket and MQTT. This structure mirrors the internal UI state and carries no compatibility promise. Fields may change or disappear between releases.",
         "type": "object",
@@ -4738,6 +5898,10 @@
           "setupRequired": {
             "description": "Initial setup is required.",
             "type": "boolean"
+          },
+          "onboarding": {
+            "$ref": "#/components/schemas/OnboardingState",
+            "description": "Setup wizard and checklist state."
           },
           "startupCompleted": {
             "description": "Startup has completed.",
@@ -4761,6 +5925,11 @@
           "currency": {
             "$ref": "#/components/schemas/Currency",
             "description": "Configured currency for all monetary values."
+          },
+          "country": {
+            "description": "Configured site country as ISO 3166-1 alpha-2 code. Empty when not set.",
+            "type": "string",
+            "example": "DE"
           },
           "fatal": {
             "description": "Fatal startup errors.",
@@ -4787,9 +5956,14 @@
             "example": "linux/amd64"
           },
           "timezone": {
-            "description": "Server time zone abbreviation and UTC offset.",
+            "description": "Time zone as IANA name. Empty if the system time zone has no known name.",
             "type": "string",
-            "example": "CEST +02:00"
+            "example": "Europe/Berlin"
+          },
+          "timezoneConfigured": {
+            "description": "Time zone set in the site settings as IANA name, applies after a restart. Empty if the system time zone is used.",
+            "type": "string",
+            "example": "Europe/Berlin"
           },
           "battery": {
             "$ref": "#/components/schemas/Battery",
@@ -4807,19 +5981,27 @@
             "description": "A grid meter is configured.",
             "type": "boolean"
           },
+          "gridConnection": {
+            "$ref": "#/components/schemas/GRID_CONNECTION",
+            "description": "Grid connection, with or without neutral conductor."
+          },
+          "voltage": {
+            "description": "Nominal grid voltage in V, line-to-line without neutral.",
+            "type": "number"
+          },
           "pv": {
-            "description": "Solar generation meters. One entry per configured pv meter.",
+            "description": "Solar meters. One entry per configured meter.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Meter"
             }
           },
           "pvPower": {
-            "description": "Total solar generation power in W. Sum of all pv meters.",
+            "description": "Total solar power in W. Sum of all solar meters.",
             "type": "number"
           },
           "pvEnergy": {
-            "description": "Total solar generation energy in kWh.",
+            "description": "Total solar production in kWh.",
             "type": "number"
           },
           "aux": {
@@ -4855,6 +6037,15 @@
             "description": "Configured grid operating point in W. Positive values maintain grid import.",
             "type": "number"
           },
+          "gridExportLimit": {
+            "description": "Static grid export power limit in W used as optimizer constraint, 0 = disabled. An active HEMS curtailment takes precedence.",
+            "type": "number"
+          },
+          "profilePercentile": {
+            "description": "Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average.",
+            "type": "number",
+            "nullable": true
+          },
           "greenShareHome": {
             "description": "Share of green energy in home consumption, between 0 and 1.",
             "type": "number"
@@ -4872,7 +6063,7 @@
             "type": "number"
           },
           "tariffFeedIn": {
-            "description": "Current feed-in rate per kWh in the configured currency.",
+            "description": "Current grid export price per kWh in the configured currency.",
             "type": "number"
           },
           "tariffCo2": {
@@ -4880,7 +6071,7 @@
             "type": "number"
           },
           "tariffSolar": {
-            "description": "Current cost of solar generation per kWh in the configured currency.",
+            "description": "Current cost of solar production per kWh in the configured currency.",
             "type": "number"
           },
           "tariffPriceHome": {
@@ -4900,6 +6091,7 @@
             "type": "number"
           },
           "tariffTemperature": {
+            "description": "Current outside temperature in °C.",
             "type": "number"
           },
           "mqtt": {
@@ -4928,7 +6120,7 @@
           },
           "eebus": {
             "$ref": "#/components/schemas/Eebus",
-            "description": "EEBus integration configuration and status."
+            "description": "EEBUS integration configuration and status."
           },
           "remote": {
             "$ref": "#/components/schemas/Remote",
@@ -4966,8 +6158,12 @@
               "$ref": "#/components/schemas/Circuit"
             }
           },
+          "circuitsConfig": {
+            "$ref": "#/components/schemas/GenericConfigStatus",
+            "description": "Load management configuration."
+          },
           "bufferSoc": {
-            "description": "Battery buffer SoC in %. Energy above this level may be used for charging in solar mode.",
+            "description": "Battery buffer SoC in %. Energy above this level may be used for charging in smart mode.",
             "type": "number"
           },
           "prioritySoc": {
@@ -4987,6 +6183,7 @@
             "type": "boolean"
           },
           "solarAdjusted": {
+            "description": "Solar forecast is adjusted to real production data (experimental).",
             "type": "boolean"
           },
           "batteryGridChargeLimit": {
@@ -4998,6 +6195,15 @@
             "description": "Home battery is currently charged from grid.",
             "type": "boolean"
           },
+          "batteryGridDischargeLimit": {
+            "description": "Grid export price limit for discharging the home battery to the grid (experimental).",
+            "type": "number",
+            "nullable": true
+          },
+          "batteryGridDischargeActive": {
+            "description": "Home battery is currently discharged to the grid.",
+            "type": "boolean"
+          },
           "smartCostAvailable": {
             "description": "A dynamic grid price or CO₂ forecast is configured.",
             "type": "boolean"
@@ -5007,7 +6213,7 @@
             "description": "Type of the smart charging limit, price based or emission based."
           },
           "smartFeedInPriorityAvailable": {
-            "description": "A feed-in tariff with forecast is configured.",
+            "description": "A grid export tariff with forecast is configured.",
             "type": "boolean"
           },
           "historyUpdated": {
@@ -5061,6 +6267,10 @@
             "description": "Battery optimizer is enabled.",
             "type": "boolean"
           },
+          "optimizerAutomatic": {
+            "$ref": "#/components/schemas/OptimizerAutomatic",
+            "description": "What the optimizer controls instead of only advising: nothing, the home battery, or battery and loadpoints."
+          },
           "optimizerChargingStrategy": {
             "description": "Selected battery optimizer charging strategy.",
             "type": "string"
@@ -5071,6 +6281,15 @@
             "items": {
               "type": "string"
             }
+          },
+          "optimizerRiskProfile": {
+            "description": "Forecast uncertainty the optimizer hedges against. Null plans on the forecasts as they are.",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiskProfile"
+              }
+            ]
           },
           "mcp": {
             "description": "Built-in MCP server is enabled.",
@@ -5089,6 +6308,26 @@
       }
     },
     "parameters": {
+      "historyFrom": {
+        "name": "from",
+        "in": "query",
+        "description": "Start time (RFC3339)",
+        "schema": {
+          "type": "string",
+          "format": "date-time",
+          "example": "2026-07-01T00:00:00Z"
+        }
+      },
+      "historyTo": {
+        "name": "to",
+        "in": "query",
+        "description": "End time (RFC3339)",
+        "schema": {
+          "type": "string",
+          "format": "date-time",
+          "example": "2026-07-02T00:00:00Z"
+        }
+      },
       "adminPassword": {
         "name": "X-Admin-Password",
         "in": "header",
@@ -5113,32 +6352,6 @@
         "required": true,
         "schema": {
           "$ref": "#/components/schemas/Phases"
-        }
-      },
-      "weekdays": {
-        "name": "weekdays",
-        "description": "The Weekdays",
-        "in": "path",
-        "required": true,
-        "schema": {
-          "$ref": "#/components/schemas/Weekdays"
-        }
-      },
-      "hourMinuteTime": {
-        "name": "hourMinuteTime",
-        "description": "Time in `HOURS:MINUTES` format",
-        "in": "path",
-        "required": true,
-        "schema": {
-          "$ref": "#/components/schemas/HourMinuteTime"
-        }
-      },
-      "timezone": {
-        "name": "timezone",
-        "in": "path",
-        "required": true,
-        "schema": {
-          "$ref": "#/components/schemas/IANATimeZone"
         }
       },
       "logAreas": {
@@ -5173,12 +6386,20 @@
         "in": "path",
         "required": true,
         "schema": {
-          "$ref": "#/components/schemas/ChargeMode"
+          "$ref": "#/components/schemas/ChargeModeInput"
+        }
+      },
+      "alwaysCharge": {
+        "name": "alwaysCharge",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/AlwaysCharge"
         }
       },
       "soc": {
         "name": "soc",
-        "description": "SOC in %",
+        "description": "SoC in %",
         "in": "path",
         "required": true,
         "schema": {
@@ -5210,6 +6431,14 @@
         "required": true,
         "schema": {
           "$ref": "#/components/schemas/VehicleName"
+        }
+      },
+      "vehicleAlwaysCharge": {
+        "name": "alwaysCharge",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/VehicleAlwaysCharge"
         }
       },
       "current": {
@@ -5258,7 +6487,7 @@
       },
       "costLimit": {
         "name": "cost",
-        "description": "Cost limit in configured currency (default EUR) or CO2 limit in g/kWh",
+        "description": "Cost limit in configured currency (default EUR) or CO₂ limit in g/kWh",
         "example": 0.25,
         "in": "path",
         "required": true,
@@ -5283,6 +6512,22 @@
       }
     },
     "responses": {
+      "Deleted": {
+        "description": "Success - number of deleted records",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "deleted": {
+                  "type": "integer",
+                  "example": 96
+                }
+              }
+            }
+          }
+        }
+      },
       "NanoSecondsResult": {
         "description": "Success - Number result - Unit is **nanoseconds**",
         "content": {
@@ -5314,7 +6559,7 @@
         }
       },
       "SocResult": {
-        "description": "Success - Soc result",
+        "description": "Success - SoC result",
         "content": {
           "application/json": {
             "schema": {
@@ -5344,6 +6589,16 @@
           "application/json": {
             "schema": {
               "type": "boolean"
+            }
+          }
+        }
+      },
+      "StringResult": {
+        "description": "Success - String result",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "string"
             }
           }
         }
@@ -5403,9 +6658,9 @@
           "application/json": {
             "schema": {
               "type": "integer",
-              "description": "Battery mode. 0: unknown, 1: normal, 2: hold, 3: charge, 4: holdcharge",
+              "description": "Battery mode. 0: unknown, 1: normal, 2: holddischarge, 3: charge, 4: holdcharge, 5: discharge",
               "minimum": 0,
-              "maximum": 4
+              "maximum": 5
             }
           }
         }

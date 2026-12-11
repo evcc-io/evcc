@@ -1,4 +1,5 @@
 template: epexprijzen-nl
+link: https://epexprijzen.nl
 products:
   - brand: epexprijzen.nl
 requirements:
@@ -8,6 +9,8 @@ requirements:
     de: Aktuelle Energiepreise in den Niederlanden. Preise enthalten standardmäßig Energiesteuer und Anbietergebühr. Wenn 'tax' oder 'charges' konfiguriert sind, werden die enthaltenen Beträge automatisch abgezogen, um Doppelzählungen zu vermeiden.
 group: price
 countries: ["NL"]
+protocols: [http]
+cloud: true
 params:
   - name: provider
     description:
@@ -19,22 +22,34 @@ params:
         "anwb-energie",
         "budget-energie",
         "coolblue-energie",
+        "delta-energie",
         "easyenergy",
         "eneco",
+        "energiedirect",
+        "energiek",
         "energie-vanons",
         "energyzero",
         "engie",
         "essent",
         "frank-energie",
         "frank-energie-slim",
+        "greenchoice",
+        "groenpand",
         "hegg",
         "innova",
+        "liveenergy",
+        "mega",
         "nextenergy",
+        "noord-energie",
+        "oxxio",
         "powerpeers",
+        "pure-energie",
         "quatt-energy",
         "samenom",
         "samsam",
+        "sunergy",
         "tibber",
+        "tinqe",
         "vandebron",
         "vattenfall",
         "zonneplan",
@@ -54,7 +69,7 @@ params:
     advanced: true
 render: |
   type: custom
-  {{ include "tariff-base" . }}
+  {{ include "base" . }}
   forecast:
     source: http
     uri: https://epexprijzen.nl/api/v1/prices/{{ .provider }}/{{ index . "price-interval" }}

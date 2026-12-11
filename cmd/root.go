@@ -16,10 +16,11 @@ import (
 	"github.com/evcc-io/evcc/charger/ocpp"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/keys"
+	"github.com/evcc-io/evcc/core/metrics"
+	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/messenger"
 	"github.com/evcc-io/evcc/server"
-	"github.com/evcc-io/evcc/server/db"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/server/mcp"
 	"github.com/evcc-io/evcc/server/network"
@@ -49,7 +50,7 @@ var (
 	log           = util.NewLogger("main")
 	cfgFile       string
 	cfgDatabase   string
-	customCssFile string
+	customization server.Customization
 	ignoreEmpty   = ""                                      // ignore empty keys
 	ignoreLogs    = []string{"log"}                         // ignore log messages, including warn/error
 	ignoreMqtt    = []string{"log", "auth", "releaseNotes"} // excessive size may crash certain brokers
@@ -64,7 +65,7 @@ const rootName = "evcc"
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
 	Use:     rootName,
-	Short:   "evcc - open source solar charging",
+	Short:   "evcc - smart charging",
 	Version: util.FormattedVersion(),
 	Run:     runRoot,
 	// always allow Ctrl-C in child commands
@@ -103,8 +104,21 @@ func init() {
 	bind(rootCmd, "profile")
 
 	rootCmd.Flags().Bool(flagDisableAuth, false, flagDisableAuthDescription)
+	rootCmd.Flags().Bool(flagDisableOnboarding, false, flagDisableOnboardingDescription)
 	rootCmd.Flags().Bool(flagDemoMode, false, flagDemoModeDescription)
-	rootCmd.Flags().StringVar(&customCssFile, flagCustomCss, "", flagCustomCssDescription)
+
+	// UI customization, flags default to environment variables
+	rootCmd.Flags().StringVar(&customization.Css, flagCustomCss, os.Getenv("EVCC_CUSTOM_CSS"), flagCustomCssDescription)
+	rootCmd.Flags().StringVar(&customization.LogoLight, flagCustomLogoLight, os.Getenv("EVCC_CUSTOM_LOGO_LIGHT"), flagCustomLogoLightDescription)
+	rootCmd.Flags().StringVar(&customization.LogoDark, flagCustomLogoDark, os.Getenv("EVCC_CUSTOM_LOGO_DARK"), flagCustomLogoDarkDescription)
+	rootCmd.Flags().StringVar(&customization.Icon, flagCustomIcon, os.Getenv("EVCC_CUSTOM_ICON"), flagCustomIconDescription)
+	rootCmd.Flags().StringVar(&customization.Brand, flagCustomBrand, os.Getenv("EVCC_CUSTOM_BRAND"), flagCustomBrandDescription)
+	rootCmd.Flags().StringVar(&customization.Website, flagCustomWebsite, os.Getenv("EVCC_CUSTOM_WEBSITE"), flagCustomWebsiteDescription)
+	rootCmd.Flags().StringVar(&customization.Email, flagCustomEmail, os.Getenv("EVCC_CUSTOM_EMAIL"), flagCustomEmailDescription)
+	rootCmd.Flags().StringVar(&customization.Phone, flagCustomPhone, os.Getenv("EVCC_CUSTOM_PHONE"), flagCustomPhoneDescription)
+	rootCmd.Flags().StringVar(&customization.Theme, flagCustomTheme, os.Getenv("EVCC_CUSTOM_THEME"), flagCustomThemeDescription)
+	rootCmd.Flags().StringVar(&customization.ExtPort, flagCustomExtPort, os.Getenv("EVCC_CUSTOM_EXT_PORT"), flagCustomExtPortDescription)
+	rootCmd.Flags().StringVar(&customization.ExtTitle, flagCustomExtTitle, os.Getenv("EVCC_CUSTOM_EXT_TITLE"), flagCustomExtTitleDescription)
 }
 
 // initConfig reads in config file and ENV variables if set
@@ -190,6 +204,11 @@ func runRoot(cmd *cobra.Command, args []string) {
 		err = configureEnvironment(cmd, &conf)
 	}
 
+	// reset the energy rollup after a time zone change
+	if err == nil {
+		err = wrapErrorWithClass(ClassDatabase, metrics.LoadDaily())
+	}
+
 	// configure plugin external url
 	if err == nil {
 		// network configuration complete, start dependent services like HomeAssistant discovery
@@ -242,7 +261,7 @@ func runRoot(cmd *cobra.Command, args []string) {
 
 	// create web server
 	socketHub := server.NewSocketHub()
-	httpd := server.NewHTTPd(fmt.Sprintf(":%d", conf.Network.Port), socketHub, customCssFile)
+	httpd := server.NewHTTPd(fmt.Sprintf(":%d", conf.Network.Port), socketHub, customization)
 
 	// start serving in background, watch for “routine‐only” errors
 	go func() {
@@ -263,6 +282,9 @@ func runRoot(cmd *cobra.Command, args []string) {
 	remoteAccess := remote.New(util.Getenv("EVCC_REMOTE_ACCESS", "api.evcc.cloud"), httpd.Router(), valueChan)
 
 	// signal ui listening
+	// time zone first, the ui needs it before it renders any time
+	valueChan <- util.Param{Key: keys.Timezone, Val: util.Timezone()}
+	valueChan <- util.Param{Key: keys.TimezoneConfigured, Val: configuredTimezone()}
 	valueChan <- util.Param{Key: keys.StartupCompleted, Val: false}
 	valueChan <- util.Param{Key: keys.ApiReady, Val: false}
 
@@ -298,6 +320,11 @@ func runRoot(cmd *cobra.Command, args []string) {
 		site, err = configureSiteAndLoadpoints(&conf)
 	}
 
+	// roll up the energy history, an upgrade starts with all of it
+	if err == nil {
+		go metrics.Rollup()
+	}
+
 	// setup influx
 	if err == nil {
 		influx, ierr := configureInflux(&conf.Influx)
@@ -329,8 +356,14 @@ func runRoot(cmd *cobra.Command, args []string) {
 
 	// signal devices initialized
 	valueChan <- util.Param{Key: keys.StartupCompleted, Val: true}
-	// show onboarding UI
-	valueChan <- util.Param{Key: keys.SetupRequired, Val: site == nil || !site.IsConfigured()}
+	// show onboarding UI, a failed startup is no fresh installation
+	valueChan <- util.Param{Key: keys.SetupRequired, Val: err == nil && !site.IsConfigured()}
+	onboarding := server.OnboardingSettings()
+	if ok, _ := cmd.Flags().GetBool(flagDisableOnboarding); ok {
+		onboarding.Done = true
+		onboarding.Dismissed = server.OnboardingItems
+	}
+	valueChan <- util.Param{Key: keys.Onboarding, Val: onboarding}
 
 	// setup mqtt publisher
 	if err == nil && conf.Mqtt.Broker != "" && conf.Mqtt.Topic != "" {
@@ -383,6 +416,16 @@ func runRoot(cmd *cobra.Command, args []string) {
 		}
 	}
 
+	// publish grid meter via EEBus
+	if srv, eebusErr := eebus.Instance(); err == nil && eebusErr == nil {
+		if err := configureGridConnectionPoint(srv, site, tee, conf.Interval); err != nil {
+			log.ERROR.Println("eebus grid connection point:", err)
+		}
+	}
+
+	// all device skis are registered, unknown ones may now be denied
+	eebus.ConfigComplete()
+
 	// setup MCP
 	if err == nil && isMcp() {
 		router := httpd.Router()
@@ -399,7 +442,7 @@ func runRoot(cmd *cobra.Command, args []string) {
 	// setup messaging
 	var pushChan chan messenger.Event
 	if err == nil {
-		pushChan, err = configureMessengers(&conf.Messaging, &conf.MessagingEvents, site.Vehicles(), valueChan, cache)
+		pushChan, err = configureMessengers(&conf.Messaging, &conf.MessagingEvents, site.Vehicles())
 		err = wrapErrorWithClass(ClassMessenger, err)
 	}
 
@@ -442,6 +485,9 @@ func runRoot(cmd *cobra.Command, args []string) {
 	valueChan <- util.Param{Key: keys.Tariffs, Val: globalconfig.ConfigStatus{
 		YamlSource: yamlSource.tariffs,
 	}}
+	valueChan <- util.Param{Key: keys.CircuitsConfig, Val: globalconfig.ConfigStatus{
+		YamlSource: yamlSource.circuits,
+	}}
 
 	// publish remote access status
 	valueChan <- util.Param{Key: keys.Remote, Val: remoteAccess.ConfigStatus()}
@@ -451,9 +497,12 @@ func runRoot(cmd *cobra.Command, args []string) {
 	valueChan <- util.Param{Key: keys.Config, Val: viper.ConfigFileUsed()}
 	valueChan <- util.Param{Key: keys.Database, Val: db.FilePath()}
 	valueChan <- util.Param{Key: keys.System, Val: util.System()}
-	valueChan <- util.Param{Key: keys.Timezone, Val: time.Now().Format("MST -07:00")}
+	// mqtt and influx subscribed after the time zone was published above and get no replay
+	valueChan <- util.Param{Key: keys.Timezone, Val: util.Timezone()}
+	valueChan <- util.Param{Key: keys.TimezoneConfigured, Val: configuredTimezone()}
 	valueChan <- util.Param{Key: keys.Experimental, Val: isExperimental()}
 	valueChan <- util.Param{Key: keys.Optimizer, Val: isOptimizer()}
+	valueChan <- util.Param{Key: keys.OptimizerAutomatic, Val: core.OptimizerAutomatic()}
 	valueChan <- util.Param{Key: keys.Mcp, Val: isMcp()}
 
 	// run shutdown functions on stop
@@ -469,10 +518,11 @@ func runRoot(cmd *cobra.Command, args []string) {
 		once.Do(func() { close(stopC) }) // signal loop to end
 	}()
 
-	// allow web access for vehicles
-	configureAuth(httpd.Router(), valueChan)
-
 	authObject := auth.New()
+
+	// allow web access for vehicles
+	configureAuth(httpd.Router(), server.EnsureAuthHandler(authObject), valueChan)
+
 	if ok, _ := cmd.Flags().GetBool(flagDisableAuth); ok {
 		log.WARN.Println("❗❗❗ Authentication is disabled. This is dangerous. Your data and credentials are not protected.")
 		authObject.SetAuthMode(auth.Disabled)
@@ -493,8 +543,8 @@ func runRoot(cmd *cobra.Command, args []string) {
 		once.Do(func() { close(stopC) })     // signal loop to end
 	}, viper.ConfigFileUsed(), remoteAccess)
 
-	// show and check version, reduce api load during development
-	if util.Version != util.DevVersion {
+	// skip update check for dev and nightly builds, reduces api load
+	if util.Version != util.DevVersion && !strings.Contains(util.Version, "-dev.") {
 		go updater.Run(log, httpd, valueChan)
 	}
 
@@ -534,9 +584,14 @@ func runRoot(cmd *cobra.Command, args []string) {
 	// wait for shutdown
 	<-stopC
 
+	// floor the wait, a short interval must not cut off shutdown hooks like the settings flush
 	select {
 	case <-shutdownDoneC(): // wait for shutdown
-	case <-time.After(conf.Interval):
+		// close after the hooks, which may still write, to checkpoint the wal into the database file
+		if db.Instance != nil {
+			_ = db.Close()
+		}
+	case <-time.After(max(conf.Interval, 5*time.Second)):
 	}
 
 	// exit code 1 on error

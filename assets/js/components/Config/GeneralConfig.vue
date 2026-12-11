@@ -1,12 +1,18 @@
 <template>
 	<div class="group round-box p-4">
 		<GeneralConfigEntry
-			test-id="generalconfig-title"
-			:label="$t('config.general.title')"
-			:text="title || '---'"
-			@edit="openModal('title')"
-		>
-		</GeneralConfigEntry>
+			test-id="generalconfig-site"
+			:label="$t('config.general.site')"
+			:text="siteStatus"
+			:badge-class="siteBadgeClass"
+			:badge-title="$t('config.site.timezone.notice')"
+			@edit="openModal('site')"
+		/>
+		<SiteModal
+			:timezone="timezone"
+			:timezone-configured="timezoneConfigured"
+			@changed="$emit('site-changed')"
+		/>
 
 		<GeneralConfigEntry
 			test-id="generalconfig-security"
@@ -30,28 +36,13 @@
 		/>
 
 		<GeneralConfigEntry
-			v-if="experimental && batteryControllable"
-			test-id="generalconfig-battery"
-			:label="$t('config.battery.title')"
-			:text="$t(`config.general.${batteryGridDischarge ? 'on' : 'off'}`)"
-			@edit="openModal('battery')"
-		/>
-
-		<GeneralConfigEntry
 			test-id="generalconfig-sponsoring"
 			:label="$t('config.sponsor.title')"
 			:text="sponsorStatus.title"
 			:text-class="sponsorStatus.textClass"
+			:badge-class="sponsorStatus.badgeClass"
 			@edit="openModal('sponsor')"
-		>
-			<template #text-prefix>
-				<span
-					v-if="sponsorStatus.badgeClass"
-					class="d-inline-block me-1 p-1 rounded-circle"
-					:class="sponsorStatus.badgeClass"
-				></span>
-			</template>
-		</GeneralConfigEntry>
+		/>
 
 		<GeneralConfigEntry
 			test-id="generalconfig-network"
@@ -66,48 +57,41 @@
 			:text="controlStatus"
 			@edit="openModal('control')"
 		/>
-
-		<GeneralConfigEntry
-			test-id="generalconfig-currency"
-			:label="$t('config.currency.title')"
-			:text="currency"
-			@edit="openModal('currency')"
-		/>
-		<CurrencyModal @changed="$emit('site-changed')" />
 	</div>
 </template>
 
 <script>
-import CurrencyModal from "./CurrencyModal.vue";
+import SiteModal from "./SiteModal.vue";
 import GeneralConfigEntry from "./GeneralConfigEntry.vue";
 import { openModal } from "@/configModal";
 import store from "@/store";
 import formatter from "@/mixins/formatter";
+import { timeZoneMissing } from "@/utils/time";
 
 export default {
 	name: "GeneralConfig",
-	components: { CurrencyModal, GeneralConfigEntry },
+	components: { SiteModal, GeneralConfigEntry },
 	mixins: [formatter],
 	props: {
 		sponsorError: Boolean,
 		experimental: Boolean,
+		// time zone in use and the saved one
+		timezone: String,
+		timezoneConfigured: String,
 	},
 	emits: ["site-changed"],
 	computed: {
 		authDisabled() {
 			return store.state?.authDisabled === true;
 		},
-		title() {
-			return store.state?.siteTitle || "";
+		siteStatus() {
+			return store.state?.siteTitle || "---";
+		},
+		siteBadgeClass() {
+			return timeZoneMissing(this.timezoneConfigured, this.timezone) ? "bg-warning" : "";
 		},
 		telemetryEnabled() {
 			return store.state?.telemetry === true;
-		},
-		batteryControllable() {
-			return (store.state?.battery ?? []).some((b) => b.controllable);
-		},
-		batteryGridDischarge() {
-			return store.state?.batteryGridDischarge === true;
 		},
 		networkStatus() {
 			return `${store.state?.network?.port ?? ""}`;
@@ -115,9 +99,6 @@ export default {
 		controlStatus() {
 			const sec = store.state?.interval;
 			return sec ? this.fmtDuration(sec) : "";
-		},
-		currency() {
-			return store.state?.currency || "EUR";
 		},
 		sponsorStatus() {
 			const sponsor = store.state?.sponsor || {};

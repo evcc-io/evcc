@@ -7,10 +7,6 @@ export default {
   component: BatteryHistoryCard,
   parameters: {
     layout: "fullscreen",
-    backgrounds: {
-      default: "black",
-      values: [{ name: "black", value: "#000" }],
-    },
   },
 } as Meta<typeof BatteryHistoryCard>;
 

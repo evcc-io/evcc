@@ -14,6 +14,7 @@ requirements:
       Support for Atmoce MG100 (included with MC100 and MC100-T).
       Requires installer to enable Modbus TCP in configuration or through Atmozen app; available in firmware 01.01.00.18.10 or later.
       'Grid Recharging' and 'Export Power' must be enabled in the Atmozen app to allow battery (dis)charging to/from grid.
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -21,33 +22,36 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
+    required: true
     service: modbus/read?address=60027&type=holding&encoding=uint32&scale=1&resulttype=int&{modbus}
-  - preset: battery-params
-  - name: capacity
-    service: modbus/read?address=60031&type=holding&encoding=uint32&scale=0.001&resulttype=int&{modbus}
+  - preset: battery-minmaxsoc
   - name: minsoc
     advanced: true
     default: 10
   - name: maxsoc
     advanced: true
     default: 100
-  - name: maxdischargepower
-    service: modbus/read?address=60029&type=holding&encoding=uint32&scale=1&resulttype=int&{modbus}
   - name: firmware
     type: choice
     choice: ["<01.01.00.28.15", ">=01.01.00.28.15"]
     default: "<01.01.00.28.15"
-    advanced: true
+    required: true
     description:
       de: Firmware-Version
       en: Firmware version
     help:
       de: |
-        Firmware 01.01.00.28.15 und höher ermöglichen die korrekte Hold/Holdcharge-Funktionalität sowie das Dimmen und Abschalten.
-        Ältere Versionen unterstützen lediglich die Hold-Funktion ohne (Ent-)Ladefunktion.
+        Firmware 01.01.00.28.15 und höher ermöglichen die korrekte Holddischarge/Holdcharge-Funktionalität sowie das Dimmen und Abschalten.
+        Ältere Versionen unterstützen lediglich die Holddischarge-Funktion ohne (Ent-)Ladefunktion.
       en: |
-        Firmware 01.01.00.28.15 and higher allows for correct hold/holdcharge functionality, dimming and curtailing.
-        Older versions only support hold function without (dis)charge.
+        Firmware 01.01.00.28.15 and higher allows for correct holddischarge/holdcharge functionality, dimming and curtailing.
+        Older versions only support holddischarge function without (dis)charge.
+  - name: capacity
+    deprecated: true
+  - name: maxchargepower
+    deprecated: true
+  - name: maxdischargepower
+    deprecated: true
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -58,6 +62,9 @@ render: |
       address: 60073 # Grid Active Power (kW * 1000)
       type: holding
       decode: int32
+    block: # 60069-60074
+      register: 60069
+      count: 6
     scale: 1
   energy:
     source: modbus
@@ -66,6 +73,9 @@ render: |
       address: 60184 # Cumulative Electricity Purchase Volume (kWh * 100)
       type: holding
       decode: uint64
+    block: # 60160-60189
+      register: 60160
+      count: 30
     scale: 0.01
   returnenergy:
     source: modbus
@@ -74,6 +84,9 @@ render: |
       address: 60178 # Cumulative Electricity Sales Volume (kWh * 100)
       type: holding
       decode: uint64
+    block: # 60160-60189
+      register: 60160
+      count: 30
     scale: 0.01
   currents:
   - source: modbus
@@ -82,6 +95,9 @@ render: |
       address: 60090 # Phase A Grid Current (A * 100)
       type: holding
       decode: int16
+    block: # 60089-60095
+      register: 60089
+      count: 7
     scale: 0.01
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -89,6 +105,9 @@ render: |
       address: 60092 # Phase B Grid Current (A * 100)
       type: holding
       decode: int16
+    block: # 60089-60095
+      register: 60089
+      count: 7
     scale: 0.01
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -96,6 +115,9 @@ render: |
       address: 60094 # Phase C Grid Current (A * 100)
       type: holding
       decode: int16
+    block: # 60089-60095
+      register: 60089
+      count: 7
     scale: 0.01
   voltages:
   - source: modbus
@@ -104,6 +126,9 @@ render: |
       address: 60089 # Phase A Grid Voltage (V * 10)
       type: holding
       decode: uint16
+    block: # 60089-60095
+      register: 60089
+      count: 7
     scale: 0.1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -111,6 +136,9 @@ render: |
       address: 60091 # Phase B Grid Voltage (V * 10)
       type: holding
       decode: uint16
+    block: # 60089-60095
+      register: 60089
+      count: 7
     scale: 0.1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -118,6 +146,9 @@ render: |
       address: 60093 # Phase C Grid Voltage (V * 10)
       type: holding
       decode: uint16
+    block: # 60089-60095
+      register: 60089
+      count: 7
     scale: 0.1
   {{- end }}
   {{- if eq .usage "pv" }}
@@ -128,6 +159,9 @@ render: |
       address: 60069 # Photovoltaic Power Output (kW * 1000)
       type: holding
       decode: uint32
+    block: # 60069-60074
+      register: 60069
+      count: 6
     scale: 1
   energy:
     source: modbus
@@ -136,6 +170,9 @@ render: |
       address: 60160 # Cumulative Photovoltaic Power Generation (kWh * 100)
       type: holding
       decode: uint64
+    block: # 60160-60189
+      register: 60160
+      count: 30
     scale: 0.01
   maxacpower: {{ .maxacpower }}
   {{- if not ( eq .firmware "<01.01.00.28.15" ) }}
@@ -154,26 +191,13 @@ render: |
               type: writemultiple
               encoding: uint32
     default:
-      source: go
-      in:
-        - name: maxacpower
-          type: int
-          config:
-            source: const
-            value: {{ .maxacpower }}
-      script: |
-        powerlimit := ( maxacpower * curtail ) / 100
-        powerlimit
-      out:
-        - name: powerlimit
-          type: int
-          config:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-              type: writemultiple
-              encoding: uint32
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+        type: writemultiple
+        encoding: uint32
+      scale: {{ divf .maxacpower 100 }} # % to W
   curtailed: # the power limit is expressed as percent of nominal AC power
     source: go
     in:
@@ -201,6 +225,14 @@ render: |
   {{- end }}
   {{- end }}
   {{- if eq .usage "battery" }}
+  capacity:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 60031 # Energy Storage Capacity (kWh * 1000)
+      type: holding
+      decode: uint32
+    scale: 0.001
   power:
     source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -208,6 +240,9 @@ render: |
       address: 60071 # Energy Storage Charging/Discharging Power (kW * 1000)
       type: holding
       decode: int32
+    block: # 60069-60074
+      register: 60069
+      count: 6
     scale: 1
   energy:
     source: modbus
@@ -216,6 +251,9 @@ render: |
       address: 60172 # Cumulative Energy Storage Discharging Capacity (kWh * 100)
       type: holding
       decode: uint64
+    block: # 60160-60189
+      register: 60160
+      count: 30
     scale: 0.01
   returnenergy:
     source: modbus
@@ -224,7 +262,26 @@ render: |
       address: 60166 # Cumulative Energy Storage Charging Capacity (kWh * 100)
       type: holding
       decode: uint64
+    block: # 60160-60189
+      register: 60160
+      count: 30
     scale: 0.01
+  maxchargepower:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 60029 # Rated Energy Storage Power (kW * 1000)
+      type: holding
+      decode: uint32
+    scale: 0.75 # 75% of rated energy storage power
+  maxdischargepower:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 60029 # Rated Energy Storage Power (kW * 1000)
+      type: holding
+      decode: uint32
+    scale: 1
   soc:
     source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -232,6 +289,9 @@ render: |
       address: 60095 # Energy Storage SOC (%)
       type: holding
       decode: uint16
+    block: # 60089-60095
+      register: 60089
+      count: 7
     scale: 1
   batterymode:
     source: switch
@@ -269,7 +329,7 @@ render: |
                   type: writemultiple
                   decode: uint32
             {{- end }}
-      - case: 2 # hold -> No discharging
+      - case: 2 # holddischarge -> No discharging
         set:
           source: sequence
           set:
@@ -357,9 +417,8 @@ render: |
         set:
           source: sequence
           set:
-            {{- if eq .firmware ">=01.01.00.28.15" }}
             - source: const
-              value: 2
+              value: {{ if eq .firmware "<01.01.00.28.15" }}99{{ else }}2{{ end }}
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
@@ -367,6 +426,7 @@ render: |
                   address: 60310 # Energy Storage Forced Charging/Discharging (0 = Forced charging, 1 = Forced discharging, 2 = Exit forced charging/discharging, 99 = Pause)
                   type: writemultiple
                   decode: uint16
+            {{- if eq .firmware ">=01.01.00.28.15" }}
             - source: const
               value: 0 # Set charge limit to 0W
               set:
@@ -385,59 +445,59 @@ render: |
                   address: 60320 # Energy Storage Maximum Discharging Power (kW * 1000)
                   type: writemultiple
                   decode: uint32
-            {{- else }}
-            - source: sleep
-              duration: 0s
+            {{- end }}
+      - case: 5 # discharge -> Enable grid discharging with minimum target soc (will be stopped by evcc)
+        set:
+          source: sequence
+          set:
+            - source: const
+              value: {{ .minsoc }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60312 # Energy Storage Forced Charging/Discharging Target SOC (%)
+                  type: writemultiple
+                  decode: uint16
+            - source: const
+              value: 0
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60311 # Energy Storage Forced Charging/Discharging Mode (0 = Target SOC, 1 = Charging/discharging duration)
+                  type: writemultiple
+                  decode: uint16
+            - source: const
+              value: 1
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60310 # Energy Storage Forced Charging/Discharging (0 = Forced charging, 1 = Forced discharging, 2 = Exit forced charging/discharging, 99 = Pause)
+                  type: writemultiple
+                  decode: uint16
+            {{- if eq .firmware ">=01.01.00.28.15" }}
+            - source: const
+              value: 0xFFFFFFFF # No limit
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60318 # Energy Storage Maximum Charging Power (kW * 1000)
+                  type: writemultiple
+                  decode: uint32
+            - source: const
+              value: 0xFFFFFFFF # No limit
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60320 # Energy Storage Maximum Discharging Power (kW * 1000)
+                  type: writemultiple
+                  decode: uint32
             {{- end }}
   {{- if not ( eq .firmware "<01.01.00.28.15" ) }}
-  curtail:
-    source: switch
-    switch:
-      - case: 100 # No curtailment
-        set:
-          source: const
-          value: 0xFFFFFFFF # No limit
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 60324 # Grid Maximum Export Power (kW * 1000)
-              type: writemultiple
-              encoding: uint32
-    default:
-      source: go
-      in:
-        - name: maxdischargepower
-          type: int
-          config:
-            source: const
-            value: {{ .maxdischargepower }}
-      script: |
-        powerlimit := ( maxdischargepower * curtail ) / 100
-        powerlimit
-      out:
-        - name: powerlimit
-          type: int
-          config:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 60324 # Grid Maximum Export Power (kW * 1000)
-              type: writemultiple
-              encoding: uint32
-  curtailed:
-    source: go
-    in:
-      - name: limit
-        type: int
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 60324 # Grid Maximum Export Power (kW * 1000)
-            type: holding
-            decode: uint32
-    script: limit != 0xFFFFFFFF
   dim:
     source: ifelse
     if:
@@ -480,5 +540,5 @@ render: |
             decode: uint32
     script: limit == 0
   {{- end }}
-  {{- include "battery-params" . }}
+  {{- include "battery-minmaxsoc" . }}
   {{- end }}

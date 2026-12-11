@@ -87,8 +87,13 @@ func (m *Influx) writeComplexPoint(writer pointWriter, key string, val any, tags
 					continue
 				}
 
+				tag := influxTagValue(f)
+				if tag == "-" {
+					continue
+				}
+
 				key := key + strings.ToUpper(f.Name[:1]) + f.Name[1:]
-				if tag := influxTagValue(f); tag != "" {
+				if tag != "" {
 					key = tag
 				}
 
@@ -185,6 +190,10 @@ func (m *Influx) Run(site site.API, in <-chan util.Param) {
 		tags := make(map[string]string)
 		if param.Loadpoint != nil {
 			lp := site.Loadpoints()[*param.Loadpoint]
+			if lp == nil {
+				// disabled loadpoint- placeholder params only
+				continue
+			}
 
 			tags["loadpoint"] = lp.GetTitle()
 			if v := lp.GetVehicle(); v != nil {

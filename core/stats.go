@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/core/keys"
-	"github.com/evcc-io/evcc/server/db"
+	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/util"
 	"github.com/jinzhu/now"
 )
@@ -52,11 +52,11 @@ func (s *Stats) calculate(fromDate time.Time) map[string]float64 {
 		query := fmt.Sprintf(`
 		SELECT COALESCE(%s, 0)
 		FROM sessions
-		WHERE finished >= ? 
-		AND charged_kwh > 0 
+		WHERE unixepoch(finished) >= ?
+		AND charged_kwh > 0
 		%s`, selectClause, whereClause)
 
-		if err := db.Instance.Raw(query, fromDate).Scan(dest).Error; err != nil {
+		if err := db.Instance.Raw(query, fromDate.Unix()).Scan(dest).Error; err != nil {
 			s.log.ERROR.Printf("error executing query: %v", err)
 		}
 	}

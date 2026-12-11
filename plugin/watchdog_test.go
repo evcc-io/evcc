@@ -22,12 +22,12 @@ func TestWatchdogSetterConcurrency(t *testing.T) {
 
 	var u atomic.Uint32
 
-	set := setter(p, func(i int) error {
+	set := p.setter(func(i int) error {
 		if !u.CompareAndSwap(0, 1) {
 			return errors.New("race")
 		}
 
-		time.Sleep(time.Duration(rand.Int32N(int32(p.timeout))))
+		time.Sleep(rand.N(p.timeout))
 
 		if !u.CompareAndSwap(1, 0) {
 			return errors.New("race")
@@ -63,7 +63,7 @@ func TestWatchdogDeferredUpdate(t *testing.T) {
 	}
 
 	var calls []int
-	set := setter(p, func(i int) error {
+	set := p.setter(func(i int) error {
 		calls = append(calls, i)
 		return nil
 	}, []int{1}) // 1 is reset value
@@ -108,7 +108,7 @@ func TestWatchdogCancelPendingDeferredUpdate(t *testing.T) {
 	}
 
 	var calls []int
-	set := setter(p, func(i int) error {
+	set := p.setter(func(i int) error {
 		calls = append(calls, i)
 		return nil
 	}, []int{1}) // 1 is reset value
@@ -154,7 +154,7 @@ func TestWatchdogDelayBackwardCompatibility(t *testing.T) {
 	}
 
 	var calls []int
-	set := setter(p, func(i int) error {
+	set := p.setter(func(i int) error {
 		calls = append(calls, i)
 		return nil
 	}, []int{1}) // 1 is reset value
@@ -185,7 +185,7 @@ func TestWatchdogResetStopsInflightTick(t *testing.T) {
 
 		var sawReset, stale atomic.Bool
 
-		set := setter(p, func(v int) error {
+		set := p.setter(func(v int) error {
 			if v == 1 {
 				sawReset.Store(true)
 				// hold the lock so an in-flight tick queues behind the reset
@@ -203,5 +203,31 @@ func TestWatchdogResetStopsInflightTick(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 
 		require.Falsef(t, stale.Load(), "iter %d: watchdog re-asserted old value after reset", iter)
+	}
+}
+
+func TestNewWatchDogFromConfigTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		other   map[string]any
+		wantErr string
+	}{
+		{name: "missing", other: map[string]any{}, wantErr: "timeout is required"},
+		{name: "zero", other: map[string]any{"timeout": "0s"}, wantErr: "timeout is required"},
+		{name: "negative", other: map[string]any{"timeout": "-1s"}, wantErr: "timeout is required"},
+		{name: "one nanosecond", other: map[string]any{"timeout": "1ns"}, wantErr: "timeout is required"},
+		{name: "ok", other: map[string]any{"timeout": "1s"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := NewWatchDogFromConfig(t.Context(), tc.other)
+			if tc.wantErr != "" {
+				require.EqualError(t, err, tc.wantErr)
+				require.Nil(t, p)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, p)
+			require.Equal(t, time.Second, p.(*watchdogPlugin).timeout)
+		})
 	}
 }

@@ -1,10 +1,13 @@
 template: spottyenergy
+link: https://www.spottyenergie.at/spotty-direkt
 products:
   - brand: Spotty Energie
 requirements:
   evcc: ["skiptest"]
 group: price
 countries: ["AT"]
+protocols: [http]
+cloud: true
 params:
   - name: contractid
     example: ffffffff-4444-6666-2222-aaaaaabbbbbb
@@ -29,7 +32,7 @@ params:
   - preset: tariff-base
 render: |
   type: custom
-  {{ include "tariff-base" . }}
+  {{ include "base" . }}
   forecast:
     source: http
     uri: https://i.spottyenergie.at/api/prices/{{ .pricetype }}/{{ unquote .contractid }}

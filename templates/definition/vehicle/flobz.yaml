@@ -6,6 +6,7 @@ group: generic
 requirements:
   description:
     generic: Remote Control of PSA car [github.com/flobz/psa_car_controller](https://github.com/flobz/psa_car_controller)
+protocols: [http]
 params:
   - name: url
     example: http://192.0.2.2
@@ -19,6 +20,7 @@ params:
   - name: port
     deprecated: true
   - name: wakeup_alt
+    type: bool
     description:
       en: Alternative wakeup code
       de: Alternativer Wakeup-Code
@@ -29,7 +31,7 @@ params:
     advanced: true
 render: |
   type: custom
-  {{- include "vehicle-common" . }}
+  {{- include "common" . }}
   soc:
     {{- include "source" . | indent 2 }}
     jq: .energy[0].level
@@ -53,13 +55,13 @@ render: |
   wakeup:
     source: http
     {{- if .host }}
-    {{- if eq .wakeup_alt "true" }}
+    {{- if .wakeup_alt }}
     uri: http://{{ .host }}{{ if .port }}:{{ .port }}{{ end }}/charge_now/{{ .vin }}/1
     {{- else }}
     uri: http://{{ .host }}{{ if .port }}:{{ .port }}{{ end }}/wakeup/{{ .vin }}
     {{- end }}
     {{- else }}
-    {{- if eq .wakeup_alt "true" }}
+    {{- if .wakeup_alt }}
     uri: {{ trimSuffix "/" .url }}/charge_now/{{ .vin }}/1
     {{- else }}
     uri: {{ trimSuffix "/" .url }}/wakeup/{{ .vin }}
@@ -73,4 +75,4 @@ render: |
   uri: {{ trimSuffix "/" .url }}/get_vehicleinfo/{{ .vin }}?from_cache=1
   {{- end }}
   {{- end }}
-  {{ include "vehicle-features" . }}
+  {{ include "features" . }}

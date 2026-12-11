@@ -6,49 +6,78 @@ permissions:
 on:
   push:
     tags:
-      - "*"
+      - "[0-9]+.[0-9]+.[0-9]+"
 
 jobs:
-  call-build-workflow:
-    if: startsWith(github.ref, 'refs/tags')
-    uses: evcc-io/evcc/.github/workflows/default.yml@master
+  guard:
+    name: Validate Tag
+    runs-on: depot-ubuntu-24.04-arm
     permissions:
       contents: read
-      actions: write
+    outputs:
+      latest: ${{ steps.tag.outputs.latest }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # feature releases must come from master, bugfix releases may come from any
+      # branch. only the newest release moves the latest pointers.
+      - id: tag
+        env:
+          MASTER_REF: origin/${{ github.event.repository.default_branch }}
+        run: .github/scripts/release-tag.sh "${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+
+  call-build-workflow:
+    needs:
+      - guard
+    uses: ./.github/workflows/default.yml
+    permissions:
+      contents: read
 
   docker:
     name: Publish Docker :release
     needs:
+      - guard
       - call-build-workflow
     runs-on: depot-ubuntu-24.04-arm
     permissions:
       contents: read
+      id-token: write # depot OIDC
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Login
-        uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           username: ${{ secrets.DOCKER_USER }}
           password: ${{ secrets.DOCKER_PASS }}
 
-      - name: Setup Buildx
-        uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4
+      # depot builders keep the Dockerfile's cache mounts on their own volumes,
+      # so they need neither buildx nor the cache dance
+      - name: Setup Depot
+        uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1.7.2
 
       - name: Meta
         id: meta
-        uses: docker/metadata-action@80c7e94dd9b9319bd5eb7a0e0fe9291e23a2a2e9 # v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: |
             evcc/evcc
+          # a bugfix release of an older line must not move :latest
+          flavor: |
+            latest=${{ needs.guard.outputs.latest }}
 
       - name: Publish
-        uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7
+        uses: depot/build-push-action@0f27be7c41d76663a98518dfe68f1c46582242c4 # v1.19.0
         with:
+          project: ${{ secrets.DEPOT_PROJECT_ID }}
           context: .
           platforms: linux/amd64,linux/arm64,linux/arm/v6
           push: true
@@ -59,21 +88,24 @@ jobs:
   apt:
     name: Github & APT
     needs:
+      - guard
       - call-build-workflow
     runs-on: depot-ubuntu-24.04-arm
 
     permissions:
       contents: write
       actions: read
+      id-token: write # keyless signing
+      attestations: write
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
         id: go
@@ -82,7 +114,7 @@ jobs:
         run: make patch-asn1-sudo
 
       - name: Get dist from cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         id: cache-dist
         with:
           path: dist
@@ -102,21 +134,48 @@ jobs:
       # - name: Build Root Filesystem
       #   run: make image-rootfs
 
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
       - name: Create Github Release
-        uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
         with:
-          version: '~> v2'
+          version: v2.20.3
           args: release --clean
         env:
           # use RELEASE_DEPLOY_TOKEN for access to evcc-io/homebrew-tap
           GITHUB_TOKEN: ${{ secrets.RELEASE_DEPLOY_TOKEN }}
+          # a bugfix release of an older line must not move the homebrew formula
+          # or the Github latest release marker
+          MAKE_LATEST: ${{ needs.guard.outputs.latest }}
+          # macOS code signing and notarization
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
 
-      - uses: actions/setup-python@v6
+      - name: Attest Build Provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: release/checksums.txt
+
+      - name: Publish Provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" "evcc_$TAG.intoto.jsonl"
+          gh release upload "$TAG" "evcc_$TAG.intoto.jsonl" --clobber
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: 3.12
 
       - name: Install Cloudsmith CLI
-        run: pip install cloudsmith-cli==1.16.0
+        run: pip install -r .github/requirements.txt
 
       - name: Publish .deb to Cloudsmith
         env:
@@ -126,25 +185,29 @@ jobs:
   demo:
     name: Demo
     needs:
+      - guard
       - docker
+    if: needs.guard.outputs.latest == 'true'
     runs-on: depot-ubuntu-24.04-arm
 
     permissions:
       contents: read
 
-    env:
-      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # master
       - run: flyctl deploy --local-only --config packaging/fly.toml
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
   hassio:
     name: Hassio Addon
     needs:
+      - guard
       - docker
+    if: needs.guard.outputs.latest == 'true'
     runs-on: depot-ubuntu-24.04-arm
 
     permissions:
@@ -152,7 +215,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: evcc-io/hassio-addon
           token: ${{ secrets.HASSIO_DEPLOY_TOKEN }}
@@ -170,3 +233,130 @@ jobs:
           git config user.email github-actions@github.com
           git commit -am "Mirror evcc release"
           git push
+
+  # The agent reads pull requests, so it gets a read-only token and no release
+  # secrets. Its text leaves as an artifact and the notes job publishes it.
+  breaking-changes:
+    name: Explain Breaking Changes
+    needs:
+      - apt
+    # bun and the agent setup are x64
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      pull-requests: read
+
+    outputs:
+      found: ${{ steps.extract.outputs.found }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # changes without pull request are read from their commit
+          persist-credentials: false
+
+      - name: Extract breaking changes
+        id: extract
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir .notes
+          gh release view "$TAG" --json body --jq .body | .github/scripts/release-notes-bc.sh extract > .notes/breaking.md
+          cat .notes/breaking.md
+          if [ -s .notes/breaking.md ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Setup Bun
+        if: steps.extract.outputs.found == 'true'
+        id: bun
+        uses: ./.github/actions/setup-bun
+
+      # the base action, claude-code-action itself rejects push events
+      - name: Run Claude
+        if: steps.extract.outputs.found == 'true'
+        uses: anthropics/claude-code-action/base-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          path_to_bun_executable: ${{ steps.bun.outputs.path }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt_file: .github/scripts/release-notes-bc.md
+          claude_args: --allowed-tools "Read,Grep,Glob,Write,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git show:*),Bash(git log:*)" --disallowed-tools "Task"
+
+      - name: Upload summary
+        if: steps.extract.outputs.found == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: breaking-changes
+          path: .notes/summary.md
+          include-hidden-files: true
+          if-no-files-found: error
+
+  notes:
+    name: Update Release Notes
+    needs:
+      - guard
+      - breaking-changes
+    if: needs.breaking-changes.outputs.found == 'true'
+    runs-on: depot-ubuntu-24.04-arm
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: breaking-changes
+          path: ${{ runner.temp }}
+
+      - name: Update release notes
+        env:
+          # the workflow token would not trigger the hassio addon changelog
+          GH_TOKEN: ${{ secrets.RELEASE_DEPLOY_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          LATEST: ${{ needs.guard.outputs.latest }}
+        run: |
+          gh release view "$TAG" --json body --jq .body \
+            | .github/scripts/release-notes-bc.sh insert "$RUNNER_TEMP/summary.md" > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --latest="$LATEST"
+
+  cleanup:
+    name: Delete Release Branch
+    needs:
+      - docker
+      - apt
+    runs-on: depot-ubuntu-24.04-arm
+
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      # a bugfix release consumes its release branch, e.g. tag 0.313.1 is the tip
+      # of release/0.313.1. Feature releases have no such branch.
+      - env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          branch="release/$TAG"
+
+          head=$(git rev-parse --verify --quiet "origin/$branch") || {
+            echo "::notice::no $branch to delete"
+            exit 0
+          }
+
+          if [ "$head" != "$(git rev-parse "$TAG^{commit}")" ]; then
+            echo "::notice::$branch moved past $TAG, keeping it"
+            exit 0
+          fi
+
+          git push origin --delete "$branch"

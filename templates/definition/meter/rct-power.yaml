@@ -6,6 +6,9 @@ products:
 capabilities: ["battery-control", "curtail"]
 requirements:
   evcc: ["skiptest"]
+discovery:
+  hostname: ["rct-ps*"]
+protocols: [other]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]

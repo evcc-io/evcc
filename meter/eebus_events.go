@@ -41,16 +41,27 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 
 	switch event {
 	// Monitoring Appliance
-	case mpc.UseCaseSupportUpdate, mgcp.UseCaseSupportUpdate:
-		c.maUseCaseSupportUpdate(entity)
+	case mpc.UseCaseSupportUpdate:
+		if !eebus.EntityRemoved(c.ma.MaMPCInterface, &c.mu, &c.maEntity, entity) {
+			c.maUseCaseSupportUpdate(entity)
+		}
+
+	case mgcp.UseCaseSupportUpdate:
+		if !eebus.EntityRemoved(c.ma.MaMGCPInterface, &c.mu, &c.maEntity, entity) {
+			c.maUseCaseSupportUpdate(entity)
+		}
 
 	// Energy Guard - LPC
 	case lpc.UseCaseSupportUpdate:
-		c.egLpcUseCaseSupportUpdate(entity)
+		if !eebus.EntityRemoved(c.eg.EgLPCInterface, &c.mu, &c.egLpcEntity, entity) {
+			c.egLpcUseCaseSupportUpdate(entity)
+		}
 
 	// Energy Guard - LPP
 	case lpp.UseCaseSupportUpdate:
-		c.egLppUseCaseSupportUpdate(entity)
+		if !eebus.EntityRemoved(c.eg.EgLPPInterface, &c.mu, &c.egLppEntity, entity) {
+			c.egLppUseCaseSupportUpdate(entity)
+		}
 	}
 }
 
@@ -66,6 +77,10 @@ func (c *EEBus) maUseCaseSupportUpdate(entity spineapi.EntityRemoteInterface) {
 	if c.maEntity == nil || len(entity.Address().Entity) < len(c.maEntity.Address().Entity) {
 		c.maEntity = entity
 	}
+
+	// the monitoring entity backs the meter's getters, so this is the point a
+	// freshly created device becomes readable
+	c.connector.UseCase()
 }
 
 //
@@ -79,6 +94,12 @@ func (c *EEBus) egLpcUseCaseSupportUpdate(entity spineapi.EntityRemoteInterface)
 	// prefer the shallowest (device-level) entity
 	if c.egLpcEntity == nil || len(entity.Address().Entity) < len(c.egLpcEntity.Address().Entity) {
 		c.egLpcEntity = entity
+
+		// [LPC-913]: state the limit to the newly available CS
+		go func() {
+			eebus.AssertLimit(c.ctx, c.log, c.restateDim)
+			eebus.WriteFailsafeConsumptionLimit(c.ctx, c.log, c.eg.EgLPCInterface, entity, c.dimPower)
+		}()
 	}
 }
 
@@ -93,5 +114,8 @@ func (c *EEBus) egLppUseCaseSupportUpdate(entity spineapi.EntityRemoteInterface)
 	// prefer the shallowest (device-level) entity
 	if c.egLppEntity == nil || len(entity.Address().Entity) < len(c.egLppEntity.Address().Entity) {
 		c.egLppEntity = entity
+
+		// [LPP-913]: state the limit to the newly available CS
+		go eebus.AssertLimit(c.ctx, c.log, func() error { return c.setCurtailPercent(c.lastCurtailPercent()) })
 	}
 }

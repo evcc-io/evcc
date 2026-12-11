@@ -4,12 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/charger/ocpp"
+	"github.com/evcc-io/evcc/util/sponsor"
 	ocppapi "github.com/lorenzodonini/ocpp-go/ocpp"
 	ocpp16 "github.com/lorenzodonini/ocpp-go/ocpp1.6"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/core"
@@ -31,11 +34,30 @@ const ocppTestConnectTimeout = 10 * time.Second
 // port is already in use on the CI runner.
 var ocppTestUrl string
 
+// testLogger receives all ocppj logging for this binary
+var testLogger ocppLogger
+
+// suiteRuns counts suite runs, see stationID
+var suiteRuns atomic.Int64
+
 func TestMain(m *testing.M) {
+	// sponsored constructors refuse otherwise
+	sponsor.Subject = "test"
+
+	ocpp.Timeout = 5 * time.Second
+
+	// the simulated charge points never send a spontaneous BootNotification,
+	// so shorten the proactive-trigger delay to avoid waiting 5s per charge point
+	ocpp.TriggerBootDelay = 100 * time.Millisecond
+
 	// bind the OCPP central system to an ephemeral port so this test binary
 	// does not contend with the charger/ocpp package test binary for the fixed
 	// default port when both run in parallel under `go test ./...`
 	ocpp.NewServer(ocpp.Config{Port: 0}, "")
+
+	// after NewServer, which registers the central system as ocppj logger itself
+	ocppj.SetLogger(&testLogger)
+
 	os.Exit(m.Run())
 }
 
@@ -45,24 +67,18 @@ func TestOcpp(t *testing.T) {
 
 type ocppTestSuite struct {
 	suite.Suite
-	clock  *clock.Mock
-	logger *ocppLogger
+	clock *clock.Mock
+	run   int64
 }
 
 func (suite *ocppTestSuite) SetupSuite() {
-	ocpp.Timeout = 5 * time.Second
+	suite.run = suiteRuns.Add(1)
 
-	// the simulated charge points never send a spontaneous BootNotification,
-	// so shorten the proactive-trigger delay to avoid waiting 5s per charge point
-	ocpp.TriggerBootDelay = 100 * time.Millisecond
-
-	// setup cs so we can overwrite logger afterwards
 	cs, err := ocpp.Instance()
 	suite.Require().NoError(err, "instance")
-	suite.NotNil(cs)
+	suite.Require().NotNil(cs)
 
-	suite.logger = &ocppLogger{t: suite.T()}
-	ocppj.SetLogger(suite.logger)
+	testLogger.open(suite.T())
 
 	suite.Require().NotZero(ocpp.Port(), "central system did not bind")
 	ocppTestUrl = fmt.Sprintf("ws://localhost:%d", ocpp.Port())
@@ -71,10 +87,18 @@ func (suite *ocppTestSuite) SetupSuite() {
 }
 
 func (suite *ocppTestSuite) TearDownSuite() {
-	suite.logger.close()
+	testLogger.close()
 }
 
-func (suite *ocppTestSuite) startChargePoint(id string, connectorId int) (ocpp16.ChargePoint, *ocppj.Client) {
+// stationID qualifies a charge point id with the suite run. The central system is
+// a package global that keeps its registrations, so re-running the suite in the
+// same binary (`go test -count>1`) would otherwise hand the second run the first
+// run's stale, already disconnected charge points.
+func (suite *ocppTestSuite) stationID(id string) string {
+	return fmt.Sprintf("%s-%d", id, suite.run)
+}
+
+func (suite *ocppTestSuite) startChargePoint(id string, connectorId int) (ocpp16.ChargePoint, *ocppj.Client, func()) {
 	// Buffered generously: the handlers in ocpp_test_handler.go send to
 	// triggerC synchronously (via defer) on the charge point's WebSocket
 	// read-loop goroutine. If that send blocks, the read loop cannot deliver
@@ -104,6 +128,12 @@ func (suite *ocppTestSuite) startChargePoint(id string, connectorId int) (ocpp16
 	// with on shutdown, so closing it could panic on `send on closed channel`.
 	done := make(chan struct{})
 	finished := make(chan struct{})
+
+	// mu keeps the drain from talking to a stopped charge point; it still
+	// consumes triggerC afterwards so the read loop never blocks on a full buffer
+	var mu sync.Mutex
+	var stopped bool
+
 	go func() {
 		defer close(finished)
 		for {
@@ -111,15 +141,26 @@ func (suite *ocppTestSuite) startChargePoint(id string, connectorId int) (ocpp16
 			case <-done:
 				return
 			case msg := <-handler.triggerC:
-				suite.handleTrigger(cp, connectorId, msg)
+				mu.Lock()
+				if !stopped {
+					suite.handleTrigger(cp, connectorId, msg)
+				}
+				mu.Unlock()
 			}
 		}
 	}()
 
-	suite.T().Cleanup(func() {
+	// quiesce the drain before disconnecting: stopping the charge point while a
+	// request is in flight closes the dispatcher channel it is sending on
+	stop := sync.OnceFunc(func() {
+		mu.Lock()
+		stopped = true
+		mu.Unlock()
+
 		if cp.IsConnected() {
 			cp.Stop()
 		}
+
 		close(done)
 		// wait for the drain goroutine to fully exit before the test method
 		// returns: handleTrigger logs via suite.T(), which panics if called
@@ -127,7 +168,9 @@ func (suite *ocppTestSuite) startChargePoint(id string, connectorId int) (ocpp16
 		<-finished
 	})
 
-	return cp, endpoint
+	suite.T().Cleanup(stop)
+
+	return cp, endpoint, stop
 }
 
 func (suite *ocppTestSuite) handleTrigger(cp ocpp16.ChargePoint, connectorId int, msg remotetrigger.MessageTrigger) {
@@ -161,13 +204,15 @@ func (suite *ocppTestSuite) handleTrigger(cp ocpp16.ChargePoint, connectorId int
 }
 
 func (suite *ocppTestSuite) TestConnect() {
+	id1 := suite.stationID("test-1")
+
 	// 1st charge point- remote
-	cp1, _ := suite.startChargePoint("test-1", 1)
+	cp1, _, _ := suite.startChargePoint(id1, 1)
 	suite.Require().NoError(cp1.Start(ocppTestUrl))
 	suite.Require().True(cp1.IsConnected())
 
 	// 1st charge point- local
-	c1, err := NewOCPP(suite.T().Context(), "test-1", 1, "", "", 0, false, false, false, true, false, ocppTestConnectTimeout)
+	c1, err := NewOCPP(suite.T().Context(), id1, 1, "", "", 0, false, false, false, true, false, ocppTestConnectTimeout)
 	suite.Require().NoError(err)
 
 	// status and meter values
@@ -210,13 +255,15 @@ func (suite *ocppTestSuite) TestConnect() {
 		suite.Equal(types.AuthorizationStatusAccepted, res.IdTagInfo.Status)
 	}
 
+	id2 := suite.stationID("test-2")
+
 	// 2nd charge point - remote
-	cp2, _ := suite.startChargePoint("test-2", 1)
+	cp2, _, stopCp2 := suite.startChargePoint(id2, 1)
 	suite.Require().NoError(cp2.Start(ocppTestUrl))
 	suite.Require().True(cp2.IsConnected())
 
 	// 2nd charge point - local
-	c2, err := NewOCPP(suite.T().Context(), "test-2", 1, "", "", 0, false, false, false, true, false, ocppTestConnectTimeout)
+	c2, err := NewOCPP(suite.T().Context(), id2, 1, "", "", 0, false, false, false, true, false, ocppTestConnectTimeout)
 	suite.Require().NoError(err)
 
 	{
@@ -229,12 +276,12 @@ func (suite *ocppTestSuite) TestConnect() {
 	}
 
 	// error on unconfigured 2nd charge point
-	cp3, _ := suite.startChargePoint("unconfigured", 1)
+	cp3, _, _ := suite.startChargePoint(suite.stationID("unconfigured"), 1)
 	_, err = cp3.BootNotification("model", "vendor")
 	suite.Require().Error(err)
 
 	// disconnect charge point
-	cp2.Stop()
+	stopCp2()
 	suite.Require().False(cp2.IsConnected())
 
 	t := time.NewTimer(100 * time.Millisecond)
@@ -252,13 +299,15 @@ WAIT_DISCONNECT:
 }
 
 func (suite *ocppTestSuite) TestAutoStart() {
+	id1 := suite.stationID("test-3")
+
 	// 1st charge point- remote
-	cp1, _ := suite.startChargePoint("test-3", 1)
+	cp1, _, _ := suite.startChargePoint(id1, 1)
 	suite.Require().NoError(cp1.Start(ocppTestUrl))
 	suite.Require().True(cp1.IsConnected())
 
 	// 1st charge point- local
-	c1, err := NewOCPP(suite.T().Context(), "test-3", 1, "", "", 0, false, false, false, false, false, ocppTestConnectTimeout)
+	c1, err := NewOCPP(suite.T().Context(), id1, 1, "", "", 0, false, false, false, false, false, ocppTestConnectTimeout)
 	suite.Require().NoError(err)
 
 	// status and meter values
@@ -277,7 +326,7 @@ func (suite *ocppTestSuite) TestAutoStart() {
 
 		id, err := c1.Identify()
 		suite.Require().NoError(err)
-		suite.Require().Equal(expectedIdTag, id)
+		suite.Require().Equal([]string{expectedIdTag}, id)
 
 		conn1 := c1.Connector()
 		_, err = conn1.TransactionID()
@@ -292,8 +341,10 @@ func (suite *ocppTestSuite) TestAutoStart() {
 }
 
 func (suite *ocppTestSuite) TestTimeout() {
+	id1 := suite.stationID("test-4")
+
 	// 1st charge point- remote
-	cp1, ocppjClient := suite.startChargePoint("test-4", 1)
+	cp1, ocppjClient, _ := suite.startChargePoint(id1, 1)
 	suite.Require().NoError(cp1.Start(ocppTestUrl))
 	suite.Require().True(cp1.IsConnected())
 
@@ -305,7 +356,98 @@ func (suite *ocppTestSuite) TestTimeout() {
 	})
 
 	// 1st charge point- local
-	_, err := NewOCPP(suite.T().Context(), "test-4", 1, "", "", 0, false, false, false, false, false, ocppTestConnectTimeout)
+	_, err := NewOCPP(suite.T().Context(), id1, 1, "", "", 0, false, false, false, false, false, ocppTestConnectTimeout)
 
 	suite.Require().NoError(err)
+}
+
+func (suite *ocppTestSuite) TestReconnect() {
+	id := suite.stationID("test-reconnect")
+
+	cp1, _, stopCp1 := suite.startChargePoint(id, 1)
+	suite.Require().NoError(cp1.Start(ocppTestUrl))
+
+	c, err := NewOCPP(suite.T().Context(), id, 1, "", "", 0, false, false, false, true, false, ocppTestConnectTimeout)
+	suite.Require().NoError(err)
+
+	stopCp1()
+	suite.Require().Eventually(func() bool { return !c.cp.Connected() }, time.Second, 10*time.Millisecond)
+
+	// reconnect without reboot, BootNotification is only sent when triggered
+	cp2, ocppjClient, _ := suite.startChargePoint(id, 1)
+
+	var triggered atomic.Bool
+	handler := ocppjClient.GetRequestHandler()
+	ocppjClient.SetRequestHandler(func(request ocppapi.Request, requestId string, action string) {
+		if req, ok := request.(*remotetrigger.TriggerMessageRequest); ok && req.RequestedMessage == core.BootNotificationFeatureName {
+			triggered.Store(true)
+		}
+		handler(request, requestId, action)
+	})
+
+	suite.Require().NoError(cp2.Start(ocppTestUrl))
+
+	// well before the boot timeout
+	suite.Require().Eventually(c.cp.Connected, ocpp.Timeout/2, 10*time.Millisecond)
+	suite.True(triggered.Load(), "BootNotification should be triggered on reconnect")
+}
+
+func (suite *ocppTestSuite) TestBootTriggerRejected() {
+	id := suite.stationID("test-boot-rejected")
+
+	cp1, ocppjClient, _ := suite.startChargePoint(id, 1)
+
+	handler := ocppjClient.GetRequestHandler()
+	ocppjClient.SetRequestHandler(func(request ocppapi.Request, requestId string, action string) {
+		if req, ok := request.(*remotetrigger.TriggerMessageRequest); ok && req.RequestedMessage == core.BootNotificationFeatureName {
+			suite.Require().NoError(ocppjClient.SendResponse(requestId, remotetrigger.NewTriggerMessageConfirmation(remotetrigger.TriggerMessageStatusRejected)))
+			return
+		}
+		handler(request, requestId, action)
+	})
+
+	start := time.Now()
+	suite.Require().NoError(cp1.Start(ocppTestUrl))
+
+	_, err := NewOCPP(suite.T().Context(), id, 1, "", "", 0, false, false, false, true, false, ocppTestConnectTimeout)
+	suite.Require().NoError(err)
+
+	// neither the boot wait after connect nor the one during setup ran into the timeout
+	suite.Less(time.Since(start), ocpp.Timeout)
+}
+
+func (suite *ocppTestSuite) TestEnabledAvailable() {
+	id := suite.stationID("test-available")
+
+	cp, _, _ := suite.startChargePoint(id, 1)
+	suite.Require().NoError(cp.Start(ocppTestUrl))
+
+	c, err := NewOCPP(suite.T().Context(), id, 1, "", string(types.MeasurandCurrentOffered), 0, false, false, false, false, false, ocppTestConnectTimeout)
+	suite.Require().NoError(err)
+	c.conn.TestClock(suite.clock)
+
+	_, err = cp.StatusNotification(1, core.NoError, core.ChargePointStatusAvailable)
+	suite.Require().NoError(err)
+
+	// idle charger keeps offering its hardware maximum despite the 0A profile
+	_, err = cp.MeterValues(1, []types.MeterValue{{
+		Timestamp: types.NewDateTime(suite.clock.Now()),
+		SampledValue: []types.SampledValue{
+			{Measurand: types.MeasurandCurrentOffered, Value: "32", Unit: types.UnitOfMeasureA},
+		},
+	}})
+	suite.Require().NoError(err)
+
+	// before any profile was sent the offered current is the only evidence
+	enabled, err := c.Enabled()
+	suite.Require().NoError(err)
+	suite.True(enabled)
+
+	for _, enable := range []bool{false, true, false} {
+		suite.Require().NoError(c.Enable(enable))
+
+		enabled, err := c.Enabled()
+		suite.Require().NoError(err)
+		suite.Equal(enable, enabled)
+	}
 }

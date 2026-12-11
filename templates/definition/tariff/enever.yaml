@@ -1,10 +1,13 @@
 template: enever
+link: https://enever.nl/prijzenfeeds/
 products:
   - brand: Enever
 requirements:
   evcc: ["skiptest"]
 group: price
 countries: ["NL"]
+protocols: [http]
+cloud: true
 params:
   - name: token
     required: true
@@ -52,8 +55,8 @@ params:
     advanced: true
 render: |
   type: custom
-  {{ include "tariff-base" . }}
-  {{ include "tariff-features" . }}
+  {{ include "base" . }}
+  {{ include "features" . }}
   forecast:
     source: go
     script: |

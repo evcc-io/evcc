@@ -1,8 +1,11 @@
 template: awattar
+link: https://www.awattar.at/tariffs/hourly
 products:
   - brand: Awattar
 group: price
 countries: ["DE", "AT"]
+protocols: [http]
+cloud: true
 params:
   - name: region
     example: AT
@@ -13,4 +16,4 @@ params:
 render: |
   type: awattar
   region: {{ .region }}
-  {{ include "tariff-base" . }}
+  {{ include "base" . }}

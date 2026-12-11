@@ -22,18 +22,26 @@ type Connector struct {
 	cp    *CP
 	id    int
 
-	status  *core.StatusNotificationRequest
-	statusC chan struct{}
+	status   *core.StatusNotificationRequest
+	statusC  chan struct{}
+	rebooted bool
+	boots    int
 
-	meterUpdated time.Time
-	measurements map[types.Measurand]types.SampledValue
+	meterUpdated      time.Time // local receive time, drives watchdog and timeout
+	meterTimestamp    time.Time // charger sample time, orders incoming meter values
+	energyTimestamp   time.Time // charger time of the total energy register, orders meterStart against samples
+	meterStartUpdated time.Time // local receive time of meterStart, keeps the baseline readable after idle
+	measurements      map[types.Measurand]types.SampledValue
 
-	txnId int
-	idTag string
+	txnId        int
+	idTag        string
+	stoppedTxnId int // some charge points keep reporting the stopped transaction in triggered meter values
 
 	remoteIdTag string
 
 	meterInterval time.Duration
+
+	onStatusChange func()
 }
 
 func NewConnector(ctx context.Context, log *util.Logger, id int, cp *CP, idTag string, meterInterval time.Duration) (*Connector, error) {
@@ -83,6 +91,13 @@ func (conn *Connector) TestClock(clock clock.Clock) {
 	conn.mu.Lock()
 	defer conn.mu.Unlock()
 	conn.clock = clock
+}
+
+// OnStatusChange registers a callback for status changes relevant to the loadpoint
+func (conn *Connector) OnStatusChange(f func()) {
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+	conn.onStatusChange = f
 }
 
 func (conn *Connector) ID() int {
@@ -173,11 +188,36 @@ func (conn *Connector) Status() (core.ChargePointStatus, error) {
 		return core.ChargePointStatusUnavailable, nil
 	}
 
-	if conn.status.ErrorCode != core.NoError {
-		return "", fmt.Errorf("%s: %s", conn.status.ErrorCode, conn.status.Info)
+	// per OCPP 1.6 an error code is a warning unless the status is Faulted
+	if conn.status.Status != core.ChargePointStatusFaulted {
+		return conn.status.Status, nil
 	}
 
-	return conn.status.Status, nil
+	// some chargers report Faulted for errors they keep charging through, e.g. ABL eMH2
+	if conn.txnId != 0 {
+		if power, err := conn.currentPower(); err == nil && power > 0 {
+			return core.ChargePointStatusCharging, nil
+		}
+		return core.ChargePointStatusSuspendedEV, nil
+	}
+
+	return "", fmt.Errorf("%s: %s", conn.status.ErrorCode, conn.status.Info)
+}
+
+// Faulted returns true if the connector reports Faulted, its status then follows the transaction
+func (conn *Connector) Faulted() bool {
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+
+	return conn.status != nil && conn.status.Status == core.ChargePointStatusFaulted
+}
+
+// BootCount returns the number of BootNotifications received since the connector was created.
+func (conn *Connector) BootCount() int {
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+
+	return conn.boots
 }
 
 // NeedsAuthentication checks if local authentication or an initial RemoteStartTransaction is required
@@ -201,7 +241,13 @@ func (conn *Connector) isWaitingForAuth() bool {
 // isMeterTimeout checks if meter values are outdated.
 // Must only be called while holding lock.
 func (conn *Connector) isMeterTimeout() bool {
-	return conn.clock.Since(conn.meterUpdated) > max(conn.meterInterval+10*time.Second, Timeout)
+	return conn.isStale(conn.meterUpdated)
+}
+
+// isStale checks if a local receive time is older than the meter timeout.
+// Must only be called while holding lock.
+func (conn *Connector) isStale(t time.Time) bool {
+	return conn.clock.Since(t) > max(conn.meterInterval+10*time.Second, Timeout)
 }
 
 var _ api.CurrentGetter = (*Connector)(nil)
@@ -286,6 +332,12 @@ func (conn *Connector) CurrentPower() (float64, error) {
 	conn.mu.Lock()
 	defer conn.mu.Unlock()
 
+	return conn.currentPower()
+}
+
+// currentPower returns the measured power.
+// Must only be called while holding lock.
+func (conn *Connector) currentPower() (float64, error) {
 	// zero value on timeout when no transaction is running
 	if conn.isMeterTimeout() {
 		if conn.txnId != 0 {
@@ -325,7 +377,7 @@ func (conn *Connector) TotalEnergy() (float64, error) {
 	defer conn.mu.Unlock()
 
 	// fallthrough for last value on timeout when no transaction is running
-	if conn.txnId != 0 && conn.isMeterTimeout() {
+	if conn.txnId != 0 && conn.isMeterTimeout() && conn.isStale(conn.meterStartUpdated) {
 		return 0, api.ErrTimeout
 	}
 

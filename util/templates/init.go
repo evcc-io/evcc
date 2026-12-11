@@ -15,12 +15,18 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+// IncludeExt is the file extension of class-local, include-only templates
+const IncludeExt = ".tpl"
+
 var (
 	//go:embed includes/*.tpl
 	includeFS embed.FS
 
 	// baseTmpl holds all included template definitions
 	baseTmpl *template.Template
+
+	// classTmpl holds baseTmpl plus the class-local include definitions
+	classTmpl = make(map[Class]*template.Template)
 
 	templates       = make(map[Class][]Template)
 	ConfigDefaults  configDefaults
@@ -31,11 +37,33 @@ var (
 func init() {
 	ConfigDefaults.Load()
 
-	baseTmpl = template.Must(FuncMap(template.New("base")).ParseFS(includeFS, "includes/*.tpl"))
+	// the root template is replaced by the rendered template's body, so its name
+	// must not collide with an include name (`$` cannot appear in a file name)
+	baseTmpl = template.Must(FuncMap(template.New("$root")).ParseFS(includeFS, "includes/*.tpl"))
 
-	for _, class := range []Class{Charger, Meter, Vehicle, Tariff, Messenger, Circuit, Hems} {
+	for _, class := range []Class{Charger, Meter, Vehicle, Tariff, Messenger, Circuit, Hems, Curtailer, TempSensor} {
+		if err := loadIncludes(definition.TemplateIncludes, class); err != nil {
+			panic(err)
+		}
 		load(class)
 	}
+}
+
+// loadIncludes parses the class-local include-only templates
+func loadIncludes(fsys fs.FS, class Class) error {
+	files, err := fs.Glob(fsys, class.String()+"/*"+IncludeExt)
+	if err != nil || len(files) == 0 {
+		return err
+	}
+
+	tmpl, err := FuncMap(template.Must(baseTmpl.Clone())).ParseFS(fsys, files...)
+	if err != nil {
+		return fmt.Errorf("processing %s includes failed: %w", class, err)
+	}
+
+	classTmpl[class] = tmpl
+
+	return nil
 }
 
 // Register adds a template file to the registry
@@ -45,7 +73,7 @@ func Register(class Class, filepath string) error {
 		return err
 	}
 
-	tmpl, err := fromBytes(b)
+	tmpl, err := fromBytes(b, withOptionalProtocols())
 	if err != nil {
 		return fmt.Errorf("processing template '%s' failed: %w", filepath, err)
 	}
@@ -63,7 +91,24 @@ func register(class Class, tmpl Template) error {
 	return nil
 }
 
-func fromBytes(b []byte) (Template, error) {
+type fromBytesOpts struct{ optionalProtocols bool }
+
+type fromBytesOption func(*fromBytesOpts)
+
+// withOptionalProtocols relaxes the mandatory protocols check for templates
+// added via --template, where the metadata is irrelevant
+func withOptionalProtocols() fromBytesOption {
+	return func(o *fromBytesOpts) {
+		o.optionalProtocols = true
+	}
+}
+
+func fromBytes(b []byte, opts ...fromBytesOption) (Template, error) {
+	var o fromBytesOpts
+	for _, opt := range opts {
+		opt(&o)
+	}
+
 	// error on unknown fields
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
@@ -73,15 +118,22 @@ func fromBytes(b []byte) (Template, error) {
 		return Template{}, err
 	}
 
-	for _, f := range []func() error{tmpl.ResolvePresets, tmpl.ResolveGroup, tmpl.UpdateParamsWithDefaults, tmpl.UpdateModbusParamsWithDefaults, tmpl.SortRequiredParamsFirst, tmpl.Validate} {
+	validate := func() error { return tmpl.validate(o.optionalProtocols) }
+
+	for _, f := range []func() error{tmpl.ResolvePresets, tmpl.ResolveGroup, tmpl.UpdateParamsWithDefaults, tmpl.UpdateModbusParamsWithDefaults, tmpl.SortRequiredParamsFirst, validate} {
 		if err := f(); err != nil {
 			return tmpl, fmt.Errorf("template '%s': %w", tmpl.Template, err)
 		}
 	}
 
-	// push down capabilities to products
+	// push down capabilities, caveats and link to products
 	for i := range tmpl.Products {
 		tmpl.Products[i].Capabilities = append(tmpl.Products[i].Capabilities, tmpl.Capabilities...)
+		tmpl.Products[i].Caveats = append(tmpl.Products[i].Caveats, tmpl.Caveats...)
+
+		if tmpl.Products[i].Link == "" {
+			tmpl.Products[i].Link = tmpl.Link
+		}
 
 		seen := make(map[Capability]struct{}, len(tmpl.Products[i].Capabilities))
 		for _, c := range tmpl.Products[i].Capabilities {

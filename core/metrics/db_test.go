@@ -6,43 +6,9 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
-	"github.com/evcc-io/evcc/server/db"
+	"github.com/evcc-io/evcc/db"
 	"github.com/stretchr/testify/require"
 )
-
-func TestSqliteTimestamp(t *testing.T) {
-	clock := clock.NewMock()
-	clock.Add(time.Hour)
-
-	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
-	require.NoError(t, SetupSchema())
-
-	entity := entity{Name: "foo"}
-	require.NoError(t, db.Instance.FirstOrCreate(&entity).Error)
-
-	persist(entity, clock.Now(), 0, 0, nil, false)
-
-	db, err := db.Instance.DB()
-	require.NoError(t, err)
-
-	var ts SqlTime
-
-	for _, sql := range []string{
-		`SELECT ts FROM meters`,
-		`SELECT min(ts) FROM meters`,
-		// `SELECT unixepoch(ts) FROM meters`,
-		// `SELECT unixepoch(min(ts)) FROM meters`,
-		`SELECT min(ts) AS ts FROM meters
-			GROUP BY strftime("%H:%M", ts)
-			ORDER BY ts`,
-	} {
-		require.NoError(t, db.QueryRow(sql).Scan(&ts))
-		require.True(t, clock.Now().Equal(time.Time(ts)), "expected %v, got %v (%s)", clock.Now().Local(), time.Time(ts).Local(), sql)
-	}
-
-	require.NoError(t, db.QueryRow(`SELECT ts FROM meters WHERE ts >= ?`, clock.Now().Unix()).Scan(&ts))
-	require.True(t, clock.Now().Equal(time.Time(ts)), "expected %v, got %v", clock.Now().Local(), time.Time(ts).Local())
-}
 
 func TestQueryEnergyUTCFilter(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
@@ -249,7 +215,7 @@ func TestUpdateProfile(t *testing.T) {
 	{
 		from := clock.Now().Local().AddDate(0, 0, -2).Add(12 * time.Hour) // 12:00 of day 0
 
-		prof, err := energyProfile(entity, from)
+		prof, err := energyProfileFiltered(entity, from, nil, 0.5)
 		require.NoError(t, err)
 
 		var expected [96]float64
@@ -267,7 +233,7 @@ func TestUpdateProfile(t *testing.T) {
 	{
 		from := clock.Now().Local().AddDate(0, 0, -3).Add(12 * time.Hour) // 12:00 of day -1
 
-		prof, err := energyProfile(entity, from)
+		prof, err := energyProfileFiltered(entity, from, nil, 0.5)
 		require.NoError(t, err)
 
 		var expected [96]float64
@@ -276,6 +242,44 @@ func TestUpdateProfile(t *testing.T) {
 		}
 
 		require.Equal(t, expected, *prof, "full profile: expected %v, got %v", expected, *prof)
+	}
+}
+
+func TestEnergyProfilePercentile(t *testing.T) {
+	clock := clock.NewMock()
+
+	// adjust for 00:00 in local timezone
+	_, o := clock.Now().Zone()
+	clock.Add(-time.Duration(o) * time.Second)
+
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	entity := entity{Id: 2, Name: "foo"}
+	require.NoError(t, db.Instance.FirstOrCreate(&entity).Error)
+
+	from := clock.Now()
+
+	// 3 days: two regular days and one heavy outlier day, sorted per slot: 1, 1.2, 1000.1
+	for day, energy := range []float64{1, 1000, 1} {
+		for range 96 {
+			persist(entity, clock.Now(), energy+float64(day)*0.1, 0, nil, false)
+			clock.Add(15 * time.Minute)
+		}
+	}
+
+	for percentile, expected := range map[float64]float64{
+		0:    (1 + 1.2 + 1000.1) / 3, // average fallback
+		0.25: 1.1,                    // interpolated between rank 1 and 2
+		0.5:  1.2,                    // median, outlier ignored
+		1:    1000.1,
+	} {
+		prof, err := energyProfileFiltered(entity, from, nil, percentile)
+		require.NoError(t, err)
+
+		for _, v := range prof {
+			require.InDelta(t, expected, v, 1e-9, "percentile %.2f", percentile)
+		}
 	}
 }
 

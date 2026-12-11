@@ -6,6 +6,7 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/oauth"
 	"github.com/evcc-io/evcc/vehicle/psa"
 )
 
@@ -24,6 +25,9 @@ func init() {
 	registry.Add("peugeot", func(other map[string]any) (api.Vehicle, error) {
 		return newPSA("peugeot", "clientsB2CPeugeot", other)
 	})
+	registry.Add("vauxhall", func(other map[string]any) (api.Vehicle, error) {
+		return newPSA("vauxhall", "clientsB2CVauxhall", other)
+	})
 }
 
 // PSA is an api.Vehicle implementation for PSA cars
@@ -40,7 +44,7 @@ func newPSA(brand, realm string, other map[string]any) (api.Vehicle, error) {
 		User     string
 		Password string `mapstructure:"password"`
 		Country  string
-		Tokens   Tokens
+		Tokens   oauth.Tokens
 		Cache    time.Duration
 	}{
 		Cache: interval,

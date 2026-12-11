@@ -2,7 +2,9 @@ package mercedes
 
 import (
 	"fmt"
+	"strings"
 
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/transport"
@@ -13,8 +15,9 @@ import (
 
 // API is an api.Vehicle implementation for Mercedes-Benz cars
 type API struct {
-	region string
-	log    *util.Logger
+	region   string
+	log      *util.Logger
+	identity *Identity
 	*request.Helper
 }
 
@@ -30,9 +33,10 @@ func NewAPI(log *util.Logger, identity *Identity) *API {
 	}
 
 	return &API{
-		Helper: client,
-		region: identity.region,
-		log:    log,
+		Helper:   client,
+		region:   identity.region,
+		log:      log,
+		identity: identity,
 	}
 }
 
@@ -46,8 +50,13 @@ func (v *API) Vehicles() ([]string, error) {
 		return nil, err
 	}
 
+	all := res.AssignedVehicles
+	for _, f := range res.Fleets {
+		all = append(all, f.BookedVehicles...)
+	}
+
 	var vehicles []string
-	for _, v := range res.AssignedVehicles {
+	for _, v := range all {
 		if len(v.Vin) > 0 {
 			vehicles = append(vehicles, v.Vin)
 		} else {
@@ -73,11 +82,6 @@ func (v *API) Status(vin string) (StatusResponse, error) {
 		return res, err
 	}
 
-	if val, ok := message.Attributes["odo"]; ok {
-		res.VehicleInfo.Odometer.Value = int(val.GetIntValue())
-		res.VehicleInfo.Odometer.Unit = val.GetDistanceUnit().String()
-	}
-
 	if val, ok := message.Attributes["soc"]; ok {
 		res.EvInfo.Battery.StateOfCharge = float64(val.GetIntValue())
 	}
@@ -91,38 +95,22 @@ func (v *API) Status(vin string) (StatusResponse, error) {
 		res.EvInfo.Battery.EndOfChargeTime = int(val.GetIntValue())
 	}
 
-	if val, ok := message.Attributes["chargingstatus"]; ok {
-		res.EvInfo.Battery.ChargingStatus = int(val.GetIntValue())
-	} else {
-		res.EvInfo.Battery.ChargingStatus = 3
-	}
-
-	if val, ok := message.Attributes["maxSoc"]; ok && val != nil {
-		res.EvInfo.Battery.SocLimit = int(val.GetIntValue())
-	}
-
-	if val, ok := message.Attributes["selectedChargeProgram"]; ok && val != nil {
-		selectedChargeProgram := val.GetIntValue()
-		res.EvInfo.Battery.SelectedChargeProgram = int(selectedChargeProgram)
-
-		if cps, ok := message.Attributes["chargePrograms"]; ok && cps != nil {
-			if cpVal := cps.GetChargeProgramsValue(); cpVal != nil && res.EvInfo.Battery.SelectedChargeProgram < len(cpVal.ChargeProgramParameters) {
-				if chargeProgramParam := cpVal.ChargeProgramParameters[res.EvInfo.Battery.SelectedChargeProgram]; chargeProgramParam != nil {
-					res.EvInfo.Battery.SocLimit = int(chargeProgramParam.GetMaxSoc())
-				}
-			}
-		}
-	}
-
-	// There are two attributes for the proconditioning status, precondNow and precondActive
-	if val, ok := message.Attributes["precondNow"]; ok {
-		res.Preconditioning.Active = val.GetBoolValue()
-	}
-	if !res.Preconditioning.Active {
-		if val, ok := message.Attributes["precondActive"]; ok {
-			res.Preconditioning.Active = val.GetBoolValue()
-		}
-	}
-
 	return res, err
+}
+
+// Push returns the full update of the vehicle from the push api. It holds attributes the widget api no longer delivers.
+func (v *API) Push(vin string) (*protos.VEPUpdate, error) {
+	updates, err := v.identity.updatesG()
+	if err != nil {
+		v.log.DEBUG.Println(err)
+		return nil, api.ErrNotAvailable
+	}
+
+	// the push api keys by uppercase vin
+	update, ok := updates[strings.ToUpper(strings.TrimSpace(vin))]
+	if !ok {
+		return nil, api.ErrNotAvailable
+	}
+
+	return update, nil
 }

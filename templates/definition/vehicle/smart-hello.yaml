@@ -3,10 +3,12 @@ products:
   - brand: Smart
     description:
       generic: "#1"
+protocols: [http]
+cloud: true
 params:
   - preset: vehicle-base
   - preset: vehicle-features
 render: |
   type: smart-hello
-  {{ include "vehicle-base" . }}
-  {{ include "vehicle-features" . }}
+  {{ include "base" . }}
+  {{ include "features" . }}

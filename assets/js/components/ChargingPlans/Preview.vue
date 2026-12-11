@@ -32,6 +32,20 @@
 			:target-offset="targetOffset"
 			@slot-hovered="slotHovered"
 		/>
+		<p
+			v-if="optimizer"
+			class="d-flex gap-3 text-muted small mb-0"
+			data-testid="plan-optimizer-hint"
+		>
+			<OptimizerAuto class="flex-shrink-0" />
+			<i18n-t keypath="main.targetChargePlan.optimizerHint" tag="span" scope="global">
+				<template #optimizer>
+					<router-link to="/optimize" class="text-muted">
+						{{ $t("config.optimizer.linkWord") }}
+					</router-link>
+				</template>
+			</i18n-t>
+		</p>
 	</div>
 </template>
 
@@ -40,17 +54,20 @@ import { defineComponent, type PropType } from "vue";
 import formatter from "@/mixins/formatter";
 import minuteTicker from "@/mixins/minuteTicker";
 import TariffChart from "../Tariff/TariffChart.vue";
+import OptimizerAuto from "../MaterialIcon/OptimizerAuto.vue";
 import { SMART_COST_TYPE, type CURRENCY, type Rate, type Slot } from "@/types/evcc";
+import { HOUR_MS, SLOT_MS, startOfSlot } from "@/utils/time";
 
 export default defineComponent({
 	name: "ChargingPlanPreview",
-	components: { TariffChart },
+	components: { TariffChart, OptimizerAuto },
 	mixins: [formatter, minuteTicker],
 	props: {
 		duration: Number,
 		power: Number,
 		rates: Array as PropType<Rate[]>,
 		plan: Array as PropType<Rate[]>,
+		optimizer: Boolean,
 		smartCostType: String as PropType<SMART_COST_TYPE>,
 		targetTime: [Date, null],
 		currency: String as PropType<CURRENCY>,
@@ -94,7 +111,7 @@ export default defineComponent({
 			let hourSum = 0;
 			let valueSum = 0;
 			this.convertDates(this.plan).forEach((slot) => {
-				const hours = (slot.end.getTime() - slot.start.getTime()) / 3600000;
+				const hours = (slot.end.getTime() - slot.start.getTime()) / HOUR_MS;
 				if (slot.value) {
 					hourSum += hours;
 					valueSum += hours * slot.value;
@@ -120,18 +137,15 @@ export default defineComponent({
 		activeSlotName(): string | null {
 			if (this.activeSlot) {
 				const { day, start, end } = this.activeSlot;
-				const range = `${this.fmtTimeString(start)}–${this.fmtTimeString(end)}`;
+				const range = `${this.fmtTimeString(start)} – ${this.fmtTimeString(end)}`;
 				return this.$t("main.targetChargePlan.timeRange", { day, range });
 			}
 			return null;
 		},
 		targetOffset(): number | undefined {
-			if (!this.targetTime) return;
-			const start = new Date(this.startTime);
-			start.setMinutes(start.getMinutes() - (start.getMinutes() % 15));
-			start.setSeconds(0);
-			start.setMilliseconds(0);
-			return (this.targetTime.getTime() - start.getTime()) / (60 * 60 * 1000);
+			if (!this.targetTime) return undefined;
+			const start = startOfSlot(this.startTime);
+			return (this.targetTime.getTime() - start.getTime()) / HOUR_MS;
 		},
 		targetText(): string | null {
 			if (!this.targetTime) {
@@ -142,15 +156,11 @@ export default defineComponent({
 		slots(): Slot[] {
 			const rates = this.convertDates(this.rates);
 			const plan = this.convertDates(this.plan);
-			const quarterHour = 15 * 60 * 1000;
-
-			const base = new Date(this.startTime);
-			base.setSeconds(0, 0);
-			base.setMinutes(base.getMinutes() - (base.getMinutes() % 15));
+			const base = startOfSlot(this.startTime);
 
 			return Array.from({ length: 96 * 4 }, (_, i) => {
-				const start = new Date(base.getTime() + quarterHour * i);
-				const end = new Date(start.getTime() + quarterHour);
+				const start = new Date(base.getTime() + SLOT_MS * i);
+				const end = new Date(start.getTime() + SLOT_MS);
 				const charging = !!this.findSlotInRange(start, end, plan);
 				const warning =
 					charging &&

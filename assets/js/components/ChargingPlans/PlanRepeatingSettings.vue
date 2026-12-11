@@ -45,7 +45,7 @@
 			<div class="col-7 col-lg-3 mb-2 mb-lg-0">
 				<MultiSelect
 					:id="formId('weekdays')"
-					:value="selectedWeekdays"
+					:modelValue="selectedWeekdays"
 					:options="dayOptions"
 					:selectAllLabel="$t('main.chargingPlan.selectAll')"
 					data-testid="repeating-plan-weekdays"
@@ -138,7 +138,6 @@
 
 <script lang="ts">
 import "@h2d2/shopicons/es/regular/trash";
-import "@h2d2/shopicons/es/regular/checkmark";
 import { distanceUnit } from "@/units";
 import MultiSelect from "../Helper/MultiSelect.vue";
 import formatter from "@/mixins/formatter";
@@ -154,7 +153,6 @@ export default defineComponent({
 		number: Number,
 		weekdays: { type: Array as PropType<number[]>, default: () => [] },
 		time: String,
-		tz: String,
 		soc: Number,
 		showHeader: Boolean,
 		active: Boolean,
@@ -231,7 +229,6 @@ export default defineComponent({
 				weekdays: this.selectedWeekdays,
 				time: this.selectedTime,
 				soc: this.selectedSoc,
-				tz: this.tz,
 				active: this.selectedActive,
 			};
 

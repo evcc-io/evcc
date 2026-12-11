@@ -7,8 +7,8 @@
 	</div>
 	<div v-else class="cards gap-4">
 		<BatteryStatusCard
-			v-for="card in cards"
-			:key="card.id"
+			v-for="(card, index) in cards"
+			:key="index"
 			v-bind="card"
 			:battery-mode="batteryMode"
 		/>
@@ -56,7 +56,7 @@ export default defineComponent({
 		cards(): BatteryStatusCardModel[] {
 			const multiple = this.devices.length > 1;
 			const list: BatteryStatusCardModel[] = this.devices.map((d, i) => ({
-				id: d.name || `battery-${i}`, // name is unique; title may repeat or be empty
+				id: d.id,
 				title: d.title || d.name || `Battery ${i + 1}`,
 				soc: d.soc,
 				power: d.power,
@@ -71,7 +71,6 @@ export default defineComponent({
 			// battery mode always applies here regardless of per-device controllability
 			if (multiple) {
 				list.unshift({
-					id: "combined",
 					title: this.$t("battery.combined"),
 					soc: this.battery?.soc ?? 0,
 					power: this.battery?.power ?? 0,

@@ -1,4 +1,5 @@
 template: epex-predictor
+link: https://epexpredictor.batzill.com
 products:
   - brand: EPEX Predictor
     description:
@@ -10,6 +11,8 @@ requirements:
   evcc: ["skiptest"]
 group: price
 countries: ["DE", "AT", "NL", "BE", "SE", "DK"]
+protocols: [http]
+cloud: true
 params:
   - name: uri
     default: https://epexpredictor.batzill.com
@@ -26,14 +29,16 @@ params:
   - preset: tariff-features
 render: |
   type: custom
-  {{ include "tariff-base" . }}
-  {{ include "tariff-features" . }}
+  {{ include "base" . }}
+  {{ include "features" . }}
   forecast:
     source: http
     uri: {{ .uri }}/prices?region={{ .region }}&unit=EUR_PER_KWH&timezone=UTC
     jq: |
+      .knownUntil as $known |
       [.prices[] | {
         "start": .startsAt,
         "end": (.startsAt | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime + 900 | strftime("%Y-%m-%dT%H:%M:%SZ")),
-        "value": .total
+        "value": .total,
+        "estimate": (.startsAt > $known)
       }] | tostring

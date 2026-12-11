@@ -2,13 +2,16 @@ package core
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
+	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/util/config"
+	"github.com/evcc-io/evcc/util/grid"
 )
 
 func batteryModeModified(mode api.BatteryMode) bool {
@@ -53,18 +56,39 @@ func (site *Site) SetBatteryMode(batMode api.BatteryMode) {
 	}
 }
 
-func (site *Site) updateBatteryMode(batteryGridChargeActive bool, rate api.Rate) {
-	batteryMode := site.requiredBatteryMode(batteryGridChargeActive, rate)
+// fromTo reports whether the battery is entering, holding or leaving mode m:
+// either m is requested, or nothing is requested and the battery is already in m.
+func (site *Site) fromTo(requested, m api.BatteryMode) bool {
+	return requested == m || requested == api.BatteryUnknown && site.batteryMode == m
+}
 
-	// put battery into hold mode when charging is active and HEMS dimmed
-	fromToCharge := batteryMode == api.BatteryCharge || batteryMode == api.BatteryUnknown && site.batteryMode == api.BatteryCharge
-	if dimmed := hems.Dimmed(site.hems); fromToCharge && dimmed != nil && *dimmed {
+// updateBatteryMode applies the required battery mode and reports whether load managed grid charging started
+func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischargeActive bool, rate api.Rate) bool {
+	site.expireBatteryModeExternal()
+
+	previous := site.batteryMode
+	batteryMode := site.requiredBatteryMode(batteryGridChargeActive, batteryGridDischargeActive, rate)
+
+	// put battery into holddischarge mode when charging is active and HEMS dimmed
+	if dimmed := hems.Dimmed(site.hems); site.fromTo(batteryMode, api.BatteryCharge) && dimmed != nil && *dimmed {
 		site.log.DEBUG.Println("battery mode: HEMS dimmed")
-		batteryMode = api.BatteryHold
+		batteryMode = api.BatteryHoldDischarge
 	}
 
-	// NOTE: applyBatteryMode is always called when charge mode is active to validate max soc
-	if modeChanged := batteryMode != api.BatteryUnknown; modeChanged || site.batteryMode == api.BatteryCharge {
+	// stop discharging to grid when HEMS curtailed production, but keep self-consumption
+	if curtailed := hems.Curtailed(site.hems); site.fromTo(batteryMode, api.BatteryDischarge) && curtailed != nil && *curtailed {
+		site.log.DEBUG.Println("battery mode: HEMS curtailed")
+		batteryMode = api.BatteryNormal
+	}
+
+	// load management: don't start grid charging without headroom, stop it when the circuit is over limit
+	if site.fromTo(batteryMode, api.BatteryCharge) && site.batteryChargeExceedsCircuit() {
+		batteryMode = api.BatteryHoldDischarge
+	}
+
+	// NOTE: applyBatteryMode is always called when charge or discharge mode is active to
+	// validate max soc / min soc reserve
+	if modeChanged := batteryMode != api.BatteryUnknown; modeChanged || site.batteryMode == api.BatteryCharge || site.batteryMode == api.BatteryDischarge {
 		if err := site.applyBatteryMode(batteryMode); err == nil {
 			if modeChanged {
 				site.SetBatteryMode(batteryMode)
@@ -73,20 +97,20 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive bool, rate api.Rate)
 			site.log.ERROR.Println("battery mode:", err)
 		}
 	}
+
+	return site.batteryCircuitManaged() && previous != api.BatteryCharge && site.batteryMode == api.BatteryCharge
 }
 
-// requiredBatteryMode determines required battery mode based on grid charge and rate
-func (site *Site) requiredBatteryMode(batteryGridChargeActive bool, rate api.Rate) api.BatteryMode {
+// requiredBatteryMode determines required battery mode based on grid charge/discharge and rate
+func (site *Site) requiredBatteryMode(batteryGridChargeActive, batteryGridDischargeActive bool, rate api.Rate) api.BatteryMode {
 	var res api.BatteryMode
 	batMode := site.GetBatteryMode()
-	extMode := site.GetBatteryModeExternal()
 
-	var extModeReset bool
-	if extMode == api.BatteryUnknown {
-		site.Lock()
-		extModeReset = !site.batteryModeExternalTimer.IsZero()
-		site.Unlock()
-	}
+	// mode and timer as one snapshot, a concurrent call sets both
+	site.RLock()
+	extMode := site.batteryModeExternal
+	extModeReset := extMode == api.BatteryUnknown && !site.batteryModeExternalTimer.IsZero()
+	site.RUnlock()
 
 	keepUnlessModified := func(s api.BatteryMode) api.BatteryMode {
 		return map[bool]api.BatteryMode{false: s, true: api.BatteryUnknown}[batMode == s]
@@ -103,10 +127,35 @@ func (site *Site) requiredBatteryMode(batteryGridChargeActive bool, rate api.Rat
 		if extMode != batMode {
 			res = extMode
 		}
+	case site.Automatic() && site.unmodelledCharging(rate):
+		// the suggestion ignores loads the optimizer cannot model as storage;
+		// grid charging cannot drain the battery into them, so only charge passes
+		if mode, ok := site.batterySuggestionMode(); ok && mode == api.BatteryCharge {
+			res = keepUnlessModified(mode)
+		} else {
+			res = keepUnlessModified(api.BatteryHoldDischarge)
+		}
+	case site.Automatic():
+		// optimizer decides, replacing grid charge limit and discharge control
+		if mode, ok := site.batterySuggestionMode(); ok {
+			res = keepUnlessModified(mode)
+		} else if batteryModeModified(batMode) {
+			// no suggestion: release the battery
+			res = api.BatteryNormal
+		}
 	case batteryGridChargeActive:
+		// independent limits (buy vs feed-in rate) can both be active at once;
+		// charge wins to avoid buying and immediately selling
+		if batteryGridDischargeActive && batMode != api.BatteryCharge {
+			site.log.WARN.Println("battery mode: grid charge and grid discharge both active, charge takes priority")
+		}
 		res = keepUnlessModified(api.BatteryCharge)
-	case site.dischargeControlActive(rate):
-		res = keepUnlessModified(api.BatteryHold)
+	case site.dischargeControlActive(rate) || (batteryGridDischargeActive && site.evFastChargingActive()):
+		// holddischarge wins over feed-in discharge; fast charging holds even without
+		// batteryDischargeControl, selling while an EV fast-charges is worse
+		res = keepUnlessModified(api.BatteryHoldDischarge)
+	case batteryGridDischargeActive:
+		res = keepUnlessModified(api.BatteryDischarge)
 	case batteryModeModified(batMode):
 		res = api.BatteryNormal
 	}
@@ -114,43 +163,185 @@ func (site *Site) requiredBatteryMode(batteryGridChargeActive bool, rate api.Rat
 	return res
 }
 
-// batteryMaxSocReached checks is battery has exceed max soc limit
-func (site *Site) batteryMaxSocReached(dev config.Device[api.Meter]) (bool, error) {
-	meter := dev.Instance()
+// unmodelledCharging reports a loadpoint charging at full power that the battery
+// suggestion does not account for: a heater, a vehicle the request cannot model
+// (see vehicleModelled), or min soc charging while only the
+// battery is automatic. Like dischargeControlActive this includes charging on the
+// smart cost limit, which is what keeps such a loadpoint running at cheap prices.
+func (site *Site) unmodelledCharging(rate api.Rate) bool {
+	for _, lp := range site.activeLoadpoints() {
+		if lp.optimizerControlled() || lp.fixedDemandModelled() {
+			continue
+		}
 
-	batLimiter, ok := api.Cap[api.BatterySocLimiter](meter)
-	if !ok {
+		if lp.GetStatus() == api.StatusC && (site.smartCostActive(lp, rate) || lp.IsFastChargingActive()) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// batterySuggestionMode returns the optimizer's mode for the first controllable battery.
+// TODO apply per battery once the site tracks more than a single battery mode
+func (site *Site) batterySuggestionMode() (api.BatteryMode, bool) {
+	for _, dev := range site.batteryMeters {
+		if dev == nil {
+			continue
+		}
+
+		s := site.suggestion(batteryKey(dev.Config().Name), site.GetBatteryMode().String())
+		if s == nil {
+			continue
+		}
+
+		mode, err := api.BatteryModeString(s.Action)
+		if err != nil {
+			// unknown action, release the battery
+			site.log.DEBUG.Printf("battery %s: cannot apply suggestion %s", deviceTitleOrName(dev), s.Action)
+			return api.BatteryNormal, true
+		}
+
+		return mode, true
+	}
+
+	return api.BatteryUnknown, false
+}
+
+// batteryChargeExceedsCircuit reports whether grid charging exceeds the root circuit's limits: starting needs
+// headroom for the batteries' charge limits, charging stops when over limit
+func (site *Site) batteryChargeExceedsCircuit() bool {
+	if !site.batteryCircuitManaged() {
+		return false
+	}
+
+	maxPower, power := site.circuit.EffectiveMaxPower(), site.circuit.GetChargePower()
+	maxCurrent, current := site.circuit.GetMaxCurrent(), site.circuit.GetMaxPhaseCurrent()
+	if maxPower > 0 && power > maxPower || maxCurrent > 0 && current > maxCurrent {
+		site.log.DEBUG.Printf("battery mode: circuit over limit (%.0fW/%.0fW, %.3gA/%.3gA), no charging", power, maxPower, current, maxCurrent)
+		return true
+	}
+
+	if site.batteryMode == api.BatteryCharge {
+		return false
+	}
+
+	chargePower := site.batteryMaxChargePower()
+	if chargePower == 0 {
+		return false
+	}
+
+	if available := site.circuit.ValidatePower(0, chargePower); available < chargePower {
+		site.log.DEBUG.Printf("battery mode: circuit headroom %.0fW < %.0fW, don't start charging", available, chargePower)
+		return true
+	}
+
+	// assumes three-phase charging, battery phases are unknown
+	chargeCurrent := grid.PowerToCurrent(chargePower, 3)
+	if available := site.circuit.ValidateCurrent(0, chargeCurrent); available < chargeCurrent {
+		site.log.DEBUG.Printf("battery mode: circuit headroom %.3gA < %.3gA, don't start charging", available, chargeCurrent)
+		return true
+	}
+
+	return false
+}
+
+// batteryCircuitManaged reports whether the root circuit sees the battery: a meterless circuit sums loadpoints only
+func (site *Site) batteryCircuitManaged() bool {
+	return site.circuit != nil && site.circuit.HasMeter()
+}
+
+// batteryMaxChargePower returns the summed charge power limit of the controllable batteries, 0 if any is unknown
+func (site *Site) batteryMaxChargePower() float64 {
+	var res float64
+	for _, dev := range site.batteryMeters {
+		meter := dev.Instance()
+		if !api.HasCap[api.BatteryController](meter) {
+			continue
+		}
+
+		bpl, ok := api.Cap[api.BatteryPowerLimiter](meter)
+		if !ok {
+			return 0
+		}
+
+		charge, _, err := bpl.GetPowerLimits()
+		if err != nil || charge <= 0 {
+			return 0
+		}
+		res += charge
+	}
+
+	return res
+}
+
+// batterySocLimitReached reports whether the battery has reached the soc bound
+// that should stop the requested mode: the max soc when charging, or the min
+// soc reserve when discharging to grid. A configured limit of 0 disables the
+// respective check (max is also disabled at 100). Soc and limits come from the
+// cycle's measurement so the device is not read again.
+func (site *Site) batterySocLimitReached(dev config.Device[api.Meter], m types.Measurement, discharge bool) (bool, error) {
+	if _, ok := api.Cap[api.BatterySocLimiter](dev.Instance()); !ok {
 		return false, nil
 	}
 
-	batSoc, ok := api.Cap[api.Battery](meter)
-	if !ok {
-		return false, errors.New("battery with soc limits must have soc")
+	if m.Soc == nil || m.MinSoc == nil || m.MaxSoc == nil {
+		return false, errors.New("battery soc or soc limits not available")
 	}
 
-	soc, err := batSoc.Soc()
-	if err != nil {
-		return false, err
+	soc, minSoc, maxSoc := *m.Soc, *m.MinSoc, *m.MaxSoc
+
+	if discharge {
+		if minSoc > 0 && soc <= minSoc {
+			site.log.DEBUG.Printf("battery %s: reserve soc reached (%.0f <= %.0f)", deviceTitleOrName(dev), soc, minSoc)
+			return true, nil
+		}
+		return false, nil
 	}
 
-	if _, max := batLimiter.GetSocLimits(); max > 0 && max < 100 && soc >= max {
-		site.log.DEBUG.Printf("battery %s: limit soc reached (%.0f > %.0f)", deviceTitleOrName(dev), soc, max)
+	if maxSoc > 0 && maxSoc < 100 && soc >= maxSoc {
+		site.log.DEBUG.Printf("battery %s: limit soc reached (%.0f >= %.0f)", deviceTitleOrName(dev), soc, maxSoc)
 		return true, nil
 	}
 
 	return false, nil
 }
 
-// applyBatteryMode applies the mode to each battery
-//
-// api.BatteryCharge:
-//
-//	The current soc is validated against max soc.
-//	In case max soc is reached, hold mode is applied.
-func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
-	fromToCharge := mode == api.BatteryCharge || mode == api.BatteryUnknown && site.batteryMode == api.BatteryCharge
+// batteryModeFallbacks lists the modes applied instead of an unsupported mode, most to least aligned with its intent
+var batteryModeFallbacks = map[api.BatteryMode][]api.BatteryMode{
+	api.BatteryCharge:        {api.BatteryHoldDischarge, api.BatteryNormal}, // keep the energy while grid power is cheap
+	api.BatteryDischarge:     {api.BatteryHoldCharge, api.BatteryNormal},    // don't store pv, feed the house instead
+	api.BatteryHoldDischarge: {api.BatteryNormal},
+	api.BatteryHoldCharge:    {api.BatteryNormal},
+}
 
-	for _, dev := range site.batteryMeters {
+// supportedBatteryMode returns the requested mode if supported, otherwise the first supported fallback or unknown
+func supportedBatteryMode(supported []api.BatteryMode, mode api.BatteryMode) api.BatteryMode {
+	for _, m := range append([]api.BatteryMode{mode}, batteryModeFallbacks[mode]...) {
+		if slices.Contains(supported, m) {
+			return m
+		}
+	}
+	return api.BatteryUnknown
+}
+
+// applyBatteryMode applies the mode to each battery.
+//
+// A battery that reached the soc bound of the requested mode is held instead:
+// the max soc when charging, the min soc reserve when discharging to grid. This
+// is decided per device, so one battery reaching its bound does not force the
+// others into holddischarge.
+func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
+	fromToCharge := site.fromTo(mode, api.BatteryCharge)
+	fromToDischarge := site.fromTo(mode, api.BatteryDischarge)
+
+	if site.batteryModeApplied == nil {
+		site.batteryModeApplied = make(map[string]api.BatteryMode)
+	}
+
+	devices := site.state().battery.Devices
+
+	for i, dev := range site.batteryMeters {
 		meter := dev.Instance()
 
 		batCtrl, ok := api.Cap[api.BatteryController](meter)
@@ -158,27 +349,55 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 			continue
 		}
 
-		// validate max soc
-		if fromToCharge && mode != api.BatteryHold {
-			ok, err := site.batteryMaxSocReached(dev)
+		// per-device mode so one battery reaching its soc bound does not affect the others
+		deviceMode := mode
+
+		// hold at the soc bound of the requested mode (max soc for charge, min soc reserve for grid discharge)
+		if (fromToCharge || fromToDischarge) && deviceMode != api.BatteryHoldDischarge {
+			var m types.Measurement
+			if i < len(devices) {
+				m = devices[i]
+			}
+
+			hold, err := site.batterySocLimitReached(dev, m, fromToDischarge)
 			if err != nil && !errors.Is(err, api.ErrNotAvailable) {
 				return err
 			}
-
-			// put battery into hold mode when soc limit reached
-			if ok {
-				// TODO do this only once
-				mode = api.BatteryHold
+			if hold {
+				deviceMode = api.BatteryHoldDischarge
 			}
 		}
 
-		if mode != api.BatteryUnknown {
-			if err := batCtrl.SetBatteryMode(mode); err == nil {
-				site.log.DEBUG.Printf("set battery %s mode: %s", deviceTitleOrName(dev), mode)
-			} else if !errors.Is(err, api.ErrNotAvailable) {
+		if deviceMode == api.BatteryUnknown {
+			continue
+		}
+
+		// an unsupported mode falls back to the closest supported one instead of leaving the battery in the mode applied before
+		applyMode := supportedBatteryMode(batCtrl.BatteryModes(), deviceMode)
+		if applyMode == api.BatteryUnknown {
+			continue
+		}
+
+		// don't re-apply the mode the battery is already in
+		name := dev.Config().Name
+		if applyMode == site.batteryModeApplied[name] {
+			continue
+		}
+
+		if applyMode != deviceMode {
+			site.log.WARN.Printf("battery %s does not support mode %s, using %s", deviceTitleOrName(dev), deviceMode, applyMode)
+		}
+		deviceMode = applyMode
+
+		if err := batCtrl.SetBatteryMode(deviceMode); err != nil {
+			if !errors.Is(err, api.ErrNotAvailable) {
 				return err
 			}
+			continue
 		}
+
+		site.batteryModeApplied[name] = deviceMode
+		site.log.DEBUG.Printf("set battery %s mode: %s", deviceTitleOrName(dev), deviceMode)
 	}
 
 	return nil
@@ -193,7 +412,12 @@ func (site *Site) tariffRates(usage api.TariffUsage) (api.Rates, error) {
 	return tariff.Rates()
 }
 
+// smartCostActive reports whether the loadpoint charges on its smart cost limit.
+// The limit only acts in smart mode (see Loadpoint.Update), other modes ignore it.
 func (site *Site) smartCostActive(lp loadpoint.API, rate api.Rate) bool {
+	if lp.GetMode() != api.ModeSmart {
+		return false
+	}
 	limit := lp.GetSmartCostLimit()
 	return limit != nil && !rate.IsZero() && rate.Value <= *limit
 }
@@ -203,14 +427,37 @@ func (site *Site) batteryGridChargeActive(rate api.Rate) bool {
 	return limit != nil && !rate.IsZero() && rate.Value <= *limit
 }
 
+// batteryGridDischargeActive reports whether the feed-in rate has reached the
+// grid discharge limit; the opt-in gates both this and the optimizer's planning
+func (site *Site) batteryGridDischargeActive(rate api.Rate) bool {
+	if !site.GetBatteryGridDischarge() {
+		return false
+	}
+
+	limit := site.GetBatteryGridDischargeLimit()
+	return limit != nil && !rate.IsZero() && rate.Value >= *limit
+}
+
 func (site *Site) dischargeControlActive(rate api.Rate) bool {
 	if !site.GetBatteryDischargeControl() {
 		return false
 	}
 
-	for _, lp := range site.Loadpoints() {
+	for _, lp := range site.activeLoadpoints() {
 		smartCostActive := site.smartCostActive(lp, rate)
 		if lp.GetStatus() == api.StatusC && (smartCostActive || lp.IsFastChargingActive()) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// evFastChargingActive reports whether any loadpoint is fast charging,
+// regardless of the batteryDischargeControl opt-in
+func (site *Site) evFastChargingActive() bool {
+	for _, lp := range site.activeLoadpoints() {
+		if lp.GetStatus() == api.StatusC && lp.IsFastChargingActive() {
 			return true
 		}
 	}

@@ -95,7 +95,7 @@ func (v *API) doRepeatedRequest(path string, event_id string) error {
 		event_id)
 
 	var res requests.Answer[requests.ChargeStatus]
-	if _, err = doRequest(v, req, &res); err == nil {
+	if _, err = v.doRequest(req, &res); err == nil {
 		v.store(res.Data)
 	}
 	return err
@@ -120,35 +120,46 @@ func (v *API) repeatRequest(path string, event_id string) {
 	v.mu.Unlock()
 }
 
-func doRequest[T any](v *API, req *http.Request, result *requests.Answer[T]) (string, error) {
+func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T]) (string, error) {
 	resp, err := v.Do(req)
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == http.StatusUnauthorized {
+	// expired session is rejected with 401 or 403, see openWB/core@d967ef3
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		v.log.TRACE.Printf("doRequest: %s", resp.Status)
-		v.identity.Login()
+		if err := v.identity.Login(); err != nil {
+			return "", err
+		}
 		return "", api.ErrMustRetry
 	}
 
 	event_id := resp.Header.Get("event-id")
 
-	if result != nil {
-		body, err2 := requests.DecodeResponse(resp)
-		if err2 != nil {
-			return event_id, fmt.Errorf("decrypt: %w", err2)
-		}
+	if result == nil {
+		return event_id, request.ResponseError(resp)
+	}
 
-		v.log.TRACE.Printf("recv: %s", body)
+	body, err2 := requests.DecodeResponse(resp)
+	if err2 != nil {
+		return event_id, fmt.Errorf("decrypt: %w", err2)
+	}
 
-		if err2 := json.Unmarshal(body, result); err2 == nil && result.Code != 0 {
-			if result.Code == 4 {
+	v.log.TRACE.Printf("recv: %s", body)
+
+	if err2 := json.Unmarshal(body, result); err2 == nil && result.Code != 0 {
+		switch result.Code {
+		case 4:
+			err = api.ErrMustRetry
+		case http.StatusUnauthorized, http.StatusForbidden:
+			v.log.TRACE.Printf("doRequest: code %d", result.Code)
+			if err = v.identity.Login(); err == nil {
 				err = api.ErrMustRetry
-			} else {
-				err = fmt.Errorf("%d: %s", result.Code, result.Message)
 			}
+		default:
+			err = fmt.Errorf("%d: %s", result.Code, result.Message)
 		}
 	}
 
@@ -183,9 +194,8 @@ func (v *API) Wakeup(vin string) error {
 		return err
 	}
 
-	doRequest[any](v, req, nil)
-
-	return nil
+	_, err = v.doRequest[any](req, nil)
+	return err
 }
 
 // Status implements the /user/vehicles/<vin>/status api
@@ -214,7 +224,7 @@ func (v *API) Status(vin string) (requests.ChargeStatus, error) {
 		"")
 
 	var res requests.Answer[requests.ChargeStatus]
-	event_id, err := doRequest(v, req, &res)
+	event_id, err := v.doRequest(req, &res)
 	if err != nil {
 		return zero, err
 	}
@@ -234,7 +244,7 @@ func (v *API) Status(vin string) (requests.ChargeStatus, error) {
 		event_id)
 
 	// answer not yet available, keep polling in the background
-	if _, err = doRequest(v, req, &res); err == api.ErrMustRetry {
+	if _, err = v.doRequest(req, &res); err == api.ErrMustRetry {
 		v.mu.Lock()
 		v.state = stateRunning
 		v.mu.Unlock()

@@ -17,12 +17,13 @@ requirements:
   description:
     de: PV ist nur mit einem zusätzlichen PV-Sensor verfügbar, da die Leistung der im SUNSPEC-Manager eingetragenen Geräte nicht über Modbus ausgegeben wird. Für den element backup ist mindestens die Firmwareversion F21000612 erforderlich. Das Firmware-Update wird nicht automatisch ausgerollt, kann aber auf Anfrage vom technischen Service von VARTA freigegeben werden.
     en: PV is only available with an additional PV sensor, as the power of the devices registered in the SUNSPEC Manager is not output via Modbus. Element backup requires at least firmware version F21000612. The firmware update is not rolled out automatically, but can be released upon request by VARTA's technical service.
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
-  - name: host
-  - name: port
-    default: 502
+  - name: modbus
+    choice: ["tcpip"]
+    id: 255
   - preset: battery-params
   - name: maxdischargepower
     default: 4000
@@ -33,9 +34,8 @@ render: |
   type: custom
   power:
     source: modbus
-    uri: {{ joinHostPort .host .port }}
+    {{- include "modbus" . | indent 2 }}
   {{- if eq .usage "grid" }}
-    id: 255
     register:
       address: 1078 # grid power
       type: holding
@@ -43,14 +43,12 @@ render: |
     scale: -1
   {{- end }}
   {{- if eq .usage "pv" }}
-    id: 255
     register:
       address: 1102 # PV-sensor power
       type: holding
       decode: uint16
   {{- end }}
   {{- if eq .usage "battery" }}
-    id: 255
     register:
       address: 1066 # active power
       type: holding
@@ -58,8 +56,7 @@ render: |
     scale: -1
   soc:
     source: modbus
-    uri: {{ joinHostPort .host .port }}
-    id: 255
+    {{- include "modbus" . | indent 2 }}
     register:
       address: 1068 # SOC
       type: holding
@@ -79,13 +76,12 @@ render: |
                 value: -{{- .maxdischargepower }} # value must be negative
                 set:
                   source: modbus
-                  uri: {{ joinHostPort .host .port }}
-                  id: 255
+                  {{- include "modbus" . | indent 16 }}
                   register:
                     address: 1074  # max discharge power
-                    type: writeholding
+                    type: writesingle
                     decode: int16
-        - case: 2  # hold
+        - case: 2  # holddischarge
           set:
             source: sequence
             set:
@@ -93,15 +89,10 @@ render: |
                 value: 0
                 set:
                   source: modbus
-                  uri: {{ joinHostPort .host .port }}
-                  id: 255
+                  {{- include "modbus" . | indent 16 }}
                   register:
                     address: 1074  # max discharge power
-                    type: writeholding
+                    type: writesingle
                     decode: int16
-        - case: 3  # charge (not implemented)
-          set:
-            source: error
-            error: ErrNotAvailable
   {{- include "battery-params" . }}
   {{- end }}

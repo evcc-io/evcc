@@ -3,10 +3,12 @@ products:
   - brand: Nissan
     description:
       generic: Leaf
+protocols: [http]
+cloud: true
 params:
   - preset: vehicle-base
   - preset: vehicle-online
 render: |
   type: nissan
-  {{ include "vehicle-base" . }}
-  {{ include "vehicle-features" . }}
+  {{ include "base" . }}
+  {{ include "features" . }}

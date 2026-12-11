@@ -23,12 +23,12 @@ test.describe("battery meter", async () => {
     await page.getByRole("button", { name: "Add solar or battery" }).click();
 
     const meterModal = page.getByTestId("meter-modal");
+    await expectModalVisible(meterModal);
     await meterModal.getByRole("button", { name: "Add battery meter" }).click();
     await meterModal.getByLabel("Title").fill("Demo Battery");
     await meterModal.getByLabel("Manufacturer").selectOption("Demo battery");
     await meterModal.getByLabel("Power").fill("4000");
     await meterModal.getByLabel("Charge").fill("80");
-    await expect(meterModal.getByLabel("Maximum AC power of the hybrid inverter")).toHaveCount(0);
     await expect(meterModal.getByRole("button", { name: "Validate & save" })).toBeVisible();
     await meterModal.getByRole("link", { name: "validate" }).click();
     await expect(meterModal.getByTestId("device-tag-power")).toContainText("4.0 kW");
@@ -57,10 +57,16 @@ test.describe("battery meter", async () => {
     await page.getByTestId("visualization").click();
     await expect(page.getByTestId("energyflow")).toContainText("Battery discharging80%5.0 kW");
 
-    // delete #1
-    await page.goto("/#/config");
-    await page.getByTestId("battery").getByRole("button", { name: "edit" }).click();
+    // battery page links the missing capacity to the battery's config
+    await page.goto("/#/battery");
+    const card = page.getByTestId("battery-status-card");
+    await expect(card).toContainText("Capacity missing.");
+    await card.getByRole("link", { name: "Configure now" }).click();
     await expectModalVisible(meterModal);
+    await expect(meterModal.getByLabel("Title")).toHaveValue("Demo Battery");
+    await expect(meterModal.getByLabel("Battery capacity")).toBeFocused();
+
+    // delete #1
     await meterModal.getByRole("button", { name: "Delete" }).click();
     await expectModalHidden(meterModal);
     await expect(page.getByTestId("battery")).toHaveCount(0);
@@ -72,6 +78,7 @@ test.describe("battery meter", async () => {
     await page.getByRole("button", { name: "Add solar or battery" }).click();
 
     const meterModal = page.getByTestId("meter-modal");
+    await expectModalVisible(meterModal);
     await meterModal.getByRole("button", { name: "Add battery meter" }).click();
     await meterModal.getByLabel("Title").fill("Demo Battery");
     await meterModal.getByLabel("Manufacturer").selectOption("Demo battery");

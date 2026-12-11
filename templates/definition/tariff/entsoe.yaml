@@ -1,4 +1,5 @@
 template: entsoe
+link: https://transparency.entsoe.eu/market/energyPrices
 products:
   - brand: ENTSO-E
 requirements:
@@ -11,6 +12,8 @@ requirements:
       Basis for many dynamic tariffs.
 group: price
 countries: ["EU"]
+protocols: [http]
+cloud: true
 params:
   - name: securitytoken
     type: string
@@ -118,5 +121,5 @@ render: |
   type: entsoe
   securitytoken: {{ .securitytoken }}
   domain: "{{ .domain }}"
-  {{ include "tariff-base" . }}
-  {{ include "tariff-features" . }}
+  {{ include "base" . }}
+  {{ include "features" . }}

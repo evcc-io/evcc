@@ -5,9 +5,11 @@ package charger
 
 import (
 	"testing"
+	"time"
 
 	eebusapi "github.com/enbility/eebus-go/api"
 	ucapi "github.com/enbility/eebus-go/usecases/api"
+	eglpc "github.com/enbility/eebus-go/usecases/eg/lpc"
 	egmocks "github.com/enbility/eebus-go/usecases/mocks"
 	spineapi "github.com/enbility/spine-go/api"
 	spinemocks "github.com/enbility/spine-go/mocks"
@@ -27,6 +29,7 @@ func newOHPCFEGCharger(t *testing.T) (*EEBusOHPCF, *egmocks.EgLPCInterface, spin
 	entity := spinemocks.NewEntityRemoteInterface(t)
 
 	c := &EEBusOHPCF{
+		ctx:         t.Context(),
 		log:         util.NewLogger("eebus-ohpcf-test"),
 		eg:          &eebus.EnergyGuard{EgLPCInterface: lpc},
 		egLpcEntity: entity,
@@ -56,9 +59,54 @@ func TestOHPCF_LPC_EGMessages_ConsumptionLimit(t *testing.T) {
 				}).
 				Return(new(model.MsgCounterType), nil)
 
-			assert.NoError(t, c.Dim(tc.dim))
+			assert.NoError(t, c.dim(tc.dim, 0))
 		})
 	}
+}
+
+// ATC_COM_PT_EGMessages_002 (LPC-913): after initial connection the EG states a
+// limit to the CS - deactivated when nothing is being limited.
+func TestOHPCF_LPC_InitialLimit(t *testing.T) {
+	c, lpc, entity := newOHPCFEGCharger(t)
+	c.egLpcEntity = nil
+
+	written := make(chan ucapi.LoadLimit, 1)
+	lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCLimit).Return(true)
+	lpc.EXPECT().
+		WriteConsumptionLimit(entity, mock.Anything, mock.Anything).
+		Run(func(_ spineapi.EntityRemoteInterface, limit ucapi.LoadLimit, cb func(model.ResultDataType, model.MsgCounterType)) {
+			written <- limit
+			cb(model.ResultDataType{}, 0)
+		}).
+		Return(new(model.MsgCounterType), nil)
+
+	lpc.EXPECT().RemoteEntitiesScenarios().Return([]eebusapi.RemoteEntityScenarios{{Entity: entity}})
+	c.UseCaseEvent(nil, entity, eglpc.UseCaseSupportUpdate)
+
+	select {
+	case limit := <-written:
+		assert.Equal(t, ucapi.LoadLimit{Value: 0, IsActive: false}, limit)
+	case <-time.After(time.Second):
+		t.Fatal("no limit written after connect")
+	}
+}
+
+// Dim writes the residual dim power while dimmed.
+func TestOHPCF_LPC_Dim_Limit(t *testing.T) {
+	c, lpc, entity := newOHPCFEGCharger(t)
+	lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCLimit).Return(true)
+	lpc.EXPECT().
+		WriteConsumptionLimit(entity, ucapi.LoadLimit{Value: 4200, IsActive: true}, mock.Anything).
+		Run(func(_ spineapi.EntityRemoteInterface, _ ucapi.LoadLimit, cb func(model.ResultDataType, model.MsgCounterType)) {
+			cb(model.ResultDataType{}, 0)
+		}).
+		Return(new(model.MsgCounterType), nil)
+
+	assert.NoError(t, c.dim(true, 4200))
+
+	dimmed, limit := c.lastDimmed()
+	assert.True(t, dimmed)
+	assert.Equal(t, 4200.0, limit)
 }
 
 // A rejected write (NACK) must surface as an error, not silent success.
@@ -73,7 +121,7 @@ func TestOHPCF_LPC_Dim_WriteRejected(t *testing.T) {
 		}).
 		Return(new(model.MsgCounterType), nil)
 
-	assert.Error(t, c.Dim(true))
+	assert.Error(t, c.dim(true, 0))
 }
 
 // Dim is gated: no announced LPC scenario, or no connected entity → ErrNotAvailable.
@@ -82,14 +130,14 @@ func TestOHPCF_LPC_Dim_Gating(t *testing.T) {
 		c, lpc, entity := newOHPCFEGCharger(t)
 		lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCLimit).Return(false)
 
-		assert.ErrorIs(t, c.Dim(true), api.ErrNotAvailable)
+		assert.ErrorIs(t, c.dim(true, 0), api.ErrNotAvailable)
 	})
 
 	t.Run("entity_not_connected", func(t *testing.T) {
 		c, _, _ := newOHPCFEGCharger(t)
 		c.egLpcEntity = nil
 
-		assert.ErrorIs(t, c.Dim(true), api.ErrNotAvailable)
+		assert.ErrorIs(t, c.dim(true, 0), api.ErrNotAvailable)
 	})
 }
 
@@ -105,13 +153,16 @@ func TestOHPCF_LPC_Dimmed(t *testing.T) {
 		{"active_positive", ucapi.LoadLimit{IsActive: true, Value: 4000}, true},
 		{"active_zero", ucapi.LoadLimit{IsActive: true, Value: 0}, true},
 		{"inactive", ucapi.LoadLimit{IsActive: false, Value: 4000}, false},
+		// a heat pump that is not being limited reports the limit as inactive without
+		// stating a value (#32125); that is a valid answer, not missing data
+		{"inactive_without_value", ucapi.LoadLimit{IsActive: false, IsChangeable: true}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, lpc, entity := newOHPCFEGCharger(t)
 			lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCLimit).Return(true)
 			lpc.EXPECT().ConsumptionLimit(entity).Return(tc.limit, nil)
 
-			got, err := c.Dimmed()
+			got, err := c.dimmed()
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
@@ -124,7 +175,7 @@ func TestOHPCF_LPC_Dimmed_Gating(t *testing.T) {
 		c, lpc, entity := newOHPCFEGCharger(t)
 		lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCLimit).Return(false)
 
-		_, err := c.Dimmed()
+		_, err := c.dimmed()
 		assert.ErrorIs(t, err, api.ErrNotAvailable)
 	})
 
@@ -132,7 +183,7 @@ func TestOHPCF_LPC_Dimmed_Gating(t *testing.T) {
 		c, _, _ := newOHPCFEGCharger(t)
 		c.egLpcEntity = nil
 
-		_, err := c.Dimmed()
+		_, err := c.dimmed()
 		assert.ErrorIs(t, err, api.ErrNotAvailable)
 	})
 }
@@ -145,7 +196,7 @@ func TestOHPCF_LPC_Dimmed_Discard(t *testing.T) {
 			lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCLimit).Return(true)
 			lpc.EXPECT().ConsumptionLimit(entity).Return(ucapi.LoadLimit{}, badErr)
 
-			_, err := c.Dimmed()
+			_, err := c.dimmed()
 			assert.ErrorIs(t, err, api.ErrNotAvailable)
 		})
 	}

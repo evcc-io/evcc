@@ -10,6 +10,8 @@ export interface StateSchemas {
 // enums use SCREAMING_SNAKE in the frontend, schema names follow openapi PascalCase convention
 const RENAME: Record<string, string> = {
   CHARGE_MODE: "ChargeMode",
+  OPTIMIZER_AUTOMATIC: "OptimizerAutomatic",
+  ALWAYS_CHARGE: "AlwaysCharge",
   BATTERY_MODE: "BatteryMode",
   CURRENCY: "Currency",
   CHARGER_STATUS_REASON: "ChargerStatusReason",
@@ -113,6 +115,13 @@ function normalizeNullables(schema: AnySchema): void {
         node.allOf = rest;
       }
     }
+    // openapi 3.0 cannot express tuple positions, document tuples as
+    // fixed-length uniform arrays; positional meaning lives in the description
+    if (Array.isArray(node.items)) {
+      const types = [...new Set(node.items.map((item: AnySchema) => item.type))];
+      if (types.length !== 1) throw new Error(`tuple with mixed item types not supported`);
+      node.items = { type: types[0] };
+    }
     // openapi 3.0 has no `const`, use a single-value enum
     if ("const" in node) {
       node.enum = [node.const];
@@ -139,7 +148,7 @@ function rewriteRefs(schema: AnySchema, finalNames: Map<string, string>): void {
 
 export function buildSchemas(): StateSchemas {
   const raw = buildRawSchema() as AnySchema;
-  const { definitions = {}, $schema, ...root } = raw;
+  const { definitions = {}, $schema: _schema, ...root } = raw;
 
   stripInternal(root);
   Object.values(definitions as Record<string, AnySchema>).forEach(stripInternal);

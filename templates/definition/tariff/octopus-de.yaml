@@ -1,4 +1,5 @@
 template: octopus-de
+link: https://octopusenergy.de/dynamic-octopus
 products:
   - brand: Octopus Energy
     description:
@@ -8,6 +9,8 @@ requirements:
   evcc: ["skiptest"]
 countries: ["DE"]
 group: price
+protocols: [http]
+cloud: true
 params:
   - name: email
     type: string
@@ -36,8 +39,10 @@ params:
     help:
       de: "Ihre Octopus Energy Kundennummer (z.B. A-12345678)."
       en: "Your Octopus Energy account number (e.g., A-12345678)."
+  - preset: tariff-base
 render: |
   type: octopus-de
   accountNumber: {{ .accountNumber }}
   email: {{ .email }}
   password: {{ .password }}
+  {{ include "base" . }}

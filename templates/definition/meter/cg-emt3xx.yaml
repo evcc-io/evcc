@@ -18,11 +18,13 @@ products:
   - brand: Kostal
     description:
       generic: Energy Meter C (KEM-C)
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "charge"]
   - name: modbus
     choice: ["rs485", "tcpip"]
+    id: 1
 render: |
   type: mbmd
   {{- include "modbus" . }}

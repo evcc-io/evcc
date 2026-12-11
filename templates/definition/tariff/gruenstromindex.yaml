@@ -1,4 +1,5 @@
 template: grünstromindex
+link: https://gruenstromindex.de
 products:
   - brand: Grünstromindex
 requirements:
@@ -8,6 +9,8 @@ requirements:
   evcc: ["skiptest"]
 group: co2
 countries: ["DE"]
+protocols: [http]
+cloud: true
 params:
   - name: zip
     required: true

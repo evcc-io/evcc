@@ -1,22 +1,26 @@
 <template>
 	<Card edge-to-edge>
 		<template #nav>
+			<div class="col d-flex">
+				<SelectGroup
+					v-if="showUnitToggle"
+					id="batteryUnit"
+					:options="unitOptions"
+					:modelValue="effectiveUnit"
+					@update:model-value="updateUnit"
+				/>
+			</div>
 			<WindowNav
 				:label="windowLabel"
 				:prev-disabled="prevDisabled"
 				:next-disabled="nextDisabled"
+				:highlight-prev="highlightPrev"
+				:highlight-next="highlightNext"
 				@prev="changeOffset(-1)"
 				@next="changeOffset(1)"
 			/>
-		</template>
-		<template #actions>
-			<SelectGroup
-				v-if="showUnitToggle"
-				id="batteryUnit"
-				:options="unitOptions"
-				:modelValue="effectiveUnit"
-				@update:model-value="updateUnit"
-			/>
+			<!-- equal column centers the date above the anchor point, without forecast that is the right edge -->
+			<div v-if="hasForecastData" class="col"></div>
 		</template>
 		<BatteryHistoryChart
 			:batteries="batteries"
@@ -44,10 +48,13 @@ import { batteryColor } from "@/colors";
 import type { Legend } from "../Sessions/types";
 import type { BatterySeries } from "./types";
 import Card from "../Helper/Card.vue";
+import { attachSwipeHandler } from "@/utils/swipe";
+import { hapticFeedback } from "@/utils/haptic";
 import SelectGroup from "../Helper/SelectGroup.vue";
 import LegendList from "../Sessions/LegendList.vue";
 import WindowNav from "./WindowNav.vue";
 import BatteryHistoryChart from "./BatteryHistoryChart.vue";
+import { addDays } from "@/utils/time";
 
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
@@ -71,6 +78,10 @@ export default defineComponent({
 			dayOffset: 0,
 			focusedBattery: null as number | null,
 			selectedUnit: (settings.batteryUnit || "soc") as "soc" | "energy",
+			highlightPrev: false,
+			highlightNext: false,
+			highlightTimer: null as ReturnType<typeof setTimeout> | null,
+			detachSwipe: null as (() => void) | null,
 		};
 	},
 	computed: {
@@ -100,9 +111,9 @@ export default defineComponent({
 			return new Date(this.now.getTime() + baseEndH * HOUR + this.dayOffset * DAY);
 		},
 		windowLabel(): string {
-			// day of "now" shifted by paging; this is the only fully visible day
-			const d = new Date(this.now.getTime() + this.dayOffset * DAY);
-			return this.relativeDayName(d) ?? `${this.weekdayShort(d)} ${d.getDate()}.`;
+			// day of the anchor point: "now" shifted by paging
+			const d = addDays(this.now, this.dayOffset);
+			return this.relativeDayName(d) ?? this.fmtDayMonth(d);
 		},
 		prevDisabled(): boolean {
 			return this.dayOffset <= MIN_OFFSET;
@@ -145,7 +156,32 @@ export default defineComponent({
 			}
 		},
 	},
+	mounted() {
+		this.detachSwipe = attachSwipeHandler(this.$el as HTMLElement, {
+			onSwipeLeft: () => this.swipe(1),
+			onSwipeRight: () => this.swipe(-1),
+		});
+	},
+	unmounted() {
+		this.detachSwipe?.();
+		if (this.highlightTimer) clearTimeout(this.highlightTimer);
+	},
 	methods: {
+		swipe(dir: number) {
+			if (dir < 0 ? this.prevDisabled : this.nextDisabled) return;
+			this.changeOffset(dir);
+			this.flashHighlight(dir < 0 ? "prev" : "next");
+			hapticFeedback("medium");
+		},
+		flashHighlight(dir: "prev" | "next") {
+			if (this.highlightTimer) clearTimeout(this.highlightTimer);
+			this.highlightPrev = dir === "prev";
+			this.highlightNext = dir === "next";
+			this.highlightTimer = setTimeout(() => {
+				this.highlightPrev = false;
+				this.highlightNext = false;
+			}, 300);
+		},
 		updateUnit(value: string | number | boolean | null) {
 			this.selectedUnit = value === "energy" ? "energy" : "soc";
 			settings.batteryUnit = this.selectedUnit;

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"sync"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	spineapi "github.com/enbility/spine-go/api"
 	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/templates"
@@ -23,6 +25,7 @@ import (
 // Uses MPC (Monitoring & Power Consumption) for all other cases (default)
 // Additionally supports LPC (Limitation of Power Consumption) and LPP (Limitation of Power Production)
 type EEBus struct {
+	ctx context.Context // device lifetime, aborts limit retries
 	log *util.Logger
 
 	connector *eebus.Connector
@@ -32,9 +35,15 @@ type EEBus struct {
 	scenarios maScenarios
 
 	mu          sync.Mutex
+	dimMu       sync.Mutex // serializes limit writes so a reconnect restatement cannot overtake a newer decision
 	maEntity    spineapi.EntityRemoteInterface
 	egLpcEntity spineapi.EntityRemoteInterface
 	egLppEntity spineapi.EntityRemoteInterface
+
+	dimPower       float64 // configured residual consumption power while dimmed
+	dimmedState    bool    // last limits written, re-stated on reconnect
+	dimLimit       float64
+	curtailPercent int
 }
 
 // maScenarios holds the spec scenario numbers for the active monitoring use case.
@@ -66,8 +75,8 @@ type measurements interface {
 	eebusapi.UseCaseBaseInterface
 	Power(entity spineapi.EntityRemoteInterface) (float64, error)
 	EnergyConsumed(entity spineapi.EntityRemoteInterface) (float64, error)
-	CurrentPerPhase(entity spineapi.EntityRemoteInterface) ([]float64, error)
-	VoltagePerPhase(entity spineapi.EntityRemoteInterface) ([]float64, error)
+	CurrentPerPhase(entity spineapi.EntityRemoteInterface) (map[model.ElectricalConnectionPhaseNameType]float64, error)
+	VoltagePerPhase(entity spineapi.EntityRemoteInterface) (map[model.ElectricalConnectionPhaseNameType]float64, error)
 }
 
 func init() {
@@ -79,6 +88,7 @@ func NewEEBusFromConfig(ctx context.Context, other map[string]any) (api.Meter, e
 	var cc struct {
 		Ski, Ip  string
 		Usage    *templates.Usage
+		DimPower float64
 		Timeout_ time.Duration `mapstructure:"timeout"` // TODO deprecated
 	}
 
@@ -86,12 +96,12 @@ func NewEEBusFromConfig(ctx context.Context, other map[string]any) (api.Meter, e
 		return nil, err
 	}
 
-	return NewEEBus(ctx, cc.Ski, cc.Ip, cc.Usage)
+	return NewEEBus(ctx, cc.Ski, cc.Ip, cc.Usage, cc.DimPower)
 }
 
 // NewEEBus creates an EEBus meter
 // Uses MGCP only when usage="grid", otherwise uses MPC (default)
-func NewEEBus(ctx context.Context, ski, ip string, usage *templates.Usage) (api.Meter, error) {
+func NewEEBus(ctx context.Context, ski, ip string, usage *templates.Usage, dimPower float64) (api.Meter, error) {
 	inst, err := eebus.Instance()
 	if err != nil {
 		return nil, err
@@ -111,12 +121,15 @@ func NewEEBus(ctx context.Context, ski, ip string, usage *templates.Usage) (api.
 	}
 
 	c := &EEBus{
-		log:       util.NewLogger("eebus-" + useCase),
-		ma:        ma,
-		eg:        inst.EnergyGuard(),
-		mm:        mm,
-		scenarios: scenarios,
-		connector: eebus.NewConnector(),
+		ctx:            ctx,
+		log:            util.NewLogger("eebus-" + useCase),
+		ma:             ma,
+		eg:             inst.EnergyGuard(),
+		mm:             mm,
+		scenarios:      scenarios,
+		connector:      eebus.NewConnector(),
+		dimPower:       dimPower,
+		curtailPercent: 100,
 	}
 
 	if err := inst.RegisterDevice(ski, ip, c); err != nil {
@@ -124,7 +137,13 @@ func NewEEBus(ctx context.Context, ski, ip string, usage *templates.Usage) (api.
 	}
 
 	if err := c.connector.Wait(ctx); err != nil {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
+		return nil, err
+	}
+
+	// the remote entities arrive with the use case data, not with the connection
+	if err := c.connector.WaitUseCase(ctx); err != nil {
+		inst.ReleaseDevice(ski, c)
 		return nil, err
 	}
 
@@ -143,6 +162,27 @@ func NewEEBus(ctx context.Context, ski, ip string, usage *templates.Usage) (api.
 	eebus.LogEntities(c.log.DEBUG, "EG LPP", c.eg.EgLPPInterface)
 
 	return c, nil
+}
+
+var _ api.Capable = (*EEBus)(nil)
+
+// Capability implements api.Capable. Limit scenarios may arrive after monitoring.
+func (c *EEBus) Capability(typ reflect.Type) (any, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	switch typ {
+	case reflect.TypeFor[api.Dimmer]():
+		if c.egLpcEntity != nil && c.eg.EgLPCInterface.IsScenarioAvailableAtEntity(c.egLpcEntity, eebus.LPCLimit) {
+			return implement.Dimmer(c.dim, c.getDimPower, c.dimmed), true
+		}
+	case reflect.TypeFor[api.Curtailer]():
+		if c.egLppEntity != nil && c.eg.EgLPPInterface.IsScenarioAvailableAtEntity(c.egLppEntity, eebus.LPPLimit) {
+			return implement.Curtailer(c.curtailedPercent, c.setCurtailPercent), true
+		}
+	}
+
+	return nil, false
 }
 
 func eebusReadValue[T any](uc eebusapi.UseCaseBaseInterface, entity spineapi.EntityRemoteInterface, scenario uint, update func(entity spineapi.EntityRemoteInterface) (T, error)) (T, error) {
@@ -166,7 +206,25 @@ func eebusReadValue[T any](uc eebusapi.UseCaseBaseInterface, entity spineapi.Ent
 	return res, nil
 }
 
-func (c *EEBus) readValue(scenario uint, update func(entity spineapi.EntityRemoteInterface) (float64, error)) (float64, error) {
+func (c *EEBus) lastDimmed() (bool, float64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.dimmedState, c.dimLimit
+}
+
+func (c *EEBus) getDimPower() float64 {
+	return c.dimPower
+}
+
+func (c *EEBus) lastCurtailPercent() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.curtailPercent
+}
+
+func (c *EEBus) readValue[T any](scenario uint, update func(entity spineapi.EntityRemoteInterface) (T, error)) (T, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return eebusReadValue(c.mm, c.maEntity, scenario, update)
@@ -184,16 +242,13 @@ func (c *EEBus) TotalEnergy() (float64, error) {
 	return c.readValue(c.scenarios.energy, c.mm.EnergyConsumed)
 }
 
-func (c *EEBus) readPhases(scenario uint, update func(entity spineapi.EntityRemoteInterface) ([]float64, error)) (float64, float64, float64, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	res, err := eebusReadValue(c.mm, c.maEntity, scenario, update)
+func (c *EEBus) readPhases(scenario uint, update func(entity spineapi.EntityRemoteInterface) (map[model.ElectricalConnectionPhaseNameType]float64, error)) (float64, float64, float64, error) {
+	res, err := c.readValue(scenario, update)
 	if err != nil {
 		return 0, 0, 0, err
 	}
 
-	if len(res) == 0 {
+	if len(eebus.PhaseValues(res)) == 0 {
 		return 0, 0, 0, api.ErrNotAvailable
 	}
 
@@ -201,11 +256,7 @@ func (c *EEBus) readPhases(scenario uint, update func(entity spineapi.EntityRemo
 		return 0, 0, 0, fmt.Errorf("invalid phases: %v", res)
 	}
 
-	for len(res) < 3 {
-		res = append(res, 0)
-	}
-
-	return res[0], res[1], res[2], nil
+	return res[model.ElectricalConnectionPhaseNameTypeA], res[model.ElectricalConnectionPhaseNameTypeB], res[model.ElectricalConnectionPhaseNameTypeC], nil
 }
 
 var _ api.PhaseCurrents = (*EEBus)(nil)
@@ -220,10 +271,7 @@ func (c *EEBus) Voltages() (float64, float64, float64, error) {
 	return c.readPhases(c.scenarios.voltages, c.mm.VoltagePerPhase)
 }
 
-var _ api.Dimmer = (*EEBus)(nil)
-
-// Dimmed implements the api.Dimmer interface
-func (c *EEBus) Dimmed() (bool, error) {
+func (c *EEBus) dimmed() (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -232,19 +280,28 @@ func (c *EEBus) Dimmed() (bool, error) {
 		return false, err
 	}
 
-	// an active limit means dimmed; the applied limit value is 0W, so a
+	// an active limit means dimmed; the applied limit value may be 0W, so a
 	// value-based check would never report the dimmed state and never release it
 	return limit.IsActive, nil
 }
 
-// Dim implements the api.Dimmer interface
-func (c *EEBus) Dim(dim bool) error {
-	// Sets or removes the consumption power limit
+// dim sets or removes the consumption power limit
+func (c *EEBus) dim(dim bool, limit float64) error {
+	c.dimMu.Lock()
+	defer c.dimMu.Unlock()
 
-	// TODO: change api.Dimmer to make limit configurable
-	// For now, we use a fixed safe limit of 0W
-	limit := 0.0
+	return c.writeDim(dim, limit)
+}
 
+// restateDim writes the last applied limit again
+func (c *EEBus) restateDim() error {
+	c.dimMu.Lock()
+	defer c.dimMu.Unlock()
+
+	return c.writeDim(c.lastDimmed())
+}
+
+func (c *EEBus) writeDim(dim bool, limit float64) error {
 	var value float64
 	if dim {
 		value = limit
@@ -258,15 +315,21 @@ func (c *EEBus) Dim(dim bool) error {
 		return api.ErrNotAvailable
 	}
 
-	return eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
+	if err := eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
 		return c.eg.EgLPCInterface.WriteConsumptionLimit(entity, ucapi.LoadLimit{Value: value, IsActive: dim}, cb)
-	})
+	}); err != nil {
+		return err
+	}
+
+	c.mu.Lock()
+	c.dimmedState = dim
+	c.dimLimit = value
+	c.mu.Unlock()
+
+	return nil
 }
 
-var _ api.Curtailer = (*EEBus)(nil)
-
-// CurtailedPercent implements the api.Curtailer interface
-func (c *EEBus) CurtailedPercent() (int, error) {
+func (c *EEBus) curtailedPercent() (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -290,8 +353,7 @@ func (c *EEBus) CurtailedPercent() (int, error) {
 	return int(math.Round(-limit.Value / nominal * 100)), nil
 }
 
-// SetCurtailPercent implements the api.Curtailer interface
-func (c *EEBus) SetCurtailPercent(percent int) error {
+func (c *EEBus) setCurtailPercent(percent int) error {
 	curtail := percent < 100
 
 	c.mu.Lock()
@@ -311,7 +373,15 @@ func (c *EEBus) SetCurtailPercent(percent int) error {
 		}
 	}
 
-	return eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
+	if err := eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
 		return c.eg.EgLPPInterface.WriteProductionLimit(entity, ucapi.LoadLimit{Value: value, IsActive: curtail}, cb)
-	})
+	}); err != nil {
+		return err
+	}
+
+	c.mu.Lock()
+	c.curtailPercent = percent
+	c.mu.Unlock()
+
+	return nil
 }

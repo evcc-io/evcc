@@ -151,20 +151,32 @@ func (d *dumper) Dump(name string, v any) {
 		}
 	}
 
-	if v, ok := api.Cap[api.BatteryCapacity](v); ok {
+	if bc, ok := api.Cap[api.BatteryCapacity](v); ok {
+		if capacity, err := bc.Capacity(); err != nil {
+			fmt.Fprintf(w, "Capacity:\t%v\t\t\n", err)
+		} else {
+			fmt.Fprintf(w, "Capacity:\t%.1fkWh\t\t\n", capacity)
+		}
+	} else if v, ok := v.(api.Vehicle); ok {
 		fmt.Fprintf(w, "Capacity:\t%.1fkWh\t\t\n", v.Capacity())
 	}
 
 	if v, ok := api.Cap[api.BatterySocLimiter](v); ok {
-		min, max := v.GetSocLimits()
-		fmt.Fprintf(w, "Min soc:\t%.0f%%\t\t\n", min)
-		fmt.Fprintf(w, "Max soc:\t%.0f%%\t\t\n", max)
+		if min, max, err := v.GetSocLimits(); err != nil {
+			fmt.Fprintf(w, "Soc limits:\t%v\t\t\n", err)
+		} else {
+			fmt.Fprintf(w, "Min soc:\t%.0f%%\t\t\n", min)
+			fmt.Fprintf(w, "Max soc:\t%.0f%%\t\t\n", max)
+		}
 	}
 
 	if v, ok := api.Cap[api.BatteryPowerLimiter](v); ok {
-		charge, discharge := v.GetPowerLimits()
-		fmt.Fprintf(w, "Max charge power:\t%.0fW\t\t\n", charge)
-		fmt.Fprintf(w, "Max discharge power:\t%.0fW\t\t\n", discharge)
+		if charge, discharge, err := v.GetPowerLimits(); err != nil {
+			fmt.Fprintf(w, "Power limits:\t%v\t\t\n", err)
+		} else {
+			fmt.Fprintf(w, "Max charge power:\t%.0fW\t\t\n", charge)
+			fmt.Fprintf(w, "Max discharge power:\t%.0fW\t\t\n", discharge)
+		}
 	}
 
 	if v, ok := api.Cap[api.MaxACPowerGetter](v); ok {
@@ -176,6 +188,12 @@ func (d *dumper) Dump(name string, v any) {
 			dimmed, err := v.Dimmed()
 			return fmt.Sprintf("%t", dimmed), err
 		})
+
+		if p := v.DimPower(); p > 0 {
+			fmt.Fprintf(w, "Dim power:\t%.0fW\t\t\n", p)
+		} else if p < 0 {
+			fmt.Fprintf(w, "Dim power:\texempt\t\t\n")
+		}
 	}
 
 	if v, ok := api.Cap[api.Curtailer](v); ok {
@@ -202,8 +220,9 @@ func (d *dumper) Dump(name string, v any) {
 	}
 
 	// controllable battery
-	if api.HasCap[api.BatteryController](v) {
+	if v, ok := api.Cap[api.BatteryController](v); ok {
 		fmt.Fprintf(w, "Controllable:\ttrue\t\t\n")
+		fmt.Fprintf(w, "Battery modes:\t%v\t\t\n", v.BatteryModes())
 	}
 
 	if v, ok := api.Cap[api.Charger](v); ok {
@@ -247,13 +266,6 @@ func (d *dumper) Dump(name string, v any) {
 		d.measureTime(w, "Odometer", func() (string, error) {
 			odo, err := v.Odometer()
 			return fmt.Sprintf("%.0fkm", odo), err
-		})
-	}
-
-	if v, ok := api.Cap[api.VehicleFinishTimer](v); ok {
-		d.measureTime(w, "Finish time", func() (string, error) {
-			ft, err := v.FinishTime()
-			return fmt.Sprintf("%v", ft.Truncate(time.Minute).In(time.Local)), err
 		})
 	}
 
@@ -313,7 +325,8 @@ func (d *dumper) Dump(name string, v any) {
 
 	if v, ok := api.Cap[api.Identifier](v); ok {
 		d.measureTime(w, "Identifier", func() (string, error) {
-			id, err := v.Identify()
+			ids, err := v.Identify()
+			id := strings.Join(ids, ", ")
 			if err == nil && id == "" {
 				id = "<none>"
 			}

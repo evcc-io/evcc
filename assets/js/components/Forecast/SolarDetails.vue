@@ -19,13 +19,14 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
-import type { SolarDetails } from "@/types/evcc";
+import type { UiSolarDetails } from "@/types/evcc";
+import { addDays } from "@/utils/time";
 
 export default defineComponent({
 	name: "SolarDetails",
 	mixins: [formatter],
 	props: {
-		solar: { type: Object as PropType<SolarDetails> },
+		solar: { type: Object as PropType<UiSolarDetails> },
 	},
 	computed: {
 		days(): {
@@ -37,9 +38,7 @@ export default defineComponent({
 		}[] {
 			const s = this.solar;
 			if (!s) return [];
-			const dayAfterTomorrow = new Date();
-			dayAfterTomorrow.setDate(dayAfterTomorrow.getDate() + 2);
-			const dayAfterLabel = this.weekdayLong(dayAfterTomorrow);
+			const dayAfterLabel = this.weekdayLong(addDays(new Date(), 2));
 			const days = [
 				{
 					key: "today",

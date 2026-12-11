@@ -3,12 +3,13 @@ products:
   - brand: Sessy
     description:
       generic: Sessy P1
+protocols: [http]
 params:
   - name: usage
     choice: ["grid"]
   - name: host
   - name: cache
-    default: 10
+    default: 10s
 render: |
   type: custom
   power:

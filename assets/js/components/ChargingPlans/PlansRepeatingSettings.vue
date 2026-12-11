@@ -4,7 +4,7 @@
 			<ChargingPlanRepeatingSettings
 				:showHeader="index === 0"
 				:number="index + 2"
-				class="mb-5 mb-lg-4"
+				class="mb-4"
 				:formIdPrefix="formIdPrefix"
 				v-bind="plan"
 				:rangePerSoc="rangePerSoc"
@@ -63,7 +63,6 @@ export default defineComponent({
 				time: DEFAULT_TARGET_TIME,
 				soc: DEFAULT_TARGET_SOC,
 				active: false,
-				tz: this.timezone(),
 			};
 
 			// update the plan without storing non-applied changes from other plans

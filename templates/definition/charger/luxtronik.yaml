@@ -36,9 +36,11 @@ requirements:
     de: Für Wärmepumpen mit Luxtronik 2.1 Steuerung. Nutzt Modbus TCP. Braucht mindestens Software v3.90.3. Aktivierung über SERVICE, Systemsteuerung, Konnektivität, Smart-Home-Interface.
     en: For heatpumps with Luxtronik 2.1 controller. Uses Modbus TCP. Requires software v3.90.3 or later. Enable via SERVICE, Systemsteuerung, Konnektivität, Smart-Home-Interface.
 #  evcc: ["sponsorship"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
+    id: 1
     timeout: 10s
   - name: timeout
     deprecated: true
@@ -62,8 +64,10 @@ params:
       en: Heating temperature boost
     default: 0.0
     example: 2.0
+  - name: dimpower
 render: |
   type: sgready
+  dimpower: {{ .dimpower }}
   {{- $heatint := mulf .heatoffset 10.0 | int64 }} # scale user input (float) and cast to int for comparison operations
   {{- $waterint := mulf .wwoffset 10.0 | int64 }} # scale user input (float) and cast to int for comparison operations
   getmode:
@@ -117,9 +121,8 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 10040 # LPC mode [0=No-Limit;1=Soft-Limit;2=Hard-Limit]
-              type: writeholding
+              type: writesingle
               encoding: uint16
-        {{ if gt $heatint 0 -}}
         - source: const
           value: 0 # 0 = Heiz.Mode Aus
           set:
@@ -127,10 +130,8 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 10000 # Heiz.Mode [0=Aus;1=Setpoint;2=Offset]
-              type: writeholding
+              type: writesingle
               encoding: uint16
-        {{- end }}
-        {{ if gt $waterint 0 -}}
         - source: const
           value: 0 # 0 = WW.Mode Aus
           set:
@@ -138,9 +139,8 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 10005 # WW Mode [0=Aus;1=Setpoint;2=Offset]
-              type: writeholding
+              type: writesingle
               encoding: uint16
-        {{- end }}
     - case: 2 # normal
       set:
         source: sequence
@@ -152,9 +152,8 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 10040 # LPC mode [0=No-Limit;1=Soft-Limit;2=Hard-Limit]
-              type: writeholding
+              type: writesingle
               encoding: uint16
-        {{ if gt $heatint 0 -}}
         - source: const
           value: 0 # 0 = Heiz.Mode Aus
           set:
@@ -162,10 +161,8 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 10000 # Heiz.Mode [0=Aus;1=Setpoint;2=Offset]
-              type: writeholding
+              type: writesingle
               encoding: uint16
-        {{- end }}
-        {{ if gt $waterint 0 -}}
         - source: const
           value: 0 # 0 = WW.Mode Aus
           set:
@@ -173,9 +170,8 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 10005 # WW Mode [0=Aus;1=Setpoint;2=Offset]
-              type: writeholding
+              type: writesingle
               encoding: uint16
-        {{- end }}
     - case: 3 # boost
       set:
         source: sequence
@@ -187,7 +183,7 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 10040 # LPC mode [0=No-Limit;1=Soft-Limit;2=Hard-Limit]
-              type: writeholding
+              type: writesingle
               encoding: uint16
         {{ if gt $heatint 0 -}}
         - source: const
@@ -197,7 +193,7 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 10000 # Heiz.Mode [0=Aus;1=Setpoint;2=Offset]
-              type: writeholding
+              type: writesingle
               encoding: uint16
         - source: const
           value: {{ $heatint }}
@@ -206,7 +202,7 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 10002 # Heiz. Offset [0.1 K]
-              type: writeholding
+              type: writesingle
               encoding: int16
         {{- end }}
         {{ if gt $waterint 0 -}}
@@ -217,7 +213,7 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 10005 # WW Mode [0=Aus;1=Setpoint;2=Offset]
-              type: writeholding
+              type: writesingle
               encoding: uint16
         - source: const
           value: {{ $waterint }}
@@ -226,7 +222,7 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 10007 # WW Offset [0.1 K]
-              type: writeholding
+              type: writesingle
               encoding: int16
         {{- end }}
   temp:

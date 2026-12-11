@@ -22,7 +22,12 @@
 				/>
 			</div>
 			<div class="mb-3 d-flex align-items-center">
-				<Mode class="flex-grow-1" v-bind="modeProps" @updated="setTargetMode" />
+				<Mode
+					class="flex-grow-1"
+					v-bind="modeProps"
+					@updated="setTargetMode"
+					@always-charge-updated="setAlwaysCharge"
+				/>
 				<LoadpointSettingsButton
 					:id="id"
 					:class="expandLoadpointHeader ? 'd-lg-none d-xl-block' : ''"
@@ -120,12 +125,14 @@ import SessionInfo from "./SessionInfo.vue";
 import { defineComponent, type PropType } from "vue";
 import type {
 	CHARGE_MODE,
+	ALWAYS_CHARGE,
 	PHASE_ACTION,
 	PV_ACTION,
 	CHARGER_STATUS_REASON,
 	Timeout,
 	Vehicle,
-	Forecast,
+	UiForecast,
+	PeriodStats,
 	SMART_COST_TYPE,
 	BATTERY_MODE,
 	LoadpointUi,
@@ -152,6 +159,9 @@ export default defineComponent({
 		// main
 		title: String,
 		mode: String as PropType<CHARGE_MODE>,
+		alwaysCharge: String as PropType<ALWAYS_CHARGE>,
+		effectiveMinCurrent: Number,
+		effectiveMaxCurrent: Number,
 		effectiveLimitSoc: Number,
 		effectiveMinSoc: Number,
 		limitEnergy: Number,
@@ -214,8 +224,8 @@ export default defineComponent({
 		chargePower: { type: Number, default: 0 },
 		chargedEnergy: { type: Number, default: 0 },
 		todayEnergy: { type: Number, default: 0 },
-		last24hEnergy: Number,
-		last7dEnergy: Number,
+		last24h: Object as PropType<PeriodStats>,
+		last7d: Object as PropType<PeriodStats>,
 		chargeRemainingDuration: { type: Number, default: 0 },
 
 		// other information
@@ -242,6 +252,7 @@ export default defineComponent({
 		smartFeedInPriorityAvailable: Boolean,
 		smartFeedInPriorityActive: Boolean,
 		smartFeedInPriorityNextStart: String as PropType<string | null>,
+		optimizerControlled: Boolean,
 		suggestion: Object as PropType<LoadpointSuggestion | null>,
 		tariffGrid: Number,
 		tariffFeedIn: Number,
@@ -251,7 +262,7 @@ export default defineComponent({
 		fullWidth: Boolean,
 		gridConfigured: Boolean,
 		pvConfigured: Boolean,
-		forecast: Object as PropType<Forecast>,
+		forecast: Object as PropType<UiForecast>,
 		lastSmartCostLimit: Number,
 		lastSmartFeedInPriorityLimit: Number,
 		vehicleKnown: Boolean,
@@ -300,7 +311,11 @@ export default defineComponent({
 			return this.chargerFeatureSwitchDevice;
 		},
 		phasesProps() {
-			return this.collectProps(Phases);
+			return {
+				...this.collectProps(Phases),
+				maxCurrent: this.effectiveMaxCurrent,
+				phasesConfigured: Math.min(this.phasesConfigured || 3, this.vehicle?.phases || 3),
+			};
 		},
 		modeProps() {
 			return this.collectProps(Mode);
@@ -382,6 +397,9 @@ export default defineComponent({
 		},
 		setTargetMode(mode: CHARGE_MODE) {
 			api.post(this.apiPath("mode") + "/" + mode);
+		},
+		setAlwaysCharge(value: ALWAYS_CHARGE) {
+			api.post(this.apiPath("alwayscharge") + "/" + value);
 		},
 		setLimitSoc(soc: number) {
 			api.post(this.apiPath("limitsoc") + "/" + soc);

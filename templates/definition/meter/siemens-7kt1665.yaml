@@ -6,11 +6,13 @@ products:
   - brand: Siemens
     description:
       generic: 7KT1666 (MID)
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "charge"]
   - name: modbus
     choice: ["rs485", "tcpip"]
+    id: 1
 render: |
   type: custom
   power:
@@ -36,6 +38,9 @@ render: |
       address: 7
       type: input
       decode: uint32
+    block: # 1-12
+      register: 1
+      count: 12
     scale: 0.0001
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -43,6 +48,9 @@ render: |
       address: 9
       type: input
       decode: uint32
+    block: # 1-12
+      register: 1
+      count: 12
     scale: 0.0001
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -50,6 +58,9 @@ render: |
       address: 11
       type: input
       decode: uint32
+    block: # 1-12
+      register: 1
+      count: 12
     scale: 0.0001
   voltages:
   - source: modbus
@@ -58,6 +69,9 @@ render: |
       address: 1
       type: input
       decode: uint32
+    block: # 1-12
+      register: 1
+      count: 12
     scale: 0.01
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -65,6 +79,9 @@ render: |
       address: 3
       type: input
       decode: uint32
+    block: # 1-12
+      register: 1
+      count: 12
     scale: 0.01
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -72,4 +89,7 @@ render: |
       address: 5
       type: input
       decode: uint32
+    block: # 1-12
+      register: 1
+      count: 12
     scale: 0.01

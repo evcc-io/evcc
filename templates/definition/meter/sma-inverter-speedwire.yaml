@@ -7,6 +7,10 @@ products:
       en: Inverter (Speedwire)
 requirements:
   evcc: ["skiptest"]
+discovery:
+  hostname: ["sma*"]
+  mac: ["0015BB", "0040AD"]
+protocols: [other]
 params:
   - name: usage
     choice: ["pv", "battery"]

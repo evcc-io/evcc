@@ -7,6 +7,7 @@ requirements:
   description:
     en: ioBroker BMW Adapter. Requires ioBroker.bmw and ioBroker.simple-api
     de: ioBroker BMW Adapter. Benötigt ioBroker.bmw und ioBroker.simple-api
+protocols: [http]
 params:
   - preset: vehicle-common
   - name: vin
@@ -34,7 +35,7 @@ params:
     default: true
 render: |
   type: custom
-  {{ include "vehicle-common" . }}
+  {{ include "common" . }}
   soc:
     source: http
     uri: {{ .uri }}/getPlainValue/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.batteryManagement.header.value?noStringify
@@ -61,8 +62,4 @@ render: |
   limitsoc:
     source: http
     uri: {{ .uri }}/getPlainValue/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.powertrain.electric.battery.stateOfCharge.target.value?noStringify
-  finishtime:
-    source: http
-    uri: {{ .uri }}/getPlainValue/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.charging.timeRemaining.value?noStringify
-    jq: if (. == null) or (. == 0) or (type != "number") or (. < 0) then null else (now + (. * 60) | strftime("%Y-%m-%dT%H:%M:%SZ")) end
-  {{ include "vehicle-features" . }}
+  {{ include "features" . }}

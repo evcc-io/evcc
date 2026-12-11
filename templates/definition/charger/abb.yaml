@@ -9,9 +9,11 @@ requirements:
     de: Erfordert Firmware >= 1.6.5
     en: Requires firmware >= 1.6.5
   evcc: ["sponsorship"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["rs485", "tcpip"]
+    id: 1
 render: |
   type: abb
   {{- include "modbus" . }}

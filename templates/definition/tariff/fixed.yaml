@@ -4,6 +4,7 @@ products:
       de: Fester Preis
       en: Fixed Price
 group: price
+protocols: []
 params:
   - name: price
     type: pricePerKWh
@@ -15,4 +16,4 @@ params:
 render: |
   type: fixed
   price: {{ .price }}
-  {{ include "tariff-base" . }}
+  {{ include "base" . }}

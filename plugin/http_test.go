@@ -1,12 +1,15 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/require"
@@ -60,11 +63,8 @@ type httpTestSuite struct {
 
 func (suite *httpTestSuite) SetupSuite() {
 	suite.h = new(httpHandler)
-	suite.srv = httptest.NewServer(suite.h)
-}
-
-func (suite *httpTestSuite) TearDown() {
-	suite.srv.Close()
+	suite.srv = httptest.NewTestServer(suite.T(), suite.h)
+	suite.srv.Start()
 }
 
 func (suite *httpTestSuite) TestGet() {
@@ -164,6 +164,58 @@ func (suite *httpTestSuite) TestSetPath() {
 	suite.Require().Equal("/foo/bar/4711", suite.h.req.URL.String())
 }
 
+func TestRepeatedGetFailed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "nope", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	p := NewHTTP(util.NewLogger("foo"), http.MethodGet, srv.URL, false, 0)
+	g, err := p.StringGetter()
+	require.NoError(t, err)
+
+	// a failing request is retried by the caller, it must not count as a sighting
+	for range 2 {
+		_, err := g()
+		require.Error(t, err)
+	}
+
+	httpSeenMu.Lock()
+	defer httpSeenMu.Unlock()
+	require.NotContains(t, httpSeen, srv.URL)
+}
+
+func TestErrorResponsePipeline(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		fmt.Fprintf(w, `{"response":{"result":false,"reason":%q}}`, req.URL.Query().Get("reason"))
+	}))
+	defer srv.Close()
+
+	jq := `if .response.reason == "vehicle is sleeping" then "ErrAsleep" else .response.response.soc end`
+
+	for _, tc := range []struct {
+		reason string
+		asleep bool
+	}{
+		{"vehicle is sleeping", true},
+		{"failed to perform handshake", false},
+	} {
+		p, err := NewHTTPPluginFromConfig(t.Context(), map[string]any{
+			"uri": srv.URL + "?reason=" + url.QueryEscape(tc.reason),
+			"jq":  jq,
+		})
+		require.NoError(t, err)
+
+		g, err := p.(StringGetter).StringGetter()
+		require.NoError(t, err)
+
+		_, err = g()
+		require.Error(t, err)
+		require.Equal(t, tc.asleep, errors.Is(err, api.ErrAsleep), tc.reason)
+	}
+}
+
 func TestRepeatedGet(t *testing.T) {
 	url := "http://repeated.test/uncached"
 	t0 := time.Now()
@@ -176,8 +228,7 @@ func TestRepeatedGet(t *testing.T) {
 	require.False(t, repeatedGet(spaced, t0))
 	require.False(t, repeatedGet(spaced, t0.Add(2*time.Second))) // >1s apart: no warn
 
-	// query params are stripped before keying, so cache-busting still counts as a repeat
-	require.Equal(t, "http://q.test/path", stripQuery("http://q.test/path?ts=1&x=2#frag"))
-	require.False(t, repeatedGet(stripQuery("http://q.test/path?ts=1"), t0))
-	require.True(t, repeatedGet(stripQuery("http://q.test/path?ts=2"), t0.Add(300*time.Millisecond)))
+	// query params are part of the key, so cache-busting urls are distinct requests
+	require.False(t, repeatedGet("http://q.test/path?ts=1", t0))
+	require.False(t, repeatedGet("http://q.test/path?ts=2", t0.Add(300*time.Millisecond)))
 }

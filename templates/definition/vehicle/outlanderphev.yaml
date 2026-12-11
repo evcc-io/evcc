@@ -7,6 +7,7 @@ requirements:
   description:
     en: Support for Mitsubishi Outlander PHEV via [github.com/buxtronix/phev2mqtt](https://github.com/buxtronix/phev2mqtt). MQTT broker required.
     de: Unterstützung für Mitsubishi Outlander PHEV über [github.com/buxtronix/phev2mqtt](https://github.com/buxtronix/phev2mqtt). MQTT-Broker erforderlich.
+protocols: [mqtt]
 params:
   - preset: vehicle-common
   - preset: vehicle-online
@@ -15,7 +16,7 @@ params:
     advanced: true
 render: |
   type: custom
-  {{- include "vehicle-common" . }}
+  {{- include "common" . }}
   soc:
     source: mqtt
     topic: phev/battery/level
@@ -38,4 +39,4 @@ render: |
     topic: phev/climate/status
     timeout: {{ .timeout }}
     jq: (. != "off")
-  {{ include "vehicle-features" . }}
+  {{ include "features" . }}

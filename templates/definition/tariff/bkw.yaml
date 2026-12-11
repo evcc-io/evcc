@@ -1,4 +1,5 @@
 template: bkw
+link: https://www.bkw.ch/de/strom-in-der-grundversorgung/eigenen-strom-teilen-und-verkaufen/strom-ins-oeffentliche-stromnetz-einspeisen/dynamische-abnahmeverguetung
 products:
   - brand: BKW
     description:
@@ -8,13 +9,15 @@ requirements:
   evcc: ["skiptest"]
 group: price
 countries: ["CH"]
+protocols: [http]
+cloud: true
 params:
   - preset: tariff-base
   - name: tax
     default: 0.081
 render: |
   type: custom
-  {{ include "tariff-base" . }}
+  {{ include "base" . }}
   forecast:
     source: http
     uri: https://api.bkw.ch/api/dyntariffs/v1/tariffs

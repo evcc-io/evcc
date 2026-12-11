@@ -8,29 +8,20 @@ import (
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
-	"github.com/evcc-io/evcc/util/sponsor"
 )
 
-// withSponsor authorizes the sponsor-gated Trydan charger for the duration of the test,
-// restoring the previous value afterwards so tests don't leak global state between them.
-func withSponsor(t *testing.T) {
+func trydanTestServerWithBody(t *testing.T, body string) *httptest.Server {
 	t.Helper()
-	orig := sponsor.Subject
-	sponsor.Subject = "foo"
-	t.Cleanup(func() { sponsor.Subject = orig })
-}
-
-func trydanTestServerWithBody(body string) *httptest.Server {
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, body)
 	}))
+	srv.Start()
+	return srv
 }
 
 // ChargeState maps directly to api.ChargeStatus, except firmware 2.5.0 keeps it at
 // "charging" even after Paused=1, so that specific combination must fall back to StatusB.
 func TestTrydanStatus(t *testing.T) {
-	withSponsor(t)
-
 	tests := []struct {
 		name    string
 		json    string
@@ -47,8 +38,7 @@ func TestTrydanStatus(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := trydanTestServerWithBody(tc.json)
-			defer srv.Close()
+			srv := trydanTestServerWithBody(t, tc.json)
 
 			wb, err := NewTrydan(srv.URL, 0)
 			if err != nil {
@@ -72,8 +62,6 @@ func TestTrydanStatus(t *testing.T) {
 // Voltages() is always unavailable when all phases read zero, since a
 // grid-connected charger always sees mains voltage.
 func TestTrydanPhaseMeasurementsUnavailable(t *testing.T) {
-	withSponsor(t)
-
 	tests := []struct {
 		name            string
 		json            string
@@ -107,8 +95,7 @@ func TestTrydanPhaseMeasurementsUnavailable(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := trydanTestServerWithBody(tc.json)
-			defer srv.Close()
+			srv := trydanTestServerWithBody(t, tc.json)
 
 			wb, err := NewTrydan(srv.URL, 0)
 			if err != nil {

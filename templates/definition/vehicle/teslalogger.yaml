@@ -7,6 +7,7 @@ requirements:
   description:
     de: Open Source Tesla Datenlogger [github.com/bassmaster187/TeslaLogger](https://github.com/bassmaster187/TeslaLogger)
     en: Open source Tesla data logger [github.com/bassmaster187/TeslaLogger](https://github.com/bassmaster187/TeslaLogger)
+protocols: [http]
 params:
   - preset: vehicle-common
   - preset: vehicle-online
@@ -22,7 +23,7 @@ params:
     default: 5000
 render: |
   type: custom
-  {{- include "vehicle-common" . }}
+  {{- include "common" . }}
   soc: # battery soc (%)
     source: http
     uri: {{ .url }}:{{ .port }}/currentjson/{{ .id }}
@@ -66,4 +67,4 @@ render: |
   maxcurrent:
     source: http
     uri: {{ .url }}:{{ .port }}/command/{{ .id }}/set_charging_amps?${maxcurrent}
-  {{ include "vehicle-features" . }}
+  {{ include "features" . }}

@@ -22,12 +22,33 @@ func TestModbusTemplateDefaultID(t *testing.T) {
 			tmpl, err := ByName(Charger, "phoenix-ev-eth")
 			require.NoError(t, err)
 
-			_, values, err := tmpl.RenderResult(mode, map[string]any{
+			_, values, err := tmpl.RenderResult(Meter, mode, map[string]any{
 				"host": "192.168.0.8",
 				"port": 502,
 			})
 			require.NoError(t, err)
 			assert.Equal(t, "255", values["id"], "template-specific modbus id must be applied")
+		})
+	}
+}
+
+// TestModbusTemplateZeroID verifies that a template-specific modbus id of 0
+// is not replaced by the global default of 1.
+func TestModbusTemplateZeroID(t *testing.T) {
+	for _, mode := range []int{RenderModeInstance, RenderModeDocs, RenderModeUnitTest} {
+		t.Run(renderModeNames[mode], func(t *testing.T) {
+			tmpl, err := ByName(Meter, "huawei-emma")
+			require.NoError(t, err)
+
+			b, values, err := tmpl.RenderResult(Meter, mode, map[string]any{
+				"usage": "grid",
+				"host":  "192.168.0.8",
+				"port":  502,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, "0", values["id"], "template-specific modbus id 0 must be applied")
+			assert.Contains(t, string(b), "id: 0")
+			assert.NotContains(t, string(b), "id: 1")
 		})
 	}
 }
@@ -40,7 +61,7 @@ func TestModbusTemplateUserIDOverridesTemplate(t *testing.T) {
 			tmpl, err := ByName(Charger, "phoenix-ev-eth")
 			require.NoError(t, err)
 
-			_, values, err := tmpl.RenderResult(mode, map[string]any{
+			_, values, err := tmpl.RenderResult(Meter, mode, map[string]any{
 				"host": "192.168.0.8",
 				"port": 502,
 				"id":   42,
@@ -62,7 +83,7 @@ func TestWallbeTemplateCoveredByPhoenix(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, "phoenix-ev-eth", tmpl.Template)
 
-			_, values, err := tmpl.RenderResult(RenderModeInstance, map[string]any{
+			_, values, err := tmpl.RenderResult(Meter, RenderModeInstance, map[string]any{
 				"host": "192.168.0.8",
 				"port": 502,
 			})

@@ -1,48 +1,58 @@
 package nissan
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"golang.org/x/oauth2"
 )
 
-type Auth struct {
-	AuthID    string         `json:"authId"`
-	Template  string         `json:"template"`
-	Stage     string         `json:"stage"`
-	Header    string         `json:"header"`
-	Callbacks []AuthCallback `json:"callbacks"`
-}
-
-type AuthCallback struct {
-	Type   string              `json:"type"`
-	Output []AuthCallbackValue `json:"output"`
-	Input  []AuthCallbackValue `json:"input"`
-}
-
-type AuthCallbackValue struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
-}
-
+// Token is the Kamereon token api response
 type Token struct {
-	TokenID    string `json:"tokenId"`
-	SuccessURL string `json:"successUrl"`
-	Realm      string `json:"realm"`
-	Code       int    `json:"code"`    // error response
-	Reason     string `json:"reason"`  // error response
-	Message    string `json:"message"` // error response
+	AccessToken      string `json:"access_token"`
+	RefreshToken     string `json:"refresh_token"`
+	TokenType        string `json:"token_type"`
+	ExpiresIn        int    `json:"expires_in"`
+	Error            string `json:"error"`
+	ErrorDescription string `json:"error_description"`
 }
 
-func (t *Token) SessionExpired() bool {
-	return strings.EqualFold(t.Message, "Session has timed out")
-}
-
-func (t *Token) Error() error {
-	if t.Code == 0 {
+// Err returns the api error if the response carries one
+func (t *Token) Err() error {
+	switch {
+	case t.Error == "":
 		return nil
+	case t.ErrorDescription == "":
+		return errors.New(t.Error)
+	default:
+		return fmt.Errorf("%s: %s", t.Error, t.ErrorDescription)
 	}
-	return fmt.Errorf("%s: %s", t.Reason, t.Message)
+}
+
+// Token converts the api response into an oauth2 token
+func (t *Token) Token() (*oauth2.Token, error) {
+	if err := t.Err(); err != nil {
+		return nil, err
+	}
+
+	if t.AccessToken == "" {
+		return nil, errors.New("missing access token")
+	}
+
+	expires := t.ExpiresIn
+	if expires <= 0 {
+		expires = 3600
+	}
+
+	return &oauth2.Token{
+		AccessToken:  t.AccessToken,
+		RefreshToken: t.RefreshToken,
+		TokenType:    cmp.Or(t.TokenType, "Bearer"),
+		Expiry:       time.Now().Add(time.Duration(expires) * time.Second),
+	}, nil
 }
 
 type Vehicles struct {
@@ -50,9 +60,10 @@ type Vehicles struct {
 }
 
 type Vehicle struct {
-	VIN        string
-	ModelName  string
-	PictureURL string
+	VIN           string
+	ModelName     string
+	PictureURL    string
+	CanGeneration any
 }
 
 // Request structure for kamereon api
@@ -73,6 +84,9 @@ type Error struct {
 type StatusResponse struct {
 	ID string
 	Attributes
+	Data *struct {
+		Attributes Attributes
+	}
 	Errors []Error
 }
 
@@ -80,6 +94,7 @@ type Attributes struct {
 	ChargeStatus          float32    `json:"chargeStatus"`
 	RangeHvacOff          *int       `json:"rangeHvacOff"`
 	BatteryLevel          int        `json:"batteryLevel"`
+	BatteryBarLevel       *float64   `json:"batteryBarLevel"`
 	BatteryCapacity       int        `json:"batteryCapacity"`
 	BatteryTemperature    int        `json:"batteryTemperature"`
 	PlugStatus            int        `json:"plugStatus"`
@@ -92,17 +107,11 @@ type Attributes struct {
 	// v2
 	Timestamp       *time.Time `json:"timestamp"`
 	BatteryAutonomy *int       `json:"batteryAutonomy"`
-}
-
-func (a *Attributes) Updated() time.Time {
-	if a.LastUpdateTime != nil {
-		// v1
-		return a.LastUpdateTime.Time
-	} else if a.Timestamp != nil {
-		// v2
-		return *a.Timestamp
-	}
-	return time.Time{}
+	// v3
+	ChargingStatus *float32 `json:"chargingStatus"`
+	RangeHvacOn    *int     `json:"rangeHvacOn"`
+	// synthesized fields
+	Updated time.Time
 }
 
 type ActionResponse struct {
@@ -111,8 +120,6 @@ type ActionResponse struct {
 	} `json:"data"`
 	Errors []Error
 }
-
-const timeFormat = "2006-01-02T15:04:05Z"
 
 // Timestamp implements JSON unmarshal
 type Timestamp struct {
@@ -123,7 +130,7 @@ type Timestamp struct {
 func (ct *Timestamp) UnmarshalJSON(data []byte) error {
 	s := strings.Trim(string(data), "\"")
 
-	t, err := time.Parse(timeFormat, s)
+	t, err := time.Parse(time.RFC3339, s)
 	if err == nil {
 		ct.Time = t
 	}

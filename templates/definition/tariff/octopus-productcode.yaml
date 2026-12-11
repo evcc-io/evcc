@@ -1,10 +1,13 @@
 template: octopus-productcode
+link: https://octopus.energy/smart/agile/
 products:
   - brand: Octopus Energy
     description:
       generic: Product Code
 group: price
 countries: ["GB"]
+protocols: [http]
+cloud: true
 params:
   - name: productCode
     type: string

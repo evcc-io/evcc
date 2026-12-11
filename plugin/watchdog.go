@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -43,6 +44,11 @@ func NewWatchDogFromConfig(ctx context.Context, other map[string]any) (Plugin, e
 		return nil, err
 	}
 
+	// time.Tick(0) returns a nil channel, so the watchdog would never rewrite
+	if cc.Timeout < 2*time.Nanosecond {
+		return nil, errors.New("timeout is required")
+	}
+
 	o := &watchdogPlugin{
 		ctx:      ctx,
 		log:      util.ContextLoggerWithDefault(ctx, util.NewLogger("watchdog")),
@@ -55,6 +61,12 @@ func NewWatchDogFromConfig(ctx context.Context, other map[string]any) (Plugin, e
 	}
 
 	return o, nil
+}
+
+var _ IntKeysGetter = (*watchdogPlugin)(nil)
+
+func (o *watchdogPlugin) IntKeys() ([]int64, error) {
+	return o.set.intKeys(o.ctx)
 }
 
 func (o *watchdogPlugin) wdt(ctx context.Context, set func() error) {
@@ -76,8 +88,7 @@ type deferredState[T comparable] struct {
 }
 
 // setter is the generic setter function for watchdogPlugin
-// it is currently not possible to write this as a method
-func setter[T comparable](o *watchdogPlugin, set func(T) error, reset []T) func(T) error {
+func (o *watchdogPlugin) setter[T comparable](set func(T) error, reset []T) func(T) error {
 	var state *deferredState[T]
 	// seed with now, not zero: otherwise the first write's delay computes to 0 and skips
 	// deferral, which is wrong for an unknown last write
@@ -195,7 +206,7 @@ func (o *watchdogPlugin) IntSetter(param string) (func(int64) error, error) {
 		}
 	}
 
-	res := setter(o, set, reset)
+	res := o.setter(set, reset)
 	if o.initial != nil {
 		val, err := strconv.ParseInt(*o.initial, 10, 64)
 		if err != nil {
@@ -229,7 +240,7 @@ func (o *watchdogPlugin) FloatSetter(param string) (func(float64) error, error) 
 		}
 	}
 
-	res := setter(o, set, reset)
+	res := o.setter(set, reset)
 	if o.initial != nil {
 		val, err := strconv.ParseFloat(*o.initial, 64)
 		if err != nil {
@@ -263,7 +274,7 @@ func (o *watchdogPlugin) BoolSetter(param string) (func(bool) error, error) {
 		reset = append(reset, val)
 	}
 
-	res := setter(o, set, reset)
+	res := o.setter(set, reset)
 	if o.initial != nil {
 		val, err := strconv.ParseBool(*o.initial)
 		if err != nil {

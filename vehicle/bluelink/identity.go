@@ -8,13 +8,14 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+	"uuid"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/oauth"
 	"github.com/evcc-io/evcc/util/request"
-	"github.com/google/uuid"
 	"github.com/samber/lo"
 	"golang.org/x/oauth2"
 )
@@ -44,6 +45,9 @@ type Config struct {
 	Brand             string
 	TokenURL          string
 	UseBasicAuth      bool
+	// CCI is set for brands affected by the IDPConnect WAF block on the legacy
+	// authorize endpoint (EU Kia/Hyundai/Genesis), nil for Hyundai AU
+	CCI *CCIConfig
 }
 
 // Identity implements the Kia/Hyundai bluelink identity.
@@ -53,6 +57,9 @@ type Identity struct {
 	log      *util.Logger
 	config   Config
 	deviceID string
+	user     string
+	language string
+	bundle   cciBundle
 	oauth2.TokenSource
 }
 
@@ -67,17 +74,48 @@ func NewIdentity(log *util.Logger, config Config) *Identity {
 	return v
 }
 
+var (
+	mu         sync.Mutex
+	identities = make(map[string]*Identity)
+)
+
+// LoginIdentity returns the logged-in identity of the account. Vehicles of the same
+// account share it, since the CCI refresh token is single-use (#36245).
+func LoginIdentity(log *util.Logger, config Config, user, password, language, brand string) (*Identity, error) {
+	// serialise instance handling
+	mu.Lock()
+	defer mu.Unlock()
+
+	// same spelling as the persisted token, a changed password logs in again
+	key := strings.Join([]string{config.URI, brand, user, password}, ".")
+
+	// reuse identity instance
+	if v := identities[key]; v != nil {
+		return v, nil
+	}
+
+	v := NewIdentity(log, config)
+	if err := v.Login(user, password, language, brand); err != nil {
+		return nil, err
+	}
+
+	// add instance
+	identities[key] = v
+
+	return v, nil
+}
+
 func (v *Identity) getDeviceID() (string, error) {
 	stamp, err := v.stamp()
 	if err != nil {
 		return "", err
 	}
 
-	uuid := uuid.NewString()
+	id := uuid.New().String()
 	data := map[string]any{
 		"pushRegId": lo.RandomString(64, []rune("0123456789ABCDEF")),
 		"pushType":  v.config.PushType,
-		"uuid":      uuid,
+		"uuid":      id,
 	}
 
 	headers := map[string]string{
@@ -119,7 +157,7 @@ func (v *Identity) refreshToken(token *oauth2.Token) (*oauth2.Token, error) {
 
 	headers := map[string]string{
 		"Content-type": "application/x-www-form-urlencoded",
-		"User-Agent":   "Mozilla/5.0 (Linux; Android 4.1.1; Galaxy Nexus Build/JRO03C) AppleWebKit/535.19 (KHTML, like Gecko) Chrome/18.0.1025.166 Mobile Safari/535.19_CCS_APP_AOS",
+		"User-Agent":   cciMobileUserAgent,
 	}
 
 	data := url.Values{
@@ -155,7 +193,7 @@ func (v *Identity) refreshToken(token *oauth2.Token) (*oauth2.Token, error) {
 	return util.TokenWithExpiry(&res), err
 }
 
-func (v *Identity) Login(user, password, language, brand string) (err error) {
+func (v *Identity) Login(user, password, language, brand string) error {
 	if user == "" || password == "" {
 		return api.ErrMissingCredentials
 	}
@@ -168,18 +206,42 @@ func (v *Identity) Login(user, password, language, brand string) (err error) {
 		return fmt.Errorf("unknown brand (%s)", brand)
 	}
 
+	v.user = user
+	v.language = language
+
+	refresher := v.refreshToken
+
 	token, err := v.refreshToken(&oauth2.Token{RefreshToken: password})
+	if err == nil && !token.Valid() {
+		err = errors.New("no access token")
+	}
+
+	// CCI-capable brands (EU Kia/Hyundai/Genesis) additionally accept the
+	// account password, as generating a legacy refresh_token is WAF-blocked
+	if err != nil && v.config.CCI != nil {
+		refresher = v.cciRefresher(password)
+		token, err = v.loginCCI(password)
+	}
+
 	if err != nil {
 		return fmt.Errorf("login failed: %w", err)
 	}
-	v.TokenSource = oauth.RefreshTokenSource(token, v.refreshToken)
+
+	v.TokenSource = oauth.RefreshTokenSource(v.log, token, refresher)
 
 	v.deviceID, err = v.getDeviceID()
+
+	// EU accounts work with an unregistered device id, see Hyundai-Kia-Connect/hyundai_kia_connect_api#1342
+	if err != nil && v.config.CCI != nil {
+		v.log.WARN.Printf("device registration failed, using random device id: %v", err)
+		v.deviceID, err = uuid.New().String(), nil
+	}
+
 	if err != nil {
 		return fmt.Errorf("error getting device id: %w", err)
 	}
 
-	return err
+	return nil
 }
 
 // Request decorates requests with authorization headers
@@ -196,7 +258,6 @@ func (v *Identity) Request(req *http.Request) error {
 	}
 
 	for k, v := range map[string]string{
-		"Authorization":       "Bearer " + token.AccessToken,
 		"ccsp-device-id":      v.deviceID,
 		"ccsp-application-id": v.config.CCSPApplicationID,
 		"offset":              "1",
@@ -206,7 +267,34 @@ func (v *Identity) Request(req *http.Request) error {
 		req.Header.Set(k, v)
 	}
 
+	if req.Header.Get("Authorization") == "" {
+		req.Header.Set("Authorization", "Bearer "+token.AccessToken)
+	}
+
 	return nil
+}
+
+// controlToken verifies the PIN and returns a control token for CCS2 commands
+func (v *Identity) controlToken(pin string) (string, error) {
+	uri := v.config.URI + "/api/v1/user/pin?token="
+	data := map[string]string{"deviceId": v.deviceID, "pin": pin}
+
+	req, err := request.New(http.MethodPut, uri, request.MarshalJSON(data), request.JSONEncoding)
+	if err == nil {
+		err = v.Request(req)
+	}
+
+	var res struct {
+		ControlToken string
+	}
+	if err == nil {
+		err = v.DoJSON(req, &res)
+	}
+	if err == nil && res.ControlToken == "" {
+		err = errors.New("pin verification failed")
+	}
+
+	return "Bearer " + res.ControlToken, err
 }
 
 // stamp creates a stamp locally according to https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api/pull/371

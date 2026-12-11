@@ -13,6 +13,7 @@ products:
     description:
       generic: Avocado Pro
 capabilities: ["battery-control"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -33,6 +34,9 @@ params:
     required: true
   - name: maxchargepower
     default: 1200
+    required: true
+  - name: maxdischargepower
+    default: 800
     required: true
 render: |
   type: custom
@@ -60,6 +64,9 @@ render: |
       address: 39123
       type: holding
       decode: int16
+    block: # 39123-39131
+      register: 39123
+      count: 9
     scale: 0.1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -67,6 +74,9 @@ render: |
       address: 39124
       type: holding
       decode: int16
+    block: # 39123-39131
+      register: 39123
+      count: 9
     scale: 0.1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -74,6 +84,9 @@ render: |
       address: 39125
       type: holding
       decode: int16
+    block: # 39123-39131
+      register: 39123
+      count: 9
     scale: 0.1
   currents:
   - source: modbus
@@ -82,6 +95,9 @@ render: |
       address: 39126
       type: holding
       decode: int32
+    block: # 39123-39131
+      register: 39123
+      count: 9
     scale: 0.001
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -89,6 +105,9 @@ render: |
       address: 39128
       type: holding
       decode: int32
+    block: # 39123-39131
+      register: 39123
+      count: 9
     scale: 0.001
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -96,6 +115,9 @@ render: |
       address: 39130
       type: holding
       decode: int32
+    block: # 39123-39131
+      register: 39123
+      count: 9
     scale: 0.001
   {{- end }}
   {{- if eq .usage "pv" }}
@@ -178,7 +200,7 @@ render: |
                 address: 46610 # Maximum SOC
                 type: writesingle
                 encoding: uint16
-      - case: 2 # hold - stop battery discharge
+      - case: 2 # holddischarge - stop battery discharge
         set:
           source: sequence
           set:
@@ -233,6 +255,37 @@ render: |
                 encoding: uint16
           - source: const
             value: {{ .maxchargepower }}
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 46003 # Remote Active Power
+                type: writemultiple
+                encoding: int32
+      - case: 5 # discharge - force battery discharge
+        set:
+          source: sequence
+          set:
+          - source: const
+            value: 5 # B01 0 1 //target:battery discharge
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 46001 # Remote Control Mode
+                type: writesingle
+                encoding: uint16
+          - source: const
+            value: 60 # Remote timeout 60 seconds
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 46002 # Remote Timeout Set
+                type: writesingle
+                encoding: uint16
+          - source: const
+            value: {{ .maxdischargepower }}
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}

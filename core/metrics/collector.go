@@ -3,8 +3,10 @@ package metrics
 import (
 	"time"
 
-	"github.com/evcc-io/evcc/server/db"
+	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/tariff"
+	"github.com/jinzhu/now"
+	"gorm.io/gorm"
 )
 
 const (
@@ -60,7 +62,13 @@ func createEntity(group, name, title string) (entity, error) {
 	if group == Consumer {
 		var prev entity
 		if db.Instance.Where(`"group" = ? AND name = ?`, Meter, name).Limit(1).Find(&prev).RowsAffected > 0 {
-			db.Instance.Model(&prev).UpdateColumn("group", Consumer)
+			// an existing consumer row blocks the relabel, otherwise the rolled up flows do not know the consumer yet
+			if err := resetDaily(func(tx *gorm.DB) bool {
+				res := tx.Model(&prev).UpdateColumn("group", Consumer)
+				return res.Error == nil && res.RowsAffected > 0
+			}); err != nil {
+				return entity{}, err
+			}
 		}
 	}
 
@@ -103,7 +111,14 @@ func (c *Collector) process(fun func()) error {
 
 	fun()
 
+	return c.advanceSlot(now)
+}
+
+// advanceSlot persists and resets the accumulator when now has entered a new
+// slot, leaving it untouched within the current one.
+func (c *Collector) advanceSlot(now time.Time) error {
 	slotStart := now.Truncate(tariff.SlotDuration)
+	var persisted time.Time
 
 	switch {
 	case c.started.IsZero():
@@ -127,6 +142,7 @@ func (c *Collector) process(fun func()) error {
 			if err := c.persist(recovered); err != nil {
 				return err
 			}
+			persisted = c.started
 		}
 
 		c.restored = false // only the first slot inherits recovery energy
@@ -139,7 +155,11 @@ func (c *Collector) process(fun func()) error {
 	c.accu.Energy = 0
 	c.accu.ReturnEnergy = 0
 	c.accu.SocTemp = nil
-	return nil
+
+	if persisted.IsZero() {
+		return nil
+	}
+	return fill(c.entity, persisted)
 }
 
 func (c *Collector) persist(recovered bool) error {
@@ -163,11 +183,26 @@ func (c *Collector) SetSocTemp(value float64, isTemp bool) error {
 	if err := c.process(func() { c.accu.setSocTemp(value) }); err != nil {
 		return err
 	}
+	return c.SetIsTemp(isTemp)
+}
+
+// SetIsTemp sets whether the collector's soc/temp values are temperature
+func (c *Collector) SetIsTemp(isTemp bool) error {
 	return c.entity.updateIsTemp(isTemp)
 }
 
 func (c *Collector) EnergyProfile(from time.Time) (*[96]float64, error) {
-	return energyProfile(c.entity, from)
+	return energyProfileFiltered(c.entity, from, nil, profilePercentile())
+}
+
+func (c *Collector) EnergyProfileWeekday(weekday time.Weekday) (*[96]float64, error) {
+	wd := int(weekday)
+	from := now.BeginningOfDay().AddDate(0, 0, -28)
+	return energyProfileFiltered(c.entity, from, &wd, profilePercentile())
+}
+
+func (c *Collector) EnergyProfileTemperatureBinned() (map[int]map[int]float64, error) {
+	return energyProfileTemperatureBinned(c.entity)
 }
 
 // LastSlotEnergy returns the energy in kWh of the most recently completed
@@ -181,6 +216,48 @@ func (c *Collector) LastSlotEnergy() (float64, bool) {
 		return 0, false
 	}
 	return m.Energy, true
+}
+
+// SetEnergy overwrites the current slot's energy in kWh for sources that yield
+// the slot total rather than a delta. Repeated calls within a slot are
+// idempotent, so the caller needs no tick bookkeeping of its own.
+func (c *Collector) SetEnergy(energy float64) error {
+	// advance first- the completed slot keeps the value it was last set to
+	if err := c.advanceSlot(c.accu.clock.Now()); err != nil {
+		return err
+	}
+
+	c.accu.Energy = energy
+	return nil
+}
+
+// SetCapabilities drops the persisted reading for a direction the device no longer
+// reports, so its energy falls back to power integration instead of freezing.
+func (c *Collector) SetCapabilities(energy, returnEnergy bool) error {
+	cols := make(map[string]any, 2)
+
+	// keyed on the entity, since an incomplete state is left unrestored and would
+	// otherwise resurface once the other direction is checkpointed again
+	if !energy && c.entity.EnergyMeter != nil {
+		c.accu.energyMeter = meterTotal{}
+		c.entity.EnergyMeter = nil
+		cols["energy_meter"] = nil
+	}
+	if !returnEnergy && c.entity.ReturnEnergyMeter != nil {
+		c.accu.returnEnergyMeter = meterTotal{}
+		c.entity.ReturnEnergyMeter = nil
+		cols["return_energy_meter"] = nil
+	}
+
+	if len(cols) == 0 {
+		return nil
+	}
+
+	// a surviving reading still covers the downtime for its own direction, so
+	// keep the restore rather than discarding that delta with the cleared one
+	c.restored = c.accu.energyMeter.last != nil || c.accu.returnEnergyMeter.last != nil
+
+	return db.Instance.Model(&c.entity).UpdateColumns(cols).Error
 }
 
 func (c *Collector) SetEnergyMeterTotal(v float64) error {
@@ -203,8 +280,8 @@ func (c *Collector) AddEnergy(energyTotal, returnEnergyTotal *float64, power flo
 	return c.process(func() {
 		// a direction that ever reported a total is metered, so a nil read is a
 		// transient failure rather than a power-only meter
-		hasEnergyMeter := energyTotal != nil || c.accu.energyMeter != nil
-		hasReturnMeter := returnEnergyTotal != nil || c.accu.returnEnergyMeter != nil
+		hasEnergyMeter := energyTotal != nil || c.accu.energyMeter.last != nil
+		hasReturnMeter := returnEnergyTotal != nil || c.accu.returnEnergyMeter.last != nil
 
 		// integrate power for the unmetered direction first, since applying a
 		// meter total advances the accumulator clock
