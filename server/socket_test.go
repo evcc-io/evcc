@@ -49,3 +49,14 @@ func TestEncodeSlice(t *testing.T) {
 		assert.Equal(t, tc.out, out)
 	}
 }
+
+type pairs []int
+
+func (p pairs) MarshalJSON() ([]byte, error) {
+	return []byte(`[[1,2]]`), nil
+}
+
+func TestSocketEncodeSliceMarshaler(t *testing.T) {
+	assert.Equal(t, `[1,2]`, socketEncode("key", []int{1, 2}))
+	assert.Equal(t, `[[1,2]]`, socketEncode("key", pairs{1, 2}))
+}

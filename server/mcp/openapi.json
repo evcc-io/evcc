@@ -4402,6 +4402,15 @@
           }
         ]
       },
+      "TimeseriesEntry": {
+        "description": "A forecast value at a point in time as [ts, val] array. ts is unix seconds, val is power in W.",
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2
+      },
       "EnergyByDay": {
         "description": "Expected solar production energy of a day.",
         "type": "object",
@@ -4420,17 +4429,8 @@
           "complete"
         ]
       },
-      "TimeseriesEntry": {
-        "description": "A forecast value at a point in time as [ts, val] array. ts is unix seconds, val is power in W.",
-        "type": "array",
-        "items": {
-          "type": "number"
-        },
-        "minItems": 2,
-        "maxItems": 2
-      },
       "SolarDetails": {
-        "description": "Solar production forecast.",
+        "description": "Solar production forecast per day.",
         "type": "object",
         "properties": {
           "scale": {
@@ -4439,7 +4439,7 @@
           },
           "today": {
             "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production today."
+            "description": "Remaining expected production today."
           },
           "tomorrow": {
             "$ref": "#/components/schemas/EnergyByDay",
@@ -4448,13 +4448,6 @@
           "dayAfterTomorrow": {
             "$ref": "#/components/schemas/EnergyByDay",
             "description": "Expected production the day after tomorrow."
-          },
-          "timeseries": {
-            "description": "Expected production power over time.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TimeseriesEntry"
-            }
           }
         }
       },
@@ -4477,8 +4470,15 @@
             }
           },
           "solar": {
+            "description": "Solar production forecast. Expected power over time.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeseriesEntry"
+            }
+          },
+          "solarDetails": {
             "$ref": "#/components/schemas/SolarDetails",
-            "description": "Solar production forecast."
+            "description": "Solar production forecast per day."
           },
           "planner": {
             "description": "Charging cost forecast used by the plan optimizer per time slot.",
