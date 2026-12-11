@@ -199,6 +199,17 @@ render: |
       address: 31035 # PV power (per inverter)
       decode: int32
     {{- end }}
+  {{- if .extpower }}
+  energy:
+    source: modbus
+    {{- include "modbus-connection" . | indent 2 }}
+    id: 247
+    register:
+      type: holding
+      address: 30196 # Total generation of third-party inverter
+      decode: uint64
+    scale: 0.01
+  {{- end }}
   maxacpower: {{ .maxacpower }} # W
   {{- end }}
   {{- if eq .usage "battery" }}
