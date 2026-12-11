@@ -333,4 +333,3 @@ func TestMirrorBacksOffOnInstantDrop(t *testing.T) {
 	assert.GreaterOrEqual(t, conns.Load(), int32(2))
 	assert.Less(t, conns.Load(), int32(30))
 }
-

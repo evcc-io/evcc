@@ -1550,7 +1550,7 @@ components:
             - file
             - db
     OcppForwarderMode:
-      description: What an upstream service may do with a station: receive its data, also approve and bill charging, or also send commands.
+      description: "What an upstream service may do with a station: receive its data, also approve and bill charging, or also send commands."
       type: string
       enum:
         - report
