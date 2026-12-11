@@ -8,12 +8,15 @@ group: heating
 capabilities: ["dim"]
 requirements:
   # evcc: ["sponsorship"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
     id: 1
+  - name: dimpower
 render: |
   type: sgready
+  dimpower: {{ .dimpower }}
   getmode:
     source: map
     values:

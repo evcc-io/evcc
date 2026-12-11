@@ -2,6 +2,7 @@ package meter
 
 import (
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/meter/fritz"
 	"github.com/evcc-io/evcc/meter/fritz/aha"
 	"github.com/evcc-io/evcc/meter/fritz/smarthome"
@@ -32,7 +33,27 @@ func NewFritzDECTFromConfig(other map[string]any) (api.Meter, error) {
 
 	// Use new REST API if firmware82 is set, otherwise use legacy LUA API
 	if cc.Firmware82 {
-		return smarthome.NewConnection(cc.URI, cc.AIN, cc.User, cc.Password, cc.Unit)
+		conn, err := smarthome.NewConnection(cc.URI, cc.AIN, cc.User, cc.Password, cc.Unit)
+		if err != nil {
+			return nil, err
+		}
+
+		reduced, err := conn.ReducedResolution()
+		if err != nil {
+			return nil, err
+		}
+
+		m := &struct {
+			implement.Caps
+			api.Meter
+		}{implement.New(), conn}
+
+		// smart meters with reduced resolution have no meter reading, metrics integrate power instead
+		if !reduced {
+			implement.Has(m, implement.MeterEnergy(conn.TotalEnergy))
+		}
+
+		return m, nil
 	}
 
 	return aha.NewConnection(cc.URI, cc.AIN, cc.User, cc.Password)

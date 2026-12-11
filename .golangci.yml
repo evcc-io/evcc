@@ -11,6 +11,7 @@ linters:
     - ineffassign
     - makezero
     - misspell
+    - modernize
     - nolintlint
     - rowserrcheck
     - sqlclosecheck
@@ -24,6 +25,7 @@ linters:
     modernize:
       disable:
         - embedlit
+        - omitzero
         - stringsbuilder
     staticcheck:
       checks:
@@ -39,6 +41,7 @@ linters:
       - third_party$
       - builtin$
       - examples$
+      - node_modules
 formatters:
   enable:
     - gci

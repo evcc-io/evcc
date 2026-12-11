@@ -135,9 +135,42 @@ func TestDailyEnergyIgnoresNullReadings(t *testing.T) {
 		require.NoError(t, db.Instance.Exec(`INSERT INTO meters (meter, ts, energy, return_energy) VALUES (?, ?, ?, 0)`, entity.Id, ts.Unix(), energy).Error)
 	}
 
-	days, err := dailyEnergy(entity, bod, bod.AddDate(0, 0, 1))
+	days, err := dayEnergies(entity, bod, bod.AddDate(0, 0, 1))
 	require.NoError(t, err)
 	require.Len(t, days, 1)
 	assert.Equal(t, 92, days[0].slots)
 	assert.False(t, days[0].complete(), "day with unknown readings is incomplete")
+}
+
+func TestDayEnergiesSlotOrigin(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	entity := entity{Id: 3, Name: "bar"}
+	require.NoError(t, db.Instance.FirstOrCreate(&entity).Error)
+
+	for _, tc := range []struct {
+		origin int
+		broken bool
+	}{
+		{slotInterpolated, false},
+		{slotRecovered, true},
+	} {
+		require.NoError(t, db.Instance.Exec(`DELETE FROM meters`).Error)
+
+		bod := time.Date(2026, 1, 14, 0, 0, 0, 0, time.Local)
+		for i, ts := 0, bod; ts.Before(bod.AddDate(0, 0, 1)); i, ts = i+1, ts.Add(tariff.SlotDuration) {
+			origin := slotMeasured
+			if i == 10 {
+				origin = tc.origin
+			}
+			require.NoError(t, db.Instance.Exec(`INSERT INTO meters (meter, ts, energy, return_energy, recovered) VALUES (?, ?, 0.1, 0, ?)`, entity.Id, ts.Unix(), origin).Error)
+		}
+
+		days, err := dayEnergies(entity, bod, bod.AddDate(0, 0, 1))
+		require.NoError(t, err)
+		require.Len(t, days, 1)
+		assert.Equal(t, tc.broken, days[0].broken, "origin %d", tc.origin)
+		assert.Equal(t, !tc.broken, days[0].complete(), "origin %d", tc.origin)
+	}
 }

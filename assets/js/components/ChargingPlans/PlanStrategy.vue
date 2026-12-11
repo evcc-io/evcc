@@ -27,22 +27,12 @@
 							</label>
 							<div class="col-7 col-lg-12">
 								<select
-									v-if="optimizationDisabled"
+									v-if="fixedOptimization"
 									:id="formId('continuous')"
 									class="form-select"
 									disabled
 								>
-									<option>{{ $t("general.none") }}</option>
-								</select>
-								<select
-									v-else-if="optimizerLocked"
-									:id="formId('continuous')"
-									class="form-select"
-									disabled
-								>
-									<option>
-										{{ $t("main.chargingPlan.optimization.cheapest") }}
-									</option>
+									<option>{{ fixedOptimization }}</option>
 								</select>
 								<select
 									v-else
@@ -86,7 +76,7 @@
 							</label>
 							<div class="col-7 col-lg-12">
 								<select
-									v-if="disabled"
+									v-if="preconditionDisabled"
 									:id="formId('precondition')"
 									class="form-select"
 									disabled
@@ -118,7 +108,7 @@
 						<div class="small text-muted mt-1">
 							{{
 								$t(
-									`main.chargingPlan.precondition.${disabled ? "disabledDescription" : "description"}`
+									`main.chargingPlan.precondition.${preconditionDisabled ? "disabledDescription" : "description"}`
 								)
 							}}
 						</div>
@@ -166,6 +156,10 @@ export default defineComponent({
 			// options only make sense with a dynamic planner tariff
 			return !this.smartCostType || this.smartCostType === SMART_COST_TYPE.PRICE_STATIC;
 		},
+		preconditionDisabled(): boolean {
+			// the optimizer holds charge back for late charging without a dynamic tariff too
+			return this.disabled && !this.optimizerControlled;
+		},
 		isCo2(): boolean {
 			return this.smartCostType === SMART_COST_TYPE.CO2;
 		},
@@ -183,11 +177,16 @@ export default defineComponent({
 			// the optimizer schedules by grid price and does not know "continuous"
 			return this.optimizerControlled && !this.optimizationDisabled;
 		},
+		fixedOptimization(): string | undefined {
+			if (this.optimizationDisabled) return this.$t("general.none");
+			if (this.optimizerLocked) return this.$t("main.chargingPlan.optimization.cheapest");
+			return undefined;
+		},
 		summary(): string {
-			if (this.disabled || this.precondition >= EVERYTHING) {
+			if (this.preconditionDisabled || this.precondition >= EVERYTHING) {
 				return this.$t("main.chargingPlan.precondition.summaryAll");
 			}
-			const optimization = this.optimizerLocked
+			const optimization = this.optimizerControlled
 				? "cheapest"
 				: this.continuous
 					? "continuous"

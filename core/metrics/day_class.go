@@ -1,7 +1,7 @@
 package metrics
 
 import (
-	"fmt"
+	"database/sql"
 	"slices"
 	"time"
 
@@ -106,51 +106,49 @@ func classifyDays(days []dayEnergy) map[string]DayClass {
 	return res
 }
 
-// dailyEnergy queries the hourly energy per local day in [from, to)
-func dailyEnergy(entity entity, from, to time.Time) ([]dayEnergy, error) {
+// dayEnergies queries the hourly energy per local day in [from, to)
+func dayEnergies(entity entity, from, to time.Time) ([]dayEnergy, error) {
 	database, err := db.Instance.DB()
 	if err != nil {
 		return nil, err
 	}
 
-	// day as integer, the sqlite driver would scan a date string into a timestamp
-	rows, err := database.Query(`SELECT
-			CAST(strftime('%Y%m%d', ts, 'unixepoch', 'localtime') AS INTEGER) AS day,
-			CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER) AS hour,
-			SUM(COALESCE(energy, 0)),
-			COUNT(energy),
-			MAX(COALESCE(recovered, 0))
+	rows, err := database.Query(`SELECT ts, energy, COALESCE(recovered, 0)
 		FROM meters
 		WHERE meter = ? AND ts >= ? AND ts < ?
-		GROUP BY day, hour
-		ORDER BY day, hour`, entity.Id, from.Unix(), to.Unix())
+		ORDER BY ts`, entity.Id, from.Unix(), to.Unix())
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
+	// days follow the local wall clock, SQL never converts to local time
 	var res []dayEnergy
 	for rows.Next() {
 		var (
-			ymd, hour, slots int
-			energy           float64
-			recovered        bool
+			ts     int64
+			energy sql.NullFloat64
+			origin int
 		)
 
-		if err := rows.Scan(&ymd, &hour, &energy, &slots, &recovered); err != nil {
+		if err := rows.Scan(&ts, &energy, &origin); err != nil {
 			return nil, err
 		}
 
-		day := fmt.Sprintf("%04d-%02d-%02d", ymd/10000, ymd/100%100, ymd%100)
+		t := time.Unix(ts, 0)
+		day := t.Format(time.DateOnly)
 
 		if len(res) == 0 || res[len(res)-1].day != day {
 			res = append(res, dayEnergy{day: day})
 		}
 
 		d := &res[len(res)-1]
-		d.hours[hour] += energy
-		d.slots += slots
-		d.broken = d.broken || recovered
+		d.hours[t.Hour()] += energy.Float64
+		if energy.Valid {
+			d.slots++
+		}
+		// recovered slots hold the energy of the downtime, interpolated slots are regular
+		d.broken = d.broken || origin == slotRecovered
 	}
 
 	return res, rows.Err()
@@ -158,7 +156,7 @@ func dailyEnergy(entity entity, from, to time.Time) ([]dayEnergy, error) {
 
 // ClassifyDays classifies the days with persisted energy in [from, to)
 func (c *Collector) ClassifyDays(from, to time.Time) (map[string]DayClass, error) {
-	days, err := dailyEnergy(c.entity, from, to)
+	days, err := dayEnergies(c.entity, from, to)
 	if err != nil {
 		return nil, err
 	}

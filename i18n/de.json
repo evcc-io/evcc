@@ -33,7 +33,9 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Kapazität fehlt.",
       "charging": "lädt",
+      "configure": "Jetzt einrichten",
       "discharging": "entlädt",
       "energy": "Energie",
       "gridCharge": "Netzladen",
@@ -179,8 +181,9 @@
       "meterNone": "Kein Zähler",
       "meterSelectionHelpDedicatedMeter": "Füge unten einen vorhandenen Zähler zu diesem Stromkreis hinzu.",
       "meterSelectionHelpGridMeter": "Verwendet den vorhandenen Netzbezugszähler deiner Installation.",
-      "meterSelectionHelpNoMeter": "Die Summe aller Ladepunkte wird verwendet.",
+      "meterSelectionHelpNoMeter": "Ohne Zähler wird die Last als Summe aller zugeordneten Ladepunkte, Heizungen und Unterstromkreise berechnet.",
       "meterSelectionLabel": "Zählerauswahl",
+      "meterSelectionWarningNoMeter": "Der Hausverbrauch ist nicht enthalten, die Grenzen können dadurch überschritten werden. Für den Hauptstromkreis wird ein Zähler dringend empfohlen.",
       "parentCircuit": "Übergeordneter Stromkreis",
       "template": "Stromkreis",
       "titleAdd": "Stromkreis hinzufügen",
@@ -251,7 +254,7 @@
       "amount": "Anzahl",
       "asleep": "schläft",
       "broker": "Broker",
-      "bucket": "Bucket",
+      "bucket": "Bucket / Datenbank",
       "capacity": "Kapazität",
       "chargeStatus": "Status",
       "chargeStatusA": "nicht verbunden",
@@ -415,6 +418,7 @@
       "change": "Ändern",
       "clear": "Löschen",
       "close": "Schließen",
+      "configured": "Konfiguriert",
       "confirmDisable": "Dieses Gerät deaktivieren? Es wird nach dem nächsten Neustart ignoriert.",
       "confirmEnable": "Dieses Gerät wieder aktivieren?",
       "confirmSave": "Es gibt ungespeicherte Änderungen. Jetzt speichern?",
@@ -426,7 +430,9 @@
       "delete": "Löschen",
       "disable": "Deaktivieren",
       "disabled": "deaktiviert",
-      "dismiss": "Ausblenden",
+      "dismiss": "Ignorieren",
+      "dismissAll": "Alle ignorieren",
+      "dismissed": "Ignoriert",
       "docsLink": "Siehe Dokumentation.",
       "dragHandle": "Verschieben",
       "dragItem": "Verschiebbar: {title}",
@@ -502,7 +508,7 @@
     "influx": {
       "description": "Schreibt Ladedaten und andere Metriken in InfluxDB. Verwende Grafana oder andere Tools, um die Daten zu visualisieren.",
       "descriptionToken": "Siehe die InfluxDB-Dokumentation, um zu erfahren, wie du einen erstellst. https://docs.influxdata.com/influxdb/v2/admin/",
-      "labelBucket": "Bucket",
+      "labelBucket": "Bucket / Datenbank",
       "labelCheckInsecure": "Erlaube unsichere Verbindungen",
       "labelDatabase": "Datenbank",
       "labelInsecure": "Zertifikatsüberprüfung",
@@ -513,7 +519,7 @@
       "labelUser": "Benutzer",
       "title": "InfluxDB",
       "v1Support": "Unterstützung für InfluxDB 1.x?",
-      "v2Support": "Zurück zu InfluxDB 2.x"
+      "v2Support": "Zurück zu InfluxDB 2+"
     },
     "loadpoint": {
       "addCharger": {
@@ -521,6 +527,7 @@
         "heating": "Heizgerät hinzufügen"
       },
       "addMeter": "Zähler hinzufügen",
+      "addTempSensor": "Temperatursensor hinzufügen",
       "advancedConfig": "Erweiterte Konfiguration",
       "cancel": "Abbrechen",
       "chargerError": {
@@ -617,6 +624,8 @@
       "solarTitle": "PV-Überschussverhalten",
       "temperatureRangeHelp": "Anzeigebereich für den Temperaturbalken. Beeinflusst die Regelung nicht.",
       "temperatureRangeTitle": "Temperaturbereich",
+      "tempSensorHelp": "Externer Sensor. Ersetzt die vom Gerät gemeldete Temperatur.",
+      "tempSensorLabel": "Dedizierter Temperatursensor",
       "thresholdDisableDelayHelp": "Stoppt, wenn für {delay} nicht genug Überschuss vorhanden ist.",
       "thresholdDisableDelayLabel": "Ausschaltverzögerung",
       "thresholdDisableHelpInvalid": "Bitte verwende einen positiven Wert.",
@@ -974,7 +983,8 @@
       "manualLogin": "Oder melde dich manuell unter {url} in deinem Browser mit diesen Zugangsdaten an:",
       "noClients": "Noch keine Clients. Niemand kann sich verbinden.",
       "password": "Passwort",
-      "passwordOnce": "Dieses Passwort wird nur einmal angezeigt. QR-Code scannen oder jetzt kopieren. Es wird später nicht mehr angezeigt.",
+      "passwordOnce": "Dieses Passwort wird nur einmal angezeigt. QR-Code scannen, kopieren oder jetzt drucken. Es wird später nicht mehr angezeigt.",
+      "print": "Drucken / PDF",
       "privacy": "Mit der Aktivierung dieser Funktion akzeptierst du unsere {0}.",
       "privacyLink": "Datenschutzerklärung",
       "qrInstall": "Installiere die evcc-App für {ios} oder {android}.",
@@ -1040,6 +1050,15 @@
       "siteTitle": {
         "description": "Wird in der Hauptansicht und im Browser-Tab angezeigt.",
         "label": "Titel"
+      },
+      "timezone": {
+        "description": "Alle Zeiten werden in dieser Zeitzone angezeigt und geplant, auf jedem Gerät.",
+        "invalid": "Unbekannte Zeitzone.",
+        "label": "Zeitzone",
+        "notice": "Zeitzone nicht gesetzt",
+        "system": "Zeitzone des Systems ({timezone})",
+        "systemUnknown": "Zeitzone des Systems",
+        "warning": "Noch nicht gesetzt. Wähle die Zeitzone deines Standorts und speichere."
       },
       "title": "Standort"
     },
@@ -1199,6 +1218,13 @@
       "description": "Konfiguriere die Datenfreigabe, um evcc zu verbessern. Deine Privatsphäre ist uns wichtig und die Teilnahme ist völlig freiwillig.",
       "title": "Telemetrie"
     },
+    "tempsensor": {
+      "generic": "Generische Integrationen",
+      "specific": "Spezifische Integrationen",
+      "template": "Hersteller",
+      "titleAdd": "Temperatursensor hinzufügen",
+      "titleEdit": "Temperatursensor bearbeiten"
+    },
     "validation": {
       "failed": "fehlgeschlagen",
       "label": "Status",
@@ -1219,36 +1245,51 @@
   },
   "energy": {
     "battery": {
+      "charge": "Ladung",
       "charged": "Geladen",
+      "discharge": "Entladung",
       "discharged": "Entladen"
     },
     "consumers": {
       "chart": {
         "bars": "Balken",
-        "pattern": "Muster"
+        "pattern": "Muster",
+        "treemap": "Treemap"
       },
       "cost": "Kosten",
-      "others": "Sonstige",
-      "view": {
-        "river": "River",
-        "treemap": "Treemap"
-      }
+      "others": "Sonstige"
     },
     "direction": {
       "battery": {
-        "energy": "geladen",
-        "returnEnergy": "entladen"
+        "energy": "Geladen",
+        "returnEnergy": "Entladen"
+      },
+      "consumer": {
+        "energy": "Verbraucht"
       },
       "grid": {
-        "energy": "Bezug",
-        "returnEnergy": "Einspeisung"
+        "energy": "Bezogen",
+        "returnEnergy": "Eingespeist"
+      },
+      "heating": {
+        "energy": "Verbraucht"
+      },
+      "loadpoint": {
+        "energy": "Geladen"
       },
       "meter": {
         "energy": "Energie",
         "returnEnergy": "Energie (rückwärts)"
+      },
+      "pv": {
+        "energy": "Erzeugt"
       }
     },
-    "empty": "Keine Energiedaten für diesen Zeitraum verfügbar.",
+    "empty": {
+      "description": "Keine Energiedaten für diesen Zeitraum.",
+      "descriptionCurrent": "Noch keine Energiedaten. Werte erscheinen, sobald die ersten Messungen aufgezeichnet wurden.",
+      "showCurrent": "Aktuellen Zeitraum anzeigen"
+    },
     "flow": {
       "battery": "Batterie",
       "batteryCharge": "Batterieladung",
@@ -1261,6 +1302,7 @@
       "overview": "Übersicht",
       "pv": "Erzeugung",
       "title": "Energiefluss",
+      "totalConsumption": "Gesamtverbrauch",
       "usage": "Verwendung",
       "withdrawal": "Entnahme"
     },
@@ -1286,23 +1328,22 @@
     },
     "production": {
       "accuracy": "Genauigkeit",
+      "deviation": "Abweichung",
       "produced": "Erzeugt",
       "remainingToday": "heute verbleibend",
       "selfConsumed": "Selbst verbraucht",
       "title": "Erzeugung"
     },
     "socTemp": {
-      "charged": "geladen",
+      "power": "Leistung",
       "soc": "Ladestand",
-      "temperature": "Temperatur",
-      "used": "verbraucht"
+      "temperature": "Temperatur"
     },
     "sources": {
       "battery": "Batterie",
       "cost": "Kosten",
       "energy": "Energie",
       "grid": "Netz",
-      "hint": "PV- und Batteriestrom zum Einspeisepreis bewertet.",
       "price": "Preis/kWh",
       "pv": "PV",
       "source": "Quelle",
@@ -1312,16 +1353,16 @@
     "stat": {
       "autarky": "Autarkie",
       "co2Saved": "CO₂ gespart",
-      "co2SavedTooltip": "Im Vergleich zum Bezug der verbrauchten {energy} aus dem Netz.",
+      "co2SavedTooltip": "Im Vergleich zu {energy} bei durchschnittlichem Netz-CO₂ des Zeitraums.",
       "configure": "Jetzt einrichten",
-      "energy": "Energie",
       "fromGrid": "{value} aus dem Netz",
       "noCo2": "Keine CO₂-Daten.",
       "noPrice": "Keine Preisdaten.",
       "savings": "Ersparnis",
-      "savingsTooltip": "Im Vergleich zum Bezug der verbrauchten {energy} aus dem Netz.",
+      "savingsTooltip": "Im Vergleich zu {energy} zum durchschnittlichen Netzpreis des Zeitraums.",
       "versus": "{value} statt {reference}"
     },
+    "summary": "Zusammenfassung",
     "title": "Energie"
   },
   "footer": {
@@ -1433,6 +1474,7 @@
     "price": {
       "average": "Durchschnitt",
       "constant": "Preis",
+      "estimate": "Schätzung",
       "lowestHour": "Günstigste Stunde",
       "range": "Bereich"
     },
@@ -1464,6 +1506,7 @@
     "cancel": "Abbrechen",
     "download": "Download",
     "error": "Fehler",
+    "loading": "Lädt",
     "none": "keine",
     "note": "Hinweis:",
     "warning": "Warnung"
@@ -1615,7 +1658,7 @@
         "continuousPriceDescription": "Wählt die günstigste unterbrechungsfreie Folge von Zeitfenstern.",
         "disabledDescription": "Benötigt einen dynamischen Tarif oder eine CO₂-Vorhersage.",
         "label": "Optimierung",
-        "optimizerDescription": "Der {optimizer} wählt die günstigsten Zeitfenster. Kann zu mehreren Starts und Stopps führen."
+        "optimizerDescription": "Der {optimizer} wählt immer die günstigsten Zeitfenster, auch mit Unterbrechungen. Für kontinuierliches Laden die automatische Steuerung auf „Hausbatterie“ beschränken."
       },
       "planNumber": "Plan {number}",
       "precondition": {
@@ -1672,6 +1715,8 @@
     "heatingStatus": {
       "charging": "Heize …",
       "connected": "Standby.",
+      "feedinPriorityPausing": "Heizen pausiert, um die Einspeisung zu maximieren.",
+      "feedinPriorityReducing": "Heizen auf Minimum reduziert, um die Einspeisung zu maximieren.",
       "minTemp": "Mindestheizung auf {temp}.",
       "suggestionStartTooltip": "Der Optimizer empfiehlt, jetzt zu heizen.",
       "suggestionStopTooltip": "Der Optimizer empfiehlt, das Heizen zu pausieren.",
@@ -1871,6 +1916,7 @@
       "disconnected": "Nicht verbunden.",
       "feedinPriorityNextStart": "Hohe Einspeisevergütungen beginnen in {duration}.",
       "feedinPriorityPausing": "Solarladen pausiert, um die Einspeisung zu maximieren.",
+      "feedinPriorityReducing": "Laden auf Minimum reduziert, um die Einspeisung zu maximieren.",
       "finished": "Abgeschlossen.",
       "minCharge": "Mindestladung bis {soc}.",
       "optimizerControlledTooltip": "Automatische Steuerung: Der Optimizer startet und stoppt das Laden.",
@@ -1914,10 +1960,9 @@
       "title": "Gibt es eine Hausbatterie?"
     },
     "checklist": {
-      "dismiss": "Ausblenden",
       "legacyTariffs": "Veraltete Tarifkonfiguration aktiv.",
-      "progress": "{done} von {total} erledigt",
-      "title": "Einrichtung abschließen"
+      "suggestions": "1 Vorschlag | {count} Vorschläge",
+      "title": "Deine Einrichtung"
     },
     "control": {
       "description": "Beginne mit dem ersten. Weitere lassen sich später auf der Konfigurationsseite ergänzen.",
@@ -2169,8 +2214,13 @@
     "activeHoursLabel": "Aktive Zeit",
     "batteryDescription": "Entlädt die Hausbatterie ins Netz, wenn die Einspeisevergütung hoch ist.",
     "description": "Pausiert den Ladevorgang bei hohen Preisen, um der profitablen Netzeinspeisung Vorrang zu geben.",
+    "descriptionAlwaysCharge": "Reduziert den Ladevorgang bei hohen Preisen auf das Minimum, um der profitablen Netzeinspeisung Vorrang zu geben. Keine Pause, solange „Dauerhaft laden“ aktiv ist.",
+    "descriptionAlwaysChargeHeating": "Reduziert das Heizen bei hohen Preisen auf das Minimum, um der profitablen Netzeinspeisung Vorrang zu geben. Keine Pause, solange „Dauerhaft heizen“ aktiv ist.",
+    "descriptionHeating": "Pausiert das Heizen bei hohen Preisen, um der profitablen Netzeinspeisung Vorrang zu geben.",
+    "pausedHoursLabel": "Pausiert",
     "priceLabel": "Einspeisevergütung",
     "priceLimit": "Einspeisegrenze",
+    "reducedHoursLabel": "Reduziert",
     "resetWarning": "Es ist keine dynamische Einspeisevergütung konfiguriert. Dennoch ist ein Limit von {limit} eingerichtet. Konfiguration aufräumen?",
     "title": "Einspeisung priorisieren"
   },
@@ -2190,7 +2240,6 @@
   "tabBar": {
     "battery": "Batterie",
     "charge": "Laden",
-    "comingSoon": "Diese Seite ist in Arbeit.",
     "energy": "Energie",
     "forecast": "Vorhersage",
     "more": "Mehr",
