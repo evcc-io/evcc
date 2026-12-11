@@ -1,6 +1,8 @@
 package eebus
 
 import (
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	spinemocks "github.com/enbility/spine-go/mocks"
 	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/util"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 )
@@ -173,4 +176,60 @@ func TestConfigCompleteResolvesPending(t *testing.T) {
 		ConfigComplete()
 		require.True(t, instance.configured)
 	})
+}
+
+// TestRegisterDevice_SerializedWithCleanup guards that removing the last device of a ski
+// does not revoke the trust of a device registering for that ski at the same time.
+func TestRegisterDevice_SerializedWithCleanup(t *testing.T) {
+	const ski = "aabbcc"
+	identity := shipapi.NewServiceIdentity(ski, "", "")
+
+	for _, slow := range []string{"register", "unregister"} {
+		t.Run("slow "+slow, func(t *testing.T) {
+			old, replacement := &mockDevice{}, &mockDevice{}
+
+			c := &EEBus{
+				log:     util.NewLogger("test"),
+				clients: map[string][]Device{ski: {old}},
+			}
+
+			// the slow SHIP call gives the other operation the chance to overtake
+			started := make(chan struct{})
+			pause := func(op string) {
+				if op == slow {
+					close(started)
+					time.Sleep(100 * time.Millisecond)
+				}
+			}
+
+			var trusted atomic.Bool
+			service := eebusmocks.NewServiceInterface(t)
+			service.EXPECT().RegisterRemoteService(identity).Run(func(shipapi.ServiceIdentity) {
+				trusted.Store(true)
+				pause("register")
+			}).Once()
+			service.EXPECT().UnregisterRemoteService(identity).Run(func(shipapi.ServiceIdentity) {
+				pause("unregister")
+				trusted.Store(false)
+			}).Maybe()
+			c.service = service
+
+			register := func() { assert.NoError(t, c.RegisterDevice(ski, "", replacement)) }
+			unregister := func() { c.UnregisterDevice(ski, old) }
+
+			first, second := register, unregister
+			if slow == "unregister" {
+				first, second = unregister, register
+			}
+
+			var wg sync.WaitGroup
+			wg.Go(first)
+			<-started
+			second()
+			wg.Wait()
+
+			assert.True(t, trusted.Load())
+			assert.Equal(t, []Device{replacement}, c.clients[ski])
+		})
+	}
 }
