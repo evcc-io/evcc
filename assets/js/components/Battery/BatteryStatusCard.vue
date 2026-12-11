@@ -1,41 +1,84 @@
 <template>
 	<Card data-testid="battery-status-card">
-		<div class="values">
-			<LabelAndValue :label="title" :color="color" align="start">
-				<h3 class="value m-0 fw-bold d-flex align-items-center gap-2" :style="{ color }">
-					<SocGauge
-						:soc="soc"
-						:color="color"
-						:power="power"
-						:mode="controllable ? batteryMode : undefined"
-					/>
-					{{ fmtPercentage(soc) }}
-				</h3>
-			</LabelAndValue>
+		<div :class="{ 'groups--wide': wide }">
+			<div class="values">
+				<LabelAndValue :label="title" :color="color" align="start">
+					<h3
+						class="value m-0 fw-bold d-flex align-items-center gap-2"
+						:style="{ color }"
+					>
+						<SocGauge
+							:soc="soc"
+							:color="color"
+							:power="power"
+							:mode="controllable ? batteryMode : undefined"
+						/>
+						{{ fmtPercentage(soc) }}
+					</h3>
+				</LabelAndValue>
 
-			<LabelAndValue
-				class="text-center"
-				:label="$t('battery.card.energy')"
-				:value="energyKWh"
-				:valueFmt="energyFmt"
-				:extraValue="energySub"
-				align="center"
-			>
-				<template v-if="!hasCapacity" #default>
-					<div class="text-warning">{{ $t("battery.card.capacityMissing") }}</div>
-					<router-link v-if="configRoute" :to="configRoute" class="small">
-						{{ $t("battery.card.configure") }}
-					</router-link>
-				</template>
-			</LabelAndValue>
+				<LabelAndValue
+					class="text-center"
+					:label="$t('battery.card.energy')"
+					:value="energyKWh"
+					:valueFmt="energyFmt"
+					:extraValue="energySub"
+					align="center"
+				>
+					<template v-if="!hasCapacity" #default>
+						<div class="text-warning">{{ $t("battery.card.capacityMissing") }}</div>
+						<router-link v-if="configRoute" :to="configRoute" class="small">
+							{{ $t("battery.card.configure") }}
+						</router-link>
+					</template>
+				</LabelAndValue>
 
-			<LabelAndValue
-				class="text-end"
-				:label="$t('battery.card.power')"
-				:value="powerValue"
-				:extraValue="powerState"
-				align="end"
-			/>
+				<LabelAndValue
+					class="text-end"
+					:label="$t('battery.card.power')"
+					:value="powerValue"
+					:extraValue="powerState"
+					align="end"
+				/>
+			</div>
+
+			<div v-if="hasStored" class="values stored">
+				<LabelAndValue
+					:label="$t('battery.card.price')"
+					:value="priceValue"
+					:extraValue="$t('battery.card.perKWh')"
+					align="start"
+				>
+					<template v-if="!priceValue" #default>
+						<div class="text-muted small">{{ $t("energy.stat.noPrice") }}</div>
+						<router-link to="/config#tariffs" class="small">
+							{{ $t("battery.card.configure") }}
+						</router-link>
+					</template>
+				</LabelAndValue>
+				<LabelAndValue
+					class="text-center"
+					:label="$t('battery.card.co2')"
+					:value="co2Value"
+					:extraValue="$t('battery.card.perKWh')"
+					align="center"
+				>
+					<template v-if="!co2Value" #default>
+						<div class="text-muted small">{{ $t("energy.stat.noCo2") }}</div>
+						<router-link to="/config#tariffs" class="small">
+							{{ $t("battery.card.configure") }}
+						</router-link>
+					</template>
+				</LabelAndValue>
+				<LabelAndValue
+					v-if="solarValue"
+					class="text-end"
+					:label="$t('battery.card.pvShare')"
+					:value="solarValue"
+					:extraValue="solarEnergy"
+					align="end"
+				/>
+			</div>
 		</div>
 
 		<OptimizerInfo
@@ -56,7 +99,7 @@ import Card from "../Helper/Card.vue";
 import LabelAndValue from "../Helper/LabelAndValue.vue";
 import SocGauge from "./SocGauge.vue";
 import OptimizerInfo from "./OptimizerInfo.vue";
-import { BATTERY_MODE, type BatteryForecast, type BatterySuggestion } from "@/types/evcc";
+import { BATTERY_MODE, CURRENCY, type BatteryForecast, type BatterySuggestion } from "@/types/evcc";
 
 export default defineComponent({
 	name: "BatteryStatusCard",
@@ -74,6 +117,11 @@ export default defineComponent({
 		batteryMode: String as PropType<BATTERY_MODE>,
 		suggestion: { type: Object as PropType<BatterySuggestion | null>, default: null },
 		forecast: { type: Object as PropType<BatteryForecast | null>, default: null },
+		price: Number,
+		co2: Number,
+		pvShare: Number,
+		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
+		wide: Boolean, // both value groups side by side on large screens
 	},
 	computed: {
 		hasCapacity(): boolean {
@@ -96,6 +144,28 @@ export default defineComponent({
 			return this.$t("battery.card.ofTotal", {
 				total: this.fmtWh(this.capacity * 1e3, POWER_UNIT.KW, true, 1),
 			});
+		},
+		hasStored(): boolean {
+			return [this.price, this.co2, this.pvShare].some((v) => typeof v === "number");
+		},
+		priceValue(): string | undefined {
+			const { price } = this;
+			return typeof price === "number"
+				? this.fmtPricePerKWh(price, this.currency, true)
+				: undefined;
+		},
+		co2Value(): string | undefined {
+			return typeof this.co2 === "number" ? this.fmtCo2Short(this.co2) : undefined;
+		},
+		solarValue(): string | undefined {
+			const { pvShare } = this;
+			return typeof pvShare === "number" ? this.fmtPercentage(pvShare * 100) : undefined;
+		},
+		solarEnergy(): string | undefined {
+			const { pvShare } = this;
+			return typeof pvShare === "number" && this.hasCapacity
+				? this.energyFmt(pvShare * this.energyKWh)
+				: undefined;
 		},
 		powerValue(): string {
 			return this.fmtW(Math.abs(this.power), POWER_UNIT.AUTO);
@@ -143,6 +213,8 @@ export default defineComponent({
 </script>
 
 <style scoped>
+@import "../../../css/breakpoints.css";
+
 .value {
 	font-size: 18px;
 }
@@ -152,10 +224,31 @@ export default defineComponent({
 	align-items: start;
 	gap: 0.5rem;
 }
-.optimizer {
+.stored {
 	margin-top: 1rem;
 	padding-top: 1rem;
 	border-top: 1px solid var(--bs-border-color);
+}
+@media (--lg-and-up) {
+	/* card gap plus both card paddings, lines up with two device cards below */
+	.groups--wide {
+		position: relative;
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: 1fr;
+		gap: 4.5rem;
+	}
+	.groups--wide .stored {
+		margin-top: 0;
+		padding-top: 0;
+		border-top: 0;
+	}
+	.groups--wide .stored::before {
+		content: "";
+		position: absolute;
+		inset: 0 auto 0 50%;
+		border-left: 1px solid var(--bs-border-color);
+	}
 }
 .values :deep(.root) {
 	margin-bottom: 0;

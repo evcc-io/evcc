@@ -35,6 +35,7 @@
     "card": {
       "capacityMissing": "Capacity missing.",
       "charging": "charging",
+      "co2": "⌀ CO₂",
       "configure": "Configure now",
       "discharging": "discharging",
       "energy": "Energy",
@@ -43,7 +44,10 @@
       "holdCharge": "charge locked",
       "holdDischarge": "discharge locked",
       "ofTotal": "of {total}",
+      "perKWh": "per kWh",
       "power": "Power",
+      "price": "⌀ Price",
+      "pvShare": "Solar",
       "soc": "Charge"
     },
     "combined": "Combined",

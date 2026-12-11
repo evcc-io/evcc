@@ -35,6 +35,7 @@
     "card": {
       "capacityMissing": "Kapazität fehlt.",
       "charging": "lädt",
+      "co2": "⌀ CO₂",
       "configure": "Jetzt einrichten",
       "discharging": "entlädt",
       "energy": "Energie",
@@ -43,7 +44,10 @@
       "holdCharge": "Ladesperre",
       "holdDischarge": "Entladesperre",
       "ofTotal": "von {total}",
+      "perKWh": "pro kWh",
       "power": "Leistung",
+      "price": "⌀ Preis",
+      "pvShare": "PV",
       "soc": "Ladestand"
     },
     "combined": "Gesamt",
