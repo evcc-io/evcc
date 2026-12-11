@@ -1478,6 +1478,7 @@
       "batteryCharge": "Battery charge",
       "batteryDischarge": "Battery discharge",
       "charging": "Charging",
+      "directUse": "Direct use",
       "export": "Grid export",
       "grid": "Grid import",
       "heating": "Heating",

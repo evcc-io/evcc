@@ -412,3 +412,82 @@ func TestQueryFlowBatteryAcrossDays(t *testing.T) {
 	assert.Nil(t, c)
 	assert.Nil(t, g)
 }
+
+// bucketFlows lists the flows of every bucket as "source>sink" by its local start
+func bucketFlows(t *testing.T, from, to time.Time, aggregate string) map[string]map[string]float64 {
+	t.Helper()
+	buckets, err := QueryFlowBuckets(from, to, aggregate)
+	require.NoError(t, err)
+
+	res := make(map[string]map[string]float64)
+	for _, b := range buckets {
+		flows := make(map[string]float64)
+		for _, f := range b.Flows {
+			flows[f.From+">"+f.To] = f.Energy
+		}
+		res[b.Start.Format("2006-01-02 15:04")] = flows
+	}
+	return res
+}
+
+func TestQueryFlowBuckets(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	entities := make(map[string]entity)
+	for _, group := range []string{PV, Grid, Battery, Home, Loadpoint} {
+		e := entity{Name: group, Group: group}
+		require.NoError(t, db.Instance.FirstOrCreate(&e, entity{Name: group}).Error)
+		entities[group] = e
+	}
+
+	at := func(day, hour int) time.Time { return time.Date(2026, 11, day, hour, 0, 0, 0, time.Local) }
+	energy := func(group string, ts time.Time, energy, returnEnergy float64) {
+		require.NoError(t, persist(entities[group], ts, energy, returnEnergy, nil, false))
+	}
+
+	// 1st, sunny noon: production covers house and car, charges the battery and is exported
+	energy(PV, at(1, 12), 10, 0)
+	energy(Home, at(1, 12), 4, 0)
+	energy(Loadpoint, at(1, 12), 2, 0)
+	energy(Battery, at(1, 12), 2, 0)
+	energy(Grid, at(1, 12), 0, 2)
+
+	// 2nd, night: the battery is charged from the grid
+	energy(Grid, at(2, 2), 14, 0)
+	energy(Battery, at(2, 2), 9, 0)
+	energy(Home, at(2, 2), 5, 0)
+
+	// 2nd, noon: the little sun goes to the house
+	energy(PV, at(2, 12), 1, 0)
+	energy(Home, at(2, 12), 1, 0)
+
+	check := func(t *testing.T) {
+		assert.Equal(t, map[string]map[string]float64{
+			"2026-11-02 02:00": {"grid>home": 5, "grid>battery": 9},
+			"2026-11-02 12:00": {"pv>home": 1},
+		}, bucketFlows(t, at(2, 0), at(3, 0), "15m"), "slots of the 2nd")
+
+		assert.Equal(t, map[string]map[string]float64{
+			"2026-11-01 00:00": {"pv>home": 4, "pv>loadpoint": 2, "pv>battery": 2, "pv>export": 2},
+			"2026-11-02 00:00": {"pv>home": 1, "grid>home": 5, "grid>battery": 9},
+		}, bucketFlows(t, at(1, 0), at(31, 0), "day"), "days of the month")
+
+		// the month is the sum of its days: grid charging stays apart from the solar charge
+		assert.Equal(t, map[string]map[string]float64{
+			"2026-11-01 00:00": {
+				"pv>home": 5, "pv>loadpoint": 2, "pv>battery": 2, "pv>export": 2,
+				"grid>home": 5, "grid>battery": 9,
+			},
+		}, bucketFlows(t, at(1, 0), at(31, 0), "month"), "months of the year")
+	}
+
+	t.Run("from slots", check)
+
+	require.NoError(t, rollupDays(at(5, 0)))
+	require.NotEmpty(t, rolled(t))
+	t.Run("from rolled up days", check)
+
+	_, err := QueryFlowBuckets(at(1, 0), at(31, 0), "week")
+	assert.ErrorIs(t, err, ErrInvalidAggregate)
+}
