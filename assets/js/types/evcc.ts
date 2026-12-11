@@ -1474,9 +1474,11 @@ export type TimeseriesEntry = [number, number];
 
 /** Expected solar production energy of a day. */
 export interface EnergyByDay {
-  /** Expected production energy in kWh. */
+  /** Start of the day in unix seconds. */
+  ts: number;
+  /** Expected production energy in Wh. Today counts from now on. */
   energy: number;
-  /** Forecast data covers the whole day. */
+  /** Forecast data reaches the end of the day. */
   complete: boolean;
 }
 
@@ -1484,12 +1486,8 @@ export interface EnergyByDay {
 export interface SolarDetails {
   /** Correction factor applied to the forecast based on past production. */
   scale?: number;
-  /** Remaining expected production today. */
-  today?: EnergyByDay;
-  /** Expected production tomorrow. */
-  tomorrow?: EnergyByDay;
-  /** Expected production the day after tomorrow. */
-  dayAfterTomorrow?: EnergyByDay;
+  /** Expected production per day, starting today. */
+  days?: EnergyByDay[];
 }
 
 /** Price, CO₂ and solar production forecasts. */

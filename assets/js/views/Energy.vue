@@ -1352,7 +1352,7 @@ export default defineComponent({
 		},
 		// forecast energies are Wh
 		remainingForecast(): number | undefined {
-			const today = this.solar?.today;
+			const today = this.solar?.days?.[0];
 			return today ? today.energy / 1e3 : undefined;
 		},
 		// production split into what was used and what went to the grid

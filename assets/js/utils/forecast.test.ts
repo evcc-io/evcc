@@ -40,18 +40,22 @@ describe("expandForecast", () => {
 });
 
 describe("withSolarDetails", () => {
-  const today = { energy: 1000, complete: true };
+  const day = { ts: 1735689600, energy: 1000, complete: true };
 
   test("merges details and keeps the expanded series", () => {
     const fc = expandForecast({ solar: [[1735689600, 100]] });
-    const res = withSolarDetails(fc, { scale: 1, today });
-    expect(res.solar).toEqual({ scale: 1, today, timeseries: [{ ts: 1735689600000, val: 100 }] });
+    const res = withSolarDetails(fc, { scale: 1, days: [day] });
+    expect(res.solar).toEqual({
+      scale: 1,
+      days: [day],
+      timeseries: [{ ts: 1735689600000, val: 100 }],
+    });
     expect(res.solar?.timeseries).toBe(fc.solar?.timeseries);
   });
 
   test("details updates do not expand the series again", () => {
     const state = reactive<{ forecast: Forecast }>({
-      forecast: { solar: [[1735689600, 100]], solarDetails: { today } },
+      forecast: { solar: [[1735689600, 100]], solarDetails: { days: [day] } },
     });
     let expanded = 0;
     const series = computed(() => {
@@ -60,9 +64,9 @@ describe("withSolarDetails", () => {
     });
     const ui = computed(() => withSolarDetails(series.value, state.forecast.solarDetails));
 
-    expect(ui.value.solar?.today?.energy).toBe(1000);
-    state.forecast.solarDetails = { today: { energy: 2, complete: true } }; // shard update
-    expect(ui.value.solar?.today?.energy).toBe(2);
+    expect(ui.value.solar?.days?.[0]?.energy).toBe(1000);
+    state.forecast.solarDetails = { days: [{ ...day, energy: 2 }] }; // shard update
+    expect(ui.value.solar?.days?.[0]?.energy).toBe(2);
     expect(expanded).toBe(1);
   });
 
