@@ -481,10 +481,10 @@ export default defineComponent({
 			return this.authParams.filter((p: TemplateParam) => p.Advanced || p.Deprecated);
 		},
 		normalParams() {
-			return this.templateParams.filter((p) => !p.Advanced && !p.Deprecated);
+			return this.templateParams.filter((p) => !this.isAdvancedParam(p));
 		},
 		advancedParams() {
-			return this.templateParams.filter((p) => p.Advanced || p.Deprecated);
+			return this.templateParams.filter((p) => this.isAdvancedParam(p));
 		},
 		focusParam(): string | undefined {
 			return this.name ? getModal(this.name)?.focus : undefined;
@@ -807,6 +807,10 @@ export default defineComponent({
 			if (!stash) return;
 			this.templateName = stash.templateName;
 			this.values = { ...stash.values } as DeviceValues;
+		},
+		// copy fields of the login step are only kept for reference afterwards
+		isAdvancedParam(p: TemplateParam): boolean {
+			return !!(p.Advanced || p.Deprecated || (p.Readonly && this.authParams.includes(p)));
 		},
 		rebaseline() {
 			this.baseline = JSON.stringify(this.values);

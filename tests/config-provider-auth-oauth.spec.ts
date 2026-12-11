@@ -92,6 +92,8 @@ test.describe("provider auth oauth", async () => {
     await expect(meterModal.getByLabel("Server")).toHaveValue(simulatorUrl());
     await expect(meterModal.getByLabel("Authentication Method")).toHaveValue("redirect");
     await expect(meterModal.getByRole("button", { name: "Prepare connection" })).not.toBeVisible();
+    // copy field of the login step moves to advanced
+    await expect(meterModal.getByLabel("Callback URL")).not.toBeVisible();
 
     // step 2: regular device form
     await expect(meterModal.getByLabel("Power")).toBeVisible();
