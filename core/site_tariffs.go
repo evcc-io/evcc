@@ -213,10 +213,10 @@ func solarDays(solar api.Rates, ts time.Time) []dailyDetails {
 		return nil
 	}
 
-	last := solar[len(solar)-1].Start
+	end := solar[len(solar)-1].End
 
 	var res []dailyDetails
-	for bod := now.With(ts).BeginningOfDay(); bod.Before(last); bod = bod.AddDate(0, 0, 1) {
+	for bod := now.With(ts).BeginningOfDay(); bod.Before(end); bod = bod.AddDate(0, 0, 1) {
 		eod := bod.AddDate(0, 0, 1)
 
 		// past slots are not available, today counts from now
@@ -228,7 +228,7 @@ func solarDays(solar api.Rates, ts time.Time) []dailyDetails {
 		res = append(res, dailyDetails{
 			Timestamp: bod.Unix(),
 			Energy:    solarEnergy(solar, from, eod),
-			Complete:  !last.Before(eod),
+			Complete:  !end.Before(eod),
 		})
 	}
 
