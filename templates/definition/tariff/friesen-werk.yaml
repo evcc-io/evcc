@@ -1,0 +1,33 @@
+template: friesen-werk
+link: https://friesen-werk.de/dynamische-stromtarife
+products:
+  - brand: FriesenWerk
+requirements:
+  description:
+    en: "For customers with a dynamic FriesenWerk tariff. Create your API key in the customer portal: [kundenportal.friesen-werk.de](https://kundenportal.friesen-werk.de/). Prices are delivered net (excl. VAT); set `tax` (e.g. `0.19`) to work with gross prices."
+    de: "Für Kunden mit einem dynamischen FriesenWerk-Tarif. Den API-Key legst du im Kundenportal an: [kundenportal.friesen-werk.de](https://kundenportal.friesen-werk.de/). Die Preise werden netto (ohne MwSt.) geliefert; trage für Bruttopreise `tax` (z. B. `0.19`) ein."
+  evcc: ["skiptest"]
+group: price
+countries: ["DE"]
+protocols: [http]
+cloud: true
+params:
+  - name: token
+    mask: true
+    description:
+      en: API key
+      de: API-Key
+    required: true
+  - preset: tariff-base
+  - preset: tariff-features
+render: |
+  type: custom
+  {{ include "base" . }}
+  {{ include "features" (merge (dict "basefeatures" (list "cacheable")) .) }}
+  forecast:
+    source: http
+    uri: https://preis-api.friesen-werk.de/api/v1/prices/evcc
+    headers:
+      Authorization: Bearer {{ .token }}
+    jq: . | tostring
+  interval: 15m
