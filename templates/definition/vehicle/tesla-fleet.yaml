@@ -8,6 +8,7 @@ requirements:
   description:
     de: |
       Direkte Anbindung an die offizielle Tesla Fleet API mit eigenem Developer Account.
+      Der Remotezugriff dient nur als öffentliche Adresse für den Anmeldeprozess, alle Zugangsdaten werden ausschließlich lokal gespeichert.
 
       1. Kostenlosen Developer Account auf [developer.tesla.com](https://developer.tesla.com/) erstellen und eine Fleet API Anwendung anlegen.
       2. "Zulassung" und "Anwendungsdetails": Name, Beschreibung und Zweck frei wählen.
@@ -27,6 +28,7 @@ requirements:
       - Energieproduktbefehle
     en: |
       Direct connection to the official Tesla Fleet API with your own developer account.
+      Remote Access just provides the public address for the login process, all credentials are stored locally only.
 
       1. Create a free developer account at [developer.tesla.com](https://developer.tesla.com/) and create a Fleet API application.
       2. "Registration" and "Application Details": choose any name, description and purpose.
