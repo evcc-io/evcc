@@ -202,7 +202,11 @@ func (v *API) Wakeup(vin string) error {
 		defer cancel()
 
 		if err := v.wakeUp(ctx, vin); err != nil {
-			v.log.ERROR.Printf("wake-up: %v", err)
+			log := v.log.ERROR
+			if errors.Is(err, api.ErrMustRetry) {
+				log = v.log.DEBUG
+			}
+			log.Printf("wake-up: %v", err)
 		}
 	}()
 
@@ -246,7 +250,11 @@ func (v *API) wakeUp(ctx context.Context, vin string) error {
 		return fmt.Errorf("start charging: %w", err)
 	}
 	if res.ChrgCtrlResp != 1 || res.RvcReqSts != 2 {
-		return fmt.Errorf("start charging: chrgCtrlResp=%d, rvcReqSts=%d", res.ChrgCtrlResp, res.RvcReqSts)
+		err := fmt.Errorf("start charging: chrgCtrlResp=%d, rvcReqSts=%d", res.ChrgCtrlResp, res.RvcReqSts)
+		if res.RvcReqSts == 3 {
+			return fmt.Errorf("%w: %w", err, api.ErrMustRetry)
+		}
+		return err
 	}
 
 	v.log.DEBUG.Printf("wake-up: start charging acknowledged (chrgCtrlDspCmd=%d, chrgCtrlResp=%d, rvcReqSts=%d)",

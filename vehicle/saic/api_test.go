@@ -1,6 +1,7 @@
 package saic
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -33,11 +34,15 @@ func TestWakeupSequence(t *testing.T) {
 		response   string
 		wantErr    string
 		wantStarts int
+		wantDebug  bool
 	}{
 		{name: "success", wantStarts: 1},
 		{name: "vehicle rejected", failPath: "/vehicle/charging/control",
 			response: `{"code":0,"data":{"chrgCtrlDspCmd":3,"chrgCtrlResp":254,"rvcReqSts":3}}`,
-			wantErr:  "chrgCtrlResp=254, rvcReqSts=3", wantStarts: 1},
+			wantErr:  "chrgCtrlResp=254, rvcReqSts=3", wantStarts: 1, wantDebug: true},
+		{name: "vehicle rejected with other reason", failPath: "/vehicle/charging/control",
+			response: `{"code":0,"data":{"chrgCtrlDspCmd":3,"chrgCtrlResp":7,"rvcReqSts":3}}`,
+			wantErr:  "chrgCtrlResp=7, rvcReqSts=3", wantStarts: 1, wantDebug: true},
 		{name: "missing acknowledgement", failPath: "/vehicle/charging/control",
 			response: `{"code":0,"data":{}}`, wantErr: "chrgCtrlResp=0, rvcReqSts=0", wantStarts: 1},
 		{name: "refresh rejected", failPath: "/vehicle/status",
@@ -50,11 +55,15 @@ func TestWakeupSequence(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				log := util.NewLogger("saic")
+				log := util.NewLogger(t.Name())
+				var debugLog, errorLog bytes.Buffer
+				log.DEBUG.SetOutput(&debugLog)
+				log.ERROR.SetOutput(&errorLog)
 				identity := NewIdentity(log, "", "", "https://example.com/")
 				identity.tokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
 				v := NewAPI(log, identity)
 				starts := 0
+				completed := make(chan struct{})
 				var dataCompleted time.Time
 				polls := make(map[string]int)
 				v.Client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
@@ -101,15 +110,27 @@ func TestWakeupSequence(t *testing.T) {
 						if polls[path] == 2 && path == "/vehicle/charging/mgmtData" {
 							dataCompleted = time.Now()
 						}
+						if polls[path] == 2 && (path == tc.failPath || path == "/vehicle/charging/control") {
+							close(completed)
+						}
 					}
 					return &http.Response{StatusCode: http.StatusOK, Header: header,
 						Body: io.NopCloser(strings.NewReader(body))}, nil
 				})
-				err := v.wakeUp(context.Background(), "test-vin")
-				if tc.wantErr != "" {
-					require.ErrorContains(t, err, tc.wantErr)
+				require.NoError(t, v.Wakeup("test-vin"))
+				<-completed
+				synctest.Wait()
+				if tc.wantDebug {
+					assert.Contains(t, debugLog.String(), tc.wantErr)
+					assert.Empty(t, errorLog.String())
+				} else if tc.wantErr != "" {
+					assert.Contains(t, errorLog.String(), tc.wantErr)
 				} else {
-					require.NoError(t, err)
+					assert.Empty(t, errorLog.String())
+					assert.Contains(t, debugLog.String(), "start charging acknowledged")
+				}
+				if tc.wantErr != "" {
+					assert.NotContains(t, debugLog.String(), "start charging acknowledged")
 				}
 				assert.Equal(t, tc.wantStarts, starts)
 			})
