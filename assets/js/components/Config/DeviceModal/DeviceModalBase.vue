@@ -549,9 +549,9 @@ export default defineComponent({
 		sponsorTokenRequired(): boolean {
 			return this.sponsorshipTemplate && !this.isSponsor;
 		},
-		remoteAccessRequired() {
+		remoteAccessRequired(): boolean {
 			const requirements = this.template?.Requirements;
-			return requirements?.EVCC?.includes("remoteaccess") && !this.remoteEnabled;
+			return !!requirements?.EVCC?.includes("remoteaccess") && !this.remoteEnabled;
 		},
 		apiData(): ApiData {
 			let data: ApiData = {

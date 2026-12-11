@@ -14,6 +14,8 @@ A Tesla developer app is bound to one https domain. The allowed origin, the redi
 
 Because the domain is part of the app registration, changing the public url later means updating the Tesla app and logging in again.
 
+The public url must stay available after the login. Tesla fetches the public key during partner registration and again whenever a vehicle is paired, and its docs ask for the key to remain hosted. Without a public url the vehicle fails to start with "missing public url".
+
 ### Partner registration
 
 Before the first login, Tesla requires the app's domain to be registered as a partner. evcc does this in a login hook, right before redirecting the browser to Tesla:
