@@ -25,33 +25,62 @@ type Config struct {
 	Port int `json:"port"`
 }
 
-// ForwarderRule maps a station ID (or "*" for all chargers) to an upstream OCPP server URL.
-type ForwarderRule struct {
-	StationID         string `json:"stationId" yaml:"stationId"`
-	UpstreamURL       string `json:"upstreamUrl" yaml:"upstreamUrl"`
-	Password          string `json:"password,omitempty" yaml:"password,omitempty"`
-	UpstreamStationID string `json:"upstreamStationId,omitempty" yaml:"upstreamStationId,omitempty"`
-	Username          string `json:"username,omitempty" yaml:"username,omitempty"`
-	Insecure          bool   `json:"insecure,omitempty" yaml:"insecure,omitempty"`
-	CaCert            string `json:"caCert,omitempty" yaml:"caCert,omitempty"`
-	ReadOnly          bool   `json:"readOnly,omitempty" yaml:"readOnly,omitempty"`
+// ForwarderMode is the access an upstream service has to a station.
+type ForwarderMode string
 
-	// Mirrors are read-only upstreams that receive a copy of the charger's messages
-	Mirrors []MirrorRule `json:"mirrors,omitempty" yaml:"mirrors,omitempty"`
+const (
+	// ForwarderModeReport only receives the station's data. evcc answers the station itself.
+	ForwarderModeReport ForwarderMode = "report"
+	// ForwarderModeAuthorize also answers authorization and transactions, but sends no commands.
+	ForwarderModeAuthorize ForwarderMode = "authorize"
+	// ForwarderModeControl also sends commands to the station.
+	ForwarderModeControl ForwarderMode = "control"
+)
+
+// ForwarderRule connects a station ID (or "*" for all chargers) to an upstream OCPP service.
+// Several rules may share a station ID, at most one of them above reporting.
+type ForwarderRule struct {
+	StationID         string        `json:"stationId" yaml:"stationId"`
+	UpstreamURL       string        `json:"upstreamUrl" yaml:"upstreamUrl"`
+	Mode              ForwarderMode `json:"mode,omitempty" yaml:"mode,omitempty"`
+	Password          string        `json:"password,omitempty" yaml:"password,omitempty"`
+	UpstreamStationID string        `json:"upstreamStationId,omitempty" yaml:"upstreamStationId,omitempty"`
+	Username          string        `json:"username,omitempty" yaml:"username,omitempty"`
+	Insecure          bool          `json:"insecure,omitempty" yaml:"insecure,omitempty"`
+	CaCert            string        `json:"caCert,omitempty" yaml:"caCert,omitempty"`
+
+	// ReadOnly predates Mode: without a mode it means authorize
+	ReadOnly bool `json:"readOnly,omitempty" yaml:"readOnly,omitempty"`
+}
+
+// EffectiveMode is the rule's access level. An unknown mode gets the least access.
+func (r ForwarderRule) EffectiveMode() ForwarderMode {
+	switch r.Mode {
+	case "":
+		if r.ReadOnly {
+			return ForwarderModeAuthorize
+		}
+		return ForwarderModeControl
+	case ForwarderModeAuthorize, ForwarderModeControl:
+		return r.Mode
+	default:
+		return ForwarderModeReport
+	}
+}
+
+// Valid reports whether the rule's mode is one of the known modes or omitted.
+func (r ForwarderRule) Valid() bool {
+	switch r.Mode {
+	case "", ForwarderModeReport, ForwarderModeAuthorize, ForwarderModeControl:
+		return true
+	default:
+		return false
+	}
 }
 
 func (r ForwarderRule) Redacted() ForwarderRule {
 	r.Password = util.Masked(r.Password)
 	r.CaCert = util.Masked(r.CaCert)
-
-	if len(r.Mirrors) > 0 {
-		mirrors := make([]MirrorRule, len(r.Mirrors))
-		for i, m := range r.Mirrors {
-			mirrors[i] = m.Redacted()
-		}
-		r.Mirrors = mirrors
-	}
-
 	return r
 }
 

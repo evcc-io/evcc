@@ -8,57 +8,76 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestValidateMirrors(t *testing.T) {
-	rule := ocpp.ForwarderRule{StationID: "s", UpstreamURL: "wss://main"}
+func TestValidateForwarderRules(t *testing.T) {
+	billing := ocpp.ForwarderRule{StationID: "s", UpstreamURL: "wss://billing", Mode: ocpp.ForwarderModeAuthorize}
+	reporting := ocpp.ForwarderRule{StationID: "s", UpstreamURL: "wss://reporting", Mode: ocpp.ForwarderModeReport}
 
-	assert.NoError(t, validateMirrors(rule))
+	assert.NoError(t, validateForwarderRules(nil))
+	assert.NoError(t, validateForwarderRules([]ocpp.ForwarderRule{billing, reporting}))
+	assert.NoError(t, validateForwarderRules([]ocpp.ForwarderRule{reporting}), "reporting alone is valid")
 
-	rule.Mirrors = []ocpp.MirrorRule{{UpstreamURL: "wss://copy"}}
-	assert.NoError(t, validateMirrors(rule))
+	other := billing
+	other.StationID = "t"
+	assert.NoError(t, validateForwarderRules([]ocpp.ForwarderRule{billing, other}), "one per station")
 
-	rule.Mirrors = []ocpp.MirrorRule{{}}
-	assert.Error(t, validateMirrors(rule), "url required")
+	second := ocpp.ForwarderRule{StationID: "s", UpstreamURL: "wss://other"}
+	assert.Error(t, validateForwarderRules([]ocpp.ForwarderRule{billing, second}), "two services above reporting")
 
-	rule.Mirrors = []ocpp.MirrorRule{{UpstreamURL: "wss://copy"}, {UpstreamURL: "wss://copy/"}}
-	assert.Error(t, validateMirrors(rule), "duplicate")
+	legacy := ocpp.ForwarderRule{StationID: "s", UpstreamURL: "wss://legacy", ReadOnly: true}
+	assert.Error(t, validateForwarderRules([]ocpp.ForwarderRule{billing, legacy}), "readOnly without mode is authorize")
 
-	rule.Mirrors = []ocpp.MirrorRule{{UpstreamURL: "wss://main/"}}
-	assert.Error(t, validateMirrors(rule), "same as main upstream")
+	assert.Error(t, validateForwarderRules([]ocpp.ForwarderRule{{StationID: "s", Mode: ocpp.ForwarderModeReport}}), "url required")
+	assert.Error(t, validateForwarderRules([]ocpp.ForwarderRule{{StationID: "s", UpstreamURL: "wss://a", Mode: "bogus"}}), "unknown mode")
 
-	rule.Mirrors = []ocpp.MirrorRule{{UpstreamURL: "wss://main", UpstreamStationID: "s"}}
-	assert.Error(t, validateMirrors(rule), "the charger's own id is the main upstream's effective id")
+	copied := reporting
+	copied.UpstreamURL = "wss://reporting/"
+	assert.Error(t, validateForwarderRules([]ocpp.ForwarderRule{reporting, copied}), "listed twice")
 
-	rule.Mirrors = []ocpp.MirrorRule{{UpstreamURL: "wss://copy"}, {UpstreamURL: "wss://copy", UpstreamStationID: "s"}}
-	assert.Error(t, validateMirrors(rule), "listed twice under its effective id")
+	own := reporting
+	own.UpstreamStationID = "s"
+	assert.Error(t, validateForwarderRules([]ocpp.ForwarderRule{reporting, own}), "listed twice under its effective id")
 
-	rule.UpstreamStationID = "billing"
-	rule.Mirrors = []ocpp.MirrorRule{{UpstreamURL: "wss://main", UpstreamStationID: "s"}}
-	assert.NoError(t, validateMirrors(rule), "another station at the same server")
+	main := billing
+	main.UpstreamURL = "wss://reporting"
+	assert.Error(t, validateForwarderRules([]ocpp.ForwarderRule{main, reporting}), "same upstream station as the billing service")
+
+	main.UpstreamStationID = "billing"
+	assert.NoError(t, validateForwarderRules([]ocpp.ForwarderRule{main, reporting}), "another station at the same server")
 }
 
-func TestRestoreMaskedMirrors(t *testing.T) {
-	stored := []ocpp.MirrorRule{{UpstreamURL: "wss://copy", Password: "secret", CaCert: "pem"}}
+func TestRestoreMaskedRules(t *testing.T) {
+	stored := []ocpp.ForwarderRule{
+		{StationID: "s", UpstreamURL: "wss://billing", Password: "billing-secret", CaCert: "pem"},
+		{StationID: "s", UpstreamURL: "wss://copy", Password: "secret", Mode: ocpp.ForwarderModeReport},
+	}
 
-	submitted := []ocpp.MirrorRule{{UpstreamURL: "wss://copy", Password: masked, CaCert: masked}}
-	require.NoError(t, restoreMaskedMirrors("s", stored, submitted))
+	submitted := []ocpp.ForwarderRule{
+		{StationID: "s", UpstreamURL: "wss://copy", Password: masked, Mode: ocpp.ForwarderModeReport},
+		{StationID: "s", UpstreamURL: "wss://billing", Password: masked, CaCert: masked},
+	}
+	require.NoError(t, restoreMaskedRules(stored, submitted))
 	assert.Equal(t, "secret", submitted[0].Password)
-	assert.Equal(t, "pem", submitted[0].CaCert)
+	assert.Equal(t, "billing-secret", submitted[1].Password)
+	assert.Equal(t, "pem", submitted[1].CaCert)
 
-	submitted = []ocpp.MirrorRule{{UpstreamURL: "wss://other", Password: masked}}
-	assert.Error(t, restoreMaskedMirrors("s", stored, submitted), "a changed upstream has no secrets to restore")
+	submitted = []ocpp.ForwarderRule{{StationID: "s", UpstreamURL: "wss://other", Password: masked}}
+	assert.Error(t, restoreMaskedRules(stored, submitted), "a changed upstream has no secrets to restore")
 
-	submitted = []ocpp.MirrorRule{{UpstreamURL: "wss://other", Password: "typed"}}
-	assert.NoError(t, restoreMaskedMirrors("s", stored, submitted), "entered secrets need no restoring")
+	submitted = []ocpp.ForwarderRule{{StationID: "t", UpstreamURL: "wss://copy", Password: masked}}
+	assert.Error(t, restoreMaskedRules(stored, submitted), "another station has no secrets to restore")
+
+	submitted = []ocpp.ForwarderRule{{StationID: "s", UpstreamURL: "wss://other", Password: "typed"}}
+	assert.NoError(t, restoreMaskedRules(stored, submitted), "entered secrets need no restoring")
 }
 
-func TestRestoreMaskedMirrorsAfterStationIdEdit(t *testing.T) {
-	stored := []ocpp.MirrorRule{{UpstreamURL: "wss://copy", UpstreamStationID: "old", Password: "secret"}}
+func TestRestoreMaskedRulesAfterStationIdEdit(t *testing.T) {
+	stored := []ocpp.ForwarderRule{{StationID: "s", UpstreamURL: "wss://copy", UpstreamStationID: "old", Password: "secret", Mode: ocpp.ForwarderModeReport}}
 
-	submitted := []ocpp.MirrorRule{{UpstreamURL: "wss://copy/", UpstreamStationID: "new", Password: masked}}
-	require.NoError(t, restoreMaskedMirrors("s", stored, submitted))
+	submitted := []ocpp.ForwarderRule{{StationID: "s", UpstreamURL: "wss://copy/", UpstreamStationID: "new", Password: masked, Mode: ocpp.ForwarderModeReport}}
+	require.NoError(t, restoreMaskedRules(stored, submitted))
 	assert.Equal(t, "secret", submitted[0].Password)
 
-	stored = append(stored, ocpp.MirrorRule{UpstreamURL: "wss://copy", UpstreamStationID: "other", Password: "second"})
-	submitted = []ocpp.MirrorRule{{UpstreamURL: "wss://copy", UpstreamStationID: "new", Password: masked}}
-	assert.Error(t, restoreMaskedMirrors("s", stored, submitted), "ambiguous: two stored mirrors share the URL")
+	stored = append(stored, ocpp.ForwarderRule{StationID: "s", UpstreamURL: "wss://copy", UpstreamStationID: "other", Password: "second", Mode: ocpp.ForwarderModeReport})
+	submitted = []ocpp.ForwarderRule{{StationID: "s", UpstreamURL: "wss://copy", UpstreamStationID: "new", Password: masked, Mode: ocpp.ForwarderModeReport}}
+	assert.Error(t, restoreMaskedRules(stored, submitted), "ambiguous: two stored services share the URL")
 }

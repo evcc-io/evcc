@@ -887,26 +887,27 @@
       "urlHelp": "Kopiere diese URL in die Konfiguration deiner Wallbox. Details findest du im Handbuch des Herstellers. Die Wallbox sollte automatisch ihre eindeutige Kennung (Station-ID) an die URL anhängen. In seltenen Fällen musst du die Kennung manuell angeben. Beispiel: `{url}`"
     },
     "ocppforwarder": {
-      "description": "Leite die OCPP-Nachrichten dieser Wallbox zusätzlich zu evcc an einen externen Server weiter (Abrechnungsplattform, Netzbetreiber usw.).",
+      "description": "Verbinde externe Dienste zusätzlich zu evcc mit dieser Wallbox, zum Beispiel eine Abrechnungsplattform oder einen Reporting-Dienst.",
       "editTitle": "OCPP-Weiterleitung",
       "labelCaCert": "Serverzertifikat (CA)",
       "labelCheckInsecure": "Selbstsignierte Zertifikate erlauben",
       "labelInsecure": "Zertifikatsprüfung",
-      "mirrors": {
-        "add": "Lesenden Upstream hinzufügen",
-        "description": "Erhalten eine Kopie aller Nachrichten dieser Wallbox, zum Beispiel für Reporting oder Monitoring. Sie antworten der Wallbox nie und können keine Befehle senden. Der Haupt-Upstream oben kann autorisieren und abrechnen.",
-        "remove": "Entfernen",
-        "title": "Lesende Upstreams"
+      "mode": {
+        "authorize": "Autorisieren und abrechnen",
+        "control": "Volle Kontrolle",
+        "help": {
+          "authorize": "Genehmigt zusätzlich Ladevorgänge und rechnet sie ab. Kann keine Befehle an die Wallbox senden.",
+          "control": "Sendet zusätzlich Befehle über evcc an die Wallbox.",
+          "report": "Erhält alle Ladedaten. evcc antwortet der Wallbox selbst und ignoriert Befehle dieses Dienstes."
+        },
+        "label": "Zugriff",
+        "report": "Nur Reporting"
       },
       "password": "Passwort",
       "passwordHelp": "Für HTTP-Basic-Auth am Upstream-Server.",
-      "readOnly": {
-        "check": "Befehle vom Upstream-Server blockieren",
-        "help": {
-          "false": "Der Upstream kann über evcc Befehle an die Wallbox senden.",
-          "true": "Der Upstream empfängt alle Wallbox-Nachrichten, kann aber keine Befehle senden. evcc behält die alleinige Kontrolle."
-        },
-        "label": "Upstream-Befehle"
+      "services": {
+        "add": "Dienst hinzufügen",
+        "remove": "Dienst entfernen"
       },
       "status": "Status",
       "upstreamStationId": "Station-ID",

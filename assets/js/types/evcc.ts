@@ -404,28 +404,14 @@ export interface OcppConfig {
   port: number;
 }
 
-/** A read-only upstream that receives a copy of a station's OCPP messages. */
-export interface OcppMirrorRule {
-  /** URL of the upstream OCPP backend. */
-  upstreamUrl: string;
-  /** Station id used towards the upstream backend. */
-  upstreamStationId?: string;
-  /** Username for upstream authentication. */
-  username?: string;
-  /** Password for upstream authentication. Redacted. */
-  password?: string;
-  /** Skip TLS certificate verification. */
-  insecure?: boolean;
-  /** CA certificate for TLS connections. */
-  caCert?: string;
-}
-
-/** A rule forwarding an OCPP station to an upstream backend. */
+/** A service connected to an OCPP station. A station can have several, at most one beyond reporting. */
 export interface OcppForwarderRule {
   /** Station id to forward. */
   stationId: string;
   /** URL of the upstream OCPP backend. */
   upstreamUrl: string;
+  /** What the service may do. Without a mode, readOnly decides: authorize if set, otherwise control. */
+  mode?: OCPP_FORWARDER_MODE;
   /** Password for upstream authentication. Redacted. */
   password?: string;
   /** Station id used towards the upstream backend. */
@@ -436,39 +422,34 @@ export interface OcppForwarderRule {
   insecure?: boolean;
   /** CA certificate for TLS connections. */
   caCert?: string;
-  /** Only forward read operations to the station. */
+  /** Superseded by mode. Without a mode it means authorize. */
   readOnly?: boolean;
-  /** Read-only upstreams receiving a copy of the station's messages. */
-  mirrors?: OcppMirrorRule[];
+}
+
+/** What an upstream service may do with a station: receive its data, also approve and bill charging, or also send commands. */
+export enum OCPP_FORWARDER_MODE {
+  REPORT = "report",
+  AUTHORIZE = "authorize",
+  CONTROL = "control",
 }
 
 /** OCPP forwarder rules and upstream connection status. */
 export interface OcppForwarder extends ConfigStatus<OcppForwarderRule[], OcppForwarderSession[]> {}
 
-/** Connection status of a read-only upstream. */
-export interface OcppMirrorSession {
-  /** URL of the upstream OCPP backend. */
-  upstreamUrl: string;
-  /** Station id used towards the upstream backend. */
-  upstreamStationId?: string;
-  /** Connection to the upstream backend is established. */
-  upstreamConnected: boolean;
-  /** Last connection error. */
-  error?: string;
-}
-
-/** Connection status of an OCPP forwarder rule. */
+/** Connection status of one service of an OCPP station. */
 export interface OcppForwarderSession {
   /** Charger id. */
   chargerId: string;
   /** URL of the upstream OCPP backend. */
   upstreamUrl: string;
+  /** Station id used towards the upstream backend. */
+  upstreamStationId?: string;
+  /** What the service may do. */
+  mode: OCPP_FORWARDER_MODE;
   /** Connection to the upstream backend is established. */
   upstreamConnected: boolean;
   /** Last connection error. */
   error?: string;
-  /** Connection status of the read-only upstreams. */
-  mirrors?: OcppMirrorSession[];
 }
 
 /** OCPP server status. */

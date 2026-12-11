@@ -172,6 +172,22 @@ test.describe("ocpp forwarder", () => {
     await expect(station.getByRole("button", { name: "No forwarding configured" })).toBeVisible();
   });
 
+  test("reporting service next to the main upstream", async ({ page }) => {
+    await connectCharger(page, await evccServerUrl(page));
+    const { forwarderModal } = await openForwarderEditor(page, OCPP_STATION_ID);
+    const services = forwarderModal.getByTestId("ocppforwarder-service");
+
+    await services.first().getByLabel("Upstream server URL").fill("ws://localhost:1/ocpp");
+    await forwarderModal.getByRole("button", { name: "Add service" }).click();
+    await expect(services).toHaveCount(2);
+    await expect(services.nth(1).getByLabel("Access")).toHaveValue("report");
+    await services.nth(1).getByLabel("Upstream server URL").fill("ws://localhost:2/ocpp");
+    await forwarderModal.getByRole("button", { name: "Save" }).click();
+
+    // both upstreams are unreachable, each service shows its own error
+    await expect(forwarderModal.getByTestId("ocppforwarder-error")).toHaveCount(2);
+  });
+
   test("connects and drops when upstream stops", async ({ page }) => {
     const { forwarderModal } = await startForwarding(page);
 

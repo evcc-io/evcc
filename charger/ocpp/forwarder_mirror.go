@@ -1,9 +1,8 @@
 package ocpp
 
-// Read-only mirrors: a ForwarderRule can list further upstreams that only watch.
-// Every Call of the charger is copied to them. They never answer the charger,
-// never take part in relaying and cannot send commands: Calls from a mirror's
-// upstream are answered with a CallError.
+// Reporting services (mode report): every Call of the charger is copied to them.
+// They never answer the charger, never take part in relaying and cannot send
+// commands: Calls from their upstream are answered with a CallError.
 //
 // Design: docs/agents/ocpp-forwarder.md
 
@@ -20,88 +19,44 @@ import (
 
 	"github.com/cenkalti/backoff/v4"
 	"github.com/coder/websocket"
-	"github.com/evcc-io/evcc/util"
 	"github.com/lorenzodonini/ocpp-go/ocppj"
 )
 
 // mirrorBacklog bounds the frames kept for a mirror that is offline; the oldest are dropped first
 const mirrorBacklog = 1000
 
-// MirrorRule is a read-only upstream that receives a copy of a charger's messages.
-type MirrorRule struct {
-	UpstreamURL       string `json:"upstreamUrl" yaml:"upstreamUrl"`
-	UpstreamStationID string `json:"upstreamStationId,omitempty" yaml:"upstreamStationId,omitempty"`
-	Username          string `json:"username,omitempty" yaml:"username,omitempty"`
-	Password          string `json:"password,omitempty" yaml:"password,omitempty"`
-	Insecure          bool   `json:"insecure,omitempty" yaml:"insecure,omitempty"`
-	CaCert            string `json:"caCert,omitempty" yaml:"caCert,omitempty"`
-}
-
-func (m MirrorRule) Redacted() MirrorRule {
-	m.Password = util.Masked(m.Password)
-	m.CaCert = util.Masked(m.CaCert)
-	return m
-}
-
-// Key identifies a mirror within its rule as configured.
-func (m MirrorRule) Key() string {
-	return strings.TrimRight(m.UpstreamURL, "/") + "|" + m.UpstreamStationID
-}
-
-// ConnectionKey identifies the upstream station the mirror reaches for a charger. An
-// omitted station id means the charger's own id.
-func (m MirrorRule) ConnectionKey(chargerID string) string {
-	return m.dialRule(chargerID).ConnectionKey(chargerID)
-}
-
-// ConnectionKey identifies the upstream station the rule's main connection reaches for a charger.
+// ConnectionKey identifies the upstream station the rule reaches for a charger. An
+// omitted station id means the charger's own.
 func (r ForwarderRule) ConnectionKey(chargerID string) string {
 	return strings.TrimRight(r.UpstreamURL, "/") + "|" + strings.TrimLeft(r.upstreamPath(chargerID), "/")
 }
 
-// effectiveMirrors are the mirrors that actually connect for a charger: those without
-// a URL, those reaching the same upstream station as the main connection and repeats
-// are left out, since a second connection under the same identity would displace the first.
-func (r ForwarderRule) effectiveMirrors(chargerID string) []MirrorRule {
-	seen := map[string]bool{r.ConnectionKey(chargerID): true}
+// mirrorStatus returns the state of a charger's reporting services in the order of the rules.
+func mirrorStatus(chargerID string, rules []ForwarderRule) []ForwarderSessionStatus {
+	mirrorsMu.Lock()
+	defer mirrorsMu.Unlock()
 
-	var res []MirrorRule
-	for _, m := range r.Mirrors {
-		if m.UpstreamURL == "" {
-			continue
+	out := make([]ForwarderSessionStatus, 0, len(rules))
+	for _, r := range rules {
+		key := r.ConnectionKey(chargerID)
+
+		st := ForwarderSessionStatus{
+			ChargerID:         chargerID,
+			UpstreamURL:       strings.TrimRight(r.UpstreamURL, "/"),
+			UpstreamStationID: r.UpstreamStationID,
+			Mode:              ForwarderModeReport,
 		}
 
-		key := m.ConnectionKey(chargerID)
-		if seen[key] {
-			continue
+		if ms, ok := mirrorSessions[chargerID][key]; ok && ms.connected {
+			st.UpstreamConnected = true
+		} else if msg, ok := mirrorErrors[chargerID][key]; ok {
+			st.Error = msg
 		}
 
-		seen[key] = true
-		res = append(res, m)
+		out = append(out, st)
 	}
 
-	return res
-}
-
-// dialRule is the forwarder rule used to open the mirror's connection for a charger.
-func (m MirrorRule) dialRule(chargerID string) ForwarderRule {
-	return ForwarderRule{
-		StationID:         chargerID,
-		UpstreamURL:       m.UpstreamURL,
-		UpstreamStationID: m.UpstreamStationID,
-		Username:          m.Username,
-		Password:          m.Password,
-		Insecure:          m.Insecure,
-		CaCert:            m.CaCert,
-	}
-}
-
-// MirrorStatus is the observable state of one mirror.
-type MirrorStatus struct {
-	UpstreamURL       string `json:"upstreamUrl"`
-	UpstreamStationID string `json:"upstreamStationId,omitempty"`
-	UpstreamConnected bool   `json:"upstreamConnected"`
-	Error             string `json:"error,omitempty"`
+	return out
 }
 
 // mirrorFrame is a Call of the charger waiting to be written to a mirror.
@@ -119,7 +74,7 @@ func (f mirrorFrame) superseded(snapshot uint64) bool {
 
 type mirrorSession struct {
 	chargerID string
-	rule      MirrorRule
+	rule      ForwarderRule
 	out       chan mirrorFrame
 	stop      chan struct{}
 	done      chan struct{} // closed when the session's goroutine has ended
@@ -146,7 +101,7 @@ var (
 	mirrorSeq uint64
 )
 
-// startMirrors aligns the mirrors of a charger with its current rule. Rule lookup and
+// startMirrors aligns the reporting services of a charger with its current rules. Rule lookup and
 // installation happen under the connection-state locks, so a disconnected charger gets
 // none and reconciliations cannot overwrite each other.
 func startMirrors(chargerID string) {
@@ -154,9 +109,9 @@ func startMirrors(chargerID string) {
 	connected := connectedChargers[chargerID]
 
 	mirrorsMu.Lock()
-	var rules []MirrorRule
-	if rule, ok := resolveRule(chargerID); ok && connected {
-		rules = rule.effectiveMirrors(chargerID)
+	var rules []ForwarderRule
+	if connected {
+		rules = resolveReports(chargerID)
 	}
 	stale, fresh := syncMirrorsLocked(chargerID, rules)
 	mirrorsMu.Unlock()
@@ -179,10 +134,10 @@ func startMirrors(chargerID string) {
 }
 
 // syncMirrorsLocked installs the sessions for the wanted rules. Caller holds mirrorsMu.
-func syncMirrorsLocked(chargerID string, rules []MirrorRule) (stale, fresh []*mirrorSession) {
-	wanted := make(map[string]MirrorRule, len(rules))
+func syncMirrorsLocked(chargerID string, rules []ForwarderRule) (stale, fresh []*mirrorSession) {
+	wanted := make(map[string]ForwarderRule, len(rules))
 	for _, r := range rules {
-		wanted[r.Key()] = r
+		wanted[r.ConnectionKey(chargerID)] = r
 	}
 
 	running := mirrorSessions[chargerID]
@@ -192,7 +147,7 @@ func syncMirrorsLocked(chargerID string, rules []MirrorRule) (stale, fresh []*mi
 	}
 
 	for key, ms := range running {
-		if r, ok := wanted[key]; !ok || r != ms.rule {
+		if r, ok := wanted[key]; !ok || !r.sameConnection(ms.rule) {
 			stale = append(stale, ms)
 			delete(running, key)
 		}
@@ -324,6 +279,10 @@ func (ms *mirrorSession) replayFrames() ([][]byte, uint64) {
 	return frames, snapshot
 }
 
+func (ms *mirrorSession) key() string {
+	return ms.rule.ConnectionKey(ms.chargerID)
+}
+
 func (ms *mirrorSession) stopped() bool {
 	select {
 	case <-ms.stop:
@@ -346,9 +305,9 @@ func (ms *mirrorSession) setState(connected bool, err error) {
 		mirrorErrors[ms.chargerID] = make(map[string]string)
 	}
 	if err != nil {
-		mirrorErrors[ms.chargerID][ms.rule.Key()] = err.Error()
+		mirrorErrors[ms.chargerID][ms.key()] = err.Error()
 	} else {
-		delete(mirrorErrors[ms.chargerID], ms.rule.Key())
+		delete(mirrorErrors[ms.chargerID], ms.key())
 	}
 	mirrorsMu.Unlock()
 
@@ -381,7 +340,7 @@ func (ms *mirrorSession) run(bo backoff.BackOff) {
 
 // serve runs one connection and reports whether it got connected.
 func (ms *mirrorSession) serve() bool {
-	conn, err := dialUpstream(ms.chargerID, ms.rule.dialRule(ms.chargerID))
+	conn, err := dialUpstream(ms.chargerID, ms.rule)
 	if err != nil {
 		forwarderLog.WARN.Printf("mirror %s: dial %s: %v", ms.chargerID, ms.rule.UpstreamURL, err)
 		ms.setState(false, err)
@@ -394,7 +353,7 @@ func (ms *mirrorSession) serve() bool {
 		return false
 	}
 
-	forwarderLog.INFO.Printf("mirror %s → %s (read-only)", ms.chargerID, strings.TrimRight(ms.rule.UpstreamURL, "/")+ms.rule.dialRule(ms.chargerID).upstreamPath(ms.chargerID))
+	forwarderLog.INFO.Printf("mirror %s → %s (report)", ms.chargerID, strings.TrimRight(ms.rule.UpstreamURL, "/")+ms.rule.upstreamPath(ms.chargerID))
 
 	// send writes a frame and tears the connection down on failure
 	send := func(frame []byte) bool {
@@ -457,7 +416,7 @@ func writeFrame(conn *websocket.Conn, frame []byte) error {
 }
 
 // rejectCalls reads from the mirror's upstream until it fails. Calls are answered with a
-// CallError, results and errors are discarded: the upstream only listens.
+// CallError, results and errors are discarded: the service only listens.
 func (ms *mirrorSession) rejectCalls(conn *websocket.Conn) error {
 	for {
 		_, msg, err := conn.Read(context.Background())
@@ -474,34 +433,10 @@ func (ms *mirrorSession) rejectCalls(conn *websocket.Conn) error {
 			MessageTypeId:    ocppj.CALL_ERROR,
 			UniqueId:         msgID,
 			ErrorCode:        ocppj.SecurityError,
-			ErrorDescription: "Read-only upstream: commands are not accepted",
+			ErrorDescription: "Reporting service: commands are not accepted",
 		}).MarshalJSON()
 		_ = writeFrame(conn, errFrame)
 	}
-}
-
-// mirrorStatus returns the state of a charger's mirrors in the order of the rule.
-func mirrorStatus(chargerID string, rules []MirrorRule) []MirrorStatus {
-	mirrorsMu.Lock()
-	defer mirrorsMu.Unlock()
-
-	out := make([]MirrorStatus, 0, len(rules))
-	for _, r := range rules {
-		st := MirrorStatus{
-			UpstreamURL:       strings.TrimRight(r.UpstreamURL, "/"),
-			UpstreamStationID: r.UpstreamStationID,
-		}
-
-		if ms, ok := mirrorSessions[chargerID][r.Key()]; ok && ms.connected {
-			st.UpstreamConnected = true
-		} else if msg, ok := mirrorErrors[chargerID][r.Key()]; ok {
-			st.Error = msg
-		}
-
-		out = append(out, st)
-	}
-
-	return out
 }
 
 // maxEnergyStepWh: a larger step of the energy register is a reset or a gap, not delivered energy

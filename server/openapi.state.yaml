@@ -1549,8 +1549,15 @@ components:
           enum:
             - file
             - db
+    OcppForwarderMode:
+      description: What an upstream service may do with a station: receive its data, also approve and bill charging, or also send commands.
+      type: string
+      enum:
+        - report
+        - authorize
+        - control
     OcppForwarderRule:
-      description: A rule forwarding an OCPP station to an upstream backend.
+      description: A service connected to an OCPP station. A station can have several, at most one beyond reporting.
       type: object
       properties:
         stationId:
@@ -1559,6 +1566,9 @@ components:
         upstreamUrl:
           description: URL of the upstream OCPP backend.
           type: string
+        mode:
+          $ref: "#/components/schemas/OcppForwarderMode"
+          description: "What the service may do. Without a mode, readOnly decides: authorize if set, otherwise control."
         password:
           description: Password for upstream authentication. Redacted.
           type: string
@@ -1575,18 +1585,13 @@ components:
           description: CA certificate for TLS connections.
           type: string
         readOnly:
-          description: Only forward read operations to the station.
+          description: Superseded by mode. Without a mode it means authorize.
           type: boolean
-        mirrors:
-          description: Read-only upstreams receiving a copy of the station's messages.
-          type: array
-          items:
-            $ref: "#/components/schemas/OcppMirrorRule"
       required:
         - stationId
         - upstreamUrl
     OcppForwarderSession:
-      description: Connection status of an OCPP forwarder rule.
+      description: Connection status of one service of an OCPP station.
       type: object
       properties:
         chargerId:
@@ -1595,63 +1600,22 @@ components:
         upstreamUrl:
           description: URL of the upstream OCPP backend.
           type: string
+        upstreamStationId:
+          description: Station id used towards the upstream backend.
+          type: string
+        mode:
+          $ref: "#/components/schemas/OcppForwarderMode"
+          description: What the service may do.
         upstreamConnected:
           description: Connection to the upstream backend is established.
           type: boolean
         error:
           description: Last connection error.
           type: string
-        mirrors:
-          description: Connection status of the read-only upstreams.
-          type: array
-          items:
-            $ref: "#/components/schemas/OcppMirrorSession"
       required:
         - chargerId
         - upstreamUrl
-        - upstreamConnected
-    OcppMirrorRule:
-      description: A read-only upstream that receives a copy of a station's OCPP messages.
-      type: object
-      properties:
-        upstreamUrl:
-          description: URL of the upstream OCPP backend.
-          type: string
-        upstreamStationId:
-          description: Station id used towards the upstream backend.
-          type: string
-        username:
-          description: Username for upstream authentication.
-          type: string
-        password:
-          description: Password for upstream authentication. Redacted.
-          type: string
-        insecure:
-          description: Skip TLS certificate verification.
-          type: boolean
-        caCert:
-          description: CA certificate for TLS connections.
-          type: string
-      required:
-        - upstreamUrl
-    OcppMirrorSession:
-      description: Connection status of a read-only upstream.
-      type: object
-      properties:
-        upstreamUrl:
-          description: URL of the upstream OCPP backend.
-          type: string
-        upstreamStationId:
-          description: Station id used towards the upstream backend.
-          type: string
-        upstreamConnected:
-          description: Connection to the upstream backend is established.
-          type: boolean
-        error:
-          description: Last connection error.
-          type: string
-      required:
-        - upstreamUrl
+        - mode
         - upstreamConnected
     OcppStationStatus:
       description: Connection status of an OCPP station.

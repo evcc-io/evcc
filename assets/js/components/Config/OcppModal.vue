@@ -54,7 +54,7 @@
 						</div>
 						<OcppForwarderButton
 							:station-id="entry.id"
-							:rule="entry.rule"
+							:rules="entry.rules"
 							:error="entry.error"
 						/>
 					</li>
@@ -85,7 +85,7 @@ type StationEntry = {
 	id: string;
 	status: OcppStationStatus["status"];
 	title?: string;
-	rule?: OcppForwarderRule;
+	rules?: OcppForwarderRule[];
 	error?: string;
 };
 
@@ -141,8 +141,8 @@ export default defineComponent({
 					status: OCPP_STATION_STATUS.UNKNOWN,
 					title: this.stationTitles[rule.stationId],
 				};
-				entry.rule = rule;
-				entry.error = this.sessions.find((s) => s.chargerId === rule.stationId)?.error;
+				entry.rules = [...(entry.rules || []), rule];
+				entry.error = this.sessions.find((s) => s.chargerId === rule.stationId && s.error)?.error;
 				byId.set(rule.stationId, entry);
 			}
 			// published stations first, then rule-only entries; each sorted by id

@@ -30,12 +30,19 @@ func stopMirrorsAndWait(id string) {
 	}
 }
 
-// setMirrorRules installs a forwarder rule with the given mirrors for the charger and reconciles them
-func setMirrorRules(t *testing.T, id string, mirrors ...MirrorRule) {
+// setMirrorRules installs a main upstream and the given reporting services for the charger and reconciles them
+func setMirrorRules(t *testing.T, id string, reports ...ForwarderRule) {
 	t.Helper()
 
+	rules := []ForwarderRule{{StationID: id, UpstreamURL: "ws://main.invalid"}}
+	for _, r := range reports {
+		r.StationID = id
+		r.Mode = ForwarderModeReport
+		rules = append(rules, r)
+	}
+
 	forwarderMu.Lock()
-	forwarderRules = []ForwarderRule{{StationID: id, UpstreamURL: "ws://main.invalid", Mirrors: mirrors}}
+	forwarderRules = rules
 	forwarderMu.Unlock()
 
 	startMirrors(id)
@@ -70,7 +77,7 @@ func TestMirrorReceivesCopyAndRejectsCalls(t *testing.T) {
 	cleanup := forwarderTestSetup(t, id)
 	defer cleanup()
 
-	setMirrorRules(t, id, MirrorRule{UpstreamURL: "ws" + strings.TrimPrefix(srv.URL, "http")})
+	setMirrorRules(t, id, ForwarderRule{UpstreamURL: "ws" + strings.TrimPrefix(srv.URL, "http")})
 	defer stopMirrorsAndWait(id)
 
 	mirrorCall(id, "MeterValues", []byte(testMeterFrame))
@@ -118,8 +125,8 @@ func TestMirrorReconcile(t *testing.T) {
 	defer cleanup()
 
 	url := "ws" + strings.TrimPrefix(srv.URL, "http")
-	a := MirrorRule{UpstreamURL: url + "/a"}
-	b := MirrorRule{UpstreamURL: url + "/b"}
+	a := ForwarderRule{UpstreamURL: url + "/a"}
+	b := ForwarderRule{UpstreamURL: url + "/b"}
 
 	setMirrorRules(t, id, a, b)
 	defer stopMirrorsAndWait(id)
@@ -147,12 +154,33 @@ func TestMirrorStatusConnector(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestMirrorRedacted(t *testing.T) {
-	rule := ForwarderRule{StationID: "s", UpstreamURL: "ws://a", Mirrors: []MirrorRule{{UpstreamURL: "ws://b", Password: "secret"}}}
+func TestForwarderRedacted(t *testing.T) {
+	rule := ForwarderRule{StationID: "s", UpstreamURL: "ws://a", Password: "secret", CaCert: "pem"}
 
 	redacted := rule.Redacted()
-	assert.NotEqual(t, "secret", redacted.Mirrors[0].Password)
-	assert.Equal(t, "secret", rule.Mirrors[0].Password, "original must stay untouched")
+	assert.NotEqual(t, "secret", redacted.Password)
+	assert.NotEqual(t, "pem", redacted.CaCert)
+	assert.Equal(t, "secret", rule.Password, "original must stay untouched")
+}
+
+func TestForwarderEffectiveMode(t *testing.T) {
+	for _, tc := range []struct {
+		rule ForwarderRule
+		mode ForwarderMode
+	}{
+		{ForwarderRule{}, ForwarderModeControl},
+		{ForwarderRule{ReadOnly: true}, ForwarderModeAuthorize},
+		{ForwarderRule{Mode: ForwarderModeReport}, ForwarderModeReport},
+		{ForwarderRule{Mode: ForwarderModeAuthorize}, ForwarderModeAuthorize},
+		{ForwarderRule{Mode: ForwarderModeControl, ReadOnly: true}, ForwarderModeControl},
+		{ForwarderRule{Mode: "bogus"}, ForwarderModeReport},
+	} {
+		assert.Equal(t, tc.mode, tc.rule.EffectiveMode(), "%+v", tc.rule)
+	}
+
+	assert.True(t, ForwarderRule{Mode: ForwarderModeReport}.Valid())
+	assert.True(t, ForwarderRule{}.Valid())
+	assert.False(t, ForwarderRule{Mode: "bogus"}.Valid())
 }
 
 func TestMeterEnergyWh(t *testing.T) {
@@ -202,7 +230,7 @@ func TestMirrorNotStartedForDisconnectedCharger(t *testing.T) {
 	const id = "mirror-disconnected-test"
 
 	forwarderMu.Lock()
-	forwarderRules = []ForwarderRule{{StationID: id, UpstreamURL: "ws://main.invalid", Mirrors: []MirrorRule{{UpstreamURL: "ws://copy.invalid"}}}}
+	forwarderRules = []ForwarderRule{{StationID: id, UpstreamURL: "ws://copy.invalid", Mode: ForwarderModeReport}}
 	forwarderMu.Unlock()
 	defer func() {
 		forwarderMu.Lock()
@@ -217,23 +245,55 @@ func TestMirrorNotStartedForDisconnectedCharger(t *testing.T) {
 	assert.Empty(t, mirrorSessions[id])
 }
 
-func TestEffectiveMirrors(t *testing.T) {
-	rule := ForwarderRule{
-		StationID:   "EVB-1",
-		UpstreamURL: "wss://main.example.com/",
-		Mirrors: []MirrorRule{
-			{UpstreamURL: "wss://main.example.com", UpstreamStationID: "EVB-1"}, // the main connection under its effective id
-			{UpstreamURL: "wss://copy.example.com"},
-			{UpstreamURL: "wss://copy.example.com/", UpstreamStationID: "EVB-1"}, // the same station as the previous one
-			{UpstreamURL: "wss://copy.example.com", UpstreamStationID: "other"},
-			{},
-		},
+func TestForwarderServices(t *testing.T) {
+	rules := []ForwarderRule{
+		{StationID: "EVB-1", UpstreamURL: "wss://main.example.com/", Mode: ForwarderModeAuthorize},
+		{StationID: "EVB-1", UpstreamURL: "wss://main.example.com", UpstreamStationID: "EVB-1", Mode: ForwarderModeReport}, // the main connection under its effective id
+		{StationID: "EVB-1", UpstreamURL: "wss://copy.example.com", Mode: ForwarderModeReport},
+		{StationID: "EVB-1", UpstreamURL: "wss://copy.example.com/", UpstreamStationID: "EVB-1", Mode: ForwarderModeReport}, // the same station as the previous one
+		{StationID: "EVB-1", UpstreamURL: "wss://copy.example.com", UpstreamStationID: "other", Mode: ForwarderModeReport},
+		{StationID: "EVB-1", Mode: ForwarderModeReport}, // no URL
+		{StationID: "EVB-1", UpstreamURL: "wss://second.example.com"},
+		{StationID: "*", UpstreamURL: "wss://wildcard.example.com", Mode: ForwarderModeReport},
 	}
 
-	got := rule.effectiveMirrors("EVB-1")
-	require.Len(t, got, 2)
-	assert.Equal(t, "wss://copy.example.com", got[0].UpstreamURL)
-	assert.Equal(t, "other", got[1].UpstreamStationID)
+	main, ok, reports := services(rules, "EVB-1")
+	require.True(t, ok)
+	assert.Equal(t, "wss://main.example.com/", main.UpstreamURL, "the first rule above reporting is the main upstream")
+	require.Len(t, reports, 2)
+	assert.Equal(t, "wss://copy.example.com", reports[0].UpstreamURL)
+	assert.Equal(t, "other", reports[1].UpstreamStationID)
+
+	_, ok, reports = services(rules, "EVB-2")
+	assert.False(t, ok, "the wildcard only reports")
+	require.Len(t, reports, 1)
+	assert.Equal(t, "wss://wildcard.example.com", reports[0].UpstreamURL)
+
+	_, ok, reports = services([]ForwarderRule{{StationID: "EVB-1", UpstreamURL: "wss://a", Mode: ForwarderModeReport}}, "EVB-1")
+	assert.False(t, ok, "reporting services alone have no main upstream")
+	assert.Len(t, reports, 1)
+}
+
+func TestForwarderStatusFlat(t *testing.T) {
+	const id = "status-flat-test"
+
+	forwarderMu.Lock()
+	forwarderRules = []ForwarderRule{
+		{StationID: id, UpstreamURL: "wss://billing.example.com/", ReadOnly: true},
+		{StationID: id, UpstreamURL: "wss://reporting.example.com", Mode: ForwarderModeReport},
+	}
+	forwarderMu.Unlock()
+	defer func() {
+		forwarderMu.Lock()
+		forwarderRules = nil
+		forwarderMu.Unlock()
+	}()
+
+	status := GetForwarderStatus()
+	require.Len(t, status, 2)
+
+	assert.Equal(t, ForwarderSessionStatus{ChargerID: id, UpstreamURL: "wss://billing.example.com", Mode: ForwarderModeAuthorize}, status[0])
+	assert.Equal(t, ForwarderSessionStatus{ChargerID: id, UpstreamURL: "wss://reporting.example.com", Mode: ForwarderModeReport}, status[1])
 }
 
 func TestMirrorFrameSuperseded(t *testing.T) {
@@ -264,7 +324,7 @@ func TestMirrorBacksOffOnInstantDrop(t *testing.T) {
 	cleanup := forwarderTestSetup(t, id)
 	defer cleanup()
 
-	setMirrorRules(t, id, MirrorRule{UpstreamURL: "ws" + strings.TrimPrefix(srv.URL, "http")})
+	setMirrorRules(t, id, ForwarderRule{UpstreamURL: "ws" + strings.TrimPrefix(srv.URL, "http")})
 	defer stopMirrorsAndWait(id)
 
 	// a backoff that resets on every connect would re-dial about every 10ms
