@@ -26,12 +26,12 @@ require (
 	github.com/denisbrodbeck/machineid v1.0.1
 	github.com/dylanmei/iso8601 v0.1.0
 	github.com/eclipse/paho.golang v0.24.0
-	github.com/evcc-io/eebus-go v0.0.0-20261211124511-52f26f540bb4
+	github.com/evcc-io/eebus-go v0.0.0-20261211125417-2e7b74fea4d1
 	github.com/evcc-io/openapi-mcp v0.7.0
 	github.com/evcc-io/optimizer v0.0.0-20261201232721-8278ca31e933
 	github.com/evcc-io/rct v0.3.0
 	github.com/evcc-io/ship-go v0.6.1-0.20261211124400-465cecb4bca6
-	github.com/evcc-io/spine-go v0.7.1-0.20261211124437-485c2ff14b93
+	github.com/evcc-io/spine-go v0.7.1-0.20261211125530-633dbaab8075
 	github.com/fatih/structs v1.1.0
 	github.com/getkin/kin-openapi v0.153.0
 	github.com/go-http-utils/etag v0.0.0-20161124023236-513ea8f21eb1
