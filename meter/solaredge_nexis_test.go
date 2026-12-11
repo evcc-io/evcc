@@ -17,12 +17,26 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-const solarEdgeInvalidUnitID = 2
+const (
+	solarEdgeInvalidMultiLinkUnitID  = 2
+	solarEdgeInvalidSingleLinkUnitID = 3
+	solarEdgeFirstSoETestUnitID      = 4
+)
+
+var solarEdgeSoETests = []struct {
+	value   float32
+	wantErr bool
+}{
+	{-1, true},
+	{0, false},
+	{100, false},
+	{101, true},
+}
 
 type solarEdgeTestRegisters struct {
 	mbserver.DummyHandler
 	regs           map[uint16]uint16
-	invalidRegs    map[uint16]uint16
+	overrides      map[uint8]map[uint16]uint16
 	writeAttempted atomic.Bool
 }
 
@@ -34,11 +48,9 @@ func (h *solarEdgeTestRegisters) HandleHoldingRegisters(req *mbserver.HoldingReg
 	result := make([]uint16, req.Quantity)
 	for i := range result {
 		addr := req.Addr + uint16(i)
-		if req.UnitId == solarEdgeInvalidUnitID {
-			if word, ok := h.invalidRegs[addr]; ok {
-				result[i] = word
-				continue
-			}
+		if word, ok := h.overrides[req.UnitId][addr]; ok {
+			result[i] = word
+			continue
 		}
 		word, ok := h.regs[addr]
 		if !ok {
@@ -52,7 +64,11 @@ func (h *solarEdgeTestRegisters) HandleHoldingRegisters(req *mbserver.HoldingReg
 // Keep one server for the test process because mbserver.Stop races with Accept.
 var solarEdgeTestServer = sync.OnceValues(func() (*solarEdgeTestRegisters, net.Addr) {
 	h := &solarEdgeTestRegisters{
-		regs: make(map[uint16]uint16), invalidRegs: make(map[uint16]uint16),
+		regs: make(map[uint16]uint16),
+		overrides: map[uint8]map[uint16]uint16{
+			solarEdgeInvalidMultiLinkUnitID:  {},
+			solarEdgeInvalidSingleLinkUnitID: {},
+		},
 	}
 	put := func(regs map[uint16]uint16, addr uint16, value uint64, words uint16) {
 		for i := range words {
@@ -69,8 +85,15 @@ var solarEdgeTestServer = sync.OnceValues(func() (*solarEdgeTestRegisters, net.A
 		put(h.regs, base+0x7E, uint64(math.Float32bits(float32(5000*(i+1)))), 2)
 		put(h.regs, base+0x84, uint64(math.Float32bits(soe)), 2)
 	}
-	put(h.invalidRegs, 0xE474, uint64(math.Float32bits(-math.MaxFloat32)), 2)
-	put(h.invalidRegs, 0xE476, math.MaxUint64, 4)
+	put(h.overrides[solarEdgeInvalidMultiLinkUnitID], 0xE474, uint64(math.Float32bits(-math.MaxFloat32)), 2)
+	put(h.overrides[solarEdgeInvalidMultiLinkUnitID], 0xE476, math.MaxUint64, 4)
+	put(h.overrides[solarEdgeInvalidSingleLinkUnitID], 0xE174, uint64(math.Float32bits(-math.MaxFloat32)), 2)
+	put(h.overrides[solarEdgeInvalidSingleLinkUnitID], 0xE184, uint64(math.Float32bits(float32(math.NaN()))), 2)
+	for i, tc := range solarEdgeSoETests {
+		regs := make(map[uint16]uint16)
+		put(regs, 0xE184, uint64(math.Float32bits(tc.value)), 2)
+		h.overrides[solarEdgeFirstSoETestUnitID+uint8(i)] = regs
+	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		panic(err)
@@ -140,7 +163,7 @@ func TestSolarEdgeNexisBatteryLinks(t *testing.T) {
 	t.Run("invalid readings", func(t *testing.T) {
 		m, err := NewFromConfig(t.Context(), "template", map[string]any{
 			"template": "solaredge-nexis", "usage": "battery", "modbus": "tcpip", "host": host, "port": port,
-			"batterylinks": 3, "id": solarEdgeInvalidUnitID, "capacity": 42,
+			"batterylinks": 3, "id": solarEdgeInvalidMultiLinkUnitID, "capacity": 42,
 		})
 		require.NoError(t, err)
 		_, err = m.CurrentPower()
@@ -150,6 +173,37 @@ func TestSolarEdgeNexisBatteryLinks(t *testing.T) {
 		capacity, err := requireSolarEdgeCap[api.BatteryCapacity](t, m).Capacity()
 		require.NoError(t, err)
 		assert.Equal(t, 42.0, capacity)
+	})
+
+	t.Run("invalid single-link readings", func(t *testing.T) {
+		m, err := NewFromConfig(t.Context(), "template", map[string]any{
+			"template": "solaredge-nexis", "usage": "battery", "modbus": "tcpip", "host": host, "port": port,
+			"id": solarEdgeInvalidSingleLinkUnitID,
+		})
+		require.NoError(t, err)
+		_, err = m.CurrentPower()
+		assert.ErrorContains(t, err, "Battery Link 1: invalid value at 0xE174")
+		_, err = requireSolarEdgeCap[api.Battery](t, m).Soc()
+		assert.ErrorContains(t, err, "Battery Link 1: invalid value at 0xE184")
+	})
+
+	t.Run("single-link SoE range", func(t *testing.T) {
+		for i, tc := range solarEdgeSoETests {
+			t.Run(fmt.Sprint(tc.value), func(t *testing.T) {
+				m, err := NewFromConfig(t.Context(), "template", map[string]any{
+					"template": "solaredge-nexis", "usage": "battery", "modbus": "tcpip", "host": host, "port": port,
+					"id": solarEdgeFirstSoETestUnitID + i,
+				})
+				require.NoError(t, err)
+				value, err := requireSolarEdgeCap[api.Battery](t, m).Soc()
+				if tc.wantErr {
+					assert.ErrorContains(t, err, "Battery Link 1: state of energy outside 0–100%")
+					return
+				}
+				require.NoError(t, err)
+				assert.Equal(t, float64(tc.value), value)
+			})
+		}
 	})
 
 	t.Run("pv correction", func(t *testing.T) {

@@ -76,6 +76,11 @@ render: |
     if raw == 0xFF7FFFFF || math.IsNaN(value) || math.IsInf(value, 0){{ if .positive }} || value <= 0{{ end }} {
       panic("Battery Link {{ .link }}: invalid value at {{ printf "0x%04X" (add .base .offset) }}")
     }
+    {{- if .validateSoE }}
+    if value < 0 || value > 100 {
+      panic("Battery Link {{ .link }}: state of energy outside 0–100%")
+    }
+    {{- end }}
     value * {{ or .scale 1 }}
     {{- end }}
   {{- else }}
@@ -187,7 +192,7 @@ render: |
           - 103:DCW
       {{- end }}
       {{- range $i, $base := $bases }}
-      - {{ include "solaredge-battery-value" (dict "config" $ "base" $base "offset" 0x74 "encoding" "float32nans" "block" $telemetry "strict" $multi "link" (add1 $i) "scale" (ternary -1 1 (eq $.usage "battery"))) | indent 6 | trim }}
+      - {{ include "solaredge-battery-value" (dict "config" $ "base" $base "offset" 0x74 "encoding" "float32nans" "block" $telemetry "strict" true "link" (add1 $i) "scale" (ternary -1 1 (eq $.usage "battery"))) | indent 6 | trim }}
       {{- end }}
   {{- end }}
   {{- if eq .usage "pv" }}
@@ -208,7 +213,7 @@ render: |
       - name: soe{{ $link }}
         type: float
         config:
-          {{- include "solaredge-battery-value" (dict "config" $ "base" $base "offset" 0x84 "encoding" "float32nans" "block" $telemetry "strict" true "link" $link) | nindent 8 }}
+          {{- include "solaredge-battery-value" (dict "config" $ "base" $base "offset" 0x84 "encoding" "float32nans" "block" $telemetry "strict" true "link" $link "validateSoE" true) | nindent 8 }}
       - name: capacity{{ $link }}
         type: float
         config:
@@ -219,15 +224,12 @@ render: |
       capacity := 0.0
       {{- range $i, $base := $bases }}
       {{- $link := add1 $i }}
-      if soe{{ $link }} < 0 || soe{{ $link }} > 100 {
-        panic("Battery Link {{ $link }}: state of energy outside 0–100%")
-      }
       weightedSoE += soe{{ $link }} * capacity{{ $link }}
       capacity += capacity{{ $link }}
       {{- end }}
       weightedSoE / capacity
     {{- else }}
-    {{- include "solaredge-battery-value" (dict "config" . "base" (first $bases) "offset" 0x84 "encoding" "float32nans") | nindent 2 }}
+    {{- include "solaredge-battery-value" (dict "config" . "base" (first $bases) "offset" 0x84 "encoding" "float32nans" "strict" true "link" 1 "validateSoE" true) | nindent 2 }}
     {{- end }}
   {{- range $counter := list (dict "name" "energy" "offset" 0x76) (dict "name" "returnenergy" "offset" 0x7A) }}
   {{ $counter.name }}:
