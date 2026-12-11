@@ -116,21 +116,27 @@ func NewEEBusOHPCF(ctx context.Context, embed *embed, ski, ip string, reboost ti
 	}
 
 	if err := c.connector.Wait(ctx); err != nil {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
 		return nil, err
 	}
 
 	// the compressor entity arrives with the use case data, not with the connection
 	if err := c.connector.WaitUseCase(ctx); err != nil {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
 		return nil, err
 	}
 
 	// a device without OHPCF never announces a compressor and would error on
 	// every cycle instead of failing here (#33461)
 	if _, ok := c.connectedCompressor(); !ok {
-		inst.UnregisterDevice(ski, c)
-		return nil, fmt.Errorf("missing use case: %s", model.UseCaseNameTypeOptimizationOfSelfConsumptionByHeatPumpCompressorFlexibility)
+		// a remote that stays silent is not the same as one without OHPCF
+		err := errors.New("remote did not announce any use cases")
+		if inst.HasUseCases(ski) {
+			err = fmt.Errorf("missing use case: %s", model.UseCaseNameTypeOptimizationOfSelfConsumptionByHeatPumpCompressorFlexibility)
+		}
+
+		inst.ReleaseDevice(ski, c)
+		return nil, err
 	}
 
 	// unregister device when context is cancelled (e.g. UI config validation)
@@ -338,13 +344,15 @@ func (c *EEBusOHPCF) Enabled() (bool, error) {
 // Enable schedules/resumes the optional consumption when on, pauses/aborts it
 // when off; while on a reboost loop reschedules newly announced consumption.
 func (c *EEBusOHPCF) Enable(enable bool) error {
-	// record the intent only once accepted, otherwise Enabled() would report a
-	// state the compressor never reached and the loadpoint runs out of sync
+	// record the intent first so a state event during the command cannot undo it;
+	// restore on failure, otherwise Enabled() would report a state the compressor never reached
+	prev := c.lastEnabled()
+	c.setEnabled(enable)
+
 	if err := c.apply(enable); err != nil {
+		c.setEnabled(prev)
 		return err
 	}
-
-	c.setEnabled(enable)
 
 	if enable {
 		c.startReboost()

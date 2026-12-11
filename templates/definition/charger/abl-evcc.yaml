@@ -1,0 +1,48 @@
+template: abl-evcc
+products:
+  - brand: ABL
+    description:
+      generic: EVCC Controller
+  - brand: E.ON
+    description:
+      generic: Ladebox (EVSE101/201/203/205)
+capabilities: ["mA", "dim"]
+requirements:
+  evcc: ["sponsorship"]
+  description:
+    de: |
+      Nur für frühe ABL-Wallboxen mit EVCC-Steuermodul (ohne Modbus).
+
+      Anbindung über einen RS485-TCP/IP-Adapter (38400 8N1), je Wallbox ein eigener Adapter.
+
+      Der maximal einstellbare Ladestrom wird durch den am Modul hinterlegten
+      Default-Ladestrom begrenzt (Werkseinstellung 16 A).
+    en: |
+      For early ABL wallboxes with EVCC control module only (no Modbus).
+
+      Connected via an RS485-TCP/IP adapter (38400 8N1), one adapter per wallbox.
+
+      The maximum current is limited by the module's default charging current
+      (factory setting 16 A).
+protocols: [other]
+params:
+  - name: uri
+    description:
+      de: TCP-Endpunkt eines RS485-TCP/IP-Adapters
+      en: TCP endpoint of an RS485-TCP/IP adapter
+    required: true
+    example: localhost:4196
+  - name: address
+    description:
+      de: Busadresse (1..8)
+      en: Bus address (1..8)
+    type: int
+    default: 1
+  - name: timeout
+    default: 2s
+    advanced: true
+render: |
+  type: abl-evcc
+  uri: {{ .uri }}
+  address: {{ .address }}
+  timeout: {{ .timeout }}

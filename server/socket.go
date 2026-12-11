@@ -57,6 +57,9 @@ func (h *SocketHub) ServeWebsocket(w http.ResponseWriter, r *http.Request) {
 		acceptOptions.CompressionMode = websocket.CompressionContextTakeover
 	}
 
+	// the library check requires an exact Origin/Host match, which fails behind reverse proxies
+	acceptOptions.InsecureSkipVerify = trustedOrigin(r)
+
 	conn, err := websocket.Accept(w, r, acceptOptions)
 	if err != nil {
 		log.WARN.Println(err)

@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Capacity missing.",
       "charging": "charging",
+      "co2": "⌀ CO₂",
+      "configure": "Configure now",
       "discharging": "discharging",
       "energy": "Energy",
       "gridCharge": "grid charging",
@@ -41,7 +44,10 @@
       "holdCharge": "charge locked",
       "holdDischarge": "discharge locked",
       "ofTotal": "of {total}",
+      "perKWh": "per kWh",
       "power": "Power",
+      "price": "⌀ Price",
+      "pvShare": "Solar",
       "soc": "Charge"
     },
     "combined": "Combined",
@@ -525,6 +531,7 @@
         "heating": "Add heating device"
       },
       "addMeter": "Add meter",
+      "addTempSensor": "Add temperature sensor",
       "advancedConfig": "Advanced configuration",
       "cancel": "Cancel",
       "chargerError": {
@@ -621,6 +628,8 @@
       "solarTitle": "Solar surplus behaviour",
       "temperatureRangeHelp": "Display range for the temperature bar. Does not affect control.",
       "temperatureRangeTitle": "Temperature range",
+      "tempSensorHelp": "External sensor. Replaces the temperature reported by the device.",
+      "tempSensorLabel": "Dedicated temperature sensor",
       "thresholdDisableDelayHelp": "Stops when there is not enough surplus for {delay}.",
       "thresholdDisableDelayLabel": "Disable delay",
       "thresholdDisableHelpInvalid": "Please use a positive value.",
@@ -804,7 +813,7 @@
       "port": "Port",
       "protocol": "Modbus protocol",
       "protocolHintRtu": "Connection through a RS485 to Ethernet adapter without protocol translation.",
-      "protocolHintTcp": "Device has native LAN/Wifi support or is connected through a RS485 to Ethernet adapter with protocol translation.",
+      "protocolHintTcp": "Device has native LAN/WiFi support or is connected through a RS485 to Ethernet adapter with protocol translation.",
       "protocolValueRtu": "RTU",
       "protocolValueTcp": "TCP",
       "timeout": "Timeout",
@@ -991,6 +1000,8 @@
       "qrInstall": "Install the evcc app for {ios} or {android}.",
       "qrScan": "Scan the code with your phone's camera to connect. Click it, if you're already using your phone.",
       "removeClient": "Remove client",
+      "required": "This device requires Remote Access.",
+      "requiredEnable": "Enable Remote Access.",
       "title": "Remote Access",
       "url": "Public URL",
       "username": "Username"
@@ -1051,6 +1062,15 @@
       "siteTitle": {
         "description": "Displayed on main screen and browser tab.",
         "label": "Title"
+      },
+      "timezone": {
+        "description": "All times are shown and scheduled in this time zone, on every device.",
+        "invalid": "Unknown time zone.",
+        "label": "Time zone",
+        "notice": "Time zone not set",
+        "system": "System time zone ({timezone})",
+        "systemUnknown": "System time zone",
+        "warning": "Not set yet. Select the time zone of your site and save."
       },
       "title": "Site"
     },
@@ -1210,6 +1230,13 @@
       "description": "Configure data sharing to help improve evcc. Your privacy is important to us and participation is completely optional.",
       "title": "Telemetry"
     },
+    "tempsensor": {
+      "generic": "Generic integrations",
+      "specific": "Specific integrations",
+      "template": "Manufacturer",
+      "titleAdd": "Add Temperature Sensor",
+      "titleEdit": "Edit Temperature Sensor"
+    },
     "validation": {
       "failed": "failed",
       "label": "Status",
@@ -1233,9 +1260,9 @@
       "greenEnergy": "Solar",
       "greenEnergySub1": "charged with evcc",
       "greenEnergySub2": "since October 2022",
-      "greenShare": "Solar share",
-      "greenShareSub1": "power provided by",
-      "greenShareSub2": "solar and home battery",
+      "greenShare": "Self-sufficiency",
+      "greenShareSub1": "share of",
+      "greenShareSub2": "self-produced energy",
       "power": "Charging power",
       "powerSub1": "{activeClients} of {totalClients} participants",
       "powerSub2": "are charging.",
@@ -1415,14 +1442,11 @@
     "consumers": {
       "chart": {
         "bars": "Bars",
-        "pattern": "Pattern"
+        "pattern": "Pattern",
+        "treemap": "Treemap"
       },
       "cost": "Cost",
-      "others": "Others",
-      "view": {
-        "river": "River",
-        "treemap": "Treemap"
-      }
+      "others": "Others"
     },
     "direction": {
       "battery": {
@@ -1460,6 +1484,7 @@
       "batteryCharge": "Battery charge",
       "batteryDischarge": "Battery discharge",
       "charging": "Charging",
+      "directUse": "Direct use",
       "export": "Grid export",
       "grid": "Grid import",
       "heating": "Heating",
@@ -1509,7 +1534,6 @@
       "cost": "Cost",
       "energy": "Energy",
       "grid": "Grid",
-      "hint": "Solar and battery energy valued at grid export price.",
       "price": "Price/kWh",
       "pv": "Solar",
       "source": "Source",
@@ -1519,13 +1543,13 @@
     "stat": {
       "autarky": "Self-sufficiency",
       "co2Saved": "CO₂ saved",
-      "co2SavedTooltip": "Compared to drawing the consumed {energy} from the grid.",
+      "co2SavedTooltip": "Compared to {energy} at this period's average grid CO₂ intensity.",
       "configure": "Configure now",
       "fromGrid": "{value} from grid",
       "noCo2": "No CO₂ data.",
       "noPrice": "No price data.",
       "savings": "Savings",
-      "savingsTooltip": "Compared to buying the consumed {energy} from the grid.",
+      "savingsTooltip": "Compared to {energy} at this period's average grid price.",
       "versus": "{value} vs. {reference}"
     },
     "summary": "Summary",
@@ -1646,7 +1670,8 @@
         "continuousCo2Description": "Selects the cleanest uninterrupted series of slots.",
         "continuousPriceDescription": "Selects the cheapest uninterrupted series of slots.",
         "disabledDescription": "Requires a dynamic tariff or CO₂ forecast.",
-        "label": "Optimization"
+        "label": "Optimization",
+        "optimizerDescription": "The {optimizer} always chooses the cheapest slots, which may interrupt charging. For continuous charging, limit automatic control to “Home battery”."
       },
       "planNumber": "Plan {number}",
       "precondition": {
@@ -1663,8 +1688,7 @@
       "repeatingPlans": "Repeating plans",
       "selectAll": "Select all",
       "strategy": {
-        "label": "Strategy",
-        "optimizerHint": "The {optimizer} does not take the optimization setting into account yet and always chooses the cheapest slots. Limit automatic control to “Home battery” if you need it."
+        "label": "Strategy"
       },
       "time": "Time",
       "title": "Plan",
@@ -1704,6 +1728,8 @@
     "heatingStatus": {
       "charging": "Heating…",
       "connected": "Standby.",
+      "feedinPriorityPausing": "Heating paused to maximize feed-in.",
+      "feedinPriorityReducing": "Heating reduced to minimum to maximize feed-in.",
       "minTemp": "Minimum heating to {temp}.",
       "suggestionStartTooltip": "Optimizer recommends heating now.",
       "suggestionStopTooltip": "Optimizer recommends pausing the heating.",
@@ -1903,6 +1929,7 @@
       "disconnected": "Disconnected.",
       "feedinPriorityNextStart": "High feed-in rates start in {duration}.",
       "feedinPriorityPausing": "Solar charging paused to maximize feed-in.",
+      "feedinPriorityReducing": "Charging reduced to minimum to maximize feed-in.",
       "finished": "Finished.",
       "minCharge": "Minimum charging to {soc}.",
       "optimizerControlledTooltip": "Automatic control. The optimizer starts and stops charging.",
@@ -2150,7 +2177,7 @@
       "show": "Show {title}"
     },
     "sponsorToken": {
-      "expires": "You sponsor token expires {inXDays}.",
+      "expires": "Your sponsor token expires {inXDays}.",
       "expiresUpdateUi": "{getNewToken} and update it here.",
       "expiresUpdateYaml": "{getNewToken} and update it in your evcc.yaml.",
       "getNewToken": "Grab a fresh one",
@@ -2200,8 +2227,13 @@
     "activeHoursLabel": "Active time",
     "batteryDescription": "Discharges the home battery to the grid while the feed-in rate is high.",
     "description": "Pauses charging during high prices to prioritize profitable grid feed-in.",
+    "descriptionAlwaysCharge": "Reduces charging to the minimum during high prices to prioritize profitable grid feed-in. Charging does not pause while “Always charge” is on.",
+    "descriptionAlwaysChargeHeating": "Reduces heating to the minimum during high prices to prioritize profitable grid feed-in. Heating does not pause while “Always heat” is on.",
+    "descriptionHeating": "Pauses heating during high prices to prioritize profitable grid feed-in.",
+    "pausedHoursLabel": "Paused",
     "priceLabel": "Feed-in rate",
     "priceLimit": "Feed-in limit",
+    "reducedHoursLabel": "Reduced",
     "resetWarning": "There is no dynamic feed-in tariff configured. However, there is still a limit of {limit}. Clean up your configuration?",
     "title": "Feed-in Priority"
   },

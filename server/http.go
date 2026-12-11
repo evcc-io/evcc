@@ -2,9 +2,12 @@ package server
 
 import (
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,6 +56,8 @@ type Customization struct {
 	Email     string
 	Phone     string
 	Theme     string
+	ExtPort   string
+	ExtTitle  string
 }
 
 // NewHTTPd creates HTTP server with configured routes for loadpoint
@@ -73,13 +78,27 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := cop.Check(r)
-		log.WARN.Printf("%s %s: %v (origin: %q, host: %q)", r.Method, r.URL.Path, err, r.Header.Get("Origin"), r.Host)
+		log.WARN.Printf("%s %s: %v (origin: %q, host: %q, forwarded host: %q)", r.Method, r.URL.Path, err, r.Header.Get("Origin"), r.Host, r.Header.Get("X-Forwarded-Host"))
 		http.Error(w, err.Error(), http.StatusForbidden)
 	}))
-	router.Use(cop.Handler)
+	router.Use(func(next http.Handler) http.Handler {
+		protected := cop.Handler(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// without fetch metadata (plain HTTP) fall back to the proxy-aware origin check
+			if r.Header.Get("Sec-Fetch-Site") == "" && trustedOrigin(r) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			protected.ServeHTTP(w, r)
+		})
+	})
 
 	// websocket
 	router.HandleFunc("/ws", socketHandler(hub))
+
+	for path, h := range service.PublicRoutes() {
+		router.Methods(http.MethodGet).Path(path).Handler(h)
+	}
 
 	// static - individual handlers per root and folders
 	static := router.PathPrefix("/").Subrouter()
@@ -159,6 +178,24 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 		}
 	}
 
+	if custom.ExtTitle != "" && custom.ExtPort == "" {
+		log.FATAL.Fatal("custom ext title requires custom ext port")
+	}
+
+	if custom.ExtPort != "" {
+		port, err := strconv.Atoi(custom.ExtPort)
+		if err != nil || port < 1 || port > 65535 {
+			log.FATAL.Fatalf("invalid custom ext port %q", custom.ExtPort)
+		}
+
+		target := &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(port))}
+		log.WARN.Printf("❗ proxying %s/ to %s, the service receives the logged-in user's session", extPrefix, target)
+
+		// on the main router, the static middlewares would break streaming and websockets
+		router.PathPrefix(extPrefix + "/").Handler(extHandler(target, log))
+		router.Handle(extPrefix, extRedirectHandler())
+	}
+
 	static.HandleFunc("/globals.js", globalsJsHandler(custom))
 	static.HandleFunc("/", indexHandler(custom))
 	static.HandleFunc("/meta/site.webmanifest", manifestHandler(custom))
@@ -181,6 +218,37 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 	srv.SetKeepAlivesEnabled(true)
 
 	return srv
+}
+
+var defaultPort = map[string]string{"http": "80", "https": "443"}
+
+// trustedOrigin matches the Origin against Host or X-Forwarded-Host. The port is ignored
+// if the header has none, as behind port-stripping proxies.
+// Web pages cannot set X-Forwarded-Host, and requests without Origin are not from browsers.
+func trustedOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+
+	u, err := url.Parse(origin)
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+
+	forwarded, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
+	for _, host := range []string{r.Host, strings.TrimSpace(forwarded)} {
+		h := &url.URL{Host: host}
+		if !strings.EqualFold(u.Hostname(), h.Hostname()) {
+			continue
+		}
+		// Origin omits the default port, proxies may not (nginx $host:$server_port)
+		if port := h.Port(); port == "" || port == u.Port() || u.Port() == "" && port == defaultPort[u.Scheme] {
+			return true
+		}
+	}
+
+	return false
 }
 
 // Router returns the main router
@@ -438,6 +506,7 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 			"site":                 {"GET", "/site", siteHandler(site)},
 			"updatesite":           {"PUT", "/site", updateSiteHandler(site)},
 			"updatecountry":        {"PUT", "/country", updateCountryHandler(site)},
+			"updatetimezone":       {"PUT", "/timezone", updateTimezoneHandler(pub)},
 			"updategridconnection": {"PUT", "/gridconnection", updateGridConnectionHandler(site)},
 		} {
 			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)

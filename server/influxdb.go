@@ -87,8 +87,13 @@ func (m *Influx) writeComplexPoint(writer pointWriter, key string, val any, tags
 					continue
 				}
 
+				tag := influxTagValue(f)
+				if tag == "-" {
+					continue
+				}
+
 				key := key + strings.ToUpper(f.Name[:1]) + f.Name[1:]
-				if tag := influxTagValue(f); tag != "" {
+				if tag != "" {
 					key = tag
 				}
 

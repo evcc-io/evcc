@@ -64,6 +64,9 @@ func localHour(t time.Time) [2]int {
 	return [2]int{t.YearDay(), t.Hour()}
 }
 
+// ErrInvalidAggregate is returned for an unknown aggregate
+var ErrInvalidAggregate = errors.New("invalid aggregate value")
+
 // aggregateStarts aligns a slot to the start of its bucket, so all entities
 // share the same bucket start. Buckets follow the local wall clock.
 var aggregateStarts = map[string]func(time.Time) time.Time{
@@ -160,7 +163,7 @@ func QueryEnergy(from, to time.Time, aggregate string, grouped bool, filter ...E
 	addDuration := aggregateDurations[aggregate]
 	bucketStart, ok := aggregateStarts[aggregate]
 	if !ok {
-		return nil, errors.New("invalid aggregate value")
+		return nil, ErrInvalidAggregate
 	}
 
 	var ents []entity

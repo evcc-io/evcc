@@ -118,6 +118,20 @@ func NewValue[T any](cache time.Duration) *Value[T] {
 	}
 }
 
+// WithClock sets the clock for testing
+func (v *Value[T]) WithClock(clock clock.Clock) *Value[T] {
+	v.clock = clock
+	return v
+}
+
+// Age returns the time since the value was last set
+func (v *Value[T]) Age() time.Duration {
+	v.mux.RLock()
+	defer v.mux.RUnlock()
+
+	return v.clock.Since(v.updated)
+}
+
 func (v *Value[T]) Get() (T, error) {
 	v.mux.RLock()
 	defer v.mux.RUnlock()

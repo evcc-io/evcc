@@ -98,10 +98,11 @@ type Loadpoint struct {
 	vmu          sync.RWMutex // guard vehicle
 
 	// exposed public configuration
-	CircuitRef string `mapstructure:"circuit"` // Circuit reference
-	ChargerRef string `mapstructure:"charger"` // Charger reference
-	VehicleRef string `mapstructure:"vehicle"` // Vehicle reference
-	MeterRef   string `mapstructure:"meter"`   // Charge meter reference
+	CircuitRef    string `mapstructure:"circuit"`    // Circuit reference
+	ChargerRef    string `mapstructure:"charger"`    // Charger reference
+	VehicleRef    string `mapstructure:"vehicle"`    // Vehicle reference
+	MeterRef      string `mapstructure:"meter"`      // Charge meter reference
+	TempSensorRef string `mapstructure:"tempSensor"` // Temp sensor reference (heating devices)
 
 	Soc             loadpoint.SocConfig
 	Enable, Disable loadpoint.ThresholdConfig
@@ -155,6 +156,7 @@ type Loadpoint struct {
 
 	circuit        api.Circuit        // Circuit
 	chargeMeter    *chargeMeter       // Charger usage meter
+	tempSensor     api.Battery        // Temp sensor overriding charger temperature (heating devices)
 	chargeEnergy   *metrics.Collector // Charger usage collector
 	vehicle        api.Vehicle        // Currently active vehicle
 	defaultVehicle api.Vehicle        // Default vehicle (disables detection)
@@ -263,6 +265,17 @@ func NewLoadpointFromConfig(log *util.Logger, settings settings.Settings, collec
 		lp.chargeMeter = newChargeMeter(mt)
 	}
 
+	if lp.TempSensorRef != "" {
+		dev, err := config.TempSensors().ByName(lp.TempSensorRef)
+		if err != nil {
+			return lp, fmt.Errorf("temp sensor: %w", err)
+		}
+		lp.tempSensor = dev.Instance()
+		if lp.tempSensor == nil {
+			return lp, errors.New("missing temp sensor instance")
+		}
+	}
+
 	// default vehicle
 	if lp.VehicleRef != "" {
 		dev, err := config.Vehicles().ByName(lp.VehicleRef)
@@ -308,6 +321,11 @@ func NewLoadpointFromConfig(log *util.Logger, settings settings.Settings, collec
 		// drop stale readings when the meter no longer reports totals
 		energy, returnEnergy := api.HasCap[api.MeterEnergy](lp.chargeMeter), api.HasCap[api.MeterReturnEnergy](lp.chargeMeter)
 		if err := collector.SetCapabilities(energy, returnEnergy); err != nil {
+			return lp, err
+		}
+
+		// classify heating devices before the first temperature arrives
+		if err := collector.SetIsTemp(lp.chargerHasFeature(api.Heating)); err != nil {
 			return lp, err
 		}
 	}
@@ -2314,19 +2332,22 @@ func (lp *Loadpoint) publishChargeProgress() {
 		// workaround for Go-E resetting during disconnect, see
 		// https://github.com/evcc-io/evcc/issues/5092
 		switch session := f - lp.chargedAtStartup; {
+		case !lp.connected():
+			// chargers like go-e keep the last session's energy while disconnected
+
 		case session > maxSessionEnergy:
 			// guard against meters reporting register garbage, see
 			// https://github.com/evcc-io/evcc/issues/32159
 			lp.log.WARN.Printf("ignoring implausible session energy: %.3fkWh", session)
 
 		case session > 0:
-			added, addedGreen := lp.energyMetrics.Update(session)
+			added, addedSolar := lp.energyMetrics.Update(session)
 			if added > 0 {
 				lp.log.DEBUG.Printf("session energy: %.3fkWh", f)
 			}
 
 			if telemetry.Enabled() && added > 0 {
-				telemetry.UpdateEnergy(added, addedGreen)
+				telemetry.UpdateEnergy(added, addedSolar)
 			}
 		}
 	} else if !errors.Is(err, api.ErrNotAvailable) {
@@ -2379,7 +2400,7 @@ func (lp *Loadpoint) publishSocAndRange() {
 	// consistent snapshot, the API may swap vehicle and estimator concurrently
 	v, socEstimator := lp.getVehicleAndSocEstimator()
 
-	socAndLimit := func(typ string, dev any) (*float64, *int64, error) {
+	socAndLimit := func(typ string, dev, limiter any) (*float64, *int64, error) {
 		var socR *float64
 		var limitR *int64
 		var socErr error
@@ -2391,7 +2412,7 @@ func (lp *Loadpoint) publishSocAndRange() {
 				// don't publish here in case it needs be updated by the estimator
 				lp.log.DEBUG.Printf("%s soc: %.0f%%", typ, soc)
 
-				if socLimiter, ok := api.Cap[api.SocLimiter](dev); ok {
+				if socLimiter, ok := api.Cap[api.SocLimiter](limiter); ok {
 					if limit, err := socLimiter.GetLimitSoc(); err == nil {
 						limitR = &limit
 
@@ -2414,10 +2435,16 @@ func (lp *Loadpoint) publishSocAndRange() {
 		return socR, limitR, socErr
 	}
 
-	socR, limitR, _ := socAndLimit("charger", lp.charger)
+	// temp sensor overrides charger temperature, charger keeps limit temperature
+	typ, dev := "charger", any(lp.charger)
+	if lp.tempSensor != nil {
+		typ, dev = "tempsensor", lp.tempSensor
+	}
+
+	socR, limitR, _ := socAndLimit(typ, dev, lp.charger)
 	if socR == nil && (lp.vehicleSocPollAllowed() || lp.chargerHasFeature(api.IntegratedDevice)) {
 		var socErr error
-		socR, limitR, socErr = socAndLimit("vehicle", v)
+		socR, limitR, socErr = socAndLimit("vehicle", v, v)
 
 		// keep polling async vehicle APIs that return ErrMustRetry until a SoC
 		// arrives, instead of waiting for the next interval
@@ -2552,7 +2579,7 @@ func (lp *Loadpoint) phaseSwitchCompleted() bool {
 }
 
 // Update is the main control function. It reevaluates meters and charger state
-func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, greenShare float64, effPrice, effCo2 *float64, dim *dimState) {
+func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effPrice, effCo2 *float64, dim *dimState) {
 	// hold battery boost when SOC drops below the limit: stop draining the battery, but
 	// keep the vehicle prioritised over recharging it (via sitePower priorityAdjustment)
 	// until the vehicle disconnects or the limit is relaxed (see SetBatteryBoostLimit).
@@ -2583,7 +2610,7 @@ func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin
 	lp.updateChargeVoltages()
 	lp.phasesFromChargeCurrents()
 
-	lp.energyMetrics.SetEnvironment(greenShare, effPrice, effCo2)
+	lp.energyMetrics.SetEnvironment(autarky, effPrice, effCo2)
 
 	// update ChargeRater here to make sure initial meter update is caught
 	lp.bus.Publish(evChargeCurrent, lp.offeredCurrent)
@@ -2682,8 +2709,13 @@ NO_DIM:
 	// the optimizer schedules the plan itself, the planner only backstops it.
 	// A stalled optimizer has no suggestion and releases the planner again.
 	suggestion := lp.activeSuggestion()
+	lateChargingHold := lp.lateChargingHold()
+	var planGap bool
 	if suggestion != nil {
-		plannerActive = lp.planDeadlineCritical() || lp.optimizerPlanGap()
+		gap := !lateChargingHold && lp.optimizerPlanGap()
+		// in smart mode the optimizer sets the power, a gap is bridged at the plan's instead of full power
+		planGap = gap && mode == api.ModeSmart
+		plannerActive = lp.planDeadlineCritical() || gap && !planGap
 	}
 
 	// a plan goal above the session limits is the optimizer's to reach, like the planner's slot is below
@@ -2727,6 +2759,11 @@ NO_DIM:
 		err = lp.fastCharging()
 		lp.elapsePVTimer() // let PV mode disable immediately afterwards
 
+	// continuing at the next slot's power avoids switching phases for the gap only
+	case planGap:
+		err = lp.optimizerSetpoint(lp.optimizerPlanPower())
+		lp.elapsePVTimer() // let PV mode disable immediately afterwards
+
 	case lp.LimitEnergyReached() && !optimizerPlan:
 		lp.log.DEBUG.Printf("limitEnergy reached: %.0fkWh > %0.1fkWh", lp.GetChargedEnergy()/1e3, lp.limitEnergy)
 		err = lp.disableUnlessClimater()
@@ -2740,6 +2777,13 @@ NO_DIM:
 		err = lp.fastCharging()
 
 	case mode == api.ModeSmart:
+		// surplus and cheap slots must not use up what late charging is to charge right before the plan time
+		if lateChargingHold {
+			lp.log.DEBUG.Println("late charging: holding back until the plan requires it")
+			err = lp.disableUnlessClimater()
+			break
+		}
+
 		// optimizer decides start/stop and level, replacing the price limits
 		if suggestion != nil {
 			if handled, e := lp.optimizerCharging(suggestion); handled {

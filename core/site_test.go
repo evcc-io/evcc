@@ -70,14 +70,14 @@ func TestSitePowerPriorityAdjustment(t *testing.T) {
 	}
 }
 
-func TestGreenShare(t *testing.T) {
+func TestCoveredShare(t *testing.T) {
 	tc := []struct {
-		title                                                 string
-		grid, pv, battery, home, lp                           float64
-		greenShareTotal, greenShareHome, greenShareLoadpoints float64
+		title                                        string
+		grid, pv, battery, home, lp                  float64
+		coveredTotal, coveredHome, coveredLoadpoints float64
 	}{
 		{
-			"half grid, half pv, green home",
+			"half grid, half pv, covered home",
 			1000, 1000, 0, 1000, 1000,
 			0.5, 1, 0,
 		},
@@ -102,7 +102,7 @@ func TestGreenShare(t *testing.T) {
 			0, 0, 0,
 		},
 		{
-			"half grid, half battery, green home",
+			"half grid, half battery, covered home",
 			1000, 0, 1000, 1000, 1000,
 			0.5, 1, 0,
 		},
@@ -172,17 +172,21 @@ func TestGreenShare(t *testing.T) {
 		}
 
 		totalPower := tc.grid + tc.pv + max(0, tc.battery)
-		greenShareTotal := s.greenShare(0, totalPower)
-		if greenShareTotal != tc.greenShareTotal {
-			t.Errorf("greenShareTotal wanted %.3f, got %.3f", tc.greenShareTotal, greenShareTotal)
+		covered := func(from, to float64) float64 {
+			pv, battery := s.sourceShares(from, to)
+			return pv + battery
 		}
-		greenShareHome := s.greenShare(0, tc.home)
-		if greenShareHome != tc.greenShareHome {
-			t.Errorf("greenShareHome wanted %.3f, got %.3f", tc.greenShareHome, greenShareHome)
+		coveredTotal := covered(0, totalPower)
+		if coveredTotal != tc.coveredTotal {
+			t.Errorf("coveredTotal wanted %.3f, got %.3f", tc.coveredTotal, coveredTotal)
 		}
-		greenShareLoadpoints := s.greenShare(tc.home+max(0, -tc.battery), totalPower)
-		if greenShareLoadpoints != tc.greenShareLoadpoints {
-			t.Errorf("greenShareLoadpoints wanted %.3f, got %.3f", tc.greenShareLoadpoints, greenShareLoadpoints)
+		coveredHome := covered(0, tc.home)
+		if coveredHome != tc.coveredHome {
+			t.Errorf("coveredHome wanted %.3f, got %.3f", tc.coveredHome, coveredHome)
+		}
+		coveredLoadpoints := covered(tc.home+max(0, -tc.battery), totalPower)
+		if coveredLoadpoints != tc.coveredLoadpoints {
+			t.Errorf("coveredLoadpoints wanted %.3f, got %.3f", tc.coveredLoadpoints, coveredLoadpoints)
 		}
 	}
 }

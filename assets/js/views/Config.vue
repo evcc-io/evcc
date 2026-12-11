@@ -39,6 +39,8 @@
 						class="box-pull-out"
 						:experimental="experimental"
 						:sponsor-error="hasClassError('sponsorship')"
+						:timezone="timezone"
+						:timezone-configured="timezoneConfigured"
 						@site-changed="siteChanged"
 					/>
 				</ConfigSection>
@@ -529,6 +531,7 @@
 					:chargers="chargers"
 					:chargerValues="deviceValues['charger']"
 					:meters="meters"
+					:tempSensors="tempSensors"
 					:circuits="circuits"
 					:hasDeviceError="hasDeviceError"
 					:voltage="voltage"
@@ -540,16 +543,24 @@
 				/>
 				<VehicleModal
 					:is-sponsor="isSponsor"
+					:remote-enabled="remoteEnabled"
 					@vehicle-changed="vehicleChanged"
 					@disable="({ id, disable }) => handleDisable('vehicle', id, disable)"
 				/>
 				<MeterModal
 					:is-sponsor="isSponsor"
+					:remote-enabled="remoteEnabled"
 					@changed="meterChanged"
 					@disable="({ id, disable }) => handleDisable('meter', id, disable)"
 				/>
+				<TempSensorModal
+					:is-sponsor="isSponsor"
+					@changed="tempSensorChanged"
+					@disable="({ id, disable }) => handleDisable('tempsensor', id, disable)"
+				/>
 				<ChargerModal
 					:is-sponsor="isSponsor"
+					:remote-enabled="remoteEnabled"
 					:ocpp="ocpp"
 					:has-device-error="hasDeviceError"
 					@changed="chargerChanged"
@@ -558,6 +569,7 @@
 					name="subcharger"
 					hide-disable
 					:is-sponsor="isSponsor"
+					:remote-enabled="remoteEnabled"
 					:ocpp="ocpp"
 					:has-device-error="hasDeviceError"
 					@changed="chargerChanged"
@@ -699,6 +711,7 @@ import MqttModal from "../components/Config/MqttModal.vue";
 import RemoteAccessIcon from "../components/MaterialIcon/RemoteAccess.vue";
 import RemoteModal from "../components/Config/Remote/RemoteModal.vue";
 import { isRemoteClientActive } from "@/utils/remote";
+import { timeZoneMissing } from "@/utils/time";
 import NetworkModal from "../components/Config/NetworkModal.vue";
 import NotificationIcon from "../components/MaterialIcon/Notification.vue";
 import OptimizerIcon from "../components/MaterialIcon/Optimizer.vue";
@@ -716,6 +729,7 @@ import TelemetryModal from "../components/Config/TelemetryModal.vue";
 import ExperimentalModal from "../components/Config/ExperimentalModal.vue";
 import Header from "../components/Top/Header.vue";
 import VehicleIcon from "../components/VehicleIcon";
+import TempSensorModal from "../components/Config/TempSensorModal.vue";
 import VehicleModal from "../components/Config/VehicleModal.vue";
 import { defineComponent, markRaw, type PropType } from "vue";
 import type {
@@ -723,6 +737,7 @@ import type {
 	ConfigVehicle,
 	ConfigCircuit,
 	ConfigCurtailer,
+	ConfigTempSensor,
 	ConfigMessenger,
 	ConfigHems,
 	ConfigLoadpoint,
@@ -833,6 +848,7 @@ export default defineComponent({
 		ExperimentalModal,
 		TopHeader: Header,
 		VehicleIcon,
+		TempSensorModal,
 		VehicleModal,
 		SetupChecklist,
 		OnboardingModal,
@@ -853,6 +869,7 @@ export default defineComponent({
 			curtailers: [] as ConfigCurtailer[],
 			vehicles: [] as ConfigVehicle[],
 			meters: [] as ConfigMeter[],
+			tempSensors: [] as ConfigTempSensor[],
 			loadpoints: [] as ConfigLoadpoint[],
 			circuitAssignments: {} as Record<number, string | null>,
 			circuitAssignmentPending: false,
@@ -892,6 +909,7 @@ export default defineComponent({
 				messenger: {},
 				tariff: {},
 				curtailer: {},
+				tempsensor: {},
 			} as DeviceValuesMap,
 			isComponentMounted: true,
 			isPageVisible: true,
@@ -966,7 +984,7 @@ export default defineComponent({
 					icon: "shopicon-regular-settings",
 					subline: this.siteTitle || undefined,
 					error: this.hasClassError("sponsorship"),
-					warning: !!this.sponsor?.status?.expiresSoon,
+					warning: this.sponsorExpires || this.timezoneMissing,
 				},
 				{
 					slug: "loadpoints",
@@ -1097,6 +1115,15 @@ export default defineComponent({
 		},
 		voltage() {
 			return store.state?.voltage;
+		},
+		timezone() {
+			return store.state?.timezone;
+		},
+		timezoneConfigured() {
+			return store.state?.timezoneConfigured;
+		},
+		timezoneMissing() {
+			return timeZoneMissing(this.timezoneConfigured, this.timezone);
 		},
 		gridConnection() {
 			return store.state?.gridConnection;
@@ -1316,8 +1343,14 @@ export default defineComponent({
 		sponsor() {
 			return store.state?.sponsor;
 		},
+		remoteEnabled(): boolean {
+			return Boolean(this.remote?.config?.enabled);
+		},
 		isSponsor(): boolean {
 			return !!this.sponsor?.status?.name;
+		},
+		sponsorExpires(): boolean {
+			return !!this.sponsor?.status?.expiresSoon;
 		},
 		ocpp() {
 			return store.state?.ocpp;
@@ -1512,6 +1545,7 @@ export default defineComponent({
 				meter: () => this.meterChanged({ action: "updated" }),
 				tariff: () => this.tariffChanged({ action: "updated" }),
 				vehicle: () => this.vehicleChanged(),
+				tempsensor: () => this.tempSensorChanged(),
 				loadpoint: () => this.loadpointChanged(),
 				messenger: () => this.messengerChanged(),
 			};
@@ -1539,6 +1573,7 @@ export default defineComponent({
 		async loadAll() {
 			await this.loadVehicles();
 			await this.loadMeters();
+			await this.loadTempSensors();
 			await this.loadSite();
 			await this.loadChargers();
 			await this.loadCircuits();
@@ -1577,6 +1612,9 @@ export default defineComponent({
 		},
 		async loadMeters() {
 			this.meters = (await this.loadConfig("devices/meter")) || [];
+		},
+		async loadTempSensors() {
+			this.tempSensors = (await this.loadConfig("devices/tempsensor")) || [];
 		},
 		async loadHems() {
 			this.hemsDevices = (await this.loadConfig("devices/hems")) || [];
@@ -1696,6 +1734,12 @@ export default defineComponent({
 		async loadpointDismissed() {
 			await this.loadChargers();
 			await this.loadMeters();
+			await this.loadTempSensors();
+			this.updateValues();
+		},
+		async tempSensorChanged() {
+			await this.loadTempSensors();
+			await this.loadDirty();
 			this.updateValues();
 		},
 		vehicleChanged() {
@@ -1812,6 +1856,7 @@ export default defineComponent({
 					charger: this.chargers,
 					tariff: this.tariffs,
 					curtailer: this.curtailers,
+					tempsensor: this.tempSensors,
 				} as Record<DeviceType, any[]>;
 				for (const type in devices) {
 					for (const device of devices[type as DeviceType]) {
@@ -1839,10 +1884,11 @@ export default defineComponent({
 				: undefined;
 		},
 		loadpointTags(loadpoint: ConfigLoadpoint) {
-			const { charger, meter } = loadpoint;
+			const { charger, meter, tempSensor } = loadpoint;
 			const chargerTags = charger ? this.deviceTags("charger", charger) : {};
 			const meterTags = meter ? this.deviceTags("meter", meter) : {};
-			return { ...chargerTags, ...meterTags };
+			const tempSensorTags = tempSensor ? this.deviceTags("tempsensor", tempSensor) : {};
+			return { ...chargerTags, ...meterTags, ...tempSensorTags };
 		},
 		openModal,
 		loadpointError(loadpoint: ConfigLoadpoint): boolean {
@@ -1850,6 +1896,7 @@ export default defineComponent({
 				this.hasDeviceError("loadpoint", loadpoint.name) ||
 				this.hasDeviceError("charger", loadpoint.charger) ||
 				this.hasDeviceError("meter", loadpoint.meter) ||
+				this.hasDeviceError("tempsensor", loadpoint.tempSensor) ||
 				this.loadpointCircuitInvalid(loadpoint)
 			);
 		},
