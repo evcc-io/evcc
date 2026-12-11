@@ -36,12 +36,11 @@ jobs:
       pull-requests: write # open the draft PR
       discussions: read # read referenced discussions
       actions: read
+      id-token: write # exchange the GitHub OIDC token for Claude API access
     uses: ./.github/workflows/claude-issue-agent-run.yml
     with:
       issue_number: ${{ github.event.issue.number }}
       mode: triage
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
   # The triage agent asks for missing information and applies `waiting for
   # feedback`. Nothing re-runs it once the reporter answers, so the report sits
@@ -91,13 +90,12 @@ jobs:
       pull-requests: write # the reusable job requests it, a caller may not grant less
       discussions: read # read referenced discussions
       actions: read
+      id-token: write # exchange the GitHub OIDC token for Claude API access
     uses: ./.github/workflows/claude-issue-agent-run.yml
     with:
       issue_number: ${{ github.event.issue.number }}
       # no comment_id: there is no invoking command to read or resolve
       mode: analyze
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
   # The triage agent closes duplicates and incomplete reports and tells the
   # reporter that a reply (or, for incomplete reports, an edit) reopens the
@@ -182,12 +180,11 @@ jobs:
       pull-requests: write
       discussions: read
       actions: read
+      id-token: write # exchange the GitHub OIDC token for Claude API access
     uses: ./.github/workflows/claude-issue-agent-run.yml
     with:
       issue_number: ${{ github.event.issue.number }}
       mode: triage
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
   pr-label:
     name: PR labeling
@@ -203,6 +200,7 @@ jobs:
       contents: read # read base repo for area classification
       pull-requests: write # add labels
       actions: read
+      id-token: write # exchange the GitHub OIDC token for Claude API access
     steps:
       # base repo checkout only — never the untrusted PR head; the agent reads PR
       # metadata via gh and treats it as data, not instructions, and runs no PR code.
@@ -220,7 +218,10 @@ jobs:
         uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         with:
           path_to_bun_executable: ${{ steps.bun.outputs.path }}
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_federation_rule_id: fdrl_01W4rwbyC5VQHdGHwZ6wJstG
+          anthropic_organization_id: ea7518d0-7f09-40b7-b238-dd2e1eba7c67
+          anthropic_service_account_id: svac_01JRbBkj26nUJWBNCKmRv1iT
+          anthropic_workspace_id: wrkspc_011pM7svNP2jdEo28vMeAozi
           github_token: ${{ secrets.GITHUB_TOKEN }}
           show_full_output: true
           # PRs may come from forks without write access; the token is scoped to
