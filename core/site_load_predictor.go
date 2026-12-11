@@ -11,7 +11,6 @@ import (
 	"github.com/evcc-io/evcc/core/metrics"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/jinzhu/now"
-	"github.com/samber/lo"
 )
 
 const (
@@ -23,6 +22,14 @@ const (
 	homeProfileMinDays = 7
 	// homeExclusionSettle delays caching after midnight until the last slot of the previous day is persisted
 	homeExclusionSettle = 2 * tariff.SlotDuration
+
+	// homeLevelWindow is the measured period the home load level is derived from
+	homeLevelWindow = 24 * time.Hour
+	// homeLevelFadeSlots is the number of slots after which the forecast is back at the profile
+	homeLevelFadeSlots = 96
+	// homeLevelMin and homeLevelMax bound the home load level
+	homeLevelMin = 0.3
+	homeLevelMax = 1.5
 )
 
 // homeExclusion holds the days excluded from the home profile, computed once per day
@@ -31,9 +38,8 @@ type homeExclusion struct {
 	exclude []string  // excluded local days (YYYY-MM-DD)
 }
 
-// homeProfile returns the predicted home base load in Wh for minLen 15min slots
-// starting now.
-func (site *Site) homeProfile(minLen int) ([]float64, error) {
+// homeProfile returns the home base load profile of the local day in kWh per 15min slot
+func (site *Site) homeProfile() (*[96]float64, error) {
 	col := site.collectors[metrics.Home]
 
 	// vacation days would otherwise bias the forecast low for weeks
@@ -50,12 +56,45 @@ func (site *Site) homeProfile(minLen int) ([]float64, error) {
 		site.log.DEBUG.Printf("home profile: %v, using all days", err)
 		base, err = col.EnergyProfile(from)
 	}
+	return base, err
+}
+
+// homeLevel returns the ratio of the measured home energy to the profile over the last homeLevelWindow
+func (site *Site) homeLevel(profile *[96]float64, ts time.Time) float64 {
+	slots, err := site.collectors[metrics.Home].SlotEnergies(ts.Add(-homeLevelWindow))
 	if err != nil {
-		return nil, err
+		site.log.WARN.Printf("home level: %v", err)
+		return 1
+	}
+	return levelFactor(profile, slots)
+}
+
+// levelFactor returns the clamped ratio of the slots' energy to the profile, 1 when less
+// than half of homeLevelWindow is covered
+func levelFactor(profile *[96]float64, slots []metrics.SlotEnergy) float64 {
+	if len(slots) < int(homeLevelWindow/tariff.SlotDuration)/2 {
+		return 1
 	}
 
-	// convert to Wh
-	return lo.Map(tileAndTrim(base[:], minLen), func(v float64, _ int) float64 { return v * 1e3 }), nil
+	var measured, expected float64
+	for _, s := range slots {
+		t := s.Start.Local()
+		measured += s.Energy
+		expected += profile[(t.Hour()*60+t.Minute())/15]
+	}
+
+	if expected <= 0 {
+		return 1
+	}
+
+	return min(max(measured/expected, homeLevelMin), homeLevelMax)
+}
+
+// applyHomeLevel scales the slots by k, fading linearly back to the profile over homeLevelFadeSlots
+func applyHomeLevel(slots []float64, k float64) {
+	for i := range min(homeLevelFadeSlots, len(slots)) {
+		slots[i] *= 1 + (k-1)*float64(homeLevelFadeSlots-i)/homeLevelFadeSlots
+	}
 }
 
 // homeDayExclusion returns the excluded days for ts' day, cached once the previous day has settled

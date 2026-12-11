@@ -246,18 +246,20 @@ func TestHomeProfileExcludesVacation(t *testing.T) {
 	site, col := vacationSite(t, -1)
 	bod := now.BeginningOfDay()
 
-	res, err := site.homeProfile(96)
+	res, err := site.homeProfile()
 	require.NoError(t, err)
 
 	// profile only contains the 7 normal days of the 4 week window
-	firstSlot := int(time.Now().Truncate(tariff.SlotDuration).Sub(bod) / tariff.SlotDuration)
 	for i, v := range res {
-		expected := 100.0 // Wh
-		if (firstSlot+i)%96/4 == 18 {
-			expected = 500
+		expected := 0.1 // kWh
+		if i/4 == 18 {
+			expected = 0.5
 		}
 		require.InDelta(t, expected, v, 1e-6, "slot %d", i)
 	}
+
+	// the last day of vacation used 8.64 of the profile's 11.2 kWh
+	assert.InDelta(t, 0.771, site.homeLevel(res, bod), 0.01)
 
 	// right after midnight the previous day may still be incomplete, so nothing is cached
 	site.homeExclusion = nil
@@ -281,9 +283,57 @@ func TestHomeProfileFallsBackToAllDays(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, ex, 21)
 
-	res, err := site.homeProfile(96)
+	res, err := site.homeProfile()
 	require.NoError(t, err)
-	assert.Len(t, res, 96)
+	assert.NotNil(t, res)
+}
+
+func TestLevelFactor(t *testing.T) {
+	var profile [96]float64
+	for i := range profile {
+		profile[i] = 0.1
+	}
+
+	start := now.BeginningOfDay()
+	slots := func(n int, energy float64) []metrics.SlotEnergy {
+		res := make([]metrics.SlotEnergy, n)
+		for i := range res {
+			res[i] = metrics.SlotEnergy{Start: start.Add(time.Duration(i) * tariff.SlotDuration), Energy: energy}
+		}
+		return res
+	}
+
+	for _, tc := range []struct {
+		name     string
+		slots    []metrics.SlotEnergy
+		expected float64
+	}{
+		{"as profile", slots(96, 0.1), 1},
+		{"vacation", slots(96, 0.05), 0.5},
+		{"clamped low", slots(96, 0), homeLevelMin},
+		{"clamped high", slots(96, 1), homeLevelMax},
+		{"half covered", slots(48, 0.05), 0.5},
+		{"too few slots", slots(47, 0.05), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.InDelta(t, tc.expected, levelFactor(&profile, tc.slots), 1e-9)
+		})
+	}
+}
+
+func TestApplyHomeLevel(t *testing.T) {
+	slots := slices.Repeat([]float64{100}, homeLevelFadeSlots+2)
+	applyHomeLevel(slots, 0.5)
+
+	assert.InDelta(t, 50, slots[0], 1e-9)
+	assert.InDelta(t, 75, slots[homeLevelFadeSlots/2], 1e-9)
+	assert.InDelta(t, 100, slots[homeLevelFadeSlots], 1e-9)
+	assert.InDelta(t, 100, slots[homeLevelFadeSlots+1], 1e-9)
+
+	// shorter than the fade
+	short := []float64{100, 100}
+	applyHomeLevel(short, 1.5)
+	assert.InDelta(t, 150, short[0], 1e-9)
 }
 
 func TestSurplusOnly(t *testing.T) {
