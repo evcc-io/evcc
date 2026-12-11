@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/enbility/eebus-go/usecases/mocks"
+	"github.com/evcc-io/eebus-go/usecases/mocks"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
 	jww "github.com/spf13/jwalterweatherman"

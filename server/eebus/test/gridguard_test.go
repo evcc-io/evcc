@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/enbility/ship-go/cert"
 	"github.com/evcc-io/evcc/hems/eebus"
 	hems "github.com/evcc-io/evcc/hems/eebus"
 	server "github.com/evcc-io/evcc/server/eebus"
+	"github.com/evcc-io/ship-go/cert"
 	"github.com/stretchr/testify/require"
 )
 

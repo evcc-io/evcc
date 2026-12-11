@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	eebusapi "github.com/enbility/eebus-go/api"
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	"github.com/enbility/eebus-go/usecases/cs/lpc"
-	"github.com/enbility/eebus-go/usecases/cs/lpp"
-	spineapi "github.com/enbility/spine-go/api"
-	"github.com/enbility/spine-go/model"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	"github.com/evcc-io/eebus-go/usecases/cs/lpc"
+	"github.com/evcc-io/eebus-go/usecases/cs/lpp"
 	"github.com/evcc-io/evcc/server/eebus"
+	spineapi "github.com/evcc-io/spine-go/api"
+	"github.com/evcc-io/spine-go/model"
 )
 
 var _ eebus.Device = (*EEBus)(nil)

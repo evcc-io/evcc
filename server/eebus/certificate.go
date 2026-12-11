@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/enbility/ship-go/cert"
+	"github.com/evcc-io/ship-go/cert"
 )
 
 // CreateCertificate returns a newly created EEBUS compatible certificate

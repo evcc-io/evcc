@@ -6,14 +6,14 @@ import (
 	"sync"
 	"time"
 
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	gcpmgcp "github.com/enbility/eebus-go/usecases/gcp/mgcp"
-	"github.com/enbility/spine-go/model"
-	"github.com/enbility/spine-go/spine"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	gcpmgcp "github.com/evcc-io/eebus-go/usecases/gcp/mgcp"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/spine-go/model"
+	"github.com/evcc-io/spine-go/spine"
 )
 
 // gcpEntity is the local entity address of the grid connection point. It is separate from the

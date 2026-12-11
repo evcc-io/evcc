@@ -3,13 +3,13 @@ package eebus
 import (
 	"testing"
 
-	eebusapi "github.com/enbility/eebus-go/api"
-	eebusmocks "github.com/enbility/eebus-go/mocks"
-	"github.com/enbility/eebus-go/usecases/cem/ohpcf"
-	shipapi "github.com/enbility/ship-go/api"
-	spineapi "github.com/enbility/spine-go/api"
-	spinemocks "github.com/enbility/spine-go/mocks"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	eebusmocks "github.com/evcc-io/eebus-go/mocks"
+	"github.com/evcc-io/eebus-go/usecases/cem/ohpcf"
 	"github.com/evcc-io/evcc/util"
+	shipapi "github.com/evcc-io/ship-go/api"
+	spineapi "github.com/evcc-io/spine-go/api"
+	spinemocks "github.com/evcc-io/spine-go/mocks"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
