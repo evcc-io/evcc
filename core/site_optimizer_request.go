@@ -333,6 +333,7 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 
 	// vehicle
 	v := lp.GetVehicle()
+	bat.RDeparture = departureProfile(minLen, firstSlotDuration)
 
 	capacity := v.Capacity() // kWh
 	soc := lp.GetSoc()       // percent
@@ -882,6 +883,7 @@ func coarsenHorizon(req *optimizer.OptimizationInput, details *requestDetails, a
 		b.PDemand = sum(b.PDemand)
 		b.SGoal = last(b.SGoal)
 		b.SCap = last(b.SCap)
+		b.RDeparture = sum(b.RDeparture)
 	}
 	for i := range details.DemandDetails {
 		details.DemandDetails[i].Values = sum(details.DemandDetails[i].Values)
