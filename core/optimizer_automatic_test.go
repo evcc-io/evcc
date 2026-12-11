@@ -463,7 +463,7 @@ func TestBatteryModeAutomatic(t *testing.T) {
 }
 
 // TestBatteryModeAutomaticMultipleBatteries guards that a battery planned idle does not
-// lock another battery planned to supply the home (#36990)
+// lock another battery planned to supply the home
 func TestBatteryModeAutomaticMultipleBatteries(t *testing.T) {
 	enableAutomatic(t)
 
@@ -488,57 +488,78 @@ func TestBatteryModeAutomaticMultipleBatteries(t *testing.T) {
 		},
 	}
 
-	// first battery planned idle, second planned to supply the home: both stay free
-	site.setSuggestions(map[string]types.Suggestion{
-		batteryKey("venusD"):  {Action: api.BatteryHoldDischarge.String()},
-		batteryKey("venusE3"): {Action: api.BatteryNormal.String()},
-	})
+	suggest := func(d, e api.BatteryMode) {
+		site.setSuggestions(map[string]types.Suggestion{
+			batteryKey("venusD"):  {Action: d.String()},
+			batteryKey("venusE3"): {Action: e.String()},
+		})
+	}
 
+	// one battery planned idle, the other planned to supply the home: both stay free
+	suggest(api.BatteryHoldDischarge, api.BatteryNormal)
 	conD.EXPECT().SetBatteryMode(api.BatteryNormal)
 	conE.EXPECT().SetBatteryMode(api.BatteryNormal)
 	site.updateBatteryMode(false, false, api.Rate{})
 	assert.Equal(t, api.BatteryNormal, site.GetBatteryMode())
 
-	// both planned idle: both hold
-	site.setSuggestions(map[string]types.Suggestion{
-		batteryKey("venusD"):  {Action: api.BatteryHoldDischarge.String()},
-		batteryKey("venusE3"): {Action: api.BatteryHoldDischarge.String()},
-	})
+	// only one battery planned to grid charge: the other one is held instead of left normal
+	suggest(api.BatteryCharge, api.BatteryNormal)
+	conD.EXPECT().SetBatteryMode(api.BatteryCharge)
+	conE.EXPECT().SetBatteryMode(api.BatteryHoldDischarge)
+	site.updateBatteryMode(false, false, api.Rate{})
+	assert.Equal(t, api.BatteryCharge, site.GetBatteryMode())
 
+	// the other battery is planned to grid charge as well: it joins while charging is active
+	suggest(api.BatteryCharge, api.BatteryCharge)
+	conE.EXPECT().SetBatteryMode(api.BatteryCharge)
+	site.updateBatteryMode(false, false, api.Rate{})
+	assert.Equal(t, api.BatteryCharge, site.GetBatteryMode())
+
+	// both planned idle: both hold
+	suggest(api.BatteryHoldDischarge, api.BatteryHoldDischarge)
 	conD.EXPECT().SetBatteryMode(api.BatteryHoldDischarge)
 	conE.EXPECT().SetBatteryMode(api.BatteryHoldDischarge)
 	site.updateBatteryMode(false, false, api.Rate{})
 	assert.Equal(t, api.BatteryHoldDischarge, site.GetBatteryMode())
 
-	// only the first battery planned to grid charge: it charges, the other keeps holding
+	ctrl.Finish()
+}
+
+// TestBatteryModeAutomaticExternalCharge guards that an external charge request is not
+// narrowed to the batteries the optimizer planned to charge
+func TestBatteryModeAutomaticExternalCharge(t *testing.T) {
+	enableAutomatic(t)
+
+	ctrl := gomock.NewController(t)
+	conD := batteryControllerMock(ctrl)
+	conE := batteryControllerMock(ctrl)
+
+	batD := &struct {
+		api.Meter
+		api.BatteryController
+	}{BatteryController: conD}
+	batE := &struct {
+		api.Meter
+		api.BatteryController
+	}{BatteryController: conE}
+
+	site := &Site{
+		log:                 util.NewLogger("foo"),
+		batteryModeExternal: api.BatteryCharge,
+		batteryMeters: []config.Device[api.Meter]{
+			config.NewStaticDevice(config.Named{Name: "venusD"}, api.Meter(batD)),
+			config.NewStaticDevice(config.Named{Name: "venusE3"}, api.Meter(batE)),
+		},
+	}
+
 	site.setSuggestions(map[string]types.Suggestion{
 		batteryKey("venusD"):  {Action: api.BatteryCharge.String()},
 		batteryKey("venusE3"): {Action: api.BatteryHoldDischarge.String()},
 	})
 
 	conD.EXPECT().SetBatteryMode(api.BatteryCharge)
-	site.updateBatteryMode(false, false, api.Rate{})
-	assert.Equal(t, api.BatteryCharge, site.GetBatteryMode())
-
-	// the other battery planned to supply the home while the first one grid charges:
-	// it is held so it does not discharge into the charging battery
-	site.setSuggestions(map[string]types.Suggestion{
-		batteryKey("venusD"):  {Action: api.BatteryCharge.String()},
-		batteryKey("venusE3"): {Action: api.BatteryNormal.String()},
-	})
-
-	site.updateBatteryMode(false, false, api.Rate{})
-	assert.Equal(t, api.BatteryCharge, site.GetBatteryMode())
-
-	// the other battery is planned to grid charge as well: it joins while charging is active
-	site.setSuggestions(map[string]types.Suggestion{
-		batteryKey("venusD"):  {Action: api.BatteryCharge.String()},
-		batteryKey("venusE3"): {Action: api.BatteryCharge.String()},
-	})
-
 	conE.EXPECT().SetBatteryMode(api.BatteryCharge)
-	site.updateBatteryMode(false, false, api.Rate{})
-	assert.Equal(t, api.BatteryCharge, site.GetBatteryMode())
+	assert.NoError(t, site.applyBatteryMode(api.BatteryCharge))
 
 	ctrl.Finish()
 }
