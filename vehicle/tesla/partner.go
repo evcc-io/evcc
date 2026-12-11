@@ -79,8 +79,7 @@ func registerPartnerRegion(ctx context.Context, log *util.Logger, clientID, clie
 	}
 
 	if _, err := helper.DoBody(req); err != nil {
-		var se *request.StatusError
-		if errors.As(err, &se) {
+		if se, ok := errors.AsType[*request.StatusError](err); ok {
 			return fmt.Errorf("register partner: %w: %s", err, strings.TrimSpace(string(se.Body())))
 		}
 		return fmt.Errorf("register partner: %w", err)
