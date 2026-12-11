@@ -182,8 +182,7 @@ func (site *Site) unmodelledCharging(rate api.Rate) bool {
 	return false
 }
 
-// batterySuggestionMode reduces the optimizer's per-battery suggestions to the single
-// site battery mode, see combineBatteryModes.
+// batterySuggestionMode combines the optimizer's suggestions of all batteries into one mode.
 // TODO apply per battery once the site tracks more than a single battery mode
 func (site *Site) batterySuggestionMode() (api.BatteryMode, bool) {
 	var modes []api.BatteryMode
@@ -220,11 +219,13 @@ func (site *Site) batterySuggestionMode() (api.BatteryMode, bool) {
 	return mode, true
 }
 
-// batteryChargeSuggested reports whether the optimizer planned this battery to grid charge.
-// ok is false when the optimizer is not in control or has no suggestion for the battery,
-// then grid charging applies to the battery as before.
+// batteryChargeSuggested is not ok unless the optimizer decides the battery mode
 func (site *Site) batteryChargeSuggested(dev config.Device[api.Meter]) (charge, ok bool) {
-	if !site.Automatic() {
+	site.RLock()
+	external := site.batteryModeExternal != api.BatteryUnknown
+	site.RUnlock()
+
+	if external || !site.Automatic() {
 		return false, false
 	}
 
@@ -236,18 +237,8 @@ func (site *Site) batteryChargeSuggested(dev config.Device[api.Meter]) (charge, 
 	return s.Action == api.BatteryCharge.String(), true
 }
 
-// combineBatteryModes reduces several per-battery modes to one mode for all batteries.
-//
-// All batteries share the site's grid connection and usually regulate against the same
-// meter, so the least restrictive mode wins: a battery planned to supply the home (normal)
-// releases the others instead of being locked by a battery planned idle (#36990).
-//   - a forced mode (charge or discharge) is an explicit plan decision and wins;
-//     forced charge and forced discharge at the same time contradict each other: normal.
-//     Grid charging is then only applied to the batteries planned to charge, the others
-//     are held (see applyBatteryMode)
-//   - otherwise any normal wins
-//   - otherwise all batteries hold: the common hold, or normal when the holds differ
-//     (holddischarge for one and holdcharge for another leaves both directions open)
+// combineBatteryModes picks the least restrictive mode: a battery planned to supply the
+// home must not be locked by one planned idle. Forced modes win, conflicting ones release.
 func combineBatteryModes(modes []api.BatteryMode) api.BatteryMode {
 	if len(modes) == 0 {
 		return api.BatteryUnknown
@@ -420,9 +411,7 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 		// per-device mode so one battery reaching its soc bound does not affect the others
 		deviceMode := mode
 
-		// grid charge only the batteries the optimizer planned to charge, hold the others
-		// so they don't discharge into the charging battery. Checked on every cycle while
-		// charging, so a battery joins or leaves grid charging when its suggestion changes.
+		// don't let batteries the optimizer did not plan to charge discharge into the charging ones
 		if fromToCharge {
 			if charge, ok := site.batteryChargeSuggested(dev); ok {
 				deviceMode = api.BatteryHoldDischarge
