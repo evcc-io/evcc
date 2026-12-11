@@ -4,6 +4,7 @@ import (
 	"bytes"
 	_ "embed"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"text/template"
 
 	"github.com/Masterminds/sprig/v3"
+	"github.com/samber/lo"
 	"github.com/spf13/cast"
 )
 
@@ -24,6 +26,8 @@ type Template struct {
 	Link         string         `json:",omitempty"` // integration provider link, can be overridden per product
 	Products     []Product      `json:",omitempty"` // list of products this template is compatible with
 	Capabilities []Capability   `json:"-"`
+	Protocols    []Protocol     `json:",omitempty"` // communication protocols, main one first. Empty list means no communication
+	Cloud        bool           `json:",omitempty"` // requires a vendor or third-party internet service
 	Countries    []CountryCode  `json:",omitempty"` // list of countries supported by this template
 	Requirements Requirements   `json:",omitempty"`
 	Caveats      []Caveat       `json:",omitempty"` // known device limitations
@@ -51,9 +55,6 @@ func (t *Template) UpdateModbusParamsWithDefaults() error {
 		return nil
 	}
 
-	if modbusParam.ID == 0 {
-		modbusParam.ID = cast.ToInt(ConfigDefaults.ModbusDefault(ModbusParamId))
-	}
 	if modbusParam.Baudrate == 0 {
 		modbusParam.Baudrate = cast.ToInt(ConfigDefaults.ModbusDefault(ModbusParamBaudrate))
 	}
@@ -84,6 +85,18 @@ func (t *Template) SortRequiredParamsFirst() error {
 
 // validate the template (only rudimentary for now)
 func (t *Template) Validate() error {
+	return t.validate(false)
+}
+
+func (t *Template) validate(optionalProtocols bool) error {
+	// an explicit empty list means no communication
+	if !optionalProtocols && t.Protocols == nil && !t.Deprecated {
+		return fmt.Errorf("missing protocols, use [] for no communication or a list of: %s", strings.Join(ProtocolStrings(), ", "))
+	}
+	if len(lo.Uniq(t.Protocols)) != len(t.Protocols) {
+		return fmt.Errorf("duplicate protocol: %v", t.Protocols)
+	}
+
 	for _, c := range t.Countries {
 		if !c.IsValid() {
 			return fmt.Errorf("invalid country code: '%s'", c)
@@ -261,6 +274,43 @@ func (t *Template) ParamByName(name string) (int, Param) {
 	return -1, Param{}
 }
 
+// dropStaleKeys removes keys that differ only in case from a param's current spelling
+// if that spelling is present, e.g. keys left over from a renamed param in stored configs
+func (t *Template) dropStaleKeys(other map[string]any) map[string]any {
+	res := maps.Clone(other)
+	for key := range other {
+		if i, p := t.ParamByName(key); i > -1 && key != p.Name {
+			if _, ok := other[p.Name]; ok {
+				delete(res, key)
+			}
+		}
+	}
+	return res
+}
+
+// ValidateUsages ensures that usage-restricted params can match a usage of the template.
+// Templates without usage param use the class name as usage.
+func (t *Template) ValidateUsages(class Class) error {
+	usages := t.Usages()
+	if len(usages) == 0 {
+		usages = []string{class.String()}
+	}
+
+	for _, p := range t.Params {
+		if p.IsDeprecated() || len(p.Usages) == 0 {
+			continue
+		}
+
+		if !slices.ContainsFunc(p.Usages, func(u string) bool {
+			return slices.Contains(usages, u)
+		}) {
+			return fmt.Errorf("param %s: usages %v do not match template usages %v", p.Name, p.Usages, usages)
+		}
+	}
+
+	return nil
+}
+
 // Usages returns the list of supported usages
 func (t *Template) Usages() []string {
 	if i, p := t.ParamByName(ParamUsage); i > -1 {
@@ -361,7 +411,7 @@ func formatValue(val any) string {
 // RenderResult renders the result template to instantiate the proxy
 func (t *Template) RenderResult(class Class, renderMode int, other map[string]any) ([]byte, map[string]any, error) {
 	values := t.Defaults(renderMode)
-	if err := mergeMaps(other, values); err != nil {
+	if err := mergeMaps(t.dropStaleKeys(other), values); err != nil {
 		return nil, values, err
 	}
 
@@ -378,6 +428,11 @@ func (t *Template) RenderResult(class Class, renderMode int, other map[string]an
 			usage = strings.ToLower(cast.ToString(v))
 			break
 		}
+	}
+
+	// classes without usage param (e.g. curtailer) match param usages by class name
+	if usage == "" {
+		usage = class.String()
 	}
 
 	// TODO this is an utterly horrible hack

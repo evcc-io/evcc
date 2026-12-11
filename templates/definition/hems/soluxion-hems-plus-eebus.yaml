@@ -1,0 +1,67 @@
+template: soluxion-hems-plus-eebus
+products:
+  - brand: Soluxion
+    description:
+      generic: HEMS Plus (EEBus)
+requirements:
+  description:
+    en: The FNN control box is connected to the HEMS Plus via Ethernet and paired via EEBus (LPC and LPP).
+    de: Die FNN-Steuerbox ist per Ethernet mit dem HEMS Plus verbunden und über EEBus gekoppelt (LPC und LPP).
+protocols: [eebus]
+params:
+  - preset: eebus
+  - name: ski
+    help:
+      en: SKI of the FNN control box (shown in its web interface)
+      de: SKI der FNN-Steuerbox (im Webinterface der Steuerbox einsehbar)
+  - name: failsafeconsumptionpower
+    type: float
+    unit: W
+    required: true
+    example: 4200
+    description:
+      en: Failsafe consumption limit (Pmin, LPC)
+      de: Failsafe-Bezugsgrenze der SteuVE (Pmin)
+    help:
+      en: Failsafe minimum consumption power (Pmin) for controllable loads applied when the heartbeat from the control box is lost; it is overwritten by the control box once it transmits its own failsafe values.
+      de: Verbleibende Mindestbezugsleistung (Pmin) für steuerbare Verbrauchseinrichtungen, die bei ausbleibendem Heartbeat der Steuerbox angewendet wird. Dies ist die per GZF berechnete Mindestbezugsleistung nach BK6-22-300; wird von der Steuerbox überschrieben, sobald diese eigene Failsafe-Werte überträgt.
+  - name: productionnominalmax
+    type: float
+    unit: Wp
+    required: true
+    example: 10000
+    description:
+      en: Installed generator power
+      de: Installierte Generatorleistung
+    help:
+      en: Rated generator/module power of the installation (reference value according to § 9 EEG). Required to apply export limits (LPP) of the control box.
+      de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach § 9 EEG). Erforderlich, damit Einspeiselimits (LPP) der Steuerbox wirken.
+  - name: failsafeproductionpower
+    type: float
+    unit: W
+    default: 0
+    advanced: true
+    description:
+      en: Failsafe production limit (LPP)
+      de: Failsafe-Einspeisebegrenzung
+    help:
+      en: Remaining feed-in power while the heartbeat of the control box is lost, until the control box transmits its own failsafe values. Default 0 W (no feed-in).
+      de: Verbleibende Einspeiseleistung bei ausbleibendem Heartbeat der Steuerbox, bis die Steuerbox eigene Failsafe-Werte überträgt. Vorgabe 0 W (keine Einspeisung).
+  - name: failsafeduration
+    type: duration
+    advanced: true
+    description:
+      en: Failsafe minimum duration
+      de: Failsafe-Mindestdauer
+    help:
+      en: Minimum time the failsafe limit stays active once entered (default 2h); the control box overwrites it once it transmits its own value.
+      de: Mindestdauer, für die der Failsafe-Wert nach Aktivierung gehalten wird (Standard 2h); wird von der Steuerbox überschrieben, sobald diese einen eigenen Wert überträgt.
+render: |
+  type: eebus
+  ski: {{ .ski }}
+  failsafeconsumptionactivepowerlimit: {{ .failsafeconsumptionpower }}
+  productionnominalmax: {{ .productionnominalmax }}
+  failsafeproductionactivepowerlimit: {{ float64 .failsafeproductionpower }}
+  {{- if .failsafeduration }}
+  failsafedurationminimum: {{ .failsafeduration }}
+  {{- end }}

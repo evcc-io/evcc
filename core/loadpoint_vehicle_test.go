@@ -53,9 +53,6 @@ func TestPublishSocAndRange(t *testing.T) {
 	}
 
 	// populate channels
-	x, y, z := createChannels(t)
-	attachChannels(lp, x, y, z)
-
 	assert.Empty(t, lp.socUpdated)
 
 	tc := []api.ChargeStatus{api.StatusB, api.StatusC}
@@ -169,9 +166,6 @@ func TestPublishSocAndRangeVehiclesAndChargers(t *testing.T) {
 		}
 
 		// populate channels
-		x, y, z := createChannels(t)
-		attachChannels(lp, x, y, z)
-
 		test := func(t *testing.T) {
 			assert.Equal(t, tc.socPoll, lp.vehicleSocPollAllowed())
 			lp.publishSocAndRange()
@@ -192,6 +186,47 @@ func TestPublishSocAndRangeVehiclesAndChargers(t *testing.T) {
 		lp.socEstimator = soc.NewEstimator(log, tc.vehicle)
 		t.Run(tc.name+" w/estimator", test)
 	}
+}
+
+// limitSocCharger is a minimal heating charger with static temperature and limit temperature.
+type limitSocCharger struct {
+	integratedDeviceCharger
+	limitCalled bool
+}
+
+func (c *limitSocCharger) Soc() (float64, error) { return 40, nil }
+func (c *limitSocCharger) GetLimitSoc() (int64, error) {
+	c.limitCalled = true
+	return 55, nil
+}
+
+// TestPublishSocAndRangeTempSensor ensures a loadpoint temp sensor overrides the
+// charger temperature while the charger's limit temperature is still used.
+func TestPublishSocAndRangeTempSensor(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	tempSensor := api.NewMockBattery(ctrl)
+	tempSensor.EXPECT().Soc().Return(48.0, nil).AnyTimes()
+
+	charger := new(limitSocCharger)
+
+	lp := &Loadpoint{
+		log:         util.NewLogger("foo"),
+		bus:         evbus.New(),
+		clock:       clock.NewMock(),
+		charger:     charger,
+		tempSensor:  tempSensor,
+		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
+		chargeRater: &Null{},                 // silence nil panics
+		chargeTimer: &Null{},                 // silence nil panics
+		status:      api.StatusC,
+		mode:        api.ModeNow,
+	}
+
+	lp.publishSocAndRange()
+
+	assert.Equal(t, 48.0, lp.vehicleSoc, "temp sensor must override charger temperature")
+	assert.True(t, charger.limitCalled, "charger limit temperature must still be used")
 }
 
 // https://github.com/evcc-io/evcc/issues/33627
@@ -224,9 +259,6 @@ func TestPublishSocAndRangeEnergyLimit(t *testing.T) {
 		chargePower:  900, // W
 	}
 	lp.energyMetrics.totalKWh = 1.1
-
-	x, y, z := createChannels(t)
-	attachChannels(lp, x, y, z)
 
 	lp.publishSocAndRange()
 
@@ -267,9 +299,6 @@ func TestPublishSocAndRangePlanAboveLimit(t *testing.T) {
 			suggestion:        &types.Suggestion{},
 			suggestionUpdated: clck.Now(),
 		}
-
-		x, y, z := createChannels(t)
-		attachChannels(lp, x, y, z)
 
 		lp.publishSocAndRange()
 		assert.InDelta(t, soc.RemainingChargeEnergy(tc.goal, 50, 10), lp.GetRemainingEnergy(), 1e-9, tc)
@@ -382,20 +411,13 @@ func TestDefaultVehicle(t *testing.T) {
 	}).AnyTimes()
 
 	vehicle := api.NewMockVehicle(ctrl)
-	vehicle.EXPECT().GetTitle().Return("target").AnyTimes()
-	vehicle.EXPECT().Icon().Return("").AnyTimes()
-	vehicle.EXPECT().Capacity().AnyTimes()
-	vehicle.EXPECT().Phases().AnyTimes()
-	vehicle.EXPECT().OnIdentified().AnyTimes()
+	expectVehiclePublish(vehicle)
 
 	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
 	lp.DefaultMode = api.ModeOff // ondisconnect
 	lp.defaultVehicle = dflt
 
 	// populate channels
-	x, y, z := createChannels(t)
-	attachChannels(lp, x, y, z)
-
 	title := func(v api.Vehicle) string {
 		if v == nil {
 			return "<nil>"
@@ -442,9 +464,6 @@ func TestVehicleChangeResetsAlwaysChargeOnce(t *testing.T) {
 
 	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
 
-	x, y, z := createChannels(t)
-	attachChannels(lp, x, y, z)
-
 	lp.setActiveVehicle(v1)
 	assert.NoError(t, lp.SetAlwaysCharge(api.AlwaysChargeOnce))
 
@@ -487,9 +506,6 @@ func TestReidentifyActiveVehicleKeepsMode(t *testing.T) {
 	lp.charger = &idCharger{id: "rfid-1"}
 	lp.coordinator = coordinator.NewAdapter(lp, coordinator.New(util.NewLogger("foo"), []api.Vehicle{vehicle}))
 
-	x, y, z := createChannels(t)
-	attachChannels(lp, x, y, z)
-
 	// vehicle already active via a different detection path (e.g. SoC poll)
 	lp.setActiveVehicle(vehicle)
 	assert.Equal(t, api.ModeSmart, lp.GetMode(), "mode after first identification")
@@ -509,16 +525,9 @@ func TestReassignActiveVehicleKeepsSoc(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
 	vehicle := api.NewMockVehicle(ctrl)
-	vehicle.EXPECT().GetTitle().Return("target").AnyTimes()
-	vehicle.EXPECT().Icon().Return("").AnyTimes()
-	vehicle.EXPECT().Capacity().AnyTimes()
-	vehicle.EXPECT().Phases().AnyTimes()
-	vehicle.EXPECT().OnIdentified().AnyTimes()
+	expectVehiclePublish(vehicle)
 
 	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
-
-	x, y, z := createChannels(t)
-	attachChannels(lp, x, y, z)
 
 	// vehicle active, soc read from a prior cycle
 	lp.setActiveVehicle(vehicle)
@@ -533,24 +542,36 @@ func TestReassignActiveVehicleKeepsSoc(t *testing.T) {
 	assert.Equal(t, 0.0, lp.vehicleSoc, "soc must clear on vehicle change")
 }
 
+// TestDisconnectClearsSoc ensures the previous session's SoC does not survive
+// a disconnect for the same default vehicle
+func TestDisconnectClearsSoc(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	vehicle := api.NewMockVehicle(ctrl)
+	expectVehiclePublish(vehicle)
+
+	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
+	lp.defaultVehicle = vehicle
+
+	lp.setActiveVehicle(vehicle)
+	lp.vehicleSoc = 75.1
+
+	lp.evVehicleDisconnectHandler()
+	assert.Equal(t, vehicle, lp.vehicle, "expected default vehicle")
+	assert.Zero(t, lp.vehicleSoc, "SoC must clear on disconnect")
+}
+
 // TestActiveVehicleChangeTriggersOptimizer ensures the optimizer is re-run when
 // the detected vehicle changes, as the loadpoint profile depends on it.
 func TestActiveVehicleChangeTriggersOptimizer(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
 	vehicle := api.NewMockVehicle(ctrl)
-	vehicle.EXPECT().GetTitle().Return("target").AnyTimes()
-	vehicle.EXPECT().Icon().Return("").AnyTimes()
-	vehicle.EXPECT().Capacity().AnyTimes()
-	vehicle.EXPECT().Phases().AnyTimes()
-	vehicle.EXPECT().OnIdentified().AnyTimes()
+	expectVehiclePublish(vehicle)
 
 	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
 	s := new(mockSite)
 	lp.site = s
-
-	x, y, z := createChannels(t)
-	attachChannels(lp, x, y, z)
 
 	lp.setActiveVehicle(vehicle)
 	assert.Equal(t, 1, s.optimized, "vehicle detected")
@@ -593,9 +614,6 @@ func TestDisconnectIntegratedDeviceKeepsMode(t *testing.T) {
 	lp.charger = &integratedDeviceCharger{}
 	lp.DefaultMode = api.ModeSmart
 	lp.setMode(api.ModeOff)
-
-	x, y, z := createChannels(t)
-	attachChannels(lp, x, y, z)
 
 	lp.evVehicleDisconnectHandler()
 

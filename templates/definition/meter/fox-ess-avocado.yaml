@@ -13,6 +13,7 @@ products:
     description:
       generic: Avocado Pro
 capabilities: ["battery-control"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -199,7 +200,7 @@ render: |
                 address: 46610 # Maximum SOC
                 type: writesingle
                 encoding: uint16
-      - case: 2 # hold - stop battery discharge
+      - case: 2 # holddischarge - stop battery discharge
         set:
           source: sequence
           set:

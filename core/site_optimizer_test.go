@@ -2,12 +2,15 @@ package core
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/types"
+	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
@@ -107,60 +110,224 @@ func TestOptimizerRequestForecastUnavailable(t *testing.T) {
 	}
 }
 
-func TestApplyPrecondition(t *testing.T) {
+func TestLateChargingWindow(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
+	now := time.Date(2026, 1, 1, 10, 5, 0, 0, time.UTC) // 10 min left in current slot
+	plan := now.Add(time.Hour)
+
 	lp := loadpoint.NewMockAPI(ctrl)
-	lp.EXPECT().EffectiveMaxPower().Return(8000.0).AnyTimes() // 2 kWh per slot
+	lp.EXPECT().EffectiveMaxPower().Return(8000.0).AnyTimes()
+	lp.EXPECT().EffectivePlanTime().Return(plan).AnyTimes()
+	lp.EXPECT().GetPlanGoal().Return(15.0, false).AnyTimes() // energy plan
+	lp.EXPECT().GetVehicle().Return(nil).AnyTimes()
 
 	// no precondition configured
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{}).Times(1)
-	assert.Nil(t, applyPrecondition(lp, nil, 8))
+	held, _ := lateChargingWindow(lp, 0, now)
+	assert.Zero(t, held)
 
-	// no plan
-	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: time.Hour}).Times(1)
-	lp.EXPECT().EffectivePlanTime().Return(time.Time{}).Times(1)
-	assert.Nil(t, applyPrecondition(lp, nil, 8))
-
-	// plan in 1h, 40min precondition: slots 1 (10min) and 2, 3 (full)
-	lp.EXPECT().EffectivePlanTime().Return(time.Now().Add(time.Hour)).Times(1)
+	// goal reached
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 40 * time.Minute}).Times(1)
-	lp.EXPECT().GetPlanGoal().Return(80.0, true).Times(1)
-	lp.EXPECT().GetPlanRequiredDuration(80.0, 8000.0).Return(2 * time.Hour).Times(1)
-	res := applyPrecondition(lp, nil, 8)
-	require.Len(t, res, 8)
-	assert.InDeltaSlice(t, []float32{0, 2000. / 1.5, 2000, 2000, 0, 0, 0, 0}, res, 1)
+	lp.EXPECT().GetPlanRemainingEnergy().Return(0.0).Times(1)
+	held, _ = lateChargingWindow(lp, 0, now)
+	assert.Zero(t, held)
 
-	// existing demand is kept where higher
-	lp.EXPECT().EffectivePlanTime().Return(time.Now().Add(time.Hour)).Times(1)
-	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 30 * time.Minute}).Times(1)
-	lp.EXPECT().GetPlanGoal().Return(80.0, true).Times(1)
-	lp.EXPECT().GetPlanRequiredDuration(80.0, 8000.0).Return(2 * time.Hour).Times(1)
-	res = applyPrecondition(lp, []float32{3000, 3000, 3000, 3000, 0, 0, 0, 0}, 8)
-	assert.InDeltaSlice(t, []float32{3000, 3000, 3000, 3000, 0, 0, 0, 0}, res, 1)
+	// 40 min window, 4 kWh missing: full power for 4000/0.9/8000 h = 33:20 min right before the plan at 11:05
+	for _, precondition := range []time.Duration{40 * time.Minute, 7 * 24 * time.Hour} { // "everything" is limited to what is missing
+		lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: precondition}).Times(1)
+		lp.EXPECT().GetPlanRemainingEnergy().Return(4.0).Times(1)
+		held, start := lateChargingWindow(lp, 0, now)
+		assert.WithinDuration(t, plan.Add(-(33*time.Minute + 20*time.Second)), start, time.Second)
+		assert.InDelta(t, 4000, held, 1)
+	}
 
-	// plan beyond horizon
-	lp.EXPECT().EffectivePlanTime().Return(time.Now().Add(24 * time.Hour)).Times(1)
-	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: time.Hour}).Times(1)
-	lp.EXPECT().GetPlanGoal().Return(80.0, true).Times(1)
-	lp.EXPECT().GetPlanRequiredDuration(80.0, 8000.0).Return(2 * time.Hour).Times(1)
-	assert.Nil(t, applyPrecondition(lp, nil, 8))
+	// window reaches back to now: limited to what full power stores until the plan time
+	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 2 * time.Hour}).Times(1)
+	lp.EXPECT().GetPlanRemainingEnergy().Return(20.0).Times(1)
+	held, start := lateChargingWindow(lp, 0, now)
+	assert.WithinDuration(t, now, start, time.Second)
+	assert.InDelta(t, 8000*eta, held, 1)
+}
 
-	// "all" precondition is limited to the required charging duration (#33135)
-	lp.EXPECT().EffectivePlanTime().Return(time.Now().Add(time.Hour)).Times(1)
-	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 7 * 24 * time.Hour}).Times(1)
-	lp.EXPECT().GetPlanGoal().Return(80.0, true).Times(1)
-	lp.EXPECT().GetPlanRequiredDuration(80.0, 8000.0).Return(40 * time.Minute).Times(1)
-	res = applyPrecondition(lp, nil, 8)
-	require.Len(t, res, 8)
-	assert.InDeltaSlice(t, []float32{0, 2000. / 1.5, 2000, 2000, 0, 0, 0, 0}, res, 1)
+func TestPlanCapSlot(t *testing.T) {
+	now := time.Date(2026, 1, 1, 10, 5, 0, 0, time.UTC) // slot 0 ends 10:15
+	at := func(h, m int) time.Time { return time.Date(2026, 1, 1, h, m, 0, 0, time.UTC) }
 
-	// goal already reached: no demand
-	lp.EXPECT().EffectivePlanTime().Return(time.Now().Add(time.Hour)).Times(1)
-	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 7 * 24 * time.Hour}).Times(1)
-	lp.EXPECT().GetPlanGoal().Return(80.0, true).Times(1)
-	lp.EXPECT().GetPlanRequiredDuration(80.0, 8000.0).Return(time.Duration(0)).Times(1)
-	assert.Nil(t, applyPrecondition(lp, nil, 8))
+	assert.Equal(t, -1, planCapSlot(now, time.Time{}, 8), "no window")
+	assert.Equal(t, -1, planCapSlot(now, at(10, 10), 8), "window starts in the current slot")
+	assert.Equal(t, 0, planCapSlot(now, at(10, 15), 8))
+	assert.Equal(t, 0, planCapSlot(now, at(10, 29), 8), "slot ending before the window")
+	assert.Equal(t, 1, planCapSlot(now, at(10, 30), 8))
+	assert.Equal(t, 7, planCapSlot(now, at(18, 0), 8), "window beyond the horizon")
+}
+
+// TestApplyPlanGoalLateCharging guards that the vehicle holds back the window energy until the window starts
+func TestApplyPlanGoalLateCharging(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	now := time.Now()
+	plan := now.Add(4 * time.Hour)
+	start := plan.Add(-time.Hour)
+
+	lp := loadpoint.NewMockAPI(ctrl)
+	lp.EXPECT().GetPlanGoal().Return(15.0, false).AnyTimes()
+	lp.EXPECT().GetVehicle().Return(nil).AnyTimes()
+	lp.EXPECT().EffectivePlanTime().Return(plan).AnyTimes()
+	lp.EXPECT().GetPlanRemainingEnergy().Return(15.0).AnyTimes()
+
+	site := &Site{log: util.NewLogger("foo")}
+
+	set := func(s []float32) []float32 {
+		return lo.Filter(s, func(v float32, _ int) bool { return v > 0 })
+	}
+
+	// the full goal at the plan time, capped by the window energy at the slot before the window
+	bat := optimizer.BatteryConfig{SMax: 66000}
+	site.applyPlanGoal(lp, &bat, 32, 4000, start)
+
+	require.Len(t, bat.SGoal, 32)
+	require.Len(t, bat.SCap, 32)
+	assert.Equal(t, float32(15000), bat.SGoal[planSlot(now, plan)])
+	assert.Equal(t, float32(11000), bat.SCap[planCapSlot(now, start, 32)])
+	assert.Len(t, set(bat.SGoal), 1)
+	assert.Len(t, set(bat.SCap), 1)
+	assert.Equal(t, float32(66000), bat.SMax, "limit is kept after the window")
+
+	// inside the window nothing is held back
+	bat = optimizer.BatteryConfig{SInitial: 2000, SMax: 66000}
+	site.applyPlanGoal(lp, &bat, 32, 15000, now.Add(-time.Minute))
+	assert.Nil(t, bat.SCap)
+	assert.Equal(t, []float32{17000}, set(bat.SGoal))
+
+	// never capped below the current state
+	bat = optimizer.BatteryConfig{SInitial: 14000, SMax: 66000}
+	site.applyPlanGoal(lp, &bat, 32, 20000, start)
+	assert.Equal(t, []float32{14000}, set(bat.SCap))
+}
+
+func TestPlanDemand(t *testing.T) {
+	now := time.Date(2026, 1, 1, 10, 5, 0, 0, time.UTC) // 10 min left in current slot
+	eos := now.Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
+	slot := func(i int) time.Time { return eos.Add(time.Duration(i-1) * tariff.SlotDuration) }
+
+	assert.Nil(t, planDemand(nil, 1000, now, 6))
+
+	// 10 + 15 + 7.5 min: 4 kWh spread evenly, current slot relative to its full length before prorate
+	plan := api.Rates{
+		{Start: now, End: slot(1)},
+		{Start: slot(2), End: slot(3)},
+		{Start: slot(4), End: slot(4).Add(tariff.SlotDuration / 2)},
+	}
+	assert.InDeltaSlice(t, []float32{1846, 0, 1846, 0, 923, 0}, planDemand(plan, 4000, now, 6), 1)
+
+	// plan beyond horizon ignored
+	plan = api.Rates{{Start: slot(1), End: slot(5)}}
+	assert.InDeltaSlice(t, []float32{0, 1000, 1000}, planDemand(plan, 4000, now, 3), 1)
+}
+
+func TestVehicleModelled(t *testing.T) {
+	for _, tc := range []struct {
+		name                       string
+		capacity, limit, remaining float64 // kWh
+		want                       bool
+	}{
+		{"capacity", 50, 0, 0, true},
+		{"energy limit", 0, 10, 0, true},
+		{"energy plan", 0, 0, 2, true},
+		{"energy plan reached", 0, 0, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			v := api.NewMockVehicle(ctrl)
+			v.EXPECT().Capacity().Return(tc.capacity).AnyTimes()
+
+			lp := loadpoint.NewMockAPI(ctrl)
+			lp.EXPECT().GetVehicle().Return(v).AnyTimes()
+			lp.EXPECT().GetLimitEnergy().Return(tc.limit).AnyTimes()
+			lp.EXPECT().EffectivePlanTime().Return(time.Now().Add(time.Hour)).AnyTimes()
+			lp.EXPECT().GetPlanRemainingEnergy().Return(tc.remaining).AnyTimes()
+
+			assert.Equal(t, tc.want, vehicleModelled(lp))
+		})
+	}
+}
+
+func TestHoldBeforeWindow(t *testing.T) {
+	// nothing charged yet
+	bat := optimizer.BatteryConfig{PDemand: []float32{0, 0, 0, 2000}}
+	holdBeforeWindow(&bat, 3)
+	assert.Equal(t, []float32{0, 0, 1, 0}, bat.SCap, "0 means no cap")
+
+	// demand before the window is not held back: 2000 Wh and a min power slot of 300 Wh, with losses
+	bat = optimizer.BatteryConfig{SInitial: 1000, CMin: 1200, PDemand: []float32{2000, 100, 0, 2000}}
+	holdBeforeWindow(&bat, 3)
+	assert.Equal(t, []float32{0, 0, 1000 + 2300*eta, 0}, bat.SCap)
+}
+
+// TestLoadpointRequestLatePlan guards that a vehicle following its planner is not charged ahead of late charging
+func TestLoadpointRequestLatePlan(t *testing.T) {
+	site := &Site{log: util.NewLogger("foo")}
+
+	now := time.Now()
+	eos := now.Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
+	planTime := eos.Add(5 * tariff.SlotDuration)
+	// a cheap slot and the window before the plan time
+	plan := api.Rates{
+		{Start: eos, End: eos.Add(tariff.SlotDuration)},
+		{Start: planTime.Add(-tariff.SlotDuration), End: planTime},
+	}
+
+	for _, tc := range []struct {
+		name         string
+		precondition time.Duration
+		pinned       bool
+	}{
+		{"late charging", 7 * 24 * time.Hour, true},
+		{"cheapest", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			v := api.NewMockVehicle(ctrl)
+			v.EXPECT().Capacity().Return(10.0).AnyTimes()
+			v.EXPECT().GetTitle().Return("").AnyTimes()
+
+			lp := loadpoint.NewMockAPI(ctrl)
+			lp.EXPECT().GetVehicle().Return(v).AnyTimes()
+			lp.EXPECT().GetSoc().Return(0.0).AnyTimes() // offline
+			lp.EXPECT().EffectiveLimitSoc().Return(100).AnyTimes()
+			lp.EXPECT().GetLimitEnergy().Return(0.0).AnyTimes()
+			lp.EXPECT().GetChargedEnergy().Return(0.0).AnyTimes()
+			lp.EXPECT().GetTitle().Return("lp").AnyTimes()
+			lp.EXPECT().EffectiveMinPower().Return(4140.0).AnyTimes()
+			lp.EXPECT().EffectiveMaxPower().Return(11040.0).AnyTimes()
+			lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
+			lp.EXPECT().GetAlwaysCharge().Return(api.AlwaysChargeOff).AnyTimes()
+			lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
+			lp.EXPECT().GetSmartCostLimit().Return(nil).AnyTimes()
+			lp.EXPECT().GetSocPlanGoals().Return(nil).AnyTimes()
+			lp.EXPECT().EffectivePlanTime().Return(planTime).AnyTimes()
+			lp.EXPECT().GetPlanGoal().Return(5.0, false).AnyTimes() // energy plan
+			lp.EXPECT().GetPlanRemainingEnergy().Return(5.0).AnyTimes()
+			lp.EXPECT().GetPlanRequiredDuration(5.0, 11040.0).Return(30 * time.Minute).AnyTimes()
+			lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: tc.precondition}).AnyTimes()
+			lp.EXPECT().GetPlan(planTime, 30*time.Minute, tc.precondition, false).Return(plan).AnyTimes()
+
+			req, _ := site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
+
+			// 5 kWh stored take 5.6 kWh from the grid
+			assert.InDeltaSlice(t, []float32{0, 2778, 0, 0, 0, 2778, 0, 0}, req.PDemand, 1)
+
+			if !tc.pinned {
+				assert.Nil(t, req.SCap)
+				return
+			}
+			// only the final window is held back, to what the cheap slot stores
+			assert.InDeltaSlice(t, []float32{0, 0, 0, 0, 2500, 0, 0, 0}, req.SCap, 1)
+		})
+	}
 }
 
 // TestApplyPlanGoalEnergy guards that an energy plan only asks for the missing energy on top of
@@ -178,7 +345,7 @@ func TestApplyPlanGoalEnergy(t *testing.T) {
 
 	for _, sInitial := range []float32{0, 20000} { // offline vehicle, vehicle with soc
 		bat := optimizer.BatteryConfig{SInitial: sInitial, SMax: 66000}
-		site.applyPlanGoal(lp, &bat, 16)
+		site.applyPlanGoal(lp, &bat, 16, 0, time.Time{})
 
 		require.Len(t, bat.SGoal, 16)
 		assert.Equal(t, sInitial+11000, lo.Max(bat.SGoal), "s_initial %.0f", sInitial)
@@ -203,20 +370,91 @@ func TestApplyPlanGoalSoc(t *testing.T) {
 	lp.EXPECT().GetSocPlanGoals().Return([]loadpoint.PlanGoal{
 		{Time: first, Soc: 50},
 		{Time: now.Add(5 * time.Hour), Soc: 70},
-		{Time: now.Add(6 * time.Hour), Soc: 90},   // above s_max, capped
+		{Time: now.Add(6 * time.Hour), Soc: 90},   // above the limit
 		{Time: now.Add(100 * time.Hour), Soc: 90}, // beyond horizon
 		{Time: now.Add(-time.Hour), Soc: 90},      // past
 	}).AnyTimes()
 
 	site := &Site{log: util.NewLogger("foo")}
 
-	bat := optimizer.BatteryConfig{SMax: 40000}
-	site.applyPlanGoal(lp, &bat, 32)
+	bat := optimizer.BatteryConfig{SMax: 40000, CMax: 11000} // the plan beyond the horizon is reachable after it
+	site.applyPlanGoal(lp, &bat, 32, 0, time.Time{})
 
 	require.Len(t, bat.SGoal, 32)
 	// goal values in slot order, independent of where applyPlanGoal's clock falls within the slot
-	assert.Equal(t, []float32{25000, 35000, 40000}, lo.Filter(bat.SGoal, func(g float32, _ int) bool { return g > 0 }))
-	assert.Equal(t, float32(40000), bat.SMax, "later goals must not raise s_max")
+	assert.Equal(t, []float32{25000, 35000, 45000}, lo.Filter(bat.SGoal, func(g float32, _ int) bool { return g > 0 }))
+	assert.Equal(t, float32(45000), bat.SMax)
+
+	// the limit holds until the plan before the goal above it has passed (#36467)
+	require.Len(t, bat.SCap, 32)
+	assert.Equal(t, float32(40000), bat.SCap[planSlot(now, now.Add(5*time.Hour))])
+	assert.Equal(t, 1, lo.CountBy(bat.SCap, func(c float32) bool { return c > 0 }))
+}
+
+// TestPlanGoalsInHorizon guards that the displayed goals keep their SoC above the limit
+func TestPlanGoalsInHorizon(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	now := time.Now()
+	inside := []loadpoint.PlanGoal{
+		{Time: now.Add(2 * time.Hour), Soc: 75},
+		{Time: now.Add(5 * time.Hour), Soc: 90},
+	}
+
+	lp := loadpoint.NewMockAPI(ctrl)
+	lp.EXPECT().GetSocPlanGoals().Return(append(inside,
+		loadpoint.PlanGoal{Time: now.Add(100 * time.Hour), Soc: 90}, // beyond horizon
+		loadpoint.PlanGoal{Time: now.Add(-time.Hour), Soc: 90},      // past
+	))
+
+	assert.Equal(t, inside, planGoalsInHorizon(lp, 32))
+}
+
+// TestApplyPlanGoalBeyondHorizon guards that a plan beyond the horizon asks for the energy that
+// full power, after charging losses, cannot store between the horizon end and the plan time
+func TestApplyPlanGoalBeyondHorizon(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	vehicle := api.NewMockVehicle(ctrl)
+	vehicle.EXPECT().Capacity().Return(50.0).AnyTimes()
+
+	for _, tc := range []struct {
+		name  string
+		after time.Duration // plan time after horizon end
+		goal  float32
+	}{
+		{"remainder by horizon end", 2 * time.Hour, 25000 - 3000*eta*2},
+		{"reachable after horizon end", 8 * time.Hour, 0},
+	} {
+		var bat optimizer.BatteryConfig
+		var slot time.Time
+
+		// repeat if applyPlanGoal's clock crossed into the next slot, which moves the horizon end
+		for slot != time.Now().Truncate(tariff.SlotDuration) {
+			slot = time.Now().Truncate(tariff.SlotDuration)
+			end := slot.Add(16 * tariff.SlotDuration)
+
+			lp := loadpoint.NewMockAPI(ctrl)
+			lp.EXPECT().GetPlanGoal().Return(50.0, true).AnyTimes()
+			lp.EXPECT().GetVehicle().Return(vehicle).AnyTimes()
+			lp.EXPECT().EffectivePlanTime().Return(end.Add(tc.after)).AnyTimes()
+			lp.EXPECT().GetSocPlanGoals().Return(nil).AnyTimes()
+
+			site := &Site{log: util.NewLogger("foo")}
+
+			bat = optimizer.BatteryConfig{SInitial: 5000, SMax: 40000, CMax: 3000}
+			site.applyPlanGoal(lp, &bat, 16, 0, time.Time{})
+		}
+
+		if tc.goal == 0 {
+			assert.Nil(t, bat.SGoal, tc.name)
+			continue
+		}
+
+		require.Len(t, bat.SGoal, 16, tc.name)
+		assert.InDelta(t, tc.goal, bat.SGoal[15], 1, tc.name)
+		assert.Equal(t, 1, lo.CountBy(bat.SGoal, func(g float32) bool { return g > 0 }), tc.name)
+	}
 }
 
 func TestLoadpointCurrentAction(t *testing.T) {
@@ -317,6 +555,32 @@ func TestCoarsenHorizon(t *testing.T) {
 	coarsenHorizon(&short, &after, 24*time.Hour)
 	assert.Less(t, len(short.TimeSeries.Dt), 4*47)
 	assert.InDelta(t, float32(4*47), lo.Sum(short.TimeSeries.Gt), 0.1)
+}
+
+func TestCoarsenHorizonCap(t *testing.T) {
+	now := time.Date(2025, 1, 1, 7, 23, 0, 0, time.Local)
+	minLen := 1 + 4*60
+	dt := timeSteps(minLen, now)
+
+	zero := make([]float32, minLen)
+	sCap := make([]float32, minLen)
+	sCap[201] = 4000 // slot 09:30-09:45 on Jan 3rd, the last before the late charging window
+	req := optimizer.OptimizationInput{
+		TimeSeries: optimizer.TimeSeries{Dt: dt, Gt: zero, Ft: zero, PN: zero, PE: zero},
+		Batteries:  []optimizer.BatteryConfig{{SCap: sCap}},
+	}
+	details := requestDetails{Timestamps: asTimestamps(dt, now)}
+
+	coarsenHorizon(&req, &details, defaultCoarseSlotsAfter)
+	res := req.TimeSeries
+
+	// the optimizer rejects series of differing length
+	require.Len(t, req.Batteries[0].SCap, len(res.Dt))
+	assert.Equal(t, []int{3600, 2700, 900, 3600}, res.Dt[195:199], "cap at 09:45 ends its hour early")
+	assert.Equal(t, float32(4000), req.Batteries[0].SCap[196])
+	assert.Equal(t, 1, lo.CountBy(req.Batteries[0].SCap, func(v float32) bool { return v != 0 }))
+	schedule := optimizerSchedule{timestamps: details.Timestamps, dt: res.Dt}
+	assert.Equal(t, time.Date(2025, 1, 3, 9, 45, 0, 0, time.Local), schedule.end(196))
 }
 
 func TestCoarseSlotsAfter(t *testing.T) {
@@ -571,7 +835,7 @@ func TestBatteryRequestGridModes(t *testing.T) {
 	capacity, soc := 10.0, 50.0
 	m := types.Measurement{Capacity: &capacity, Soc: &soc}
 
-	req, _ := site.batteryRequest(newBatteryDevice(t, api.BatteryNormal, api.BatteryHold, api.BatteryCharge), m, nil, 8, 15*time.Minute)
+	req, _ := site.batteryRequest(newBatteryDevice(t, api.BatteryNormal, api.BatteryHoldDischarge, api.BatteryCharge), m, nil, 8, 15*time.Minute)
 	assert.True(t, req.ChargeFromGrid)
 	assert.False(t, req.DischargeToGrid, "grid discharge opt-in must not apply to a battery without discharge mode")
 
@@ -587,7 +851,7 @@ func TestBatteryRequestGridModes(t *testing.T) {
 // TestBatteryRequestExternalMode ensures an external battery mode is relayed as power limits
 func TestBatteryRequestExternalMode(t *testing.T) {
 	batCon := api.NewMockBatteryController(gomock.NewController(t))
-	batCon.EXPECT().BatteryModes().Return([]api.BatteryMode{api.BatteryNormal, api.BatteryHold, api.BatteryCharge}).AnyTimes()
+	batCon.EXPECT().BatteryModes().Return([]api.BatteryMode{api.BatteryNormal, api.BatteryHoldDischarge, api.BatteryCharge}).AnyTimes()
 	dev := config.NewStaticDevice(config.Named{}, api.Meter(&struct {
 		api.Meter
 		api.BatteryController
@@ -609,7 +873,7 @@ func TestBatteryRequestExternalMode(t *testing.T) {
 	}{
 		{api.BatteryUnknown, batteryPower, batteryPower, true, []float32{batteryPower / 4, 0}},
 		{api.BatteryNormal, batteryPower, batteryPower, false, nil},
-		{api.BatteryHold, batteryPower, 0, false, nil},
+		{api.BatteryHoldDischarge, batteryPower, 0, false, nil},
 		{api.BatteryCharge, batteryPower, 0, true, []float32{batteryPower / 4, batteryPower / 4}},
 		{api.BatteryDischarge, batteryPower, batteryPower, false, nil}, // unsupported, falls back to normal
 	} {
@@ -695,6 +959,7 @@ func TestLoadpointRequestChargeGoal(t *testing.T) {
 		{"no capacity, energy limit", 0, 0, 100, 10, 0, 0, 10000},
 		{"no capacity, energy limit partially charged", 0, 0, 100, 10, 4000, 4000, 10000},
 		{"no capacity, limit exceeded", 0, 0, 100, 10, 11000, 11000, 11000},
+		{"no capacity, energy plan", 0, 0, 100, 0, 2000, 1800, 6800},
 		{"capacity but no soc, energy limit", 50, 0, 100, 10, 0, 0, 10000},
 		{"capacity but no soc, no energy limit", 50, 0, 100, 0, 0, 0, 50000},
 		{"capacity but no soc, partially charged", 50, 0, 100, 0, 10000, 9000, 50000},
@@ -722,11 +987,14 @@ func TestLoadpointRequestChargeGoal(t *testing.T) {
 			lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{}).AnyTimes()
 			lp.EXPECT().EffectivePlanTime().Return(time.Time{}).AnyTimes()
 			lp.EXPECT().GetPlanGoal().Return(0.0, false).AnyTimes()
+			lp.EXPECT().GetSocPlanGoals().Return(nil).AnyTimes()
+			lp.EXPECT().GetPlanRemainingEnergy().Return(5.0).AnyTimes()
 
-			req, _ := site.loadpointRequest(lp, 8, 15*time.Minute, nil)
+			req, detail := site.loadpointRequest(lp, 8, 15*time.Minute, nil)
 
 			assert.Equal(t, tc.wantInitial, req.SInitial)
 			assert.Equal(t, tc.wantSMax, req.SMax)
+			assert.Equal(t, tc.capacity == 0 || tc.soc == 0, detail.SocUnknown, "soc unknown")
 		})
 	}
 }
@@ -752,6 +1020,7 @@ func TestLoadpointRequestChargingState(t *testing.T) {
 			lp.EXPECT().EffectiveMaxPower().Return(11000.0).AnyTimes()
 			lp.EXPECT().GetMode().Return(api.ModeNow).AnyTimes()
 			lp.EXPECT().GetStatus().Return(status).AnyTimes()
+			lp.EXPECT().EffectivePlanTime().Return(time.Time{}).AnyTimes()
 			lp.EXPECT().GetAlwaysCharge().Return(api.AlwaysChargeOff).AnyTimes()
 			lp.EXPECT().GetChargePower().Return(11000.0).AnyTimes()
 			lp.EXPECT().GetRemainingEnergy().Return(0.0).AnyTimes()
@@ -776,6 +1045,27 @@ func TestOptimizerChargingStrategy(t *testing.T) {
 	// valid change is applied (re-trigger is gated on sponsor/enabled, not unit-tested here)
 	require.NoError(t, site.SetOptimizerChargingStrategy(string(optimizer.OptimizerStrategyChargingStrategyAttenuateGridPeaks)))
 	assert.Equal(t, "attenuate_grid_peaks", site.GetOptimizerChargingStrategy())
+}
+
+func TestEndOfHorizonValue(t *testing.T) {
+	const eta = 0.9
+
+	for _, tc := range []struct {
+		name      string
+		pN, pE    float32
+		canExport bool
+		want      float32
+	}{
+		{"battery, export below import", 0.3, 0.08, true, 0.3 * eta * 0.99},
+		{"battery, export above import", 0.3, 0.33, true, 0.33 / eta * 1.01},
+		{"vehicle, export below import", 0.3, 0.08, false, 0.3 * eta * 0.99},
+		{"vehicle, export above import", 0.3, 0.33, false, 0.3 * eta * 0.99},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := endOfHorizonValue([]float32{tc.pN, 2 * tc.pN}, []float32{tc.pE, 2 * tc.pE}, eta, tc.canExport)
+			assert.InDelta(t, tc.want, got, 1e-6)
+		})
+	}
 }
 
 func TestGridExportLimit(t *testing.T) {
@@ -812,6 +1102,34 @@ func TestProfilePercentile(t *testing.T) {
 	assert.Nil(t, site.GetProfilePercentile())
 }
 
+func TestOptimizerRiskProfile(t *testing.T) {
+	site := &Site{log: util.NewLogger("foo")}
+	t.Cleanup(func() { require.NoError(t, settings.Delete(keys.OptimizerRiskProfile)) })
+
+	// default if never set
+	assert.Equal(t, &api.RiskProfile{Solar: 0.3, Demand: 0.2, Budget: 8}, site.GetOptimizerRiskProfile())
+
+	// out of range rejected, unchanged
+	require.Error(t, site.SetOptimizerRiskProfile(&api.RiskProfile{Solar: 1.1, Budget: 8}))
+	require.Error(t, site.SetOptimizerRiskProfile(&api.RiskProfile{Demand: -0.1, Budget: 8}))
+	require.Error(t, site.SetOptimizerRiskProfile(&api.RiskProfile{Solar: 0.3}))
+	require.Error(t, site.SetOptimizerRiskProfile(&api.RiskProfile{Solar: 0.3, Budget: 97}))
+	assert.Equal(t, &defaultRiskProfile, site.GetOptimizerRiskProfile())
+
+	profile := api.RiskProfile{Solar: 0.5, Demand: 0.1, Budget: 4}
+	require.NoError(t, site.SetOptimizerRiskProfile(&profile))
+	assert.Equal(t, &profile, site.GetOptimizerRiskProfile())
+
+	// removed stays empty instead of falling back to the default
+	require.NoError(t, site.SetOptimizerRiskProfile(nil))
+	assert.Nil(t, site.GetOptimizerRiskProfile())
+
+	// default is returned as copy
+	require.NoError(t, settings.Delete(keys.OptimizerRiskProfile))
+	site.GetOptimizerRiskProfile().Solar = 1
+	assert.Equal(t, 0.3, defaultRiskProfile.Solar)
+}
+
 func TestBlendMeasured(t *testing.T) {
 	slots := []float64{100, 100, 100, 100, 100, 100}
 	blendMeasured(slots, 200, 4)
@@ -834,7 +1152,7 @@ func TestCurrentSlotSuggestion(t *testing.T) {
 	}{
 		{"battery grid charge", batteryTypeBattery, 3000, 0, 1000, 0, "charge"},
 		{"battery pv charge (no import)", batteryTypeBattery, 3000, 0, 0, 1000, "normal"},
-		{"battery hold (idle while importing)", batteryTypeBattery, 0, 0, 1000, 0, "hold"},
+		{"battery holddischarge (idle while importing)", batteryTypeBattery, 0, 0, 1000, 0, "holddischarge"},
 		{"battery holdcharge (idle while exporting)", batteryTypeBattery, 0, 0, 0, 1000, "holdcharge"},
 		{"battery discharge (self-consumption while importing)", batteryTypeBattery, 0, 2000, 1000, 0, "normal"},
 		{"battery grid discharge (discharge while exporting)", batteryTypeBattery, 0, 2000, 0, 1000, "discharge"},
@@ -848,7 +1166,7 @@ func TestCurrentSlotSuggestion(t *testing.T) {
 				ChargingPower:    []float32{tc.charge},
 				DischargingPower: []float32{tc.disch},
 			}
-			s := currentSlotSuggestion(batteryDetail{Type: tc.typ}, optimizer.BatteryConfig{}, res, optimizer.TimeSeries{}, 0, tc.gridImp, tc.gridExp, 1, 0)
+			s := currentSlotSuggestion(batteryDetail{Type: tc.typ}, optimizer.BatteryConfig{}, res, optimizer.TimeSeries{}, 1, 0, tc.gridImp, tc.gridExp, 1, 0, 0)
 			assert.Equal(t, tc.want, s.Action)
 			assert.InDelta(t, tc.charge, s.Charge, 1e-3)
 			assert.InDelta(t, tc.disch, s.Discharge, 1e-3)
@@ -857,16 +1175,16 @@ func TestCurrentSlotSuggestion(t *testing.T) {
 	}
 
 	// no result yields an empty suggestion
-	assert.Empty(t, currentSlotSuggestion(batteryDetail{Type: batteryTypeBattery}, optimizer.BatteryConfig{}, optimizer.BatteryResult{}, optimizer.TimeSeries{}, 0, 1000, 0, 1, 0))
+	assert.Empty(t, currentSlotSuggestion(batteryDetail{Type: batteryTypeBattery}, optimizer.BatteryConfig{}, optimizer.BatteryResult{}, optimizer.TimeSeries{}, 1, 0, 1000, 0, 1, 0, 0))
 
 	res := optimizer.BatteryResult{
 		ChargingPower:    []float32{100, 0},
 		DischargingPower: []float32{0, 0},
 	}
-	s := currentSlotSuggestion(batteryDetail{Type: batteryTypeBattery}, optimizer.BatteryConfig{}, res, optimizer.TimeSeries{}, 1, 1000, 0, 1, 0)
-	assert.Equal(t, api.BatteryHold.String(), s.Action)
+	s := currentSlotSuggestion(batteryDetail{Type: batteryTypeBattery}, optimizer.BatteryConfig{}, res, optimizer.TimeSeries{}, 1, 1, 1000, 0, 1, 0, 0)
+	assert.Equal(t, api.BatteryHoldDischarge.String(), s.Action)
 
-	// an idle battery at its soc bound withholds nothing: normal instead of hold/holdcharge
+	// an idle battery at its soc bound withholds nothing: normal instead of holddischarge/holdcharge
 	battery := batteryDetail{Type: batteryTypeBattery}
 	req := optimizer.BatteryConfig{SMin: 1000, SMax: 9000}
 	res = optimizer.BatteryResult{
@@ -874,21 +1192,21 @@ func TestCurrentSlotSuggestion(t *testing.T) {
 		DischargingPower: []float32{0},
 		StateOfCharge:    []float32{1000},
 	}
-	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 0, 1000, 0, 1, 0).Action, "empty battery idle while importing")
+	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 1, 0, 1000, 0, 1, 0, 0).Action, "empty battery idle while importing")
 	res.StateOfCharge[0] = 9000
-	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 0, 0, 1000, 1, 0).Action, "full battery idle while exporting")
+	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 1, 0, 0, 1000, 1, 0, 0).Action, "full battery idle while exporting")
 	res.StateOfCharge[0] = 5000
-	assert.Equal(t, api.BatteryHold.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 0, 1000, 0, 1, 0).Action, "idle within bounds is withheld")
-	assert.Equal(t, api.BatteryHoldCharge.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 0, 0, 1000, 1, 0).Action, "idle within bounds is withheld")
+	assert.Equal(t, api.BatteryHoldDischarge.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 1, 0, 1000, 0, 1, 0, 0).Action, "idle within bounds is withheld")
+	assert.Equal(t, api.BatteryHoldCharge.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 1, 0, 0, 1000, 1, 0, 0).Action, "idle within bounds is withheld")
 
 	// solver noise on the grid is no import/export (#34657)
-	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 0, 4e-05, 0, 570.0/3600, 0).Action, "idle with import noise")
-	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 0, 0, 4e-05, 570.0/3600, 0).Action, "idle with export noise")
+	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 1, 0, 4e-05, 0, 570.0/3600, 0, 0).Action, "idle with import noise")
+	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 1, 0, 0, 4e-05, 570.0/3600, 0, 0).Action, "idle with export noise")
 
 	// an unsupported mode is suggested as the mode control applies instead (#35379)
-	battery.modes = []api.BatteryMode{api.BatteryNormal, api.BatteryHold, api.BatteryCharge}
-	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 0, 0, 1000, 1, 0).Action, "holdcharge unsupported")
-	assert.Equal(t, api.BatteryHold.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 0, 1000, 0, 1, 0).Action, "hold supported")
+	battery.modes = []api.BatteryMode{api.BatteryNormal, api.BatteryHoldDischarge, api.BatteryCharge}
+	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 1, 0, 0, 1000, 1, 0, 0).Action, "holdcharge unsupported")
+	assert.Equal(t, api.BatteryHoldDischarge.String(), currentSlotSuggestion(battery, req, res, optimizer.TimeSeries{}, 1, 0, 1000, 0, 1, 0, 0).Action, "holddischarge supported")
 }
 
 // TestApplyOptimizerResultPVShare covers home batteries charging from the PV surplus
@@ -932,10 +1250,10 @@ func TestApplyOptimizerResultPVShare(t *testing.T) {
 			})
 
 			site := &Site{valueChan: make(chan util.Param, 100)}
-			site.applyOptimizerResult(req, details, res, schedule, now.Add(time.Second), now)
+			site.applyOptimizerResult(optimizerSolve{req: req, details: details, res: res, schedule: schedule, completed: now}, now.Add(time.Second))
 
 			for i := range tc.charge {
-				assert.Equal(t, tc.want, site.suggestions[batteryKey(string(rune('a'+i)))].Action)
+				assert.Equal(t, tc.want, site.optimizer.suggestions[batteryKey(string(rune('a'+i)))].Action)
 			}
 		})
 	}
@@ -945,36 +1263,68 @@ func TestApplyOptimizerResultPVShare(t *testing.T) {
 // discharge when the kept energy is discharged later at a higher price
 func TestCurrentSlotSuggestionHoldWorthwhile(t *testing.T) {
 	battery := batteryDetail{Type: batteryTypeBattery}
-	req := optimizer.BatteryConfig{SMin: 1000, SMax: 9000}
+	req := optimizer.BatteryConfig{SMin: 1000, SMax: 9000, DMax: 4000}
 	ts := optimizer.TimeSeries{Dt: []int{900, 900, 900}, PN: []float32{0.26, 0.26, 0.29}}
 
-	// pv charging now, discharge at a higher price later
+	// pv charging now, discharge at a higher price later that runs the battery short
 	res := optimizer.BatteryResult{
 		ChargingPower:    []float32{500, 500, 0},
 		DischargingPower: []float32{0, 0, 500},
-		StateOfCharge:    []float32{5000, 5500, 5000},
+		StateOfCharge:    []float32{5000, 5500, 1300},
 	}
-	assert.Equal(t, api.BatteryHold.String(), currentSlotSuggestion(battery, req, res, ts, 0, 0, 0, 0.25, 0).Action, "pv charge before expensive discharge")
+	assert.Equal(t, api.BatteryHoldDischarge.String(), currentSlotSuggestion(battery, req, res, ts, 1, 0, 0, 0, 0.25, 0, 0).Action, "pv charge before expensive discharge")
 
 	res.ChargingPower[0], res.ChargingPower[1] = 0, 0
-	assert.Equal(t, api.BatteryHold.String(), currentSlotSuggestion(battery, req, res, ts, 0, 0, 0, 0.25, 0).Action, "idle balanced before expensive discharge")
+	assert.Equal(t, api.BatteryHoldDischarge.String(), currentSlotSuggestion(battery, req, res, ts, 1, 0, 0, 0, 0.25, 0, 0).Action, "idle balanced before expensive discharge")
+
+	// the expensive discharge leaves energy to spare: kept energy only raises the leftover
+	res.StateOfCharge[2] = 1500
+	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, ts, 1, 0, 0, 0, 0.25, 0, 0).Action, "slack beyond one run of full discharge")
+	res.StateOfCharge[2] = 1300
 
 	// the kept energy would be discharged at the same price
 	ts.PN[2] = 0.26
-	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, ts, 0, 0, 0, 0.25, 0).Action, "discharge at same price")
+	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, ts, 1, 0, 0, 0, 0.25, 0, 0).Action, "discharge at same price")
 
 	// battery fills up before its next discharge: kept energy only displaces pv
 	ts.PN[2] = 0.29
 	res.StateOfCharge[1] = 9000
-	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, ts, 0, 0, 0, 0.25, 0).Action, "full before discharge")
+	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, ts, 1, 0, 0, 0, 0.25, 0, 0).Action, "full before discharge")
 
 	// no later discharge at all
 	res.StateOfCharge[1] = 5500
 	res.DischargingPower[2] = 0
-	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, ts, 0, 0, 0, 0.25, 0).Action, "no later discharge")
+	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, ts, 1, 0, 0, 0, 0.25, 0, 0).Action, "no later discharge")
 
 	// idle while importing is withheld regardless of what comes later
-	assert.Equal(t, api.BatteryHold.String(), currentSlotSuggestion(battery, req, res, ts, 0, 1000, 0, 0.25, 0).Action, "idle while importing")
+	assert.Equal(t, api.BatteryHoldDischarge.String(), currentSlotSuggestion(battery, req, res, ts, 1, 0, 1000, 0, 0.25, 0, 0).Action, "idle while importing")
+}
+
+// TestHoldWorthwhilePriceAtShortfall compares the price where the plan runs the battery short,
+// not at its first discharge
+func TestHoldWorthwhilePriceAtShortfall(t *testing.T) {
+	req := optimizer.BatteryConfig{SMin: 1000, SMax: 9000, DMax: 4000}
+	res := optimizer.BatteryResult{
+		DischargingPower: []float32{0, 500, 500, 500},
+		StateOfCharge:    []float32{6000, 5500, 5000, 1300},
+	}
+	dt := []int{900, 900, 900, 900}
+
+	// spare energy in the expensive evening, short in the cheap night
+	assert.False(t, holdWorthwhile(req, res, optimizer.TimeSeries{Dt: dt, PN: []float32{0.26, 0.29, 0.29, 0.20}}, 1, 0, 0), "short at lower price")
+
+	// first discharge at the current price, short later at a higher one
+	ts := optimizer.TimeSeries{Dt: dt, PN: []float32{0.26, 0.26, 0.26, 0.35}}
+	assert.True(t, holdWorthwhile(req, res, ts, 1, 0, 0), "short at higher price")
+
+	// discharge losses widen the reserve: 1000 + 4000 W * 5 min / 0.75 = 1444 Wh
+	res.StateOfCharge[3] = 1400
+	assert.False(t, holdWorthwhile(req, res, ts, 1, 0, 0), "1400 Wh above the lossless reserve")
+	assert.True(t, holdWorthwhile(req, res, ts, 0.75, 0, 0), "1400 Wh within the lossy reserve")
+
+	// a 6 min gap until the next run widens the reserve: 1000 + 4000 W * 6 min = 1400 Wh
+	assert.False(t, holdWorthwhile(req, res, ts, 1, 0, 3*time.Minute), "gap below interval uses interval")
+	assert.True(t, holdWorthwhile(req, res, ts, 1, 0, 6*time.Minute), "1400 Wh within the 6 min reserve")
 }
 
 // TestSuggestionActionable ensures the actionable flag follows the current state
@@ -1088,11 +1438,13 @@ func reapplyFixture(site *Site, batteries []optimizer.BatteryConfig, res []optim
 	dt := []int{7 * 60, 900, 900}
 	schedule := optimizerSchedule{timestamps: asTimestamps(dt, completed), dt: dt}
 
-	site.applyOptimizerResult(
-		optimizer.OptimizationInput{TimeSeries: optimizer.TimeSeries{Dt: dt}, Batteries: batteries},
-		requestDetails{Timestamps: schedule.timestamps, BatteryDetails: details},
-		optimizer.OptimizationResult{GridImport: []float32{0, 500, 0}, Batteries: res}, // slot 1 imports
-		schedule, completed, completed)
+	site.applyOptimizerResult(optimizerSolve{
+		req:       optimizer.OptimizationInput{TimeSeries: optimizer.TimeSeries{Dt: dt}, Batteries: batteries},
+		details:   requestDetails{Timestamps: schedule.timestamps, BatteryDetails: details},
+		res:       optimizer.OptimizationResult{GridImport: []float32{0, 500, 0}, Batteries: res}, // slot 1 imports
+		schedule:  schedule,
+		completed: completed,
+	}, completed)
 
 	return completed
 }
@@ -1111,7 +1463,7 @@ func TestReapplySuggestionAcrossSlotBoundary(t *testing.T) {
 	reapplyFixture(site,
 		[]optimizer.BatteryConfig{{}, {}},
 		[]optimizer.BatteryResult{
-			reapplyIdleBattery, // hold/normal follows grid import
+			reapplyIdleBattery, // holddischarge/normal follows grid import
 			{ChargingPower: []float32{0, 11000, 0}, DischargingPower: []float32{0, 0, 0}}, // loadpoint: stop, then charge
 		},
 		[]batteryDetail{reapplyHomeBattery, {Type: batteryTypeLoadpoint, loadpoint: new(int), controllable: true}},
@@ -1123,7 +1475,7 @@ func TestReapplySuggestionAcrossSlotBoundary(t *testing.T) {
 
 	site.reapplySuggestions(reapplyMidGap)
 
-	assert.Equal(t, api.BatteryHold.String(), site.suggestion(batteryKey("home"), api.BatteryNormal.String()).Action)
+	assert.Equal(t, api.BatteryHoldDischarge.String(), site.suggestion(batteryKey("home"), api.BatteryNormal.String()).Action)
 	assert.Equal(t, actionCharge, site.suggestion(loadpointKey(0), actionStop).Action)
 }
 
@@ -1164,7 +1516,7 @@ func TestReapplySuggestionsExcludeDisconnectedLoadpoint(t *testing.T) {
 	site.reapplySuggestions(reapplyMidGap)
 
 	assert.Equal(t, actionStop, site.suggestion(loadpointKey(0), actionCharge).Action)
-	assert.Nil(t, site.lastOptimizerSolve)
+	assert.Nil(t, site.optimizer.lastSolve)
 }
 
 func TestReapplySuggestionsExpireAfterOutage(t *testing.T) {
@@ -1176,7 +1528,7 @@ func TestReapplySuggestionsExpireAfterOutage(t *testing.T) {
 	site.reapplySuggestions(completed.Add(2*tariff.SlotDuration + time.Minute))
 
 	assert.Nil(t, site.suggestion(batteryKey("home"), api.BatteryNormal.String()))
-	assert.Nil(t, site.lastOptimizerSolve)
+	assert.Nil(t, site.optimizer.lastSolve)
 }
 
 func TestCircuitMaxImport(t *testing.T) {
@@ -1198,26 +1550,99 @@ func TestCircuitMaxImport(t *testing.T) {
 	}
 }
 
+func TestCapDemandAtImportLimit(t *testing.T) {
+	lp := func(demand ...float32) optimizerBattery {
+		return optimizerBattery{
+			cfg:    optimizer.BatteryConfig{PDemand: demand},
+			detail: batteryDetail{loadpoint: new(int)},
+		}
+	}
+
+	// 3500W limit: 875Wh per slot, half of it in the shortened first slot
+	dt := []int{450, 900, 900, 900}
+	gt := []float32{50, 105, 0, 1000}
+	ft := []float32{0, 0, 60, 0}
+
+	first, second := lp(400, 875, 875, 875), lp(100, 100, 100)
+	home := optimizerBattery{cfg: optimizer.BatteryConfig{PDemand: []float32{900, 900, 900, 900}}}
+
+	capDemandAtImportLimit([]optimizerBattery{first, home, second}, gt, ft, dt, 3500)
+
+	assert.Equal(t, []float32{387.5, 770, 875, 0}, first.cfg.PDemand, "household first")
+	assert.Equal(t, []float32{0, 0, 60}, second.cfg.PDemand, "remaining headroom incl. solar")
+	assert.Equal(t, []float32{900, 900, 900, 900}, home.cfg.PDemand, "home battery untouched")
+}
+
+func TestOptimizerCircuits(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	circuit := func(parent api.Circuit, power float64) *api.MockCircuit {
+		c := api.NewMockCircuit(ctrl)
+		c.EXPECT().GetParent().Return(parent).AnyTimes()
+		c.EXPECT().EffectiveMaxPower().Return(power).AnyTimes()
+		c.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
+		return c
+	}
+
+	root := circuit(nil, 40000)
+	garage := circuit(root, 13800)
+	wallbox := circuit(garage, 7000)
+	unlimited := circuit(root, 0)
+
+	batteries := []optimizerBattery{
+		{circuit: wallbox},
+		{circuit: garage},
+		{circuit: unlimited},
+		{circuit: root},
+		{}, // home battery
+	}
+
+	assert.Equal(t, []optimizer.CircuitConfig{
+		{PMax: 7000, Batteries: []int{0}},
+		{PMax: 13800, Batteries: []int{0, 1}},
+	}, optimizerCircuits(root, batteries))
+}
+
 // TestOptimizerRerunAfterBusy verifies that a forced trigger arriving during a run is not dropped
 func TestOptimizerRerunAfterBusy(t *testing.T) {
 	enableAutomatic(t)
 	site := &Site{log: util.NewLogger("foo")}
 
 	// run in progress: forced trigger is remembered, regular one is not
-	site.optimizerMu.Lock()
+	site.optimizer.mu.Lock()
 	site.optimizerUpdateAsync(false)
-	assert.False(t, site.optimizerRerun.Load())
+	assert.False(t, site.optimizer.rerun.Load())
 	site.optimizerUpdateAsync(true)
-	assert.True(t, site.optimizerRerun.Load())
+	assert.True(t, site.optimizer.rerun.Load())
 
 	// unlock re-runs on its own, despite the closed interval gate
 	last := time.Now().Add(-time.Second)
-	site.optimizerUpdated = last
+	site.optimizer.updated = last
 	site.optimizerUnlock()
-	assert.Eventually(t, func() bool { return !site.optimizerRerun.Load() }, time.Second, time.Millisecond)
+	assert.Eventually(t, func() bool { return !site.optimizer.rerun.Load() }, time.Second, time.Millisecond)
 
 	// the re-run holds the lock from before consuming the trigger until done
-	site.optimizerMu.Lock()
-	defer site.optimizerMu.Unlock()
-	assert.True(t, site.optimizerUpdated.After(last), "pending trigger must bypass interval gate")
+	site.optimizer.mu.Lock()
+	defer site.optimizer.mu.Unlock()
+	assert.True(t, site.optimizer.updated.After(last), "pending trigger must bypass interval gate")
+}
+
+func TestValidateDemand(t *testing.T) {
+	ts := []time.Time{time.Unix(0, 0)}
+	dt := []int{900}
+
+	for _, tc := range []struct {
+		energy float32 // Wh in a 15 minute slot
+		ok     bool
+	}{
+		{250, true},
+		{maxDemandPower / 4, true},
+		{maxDemandPower/4 + 1, false},
+		{5.1e15, false},
+		{float32(math.NaN()), false},
+		{float32(math.Inf(-1)), false},
+	} {
+		err := validateDemand(dt, []float32{tc.energy}, ts)
+		assert.Equal(t, tc.ok, err == nil, "%g Wh", tc.energy)
+	}
 }

@@ -40,6 +40,8 @@ requirements:
       - Vehicle Location
       - Vehicle Commands
       - Vehicle Charging Management
+protocols: [http]
+cloud: true
 params:
   - preset: vehicle-common
   - preset: vehicle-online

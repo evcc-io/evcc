@@ -65,6 +65,7 @@ func globalsJsHandler(custom Customization) http.HandlerFunc {
 		Email      string `json:"customEmail"`
 		Phone      string `json:"customPhone"`
 		Theme      string `json:"customTheme"`
+		ExtTitle   string `json:"customExtTitle"`
 	}{
 		Version:    util.Version,
 		Commit:     util.Commit,
@@ -75,6 +76,7 @@ func globalsJsHandler(custom Customization) http.HandlerFunc {
 		Email:      custom.Email,
 		Phone:      custom.Phone,
 		Theme:      custom.Theme,
+		ExtTitle:   custom.ExtTitle,
 	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -261,6 +263,31 @@ func batteryGridDischargeHandler(site site.API) http.HandlerFunc {
 			}
 		}
 		set(w, r)
+	}
+}
+
+// optimizerRiskProfileHandler updates the optimizer risk profile, DELETE removes it
+func optimizerRiskProfileHandler(site site.API) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var profile *api.RiskProfile
+
+		if r.Method != http.MethodDelete {
+			if err := jsonDecoder(r.Body).Decode(&profile); err != nil {
+				jsonError(w, http.StatusBadRequest, err)
+				return
+			}
+			if profile == nil {
+				jsonError(w, http.StatusBadRequest, errors.New("missing risk profile"))
+				return
+			}
+		}
+
+		if err := site.SetOptimizerRiskProfile(profile); err != nil {
+			jsonError(w, http.StatusBadRequest, err)
+			return
+		}
+
+		jsonWrite(w, site.GetOptimizerRiskProfile())
 	}
 }
 
@@ -642,7 +669,7 @@ func resetDatabase(shutdown func()) http.HandlerFunc {
 		}
 
 		if req.Settings {
-			tables := []string{"settings", "configs", "caches", "meters"}
+			tables := []string{"settings", "configs", "caches", "meters", "meters_daily", "meters_flows_daily"}
 
 			for _, table := range tables {
 				if err := db.Instance.Exec("DELETE FROM " + table).Error; err != nil {

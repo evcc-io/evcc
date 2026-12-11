@@ -8,6 +8,7 @@ requirements:
   description:
     en: For demonstration purposes. Meter with a fixed set of values.
     de: Zu Demonstrationszwecken. Zähler mit festen Werten.
+protocols: []
 params:
   - name: usage
     choice: ["grid", "pv", "aux", "charge"]
@@ -52,8 +53,10 @@ params:
     unit: A
     type: int
     advanced: true
-  - name: minsoc # ignored, only relevant for battery meter, for e2e test only
+  - name: minsoc
+    deprecated: true
   - name: maxacpower
+    deprecated: true
 
 render: |
   type: custom

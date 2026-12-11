@@ -13,11 +13,13 @@ discovery:
   mdns: ["_Fronius-SE-Inverter._tcp"]
   hostname: ["fronius*"]
   mac: ["0003AC"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["pv"]
   - name: modbus
     choice: ["tcpip"]
+    id: 1
   - name: maxacpower
     deprecated: true # read from nameplate
 render: |

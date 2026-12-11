@@ -17,15 +17,14 @@
 				<ForecastGraphIcon class="tab-icon" />
 			</Item>
 
-			<Item v-if="experimental" to="/energy" :label="$t('tabBar.energy')">
+			<Item to="/energy" :label="$t('tabBar.energy')">
 				<SankeyIcon class="tab-icon" />
 			</Item>
 
-			<!-- six tabs do not fit a phone, sessions moves into the more menu there -->
 			<Item
 				to="/sessions"
 				:label="$t('tabBar.sessions')"
-				:class="{ 'd-none d-sm-flex': experimental }"
+				:class="{ 'd-none d-sm-flex': hideSessions }"
 			>
 				<SessionsIcon class="tab-icon" />
 			</Item>
@@ -37,11 +36,14 @@
 				:sponsor="sponsor"
 				:fatal="fatal"
 				:experimental="experimental"
+				:hide-sessions="hideSessions"
 				:auth-disabled="authDisabled"
 				:optimizer="optimizer"
 				:installed="installed"
 				:available-version="availableVersion"
 				:custom-brand="customBrand"
+				:custom-ext-title="customExtTitle"
+				:timezone-missing="timezoneMissing"
 			/>
 		</div>
 	</nav>
@@ -87,10 +89,12 @@ export default defineComponent({
 		offline: Boolean,
 		startupCompleted: Boolean,
 		wizardPending: Boolean,
+		timezoneMissing: Boolean,
 		optimizer: Boolean,
 		installed: String,
 		availableVersion: String,
 		customBrand: String,
+		customExtTitle: String,
 	},
 	computed: {
 		hidden() {
@@ -101,6 +105,10 @@ export default defineComponent({
 		},
 		batteryConfigured() {
 			return (this.battery?.devices?.length ?? 0) > 0;
+		},
+		// six tabs do not fit a phone, sessions moves into the more menu there
+		hideSessions() {
+			return this.batteryConfigured;
 		},
 		moreActive() {
 			const mainTabs = ["/", "/energy", "/battery", "/forecast", "/sessions"];

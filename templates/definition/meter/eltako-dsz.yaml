@@ -6,11 +6,13 @@ products:
   - brand: Eltako
     description:
       generic: DSZ16
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "charge"]
   - name: modbus
     choice: ["rs485"]
+    id: 1
 render: |
   type: mbmd
   {{- include "modbus" . }}

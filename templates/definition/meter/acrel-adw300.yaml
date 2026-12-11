@@ -3,11 +3,13 @@ products:
   - brand: Acrel
     description:
       generic: ADW300
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "charge"]
   - name: modbus
     choice: ["rs485", "tcpip"]
+    id: 1
     baudrate: 1200
 render: |
   type: custom

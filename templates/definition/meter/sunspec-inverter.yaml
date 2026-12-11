@@ -4,11 +4,13 @@ products:
       de: SunSpec Wechselrichter
       en: SunSpec Inverter
 group: generic
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
   - name: modbus
     choice: ["tcpip", "rs485"]
+    id: 1
   - preset: battery-params
 render: |
   type: custom

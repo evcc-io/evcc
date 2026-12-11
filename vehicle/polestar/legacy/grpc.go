@@ -37,9 +37,11 @@ const (
 	defaultGrpcPort = 443
 )
 
-// GrpcAPI is the Polestar gRPC battery API client
+// GrpcAPI is the Polestar gRPC API client
 type GrpcAPI struct {
-	client pb.BatteryServiceClient
+	client      pb.BatteryServiceClient
+	odometer    pb.OdometerServiceClient
+	unsupported error // set once the backend permanently refuses the vehicle
 }
 
 // NewGrpcAPI creates a Polestar gRPC battery API client. The token source is
@@ -59,7 +61,8 @@ func NewGrpcAPI(log *util.Logger, ts oauth2.TokenSource) (*GrpcAPI, error) {
 	}
 
 	return &GrpcAPI{
-		client: pb.NewBatteryServiceClient(conn),
+		client:   pb.NewBatteryServiceClient(conn),
+		odometer: pb.NewOdometerServiceClient(conn),
 	}, nil
 }
 
@@ -116,6 +119,10 @@ func discoverC3Host(log *util.Logger) (string, error) {
 
 // Battery returns the latest battery state for the given VIN
 func (v *GrpcAPI) Battery(ctx context.Context, vin string) (*pb.Battery, error) {
+	if v.unsupported != nil {
+		return nil, v.unsupported
+	}
+
 	ctx = metadata.AppendToOutgoingContext(ctx, "vin", vin)
 
 	res, err := v.client.GetLatestBattery(ctx, &pb.GetBatteryRequest{
@@ -123,7 +130,11 @@ func (v *GrpcAPI) Battery(ctx context.Context, vin string) (*pb.Battery, error) 
 		Vin: vin,
 	})
 	if err != nil {
-		return nil, retryable(err)
+		err = grpcError(err)
+		if errors.Is(err, api.ErrNotAvailable) {
+			v.unsupported = err
+		}
+		return nil, err
 	}
 
 	battery := res.GetBattery()
@@ -134,13 +145,41 @@ func (v *GrpcAPI) Battery(ctx context.Context, vin string) (*pb.Battery, error) 
 	return battery, nil
 }
 
-// retryable marks transient gRPC errors as api.ErrMustRetry so util.Cached
-// retries them on the next cycle instead of caching the failure and delaying
-// recovery via exponential back-off.
-func retryable(err error) error {
+// Odometer returns the odometer in km for the given VIN
+func (v *GrpcAPI) Odometer(ctx context.Context, vin string) (float64, error) {
+	ctx = metadata.AppendToOutgoingContext(ctx, "vin", vin)
+
+	// server streams updates, the first message is the latest state
+	stream, err := v.odometer.GetOdometer(ctx, &pb.GetOdometerRequest{
+		Id:  uuid.New().String(),
+		Vin: vin,
+	})
+	if err != nil {
+		return 0, grpcError(err)
+	}
+
+	res, err := stream.Recv()
+	if err != nil {
+		return 0, grpcError(err)
+	}
+
+	odo := res.GetOdometer()
+	if odo == nil {
+		return 0, api.ErrNotAvailable
+	}
+
+	return float64(odo.GetOdometerMeters()) / 1e3, nil
+}
+
+// grpcError marks transient gRPC errors as api.ErrMustRetry so util.Cached retries
+// them on the next cycle, and permanent refusals as api.ErrNotAvailable.
+func grpcError(err error) error {
 	switch status.Code(err) {
 	case codes.Unavailable, codes.DeadlineExceeded:
 		return fmt.Errorf("%w: %w", api.ErrMustRetry, err)
+	case codes.PermissionDenied, codes.Unimplemented, codes.NotFound:
+		// vehicle not provisioned for this service, see pypolestar/pypolestar@99de7f0
+		return fmt.Errorf("not supported by this vehicle: %w: %w", api.ErrNotAvailable, err)
 	default:
 		return err
 	}

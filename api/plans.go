@@ -8,7 +8,6 @@ import (
 type RepeatingPlan struct {
 	Weekdays []int  `json:"weekdays"` // 0-6 (Sunday-Saturday)
 	Time     string `json:"time"`     // HH:MM
-	Tz       string `json:"tz"`       // timezone in IANA format
 	Soc      int    `json:"soc"`      // target soc
 	Active   bool   `json:"active"`   // active flag
 }
@@ -42,4 +41,13 @@ func (ps *PlanStrategy) UnmarshalJSON(data []byte) error {
 	}
 
 	return nil
+}
+
+// UnmarshalMapstructure decodes the JSON format, where precondition is in seconds
+func (ps *PlanStrategy) UnmarshalMapstructure(input any) error {
+	b, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, ps)
 }

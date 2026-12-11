@@ -8,6 +8,7 @@
 		:config-modal-name="name"
 		:prevent-dismiss="dirty"
 		@open="handleOpen"
+		@opened="focusRequestedField"
 		@close="handleClose"
 		@visibilitychange="handleVisibilityChange"
 	>
@@ -186,7 +187,7 @@
 								v-model:baudrate="values['baudrate']"
 								v-model:comset="values['comset']"
 								component-id="device"
-								:defaultId="modbus.ID ? Number(modbus.ID) : undefined"
+								:defaultId="modbusDefaultId"
 								:defaultComset="modbus.Comset"
 								:defaultBaudrate="modbus.Baudrate"
 								:defaultPort="modbus.Port"
@@ -207,7 +208,7 @@
 								:currency="currency"
 							/>
 
-							<PropertyCollapsible>
+							<PropertyCollapsible :expanded="focusAdvanced">
 								<template v-if="advancedParams.length || modbus" #advanced>
 									<ModbusAdvanced
 										v-if="modbus"
@@ -485,6 +486,12 @@ export default defineComponent({
 		advancedParams() {
 			return this.templateParams.filter((p) => p.Advanced || p.Deprecated);
 		},
+		focusParam(): string | undefined {
+			return this.name ? getModal(this.name)?.focus : undefined;
+		},
+		focusAdvanced(): boolean {
+			return this.advancedParams.some((p) => p.Name === this.focusParam);
+		},
 		visibleParams() {
 			return this.authRequired ? this.authParams : this.templateParams;
 		},
@@ -501,9 +508,14 @@ export default defineComponent({
 		modbusCapabilities() {
 			return (this.modbus?.Choice || []) as ModbusCapability[];
 		},
+		modbusDefaultId(): number | undefined {
+			if (!this.modbus) return undefined;
+			// a default of 0 is omitted by the api
+			return Number(this.modbus.ID ?? 0);
+		},
 		modbusDefaults() {
 			return {
-				id: this.modbus?.ID,
+				id: this.modbusDefaultId,
 				comset: this.modbus?.Comset,
 				baudrate: this.modbus?.Baudrate,
 				port: this.modbus?.Port,
@@ -686,6 +698,9 @@ export default defineComponent({
 				this.succeeded = false;
 			}
 		},
+		template() {
+			this.$nextTick(this.focusRequestedField);
+		},
 		templateName(newValue, oldValue) {
 			// Sync back to parent if using externalTemplate
 			if (this.externalTemplate !== undefined && newValue !== this.externalTemplate) {
@@ -830,7 +845,7 @@ export default defineComponent({
 		applyDefaults() {
 			// late-arriving defaults must not mark a clean form dirty
 			const wasClean = !this.dirty;
-			applyDefaultsFromTemplate(this.template, this.values);
+			applyDefaultsFromTemplate(this.templateParams, this.values);
 
 			// Allow parent to apply custom defaults
 			if (this.applyCustomDefaults) {
@@ -1020,6 +1035,11 @@ export default defineComponent({
 			if (this.id === undefined) return;
 			this.$emit("disable", { id: this.id, disable });
 			await closeModal();
+		},
+		// bootstrap moves focus to the modal once it is shown, so this runs again on opened
+		focusRequestedField() {
+			if (!this.focusParam || !this.isModalVisible) return;
+			document.getElementById(`${this.idPrefix}Param${this.focusParam}`)?.focus();
 		},
 		handleOpen() {
 			this.isModalVisible = true;

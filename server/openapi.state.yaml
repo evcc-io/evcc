@@ -57,9 +57,13 @@ components:
           type: string
           example: linux/amd64
         timezone:
-          description: Server time zone abbreviation and UTC offset.
+          description: Time zone as IANA name. Empty if the system time zone has no known name.
           type: string
-          example: CEST +02:00
+          example: Europe/Berlin
+        timezoneConfigured:
+          description: Time zone set in the site settings as IANA name, applies after a restart. Empty if the system time zone is used.
+          type: string
+          example: Europe/Berlin
         battery:
           $ref: "#/components/schemas/Battery"
           description: Aggregated home battery state.
@@ -295,6 +299,11 @@ components:
           type: array
           items:
             type: string
+        optimizerRiskProfile:
+          description: Forecast uncertainty the optimizer hedges against. Null plans on the forecasts as they are.
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/RiskProfile"
         mcp:
           description: Built-in MCP server is enabled.
           type: boolean
@@ -352,6 +361,15 @@ components:
         forecast:
           $ref: "#/components/schemas/BatteryForecast"
           description: Projected charge levels based on the solar and price forecast.
+        price:
+          description: Average price of the stored energy per kWh, in the configured currency. Derived from how the battery was charged.
+          type: number
+        co2:
+          description: Average CO₂ emissions of the stored energy in g/kWh. Derived from how the battery was charged.
+          type: number
+        pvShare:
+          description: Share of solar energy in the stored energy, between 0 and 1. Derived from how the battery was charged.
+          type: number
       required:
         - power
         - capacity
@@ -387,6 +405,9 @@ components:
       description: Measurement data of a single home battery meter.
       type: object
       properties:
+        id:
+          description: Config id of the meter. Unset for meters defined in evcc.yaml.
+          type: number
         name:
           description: Unique device name of the meter.
           type: string
@@ -412,6 +433,11 @@ components:
             type: number
         currents:
           description: Current per phase in A.
+          type: array
+          items:
+            type: number
+        voltages:
+          description: Voltage per phase in V.
           type: array
           items:
             type: number
@@ -449,7 +475,7 @@ components:
       enum:
         - unknown
         - normal
-        - hold
+        - holddischarge
         - charge
         - holdcharge
         - discharge
@@ -462,7 +488,7 @@ components:
           type: string
           enum:
             - normal
-            - hold
+            - holddischarge
             - charge
             - holdcharge
             - discharge
@@ -694,12 +720,18 @@ components:
           items:
             $ref: "#/components/schemas/ForecastSlot"
     ForecastSlot:
-      description: A forecast time slot as [start, end, value] array. Start and end are unix seconds. Value unit depends on the forecast type.
-      type: array
-      items:
-        type: number
-      minItems: 3
-      maxItems: 3
+      description: A forecast time slot as [start, end, value] array. Start and end are unix seconds. Value unit depends on the forecast type. A trailing 1 marks an estimate.
+      anyOf:
+        - type: array
+          items:
+            type: number
+          minItems: 3
+          maxItems: 3
+        - type: array
+          items:
+            type: number
+          minItems: 4
+          maxItems: 4
     GenericConfigStatus:
       description: Configuration and runtime status of an integration. Structure depends on configuration.
       type: object
@@ -818,7 +850,7 @@ components:
           description: Estimated remaining charging time in seconds.
           type: number
         chargeRemainingEnergy:
-          description: Estimated remaining energy in kWh.
+          description: Estimated remaining energy in Wh.
           type: number
         chargeTotalImport:
           description: Total energy imported by the charge meter in kWh.
@@ -829,7 +861,7 @@ components:
           items:
             type: number
         chargedEnergy:
-          description: Energy charged in the current charging session in kWh.
+          description: Energy charged in the current charging session in Wh.
           type: number
         chargerFeatureAutodetectDisabled:
           description: The connected vehicle is not identified automatically by its status.
@@ -1031,18 +1063,18 @@ components:
         pvRemaining:
           description: Remaining time until the pending charge start or stop action executes, in seconds.
           type: number
-        last24hEnergy:
-          description: Energy used in the last 24 hours in kWh.
-          type: number
-        last7dEnergy:
-          description: Energy used in the last 7 days in kWh.
-          type: number
+        last24h:
+          $ref: "#/components/schemas/PeriodStats"
+          description: Energy stats of the last 24 hours.
+        last7d:
+          $ref: "#/components/schemas/PeriodStats"
+          description: Energy stats of the last 7 days.
         sessionCo2PerKWh:
           description: Average CO₂ emissions of the current charging session in g/kWh.
           type: number
           nullable: true
         sessionEnergy:
-          description: Energy charged in the current charging session in kWh.
+          description: Energy charged in the current charging session in Wh.
           type: number
         sessionPrice:
           description: Total cost of the current charging session in the configured currency.
@@ -1091,7 +1123,7 @@ components:
           description: Loadpoint title for UI display.
           type: string
         todayEnergy:
-          description: Energy used since midnight in kWh.
+          description: Energy used since midnight in Wh.
           type: number
         vehicleClimaterActive:
           description: Climater of the connected vehicle is active.
@@ -1236,8 +1268,11 @@ components:
         grid:
           description: Planned site grid flow of the slot in W, positive means import.
           type: number
-        battery:
+        batteryDischarge:
           description: Planned home battery discharge feeding the site in W.
+          type: number
+        batteryCharge:
+          description: Planned home battery charge in W.
           type: number
         actionable:
           description: Suggestion differs from the current operating mode.
@@ -1311,6 +1346,9 @@ components:
       description: Measurement data of a single meter.
       type: object
       properties:
+        id:
+          description: Config id of the meter. Unset for meters defined in evcc.yaml.
+          type: number
         name:
           description: Unique device name of the meter.
           type: string
@@ -1336,6 +1374,11 @@ components:
             type: number
         currents:
           description: Current per phase in A.
+          type: array
+          items:
+            type: number
+        voltages:
+          description: Voltage per phase in V.
           type: array
           items:
             type: number
@@ -1619,6 +1662,33 @@ components:
         - off
         - battery
         - full
+    PeriodStats:
+      description: Energy stats of a loadpoint over a period, attributed per 15-minute slot like the energy page.
+      type: object
+      properties:
+        energy:
+          description: Energy used in Wh.
+          type: number
+        pvEnergy:
+          description: Energy from solar in Wh.
+          type: number
+        batteryEnergy:
+          description: Energy from the home battery in Wh.
+          type: number
+        pricePerKWh:
+          description: Average energy price per kWh in the configured currency.
+          type: number
+          nullable: true
+        price:
+          description: Total cost in the configured currency.
+          type: number
+          nullable: true
+      required:
+        - energy
+        - pvEnergy
+        - batteryEnergy
+        - pricePerKWh
+        - price
     PhaseAction:
       description: Pending phase switching action in smart mode.
       type: string
@@ -1661,6 +1731,9 @@ components:
         value:
           description: Price per kWh in the configured currency or emissions in g/kWh.
           type: number
+        estimate:
+          description: Predicted value that may still be replaced by an actual one.
+          type: boolean
       required:
         - start
         - end
@@ -1724,10 +1797,7 @@ components:
           items:
             type: number
         time:
-          description: Target time in HH:MM format.
-          type: string
-        tz:
-          description: Time zone of the target time, like Europe/Berlin.
+          description: Target time in HH:MM format, in the time zone of the `timezone` state.
           type: string
         soc:
           description: SoC goal in %.
@@ -1738,9 +1808,25 @@ components:
       required:
         - weekdays
         - time
-        - tz
         - soc
         - active
+    RiskProfile:
+      description: Forecast uncertainty the optimizer hedges against.
+      type: object
+      properties:
+        solar:
+          description: Share of the solar forecast a slot may fall short of, between 0 and 1.
+          type: number
+        demand:
+          description: Share of the demand forecast a slot may exceed, between 0 and 1.
+          type: number
+        budget:
+          description: 15min slots per day that deviate adversely, above 0 up to 96.
+          type: number
+      required:
+        - solar
+        - demand
+        - budget
     ShmConfig:
       description: SMA Home Manager configuration.
       type: object

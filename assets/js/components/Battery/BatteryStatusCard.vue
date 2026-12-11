@@ -16,11 +16,18 @@
 			<LabelAndValue
 				class="text-center"
 				:label="$t('battery.card.energy')"
-				:value="hasCapacity ? energyKWh : '–'"
-				:valueFmt="hasCapacity ? energyFmt : undefined"
-				:extraValue="hasCapacity ? energySub : undefined"
+				:value="energyKWh"
+				:valueFmt="energyFmt"
+				:extraValue="energySub"
 				align="center"
-			/>
+			>
+				<template v-if="!hasCapacity" #default>
+					<div class="text-warning">{{ $t("battery.card.capacityMissing") }}</div>
+					<router-link v-if="configRoute" :to="configRoute" class="small">
+						{{ $t("battery.card.configure") }}
+					</router-link>
+				</template>
+			</LabelAndValue>
 
 			<LabelAndValue
 				class="text-end"
@@ -42,6 +49,8 @@
 
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
+import type { RouteLocationRaw } from "vue-router";
+import { buildQuery } from "@/configModal";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
 import Card from "../Helper/Card.vue";
 import LabelAndValue from "../Helper/LabelAndValue.vue";
@@ -56,6 +65,7 @@ export default defineComponent({
 	inheritAttrs: false,
 	props: {
 		title: { type: String, default: "" },
+		id: Number,
 		soc: { type: Number, default: 0 },
 		power: { type: Number, default: 0 }, // W, + discharging / - charging
 		capacity: { type: Number, default: 0 }, // kWh, 0 = unspecified
@@ -68,6 +78,13 @@ export default defineComponent({
 	computed: {
 		hasCapacity(): boolean {
 			return this.capacity > 0;
+		},
+		configRoute(): RouteLocationRaw | null {
+			if (!this.id) {
+				return null;
+			}
+			const entry = { name: "meter", type: "battery", id: this.id, focus: "capacity" };
+			return { path: "/config", query: buildQuery([entry]), hash: "#pv-battery" };
 		},
 		energyKWh(): number {
 			return (this.soc / 100) * this.capacity;
@@ -85,7 +102,7 @@ export default defineComponent({
 		},
 		// mode takes priority over the raw power reading when the battery is controllable
 		statusState():
-			| BATTERY_MODE.HOLD
+			| BATTERY_MODE.HOLDDISCHARGE
 			| BATTERY_MODE.HOLDCHARGE
 			| BATTERY_MODE.CHARGE
 			| BATTERY_MODE.DISCHARGE
@@ -93,7 +110,8 @@ export default defineComponent({
 			| "discharging"
 			| "idle" {
 			if (this.controllable) {
-				if (this.batteryMode === BATTERY_MODE.HOLD) return BATTERY_MODE.HOLD;
+				if (this.batteryMode === BATTERY_MODE.HOLDDISCHARGE)
+					return BATTERY_MODE.HOLDDISCHARGE;
 				if (this.batteryMode === BATTERY_MODE.HOLDCHARGE) return BATTERY_MODE.HOLDCHARGE;
 				if (this.batteryMode === BATTERY_MODE.CHARGE) return BATTERY_MODE.CHARGE;
 				if (this.batteryMode === BATTERY_MODE.DISCHARGE) return BATTERY_MODE.DISCHARGE;
@@ -104,8 +122,8 @@ export default defineComponent({
 		},
 		powerState(): string | undefined {
 			switch (this.statusState) {
-				case BATTERY_MODE.HOLD:
-					return this.$t("battery.card.hold");
+				case BATTERY_MODE.HOLDDISCHARGE:
+					return this.$t("battery.card.holdDischarge");
 				case BATTERY_MODE.HOLDCHARGE:
 					return this.$t("battery.card.holdCharge");
 				case BATTERY_MODE.CHARGE:

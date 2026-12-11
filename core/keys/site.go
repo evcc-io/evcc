@@ -63,10 +63,15 @@ const (
 	// forecast settings
 	SolarAdjusted     = "solarAdjusted"
 	ProfilePercentile = "profilePercentile"
+	MetricsDailyTZ    = "metricsDailyTZ" // time zone of the daily energy rollup
+
+	// metrics
+	MetricsFillVersion = "metricsFillVersion"
 
 	// optimizer
 	OptimizerChargingStrategy   = "optimizerChargingStrategy"
 	OptimizerChargingStrategies = "optimizerChargingStrategies"
+	OptimizerRiskProfile        = "optimizerRiskProfile"
 
 	// battery status
 	Battery     = "battery"

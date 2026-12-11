@@ -3,11 +3,13 @@ products:
   - brand: SAJ
     description:
       generic: R5 Series Solar Inverter
+protocols: [modbus]
 params:
   - name: usage
     choice: ["pv"]
   - name: modbus
     choice: ["rs485"]
+    id: 1
     baudrate: 9600
     comset: 8N1
 render: |

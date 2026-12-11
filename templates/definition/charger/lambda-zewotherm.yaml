@@ -23,9 +23,11 @@ requirements:
 
       - E-Meter communication type: "ModBus Client"
       - E-Meter measuring point: "Energy-Input"
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
+    id: 1
   - name: tempsource
     type: choice
     choice: ["warmwater_top", "warmwater_bottom", "buffer_top", "buffer_bottom"]

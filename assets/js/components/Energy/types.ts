@@ -1,3 +1,4 @@
+import type { SourceRow } from "./mix";
 export type FlowSource = "pv" | "battery" | "grid";
 export type FlowSink = "home" | "battery" | "loadpoint" | "export";
 
@@ -7,6 +8,16 @@ export interface Flow {
   energy: number; // kWh
   cost?: number; // home and loadpoint only
   pricedEnergy?: number; // kWh with a price
+  pvEnergy?: number; // kWh from solar, directly or via the battery
+}
+
+// the flow chart shows loadpoints as two sinks
+export type ChartSink = Exclude<FlowSink, "loadpoint"> | "charging" | "heating";
+
+export interface ChartFlow {
+  from: FlowSource;
+  to: ChartSink;
+  energy: number; // kWh
 }
 
 export interface FlowCost {
@@ -73,16 +84,23 @@ export interface ConsumerEnergy {
   cost?: number; // undefined without price data
 }
 
-// loadpoint and consumer charts
+// a single entity or a group in one hue
 export enum ENTITY_CHART {
   BARS = "bars",
   PATTERN = "pattern",
 }
 
-// the consumers card: shares of the period, or the consumers over time
-export enum CONSUMER_VIEW {
+// several entities with a color each: over time, or their shares of the period
+export enum GROUP_CHART {
+  BARS = "bars",
   TREEMAP = "treemap",
-  RIVER = "river",
+}
+
+export interface TreemapTile {
+  key: string; // entity title or OTHERS
+  name: string;
+  value: number; // kWh
+  color: string;
 }
 
 // the overview card
@@ -101,5 +119,23 @@ export interface StatItem {
   sub?: string;
   tooltip?: string;
   accent?: string; // text color class for the value
-  empty?: string; // shown instead of a value, with a link to the tariff settings
+  pending?: boolean;
+  empty?: string; // shown instead of a value
+  configure?: boolean; // with a link to the tariff settings: nothing is configured yet
+  selectable?: boolean; // false: not a button in a row with a chosen stat
+}
+
+// a stat whose value is on its way, `sub` set keeps the subline's place
+export const pendingStat = (key: string, label: string, sub = ""): StatItem => ({
+  key,
+  label,
+  pending: true,
+  sub,
+});
+
+// a breakdown by source and the card it belongs to
+export interface SourcesDetail {
+  owner: string;
+  title: string;
+  rows: SourceRow[];
 }

@@ -23,19 +23,21 @@ Directions per group:
 
 `home` is not a meter. It is the residual of the live power balance: grid + pv + battery discharge minus loadpoint charging, clamped at zero, integrated per slot. It is the whole house load excluding loadpoints. Consumers are sub-meters of home; `meter` entities are monitoring only and never enter any balance.
 
-Everything works on slots, never on session records. Sessions use an instantaneous solar share, the slot model nets import and export inside 15 minutes. The two will disagree on "solar %", by design. The Energy page follows the slot model, Sessions stay as they are.
+Everything works on slots, never on session records. Sessions use an instantaneous solar share, the slot model only knows the sums of 15 minutes. The two will disagree on "solar %", by design. The Energy page follows the slot model, Sessions stay as they are.
 
 ## Source attribution
 
 Each slot has sources (PV production, battery discharge, grid import) and sinks (home, battery charge, loadpoints, export). Which source fed which sink is not measurable, so it is assigned by a priority rule, applied per slot and summed over the period:
 
 1. Sources in order PV, battery, grid.
-2. Sinks in order home, battery charge, loadpoints, export.
+2. Sinks in order export, home, battery charge, loadpoints.
 3. Walk sources outer, sinks inner, moving `min(remaining source, remaining sink)` each step. Battery does not feed itself, grid does not feed export.
 
-This is the same rule the live control loop uses for the green share, so the page and the running system tell the same story. Home comes before loadpoints because the house load is not steerable while charging is. Anything a slot's sources cannot cover (meter mismatch, coarse counters, missing entity) is silently dropped rather than invented. Attributed totals are therefore always at or below the metered totals.
+Export comes first because only own energy can be exported. A slot with both import and export keeps both: the export came from PV or battery, the import went to home, battery charge or loadpoints. Serving home first would hand it the exported PV and drop the import. Home, battery charge and loadpoints follow the rule the live control loop uses for the green share, so the page and the running system tell the same story. Home comes before loadpoints because the house load is not steerable while charging is. Anything a slot's sources cannot cover (meter mismatch, coarse counters, missing entity) is silently dropped rather than invented. Attributed totals are therefore always at or below the metered totals.
 
 Everything downstream is built on these flows: the flow chart, the source mix bars (share of PV, battery, grid in what reached a sink), autarky, cost and CO2.
+
+The flow chart shows the loadpoint sink as two sinks, charging and heating. Within a slot all loadpoints share the sink's source split, so the flows of the chargers and of the heaters each add up to their part of the sink and match the charging and heating cards.
 
 The overview bar chart uses a simpler per-bucket split on the client: production covers export first, then battery charging, the remainder is self-consumption. Stacked from the baseline: self-consumption, battery charge, export above it, battery discharge and grid import below.
 
@@ -43,11 +45,13 @@ The usage view keeps that column, from minus import and discharge up to producti
 
 ## Metered versus attributed
 
-Headline numbers that a user can compare against their meter (grid import, grid export, production, home consumption, battery charge and discharge) are metered sums. Numbers that describe relationships (autarky, self-consumption, source mix, savings) are derived from the attribution. The two can differ slightly, which is accepted. A cost box never claims to explain more energy than the tariff-covered attributed energy.
+Headline numbers that a user can compare against their meter (grid import, grid export, production, home consumption, battery charge and discharge) are metered sums. Numbers that describe relationships (autarky, self-consumption, source mix, savings) are derived from the attribution. The two can differ, which is accepted: counters that tick in 0.1 kWh steps land a slot late and lose several percent to the attribution. A cost box never claims to explain more energy than the tariff-covered attributed energy.
+
+The flow chart follows the same split. Its node labels are the metered totals of the cards, its links are attributed and add up to less.
 
 ## Derived ratios
 
-- **Autarky** = 1 - grid share of what reached home and loadpoints.
+- **Autarky** = 1 - attributed grid import over what reached home and loadpoints. Grid energy charged into the battery counts as import, so it can be lower than the grid share of the summary ring suggests.
 - **Self-consumption** = 1 - export share of PV production.
 - **Source mix per sink** = share of each source in the energy that reached that sink.
 
@@ -60,12 +64,18 @@ Prices are applied at slot level and summed, never as period average times energ
 Per slot with a grid price:
 
 - Import cost = import × grid price. Export revenue = export × feed-in price.
-- **Consumption cost**: grid energy that reached home or loadpoints at the grid price, plus self-produced energy that reached them at the feed-in price. The feed-in price is the opportunity cost: that kWh could have been sold.
+- **Consumption cost**: grid energy that reached home or loadpoints at the grid price, plus PV energy that reached them at the feed-in price. The feed-in price is the opportunity cost: that kWh could have been sold. Battery energy is priced at what it cost to charge, see below.
 - Each flow into home or loadpoints carries its own cost and priced energy under the same rule. Consumption cost is the sum of these flows, and it can be split by source.
 - **Baseline**: the same consumed energy at the period's average grid price, as if there were no PV and no battery. The page derives it from the average grid price and the priced consumption.
-- **Savings** = baseline - consumption cost.
+- **Savings** = baseline - consumption cost. The baseline is a household that uses the same energy spread evenly over the period, all from the grid. Consuming when the grid is cheaper or cleaner than average therefore counts as savings, load shifting is meant to show up here.
 
-CO2 works the same way with grid intensity, but self-produced energy counts as zero, so consumption CO2 is only the grid share.
+CO2 works the same way with grid intensity, but self-produced energy counts as zero, so consumption CO2 is only the grid share, including the grid energy the battery carries.
+
+The battery carries a stock of energy with its cost. Charging adds the attributed energy at the price of its source: grid at the grid price, PV at the feed-in price. Discharging takes energy out at the stock's average price, so a battery charged from the grid at night costs the night price when it is discharged at noon. A discharge the stock cannot cover is priced as own energy at the feed-in price, which is also the start of the history. A fixed efficiency (`batteryEfficiency`, 0.9 like the optimizer) models the losses: charged energy keeps its full cost and CO2 but only that share enters the stock, so a kWh out costs more than a kWh in. The real efficiency differs per device, so the stock is an estimate. If it is better, discharges outrun the stock and end up in the own energy fallback. If it is worse, energy that is already lost stays in the stock and keeps old prices in the average. Anchoring the stock to the battery's SoC is a later step. The stock carries CO2 the same way: grid energy at the grid intensity, PV at zero. It also carries the PV share: energy charged from PV counts as PV, a discharge passes the stock's share on and what the stock cannot cover is own energy, so PV as well. Home and loadpoint flows report it as `pvEnergy`, directly from PV or via the battery, the base for self-consumption including stored PV energy. Energy charged in a slot without a price or CO2 value counts as unknown and does not dilute the average. A discharge is taken out of the stock in full, also the part that goes to export.
+
+`metrics.BatteryValue` gives the average price and CO2 per kWh of the stock at the start of the current slot. The rollup worker computes it once per slot and after a change to the history, so the control loop never reads the database for it. The site publishes them as `battery.price` and `battery.co2` (also to MQTT), absent while the stock holds no priced energy or none with a CO2 value.
+
+The stock runs from slot to slot across day boundaries, so a day's rollup stores the stock at its end and the next day starts from it. A change to a completed day therefore drops the rollup of every later day (`writeDays`), the rolled up days stay a prefix of the history. A read that starts inside the rolled up history takes the stock from the last rolled up day before it (`stockAt`).
 
 Slots without a price (or CO2 value) are excluded from the cost model on both sides. Every cost is therefore reported together with the energy it covers. The displayed "priced energy" is what the savings figure covers, so a partially priced period is visibly smaller instead of wrong. An average price is always cost divided by priced energy, never by all energy: the month in which price recording began would otherwise show a price that is far too low. The effective price per kWh shown next to savings is consumption cost divided by priced consumption, compared with the average grid price.
 
@@ -96,13 +106,26 @@ Principles:
 - **Show what is covered.** Cost and CO2 tiles print the priced energy they explain. Without any tariff data they show a "no price data" state with a link to tariff configuration instead of zeros.
 - **Drop, do not stretch.** Attribution never scales a source up to meet a sink. Unexplained energy disappears from ratios rather than being assigned to grid by default.
 - **Clamp residuals at zero.** "Others" (home minus tracked consumers) is clamped per slot so meter noise or a consumer briefly exceeding home never produces negative consumption.
-- **Slot gaps are tolerated in sums.** A day with 91 to 95 slots after a restart sums fine. Recovered slots (downtime energy written into one slot) are kept in sums but excluded from profile averages, where they would distort the shape.
+- **A single missing slot is interpolated once, at write time.** A slot missing between two measured slots (a restart) is persisted as the mean of its neighbors (`core/metrics/fill.go`), readers never interpolate energy. Gaps in existing history are filled once at boot, tracked by the `metricsFillVersion` setting, so a changed algorithm can regenerate the interpolated slots. Longer gaps stay empty, sums tolerate them. Recovered slots (downtime energy written into one slot) are kept in sums but excluded from profile averages, where they would distort the shape.
 
 Known data quality traits that are accepted, not fixed:
 
 - Chargers that report energy hourly (Easee) lump an hour into one slot. Daily sums are right, slot-level solar share and cost for those loadpoints are approximate.
 - Battery counters with coarse resolution can show cumulative discharge above charge. No efficiency figure is derived from them. Throughput and SoC are fine.
 - Entities have different "valid since" dates. Autarky without a grid meter, or savings before tariffs were persisted, is simply absent or covers less energy.
+
+## Daily rollup
+
+Reading every slot of a month or year is too slow on small devices, so completed local days are summed up once and stored (`core/metrics/daily.go`).
+
+- `meters_daily` holds the energy and grid cost sums per entity and day. `meters_flows_daily` holds the attribution of the day as JSON. A day is rolled up if and only if it has a row in `meters_flows_daily`, also without data. There is no other state, the rolled up days may have gaps.
+- Day and month aggregates and the flows read the rolled up days that are inside the period from start to end from these tables. Everything else comes from the slots: the current day, partial days at the edges of a period, days that are not rolled up, 15 minute and hourly aggregates. A reader gets the days and their rows in one statement, so it never sees half a day.
+- A day is rolled up once its slots cannot change anymore (`dailyDelay`). One background worker (`metrics.Rollup`, started by the run command) rolls up the days that are missing between the first slot and the last completed day: at startup, when the next day completes and after a change to completed days. A read never rolls up. A failed rollup is logged and retried after 15 minutes. Other commands (`evcc dump`, `evcc metrics`) read the rollup but do not write it.
+- Attribution stays per slot. A day stores the attributed sums, which add up over days. Never attribute daily sums.
+- A change to completed days goes through `writeDays`: slots, tariffs, deletes. It deletes the rollup of these days and all later ones (battery stock) in the transaction of the change and wakes up the worker. `dailyMu` keeps such a change and the worker apart, so no day is rolled up from slots that change meanwhile. Writes to the current day take neither the lock nor touch the rollup. A meter regrouped as consumer and a backfill of slot gaps (new `fillVersion`) drop the whole rollup. Slots edited outside of evcc need both tables cleared.
+- The rollup is dropped completely and rebuilt on a time zone change: when the stored zone name (`metricsDailyTZ` setting) differs from the current one, or the newest day is no local midnight anymore. Every command checks this when it opens the database, right after the time zone is configured and before anything reads the rollup. It is also rebuilt when a row has another `version` than `flowVersion` (`LoadDaily`). Every change to attribution, pricing, the fields of `flowAcc` or the stored columns has to raise `flowVersion`, otherwise past days are read with the new structure and sum up wrong. Rows written before the column count as version 0.
+- Slots changed by SQL do not pass `writeDays`. `evcc metrics reset` drops the rollup then, the worker of a running evcc rebuilds it within an hour.
+- All buckets are computed in Go from the local wall clock and passed to SQL as bounds. SQL never converts to local time. A day starts at the first instant of the local date, which is not midnight where daylight saving skips it. The hour repeated when daylight saving ends is one bucket.
 
 ## Tariff aggregation for charts
 
