@@ -144,6 +144,12 @@ func DeleteEnergy(from, to time.Time, filter ...EnergyFilter) (int64, error) {
 			}
 		}
 
+		// reusable for both tables
+		tx = tx.Session(&gorm.Session{})
+		if err := tx.Delete(new(forecast)).Error; err != nil {
+			return err
+		}
+
 		res := tx.Delete(new(meter))
 		rows = res.RowsAffected
 		return res.Error
