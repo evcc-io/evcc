@@ -331,6 +331,12 @@ render: |
                     } else if batteryMode == 5 {
                       power = {{ .maxdischargepower }}
                     }
+                    // setpoint register is int16, larger values would flip the sign
+                    if power > 32767 {
+                      power = 32767
+                    } else if power < -32767 {
+                      power = -32767
+                    }
                     frame := []byte{3, 6, 4, 128, byte(power >> 8), byte(power)}
                     crc := 0xffff
                     for _, b := range frame {
