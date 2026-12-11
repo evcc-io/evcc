@@ -225,11 +225,11 @@ type SlotEnergy struct {
 	Energy float64 // kWh
 }
 
-// SlotEnergies returns the persisted slots since from, without recovered downtime energy
-func (c *Collector) SlotEnergies(from time.Time) ([]SlotEnergy, error) {
+// SlotEnergies returns the persisted slots in [from, to), without recovered downtime energy
+func (c *Collector) SlotEnergies(from, to time.Time) ([]SlotEnergy, error) {
 	var mm []meter
-	if err := db.Instance.Where("meter = ? AND ts >= ? AND energy IS NOT NULL AND COALESCE(recovered, 0) <> ?",
-		c.entity.Id, from.Unix(), slotRecovered).Find(&mm).Error; err != nil {
+	if err := db.Instance.Where("meter = ? AND ts >= ? AND ts < ? AND energy IS NOT NULL AND COALESCE(recovered, 0) <> ?",
+		c.entity.Id, from.Unix(), to.Unix(), slotRecovered).Find(&mm).Error; err != nil {
 		return nil, err
 	}
 

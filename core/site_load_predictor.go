@@ -61,7 +61,7 @@ func (site *Site) homeProfile() (*[96]float64, error) {
 
 // homeLevel returns the ratio of the measured home energy to the profile over the last homeLevelWindow
 func (site *Site) homeLevel(profile *[96]float64, ts time.Time) float64 {
-	slots, err := site.collectors[metrics.Home].SlotEnergies(ts.Add(-homeLevelWindow))
+	slots, err := site.collectors[metrics.Home].SlotEnergies(ts.Add(-homeLevelWindow), ts)
 	if err != nil {
 		site.log.WARN.Printf("home level: %v", err)
 		return 1

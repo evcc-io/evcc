@@ -285,7 +285,10 @@ func TestHomeProfileFallsBackToAllDays(t *testing.T) {
 
 	res, err := site.homeProfile()
 	require.NoError(t, err)
-	assert.NotNil(t, res)
+
+	// 3 am comes from the vacation days, the evening peak from the normal days
+	assert.InDelta(t, 0.09, res[3*4], 1e-6)
+	assert.Greater(t, res[18*4], 0.09)
 }
 
 func TestLevelFactor(t *testing.T) {
