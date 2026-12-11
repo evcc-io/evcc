@@ -160,14 +160,11 @@ func TestSolarDays(t *testing.T) {
 	require.Len(t, days, 3)
 
 	assert.Equal(t, bod.Unix(), days[0].Timestamp)
-	assert.InDelta(t, 24000, days[0].Energy, 1e-6)
-	require.NotNil(t, days[0].Remaining)
-	assert.InDelta(t, 12000, *days[0].Remaining, 1e-6)
+	assert.InDelta(t, 12000, days[0].Energy, 1e-6) // today from now on
 	assert.True(t, days[0].Complete)
 
 	assert.Equal(t, bod.AddDate(0, 0, 1).Unix(), days[1].Timestamp)
 	assert.InDelta(t, 24000, days[1].Energy, 1e-6)
-	assert.Nil(t, days[1].Remaining)
 	assert.True(t, days[1].Complete)
 
 	assert.Equal(t, bod.AddDate(0, 0, 2).Unix(), days[2].Timestamp)

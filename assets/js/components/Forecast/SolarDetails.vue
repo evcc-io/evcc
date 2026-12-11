@@ -20,7 +20,6 @@
 import { defineComponent, type PropType } from "vue";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
 import type { UiSolarDetails } from "@/types/evcc";
-import { solarDay } from "@/utils/forecast";
 import { addDays } from "@/utils/time";
 
 export default defineComponent({
@@ -40,19 +39,18 @@ export default defineComponent({
 			const s = this.solar;
 			if (!s) return [];
 			const dayAfterLabel = this.weekdayLong(addDays(new Date(), 2));
-			const today = solarDay(s, 0);
-			const dayAfterTomorrow = solarDay(s, 2);
+			const dayAfterTomorrow = s.days?.[2];
 			const days = [
 				{
 					key: "today",
-					energy: today?.remaining,
+					energy: s.days?.[0]?.energy,
 					label: this.$t("forecast.solar.today"),
 					align: "start",
 					note: this.$t("forecast.solar.remaining"),
 				},
 				{
 					key: "tomorrow",
-					energy: solarDay(s, 1)?.energy,
+					energy: s.days?.[1]?.energy,
 					label: this.$t("forecast.solar.tomorrow"),
 					align: "center",
 					note: "",

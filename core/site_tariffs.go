@@ -50,10 +50,9 @@ func (d solarDetails) MarshalBytes() ([]byte, error) {
 }
 
 type dailyDetails struct {
-	Timestamp int64    `json:"ts"`                  // start of day, unix seconds
-	Energy    float64  `json:"energy"`              // whole day, Wh
-	Remaining *float64 `json:"remaining,omitempty"` // rest of today from now, Wh
-	Complete  bool     `json:"complete"`            // forecast covers the whole day
+	Timestamp int64   `json:"ts"`       // start of day, unix seconds
+	Energy    float64 `json:"energy"`   // Wh, today from now on
+	Complete  bool    `json:"complete"` // forecast reaches the end of the day
 }
 
 // forecastRates publishes rates as [start, end, value] with the timestamps in
@@ -220,17 +219,17 @@ func solarDays(solar api.Rates, ts time.Time) []dailyDetails {
 	for bod := now.With(ts).BeginningOfDay(); bod.Before(last); bod = bod.AddDate(0, 0, 1) {
 		eod := bod.AddDate(0, 0, 1)
 
-		day := dailyDetails{
-			Timestamp: bod.Unix(),
-			Energy:    solarEnergy(solar, bod, eod),
-			Complete:  !last.Before(eod),
-		}
-
+		// past slots are not available, today counts from now
+		from := bod
 		if len(res) == 0 {
-			day.Remaining = new(solarEnergy(solar, ts, eod))
+			from = ts
 		}
 
-		res = append(res, day)
+		res = append(res, dailyDetails{
+			Timestamp: bod.Unix(),
+			Energy:    solarEnergy(solar, from, eod),
+			Complete:  !last.Before(eod),
+		})
 	}
 
 	return res

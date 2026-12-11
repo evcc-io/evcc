@@ -4,12 +4,9 @@ import type { Forecast } from "@/types/evcc";
 import {
   expandForecast,
   findLowestSumSlotIndex,
-  highestSlotIndexByDay,
   isStaticTariff,
-  solarDay,
   withSolarDetails,
 } from "./forecast";
-import { addDays } from "./time";
 
 describe("expandForecast", () => {
   test("expands slots to milliseconds", () => {
@@ -50,7 +47,7 @@ describe("withSolarDetails", () => {
     const res = withSolarDetails(fc, { scale: 1, days: [day] });
     expect(res.solar).toEqual({
       scale: 1,
-      days: [{ ...day, ts: 1735689600000 }],
+      days: [day],
       timeseries: [{ ts: 1735689600000, val: 100 }],
     });
     expect(res.solar?.timeseries).toBe(fc.solar?.timeseries);
@@ -159,34 +156,5 @@ describe("isStaticTariff", () => {
       { start: 1735691400000, end: 1735692300000, value: 0.25 },
     ];
     expect(isStaticTariff(slots)).toBe(false);
-  });
-});
-
-describe("solarDay", () => {
-  const midnight = (offset: number) => {
-    const d = addDays(new Date(), offset);
-    d.setHours(0, 0, 0, 0);
-    return d.getTime();
-  };
-
-  test("finds a day by its timestamp, not its position", () => {
-    const solar = {
-      days: [
-        { ts: midnight(1), energy: 2000, complete: true },
-        { ts: midnight(3), energy: 4000, complete: false },
-      ],
-    };
-    expect(solarDay(solar, 0)).toBeUndefined();
-    expect(solarDay(solar, 1)?.energy).toBe(2000);
-    expect(solarDay(solar, 3)?.energy).toBe(4000);
-  });
-
-  test("finds the highest slot of a day after tomorrow", () => {
-    const entries = [
-      { ts: midnight(3) + 10 * 3600e3, val: 1000 },
-      { ts: midnight(3) + 12 * 3600e3, val: 3000 },
-      { ts: midnight(4) + 12 * 3600e3, val: 5000 },
-    ];
-    expect(highestSlotIndexByDay(entries, midnight(3))).toBe(1);
   });
 });
