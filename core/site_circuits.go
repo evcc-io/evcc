@@ -256,15 +256,9 @@ type curtailable struct {
 	api.Curtailer
 }
 
-// curtailables returns the curtailment devices and the curtailable pv meters
+// curtailables returns the curtailment devices
 func (site *Site) curtailables() []curtailable {
 	var res []curtailable
-
-	for _, dev := range site.pvMeters {
-		if m, ok := api.Cap[api.Curtailer](dev.Instance()); ok {
-			res = append(res, curtailable{deviceTitleOrName(dev), m})
-		}
-	}
 
 	for _, dev := range site.curtailers {
 		if dev.Instance() != nil {
@@ -275,7 +269,7 @@ func (site *Site) curtailables() []curtailable {
 	return res
 }
 
-// curtailPV applies the HEMS curtailment percent to all curtailment devices and curtailable pv meters.
+// curtailPV applies the HEMS curtailment percent to all curtailment devices.
 // Devices are only queried when the percent changes or after a failed attempt.
 func (site *Site) curtailPV(percent *int) error {
 	if percent == nil || site.curtailPercent != nil && *site.curtailPercent == *percent {

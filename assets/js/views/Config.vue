@@ -185,7 +185,6 @@
 							meter-type="pv"
 							:has-error="hasDeviceError('meter', meter.name)"
 							:tags="deviceTags('meter', meter.name)"
-							:banner="curtailmentBanner('meter', meter.name)"
 							@edit="(type, id) => openModal('meter', { type, id })"
 							@enable="handleDisable('meter', meter.id, false)"
 						/>
@@ -1014,15 +1013,16 @@ export default defineComponent({
 					error:
 						(!!this.gridMeter && this.hasDeviceError("meter", this.gridMeter.name)) ||
 						this.curtailerDevices.some((c) => this.hasDeviceError("curtailer", c.name)),
+					warning: this.curtailerDevices.some((c) =>
+						this.curtailmentBanner("curtailer", c.name)
+					),
 				},
 				{
 					slug: "pv-battery",
 					icon: "shopicon-regular-sun",
 					count: pvAndBattery.length,
 					error: meterError(pvAndBattery),
-					warning:
-						this.pvMeters.some((m) => this.curtailmentBanner("meter", m.name)) ||
-						meterDisabled(pvAndBattery),
+					warning: meterDisabled(pvAndBattery),
 				},
 				{
 					slug: "meters",

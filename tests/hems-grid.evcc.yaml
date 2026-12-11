@@ -5,6 +5,8 @@ site:
     grid: grid
     pv:
       - pv
+  curtailers:
+    - curtailer
 
 meters:
   - name: grid
@@ -16,4 +18,8 @@ meters:
     template: demo-meter
     usage: pv
     power: 0
-    curtailable: true
+
+curtailers:
+  - name: curtailer
+    type: template
+    template: demo-curtailer
