@@ -121,6 +121,7 @@ export default defineConfig({
       "/custom.css": backendUrl,
       "/custom-logo-light": backendUrl,
       "/custom-logo-dark": backendUrl,
+      "/ext": { target: backendUrl, ws: true },
       "/ws": { target: backendUrl.replace("http", "ws"), ws: true },
     },
   },

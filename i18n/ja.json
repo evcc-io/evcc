@@ -1189,15 +1189,12 @@
     "consumers": {
       "chart": {
         "bars": "棒グラフ",
-        "pattern": "パターン"
+        "pattern": "パターン",
+        "treemap": "ツリーマップ"
       },
       "cost": "コスト",
       "others": "その他",
-      "title": "消費機器",
-      "view": {
-        "river": "リバー",
-        "treemap": "ツリーマップ"
-      }
+      "title": "消費機器"
     },
     "direction": {
       "battery": {

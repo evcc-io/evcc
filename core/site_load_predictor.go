@@ -14,18 +14,98 @@ import (
 	"github.com/samber/lo"
 )
 
+const (
+	// homeProfileDays is the number of days the home profile is built from
+	homeProfileDays = 28
+	// homeClassifyDays covers long vacations when deriving the base load for classifying days
+	homeClassifyDays = 56
+	// homeProfileMinDays is the minimum number of remaining days to use an excluding profile
+	homeProfileMinDays = 7
+	// homeExclusionSettle delays caching after midnight until the last slot of the previous day is persisted
+	homeExclusionSettle = 2 * tariff.SlotDuration
+)
+
+// homeExclusion holds the days excluded from the home profile, computed once per day
+type homeExclusion struct {
+	day     time.Time // beginning of the day the exclusion was computed for
+	exclude []string  // excluded local days (YYYY-MM-DD)
+}
+
 // homeProfile returns the predicted home base load in Wh for minLen 15min slots
 // starting now.
 func (site *Site) homeProfile(minLen int) ([]float64, error) {
 	col := site.collectors[metrics.Home]
 
-	base, err := col.EnergyProfile(now.BeginningOfDay().AddDate(0, 0, -28))
+	// vacation days would otherwise bias the forecast low for weeks
+	exclude, err := site.homeDayExclusion(col, time.Now())
+	if err != nil {
+		site.log.WARN.Printf("home profile: %v, using all days", err)
+	}
+
+	from := now.BeginningOfDay().AddDate(0, 0, -homeProfileDays)
+
+	base, err := col.EnergyProfile(from, exclude...)
+	if err != nil && len(exclude) > 0 {
+		// excluded days may hold the only readings of a slot
+		site.log.DEBUG.Printf("home profile: %v, using all days", err)
+		base, err = col.EnergyProfile(from)
+	}
 	if err != nil {
 		return nil, err
 	}
 
 	// convert to Wh
 	return lo.Map(tileAndTrim(base[:], minLen), func(v float64, _ int) float64 { return v * 1e3 }), nil
+}
+
+// homeDayExclusion returns the excluded days for ts' day, cached once the previous day has settled
+func (site *Site) homeDayExclusion(col *metrics.Collector, ts time.Time) ([]string, error) {
+	bod := now.With(ts).BeginningOfDay()
+	if ex := site.homeExclusion; ex != nil && ex.day.Equal(bod) {
+		return ex.exclude, nil
+	}
+
+	classes, err := col.ClassifyDays(bod.AddDate(0, 0, -homeClassifyDays), bod)
+	if err != nil {
+		return nil, err
+	}
+
+	exclude := excludeDays(classes, bod)
+	if ts.Sub(bod) >= homeExclusionSettle {
+		site.homeExclusion = &homeExclusion{day: bod, exclude: exclude}
+	}
+
+	if len(exclude) > 0 {
+		site.log.DEBUG.Printf("home profile: excluding %d absent/outlier days: %v", len(exclude), exclude)
+	}
+
+	return exclude, nil
+}
+
+// excludeDays returns the absent and outlier days of the profile window. Nothing is excluded
+// when fewer than homeProfileMinDays days with data would remain.
+func excludeDays(classes map[string]metrics.DayClass, bod time.Time) []string {
+	var res []string
+	var kept int
+	for i := 1; i <= homeProfileDays; i++ {
+		key := bod.AddDate(0, 0, -i).Format(time.DateOnly)
+
+		switch class, ok := classes[key]; {
+		case !ok:
+			// no data
+		case class == metrics.DayAbsent || class == metrics.DayOutlier:
+			res = append(res, key)
+		default:
+			// normal and incomplete days are kept
+			kept++
+		}
+	}
+
+	if kept < homeProfileMinDays {
+		return nil
+	}
+
+	return res
 }
 
 // heatingDemand is the forecast demand in Wh a single heating loadpoint contributes

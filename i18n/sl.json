@@ -1236,15 +1236,12 @@
     "consumers": {
       "chart": {
         "bars": "Stolpci",
-        "pattern": "Vzorec"
+        "pattern": "Vzorec",
+        "treemap": "Drevesni zemljevid"
       },
       "cost": "Stroški",
       "others": "Ostalo",
-      "title": "Porabniki",
-      "view": {
-        "river": "Energetski tok",
-        "treemap": "Drevesni zemljevid"
-      }
+      "title": "Porabniki"
     },
     "direction": {
       "battery": {
@@ -1346,7 +1343,6 @@
       "co2Saved": "Prihranjen CO₂",
       "co2SavedTooltip": "V primerjavi z odjemom porabljene {energy} iz omrežja.",
       "configure": "Konfiguriraj zdaj",
-      "energy": "Energija",
       "fromGrid": "{value} iz omrežja",
       "noCo2": "Ni podatkov o CO₂.",
       "noPrice": "Ni podatkov o ceni.",

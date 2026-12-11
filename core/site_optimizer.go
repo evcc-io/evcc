@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util/request"
@@ -71,15 +72,17 @@ const (
 )
 
 type batteryDetail struct {
-	Type     batteryType `json:"type"`
-	Title    string      `json:"title,omitempty"`
-	Name     string      `json:"name,omitempty"`
-	Capacity float64     `json:"capacity,omitempty"`
+	Type       batteryType `json:"type"`
+	Title      string      `json:"title,omitempty"`
+	Name       string      `json:"name,omitempty"`
+	Capacity   float64     `json:"capacity,omitempty"`
+	SocUnknown bool        `json:"socUnknown,omitempty"`
+
+	PlanGoals []loadpoint.PlanGoal `json:"planGoals,omitempty"` // vehicle plan goals within the horizon, not capped at the limit
 
 	loadpoint    *int              // originating loadpoint id for loadpoint/vehicle entries
 	controllable bool              // device can act on suggestions
 	modes        []api.BatteryMode // modes the battery controller supports
-	precondition []float32         // late charging window charged by the loadpoint itself (Wh per slot)
 }
 
 // batteryKey and loadpointKey build the canonical device keys used for

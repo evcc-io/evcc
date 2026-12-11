@@ -1,5 +1,6 @@
 import { boundarySeries, hoverDot, xAxisLabelStyle } from "../Forecast/echarts";
 import type { DemandDetail } from "@/types/evcc";
+import { timeKey, dateParts } from "@/utils/time";
 
 export type Titled = { title?: string; name?: string };
 
@@ -29,8 +30,8 @@ export function slotTimes(timestamp: string, dt: number[]): number[] {
 
 export function isMidnight(time?: number): boolean {
   if (time === undefined) return false;
-  const d = new Date(time);
-  return d.getHours() === 0 && d.getMinutes() === 0;
+  const { hour, minute } = dateParts(time);
+  return hour === 0 && minute === 0;
 }
 
 // category x axis over slot times, labels at full hours every 4h (6h on mobile),
@@ -48,9 +49,9 @@ export function slotXAxis(times: number[], weekdayShort: (d: Date) => string) {
       interval: 0,
       formatter: (value: string) => {
         const d = new Date(Number(value));
-        if (d.getMinutes() !== 0 || d.getHours() % step !== 0) return "";
-        const label = String(d.getHours());
-        return d.getHours() === 0 ? `${label}\n${weekdayShort(d)}` : label;
+        const { hour, minute } = dateParts(d);
+        if (minute !== 0 || hour % step !== 0) return "";
+        return hour === 0 ? `0\n${weekdayShort(d)}` : String(hour);
       },
     },
   };
@@ -77,9 +78,7 @@ export function splitSlots(values: number[], parents: number[]): number[] {
 export function formatSlotRange(times: number[], dt: number[], index: number): string {
   const start = new Date(times[index] ?? 0);
   const end = new Date(start.getTime() + (dt[index] || 0) * 1000);
-  const f = (d: Date) =>
-    `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  return `${f(start)} - ${f(end)}`;
+  return `${timeKey(start)} - ${timeKey(end)}`;
 }
 
 // hover dot created on demand: a hidden symbol per slot makes the svg renderer re-insert all

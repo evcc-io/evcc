@@ -6,18 +6,13 @@ export default defineComponent({
   mixins: [echartsChart],
   props: {
     chartWidth: { type: Number, required: true },
+    startDate: { type: Date, required: true },
     endDate: { type: Date, required: true },
     scrollLeft: { type: Number, default: 0 },
   },
   emits: ["scroll"],
-  data(): {
-    startDate: Date;
-    tooltipVisible: boolean;
-  } {
-    return {
-      tooltipVisible: false,
-      startDate: new Date(),
-    };
+  data() {
+    return { tooltipVisible: false };
   },
   watch: {
     scrollLeft(val: number) {
@@ -27,16 +22,7 @@ export default defineComponent({
       }
     },
   },
-  created() {
-    // before the first chart render so chartOption sees the rounded date
-    this.updateStartDate();
-  },
   methods: {
-    updateStartDate() {
-      const now = new Date();
-      now.setMinutes(0, 0, 0);
-      this.startDate = now;
-    },
     onScroll(e: Event) {
       this.$emit("scroll", (e.target as HTMLElement).scrollLeft);
     },

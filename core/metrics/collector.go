@@ -183,11 +183,17 @@ func (c *Collector) SetSocTemp(value float64, isTemp bool) error {
 	if err := c.process(func() { c.accu.setSocTemp(value) }); err != nil {
 		return err
 	}
+	return c.SetIsTemp(isTemp)
+}
+
+// SetIsTemp sets whether the collector's soc/temp values are temperature
+func (c *Collector) SetIsTemp(isTemp bool) error {
 	return c.entity.updateIsTemp(isTemp)
 }
 
-func (c *Collector) EnergyProfile(from time.Time) (*[96]float64, error) {
-	return energyProfileFiltered(c.entity, from, nil, profilePercentile())
+// EnergyProfile returns the profile since from, optionally without the given local days (YYYY-MM-DD)
+func (c *Collector) EnergyProfile(from time.Time, exclude ...string) (*[96]float64, error) {
+	return energyProfileFiltered(c.entity, from, nil, profilePercentile(), exclude...)
 }
 
 func (c *Collector) EnergyProfileWeekday(weekday time.Weekday) (*[96]float64, error) {

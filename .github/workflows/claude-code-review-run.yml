@@ -2,7 +2,7 @@ name: Claude Code Review (run)
 
 # Stage 2 (privileged): triggered when the "Claude Code Review" workflow above
 # completes. workflow_run executes in the base-repo context, so it has access
-# to secrets and id-token even for PRs from forks. This is what makes reviewing
+# to secrets even for PRs from forks. This is what makes reviewing
 # external contributors' PRs possible.
 #
 # Security: the triggering workflow file is fork-controlled, so the uploaded
@@ -70,8 +70,8 @@ jobs:
       contents: read
       pull-requests: write # post the review on the PR
       issues: read
-      id-token: write
       statuses: write # mirror the review result onto the PR head commit
+      id-token: write # exchange the GitHub OIDC token for Claude API access
     concurrency:
       group: claude-review-run-${{ needs.gate.outputs.number }}
       cancel-in-progress: true
@@ -107,16 +107,21 @@ jobs:
       - name: Run Claude Code Review
         id: review
         continue-on-error: true # always report status below, even on failure
-        uses: anthropics/claude-code-action@4fa93a88de49bbef68b10eb15aabedf28ca0e1ed # v1.0.271
+        uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         with:
           path_to_bun_executable: ${{ steps.bun.outputs.path }}
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_federation_rule_id: fdrl_01W4rwbyC5VQHdGHwZ6wJstG
+          anthropic_organization_id: ea7518d0-7f09-40b7-b238-dd2e1eba7c67
+          anthropic_service_account_id: svac_01JRbBkj26nUJWBNCKmRv1iT
+          anthropic_workspace_id: wrkspc_011pM7svNP2jdEo28vMeAozi
           # Provided explicitly so the review can post on fork PRs; also required
           # for allowed_non_write_users to take effect.
           github_token: ${{ secrets.GITHUB_TOKEN }}
           # Review PRs from external contributors who lack write access. The diff
           # is fetched read-only and never executed; the subprocess env is scrubbed.
           allowed_non_write_users: "*"
+          # the action skips fork PRs by default, and the step still succeeds
+          allow_fork_prs: "true"
           # review dependency bumps opened by Dependabot
           allowed_bots: "dependabot[bot]"
           plugin_marketplaces: "https://github.com/anthropics/claude-code.git"

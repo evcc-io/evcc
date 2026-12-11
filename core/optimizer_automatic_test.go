@@ -239,6 +239,27 @@ func TestOptimizerFullPowerPvShortfall(t *testing.T) {
 	ctrl.Finish()
 }
 
+// TestOptimizerFullPowerPvExport covers a full power charge with forecast export left
+// over: the pv covers more than the vehicle takes, so a measured shortfall must still
+// be followed instead of drawn from grid at max current
+func TestOptimizerFullPowerPvExport(t *testing.T) {
+	enableAutomatic(t)
+
+	lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+	lp.Disable.Delay = time.Minute
+	lp.offeredCurrent = maxA
+
+	lp.setSuggestion(&types.Suggestion{Action: actionCharge, Charge: 3680, Grid: -195})
+
+	// measured: 1094W grid import feeds the vehicle
+	charger.EXPECT().MaxCurrent(int64(maxA - 5))
+	lp.Update(1094, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+	assert.False(t, lp.pvTimer.Equal(elapsed), "pv timer must not be elapsed by a pv-covered plan")
+
+	ctrl.Finish()
+}
+
 // TestOptimizerStopFollowsSurplus covers a stop based on a forecast surplus that is
 // too low: the pv loop still enables on measured surplus after the enable delay
 func TestOptimizerStopFollowsSurplus(t *testing.T) {
@@ -802,6 +823,34 @@ func TestOptimizerPlanGap(t *testing.T) {
 	}
 }
 
+// TestOptimizerPlanGapPower covers the power a plan gap is bridged with: the next
+// slot's instead of full power, which may switch phases for the gap only
+func TestOptimizerPlanGapPower(t *testing.T) {
+	enableAutomatic(t)
+
+	lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+	lp.clock.(*clock.Mock).Add(time.Hour)
+	lp.vehicleSoc = 50
+	lp.planActive = true
+
+	// plan far enough away not to be deadline critical
+	now := lp.clock.Now()
+	next := now.Add(10 * time.Minute)
+	lp.planLocked = PlanLock{Time: now.Add(24 * time.Hour), Soc: 100, Id: 1}
+	lp.setSuggestion(&types.Suggestion{Action: actionStop})
+	lp.setOptimizerPlan(optimizerPlan{
+		rates:  api.Rates{{Start: next, End: next.Add(15 * time.Minute)}},
+		energy: []float64{690}, // 2760W, 12A on 1p
+	})
+
+	charger.EXPECT().MaxCurrent(int64(12))
+	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+	assert.True(t, lp.planActive)
+
+	ctrl.Finish()
+}
+
 // TestOptimizerPlanAboveLimit covers a plan goal above the session soc limit (#34868):
 // the optimizer's active plan slot charges past the limit instead of being disabled by it
 func TestOptimizerPlanAboveLimit(t *testing.T) {
@@ -964,5 +1013,86 @@ func TestPendingSuggestionsAutomatic(t *testing.T) {
 	} {
 		settings.SetString(keys.OptimizerAutomatic, tc.level)
 		assert.ElementsMatch(t, tc.keys, slices.Collect(maps.Keys(site.pendingSuggestions(details))), tc.level)
+	}
+}
+
+// TestOptimizerLateChargingHold covers the room late charging needs right before the plan time:
+// neither surplus nor a schedule solved before it was used up may charge into it
+func TestOptimizerLateChargingHold(t *testing.T) {
+	enableAutomatic(t)
+
+	full := types.Suggestion{Action: actionCharge, Charge: 3680, Grid: 1000}
+
+	tc := []struct {
+		precondition time.Duration
+		ahead        time.Duration // until the plan time
+		expect       func(h *api.MockCharger)
+	}{
+		// 5kWh take 1.4h at 3680W, all of it fits the window
+		{2 * time.Hour, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		// the window only covers part of it, the optimizer charges the rest
+		{time.Hour, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		// no late charging
+		{0, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		// window started
+		{2 * time.Hour, time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+	}
+
+	for _, tc := range tc {
+		t.Log(tc)
+
+		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+		lp.vehicle = offlineVehicle(ctrl)
+		lp.clock.(*clock.Mock).Add(time.Hour)
+		lp.pvTimer = elapsed
+		lp.planEnergy = 5
+		lp.planTime = lp.clock.Now().Add(tc.ahead)
+		lp.planStrategy = api.PlanStrategy{Precondition: tc.precondition}
+		lp.setSuggestion(&full)
+
+		tc.expect(charger)
+		lp.Update(2000, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+		ctrl.Finish()
+	}
+}
+
+// offlineVehicle returns a vehicle without soc, which plans by energy
+func offlineVehicle(ctrl *gomock.Controller) api.Vehicle {
+	v := api.NewMockVehicle(ctrl)
+	v.EXPECT().Capacity().Return(50.0).AnyTimes()
+	v.EXPECT().Phases().Return(0).AnyTimes()
+	v.EXPECT().Features().Return([]api.Feature{api.Offline}).AnyTimes()
+	v.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+	v.EXPECT().GetTitle().Return("").AnyTimes()
+	v.EXPECT().Icon().Return("").AnyTimes()
+	v.EXPECT().Identifiers().Return(nil).AnyTimes()
+	return v
+}
+
+// TestLateChargingHoldPlanner covers the hold without optimizer: surplus must not charge into the window
+func TestLateChargingHoldPlanner(t *testing.T) {
+	tc := []struct {
+		precondition time.Duration
+		expect       func(h *api.MockCharger)
+	}{
+		{2 * time.Hour, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		{0, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+	}
+
+	for _, tc := range tc {
+		t.Log(tc)
+
+		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, false)
+		lp.vehicle = offlineVehicle(ctrl)
+		lp.clock.(*clock.Mock).Add(time.Hour)
+		lp.planEnergy = 5
+		lp.planTime = lp.clock.Now().Add(4 * time.Hour)
+		lp.planStrategy = api.PlanStrategy{Precondition: tc.precondition}
+
+		tc.expect(charger)
+		lp.Update(-5000, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+		ctrl.Finish()
 	}
 }

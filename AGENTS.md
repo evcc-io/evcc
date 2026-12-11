@@ -36,6 +36,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 | [Hardware Integrations](docs/agents/hardware-integrations.md) | Charger/meter/vehicle implementations, adding new devices                    |
 | [Easee Architecture](docs/agents/easee-architecture.md)       | Easee charger (REST+SignalR, async correlation, concurrency)                 |
 | [OCPP Forwarder](docs/agents/ocpp-forwarder.md)               | OCPP proxy/forwarder (sidecar relay to upstream OCPP server, read-only mode) |
+| [Tesla Fleet](docs/agents/tesla-fleet.md)                     | Tesla Fleet API onboarding, signing key, public paths, no-remote-access use  |
 | [Plugin System](docs/agents/plugin-system.md)                 | Plugin layer (HTTP, MQTT, Modbus, SunSpec, JS)                               |
 | [Web UI & API](docs/agents/web-ui-api.md)                     | REST API, WebSocket, Vue frontend, authentication                            |
 | [API Security](docs/agents/api-security.md)                   | Auth modes, JWT/API key/session, two-tier checks, credential storage         |
@@ -44,11 +45,13 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 | [Energy Analytics](docs/agents/energy-analytics.md)           | Energy page metrics: attribution, cost/CO2, forecast accuracy, missing data  |
 | [Demand Predictor](docs/agents/demand-predictor.md)           | Heating demand forecast: strategies, physics model, temperature binning, kNN |
 | [Discovery Hints](docs/agents/discovery-hints.md)             | Vendor registry update, adding and reviewing template `discovery` hints      |
+| [Time and Time Zones](docs/agents/time.md)                    | Dates, times, day buckets, daylight saving, time zone in backend, UI, tests  |
 
 ### Loading guide by task type
 
 - **Charger implementation** — hardware-integrations + core-domain
 - **Easee charger work** — easee-architecture + core-domain
+- **Tesla vehicle work** — tesla-fleet + provider-auth
 - **Meter implementation** — hardware-integrations + plugin-system
 - **Vehicle implementation** — hardware-integrations
 - **UI/frontend work** — web-ui-api
@@ -61,6 +64,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - **Control loop / charging logic** — core-domain
 - **Heating demand forecast / predictor strategies / temperature binning** — demand-predictor + core-domain
 - **Energy page metrics (attribution, savings, accuracy)** — energy-analytics + charts
+- **Anything that reads, builds, buckets or formats a date or time** — time
 - **Bug in any area** — core-domain + relevant topic file(s)
 
 ## Architecture Guidelines

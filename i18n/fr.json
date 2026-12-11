@@ -1242,7 +1242,8 @@
     "consumers": {
       "chart": {
         "bars": "Barres",
-        "pattern": "Modèle"
+        "pattern": "Modèle",
+        "treemap": "Treemap"
       },
       "cost": "Coûts",
       "others": "Autre",
@@ -1251,11 +1252,7 @@
         "grid": "réseau",
         "pv": "solaire"
       },
-      "title": "Consommateurs",
-      "view": {
-        "river": "Rivière",
-        "treemap": "Treemap"
-      }
+      "title": "Consommateurs"
     },
     "direction": {
       "battery": {
@@ -1348,7 +1345,6 @@
       "co2Saved": "CO₂ économisé",
       "co2SavedTooltip": "Comparé au prélèvement de l'{energy} consommée sur le réseau.",
       "configure": "Configurer maintenant",
-      "energy": "Énergie",
       "fromGrid": "{value} du réseau",
       "noCo2": "Aucune donnée sur le CO₂.",
       "noPrice": "Aucune donnée de prix.",

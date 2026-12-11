@@ -46,6 +46,7 @@
 			:height="chartHeight"
 			:show-x-axis="showXAxis"
 			soc-temp
+			:on-entity="closeOnBar"
 			@slot="$emit('drill', $event)"
 		/>
 	</div>
@@ -58,6 +59,7 @@ import SourcesButton from "./SourcesButton.vue";
 import CardHeader from "../Helper/CardHeader.vue";
 import GroupChart, { type HistorySeries } from "./GroupChart.vue";
 import PatternChart from "./PatternChart.vue";
+import { energyLabel } from "./groups";
 import EntityChartToggle from "./EntityChartToggle.vue";
 import formatter from "@/mixins/formatter";
 import { CURRENCY } from "@/types/evcc";
@@ -131,12 +133,20 @@ export default defineComponent({
 		},
 	},
 	computed: {
+		// picked from a group: a click on its bars leads back, like a second click in the legend
+		closeOnBar(): (() => void) | undefined {
+			return this.parent ? () => this.$emit("close") : undefined;
+		},
 		shownStats(): StatItem[] {
 			if (this.stats) return this.stats;
 			const list: StatItem[] = [
 				{
 					key: "energy",
-					label: this.$t("energy.stat.energy"),
+					label: energyLabel(
+						(key) => this.$t(key),
+						this.series?.group ?? "",
+						this.series?.isTemp
+					),
 					number: this.energy,
 					format: (v: number) => this.fmtKWh(v),
 				},

@@ -57,10 +57,16 @@ test.describe("battery meter", async () => {
     await page.getByTestId("visualization").click();
     await expect(page.getByTestId("energyflow")).toContainText("Battery discharging80%5.0 kW");
 
-    // delete #1
-    await page.goto("/#/config");
-    await page.getByTestId("battery").getByRole("button", { name: "edit" }).click();
+    // battery page links the missing capacity to the battery's config
+    await page.goto("/#/battery");
+    const card = page.getByTestId("battery-status-card");
+    await expect(card).toContainText("Capacity missing.");
+    await card.getByRole("link", { name: "Configure now" }).click();
     await expectModalVisible(meterModal);
+    await expect(meterModal.getByLabel("Title")).toHaveValue("Demo Battery");
+    await expect(meterModal.getByLabel("Battery capacity")).toBeFocused();
+
+    // delete #1
     await meterModal.getByRole("button", { name: "Delete" }).click();
     await expectModalHidden(meterModal);
     await expect(page.getByTestId("battery")).toHaveCount(0);

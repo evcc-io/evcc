@@ -123,7 +123,7 @@ func (lp *Loadpoint) fixedDemandModelled() bool {
 		return false
 	}
 
-	if v := lp.GetVehicle(); v == nil || (v.Capacity() == 0 && lp.GetLimitEnergy() == 0) {
+	if !vehicleModelled(lp) {
 		return false
 	}
 
@@ -153,6 +153,24 @@ func (lp *Loadpoint) activeSuggestion() *types.Suggestion {
 	}
 
 	return lp.suggestion
+}
+
+// lateChargingHold returns true while all the plan goal still needs is reserved for late charging.
+// Charging on, e.g. from surplus, would use up what the window right before the plan time is to charge.
+func (lp *Loadpoint) lateChargingHold() bool {
+	precondition := lp.EffectivePlanStrategy().Precondition
+	planTime := lp.EffectivePlanTime()
+	if precondition <= 0 || planTime.IsZero() {
+		return false
+	}
+
+	goal, _ := lp.GetPlanGoal()
+	if goal <= 0 {
+		return false
+	}
+
+	required := lp.GetPlanRequiredDuration(goal, lp.EffectiveMaxPower())
+	return required > 0 && required <= precondition && required < lp.clock.Until(planTime)
 }
 
 // planDeadlineCritical returns true if the plan goal can only be reached by
@@ -190,11 +208,13 @@ func (lp *Loadpoint) planDeadlineCritical() bool {
 
 // surplusRegime indicates that the suggested charge power matches the forecast
 // surplus, leaving the loadpoint to the pv loop instead of pinning it to a setpoint.
-// This includes full power covered by forecast pv: pinned, a pv shortfall would be
-// drawn from home battery and grid. A charge the home battery covers does not count:
-// the pv loop sees its discharge as deficit.
+// This includes full power covered by forecast pv, also with export left over: pinned,
+// a pv shortfall would be drawn from home battery and grid. A charge the home battery
+// covers does not count: the pv loop sees its discharge as deficit.
 func (lp *Loadpoint) surplusRegime(s *types.Suggestion) bool {
-	return s.Action == actionCharge && math.Abs(s.Grid) <= suggestionThreshold && s.BatteryDischarge <= suggestionThreshold
+	full := s.Charge >= lp.EffectiveMaxPower()-suggestionThreshold
+	covered := math.Abs(s.Grid) <= suggestionThreshold || full && s.Grid < 0
+	return s.Action == actionCharge && covered && s.BatteryDischarge <= suggestionThreshold
 }
 
 // optimizerCharging applies the optimizer's charging decision. It returns false
@@ -227,33 +247,55 @@ func (lp *Loadpoint) optimizerCharging(s *types.Suggestion) (bool, error) {
 
 	lp.elapsePVTimer() // let PV mode disable immediately afterwards
 
-	// full power, or more than the active phases can deliver: fastCharging scales
-	// up and owns the phase timer, resetting it here would restart the delay every cycle.
-	// Inside the 1p/3p gap neither phase count matches the suggestion: stay below it on 1p
-	// instead of scaling up to a 3p minimum that draws unplanned power, e.g. from grid.
-	full := s.Charge >= lp.EffectiveMaxPower()-suggestionThreshold
-	scaleUp := s.Charge > grid.CurrentToPower(lp.effectiveMaxCurrent(), lp.ActivePhases()) &&
-		s.Charge >= grid.CurrentToPower(lp.effectiveMinCurrent(), 3)
-	if s.Action == actionCharge && (full || scaleUp) {
-		lp.log.DEBUG.Printf("optimizer: charge (%.0fW), max current", s.Charge)
-		return true, lp.fastCharging()
+	if s.Action == actionCharge {
+		return true, lp.optimizerSetpoint(s.Charge)
 	}
 
 	lp.resetPhaseTimer()
 
-	if s.Action == actionCharge {
-		// a limited setpoint, e.g. a minimum demand or a grid import limit
-		if current := grid.PowerToCurrent(s.Charge, lp.ActivePhases()); current >= lp.effectiveMinCurrent() {
-			lp.log.DEBUG.Printf("optimizer: charge (%.0fW)", s.Charge)
-			return true, lp.setLimit(min(current, lp.effectiveMaxCurrent()))
-		}
-
-		// below what the active phases can deliver, minCharging scales down instead
-		lp.log.DEBUG.Printf("optimizer: charge (%.0fW), minimum power", s.Charge)
-		return true, lp.minCharging()
-	}
-
 	// always charge keeps its minimum power, the optimizer plans with it
 	lp.log.DEBUG.Println("optimizer: stop, keeping minimum power")
 	return true, lp.minCharging()
+}
+
+// optimizerSetpoint charges at the given power, current and phases follow it
+func (lp *Loadpoint) optimizerSetpoint(power float64) error {
+	// full power, or more than the active phases can deliver: fastCharging scales
+	// up and owns the phase timer, resetting it here would restart the delay every cycle.
+	// Inside the 1p/3p gap neither phase count matches the setpoint: stay below it on 1p
+	// instead of scaling up to a 3p minimum that draws unplanned power, e.g. from grid.
+	full := power >= lp.EffectiveMaxPower()-suggestionThreshold
+	scaleUp := power > grid.CurrentToPower(lp.effectiveMaxCurrent(), lp.ActivePhases()) &&
+		power >= grid.CurrentToPower(lp.effectiveMinCurrent(), 3)
+	if full || scaleUp {
+		lp.log.DEBUG.Printf("optimizer: charge (%.0fW), max current", power)
+		return lp.fastCharging()
+	}
+
+	lp.resetPhaseTimer()
+
+	// a limited setpoint, e.g. a minimum demand or a grid import limit
+	if current := grid.PowerToCurrent(power, lp.ActivePhases()); current >= lp.effectiveMinCurrent() {
+		lp.log.DEBUG.Printf("optimizer: charge (%.0fW)", power)
+		return lp.setLimit(min(current, lp.effectiveMaxCurrent()))
+	}
+
+	// below what the active phases can deliver, minCharging scales down instead
+	lp.log.DEBUG.Printf("optimizer: charge (%.0fW), minimum power", power)
+	return lp.minCharging()
+}
+
+// optimizerPlanPower returns the charge power of the optimizer's next plan slot
+func (lp *Loadpoint) optimizerPlanPower() float64 {
+	lp.RLock()
+	defer lp.RUnlock()
+
+	now := lp.clock.Now()
+	for i, slot := range lp.optimizerPlan.rates {
+		if slot.End.After(now) {
+			return lp.optimizerPlan.energy[i] / slot.End.Sub(slot.Start).Hours()
+		}
+	}
+
+	return 0
 }
