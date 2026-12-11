@@ -182,9 +182,12 @@ func (site *Site) unmodelledCharging(rate api.Rate) bool {
 	return false
 }
 
-// batterySuggestionMode returns the optimizer's mode for the first controllable battery.
+// batterySuggestionMode reduces the optimizer's per-battery suggestions to the single
+// site battery mode, see combineBatteryModes.
 // TODO apply per battery once the site tracks more than a single battery mode
 func (site *Site) batterySuggestionMode() (api.BatteryMode, bool) {
+	var modes []api.BatteryMode
+
 	for _, dev := range site.batteryMeters {
 		if dev == nil {
 			continue
@@ -199,13 +202,78 @@ func (site *Site) batterySuggestionMode() (api.BatteryMode, bool) {
 		if err != nil {
 			// unknown action, release the battery
 			site.log.DEBUG.Printf("battery %s: cannot apply suggestion %s", deviceTitleOrName(dev), s.Action)
-			return api.BatteryNormal, true
+			mode = api.BatteryNormal
 		}
 
-		return mode, true
+		modes = append(modes, mode)
 	}
 
-	return api.BatteryUnknown, false
+	if len(modes) == 0 {
+		return api.BatteryUnknown, false
+	}
+
+	mode := combineBatteryModes(modes)
+	if len(modes) > 1 {
+		site.log.DEBUG.Printf("battery suggestions %v: applying %s", modes, mode)
+	}
+
+	return mode, true
+}
+
+// batteryChargeSuggested reports whether the optimizer planned this battery to grid charge.
+// ok is false when the optimizer is not in control or has no suggestion for the battery,
+// then grid charging applies to the battery as before.
+func (site *Site) batteryChargeSuggested(dev config.Device[api.Meter]) (charge, ok bool) {
+	if !site.Automatic() {
+		return false, false
+	}
+
+	s := site.suggestion(batteryKey(dev.Config().Name), site.GetBatteryMode().String())
+	if s == nil {
+		return false, false
+	}
+
+	return s.Action == api.BatteryCharge.String(), true
+}
+
+// combineBatteryModes reduces several per-battery modes to one mode for all batteries.
+//
+// All batteries share the site's grid connection and usually regulate against the same
+// meter, so the least restrictive mode wins: a battery planned to supply the home (normal)
+// releases the others instead of being locked by a battery planned idle (#36990).
+//   - a forced mode (charge or discharge) is an explicit plan decision and wins;
+//     forced charge and forced discharge at the same time contradict each other: normal.
+//     Grid charging is then only applied to the batteries planned to charge, the others
+//     are held (see applyBatteryMode)
+//   - otherwise any normal wins
+//   - otherwise all batteries hold: the common hold, or normal when the holds differ
+//     (holddischarge for one and holdcharge for another leaves both directions open)
+func combineBatteryModes(modes []api.BatteryMode) api.BatteryMode {
+	if len(modes) == 0 {
+		return api.BatteryUnknown
+	}
+
+	charge := slices.Contains(modes, api.BatteryCharge)
+	discharge := slices.Contains(modes, api.BatteryDischarge)
+
+	switch {
+	case charge && discharge:
+		return api.BatteryNormal
+	case charge:
+		return api.BatteryCharge
+	case discharge:
+		return api.BatteryDischarge
+	case slices.Contains(modes, api.BatteryNormal):
+		return api.BatteryNormal
+	}
+
+	for _, m := range modes[1:] {
+		if m != modes[0] {
+			return api.BatteryNormal
+		}
+	}
+
+	return modes[0]
 }
 
 // batteryChargeExceedsCircuit reports whether grid charging exceeds the root circuit's limits: starting needs
@@ -351,6 +419,18 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 
 		// per-device mode so one battery reaching its soc bound does not affect the others
 		deviceMode := mode
+
+		// grid charge only the batteries the optimizer planned to charge, hold the others
+		// so they don't discharge into the charging battery. Checked on every cycle while
+		// charging, so a battery joins or leaves grid charging when its suggestion changes.
+		if fromToCharge {
+			if charge, ok := site.batteryChargeSuggested(dev); ok {
+				deviceMode = api.BatteryHoldDischarge
+				if charge {
+					deviceMode = api.BatteryCharge
+				}
+			}
+		}
 
 		// hold at the soc bound of the requested mode (max soc for charge, min soc reserve for grid discharge)
 		if (fromToCharge || fromToDischarge) && deviceMode != api.BatteryHoldDischarge {
