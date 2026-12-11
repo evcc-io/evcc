@@ -4420,15 +4420,11 @@
             "type": "number"
           },
           "energy": {
-            "description": "Expected production energy of the whole day in Wh.",
-            "type": "number"
-          },
-          "remaining": {
-            "description": "Expected production energy from now until the end of the day in Wh. Only set for today.",
+            "description": "Expected production energy in Wh. Today counts from now on.",
             "type": "number"
           },
           "complete": {
-            "description": "Forecast data covers the whole day.",
+            "description": "Forecast data reaches the end of the day.",
             "type": "boolean"
           }
         },

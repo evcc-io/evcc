@@ -1476,11 +1476,9 @@ export type TimeseriesEntry = [number, number];
 export interface EnergyByDay {
   /** Start of the day in unix seconds. */
   ts: number;
-  /** Expected production energy of the whole day in Wh. */
+  /** Expected production energy in Wh. Today counts from now on. */
   energy: number;
-  /** Expected production energy from now until the end of the day in Wh. Only set for today. */
-  remaining?: number;
-  /** Forecast data covers the whole day. */
+  /** Forecast data reaches the end of the day. */
   complete: boolean;
 }
 
@@ -1525,12 +1523,7 @@ export interface UiForecastSlot {
   estimate?: boolean;
 }
 
-export interface UiEnergyByDay extends Omit<EnergyByDay, "ts"> {
-  ts: number;
-}
-
-export interface UiSolarDetails extends Omit<SolarDetails, "days"> {
-  days?: UiEnergyByDay[];
+export interface UiSolarDetails extends SolarDetails {
   timeseries?: UiTimeseriesEntry[];
 }
 
