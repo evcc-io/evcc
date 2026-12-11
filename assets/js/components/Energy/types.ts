@@ -8,6 +8,7 @@ export interface Flow {
   energy: number; // kWh
   cost?: number; // home and loadpoint only
   pricedEnergy?: number; // kWh with a price
+  pvEnergy?: number; // kWh from solar, directly or via the battery
 }
 
 // the flow chart shows loadpoints as two sinks

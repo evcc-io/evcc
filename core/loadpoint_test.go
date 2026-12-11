@@ -579,6 +579,30 @@ func TestChargedEnergyAtDisconnect(t *testing.T) {
 	ctrl.Finish()
 }
 
+func TestChargeProgressIgnoresEnergyWhileDisconnected(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	rater := api.NewMockChargeRater(ctrl)
+
+	lp := &Loadpoint{
+		log:         util.NewLogger("foo"),
+		bus:         evbus.New(),
+		clock:       clock.NewMock(),
+		chargeRater: rater,
+		chargeTimer: &Null{},
+		status:      api.StatusA,
+	}
+
+	// go-e keeps the last session's energy while disconnected
+	rater.EXPECT().ChargedEnergy().Return(61.14, nil)
+	lp.publishChargeProgress()
+	assert.Zero(t, lp.GetChargedEnergy())
+
+	lp.status = api.StatusB
+	rater.EXPECT().ChargedEnergy().Return(1.0, nil)
+	lp.publishChargeProgress()
+	assert.Equal(t, 1000.0, lp.GetChargedEnergy())
+}
+
 func TestSocPoll(t *testing.T) {
 	clock := clock.NewMock()
 	tRefresh := pollInterval

@@ -2,10 +2,12 @@ package server
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,6 +56,8 @@ type Customization struct {
 	Email     string
 	Phone     string
 	Theme     string
+	ExtPort   string
+	ExtTitle  string
 }
 
 // NewHTTPd creates HTTP server with configured routes for loadpoint
@@ -91,6 +95,10 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 
 	// websocket
 	router.HandleFunc("/ws", socketHandler(hub))
+
+	for path, h := range service.PublicRoutes() {
+		router.Methods(http.MethodGet).Path(path).Handler(h)
+	}
 
 	// static - individual handlers per root and folders
 	static := router.PathPrefix("/").Subrouter()
@@ -168,6 +176,24 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 		} {
 			serveCustomFile(path, custom.Icon)
 		}
+	}
+
+	if custom.ExtTitle != "" && custom.ExtPort == "" {
+		log.FATAL.Fatal("custom ext title requires custom ext port")
+	}
+
+	if custom.ExtPort != "" {
+		port, err := strconv.Atoi(custom.ExtPort)
+		if err != nil || port < 1 || port > 65535 {
+			log.FATAL.Fatalf("invalid custom ext port %q", custom.ExtPort)
+		}
+
+		target := &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(port))}
+		log.WARN.Printf("❗ proxying %s/ to %s, the service receives the logged-in user's session", extPrefix, target)
+
+		// on the main router, the static middlewares would break streaming and websockets
+		router.PathPrefix(extPrefix + "/").Handler(extHandler(target, log))
+		router.Handle(extPrefix, extRedirectHandler())
 	}
 
 	static.HandleFunc("/globals.js", globalsJsHandler(custom))
