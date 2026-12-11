@@ -78,9 +78,8 @@ func levelFactor(profile *[96]float64, slots []metrics.SlotEnergy) float64 {
 
 	var measured, expected float64
 	for _, s := range slots {
-		t := s.Start.Local()
 		measured += s.Energy
-		expected += profile[(t.Hour()*60+t.Minute())/15]
+		expected += profile[(s.Start.Hour()*60+s.Start.Minute())/15]
 	}
 
 	if expected <= 0 {

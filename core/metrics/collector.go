@@ -229,7 +229,7 @@ type SlotEnergy struct {
 func (c *Collector) SlotEnergies(from time.Time) ([]SlotEnergy, error) {
 	var mm []meter
 	if err := db.Instance.Where("meter = ? AND ts >= ? AND energy IS NOT NULL AND COALESCE(recovered, 0) <> ?",
-		c.entity.Id, from.Unix(), slotRecovered).Order("ts").Find(&mm).Error; err != nil {
+		c.entity.Id, from.Unix(), slotRecovered).Find(&mm).Error; err != nil {
 		return nil, err
 	}
 
