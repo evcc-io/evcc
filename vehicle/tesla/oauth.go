@@ -49,7 +49,12 @@ func OAuthConfig(clientID, clientSecret, origin string) *oauth2.Config {
 	}
 }
 
-var registerMu sync.Mutex
+var (
+	registerMu sync.Mutex
+
+	// token sources by client id, for lookups that must not create a login
+	sources sync.Map
+)
 
 // NewOAuth creates the Fleet API token source for the public url of this instance. Login registers its host with Tesla first.
 func NewOAuth(ctx context.Context, clientID, clientSecret string) (oauth2.TokenSource, error) {
@@ -61,7 +66,7 @@ func NewOAuth(ctx context.Context, clientID, clientSecret string) (oauth2.TokenS
 	}
 	domain := strings.TrimPrefix(origin, "https://")
 
-	return auth.NewOAuth(ctx, "Tesla", "", OAuthConfig(clientID, clientSecret, origin),
+	ts, err := auth.NewOAuth(ctx, "Tesla", "", OAuthConfig(clientID, clientSecret, origin),
 		// region is resolved from the account after login
 		auth.WithExchangeOptions(oauth2.SetAuthURLParam("audience", FleetBaseUrl)),
 		auth.WithLoginHook(func(ctx context.Context) error {
@@ -85,4 +90,11 @@ func NewOAuth(ctx context.Context, clientID, clientSecret string) (oauth2.TokenS
 			return err
 		}),
 	)
+	if err != nil {
+		return nil, err
+	}
+
+	sources.Store(clientID, ts)
+
+	return ts, nil
 }

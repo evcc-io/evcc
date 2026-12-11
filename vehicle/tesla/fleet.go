@@ -69,6 +69,11 @@ func (c FleetConfig) Client(log *util.Logger) (*API, error) {
 		return nil, fmt.Errorf("create Fleet identity: %w", err)
 	}
 
+	return newClient(log, identity)
+}
+
+// newClient creates a Fleet API client for the region of the identity's account
+func newClient(log *util.Logger, identity oauth2.TokenSource) (*API, error) {
 	hc := request.NewClient(log)
 	hc.Transport = &oauth2.Transport{Source: identity, Base: hc.Transport}
 

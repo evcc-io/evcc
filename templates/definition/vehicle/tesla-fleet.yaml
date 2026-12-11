@@ -14,7 +14,7 @@ requirements:
       3. "Kundendetails": Genehmigungstyp "Autorisierungscode und Maschine-zu-Maschine" wählen. Herkunfts- und Weiterleitungs-URL von unten übernehmen, Rücksende-URL leer lassen.
       4. "API & Arbeitsumfänge": die unten aufgeführten Berechtigungen auswählen.
       5. "Rechnungsdetails": überspringen und absenden.
-      6. "Einzelheiten ansehen" der Anwendung öffnen und "Kunden-ID" und "Kundengeheimnis" in die Felder unten kopieren.
+      6. "Einzelheiten ansehen" der Anwendung öffnen und "Kunden ID" und "Kundengeheimnis" in die Felder unten kopieren.
 
       Berechtigungen:
 
@@ -23,6 +23,8 @@ requirements:
       - Fahrzeugstandort
       - Fahrzeugbefehle
       - Fahrzeug-Ladeverwaltung
+      - Energieprodukt-Informationen
+      - Energieproduktbefehle
     en: |
       Direct connection to the official Tesla Fleet API with your own developer account.
 
@@ -40,6 +42,8 @@ requirements:
       - Vehicle Location
       - Vehicle Commands
       - Vehicle Charging Management
+      - Energy Product Information
+      - Energy Product Commands
 protocols: [http]
 cloud: true
 params:
@@ -59,14 +63,19 @@ params:
       en: Allowed Redirect URI
     service: auth/redirecturi?public
   - name: clientid
+    description:
+      de: Kunden ID
     help:
-      de: Kunden-ID der Anwendung auf [developer.tesla.com](https://developer.tesla.com/dashboard).
+      de: Kunden ID der Anwendung auf [developer.tesla.com](https://developer.tesla.com/dashboard).
       en: Client ID of the application at [developer.tesla.com](https://developer.tesla.com/dashboard).
   - name: clientsecret
+    description:
+      de: Kundengeheimnis
     help:
       de: Kundengeheimnis der Anwendung auf [developer.tesla.com](https://developer.tesla.com/dashboard).
       en: Client Secret of the application at [developer.tesla.com](https://developer.tesla.com/dashboard).
   - name: vin
+    service: tesla/vehicles?clientid={clientid}
   - name: cache
     default: 15m
   - name: virtualkey
