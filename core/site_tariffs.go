@@ -207,6 +207,9 @@ func forecastSlotEnergy(solar api.Rates, now time.Time) float64 {
 	return solarEnergy(solar, slot, slot.Add(tariff.SlotDuration)) / 1e3
 }
 
+// maxSolarDays bounds the day list against far-future forecast timestamps
+const maxSolarDays = 100
+
 // solarDays returns the forecast energy of each day from today until the forecast ends
 func solarDays(solar api.Rates, ts time.Time) []dailyDetails {
 	if len(solar) == 0 {
@@ -216,7 +219,7 @@ func solarDays(solar api.Rates, ts time.Time) []dailyDetails {
 	end := solar[len(solar)-1].End
 
 	var res []dailyDetails
-	for bod := now.With(ts).BeginningOfDay(); bod.Before(end); bod = bod.AddDate(0, 0, 1) {
+	for bod := now.With(ts).BeginningOfDay(); bod.Before(end) && len(res) < maxSolarDays; bod = bod.AddDate(0, 0, 1) {
 		eod := bod.AddDate(0, 0, 1)
 
 		// past slots are not available, today counts from now
