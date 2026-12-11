@@ -283,6 +283,15 @@ func (lp *Loadpoint) unpublishVehicle() {
 	lp.setRemainingDuration(0)
 }
 
+// vehicleProvidesSoc returns true if the vehicle reports its own soc
+func (lp *Loadpoint) vehicleProvidesSoc(v api.Vehicle) bool {
+	if hasFeature(v, api.Offline) || lp.chargerHasFeature(api.IntegratedDevice) {
+		return false
+	}
+	_, ok := api.Cap[api.Battery](v)
+	return ok
+}
+
 // vehicleHasFeature checks availability of vehicle feature
 func (lp *Loadpoint) vehicleHasFeature(f api.Feature) bool {
 	return hasFeature(lp.GetVehicle(), f)
