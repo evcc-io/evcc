@@ -1,6 +1,8 @@
 <template>
 	<div class="forward-group d-flex align-items-center gap-3 ms-auto">
-		<code v-if="rule" class="station-host text-truncate" :class="hostClass">{{ host }}</code>
+		<code v-if="rules.length" class="station-host text-truncate" :class="hostClass">{{
+			host
+		}}</code>
 		<button
 			type="button"
 			class="station-forward btn d-flex align-items-center justify-content-center p-2 flex-shrink-0"
@@ -18,6 +20,7 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
 import OcppForwardStatus from "../MaterialIcon/OcppForwardStatus.vue";
+import { OCPP_FORWARDER_MODE } from "@/types/evcc";
 import type { OcppForwarderRule } from "@/types/evcc";
 import { openModal } from "@/configModal";
 
@@ -28,22 +31,33 @@ export default defineComponent({
 	components: { OcppForwardStatus },
 	props: {
 		stationId: { type: String, required: true },
-		rule: { type: Object as PropType<OcppForwarderRule>, default: undefined },
+		rules: { type: Array as PropType<OcppForwarderRule[]>, default: () => [] },
 		error: { type: String, default: undefined },
 	},
 	computed: {
 		status(): ForwardStatus {
-			if (!this.rule) return "unconfigured";
+			if (!this.rules.length) return "unconfigured";
 			return this.error ? "error" : "configured";
 		},
-		// hostname of the upstream URL, scheme and path stripped
+		// the service beyond reporting leads, else the first one
+		leading(): OcppForwarderRule | undefined {
+			const beyondReport = (r: OcppForwarderRule) =>
+				(r.mode ||
+					(r.readOnly ? OCPP_FORWARDER_MODE.AUTHORIZE : OCPP_FORWARDER_MODE.CONTROL)) !==
+				OCPP_FORWARDER_MODE.REPORT;
+			return this.rules.find(beyondReport) || this.rules[0];
+		},
+		// hostname of the leading upstream URL, scheme and path stripped, plus the number of further services
 		host(): string {
-			if (!this.rule) return "";
+			const url = this.leading?.upstreamUrl || "";
+			let host = url;
 			try {
-				return new URL(this.rule.upstreamUrl).host;
+				host = new URL(url).host;
 			} catch {
-				return this.rule.upstreamUrl || "";
+				// keep the raw value
 			}
+			const more = this.rules.length - 1;
+			return more > 0 ? `${host} +${more}` : host;
 		},
 		// host color tracks the button: green when configured, red on error
 		hostClass(): string {
