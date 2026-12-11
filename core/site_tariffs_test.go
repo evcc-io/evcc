@@ -177,6 +177,10 @@ func TestSolarDays(t *testing.T) {
 	assert.True(t, days[1].Complete)
 
 	assert.Nil(t, solarDays(nil, bod))
+
+	far := bod.AddDate(10, 0, 0)
+	rr = append(rr, api.Rate{Start: far, End: far.Add(time.Hour)})
+	assert.Len(t, solarDays(rr, bod), maxSolarDays)
 }
 
 func TestSolarDaysDST(t *testing.T) {
