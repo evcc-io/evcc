@@ -40,6 +40,7 @@ type run struct {
 
 type sim struct {
 	soc      float64 // battery, %
+	stock    stock
 	tank     float64 // heat pump, °C
 	boost    bool
 	cars     [2]car
@@ -58,10 +59,16 @@ type slot struct {
 	carSoc                  [2]*float64 // nil when away
 }
 
+// stock is the PV share, price and CO2 per kWh of the energy stored in the battery
+type stock struct {
+	pv, price, co2 float64
+}
+
 func newSim() *sim {
 	return &sim{
-		soc:  50,
-		tank: 55,
+		soc:   50,
+		stock: stock{pv: 1, price: feedin},
+		tank:  55,
 		cars: [2]car{
 			{title: "blue e-Golf", loadpoint: "Carport", capacity: 44, usage: 16, soc: 60, odometer: 31000},
 			{title: "white Model 3", loadpoint: "Garage", capacity: 80, usage: 17, soc: 70, odometer: 12000},
@@ -168,6 +175,18 @@ func (s *sim) step(t time.Time) slot {
 		if !cheap {
 			res.charge = min(res.charge, net)
 		}
+		if in := res.charge * slotHours * batteryEfficiency; in > 0 {
+			pv := max(0, min(net, res.charge)) / res.charge
+			stored := s.soc / 100 * batteryCapacity
+			mix := func(old, added float64) float64 { return (old*stored + added*in) / (stored + in) }
+
+			// losses make a stored kWh dearer than a charged one
+			s.stock = stock{
+				pv:    mix(s.stock.pv, pv),
+				price: mix(s.stock.price, (pv*feedin+(1-pv)*price(t))/batteryEfficiency),
+				co2:   mix(s.stock.co2, (1-pv)*co2(t)/batteryEfficiency),
+			}
+		}
 		s.soc += res.charge * slotHours * batteryEfficiency / batteryCapacity * 100
 	} else if !hold {
 		res.discharge = min(-net, batteryPower, max(0, s.soc-5)/100*batteryCapacity/slotHours)
@@ -176,7 +195,8 @@ func (s *sim) step(t time.Time) slot {
 	res.grid = res.charge - res.discharge - net
 
 	// sessions: the house uses solar and battery first, the cars share the rest
-	green := max(0, solar+res.discharge-res.home) * slotHours
+	pvLeft := max(0, solar-res.home) * slotHours
+	batteryLeft := max(0, res.discharge-max(0, res.home-solar)) * slotHours
 	for i := range s.cars {
 		p := res.lp[i]
 		if p == 0 {
@@ -189,13 +209,16 @@ func (s *sim) step(t time.Time) slot {
 		}
 
 		e := p * slotHours
-		g := min(e, green)
-		green -= g
+		pv := min(e, pvLeft)
+		pvLeft -= pv
+		battery := min(e-pv, batteryLeft)
+		batteryLeft -= battery
+		grid := e - pv - battery
 
 		r.energy += e
-		r.solar += g
-		r.cost += g*feedin + (e-g)*price(t)
-		r.co2 += (e - g) * co2(t)
+		r.solar += pv + battery*s.stock.pv
+		r.cost += pv*feedin + battery*s.stock.price + grid*price(t)
+		r.co2 += battery*s.stock.co2 + grid*co2(t)
 		r.slots++
 		r.end = t.Add(slotDuration)
 	}

@@ -124,11 +124,11 @@ components:
           description: Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average.
           type: number
           nullable: true
-        greenShareHome:
-          description: Share of green energy in home consumption, between 0 and 1.
+        autarkyHome:
+          description: Self-sufficiency of home consumption between 0 and 1, counting solar energy directly or via the home battery.
           type: number
-        greenShareLoadpoints:
-          description: Share of green energy used for charging, between 0 and 1.
+        autarkyLoadpoints:
+          description: Self-sufficiency of charging between 0 and 1, counting solar energy directly or via the home battery.
           type: number
         tariffs:
           $ref: "#/components/schemas/GenericConfigStatus"
@@ -149,13 +149,13 @@ components:
           description: Current energy price of home consumption per kWh. Solar at the feed-in price, home battery at the price of its stored energy.
           type: number
         tariffPriceLoadpoints:
-          description: Current energy price of charging per kWh, taking the green energy share into account.
+          description: Current energy price of charging per kWh. Solar at the feed-in price, home battery at the price of its stored energy.
           type: number
         tariffCo2Home:
           description: Current CO₂ emissions of home consumption in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy.
           type: number
         tariffCo2Loadpoints:
-          description: Current CO₂ emissions of charging in g/kWh, taking the green energy share into account.
+          description: Current CO₂ emissions of charging in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy.
           type: number
         tariffTemperature:
           description: Current outside temperature in °C.

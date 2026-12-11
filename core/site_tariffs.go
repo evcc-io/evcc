@@ -82,24 +82,25 @@ func coveredShare(available, powerFrom, powerTo float64) float64 {
 	return share
 }
 
-// greenShare returns
-//   - the current green share, calculated for the part of the consumption between powerFrom and powerTo
-//     the consumption below powerFrom will get the available green power first
-func (site *Site) greenShare(powerFrom float64, powerTo float64) float64 {
-	state := site.state()
-	return coveredShare(math.Max(0, state.pvPower)+math.Max(0, state.battery.Power), powerFrom, powerTo)
-}
-
-// greenShares splits the green share of the consumption between powerFrom and powerTo into PV
-// and battery. PV covers the consumption before the battery, as in the energy attribution.
-func (site *Site) greenShares(powerFrom float64, powerTo float64) (pv, battery float64) {
+// sourceShares returns the share of the consumption between powerFrom and powerTo that PV covers
+// and the share the battery covers. PV comes before the battery, as in the energy attribution.
+func (site *Site) sourceShares(powerFrom float64, powerTo float64) (pv, battery float64) {
 	state := site.state()
 	pvPower := math.Max(0, state.pvPower)
 
 	pv = coveredShare(pvPower, powerFrom, powerTo)
-	green := coveredShare(pvPower+math.Max(0, state.battery.Power), powerFrom, powerTo)
+	covered := coveredShare(pvPower+math.Max(0, state.battery.Power), powerFrom, powerTo)
 
-	return pv, green - pv
+	return pv, covered - pv
+}
+
+// autarky returns the share of a consumption covered by PV, directly or via the battery.
+// stock is the PV share of the stored energy, an unknown stock counts as PV.
+func autarky(pv, battery float64, stock *float64) float64 {
+	if stock == nil {
+		return pv + battery
+	}
+	return pv + battery**stock
 }
 
 // effectivePrice calculates the real energy price based on self-produced and grid-imported energy.
@@ -139,9 +140,10 @@ func (site *Site) effectiveCo2(pvShare, batteryShare float64, battery *float64) 
 	return &effCo2
 }
 
-func (site *Site) publishTariffs(pvShareHome, batteryShareHome, greenShareLoadpoints float64) {
-	site.publish(keys.GreenShareHome, pvShareHome+batteryShareHome)
-	site.publish(keys.GreenShareLoadpoints, greenShareLoadpoints)
+func (site *Site) publishTariffs(pvShareHome, batteryShareHome, pvShareLoadpoints, batteryShareLoadpoints float64) {
+	battery := site.state().battery
+	site.publish(keys.AutarkyHome, autarky(pvShareHome, batteryShareHome, battery.PvShare))
+	site.publish(keys.AutarkyLoadpoints, autarky(pvShareLoadpoints, batteryShareLoadpoints, battery.PvShare))
 
 	if v, err := tariff.Now(site.GetTariff(api.TariffUsageGrid)); err == nil {
 		site.publish(keys.TariffGrid, v)
@@ -158,17 +160,16 @@ func (site *Site) publishTariffs(pvShareHome, batteryShareHome, greenShareLoadpo
 	if v, err := tariff.Now(site.GetTariff(api.TariffUsageTemperature)); err == nil {
 		site.publish(keys.TariffTemperature, v)
 	}
-	battery := site.state().battery
 	if v := site.effectivePrice(pvShareHome, batteryShareHome, battery.Price); v != nil {
 		site.publish(keys.TariffPriceHome, v)
 	}
 	if v := site.effectiveCo2(pvShareHome, batteryShareHome, battery.Co2); v != nil {
 		site.publish(keys.TariffCo2Home, v)
 	}
-	if v := site.effectivePrice(greenShareLoadpoints, 0, nil); v != nil {
+	if v := site.effectivePrice(pvShareLoadpoints, batteryShareLoadpoints, battery.Price); v != nil {
 		site.publish(keys.TariffPriceLoadpoints, v)
 	}
-	if v := site.effectiveCo2(greenShareLoadpoints, 0, nil); v != nil {
+	if v := site.effectiveCo2(pvShareLoadpoints, batteryShareLoadpoints, battery.Co2); v != nil {
 		site.publish(keys.TariffCo2Loadpoints, v)
 	}
 

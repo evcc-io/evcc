@@ -108,11 +108,14 @@ None of these apply to a loadpoint the optimizer controls: the optimizer plans t
 ## Effective Price Calculation
 
 ```
-greenShare = (max(pvPower,0) + max(batteryPower,0)) / totalChargePower
-effectivePrice = gridPrice * (1 - greenShare) + feedInPrice * greenShare
+gridShare = 1 - pvShare - batteryShare
+effectivePrice = gridPrice * gridShare + feedInPrice * pvShare + batteryPrice * batteryShare
+autarky = pvShare + batteryShare * battery.pvShare
 ```
 
-Home consumption splits its green share into PV and battery, PV covering the consumption first. The battery share costs the price of the stored energy (`battery.price`, priced once per slot from the history), or the feed-in price while that is unknown. CO2 follows the same split. Loadpoints keep the combined green share until sessions track battery energy on their own.
+Home and loadpoint consumption each split into PV, battery and grid. PV covers the consumption first, home comes before loadpoints. The battery share costs the price of the stored energy (`battery.price`, priced once per slot from the history), or the feed-in price while that is unknown. CO2 follows the same split.
+
+`autarkyHome` and `autarkyLoadpoints` are the self-sufficiency of home and loadpoint consumption: the share covered by PV, directly or via the battery. Grid energy from the battery counts as import, as for the autarky of the Energy page. Sessions accumulate it as `solarPercentage`.
 
 ## Concurrency Model
 

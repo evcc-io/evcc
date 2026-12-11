@@ -263,10 +263,10 @@ export interface State {
   gridExportLimit?: number;
   /** Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average. */
   profilePercentile?: number | null;
-  /** Share of green energy in home consumption, between 0 and 1. */
-  greenShareHome?: number;
-  /** Share of green energy used for charging, between 0 and 1. */
-  greenShareLoadpoints?: number;
+  /** Self-sufficiency of home consumption between 0 and 1, counting solar energy directly or via the home battery. */
+  autarkyHome?: number;
+  /** Self-sufficiency of charging between 0 and 1, counting solar energy directly or via the home battery. */
+  autarkyLoadpoints?: number;
   /** Configured tariffs. Structure depends on configuration. */
   tariffs?: GenericConfigStatus;
   /** Current grid energy price per kWh in the configured currency. */
@@ -279,11 +279,11 @@ export interface State {
   tariffSolar?: number;
   /** Current energy price of home consumption per kWh. Solar at the feed-in price, home battery at the price of its stored energy. */
   tariffPriceHome?: number;
-  /** Current energy price of charging per kWh, taking the green energy share into account. */
+  /** Current energy price of charging per kWh. Solar at the feed-in price, home battery at the price of its stored energy. */
   tariffPriceLoadpoints?: number;
   /** Current CO₂ emissions of home consumption in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy. */
   tariffCo2Home?: number;
-  /** Current CO₂ emissions of charging in g/kWh, taking the green energy share into account. */
+  /** Current CO₂ emissions of charging in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy. */
   tariffCo2Loadpoints?: number;
   /** Current outside temperature in °C. */
   tariffTemperature?: number;

@@ -148,7 +148,7 @@ func TestPercentileOf(t *testing.T) {
 	})
 }
 
-func TestGreenShares(t *testing.T) {
+func TestSourceShares(t *testing.T) {
 	for _, tc := range []struct {
 		title                 string
 		pv, battery, from, to float64
@@ -165,12 +165,16 @@ func TestGreenShares(t *testing.T) {
 		t.Run(tc.title, func(t *testing.T) {
 			s := &Site{siteState: siteState{pvPower: tc.pv, battery: types.BatteryState{Power: tc.battery}}}
 
-			pv, battery := s.greenShares(tc.from, tc.to)
+			pv, battery := s.sourceShares(tc.from, tc.to)
 			assert.InDelta(t, tc.pvShare, pv, 1e-9, "pv")
 			assert.InDelta(t, tc.batteryShare, battery, 1e-9, "battery")
-			assert.InDelta(t, s.greenShare(tc.from, tc.to), pv+battery, 1e-9, "green")
 		})
 	}
+}
+
+func TestAutarky(t *testing.T) {
+	assert.InDelta(t, 0.7, autarky(0.4, 0.6, new(0.5)), 1e-9)
+	assert.InDelta(t, 1.0, autarky(0.4, 0.6, nil), 1e-9, "unknown stock counts as PV")
 }
 
 func TestEffectivePriceAndCo2(t *testing.T) {
