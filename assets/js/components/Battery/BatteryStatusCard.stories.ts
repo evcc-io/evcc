@@ -169,14 +169,52 @@ export const CurrentVsSuggested = () => ({
 });
 CurrentVsSuggested.parameters = { layout: "padded" };
 
-// price and co2 of the stored energy, shown on the card that represents the site
-export const WithStoredEnergy = Narrow.bind({});
-WithStoredEnergy.args = { ...base, soc: 56, power: 1400, price: 0.213, co2: 380 };
+const stored = { ...base, soc: 56, power: 1400 };
+const Gallery = (variants: { caption: string; args: object }[]) => {
+  const story = () => ({
+    components: { BatteryStatusCard },
+    setup() {
+      return { variants };
+    },
+    template: `<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1rem">
+    <div v-for="v in variants" :key="v.caption">
+      <div class="small text-muted mb-1">{{ v.caption }}</div>
+      <BatteryStatusCard v-bind="v.args" />
+    </div>
+  </div>`,
+  });
+  story.parameters = { layout: "padded" };
+  return story;
+};
 
-// battery without a CO₂ tariff, only the price is shown
-export const WithStoredPriceOnly = Narrow.bind({});
-WithStoredPriceOnly.args = { ...base, soc: 56, power: 1400, price: 0.213 };
+// price, co2 and solar share of the stored energy. A missing price or co2 says so
+const values = { pvShare: 0.64, price: 0.213, co2: 380 };
+export const StoredEnergy = Gallery([
+  { caption: "all values", args: { ...stored, ...values } },
+  { caption: "no price or CO₂ data", args: { ...stored, pvShare: 0.64 } },
+  { caption: "capacity missing", args: { ...stored, ...values, id: 1, capacity: 0 } },
+  { caption: "empty stock, no values", args: stored },
+]);
 
-// battery without a price, only CO₂ is shown
-export const WithStoredCo2Only = Narrow.bind({});
-WithStoredCo2Only.args = { ...base, soc: 56, power: 1400, co2: 380 };
+export const StoredEnergyEdgeCases = Gallery([
+  { caption: "all solar", args: { ...stored, pvShare: 1, price: 0.082, co2: 0 } },
+  {
+    caption: "tiny share, high values",
+    args: { ...stored, pvShare: 0.004, price: 1.2345, co2: 1180 },
+  },
+  {
+    caption: "SEK",
+    args: { ...stored, pvShare: 0.64, price: 1.87, co2: 41, currency: "SEK" },
+  },
+  {
+    caption: "with optimizer",
+    args: {
+      ...stored,
+      pvShare: 0.64,
+      price: 0.213,
+      co2: 380,
+      suggestion: { action: "charge" },
+      forecast: { highest: { soc: 100, time: "2026-07-01T18:00:00+02:00", limit: true } },
+    },
+  },
+]);
