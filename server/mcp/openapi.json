@@ -2578,6 +2578,127 @@
         }
       }
     },
+    "/db/autobackup": {
+      "post": {
+        "operationId": "setAutoBackup",
+        "summary": "Configure automatic backup",
+        "description": "Checks that the folder exists and is writable, saves the automatic database backup configuration and applies it immediately. All fields are required. The configuration and the status are published via the state key backup. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt.",
+        "tags": [
+          "db"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/adminPassword"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BlankResponse"
+          },
+          "400": {
+            "description": "Invalid configuration or folder not writable"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAutoBackup",
+        "summary": "Disable automatic backup",
+        "description": "Removes the automatic database backup configuration, effective immediately. Existing backups are kept. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt.",
+        "tags": [
+          "db"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/adminPassword"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BlankResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/db/autobackup/run": {
+      "post": {
+        "operationId": "runAutoBackup",
+        "summary": "Back up now",
+        "description": "Creates a backup in the configured folder immediately. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt.",
+        "tags": [
+          "db"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/adminPassword"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Name of the created backup file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "example": "evcc-backup-2026-11-20--03-00-00.db.gz"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Automatic backup not configured"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "A backup is already running"
+          },
+          "500": {
+            "description": "Backup failed"
+          }
+        }
+      }
+    },
     "/db/restore": {
       "post": {
         "operationId": "restoreBackup",
@@ -2612,7 +2733,7 @@
                   "file": {
                     "type": "string",
                     "format": "binary",
-                    "description": "SQLite database backup file"
+                    "description": "SQLite database backup file, plain or gzip compressed"
                   }
                 }
               }
@@ -5000,6 +5121,115 @@
           "org"
         ]
       },
+      "BackupSchedule": {
+        "description": "Backup frequency.",
+        "type": "string",
+        "enum": [
+          "daily",
+          "weekly"
+        ]
+      },
+      "BackupConfig": {
+        "description": "Automatic database backup configuration.",
+        "type": "object",
+        "properties": {
+          "schedule": {
+            "description": "Backup frequency, empty if not configured.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupSchedule"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  ""
+                ]
+              }
+            ]
+          },
+          "time": {
+            "description": "Local time of day, HH:MM.",
+            "type": "string"
+          },
+          "weekday": {
+            "description": "Day of week for weekly backups, 0 = Sunday.",
+            "type": "number"
+          },
+          "keep": {
+            "description": "Number of backups to retain in the folder.",
+            "type": "number"
+          },
+          "path": {
+            "description": "Absolute path of the backup folder, empty if not configured.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule",
+          "time",
+          "keep",
+          "path"
+        ]
+      },
+      "BackupStatus": {
+        "description": "Automatic database backup runtime status.",
+        "type": "object",
+        "properties": {
+          "running": {
+            "description": "A backup is currently being created.",
+            "type": "boolean"
+          },
+          "lastSuccess": {
+            "description": "Start time of the last successful backup.",
+            "type": "string"
+          },
+          "lastFile": {
+            "description": "File name of the last successful backup.",
+            "type": "string"
+          },
+          "lastError": {
+            "description": "Error of the last failed backup, cleared on success.",
+            "type": "string"
+          },
+          "lastErrorTime": {
+            "description": "Time of the last failed backup.",
+            "type": "string"
+          },
+          "lastErrorCode": {
+            "description": "Classification of the last error, e.g. accessDenied.",
+            "type": "string"
+          },
+          "next": {
+            "description": "Next scheduled backup.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "running"
+        ]
+      },
+      "Backup": {
+        "description": "Automatic database backup configuration and status.",
+        "type": "object",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/BackupConfig",
+            "description": "Static configuration."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BackupStatus",
+            "description": "Runtime status."
+          },
+          "yamlSource": {
+            "description": "Source of the configuration, evcc.yaml file or database.",
+            "type": "string",
+            "enum": [
+              "file",
+              "db"
+            ]
+          }
+        }
+      },
       "Network": {
         "description": "Network configuration.",
         "type": "object",
@@ -6135,6 +6365,10 @@
           "influx": {
             "$ref": "#/components/schemas/InfluxConfig",
             "description": "InfluxDB integration configuration."
+          },
+          "backup": {
+            "$ref": "#/components/schemas/Backup",
+            "description": "Automatic database backup configuration and status."
           },
           "network": {
             "$ref": "#/components/schemas/Network",

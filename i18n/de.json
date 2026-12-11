@@ -125,6 +125,46 @@
       "titleAdd": "Selbstregelnden Verbraucher hinzufügen",
       "titleEdit": "Selbstregelnden Verbraucher bearbeiten"
     },
+    "backup": {
+      "title": "Automatische Sicherung",
+      "description": "Sichert die Datenbank mit Konfiguration und allen Messwerten regelmäßig in einen lokalen Ordner.",
+      "yamlHint": "Die automatische Sicherung ist in der evcc.yaml konfiguriert und kann hier nicht bearbeitet werden. Entferne den Abschnitt „backup“ aus der Datei, um sie hier einzurichten.",
+      "runNow": "Jetzt sichern...",
+      "setup": "Einrichten",
+      "edit": "Bearbeiten",
+      "save": "Speichern...",
+      "remove": "Entfernen...",
+      "runSuccess": "Sicherung erstellt: {file}",
+      "status": {
+        "title": "Status",
+        "lastSuccess": "Letzte Sicherung",
+        "lastError": "Letzter Fehler",
+        "next": "Nächste Sicherung",
+        "never": "noch keine",
+        "failed": "fehlgeschlagen",
+        "running": "läuft …"
+      },
+      "folder": {
+        "title": "Speicherort",
+        "path": "Ordner",
+        "pathHelp": "Absoluter Pfad, z. B. ein USB-Stick oder eine im Betriebssystem eingebundene Netzwerkfreigabe. Der Ordner muss vorhanden sein."
+      },
+      "schedule": {
+        "title": "Zeitplan",
+        "frequency": "Häufigkeit",
+        "daily": "täglich",
+        "weekly": "wöchentlich",
+        "weekday": "Wochentag",
+        "time": "Uhrzeit",
+        "keep": "Anzahl Sicherungen",
+        "keepHelp": "So viele Sicherungen werden aufbewahrt, ältere werden automatisch gelöscht."
+      },
+      "error": {
+        "config": "Der Ordner fehlt oder ist kein absoluter Pfad.",
+        "accessDenied": "Zugriff verweigert. Keine Schreibrechte für diesen Ordner.",
+        "notFound": "Der Ordner wurde nicht gefunden."
+      }
+    },
     "battery": {
       "title": "Batterie",
       "titleAdd": "Batterie hinzufügen",
@@ -257,6 +297,8 @@
       "activeClients": "Aktive Clients",
       "amount": "Anzahl",
       "asleep": "schläft",
+      "autoBackup": "Automatische Sicherung",
+      "backupTarget": "Ordner",
       "broker": "Broker",
       "bucket": "Bucket / Datenbank",
       "capacity": "Kapazität",
@@ -290,11 +332,13 @@
       "gridPrice": "Netzbezugspreis",
       "heaterTempLimit": "Heizungslimit",
       "identifier": "RFID-Kennung",
+      "lastBackup": "Letzte Sicherung",
       "loginBlocked": "Login-Limit erreicht",
       "max": "max",
       "maxCurrent": "Max. Stromstärke",
       "maxPower": "Max. Leistung",
       "messengers": "Dienste",
+      "nextBackup": "Nächste Sicherung",
       "no": "Nein",
       "odometer": "Kilometerstand",
       "org": "Organisation",
@@ -1097,6 +1141,21 @@
     },
     "system": {
       "backupRestore": {
+        "autoRemove": {
+          "confirmationButton": "Entfernen",
+          "confirmationText": "Die automatischen Sicherungen werden beendet. Vorhandene Sicherungen im Ordner bleiben erhalten.",
+          "title": "Automatische Sicherung entfernen"
+        },
+        "autoRun": {
+          "confirmationButton": "Jetzt sichern",
+          "confirmationText": "Erstellt eine Sicherung im eingestellten Ordner.",
+          "title": "Jetzt sichern"
+        },
+        "autoSave": {
+          "confirmationButton": "Speichern",
+          "confirmationText": "Der Ordner wird geprüft und die Einstellungen gelten sofort.",
+          "title": "Automatische Sicherung speichern"
+        },
         "backup": {
           "action": "Sicherung herunterladen...",
           "confirmationButton": "Sicherung herunterladen",
@@ -1125,6 +1184,7 @@
           "confirmationButton": "Wiederherstellen & Neustart",
           "confirmationText": "Dies überschreibt deine komplette Datenbank. Stelle sicher, dass du zuerst eine Sicherung heruntergeladen hast.",
           "description": "Stelle deine Daten aus einer Sicherungsdatei wieder her. Dies überschreibt alle deine aktuellen Daten.",
+          "errorInvalidFile": "Die Datei ist keine gültige Sicherung.",
           "labelFile": "Sicherungsdatei",
           "title": "Wiederherstellen"
         },

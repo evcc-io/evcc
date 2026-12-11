@@ -372,6 +372,17 @@
 							</template>
 						</DeviceCard>
 						<DeviceCard
+							:title="$t('config.system.backupRestore.title')"
+							editable
+							data-testid="backup"
+							@edit="openModal('backuprestore')"
+						>
+							<template #icon><BackupIcon /></template>
+							<template #tags>
+								<DeviceTags :tags="backupTags" />
+							</template>
+						</DeviceCard>
+						<DeviceCard
 							:title="`${$t('config.circuits.title')}`"
 							:editable="circuitsYamlSource !== 'file'"
 							:error="hasClassError('circuit')"
@@ -505,13 +516,6 @@
 						<router-link to="/issue" class="btn btn-outline-secondary">
 							{{ $t("help.issueButton") }}
 						</router-link>
-						<button
-							data-testid="backup-restore"
-							class="btn btn-outline-secondary text-truncate"
-							@click="openModal('backuprestore')"
-						>
-							{{ $t("config.system.backupRestore.title") }}
-						</button>
 						<button
 							v-if="experimental"
 							class="btn btn-outline-secondary text-truncate"
@@ -695,6 +699,7 @@ import ShmIcon from "../components/MaterialIcon/Shm.vue";
 import ShmModal from "@/components/Config/ShmModal.vue";
 import InfluxIcon from "../components/MaterialIcon/Influx.vue";
 import InfluxModal from "../components/Config/InfluxModal.vue";
+import BackupIcon from "../components/MaterialIcon/Backup.vue";
 import LoadpointModal from "../components/Config/LoadpointModal.vue";
 import LoadpointIcon from "../components/MaterialIcon/Loadpoint.vue";
 import MessagingModal from "../components/Config/Messaging/MessagingModal.vue";
@@ -751,6 +756,7 @@ import type {
 	Notification,
 	Remote,
 	OnboardingItem,
+	Backup,
 } from "@/types/evcc";
 import { ConfigType, CURRENCY } from "@/types/evcc";
 import { circuitTree, type CircuitNode, type CircuitAssignmentLoadpoint } from "@/utils/circuits";
@@ -820,6 +826,7 @@ export default defineComponent({
 		ShmIcon,
 		InfluxIcon,
 		InfluxModal,
+		BackupIcon,
 		MessagingLegacyModal,
 		MessagingModal,
 		MessengerModal,
@@ -1258,6 +1265,42 @@ export default defineComponent({
 				topic: { value: topic },
 			};
 		},
+		backup(): Backup | undefined {
+			return store.state?.backup;
+		},
+		backupTags(): DeviceTags {
+			const { config, status } = this.backup || {};
+			if (!config?.path) return { autoBackup: { value: false } };
+			const result: DeviceTags = { backupTarget: { value: config.path } };
+			const now = Date.now();
+
+			if (status?.running) {
+				result["lastBackup"] = { value: this.$t("config.backup.status.running") };
+			} else if (status?.lastError) {
+				// errors are cleared by the next successful backup
+				result["lastBackup"] = {
+					value: this.$t("config.backup.status.failed"),
+					error: true,
+				};
+			} else if (status?.lastSuccess) {
+				result["lastBackup"] = {
+					value: this.fmtTimeAgo(new Date(status.lastSuccess).getTime() - now),
+				};
+			} else {
+				result["lastBackup"] = {
+					value: this.$t("config.backup.status.never"),
+					muted: true,
+				};
+			}
+
+			if (status?.next) {
+				result["nextBackup"] = {
+					value: this.fmtTimeAgo(new Date(status.next).getTime() - now),
+				};
+			}
+
+			return result;
+		},
 		influxTags(): DeviceTags {
 			const { url, database, org } = store.state?.influx || {};
 			if (!url) return { configured: { value: false } };
@@ -1430,6 +1473,7 @@ export default defineComponent({
 			return {
 				authDisabled: this.authDisabled,
 				wizardPending: this.wizardPending,
+				backup: this.backup,
 			};
 		},
 		circuitsRoot(): CircuitNode | undefined {

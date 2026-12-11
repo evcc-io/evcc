@@ -20,6 +20,7 @@ import (
 	"github.com/eclipse/paho.golang/paho"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/globalconfig"
+	"github.com/evcc-io/evcc/backup"
 	"github.com/evcc-io/evcc/charger"
 	"github.com/evcc-io/evcc/charger/ocpp"
 	"github.com/evcc-io/evcc/cmd/demo"
@@ -95,6 +96,7 @@ var yamlSource struct {
 	tariffs   globalconfig.YamlSource
 	messaging globalconfig.YamlSource
 	circuits  globalconfig.YamlSource
+	backup    globalconfig.YamlSource
 }
 
 var nameRE = regexp.MustCompile(`^[a-zA-Z0-9_.:-]+$`)
@@ -773,6 +775,34 @@ func configureDatabase(conf globalconfig.DB) error {
 	}()
 
 	return nil
+}
+
+// configureBackup starts automatic database backups. An invalid configuration does not stop evcc,
+// the error is published as backup status instead.
+func configureBackup(conf *backup.Config, valueChan chan<- util.Param) {
+	m := backup.NewManager(func(conf backup.Config, st backup.Status) {
+		valueChan <- util.Param{Key: keys.Backup, Val: globalconfig.ConfigStatus{
+			Config:     conf,
+			Status:     st,
+			YamlSource: yamlSource.backup,
+		}}
+	})
+	server.SetBackupManager(m)
+
+	// settings stored via UI take precedence over yaml
+	if settings.Exists(keys.Backup) {
+		if err := settings.Json(keys.Backup, conf); err != nil {
+			log.ERROR.Printf("backup: %v", err)
+			m.Fail(err)
+			return
+		}
+	} else if conf.Configured() {
+		yamlSource.backup = globalconfig.YamlSourceFile
+	}
+
+	if err := m.Apply(*conf); err != nil {
+		log.ERROR.Printf("backup: %v", err)
+	}
 }
 
 // configureInflux configures influx database
