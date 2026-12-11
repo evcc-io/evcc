@@ -2266,9 +2266,12 @@ func (lp *Loadpoint) phasesFromChargeCurrents() {
 		}
 
 		if phases >= 1 {
-			lp.Lock()
-			lp.measuredPhases = phases
-			lp.Unlock()
+			// no current control, measured phases would rescale the expected power
+			if !lp.chargerHasFeature(api.SwitchDevice) {
+				lp.Lock()
+				lp.measuredPhases = phases
+				lp.Unlock()
+			}
 
 			lp.log.DEBUG.Printf("detected active phases: %dp", phases)
 			lp.publish(keys.PhasesActive, phases)
