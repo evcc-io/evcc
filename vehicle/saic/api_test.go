@@ -62,6 +62,8 @@ func TestWakeupSequence(t *testing.T) {
 					header := make(http.Header)
 					body := `{"code":0,"data":{}}`
 					assert.Empty(t, r.Header.Get("Authorization"))
+					assert.Empty(t, r.Header.Get("REGION"))
+					assert.NotContains(t, r.UserAgent(), "Europe/")
 					assert.Equal(t, "application/json;charset=utf-8", r.Header.Get("Content-Type"))
 					if path == "/vehicle/charging/control" {
 						assert.Equal(t, http.MethodPost, r.Method)

@@ -77,12 +77,6 @@ func CreateRequest(baseUrl, path, httpMethod, request, contentType, token, event
 	req.Header.Set("Content-Type", contentType+";charset=utf-8")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("APP-LANGUAGE-TYPE", "en")
-	req.Header.Set("User-Agent", "Europe/2.1.0 (iPad; iOS 18.5; Scale/2.00)")
-	region := "eu"
-	if strings.Contains(baseUrl, "-au.") {
-		region = "au"
-	}
-	req.Header.Set("REGION", region)
 	req.Header.Set("app-send-date", strconv.FormatInt(sendDate, 10))
 	req.Header.Set("original-content-type", contentType)
 
