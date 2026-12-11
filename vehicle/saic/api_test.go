@@ -1,11 +1,16 @@
 package saic
 
 import (
+	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
@@ -15,59 +20,205 @@ import (
 	"golang.org/x/oauth2"
 )
 
-func TestWakeupRequest(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/vehicle/status", r.URL.Path)
-		assert.Equal(t, requests.Sha256("test-vin"), r.URL.Query().Get("vin"))
-		if r.URL.Query().Get("vehStatusReqType") != "2" {
-			http.Error(w, "missing vehicle status request type", http.StatusBadRequest)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
+type roundTripperFunc func(*http.Request) (*http.Response, error)
 
-	log := util.NewLogger("saic")
-	identity := NewIdentity(log, "", "", server.URL+"/")
-	identity.tokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
-	require.NoError(t, NewAPI(log, identity).Wakeup("test-vin"))
+func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
 }
 
-func TestWakeupResponse(t *testing.T) {
+func TestWakeupSequence(t *testing.T) {
 	tests := []struct {
-		name    string
-		status  int
-		body    string
-		wantErr string
+		name       string
+		failPath   string
+		response   string
+		wantErr    string
+		wantStarts int
 	}{
-		{name: "accepted", status: http.StatusAccepted},
-		{name: "no content", status: http.StatusNoContent},
-		{name: "empty", status: http.StatusOK},
-		{name: "success", status: http.StatusOK, body: `{"code":0}`},
-		{name: "application error", status: http.StatusOK, body: `{"code":1100003,"message":"invalid vehicle"}`, wantErr: "1100003: invalid vehicle"},
-		{name: "accepted application error", status: http.StatusAccepted, body: `{"code":1100003,"message":"invalid vehicle"}`, wantErr: "1100003: invalid vehicle"},
-		{name: "invalid response", status: http.StatusOK, body: `{`, wantErr: "decode response"},
+		{name: "success", wantStarts: 1},
+		{name: "vehicle rejected", failPath: "/vehicle/charging/control",
+			response: `{"code":0,"data":{"chrgCtrlDspCmd":3,"chrgCtrlResp":254,"rvcReqSts":3}}`,
+			wantErr:  "chrgCtrlResp=254, rvcReqSts=3", wantStarts: 1},
+		{name: "missing acknowledgement", failPath: "/vehicle/charging/control",
+			response: `{"code":0,"data":{}}`, wantErr: "chrgCtrlResp=0, rvcReqSts=0", wantStarts: 1},
+		{name: "refresh rejected", failPath: "/vehicle/status",
+			response: `{"code":1100003,"message":"invalid vehicle"}`, wantErr: "refresh: 1100003"},
+		{name: "charging data rejected", failPath: "/vehicle/charging/mgmtData",
+			response: `{"code":1100003,"message":"invalid vehicle"}`, wantErr: "charging data: 1100003"},
+		{name: "invalid response", failPath: "/vehicle/status",
+			response: `{`, wantErr: "decode response"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(tc.status)
-				_, _ = w.Write([]byte(tc.body))
-			}))
-			defer server.Close()
-
-			log := util.NewLogger("saic")
-			identity := NewIdentity(log, "", "", server.URL+"/")
-			identity.tokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
-			err := NewAPI(log, identity).Wakeup("test-vin")
-			if tc.wantErr != "" {
-				require.ErrorContains(t, err, tc.wantErr)
-			} else {
-				require.NoError(t, err)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				log := util.NewLogger("saic")
+				identity := NewIdentity(log, "", "", "https://example.com/")
+				identity.tokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
+				v := NewAPI(log, identity)
+				starts := 0
+				var dataCompleted time.Time
+				polls := make(map[string]int)
+				v.Client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+					path := r.URL.Path
+					header := make(http.Header)
+					body := `{"code":0,"data":{}}`
+					assert.Empty(t, r.Header.Get("Authorization"))
+					assert.Equal(t, "application/json;charset=utf-8", r.Header.Get("Content-Type"))
+					if path == "/vehicle/charging/control" {
+						assert.Equal(t, http.MethodPost, r.Method)
+						assert.GreaterOrEqual(t, time.Since(dataCompleted), 15*time.Second)
+						ciphertext, err := io.ReadAll(r.Body)
+						require.NoError(t, err)
+						stamp := r.Header.Get("app-send-date")
+						key := requests.Md5(requests.Md5(path+requests.TENANT_ID+"test"+requests.USER_TYPE) +
+							stamp + requests.CONTENT_ENCRYPTED + "application/json")
+						plain := requests.Decrypt(string(ciphertext), key, requests.Md5(stamp))
+						assert.JSONEq(t, `{"vin":"`+requests.Sha256("test-vin")+`","chrgCtrlReq":1,"tboxEleccLckCtrlReq":0,"tboxV2XReq":0}`, plain)
+					} else {
+						assert.Equal(t, http.MethodGet, r.Method)
+						assert.Equal(t, requests.Sha256("test-vin"), r.URL.Query().Get("vin"))
+					}
+					if path == "/vehicle/status" {
+						assert.Equal(t, "2", r.URL.Query().Get("vehStatusReqType"))
+					}
+					if r.Header.Get("event-id") == "0" {
+						if path == "/vehicle/charging/control" {
+							starts++
+						}
+						header.Set("event-id", path)
+						body = `{"code":0}`
+					} else {
+						assert.Equal(t, path, r.Header.Get("event-id"))
+						polls[path]++
+						if polls[path] == 1 {
+							body = `{"code":4}`
+						} else if path == tc.failPath {
+							body = tc.response
+						} else if path == "/vehicle/charging/control" {
+							body = `{"code":0,"data":{"chrgCtrlDspCmd":1,"chrgCtrlResp":1,"rvcReqSts":2}}`
+						}
+						if polls[path] == 2 && path == "/vehicle/charging/mgmtData" {
+							dataCompleted = time.Now()
+						}
+					}
+					return &http.Response{StatusCode: http.StatusOK, Header: header,
+						Body: io.NopCloser(strings.NewReader(body))}, nil
+				})
+				err := v.wakeUp(context.Background(), "test-vin")
+				if tc.wantErr != "" {
+					require.ErrorContains(t, err, tc.wantErr)
+				} else {
+					require.NoError(t, err)
+				}
+				assert.Equal(t, tc.wantStarts, starts)
+			})
 		})
 	}
+}
+
+func TestCompletionSessionRenewal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log := util.NewLogger("saic")
+		identity := NewIdentity(log, "", "", "https://example.com/")
+		identity.tokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "old"})
+		identity.Client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			assert.Equal(t, "/oauth/token", r.URL.Path)
+			assert.Equal(t, requests.PARAM_AUTHENTICATION, r.Header.Get("Authorization"))
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header),
+				Body: io.NopCloser(strings.NewReader(`{"code":0,"data":{"access_token":"new","expires_in":3600}}`))}, nil
+		})
+		v := NewAPI(log, identity)
+		var events, tokens []string
+		v.Client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			events = append(events, r.Header.Get("event-id"))
+			tokens = append(tokens, r.Header.Get("blade-auth"))
+			header := make(http.Header)
+			code, body := http.StatusOK, `{"code":0}`
+			switch len(events) {
+			case 1:
+				header.Set("event-id", "accepted")
+			case 2:
+				code = http.StatusUnauthorized
+			case 3:
+				body = `{"code":4}`
+			default:
+				body = `{"code":0,"data":{"chrgCtrlResp":1,"rvcReqSts":2}}`
+			}
+			return &http.Response{StatusCode: code, Header: header,
+				Body: io.NopCloser(strings.NewReader(body))}, nil
+		})
+		var result requests.ChargingControl
+		require.NoError(t, v.completeRequest(context.Background(), http.MethodPost,
+			"vehicle/charging/control", "{}", &result))
+		assert.Equal(t, []string{"0", "accepted", "accepted", "accepted"}, events)
+		assert.Equal(t, []string{"old", "old", "new", "new"}, tokens)
+		assert.Equal(t, 2, result.RvcReqSts)
+	})
+}
+
+func TestWakeupNonblocking(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log := util.NewLogger("saic")
+		identity := NewIdentity(log, "", "", "https://example.com/")
+		identity.tokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
+		v := NewAPI(log, identity)
+		blocked := make(chan struct{})
+		v.Client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			<-blocked
+			return &http.Response{StatusCode: http.StatusBadRequest, Header: make(http.Header),
+				Body: io.NopCloser(strings.NewReader(""))}, nil
+		})
+		require.NoError(t, v.Wakeup("test-vin"))
+		synctest.Wait()
+		require.ErrorIs(t, v.Wakeup("test-vin"), api.ErrMustRetry)
+		close(blocked)
+		synctest.Wait()
+		require.True(t, v.wakeup.TryLock())
+		v.wakeup.Unlock()
+	})
+}
+
+func TestCompletionMissingEvent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, body := range []string{`{"code":0}`, `{"code":4}`} {
+			log := util.NewLogger("saic")
+			identity := NewIdentity(log, "", "", "https://example.com/")
+			identity.tokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
+			v := NewAPI(log, identity)
+			calls := 0
+			v.Client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+				calls++
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header),
+					Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			var result requests.ChargingControl
+			require.ErrorContains(t, v.completeRequest(context.Background(), http.MethodPost,
+				"vehicle/charging/control", "{}", &result), "missing event id")
+			assert.Equal(t, 1, calls)
+		}
+	})
+}
+
+func TestCompletionTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log := util.NewLogger("saic")
+		identity := NewIdentity(log, "", "", "https://example.com/")
+		identity.tokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
+		v := NewAPI(log, identity)
+		var events []string
+		v.Client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			events = append(events, r.Header.Get("event-id"))
+			header := make(http.Header)
+			header.Set("event-id", "accepted")
+			return &http.Response{StatusCode: http.StatusOK, Header: header,
+				Body: io.NopCloser(strings.NewReader(`{"code":0,"data":null}`))}, nil
+		})
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		var result requests.ChargingControl
+		require.ErrorIs(t, v.completeRequest(ctx, http.MethodPost,
+			"vehicle/charging/control", "{}", &result), context.DeadlineExceeded)
+		assert.Equal(t, []string{"0", "accepted", "accepted"}, events)
+	})
 }
 
 func TestIdentityConcurrentLoginAndToken(t *testing.T) {

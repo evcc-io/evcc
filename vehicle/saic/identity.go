@@ -93,6 +93,7 @@ func (v *Identity) retrieveToken(data url.Values) (*oauth2.Token, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer resp.Body.Close()
 
 	body, err := requests.DecodeResponse(resp)
 	if err != nil {
