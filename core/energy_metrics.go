@@ -2,24 +2,24 @@ package core
 
 // EnergyMetrics calculates stats about the charged energy and gives you details about price or co2s
 type EnergyMetrics struct {
-	totalKWh          float64  // Total amount of energy used (kWh)
-	solarKWh          float64  // Self-produced energy (kWh)
-	price             *float64 // Total cost (Currency)
-	co2               *float64 // Amount of emitted CO2 (gCO2eq)
-	currentGreenShare float64  // Current share of solar energy of site (0-1)
-	currentPrice      *float64 // Current price per kWh
-	currentCo2        *float64 // Current co2 emissions
+	totalKWh       float64  // Total amount of energy used (kWh)
+	solarKWh       float64  // Self-produced energy (kWh)
+	price          *float64 // Total cost (Currency)
+	co2            *float64 // Amount of emitted CO2 (gCO2eq)
+	currentAutarky float64  // Current share of self-produced energy (0-1)
+	currentPrice   *float64 // Current price per kWh
+	currentCo2     *float64 // Current co2 emissions
 }
 
-// SetEnvironment updates site information like solar share, price, co2 for use in later calculations
-func (em *EnergyMetrics) SetEnvironment(greenShare float64, effPrice, effCo2 *float64) {
-	em.currentGreenShare = greenShare
+// SetEnvironment updates site information like autarky, price, co2 for use in later calculations
+func (em *EnergyMetrics) SetEnvironment(autarky float64, effPrice, effCo2 *float64) {
+	em.currentAutarky = autarky
 	em.currentPrice = effPrice
 	em.currentCo2 = effCo2
 }
 
 // Update sets the a new value for the total amount of charged energy and updated metrics based on environment values.
-// It returns the added total and green energy.
+// It returns the added total and self-produced energy.
 func (em *EnergyMetrics) Update(chargedKWh float64) (float64, float64) {
 	added := chargedKWh - em.totalKWh
 	// nothing changed or invalid lower value
@@ -27,8 +27,8 @@ func (em *EnergyMetrics) Update(chargedKWh float64) (float64, float64) {
 		return 0, 0
 	}
 	em.totalKWh = chargedKWh
-	addedGreen := added * em.currentGreenShare
-	em.solarKWh += addedGreen
+	addedSolar := added * em.currentAutarky
+	em.solarKWh += addedSolar
 	// optional values
 	if em.currentPrice != nil {
 		addedPrice := *em.currentPrice * added
@@ -46,7 +46,7 @@ func (em *EnergyMetrics) Update(chargedKWh float64) (float64, float64) {
 		}
 		em.co2 = &newCo2
 	}
-	return added, addedGreen
+	return added, addedSolar
 }
 
 // Reset sets all calculations to initial values
