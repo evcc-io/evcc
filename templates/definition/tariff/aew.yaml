@@ -37,15 +37,7 @@ params:
     example: CH1018601234500000000000000011642
   - name: tariff
     type: choice
-    choice:
-      [
-        "integrated_complete",
-        "integrated",
-        "electricity",
-        "dso_complete",
-        "dso",
-        "feed_in",
-      ]
+    choice: ["integrated_complete", "integrated", "electricity", "dso_complete", "dso", "feed_in"]
     default: integrated_complete
     description:
       de: Tariftyp
