@@ -43,9 +43,14 @@ func (energySum) TableName() string {
 // flowDay holds the totals of a local day per source and sink (pv to home, ...)
 // with cost and co2. A day is rolled up if and only if it has a row here.
 type flowDay struct {
-	Day  int64  `gorm:"column:day;primaryKey;autoIncrement:false"`
-	Data string `gorm:"column:data"` // json flowAcc
+	Day     int64  `gorm:"column:day;primaryKey;autoIncrement:false"`
+	Data    string `gorm:"column:data"` // json flowAcc
+	Version int    `gorm:"column:version;not null;default:0"`
 }
+
+// flowVersion is the version of what a day sums up to. Raise it with every
+// change to the attribution, the pricing or the fields of flowAcc.
+const flowVersion = 1
 
 func (flowDay) TableName() string {
 	return "meters_flows_daily"
@@ -58,6 +63,10 @@ const (
 
 	// days rolled up per transaction
 	dailyChunk = 31
+
+	// a slot is persisted with the first reading after it, a minute covers the
+	// default interval, a longer one lags the battery value by one slot
+	valueDelay = time.Minute
 )
 
 var log = util.NewLogger("metrics")
@@ -90,10 +99,17 @@ func dailyFinal(now time.Time) time.Time {
 	return dayStart(now.Add(-dailyDelay))
 }
 
-// LoadDaily drops a rollup of another time zone. A change to what a day sums
-// up to needs the same: add a version to flowDay and drop on a mismatch.
+// LoadDaily drops a rollup of another time zone or version.
 // It runs after the time zone is configured, not with the schema.
 func LoadDaily() error {
+	var stale int64
+	if err := db.Instance.Model(new(flowDay)).Where("version <> ?", flowVersion).Count(&stale).Error; err != nil {
+		return err
+	}
+	if stale > 0 {
+		return resetDaily(nil)
+	}
+
 	var last flowDay
 	tx := db.Instance.Select("day").Order("day DESC").Limit(1).Find(&last)
 	if tx.Error != nil {
@@ -152,7 +168,8 @@ func ResetRollup() error {
 }
 
 // writeDays runs a change to the slots or tariffs in [from,to). Only for
-// completed days it waits for a running rollup and drops their rolled up rows.
+// completed days it waits for a running rollup and drops the rolled up rows
+// from there on, the rolled up days stay a prefix of the history.
 func writeDays(from, to time.Time, change func(tx *gorm.DB) error) error {
 	// a day that completes while the change runs counts as well
 	if !from.Before(dailyFinal(time.Now().Add(tariff.SlotDuration))) {
@@ -166,7 +183,8 @@ func writeDays(from, to time.Time, change func(tx *gorm.DB) error) error {
 		if err := change(tx); err != nil {
 			return err
 		}
-		return deleteDaily(tx, dayStart(from).Unix(), to.Unix())
+		// the battery stock of every later day depends on these days
+		return deleteDaily(tx, dayStart(from).Unix(), math.MaxInt64)
 	}); err != nil {
 		return err
 	}
@@ -185,15 +203,23 @@ func requestRollup() {
 
 // Rollup rolls up the completed days: at start, when the next day completes
 // and after a change to completed days. It blocks and is the only writer.
+// It also computes the battery value at every slot, off the control loop.
 func Rollup() {
 	for {
 		now := time.Now()
 		err := rollupDays(now)
-
-		// the current day is complete, checked hourly in case the clock was set
-		wait := min(time.Until(nextDay(dailyFinal(now)).Add(dailyDelay)), time.Hour)
 		if err != nil {
 			log.ERROR.Printf("history rollup: %v", err)
+		}
+
+		if err := updateBatteryValue(now); err != nil {
+			log.ERROR.Printf("battery value: %v", err)
+		}
+
+		// the next slot is persisted, or the current day is complete
+		nextSlot := now.Truncate(tariff.SlotDuration).Add(tariff.SlotDuration + valueDelay)
+		wait := min(time.Until(nextDay(dailyFinal(now)).Add(dailyDelay)), time.Until(nextSlot))
+		if err != nil {
 			wait = tariff.SlotDuration
 		}
 
@@ -248,14 +274,20 @@ func rollupChunk(days [][2]int64) error {
 		return err
 	}
 
+	stock, err := stockAt(time.Unix(days[0][0], 0))
+	if err != nil {
+		return err
+	}
+
 	starts := make([]int64, 0, len(days))
 	flows := make([]flowDay, 0, len(days))
 	for _, d := range days {
 		starts = append(starts, d[0])
-		acc, err := accumulate(time.Unix(d[0], 0), time.Unix(d[1], 0))
+		acc, err := accumulate(time.Unix(d[0], 0), time.Unix(d[1], 0), stock)
 		if err != nil {
 			return err
 		}
+		stock = acc.Battery
 		// most entities are idle on a given day
 		maps.DeleteFunc(acc.Entities, func(_ int, e *flowEntity) bool {
 			return e.Metered == 0 && e.Flows == [3]flowSum{}
@@ -264,7 +296,7 @@ func rollupChunk(days [][2]int64) error {
 		if err != nil {
 			return err
 		}
-		flows = append(flows, flowDay{Day: d[0], Data: string(data)})
+		flows = append(flows, flowDay{Day: d[0], Data: string(data), Version: flowVersion})
 	}
 
 	return db.Instance.Transaction(func(tx *gorm.DB) error {
@@ -455,6 +487,11 @@ func dailyFlow(from, to time.Time) (*flowAcc, error) {
 		rolled[r.Day] = r.Data
 	}
 
+	stock, err := stockAt(from)
+	if err != nil {
+		return nil, err
+	}
+
 	acc := &flowAcc{Entities: make(map[int]*flowEntity)}
 
 	// the slots in between the rolled up days
@@ -462,11 +499,12 @@ func dailyFlow(from, to time.Time) (*flowAcc, error) {
 		if start == end {
 			return nil
 		}
-		part, err := accumulate(time.Unix(start, 0), time.Unix(end, 0))
+		part, err := accumulate(time.Unix(start, 0), time.Unix(end, 0), stock)
 		if err != nil {
 			return err
 		}
 		acc.merge(part)
+		stock = part.Battery
 		return nil
 	}
 
@@ -487,6 +525,7 @@ func dailyFlow(from, to time.Time) (*flowAcc, error) {
 			return nil, err
 		}
 		acc.merge(&day)
+		stock = day.Battery
 	}
 
 	return acc, slots(gap, to.Unix())

@@ -65,6 +65,7 @@ func globalsJsHandler(custom Customization) http.HandlerFunc {
 		Email      string `json:"customEmail"`
 		Phone      string `json:"customPhone"`
 		Theme      string `json:"customTheme"`
+		ExtTitle   string `json:"customExtTitle"`
 	}{
 		Version:    util.Version,
 		Commit:     util.Commit,
@@ -75,6 +76,7 @@ func globalsJsHandler(custom Customization) http.HandlerFunc {
 		Email:      custom.Email,
 		Phone:      custom.Phone,
 		Theme:      custom.Theme,
+		ExtTitle:   custom.ExtTitle,
 	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
