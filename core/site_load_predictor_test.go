@@ -160,7 +160,7 @@ func TestExcludeDays(t *testing.T) {
 	}
 
 	t.Run("no absent days", func(t *testing.T) {
-		assert.Empty(t, excludeDays(normal(), bod).exclude)
+		assert.Empty(t, excludeDays(normal(), bod))
 	})
 
 	t.Run("absent and outlier days within the profile window", func(t *testing.T) {
@@ -177,9 +177,9 @@ func TestExcludeDays(t *testing.T) {
 		classes[key(homeProfileDays+5)] = metrics.DayAbsent
 
 		ex := excludeDays(classes, bod)
-		assert.Len(t, ex.exclude, 15)
-		assert.NotContains(t, ex.exclude, key(21), "incomplete days are kept")
-		assert.NotContains(t, ex.exclude, key(homeProfileDays+5), "no days outside the profile window")
+		assert.Len(t, ex, 15)
+		assert.NotContains(t, ex, key(21), "incomplete days are kept")
+		assert.NotContains(t, ex, key(homeProfileDays+5), "no days outside the profile window")
 	})
 
 	t.Run("days without data do not count towards the minimum", func(t *testing.T) {
@@ -188,7 +188,7 @@ func TestExcludeDays(t *testing.T) {
 			classes[key(i)] = metrics.DayNormal
 		}
 
-		assert.Empty(t, excludeDays(classes, bod).exclude)
+		assert.Empty(t, excludeDays(classes, bod))
 	})
 
 	t.Run("too few remaining days", func(t *testing.T) {
@@ -197,11 +197,15 @@ func TestExcludeDays(t *testing.T) {
 			classes[key(i)] = metrics.DayAbsent
 		}
 
-		assert.Empty(t, excludeDays(classes, bod).exclude)
+		assert.Empty(t, excludeDays(classes, bod))
 	})
 }
 
-func TestHomeProfileExcludesVacation(t *testing.T) {
+// vacationSite seeds 8 weeks of home energy: 3 weeks vacation ending yesterday, normal days
+// before with an evening peak and, if gapHour >= 0, without readings in that hour
+func vacationSite(t *testing.T, gapHour int) (*Site, *metrics.Collector) {
+	t.Helper()
+
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 	require.NoError(t, metrics.SetupSchema())
 
@@ -213,7 +217,6 @@ func TestHomeProfileExcludesVacation(t *testing.T) {
 
 	bod := now.BeginningOfDay()
 
-	// 8 weeks: 3 weeks vacation ending yesterday, normal days before with an evening peak
 	for day := -homeClassifyDays; day < 0; day++ {
 		// iterate wall clock slots, DST days have 92 or 100 slots
 		for ts := bod.AddDate(0, 0, day); ts.Before(bod.AddDate(0, 0, day+1)); ts = ts.Add(tariff.SlotDuration) {
@@ -221,6 +224,8 @@ func TestHomeProfileExcludesVacation(t *testing.T) {
 			switch {
 			case day >= -21:
 				energy = 0.09
+			case ts.Hour() == gapHour:
+				continue
 			case ts.Hour() == 18:
 				energy = 0.5
 			}
@@ -233,6 +238,13 @@ func TestHomeProfileExcludesVacation(t *testing.T) {
 		log:        util.NewLogger("foo"),
 		collectors: map[string]*metrics.Collector{metrics.Home: col},
 	}
+
+	return site, col
+}
+
+func TestHomeProfileExcludesVacation(t *testing.T) {
+	site, col := vacationSite(t, -1)
+	bod := now.BeginningOfDay()
 
 	res, err := site.homeProfile(96)
 	require.NoError(t, err)
@@ -261,38 +273,8 @@ func TestHomeProfileExcludesVacation(t *testing.T) {
 }
 
 func TestHomeProfileFallsBackToAllDays(t *testing.T) {
-	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
-	require.NoError(t, metrics.SetupSchema())
-
-	col, err := metrics.NewCollector(metrics.Home, metrics.Home, metrics.Home)
-	require.NoError(t, err)
-
-	var meter int
-	require.NoError(t, db.Instance.Raw(`SELECT id FROM entities WHERE "group" = ? AND name = ?`, metrics.Home, metrics.Home).Scan(&meter).Error)
-
+	site, col := vacationSite(t, 3)
 	bod := now.BeginningOfDay()
-
-	// 8 weeks: 3 weeks vacation ending yesterday, normal days before without readings between 3 and 4 am
-	for day := -homeClassifyDays; day < 0; day++ {
-		for ts := bod.AddDate(0, 0, day); ts.Before(bod.AddDate(0, 0, day+1)); ts = ts.Add(tariff.SlotDuration) {
-			energy := 0.1 // kWh per slot
-			switch {
-			case day >= -21:
-				energy = 0.09
-			case ts.Hour() == 3:
-				continue
-			case ts.Hour() == 18:
-				energy = 0.5
-			}
-
-			require.NoError(t, db.Instance.Exec(`INSERT INTO meters (meter, ts, energy, return_energy) VALUES (?, ?, ?, 0)`, meter, ts.Unix(), energy).Error)
-		}
-	}
-
-	site := &Site{
-		log:        util.NewLogger("foo"),
-		collectors: map[string]*metrics.Collector{metrics.Home: col},
-	}
 
 	// the excluded vacation days hold the only readings between 3 and 4 am
 	ex, err := site.homeDayExclusion(col, bod.Add(time.Hour))

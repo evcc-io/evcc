@@ -57,19 +57,12 @@ func (d dayEnergy) complete() bool {
 	return !d.broken && d.slots >= expected
 }
 
-// median returns the median of values, 0 for an empty slice
+// median returns the median of values, 0 for an empty slice. It sorts values.
 func median(values []float64) float64 {
 	if len(values) == 0 {
 		return 0
 	}
-
-	s := slices.Clone(values)
-	slices.Sort(s)
-
-	if n := len(s); n%2 == 0 {
-		return (s[n/2-1] + s[n/2]) / 2
-	}
-	return s[len(s)/2]
+	return percentileOrAvg(values, 0.5)
 }
 
 // classifyDays classifies complete days relative to the household's own base load,

@@ -27,13 +27,13 @@ func testDay(day string, night, daytime, peak float64) dayEnergy {
 	return d
 }
 
+// date returns distinct non-DST dates
+func date(i int) string {
+	return time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local).AddDate(0, 0, i).Format(time.DateOnly)
+}
+
 func TestClassifyDays(t *testing.T) {
 	var days []dayEnergy
-
-	// distinct non-DST dates
-	date := func(i int) string {
-		return time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local).AddDate(0, 0, i).Format(time.DateOnly)
-	}
 
 	// 4 weeks normal household: ~0.35 kWh/h at night, ~0.75 kWh/h at daytime, 2 kWh evening peak (~16 kWh/day)
 	for i := range 28 {
@@ -103,10 +103,6 @@ func TestClassifyDaysEmpty(t *testing.T) {
 }
 
 func TestClassifyDaysOutlierWithoutBaseLoad(t *testing.T) {
-	date := func(i int) string {
-		return time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local).AddDate(0, 0, i).Format(time.DateOnly)
-	}
-
 	// no night consumption: absence cannot be detected, outliers still are
 	var days []dayEnergy
 	for i := range 7 {

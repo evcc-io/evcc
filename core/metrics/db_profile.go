@@ -86,7 +86,7 @@ func energyProfileFiltered(entity entity, from time.Time, weekday *int, percenti
 		if weekday != nil && int(t.Weekday()) != *weekday {
 			continue
 		}
-		if len(exclude) > 0 && slices.Contains(exclude, t.Format(time.DateOnly)) {
+		if slices.Contains(exclude, t.Format(time.DateOnly)) {
 			continue
 		}
 

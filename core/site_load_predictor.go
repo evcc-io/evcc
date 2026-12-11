@@ -70,23 +70,22 @@ func (site *Site) homeDayExclusion(col *metrics.Collector, ts time.Time) ([]stri
 		return nil, err
 	}
 
-	ex := excludeDays(classes, bod)
+	exclude := excludeDays(classes, bod)
 	if ts.Sub(bod) >= homeExclusionSettle {
-		site.homeExclusion = ex
+		site.homeExclusion = &homeExclusion{day: bod, exclude: exclude}
 	}
 
-	if len(ex.exclude) > 0 {
-		site.log.DEBUG.Printf("home profile: excluding %d absent/outlier days: %v", len(ex.exclude), ex.exclude)
+	if len(exclude) > 0 {
+		site.log.DEBUG.Printf("home profile: excluding %d absent/outlier days: %v", len(exclude), exclude)
 	}
 
-	return ex.exclude, nil
+	return exclude, nil
 }
 
 // excludeDays returns the absent and outlier days of the profile window. Nothing is excluded
 // when fewer than homeProfileMinDays days with data would remain.
-func excludeDays(classes map[string]metrics.DayClass, bod time.Time) *homeExclusion {
-	res := &homeExclusion{day: bod}
-
+func excludeDays(classes map[string]metrics.DayClass, bod time.Time) []string {
+	var res []string
 	var kept int
 	for i := 1; i <= homeProfileDays; i++ {
 		key := bod.AddDate(0, 0, -i).Format(time.DateOnly)
@@ -95,7 +94,7 @@ func excludeDays(classes map[string]metrics.DayClass, bod time.Time) *homeExclus
 		case !ok:
 			// no data
 		case class == metrics.DayAbsent || class == metrics.DayOutlier:
-			res.exclude = append(res.exclude, key)
+			res = append(res, key)
 		default:
 			// normal and incomplete days are kept
 			kept++
@@ -103,7 +102,7 @@ func excludeDays(classes map[string]metrics.DayClass, bod time.Time) *homeExclus
 	}
 
 	if kept < homeProfileMinDays {
-		res.exclude = nil
+		return nil
 	}
 
 	return res
