@@ -14,7 +14,6 @@ import (
 
 	"github.com/cenkalti/backoff/v4"
 	"github.com/eclipse/paho.golang/autopaho"
-	"github.com/eclipse/paho.golang/packets"
 	"github.com/eclipse/paho.golang/paho"
 	"github.com/evcc-io/evcc/api"
 	pluginmqtt "github.com/evcc-io/evcc/plugin/mqtt"
@@ -184,10 +183,8 @@ func (v *MqttConnector) run(ctx context.Context, ts oauth2.TokenSource) {
 		if err := v.runMqtt(ctx, token); err != nil {
 			v.log.ERROR.Println(err)
 
-			// don't reset backoff
-			if ce, ok := errors.AsType[*autopaho.ConnackError](err); ok && (ce.ReasonCode == packets.ConnackBadUsernameOrPassword || ce.ReasonCode == packets.ConnackNotAuthorized) {
-				continue
-			}
+			// keep growing the backoff on failure, only a completed session resets it
+			continue
 		}
 
 		bo.Reset()
