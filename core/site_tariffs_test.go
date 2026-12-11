@@ -171,6 +171,11 @@ func TestSolarDays(t *testing.T) {
 	assert.InDelta(t, 11000, days[2].Energy, 1e-6) // integrated up to the last slot start
 	assert.False(t, days[2].Complete)
 
+	// forecast ending at midnight covers its last day
+	days = solarDays(rr[:48], bod)
+	require.Len(t, days, 2)
+	assert.True(t, days[1].Complete)
+
 	assert.Nil(t, solarDays(nil, bod))
 }
 
