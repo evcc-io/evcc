@@ -6,10 +6,14 @@ group: generic
 requirements:
   description:
     en: |
-      ioBroker BMW Adapter. The `rest-api` adapter (not `simple-api`) must be installed as extension to a web adapter.
+      ioBroker BMW Adapter. The `rest-api` adapter (not `simple-api`) must be installed on the ioBroker instance being used.
+      It can be configured stand-alone or as an extension of a web adapter. The parameter `webextension` determines whether the
+      adapter is configured as a web extension. Default is true, which means that the adapter is configured as a web extension.
       Authentication can only be performed using `basic` authentication. If no password is provided, no authentication will be performed.
     de: |
-      ioBroker BMW Adapter. Auf der verwendeten ioBroker Instanz muss der `rest-api` adapter (nicht `simple-api`) als Extension eines Web-Adapters installiert sein.
+      ioBroker BMW Adapter. Auf der verwendeten ioBroker Instanz muss der `rest-api` adapter (nicht `simple-api`) installiert sein.
+      Er kann stand alone oder als Extension eines Web adapters konfiguriert sein. Der Parameter `webextension` legt fest,
+      ob der Adapter als Web Extension konfiguriert ist. Standard ist true, was bedeutet, dass der Adapter als Web Extension konfiguriert ist.
       Authentifiziert werden kann nur mittels `basic` authentication. Wird kein Passwort angegeben, so wird keine Authentifizierung durchgeführt.
 protocols: [http]
 params:
@@ -28,6 +32,21 @@ params:
       en: including ioBroker.rest-api Port
       de: einschliesslich ioBroker.rest-api Port
     example: https://iobroker.homelab.lan:8082
+  - name: webextension
+    default: true
+    type: bool
+    description:
+      de: Rest als web extension
+      en: Rest as web extension
+    help:
+      de: |
+        Legt fest, ob der REST Adapter stand alone oder
+        als Web Extension installiert ist.
+        Sollten 404 Fehler auftreten, ändern Sie versuchsweise den Wert.
+      en: |
+        Determines whether the REST adapter is installed
+        stand alone or as a web extension.
+        Should 404 errors occur, try changing the value.
   - name: cache
     default: 1s
   - name: user
@@ -40,11 +59,15 @@ params:
   - name: streaming
     default: true
 render: |
+  {{- $apipath := "" -}}
+  {{- if .webextension }}
+  {{- $apipath = "/rest-api" -}}
+  {{- end }}
   type: custom
   {{ include "common" . }}
   soc:
     source: http
-    uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.batteryManagement.header.value/plain?
+    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.batteryManagement.header.value/plain?
     cache: {{ .cache }}
     {{- if .user }}
     auth:
@@ -56,7 +79,7 @@ render: |
     source: combined
     plugged:
       source: http
-      uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.body.chargingPort.status.value/plain?
+      uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.body.chargingPort.status.value/plain?
       jq: '. == "CONNECTED"'
       cache: {{ .cache }}
       {{- if .user }}
@@ -67,7 +90,7 @@ render: |
       {{- end }}
     charging:
       source: http
-      uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.charging.status.value/plain?
+      uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.charging.status.value/plain?
       jq: '. == "CHARGINGACTIVE"'
       cache: {{ .cache }}
       {{- if .user }}
@@ -78,7 +101,7 @@ render: |
       {{- end }}
   range:
     source: http
-    uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.kombiRemainingElectricRange.value/plain?extraPlain=true
+    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.kombiRemainingElectricRange.value/plain?extraPlain=true
     cache: {{ .cache }}
     {{- if .user }}
     auth:
@@ -88,7 +111,7 @@ render: |
     {{- end }}
   odometer:
     source: http
-    uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.vehicle.travelledDistance.value/plain?extraPlain=true
+    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.vehicle.travelledDistance.value/plain?extraPlain=true
     cache: {{ .cache }}
     {{- if .user }}
     auth:
@@ -99,7 +122,7 @@ render: |
   position:
     latitude:
       source: http
-      uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.cabin.infotainment.navigation.currentLocation.latitude.value/plain?extraPlain=true
+      uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.cabin.infotainment.navigation.currentLocation.latitude.value/plain?extraPlain=true
       cache: {{ .cache }}
       {{- if .user }}
       auth:
@@ -109,7 +132,7 @@ render: |
       {{- end }}
     longitude:
       source: http
-      uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.cabin.infotainment.navigation.currentLocation.longitude.value/plain?extraPlain=true
+      uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.cabin.infotainment.navigation.currentLocation.longitude.value/plain?extraPlain=true
       cache: {{ .cache }}
       {{- if .user }}
       auth:
@@ -119,7 +142,7 @@ render: |
       {{- end }}
   climater:
     source: http
-    uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.vehicle.preConditioning.activity.value/plain?
+    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.vehicle.preConditioning.activity.value/plain?
     jq: if .== "HEATING" or .== "heating" or .== "COOLING" or .== "cooling" then true else false end
     cache: {{ .cache }}
     {{- if .user }}
@@ -130,7 +153,7 @@ render: |
     {{- end }}
   limitsoc:
     source: http
-    uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.powertrain.electric.battery.stateOfCharge.target.value/plain?extraPlain=true
+    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.powertrain.electric.battery.stateOfCharge.target.value/plain?extraPlain=true
     cache: {{ .cache }}
     {{- if .user }}
     auth:
