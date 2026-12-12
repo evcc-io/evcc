@@ -219,6 +219,28 @@ func (c *Collector) LastSlotEnergy() (float64, bool) {
 	return m.Energy, true
 }
 
+// SlotEnergy is the energy of a persisted 15min slot
+type SlotEnergy struct {
+	Start  time.Time
+	Energy float64 // kWh
+}
+
+// SlotEnergies returns the persisted slots in [from, to), without recovered downtime energy
+func (c *Collector) SlotEnergies(from, to time.Time) ([]SlotEnergy, error) {
+	var mm []meter
+	if err := db.Instance.Where("meter = ? AND ts >= ? AND ts < ? AND energy IS NOT NULL AND COALESCE(recovered, 0) <> ?",
+		c.entity.Id, from.Unix(), to.Unix(), slotRecovered).Find(&mm).Error; err != nil {
+		return nil, err
+	}
+
+	res := make([]SlotEnergy, 0, len(mm))
+	for _, m := range mm {
+		res = append(res, SlotEnergy{Start: time.Unix(m.Timestamp, 0), Energy: m.Energy})
+	}
+
+	return res, nil
+}
+
 // SetEnergy overwrites the current slot's energy in kWh for sources that yield
 // the slot total rather than a delta. Repeated calls within a slot are
 // idempotent, so the caller needs no tick bookkeeping of its own.
