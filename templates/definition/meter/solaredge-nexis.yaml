@@ -11,10 +11,10 @@ requirements:
     en: |
       Only one system can and may have a Modbus TCP connection to the inverter at the same time!
       This template uses Modbus only to read measurements.
-caveats:
-  - description:
-      de: Nexis benötigt Firmware mit Zugriff auf die Modbus-Batterieregister.
-      en: Nexis requires firmware that exposes the battery registers over Modbus.
+discovery:
+  mdns: ["_solaredge-modbus._tcp"]
+  hostname: ["solaredgeinv-*"]
+  mac: ["002702", "84D6C5", "28B77C1", "9405BBA", "480BB25", "88A9A71"]
 protocols: [modbus]
 params:
   - name: usage
