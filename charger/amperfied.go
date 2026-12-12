@@ -432,8 +432,14 @@ func (wb *Amperfied) phaseSwitchInProgress() bool {
 		return true
 	}
 
+	// unknown state must not risk aborting a switch
 	b, err := wb.conn.ReadInputRegisters(ampRegPhaseSwitchState, 1)
-	return err == nil && binary.BigEndian.Uint16(b) == 0
+	if err != nil {
+		wb.log.DEBUG.Printf("phase-switch state: %v", err)
+		return true
+	}
+
+	return binary.BigEndian.Uint16(b) == 0
 }
 
 // getPhases implements the api.PhaseGetter interface
