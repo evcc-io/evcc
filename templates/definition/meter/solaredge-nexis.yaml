@@ -23,19 +23,8 @@ params:
     choice: ["tcpip", "rs485"]
     id: 1
     port: 1502
-  - name: batterylinks
-    type: choice
-    choice: ["1", "2"]
-    default: "1"
-    usages: ["pv"]
-    description:
-      de: Anzahl der Battery Links
-      en: Number of Battery Links
-    help:
-      de: Die DC-Leistung des Wechselrichters enthält die Leistung aller Battery Links. Jeder Nexis-Batteriestapel hat einen Battery Link.
-      en: The inverter's DC power includes the power of all Battery Links. Each Nexis Battery Stack has one Battery Link.
   - name: storageunit
-    choice: ["1", "2"]
+    choice: ["1", "2", "3"]
     help:
       de: Jeder Battery Link ist ein eigener Batteriespeicher.
       en: Each Battery Link is a separate battery storage unit.
@@ -56,7 +45,7 @@ render: |
     encoding: {{ .encoding }}
   {{- end }}
   type: custom
-  {{- $links := list 0xE100 0xE200 }}
+  {{- $links := list 0xE100 0xE200 0xE400 }}
   {{- if eq .usage "grid" }}
   power:
     source: sunspec
@@ -138,8 +127,11 @@ render: |
         value:
           - 101:DCW
           - 103:DCW
-      {{- range slice $links 0 (int (or .batterylinks 1)) }}
-      - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" 0x74 "encoding" "float32nans") | indent 6 | trim }} # Instantaneous Power
+      {{- /* DC power includes all Battery Links. Absent links fail or read N/A and count as 0. */}}
+      {{- range $links }}
+      - source: ignore
+        get:
+          {{- include "solaredge-nexis-link" (dict "config" $ "base" . "offset" 0x74 "encoding" "float32nans") | nindent 10 }} # Instantaneous Power
       {{- end }}
   maxacpower:
     source: sunspec
