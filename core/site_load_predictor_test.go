@@ -258,8 +258,8 @@ func TestHomeProfileExcludesVacation(t *testing.T) {
 		require.InDelta(t, expected, v, 1e-6, "slot %d", i)
 	}
 
-	// the last day of vacation used 8.64 of the profile's 11.2 kWh
-	assert.InDelta(t, 0.771, site.homeLevel(res, bod), 0.01)
+	// the last 12h of vacation used 4.32 of the profile's 6.4 kWh, damped by half
+	assert.InDelta(t, 0.8375, site.homeLevel(res, bod), 0.01)
 
 	// right after midnight the previous day may still be incomplete, so nothing is cached
 	site.homeExclusion = nil
@@ -311,12 +311,12 @@ func TestLevelFactor(t *testing.T) {
 		slots    []metrics.SlotEnergy
 		expected float64
 	}{
-		{"as profile", slots(96, 0.1), 1},
-		{"vacation", slots(96, 0.05), 0.5},
-		{"clamped low", slots(96, 0), homeLevelMin},
-		{"clamped high", slots(96, 1), homeLevelMax},
-		{"half covered", slots(48, 0.05), 0.5},
-		{"too few slots", slots(47, 0.05), 1},
+		{"as profile", slots(48, 0.1), 1},
+		{"vacation", slots(48, 0.05), 0.75},
+		{"clamped low", slots(48, 0), 0.65},
+		{"clamped high", slots(48, 1), 1.25},
+		{"half covered", slots(24, 0.05), 0.75},
+		{"too few slots", slots(23, 0.05), 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.InDelta(t, tc.expected, levelFactor(&profile, tc.slots), 1e-9)
