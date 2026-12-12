@@ -253,8 +253,8 @@ render: |
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
-      address: 10311 # 10311 = kWh x10 kumulierter Stromverbrauch
+      address: 10310 # 10310/10311 = kWh x10 kumulierter Stromverbrauch (INT32)
       type: input
-      decode: uint16
+      encoding: int32
     scale: 0.1
   {{ include "heatpumpswitch" . }}
