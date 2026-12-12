@@ -24,12 +24,14 @@ const (
 	homeExclusionSettle = 2 * tariff.SlotDuration
 
 	// homeLevelWindow is the measured period the home load level is derived from
-	homeLevelWindow = 24 * time.Hour
+	homeLevelWindow = 12 * time.Hour
 	// homeLevelFadeSlots is the number of slots after which the forecast is back at the profile
-	homeLevelFadeSlots = 96
-	// homeLevelMin and homeLevelMax bound the home load level
+	homeLevelFadeSlots = 192
+	// homeLevelMin and homeLevelMax bound the measured home load level
 	homeLevelMin = 0.3
 	homeLevelMax = 1.5
+	// homeLevelDamping is the share of the measured level deviation applied, the full level overcorrects
+	homeLevelDamping = 0.5
 )
 
 // homeExclusion holds the days excluded from the home profile, computed once per day
@@ -69,7 +71,7 @@ func (site *Site) homeLevel(profile *[96]float64, ts time.Time) float64 {
 	return levelFactor(profile, slots)
 }
 
-// levelFactor returns the clamped ratio of the slots' energy to the profile, 1 when less
+// levelFactor returns the clamped and damped ratio of the slots' energy to the profile, 1 when less
 // than half of homeLevelWindow is covered
 func levelFactor(profile *[96]float64, slots []metrics.SlotEnergy) float64 {
 	if len(slots) < int(homeLevelWindow/tariff.SlotDuration)/2 {
@@ -86,7 +88,9 @@ func levelFactor(profile *[96]float64, slots []metrics.SlotEnergy) float64 {
 		return 1
 	}
 
-	return min(max(measured/expected, homeLevelMin), homeLevelMax)
+	k := min(max(measured/expected, homeLevelMin), homeLevelMax)
+
+	return 1 + homeLevelDamping*(k-1)
 }
 
 // applyHomeLevel scales the slots by k, fading linearly back to the profile over homeLevelFadeSlots
