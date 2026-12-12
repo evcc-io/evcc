@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"encoding/json"
-	"errors"
 	"maps"
 	"slices"
 	"sync"
@@ -354,41 +353,51 @@ func sinkSlots(from, to time.Time) ([]flowSlot, error) {
 
 	// month by month: sqlite sorts the slots of a period in memory, up to the page cache size
 	for _, b := range buckets(from, to, "month") {
-		rows, err := db.Instance.Table("meters m").
-			Select(`
-				m.ts,
-				COALESCE(SUM(CASE WHEN e."group" = 'pv' THEN m.energy END), 0) AS pv,
-				COALESCE(SUM(CASE WHEN e."group" = 'grid' THEN m.energy END), 0) AS grid_in,
-				COALESCE(SUM(CASE WHEN e."group" = 'grid' THEN m.return_energy END), 0) AS grid_out,
-				COALESCE(SUM(CASE WHEN e."group" = 'battery' THEN m.energy END), 0) AS bat_in,
-				COALESCE(SUM(CASE WHEN e."group" = 'battery' THEN m.return_energy END), 0) AS bat_out,
-				COALESCE(SUM(CASE WHEN e."group" = 'home' THEN m.energy END), 0) AS home,
-				t.grid, t.feedin, t.co2`).
-			Joins("JOIN entities e ON m.meter = e.id").
-			Joins("LEFT JOIN tariffs t ON t.ts = m.ts").
-			Where(`e."group" IN ?`, []string{PV, Grid, Battery, Home}).
-			Where("m.ts >= ? AND m.ts < ?", b[0], b[1]).
-			Group("m.ts").Order("m.ts").
-			Rows()
+		slots, err := sinkSlotsUnsplit(time.Unix(b[0], 0), time.Unix(b[1], 0))
 		if err != nil {
 			return nil, err
 		}
-
-		for rows.Next() {
-			var s flowSlot
-			// scanned by hand: gorm's reflective ScanRows dominates long periods
-			if err := rows.Scan(&s.Ts, &s.PV, &s.GridIn, &s.GridOut, &s.BatIn, &s.BatOut, &s.Home, &s.Grid, &s.FeedIn, &s.Co2); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			res = append(res, s)
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-			return nil, err
-		}
+		res = append(res, slots...)
 	}
 
 	return res, nil
+}
+
+// sinkSlotsUnsplit reads the period with a single query
+func sinkSlotsUnsplit(from, to time.Time) ([]flowSlot, error) {
+	tx := db.Instance.Table("meters m").
+		Select(`
+			m.ts,
+			COALESCE(SUM(CASE WHEN e."group" = 'pv' THEN m.energy END), 0) AS pv,
+			COALESCE(SUM(CASE WHEN e."group" = 'grid' THEN m.energy END), 0) AS grid_in,
+			COALESCE(SUM(CASE WHEN e."group" = 'grid' THEN m.return_energy END), 0) AS grid_out,
+			COALESCE(SUM(CASE WHEN e."group" = 'battery' THEN m.energy END), 0) AS bat_in,
+			COALESCE(SUM(CASE WHEN e."group" = 'battery' THEN m.return_energy END), 0) AS bat_out,
+			COALESCE(SUM(CASE WHEN e."group" = 'home' THEN m.energy END), 0) AS home,
+			t.grid, t.feedin, t.co2`).
+		Joins("JOIN entities e ON m.meter = e.id").
+		Joins("LEFT JOIN tariffs t ON t.ts = m.ts").
+		Where(`e."group" IN ?`, []string{PV, Grid, Battery, Home}).
+		Where("m.ts >= ? AND m.ts < ?", from.Unix(), to.Unix()).
+		Group("m.ts").Order("m.ts")
+
+	rows, err := tx.Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []flowSlot
+	for rows.Next() {
+		var s flowSlot
+		// scanned by hand: gorm's reflective ScanRows dominates long periods
+		if err := rows.Scan(&s.Ts, &s.PV, &s.GridIn, &s.GridOut, &s.BatIn, &s.BatOut, &s.Home, &s.Grid, &s.FeedIn, &s.Co2); err != nil {
+			return nil, err
+		}
+		res = append(res, s)
+	}
+
+	return res, rows.Err()
 }
 
 // stockAt returns the battery stock at ts: the end of the last rolled up day
