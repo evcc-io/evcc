@@ -1,13 +1,13 @@
 package meter
 
 import (
-	eebusapi "github.com/enbility/eebus-go/api"
-	"github.com/enbility/eebus-go/usecases/eg/lpc"
-	"github.com/enbility/eebus-go/usecases/eg/lpp"
-	"github.com/enbility/eebus-go/usecases/ma/mgcp"
-	"github.com/enbility/eebus-go/usecases/ma/mpc"
-	spineapi "github.com/enbility/spine-go/api"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	"github.com/evcc-io/eebus-go/usecases/eg/lpc"
+	"github.com/evcc-io/eebus-go/usecases/eg/lpp"
+	"github.com/evcc-io/eebus-go/usecases/ma/mgcp"
+	"github.com/evcc-io/eebus-go/usecases/ma/mpc"
 	"github.com/evcc-io/evcc/server/eebus"
+	spineapi "github.com/evcc-io/spine-go/api"
 )
 
 var _ eebus.Device = (*EEBus)(nil)
