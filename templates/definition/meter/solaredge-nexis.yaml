@@ -27,18 +27,29 @@ params:
     type: choice
     choice: ["1", "2"]
     default: "1"
-    usages: ["pv", "battery"]
+    usages: ["pv"]
     description:
       de: Anzahl der Battery Links
       en: Number of Battery Links
     help:
-      de: Bei PV und Batterie dieselbe Anzahl einstellen. Jeder Nexis-Batteriestapel hat einen Battery Link.
-      en: Use the same count for PV and battery. Each Nexis Battery Stack has one Battery Link.
+      de: Die DC-Leistung des Wechselrichters enthält die Leistung aller Battery Links. Jeder Nexis-Batteriestapel hat einen Battery Link.
+      en: The inverter's DC power includes the power of all Battery Links. Each Nexis Battery Stack has one Battery Link.
+  - name: batterylink
+    type: choice
+    choice: ["1", "2"]
+    default: "1"
+    usages: ["battery"]
+    description:
+      de: Battery Link
+      en: Battery Link
+    help:
+      de: Für jeden Battery Link eine eigene Batterie anlegen.
+      en: Add a separate battery for each Battery Link.
   - preset: battery-params
   - name: capacity
     help:
-      de: Gesamtkapazität des Speichers. Leer lassen, um sie aus den Battery Links zu lesen.
-      en: Total battery capacity. Leave empty to read it from the Battery Links.
+      de: Leer lassen, um sie aus dem Battery Link zu lesen.
+      en: Leave empty to read it from the Battery Link.
   - name: maxdischargepower
     default: 5000
 render: |
@@ -51,7 +62,7 @@ render: |
     encoding: {{ .encoding }}
   {{- end }}
   type: custom
-  {{- $bases := slice (list 0xE100 0xE200) 0 (int (or .batterylinks 1)) }}
+  {{- $links := list 0xE100 0xE200 }}
   {{- if eq .usage "grid" }}
   power:
     source: sunspec
@@ -123,26 +134,19 @@ render: |
       nan: true
       scale: -1
   {{- end }}
-  {{- if or (eq .usage "pv") (eq .usage "battery") }}
+  {{- if eq .usage "pv" }}
   power:
     source: calc
     add:
-      {{- if eq .usage "pv" }}
       - source: sunspec
         {{- include "modbus" . | indent 6 }}
         subdevice: 0
         value:
           - 101:DCW
           - 103:DCW
-      {{- end }}
-      {{- range $bases }}
+      {{- range slice $links 0 (int (or .batterylinks 1)) }}
       - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" 0x74 "encoding" "float32nans") | indent 6 | trim }} # Instantaneous Power
-        {{- if eq $.usage "battery" }}
-        scale: -1
-        {{- end }}
       {{- end }}
-  {{- end }}
-  {{- if eq .usage "pv" }}
   maxacpower:
     source: sunspec
     {{- include "modbus" . | indent 2 }}
@@ -150,50 +154,24 @@ render: |
     value: 702:WMaxRtg
   {{- end }}
   {{- if eq .usage "battery" }}
+  {{- $base := index $links (sub (int (or .batterylink 1)) 1) }}
+  power:
+    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x74 "encoding" "float32nans") | nindent 2 }} # Instantaneous Power
+    scale: -1
   soc:
-    source: go
-    in:
-      {{- range $i, $base := $bases }}
-      - name: soe{{ $i }}
-        type: float
-        config:
-          {{- include "solaredge-nexis-link" (dict "config" $ "base" $base "offset" 0x84 "encoding" "float32nans") | nindent 10 }} # State of Energy
-      - name: cap{{ $i }}
-        type: float
-        config:
-          {{- include "solaredge-nexis-link" (dict "config" $ "base" $base "offset" 0x7E "encoding" "float32nans") | nindent 10 }} # Max Energy
-      {{- end }}
-    script: |
-      weighted, capacity, sum := 0.0, 0.0, 0.0
-      {{- range $i, $base := $bases }}
-      weighted += soe{{ $i }} * cap{{ $i }}
-      capacity += cap{{ $i }}
-      sum += soe{{ $i }}
-      {{- end }}
-      soc := sum / {{ len $bases }} // plain average if capacity is unavailable
-      if capacity > 0 {
-        soc = weighted / capacity
-      }
-      soc
-  {{- range $counter := list (dict "name" "energy" "offset" 0x76 "comment" "Lifetime Export Energy Counter (discharged)") (dict "name" "returnenergy" "offset" 0x7A "comment" "Lifetime Import Energy Counter (charged)") }}
-  {{ $counter.name }}:
-    source: calc
-    add:
-      {{- range $bases }}
-      - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" $counter.offset "encoding" "uint64snan") | indent 6 | trim }} # {{ $counter.comment }}
-        scale: 0.001
-      {{- end }}
-  {{- end }}
+    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x84 "encoding" "float32nans") | nindent 2 }} # State of Energy
+  energy:
+    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x76 "encoding" "uint64snan") | nindent 2 }} # Lifetime Export Energy Counter (discharged)
+    scale: 0.001
+  returnenergy:
+    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x7A "encoding" "uint64snan") | nindent 2 }} # Lifetime Import Energy Counter (charged)
+    scale: 0.001
   {{- if .capacity }}
   {{- include "battery-capacity" . }}
   {{- else }}
   capacity:
-    source: calc
-    add:
-      {{- range $bases }}
-      - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" 0x7E "encoding" "float32nans") | indent 6 | trim }} # Max Energy
-        scale: 0.001
-      {{- end }}
+    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x7E "encoding" "float32nans") | nindent 2 }} # Max Energy
+    scale: 0.001
   {{- end }}
   {{- include "battery-minmaxsoc" . }}
   {{- include "battery-power" . }}
