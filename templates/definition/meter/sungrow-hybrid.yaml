@@ -37,16 +37,14 @@ params:
       de: Verbindung über den internen LAN-Anschluss des Wechselrichters statt über das WiNet-S-Dongle. Liefert Phasenströme, z.B. für Lastmanagement mit maximalem Strom.
       en: Connection via the internal LAN port of the inverter instead of the WiNet-S dongle. Provides phase currents, e.g. for load management with a maximum current.
   - name: maxacpower
-    service: modbus/read?address=5000&type=input&encoding=uint16&scale=100&{modbus} # Nominal output power, 0.1kW
+    deprecated: true # read from nameplate
   - preset: battery-params
   - name: maxchargepower
-    service: modbus/read?address=5627&type=input&encoding=uint16&scale=100&{modbus} # BDC rated power, 0.1kW: Battery DC/DC Converters power, also inverter default value after delivery
-    required: true
+    deprecated: true # read from nameplate
   - name: maxdischargepower
-    service: modbus/read?address=5627&type=input&encoding=uint16&scale=100&{modbus} # BDC rated power, 0.1kW: Battery DC/DC Converters power, also inverter default value after delivery
-    required: true
+    deprecated: true # read from nameplate
   - name: capacity
-    service: modbus/read?address=5638&type=input&encoding=uint16&scale=0.01&resulttype=float&{modbus} # Battery Capacity - High precision, 0.01kWh
+    deprecated: true # read from nameplate
   - name: timeout
     deprecated: true
 render: |
@@ -202,7 +200,14 @@ render: |
       register: 13000
       count: 47
     scale: 0.1
-  maxacpower: {{ .maxacpower }} # W
+  maxacpower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 5000 # Nominal output power (0.1 kW)
+      type: input
+      decode: uint16
+    scale: 100 # 0.1 kW to W
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -308,24 +313,58 @@ render: |
               address: 13049 # EMS mode selection
               type: writesingle
               decode: uint16
-        - source: const
-          value: {{ div .maxchargepower 10 }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33046 # Battery max charge power
-              type: writesingle
-              decode: uint16
-        - source: const
-          value: {{ div .maxdischargepower 10 }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33047 # Battery max discharge power
-              type: writesingle
-              decode: uint16
+        - source: go
+          in:
+          - name: rated
+            type: int
+            config:
+              source: cached
+              cache: 1h # nameplate rating is static
+              value:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 5627 # BDC rated power (0.1 kW)
+                  type: input
+                  decode: uint16
+                scale: 100 # 0.1 kW to W
+          out:
+          - name: power
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 33046 # Battery max charge power
+                type: writesingle
+                decode: uint16
+          script: rated / 10 # W to 0.01 kW
+        - source: go
+          in:
+          - name: rated
+            type: int
+            config:
+              source: cached
+              cache: 1h # nameplate rating is static
+              value:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 5627 # BDC rated power (0.1 kW)
+                  type: input
+                  decode: uint16
+                scale: 100 # 0.1 kW to W
+          out:
+          - name: power
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 33047 # Battery max discharge power
+                type: writesingle
+                decode: uint16
+          script: rated / 10 # W to 0.01 kW
     - case: 2 # holddischarge
       set:
         source: sequence
@@ -348,15 +387,32 @@ render: |
               address: 13050 # Charge/discharge command
               type: writesingle
               decode: uint16
-        - source: const
-          value: {{ div .maxchargepower 10 }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33046 # Battery max charge power
-              type: writesingle
-              decode: uint16
+        - source: go
+          in:
+          - name: rated
+            type: int
+            config:
+              source: cached
+              cache: 1h # nameplate rating is static
+              value:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 5627 # BDC rated power (0.1 kW)
+                  type: input
+                  decode: uint16
+                scale: 100 # 0.1 kW to W
+          out:
+          - name: power
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 33046 # Battery max charge power
+                type: writesingle
+                decode: uint16
+          script: rated / 10 # W to 0.01 kW
         # Set max battery discharge power, effectively stops discharging
         - source: const
           value: 1 # 0.01kW, min allowed value for register
@@ -389,33 +445,84 @@ render: |
               address: 13050 # Charge/discharge command
               type: writesingle
               decode: uint16
-        - source: const
-          value: {{ div .maxchargepower 10 }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33046 # Battery max charge power
-              type: writesingle
-              decode: uint16
-        - source: const
-          value: {{ div .maxdischargepower 10 }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33047 # Battery max discharge power
-              type: writesingle
-              decode: uint16
-        - source: const
-          value: {{ .maxchargepower }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 13051 # Battery max forced (dis)charge power
-              type: writesingle
-              decode: uint16
+        - source: go
+          in:
+          - name: rated
+            type: int
+            config:
+              source: cached
+              cache: 1h # nameplate rating is static
+              value:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 5627 # BDC rated power (0.1 kW)
+                  type: input
+                  decode: uint16
+                scale: 100 # 0.1 kW to W
+          out:
+          - name: power
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 33046 # Battery max charge power
+                type: writesingle
+                decode: uint16
+          script: rated / 10 # W to 0.01 kW
+        - source: go
+          in:
+          - name: rated
+            type: int
+            config:
+              source: cached
+              cache: 1h # nameplate rating is static
+              value:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 5627 # BDC rated power (0.1 kW)
+                  type: input
+                  decode: uint16
+                scale: 100 # 0.1 kW to W
+          out:
+          - name: power
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 33047 # Battery max discharge power
+                type: writesingle
+                decode: uint16
+          script: rated / 10 # W to 0.01 kW
+        - source: go
+          in:
+          - name: rated
+            type: int
+            config:
+              source: cached
+              cache: 1h # nameplate rating is static
+              value:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 5627 # BDC rated power (0.1 kW)
+                  type: input
+                  decode: uint16
+                scale: 100 # 0.1 kW to W
+          out:
+          - name: power
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 13051 # Battery max forced (dis)charge power
+                type: writesingle
+                decode: uint16
+          script: rated
     - case: 4 # holdcharge
       set:
         source: sequence
@@ -448,15 +555,32 @@ render: |
               address: 33046 # Battery max charge power
               type: writesingle
               decode: uint16
-        - source: const
-          value: {{ div .maxdischargepower 10 }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33047 # Battery max discharge power
-              type: writesingle
-              decode: uint16
+        - source: go
+          in:
+          - name: rated
+            type: int
+            config:
+              source: cached
+              cache: 1h # nameplate rating is static
+              value:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 5627 # BDC rated power (0.1 kW)
+                  type: input
+                  decode: uint16
+                scale: 100 # 0.1 kW to W
+          out:
+          - name: power
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 33047 # Battery max discharge power
+                type: writesingle
+                decode: uint16
+          script: rated / 10 # W to 0.01 kW
     - case: 5 # discharge (discharge battery to grid)
       set:
         source: sequence
@@ -479,32 +603,107 @@ render: |
               address: 13050 # Charge/discharge command
               type: writesingle
               decode: uint16
-        - source: const
-          value: {{ div .maxchargepower 10 }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33046 # Battery max charge power
-              type: writesingle
-              decode: uint16
-        - source: const
-          value: {{ div .maxdischargepower 10 }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33047 # Battery max discharge power
-              type: writesingle
-              decode: uint16
-        - source: const
-          value: {{ .maxdischargepower }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 13051 # Battery max forced (dis)charge power
-              type: writesingle
-              decode: uint16
-  {{- include "battery-params" . }}
+        - source: go
+          in:
+          - name: rated
+            type: int
+            config:
+              source: cached
+              cache: 1h # nameplate rating is static
+              value:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 5627 # BDC rated power (0.1 kW)
+                  type: input
+                  decode: uint16
+                scale: 100 # 0.1 kW to W
+          out:
+          - name: power
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 33046 # Battery max charge power
+                type: writesingle
+                decode: uint16
+          script: rated / 10 # W to 0.01 kW
+        - source: go
+          in:
+          - name: rated
+            type: int
+            config:
+              source: cached
+              cache: 1h # nameplate rating is static
+              value:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 5627 # BDC rated power (0.1 kW)
+                  type: input
+                  decode: uint16
+                scale: 100 # 0.1 kW to W
+          out:
+          - name: power
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 33047 # Battery max discharge power
+                type: writesingle
+                decode: uint16
+          script: rated / 10 # W to 0.01 kW
+        - source: go
+          in:
+          - name: rated
+            type: int
+            config:
+              source: cached
+              cache: 1h # nameplate rating is static
+              value:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 5627 # BDC rated power (0.1 kW)
+                  type: input
+                  decode: uint16
+                scale: 100 # 0.1 kW to W
+          out:
+          - name: power
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 13051 # Battery max forced (dis)charge power
+                type: writesingle
+                decode: uint16
+          script: rated
+  capacity: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 5638 # Battery capacity, high precision (0.01 kWh)
+      type: input
+      decode: uint16
+    scale: 0.01
+  {{- include "battery-minmaxsoc" . }}
+  maxchargepower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 5627 # BDC rated power (0.1 kW)
+      type: input
+      decode: uint16
+    scale: 100 # 0.1 kW to W
+  maxdischargepower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 5627 # BDC rated power (0.1 kW)
+      type: input
+      decode: uint16
+    scale: 100 # 0.1 kW to W
   {{- end }}

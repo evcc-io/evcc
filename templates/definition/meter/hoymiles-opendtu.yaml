@@ -41,3 +41,13 @@ render: |
     # skip partial sums until all inverters are contacted; radio_stats needs firmware 2024.10.22+
     jq: 'if all(.inverters[]; .radio_stats.rssi == null or .radio_stats.rssi > -127) then .total.YieldTotal.v else empty end'
     cache: {{ .cache }}
+  maxacpower: # nameplate rating by part number, 0 until an inverter reported its hardware info
+    source: http
+    uri: http://{{ .host }}/api/limit/status
+    {{- if .password }}
+    auth:
+      type: basic
+      user: admin
+      password: {{ .password }}
+    {{- end }}
+    jq: '[.[].max_power] | if length > 0 and all(. > 0) then add else empty end'

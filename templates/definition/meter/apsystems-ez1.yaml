@@ -19,4 +19,8 @@ render: |
     source: http
     uri: http://{{ .host }}:8050/getOutputData
     jq: .data.te1+.data.te2
+  maxacpower: # nameplate rating, getMaxPower would be the user limit
+    source: http
+    uri: http://{{ .host }}:8050/getDeviceInfo
+    jq: .data.maxPower | tonumber
   {{- end }}

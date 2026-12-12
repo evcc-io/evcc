@@ -62,6 +62,13 @@ render: |
       type: input
       decode: uint32
     scale: 0.1
+  maxacpower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 1027 # 31028 rated power (W)
+      type: input
+      decode: uint32
   curtail: # allowed feed-in power as percent of nominal
     source: sequence
     set:
