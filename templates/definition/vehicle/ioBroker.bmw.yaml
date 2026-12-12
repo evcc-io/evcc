@@ -60,22 +60,22 @@ render: |
       jq: '. == "CONNECTED"'
       cache: {{ .cache }}
       {{- if .user }}
-    auth:
-      type: basic
-      user: {{ .user }}
-      password: {{ .password }}
-    {{- end }}
+      auth:
+        type: basic
+        user: {{ .user }}
+        password: {{ .password }}
+      {{- end }}
     charging:
       source: http
       uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.charging.status.value/plain?
       jq: '. == "CHARGINGACTIVE"'
       cache: {{ .cache }}
       {{- if .user }}
-    auth:
-      type: basic
-      user: {{ .user }}
-      password: {{ .password }}
-    {{- end }}
+      auth:
+        type: basic
+        user: {{ .user }}
+        password: {{ .password }}
+      {{- end }}
   range:
     source: http
     uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.kombiRemainingElectricRange.value/plain?extraPlain=true
@@ -102,21 +102,21 @@ render: |
       uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.cabin.infotainment.navigation.currentLocation.latitude.value/plain?extraPlain=true
       cache: {{ .cache }}
       {{- if .user }}
-    auth:
-      type: basic
-      user: {{ .user }}
-      password: {{ .password }}
-    {{- end }}
+      auth:
+        type: basic
+        user: {{ .user }}
+        password: {{ .password }}
+      {{- end }}
     longitude:
       source: http
       uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.cabin.infotainment.navigation.currentLocation.longitude.value/plain?extraPlain=true
       cache: {{ .cache }}
       {{- if .user }}
-    auth:
-      type: basic
-      user: {{ .user }}
-      password: {{ .password }}
-    {{- end }}
+      auth:
+        type: basic
+        user: {{ .user }}
+        password: {{ .password }}
+      {{- end }}
   climater:
     source: http
     uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.vehicle.preConditioning.activity.value/plain?
