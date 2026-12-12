@@ -174,11 +174,15 @@ func (c *easeeCloud) setCircuitPhases(phases int) error {
 	return err
 }
 
-func (c *easeeCloud) setChargerPhaseMode(current, phases int) error {
+// writePhases reports whether charging must pause to apply the charger phase mode.
+func (c *easeeCloud) writePhases(current, phases int) (bool, error) {
+	if c.circuit != 0 {
+		return false, c.setCircuitPhases(phases)
+	}
 	if phases == current {
-		return nil
+		return true, nil
 	}
 	uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.charger)
 	_, err := c.dispatcher.Send(uri, easee.ChargerSettings{PhaseMode: &phases})
-	return err
+	return err == nil, err
 }

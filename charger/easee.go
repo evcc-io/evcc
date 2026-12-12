@@ -653,16 +653,12 @@ var _ api.PhaseSwitcher = (*Easee)(nil)
 
 // Phases1p3p implements the api.PhaseSwitcher interface
 func (c *Easee) Phases1p3p(phases int) error {
-	if c.circuit != 0 {
-		return c.setCircuitPhases(phases)
-	}
 	c.mux.RLock()
 	phaseMode := c.phaseMode
 	c.mux.RUnlock()
-	if err := c.setChargerPhaseMode(phaseMode, phases); err != nil {
+	if pauseRequired, err := c.writePhases(phaseMode, phases); err != nil || !pauseRequired {
 		return err
 	}
-	// Pause charging to apply the phase mode.
 	return c.Enable(false)
 }
 

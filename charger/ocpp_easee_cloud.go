@@ -126,13 +126,10 @@ func (c *easeeOCPPCloud) subscribe(ctx context.Context, client signalr.Client) {
 }
 
 func (c *easeeOCPPCloud) switchPhases(phases int, pause func() error) error {
-	if c.circuit != 0 {
-		return c.setCircuitPhases(phases)
-	}
 	c.mux.RLock()
 	phaseMode := c.phaseMode
 	c.mux.RUnlock()
-	if err := c.setChargerPhaseMode(phaseMode, phases); err != nil {
+	if pauseRequired, err := c.writePhases(phaseMode, phases); err != nil || !pauseRequired {
 		return err
 	}
 	return pause()
