@@ -34,17 +34,11 @@ params:
     help:
       de: Die DC-Leistung des Wechselrichters enthält die Leistung aller Battery Links. Jeder Nexis-Batteriestapel hat einen Battery Link.
       en: The inverter's DC power includes the power of all Battery Links. Each Nexis Battery Stack has one Battery Link.
-  - name: batterylink
-    type: choice
+  - name: storageunit
     choice: ["1", "2"]
-    default: "1"
-    usages: ["battery"]
-    description:
-      de: Battery Link
-      en: Battery Link
     help:
-      de: Für jeden Battery Link eine eigene Batterie anlegen.
-      en: Add a separate battery for each Battery Link.
+      de: Jeder Battery Link ist ein eigener Batteriespeicher.
+      en: Each Battery Link is a separate battery storage unit.
   - preset: battery-params
   - name: capacity
     help:
@@ -154,7 +148,7 @@ render: |
     value: 702:WMaxRtg
   {{- end }}
   {{- if eq .usage "battery" }}
-  {{- $base := index $links (sub (int (or .batterylink 1)) 1) }}
+  {{- $base := index $links (sub (int (or .storageunit 1)) 1) }}
   power:
     {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x74 "encoding" "float32nans") | nindent 2 }} # Instantaneous Power
     scale: -1
