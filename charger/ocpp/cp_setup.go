@@ -2,6 +2,7 @@ package ocpp
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,7 +40,7 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 	var excluded []string
 	if remove, ok := strings.CutPrefix(meterValues, "-"); ok {
 		excluded = splitMeasurands(remove)
-		desiredMeasurands = strings.Join(lo.Without(strings.Split(desiredMeasurands, ","), excluded...), ",")
+		desiredMeasurands = strings.Join(withoutMeasurands(strings.Split(desiredMeasurands, ","), excluded), ",")
 		meterValues = ""
 	}
 
@@ -94,9 +95,9 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 			if opt.Readonly {
 				meterValuesSampledDataMaxLength = 0
 			}
-			cp.meterValuesSample = strings.Join(lo.Without(lo.Map(strings.Split(*opt.Value, ","), func(s string, _ int) string {
+			cp.meterValuesSample = strings.Join(withoutMeasurands(lo.Map(strings.Split(*opt.Value, ","), func(s string, _ int) string {
 				return strings.Trim(s, "' ")
-			}), excluded...), ",")
+			}), excluded), ",")
 
 		case match(KeyMeterValuesSampledDataMaxLength):
 			if val, err := strconv.Atoi(*opt.Value); err == nil {
@@ -124,7 +125,7 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 
 		case match(KeyEvBoxSupportedMeasurands):
 			if meterValues == "" {
-				meterValues = strings.Join(lo.Without(splitMeasurands(*opt.Value), excluded...), ",")
+				meterValues = strings.Join(withoutMeasurands(splitMeasurands(*opt.Value), excluded), ",")
 			}
 		}
 	}
@@ -208,6 +209,15 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 func splitMeasurands(s string) []string {
 	return lo.Map(strings.Split(s, ","), func(s string, _ int) string {
 		return strings.TrimSpace(s)
+	})
+}
+
+// withoutMeasurands removes the excluded measurands including their phase-qualified variants
+func withoutMeasurands(measurands, excluded []string) []string {
+	return lo.Reject(measurands, func(m string, _ int) bool {
+		return slices.ContainsFunc(excluded, func(e string) bool {
+			return m == e || strings.HasPrefix(m, e+".")
+		})
 	})
 }
 
