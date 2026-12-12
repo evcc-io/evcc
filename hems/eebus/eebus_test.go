@@ -543,3 +543,30 @@ func TestRunAborts(t *testing.T) {
 		t.Fatal("Run did not return on cancelled context")
 	}
 }
+
+// TestRun_ZeroConsumptionLimit verifies that an active 0W limit is applied once and
+// signalled as dimmed instead of being dropped as "no limit"
+func TestRun_ZeroConsumptionLimit(t *testing.T) {
+	c := newTestEEBus(t)
+	c.heartbeat.Set(struct{}{})
+
+	var dims []bool
+	c.passthrough = func(dim bool) error { dims = append(dims, dim); return nil }
+	c.consumptionLimit = ucapi.LoadLimit{Value: 0, IsActive: true, Duration: time.Hour}
+
+	require.NoError(t, c.run())
+	require.NoError(t, c.run())
+
+	require.NotNil(t, c.Dimmed())
+	assert.True(t, *c.Dimmed())
+	require.NotNil(t, c.MaxConsumptionPower())
+	assert.Equal(t, 0.0, *c.MaxConsumptionPower())
+	assert.Equal(t, []bool{true}, dims)
+
+	c.consumptionLimit.IsActive = false
+	require.NoError(t, c.run())
+
+	require.NotNil(t, c.Dimmed())
+	assert.False(t, *c.Dimmed())
+	assert.Equal(t, []bool{true, false}, dims)
+}

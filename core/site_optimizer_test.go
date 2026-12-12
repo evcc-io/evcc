@@ -1532,21 +1532,25 @@ func TestReapplySuggestionsExpireAfterOutage(t *testing.T) {
 }
 
 func TestCircuitMaxImport(t *testing.T) {
-	for _, tc := range []struct {
-		power, current, expected float64
+	for i, tc := range []struct {
+		power             *float64
+		current, expected float64
 	}{
-		{0, 0, 0},
-		{10000, 0, 10000},
-		{0, 20, 13800},
-		{10000, 20, 10000},
-		{20000, 20, 13800},
+		{nil, 0, 0},
+		{new(10000.0), 0, 10000},
+		{nil, 20, 13800},
+		{new(10000.0), 20, 10000},
+		{new(20000.0), 20, 13800},
+		// active 0W limit, not passed on yet
+		{new(0.0), 0, 0},
+		{new(0.0), 20, 13800},
 	} {
 		ctrl := gomock.NewController(t)
 		c := api.NewMockCircuit(ctrl)
 		c.EXPECT().EffectiveMaxPower().Return(tc.power)
 		c.EXPECT().GetMaxCurrent().Return(tc.current)
 
-		assert.Equal(t, tc.expected, circuitMaxImport(c), "power %.0f current %.0f", tc.power, tc.current)
+		assert.Equal(t, tc.expected, circuitMaxImport(c), "case %d", i)
 	}
 }
 
@@ -1576,7 +1580,7 @@ func TestCapDemandAtImportLimit(t *testing.T) {
 func TestOptimizerCircuits(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
-	circuit := func(parent api.Circuit, power float64) *api.MockCircuit {
+	circuit := func(parent api.Circuit, power *float64) *api.MockCircuit {
 		c := api.NewMockCircuit(ctrl)
 		c.EXPECT().GetParent().Return(parent).AnyTimes()
 		c.EXPECT().EffectiveMaxPower().Return(power).AnyTimes()
@@ -1584,10 +1588,10 @@ func TestOptimizerCircuits(t *testing.T) {
 		return c
 	}
 
-	root := circuit(nil, 40000)
-	garage := circuit(root, 13800)
-	wallbox := circuit(garage, 7000)
-	unlimited := circuit(root, 0)
+	root := circuit(nil, new(40000.0))
+	garage := circuit(root, new(13800.0))
+	wallbox := circuit(garage, new(7000.0))
+	unlimited := circuit(root, nil)
 
 	batteries := []optimizerBattery{
 		{circuit: wallbox},
