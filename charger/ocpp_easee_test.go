@@ -23,8 +23,7 @@ import (
 
 func newTestEaseeOCPPCloud() *easeeOCPPCloud {
 	log := util.NewLogger("test")
-	helper := request.NewHelper(log)
-	return &easeeOCPPCloud{Helper: helper, log: log, dispatcher: easee.NewCommandDispatcher(helper, log, request.Timeout), obsTime: make(map[easee.ObservationID]time.Time)}
+	return &easeeOCPPCloud{easeeCloud: newEaseeCloud(log, "", request.Timeout), obsTime: make(map[easee.ObservationID]time.Time)}
 }
 
 type testEaseeStream struct {

@@ -20,9 +20,7 @@ package charger
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"sync"
 	"time"
@@ -48,10 +46,7 @@ const observationTimeout = 20 * time.Minute
 
 // Easee charger implementation
 type Easee struct {
-	*request.Helper
-	charger               string
-	site, circuit         int
-	log                   *util.Logger
+	easeeCloud
 	mux                   sync.RWMutex
 	maxChargerCurrent     float64
 	dynamicChargerCurrent float64
@@ -71,8 +66,6 @@ type Easee struct {
 	sessionEnergyTime time.Time
 	rfid              string
 	lp                loadpoint.API
-
-	dispatcher *easee.CommandDispatcher
 
 	obsC            chan easee.Observation
 	obsTime         map[easee.ObservationID]time.Time
@@ -118,29 +111,17 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 	done := make(chan struct{})
 
 	c := &Easee{
-		Helper:    request.NewHelper(log),
-		charger:   charger,
-		authorize: authorize,
-		log:       log,
-		current:   6, // default current
-		startDone: sync.OnceFunc(func() { close(done) }),
-		obsC:      make(chan easee.Observation),
-		obsTime:   make(map[easee.ObservationID]time.Time),
+		easeeCloud: newEaseeCloud(log, charger, timeout),
+		authorize:  authorize,
+		current:    6, // default current
+		startDone:  sync.OnceFunc(func() { close(done) }),
+		obsC:       make(chan easee.Observation),
+		obsTime:    make(map[easee.ObservationID]time.Time),
 	}
 
-	c.Client.Timeout = timeout
-
-	c.dispatcher = easee.NewCommandDispatcher(c.Helper, log, timeout)
-
-	ts, err := easee.TokenSource(log, user, password)
+	ts, err := c.authenticate(user, password)
 	if err != nil {
 		return nil, err
-	}
-
-	// replace client transport with authenticated transport
-	c.Client.Transport = &oauth2.Transport{
-		Source: ts,
-		Base:   c.Client.Transport,
 	}
 
 	// find charger
@@ -157,24 +138,13 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 		c.charger = chargers[0].ID
 	}
 
-	// find site
-	site, err := c.chargerSite(c.charger)
-	if err != nil {
+	if err := c.discoverCircuit(); err != nil {
 		return nil, err
 	}
 
-	if err := c.determineCircuit(site); err != nil {
-		return nil, err
-	}
-
-	client, err := signalr.NewClient(ctx,
-		signalr.WithConnector(c.connect(ts)),
-		signalr.WithBackoff(func() backoff.BackOff {
-			return backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0)) // prevents SignalR stack to silently give up after 15 mins
-		}),
-		signalr.WithReceiver(c),
-		signalr.Logger(easee.SignalrLogger(c.log.TRACE), false),
-	)
+	client, err := c.newStream(ctx, c, c.connect(ts), func() backoff.BackOff {
+		return backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0))
+	})
 
 	if err == nil {
 		c.subscribe(client)
@@ -220,50 +190,6 @@ func (c *Easee) optionalStatePresent() bool {
 	return len(wanted) == len(lo.Intersect(wanted, lo.Keys(c.obsTime)))
 }
 
-func (c *Easee) chargerSite(charger string) (easee.Site, error) {
-	var res easee.Site
-	uri := fmt.Sprintf("%s/chargers/%s/site", easee.API, charger)
-	err := c.GetJSON(uri, &res)
-	return res, err
-}
-
-func isTNGrid(gridType int) bool {
-	switch gridType {
-	case easee.PowerGridTN3Phase, easee.PowerGridTN2PhasePin234, easee.PowerGridTN1Phase:
-		return true
-	}
-	return false
-}
-
-func (c *Easee) chargerConfig(charger string) (res easee.ChargerConfig, err error) {
-	uri := fmt.Sprintf("%s/chargers/%s/config", easee.API, charger)
-	err = c.GetJSON(uri, &res)
-	return res, err
-}
-
-func (c *Easee) determineCircuit(site easee.Site) error {
-	config, err := c.chargerConfig(c.charger)
-	if err != nil {
-		return fmt.Errorf("charger config unavailable: %w", err)
-	}
-	if !isTNGrid(config.DetectedPowerGridType) {
-		return nil
-	}
-	for _, circuit := range site.Circuits {
-		if len(circuit.Chargers) > 1 {
-			continue
-		}
-		for _, charger := range circuit.Chargers {
-			if charger.ID == c.charger {
-				c.site = site.ID
-				c.circuit = circuit.ID
-				return nil
-			}
-		}
-	}
-	return nil
-}
-
 // connect creates an HTTP connection to the signalR hub
 func (c *Easee) connect(ts oauth2.TokenSource) func() (signalr.Connection, error) {
 	bo := backoff.NewExponentialBackOff(backoff.WithMaxInterval(time.Minute), backoff.WithMaxElapsedTime(0))
@@ -277,22 +203,7 @@ func (c *Easee) connect(ts oauth2.TokenSource) func() (signalr.Connection, error
 			}
 		}()
 
-		tok, err := ts.Token()
-		if err != nil {
-			return nil, err
-		}
-
-		ctx, cancel := context.WithTimeout(context.Background(), request.Timeout)
-		defer cancel()
-
-		return signalr.NewHTTPConnection(ctx, "https://streams.easee.com/hubs/chargers",
-			signalr.WithHTTPClient(c.Client),
-			signalr.WithHTTPHeaders(func() http.Header {
-				return http.Header{
-					"Authorization": []string{"Bearer " + tok.AccessToken},
-				}
-			}),
-		)
+		return c.connectStream(context.Background(), ts)
 	}
 }
 
@@ -464,17 +375,6 @@ func (c *Easee) ChargerUpdate(i json.RawMessage) {
 // SubscribeToMyProduct implements the signalr receiver
 func (c *Easee) SubscribeToMyProduct(i json.RawMessage) {
 	c.log.TRACE.Printf("SubscribeToMyProduct: %s", i)
-}
-
-// CommandResponse implements the signalr receiver
-func (c *Easee) CommandResponse(i json.RawMessage) {
-	var res easee.SignalRCommandResponse
-	if err := json.Unmarshal(i, &res); err != nil {
-		c.log.ERROR.Printf("invalid message: %s %v", i, err)
-		return
-	}
-	c.log.TRACE.Printf("CommandResponse %s: %+v", res.SerialNumber, res)
-	c.dispatcher.Dispatch(res)
 }
 
 func (c *Easee) chargers() ([]easee.Charger, error) {
@@ -753,63 +653,17 @@ var _ api.PhaseSwitcher = (*Easee)(nil)
 
 // Phases1p3p implements the api.PhaseSwitcher interface
 func (c *Easee) Phases1p3p(phases int) error {
-	var err error
 	if c.circuit != 0 {
-		// circuit level
-		uri := fmt.Sprintf("%s/sites/%d/circuits/%d/settings", easee.API, c.site, c.circuit)
-
-		var res easee.CircuitSettings
-		if err := c.GetJSON(uri, &res); err != nil {
-			return err
-		}
-
-		if res.MaxCircuitCurrentP1 == nil || res.MaxCircuitCurrentP2 == nil || res.MaxCircuitCurrentP3 == nil {
-			return errors.New("MaxCircuitCurrent must not be nil")
-		}
-
-		var zero float64
-		max1 := *res.MaxCircuitCurrentP1
-		max2 := *res.MaxCircuitCurrentP2
-		max3 := *res.MaxCircuitCurrentP3
-
-		data := easee.CircuitSettings{
-			DynamicCircuitCurrentP1: &max1,
-			DynamicCircuitCurrentP2: &zero,
-			DynamicCircuitCurrentP3: &zero,
-		}
-
-		if phases > 1 {
-			data.DynamicCircuitCurrentP2 = &max2
-			data.DynamicCircuitCurrentP3 = &max3
-		}
-
-		// Register before POST so the SignalR CommandResponse that the Easee
-		// cloud sends on HTTP 200 (sync) responses is silently consumed rather
-		// than logged as rogue. On error we undo the registration.
-		c.dispatcher.ExpectOrphan(easee.CIRCUIT_MAX_CURRENT_P1)
-		_, err = c.dispatcher.Send(uri, data)
-		if err != nil {
-			c.dispatcher.CancelOrphan(easee.CIRCUIT_MAX_CURRENT_P1)
-		}
-	} else {
-		// charger level: phaseMode 1 and 3 lock the phases, 2 would leave them to the charger
-		// change phaseMode only if necessary
-		if phases != c.phaseMode {
-			data := easee.ChargerSettings{
-				PhaseMode: &phases,
-			}
-
-			uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.charger)
-
-			if _, err = c.dispatcher.Send(uri, data); err != nil {
-				return err
-			}
-		}
-		// disable charger to activate changed settings (loadpoint will reenable it)
-		err = c.Enable(false)
+		return c.setCircuitPhases(phases)
 	}
-
-	return err
+	c.mux.RLock()
+	phaseMode := c.phaseMode
+	c.mux.RUnlock()
+	if err := c.setChargerPhaseMode(phaseMode, phases); err != nil {
+		return err
+	}
+	// Pause charging to apply the phase mode.
+	return c.Enable(false)
 }
 
 var _ api.PhaseGetter = (*Easee)(nil)
