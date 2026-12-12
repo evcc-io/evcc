@@ -7,6 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/eclipse/paho.golang/autopaho"
 	"github.com/eclipse/paho.golang/paho"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
@@ -72,6 +73,16 @@ func TestResubscribeStopsOnDisconnect(t *testing.T) {
 	// no client, subscribing would panic
 	m := &Client{log: util.NewLogger("foo")}
 	m.resubscribe(ctx, []string{"foo"})
+}
+
+// a connection lost before its context is cancelled stops restoring as well
+func TestResubscribeStopsOnConnectionLost(t *testing.T) {
+	// connection manager without connection
+	m := &Client{log: util.NewLogger("foo"), client: new(autopaho.ConnectionManager)}
+	require.True(t, connectionLost(m.subscribe("foo")))
+	require.False(t, connectionLost(context.DeadlineExceeded))
+
+	m.resubscribe(t.Context(), []string{"foo", "bar"})
 }
 
 // a 3.1.1-only broker rejects the MQTT 5 connect with a 3.1.1 CONNACK
