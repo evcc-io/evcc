@@ -46,7 +46,7 @@ const observationTimeout = 20 * time.Minute
 
 // Easee charger implementation
 type Easee struct {
-	easeeCloud
+	easee.Cloud
 	mux                   sync.RWMutex
 	maxChargerCurrent     float64
 	dynamicChargerCurrent float64
@@ -111,15 +111,15 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 	done := make(chan struct{})
 
 	c := &Easee{
-		easeeCloud: newEaseeCloud(log, charger, timeout),
-		authorize:  authorize,
-		current:    6, // default current
-		startDone:  sync.OnceFunc(func() { close(done) }),
-		obsC:       make(chan easee.Observation),
-		obsTime:    make(map[easee.ObservationID]time.Time),
+		Cloud:     easee.NewCloud(log, charger, timeout),
+		authorize: authorize,
+		current:   6, // default current
+		startDone: sync.OnceFunc(func() { close(done) }),
+		obsC:      make(chan easee.Observation),
+		obsTime:   make(map[easee.ObservationID]time.Time),
 	}
 
-	ts, err := c.authenticate(user, password)
+	ts, err := c.Authenticate(user, password)
 	if err != nil {
 		return nil, err
 	}
@@ -135,14 +135,14 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 			return nil, fmt.Errorf("cannot determine charger id, found: %v", lo.Map(chargers, func(c easee.Charger, _ int) string { return c.ID }))
 		}
 
-		c.charger = chargers[0].ID
+		c.Charger = chargers[0].ID
 	}
 
-	if err := c.discoverCircuit(); err != nil {
+	if err := c.DiscoverCircuit(); err != nil {
 		return nil, err
 	}
 
-	client, err := c.newStream(ctx, c, c.connect(ts), func() backoff.BackOff {
+	client, err := c.NewStream(ctx, c, c.connect(ts), func() backoff.BackOff {
 		return backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0))
 	})
 
@@ -179,7 +179,7 @@ func (c *Easee) waitForOptionalState() {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	c.log.WARN.Println("did not receive full state from cloud")
+	c.Log.WARN.Println("did not receive full state from cloud")
 }
 
 // check c.obsTime for presence of ALL of the following keys: easee.SESSION_ENERGY, easee.LIFETIME_ENERGY
@@ -203,7 +203,7 @@ func (c *Easee) connect(ts oauth2.TokenSource) func() (signalr.Connection, error
 			}
 		}()
 
-		return c.connectStream(context.Background(), ts)
+		return c.ConnectStream(context.Background(), ts)
 	}
 }
 
@@ -215,8 +215,8 @@ func (c *Easee) subscribe(client signalr.Client) {
 	go func() {
 		for state := range stateC {
 			if state == signalr.ClientConnected {
-				if err := <-client.Send("SubscribeWithCurrentState", c.charger, true); err != nil {
-					c.log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
+				if err := <-client.Send("SubscribeWithCurrentState", c.Charger, true); err != nil {
+					c.Log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
 				}
 			}
 		}
@@ -228,19 +228,19 @@ func (c *Easee) ProductUpdate(i json.RawMessage) {
 	var res easee.Observation
 
 	if err := json.Unmarshal(i, &res); err != nil {
-		c.log.ERROR.Printf("invalid message: %s %v", i, err)
+		c.Log.ERROR.Printf("invalid message: %s %v", i, err)
 		return
 	}
 
 	value, err := res.TypedValue()
 	if err != nil {
-		c.log.ERROR.Println(err)
+		c.Log.ERROR.Println(err)
 		return
 	}
 
 	// https://github.com/evcc-io/evcc/issues/8009
 	// logging might be slow or block, execute outside lock
-	c.log.TRACE.Printf("ProductUpdate %s: (%v) %s %v", res.Mid, res.Timestamp, res.ID, value)
+	c.Log.TRACE.Printf("ProductUpdate %s: (%v) %s %v", res.Mid, res.Timestamp, res.ID, value)
 
 	c.mux.Lock()
 	defer c.mux.Unlock()
@@ -301,7 +301,7 @@ func (c *Easee) ProductUpdate(i json.RawMessage) {
 	case easee.CHARGE_SESSION_START:
 		var data easee.ChargingSessionStartData
 		if err := json.Unmarshal([]byte(res.Value), &data); err != nil {
-			c.log.ERROR.Printf("CHARGE_SESSION_START: %v", err)
+			c.Log.ERROR.Printf("CHARGE_SESSION_START: %v", err)
 			break
 		}
 		c.sessionStart = data
@@ -312,7 +312,7 @@ func (c *Easee) ProductUpdate(i json.RawMessage) {
 	case easee.CHARGING_SESSION:
 		var data easee.ChargingSessionData
 		if err := json.Unmarshal([]byte(res.Value), &data); err != nil {
-			c.log.ERROR.Printf("CHARGING_SESSION: %v", err)
+			c.Log.ERROR.Printf("CHARGING_SESSION: %v", err)
 			break
 		}
 		if data.MeterValueStop >= c.totalEnergy {
@@ -369,12 +369,12 @@ func (c *Easee) ProductUpdate(i json.RawMessage) {
 
 // ChargerUpdate implements the signalr receiver
 func (c *Easee) ChargerUpdate(i json.RawMessage) {
-	c.log.TRACE.Printf("ChargerUpdate: %s", i)
+	c.Log.TRACE.Printf("ChargerUpdate: %s", i)
 }
 
 // SubscribeToMyProduct implements the signalr receiver
 func (c *Easee) SubscribeToMyProduct(i json.RawMessage) {
-	c.log.TRACE.Printf("SubscribeToMyProduct: %s", i)
+	c.Log.TRACE.Printf("SubscribeToMyProduct: %s", i)
 }
 
 func (c *Easee) chargers() ([]easee.Charger, error) {
@@ -440,8 +440,8 @@ func (c *Easee) Enable(enable bool) (err error) {
 			Enabled: &enable,
 		}
 
-		uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.charger)
-		if _, err := c.dispatcher.Send(uri, data); err != nil {
+		uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.Charger)
+		if _, err := c.Dispatcher.Send(uri, data); err != nil {
 			return err
 		}
 	}
@@ -468,8 +468,8 @@ func (c *Easee) Enable(enable bool) (err error) {
 		}
 	}
 
-	uri := fmt.Sprintf("%s/chargers/%s/commands/%s", easee.API, c.charger, action)
-	if _, err := c.dispatcher.Send(uri, nil); err != nil {
+	uri := fmt.Sprintf("%s/chargers/%s/commands/%s", easee.API, c.Charger, action)
+	if _, err := c.Dispatcher.Send(uri, nil); err != nil {
 		return err
 	}
 
@@ -567,8 +567,8 @@ func (c *Easee) MaxCurrent(current int64) error {
 		DynamicChargerCurrent: &cur,
 	}
 
-	uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.charger)
-	noop, err := c.dispatcher.Send(uri, data)
+	uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.Charger)
+	noop, err := c.Dispatcher.Send(uri, data)
 	if err != nil {
 		return err
 	}
@@ -656,7 +656,7 @@ func (c *Easee) Phases1p3p(phases int) error {
 	c.mux.RLock()
 	phaseMode := c.phaseMode
 	c.mux.RUnlock()
-	if pauseRequired, err := c.writePhases(phaseMode, phases); err != nil || !pauseRequired {
+	if pauseRequired, err := c.WritePhases(phaseMode, phases); err != nil || !pauseRequired {
 		return err
 	}
 	return c.Enable(false)
@@ -669,7 +669,7 @@ func (c *Easee) GetPhases() (int, error) {
 	c.mux.RLock()
 	defer c.mux.RUnlock()
 	var phases int
-	if c.circuit != 0 {
+	if c.CircuitID != 0 {
 		// circuit level controlled charger
 		for _, dcc := range c.dynamicCircuitCurrent {
 			if dcc > 0 {
@@ -730,10 +730,10 @@ func (c *Easee) updateSmartCharging() {
 			SmartCharging: &isSmartCharging,
 		}
 
-		uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.charger)
+		uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.Charger)
 
-		if _, err := c.dispatcher.Send(uri, data); err != nil {
-			c.log.WARN.Printf("smart charging: %v", err)
+		if _, err := c.Dispatcher.Send(uri, data); err != nil {
+			c.Log.WARN.Printf("smart charging: %v", err)
 			return
 		}
 
