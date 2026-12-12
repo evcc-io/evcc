@@ -293,16 +293,6 @@ func (c *OCPP) StatusReason() (api.Reason, error) {
 	return res, nil
 }
 
-// idle reports a connector without transaction. Idle chargers may offer their
-// hardware maximum or a placeholder regardless of the profile.
-func (c *OCPP) idle() bool {
-	if s, err := c.conn.Status(); err != nil || s != core.ChargePointStatusAvailable && s != core.ChargePointStatusPreparing {
-		return false
-	}
-	txn, err := c.conn.TransactionID()
-	return err == nil && txn == 0
-}
-
 // Enabled implements the api.Charger interface
 func (c *OCPP) Enabled() (bool, error) {
 	// a Faulted connector cannot tell if the vehicle or the charger suspended charging
@@ -312,25 +302,24 @@ func (c *OCPP) Enabled() (bool, error) {
 			core.ChargePointStatusSuspendedEVSE:
 			return false, nil
 		case
-			core.ChargePointStatusAvailable,
-			core.ChargePointStatusPreparing:
-			if c.enableSet && c.idle() {
-				return c.enabled, nil
-			}
-		case
 			core.ChargePointStatusCharging,
 			core.ChargePointStatusSuspendedEV:
 			return true, nil
 		}
 	}
 
-	// fallback to the "offered" measurands
-	if c.cp.HasMeasurement(types.MeasurandCurrentOffered) {
+	idle := c.conn.Idle()
+	if idle && c.enableSet {
+		return c.enabled, nil
+	}
+
+	// fallback to the "offered" measurands, unreliable while idle
+	if !idle && c.cp.HasMeasurement(types.MeasurandCurrentOffered) {
 		if v, err := c.conn.GetMaxCurrent(); err == nil {
 			return v > 0, nil
 		}
 	}
-	if c.cp.HasMeasurement(types.MeasurandPowerOffered) {
+	if !idle && c.cp.HasMeasurement(types.MeasurandPowerOffered) {
 		if v, err := c.conn.GetMaxPower(); err == nil {
 			return v > 0, nil
 		}
@@ -453,9 +442,9 @@ func (c *OCPP) createChargingProfile(current float64, transactionID int) *types.
 var _ api.CurrentGetter = (*OCPP)(nil)
 
 // GetMaxCurrent returns the current the charge point is set to offer.
-// Prefers the Current.Offered measurand, falls back to the last confirmed charging profile limit.
+// Prefers the Current.Offered measurand unless the connector is idle, falls back to the last confirmed charging profile limit.
 func (c *OCPP) GetMaxCurrent() (float64, error) {
-	if c.cp.HasMeasurement(types.MeasurandCurrentOffered) && !c.idle() {
+	if c.cp.HasMeasurement(types.MeasurandCurrentOffered) && !c.conn.Idle() {
 		if v, err := c.conn.GetMaxCurrent(); err == nil || !errors.Is(err, api.ErrNotAvailable) {
 			return v, err
 		}

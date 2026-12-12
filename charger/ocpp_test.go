@@ -438,10 +438,10 @@ func (suite *ocppTestSuite) TestEnabledAvailable() {
 	}})
 	suite.Require().NoError(err)
 
-	// before any profile was sent the offered current is the only evidence
+	// the offered hardware maximum does not count while idle
 	enabled, err := c.Enabled()
 	suite.Require().NoError(err)
-	suite.True(enabled)
+	suite.False(enabled)
 
 	for _, enable := range []bool{false, true, false} {
 		suite.Require().NoError(c.Enable(enable))
@@ -460,8 +460,9 @@ func (suite *ocppTestSuite) TestEvBoxExcludedMeasurands() {
 	handler := ocppjClient.GetRequestHandler()
 	ocppjClient.SetRequestHandler(func(request ocppapi.Request, requestId string, action string) {
 		if _, ok := request.(*core.GetConfigurationRequest); ok {
-			supported := "Current.Import,Current.Offered,Energy.Active.Import.Register,Power.Active.Import,SoC"
+			supported := "Current.Import, Current.Offered,Energy.Active.Import.Register,Power.Active.Import,SoC"
 			suite.Require().NoError(ocppjClient.SendResponse(requestId, core.NewGetConfigurationConfirmation([]core.ConfigurationKey{
+				{Key: ocpp.KeyMeterValuesSampledData, Value: &supported},
 				{Key: ocpp.KeyEvBoxSupportedMeasurands, Value: &supported},
 			})))
 			return
@@ -471,7 +472,7 @@ func (suite *ocppTestSuite) TestEvBoxExcludedMeasurands() {
 
 	suite.Require().NoError(cp.Start(ocppTestUrl))
 
-	c, err := NewOCPP(suite.T().Context(), id, 1, "", "-Current.Offered,Power.Offered,SoC", 0, false, false, false, false, false, ocppTestConnectTimeout)
+	c, err := NewOCPP(suite.T().Context(), id, 1, "", "-Current.Offered, Power.Offered, SoC", 0, false, false, false, false, false, ocppTestConnectTimeout)
 	suite.Require().NoError(err)
 
 	suite.True(c.cp.HasMeasurement(types.MeasurandPowerActiveImport))
@@ -500,6 +501,10 @@ func (suite *ocppTestSuite) TestOfferedCurrentPreparing() {
 		},
 	}})
 	suite.Require().NoError(err)
+
+	enabled, err := c.Enabled()
+	suite.Require().NoError(err)
+	suite.False(enabled)
 
 	suite.Require().NoError(c.MaxCurrent(16))
 

@@ -38,7 +38,7 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 	// remove offending measurands from desired values
 	var excluded []string
 	if remove, ok := strings.CutPrefix(meterValues, "-"); ok {
-		excluded = strings.Split(remove, ",")
+		excluded = splitMeasurands(remove)
 		desiredMeasurands = strings.Join(lo.Without(strings.Split(desiredMeasurands, ","), excluded...), ",")
 		meterValues = ""
 	}
@@ -94,9 +94,9 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 			if opt.Readonly {
 				meterValuesSampledDataMaxLength = 0
 			}
-			cp.meterValuesSample = strings.Join(lo.Map(strings.Split(*opt.Value, ","), func(s string, _ int) string {
+			cp.meterValuesSample = strings.Join(lo.Without(lo.Map(strings.Split(*opt.Value, ","), func(s string, _ int) string {
 				return strings.Trim(s, "' ")
-			}), ",")
+			}), excluded...), ",")
 
 		case match(KeyMeterValuesSampledDataMaxLength):
 			if val, err := strconv.Atoi(*opt.Value); err == nil {
@@ -124,10 +124,7 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 
 		case match(KeyEvBoxSupportedMeasurands):
 			if meterValues == "" {
-				supported := lo.Map(strings.Split(*opt.Value, ","), func(s string, _ int) string {
-					return strings.TrimSpace(s)
-				})
-				meterValues = strings.Join(lo.Without(supported, excluded...), ",")
+				meterValues = strings.Join(lo.Without(splitMeasurands(*opt.Value), excluded...), ",")
 			}
 		}
 	}
@@ -208,6 +205,12 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 }
 
 // HasMeasurement checks if meterValuesSample contains given measurement
+func splitMeasurands(s string) []string {
+	return lo.Map(strings.Split(s, ","), func(s string, _ int) string {
+		return strings.TrimSpace(s)
+	})
+}
+
 func (cp *CP) HasMeasurement(val types.Measurand) bool {
 	return hasProperty(cp.meterValuesSample, string(val))
 }
