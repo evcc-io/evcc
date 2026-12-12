@@ -1,6 +1,7 @@
 package mqtt
 
 import (
+	"context"
 	"net"
 	"testing"
 	"testing/synctest"
@@ -61,6 +62,16 @@ func TestReconnectBackoff(t *testing.T) {
 		b.connected()
 		require.Equal(t, time.Second, b.next(0))
 	})
+}
+
+// a lost connection stops restoring its subscriptions
+func TestResubscribeStopsOnDisconnect(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	// no client, subscribing would panic
+	m := &Client{log: util.NewLogger("foo")}
+	m.resubscribe(ctx, []string{"foo"})
 }
 
 // a 3.1.1-only broker rejects the MQTT 5 connect with a 3.1.1 CONNACK

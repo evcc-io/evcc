@@ -319,6 +319,7 @@ func (m *Client) cancelConnContext() {
 func (m *Client) ConnectionHandler(_ *autopaho.ConnectionManager, _ *paho.Connack) {
 	m.log.DEBUG.Printf("%s connected", m.broker)
 	m.renewConnContext()
+	ctx := m.connContext()
 
 	m.mux.Lock()
 	topics := make([]string, 0, len(m.listener))
@@ -328,14 +329,22 @@ func (m *Client) ConnectionHandler(_ *autopaho.ConnectionManager, _ *paho.Connac
 	m.mux.Unlock()
 
 	// Resubscribe sequentially to avoid bursting the broker right after reconnect.
-	go func() {
-		for _, topic := range topics {
-			m.log.DEBUG.Printf("%s subscribe %s", m.broker, topic)
-			if err := m.subscribe(topic); err != nil {
-				m.log.ERROR.Printf("subscribe %s: %v", topic, err)
-			}
+	go m.resubscribe(ctx, topics)
+}
+
+// resubscribe restores the subscriptions of the connection ctx belongs to
+func (m *Client) resubscribe(ctx context.Context, topics []string) {
+	for _, topic := range topics {
+		// connection is gone, the next one resubscribes on its own
+		if ctx.Err() != nil {
+			return
 		}
-	}()
+
+		m.log.DEBUG.Printf("%s subscribe %s", m.broker, topic)
+		if err := m.subscribe(topic); err != nil && ctx.Err() == nil {
+			m.log.ERROR.Printf("subscribe %s: %v", topic, err)
+		}
+	}
 }
 
 // Cleanup recursively removes a topic
