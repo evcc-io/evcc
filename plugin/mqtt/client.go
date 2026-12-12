@@ -181,9 +181,60 @@ func withReceiveMaximum(builder func(*paho.Connect, *url.URL) (*paho.Connect, er
 	}
 }
 
+// reconnectBackoff delays reconnecting after a connection that dropped soon after it came up,
+// e.g. when another client with the same id takes over the session. autopaho reconnects
+// such a connection without delay, as it only backs off after failed attempts.
+type reconnectBackoff struct {
+	mu    sync.Mutex
+	up    time.Time
+	delay time.Duration
+}
+
+const (
+	shortLivedConnection = 10 * time.Second
+	maxReconnectDelay    = 10 * time.Minute
+	retryDelay           = 10 * time.Second // autopaho default between failed attempts
+)
+
+func (b *reconnectBackoff) connected() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.up = time.Now()
+}
+
+func (b *reconnectBackoff) next(attempt int) time.Duration {
+	if attempt > 0 {
+		return retryDelay
+	}
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if !b.up.IsZero() && time.Since(b.up) < shortLivedConnection {
+		b.delay = min(max(2*b.delay, time.Second), maxReconnectDelay)
+	} else {
+		b.delay = 0
+	}
+
+	return b.delay
+}
+
 // Connect returns the connection once the broker is reached, failing on the first connect error
 func Connect(ctx context.Context, cfg autopaho.ClientConfig, timeout time.Duration) (*autopaho.ConnectionManager, error) {
 	cfg.ConnectPacketBuilder = withReceiveMaximum(cfg.ConnectPacketBuilder)
+
+	if cfg.ReconnectBackoff == nil {
+		backoff := new(reconnectBackoff)
+		cfg.ReconnectBackoff = backoff.next
+
+		up := cfg.OnConnectionUp
+		cfg.OnConnectionUp = func(cm *autopaho.ConnectionManager, ack *paho.Connack) {
+			backoff.connected()
+			if up != nil {
+				up(cm, ack)
+			}
+		}
+	}
 
 	errC := make(chan error, 1)
 	cfg.OnConnectError = func(err error) {
