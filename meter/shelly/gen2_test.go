@@ -46,41 +46,34 @@ func TestUnmarshalGen2StatusResponse(t *testing.T) {
 		assert.Equal(t, 1264.15, res.TotalActEnergy)
 		assert.Equal(t, 144792.28, res.TotalActRetEnergy)
 	}
+}
 
-	{
-		// ProOutputAddon.GetPeripherals Endpoint
-		var res Gen2ProAddOnGetPeripherals
-		channel := 0
+func TestResolveChannels(t *testing.T) {
+	proEM := `{"em1:0":{},"em1:1":{},"switch:0":{},"switch:100":{}}`
+	pro3EM := `{"em:0":{},"switch:100":{}}`
+	plug := `{"switch:0":{}}`
 
-		// Test with a valid switch ID
-		jsonstr := `{"digital_out":{"switch:100":{}}}`
-		require.NoError(t, json.Unmarshal([]byte(jsonstr), &res))
-		assert.NotEmpty(t, res.DigitalOut)
-		assert.Equal(t, 100, parseAddOnSwitchID(channel, res))
+	for _, tc := range []struct {
+		name           string
+		status         string
+		channel        int
+		relay, metered int
+	}{
+		{"pro em own relay", proEM, 0, 0, 0},
+		{"pro em meter without relay uses add-on", proEM, 1, 100, 1},
+		{"pro em add-on", proEM, 100, 100, 0},
+		{"pro 3em add-on", pro3EM, 0, 100, 0},
+		{"pro 3em add-on channel", pro3EM, 100, 100, 0},
+		{"plug", plug, 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var status map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(tc.status), &status))
 
-		// Test with no AddOn installed
-		res = Gen2ProAddOnGetPeripherals{}
-		jsonstr = `{"code":404,"message":"No handler for ProOutputAddon.GetPeripherals"}`
-		require.NoError(t, json.Unmarshal([]byte(jsonstr), &res))
-		assert.Equal(t, 0, parseAddOnSwitchID(channel, res))
-
-		// Test for empty digital_out map in AddOn response
-		res = Gen2ProAddOnGetPeripherals{}
-		jsonstr = `{"digital_out":{}}`
-		require.NoError(t, json.Unmarshal([]byte(jsonstr), &res))
-		assert.Equal(t, 0, parseAddOnSwitchID(channel, res))
-
-		// Test with multiple AddOns installed (only the first ID will be returned)
-		res = Gen2ProAddOnGetPeripherals{}
-		jsonstr = `{"digital_out":{"switch:100":{},"switch:101":{}}}`
-		require.NoError(t, json.Unmarshal([]byte(jsonstr), &res))
-		assert.Equal(t, 100, parseAddOnSwitchID(channel, res))
-
-		// Test for switch key <> 100
-		res = Gen2ProAddOnGetPeripherals{}
-		jsonstr = `{"digital_out":{"switch:abc":{}}}`
-		require.NoError(t, json.Unmarshal([]byte(jsonstr), &res))
-		assert.Equal(t, 0, parseAddOnSwitchID(channel, res))
+			relay, metered := resolveChannels(tc.channel, status)
+			assert.Equal(t, tc.relay, relay, "relay")
+			assert.Equal(t, tc.metered, metered, "meter")
+		})
 	}
 }
 
