@@ -352,7 +352,6 @@ func (m *Client) resubscribe(ctx context.Context, topics []string) {
 	}
 }
 
-// connectionLost reports if a request failed because the connection is gone
 func connectionLost(err error) bool {
 	return errors.Is(err, paho.ErrConnectionLost) ||
 		errors.Is(err, autopaho.ConnectionDownError) ||

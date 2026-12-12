@@ -1,6 +1,7 @@
 package mqtt
 
 import (
+	"bytes"
 	"context"
 	"net"
 	"testing"
@@ -82,7 +83,13 @@ func TestResubscribeStopsOnConnectionLost(t *testing.T) {
 	require.True(t, connectionLost(m.subscribe("foo")))
 	require.False(t, connectionLost(context.DeadlineExceeded))
 
+	// every attempt is logged
+	var attempts bytes.Buffer
+	m.log.DEBUG.SetOutput(&attempts)
+
 	m.resubscribe(t.Context(), []string{"foo", "bar"})
+	require.Contains(t, attempts.String(), "subscribe foo")
+	require.NotContains(t, attempts.String(), "subscribe bar")
 }
 
 // a 3.1.1-only broker rejects the MQTT 5 connect with a 3.1.1 CONNACK
