@@ -10,7 +10,6 @@ import (
 type ignorePlugin struct {
 	ctx context.Context
 	err string
-	get Config
 	set Config
 }
 
@@ -18,12 +17,10 @@ func init() {
 	registry.AddCtx("ignore", NewIgnoreFromConfig)
 }
 
-// NewIgnoreFromConfig creates a provider that suppresses matching errors.
-// Getters return the zero value for a suppressed error.
+// NewIgnoreFromConfig creates const provider
 func NewIgnoreFromConfig(ctx context.Context, other map[string]any) (Plugin, error) {
 	var cc struct {
 		Error string
-		Get   Config
 		Set   Config
 	}
 
@@ -34,7 +31,6 @@ func NewIgnoreFromConfig(ctx context.Context, other map[string]any) (Plugin, err
 	o := &ignorePlugin{
 		ctx: ctx,
 		err: cc.Error,
-		get: cc.Get,
 		set: cc.Set,
 	}
 
@@ -45,44 +41,11 @@ var _ IntSetter = (*ignorePlugin)(nil)
 
 func ignoreError[T any](fun func(T) error, match string) func(T) error {
 	return func(val T) error {
-		if err := fun(val); err != nil && !strings.Contains(err.Error(), match) {
+		if err := fun(val); err != nil && !strings.HasPrefix(err.Error(), match) {
 			return err
 		}
 		return nil
 	}
-}
-
-func ignoreGetterError[T any](fun func() (T, error), match string) func() (T, error) {
-	return func() (T, error) {
-		res, err := fun()
-		if err != nil && strings.Contains(err.Error(), match) {
-			var zero T
-			return zero, nil
-		}
-		return res, err
-	}
-}
-
-var _ FloatGetter = (*ignorePlugin)(nil)
-
-func (o *ignorePlugin) FloatGetter() (func() (float64, error), error) {
-	get, err := o.get.FloatGetter(o.ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return ignoreGetterError(get, o.err), nil
-}
-
-var _ IntGetter = (*ignorePlugin)(nil)
-
-func (o *ignorePlugin) IntGetter() (func() (int64, error), error) {
-	get, err := o.get.IntGetter(o.ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return ignoreGetterError(get, o.err), nil
 }
 
 func (o *ignorePlugin) IntSetter(param string) (func(int64) error, error) {
