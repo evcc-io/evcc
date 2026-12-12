@@ -33,8 +33,6 @@ params:
     help:
       de: Leer lassen, um sie aus dem Battery Link zu lesen.
       en: Leave empty to read it from the Battery Link.
-  - name: maxdischargepower
-    default: 5000
 render: |
   {{- define "solaredge-nexis-link" -}}
   source: modbus
