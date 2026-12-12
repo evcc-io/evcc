@@ -179,8 +179,9 @@
       "meterNone": "Keen Zieler",
       "meterSelectionHelpDedicatedMeter": "Füügt e bestoende Zieler an dëse Stroumkrees derbäi.",
       "meterSelectionHelpGridMeter": "Benotzt de bestoenden Zieler vun Ärer Installatioun.",
-      "meterSelectionHelpNoMeter": "D'Zomm vun allen Opluedpunkte gëtt benotzt.",
+      "meterSelectionHelpNoMeter": "Ouni Zieler gëtt d'Laascht als d'Zomm vun allen zougewisenen Opluedpunkten, Heizungen an Ënnerkreesser berechent.",
       "meterSelectionLabel": "Zielerauswal",
+      "meterSelectionWarningNoMeter": "De Stroumverbrauch vum Haus ass net abegraff, dofir kënnen d'Grenze iwwerschratt ginn. Et gëtt staark recommandéiert, en Zieler fir de Root-Stroumkrees ze benotzen.",
       "parentCircuit": "Iwwergeuerdnete Stroumkrees",
       "template": "Stroumkrees",
       "titleAdd": "Füügt ee Stroumkreess derbäi",
@@ -257,7 +258,7 @@
       "amount": "Unzahl",
       "asleep": "schléift",
       "broker": "Broker",
-      "bucket": "Bucket",
+      "bucket": "Bucket / Datebank",
       "capacity": "Capacitéit",
       "chargeStatus": "Status",
       "chargeStatusA": "net verbonnen",
@@ -326,7 +327,7 @@
           "returnEnergy": "Gelueden"
         },
         "charge": {
-          "energy": "Gelueden",
+          "energy": "Opgelueden",
           "returnEnergy": "Entlueden"
         },
         "consumer": {
@@ -421,6 +422,7 @@
       "change": "Änneren",
       "clear": "Läschen",
       "close": "Zoumaachen",
+      "configured": "Konfiguréiert",
       "confirmDisable": "Dëst Gerät deaktivéieren? Et gëtt nom nächsten Neistart ignoréiert.",
       "confirmEnable": "Dëst Gerät erëm aktivéieren?",
       "confirmSave": "Et ginn net gespäichert Ännerungen. Elo späicheren?",
@@ -433,6 +435,8 @@
       "disable": "Desaktivéieren",
       "disabled": "desaktivéiert",
       "dismiss": "Ignoréieren",
+      "dismissAll": "Alles ignoréieren",
+      "dismissed": "Ignoréiert",
       "docsLink": "D'Dokumentatioun kucken.",
       "dragHandle": "Verréckelen",
       "dragItem": "Verréckelbar: {title}",
@@ -508,7 +512,7 @@
     "influx": {
       "description": "Schreift Lueddaten an aner Moossen an InfluxDB. Benotzt Grafana oder aner Tools fir d'Donnéeën ze visualiséieren.",
       "descriptionToken": "Kuckt d'InfluxDB Dokumentatioun fir ze léieren wéi een eng erstellt. https://docs.influxdata.com/influxdb/v2/admin/",
-      "labelBucket": "Bucket",
+      "labelBucket": "Bucket / Datebank",
       "labelCheckInsecure": "Onsécher Verbindungen erlaben",
       "labelDatabase": "Datebank",
       "labelInsecure": "Zertifikatiwwerpréiwung",
@@ -519,7 +523,7 @@
       "labelUser": "Numm vum Benotzer",
       "title": "InfluxDB",
       "v1Support": "Brauchs du Ënnerstëtzung fir InfluxDB 1.x?",
-      "v2Support": "Zréck op InfluxDB 2.x"
+      "v2Support": "Zréck op InfluxDB 2+"
     },
     "loadpoint": {
       "addCharger": {
@@ -527,6 +531,7 @@
         "heating": "Heizungsgerät derbäi fügen"
       },
       "addMeter": "Zieler derbäi fügen",
+      "addTempSensor": "Temperatursensor derbäisetzen",
       "advancedConfig": "Erweidert Konfiguratioun",
       "cancel": "Ofbriechen",
       "chargerError": {
@@ -621,6 +626,8 @@
       "save": "Späicheren",
       "solarShareReset": "Schwellen ewechhuelen",
       "solarTitle": "Verhale bei Solariwwerschoss",
+      "tempSensorHelp": "Externen Sensor. Ersetzt d'Temperatur, déi vum Apparat gemellt gëtt.",
+      "tempSensorLabel": "Dediéierten Temperatursensor",
       "temperatureRangeHelp": "Beräich fir d'Temperatur deen ugewise gëtt. Beaflosst net d'Steierung.",
       "temperatureRangeTitle": "Temperaturberäich",
       "thresholdDisableDelayHelp": "Stoppt, wann et net genuch Iwwerschoss verfügbar ass fir {delay}.",
@@ -982,7 +989,8 @@
       "manualLogin": "Oder mellt Iech manuell op {url} an Ärem Browser mat dësen Zougangsdaten un:",
       "noClients": "Nach keng Clienten. Nach ka sech kee verbannen.",
       "password": "Passwuert",
-      "passwordOnce": "Dëst Passwuert gëtt nëmmen eemol ugewisen. Scannt de QR-Code oder kopéiert en elo. E gëtt net nach eng Kéier ugewisen.",
+      "passwordOnce": "Dëst Passwuert gëtt nëmmen eemol ugewisen. Scannt de QR-Code, dréckt oder kopéiert en elo. E gëtt net nach eng Kéier ugewisen.",
+      "print": "Drécken / PDF",
       "privacy": "Mat der Aktivatioun vun dëser Funktioun, akzeptéiers du eis {0}.",
       "privacyLink": "Dateschutzerklärung",
       "qrInstall": "Installéiert d'evcc-App fir {ios} oder {android}.",
@@ -1048,6 +1056,15 @@
       "siteTitle": {
         "description": "Gëtt op dem Haaptbildschierm an am Browser-Tab ugewisen.",
         "label": "Titel"
+      },
+      "timezone": {
+        "description": "All Zäite ginn an dëser Zäitzon op all Apparat ugewisen a geplangt.",
+        "invalid": "Onbekannt Zäitzon.",
+        "label": "Zäitzon",
+        "notice": "Zäitzon net festgeluecht",
+        "system": "Zäitzon vum System ({timezone})",
+        "systemUnknown": "Zäitzon vum System",
+        "warning": "Nach net festgeluecht. Wielt d'Zäitzon vun Ärer Säit aus a späichert."
       },
       "title": "Standuert"
     },
@@ -1210,6 +1227,13 @@
       "description": "Konfiguréier den Datenaustausch fir den evcc ze verbesseren. Deng Privatsphär ass eis wichteg an d'Participatioun ass komplett fakultativ.",
       "title": "Telemetrie"
     },
+    "tempsensor": {
+      "generic": "Generesch Integratiounen",
+      "specific": "Spezifesch Integratiounen",
+      "template": "Hiersteller",
+      "titleAdd": "Temperatursensor derbäisetzen",
+      "titleEdit": "Temperatursensor beaarbechten"
+    },
     "title": {
       "description": "Um Haaptbildschierm an am Browser Tab ugewisen.",
       "label": "Titel",
@@ -1235,7 +1259,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Ladung",
       "charged": "Opgelueden",
+      "discharge": "Entladung",
       "discharged": "Entlueden"
     },
     "consumers": {
@@ -1255,19 +1281,35 @@
     },
     "direction": {
       "battery": {
-        "energy": "gelueden",
-        "returnEnergy": "entlueden"
+        "energy": "Gelueden",
+        "returnEnergy": "Entlueden"
+      },
+      "consumer": {
+        "energy": "Verbraucht"
       },
       "grid": {
-        "energy": "importéiert",
-        "returnEnergy": "agespeist"
+        "energy": "Importéiert",
+        "returnEnergy": "Agespeist"
+      },
+      "heating": {
+        "energy": "Verbraucht"
+      },
+      "loadpoint": {
+        "energy": "Gelueden"
       },
       "meter": {
         "energy": "Energie",
         "returnEnergy": "Energie (ëmgedréint)"
+      },
+      "pv": {
+        "energy": "Produzéiert"
       }
     },
-    "empty": "Fir dësen Zäitraum sinn keng Energiedate verfügbar.",
+    "empty": {
+      "description": "Keng Energiedaten fir dës Period.",
+      "descriptionCurrent": "Nach keng Energiedaten. Wäerter erschéngen soubal déi éischt Miessunge gemaach goufen.",
+      "showCurrent": "Aktuell Period weisen"
+    },
     "flow": {
       "battery": "Batterie",
       "batteryCharge": "Batterieladung",
@@ -1280,6 +1322,7 @@
       "overview": "Iwwersiicht",
       "pv": "Produktioun",
       "title": "Energiefloss",
+      "totalConsumption": "Gesamtverbrauch",
       "usage": "Benotzung",
       "withdrawal": "Ofzéien"
     },
@@ -1306,7 +1349,7 @@
     },
     "production": {
       "above": "{value} driwwer",
-      "accuracy": "Genauegkeet vun der Prognose",
+      "accuracy": "Genauegkeet",
       "below": "{value} drënner",
       "deviation": "Ofwäichung",
       "expectedTomorrow": "muer erwaart",
@@ -1318,6 +1361,7 @@
     },
     "socTemp": {
       "charged": "opgelueden",
+      "power": "Leeschtung",
       "soc": "Opgelueden",
       "temperature": "Temperatur",
       "used": "verbraucht"
@@ -1336,16 +1380,18 @@
       "total": "Total"
     },
     "stat": {
-      "autarky": "Autarkie",
+      "autarky": "Selbstversuergung",
       "co2Saved": "CO₂ gespuert",
-      "co2SavedTooltip": "Am Verglach mam Ofzéie vun der verbrauchter {energy} aus dem Netz.",
+      "co2SavedTooltip": "Am Verglach mat {energy} bei der duerchschnëttlecher CO₂-Intensitéit vum Netz an dëser Period.",
       "configure": "Elo konfiguréieren",
+      "fromGrid": "{value} vum Netz",
       "noCo2": "Keng CO₂-Daten.",
       "noPrice": "Keng Präisdaten.",
       "savings": "Erspuernisser",
-      "savingsTooltip": "Am Verglach mam Akaf vun der verbrauchter {energy} aus dem Stroumnetz.",
+      "savingsTooltip": "Am Verglach mat {energy} zum duerchschnëttleche Stroumnetzpräis vun dëser Period.",
       "versus": "{value} vs. {reference}"
     },
+    "summary": "Zesummefaassung",
     "title": "Energie"
   },
   "footer": {
@@ -1457,6 +1503,7 @@
     "price": {
       "average": "Duerchschnitt",
       "constant": "Präis",
+      "estimate": "Schätzung",
       "lowestHour": "Bëllegst Stonn",
       "range": "Beräich"
     },
@@ -1488,6 +1535,7 @@
     "cancel": "Ofbriechen",
     "download": "Eroflueden",
     "error": "Feeler",
+    "loading": "Luet",
     "none": "keng",
     "note": "Bemierkung:",
     "warning": "Warnung"
@@ -1656,7 +1704,8 @@
       "repeatingPlans": "Widderhuelend Planifikatiounen",
       "selectAll": "All auswielen",
       "strategy": {
-        "label": "Strategie"
+        "label": "Strategie",
+        "optimizerHint": "Den {optimizer} berücksichtegt d'Optimiséierungsastellung nach net a wielt ëmmer déi bëllegst Plazen. Limitéiert d'automatesch Kontroll op \"Heembatterie\", wann Dir et braucht."
       },
       "time": "Zäit",
       "title": "Planifikatioun",
@@ -1682,8 +1731,9 @@
       "forecast": "Viraussoen",
       "forecastTooltip": "Prognose: Rescht Solarproduktioun fir haut",
       "gridImport": "Import vum Netz",
+      "heaters": "Heizung | Heizungen",
       "homePower": "Verbrauch",
-      "loadpoints": "Wallbox | Wallbox | {count} Wallboxen",
+      "loadpoints": "Wallbox | Wallboxen",
       "loadpointsLimit": "{limit} Limitt",
       "noEnergy": "Keng Moossdaten",
       "pv": "Solaranlag",
@@ -1695,6 +1745,8 @@
     "heatingStatus": {
       "charging": "Wiermen…",
       "connected": "Standby.",
+      "feedinPriorityPausing": "D'Heizung gouf ënnerbrach fir d'Aspeisung ze maximéieren.",
+      "feedinPriorityReducing": "D'Heizung op e Minimum reduzéiert fir d'Aspeisung ze maximéieren.",
       "minTemp": "Mindestheizung op {temp}.",
       "suggestionStartTooltip": "Den Optimiséierer recommandéiert elo ze heizen.",
       "suggestionStopTooltip": "Den Optimiséierer recommandéiert d'Heizung ze pausen.",
@@ -1710,18 +1762,22 @@
       "avgPrice": "⌀ Präis",
       "charged": "Opgelueden",
       "co2": "⌀ CO₂",
+      "consumed": "Verbraucht",
       "duration": "Dauer",
       "emission": "Emissiounen",
       "fallbackName": "Luedstatioun",
       "finished": "Fäerdeg um",
       "last24hEnergy": "Lescht 24h",
+      "last24hShort": "24h",
       "last7dEnergy": "Lescht 7 Deeg",
+      "last7dShort": "7d",
       "phasesMismatch": "Méi Phasen aktiv wéi konfiguréiert. Iwwerpréift d'Phasekonfiguratioun.",
       "power": "Leeschtung",
       "price": "Käschten",
       "remaining": "Reschtzäit",
       "remoteDisabledHard": "{source}: Deaktivéiert",
       "remoteDisabledSoft": "{source}: Adaptatiivt PV-Lueden deaktivéiert",
+      "session": "Sessioun",
       "solar": "Sonn",
       "todayEnergy": "Haut"
     },
@@ -1859,7 +1915,7 @@
       "temp": "Temperatur.",
       "tempLimit": "Temp. Limitt",
       "unknown": "Gaascht Gefier",
-      "vehicleSoc": "Gelueden"
+      "vehicleSoc": "Opgelueden"
     },
     "vehicleSettings": {
       "connectedTo": "verbonne mat {0}",
@@ -1895,6 +1951,7 @@
       "disconnected": "Deconnectéiert.",
       "feedinPriorityNextStart": "Héich Aspeistariffer fänken an {duration} un.",
       "feedinPriorityPausing": "Solarluede ënnerbrach, fir d'Aspeisen ze maximiséieren.",
+      "feedinPriorityReducing": "D'Ladeung op e Minimum reduzéiert fir d'Aspeisung ze maximéieren.",
       "finished": "Ofgeschloss.",
       "minCharge": "Minimum oplueden bis {soc}.",
       "optimizerControlledTooltip": "Automatesch Kontroll. Den Optimiséierer start d'Oplueden a stoppt en.",
@@ -1942,7 +1999,8 @@
       "dismiss": "Ausblennen",
       "legacyTariffs": "Aal Tarifconfiguratioun gëtt benotzt.",
       "progress": "{done} vun {total} fäerdeg",
-      "title": "Stell däi Setup fäerdeg an"
+      "suggestions": "1 Virschlag | {count} Virschléi",
+      "title": "Stell deng Konfiguratioun fäerdeg an"
     },
     "control": {
       "description": "Fänk mat dengem éischten un. Aner kënnen duerno op der Konfiguratiounssäit derbäi gefüügt ginn.",
@@ -2196,8 +2254,13 @@
     "activeHoursLabel": "Aktiv-Zäit",
     "batteryDescription": "Entluet d'Batterie an d'Netz, wann den Aspeisetariff héich ass.",
     "description": "Ënnerbrécht d'Luede bei héije Präisser, fir der profitabler Netzaspeisung Prioritéit ze ginn.",
+    "descriptionAlwaysCharge": "Reduzéiert d'Luede bei héije Präisser op e Minimum, fir eng rentabel Aspeisung virzezéien. D'Luede gëtt net ënnerbrach, wann \"Ëmmer lueden\" ageschalt ass.",
+    "descriptionAlwaysChargeHeating": "Reduzéiert d'Heizung op e Minimum bei héije Präisser, fir eng rentabel Aspeisung virzezéien. D'Heizung pauséiert net, wann \"Ëmmer heizen\" ageschalt ass.",
+    "descriptionHeating": "Pauséiert d'Heizung bei héije Präisser fir eng rentabel Aspeisung virzezéien.",
+    "pausedHoursLabel": "Pauséiert",
     "priceLabel": "Aspeisetarif",
     "priceLimit": "Aspeisegrenz",
+    "reducedHoursLabel": "Reduzéiert",
     "resetWarning": "Et ass keen dynameschen Zoulaftarif ass konfiguréiert. Allerdéngs ass eng Limit vun {limit} festgeluecht. Konfiguratioun botzen?",
     "title": "Aspeisung prioriséieren"
   },

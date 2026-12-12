@@ -1,5 +1,5 @@
 {
-    "autarky": "autarcie",
+    "autarky": "autosuffisance",
     "authorization": "autorisation",
     "batteryBoost": "boost batterie",
     "batteryCharge": "charge de la batterie",
@@ -76,5 +76,8 @@
     "vehicle": "véhicule",
     "vehicleLimit": "limite du véhicule",
     "vehicleRange": "autonomie",
-    "withdrawal": "retrait"
+    "withdrawal": "retrait",
+    "consumed": "consommée",
+    "totalConsumption": "consommation totale",
+    "dimPower": "puissance en mode atténué"
 }

@@ -179,8 +179,9 @@
       "meterNone": "Brez števca",
       "meterSelectionHelpDedicatedMeter": "Spodaj dodajte obstoječi števec temu krogu.",
       "meterSelectionHelpGridMeter": "Uporablja obstoječi omrežni števec vaše namestitve.",
-      "meterSelectionHelpNoMeter": "Uporabi se vsota vseh polnilnih mest.",
+      "meterSelectionHelpNoMeter": "Brez števca se obremenitev izračuna kot vsota vseh dodeljenih polnilnih točk, grelnikov in podtokokrogov.",
       "meterSelectionLabel": "Izbira števca",
+      "meterSelectionWarningNoMeter": "Poraba hiše ni vključena, zato se omejitve lahko presežejo. Za glavni krog je zelo priporočljiva uporaba števca.",
       "parentCircuit": "Nadrejeni krog",
       "template": "Krog",
       "titleAdd": "Dodaj krog",
@@ -415,6 +416,7 @@
       "change": "Spremeni",
       "clear": "Jasno",
       "close": "Zapri",
+      "configured": "Konfigurirano",
       "confirmDisable": "Onemogočim to napravo? Po naslednjem ponovnem zagonu bo prezrta.",
       "confirmEnable": "Ponovno omogočim to napravo?",
       "confirmSave": "Obstajajo neshranjene spremembe. Želite shraniti zdaj?",
@@ -427,6 +429,8 @@
       "disable": "Onemogoči",
       "disabled": "onemogočeno",
       "dismiss": "Opusti",
+      "dismissAll": "Opusti vse",
+      "dismissed": "Opuščeno",
       "docsLink": "Oglejte si dokumentacijo.",
       "dragHandle": "Ročaj za vlečenje",
       "dragItem": "Možnost vlečenja: {title}",
@@ -1230,7 +1234,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Polnjenje",
       "charged": "Napolnjeno",
+      "discharge": "Praznjenje",
       "discharged": "Izpraznjeno"
     },
     "consumers": {
@@ -1252,8 +1258,8 @@
         "energy": "Porabljeno"
       },
       "grid": {
-        "energy": "Odjem",
-        "returnEnergy": "Oddaja"
+        "energy": "Prejeto",
+        "returnEnergy": "Oddano"
       },
       "heating": {
         "energy": "Porabljeno"
@@ -1264,6 +1270,9 @@
       "meter": {
         "energy": "Energija",
         "returnEnergy": "Energija (povratna)"
+      },
+      "pv": {
+        "energy": "Proizvedeno"
       }
     },
     "empty": {
@@ -1283,6 +1292,7 @@
       "overview": "Pregled",
       "pv": "Proizvodnja",
       "title": "Pretok energije",
+      "totalConsumption": "Skupna poraba",
       "usage": "Uporaba",
       "withdrawal": "Odvzem"
     },
@@ -1664,7 +1674,7 @@
       "selectAll": "Izberi vse",
       "strategy": {
         "label": "Strategija",
-        "optimizerHint": "Zaenkrat {optimizer} ne upošteva nastavitev strategije in vedno izbere najcenejše časovne bloke. Če jih potrebujete, omejite samodejno krmiljenje na možnost »Domača baterija«."
+        "optimizerHint": "{Optimizer} še ne upošteva nastavitve optimizacije in vedno izbere najcenejše termine. Če je potrebno, omejite samodejno upravljanje na »domačo baterijo«."
       },
       "time": "Čas",
       "title": "Načrt",
@@ -1954,7 +1964,8 @@
       "dismiss": "Zavrni",
       "legacyTariffs": "Uporablja se stara konfiguracija tarif.",
       "progress": "{done} od {total} opravljeno",
-      "title": "Dokončajte nastavitev"
+      "suggestions": "1 predlog | {count} predlogov",
+      "title": "Tvoja nastavitev"
     },
     "control": {
       "description": "Začnite s prvo napravo. Več jih lahko dodate pozneje na strani s konfiguracijo.",

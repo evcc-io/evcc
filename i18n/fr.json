@@ -179,8 +179,9 @@
       "meterNone": "Pas de compteur",
       "meterSelectionHelpDedicatedMeter": "Ajoutez un compteur existant au circuit ci-dessous.",
       "meterSelectionHelpGridMeter": "Utilise le compteur de réseau déjà en place dans votre installation.",
-      "meterSelectionHelpNoMeter": "C'est la somme de tous les points de recharge qui est prise en compte.",
+      "meterSelectionHelpNoMeter": "Sans compteur, la charge est calculée comme la somme de tous les points de charge, chauffages et sous-circuits qui leur sont attribués.",
       "meterSelectionLabel": "Choix du compteur",
+      "meterSelectionWarningNoMeter": "La consommation de la maison n’est pas incluse, les limites peuvent donc être dépassées. L’utilisation d’un compteur est vivement recommandée pour le circuit racine.",
       "parentCircuit": "Circuit principal",
       "template": "Circuit",
       "titleAdd": "Ajouter un circuit",
@@ -421,6 +422,7 @@
       "change": "Changer",
       "clear": "Effacer",
       "close": "Fermer",
+      "configured": "Configuré",
       "confirmDisable": "Désactiver cet équipement ? Il sera ignoré dès le prochain redémarrage.",
       "confirmEnable": "Réactiver cet appareil ?",
       "confirmSave": "Il y a des modifications. Enregistrer maintenant ?",
@@ -433,6 +435,8 @@
       "disable": "Désactiver",
       "disabled": "désactivé",
       "dismiss": "Ignorer",
+      "dismissAll": "Tout rejeter",
+      "dismissed": "Rejeté",
       "docsLink": "Se référer à la documentation.",
       "dragHandle": "Poignée de déplacement",
       "dragItem": "Déplaçable : {title}",
@@ -527,6 +531,7 @@
         "heating": "Ajouter un dispositif de chauffage"
       },
       "addMeter": "Ajouter un compteur",
+      "addTempSensor": "Ajouter un capteur de température",
       "advancedConfig": "Configuration avancée",
       "cancel": "Annuler",
       "chargerError": {
@@ -621,6 +626,8 @@
       "save": "Enregistrer",
       "solarShareReset": "Supprimer les seuils",
       "solarTitle": "Comportement du surplus solaire",
+      "tempSensorHelp": "Capteur externe. Remplace la température indiquée par l'appareil.",
+      "tempSensorLabel": "Capteur de température dédié",
       "temperatureRangeHelp": "Plage d'affichage de la barre de température. N'a aucune incidence sur le contrôle.",
       "temperatureRangeTitle": "Plage de températures",
       "thresholdDisableDelayHelp": "Arrête quand il n'y a pas assez de surplus pendant {delay}.",
@@ -1050,6 +1057,15 @@
         "description": "Affiché sur l'écran principal et dans l'onglet du navigateur.",
         "label": "Titre"
       },
+      "timezone": {
+        "description": "Tous les horaires sont affichés et programmés dans ce fuseau horaire, sur tous les appareils.",
+        "invalid": "Fuseau horaire inconnu.",
+        "label": "Fuseau horaire",
+        "notice": "Fuseau horaire non défini",
+        "system": "Fuseau horaire du système ({timezone})",
+        "systemUnknown": "Fuseau horaire du système",
+        "warning": "Pas encore configuré. Sélectionnez le fuseau horaire de votre site et enregistrez."
+      },
       "title": "Localisation"
     },
     "sponsor": {
@@ -1211,6 +1227,13 @@
       "description": "Configurer le partage de données pour aider à améliorer evcc. Votre vie privée est importante pour nous et la participation est totalement optionnelle.",
       "title": "Télémétrie"
     },
+    "tempsensor": {
+      "generic": "Intégrations génériques",
+      "specific": "Intégrations spécifiques",
+      "template": "Fabricant",
+      "titleAdd": "Ajouter un capteur de température",
+      "titleEdit": "Modifier le capteur de température"
+    },
     "title": {
       "description": "Affiché sur l’écran principal et l’onglet du navigateur.",
       "label": "Titre",
@@ -1236,7 +1259,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Charge",
       "charged": "Chargé",
+      "discharge": "Décharge",
       "discharged": "Déchargé"
     },
     "consumers": {
@@ -1256,16 +1281,28 @@
     },
     "direction": {
       "battery": {
-        "energy": "chargée",
-        "returnEnergy": "déchargée"
+        "energy": "Chargée",
+        "returnEnergy": "Déchargée"
+      },
+      "consumer": {
+        "energy": "Consommé"
       },
       "grid": {
-        "energy": "importée",
-        "returnEnergy": "exportée"
+        "energy": "Importée",
+        "returnEnergy": "Exportée"
+      },
+      "heating": {
+        "energy": "Consommée"
+      },
+      "loadpoint": {
+        "energy": "Chargée"
       },
       "meter": {
         "energy": "Énergie",
         "returnEnergy": "Énergie (inversée)"
+      },
+      "pv": {
+        "energy": "Produite"
       }
     },
     "empty": {
@@ -1285,6 +1322,7 @@
       "overview": "Aperçu",
       "pv": "Production",
       "title": "Flux d'énergie",
+      "totalConsumption": "Consommation totale",
       "usage": "Usage",
       "withdrawal": "Retrait"
     },
@@ -1323,8 +1361,9 @@
     },
     "socTemp": {
       "charged": "chargé",
-      "soc": "charge",
-      "temperature": "température",
+      "power": "Puissance",
+      "soc": "Charge",
+      "temperature": "Température",
       "used": "utilisé"
     },
     "sources": {
@@ -1341,15 +1380,15 @@
       "total": "Total"
     },
     "stat": {
-      "autarky": "Autarcie",
+      "autarky": "Autosuffisance",
       "co2Saved": "CO₂ économisé",
-      "co2SavedTooltip": "Comparé au prélèvement de l'{energy} consommée sur le réseau.",
+      "co2SavedTooltip": "Comparé à {energy} à l'intensité moyenne de CO₂ du réseau pour cette période.",
       "configure": "Configurer maintenant",
       "fromGrid": "{value} du réseau",
       "noCo2": "Aucune donnée sur le CO₂.",
       "noPrice": "Aucune donnée de prix.",
       "savings": "Économies",
-      "savingsTooltip": "Par rapport à l'achat de l'{energy} consommée auprès du réseau.",
+      "savingsTooltip": "Comparé à {energy} au prix moyen du réseau pour cette période.",
       "versus": "{value} par rapport {reference}"
     },
     "summary": "Résumé",
@@ -1464,6 +1503,7 @@
     "price": {
       "average": "Moyenne",
       "constant": "Prix",
+      "estimate": "estimation",
       "lowestHour": "Heure la moins chère",
       "range": "Amplitude"
     },
@@ -1664,7 +1704,8 @@
       "repeatingPlans": "Plans récurrents",
       "selectAll": "Sélect. tous",
       "strategy": {
-        "label": "Stratégie"
+        "label": "Stratégie",
+        "optimizerHint": "L'{optimizer} ne tient pas encore compte du paramètre d'optimisation et choisit systématiquement les emplacements les moins chers. Limitez le contrôle automatique à « Batterie principale » si nécessaire."
       },
       "time": "Heure",
       "title": "Planification",
@@ -1704,6 +1745,8 @@
     "heatingStatus": {
       "charging": "Chauffage…",
       "connected": "En attente.",
+      "feedinPriorityPausing": "Le chauffage a été interrompu afin d'optimiser l'injection d'électricité.",
+      "feedinPriorityReducing": "Chauffage réduit au minimum pour maximiser l'injection d'électricité.",
       "minTemp": "Chauffage minimal jusqu'à {temp}.",
       "suggestionStartTooltip": "L'optimiseur recommande d'allumer le chauffage dès maintenant.",
       "suggestionStopTooltip": "L'Optimiseur recommande d'interrompre le chauffage.",
@@ -1908,6 +1951,7 @@
       "disconnected": "Déconnecté.",
       "feedinPriorityNextStart": "Les taux élevés d'injection commencent dans {duration}.",
       "feedinPriorityPausing": "Chargement solaire interrompu pour maximiser l'injection.",
+      "feedinPriorityReducing": "La charge a été réduite au minimum afin de maximiser l'injection d'électricité.",
       "finished": "Terminée.",
       "minCharge": "Charge minimale jusqu'à {soc}.",
       "optimizerControlledTooltip": "Pilotage automatique. L’optimiseur démarre et arrête la recharge.",
@@ -1955,7 +1999,8 @@
       "dismiss": "Ignorer",
       "legacyTariffs": "L’ancienne configuration tarifaire est utilisée.",
       "progress": "{done} sur {total} effectué",
-      "title": "Terminer votre configuration"
+      "suggestions": "1 suggestion | {count} suggestions",
+      "title": "Votre configuration"
     },
     "control": {
       "description": "Commencez par le premier. Vous pourrez en rajouter d’autres plus tard sur l’écran de configuration.",
@@ -2209,8 +2254,13 @@
     "activeHoursLabel": "Temps actif",
     "batteryDescription": "Décharge la batterie domestique vers le réseau tandis que le taux d'alimentation est élevé.",
     "description": "La charge est interrompue lorsque les prix sont élevés afin de donner la priorité à l'injection rentable dans le réseau.",
+    "descriptionAlwaysCharge": "La charge est réduite au minimum pendant les périodes de prix élevés afin de privilégier l'injection d'électricité rentable sur le réseau. La charge ne s'interrompt pas lorsque l'option « Charge permanente » est activée.",
+    "descriptionAlwaysChargeHeating": "Le chauffage est réduit au minimum en période de prix élevés afin de privilégier la réinjection d'électricité sur le réseau, une opération rentable. Le chauffage ne s'interrompt pas lorsque l'option « Chauffage permanent » est activée.",
+    "descriptionHeating": "Le chauffage est interrompu en période de prix élevés afin de privilégier la injection d'électricité rentable sur le réseau.",
+    "pausedHoursLabel": "En pause",
     "priceLabel": "Prix d'injection",
     "priceLimit": "Limite d'injection",
+    "reducedHoursLabel": "Réduit",
     "resetWarning": "Aucun tarif dynamique d'injection n'est configuré. Cependant, il y a toujours une limite de {limit}. Nettoyez votre configuration ?",
     "title": "Priorité à l'injection"
   },
