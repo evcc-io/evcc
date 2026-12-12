@@ -112,7 +112,7 @@ render: |
     {{- end }}
     longitude:
       source: http
-      uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.cabin.infotainment.navigation.currentLocation.latitude.value/plain?extraPlain=true
+      uri: {{ .uri }}/rest-api/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.cabin.infotainment.navigation.currentLocation.longitude.value/plain?extraPlain=true
       cache: {{ .cache }}
       {{- if .user }}
     auth:
