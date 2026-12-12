@@ -14,8 +14,6 @@ func Decorate(req *http.Request) error {
 	req.Header.Set("tenant-id", TENANT_ID)
 	req.Header.Set("user-type", USER_TYPE)
 	req.Header.Set("app-content-encrypted", CONTENT_ENCRYPTED)
-	req.Header.Set("Authorization", PARAM_AUTHENTICATION)
-
 	return nil
 }
 
@@ -76,11 +74,16 @@ func CreateRequest(baseUrl, path, httpMethod, request, contentType, token, event
 	}
 
 	Decorate(req)
+	req.Header.Set("Content-Type", contentType+";charset=utf-8")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("APP-LANGUAGE-TYPE", "en")
 	req.Header.Set("app-send-date", strconv.FormatInt(sendDate, 10))
 	req.Header.Set("original-content-type", contentType)
 
 	if len(token) != 0 {
 		req.Header.Set("blade-auth", token)
+	} else {
+		req.Header.Set("Authorization", PARAM_AUTHENTICATION)
 	}
 	if len(eventId) != 0 {
 		req.Header.Set("event-id", eventId)
@@ -113,7 +116,7 @@ func decryptResponse(timeStamp, contentType, cipherText string) string {
 }
 
 func DecodeResponse(resp *http.Response) ([]byte, error) {
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return nil, errors.New(resp.Status)
 	}
 

@@ -139,6 +139,14 @@ type Vehicle interface {
 Configurable: always / while charging / while connected. Interval-based caching
 to avoid excessive cloud API calls. OAuth2 token handling built into each provider.
 
+MG/SAIC wake-up runs a bounded status refresh, charging-data fetch and start-charge
+sequence in the background. Deferred requests retain their event ID, including
+after session renewal. HTTP 200 and outer code 0 are not vehicle acknowledgements:
+start requires `chrgCtrlResp=1` and `rvcReqSts=2`. Further attempts use the existing
+loadpoint wake-up timer, not a separate MG start retry loop.
+Rejected starts are logged at DEBUG; exhausted retries use the existing
+vehicle-asleep notification. Other wake-up errors remain at ERROR.
+
 ## Auto-Detection (`cmd/detect/`)
 
 Task-based parallel IP scanning:

@@ -1,7 +1,9 @@
 package saic
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
@@ -37,6 +39,7 @@ type API struct {
 	mu     sync.Mutex
 	state  reqState
 	result requests.ChargeStatus // pending background response
+	wakeup sync.Mutex
 }
 
 // NewAPI creates a new vehicle
@@ -138,8 +141,12 @@ func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T]) (s
 
 	event_id := resp.Header.Get("event-id")
 
-	if result == nil {
-		return event_id, request.ResponseError(resp)
+	discardResult := result == nil
+	if discardResult {
+		if err := request.ResponseError(resp); err != nil {
+			return event_id, err
+		}
+		result = new(requests.Answer[T])
 	}
 
 	body, err2 := requests.DecodeResponse(resp)
@@ -147,9 +154,17 @@ func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T]) (s
 		return event_id, fmt.Errorf("decrypt: %w", err2)
 	}
 
-	v.log.TRACE.Printf("recv: %s", body)
+	if discardResult && len(body) == 0 {
+		return event_id, nil
+	}
 
-	if err2 := json.Unmarshal(body, result); err2 == nil && result.Code != 0 {
+	if !discardResult {
+		v.log.TRACE.Printf("recv: %s", body)
+	}
+
+	if err2 := json.Unmarshal(body, result); err2 != nil {
+		return event_id, fmt.Errorf("decode response: %w", err2)
+	} else if result.Code != 0 {
 		switch result.Code {
 		case 4:
 			err = api.ErrMustRetry
@@ -176,26 +191,118 @@ func (v *API) Vehicles() ([]Vehicle, error) {
 */
 
 func (v *API) Wakeup(vin string) error {
-	token, err := v.identity.Token()
+	if !v.wakeup.TryLock() {
+		return api.ErrMustRetry
+	}
+
+	go func() {
+		defer v.wakeup.Unlock()
+
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+
+		if err := v.wakeUp(ctx, vin); err != nil {
+			log := v.log.ERROR
+			if errors.Is(err, api.ErrMustRetry) {
+				log = v.log.DEBUG
+			}
+			log.Printf("wake-up: %v", err)
+		}
+	}()
+
+	return nil
+}
+
+func (v *API) wakeUp(ctx context.Context, vin string) error {
+	hash := requests.Sha256(vin)
+	var status json.RawMessage
+	if err := v.completeRequest(ctx, http.MethodGet,
+		"vehicle/status?vin="+hash+"&vehStatusReqType=2", "", &status); err != nil {
+		return fmt.Errorf("refresh: %w", err)
+	}
+
+	var chargeStatus requests.ChargeStatus
+	if err := v.completeRequest(ctx, http.MethodGet,
+		"vehicle/charging/mgmtData?vin="+hash, "", &chargeStatus); err != nil {
+		return fmt.Errorf("charging data: %w", err)
+	}
+
+	// A fresh CAN response does not imply the charging controller is ready.
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(15 * time.Second):
+	}
+
+	body, err := json.Marshal(struct {
+		VIN                 string `json:"vin"`
+		ChrgCtrlReq         int    `json:"chrgCtrlReq"`
+		TboxEleccLckCtrlReq int    `json:"tboxEleccLckCtrlReq"`
+		TboxV2XReq          int    `json:"tboxV2XReq"`
+	}{VIN: hash, ChrgCtrlReq: 1})
 	if err != nil {
 		return err
 	}
 
-	path := "vehicle/status?vin=" + requests.Sha256(vin)
-	req, err := requests.CreateRequest(
-		v.identity.baseUrl,
-		path,
-		http.MethodGet,
-		"",
-		request.JSONContent,
-		token.AccessToken,
-		"")
-	if err != nil {
+	var res requests.ChargingControl
+	if err := v.completeRequest(ctx, http.MethodPost,
+		"vehicle/charging/control", string(body), &res); err != nil {
+		return fmt.Errorf("start charging: %w", err)
+	}
+	if res.ChrgCtrlResp != 1 || res.RvcReqSts != 2 {
+		err := fmt.Errorf("start charging: chrgCtrlResp=%d, rvcReqSts=%d", res.ChrgCtrlResp, res.RvcReqSts)
+		if res.RvcReqSts == 3 {
+			return fmt.Errorf("%w: %w", err, api.ErrMustRetry)
+		}
 		return err
 	}
 
-	_, err = v.doRequest[any](req, nil)
-	return err
+	v.log.DEBUG.Printf("wake-up: start charging acknowledged (chrgCtrlDspCmd=%d, chrgCtrlResp=%d, rvcReqSts=%d)",
+		res.ChrgCtrlDspCmd, res.ChrgCtrlResp, res.RvcReqSts)
+	return nil
+}
+
+func (v *API) completeRequest(ctx context.Context, method, path, body string, result any) error {
+	eventID := "0"
+	for range 20 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		token, err := v.identity.Token()
+		if err != nil {
+			return err
+		}
+
+		req, err := requests.CreateRequest(v.identity.baseUrl, path, method, body,
+			request.JSONContent, token.AccessToken, eventID)
+		if err != nil {
+			return err
+		}
+
+		var res requests.Answer[json.RawMessage]
+		next, err := v.doRequest(req.WithContext(ctx), &res)
+		if eventID == "0" && next != "" && next != "0" {
+			eventID = next
+		}
+		if err != nil && !errors.Is(err, api.ErrMustRetry) {
+			return err
+		}
+		if err == nil && len(res.Data) != 0 && string(res.Data) != "null" {
+			return json.Unmarshal(res.Data, result)
+		}
+		// Once accepted, polling and session renewal must retain the original event.
+		if eventID == "0" && (err == nil || res.Code == 4) {
+			return errors.New("missing event id")
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+
+	return errors.New("response timed out")
 }
 
 // Status implements the /user/vehicles/<vin>/status api
