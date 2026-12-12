@@ -29,6 +29,7 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
+	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/grid"
 	"github.com/evcc-io/evcc/util/modbus"
@@ -51,6 +52,8 @@ type FoxESSEVC struct {
 	current    float64       // tracks phase current, 0 if unset
 	enabled    bool          // tracks enabled state
 	phases     int           // tracks phase count; the charger does not report it
+	lp         loadpoint.API // set after construction, so guarded by mu
+	active     int           // active vehicle phases the setpoint was calculated for, 0 if unknown
 	setpoint   uint16        // last known value of foxRegMaxPower
 	status     uint16        // last known value of foxRegStatus
 	switchable bool          // charger switches 1p/3p on its own, derived from the power setpoint
@@ -542,7 +545,7 @@ func (wb *FoxESSEVC) calcSetpoint(enabled bool, current float64, phases int) uin
 	}
 
 	lo, hi := wb.powerLimits(phases)
-	power := grid.CurrentToPower(min(max(current, wb.minCurrent), wb.maxCurrent), phases)
+	power := grid.CurrentToPower(min(max(current, wb.minCurrent), wb.maxCurrent), wb.powerPhases(phases))
 
 	return min(max(uint16(math.Round(power/100)), lo), hi)
 }
@@ -561,7 +564,32 @@ func (wb *FoxESSEVC) decodeSetpoint(setpoint uint16) (float64, int) {
 		}
 	}
 
-	return min(grid.PowerToCurrent(float64(setpoint)*100, phases), wb.maxCurrent), phases
+	return min(grid.PowerToCurrent(float64(setpoint)*100, wb.powerPhases(phases)), wb.maxCurrent), phases
+}
+
+// powerPhases returns the phase count the power setpoint is calculated for. The charger controls power,
+// not current, so a vehicle charging on fewer phases than the charger supplies would otherwise
+// draw up to its own maximum current. Callers must hold mu.
+func (wb *FoxESSEVC) powerPhases(phases int) int {
+	if !wb.switchable && wb.active > 0 && wb.active < phases {
+		return wb.active
+	}
+
+	return phases
+}
+
+// vehiclePhases returns the loadpoint's active phases, 0 if unknown or not needed. Must not be called
+// with mu held, since the loadpoint calls into the charger while holding its own lock.
+func (wb *FoxESSEVC) vehiclePhases() int {
+	wb.mu.Lock()
+	lp := wb.lp
+	wb.mu.Unlock()
+
+	if wb.switchable || lp == nil {
+		return 0
+	}
+
+	return lp.ActivePhases()
 }
 
 // applySetpoint writes the combined enable state and charging limit. Callers must hold mu.
@@ -585,7 +613,10 @@ func (wb *FoxESSEVC) heartbeat(ctx context.Context, interval time.Duration) {
 			return
 		}
 
+		active := wb.vehiclePhases()
+
 		wb.mu.Lock()
+		wb.active = active
 		err := wb.applySetpoint(wb.calcSetpoint(wb.enabled, wb.current, wb.phases))
 		wb.mu.Unlock()
 
@@ -633,9 +664,6 @@ func (wb *FoxESSEVC) StatusReason() (api.Reason, error) {
 	case foxStatusConnect:
 		return api.ReasonWaitingForAuthorization, nil
 
-	case foxStatusFinish:
-		return api.ReasonDisconnectRequired, nil
-
 	default:
 		return api.ReasonUnknown, nil
 	}
@@ -660,8 +688,12 @@ func (wb *FoxESSEVC) Enabled() (bool, error) {
 
 // Enable implements the api.Charger interface
 func (wb *FoxESSEVC) Enable(enable bool) error {
+	active := wb.vehiclePhases()
+
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
+
+	wb.active = active
 
 	if err := wb.applySetpoint(wb.calcSetpoint(enable, wb.current, wb.phases)); err != nil {
 		return err
@@ -685,8 +717,12 @@ func (wb *FoxESSEVC) MaxCurrentMillis(current float64) error {
 		return fmt.Errorf("invalid current: %.1fA", current)
 	}
 
+	active := wb.vehiclePhases()
+
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
+
+	wb.active = active
 
 	if err := wb.applySetpoint(wb.calcSetpoint(wb.enabled, current, wb.phases)); err != nil {
 		return err
@@ -708,6 +744,11 @@ func (wb *FoxESSEVC) GetMinMaxCurrent() (float64, float64, error) {
 
 	minCurrent, _ := wb.decodeSetpoint(lo)
 	maxCurrent, _ := wb.decodeSetpoint(hi)
+
+	// the setpoint resolution of 0.1kW would report the device maximum slightly below its max current
+	if hi == wb.maxPower {
+		maxCurrent = wb.maxCurrent
+	}
 
 	return max(wb.minCurrent, minCurrent), maxCurrent, nil
 }
@@ -819,6 +860,16 @@ func (wb *FoxESSEVC) getPhases() (int, error) {
 	_, phases := wb.decodeSetpoint(wb.setpoint)
 
 	return phases, nil
+}
+
+var _ loadpoint.Controller = (*FoxESSEVC)(nil)
+
+// LoadpointControl implements loadpoint.Controller
+func (wb *FoxESSEVC) LoadpointControl(lp loadpoint.API) {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
+	wb.lp = lp
 }
 
 var _ api.Diagnosis = (*FoxESSEVC)(nil)
