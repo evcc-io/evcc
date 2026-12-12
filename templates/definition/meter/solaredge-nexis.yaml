@@ -25,7 +25,7 @@ params:
     port: 1502
   - name: batterylinks
     type: choice
-    choice: ["1", "2", "3"]
+    choice: ["1", "2"]
     default: "1"
     usages: ["pv", "battery"]
     description:
@@ -37,77 +37,21 @@ params:
   - preset: battery-params
   - name: capacity
     help:
-      de: Gesamtkapazität des Speichers. Bei mehreren Battery Links wird sie automatisch ermittelt, wenn das Feld leer bleibt.
-      en: Total battery capacity. With multiple Battery Links, leave this field empty to read it automatically.
+      de: Gesamtkapazität des Speichers. Leer lassen, um sie aus den Battery Links zu lesen.
+      en: Total battery capacity. Leave empty to read it from the Battery Links.
   - name: maxdischargepower
     default: 5000
 render: |
-  {{- define "solaredge-battery-register" -}}
+  {{- define "solaredge-nexis-link" -}}
   source: modbus
   {{- include "modbus" .config }}
   register:
     address: {{ add .base .offset }}
     type: holding
     encoding: {{ .encoding }}
-  {{- if .block }}
-  block:
-    register: {{ add .base (index .block 0) }}
-    count: {{ index .block 1 }}
-  {{- end }}
-  {{- end }}
-  {{- define "solaredge-battery-value" -}}
-  {{- if .strict }}
-  {{- /* Read raw bits because the Modbus float decoders substitute zero for non-finite values. */}}
-  source: go
-  in:
-    - name: raw
-      type: float
-      config:
-        {{- $encoding := ternary "uint64s" "uint32s" (eq .encoding "uint64snan") }}
-        {{- include "solaredge-battery-register" (merge (dict "encoding" $encoding) .) | nindent 6 }}
-  script: |
-    {{- if eq .encoding "uint64snan" }}
-    if raw >= float64(math.MaxUint64) {
-      panic("Battery Link {{ .link }}: energy counter unavailable")
-    }
-    raw * {{ .scale }}
-    {{- else }}
-    value := float64(math.Float32frombits(uint32(raw)))
-    if raw == 0xFF7FFFFF || math.IsNaN(value) || math.IsInf(value, 0){{ if .positive }} || value <= 0{{ end }} {
-      panic("Battery Link {{ .link }}: invalid value at {{ printf "0x%04X" (add .base .offset) }}")
-    }
-    {{- if .validateSoE }}
-    if value < 0 || value > 100 {
-      panic("Battery Link {{ .link }}: state of energy outside 0–100%")
-    }
-    {{- end }}
-    value * {{ or .scale 1 }}
-    {{- end }}
-  {{- else }}
-  {{- include "solaredge-battery-register" . }}
-  {{- if .scale }}
-  scale: {{ .scale }}
-  {{- end }}
-  {{- end }}
-  {{- end }}
-  {{- define "solaredge-battery-sum" -}}
-  source: calc
-  add:
-    {{- range $i, $base := .bases }}
-    - {{ include "solaredge-battery-value" (dict "config" $.config "base" $base "offset" $.offset "encoding" (or $.encoding "float32nans") "block" $.block "strict" $.multi "link" (add1 $i) "positive" $.positive "scale" $.scale) | indent 4 | trim }}
-    {{- end }}
   {{- end }}
   type: custom
-  {{- $bases := list }}
-  {{- if or (eq .usage "pv") (eq .usage "battery") }}
-    {{- $count := or .batterylinks "1" }}
-    {{- if not (has $count (list "1" "2" "3")) }}{{ fail "batterylinks must be between 1 and 3" }}{{ end }}
-    {{- /* The third slot is 0xE400 in SolarEdge Modbus Multi (const.py, BATTERY_REG_BASE). */}}
-    {{- $bases = slice (list 0xE100 0xE200 0xE400) 0 (atoi $count) }}
-  {{- end }}
-  {{- $multi := gt (len $bases) 1 }}
-  {{- /* Instantaneous power, lifetime counters and SoE occupy the same contiguous block. */}}
-  {{- $telemetry := ternary (list 0x74 18) (list) $multi }}
+  {{- $bases := slice (list 0xE100 0xE200) 0 (int (or .batterylinks 1)) }}
   {{- if eq .usage "grid" }}
   power:
     source: sunspec
@@ -191,8 +135,11 @@ render: |
           - 101:DCW
           - 103:DCW
       {{- end }}
-      {{- range $i, $base := $bases }}
-      - {{ include "solaredge-battery-value" (dict "config" $ "base" $base "offset" 0x74 "encoding" "float32nans" "block" $telemetry "strict" true "link" (add1 $i) "scale" (ternary -1 1 (eq $.usage "battery"))) | indent 6 | trim }}
+      {{- range $bases }}
+      - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" 0x74 "encoding" "float32nans") | indent 6 | trim }} # Instantaneous Power
+        {{- if eq $.usage "battery" }}
+        scale: -1
+        {{- end }}
       {{- end }}
   {{- end }}
   {{- if eq .usage "pv" }}
@@ -203,47 +150,50 @@ render: |
     value: 702:WMaxRtg
   {{- end }}
   {{- if eq .usage "battery" }}
-  {{- $maxEnergyOffset := 0x7E }}
   soc:
-    {{- if $multi }}
     source: go
     in:
       {{- range $i, $base := $bases }}
-      {{- $link := add1 $i }}
-      - name: soe{{ $link }}
+      - name: soe{{ $i }}
         type: float
         config:
-          {{- include "solaredge-battery-value" (dict "config" $ "base" $base "offset" 0x84 "encoding" "float32nans" "block" $telemetry "strict" true "link" $link "validateSoE" true) | nindent 8 }}
-      - name: capacity{{ $link }}
+          {{- include "solaredge-nexis-link" (dict "config" $ "base" $base "offset" 0x84 "encoding" "float32nans") | nindent 10 }} # State of Energy
+      - name: cap{{ $i }}
         type: float
         config:
-          {{- include "solaredge-battery-value" (dict "config" $ "base" $base "offset" $maxEnergyOffset "encoding" "float32nans" "block" $telemetry "strict" true "link" $link "positive" true) | nindent 8 }}
+          {{- include "solaredge-nexis-link" (dict "config" $ "base" $base "offset" 0x7E "encoding" "float32nans") | nindent 10 }} # Max Energy
       {{- end }}
     script: |
-      weightedSoE := 0.0
-      capacity := 0.0
+      weighted, capacity, sum := 0.0, 0.0, 0.0
       {{- range $i, $base := $bases }}
-      {{- $link := add1 $i }}
-      weightedSoE += soe{{ $link }} * capacity{{ $link }}
-      capacity += capacity{{ $link }}
+      weighted += soe{{ $i }} * cap{{ $i }}
+      capacity += cap{{ $i }}
+      sum += soe{{ $i }}
       {{- end }}
-      weightedSoE / capacity
-    {{- else }}
-    {{- include "solaredge-battery-value" (dict "config" . "base" (first $bases) "offset" 0x84 "encoding" "float32nans" "strict" true "link" 1 "validateSoE" true) | nindent 2 }}
-    {{- end }}
-  {{- range $counter := list (dict "name" "energy" "offset" 0x76) (dict "name" "returnenergy" "offset" 0x7A) }}
+      soc := sum / {{ len $bases }} // plain average if capacity is unavailable
+      if capacity > 0 {
+        soc = weighted / capacity
+      }
+      soc
+  {{- range $counter := list (dict "name" "energy" "offset" 0x76 "comment" "Lifetime Export Energy Counter (discharged)") (dict "name" "returnenergy" "offset" 0x7A "comment" "Lifetime Import Energy Counter (charged)") }}
   {{ $counter.name }}:
-    {{- if $multi }}
-    {{- include "solaredge-battery-sum" (dict "config" $ "bases" $bases "offset" $counter.offset "encoding" "uint64snan" "scale" 0.001 "multi" true "block" $telemetry) | nindent 2 }}
-    {{- else }}
-    {{- include "solaredge-battery-value" (dict "config" $ "base" (first $bases) "offset" $counter.offset "encoding" "uint64snan" "scale" 0.001) | nindent 2 }}
-    {{- end }}
+    source: calc
+    add:
+      {{- range $bases }}
+      - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" $counter.offset "encoding" "uint64snan") | indent 6 | trim }} # {{ $counter.comment }}
+        scale: 0.001
+      {{- end }}
   {{- end }}
-  {{- if and $multi (not (float64 .capacity)) }}
-  capacity:
-    {{- include "solaredge-battery-sum" (dict "config" . "bases" $bases "offset" $maxEnergyOffset "scale" 0.001 "multi" true "positive" true "block" $telemetry) | nindent 2 }}
-  {{- else }}
+  {{- if .capacity }}
   {{- include "battery-capacity" . }}
+  {{- else }}
+  capacity:
+    source: calc
+    add:
+      {{- range $bases }}
+      - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" 0x7E "encoding" "float32nans") | indent 6 | trim }} # Max Energy
+        scale: 0.001
+      {{- end }}
   {{- end }}
   {{- include "battery-minmaxsoc" . }}
   {{- include "battery-power" . }}
