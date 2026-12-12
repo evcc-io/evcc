@@ -29,7 +29,7 @@ params:
       de: einschliesslich ioBroker.rest-api Port
     example: https://iobroker.homelab.lan:8082
   - name: cache
-    default: 15m
+    default: 1s
   - name: user
   - name: password
   - name: id
