@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/core"
+	"github.com/lorenzodonini/ocpp-go/ocpp1.6/types"
 	"github.com/philippseith/signalr"
 )
 
@@ -23,7 +25,7 @@ type easeeOCPP struct {
 	*OCPP
 	ctx          context.Context
 	mu           sync.Mutex
-	cloud        *Easee
+	cloud        *easeeOCPPCloud
 	cloudErr     error
 	ready        bool
 	pendingPause bool
@@ -41,9 +43,15 @@ func newEaseeOCPPFromConfig(ctx context.Context, other map[string]any) (api.Char
 		Password string
 	}
 	credentials := make(map[string]any)
-	for _, key := range []string{"user", "password"} {
-		credentials[key] = local[key]
-		delete(local, key)
+	phaseConfig := make(map[string]any)
+	for key, value := range local {
+		switch strings.ToLower(key) {
+		case "user", "password":
+			credentials[key] = value
+			delete(local, key)
+		case "stationid", "forcepowerctrl":
+			phaseConfig[key] = value
+		}
 	}
 	if err := util.DecodeOther(credentials, &cloud); err != nil {
 		return nil, err
@@ -51,9 +59,26 @@ func newEaseeOCPPFromConfig(ctx context.Context, other map[string]any) (api.Char
 	if cloud.User == "" || cloud.Password == "" {
 		return nil, api.ErrMissingCredentials
 	}
-	c, err := newOCPPFromConfig(ctx, local, true)
+	var config struct {
+		StationId      string
+		ForcePowerCtrl bool
+	}
+	if err := util.DecodeOther(phaseConfig, &config); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(config.StationId) == "" {
+		return nil, errors.New("Easee cloud phase switching requires an explicit station ID")
+	}
+	if config.ForcePowerCtrl {
+		return nil, errors.New("Easee cloud phase switching requires amp-based OCPP profiles")
+	}
+	charger, err := NewOCPPFromConfig(ctx, local)
 	if err != nil {
 		return nil, err
+	}
+	c := charger.(*OCPP)
+	if c.cp.ChargingRateUnit != types.ChargingRateUnitAmperes {
+		return nil, errors.New("Easee cloud phase switching requires amp-based OCPP profiles")
 	}
 	hybrid := &easeeOCPP{OCPP: c, ctx: ctx}
 	go hybrid.connectCloud(cloud.User, cloud.Password)
@@ -62,12 +87,12 @@ func newEaseeOCPPFromConfig(ctx context.Context, other map[string]any) (api.Char
 
 func (c *easeeOCPP) connectCloud(user, password string) {
 	log := util.NewLogger("easee-ocpp").Redact(user, password)
-	c.superviseCloud(log, func(ctx context.Context) (*Easee, error) {
-		return newEaseeClient(ctx, user, password, c.cp.ID(), request.Timeout, false, true)
+	c.superviseCloud(log, func(ctx context.Context) (*easeeOCPPCloud, error) {
+		return newEaseeOCPPCloud(ctx, log, user, password, c.cp.ID())
 	})
 }
 
-func (c *easeeOCPP) superviseCloud(log *util.Logger, open func(context.Context) (*Easee, error)) {
+func (c *easeeOCPP) superviseCloud(log *util.Logger, open func(context.Context) (*easeeOCPPCloud, error)) {
 	retry := backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0), backoff.WithMaxInterval(time.Minute))
 	for c.ctx.Err() == nil {
 		ctx, cancel := context.WithCancel(c.ctx)
@@ -100,7 +125,7 @@ func (c *easeeOCPP) superviseCloud(log *util.Logger, open func(context.Context) 
 }
 
 // phaseState reports cloud settings only after the current subscription has replayed them.
-func (c *Easee) phaseState() (int, bool) {
+func (c *easeeOCPPCloud) phaseState() (int, bool) {
 	c.mux.RLock()
 	defer c.mux.RUnlock()
 	if !c.streamConnected {
@@ -108,7 +133,10 @@ func (c *Easee) phaseState() (int, bool) {
 	}
 	if c.circuit == 0 {
 		_, seen := c.obsTime[easee.PHASE_MODE]
-		return c.getPhases(), seen
+		if c.phaseMode == 1 || c.phaseMode == 3 {
+			return c.phaseMode, seen
+		}
+		return 0, seen
 	}
 	for _, id := range []easee.ObservationID{easee.DYNAMIC_CIRCUIT_CURRENT_P1, easee.DYNAMIC_CIRCUIT_CURRENT_P2, easee.DYNAMIC_CIRCUIT_CURRENT_P3} {
 		if _, seen := c.obsTime[id]; !seen {
@@ -239,7 +267,7 @@ func (c *easeeOCPP) switchPhases(phases int, pause func() error) error {
 	return nil
 }
 
-func (c *easeeOCPP) waitForPhases(cloud *Easee, phases int) error {
+func (c *easeeOCPP) waitForPhases(cloud *easeeOCPPCloud, phases int) error {
 	ctx, cancel := context.WithTimeout(c.ctx, request.Timeout)
 	defer cancel()
 	ticker := time.NewTicker(100 * time.Millisecond)

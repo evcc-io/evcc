@@ -47,6 +47,8 @@ requirements:
 protocols: [ocpp]
 params:
   - preset: ocpp
+  - name: meterinterval
+    default: 30s
   - name: cloudphases
     type: bool
     advanced: true
@@ -63,12 +65,11 @@ params:
   - name: metervalues
     default: Energy.Active.Import.Register,Power.Active.Import,Current.Import
 render: |
+  {{- $ocpp := include "ocpp" . | trim }}
   {{- if .cloudphases }}
-  type: ocpp-easee
-  {{ include "ocpp-settings" . }}
+  type: ocpp-easee{{ trimPrefix "type: ocpp" $ocpp }}
   user: {{ .user }}
   password: {{ .password }}
   {{- else }}
-  {{ include "ocpp" . }}
+  {{ $ocpp }}
   {{- end }}
-  meterinterval: 30s
