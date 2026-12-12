@@ -35,9 +35,6 @@ params:
   - name: id
     default: 0
     type: int
-    description:
-      de: Instanz-ID BMW Adapter
-      en: Instance ID BMW adapter
     advanced: true
   - preset: vehicle-features
   - name: streaming
