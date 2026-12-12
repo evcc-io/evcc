@@ -65,11 +65,9 @@ params:
   - name: metervalues
     default: Energy.Active.Import.Register,Power.Active.Import,Current.Import
 render: |
-  {{- $ocpp := include "ocpp" . | trim }}
+  {{- $settings := include "ocpp" . | trim | trimPrefix "type: ocpp" }}
+  type: ocpp{{ if .cloudphases }}-easee{{ end }}{{ $settings }}
   {{- if .cloudphases }}
-  type: ocpp-easee{{ trimPrefix "type: ocpp" $ocpp }}
   user: {{ .user }}
   password: {{ .password }}
-  {{- else }}
-  {{ $ocpp }}
   {{- end }}
