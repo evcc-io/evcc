@@ -264,9 +264,11 @@ func (lp *Loadpoint) optimizerSetpoint(power float64) error {
 	// up and owns the phase timer, resetting it here would restart the delay every cycle.
 	// Inside the 1p/3p gap neither phase count matches the setpoint: stay below it on 1p
 	// instead of scaling up to a 3p minimum that draws unplanned power, e.g. from grid.
+	limits := lp.effectiveCurrentLimits()
+	activePhases := lp.ActivePhases()
 	full := power >= lp.EffectiveMaxPower()-suggestionThreshold
-	scaleUp := power > grid.CurrentToPower(lp.effectiveMaxCurrent(), lp.ActivePhases()) &&
-		power >= grid.CurrentToPower(lp.effectiveMinCurrent(), 3)
+	scaleUp := power > grid.CurrentToPower(limits.maxCurrent(activePhases), activePhases) &&
+		power >= grid.CurrentToPower(limits.minCurrent(3), 3)
 	if full || scaleUp {
 		lp.log.DEBUG.Printf("optimizer: charge (%.0fW), max current", power)
 		return lp.fastCharging()
@@ -275,9 +277,9 @@ func (lp *Loadpoint) optimizerSetpoint(power float64) error {
 	lp.resetPhaseTimer()
 
 	// a limited setpoint, e.g. a minimum demand or a grid import limit
-	if current := grid.PowerToCurrent(power, lp.ActivePhases()); current >= lp.effectiveMinCurrent() {
+	if current := grid.PowerToCurrent(power, activePhases); current >= limits.minCurrent(activePhases) {
 		lp.log.DEBUG.Printf("optimizer: charge (%.0fW)", power)
-		return lp.setLimit(min(current, lp.effectiveMaxCurrent()))
+		return lp.setLimit(min(current, limits.maxCurrent(activePhases)))
 	}
 
 	// below what the active phases can deliver, minCharging scales down instead
