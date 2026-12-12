@@ -24,7 +24,7 @@ params:
     id: 1
     port: 1502
   - name: storageunit
-    choice: ["1", "2", "3"]
+    choice: ["1", "2"]
     help:
       de: Jeder Battery Link ist ein eigener Batteriespeicher.
       en: Each Battery Link is a separate battery storage unit.
@@ -45,7 +45,7 @@ render: |
     encoding: {{ .encoding }}
   {{- end }}
   type: custom
-  {{- $links := list 0xE100 0xE200 0xE400 }}
+  {{- $links := list 0xE100 0xE200 }}
   {{- if eq .usage "grid" }}
   power:
     source: sunspec
