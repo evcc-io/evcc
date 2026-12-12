@@ -2,7 +2,6 @@ package mqtt
 
 import (
 	"net"
-	"net/url"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -26,24 +25,16 @@ func TestConnectError(t *testing.T) {
 	require.Less(t, time.Since(start), 5*time.Second)
 }
 
-func TestWithReceiveMaximum(t *testing.T) {
-	cp, err := withReceiveMaximum(nil)(&paho.Connect{}, nil)
+func TestSetReceiveMaximum(t *testing.T) {
+	cp, err := setReceiveMaximum(&paho.Connect{}, nil)
 	require.NoError(t, err)
 	require.Equal(t, receiveMaximum, *cp.Properties.ReceiveMaximum)
-
-	// a builder's own value wins
-	cp, err = withReceiveMaximum(func(cp *paho.Connect, _ *url.URL) (*paho.Connect, error) {
-		cp.Properties = &paho.ConnectProperties{ReceiveMaximum: new(uint16(7))}
-		return cp, nil
-	})(&paho.Connect{}, nil)
-	require.NoError(t, err)
-	require.Equal(t, uint16(7), *cp.Properties.ReceiveMaximum)
 }
 
 func TestReconnectBackoff(t *testing.T) {
 	// fake clock, time only advances on sleep
 	synctest.Test(t, func(t *testing.T) {
-		var b reconnectBackoff
+		b := newReconnectBackoff()
 
 		// initial connection and failed attempts
 		require.Zero(t, b.next(0))
@@ -55,7 +46,10 @@ func TestReconnectBackoff(t *testing.T) {
 			require.Equal(t, want, b.next(0))
 		}
 
-		b.delay = maxReconnectDelay
+		for range 20 {
+			b.connected()
+			b.next(0)
+		}
 		b.connected()
 		require.Equal(t, maxReconnectDelay, b.next(0))
 
@@ -63,6 +57,9 @@ func TestReconnectBackoff(t *testing.T) {
 		b.connected()
 		time.Sleep(shortLivedConnection)
 		require.Zero(t, b.next(0))
+
+		b.connected()
+		require.Equal(t, time.Second, b.next(0))
 	})
 }
 
