@@ -22,7 +22,6 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -35,16 +34,14 @@ import (
 // Amperfied charger implementation
 type Amperfied struct {
 	implement.Caps
-	log  *util.Logger
-	conn *modbus.Connection
+	log     *util.Logger
+	conn    *modbus.Connection
+	current uint16
+	phases  int
+	wakeup  bool
 
-	mu          sync.Mutex // guards the fields below and all writes to ampRegAmpsConfig
-	enabled     bool
-	current     uint16
-	phases      int
-	switchTimer *time.Timer // non-nil while a phase switch is in progress
-
-	wakeup bool
+	switchStart    time.Time
+	switchDuration time.Duration
 }
 
 const (
@@ -125,11 +122,6 @@ func NewAmperfied(ctx context.Context, settings modbus.TcpSettings, phases bool)
 		implement.Has(wb, implement.CurrentLimiter(func() (float64, float64, error) {
 			return minCurrent, maxCurrent, nil
 		}))
-	}
-
-	// sync enabled state and current from charger
-	if _, err := wb.Enabled(); err != nil {
-		return nil, err
 	}
 
 	if phases {
@@ -217,40 +209,8 @@ func (wb *Amperfied) Status() (api.ChargeStatus, error) {
 	}
 }
 
-// inPhaseSwitch returns true while the charger rejects current changes due to an ongoing phase switch.
-// Must be called with mu held.
-func (wb *Amperfied) inPhaseSwitch() bool {
-	return wb.switchTimer != nil
-}
-
-// applyAmps writes the desired enabled state and current to the charger.
-// Rejected writes during a phase switch are tolerated and re-applied once the switch completes.
-// Must be called with mu held.
-func (wb *Amperfied) applyAmps() error {
-	var cur uint16
-	if wb.enabled {
-		cur = wb.current
-	}
-
-	err := wb.set(ampRegAmpsConfig, cur)
-	if err != nil && wb.inPhaseSwitch() {
-		wb.log.DEBUG.Printf("amps config during phase switch (will re-apply): %v", err)
-		return nil
-	}
-
-	return err
-}
-
 // Enabled implements the api.Charger interface
 func (wb *Amperfied) Enabled() (bool, error) {
-	wb.mu.Lock()
-	defer wb.mu.Unlock()
-
-	// charger state may lag behind while writes are rejected
-	if wb.inPhaseSwitch() {
-		return wb.enabled, nil
-	}
-
 	b, err := wb.conn.ReadHoldingRegisters(ampRegAmpsConfig, 1)
 	if err != nil {
 		return false, err
@@ -258,26 +218,25 @@ func (wb *Amperfied) Enabled() (bool, error) {
 
 	cur := binary.BigEndian.Uint16(b)
 
-	wb.enabled = cur != 0
-	if wb.enabled {
+	enabled := cur != 0
+	if enabled {
 		wb.current = cur
 	}
 
-	return wb.enabled, nil
+	return enabled, nil
 }
 
 // Enable implements the api.Charger interface
 func (wb *Amperfied) Enable(enable bool) error {
-	wb.mu.Lock()
-	defer wb.mu.Unlock()
-
-	prev := wb.enabled
-	wb.enabled = enable
-
-	err := wb.applyAmps()
-	if err != nil {
-		wb.enabled = prev
+	var cur uint16
+	if enable {
+		cur = wb.current
 	}
+
+	b := make([]byte, 2)
+	binary.BigEndian.PutUint16(b, cur)
+
+	_, err := wb.conn.WriteMultipleRegisters(ampRegAmpsConfig, 1, b)
 
 	return err
 }
@@ -295,20 +254,14 @@ func (wb *Amperfied) MaxCurrentMillis(current float64) error {
 		return fmt.Errorf("invalid current %.1f", current)
 	}
 
-	wb.mu.Lock()
-	defer wb.mu.Unlock()
+	curr := uint16(10 * current)
 
-	prev := wb.current
-	wb.current = uint16(10 * current)
+	b := make([]byte, 2)
+	binary.BigEndian.PutUint16(b, curr)
 
-	// current is applied on enable
-	if !wb.enabled {
-		return nil
-	}
-
-	err := wb.applyAmps()
-	if err != nil {
-		wb.current = prev
+	_, err := wb.conn.WriteMultipleRegisters(ampRegAmpsConfig, 1, b)
+	if err == nil {
+		wb.current = curr
 	}
 
 	return err
@@ -433,6 +386,12 @@ var _ api.Resurrector = (*Amperfied)(nil)
 
 // WakeUp implements the api.Resurrector interface
 func (wb *Amperfied) WakeUp() error {
+	// locking aborts an ongoing phase switch and the charger falls back to the previous phases
+	if wb.phaseSwitchInProgress() {
+		wb.log.DEBUG.Println("wake-up: skipped during phase switch")
+		return nil
+	}
+
 	// force status F by locking
 	if err := wb.set(ampRegRemoteLock, 0); err == nil {
 		// Takes at least ~10 sec to return to normal operation
@@ -446,49 +405,35 @@ func (wb *Amperfied) WakeUp() error {
 
 // phases1p3p implements the api.PhaseSwitcher interface
 func (wb *Amperfied) phases1p3p(phases int) error {
-	// phase-switch duration during which no current changes are accepted
 	b, err := wb.conn.ReadHoldingRegisters(ampRegPhaseSwitchDuration, 1)
 	if err != nil {
 		return fmt.Errorf("phase-switch duration: %w", err)
 	}
-	duration := time.Duration(binary.BigEndian.Uint16(b)) * time.Second
-
-	wb.mu.Lock()
-	defer wb.mu.Unlock()
 
 	if err := wb.set(ampRegPhaseSwitchControl, uint16(phases)); err != nil {
 		return err
 	}
 
 	wb.phases = phases
-
-	// re-apply desired state after phase switch completes to honor interim changes
-	if wb.switchTimer != nil {
-		wb.switchTimer.Stop()
-	}
-
-	var timer *time.Timer
-	timer = time.AfterFunc(duration, func() { wb.phaseSwitchCompleted(&timer) })
-	wb.switchTimer = timer
+	wb.switchStart = time.Now()
+	wb.switchDuration = time.Duration(binary.BigEndian.Uint16(b)) * time.Second
 
 	return nil
 }
 
-// phaseSwitchCompleted ends the phase switch and re-applies the desired enabled state and current
-func (wb *Amperfied) phaseSwitchCompleted(timer **time.Timer) {
-	wb.mu.Lock()
-	defer wb.mu.Unlock()
-
-	// superseded by a later phase switch
-	if wb.switchTimer != *timer {
-		return
+// phaseSwitchInProgress returns true while a phase switch is pending or executed by the charger
+func (wb *Amperfied) phaseSwitchInProgress() bool {
+	if wb.switchStart.IsZero() {
+		return false
 	}
 
-	wb.switchTimer = nil
-
-	if err := wb.applyAmps(); err != nil {
-		wb.log.ERROR.Printf("re-apply amps config after phase switch: %v", err)
+	// charger may start switching well after the command, cover that gap
+	if time.Since(wb.switchStart) < wb.switchDuration {
+		return true
 	}
+
+	b, err := wb.conn.ReadInputRegisters(ampRegPhaseSwitchState, 1)
+	return err == nil && binary.BigEndian.Uint16(b) == 0
 }
 
 // getPhases implements the api.PhaseGetter interface
@@ -500,8 +445,6 @@ func (wb *Amperfied) getPhases() (int, error) {
 
 	phases := int(binary.BigEndian.Uint16(b))
 	if phases == 0 {
-		wb.mu.Lock()
-		defer wb.mu.Unlock()
 		return wb.phases, nil
 	}
 
