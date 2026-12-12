@@ -6,11 +6,11 @@ group: generic
 requirements:
   description:
     en: |
-        ioBroker BMW Adapter. The `rest-api` adapter (not `simple-api`) must be installed as extension to a web adapter.
-        Authentication can only be performed using `basic` authentication. If no password is provided, no authentication will be performed.
+      ioBroker BMW Adapter. The `rest-api` adapter (not `simple-api`) must be installed as extension to a web adapter.
+      Authentication can only be performed using `basic` authentication. If no password is provided, no authentication will be performed.
     de: |
-        ioBroker BMW Adapter. Auf der verwendeten ioBroker Instanz muss der `rest-api` adapter (nicht `simple-api`) als Extension eines Web-Adapters installiert sein.
-        Authentifiziert werden kann nur mittels `basic` authentication. Wird kein Passwort angegeben, so wird keine Authentifizierung durchgeführt.
+      ioBroker BMW Adapter. Auf der verwendeten ioBroker Instanz muss der `rest-api` adapter (nicht `simple-api`) als Extension eines Web-Adapters installiert sein.
+      Authentifiziert werden kann nur mittels `basic` authentication. Wird kein Passwort angegeben, so wird keine Authentifizierung durchgeführt.
 protocols: [http]
 params:
   - preset: vehicle-common
