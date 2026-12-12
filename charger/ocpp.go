@@ -293,6 +293,16 @@ func (c *OCPP) StatusReason() (api.Reason, error) {
 	return res, nil
 }
 
+// idle reports a connector without transaction. Idle chargers may offer their
+// hardware maximum or a placeholder regardless of the profile.
+func (c *OCPP) idle() bool {
+	if s, err := c.conn.Status(); err != nil || s != core.ChargePointStatusAvailable && s != core.ChargePointStatusPreparing {
+		return false
+	}
+	txn, err := c.conn.TransactionID()
+	return err == nil && txn == 0
+}
+
 // Enabled implements the api.Charger interface
 func (c *OCPP) Enabled() (bool, error) {
 	// a Faulted connector cannot tell if the vehicle or the charger suspended charging
@@ -302,9 +312,9 @@ func (c *OCPP) Enabled() (bool, error) {
 			core.ChargePointStatusSuspendedEVSE:
 			return false, nil
 		case
-			// idle chargers may offer their hardware maximum regardless of the profile
-			core.ChargePointStatusAvailable:
-			if c.enableSet {
+			core.ChargePointStatusAvailable,
+			core.ChargePointStatusPreparing:
+			if c.enableSet && c.idle() {
 				return c.enabled, nil
 			}
 		case
@@ -445,7 +455,7 @@ var _ api.CurrentGetter = (*OCPP)(nil)
 // GetMaxCurrent returns the current the charge point is set to offer.
 // Prefers the Current.Offered measurand, falls back to the last confirmed charging profile limit.
 func (c *OCPP) GetMaxCurrent() (float64, error) {
-	if c.cp.HasMeasurement(types.MeasurandCurrentOffered) {
+	if c.cp.HasMeasurement(types.MeasurandCurrentOffered) && !c.idle() {
 		if v, err := c.conn.GetMaxCurrent(); err == nil || !errors.Is(err, api.ErrNotAvailable) {
 			return v, err
 		}

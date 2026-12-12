@@ -36,8 +36,10 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 	desiredMeasurands := "Power.Active.Import,Energy.Active.Import.Register,Current.Import,Voltage,Current.Offered,Power.Offered,SoC"
 
 	// remove offending measurands from desired values
+	var excluded []string
 	if remove, ok := strings.CutPrefix(meterValues, "-"); ok {
-		desiredMeasurands = strings.Join(lo.Without(strings.Split(desiredMeasurands, ","), strings.Split(remove, ",")...), ",")
+		excluded = strings.Split(remove, ",")
+		desiredMeasurands = strings.Join(lo.Without(strings.Split(desiredMeasurands, ","), excluded...), ",")
 		meterValues = ""
 	}
 
@@ -122,7 +124,10 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 
 		case match(KeyEvBoxSupportedMeasurands):
 			if meterValues == "" {
-				meterValues = *opt.Value
+				supported := lo.Map(strings.Split(*opt.Value, ","), func(s string, _ int) string {
+					return strings.TrimSpace(s)
+				})
+				meterValues = strings.Join(lo.Without(supported, excluded...), ",")
 			}
 		}
 	}
