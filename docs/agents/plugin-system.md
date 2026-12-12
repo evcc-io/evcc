@@ -56,6 +56,23 @@ themselves, evaluated per request (`util.ReplaceFormatted`: sprig, `addDate`,
 `timeRound`). Defer `now` to request time with a raw string:
 `` {{ `{{ now | date "2006-01-02" }}` }} ``.
 
+### Curtailment
+
+`meter/measurement/curtailer.go` exposes `api.Curtailer` (percent of nominal power).
+Devices that take a power limit use `curtailpower` (setter, W) and `curtailedpower`
+(getter, W) instead of converting in the template. The reference is `nominalpower`,
+for meters it defaults to `maxacpower`.
+
+- `curtailpower` is written below 100 %. With `curtail` configured as well, `curtail`
+  only switches the device limit on or off (`case: 100`), otherwise 100 % writes the
+  nominal power
+- `curtailedpower` returns a negative value while the device limit is off, any value
+  at or above the nominal power also reads as 100 %
+- Without a static nominal power the meter offers no curtailment. A plugin rating is
+  read on use, so a device that reports it late is curtailed once the rating is available
+- 0 % needs no nominal power. If the rating cannot be read, partial curtailment falls back
+  to 0 W (curtailing more than requested is compliant), releasing without `curtail` fails
+
 ## Param Suggestions and Discovery
 
 Template params get suggestions from services (`service:`), see the `service`
