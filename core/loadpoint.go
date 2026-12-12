@@ -2634,7 +2634,7 @@ func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin
 		if dim != nil {
 			active := dim.dimActive(dimmer)
 
-			// re-apply while dimmed if the limit decision changed
+			// re-apply while dimmed if the decision changed, a device shared with another loadpoint may already report it
 			if active != dimmed || active && lp.dimApplied != *dim {
 				limit := dim.limit(dimmer)
 				if err := dimmer.Dim(active, limit); err != nil {
@@ -2642,10 +2642,11 @@ func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin
 					return
 				}
 
-				lp.dimApplied = *dim
-				lp.publish(keys.Dimmed, active)
 				lp.log.INFO.Printf("§14a dim: %t (%.0fW)", active, limit)
 			}
+
+			lp.dimApplied = *dim
+			lp.publish(keys.Dimmed, active)
 
 			if active {
 				return
