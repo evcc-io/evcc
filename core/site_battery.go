@@ -182,9 +182,11 @@ func (site *Site) unmodelledCharging(rate api.Rate) bool {
 	return false
 }
 
-// batterySuggestionMode returns the optimizer's mode for the first controllable battery.
+// batterySuggestionMode combines the optimizer's suggestions of all batteries into one mode.
 // TODO apply per battery once the site tracks more than a single battery mode
 func (site *Site) batterySuggestionMode() (api.BatteryMode, bool) {
+	var modes []api.BatteryMode
+
 	for _, dev := range site.batteryMeters {
 		if dev == nil {
 			continue
@@ -199,13 +201,70 @@ func (site *Site) batterySuggestionMode() (api.BatteryMode, bool) {
 		if err != nil {
 			// unknown action, release the battery
 			site.log.DEBUG.Printf("battery %s: cannot apply suggestion %s", deviceTitleOrName(dev), s.Action)
-			return api.BatteryNormal, true
+			mode = api.BatteryNormal
 		}
 
-		return mode, true
+		modes = append(modes, mode)
 	}
 
-	return api.BatteryUnknown, false
+	if len(modes) == 0 {
+		return api.BatteryUnknown, false
+	}
+
+	mode := combineBatteryModes(modes)
+	if len(modes) > 1 {
+		site.log.DEBUG.Printf("battery suggestions %v: applying %s", modes, mode)
+	}
+
+	return mode, true
+}
+
+// batteryChargeSuggested is not ok unless the optimizer decides the battery mode
+func (site *Site) batteryChargeSuggested(dev config.Device[api.Meter]) (charge, ok bool) {
+	site.RLock()
+	external := site.batteryModeExternal != api.BatteryUnknown
+	site.RUnlock()
+
+	if external || !site.Automatic() {
+		return false, false
+	}
+
+	s := site.suggestion(batteryKey(dev.Config().Name), site.GetBatteryMode().String())
+	if s == nil {
+		return false, false
+	}
+
+	return s.Action == api.BatteryCharge.String(), true
+}
+
+// combineBatteryModes picks the least restrictive mode: a battery planned to supply the
+// home must not be locked by one planned idle. Forced modes win, conflicting ones release.
+func combineBatteryModes(modes []api.BatteryMode) api.BatteryMode {
+	if len(modes) == 0 {
+		return api.BatteryUnknown
+	}
+
+	charge := slices.Contains(modes, api.BatteryCharge)
+	discharge := slices.Contains(modes, api.BatteryDischarge)
+
+	switch {
+	case charge && discharge:
+		return api.BatteryNormal
+	case charge:
+		return api.BatteryCharge
+	case discharge:
+		return api.BatteryDischarge
+	case slices.Contains(modes, api.BatteryNormal):
+		return api.BatteryNormal
+	}
+
+	for _, m := range modes[1:] {
+		if m != modes[0] {
+			return api.BatteryNormal
+		}
+	}
+
+	return modes[0]
 }
 
 // batteryChargeExceedsCircuit reports whether grid charging exceeds the root circuit's limits: starting needs
@@ -351,6 +410,16 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 
 		// per-device mode so one battery reaching its soc bound does not affect the others
 		deviceMode := mode
+
+		// don't let batteries the optimizer did not plan to charge discharge into the charging ones
+		if fromToCharge {
+			if charge, ok := site.batteryChargeSuggested(dev); ok {
+				deviceMode = api.BatteryHoldDischarge
+				if charge {
+					deviceMode = api.BatteryCharge
+				}
+			}
+		}
 
 		// hold at the soc bound of the requested mode (max soc for charge, min soc reserve for grid discharge)
 		if (fromToCharge || fromToDischarge) && deviceMode != api.BatteryHoldDischarge {
