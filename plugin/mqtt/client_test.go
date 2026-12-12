@@ -2,9 +2,11 @@ package mqtt
 
 import (
 	"net"
+	"net/url"
 	"testing"
 	"time"
 
+	"github.com/eclipse/paho.golang/paho"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,6 +23,20 @@ func TestConnectError(t *testing.T) {
 	_, err = NewClient(util.NewLogger("foo"), addr, "", "", ClientID(), 1, false, "", "", "")
 	require.Error(t, err)
 	require.Less(t, time.Since(start), 5*time.Second)
+}
+
+func TestWithReceiveMaximum(t *testing.T) {
+	cp, err := withReceiveMaximum(nil)(&paho.Connect{}, nil)
+	require.NoError(t, err)
+	require.Equal(t, receiveMaximum, *cp.Properties.ReceiveMaximum)
+
+	// a builder's own value wins
+	cp, err = withReceiveMaximum(func(cp *paho.Connect, _ *url.URL) (*paho.Connect, error) {
+		cp.Properties = &paho.ConnectProperties{ReceiveMaximum: new(uint16(7))}
+		return cp, nil
+	})(&paho.Connect{}, nil)
+	require.NoError(t, err)
+	require.Equal(t, uint16(7), *cp.Properties.ReceiveMaximum)
 }
 
 // a 3.1.1-only broker rejects the MQTT 5 connect with a 3.1.1 CONNACK

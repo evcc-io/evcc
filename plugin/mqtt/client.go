@@ -156,8 +156,35 @@ func NewClient(log *util.Logger, broker, user, password, clientID string, qos by
 	return mc, nil
 }
 
+// receiveMaximum limits unacknowledged incoming QoS 1/2 messages. paho sizes a
+// buffer per connection by it, unset that is 65535 slots or 512 KiB per reconnect.
+const receiveMaximum uint16 = 128
+
+// withReceiveMaximum sets the receive maximum on the CONNECT packet unless builder already did
+func withReceiveMaximum(builder func(*paho.Connect, *url.URL) (*paho.Connect, error)) func(*paho.Connect, *url.URL) (*paho.Connect, error) {
+	return func(cp *paho.Connect, u *url.URL) (*paho.Connect, error) {
+		if builder != nil {
+			var err error
+			if cp, err = builder(cp, u); err != nil {
+				return nil, err
+			}
+		}
+
+		if cp.Properties == nil {
+			cp.Properties = &paho.ConnectProperties{}
+		}
+		if cp.Properties.ReceiveMaximum == nil {
+			cp.Properties.ReceiveMaximum = new(receiveMaximum)
+		}
+
+		return cp, nil
+	}
+}
+
 // Connect returns the connection once the broker is reached, failing on the first connect error
 func Connect(ctx context.Context, cfg autopaho.ClientConfig, timeout time.Duration) (*autopaho.ConnectionManager, error) {
+	cfg.ConnectPacketBuilder = withReceiveMaximum(cfg.ConnectPacketBuilder)
+
 	errC := make(chan error, 1)
 	cfg.OnConnectError = func(err error) {
 		select {
