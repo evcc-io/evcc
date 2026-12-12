@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Kapazität fehlt.",
       "charging": "lädt",
+      "co2": "⌀ CO₂",
+      "configure": "Jetzt einrichten",
       "discharging": "entlädt",
       "energy": "Energie",
       "gridCharge": "Netzladen",
@@ -41,7 +44,10 @@
       "holdCharge": "Ladesperre",
       "holdDischarge": "Entladesperre",
       "ofTotal": "von {total}",
+      "perKWh": "pro kWh",
       "power": "Leistung",
+      "price": "⌀ Preis",
+      "pvShare": "PV",
       "soc": "Ladestand"
     },
     "combined": "Gesamt",
@@ -988,6 +994,8 @@
       "qrInstall": "Installiere die evcc-App für {ios} oder {android}.",
       "qrScan": "Scanne den Code mit der Kamera deines Smartphones, um dich zu verbinden. Klicke ihn an, wenn du bereits dein Handy nutzt.",
       "removeClient": "Client entfernen",
+      "required": "Dieses Gerät benötigt den Remotezugriff.",
+      "requiredEnable": "Remotezugriff aktivieren.",
       "title": "Remotezugriff",
       "url": "Öffentliche URL",
       "username": "Benutzername"
@@ -1048,6 +1056,15 @@
       "siteTitle": {
         "description": "Wird in der Hauptansicht und im Browser-Tab angezeigt.",
         "label": "Titel"
+      },
+      "timezone": {
+        "description": "Alle Zeiten werden in dieser Zeitzone angezeigt und geplant, auf jedem Gerät.",
+        "invalid": "Unbekannte Zeitzone.",
+        "label": "Zeitzone",
+        "notice": "Zeitzone nicht gesetzt",
+        "system": "Zeitzone des Systems ({timezone})",
+        "systemUnknown": "Zeitzone des Systems",
+        "warning": "Noch nicht gesetzt. Wähle die Zeitzone deines Standorts und speichere."
       },
       "title": "Standort"
     },
@@ -1284,6 +1301,7 @@
       "batteryCharge": "Batterieladung",
       "batteryDischarge": "Batterieentladung",
       "charging": "Laden",
+      "directUse": "Direktverbrauch",
       "export": "Einspeisung",
       "grid": "Netzbezug",
       "heating": "Heizen",
@@ -1333,7 +1351,6 @@
       "cost": "Kosten",
       "energy": "Energie",
       "grid": "Netz",
-      "hint": "PV- und Batteriestrom zum Einspeisepreis bewertet.",
       "price": "Preis/kWh",
       "pv": "PV",
       "source": "Quelle",
@@ -1360,9 +1377,9 @@
       "greenEnergy": "PV",
       "greenEnergySub1": "über evcc geladen",
       "greenEnergySub2": "seit Oktober 2022",
-      "greenShare": "PV-Anteil",
-      "greenShareSub1": "Leistung bereitgestellt durch",
-      "greenShareSub2": "PV und Hausbatterie",
+      "greenShare": "Autarkie",
+      "greenShareSub1": "Anteil an",
+      "greenShareSub2": "selbst erzeugter Energie",
       "power": "Ladeleistung",
       "powerSub1": "{activeClients} von {totalClients} Teilnehmern",
       "powerSub2": "laden gerade.",
@@ -1647,7 +1664,8 @@
         "continuousCo2Description": "Wählt die sauberste unterbrechungsfreie Folge von Zeitfenstern.",
         "continuousPriceDescription": "Wählt die günstigste unterbrechungsfreie Folge von Zeitfenstern.",
         "disabledDescription": "Benötigt einen dynamischen Tarif oder eine CO₂-Vorhersage.",
-        "label": "Optimierung"
+        "label": "Optimierung",
+        "optimizerDescription": "Der {optimizer} wählt immer die günstigsten Zeitfenster, auch mit Unterbrechungen. Für kontinuierliches Laden die automatische Steuerung auf „Hausbatterie“ beschränken."
       },
       "planNumber": "Plan {number}",
       "precondition": {
@@ -1664,8 +1682,7 @@
       "repeatingPlans": "Wiederholende Pläne",
       "selectAll": "Alle wählen",
       "strategy": {
-        "label": "Strategie",
-        "optimizerHint": "Der {optimizer} berücksichtigt die Optimierung noch nicht und wählt immer die günstigsten Zeitfenster. Stelle die automatische Steuerung auf „Hausbatterie“, falls du sie brauchst."
+        "label": "Strategie"
       },
       "time": "Zeit",
       "title": "Plan",
@@ -1705,6 +1722,8 @@
     "heatingStatus": {
       "charging": "Heize …",
       "connected": "Standby.",
+      "feedinPriorityPausing": "Heizen pausiert, um die Einspeisung zu maximieren.",
+      "feedinPriorityReducing": "Heizen auf Minimum reduziert, um die Einspeisung zu maximieren.",
       "minTemp": "Mindestheizung auf {temp}.",
       "suggestionStartTooltip": "Der Optimizer empfiehlt, jetzt zu heizen.",
       "suggestionStopTooltip": "Der Optimizer empfiehlt, das Heizen zu pausieren.",
@@ -1904,6 +1923,7 @@
       "disconnected": "Nicht verbunden.",
       "feedinPriorityNextStart": "Hohe Einspeisevergütungen beginnen in {duration}.",
       "feedinPriorityPausing": "Solarladen pausiert, um die Einspeisung zu maximieren.",
+      "feedinPriorityReducing": "Laden auf Minimum reduziert, um die Einspeisung zu maximieren.",
       "finished": "Abgeschlossen.",
       "minCharge": "Mindestladung bis {soc}.",
       "optimizerControlledTooltip": "Automatische Steuerung: Der Optimizer startet und stoppt das Laden.",
@@ -2201,8 +2221,13 @@
     "activeHoursLabel": "Aktive Zeit",
     "batteryDescription": "Entlädt die Hausbatterie ins Netz, wenn die Einspeisevergütung hoch ist.",
     "description": "Pausiert den Ladevorgang bei hohen Preisen, um der profitablen Netzeinspeisung Vorrang zu geben.",
+    "descriptionAlwaysCharge": "Reduziert den Ladevorgang bei hohen Preisen auf das Minimum, um der profitablen Netzeinspeisung Vorrang zu geben. Keine Pause, solange „Dauerhaft laden“ aktiv ist.",
+    "descriptionAlwaysChargeHeating": "Reduziert das Heizen bei hohen Preisen auf das Minimum, um der profitablen Netzeinspeisung Vorrang zu geben. Keine Pause, solange „Dauerhaft heizen“ aktiv ist.",
+    "descriptionHeating": "Pausiert das Heizen bei hohen Preisen, um der profitablen Netzeinspeisung Vorrang zu geben.",
+    "pausedHoursLabel": "Pausiert",
     "priceLabel": "Einspeisevergütung",
     "priceLimit": "Einspeisegrenze",
+    "reducedHoursLabel": "Reduziert",
     "resetWarning": "Es ist keine dynamische Einspeisevergütung konfiguriert. Dennoch ist ein Limit von {limit} eingerichtet. Konfiguration aufräumen?",
     "title": "Einspeisung priorisieren"
   },

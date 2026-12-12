@@ -17,10 +17,7 @@
 		<div class="collapsible-wrapper" :class="{ open }">
 			<div class="collapsible-content ring-space">
 				<div class="row">
-					<div
-						class="col-12 col-lg-6 mb-3"
-						:class="{ 'opacity-25 pe-none': optimizerControlled }"
-					>
+					<div class="col-12 col-lg-6 mb-3">
 						<div class="row">
 							<label
 								:for="formId('continuous')"
@@ -30,19 +27,18 @@
 							</label>
 							<div class="col-7 col-lg-12">
 								<select
-									v-if="optimizationDisabled"
+									v-if="fixedOptimization"
 									:id="formId('continuous')"
 									class="form-select"
 									disabled
 								>
-									<option>{{ $t("general.none") }}</option>
+									<option>{{ fixedOptimization }}</option>
 								</select>
 								<select
 									v-else
 									:id="formId('continuous')"
 									v-model="optimization"
 									class="form-select"
-									:disabled="optimizerControlled"
 									@change="updateStrategy"
 								>
 									<option value="false" :disabled="defaultOptimizationDisabled">
@@ -58,7 +54,19 @@
 							</div>
 						</div>
 						<div class="small text-muted mt-1">
-							{{ optimizationDescription }}
+							<i18n-t
+								v-if="optimizerLocked"
+								keypath="main.chargingPlan.optimization.optimizerDescription"
+								tag="span"
+								scope="global"
+							>
+								<template #optimizer>
+									<router-link to="/optimize" class="text-muted">
+										{{ $t("config.optimizer.linkWord") }}
+									</router-link>
+								</template>
+							</i18n-t>
+							<template v-else>{{ optimizationDescription }}</template>
 						</div>
 					</div>
 					<div class="col-12 col-lg-6 mb-3">
@@ -109,20 +117,6 @@
 						</div>
 					</div>
 				</div>
-				<p v-if="optimizerControlled" class="d-flex gap-3 text-muted small mb-3">
-					<OptimizerAuto class="flex-shrink-0" />
-					<i18n-t
-						keypath="main.chargingPlan.strategy.optimizerHint"
-						tag="span"
-						scope="global"
-					>
-						<template #optimizer>
-							<router-link to="/optimize" class="text-muted">
-								{{ $t("config.optimizer.linkWord") }}
-							</router-link>
-						</template>
-					</i18n-t>
-				</p>
 			</div>
 		</div>
 	</div>
@@ -133,7 +127,6 @@ import { defineComponent, type PropType } from "vue";
 import formatter from "@/mixins/formatter";
 import { SMART_COST_TYPE, type PlanStrategy } from "@/types/evcc";
 import DropdownIcon from "../MaterialIcon/Dropdown.vue";
-import OptimizerAuto from "../MaterialIcon/OptimizerAuto.vue";
 
 const HOUR = 60 * 60;
 const QUARTER_HOUR = 0.25 * HOUR;
@@ -144,7 +137,7 @@ const EVERYTHING = 7 * 24 * HOUR;
 
 export default defineComponent({
 	name: "ChargingPlanStrategy",
-	components: { DropdownIcon, OptimizerAuto },
+	components: { DropdownIcon },
 	mixins: [formatter],
 	props: {
 		id: [String, Number],
@@ -201,11 +194,19 @@ export default defineComponent({
 			// everything is charged late, nothing left to optimize
 			return (this.defaultOptimizationDisabled && !this.co2Available) || this.preconditionAll;
 		},
+		optimizerLocked(): boolean {
+			// the optimizer schedules by grid price and does not know "continuous"
+			return this.optimizerControlled && !this.optimizationDisabled;
+		},
+		fixedOptimization(): string | undefined {
+			if (this.optimizationDisabled) return this.$t("general.none");
+			if (this.optimizerLocked) return this.$t("main.chargingPlan.optimization.cheapest");
+			return undefined;
+		},
 		summary(): string {
 			if (this.preconditionDisabled || this.precondition >= EVERYTHING) {
 				return this.$t("main.chargingPlan.precondition.summaryAll");
 			}
-			// the optimizer schedules by grid price and does not know "continuous"
 			const optimization = this.optimizerControlled
 				? "cheapest"
 				: this.continuous

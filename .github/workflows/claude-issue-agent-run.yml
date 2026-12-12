@@ -35,9 +35,6 @@ on:
         required: false
         type: string
         default: ''
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN:
-        required: true
 
 jobs:
   run:
@@ -51,6 +48,7 @@ jobs:
       pull-requests: write
       discussions: read # referenced discussions, see the fetch step
       actions: read
+      id-token: write # exchange the GitHub OIDC token for Claude API access
     outputs:
       fix: ${{ steps.fix.outputs.found }}
     steps:
@@ -182,7 +180,10 @@ jobs:
         uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         with:
           path_to_bun_executable: ${{ steps.bun.outputs.path }}
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_federation_rule_id: fdrl_01W4rwbyC5VQHdGHwZ6wJstG
+          anthropic_organization_id: ea7518d0-7f09-40b7-b238-dd2e1eba7c67
+          anthropic_service_account_id: svac_01JRbBkj26nUJWBNCKmRv1iT
+          anthropic_workspace_id: wrkspc_011pM7svNP2jdEo28vMeAozi
           github_token: ${{ secrets.GITHUB_TOKEN }}
           # surface the underlying API error when a run fails on the first turn
           show_full_output: true

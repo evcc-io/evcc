@@ -8,6 +8,7 @@ export interface Flow {
   energy: number; // kWh
   cost?: number; // home and loadpoint only
   pricedEnergy?: number; // kWh with a price
+  pvEnergy?: number; // kWh from solar, directly or via the battery
 }
 
 // the flow chart shows loadpoints as two sinks
@@ -42,8 +43,15 @@ export interface EntityFlows {
   flows: Flow[];
 }
 
+// the flows of one bucket of the period
+export interface FlowBucket {
+  start: string;
+  flows: Flow[];
+}
+
 export interface FlowResult {
   flows: Flow[];
+  buckets?: FlowBucket[];
   entities?: EntityFlows[];
   cost?: FlowCost;
   co2?: FlowCo2;

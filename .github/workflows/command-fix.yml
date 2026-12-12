@@ -23,11 +23,10 @@ jobs:
       pull-requests: write # open PR fix, comment on PR conversations
       discussions: read # read referenced discussions
       actions: read
+      id-token: write # exchange the GitHub OIDC token for Claude API access
     uses: ./.github/workflows/claude-issue-agent-run.yml
     with:
       issue_number: ${{ github.event.issue.number }}
       mode: fix
       comment_id: ${{ github.event.comment.id }}
       comment_node_id: ${{ github.event.comment.node_id }}
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

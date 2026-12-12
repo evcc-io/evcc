@@ -12,6 +12,10 @@ func TestLoginAction(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://auth.polestar.com/authenticate?session_code=a&tab_id=b", action)
 
+	action, err = loginAction(`"loginAction": "https:\/\/auth.polestar.com\/authenticate?session_code=a&amp;tab_id=b"`)
+	require.NoError(t, err)
+	assert.Equal(t, "https://auth.polestar.com/authenticate?session_code=a&tab_id=b", action)
+
 	_, err = loginAction(`url: "/as/resume"`)
 	assert.Error(t, err)
 

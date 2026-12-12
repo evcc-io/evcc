@@ -20,6 +20,7 @@ declare global {
       customEmail: string;
       customPhone: string;
       customTheme: THEME;
+      customExtTitle: string;
     };
   }
   interface Window {
@@ -219,10 +220,15 @@ export interface State {
    */
   system?: string;
   /**
-   * Server time zone abbreviation and UTC offset.
-   * @example "CEST +02:00"
+   * Time zone as IANA name. Empty if the system time zone has no known name.
+   * @example "Europe/Berlin"
    */
   timezone?: string;
+  /**
+   * Time zone set in the site settings as IANA name, applies after a restart. Empty if the system time zone is used.
+   * @example "Europe/Berlin"
+   */
+  timezoneConfigured?: string;
   /** Aggregated home battery state. */
   battery?: Battery;
   /** Current operation mode of the home battery. */
@@ -257,10 +263,10 @@ export interface State {
   gridExportLimit?: number;
   /** Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average. */
   profilePercentile?: number | null;
-  /** Share of green energy in home consumption, between 0 and 1. */
-  greenShareHome?: number;
-  /** Share of green energy used for charging, between 0 and 1. */
-  greenShareLoadpoints?: number;
+  /** Self-sufficiency of home consumption between 0 and 1, counting solar energy directly or via the home battery. */
+  autarkyHome?: number;
+  /** Self-sufficiency of charging between 0 and 1, counting solar energy directly or via the home battery. */
+  autarkyLoadpoints?: number;
   /** Configured tariffs. Structure depends on configuration. */
   tariffs?: GenericConfigStatus;
   /** Current grid energy price per kWh in the configured currency. */
@@ -271,13 +277,13 @@ export interface State {
   tariffCo2?: number;
   /** Current cost of solar production per kWh in the configured currency. */
   tariffSolar?: number;
-  /** Current energy price of home consumption per kWh, taking the green energy share into account. */
+  /** Current energy price of home consumption per kWh. Solar at the feed-in price, home battery at the price of its stored energy. */
   tariffPriceHome?: number;
-  /** Current energy price of charging per kWh, taking the green energy share into account. */
+  /** Current energy price of charging per kWh. Solar at the feed-in price, home battery at the price of its stored energy. */
   tariffPriceLoadpoints?: number;
-  /** Current CO₂ emissions of home consumption in g/kWh, taking the green energy share into account. */
+  /** Current CO₂ emissions of home consumption in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy. */
   tariffCo2Home?: number;
-  /** Current CO₂ emissions of charging in g/kWh, taking the green energy share into account. */
+  /** Current CO₂ emissions of charging in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy. */
   tariffCo2Loadpoints?: number;
   /** Current outside temperature in °C. */
   tariffTemperature?: number;
@@ -1216,6 +1222,8 @@ export interface Notification {
 
 /** Measurement data of a single meter. */
 export interface Meter {
+  /** Config id of the meter. Unset for meters defined in evcc.yaml. */
+  id?: number;
   /** Unique device name of the meter. */
   name?: string;
   /** Current power in W. */
@@ -1273,6 +1281,12 @@ export interface Battery {
   devices?: BatteryMeter[];
   /** Projected charge levels based on the solar and price forecast. */
   forecast?: BatteryForecast;
+  /** Average price of the stored energy per kWh, in the configured currency. Derived from how the battery was charged. */
+  price?: number;
+  /** Average CO₂ emissions of the stored energy in g/kWh. Derived from how the battery was charged. */
+  co2?: number;
+  /** Share of solar energy in the stored energy, between 0 and 1. Derived from how the battery was charged. */
+  pvShare?: number;
 }
 
 /** Battery optimizer suggestion for a home battery. */
@@ -1329,10 +1343,8 @@ export interface BatteryMeter extends Meter {
 export interface RepeatingPlan {
   /** Weekdays the plan is active. 0 is Sunday, 6 is Saturday. */
   weekdays: number[];
-  /** Target time in HH:MM format. */
+  /** Target time in HH:MM format, in the time zone of the `timezone` state. */
   time: string;
-  /** Time zone of the target time, like Europe/Berlin. */
-  tz: string;
   /** SoC goal in %. */
   soc: number;
   /** Plan is active. */
@@ -1472,16 +1484,18 @@ export interface EnergyByDay {
   complete: boolean;
 }
 
-/** Solar production forecast per day. */
+/** Solar production forecast. */
 export interface SolarDetails {
   /** Correction factor applied to the forecast based on past production. */
   scale?: number;
-  /** Remaining expected production today. */
+  /** Expected production today. */
   today?: EnergyByDay;
   /** Expected production tomorrow. */
   tomorrow?: EnergyByDay;
   /** Expected production the day after tomorrow. */
   dayAfterTomorrow?: EnergyByDay;
+  /** Expected production power over time. */
+  timeseries?: TimeseriesEntry[];
 }
 
 /** Price, CO₂ and solar production forecasts. */
@@ -1490,10 +1504,8 @@ export interface Forecast {
   grid?: ForecastSlot[];
   /** CO₂ emission forecast in g/kWh per time slot. */
   co2?: ForecastSlot[];
-  /** Solar production forecast. Expected power over time. */
-  solar?: TimeseriesEntry[];
-  /** Solar production forecast per day. */
-  solarDetails?: SolarDetails;
+  /** Solar production forecast. */
+  solar?: SolarDetails;
   /** Charging cost forecast used by the plan optimizer per time slot. */
   planner?: ForecastSlot[];
   /** Grid export price forecast. Price per kWh in the configured currency per time slot. */
@@ -1517,7 +1529,7 @@ export interface UiForecastSlot {
   estimate?: boolean;
 }
 
-export interface UiSolarDetails extends SolarDetails {
+export interface UiSolarDetails extends Omit<SolarDetails, "timeseries"> {
   timeseries?: UiTimeseriesEntry[];
 }
 

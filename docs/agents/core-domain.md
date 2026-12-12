@@ -108,9 +108,14 @@ None of these apply to a loadpoint the optimizer controls: the optimizer plans t
 ## Effective Price Calculation
 
 ```
-greenShare = (max(pvPower,0) + max(batteryPower,0)) / totalChargePower
-effectivePrice = gridPrice * (1 - greenShare) + feedInPrice * greenShare
+gridShare = 1 - pvShare - batteryShare
+effectivePrice = gridPrice * gridShare + feedInPrice * pvShare + batteryPrice * batteryShare
+autarky = pvShare + batteryShare * battery.pvShare
 ```
+
+Home and loadpoint consumption each split into PV, battery and grid. PV covers the consumption first, home comes before loadpoints. The battery share costs the price of the stored energy (`battery.price`, priced once per slot from the history), or the feed-in price while that is unknown. CO2 follows the same split.
+
+`autarkyHome` and `autarkyLoadpoints` are the self-sufficiency of home and loadpoint consumption: the share covered by PV, directly or via the battery. Grid energy from the battery counts as import, as for the autarky of the Energy page. Sessions accumulate it as `solarPercentage`.
 
 ## Concurrency Model
 
@@ -147,8 +152,8 @@ The optimizer (`optimizer.evcc.io`, sponsor-gated) solves a linear program over 
 ### Request side: what becomes a battery
 
 - **Home battery meter**: `batteryRequest`. `controllable` = `api.HasCap[api.BatteryController]`. Only controllable batteries get `charge_from_grid` / `discharge_to_grid`.
-- **Loadpoint with vehicle**: `loadpointRequest`, `detail.Type = vehicle`, `detail.loadpoint = &id`, always `controllable`. Needs vehicle capacity (or a session energy limit) to model as storage. `ModeOff` sets `CMax = 0`; `ModeNow` and plans produce a `PDemand` / `SGoal`.
-- **Unmodellable loadpoints** (no vehicle, no capacity and no energy limit, or heaters) are added to the home load (`addUnmodelledLoad`) and get no suggestion.
+- **Loadpoint with vehicle**: `loadpointRequest`, `detail.Type = vehicle`, `detail.loadpoint = &id`, always `controllable`. Needs vehicle capacity, a session energy limit or an energy plan with energy left to model as storage (`vehicleModelled`). Without capacity the planner schedules the charging, even with full automatic control. `ModeOff` sets `CMax = 0`; `ModeNow` and plans produce a `PDemand` / `SGoal`. A loadpoint the optimizer does not control sends its planner schedule as `PDemand`. That is only a minimum, so with late charging `holdBeforeWindow` caps the state (`SCap`) before the plan's final window, else the optimizer fills the vehicle ahead of it.
+- **Unmodellable loadpoints** (no vehicle, no capacity and neither energy limit nor energy plan, or heaters) are added to the home load (`addUnmodelledLoad`) and get no suggestion.
 - Disconnected loadpoints are skipped entirely.
 
 Device key (`batteryDetail.key()`): `battery:<name>` or `loadpoint:<id>`; empty key = cannot act.
@@ -185,7 +190,7 @@ Gated by `OptimizerAutomatic()`: `off` (advisory only), battery-only, or `full` 
 **Home battery** (`requiredBatteryMode`, `core/site_battery.go`), in priority order:
 
 - external mode (API) wins.
-- `Automatic()` and `unmodelledCharging(rate)`: a loadpoint the optimizer does not control is fast charging or on the smart cost limit, and the request does not contain that load: heaters, vehicles without capacity or session energy limit, plan or min soc charging. A vehicle the request models as storage on mode now or the smart cost limit is fixed demand (`fixedDemandModelled`) and does not count. The suggestion did not account for that load, so force `holddischarge`, unless the suggestion is `charge`: grid charging cannot drain the battery into that load.
+- `Automatic()` and `unmodelledCharging(rate)`: a loadpoint the optimizer does not control is fast charging or on the smart cost limit, and the request does not contain that load: heaters, vehicles without capacity, session energy limit or energy plan, plan or min soc charging. A vehicle the request models as storage on mode now or the smart cost limit is fixed demand (`fixedDemandModelled`) and does not count. The suggestion did not account for that load, so force `holddischarge`, unless the suggestion is `charge`: grid charging cannot drain the battery into that load.
 - `Automatic()`: `batterySuggestionMode()` takes the first controllable battery's suggestion (`api.BatteryModeString(s.Action)`); an unknown action releases to `normal`; no suggestion releases to `normal` only if evcc had modified the mode (`batteryModeModified`), otherwise the mode is left untouched. This replaces the grid charge limit and discharge control. TODO: per-battery modes.
 - not automatic: legacy grid charge / discharge control / feed-in discharge rules.
 

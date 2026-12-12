@@ -2332,19 +2332,22 @@ func (lp *Loadpoint) publishChargeProgress() {
 		// workaround for Go-E resetting during disconnect, see
 		// https://github.com/evcc-io/evcc/issues/5092
 		switch session := f - lp.chargedAtStartup; {
+		case !lp.connected():
+			// chargers like go-e keep the last session's energy while disconnected
+
 		case session > maxSessionEnergy:
 			// guard against meters reporting register garbage, see
 			// https://github.com/evcc-io/evcc/issues/32159
 			lp.log.WARN.Printf("ignoring implausible session energy: %.3fkWh", session)
 
 		case session > 0:
-			added, addedGreen := lp.energyMetrics.Update(session)
+			added, addedSolar := lp.energyMetrics.Update(session)
 			if added > 0 {
 				lp.log.DEBUG.Printf("session energy: %.3fkWh", f)
 			}
 
 			if telemetry.Enabled() && added > 0 {
-				telemetry.UpdateEnergy(added, addedGreen)
+				telemetry.UpdateEnergy(added, addedSolar)
 			}
 		}
 	} else if !errors.Is(err, api.ErrNotAvailable) {
@@ -2576,7 +2579,7 @@ func (lp *Loadpoint) phaseSwitchCompleted() bool {
 }
 
 // Update is the main control function. It reevaluates meters and charger state
-func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, greenShare float64, effPrice, effCo2 *float64, dim *dimState) {
+func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effPrice, effCo2 *float64, dim *dimState) {
 	// hold battery boost when SOC drops below the limit: stop draining the battery, but
 	// keep the vehicle prioritised over recharging it (via sitePower priorityAdjustment)
 	// until the vehicle disconnects or the limit is relaxed (see SetBatteryBoostLimit).
@@ -2607,7 +2610,7 @@ func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin
 	lp.updateChargeVoltages()
 	lp.phasesFromChargeCurrents()
 
-	lp.energyMetrics.SetEnvironment(greenShare, effPrice, effCo2)
+	lp.energyMetrics.SetEnvironment(autarky, effPrice, effCo2)
 
 	// update ChargeRater here to make sure initial meter update is caught
 	lp.bus.Publish(evChargeCurrent, lp.offeredCurrent)
@@ -2707,8 +2710,12 @@ NO_DIM:
 	// A stalled optimizer has no suggestion and releases the planner again.
 	suggestion := lp.activeSuggestion()
 	lateChargingHold := lp.lateChargingHold()
+	var planGap bool
 	if suggestion != nil {
-		plannerActive = lp.planDeadlineCritical() || !lateChargingHold && lp.optimizerPlanGap()
+		gap := !lateChargingHold && lp.optimizerPlanGap()
+		// in smart mode the optimizer sets the power, a gap is bridged at the plan's instead of full power
+		planGap = gap && mode == api.ModeSmart
+		plannerActive = lp.planDeadlineCritical() || gap && !planGap
 	}
 
 	// a plan goal above the session limits is the optimizer's to reach, like the planner's slot is below
@@ -2750,6 +2757,11 @@ NO_DIM:
 	// minimum or target charging
 	case minSocNotReached || plannerActive:
 		err = lp.fastCharging()
+		lp.elapsePVTimer() // let PV mode disable immediately afterwards
+
+	// continuing at the next slot's power avoids switching phases for the gap only
+	case planGap:
+		err = lp.optimizerSetpoint(lp.optimizerPlanPower())
 		lp.elapsePVTimer() // let PV mode disable immediately afterwards
 
 	case lp.LimitEnergyReached() && !optimizerPlan:

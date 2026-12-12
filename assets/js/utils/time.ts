@@ -23,6 +23,11 @@ export function timeZone(): string | undefined {
   return state.timeZone;
 }
 
+/** IANA name of the browser time zone, undefined if it has none. */
+export function browserTimeZone(): string | undefined {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+}
+
 /** Wall clock fields like the Date getters: month 0..11. */
 export interface DateParts {
   year: number;
@@ -135,6 +140,30 @@ export function plainDateOf(date: Date | number, tz = state.timeZone): PlainDate
 /** Number of days of a month, 1..12. */
 export function daysInMonth(year: number, month: number): number {
   return plainDate(year, month + 1, 0).day;
+}
+
+/** Current utc offset like "+01:00", empty for an unknown zone. */
+export function utcOffset(tz: string, date: Date | number = Date.now()): string {
+  if (!isTimeZone(tz)) return "";
+  const minutes = offsetIn(new Date(date).getTime(), tz) / 60000;
+  const abs = Math.abs(minutes);
+  return `${minutes < 0 ? "-" : "+"}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+}
+
+/** Both time zones (IANA names) show the same wall clock, in January and in July. */
+export function sameClock(tz: string, otherTz: string): boolean {
+  const year = new Date().getUTCFullYear();
+  return [Date.UTC(year, 0, 1), Date.UTC(year, 6, 1)].every(
+    (ts) => utcOffset(tz, ts) === utcOffset(otherTz, ts)
+  );
+}
+
+/** No time zone is set and the system one is unknown or not what the browser shows. */
+export function timeZoneMissing(configured?: string, system?: string): boolean {
+  // set, or the state has not arrived yet
+  if (configured !== "") return false;
+  const browser = browserTimeZone();
+  return !system || (!!browser && !sameClock(system, browser));
 }
 
 const pad = (value: number) => String(value).padStart(2, "0");
