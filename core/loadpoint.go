@@ -692,6 +692,9 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	// phases are unknown when vehicle disconnects
 	lp.ResetMeasuredPhases()
 
+	// a running enable/disable countdown must not outlive the connection
+	lp.resetPVTimer()
+
 	// energy and duration
 	lp.energyMetrics.Publish("session", lp)
 	lp.publish(keys.ChargedEnergy, lp.GetChargedEnergy())
