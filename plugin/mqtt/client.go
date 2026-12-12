@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cenkalti/backoff/v4"
 	"github.com/eclipse/paho.golang/autopaho"
 	"github.com/eclipse/paho.golang/paho"
 	"github.com/evcc-io/evcc/util"
@@ -156,8 +157,81 @@ func NewClient(log *util.Logger, broker, user, password, clientID string, qos by
 	return mc, nil
 }
 
+// receiveMaximum limits unacknowledged incoming QoS 1/2 messages. paho sizes a
+// buffer per connection by it, unset that is 65535 slots or 512 KiB per reconnect.
+const receiveMaximum uint16 = 128
+
+// setReceiveMaximum is the CONNECT packet builder
+func setReceiveMaximum(cp *paho.Connect, _ *url.URL) (*paho.Connect, error) {
+	if cp.Properties == nil {
+		cp.Properties = &paho.ConnectProperties{}
+	}
+	cp.Properties.ReceiveMaximum = new(receiveMaximum)
+	return cp, nil
+}
+
+// reconnectBackoff delays reconnecting after a connection that dropped soon after it came up,
+// e.g. when another client with the same id takes over the session. autopaho reconnects
+// such a connection without delay, as it only backs off after failed attempts.
+type reconnectBackoff struct {
+	mu sync.Mutex
+	up time.Time
+	bo *backoff.ExponentialBackOff
+}
+
+const (
+	shortLivedConnection = 10 * time.Second
+	maxReconnectDelay    = 10 * time.Minute
+	retryDelay           = 10 * time.Second // autopaho default between failed attempts
+)
+
+func newReconnectBackoff() *reconnectBackoff {
+	return &reconnectBackoff{bo: backoff.NewExponentialBackOff(
+		backoff.WithInitialInterval(time.Second),
+		backoff.WithMultiplier(2),
+		backoff.WithRandomizationFactor(0), // jitter would exceed the max interval
+		backoff.WithMaxInterval(maxReconnectDelay),
+		backoff.WithMaxElapsedTime(0),
+	)}
+}
+
+func (b *reconnectBackoff) connected() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.up = time.Now()
+}
+
+func (b *reconnectBackoff) next(attempt int) time.Duration {
+	if attempt > 0 {
+		return retryDelay
+	}
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if !b.up.IsZero() && time.Since(b.up) < shortLivedConnection {
+		return b.bo.NextBackOff()
+	}
+
+	b.bo.Reset()
+	return 0
+}
+
 // Connect returns the connection once the broker is reached, failing on the first connect error
 func Connect(ctx context.Context, cfg autopaho.ClientConfig, timeout time.Duration) (*autopaho.ConnectionManager, error) {
+	cfg.ConnectPacketBuilder = setReceiveMaximum
+
+	rb := newReconnectBackoff()
+	cfg.ReconnectBackoff = rb.next
+
+	up := cfg.OnConnectionUp
+	cfg.OnConnectionUp = func(cm *autopaho.ConnectionManager, ack *paho.Connack) {
+		rb.connected()
+		if up != nil {
+			up(cm, ack)
+		}
+	}
+
 	errC := make(chan error, 1)
 	cfg.OnConnectError = func(err error) {
 		select {

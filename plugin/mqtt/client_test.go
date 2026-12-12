@@ -3,8 +3,10 @@ package mqtt
 import (
 	"net"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/eclipse/paho.golang/paho"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,6 +23,44 @@ func TestConnectError(t *testing.T) {
 	_, err = NewClient(util.NewLogger("foo"), addr, "", "", ClientID(), 1, false, "", "", "")
 	require.Error(t, err)
 	require.Less(t, time.Since(start), 5*time.Second)
+}
+
+func TestSetReceiveMaximum(t *testing.T) {
+	cp, err := setReceiveMaximum(&paho.Connect{}, nil)
+	require.NoError(t, err)
+	require.Equal(t, receiveMaximum, *cp.Properties.ReceiveMaximum)
+}
+
+func TestReconnectBackoff(t *testing.T) {
+	// fake clock, time only advances on sleep
+	synctest.Test(t, func(t *testing.T) {
+		b := newReconnectBackoff()
+
+		// initial connection and failed attempts
+		require.Zero(t, b.next(0))
+		require.Equal(t, retryDelay, b.next(1))
+
+		// connections dropped right after connecting back off exponentially
+		for _, want := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second} {
+			b.connected()
+			require.Equal(t, want, b.next(0))
+		}
+
+		for range 20 {
+			b.connected()
+			b.next(0)
+		}
+		b.connected()
+		require.Equal(t, maxReconnectDelay, b.next(0))
+
+		// a long-lived connection resets the backoff
+		b.connected()
+		time.Sleep(shortLivedConnection)
+		require.Zero(t, b.next(0))
+
+		b.connected()
+		require.Equal(t, time.Second, b.next(0))
+	})
 }
 
 // a 3.1.1-only broker rejects the MQTT 5 connect with a 3.1.1 CONNACK
