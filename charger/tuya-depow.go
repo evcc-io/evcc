@@ -31,7 +31,8 @@ package charger
 //	                                                             503 residual current self test failed, 504 control pilot error,
 //	                                                             505 other error, 506 diode failure, 507 earthing protection
 //	102  x_metrics           ro      metrics                     {"L1":[V,A,P],"L2":[...],"L3":[...],"t":280,"p":39,"d":20110,"e":22}
-//	                                                             stale outside charging, may freeze for hours
+//	                                                             about every 60 s without request, stale outside charging,
+//	                                                             freezes until midnight when requested too often
 //	                                                             V 0.1 V, A 0.1 A, P 0.1 kW, t 0.1 °C, p 0.1 kW, d session 0.1 s, e session 0.1 kWh, not reset on pause
 //	103  x_selftest          ro      power-on self test result   unused according to vendor
 //	104  x_alarm             ro      alarm                       {"t":"2025-10-23 21:30:00","v":<error code>}
@@ -54,7 +55,7 @@ package charger
 //	155  x_nfc_cfg           rw      NFC                         bool
 //	156  x_earch_free_cfg    rw      earth-free option           bool
 //	157  x_product_variant   ro      product variant             0 default, 1 without NFC
-//	188  x_heartbeat         rw      host heartbeat              true enables fast metrics updates for ~30 s
+//	188  x_heartbeat         rw      metrics request             true requests fast metrics updates, 1 s for ~10 s, then 3 s until ~30 s
 //	189  dp_num              ro      counter                     reset at midnight, presumably daily report count
 //	190  x_plug_charge       rw      plug and charge             bool, start charging when a vehicle is plugged in, user setting
 
@@ -82,7 +83,7 @@ const (
 	tuyaDepowDpNfc       = "155"
 	tuyaDepowDpRefresh   = "188"
 
-	tuyaDepowRefreshInterval = 25 * time.Second
+	tuyaDepowRefreshInterval = time.Minute
 )
 
 // data point code names
@@ -129,6 +130,7 @@ type TuyaDepow struct {
 	mu        sync.Mutex
 	enabled   bool
 	current   int64
+	state     any
 	refreshed time.Time
 }
 
@@ -196,6 +198,8 @@ func (wb *TuyaDepow) Status() (api.ChargeStatus, error) {
 	if err != nil {
 		return api.StatusNone, err
 	}
+
+	wb.refresh(dps[tuyaDepowDpWorkState])
 
 	return tuyaDepowStatus(dps[tuyaDepowDpWorkState])
 }
@@ -330,11 +334,7 @@ func (wb *TuyaDepow) metrics() (tuyaDepowMetrics, bool, error) {
 		return res, false, err
 	}
 
-	// fast updates seem to use up a daily report budget, after which metrics freeze until midnight
 	charging := tuyaDepowCharging(dps)
-	if charging {
-		wb.refresh()
-	}
 
 	s, ok := dps[tuyaDepowDpMetrics].(string)
 	if !ok {
@@ -345,16 +345,24 @@ func (wb *TuyaDepow) metrics() (tuyaDepowMetrics, bool, error) {
 	return res, charging, err
 }
 
-// refresh requests fast metrics updates from the charger
-func (wb *TuyaDepow) refresh() {
+// refresh requests fast metrics updates when the work state changes.
+// Frequent requests use up a daily report budget, after which metrics freeze until midnight.
+func (wb *TuyaDepow) refresh(state any) {
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
 
-	if time.Since(wb.refreshed) > tuyaDepowRefreshInterval {
-		if err := wb.conn.Set(map[string]any{tuyaDepowDpRefresh: true}); err == nil {
-			wb.refreshed = time.Now()
-		}
+	if state == wb.state {
+		return
 	}
+
+	if time.Since(wb.refreshed) > tuyaDepowRefreshInterval {
+		if err := wb.conn.Set(map[string]any{tuyaDepowDpRefresh: true}); err != nil {
+			return
+		}
+		wb.refreshed = time.Now()
+	}
+
+	wb.state = state
 }
 
 var _ api.Meter = (*TuyaDepow)(nil)
