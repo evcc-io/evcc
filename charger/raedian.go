@@ -31,6 +31,9 @@ import (
 
 // https://api.library.loxone.com/downloader/file/2425/Modbus%20Protocol%20RAEDIAN%20AC%20Wallbox%20v0.3.pdf
 
+// register layout of ABB Terra AC shifted by 0x4000
+// https://library.e.abb.com/public/982c2befa2734d259e66d76fa4a7ba77/ABB_Terra_AC_Charger_ModbusCommunication_v1.11.pdf
+
 // Raedian charger implementation
 type Raedian struct {
 	conn *modbus.Connection
@@ -40,7 +43,7 @@ type Raedian struct {
 const (
 	raedianRegSerial        = 0x8000 // 4 regs RO
 	raedianRegFirmware      = 0x8004 // uint32 RO
-	raedianRegMaxRated      = 0x8006 // uint32 RO mA
+	raedianRegMaxRated      = 0x8006 // uint32 RO mA user settable
 	raedianRegErrorCode     = 0x8008 // uint32 RO
 	raedianRegSocketLock    = 0x800A // uint32 RO
 	raedianRegStatus        = 0x800C // uint32 RO ENUM
@@ -49,6 +52,8 @@ const (
 	raedianRegVoltages      = 0x8016 // uint32 RO 0.1V
 	raedianRegPower         = 0x801C // uint32 RO W
 	raedianRegChargedEnergy = 0x801E // uint32 RO Wh
+	raedianRegTimeout       = 0x8020 // uint16 RO s
+	raedianRegFallback      = 0x8024 // uint16 RO A
 	raedianRegMaxCurrent    = 0x8100 // uint32 WO mA
 	raedianRegPhases        = 0x8102 // uint16 WO
 	raedianRegStartStop     = 0x8105 // uint16 WO 0=start, 1=stop
@@ -306,7 +311,7 @@ func (wb *Raedian) Diagnose() {
 		fmt.Printf("\tFirmware:\t%d.%d.%d\n", b[0], b[1], b[2])
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(raedianRegMaxRated, 2); err == nil {
-		fmt.Printf("\tMax rated current:\t%dmA\n", binary.BigEndian.Uint32(b))
+		fmt.Printf("\tMax current (user setting):\t%dmA\n", binary.BigEndian.Uint32(b))
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(raedianRegCurrentLimit, 2); err == nil {
 		fmt.Printf("\tCharging current limit:\t%dmA\n", binary.BigEndian.Uint32(b))
@@ -316,6 +321,12 @@ func (wb *Raedian) Diagnose() {
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(raedianRegStatus, 2); err == nil {
 		fmt.Printf("\tStatus:\t%x\n", b)
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(raedianRegTimeout, 1); err == nil {
+		fmt.Printf("\tCommunication timeout:\t%ds\n", binary.BigEndian.Uint16(b))
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(raedianRegFallback, 1); err == nil {
+		fmt.Printf("\tFallback limit:\t%dA\n", binary.BigEndian.Uint16(b))
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(raedianRegErrorCode, 2); err == nil {
 		fmt.Printf("\tError code:\t%x\n", binary.BigEndian.Uint32(b))
