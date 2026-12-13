@@ -32,11 +32,10 @@ func createPayload(id easee.ObservationID, timestamp time.Time, dataType easee.D
 func newEasee() *Easee {
 	log := util.NewLogger("easee")
 	e := Easee{
-		Cloud:     easee.NewCloud(log, "", 500*time.Millisecond),
-		log:       log,
-		obsTime:   make(map[easee.ObservationID]time.Time),
-		startDone: func() {},
-		obsC:      make(chan easee.Observation),
+		easeeCloud: newEaseeCloud(log, "", 500*time.Millisecond),
+		obsTime:    make(map[easee.ObservationID]time.Time),
+		startDone:  func() {},
+		obsC:       make(chan easee.Observation),
 	}
 	return &e
 }
@@ -261,7 +260,7 @@ func TestEasee_MaxCurrent(t *testing.T) {
 		t.Logf("%+v", tc)
 
 		e := newEasee()
-		e.Charger = "CHARGERID"
+		e.charger = "CHARGERID"
 		e.maxChargerCurrent = 16
 		e.dynamicChargerCurrent = tc.expectCurrent // noop: already at target (capped) value
 
@@ -334,7 +333,7 @@ func TestEasee_CommandResponse_legitimate(t *testing.T) {
 		errCh <- nil
 	}()
 
-	_, err = e.Dispatcher.Send(uri, nil)
+	_, err = e.dispatcher.Send(uri, nil)
 	assert.NoError(t, err)
 	<-errCh
 }
@@ -343,7 +342,7 @@ func TestEasee_CommandResponse_expectedOrphan(t *testing.T) {
 	e := newEasee()
 
 	// Pre-register the expected orphan via the dispatcher's public API
-	e.Dispatcher.ExpectOrphan(easee.CIRCUIT_MAX_CURRENT_P1)
+	e.dispatcher.ExpectOrphan(easee.CIRCUIT_MAX_CURRENT_P1)
 
 	resp := easee.SignalRCommandResponse{
 		SerialNumber: "EH123456",
@@ -362,7 +361,7 @@ func TestEasee_CommandResponse_expectedOrphan(t *testing.T) {
 	})
 
 	// Counter should now be zero — a second response would be rogue
-	assert.False(t, e.Dispatcher.CancelOrphan(easee.CIRCUIT_MAX_CURRENT_P1))
+	assert.False(t, e.dispatcher.CancelOrphan(easee.CIRCUIT_MAX_CURRENT_P1))
 }
 
 func TestEasee_CommandResponse_rogueAfterOrphanConsumed(t *testing.T) {
@@ -373,7 +372,7 @@ func TestEasee_CommandResponse_rogueAfterOrphanConsumed(t *testing.T) {
 	e := newEasee()
 
 	// Register and immediately consume via CommandResponse
-	e.Dispatcher.ExpectOrphan(easee.CIRCUIT_MAX_CURRENT_P1)
+	e.dispatcher.ExpectOrphan(easee.CIRCUIT_MAX_CURRENT_P1)
 
 	resp := easee.SignalRCommandResponse{
 		SerialNumber: "EH123456",
@@ -424,7 +423,7 @@ func TestEasee_CommandResponse_matchedByID(t *testing.T) {
 		errCh <- nil
 	}()
 
-	_, err = e.Dispatcher.Send(uri, nil)
+	_, err = e.dispatcher.Send(uri, nil)
 	assert.NoError(t, err)
 	<-errCh
 }
@@ -435,9 +434,9 @@ func TestEasee_Phases1p3p_registersExpectedOrphan(t *testing.T) {
 	const chargerID = "TESTTEST"
 
 	e := newEasee()
-	e.Charger = chargerID
-	e.SiteID = siteID
-	e.CircuitID = circuitID
+	e.charger = chargerID
+	e.site = siteID
+	e.circuit = circuitID
 
 	httpmock.ActivateNonDefault(e.Client)
 	defer httpmock.DeactivateAndReset()
@@ -465,7 +464,7 @@ func TestEasee_Phases1p3p_registersExpectedOrphan(t *testing.T) {
 	// The orphan counter should have been registered before the POST.
 	// Since no CommandResponse arrived in this test, the counter stays at 1.
 	// CancelOrphan returns true iff a counter entry was consumed.
-	assert.True(t, e.Dispatcher.CancelOrphan(easee.CIRCUIT_MAX_CURRENT_P1),
+	assert.True(t, e.dispatcher.CancelOrphan(easee.CIRCUIT_MAX_CURRENT_P1),
 		"expected orphan should be registered before the POST")
 }
 
@@ -475,7 +474,7 @@ func TestEasee_Phases1p3p_chargerLevel(t *testing.T) {
 	const chargerID = "TESTTEST"
 
 	e := newEasee()
-	e.Charger = chargerID
+	e.charger = chargerID
 	e.opMode = easee.ModeDisconnected // no pause/resume
 
 	httpmock.ActivateNonDefault(e.Client)
@@ -689,6 +688,19 @@ func TestChargerOpMode_RequestsLoadpointUpdate(t *testing.T) {
 	})
 }
 
+func TestIsTNGrid(t *testing.T) {
+	// TN grid types must return true
+	assert.True(t, isTNGrid(easee.PowerGridTN3Phase))
+	assert.True(t, isTNGrid(easee.PowerGridTN2PhasePin234))
+	assert.True(t, isTNGrid(easee.PowerGridTN1Phase))
+
+	// IT grid types, zero, and unknown values must return false
+	assert.False(t, isTNGrid(4))  // IT3Phase
+	assert.False(t, isTNGrid(5))  // IT1Phase
+	assert.False(t, isTNGrid(0))  // absent / unknown
+	assert.False(t, isTNGrid(99)) // arbitrary unknown
+}
+
 // makeTestSite returns a Site with a single Circuit containing the given charger IDs.
 // Site.ID = 111, Circuit.ID = 222.
 func makeTestSite(chargerIDs ...string) easee.Site {
@@ -748,7 +760,7 @@ func TestDetermineCircuit(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEasee()
-			e.Charger = chargerID
+			e.charger = chargerID
 
 			httpmock.ActivateNonDefault(e.Client)
 			defer httpmock.DeactivateAndReset()
@@ -762,13 +774,13 @@ func TestDetermineCircuit(t *testing.T) {
 					httpmock.NewStringResponder(tc.httpStatus, ""))
 			}
 
-			err := e.DetermineCircuit(makeTestSite(tc.chargerIDs...))
+			err := e.determineCircuit(makeTestSite(tc.chargerIDs...))
 
 			if tc.wantErr {
 				assert.Error(t, err)
 			} else {
 				assert.NoError(t, err)
-				assert.Equal(t, tc.wantCircuit, e.CircuitID)
+				assert.Equal(t, tc.wantCircuit, e.circuit)
 			}
 		})
 	}
@@ -790,7 +802,7 @@ func TestEasee_Enable_clampsCurrentOnChargeStart(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEasee()
-			e.Charger = chargerID
+			e.charger = chargerID
 			e.current = tc.current
 			e.dynamicChargerCurrent = tc.current
 			e.opMode = easee.ModeAwaitingAuthentication

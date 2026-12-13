@@ -46,8 +46,7 @@ const observationTimeout = 20 * time.Minute
 
 // Easee charger implementation
 type Easee struct {
-	easee.Cloud
-	log                   *util.Logger
+	easeeCloud
 	mux                   sync.RWMutex
 	maxChargerCurrent     float64
 	dynamicChargerCurrent float64
@@ -112,16 +111,15 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 	done := make(chan struct{})
 
 	c := &Easee{
-		Cloud:     easee.NewCloud(log, charger, timeout),
-		log:       log,
-		authorize: authorize,
-		current:   6, // default current
-		startDone: sync.OnceFunc(func() { close(done) }),
-		obsC:      make(chan easee.Observation),
-		obsTime:   make(map[easee.ObservationID]time.Time),
+		easeeCloud: newEaseeCloud(log, charger, timeout),
+		authorize:  authorize,
+		current:    6, // default current
+		startDone:  sync.OnceFunc(func() { close(done) }),
+		obsC:       make(chan easee.Observation),
+		obsTime:    make(map[easee.ObservationID]time.Time),
 	}
 
-	ts, err := c.Authenticate(user, password)
+	ts, err := c.authenticate(user, password)
 	if err != nil {
 		return nil, err
 	}
@@ -137,14 +135,14 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 			return nil, fmt.Errorf("cannot determine charger id, found: %v", lo.Map(chargers, func(c easee.Charger, _ int) string { return c.ID }))
 		}
 
-		c.Charger = chargers[0].ID
+		c.charger = chargers[0].ID
 	}
 
-	if err := c.DiscoverCircuit(); err != nil {
+	if err := c.discoverCircuit(); err != nil {
 		return nil, err
 	}
 
-	client, err := c.NewStream(ctx, c, c.connect(ts), func() backoff.BackOff {
+	client, err := c.newStream(ctx, c, c.connect(ts), func() backoff.BackOff {
 		return backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0))
 	})
 
@@ -205,7 +203,7 @@ func (c *Easee) connect(ts oauth2.TokenSource) func() (signalr.Connection, error
 			}
 		}()
 
-		return c.ConnectStream(context.Background(), ts)
+		return c.connectStream(context.Background(), ts)
 	}
 }
 
@@ -217,7 +215,7 @@ func (c *Easee) subscribe(client signalr.Client) {
 	go func() {
 		for state := range stateC {
 			if state == signalr.ClientConnected {
-				if err := <-client.Send("SubscribeWithCurrentState", c.Charger, true); err != nil {
+				if err := <-client.Send("SubscribeWithCurrentState", c.charger, true); err != nil {
 					c.log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
 				}
 			}
@@ -442,8 +440,8 @@ func (c *Easee) Enable(enable bool) (err error) {
 			Enabled: &enable,
 		}
 
-		uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.Charger)
-		if _, err := c.Dispatcher.Send(uri, data); err != nil {
+		uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.charger)
+		if _, err := c.dispatcher.Send(uri, data); err != nil {
 			return err
 		}
 	}
@@ -470,8 +468,8 @@ func (c *Easee) Enable(enable bool) (err error) {
 		}
 	}
 
-	uri := fmt.Sprintf("%s/chargers/%s/commands/%s", easee.API, c.Charger, action)
-	if _, err := c.Dispatcher.Send(uri, nil); err != nil {
+	uri := fmt.Sprintf("%s/chargers/%s/commands/%s", easee.API, c.charger, action)
+	if _, err := c.dispatcher.Send(uri, nil); err != nil {
 		return err
 	}
 
@@ -569,8 +567,8 @@ func (c *Easee) MaxCurrent(current int64) error {
 		DynamicChargerCurrent: &cur,
 	}
 
-	uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.Charger)
-	noop, err := c.Dispatcher.Send(uri, data)
+	uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.charger)
+	noop, err := c.dispatcher.Send(uri, data)
 	if err != nil {
 		return err
 	}
@@ -658,7 +656,7 @@ func (c *Easee) Phases1p3p(phases int) error {
 	c.mux.RLock()
 	phaseMode := c.phaseMode
 	c.mux.RUnlock()
-	if pauseRequired, err := c.WritePhases(phaseMode, phases); err != nil || !pauseRequired {
+	if pauseRequired, err := c.writePhases(phaseMode, phases); err != nil || !pauseRequired {
 		return err
 	}
 	return c.Enable(false)
@@ -671,7 +669,7 @@ func (c *Easee) GetPhases() (int, error) {
 	c.mux.RLock()
 	defer c.mux.RUnlock()
 	var phases int
-	if c.CircuitID != 0 {
+	if c.circuit != 0 {
 		// circuit level controlled charger
 		for _, dcc := range c.dynamicCircuitCurrent {
 			if dcc > 0 {
@@ -732,9 +730,9 @@ func (c *Easee) updateSmartCharging() {
 			SmartCharging: &isSmartCharging,
 		}
 
-		uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.Charger)
+		uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.charger)
 
-		if _, err := c.Dispatcher.Send(uri, data); err != nil {
+		if _, err := c.dispatcher.Send(uri, data); err != nil {
 			c.log.WARN.Printf("smart charging: %v", err)
 			return
 		}
