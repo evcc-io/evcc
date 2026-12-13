@@ -23,6 +23,18 @@ func TestTuyaDepowStatus(t *testing.T) {
 	}
 }
 
+func TestTuyaDepowCharging(t *testing.T) {
+	for _, tc := range []struct {
+		state    any
+		expected bool
+	}{
+		{float64(101), false}, {float64(201), false}, {float64(204), false},
+		{float64(300), true}, {float64(403), false}, {nil, false},
+	} {
+		assert.Equal(t, tc.expected, tuyaDepowCharging(map[string]any{tuyaDepowDpWorkState: tc.state}), tc.state)
+	}
+}
+
 func TestTuyaDepowLimits(t *testing.T) {
 	for _, tc := range []struct {
 		dps      map[string]any
