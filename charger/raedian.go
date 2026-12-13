@@ -31,21 +31,21 @@ import (
 
 // Raedian charger implementation
 type Raedian struct {
-	log     *util.Logger
-	conn    *modbus.Connection
-	curr    uint32 // mA
-	enabled bool
+	log  *util.Logger
+	conn *modbus.Connection
+	curr uint32 // mA
 }
 
 const (
 	raedianRegStatus        = 0x800C // uint32 RO ENUM
+	raedianRegCurrentLimit  = 0x800E // uint32 RO mA
 	raedianRegCurrents      = 0x8010 // uint32 RO mA
 	raedianRegVoltages      = 0x8016 // uint32 RO 0.1V
 	raedianRegPower         = 0x801C // uint32 RO W
 	raedianRegChargedEnergy = 0x801E // uint32 RO Wh
 	raedianRegMaxCurrent    = 0x8100 // uint32 WO mA
 	raedianRegPhases        = 0x8102 // uint16 WO
-	raedianRegStartStop     = 0x8105 // uint16 WO 1=start, 0=stop
+	raedianRegStartStop     = 0x8105 // uint16 WO 0=start, 1=stop
 )
 
 func init() {
@@ -84,11 +84,11 @@ func NewRaedian(ctx context.Context, settings modbus.Settings) (*Raedian, error)
 	return wb, nil
 }
 
-// Status implements the api.Charger interface
-func (wb *Raedian) Status() (api.ChargeStatus, error) {
+// state reads the charging state
+func (wb *Raedian) state() (byte, error) {
 	b, err := wb.conn.ReadHoldingRegisters(raedianRegStatus, 2)
 	if err != nil {
-		return api.StatusNone, err
+		return 0, err
 	}
 
 	// Register layout: A3 A2 A1 A0 (big-endian)
@@ -101,31 +101,58 @@ func (wb *Raedian) Status() (api.ChargeStatus, error) {
 	// 0x03: State C1: EV Ready for charge, S2 closed(no PWM)
 	// 0x04: State C2: Charging Contact closed, energy delivering.
 	// 0x05: Other
+	return b[2] & 0x7F, nil
+}
 
-	state := b[2] & 0x7F
+// Status implements the api.Charger interface
+func (wb *Raedian) Status() (api.ChargeStatus, error) {
+	state, err := wb.state()
+	if err != nil {
+		return api.StatusNone, err
+	}
+
 	switch state {
 	case 0x00:
 		return api.StatusA, nil
-	case 0x01:
-		wb.enabled = false
+	case 0x01, 0x02:
 		return api.StatusB, nil
-	case 0x02:
-		wb.enabled = true
-		return api.StatusB, nil
-	case 0x03:
-		wb.enabled = false
-		return api.StatusC, nil
-	case 0x04:
-		wb.enabled = true
+	case 0x03, 0x04:
 		return api.StatusC, nil
 	default:
 		return api.StatusNone, fmt.Errorf("invalid status: %#x", state)
 	}
 }
 
+var _ api.StatusReasoner = (*Raedian)(nil)
+
+// StatusReason implements the api.StatusReasoner interface
+func (wb *Raedian) StatusReason() (api.Reason, error) {
+	state, err := wb.state()
+	if err != nil {
+		return api.ReasonUnknown, err
+	}
+
+	if state != 0x01 {
+		return api.ReasonUnknown, nil
+	}
+
+	// B1 (no PWM) is also reported while the current limit is zero
+	enabled, err := wb.Enabled()
+	if err != nil || !enabled {
+		return api.ReasonUnknown, err
+	}
+
+	return api.ReasonWaitingForAuthorization, nil
+}
+
 // Enabled implements the api.Charger interface
 func (wb *Raedian) Enabled() (bool, error) {
-	return wb.enabled, nil
+	b, err := wb.conn.ReadHoldingRegisters(raedianRegCurrentLimit, 2)
+	if err != nil {
+		return false, err
+	}
+
+	return binary.BigEndian.Uint32(b) != 0, nil
 }
 
 // Enable implements the api.Charger interface
@@ -139,10 +166,6 @@ func (wb *Raedian) Enable(enable bool) error {
 	binary.BigEndian.PutUint32(b, cur)
 
 	_, err := wb.conn.WriteMultipleRegisters(raedianRegMaxCurrent, 2, b)
-	if err == nil {
-		wb.enabled = enable
-	}
-
 	return err
 }
 
