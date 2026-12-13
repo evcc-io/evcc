@@ -55,8 +55,8 @@ func percentileOrAvg(vals []float64, percentile float64) float64 {
 
 // energyProfileFiltered returns the 96-slot profile of the local day at the given percentile
 // (0..1, linear interpolation between ranks; 0 = average), optionally
-// restricted to a single weekday (0=Sunday).
-func energyProfileFiltered(entity entity, from time.Time, weekday *int, percentile float64) (*[96]float64, error) {
+// restricted to a single weekday (0=Sunday) and excluding the given local days (YYYY-MM-DD).
+func energyProfileFiltered(entity entity, from time.Time, weekday *int, percentile float64, exclude ...string) (*[96]float64, error) {
 	database, err := db.Instance.DB()
 	if err != nil {
 		return nil, err
@@ -84,6 +84,9 @@ func energyProfileFiltered(entity entity, from time.Time, weekday *int, percenti
 
 		t := time.Unix(ts, 0)
 		if weekday != nil && int(t.Weekday()) != *weekday {
+			continue
+		}
+		if slices.Contains(exclude, t.Format(time.DateOnly)) {
 			continue
 		}
 

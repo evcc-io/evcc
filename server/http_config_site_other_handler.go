@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/evcc-io/evcc/api/globalconfig"
 	"github.com/evcc-io/evcc/core"
@@ -71,7 +72,7 @@ func updateSponsortokenHandler(pub publisher) func(w http.ResponseWriter, r *htt
 			return
 		}
 
-		token := req.Token
+		token := strings.TrimSpace(req.Token)
 
 		if token != "" {
 			if err := sponsor.ConfigureSponsorship(token); err != nil {
