@@ -36,8 +36,10 @@ import (
 
 // Raedian charger implementation
 type Raedian struct {
-	conn *modbus.Connection
-	curr uint32 // mA
+	log        *util.Logger
+	conn       *modbus.Connection
+	curr       uint32 // mA
+	noReadback bool
 }
 
 const (
@@ -53,6 +55,7 @@ const (
 	raedianRegPower         = 0x801C // uint32 RO W
 	raedianRegChargedEnergy = 0x801E // uint32 RO Wh
 	raedianRegTimeout       = 0x8020 // uint16 RO s
+	raedianRegReadback      = 0x8022 // uint32 RO mA limit set by Modbus
 	raedianRegFallback      = 0x8024 // uint16 RO A
 	raedianRegMaxCurrent    = 0x8100 // uint32 WO mA
 	raedianRegPhases        = 0x8102 // uint16 WO
@@ -91,16 +94,17 @@ func NewRaedian(ctx context.Context, settings modbus.Settings) (*Raedian, error)
 	conn.Logger(log.TRACE)
 
 	wb := &Raedian{
+		log:  log,
 		conn: conn,
 		curr: 6000, // assume min current
 	}
 
-	go wb.heartbeat(ctx, log)
+	go wb.heartbeat(ctx)
 
 	return wb, nil
 }
 
-func (wb *Raedian) heartbeat(ctx context.Context, log *util.Logger) {
+func (wb *Raedian) heartbeat(ctx context.Context) {
 	for tick := time.Tick(30 * time.Second); ; {
 		select {
 		case <-ctx.Done():
@@ -109,7 +113,7 @@ func (wb *Raedian) heartbeat(ctx context.Context, log *util.Logger) {
 		}
 
 		if _, err := wb.state(); err != nil {
-			log.ERROR.Println("heartbeat:", err)
+			wb.log.ERROR.Println("heartbeat:", err)
 		}
 	}
 }
@@ -175,9 +179,9 @@ func (wb *Raedian) StatusReason() (api.Reason, error) {
 		return api.ReasonUnknown, nil
 	}
 
-	// B1 (no PWM) is also reported while the current limit is zero
-	enabled, err := wb.Enabled()
-	if err != nil || !enabled {
+	// B1 (no PWM) is also reported while the effective limit pauses charging
+	limit, err := wb.readCurrent(raedianRegCurrentLimit)
+	if err != nil || limit < 6000 {
 		return api.ReasonUnknown, err
 	}
 
@@ -186,12 +190,31 @@ func (wb *Raedian) StatusReason() (api.Reason, error) {
 
 // Enabled implements the api.Charger interface
 func (wb *Raedian) Enabled() (bool, error) {
-	b, err := wb.conn.ReadHoldingRegisters(raedianRegCurrentLimit, 2)
-	if err != nil {
-		return false, err
+	if !wb.noReadback {
+		curr, err := wb.readCurrent(raedianRegReadback)
+		if err == nil {
+			return curr != 0, nil
+		}
+		if !modbus.IsException(err) {
+			return false, err
+		}
+
+		wb.log.DEBUG.Println("current limit readback not supported, using effective limit")
+		wb.noReadback = true
 	}
 
-	return binary.BigEndian.Uint32(b) != 0, nil
+	curr, err := wb.readCurrent(raedianRegCurrentLimit)
+	return curr != 0, err
+}
+
+// readCurrent reads a current register in mA
+func (wb *Raedian) readCurrent(reg uint16) (uint32, error) {
+	b, err := wb.conn.ReadHoldingRegisters(reg, 2)
+	if err != nil {
+		return 0, err
+	}
+
+	return binary.BigEndian.Uint32(b), nil
 }
 
 // Enable implements the api.Charger interface
@@ -312,6 +335,9 @@ func (wb *Raedian) Diagnose() {
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(raedianRegMaxRated, 2); err == nil {
 		fmt.Printf("\tMax current (user setting):\t%dmA\n", binary.BigEndian.Uint32(b))
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(raedianRegReadback, 2); err == nil {
+		fmt.Printf("\tCurrent limit set by Modbus:\t%dmA\n", binary.BigEndian.Uint32(b))
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(raedianRegCurrentLimit, 2); err == nil {
 		fmt.Printf("\tCharging current limit:\t%dmA\n", binary.BigEndian.Uint32(b))
