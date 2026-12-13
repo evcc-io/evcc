@@ -264,9 +264,9 @@ func TestGetSocPlanGoals(t *testing.T) {
 		config.NewStaticDevice(config.Named{Name: name}, api.Vehicle(v)),
 	))
 	require.NoError(t, settings.SetJson("vehicle."+name+"."+keys.RepeatingPlans, []api.RepeatingPlan{
-		{Weekdays: []int{0, 1, 2, 3, 4, 5, 6}, Time: "07:00", Tz: "UTC", Soc: 60, Active: true},
-		{Weekdays: []int{3}, Time: "09:00", Tz: "UTC", Soc: 90, Active: true},
-		{Weekdays: []int{3}, Time: "10:00", Tz: "UTC", Soc: 100, Active: false},
+		{Weekdays: []int{0, 1, 2, 3, 4, 5, 6}, Time: "07:00", Soc: 60, Active: true},
+		{Weekdays: []int{3}, Time: "09:00", Soc: 90, Active: true},
+		{Weekdays: []int{3}, Time: "10:00", Soc: 100, Active: false},
 	}))
 	t.Cleanup(func() { _ = settings.Delete("vehicle." + name + "." + keys.RepeatingPlans) })
 

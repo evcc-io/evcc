@@ -1189,7 +1189,8 @@
     "consumers": {
       "chart": {
         "bars": "Stĺpik",
-        "pattern": "Vzor"
+        "pattern": "Vzor",
+        "treemap": "Stromová mapa"
       },
       "cost": "Výdavky",
       "others": "Ostatné",
@@ -1198,11 +1199,7 @@
         "grid": "sieť",
         "pv": "solár"
       },
-      "title": "Spotrebiče",
-      "view": {
-        "river": "Rieka",
-        "treemap": "Stromová mapa"
-      }
+      "title": "Spotrebiče"
     },
     "direction": {
       "battery": {

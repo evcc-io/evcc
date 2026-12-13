@@ -18,12 +18,15 @@ requirements:
       Homehub (EKRHH) needs to be configured in mode 4 (Modbus TCP/IP for air2air heat pumps).
 discovery:
   mdns: ["_dkapi._tcp"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
     id: 1
+  - name: dimpower
 render: |
   type: sgready
+  dimpower: {{ .dimpower }}
   getmode:
     source: map
     values:

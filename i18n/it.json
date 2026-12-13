@@ -1242,15 +1242,12 @@
     "consumers": {
       "chart": {
         "bars": "Barre",
-        "pattern": "Andamento"
+        "pattern": "Andamento",
+        "treemap": "Mappa ad albero"
       },
       "cost": "Costo",
       "others": "Altri",
-      "title": "Consumatori",
-      "view": {
-        "river": "Fiume",
-        "treemap": "Mappa ad albero"
-      }
+      "title": "Consumatori"
     },
     "direction": {
       "battery": {

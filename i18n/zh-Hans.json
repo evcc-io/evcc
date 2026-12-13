@@ -1178,15 +1178,12 @@
     "consumers": {
       "chart": {
         "bars": "柱状图",
-        "pattern": "模式"
+        "pattern": "模式",
+        "treemap": "矩形树图"
       },
       "cost": "成本",
       "others": "其他",
-      "title": "耗电设备",
-      "view": {
-        "river": "河流图",
-        "treemap": "矩形树图"
-      }
+      "title": "耗电设备"
     },
     "direction": {
       "battery": {

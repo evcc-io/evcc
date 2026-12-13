@@ -15,6 +15,7 @@ requirements:
       Modbus TCP must be enabled at the SolvisControl under "Settings / Network".
       Control is done via the hot water target temperature.
       The controller does not support power reduction (dim).
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
@@ -36,8 +37,10 @@ params:
     type: choice
     choice: ["warmwater", "buffer"]
     default: warmwater
+  - name: dimpower
 render: |
   type: sgready
+  dimpower: {{ .dimpower }}
   # The controller has no mode register, the mode is tracked by evcc.
   # It could be read back from 2305:
   # getmode:

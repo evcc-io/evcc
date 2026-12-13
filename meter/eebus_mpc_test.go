@@ -104,7 +104,7 @@ func TestMPC_SCE3_ActiveACCurrent(t *testing.T) {
 	t.Run("ATC_SCE3_PT_MAActiveACCurrent_001_003_005", func(t *testing.T) {
 		c, mm, entity := newMPCMeter(t)
 		mm.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.MPCCurrentPerPhase).Return(true)
-		mm.EXPECT().CurrentPerPhase(entity).Return([]float64{5.1, 5.2, 5.3}, nil)
+		mm.EXPECT().CurrentPerPhase(entity).Return(phases(5.1, 5.2, 5.3), nil)
 
 		l1, l2, l3, err := c.Currents()
 		require.NoError(t, err)
@@ -131,7 +131,7 @@ func TestMPC_SCE4_ACVoltage(t *testing.T) {
 	t.Run("ATC_SCE4_PT_MAACVoltage", func(t *testing.T) {
 		c, mm, entity := newMPCMeter(t)
 		mm.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.MPCVoltagePerPhase).Return(true)
-		mm.EXPECT().VoltagePerPhase(entity).Return([]float64{230.0, 230.5, 229.5}, nil)
+		mm.EXPECT().VoltagePerPhase(entity).Return(phases(230.0, 230.5, 229.5), nil)
 
 		u1, u2, u3, err := c.Voltages()
 		require.NoError(t, err)

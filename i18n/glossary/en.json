@@ -103,6 +103,14 @@
         "description": "Overlay opened from a page for settings or confirmations. Called modal only in code.",
         "other": "dialog"
     },
+    "dimPower": {
+        "description": "Maximum consumption a device keeps while the external limit dims it.",
+        "other": "power while dimmed"
+    },
+    "directUse": {
+        "description": "Solar production used on site at the moment it is produced.",
+        "other": "direct use"
+    },
     "dynamicTariff": {
         "description": "Tariff whose prices change over time, e.g. every hour or 15 minutes.",
         "other": "dynamic tariff"
@@ -256,7 +264,7 @@
         "other": "savings"
     },
     "selfConsumption": {
-        "description": "Share of solar production used on site instead of exported.",
+        "description": "Solar production used on site, directly or via the battery.",
         "other": "self-consumption"
     },
     "solar": {
