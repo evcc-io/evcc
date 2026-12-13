@@ -114,3 +114,15 @@ func mbheaders(includeAuthServerHeader bool, region string) map[string]string {
 
 	return headers
 }
+
+// defaultHeaders adds headers unless the request already defines them
+func defaultHeaders(headers map[string]string) func(*http.Request) error {
+	return func(req *http.Request) error {
+		for k, v := range headers {
+			if req.Header.Get(k) == "" {
+				req.Header.Set(k, v)
+			}
+		}
+		return nil
+	}
+}

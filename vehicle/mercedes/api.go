@@ -3,6 +3,7 @@ package mercedes
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/evcc-io/evcc/util"
@@ -32,7 +33,7 @@ func NewAPI(log *util.Logger, identity *Identity) *API {
 			Source: identity,
 			Base:   client.Transport,
 		},
-		Decorator: transport.DecorateHeaders(mbheaders(false, identity.region)),
+		Decorator: defaultHeaders(mbheaders(false, identity.region)),
 	}
 
 	return &API{
@@ -83,9 +84,29 @@ func (v *API) Update(vin string) (*pb.VehicleStatusUpdate, error) {
 
 // Status returns the status update of the vehicle from the widget api. It only holds a few attributes.
 func (v *API) Status(vin string) (*pb.VehicleStatusUpdate, error) {
+	// the attributes depend on the os, only android gets the charging status
+	res, err := v.status(vin, map[string]string{
+		"Ris-Os-Name":    "android",
+		"Ris-Os-Version": "14",
+	})
+
+	if se, ok := errors.AsType[*request.StatusError](err); ok && !se.HasStatus(http.StatusTooManyRequests) {
+		v.log.DEBUG.Printf("widget api: %v, retrying as ios", err)
+		return v.status(vin, nil)
+	}
+
+	return res, err
+}
+
+func (v *API) status(vin string, headers map[string]string) (*pb.VehicleStatusUpdate, error) {
 	uri := fmt.Sprintf("%s/v1/vehicle/%s/vehicleattributes?usecase=%s", getWidgetUri(v.region), vin, widgetUsecase)
 
-	data, err := v.GetBody(uri)
+	req, err := request.New(http.MethodGet, uri, nil, headers)
+	if err != nil {
+		return nil, err
+	}
+
+	data, err := v.DoBody(req)
 	if err != nil {
 		return nil, err
 	}

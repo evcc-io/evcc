@@ -12,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
+	"github.com/evcc-io/evcc/util/transport"
 	"github.com/evcc-io/evcc/vehicle/mercedes/pb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,7 +31,7 @@ func TestStatus(t *testing.T) {
 	body, err := hex.DecodeString(widgetResponse)
 	require.NoError(t, err)
 
-	v := &API{Helper: request.NewHelper(util.NewLogger("test")), region: "EMEA"}
+	v := &API{Helper: request.NewHelper(util.NewLogger("test")), log: util.NewLogger("test"), region: "EMEA"}
 	v.Client.Transport = roundTripper(func(req *http.Request) (*http.Response, error) {
 		assert.Equal(t, "/v1/vehicle/VIN/vehicleattributes", req.URL.Path)
 		assert.Equal(t, "widget_tank", req.URL.Query().Get("usecase"))
@@ -90,6 +91,49 @@ func TestUpdate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(69), res.GetSoc().GetValue())
 	assert.Equal(t, 2, requests)
+}
+
+func TestStatusOs(t *testing.T) {
+	body, err := hex.DecodeString(widgetResponse)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name    string
+		android int
+		os      []string
+		err     bool
+	}{
+		{"android", http.StatusOK, []string{"android 14"}, false},
+		{"android rejected", http.StatusBadRequest, []string{"android 14", RisOsName + " " + RisOsVersion}, false},
+		{"rate limit", http.StatusTooManyRequests, []string{"android 14"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var os []string
+			v := &API{Helper: request.NewHelper(util.NewLogger("test")), log: util.NewLogger("test"), region: "EMEA"}
+			v.Client.Transport = &transport.Decorator{
+				Decorator: defaultHeaders(mbheaders(false, "EMEA")),
+				Base: roundTripper(func(req *http.Request) (*http.Response, error) {
+					os = append(os, req.Header.Get("Ris-Os-Name")+" "+req.Header.Get("Ris-Os-Version"))
+					assert.Equal(t, XApplicationNameEMEA, req.Header.Get("X-Applicationname"))
+
+					code := http.StatusOK
+					if req.Header.Get("Ris-Os-Name") == "android" {
+						code = tc.android
+					}
+					return &http.Response{StatusCode: code, Body: io.NopCloser(bytes.NewReader(body)), Request: req}, nil
+				}),
+			}
+
+			res, err := v.Status("VIN")
+			assert.Equal(t, tc.os, os)
+			if tc.err {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, int64(69), res.GetSoc().GetValue())
+		})
+	}
 }
 
 func TestStatusAttributes(t *testing.T) {
