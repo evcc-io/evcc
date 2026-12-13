@@ -1,0 +1,27 @@
+template: anker-solix-v1
+products:
+  - brand: Anker
+    description:
+      generic: SOLIX V1 Smart EV Charger
+capabilities: ["mA", "1p3p"]
+requirements:
+  evcc: ["sponsorship"]
+  description:
+    de: |
+      Modbus TCP muss in der Anker-App unter Einstellungen > Integrationen aktiviert sein.
+      Solarladen und Lastmanagement in der Anker-App deaktivieren, damit sie die Steuerung durch evcc nicht übersteuern.
+      Die Wallbox erlaubt höchstens zwei gleichzeitige Modbus-Verbindungen.
+      Bricht die Verbindung länger als das in der App eingestellte Timeout ab, lädt die Wallbox mit 6 A weiter.
+    en: |
+      Modbus TCP must be enabled in the Anker app under Settings > Integrations.
+      Disable Solar Charging and Load Balancing in the Anker app so they don't override evcc.
+      The charger accepts at most two Modbus connections at the same time.
+      If the connection is lost for longer than the timeout set in the app, the charger continues at 6 A.
+protocols: [modbus]
+params:
+  - name: modbus
+    choice: ["tcpip"]
+    id: 1
+render: |
+  type: anker-solix-v1
+  {{- include "modbus" . }}
