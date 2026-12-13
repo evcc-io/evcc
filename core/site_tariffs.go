@@ -307,6 +307,7 @@ func (site *Site) effectiveSolarScale() float64 {
 }
 
 const (
+	solarExportLimitShare   = 0.95          // inverters regulate slightly below the export limit
 	solarNowcastSlots       = 4             // trailing 15min slots compared, 1h smooths passing clouds
 	solarNowcastMinForecast = 0.3           // kWh forecasted in the window, below that the ratio is noise
 	solarNowcastHorizon     = 2 * time.Hour // the nowcast fades back to the long-term scale over this time
@@ -339,7 +340,7 @@ type solarHold struct {
 // or curtailment, where reduced production says nothing about the forecast.
 func (site *Site) solarNowcast() solarNowcastResult {
 	now := time.Now()
-	if curtailed := hems.Curtailed(site.hems); curtailed != nil && *curtailed {
+	if site.solarCurtailment() {
 		site.solarCurtailed.Store(&now)
 		return solarNowcastResult{}
 	}
@@ -357,6 +358,15 @@ func (site *Site) solarNowcast() solarNowcastResult {
 		res = res.withoutCurtailed(*curtailed, now)
 	}
 	return res
+}
+
+// solarCurtailment is true while production is reduced by HEMS or the static export limit
+func (site *Site) solarCurtailment() bool {
+	if curtailed := hems.Curtailed(site.hems); curtailed != nil && *curtailed {
+		return true
+	}
+	limit := site.GetGridExportLimit()
+	return limit > 0 && -site.state().gridPower >= limit*solarExportLimitShare
 }
 
 // withoutCurtailed drops the ratios whose period includes a curtailment

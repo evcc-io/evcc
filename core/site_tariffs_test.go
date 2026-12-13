@@ -356,6 +356,24 @@ func TestSolarNowcastWithoutCurtailed(t *testing.T) {
 	}
 }
 
+func TestSolarCurtailmentExportLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		limit, grid float64
+		want        bool
+	}{
+		{"no limit", 0, -5000, false},
+		{"below limit", 5000, -4000, false},
+		{"at limit", 5000, -4900, true},
+		{"import", 5000, 4900, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			site := &Site{gridExportLimit: tc.limit, siteState: siteState{gridPower: tc.grid}}
+			assert.Equal(t, tc.want, site.solarCurtailment())
+		})
+	}
+}
+
 func TestNowcastRatio(t *testing.T) {
 	tc := []struct {
 		name     string
