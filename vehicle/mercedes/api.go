@@ -1,17 +1,20 @@
 package mercedes
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
-	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/transport"
-	protos "github.com/evcc-io/evcc/vehicle/mercedes/pb"
+	"github.com/evcc-io/evcc/vehicle/mercedes/pb"
 	"golang.org/x/oauth2"
 	"google.golang.org/protobuf/proto"
 )
+
+// widgetUsecase is required by the widget api, requests without it are rejected
+const widgetUsecase = "widget_tank"
 
 // API is an api.Vehicle implementation for Mercedes-Benz cars
 type API struct {
@@ -67,49 +70,45 @@ func (v *API) Vehicles() ([]string, error) {
 	return vehicles, err
 }
 
-func (v *API) Status(vin string) (StatusResponse, error) {
-	var res StatusResponse
+// Update returns the status update of the vehicle from the push api and falls back to the widget api
+func (v *API) Update(vin string) (*pb.VehicleStatusUpdate, error) {
+	res, err := v.Push(vin)
+	if err != nil {
+		v.log.DEBUG.Printf("%v, using widget api", err)
+		return v.Status(vin)
+	}
 
-	uri := fmt.Sprintf("%s/v1/vehicle/%s/vehicleattributes", getWidgetUri(v.region), vin)
+	return res, nil
+}
+
+// Status returns the status update of the vehicle from the widget api. It only holds a few attributes.
+func (v *API) Status(vin string) (*pb.VehicleStatusUpdate, error) {
+	uri := fmt.Sprintf("%s/v1/vehicle/%s/vehicleattributes?usecase=%s", getWidgetUri(v.region), vin, widgetUsecase)
 
 	data, err := v.GetBody(uri)
 	if err != nil {
-		return res, err
+		return nil, err
 	}
 
-	var message protos.VEPUpdate
-	if err = proto.Unmarshal(data, &message); err != nil {
-		return res, err
+	var res pb.VehicleStatusUpdate
+	if err := proto.Unmarshal(data, &res); err != nil {
+		return nil, err
 	}
 
-	if val, ok := message.Attributes["soc"]; ok {
-		res.EvInfo.Battery.StateOfCharge = float64(val.GetIntValue())
-	}
-
-	if val, ok := message.Attributes["rangeelectric"]; ok {
-		res.EvInfo.Battery.DistanceToEmpty.Value = int(val.GetIntValue())
-		res.EvInfo.Battery.DistanceToEmpty.Unit = val.GetDistanceUnit().String()
-	}
-
-	if val, ok := message.Attributes["endofchargetime"]; ok {
-		res.EvInfo.Battery.EndOfChargeTime = int(val.GetIntValue())
-	}
-
-	return res, err
+	return &res, nil
 }
 
-// Push returns the full update of the vehicle from the push api. It holds attributes the widget api no longer delivers.
-func (v *API) Push(vin string) (*protos.VEPUpdate, error) {
+// Push returns the full update of the vehicle from the push api
+func (v *API) Push(vin string) (*pb.VehicleStatusUpdate, error) {
 	updates, err := v.identity.updatesG()
 	if err != nil {
-		v.log.DEBUG.Println(err)
-		return nil, api.ErrNotAvailable
+		return nil, err
 	}
 
 	// the push api keys by uppercase vin
 	update, ok := updates[strings.ToUpper(strings.TrimSpace(vin))]
 	if !ok {
-		return nil, api.ErrNotAvailable
+		return nil, errors.New("push: missing vehicle")
 	}
 
 	return update, nil

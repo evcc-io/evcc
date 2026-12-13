@@ -10,16 +10,13 @@ import (
 	"github.com/coder/websocket"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
-	protos "github.com/evcc-io/evcc/vehicle/mercedes/pb"
+	"github.com/evcc-io/evcc/vehicle/mercedes/pb"
 	"google.golang.org/protobuf/proto"
 )
 
 const (
 	// vehicles of an account are polled in a row and share one connection
 	pushInterval = 10 * time.Second
-
-	// from sdk version 4.5.0 the push api sends a format the generated protobuf does not know
-	pushSdkVersion = "4.4.2"
 
 	// the full update exceeds the default limit and grows with the number of vehicles
 	pushReadLimit = 8 << 20
@@ -32,13 +29,12 @@ func pushHeaders(token, region string) http.Header {
 	for k, val := range mbheaders(false, region) {
 		headers.Set(k, val)
 	}
-	headers.Set("Ris-Sdk-Version", pushSdkVersion)
 
 	return headers
 }
 
 // pushUpdates returns the full update of all vehicles of the account from the push api
-func (v *Identity) pushUpdates() (map[string]*protos.VEPUpdate, error) {
+func (v *Identity) pushUpdates() (map[string]*pb.VehicleStatusUpdate, error) {
 	token, err := v.Token()
 	if err != nil {
 		return nil, fmt.Errorf("push token: %w", err)
@@ -55,7 +51,7 @@ func (v *Identity) pushUpdates() (map[string]*protos.VEPUpdate, error) {
 }
 
 // pushUpdates reads the full update that the push api sends after connecting
-func pushUpdates(ctx context.Context, log *util.Logger, client *http.Client, uri string, headers http.Header) (map[string]*protos.VEPUpdate, error) {
+func pushUpdates(ctx context.Context, log *util.Logger, client *http.Client, uri string, headers http.Header) (map[string]*pb.VehicleStatusUpdate, error) {
 	conn, _, err := websocket.Dial(ctx, uri, &websocket.DialOptions{HTTPClient: client, HTTPHeader: headers})
 	if err != nil {
 		return nil, fmt.Errorf("push connect: %w", err)
@@ -70,21 +66,19 @@ func pushUpdates(ctx context.Context, log *util.Logger, client *http.Client, uri
 			return nil, fmt.Errorf("push read: %w", err)
 		}
 
-		var msg protos.PushMessage
+		var msg pb.PushMessage
 		if err := proto.Unmarshal(data, &msg); err != nil {
 			return nil, fmt.Errorf("push decode: %w", err)
 		}
 
-		updates := msg.GetVepUpdates()
+		updates := msg.GetVehicleStatusUpdates()
 		if updates == nil {
 			continue
 		}
 
 		// the update is complete, a failed ack only means the server may resend it
-		ack, err := proto.Marshal(&protos.ClientMessage{
-			Msg: &protos.ClientMessage_AcknowledgeVepUpdatesByVin{
-				AcknowledgeVepUpdatesByVin: &protos.AcknowledgeVEPUpdatesByVIN{SequenceNumber: updates.GetSequenceNumber()},
-			},
+		ack, err := proto.Marshal(&pb.ClientMessage{
+			AcknowledgeVehicleStatusUpdates: &pb.AcknowledgeVehicleStatusUpdates{SequenceNumber: updates.GetSequenceNumber()},
 		})
 		if err == nil {
 			err = conn.Write(ctx, websocket.MessageBinary, ack)
@@ -93,6 +87,6 @@ func pushUpdates(ctx context.Context, log *util.Logger, client *http.Client, uri
 			log.DEBUG.Printf("push ack: %v", err)
 		}
 
-		return updates.GetUpdates(), nil
+		return updates.GetVehicleStatusUpdates(), nil
 	}
 }
