@@ -737,6 +737,7 @@ func (x *ChargeProgramsAttribute) GetMetadata() *Metadata {
 // response of the widget api and part of the push api update
 type VehicleStatusUpdate struct {
 	state                 protoimpl.MessageState   `protogen:"open.v1"`
+	FullUpdate            bool                     `protobuf:"varint,2,opt,name=full_update,json=fullUpdate,proto3" json:"full_update,omitempty"`
 	ChargePrograms        *ChargeProgramsAttribute `protobuf:"bytes,27,opt,name=charge_programs,json=chargePrograms,proto3" json:"charge_programs,omitempty"`
 	Chargingstatus        *ChargingStatusAttribute `protobuf:"bytes,50,opt,name=chargingstatus,proto3" json:"chargingstatus,omitempty"`
 	MaxSoc                *Int64Attribute          `protobuf:"bytes,138,opt,name=max_soc,json=maxSoc,proto3" json:"max_soc,omitempty"`
@@ -780,6 +781,13 @@ func (x *VehicleStatusUpdate) ProtoReflect() protoreflect.Message {
 // Deprecated: Use VehicleStatusUpdate.ProtoReflect.Descriptor instead.
 func (*VehicleStatusUpdate) Descriptor() ([]byte, []int) {
 	return file_vsu_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *VehicleStatusUpdate) GetFullUpdate() bool {
+	if x != nil {
+		return x.FullUpdate
+	}
+	return false
 }
 
 func (x *VehicleStatusUpdate) GetChargePrograms() *ChargeProgramsAttribute {
@@ -1076,8 +1084,10 @@ const file_vsu_proto_rawDesc = "" +
 	"\amax_soc\x18\x02 \x01(\x05R\x06maxSoc\"\x94\x01\n" +
 	"\x17ChargeProgramsAttribute\x12@\n" +
 	"\x05value\x18\x01 \x03(\v2*.evcc.mercedes.vsu.ChargeProgramParametersR\x05value\x127\n" +
-	"\bmetadata\x18\x02 \x01(\v2\x1b.evcc.mercedes.vsu.MetadataR\bmetadata\"\xbb\x06\n" +
-	"\x13VehicleStatusUpdate\x12S\n" +
+	"\bmetadata\x18\x02 \x01(\v2\x1b.evcc.mercedes.vsu.MetadataR\bmetadata\"\xdc\x06\n" +
+	"\x13VehicleStatusUpdate\x12\x1f\n" +
+	"\vfull_update\x18\x02 \x01(\bR\n" +
+	"fullUpdate\x12S\n" +
 	"\x0fcharge_programs\x18\x1b \x01(\v2*.evcc.mercedes.vsu.ChargeProgramsAttributeR\x0echargePrograms\x12R\n" +
 	"\x0echargingstatus\x182 \x01(\v2*.evcc.mercedes.vsu.ChargingStatusAttributeR\x0echargingstatus\x12;\n" +
 	"\amax_soc\x18\x8a\x01 \x01(\v2!.evcc.mercedes.vsu.Int64AttributeR\x06maxSoc\x124\n" +

@@ -17,7 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-var update = &pb.VehicleStatusUpdate{Odo: &pb.Int64Attribute{Value: 2188}}
+var update = &pb.VehicleStatusUpdate{FullUpdate: true, Odo: &pb.Int64Attribute{Value: 2188}}
 
 func TestPushUpdates(t *testing.T) {
 	acked := make(chan int64, 1)

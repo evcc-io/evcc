@@ -68,7 +68,10 @@ func TestUpdate(t *testing.T) {
 	})
 
 	v.identity.updatesG = func() (map[string]*pb.VehicleStatusUpdate, error) {
-		return map[string]*pb.VehicleStatusUpdate{"VIN": {Soc: &pb.Int64Attribute{Value: 42}}}, nil
+		return map[string]*pb.VehicleStatusUpdate{
+			"VIN":     {FullUpdate: true, Soc: &pb.Int64Attribute{Value: 42}},
+			"PARTIAL": {Odo: &pb.Int64Attribute{Value: 2188}},
+		}, nil
 	}
 
 	res, err := v.Update("VIN")
@@ -82,6 +85,12 @@ func TestUpdate(t *testing.T) {
 	assert.Equal(t, int64(69), res.GetSoc().GetValue())
 	assert.Equal(t, 1, requests)
 
+	// partial update in push
+	res, err = v.Update("PARTIAL")
+	require.NoError(t, err)
+	assert.Equal(t, int64(69), res.GetSoc().GetValue())
+	assert.Equal(t, 2, requests)
+
 	// push failed
 	v.identity.updatesG = func() (map[string]*pb.VehicleStatusUpdate, error) {
 		return nil, errors.New("unreachable")
@@ -90,7 +99,7 @@ func TestUpdate(t *testing.T) {
 	res, err = v.Update("VIN")
 	require.NoError(t, err)
 	assert.Equal(t, int64(69), res.GetSoc().GetValue())
-	assert.Equal(t, 2, requests)
+	assert.Equal(t, 3, requests)
 }
 
 func TestStatusOs(t *testing.T) {
@@ -105,6 +114,8 @@ func TestStatusOs(t *testing.T) {
 	}{
 		{"android", http.StatusOK, []string{"android 14"}, false},
 		{"android rejected", http.StatusBadRequest, []string{"android 14", RisOsName + " " + RisOsVersion}, false},
+		{"unauthorized", http.StatusUnauthorized, []string{"android 14"}, true},
+		{"server error", http.StatusInternalServerError, []string{"android 14"}, true},
 		{"rate limit", http.StatusTooManyRequests, []string{"android 14"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -84,13 +84,13 @@ func (v *API) Update(vin string) (*pb.VehicleStatusUpdate, error) {
 
 // Status returns the status update of the vehicle from the widget api. It only holds a few attributes.
 func (v *API) Status(vin string) (*pb.VehicleStatusUpdate, error) {
-	// the attributes depend on the os, only android gets the charging status
+	// the attributes depend on the os, only android gets the charging status. An unsupported os is rejected with 400.
 	res, err := v.status(vin, map[string]string{
 		"Ris-Os-Name":    "android",
 		"Ris-Os-Version": "14",
 	})
 
-	if se, ok := errors.AsType[*request.StatusError](err); ok && !se.HasStatus(http.StatusTooManyRequests) {
+	if se, ok := errors.AsType[*request.StatusError](err); ok && se.HasStatus(http.StatusBadRequest) {
 		v.log.DEBUG.Printf("widget api: %v, retrying as ios", err)
 		return v.status(vin, nil)
 	}
@@ -130,6 +130,11 @@ func (v *API) Push(vin string) (*pb.VehicleStatusUpdate, error) {
 	update, ok := updates[strings.ToUpper(strings.TrimSpace(vin))]
 	if !ok {
 		return nil, errors.New("push: missing vehicle")
+	}
+
+	// a partial update only holds changed attributes
+	if !update.GetFullUpdate() {
+		return nil, errors.New("push: partial update")
 	}
 
 	return update, nil

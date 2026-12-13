@@ -101,6 +101,7 @@ message ChargeProgramsAttribute {
 
 // response of the widget api and part of the push api update
 message VehicleStatusUpdate {
+  bool full_update = 2;
   ChargeProgramsAttribute charge_programs = 27;
   ChargingStatusAttribute chargingstatus = 50;
   Int64Attribute max_soc = 138;
