@@ -1,6 +1,7 @@
 package mercedes
 
 import (
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -228,4 +229,73 @@ func TestLimitSoc(t *testing.T) {
 			assert.Equal(t, tc.limit, limit)
 		})
 	}
+}
+
+// encoded with the original vehicle-events.proto and client.proto
+const (
+	pushMessage = "2a0178c2018f010807128a010a0356494e1282010a0356494e1001da010e0a0210640a06080210501801120092030c080212080a060880d6f3c906d208061202100418019a090d088c1112001801220432313838aa0a0b09cdcccccccc0c48401200b20a0b0966666666666622401200ba0a021200da0a0408011200ba0b0708a20312001801f20b0408021200a20c06084512001801"
+	pushAck     = "e201020807"
+)
+
+func TestPushWireFormat(t *testing.T) {
+	msg, err := hex.DecodeString(pushMessage)
+	require.NoError(t, err)
+
+	acked := make(chan string, 1)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(acked)
+
+		conn, err := websocket.Accept(w, r, nil)
+		if !assert.NoError(t, err) {
+			return
+		}
+		defer conn.CloseNow()
+
+		assert.NoError(t, conn.Write(r.Context(), websocket.MessageBinary, msg))
+
+		_, data, err := conn.Read(r.Context())
+		if assert.NoError(t, err) {
+			acked <- hex.EncodeToString(data)
+		}
+	}))
+	defer srv.Close()
+
+	uri := "ws" + strings.TrimPrefix(srv.URL, "http")
+	updates, err := pushUpdates(t.Context(), util.NewLogger("test"), http.DefaultClient, uri, nil)
+	require.NoError(t, err)
+	assert.Equal(t, pushAck, <-acked)
+
+	v := &Provider{dataG: func() (*pb.VehicleStatusUpdate, error) {
+		return updates["VIN"], nil
+	}}
+
+	soc, err := v.Soc()
+	require.NoError(t, err)
+	assert.Equal(t, 69.0, soc)
+
+	rng, err := v.Range()
+	require.NoError(t, err)
+	assert.Equal(t, int64(418), rng)
+
+	odometer, err := v.Odometer()
+	require.NoError(t, err)
+	assert.Equal(t, 2188.0, odometer)
+
+	status, err := v.Status()
+	require.NoError(t, err)
+	assert.Equal(t, api.StatusB, status)
+
+	limit, err := v.GetLimitSoc()
+	require.NoError(t, err)
+	assert.Equal(t, int64(80), limit)
+
+	climater, err := v.Climater()
+	require.NoError(t, err)
+	assert.True(t, climater)
+
+	lat, long, err := v.Position()
+	require.NoError(t, err)
+	assert.Equal(t, 48.1, lat)
+	assert.Equal(t, 9.2, long)
 }

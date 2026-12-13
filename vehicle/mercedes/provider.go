@@ -1,6 +1,7 @@
 package mercedes
 
 import (
+	"math"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -176,6 +177,12 @@ func (v *Provider) Position() (float64, float64, error) {
 	lat, long := res.GetPositionLat(), res.GetPositionLong()
 	if !isValid(lat.GetValue(), lat.GetMetadata()) || !isValid(long.GetValue(), long.GetMetadata()) {
 		return 0, 0, api.ErrNotAvailable
+	}
+
+	for _, f := range []float64{lat.GetValue(), long.GetValue()} {
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, 0, api.ErrNotAvailable
+		}
 	}
 
 	return lat.GetValue(), long.GetValue(), nil

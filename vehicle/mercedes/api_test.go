@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"testing"
 
@@ -112,6 +113,10 @@ func TestStatusAttributes(t *testing.T) {
 			Rangeelectric: &pb.Int64Attribute{},
 			PositionLat:   &pb.DoubleAttribute{},
 			PositionLong:  &pb.DoubleAttribute{},
+		}, api.ErrNotAvailable},
+		{"not finite", &pb.VehicleStatusUpdate{
+			PositionLat:  &pb.DoubleAttribute{Value: math.NaN(), Metadata: valid},
+			PositionLong: &pb.DoubleAttribute{Value: math.Inf(1), Metadata: valid},
 		}, api.ErrNotAvailable},
 		{"zero", &pb.VehicleStatusUpdate{
 			Soc:           &pb.Int64Attribute{Metadata: valid},
