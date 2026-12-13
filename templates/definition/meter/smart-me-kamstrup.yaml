@@ -5,8 +5,8 @@ products:
       generic: Kamstrup Module
 requirements:
   description:
-    de: Modbus TCP erfordert ein smart-me Professional Abo. Das Modul liefert per Modbus nur die Gesamtleistung.
-    en: Modbus TCP requires a smart-me Professional subscription. The module only provides total power via Modbus.
+    de: Modbus TCP erfordert Firmware 8.0 oder neuer und ein smart-me Professional Abo. Ohne dauerhafte Internetverbindung ist die Modbus-Kommunikation nicht stabil. Das Modul liefert per Modbus nur die Gesamtleistung.
+    en: Modbus TCP requires firmware 8.0 or later and a smart-me Professional subscription. Without a continuous internet connection, Modbus communication is not stable. The module only provides total power via Modbus.
 protocols: [modbus]
 params:
   - name: usage
