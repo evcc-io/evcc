@@ -30,7 +30,7 @@ func (s forecastSeries) MarshalBytes() ([]byte, error) {
 
 type solarDetails struct {
 	Scale            float64           `json:"scale"`                // trailing percentile solar scale factor, 1 if unscaled
-	Nowcast          *float64          `json:"nowcast,omitempty"`    // produced/forecasted ratio of the last hour, capped at 1, if meaningful
+	Nowcast          *float64          `json:"nowcast,omitempty"`    // produced/forecasted ratio of the last hour, capped at max(1, scale), if meaningful
 	Hold             *solarHoldDetails `json:"hold,omitempty"`       // held correction after a day without production, if any
 	Today            dailyDetails      `json:"today"`                // remaining today
 	Tomorrow         dailyDetails      `json:"tomorrow"`             // tomorrow
@@ -321,7 +321,7 @@ const (
 
 // solarNowcastResult is the outcome of the metrics query behind the solar nowcast
 type solarNowcastResult struct {
-	ratio, day float64 // produced/forecasted of the last slots and of the day so far, capped at 1
+	ratio, day float64 // produced/forecasted of the last slots and of the day so far, day capped at 1
 	ok, dayOk  bool
 }
 
@@ -334,7 +334,7 @@ type solarHold struct {
 }
 
 // solarNowcast returns the produced/forecasted solar ratio of the last completed
-// slots, capped at 1. It catches what the forecast model misses for today (snow on
+// slots, capped at max(1, long-term scale). It catches what the forecast model misses for today (snow on
 // the modules, low stratus), where the long-term scale is too coarse. The result is
 // not ok when the data is not meaningful: night, boot or data gap, no pv metering,
 // or curtailment, where reduced production says nothing about the forecast.
@@ -405,7 +405,13 @@ func (site *Site) querySolarNowcast(now time.Time) solarNowcastResult {
 		series = append(series, s...)
 	}
 
-	res := solarNowcastFromSeries(series, len(site.pvMeters), from)
+	// a forecast that is too low in general must not be pulled down to it
+	maxRatio := 1.0
+	if site.solarScaleCached != nil {
+		maxRatio = max(maxRatio, site.solarScale())
+	}
+
+	res := solarNowcastFromSeries(series, len(site.pvMeters), from, maxRatio)
 	if res.ok {
 		site.log.DEBUG.Printf("solar nowcast: ratio %.3f, day %.3f", res.ratio, res.day)
 	}
@@ -416,7 +422,7 @@ func (site *Site) querySolarNowcast(now time.Time) solarNowcastResult {
 // data in a slot reads as zero production, so only slots with a row of every pv meter
 // and of the forecast are comparable. The window starts at from, the day ratio uses all slots
 // and needs at least half of the day's forecast to be comparable.
-func solarNowcastFromSeries(series []metrics.Series, pvMeters int, from time.Time) solarNowcastResult {
+func solarNowcastFromSeries(series []metrics.Series, pvMeters int, from time.Time, maxRatio float64) solarNowcastResult {
 	type slot struct {
 		energy float64
 		meters int
@@ -460,7 +466,7 @@ func solarNowcastFromSeries(series []metrics.Series, pvMeters int, from time.Tim
 	}
 
 	if winSlots == solarNowcastSlots {
-		res.ratio, res.ok = nowcastRatio(pvWin, fcstWin)
+		res.ratio, res.ok = nowcastRatio(pvWin, fcstWin, maxRatio)
 	}
 
 	if fcstDay >= solarHoldMinForecast && fcstDay >= fcstTotal/2 {
@@ -567,11 +573,11 @@ func (site *Site) solarCorrections(now time.Time) solarCorrections {
 }
 
 // nowcastRatio is the capped produced/forecasted ratio, false for too little forecast
-func nowcastRatio(produced, forecasted float64) (float64, bool) {
+func nowcastRatio(produced, forecasted, maxRatio float64) (float64, bool) {
 	if forecasted < solarNowcastMinForecast {
 		return 0, false
 	}
-	return min(max(produced/forecasted, 0), 1), true
+	return min(max(produced/forecasted, 0), maxRatio), true
 }
 
 const (

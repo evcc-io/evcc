@@ -270,36 +270,36 @@ func TestSolarNowcastFromSeries(t *testing.T) {
 	}
 
 	t.Run("all meters complete", func(t *testing.T) {
-		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 4, 0.1), fcst}, 2, from)
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 4, 0.1), fcst}, 2, from, 1)
 		require.True(t, res.ok)
 		assert.InDelta(t, 0.2, res.ratio, 1e-9)
 	})
 
 	t.Run("meter reports zero", func(t *testing.T) {
-		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 4, 0), fcst}, 2, from)
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 4, 0), fcst}, 2, from, 1)
 		require.True(t, res.ok)
 		assert.InDelta(t, 0.1, res.ratio, 1e-9)
 	})
 
 	t.Run("meter without rows", func(t *testing.T) {
-		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), fcst}, 2, from)
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), fcst}, 2, from, 1)
 		assert.False(t, res.ok)
 		assert.False(t, res.dayOk)
 	})
 
 	t.Run("meter with a gap", func(t *testing.T) {
-		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 3, 0.1), fcst}, 2, from)
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 3, 0.1), fcst}, 2, from, 1)
 		assert.False(t, res.ok)
 	})
 
 	t.Run("day mostly without meter data", func(t *testing.T) {
 		long := metrics.Series{Group: metrics.Forecast, Data: slots(12, from, 1)}
-		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0), long}, 1, from)
+		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0), long}, 1, from, 1)
 		assert.False(t, res.dayOk)
 	})
 
 	t.Run("no pv meter", func(t *testing.T) {
-		assert.False(t, solarNowcastFromSeries([]metrics.Series{fcst}, 0, from).ok)
+		assert.False(t, solarNowcastFromSeries([]metrics.Series{fcst}, 0, from, 1).ok)
 	})
 }
 
@@ -374,6 +374,13 @@ func TestSolarCurtailmentExportLimit(t *testing.T) {
 	}
 }
 
+func TestNowcastRatioAboveForecast(t *testing.T) {
+	// with a long-term scale above 1 the nowcast may reach it
+	got, ok := nowcastRatio(2.4, 1.5, 1.5)
+	require.True(t, ok)
+	assert.InDelta(t, 1.5, got, 1e-9)
+}
+
 func TestNowcastRatio(t *testing.T) {
 	tc := []struct {
 		name     string
@@ -390,7 +397,7 @@ func TestNowcastRatio(t *testing.T) {
 	}
 	for _, tc := range tc {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := nowcastRatio(tc.pv, tc.fcst)
+			got, ok := nowcastRatio(tc.pv, tc.fcst, 1)
 			assert.Equal(t, tc.wantOk, ok)
 			assert.InDelta(t, tc.want, got, 1e-9)
 		})
