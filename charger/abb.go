@@ -48,7 +48,7 @@ const (
 	abbRegPower      = 0x401C // Active power 2 1 W unsigned RO available
 	abbRegEnergy     = 0x401E // Energy delivered in charging session 2 1 Wh unsigned RO available
 	abbRegSetCurrent = 0x4100 // Set charging current limit 2 0.001 A unsigned WO available
-	// abbRegSession    = 0x4105 // Start/Stop Charging Session 1 unsigned WO available
+	// abbRegSession    = 0x4105 // Start/Stop Charging Session 1 unsigned WO available 0=start, 1=stop
 	// abbRegPhases     = 0x4102 // Set charging phase 1 unsigned WO Not supported
 )
 
@@ -139,6 +139,24 @@ func (wb *ABB) Status() (api.ChargeStatus, error) {
 	default: // Other
 		return api.StatusNone, fmt.Errorf("invalid status: %0x", s)
 	}
+}
+
+var _ api.StatusReasoner = (*ABB)(nil)
+
+// StatusReason implements the api.StatusReasoner interface
+func (wb *ABB) StatusReason() (api.Reason, error) {
+	s, err := wb.status()
+	if err != nil || s != 1 {
+		return api.ReasonUnknown, err
+	}
+
+	// B1 (no PWM) is also reported while the current limit is zero
+	enabled, err := wb.Enabled()
+	if err != nil || !enabled {
+		return api.ReasonUnknown, err
+	}
+
+	return api.ReasonWaitingForAuthorization, nil
 }
 
 // Enabled implements the api.Charger interface
