@@ -47,6 +47,7 @@ const observationTimeout = 20 * time.Minute
 // Easee charger implementation
 type Easee struct {
 	easee.Cloud
+	log                   *util.Logger
 	mux                   sync.RWMutex
 	maxChargerCurrent     float64
 	dynamicChargerCurrent float64
@@ -112,6 +113,7 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 
 	c := &Easee{
 		Cloud:     easee.NewCloud(log, charger, timeout),
+		log:       log,
 		authorize: authorize,
 		current:   6, // default current
 		startDone: sync.OnceFunc(func() { close(done) }),
@@ -179,7 +181,7 @@ func (c *Easee) waitForOptionalState() {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	c.Log.WARN.Println("did not receive full state from cloud")
+	c.log.WARN.Println("did not receive full state from cloud")
 }
 
 // check c.obsTime for presence of ALL of the following keys: easee.SESSION_ENERGY, easee.LIFETIME_ENERGY
@@ -216,7 +218,7 @@ func (c *Easee) subscribe(client signalr.Client) {
 		for state := range stateC {
 			if state == signalr.ClientConnected {
 				if err := <-client.Send("SubscribeWithCurrentState", c.Charger, true); err != nil {
-					c.Log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
+					c.log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
 				}
 			}
 		}
@@ -228,19 +230,19 @@ func (c *Easee) ProductUpdate(i json.RawMessage) {
 	var res easee.Observation
 
 	if err := json.Unmarshal(i, &res); err != nil {
-		c.Log.ERROR.Printf("invalid message: %s %v", i, err)
+		c.log.ERROR.Printf("invalid message: %s %v", i, err)
 		return
 	}
 
 	value, err := res.TypedValue()
 	if err != nil {
-		c.Log.ERROR.Println(err)
+		c.log.ERROR.Println(err)
 		return
 	}
 
 	// https://github.com/evcc-io/evcc/issues/8009
 	// logging might be slow or block, execute outside lock
-	c.Log.TRACE.Printf("ProductUpdate %s: (%v) %s %v", res.Mid, res.Timestamp, res.ID, value)
+	c.log.TRACE.Printf("ProductUpdate %s: (%v) %s %v", res.Mid, res.Timestamp, res.ID, value)
 
 	c.mux.Lock()
 	defer c.mux.Unlock()
@@ -301,7 +303,7 @@ func (c *Easee) ProductUpdate(i json.RawMessage) {
 	case easee.CHARGE_SESSION_START:
 		var data easee.ChargingSessionStartData
 		if err := json.Unmarshal([]byte(res.Value), &data); err != nil {
-			c.Log.ERROR.Printf("CHARGE_SESSION_START: %v", err)
+			c.log.ERROR.Printf("CHARGE_SESSION_START: %v", err)
 			break
 		}
 		c.sessionStart = data
@@ -312,7 +314,7 @@ func (c *Easee) ProductUpdate(i json.RawMessage) {
 	case easee.CHARGING_SESSION:
 		var data easee.ChargingSessionData
 		if err := json.Unmarshal([]byte(res.Value), &data); err != nil {
-			c.Log.ERROR.Printf("CHARGING_SESSION: %v", err)
+			c.log.ERROR.Printf("CHARGING_SESSION: %v", err)
 			break
 		}
 		if data.MeterValueStop >= c.totalEnergy {
@@ -369,12 +371,12 @@ func (c *Easee) ProductUpdate(i json.RawMessage) {
 
 // ChargerUpdate implements the signalr receiver
 func (c *Easee) ChargerUpdate(i json.RawMessage) {
-	c.Log.TRACE.Printf("ChargerUpdate: %s", i)
+	c.log.TRACE.Printf("ChargerUpdate: %s", i)
 }
 
 // SubscribeToMyProduct implements the signalr receiver
 func (c *Easee) SubscribeToMyProduct(i json.RawMessage) {
-	c.Log.TRACE.Printf("SubscribeToMyProduct: %s", i)
+	c.log.TRACE.Printf("SubscribeToMyProduct: %s", i)
 }
 
 func (c *Easee) chargers() ([]easee.Charger, error) {
@@ -733,7 +735,7 @@ func (c *Easee) updateSmartCharging() {
 		uri := fmt.Sprintf("%s/chargers/%s/settings", easee.API, c.Charger)
 
 		if _, err := c.Dispatcher.Send(uri, data); err != nil {
-			c.Log.WARN.Printf("smart charging: %v", err)
+			c.log.WARN.Printf("smart charging: %v", err)
 			return
 		}
 

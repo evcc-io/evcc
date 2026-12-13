@@ -33,6 +33,7 @@ func newEasee() *Easee {
 	log := util.NewLogger("easee")
 	e := Easee{
 		Cloud:     easee.NewCloud(log, "", 500*time.Millisecond),
+		log:       log,
 		obsTime:   make(map[easee.ObservationID]time.Time),
 		startDone: func() {},
 		obsC:      make(chan easee.Observation),

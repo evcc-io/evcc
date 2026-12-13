@@ -57,7 +57,7 @@ func NewPhaseCloud(ctx context.Context, log *util.Logger, user, password, charge
 func (c *PhaseCloud) ProductUpdate(raw json.RawMessage) {
 	var obs Observation
 	if err := json.Unmarshal(raw, &obs); err != nil {
-		c.Log.ERROR.Printf("invalid observation: %v", err)
+		c.log.ERROR.Printf("invalid observation: %v", err)
 		return
 	}
 
@@ -116,7 +116,7 @@ func (c *PhaseCloud) subscribe(ctx context.Context, client signalr.Client) {
 				select {
 				case err := <-client.Send("SubscribeWithCurrentState", c.Charger, true):
 					if err != nil {
-						c.Log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
+						c.log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
 					}
 				case <-ctx.Done():
 					return

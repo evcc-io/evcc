@@ -18,7 +18,7 @@ import (
 // Cloud provides authenticated requests and SignalR commands for an Easee charger.
 type Cloud struct {
 	*request.Helper
-	Log               *util.Logger
+	log               *util.Logger
 	Charger           string
 	SiteID, CircuitID int
 	Dispatcher        *CommandDispatcher
@@ -30,7 +30,7 @@ func NewCloud(log *util.Logger, charger string, timeout time.Duration) Cloud {
 	helper.Client.Timeout = timeout
 	return Cloud{
 		Helper:     helper,
-		Log:        log,
+		log:        log,
 		Charger:    charger,
 		Dispatcher: NewCommandDispatcher(helper, log, timeout),
 	}
@@ -38,7 +38,7 @@ func NewCloud(log *util.Logger, charger string, timeout time.Duration) Cloud {
 
 // Authenticate installs the account token source on the request client.
 func (c *Cloud) Authenticate(user, password string) (oauth2.TokenSource, error) {
-	ts, err := TokenSource(c.Log, user, password)
+	ts, err := TokenSource(c.log, user, password)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (c *Cloud) NewStream(ctx context.Context, receiver any, connect func() (sig
 		signalr.WithConnector(connect),
 		signalr.WithBackoff(retry),
 		signalr.WithReceiver(receiver),
-		signalr.Logger(SignalrLogger(c.Log.TRACE), false),
+		signalr.Logger(SignalrLogger(c.log.TRACE), false),
 	)
 }
 
@@ -134,10 +134,10 @@ func (c *Cloud) DetermineCircuit(site Site) error {
 func (c *Cloud) CommandResponse(i json.RawMessage) {
 	var res SignalRCommandResponse
 	if err := json.Unmarshal(i, &res); err != nil {
-		c.Log.ERROR.Printf("invalid message: %s %v", i, err)
+		c.log.ERROR.Printf("invalid message: %s %v", i, err)
 		return
 	}
-	c.Log.TRACE.Printf("CommandResponse %s: %+v", res.SerialNumber, res)
+	c.log.TRACE.Printf("CommandResponse %s: %+v", res.SerialNumber, res)
 	c.Dispatcher.Dispatch(res)
 }
 
