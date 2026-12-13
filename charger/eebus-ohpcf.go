@@ -434,10 +434,11 @@ func ohpcfControlAction(state ucapi.CompressorPowerConsumptionStateType, enable 
 	return ohpcfNone
 }
 
-// stop pauses the optional consumption if the compressor permits it, otherwise
+// stop pauses a running optional consumption if the compressor permits it, otherwise
 // it aborts the process.
-func (c *EEBusOHPCF) stop(entity spineapi.EntityRemoteInterface) error {
-	if pausable, err := c.cem.OHPCF.ConsumptionIsPausable(entity); err == nil && pausable {
+func (c *EEBusOHPCF) stop(entity spineapi.EntityRemoteInterface, running bool) error {
+	// a process that has not started yet cannot be paused, only aborted
+	if pausable, err := c.cem.OHPCF.ConsumptionIsPausable(entity); running && err == nil && pausable {
 		return eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
 			return c.cem.OHPCF.PausePowerConsumptionProcess(entity, cb)
 		})
@@ -555,7 +556,7 @@ func (c *EEBusOHPCF) apply(enable bool) error {
 			return c.cem.OHPCF.ResumePowerConsumptionProcess(entity, cb)
 		})
 	case ohpcfStop:
-		return c.stop(entity)
+		return c.stop(entity, state == ucapi.CompressorPowerConsumptionStateRunning)
 	}
 
 	return nil
