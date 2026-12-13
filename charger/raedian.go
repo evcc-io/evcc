@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
@@ -31,12 +32,16 @@ import (
 
 // Raedian charger implementation
 type Raedian struct {
-	log  *util.Logger
 	conn *modbus.Connection
 	curr uint32 // mA
 }
 
 const (
+	raedianRegSerial        = 0x8000 // 4 regs RO
+	raedianRegFirmware      = 0x8004 // uint32 RO
+	raedianRegMaxRated      = 0x8006 // uint32 RO mA
+	raedianRegErrorCode     = 0x8008 // uint32 RO
+	raedianRegSocketLock    = 0x800A // uint32 RO
 	raedianRegStatus        = 0x800C // uint32 RO ENUM
 	raedianRegCurrentLimit  = 0x800E // uint32 RO mA
 	raedianRegCurrents      = 0x8010 // uint32 RO mA
@@ -76,12 +81,27 @@ func NewRaedian(ctx context.Context, settings modbus.Settings) (*Raedian, error)
 	conn.Logger(log.TRACE)
 
 	wb := &Raedian{
-		log:  log,
 		conn: conn,
 		curr: 6000, // assume min current
 	}
 
+	go wb.heartbeat(ctx, log)
+
 	return wb, nil
+}
+
+func (wb *Raedian) heartbeat(ctx context.Context, log *util.Logger) {
+	for tick := time.Tick(30 * time.Second); ; {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick:
+		}
+
+		if _, err := wb.state(); err != nil {
+			log.ERROR.Println("heartbeat:", err)
+		}
+	}
 }
 
 // state reads the charging state
@@ -114,10 +134,19 @@ func (wb *Raedian) Status() (api.ChargeStatus, error) {
 	switch state {
 	case 0x00:
 		return api.StatusA, nil
-	case 0x01, 0x02:
+	case 0x01, 0x02, 0x03: // C1 has no PWM, vehicle cannot charge
 		return api.StatusB, nil
-	case 0x03, 0x04:
+	case 0x04:
 		return api.StatusC, nil
+	case 0x05: // session stopped
+		b, err := wb.conn.ReadHoldingRegisters(raedianRegSocketLock, 2)
+		if err != nil {
+			return api.StatusNone, err
+		}
+		if binary.BigEndian.Uint32(b) >= 0x0101 {
+			return api.StatusB, nil
+		}
+		return api.StatusA, nil
 	default:
 		return api.StatusNone, fmt.Errorf("invalid status: %#x", state)
 	}
@@ -178,6 +207,10 @@ var _ api.ChargerEx = (*Raedian)(nil)
 
 // MaxCurrentMillis implements the api.ChargerEx interface
 func (wb *Raedian) MaxCurrentMillis(current float64) error {
+	if current < 6 {
+		return fmt.Errorf("invalid current %.1f", current)
+	}
+
 	curr := uint32(current * 1000) // convert A to mA
 
 	b := make([]byte, 4)
@@ -255,4 +288,31 @@ func (wb *Raedian) Phases1p3p(phases int) error {
 
 	_, err := wb.conn.WriteSingleRegister(raedianRegPhases, u)
 	return err
+}
+
+var _ api.Diagnosis = (*Raedian)(nil)
+
+// Diagnose implements the api.Diagnosis interface
+func (wb *Raedian) Diagnose() {
+	if b, err := wb.conn.ReadHoldingRegisters(raedianRegSerial, 4); err == nil {
+		fmt.Printf("\tSerial:\t%x\n", b)
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(raedianRegFirmware, 2); err == nil {
+		fmt.Printf("\tFirmware:\t%d.%d.%d\n", b[0], b[1], b[2])
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(raedianRegMaxRated, 2); err == nil {
+		fmt.Printf("\tMax rated current:\t%dmA\n", binary.BigEndian.Uint32(b))
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(raedianRegCurrentLimit, 2); err == nil {
+		fmt.Printf("\tCharging current limit:\t%dmA\n", binary.BigEndian.Uint32(b))
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(raedianRegSocketLock, 2); err == nil {
+		fmt.Printf("\tSocket lock state:\t%x\n", b)
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(raedianRegStatus, 2); err == nil {
+		fmt.Printf("\tStatus:\t%x\n", b)
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(raedianRegErrorCode, 2); err == nil {
+		fmt.Printf("\tError code:\t%x\n", binary.BigEndian.Uint32(b))
+	}
 }
