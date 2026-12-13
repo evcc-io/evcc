@@ -8,11 +8,13 @@ products:
     description:
       generic: Venus D
 capabilities: ["battery-control"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["pv", "battery"]
   - name: modbus
     choice: ["rs485", "tcpip"]
+    id: 1
     baudrate: 115200
     comset: 8N1
   - preset: battery-params

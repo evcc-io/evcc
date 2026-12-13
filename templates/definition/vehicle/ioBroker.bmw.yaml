@@ -5,8 +5,17 @@ products:
 group: generic
 requirements:
   description:
-    en: ioBroker BMW Adapter. Requires ioBroker.bmw and ioBroker.simple-api
-    de: ioBroker BMW Adapter. Benötigt ioBroker.bmw und ioBroker.simple-api
+    en: |
+      ioBroker BMW Adapter. The `rest-api` adapter (not `simple-api`) must be installed on the ioBroker instance being used.
+      It can be configured standalone or as an extension of a web adapter. The parameter `webextension` determines whether
+      the adapter is configured as a web extension. Default is `true`, i.e. as a web extension.
+      Authentication can only be performed using `basic` authentication. If no password is provided, no authentication will be performed.
+    de: |
+      ioBroker BMW Adapter. Auf der verwendeten ioBroker Instanz muss der `rest-api` Adapter (nicht `simple-api`) installiert sein.
+      Er kann eigenständig oder als Extension eines Web-Adapters konfiguriert sein. Der Parameter `webextension` legt fest,
+      ob der Adapter als Web-Extension konfiguriert ist. Standard ist `true`, also als Web-Extension.
+      Authentifiziert werden kann nur mittels `basic` authentication. Wird kein Passwort angegeben, so wird keine Authentifizierung durchgeführt.
+protocols: [http]
 params:
   - preset: vehicle-common
   - name: vin
@@ -20,45 +29,136 @@ params:
     description:
       generic: ioBroker URL
     help:
-      en: including ioBroker.simple-api Port
-      de: einschliesslich ioBroker.simple-api Port
+      en: including ioBroker.rest-api Port
+      de: einschliesslich ioBroker.rest-api Port
+    example: https://iobroker.homelab.lan:8082
+  - name: webextension
+    default: true
+    type: bool
+    description:
+      de: REST-API als Web-Extension
+      en: REST API as web extension
+    help:
+      de: |
+        Legt fest, ob der `rest-api` Adapter eigenständig oder
+        als Web-Extension installiert ist.
+        Sollten 404-Fehler auftreten, ändern Sie versuchsweise den Wert.
+      en: |
+        Determines whether the `rest-api` adapter is installed
+        standalone or as a web extension.
+        If 404 errors occur, try changing the value.
+  - name: cache
+    default: 1s
+  - name: user
+  - name: password
   - name: id
     default: 0
     type: int
-    description:
-      de: Instanz-ID
-      en: Instance ID
     advanced: true
   - preset: vehicle-features
   - name: streaming
     default: true
 render: |
+  {{- $apipath := "" -}}
+  {{- if .webextension }}
+  {{- $apipath = "/rest-api" -}}
+  {{- end }}
   type: custom
   {{ include "common" . }}
   soc:
     source: http
-    uri: {{ .uri }}/getPlainValue/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.batteryManagement.header.value?noStringify
+    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.batteryManagement.header.value/plain?
+    cache: {{ .cache }}
+    {{- if .user }}
+    auth:
+      type: basic
+      user: {{ .user }}
+      password: {{ .password }}
+    {{- end }}
   status:
     source: combined
     plugged:
       source: http
-      uri: {{ .uri }}/getPlainValue/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.body.chargingPort.status.value
+      uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.body.chargingPort.status.value/plain?
       jq: '. == "CONNECTED"'
+      cache: {{ .cache }}
+      {{- if .user }}
+      auth:
+        type: basic
+        user: {{ .user }}
+        password: {{ .password }}
+      {{- end }}
     charging:
       source: http
-      uri: {{ .uri }}/getPlainValue/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.charging.status.value
+      uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.charging.status.value/plain?
       jq: '. == "CHARGINGACTIVE"'
+      cache: {{ .cache }}
+      {{- if .user }}
+      auth:
+        type: basic
+        user: {{ .user }}
+        password: {{ .password }}
+      {{- end }}
   range:
     source: http
-    uri: {{ .uri }}/getPlainValue/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.kombiRemainingElectricRange.value?noStringify
+    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.kombiRemainingElectricRange.value/plain?extraPlain=true
+    cache: {{ .cache }}
+    {{- if .user }}
+    auth:
+      type: basic
+      user: {{ .user }}
+      password: {{ .password }}
+    {{- end }}
   odometer:
     source: http
-    uri: {{ .uri }}/getPlainValue/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.vehicle.travelledDistance.value?noStringify
+    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.vehicle.travelledDistance.value/plain?extraPlain=true
+    cache: {{ .cache }}
+    {{- if .user }}
+    auth:
+      type: basic
+      user: {{ .user }}
+      password: {{ .password }}
+    {{- end }}
+  position:
+    latitude:
+      source: http
+      uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.cabin.infotainment.navigation.currentLocation.latitude.value/plain?extraPlain=true
+      cache: {{ .cache }}
+      {{- if .user }}
+      auth:
+        type: basic
+        user: {{ .user }}
+        password: {{ .password }}
+      {{- end }}
+    longitude:
+      source: http
+      uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.cabin.infotainment.navigation.currentLocation.longitude.value/plain?extraPlain=true
+      cache: {{ .cache }}
+      {{- if .user }}
+      auth:
+        type: basic
+        user: {{ .user }}
+        password: {{ .password }}
+      {{- end }}
   climater:
     source: http
-    uri: {{ .uri }}/getPlainValue/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.vehicle.preConditioning.activity.value
+    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.vehicle.preConditioning.activity.value/plain?
     jq: if .== "HEATING" or .== "heating" or .== "COOLING" or .== "cooling" then true else false end
+    cache: {{ .cache }}
+    {{- if .user }}
+    auth:
+      type: basic
+      user: {{ .user }}
+      password: {{ .password }}
+    {{- end }}
   limitsoc:
     source: http
-    uri: {{ .uri }}/getPlainValue/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.powertrain.electric.battery.stateOfCharge.target.value?noStringify
+    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.powertrain.electric.battery.stateOfCharge.target.value/plain?extraPlain=true
+    cache: {{ .cache }}
+    {{- if .user }}
+    auth:
+      type: basic
+      user: {{ .user }}
+      password: {{ .password }}
+    {{- end }}
   {{ include "features" . }}

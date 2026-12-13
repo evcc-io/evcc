@@ -25,8 +25,8 @@ func SurplusFlexible(lp API) bool {
 
 // PlanGoal is a vehicle plan's soc goal and finish time
 type PlanGoal struct {
-	Time time.Time
-	Soc  int
+	Time time.Time `json:"time"`
+	Soc  int       `json:"soc"`
 }
 
 // API is the external loadpoint API
@@ -50,6 +50,10 @@ type API interface {
 	GetMeterRef() string
 	// SetMeterRef sets the loadpoint meter
 	SetMeterRef(string)
+	// GetTempSensorRef returns the loadpoint temp sensor
+	GetTempSensorRef() string
+	// SetTempSensorRef sets the loadpoint temp sensor
+	SetTempSensorRef(string)
 	// GetCircuitRef returns the loadpoint circuit
 	GetCircuitRef() string
 	// SetCircuitRef sets the loadpoint circuit
@@ -149,7 +153,7 @@ type API interface {
 	SetPlanEnergy(time.Time, float64) error
 	// ClearPlanLock clears the locked plan goal
 	ClearPlanLock()
-	// RequestUpdate triggers an immediate loadpoint update
+	// RequestUpdate triggers an immediate loadpoint update, non-blocking and safe to call while holding locks
 	RequestUpdate()
 	// GetPlanGoal returns the plan goal and if the goal is soc based
 	GetPlanGoal() (float64, bool)

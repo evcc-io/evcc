@@ -2,11 +2,13 @@ template: powerdog
 products:
   - description:
       generic: Powerdog
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv"]
   - name: modbus
     choice: ["tcpip"]
+    id: 1
 render: |
   type: custom
   power:

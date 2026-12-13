@@ -1,4 +1,4 @@
-import { CHARGE_MODE } from "@/types/evcc";
+import { ALWAYS_CHARGE, CHARGE_MODE } from "@/types/evcc";
 import Vehicle from "./Vehicle.vue";
 import type { Meta, StoryFn } from "@storybook/vue3";
 
@@ -210,6 +210,23 @@ SmartChargeCostLimitActive.args = {
   charging: true,
   smartCostLimit: 0.13,
   mode: CHARGE_MODE.SMART,
+};
+
+export const FeedInPriorityPaused = Template.bind({});
+FeedInPriorityPaused.args = {
+  ...baseState,
+  smartFeedInPriorityActive: true,
+  smartFeedInPriorityLimit: 0.08,
+  tariffFeedIn: 0.12,
+  mode: CHARGE_MODE.SMART,
+};
+
+export const FeedInPriorityReduced = Template.bind({});
+FeedInPriorityReduced.args = {
+  ...FeedInPriorityPaused.args,
+  enabled: true,
+  charging: true,
+  alwaysCharge: ALWAYS_CHARGE.ON,
 };
 
 export const SuggestionCharge = Template.bind({});

@@ -8,6 +8,8 @@ requirements:
     de: Freie Wetter-API [open-meteo.com](https://open-meteo.com) für Außentemperaturdaten in 15-Minuten-Intervallen. Open-Meteo ist eine Open-Source-Wetter-API und bietet kostenlosen Zugriff für nicht-kommerzielle Nutzung. Kein API-Schlüssel erforderlich.
   evcc: ["skiptest"]
 group: temperature
+protocols: [http]
+cloud: true
 params:
   - name: lat
     required: true
@@ -55,6 +57,7 @@ render: |
       [ .minutely_15.time as $times
         | .minutely_15.temperature_2m as $temps
         | range(0; ($times | length))
+        | select($temps[.] != null)
         | {
             start: ($times[.] + ":00Z"),
             end: (($times[.] + ":00Z" | fromdateiso8601) + 900 | todateiso8601),
