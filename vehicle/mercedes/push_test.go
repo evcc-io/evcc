@@ -188,3 +188,44 @@ func TestPush(t *testing.T) {
 	_, err = v.Push("WDD123")
 	assert.Error(t, err)
 }
+
+func TestLimitSoc(t *testing.T) {
+	valid := &pb.Metadata{}
+	unavailable := &pb.Metadata{Status: pb.AttributeStatus_VALUE_NOT_AVAILABLE}
+
+	programs := func(metadata *pb.Metadata) *pb.ChargeProgramsAttribute {
+		return &pb.ChargeProgramsAttribute{Metadata: metadata, Value: []*pb.ChargeProgramParameters{
+			{ChargeProgram: pb.ChargeProgram_CHARGE_PROGRAM_DEFAULT, MaxSoc: 100},
+			{ChargeProgram: pb.ChargeProgram_CHARGE_PROGRAM_HOME, MaxSoc: 80},
+			{ChargeProgram: pb.ChargeProgram_CHARGE_PROGRAM_WORK},
+		}}
+	}
+	selected := func(value pb.ChargeProgram, metadata *pb.Metadata) *pb.ChargeProgramAttribute {
+		return &pb.ChargeProgramAttribute{Value: value, Metadata: metadata}
+	}
+
+	for _, tc := range []struct {
+		name   string
+		update *pb.VehicleStatusUpdate
+		limit  int64
+		err    error
+	}{
+		{"max soc first", &pb.VehicleStatusUpdate{MaxSoc: &pb.Int64Attribute{Value: 70, Metadata: valid}, ChargePrograms: programs(valid), SelectedChargeProgram: selected(pb.ChargeProgram_CHARGE_PROGRAM_HOME, valid)}, 70, nil},
+		{"max soc unavailable", &pb.VehicleStatusUpdate{MaxSoc: &pb.Int64Attribute{Metadata: unavailable}, ChargePrograms: programs(valid), SelectedChargeProgram: selected(pb.ChargeProgram_CHARGE_PROGRAM_HOME, valid)}, 80, nil},
+		{"default program", &pb.VehicleStatusUpdate{ChargePrograms: programs(valid), SelectedChargeProgram: selected(pb.ChargeProgram_CHARGE_PROGRAM_DEFAULT, valid)}, 100, nil},
+		{"program without limit", &pb.VehicleStatusUpdate{ChargePrograms: programs(valid), SelectedChargeProgram: selected(pb.ChargeProgram_CHARGE_PROGRAM_WORK, valid)}, 0, api.ErrNotAvailable},
+		{"undefined program", &pb.VehicleStatusUpdate{ChargePrograms: programs(valid), SelectedChargeProgram: selected(6, valid)}, 0, api.ErrNotAvailable},
+		{"no selection", &pb.VehicleStatusUpdate{ChargePrograms: programs(valid)}, 0, api.ErrNotAvailable},
+		{"programs unavailable", &pb.VehicleStatusUpdate{ChargePrograms: programs(unavailable), SelectedChargeProgram: selected(pb.ChargeProgram_CHARGE_PROGRAM_HOME, valid)}, 0, api.ErrNotAvailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := &Provider{dataG: func() (*pb.VehicleStatusUpdate, error) {
+				return tc.update, nil
+			}}
+
+			limit, err := v.GetLimitSoc()
+			require.ErrorIs(t, err, tc.err)
+			assert.Equal(t, tc.limit, limit)
+		})
+	}
+}

@@ -220,6 +220,59 @@ func (PrecondNow) EnumDescriptor() ([]byte, []int) {
 	return file_vsu_proto_rawDescGZIP(), []int{2}
 }
 
+// covers ChargeProgram and SelectedChargeProgram, which share these values
+type ChargeProgram int32
+
+const (
+	ChargeProgram_CHARGE_PROGRAM_DEFAULT ChargeProgram = 0
+	ChargeProgram_CHARGE_PROGRAM_INSTANT ChargeProgram = 1
+	ChargeProgram_CHARGE_PROGRAM_HOME    ChargeProgram = 2
+	ChargeProgram_CHARGE_PROGRAM_WORK    ChargeProgram = 3
+)
+
+// Enum value maps for ChargeProgram.
+var (
+	ChargeProgram_name = map[int32]string{
+		0: "CHARGE_PROGRAM_DEFAULT",
+		1: "CHARGE_PROGRAM_INSTANT",
+		2: "CHARGE_PROGRAM_HOME",
+		3: "CHARGE_PROGRAM_WORK",
+	}
+	ChargeProgram_value = map[string]int32{
+		"CHARGE_PROGRAM_DEFAULT": 0,
+		"CHARGE_PROGRAM_INSTANT": 1,
+		"CHARGE_PROGRAM_HOME":    2,
+		"CHARGE_PROGRAM_WORK":    3,
+	}
+)
+
+func (x ChargeProgram) Enum() *ChargeProgram {
+	p := new(ChargeProgram)
+	*p = x
+	return p
+}
+
+func (x ChargeProgram) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ChargeProgram) Descriptor() protoreflect.EnumDescriptor {
+	return file_vsu_proto_enumTypes[3].Descriptor()
+}
+
+func (ChargeProgram) Type() protoreflect.EnumType {
+	return &file_vsu_proto_enumTypes[3]
+}
+
+func (x ChargeProgram) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ChargeProgram.Descriptor instead.
+func (ChargeProgram) EnumDescriptor() ([]byte, []int) {
+	return file_vsu_proto_rawDescGZIP(), []int{3}
+}
+
 type Metadata struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Status        AttributeStatus        `protobuf:"varint,2,opt,name=status,proto3,enum=evcc.mercedes.vsu.AttributeStatus" json:"status,omitempty"`
@@ -525,25 +578,183 @@ func (x *PrecondNowAttribute) GetMetadata() *Metadata {
 	return nil
 }
 
+type ChargeProgramAttribute struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Value         ChargeProgram          `protobuf:"varint,1,opt,name=value,proto3,enum=evcc.mercedes.vsu.ChargeProgram" json:"value,omitempty"`
+	Metadata      *Metadata              `protobuf:"bytes,2,opt,name=metadata,proto3" json:"metadata,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChargeProgramAttribute) Reset() {
+	*x = ChargeProgramAttribute{}
+	mi := &file_vsu_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChargeProgramAttribute) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChargeProgramAttribute) ProtoMessage() {}
+
+func (x *ChargeProgramAttribute) ProtoReflect() protoreflect.Message {
+	mi := &file_vsu_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChargeProgramAttribute.ProtoReflect.Descriptor instead.
+func (*ChargeProgramAttribute) Descriptor() ([]byte, []int) {
+	return file_vsu_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ChargeProgramAttribute) GetValue() ChargeProgram {
+	if x != nil {
+		return x.Value
+	}
+	return ChargeProgram_CHARGE_PROGRAM_DEFAULT
+}
+
+func (x *ChargeProgramAttribute) GetMetadata() *Metadata {
+	if x != nil {
+		return x.Metadata
+	}
+	return nil
+}
+
+type ChargeProgramParameters struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ChargeProgram ChargeProgram          `protobuf:"varint,1,opt,name=charge_program,json=chargeProgram,proto3,enum=evcc.mercedes.vsu.ChargeProgram" json:"charge_program,omitempty"`
+	MaxSoc        int32                  `protobuf:"varint,2,opt,name=max_soc,json=maxSoc,proto3" json:"max_soc,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChargeProgramParameters) Reset() {
+	*x = ChargeProgramParameters{}
+	mi := &file_vsu_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChargeProgramParameters) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChargeProgramParameters) ProtoMessage() {}
+
+func (x *ChargeProgramParameters) ProtoReflect() protoreflect.Message {
+	mi := &file_vsu_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChargeProgramParameters.ProtoReflect.Descriptor instead.
+func (*ChargeProgramParameters) Descriptor() ([]byte, []int) {
+	return file_vsu_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ChargeProgramParameters) GetChargeProgram() ChargeProgram {
+	if x != nil {
+		return x.ChargeProgram
+	}
+	return ChargeProgram_CHARGE_PROGRAM_DEFAULT
+}
+
+func (x *ChargeProgramParameters) GetMaxSoc() int32 {
+	if x != nil {
+		return x.MaxSoc
+	}
+	return 0
+}
+
+type ChargeProgramsAttribute struct {
+	state         protoimpl.MessageState     `protogen:"open.v1"`
+	Value         []*ChargeProgramParameters `protobuf:"bytes,1,rep,name=value,proto3" json:"value,omitempty"`
+	Metadata      *Metadata                  `protobuf:"bytes,2,opt,name=metadata,proto3" json:"metadata,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChargeProgramsAttribute) Reset() {
+	*x = ChargeProgramsAttribute{}
+	mi := &file_vsu_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChargeProgramsAttribute) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChargeProgramsAttribute) ProtoMessage() {}
+
+func (x *ChargeProgramsAttribute) ProtoReflect() protoreflect.Message {
+	mi := &file_vsu_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChargeProgramsAttribute.ProtoReflect.Descriptor instead.
+func (*ChargeProgramsAttribute) Descriptor() ([]byte, []int) {
+	return file_vsu_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ChargeProgramsAttribute) GetValue() []*ChargeProgramParameters {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *ChargeProgramsAttribute) GetMetadata() *Metadata {
+	if x != nil {
+		return x.Metadata
+	}
+	return nil
+}
+
 // response of the widget api and part of the push api update
 type VehicleStatusUpdate struct {
-	state          protoimpl.MessageState   `protogen:"open.v1"`
-	Chargingstatus *ChargingStatusAttribute `protobuf:"bytes,50,opt,name=chargingstatus,proto3" json:"chargingstatus,omitempty"`
-	MaxSoc         *Int64Attribute          `protobuf:"bytes,138,opt,name=max_soc,json=maxSoc,proto3" json:"max_soc,omitempty"`
-	Odo            *Int64Attribute          `protobuf:"bytes,147,opt,name=odo,proto3" json:"odo,omitempty"`
-	PositionLat    *DoubleAttribute         `protobuf:"bytes,165,opt,name=position_lat,json=positionLat,proto3" json:"position_lat,omitempty"`
-	PositionLong   *DoubleAttribute         `protobuf:"bytes,166,opt,name=position_long,json=positionLong,proto3" json:"position_long,omitempty"`
-	PrecondActive  *BoolAttribute           `protobuf:"bytes,167,opt,name=precond_active,json=precondActive,proto3" json:"precond_active,omitempty"`
-	PrecondNow     *PrecondNowAttribute     `protobuf:"bytes,171,opt,name=precond_now,json=precondNow,proto3" json:"precond_now,omitempty"`
-	Rangeelectric  *Int64Attribute          `protobuf:"bytes,183,opt,name=rangeelectric,proto3" json:"rangeelectric,omitempty"`
-	Soc            *Int64Attribute          `protobuf:"bytes,196,opt,name=soc,proto3" json:"soc,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                 protoimpl.MessageState   `protogen:"open.v1"`
+	ChargePrograms        *ChargeProgramsAttribute `protobuf:"bytes,27,opt,name=charge_programs,json=chargePrograms,proto3" json:"charge_programs,omitempty"`
+	Chargingstatus        *ChargingStatusAttribute `protobuf:"bytes,50,opt,name=chargingstatus,proto3" json:"chargingstatus,omitempty"`
+	MaxSoc                *Int64Attribute          `protobuf:"bytes,138,opt,name=max_soc,json=maxSoc,proto3" json:"max_soc,omitempty"`
+	Odo                   *Int64Attribute          `protobuf:"bytes,147,opt,name=odo,proto3" json:"odo,omitempty"`
+	PositionLat           *DoubleAttribute         `protobuf:"bytes,165,opt,name=position_lat,json=positionLat,proto3" json:"position_lat,omitempty"`
+	PositionLong          *DoubleAttribute         `protobuf:"bytes,166,opt,name=position_long,json=positionLong,proto3" json:"position_long,omitempty"`
+	PrecondActive         *BoolAttribute           `protobuf:"bytes,167,opt,name=precond_active,json=precondActive,proto3" json:"precond_active,omitempty"`
+	PrecondNow            *PrecondNowAttribute     `protobuf:"bytes,171,opt,name=precond_now,json=precondNow,proto3" json:"precond_now,omitempty"`
+	Rangeelectric         *Int64Attribute          `protobuf:"bytes,183,opt,name=rangeelectric,proto3" json:"rangeelectric,omitempty"`
+	SelectedChargeProgram *ChargeProgramAttribute  `protobuf:"bytes,190,opt,name=selected_charge_program,json=selectedChargeProgram,proto3" json:"selected_charge_program,omitempty"`
+	Soc                   *Int64Attribute          `protobuf:"bytes,196,opt,name=soc,proto3" json:"soc,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *VehicleStatusUpdate) Reset() {
 	*x = VehicleStatusUpdate{}
-	mi := &file_vsu_proto_msgTypes[6]
+	mi := &file_vsu_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -555,7 +766,7 @@ func (x *VehicleStatusUpdate) String() string {
 func (*VehicleStatusUpdate) ProtoMessage() {}
 
 func (x *VehicleStatusUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_vsu_proto_msgTypes[6]
+	mi := &file_vsu_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -568,7 +779,14 @@ func (x *VehicleStatusUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VehicleStatusUpdate.ProtoReflect.Descriptor instead.
 func (*VehicleStatusUpdate) Descriptor() ([]byte, []int) {
-	return file_vsu_proto_rawDescGZIP(), []int{6}
+	return file_vsu_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *VehicleStatusUpdate) GetChargePrograms() *ChargeProgramsAttribute {
+	if x != nil {
+		return x.ChargePrograms
+	}
+	return nil
 }
 
 func (x *VehicleStatusUpdate) GetChargingstatus() *ChargingStatusAttribute {
@@ -627,6 +845,13 @@ func (x *VehicleStatusUpdate) GetRangeelectric() *Int64Attribute {
 	return nil
 }
 
+func (x *VehicleStatusUpdate) GetSelectedChargeProgram() *ChargeProgramAttribute {
+	if x != nil {
+		return x.SelectedChargeProgram
+	}
+	return nil
+}
+
 func (x *VehicleStatusUpdate) GetSoc() *Int64Attribute {
 	if x != nil {
 		return x.Soc
@@ -645,7 +870,7 @@ type VehicleStatusUpdates struct {
 
 func (x *VehicleStatusUpdates) Reset() {
 	*x = VehicleStatusUpdates{}
-	mi := &file_vsu_proto_msgTypes[7]
+	mi := &file_vsu_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -657,7 +882,7 @@ func (x *VehicleStatusUpdates) String() string {
 func (*VehicleStatusUpdates) ProtoMessage() {}
 
 func (x *VehicleStatusUpdates) ProtoReflect() protoreflect.Message {
-	mi := &file_vsu_proto_msgTypes[7]
+	mi := &file_vsu_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -670,7 +895,7 @@ func (x *VehicleStatusUpdates) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VehicleStatusUpdates.ProtoReflect.Descriptor instead.
 func (*VehicleStatusUpdates) Descriptor() ([]byte, []int) {
-	return file_vsu_proto_rawDescGZIP(), []int{7}
+	return file_vsu_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *VehicleStatusUpdates) GetSequenceNumber() int64 {
@@ -696,7 +921,7 @@ type AcknowledgeVehicleStatusUpdates struct {
 
 func (x *AcknowledgeVehicleStatusUpdates) Reset() {
 	*x = AcknowledgeVehicleStatusUpdates{}
-	mi := &file_vsu_proto_msgTypes[8]
+	mi := &file_vsu_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -708,7 +933,7 @@ func (x *AcknowledgeVehicleStatusUpdates) String() string {
 func (*AcknowledgeVehicleStatusUpdates) ProtoMessage() {}
 
 func (x *AcknowledgeVehicleStatusUpdates) ProtoReflect() protoreflect.Message {
-	mi := &file_vsu_proto_msgTypes[8]
+	mi := &file_vsu_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -721,7 +946,7 @@ func (x *AcknowledgeVehicleStatusUpdates) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcknowledgeVehicleStatusUpdates.ProtoReflect.Descriptor instead.
 func (*AcknowledgeVehicleStatusUpdates) Descriptor() ([]byte, []int) {
-	return file_vsu_proto_rawDescGZIP(), []int{8}
+	return file_vsu_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AcknowledgeVehicleStatusUpdates) GetSequenceNumber() int64 {
@@ -741,7 +966,7 @@ type PushMessage struct {
 
 func (x *PushMessage) Reset() {
 	*x = PushMessage{}
-	mi := &file_vsu_proto_msgTypes[9]
+	mi := &file_vsu_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -753,7 +978,7 @@ func (x *PushMessage) String() string {
 func (*PushMessage) ProtoMessage() {}
 
 func (x *PushMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_vsu_proto_msgTypes[9]
+	mi := &file_vsu_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -766,7 +991,7 @@ func (x *PushMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushMessage.ProtoReflect.Descriptor instead.
 func (*PushMessage) Descriptor() ([]byte, []int) {
-	return file_vsu_proto_rawDescGZIP(), []int{9}
+	return file_vsu_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *PushMessage) GetVehicleStatusUpdates() *VehicleStatusUpdates {
@@ -786,7 +1011,7 @@ type ClientMessage struct {
 
 func (x *ClientMessage) Reset() {
 	*x = ClientMessage{}
-	mi := &file_vsu_proto_msgTypes[10]
+	mi := &file_vsu_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -798,7 +1023,7 @@ func (x *ClientMessage) String() string {
 func (*ClientMessage) ProtoMessage() {}
 
 func (x *ClientMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_vsu_proto_msgTypes[10]
+	mi := &file_vsu_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -811,7 +1036,7 @@ func (x *ClientMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientMessage.ProtoReflect.Descriptor instead.
 func (*ClientMessage) Descriptor() ([]byte, []int) {
-	return file_vsu_proto_rawDescGZIP(), []int{10}
+	return file_vsu_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ClientMessage) GetAcknowledgeVehicleStatusUpdates() *AcknowledgeVehicleStatusUpdates {
@@ -842,8 +1067,18 @@ const file_vsu_proto_rawDesc = "" +
 	"\bmetadata\x18\x02 \x01(\v2\x1b.evcc.mercedes.vsu.MetadataR\bmetadata\"\x83\x01\n" +
 	"\x13PrecondNowAttribute\x123\n" +
 	"\x05value\x18\x01 \x01(\x0e2\x1d.evcc.mercedes.vsu.PrecondNowR\x05value\x127\n" +
-	"\bmetadata\x18\x02 \x01(\v2\x1b.evcc.mercedes.vsu.MetadataR\bmetadata\"\x82\x05\n" +
-	"\x13VehicleStatusUpdate\x12R\n" +
+	"\bmetadata\x18\x02 \x01(\v2\x1b.evcc.mercedes.vsu.MetadataR\bmetadata\"\x89\x01\n" +
+	"\x16ChargeProgramAttribute\x126\n" +
+	"\x05value\x18\x01 \x01(\x0e2 .evcc.mercedes.vsu.ChargeProgramR\x05value\x127\n" +
+	"\bmetadata\x18\x02 \x01(\v2\x1b.evcc.mercedes.vsu.MetadataR\bmetadata\"{\n" +
+	"\x17ChargeProgramParameters\x12G\n" +
+	"\x0echarge_program\x18\x01 \x01(\x0e2 .evcc.mercedes.vsu.ChargeProgramR\rchargeProgram\x12\x17\n" +
+	"\amax_soc\x18\x02 \x01(\x05R\x06maxSoc\"\x94\x01\n" +
+	"\x17ChargeProgramsAttribute\x12@\n" +
+	"\x05value\x18\x01 \x03(\v2*.evcc.mercedes.vsu.ChargeProgramParametersR\x05value\x127\n" +
+	"\bmetadata\x18\x02 \x01(\v2\x1b.evcc.mercedes.vsu.MetadataR\bmetadata\"\xbb\x06\n" +
+	"\x13VehicleStatusUpdate\x12S\n" +
+	"\x0fcharge_programs\x18\x1b \x01(\v2*.evcc.mercedes.vsu.ChargeProgramsAttributeR\x0echargePrograms\x12R\n" +
 	"\x0echargingstatus\x182 \x01(\v2*.evcc.mercedes.vsu.ChargingStatusAttributeR\x0echargingstatus\x12;\n" +
 	"\amax_soc\x18\x8a\x01 \x01(\v2!.evcc.mercedes.vsu.Int64AttributeR\x06maxSoc\x124\n" +
 	"\x03odo\x18\x93\x01 \x01(\v2!.evcc.mercedes.vsu.Int64AttributeR\x03odo\x12F\n" +
@@ -852,7 +1087,8 @@ const file_vsu_proto_rawDesc = "" +
 	"\x0eprecond_active\x18\xa7\x01 \x01(\v2 .evcc.mercedes.vsu.BoolAttributeR\rprecondActive\x12H\n" +
 	"\vprecond_now\x18\xab\x01 \x01(\v2&.evcc.mercedes.vsu.PrecondNowAttributeR\n" +
 	"precondNow\x12H\n" +
-	"\rrangeelectric\x18\xb7\x01 \x01(\v2!.evcc.mercedes.vsu.Int64AttributeR\rrangeelectric\x124\n" +
+	"\rrangeelectric\x18\xb7\x01 \x01(\v2!.evcc.mercedes.vsu.Int64AttributeR\rrangeelectric\x12b\n" +
+	"\x17selected_charge_program\x18\xbe\x01 \x01(\v2).evcc.mercedes.vsu.ChargeProgramAttributeR\x15selectedChargeProgram\x124\n" +
 	"\x03soc\x18\xc4\x01 \x01(\v2!.evcc.mercedes.vsu.Int64AttributeR\x03soc\"\xa9\x02\n" +
 	"\x14VehicleStatusUpdates\x12'\n" +
 	"\x0fsequence_number\x18\x01 \x01(\x03R\x0esequenceNumber\x12w\n" +
@@ -894,7 +1130,12 @@ const file_vsu_proto_rawDesc = "" +
 	"PrecondNow\x12\f\n" +
 	"\bINACTIVE\x10\x00\x12\n" +
 	"\n" +
-	"\x06ACTIVE\x10\x01B-Z+github.com/evcc-io/evcc/vehicle/mercedes/pbb\x06proto3"
+	"\x06ACTIVE\x10\x01*y\n" +
+	"\rChargeProgram\x12\x1a\n" +
+	"\x16CHARGE_PROGRAM_DEFAULT\x10\x00\x12\x1a\n" +
+	"\x16CHARGE_PROGRAM_INSTANT\x10\x01\x12\x17\n" +
+	"\x13CHARGE_PROGRAM_HOME\x10\x02\x12\x17\n" +
+	"\x13CHARGE_PROGRAM_WORK\x10\x03B-Z+github.com/evcc-io/evcc/vehicle/mercedes/pbb\x06proto3"
 
 var (
 	file_vsu_proto_rawDescOnce sync.Once
@@ -908,52 +1149,63 @@ func file_vsu_proto_rawDescGZIP() []byte {
 	return file_vsu_proto_rawDescData
 }
 
-var file_vsu_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_vsu_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_vsu_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_vsu_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_vsu_proto_goTypes = []any{
 	(AttributeStatus)(0),                    // 0: evcc.mercedes.vsu.AttributeStatus
 	(ChargingStatus)(0),                     // 1: evcc.mercedes.vsu.ChargingStatus
 	(PrecondNow)(0),                         // 2: evcc.mercedes.vsu.PrecondNow
-	(*Metadata)(nil),                        // 3: evcc.mercedes.vsu.Metadata
-	(*Int64Attribute)(nil),                  // 4: evcc.mercedes.vsu.Int64Attribute
-	(*DoubleAttribute)(nil),                 // 5: evcc.mercedes.vsu.DoubleAttribute
-	(*BoolAttribute)(nil),                   // 6: evcc.mercedes.vsu.BoolAttribute
-	(*ChargingStatusAttribute)(nil),         // 7: evcc.mercedes.vsu.ChargingStatusAttribute
-	(*PrecondNowAttribute)(nil),             // 8: evcc.mercedes.vsu.PrecondNowAttribute
-	(*VehicleStatusUpdate)(nil),             // 9: evcc.mercedes.vsu.VehicleStatusUpdate
-	(*VehicleStatusUpdates)(nil),            // 10: evcc.mercedes.vsu.VehicleStatusUpdates
-	(*AcknowledgeVehicleStatusUpdates)(nil), // 11: evcc.mercedes.vsu.AcknowledgeVehicleStatusUpdates
-	(*PushMessage)(nil),                     // 12: evcc.mercedes.vsu.PushMessage
-	(*ClientMessage)(nil),                   // 13: evcc.mercedes.vsu.ClientMessage
-	nil,                                     // 14: evcc.mercedes.vsu.VehicleStatusUpdates.VehicleStatusUpdatesEntry
+	(ChargeProgram)(0),                      // 3: evcc.mercedes.vsu.ChargeProgram
+	(*Metadata)(nil),                        // 4: evcc.mercedes.vsu.Metadata
+	(*Int64Attribute)(nil),                  // 5: evcc.mercedes.vsu.Int64Attribute
+	(*DoubleAttribute)(nil),                 // 6: evcc.mercedes.vsu.DoubleAttribute
+	(*BoolAttribute)(nil),                   // 7: evcc.mercedes.vsu.BoolAttribute
+	(*ChargingStatusAttribute)(nil),         // 8: evcc.mercedes.vsu.ChargingStatusAttribute
+	(*PrecondNowAttribute)(nil),             // 9: evcc.mercedes.vsu.PrecondNowAttribute
+	(*ChargeProgramAttribute)(nil),          // 10: evcc.mercedes.vsu.ChargeProgramAttribute
+	(*ChargeProgramParameters)(nil),         // 11: evcc.mercedes.vsu.ChargeProgramParameters
+	(*ChargeProgramsAttribute)(nil),         // 12: evcc.mercedes.vsu.ChargeProgramsAttribute
+	(*VehicleStatusUpdate)(nil),             // 13: evcc.mercedes.vsu.VehicleStatusUpdate
+	(*VehicleStatusUpdates)(nil),            // 14: evcc.mercedes.vsu.VehicleStatusUpdates
+	(*AcknowledgeVehicleStatusUpdates)(nil), // 15: evcc.mercedes.vsu.AcknowledgeVehicleStatusUpdates
+	(*PushMessage)(nil),                     // 16: evcc.mercedes.vsu.PushMessage
+	(*ClientMessage)(nil),                   // 17: evcc.mercedes.vsu.ClientMessage
+	nil,                                     // 18: evcc.mercedes.vsu.VehicleStatusUpdates.VehicleStatusUpdatesEntry
 }
 var file_vsu_proto_depIdxs = []int32{
 	0,  // 0: evcc.mercedes.vsu.Metadata.status:type_name -> evcc.mercedes.vsu.AttributeStatus
-	3,  // 1: evcc.mercedes.vsu.Int64Attribute.metadata:type_name -> evcc.mercedes.vsu.Metadata
-	3,  // 2: evcc.mercedes.vsu.DoubleAttribute.metadata:type_name -> evcc.mercedes.vsu.Metadata
-	3,  // 3: evcc.mercedes.vsu.BoolAttribute.metadata:type_name -> evcc.mercedes.vsu.Metadata
+	4,  // 1: evcc.mercedes.vsu.Int64Attribute.metadata:type_name -> evcc.mercedes.vsu.Metadata
+	4,  // 2: evcc.mercedes.vsu.DoubleAttribute.metadata:type_name -> evcc.mercedes.vsu.Metadata
+	4,  // 3: evcc.mercedes.vsu.BoolAttribute.metadata:type_name -> evcc.mercedes.vsu.Metadata
 	1,  // 4: evcc.mercedes.vsu.ChargingStatusAttribute.value:type_name -> evcc.mercedes.vsu.ChargingStatus
-	3,  // 5: evcc.mercedes.vsu.ChargingStatusAttribute.metadata:type_name -> evcc.mercedes.vsu.Metadata
+	4,  // 5: evcc.mercedes.vsu.ChargingStatusAttribute.metadata:type_name -> evcc.mercedes.vsu.Metadata
 	2,  // 6: evcc.mercedes.vsu.PrecondNowAttribute.value:type_name -> evcc.mercedes.vsu.PrecondNow
-	3,  // 7: evcc.mercedes.vsu.PrecondNowAttribute.metadata:type_name -> evcc.mercedes.vsu.Metadata
-	7,  // 8: evcc.mercedes.vsu.VehicleStatusUpdate.chargingstatus:type_name -> evcc.mercedes.vsu.ChargingStatusAttribute
-	4,  // 9: evcc.mercedes.vsu.VehicleStatusUpdate.max_soc:type_name -> evcc.mercedes.vsu.Int64Attribute
-	4,  // 10: evcc.mercedes.vsu.VehicleStatusUpdate.odo:type_name -> evcc.mercedes.vsu.Int64Attribute
-	5,  // 11: evcc.mercedes.vsu.VehicleStatusUpdate.position_lat:type_name -> evcc.mercedes.vsu.DoubleAttribute
-	5,  // 12: evcc.mercedes.vsu.VehicleStatusUpdate.position_long:type_name -> evcc.mercedes.vsu.DoubleAttribute
-	6,  // 13: evcc.mercedes.vsu.VehicleStatusUpdate.precond_active:type_name -> evcc.mercedes.vsu.BoolAttribute
-	8,  // 14: evcc.mercedes.vsu.VehicleStatusUpdate.precond_now:type_name -> evcc.mercedes.vsu.PrecondNowAttribute
-	4,  // 15: evcc.mercedes.vsu.VehicleStatusUpdate.rangeelectric:type_name -> evcc.mercedes.vsu.Int64Attribute
-	4,  // 16: evcc.mercedes.vsu.VehicleStatusUpdate.soc:type_name -> evcc.mercedes.vsu.Int64Attribute
-	14, // 17: evcc.mercedes.vsu.VehicleStatusUpdates.vehicle_status_updates:type_name -> evcc.mercedes.vsu.VehicleStatusUpdates.VehicleStatusUpdatesEntry
-	10, // 18: evcc.mercedes.vsu.PushMessage.vehicle_status_updates:type_name -> evcc.mercedes.vsu.VehicleStatusUpdates
-	11, // 19: evcc.mercedes.vsu.ClientMessage.acknowledge_vehicle_status_updates:type_name -> evcc.mercedes.vsu.AcknowledgeVehicleStatusUpdates
-	9,  // 20: evcc.mercedes.vsu.VehicleStatusUpdates.VehicleStatusUpdatesEntry.value:type_name -> evcc.mercedes.vsu.VehicleStatusUpdate
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	4,  // 7: evcc.mercedes.vsu.PrecondNowAttribute.metadata:type_name -> evcc.mercedes.vsu.Metadata
+	3,  // 8: evcc.mercedes.vsu.ChargeProgramAttribute.value:type_name -> evcc.mercedes.vsu.ChargeProgram
+	4,  // 9: evcc.mercedes.vsu.ChargeProgramAttribute.metadata:type_name -> evcc.mercedes.vsu.Metadata
+	3,  // 10: evcc.mercedes.vsu.ChargeProgramParameters.charge_program:type_name -> evcc.mercedes.vsu.ChargeProgram
+	11, // 11: evcc.mercedes.vsu.ChargeProgramsAttribute.value:type_name -> evcc.mercedes.vsu.ChargeProgramParameters
+	4,  // 12: evcc.mercedes.vsu.ChargeProgramsAttribute.metadata:type_name -> evcc.mercedes.vsu.Metadata
+	12, // 13: evcc.mercedes.vsu.VehicleStatusUpdate.charge_programs:type_name -> evcc.mercedes.vsu.ChargeProgramsAttribute
+	8,  // 14: evcc.mercedes.vsu.VehicleStatusUpdate.chargingstatus:type_name -> evcc.mercedes.vsu.ChargingStatusAttribute
+	5,  // 15: evcc.mercedes.vsu.VehicleStatusUpdate.max_soc:type_name -> evcc.mercedes.vsu.Int64Attribute
+	5,  // 16: evcc.mercedes.vsu.VehicleStatusUpdate.odo:type_name -> evcc.mercedes.vsu.Int64Attribute
+	6,  // 17: evcc.mercedes.vsu.VehicleStatusUpdate.position_lat:type_name -> evcc.mercedes.vsu.DoubleAttribute
+	6,  // 18: evcc.mercedes.vsu.VehicleStatusUpdate.position_long:type_name -> evcc.mercedes.vsu.DoubleAttribute
+	7,  // 19: evcc.mercedes.vsu.VehicleStatusUpdate.precond_active:type_name -> evcc.mercedes.vsu.BoolAttribute
+	9,  // 20: evcc.mercedes.vsu.VehicleStatusUpdate.precond_now:type_name -> evcc.mercedes.vsu.PrecondNowAttribute
+	5,  // 21: evcc.mercedes.vsu.VehicleStatusUpdate.rangeelectric:type_name -> evcc.mercedes.vsu.Int64Attribute
+	10, // 22: evcc.mercedes.vsu.VehicleStatusUpdate.selected_charge_program:type_name -> evcc.mercedes.vsu.ChargeProgramAttribute
+	5,  // 23: evcc.mercedes.vsu.VehicleStatusUpdate.soc:type_name -> evcc.mercedes.vsu.Int64Attribute
+	18, // 24: evcc.mercedes.vsu.VehicleStatusUpdates.vehicle_status_updates:type_name -> evcc.mercedes.vsu.VehicleStatusUpdates.VehicleStatusUpdatesEntry
+	14, // 25: evcc.mercedes.vsu.PushMessage.vehicle_status_updates:type_name -> evcc.mercedes.vsu.VehicleStatusUpdates
+	15, // 26: evcc.mercedes.vsu.ClientMessage.acknowledge_vehicle_status_updates:type_name -> evcc.mercedes.vsu.AcknowledgeVehicleStatusUpdates
+	13, // 27: evcc.mercedes.vsu.VehicleStatusUpdates.VehicleStatusUpdatesEntry.value:type_name -> evcc.mercedes.vsu.VehicleStatusUpdate
+	28, // [28:28] is the sub-list for method output_type
+	28, // [28:28] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_vsu_proto_init() }
@@ -966,8 +1218,8 @@ func file_vsu_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vsu_proto_rawDesc), len(file_vsu_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   12,
+			NumEnums:      4,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

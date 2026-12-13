@@ -46,6 +46,14 @@ enum PrecondNow {
   ACTIVE = 1;
 }
 
+// covers ChargeProgram and SelectedChargeProgram, which share these values
+enum ChargeProgram {
+  CHARGE_PROGRAM_DEFAULT = 0;
+  CHARGE_PROGRAM_INSTANT = 1;
+  CHARGE_PROGRAM_HOME = 2;
+  CHARGE_PROGRAM_WORK = 3;
+}
+
 message Metadata {
   AttributeStatus status = 2;
 }
@@ -76,8 +84,24 @@ message PrecondNowAttribute {
   Metadata metadata = 2;
 }
 
+message ChargeProgramAttribute {
+  ChargeProgram value = 1;
+  Metadata metadata = 2;
+}
+
+message ChargeProgramParameters {
+  ChargeProgram charge_program = 1;
+  int32 max_soc = 2;
+}
+
+message ChargeProgramsAttribute {
+  repeated ChargeProgramParameters value = 1;
+  Metadata metadata = 2;
+}
+
 // response of the widget api and part of the push api update
 message VehicleStatusUpdate {
+  ChargeProgramsAttribute charge_programs = 27;
   ChargingStatusAttribute chargingstatus = 50;
   Int64Attribute max_soc = 138;
   Int64Attribute odo = 147;
@@ -86,6 +110,7 @@ message VehicleStatusUpdate {
   BoolAttribute precond_active = 167;
   PrecondNowAttribute precond_now = 171;
   Int64Attribute rangeelectric = 183;
+  ChargeProgramAttribute selected_charge_program = 190;
   Int64Attribute soc = 196;
 }
 

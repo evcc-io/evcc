@@ -87,12 +87,23 @@ func (v *Provider) GetLimitSoc() (int64, error) {
 		return 0, err
 	}
 
-	limit := res.GetMaxSoc()
-	if !isValid(limit.GetValue(), limit.GetMetadata()) {
+	if limit := res.GetMaxSoc(); isValid(limit.GetValue(), limit.GetMetadata()) {
+		return limit.GetValue(), nil
+	}
+
+	// some models only report the limit per charge program
+	selected, programs := res.GetSelectedChargeProgram(), res.GetChargePrograms()
+	if !isValid(selected.GetValue(), selected.GetMetadata()) || programs.GetMetadata().GetStatus() != pb.AttributeStatus_VALUE_VALID {
 		return 0, api.ErrNotAvailable
 	}
 
-	return limit.GetValue(), nil
+	for _, p := range programs.GetValue() {
+		if p.GetChargeProgram() == selected.GetValue() && p.GetMaxSoc() > 0 {
+			return int64(p.GetMaxSoc()), nil
+		}
+	}
+
+	return 0, api.ErrNotAvailable
 }
 
 var _ api.ChargeState = (*Provider)(nil)
