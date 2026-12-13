@@ -34,6 +34,9 @@ params:
       en: "soclimit: current behaviour (AppMode to defaultmode, BatSocLimitkeep to maxsoc). dischargelimit: sets the battery discharge power limit (0x364E) to 0; tested on SAJ H2, where soclimit did not stop the discharge."
   - name: chargepercent
     default: 100
+    pattern:
+      regex: "^(100|[1-9]?[0-9])$" # 0..100
+      examples: ["30", "100"]
     advanced: true
     usages: ["battery"]
     description:
@@ -41,6 +44,9 @@ params:
       en: Charge power in charge mode (% rated power)
   - name: dischargepercent
     default: 100
+    pattern:
+      regex: "^(100|[1-9]?[0-9])$" # 0..100
+      examples: ["30", "100"]
     advanced: true
     usages: ["battery"]
     description:
@@ -118,6 +124,12 @@ render: |
     scale: 0.01
   {{- end }}
   {{- if eq .usage "battery" }}
+  {{- range $p := list "chargepercent" "dischargepercent" }}
+  {{- $v := printf "%v" (index $ $p) }}
+  {{- if not (regexMatch "^(100|[1-9]?[0-9])$" $v) }}
+  {{- fail (printf "saj-h2: %s must be an integer between 0 and 100, got %q" $p $v) }}
+  {{- end }}
+  {{- end }}
   power:
     source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -208,12 +220,30 @@ render: |
         source: sequence
         set:
         - source: const
+          value: {{ .defaultmode }}
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 13895 # AppMode
+              type: writesingle
+              decode: int16
+        - source: const
           value: 0 # disable
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
             register:
               address: 13828 # Charge_time_enable_control
+              type: writesingle
+              decode: int16
+        - source: const
+          value: 0 # disable
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 13829 # Discharge_time_enable_control
               type: writesingle
               decode: int16
         - source: const
@@ -263,6 +293,24 @@ render: |
         source: sequence
         set:
         - source: const
+          value: 0 # disable
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 13828 # Charge_time_enable_control
+              type: writesingle
+              decode: int16
+        - source: const
+          value: 0 # disable
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 13829 # Discharge_time_enable_control
+              type: writesingle
+              decode: int16
+        - source: const
           value: 0 # start (00:00)
           set:
             source: modbus
@@ -308,15 +356,6 @@ render: |
               type: writesingle
               decode: int16
         - source: const
-          value: 0 # disable
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 13829 # Discharge_time_enable_control
-              type: writesingle
-              decode: int16
-        - source: const
           value: 1 # enable
           set:
             source: modbus
@@ -339,12 +378,30 @@ render: |
         source: sequence
         set:
         - source: const
+          value: {{ .defaultmode }}
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 13895 # AppMode
+              type: writesingle
+              decode: int16
+        - source: const
           value: 0 # disable
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
             register:
               address: 13828 # Charge_time_enable_control
+              type: writesingle
+              decode: int16
+        - source: const
+          value: 0 # disable
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 13829 # Discharge_time_enable_control
               type: writesingle
               decode: int16
         - source: const
@@ -369,6 +426,24 @@ render: |
       set:
         source: sequence
         set:
+        - source: const
+          value: 0 # disable
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 13828 # Charge_time_enable_control
+              type: writesingle
+              decode: int16
+        - source: const
+          value: 0 # disable
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 13829 # Discharge_time_enable_control
+              type: writesingle
+              decode: int16
         - source: const
           value: 0 # start (00:00)
           set:
@@ -412,15 +487,6 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 13902 # BatDisPowerLimit
-              type: writesingle
-              decode: int16
-        - source: const
-          value: 0 # disable
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 13828 # Charge_time_enable_control
               type: writesingle
               decode: int16
         - source: const
