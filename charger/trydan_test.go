@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func trydanTestServerWithBody(t *testing.T, body string) *httptest.Server {
@@ -161,17 +162,14 @@ func TestTrydanDynamicControl(t *testing.T) {
 			}))
 			t.Cleanup(srv.Close)
 
-			if _, err := NewTrydan(srv.URL, 0); err != nil {
-				t.Fatal(err)
-			}
+			_, err := NewTrydan(srv.URL, 0)
+			require.NoError(t, err)
 
 			var want []string
 			if tc.want != "" {
 				want = []string{tc.want}
 			}
-			if !slices.Equal(writes, want) {
-				t.Errorf("got writes %v, want %v", writes, want)
-			}
+			assert.Equal(t, want, writes)
 		})
 	}
 }
