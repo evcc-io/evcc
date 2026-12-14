@@ -59,7 +59,7 @@ export default defineComponent({
 		},
 	},
 	data() {
-		return { focused: null as number | null };
+		return { focused: null as string | null }; // entry title, indices shift between plans
 	},
 	computed: {
 		lines(): SocLine[] {
@@ -72,7 +72,7 @@ export default defineComponent({
 		// a focused entry hides the others
 		visibleLines(): SocLine[] {
 			if (this.focused === null) return this.lines;
-			return this.lines.filter((l) => l.entry.index === this.focused);
+			return this.lines.filter((l) => l.entry.title === this.focused);
 		},
 		// several lines stay without area, overlapping fills would hide each other
 		filled(): boolean {
@@ -85,8 +85,8 @@ export default defineComponent({
 				value: this.fmtRange(Math.min(...values), Math.max(...values)),
 				type: "line",
 				focusable: this.entries.length > 1,
-				focusKey: entry.index,
-				dim: this.focused !== null && this.focused !== entry.index,
+				focusKey: entry.title,
+				dim: this.focused !== null && this.focused !== entry.title,
 			}));
 		},
 		hasGoals(): boolean {
@@ -133,6 +133,12 @@ export default defineComponent({
 			};
 		},
 	},
+	watch: {
+		// a vehicle that disconnects leaves the plan, its focus would blank the chart
+		entries(entries: SocChartEntry[]) {
+			if (!entries.some((e) => e.title === this.focused)) this.focused = null;
+		},
+	},
 	methods: {
 		// a plain merge keeps the series of entries that are no longer shown. An open tooltip
 		// would look up a series that is gone
@@ -141,8 +147,8 @@ export default defineComponent({
 			this.chart?.setOption(this.chartOption, { replaceMerge: ["series"] });
 		},
 		toggleFocus(legend: Legend) {
-			const index = legend.focusKey as number;
-			this.focused = this.focused === index ? null : index;
+			const title = legend.focusKey as string;
+			this.focused = this.focused === title ? null : title;
 		},
 		fmtRange(lo: number, hi: number): string {
 			if (Math.round(lo) === Math.round(hi)) return this.fmtPercentage(hi);
@@ -178,7 +184,7 @@ export default defineComponent({
 				.sort((a, b) => a.time - b.time)
 				.flatMap((g) => {
 					// the slot that has started last
-					const slot = this.times.filter((t) => t < g.time).length - 1;
+					const slot = this.times.filter((t) => t <= g.time).length - 1;
 					if (slot < 0) return [];
 					const start = this.times[slot] ?? 0;
 					const duration = (this.dt[slot] || 0) * 1000;
