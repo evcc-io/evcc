@@ -84,6 +84,7 @@ const (
 	tuyaDepowDpRefresh   = "188"
 
 	tuyaDepowRefreshInterval = time.Minute
+	tuyaDepowMaxCurrent      = 32 // model range of DP 150
 )
 
 // data point code names
@@ -300,7 +301,7 @@ func tuyaDepowLimits(dps map[string]any) (int64, int64) {
 	maxCurrent := steps[len(steps)-1]
 
 	if limit := tuyaDepowInt(dps[tuyaDepowDpMaxConfig]); limit > 0 {
-		maxCurrent = max(steps[0], limit)
+		maxCurrent = max(steps[0], min(limit, tuyaDepowMaxCurrent))
 	}
 
 	return steps[0], maxCurrent
