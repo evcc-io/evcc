@@ -8,13 +8,13 @@ The forwarder is opt-in: hooks (`chargerConnectHook`, `chargerDisconnectHook`, `
 
 A station has a flat list of services: rules sharing a `stationId` (or `*` for all chargers without rules of their own). Each rule has a `mode`:
 
-| `mode`      | The service may           | Behaviour                                                                    |
-| ----------- | ------------------------- | ---------------------------------------------------------------------------- |
-| `report`    | receive all charging data | read-only copy of every Call, evcc answers the charger itself               |
-| `authorize` | also approve charges      | answers `Authorize`, `StartTransaction`, `StopTransaction`, `DataTransfer`  |
-| `control`   | also send commands        | like `authorize`, and its Calls are injected into the charger               |
+| `mode`      | The service may           | Behaviour                                                                  |
+| ----------- | ------------------------- | -------------------------------------------------------------------------- |
+| `report`    | receive all charging data | read-only copy of every Call, evcc answers the charger itself              |
+| `authorize` | also approve charges      | answers `Authorize`, `StartTransaction`, `StopTransaction`, `DataTransfer` |
+| `control`   | also send commands        | like `authorize`, and its Calls are injected into the charger              |
 
-- A rule without `mode` keeps its old meaning: `readOnly` set means `authorize`, otherwise `control`. There is no migration. An unknown mode counts as `report`, the least access.
+- Rules stored before modes existed are migrated when decoded: the former `readOnly` flag becomes `authorize`, its absence `control`. The rules are written back at boot, `readOnly` is never stored again. An unknown mode counts as `report`, the least access.
 - At most one service per station goes beyond `report`. It is the main upstream. Only `report` services is valid: evcc then answers the charger itself, as without any rule.
 - No two services of a station may reach the same upstream station (URL plus station id, an omitted station id being the charger's own). A second connection under one identity would displace the first. The HTTP handler rejects such lists (`validateForwarderRules`); at runtime the first rule wins and the others are left out (`services`).
 - Rules without a URL are ignored.

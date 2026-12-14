@@ -1,6 +1,7 @@
 package ocpp
 
 import (
+	"encoding/json"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -169,10 +170,9 @@ func TestForwarderEffectiveMode(t *testing.T) {
 		mode ForwarderMode
 	}{
 		{ForwarderRule{}, ForwarderModeControl},
-		{ForwarderRule{ReadOnly: true}, ForwarderModeAuthorize},
 		{ForwarderRule{Mode: ForwarderModeReport}, ForwarderModeReport},
 		{ForwarderRule{Mode: ForwarderModeAuthorize}, ForwarderModeAuthorize},
-		{ForwarderRule{Mode: ForwarderModeControl, ReadOnly: true}, ForwarderModeControl},
+		{ForwarderRule{Mode: ForwarderModeControl}, ForwarderModeControl},
 		{ForwarderRule{Mode: "bogus"}, ForwarderModeReport},
 	} {
 		assert.Equal(t, tc.mode, tc.rule.EffectiveMode(), "%+v", tc.rule)
@@ -274,12 +274,33 @@ func TestForwarderServices(t *testing.T) {
 	assert.Len(t, reports, 1)
 }
 
+func TestForwarderRuleLegacyReadOnly(t *testing.T) {
+	for _, tc := range []struct {
+		json string
+		mode ForwarderMode
+	}{
+		{`{"stationId":"s","upstreamUrl":"wss://a","readOnly":true}`, ForwarderModeAuthorize},
+		{`{"stationId":"s","upstreamUrl":"wss://a","readOnly":false}`, ForwarderModeControl},
+		{`{"stationId":"s","upstreamUrl":"wss://a"}`, ForwarderModeControl},
+		{`{"stationId":"s","upstreamUrl":"wss://a","mode":"report","readOnly":true}`, ForwarderModeReport},
+	} {
+		var rule ForwarderRule
+		require.NoError(t, json.Unmarshal([]byte(tc.json), &rule), tc.json)
+		assert.Equal(t, tc.mode, rule.Mode, tc.json)
+		assert.Equal(t, "wss://a", rule.UpstreamURL, tc.json)
+
+		stored, err := json.Marshal(rule)
+		require.NoError(t, err)
+		assert.NotContains(t, string(stored), "readOnly", tc.json)
+	}
+}
+
 func TestForwarderStatusFlat(t *testing.T) {
 	const id = "status-flat-test"
 
 	forwarderMu.Lock()
 	forwarderRules = []ForwarderRule{
-		{StationID: id, UpstreamURL: "wss://billing.example.com/", ReadOnly: true},
+		{StationID: id, UpstreamURL: "wss://billing.example.com/", Mode: ForwarderModeAuthorize},
 		{StationID: id, UpstreamURL: "wss://reporting.example.com", Mode: ForwarderModeReport},
 	}
 	forwarderMu.Unlock()

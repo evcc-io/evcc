@@ -404,14 +404,14 @@ export interface OcppConfig {
   port: number;
 }
 
-/** A service connected to an OCPP station. A station can have several, at most one beyond reporting. */
+/** A forwarding of an OCPP station to an upstream backend. A station can have several, at most one beyond reporting. */
 export interface OcppForwarderRule {
   /** Station id to forward. */
   stationId: string;
   /** URL of the upstream OCPP backend. */
   upstreamUrl: string;
-  /** What the service may do. Without a mode, readOnly decides: authorize if set, otherwise control. */
-  mode?: OCPP_FORWARDER_MODE;
+  /** What the upstream backend may do. */
+  mode: OCPP_FORWARDER_MODE;
   /** Password for upstream authentication. Redacted. */
   password?: string;
   /** Station id used towards the upstream backend. */
@@ -422,11 +422,9 @@ export interface OcppForwarderRule {
   insecure?: boolean;
   /** CA certificate for TLS connections. */
   caCert?: string;
-  /** Superseded by mode. Without a mode it means authorize. */
-  readOnly?: boolean;
 }
 
-/** What an upstream service may do with a station: receive its data, also approve and bill charging, or also send commands. */
+/** What an upstream backend may do with a station: receive its data, also approve and bill charging, or also send commands. */
 export enum OCPP_FORWARDER_MODE {
   REPORT = "report",
   AUTHORIZE = "authorize",
@@ -436,7 +434,7 @@ export enum OCPP_FORWARDER_MODE {
 /** OCPP forwarder rules and upstream connection status. */
 export interface OcppForwarder extends ConfigStatus<OcppForwarderRule[], OcppForwarderSession[]> {}
 
-/** Connection status of one service of an OCPP station. */
+/** Connection status of one forwarding of an OCPP station. */
 export interface OcppForwarderSession {
   /** Charger id. */
   chargerId: string;
@@ -444,7 +442,7 @@ export interface OcppForwarderSession {
   upstreamUrl: string;
   /** Station id used towards the upstream backend. */
   upstreamStationId?: string;
-  /** What the service may do. */
+  /** What the upstream backend may do. */
   mode: OCPP_FORWARDER_MODE;
   /** Connection to the upstream backend is established. */
   upstreamConnected: boolean;

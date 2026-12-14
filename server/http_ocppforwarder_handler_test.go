@@ -23,9 +23,6 @@ func TestValidateForwarderRules(t *testing.T) {
 	second := ocpp.ForwarderRule{StationID: "s", UpstreamURL: "wss://other"}
 	assert.Error(t, validateForwarderRules([]ocpp.ForwarderRule{billing, second}), "two services above reporting")
 
-	legacy := ocpp.ForwarderRule{StationID: "s", UpstreamURL: "wss://legacy", ReadOnly: true}
-	assert.Error(t, validateForwarderRules([]ocpp.ForwarderRule{billing, legacy}), "readOnly without mode is authorize")
-
 	assert.Error(t, validateForwarderRules([]ocpp.ForwarderRule{{StationID: "s", Mode: ocpp.ForwarderModeReport}}), "url required")
 	assert.Error(t, validateForwarderRules([]ocpp.ForwarderRule{{StationID: "s", UpstreamURL: "wss://a", Mode: "bogus"}}), "unknown mode")
 

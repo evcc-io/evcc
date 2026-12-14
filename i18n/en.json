@@ -871,11 +871,14 @@
       "warningUrlPath": "The URL usually doesn't need a path. Are you sure this is correct?"
     },
     "ocpp": {
-      "forwardingConfigured": "Forwarding configured",
-      "forwardingError": "Forwarding error",
-      "forwardingOff": "No forwarding configured",
+      "addForwarding": "Add forwarding",
+      "forwardingStatus": {
+        "connected": "Connected",
+        "connecting": "Connecting",
+        "waiting": "Waiting for station"
+      },
       "noChargers": "No OCPP chargers detected.",
-      "stations": "Station IDs",
+      "stations": "OCPP Chargers",
       "stationsHelp": "Configured and detected OCPP chargers. In addition to local control, you can forward messages to an external server (e.g. for billing).",
       "status": {
         "configured": "Not connected",
@@ -883,32 +886,29 @@
         "unknown": "Unknown"
       },
       "title": "OCPP Server",
+      "unassigned": "Unassigned",
       "url": "Server URL",
       "urlHelp": "Copy this URL into your charger's configuration. Check the manufacturer's manual for details. The charger is expected to automatically append its unique identifier (station ID) to the url. In rare cases, you may need to manually specify the identifier. Example: `{url}`"
     },
     "ocppforwarder": {
-      "description": "Connect external services to this charger in addition to evcc, for example a billing platform or a reporting service.",
+      "description": "Forward this charger's OCPP messages to an external server, for example a billing platform or a reporting service.",
       "editTitle": "OCPP Forward",
       "labelCaCert": "Server certificate (CA)",
       "labelCheckInsecure": "Allow self-signed certificates",
       "labelInsecure": "Certificate validation",
       "mode": {
-        "authorize": "Authorize and bill",
-        "control": "Full control",
+        "authorize": "Authorize",
+        "control": "Control",
         "help": {
-          "authorize": "Also approves charging sessions and bills them. Cannot send commands to the charger.",
-          "control": "Also sends commands to the charger via evcc.",
-          "report": "Receives all charging data. evcc answers the charger itself and ignores commands from this service."
+          "authorize": "For billing with charge cards (RFID). The server approves each charging session and records it. It cannot send commands to the charger.",
+          "control": "For operators that manage the charger remotely. The server approves and records charging sessions and can send commands such as start, stop or settings changes. Commands can conflict with local charging control.",
+          "report": "For statistics and reporting. The server receives all charging data, but cannot approve charging or send commands."
         },
         "label": "Access",
-        "report": "Reporting only"
+        "report": "Report"
       },
       "password": "Password",
       "passwordHelp": "For HTTP Basic Auth to the upstream server.",
-      "services": {
-        "add": "Add service",
-        "remove": "Remove service"
-      },
       "status": "Status",
       "upstreamStationId": "Station ID",
       "upstreamStationIdHelp": "Charger identifier sent to the upstream server.",

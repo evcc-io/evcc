@@ -1,6 +1,7 @@
 package ocpp
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -48,20 +49,37 @@ type ForwarderRule struct {
 	Username          string        `json:"username,omitempty" yaml:"username,omitempty"`
 	Insecure          bool          `json:"insecure,omitempty" yaml:"insecure,omitempty"`
 	CaCert            string        `json:"caCert,omitempty" yaml:"caCert,omitempty"`
+}
 
-	// ReadOnly predates Mode: without a mode it means authorize
-	ReadOnly bool `json:"readOnly,omitempty" yaml:"readOnly,omitempty"`
+// UnmarshalJSON gives a rule stored before modes existed its mode: the former readOnly flag
+// meant authorize, its absence control.
+func (r *ForwarderRule) UnmarshalJSON(data []byte) error {
+	type plain ForwarderRule
+	legacy := struct {
+		*plain
+		ReadOnly bool `json:"readOnly"`
+	}{plain: (*plain)(r)}
+
+	if err := json.Unmarshal(data, &legacy); err != nil {
+		return err
+	}
+
+	if r.Mode == "" {
+		r.Mode = ForwarderModeControl
+		if legacy.ReadOnly {
+			r.Mode = ForwarderModeAuthorize
+		}
+	}
+
+	return nil
 }
 
 // EffectiveMode is the rule's access level. An unknown mode gets the least access.
 func (r ForwarderRule) EffectiveMode() ForwarderMode {
 	switch r.Mode {
-	case "":
-		if r.ReadOnly {
-			return ForwarderModeAuthorize
-		}
+	case "", ForwarderModeControl:
 		return ForwarderModeControl
-	case ForwarderModeAuthorize, ForwarderModeControl:
+	case ForwarderModeAuthorize:
 		return r.Mode
 	default:
 		return ForwarderModeReport

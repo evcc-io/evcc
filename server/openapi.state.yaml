@@ -1513,6 +1513,13 @@ components:
       required:
         - config
         - status
+    OCPP_FORWARDER_MODE:
+      description: "What an upstream backend may do with a station: receive its data, also approve and bill charging, or also send commands."
+      type: string
+      enum:
+        - report
+        - authorize
+        - control
     OcppConfig:
       description: OCPP server configuration.
       type: object
@@ -1549,15 +1556,8 @@ components:
           enum:
             - file
             - db
-    OcppForwarderMode:
-      description: "What an upstream service may do with a station: receive its data, also approve and bill charging, or also send commands."
-      type: string
-      enum:
-        - report
-        - authorize
-        - control
     OcppForwarderRule:
-      description: A service connected to an OCPP station. A station can have several, at most one beyond reporting.
+      description: A forwarding of an OCPP station to an upstream backend. A station can have several, at most one beyond reporting.
       type: object
       properties:
         stationId:
@@ -1567,8 +1567,8 @@ components:
           description: URL of the upstream OCPP backend.
           type: string
         mode:
-          $ref: "#/components/schemas/OcppForwarderMode"
-          description: "What the service may do. Without a mode, readOnly decides: authorize if set, otherwise control."
+          $ref: "#/components/schemas/OCPP_FORWARDER_MODE"
+          description: What the upstream backend may do.
         password:
           description: Password for upstream authentication. Redacted.
           type: string
@@ -1584,14 +1584,12 @@ components:
         caCert:
           description: CA certificate for TLS connections.
           type: string
-        readOnly:
-          description: Superseded by mode. Without a mode it means authorize.
-          type: boolean
       required:
         - stationId
         - upstreamUrl
+        - mode
     OcppForwarderSession:
-      description: Connection status of one service of an OCPP station.
+      description: Connection status of one forwarding of an OCPP station.
       type: object
       properties:
         chargerId:
@@ -1604,8 +1602,8 @@ components:
           description: Station id used towards the upstream backend.
           type: string
         mode:
-          $ref: "#/components/schemas/OcppForwarderMode"
-          description: What the service may do.
+          $ref: "#/components/schemas/OCPP_FORWARDER_MODE"
+          description: What the upstream backend may do.
         upstreamConnected:
           description: Connection to the upstream backend is established.
           type: boolean
