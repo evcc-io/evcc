@@ -860,9 +860,6 @@
       "warningUrlPath": "URL običajno ne potrebuje poti. Ali ste prepričani, da je to pravilno?"
     },
     "ocpp": {
-      "forwardingConfigured": "Posredovanje konfigurirano",
-      "forwardingError": "Napaka posredovanja",
-      "forwardingOff": "Posredovanje ni konfigurirano",
       "noChargers": "Ni zaznanih polnilnikov OCPP.",
       "stations": "ID-ji postaj",
       "stationsHelp": "Konfigurirane in zaznane polnilnice OCPP. Poleg lokalnega upravljanja lahko sporočila posredujete zunanjemu strežniku (npr. za obračun).",
@@ -883,14 +880,6 @@
       "labelInsecure": "Preverjanje certifikata",
       "password": "Geslo",
       "passwordHelp": "Za HTTP Basic Auth do nadrejenega strežnika.",
-      "readOnly": {
-        "check": "Blokiraj ukaze nadrejenega strežnika",
-        "help": {
-          "false": "Nadrejeni strežnik lahko prek evcc pošilja ukaze polnilnici.",
-          "true": "Nadrejeni strežnik prejema vsa sporočila polnilnice, vendar ne more pošiljati ukazov. evcc ohrani izključni nadzor."
-        },
-        "label": "Ukazi nadrejenega strežnika"
-      },
       "status": "Stanje",
       "upstreamStationId": "ID postaje",
       "upstreamStationIdHelp": "Identifikator polnilnice poslan nadrejenemu strežniku.",

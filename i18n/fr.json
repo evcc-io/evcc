@@ -866,9 +866,6 @@
       "warningUrlPath": "L'URL n'a généralement pas besoin de chemin d'accès. Êtes-vous sûr que c'est correct ?"
     },
     "ocpp": {
-      "forwardingConfigured": "Redirection configurée",
-      "forwardingError": "Erreur de redirection",
-      "forwardingOff": "Aucune redirection configurée",
       "noChargers": "Aucun chargeur OCPP détecté.",
       "stations": "IDs des stations",
       "stationsHelp": "Chargeurs OCPP détectés et configurés. En plus du contrôle local, vous pouvez rediriger les messages vers un serveur externe (ex. pour la facturation).",
@@ -889,14 +886,6 @@
       "labelInsecure": "Validation du certificat",
       "password": "Mot de passe en amont",
       "passwordHelp": "Mot de passe optionnel pour l'authentification HTTP Basic vers le serveur en amont. L'identifiant de station en amont est utilisé comme nom d'utilisateur.",
-      "readOnly": {
-        "check": "Bloquer les commandes du serveur en amont",
-        "help": {
-          "false": "Le serveur en amont peut envoyer des commandes au chargeur via evcc.",
-          "true": "Le serveur en amont reçoit tous les messages du chargeur mais ne peut pas envoyer de commandes. evcc conserve le contrôle exclusif."
-        },
-        "label": "Lecture seule"
-      },
       "status": "Status",
       "upstreamStationId": "Identifiant de station en amont",
       "upstreamStationIdHelp": "Remplace l'identifiant de station envoyé au serveur en amont. Laisser vide pour utiliser l'identifiant du chargeur.",

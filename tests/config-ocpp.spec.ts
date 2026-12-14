@@ -50,22 +50,24 @@ async function setMockServer(
   }
 }
 
-// open the forwarder editor for the given station (whatever the button state)
+// open the forwarder editor for a new forwarding of the given station
 async function openForwarderEditor(page: Page, stationId: string) {
   const ocppModal = await openOcppModal(page);
   const station = ocppModal.getByTestId("ocpp-station").filter({ hasText: stationId });
-  await station.getByRole("button").click();
+  await station.getByRole("button", { name: "Add forwarding" }).click();
   const forwarderModal = page.getByTestId("ocppforwarder-modal");
   await expectModalVisible(forwarderModal);
   return { ocppModal, station, forwarderModal };
 }
 
-// enable the mock upstream server, connect a charger, open the forwarder editor
+// enable the mock upstream server, connect a charger, open the editor for a controlling forwarding
 async function startForwarding(page: Page, creds?: { username: string; password: string }) {
   const serverUrl = await evccServerUrl(page);
   await setMockServer(page, { enabled: true, ...creds });
   await connectCharger(page, serverUrl);
-  return openForwarderEditor(page, OCPP_STATION_ID);
+  const editor = await openForwarderEditor(page, OCPP_STATION_ID);
+  await editor.forwarderModal.getByLabel("Access").selectOption("Control");
+  return editor;
 }
 
 test.beforeEach(async () => {
@@ -105,7 +107,7 @@ test.describe("ocpp", () => {
     await page.goto("/#/config");
     await ocppCard.getByRole("button", { name: "edit" }).click();
     await expectModalVisible(ocppModal);
-    await expect(ocppModal).toContainText("Station IDs");
+    await expect(ocppModal).toContainText("OCPP Chargers");
     const station = ocppModal.getByTestId("ocpp-station");
     await expect(station).toContainText(OCPP_STATION_ID);
     await expect(station.getByRole("img", { name: "Unknown" })).toBeVisible();
@@ -169,7 +171,40 @@ test.describe("ocpp forwarder", () => {
     // remove the rule from the still-open modal
     await forwarderModal.getByRole("button", { name: "Remove" }).click();
     await expectModalVisible(ocppModal);
-    await expect(station.getByRole("button", { name: "No forwarding configured" })).toBeVisible();
+    await expect(station.getByTestId("ocpp-forwarding")).toHaveCount(0);
+  });
+
+  test("several forwardings", async ({ page }) => {
+    await connectCharger(page, await evccServerUrl(page));
+    const first = await openForwarderEditor(page, OCPP_STATION_ID);
+    await first.forwarderModal.getByLabel("Access").selectOption("Authorize");
+    await first.forwarderModal.getByLabel("Upstream server URL").fill("ws://localhost:1/ocpp");
+    await first.forwarderModal.getByRole("button", { name: "Save" }).click();
+    await expect(first.forwarderModal.getByTestId("ocppforwarder-status")).toBeVisible();
+
+    // only one forwarding of a station may go beyond reporting
+    const { ocppModal, station, forwarderModal } = await openForwarderEditor(page, OCPP_STATION_ID);
+    await expect(forwarderModal.getByLabel("Access")).toHaveValue("report");
+    await expect(forwarderModal.getByRole("option", { name: "Control" })).toBeDisabled();
+    await forwarderModal.getByLabel("Upstream server URL").fill("ws://localhost:2/ocpp");
+    await forwarderModal.getByRole("button", { name: "Save" }).click();
+    await expect(forwarderModal.getByTestId("ocppforwarder-status")).toBeVisible();
+
+    await page.goBack();
+    await expectModalVisible(ocppModal);
+    const forwardings = station.getByTestId("ocpp-forwarding");
+    await expect(forwardings).toHaveCount(2);
+    const billing = forwardings.filter({ hasText: "localhost:1" });
+    await expect(billing).toContainText("Authorize");
+    await expect(forwardings.filter({ hasText: "localhost:2" })).toContainText("Report");
+
+    // removing one keeps the other
+    await billing.click();
+    await expectModalVisible(forwarderModal);
+    await forwarderModal.getByRole("button", { name: "Remove" }).click();
+    await expectModalVisible(ocppModal);
+    await expect(forwardings).toHaveCount(1);
+    await expect(forwardings).toContainText("localhost:2");
   });
 
   test("connects and drops when upstream stops", async ({ page }) => {
@@ -187,10 +222,9 @@ test.describe("ocpp forwarder", () => {
 
     // disabling the upstream server drops the forwarder connection
     await setMockServer(page, { enabled: false });
-    const reopened = await openForwarderEditor(page, OCPP_STATION_ID);
-    await expect(reopened.forwarderModal.getByTestId("ocppforwarder-status")).toContainText(
-      "Not connected"
-    );
+    const ocppModal = await openOcppModal(page);
+    await ocppModal.getByTestId("ocpp-forwarding").click();
+    await expect(page.getByTestId("ocppforwarder-status")).toContainText("Not connected");
   });
 
   test("basic auth", async ({ page }) => {
@@ -241,7 +275,7 @@ test.describe("ocpp forwarder", () => {
     // removing the rule tears down forwarding
     await forwarderModal.getByRole("button", { name: "Remove" }).click();
     await expectModalVisible(ocppModal);
-    await expect(station.getByRole("button", { name: "No forwarding configured" })).toBeVisible();
+    await expect(station.getByTestId("ocpp-forwarding")).toHaveCount(0);
 
     // simulator UI no longer shows an active upstream connection
     await page.goto(simulatorUrl());

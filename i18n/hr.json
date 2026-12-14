@@ -804,9 +804,6 @@
       "warningUrlPath": "URL obično ne treba putanju. Jeste li sigurni da je ovo ispravno?"
     },
     "ocpp": {
-      "forwardingConfigured": "Prosljeđivanje konfigurirano",
-      "forwardingError": "Greška prosljeđivanja",
-      "forwardingOff": "Prosljeđivanje nije konfigurirano",
       "noChargers": "Nisu otkriveni OCPP punjači.",
       "stations": "ID-ovi stanica",
       "stationsHelp": "Konfigurirani i otkriveni OCPP punjači. Osim lokalnog upravljanja, poruke možete proslijediti vanjskom poslužitelju (npr. za naplatu).",
@@ -827,14 +824,6 @@
       "labelInsecure": "Provjera certifikata",
       "password": "Lozinka",
       "passwordHelp": "Za HTTP Basic Auth prema nadređenom poslužitelju.",
-      "readOnly": {
-        "check": "Blokiraj naredbe nadređenog poslužitelja",
-        "help": {
-          "false": "Nadređeni poslužitelj može slati naredbe punjaču putem evcc-a.",
-          "true": "Nadređeni poslužitelj prima sve poruke punjača, ali ne može slati naredbe. evcc zadržava isključivo upravljanje."
-        },
-        "label": "Naredbe nadređenog poslužitelja"
-      },
       "status": "Stanje",
       "upstreamStationId": "ID stanice",
       "upstreamStationIdHelp": "Identifikator punjača koji se šalje nadređenom poslužitelju.",
