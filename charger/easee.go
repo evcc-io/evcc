@@ -78,9 +78,6 @@ type Easee struct {
 	obsTime         map[easee.ObservationID]time.Time
 	lastObsReceived time.Time
 	startDone       func()
-
-	stream          signalr.Client
-	streamConnected bool
 }
 
 func init() {
@@ -119,10 +116,65 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 	}
 
 	done := make(chan struct{})
-	c, client, err := prepareEasee(ctx, log, user, password, charger, timeout, authorize, sync.OnceFunc(func() { close(done) }))
-	if c == nil {
+
+	c := &Easee{
+		Helper:    request.NewHelper(log),
+		charger:   charger,
+		authorize: authorize,
+		log:       log,
+		current:   6, // default current
+		startDone: sync.OnceFunc(func() { close(done) }),
+		obsC:      make(chan easee.Observation),
+		obsTime:   make(map[easee.ObservationID]time.Time),
+	}
+
+	c.Client.Timeout = timeout
+
+	c.dispatcher = easee.NewCommandDispatcher(c.Helper, log, timeout)
+
+	ts, err := easee.TokenSource(log, user, password)
+	if err != nil {
 		return nil, err
 	}
+
+	// replace client transport with authenticated transport
+	c.Client.Transport = &oauth2.Transport{
+		Source: ts,
+		Base:   c.Client.Transport,
+	}
+
+	// find charger
+	if charger == "" {
+		chargers, err := c.chargers()
+		if err != nil {
+			return nil, err
+		}
+
+		if len(chargers) != 1 {
+			return nil, fmt.Errorf("cannot determine charger id, found: %v", lo.Map(chargers, func(c easee.Charger, _ int) string { return c.ID }))
+		}
+
+		c.charger = chargers[0].ID
+	}
+
+	// find site
+	site, err := c.chargerSite(c.charger)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := c.determineCircuit(site); err != nil {
+		return nil, err
+	}
+
+	client, err := signalr.NewClient(ctx,
+		signalr.WithConnector(c.connect(ts)),
+		signalr.WithBackoff(func() backoff.BackOff {
+			return backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0)) // prevents SignalR stack to silently give up after 15 mins
+		}),
+		signalr.WithReceiver(c),
+		signalr.Logger(easee.SignalrLogger(c.log.TRACE), false),
+	)
 
 	if err == nil {
 		c.subscribe(client)
@@ -148,69 +200,6 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 	}
 
 	return c, err
-}
-
-func prepareEasee(ctx context.Context, log *util.Logger, user, password, charger string, timeout time.Duration, authorize bool, startDone func()) (*Easee, signalr.Client, error) {
-	c := &Easee{
-		Helper:    request.NewHelper(log),
-		charger:   charger,
-		authorize: authorize,
-		log:       log,
-		current:   6, // default current
-		startDone: startDone,
-		obsC:      make(chan easee.Observation),
-		obsTime:   make(map[easee.ObservationID]time.Time),
-	}
-
-	c.Client.Timeout = timeout
-
-	c.dispatcher = easee.NewCommandDispatcher(c.Helper, log, timeout)
-
-	ts, err := easee.TokenSource(log, user, password)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	// replace client transport with authenticated transport
-	c.Client.Transport = &oauth2.Transport{
-		Source: ts,
-		Base:   c.Client.Transport,
-	}
-
-	// find charger
-	if charger == "" {
-		chargers, err := c.chargers()
-		if err != nil {
-			return nil, nil, err
-		}
-
-		if len(chargers) != 1 {
-			return nil, nil, fmt.Errorf("cannot determine charger id, found: %v", lo.Map(chargers, func(c easee.Charger, _ int) string { return c.ID }))
-		}
-
-		c.charger = chargers[0].ID
-	}
-
-	// find site
-	site, err := c.chargerSite(c.charger)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	if err := c.determineCircuit(site); err != nil {
-		return nil, nil, err
-	}
-
-	client, err := signalr.NewClient(ctx,
-		signalr.WithConnector(c.connect(ts)),
-		signalr.WithBackoff(func() backoff.BackOff {
-			return backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0)) // prevents SignalR stack to silently give up after 15 mins
-		}),
-		signalr.WithReceiver(c),
-		signalr.Logger(easee.SignalrLogger(c.log.TRACE), false),
-	)
-
-	return c, client, err
 }
 
 func (c *Easee) waitForOptionalState() {

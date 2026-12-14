@@ -12,67 +12,16 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/charger/easee"
-	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/templates"
 	"github.com/jarcoal/httpmock"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/core"
-	"github.com/philippseith/signalr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-type testEaseeStream struct {
-	signalr.Client
-	closed <-chan error
-}
-
-func (s testEaseeStream) WaitForState(context.Context, signalr.ClientState) <-chan error {
-	return s.closed
-}
-
-func TestEaseeOCPPReopensClosedStream(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	hybrid := &easeeOCPP{ctx: ctx}
-	attempts := make(chan context.Context, 2)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		count := 0
-		hybrid.superviseCloud(util.NewLogger("test"), func(attempt context.Context) (*Easee, error) {
-			count++
-			attempts <- attempt
-			if count == 1 {
-				closed := make(chan error)
-				close(closed)
-				return &Easee{stream: testEaseeStream{closed: closed}}, nil
-			}
-			<-attempt.Done()
-			return nil, attempt.Err()
-		})
-	}()
-	awaitAttempt := func() context.Context {
-		t.Helper()
-		select {
-		case attempt := <-attempts:
-			return attempt
-		case <-time.After(3 * time.Second):
-			t.Fatal("cloud stream was not opened")
-			return nil
-		}
-	}
-	first := awaitAttempt()
-	second := awaitAttempt()
-	require.ErrorIs(t, first.Err(), context.Canceled)
-	require.NoError(t, second.Err())
-	cancel()
-	<-done
-}
-
 func TestEaseeOCPPCloudWriteFailure(t *testing.T) {
 	e := newEasee()
 	e.charger = "EH123456"
-	e.setStreamConnected(true)
 	e.ProductUpdate(createPayload(easee.PHASE_MODE, time.Now(), easee.Integer, "1"))
 	hybrid := &easeeOCPP{OCPP: &OCPP{log: e.log}, ctx: t.Context(), cloud: e}
 	httpmock.ActivateNonDefault(e.Client)
@@ -93,7 +42,6 @@ func TestEaseeOCPPCloudWriteFailure(t *testing.T) {
 func TestEaseeOCPPConfirmsPhaseModeBeforePause(t *testing.T) {
 	e := newEasee()
 	e.charger = "EH123456"
-	e.setStreamConnected(true)
 	e.ProductUpdate(createPayload(easee.PHASE_MODE, time.Now(), easee.Integer, "1"))
 	hybrid := &easeeOCPP{OCPP: &OCPP{log: e.log}, ctx: t.Context(), cloud: e}
 	httpmock.ActivateNonDefault(e.Client)
@@ -107,23 +55,21 @@ func TestEaseeOCPPConfirmsPhaseModeBeforePause(t *testing.T) {
 		return httpmock.NewStringResponse(http.StatusOK, ""), nil
 	})
 	require.NoError(t, hybrid.switchPhases(3, func() error {
-		phases, ready := e.phaseState()
-		assert.True(t, ready)
+		phases, err := e.GetPhases()
+		require.NoError(t, err)
 		assert.Equal(t, 3, phases)
 		return nil
 	}))
 }
 
-func TestEaseeOCPPPhaseRecovery(t *testing.T) {
+func TestEaseeOCPPCachedPhasesAndPauseRetry(t *testing.T) {
 	e := newEasee()
-	hybrid := &easeeOCPP{OCPP: &OCPP{log: e.log}, ctx: t.Context(), cloud: e}
-	now := time.Now()
-	e.ProductUpdate(createPayload(easee.PHASE_MODE, now, easee.Integer, "3"))
+	hybrid := &easeeOCPP{OCPP: &OCPP{log: e.log}, ctx: t.Context()}
 	_, err := hybrid.GetPhases()
 	require.ErrorIs(t, err, api.ErrNotAvailable)
-	e.setStreamConnected(true)
-	_, err = hybrid.GetPhases()
-	require.ErrorIs(t, err, api.ErrNotAvailable)
+
+	hybrid.cloud = e
+	now := time.Now()
 	e.ProductUpdate(createPayload(easee.PHASE_MODE, now, easee.Integer, "3"))
 	e.ProductUpdate(createPayload(easee.PHASE_MODE, now.Add(-time.Second), easee.Integer, "1"))
 	phases, err := hybrid.GetPhases()
@@ -141,30 +87,23 @@ func TestEaseeOCPPPhaseRecovery(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 3, phases)
 
-	e.setStreamConnected(false)
-	_, err = hybrid.GetPhases()
-	require.ErrorIs(t, err, api.ErrNotAvailable)
-	e.setStreamConnected(true)
-	_, err = hybrid.GetPhases()
-	require.ErrorIs(t, err, api.ErrNotAvailable)
-	e.ProductUpdate(createPayload(easee.PHASE_MODE, now, easee.Integer, "3"))
+	e.ProductUpdate(createPayload(easee.PHASE_MODE, now.Add(time.Second), easee.Integer, "1"))
 	phases, err = hybrid.GetPhases()
 	require.NoError(t, err)
-	assert.Equal(t, 3, phases)
+	assert.Equal(t, 1, phases)
 }
 
 func TestEaseeOCPPCircuitSwitch(t *testing.T) {
 	e := newEasee()
 	e.circuit = 2
 	e.site = 1
-	e.setStreamConnected(true)
 	for _, id := range []easee.ObservationID{easee.DYNAMIC_CIRCUIT_CURRENT_P1, easee.DYNAMIC_CIRCUIT_CURRENT_P2} {
 		e.ProductUpdate(createPayload(id, time.Now(), easee.Double, "16"))
 	}
 	hybrid := &easeeOCPP{OCPP: &OCPP{log: e.log}, ctx: t.Context(), cloud: e}
-	assert.False(t, hybrid.phaseSwitchAvailable())
-	e.ProductUpdate(createPayload(easee.DYNAMIC_CIRCUIT_CURRENT_P3, time.Now(), easee.Double, "+Inf"))
-	assert.False(t, hybrid.phaseSwitchAvailable())
+	phases, err := hybrid.GetPhases()
+	require.NoError(t, err)
+	assert.Equal(t, 2, phases)
 	e.ProductUpdate(createPayload(easee.DYNAMIC_CIRCUIT_CURRENT_P3, time.Now(), easee.Double, "16"))
 
 	httpmock.ActivateNonDefault(e.Client)
@@ -188,7 +127,7 @@ func TestEaseeOCPPCircuitSwitch(t *testing.T) {
 		return httpmock.NewStringResponse(200, ""), nil
 	})
 	require.NoError(t, hybrid.switchPhases(1, func() error { return errors.New("unexpected OCPP pause") }))
-	phases, err := hybrid.GetPhases()
+	phases, err = hybrid.GetPhases()
 	require.NoError(t, err)
 	assert.Equal(t, 1, phases)
 }

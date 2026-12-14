@@ -5,19 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
-	"github.com/evcc-io/evcc/charger/easee"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/core"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/types"
-	"github.com/philippseith/signalr"
 )
 
 const easeePhaseRetryDelay = 30 * time.Second
@@ -87,127 +83,27 @@ func newEaseeOCPPFromConfig(ctx context.Context, other map[string]any) (api.Char
 }
 
 func (c *easeeOCPP) connectCloud(user, password string) {
-	log := util.NewLogger("easee-ocpp").Redact(user, password)
-	c.superviseCloud(log, func(ctx context.Context) (*Easee, error) {
-		cloud, stream, err := prepareEasee(ctx, log, user, password, c.cp.ID(), request.Timeout, false, func() {})
+	ctx, cancel := context.WithCancel(c.ctx)
+	cloud, err := NewEasee(ctx, user, password, c.cp.ID(), request.Timeout, false)
+	defer func() {
 		if err != nil {
-			return nil, err
-		}
-		cloud.stream = stream
-		cloud.subscribePhases(ctx)
-		stream.Start()
-		return cloud, nil
-	})
-}
-
-func (c *easeeOCPP) superviseCloud(log *util.Logger, open func(context.Context) (*Easee, error)) {
-	retry := backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0), backoff.WithMaxInterval(time.Minute))
-	for c.ctx.Err() == nil {
-		ctx, cancel := context.WithCancel(c.ctx)
-		cloud, err := open(ctx)
-		c.mu.Lock()
-		firstFailure := c.cloudErr == nil
-		c.cloud, c.cloudErr = cloud, err
-		c.mu.Unlock()
-		if err == nil {
-			err = <-cloud.stream.WaitForState(ctx, signalr.ClientClosed)
-			if err == nil {
-				err = errors.New("Easee cloud stream closed")
-			}
-			c.mu.Lock()
-			c.cloud, c.cloudErr = nil, err
-			c.mu.Unlock()
-		}
-		cancel()
-		if firstFailure {
-			log.WARN.Printf("cloud phase switching unavailable: %v", err)
-		}
-		timer := time.NewTimer(retry.NextBackOff())
-		select {
-		case <-timer.C:
-		case <-c.ctx.Done():
-			timer.Stop()
-			return
-		}
-	}
-}
-
-func (c *Easee) subscribePhases(ctx context.Context) {
-	stateC := make(chan signalr.ClientState, 1)
-	stopObserving := c.stream.ObserveStateChanged(stateC)
-	go func() {
-		defer stopObserving()
-		defer c.setStreamConnected(false)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case state := <-stateC:
-				c.setStreamConnected(state == signalr.ClientConnected)
-				if state != signalr.ClientConnected {
-					continue
-				}
-				select {
-				case err := <-c.stream.Send("SubscribeWithCurrentState", c.charger, true):
-					if err != nil {
-						c.setStreamConnected(false)
-						c.log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
-					}
-				case <-ctx.Done():
-					return
-				}
-			}
+			cancel()
 		}
 	}()
-}
 
-func (c *Easee) setStreamConnected(connected bool) {
-	c.mux.Lock()
-	defer c.mux.Unlock()
-	c.streamConnected = connected
-	delete(c.obsTime, easee.PHASE_MODE)
-	delete(c.obsTime, easee.DYNAMIC_CIRCUIT_CURRENT_P1)
-	delete(c.obsTime, easee.DYNAMIC_CIRCUIT_CURRENT_P2)
-	delete(c.obsTime, easee.DYNAMIC_CIRCUIT_CURRENT_P3)
-}
-
-// phaseState reports cloud settings only after the current subscription has replayed them.
-func (c *Easee) phaseState() (int, bool) {
-	c.mux.RLock()
-	defer c.mux.RUnlock()
-	if !c.streamConnected {
-		return 0, false
+	if err != nil {
+		util.NewLogger("easee-ocpp").Redact(user, password).WARN.Printf("cloud phase switching unavailable: %v", err)
+		cloud = nil
 	}
-	if c.circuit == 0 {
-		_, seen := c.obsTime[easee.PHASE_MODE]
-		if c.phaseMode == 1 || c.phaseMode == 3 {
-			return c.phaseMode, seen
-		}
-		return 0, seen
-	}
-	for i, current := range c.dynamicCircuitCurrent {
-		_, seen := c.obsTime[easee.DYNAMIC_CIRCUIT_CURRENT_P1+easee.ObservationID(i)]
-		if !seen || math.IsNaN(current) || math.IsInf(current, 0) {
-			return 0, false
-		}
-	}
-	currents := c.dynamicCircuitCurrent
-	if currents[0] > 0 && currents[1] == 0 && currents[2] == 0 {
-		return 1, true
-	}
-	if currents[0] > 0 && currents[1] > 0 && currents[2] > 0 {
-		return 3, true
-	}
-	return 0, true
+	c.mu.Lock()
+	c.cloud, c.cloudErr = cloud, err
+	c.mu.Unlock()
 }
 
 func (c *easeeOCPP) phaseSwitchAvailable() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	var ready bool
-	if c.cloud != nil && !time.Now().Before(c.phaseRetryAt) {
-		_, ready = c.cloud.phaseState()
-	}
+	ready := c.cloud != nil && !time.Now().Before(c.phaseRetryAt)
 	if ready != c.ready {
 		if ready {
 			c.log.INFO.Println("Easee cloud phase switching available")
@@ -224,15 +120,13 @@ var _ api.PhaseGetter = (*easeeOCPP)(nil)
 func (c *easeeOCPP) GetPhases() (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.cloud != nil {
-		if phases, ready := c.cloud.phaseState(); ready {
-			if c.pendingPause {
-				return 0, nil
-			}
-			return phases, nil
-		}
+	if c.cloud == nil {
+		return 0, api.ErrNotAvailable
 	}
-	return 0, api.ErrNotAvailable
+	if c.pendingPause {
+		return 0, nil
+	}
+	return c.cloud.GetPhases()
 }
 
 var _ api.PhaseSwitcher = (*easeeOCPP)(nil)
@@ -316,9 +210,9 @@ func (c *easeeOCPP) waitForPhases(cloud *Easee, phases int) error {
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		actual, ready := cloud.phaseState()
-		if !ready {
-			return errors.New("Easee cloud phase state lost during switch")
+		actual, err := cloud.GetPhases()
+		if err != nil {
+			return err
 		}
 		if actual == phases {
 			return nil
