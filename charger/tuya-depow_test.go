@@ -2,8 +2,10 @@ package charger
 
 import (
 	"testing"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -33,6 +35,28 @@ func TestTuyaDepowCharging(t *testing.T) {
 	} {
 		assert.Equal(t, tc.expected, tuyaDepowCharging(map[string]any{tuyaDepowDpWorkState: tc.state}), tc.state)
 	}
+}
+
+func TestTuyaDepowFrozen(t *testing.T) {
+	wb := &TuyaDepow{log: util.NewLogger("test")}
+	now := time.Now()
+
+	wb.checkFrozen(100, now)
+	wb.checkFrozen(100, now.Add(tuyaDepowFrozenTimeout))
+	assert.False(t, wb.frozen, "within timeout")
+
+	wb.checkFrozen(100, now.Add(tuyaDepowFrozenTimeout+time.Second))
+	assert.True(t, wb.frozen, "timeout exceeded")
+
+	wb.checkFrozen(110, now.Add(tuyaDepowFrozenTimeout+2*time.Second))
+	assert.False(t, wb.frozen, "duration advanced")
+
+	wb.checkFrozen(110, now.Add(2*tuyaDepowFrozenTimeout+3*time.Second))
+	assert.True(t, wb.frozen, "frozen before session end")
+
+	wb.resetFrozen()
+	wb.checkFrozen(110, now.Add(time.Hour+time.Second))
+	assert.False(t, wb.frozen, "new session starts fresh")
 }
 
 func TestTuyaDepowLimits(t *testing.T) {

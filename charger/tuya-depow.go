@@ -84,6 +84,7 @@ const (
 	tuyaDepowDpRefresh   = "188"
 
 	tuyaDepowRefreshInterval = time.Minute
+	tuyaDepowFrozenTimeout   = 5 * time.Minute
 	tuyaDepowMaxCurrent      = 32 // model range of DP 150
 )
 
@@ -121,11 +122,13 @@ var tuyaDepowDefaultSteps = []int64{6, 8, 10, 13, 16}
 type tuyaDepowMetrics struct {
 	L1, L2, L3 [3]float64
 	P          float64 `json:"p"`
+	D          float64 `json:"d"`
 	E          float64 `json:"e"`
 }
 
 // TuyaDepow charger implementation
 type TuyaDepow struct {
+	log  *util.Logger
 	conn *tuya.Connection
 
 	mu        sync.Mutex
@@ -133,6 +136,10 @@ type TuyaDepow struct {
 	current   int64
 	state     any
 	refreshed time.Time
+
+	duration float64
+	updated  time.Time
+	frozen   bool
 }
 
 func init() {
@@ -156,12 +163,15 @@ func NewTuyaDepow(ctx context.Context, cc tuya.Config) (*TuyaDepow, error) {
 		return nil, api.ErrSponsorRequired
 	}
 
-	conn, dps, err := tuya.Dial(ctx, util.NewLogger("tuya-depow").Redact(cc.LocalKey), cc)
+	log := util.NewLogger("tuya-depow").Redact(cc.LocalKey)
+
+	conn, dps, err := tuya.Dial(ctx, log, cc)
 	if err != nil {
 		return nil, err
 	}
 
 	wb := &TuyaDepow{
+		log:     log,
 		conn:    conn,
 		enabled: tuyaDepowCharging(dps),
 		current: tuyaDepowSteps(dps)[0],
@@ -336,14 +346,50 @@ func (wb *TuyaDepow) metrics() (tuyaDepowMetrics, bool, error) {
 	}
 
 	charging := tuyaDepowCharging(dps)
+	if !charging {
+		wb.resetFrozen()
+	}
 
 	s, ok := dps[tuyaDepowDpMetrics].(string)
 	if !ok {
 		return res, charging, api.ErrNotAvailable
 	}
 
-	err = json.Unmarshal([]byte(s), &res)
-	return res, charging, err
+	if err := json.Unmarshal([]byte(s), &res); err != nil {
+		return res, charging, err
+	}
+
+	if charging {
+		wb.checkFrozen(res.D, time.Now())
+	}
+
+	return res, charging, nil
+}
+
+func (wb *TuyaDepow) resetFrozen() {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+	wb.updated, wb.frozen = time.Time{}, false
+}
+
+// the session duration advances with every metrics report, about once per minute even without request
+func (wb *TuyaDepow) checkFrozen(duration float64, now time.Time) {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
+	if wb.updated.IsZero() || duration != wb.duration {
+		if wb.frozen {
+			wb.log.INFO.Println("metrics updating again")
+		}
+
+		wb.duration, wb.updated, wb.frozen = duration, now, false
+		return
+	}
+
+	if !wb.frozen && now.Sub(wb.updated) > tuyaDepowFrozenTimeout {
+		wb.frozen = true
+		wb.log.WARN.Printf("metrics not updated for %v while charging, the charger may have used up its daily report limit until midnight", now.Sub(wb.updated).Round(time.Minute))
+	}
 }
 
 // refresh requests fast metrics updates when the work state changes.
