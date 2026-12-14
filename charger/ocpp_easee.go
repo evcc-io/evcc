@@ -45,7 +45,7 @@ func newEaseeOCPPFromConfig(ctx context.Context, other map[string]any) (api.Char
 		case "user", "password":
 			credentials[key] = value
 			delete(local, key)
-		case "stationid", "forcepowerctrl":
+		case "stationid":
 			phaseConfig[key] = value
 		}
 	}
@@ -56,17 +56,13 @@ func newEaseeOCPPFromConfig(ctx context.Context, other map[string]any) (api.Char
 		return nil, api.ErrMissingCredentials
 	}
 	var config struct {
-		StationId      string
-		ForcePowerCtrl bool
+		StationId string
 	}
 	if err := util.DecodeOther(phaseConfig, &config); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(config.StationId) == "" {
 		return nil, errors.New("Easee cloud phase switching requires an explicit station ID")
-	}
-	if config.ForcePowerCtrl {
-		return nil, errors.New("Easee cloud phase switching requires amp-based OCPP profiles")
 	}
 	charger, err := NewOCPPFromConfig(ctx, local)
 	if err != nil {
