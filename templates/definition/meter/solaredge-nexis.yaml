@@ -142,12 +142,7 @@ render: |
     scale: -1
   soc:
     {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x84 "encoding" "float32nans") | nindent 2 }} # State of Energy
-  energy:
-    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x76 "encoding" "uint64snan") | nindent 2 }} # Lifetime Export Energy Counter (discharged)
-    scale: 0.001
-  returnenergy:
-    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x7A "encoding" "uint64snan") | nindent 2 }} # Lifetime Import Energy Counter (charged)
-    scale: 0.001
+  {{- /* Lifetime energy counters (0x76, 0x7A) stay at 0 on Nexis, so energy is integrated from power. */}}
   {{- if .capacity }}
   {{- include "battery-capacity" . }}
   {{- else }}
