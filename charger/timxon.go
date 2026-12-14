@@ -38,7 +38,6 @@ type Timxon struct {
 	connector int
 	current   uint16
 	currentMu sync.Mutex
-	packed    bool
 }
 
 const (
@@ -73,18 +72,6 @@ const (
 	timxonRegConMaxCurrent     = 19 // Uint16 RO 0.1A
 	timxonRegConMinCurrent     = 20 // Uint16 RO 0.1A
 	timxonRegConUID            = 21 // string[16] RO
-
-	// The packed layout is retained only for explicitly configured devices.
-	timxonPackedRegConnectorState  = 0x0021
-	timxonPackedRegCableState      = 0x0022
-	timxonPackedRegErrorCode       = 0x0023
-	timxonPackedRegChargeMode      = 0x0025
-	timxonPackedRegFallbackCurrent = 0x0026
-	timxonPackedRegCommTimeout     = 0x0027
-	timxonPackedRegCurrentLimit    = 0x0028
-	timxonPackedRegChargeCommand   = 0x0030
-	timxonPackedRegConIDTagTimeout = 21
-	timxonPackedRegConUID          = 22
 )
 
 func init() {
@@ -114,18 +101,11 @@ func NewTimxonFromConfig(ctx context.Context, other map[string]any) (api.Charger
 		return nil, fmt.Errorf("transaction values are unsupported until their reset and pause behavior is verified")
 	}
 
-	if cc.RegisterMap != "tmx" && cc.RegisterMap != "packed" {
-		return nil, fmt.Errorf("invalid register map %q, must be tmx or packed", cc.RegisterMap)
+	if cc.RegisterMap != "tmx" {
+		return nil, fmt.Errorf("unsupported register map %q: only tmx is supported", cc.RegisterMap)
 	}
 
-	charger, err := NewTimxon(ctx, cc.Settings, cc.Connector)
-	if err != nil {
-		return nil, err
-	}
-	wb := charger.(*Timxon)
-	wb.packed = cc.RegisterMap == "packed"
-
-	return wb, nil
+	return NewTimxon(ctx, cc.Settings, cc.Connector)
 }
 
 // NewTimxon creates a TIMXON charger
@@ -162,78 +142,31 @@ func (wb *Timxon) connectorReg(reg uint16) uint16 {
 	return reg + uint16(wb.connector-1)
 }
 
-func (wb *Timxon) readConnectorValue(reg uint16) (uint8, error) {
-	value, err := wb.readUint16(reg)
-	if err != nil {
-		return 0, err
-	}
-
-	if wb.connector == 2 {
-		value >>= 8
-	}
-
-	return uint8(value), nil
-}
-
 func (wb *Timxon) readConnectorState() (uint16, error) {
-	if !wb.packed {
-		return wb.readUint16(wb.connectorReg(timxonRegConnectorState))
-	}
-
-	value, err := wb.readConnectorValue(timxonPackedRegConnectorState)
-	return uint16(value), err
+	return wb.readUint16(wb.connectorReg(timxonRegConnectorState))
 }
 
 func (wb *Timxon) readCableState() (uint16, error) {
-	if !wb.packed {
-		return wb.readUint16(wb.connectorReg(timxonRegCableState))
-	}
-
-	value, err := wb.readConnectorValue(timxonPackedRegCableState)
-	return uint16(value), err
+	return wb.readUint16(wb.connectorReg(timxonRegCableState))
 }
 
 func (wb *Timxon) readErrorCode() (uint16, error) {
-	reg := uint16(timxonRegErrorCode)
-	if wb.packed {
-		value, err := wb.readConnectorValue(timxonPackedRegErrorCode)
-		return uint16(value), err
-	}
-
-	return wb.readUint16(wb.connectorReg(reg))
+	return wb.readUint16(wb.connectorReg(timxonRegErrorCode))
 }
 
 func (wb *Timxon) currentLimitRegister() uint16 {
-	reg := uint16(timxonRegCurrentLimit)
-	if wb.packed {
-		reg = timxonPackedRegCurrentLimit
-	}
-
-	return wb.connectorReg(reg)
+	return wb.connectorReg(timxonRegCurrentLimit)
 }
 
 func (wb *Timxon) chargeCommandRegister() uint16 {
-	reg := uint16(timxonRegChargeCommand)
-	if wb.packed {
-		reg = timxonPackedRegChargeCommand
-	}
-
-	return wb.connectorReg(reg)
+	return wb.connectorReg(timxonRegChargeCommand)
 }
 
 func (wb *Timxon) connectorUIDRegister() uint16 {
-	offset := uint16(timxonRegConUID)
-	if wb.packed {
-		offset = timxonPackedRegConUID
-	}
-
-	return wb.base + offset
+	return wb.base + timxonRegConUID
 }
 
 func (wb *Timxon) chargeModeRegister() uint16 {
-	if wb.packed {
-		return timxonPackedRegChargeMode
-	}
 	return timxonRegChargeMode
 }
 
@@ -283,30 +216,10 @@ func (wb *Timxon) Status() (api.ChargeStatus, error) {
 		return api.StatusNone, err
 	}
 
-	if !wb.packed {
-		switch state {
-		case 0, 7, 8: // Available, Unavailable, Faulted
-			return api.StatusA, nil
-		case 1, 3, 4, 5, 6: // Preparing, suspended, finishing, reserved
-			return api.StatusB, nil
-		case 2: // Charging
-			return api.StatusC, nil
-		default:
-			return api.StatusNone, fmt.Errorf("invalid status: %d", state)
-		}
-	}
-
 	switch state {
-	case
-		0, // Wait
-		7, // Unavailable
-		5: // Fault
+	case 0, 7, 8: // Available, Unavailable, Faulted
 		return api.StatusA, nil
-	case
-		1, // Preparing
-		3, // SuspendedEVSE
-		4, // Finishing
-		6: // Reserved
+	case 1, 3, 4, 5, 6: // Preparing, suspended, finishing, reserved
 		return api.StatusB, nil
 	case 2: // Charging
 		return api.StatusC, nil
@@ -539,8 +452,12 @@ func (wb *Timxon) chargeDuration() (time.Duration, error) {
 var _ api.Identifier = (*Timxon)(nil)
 
 // Identify implements the api.Identifier interface
-func (wb *Timxon) Identify() (string, error) {
-	return wb.readString(wb.connectorUIDRegister(), 16)
+func (wb *Timxon) Identify() ([]string, error) {
+	uid, err := wb.readString(wb.connectorUIDRegister(), 16)
+	if err != nil {
+		return nil, err
+	}
+	return []string{uid}, nil
 }
 
 var _ api.Diagnosis = (*Timxon)(nil)
@@ -548,11 +465,7 @@ var _ api.Diagnosis = (*Timxon)(nil)
 // Diagnose implements the api.Diagnosis interface
 func (wb *Timxon) Diagnose() {
 	fmt.Printf("\tConnector:\t%d\n", wb.connector)
-	if wb.packed {
-		fmt.Println("\tRegister Map:\tpacked connector states (explicit compatibility mode)")
-	} else {
-		fmt.Println("\tRegister Map:\tTMX_Modbus.xlsx (one register per connector)")
-	}
+	fmt.Println("\tRegister Map:\tTMX_Modbus.xlsx (one register per connector)")
 	if u, err := wb.readUint16(timxonRegNumConnectors); err == nil {
 		fmt.Printf("\tNumber of connectors:\t%d\n", u)
 	}
@@ -574,26 +487,20 @@ func (wb *Timxon) Diagnose() {
 	if u, err := wb.readUint16(wb.chargeModeRegister()); err == nil {
 		fmt.Printf("\tCharge Mode:\t%d\n", u)
 	}
-	fallback, timeout := uint16(timxonRegFallbackCurrent), uint16(timxonRegCommTimeout)
-	if wb.packed {
-		fallback, timeout = timxonPackedRegFallbackCurrent, timxonPackedRegCommTimeout
-	}
-	if u, err := wb.readUint16(fallback); err == nil {
+	if u, err := wb.readUint16(timxonRegFallbackCurrent); err == nil {
 		fmt.Printf("\tFallback Current:\t%dA\n", u)
 	}
-	if u, err := wb.readUint16(timeout); err == nil {
+	if u, err := wb.readUint16(timxonRegCommTimeout); err == nil {
 		fmt.Printf("\tCommunication Timeout:\t%d\n", u)
 	}
-	if !wb.packed {
-		if u, err := wb.readUint16(wb.connectorReg(timxonRegCPState)); err == nil {
-			fmt.Printf("\tCP State:\t%d\n", u)
-		}
-		if u, err := wb.readUint16(wb.connectorReg(timxonRegCPValue)); err == nil {
-			fmt.Printf("\tCP Value:\t%.1fV\n", float64(u)/10)
-		}
-		if u, err := wb.readUint16(wb.connectorReg(timxonRegPPState)); err == nil {
-			fmt.Printf("\tPP State:\t%d\n", u)
-		}
+	if u, err := wb.readUint16(wb.connectorReg(timxonRegCPState)); err == nil {
+		fmt.Printf("\tCP State:\t%d\n", u)
+	}
+	if u, err := wb.readUint16(wb.connectorReg(timxonRegCPValue)); err == nil {
+		fmt.Printf("\tCP Value:\t%.1fV\n", float64(u)/10)
+	}
+	if u, err := wb.readUint16(wb.connectorReg(timxonRegPPState)); err == nil {
+		fmt.Printf("\tPP State:\t%d\n", u)
 	}
 	if u, err := wb.readUint16(wb.currentLimitRegister()); err == nil {
 		fmt.Printf("\tCurrent Limit:\t%dA\n", u)
@@ -607,11 +514,7 @@ func (wb *Timxon) Diagnose() {
 	if u, err := wb.readUint16(wb.base + timxonRegConMinCurrent); err == nil {
 		fmt.Printf("\tDefault Min Current:\t%.1fA\n", float64(u)/10)
 	}
-	idtagTimeout := uint16(timxonRegIDTagTimeout)
-	if wb.packed {
-		idtagTimeout = wb.base + timxonPackedRegConIDTagTimeout
-	}
-	if u, err := wb.readUint16(idtagTimeout); err == nil {
+	if u, err := wb.readUint16(timxonRegIDTagTimeout); err == nil {
 		fmt.Printf("\tID Tag Timeout:\t%ds\n", u)
 	}
 	if energy, err := wb.chargedEnergy(); err == nil {
