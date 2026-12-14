@@ -11,7 +11,7 @@ import (
 	"github.com/evcc-io/evcc/util/oauth"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/transport"
-	protos "github.com/evcc-io/evcc/vehicle/mercedes/pb"
+	"github.com/evcc-io/evcc/vehicle/mercedes/pb"
 	"golang.org/x/oauth2"
 )
 
@@ -22,7 +22,7 @@ type Identity struct {
 	account   string
 	region    string
 	Sessionid string
-	updatesG  func() (map[string]*protos.VEPUpdate, error)
+	updatesG  func() (map[string]*pb.VehicleStatusUpdate, error)
 }
 
 // OAuth2Config is the OAuth2 configuration for authenticating with the MercedesAPI.
