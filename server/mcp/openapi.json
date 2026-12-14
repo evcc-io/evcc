@@ -5838,8 +5838,17 @@
           "status"
         ]
       },
+      "OCPP_FORWARDER_MODE": {
+        "description": "What an upstream backend may do with a station: receive its data, also approve and bill charging, or also send commands.",
+        "type": "string",
+        "enum": [
+          "report",
+          "authorize",
+          "control"
+        ]
+      },
       "OcppForwarderRule": {
-        "description": "A rule forwarding an OCPP station to an upstream backend.",
+        "description": "A forwarding of an OCPP station to an upstream backend. A station can have several, at most one beyond reporting.",
         "type": "object",
         "properties": {
           "stationId": {
@@ -5849,6 +5858,10 @@
           "upstreamUrl": {
             "description": "URL of the upstream OCPP backend.",
             "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OCPP_FORWARDER_MODE",
+            "description": "What the upstream backend may do."
           },
           "password": {
             "description": "Password for upstream authentication. Redacted.",
@@ -5869,19 +5882,16 @@
           "caCert": {
             "description": "CA certificate for TLS connections.",
             "type": "string"
-          },
-          "readOnly": {
-            "description": "Only forward read operations to the station.",
-            "type": "boolean"
           }
         },
         "required": [
           "stationId",
-          "upstreamUrl"
+          "upstreamUrl",
+          "mode"
         ]
       },
       "OcppForwarderSession": {
-        "description": "Connection status of an OCPP forwarder rule.",
+        "description": "Connection status of one forwarding of an OCPP station.",
         "type": "object",
         "properties": {
           "chargerId": {
@@ -5891,6 +5901,14 @@
           "upstreamUrl": {
             "description": "URL of the upstream OCPP backend.",
             "type": "string"
+          },
+          "upstreamStationId": {
+            "description": "Station id used towards the upstream backend.",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OCPP_FORWARDER_MODE",
+            "description": "What the upstream backend may do."
           },
           "upstreamConnected": {
             "description": "Connection to the upstream backend is established.",
@@ -5904,6 +5922,7 @@
         "required": [
           "chargerId",
           "upstreamUrl",
+          "mode",
           "upstreamConnected"
         ]
       },
