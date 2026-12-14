@@ -24,7 +24,6 @@ type easeeOCPP struct {
 	mu           sync.Mutex
 	cloud        *Easee
 	cloudErr     error
-	ready        bool
 	pendingPause bool
 	phaseRetryAt time.Time
 }
@@ -100,19 +99,9 @@ func (c *easeeOCPP) connectCloud(user, password string) {
 	c.mu.Unlock()
 }
 
+// phaseSwitchAvailable requires c.mu to be held.
 func (c *easeeOCPP) phaseSwitchAvailable() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	ready := c.cloud != nil && !time.Now().Before(c.phaseRetryAt)
-	if ready != c.ready {
-		if ready {
-			c.log.INFO.Println("Easee cloud phase switching available")
-		} else {
-			c.log.WARN.Println("Easee cloud phase switching unavailable")
-		}
-		c.ready = ready
-	}
-	return ready
+	return c.cloud != nil && !time.Now().Before(c.phaseRetryAt)
 }
 
 var _ api.PhaseGetter = (*easeeOCPP)(nil)
@@ -167,15 +156,12 @@ func (c *easeeOCPP) switchPhases(phases int, pause func() error) error {
 	if phases != 1 && phases != 3 {
 		return fmt.Errorf("invalid number of phases: %d", phases)
 	}
-	if !c.phaseSwitchAvailable() {
-		return api.ErrNotAvailable
-	}
 	c.mu.Lock()
-	cloud := c.cloud
-	if cloud == nil {
+	if !c.phaseSwitchAvailable() {
 		c.mu.Unlock()
 		return api.ErrNotAvailable
 	}
+	cloud := c.cloud
 	if cloud.circuit == 0 {
 		c.pendingPause = true
 	}
@@ -227,10 +213,9 @@ func (c *easeeOCPP) waitForPhases(cloud *Easee, phases int) error {
 
 func (c *easeeOCPP) Diagnose() {
 	c.OCPP.Diagnose()
-	ready := c.phaseSwitchAvailable()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	fmt.Printf("\tEasee cloud phase switching available: %t\n", ready)
+	fmt.Printf("\tEasee cloud phase switching available: %t\n", c.phaseSwitchAvailable())
 	if c.cloudErr != nil {
 		fmt.Println("\tEasee cloud initialization failed. See charger logs.")
 	}

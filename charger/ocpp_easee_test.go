@@ -29,14 +29,14 @@ func TestEaseeOCPPCloudWriteFailure(t *testing.T) {
 	httpmock.RegisterResponder(http.MethodPost, easee.API+"/chargers/EH123456/settings",
 		httpmock.NewStringResponder(http.StatusServiceUnavailable, ""))
 
-	require.True(t, hybrid.phaseSwitchAvailable())
-	err := hybrid.switchPhases(3, func() error {
+	pause := func() error {
 		t.Error("attempted OCPP pause after failed cloud write")
 		return nil
-	})
+	}
+	err := hybrid.switchPhases(3, pause)
 	require.ErrorIs(t, err, api.ErrNotAvailable)
 	require.ErrorContains(t, err, "503")
-	require.False(t, hybrid.phaseSwitchAvailable())
+	require.Equal(t, api.ErrNotAvailable, hybrid.switchPhases(3, pause))
 }
 
 func TestEaseeOCPPConfirmsPhaseModeBeforePause(t *testing.T) {
