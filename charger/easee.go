@@ -802,10 +802,7 @@ func (c *Easee) writePhases(phases int) error {
 	} else {
 		// charger level: phaseMode 1 and 3 lock the phases, 2 would leave them to the charger
 		// change phaseMode only if necessary
-		c.mux.RLock()
-		phaseMode := c.phaseMode
-		c.mux.RUnlock()
-		if phases != phaseMode {
+		if phases != c.phaseMode {
 			data := easee.ChargerSettings{
 				PhaseMode: &phases,
 			}
