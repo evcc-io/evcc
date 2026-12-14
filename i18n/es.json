@@ -1210,15 +1210,12 @@
     "consumers": {
       "chart": {
         "bars": "Barras",
-        "pattern": "Patrón"
+        "pattern": "Patrón",
+        "treemap": "Treemap"
       },
       "cost": "Coste",
       "others": "Otros",
-      "title": "Consumidores",
-      "view": {
-        "river": "Río",
-        "treemap": "Treemap"
-      }
+      "title": "Consumidores"
     },
     "direction": {
       "battery": {

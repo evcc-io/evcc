@@ -1247,15 +1247,12 @@
     "consumers": {
       "chart": {
         "bars": "Søjler",
-        "pattern": "Mønster"
+        "pattern": "Mønster",
+        "treemap": "Trædiagram"
       },
       "cost": "Omkostninger",
       "others": "Andre",
-      "title": "Forbrugsenheder",
-      "view": {
-        "river": "Floddiagram",
-        "treemap": "Trædiagram"
-      }
+      "title": "Forbrugsenheder"
     },
     "direction": {
       "battery": {

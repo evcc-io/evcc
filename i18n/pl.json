@@ -1188,15 +1188,12 @@
     "consumers": {
       "chart": {
         "bars": "Słupki",
-        "pattern": "Wzorzec"
+        "pattern": "Wzorzec",
+        "treemap": "Mapa drzewa"
       },
       "cost": "Koszt",
       "others": "Pozostałe",
-      "title": "Konsumenci",
-      "view": {
-        "river": "Strumień",
-        "treemap": "Mapa drzewa"
-      }
+      "title": "Konsumenci"
     },
     "direction": {
       "battery": {

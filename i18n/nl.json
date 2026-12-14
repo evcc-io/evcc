@@ -1245,7 +1245,8 @@
     "consumers": {
       "chart": {
         "bars": "Staaf",
-        "pattern": "Patroon"
+        "pattern": "Patroon",
+        "treemap": "boomstructuur"
       },
       "cost": "Kosten",
       "others": "Overige",
@@ -1253,11 +1254,7 @@
         "battery": "batterij",
         "grid": "net"
       },
-      "title": "Verbruikers",
-      "view": {
-        "river": "Rivier",
-        "treemap": "boomstructuur"
-      }
+      "title": "Verbruikers"
     },
     "direction": {
       "battery": {

@@ -162,15 +162,7 @@ export default defineComponent({
 			};
 		},
 		xAxes(): Record<string, unknown>[] {
-			// narrow 48h window: wider "4 PM" labels need extra spacing
-			const stepHours = is12hFormat() ? 6 : 4;
-			return forecastXAxes(
-				this.winStart,
-				this.winEnd,
-				this.hourShort,
-				this.weekdayShort,
-				stepHours
-			);
+			return this.xAxesFor(this.winStart, this.winEnd);
 		},
 	},
 	mounted() {
@@ -227,6 +219,11 @@ export default defineComponent({
 			this.chart?.resize();
 			this.updateGraphic();
 		},
+		xAxesFor(start: Date | number, end: Date | number): Record<string, unknown>[] {
+			// narrow 48h window: wider "4 PM" labels need extra spacing
+			const stepHours = is12hFormat() ? 6 : 4;
+			return forecastXAxes(start, end, this.hourShort, this.weekdayShort, stepHours);
+		},
 		cancelSlide() {
 			if (this.slideRaf) cancelAnimationFrame(this.slideRaf);
 			this.slideRaf = undefined;
@@ -242,10 +239,8 @@ export default defineComponent({
 					{
 						...this.chartOption,
 						animation: false,
-						xAxis: [
-							{ min, max },
-							{ min, max },
-						],
+						// labels and day lines are tied to the window, so rebuilt per frame
+						xAxis: this.xAxesFor(Math.round(min), Math.round(max)),
 					},
 					{ replaceMerge: ["series"] }
 				);

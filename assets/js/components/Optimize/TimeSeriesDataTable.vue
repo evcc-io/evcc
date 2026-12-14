@@ -65,6 +65,7 @@ import formatter from "@/mixins/formatter";
 import colors from "@/colors";
 import { demandTitle } from "./chart";
 import type { CURRENCY, BatteryDetail, DemandDetail } from "@/types/evcc";
+import { dateParts } from "@/utils/time";
 
 export interface EvoptData {
 	req: {
@@ -152,19 +153,19 @@ export default defineComponent({
 			return this.evopt?.req.time_series.dt.length || 0;
 		},
 		hourStarts(): boolean[] {
-			return this.timestamps.map((ts, i) => i > 0 && new Date(ts).getMinutes() === 0);
+			return this.timestamps.map((ts, i) => i > 0 && dateParts(new Date(ts)).minute === 0);
 		},
 		// one th per hour, spanning its slots; midnight carries the weekday
 		hourGroups(): { key: string; label: string; span: number }[] {
 			const groups: { key: string; label: string; span: number }[] = [];
 			for (let i = 0; i < this.slotCount; i++) {
 				const d = new Date(this.timestamps[i] || 0);
-				const key = `${d.getDate()}-${d.getHours()}`;
+				const { day, hour } = dateParts(d);
+				const key = `${day}-${hour}`;
 				const last = groups[groups.length - 1];
 				if (last?.key === key) {
 					last.span++;
 				} else {
-					const hour = d.getHours();
 					const label = hour === 0 ? `${this.weekdayShort(d)} 0` : String(hour);
 					groups.push({ key, label, span: 1 });
 				}

@@ -1189,15 +1189,12 @@
     "consumers": {
       "chart": {
         "bars": "Столбцы",
-        "pattern": "Паттерн"
+        "pattern": "Паттерн",
+        "treemap": "Карта"
       },
       "cost": "Стоимость",
       "others": "Прочие",
-      "title": "Потребители",
-      "view": {
-        "river": "Поток",
-        "treemap": "Карта"
-      }
+      "title": "Потребители"
     },
     "direction": {
       "battery": {

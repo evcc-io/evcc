@@ -14,6 +14,7 @@ func activeEEBus(t *testing.T) *EEBus {
 	t.Helper()
 
 	c := newTestEEBus(t)
+	withEntityMocks(t, c)
 	c.Connect(true)
 	c.heartbeat.Set(struct{}{})
 	c.setStatus(StatusNormal)

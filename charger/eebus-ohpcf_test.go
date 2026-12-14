@@ -10,6 +10,7 @@ import (
 	ucmocks "github.com/enbility/eebus-go/usecases/mocks"
 	spineapi "github.com/enbility/spine-go/api"
 	spinemocks "github.com/enbility/spine-go/mocks"
+	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/stretchr/testify/assert"
@@ -32,7 +33,7 @@ func TestEEBusOHPCFNotConnected(t *testing.T) {
 	require.ErrorIs(t, c.MaxCurrent(16), errNotConnected)
 
 	// dimming uses EG LPC, which is unavailable without an LPC entity
-	require.ErrorIs(t, c.dim(true), api.ErrNotAvailable)
+	require.ErrorIs(t, c.dim(true, 0), api.ErrNotAvailable)
 }
 
 // a failed enable must not persist the intent, otherwise Enabled() reports a
@@ -154,4 +155,48 @@ func TestOHPCFCompressorRemoved(t *testing.T) {
 
 	_, ok := c.connectedCompressor()
 	assert.False(t, ok)
+}
+
+// ohpcfPeer notifies the new state before acknowledging the pause, like a SPINE server does
+type ohpcfPeer struct {
+	ucapi.CemOHPCFInterface
+	c     *EEBusOHPCF
+	state ucapi.CompressorPowerConsumptionStateType
+}
+
+func (p *ohpcfPeer) PowerConsumptionProcessState(spineapi.EntityRemoteInterface) (ucapi.CompressorPowerConsumptionStateType, error) {
+	return p.state, nil
+}
+
+func (p *ohpcfPeer) ConsumptionIsPausable(spineapi.EntityRemoteInterface) (bool, error) {
+	return true, nil
+}
+
+func (p *ohpcfPeer) PausePowerConsumptionProcess(entity spineapi.EntityRemoteInterface, cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
+	p.state = ucapi.CompressorPowerConsumptionStatePaused
+	p.c.UseCaseEvent(nil, entity, ohpcf.DataUpdateConsumptionState)
+	cb(model.ResultDataType{}, 0)
+	return nil, nil
+}
+
+func (p *ohpcfPeer) ResumePowerConsumptionProcess(_ spineapi.EntityRemoteInterface, cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
+	p.state = ucapi.CompressorPowerConsumptionStateRunning
+	cb(model.ResultDataType{}, 0)
+	return nil, nil
+}
+
+// the paused notification arriving before the pause result must not resume the consumption (#36812)
+func TestOHPCFDisableNotResumedByStateEvent(t *testing.T) {
+	peer := &ohpcfPeer{state: ucapi.CompressorPowerConsumptionStateRunning}
+	c := &EEBusOHPCF{
+		cem:        &eebus.CustomerEnergyManagement{OHPCF: peer},
+		connector:  eebus.NewConnector(),
+		compressor: spinemocks.NewEntityRemoteInterface(t),
+		enabled:    true,
+	}
+	peer.c = c
+
+	require.NoError(t, c.Enable(false))
+	assert.False(t, c.lastEnabled())
+	assert.Equal(t, ucapi.CompressorPowerConsumptionStatePaused, peer.state)
 }

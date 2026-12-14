@@ -1,6 +1,7 @@
 package tesla
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -8,8 +9,9 @@ import (
 )
 
 type Provider struct {
-	dataG  func() (*VehicleData, error)
-	wakeup func() error
+	dataG      func() (*VehicleData, error)
+	wakeup     func() error
+	noLocation func() bool
 }
 
 func NewProvider(api *API, vin string, cache time.Duration) *Provider {
@@ -21,6 +23,7 @@ func NewProvider(api *API, vin string, cache time.Duration) *Provider {
 		wakeup: func() error {
 			return apiError(api.WakeUp(vin))
 		},
+		noLocation: api.noLocation.Load,
 	}
 	return impl
 }
@@ -112,6 +115,9 @@ func (v *Provider) Position() (float64, float64, error) {
 	}
 	// position missing without location_data endpoint or location scope
 	if res.Response.DriveState.Latitude == 0 && res.Response.DriveState.Longitude == 0 {
+		if v.noLocation() {
+			return 0, 0, fmt.Errorf("%w: grant the vehicle_location scope to your Fleet API app", api.ErrNotAvailable)
+		}
 		return 0, 0, api.ErrNotAvailable
 	}
 	return res.Response.DriveState.Latitude, res.Response.DriveState.Longitude, nil

@@ -17,7 +17,7 @@
 					class="day-picker-input"
 					:value="dayIsoValue"
 					:min="dayIsoMin"
-					:max="dayIsoMax"
+					:max="dayIsoMax()"
 					data-testid="navigate-day"
 					@change="
 						onDateInputChange(
@@ -147,14 +147,7 @@ import formatter from "@/mixins/formatter";
 import type { SelectOption } from "@/types/evcc";
 import { attachSwipeHandler } from "@/utils/swipe";
 import { hapticFeedback } from "@/utils/haptic";
-
-function daysInMonth(year: number, month: number) {
-	return new Date(year, month, 0).getDate();
-}
-
-function dateOnly(d: Date) {
-	return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
+import { dayKey, daysInMonth, fromParts, plainDate, plainDateOf } from "@/utils/time";
 
 export default defineComponent({
 	name: "DateNavigator",
@@ -183,52 +176,52 @@ export default defineComponent({
 	},
 	computed: {
 		hasPrevDay() {
-			const prev = new Date(this.year, this.month - 1, this.day - 1);
-			return dateOnly(prev).getTime() >= dateOnly(this.startDate).getTime();
+			const prev = plainDate(this.year, this.month, this.day - 1);
+			return prev.ts >= this.first.ts;
 		},
 		hasNextDay() {
-			const next = new Date(this.year, this.month - 1, this.day + 1);
-			return dateOnly(next).getTime() <= dateOnly(new Date()).getTime();
+			const next = plainDate(this.year, this.month, this.day + 1);
+			return next.ts <= this.today().ts;
 		},
 		hasPrevMonth() {
-			return (
-				this.year > this.startDate.getFullYear() ||
-				this.month > this.startDate.getMonth() + 1
-			);
+			return this.year > this.first.year || this.month > this.first.month;
 		},
 		hasNextMonth() {
-			const now = new Date();
-			return this.year < now.getFullYear() || this.month < now.getMonth() + 1;
+			const today = this.today();
+			return this.year < today.year || this.month < today.month;
 		},
 		hasPrevYear() {
-			return this.year > this.startDate.getFullYear();
+			return this.year > this.first.year;
 		},
 		hasNextYear() {
-			return this.year < new Date().getFullYear();
+			return this.year < this.today().year;
+		},
+		first() {
+			return plainDateOf(this.startDate);
 		},
 		dayOptions(): SelectOption<number>[] {
 			const total = daysInMonth(this.year, this.month);
 			return Array.from({ length: total }, (_, i) => i + 1).map((d) => ({
-				name: this.fmtDayMonth(new Date(this.year, this.month - 1, d)),
+				name: this.fmtDayMonth(fromParts(this.year, this.month - 1, d)),
 				value: d,
 			}));
 		},
 		monthOptions() {
 			return Array.from({ length: 12 }, (_, i) => i + 1).map((month) => ({
-				name: this.fmtMonth(new Date(this.year, month - 1, 1), false),
+				name: this.fmtMonthByIndex(month - 1, "long"),
 				value: month,
 			}));
 		},
 		monthYearOptions() {
-			const first = this.startDate;
-			const last = new Date();
+			const first = this.first;
+			const last = this.today();
 			const yearMonths = [];
-			for (let year = first.getFullYear(); year <= last.getFullYear(); year++) {
-				const startMonth = year === first.getFullYear() ? first.getMonth() + 1 : 1;
-				const endMonth = year === last.getFullYear() ? last.getMonth() + 1 : 12;
+			for (let year = first.year; year <= last.year; year++) {
+				const startMonth = year === first.year ? first.month : 1;
+				const endMonth = year === last.year ? last.month : 12;
 				for (let month = startMonth; month <= endMonth; month++) {
 					yearMonths.push({
-						name: this.fmtMonthYear(new Date(year, month - 1, 1)),
+						name: this.fmtMonthYear(fromParts(year, month - 1, 1)),
 						value: `${year}-${month}`,
 					});
 				}
@@ -236,44 +229,30 @@ export default defineComponent({
 			return yearMonths;
 		},
 		yearOptions(): SelectOption<number>[] {
-			const first = this.startDate;
-			const last = new Date();
 			const years = [];
-			for (let year = first.getFullYear(); year <= last.getFullYear(); year++) {
+			for (let year = this.first.year; year <= this.today().year; year++) {
 				years.push({ name: year.toString(), value: year });
 			}
 			return years;
 		},
 		dayName() {
-			return this.fmtDayMonth(new Date(this.year, this.month - 1, this.day));
+			return this.fmtDayMonth(fromParts(this.year, this.month - 1, this.day));
 		},
 		dayLongName() {
-			return this.fmtDayMonthYear(new Date(this.year, this.month - 1, this.day));
+			return this.fmtDayMonthYear(fromParts(this.year, this.month - 1, this.day));
 		},
 		dayIsoValue() {
 			const pad = (n: number) => String(n).padStart(2, "0");
 			return `${this.year}-${pad(this.month)}-${pad(this.day)}`;
 		},
 		dayIsoMin() {
-			const d = this.startDate;
-			const pad = (n: number) => String(n).padStart(2, "0");
-			return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-		},
-		dayIsoMax() {
-			const d = new Date();
-			const pad = (n: number) => String(n).padStart(2, "0");
-			return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+			return dayKey(this.startDate);
 		},
 		monthName() {
-			const date = new Date();
-			date.setMonth(this.month - 1, 1);
-			return this.fmtMonth(date, false);
+			return this.fmtMonthByIndex(this.month - 1, "long");
 		},
 		monthYearName() {
-			const date = new Date();
-			date.setMonth(this.month - 1, 1);
-			date.setFullYear(this.year);
-			return this.fmtMonthYear(date);
+			return this.fmtMonthYear(fromParts(this.year, this.month - 1, 1));
 		},
 	},
 	mounted() {
@@ -287,21 +266,20 @@ export default defineComponent({
 		if (this.highlightTimer) clearTimeout(this.highlightTimer);
 	},
 	methods: {
+		// a method: read again on each navigation, the page may stay open over midnight
+		today() {
+			return plainDateOf(new Date());
+		},
+		dayIsoMax() {
+			return dayKey(new Date());
+		},
 		emitPrevDay() {
-			const prev = new Date(this.year, this.month - 1, this.day - 1);
-			this.$emit("update-date", {
-				year: prev.getFullYear(),
-				month: prev.getMonth() + 1,
-				day: prev.getDate(),
-			});
+			const { year, month, day } = plainDate(this.year, this.month, this.day - 1);
+			this.$emit("update-date", { year, month, day });
 		},
 		emitNextDay() {
-			const next = new Date(this.year, this.month - 1, this.day + 1);
-			this.$emit("update-date", {
-				year: next.getFullYear(),
-				month: next.getMonth() + 1,
-				day: next.getDate(),
-			});
+			const { year, month, day } = plainDate(this.year, this.month, this.day + 1);
+			this.$emit("update-date", { year, month, day });
 		},
 		emitDay(day: number) {
 			const clamped = Math.min(Number(day), daysInMonth(this.year, this.month));
@@ -318,9 +296,7 @@ export default defineComponent({
 			return Math.min(this.day, daysInMonth(year, month));
 		},
 		emitPrevMonth() {
-			const prev = new Date(this.year, this.month - 2, 1);
-			const year = prev.getFullYear();
-			const month = prev.getMonth() + 1;
+			const { year, month } = plainDate(this.year, this.month - 1, 1);
 			this.$emit("update-date", {
 				year,
 				month,
@@ -328,9 +304,7 @@ export default defineComponent({
 			});
 		},
 		emitNextMonth() {
-			const next = new Date(this.year, this.month, 1);
-			const year = next.getFullYear();
-			const month = next.getMonth() + 1;
+			const { year, month } = plainDate(this.year, this.month + 1, 1);
 			this.$emit("update-date", {
 				year,
 				month,

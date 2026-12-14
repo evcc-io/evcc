@@ -18,7 +18,7 @@
 			/>
 		</template>
 		<template #actions>
-			<EntityChartToggle :chart="chart" @update:chart="$emit('update:chart', $event)" />
+			<EntityChartToggle :chart="shownChart" :grouped="grouped" @update:chart="setChart" />
 		</template>
 		<template #stats>
 			<StatRow :stats="stats" inline :selected="selectedStat" @select="selectDirection" />
@@ -26,8 +26,9 @@
 		<template #ring>
 			<SourcesButton :rows="sources" @click="showSources" />
 		</template>
+		<EntityTreemap v-if="wantsTreemap" :tiles="tiles" @select="focus" />
 		<PatternChart
-			v-if="pattern"
+			v-else-if="pattern"
 			:series="pattern"
 			:value-label="patternLabel"
 			:color="leadColor"
@@ -52,6 +53,7 @@
 			:to="to"
 			:height="200"
 			@slot="$emit('drill', $event)"
+			:on-entity="pickEntity"
 		/>
 		<!-- a single entity is the header, a legend would repeat it -->
 		<LegendList
@@ -72,6 +74,7 @@ import StatRow from "./StatRow.vue";
 import SourcesButton from "./SourcesButton.vue";
 import GroupChart, { type HistorySeries } from "./GroupChart.vue";
 import PatternChart from "./PatternChart.vue";
+import EntityTreemap from "./EntityTreemap.vue";
 import { energyLabel } from "./groups";
 import LegendList from "../Sessions/LegendList.vue";
 import type { Legend } from "../Sessions/types";
@@ -80,7 +83,14 @@ import DeviceColorDot from "../Helper/DeviceColorDot.vue";
 import formatter from "@/mixins/formatter";
 import { CURRENCY, type DeviceColors } from "@/types/evcc";
 import { PERIODS } from "../Sessions/types";
-import { ENTITY_CHART, type EntityFlows, type FlowSource, type StatItem } from "./types";
+import {
+	ENTITY_CHART,
+	GROUP_CHART,
+	type EntityFlows,
+	type FlowSource,
+	type StatItem,
+	type TreemapTile,
+} from "./types";
 import {
 	entityFlows,
 	mergeSources,
@@ -93,7 +103,8 @@ import {
 
 // the entities of one group (chargers, heaters, batteries) in one card: stacked bars
 // with the sums in the header. A legend row focuses its entity, chart and numbers
-// then show it alone. A single entity is the group, there is nothing to focus
+// then show it alone. A single entity is the group, there is nothing to focus.
+// Several entities with a color each show their shares instead of a pattern
 export default defineComponent({
 	name: "EntityGroup",
 	components: {
@@ -102,6 +113,7 @@ export default defineComponent({
 		SourcesButton,
 		GroupChart,
 		PatternChart,
+		EntityTreemap,
 		LegendList,
 		EntityChartToggle,
 		DeviceColorDot,
@@ -124,10 +136,18 @@ export default defineComponent({
 		to: { type: Date, required: true },
 		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
 		chart: { type: String as PropType<ENTITY_CHART>, default: ENTITY_CHART.BARS },
+		groupChart: { type: String as PropType<GROUP_CHART>, default: GROUP_CHART.BARS },
 		// what the pattern of a battery shows, it has one value per cell
 		direction: { type: String as PropType<"charged" | "discharged">, default: "charged" },
 	},
-	emits: ["update:chart", "update:direction", "drill", "sources", "sources-change"],
+	emits: [
+		"update:chart",
+		"update:group-chart",
+		"update:direction",
+		"drill",
+		"sources",
+		"sources-change",
+	],
 	data() {
 		return { focused: null as string | null };
 	},
@@ -162,9 +182,31 @@ export default defineComponent({
 		leadColor(): string {
 			return this.colors[this.shown[0]?.title ?? ""] || "";
 		},
+		// batteries share a hue, their sum reads as one pattern
+		grouped(): boolean {
+			return !this.isBattery && this.shown.length > 1;
+		},
+		shownChart(): ENTITY_CHART | GROUP_CHART {
+			return this.grouped ? this.groupChart : this.chart;
+		},
+		wantsTreemap(): boolean {
+			return this.grouped && this.groupChart === GROUP_CHART.TREEMAP;
+		},
 		// bars or the pattern of what is shown
 		wantsPattern(): boolean {
-			return this.chart === ENTITY_CHART.PATTERN;
+			return !this.grouped && this.chart === ENTITY_CHART.PATTERN;
+		},
+		// a single entity is the group, a click on its bars picks nothing
+		pickEntity(): ((s: HistorySeries) => void) | undefined {
+			return this.only ? undefined : this.focusSeries;
+		},
+		tiles(): TreemapTile[] {
+			return this.entities.map((s) => ({
+				key: s.title,
+				name: s.title,
+				value: sumEnergy(s),
+				color: this.colors[s.title] || "",
+			}));
 		},
 		upperLabel(): string {
 			return this.isBattery ? this.$t("energy.battery.charge") : "";
@@ -300,9 +342,17 @@ export default defineComponent({
 		selectDirection(key: string) {
 			this.$emit("update:direction", key);
 		},
+		setChart(chart: ENTITY_CHART | GROUP_CHART) {
+			this.$emit(this.grouped ? "update:group-chart" : "update:chart", chart);
+		},
 		// a second click on the focused entity shows the group again
 		toggle(legend: Legend) {
-			const key = legend.focusKey as string;
+			this.focus(legend.focusKey as string);
+		},
+		focusSeries(s: HistorySeries) {
+			this.focus(s.title);
+		},
+		focus(key: string) {
 			this.focused = this.active === key ? null : key;
 		},
 		sourcesDetail() {
