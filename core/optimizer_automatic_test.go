@@ -1031,9 +1031,9 @@ func TestOptimizerLateChargingHold(t *testing.T) {
 	}{
 		// 5kWh take 1.4h at 3680W, all of it fits the window
 		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
-		// always charge keeps its minimum power during the hold
-		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) {}},
-		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOnce, func(h *api.MockCharger) {}},
+		// always charge is not held back
+		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOnce, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		// the window only covers part of it, the optimizer charges the rest
 		{time.Hour, 4 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		// no late charging
@@ -1083,9 +1083,9 @@ func TestLateChargingHoldPlanner(t *testing.T) {
 		expect       func(h *api.MockCharger)
 	}{
 		{2 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
-		// always charge keeps its minimum power, surplus above it stays held back
-		{2 * time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) {}},
-		{2 * time.Hour, api.AlwaysChargeOnce, func(h *api.MockCharger) {}},
+		// always charge is not held back, it follows surplus
+		{2 * time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, api.AlwaysChargeOnce, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		{0, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 	}
 
