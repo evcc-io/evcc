@@ -11,6 +11,7 @@ import (
 	"github.com/evcc-io/evcc/charger/easee"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/request"
 	"github.com/jarcoal/httpmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,12 +32,16 @@ func createPayload(id easee.ObservationID, timestamp time.Time, dataType easee.D
 
 func newEasee() *Easee {
 	log := util.NewLogger("easee")
+	helper := request.NewHelper(log)
 	e := Easee{
-		easeeCloud: newEaseeCloud(log, "", 500*time.Millisecond),
+		Helper:     helper,
 		obsTime:    make(map[easee.ObservationID]time.Time),
+		log:        log,
 		startDone:  func() {},
 		obsC:       make(chan easee.Observation),
+		dispatcher: easee.NewCommandDispatcher(helper, log, 500*time.Millisecond),
 	}
+	e.Client.Timeout = 500 * time.Millisecond //aggressive timeout to accelerate testing
 	return &e
 }
 
