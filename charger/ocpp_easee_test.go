@@ -15,9 +15,60 @@ import (
 	"github.com/evcc-io/evcc/util/templates"
 	"github.com/jarcoal/httpmock"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/core"
+	"github.com/lorenzodonini/ocpp-go/ocpp1.6/smartcharging"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func (suite *ocppTestSuite) TestEaseeDelayedStart() {
+	t := suite.T()
+	id := suite.stationID("easee-delayed-start")
+	cp, _, stop := suite.startChargePoint(id, 1)
+	defer stop()
+	handler := &ocppProfileHandler{profiles: make(chan *smartcharging.SetChargingProfileRequest, 8)}
+	cp.SetSmartChargingHandler(handler)
+	require.NoError(t, cp.Start(ocppTestUrl))
+	charger, err := NewOCPPFromConfig(t.Context(), map[string]any{
+		"stationid": id, "connecttimeout": ocppTestConnectTimeout.String(),
+	})
+	require.NoError(t, err)
+	hybrid := &easeeOCPP{OCPP: charger.(*OCPP)}
+
+	setStatus := func(status core.ChargePointStatus) {
+		t.Helper()
+		_, err := cp.StatusNotification(1, core.NoError, status)
+		require.NoError(t, err)
+	}
+	expectEnabled := func(want bool) {
+		t.Helper()
+		got, err := hybrid.Enabled()
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+	}
+
+	setStatus(core.ChargePointStatusSuspendedEVSE)
+	expectEnabled(false)
+	require.NoError(t, hybrid.MaxCurrent(6))
+	handler.reject.Store(true)
+	require.Error(t, hybrid.Enable(true))
+	expectEnabled(false)
+
+	require.NoError(t, hybrid.Enable(true))
+	expectEnabled(true)
+	hybrid.startUntil = time.Now().Add(-time.Second)
+	expectEnabled(false)
+
+	require.NoError(t, hybrid.Enable(true))
+	setStatus(core.ChargePointStatusCharging)
+	expectEnabled(true)
+	setStatus(core.ChargePointStatusSuspendedEVSE)
+	expectEnabled(false)
+
+	require.NoError(t, hybrid.Enable(true))
+	expectEnabled(true)
+	require.NoError(t, hybrid.Enable(false))
+	expectEnabled(false)
+}
 
 func TestEaseeOCPPCloudWriteFailure(t *testing.T) {
 	e := newEasee()

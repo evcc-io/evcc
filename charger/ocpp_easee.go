@@ -18,6 +18,9 @@ import (
 
 const easeePhaseRetryDelay = 30 * time.Second
 
+// Easee can take about five minutes to start at 6 A.
+const easeeStartGracePeriod = 6 * time.Minute
+
 type easeeOCPP struct {
 	*OCPP
 	ctx          context.Context
@@ -26,6 +29,7 @@ type easeeOCPP struct {
 	cloudErr     error
 	pendingPause bool
 	phaseRetryAt time.Time
+	startUntil   time.Time
 }
 
 func init() {
@@ -98,6 +102,34 @@ func (c *easeeOCPP) connectCloud(user, password string) {
 // phaseSwitchAvailable requires c.mu to be held.
 func (c *easeeOCPP) phaseSwitchAvailable() bool {
 	return c.cloud != nil && !time.Now().Before(c.phaseRetryAt)
+}
+
+// Enable implements the api.Charger interface.
+func (c *easeeOCPP) Enable(enable bool) error {
+	if err := c.OCPP.Enable(enable); err != nil {
+		return err
+	}
+	c.startUntil = time.Time{}
+	if enable && c.profileCurrent > 0 {
+		c.startUntil = time.Now().Add(easeeStartGracePeriod)
+	}
+	return nil
+}
+
+// Enabled implements the api.Charger interface.
+func (c *easeeOCPP) Enabled() (bool, error) {
+	if time.Now().Before(c.startUntil) {
+		if status, err := c.conn.Status(); err == nil {
+			switch status {
+			case core.ChargePointStatusSuspendedEVSE:
+				return true, nil
+			case core.ChargePointStatusCharging, core.ChargePointStatusAvailable,
+				core.ChargePointStatusFinishing, core.ChargePointStatusUnavailable:
+				c.startUntil = time.Time{}
+			}
+		}
+	}
+	return c.OCPP.Enabled()
 }
 
 var _ api.PhaseGetter = (*easeeOCPP)(nil)
