@@ -16,6 +16,7 @@ import (
 	"github.com/cenkalti/backoff/v4"
 	"github.com/eclipse/paho.golang/autopaho"
 	"github.com/eclipse/paho.golang/paho"
+	"github.com/eclipse/paho.golang/paho/session"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"golang.org/x/sync/semaphore"
@@ -341,10 +342,20 @@ func (m *Client) resubscribe(ctx context.Context, topics []string) {
 		}
 
 		m.log.DEBUG.Printf("%s subscribe %s", m.broker, topic)
-		if err := m.subscribe(topic); err != nil && ctx.Err() == nil {
+		if err := m.subscribe(topic); err != nil {
+			// the disconnect is reported before ctx is cancelled
+			if ctx.Err() != nil || connectionLost(err) {
+				return
+			}
 			m.log.ERROR.Printf("subscribe %s: %v", topic, err)
 		}
 	}
+}
+
+func connectionLost(err error) bool {
+	return errors.Is(err, paho.ErrConnectionLost) ||
+		errors.Is(err, autopaho.ConnectionDownError) ||
+		errors.Is(err, session.ErrNoConnection)
 }
 
 // Cleanup recursively removes a topic
