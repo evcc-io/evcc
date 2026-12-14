@@ -56,6 +56,23 @@ export default defineComponent({
 	}
 }
 
+/* period and navigator share a row. A navigator that does not fit wraps and spans the full width again */
+@media (--phone-landscape) {
+	.row {
+		padding-block: 0.5rem !important;
+	}
+	.row > * {
+		flex: 1 0 auto;
+		width: auto;
+	}
+	.row > :first-child {
+		flex-grow: 9999;
+	}
+	.header-line {
+		bottom: 0.25rem;
+	}
+}
+
 @supports (backdrop-filter: blur(1px)) {
 	.header-outer {
 		background-color: #0000;
