@@ -261,11 +261,14 @@ func (site *Site) solarDetails(solar api.Rates, now time.Time) solarDetails {
 	res := solarDetails{
 		Scale: site.solarScale(),
 	}
-	if nowcast := site.solarNowcast(); nowcast.ok {
+	nowcast := site.solarNowcast()
+	if nowcast.ok {
 		res.Nowcast = &nowcast.ratio
 	}
 
-	solar = scaleSolar(solar, site.solarScaleFunc(now))
+	if site.GetSolarAdjusted() {
+		solar = scaleSolar(solar, nowcastScale(res.Scale, nowcast, now))
+	}
 	res.Timeseries = solarTimeseries(solar)
 
 	last := solar[len(solar)-1].Start
