@@ -2781,9 +2781,7 @@ NO_DIM:
 		if lateChargingHold {
 			// always charge keeps its minimum power, only surplus and cheap slots are held back
 			if lp.GetAlwaysCharge().Active() {
-				lp.log.DEBUG.Println("late charging: holding back, keeping minimum power")
-				lp.resetPhaseTimer()
-				err = lp.minCharging()
+				err = lp.setLimit(lp.effectiveMinCurrent())
 				break
 			}
 
