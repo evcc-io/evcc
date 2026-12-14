@@ -349,6 +349,22 @@ func entitySlots(entities map[int]*flowEntity, from, to time.Time) (map[int64][]
 
 // sinkSlots returns the source and home meters pivoted per slot, with the slot's tariff
 func sinkSlots(from, to time.Time) ([]flowSlot, error) {
+	var res []flowSlot
+
+	// month by month: sqlite sorts the slots of a period in memory, up to the page cache size
+	for _, b := range buckets(from, to, "month") {
+		slots, err := sinkSlotsUnsplit(time.Unix(b[0], 0), time.Unix(b[1], 0))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, slots...)
+	}
+
+	return res, nil
+}
+
+// sinkSlotsUnsplit reads the period with a single query
+func sinkSlotsUnsplit(from, to time.Time) ([]flowSlot, error) {
 	tx := db.Instance.Table("meters m").
 		Select(`
 			m.ts,
@@ -401,6 +417,13 @@ func stockAt(ts time.Time) (batStock, error) {
 			return batStock{}, err
 		}
 		stock, from = day.Battery, nextDay(time.Unix(last.Day, 0))
+	} else {
+		// nothing rolled up before ts, the stock builds up from the first slot
+		first, _, err := slotRange()
+		if err != nil || first == 0 {
+			return stock, err
+		}
+		from = time.Unix(first, 0)
 	}
 
 	if !from.Before(ts) {
