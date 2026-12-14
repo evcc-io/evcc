@@ -866,9 +866,6 @@
       "warningUrlPath": "URL genellikle bir yola ihtiyaç duymaz. Bunun doğru olduğundan emin misin?"
     },
     "ocpp": {
-      "forwardingConfigured": "Yönlendirme yapılandırıldı",
-      "forwardingError": "Yönlendirme hatası",
-      "forwardingOff": "Yönlendirme yapılandırılmadı",
       "noChargers": "OCPP doldurma cihazı algılanamadı.",
       "stations": "İstasyon Kimlikleri",
       "stationsHelp": "Yapılandırılmış ve algılanmış OCPP doldurma cihazları. Yerel kontrolün yanı sıra mesajları harici bir sunucuya (ör. faturalandırma için) yönlendirebilirsin.",
@@ -889,14 +886,6 @@
       "labelInsecure": "Sertifika doğrulama",
       "password": "Şifre",
       "passwordHelp": "Üst sunucuya HTTP Basic Auth için.",
-      "readOnly": {
-        "check": "Üst sunucudan gelen komutları engelle",
-        "help": {
-          "false": "Üst sunucu, evcc üzerinden doldurma cihazına komut gönderebilir.",
-          "true": "Üst sunucu tüm doldurma cihazı mesajlarını alır ama komut gönderemez. Kontrol yalnızca evcc'de kalır."
-        },
-        "label": "Üst sunucu komutları"
-      },
       "status": "Durum",
       "upstreamStationId": "İstasyon kimliği",
       "upstreamStationIdHelp": "Üst sunucuya gönderilen doldurma cihazı tanımlayıcısı.",
