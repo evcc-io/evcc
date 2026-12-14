@@ -237,7 +237,7 @@ func (lp *Loadpoint) optimizerCharging(s *types.Suggestion) (bool, error) {
 	if s.Action != actionCharge && !lp.GetAlwaysCharge().Active() {
 		// a stop rests on the forecast surplus, which may be too low- the pv loop still
 		// enables on measured surplus. A timer elapsed by a grid-fed slot stops at once.
-		if !lp.enabled && lp.pvTimer.Equal(elapsed) {
+		if !lp.ctrl().enabled && lp.pvTimer.Equal(elapsed) {
 			lp.resetPVTimer()
 		}
 
@@ -251,38 +251,39 @@ func (lp *Loadpoint) optimizerCharging(s *types.Suggestion) (bool, error) {
 		return true, lp.optimizerSetpoint(s.Charge)
 	}
 
-	lp.resetPhaseTimer()
+	lp.ctrl().resetPhaseTimer()
 
 	// always charge keeps its minimum power, the optimizer plans with it
 	lp.log.DEBUG.Println("optimizer: stop, keeping minimum power")
-	return true, lp.minCharging()
+	return true, lp.ctrl().SetPower(lp.effectiveMinPower())
 }
 
 // optimizerSetpoint charges at the given power, current and phases follow it
 func (lp *Loadpoint) optimizerSetpoint(power float64) error {
-	// full power, or more than the active phases can deliver: fastCharging scales
+	ctrl := lp.ctrl()
+
+	// full power, or more than the active phases can deliver: the full envelope scales
 	// up and owns the phase timer, resetting it here would restart the delay every cycle.
 	// Inside the 1p/3p gap neither phase count matches the setpoint: stay below it on 1p
 	// instead of scaling up to a 3p minimum that draws unplanned power, e.g. from grid.
 	full := power >= lp.EffectiveMaxPower()-suggestionThreshold
-	scaleUp := power > grid.CurrentToPower(lp.effectiveMaxCurrent(), lp.ActivePhases()) &&
-		power >= grid.CurrentToPower(lp.effectiveMinCurrent(), 3)
+	scaleUp := power > ctrl.activeMaxPower() && power >= grid.CurrentToPower(ctrl.effectiveMinCurrent(), 3)
 	if full || scaleUp {
-		lp.log.DEBUG.Printf("optimizer: charge (%.0fW), max current", power)
-		return lp.fastCharging()
+		lp.log.DEBUG.Printf("optimizer: charge (%.0fW), max power", power)
+		return ctrl.SetPower(ctrl.MaxPower())
 	}
 
-	lp.resetPhaseTimer()
+	ctrl.resetPhaseTimer()
 
 	// a limited setpoint, e.g. a minimum demand or a grid import limit
-	if current := grid.PowerToCurrent(power, lp.ActivePhases()); current >= lp.effectiveMinCurrent() {
+	if power >= ctrl.activeMinPower() {
 		lp.log.DEBUG.Printf("optimizer: charge (%.0fW)", power)
-		return lp.setLimit(min(current, lp.effectiveMaxCurrent()))
+		return ctrl.SetPower(min(power, ctrl.activeMaxPower()))
 	}
 
-	// below what the active phases can deliver, minCharging scales down instead
+	// below what the active phases can deliver, the bottom of the envelope scales down instead
 	lp.log.DEBUG.Printf("optimizer: charge (%.0fW), minimum power", power)
-	return lp.minCharging()
+	return ctrl.SetPower(lp.effectiveMinPower())
 }
 
 // optimizerPlanPower returns the charge power of the optimizer's next plan slot

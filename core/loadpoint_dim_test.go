@@ -30,10 +30,10 @@ func TestLoadpointDim(t *testing.T) {
 		chargeRater: &Null{},
 		chargeTimer: &Null{},
 		wakeUpTimer: NewTimer(),
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		phases:      1,
 	}
+	currentController(lp).minCurrent = minA
+	currentController(lp).maxCurrent = maxA
+	currentController(lp).phases = 1
 	attachListeners(t, lp)
 
 	dimmer.EXPECT().DimPower().Return(4200.0).AnyTimes()
@@ -76,10 +76,10 @@ func TestLoadpointDimExempt(t *testing.T) {
 		chargeRater: &Null{},
 		chargeTimer: &Null{},
 		wakeUpTimer: NewTimer(),
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		phases:      1,
 	}
+	currentController(lp).minCurrent = minA
+	currentController(lp).maxCurrent = maxA
+	currentController(lp).phases = 1
 	attachListeners(t, lp)
 
 	dimmer.EXPECT().DimPower().Return(-1.0).AnyTimes()

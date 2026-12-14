@@ -75,13 +75,13 @@ func automaticLoadpoint(t *testing.T, ac api.AlwaysCharge, automatic bool) (*Loa
 		chargeRater:  &Null{},
 		chargeTimer:  &Null{},
 		wakeUpTimer:  NewTimer(),
-		minCurrent:   minA,
-		maxCurrent:   maxA,
-		phases:       1,
 		status:       api.StatusC,
 		mode:         api.ModeSmart,
 		alwaysCharge: ac,
 	}
+	currentController(lp).minCurrent = minA
+	currentController(lp).maxCurrent = maxA
+	currentController(lp).phases = 1
 
 	// only vehicles with known capacity can be modelled by the optimizer
 	lp.vehicle = modelledVehicle(ctrl)
@@ -177,7 +177,7 @@ func TestOptimizerSurplusRegime(t *testing.T) {
 
 	lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
 	lp.Disable.Delay = time.Minute
-	lp.offeredCurrent = maxA
+	currentController(lp).offeredCurrent = maxA
 
 	// a previous grid-fed slot left the pv timer elapsed
 	lp.pvTimer = elapsed
@@ -202,7 +202,7 @@ func TestOptimizerBatteryFed(t *testing.T) {
 	enableAutomatic(t)
 
 	lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
-	lp.offeredCurrent = maxA
+	currentController(lp).offeredCurrent = maxA
 
 	lp.setSuggestion(&types.Suggestion{Action: actionCharge, Charge: 1380, BatteryDischarge: 1000})
 
@@ -211,7 +211,7 @@ func TestOptimizerBatteryFed(t *testing.T) {
 	lp.Update(2700, 2700, nil, nil, false, false, 0, nil, nil, nil)
 
 	assert.True(t, lp.pvTimer.Equal(elapsed), "pv timer must be elapsed, not running towards disable")
-	assert.True(t, lp.enabled)
+	assert.True(t, currentController(lp).enabled)
 
 	ctrl.Finish()
 }
@@ -225,7 +225,7 @@ func TestOptimizerFullPowerPvShortfall(t *testing.T) {
 
 	lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
 	lp.Disable.Delay = time.Minute
-	lp.offeredCurrent = maxA
+	currentController(lp).offeredCurrent = maxA
 
 	// the 1p test loadpoint tops out at 3680W, the forecast surplus covers it fully
 	lp.setSuggestion(&types.Suggestion{Action: actionCharge, Charge: 3680, BatteryCharge: 469})
@@ -247,7 +247,7 @@ func TestOptimizerFullPowerPvExport(t *testing.T) {
 
 	lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
 	lp.Disable.Delay = time.Minute
-	lp.offeredCurrent = maxA
+	currentController(lp).offeredCurrent = maxA
 
 	lp.setSuggestion(&types.Suggestion{Action: actionCharge, Charge: 3680, Grid: -195})
 
@@ -279,7 +279,7 @@ func TestOptimizerStopFollowsSurplus(t *testing.T) {
 	assert.True(t, lp.pvTimer.IsZero(), "enable delay must apply")
 
 	// enabled after a grid-fed slot: disable without measured surplus at once
-	lp.enabled = true
+	currentController(lp).enabled = true
 	lp.pvTimer = elapsed
 	handled, _ = lp.optimizerCharging(stop)
 	assert.False(t, handled)
@@ -349,7 +349,7 @@ func TestOptimizerFlexibility(t *testing.T) {
 		lp.mode = api.ModeSmart
 		lp.status = api.StatusC
 		lp.chargePower = 2700
-		lp.phases = 1
+		currentController(lp).phases = 1
 		lp.vehicle = modelledVehicle(gomock.NewController(t))
 		lp.site = &mockSite{automatic: true}
 		lp.setSuggestion(&tc.s)
@@ -576,12 +576,12 @@ func TestOptimizerPhaseScaleUp(t *testing.T) {
 
 			lp := NewLoadpoint(util.NewLogger("foo"), nil)
 			lp.clock = clck
-			lp.minCurrent = minA
-			lp.maxCurrent = maxA
+			currentController(lp).minCurrent = minA
+			currentController(lp).maxCurrent = maxA
 			lp.Enable.Delay = 3 * time.Minute
-			lp.phases = 1
+			currentController(lp).phases = 1
 			lp.status = api.StatusC
-			lp.enabled = true
+			currentController(lp).enabled = true
 			lp.chargePower = 3680
 			lp.wakeUpTimer = NewTimer()
 
@@ -607,14 +607,14 @@ func TestOptimizerPhaseScaleUp(t *testing.T) {
 			handled, err := lp.optimizerCharging(s)
 			assert.True(t, handled)
 			assert.NoError(t, err)
-			started := lp.phaseTimer
+			started := currentController(lp).phaseTimer
 			assert.False(t, started.IsZero(), "scale up timer must be running")
 
 			// next cycle keeps the timer
 			clck.Add(time.Minute)
 			_, err = lp.optimizerCharging(s)
 			assert.NoError(t, err)
-			assert.Equal(t, started, lp.phaseTimer, "scale up timer must not restart")
+			assert.Equal(t, started, currentController(lp).phaseTimer, "scale up timer must not restart")
 
 			// delay elapsed
 			clck.Add(lp.Enable.Delay)
@@ -681,11 +681,11 @@ func TestOptimizerPlanActive(t *testing.T) {
 		vehicle:    modelledVehicle(ctrl),
 		site:       &mockSite{automatic: true},
 		status:     api.StatusC,
-		phases:     1,
-		minCurrent: minA,
-		maxCurrent: maxA,
 		vehicleSoc: 50,
 	}
+	currentController(lp).phases = 1
+	currentController(lp).minCurrent = minA
+	currentController(lp).maxCurrent = maxA
 
 	now := clck.Now()
 	planTime := now.Add(4 * time.Hour)
@@ -793,11 +793,11 @@ func TestOptimizerPlanGap(t *testing.T) {
 				vehicle:    modelledVehicle(ctrl),
 				site:       &tariffSite{&mockSite{automatic: true}, tf},
 				status:     api.StatusC,
-				phases:     1,
-				minCurrent: minA,
-				maxCurrent: maxA,
 				vehicleSoc: 50,
 			}
+			currentController(lp).phases = 1
+			currentController(lp).minCurrent = minA
+			currentController(lp).maxCurrent = maxA
 
 			// plan far enough away not to be deadline critical
 			planTime := now.Add(4 * time.Hour)
@@ -888,11 +888,11 @@ func TestOptimizerPlanSlotNotCritical(t *testing.T) {
 		vehicle:    modelledVehicle(gomock.NewController(t)),
 		site:       &mockSite{automatic: true},
 		status:     api.StatusC,
-		phases:     1,
-		minCurrent: minA,
-		maxCurrent: maxA,
 		vehicleSoc: 50,
 	}
+	currentController(lp).phases = 1
+	currentController(lp).minCurrent = minA
+	currentController(lp).maxCurrent = maxA
 
 	now := lp.clock.Now()
 	lp.planLocked = PlanLock{Time: now.Add(72 * time.Hour), Soc: 100, Id: 1}
@@ -912,11 +912,11 @@ func TestOptimizerPlanFullSocContinues(t *testing.T) {
 		vehicle:    modelledVehicle(gomock.NewController(t)),
 		site:       &mockSite{automatic: true},
 		status:     api.StatusC,
-		phases:     1,
-		minCurrent: minA,
-		maxCurrent: maxA,
 		vehicleSoc: 100,
 	}
+	currentController(lp).phases = 1
+	currentController(lp).minCurrent = minA
+	currentController(lp).maxCurrent = maxA
 
 	now := lp.clock.Now()
 	lp.planLocked = PlanLock{Time: now.Add(time.Hour), Soc: 100, Id: 1}
@@ -943,11 +943,11 @@ func TestOptimizerPhaseGap(t *testing.T) {
 
 			lp := NewLoadpoint(util.NewLogger("foo"), nil)
 			lp.clock = clck
-			lp.minCurrent = minA
-			lp.maxCurrent = maxA
-			lp.phases = tc.phases
+			currentController(lp).minCurrent = minA
+			currentController(lp).maxCurrent = maxA
+			currentController(lp).phases = tc.phases
 			lp.status = api.StatusC
-			lp.enabled = true
+			currentController(lp).enabled = true
 			lp.wakeUpTimer = NewTimer()
 
 			plainCharger := api.NewMockCharger(ctrl)
@@ -977,7 +977,7 @@ func TestOptimizerPhaseGap(t *testing.T) {
 			}
 
 			assert.Equal(t, 1, lp.GetPhases())
-			assert.Equal(t, float64(maxA), lp.offeredCurrent)
+			assert.Equal(t, float64(maxA), currentController(lp).offeredCurrent)
 		})
 	}
 }

@@ -15,16 +15,15 @@ func TestEffectivePowerGridIT(t *testing.T) {
 	grid.SetNoNeutral(true)
 	t.Cleanup(func() { grid.SetNoNeutral(false) })
 
-	lp := &Loadpoint{
-		phasesConfigured: 3,
-		phases:           3,
-		minCurrent:       6,
-		maxCurrent:       16,
-	}
+	lp := &Loadpoint{}
+	currentController(lp).phasesConfigured = 3
+	currentController(lp).phases = 3
+	currentController(lp).minCurrent = 6
+	currentController(lp).maxCurrent = 16
 
 	assert.InDelta(t, 2390.23, lp.EffectiveMinPower(), 0.01)
 	assert.InDelta(t, 6373.94, lp.EffectiveMaxPower(), 0.01)
-	assert.InDelta(t, 398.37, lp.EffectiveStepPower(), 0.01)
+	assert.InDelta(t, 398.37, currentController(lp).stepPower(), 0.01)
 }
 
 func TestPhasesFromChargeCurrentsGridIT(t *testing.T) {
@@ -43,13 +42,13 @@ func TestPhasesFromChargeCurrentsGridIT(t *testing.T) {
 		grid.SetNoNeutral(tc.it)
 
 		lp := &Loadpoint{
-			log:            util.NewLogger("foo"),
-			clock:          clock.NewMock(),
-			status:         api.StatusC,
-			chargeCurrents: tc.currents,
+			log:    util.NewLogger("foo"),
+			clock:  clock.NewMock(),
+			status: api.StatusC,
 		}
+		currentController(lp).chargeCurrents = tc.currents
 
-		lp.phasesFromChargeCurrents()
-		require.Equal(t, tc.phases, lp.GetMeasuredPhases(), "it=%v currents=%v", tc.it, tc.currents)
+		currentController(lp).phasesFromChargeCurrents()
+		require.Equal(t, tc.phases, currentController(lp).GetMeasuredPhases(), "it=%v currents=%v", tc.it, tc.currents)
 	}
 }
