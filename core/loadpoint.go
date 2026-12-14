@@ -2709,7 +2709,8 @@ NO_DIM:
 	// the optimizer schedules the plan itself, the planner only backstops it.
 	// A stalled optimizer has no suggestion and releases the planner again.
 	suggestion := lp.activeSuggestion()
-	lateChargingHold := lp.lateChargingHold()
+	// an active always-charge request takes precedence over holding back
+	lateChargingHold := lp.lateChargingHold() && !lp.GetAlwaysCharge().Active()
 	var planGap bool
 	if suggestion != nil {
 		gap := !lateChargingHold && lp.optimizerPlanGap()
