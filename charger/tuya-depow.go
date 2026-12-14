@@ -345,6 +345,9 @@ func (wb *TuyaDepow) metrics() (tuyaDepowMetrics, bool, error) {
 	}
 
 	charging := tuyaDepowCharging(dps)
+	if !charging {
+		wb.resetFrozen()
+	}
 
 	s, ok := dps[tuyaDepowDpMetrics].(string)
 	if !ok {
@@ -355,20 +358,23 @@ func (wb *TuyaDepow) metrics() (tuyaDepowMetrics, bool, error) {
 		return res, charging, err
 	}
 
-	wb.checkFrozen(charging, res.D, time.Now())
+	if charging {
+		wb.checkFrozen(res.D, time.Now())
+	}
 
 	return res, charging, nil
 }
 
-// checkFrozen warns when the session duration stops advancing while charging
-func (wb *TuyaDepow) checkFrozen(charging bool, duration float64, now time.Time) {
+func (wb *TuyaDepow) resetFrozen() {
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
+	wb.updated, wb.frozen = time.Time{}, false
+}
 
-	if !charging {
-		wb.updated, wb.frozen = time.Time{}, false
-		return
-	}
+// the session duration advances with every metrics report, about once per minute even without request
+func (wb *TuyaDepow) checkFrozen(duration float64, now time.Time) {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
 
 	if wb.updated.IsZero() || duration != wb.duration {
 		if wb.frozen {

@@ -41,18 +41,21 @@ func TestTuyaDepowFrozen(t *testing.T) {
 	wb := &TuyaDepow{log: util.NewLogger("test")}
 	now := time.Now()
 
-	wb.checkFrozen(true, 100, now)
-	wb.checkFrozen(true, 100, now.Add(tuyaDepowFrozenTimeout))
+	wb.checkFrozen(100, now)
+	wb.checkFrozen(100, now.Add(tuyaDepowFrozenTimeout))
 	assert.False(t, wb.frozen, "within timeout")
 
-	wb.checkFrozen(true, 100, now.Add(tuyaDepowFrozenTimeout+time.Second))
+	wb.checkFrozen(100, now.Add(tuyaDepowFrozenTimeout+time.Second))
 	assert.True(t, wb.frozen, "timeout exceeded")
 
-	wb.checkFrozen(true, 110, now.Add(tuyaDepowFrozenTimeout+2*time.Second))
+	wb.checkFrozen(110, now.Add(tuyaDepowFrozenTimeout+2*time.Second))
 	assert.False(t, wb.frozen, "duration advanced")
 
-	wb.checkFrozen(false, 110, now.Add(time.Hour))
-	wb.checkFrozen(true, 110, now.Add(time.Hour+time.Second))
+	wb.checkFrozen(110, now.Add(2*tuyaDepowFrozenTimeout+3*time.Second))
+	assert.True(t, wb.frozen, "frozen before session end")
+
+	wb.resetFrozen()
+	wb.checkFrozen(110, now.Add(time.Hour+time.Second))
 	assert.False(t, wb.frozen, "new session starts fresh")
 }
 
