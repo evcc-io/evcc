@@ -1213,7 +1213,7 @@ func TestBatterySupport(t *testing.T) {
 }
 
 // TestBatterySupportContinuousNotEnabled verifies that bufferSoc does not sustain a
-// continuous device running on its own without evcc's enable (#37149)
+// continuous device running on its own without evcc's enable
 func TestBatterySupportContinuousNotEnabled(t *testing.T) {
 	lp := &Loadpoint{
 		log:            util.NewLogger("foo"),
