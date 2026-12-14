@@ -56,17 +56,17 @@ export default defineComponent({
 	}
 }
 
-/* period and navigator share a row. A navigator that does not fit wraps and spans the full width again */
+/* period and navigator share a row, a navigator that does not fit wraps below */
 @media (--phone-landscape) {
 	.row {
 		padding-block: 0.5rem !important;
 	}
 	.row > * {
-		flex: 1 0 auto;
+		flex: 0 0 auto;
 		width: auto;
 	}
 	.row > :first-child {
-		flex-grow: 9999;
+		flex-grow: 1;
 	}
 	.header-line {
 		bottom: 0.25rem;
