@@ -132,9 +132,6 @@ type Site struct {
 
 	solarCurtailed atomic.Pointer[time.Time] // last curtailment seen, its production says nothing
 
-	solarHoldMu sync.Mutex
-	solarHold   *solarHold // correction held after a day without production, persisted
-
 	homeExclusion *homeExclusion // home profile day exclusion of the current day, guarded by optimizerMu
 }
 
@@ -466,10 +463,6 @@ func (site *Site) restoreMetersAndTitle() {
 func (site *Site) restoreSettings() error {
 	if testing.Testing() {
 		return nil
-	}
-	var hold solarHold
-	if err := settings.Json(keys.SolarHold, &hold); err == nil {
-		site.solarHold = &hold
 	}
 	if v, err := settings.Float(keys.BufferSoc); err == nil {
 		if err := site.SetBufferSoc(v); err != nil && !errors.Is(err, ErrBatteryNotConfigured) {

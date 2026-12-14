@@ -576,15 +576,20 @@ func (site *Site) SetSolarAdjusted(val bool) {
 	site.log.DEBUG.Println("set solar adjusted:", val)
 
 	site.Lock()
-	defer site.Unlock()
-
-	if site.solarAdjusted != val {
+	changed := site.solarAdjusted != val
+	if changed {
 		site.solarAdjusted = val
 		settings.SetBool(keys.SolarAdjusted, val)
 		site.publish(keys.SolarAdjusted, val)
 
 		// re-run the optimizer so the adjusted forecast takes effect immediately
 		site.optimizerTrigger(true)
+	}
+	site.Unlock()
+
+	// the published solar forecast is adjusted, outside the lock as it reads the setting
+	if changed {
+		site.publishForecast()
 	}
 }
 

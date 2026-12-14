@@ -51,7 +51,6 @@
 					<div class="chart-edge">
 						<SolarChart
 							:solar="solar"
-							:raw-solar="forecast.solar"
 							:chart-width="chartWidth"
 							:start-date="startDate"
 							:end-date="chartEndDate"
@@ -159,7 +158,7 @@ import minuteTicker from "@/mixins/minuteTicker";
 import api from "@/api";
 import settings from "@/settings";
 import store from "../store";
-import { adjustedSolar, ForecastType, isStaticTariff } from "@/utils/forecast";
+import { ForecastType, isStaticTariff } from "@/utils/forecast";
 import { HOUR_MS, SLOT_MS, startOfHour } from "@/utils/time";
 
 const MIN_HOURS = 76;
@@ -274,9 +273,7 @@ export default defineComponent({
 			return !!this.forecast.solar && this.experimental;
 		},
 		solar() {
-			return this.showSolarAdjust && this.solarAdjusted
-				? adjustedSolar(this.forecast.solar)
-				: this.forecast.solar;
+			return this.forecast.solar;
 		},
 		solarAdjustPercent(): string {
 			const scale = this.forecast.solar?.scale || 1;
@@ -287,7 +284,6 @@ export default defineComponent({
 		solarNotice(): string {
 			const solar = this.forecast.solar;
 			if (!this.showSolarAdjust || !this.solarAdjusted || !solar) return "";
-			if (solar.hold) return this.$t("forecast.solarNoticeHold");
 			if (solar.nowcast !== undefined && solar.nowcast < (solar.scale || 1) / 2) {
 				return this.$t("forecast.solarNoticeNowcast");
 			}

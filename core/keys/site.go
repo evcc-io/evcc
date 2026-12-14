@@ -63,7 +63,6 @@ const (
 	// forecast settings
 	SolarAdjusted     = "solarAdjusted"
 	ProfilePercentile = "profilePercentile"
-	SolarHold         = "solarHold"
 	MetricsDailyTZ    = "metricsDailyTZ" // time zone of the daily energy rollup
 
 	// metrics

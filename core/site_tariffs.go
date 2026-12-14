@@ -9,11 +9,9 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/metrics"
-	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
-	"github.com/jinzhu/now"
 	"github.com/samber/lo"
 )
 
@@ -29,19 +27,12 @@ func (s forecastSeries) MarshalBytes() ([]byte, error) {
 }
 
 type solarDetails struct {
-	Scale            float64           `json:"scale"`                // trailing percentile solar scale factor, 1 if unscaled
-	Nowcast          *float64          `json:"nowcast,omitempty"`    // produced/forecasted ratio of the last hour, capped at max(1, scale), if meaningful
-	Hold             *solarHoldDetails `json:"hold,omitempty"`       // held correction after a day without production, if any
-	Today            dailyDetails      `json:"today"`                // remaining today
-	Tomorrow         dailyDetails      `json:"tomorrow"`             // tomorrow
-	DayAfterTomorrow dailyDetails      `json:"dayAfterTomorrow"`     // day after tomorrow
-	Timeseries       timeseries        `json:"timeseries,omitempty"` // timeseries of forecasted energy
-}
-
-// solarHoldDetails is the held correction after a day without production
-type solarHoldDetails struct {
-	Ratio float64   `json:"ratio"`
-	Since time.Time `json:"since"` // last time the condition was observed
+	Scale            float64      `json:"scale"`                // trailing percentile solar scale factor, 1 if unscaled
+	Nowcast          *float64     `json:"nowcast,omitempty"`    // produced/forecasted ratio of the last hour, at most the scale, if meaningful
+	Today            dailyDetails `json:"today"`                // remaining today
+	Tomorrow         dailyDetails `json:"tomorrow"`             // tomorrow
+	DayAfterTomorrow dailyDetails `json:"dayAfterTomorrow"`     // day after tomorrow
+	Timeseries       timeseries   `json:"timeseries,omitempty"` // timeseries of forecasted energy, adjusted if enabled
 }
 
 var _ api.BytesMarshaler = (*solarDetails)(nil)
@@ -183,6 +174,16 @@ func (site *Site) publishTariffs(pvShareHome, batteryShareHome, pvShareLoadpoint
 		site.publish(keys.TariffCo2Loadpoints, v)
 	}
 
+	if solar := tariff.Rates(site.GetTariff(api.TariffUsageSolar)); len(solar) > 0 {
+		site.collectSolarForecast(solar)
+	}
+
+	site.publishForecast()
+	site.persistTariffs()
+}
+
+// publishForecast publishes the forecasts, the solar forecast adjusted if enabled
+func (site *Site) publishForecast() {
 	fc := struct {
 		Co2         forecastSeries `json:"co2,omitempty"`
 		FeedIn      forecastSeries `json:"feedin,omitempty"`
@@ -198,14 +199,11 @@ func (site *Site) publishTariffs(pvShareHome, batteryShareHome, pvShareLoadpoint
 		Temperature: forecastRates(tariff.Rates(site.GetTariff(api.TariffUsageTemperature))),
 	}
 
-	// calculate adjusted solar rates
 	if solar := tariff.Rates(site.GetTariff(api.TariffUsageSolar)); len(solar) > 0 {
-		fc.Solar = new(site.solarDetails(solar))
+		fc.Solar = new(site.solarDetails(solar, time.Now()))
 	}
 
 	site.publish(keys.Forecast, util.NewSharder(keys.Forecast, fc))
-
-	site.persistTariffs()
 }
 
 // persistTariffs stores tariff values once per 15min boundary. Like the meter
@@ -246,34 +244,8 @@ func forecastSlotEnergy(solar api.Rates, now time.Time) float64 {
 	return solarEnergy(solar, slot, slot.Add(tariff.SlotDuration)) / 1e3
 }
 
-func (site *Site) solarDetails(solar api.Rates) solarDetails {
-	res := solarDetails{
-		Timeseries: solarTimeseries(solar),
-	}
-
-	last := solar[len(solar)-1].Start
-
-	bod := now.BeginningOfDay()
-	eod := bod.AddDate(0, 0, 1)
-	eot := eod.AddDate(0, 0, 1)
-
-	remainingToday := solarEnergy(solar, time.Now(), eod)
-	tomorrow := solarEnergy(solar, eod, eot)
-	dayAfterTomorrow := solarEnergy(solar, eot, eot.AddDate(0, 0, 1))
-
-	res.Today = dailyDetails{
-		Yield:    remainingToday,
-		Complete: !last.Before(eod),
-	}
-	res.Tomorrow = dailyDetails{
-		Yield:    tomorrow,
-		Complete: !last.Before(eot),
-	}
-	res.DayAfterTomorrow = dailyDetails{
-		Yield:    dayAfterTomorrow,
-		Complete: !last.Before(eot.AddDate(0, 0, 1)),
-	}
-
+// collectSolarForecast records the raw forecast of the current slot, which the nowcast compares against
+func (site *Site) collectSolarForecast(solar api.Rates) {
 	if err := site.collectors[metrics.Forecast].SetEnergy(forecastSlotEnergy(solar, time.Now())); err != nil {
 		site.log.ERROR.Printf("solar forecast collector: %v", err)
 	}
@@ -283,27 +255,39 @@ func (site *Site) solarDetails(solar api.Rates) solarDetails {
 			site.log.ERROR.Printf("temperature collector soc_temp: %v", err)
 		}
 	}
+}
 
-	res.Scale = site.solarScale()
+func (site *Site) solarDetails(solar api.Rates, now time.Time) solarDetails {
+	res := solarDetails{
+		Scale: site.solarScale(),
+	}
 	if nowcast := site.solarNowcast(); nowcast.ok {
 		res.Nowcast = &nowcast.ratio
 	}
-	if site.GetSolarAdjusted() {
-		if hold := site.refreshSolarHold(site.solarNowcast(), time.Now()); hold != nil {
-			res.Hold = &solarHoldDetails{Ratio: hold.Ratio, Since: hold.Time}
-		}
+
+	solar = scaleSolar(solar, site.solarScaleFunc(now))
+	res.Timeseries = solarTimeseries(solar)
+
+	last := solar[len(solar)-1].Start
+
+	bod := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	eod := bod.AddDate(0, 0, 1)
+	eot := eod.AddDate(0, 0, 1)
+
+	res.Today = dailyDetails{
+		Yield:    solarEnergy(solar, now, eod),
+		Complete: !last.Before(eod),
+	}
+	res.Tomorrow = dailyDetails{
+		Yield:    solarEnergy(solar, eod, eot),
+		Complete: !last.Before(eot),
+	}
+	res.DayAfterTomorrow = dailyDetails{
+		Yield:    solarEnergy(solar, eot, eot.AddDate(0, 0, 1)),
+		Complete: !last.Before(eot.AddDate(0, 0, 1)),
 	}
 
 	return res
-}
-
-// effectiveSolarScale returns the solar forecast scale used to adjust the
-// optimizer's solar input if forecast adjustment is enabled, 1 otherwise.
-func (site *Site) effectiveSolarScale() float64 {
-	if !site.GetSolarAdjusted() {
-		return 1
-	}
-	return site.solarScale()
 }
 
 const (
@@ -311,33 +295,19 @@ const (
 	solarNowcastSlots       = 4             // trailing 15min slots compared, 1h smooths passing clouds
 	solarNowcastMinForecast = 0.3           // kWh forecasted in the window, below that the ratio is noise
 	solarNowcastHorizon     = 2 * time.Hour // the nowcast fades back to the long-term scale over this time
-
-	solarHoldRatio       = 0.1            // produced/forecasted ratio of a completed day below which the correction is held
-	solarHoldMinForecast = 2.0            // kWh forecasted on that day, below that the day ratio is noise
-	solarHoldRelease     = 0.5            // a nowcast above this ends the hold, the modules produce again
-	solarHoldPlateau     = 48 * time.Hour // full correction this long: tomorrow is planned before today refreshes the hold
-	solarHoldFade        = 24 * time.Hour // then it fades back to the long-term scale
 )
 
 // solarNowcastResult is the outcome of the metrics query behind the solar nowcast
 type solarNowcastResult struct {
-	ratio, day float64 // produced/forecasted of the last slots and of the day so far, day capped at 1
-	ok, dayOk  bool
-}
-
-// solarHold remembers a day on which the modules produced next to nothing despite the
-// forecast, as with snow cover. Production cannot show it at night, but prices for
-// the next day are already known and planned against then.
-type solarHold struct {
-	Ratio float64   `json:"ratio"`
-	Time  time.Time `json:"time"` // last time the condition was observed
+	ratio float64 // produced/forecasted of the last slots, at most the long-term scale
+	ok    bool
 }
 
 // solarNowcast returns the produced/forecasted solar ratio of the last completed
-// slots, capped at max(1, long-term scale). It catches what the forecast model misses for today (snow on
-// the modules, low stratus), where the long-term scale is too coarse. The result is
-// not ok when the data is not meaningful: night, boot or data gap, no pv metering,
-// or curtailment, where reduced production says nothing about the forecast.
+// slots. It catches what the forecast model misses for today (snow on the modules,
+// low stratus), where the long-term scale is too coarse. The result is not ok when
+// the data is not meaningful: night, boot or data gap, no pv metering, or
+// curtailment, where reduced production says nothing about the forecast.
 func (site *Site) solarNowcast() solarNowcastResult {
 	now := time.Now()
 	if site.solarCurtailment() {
@@ -354,8 +324,8 @@ func (site *Site) solarNowcast() solarNowcastResult {
 		res, _ = site.solarNowcastCached()
 	}
 
-	if curtailed := site.solarCurtailed.Load(); curtailed != nil {
-		res = res.withoutCurtailed(*curtailed, now)
+	if curtailed := site.solarCurtailed.Load(); curtailed != nil && !curtailed.Before(solarNowcastStart(now)) {
+		return solarNowcastResult{}
 	}
 	return res
 }
@@ -369,17 +339,6 @@ func (site *Site) solarCurtailment() bool {
 	return limit > 0 && -site.state().gridPower >= limit*solarExportLimitShare
 }
 
-// withoutCurtailed drops the ratios whose period includes a curtailment
-func (res solarNowcastResult) withoutCurtailed(curtailed, now time.Time) solarNowcastResult {
-	if !curtailed.Before(solarNowcastStart(now)) {
-		res.ok = false
-	}
-	if !curtailed.Before(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())) {
-		res.dayOk = false
-	}
-	return res
-}
-
 func solarNowcastStart(now time.Time) time.Time {
 	return now.Truncate(tariff.SlotDuration).Add(-solarNowcastSlots * tariff.SlotDuration)
 }
@@ -387,7 +346,6 @@ func solarNowcastStart(now time.Time) time.Time {
 func (site *Site) querySolarNowcast(now time.Time) solarNowcastResult {
 	to := now.Truncate(tariff.SlotDuration)
 	from := solarNowcastStart(now)
-	bod := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 
 	// one query per meter, as meters sharing a title would be merged into one series
 	filters := []metrics.EnergyFilter{{Group: metrics.Forecast}}
@@ -397,7 +355,7 @@ func (site *Site) querySolarNowcast(now time.Time) solarNowcastResult {
 
 	var series []metrics.Series
 	for _, filter := range filters {
-		s, err := metrics.QueryEnergy(bod, to, "15m", false, filter)
+		s, err := metrics.QueryEnergy(from, to, "15m", false, filter)
 		if err != nil {
 			site.log.ERROR.Printf("solar nowcast: %v", err)
 			return solarNowcastResult{}
@@ -405,24 +363,23 @@ func (site *Site) querySolarNowcast(now time.Time) solarNowcastResult {
 		series = append(series, s...)
 	}
 
-	// a forecast that is too low in general must not be pulled down to it
+	// the nowcast only lowers the forecast, a forecast too low in general is up to the long-term scale
 	maxRatio := 1.0
 	if site.solarScaleCached != nil {
-		maxRatio = max(maxRatio, site.solarScale())
+		maxRatio = site.solarScale()
 	}
 
-	res := solarNowcastFromSeries(series, len(site.pvMeters), from, maxRatio)
+	res := solarNowcastFromSeries(series, len(site.pvMeters), maxRatio)
 	if res.ok {
-		site.log.DEBUG.Printf("solar nowcast: ratio %.3f, day %.3f", res.ratio, res.day)
+		site.log.DEBUG.Printf("solar nowcast: ratio %.3f", res.ratio)
 	}
 	return res
 }
 
-// solarNowcastFromSeries compares produced and forecasted energy per slot. A meter without
-// data in a slot reads as zero production, so only slots with a row of every pv meter
-// and of the forecast are comparable. The window starts at from, the day ratio uses all slots
-// and needs at least half of the day's forecast to be comparable.
-func solarNowcastFromSeries(series []metrics.Series, pvMeters int, from time.Time, maxRatio float64) solarNowcastResult {
+// solarNowcastFromSeries compares produced and forecasted energy of the window. A meter
+// without data in a slot reads as zero production, so the ratio needs a row of every pv
+// meter and of the forecast in each slot.
+func solarNowcastFromSeries(series []metrics.Series, pvMeters int, maxRatio float64) solarNowcastResult {
 	type slot struct {
 		energy float64
 		meters int
@@ -443,133 +400,59 @@ func solarNowcastFromSeries(series []metrics.Series, pvMeters int, from time.Tim
 		}
 	}
 
-	var res solarNowcastResult
-	if pvMeters == 0 {
-		return res
+	if pvMeters == 0 || len(fcst) != solarNowcastSlots {
+		return solarNowcastResult{}
 	}
 
-	var pvDay, fcstDay, fcstTotal, pvWin, fcstWin float64
-	var winSlots int
+	var pvWin, fcstWin float64
 	for start, f := range fcst {
-		fcstTotal += f
 		p, ok := pv[start]
 		if !ok || p.meters != pvMeters {
-			continue
+			return solarNowcastResult{}
 		}
-		pvDay += p.energy
-		fcstDay += f
-		if !start.Before(from) {
-			pvWin += p.energy
-			fcstWin += f
-			winSlots++
-		}
+		pvWin += p.energy
+		fcstWin += f
 	}
 
-	if winSlots == solarNowcastSlots {
-		res.ratio, res.ok = nowcastRatio(pvWin, fcstWin, maxRatio)
-	}
-
-	if fcstDay >= solarHoldMinForecast && fcstDay >= fcstTotal/2 {
-		res.day, res.dayOk = min(max(pvDay/fcstDay, 0), 1), true
-	}
-
+	var res solarNowcastResult
+	res.ratio, res.ok = nowcastRatio(pvWin, fcstWin, maxRatio)
 	return res
 }
 
-func (site *Site) refreshSolarHold(res solarNowcastResult, now time.Time) *solarHold {
-	return site.updateSolarHold(res, solarDayDone(tariff.Rates(site.GetTariff(api.TariffUsageSolar)), now), now)
+// solarScaleFunc returns the scale of the solar forecast by slot start: 1 without
+// adjustment, otherwise the long-term scale with the nowcast on top for the next slots of today
+func (site *Site) solarScaleFunc(now time.Time) func(time.Time) float64 {
+	if !site.GetSolarAdjusted() {
+		return func(time.Time) float64 { return 1 }
+	}
+	return nowcastScale(site.solarScale(), site.solarNowcast(), now)
 }
 
-// solarDayDone is true once the forecast expects no relevant production for the rest
-// of the day. Before that a morning dip would be mistaken for a day without production.
-func solarDayDone(solar api.Rates, now time.Time) bool {
+// nowcastScale fades from the nowcast back to the long-term scale over the horizon.
+// Slots that already started, like those since the full hour the chart starts with,
+// get the full nowcast.
+func nowcastScale(longTerm float64, nowcast solarNowcastResult, now time.Time) func(time.Time) float64 {
+	if !nowcast.ok {
+		return func(time.Time) float64 { return longTerm }
+	}
+
 	eod := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
-	// a forecast ending before tonight says nothing about the rest of the day
-	if len(solar) == 0 || solar[len(solar)-1].Start.Before(eod) {
-		return false
-	}
-	return solarEnergy(solar, now, eod)/1e3 < solarNowcastMinForecast
-}
 
-// updateSolarHold sets, refreshes or clears the hold and returns it. The day ratio
-// only counts once the day is done.
-func (site *Site) updateSolarHold(res solarNowcastResult, dayDone bool, now time.Time) *solarHold {
-	site.solarHoldMu.Lock()
-	defer site.solarHoldMu.Unlock()
-
-	prev := site.solarHold
-	hold := prev
-
-	switch {
-	case dayDone && res.dayOk && res.day < solarHoldRatio:
-		hold = &solarHold{Ratio: res.day, Time: now}
-	case hold != nil && res.ok && res.ratio > solarHoldRelease,
-		hold != nil && dayDone && res.dayOk,
-		hold != nil && now.Sub(hold.Time) > solarHoldPlateau+solarHoldFade:
-		hold = nil
-	}
-
-	if hold != prev {
-		site.solarHold = hold
-		var err error
-		if hold == nil {
-			err = settings.Delete(keys.SolarHold)
-		} else {
-			err = settings.SetJson(keys.SolarHold, hold)
+	return func(start time.Time) float64 {
+		if !start.Before(eod) {
+			return longTerm
 		}
-		if err != nil {
-			site.log.ERROR.Printf("solar hold: %v", err)
-		}
+		w := 1 - float64(max(start.Sub(now), 0))/float64(solarNowcastHorizon)
+		return longTerm + (nowcast.ratio-longTerm)*max(w, 0)
 	}
-
-	return hold
 }
 
-// solarCorrection is the short-term correction of the solar forecast
-type solarCorrection struct {
-	ratio         float64
-	anchor        time.Time     // the correction is strongest here
-	plateau, fade time.Duration // full strength for plateau, then back to long-term over fade
-	until         time.Time     // slots from here on are not corrected, zero for all
-}
-
-func (c solarCorrection) scale(longTerm float64, start time.Time) float64 {
-	if !c.until.IsZero() && !start.Before(c.until) {
-		return longTerm
-	}
-	age := start.Sub(c.anchor)
-	w := 1.0
-	if age > c.plateau {
-		w = 1 - float64(age-c.plateau)/float64(c.fade)
-	}
-	return longTerm + (c.ratio-longTerm)*min(max(w, 0), 1)
-}
-
-// solarCorrections are applied in order, a later one on top of the earlier ones
-type solarCorrections []solarCorrection
-
-func (cc solarCorrections) scale(longTerm float64, start time.Time) float64 {
-	for _, c := range cc {
-		longTerm = c.scale(longTerm, start)
-	}
-	return longTerm
-}
-
-// solarCorrections returns the corrections of the solar forecast from measured
-// production. A day without production stays corrected into the next day, and the
-// last hour corrects the next slots of today on top of that.
-func (site *Site) solarCorrections(now time.Time) solarCorrections {
-	res := site.solarNowcast()
-
-	var cc solarCorrections
-	if hold := site.refreshSolarHold(res, now); hold != nil {
-		cc = append(cc, solarCorrection{ratio: hold.Ratio, anchor: hold.Time, plateau: solarHoldPlateau, fade: solarHoldFade})
-	}
-	if res.ok {
-		eod := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
-		cc = append(cc, solarCorrection{ratio: res.ratio, anchor: now, fade: solarNowcastHorizon, until: eod})
-	}
-	return cc
+// scaleSolar returns the solar forecast scaled by slot start
+func scaleSolar(solar api.Rates, scale func(time.Time) float64) api.Rates {
+	return lo.Map(solar, func(r api.Rate, _ int) api.Rate {
+		r.Value *= scale(r.Start)
+		return r
+	})
 }
 
 // nowcastRatio is the capped produced/forecasted ratio, false for too little forecast
