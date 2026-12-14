@@ -44,6 +44,9 @@ func TestTuyaDepowLimits(t *testing.T) {
 		{map[string]any{"107": "[6, 8, 10, 13, 16]", "152": float64(16)}, 6, 16},
 		{map[string]any{"107": "[6, 8, 10, 13, 16]", "152": float64(12)}, 6, 12},
 		{map[string]any{"107": "[6, 8, 10, 13, 16, 20, 25, 32]", "152": float64(32)}, 6, 32},
+		{map[string]any{"107": "[6, 8, 10, 13]", "152": float64(15)}, 6, 15},
+		{map[string]any{"107": "[6, 8, 10, 13]"}, 6, 13},
+		{map[string]any{"107": "[6, 8, 10, 13, 16]", "152": float64(40)}, 6, 32},
 	} {
 		minCurrent, maxCurrent := tuyaDepowLimits(tc.dps)
 		assert.Equal(t, tc.min, minCurrent, tc.dps)
