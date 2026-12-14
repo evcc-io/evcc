@@ -1882,8 +1882,9 @@ func (lp *Loadpoint) boostPower(batteryPower float64) float64 {
 // Support ends once the battery is maxed out: the balance it has to cover exceeds
 // the pv disable threshold or its discharge limit would be exceeded (issue #32151).
 func (lp *Loadpoint) batterySupported(sitePower, batteryPower float64, batteryBuffered, batteryStart bool) bool {
-	// a session the welcome charge started is not surplus charging the battery should sustain
-	if !batteryStart && !(batteryBuffered && lp.charging() && lp.welcomeUntil.IsZero()) {
+	// a session the welcome charge started is not surplus charging the battery should sustain,
+	// nor is a continuous device running on its own without evcc's enable (#37149)
+	if !batteryStart && !(batteryBuffered && lp.enabled && lp.charging() && lp.welcomeUntil.IsZero()) {
 		return false
 	}
 
