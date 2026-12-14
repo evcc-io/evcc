@@ -42,6 +42,7 @@ type Amperfied struct {
 
 	switchStart    time.Time
 	switchDuration time.Duration
+	switchPending  bool // phase switch deferred until the charger accepts it
 }
 
 const (
@@ -236,9 +237,17 @@ func (wb *Amperfied) Enable(enable bool) error {
 	b := make([]byte, 2)
 	binary.BigEndian.PutUint16(b, cur)
 
-	_, err := wb.conn.WriteMultipleRegisters(ampRegAmpsConfig, 1, b)
+	if _, err := wb.conn.WriteMultipleRegisters(ampRegAmpsConfig, 1, b); err != nil {
+		return err
+	}
 
-	return err
+	if enable {
+		if err := wb.applyPendingPhases(); err != nil {
+			wb.log.WARN.Printf("deferred phase switch: %v", err)
+		}
+	}
+
+	return nil
 }
 
 // MaxCurrent implements the api.Charger interface
@@ -405,6 +414,24 @@ func (wb *Amperfied) WakeUp() error {
 
 // phases1p3p implements the api.PhaseSwitcher interface
 func (wb *Amperfied) phases1p3p(phases int) error {
+	accepted, err := wb.phaseSwitchAccepted()
+	if err != nil {
+		return err
+	}
+
+	// the charger discards switch commands while disabled, keep it for the next enable
+	if !accepted {
+		wb.log.DEBUG.Printf("phase switch to %dp deferred until charger is enabled", phases)
+		wb.phases = phases
+		wb.switchPending = true
+		return nil
+	}
+
+	return wb.switchPhases(phases)
+}
+
+// switchPhases commands the phase switch
+func (wb *Amperfied) switchPhases(phases int) error {
 	b, err := wb.conn.ReadHoldingRegisters(ampRegPhaseSwitchDuration, 1)
 	if err != nil {
 		return fmt.Errorf("phase-switch duration: %w", err)
@@ -415,20 +442,71 @@ func (wb *Amperfied) phases1p3p(phases int) error {
 	}
 
 	wb.phases = phases
+	wb.switchPending = false
 	wb.switchStart = time.Now()
 	wb.switchDuration = time.Duration(binary.BigEndian.Uint16(b)) * time.Second
 
 	return nil
 }
 
-// phaseSwitchInProgress returns true while a phase switch is pending or executed by the charger
+// phaseSwitchAccepted returns true if the charger executes a phase switch command,
+// which requires a connected vehicle and an enabled charger
+func (wb *Amperfied) phaseSwitchAccepted() (bool, error) {
+	b, err := wb.conn.ReadInputRegisters(ampRegChargingState, 1)
+	if err != nil {
+		return false, err
+	}
+
+	// status B or C
+	if s := binary.BigEndian.Uint16(b); s < 4 || s > 7 {
+		return false, nil
+	}
+
+	if b, err = wb.conn.ReadHoldingRegisters(ampRegAmpsConfig, 1); err != nil {
+		return false, err
+	}
+
+	return binary.BigEndian.Uint16(b) != 0, nil
+}
+
+// applyPendingPhases executes a deferred phase switch once the charger accepts it
+func (wb *Amperfied) applyPendingPhases() error {
+	if !wb.switchPending {
+		return nil
+	}
+
+	accepted, err := wb.phaseSwitchAccepted()
+	if err != nil || !accepted {
+		return err
+	}
+
+	b, err := wb.conn.ReadInputRegisters(ampRegPhaseSwitchState, 1)
+	if err != nil {
+		return err
+	}
+
+	// charger already runs on the desired phases
+	if int(binary.BigEndian.Uint16(b)) == wb.phases {
+		wb.switchPending = false
+		return nil
+	}
+
+	return wb.switchPhases(wb.phases)
+}
+
+// switchCommanded returns true while the charger may not yet have started the commanded switch
+func (wb *Amperfied) switchCommanded() bool {
+	return !wb.switchStart.IsZero() && time.Since(wb.switchStart) < wb.switchDuration
+}
+
+// phaseSwitchInProgress returns true while a phase switch is commanded or executed by the charger
 func (wb *Amperfied) phaseSwitchInProgress() bool {
 	if wb.switchStart.IsZero() {
 		return false
 	}
 
 	// charger may start switching well after the command, cover that gap
-	if time.Since(wb.switchStart) < wb.switchDuration {
+	if wb.switchCommanded() {
 		return true
 	}
 
@@ -444,6 +522,15 @@ func (wb *Amperfied) phaseSwitchInProgress() bool {
 
 // getPhases implements the api.PhaseGetter interface
 func (wb *Amperfied) getPhases() (int, error) {
+	if err := wb.applyPendingPhases(); err != nil {
+		return 0, err
+	}
+
+	// charger still reports the previous phases until it executes the switch
+	if wb.switchPending || wb.switchCommanded() {
+		return wb.phases, nil
+	}
+
 	b, err := wb.conn.ReadInputRegisters(ampRegPhaseSwitchState, 1)
 	if err != nil {
 		return 0, err
