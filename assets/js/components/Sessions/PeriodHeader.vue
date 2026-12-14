@@ -64,6 +64,7 @@ export default defineComponent({
 	.row > * {
 		flex: 0 0 auto;
 		width: auto;
+		margin-left: 0;
 	}
 	.row > :first-child {
 		flex-grow: 1;
