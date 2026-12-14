@@ -39,7 +39,7 @@ package charger
 //	105  x_charge_history    ro      charge history              last session {"t":"2026-09-05 13:15:20","s":"13:15","e":"10:50","d":77732,"c":62}, c 0.1 kWh
 //	106  x_charger_info      rw      device info                 {"r":"Type B, AC 30mA + DC 6mA","fv":"2.9.3","cp":"11.5","t":"0","e":"0"}
 //	                                                             r RCD type, fv firmware, cp control pilot voltage
-//	107  x_adjust_current    ro      current presets (app)       "[6, 8, 10, 13, 16]", min/max used as range
+//	107  x_adjust_current    ro      current presets (app)       "[6, 8, 10, 13, 16]", minimum used, maximum only without DP 152
 //	108  x_downcounter       ro      countdown remaining         s
 //	109  x_work_st_debug     ro      work state (debug)          SLEEP, IDLE, IDLEINS, WORKING, WAIT, ERRORPAUSE, PAUSE, STOP, EMPTY
 //	110  x_single_fase_mode  rw      single/three phase mode     bool, not seen on firmware 2.9.3 and 9.2.9
@@ -49,7 +49,7 @@ package charger
 //	142  x_do_reboot         wr      reboot                      write-only trigger
 //	150  x_charge_current    rw      charging current            A, model range 6-32, 0 is not accepted by firmware 2.9.4
 //	151  x_charge_mode       rw      charging mode               {"m":0,"dt":0,"ss":"00:00","se":"08:00"}, m 0 immediate, 2 schedule ss-se, user setting
-//	152  x_max_current_cfg   rw      maximum charging current    A, installation limit
+//	152  x_max_current_cfg   rw      maximum charging current    A, installation limit, may exceed the presets (15 A AU model: presets up to 13)
 //	153  x_lang_cfg          rw      language/debug config       string
 //	154  x_socket_cfg        rw      earthing option             0 prompt, 1 charge directly, 2 cancel charging
 //	155  x_nfc_cfg           rw      NFC                         bool
@@ -85,6 +85,7 @@ const (
 
 	tuyaDepowRefreshInterval = time.Minute
 	tuyaDepowFrozenTimeout   = 5 * time.Minute
+	tuyaDepowMaxCurrent      = 32 // model range of DP 150
 )
 
 // data point code names
@@ -304,13 +305,13 @@ func (wb *TuyaDepow) MaxCurrent(current int64) error {
 	return wb.conn.Set(map[string]any{tuyaDepowDpCurrent: current})
 }
 
-// tuyaDepowLimits returns the lowest and highest supported current, limited by the installation maximum
+// tuyaDepowLimits returns the lowest and highest supported current, the installation maximum takes precedence over the presets
 func tuyaDepowLimits(dps map[string]any) (int64, int64) {
 	steps := tuyaDepowSteps(dps)
 	maxCurrent := steps[len(steps)-1]
 
 	if limit := tuyaDepowInt(dps[tuyaDepowDpMaxConfig]); limit > 0 {
-		maxCurrent = max(steps[0], min(maxCurrent, limit))
+		maxCurrent = max(steps[0], min(limit, tuyaDepowMaxCurrent))
 	}
 
 	return steps[0], maxCurrent
