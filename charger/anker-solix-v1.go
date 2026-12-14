@@ -55,6 +55,7 @@ const (
 	ankerSolixV1RegPower        = 20068 // uint32 W
 	ankerSolixV1RegDuration     = 20082 // uint32 s
 	ankerSolixV1RegEnergy       = 20084 // uint32 Wh
+	ankerSolixV1RegPWM          = 20086 // uint16 1: enabled
 	ankerSolixV1RegActivePhases = 20087 // uint16 1/3, followed by app charging mode, load balancing, solar charging
 	ankerSolixV1RegCPState      = 20092 // uint16
 	ankerSolixV1RegTemperatures = 20093 // 2x int16 0.1 °C
@@ -188,7 +189,17 @@ func (wb *AnkerSolixV1) Enabled() (bool, error) {
 		return false, err
 	}
 
-	return binary.BigEndian.Uint16(b) != 0, nil
+	if binary.BigEndian.Uint16(b) != 0 {
+		return true, nil
+	}
+
+	// the charger keeps PWM on for a few seconds after a zero current setpoint
+	b, err = wb.conn.ReadInputRegisters(ankerSolixV1RegPWM, 1)
+	if err != nil {
+		return false, err
+	}
+
+	return binary.BigEndian.Uint16(b) == 1, nil
 }
 
 // Enable implements the api.Charger interface
@@ -328,6 +339,7 @@ var _ api.PhaseSwitcher = (*AnkerSolixV1)(nil)
 
 // Phases1p3p implements the api.PhaseSwitcher interface
 func (wb *AnkerSolixV1) Phases1p3p(phases int) error {
+	// the charger pauses, switches and resumes by itself, also while charging
 	u := uint16(1)
 	if phases == 3 {
 		u = 2
