@@ -405,7 +405,12 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 		// add smartcost limit, precondition and plan goal, if configured
 		demand = applySmartCostLimit(lp, demand, planner, minLen)
 		if automatic {
-			held, start := lateChargingWindow(lp, bat.SInitial, time.Now())
+			var held float64
+			var start time.Time
+			// always charge is not held back for late charging
+			if !lp.GetAlwaysCharge().Active() {
+				held, start = lateChargingWindow(lp, bat.SInitial, time.Now())
+			}
 			site.applyPlanGoal(lp, &bat, minLen, held, start)
 		}
 		detail.PlanGoals = planGoalsInHorizon(lp, minLen)
@@ -422,7 +427,8 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 		bat.PDemand = clearDemandWhenFull(prorate(demand, firstSlotDuration), bat.SMax-bat.SInitial)
 	}
 
-	if hold > 0 {
+	// always charge is not held back for late charging
+	if hold > 0 && !loadpoint.AlwaysChargeActive(lp) {
 		holdBeforeWindow(&bat, hold)
 	}
 

@@ -2778,8 +2778,7 @@ NO_DIM:
 
 	case mode == api.ModeSmart:
 		// surplus and cheap slots must not use up what late charging is to charge right before the plan time
-		// always charge is not held back
-		if lateChargingHold && !lp.GetAlwaysCharge().Active() {
+		if lateChargingHold {
 			lp.log.DEBUG.Println("late charging: holding back until the plan requires it")
 			err = lp.disableUnlessClimater()
 			break
