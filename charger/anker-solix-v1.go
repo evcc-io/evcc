@@ -204,18 +204,10 @@ func (wb *AnkerSolixV1) Enabled() (bool, error) {
 
 // Enable implements the api.Charger interface
 func (wb *AnkerSolixV1) Enable(enable bool) error {
-	// zero current pauses without ending the session, a stop command would reset session energy
-	var curr uint16
-	if enable {
-		curr = wb.curr
-	}
-
-	if _, err := wb.conn.WriteSingleRegister(ankerSolixV1RegMaxCurrent, curr); err != nil {
-		return err
-	}
-
 	if !enable {
-		return nil
+		// zero current pauses without ending the session, a stop command would reset session energy
+		_, err := wb.conn.WriteSingleRegister(ankerSolixV1RegMaxCurrent, 0)
+		return err
 	}
 
 	s, err := wb.status()
@@ -223,6 +215,11 @@ func (wb *AnkerSolixV1) Enable(enable bool) error {
 		return err
 	}
 
+	if _, err := wb.conn.WriteSingleRegister(ankerSolixV1RegMaxCurrent, wb.curr); err != nil {
+		return err
+	}
+
+	// a new session waits for a start command
 	if s == ankerSolixV1StatusPreparing || s == ankerSolixV1StatusCompleted {
 		_, err = wb.conn.WriteSingleRegister(ankerSolixV1RegCommand, ankerSolixV1CmdStart)
 	}
@@ -239,7 +236,7 @@ var _ api.ChargerEx = (*AnkerSolixV1)(nil)
 
 // MaxCurrentMillis implements the api.ChargerEx interface
 func (wb *AnkerSolixV1) MaxCurrentMillis(current float64) error {
-	if current < 6 {
+	if math.IsNaN(current) || current < 6 || current*10 > math.MaxUint16 {
 		return fmt.Errorf("invalid current %.1f", current)
 	}
 
@@ -251,6 +248,18 @@ func (wb *AnkerSolixV1) MaxCurrentMillis(current float64) error {
 	}
 
 	return err
+}
+
+var _ api.CurrentGetter = (*AnkerSolixV1)(nil)
+
+// GetMaxCurrent implements the api.CurrentGetter interface
+func (wb *AnkerSolixV1) GetMaxCurrent() (float64, error) {
+	b, err := wb.conn.ReadHoldingRegisters(ankerSolixV1RegMaxCurrent, 1)
+	if err != nil {
+		return 0, err
+	}
+
+	return float64(binary.BigEndian.Uint16(b)) / 10, nil
 }
 
 var _ api.Meter = (*AnkerSolixV1)(nil)

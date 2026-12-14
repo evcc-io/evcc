@@ -3,7 +3,7 @@ products:
   - brand: Anker
     description:
       generic: SOLIX V1 Smart EV Charger
-capabilities: ["mA", "1p3p"]
+capabilities: ["mA", "1p3p", "meter"]
 requirements:
   evcc: ["sponsorship"]
   description:
