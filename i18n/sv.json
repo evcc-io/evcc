@@ -869,9 +869,6 @@
       "warningUrlPath": "URL:en behöver vanligtvis ingen sökväg. Är du säker?"
     },
     "ocpp": {
-      "forwardingConfigured": "Vidaresändning är konfigurerad",
-      "forwardingError": "Fel vid vidaresändning",
-      "forwardingOff": "Ingen vidaresändning konfigurerad",
       "noChargers": "Inga OCPP-laddare hittades.",
       "stations": "Stations-ID:n",
       "stationsHelp": "Konfigurerade och upptäckta OCPP-laddare. Utöver lokal styrning kan du vidarebefordra meddelanden till en extern server (t.ex. för fakturering).",
@@ -892,14 +889,6 @@
       "labelInsecure": "Certifikatkontroll",
       "password": "Lösenord",
       "passwordHelp": "För HTTP Basic-autentisering mot den externa servern.",
-      "readOnly": {
-        "check": "Blockera kommandon från den externa servern",
-        "help": {
-          "false": "Den externa servern kan skicka kommandon till laddaren via evcc.",
-          "true": "Den externa servern tar emot alla meddelanden från laddaren men kan inte skicka kommandon. Endast evcc styr laddaren."
-        },
-        "label": "Kommandon från den externa servern"
-      },
       "status": "Status",
       "upstreamStationId": "Stations-ID",
       "upstreamStationIdHelp": "Laddarens ID skickas till den externa servern.",

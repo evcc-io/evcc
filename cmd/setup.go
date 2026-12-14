@@ -1017,6 +1017,10 @@ func configureOCPP(cfg *ocpp.Config, externalUrl string) {
 			log.ERROR.Printf("ocpp: forwarder disabled: %v", err)
 			return
 		}
+		// rules stored before modes existed are decoded with a mode, keep them that way
+		if err := settings.SetJson(keys.OcppForwarder, rules); err != nil {
+			log.WARN.Printf("ocpp: failed to store forwarder rules: %v", err)
+		}
 		ocpp.ApplyForwarderRules(rules)
 	}
 }
