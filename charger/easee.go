@@ -22,7 +22,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"os"
 	"sync"
@@ -80,10 +79,8 @@ type Easee struct {
 	lastObsReceived time.Time
 	startDone       func()
 
-	stream             signalr.Client
-	streamConnected    bool
-	phaseModeSeen      bool
-	circuitCurrentSeen [3]bool
+	stream          signalr.Client
+	streamConnected bool
 }
 
 func init() {
@@ -122,17 +119,22 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 	}
 
 	done := make(chan struct{})
-	c := newEaseeClient(log, charger, timeout)
-	c.authorize = authorize
-	c.startDone = sync.OnceFunc(func() { close(done) })
-	if err := c.start(ctx, user, password); err != nil {
+	c, client, err := prepareEasee(ctx, log, user, password, charger, timeout, authorize, sync.OnceFunc(func() { close(done) }))
+	if c == nil {
 		return nil, err
 	}
 
-	connectCtx, cancel := context.WithTimeout(ctx, request.Timeout)
-	defer cancel()
-	err := <-c.stream.WaitForState(connectCtx, signalr.ClientConnected)
+	if err == nil {
+		c.subscribe(client)
 
+		client.Start()
+
+		ctx, cancel := context.WithTimeout(ctx, request.Timeout)
+		defer cancel()
+		err = <-client.WaitForState(ctx, signalr.ClientConnected)
+	}
+
+	// wait for first update
 	select {
 	case <-done:
 	case <-ctx.Done():
@@ -144,16 +146,18 @@ func NewEasee(ctx context.Context, user, password, charger string, timeout time.
 	if err == nil {
 		c.waitForOptionalState()
 	}
+
 	return c, err
 }
 
-func newEaseeClient(log *util.Logger, charger string, timeout time.Duration) *Easee {
+func prepareEasee(ctx context.Context, log *util.Logger, user, password, charger string, timeout time.Duration, authorize bool, startDone func()) (*Easee, signalr.Client, error) {
 	c := &Easee{
 		Helper:    request.NewHelper(log),
 		charger:   charger,
+		authorize: authorize,
 		log:       log,
 		current:   6, // default current
-		startDone: func() {},
+		startDone: startDone,
 		obsC:      make(chan easee.Observation),
 		obsTime:   make(map[easee.ObservationID]time.Time),
 	}
@@ -161,13 +165,10 @@ func newEaseeClient(log *util.Logger, charger string, timeout time.Duration) *Ea
 	c.Client.Timeout = timeout
 
 	c.dispatcher = easee.NewCommandDispatcher(c.Helper, log, timeout)
-	return c
-}
 
-func (c *Easee) start(ctx context.Context, user, password string) error {
-	ts, err := easee.TokenSource(c.log, user, password)
+	ts, err := easee.TokenSource(log, user, password)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 
 	// replace client transport with authenticated transport
@@ -177,14 +178,14 @@ func (c *Easee) start(ctx context.Context, user, password string) error {
 	}
 
 	// find charger
-	if c.charger == "" {
+	if charger == "" {
 		chargers, err := c.chargers()
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 
 		if len(chargers) != 1 {
-			return fmt.Errorf("cannot determine charger id, found: %v", lo.Map(chargers, func(c easee.Charger, _ int) string { return c.ID }))
+			return nil, nil, fmt.Errorf("cannot determine charger id, found: %v", lo.Map(chargers, func(c easee.Charger, _ int) string { return c.ID }))
 		}
 
 		c.charger = chargers[0].ID
@@ -193,30 +194,23 @@ func (c *Easee) start(ctx context.Context, user, password string) error {
 	// find site
 	site, err := c.chargerSite(c.charger)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 
 	if err := c.determineCircuit(site); err != nil {
-		return err
+		return nil, nil, err
 	}
 
 	client, err := signalr.NewClient(ctx,
-		signalr.WithConnector(func() (signalr.Connection, error) { return c.connect(ctx, ts) }),
+		signalr.WithConnector(c.connect(ts)),
 		signalr.WithBackoff(func() backoff.BackOff {
-			return backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0), backoff.WithMaxInterval(time.Minute))
+			return backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(0)) // prevents SignalR stack to silently give up after 15 mins
 		}),
 		signalr.WithReceiver(c),
 		signalr.Logger(easee.SignalrLogger(c.log.TRACE), false),
 	)
 
-	if err != nil {
-		return err
-	}
-
-	c.stream = client
-	c.subscribe(client)
-	client.Start()
-	return nil
+	return c, client, err
 }
 
 func (c *Easee) waitForOptionalState() {
@@ -282,64 +276,51 @@ func (c *Easee) determineCircuit(site easee.Site) error {
 }
 
 // connect creates an HTTP connection to the signalR hub
-func (c *Easee) connect(ctx context.Context, ts oauth2.TokenSource) (signalr.Connection, error) {
-	tok, err := ts.Token()
-	if err != nil {
-		return nil, err
-	}
+func (c *Easee) connect(ts oauth2.TokenSource) func() (signalr.Connection, error) {
+	bo := backoff.NewExponentialBackOff(backoff.WithMaxInterval(time.Minute), backoff.WithMaxElapsedTime(0))
 
-	ctx, cancel := context.WithTimeout(ctx, request.Timeout)
-	defer cancel()
-
-	return signalr.NewHTTPConnection(ctx, "https://streams.easee.com/hubs/chargers",
-		signalr.WithHTTPClient(c.Client),
-		signalr.WithHTTPHeaders(func() http.Header {
-			return http.Header{
-				"Authorization": []string{"Bearer " + tok.AccessToken},
+	return func() (conn signalr.Connection, err error) {
+		defer func() {
+			if err != nil {
+				time.Sleep(bo.NextBackOff())
+			} else {
+				bo.Reset()
 			}
-		}),
-	)
+		}()
+
+		tok, err := ts.Token()
+		if err != nil {
+			return nil, err
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), request.Timeout)
+		defer cancel()
+
+		return signalr.NewHTTPConnection(ctx, "https://streams.easee.com/hubs/chargers",
+			signalr.WithHTTPClient(c.Client),
+			signalr.WithHTTPHeaders(func() http.Header {
+				return http.Header{
+					"Authorization": []string{"Bearer " + tok.AccessToken},
+				}
+			}),
+		)
+	}
 }
 
 // subscribe listen to state changes and sends subscription requests when connection is established
 func (c *Easee) subscribe(client signalr.Client) {
-	ctx := client.Context()
 	stateC := make(chan signalr.ClientState, 1)
-	stopObserving := client.ObserveStateChanged(stateC)
+	_ = client.ObserveStateChanged(stateC)
 
 	go func() {
-		defer stopObserving()
-		defer c.setStreamConnected(false)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case state := <-stateC:
-				if state != signalr.ClientConnected {
-					c.setStreamConnected(false)
-					continue
-				}
-				c.setStreamConnected(true)
-				select {
-				case err := <-client.Send("SubscribeWithCurrentState", c.charger, true):
-					if err != nil {
-						c.setStreamConnected(false)
-						c.log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
-					}
-				case <-ctx.Done():
-					return
+		for state := range stateC {
+			if state == signalr.ClientConnected {
+				if err := <-client.Send("SubscribeWithCurrentState", c.charger, true); err != nil {
+					c.log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
 				}
 			}
 		}
 	}()
-}
-
-func (c *Easee) setStreamConnected(connected bool) {
-	c.mux.Lock()
-	defer c.mux.Unlock()
-	c.streamConnected = connected
-	c.phaseModeSeen = false
-	c.circuitCurrentSeen = [3]bool{}
 }
 
 // ProductUpdate implements the signalr receiver
@@ -354,9 +335,6 @@ func (c *Easee) ProductUpdate(i json.RawMessage) {
 	value, err := res.TypedValue()
 	if err != nil {
 		c.log.ERROR.Println(err)
-		return
-	}
-	if v, ok := value.(float64); ok && (math.IsNaN(v) || math.IsInf(v, 0)) {
 		return
 	}
 
@@ -410,11 +388,12 @@ func (c *Easee) ProductUpdate(i json.RawMessage) {
 		c.currentL3 = value.(float64)
 	case easee.PHASE_MODE:
 		c.phaseMode = value.(int)
-		c.phaseModeSeen = c.streamConnected
-	case easee.DYNAMIC_CIRCUIT_CURRENT_P1, easee.DYNAMIC_CIRCUIT_CURRENT_P2, easee.DYNAMIC_CIRCUIT_CURRENT_P3:
-		phase := res.ID - easee.DYNAMIC_CIRCUIT_CURRENT_P1
-		c.dynamicCircuitCurrent[phase] = value.(float64)
-		c.circuitCurrentSeen[phase] = c.streamConnected
+	case easee.DYNAMIC_CIRCUIT_CURRENT_P1:
+		c.dynamicCircuitCurrent[0] = value.(float64)
+	case easee.DYNAMIC_CIRCUIT_CURRENT_P2:
+		c.dynamicCircuitCurrent[1] = value.(float64)
+	case easee.DYNAMIC_CIRCUIT_CURRENT_P3:
+		c.dynamicCircuitCurrent[2] = value.(float64)
 	case easee.MAX_CHARGER_CURRENT:
 		c.maxChargerCurrent = value.(float64)
 	case easee.DYNAMIC_CHARGER_CURRENT:

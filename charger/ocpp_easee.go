@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/charger/easee"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/core"
@@ -87,10 +89,13 @@ func newEaseeOCPPFromConfig(ctx context.Context, other map[string]any) (api.Char
 func (c *easeeOCPP) connectCloud(user, password string) {
 	log := util.NewLogger("easee-ocpp").Redact(user, password)
 	c.superviseCloud(log, func(ctx context.Context) (*Easee, error) {
-		cloud := newEaseeClient(log, c.cp.ID(), request.Timeout)
-		if err := cloud.start(ctx, user, password); err != nil {
+		cloud, stream, err := prepareEasee(ctx, log, user, password, c.cp.ID(), request.Timeout, false, func() {})
+		if err != nil {
 			return nil, err
 		}
+		cloud.stream = stream
+		cloud.subscribePhases(ctx)
+		stream.Start()
 		return cloud, nil
 	})
 }
@@ -127,6 +132,45 @@ func (c *easeeOCPP) superviseCloud(log *util.Logger, open func(context.Context) 
 	}
 }
 
+func (c *Easee) subscribePhases(ctx context.Context) {
+	stateC := make(chan signalr.ClientState, 1)
+	stopObserving := c.stream.ObserveStateChanged(stateC)
+	go func() {
+		defer stopObserving()
+		defer c.setStreamConnected(false)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case state := <-stateC:
+				c.setStreamConnected(state == signalr.ClientConnected)
+				if state != signalr.ClientConnected {
+					continue
+				}
+				select {
+				case err := <-c.stream.Send("SubscribeWithCurrentState", c.charger, true):
+					if err != nil {
+						c.setStreamConnected(false)
+						c.log.ERROR.Printf("SubscribeWithCurrentState: %v", err)
+					}
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
+	}()
+}
+
+func (c *Easee) setStreamConnected(connected bool) {
+	c.mux.Lock()
+	defer c.mux.Unlock()
+	c.streamConnected = connected
+	delete(c.obsTime, easee.PHASE_MODE)
+	delete(c.obsTime, easee.DYNAMIC_CIRCUIT_CURRENT_P1)
+	delete(c.obsTime, easee.DYNAMIC_CIRCUIT_CURRENT_P2)
+	delete(c.obsTime, easee.DYNAMIC_CIRCUIT_CURRENT_P3)
+}
+
 // phaseState reports cloud settings only after the current subscription has replayed them.
 func (c *Easee) phaseState() (int, bool) {
 	c.mux.RLock()
@@ -135,13 +179,15 @@ func (c *Easee) phaseState() (int, bool) {
 		return 0, false
 	}
 	if c.circuit == 0 {
+		_, seen := c.obsTime[easee.PHASE_MODE]
 		if c.phaseMode == 1 || c.phaseMode == 3 {
-			return c.phaseMode, c.phaseModeSeen
+			return c.phaseMode, seen
 		}
-		return 0, c.phaseModeSeen
+		return 0, seen
 	}
-	for _, seen := range c.circuitCurrentSeen {
-		if !seen {
+	for i, current := range c.dynamicCircuitCurrent {
+		_, seen := c.obsTime[easee.DYNAMIC_CIRCUIT_CURRENT_P1+easee.ObservationID(i)]
+		if !seen || math.IsNaN(current) || math.IsInf(current, 0) {
 			return 0, false
 		}
 	}
