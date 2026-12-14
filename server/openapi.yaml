@@ -1873,6 +1873,13 @@ paths:
       parameters:
         - $ref: "#/components/parameters/historyFrom"
         - $ref: "#/components/parameters/historyTo"
+        - name: aggregate
+          in: query
+          required: true
+          description: Bucket size of the flows per bucket
+          schema:
+            type: string
+            enum: [15m, hour, day, month]
       responses:
         "200":
           description: Energy flow data
@@ -1885,6 +1892,19 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/Flow"
+                  buckets:
+                    type: array
+                    description: Flows per bucket. Buckets without a flow are left out
+                    items:
+                      type: object
+                      properties:
+                        start:
+                          type: string
+                          format: date-time
+                        flows:
+                          type: array
+                          items:
+                            $ref: "#/components/schemas/Flow"
                   entities:
                     type: array
                     description: Flows into each consumer and loadpoint, priced per slot

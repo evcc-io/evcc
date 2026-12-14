@@ -2,6 +2,9 @@ template: ocpp-rheidon
 products:
   - brand: Rheidon
     description:
+      generic: PC200
+  - brand: Rheidon
+    description:
       generic: PC200 Pro
 capabilities: ["mA", "dim"]
 requirements:
