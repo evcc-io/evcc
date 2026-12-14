@@ -285,11 +285,12 @@ func (site *Site) solarDetails(solar api.Rates) solarDetails {
 	}
 
 	res.Scale = site.solarScale()
-	if nowcast := site.solarNowcast(); nowcast.ok {
+	nowcast := site.solarNowcast()
+	if nowcast.ok {
 		res.Nowcast = &nowcast.ratio
 	}
 	if site.GetSolarAdjusted() {
-		if hold := site.refreshSolarHold(site.solarNowcast(), time.Now()); hold != nil {
+		if hold := site.refreshSolarHold(nowcast, time.Now()); hold != nil {
 			res.Hold = &solarHoldDetails{Ratio: hold.Ratio, Since: hold.Time}
 		}
 	}

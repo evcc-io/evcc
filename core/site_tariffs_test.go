@@ -374,30 +374,25 @@ func TestSolarCurtailmentExportLimit(t *testing.T) {
 	}
 }
 
-func TestNowcastRatioAboveForecast(t *testing.T) {
-	// with a long-term scale above 1 the nowcast may reach it
-	got, ok := nowcastRatio(2.4, 1.5, 1.5)
-	require.True(t, ok)
-	assert.InDelta(t, 1.5, got, 1e-9)
-}
-
 func TestNowcastRatio(t *testing.T) {
 	tc := []struct {
-		name     string
-		pv, fcst float64
-		want     float64
-		wantOk   bool
+		name            string
+		pv, fcst, limit float64
+		want            float64
+		wantOk          bool
 	}{
-		{"night", 0, 0, 0, false},
-		{"too little forecast", 0.01, 0.2, 0, false},
-		{"snow", 0.02, 1.5, 0.02 / 1.5, true},
-		{"on forecast", 1.5, 1.5, 1, true},
-		{"above forecast capped", 2.5, 1.5, 1, true},
-		{"zero production", 0, 1, 0, true},
+		{"night", 0, 0, 1, 0, false},
+		{"too little forecast", 0.01, 0.2, 1, 0, false},
+		{"snow", 0.02, 1.5, 1, 0.02 / 1.5, true},
+		{"on forecast", 1.5, 1.5, 1, 1, true},
+		{"above forecast capped", 2.5, 1.5, 1, 1, true},
+		{"zero production", 0, 1, 1, 0, true},
+		// with a long-term scale above 1 the nowcast may reach it
+		{"capped at long-term scale", 2.4, 1.5, 1.5, 1.5, true},
 	}
 	for _, tc := range tc {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := nowcastRatio(tc.pv, tc.fcst, 1)
+			got, ok := nowcastRatio(tc.pv, tc.fcst, tc.limit)
 			assert.Equal(t, tc.wantOk, ok)
 			assert.InDelta(t, tc.want, got, 1e-9)
 		})
