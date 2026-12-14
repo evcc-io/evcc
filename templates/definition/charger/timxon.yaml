@@ -2,6 +2,10 @@ template: timxon
 products:
   - brand: TIMXON
 capabilities: ["meter", "dim"]
+requirements:
+  description:
+    en: Configure RFID or plug-and-charge authorization on the charger. The firmware must support pausing with a 0 A current limit without ending the transaction.
+    de: RFID oder automatischen Ladestart an der Ladestation konfigurieren. Die Firmware muss das Pausieren mit einem Stromlimit von 0 A ohne Beenden der Transaktion unterstützen.
 params:
   - name: modbus
     type: choice
@@ -10,7 +14,19 @@ params:
     type: choice
     choice: ["1", "2"]
     default: "1"
+  - name: registermap
+    type: choice
+    choice: ["tmx", "packed"]
+    default: tmx
+    advanced: true
+    description:
+      en: Register layout
+      de: Registerbelegung
+    help:
+      en: Use tmx for TMX_Modbus.xlsx. Select packed only if the device documentation specifies packed connector states.
+      de: tmx für TMX_Modbus.xlsx verwenden. packed nur wählen, wenn die Gerätedokumentation gepackte Anschlusszustände angibt.
 render: |
   type: timxon
   {{- include "modbus" . }}
   connector: {{ .connector }}
+  registermap: {{ .registermap }}

@@ -26,14 +26,12 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
-	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/modbus"
 )
 
 // Timxon charger implementation
 type Timxon struct {
-	implement.Caps
 	log       *util.Logger
 	conn      *modbus.Connection
 	base      uint16
@@ -43,18 +41,6 @@ type Timxon struct {
 	packed    bool
 }
 
-type timxonTransactionValues struct {
-	*Timxon
-}
-
-func (values timxonTransactionValues) ChargedEnergy() (float64, error) {
-	return values.chargedEnergy()
-}
-
-func (values timxonTransactionValues) ChargeDuration() (time.Duration, error) {
-	return values.chargeDuration()
-}
-
 const (
 	timxonRegVersion         = 0x0000 // string[16] RO
 	timxonRegSerial          = 0x0010 // string[16] RO
@@ -62,9 +48,9 @@ const (
 	timxonRegConnectorState  = 0x0022 // Uint16 RO, one register per connector
 	timxonRegCableState      = 0x0024 // Uint16 RO, one register per connector
 	timxonRegErrorCode       = 0x0026 // Uint16 RO, one register per connector
-	timxonRegCPState         = 0x0028 // Uint16 RO
-	timxonRegCPValue         = 0x002A // Uint16 RO, 0.1V
-	timxonRegPPState         = 0x002C // Uint16 RO
+	timxonRegCPState         = 0x0028 // Uint16 RO, connector 2 at +1
+	timxonRegCPValue         = 0x002A // Uint16 RO, 0.1V, connector 2 at +1
+	timxonRegPPState         = 0x002C // Uint16 RO, connector 2 at +1
 	timxonRegChargeMode      = 0x002E // Uint16 RW: 1=APP, 2=RFID, 3=Plug & Charge
 	timxonRegFallbackCurrent = 0x002F // Uint16 RW, 1A
 	timxonRegCommTimeout     = 0x0030 // Uint16 RW
@@ -124,6 +110,10 @@ func NewTimxonFromConfig(ctx context.Context, other map[string]any) (api.Charger
 		return nil, err
 	}
 
+	if cc.TransactionValues {
+		return nil, fmt.Errorf("transaction values are unsupported until their reset and pause behavior is verified")
+	}
+
 	if cc.RegisterMap != "tmx" && cc.RegisterMap != "packed" {
 		return nil, fmt.Errorf("invalid register map %q, must be tmx or packed", cc.RegisterMap)
 	}
@@ -134,11 +124,6 @@ func NewTimxonFromConfig(ctx context.Context, other map[string]any) (api.Charger
 	}
 	wb := charger.(*Timxon)
 	wb.packed = cc.RegisterMap == "packed"
-	if cc.TransactionValues {
-		values := timxonTransactionValues{wb}
-		implement.Has[api.ChargeRater](wb, values)
-		implement.Has[api.ChargeTimer](wb, values)
-	}
 
 	return wb, nil
 }
@@ -163,7 +148,6 @@ func NewTimxon(ctx context.Context, settings modbus.Settings, connector int) (ap
 	}
 
 	wb := &Timxon{
-		Caps:      implement.New(),
 		log:       log,
 		conn:      conn,
 		base:      base,
@@ -212,7 +196,8 @@ func (wb *Timxon) readCableState() (uint16, error) {
 func (wb *Timxon) readErrorCode() (uint16, error) {
 	reg := uint16(timxonRegErrorCode)
 	if wb.packed {
-		reg = timxonPackedRegErrorCode
+		value, err := wb.readConnectorValue(timxonPackedRegErrorCode)
+		return uint16(value), err
 	}
 
 	return wb.readUint16(wb.connectorReg(reg))
@@ -255,7 +240,7 @@ func (wb *Timxon) chargeModeRegister() uint16 {
 func (wb *Timxon) readUint16(reg uint16) (uint16, error) {
 	b, err := wb.conn.ReadHoldingRegisters(reg, 1)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("read holding register 0x%04x: %w", reg, err)
 	}
 
 	return binary.BigEndian.Uint16(b), nil
@@ -264,7 +249,7 @@ func (wb *Timxon) readUint16(reg uint16) (uint16, error) {
 func (wb *Timxon) readUint32(reg uint16) (uint32, error) {
 	b, err := wb.conn.ReadHoldingRegisters(reg, 2)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("read holding registers 0x%04x-0x%04x: %w", reg, reg+1, err)
 	}
 
 	return binary.BigEndian.Uint32(b), nil
@@ -275,14 +260,16 @@ func (wb *Timxon) writeUint16(reg uint16, value uint16) error {
 	binary.BigEndian.PutUint16(b, value)
 
 	_, err := wb.conn.WriteMultipleRegisters(reg, 1, b)
-
-	return err
+	if err != nil {
+		return fmt.Errorf("write holding register 0x%04x = %d: %w", reg, value, err)
+	}
+	return nil
 }
 
 func (wb *Timxon) readString(reg, length uint16) (string, error) {
 	b, err := wb.conn.ReadHoldingRegisters(reg, length)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("read string registers 0x%04x-0x%04x: %w", reg, reg+length-1, err)
 	}
 
 	value, _, _ := strings.Cut(bytesAsString(b), "\x00")
@@ -357,7 +344,17 @@ func (wb *Timxon) StatusReason() (api.Reason, error) {
 	}
 
 	if strings.TrimSpace(uid) == "" {
-		return api.ReasonWaitingForAuthorization, nil
+		mode, err = wb.readUint16(wb.chargeModeRegister())
+		if err != nil {
+			return api.ReasonUnknown, err
+		}
+		state, err = wb.readConnectorState()
+		if err != nil {
+			return api.ReasonUnknown, err
+		}
+		if mode == 2 && state == 1 {
+			return api.ReasonWaitingForAuthorization, nil
+		}
 	}
 
 	return api.ReasonUnknown, nil
@@ -420,8 +417,16 @@ func (wb *Timxon) MaxCurrent(current int64) error {
 	wb.currentMu.Lock()
 	defer wb.currentMu.Unlock()
 
-	if err := wb.writeUint16(wb.currentLimitRegister(), uint16(current)); err != nil {
+	reg := wb.currentLimitRegister()
+	actual, err := wb.readUint16(reg)
+	if err != nil {
 		return err
+	}
+	// A positive limit grants permission, so keep it pending while disabled.
+	if actual >= timxonMinCurrent {
+		if err := wb.writeUint16(reg, uint16(current)); err != nil {
+			return err
+		}
 	}
 
 	wb.current = uint16(current)
@@ -478,7 +483,7 @@ func (wb *Timxon) chargedEnergy() (float64, error) {
 func (wb *Timxon) readPhaseValues(reg uint16) (float64, float64, float64, error) {
 	b, err := wb.conn.ReadHoldingRegisters(reg, 3)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, fmt.Errorf("read phase values from registers 0x%04x-0x%04x: %w", reg, reg+2, err)
 	}
 
 	var res [3]float64
@@ -507,9 +512,10 @@ var _ api.PhasePowers = (*Timxon)(nil)
 
 // Powers implements the api.PhasePowers interface
 func (wb *Timxon) Powers() (float64, float64, float64, error) {
-	b, err := wb.conn.ReadHoldingRegisters(wb.base+timxonRegConPowers, 6)
+	reg := wb.base + timxonRegConPowers
+	b, err := wb.conn.ReadHoldingRegisters(reg, 6)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, fmt.Errorf("read phase powers from registers 0x%04x-0x%04x: %w", reg, reg+5, err)
 	}
 
 	var res [3]float64
