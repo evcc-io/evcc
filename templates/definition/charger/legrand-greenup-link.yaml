@@ -5,12 +5,11 @@ products:
       generic: Green'Up Premium (Green'Up Link)
 capabilities: ["meter"]
 requirements:
-  evcc: ["skiptest"]
   description:
     en: |
-      Requires the open-source [Green'Up Link](https://github.com/BolzaW/greenup-link) bridge connected to the Legrand Green'Up Premium ATmega2560 serial interface.
+      Requires the open-source [Green'Up Link](https://github.com/BolzaW/greenup-link) bridge running on the official Legrand IP Communication Kit (ref. `059056`) or a Raspberry Pi connected to the Green'Up Premium ATmega2560 serial interface.
     de: |
-      Erfordert die Open-Source-Bridge [Green'Up Link](https://github.com/BolzaW/greenup-link), die mit der seriellen Schnittstelle (ATmega2560) der Legrand Green'Up Premium verbunden ist.
+      Erfordert die Open-Source-Bridge [Green'Up Link](https://github.com/BolzaW/greenup-link) auf dem offiziellen Legrand IP-Kommunikationskit (Ref. `059056`) oder einem Raspberry Pi an der seriellen Schnittstelle (ATmega2560) der Green'Up Premium.
 protocols: [http]
 params:
   - name: host
@@ -23,6 +22,9 @@ params:
   - name: connector
   - name: cache
     default: 1s
+  - name: timeout
+    default: 10s
+    advanced: true
 render: |
   type: custom
   status:
@@ -30,7 +32,7 @@ render: |
     uri: http://{{ joinHostPort .host .port }}/api/connectors/{{ .connector }}
     jq: .status.iec
     cache: {{ .cache }}
-    timeout: 10s
+    timeout: {{ .timeout }}
     {{- if .token }}
     headers:
       - Authorization: Bearer {{ .token }}
@@ -39,7 +41,7 @@ render: |
     source: http
     uri: http://{{ joinHostPort .host .port }}/api/connectors/{{ .connector }}
     jq: .control.charge_authorized
-    timeout: 10s
+    timeout: {{ .timeout }}
     {{- if .token }}
     headers:
       - Authorization: Bearer {{ .token }}
@@ -54,7 +56,7 @@ render: |
       - Authorization: Bearer {{ .token }}
       {{- end }}
     body: '{"action": "{{ "{{if .enable}}enable{{else}}disable{{end}}" }}"}'
-    timeout: 10s
+    timeout: {{ .timeout }}
   maxcurrent:
     source: http
     uri: http://{{ joinHostPort .host .port }}/api/current/{{ "{{.maxcurrent}}" }}?side={{ .connector }}
@@ -63,13 +65,13 @@ render: |
     headers:
       - Authorization: Bearer {{ .token }}
     {{- end }}
-    timeout: 10s
+    timeout: {{ .timeout }}
   power:
     source: http
     uri: http://{{ joinHostPort .host .port }}/api/connectors/{{ .connector }}
     jq: .meter.power_w
     cache: {{ .cache }}
-    timeout: 10s
+    timeout: {{ .timeout }}
     {{- if .token }}
     headers:
       - Authorization: Bearer {{ .token }}
