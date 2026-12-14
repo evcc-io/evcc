@@ -102,11 +102,12 @@ var aggregateDurations = map[string]func(time.Time) time.Time{
 	"month": func(t time.Time) time.Time { return localDate(t.Year(), t.Month()+1, 1) },
 }
 
-// EnergyFilter narrows QueryEnergy to matching entities. Empty fields are ignored.
+// EnergyFilter narrows QueryEnergy to matching entities and slots. Empty fields are ignored.
 type EnergyFilter struct {
-	Group string
-	Name  string
-	Title string
+	Group     string
+	Name      string
+	Title     string
+	MinEnergy float64 // kWh, slots with at least this energy or return energy
 }
 
 // entityQuery returns a subquery selecting the ids of the matching entities,
@@ -145,6 +146,9 @@ func DeleteEnergy(from, to time.Time, filter ...EnergyFilter) (int64, error) {
 			if sub := entityQuery(filter[0]); sub != nil {
 				tx = tx.Where("meter IN (?)", sub)
 			}
+			if min := filter[0].MinEnergy; min > 0 {
+				tx = tx.Where("(energy >= ? OR return_energy >= ?)", min, min)
+			}
 		}
 
 		res := tx.Delete(new(meter))
@@ -169,11 +173,13 @@ func QueryEnergy(from, to time.Time, aggregate string, grouped bool, filter ...E
 	var ents []entity
 	tx := db.Instance.Select(`id, "group", COALESCE(NULLIF(title,''), name) AS title, is_temp`)
 	var ids []int
+	var minEnergy float64
 	if len(filter) > 0 {
 		if sub := entityQuery(filter[0]); sub != nil {
 			tx = tx.Where("id IN (?)", sub)
 			ids = []int{}
 		}
+		minEnergy = filter[0].MinEnergy
 	}
 	if err := tx.Find(&ents).Error; err != nil {
 		return nil, err
@@ -193,11 +199,11 @@ func QueryEnergy(from, to time.Time, aggregate string, grouped bool, filter ...E
 	}
 
 	var sums []energySum
-	switch aggregate {
-	case "15m":
-		sums, err = sumEnergy([][2]int64{{from.Unix(), to.Unix()}}, true, ids)
-	case "hour":
-		sums, err = sumEnergy(buckets(from, to, aggregate), false, ids)
+	switch {
+	case aggregate == "15m":
+		sums, err = sumEnergy([][2]int64{{from.Unix(), to.Unix()}}, true, ids, minEnergy)
+	case aggregate == "hour" || minEnergy > 0: // the rollup has no slots to filter
+		sums, err = sumEnergy(buckets(from, to, aggregate), false, ids, minEnergy)
 	default:
 		sums, err = dailyEnergy(from, to, ids)
 	}

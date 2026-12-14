@@ -32,6 +32,26 @@ func timeRange(r *http.Request) (time.Time, time.Time, error) {
 	return from, to, nil
 }
 
+// energyFilter parses the entity and slot filters shared by the energy history and its deletion
+func energyFilter(r *http.Request) (metrics.EnergyFilter, error) {
+	q := r.URL.Query()
+	filter := metrics.EnergyFilter{
+		Group: q.Get("group"),
+		Name:  q.Get("name"),
+		Title: q.Get("title"),
+	}
+
+	if s := q.Get("minEnergy"); s != "" {
+		v, err := parseFloat(s)
+		if err != nil || v <= 0 {
+			return filter, errors.New("invalid 'minEnergy' parameter")
+		}
+		filter.MinEnergy = v
+	}
+
+	return filter, nil
+}
+
 // deleteEnergyHandler removes energy metrics. Parameters match
 // /api/history/energy so the same request can be previewed before deleting.
 func deleteEnergyHandler(w http.ResponseWriter, r *http.Request) {
@@ -46,11 +66,10 @@ func deleteEnergyHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	q := r.URL.Query()
-	filter := metrics.EnergyFilter{
-		Group: q.Get("group"),
-		Name:  q.Get("name"),
-		Title: q.Get("title"),
+	filter, err := energyFilter(r)
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, err)
+		return
 	}
 
 	rows, err := metrics.DeleteEnergy(from, to, filter)

@@ -269,7 +269,7 @@ func rollupChunk(days [][2]int64) error {
 	dailyMu.Lock()
 	defer dailyMu.Unlock()
 
-	sums, err := sumEnergy(days, false, nil)
+	sums, err := sumEnergy(days, false, nil, 0)
 	if err != nil {
 		return err
 	}
@@ -377,8 +377,9 @@ const energySumColumns = `COUNT(*), COALESCE(SUM(m.energy), 0), COALESCE(SUM(m.r
 
 // sumEnergy sums the slots per entity and bucket, or per slot of the buckets.
 // The entities lead the join so only the slots of the buckets are read, the
-// tariff is looked up for the grid only. A nil ids selects all entities.
-func sumEnergy(buckets [][2]int64, perSlot bool, ids []int) ([]energySum, error) {
+// tariff is looked up for the grid only. A nil ids selects all entities, a
+// minEnergy only the slots with at least that energy or return energy.
+func sumEnergy(buckets [][2]int64, perSlot bool, ids []int, minEnergy float64) ([]energySum, error) {
 	if len(buckets) == 0 {
 		return nil, nil
 	}
@@ -395,10 +396,15 @@ func sumEnergy(buckets [][2]int64, perSlot bool, ids []int) ([]energySum, error)
 		CROSS JOIN meters m ON m.meter = e.id AND m.ts >= b.s AND m.ts < b.e
 		LEFT JOIN tariffs t ON t.ts = m.ts AND e."group" = 'grid'`
 
+	query += ` WHERE 1`
 	var args []any
 	if ids != nil {
-		query += ` WHERE e.id IN ?`
+		query += ` AND e.id IN ?`
 		args = append(args, ids)
+	}
+	if minEnergy > 0 {
+		query += ` AND (m.energy >= ? OR m.return_energy >= ?)`
+		args = append(args, minEnergy, minEnergy)
 	}
 
 	return scanEnergy(db.Instance.Raw(query+` GROUP BY e.id, `+start, args...))
@@ -465,7 +471,7 @@ func dailyEnergy(from, to time.Time, ids []int) ([]energySum, error) {
 		return s.Meter == 0 || !use[s.Start]
 	})
 
-	slots, err := sumEnergy(rest, false, ids)
+	slots, err := sumEnergy(rest, false, ids, 0)
 	return append(res, slots...), err
 }
 
