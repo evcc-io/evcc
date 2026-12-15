@@ -56,12 +56,17 @@ test("log filters share one row on landscape phones", async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await page.goto("/#/log");
   const search = page.getByTestId("log-search");
-  const areas = page.locator("#logAreasSelect");
-  await expect(search).toBeVisible();
-  await expect(areas).toBeInViewport();
-  const searchBox = await search.boundingBox();
-  const areasBox = await areas.boundingBox();
-  expect(areasBox?.y).toBe(searchBox?.y);
+  await expect(search).toBeInViewport();
+  const rowY = await search.evaluate((el) => el.getBoundingClientRect().top);
+  for (const control of [
+    page.getByRole("button", { name: "Auto update" }),
+    page.getByRole("link", { name: "Download complete log" }),
+    page.getByRole("combobox", { name: "Filter by log level" }),
+    page.getByRole("button", { name: "All areas" }),
+  ]) {
+    await expect(control).toBeInViewport();
+    expect((await control.boundingBox())?.y).toBe(rowY);
+  }
   await expect(page.getByTestId("log-content")).toBeInViewport();
 });
 
