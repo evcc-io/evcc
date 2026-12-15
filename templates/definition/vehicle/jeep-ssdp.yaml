@@ -1,0 +1,21 @@
+template: jeep-ssdp
+products:
+  - brand: Jeep
+    description:
+      generic: Jeep 2.0 App
+requirements:
+  description:
+    de: Für Fahrzeuge, die in der "Jeep 2.0" App verwaltet werden, zum Beispiel der Compass ab Modelljahr 2026. Ältere Fahrzeuge der Uconnect App verwenden die Vorlage "Fiat".
+    en: For vehicles managed in the "Jeep 2.0" app, for example the Compass from model year 2026. Older vehicles of the Uconnect app use the "Fiat" template.
+protocols: [http]
+cloud: true
+params:
+  - preset: vehicle-base
+  - name: vin
+    example: ZAC...
+  - preset: vehicle-features
+render: |
+  type: ssdp
+  brand: jeep
+  {{ include "base" . }}
+  {{ include "features" . }}
