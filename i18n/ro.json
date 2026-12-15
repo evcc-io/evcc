@@ -811,9 +811,6 @@
       "warningUrlPath": "De obicei, adresa URL nu necesită o cale. Ești sigur că este corectă?"
     },
     "ocpp": {
-      "forwardingConfigured": "Redirecționare configurată",
-      "forwardingError": "Eroare de redirecționare",
-      "forwardingOff": "Nicio redirecționare configurată",
       "noChargers": "Nu s-au detectat încărcătoare OCPP.",
       "stations": "ID-uri stații",
       "stationsHelp": "Încărcătoare OCPP configurate și detectate. Pe lângă controlul local, puteți redirecționa mesajele către un server extern (de ex. pentru facturare).",
@@ -834,14 +831,6 @@
       "labelInsecure": "Validarea certificatului",
       "password": "Parolă",
       "passwordHelp": "Pentru HTTP Basic Auth către serverul upstream.",
-      "readOnly": {
-        "check": "Blocați comenzile de la serverul upstream",
-        "help": {
-          "false": "Serverul upstream poate trimite comenzi către încărcător prin evcc.",
-          "true": "Serverul upstream primește toate mesajele încărcătorului, dar nu poate trimite comenzi. evcc păstrează controlul exclusiv."
-        },
-        "label": "Comenzi upstream"
-      },
       "status": "Stare",
       "upstreamStationId": "ID stație",
       "upstreamStationIdHelp": "Identificatorul încărcătorului trimis către serverul upstream.",

@@ -866,9 +866,6 @@
       "warningUrlPath": "D'URL brauch normalerweis keen Zougankspad. Sidd Dir sécher, datt dat richteg ass?"
     },
     "ocpp": {
-      "forwardingConfigured": "Weiderleedung konfiguréiert",
-      "forwardingError": "Weiderleedungsfeeler",
-      "forwardingOff": "Keng Weiderleedung konfiguréiert",
       "noChargers": "Keng OCPP-Wallbox erkannt.",
       "stations": "Statiouns-IDen",
       "stationsHelp": "Konfiguréiert an detektéiert OCPP-Wallboxen. Zousätzlech zur lokaler Kontroll kënnt Dir d'Weiderleedung vun Noriichten op en externen Server konfiguréieren (z. B. fir d'Ofrechnung).",
@@ -889,14 +886,6 @@
       "labelInsecure": "Zertifikaatsvalidatioun",
       "password": "Passwuert",
       "passwordHelp": "Fir d'HTTP-Basic-Authentifikatioun um Upstream-Server.",
-      "readOnly": {
-        "check": "Blockéiert Befeeler vum upstream-Server",
-        "help": {
-          "false": "Den Upstream kann iwwer evcc Befeeler un d'Wallbox schécken.",
-          "true": "Den Upstream kritt all Wallbox-Noriichten, kann awer keng Befeeler verschécken. evcc behält d'eenzeg Kontroll."
-        },
-        "label": "Upstream-Befeeler"
-      },
       "status": "Status",
       "upstreamStationId": "Statiouns-ID",
       "upstreamStationIdHelp": "Wallbox-Identifikatioun un den Upstream-Server geschéckt.",

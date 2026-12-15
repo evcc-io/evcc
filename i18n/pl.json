@@ -814,9 +814,6 @@
       "warningUrlPath": "Adres URL zazwyczaj nie wymaga ścieżki. Czy napewno jest to poprawne?"
     },
     "ocpp": {
-      "forwardingConfigured": "Przekazywanie skonfigurowane",
-      "forwardingError": "Błąd przekazywania",
-      "forwardingOff": "Brak skonfigurowanego przekazywania",
       "noChargers": "Nie wykryto żadnych ładowarek OCPP.",
       "stations": "Identyfikatory stacji",
       "stationsHelp": "Skonfigurowane i wykryte ładowarki OCPP. Oprócz lokalnego sterowania możesz przekazywać wiadomości do zewnętrznego serwera (np. w celu rozliczeń).",
@@ -837,14 +834,6 @@
       "labelInsecure": "Weryfikacja certyfikatu",
       "password": "Hasło",
       "passwordHelp": "Dla HTTP Basic Auth do serwera nadrzędnego.",
-      "readOnly": {
-        "check": "Blokuj polecenia z serwera nadrzędnego",
-        "help": {
-          "false": "Serwer nadrzędny może wysyłać polecenia do ładowarki przez evcc.",
-          "true": "Serwer nadrzędny otrzymuje wszystkie wiadomości ładowarki, ale nie może wysyłać poleceń. evcc zachowuje wyłączną kontrolę."
-        },
-        "label": "Polecenia serwera nadrzędnego"
-      },
       "status": "Stan",
       "upstreamStationId": "Identyfikator stacji",
       "upstreamStationIdHelp": "Identyfikator ładowarki wysyłany do serwera nadrzędnego.",

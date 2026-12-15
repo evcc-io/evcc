@@ -282,10 +282,13 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		precondition time.Duration
+		ac           api.AlwaysCharge
 		pinned       bool
 	}{
-		{"late charging", 7 * 24 * time.Hour, true},
-		{"cheapest", 0, false},
+		{"late charging", 7 * 24 * time.Hour, api.AlwaysChargeOff, true},
+		{"cheapest", 0, api.AlwaysChargeOff, false},
+		// always charge is not held back for late charging
+		{"always charge", 7 * 24 * time.Hour, api.AlwaysChargeOn, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -304,7 +307,7 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 			lp.EXPECT().EffectiveMinPower().Return(4140.0).AnyTimes()
 			lp.EXPECT().EffectiveMaxPower().Return(11040.0).AnyTimes()
 			lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
-			lp.EXPECT().GetAlwaysCharge().Return(api.AlwaysChargeOff).AnyTimes()
+			lp.EXPECT().GetAlwaysCharge().Return(tc.ac).AnyTimes()
 			lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
 			lp.EXPECT().GetSmartCostLimit().Return(nil).AnyTimes()
 			lp.EXPECT().GetSocPlanGoals().Return(nil).AnyTimes()

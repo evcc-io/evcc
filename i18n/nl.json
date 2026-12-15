@@ -869,9 +869,6 @@
       "warningUrlPath": "De URL bevat doorgaans geen path. Weet u zeker dat dit juist is?"
     },
     "ocpp": {
-      "forwardingConfigured": "Doorsturen geconfigureerd",
-      "forwardingError": "Fout bij doorsturen",
-      "forwardingOff": "Doorsturen niet geconfigureerd",
       "noChargers": "Geen OCPP-laders gedetecteerd.",
       "stations": "Laadstation IDs",
       "stationsHelp": "Geconfigureerde en gedeteceerde OCPP laders. Naast lokale controle, kunnen berichten ook worden doorgestuurd naar een externe server (bijv. voor facturatie).",
@@ -892,14 +889,6 @@
       "labelInsecure": "Certificaat validatie",
       "password": "Wachtwoord",
       "passwordHelp": "Voor HTTP Basic Auth in de upstream server.",
-      "readOnly": {
-        "check": "Blokkeer commando's van de upstream server",
-        "help": {
-          "false": "Upstream kan commando's versturen naar de lader via evcc.",
-          "true": "Upstream ontvangt alle berichten van de lader, maar kan geen commando's versturen. Alleen evcc heeft de controle."
-        },
-        "label": "Upstream commando's"
-      },
       "status": "Status",
       "upstreamStationId": "Laadstation ID",
       "upstreamStationIdHelp": "id van de lader, verzonden naar de upstream server.",
