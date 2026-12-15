@@ -26,14 +26,22 @@ const (
 	commandInterval = 5 * time.Second
 )
 
-// ErrSMSCode indicates that the soft token waits for the code received by SMS
-var ErrSMSCode = errors.New("enter the code received by SMS as SMS code and save")
+var (
+	// ErrSMSCode indicates that the soft token waits for the code received by SMS
+	ErrSMSCode = errors.New("enter the code received by SMS as SMS code and save")
+
+	// ErrCodeRefused indicates that the activation code was refused before
+	ErrCodeRefused = errors.New("the SMS code was refused, clear the SMS code field and save to request a new SMS")
+)
 
 // remoteState is what is persisted of the remote command authorization
 type remoteState struct {
 	Soft  SoftTokenState `json:"soft"`
 	Token Token          `json:"token"`
 	SMSAt time.Time      `json:"smsAt"`
+
+	// BadCode is the last activation code that was refused
+	BadCode string `json:"badCode,omitempty"`
 }
 
 // Remote sends remote commands to the vehicle. They are authorized with a second token (RCZ), which is
@@ -97,9 +105,15 @@ func (r *Remote) enroll(smsCode string) error {
 		}
 
 		r.state.SMSAt = time.Now()
+		r.state.BadCode = ""
 		r.save()
 
 		return ErrSMSCode
+	}
+
+	// do not try a refused code again with every attempt to create the vehicle
+	if smsCode == r.state.BadCode {
+		return ErrCodeRefused
 	}
 
 	state := r.state.Soft
@@ -112,8 +126,16 @@ func (r *Remote) enroll(smsCode string) error {
 
 	soft := NewSoftToken(r.log, state)
 	if err := soft.Activate(strings.TrimSpace(smsCode), r.pin); err != nil {
+		if errors.Is(err, ErrRemoteAuth) {
+			// a new code can be requested right away
+			r.state.BadCode, r.state.SMSAt = smsCode, time.Time{}
+			r.save()
+		}
+
 		return fmt.Errorf("activating soft token: %w", err)
 	}
+
+	r.state.BadCode = ""
 
 	r.state.Soft = soft.State
 	r.state.Token = Token{}
