@@ -1,9 +1,11 @@
 <template>
-	<div class="root safe-area-inset">
-		<div class="container d-flex h-100 flex-column px-0 pb-0 pb-md-3">
-			<TopHeader :title="$t('log.title')" class="mx-4" />
-			<div class="logs d-flex flex-column overflow-hidden flex-grow-1 px-4 mx-2 mx-sm-4">
-				<div class="filters row gy-4 gy-lg-0 py-4">
+	<div class="root container px-4 safe-area-inset">
+		<div class="d-flex h-100 flex-column">
+			<TopHeader :title="$t('log.title')" />
+			<div
+				class="round-box box-pull-out d-flex flex-column overflow-hidden flex-grow-1 py-0 px-3 px-sm-4"
+			>
+				<div class="filters row gy-4 gy-lg-0 py-3 py-sm-4">
 					<div class="col-6 col-lg-3 d-flex gap-2">
 						<div class="btn-group w-100 w-lg-auto d-flex">
 							<button
@@ -344,10 +346,6 @@ export default defineComponent({
 <style scoped>
 @import "../../css/breakpoints.css";
 
-.logs {
-	border-radius: 2rem;
-	background: var(--evcc-box);
-}
 .root {
 	height: 100vh;
 	height: 100dvh;
@@ -359,10 +357,12 @@ export default defineComponent({
 	transform: scale(1.2);
 }
 @media (--phone-landscape) {
+	.root {
+		--bottom-space: calc(var(--tab-bar-height) + 1rem);
+	}
 	.filters {
 		--bs-gutter-x: 0.5rem;
 		--bs-gutter-y: 0;
-		padding-block: 0.5rem !important;
 	}
 	.filters > * {
 		min-width: 0;
