@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/vehicle/mercedes/pb"
@@ -22,7 +23,7 @@ const (
 	// the full update exceeds the default limit and grows with the number of vehicles
 	pushReadLimit = 8 << 20
 
-	// six full hours without handshake reset the limit, rejected handshakes count as well
+	// six full UTC hours without handshake reset the limit, rejected handshakes count as well
 	pushPauseHours = 6
 )
 
@@ -30,7 +31,7 @@ const (
 // connected in too many different hours
 var errPushLimit = errors.New("push: rate limited")
 
-// pushPauseUntil returns the end of the pause that starts at the next full hour
+// pushPauseUntil returns the end of the pause that starts at the next full UTC hour
 func pushPauseUntil(t time.Time) time.Time {
 	return t.Truncate(time.Hour).Add((pushPauseHours + 1) * time.Hour)
 }
@@ -46,9 +47,13 @@ func (v *Identity) pausedUpdates() (map[string]*pb.VehicleStatusUpdate, error) {
 	switch {
 	case errors.Is(err, errPushLimit):
 		v.pushPaused = pushPauseUntil(v.clock.Now())
+		settings.SetTime(v.pushPauseKey(), v.pushPaused)
 		v.log.INFO.Printf("push rate limited, using widget api until %s", v.pushPaused.Local().Format(time.DateTime))
 	case err == nil && !v.pushPaused.IsZero():
 		v.pushPaused = time.Time{}
+		if err := settings.Delete(v.pushPauseKey()); err != nil {
+			v.log.ERROR.Printf("push pause: %v", err)
+		}
 		v.log.INFO.Println("push available again")
 	}
 

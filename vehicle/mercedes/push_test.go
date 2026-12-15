@@ -14,6 +14,7 @@ import (
 	"github.com/benbjohnson/clock"
 	"github.com/coder/websocket"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/vehicle/mercedes/pb"
@@ -362,6 +363,11 @@ func TestPushPause(t *testing.T) {
 	assert.Equal(t, 2, dials)
 	assert.Equal(t, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), v.pushPaused)
 
+	// pause survives a restart
+	stored, serr := settings.Time(v.pushPauseKey())
+	require.NoError(t, serr)
+	assert.True(t, stored.Equal(v.pushPaused))
+
 	// accepted after the next pause
 	err = nil
 	clk.Set(time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC))
@@ -370,11 +376,13 @@ func TestPushPause(t *testing.T) {
 	assert.Equal(t, int64(2188), updates["vin"].GetOdo().GetValue())
 	assert.Equal(t, 3, dials)
 	assert.Zero(t, v.pushPaused)
+	_, serr = settings.Time(v.pushPauseKey())
+	assert.ErrorIs(t, serr, settings.ErrNotFound)
 
 	// other errors do not pause
 	err = errors.New("unreachable")
 	_, res = v.pausedUpdates()
-	assert.NotErrorIs(t, res, errPushLimit)
+	assert.Equal(t, err, res)
 	_, _ = v.pausedUpdates()
 	assert.Equal(t, 5, dials)
 }
@@ -383,11 +391,14 @@ func TestPushPauseFallback(t *testing.T) {
 	body, err := hex.DecodeString(widgetResponse)
 	require.NoError(t, err)
 
+	clk := clock.NewMock()
+	clk.Set(time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC))
+
 	var requests int
 	v := &API{Helper: request.NewHelper(util.NewLogger("test")), log: util.NewLogger("test"), identity: &Identity{
 		log:        util.NewLogger("test"),
-		clock:      clock.NewMock(),
-		pushPaused: time.Unix(0, 0).Add(time.Hour),
+		clock:      clk,
+		pushPaused: pushPauseUntil(clk.Now()),
 	}}
 	v.identity.pushG = func() (map[string]*pb.VehicleStatusUpdate, error) {
 		t.Fatal("handshake during pause")
