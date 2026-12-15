@@ -296,8 +296,13 @@ func TestParseResponse(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "NOK:CODE", r.first("err"))
 
+	// a declared character set is not an obstacle
+	r, err = parseResponse([]byte(`<?xml version="1.0" encoding="ISO-8859-1"?><ActionSetup><err>OK</err></ActionSetup>`), "ActionSetup")
+	require.NoError(t, err)
+	assert.Equal(t, "OK", r.first("err"))
+
 	_, err = parseResponse([]byte(`not xml`), "ActionSetup")
-	assert.Error(t, err)
+	assert.ErrorContains(t, err, "not xml")
 }
 
 func TestSoftTokenSerial(t *testing.T) {

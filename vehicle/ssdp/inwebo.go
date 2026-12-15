@@ -362,8 +362,13 @@ func (r response) int(key string) int {
 
 func parseResponse(body []byte, action string) (response, error) {
 	var root xmlNode
-	if err := xml.Unmarshal(body, &root); err != nil {
-		return nil, fmt.Errorf("inWebo %s: invalid XML response", action)
+
+	dec := xml.NewDecoder(bytes.NewReader(body))
+	// the values are ascii, whatever character set the response declares
+	dec.CharsetReader = func(_ string, input io.Reader) (io.Reader, error) { return input, nil }
+
+	if err := dec.Decode(&root); err != nil {
+		return nil, fmt.Errorf("inWebo %s: invalid XML response: %w (%q)", action, err, truncate(strings.TrimSpace(string(body)), 120))
 	}
 
 	if root.XMLName.Local != action {
