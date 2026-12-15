@@ -4,9 +4,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/enbility/eebus-go/usecases/eg/lpc"
-	"github.com/enbility/eebus-go/usecases/eg/lpp"
-	shipapi "github.com/enbility/ship-go/api"
+	"github.com/evcc-io/eebus-go/usecases/eg/lpc"
+	"github.com/evcc-io/eebus-go/usecases/eg/lpp"
+	shipapi "github.com/evcc-io/ship-go/api"
 	"github.com/stretchr/testify/assert"
 )
 

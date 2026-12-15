@@ -5,8 +5,8 @@ import (
 	"errors"
 	"sync"
 
-	shipapi "github.com/enbility/ship-go/api"
 	"github.com/evcc-io/evcc/db/settings"
+	shipapi "github.com/evcc-io/ship-go/api"
 )
 
 const (

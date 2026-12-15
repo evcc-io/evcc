@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	ucapi "github.com/enbility/eebus-go/usecases/api"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/hems/config"

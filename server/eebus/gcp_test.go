@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/enbility/eebus-go/usecases/mocks"
-	"github.com/enbility/spine-go/model"
+	"github.com/evcc-io/eebus-go/usecases/mocks"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/spine-go/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
