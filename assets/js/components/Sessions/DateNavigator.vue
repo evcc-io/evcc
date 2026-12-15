@@ -19,6 +19,7 @@
 					:min="dayIsoMin"
 					:max="dayIsoMax()"
 					data-testid="navigate-day"
+						@click="openPicker($event.target as HTMLInputElement)"
 					@change="
 						onDateInputChange(
 							($event.target as HTMLInputElement).value,
@@ -285,7 +286,15 @@ export default defineComponent({
 			const clamped = Math.min(Number(day), daysInMonth(this.year, this.month));
 			this.$emit("update-date", { year: this.year, month: this.month, day: clamped });
 		},
-		onDateInputChange(value: string, target?: HTMLInputElement) {
+		openPicker(input: HTMLInputElement) {
+				// desktop browsers only open the picker via the hidden icon, not a click on the input
+				try {
+					input.showPicker();
+				} catch {
+					// disabled or cross-origin iframe (e.g. Home Assistant panel)
+				}
+			},
+			onDateInputChange(value: string, target?: HTMLInputElement) {
 			if (target) target.blur();
 			if (!value) return;
 			const [y, m, d] = value.split("-").map((s) => parseInt(s, 10));
