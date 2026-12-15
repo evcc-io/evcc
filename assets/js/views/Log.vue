@@ -36,7 +36,7 @@
 							>
 								<shopicon-regular-download
 									size="s"
-									class="icon"
+									class="icon d-flex"
 								></shopicon-regular-download>
 							</a>
 						</div>
@@ -363,6 +363,7 @@ export default defineComponent({
 	.filters {
 		--bs-gutter-x: 0.5rem;
 		--bs-gutter-y: 0;
+		padding-block: 1rem !important;
 	}
 	.filters > * {
 		min-width: 0;
