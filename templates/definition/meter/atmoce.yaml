@@ -321,6 +321,15 @@ render: |
                   type: writemultiple
                   decode: uint16
             - source: const
+              value: 0
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60312 # Energy Storage Forced Charging/Discharging Target SOC (%)
+                  type: writemultiple
+                  decode: uint16
+            - source: const
               value: 4 # Self-consumption
               set:
                 source: modbus
