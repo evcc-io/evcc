@@ -73,20 +73,30 @@ const Template: StoryFn<{ devices: Device[] }> = (args) => ({
     const entries = args.devices.map((d, index) => ({ ...d, index }));
     return { evopt: evopt(args.devices), entries, timestamp };
   },
-  template: `<div class="container px-0"><Card title="SoC Projections" subtitle="%" edge-to-edge class="box-pull-out">
-    <div v-for="(entry, idx) in entries" :key="entry.index" :class="{ 'mb-3': idx < entries.length - 1 }">
-      <SocChart :evopt="evopt" :entry="entry" :timestamp="timestamp" :show-x-axis="idx === entries.length - 1" />
-    </div>
+  template: `<div class="container px-0"><Card edge-to-edge class="box-pull-out">
+    <SocChart :evopt="evopt" :entries="entries" :timestamp="timestamp" />
   </Card></div>`,
 });
 
 export const VehicleAndBattery = Template.bind({});
 VehicleAndBattery.args = { devices: [vehicle, battery] };
 
-export const MultipleDevices = Template.bind({});
-MultipleDevices.args = { devices: [vehicle, secondVehicle, battery, secondBattery] };
-
 const at = (h: number, m = 0) => new Date(2025, 5, 12, h, m).toISOString();
+
+// a single line is filled
+export const SingleBattery = Template.bind({});
+SingleBattery.args = { devices: [battery] };
+
+// each vehicle with the goal its charging runs up to
+export const MultipleDevices = Template.bind({});
+MultipleDevices.args = {
+  devices: [
+    { ...vehicle, planGoals: [{ time: at(15), soc: 77 }] },
+    { ...secondVehicle, planGoals: [{ time: at(24), soc: 90 }] },
+    battery,
+    secondBattery,
+  ],
+};
 
 // the optimizer only plans up to the 80% limit, the 90% plan lifts it once the 80% plan has passed
 export const PlanGoalAboveLimit = Template.bind({});

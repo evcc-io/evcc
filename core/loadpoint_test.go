@@ -1212,6 +1212,30 @@ func TestBatterySupport(t *testing.T) {
 	assert.False(t, lp.batterySupported(2*minPower, minPower, true, false), "import remains after scale down")
 }
 
+// TestBatterySupportContinuousNotEnabled verifies that bufferSoc does not sustain a
+// continuous device running on its own without evcc's enable
+func TestBatterySupportContinuousNotEnabled(t *testing.T) {
+	lp := &Loadpoint{
+		log:            util.NewLogger("foo"),
+		clock:          clock.NewMock(),
+		charger:        &featureCharger{features: []api.Feature{api.Continuous}},
+		site:           &mockSite{},
+		minCurrent:     minA,
+		maxCurrent:     maxA,
+		phases:         3,
+		measuredPhases: 3,
+		solarShare:     1,
+		status:         api.StatusC,
+	}
+
+	minPower := grid.CurrentToPower(minA, 3)
+
+	assert.False(t, lp.batterySupported(minPower, minPower, true, false), "device running on its own")
+
+	lp.enabled = true
+	assert.True(t, lp.batterySupported(minPower, minPower, true, false), "session evcc enabled")
+}
+
 func TestBatteryStartEnableDelay(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	clck := clock.NewMock()
