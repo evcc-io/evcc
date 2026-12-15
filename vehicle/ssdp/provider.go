@@ -2,6 +2,7 @@ package ssdp
 
 import (
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -11,15 +12,80 @@ import (
 // Provider is an api.Vehicle implementation for cars of the Stellantis "2.0" apps
 type Provider struct {
 	statusG func() (Telemetry, error)
+	reset   func()
+
+	log      *util.Logger
+	wake     func() error
+	expiry   time.Duration
+	interval time.Duration
+
+	mu       sync.Mutex
+	lastWake time.Time
+	waking   bool
 }
 
-// NewProvider creates a vehicle api provider
-func NewProvider(api *API, vin string, cache time.Duration) *Provider {
-	return &Provider{
-		statusG: util.Cached(func() (Telemetry, error) {
-			return api.Telemetry(vin)
-		}, cache),
+// NewProvider creates a vehicle api provider. With wake, the vehicle is woken up while it is plugged in
+// and its telemetry is older than expiry, at most once per cache interval.
+func NewProvider(log *util.Logger, api *API, vin string, cache, expiry time.Duration, wake func() error) *Provider {
+	impl := &Provider{
+		log:      log,
+		wake:     wake,
+		expiry:   expiry,
+		interval: cache,
 	}
+
+	c := util.ResettableCached(func() (Telemetry, error) {
+		res, err := api.Telemetry(vin)
+		if err == nil {
+			impl.refresh(res)
+		}
+		return res, err
+	}, cache)
+
+	impl.statusG, impl.reset = c.Get, c.Reset
+
+	return impl
+}
+
+// refresh wakes the vehicle up if its telemetry is stale while it is plugged in
+func (v *Provider) refresh(res Telemetry) {
+	if v.wake == nil {
+		return
+	}
+
+	e, ok := res.Electric()
+	if !ok {
+		return
+	}
+
+	charging := e.Extension.Electric.Charging
+	if !charging.Plugged || strings.EqualFold(charging.Status, "Finished") || time.Since(res.UpdatedAt) < v.expiry {
+		return
+	}
+
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if v.waking || time.Since(v.lastWake) < v.interval {
+		return
+	}
+	v.waking, v.lastWake = true, time.Now()
+
+	// the next poll gets the fresh telemetry
+	go func() {
+		err := v.wake()
+
+		v.mu.Lock()
+		v.waking = false
+		v.mu.Unlock()
+
+		if err != nil {
+			v.log.ERROR.Printf("wake up: %v", err)
+			return
+		}
+
+		v.reset()
+	}()
 }
 
 // electric returns the traction battery of the vehicle

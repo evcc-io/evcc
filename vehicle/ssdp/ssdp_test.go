@@ -1,12 +1,19 @@
 package ssdp
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
+	"math/big"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -134,4 +141,217 @@ func TestBrands(t *testing.T) {
 
 	_, err = LookupBrand("tesla")
 	assert.Error(t, err)
+}
+
+func TestUrlEncodeValue(t *testing.T) {
+	assert.Equal(t, "aZ09", urlEncodeValue("aZ09"))
+	assert.Equal(t, "a+b%2fc%3a%5f", urlEncodeValue("a b/c:_"))
+}
+
+func TestFormatOTP(t *testing.T) {
+	for _, tc := range []struct {
+		v      uint64
+		format string
+		want   string
+	}{
+		{0, "8LC", "aaaaaaaa"},
+		{1, "8LC", "baaaaaaa"},
+		{36, "8LC", "abaaaaaa"},
+		{35, "8LC", "9aaaaaaa"},
+		{12345, "8C", "00012345"},
+		{0x7FFFFF + 1 + 7, "8C", "00000007"},
+	} {
+		got, err := formatOTP(tc.v, tc.format)
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, got, "%d %s", tc.v, tc.format)
+	}
+
+	_, err := formatOTP(1, "6C")
+	assert.Error(t, err)
+}
+
+func TestSha256Int38(t *testing.T) {
+	for _, s := range []string{"", "abc", "k1:42:secret"} {
+		d := sha256.Sum256([]byte(s))
+		v := binary.BigEndian.Uint64(d[:8])
+		want := (((v >> 32) & 0xFFFFFFF) << 10) | (v & 0x3FF)
+
+		assert.Equal(t, want, sha256Int38(s), s)
+		assert.Less(t, sha256Int38(s), uint64(1)<<38)
+	}
+}
+
+func TestAES(t *testing.T) {
+	key := "000102030405060708090a0b0c0d0e0f"
+	data := "00112233445566778899aabbccddeeff"
+
+	enc, err := aesEncryptHex(data, key)
+	require.NoError(t, err)
+	assert.NotEqual(t, data, enc)
+
+	dec, err := aesDecryptHex128(enc, key)
+	require.NoError(t, err)
+	assert.Equal(t, data, dec)
+
+	two, err := aesEncryptHex(data+data, key)
+	require.NoError(t, err)
+	dec, err = aesDecryptHex128(two, key)
+	require.NoError(t, err)
+	assert.Equal(t, data, dec, "only the first block")
+
+	_, err = aesEncryptHex("00", key)
+	assert.Error(t, err)
+}
+
+// rsaKey creates a key with the protocol's exponent 17
+func rsaKey(t *testing.T) (n, d *big.Int, size int) {
+	t.Helper()
+
+	for {
+		p, err := rand.Prime(rand.Reader, 1024)
+		require.NoError(t, err)
+		q, err := rand.Prime(rand.Reader, 1024)
+		require.NoError(t, err)
+
+		phi := new(big.Int).Mul(new(big.Int).Sub(p, big.NewInt(1)), new(big.Int).Sub(q, big.NewInt(1)))
+		d = new(big.Int).ModInverse(big.NewInt(rsaExponent), phi)
+		if d == nil {
+			continue
+		}
+
+		n = new(big.Int).Mul(p, q)
+		return n, d, (n.BitLen() + 7) / 8
+	}
+}
+
+func TestOAEPDecodePublic(t *testing.T) {
+	n, d, k := rsaKey(t)
+	modulus := n.Text(16)
+
+	// the server pads and "encrypts" with its private key
+	encode := func(data []byte) string {
+		chunk := k - 2*hashLen - 2
+
+		var out []byte
+		for i := 0; i < len(data); i += chunk {
+			seed := make([]byte, hashLen)
+			_, err := rand.Read(seed)
+			require.NoError(t, err)
+
+			em := new(big.Int).SetBytes(oaepPad(data[i:min(i+chunk, len(data))], seed, k))
+			out = append(out, em.Exp(em, d, n).FillBytes(make([]byte, k))...)
+		}
+
+		return hex.EncodeToString(out)
+	}
+
+	for _, size := range []int{1, 16, 300} {
+		data := make([]byte, size)
+		_, err := rand.Read(data)
+		require.NoError(t, err)
+
+		got, err := oaepDecodePublic(encode(data), modulus)
+		require.NoError(t, err)
+		assert.Equal(t, hex.EncodeToString(data), got, "%d bytes", size)
+	}
+
+	_, err := oaepDecodePublic("00", modulus)
+	assert.Error(t, err)
+
+	// a block that does not decode is refused
+	_, err = oaepDecodePublic(hex.EncodeToString(make([]byte, k)), modulus)
+	assert.Error(t, err)
+}
+
+func TestOAEPEncryptRoundTrip(t *testing.T) {
+	// what the client encrypts with the public key can only be read with the private key
+	n, d, k := rsaKey(t)
+
+	enc, err := oaepEncrypt([]byte("2580"), n.Text(16))
+	require.NoError(t, err)
+
+	raw, err := hex.DecodeString(enc)
+	require.NoError(t, err)
+	require.Len(t, raw, k)
+
+	c := new(big.Int).SetBytes(raw)
+	em := c.Exp(c, d, n).FillBytes(make([]byte, k))
+
+	maskedSeed, maskedDB := em[1:1+hashLen], em[1+hashLen:]
+	seed := xorBytes(maskedSeed, mgf1(maskedDB, hashLen))
+	db := xorBytes(maskedDB, mgf1(seed, k-hashLen-1))
+
+	assert.Equal(t, lhash[:], db[:hashLen])
+	assert.Equal(t, []byte("2580"), db[len(db)-4:])
+}
+
+func TestParseResponse(t *testing.T) {
+	r, err := parseResponse([]byte(`<ActionSetup><err>OK</err><challenge>abc</challenge><s_id>1</s_id><s_id>2</s_id></ActionSetup>`), "ActionSetup")
+	require.NoError(t, err)
+	assert.Equal(t, "OK", r.first("err"))
+	assert.Equal(t, []string{"1", "2"}, r["s_id"])
+
+	// wrapped in another element
+	r, err = parseResponse([]byte(`<root><ActionFinalize><err>NOK:CODE</err></ActionFinalize></root>`), "ActionFinalize")
+	require.NoError(t, err)
+	assert.Equal(t, "NOK:CODE", r.first("err"))
+
+	_, err = parseResponse([]byte(`not xml`), "ActionSetup")
+	assert.Error(t, err)
+}
+
+func TestSoftTokenSerial(t *testing.T) {
+	st := SoftTokenState{DeviceID: "dev", HostID: "_", Alea: "alea"}
+	assert.Equal(t, "dev/_/alea", st.serial())
+	assert.Equal(t, sha256Hex("2580;dev/_/alea")[:32], st.kma("2580"))
+	assert.False(t, st.Activated())
+
+	st.ID, st.K1, st.Secrets = "id", "k1", map[string]string{"svc": "secret"}
+	assert.True(t, st.Activated())
+}
+
+func TestProviderWakeUp(t *testing.T) {
+	stale := `{"updatedAt": "2020-01-01T00:00:00Z", "vehicle": {"energies": [{"type": "Electric", "extension": {"electric": {"charging": {"plugged": true, "status": "InProgress"}}}}]}}`
+
+	for _, tc := range []struct {
+		name string
+		body string
+		wake bool
+	}{
+		{"plugged and stale", stale, true},
+		{"finished", strings.Replace(stale, "InProgress", "Finished", 1), false},
+		{"not plugged", strings.Replace(stale, `"plugged": true`, `"plugged": false`, 1), false},
+		{"fresh", strings.Replace(stale, "2020-01-01T00:00:00Z", time.Now().UTC().Format(time.RFC3339), 1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var res Telemetry
+			require.NoError(t, json.Unmarshal([]byte(tc.body), &res))
+
+			woken := make(chan struct{}, 2)
+			v := &Provider{
+				log:      util.NewLogger("test"),
+				reset:    func() {},
+				expiry:   5 * time.Minute,
+				interval: time.Hour,
+				wake: func() error {
+					woken <- struct{}{}
+					return nil
+				},
+			}
+
+			v.refresh(res)
+			v.refresh(res)
+
+			if tc.wake {
+				select {
+				case <-woken:
+				case <-time.After(time.Second):
+					t.Fatal("not woken up")
+				}
+			}
+
+			time.Sleep(50 * time.Millisecond)
+			assert.Empty(t, woken, "once per interval")
+		})
+	}
 }

@@ -16,6 +16,7 @@ const (
 	gigyaAPIKey = "4_RW75yLP747IEThatXNdPhg"
 	clpDomain   = "identity.stellantis.com"
 
+	cvsClientID   = "ab36a484da426b123aaa0dafb1a25a6a"
 	oauthClientID = "0fb84b09-0201-445c-a2f3-25b03cf02aa5"
 	oauthSecret   = "92e511c89b4aa1e33ff22f9c5f1e676c"
 	oauthScope    = "openid profile email implied_consent"

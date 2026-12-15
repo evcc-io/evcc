@@ -158,3 +158,13 @@ func (i *Identity) store(token Token) {
 		i.log.ERROR.Printf("saving token: %v", err)
 	}
 }
+
+// userID returns the account id, which is sent with the api requests
+func (i *Identity) userID() (string, error) {
+	token, err := i.Token()
+	if err != nil {
+		return "", err
+	}
+
+	return token.UserID()
+}

@@ -1,6 +1,7 @@
 package vehicle
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -29,10 +30,14 @@ func NewSSDPFromConfig(other map[string]any) (api.Vehicle, error) {
 		User     string
 		Password string
 		VIN      string
+		PIN      string
+		SMSCode  string
+		Expiry   time.Duration
 		Cache    time.Duration
 	}{
-		Brand: "jeep",
-		Cache: interval,
+		Brand:  "jeep",
+		Expiry: expiry,
+		Cache:  interval,
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
@@ -48,7 +53,7 @@ func NewSSDPFromConfig(other map[string]any) (api.Vehicle, error) {
 		return nil, err
 	}
 
-	log := util.NewLogger("ssdp-" + strings.ToLower(cc.Brand)).Redact(cc.User, cc.Password, cc.VIN)
+	log := util.NewLogger("ssdp-" + strings.ToLower(cc.Brand)).Redact(cc.User, cc.Password, cc.VIN, cc.PIN, cc.SMSCode)
 
 	identity, err := ssdp.NewIdentity(log, brand, cc.User, cc.Password)
 	if err != nil {
@@ -62,8 +67,20 @@ func NewSSDPFromConfig(other map[string]any) (api.Vehicle, error) {
 		return nil, err
 	}
 
+	var wake func() error
+
+	// the pin authorizes remote commands, which are used to wake the vehicle up for fresh data
+	if cc.PIN != "" {
+		remote, err := ssdp.NewRemote(log, identity, client, cc.PIN, cc.SMSCode)
+		if err != nil {
+			return nil, fmt.Errorf("remote commands: %w", err)
+		}
+
+		wake = func() error { return remote.WakeUp(vin) }
+	}
+
 	return &SSDP{
 		embed:    &cc.embed,
-		Provider: ssdp.NewProvider(client, vin, cc.Cache),
+		Provider: ssdp.NewProvider(log, client, vin, cc.Cache, cc.Expiry, wake),
 	}, nil
 }
