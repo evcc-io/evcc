@@ -56,7 +56,7 @@ params:
       de: Phasenumschaltung über Easee Cloud
       en: Phase switching via Easee Cloud
     help:
-      de: Benötigt eine explizite Station-ID (Seriennummer) und Easee-Zugangsdaten. Bei einem einzelnen Ladepunkt im TN-Stromkreis darf kein anderer Dienst die dynamischen Stromkreisgrenzen steuern.
+      de: Experimentell. Benötigt eine explizite Station-ID (Seriennummer) und Easee-Zugangsdaten. Bei einem einzelnen Ladepunkt im TN-Stromkreis darf kein anderer Dienst die dynamischen Stromkreisgrenzen steuern.
       en: Experimental. Requires an explicit station ID (serial number) and Easee credentials. On a single-charger TN circuit, no other service may control the dynamic circuit limits.
   - name: user
     advanced: true

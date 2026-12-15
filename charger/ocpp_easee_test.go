@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -91,26 +92,37 @@ func TestEaseeOCPPCloudWriteFailure(t *testing.T) {
 }
 
 func TestEaseeOCPPConfirmsPhaseModeBeforePause(t *testing.T) {
-	e := newEasee()
-	e.charger = "EH123456"
-	e.ProductUpdate(createPayload(easee.PHASE_MODE, time.Now(), easee.Integer, "1"))
-	hybrid := &easeeOCPP{OCPP: &OCPP{log: e.log}, ctx: t.Context(), cloud: e}
-	httpmock.ActivateNonDefault(e.Client)
-	defer httpmock.DeactivateAndReset()
-	httpmock.RegisterResponder(http.MethodPost, easee.API+"/chargers/EH123456/settings", func(req *http.Request) (*http.Response, error) {
-		var data easee.ChargerSettings
-		require.NoError(t, json.NewDecoder(req.Body).Decode(&data))
-		require.NotNil(t, data.PhaseMode)
-		assert.Equal(t, 3, *data.PhaseMode)
+	synctest.Test(t, func(t *testing.T) {
+		e := newEasee()
+		e.charger = "EH123456"
+		e.ProductUpdate(createPayload(easee.PHASE_MODE, time.Now(), easee.Integer, "1"))
+		hybrid := &easeeOCPP{OCPP: &OCPP{log: e.log}, ctx: t.Context(), cloud: e}
+		httpmock.ActivateNonDefault(e.Client)
+		defer httpmock.DeactivateAndReset()
+		var wrote, paused bool
+		httpmock.RegisterResponder(http.MethodPost, easee.API+"/chargers/EH123456/settings", func(req *http.Request) (*http.Response, error) {
+			var data easee.ChargerSettings
+			require.NoError(t, json.NewDecoder(req.Body).Decode(&data))
+			require.NotNil(t, data.PhaseMode)
+			assert.Equal(t, 3, *data.PhaseMode)
+			wrote = true
+			return httpmock.NewStringResponse(http.StatusOK, ""), nil
+		})
+		done := make(chan error, 1)
+		go func() {
+			done <- hybrid.switchPhases(3, func() error {
+				paused = true
+				return nil
+			})
+		}()
+		synctest.Wait()
+		assert.True(t, wrote)
+		assert.False(t, paused, "pause must wait for the phase observation")
+
 		e.ProductUpdate(createPayload(easee.PHASE_MODE, time.Now(), easee.Integer, "3"))
-		return httpmock.NewStringResponse(http.StatusOK, ""), nil
+		require.NoError(t, <-done)
+		assert.True(t, paused)
 	})
-	require.NoError(t, hybrid.switchPhases(3, func() error {
-		phases, err := e.GetPhases()
-		require.NoError(t, err)
-		assert.Equal(t, 3, phases)
-		return nil
-	}))
 }
 
 func TestEaseeOCPPCachedPhasesAndPauseRetry(t *testing.T) {
@@ -232,9 +244,9 @@ func TestEaseeOCPPTemplate(t *testing.T) {
 	assert.Contains(t, string(rendered), "meterinterval: 30s")
 	assert.Contains(t, string(rendered), "password: test-password")
 
-	params["meterinterval"] = "30s"
+	params["meterinterval"] = "45s"
 	rendered, _, err = tmpl.RenderResult(templates.Charger, templates.RenderModeInstance, params)
 	require.NoError(t, err)
-	assert.Contains(t, string(rendered), "meterinterval: 30s")
+	assert.Contains(t, string(rendered), "meterinterval: 45s")
 	assert.Equal(t, 1, strings.Count(string(rendered), "meterinterval:"))
 }
