@@ -312,23 +312,21 @@ render: |
           source: sequence
           set:
             - source: const
-              value: 2 # Exit forced charging/discharging (normal mode)
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60310 # Energy Storage Forced Charging/Discharging
-                  type: writemultiple
-                  decode: uint16
-            - source: sleep
-              duration: 1s
-            - source: const
               value: 1 # Remote Communication
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
                 register:
                   address: 60301 # Energy Storage Communication Control Mode
+                  type: writemultiple
+                  decode: uint16
+            - source: const
+              value: 4 # Self-consumption
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60310 # Energy Storage Forced Charging/Discharging
                   type: writemultiple
                   decode: uint16
             {{- if eq .firmware ">=01.01.00.28.15" }}
