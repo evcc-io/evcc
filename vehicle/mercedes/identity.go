@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 	"uuid"
 
+	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/oauth"
 	"github.com/evcc-io/evcc/util/request"
@@ -23,6 +25,10 @@ type Identity struct {
 	region    string
 	Sessionid string
 	updatesG  func() (map[string]*pb.VehicleStatusUpdate, error)
+
+	clock      clock.Clock
+	pushG      func() (map[string]*pb.VehicleStatusUpdate, error)
+	pushPaused time.Time
 }
 
 // OAuth2Config is the OAuth2 configuration for authenticating with the MercedesAPI.
@@ -67,7 +73,9 @@ func NewIdentity(log *util.Logger, token *oauth2.Token, account string, region s
 	}
 
 	v.TokenSource = ts
-	v.updatesG = util.Cached(v.pushUpdates, pushInterval)
+	v.clock = clock.New()
+	v.pushG = v.pushUpdates
+	v.updatesG = util.Cached(v.pausedUpdates, pushInterval)
 
 	// add instance
 	addInstance(account, v)

@@ -2,6 +2,7 @@ package mercedes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -20,7 +21,39 @@ const (
 
 	// the full update exceeds the default limit and grows with the number of vehicles
 	pushReadLimit = 8 << 20
+
+	// six full hours without handshake reset the limit, rejected handshakes count as well
+	pushPauseHours = 6
 )
+
+// errPushLimit is returned when the push api rejects the handshake because the account
+// connected in too many different hours
+var errPushLimit = errors.New("push: rate limited")
+
+// pushPauseUntil returns the end of the pause that starts at the next full hour
+func pushPauseUntil(t time.Time) time.Time {
+	return t.Truncate(time.Hour).Add((pushPauseHours + 1) * time.Hour)
+}
+
+// pausedUpdates returns the push updates unless the push api is paused after a rejected handshake
+func (v *Identity) pausedUpdates() (map[string]*pb.VehicleStatusUpdate, error) {
+	if now := v.clock.Now(); now.Before(v.pushPaused) {
+		return nil, fmt.Errorf("%w, paused until %s", errPushLimit, v.pushPaused.Local().Format(time.DateTime))
+	}
+
+	res, err := v.pushG()
+
+	switch {
+	case errors.Is(err, errPushLimit):
+		v.pushPaused = pushPauseUntil(v.clock.Now())
+		v.log.INFO.Printf("push rate limited, using widget api until %s", v.pushPaused.Local().Format(time.DateTime))
+	case err == nil && !v.pushPaused.IsZero():
+		v.pushPaused = time.Time{}
+		v.log.INFO.Println("push available again")
+	}
+
+	return res, err
+}
 
 // pushHeaders returns the handshake headers of the push api
 func pushHeaders(token, region string) http.Header {
@@ -52,7 +85,10 @@ func (v *Identity) pushUpdates() (map[string]*pb.VehicleStatusUpdate, error) {
 
 // pushUpdates reads the full update that the push api sends after connecting
 func pushUpdates(ctx context.Context, log *util.Logger, client *http.Client, uri string, headers http.Header) (map[string]*pb.VehicleStatusUpdate, error) {
-	conn, _, err := websocket.Dial(ctx, uri, &websocket.DialOptions{HTTPClient: client, HTTPHeader: headers})
+	conn, resp, err := websocket.Dial(ctx, uri, &websocket.DialOptions{HTTPClient: client, HTTPHeader: headers})
+	if resp != nil && resp.StatusCode == http.StatusTooManyRequests {
+		return nil, errPushLimit
+	}
 	if err != nil {
 		return nil, fmt.Errorf("push connect: %w", err)
 	}
