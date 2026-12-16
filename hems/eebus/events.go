@@ -220,11 +220,20 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 func (c *EEBus) productionWriteApprovalRequired() {
 	for msg, limit := range c.cs.CsLPPInterface.PendingProductionLimits() {
 		c.log.DEBUG.Println("CS LPP PendingProductionLimit:", msg, limit)
-		if invalidLimit(-limit.Value) { // [LPP-TS-001], [LPP-TS-035/1]: positive APPL NACKed, state kept
+		var reason string
+		switch {
+		case invalidLimit(-limit.Value): // [LPP-TS-001], [LPP-TS-035/1]: positive APPL NACKed, state kept
+			reason = "invalid limit"
+		// [LPP-TS-035/2]: without nominal max production cannot be curtailed, deactivating stays possible ([LPP-TS-021])
+		case limit.IsActive && c.productionNominalMax <= 0:
+			reason = "production nominal max not configured"
+		}
+
+		if reason != "" {
 			c.mux.Lock()
 			c.limitRejected(&c.lpp)
 			c.mux.Unlock()
-			c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, false, "invalid limit")
+			c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, false, reason)
 			continue
 		}
 
