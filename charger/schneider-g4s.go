@@ -32,24 +32,31 @@ import (
 
 // SchneiderG4S charger implementation
 type SchneiderG4S struct {
-	log  *util.Logger
-	conn *modbus.Connection
-	curr uint16
+	log     *util.Logger
+	conn    *modbus.Connection
+	curr    uint16
+	meterG  func() ([]byte, error)
+	limitsG func() ([2]float64, error)
 }
 
 const (
 	schneiderG4SRegCpwState      = 6
 	schneiderG4SRegEvState       = 8
 	schneiderG4SRegLastStopCause = 9
+	schneiderG4SRegMaxCurrent    = 11 // hardware limit
 	schneiderG4SRegCommandStatus = 20
 	schneiderG4SRegChargingTime  = 30
 	schneiderG4SRegSetCommand    = 150
 	schneiderG4SRegSetPoint      = 301
+	schneiderG4SRegMinCurrent    = 304 // single-phase load shedding floor
 	schneiderG4SRegCurrents      = 350
 	schneiderG4SRegEnergy        = 356
 	schneiderG4SRegPower         = 358
 	schneiderG4SRegVoltages      = 366
 	schneiderG4SRegLifebit       = 932
+
+	schneiderG4SRegMeter    = schneiderG4SRegCurrents // start of meter block
+	schneiderG4SMeterLength = 22
 
 	schneiderG4SDisabled = uint16(0)
 )
@@ -90,6 +97,14 @@ func NewSchneiderG4S(ctx context.Context, settings modbus.TcpSettings) (api.Char
 		conn: conn,
 		curr: 6,
 	}
+
+	// share a single bulk read of the meter block across all decoders
+	wb.meterG = util.Cached(func() ([]byte, error) {
+		return wb.conn.ReadHoldingRegisters(schneiderG4SRegMeter, schneiderG4SMeterLength)
+	}, time.Second)
+
+	// limits only change on commissioning but are evaluated multiple times per cycle
+	wb.limitsG = util.Cached(wb.limits, time.Minute)
 
 	// get initial state from charger
 	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegSetPoint, 1)
@@ -189,6 +204,37 @@ func (wb *SchneiderG4S) GetMaxCurrent() (float64, error) {
 	return float64(encoding.Uint16(b)), nil
 }
 
+func (wb *SchneiderG4S) limits() ([2]float64, error) {
+	var res [2]float64
+	for i, reg := range []uint16{schneiderG4SRegMinCurrent, schneiderG4SRegMaxCurrent} {
+		b, err := wb.conn.ReadHoldingRegisters(reg, 1)
+		if err != nil {
+			return res, err
+		}
+		res[i] = float64(encoding.Uint16(b))
+	}
+
+	return res, nil
+}
+
+var _ api.CurrentLimiter = (*SchneiderG4S)(nil)
+
+// GetMinMaxCurrent implements the api.CurrentLimiter interface
+func (wb *SchneiderG4S) GetMinMaxCurrent() (float64, float64, error) {
+	res, err := wb.limitsG()
+	return res[0], res[1], err
+}
+
+// meter returns the cached meter block starting at the given register
+func (wb *SchneiderG4S) meter(reg uint16) ([]byte, error) {
+	b, err := wb.meterG()
+	if err != nil {
+		return nil, err
+	}
+
+	return b[2*(reg-schneiderG4SRegMeter):], nil
+}
+
 // schneiderG4SFloat decodes a float register pair, treating non-finite values as zero
 func schneiderG4SFloat(b []byte) float64 {
 	f := float64(encoding.Float32(b))
@@ -201,7 +247,7 @@ func schneiderG4SFloat(b []byte) float64 {
 
 // CurrentPower implements the api.Meter interface
 func (wb *SchneiderG4S) CurrentPower() (float64, error) {
-	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegPower, 2)
+	b, err := wb.meter(schneiderG4SRegPower)
 	if err != nil {
 		return 0, err
 	}
@@ -214,7 +260,7 @@ var _ api.ChargeRater = (*SchneiderG4S)(nil)
 // ChargedEnergy implements the api.ChargeRater interface
 func (wb *SchneiderG4S) ChargedEnergy() (float64, error) {
 	// station meter energy restarts at zero when a vehicle connects
-	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegEnergy, 2)
+	b, err := wb.meter(schneiderG4SRegEnergy)
 	if err != nil {
 		return 0, err
 	}
@@ -238,7 +284,7 @@ func (wb *SchneiderG4S) Voltages() (float64, float64, float64, error) {
 
 // getPhaseValues returns 3 sequential phase values
 func (wb *SchneiderG4S) getPhaseValues(reg uint16) (float64, float64, float64, error) {
-	b, err := wb.conn.ReadHoldingRegisters(reg, 6)
+	b, err := wb.meter(reg)
 	if err != nil {
 		return 0, 0, 0, err
 	}

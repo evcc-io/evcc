@@ -16,11 +16,11 @@ products:
 requirements:
   description:
     de: |
-      Ab Werk unterbricht die Wallbox das Laden unter 8 A (einphasig) bzw. 14 A (dreiphasig). Für Regelung ab 6 A in der exportierten Konfigurationsdatei `monophasedLoadSheddingFloorValue`, `triphasedLoadSheddingFloorValue`, `degradedModeSetPointMono` und `degradedModeSetPointTri` auf 6 setzen und wieder einspielen. Ohne diese Anpassung am Ladepunkt `minCurrent` auf 8 A bzw. 14 A setzen.
+      Ab Werk unterbricht die Wallbox das Laden unter 8 A (einphasig) bzw. 14 A (dreiphasig). Für Regelung ab 6 A in der exportierten Konfigurationsdatei `monophasedLoadSheddingFloorValue`, `triphasedLoadSheddingFloorValue`, `degradedModeSetPointMono` und `degradedModeSetPointTri` auf 6 setzen und wieder einspielen. evcc übernimmt den einphasigen Mindeststrom aus der Wallbox. Für dreiphasiges Laden muss `triphasedLoadSheddingFloorValue` deshalb auf denselben Wert wie `monophasedLoadSheddingFloorValue` gesetzt werden.
 
       EVlink Parking und EVlink City benötigen Firmware ab 3.0. Die externe Stromvorgabe (Remote Energy Management) muss im Inbetriebnahme-Tool aktiviert und das Load Balancing deaktiviert sein.
     en: |
-      By default the wallbox suspends charging below 8 A (single-phase) or 14 A (three-phase). To regulate down to 6 A, set `monophasedLoadSheddingFloorValue`, `triphasedLoadSheddingFloorValue`, `degradedModeSetPointMono` and `degradedModeSetPointTri` to 6 in the exported configuration file and upload it again. Without this change, set the loadpoint `minCurrent` to 8 A or 14 A respectively.
+      By default the wallbox suspends charging below 8 A (single-phase) or 14 A (three-phase). To regulate down to 6 A, set `monophasedLoadSheddingFloorValue`, `triphasedLoadSheddingFloorValue`, `degradedModeSetPointMono` and `degradedModeSetPointTri` to 6 in the exported configuration file and upload it again. evcc uses the single-phase minimum current reported by the wallbox. For three-phase charging, `triphasedLoadSheddingFloorValue` must therefore be set to the same value as `monophasedLoadSheddingFloorValue`.
 
       EVlink Parking and EVlink City require firmware 3.0 or later. Remote energy management must be enabled in the commissioning tool and load balancing must be disabled.
   evcc: ["sponsorship"]
