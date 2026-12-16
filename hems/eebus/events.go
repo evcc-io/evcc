@@ -160,6 +160,7 @@ func (c *EEBus) updateConsumptionLimit() {
 	c.mux.Lock()
 	defer c.mux.Unlock()
 
+	// stored as sent, also above the nominal max ([LPC-TS-035/4])
 	c.setConsumptionLimitData(limit)
 }
 
@@ -182,6 +183,9 @@ func (c *EEBus) updateProductionLimit() {
 	c.setProductionLimitData(limit)
 }
 
+// consumptionWriteApprovalRequired only approves or denies pending writes. A partial write
+// (e.g. value and duration only) is reported with its missing fields defaulted, so the
+// approved limit is stored from the merged data by the following DataUpdateLimit.
 func (c *EEBus) consumptionWriteApprovalRequired() {
 	for msg, limit := range c.cs.CsLPCInterface.PendingConsumptionLimits() {
 		c.log.DEBUG.Println("CS LPC PendingConsumptionLimit:", msg, limit)
@@ -199,8 +203,6 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 		accept := c.acceptsLimitWrite(&c.lpc)
 		if accept {
 			c.unpublished.consumption = false // superseded by this limit
-			// stored as sent, also above the nominal max ([LPC-TS-035/4])
-			c.setConsumptionLimitData(limit)
 		}
 		c.mux.Unlock()
 
@@ -217,6 +219,7 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 	}
 }
 
+// productionWriteApprovalRequired only approves or denies pending writes, see consumptionWriteApprovalRequired.
 func (c *EEBus) productionWriteApprovalRequired() {
 	for msg, limit := range c.cs.CsLPPInterface.PendingProductionLimits() {
 		c.log.DEBUG.Println("CS LPP PendingProductionLimit:", msg, limit)
@@ -242,7 +245,6 @@ func (c *EEBus) productionWriteApprovalRequired() {
 		accept := c.acceptsLimitWrite(&c.lpp)
 		if accept {
 			c.unpublished.production = false // superseded by this limit
-			c.setProductionLimitData(limit)
 		}
 		c.mux.Unlock()
 
