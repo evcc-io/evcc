@@ -4,7 +4,6 @@ import (
 	"net"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/andig/mbserver"
 	"github.com/evcc-io/evcc/util/modbus"
@@ -144,21 +143,10 @@ func TestSchneiderV3Decode(t *testing.T) {
 
 	// recorded from EVlink Pro AC
 	h.set(schneiderRegPower, 0xd35a, 0x4118)
-	h.set(schneiderRegSessionChargingTime, 0x0ff6, 0)
 
 	power, err := wb.CurrentPower()
 	require.NoError(t, err)
 	assert.InDelta(t, 9552, power, 1)
-
-	d, err := wb.ChargeDuration()
-	require.NoError(t, err)
-	assert.Equal(t, 4086*time.Second, d)
-
-	// session exceeding 16 bit
-	h.set(schneiderRegSessionChargingTime, 0x0001, 0x0001)
-	d, err = wb.ChargeDuration()
-	require.NoError(t, err)
-	assert.Equal(t, 65537*time.Second, d)
 
 	// unavailable registers are read as 0xFFFF
 	h.set(schneiderRegPower, 0xffff, 0xffff)

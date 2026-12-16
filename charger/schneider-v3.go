@@ -42,20 +42,18 @@ type Schneider struct {
 }
 
 const (
-	schneiderRegEvState             = 1
-	schneiderRegOcppStatus          = 150
-	schneiderRegEvPresence          = 1150
-	schneiderRegCurrents            = 2999
-	schneiderRegVoltages            = 3027
-	schneiderRegPower               = 3059
-	schneiderRegEnergy              = 3203
-	schneiderRegLifebit             = 4000
-	schneiderRegSetCommand          = 4001
-	schneiderRegCommandStatus       = 4002
-	schneiderRegSetPoint            = 4004
-	schneiderRegChargingTime        = 4007
-	schneiderRegSessionChargingTime = 4009
-	schneiderRegLastStopCause       = 4011
+	schneiderRegEvState       = 1
+	schneiderRegOcppStatus    = 150
+	schneiderRegEvPresence    = 1150
+	schneiderRegCurrents      = 2999
+	schneiderRegVoltages      = 3027
+	schneiderRegPower         = 3059
+	schneiderRegEnergy        = 3203
+	schneiderRegLifebit       = 4000
+	schneiderRegSetCommand    = 4001
+	schneiderRegCommandStatus = 4002
+	schneiderRegSetPoint      = 4004
+	schneiderRegLastStopCause = 4011
 
 	schneiderDisabled   = uint16(0)
 	schneiderMaxCurrent = uint16(32)
@@ -288,18 +286,6 @@ func (wb *Schneider) getPhaseValues(reg uint16) (float64, float64, float64, erro
 	}
 
 	return res[0], res[1], res[2], nil
-}
-
-var _ api.ChargeTimer = (*Schneider)(nil)
-
-// ChargeDuration implements the api.ChargeTimer interface
-func (wb *Schneider) ChargeDuration() (time.Duration, error) {
-	b, err := wb.read(schneiderRegSessionChargingTime, 2)
-	if err != nil {
-		return 0, err
-	}
-
-	return time.Duration(encoding.Uint32LswFirst(b)) * time.Second, nil
 }
 
 var _ api.Diagnosis = (*Schneider)(nil)
