@@ -7,6 +7,7 @@ import (
 
 	ucapi "github.com/enbility/eebus-go/usecases/api"
 	"github.com/enbility/eebus-go/usecases/cs/lpc"
+	"github.com/enbility/eebus-go/usecases/cs/lpp"
 	"github.com/enbility/eebus-go/usecases/mocks"
 	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/core/site"
@@ -228,8 +229,16 @@ func TestRun_UseCasesLeaveInitSeparately(t *testing.T) {
 	assert.Equal(t, testFailsafeProduction, *c.MaxProductionPower())
 
 	// configuration writes (FPAPL, FSDM) are declined for LPP only ([LPC-TS-037] [LPP-TS-037])
-	assert.True(t, c.controlled(&c.lpc))
-	assert.False(t, c.controlled(&c.lpp))
+	pending := pendingConfigs{1: failsafeDurationWrite(3 * time.Hour)}
+	lpcMock := c.cs.CsLPCInterface.(*mocks.CsLPCInterface)
+	lpcMock.EXPECT().PendingDeviceConfigurations().Return(pending).Once()
+	lpcMock.EXPECT().ApproveOrDenyDeviceConfiguration(model.MsgCounterType(1), true, "").Once()
+	c.UseCaseEvent(nil, nil, lpc.ConfigurationWriteApprovalRequired)
+
+	lppMock := c.cs.CsLPPInterface.(*mocks.CsLPPInterface)
+	lppMock.EXPECT().PendingDeviceConfigurations().Return(pending).Once()
+	lppMock.EXPECT().ApproveOrDenyDeviceConfiguration(model.MsgCounterType(1), false, mock.Anything).Once()
+	c.UseCaseEvent(nil, nil, lpp.ConfigurationWriteApprovalRequired)
 
 	c.setProductionLimitData(ucapi.LoadLimit{Value: -2000, IsActive: true})
 
