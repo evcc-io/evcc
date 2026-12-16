@@ -20,6 +20,7 @@ package charger
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -29,6 +30,7 @@ import (
 	"github.com/volkszaehler/mbmd/encoding"
 )
 
+// SchneiderG4S charger implementation
 type SchneiderG4S struct {
 	log  *util.Logger
 	conn *modbus.Connection
@@ -56,6 +58,7 @@ func init() {
 	registry.AddCtx("schneider-g4s", NewSchneiderG4SFromConfig)
 }
 
+// NewSchneiderG4SFromConfig creates a Schneider EVlink G4 charger from generic config
 func NewSchneiderG4SFromConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
 	cc := modbus.TcpSettings{
 		ID: 255,
@@ -68,14 +71,15 @@ func NewSchneiderG4SFromConfig(ctx context.Context, other map[string]any) (api.C
 	return NewSchneiderG4S(ctx, cc)
 }
 
+// NewSchneiderG4S creates a Schneider EVlink G4 charger
 func NewSchneiderG4S(ctx context.Context, settings modbus.TcpSettings) (api.Charger, error) {
+	if !sponsor.IsAuthorized() {
+		return nil, api.ErrSponsorRequired
+	}
+
 	conn, err := settings.Connection(ctx)
 	if err != nil {
 		return nil, err
-	}
-
-	if !sponsor.IsAuthorized() {
-		return nil, api.ErrSponsorRequired
 	}
 
 	log := util.NewLogger("schneider-g4s")
@@ -173,13 +177,24 @@ func (wb *SchneiderG4S) MaxCurrent(current int64) error {
 	return err
 }
 
+// schneiderG4SFloat decodes a float register pair, treating non-finite values as zero
+func schneiderG4SFloat(b []byte) float64 {
+	f := float64(encoding.Float32(b))
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+
+	return f
+}
+
 // CurrentPower implements the api.Meter interface
 func (wb *SchneiderG4S) CurrentPower() (float64, error) {
 	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegPower, 2)
 	if err != nil {
 		return 0, err
 	}
-	return float64(encoding.Float32(b)) * 1e3, nil
+
+	return schneiderG4SFloat(b) * 1e3, nil
 }
 
 var _ api.ChargeRater = (*SchneiderG4S)(nil)
@@ -218,7 +233,7 @@ func (wb *SchneiderG4S) getPhaseValues(reg uint16) (float64, float64, float64, e
 
 	var res [3]float64
 	for i := range res {
-		res[i] = float64(encoding.Float32(b[4*i:]))
+		res[i] = schneiderG4SFloat(b[4*i:])
 	}
 
 	return res[0], res[1], res[2], nil
