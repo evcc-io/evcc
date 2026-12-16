@@ -2790,7 +2790,7 @@ NO_DIM:
 				err = e
 				break
 			}
-			// surplus regime or stop: the pv loop below tracks the measured surplus
+			// (partial) surplus regime or stop: the pv loop below tracks the measured surplus
 		}
 
 		// cheap tariff
