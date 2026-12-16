@@ -61,11 +61,12 @@ func assertRejectedNotApplied(t *testing.T, c *EEBus, status status) {
 
 	assert.Zero(t, c.consumptionLimit)
 	assert.Zero(t, c.productionLimit)
-	assert.True(t, c.limitReceived.IsZero())
+	assert.True(t, c.lpc.limitReceived.IsZero())
+	assert.True(t, c.lpp.limitReceived.IsZero())
 
 	c.updateHeartbeat()
 	require.NoError(t, c.run())
-	assert.Equal(t, status, c.status)
+	assert.Equal(t, status, c.status())
 }
 
 // TestLimitWrite_InitWithoutHeartbeat covers ATC_COM_NT_CSConnection_001: in "init" a limit
@@ -82,7 +83,7 @@ func TestLimitWrite_InitWithoutHeartbeat(t *testing.T) {
 			c := newStartingEEBus(t)
 			if tc.firstCycle {
 				require.NoError(t, c.run())
-				require.Equal(t, StatusInit, c.status)
+				require.Equal(t, StatusInit, c.status())
 			}
 
 			writeLimits(t, c, false)
@@ -106,7 +107,7 @@ func TestLimitWrite_InitAfterHeartbeat(t *testing.T) {
 	writeLimits(t, c, true)
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusNormal, c.status)
+	assert.Equal(t, StatusNormal, c.status())
 	assertConsumptionLimit(t, c, testPendingConsumption)
 }
 
@@ -136,7 +137,7 @@ func TestLimitWrite_HeartbeatAge(t *testing.T) {
 			}
 
 			require.NoError(t, c.run())
-			assert.Equal(t, StatusNormal, c.status)
+			assert.Equal(t, StatusNormal, c.status())
 			assertConsumptionLimit(t, c, testPendingConsumption)
 		})
 	}
@@ -154,17 +155,17 @@ func TestLimitWrite_AfterSwitchToAutonomous(t *testing.T) {
 			require.NoError(t, c.run())
 
 			c.updateHeartbeat()
-			c.statusUpdated = time.Now().Add(-failsafeReleaseTimeout)
+			c.setStatusUpdated(time.Now().Add(-failsafeReleaseTimeout))
 			return c
 		}},
 		{"from failsafe 120s after the heartbeat returned", func(t *testing.T) *EEBus {
 			c := newTestEEBus(t)
 			require.NoError(t, c.run())
-			require.Equal(t, StatusFailsafe, c.status)
+			require.Equal(t, StatusFailsafe, c.status())
 
 			c.updateHeartbeat()
 			require.NoError(t, c.run())
-			require.Equal(t, StatusFailsafe, c.status)
+			require.Equal(t, StatusFailsafe, c.status())
 
 			c.heartbeatReturned = time.Now().Add(-failsafeReleaseTimeout)
 			return c
@@ -174,12 +175,12 @@ func TestLimitWrite_AfterSwitchToAutonomous(t *testing.T) {
 			c := tc.before(t)
 
 			require.NoError(t, c.run())
-			require.Equal(t, StatusAutonomous, c.status)
+			require.Equal(t, StatusAutonomous, c.status())
 
 			writeLimits(t, c, true)
 
 			require.NoError(t, c.run())
-			assert.Equal(t, StatusNormal, c.status)
+			assert.Equal(t, StatusNormal, c.status())
 			assertConsumptionLimit(t, c, testPendingConsumption)
 		})
 	}
@@ -194,7 +195,7 @@ func TestLimitWrite_FailsafeBeforeHeartbeat(t *testing.T) {
 	c.updateHeartbeat()
 	c.heartbeat = util.NewValue[struct{}](time.Hour)
 	require.NoError(t, c.run())
-	require.Equal(t, StatusFailsafe, c.status)
+	require.Equal(t, StatusFailsafe, c.status())
 
 	writeLimits(t, c, false)
 	assertRejectedNotApplied(t, c, StatusFailsafe)
@@ -219,9 +220,9 @@ func TestLimitWrite_Autonomous(t *testing.T) {
 
 		c := newStartingEEBus(t)
 		require.NoError(t, c.run())
-		c.statusUpdated = time.Now().Add(-failsafeReleaseTimeout)
+		c.setStatusUpdated(time.Now().Add(-failsafeReleaseTimeout))
 		require.NoError(t, c.run())
-		require.Equal(t, StatusAutonomous, c.status)
+		require.Equal(t, StatusAutonomous, c.status())
 
 		return c
 	}
@@ -247,7 +248,7 @@ func TestLimitWrite_Autonomous(t *testing.T) {
 		writeLimits(t, c, true)
 
 		require.NoError(t, c.run())
-		assert.Equal(t, StatusNormal, c.status)
+		assert.Equal(t, StatusNormal, c.status())
 		assertConsumptionLimit(t, c, testPendingConsumption)
 	})
 }
