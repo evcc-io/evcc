@@ -208,7 +208,7 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 			continue
 		}
 
-		// ACK an accepted APCL ([LPC-TS-002])
+		// an accepted limit must be confirmed with an ACK ([LPC-TS-002])
 		c.cs.CsLPCInterface.ApproveOrDenyConsumptionLimit(msg, true, "")
 		c.publishMu.Unlock()
 	}
