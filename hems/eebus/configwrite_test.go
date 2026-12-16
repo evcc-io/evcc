@@ -16,7 +16,7 @@ type pendingConfigs = map[model.MsgCounterType][]ucapi.PendingDeviceConfiguratio
 // configWriteCalls returns the calls made while evaluating pending configuration writes
 func configWriteCalls(c *EEBus, pending pendingConfigs, setErr error) []string {
 	var calls []string
-	c.approveDeviceConfigurations(pending, func(msg model.MsgCounterType, approve bool, _ string) {
+	c.approveDeviceConfigurations(&c.lpc, pending, func(msg model.MsgCounterType, approve bool, _ string) {
 		calls = append(calls, fmt.Sprintf("approve %d %t", msg, approve))
 	}, func(d time.Duration, _ bool) error {
 		calls = append(calls, "set "+d.String())
