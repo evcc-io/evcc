@@ -170,7 +170,7 @@ func (c *EEBus) updateProductionLimit() {
 		return
 	}
 
-	// LPP states its limits as negative watts
+	// LPP states its limits as negative watts ([LPP-TS-001])
 	if invalidLimit(-limit.Value) {
 		c.log.ERROR.Printf("CS LPP ProductionLimit: invalid limit: %.0fW", limit.Value)
 		return
@@ -214,7 +214,7 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 func (c *EEBus) productionWriteApprovalRequired() {
 	for msg, limit := range c.cs.CsLPPInterface.PendingProductionLimits() {
 		c.log.DEBUG.Println("CS LPP PendingProductionLimit:", msg, limit)
-		if invalidLimit(-limit.Value) {
+		if invalidLimit(-limit.Value) { // [LPP-TS-001], [LPP-TS-035/1]: positive APPL NACKed, state kept
 			c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, false, "invalid limit")
 			continue
 		}
@@ -235,6 +235,7 @@ func (c *EEBus) productionWriteApprovalRequired() {
 			continue
 		}
 
+		// [LPP-TS-002]: ACK the accepted APPL
 		c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, true, "")
 		c.publishMu.Unlock()
 	}
@@ -316,7 +317,7 @@ func failsafeDuration(config ucapi.PendingDeviceConfiguration) (time.Duration, b
 func invalidFailsafeLimit(config ucapi.PendingDeviceConfiguration) bool {
 	switch config.KeyName {
 	case model.DeviceConfigurationKeyNameTypeFailsafeConsumptionActivePowerLimit,
-		model.DeviceConfigurationKeyNameTypeFailsafeProductionActivePowerLimit:
+		model.DeviceConfigurationKeyNameTypeFailsafeProductionActivePowerLimit: // [LPP-TS-038]
 		return config.Value != nil && config.Value.ScaledNumber != nil && invalidLimit(config.Value.ScaledNumber.GetValue())
 	}
 	return false
