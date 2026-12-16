@@ -53,7 +53,7 @@ func NewSSDPFromConfig(other map[string]any) (api.Vehicle, error) {
 		return nil, err
 	}
 
-	log := util.NewLogger("ssdp-" + strings.ToLower(cc.Brand)).Redact(cc.User, cc.Password, cc.VIN, cc.PIN, cc.SMSCode)
+	log := util.NewLogger("ssdp-"+strings.ToLower(cc.Brand)).Redact(cc.User, cc.Password, cc.VIN, cc.PIN, cc.SMSCode)
 
 	identity, err := ssdp.NewIdentity(log, brand, cc.User, cc.Password)
 	if err != nil {

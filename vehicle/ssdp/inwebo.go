@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -90,10 +91,7 @@ func (s SoftTokenState) clone() SoftTokenState {
 	c := s
 	c.Services = slices.Clone(s.Services)
 	c.Acks = slices.Clone(s.Acks)
-	c.Secrets = make(map[string]string, len(s.Secrets))
-	for k, v := range s.Secrets {
-		c.Secrets[k] = v
-	}
+	c.Secrets = maps.Clone(s.Secrets)
 	return c
 }
 
