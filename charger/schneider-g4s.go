@@ -40,19 +40,18 @@ type SchneiderG4S struct {
 }
 
 const (
-	schneiderG4SRegCpwState            = 6
-	schneiderG4SRegEvState             = 8
-	schneiderG4SRegLastStopCause       = 9
-	schneiderG4SRegCommandStatus       = 20
-	schneiderG4SRegChargingTime        = 30
-	schneiderG4SRegSetCommand          = 150
-	schneiderG4SRegSetPoint            = 301
-	schneiderG4SRegCurrents            = 350
-	schneiderG4SRegEnergy              = 356
-	schneiderG4SRegPower               = 358
-	schneiderG4SRegVoltages            = 366
-	schneiderG4SRegLifebit             = 932
-	schneiderG4SRegSessionChargingTime = 2004
+	schneiderG4SRegCpwState      = 6
+	schneiderG4SRegEvState       = 8
+	schneiderG4SRegLastStopCause = 9
+	schneiderG4SRegCommandStatus = 20
+	schneiderG4SRegChargingTime  = 30
+	schneiderG4SRegSetCommand    = 150
+	schneiderG4SRegSetPoint      = 301
+	schneiderG4SRegCurrents      = 350
+	schneiderG4SRegEnergy        = 356
+	schneiderG4SRegPower         = 358
+	schneiderG4SRegVoltages      = 366
+	schneiderG4SRegLifebit       = 932
 
 	schneiderG4SDisabled = uint16(0)
 )
@@ -215,10 +214,11 @@ func (wb *SchneiderG4S) CurrentPower() (float64, error) {
 	return float64(encoding.Float32(b)) * 1e3, nil
 }
 
-var _ api.MeterEnergy = (*SchneiderG4S)(nil)
+var _ api.ChargeRater = (*SchneiderG4S)(nil)
 
-// TotalEnergy implements the api.MeterEnergy interface
-func (wb *SchneiderG4S) TotalEnergy() (float64, error) {
+// ChargedEnergy implements the api.ChargeRater interface
+func (wb *SchneiderG4S) ChargedEnergy() (float64, error) {
+	// station meter energy restarts at zero when a vehicle connects
 	b, err := wb.read(schneiderG4SRegEnergy, 2)
 	if err != nil {
 		return 0, err
@@ -260,7 +260,7 @@ var _ api.ChargeTimer = (*SchneiderG4S)(nil)
 
 // ChargeDuration implements the api.ChargeTimer interface
 func (wb *SchneiderG4S) ChargeDuration() (time.Duration, error) {
-	b, err := wb.read(schneiderG4SRegSessionChargingTime, 2)
+	b, err := wb.read(schneiderG4SRegChargingTime, 2)
 	if err != nil {
 		return 0, err
 	}

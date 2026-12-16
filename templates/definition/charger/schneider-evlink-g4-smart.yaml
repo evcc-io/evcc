@@ -1,13 +1,15 @@
 template: schneider-evlink-g4-smart
+capabilities: ["meter"]
 products:
   - brand: Schneider
     description:
       generic: EVlink Wallbox G4 Smart
 requirements:
   description:
-    de: Ab Werk unterbricht die Wallbox dreiphasiges Laden unter 14 A. Für Regelung ab 6 A in der exportierten Konfigurationsdatei `monophasedLoadSheddingFloorValue`, `triphasedLoadSheddingFloorValue`, `degradedModeSetPointMono` und `degradedModeSetPointTri` auf 6 setzen und wieder einspielen. Alternativ am Ladepunkt `minCurrent` auf 14 A setzen.
-    en: By default the wallbox suspends three-phase charging below 14 A. To regulate down to 6 A, set `monophasedLoadSheddingFloorValue`, `triphasedLoadSheddingFloorValue`, `degradedModeSetPointMono` and `degradedModeSetPointTri` to 6 in the exported configuration file and upload it again. Alternatively set the loadpoint `minCurrent` to 14 A.
+    de: Ab Werk unterbricht die Wallbox das Laden unter 8 A (einphasig) bzw. 14 A (dreiphasig). Für Regelung ab 6 A in der exportierten Konfigurationsdatei `monophasedLoadSheddingFloorValue`, `triphasedLoadSheddingFloorValue`, `degradedModeSetPointMono` und `degradedModeSetPointTri` auf 6 setzen und wieder einspielen. Ohne diese Anpassung am Ladepunkt `minCurrent` auf 8 A bzw. 14 A setzen.
+    en: By default the wallbox suspends charging below 8 A (single-phase) or 14 A (three-phase). To regulate down to 6 A, set `monophasedLoadSheddingFloorValue`, `triphasedLoadSheddingFloorValue`, `degradedModeSetPointMono` and `degradedModeSetPointTri` to 6 in the exported configuration file and upload it again. Without this change, set the loadpoint `minCurrent` to 8 A or 14 A respectively.
   evcc: ["sponsorship"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
