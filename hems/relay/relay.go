@@ -169,7 +169,7 @@ func (c *Relay) MaxConsumptionPower() *float64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.limit == nil {
-		return new(0.0)
+		return nil
 	}
 	return new(*c.limit)
 }

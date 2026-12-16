@@ -617,16 +617,13 @@ func (c *EEBus) Dimmed() *bool {
 	return new(limitActive(c.consumptionLimitActivated))
 }
 
-// MaxConsumptionPower implements api.HEMS: nil until first run or connect,
-// else failsafe limit in failsafe, else the active EG-supplied LPC limit, else 0.
+// MaxConsumptionPower implements api.HEMS: nil unless dimmed, then the failsafe
+// limit in failsafe, else the active EG-supplied LPC limit.
 func (c *EEBus) MaxConsumptionPower() *float64 {
 	c.mux.RLock()
 	defer c.mux.RUnlock()
-	if c.consumptionLimitActivated == nil {
-		return nil
-	}
 	if !limitActive(c.consumptionLimitActivated) {
-		return new(0.0)
+		return nil
 	}
 	return new(c.effectiveConsumptionLimit())
 }

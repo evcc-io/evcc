@@ -308,7 +308,7 @@ type HEMS interface {
 	CurtailedPercent() *int        // allowed feed-in percent of nominal production power (0..100), nil = no statement
 	MaxProductionPower() *float64  // nil = limiting undefined, else active limit
 	Dimmed() *bool                 // consumption limit active, nil = no statement
-	MaxConsumptionPower() *float64 // nil = limiting undefined, else consumption limit while dimmed (0 = 0W)
+	MaxConsumptionPower() *float64 // consumption limit while dimmed (0 = 0W), nil = not dimmed or no statement
 }
 
 // Redactor is an interface to redact sensitive data

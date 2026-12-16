@@ -296,7 +296,7 @@ func (c *Fnn) MaxConsumptionPower() *float64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.consumptionLimit == nil {
-		return new(0.0)
+		return nil
 	}
 	return new(*c.consumptionLimit)
 }

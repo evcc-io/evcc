@@ -122,7 +122,7 @@ func New(log *util.Logger, title string, maxCurrent, maxPower float64, meter api
 		timeout:    timeout,
 	}
 
-	if maxPower == 0 {
+	if maxPower <= 0 {
 		c.log.DEBUG.Printf("validation of max power disabled")
 	}
 
@@ -219,7 +219,7 @@ func (c *Circuit) EffectiveMaxPower() *float64 {
 		}
 	}
 
-	if maxPower == 0 {
+	if maxPower <= 0 {
 		return nil
 	}
 

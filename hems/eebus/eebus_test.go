@@ -70,9 +70,16 @@ func newTestEEBus(t *testing.T) *EEBus {
 }
 
 // assertConsumptionLimit checks the HEMS consumption state through the api.HEMS
-// surface. Once run() has executed, MaxConsumptionPower is always known (non-nil).
+// surface, limit 0 meaning not dimmed. Once run() has executed, Dimmed is always known.
 func assertConsumptionLimit(t *testing.T, c *EEBus, limit float64) {
 	t.Helper()
+	dimmed := c.Dimmed()
+	require.NotNil(t, dimmed)
+	assert.Equal(t, limit > 0, *dimmed)
+	if limit == 0 {
+		assert.Nil(t, c.MaxConsumptionPower())
+		return
+	}
 	power := c.MaxConsumptionPower()
 	require.NotNil(t, power)
 	assert.Equal(t, limit, *power)
@@ -87,7 +94,7 @@ func assertProductionLimit(t *testing.T, c *EEBus, active bool) {
 }
 
 // TestEEBusNoLimitContract verifies api.HEMS's "nil = limiting undefined" contract:
-// nil until the controlbox/EnergyGuard first connects, then 0 = no limit.
+// nil until the controlbox/EnergyGuard first connects, then nil = no limit.
 func TestEEBusNoLimitContract(t *testing.T) {
 	c := newTestEEBus(t)
 

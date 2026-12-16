@@ -231,7 +231,7 @@ func (c *Custom) MaxConsumptionPower() *float64 {
 	defer c.mu.Unlock()
 
 	if c.consumptionLimit == nil {
-		return new(0.0)
+		return nil
 	}
 
 	return new(*c.consumptionLimit)
