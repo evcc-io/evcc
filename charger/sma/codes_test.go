@@ -43,3 +43,26 @@ func TestParseCode(t *testing.T) {
 	_, err = ParseCode("invalid")
 	assert.Error(t, err)
 }
+
+func TestPhasePower(t *testing.T) {
+	for _, tc := range []struct {
+		minCurrent, voltage float64
+		current             float64
+		phases              int
+		power               float64
+	}{
+		{6, 230, 6, 3, 4347},
+		{6, 230, 10, 3, 6900},
+		{6, 230, 6, 1, 1380},
+		{6, 230, 32, 1, 4346},
+		{6, 240, 6, 3, 4536},
+		{6, 240, 32, 1, 4535},
+		{8, 230, 6, 3, 5796},
+	} {
+		l := Limits{MinCurrent: tc.minCurrent, Voltage: tc.voltage}
+		power := l.PhasePower(l.CurrentToPower(tc.current, tc.phases), tc.phases)
+
+		assert.InDelta(t, tc.power, power, 1, "%+v", tc)
+		assert.Equal(t, tc.phases, l.Phases(power), "%+v", tc)
+	}
+}

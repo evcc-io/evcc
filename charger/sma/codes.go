@@ -3,6 +3,7 @@ package sma
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 
 	"github.com/evcc-io/evcc/api"
@@ -26,6 +27,7 @@ const (
 	ChrgStpWhenFl        = "Parameter.Chrg.StpWhenFl"
 	ChrgUseEnergyMeter   = "Parameter.Chrg.UseEnergyMeter"
 	InverterWMaxIn       = "Parameter.Inverter.WMaxIn"
+	InverterWMaxInRtg    = "Parameter.Inverter.WMaxInRtg"
 	InverterOutPhs       = "Parameter.Inverter.OutPhs"
 	InverterVRef         = "Parameter.Inverter.PlntCtl.VRef"
 	InverterVAMaxAsym    = "Parameter.Inverter.WModCfg.WCtlAsym.VAMaxAsym"
@@ -36,48 +38,39 @@ const (
 	SetpointWSptMin      = "Setpoint.PlantControl.Inverter.WModCfg.WCtlComCfg.WSptMin"
 )
 
-// Limits describe the charger's power range for the 1p/3p decision, zero values are unknown
+// phaseMargin is the factor on the 3p power at minimum current from which the charger selects 3p
+const phaseMargin = 1.05
+
+// Limits describe the charger's power range for the 1p/3p decision
 type Limits struct {
 	MinCurrent float64 // Parameter.Chrg.AMinCha
-	MaxCurrent float64 // Parameter.Nameplate.ARtg
-	MaxAsym    float64 // Parameter.Inverter.WModCfg.WCtlAsym.VAMaxAsym if enabled
 	Voltage    float64 // Parameter.Inverter.PlntCtl.VRef
 }
 
 // CurrentToPower converts per-phase current to total power at the nominal voltage
 func (l Limits) CurrentToPower(current float64, phases int) float64 {
-	voltage := l.Voltage
-	if voltage == 0 {
-		voltage = grid.Voltage
-	}
-	return current * grid.Factor(phases) * voltage
+	return current * grid.Factor(phases) * l.Voltage
 }
 
-// PhasePowers returns the 3p power at minimum current and the 1p power at maximum current, 0 if unknown
-func (l Limits) PhasePowers() (float64, float64) {
-	return l.CurrentToPower(l.MinCurrent, 3), l.CurrentToPower(l.MaxCurrent, 1)
+// PhaseThreshold returns the setpoint power from which the charger selects 3p, as specified by SMA
+func (l Limits) PhaseThreshold() float64 {
+	return l.MinCurrent * l.Voltage * 3 * phaseMargin
 }
 
-// Phases returns the phases the charger selects for the setpoint power, the current phases if ambiguous.
-// Fixed only where the other is impossible. Above the maximum unbalanced load but below
-// the 3p power at minimum current the charger stays on 1p limited.
-func (l Limits) Phases(power float64, phases int) int {
-	min3p, max1p := l.PhasePowers()
-
-	switch {
-	case min3p > 0 && power < min3p:
+// Phases returns the phases the charger selects for the setpoint power
+func (l Limits) Phases(power float64) int {
+	if power < l.PhaseThreshold() {
 		return 1
-	case max1p > 0 && power > max1p && (l.MaxAsym == 0 || power > l.MaxAsym):
-		return 3
-	default:
-		return phases
 	}
+	return 3
 }
 
-// Reaches3p reports whether the maximum power reaches 3p at minimum current
-func (l Limits) Reaches3p(maxPower float64) bool {
-	min3p, _ := l.PhasePowers()
-	return maxPower >= min3p
+// PhasePower limits the setpoint power to the side of the threshold that selects the requested phases
+func (l Limits) PhasePower(power float64, phases int) float64 {
+	if phases == 1 {
+		return min(power, math.Floor(l.PhaseThreshold())-1)
+	}
+	return max(power, math.Ceil(l.PhaseThreshold()))
 }
 
 // Code is an SMA enum value
