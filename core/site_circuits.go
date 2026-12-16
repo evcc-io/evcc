@@ -161,18 +161,13 @@ func (site *Site) dimmers() []api.Dimmer {
 // hemsDimState returns the HEMS dim decision. If the configured dim powers exceed
 // the HEMS limit, all dimmers fall back to 0W.
 func (site *Site) hemsDimState() *dimState {
-	dim := hems.Dimmed(site.hems)
-	if dim == nil {
+	if site.hems == nil {
 		return nil
 	}
 
-	res := &dimState{active: *dim}
-	if !res.active {
-		return res
-	}
-
 	limit := site.hems.MaxConsumptionPower()
-	if limit == nil {
+	res := &dimState{active: limit != nil}
+	if !res.active {
 		return res
 	}
 

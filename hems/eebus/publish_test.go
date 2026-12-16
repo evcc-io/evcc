@@ -39,7 +39,7 @@ func newExpiredEEBus(t *testing.T) *EEBus {
 
 	*c.consumptionLimitActivated = time.Now().Add(-2 * time.Minute)
 	require.NoError(t, c.run())
-	assertConsumptionLimit(t, c, 0)
+	assert.Nil(t, c.MaxConsumptionPower())
 
 	return c
 }

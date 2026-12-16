@@ -38,14 +38,14 @@ func TestCurtailmentNotConfigured(t *testing.T) {
 	assert.NotNil(t, hems.Dimmed(fnn))
 }
 
-// TestDimmingNotConfigured verifies that without W4 no dimming statement is
-// made, while curtailment via W3 remains available.
+// TestDimmingNotConfigured verifies that without W4 consumption is not limited,
+// while curtailment via W3 remains available.
 func TestDimmingNotConfigured(t *testing.T) {
 	fnn, err := NewFnn(&stubSite{}, 0, 1e3, boolG(false), nil, nil, nil, 0)
 	require.NoError(t, err)
 
 	assert.Nil(t, fnn.MaxConsumptionPower())
-	assert.Nil(t, hems.Dimmed(fnn))
+	assert.Equal(t, new(false), hems.Dimmed(fnn))
 
 	assert.NotNil(t, fnn.CurtailedPercent())
 	assert.NotNil(t, hems.Curtailed(fnn))

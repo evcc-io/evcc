@@ -474,10 +474,8 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 
 	wg.Go(func() {
 		if dev, ok := api.Cap[api.HEMS](instance); ok {
-			if dimmed := dev.Dimmed(); dimmed != nil && *dimmed {
-				if power := dev.MaxConsumptionPower(); power != nil {
-					makeResult("dimLimit", *power, nil)
-				}
+			if power := dev.MaxConsumptionPower(); power != nil {
+				makeResult("dimLimit", *power, nil)
 			}
 			if percent := dev.CurtailedPercent(); percent != nil && *percent < 100 {
 				if limit := dev.MaxProductionPower(); limit != nil {

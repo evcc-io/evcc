@@ -314,7 +314,7 @@ func TestLimitWrite_RejectedAfterHeartbeat(t *testing.T) {
 			require.NoError(t, c.run())
 			assert.Equal(t, StatusNormal, c.lpc.status)
 			assert.Equal(t, StatusNormal, c.lpp.status)
-			assertConsumptionLimit(t, c, 0)
+			assert.Nil(t, c.MaxConsumptionPower())
 			assertProductionLimit(t, c, false)
 
 			assert.Equal(t, []string{"approve 1 true"}, configWriteCalls(c, pendingConfigs{1: failsafeLimitWrite(4000)}, nil))
