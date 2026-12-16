@@ -48,13 +48,11 @@ func (v *Identity) pausedUpdates() (map[string]*pb.VehicleStatusUpdate, error) {
 	case errors.Is(err, errPushLimit):
 		v.pushPaused = pushPauseUntil(v.clock.Now())
 		settings.SetTime(v.pushPauseKey(), v.pushPaused)
-		v.log.INFO.Printf("push rate limited, using widget api until %s", v.pushPaused.Local().Format(time.DateTime))
 	case err == nil && !v.pushPaused.IsZero():
 		v.pushPaused = time.Time{}
 		if err := settings.Delete(v.pushPauseKey()); err != nil {
 			v.log.ERROR.Printf("push pause: %v", err)
 		}
-		v.log.INFO.Println("push available again")
 	}
 
 	return res, err
