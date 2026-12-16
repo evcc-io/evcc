@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { start, stop, baseUrl } from "./evcc";
 import { expectModalVisible } from "./utils";
 
@@ -217,6 +217,24 @@ test.describe("page", () => {
   const slotX = (width: number, slot: number, slots = 96) =>
     36 + ((width - 72) * (slot + 0.5)) / slots;
 
+  const selectSlots = async (
+    page: Page,
+    chart: Locator,
+    first: number,
+    last: number,
+    slots = 96
+  ) => {
+    await chart.scrollIntoViewIfNeeded();
+    const box = await chart.boundingBox();
+    if (!box) throw new Error("chart not visible");
+    const move = (slot: number) =>
+      page.mouse.move(box.x + slotX(box.width, slot, slots), box.y + box.height / 2);
+    await move(first);
+    await page.mouse.down();
+    await move(last);
+    await page.mouse.up();
+  };
+
   test("production tooltip with forecast", async ({ page }) => {
     await page.goto("/#/energy?year=2026&month=9&day=15");
     // 12:00: 2 kWh produced, 1.6 kWh forecast, as average power
@@ -240,18 +258,7 @@ test.describe("page", () => {
     const battery = page.getByTestId("group-chart-battery");
     const grid = page.getByTestId("group-chart-grid");
     const tooltip = page.getByRole("table");
-    const select = async (first: number, last: number) => {
-      await pv.scrollIntoViewIfNeeded();
-      const box = await pv.boundingBox();
-      if (!box) throw new Error("chart not visible");
-      const move = (slot: number) =>
-        page.mouse.move(box.x + slotX(box.width, slot), box.y + box.height / 2);
-      await move(first);
-      await page.mouse.down();
-      await move(last);
-      await page.mouse.up();
-    };
-    await select(49, 48);
+    await selectSlots(page, pv, 49, 48);
     const clear = { name: "Clear selection 12:00 – 12:30" };
     await expect(pv.getByRole("button", clear)).toBeVisible();
     await expect(battery.getByRole("button", clear)).toBeVisible();
@@ -266,13 +273,49 @@ test.describe("page", () => {
     await expect(tooltip).toContainText("12:00 – 12:30");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", clear)).toHaveCount(0);
-    await select(88, 89);
+    await selectSlots(page, pv, 88, 89);
     await grid.hover({ position: { x: slotX((await grid.boundingBox())!.width, 89), y: 80 } });
     await expect(tooltip).toContainText("22:00 – 22:30");
     await expect(tooltip.getByRole("row", { name: "Amount" })).toContainText("0.60 €");
     await expect(tooltip.getByRole("row", { name: "Price" })).toContainText("30.0 ct/kWh");
     await grid.getByRole("button", { name: "Clear selection 22:00 – 22:30" }).click();
     await expect(pv.getByRole("button")).toHaveCount(0);
+  });
+
+  test("select days across charts", async ({ page }) => {
+    await page.goto("/#/energy?period=month&year=2026&month=9");
+    const grid = page.getByTestId("group-chart-grid");
+    const pv = page.getByTestId("group-chart-pv");
+    const tooltip = page.getByRole("table");
+    await selectSlots(page, grid, 14, 16, 30);
+    await expect(pv.getByRole("button", { name: "Clear selection Sep 15 – Sep 17" })).toBeVisible();
+    await expect(tooltip).toContainText("3.0 kWh");
+    await expect(tooltip.getByRole("row", { name: "Amount" })).toContainText("0.60 €");
+    await expect(tooltip.getByRole("row", { name: "Price" })).toContainText("30.0 ct/kWh");
+    await pv.hover({ position: { x: slotX((await pv.boundingBox())!.width, 14, 30), y: 80 } });
+    await expect(tooltip).toContainText("5.0 kWh");
+    await expect(tooltip).not.toContainText("Power");
+    await page.keyboard.press("Escape");
+    await pv.click({ position: { x: slotX((await pv.boundingBox())!.width, 14, 30), y: 80 } });
+    await expect(page).toHaveURL(/day=15/);
+  });
+
+  test("select months across charts", async ({ page }) => {
+    await page.goto("/#/energy?period=year&year=2026");
+    const pv = page.getByTestId("group-chart-pv");
+    const battery = page.getByTestId("group-chart-battery");
+    const tooltip = page.getByRole("table");
+    await selectSlots(page, pv, 9, 8, 12);
+    const clear = battery.getByRole("button", { name: "Clear selection Sep – Oct" });
+    await expect(clear).toBeVisible();
+    await expect(tooltip).toContainText("10.0 kWh");
+    const position = { x: slotX((await battery.boundingBox())!.width, 8, 12), y: 80 };
+    await battery.hover({ position });
+    await expect(tooltip.getByRole("row", { name: "4.0 kWh 2.0 kWh" })).toBeVisible();
+    await clear.click();
+    await battery.click({ position });
+    await expect(page).toHaveURL(/period=month/);
+    await expect(page).toHaveURL(/month=9/);
   });
 
   test.describe("touch selection", () => {

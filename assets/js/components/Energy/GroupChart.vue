@@ -197,8 +197,9 @@ export default defineComponent({
 		selectedSlots() {
 			if (!this.selection) return null;
 			const { first, last } = this.selection;
-			const from = this.from.getTime() + first * SLOT_MS;
-			const to = this.from.getTime() + (last + 1) * SLOT_MS;
+			// The next bar starts at the exclusive end, even across a clock change.
+			const from = this.categoryTimestamps[first]!;
+			const to = this.categoryTimestamps[last + 1] ?? this.to.getTime();
 			return {
 				...sumSlots(this.series, from, to, this.focusedEntity),
 				forecast: this.showOverlay ? sumSlots(this.overlay, from, to) : null,
@@ -208,8 +209,15 @@ export default defineComponent({
 		selectionLabel(): string {
 			if (!this.selection) return "";
 			const { first, last } = this.selection;
-			const start = new Date(this.from.getTime() + first * SLOT_MS);
-			return this.fmtTimeSlot(start, (last - first + 1) * SLOT_MS);
+			const date = (index: number) => new Date(this.categoryTimestamps[index]!);
+			if (this.period === PERIODS.DAY) {
+				return this.fmtTimeSlot(date(first), (last - first + 1) * SLOT_MS);
+			}
+			const label = (index: number) =>
+				this.period === PERIODS.MONTH
+					? this.fmtDayMonthShort(date(index))
+					: this.fmtMonth(date(index), true);
+			return first === last ? label(first) : `${label(first)} – ${label(last)}`;
 		},
 		// In day view a slot is 15 minutes of energy (kWh). Display as
 		// average power (kW): 15 min slot ⇒ kW = kWh × 4.
@@ -1192,7 +1200,7 @@ export default defineComponent({
 	},
 	methods: {
 		slotAt(x: number, y: number, dragging: boolean): number | undefined {
-			if (!this.chart || this.period !== PERIODS.DAY || !this.hasSlots) return;
+			if (!this.chart || !this.hasSlots) return;
 			if (!dragging && !this.inPlot([x, y])) return;
 			const [index] = this.chart.convertFromPixel({ gridIndex: 0 }, [x, y]) as number[];
 			if (index == null) return;
