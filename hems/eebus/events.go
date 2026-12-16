@@ -127,10 +127,10 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 // Caller holds the mutex.
 func (c *EEBus) setConsumptionLimitData(limit ucapi.LoadLimit) {
 	c.consumptionLimit = limit
-	c.limitWritten()
+	c.limitWritten(&c.lpc)
 
 	if limitActive(c.consumptionLimitActivated) {
-		*c.consumptionLimitActivated = c.limitReceived
+		*c.consumptionLimitActivated = c.lpc.limitReceived
 	}
 }
 
@@ -138,10 +138,10 @@ func (c *EEBus) setConsumptionLimitData(limit ucapi.LoadLimit) {
 // Caller holds the mutex.
 func (c *EEBus) setProductionLimitData(limit ucapi.LoadLimit) {
 	c.productionLimit = limit
-	c.limitWritten()
+	c.limitWritten(&c.lpp)
 
 	if limitActive(c.productionLimitActivated) {
-		*c.productionLimitActivated = c.limitReceived
+		*c.productionLimitActivated = c.lpp.limitReceived
 	}
 }
 
@@ -193,7 +193,7 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 
 		c.publishMu.Lock()
 		c.mux.Lock()
-		accept := c.acceptsLimitWrite()
+		accept := c.acceptsLimitWrite(&c.lpc)
 		if accept {
 			c.unpublished.consumption = false // superseded by this limit
 			// stored as sent, also above the nominal max ([LPC-TS-035/4])
@@ -224,7 +224,7 @@ func (c *EEBus) productionWriteApprovalRequired() {
 
 		c.publishMu.Lock()
 		c.mux.Lock()
-		accept := c.acceptsLimitWrite()
+		accept := c.acceptsLimitWrite(&c.lpp)
 		if accept {
 			c.unpublished.production = false // superseded by this limit
 			c.setProductionLimitData(limit)
@@ -250,8 +250,8 @@ const (
 	failsafeDurationMax = 24 * time.Hour
 )
 
-// approveDeviceConfigurations approves pending device configuration writes, denying all while the
-// Energy Guard does not control the CS and those stating an invalid failsafe limit or duration
+// approveDeviceConfigurations approves pending device configuration writes, denying those for a use case
+// the Energy Guard does not control and those stating an invalid failsafe limit or duration
 func (c *EEBus) approveDeviceConfigurations(
 	pending map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration,
 	approve func(msgCounter model.MsgCounterType, approve bool, reason string),
@@ -261,14 +261,15 @@ func (c *EEBus) approveDeviceConfigurations(
 	// and a following limit write are evaluated, other writes are declined ([LPC-TS-037] [LPP-TS-037])
 	c.mux.Lock()
 	_, heartbeatErr := c.heartbeat.Get()
-	controlled := heartbeatErr == nil && c.controlled()
+	lpcControlled := heartbeatErr == nil && c.controlled(&c.lpc)
+	lppControlled := heartbeatErr == nil && c.controlled(&c.lpp)
 	c.mux.Unlock()
 
 	// oldest first, so a newer duration is not overwritten by the maximum of an older write
 	for _, msg := range slices.Sorted(maps.Keys(pending)) {
 		configs := pending[msg]
 
-		if !controlled {
+		if !configsControlled(configs, lpcControlled, lppControlled) {
 			c.log.DEBUG.Println("denying device configuration write without energy guard control:", msg, formatConfigs(configs))
 			approve(msg, false, "no heartbeat and limit received")
 			continue
@@ -301,6 +302,21 @@ func (c *EEBus) approveDeviceConfigurations(
 		c.log.DEBUG.Println("approving device configuration write:", msg, formatConfigs(configs))
 		approve(msg, true, "")
 	}
+}
+
+// configsControlled reports whether the Energy Guard controls the use case of every key written: the failsafe
+// limits belong to LPC or LPP, the shared failsafe duration minimum to either ([LPC-TS-041] [LPP-TS-041]).
+// LPC and LPP are handed the same keys, so both reach the same decision.
+func configsControlled(configs []ucapi.PendingDeviceConfiguration, lpc, lpp bool) bool {
+	return (lpc || lpp) && !slices.ContainsFunc(configs, func(config ucapi.PendingDeviceConfiguration) bool {
+		switch config.KeyName {
+		case model.DeviceConfigurationKeyNameTypeFailsafeConsumptionActivePowerLimit:
+			return !lpc
+		case model.DeviceConfigurationKeyNameTypeFailsafeProductionActivePowerLimit:
+			return !lpp
+		}
+		return false
+	})
 }
 
 // failsafeDuration returns the failsafe duration minimum a configuration write states, zero if unreadable

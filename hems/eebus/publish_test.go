@@ -75,7 +75,7 @@ func TestPublish_Failsafe(t *testing.T) {
 
 	// heartbeat missing -> failsafe
 	require.NoError(t, c.run())
-	require.Equal(t, StatusFailsafe, c.status)
+	require.Equal(t, StatusFailsafe, c.status())
 	assert.False(t, c.consumptionLimit.IsActive)
 	assert.Zero(t, c.consumptionLimit.Duration)
 	assert.False(t, c.productionLimit.IsActive)
@@ -91,14 +91,14 @@ func TestPublish_Failsafe(t *testing.T) {
 func TestPublish_Autonomous(t *testing.T) {
 	c := newStartingEEBus(t)
 	require.NoError(t, c.run())
-	require.Equal(t, StatusInit, c.status)
+	require.Equal(t, StatusInit, c.status())
 
 	c.consumptionLimit = ucapi.LoadLimit{Value: 5000, IsActive: true, IsChangeable: true}
-	c.limitReceived = time.Now()
+	c.setLimitReceived(time.Now())
 
-	c.statusUpdated = time.Now().Add(-failsafeReleaseTimeout)
+	c.setStatusUpdated(time.Now().Add(-failsafeReleaseTimeout))
 	require.NoError(t, c.run())
-	require.Equal(t, StatusAutonomous, c.status)
+	require.Equal(t, StatusAutonomous, c.status())
 	assert.False(t, c.consumptionLimit.IsActive)
 
 	lpc, _ := withPublishMocks(t, c)
@@ -115,7 +115,7 @@ func TestPublish_RetriedAfterFailure(t *testing.T) {
 
 	// heartbeat missing -> failsafe
 	require.NoError(t, c.run())
-	require.Equal(t, StatusFailsafe, c.status)
+	require.Equal(t, StatusFailsafe, c.status())
 
 	lpc, lpp := withPublishMocks(t, c)
 	lpc.EXPECT().SetConsumptionLimit(ucapi.LoadLimit{Value: 5000, IsChangeable: true}).Return(errors.New("failed")).Once()
@@ -143,7 +143,7 @@ func TestPublish_NothingToState(t *testing.T) {
 
 	c = newTestEEBus(t)
 	require.NoError(t, c.run()) // failsafe without an active limit
-	require.Equal(t, StatusFailsafe, c.status)
+	require.Equal(t, StatusFailsafe, c.status())
 
 	withPublishMocks(t, c)
 	c.publishLimitStates()
@@ -205,7 +205,7 @@ func TestPublish_FailsafeDeniedWrite(t *testing.T) {
 
 	// heartbeat missing -> failsafe
 	require.NoError(t, c.run())
-	require.Equal(t, StatusFailsafe, c.status)
+	require.Equal(t, StatusFailsafe, c.status())
 
 	writeLimits(t, c, false)
 	assert.False(t, c.consumptionLimit.IsActive)
