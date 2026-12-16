@@ -19,8 +19,6 @@ package charger
 
 import (
 	"context"
-	"encoding/binary"
-	"errors"
 	"fmt"
 	"time"
 
@@ -32,11 +30,9 @@ import (
 )
 
 type SchneiderG4S struct {
-	log   *util.Logger
-	conn  *modbus.Connection
-	curr  uint16
-	read  func(address, quantity uint16) ([]byte, error)
-	write func(address, value uint16) error
+	log  *util.Logger
+	conn *modbus.Connection
+	curr uint16
 }
 
 const (
@@ -91,45 +87,16 @@ func NewSchneiderG4S(ctx context.Context, settings modbus.TcpSettings) (api.Char
 		curr: 6,
 	}
 
-	// Detect the supported Modbus register protocol. Only fall back to input
-	// registers when holding-register access is rejected with a Modbus exception.
+	// get initial state from charger
 	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegSetPoint, 1)
-	switch {
-	case err == nil:
-		wb.log.DEBUG.Println("using FC03/FC06 protocol")
-
-		wb.read = wb.conn.ReadHoldingRegisters
-		wb.write = func(address, value uint16) error {
-			_, err := wb.conn.WriteSingleRegister(address, value)
-			return err
-		}
-
-	case modbus.IsException(err):
-		b2, err2 := wb.conn.ReadInputRegisters(schneiderG4SRegSetPoint, 1)
-		if err2 != nil {
-			return nil, fmt.Errorf("current limit: %w", errors.Join(err, err2))
-		}
-		b = b2
-
-		wb.log.DEBUG.Println("using FC04/FC16 protocol")
-
-		wb.read = wb.conn.ReadInputRegisters
-		wb.write = func(address, value uint16) error {
-			data := make([]byte, 2)
-			binary.BigEndian.PutUint16(data, value)
-			_, err := wb.conn.WriteMultipleRegisters(address, 1, data)
-			return err
-		}
-
-	default:
+	if err != nil {
 		return nil, fmt.Errorf("current limit: %w", err)
 	}
-
 	if u := encoding.Uint16(b); u > wb.curr {
 		wb.curr = u
 	}
 
-	b, err = wb.read(schneiderG4SRegLifebit, 1)
+	b, err = wb.conn.ReadHoldingRegisters(schneiderG4SRegLifebit, 1)
 	if err != nil {
 		return nil, fmt.Errorf("heartbeat timeout: %w", err)
 	}
@@ -148,7 +115,7 @@ func (wb *SchneiderG4S) heartbeat(ctx context.Context, timeout time.Duration) {
 			return
 		}
 
-		if err := wb.write(schneiderG4SRegLifebit, 1); err != nil {
+		if _, err := wb.conn.WriteSingleRegister(schneiderG4SRegLifebit, 1); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}
 	}
@@ -156,7 +123,7 @@ func (wb *SchneiderG4S) heartbeat(ctx context.Context, timeout time.Duration) {
 
 // Status implements the api.Charger interface
 func (wb *SchneiderG4S) Status() (api.ChargeStatus, error) {
-	b, err := wb.read(schneiderG4SRegEvState, 1)
+	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegEvState, 1)
 	if err != nil {
 		return api.StatusNone, err
 	}
@@ -177,7 +144,7 @@ func (wb *SchneiderG4S) Status() (api.ChargeStatus, error) {
 
 // Enabled implements the api.Charger interface
 func (wb *SchneiderG4S) Enabled() (bool, error) {
-	b, err := wb.read(schneiderG4SRegSetPoint, 1)
+	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegSetPoint, 1)
 	if err != nil {
 		return false, err
 	}
@@ -192,12 +159,13 @@ func (wb *SchneiderG4S) Enable(enable bool) error {
 		u = wb.curr
 	}
 
-	return wb.write(schneiderG4SRegSetPoint, u)
+	_, err := wb.conn.WriteSingleRegister(schneiderG4SRegSetPoint, u)
+	return err
 }
 
 // MaxCurrent implements the api.Charger interface
 func (wb *SchneiderG4S) MaxCurrent(current int64) error {
-	err := wb.write(schneiderG4SRegSetPoint, uint16(current))
+	_, err := wb.conn.WriteSingleRegister(schneiderG4SRegSetPoint, uint16(current))
 	if err == nil {
 		wb.curr = uint16(current)
 	}
@@ -207,7 +175,7 @@ func (wb *SchneiderG4S) MaxCurrent(current int64) error {
 
 // CurrentPower implements the api.Meter interface
 func (wb *SchneiderG4S) CurrentPower() (float64, error) {
-	b, err := wb.read(schneiderG4SRegPower, 2)
+	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegPower, 2)
 	if err != nil {
 		return 0, err
 	}
@@ -219,7 +187,7 @@ var _ api.ChargeRater = (*SchneiderG4S)(nil)
 // ChargedEnergy implements the api.ChargeRater interface
 func (wb *SchneiderG4S) ChargedEnergy() (float64, error) {
 	// station meter energy restarts at zero when a vehicle connects
-	b, err := wb.read(schneiderG4SRegEnergy, 2)
+	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegEnergy, 2)
 	if err != nil {
 		return 0, err
 	}
@@ -243,7 +211,7 @@ func (wb *SchneiderG4S) Voltages() (float64, float64, float64, error) {
 
 // getPhaseValues returns 3 sequential phase values
 func (wb *SchneiderG4S) getPhaseValues(reg uint16) (float64, float64, float64, error) {
-	b, err := wb.read(reg, 6)
+	b, err := wb.conn.ReadHoldingRegisters(reg, 6)
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -260,7 +228,7 @@ var _ api.ChargeTimer = (*SchneiderG4S)(nil)
 
 // ChargeDuration implements the api.ChargeTimer interface
 func (wb *SchneiderG4S) ChargeDuration() (time.Duration, error) {
-	b, err := wb.read(schneiderG4SRegChargingTime, 2)
+	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegChargingTime, 2)
 	if err != nil {
 		return 0, err
 	}
@@ -272,25 +240,25 @@ var _ api.Diagnosis = (*SchneiderG4S)(nil)
 
 // Diagnose implements the api.Diagnosis interface
 func (wb *SchneiderG4S) Diagnose() {
-	if b, err := wb.read(schneiderG4SRegCpwState, 1); err == nil {
+	if b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegCpwState, 1); err == nil {
 		fmt.Printf("\tcpwState:\t\t%d\n", encoding.Uint16(b))
 	}
-	if b, err := wb.read(schneiderG4SRegEvState, 1); err == nil {
+	if b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegEvState, 1); err == nil {
 		fmt.Printf("\tevState:\t\t%d\n", encoding.Uint16(b))
 	}
-	if b, err := wb.read(schneiderG4SRegLastStopCause, 1); err == nil {
+	if b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegLastStopCause, 1); err == nil {
 		fmt.Printf("\tLast stop cause:\t%d\n", encoding.Uint16(b))
 	}
-	if b, err := wb.read(schneiderG4SRegCommandStatus, 1); err == nil {
+	if b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegCommandStatus, 1); err == nil {
 		fmt.Printf("\tCommand status:\t\t%d\n", encoding.Uint16(b))
 	}
-	if b, err := wb.read(schneiderG4SRegSetCommand, 1); err == nil {
+	if b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegSetCommand, 1); err == nil {
 		fmt.Printf("\tSet command:\t\t%d\n", encoding.Uint16(b))
 	}
-	if b, err := wb.read(schneiderG4SRegSetPoint, 1); err == nil {
+	if b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegSetPoint, 1); err == nil {
 		fmt.Printf("\tSet Point:\t\t%d\n", encoding.Uint16(b))
 	}
-	if b, err := wb.read(schneiderG4SRegLifebit, 1); err == nil {
+	if b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegLifebit, 1); err == nil {
 		fmt.Printf("\tLifebit:\t\t%d\n", encoding.Uint16(b))
 	}
 }
