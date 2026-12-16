@@ -359,12 +359,16 @@ func TestLimitWrite_RejectedWhileLimited(t *testing.T) {
 
 	c.updateHeartbeat()
 	c.setConsumptionLimitData(ucapi.LoadLimit{Value: 3000, IsActive: true})
+	c.setProductionLimitData(ucapi.LoadLimit{Value: -2000, IsActive: true})
 	require.NoError(t, c.run())
 	assertConsumptionLimit(t, c, 3000)
+	assert.Equal(t, 2000.0, *c.MaxProductionPower())
 
 	writeInvalidLimits(t, c)
 
 	require.NoError(t, c.run())
 	assert.Equal(t, StatusNormal, c.lpc.status)
+	assert.Equal(t, StatusNormal, c.lpp.status)
 	assertConsumptionLimit(t, c, 3000)
+	assert.Equal(t, 2000.0, *c.MaxProductionPower())
 }
