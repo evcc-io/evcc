@@ -235,7 +235,7 @@ func (c *EEBus) productionWriteApprovalRequired() {
 			continue
 		}
 
-		// [LPP-TS-002]: ACK the accepted APPL
+		// an accepted limit must be confirmed with an ACK ([LPP-TS-002])
 		c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, true, "")
 		c.publishMu.Unlock()
 	}
