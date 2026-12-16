@@ -21,7 +21,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"sync/atomic"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -31,19 +30,13 @@ import (
 	"github.com/volkszaehler/mbmd/encoding"
 )
 
-// schneiderG4SLimits are the current limits in A
-type schneiderG4SLimits struct {
-	min1p, min3p, max float64
-}
-
 // SchneiderG4S charger implementation
 type SchneiderG4S struct {
 	log     *util.Logger
 	conn    *modbus.Connection
 	curr    uint16
 	meterG  func() ([]byte, error)
-	limitsG func() (schneiderG4SLimits, error)
-	phase1  atomic.Bool // single-phase charging detected, kept until disconnect
+	limitsG func() ([2]float64, error)
 }
 
 const (
@@ -54,8 +47,7 @@ const (
 	schneiderG4SRegCommandStatus = 20
 	schneiderG4SRegSetCommand    = 150
 	schneiderG4SRegSetPoint      = 301
-	schneiderG4SRegMinCurrent1p  = 304 // single-phase load shedding floor
-	schneiderG4SRegMinCurrent3p  = 305 // three-phase load shedding floor
+	schneiderG4SRegMinCurrents   = 304 // load shedding floor, single-phase and three-phase
 	schneiderG4SRegCurrents      = 350
 	schneiderG4SRegEnergy        = 356
 	schneiderG4SRegPower         = 358
@@ -158,7 +150,6 @@ func (wb *SchneiderG4S) Status() (api.ChargeStatus, error) {
 
 	switch s {
 	case 0:
-		wb.phase1.Store(false)
 		return api.StatusA, nil
 	case 1, 2:
 		return api.StatusB, nil
@@ -212,51 +203,23 @@ func (wb *SchneiderG4S) GetMaxCurrent() (float64, error) {
 	return float64(encoding.Uint16(b)), nil
 }
 
-func (wb *SchneiderG4S) limits() (schneiderG4SLimits, error) {
-	var res schneiderG4SLimits
+// limits returns the min and max current
+func (wb *SchneiderG4S) limits() ([2]float64, error) {
+	var res [2]float64
 
-	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegMinCurrent1p, 2)
+	// single-phase and three-phase floor
+	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegMinCurrents, 2)
 	if err != nil {
 		return res, err
 	}
-	res.min1p = float64(encoding.Uint16(b))
-	res.min3p = float64(encoding.Uint16(b[2:]))
+	res[0] = float64(min(encoding.Uint16(b), encoding.Uint16(b[2:])))
 
 	if b, err = wb.conn.ReadHoldingRegisters(schneiderG4SRegMaxCurrent, 1); err != nil {
 		return res, err
 	}
-	res.max = float64(encoding.Uint16(b))
+	res[1] = float64(encoding.Uint16(b))
 
 	return res, nil
-}
-
-// singlePhase returns true if the installation or the connected vehicle uses a single phase
-func (wb *SchneiderG4S) singlePhase() (bool, error) {
-	u1, u2, u3, err := wb.Voltages()
-	if err != nil {
-		return false, err
-	}
-
-	const minVoltage = 100
-	if u1 >= minVoltage && u2 < minVoltage && u3 < minVoltage {
-		return true, nil
-	}
-
-	i1, i2, i3, err := wb.Currents()
-	if err != nil {
-		return false, err
-	}
-
-	// L1 includes the consumption of the electronic board, charging is above 1A
-	const minCurrent = 1
-	switch {
-	case i2 > minCurrent || i3 > minCurrent:
-		wb.phase1.Store(false)
-	case i1 > minCurrent:
-		wb.phase1.Store(true)
-	}
-
-	return wb.phase1.Load(), nil
 }
 
 var _ api.CurrentLimiter = (*SchneiderG4S)(nil)
@@ -264,21 +227,7 @@ var _ api.CurrentLimiter = (*SchneiderG4S)(nil)
 // GetMinMaxCurrent implements the api.CurrentLimiter interface
 func (wb *SchneiderG4S) GetMinMaxCurrent() (float64, float64, error) {
 	res, err := wb.limitsG()
-	if err != nil {
-		return 0, 0, err
-	}
-
-	phase1, err := wb.singlePhase()
-	if err != nil {
-		return 0, 0, err
-	}
-
-	// three-phase floor until single-phase charging is detected, the charger suspends below
-	if phase1 {
-		return res.min1p, res.max, nil
-	}
-
-	return res.min3p, res.max, nil
+	return res[0], res[1], err
 }
 
 // meter returns the cached meter block starting at the given register
