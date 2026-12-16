@@ -183,9 +183,8 @@ func (c *EEBus) updateProductionLimit() {
 	c.setProductionLimitData(limit)
 }
 
-// consumptionWriteApprovalRequired only approves or denies pending writes. A partial write
-// (e.g. value and duration only) is reported with its missing fields defaulted, so the
-// approved limit is stored from the merged data by the following DataUpdateLimit.
+// consumptionWriteApprovalRequired only approves or denies: pending partial writes have missing fields
+// defaulted, the following DataUpdateLimit stores the merged limit.
 func (c *EEBus) consumptionWriteApprovalRequired() {
 	for msg, limit := range c.cs.CsLPCInterface.PendingConsumptionLimits() {
 		c.log.DEBUG.Println("CS LPC PendingConsumptionLimit:", msg, limit)
