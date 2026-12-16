@@ -1,6 +1,8 @@
 template: sonoff
 products:
   - { brand: SONOFF, description: { generic: MINI-1GSP } }
+  - { brand: SONOFF, description: { generic: PRO-2GSP } }
+  - { brand: SONOFF, description: { generic: PRO-4GSP } }
 requirements:
   description:
     de: Benötigt ein Gerät mit SONOFF RPC API. Das Passwort wird im lokalen Webinterface des Geräts festgelegt.

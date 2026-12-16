@@ -129,8 +129,14 @@ func NewEEBusOHPCF(ctx context.Context, embed *embed, ski, ip string, reboost ti
 	// a device without OHPCF never announces a compressor and would error on
 	// every cycle instead of failing here (#33461)
 	if _, ok := c.connectedCompressor(); !ok {
+		// a remote that stays silent is not the same as one without OHPCF
+		err := errors.New("remote did not announce any use cases")
+		if inst.HasUseCases(ski) {
+			err = fmt.Errorf("missing use case: %s", model.UseCaseNameTypeOptimizationOfSelfConsumptionByHeatPumpCompressorFlexibility)
+		}
+
 		inst.ReleaseDevice(ski, c)
-		return nil, fmt.Errorf("missing use case: %s", model.UseCaseNameTypeOptimizationOfSelfConsumptionByHeatPumpCompressorFlexibility)
+		return nil, err
 	}
 
 	// unregister device when context is cancelled (e.g. UI config validation)
@@ -428,10 +434,15 @@ func ohpcfControlAction(state ucapi.CompressorPowerConsumptionStateType, enable 
 	return ohpcfNone
 }
 
-// stop pauses the optional consumption if the compressor permits it, otherwise
-// it aborts the process.
+// stop pauses a running optional consumption if the compressor permits it, otherwise it
+// aborts the process. It returns api.ErrNotAvailable if the process allows neither.
 func (c *EEBusOHPCF) stop(entity spineapi.EntityRemoteInterface) error {
-	if pausable, err := c.cem.OHPCF.ConsumptionIsPausable(entity); err == nil && pausable {
+	// read the state here, a scheduled process may have started since the caller looked
+	state, err := c.cem.OHPCF.PowerConsumptionProcessState(entity)
+	running := err == nil && state == ucapi.CompressorPowerConsumptionStateRunning
+
+	// a process that has not started yet cannot be paused, only aborted
+	if pausable, err := c.cem.OHPCF.ConsumptionIsPausable(entity); running && err == nil && pausable {
 		return eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
 			return c.cem.OHPCF.PausePowerConsumptionProcess(entity, cb)
 		})

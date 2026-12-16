@@ -543,11 +543,13 @@
 				/>
 				<VehicleModal
 					:is-sponsor="isSponsor"
+					:remote-enabled="remoteEnabled"
 					@vehicle-changed="vehicleChanged"
 					@disable="({ id, disable }) => handleDisable('vehicle', id, disable)"
 				/>
 				<MeterModal
 					:is-sponsor="isSponsor"
+					:remote-enabled="remoteEnabled"
 					@changed="meterChanged"
 					@disable="({ id, disable }) => handleDisable('meter', id, disable)"
 				/>
@@ -558,6 +560,7 @@
 				/>
 				<ChargerModal
 					:is-sponsor="isSponsor"
+					:remote-enabled="remoteEnabled"
 					:ocpp="ocpp"
 					:has-device-error="hasDeviceError"
 					@changed="chargerChanged"
@@ -566,6 +569,7 @@
 					name="subcharger"
 					hide-disable
 					:is-sponsor="isSponsor"
+					:remote-enabled="remoteEnabled"
 					:ocpp="ocpp"
 					:has-device-error="hasDeviceError"
 					@changed="chargerChanged"
@@ -638,7 +642,7 @@
 					:yamlSource="eebus?.yamlSource"
 					@changed="loadDirty"
 				/>
-				<OcppModal :ocpp="ocpp" :stationTitles="stationTitles" />
+				<OcppModal :ocpp="ocpp" :forwarder="ocppforwarder" :stationTitles="stationTitles" />
 				<OcppForwarderModal @changed="loadDirty" />
 				<BackupRestoreModal v-bind="backupRestoreProps" />
 				<SecurityModal :auth-disabled="authDisabled" />
@@ -1339,6 +1343,9 @@ export default defineComponent({
 		sponsor() {
 			return store.state?.sponsor;
 		},
+		remoteEnabled(): boolean {
+			return Boolean(this.remote?.config?.enabled);
+		},
 		isSponsor(): boolean {
 			return !!this.sponsor?.status?.name;
 		},
@@ -1347,6 +1354,9 @@ export default defineComponent({
 		},
 		ocpp() {
 			return store.state?.ocpp;
+		},
+		ocppforwarder() {
+			return store.state?.ocppforwarder;
 		},
 		telemetry() {
 			return store.state?.telemetry;

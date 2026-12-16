@@ -869,9 +869,6 @@
       "warningUrlPath": "URL parasti nav nepieciešams ceļš. Vai esat pārliecināts, ka tas ir pareizi?"
     },
     "ocpp": {
-      "forwardingConfigured": "Pārsūtīšana konfigurēta",
-      "forwardingError": "Pārsūtīšanas kļūda",
-      "forwardingOff": "Nav konfigurēta pārsūtīšana",
       "noChargers": "Nav atpazīts neviens OCPP lādētājs.",
       "stations": "Staciju ID",
       "stationsHelp": "Konfigurēti un atpazīti OCPP lādētāji. Papildus lokālai vadībai varat pārsūtīt ziņojumus uz ārēju serveri (piem. norēķiniem).",
@@ -892,14 +889,6 @@
       "labelInsecure": "Sertifikātu validācija",
       "password": "Parole",
       "passwordHelp": "HTTP Basic Auth autentifikācijai ārējā serverī.",
-      "readOnly": {
-        "check": "Bloķēt komandas no ārējā servera",
-        "help": {
-          "false": "Ārējais serveris var sūtīt komandas lādētājam caur evcc.",
-          "true": "Ārējais serveris saņem visus lādētāja ziņojumus, bet nevar sūtīt komandas. evcc saglabā ekskluzīvu kontroli."
-        },
-        "label": "Ārējā servera komandas"
-      },
       "status": "Statuss",
       "upstreamStationId": "Stacijas ID",
       "upstreamStationIdHelp": "Lādētāja identifikators, kas tiek sūtīts ārējam serverim.",

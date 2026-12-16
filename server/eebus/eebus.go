@@ -479,6 +479,27 @@ func (c *EEBus) HasDevices(ski string) bool {
 	return len(c.clientsFor(ski)) > 0
 }
 
+// HasUseCases reports whether the remote with given ski announced any use case.
+// An empty ski refers to the device paired via the SHIP Pairing Service.
+func (c *EEBus) HasUseCases(ski string) bool {
+	ski = shiputil.NormalizeSKI(ski)
+
+	c.mux.Lock()
+	defer c.mux.Unlock()
+
+	for _, remote := range c.service.LocalDevice().RemoteDevices() {
+		rs := remote.Ski()
+		if rs != ski && (ski != pairedSki || !c.isPaired(rs)) {
+			continue
+		}
+		if len(remote.UseCases()) > 0 {
+			return true
+		}
+	}
+
+	return false
+}
+
 // RegisterDevice subscribes a device to the remote service with given ski.
 // An empty ski subscribes to the device paired via the SHIP Pairing Service.
 func (c *EEBus) RegisterDevice(ski, ip string, device Device) error {

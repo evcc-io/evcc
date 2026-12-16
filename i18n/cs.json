@@ -869,9 +869,6 @@
       "warningUrlPath": "URL většinou nepotřebuje cestu. Jste si jisti?"
     },
     "ocpp": {
-      "forwardingConfigured": "Přeposlání nakonfigurováno",
-      "forwardingError": "Chyba přeposílání",
-      "forwardingOff": "Přeposílání není nastaveno",
       "noChargers": "Nebyly nalezeny žádné nabíječky OCPP.",
       "stations": "ID stanice",
       "stationsHelp": "Nastavené a detekované nabíječky kompatibilní s OCPP. Kromě lokálního řízení můžete nastavit přeposílání na externí server (např. pro vyúčtování).",
@@ -892,14 +889,6 @@
       "labelInsecure": "Ověření certifikátu",
       "password": "Heslo",
       "passwordHelp": "Pro autorizaci HTTP Basic Auth na server.",
-      "readOnly": {
-        "check": "Zablokovat řízení externím serverem",
-        "help": {
-          "false": "Externí server může zasílat příkazy nabíjecí stanici skrze přeposílání OCPP zpráv přes evcc.",
-          "true": "Externí server dostane všechny stavové zprávy, ale nemůže nabíječku řídit. evcc zůstává jediným řídícím serverem."
-        },
-        "label": "Externí ovládání"
-      },
       "status": "Stav",
       "upstreamStationId": "ID stanice",
       "upstreamStationIdHelp": "Identifikátor nabíječky odeslán na upstream server.",

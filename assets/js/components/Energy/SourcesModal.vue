@@ -104,7 +104,6 @@
 				</tfoot>
 			</table>
 		</div>
-		<p v-if="hasCost" class="small text-muted mb-0">{{ $t("energy.sources.hint") }}</p>
 	</GenericModal>
 </template>
 

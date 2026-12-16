@@ -866,9 +866,6 @@
       "warningUrlPath": "URL ei yleensä sisällä polkua. Oletko varma, että asetus on oikein?"
     },
     "ocpp": {
-      "forwardingConfigured": "Välitys määritetty",
-      "forwardingError": "Välitysvirhe",
-      "forwardingOff": "Välitystä ei ole määritelty",
       "noChargers": "Ei havaittu OCPP-latureita.",
       "stations": "Asemien tunnisteet",
       "stationsHelp": "Määritetyt ja tunnistetut OCPP-laturit. Paikallisen ohjauksen lisäksi voit välittää viestit ulkoiselle palvelimelle (esim. laskutuksen vuoksi).",
@@ -889,14 +886,6 @@
       "labelInsecure": "Varmenteen varmistus",
       "password": "Salasana",
       "passwordHelp": "HTTP-perus-autentikointia varten välitettävälle palvelimelle.",
-      "readOnly": {
-        "check": "Estä komentojen vastaanotto välitettävältä palvelimelta",
-        "help": {
-          "false": "Välitettävä palvelimen voi lähettää komentoja laturille evcc:n välittämänä.",
-          "true": "Välitettävä palvelin saa kaikki laturin viestit, mutta ei voi lähettää ohjauskäskyjä. evcc pidättää hallinnan vain itsellään."
-        },
-        "label": "Välittevän palvelimen ohjaus"
-      },
       "status": "Tila",
       "upstreamStationId": "Aseman tunniste",
       "upstreamStationIdHelp": "Laturin tunniste, joka lähetetään välitettävälle palvelimelle.",
