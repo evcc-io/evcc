@@ -185,6 +185,7 @@ func (c *EEBus) updateProductionLimit() {
 func (c *EEBus) consumptionWriteApprovalRequired() {
 	for msg, limit := range c.cs.CsLPCInterface.PendingConsumptionLimits() {
 		c.log.DEBUG.Println("CS LPC PendingConsumptionLimit:", msg, limit)
+		// NACK a negative APCL, state is kept ([LPC-TS-001] [LPC-TS-004] [LPC-TS-035/1] [LPC-907/1] [LPC-907/2])
 		if invalidLimit(limit.Value) {
 			c.cs.CsLPCInterface.ApproveOrDenyConsumptionLimit(msg, false, "invalid limit")
 			continue
@@ -195,6 +196,7 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 		accept := c.acceptsLimitWrite()
 		if accept {
 			c.unpublished.consumption = false // superseded by this limit
+			// stored as sent, also above the nominal max ([LPC-TS-035/4])
 			c.setConsumptionLimitData(limit)
 		}
 		c.mux.Unlock()
@@ -206,6 +208,7 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 			continue
 		}
 
+		// ACK an accepted APCL ([LPC-TS-002])
 		c.cs.CsLPCInterface.ApproveOrDenyConsumptionLimit(msg, true, "")
 		c.publishMu.Unlock()
 	}
@@ -254,7 +257,7 @@ func (c *EEBus) approveDeviceConfigurations(
 	setDuration func(duration time.Duration, changeable bool) error,
 ) {
 	// LPC-003/2: in "init", "failsafe state" and "unlimited/autonomous" only a heartbeat
-	// and a following limit write are evaluated, other writes are declined
+	// and a following limit write are evaluated, other writes are declined ([LPC-TS-037] [LPP-TS-037])
 	c.mux.Lock()
 	_, heartbeatErr := c.heartbeat.Get()
 	controlled := heartbeatErr == nil && c.controlled()
@@ -270,15 +273,17 @@ func (c *EEBus) approveDeviceConfigurations(
 			continue
 		}
 
+		// NACK writes not accepted, e.g. a negative failsafe limit ([LPC-TS-005] [LPP-TS-005])
 		invalid := slices.ContainsFunc(configs, invalidFailsafeLimit)
 		for _, config := range configs {
 			d, ok := failsafeDuration(config)
 			if !ok {
 				continue
 			}
+			// NACK outside 2h..24h ([LPC-TS-014] [LPC-TS-015/1] [LPP-TS-014] [LPP-TS-015/1])
 			invalid = invalid || d < failsafeDurationMin || d > failsafeDurationMax
 
-			// [LPC-022/5] above our maximum, the maximum becomes the failsafe duration minimum
+			// [LPC-022/5] above our maximum, the maximum becomes the failsafe duration minimum ([LPC-TS-016] [LPP-TS-016])
 			if d > failsafeDurationMax {
 				if err := setDuration(failsafeDurationMax, true); err != nil {
 					c.log.ERROR.Println("SetFailsafeDurationMinimum:", err)
