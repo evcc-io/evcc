@@ -247,31 +247,26 @@ func (lp *Loadpoint) optimizerSolarShare(s *types.Suggestion) float64 {
 // to the regular pv control loop. Otherwise current and phases follow the
 // suggested power, only the level is the optimizer's decision.
 func (lp *Loadpoint) optimizerCharging(s *types.Suggestion) (bool, error) {
-	if lp.surplusRegime(s) {
+	if surplus := lp.surplusRegime(s); surplus || lp.partialSurplusRegime(s) {
+		// surplus:
 		// the charge power matches the forecast surplus, which only holds on average-
 		// the pv loop tracks the measured one, so its timers must keep running
-		if lp.pvTimer.Equal(elapsed) {
-			// elapsed by a previous grid-fed slot, would disable on the first dip
-			lp.resetPVTimer()
-		}
-
-		lp.log.DEBUG.Printf("optimizer: charge (%.0fW), following pv surplus", s.Charge)
-		return false, nil
-	}
-
-	if lp.partialSurplusRegime(s) {
+		// partial surplus:
 		// the charge power is at minimum and the optimizer expects it to be
-		// partially covered by surplus. This only holds on average.
-		// The PV loop implements the optimizer's intent better thanks to
-		// realtime reaction to unexpected pv yield or demand spikes based on
-		// enable and disable thresholds and timers.
-
+		// partially covered by surplus. This also only holds on average.
+		// The PV loop implements tracks the optimizer's intent better than fixed
+		// charging thanks to realtime reaction to unexpected PV yield
 		if lp.pvTimer.Equal(elapsed) {
 			// elapsed by a previous grid-fed slot, would disable on the first dip
 			lp.resetPVTimer()
 		}
 
-		lp.log.DEBUG.Printf("optimizer: charge (%.0fW), following partial pv surplus", s.Charge)
+		if surplus {
+			lp.log.DEBUG.Printf("optimizer: charge (%.0fW), following pv surplus", s.Charge)
+		} else {
+			lp.log.DEBUG.Printf("optimizer: charge (%.0fW), following partial pv surplus", s.Charge)
+		}
+
 		return false, nil
 	}
 
