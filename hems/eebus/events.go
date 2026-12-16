@@ -187,6 +187,9 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 		c.log.DEBUG.Println("CS LPC PendingConsumptionLimit:", msg, limit)
 		// NACK a negative APCL, state is kept ([LPC-TS-001] [LPC-TS-004] [LPC-TS-035/1] [LPC-907/1] [LPC-907/2])
 		if invalidLimit(limit.Value) {
+			c.mux.Lock()
+			c.limitRejected(&c.lpc)
+			c.mux.Unlock()
 			c.cs.CsLPCInterface.ApproveOrDenyConsumptionLimit(msg, false, "invalid limit")
 			continue
 		}
@@ -218,6 +221,9 @@ func (c *EEBus) productionWriteApprovalRequired() {
 	for msg, limit := range c.cs.CsLPPInterface.PendingProductionLimits() {
 		c.log.DEBUG.Println("CS LPP PendingProductionLimit:", msg, limit)
 		if invalidLimit(-limit.Value) { // [LPP-TS-001], [LPP-TS-035/1]: positive APPL NACKed, state kept
+			c.mux.Lock()
+			c.limitRejected(&c.lpp)
+			c.mux.Unlock()
 			c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, false, "invalid limit")
 			continue
 		}

@@ -505,6 +505,15 @@ func (c *EEBus) limitWritten(uc *useCase) {
 	}
 }
 
+// limitRejected counts a limit the CS NACKs as written if it follows a heartbeat and the Energy Guard does not
+// control the use case yet: it leads to "unlimited/controlled" ([LPC-918] [LPC-TS-018] [LPP-918] [LPP-TS-018]).
+// Without a preceding heartbeat, or while controlled, the state is kept. Caller holds the mutex.
+func (c *EEBus) limitRejected(uc *useCase) {
+	if !c.controlled(uc) && c.acceptsLimitWrite(uc) {
+		c.limitWritten(uc)
+	}
+}
+
 // limitFollowsHeartbeat reports whether a limit of the use case was written after the first
 // heartbeat since it was last missing. Caller holds the mutex.
 func (c *EEBus) limitFollowsHeartbeat(uc *useCase) bool {

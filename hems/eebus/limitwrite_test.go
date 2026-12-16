@@ -252,3 +252,70 @@ func TestLimitWrite_Autonomous(t *testing.T) {
 		assertConsumptionLimit(t, c, testPendingConsumption)
 	})
 }
+
+// writeInvalidLimits sends one invalid pending LPC and LPP limit write each and expects them NACKed
+func writeInvalidLimits(t *testing.T, c *EEBus) {
+	t.Helper()
+
+	lpc := c.cs.CsLPCInterface.(*mocks.CsLPCInterface)
+	lpp := c.cs.CsLPPInterface.(*mocks.CsLPPInterface)
+
+	lpc.EXPECT().PendingConsumptionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
+		1: {Value: -1000, IsActive: true},
+	}).Once()
+	lpp.EXPECT().PendingProductionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
+		2: {Value: 1000, IsActive: true},
+	}).Once()
+	lpc.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), false, "invalid limit").Once()
+	lpp.EXPECT().ApproveOrDenyProductionLimit(model.MsgCounterType(2), false, "invalid limit").Once()
+
+	c.consumptionWriteApprovalRequired()
+	c.productionWriteApprovalRequired()
+}
+
+// TestLimitWrite_RejectedAfterHeartbeat covers [LPC-TS-018] [LPP-TS-018] (CSTransition1_001, CSConnection_003):
+// a limit NACKed after a heartbeat leaves "init" for "unlimited/controlled".
+func TestLimitWrite_RejectedAfterHeartbeat(t *testing.T) {
+	c := newStartingEEBus(t)
+	require.NoError(t, c.run())
+
+	c.updateHeartbeat()
+	writeInvalidLimits(t, c)
+
+	require.NoError(t, c.run())
+	assert.Equal(t, StatusNormal, c.lpc.status)
+	assert.Equal(t, StatusNormal, c.lpp.status)
+	assertConsumptionLimit(t, c, 0)
+	assertProductionLimit(t, c, false)
+}
+
+// TestLimitWrite_RejectedWithoutHeartbeat: a NACKed limit without preceding heartbeat keeps "init".
+func TestLimitWrite_RejectedWithoutHeartbeat(t *testing.T) {
+	c := newStartingEEBus(t)
+	require.NoError(t, c.run())
+
+	writeInvalidLimits(t, c)
+	c.updateHeartbeat()
+
+	require.NoError(t, c.run())
+	assert.Equal(t, StatusInit, c.lpc.status)
+	assert.Equal(t, StatusInit, c.lpp.status)
+	assertConsumptionLimit(t, c, testFailsafeConsumption)
+}
+
+// TestLimitWrite_RejectedWhileLimited covers [LPC-TS-035/1] [LPP-TS-035/1]: a NACKed limit keeps "limited".
+func TestLimitWrite_RejectedWhileLimited(t *testing.T) {
+	c := newStartingEEBus(t)
+	require.NoError(t, c.run())
+
+	c.updateHeartbeat()
+	c.setConsumptionLimitData(ucapi.LoadLimit{Value: 3000, IsActive: true})
+	require.NoError(t, c.run())
+	assertConsumptionLimit(t, c, 3000)
+
+	writeInvalidLimits(t, c)
+
+	require.NoError(t, c.run())
+	assert.Equal(t, StatusNormal, c.lpc.status)
+	assertConsumptionLimit(t, c, 3000)
+}
