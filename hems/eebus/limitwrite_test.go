@@ -37,15 +37,28 @@ func writeLimits(t *testing.T, c *EEBus, approve bool) {
 		reason = "no preceding heartbeat"
 	}
 
+	writeLimitValues(t, c, testPendingConsumption, -testPendingProduction, approve, reason)
+}
+
+// writeInvalidLimits sends one invalid pending LPC and LPP limit write each and expects them NACKed
+func writeInvalidLimits(t *testing.T, c *EEBus) {
+	t.Helper()
+	writeLimitValues(t, c, -1000, 1000, false, "invalid limit")
+}
+
+// writeLimitValues sends one pending LPC and LPP limit write each and expects them approved or denied
+func writeLimitValues(t *testing.T, c *EEBus, consumption, production float64, approve bool, reason string) {
+	t.Helper()
+
 	lpc := mocks.NewCsLPCInterface(t)
 	lpp := mocks.NewCsLPPInterface(t)
 	c.cs = &eebus.ControllableSystem{CsLPCInterface: lpc, CsLPPInterface: lpp}
 
 	lpc.EXPECT().PendingConsumptionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
-		1: {Value: testPendingConsumption, IsActive: true},
+		1: {Value: consumption, IsActive: true},
 	})
 	lpp.EXPECT().PendingProductionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
-		2: {Value: -testPendingProduction, IsActive: true},
+		2: {Value: production, IsActive: true},
 	})
 	lpc.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), approve, reason).Once()
 	lpp.EXPECT().ApproveOrDenyProductionLimit(model.MsgCounterType(2), approve, reason).Once()
@@ -251,26 +264,6 @@ func TestLimitWrite_Autonomous(t *testing.T) {
 		assert.Equal(t, StatusNormal, c.status())
 		assertConsumptionLimit(t, c, testPendingConsumption)
 	})
-}
-
-// writeInvalidLimits sends one invalid pending LPC and LPP limit write each and expects them NACKed
-func writeInvalidLimits(t *testing.T, c *EEBus) {
-	t.Helper()
-
-	lpc := c.cs.CsLPCInterface.(*mocks.CsLPCInterface)
-	lpp := c.cs.CsLPPInterface.(*mocks.CsLPPInterface)
-
-	lpc.EXPECT().PendingConsumptionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
-		1: {Value: -1000, IsActive: true},
-	}).Once()
-	lpp.EXPECT().PendingProductionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
-		2: {Value: 1000, IsActive: true},
-	}).Once()
-	lpc.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), false, "invalid limit").Once()
-	lpp.EXPECT().ApproveOrDenyProductionLimit(model.MsgCounterType(2), false, "invalid limit").Once()
-
-	c.consumptionWriteApprovalRequired()
-	c.productionWriteApprovalRequired()
 }
 
 // TestLimitWrite_RejectedAfterHeartbeat covers [LPC-TS-018] [LPP-TS-018] (CSTransition1_001, CSConnection_003):
