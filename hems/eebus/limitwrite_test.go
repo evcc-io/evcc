@@ -37,15 +37,28 @@ func writeLimits(t *testing.T, c *EEBus, approve bool) {
 		reason = "no preceding heartbeat"
 	}
 
+	writeLimitValues(t, c, testPendingConsumption, -testPendingProduction, approve, reason)
+}
+
+// writeInvalidLimits sends one invalid pending LPC and LPP limit write each and expects them NACKed
+func writeInvalidLimits(t *testing.T, c *EEBus) {
+	t.Helper()
+	writeLimitValues(t, c, -1000, 1000, false, "invalid limit")
+}
+
+// writeLimitValues sends one pending LPC and LPP limit write each and expects them approved or denied
+func writeLimitValues(t *testing.T, c *EEBus, consumption, production float64, approve bool, reason string) {
+	t.Helper()
+
 	lpc := mocks.NewCsLPCInterface(t)
 	lpp := mocks.NewCsLPPInterface(t)
 	c.cs = &eebus.ControllableSystem{CsLPCInterface: lpc, CsLPPInterface: lpp}
 
 	lpc.EXPECT().PendingConsumptionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
-		1: {Value: testPendingConsumption, IsActive: true},
+		1: {Value: consumption, IsActive: true},
 	})
 	lpp.EXPECT().PendingProductionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
-		2: {Value: -testPendingProduction, IsActive: true},
+		2: {Value: production, IsActive: true},
 	})
 	lpc.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), approve, reason).Once()
 	lpp.EXPECT().ApproveOrDenyProductionLimit(model.MsgCounterType(2), approve, reason).Once()
@@ -251,4 +264,111 @@ func TestLimitWrite_Autonomous(t *testing.T) {
 		assert.Equal(t, StatusNormal, c.status())
 		assertConsumptionLimit(t, c, testPendingConsumption)
 	})
+}
+
+// TestLimitWrite_RejectedAfterHeartbeat covers [LPC-918] [LPC-TS-018] [LPP-918] [LPP-TS-018] (CSTransition1_001,
+// CSTransition8_001, CSTransition11_001, CSConnection_003): a limit NACKed after a heartbeat leaves "init",
+// "failsafe state" and "unlimited/autonomous" for "unlimited/controlled", a following FCAPL write is accepted.
+func TestLimitWrite_RejectedAfterHeartbeat(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		before func(t *testing.T) *EEBus
+	}{
+		{"init", func(t *testing.T) *EEBus {
+			c := newStartingEEBus(t)
+			require.NoError(t, c.run())
+			require.Equal(t, StatusInit, c.status())
+			return c
+		}},
+		{"failsafe after limited", func(t *testing.T) *EEBus {
+			c := newStartingEEBus(t)
+			require.NoError(t, c.run())
+
+			c.updateHeartbeat()
+			c.setConsumptionLimitData(ucapi.LoadLimit{Value: 3000, IsActive: true})
+			c.setProductionLimitData(ucapi.LoadLimit{Value: -2000, IsActive: true})
+			require.NoError(t, c.run())
+			assertConsumptionLimit(t, c, 3000)
+
+			c.heartbeat = util.NewValue[struct{}](time.Hour) // heartbeat lost
+			require.NoError(t, c.run())
+			require.Equal(t, StatusFailsafe, c.status())
+			return c
+		}},
+		{"autonomous", func(t *testing.T) *EEBus {
+			c := newStartingEEBus(t)
+			require.NoError(t, c.run())
+
+			c.setStatusUpdated(time.Now().Add(-failsafeReleaseTimeout))
+			require.NoError(t, c.run())
+			require.Equal(t, StatusAutonomous, c.status())
+			return c
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := tc.before(t)
+
+			c.updateHeartbeat()
+			writeInvalidLimits(t, c)
+
+			require.NoError(t, c.run())
+			assert.Equal(t, StatusNormal, c.lpc.status)
+			assert.Equal(t, StatusNormal, c.lpp.status)
+			assertConsumptionLimit(t, c, 0)
+			assertProductionLimit(t, c, false)
+
+			assert.Equal(t, []string{"approve 1 true"}, configWriteCalls(c, pendingConfigs{1: failsafeLimitWrite(4000)}, nil))
+		})
+	}
+}
+
+// TestLimitWrite_RejectedWithoutHeartbeat: a limit NACKed without preceding heartbeat, or after one older
+// than limitWriteWindow, keeps "init".
+func TestLimitWrite_RejectedWithoutHeartbeat(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		write func(t *testing.T, c *EEBus)
+	}{
+		{"heartbeat after the write", func(t *testing.T, c *EEBus) {
+			writeInvalidLimits(t, c)
+			c.updateHeartbeat()
+		}},
+		{"heartbeat too old", func(t *testing.T, c *EEBus) {
+			ageHeartbeat(c, limitWriteWindow+time.Second)
+			writeInvalidLimits(t, c)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newStartingEEBus(t)
+			require.NoError(t, c.run())
+
+			tc.write(t, c)
+
+			require.NoError(t, c.run())
+			assert.Equal(t, StatusInit, c.lpc.status)
+			assert.Equal(t, StatusInit, c.lpp.status)
+			assertConsumptionLimit(t, c, testFailsafeConsumption)
+		})
+	}
+}
+
+// TestLimitWrite_RejectedWhileLimited covers [LPC-TS-035/1] [LPP-TS-035/1]: a NACKed limit keeps "limited".
+func TestLimitWrite_RejectedWhileLimited(t *testing.T) {
+	c := newStartingEEBus(t)
+	require.NoError(t, c.run())
+
+	c.updateHeartbeat()
+	c.setConsumptionLimitData(ucapi.LoadLimit{Value: 3000, IsActive: true})
+	c.setProductionLimitData(ucapi.LoadLimit{Value: -2000, IsActive: true})
+	require.NoError(t, c.run())
+	assertConsumptionLimit(t, c, 3000)
+	assert.Equal(t, 2000.0, *c.MaxProductionPower())
+
+	writeInvalidLimits(t, c)
+
+	require.NoError(t, c.run())
+	assert.Equal(t, StatusNormal, c.lpc.status)
+	assert.Equal(t, StatusNormal, c.lpp.status)
+	assertConsumptionLimit(t, c, 3000)
+	assert.Equal(t, 2000.0, *c.MaxProductionPower())
 }
