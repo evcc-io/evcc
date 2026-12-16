@@ -564,7 +564,7 @@ func (l *login) exchange(redirect string) (Token, error) {
 		return Token{}, errors.New("no authorization code in the redirect")
 	}
 
-	return tokenRequest(l.client, url.Values{
+	return tokenRequest(url.Values{
 		"grant_type":    {"authorization_code"},
 		"code":          {code},
 		"code_verifier": {l.verifier},
@@ -572,8 +572,8 @@ func (l *login) exchange(redirect string) (Token, error) {
 	}, Token{})
 }
 
-// tokenRequest calls the token endpoint
-func tokenRequest(client *http.Client, data url.Values, previous Token) (Token, error) {
+// tokenRequest calls the token endpoint without request tracing, as the response carries the tokens
+func tokenRequest(data url.Values, previous Token) (Token, error) {
 	req, err := request.New(http.MethodPost, idpURL+"/am/oauth2/access_token", strings.NewReader(data.Encode()), map[string]string{
 		"Content-Type": request.FormContent,
 		"Accept":       request.JSONContent,
@@ -583,7 +583,7 @@ func tokenRequest(client *http.Client, data url.Values, previous Token) (Token, 
 	}
 	req.SetBasicAuth(oauthClientID, oauthSecret)
 
-	resp, err := client.Do(req)
+	resp, err := quietClient().Do(req)
 	if err != nil {
 		return Token{}, err
 	}

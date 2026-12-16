@@ -65,10 +65,13 @@ func NewAPI(log *util.Logger, identity *Identity) *API {
 
 // getJSON requests the url. A rejected token is renewed once.
 func (v *API) getJSON(uri string, res any) error {
+	// the token the request is made with, unless another request renews it in between
+	used, _ := v.identity.Token()
+
 	err := v.GetJSON(uri, res)
 
 	if se, ok := errors.AsType[*request.StatusError](err); ok && se.HasStatus(http.StatusUnauthorized) {
-		v.identity.Invalidate()
+		v.identity.Invalidate(used.Access)
 		err = v.GetJSON(uri, res)
 	}
 

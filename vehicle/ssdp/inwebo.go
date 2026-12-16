@@ -29,6 +29,7 @@ import (
 // https://github.com/hass-uconnect/py-stellantis-ssdp (Apache-2.0).
 const (
 	inweboURL        = "https://otp.mpsa.com"
+	inweboDomain     = "mpsa.com"
 	inweboMacID      = "bb8e981582b0f31353108fb020bead1c"
 	inweboVersion    = "Generator-1.0/0.2.16"
 	inweboPath       = "/iwws/MAC"
@@ -265,6 +266,11 @@ func oaepDecodePublic(dataHex, modulusHex string) (string, error) {
 		return "", err
 	}
 
+	// the block needs room for the seed and a hash, the modulus comes from the server
+	if k < 2*hashLen+2 {
+		return "", errors.New("RSA modulus too small")
+	}
+
 	raw, err := hex.DecodeString(dataHex)
 	if err != nil {
 		return "", err
@@ -388,14 +394,20 @@ func parseResponse(body []byte, action string) (response, error) {
 	return out, nil
 }
 
-// usableServer reports whether a server address received in a response can be used. The requests carry the same data as those to the default server, so it has to be https.
+// usableServer reports whether a server address received in a response can be used. The requests carry the same data as
+// those to the default server, so it has to be https and a host of the inWebo service.
 func usableServer(s string) bool {
 	if !strings.HasPrefix(s, "https://") || strings.ContainsAny(s, "?#") {
 		return false
 	}
 
 	u, err := url.Parse(s)
-	return err == nil && u.Hostname() != ""
+	if err != nil || u.User != nil {
+		return false
+	}
+
+	host := strings.ToLower(u.Hostname())
+	return host == inweboDomain || strings.HasSuffix(host, "."+inweboDomain)
 }
 
 // synchro applies the synchronization data of a response to the state

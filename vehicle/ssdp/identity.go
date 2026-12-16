@@ -13,7 +13,6 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
-	"github.com/evcc-io/evcc/util/request"
 )
 
 // loginBackoff keeps a failed login from being repeated right away: Gigya locks accounts after failed logins
@@ -36,6 +35,7 @@ type Identity struct {
 	key            string
 
 	token    Token
+	unsaved  bool
 	failedAt time.Time
 	failure  error
 }
@@ -48,42 +48,63 @@ func NewIdentity(log *util.Logger, brand Brand, user, password string) (*Identit
 	identitiesMu.Lock()
 	defer identitiesMu.Unlock()
 
-	if i, ok := identities[key]; ok {
-		return i, nil
+	i, ok := identities[key]
+	if !ok {
+		i = &Identity{
+			log:      log,
+			redact:   log.RotatingSlot(),
+			brand:    brand,
+			user:     user,
+			password: password,
+			key:      key,
+		}
+
+		_ = settings.Json(key, &i.token)
+
+		// registered before the first login so that a failed login keeps its backoff
+		identities[key] = i
 	}
 
-	i := &Identity{
-		log:      log,
-		redact:   log.RotatingSlot(),
-		brand:    brand,
-		user:     user,
-		password: password,
-		key:      key,
-	}
-
-	_ = settings.Json(key, &i.token)
+	i.setCredentials(user, password)
 
 	if _, err := i.Token(); err != nil {
 		return nil, err
 	}
 
-	identities[key] = i
-
 	return i, nil
 }
 
-// Invalidate marks the access token as rejected by the api
-func (i *Identity) Invalidate() {
+// setCredentials takes over changed credentials and allows a login with them right away
+func (i *Identity) setCredentials(user, password string) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 
-	i.token.Expiry = time.Time{}
+	if user != i.user || password != i.password {
+		i.user, i.password = user, password
+		i.failure = nil
+	}
+}
+
+// Invalidate marks the given access token as rejected by the api. A token that was renewed in the meantime stays valid.
+func (i *Identity) Invalidate(access string) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+
+	if i.token.Access == access {
+		i.token.Expiry = time.Time{}
+	}
 }
 
 // Token returns a valid account token
 func (i *Identity) Token() (Token, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+
+	if i.unsaved {
+		if err := i.persist(); err != nil {
+			return Token{}, err
+		}
+	}
 
 	if i.token.Valid() {
 		return i.token, nil
@@ -95,12 +116,18 @@ func (i *Identity) Token() (Token, error) {
 
 	token, err := i.renew()
 	if err != nil {
-		i.failedAt, i.failure = time.Now(), err
+		// only refused credentials are backed off, a temporary outage is retried
+		if errors.Is(err, ErrLogin) {
+			i.failedAt, i.failure = time.Now(), err
+		}
 		return Token{}, err
 	}
 
 	i.failure = nil
-	i.store(token)
+
+	if err := i.store(token); err != nil {
+		return Token{}, err
+	}
 
 	return token, nil
 }
@@ -108,9 +135,7 @@ func (i *Identity) Token() (Token, error) {
 // renew refreshes the token and logs in again if the refresh token is refused
 func (i *Identity) renew() (Token, error) {
 	if i.token.Refresh != "" {
-		client := request.NewClient(i.log)
-
-		token, err := tokenRequest(client, url.Values{
+		token, err := tokenRequest(url.Values{
 			"grant_type":    {"refresh_token"},
 			"refresh_token": {i.token.Refresh},
 		}, i.token)
@@ -144,19 +169,28 @@ func (i *Identity) renew() (Token, error) {
 	return token, nil
 }
 
-// store keeps the token. Settings are flushed right away so a restart does not lose a rotated refresh token.
-func (i *Identity) store(token Token) {
+// store keeps the token and persists it. If that fails, it is tried again with the next request.
+func (i *Identity) store(token Token) error {
 	i.token = token
 	i.redact(token.Access, token.Refresh, token.ID)
 
-	if err := settings.SetJson(i.key, token); err != nil {
-		i.log.ERROR.Printf("saving token: %v", err)
-		return
+	i.unsaved = true
+	return i.persist()
+}
+
+// persist flushes the settings right away so a restart does not lose a rotated refresh token
+func (i *Identity) persist() error {
+	if err := settings.SetJson(i.key, i.token); err != nil {
+		return fmt.Errorf("saving token: %w", err)
 	}
 
 	if err := settings.Persist(); err != nil {
-		i.log.ERROR.Printf("saving token: %v", err)
+		return fmt.Errorf("saving token: %w", err)
 	}
+
+	i.unsaved = false
+
+	return nil
 }
 
 // userID returns the account id, which is sent with the api requests

@@ -4,12 +4,27 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
+
+	"github.com/evcc-io/evcc/util/request"
+	"github.com/evcc-io/evcc/util/transport"
 )
 
 // refreshMargin renews tokens shortly before they expire
 const refreshMargin = 2 * time.Minute
+
+// quietClient is a client without request tracing. The token endpoints answer with tokens before
+// they could be registered for redaction, and the grant requests carry one-time passwords.
+func quietClient() *http.Client {
+	return &http.Client{
+		Timeout:   request.Timeout,
+		Transport: transport.Default(),
+		// codes and credentials must not follow a redirect
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
 
 // Token is the account token of a login
 type Token struct {

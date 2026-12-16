@@ -261,6 +261,75 @@ func TestOAEPDecodePublic(t *testing.T) {
 	// a block that does not decode is refused
 	_, err = oaepDecodePublic(hex.EncodeToString(make([]byte, k)), modulus)
 	assert.Error(t, err)
+
+	// a modulus from the server that is too small is refused instead of cutting the block
+	assert.NotPanics(t, func() {
+		_, err = oaepDecodePublic("0000", "c5")
+	})
+	assert.Error(t, err)
+}
+
+func TestInvalidateKeepsRenewedToken(t *testing.T) {
+	fresh := Token{Access: "new", Refresh: "refresh", Expiry: time.Now().Add(time.Hour)}
+
+	i := &Identity{token: fresh}
+	r := &Remote{state: remoteState{Token: fresh}}
+
+	// a late rejection of the replaced token does not expire the renewed one
+	i.Invalidate("old")
+	r.invalidate("old")
+	assert.True(t, i.token.Valid())
+	assert.True(t, r.state.Token.Valid())
+
+	i.Invalidate("new")
+	r.invalidate("new")
+	assert.False(t, i.token.Valid())
+	assert.False(t, r.state.Token.Valid())
+	assert.Equal(t, "refresh", r.state.Token.Refresh)
+}
+
+func TestIdentityCredentials(t *testing.T) {
+	i := &Identity{user: "user", password: "old", failure: ErrLogin, failedAt: time.Now()}
+
+	// the backoff stays for unchanged credentials
+	i.setCredentials("user", "old")
+	assert.Error(t, i.failure)
+
+	// changed credentials may log in again right away
+	i.setCredentials("user", "new")
+	assert.NoError(t, i.failure)
+	assert.Equal(t, "new", i.password)
+}
+
+func TestRemotePinChanged(t *testing.T) {
+	soft := SoftTokenState{DeviceID: "device", HostID: "_", Alea: "alea"}
+	r := &Remote{pin: "1234", state: remoteState{Soft: soft}}
+
+	// unknown until the soft token was activated through evcc
+	assert.False(t, r.pinChanged())
+
+	r.state.PinHash = pinHash("1234", soft)
+	assert.False(t, r.pinChanged())
+
+	r.pin = "4321"
+	assert.True(t, r.pinChanged())
+}
+
+func TestUsableServer(t *testing.T) {
+	for server, usable := range map[string]bool{
+		"https://otp.mpsa.com":          true,
+		"https://OTP2.mpsa.com/path":    true,
+		"https://mpsa.com":              true,
+		"http://otp.mpsa.com":           false,
+		"https://evil.example":          false,
+		"https://mpsa.com.evil.example": false,
+		"https://evilmpsa.com":          false,
+		"https://user@otp.mpsa.com":     false,
+		"https://otp.mpsa.com?x=1":      false,
+		"":                              false,
+	} {
+		assert.Equal(t, usable, usableServer(server), server)
+	}
 }
 
 func TestOAEPEncryptRoundTrip(t *testing.T) {
