@@ -12,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/grid"
+	"github.com/samber/lo"
 )
 
 func batteryModeModified(mode api.BatteryMode) bool {
@@ -217,8 +218,8 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 
 	maxPower, power := site.circuit.EffectiveMaxPower(), site.circuit.GetChargePower()
 	maxCurrent, current := site.circuit.GetMaxCurrent(), site.circuit.GetMaxPhaseCurrent()
-	if maxPower > 0 && power > maxPower || maxCurrent > 0 && current > maxCurrent {
-		site.log.DEBUG.Printf("battery mode: circuit over limit (%.0fW/%.0fW, %.3gA/%.3gA), no charging", power, maxPower, current, maxCurrent)
+	if maxPower != nil && power > *maxPower || maxCurrent > 0 && current > maxCurrent {
+		site.log.DEBUG.Printf("battery mode: circuit over limit (%.0fW/%.0fW, %.3gA/%.3gA), no charging", power, lo.FromPtr(maxPower), current, maxCurrent)
 		return true
 	}
 

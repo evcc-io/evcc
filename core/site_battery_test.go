@@ -682,7 +682,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 			}
 
 			circuit := api.NewMockCircuit(ctrl)
-			circuit.EXPECT().EffectiveMaxPower().Return(10000.0).AnyTimes()
+			circuit.EXPECT().EffectiveMaxPower().Return(new(10000.0)).AnyTimes()
 			circuit.EXPECT().GetChargePower().Return(tc.circuitPower).AnyTimes()
 			circuit.EXPECT().HasMeter().Return(!tc.meterless).AnyTimes()
 			circuit.EXPECT().GetMaxCurrent().Return(tc.maxCurrent).AnyTimes()
