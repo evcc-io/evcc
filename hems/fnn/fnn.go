@@ -276,7 +276,7 @@ func (c *Fnn) CurtailedPercent() *int {
 	return new(c.productionPercent)
 }
 
-// MaxConsumptionPower implements api.HEMS.
+// Dimmed implements api.HEMS.
 func (c *Fnn) MaxConsumptionPower() *float64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()

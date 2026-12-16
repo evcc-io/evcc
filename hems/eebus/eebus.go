@@ -43,7 +43,7 @@ type EEBus struct {
 
 	smartgridConsumptionId    uint
 	consumptionLimit          ucapi.LoadLimit // LPC-041
-	consumptionLimitActivated *time.Time      // nil or zero = inactive
+	consumptionLimitActivated *time.Time      // nil until first run or connect, then always set
 	failsafeConsumptionLimit  *float64        // nil = none, a written 0W is a limit ([LPC-TS-038])
 
 	smartgridProductionId    uint
@@ -213,7 +213,7 @@ func (c *EEBus) SetUpdated(f func()) {
 }
 
 // Connect overrides the embedded Connector: on connect it logs the remote entities, on first
-// connect the production limit state becomes valid (nil -> known). A disconnect is a no-op here.
+// connect limit state becomes valid (nil -> known). A disconnect is a no-op here.
 func (c *EEBus) Connect(connected bool) {
 	c.Connector.Connect(connected)
 
@@ -227,6 +227,9 @@ func (c *EEBus) Connect(connected bool) {
 	c.mux.Lock()
 	defer c.mux.Unlock()
 
+	if c.consumptionLimitActivated == nil {
+		c.consumptionLimitActivated = new(time.Time)
+	}
 	if c.productionLimitActivated == nil {
 		c.productionLimitActivated = new(time.Time)
 	}
