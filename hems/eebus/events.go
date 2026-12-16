@@ -43,7 +43,7 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 	//
 	// Use Case LPC, Scenario 2
 	case lpc.ConfigurationWriteApprovalRequired:
-		c.approveDeviceConfigurations(&c.lpc, c.cs.CsLPCInterface.PendingDeviceConfigurations(), c.cs.CsLPCInterface.ApproveOrDenyDeviceConfiguration, c.cs.CsLPCInterface.SetFailsafeDurationMinimum)
+		c.approveDeviceConfigurations(c.cs.CsLPCInterface.PendingDeviceConfigurations(), c.cs.CsLPCInterface.ApproveOrDenyDeviceConfiguration, c.cs.CsLPCInterface.SetFailsafeDurationMinimum)
 
 	// Failsafe limit for the consumed active (real) power of the
 	// Controllable System data update received
@@ -92,7 +92,7 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 	//
 	// Use Case LPP, Scenario 2
 	case lpp.ConfigurationWriteApprovalRequired:
-		c.approveDeviceConfigurations(&c.lpp, c.cs.CsLPPInterface.PendingDeviceConfigurations(), c.cs.CsLPPInterface.ApproveOrDenyDeviceConfiguration, c.cs.CsLPPInterface.SetFailsafeDurationMinimum)
+		c.approveDeviceConfigurations(c.cs.CsLPPInterface.PendingDeviceConfigurations(), c.cs.CsLPPInterface.ApproveOrDenyDeviceConfiguration, c.cs.CsLPPInterface.SetFailsafeDurationMinimum)
 
 	// Failsafe limit for the produced active (real) power of the
 	// Controllable System data update received
@@ -250,10 +250,9 @@ const (
 	failsafeDurationMax = 24 * time.Hour
 )
 
-// approveDeviceConfigurations approves pending device configuration writes, denying all while the
-// Energy Guard does not control the use case and those stating an invalid failsafe limit or duration
+// approveDeviceConfigurations approves pending device configuration writes, denying those for a use case
+// the Energy Guard does not control and those stating an invalid failsafe limit or duration
 func (c *EEBus) approveDeviceConfigurations(
-	uc *useCase,
 	pending map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration,
 	approve func(msgCounter model.MsgCounterType, approve bool, reason string),
 	setDuration func(duration time.Duration, changeable bool) error,
@@ -262,14 +261,15 @@ func (c *EEBus) approveDeviceConfigurations(
 	// and a following limit write are evaluated, other writes are declined ([LPC-TS-037] [LPP-TS-037])
 	c.mux.Lock()
 	_, heartbeatErr := c.heartbeat.Get()
-	controlled := heartbeatErr == nil && c.controlled(uc)
+	lpcControlled := heartbeatErr == nil && c.controlled(&c.lpc)
+	lppControlled := heartbeatErr == nil && c.controlled(&c.lpp)
 	c.mux.Unlock()
 
 	// oldest first, so a newer duration is not overwritten by the maximum of an older write
 	for _, msg := range slices.Sorted(maps.Keys(pending)) {
 		configs := pending[msg]
 
-		if !controlled {
+		if !configsControlled(configs, lpcControlled, lppControlled) {
 			c.log.DEBUG.Println("denying device configuration write without energy guard control:", msg, formatConfigs(configs))
 			approve(msg, false, "no heartbeat and limit received")
 			continue
@@ -302,6 +302,21 @@ func (c *EEBus) approveDeviceConfigurations(
 		c.log.DEBUG.Println("approving device configuration write:", msg, formatConfigs(configs))
 		approve(msg, true, "")
 	}
+}
+
+// configsControlled reports whether the Energy Guard controls the use case of every key written: the failsafe
+// limits belong to LPC or LPP, the shared failsafe duration minimum to either ([LPC-TS-041] [LPP-TS-041]).
+// LPC and LPP are handed the same keys, so both reach the same decision.
+func configsControlled(configs []ucapi.PendingDeviceConfiguration, lpc, lpp bool) bool {
+	return (lpc || lpp) && !slices.ContainsFunc(configs, func(config ucapi.PendingDeviceConfiguration) bool {
+		switch config.KeyName {
+		case model.DeviceConfigurationKeyNameTypeFailsafeConsumptionActivePowerLimit:
+			return !lpc
+		case model.DeviceConfigurationKeyNameTypeFailsafeProductionActivePowerLimit:
+			return !lpp
+		}
+		return false
+	})
 }
 
 // failsafeDuration returns the failsafe duration minimum a configuration write states, zero if unreadable

@@ -89,7 +89,7 @@ func TestApproveDeviceConfigurations(t *testing.T) {
 	approve := func(t *testing.T, c *EEBus, expected bool) {
 		t.Helper()
 		var calls []bool
-		c.approveDeviceConfigurations(&c.lpc, pending, func(_ model.MsgCounterType, approve bool, _ string) {
+		c.approveDeviceConfigurations(pending, func(_ model.MsgCounterType, approve bool, _ string) {
 			calls = append(calls, approve)
 		}, func(time.Duration, bool) error {
 			t.Fatal("failsafe duration must not be set")

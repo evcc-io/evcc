@@ -228,16 +228,25 @@ func TestRun_UseCasesLeaveInitSeparately(t *testing.T) {
 	assertConsumptionLimit(t, c, 3000)
 	assert.Equal(t, testFailsafeProduction, *c.MaxProductionPower())
 
-	// configuration writes (FPAPL, FSDM) are declined for LPP only ([LPC-TS-037] [LPP-TS-037])
-	pending := pendingConfigs{1: failsafeDurationWrite(3 * time.Hour)}
+	// the shared FSDM is approved by both use cases ([LPC-TS-041] [LPP-TS-041]), FPAPL is declined
+	// while LPP is not controlled ([LPP-TS-037]); spine-go executes a write only if both approve
+	pending := pendingConfigs{
+		1: failsafeDurationWrite(3 * time.Hour),
+		2: {{
+			KeyName: model.DeviceConfigurationKeyNameTypeFailsafeProductionActivePowerLimit,
+			Value:   &model.DeviceConfigurationKeyValueValueType{ScaledNumber: model.NewScaledNumberType(1000)},
+		}},
+	}
 	lpcMock := c.cs.CsLPCInterface.(*mocks.CsLPCInterface)
 	lpcMock.EXPECT().PendingDeviceConfigurations().Return(pending).Once()
 	lpcMock.EXPECT().ApproveOrDenyDeviceConfiguration(model.MsgCounterType(1), true, "").Once()
+	lpcMock.EXPECT().ApproveOrDenyDeviceConfiguration(model.MsgCounterType(2), false, mock.Anything).Once()
 	c.UseCaseEvent(nil, nil, lpc.ConfigurationWriteApprovalRequired)
 
 	lppMock := c.cs.CsLPPInterface.(*mocks.CsLPPInterface)
 	lppMock.EXPECT().PendingDeviceConfigurations().Return(pending).Once()
-	lppMock.EXPECT().ApproveOrDenyDeviceConfiguration(model.MsgCounterType(1), false, mock.Anything).Once()
+	lppMock.EXPECT().ApproveOrDenyDeviceConfiguration(model.MsgCounterType(1), true, "").Once()
+	lppMock.EXPECT().ApproveOrDenyDeviceConfiguration(model.MsgCounterType(2), false, mock.Anything).Once()
 	c.UseCaseEvent(nil, nil, lpp.ConfigurationWriteApprovalRequired)
 
 	c.setProductionLimitData(ucapi.LoadLimit{Value: -2000, IsActive: true})
