@@ -221,9 +221,25 @@ func (lp *Loadpoint) surplusRegime(s *types.Suggestion) bool {
 // The optimizer creates this when the partial grid-fed/partial solar charging
 // is cheaper than exporting the surplus and charging at full power at some other time.
 func (lp *Loadpoint) partialSurplusRegime(s *types.Suggestion) bool {
-	min := suggestionThreshold < s.Charge && s.Charge <= lp.EffectiveMinPower()+suggestionThreshold
+	atMinChargeSpeed := suggestionThreshold < s.Charge && s.Charge <= lp.EffectiveMinPower()+suggestionThreshold
+	isGridImport := s.Grid >= -suggestionThreshold
+	isNoBatteryDischarge := s.BatteryDischarge <= suggestionThreshold
 
-	return s.Action == actionCharge && min && s.Grid >= -suggestionThreshold && s.Grid < s.Charge && s.BatteryDischarge <= suggestionThreshold
+	return s.Action == actionCharge && atMinChargeSpeed && isGridImport && s.Grid < s.Charge && isNoBatteryDischarge
+}
+
+// optimizerSolarShare calculates the minimum solar percentage for the PV loop
+// it only makes sense when surplusRegime() || partialSurplusRegime()
+func (lp *Loadpoint) optimizerSolarShare(s *types.Suggestion) float64 {
+	if s == nil || s.Action != actionCharge || s.Charge <= 0 {
+		return 1
+	}
+
+	// solar fraction that the optimizer is suggesting for current slot
+	suggestedSolarFraction := min(max((s.Charge-s.Grid-s.BatteryDischarge)/s.Charge, 0), 1)
+
+	// 0.9 to allow partial surplus at slightly lower solar fraction than suggested
+	return suggestedSolarFraction * 0.9
 }
 
 // optimizerCharging applies the optimizer's charging decision. It returns false
