@@ -243,7 +243,7 @@ test.describe("page", () => {
     if (!box) throw new Error("chart not visible");
     await chart.hover({ position: { x: slotX(box.width, 48), y: box.height / 2 } });
     const tooltip = page.getByRole("table");
-    await expect(tooltip).toContainText("12:00 – 12:15");
+    await expect(tooltip.getByRole("columnheader")).toHaveText("12:00 – 12:15");
     await expect(
       tooltip.getByRole("row", { name: "Production 2.0 kWh 8.0 kW", exact: true })
     ).toBeVisible();
@@ -270,7 +270,9 @@ test.describe("page", () => {
     });
     await expect(tooltip.getByRole("row", { name: "1.0 kWh 0.0 kWh 50% → 60%" })).toBeVisible();
     await expect(tooltip).toHaveCount(1);
-    await expect(tooltip).toContainText("12:00 – 12:30");
+    await expect(tooltip.getByRole("columnheader")).toHaveText("12:00 – 12:30 30 min", {
+      useInnerText: true,
+    });
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", clear)).toHaveCount(0);
     await selectSlots(page, pv, 88, 89);
@@ -288,7 +290,14 @@ test.describe("page", () => {
     const pv = page.getByTestId("group-chart-pv");
     const tooltip = page.getByRole("table");
     await selectSlots(page, grid, 14, 16, 30);
-    await expect(pv.getByRole("button", { name: "Clear selection Sep 15 – Sep 17" })).toBeVisible();
+    const range = "Tue, Sep 15 – Thu, Sep 17";
+    await expect(pv.getByRole("button", { name: `Clear selection ${range}` })).toBeVisible();
+    await expect(tooltip.getByRole("columnheader")).toHaveText(
+      `${range} 3 days · Incomplete data`,
+      {
+        useInnerText: true,
+      }
+    );
     await expect(tooltip).toContainText("3.0 kWh");
     await expect(tooltip.getByRole("row", { name: "Amount" })).toContainText("0.60 €");
     await expect(tooltip.getByRole("row", { name: "Price" })).toContainText("30.0 ct/kWh");
@@ -308,6 +317,9 @@ test.describe("page", () => {
     await selectSlots(page, pv, 9, 8, 12);
     const clear = battery.getByRole("button", { name: "Clear selection Sep – Oct" });
     await expect(clear).toBeVisible();
+    await expect(tooltip.getByRole("columnheader")).toContainText("Sep – Oct 2 months", {
+      useInnerText: true,
+    });
     await expect(tooltip).toContainText("10.0 kWh");
     const position = { x: slotX((await battery.boundingBox())!.width, 8, 12), y: 80 };
     await battery.hover({ position });
@@ -316,6 +328,20 @@ test.describe("page", () => {
     await battery.click({ position });
     await expect(page).toHaveURL(/period=month/);
     await expect(page).toHaveURL(/month=9/);
+  });
+
+  test("interrupted drag keeps the previous selection", async ({ page }) => {
+    await page.goto("/#/energy?year=2026&month=9&day=15");
+    const pv = page.getByTestId("group-chart-pv");
+    await selectSlots(page, pv, 48, 49);
+    const selection = pv.getByRole("button", { name: "Clear selection 12:00 – 12:30" });
+    await expect(selection).toBeVisible();
+    await page.mouse.down();
+    await pv.hover({ position: { x: slotX((await pv.boundingBox())!.width, 52), y: 80 } });
+    await expect(pv.getByRole("button", { name: "Clear selection 12:15 – 13:15" })).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.mouse.up();
+    await expect(selection).toBeVisible();
   });
 
   test.describe("touch selection", () => {
@@ -336,14 +362,24 @@ test.describe("page", () => {
               ? []
               : [{ x: box.x + slotX(box.width, slot), y: box.y + box.height / 2 }],
         });
-      await touch("touchStart", 48);
-      await expect(pv.getByRole("button", { name: "Clear selection 12:00 – 12:15" })).toBeVisible();
+      const hold = async () => {
+        await touch("touchStart", 48);
+        await expect(
+          pv.getByRole("button", { name: "Clear selection 12:00 – 12:15" })
+        ).toBeVisible();
+      };
+      await hold();
+      await touch("touchEnd");
+      await expect(pv.getByRole("button")).toHaveCount(0);
+      await hold();
       await touch("touchMove", 72);
       await touch("touchEnd");
       await expect(pv.getByRole("button", { name: "Clear selection 12:00 – 18:15" })).toBeVisible();
       await pv.tap({ position: { x: slotX(box.width, 50), y: box.height / 2 } });
-      await expect(page.getByRole("table")).toContainText("12:00 – 18:15");
-      await expect(page.getByRole("table")).toContainText("Incomplete data");
+      await expect(page.getByRole("columnheader")).toHaveText(
+        "12:00 – 18:15 6 hr, 15 min · Incomplete data",
+        { useInnerText: true }
+      );
       await page.mouse.wheel(0, 100);
       await expect(page.getByRole("table")).toHaveCount(0);
       await touch("touchStart", 72);

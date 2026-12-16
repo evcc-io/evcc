@@ -16,7 +16,7 @@ export function sumSlots(
   focused: number | null = null
 ) {
   const totals = new Map<number, EnergySum>();
-  const slots = new Set<number>();
+  const coverage = new Map<number, Set<number>>();
   let energy = 0;
   let returnEnergy = 0;
   let cost: number | undefined;
@@ -26,15 +26,16 @@ export function sumSlots(
   series.forEach((s, i) => {
     const key = s.paletteIndex ?? i;
     if (focused !== null && key !== focused) return;
+    // Split series share a row, but one device cannot fill another device's gaps.
+    const starts = coverage.get(key) ?? new Set<number>();
+    coverage.set(key, starts);
+    const sum = totals.get(key) ?? { energy: 0, returnEnergy: 0 };
     for (const slot of s.data) {
       const start = Date.parse(slot.start);
       if (!(start >= from && start < to)) continue;
-      // The usage chart splits consumption across two series with the same index.
-      const sum = totals.get(key) ?? { energy: 0, returnEnergy: 0 };
+      starts.add(start);
       sum.energy += slot.energy;
       sum.returnEnergy += slot.returnEnergy;
-      totals.set(key, sum);
-      slots.add(start);
       energy += slot.energy;
       returnEnergy += slot.returnEnergy;
       if (slot.cost != null) {
@@ -46,11 +47,12 @@ export function sumSlots(
         returnPriced += slot.pricedReturnEnergy ?? 0;
       }
     }
+    if (starts.size) totals.set(key, sum);
   });
   return {
     totals,
     energy,
-    count: slots.size,
+    minCount: coverage.size ? Math.min(...Array.from(coverage.values(), (s) => s.size)) : 0,
     partialCost:
       (cost != null && energy > priced + 1e-6) ||
       (returnCost != null && returnEnergy > returnPriced + 1e-6),

@@ -213,7 +213,12 @@ export interface TooltipRow {
 }
 
 // Shared tooltip: bold date headline, non-bold rows, optional name + value columns.
-export function tooltipTable(head: string, rows: TooltipRow[], headers?: string[]): string {
+export function tooltipTable(
+  head: string,
+  rows: TooltipRow[],
+  headers?: string[],
+  note?: string
+): string {
   const hasName = rows.some((r) => r.name != null);
   const valueCols = Math.max(1, ...rows.map((r) => r.values.length));
   const colCount = (hasName ? 1 : 0) + valueCols;
@@ -250,8 +255,9 @@ export function tooltipTable(head: string, rows: TooltipRow[], headers?: string[
         .map(rowHtml)
         .join("")}</tfoot>`
     : "";
+  const subtitle = note ? `<div class="fw-normal">${escapeHtml(note)}</div>` : "";
   const thead = head
-    ? `<thead><tr><th colspan="${colCount}" class="fw-bold text-center pb-1">${escapeHtml(head)}</th></tr></thead>`
+    ? `<thead><tr><th colspan="${colCount}" class="fw-bold text-center pb-1">${escapeHtml(head)}${subtitle}</th></tr></thead>`
     : "";
   return `<table class="lh-sm">${thead}<tbody>${headerRow}${body}</tbody>${foot}</table>`;
 }

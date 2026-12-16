@@ -8,79 +8,78 @@ export interface SlotRange {
 export const containsSlot = (range: SlotRange | null, index: number) =>
   !!range && index >= range.first && index <= range.last;
 
-// Listen outside the plot as well, so a drag can reach the first and last slots.
-export function attachSlotSelection(
-  el: HTMLElement,
+export function startSlotSelection(
+  event: PointerEvent,
   slotAt: (x: number, y: number, dragging: boolean) => number | undefined,
-  select: (range: SlotRange) => void
+  previous: SlotRange | null,
+  select: (range: SlotRange | null) => void
 ) {
-  let cancel = () => {};
+  const el = event.currentTarget;
+  if (!(el instanceof HTMLElement) || !event.isPrimary || event.button !== 0) return;
+  const rect = el.getBoundingClientRect();
+  const first = slotAt(event.clientX - rect.left, event.clientY - rect.top, false);
+  if (first === undefined) return;
 
-  const start = (event: PointerEvent) => {
-    cancel();
-    if (!event.isPrimary || event.button !== 0) return;
-    const rect = el.getBoundingClientRect();
-    const first = slotAt(event.clientX - rect.left, event.clientY - rect.top, false);
-    if (first === undefined) return;
+  const controller = new AbortController();
+  const { signal } = controller;
+  const options = { capture: true, signal };
+  let last = first;
+  let changed = false;
+  const update = (index: number) => {
+    changed = true;
+    last = index;
+    select({ first: Math.min(first, index), last: Math.max(first, index) });
+  };
+  const cancel = () => {
+    controller.abort();
+    if (changed) select(previous);
+  };
 
-    const controller = new AbortController();
-    const options = { capture: true, signal: controller.signal };
-    let last = first;
-    const update = (index: number) => {
-      last = index;
-      select({ first: Math.min(first, index), last: Math.max(first, index) });
-    };
-
-    // A quick horizontal swipe belongs to the date navigator.
-    const touch = event.pointerType === "touch";
-    let ready = !touch;
-    const timer = touch
-      ? setTimeout(() => {
-          ready = true;
-          update(first);
-        }, SWIPE_MS)
-      : undefined;
-
-    cancel = () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== event.pointerId) return;
-      const dx = Math.abs(e.clientX - event.clientX);
-      if (!ready) {
-        if (dx > 8 || Math.abs(e.clientY - event.clientY) > 8) cancel();
-        return;
-      }
-      if (first === last && dx < 3) return;
-      const index = slotAt(e.clientX - rect.left, e.clientY - rect.top, true);
-      if (index !== undefined && index !== last) update(index);
-    };
-    if (touch) {
-      el.addEventListener(
-        "touchmove",
-        (e) => {
-          if (ready && e.cancelable) e.preventDefault();
-        },
-        { ...options, passive: false }
-      );
-    }
-    window.addEventListener("pointermove", move, options);
-    window.addEventListener("pointerup", cancel, options);
-    window.addEventListener("pointercancel", cancel, options);
-    window.addEventListener("blur", cancel, options);
-    window.addEventListener(
-      "keydown",
+  // A quick horizontal swipe belongs to the date navigator.
+  let ready = event.pointerType !== "touch";
+  if (!ready) {
+    const timer = setTimeout(() => {
+      ready = true;
+      if (!previous) update(first);
+    }, SWIPE_MS);
+    signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+    el.addEventListener(
+      "touchmove",
       (e) => {
-        if (e.key === "Escape") cancel();
+        if (ready && e.cancelable) e.preventDefault();
       },
-      options
+      { ...options, passive: false }
     );
+  }
+  const move = (e: PointerEvent) => {
+    if (e.pointerId !== event.pointerId) return;
+    const dx = Math.abs(e.clientX - event.clientX);
+    if (!ready) {
+      if (dx > 8 || Math.abs(e.clientY - event.clientY) > 8) controller.abort();
+      return;
+    }
+    if (first === last && dx < 3) return;
+    const index = slotAt(e.clientX - rect.left, e.clientY - rect.top, true);
+    if (index !== undefined && index !== last) update(index);
+  };
+  const release = (e: PointerEvent) => {
+    if (e.pointerId !== event.pointerId) return;
+    // Holding still reads the tooltip. Only a drag commits a range.
+    if (last === first) cancel();
+    else controller.abort();
   };
 
-  el.addEventListener("pointerdown", start, true);
-  return () => {
-    cancel();
-    el.removeEventListener("pointerdown", start, true);
-  };
+  // Listen outside the plot as well, so a drag can reach the first and last slots.
+  window.addEventListener("pointermove", move, options);
+  window.addEventListener("pointerup", release, options);
+  window.addEventListener("pointercancel", cancel, options);
+  window.addEventListener("blur", cancel, { signal });
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape") controller.abort();
+    },
+    options
+  );
+  return controller;
 }

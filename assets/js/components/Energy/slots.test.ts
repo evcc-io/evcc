@@ -17,7 +17,7 @@ describe("selected quarters", () => {
     const data = [slot(-1, 1), slot(0, 2), slot(1, 3), slot(2, 4)];
     const totals = sumSlots([{ title: "PV", group: "pv", data }], from, to);
     expect(totals.energy).toBe(5);
-    expect(totals.count).toBe(2);
+    expect(totals.minCount).toBe(2);
   });
 
   test("merges split rows and respects the focused device", () => {
@@ -30,8 +30,21 @@ describe("selected quarters", () => {
     const sum = sumSlots(series, from, to, 2);
     expect(sum.totals.size).toBe(1);
     expect(sum.totals.get(2)).toMatchObject({ energy: 3, returnEnergy: 3 });
-    expect(sum.count).toBe(2);
-    expect(sumSlots(series, from, to, 4).count).toBe(1);
+    expect(sum.minCount).toBe(2);
+    expect(sumSlots(series, from, to, 4).minCount).toBe(1);
+    expect(sumSlots(series, from, to).minCount).toBe(1);
+  });
+
+  test("checks coverage per entity, combining split rows", () => {
+    const home = { title: "Home", group: "meter", paletteIndex: 0 };
+    const above = { ...home, data: [slot(0, 1)] };
+    const below = { ...home, data: [slot(1, 2)] };
+    expect(sumSlots([above, below], from, to).minCount).toBe(2);
+    const other = { ...below, paletteIndex: 1 };
+    expect(sumSlots([above, other], from, to).minCount).toBe(1);
+    const empty = sumSlots([above, { ...other, data: [] }], from, to);
+    expect(empty.minCount).toBe(0);
+    expect(empty.totals.has(1)).toBe(false);
   });
 
   test("weights costs by priced energy in each direction", () => {
@@ -43,6 +56,7 @@ describe("selected quarters", () => {
     ];
     const sum = sumSlots([{ ...grid, data }], from, to + SLOT_MS);
     expect(sum.energy).toBe(4);
+    expect(sum.partialCost).toBe(true);
     expect(sum.price).toBeCloseTo(0.2);
     expect(sum.returnPrice).toBeCloseTo(0.1);
     const unpriced = sumSlots([{ ...grid, data }], to, to + SLOT_MS);

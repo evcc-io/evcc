@@ -1567,9 +1567,11 @@ export default defineComponent({
 		// runs before the page re-renders for the new period: the place to note what
 		// the user is looking at
 		fetchKey() {
-			this.selection = null;
 			this.holdScroll();
 			this.fetchData();
+		},
+		shownKey() {
+			this.selection = null;
 		},
 		dailyKey() {
 			this.fetchDaily();
