@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/andig/mbserver"
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util/modbus"
 	"github.com/evcc-io/evcc/util/sponsor"
 	"github.com/stretchr/testify/assert"
@@ -62,7 +63,8 @@ func TestSchneiderG4S(t *testing.T) {
 		regs: map[uint16]uint16{
 			schneiderG4SRegLifebit:          2, // heartbeat disabled
 			schneiderG4SRegSetPoint:         16,
-			schneiderG4SRegMinCurrent:       8,
+			schneiderG4SRegMinCurrent1p:     8,
+			schneiderG4SRegMinCurrent3p:     14,
 			schneiderG4SRegMaxCurrent:       32,
 			schneiderG4SRegChargingTime + 1: 90,
 			schneiderG4SRegEnergy + 1:       9688, // recorded from device
@@ -70,6 +72,9 @@ func TestSchneiderG4S(t *testing.T) {
 	}
 
 	float := func(reg uint16, f float32) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+
 		u := math.Float32bits(f)
 		h.regs[reg], h.regs[reg+1] = uint16(u>>16), uint16(u)
 	}
@@ -114,9 +119,9 @@ func TestSchneiderG4S(t *testing.T) {
 	for range 2 {
 		minCurrent, maxCurrent, err := wb.GetMinMaxCurrent()
 		require.NoError(t, err)
-		assert.Equal(t, []float64{8, 32}, []float64{minCurrent, maxCurrent})
+		assert.Equal(t, []float64{14, 32}, []float64{minCurrent, maxCurrent})
 	}
-	assert.Equal(t, map[uint16]int{schneiderG4SRegMinCurrent: 1, schneiderG4SRegMaxCurrent: 1}, h.readCount(), "cached limits")
+	assert.Equal(t, map[uint16]int{schneiderG4SRegMinCurrent1p: 1, schneiderG4SRegMaxCurrent: 1}, h.readCount(), "cached limits")
 
 	d, err := wb.ChargeDuration()
 	require.NoError(t, err)
@@ -126,4 +131,47 @@ func TestSchneiderG4S(t *testing.T) {
 	current, err := wb.GetMaxCurrent()
 	require.NoError(t, err)
 	assert.Equal(t, 10.0, current)
+
+	// bypass meter cache
+	wb.meterG = func() ([]byte, error) {
+		return wb.conn.ReadHoldingRegisters(schneiderG4SRegMeter, schneiderG4SMeterLength)
+	}
+
+	set := func(reg uint16, v1, v2, v3 float32) {
+		float(reg, v1)
+		float(reg+2, v2)
+		float(reg+4, v3)
+	}
+
+	for _, tc := range []struct {
+		name       string
+		disconnect bool
+		i1, i2, i3 float32
+		u2, u3     float32
+		min        float64
+	}{
+		{"three-phase", false, 16, 16, 16, 230, 230, 14},
+		{"three-phase paused", false, 0.2, 0, 0, 230, 230, 14},
+		{"single-phase", false, 16, 0, 0, 230, 230, 8},
+		{"single-phase paused", false, 0.2, 0, 0, 230, 230, 8},
+		{"disconnected", true, 0.2, 0, 0, 230, 230, 14},
+		{"two-phase", false, 16, 16, 0, 230, 230, 14},
+		{"single-phase installation", false, 0.2, 0, 0, 0, 0, 8},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set(schneiderG4SRegCurrents, tc.i1, tc.i2, tc.i3)
+			set(schneiderG4SRegVoltages, 230, tc.u2, tc.u3)
+
+			if tc.disconnect {
+				// register defaults to state A
+				status, err := wb.Status()
+				require.NoError(t, err)
+				require.Equal(t, api.StatusA, status)
+			}
+
+			minCurrent, _, err := wb.GetMinMaxCurrent()
+			require.NoError(t, err)
+			assert.Equal(t, tc.min, minCurrent)
+		})
+	}
 }
