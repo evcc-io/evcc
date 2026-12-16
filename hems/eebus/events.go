@@ -374,7 +374,7 @@ func (c *EEBus) updateFailsafeConsumptionActivePowerLimit() {
 	c.mux.Lock()
 	defer c.mux.Unlock()
 
-	c.failsafeConsumptionLimit = limit
+	c.failsafeConsumptionLimit = new(limit)
 }
 
 func (c *EEBus) updateFailsafeProductionActivePowerLimit() {

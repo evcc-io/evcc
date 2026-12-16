@@ -62,7 +62,7 @@ func newTestEEBus(t *testing.T) *EEBus {
 		started:                  true, // operating, the init tests reset it
 		lpc:                      useCase{name: "LPC"},
 		lpp:                      useCase{name: "LPP"},
-		failsafeConsumptionLimit: testFailsafeConsumption,
+		failsafeConsumptionLimit: new(testFailsafeConsumption),
 		failsafeProductionLimit:  &failsafeProduction,
 		failsafeDuration:         testFailsafeDuration,
 		productionNominalMax:     testProductionNominal,

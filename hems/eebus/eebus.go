@@ -44,7 +44,7 @@ type EEBus struct {
 	smartgridConsumptionId    uint
 	consumptionLimit          ucapi.LoadLimit // LPC-041
 	consumptionLimitActivated *time.Time      // nil until first run or connect, then always set
-	failsafeConsumptionLimit  float64
+	failsafeConsumptionLimit  *float64        // nil = none, a written 0W is a limit ([LPC-TS-038])
 
 	smartgridProductionId    uint
 	productionLimit          ucapi.LoadLimit // feed-in limit (NOT production despite its name)
@@ -151,10 +151,9 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 		lpc:         useCase{name: "LPC"},
 		lpp:         useCase{name: "LPP"},
 
-		failsafeDuration:         limits.FailsafeDurationMinimum,
-		failsafeConsumptionLimit: limits.FailsafeConsumptionActivePowerLimit, // pre-configured FCAPL after (re)start ([LPC-TS-019])
-		failsafeProductionLimit:  limits.FailsafeProductionActivePowerLimit,
-		productionNominalMax:     limits.ProductionNominalMax,
+		failsafeDuration:        limits.FailsafeDurationMinimum,
+		failsafeProductionLimit: limits.FailsafeProductionActivePowerLimit,
+		productionNominalMax:    limits.ProductionNominalMax,
 	}
 
 	if err := inst.RegisterDevice(ski, "", c); err != nil {
@@ -172,8 +171,10 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 			c.log.ERROR.Println("CS LPC SetConsumptionNominalMax:", err)
 		}
 	}
-	if c.failsafeConsumptionLimit > 0 {
-		if err := c.cs.CsLPCInterface.SetFailsafeConsumptionActivePowerLimit(c.failsafeConsumptionLimit, true); err != nil {
+	// pre-configured FCAPL after (re)start ([LPC-TS-019]), a configured 0W means none
+	if limit := limits.FailsafeConsumptionActivePowerLimit; limit > 0 {
+		c.failsafeConsumptionLimit = &limit
+		if err := c.cs.CsLPCInterface.SetFailsafeConsumptionActivePowerLimit(limit, true); err != nil {
 			c.log.ERROR.Println("CS LPC SetFailsafeConsumptionActivePowerLimit:", err)
 		}
 	} else {
@@ -484,7 +485,11 @@ func activatedAt(active bool) *time.Time {
 
 // applyConsumptionFailsafe applies the LPC failsafe limit. Caller holds the mutex.
 func (c *EEBus) applyConsumptionFailsafe() {
-	c.setConsumptionLimit(c.failsafeConsumptionLimit, c.failsafeConsumptionLimit > 0)
+	if c.failsafeConsumptionLimit != nil {
+		c.setConsumptionLimit(*c.failsafeConsumptionLimit, true)
+	} else {
+		c.setConsumptionLimit(0, false)
+	}
 }
 
 // applyProductionFailsafe applies the LPP failsafe limit. Caller holds the mutex.
@@ -560,8 +565,8 @@ func (c *EEBus) setProductionLimit(limit float64, active bool) {
 // effectiveConsumptionLimit returns the LPC limit in force: the configured failsafe
 // limit in "init" or failsafe, else the Energy Guard's. Caller holds the mutex.
 func (c *EEBus) effectiveConsumptionLimit() float64 {
-	if c.lpc.failsafe() {
-		return c.failsafeConsumptionLimit
+	if c.lpc.failsafe() && c.failsafeConsumptionLimit != nil {
+		return *c.failsafeConsumptionLimit
 	}
 	return c.consumptionLimit.Value
 }
