@@ -86,8 +86,8 @@ func assertProductionLimit(t *testing.T, c *EEBus, active bool) {
 	assert.Equal(t, active, *percent < 100)
 }
 
-// TestEEBusNoLimitContract verifies api.HEMS's "nil = not limited" contract
-// before and after the controlbox/EnergyGuard first connects.
+// TestEEBusNoLimitContract verifies api.HEMS's "nil = limiting undefined" contract:
+// nil until the controlbox/EnergyGuard first connects, then 0 = no limit.
 func TestEEBusNoLimitContract(t *testing.T) {
 	c := newTestEEBus(t)
 
@@ -97,7 +97,7 @@ func TestEEBusNoLimitContract(t *testing.T) {
 	withEntityMocks(t, c)
 	c.Connect(true)
 
-	assert.Nil(t, c.MaxConsumptionPower())
+	assertConsumptionLimit(t, c, 0)
 	assertProductionLimit(t, c, false)
 }
 
@@ -174,7 +174,7 @@ func TestRun_HeartbeatReturned_NoLimitWrite(t *testing.T) {
 
 	require.NoError(t, c.run())
 	assert.Equal(t, StatusAutonomous, c.status())
-	assert.Nil(t, c.MaxConsumptionPower())
+	assertConsumptionLimit(t, c, 0)
 	assertProductionLimit(t, c, false)
 
 	// a later heartbeat loss does not re-enter failsafe
@@ -182,7 +182,7 @@ func TestRun_HeartbeatReturned_NoLimitWrite(t *testing.T) {
 
 	require.NoError(t, c.run())
 	assert.Equal(t, StatusAutonomous, c.status())
-	assert.Nil(t, c.MaxConsumptionPower())
+	assertConsumptionLimit(t, c, 0)
 }
 
 // newStartingEEBus is a fresh EEBus whose first run is still pending
@@ -308,12 +308,12 @@ func TestRun_InitWithoutEnergyGuard(t *testing.T) {
 
 	require.NoError(t, c.run())
 	assert.Equal(t, StatusAutonomous, c.status())
-	assert.Nil(t, c.MaxConsumptionPower())
+	assertConsumptionLimit(t, c, 0)
 	assertProductionLimit(t, c, false)
 
 	require.NoError(t, c.run())
 	assert.Equal(t, StatusAutonomous, c.status(), "a missing heartbeat must not enter failsafe")
-	assert.Nil(t, c.MaxConsumptionPower())
+	assertConsumptionLimit(t, c, 0)
 
 	// a heartbeat alone does not end the autonomous state
 	c.updateHeartbeat()
@@ -321,7 +321,7 @@ func TestRun_InitWithoutEnergyGuard(t *testing.T) {
 
 	require.NoError(t, c.run())
 	assert.Equal(t, StatusAutonomous, c.status())
-	assert.Nil(t, c.MaxConsumptionPower())
+	assertConsumptionLimit(t, c, 0)
 
 	c.setLimitReceived(time.Now())
 
@@ -343,7 +343,7 @@ func TestRun_InitWithoutLimitWrite(t *testing.T) {
 
 	require.NoError(t, c.run())
 	assert.Equal(t, StatusAutonomous, c.status())
-	assert.Nil(t, c.MaxConsumptionPower())
+	assertConsumptionLimit(t, c, 0)
 	assertProductionLimit(t, c, false)
 }
 
@@ -418,7 +418,7 @@ func TestRun_ProductionLimitReleasedEarly(t *testing.T) {
 	assertProductionLimit(t, c, false)
 }
 
-// TestNotConnected verifies that the api.HEMS getters report no limits while
+// TestNotConnected verifies that all api.HEMS getters make no statement while
 // no upstream controlbox has connected yet.
 func TestNotConnected(t *testing.T) {
 	c := newTestEEBus(t) // Connector never connected
@@ -426,7 +426,7 @@ func TestNotConnected(t *testing.T) {
 	assert.Nil(t, c.MaxConsumptionPower())
 	assert.Nil(t, c.MaxProductionPower())
 	assert.Nil(t, c.CurtailedPercent())
-	assert.Equal(t, new(false), hems.Dimmed(c))
+	assert.Nil(t, hems.Dimmed(c))
 	assert.Nil(t, hems.Curtailed(c))
 }
 
@@ -456,7 +456,7 @@ func TestRun_ConsumptionLimitReleasedEarly(t *testing.T) {
 	// EG deactivates well within the duration -> must release immediately.
 	c.consumptionLimit.IsActive = false
 	require.NoError(t, c.run())
-	assert.Nil(t, c.MaxConsumptionPower())
+	assertConsumptionLimit(t, c, 0)
 }
 
 // TestRun_LimitWithoutDuration covers APCL_DUR_02: a limit stated without a duration
@@ -607,6 +607,8 @@ func TestRun_ZeroConsumptionLimit(t *testing.T) {
 	require.NoError(t, c.run())
 	require.NoError(t, c.run())
 
+	require.NotNil(t, c.Dimmed())
+	assert.True(t, *c.Dimmed())
 	require.NotNil(t, c.MaxConsumptionPower())
 	assert.Equal(t, 0.0, *c.MaxConsumptionPower())
 	assert.Equal(t, []bool{true}, dims)
@@ -614,6 +616,7 @@ func TestRun_ZeroConsumptionLimit(t *testing.T) {
 	c.consumptionLimit.IsActive = false
 	require.NoError(t, c.run())
 
-	assert.Nil(t, c.MaxConsumptionPower())
+	require.NotNil(t, c.Dimmed())
+	assert.False(t, *c.Dimmed())
 	assert.Equal(t, []bool{true, false}, dims)
 }

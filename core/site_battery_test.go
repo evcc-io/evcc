@@ -617,7 +617,7 @@ func TestBatteryDischargeHemsCurtailed(t *testing.T) {
 	curtailed := 60
 	hems := api.NewMockHEMS(ctrl)
 	hems.EXPECT().CurtailedPercent().Return(&curtailed).AnyTimes()
-	hems.EXPECT().MaxConsumptionPower().Return(nil).AnyTimes()
+	hems.EXPECT().Dimmed().Return(nil).AnyTimes()
 
 	site := &Site{
 		log:           util.NewLogger("foo"),

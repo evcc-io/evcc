@@ -209,13 +209,29 @@ func (c *Custom) CurtailedPercent() *int {
 	return new(c.productionPercent)
 }
 
+// Dimmed implements api.HEMS.
+func (c *Custom) Dimmed() *bool {
+	if c.maxConsumptionPower == nil {
+		return nil
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return new(c.consumptionLimit != nil)
+}
+
 // MaxConsumptionPower implements api.HEMS, returning the active wattage cap.
 func (c *Custom) MaxConsumptionPower() *float64 {
+	if c.maxConsumptionPower == nil {
+		return nil
+	}
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if c.consumptionLimit == nil {
-		return nil
+		return new(0.0)
 	}
 
 	return new(*c.consumptionLimit)

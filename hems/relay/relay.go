@@ -157,12 +157,19 @@ func (c *Relay) CurtailedPercent() *int {
 	return nil
 }
 
+// Dimmed implements api.HEMS.
+func (c *Relay) Dimmed() *bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return new(c.limit != nil)
+}
+
 // MaxConsumptionPower implements api.HEMS, returning the active wattage cap.
 func (c *Relay) MaxConsumptionPower() *float64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.limit == nil {
-		return nil
+		return new(0.0)
 	}
 	return new(*c.limit)
 }

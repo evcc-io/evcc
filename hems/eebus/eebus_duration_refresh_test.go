@@ -114,12 +114,12 @@ func TestRun_ConsumptionLimit_RefreshWhileReleased(t *testing.T) {
 	// EG withdraws the limit
 	c.setConsumptionLimitData(ucapi.LoadLimit{IsActive: false})
 	require.NoError(t, c.run())
-	require.Nil(t, c.MaxConsumptionPower())
+	assertConsumptionLimit(t, c, 0)
 
 	// a further inactive refresh keeps it released
 	c.setConsumptionLimitData(ucapi.LoadLimit{IsActive: false})
 	require.False(t, limitActive(c.consumptionLimitActivated))
 
 	require.NoError(t, c.run())
-	require.Nil(t, c.MaxConsumptionPower())
+	assertConsumptionLimit(t, c, 0)
 }

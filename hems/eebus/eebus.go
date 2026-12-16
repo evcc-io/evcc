@@ -607,13 +607,26 @@ func (c *EEBus) CurtailedPercent() *int {
 	return &percent
 }
 
-// MaxConsumptionPower implements api.HEMS: the failsafe limit in failsafe, else the
-// active EG-supplied LPC limit, nil if not limited.
+// Dimmed implements api.HEMS: nil until first run or connect.
+func (c *EEBus) Dimmed() *bool {
+	c.mux.RLock()
+	defer c.mux.RUnlock()
+	if c.consumptionLimitActivated == nil {
+		return nil
+	}
+	return new(limitActive(c.consumptionLimitActivated))
+}
+
+// MaxConsumptionPower implements api.HEMS: nil until first run or connect,
+// else failsafe limit in failsafe, else the active EG-supplied LPC limit, else 0.
 func (c *EEBus) MaxConsumptionPower() *float64 {
 	c.mux.RLock()
 	defer c.mux.RUnlock()
-	if !limitActive(c.consumptionLimitActivated) {
+	if c.consumptionLimitActivated == nil {
 		return nil
+	}
+	if !limitActive(c.consumptionLimitActivated) {
+		return new(0.0)
 	}
 	return new(c.effectiveConsumptionLimit())
 }

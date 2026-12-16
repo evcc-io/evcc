@@ -10,6 +10,7 @@ import (
 
 	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
@@ -208,7 +209,7 @@ func (c *Circuit) GetMaxPower() float64 {
 func (c *Circuit) EffectiveMaxPower() *float64 {
 	maxPower := c.GetMaxPower()
 
-	if c.hems != nil {
+	if dimmed := hems.Dimmed(c.hems); dimmed != nil && *dimmed {
 		if limit := c.hems.MaxConsumptionPower(); limit != nil {
 			// unconfigured maxPower means unlimited, so the HEMS limit applies alone
 			if maxPower <= 0 {
