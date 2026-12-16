@@ -21,6 +21,21 @@ type schneiderHandler struct {
 	regs      map[uint16]uint16
 }
 
+func (h *schneiderHandler) reset(chargePro bool, regs map[uint16]uint16) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	h.chargePro = chargePro
+	h.regs = regs
+}
+
+func (h *schneiderHandler) isChargePro() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	return h.chargePro
+}
+
 func (h *schneiderHandler) read(addr, quantity uint16) []uint16 {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -42,14 +57,14 @@ func (h *schneiderHandler) set(addr uint16, values ...uint16) {
 }
 
 func (h *schneiderHandler) HandleInputRegisters(req *mbserver.InputRegistersRequest) ([]uint16, error) {
-	if !h.chargePro {
+	if !h.isChargePro() {
 		return nil, mbserver.ErrIllegalDataAddress
 	}
 	return h.read(req.Addr, req.Quantity), nil
 }
 
 func (h *schneiderHandler) HandleHoldingRegisters(req *mbserver.HoldingRegistersRequest) ([]uint16, error) {
-	if h.chargePro != (req.IsWrite && req.WriteFuncCode == 16) {
+	if h.isChargePro() != (req.IsWrite && req.WriteFuncCode == 16) {
 		return nil, mbserver.ErrIllegalDataAddress
 	}
 	if req.IsWrite {
@@ -59,6 +74,14 @@ func (h *schneiderHandler) HandleHoldingRegisters(req *mbserver.HoldingRegisters
 	return h.read(req.Addr, req.Quantity), nil
 }
 
+// shared mock server: mbserver.Stop() races its accept goroutine, so the server
+// is started once and never stopped; handler state is reset per test
+var (
+	schneiderOnce sync.Once
+	schneiderURI  string
+	schneiderSrvH = &schneiderHandler{RequestHandler: new(mbserver.DummyHandler)}
+)
+
 func schneiderTestCharger(t *testing.T, chargePro bool, setpoint uint16) (*Schneider, *schneiderHandler) {
 	t.Helper()
 
@@ -66,25 +89,24 @@ func schneiderTestCharger(t *testing.T, chargePro bool, setpoint uint16) (*Schne
 	sponsor.Subject = "test"
 	t.Cleanup(func() { sponsor.Subject = subject })
 
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	schneiderOnce.Do(func() {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+
+		srv, err := mbserver.New(schneiderSrvH)
+		require.NoError(t, err)
+		require.NoError(t, srv.Start(l))
+
+		schneiderURI = l.Addr().String()
+	})
+
+	// lifebit 2: heartbeat disabled
+	schneiderSrvH.reset(chargePro, map[uint16]uint16{schneiderRegSetPoint: setpoint, schneiderRegLifebit: 2})
+
+	c, err := NewSchneiderV3(t.Context(), modbus.TcpSettings{URI: schneiderURI, ID: 255})
 	require.NoError(t, err)
 
-	h := &schneiderHandler{
-		RequestHandler: new(mbserver.DummyHandler),
-		chargePro:      chargePro,
-		// lifebit 2: heartbeat disabled
-		regs: map[uint16]uint16{schneiderRegSetPoint: setpoint, schneiderRegLifebit: 2},
-	}
-
-	// not stopped: mbserver.Stop() races its accept goroutine
-	srv, err := mbserver.New(h)
-	require.NoError(t, err)
-	require.NoError(t, srv.Start(l))
-
-	c, err := NewSchneiderV3(t.Context(), modbus.TcpSettings{URI: l.Addr().String(), ID: 255})
-	require.NoError(t, err)
-
-	return c.(*Schneider), h
+	return c.(*Schneider), schneiderSrvH
 }
 
 func TestSchneiderV3Setpoint(t *testing.T) {
