@@ -95,9 +95,9 @@ func (l Limits) validate() error {
 		return fmt.Errorf("invalid contractualconsumptionnominalmax: %.0fW", l.ContractualConsumptionNominalMax)
 	case invalidLimit(l.FailsafeConsumptionActivePowerLimit):
 		return fmt.Errorf("invalid failsafeconsumptionactivepowerlimit: %.0fW", l.FailsafeConsumptionActivePowerLimit)
-	case invalidLimit(l.ProductionNominalMax):
+	case invalidLimit(l.ProductionNominalMax): // [LPP-TS-038]
 		return fmt.Errorf("invalid productionnominalmax: %.0fW", l.ProductionNominalMax)
-	case l.FailsafeProductionActivePowerLimit != nil && invalidLimit(*l.FailsafeProductionActivePowerLimit):
+	case l.FailsafeProductionActivePowerLimit != nil && invalidLimit(*l.FailsafeProductionActivePowerLimit): // [LPP-TS-038]
 		return fmt.Errorf("invalid failsafeproductionactivepowerlimit: %.0fW", *l.FailsafeProductionActivePowerLimit)
 	}
 	return nil
@@ -180,6 +180,7 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 		c.log.WARN.Println("no failsafe consumption limit configured- failsafe mode does not limit consumption")
 	}
 
+	// as EMS the library states the Contractual, not the Power Production Nominal Max ([LPP-TS-039])
 	if err := c.cs.CsLPPInterface.SetProductionNominalMax(limits.ProductionNominalMax); err != nil {
 		c.log.ERROR.Println("CS LPP SetProductionNominalMax:", err)
 	}
@@ -378,7 +379,7 @@ func (c *EEBus) run() error {
 		case c.productionLimit.Duration > 0 && time.Since(*c.productionLimitActivated) > c.productionLimit.Duration:
 			c.log.DEBUG.Println("production limit duration exceeded")
 			c.setProductionLimit(0, false)
-			c.unpublished.production = deactivate(&c.productionLimit) // [LPP-007]
+			c.unpublished.production = deactivate(&c.productionLimit) // [LPP-007], [LPP-TS-008], [LPP-TS-008/1], [LPP-TS-025]
 		}
 	}
 
@@ -398,7 +399,7 @@ func (c *EEBus) deactivateLimits() {
 	if deactivate(&c.consumptionLimit) {
 		c.unpublished.consumption = true
 	}
-	if deactivate(&c.productionLimit) {
+	if deactivate(&c.productionLimit) { // [LPP-TS-009/3] for failsafe and autonomous
 		c.unpublished.production = true
 	}
 }
