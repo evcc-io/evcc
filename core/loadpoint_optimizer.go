@@ -222,7 +222,7 @@ func (lp *Loadpoint) surplusRegime(s *types.Suggestion) bool {
 // is cheaper than exporting the surplus and charging at full power at some other time.
 func (lp *Loadpoint) partialSurplusRegime(s *types.Suggestion) bool {
 	atMinChargeSpeed := suggestionThreshold < s.Charge && s.Charge <= lp.EffectiveMinPower()+suggestionThreshold
-	isGridImport := s.Grid >= -suggestionThreshold
+	isGridImport := s.Grid > suggestionThreshold
 	isNoBatteryDischarge := s.BatteryDischarge <= suggestionThreshold
 
 	return s.Action == actionCharge && atMinChargeSpeed && isGridImport && s.Grid < s.Charge && isNoBatteryDischarge
