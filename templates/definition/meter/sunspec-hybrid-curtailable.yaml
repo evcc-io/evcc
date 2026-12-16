@@ -5,11 +5,13 @@ products:
       en: SunSpec Hybrid Inverter (curtailable)
 group: generic
 capabilities: ["curtail"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["pv"]
   - name: modbus
     choice: ["tcpip", "rs485"]
+    id: 1
   - name: maxacpower
     deprecated: true # read from nameplate
 render: |

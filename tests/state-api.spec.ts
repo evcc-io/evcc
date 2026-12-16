@@ -1,16 +1,18 @@
 import { test, expect } from "@playwright/test";
 import { start, stop, baseUrl } from "./evcc";
 import { validateState } from "../scripts/state-schema/validate";
+import { ChildProcess } from "child_process";
 
 test.use({ baseURL: baseUrl() });
 
-const CONFIG = "cmd/demo.yaml";
+let instance: ChildProcess | undefined;
 
 test.beforeAll(async () => {
-  await start(CONFIG);
+  instance = await start(undefined, undefined, ["--demo"]);
 });
 test.afterAll(async () => {
-  await stop();
+  // force quit by instance, shutdown endpoint disabled
+  await stop(instance);
 });
 
 test("/api/state matches the openapi State schema", async ({ request }) => {

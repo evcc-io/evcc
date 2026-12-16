@@ -11,6 +11,7 @@ products:
     description:
       generic: 3p AIO Series GEN2
 capabilities: ["battery-control"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -140,7 +141,7 @@ render: |
             address: 50000
             type: writesingle
             decode: uint16
-    - case: 2 # eco mode (hold)
+    - case: 2 # eco mode (holddischarge)
       set:
         source: const
         value: 258

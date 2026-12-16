@@ -13,6 +13,7 @@ import {
 	type TooltipRow,
 	hoverDot,
 	lineDefaults,
+	hatchPattern,
 } from "../Forecast/echarts";
 import colors, { dimColor, setAlpha, batteryColor } from "@/colors";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
@@ -26,25 +27,6 @@ type Point = [number, number];
 const DASHED = { type: [4, 4], cap: "butt" as const };
 const GRID = { top: 10, right: 36, bottom: 34, left: 0 };
 const BADGE_GAP = 24; // badge height (12px font + 2x4px padding) plus spacing
-
-// diagonal-stripe fill for forecast areas
-function hatchPattern(color: string) {
-	const size = 8;
-	const dpr = window.devicePixelRatio || 1;
-	const canvas = document.createElement("canvas");
-	canvas.width = canvas.height = size * dpr;
-	const ctx = canvas.getContext("2d")!;
-	ctx.scale(dpr, dpr);
-	ctx.strokeStyle = setAlpha(color, "66") || color;
-	ctx.lineWidth = 1;
-	ctx.beginPath();
-	for (const o of [-size, 0, size]) {
-		ctx.moveTo(o, size);
-		ctx.lineTo(o + size, 0);
-	}
-	ctx.stroke();
-	return { image: canvas, repeat: "repeat" };
-}
 
 export default defineComponent({
 	name: "BatteryHistoryChart",
@@ -180,15 +162,7 @@ export default defineComponent({
 			};
 		},
 		xAxes(): Record<string, unknown>[] {
-			// narrow 48h window: wider "4 PM" labels need extra spacing
-			const stepHours = is12hFormat() ? 6 : 4;
-			return forecastXAxes(
-				this.winStart,
-				this.winEnd,
-				this.hourShort,
-				this.weekdayShort,
-				stepHours
-			);
+			return this.xAxesFor(this.winStart, this.winEnd);
 		},
 	},
 	mounted() {
@@ -245,6 +219,11 @@ export default defineComponent({
 			this.chart?.resize();
 			this.updateGraphic();
 		},
+		xAxesFor(start: Date | number, end: Date | number): Record<string, unknown>[] {
+			// narrow 48h window: wider "4 PM" labels need extra spacing
+			const stepHours = is12hFormat() ? 6 : 4;
+			return forecastXAxes(start, end, this.hourShort, this.weekdayShort, stepHours);
+		},
 		cancelSlide() {
 			if (this.slideRaf) cancelAnimationFrame(this.slideRaf);
 			this.slideRaf = undefined;
@@ -260,10 +239,8 @@ export default defineComponent({
 					{
 						...this.chartOption,
 						animation: false,
-						xAxis: [
-							{ min, max },
-							{ min, max },
-						],
+						// labels and day lines are tied to the window, so rebuilt per frame
+						xAxis: this.xAxesFor(Math.round(min), Math.round(max)),
 					},
 					{ replaceMerge: ["series"] }
 				);

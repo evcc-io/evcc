@@ -11,7 +11,6 @@ import (
 	"github.com/evcc-io/evcc/core/settings"
 	"github.com/evcc-io/evcc/core/soc"
 	"github.com/evcc-io/evcc/core/types"
-	"github.com/evcc-io/evcc/messenger"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/grid"
@@ -39,42 +38,6 @@ func (n *Null) ChargeDuration() (time.Duration, error) {
 	return 0, nil
 }
 
-func createChannels(t *testing.T) (chan util.Param, chan messenger.Event, chan *Loadpoint) {
-	t.Helper()
-
-	uiChan := make(chan util.Param)
-	pushChan := make(chan messenger.Event)
-	lpChan := make(chan *Loadpoint)
-
-	log := false
-	go func() {
-		for {
-			select {
-			case v := <-uiChan:
-				if log {
-					t.Log(v)
-				}
-			case v := <-pushChan:
-				if log {
-					t.Log(v)
-				}
-			case v := <-lpChan:
-				if log {
-					t.Log(v)
-				}
-			}
-		}
-	}()
-
-	return uiChan, pushChan, lpChan
-}
-
-func attachChannels(lp *Loadpoint, uiChan chan util.Param, pushChan chan messenger.Event, lpChan chan *Loadpoint) {
-	lp.uiChan = uiChan
-	lp.pushChan = pushChan
-	lp.lpChan = lpChan
-}
-
 func attachListeners(t *testing.T, lp *Loadpoint) {
 	t.Helper()
 
@@ -83,9 +46,8 @@ func attachListeners(t *testing.T, lp *Loadpoint) {
 		charger.EXPECT().MaxCurrent(int64(lp.minCurrent)).Return(nil)
 	}
 
-	uiChan, pushChan, lpChan := createChannels(t)
 	// the optimizer runs async- without a logger its panic recovery panics again
-	lp.Prepare(&Site{log: util.NewLogger("site")}, uiChan, pushChan, lpChan)
+	lp.Prepare(&Site{log: util.NewLogger("site")}, nil, nil, nil)
 }
 
 func TestNew(t *testing.T) {
@@ -615,6 +577,30 @@ func TestChargedEnergyAtDisconnect(t *testing.T) {
 	expectCache("chargedEnergy", 10000.0)
 
 	ctrl.Finish()
+}
+
+func TestChargeProgressIgnoresEnergyWhileDisconnected(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	rater := api.NewMockChargeRater(ctrl)
+
+	lp := &Loadpoint{
+		log:         util.NewLogger("foo"),
+		bus:         evbus.New(),
+		clock:       clock.NewMock(),
+		chargeRater: rater,
+		chargeTimer: &Null{},
+		status:      api.StatusA,
+	}
+
+	// go-e keeps the last session's energy while disconnected
+	rater.EXPECT().ChargedEnergy().Return(61.14, nil)
+	lp.publishChargeProgress()
+	assert.Zero(t, lp.GetChargedEnergy())
+
+	lp.status = api.StatusB
+	rater.EXPECT().ChargedEnergy().Return(1.0, nil)
+	lp.publishChargeProgress()
+	assert.Equal(t, 1000.0, lp.GetChargedEnergy())
 }
 
 func TestSocPoll(t *testing.T) {
@@ -1224,6 +1210,30 @@ func TestBatterySupport(t *testing.T) {
 
 	assert.True(t, lp.batterySupported(minPower+1000, minPower, true, false), "scale down removes the import")
 	assert.False(t, lp.batterySupported(2*minPower, minPower, true, false), "import remains after scale down")
+}
+
+// TestBatterySupportContinuousNotEnabled verifies that bufferSoc does not sustain a
+// continuous device running on its own without evcc's enable
+func TestBatterySupportContinuousNotEnabled(t *testing.T) {
+	lp := &Loadpoint{
+		log:            util.NewLogger("foo"),
+		clock:          clock.NewMock(),
+		charger:        &featureCharger{features: []api.Feature{api.Continuous}},
+		site:           &mockSite{},
+		minCurrent:     minA,
+		maxCurrent:     maxA,
+		phases:         3,
+		measuredPhases: 3,
+		solarShare:     1,
+		status:         api.StatusC,
+	}
+
+	minPower := grid.CurrentToPower(minA, 3)
+
+	assert.False(t, lp.batterySupported(minPower, minPower, true, false), "device running on its own")
+
+	lp.enabled = true
+	assert.True(t, lp.batterySupported(minPower, minPower, true, false), "session evcc enabled")
 }
 
 func TestBatteryStartEnableDelay(t *testing.T) {

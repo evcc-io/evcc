@@ -13,12 +13,15 @@ capabilities: ["dim"]
 discovery:
   hostname: ["servicewelt*"]
   mac: ["78E9962", "70B3D5C45"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
+    id: 1
   - name: tempsource
     type: choice
     choice: ["warmwater"]
+  - name: dimpower
 render: |
   {{- include "stiebel-sgready" . }}
   {{- if .tempsource }}

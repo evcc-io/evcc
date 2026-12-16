@@ -37,8 +37,8 @@
       "energy": "Energia",
       "gridCharge": "hálózati töltés",
       "gridDischarge": "hálózati kisütés",
-      "hold": "kisütés zárolva",
       "holdCharge": "töltés zárolva",
+      "holdDischarge": "kisütés zárolva",
       "ofTotal": "/ {total}",
       "power": "Teljesítmény",
       "soc": "Töltöttségi szint"
@@ -70,8 +70,8 @@
       "action": {
         "charge": "Töltés a hálózatról",
         "discharge": "Kisütés a hálózatba",
-        "hold": "Kisütés megakadályozása",
         "holdcharge": "Töltés megakadályozása",
+        "holddischarge": "Kisütés megakadályozása",
         "normal": "Normál működés"
       },
       "empty": "üres",
@@ -805,9 +805,6 @@
       "warningUrlPath": "Az URL-nek általában nincs szüksége útvonalra. Biztos, hogy ez helyes?"
     },
     "ocpp": {
-      "forwardingConfigured": "Továbbítás beállítva",
-      "forwardingError": "Továbbítási hiba",
-      "forwardingOff": "Nincs továbbítás beállítva",
       "noChargers": "Nincs OCPP töltő észlelve.",
       "stations": "Állomás azonosítók",
       "stationsHelp": "Konfigurált és észlelt OCPP töltők. A helyi vezérlés mellett az üzeneteket egy külső szerverre is továbbíthatod (pl. számlázáshoz).",
@@ -828,14 +825,6 @@
       "labelInsecure": "Tanúsítvány hitelesítés",
       "password": "Jelszó",
       "passwordHelp": "HTTP Basic Auth hitelesítéshez az upstream szerver felé.",
-      "readOnly": {
-        "check": "Upstream parancsok blokkolása",
-        "help": {
-          "false": "Az upstream szerver az evcc-n keresztül parancsokat küldhet a töltőnek.",
-          "true": "Az upstream szerver megkapja a töltő összes üzenetét, de nem küldhet parancsokat. Az evcc kizárólagos vezérlést tart meg."
-        },
-        "label": "Upstream parancsok"
-      },
       "status": "Státusz",
       "upstreamStationId": "Állomás azonosító",
       "upstreamStationIdHelp": "Az upstream szervernek küldött töltőazonosító.",
@@ -1179,15 +1168,12 @@
     "consumers": {
       "chart": {
         "bars": "Oszlopok",
-        "pattern": "Minta"
+        "pattern": "Minta",
+        "treemap": "Fatérkép"
       },
       "cost": "Költség",
       "others": "Egyéb",
-      "title": "Fogyasztók",
-      "view": {
-        "river": "Folyam",
-        "treemap": "Fatérkép"
-      }
+      "title": "Fogyasztók"
     },
     "direction": {
       "battery": {

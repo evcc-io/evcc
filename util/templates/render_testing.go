@@ -55,9 +55,12 @@ func testAuth(tmpl Template) error {
 
 	params := make(map[string]any)
 	for _, p := range cc.Params {
-		if _, param := tmpl.ParamByName(p); param.Type == TypeBool {
+		_, param := tmpl.ParamByName(p)
+		switch {
+		case param.Readonly:
+		case param.Type == TypeBool:
 			params[p] = true
-		} else {
+		default:
 			params[p] = "foo"
 		}
 	}
@@ -79,6 +82,10 @@ func TestClass(t *testing.T, class Class, instantiate func(t *testing.T, values 
 	port := 20000
 
 	for _, tmpl := range ByClass(class, WithDeprecated()) {
+		if err := tmpl.ValidateUsages(class); err != nil {
+			t.Error(tmpl.Template+":", err)
+		}
+
 		// set default values for all params
 		values := tmpl.Defaults(RenderModeUnitTest)
 

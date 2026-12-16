@@ -9,6 +9,7 @@ requirements:
     en: Heat pump with SG Ready contacts switched by relays (e.g. Shelly).
   evcc: ["skiptest"]
 group: heatinggeneric
+protocols: []
 params:
   - name: boost
     type: device
@@ -25,8 +26,10 @@ params:
     description:
       de: Dimm-Relais
       en: Dim relay
+  - name: dimpower
 render: |
   type: sgready-relay
+  dimpower: {{ .dimpower }}
   boost:
     type: device
     name: {{ .boost }}

@@ -38,8 +38,8 @@
       "energy": "Energia",
       "gridCharge": "nabíjanie zo siete",
       "gridDischarge": "vybíjanie do siete",
-      "hold": "vybíjanie zablokované",
       "holdCharge": "nabíjanie zablokované",
+      "holdDischarge": "vybíjanie zablokované",
       "ofTotal": "z {total}",
       "power": "Výkon",
       "soc": "Stav nabitia batérie"
@@ -71,8 +71,8 @@
       "action": {
         "charge": "Nabíjanie zo siete",
         "discharge": "Vybiť do siete",
-        "hold": "Zabrániť vybíjaniu",
         "holdcharge": "Zabrániť nabíjaniu",
+        "holddischarge": "Zabrániť vybíjaniu",
         "normal": "Normálna prevádzka"
       },
       "empty": "prázdne",
@@ -815,9 +815,6 @@
       "warningUrlPath": "URL zvyčajne nepotrebuje cestu. Ste si istí, že je to správne?"
     },
     "ocpp": {
-      "forwardingConfigured": "Presmerovanie nakonfigurované",
-      "forwardingError": "Chyba presmerovania",
-      "forwardingOff": "Nie je nakonfigurované žiadne presmerovanie",
       "noChargers": "Neboli zistené žiadne OCPP nabíjačky.",
       "stations": "ID stanice",
       "stationsHelp": "Nakonfigurované a detekované nabíjačky OCPP. Okrem lokálneho ovládania môžete preposielať správy na externý server (napr. na fakturáciu).",
@@ -838,14 +835,6 @@
       "labelInsecure": "Overenie certifikátu",
       "password": "Heslo",
       "passwordHelp": "Pre HTTP Basic Auth na upstream server.",
-      "readOnly": {
-        "check": "Blokovať príkazy z upstream servera",
-        "help": {
-          "false": "Upstream môže posielať príkazy do nabíjačky cez evcc.",
-          "true": "Upstream prijíma všetky správy z nabíjačky, ale nemôže odosielať príkazy. evcc si ponecháva výhradnú kontrolu."
-        },
-        "label": "Upstream príkazy"
-      },
       "status": "Stav",
       "upstreamStationId": "ID stanice",
       "upstreamStationIdHelp": "Identifikátor nabíjačky odoslaný na upstream server.",
@@ -1189,7 +1178,8 @@
     "consumers": {
       "chart": {
         "bars": "Stĺpik",
-        "pattern": "Vzor"
+        "pattern": "Vzor",
+        "treemap": "Stromová mapa"
       },
       "cost": "Výdavky",
       "others": "Ostatné",
@@ -1198,11 +1188,7 @@
         "grid": "sieť",
         "pv": "solár"
       },
-      "title": "Spotrebiče",
-      "view": {
-        "river": "Rieka",
-        "treemap": "Stromová mapa"
-      }
+      "title": "Spotrebiče"
     },
     "direction": {
       "battery": {

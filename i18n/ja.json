@@ -38,8 +38,8 @@
       "energy": "エネルギー",
       "gridCharge": "系統充電中",
       "gridDischarge": "系統へ放電中",
-      "hold": "放電制限中",
       "holdCharge": "充電制限中",
+      "holdDischarge": "放電制限中",
       "ofTotal": "/ {total}",
       "power": "出力",
       "soc": "充電残量"
@@ -71,8 +71,8 @@
       "action": {
         "charge": "系統から充電",
         "discharge": "系統へ放電",
-        "hold": "放電を防止",
         "holdcharge": "充電を防止",
+        "holddischarge": "放電を防止",
         "normal": "通常運転"
       },
       "empty": "空",
@@ -815,9 +815,6 @@
       "warningUrlPath": "通常URLにパスは必要ありません。これで間違いありませんか？"
     },
     "ocpp": {
-      "forwardingConfigured": "転送設定済み",
-      "forwardingError": "転送エラー",
-      "forwardingOff": "転送未設定",
       "noChargers": "OCPP充電器は検出されませんでした。",
       "stations": "ステーションID",
       "stationsHelp": "設定済みおよび検出されたOCPP充電器です。ローカル制御に加えて、メッセージを外部サーバー(課金用など)へ転送できます。",
@@ -838,14 +835,6 @@
       "labelInsecure": "証明書の検証",
       "password": "パスワード",
       "passwordHelp": "上位サーバーへのHTTP Basic認証用。",
-      "readOnly": {
-        "check": "上位サーバーからのコマンドをブロック",
-        "help": {
-          "false": "上位サーバーはevcc経由で充電器にコマンドを送信できます。",
-          "true": "上位サーバーは充電器のすべてのメッセージを受信しますが、コマンドは送信できません。evccが排他的に制御します。"
-        },
-        "label": "上位サーバーのコマンド"
-      },
       "status": "ステータス",
       "upstreamStationId": "ステーションID",
       "upstreamStationIdHelp": "上位サーバーへ送信される充電器の識別子。",
@@ -1189,15 +1178,12 @@
     "consumers": {
       "chart": {
         "bars": "棒グラフ",
-        "pattern": "パターン"
+        "pattern": "パターン",
+        "treemap": "ツリーマップ"
       },
       "cost": "コスト",
       "others": "その他",
-      "title": "消費機器",
-      "view": {
-        "river": "リバー",
-        "treemap": "ツリーマップ"
-      }
+      "title": "消費機器"
     },
     "direction": {
       "battery": {

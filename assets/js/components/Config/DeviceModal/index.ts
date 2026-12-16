@@ -29,10 +29,19 @@ export type Template = {
   };
   Requirements: {
     Description: string;
+    EVCC?: string[];
   };
 };
 
-export type TemplateParamUsage = "vehicle" | "battery" | "grid" | "pv" | "charger" | "aux" | "ext";
+export type TemplateParamUsage =
+  | "vehicle"
+  | "battery"
+  | "grid"
+  | "pv"
+  | "charger"
+  | "aux"
+  | "ext"
+  | "curtailer";
 
 // mirrors util/templates/paramtype.go
 export type TemplateParamType =
@@ -53,6 +62,7 @@ export type TemplateParam = {
   Required: boolean;
   Advanced: boolean;
   Deprecated: boolean;
+  Readonly?: boolean; // display-only service value, never sent to the backend
   Default?: string | number | boolean;
   Type?: TemplateParamType;
   Choice?: string[];
@@ -117,8 +127,8 @@ export function handleError(e: any, msg: string) {
   alert(message);
 }
 
-export function applyDefaultsFromTemplate(template: Template | null, values: DeviceValues) {
-  const params = template?.Params || [];
+// only displayed params: hidden ones must not end up in the stored config
+export function applyDefaultsFromTemplate(params: TemplateParam[], values: DeviceValues) {
   params.forEach((p) => {
     if (p.Type === "Bool") {
       // template defaults are strings, and configs stored before bool params

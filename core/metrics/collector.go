@@ -6,6 +6,7 @@ import (
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/jinzhu/now"
+	"gorm.io/gorm"
 )
 
 const (
@@ -61,7 +62,13 @@ func createEntity(group, name, title string) (entity, error) {
 	if group == Consumer {
 		var prev entity
 		if db.Instance.Where(`"group" = ? AND name = ?`, Meter, name).Limit(1).Find(&prev).RowsAffected > 0 {
-			db.Instance.Model(&prev).UpdateColumn("group", Consumer)
+			// an existing consumer row blocks the relabel, otherwise the rolled up flows do not know the consumer yet
+			if err := resetDaily(func(tx *gorm.DB) bool {
+				res := tx.Model(&prev).UpdateColumn("group", Consumer)
+				return res.Error == nil && res.RowsAffected > 0
+			}); err != nil {
+				return entity{}, err
+			}
 		}
 	}
 
@@ -111,6 +118,7 @@ func (c *Collector) process(fun func()) error {
 // slot, leaving it untouched within the current one.
 func (c *Collector) advanceSlot(now time.Time) error {
 	slotStart := now.Truncate(tariff.SlotDuration)
+	var persisted time.Time
 
 	switch {
 	case c.started.IsZero():
@@ -134,6 +142,7 @@ func (c *Collector) advanceSlot(now time.Time) error {
 			if err := c.persist(recovered); err != nil {
 				return err
 			}
+			persisted = c.started
 		}
 
 		c.restored = false // only the first slot inherits recovery energy
@@ -146,7 +155,11 @@ func (c *Collector) advanceSlot(now time.Time) error {
 	c.accu.Energy = 0
 	c.accu.ReturnEnergy = 0
 	c.accu.SocTemp = nil
-	return nil
+
+	if persisted.IsZero() {
+		return nil
+	}
+	return fill(c.entity, persisted)
 }
 
 func (c *Collector) persist(recovered bool) error {
@@ -170,11 +183,17 @@ func (c *Collector) SetSocTemp(value float64, isTemp bool) error {
 	if err := c.process(func() { c.accu.setSocTemp(value) }); err != nil {
 		return err
 	}
+	return c.SetIsTemp(isTemp)
+}
+
+// SetIsTemp sets whether the collector's soc/temp values are temperature
+func (c *Collector) SetIsTemp(isTemp bool) error {
 	return c.entity.updateIsTemp(isTemp)
 }
 
-func (c *Collector) EnergyProfile(from time.Time) (*[96]float64, error) {
-	return energyProfileFiltered(c.entity, from, nil, profilePercentile())
+// EnergyProfile returns the profile since from, optionally without the given local days (YYYY-MM-DD)
+func (c *Collector) EnergyProfile(from time.Time, exclude ...string) (*[96]float64, error) {
+	return energyProfileFiltered(c.entity, from, nil, profilePercentile(), exclude...)
 }
 
 func (c *Collector) EnergyProfileWeekday(weekday time.Weekday) (*[96]float64, error) {
@@ -198,6 +217,28 @@ func (c *Collector) LastSlotEnergy() (float64, bool) {
 		return 0, false
 	}
 	return m.Energy, true
+}
+
+// SlotEnergy is the energy of a persisted 15min slot
+type SlotEnergy struct {
+	Start  time.Time
+	Energy float64 // kWh
+}
+
+// SlotEnergies returns the persisted slots in [from, to), without recovered downtime energy
+func (c *Collector) SlotEnergies(from, to time.Time) ([]SlotEnergy, error) {
+	var mm []meter
+	if err := db.Instance.Where("meter = ? AND ts >= ? AND ts < ? AND energy IS NOT NULL AND COALESCE(recovered, 0) <> ?",
+		c.entity.Id, from.Unix(), to.Unix(), slotRecovered).Find(&mm).Error; err != nil {
+		return nil, err
+	}
+
+	res := make([]SlotEnergy, 0, len(mm))
+	for _, m := range mm {
+		res = append(res, SlotEnergy{Start: time.Unix(m.Timestamp, 0), Energy: m.Energy})
+	}
+
+	return res, nil
 }
 
 // SetEnergy overwrites the current slot's energy in kWh for sources that yield

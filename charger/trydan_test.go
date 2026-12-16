@@ -8,15 +8,9 @@ import (
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
-	"github.com/evcc-io/evcc/util/sponsor"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
-
-// withSponsor authorizes the sponsor-gated Trydan charger for the duration of the test,
-// restoring the previous value afterwards so tests don't leak global state between them.
-func withSponsor(t *testing.T) {
-	t.Helper()
-	sponsor.SetSubjectForTest(t, "foo")
-}
 
 func trydanTestServerWithBody(t *testing.T, body string) *httptest.Server {
 	t.Helper()
@@ -30,8 +24,6 @@ func trydanTestServerWithBody(t *testing.T, body string) *httptest.Server {
 // ChargeState maps directly to api.ChargeStatus, except firmware 2.5.0 keeps it at
 // "charging" even after Paused=1, so that specific combination must fall back to StatusB.
 func TestTrydanStatus(t *testing.T) {
-	withSponsor(t)
-
 	tests := []struct {
 		name    string
 		json    string
@@ -72,8 +64,6 @@ func TestTrydanStatus(t *testing.T) {
 // Voltages() is always unavailable when all phases read zero, since a
 // grid-connected charger always sees mains voltage.
 func TestTrydanPhaseMeasurementsUnavailable(t *testing.T) {
-	withSponsor(t)
-
 	tests := []struct {
 		name            string
 		json            string
@@ -142,6 +132,44 @@ func TestTrydanPhaseMeasurementsUnavailable(t *testing.T) {
 			case !tc.wantUnavailable && v1 != tc.wantVoltageL1:
 				t.Errorf("Voltages: got L1=%v, want %v", v1, tc.wantVoltageL1)
 			}
+		})
+	}
+}
+
+func TestTrydanDynamicControl(t *testing.T) {
+	tests := []struct {
+		firmware string
+		dynamic  int
+		want     string
+	}{
+		{"2.5.0", 1, "/write/PauseDynamic=1"},
+		{"", 1, "/write/PauseDynamic=1"},
+		{"2.5.2", 1, "/write/Dynamic=0"},
+		{"2.6.0", 1, "/write/Dynamic=0"},
+		{"2.5.2", 0, ""},
+	}
+
+	for _, tc := range tests {
+		t.Run(fmt.Sprintf("%s dynamic=%d", tc.firmware, tc.dynamic), func(t *testing.T) {
+			var writes []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/RealTimeData" {
+					fmt.Fprintf(w, `{"FirmwareVersion":%q,"Dynamic":%d}`, tc.firmware, tc.dynamic)
+					return
+				}
+				writes = append(writes, r.URL.Path)
+				fmt.Fprint(w, "OK")
+			}))
+			t.Cleanup(srv.Close)
+
+			_, err := NewTrydan(srv.URL, 0)
+			require.NoError(t, err)
+
+			var want []string
+			if tc.want != "" {
+				want = []string{tc.want}
+			}
+			assert.Equal(t, want, writes)
 		})
 	}
 }
