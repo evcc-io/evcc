@@ -1544,9 +1544,9 @@ func TestCircuitMaxImport(t *testing.T) {
 		{nil, 20, 13800},
 		{new(10000.0), 20, 10000},
 		{new(20000.0), 20, 13800},
-		// active 0W limit, not passed on yet
-		{new(0.0), 0, 0},
-		{new(0.0), 20, 13800},
+		// active 0W limit
+		{new(0.0), 0, zeroImportLimit},
+		{new(0.0), 20, zeroImportLimit},
 	} {
 		ctrl := gomock.NewController(t)
 		c := api.NewMockCircuit(ctrl)

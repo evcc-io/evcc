@@ -185,6 +185,9 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 
 	if site.circuit != nil {
 		if pMaxImp := circuitMaxImport(site.circuit); pMaxImp > 0 {
+			if pMaxImp == zeroImportLimit {
+				site.log.WARN.Println("optimizer: 0W import limit active, applied to the whole horizon")
+			}
 			// hard grid import limit if no price penalty is set by PrcPExcImp
 			req.Grid.PMaxImp = float32(pMaxImp)
 		}
@@ -435,12 +438,17 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 	return bat, detail
 }
 
+// zeroImportLimit stands in for an active 0W import limit, since 0 means unlimited to the optimizer
+const zeroImportLimit = 0.001
+
 // circuitMaxImport returns the circuit's import limit from max power incl. HEMS limit and three-phase max current, 0 if unlimited
 func circuitMaxImport(c api.Circuit) float64 {
-	// an active 0W limit reads as unlimited here, the optimizer takes no 0W import cap
 	var res float64
 	if p := c.EffectiveMaxPower(); p != nil {
 		res = *p
+		if res == 0 {
+			res = zeroImportLimit
+		}
 	}
 	if current := c.GetMaxCurrent(); current > 0 {
 		if power := grid.CurrentToPower(current, 3); res <= 0 || power < res {
