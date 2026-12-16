@@ -218,8 +218,7 @@ func (lp *Loadpoint) surplusRegime(s *types.Suggestion) bool {
 }
 
 // partialSurplusRegime indicates charging at minimum power with surplus less than that.
-// The optimizer creates this when the partial grid-fed/partial solar charging
-// is cheaper than exporting the surplus and charging at full power at some other time.
+// It means the mixed-solar price is cheaper than exporting and charging at full power later.
 func (lp *Loadpoint) partialSurplusRegime(s *types.Suggestion) bool {
 	atMinChargeSpeed := suggestionThreshold < s.Charge && s.Charge <= lp.EffectiveMinPower()+suggestionThreshold
 	isGridImport := s.Grid > suggestionThreshold
@@ -252,10 +251,8 @@ func (lp *Loadpoint) optimizerCharging(s *types.Suggestion) (bool, error) {
 		// the charge power matches the forecast surplus, which only holds on average-
 		// the pv loop tracks the measured one, so its timers must keep running
 		// partial surplus:
-		// the charge power is at minimum and the optimizer expects it to be
-		// partially covered by surplus. This also only holds on average.
-		// The PV loop implements tracks the optimizer's intent better than fixed
-		// charging thanks to realtime reaction to unexpected PV yield
+		// The PV loop implements tracks the optimizer's intent of partial surplus coverage
+		// better than fixed charging thanks to realtime reaction to unexpected PV yield
 		if lp.pvTimer.Equal(elapsed) {
 			// elapsed by a previous grid-fed slot, would disable on the first dip
 			lp.resetPVTimer()
