@@ -1348,6 +1348,10 @@
       "selfConsumed": "Selbst verbraucht",
       "title": "Erzeugung"
     },
+    "selection": {
+      "clear": "Auswahl {range} aufheben",
+      "partial": "Unvollständige Daten"
+    },
     "socTemp": {
       "power": "Leistung",
       "soc": "Ladestand",

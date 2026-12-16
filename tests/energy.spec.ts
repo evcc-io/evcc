@@ -234,6 +234,83 @@ test.describe("page", () => {
     ).toBeVisible();
   });
 
+  test("select quarters across charts", async ({ page }) => {
+    await page.goto("/#/energy?year=2026&month=9&day=15");
+    const pv = page.getByTestId("group-chart-pv");
+    const battery = page.getByTestId("group-chart-battery");
+    const grid = page.getByTestId("group-chart-grid");
+    const tooltip = page.getByRole("table");
+    const select = async (first: number, last: number) => {
+      await pv.scrollIntoViewIfNeeded();
+      const box = await pv.boundingBox();
+      if (!box) throw new Error("chart not visible");
+      const move = (slot: number) =>
+        page.mouse.move(box.x + slotX(box.width, slot), box.y + box.height / 2);
+      await move(first);
+      await page.mouse.down();
+      await move(last);
+      await page.mouse.up();
+    };
+    await select(49, 48);
+    const clear = { name: "Clear selection 12:00 – 12:30" };
+    await expect(pv.getByRole("button", clear)).toBeVisible();
+    await expect(battery.getByRole("button", clear)).toBeVisible();
+    await expect(page.getByTestId("group-chart-consumer").getByRole("button", clear)).toBeVisible();
+    await expect(tooltip.getByRole("row", { name: "Production 4.0 kWh 8.0 kW" })).toBeVisible();
+    await expect(tooltip.getByRole("row", { name: "Forecast 3.2 kWh 6.4 kW" })).toBeVisible();
+    await battery.hover({
+      position: { x: slotX((await battery.boundingBox())!.width, 48), y: 80 },
+    });
+    await expect(tooltip.getByRole("row", { name: "1.0 kWh 0.0 kWh 50% → 60%" })).toBeVisible();
+    await expect(tooltip).toHaveCount(1);
+    await expect(tooltip).toContainText("12:00 – 12:30");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", clear)).toHaveCount(0);
+    await select(88, 89);
+    await grid.hover({ position: { x: slotX((await grid.boundingBox())!.width, 89), y: 80 } });
+    await expect(tooltip).toContainText("22:00 – 22:30");
+    await expect(tooltip.getByRole("row", { name: "Amount" })).toContainText("0.60 €");
+    await expect(tooltip.getByRole("row", { name: "Price" })).toContainText("30.0 ct/kWh");
+    await grid.getByRole("button", { name: "Clear selection 22:00 – 22:30" }).click();
+    await expect(pv.getByRole("button")).toHaveCount(0);
+  });
+
+  test.describe("touch selection", () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+    test("hold to select, swipe to change day", async ({ page }) => {
+      await page.goto("/#/energy?year=2026&month=9&day=15");
+      const pv = page.getByTestId("group-chart-pv");
+      await pv.scrollIntoViewIfNeeded();
+      const box = await pv.boundingBox();
+      if (!box) throw new Error("chart not visible");
+      const session = await page.context().newCDPSession(page);
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd", slot = 0) =>
+        session.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints:
+            type === "touchEnd"
+              ? []
+              : [{ x: box.x + slotX(box.width, slot), y: box.y + box.height / 2 }],
+        });
+      await touch("touchStart", 48);
+      await expect(pv.getByRole("button", { name: "Clear selection 12:00 – 12:15" })).toBeVisible();
+      await touch("touchMove", 72);
+      await touch("touchEnd");
+      await expect(pv.getByRole("button", { name: "Clear selection 12:00 – 18:15" })).toBeVisible();
+      await pv.tap({ position: { x: slotX(box.width, 50), y: box.height / 2 } });
+      await expect(page.getByRole("table")).toContainText("12:00 – 18:15");
+      await expect(page.getByRole("table")).toContainText("Incomplete data");
+      await page.mouse.wheel(0, 100);
+      await expect(page.getByRole("table")).toHaveCount(0);
+      await touch("touchStart", 72);
+      await touch("touchMove", 32);
+      await touch("touchEnd");
+      await expect(page).toHaveURL(/day=16/);
+      await expect(page.getByRole("button", { name: /Clear selection/ })).toHaveCount(0);
+    });
+  });
+
   test("battery soc below the bars", async ({ page }) => {
     await page.goto("/#/energy?year=2026&month=9&day=15");
     // 12:00: charging 0.5 kWh at 50%

@@ -52,6 +52,8 @@
 			:from="from"
 			:to="to"
 			:height="200"
+			:selection="selection"
+			@update:selection="$emit('update:selection', $event)"
 			@slot="$emit('drill', $event)"
 			:on-entity="pickEntity"
 		/>
@@ -82,6 +84,7 @@ import EntityChartToggle from "./EntityChartToggle.vue";
 import DeviceColorDot from "../Helper/DeviceColorDot.vue";
 import formatter from "@/mixins/formatter";
 import { CURRENCY, type DeviceColors } from "@/types/evcc";
+import type { SlotRange } from "@/utils/slotSelection";
 import { PERIODS } from "../Sessions/types";
 import {
 	ENTITY_CHART,
@@ -131,6 +134,7 @@ export default defineComponent({
 		flowSources: { type: Array as PropType<FlowSource[]>, default: () => [] },
 		// finer buckets of the entities for the pattern chart
 		daily: { type: Array as PropType<HistorySeries[]>, default: () => [] },
+		selection: { type: Object as PropType<SlotRange | null>, default: null },
 		period: { type: String as PropType<PERIODS>, required: true },
 		from: { type: Date, required: true },
 		to: { type: Date, required: true },
@@ -141,6 +145,7 @@ export default defineComponent({
 		direction: { type: String as PropType<"charged" | "discharged">, default: "charged" },
 	},
 	emits: [
+		"update:selection",
 		"update:chart",
 		"update:group-chart",
 		"update:direction",

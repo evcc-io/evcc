@@ -1525,6 +1525,10 @@
       "selfConsumed": "Self-consumed",
       "title": "Production"
     },
+    "selection": {
+      "clear": "Clear selection {range}",
+      "partial": "Incomplete data"
+    },
     "socTemp": {
       "power": "Power",
       "soc": "Charge",
