@@ -177,6 +177,18 @@ func (wb *SchneiderG4S) MaxCurrent(current int64) error {
 	return err
 }
 
+var _ api.CurrentGetter = (*SchneiderG4S)(nil)
+
+// GetMaxCurrent implements the api.CurrentGetter interface
+func (wb *SchneiderG4S) GetMaxCurrent() (float64, error) {
+	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegSetPoint, 1)
+	if err != nil {
+		return 0, err
+	}
+
+	return float64(encoding.Uint16(b)), nil
+}
+
 // schneiderG4SFloat decodes a float register pair, treating non-finite values as zero
 func schneiderG4SFloat(b []byte) float64 {
 	f := float64(encoding.Float32(b))
