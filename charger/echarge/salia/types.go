@@ -12,6 +12,7 @@ const (
 	SetPhase         = "salia/phase_switching/setphase"
 	GridCurrentLimit = "grid_current_limit"
 
+	// PhaseSwitchingIdle is the phase_switching status while no switch is running
 	PhaseSwitchingIdle = "idle"
 )
 

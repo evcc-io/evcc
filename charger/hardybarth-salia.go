@@ -300,6 +300,10 @@ func (wb *Salia) getPhases() (int, error) {
 		return 0, err
 	}
 
+	return wb.phasesOf(res)
+}
+
+func (wb *Salia) phasesOf(res salia.Api) (int, error) {
 	ps := res.Secc.Port0.Salia.PhaseSwitching
 	if ps.Actual == 0 {
 		return 0, api.ErrNotAvailable
@@ -352,10 +356,15 @@ func (wb *Salia) phases1p3p(phases int) error {
 		return api.ErrMustRetry
 	}
 
+	p, err := wb.phasesOf(res)
+	if err != nil {
+		return err
+	}
+
 	want := strconv.Itoa(phases)
 
 	// a stale stored request would be picked up on the next charging start
-	if p, err := wb.getPhases(); err == nil && p == phases && res.Secc.Port0.Salia.PhaseSwitching.SetPhase == want {
+	if p == phases && res.Secc.Port0.Salia.PhaseSwitching.SetPhase == want {
 		return nil
 	}
 

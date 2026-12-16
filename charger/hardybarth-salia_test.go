@@ -80,104 +80,70 @@ func newSaliaTest(t *testing.T, f *saliaFake, phaseAbs bool) *Salia {
 	return wb
 }
 
-// request stored while not charging, charger kept charging on 3p
-func TestSaliaGetPhasesUsesContactorState(t *testing.T) {
-	f := &saliaFake{cp: "C", status: "idle", setphase: "toggle", actual: "1", evseActual: "3", evseTarget: "3"}
+func TestSaliaGetPhases(t *testing.T) {
+	tc := []struct {
+		name     string
+		fake     saliaFake
+		phaseAbs bool
+		want     int
+		err      error
+	}{
+		{"contactors closed differ from actual", saliaFake{cp: "C", status: "idle", setphase: "toggle", actual: "1", evseActual: "3", evseTarget: "3"}, true, 3, nil},
+		{"legacy firmware reports actual", saliaFake{cp: "C", status: "idle", setphase: "toggle", actual: "1", evseActual: "3", evseTarget: "3"}, false, 1, nil},
+		{"contactors open, stored request", saliaFake{cp: "B", status: "idle", setphase: "1", actual: "3", evseActual: "0", evseTarget: "3"}, true, 1, nil},
+		{"contactors open, no stored request", saliaFake{cp: "B", status: "idle", setphase: "toggle", actual: "3", evseActual: "0", evseTarget: "3"}, true, 3, nil},
+		{"charger ignored stored request on start", saliaFake{cp: "C", status: "idle", setphase: "3", actual: "3", evseActual: "1", evseTarget: "1"}, true, 1, nil},
+		{"switch in progress", saliaFake{cp: "B", status: "progress", setphase: "1", actual: "3", evseActual: "0", evseTarget: "3"}, true, 0, api.ErrNotAvailable},
+		{"no phase switching", saliaFake{cp: "C", status: "idle", actual: "0", evseActual: "3", evseTarget: "3"}, true, 0, api.ErrNotAvailable},
+	}
 
-	p, err := newSaliaTest(t, f, true).getPhases()
-	require.NoError(t, err)
-	assert.Equal(t, 3, p)
-
-	// legacy behavior unchanged
-	p, err = newSaliaTest(t, f, false).getPhases()
-	require.NoError(t, err)
-	assert.Equal(t, 1, p)
+	for _, tc := range tc {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := newSaliaTest(t, &tc.fake, tc.phaseAbs).getPhases()
+			if tc.err != nil {
+				assert.ErrorIs(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, p)
+		})
+	}
 }
 
-func TestSaliaGetPhasesWhileOpen(t *testing.T) {
-	// paused: contactors open, target is what will be used on restart
-	f := &saliaFake{cp: "B", status: "idle", setphase: "3", actual: "3", evseActual: "0", evseTarget: "3"}
-	p, err := newSaliaTest(t, f, true).getPhases()
-	require.NoError(t, err)
-	assert.Equal(t, 3, p)
+func TestSaliaPhases1p3p(t *testing.T) {
+	tc := []struct {
+		name     string
+		fake     saliaFake
+		phaseAbs bool
+		phases   int
+		posts    []string
+		err      error
+	}{
+		{"charging 3p, switch to 1p", saliaFake{cp: "C", status: "idle", setphase: "3", actual: "3", evseActual: "3", evseTarget: "3"}, true, 1, []string{"1"}, nil},
+		{"repeat after ignored request", saliaFake{cp: "C", status: "idle", setphase: "1", actual: "3", evseActual: "3", evseTarget: "3"}, true, 1, []string{"1"}, nil},
+		{"stale stored request is overwritten", saliaFake{cp: "C", status: "idle", setphase: "1", actual: "1", evseActual: "3", evseTarget: "3"}, true, 3, []string{"3"}, nil},
+		{"consistent, nothing to do", saliaFake{cp: "C", status: "idle", setphase: "3", actual: "3", evseActual: "3", evseTarget: "3"}, true, 3, nil, nil},
+		{"charger ignored stored request on start", saliaFake{cp: "C", status: "idle", setphase: "3", actual: "3", evseActual: "1", evseTarget: "1"}, true, 3, []string{"3"}, nil},
+		{"not charging, request is stored", saliaFake{cp: "B", status: "idle", setphase: "3", actual: "3", evseActual: "0", evseTarget: "3"}, true, 1, []string{"1"}, nil},
+		{"not charging, request already stored", saliaFake{cp: "B", status: "idle", setphase: "1", actual: "3", evseActual: "0", evseTarget: "3"}, true, 1, nil, nil},
+		{"switch in progress", saliaFake{cp: "B", status: "progress", setphase: "3", actual: "1", evseActual: "0", evseTarget: "3"}, true, 1, nil, api.ErrMustRetry},
+		{"legacy firmware toggles", saliaFake{cp: "C", status: "idle", setphase: "toggle", actual: "3", evseActual: "3", evseTarget: "3"}, false, 1, []string{"toggle"}, nil},
+	}
 
-	// open with stored absolute request: applied on (re)start, report it
-	f.setphase = "1"
-	p, err = newSaliaTest(t, f, true).getPhases()
-	require.NoError(t, err)
-	assert.Equal(t, 1, p)
+	for _, tc := range tc {
+		t.Run(tc.name, func(t *testing.T) {
+			err := newSaliaTest(t, &tc.fake, tc.phaseAbs).phases1p3p(tc.phases)
+			if tc.err != nil {
+				assert.ErrorIs(t, err, tc.err)
+			} else {
+				require.NoError(t, err)
+			}
 
-	// switch in progress: unknown
-	f.status = "progress"
-	_, err = newSaliaTest(t, f, true).getPhases()
-	assert.ErrorIs(t, err, api.ErrNotAvailable)
-}
-
-func TestSaliaPhases1p3pAbsolute(t *testing.T) {
-	// charging 3p, switch to 1p sends absolute value
-	f := &saliaFake{cp: "C", status: "idle", setphase: "3", actual: "3", evseActual: "3", evseTarget: "3"}
-	wb := newSaliaTest(t, f, true)
-	require.NoError(t, wb.phases1p3p(1))
-	require.Len(t, f.posts, 1)
-	assert.Equal(t, "1", f.posts[0][salia.SetPhase])
-
-	// repeat is safe (idempotent value), no toggle
-	require.NoError(t, wb.phases1p3p(1))
-	assert.Equal(t, "1", f.posts[1][salia.SetPhase])
-}
-
-func TestSaliaPhases1p3pStaleRequest(t *testing.T) {
-	// contactors already 3p, but a stale "1" request is stored: must be overwritten
-	f := &saliaFake{cp: "C", status: "idle", setphase: "1", actual: "1", evseActual: "3", evseTarget: "3"}
-	wb := newSaliaTest(t, f, true)
-	require.NoError(t, wb.phases1p3p(3))
-	require.Len(t, f.posts, 1)
-	assert.Equal(t, "3", f.posts[0][salia.SetPhase])
-
-	// fully consistent: nothing to do
-	f.setphase, f.actual, f.posts = "3", "3", nil
-	require.NoError(t, wb.phases1p3p(3))
-	assert.Empty(t, f.posts)
-}
-
-// charger started on 1p although "3" was stored before charging: request is sent again
-func TestSaliaPhases1p3pIgnoredOnStart(t *testing.T) {
-	f := &saliaFake{cp: "C", status: "idle", setphase: "3", actual: "3", evseActual: "1", evseTarget: "1"}
-	wb := newSaliaTest(t, f, true)
-
-	p, err := wb.getPhases()
-	require.NoError(t, err)
-	assert.Equal(t, 1, p)
-
-	require.NoError(t, wb.phases1p3p(3))
-	require.Len(t, f.posts, 1)
-	assert.Equal(t, "3", f.posts[0][salia.SetPhase])
-}
-
-// evcc switches a disabled charger right before enabling it: request is stored, no repeated posts
-func TestSaliaPhases1p3pWhileDisabled(t *testing.T) {
-	f := &saliaFake{cp: "B", status: "idle", setphase: "3", actual: "3", evseActual: "0", evseTarget: "3"}
-	wb := newSaliaTest(t, f, true)
-	require.NoError(t, wb.phases1p3p(1))
-	require.Len(t, f.posts, 1)
-	assert.Equal(t, "1", f.posts[0][salia.SetPhase])
-
-	f.setphase = "1" // charger stored the request
-	require.NoError(t, wb.phases1p3p(1))
-	assert.Len(t, f.posts, 1)
-}
-
-func TestSaliaPhases1p3pInProgress(t *testing.T) {
-	f := &saliaFake{cp: "B", status: "progress", setphase: "3", actual: "1", evseActual: "0", evseTarget: "3"}
-	wb := newSaliaTest(t, f, true)
-	assert.ErrorIs(t, wb.phases1p3p(1), api.ErrMustRetry)
-	assert.Empty(t, f.posts)
-}
-
-func TestSaliaPhases1p3pLegacyToggle(t *testing.T) {
-	f := &saliaFake{cp: "C", status: "idle", setphase: "toggle", actual: "3", evseActual: "3", evseTarget: "3"}
-	wb := newSaliaTest(t, f, false)
-	require.NoError(t, wb.phases1p3p(1))
-	require.Len(t, f.posts, 1)
-	assert.Equal(t, "toggle", f.posts[0][salia.SetPhase])
+			var posts []string
+			for _, p := range tc.fake.posts {
+				posts = append(posts, p[salia.SetPhase])
+			}
+			assert.Equal(t, tc.posts, posts)
+		})
+	}
 }
