@@ -372,3 +372,38 @@ func TestLimitWrite_RejectedWhileLimited(t *testing.T) {
 	assertConsumptionLimit(t, c, 3000)
 	assert.Equal(t, 2000.0, *c.MaxProductionPower())
 }
+
+// TestLimitWrite_ProductionWithoutNominalMax covers [LPP-TS-035/2] [LPP-TS-021]: without nominal max an activated
+// APPL is NACKed and, following a heartbeat, leads to "unlimited/controlled" ([LPP-TS-018]); a deactivating one is ACKed.
+func TestLimitWrite_ProductionWithoutNominalMax(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		active  bool
+		approve bool
+		reason  string
+	}{
+		{"activated", true, false, "production nominal max not configured"},
+		{"deactivated", false, true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newStartingEEBus(t)
+			c.productionNominalMax = 0
+			require.NoError(t, c.run())
+
+			c.updateHeartbeat()
+
+			lpp := mocks.NewCsLPPInterface(t)
+			c.cs = &eebus.ControllableSystem{CsLPCInterface: mocks.NewCsLPCInterface(t), CsLPPInterface: lpp}
+			lpp.EXPECT().PendingProductionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
+				1: {Value: -testPendingProduction, IsActive: tc.active},
+			})
+			lpp.EXPECT().ApproveOrDenyProductionLimit(model.MsgCounterType(1), tc.approve, tc.reason).Once()
+			c.productionWriteApprovalRequired()
+
+			require.NoError(t, c.run())
+			assert.Equal(t, StatusNormal, c.lpp.status)
+			assert.Equal(t, StatusInit, c.lpc.status)
+			assert.Equal(t, tc.active, c.productionLimit == ucapi.LoadLimit{}, "NACKed limit must not be stored")
+		})
+	}
+}

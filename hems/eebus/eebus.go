@@ -184,6 +184,9 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 	if err := c.cs.CsLPPInterface.SetProductionNominalMax(limits.ProductionNominalMax); err != nil {
 		c.log.ERROR.Println("CS LPP SetProductionNominalMax:", err)
 	}
+	if limits.ProductionNominalMax <= 0 {
+		c.log.WARN.Println("no production nominal max configured- production limits are declined")
+	}
 	if c.failsafeProductionLimit != nil && *c.failsafeProductionLimit >= 0 {
 		if err := c.cs.CsLPPInterface.SetFailsafeProductionActivePowerLimit(*c.failsafeProductionLimit, true); err != nil {
 			c.log.ERROR.Println("CS LPP SetFailsafeProductionActivePowerLimit:", err)
