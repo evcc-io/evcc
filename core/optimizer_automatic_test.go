@@ -195,6 +195,46 @@ func TestOptimizerSurplusRegime(t *testing.T) {
 	ctrl.Finish()
 }
 
+func TestOptimizerPartialSurplusRegime(t *testing.T) {
+	enableAutomatic(t)
+
+	tc := []struct {
+		s         types.Suggestion
+		sitePower float64
+		expect    func(h *api.MockCharger)
+	}{
+		// as expected
+		{types.Suggestion{Action: actionCharge, Charge: 1380, Grid: 1000}, 1000, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(minA)) }},
+
+		// more PV than expected
+		{types.Suggestion{Action: actionCharge, Charge: 1380, Grid: 1000}, 100, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(minA)) }},
+		// even more PV
+		{types.Suggestion{Action: actionCharge, Charge: 1380, Grid: 1000}, -100, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(minA)) }},
+		// way more PV than expected, charge speed increases
+		{types.Suggestion{Action: actionCharge, Charge: 1380, Grid: 1000}, -920, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(10)) }},
+
+		// less PV and/or higher household consumption
+		{types.Suggestion{Action: actionCharge, Charge: 1380, Grid: 1000}, 1300, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+	}
+
+	for _, tc := range tc {
+		t.Log(tc)
+
+		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+		lp.offeredCurrent = minA + 0.1
+		lp.clock.(*clock.Mock).Add(time.Hour) // elapsed must lie in the past
+		lp.pvTimer = elapsed                  // previous grid-fed slot
+		lp.setSuggestion(&tc.s)
+
+		if tc.expect != nil {
+			tc.expect(charger)
+		}
+		lp.Update(tc.sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+		ctrl.Finish()
+	}
+}
+
 // TestOptimizerBatteryFed covers a minimum charge the home battery covers (#34809):
 // the pv loop would count the discharge as deficit and stop after the disable delay,
 // so the loadpoint is pinned to the setpoint instead
