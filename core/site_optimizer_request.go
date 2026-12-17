@@ -224,6 +224,11 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 			continue
 		}
 
+		// soc 0 before the first read would be modelled as an empty vehicle
+		if lp.GetSoc() == 0 && site.loadpoints[id].isSocPending() {
+			return req, details, errOptimizerNotReady
+		}
+
 		cfg, detail := site.loadpointRequest(lp, minLen, firstSlotDuration, planner)
 
 		// skip disabled loadpoints

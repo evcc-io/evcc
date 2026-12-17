@@ -75,6 +75,51 @@ func TestPublishSocAndRange(t *testing.T) {
 	}
 }
 
+func TestSocPending(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	clck := clock.NewMock()
+
+	vehicle := api.NewMockVehicle(ctrl)
+	expectVehiclePublish(vehicle)
+
+	log := util.NewLogger("foo")
+	lp := &Loadpoint{
+		log:          log,
+		bus:          evbus.New(),
+		clock:        clck,
+		charger:      api.NewMockCharger(ctrl),
+		vehicle:      vehicle,
+		chargeMeter:  newChargeMeter(&Null{}), // silence nil panics
+		chargeRater:  &Null{},                 // silence nil panics
+		chargeTimer:  &Null{},                 // silence nil panics
+		socEstimator: soc.NewEstimator(log, vehicle),
+		status:       api.StatusA,
+	}
+
+	assert.False(t, lp.isSocPending())
+
+	// connect starts pending
+	lp.setStatus(api.StatusB)
+	assert.True(t, lp.isSocPending())
+
+	// async api keeps pending
+	vehicle.EXPECT().Soc().Return(0.0, api.ErrMustRetry)
+	lp.publishSocAndRange()
+	assert.True(t, lp.isSocPending())
+
+	// failed read clears pending, soc stays unknown
+	vehicle.EXPECT().Soc().Return(0.0, errors.New("foo"))
+	lp.publishSocAndRange()
+	assert.False(t, lp.isSocPending())
+
+	// reconnect, api never answers: pending expires
+	lp.setStatus(api.StatusA)
+	lp.setStatus(api.StatusB)
+	assert.True(t, lp.isSocPending())
+	clck.Add(socPendingTimeout)
+	assert.False(t, lp.isSocPending())
+}
+
 func TestPublishSocAndRangeVehiclesAndChargers(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	clck := clock.NewMock()

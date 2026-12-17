@@ -141,8 +141,8 @@ func optimizerAuth(req *http.Request) {
 	}
 }
 
-// errOptimizerNotReady means battery measurements aren't available yet (e.g. at
-// startup); the slot gate is left open so the next cycle retries.
+// errOptimizerNotReady means battery measurements or a vehicle soc aren't available
+// yet (e.g. at startup); the slot gate is left open so the next cycle retries.
 var errOptimizerNotReady = errors.New("battery measurements not ready")
 
 // optimizerInterval is the minimum gap between runs in automatic mode. The gate is
