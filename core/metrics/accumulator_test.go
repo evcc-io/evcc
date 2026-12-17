@@ -34,7 +34,7 @@ func TestMeterEnergyMeterTotalSpike(t *testing.T) {
 		me.SetEnergyMeterTotal(v)
 	}
 
-	// an implausible jump (u32 overflow in Wh, #37130) is ignored
+	// an implausible jump (u32 overflow in Wh) is ignored
 	read(3060)
 	read(4294967.295)
 	assert.Equal(t, 0.0, me.Energy)
