@@ -31,3 +31,4 @@ INSERT INTO `sessions` VALUES (7,'2023-07-10 10:00:00.0+02:00','2023-07-10 11:00
 ALTER TABLE `sessions` ADD COLUMN `pv_share` real;
 ALTER TABLE `sessions` ADD COLUMN `battery_share` real;
 UPDATE `sessions` SET `pv_share` = 0.6, `battery_share` = 0.4 WHERE `id` = 1;
+UPDATE `sessions` SET `pv_share` = 0, `battery_share` = 0 WHERE `id` = 5;

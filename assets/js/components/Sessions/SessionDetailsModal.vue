@@ -91,17 +91,17 @@
 						</th>
 						<td>{{ fmtShare(session.autarky) }}</td>
 					</tr>
-					<tr v-if="session.pvShare != null" data-testid="session-details-pv">
+					<tr v-if="batteryUsed" data-testid="session-details-pv">
 						<th class="align-baseline">
 							{{ $t("sessions.solar") }}
 						</th>
-						<td>{{ fmtShare(session.pvShare) }}</td>
+						<td>{{ fmtShare(session.pvShare ?? 0) }}</td>
 					</tr>
-					<tr v-if="session.batteryShare != null" data-testid="session-details-battery">
+					<tr v-if="batteryUsed" data-testid="session-details-battery">
 						<th class="align-baseline">
 							{{ $t("sessions.homeBattery") }}
 						</th>
-						<td>{{ fmtShare(session.batteryShare) }}</td>
+						<td>{{ fmtShare(session.batteryShare ?? 0) }}</td>
 					</tr>
 					<tr v-if="session.price != null" data-testid="session-details-price">
 						<th class="align-baseline">
@@ -265,6 +265,10 @@ export default defineComponent({
 		totalCo2Formatted(): string {
 			const grams = (this.session.co2PerKWh ?? 0) * (this.session.chargedEnergy ?? 0);
 			return this.fmtGrams(grams);
+		},
+		// without battery energy the solar share equals self-sufficiency
+		batteryUsed(): boolean {
+			return (this.session.batteryShare ?? 0) > 0;
 		},
 		avgPower() {
 			const hours = this.session.chargeDuration / 1e9 / 3600;
