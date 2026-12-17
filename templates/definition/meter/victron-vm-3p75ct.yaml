@@ -1,0 +1,106 @@
+template: victron-vm-3p75ct
+products:
+  - brand: Victron
+    description:
+      generic: VM-3P75CT Modbus UDP
+protocols: [modbus]
+requirements:
+  description:
+    de: |
+      Verwendet Modbus UDP mit dem MBAP-Header (Modbus Application Protocol) wie bei Modbus TCP. Es ist kein RTU über UDP.
+    en: |
+      Uses Modbus UDP with the MBAP (Modbus Application Protocol) header used by Modbus TCP. This is not RTU over UDP.
+params:
+  - name: usage
+    choice: ["grid"]
+  - name: modbus
+    choice: ["udpmbap"]
+    id: 1
+render: |
+  type: custom
+  power:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 12416 # 0x3080, total active power
+      type: holding
+      decode: int32
+  energy:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 12340 # 0x3034, forward energy
+      type: holding
+      decode: uint32
+    scale: 0.01
+  returnEnergy:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 12342 # 0x3036, reverse energy
+      type: holding
+      decode: uint32
+    scale: 0.01
+  voltages:
+    - source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 12352 # 0x3040, L1 voltage
+        type: holding
+        decode: int16
+      scale: 0.01
+    - source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 12360 # 0x3048, L2 voltage
+        type: holding
+        decode: int16
+      scale: 0.01
+    - source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 12368 # 0x3050, L3 voltage
+        type: holding
+        decode: int16
+      scale: 0.01
+  powers:
+    - source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 12418 # 0x3082, L1 power
+        type: holding
+        decode: int32
+    - source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 12422 # 0x3086, L2 power
+        type: holding
+        decode: int32
+    - source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 12426 # 0x308A, L3 power
+        type: holding
+        decode: int32
+  currents:
+    - source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 12353 # 0x3041, L1 current
+        type: holding
+        decode: int16
+      scale: 0.01
+    - source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 12361 # 0x3049, L2 current
+        type: holding
+        decode: int16
+      scale: 0.01
+    - source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 12369 # 0x3051, L3 current
+        type: holding
+        decode: int16
+      scale: 0.01
