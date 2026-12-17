@@ -677,7 +677,7 @@ func (lp *Loadpoint) evVehicleConnectHandler() {
 	lp.triggerOptimizer()
 }
 
-// evVehicleDisconnectHandler sends external start event
+// evVehicleDisconnectHandler clears the vehicle session on disconnect
 func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	lp.log.INFO.Println("car disconnected")
 
@@ -741,6 +741,11 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	// boost
 	if err := lp.SetBatteryBoost(false); err != nil {
 		lp.log.ERROR.Printf("battery boost: %v", err)
+	}
+
+	// unplugging from status B skips evChargeStopHandler
+	if !lp.pvTimer.Equal(elapsed) {
+		lp.resetPVTimer()
 	}
 
 	// reset session
