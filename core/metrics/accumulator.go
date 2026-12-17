@@ -19,7 +19,7 @@ type Accumulator struct {
 }
 
 // maxPower bounds the plausible increase of a meter reading over time
-const maxPower = 10e6 // W
+const maxPower = 10e6 // 10 MW
 
 // meterTotal tracks a cumulative meter reading in kWh. A lower or implausibly higher
 // reading is ignored as a glitch until a second, increasing reading confirms the new counter.
