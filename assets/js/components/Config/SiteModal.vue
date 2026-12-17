@@ -7,7 +7,12 @@
 		config-modal-name="site"
 		@open="open"
 	>
-		<SiteForm ref="form" @saved="saved">
+		<SiteForm
+			ref="form"
+			:active-timezone="timezone"
+			:timezone-configured="timezoneConfigured"
+			@saved="saved"
+		>
 			<template #default="{ saving, changed }">
 				<div class="mt-4 d-flex justify-content-between gap-2 flex-column flex-sm-row">
 					<button
@@ -45,6 +50,10 @@ import SiteForm from "./SiteForm.vue";
 export default defineComponent({
 	name: "SiteModal",
 	components: { GenericModal, SiteForm },
+	props: {
+		timezone: String,
+		timezoneConfigured: String,
+	},
 	emits: ["changed"],
 	methods: {
 		open() {

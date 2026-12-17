@@ -35,7 +35,6 @@ type profileRemoteStart struct {
 	accepted time.Time
 	sequence uint64
 
-	stoppedTxn     int
 	disconnectedAt time.Time // require new evidence before trusting a retained transaction
 }
 

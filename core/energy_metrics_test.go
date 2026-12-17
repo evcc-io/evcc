@@ -18,7 +18,7 @@ func TestEnergyMetrics(t *testing.T) {
 	f := func(f float64) *float64 { return &f }
 
 	type tcStep = struct {
-		kWh, greenShare  float64
+		kWh, autarky     float64
 		effPrice, effCo2 *float64
 	}
 
@@ -120,7 +120,7 @@ func TestEnergyMetrics(t *testing.T) {
 		var s EnergyMetrics
 
 		for _, tc := range tc.steps {
-			s.SetEnvironment(tc.greenShare, tc.effPrice, tc.effCo2)
+			s.SetEnvironment(tc.autarky, tc.effPrice, tc.effCo2)
 			s.Update(tc.kWh)
 		}
 

@@ -1241,15 +1241,12 @@
     "consumers": {
       "chart": {
         "bars": "Barres",
-        "pattern": "Patró"
+        "pattern": "Patró",
+        "treemap": "Mapa d’arbre"
       },
       "cost": "Cost",
       "others": "Altres",
-      "title": "Consumidors",
-      "view": {
-        "river": "Riu",
-        "treemap": "Mapa d’arbre"
-      }
+      "title": "Consumidors"
     },
     "direction": {
       "battery": {

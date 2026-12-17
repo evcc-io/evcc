@@ -59,7 +59,7 @@ func (cs *profileStartCentralSystem) RemoteStartTransaction(_ string, reply func
 }
 
 func (suite *connTestSuite) TestProfileStartInvalidatedBeforeEnqueue() {
-	for _, event := range []string{"local start", "reconnect"} {
+	for _, event := range []string{"local start", "reconnect", "reboot"} {
 		suite.Run(event, func() {
 			t := suite.T()
 			conn := suite.conn
@@ -94,7 +94,8 @@ func (suite *connTestSuite) TestProfileStartInvalidatedBeforeEnqueue() {
 				return true
 			}, time.Second, time.Millisecond)
 
-			if event == "local start" {
+			switch event {
+			case "local start":
 				suite.addMeasurements()
 				conn.startTransaction(42, &core.StartTransactionRequest{
 					IdTag: "local", MeterStart: 123000, Timestamp: types.NewDateTime(suite.clock.Now()),
@@ -102,7 +103,14 @@ func (suite *connTestSuite) TestProfileStartInvalidatedBeforeEnqueue() {
 				suite.Equal("123000", conn.measurements[types.MeasurandEnergyActiveImportRegister].Value)
 				suite.False(p.armed)
 				suite.Nil(p.cancel)
-			} else {
+			case "reboot":
+				boots := conn.BootCount()
+				conn.markRebooted()
+				suite.Equal(boots+1, conn.BootCount())
+				suite.True(p.armed)
+				suite.Zero(p.limit)
+				suite.Nil(p.cancel)
+			case "reconnect":
 				conn.cp.setConnected(false)
 				conn.cp.setConnected(true)
 			}
@@ -174,10 +182,11 @@ func (suite *connTestSuite) TestProfileStartIgnoresReplayedMeterValues() {
 
 func (suite *connTestSuite) TestProfileStartReconcilesTransactionAfterReconnect() {
 	conn := suite.conn
-	for _, fresh := range []bool{false, true} {
+	for i, fresh := range []bool{false, true} {
+		id := 42 + i
 		conn.profileStart = &profileRemoteStart{ctx: suite.T().Context()}
 		conn.status = &core.StatusNotificationRequest{Status: core.ChargePointStatusCharging, ErrorCode: core.NoError}
-		conn.txnId = 42
+		conn.txnId = id
 		conn.cp.connect(false)
 		suite.clock.Add(time.Second)
 		conn.cp.connect(true)
@@ -189,7 +198,7 @@ func (suite *connTestSuite) TestProfileStartReconcilesTransactionAfterReconnect(
 			stamp = stamp.Add(-2 * time.Second)
 		}
 		_, err = conn.OnMeterValues(&core.MeterValuesRequest{
-			TransactionId: new(42),
+			TransactionId: &id,
 			MeterValue: []types.MeterValue{{
 				Timestamp: types.NewDateTime(stamp),
 				SampledValue: []types.SampledValue{{
@@ -201,5 +210,10 @@ func (suite *connTestSuite) TestProfileStartReconcilesTransactionAfterReconnect(
 		_, err = conn.OnStatusNotification(&core.StatusNotificationRequest{Status: core.ChargePointStatusPreparing, ErrorCode: core.NoError})
 		suite.Require().NoError(err)
 		suite.Equal(!fresh, conn.NeedsAuthentication(), "fresh meter data confirms the retained transaction")
+		if fresh {
+			suite.Equal(id, conn.txnId)
+		} else {
+			suite.Equal(id, conn.stoppedTxnId)
+		}
 	}
 }

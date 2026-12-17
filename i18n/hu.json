@@ -1179,15 +1179,12 @@
     "consumers": {
       "chart": {
         "bars": "Oszlopok",
-        "pattern": "Minta"
+        "pattern": "Minta",
+        "treemap": "Fatérkép"
       },
       "cost": "Költség",
       "others": "Egyéb",
-      "title": "Fogyasztók",
-      "view": {
-        "river": "Folyam",
-        "treemap": "Fatérkép"
-      }
+      "title": "Fogyasztók"
     },
     "direction": {
       "battery": {

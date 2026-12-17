@@ -1186,15 +1186,12 @@
     "consumers": {
       "chart": {
         "bars": "Søyler",
-        "pattern": "Mønster"
+        "pattern": "Mønster",
+        "treemap": "Trekart"
       },
       "cost": "Kostnad",
       "others": "Andre",
-      "title": "Forbrukere",
-      "view": {
-        "river": "Elv",
-        "treemap": "Trekart"
-      }
+      "title": "Forbrukere"
     },
     "direction": {
       "battery": {

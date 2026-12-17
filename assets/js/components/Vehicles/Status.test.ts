@@ -1,8 +1,12 @@
 import { mount, config } from "@vue/test-utils";
-import { describe, expect, test } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 import Status from "./Status.vue";
 import { CURRENCY } from "@/types/evcc";
 import en from "../../../../i18n/en.json";
+import { setTimeZone } from "@/utils/time";
+
+beforeAll(() => setTimeZone("Europe/Berlin"));
+afterAll(() => setTimeZone(undefined));
 
 // minimal $t/$te that walk en.json so tests assert on real English text
 const lookup = (key: string): string | undefined => {
@@ -295,7 +299,7 @@ describe("smart grid charging", () => {
         smartCostLimit: 500,
         smartCostType: "co2",
       },
-      { charger: "Charging…", smartcost: "≤ 500 g" }
+      { charger: "Charging…", smartcost: "≤ 500\u00a0g" }
     );
   });
   test("show clean energy message if active", () => {
@@ -309,7 +313,7 @@ describe("smart grid charging", () => {
         smartCostType: "co2",
         smartCostActive: true,
       },
-      { charger: "Charging…", smartcost: "400 g ≤ 500 g" }
+      { charger: "Charging…", smartcost: "400\u00a0g ≤ 500\u00a0g" }
     );
   });
   test("show cheap energy message", () => {
@@ -322,7 +326,7 @@ describe("smart grid charging", () => {
         smartCostLimit: 0.29,
         currency: CURRENCY.EUR,
       },
-      { charger: "Charging…", smartcost: "≤ 29,0 ct" }
+      { charger: "Charging…", smartcost: "≤ 29,0\u00a0ct" }
     );
   });
   test("show cheap energy message if active", () => {
@@ -336,7 +340,7 @@ describe("smart grid charging", () => {
         currency: CURRENCY.EUR,
         smartCostActive: true,
       },
-      { charger: "Charging…", smartcost: "28,0 ct ≤ 29,0 ct" }
+      { charger: "Charging…", smartcost: "28,0\u00a0ct ≤ 29,0\u00a0ct" }
     );
   });
 });

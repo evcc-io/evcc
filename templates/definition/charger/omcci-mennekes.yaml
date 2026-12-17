@@ -1,35 +1,43 @@
-template: bender-icc
+template: omcci-mennekes
+covers: ["bender-icc"]
 products:
-  - brand: Bender
-    description:
-      generic: ICC1314
-    capabilities: ["rfid", "1p3p"]
-  - brand: Bender
-    description:
-      generic: ICC1324
-    capabilities: ["rfid", "1p3p"]
   - brand: Mennekes
     description:
       generic: AMTRON 4You 400
-    capabilities: ["1p3p"]
+    capabilities: ["1p3p", "meter", "mA"]
   - brand: Mennekes
     description:
       generic: AMTRON 4You 500 11 kW
-    capabilities: ["1p3p"]
+    capabilities: ["1p3p", "meter", "mA"]
   - brand: Mennekes
     description:
       generic: AMTRON 4You 500 22 kW
+    capabilities: ["meter", "mA"]
   - brand: Mennekes
     description:
       generic: AMTRON 4Business 600
+    capabilities: ["meter", "mA"]
   - brand: Mennekes
     description:
       generic: AMTRON 4Business 700 11 kW
-    capabilities: ["1p3p"]
+    capabilities: ["1p3p", "meter", "mA"]
   - brand: Mennekes
     description:
       generic: AMTRON 4Business 700 22 kW
-capabilities: ["mA", "dim"]
+    capabilities: ["meter", "mA"]
+  - brand: Viessmann
+    description:
+      generic: Charging Station 11 kW
+    capabilities: ["1p3p", "meter", "mA"]
+  - brand: Viessmann
+    description:
+      generic: Charging Station 22 kW
+    capabilities: ["meter", "mA"]
+  - brand: Kostal
+    description:
+      generic: ENECTOR G2
+    capabilities: ["1p3p", "meter", "mA"]
+capabilities: ["dim"]
 requirements:
   description:
     de: Die Konfigurationsoption 'Externes Energiemanagement' muss aktiviert sein.
@@ -37,6 +45,7 @@ requirements:
   evcc: ["sponsorship"]
 discovery:
   mac: ["E0AEB2", "7C70BC8"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]

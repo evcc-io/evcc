@@ -102,16 +102,14 @@ func (lp *Loadpoint) vehiclePlans(v api.Vehicle, days int) []plan {
 			continue
 		}
 
-		planTime, err := util.GetNextOccurrence(rp.Weekdays, rp.Time, rp.Tz)
+		times, err := util.NextOccurrences(lp.clock.Now(), rp.Weekdays, rp.Time, days)
 		if err != nil {
-			lp.log.DEBUG.Printf("invalid repeating plan: weekdays=%v, time=%s, tz=%s, error=%v", rp.Weekdays, rp.Time, rp.Tz, err)
+			lp.log.DEBUG.Printf("invalid repeating plan: weekdays=%v, time=%s, error=%v", rp.Weekdays, rp.Time, err)
 			continue
 		}
 
-		for d := range days {
-			if ts := planTime.AddDate(0, 0, d); slices.Contains(rp.Weekdays, int(ts.Weekday())) {
-				plans = append(plans, plan{Id: index + 2, Soc: rp.Soc, End: ts})
-			}
+		for _, ts := range times {
+			plans = append(plans, plan{Id: index + 2, Soc: rp.Soc, End: ts})
 		}
 	}
 

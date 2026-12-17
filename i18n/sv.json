@@ -1247,15 +1247,12 @@
     "consumers": {
       "chart": {
         "bars": "Staplar",
-        "pattern": "Mönster"
+        "pattern": "Mönster",
+        "treemap": "Trädkarta"
       },
       "cost": "Kostnad",
       "others": "Övriga",
-      "title": "Förbrukare",
-      "view": {
-        "river": "Flöde",
-        "treemap": "Trädkarta"
-      }
+      "title": "Förbrukare"
     },
     "direction": {
       "battery": {
