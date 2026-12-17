@@ -398,7 +398,9 @@ test.describe("session details", async () => {
     );
     await expect(modal.getByTestId("session-details-energy")).toContainText("5.0 kWh");
     await expect(modal.getByTestId("session-details-energy")).toContainText("1:00");
-    await expect(modal.getByTestId("session-details-solar")).toContainText("0.0% (0.0 kWh)");
+    await expect(modal.getByTestId("session-details-autarky")).toContainText("0.0% (0.0 kWh)");
+    await expect(modal.getByTestId("session-details-pv")).toHaveCount(0);
+    await expect(modal.getByTestId("session-details-battery")).toHaveCount(0);
     await expect(modal.getByTestId("session-details-price")).toContainText("2.50 € 50.0 ct/kWh");
     await expect(modal.getByTestId("session-details-co2")).toHaveCount(0);
     await expect(modal.getByTestId("session-details-added-range")).toContainText("+25 km");
@@ -420,7 +422,9 @@ test.describe("session details", async () => {
     );
     await expect(modal.getByTestId("session-details-energy")).toContainText("10.0 kWh");
     await expect(modal.getByTestId("session-details-energy")).toContainText("1:00");
-    await expect(modal.getByTestId("session-details-solar")).toContainText("100.0% (10.0 kWh)");
+    await expect(modal.getByTestId("session-details-autarky")).toContainText("100.0% (10.0 kWh)");
+    await expect(modal.getByTestId("session-details-pv")).toContainText("60.0% (6.0 kWh)");
+    await expect(modal.getByTestId("session-details-battery")).toContainText("40.0% (4.0 kWh)");
     await expect(modal.getByTestId("session-details-price")).toContainText("2.00 € 20.0 ct/kWh");
     await expect(modal.getByTestId("session-details-co2")).toContainText("3 kg");
     await expect(modal.getByTestId("session-details-co2")).toContainText("300 g/kWh");

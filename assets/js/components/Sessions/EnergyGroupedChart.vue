@@ -35,7 +35,7 @@ export default defineComponent({
 			if (this.groupBy === GROUPS.NONE) {
 				const total = this.sessions.reduce((acc, s) => acc + s.chargedEnergy, 0);
 				const self = this.sessions.reduce(
-					(acc, s) => acc + (s.chargedEnergy / 100) * s.solarPercentage,
+					(acc, s) => acc + s.chargedEnergy * (s.autarky ?? 0),
 					0
 				);
 				aggregatedData["self"] = self;

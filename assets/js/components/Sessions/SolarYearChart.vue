@@ -84,7 +84,7 @@ export default defineComponent({
 				const month = `${date.month + 1}`;
 
 				const charged = session.chargedEnergy;
-				const self = (charged / 100) * session.solarPercentage;
+				const self = charged * (session.autarky ?? 0);
 				const grid = charged - self;
 				const monthData = result[year]![month]!;
 				monthData.self += self;

@@ -60,7 +60,9 @@ func TestSimulation(t *testing.T) {
 		sessions += s.ChargedEnergy
 		vehicles[s.Loadpoint+"/"+s.Vehicle]++
 		assert.True(t, s.Finished.After(s.Created))
-		assert.InDelta(t, 50, *s.SolarPercentage, 50)
+		assert.InDelta(t, 0.5, *s.Autarky, 0.5)
+		assert.LessOrEqual(t, *s.PvShare+*s.BatteryShare, 1.0+1e-9)
+		assert.LessOrEqual(t, *s.Autarky, *s.PvShare+*s.BatteryShare+1e-9)
 	}
 	assert.InDelta(t, charged, sessions, 0.01*charged, "sessions match loadpoint energy")
 	assert.Greater(t, s.stock.pv, 0.0, "battery holds solar energy")

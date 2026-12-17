@@ -32,10 +32,11 @@ type car struct {
 
 // run is an open charging session
 type run struct {
-	start, end               time.Time
-	energy, solar, cost, co2 float64 // kWh, kWh, currency, g
-	slots                    int
-	socStart                 *float64 // nil for the Honda e
+	start, end                   time.Time
+	energy, pv, battery, autarky float64 // kWh
+	cost, co2                    float64 // currency, g
+	slots                        int
+	socStart                     *float64 // nil for the Honda e
 }
 
 type sim struct {
@@ -216,7 +217,9 @@ func (s *sim) step(t time.Time) slot {
 		grid := e - pv - battery
 
 		r.energy += e
-		r.solar += pv + battery*s.stock.pv
+		r.pv += pv
+		r.battery += battery
+		r.autarky += pv + battery*s.stock.pv
 		r.cost += pv*feedin + battery*s.stock.price + grid*price(t)
 		r.co2 += battery*s.stock.co2 + grid*co2(t)
 		r.slots++
@@ -235,16 +238,18 @@ func (s *sim) close(i int) {
 	}
 
 	res := session.Session{
-		Created:         r.start,
-		Finished:        r.end,
-		Loadpoint:       s.cars[i].loadpoint,
-		Vehicle:         honda,
-		ChargedEnergy:   r.energy,
-		ChargeDuration:  new(time.Duration(r.slots) * slotDuration),
-		SolarPercentage: new(min(100, 100*r.solar/r.energy)),
-		Price:           new(r.cost),
-		PricePerKWh:     new(r.cost / r.energy),
-		Co2PerKWh:       new(r.co2 / r.energy),
+		Created:        r.start,
+		Finished:       r.end,
+		Loadpoint:      s.cars[i].loadpoint,
+		Vehicle:        honda,
+		ChargedEnergy:  r.energy,
+		ChargeDuration: new(time.Duration(r.slots) * slotDuration),
+		Autarky:        new(min(1, r.autarky/r.energy)),
+		PvShare:        new(min(1, r.pv/r.energy)),
+		BatteryShare:   new(min(1, r.battery/r.energy)),
+		Price:          new(r.cost),
+		PricePerKWh:    new(r.cost / r.energy),
+		Co2PerKWh:      new(r.co2 / r.energy),
 	}
 	if r.socStart != nil {
 		c := s.cars[i]

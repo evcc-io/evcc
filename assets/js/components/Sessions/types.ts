@@ -13,7 +13,9 @@ export interface Session {
   socStart: number | null;
   socEnd: number | null;
   addedRange: number | null;
-  solarPercentage: number;
+  autarky: number | null;
+  pvShare: number | null;
+  batteryShare: number | null;
   price: number | null;
   pricePerKWh: number | null;
   co2PerKWh?: number | null;
