@@ -1925,9 +1925,9 @@ func (lp *Loadpoint) customThresholds() bool {
 // must not cover the non-solar part of the min power, so all of it must be surplus.
 func (lp *Loadpoint) effectiveSolarShare(batteryPower float64) float64 {
 	// the optimizer plans grid use itself, the solar share setting is disabled then
-	if suggestion := lp.activeSuggestion(); suggestion != nil {
-		if lp.surplusRegime(suggestion) || lp.partialSurplusRegime(suggestion) {
-			return lp.optimizerSolarShare(suggestion)
+	if s := lp.activeSuggestion(); s != nil {
+		if share := lp.surplusShare(s); share > 0 {
+			return share
 		}
 		return 1
 	}

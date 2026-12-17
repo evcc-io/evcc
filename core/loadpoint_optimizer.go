@@ -206,39 +206,29 @@ func (lp *Loadpoint) planDeadlineCritical() bool {
 	return critical || lp.clock.Now().Before(lp.criticalSlotEnd)
 }
 
-// surplusRegime indicates that the suggested charge power matches the forecast
-// surplus, leaving the loadpoint to the pv loop instead of pinning it to a setpoint.
+// partialSurplusMargin keeps the pv loop charging when pv falls slightly short of the forecast
+const partialSurplusMargin = 0.9
+
+// surplusShare returns the forecast solar share of a suggested charge, leaving the loadpoint
+// to the pv loop instead of pinning it to a setpoint, or 0 to pin it.
 // This includes full power covered by forecast pv, also with export left over: pinned,
-// a pv shortfall would be drawn from home battery and grid. A charge the home battery
-// covers does not count: the pv loop sees its discharge as deficit.
-func (lp *Loadpoint) surplusRegime(s *types.Suggestion) bool {
+// a pv shortfall would be drawn from home battery and grid, and min power partly covered
+// by pv. A charge the home battery covers does not count: the pv loop sees its discharge as deficit.
+func (lp *Loadpoint) surplusShare(s *types.Suggestion) float64 {
+	if s.Action != actionCharge || s.BatteryDischarge > suggestionThreshold {
+		return 0
+	}
+
 	full := s.Charge >= lp.EffectiveMaxPower()-suggestionThreshold
-	covered := math.Abs(s.Grid) <= suggestionThreshold || full && s.Grid < 0
-	return s.Action == actionCharge && covered && s.BatteryDischarge <= suggestionThreshold
-}
-
-// partialSurplusRegime indicates charging at minimum power with surplus less than that.
-// It means the mixed-solar price is cheaper than exporting and charging at full power later.
-func (lp *Loadpoint) partialSurplusRegime(s *types.Suggestion) bool {
-	atMinChargeSpeed := suggestionThreshold < s.Charge && s.Charge <= lp.EffectiveMinPower()+suggestionThreshold
-	isGridImport := s.Grid > suggestionThreshold
-	isNoBatteryDischarge := s.BatteryDischarge <= suggestionThreshold
-
-	return s.Action == actionCharge && atMinChargeSpeed && isGridImport && s.Grid < s.Charge && isNoBatteryDischarge
-}
-
-// optimizerSolarShare calculates the minimum solar percentage for the PV loop
-// it only makes sense when surplusRegime() || partialSurplusRegime()
-func (lp *Loadpoint) optimizerSolarShare(s *types.Suggestion) float64 {
-	if s == nil || s.Action != actionCharge || s.Charge <= 0 {
+	if math.Abs(s.Grid) <= suggestionThreshold || full && s.Grid < 0 {
 		return 1
 	}
 
-	// solar fraction that the optimizer is suggesting for current slot
-	suggestedSolarFraction := min(max((s.Charge-s.Grid-s.BatteryDischarge)/s.Charge, 0), 1)
+	if s.Grid < s.Charge && s.Charge <= lp.EffectiveMinPower()+suggestionThreshold {
+		return partialSurplusMargin * (s.Charge - s.Grid) / s.Charge
+	}
 
-	// 0.9 to allow partial surplus at slightly lower solar fraction than suggested
-	return suggestedSolarFraction * 0.9
+	return 0
 }
 
 // optimizerCharging applies the optimizer's charging decision. It returns false
@@ -246,24 +236,15 @@ func (lp *Loadpoint) optimizerSolarShare(s *types.Suggestion) float64 {
 // to the regular pv control loop. Otherwise current and phases follow the
 // suggested power, only the level is the optimizer's decision.
 func (lp *Loadpoint) optimizerCharging(s *types.Suggestion) (bool, error) {
-	if surplus := lp.surplusRegime(s); surplus || lp.partialSurplusRegime(s) {
-		// surplus:
+	if share := lp.surplusShare(s); share > 0 {
 		// the charge power matches the forecast surplus, which only holds on average-
 		// the pv loop tracks the measured one, so its timers must keep running
-		// partial surplus:
-		// The PV loop implements tracks the optimizer's intent of partial surplus coverage
-		// better than fixed charging thanks to realtime reaction to unexpected PV yield
 		if lp.pvTimer.Equal(elapsed) {
 			// elapsed by a previous grid-fed slot, would disable on the first dip
 			lp.resetPVTimer()
 		}
 
-		if surplus {
-			lp.log.DEBUG.Printf("optimizer: charge (%.0fW), following pv surplus", s.Charge)
-		} else {
-			lp.log.DEBUG.Printf("optimizer: charge (%.0fW), following partial pv surplus", s.Charge)
-		}
-
+		lp.log.DEBUG.Printf("optimizer: charge (%.0fW), following pv surplus (%.0f%% solar)", s.Charge, 100*share)
 		return false, nil
 	}
 

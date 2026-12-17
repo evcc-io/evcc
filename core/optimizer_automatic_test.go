@@ -195,6 +195,29 @@ func TestOptimizerSurplusRegime(t *testing.T) {
 	ctrl.Finish()
 }
 
+func TestOptimizerSurplusShare(t *testing.T) {
+	lp := NewLoadpoint(util.NewLogger("foo"), nil)
+	lp.minCurrent, lp.maxCurrent, lp.phases = minA, maxA, 1
+
+	minP, maxP := lp.EffectiveMinPower(), lp.EffectiveMaxPower()
+
+	for _, tc := range []struct {
+		name  string
+		s     types.Suggestion
+		share float64
+	}{
+		{"stop", types.Suggestion{Action: "stop"}, 0},
+		{"covered", types.Suggestion{Action: actionCharge, Charge: minP, Grid: 20}, 1},
+		{"full with export", types.Suggestion{Action: actionCharge, Charge: maxP, Grid: -500}, 1},
+		{"partial", types.Suggestion{Action: actionCharge, Charge: minP, Grid: minP / 2}, partialSurplusMargin / 2},
+		{"fully grid fed", types.Suggestion{Action: actionCharge, Charge: minP, Grid: minP}, 0},
+		{"above min power", types.Suggestion{Action: actionCharge, Charge: minP + 500, Grid: 200}, 0},
+		{"battery fed", types.Suggestion{Action: actionCharge, Charge: minP, BatteryDischarge: minP}, 0},
+	} {
+		assert.InDelta(t, tc.share, lp.surplusShare(&tc.s), 1e-9, tc.name)
+	}
+}
+
 func TestOptimizerPartialSurplusRegime(t *testing.T) {
 	enableAutomatic(t)
 
