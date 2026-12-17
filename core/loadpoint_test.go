@@ -517,17 +517,6 @@ func TestPVTimerResetsOnDisconnect(t *testing.T) {
 	expect("pvRemaining", time.Duration(0))
 }
 
-func TestPVTimerSurvivesIntegratedDeviceDisconnect(t *testing.T) {
-	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
-	lp.charger = &integratedDeviceCharger{}
-	start := lp.clock.Now()
-	lp.pvTimer = start
-
-	lp.evVehicleDisconnectHandler()
-
-	assert.Equal(t, start, lp.pvTimer)
-}
-
 func TestChargedEnergyAtDisconnect(t *testing.T) {
 	clock := clock.NewMock()
 	ctrl := gomock.NewController(t)
