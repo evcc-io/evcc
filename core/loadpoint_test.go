@@ -67,7 +67,7 @@ func attachListeners(t *testing.T, lp *Loadpoint) {
 
 // updateLoadpoint runs a control cycle with given site power and neutral values for all other inputs
 func updateLoadpoint(lp *Loadpoint, sitePower float64) {
-	lp.Update(&sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(&sitePower, 0, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 }
 
 func TestNew(t *testing.T) {

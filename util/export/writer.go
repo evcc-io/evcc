@@ -36,6 +36,14 @@ func normalizeValue(value any, digits int) any {
 	}
 }
 
+// percent scales a share between 0 and 1 to percent
+func percent(value any) any {
+	if v, ok := value.(*float64); ok && v != nil {
+		return *v * 100
+	}
+	return value
+}
+
 func writeHeader(ww RowWriter, structType any, i18nPrefix string) error {
 	localizer := ww.Localizer()
 
@@ -70,12 +78,15 @@ func writeRow(ww RowWriter, structVal any) error {
 			continue
 		}
 
-		digits := 4
-		if format := f.Tag("format"); format == "int" {
+		value, digits := f.Value(), 4
+		switch f.Tag("format") {
+		case "int":
 			digits = 0
+		case "percent":
+			value = percent(value)
 		}
 
-		row = append(row, normalizeValue(f.Value(), digits))
+		row = append(row, normalizeValue(value, digits))
 	}
 
 	return ww.Write(row)

@@ -16,103 +16,116 @@ func isEqualFloat64(a, b *float64) bool {
 
 func TestEnergyMetrics(t *testing.T) {
 	f := func(f float64) *float64 { return &f }
+	solar := func(f float64) EnergyShares { return EnergyShares{Pv: f, Autarky: f} }
 
 	type tcStep = struct {
-		kWh, autarky     float64
+		kWh              float64
+		shares           EnergyShares
 		effPrice, effCo2 *float64
 	}
 
 	tc := []struct {
 		title                         string
 		steps                         []tcStep
-		totalWh, solarPercentage      float64
+		totalWh                       float64
+		shares                        EnergyShares
 		price, pricePerKWh, co2PerKWh *float64
 	}{
 		{
 			"initial state",
 			[]tcStep{},
-			0, 0, nil, nil, nil,
+			0, EnergyShares{}, nil, nil, nil,
 		},
 		{
 			"energy value",
 			[]tcStep{
-				{0.1, 0, nil, nil},
-				{0.2, 0, nil, nil},
+				{0.1, EnergyShares{}, nil, nil},
+				{0.2, EnergyShares{}, nil, nil},
 			},
-			200, 0, nil, nil, nil,
+			200, EnergyShares{}, nil, nil, nil,
 		},
 		{
 			"ignore lower energy value",
 			[]tcStep{
-				{0.2, 0, nil, nil},
-				{0.1, 0, nil, nil},
+				{0.2, EnergyShares{}, nil, nil},
+				{0.1, EnergyShares{}, nil, nil},
 			},
-			200, 0, nil, nil, nil,
+			200, EnergyShares{}, nil, nil, nil,
 		},
 		{
 			"half solar",
 			[]tcStep{
-				{0.1, 1, nil, nil},
-				{0.2, 0, nil, nil},
+				{0.1, solar(1), nil, nil},
+				{0.2, EnergyShares{}, nil, nil},
 			},
-			200, 50, nil, nil, nil,
+			200, solar(0.5), nil, nil, nil,
 		},
 		{
 			"only solar",
 			[]tcStep{
-				{0.1, 1, nil, nil},
-				{0.2, 1, nil, nil},
+				{0.1, solar(1), nil, nil},
+				{0.2, solar(1), nil, nil},
 			},
-			200, 100, nil, nil, nil,
+			200, solar(1), nil, nil, nil,
 		},
 		{
 			"static price",
 			[]tcStep{
-				{1, 0, f(0.5), nil},
+				{1, EnergyShares{}, f(0.5), nil},
 			},
-			1000, 0, f(0.5), f(0.5), nil,
+			1000, EnergyShares{}, f(0.5), f(0.5), nil,
 		},
 		{
 			"dynamic price",
 			[]tcStep{
-				{1, 0, f(1), nil},
-				{2, 0, f(0), nil},
+				{1, EnergyShares{}, f(1), nil},
+				{2, EnergyShares{}, f(0), nil},
 			},
-			2000, 0, f(1), f(0.5), nil,
+			2000, EnergyShares{}, f(1), f(0.5), nil,
 		},
 		{
 			"dynamic price",
 			[]tcStep{
-				{2, 0, f(1), nil},
-				{4, 0, f(0), nil},
+				{2, EnergyShares{}, f(1), nil},
+				{4, EnergyShares{}, f(0), nil},
 			},
-			4000, 0, f(2), f(0.5), nil,
+			4000, EnergyShares{}, f(2), f(0.5), nil,
 		},
 		{
 			"static co2",
 			[]tcStep{
-				{1, 0, nil, f(500)},
+				{1, EnergyShares{}, nil, f(500)},
 			},
-			1000, 0, nil, nil, f(500),
+			1000, EnergyShares{}, nil, nil, f(500),
 		},
 		{
 			"dynamic co2",
 			[]tcStep{
-				{1, 0, nil, f(1000)},
-				{2, 0, nil, f(0)},
+				{1, EnergyShares{}, nil, f(1000)},
+				{2, EnergyShares{}, nil, f(0)},
 			},
-			2000, 0, nil, nil, f(500),
+			2000, EnergyShares{}, nil, nil, f(500),
 		},
 		{
 			"grid only, half, full solar, half, grid only",
 			[]tcStep{
-				{1, 0, f(2), f(200)},
-				{2, 0.5, f(1), f(50)},
-				{3, 1, f(0), f(0)},
-				{4, 0.5, f(1), f(50)},
-				{5, 0, f(2), f(200)},
+				{1, EnergyShares{}, f(2), f(200)},
+				{2, solar(0.5), f(1), f(50)},
+				{3, solar(1), f(0), f(0)},
+				{4, solar(0.5), f(1), f(50)},
+				{5, EnergyShares{}, f(2), f(200)},
 			},
-			5000, 40, f(6), f(1.2), f(100),
+			5000, solar(0.4), f(6), f(1.2), f(100),
+		},
+		{
+			"solar, solar battery, grid battery, grid",
+			[]tcStep{
+				{1, EnergyShares{Pv: 1, Autarky: 1}, nil, nil},
+				{2, EnergyShares{Battery: 1, Autarky: 1}, nil, nil},
+				{3, EnergyShares{Battery: 1}, nil, nil},
+				{4, EnergyShares{}, nil, nil},
+			},
+			4000, EnergyShares{Pv: 0.25, Battery: 0.5, Autarky: 0.5}, nil, nil, nil,
 		},
 	}
 
@@ -120,15 +133,15 @@ func TestEnergyMetrics(t *testing.T) {
 		var s EnergyMetrics
 
 		for _, tc := range tc.steps {
-			s.SetEnvironment(tc.autarky, tc.effPrice, tc.effCo2)
+			s.SetEnvironment(tc.shares, tc.effPrice, tc.effCo2)
 			s.Update(tc.kWh)
 		}
 
 		if s.TotalWh() != tc.totalWh {
 			t.Errorf("%s: TotalWh was incorrect, got: %.3f, want: %.3f.", tc.title, s.TotalWh(), tc.totalWh)
 		}
-		if s.SolarPercentage() != tc.solarPercentage {
-			t.Errorf("%s: SolarPercentage was incorrect, got: %.3f, want: %.3f.", tc.title, s.SolarPercentage(), tc.solarPercentage)
+		if shares := (EnergyShares{Pv: s.PvShare(), Battery: s.BatteryShare(), Autarky: s.Autarky()}); shares != tc.shares {
+			t.Errorf("%s: shares were incorrect, got: %+v, want: %+v.", tc.title, shares, tc.shares)
 		}
 		price := s.Price()
 		if !isEqualFloat64(price, tc.price) {
@@ -146,10 +159,10 @@ func TestEnergyMetrics(t *testing.T) {
 
 	// reset
 	var s EnergyMetrics
-	s.SetEnvironment(1, f(1), f(1))
+	s.SetEnvironment(EnergyShares{Pv: 0.5, Battery: 0.5, Autarky: 1}, f(1), f(1))
 	s.Update(1)
 	s.Reset()
-	if s.TotalWh() != 0 || s.SolarPercentage() != 0 || s.Co2PerKWh() != nil || s.Price() != nil || s.PricePerKWh() != nil {
+	if s.TotalWh() != 0 || s.Autarky() != 0 || s.PvShare() != 0 || s.BatteryShare() != 0 || s.Co2PerKWh() != nil || s.Price() != nil || s.PricePerKWh() != nil {
 		t.Errorf("Metrics not properly reset %+v", s)
 	}
 }

@@ -1,19 +1,28 @@
 package core
 
-// EnergyMetrics calculates stats about the charged energy and gives you details about price or co2s
-type EnergyMetrics struct {
-	totalKWh       float64  // Total amount of energy used (kWh)
-	solarKWh       float64  // Self-produced energy (kWh)
-	price          *float64 // Total cost (Currency)
-	co2            *float64 // Amount of emitted CO2 (gCO2eq)
-	currentAutarky float64  // Current share of self-produced energy (0-1)
-	currentPrice   *float64 // Current price per kWh
-	currentCo2     *float64 // Current co2 emissions
+// EnergyShares are the shares of a consumption by source, each between 0 and 1
+type EnergyShares struct {
+	Pv      float64 // solar energy used directly
+	Battery float64 // home battery energy, whatever it was charged from
+	Autarky float64 // solar energy, directly or via the home battery
 }
 
-// SetEnvironment updates site information like autarky, price, co2 for use in later calculations
-func (em *EnergyMetrics) SetEnvironment(autarky float64, effPrice, effCo2 *float64) {
-	em.currentAutarky = autarky
+// EnergyMetrics calculates stats about the charged energy and gives you details about price or co2s
+type EnergyMetrics struct {
+	totalKWh      float64      // Total amount of energy used (kWh)
+	pvKWh         float64      // Solar energy used directly (kWh)
+	batteryKWh    float64      // Home battery energy (kWh)
+	autarkyKWh    float64      // Self-produced energy (kWh)
+	price         *float64     // Total cost (Currency)
+	co2           *float64     // Amount of emitted CO2 (gCO2eq)
+	currentShares EnergyShares // Current shares of the consumption by source
+	currentPrice  *float64     // Current price per kWh
+	currentCo2    *float64     // Current co2 emissions
+}
+
+// SetEnvironment updates site information like source shares, price, co2 for use in later calculations
+func (em *EnergyMetrics) SetEnvironment(shares EnergyShares, effPrice, effCo2 *float64) {
+	em.currentShares = shares
 	em.currentPrice = effPrice
 	em.currentCo2 = effCo2
 }
@@ -27,8 +36,10 @@ func (em *EnergyMetrics) Update(chargedKWh float64) (float64, float64) {
 		return 0, 0
 	}
 	em.totalKWh = chargedKWh
-	addedSolar := added * em.currentAutarky
-	em.solarKWh += addedSolar
+	em.pvKWh += added * em.currentShares.Pv
+	em.batteryKWh += added * em.currentShares.Battery
+	addedAutarky := added * em.currentShares.Autarky
+	em.autarkyKWh += addedAutarky
 	// optional values
 	if em.currentPrice != nil {
 		addedPrice := *em.currentPrice * added
@@ -46,13 +57,15 @@ func (em *EnergyMetrics) Update(chargedKWh float64) (float64, float64) {
 		}
 		em.co2 = &newCo2
 	}
-	return added, addedSolar
+	return added, addedAutarky
 }
 
 // Reset sets all calculations to initial values
 func (em *EnergyMetrics) Reset() {
 	em.totalKWh = 0
-	em.solarKWh = 0
+	em.pvKWh = 0
+	em.batteryKWh = 0
+	em.autarkyKWh = 0
 	em.price = nil
 	em.co2 = nil
 }
@@ -62,12 +75,26 @@ func (em *EnergyMetrics) TotalWh() float64 {
 	return em.totalKWh * 1e3
 }
 
-// SolarPercentage returns the share of self-produced energy in percent
-func (em *EnergyMetrics) SolarPercentage() float64 {
+func (em *EnergyMetrics) share(kWh float64) float64 {
 	if em.totalKWh == 0 {
 		return 0
 	}
-	return 100 / em.totalKWh * em.solarKWh
+	return kWh / em.totalKWh
+}
+
+// Autarky returns the share of self-produced energy, directly or via the home battery (0-1)
+func (em *EnergyMetrics) Autarky() float64 {
+	return em.share(em.autarkyKWh)
+}
+
+// PvShare returns the share of solar energy used directly (0-1)
+func (em *EnergyMetrics) PvShare() float64 {
+	return em.share(em.pvKWh)
+}
+
+// BatteryShare returns the share of home battery energy (0-1)
+func (em *EnergyMetrics) BatteryShare() float64 {
+	return em.share(em.batteryKWh)
 }
 
 // Price returns the total energy price in Currency
@@ -99,7 +126,9 @@ func (em *EnergyMetrics) Co2PerKWh() *float64 {
 // Publish publishes metrics with a given prefix
 func (em *EnergyMetrics) Publish(prefix string, p publisher) {
 	p.publish(prefix+"Energy", em.TotalWh())
-	p.publish(prefix+"SolarPercentage", em.SolarPercentage())
+	p.publish(prefix+"Autarky", em.Autarky())
+	p.publish(prefix+"PvShare", em.PvShare())
+	p.publish(prefix+"BatteryShare", em.BatteryShare())
 	p.publish(prefix+"PricePerKWh", em.PricePerKWh())
 	p.publish(prefix+"Price", em.Price())
 	p.publish(prefix+"Co2PerKWh", em.Co2PerKWh())

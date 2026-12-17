@@ -148,7 +148,7 @@ func TestOptimizerGate(t *testing.T) {
 
 		// grid import above min power, no measured surplus
 		if tc.buffered {
-			lp.Update(new(1972.0), 1737, nil, nil, true, true, 0, nil, nil, nil)
+			lp.Update(new(1972.0), 1737, nil, nil, true, true, EnergyShares{}, nil, nil, nil)
 		} else {
 			updateLoadpoint(lp, 2000)
 		}
@@ -321,7 +321,7 @@ func TestOptimizerBatteryFed(t *testing.T) {
 
 	// grid balanced, battery discharging into the site
 	charger.EXPECT().MaxCurrent(int64(minA))
-	lp.Update(new(2700.0), 2700, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(new(2700.0), 2700, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 	assert.True(t, lp.pvTimer.Equal(elapsed), "pv timer must be elapsed, not running towards disable")
 	assert.True(t, lp.enabled)
@@ -345,7 +345,7 @@ func TestOptimizerFullPowerPvShortfall(t *testing.T) {
 
 	// measured: 771W grid import plus 2185W home battery discharge feed the vehicle
 	charger.EXPECT().MaxCurrent(int64(minA))
-	lp.Update(new(float64(771+2185)), 2185, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(new(float64(771+2185)), 2185, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 	assert.False(t, lp.pvTimer.Equal(elapsed), "pv timer must not be elapsed by a pv-covered plan")
 

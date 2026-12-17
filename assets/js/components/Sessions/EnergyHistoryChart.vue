@@ -59,7 +59,7 @@ export default defineComponent({
 						groups.add("grid");
 						groups.add("self");
 						const charged = session.chargedEnergy;
-						const self = (charged / 100) * session.solarPercentage;
+						const self = charged * (session.autarky ?? 0);
 						const grid = charged - self;
 						const item = result[index]!;
 						item["self"] = (item["self"] || 0) + self;

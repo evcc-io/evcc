@@ -32,7 +32,7 @@ const planProjectedEnd = getFutureTime(5, 43);
 			<Status connected pvAction="enable" :pvRemainingInterpolated="90" />
 		</Variant>
 		<Variant title="solar: charging">
-			<Status connected enabled charging :sessionSolarPercentage="94" />
+			<Status connected enabled charging :sessionAutarky="0.94" />
 		</Variant>
 		<Variant title="solar: pv disable">
 			<Status connected charging pvAction="disable" :pvRemainingInterpolated="90" />
@@ -199,7 +199,7 @@ const planProjectedEnd = getFutureTime(5, 43);
 			<Status
 				connected
 				charging
-				:sessionSolarPercentage="94"
+				:sessionAutarky="0.94"
 				:vehicleLimitSoc="80"
 				:effectiveLimitSoc="90"
 				:effectivePlanTime="effectivePlanTime"
@@ -210,7 +210,7 @@ const planProjectedEnd = getFutureTime(5, 43);
 			<Status
 				connected
 				enabled
-				:sessionSolarPercentage="94"
+				:sessionAutarky="0.94"
 				:minSoc="20"
 				:vehicleSoc="10"
 				:tariffGrid="0.33"

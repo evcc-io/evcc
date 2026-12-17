@@ -86,7 +86,9 @@ func (lp *Loadpoint) applyEnergyMetrics(s *session.Session) {
 		s.AddedRange = &added
 	}
 
-	s.SolarPercentage = new(lp.energyMetrics.SolarPercentage())
+	s.Autarky = new(lp.energyMetrics.Autarky())
+	s.PvShare = new(lp.energyMetrics.PvShare())
+	s.BatteryShare = new(lp.energyMetrics.BatteryShare())
 	s.Price = lp.energyMetrics.Price()
 	s.PricePerKWh = lp.energyMetrics.PricePerKWh()
 	s.Co2PerKWh = lp.energyMetrics.Co2PerKWh()
