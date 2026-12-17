@@ -209,3 +209,28 @@ func TestCircuitPowersFailure(t *testing.T) {
 	assert.Equal(t, 5.0, c.GetMaxPhaseCurrent(), "unsigned current")
 	assert.Equal(t, 1000.0, pc.GetChargePower(), "parent updated")
 }
+
+// TestCircuitPowerFailureTimeout verifies that currents are timed out when the power read fails
+func TestCircuitPowerFailureTimeout(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	cm := struct {
+		*api.MockMeter
+		*api.MockPhaseCurrents
+	}{api.NewMockMeter(ctrl), api.NewMockPhaseCurrents(ctrl)}
+	c, err := New(util.NewLogger("foo"), "c", 16, 0, cm, time.Minute)
+	require.NoError(t, err)
+
+	cm.MockMeter.EXPECT().CurrentPower().Return(0.0, nil)
+	cm.MockPhaseCurrents.EXPECT().Currents().Return(1.0, 1.0, 1.0, nil)
+	require.NoError(t, c.Update(nil))
+
+	cm.MockMeter.EXPECT().CurrentPower().Return(0.0, errors.New("fail")).AnyTimes()
+
+	require.Error(t, c.Update(nil))
+	assert.Equal(t, 1.0, c.GetMaxPhaseCurrent(), "within timeout")
+
+	c.currentUpdated = time.Now().Add(-2 * time.Minute)
+	require.Error(t, c.Update(nil))
+	assert.Greater(t, c.GetMaxPhaseCurrent(), 16.0, "beyond timeout")
+}

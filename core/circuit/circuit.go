@@ -284,6 +284,9 @@ func (c *Circuit) updateMeters() error {
 		c.powerUpdated = time.Now()
 	} else {
 		c.overloadOnError(c.powerUpdated, &c.power)
+		if _, ok := api.Cap[api.PhaseCurrents](c.meter); ok {
+			c.overloadOnError(c.currentUpdated, &c.current)
+		}
 		return fmt.Errorf("circuit power: %w", err)
 	}
 
