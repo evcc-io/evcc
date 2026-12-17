@@ -491,7 +491,7 @@ func TestPvScalePhasesTimer(t *testing.T) {
 			measuredPhases: tc.measuredPhases,
 			status:         api.StatusC,
 			enabled:        true,
-			solarShare: 	1,	
+			solarShare:     1,
 			Enable: loadpoint.ThresholdConfig{
 				Delay: dt,
 			},
@@ -1036,7 +1036,7 @@ func TestPvScalePhasesCircuitLimits(t *testing.T) {
 				measuredPhases: tc.phases,
 				status:         api.StatusC,
 				enabled:        true,
-				solarShare: 	1,
+				solarShare:     1,
 				circuit:        circuit,
 				charger: struct {
 					*api.MockCharger
@@ -1251,7 +1251,7 @@ func TestPvEnablePhasesSwitchSettling(t *testing.T) {
 	require.Equal(t, 1, lp.phases)
 }
 
-// scale down to 1p when available power satisfies the solarShare-adjusted 1p threshold (#37196)
+// scale down to 1p when available power satisfies the solarShare-adjusted 1p threshold
 func TestPvScalePhasesSolarShare(t *testing.T) {
 	min3p := grid.CurrentToPower(minA, 3) // 4140W
 
@@ -1264,7 +1264,7 @@ func TestPvScalePhasesSolarShare(t *testing.T) {
 	}{
 		// 50% solarShare: 1p threshold is 690W
 		{"50% share, 1000W available scales down to 1p", 0.5, 1000, 1, minA},
-		{"50% share, 500W available disables instead of scaling down", 0.5, 500, 3, 0},
+		{"50% share, 690W available disables instead of scaling down", 0.5, 690, 3, 0},
 		// 100% solarShare: 1p threshold is 1380W
 		{"100% share, 1000W available disables instead of scaling down", 1.0, 1000, 3, 0},
 	}
