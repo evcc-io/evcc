@@ -29,7 +29,7 @@ func (t *mbapUDPTransport) Send(request []byte) ([]byte, error) {
 	defer t.mu.Unlock()
 
 	if t.conn == nil {
-		conn, err := net.Dial("udp", t.address)
+		conn, err := net.DialTimeout("udp", t.address, t.timeout)
 		if err != nil {
 			return nil, err
 		}
