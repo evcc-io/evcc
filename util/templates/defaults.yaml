@@ -882,6 +882,7 @@ modbus:
     rs485: ["rs485serial", "rs485tcpip"]
     tcpip: ["tcpip"]
     udp: ["udp"]
+    udpmbap: ["udpmbap"]
   definitions:
     - name: id
       description:
@@ -962,7 +963,18 @@ modbus:
         - name: timeout
     udp:
       description:
-        generic: UDP
+        generic: UDP (RTU framing)
+      params:
+        - name: id
+        - name: host
+          pattern: *host-pattern
+        - name: port
+          default: 502
+        - name: delay
+        - name: timeout
+    udpmbap:
+      description:
+        generic: Modbus UDP
       params:
         - name: id
         - name: host
