@@ -141,7 +141,7 @@ func optimizerAuth(req *http.Request) {
 	}
 }
 
-// errOptimizerNotReady means battery measurements or a vehicle soc aren't available
+// errOptimizerNotReady means battery measurements or a vehicle SoC aren't available
 // yet (e.g. at startup); the slot gate is left open so the next cycle retries.
 var errOptimizerNotReady = errors.New("battery measurements not ready")
 

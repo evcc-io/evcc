@@ -63,7 +63,7 @@ const (
 	chargerSwitchDuration = 60 * time.Second // allow out of sync during this timespan
 	phaseSwitchDuration   = 60 * time.Second // allow out of sync and do not measure phases during this timespan
 	welcomeChargeDuration = 60 * time.Second // keep charging enabled after connect for vehicles requiring it
-	socPendingTimeout     = 2 * time.Minute  // hold the optimizer at most this long for the first soc read
+	socPendingTimeout     = 2 * time.Minute  // hold the optimizer at most this long for the first SoC read
 
 	phaseScaleUpBuffer = 1.1 // min current headroom required before load management allows scaling up again
 
@@ -144,7 +144,7 @@ type Loadpoint struct {
 	measuredPhases      int              // Charger physically measured phases
 	offeredCurrent      float64          // Charger current limit
 	socUpdated          time.Time        // Soc updated timestamp (poll: connected)
-	socPending          time.Time        // First soc read after connect not yet attempted, guarded by mutex
+	socPending          time.Time        // First SoC read after connect not yet attempted, guarded by mutex
 	vehicleDetect       time.Time        // Vehicle connected timestamp
 	chargerSwitched     time.Time        // Charger enabled/disabled timestamp
 	phasesSwitched      time.Time        // Phase switch timestamp
@@ -1224,7 +1224,7 @@ func (lp *Loadpoint) setStatus(status api.ChargeStatus) {
 	lp.status = status
 }
 
-// setSocPending marks the vehicle soc as not yet read
+// setSocPending marks the vehicle SoC as not yet read
 func (lp *Loadpoint) setSocPending(pending bool) {
 	lp.Lock()
 	defer lp.Unlock()
@@ -1235,7 +1235,7 @@ func (lp *Loadpoint) setSocPending(pending bool) {
 	}
 }
 
-// isSocPending reports a connected vehicle whose first soc read has not been attempted
+// isSocPending reports a connected vehicle whose first SoC read has not been attempted
 // yet. Bounded by socPendingTimeout so an unavailable vehicle api doesn't block charging.
 func (lp *Loadpoint) isSocPending() bool {
 	lp.RLock()
@@ -2526,7 +2526,7 @@ func (lp *Loadpoint) publishSocAndRange() {
 	}
 	lp.publish(keys.VehicleSoc, lp.vehicleSoc)
 
-	// clear after the soc is stored, the optimizer reads both
+	// clear after the SoC is stored, the optimizer reads both
 	if !socRetry {
 		lp.setSocPending(false)
 	}

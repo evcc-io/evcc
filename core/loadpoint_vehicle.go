@@ -150,6 +150,11 @@ func (lp *Loadpoint) setActiveVehicle(v api.Vehicle) {
 		estimator = soc.NewEstimator(lp.log, v)
 	}
 
+	// mark pending before the swap so the optimizer never sees the new vehicle unmarked
+	if v != nil && lp.connected() {
+		lp.setSocPending(true)
+	}
+
 	lp.vmu.Lock()
 
 	prev := lp.vehicle
@@ -182,9 +187,6 @@ func (lp *Loadpoint) setActiveVehicle(v api.Vehicle) {
 
 	if v != nil {
 		lp.socUpdated = time.Time{}
-		if lp.connected() {
-			lp.setSocPending(true)
-		}
 
 		vs := vehicle.Settings(lp.log, v)
 		lp.publish(keys.VehicleName, vs.Name())
