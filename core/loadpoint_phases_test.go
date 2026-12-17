@@ -1318,7 +1318,6 @@ func TestPvScalePhasesSolarShare(t *testing.T) {
 			require.Equal(t, tc.expectedPhases, lp.phases)
 
 			ctrl.Finish()
-
 		})
 	}
 
