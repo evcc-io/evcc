@@ -36,6 +36,7 @@ import (
 const (
 	evChargeStart         = "start"      // update chargeTimer
 	evChargeStop          = "stop"       // update chargeTimer
+	evChargerEnable       = "enable"     // charger enabled
 	evChargeCurrent       = "current"    // update fakeChargeMeter
 	evChargePower         = "power"      // update chargeRater
 	evVehicleConnect      = "connect"    // vehicle connected
@@ -541,6 +542,7 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 		rt := wrapper.NewChargeRater(lp.log, lp.chargeMeter)
 		_ = lp.bus.Subscribe(evChargePower, rt.SetChargePower)
 		_ = lp.bus.Subscribe(evVehicleConnect, func() { rt.StartCharge(false) })
+		_ = lp.bus.Subscribe(evChargerEnable, rt.EnableCharge)
 		_ = lp.bus.Subscribe(evChargeStart, func() { rt.StartCharge(true) })
 		_ = lp.bus.Subscribe(evChargeStop, rt.StopCharge)
 		lp.chargeRater = rt
@@ -552,6 +554,7 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 	} else {
 		ct := wrapper.NewChargeTimer()
 		_ = lp.bus.Subscribe(evVehicleConnect, func() { ct.StartCharge(false) })
+		_ = lp.bus.Subscribe(evChargerEnable, ct.EnableCharge)
 		_ = lp.bus.Subscribe(evChargeStart, func() { ct.StartCharge(true) })
 		_ = lp.bus.Subscribe(evChargeStop, ct.StopCharge)
 		lp.chargeTimer = ct
@@ -1156,6 +1159,7 @@ func (lp *Loadpoint) setLimit(current float64) error {
 
 		// start/stop vehicle wake-up timer
 		if enabled {
+			lp.bus.Publish(evChargerEnable)
 			lp.startWakeUpTimer()
 		} else {
 			lp.stopWakeUpTimer()
@@ -1670,7 +1674,7 @@ func (lp *Loadpoint) minCharging() error {
 
 // pvScalePhases switches phases if necessary and returns number of phases switched to.
 // mayDisable indicates that insufficient surplus can stop charging via the pv disable timer.
-func (lp *Loadpoint) pvScalePhases(sitePower, minCurrent, maxCurrent float64, mayDisable bool) int {
+func (lp *Loadpoint) pvScalePhases(sitePower, batteryPower, minCurrent, maxCurrent float64, mayDisable bool) int {
 	phases := lp.GetPhases()
 
 	// observed phase state inconsistency
@@ -1708,10 +1712,16 @@ func (lp *Loadpoint) pvScalePhases(sitePower, minCurrent, maxCurrent float64, ma
 		// disables once the phase timer elapses. Without a disable to wait
 		// for, scaling down is the only way to reduce power (#33208).
 		// Climater keep-alive suppresses the disable timer, checked last to avoid vehicle polling.
-		useful := !mayDisable || grid.PowerToCurrent(availablePower, 1) >= minCurrent || lp.vehicleClimateActive()
+		min1pPower := grid.CurrentToPower(minCurrent, 1) - lp.pvDisableThreshold(minCurrent, batteryPower, 1)
+		// floor the draw at min power when charging like projectPhaseSwitch, so this agrees with the disable check in pvMaxCurrent
+		projectedAvailable := availablePower
+		if lp.charging() {
+			projectedAvailable = max(lp.chargePower, grid.CurrentToPower(minCurrent, activePhases)) - sitePower
+		}
+		useful := !mayDisable || projectedAvailable >= min1pPower || lp.vehicleClimateActive()
 		disable = insufficient && !useful
 		if disable {
-			lp.log.DEBUG.Printf("available power %.0fW < %.0fW min 1p threshold, disabling instead of scaling down", availablePower, grid.CurrentToPower(minCurrent, 1))
+			lp.log.DEBUG.Printf("available power %.0fW < %.0fW min 1p threshold, disabling instead of scaling down", projectedAvailable, min1pPower)
 		}
 
 		// scaling down also frees load management headroom for min power on activePhases
@@ -1990,7 +2000,7 @@ func (lp *Loadpoint) pvMaxCurrent(sitePower, batteryPower float64, batteryBuffer
 	// switch phases up/down
 	var scaledTo int
 	if lp.hasPhaseSwitching() && lp.phaseSwitchCompleted() {
-		scaledTo = lp.pvScalePhases(sitePower, minCurrent, maxCurrent, mayDisable)
+		scaledTo = lp.pvScalePhases(sitePower, batteryPower, minCurrent, maxCurrent, mayDisable)
 	}
 
 	// a disabled charger decides its start on the phases it switches to when enabled

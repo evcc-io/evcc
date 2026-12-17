@@ -1,16 +1,22 @@
 package mercedes
 
 import (
+	"bytes"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/benbjohnson/clock"
 	"github.com/coder/websocket"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/vehicle/mercedes/pb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -298,4 +304,114 @@ func TestPushWireFormat(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 48.1, lat)
 	assert.Equal(t, 9.2, long)
+}
+
+func TestPushLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	uri := "ws" + strings.TrimPrefix(srv.URL, "http")
+	_, err := pushUpdates(t.Context(), util.NewLogger("test"), http.DefaultClient, uri, nil)
+	assert.ErrorIs(t, err, errPushLimit)
+}
+
+func TestPushPauseUntil(t *testing.T) {
+	for _, tc := range []struct{ now, until string }{
+		{"10:22:13", "17:00:00"},
+		{"10:00:00", "17:00:00"},
+		{"23:59:59", "06:00:00"},
+	} {
+		now, err := time.Parse(time.TimeOnly, tc.now)
+		require.NoError(t, err)
+		assert.Equal(t, tc.until, pushPauseUntil(now).Format(time.TimeOnly), tc.now)
+	}
+}
+
+func TestPushPause(t *testing.T) {
+	clk := clock.NewMock()
+	clk.Set(time.Date(2026, 12, 14, 10, 22, 13, 0, time.UTC))
+
+	var dials int
+	err := errPushLimit
+
+	v := &Identity{log: util.NewLogger("test"), clock: clk}
+	v.pushG = func() (map[string]*pb.VehicleStatusUpdate, error) {
+		dials++
+		if err != nil {
+			return nil, err
+		}
+		return map[string]*pb.VehicleStatusUpdate{"vin": update}, nil
+	}
+
+	// rejected handshake starts the pause
+	_, res := v.pausedUpdates()
+	assert.ErrorIs(t, res, errPushLimit)
+	assert.Equal(t, 1, dials)
+
+	// no handshake until six full hours have passed
+	clk.Set(time.Date(2026, 12, 14, 16, 59, 59, 0, time.UTC))
+	_, res = v.pausedUpdates()
+	assert.ErrorIs(t, res, errPushLimit)
+	assert.Equal(t, 1, dials)
+
+	// rejected again after the pause
+	clk.Set(time.Date(2026, 12, 14, 17, 0, 0, 0, time.UTC))
+	_, res = v.pausedUpdates()
+	assert.ErrorIs(t, res, errPushLimit)
+	assert.Equal(t, 2, dials)
+	assert.Equal(t, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), v.pushPaused)
+
+	// pause survives a restart
+	stored, serr := settings.Time(v.pushPauseKey())
+	require.NoError(t, serr)
+	assert.True(t, stored.Equal(v.pushPaused))
+
+	// accepted after the next pause
+	err = nil
+	clk.Set(time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC))
+	updates, res := v.pausedUpdates()
+	require.NoError(t, res)
+	assert.Equal(t, int64(2188), updates["vin"].GetOdo().GetValue())
+	assert.Equal(t, 3, dials)
+	assert.Zero(t, v.pushPaused)
+	_, serr = settings.Time(v.pushPauseKey())
+	assert.ErrorIs(t, serr, settings.ErrNotFound)
+
+	// other errors do not pause
+	err = errors.New("unreachable")
+	_, res = v.pausedUpdates()
+	assert.Equal(t, err, res)
+	_, _ = v.pausedUpdates()
+	assert.Equal(t, 5, dials)
+}
+
+func TestPushPauseFallback(t *testing.T) {
+	body, err := hex.DecodeString(widgetResponse)
+	require.NoError(t, err)
+
+	clk := clock.NewMock()
+	clk.Set(time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC))
+
+	var requests int
+	v := &API{Helper: request.NewHelper(util.NewLogger("test")), log: util.NewLogger("test"), identity: &Identity{
+		log:        util.NewLogger("test"),
+		clock:      clk,
+		pushPaused: pushPauseUntil(clk.Now()),
+	}}
+	v.identity.pushG = func() (map[string]*pb.VehicleStatusUpdate, error) {
+		t.Fatal("handshake during pause")
+		return nil, nil
+	}
+	v.identity.updatesG = v.identity.pausedUpdates
+	v.Client.Transport = roundTripper(func(req *http.Request) (*http.Response, error) {
+		requests++
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(body)), Request: req}, nil
+	})
+
+	res, err := v.Update("VIN")
+	require.NoError(t, err)
+	assert.Equal(t, int64(69), res.GetSoc().GetValue())
+	assert.Equal(t, 1, requests)
 }
