@@ -1713,7 +1713,7 @@ func (lp *Loadpoint) pvScalePhases(sitePower, batteryPower, minCurrent, maxCurre
 		// for, scaling down is the only way to reduce power (#33208).
 		// Climater keep-alive suppresses the disable timer, checked last to avoid vehicle polling.
 		min1pPower := grid.CurrentToPower(minCurrent, 1) - lp.pvDisableThreshold(minCurrent, batteryPower, 1)
-		useful := !mayDisable || availablePower > min1pPower || lp.vehicleClimateActive()
+		useful := !mayDisable || availablePower >= min1pPower || lp.vehicleClimateActive()
 		disable = insufficient && !useful
 		if disable {
 			lp.log.DEBUG.Printf("available power %.0fW < %.0fW min 1p threshold, disabling instead of scaling down", availablePower, min1pPower)
