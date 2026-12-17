@@ -144,7 +144,6 @@ type Loadpoint struct {
 	measuredPhases      int              // Charger physically measured phases
 	offeredCurrent      float64          // Charger current limit
 	socUpdated          time.Time        // Soc updated timestamp (poll: connected)
-	socPending          time.Time        // First SoC read after connect not yet attempted, guarded by mutex
 	vehicleDetect       time.Time        // Vehicle connected timestamp
 	chargerSwitched     time.Time        // Charger enabled/disabled timestamp
 	phasesSwitched      time.Time        // Phase switch timestamp
@@ -1216,31 +1215,7 @@ func (lp *Loadpoint) chargeGoalReached(enabled bool) bool {
 func (lp *Loadpoint) setStatus(status api.ChargeStatus) {
 	lp.Lock()
 	defer lp.Unlock()
-	connected := status == api.StatusB || status == api.StatusC
-	wasConnected := lp.status == api.StatusB || lp.status == api.StatusC
-	if connected && !wasConnected {
-		lp.socPending = lp.clock.Now()
-	}
 	lp.status = status
-}
-
-// setSocPending marks the vehicle SoC as not yet read
-func (lp *Loadpoint) setSocPending(pending bool) {
-	lp.Lock()
-	defer lp.Unlock()
-	if pending {
-		lp.socPending = lp.clock.Now()
-	} else {
-		lp.socPending = time.Time{}
-	}
-}
-
-// isSocPending reports a connected vehicle whose first SoC read has not been attempted
-// yet. Bounded by socPendingTimeout so an unavailable vehicle api doesn't block charging.
-func (lp *Loadpoint) isSocPending() bool {
-	lp.RLock()
-	defer lp.RUnlock()
-	return !lp.socPending.IsZero() && lp.clock.Since(lp.socPending) < socPendingTimeout
 }
 
 // socBasedPlanning returns true if vehicle soc (optionally from charger) and capacity are available
@@ -2490,15 +2465,13 @@ func (lp *Loadpoint) publishSocAndRange() {
 	}
 
 	socR, limitR, _ := socAndLimit(typ, dev, lp.charger)
-	var socRetry bool
 	if socR == nil && (lp.vehicleSocPollAllowed() || lp.chargerHasFeature(api.IntegratedDevice)) {
 		var socErr error
 		socR, limitR, socErr = socAndLimit("vehicle", v, v)
 
 		// keep polling async vehicle APIs that return ErrMustRetry until a SoC
 		// arrives, instead of waiting for the next interval
-		socRetry = errors.Is(socErr, api.ErrMustRetry)
-		if !socRetry {
+		if !errors.Is(socErr, api.ErrMustRetry) {
 			lp.socUpdated = lp.clock.Now()
 		}
 
@@ -2525,11 +2498,6 @@ func (lp *Loadpoint) publishSocAndRange() {
 		lp.vehicleSoc = *socR
 	}
 	lp.publish(keys.VehicleSoc, lp.vehicleSoc)
-
-	// clear after the SoC is stored, the optimizer reads both
-	if !socRetry {
-		lp.setSocPending(false)
-	}
 
 	apiLimitSoc := 100
 	if limitR != nil {

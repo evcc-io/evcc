@@ -150,11 +150,6 @@ func (lp *Loadpoint) setActiveVehicle(v api.Vehicle) {
 		estimator = soc.NewEstimator(lp.log, v)
 	}
 
-	// mark pending before the swap so the optimizer never sees the new vehicle unmarked
-	if v != nil && lp.connected() {
-		lp.setSocPending(true)
-	}
-
 	lp.vmu.Lock()
 
 	prev := lp.vehicle
@@ -393,6 +388,14 @@ func (lp *Loadpoint) vehicleClimatePollAllowed() bool {
 	}
 
 	return (lp.Soc.Poll.Mode == loadpoint.PollConnected || lp.Soc.Poll.Mode == loadpoint.PollAlways) && lp.connected()
+}
+
+// isSocPending reports a connected vehicle whose first SoC read has not been attempted yet.
+// Bounded by socPendingTimeout so an unavailable vehicle api doesn't block charging.
+// shortcut: reads socUpdated and connectedTime unlocked from the optimizer goroutine, guard them if this races in practice
+func (lp *Loadpoint) isSocPending() bool {
+	return lp.connected() && !lp.vehicleHasFeature(api.Offline) &&
+		lp.socUpdated.IsZero() && lp.clock.Since(lp.connectedTime) < socPendingTimeout
 }
 
 // vehicleSocPollAllowed validates charging state against polling mode

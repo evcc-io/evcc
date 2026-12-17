@@ -84,22 +84,19 @@ func TestSocPending(t *testing.T) {
 
 	log := util.NewLogger("foo")
 	lp := &Loadpoint{
-		log:          log,
-		bus:          evbus.New(),
-		clock:        clck,
-		charger:      api.NewMockCharger(ctrl),
-		vehicle:      vehicle,
-		chargeMeter:  newChargeMeter(&Null{}), // silence nil panics
-		chargeRater:  &Null{},                 // silence nil panics
-		chargeTimer:  &Null{},                 // silence nil panics
-		socEstimator: soc.NewEstimator(log, vehicle),
-		status:       api.StatusA,
+		log:           log,
+		bus:           evbus.New(),
+		clock:         clck,
+		charger:       api.NewMockCharger(ctrl),
+		vehicle:       vehicle,
+		chargeMeter:   newChargeMeter(&Null{}), // silence nil panics
+		chargeRater:   &Null{},                 // silence nil panics
+		chargeTimer:   &Null{},                 // silence nil panics
+		socEstimator:  soc.NewEstimator(log, vehicle),
+		status:        api.StatusB,
+		connectedTime: clck.Now(),
 	}
 
-	assert.False(t, lp.isSocPending())
-
-	// connect starts pending
-	lp.setStatus(api.StatusB)
 	assert.True(t, lp.isSocPending())
 
 	// async api keeps pending
@@ -112,11 +109,15 @@ func TestSocPending(t *testing.T) {
 	lp.publishSocAndRange()
 	assert.False(t, lp.isSocPending())
 
-	// reconnect, api never answers: pending expires
-	lp.setStatus(api.StatusA)
-	lp.setStatus(api.StatusB)
+	// api never answers: pending expires
+	lp.socUpdated = time.Time{}
 	assert.True(t, lp.isSocPending())
 	clck.Add(socPendingTimeout)
+	assert.False(t, lp.isSocPending())
+
+	// disconnected
+	lp.connectedTime = clck.Now()
+	lp.status = api.StatusA
 	assert.False(t, lp.isSocPending())
 }
 
