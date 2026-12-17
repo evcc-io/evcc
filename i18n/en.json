@@ -1526,8 +1526,13 @@
       "title": "Production"
     },
     "selection": {
+      "averageDays": "over {count} day | over {count} days",
+      "averageMonths": "over {count} month | over {count} months",
       "clear": "Clear selection {range}",
-      "partial": "Incomplete data"
+      "partial": "Incomplete data",
+      "partialPrices": "Incomplete prices",
+      "perDay": "per day",
+      "perMonth": "per month"
     },
     "socTemp": {
       "power": "Power",

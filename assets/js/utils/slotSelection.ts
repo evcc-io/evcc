@@ -70,6 +70,8 @@ export function startSlotSelection(
   };
 
   // Listen outside the plot as well, so a drag can reach the first and last slots.
+  // A second pointer interrupts the drag, even when it lands on another chart.
+  window.addEventListener("pointerdown", cancel, options);
   window.addEventListener("pointermove", move, options);
   window.addEventListener("pointerup", release, options);
   window.addEventListener("pointercancel", cancel, options);

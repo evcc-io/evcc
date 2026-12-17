@@ -69,6 +69,13 @@ export function attachTouchTooltipGate(
     const touch = e.touches[0];
     if (!touch) return;
     e.stopPropagation();
+    // Lifting a second finger must not turn a cancelled selection into a tap.
+    if (e.touches.length > 1) {
+      latched = true;
+      if (timer) clearTimeout(timer);
+      hide();
+      return;
+    }
     // WebKit long-press jumps selection to the nearest selectable content
     // outside the chart; block selection page-wide for the gesture
     document.body.classList.add("user-select-none");

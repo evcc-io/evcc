@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { SLOT_MS } from "@/utils/time";
-import { sumSlots } from "./slots";
+import { slotAverage, summarizeSelection, sumSlots } from "./slots";
 
 const from = Date.parse("2026-10-25T02:45:00+02:00");
 const to = from + 2 * SLOT_MS;
@@ -10,6 +10,44 @@ const slot = (index: number, energy: number, returnEnergy = 0) => ({
   end: new Date(from + (index + 1) * SLOT_MS).toISOString(),
   energy,
   returnEnergy,
+});
+
+describe("calendar averages", () => {
+  const meter = { title: "Meter", group: "meter" };
+
+  test("counts measured zeros, skips gaps and keeps the running period in the sum only", () => {
+    const data = [slot(0, 4, 2), slot(2, 0), slot(3, 8, 3)];
+    const sum = summarizeSelection(
+      [{ ...meter, data }],
+      from,
+      from + 4 * SLOT_MS,
+      from + 3 * SLOT_MS
+    );
+    expect(sum).toMatchObject({ energy: 12, returnEnergy: 5, count: 3 });
+    expect(sum.completed.count).toBe(2);
+    expect(slotAverage(sum.completed)).toEqual({ energy: 2, returnEnergy: 1 });
+    expect(slotAverage(sum.completed.totals.get(0))).toEqual(slotAverage(sum.completed));
+  });
+
+  test("counts distinct periods per device and across the stack", () => {
+    const series = [
+      { ...meter, paletteIndex: 2, data: [slot(0, 1)] },
+      { ...meter, paletteIndex: 2, data: [slot(0, 3), slot(1, 2)] },
+      { ...meter, paletteIndex: 4, data: [slot(1, 8)] },
+    ];
+    const { completed } = summarizeSelection(series, from, to, to);
+    expect(slotAverage(completed.totals.get(2))?.energy).toBe(3);
+    expect(slotAverage(completed.totals.get(4))?.energy).toBe(8);
+    expect(slotAverage(completed)?.energy).toBe(7);
+    expect(slotAverage(summarizeSelection(series, from, to, to, 4).completed)?.energy).toBe(8);
+  });
+
+  test("no average before the first completed period", () => {
+    const sum = summarizeSelection([{ ...meter, data: [slot(0, 5)] }], from, to, from);
+    expect(sum.energy).toBe(5);
+    expect(slotAverage(sum.completed)).toBeUndefined();
+    expect(slotAverage(sum.completed.totals.get(0))).toBeUndefined();
+  });
 });
 
 describe("selected quarters", () => {

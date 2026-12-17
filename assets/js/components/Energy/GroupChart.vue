@@ -58,7 +58,13 @@ import { CURRENCY } from "@/types/evcc";
 import { energyAxisScale, type EnergyAxisScale } from "@/utils/energyAxis";
 import { labelStep, DAY_STEPS, MONTH_STEPS } from "@/utils/labelStep";
 import { startSlotSelection, containsSlot, type SlotRange } from "@/utils/slotSelection";
-import { sumSlots, tooltipTotals } from "./slots";
+import {
+	slotAverage,
+	summarizeSelection,
+	tooltipTotals,
+	type EnergySum,
+	type SlotSum,
+} from "./slots";
 import { pointerState } from "@/utils/swipe";
 import { SLOT_MS, fromParts, dateParts } from "@/utils/time";
 import {
@@ -203,29 +209,54 @@ export default defineComponent({
 			if (!this.selection) return null;
 			const { first, last } = this.selection;
 			// The next bar starts at the exclusive end, even across a clock change.
-			const from = this.categoryTimestamps[first]!;
-			const to = this.categoryTimestamps[last + 1] ?? this.to.getTime();
+			const starts = this.categoryTimestamps;
+			const from = starts[first]!;
+			const to = starts[last + 1] ?? this.to.getTime();
 			const length = last - first + 1;
-			const actual = sumSlots(this.series, from, to, this.focusedEntity);
-			const forecast = this.showOverlay ? sumSlots(this.overlay, from, to) : null;
+			const isDay = this.period === PERIODS.DAY;
+			const isMonth = this.period === PERIODS.MONTH;
+			const now = Date.now();
+			const completeTo =
+				isDay || to <= now ? to : (starts.filter((t) => t <= now).at(-1) ?? from);
+			const actual = summarizeSelection(
+				this.series,
+				from,
+				to,
+				completeTo,
+				this.focusedEntity
+			);
+			const forecast = this.showOverlay
+				? summarizeSelection(this.overlay, from, to, completeTo)
+				: null;
 			const partial = actual.minCount < length;
 			const partialForecast = forecast !== null && forecast.minCount < length;
-			const duration =
-				this.period === PERIODS.DAY
-					? this.fmtDurationLong((length * SLOT_MS) / 1000, "short")
-					: this.fmtDurationParts(
-							this.period === PERIODS.MONTH ? { days: length } : { months: length }
-						);
+			const count = actual.completed.count;
+			let note = isDay
+				? this.fmtDurationLong((length * SLOT_MS) / 1000, "short")
+				: this.fmtDurationParts(isMonth ? { days: length } : { months: length });
+			if (isDay && (partial || partialForecast || actual.partialCost)) {
+				note += ` · ${this.$t("energy.selection.partial")}`;
+			}
+			if (!isDay && count > 0 && count < length) {
+				const key = isMonth
+					? "energy.selection.averageDays"
+					: "energy.selection.averageMonths";
+				note += ` · ø ${this.$t(key, count)}`;
+			}
+			if (!isDay && actual.partialCost)
+				note += `\n${this.$t("energy.selection.partialPrices")}`;
 			return {
 				...actual,
 				length,
 				partial,
 				forecast: forecast?.totals.size ? forecast.energy : null,
+				completedForecast: forecast?.completed,
 				partialForecast,
-				note:
-					partial || partialForecast || actual.partialCost
-						? `${duration} · ${this.$t("energy.selection.partial")}`
-						: duration,
+				averageLabel:
+					!isDay && (count || forecast?.completed.count)
+						? `ø ${this.$t(isMonth ? "energy.selection.perDay" : "energy.selection.perMonth")}`
+						: undefined,
+				note,
 			};
 		},
 		selectionLabel(): string {
@@ -967,9 +998,9 @@ export default defineComponent({
 						// Always list every visible entity, even when its values for
 						// this slot are zero or missing — keeps the tooltip layout
 						// stable across slots.
-						const indices =
+						const entityKeys =
 							this.focusedEntity !== null ? [this.focusedEntity] : this.rowOrder;
-						const nameByIdx = new Map(
+						const nameByKey = new Map(
 							this.series.map((s, i) => [s.paletteIndex ?? i, s.title])
 						);
 						const several = this.series.length > 1 && this.focusedEntity === null;
@@ -978,14 +1009,16 @@ export default defineComponent({
 						const factor = this.valueFactor / (selected?.length ?? 1);
 						const showPower = this.period === PERIODS.DAY && !selected?.partial;
 						const withPower = showPower && !twoCols;
-						const rowValues = indices.map((i) => {
-							const t = totals.get(i) ?? { energy: 0, returnEnergy: 0 };
-							// a single value covers both sides, a sink can draw from above and below
-							const cols = twoCols
-								? this.upperFirst([t.energy, t.returnEnergy])
-								: [t.energy + (this.isBidirectional ? t.returnEnergy : 0)];
-							return cols.map((v) => v * 1000);
-						});
+						// A single value covers both sides when a sink draws from above and below.
+						const columns = ({ energy, returnEnergy }: EnergySum) =>
+							twoCols
+								? this.upperFirst([energy, returnEnergy])
+								: [energy + (this.isBidirectional ? returnEnergy : 0)];
+						const rowValues = entityKeys.map((key) =>
+							columns(totals.get(key) ?? { energy: 0, returnEnergy: 0 }).map(
+								(v) => v * 1000
+							)
+						);
 						// one unit per column kind, based on the largest row value (not the total)
 						const peak = Math.max(0, ...rowValues.flat());
 						const energyUnit = this.getPowerUnit(peak);
@@ -1003,23 +1036,43 @@ export default defineComponent({
 								? null
 								: overlay / this.valueFactor;
 						const hovered = this.hoveredEntity;
-						const rows: TooltipRow[] = indices.map((i, idx) => ({
-							// the hovered entity's row stands out like its bars
-							dim: several && hovered !== null && hovered !== i,
-							active: several && hovered === i,
-							// more than one row: each needs a name
-							name: several
-								? (nameByIdx.get(i) ?? "")
-								: this.prices
-									? this.$t("energy.grid.energy")
-									: forecast != null
-										? this.singleEntityName(this.series[idx]!)
-										: undefined,
-							values:
-								selected && !selected.totals.has(i)
-									? [""]
-									: cells(rowValues[idx] ?? []),
-						}));
+						const rows: TooltipRow[] = [];
+						const averageLabel = selected?.averageLabel;
+						const addEnergyRow = (row: TooltipRow, completed?: SlotSum) => {
+							rows.push(row);
+							if (!averageLabel || !selected) return;
+							const average = slotAverage(completed);
+							if (!average) return;
+							const values = columns(average).map((v) => this.fmtKWh(v));
+							if (
+								row.name &&
+								completed &&
+								completed.count !== selected.completed.count
+							) {
+								row.name = `${row.name} (${completed.count}/${selected.length})`;
+							}
+							if (twoCols) {
+								row.name ??= this.$t("sessions.total");
+								rows.push({ name: averageLabel, values, total: row.total });
+							} else {
+								row.values.push(...values);
+							}
+						};
+						for (const [rowIndex, key] of entityKeys.entries()) {
+							const row: TooltipRow = {
+								dim: several && hovered !== null && hovered !== key,
+								active: several && hovered === key,
+								values:
+									selected && !totals.has(key)
+										? [""]
+										: cells(rowValues[rowIndex] ?? []),
+							};
+							if (several) row.name = nameByKey.get(key) ?? "";
+							else if (this.prices) row.name = this.$t("energy.grid.energy");
+							else if (forecast != null)
+								row.name = this.singleEntityName(this.visibleSeries[0]!);
+							addEnergyRow(row, selected?.completed.totals.get(key));
+						}
 						// soc or temperature of the one entity shown, as its own column
 						const socTempValues = several ? null : this.socTempValues;
 						if (socTempValues) {
@@ -1086,26 +1139,33 @@ export default defineComponent({
 							}
 						}
 						if (several) {
-							rows.push({
-								name: this.$t("sessions.total"),
-								values: cells(sums),
-								total: true,
-							});
+							addEnergyRow(
+								{
+									name: this.$t("sessions.total"),
+									values: cells(sums),
+									total: true,
+								},
+								selected?.completed
+							);
 						}
 						// below the separator, it is not part of the sum
 						if (forecast != null) {
-							rows.push({
-								name: this.overlayLabel,
-								values: cells(
-									[forecast * 1000],
-									withPower && !selected?.partialForecast
-								),
-								total: true,
-							});
+							addEnergyRow(
+								{
+									name: this.overlayLabel,
+									values: cells(
+										[forecast * 1000],
+										withPower && !selected?.partialForecast
+									),
+									total: true,
+								},
+								selected?.completedForecast
+							);
 						}
 						const headers = [
 							...this.energyHeaders,
 							...(withPower ? [`ø ${this.$t("energy.socTemp.power")}`] : []),
+							...(averageLabel && !twoCols ? [averageLabel] : []),
 							...(socTempValues
 								? [
 										this.$t(
@@ -1211,7 +1271,6 @@ export default defineComponent({
 	},
 	methods: {
 		startSelection(event: PointerEvent) {
-			this.gesture?.abort();
 			this.gesture = startSlotSelection(event, this.slotAt, this.selection, (range) =>
 				this.$emit("update:selection", range)
 			);
