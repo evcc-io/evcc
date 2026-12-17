@@ -7,7 +7,7 @@ requirements:
     en: "Stekker.app spot prices in day-ahead market and 24h AI price Forecast"
   evcc: ["skiptest"]
 group: price
-countries: ["EU"]
+countries: ["AT", "BE", "CH", "CZ", "DK", "EE", "FI", "FR", "HR", "HU", "LT", "LV", "NL", "NO", "PL", "PT", "RS", "SE", "SI", "SK"]
 protocols: [http]
 cloud: true
 params:
