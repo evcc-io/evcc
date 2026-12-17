@@ -63,6 +63,7 @@ const (
 	chargerSwitchDuration = 60 * time.Second // allow out of sync during this timespan
 	phaseSwitchDuration   = 60 * time.Second // allow out of sync and do not measure phases during this timespan
 	welcomeChargeDuration = 60 * time.Second // keep charging enabled after connect for vehicles requiring it
+	socPendingTimeout     = 2 * time.Minute  // hold the optimizer at most this long for the first SoC read
 
 	phaseScaleUpBuffer = 1.1 // min current headroom required before load management allows scaling up again
 
