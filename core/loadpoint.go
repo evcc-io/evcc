@@ -1713,10 +1713,15 @@ func (lp *Loadpoint) pvScalePhases(sitePower, batteryPower, minCurrent, maxCurre
 		// for, scaling down is the only way to reduce power (#33208).
 		// Climater keep-alive suppresses the disable timer, checked last to avoid vehicle polling.
 		min1pPower := grid.CurrentToPower(minCurrent, 1) - lp.pvDisableThreshold(minCurrent, batteryPower, 1)
-		useful := !mayDisable || availablePower >= min1pPower || lp.vehicleClimateActive()
+		// floor the draw at min power when charging like projectPhaseSwitch, so this agrees with the disable check in pvMaxCurrent
+		projectedAvailable := availablePower
+		if lp.charging() {
+			projectedAvailable = max(lp.chargePower, grid.CurrentToPower(minCurrent, activePhases)) - sitePower
+		}
+		useful := !mayDisable || projectedAvailable >= min1pPower || lp.vehicleClimateActive()
 		disable = insufficient && !useful
 		if disable {
-			lp.log.DEBUG.Printf("available power %.0fW < %.0fW min 1p threshold, disabling instead of scaling down", availablePower, min1pPower)
+			lp.log.DEBUG.Printf("available power %.0fW < %.0fW min 1p threshold, disabling instead of scaling down", projectedAvailable, min1pPower)
 		}
 
 		// scaling down also frees load management headroom for min power on activePhases
