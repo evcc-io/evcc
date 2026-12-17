@@ -210,6 +210,7 @@ func TestOptimizerSurplusShare(t *testing.T) {
 		{"covered", types.Suggestion{Action: actionCharge, Charge: minP, Grid: 20}, 1},
 		{"full with export", types.Suggestion{Action: actionCharge, Charge: maxP, Grid: -500}, 1},
 		{"partial", types.Suggestion{Action: actionCharge, Charge: minP, Grid: minP / 2}, partialSurplusMargin / 2},
+		{"min power with export", types.Suggestion{Action: actionCharge, Charge: minP, Grid: -500}, 0},
 		{"fully grid fed", types.Suggestion{Action: actionCharge, Charge: minP, Grid: minP}, 0},
 		{"above min power", types.Suggestion{Action: actionCharge, Charge: minP + 500, Grid: 200}, 0},
 		{"battery fed", types.Suggestion{Action: actionCharge, Charge: minP, BatteryDischarge: minP}, 0},

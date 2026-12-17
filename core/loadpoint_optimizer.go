@@ -224,7 +224,7 @@ func (lp *Loadpoint) surplusShare(s *types.Suggestion) float64 {
 		return 1
 	}
 
-	if s.Grid < s.Charge && s.Charge <= lp.EffectiveMinPower()+suggestionThreshold {
+	if s.Grid > 0 && s.Grid < s.Charge && s.Charge <= lp.EffectiveMinPower()+suggestionThreshold {
 		return partialSurplusMargin * (s.Charge - s.Grid) / s.Charge
 	}
 
