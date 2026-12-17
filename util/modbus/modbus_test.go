@@ -152,6 +152,39 @@ func TestMBAPOverUDP(t *testing.T) {
 	assert.Equal(t, []byte{0x30, 0x34}, request[8:10], "expected register address")
 }
 
+func TestMBAPOverUDPSkipsInvalidDatagrams(t *testing.T) {
+	server, err := net.ListenPacket("udp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer server.Close()
+
+	go func() {
+		request := make([]byte, mbapUDPMaxSize)
+		n, addr, err := server.ReadFrom(request)
+		if err != nil {
+			return
+		}
+		request = request[:n]
+
+		response := append([]byte(nil), request[:7]...)
+		response = append(response, 3, 2, 0x12, 0x34)
+		response[4], response[5] = 0, 5
+
+		stale := append([]byte(nil), response...)
+		stale[1]++
+
+		_, _ = server.WriteTo(response[:3], addr)
+		_, _ = server.WriteTo(stale, addr)
+		_, _ = server.WriteTo(response, addr)
+	}()
+
+	conn, err := NewConnection(t.Context(), server.LocalAddr().String(), "", "", 0, UdpMBAP, 1)
+	require.NoError(t, err)
+
+	registers, err := conn.ReadHoldingRegisters(0x3034, 1)
+	require.NoError(t, err)
+	assert.Equal(t, []byte{0x12, 0x34}, registers)
+}
+
 func TestIsException(t *testing.T) {
 	assert.True(t, IsException(fmt.Errorf("wrapped: %w", &gridx.Error{FunctionCode: 3, ExceptionCode: 2})))
 	assert.False(t, IsException(errors.New("timeout")))

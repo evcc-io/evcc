@@ -1,6 +1,7 @@
 package modbus
 
 import (
+	"bytes"
 	"net"
 	"sync"
 	"time"
@@ -12,6 +13,7 @@ import (
 const (
 	mbapUDPTimeout = 3 * time.Second
 	mbapUDPMaxSize = 260
+	mbapUDPMinSize = 8 // MBAP header and function code
 )
 
 type mbapUDPTransport struct {
@@ -50,17 +52,25 @@ func (t *mbapUDPTransport) Send(request []byte) ([]byte, error) {
 	}
 
 	var data [mbapUDPMaxSize]byte
-	n, err := t.conn.Read(data[:])
-	if err != nil {
-		t.close()
-		return nil, err
-	}
+	for {
+		n, err := t.conn.Read(data[:])
+		if err != nil {
+			t.close()
+			return nil, err
+		}
 
-	response := append([]byte(nil), data[:n]...)
-	if t.logger != nil {
-		t.logger.Printf("modbus: recv % x", response)
+		response := append([]byte(nil), data[:n]...)
+		if t.logger != nil {
+			t.logger.Printf("modbus: recv % x", response)
+		}
+
+		// skip truncated and stale datagrams until the deadline, the packager would panic or reject them
+		if n < mbapUDPMinSize || !bytes.Equal(response[:2], request[:2]) {
+			continue
+		}
+
+		return response, nil
 	}
-	return response, nil
 }
 
 func (t *mbapUDPTransport) close() {
@@ -103,6 +113,8 @@ func (c *mbapUDPConnection) ModbusClient() gridx.Client {
 }
 
 func (c *mbapUDPConnection) Logger(logger meters.Logger) {
+	c.transport.mu.Lock()
+	defer c.transport.mu.Unlock()
 	c.transport.logger = logger
 }
 
