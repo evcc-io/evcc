@@ -739,7 +739,7 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 		lp.log.ERROR.Printf("battery boost: %v", err)
 	}
 
-	// unplugging from status B skips evChargeStopHandler (#37115)
+	// unplugging from status B skips evChargeStopHandler
 	if !lp.pvTimer.Equal(elapsed) {
 		lp.resetPVTimer()
 	}
