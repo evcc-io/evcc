@@ -28,7 +28,8 @@ func ageHeartbeat(c *EEBus, age time.Duration) {
 	clk.Add(age)
 }
 
-// writeLimits sends one pending LPC and LPP limit write each and expects them approved or denied
+// writeLimits sends one pending LPC and LPP limit write each and expects them approved or denied.
+// Approved writes are stored by the DataUpdateLimit spine sends after merging them.
 func writeLimits(t *testing.T, c *EEBus, approve bool) {
 	t.Helper()
 
@@ -65,6 +66,13 @@ func writeLimitValues(t *testing.T, c *EEBus, consumption, production float64, a
 
 	c.consumptionWriteApprovalRequired()
 	c.productionWriteApprovalRequired()
+
+	if approve {
+		lpc.EXPECT().ConsumptionLimit().Return(ucapi.LoadLimit{Value: consumption, IsActive: true}, nil).Once()
+		lpp.EXPECT().ProductionLimit().Return(ucapi.LoadLimit{Value: production, IsActive: true}, nil).Once()
+		c.updateConsumptionLimit()
+		c.updateProductionLimit()
+	}
 }
 
 // assertRejectedNotApplied checks that rejected limit writes were not stored and do not end
@@ -400,10 +408,71 @@ func TestLimitWrite_ProductionWithoutNominalMax(t *testing.T) {
 			lpp.EXPECT().ApproveOrDenyProductionLimit(model.MsgCounterType(1), tc.approve, tc.reason).Once()
 			c.productionWriteApprovalRequired()
 
+			if tc.approve { // DataUpdateLimit after spine merged the write
+				lpp.EXPECT().ProductionLimit().Return(ucapi.LoadLimit{Value: -testPendingProduction}, nil).Once()
+				c.updateProductionLimit()
+			}
+
 			require.NoError(t, c.run())
 			assert.Equal(t, StatusNormal, c.lpp.status)
 			assert.Equal(t, StatusInit, c.lpc.status)
 			assert.Equal(t, tc.active, c.productionLimit == ucapi.LoadLimit{}, "NACKed limit must not be stored")
 		})
 	}
+}
+
+// TestLimitWrite_PartialWrite covers writes stating only some limit fields: eebus-go reports the
+// missing ones defaulted, so the limit is applied from the merged data only.
+func TestLimitWrite_PartialWrite(t *testing.T) {
+	c := newTestEEBus(t)
+	c.heartbeat.Set(struct{}{})
+
+	var passthrough []bool
+	c.passthrough = func(enable bool) error {
+		passthrough = append(passthrough, enable)
+		return nil
+	}
+
+	activeConsumption := ucapi.LoadLimit{Value: 3000, IsActive: true}
+	inactiveProduction := ucapi.LoadLimit{Value: -testPendingProduction}
+	c.consumptionLimit, c.productionLimit = activeConsumption, inactiveProduction
+	require.NoError(t, c.run())
+	assertConsumptionLimit(t, c, 3000)
+	passthrough = nil
+
+	lpc := mocks.NewCsLPCInterface(t)
+	lpp := mocks.NewCsLPPInterface(t)
+	c.cs = &eebus.ControllableSystem{CsLPCInterface: lpc, CsLPPInterface: lpp}
+
+	// value and duration only on the active consumption limit, activation only on the production limit
+	lpc.EXPECT().PendingConsumptionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
+		1: {Value: testPendingConsumption, Duration: time.Hour},
+	})
+	lpp.EXPECT().PendingProductionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
+		2: {IsActive: true},
+	})
+	lpc.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), true, "").Once()
+	lpp.EXPECT().ApproveOrDenyProductionLimit(model.MsgCounterType(2), true, "").Once()
+
+	c.consumptionWriteApprovalRequired()
+	c.productionWriteApprovalRequired()
+
+	// neither released nor curtailed to 0W before the merged limits are read
+	require.NoError(t, c.run())
+	assert.Equal(t, activeConsumption, c.consumptionLimit)
+	assert.Equal(t, inactiveProduction, c.productionLimit)
+	assertConsumptionLimit(t, c, 3000)
+	assert.False(t, limitActive(c.productionLimitActivated))
+	assert.Empty(t, passthrough)
+
+	// DataUpdateLimit after spine merged the writes
+	lpc.EXPECT().ConsumptionLimit().Return(ucapi.LoadLimit{Value: testPendingConsumption, IsActive: true, Duration: time.Hour}, nil).Once()
+	lpp.EXPECT().ProductionLimit().Return(ucapi.LoadLimit{Value: -testPendingProduction, IsActive: true}, nil).Once()
+	c.updateConsumptionLimit()
+	c.updateProductionLimit()
+
+	require.NoError(t, c.run())
+	assert.Equal(t, testPendingConsumption, c.consumptionLimit.Value)
+	assert.True(t, c.productionLimit.IsActive)
+	assertProductionLimit(t, c, true)
 }
