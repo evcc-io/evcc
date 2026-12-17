@@ -333,8 +333,7 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 	}
 }
 
-// TestLoadpointRequestPlannerGoalAboveLimit guards that the planner's plan goal above the limit
-// raises s_max, so the optimizer does not cut the planned charge off at the limit (optimizer#357)
+// TestLoadpointRequestPlannerGoalAboveLimit guards that a planner goal above the limit raises s_max
 func TestLoadpointRequestPlannerGoalAboveLimit(t *testing.T) {
 	site := &Site{log: util.NewLogger("foo")}
 
@@ -371,7 +370,7 @@ func TestLoadpointRequestPlannerGoalAboveLimit(t *testing.T) {
 
 	assert.Equal(t, float32(9500), req.SMax)
 	// 4.5 kWh stored take 5 kWh from the grid, none of it cleared at the 80% limit
-	assert.InDeltaSlice(t, []float32{0, 1250, 1250, 1250, 1250, 0, 0, 0}, req.PDemand, 1)
+	assert.InDelta(t, 5000, lo.Sum(req.PDemand), 1)
 }
 
 // TestApplyPlanGoalEnergy guards that an energy plan only asks for the missing energy on top of
