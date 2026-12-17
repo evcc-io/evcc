@@ -2,12 +2,14 @@ package server
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/site"
+	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/grid"
@@ -215,6 +217,40 @@ func updateGridConnectionHandler(site site.API) http.HandlerFunc {
 		}
 
 		site.SetGridConnection(val)
+
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+// updateLocationHandler sets the site location in decimal degrees, null clears it
+func updateLocationHandler(pub publisher) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var val *types.Location
+		if err := jsonDecoder(r.Body).Decode(&val); err != nil {
+			jsonError(w, http.StatusBadRequest, err)
+			return
+		}
+
+		if val == nil {
+			if err := settings.Delete(keys.Location); err != nil {
+				jsonError(w, http.StatusInternalServerError, err)
+				return
+			}
+			pub(keys.Location, val)
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+
+		if math.Abs(val.Lat) > 90 || math.Abs(val.Lon) > 180 {
+			jsonError(w, http.StatusBadRequest, fmt.Errorf("invalid location: %v, %v", val.Lat, val.Lon))
+			return
+		}
+
+		if err := settings.SetJson(keys.Location, val); err != nil {
+			jsonError(w, http.StatusInternalServerError, err)
+			return
+		}
+		pub(keys.Location, val)
 
 		w.WriteHeader(http.StatusOK)
 	}

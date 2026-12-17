@@ -171,6 +171,14 @@ export interface StatisticsData {
 /** Charging statistics, keyed by time period. */
 export type Statistics = Record<StatisticsPeriod, StatisticsData>;
 
+/** Geographic position. */
+export interface Location {
+  /** Latitude in decimal degrees. */
+  lat: number;
+  /** Longitude in decimal degrees. */
+  lon: number;
+}
+
 /**
  * Complete system state as returned by /api/state and pushed via websocket and MQTT.
  * This structure mirrors the internal UI state and carries no compatibility promise.
@@ -202,6 +210,8 @@ export interface State {
    * @example "DE"
    */
   country?: string;
+  /** Configured site location. Null when not set. */
+  location?: Location | null;
   /** Fatal startup errors. */
   fatal?: FatalError[];
   /** Status of configured vehicle authentication providers, keyed by provider name. */

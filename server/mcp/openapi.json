@@ -1874,6 +1874,49 @@
         }
       }
     },
+    "/config/location": {
+      "put": {
+        "operationId": "setLocation",
+        "summary": "Set location",
+        "description": "Set the site location. Used to tell which vehicle is at home. Null clears the setting.",
+        "tags": [
+          "general"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "nullable": true,
+                "required": [
+                  "lat",
+                  "lon"
+                ],
+                "properties": {
+                  "lat": {
+                    "type": "number",
+                    "description": "Latitude in decimal degrees"
+                  },
+                  "lon": {
+                    "type": "number",
+                    "description": "Longitude in decimal degrees"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BlankResponse"
+          },
+          "400": {
+            "description": "Invalid location"
+          }
+        }
+      }
+    },
     "/settings/telemetry/{enable}": {
       "post": {
         "operationId": "setTelemetryStatus",
@@ -4570,6 +4613,24 @@
           "KZT"
         ]
       },
+      "Location": {
+        "description": "Geographic position.",
+        "type": "object",
+        "properties": {
+          "lat": {
+            "description": "Latitude in decimal degrees.",
+            "type": "number"
+          },
+          "lon": {
+            "description": "Longitude in decimal degrees.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lon"
+        ]
+      },
       "FatalError": {
         "description": "A fatal startup error.",
         "type": "object",
@@ -5983,6 +6044,15 @@
             "description": "Configured site country as ISO 3166-1 alpha-2 code. Empty when not set.",
             "type": "string",
             "example": "DE"
+          },
+          "location": {
+            "description": "Configured site location. Null when not set.",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Location"
+              }
+            ]
           },
           "fatal": {
             "description": "Fatal startup errors.",

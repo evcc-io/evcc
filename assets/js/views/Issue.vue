@@ -741,6 +741,8 @@ export default defineComponent({
 			try {
 				const { data } = await api.get("state");
 				if (data.eebus) data.eebus = redactEebus(data.eebus);
+				// private
+				delete data.location;
 				this.sections.state.content = formatJson(data, EXPAND_KEYS);
 			} catch (error) {
 				console.error("Failed to fetch state:", error);

@@ -1144,6 +1144,35 @@ paths:
           $ref: "#/components/responses/BlankResponse"
         "400":
           description: Invalid grid connection
+  /config/location:
+    put:
+      operationId: setLocation
+      summary: Set location
+      description: "Set the site location. Used to tell which vehicle is at home. Null clears the setting."
+      tags:
+        - general
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              nullable: true
+              required:
+                - lat
+                - lon
+              properties:
+                lat:
+                  type: number
+                  description: Latitude in decimal degrees
+                lon:
+                  type: number
+                  description: Longitude in decimal degrees
+      responses:
+        "200":
+          $ref: "#/components/responses/BlankResponse"
+        "400":
+          description: Invalid location
   /settings/telemetry/{enable}:
     post:
       operationId: setTelemetryStatus

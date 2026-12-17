@@ -38,6 +38,11 @@ components:
           description: Configured site country as ISO 3166-1 alpha-2 code. Empty when not set.
           type: string
           example: DE
+        location:
+          description: Configured site location. Null when not set.
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Location"
         fatal:
           description: Fatal startup errors.
           type: array
@@ -1292,6 +1297,19 @@ components:
       required:
         - minTemp
         - maxTemp
+    Location:
+      description: Geographic position.
+      type: object
+      properties:
+        lat:
+          description: Latitude in decimal degrees.
+          type: number
+        lon:
+          description: Longitude in decimal degrees.
+          type: number
+      required:
+        - lat
+        - lon
     MessagingEvent:
       description: A configured notification message.
       type: object
