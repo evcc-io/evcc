@@ -311,6 +311,17 @@ render: |
         set:
           source: sequence
           set:
+            {{- if eq .firmware "<01.01.00.28.15" }}
+            - source: const
+              value: 2 # Exit forced charging/discharging
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 60310 # Energy Storage Forced Charging/Discharging
+                  type: writemultiple
+                  decode: uint16
+            {{- else }}
             - source: const
               value: 1 # Remote Communication
               set:
@@ -338,7 +349,6 @@ render: |
                   address: 60310 # Energy Storage Forced Charging/Discharging
                   type: writemultiple
                   decode: uint16
-            {{- if eq .firmware ">=01.01.00.28.15" }}
             - source: const
               value: 0xFFFFFFFF # No limit
               set:
