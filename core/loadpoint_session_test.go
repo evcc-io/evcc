@@ -382,12 +382,6 @@ func TestFinalizeSessionEnergy(t *testing.T) {
 	})
 }
 
-type fixedChargeDuration time.Duration
-
-func (d fixedChargeDuration) ChargeDuration() (time.Duration, error) {
-	return time.Duration(d), nil
-}
-
 func TestFinalizeSessionEnergyBeforeTransaction(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	rater := api.NewMockChargeRater(ctrl)
