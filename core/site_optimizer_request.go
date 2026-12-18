@@ -228,6 +228,11 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 
 		// skip disabled loadpoints
 		if cfg.CMax > 0 {
+			// SoC 0 before the first read would be modelled as an empty vehicle
+			if detail.Capacity > 0 && lp.GetSoc() == 0 && site.loadpoints[id].isSocPending() {
+				return req, details, errOptimizerNotReady
+			}
+
 			detail.loadpoint = &id
 			batteries = append(batteries, optimizerBattery{cfg, detail, lp.GetCircuit()})
 		}

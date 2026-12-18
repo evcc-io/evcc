@@ -63,6 +63,7 @@ const (
 	chargerSwitchDuration = 60 * time.Second // allow out of sync during this timespan
 	phaseSwitchDuration   = 60 * time.Second // allow out of sync and do not measure phases during this timespan
 	welcomeChargeDuration = 60 * time.Second // keep charging enabled after connect for vehicles requiring it
+	socPendingTimeout     = 2 * time.Minute  // hold the optimizer at most this long for the first SoC read
 
 	phaseScaleUpBuffer = 1.1 // min current headroom required before load management allows scaling up again
 
@@ -676,7 +677,7 @@ func (lp *Loadpoint) evVehicleConnectHandler() {
 	lp.triggerOptimizer()
 }
 
-// evVehicleDisconnectHandler sends external start event
+// evVehicleDisconnectHandler clears the vehicle session on disconnect
 func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	lp.log.INFO.Println("car disconnected")
 
@@ -740,6 +741,11 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	// boost
 	if err := lp.SetBatteryBoost(false); err != nil {
 		lp.log.ERROR.Printf("battery boost: %v", err)
+	}
+
+	// unplugging from status B skips evChargeStopHandler
+	if !lp.pvTimer.Equal(elapsed) {
+		lp.resetPVTimer()
 	}
 
 	// reset session
