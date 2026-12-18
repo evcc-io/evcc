@@ -506,7 +506,8 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 			"site":                 {"GET", "/site", siteHandler(site)},
 			"updatesite":           {"PUT", "/site", updateSiteHandler(site)},
 			"updatecountry":        {"PUT", "/country", updateCountryHandler(site)},
-			"updatelocation":       {"PUT", "/location", updateLocationHandler(pub)},
+			"location":             {"GET", "/location", locationHandler},
+			"updatelocation":       {"PUT", "/location", updateLocationHandler()},
 			"updatetimezone":       {"PUT", "/timezone", updateTimezoneHandler(pub)},
 			"updategridconnection": {"PUT", "/gridconnection", updateGridConnectionHandler(site)},
 		} {

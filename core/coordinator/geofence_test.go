@@ -28,6 +28,8 @@ func (v *positionedVehicle) Position() (float64, float64, error) {
 func TestDistance(t *testing.T) {
 	// one degree of latitude
 	assert.InDelta(t, 111195, distance(types.Location{}, types.Location{Lat: 1}), 1)
+	// one degree of longitude at the equator
+	assert.InDelta(t, 111195, distance(types.Location{}, types.Location{Lon: 1}), 1)
 	assert.Zero(t, distance(types.Location{Lat: 52.5, Lon: 13.4}, types.Location{Lat: 52.5, Lon: 13.4}))
 }
 

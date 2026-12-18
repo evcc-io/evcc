@@ -1875,6 +1875,41 @@
       }
     },
     "/config/location": {
+      "get": {
+        "operationId": "getLocation",
+        "summary": "Get location",
+        "description": "Returns the site location. Null when not set.",
+        "tags": [
+          "general"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "nullable": true,
+                  "required": [
+                    "lat",
+                    "lon"
+                  ],
+                  "properties": {
+                    "lat": {
+                      "type": "number",
+                      "description": "Latitude in decimal degrees"
+                    },
+                    "lon": {
+                      "type": "number",
+                      "description": "Longitude in decimal degrees"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "operationId": "setLocation",
         "summary": "Set location",
@@ -4613,24 +4648,6 @@
           "KZT"
         ]
       },
-      "Location": {
-        "description": "Geographic position.",
-        "type": "object",
-        "properties": {
-          "lat": {
-            "description": "Latitude in decimal degrees.",
-            "type": "number"
-          },
-          "lon": {
-            "description": "Longitude in decimal degrees.",
-            "type": "number"
-          }
-        },
-        "required": [
-          "lat",
-          "lon"
-        ]
-      },
       "FatalError": {
         "description": "A fatal startup error.",
         "type": "object",
@@ -6044,15 +6061,6 @@
             "description": "Configured site country as ISO 3166-1 alpha-2 code. Empty when not set.",
             "type": "string",
             "example": "DE"
-          },
-          "location": {
-            "description": "Configured site location. Null when not set.",
-            "nullable": true,
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/Location"
-              }
-            ]
           },
           "fatal": {
             "description": "Fatal startup errors.",

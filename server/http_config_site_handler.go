@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -223,7 +224,17 @@ func updateGridConnectionHandler(site site.API) http.HandlerFunc {
 }
 
 // updateLocationHandler sets the site location in decimal degrees, null clears it
-func updateLocationHandler(pub publisher) http.HandlerFunc {
+// locationHandler returns the site location, null if not set
+func locationHandler(w http.ResponseWriter, r *http.Request) {
+	var val *types.Location
+	if err := settings.Json(keys.Location, &val); err != nil && !errors.Is(err, settings.ErrNotFound) {
+		jsonError(w, http.StatusInternalServerError, err)
+		return
+	}
+	jsonWrite(w, val)
+}
+
+func updateLocationHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var val *types.Location
 		if err := jsonDecoder(r.Body).Decode(&val); err != nil {
@@ -236,12 +247,12 @@ func updateLocationHandler(pub publisher) http.HandlerFunc {
 				jsonError(w, http.StatusInternalServerError, err)
 				return
 			}
-			pub(keys.Location, val)
 			w.WriteHeader(http.StatusOK)
 			return
 		}
 
-		if math.Abs(val.Lat) > 90 || math.Abs(val.Lon) > 180 {
+		// 0/0 is what incomplete input decodes to
+		if math.Abs(val.Lat) > 90 || math.Abs(val.Lon) > 180 || (val.Lat == 0 && val.Lon == 0) {
 			jsonError(w, http.StatusBadRequest, fmt.Errorf("invalid location: %v, %v", val.Lat, val.Lon))
 			return
 		}
@@ -250,8 +261,6 @@ func updateLocationHandler(pub publisher) http.HandlerFunc {
 			jsonError(w, http.StatusInternalServerError, err)
 			return
 		}
-		pub(keys.Location, val)
-
 		w.WriteHeader(http.StatusOK)
 	}
 }

@@ -1145,6 +1145,30 @@ paths:
         "400":
           description: Invalid grid connection
   /config/location:
+    get:
+      operationId: getLocation
+      summary: Get location
+      description: "Returns the site location. Null when not set."
+      tags:
+        - general
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                nullable: true
+                required:
+                  - lat
+                  - lon
+                properties:
+                  lat:
+                    type: number
+                    description: Latitude in decimal degrees
+                  lon:
+                    type: number
+                    description: Longitude in decimal degrees
     put:
       operationId: setLocation
       summary: Set location

@@ -140,6 +140,15 @@ test.describe("site location", () => {
     await expectModalVisible(modal);
   });
 
+  test("search failure", async ({ page }) => {
+    await page.route("https://photon.komoot.io/**", (route) => route.abort());
+    const modal = await openSiteModal(page);
+
+    await modal.getByLabel("Location").fill("Unter den Linden");
+    await expect(modal.getByText("Network Error")).toBeVisible();
+    await expect(modal.getByRole("option", { name: "Unter den Linden 77" })).toHaveCount(0);
+  });
+
   test.describe("browser in the country", () => {
     test.use({ timezoneId: "Europe/Berlin" });
 

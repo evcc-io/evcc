@@ -1509,7 +1509,6 @@ func (site *Site) prepare() {
 
 	site.publish(keys.SiteTitle, site.Title)
 	site.publish(keys.Country, site.GetCountry())
-	site.publish(keys.Location, coordinator.SiteLocation())
 
 	site.publish(keys.GridConfigured, site.gridMeter != nil)
 	site.publish(keys.Voltage, grid.Voltage)

@@ -141,13 +141,7 @@ import Combobox from "../Helper/Combobox.vue";
 import LocationMap from "./LocationMap.vue";
 import store from "@/store";
 import api from "@/api";
-import {
-	COUNTRIES,
-	CURRENCY,
-	GRID_CONNECTION,
-	type Location,
-	type ServiceOption,
-} from "@/types/evcc";
+import { COUNTRIES, CURRENCY, GRID_CONNECTION, type ServiceOption } from "@/types/evcc";
 import formatter from "@/mixins/formatter";
 import { browserTimeZone, isTimeZone, timeZoneMissing, utcOffset } from "@/utils/time";
 import {
@@ -157,6 +151,7 @@ import {
 	OSM_ATTRIBUTION,
 	SEARCH_PROVIDER,
 	SITE_RADIUS,
+	type Location,
 	type Place,
 } from "@/utils/location";
 
@@ -414,9 +409,7 @@ export default defineComponent({
 				location: "",
 			};
 			this.cancelSearch();
-			const location = store.state?.location;
-			this.locationText = location ? formatLocation(location) : "";
-			this.initial.location = this.locationText;
+			this.locationText = "";
 			this.places = [];
 			this.place = null;
 			this.mapVisible = false;
@@ -424,7 +417,14 @@ export default defineComponent({
 				if (!this.title) this.title = this.$t("onboarding.site.defaultTitle");
 				if (!this.country) this.country = this.browserCountry?.code || "";
 				if (!this.timezone) this.timezone = browserTimeZone() || "";
+			} else {
+				this.loadLocation();
 			}
+		},
+		async loadLocation() {
+			const { data } = await api.get("/config/location");
+			this.locationText = data ? formatLocation(data) : "";
+			this.initial.location = this.locationText;
 		},
 		cancelSearch() {
 			clearTimeout(this.searchTimer);

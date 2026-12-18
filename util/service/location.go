@@ -17,9 +17,9 @@ import (
 
 func init() {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /lat", update(getLatitude))
-	mux.HandleFunc("GET /lon", update(getLongitude))
-	mux.HandleFunc("GET /ip", update(getIP))
+	mux.HandleFunc("GET /lat", getLatitude)
+	mux.HandleFunc("GET /lon", getLongitude)
+	mux.HandleFunc("GET /ip", getIP)
 
 	service.Register("location", mux)
 }
@@ -33,30 +33,14 @@ type IpApi struct {
 	Query       net.IP
 }
 
-var (
-	onceLocation sync.Once
-	location     IpApi
-)
-
-func update(fun func(http.ResponseWriter, *http.Request)) func(w http.ResponseWriter, req *http.Request) {
-	return func(w http.ResponseWriter, req *http.Request) {
-		// no ip lookup once a site location is set
-		if settings.Exists(keys.Location) {
-			fun(w, req)
-			return
-		}
-
-		onceLocation.Do(func() {
-			log := util.NewLogger("main")
-			client := request.NewHelper(log)
-			if err := client.GetJSON("http://ip-api.com/json", &location); err != nil {
-				log.ERROR.Printf("location: %v", err)
-			}
-		})
-
-		fun(w, req)
+var ipLocation = sync.OnceValue(func() IpApi {
+	var res IpApi
+	log := util.NewLogger("main")
+	if err := request.NewHelper(log).GetJSON("http://ip-api.com/json", &res); err != nil {
+		log.ERROR.Printf("location: %v", err)
 	}
-}
+	return res
+})
 
 // coordinates returns the site location, the ip based one if not set
 func coordinates() types.Location {
@@ -64,7 +48,8 @@ func coordinates() types.Location {
 	if err := settings.Json(keys.Location, &site); err == nil {
 		return site
 	}
-	return types.Location{Lat: location.Lat, Lon: location.Lon}
+	ip := ipLocation()
+	return types.Location{Lat: ip.Lat, Lon: ip.Lon}
 }
 
 func getLatitude(w http.ResponseWriter, req *http.Request) {
@@ -76,5 +61,5 @@ func getLongitude(w http.ResponseWriter, req *http.Request) {
 }
 
 func getIP(w http.ResponseWriter, req *http.Request) {
-	json.NewEncoder(w).Encode([]string{location.Query.String()})
+	json.NewEncoder(w).Encode([]string{ipLocation().Query.String()})
 }

@@ -57,5 +57,6 @@ func distance(a, b types.Location) float64 {
 
 	h := math.Pow(math.Sin(dLat/2), 2) + math.Cos(rad(a.Lat))*math.Cos(rad(b.Lat))*math.Pow(math.Sin(dLon/2), 2)
 
-	return 2 * earthRadius * math.Asin(math.Sqrt(h))
+	// rounding can push h past 1 for antipodes
+	return 2 * earthRadius * math.Asin(math.Sqrt(min(h, 1)))
 }

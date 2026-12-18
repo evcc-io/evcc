@@ -1,5 +1,10 @@
 import axios from "axios";
-import type { Location, ServiceOption } from "@/types/evcc";
+import type { ServiceOption } from "@/types/evcc";
+
+export interface Location {
+  lat: number;
+  lon: number;
+}
 
 // distance in m up to which a vehicle counts as being at the site, same as the backend
 export const SITE_RADIUS = 100;
