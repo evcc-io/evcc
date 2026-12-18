@@ -85,7 +85,22 @@ func (conn *Connector) OnStatusNotification(request *core.StatusNotificationRequ
 		}
 	}
 
-	if conn.isWaitingForAuth() {
+	if conn.profileStart != nil {
+		if applied {
+			switch request.Status {
+			case core.ChargePointStatusPreparing:
+				if !conn.profileStart.disconnectedAt.IsZero() {
+					conn.clearTransaction("Preparing after reconnect")
+					conn.profileStart.disconnectedAt = time.Time{}
+				}
+			case core.ChargePointStatusAvailable, core.ChargePointStatusUnavailable:
+				if prev == nil || prev.Status != request.Status {
+					conn.profileStart.reset()
+				}
+			}
+			conn.maybeStartAfterProfile()
+		}
+	} else if conn.isWaitingForAuth() {
 		if conn.remoteIdTag != "" {
 			// dispatch asynchronously: RemoteStartTransactionRequest issues a
 			// synchronous CS→CP request whose response is read by this same
@@ -125,13 +140,12 @@ func (conn *Connector) OnMeterValues(request *core.MeterValuesRequest) (*core.Me
 
 	if request.TransactionId != nil && *request.TransactionId > 0 &&
 		*request.TransactionId != conn.stoppedTxnId &&
-		conn.txnId == 0 && conn.status != nil &&
+		conn.status != nil &&
 		(conn.status.Status == core.ChargePointStatusCharging ||
 			conn.status.Status == core.ChargePointStatusSuspendedEV ||
 			conn.status.Status == core.ChargePointStatusSuspendedEVSE ||
 			conn.status.Status == core.ChargePointStatusFaulted) {
-		conn.log.DEBUG.Printf("recovered transaction: %d", *request.TransactionId)
-		conn.txnId = *request.TransactionId
+		conn.recoverTransactionFromMeterValues(*request.TransactionId, request.MeterValue)
 	}
 
 	for _, meterValue := range sortByAge(request.MeterValue) {
@@ -156,10 +170,12 @@ func (conn *Connector) OnMeterValues(request *core.MeterValuesRequest) (*core.Me
 
 					key := getSampleKey(sample)
 					isTotal := key == types.MeasurandEnergyActiveImportRegister
+					// Contactor shutdown voltages in end snapshots can corrupt phase detection.
+					isEndVoltage := sample.Measurand == types.MeasurandVoltage && sample.Context == types.ReadingContextTransactionEnd
 
 					// a lifetime register is never zero, some chargers (Huawei) report 0 outside transactions.
 					// A total older than the meterStart baseline must not replace it.
-					if !isZeroEnergy(sample) && (!isTotal || !meterValue.Timestamp.Time.Before(conn.energyTimestamp)) {
+					if !isEndVoltage && !isZeroEnergy(sample) && (!isTotal || !meterValue.Timestamp.Time.Before(conn.energyTimestamp)) {
 						conn.measurements[key] = sample
 						if isTotal {
 							conn.energyTimestamp = meterValue.Timestamp.Time
@@ -175,6 +191,44 @@ func (conn *Connector) OnMeterValues(request *core.MeterValuesRequest) (*core.Me
 	}
 
 	return new(core.MeterValuesConfirmation), nil
+}
+
+// recoverTransactionFromMeterValues must be called with Connector.mu held.
+func (conn *Connector) recoverTransactionFromMeterValues(id int, values []types.MeterValue) {
+	p := conn.profileStart
+	if conn.txnId != 0 && (p == nil || p.disconnectedAt.IsZero() || conn.txnId != id) {
+		return
+	}
+	if p != nil {
+		if conn.rebooted || !conn.hasFreshTransactionSample(values) {
+			return
+		}
+		p.disconnectedAt = time.Time{}
+	}
+	if conn.txnId == 0 {
+		conn.log.DEBUG.Printf("recovered transaction: %d", id)
+		conn.txnId = id
+		if p != nil && !p.paused {
+			p.armed = false
+			p.clear()
+		}
+	}
+}
+
+func (conn *Connector) hasFreshTransactionSample(values []types.MeterValue) bool {
+	for _, value := range values {
+		if value.Timestamp == nil || value.Timestamp.Time.Before(conn.meterTimestamp) ||
+			value.Timestamp.Time.Before(conn.profileStart.disconnectedAt) ||
+			conn.clock.Since(value.Timestamp.Time) > max(conn.meterInterval+10*time.Second, Timeout) {
+			continue
+		}
+		for _, sample := range value.SampledValue {
+			if !isBoundaryContext(sample.Context) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (conn *Connector) OnStartTransaction(request *core.StartTransactionRequest) (*core.StartTransactionConfirmation, error) {
@@ -198,6 +252,12 @@ func (conn *Connector) startTransaction(txnId int, request *core.StartTransactio
 
 	conn.txnId = txnId
 	conn.idTag = request.IdTag
+	if conn.profileStart != nil {
+		conn.profileStart.disconnectedAt = time.Time{}
+		conn.profileStart.armed = false
+		conn.profileStart.paused = false
+		conn.profileStart.clear()
+	}
 
 	// a transaction started after the boot is fresh and must survive the first status
 	conn.rebooted = false
@@ -251,6 +311,9 @@ func (conn *Connector) markRebooted() {
 
 	conn.rebooted = true
 	conn.boots++
+	if conn.profileStart != nil {
+		conn.profileStart.reset()
+	}
 }
 
 func (conn *Connector) assumeMeterStopped() {
@@ -315,19 +378,23 @@ func (conn *Connector) OnStopTransaction(request *core.StopTransactionRequest) (
 	conn.mu.Lock()
 	defer conn.mu.Unlock()
 
+	res := &core.StopTransactionConfirmation{
+		IdTagInfo: &types.IdTagInfo{
+			Status: types.AuthorizationStatusAccepted,
+		},
+	}
+	if conn.profileStart != nil && request.TransactionId != conn.txnId {
+		return res, nil
+	}
+
 	conn.txnId = 0
 	conn.idTag = ""
 	conn.stoppedTxnId = request.TransactionId
 
 	conn.updateEnergyRegister(float64(request.MeterStop))
 
-	res := &core.StopTransactionConfirmation{
-		IdTagInfo: &types.IdTagInfo{
-			Status: types.AuthorizationStatusAccepted, // accept
-		},
-	}
-
 	conn.assumeMeterStopped()
+	conn.maybeStartAfterProfile()
 
 	return res, nil
 }
