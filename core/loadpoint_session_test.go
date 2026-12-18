@@ -352,6 +352,23 @@ func TestFinalizeSessionEnergy(t *testing.T) {
 		assert.Equal(t, 9157.3, *lp.session.MeterStart)
 	})
 
+	t.Run("ignores implausible ChargedEnergy", func(t *testing.T) {
+		lp, me, rater := setup(t)
+
+		me.EXPECT().TotalEnergy().Return(9157.3, nil)
+		lp.createSession()
+		lp.session.Created = lp.clock.Now()
+
+		lp.energyMetrics.Update(8.628)
+		me.EXPECT().TotalEnergy().Return(9164.0, nil)
+		lp.stopSession()
+
+		rater.EXPECT().ChargedEnergy().Return(1851.811, nil)
+		lp.finalizeSessionEnergy()
+
+		assert.Equal(t, 8.628, lp.session.ChargedEnergy)
+	})
+
 	t.Run("no-op when ChargedEnergy unchanged", func(t *testing.T) {
 		lp, me, rater := setup(t)
 

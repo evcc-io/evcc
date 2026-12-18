@@ -160,6 +160,11 @@ func (lp *Loadpoint) finalizeSessionEnergy() {
 		return
 	}
 
+	if chargedKWh > maxSessionEnergy {
+		lp.log.WARN.Printf("ignoring implausible final session energy: %.3fkWh", chargedKWh)
+		return
+	}
+
 	lp.log.DEBUG.Printf("session energy: %.3f -> %.3fkWh", s.ChargedEnergy, chargedKWh)
 
 	lp.energyMetrics.Update(chargedKWh)
