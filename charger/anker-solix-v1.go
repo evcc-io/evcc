@@ -57,7 +57,7 @@ const (
 	ankerSolixV1RegPWM          = 20086 // uint16 1: enabled
 	ankerSolixV1RegActivePhases = 20087 // uint16 1/3 phases in use, followed by app charging mode, load balancing, solar charging
 	ankerSolixV1RegCPState      = 20092 // uint16
-	ankerSolixV1RegTemperatures = 20093 // 2x int16 0.1 °C
+	ankerSolixV1RegTemperature  = 20094 // int16 0.1 °C relay 2
 	ankerSolixV1RegStatus       = 20097 // uint16
 
 	// holding registers
@@ -253,7 +253,12 @@ func (wb *AnkerSolixV1) GetMinMaxCurrent() (float64, float64, error) {
 	minC := float64(int32(binary.BigEndian.Uint32(b)))
 	maxC := float64(int32(binary.BigEndian.Uint32(b[4:])))
 
-	if minC <= 0 || maxC < minC {
+	// some units report no minimum
+	if minC == 0 {
+		minC = 6
+	}
+
+	if minC < 0 || maxC < minC {
 		return 0, 0, fmt.Errorf("invalid current limits: %.0fA-%.0fA", minC, maxC)
 	}
 
@@ -400,9 +405,8 @@ func (wb *AnkerSolixV1) Diagnose() {
 	if b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegPWM, 1); err == nil {
 		fmt.Printf("\tPWM enabled:\t%d\n", binary.BigEndian.Uint16(b))
 	}
-	if b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegTemperatures, 2); err == nil {
-		fmt.Printf("\tRelay temperatures:\t%.1f°C %.1f°C\n",
-			float64(int16(binary.BigEndian.Uint16(b)))/10, float64(int16(binary.BigEndian.Uint16(b[2:])))/10)
+	if b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegTemperature, 1); err == nil {
+		fmt.Printf("\tRelay temperature:\t%.1f°C\n", float64(int16(binary.BigEndian.Uint16(b)))/10)
 	}
 	if s, err := wb.status(); err == nil {
 		fmt.Printf("\tCharging status:\t%d\n", s)
