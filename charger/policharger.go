@@ -46,8 +46,9 @@ const (
 	polRegModel        = 1
 	polRegConnector    = 2
 	polRegSoftware     = 3 // major, minor
+	polRegThreePhase   = 25
 	polRegLockType     = 30
-	polRegConnected    = 39 // 0 while locked
+	polRegCurrent      = 37
 	polRegCharging     = 41
 	polRegReference    = 43
 	polRegManualLimit  = 44
@@ -181,14 +182,13 @@ func (wb *Policharger) Status() (api.ChargeStatus, error) {
 		return api.StatusC, nil
 	}
 
-	for _, reg := range []uint16{polRegConnectedPin, polRegConnected} {
-		v, err := wb.get(reg)
-		if err != nil {
-			return api.StatusNone, err
-		}
-		if v != 0 {
-			return api.StatusB, nil
-		}
+	connected, err := wb.get(polRegConnectedPin)
+	if err != nil {
+		return api.StatusNone, err
+	}
+
+	if connected != 0 {
+		return api.StatusB, nil
 	}
 
 	return api.StatusA, nil
@@ -242,8 +242,9 @@ func (wb *Policharger) Diagnose() {
 	}{
 		{polRegModel, "Model"},
 		{polRegConnector, "Connector type"},
+		{polRegThreePhase, "Three-phase"},
 		{polRegLockType, "Lock type"},
-		{polRegConnected, "Connected"},
+		{polRegCurrent, "Charging current"},
 		{polRegCharging, "Charging"},
 		{polRegReference, "Offered current"},
 		{polRegManualLimit, "Manual charging current limit"},
