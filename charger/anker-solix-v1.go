@@ -53,28 +53,20 @@ const (
 	ankerSolixV1RegCurrents     = 20059 // 3x uint16 0.1 A
 	ankerSolixV1RegPowers       = 20062 // 3x uint32 W
 	ankerSolixV1RegPower        = 20068 // uint32 W
-	ankerSolixV1RegDuration     = 20082 // uint32 s
 	ankerSolixV1RegEnergy       = 20084 // uint32 Wh
 	ankerSolixV1RegPWM          = 20086 // uint16 1: enabled
-	ankerSolixV1RegActivePhases = 20087 // uint16 1/3, followed by app charging mode, load balancing, solar charging
+	ankerSolixV1RegActivePhases = 20087 // uint16 1/3 phases in use, followed by app charging mode, load balancing, solar charging
 	ankerSolixV1RegCPState      = 20092 // uint16
 	ankerSolixV1RegTemperatures = 20093 // 2x int16 0.1 °C
 	ankerSolixV1RegStatus       = 20097 // uint16
 
 	// holding registers
-	ankerSolixV1RegCommand    = 21000 // uint16 1: start, 2: stop, reads 0
 	ankerSolixV1RegMaxCurrent = 21001 // uint16 0.1 A, pauses below 6 A
 	ankerSolixV1RegTimeout    = 21003 // uint16 s
-	ankerSolixV1RegFallback   = 21004 // uint16 0.1 A, applied on communication timeout
 	ankerSolixV1RegPhases     = 21005 // uint16 0: auto, 1: 1p, 2: 3p
 
-	ankerSolixV1CmdStart = 1
-
-	ankerSolixV1StatusPreparing     = 1
-	ankerSolixV1StatusCharging      = 2
-	ankerSolixV1StatusChargerPaused = 3
-	ankerSolixV1StatusVehiclePaused = 4
-	ankerSolixV1StatusCompleted     = 5
+	ankerSolixV1StatusPreparing = 1
+	ankerSolixV1StatusCompleted = 5
 )
 
 func init() {
@@ -119,7 +111,7 @@ func NewAnkerSolixV1(ctx context.Context, settings modbus.Settings) (*AnkerSolix
 		return nil, fmt.Errorf("timeout: %w", err)
 	}
 
-	// any request resets the communication timeout, after which the charger falls back to 21004
+	// any request resets the communication timeout
 	if timeout := time.Duration(binary.BigEndian.Uint16(b)) * time.Second; timeout > 0 {
 		go wb.heartbeat(ctx, timeout/2)
 	}
@@ -172,18 +164,6 @@ func (wb *AnkerSolixV1) Status() (api.ChargeStatus, error) {
 
 // Enabled implements the api.Charger interface
 func (wb *AnkerSolixV1) Enabled() (bool, error) {
-	s, err := wb.status()
-	if err != nil {
-		return false, err
-	}
-
-	// without a running session the charger waits for a start command
-	switch s {
-	case ankerSolixV1StatusCharging, ankerSolixV1StatusChargerPaused, ankerSolixV1StatusVehiclePaused:
-	default:
-		return false, nil
-	}
-
 	b, err := wb.conn.ReadHoldingRegisters(ankerSolixV1RegMaxCurrent, 1)
 	if err != nil {
 		return false, err
@@ -204,27 +184,33 @@ func (wb *AnkerSolixV1) Enabled() (bool, error) {
 
 // Enable implements the api.Charger interface
 func (wb *AnkerSolixV1) Enable(enable bool) error {
-	if !enable {
-		// zero current pauses without ending the session, a stop command would reset session energy
-		_, err := wb.conn.WriteSingleRegister(ankerSolixV1RegMaxCurrent, 0)
-		return err
+	// zero current pauses without ending the transaction
+	var curr uint16
+	if enable {
+		curr = wb.curr
 	}
 
+	_, err := wb.conn.WriteSingleRegister(ankerSolixV1RegMaxCurrent, curr)
+	return err
+}
+
+var _ api.StatusReasoner = (*AnkerSolixV1)(nil)
+
+// StatusReason implements the api.StatusReasoner interface
+func (wb *AnkerSolixV1) StatusReason() (api.Reason, error) {
 	s, err := wb.status()
 	if err != nil {
-		return err
+		return api.ReasonUnknown, err
 	}
 
-	if _, err := wb.conn.WriteSingleRegister(ankerSolixV1RegMaxCurrent, wb.curr); err != nil {
-		return err
+	switch s {
+	case ankerSolixV1StatusPreparing:
+		return api.ReasonWaitingForAuthorization, nil
+	case ankerSolixV1StatusCompleted:
+		return api.ReasonDisconnectRequired, nil
+	default:
+		return api.ReasonUnknown, nil
 	}
-
-	// a new session waits for a start command
-	if s == ankerSolixV1StatusPreparing || s == ankerSolixV1StatusCompleted {
-		_, err = wb.conn.WriteSingleRegister(ankerSolixV1RegCommand, ankerSolixV1CmdStart)
-	}
-
-	return err
 }
 
 // MaxCurrent implements the api.Charger interface
@@ -284,18 +270,6 @@ func (wb *AnkerSolixV1) ChargedEnergy() (float64, error) {
 	}
 
 	return float64(binary.BigEndian.Uint32(b)) / 1e3, nil
-}
-
-var _ api.ChargeTimer = (*AnkerSolixV1)(nil)
-
-// ChargeDuration implements the api.ChargeTimer interface
-func (wb *AnkerSolixV1) ChargeDuration() (time.Duration, error) {
-	b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegDuration, 2)
-	if err != nil {
-		return 0, err
-	}
-
-	return time.Duration(binary.BigEndian.Uint32(b)) * time.Second, nil
 }
 
 // getPhaseValues reads 3 sequential uint16 registers
@@ -362,17 +336,15 @@ var _ api.PhaseGetter = (*AnkerSolixV1)(nil)
 
 // GetPhases implements the api.PhaseGetter interface
 func (wb *AnkerSolixV1) GetPhases() (int, error) {
-	b, err := wb.conn.ReadHoldingRegisters(ankerSolixV1RegPhases, 1)
+	b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegActivePhases, 1)
 	if err != nil {
 		return 0, err
 	}
 
 	switch u := binary.BigEndian.Uint16(b); u {
-	case 1:
-		return 1, nil
-	case 2:
-		return 3, nil
-	default: // charger switches automatically
+	case 1, 3:
+		return int(u), nil
+	default:
 		return 0, api.ErrNotAvailable
 	}
 }
@@ -425,9 +397,6 @@ func (wb *AnkerSolixV1) Diagnose() {
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(ankerSolixV1RegTimeout, 1); err == nil {
 		fmt.Printf("\tCommunication timeout:\t%ds\n", binary.BigEndian.Uint16(b))
-	}
-	if b, err := wb.conn.ReadHoldingRegisters(ankerSolixV1RegFallback, 1); err == nil {
-		fmt.Printf("\tFallback current:\t%.1fA\n", float64(binary.BigEndian.Uint16(b))/10)
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(ankerSolixV1RegPhases, 1); err == nil {
 		fmt.Printf("\tPhase setting:\t%d\n", binary.BigEndian.Uint16(b))
