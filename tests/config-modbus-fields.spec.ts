@@ -54,6 +54,14 @@ test.describe("modbus fields", async () => {
     await expect(modal.getByLabel("Modbus ID")).toHaveValue("40");
   });
 
+  test("udpmbap", async ({ page }) => {
+    const modal = await openMeterModal(page, "MBAP Test");
+    await expect(modal.getByText("Modbus protocol")).toHaveCount(0);
+    await expect(modal.getByLabel("IP address or hostname")).toHaveValue("192.0.2.5");
+    await expect(modal.getByLabel("Port", { exact: true })).toHaveValue("5020");
+    await expect(modal.getByLabel("Modbus ID")).toHaveValue("50");
+  });
+
   test("rs485serial", async ({ page }) => {
     const modal = await openMeterModal(page, "Serial Test");
     await expect(page.getByLabel("RS485")).toBeChecked();
