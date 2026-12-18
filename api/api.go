@@ -117,7 +117,7 @@ type Diagnosis interface {
 	Diagnose()
 }
 
-// ChargeTimer provides the charging time of the current session, excluding pauses.
+// ChargeTimer provides the charging time of the current transaction, excluding pauses.
 // The charger resets it at transaction start, like ChargeRater.
 type ChargeTimer interface {
 	ChargeDuration() (time.Duration, error)
@@ -128,7 +128,7 @@ type ConnectionTimer interface {
 	ConnectionDuration() (time.Duration, error)
 }
 
-// ChargeRater provides the energy charged in the current session in kWh.
+// ChargeRater provides the energy charged in the current transaction in kWh.
 // The charger resets it at transaction start and keeps it until disconnect, see docs/agents/hardware-integrations.md.
 type ChargeRater interface {
 	ChargedEnergy() (float64, error)
