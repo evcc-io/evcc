@@ -76,5 +76,9 @@
     "vehicle": "køretøj",
     "vehicleLimit": "køretøjets grænse",
     "vehicleRange": "rækkevidde",
-    "withdrawal": "aftag"
+    "withdrawal": "aftag",
+    "totalConsumption": "Samlet forbrug",
+    "consumed": "forbrugt",
+    "dimPower": "effekt mens dæmpet",
+    "directUse": "direkte forbrug"
 }

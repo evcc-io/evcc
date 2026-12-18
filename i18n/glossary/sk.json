@@ -76,5 +76,9 @@
     "vehicle": "vozidlo",
     "vehicleLimit": "limit vozidla",
     "vehicleRange": "dojazd",
-    "withdrawal": "odber"
+    "withdrawal": "odber",
+    "consumed": "spotrebované",
+    "dimPower": "výkon pri stlmenom stave",
+    "directUse": "priame využitie",
+    "totalConsumption": "Celková spotreba"
 }

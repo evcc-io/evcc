@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Capacité insuffisante.",
       "charging": "en charge",
+      "co2": "CO₂ ⌀",
+      "configure": "Configurer maintenant",
       "discharging": "en décharge",
       "energy": "Energie",
       "gridCharge": "charge depuis le réseau",
@@ -41,7 +44,10 @@
       "holdCharge": "charge verrouillée",
       "holdDischarge": "décharge verrouillée",
       "ofTotal": "de {total}",
+      "perKWh": "par kWh",
       "power": "Puissance",
+      "price": "Prix ⌀",
+      "pvShare": "Solaire",
       "soc": "Niveau de batterie"
     },
     "combined": "Combinée",
@@ -179,8 +185,9 @@
       "meterNone": "Pas de compteur",
       "meterSelectionHelpDedicatedMeter": "Ajoutez un compteur existant au circuit ci-dessous.",
       "meterSelectionHelpGridMeter": "Utilise le compteur de réseau déjà en place dans votre installation.",
-      "meterSelectionHelpNoMeter": "C'est la somme de tous les points de recharge qui est prise en compte.",
+      "meterSelectionHelpNoMeter": "Sans compteur, la charge est calculée comme la somme de tous les points de charge, chauffages et sous-circuits qui leur sont attribués.",
       "meterSelectionLabel": "Choix du compteur",
+      "meterSelectionWarningNoMeter": "La consommation de la maison n’est pas incluse, les limites peuvent donc être dépassées. L’utilisation d’un compteur est vivement recommandée pour le circuit racine.",
       "parentCircuit": "Circuit principal",
       "template": "Circuit",
       "titleAdd": "Ajouter un circuit",
@@ -421,6 +428,7 @@
       "change": "Changer",
       "clear": "Effacer",
       "close": "Fermer",
+      "configured": "Configuré",
       "confirmDisable": "Désactiver cet équipement ? Il sera ignoré dès le prochain redémarrage.",
       "confirmEnable": "Réactiver cet appareil ?",
       "confirmSave": "Il y a des modifications. Enregistrer maintenant ?",
@@ -433,6 +441,8 @@
       "disable": "Désactiver",
       "disabled": "désactivé",
       "dismiss": "Ignorer",
+      "dismissAll": "Tout rejeter",
+      "dismissed": "Rejeté",
       "docsLink": "Se référer à la documentation.",
       "dragHandle": "Poignée de déplacement",
       "dragItem": "Déplaçable : {title}",
@@ -527,6 +537,7 @@
         "heating": "Ajouter un dispositif de chauffage"
       },
       "addMeter": "Ajouter un compteur",
+      "addTempSensor": "Ajouter un capteur de température",
       "advancedConfig": "Configuration avancée",
       "cancel": "Annuler",
       "chargerError": {
@@ -621,6 +632,8 @@
       "save": "Enregistrer",
       "solarShareReset": "Supprimer les seuils",
       "solarTitle": "Comportement du surplus solaire",
+      "tempSensorHelp": "Capteur externe. Remplace la température indiquée par l'appareil.",
+      "tempSensorLabel": "Capteur de température dédié",
       "temperatureRangeHelp": "Plage d'affichage de la barre de température. N'a aucune incidence sur le contrôle.",
       "temperatureRangeTitle": "Plage de températures",
       "thresholdDisableDelayHelp": "Arrête quand il n'y a pas assez de surplus pendant {delay}.",
@@ -808,7 +821,7 @@
       "port": "Port",
       "protocol": "Protocole Modbus",
       "protocolHintRtu": "Connexion via un adaptateur RS485 vers Ethernet sans traduction de protocole.",
-      "protocolHintTcp": "L'appareil dispose d'un support LAN/Wifi natif ou est connecté via un adaptateur RS485 vers Ethernet avec traduction de protocole.",
+      "protocolHintTcp": "L'appareil prend en charge nativement le LAN/WiFi ou est connecté via un adaptateur RS485 vers Ethernet avec traduction de protocole.",
       "protocolValueRtu": "RTU",
       "protocolValueTcp": "TCP",
       "timeout": "Délai d'attente",
@@ -866,8 +879,14 @@
       "warningUrlPath": "L'URL n'a généralement pas besoin de chemin d'accès. Êtes-vous sûr que c'est correct ?"
     },
     "ocpp": {
+      "addForwarding": "Ajouter un transfert",
+      "forwardingStatus": {
+        "connected": "Connecté",
+        "connecting": "Se connecte",
+        "waiting": "En attente de la station"
+      },
       "noChargers": "Aucun chargeur OCPP détecté.",
-      "stations": "IDs des stations",
+      "stations": "Chargeurs OCPP",
       "stationsHelp": "Chargeurs OCPP détectés et configurés. En plus du contrôle local, vous pouvez rediriger les messages vers un serveur externe (ex. pour la facturation).",
       "status": {
         "configured": "Non connecté",
@@ -875,15 +894,27 @@
         "unknown": "Inconnu"
       },
       "title": "Serveur OCPP",
+      "unassigned": "Non attribué",
       "url": "URL du Serveur",
       "urlHelp": "Copiez cette URL dans la configuration de votre chargeur. Consultez le manuel du fabricant pour plus de détails. Le chargeur devrait ajouter automatiquement son identifiant unique (ID de station) à l'URL. Dans de rares cas, vous devrez peut-être spécifier manuellement l'identifiant. Exemple : `{url}`"
     },
     "ocppforwarder": {
-      "description": "Transmet les appels OCPP à un serveur externe (plateforme de facturation, DSO, etc.) en plus d'evcc. Utilisez \"*\" comme identifiant de station pour correspondre à tous les chargeurs.",
+      "description": "Transférez les messages OCPP de ce chargeur vers un serveur externe, par exemple une plateforme de facturation ou un service de reporting.",
       "editTitle": "Redirection OCPP",
       "labelCaCert": "Certificat serveur (CA)",
       "labelCheckInsecure": "Autoriser les certificats auto-signés",
       "labelInsecure": "Validation du certificat",
+      "mode": {
+        "authorize": "Autoriser",
+        "control": "Contrôle",
+        "help": {
+          "authorize": "Pour la facturation par carte bancaire (RFID). Le serveur valide et enregistre chaque session de recharge. Il ne peut pas envoyer de commandes au chargeur.",
+          "control": "Pour les opérateurs qui gèrent la borne de recharge à distance. Le serveur approuve et enregistre les sessions de recharge et peut envoyer des commandes telles que le démarrage, l'arrêt ou la modification des paramètres. Ces commandes peuvent entrer en conflit avec la commande de recharge locale.",
+          "report": "À des fins statistiques et de reporting. Le serveur reçoit toutes les données de facturation, mais ne peut ni approuver les facturations ni envoyer de commandes."
+        },
+        "label": "Accès",
+        "report": "Rapporter"
+      },
       "password": "Mot de passe en amont",
       "passwordHelp": "Mot de passe optionnel pour l'authentification HTTP Basic vers le serveur en amont. L'identifiant de station en amont est utilisé comme nom d'utilisateur.",
       "status": "Status",
@@ -978,6 +1009,8 @@
       "qrInstall": "Installer l’app evcc pour {ios} ou {android}.",
       "qrScan": "Scannez le code avec l’appareil photo de votre téléphone pour vous connecter. Si vous êtes déjà sur votre téléphone, cliquez sur le code pour ouvrir l’application.",
       "removeClient": "Supprimer le client",
+      "required": "Cet appareil nécessite un accès à distance.",
+      "requiredEnable": "Activer l'accès à distance.",
       "title": "Accès à distance",
       "url": "URL publique",
       "username": "Nom d’utilisateur"
@@ -1038,6 +1071,15 @@
       "siteTitle": {
         "description": "Affiché sur l'écran principal et dans l'onglet du navigateur.",
         "label": "Titre"
+      },
+      "timezone": {
+        "description": "Tous les horaires sont affichés et programmés dans ce fuseau horaire, sur tous les appareils.",
+        "invalid": "Fuseau horaire inconnu.",
+        "label": "Fuseau horaire",
+        "notice": "Fuseau horaire non défini",
+        "system": "Fuseau horaire du système ({timezone})",
+        "systemUnknown": "Fuseau horaire du système",
+        "warning": "Pas encore configuré. Sélectionnez le fuseau horaire de votre site et enregistrez."
       },
       "title": "Localisation"
     },
@@ -1200,6 +1242,13 @@
       "description": "Configurer le partage de données pour aider à améliorer evcc. Votre vie privée est importante pour nous et la participation est totalement optionnelle.",
       "title": "Télémétrie"
     },
+    "tempsensor": {
+      "generic": "Intégrations génériques",
+      "specific": "Intégrations spécifiques",
+      "template": "Fabricant",
+      "titleAdd": "Ajouter un capteur de température",
+      "titleEdit": "Modifier le capteur de température"
+    },
     "title": {
       "description": "Affiché sur l’écran principal et l’onglet du navigateur.",
       "label": "Titre",
@@ -1225,7 +1274,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Charge",
       "charged": "Chargé",
+      "discharge": "Décharge",
       "discharged": "Déchargé"
     },
     "consumers": {
@@ -1245,16 +1296,28 @@
     },
     "direction": {
       "battery": {
-        "energy": "chargée",
-        "returnEnergy": "déchargée"
+        "energy": "Chargée",
+        "returnEnergy": "Déchargée"
+      },
+      "consumer": {
+        "energy": "Consommé"
       },
       "grid": {
-        "energy": "importée",
-        "returnEnergy": "exportée"
+        "energy": "Importée",
+        "returnEnergy": "Exportée"
+      },
+      "heating": {
+        "energy": "Consommée"
+      },
+      "loadpoint": {
+        "energy": "Chargée"
       },
       "meter": {
         "energy": "Énergie",
         "returnEnergy": "Énergie (inversée)"
+      },
+      "pv": {
+        "energy": "Produite"
       }
     },
     "empty": {
@@ -1267,6 +1330,7 @@
       "batteryCharge": "Charge de la batterie",
       "batteryDischarge": "Décharge de la batterie",
       "charging": "Chargement",
+      "directUse": "Consommation directe",
       "export": "Exportation vers le réseau",
       "grid": "Importation du réseau",
       "heating": "Chauffage",
@@ -1274,6 +1338,7 @@
       "overview": "Aperçu",
       "pv": "Production",
       "title": "Flux d'énergie",
+      "totalConsumption": "Consommation totale",
       "usage": "Usage",
       "withdrawal": "Retrait"
     },
@@ -1312,8 +1377,9 @@
     },
     "socTemp": {
       "charged": "chargé",
-      "soc": "charge",
-      "temperature": "température",
+      "power": "Puissance",
+      "soc": "Charge",
+      "temperature": "Température",
       "used": "utilisé"
     },
     "sources": {
@@ -1330,15 +1396,15 @@
       "total": "Total"
     },
     "stat": {
-      "autarky": "Autarcie",
+      "autarky": "Autosuffisance",
       "co2Saved": "CO₂ économisé",
-      "co2SavedTooltip": "Comparé au prélèvement de l'{energy} consommée sur le réseau.",
+      "co2SavedTooltip": "Comparé à {energy} à l'intensité moyenne de CO₂ du réseau pour cette période.",
       "configure": "Configurer maintenant",
       "fromGrid": "{value} du réseau",
       "noCo2": "Aucune donnée sur le CO₂.",
       "noPrice": "Aucune donnée de prix.",
       "savings": "Économies",
-      "savingsTooltip": "Par rapport à l'achat de l'{energy} consommée auprès du réseau.",
+      "savingsTooltip": "Comparé à {energy} au prix moyen du réseau pour cette période.",
       "versus": "{value} par rapport {reference}"
     },
     "summary": "Résumé",
@@ -1349,9 +1415,9 @@
       "greenEnergy": "Solaire",
       "greenEnergySub1": "chargés avec evcc",
       "greenEnergySub2": "depuis octobre 2022",
-      "greenShare": "Part solaire",
-      "greenShareSub1": "puissance fournie par",
-      "greenShareSub2": "solaire et batterie domestique",
+      "greenShare": "Autosuffisance",
+      "greenShareSub1": "part de",
+      "greenShareSub2": "énergie autoproduite",
       "power": "Puissance de charge",
       "powerSub1": "{activeClients} de {totalClients} participants",
       "powerSub2": "sont en train de charger.",
@@ -1453,6 +1519,7 @@
     "price": {
       "average": "Moyenne",
       "constant": "Prix",
+      "estimate": "estimation",
       "lowestHour": "Heure la moins chère",
       "range": "Amplitude"
     },
@@ -1653,7 +1720,8 @@
       "repeatingPlans": "Plans récurrents",
       "selectAll": "Sélect. tous",
       "strategy": {
-        "label": "Stratégie"
+        "label": "Stratégie",
+        "optimizerHint": "L'{optimizer} ne tient pas encore compte du paramètre d'optimisation et choisit systématiquement les emplacements les moins chers. Limitez le contrôle automatique à « Batterie principale » si nécessaire."
       },
       "time": "Heure",
       "title": "Planification",
@@ -1693,6 +1761,8 @@
     "heatingStatus": {
       "charging": "Chauffage…",
       "connected": "En attente.",
+      "feedinPriorityPausing": "Le chauffage a été interrompu afin d'optimiser l'injection d'électricité.",
+      "feedinPriorityReducing": "Chauffage réduit au minimum pour maximiser l'injection d'électricité.",
       "minTemp": "Chauffage minimal jusqu'à {temp}.",
       "suggestionStartTooltip": "L'optimiseur recommande d'allumer le chauffage dès maintenant.",
       "suggestionStopTooltip": "L'Optimiseur recommande d'interrompre le chauffage.",
@@ -1897,6 +1967,7 @@
       "disconnected": "Déconnecté.",
       "feedinPriorityNextStart": "Les taux élevés d'injection commencent dans {duration}.",
       "feedinPriorityPausing": "Chargement solaire interrompu pour maximiser l'injection.",
+      "feedinPriorityReducing": "La charge a été réduite au minimum afin de maximiser l'injection d'électricité.",
       "finished": "Terminée.",
       "minCharge": "Charge minimale jusqu'à {soc}.",
       "optimizerControlledTooltip": "Pilotage automatique. L’optimiseur démarre et arrête la recharge.",
@@ -1944,7 +2015,8 @@
       "dismiss": "Ignorer",
       "legacyTariffs": "L’ancienne configuration tarifaire est utilisée.",
       "progress": "{done} sur {total} effectué",
-      "title": "Terminer votre configuration"
+      "suggestions": "1 suggestion | {count} suggestions",
+      "title": "Votre configuration"
     },
     "control": {
       "description": "Commencez par le premier. Vous pourrez en rajouter d’autres plus tard sur l’écran de configuration.",
@@ -2148,7 +2220,7 @@
       "show": "Afficher {title}"
     },
     "sponsorToken": {
-      "expires": "Votre jeton de parrain expire dans {inXDays}.",
+      "expires": "Votre jeton de sponsor expire dans {inXDays}.",
       "expiresUpdateUi": "{getNewToken} et mettez-le à jour ici.",
       "expiresUpdateYaml": "{getNewToken} et mettez-le à jour dans votre evcc.yaml.",
       "getNewToken": "Obtenez-en un nouveau",
@@ -2198,8 +2270,13 @@
     "activeHoursLabel": "Temps actif",
     "batteryDescription": "Décharge la batterie domestique vers le réseau tandis que le taux d'alimentation est élevé.",
     "description": "La charge est interrompue lorsque les prix sont élevés afin de donner la priorité à l'injection rentable dans le réseau.",
+    "descriptionAlwaysCharge": "La charge est réduite au minimum pendant les périodes de prix élevés afin de privilégier l'injection d'électricité rentable sur le réseau. La charge ne s'interrompt pas lorsque l'option « Charge permanente » est activée.",
+    "descriptionAlwaysChargeHeating": "Le chauffage est réduit au minimum en période de prix élevés afin de privilégier la réinjection d'électricité sur le réseau, une opération rentable. Le chauffage ne s'interrompt pas lorsque l'option « Chauffage permanent » est activée.",
+    "descriptionHeating": "Le chauffage est interrompu en période de prix élevés afin de privilégier la injection d'électricité rentable sur le réseau.",
+    "pausedHoursLabel": "En pause",
     "priceLabel": "Prix d'injection",
     "priceLimit": "Limite d'injection",
+    "reducedHoursLabel": "Réduit",
     "resetWarning": "Aucun tarif dynamique d'injection n'est configuré. Cependant, il y a toujours une limite de {limit}. Nettoyez votre configuration ?",
     "title": "Priorité à l'injection"
   },
