@@ -54,6 +54,27 @@ func TestMeterEnergyMeterTotalSpike(t *testing.T) {
 	assert.Equal(t, 502.0, me.Energy)
 }
 
+func TestMeterEnergyMeterTotalRatedPower(t *testing.T) {
+	clock := clock.NewMock()
+	me := NewAccumulator(WithClock(clock), WithMaxPower(6000))
+
+	read := func(v float64) {
+		clock.Add(30 * time.Second)
+		me.SetEnergyMeterTotal(v)
+	}
+
+	// 6 kW over 30s allows 0.05 kWh, plus the counter slack
+	read(100)
+	read(100.1)
+	assert.InDelta(t, 0.1, me.Energy, 1e-9)
+
+	// a jump a 10 MW bound would still accept is ignored
+	read(103)
+	assert.InDelta(t, 0.1, me.Energy, 1e-9)
+	read(100.2)
+	assert.InDelta(t, 0.2, me.Energy, 1e-9)
+}
+
 func TestMeterEnergyMeterTotalDropout(t *testing.T) {
 	clock := clock.NewMock()
 	me := &Accumulator{clock: clock}

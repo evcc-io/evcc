@@ -194,6 +194,9 @@ func activeMeters(refs []string) ([]config.Device[api.Meter], error) {
 	return res, nil
 }
 
+// maxPowerMargin allows a meter to exceed its rated AC power briefly
+const maxPowerMargin = 2
+
 // newMeterCollector creates a meter collector and reconciles the persisted meter
 // readings with the device's capabilities, so a device that lost its energy
 // registers falls back to power integration instead of freezing.
@@ -204,7 +207,14 @@ func newMeterCollector(group, ref, title string, meter api.Meter) (*metrics.Coll
 		energy, returnEnergy = returnEnergy, energy
 	}
 
-	c, err := metrics.NewCollector(group, ref, title)
+	var opts []func(*metrics.Accumulator)
+	if m, ok := api.Cap[api.MaxACPowerGetter](meter); ok {
+		if p := m.MaxACPower(); p > 0 {
+			opts = append(opts, metrics.WithMaxPower(maxPowerMargin*p))
+		}
+	}
+
+	c, err := metrics.NewCollector(group, ref, title, opts...)
 	if err != nil {
 		return nil, err
 	}

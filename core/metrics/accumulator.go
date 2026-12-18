@@ -11,6 +11,7 @@ import (
 type Accumulator struct {
 	clock             clock.Clock
 	updated           time.Time
+	maxPower          float64 // W, 0 uses the fallback
 	energyMeter       meterTotal
 	returnEnergyMeter meterTotal
 	Energy            float64  `json:"energy"`       // kWh
@@ -18,8 +19,20 @@ type Accumulator struct {
 	SocTemp           *float64 `json:"socTemp,omitempty"`
 }
 
-// maxPower bounds the plausible increase of a meter reading over time
-const maxPower = 10e6 // 10 MW
+const (
+	// maxPower bounds the plausible increase of a meter reading when the meter has no known rating
+	maxPower = 10e6 // 10 MW
+	// energySlack covers a coarse counter step on a short interval
+	energySlack = 0.2 // kWh
+)
+
+// powerLimit returns the power a meter reading may increase by
+func (m *Accumulator) powerLimit() float64 {
+	if m.maxPower > 0 {
+		return m.maxPower
+	}
+	return maxPower
+}
 
 // meterTotal tracks a cumulative meter reading in kWh. A lower or implausibly higher
 // reading is ignored as a glitch until a second, increasing reading confirms the new counter.
@@ -29,16 +42,16 @@ type meterTotal struct {
 }
 
 // plausible reports whether v can be reached from the last reading within the elapsed time
-func (t *meterTotal) plausible(v float64, now time.Time) bool {
-	return t.updated.IsZero() || v-*t.last <= maxPower/1e3*now.Sub(t.updated).Hours()
+func (t *meterTotal) plausible(v float64, now time.Time, maxPower float64) bool {
+	return t.updated.IsZero() || v-*t.last <= maxPower/1e3*now.Sub(t.updated).Hours()+energySlack
 }
 
 // add returns the increase over the last reading and advances it
-func (t *meterTotal) add(v float64, now time.Time) float64 {
+func (t *meterTotal) add(v float64, now time.Time, maxPower float64) float64 {
 	switch {
 	case t.last == nil:
 		t.last, t.updated = &v, now
-	case v >= *t.last && t.plausible(v, now):
+	case v >= *t.last && t.plausible(v, now, maxPower):
 		delta := v - *t.last
 		t.last, t.reset, t.updated = &v, nil, now
 		return delta
@@ -89,6 +102,13 @@ func WithClock(clock clock.Clock) func(*Accumulator) {
 	}
 }
 
+// WithMaxPower bounds plausible meter increases by the given power in W
+func WithMaxPower(power float64) func(*Accumulator) {
+	return func(m *Accumulator) {
+		m.maxPower = power
+	}
+}
+
 func NewAccumulator(opt ...func(*Accumulator)) *Accumulator {
 	m := &Accumulator{clock: clock.New()}
 	for _, o := range opt {
@@ -115,13 +135,13 @@ func (m *Accumulator) String() string {
 // SetEnergyMeterTotal adds the difference to the last total meter value in kWh
 func (m *Accumulator) SetEnergyMeterTotal(v float64) {
 	m.updated = m.clock.Now()
-	m.Energy += m.energyMeter.add(v, m.updated)
+	m.Energy += m.energyMeter.add(v, m.updated, m.powerLimit())
 }
 
 // SetReturnEnergyMeterTotal adds the difference to the last total meter value in kWh
 func (m *Accumulator) SetReturnEnergyMeterTotal(v float64) {
 	m.updated = m.clock.Now()
-	m.ReturnEnergy += m.returnEnergyMeter.add(v, m.updated)
+	m.ReturnEnergy += m.returnEnergyMeter.add(v, m.updated, m.powerLimit())
 }
 
 // AddEnergy adds the given energy in kWh to the energy total
