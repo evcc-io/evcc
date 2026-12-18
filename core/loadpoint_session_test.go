@@ -381,3 +381,41 @@ func TestFinalizeSessionEnergy(t *testing.T) {
 		assert.NotPanics(t, func() { lp.finalizeSessionEnergy() })
 	})
 }
+
+type fixedChargeDuration time.Duration
+
+func (d fixedChargeDuration) ChargeDuration() (time.Duration, error) {
+	return time.Duration(d), nil
+}
+
+func TestChargeOffsetsUntilTransactionStart(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	t.Run("charger resets at transaction start", func(t *testing.T) {
+		rater := api.NewMockChargeRater(ctrl)
+		lp := &Loadpoint{chargeRater: rater, chargeTimer: fixedChargeDuration(30 * time.Minute)}
+
+		// previous session values at connect
+		rater.EXPECT().ChargedEnergy().Return(8.0, nil)
+		lp.setChargeOffsets()
+
+		assert.Equal(t, 0.0, lp.sessionEnergy(8.0), "energy before transaction start")
+		assert.Equal(t, time.Duration(0), lp.sessionDuration(30*time.Minute), "duration before transaction start")
+
+		assert.Equal(t, 0.5, lp.sessionEnergy(0.5), "energy after reset")
+		assert.Equal(t, 5*time.Minute, lp.sessionDuration(5*time.Minute), "duration after reset")
+
+		assert.Equal(t, 9.0, lp.sessionEnergy(9.0), "energy beyond previous session")
+	})
+
+	t.Run("charger resets on connect", func(t *testing.T) {
+		rater := api.NewMockChargeRater(ctrl)
+		lp := &Loadpoint{chargeRater: rater, chargeTimer: fixedChargeDuration(0)}
+
+		rater.EXPECT().ChargedEnergy().Return(0.0, nil)
+		lp.setChargeOffsets()
+
+		assert.Equal(t, 1.5, lp.sessionEnergy(1.5))
+		assert.Equal(t, time.Minute, lp.sessionDuration(time.Minute))
+	})
+}

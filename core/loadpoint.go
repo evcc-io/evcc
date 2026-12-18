@@ -150,11 +150,12 @@ type Loadpoint struct {
 	vehicleDetectTicker *clock.Ticker
 	vehicleIdentifier   string
 
-	charger          api.Charger
-	dimApplied       dimState // last applied HEMS dim decision
-	chargeTimer      api.ChargeTimer
-	chargeRater      api.ChargeRater
-	chargedAtStartup float64 // session energy at startup
+	charger        api.Charger
+	dimApplied     dimState // last applied HEMS dim decision
+	chargeTimer    api.ChargeTimer
+	chargeRater    api.ChargeRater
+	chargedOffset  float64       // charger session energy at startup or connect, until the charger resets it
+	durationOffset time.Duration // charger charge duration at connect, until the charger resets it
 
 	circuit        api.Circuit        // Circuit
 	chargeMeter    *chargeMeter       // Charger usage meter
@@ -537,7 +538,7 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 
 		// when restarting in the middle of charging session, use this as negative offset
 		if f, err := rt.ChargedEnergy(); err == nil {
-			lp.chargedAtStartup = f
+			lp.chargedOffset = f
 		}
 	} else {
 		rt := wrapper.NewChargeRater(lp.log, lp.chargeMeter)
@@ -667,6 +668,9 @@ func (lp *Loadpoint) evVehicleConnectHandler() {
 	// immediately allow pv mode activity
 	lp.elapsePVTimer()
 
+	// chargers resetting at transaction start still report the previous session until then
+	lp.setChargeOffsets()
+
 	// create charging session
 	lp.createSession()
 
@@ -704,8 +708,8 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	// charge status
 	lp.publish(keys.ChargerStatusReason, api.ReasonUnknown)
 
-	// forget startup energy offset
-	lp.chargedAtStartup = 0
+	// forget charger offsets
+	lp.chargedOffset, lp.durationOffset = 0, 0
 
 	// the previous session's SoC must not satisfy limits on the next connection
 	// skip for integrated devices: their SoC comes from the charger and the "disconnect" is the socket switching off
@@ -2354,12 +2358,43 @@ func (lp *Loadpoint) updateChargeVoltages() {
 	}
 }
 
+// setChargeOffsets takes the charger's current session values as offset until the charger resets them
+func (lp *Loadpoint) setChargeOffsets() {
+	if lp.chargeRater != nil {
+		if f, err := lp.chargeRater.ChargedEnergy(); err == nil {
+			lp.chargedOffset = f
+		}
+	}
+
+	if lp.chargeTimer != nil {
+		if d, err := lp.chargeTimer.ChargeDuration(); err == nil {
+			lp.durationOffset = d
+		}
+	}
+}
+
+// sessionEnergy returns the session energy from the charger's value, dropping the offset once the charger resets
+func (lp *Loadpoint) sessionEnergy(f float64) float64 {
+	if f < lp.chargedOffset {
+		lp.chargedOffset = 0
+	}
+	return f - lp.chargedOffset
+}
+
+// sessionDuration returns the charge duration from the charger's value, dropping the offset once the charger resets
+func (lp *Loadpoint) sessionDuration(d time.Duration) time.Duration {
+	if d < lp.durationOffset {
+		lp.durationOffset = 0
+	}
+	return d - lp.durationOffset
+}
+
 // publish charged energy and duration
 func (lp *Loadpoint) publishChargeProgress() {
 	if f, err := lp.chargeRater.ChargedEnergy(); err == nil {
 		// workaround for Go-E resetting during disconnect, see
 		// https://github.com/evcc-io/evcc/issues/5092
-		switch session := f - lp.chargedAtStartup; {
+		switch session := lp.sessionEnergy(f); {
 		case !lp.connected():
 			// chargers like go-e keep the last session's energy while disconnected
 
@@ -2383,7 +2418,7 @@ func (lp *Loadpoint) publishChargeProgress() {
 	}
 
 	if d, err := lp.chargeTimer.ChargeDuration(); err == nil {
-		lp.chargeDuration = d.Round(time.Second)
+		lp.chargeDuration = lp.sessionDuration(d).Round(time.Second)
 	} else if !errors.Is(err, api.ErrNotAvailable) {
 		lp.log.ERROR.Printf("charge timer: %v", err)
 	}

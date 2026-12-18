@@ -155,7 +155,7 @@ func (lp *Loadpoint) finalizeSessionEnergy() {
 		return
 	}
 
-	chargedKWh := f - lp.chargedAtStartup
+	chargedKWh := lp.sessionEnergy(f)
 	if chargedKWh <= s.ChargedEnergy {
 		return
 	}
@@ -185,6 +185,9 @@ func (lp *Loadpoint) resetHeatingSession() {
 	if ct, ok := lp.chargeTimer.(wrapper.ChargeResetter); ok {
 		ct.ResetCharge()
 	}
+
+	// a charger keeps counting its own values across the daily session change
+	lp.setChargeOffsets()
 
 	lp.createSession()
 }
