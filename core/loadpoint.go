@@ -2358,9 +2358,8 @@ func (lp *Loadpoint) updateChargeVoltages() {
 	}
 }
 
-// plausibleSessionEnergy reports whether the session energy can have been drawn at the
-// loadpoint's max power during the charge duration, including the tail after a stop.
-// This rejects meter register garbage and switches between absolute and session-relative registers.
+// plausibleSessionEnergy reports whether the session energy fits the loadpoint's max power over its charge duration
+// plus tail, rejecting register garbage and switches between absolute and session-relative registers.
 func (lp *Loadpoint) plausibleSessionEnergy(kWh float64) bool {
 	if lp.activeTimer == nil {
 		return true

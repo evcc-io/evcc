@@ -190,6 +190,9 @@ func (lp *Loadpoint) resetHeatingSession() {
 	if ct, ok := lp.chargeTimer.(wrapper.ChargeResetter); ok {
 		ct.ResetCharge()
 	}
+	if at, ok := lp.activeTimer.(wrapper.ChargeResetter); ok {
+		at.ResetCharge()
+	}
 
 	lp.createSession()
 }
