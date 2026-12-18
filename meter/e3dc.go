@@ -24,8 +24,6 @@ type E3dc struct {
 	mu             sync.Mutex
 	control        *batteryControl
 	dischargeLimit uint32
-	maxCharge      uint32          // device max battery charge power from sys specs
-	maxDischarge   uint32          // device max battery discharge power from sys specs
 	externalPower  bool            // whether to include power of external sources
 	usage          templates.Usage // TODO check if we really want to depend on templates
 	conn           *rscp.Client
@@ -272,19 +270,38 @@ func (m *E3dc) Close() error {
 	return m.closeErr
 }
 
-func (m *E3dc) controlSettings() (float64, error) {
+func (m *E3dc) controlSettings() (float64, uint32, uint32, error) {
 	readings, err := m.retryMessages([]rscp.Message{
-		*rscp.NewMessage(rscp.EMS_REQ_GET_SYS_SPECS, nil),
 		*rscp.NewMessage(rscp.SE_REQ_EP_RESERVE, nil),
+		*rscp.NewMessage(rscp.EMS_REQ_GET_POWER_SETTINGS, nil),
 	})
 	if err != nil {
-		return 0, err
+		return 0, 0, 0, err
 	}
 	if len(readings) != 2 {
-		return 0, fmt.Errorf("invalid e3dc control setting count: %d", len(readings))
+		return 0, 0, 0, fmt.Errorf("invalid e3dc control setting count: %d", len(readings))
 	}
 
-	specs, err := rscpValue(readings[0], func(v any) ([]rscp.Message, error) {
+	reserveSoc, err := parseEmergencyPowerReserveSoc(readings[0])
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	powerSettings, err := parseE3dcPowerSettings(readings[1])
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	if powerSettings.powerLimitsUsed {
+		m.log.TRACE.Printf("e3dc control power limits source=manual settings charge=%dW discharge=%dW",
+			powerSettings.maxCharge, powerSettings.maxDischarge)
+		return reserveSoc, powerSettings.maxCharge, powerSettings.maxDischarge, nil
+	}
+
+	specsResponse, err := m.retryMessage(*rscp.NewMessage(rscp.EMS_REQ_GET_SYS_SPECS, nil))
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	specs, err := rscpValue(*specsResponse, func(v any) ([]rscp.Message, error) {
 		specs, ok := v.([]rscp.Message)
 		if !ok {
 			return nil, fmt.Errorf("invalid sys specs: %T", v)
@@ -292,9 +309,10 @@ func (m *E3dc) controlSettings() (float64, error) {
 		return specs, nil
 	})
 	if err != nil {
-		return 0, err
+		return 0, 0, 0, err
 	}
 
+	var maxCharge, maxDischarge uint32
 	for _, spec := range specs {
 		var name string
 		var value uint32
@@ -310,31 +328,93 @@ func (m *E3dc) controlSettings() (float64, error) {
 
 		switch name {
 		case "maxBatChargePower":
-			m.maxCharge = value
+			maxCharge = value
 		case "maxBatDischargPower": // sic
-			m.maxDischarge = value
+			maxDischarge = value
 		}
 	}
 
-	if m.maxCharge == 0 || m.maxDischarge == 0 {
-		return 0, errors.New("missing battery power limits in sys specs")
+	if maxCharge == 0 || maxDischarge == 0 {
+		return 0, 0, 0, errors.New("missing battery power limits in sys specs")
 	}
 
-	return parseEmergencyPowerReserveSoc(readings[1])
+	m.log.TRACE.Printf("e3dc control power limits source=system specs charge=%dW discharge=%dW",
+		maxCharge, maxDischarge)
+	return reserveSoc, maxCharge, maxDischarge, nil
 }
 
-func (m *E3dc) setPowerLimitsUsed(used bool) error {
-	request := *rscp.NewMessage(rscp.EMS_REQ_SET_POWER_SETTINGS, []rscp.Message{
-		*rscp.NewMessage(rscp.EMS_POWER_LIMITS_USED, used),
-	})
+type e3dcPowerSettings struct {
+	powerLimitsUsed bool
+	maxCharge       uint32
+	maxDischarge    uint32
+}
 
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	response, err := m.retryMessage(request)
-	if err != nil {
-		return err
+func parseE3dcPowerSettings(message rscp.Message) (e3dcPowerSettings, error) {
+	if message.Tag != rscp.EMS_GET_POWER_SETTINGS {
+		return e3dcPowerSettings{}, fmt.Errorf("invalid e3dc power settings response tag: %s", message.Tag)
 	}
-	return rscpError(*response)
+
+	settings, err := rscpValue(message, func(v any) ([]rscp.Message, error) {
+		settings, ok := v.([]rscp.Message)
+		if !ok {
+			return nil, fmt.Errorf("invalid e3dc power settings: %T", v)
+		}
+		return settings, nil
+	})
+	if err != nil {
+		return e3dcPowerSettings{}, err
+	}
+
+	var result e3dcPowerSettings
+	var hasPowerLimitsUsed bool
+	var maxChargeSetting, maxDischargeSetting rscp.Message
+	var hasMaxCharge, hasMaxDischarge bool
+	for _, setting := range settings {
+		switch setting.Tag {
+		case rscp.EMS_POWER_LIMITS_USED:
+			result.powerLimitsUsed, err = rscpValue(setting, cast.ToBoolE)
+			if err != nil {
+				return e3dcPowerSettings{}, fmt.Errorf("parse e3dc power limits used: %w", err)
+			}
+			hasPowerLimitsUsed = true
+		case rscp.EMS_MAX_CHARGE_POWER:
+			maxChargeSetting = setting
+			hasMaxCharge = true
+		case rscp.EMS_MAX_DISCHARGE_POWER:
+			maxDischargeSetting = setting
+			hasMaxDischarge = true
+		}
+	}
+	if !hasPowerLimitsUsed {
+		return e3dcPowerSettings{}, errors.New("missing EMS_POWER_LIMITS_USED in e3dc power settings")
+	}
+	if !result.powerLimitsUsed {
+		return result, nil
+	}
+	if !hasMaxCharge || !hasMaxDischarge {
+		return e3dcPowerSettings{}, errors.New("missing manual battery power limits in e3dc power settings")
+	}
+
+	result.maxCharge, err = parseE3dcPowerLimit(maxChargeSetting)
+	if err != nil {
+		return e3dcPowerSettings{}, fmt.Errorf("parse manual maximum charge power: %w", err)
+	}
+	result.maxDischarge, err = parseE3dcPowerLimit(maxDischargeSetting)
+	if err != nil {
+		return e3dcPowerSettings{}, fmt.Errorf("parse manual maximum discharge power: %w", err)
+	}
+	return result, nil
+}
+
+func parseE3dcPowerLimit(message rscp.Message) (uint32, error) {
+	value, err := rscpValue(message, cast.ToInt64E)
+	if err != nil {
+		return 0, err
+	}
+	if value < 0 || value > int64(^uint32(0)) {
+		return 0, fmt.Errorf("must be between 0 and %d, got %d", ^uint32(0), value)
+	}
+	return uint32(value), nil
 }
 
 func rscpError(msg ...rscp.Message) error {
