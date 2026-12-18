@@ -388,66 +388,6 @@ func (d fixedChargeDuration) ChargeDuration() (time.Duration, error) {
 	return time.Duration(d), nil
 }
 
-func TestChargeOffsetsUntilTransactionStart(t *testing.T) {
-	type reading struct {
-		energy, want float64
-		chargeStart  bool
-	}
-
-	for _, tc := range []struct {
-		name     string
-		connect  float64
-		err      error
-		readings []reading
-	}{
-		{"reset at transaction start", 8, nil, []reading{
-			{energy: 8.2, want: 0},
-			{energy: 0.5, want: 0.5},
-			{energy: 9, want: 9},
-		}},
-		{"reset on connect", 0, nil, []reading{
-			{energy: 0, want: 0},
-			{energy: 1.5, want: 1.5, chargeStart: true},
-		}},
-		{"no reset", 8, nil, []reading{
-			{energy: 8, want: 0},
-			{energy: 9, want: 1, chargeStart: true},
-		}},
-		{"unreadable at connect", 0, api.ErrTimeout, []reading{
-			{energy: 8, want: 0},
-			{energy: 0.3, want: 0.3},
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			rater := api.NewMockChargeRater(gomock.NewController(t))
-			lp := &Loadpoint{chargeRater: rater}
-
-			rater.EXPECT().ChargedEnergy().Return(tc.connect, tc.err)
-			lp.setChargeOffsets()
-			lp.energyBeforeTxn, lp.durationBeforeTxn = true, true
-
-			for i, r := range tc.readings {
-				if r.chargeStart {
-					lp.energyBeforeTxn = false
-				}
-				assert.Equal(t, r.want, lp.sessionEnergy(r.energy), "reading %d", i)
-			}
-
-			assert.False(t, lp.energyBeforeTxn, "transaction started")
-		})
-	}
-}
-
-func TestChargeDurationUntilTransactionStart(t *testing.T) {
-	lp := &Loadpoint{chargeTimer: fixedChargeDuration(30 * time.Minute)}
-	lp.setChargeOffsets()
-	lp.energyBeforeTxn, lp.durationBeforeTxn = true, true
-
-	assert.Equal(t, time.Duration(0), lp.sessionDuration(30*time.Minute), "previous session")
-	assert.Equal(t, 5*time.Minute, lp.sessionDuration(5*time.Minute), "after reset")
-	assert.False(t, lp.durationBeforeTxn, "reset starts the transaction")
-}
-
 func TestFinalizeSessionEnergyBeforeTransaction(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	rater := api.NewMockChargeRater(ctrl)
@@ -459,12 +399,12 @@ func TestFinalizeSessionEnergyBeforeTransaction(t *testing.T) {
 	require.NoError(t, err)
 
 	lp := &Loadpoint{
-		log:             util.NewLogger("foo"),
-		clock:           clock.NewMock(),
-		db:              db,
-		chargeRater:     rater,
-		session:         &session.Session{Created: time.Now(), ChargedEnergy: 0},
-		energyBeforeTxn: true,
+		log:           util.NewLogger("foo"),
+		clock:         clock.NewMock(),
+		db:            db,
+		chargeRater:   rater,
+		session:       &session.Session{Created: time.Now(), ChargedEnergy: 0},
+		energyCounter: sessionCounter[float64]{native: true, known: true, beforeTxn: true},
 	}
 
 	// the charger value is not read before the transaction starts
