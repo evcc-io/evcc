@@ -128,7 +128,7 @@ func TestApproveDeviceConfigurations(t *testing.T) {
 				c.updateHeartbeat()
 			}
 			if tc.limit {
-				c.limitWritten()
+				c.limitWritten(&c.lpc)
 			}
 
 			approve(t, c, tc.expected)

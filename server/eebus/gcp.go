@@ -185,8 +185,9 @@ func (g *GridConnectionPoint) publish(m, last types.Measurement, stale bool) {
 	if v, missing := pick(m.Energy, last.Energy); v != nil {
 		data = append(data, g.uc.UpdateDataEnergyConsumed(*v*1e3, &now, state(missing), nil, nil))
 	}
+	// feed-in energy is negative in load convention ([MGCP-001], [MGCP-031])
 	if v, missing := pick(m.ReturnEnergy, last.ReturnEnergy); v != nil {
-		data = append(data, g.uc.UpdateDataEnergyFeedIn(*v*1e3, &now, state(missing), nil, nil))
+		data = append(data, g.uc.UpdateDataEnergyFeedIn(-*v*1e3, &now, state(missing), nil, nil))
 	}
 
 	if v, missing := pickPhases(m.Currents, last.Currents); g.currents && v != nil {

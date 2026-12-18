@@ -127,10 +127,10 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 // Caller holds the mutex.
 func (c *EEBus) setConsumptionLimitData(limit ucapi.LoadLimit) {
 	c.consumptionLimit = limit
-	c.limitWritten()
+	c.limitWritten(&c.lpc)
 
 	if limitActive(c.consumptionLimitActivated) {
-		*c.consumptionLimitActivated = c.limitReceived
+		*c.consumptionLimitActivated = c.lpc.limitReceived
 	}
 }
 
@@ -138,10 +138,10 @@ func (c *EEBus) setConsumptionLimitData(limit ucapi.LoadLimit) {
 // Caller holds the mutex.
 func (c *EEBus) setProductionLimitData(limit ucapi.LoadLimit) {
 	c.productionLimit = limit
-	c.limitWritten()
+	c.limitWritten(&c.lpp)
 
 	if limitActive(c.productionLimitActivated) {
-		*c.productionLimitActivated = c.limitReceived
+		*c.productionLimitActivated = c.lpp.limitReceived
 	}
 }
 
@@ -160,6 +160,7 @@ func (c *EEBus) updateConsumptionLimit() {
 	c.mux.Lock()
 	defer c.mux.Unlock()
 
+	// stored as sent, also above the nominal max ([LPC-TS-035/4])
 	c.setConsumptionLimitData(limit)
 }
 
@@ -182,22 +183,25 @@ func (c *EEBus) updateProductionLimit() {
 	c.setProductionLimitData(limit)
 }
 
+// consumptionWriteApprovalRequired only approves or denies: pending partial writes have missing fields
+// defaulted, the following DataUpdateLimit stores the merged limit.
 func (c *EEBus) consumptionWriteApprovalRequired() {
 	for msg, limit := range c.cs.CsLPCInterface.PendingConsumptionLimits() {
 		c.log.DEBUG.Println("CS LPC PendingConsumptionLimit:", msg, limit)
 		// NACK a negative APCL, state is kept ([LPC-TS-001] [LPC-TS-004] [LPC-TS-035/1] [LPC-907/1] [LPC-907/2])
 		if invalidLimit(limit.Value) {
+			c.mux.Lock()
+			c.limitRejected(&c.lpc)
+			c.mux.Unlock()
 			c.cs.CsLPCInterface.ApproveOrDenyConsumptionLimit(msg, false, "invalid limit")
 			continue
 		}
 
 		c.publishMu.Lock()
 		c.mux.Lock()
-		accept := c.acceptsLimitWrite()
+		accept := c.acceptsLimitWrite(&c.lpc)
 		if accept {
 			c.unpublished.consumption = false // superseded by this limit
-			// stored as sent, also above the nominal max ([LPC-TS-035/4])
-			c.setConsumptionLimitData(limit)
 		}
 		c.mux.Unlock()
 
@@ -214,20 +218,32 @@ func (c *EEBus) consumptionWriteApprovalRequired() {
 	}
 }
 
+// productionWriteApprovalRequired only approves or denies pending writes, see consumptionWriteApprovalRequired.
 func (c *EEBus) productionWriteApprovalRequired() {
 	for msg, limit := range c.cs.CsLPPInterface.PendingProductionLimits() {
 		c.log.DEBUG.Println("CS LPP PendingProductionLimit:", msg, limit)
-		if invalidLimit(-limit.Value) { // [LPP-TS-001], [LPP-TS-035/1]: positive APPL NACKed, state kept
-			c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, false, "invalid limit")
+		var reason string
+		switch {
+		case invalidLimit(-limit.Value): // [LPP-TS-001], [LPP-TS-035/1]: positive APPL NACKed, state kept
+			reason = "invalid limit"
+		// [LPP-TS-035/2]: without nominal max production cannot be curtailed, deactivating stays possible ([LPP-TS-021])
+		case limit.IsActive && c.productionNominalMax <= 0:
+			reason = "production nominal max not configured"
+		}
+
+		if reason != "" {
+			c.mux.Lock()
+			c.limitRejected(&c.lpp)
+			c.mux.Unlock()
+			c.cs.CsLPPInterface.ApproveOrDenyProductionLimit(msg, false, reason)
 			continue
 		}
 
 		c.publishMu.Lock()
 		c.mux.Lock()
-		accept := c.acceptsLimitWrite()
+		accept := c.acceptsLimitWrite(&c.lpp)
 		if accept {
 			c.unpublished.production = false // superseded by this limit
-			c.setProductionLimitData(limit)
 		}
 		c.mux.Unlock()
 
@@ -250,8 +266,8 @@ const (
 	failsafeDurationMax = 24 * time.Hour
 )
 
-// approveDeviceConfigurations approves pending device configuration writes, denying all while the
-// Energy Guard does not control the CS and those stating an invalid failsafe limit or duration
+// approveDeviceConfigurations approves pending device configuration writes, denying those for a use case
+// the Energy Guard does not control and those stating an invalid failsafe limit or duration
 func (c *EEBus) approveDeviceConfigurations(
 	pending map[model.MsgCounterType][]ucapi.PendingDeviceConfiguration,
 	approve func(msgCounter model.MsgCounterType, approve bool, reason string),
@@ -261,14 +277,15 @@ func (c *EEBus) approveDeviceConfigurations(
 	// and a following limit write are evaluated, other writes are declined ([LPC-TS-037] [LPP-TS-037])
 	c.mux.Lock()
 	_, heartbeatErr := c.heartbeat.Get()
-	controlled := heartbeatErr == nil && c.controlled()
+	lpcControlled := heartbeatErr == nil && c.controlled(&c.lpc)
+	lppControlled := heartbeatErr == nil && c.controlled(&c.lpp)
 	c.mux.Unlock()
 
 	// oldest first, so a newer duration is not overwritten by the maximum of an older write
 	for _, msg := range slices.Sorted(maps.Keys(pending)) {
 		configs := pending[msg]
 
-		if !controlled {
+		if !configsControlled(configs, lpcControlled, lppControlled) {
 			c.log.DEBUG.Println("denying device configuration write without energy guard control:", msg, formatConfigs(configs))
 			approve(msg, false, "no heartbeat and limit received")
 			continue
@@ -301,6 +318,21 @@ func (c *EEBus) approveDeviceConfigurations(
 		c.log.DEBUG.Println("approving device configuration write:", msg, formatConfigs(configs))
 		approve(msg, true, "")
 	}
+}
+
+// configsControlled reports whether the Energy Guard controls the use case of every key written: the failsafe
+// limits belong to LPC or LPP, the shared failsafe duration minimum to either ([LPC-TS-041] [LPP-TS-041]).
+// LPC and LPP are handed the same keys, so both reach the same decision.
+func configsControlled(configs []ucapi.PendingDeviceConfiguration, lpc, lpp bool) bool {
+	return (lpc || lpp) && !slices.ContainsFunc(configs, func(config ucapi.PendingDeviceConfiguration) bool {
+		switch config.KeyName {
+		case model.DeviceConfigurationKeyNameTypeFailsafeConsumptionActivePowerLimit:
+			return !lpc
+		case model.DeviceConfigurationKeyNameTypeFailsafeProductionActivePowerLimit:
+			return !lpp
+		}
+		return false
+	})
 }
 
 // failsafeDuration returns the failsafe duration minimum a configuration write states, zero if unreadable

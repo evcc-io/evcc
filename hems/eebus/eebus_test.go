@@ -7,6 +7,7 @@ import (
 
 	ucapi "github.com/enbility/eebus-go/usecases/api"
 	"github.com/enbility/eebus-go/usecases/cs/lpc"
+	"github.com/enbility/eebus-go/usecases/cs/lpp"
 	"github.com/enbility/eebus-go/usecases/mocks"
 	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/core/site"
@@ -59,6 +60,8 @@ func newTestEEBus(t *testing.T) *EEBus {
 		Connector:                eebus.NewConnector(),
 		heartbeat:                util.NewValue[struct{}](time.Hour),
 		started:                  true, // operating, the init tests reset it
+		lpc:                      useCase{name: "LPC"},
+		lpp:                      useCase{name: "LPP"},
 		failsafeConsumptionLimit: testFailsafeConsumption,
 		failsafeProductionLimit:  &failsafeProduction,
 		failsafeDuration:         testFailsafeDuration,
@@ -106,7 +109,7 @@ func TestRun_HeartbeatLost_EntersFailsafe(t *testing.T) {
 	// heartbeat never Set -> Get() returns ErrTimeout
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusFailsafe, c.status)
+	assert.Equal(t, StatusFailsafe, c.status())
 	assertConsumptionLimit(t, c, testFailsafeConsumption)
 	assertProductionLimit(t, c, true)
 }
@@ -122,11 +125,11 @@ func TestRun_FailsafeStaysOnMissingHeartbeat(t *testing.T) {
 	c.setStatus(StatusFailsafe)
 	// statusUpdated set in the past beyond failsafeDuration to verify we do not
 	// exit failsafe based on the duration alone.
-	c.statusUpdated = time.Now().Add(-2 * testFailsafeDuration)
+	c.setStatusUpdated(time.Now().Add(-2 * testFailsafeDuration))
 	// heartbeat missing.
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusFailsafe, c.status, "must stay in failsafe when heartbeat is still missing")
+	assert.Equal(t, StatusFailsafe, c.status(), "must stay in failsafe when heartbeat is still missing")
 }
 
 // TestRun_HeartbeatReturned_AppliesFreshLimit covers LPC-918/919/920: when
@@ -141,10 +144,10 @@ func TestRun_HeartbeatReturned_AppliesFreshLimit(t *testing.T) {
 	c.setStatus(StatusFailsafe)
 	c.updateHeartbeat()
 	c.consumptionLimit = ucapi.LoadLimit{Value: freshLimit, IsActive: true}
-	c.limitReceived = time.Now()
+	c.setLimitReceived(time.Now())
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusNormal, c.status)
+	assert.Equal(t, StatusNormal, c.status())
 	// Final state is the fresh limit (the LPC-914/1 block re-applies after the release).
 	assertConsumptionLimit(t, c, freshLimit)
 	assertProductionLimit(t, c, false)
@@ -157,20 +160,20 @@ func TestRun_HeartbeatReturned_NoLimitWrite(t *testing.T) {
 
 	// heartbeat missing -> failsafe
 	require.NoError(t, c.run())
-	require.Equal(t, StatusFailsafe, c.status)
+	require.Equal(t, StatusFailsafe, c.status())
 
 	// heartbeat back, but the EG has not stated a limit
 	c.heartbeat.Set(struct{}{})
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusFailsafe, c.status, "heartbeat without a following limit must not end failsafe")
+	assert.Equal(t, StatusFailsafe, c.status(), "heartbeat without a following limit must not end failsafe")
 	assertConsumptionLimit(t, c, testFailsafeConsumption)
 
 	// LPC-921: no limit write within 120s -> unlimited/autonomous
 	c.heartbeatReturned = time.Now().Add(-2 * failsafeReleaseTimeout)
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusAutonomous, c.status)
+	assert.Equal(t, StatusAutonomous, c.status())
 	assertConsumptionLimit(t, c, 0)
 	assertProductionLimit(t, c, false)
 
@@ -178,7 +181,7 @@ func TestRun_HeartbeatReturned_NoLimitWrite(t *testing.T) {
 	c.heartbeat = util.NewValue[struct{}](time.Hour)
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusAutonomous, c.status)
+	assert.Equal(t, StatusAutonomous, c.status())
 	assertConsumptionLimit(t, c, 0)
 }
 
@@ -196,18 +199,61 @@ func TestRun_StartsInInit(t *testing.T) {
 	c := newStartingEEBus(t)
 
 	require.NoError(t, c.run())
-	require.Equal(t, StatusInit, c.status)
+	require.Equal(t, StatusInit, c.status())
 	assertConsumptionLimit(t, c, testFailsafeConsumption)
 	assertProductionLimit(t, c, true)
 
 	// the EG shows up and states a limit
 	c.updateHeartbeat()
 	c.consumptionLimit = ucapi.LoadLimit{Value: 3000, IsActive: true}
-	c.limitReceived = time.Now()
+	c.setLimitReceived(time.Now())
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusNormal, c.status)
+	assert.Equal(t, StatusNormal, c.status())
 	assertConsumptionLimit(t, c, 3000)
+}
+
+// TestRun_UseCasesLeaveInitSeparately covers [LPC-919/920] [LPP-919/920]: an LPC write following
+// the heartbeat releases LPC only, LPP keeps its failsafe limit until its own write.
+func TestRun_UseCasesLeaveInitSeparately(t *testing.T) {
+	c := newStartingEEBus(t)
+	require.NoError(t, c.run())
+
+	c.updateHeartbeat()
+	c.setConsumptionLimitData(ucapi.LoadLimit{Value: 3000, IsActive: true})
+
+	require.NoError(t, c.run())
+	assert.Equal(t, StatusNormal, c.lpc.status)
+	assert.Equal(t, StatusInit, c.lpp.status)
+	assertConsumptionLimit(t, c, 3000)
+	assert.Equal(t, testFailsafeProduction, *c.MaxProductionPower())
+
+	// the shared FSDM is approved by both use cases ([LPC-TS-041] [LPP-TS-041]), FPAPL is declined
+	// while LPP is not controlled ([LPP-TS-037]); spine-go executes a write only if both approve
+	pending := pendingConfigs{
+		1: failsafeDurationWrite(3 * time.Hour),
+		2: {{
+			KeyName: model.DeviceConfigurationKeyNameTypeFailsafeProductionActivePowerLimit,
+			Value:   &model.DeviceConfigurationKeyValueValueType{ScaledNumber: model.NewScaledNumberType(1000)},
+		}},
+	}
+	lpcMock := c.cs.CsLPCInterface.(*mocks.CsLPCInterface)
+	lpcMock.EXPECT().PendingDeviceConfigurations().Return(pending).Once()
+	lpcMock.EXPECT().ApproveOrDenyDeviceConfiguration(model.MsgCounterType(1), true, "").Once()
+	lpcMock.EXPECT().ApproveOrDenyDeviceConfiguration(model.MsgCounterType(2), false, mock.Anything).Once()
+	c.UseCaseEvent(nil, nil, lpc.ConfigurationWriteApprovalRequired)
+
+	lppMock := c.cs.CsLPPInterface.(*mocks.CsLPPInterface)
+	lppMock.EXPECT().PendingDeviceConfigurations().Return(pending).Once()
+	lppMock.EXPECT().ApproveOrDenyDeviceConfiguration(model.MsgCounterType(1), true, "").Once()
+	lppMock.EXPECT().ApproveOrDenyDeviceConfiguration(model.MsgCounterType(2), false, mock.Anything).Once()
+	c.UseCaseEvent(nil, nil, lpp.ConfigurationWriteApprovalRequired)
+
+	c.setProductionLimitData(ucapi.LoadLimit{Value: -2000, IsActive: true})
+
+	require.NoError(t, c.run())
+	assert.Equal(t, StatusNormal, c.lpp.status)
+	assert.Equal(t, 2000.0, *c.MaxProductionPower())
 }
 
 // TestRun_InitWithEarlyHeartbeat covers LPC-901/1 and LPC-902: a heartbeat before the
@@ -217,16 +263,16 @@ func TestRun_InitWithEarlyHeartbeat(t *testing.T) {
 	c.updateHeartbeat()
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusInit, c.status)
+	assert.Equal(t, StatusInit, c.status())
 	assertConsumptionLimit(t, c, testFailsafeConsumption)
 
 	c = newStartingEEBus(t)
 	c.updateHeartbeat()
 	c.consumptionLimit = ucapi.LoadLimit{Value: 3000, IsActive: true}
-	c.limitReceived = time.Now()
+	c.setLimitReceived(time.Now())
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusNormal, c.status)
+	assert.Equal(t, StatusNormal, c.status())
 	assertConsumptionLimit(t, c, 3000)
 }
 
@@ -239,11 +285,11 @@ func TestRun_LimitBeforeHeartbeat(t *testing.T) {
 		c.setStatus(status)
 
 		c.consumptionLimit = ucapi.LoadLimit{Value: 3000, IsActive: true}
-		c.limitReceived = time.Now()
+		c.setLimitReceived(time.Now())
 		c.updateHeartbeat()
 
 		require.NoError(t, c.run())
-		assert.Equal(t, status, c.status)
+		assert.Equal(t, status, c.status())
 	}
 }
 
@@ -253,20 +299,20 @@ func TestRun_InitWithoutEnergyGuard(t *testing.T) {
 	c := newStartingEEBus(t)
 
 	require.NoError(t, c.run())
-	require.Equal(t, StatusInit, c.status)
+	require.Equal(t, StatusInit, c.status())
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusInit, c.status, "init is kept for 120s")
+	assert.Equal(t, StatusInit, c.status(), "init is kept for 120s")
 
-	c.statusUpdated = time.Now().Add(-failsafeReleaseTimeout)
+	c.setStatusUpdated(time.Now().Add(-failsafeReleaseTimeout))
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusAutonomous, c.status)
+	assert.Equal(t, StatusAutonomous, c.status())
 	assertConsumptionLimit(t, c, 0)
 	assertProductionLimit(t, c, false)
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusAutonomous, c.status, "a missing heartbeat must not enter failsafe")
+	assert.Equal(t, StatusAutonomous, c.status(), "a missing heartbeat must not enter failsafe")
 	assertConsumptionLimit(t, c, 0)
 
 	// a heartbeat alone does not end the autonomous state
@@ -274,13 +320,13 @@ func TestRun_InitWithoutEnergyGuard(t *testing.T) {
 	c.consumptionLimit = ucapi.LoadLimit{Value: 3000, IsActive: true}
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusAutonomous, c.status)
+	assert.Equal(t, StatusAutonomous, c.status())
 	assertConsumptionLimit(t, c, 0)
 
-	c.limitReceived = time.Now()
+	c.setLimitReceived(time.Now())
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusNormal, c.status)
+	assert.Equal(t, StatusNormal, c.status())
 	assertConsumptionLimit(t, c, 3000)
 }
 
@@ -290,13 +336,13 @@ func TestRun_InitWithoutLimitWrite(t *testing.T) {
 	c := newStartingEEBus(t)
 
 	require.NoError(t, c.run())
-	require.Equal(t, StatusInit, c.status)
+	require.Equal(t, StatusInit, c.status())
 
-	c.statusUpdated = time.Now().Add(-failsafeReleaseTimeout)
+	c.setStatusUpdated(time.Now().Add(-failsafeReleaseTimeout))
 	c.updateHeartbeat()
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusAutonomous, c.status)
+	assert.Equal(t, StatusAutonomous, c.status())
 	assertConsumptionLimit(t, c, 0)
 	assertProductionLimit(t, c, false)
 }
@@ -312,11 +358,12 @@ func TestRun_LimitWriteTriggersRun(t *testing.T) {
 		1: {Value: 3000, IsActive: true},
 	})
 	cs.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), true, "").Once()
+	cs.EXPECT().ConsumptionLimit().Return(ucapi.LoadLimit{Value: 3000, IsActive: true}, nil).Once()
 
 	status := func() status {
 		c.mux.RLock()
 		defer c.mux.RUnlock()
-		return c.status
+		return c.lpc.status
 	}
 
 	go c.Run()
@@ -325,9 +372,14 @@ func TestRun_LimitWriteTriggersRun(t *testing.T) {
 
 	c.updateHeartbeat()
 	c.UseCaseEvent(nil, nil, lpc.LimitWriteApprovalRequired)
+	c.UseCaseEvent(nil, nil, lpc.DataUpdateLimit)
 
 	require.Eventually(t, func() bool { return status() == StatusNormal }, time.Second, time.Millisecond)
 	assertConsumptionLimit(t, c, 3000)
+
+	c.mux.RLock()
+	defer c.mux.RUnlock()
+	assert.Equal(t, StatusInit, c.lpp.status, "an LPC write must not release LPP")
 }
 
 // TestRun_FailsafeReentry covers LPC-921 on a second failsafe cycle: a heartbeat
@@ -338,13 +390,13 @@ func TestRun_FailsafeReentry(t *testing.T) {
 
 	// heartbeat missing -> failsafe
 	require.NoError(t, c.run())
-	require.Equal(t, StatusFailsafe, c.status)
+	require.Equal(t, StatusFailsafe, c.status())
 
 	// heartbeat back without a limit write -> the 120s window restarts
 	c.heartbeat.Set(struct{}{})
 
 	require.NoError(t, c.run())
-	assert.Equal(t, StatusFailsafe, c.status, "stale heartbeat return must not end the new cycle")
+	assert.Equal(t, StatusFailsafe, c.status(), "stale heartbeat return must not end the new cycle")
 	assertConsumptionLimit(t, c, testFailsafeConsumption)
 }
 
@@ -438,7 +490,7 @@ func TestProductionLimit_Failsafe(t *testing.T) {
 	c.productionLimit = ucapi.LoadLimit{Value: 0, IsActive: false}
 
 	require.NoError(t, c.run())
-	require.Equal(t, StatusFailsafe, c.status)
+	require.Equal(t, StatusFailsafe, c.status())
 
 	percent := c.CurtailedPercent()
 	require.NotNil(t, percent)
@@ -465,7 +517,7 @@ func TestProductionLimit_FailsafeUnconfigured(t *testing.T) {
 	c.heartbeat = util.NewValue[struct{}](time.Hour)
 
 	require.NoError(t, c.run())
-	require.Equal(t, StatusFailsafe, c.status)
+	require.Equal(t, StatusFailsafe, c.status())
 	assertProductionLimit(t, c, false)
 
 	power := c.MaxProductionPower()
