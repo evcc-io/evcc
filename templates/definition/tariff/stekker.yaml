@@ -15,6 +15,7 @@ countries:
     "CZ",
     "DK",
     "EE",
+    "ES",
     "FI",
     "FR",
     "HR",
@@ -41,14 +42,12 @@ params:
       generic: Market region code
     choice:
       [
-        "DE-LU",
         "EE",
         "LT",
         "LV",
         "AT",
         "BE",
         "FR",
-        "GER",
         "NL",
         "PL",
         "DK1",
@@ -63,10 +62,7 @@ params:
         "SE2",
         "SE3",
         "SE4",
-        "TEL",
-        "SYS",
         "CH",
-        "RO",
         "PT",
         "RS",
         "SI",
@@ -74,6 +70,7 @@ params:
         "HU",
         "CZ",
         "HR",
+        "ES",
       ]
   - preset: tariff-base
   - preset: tariff-features
