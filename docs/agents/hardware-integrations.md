@@ -86,7 +86,8 @@ Implement `MeterEnergy`, `ChargeRater`, `ChargeTimer` or `ConnectionTimer` only 
 **`ConnectionTimer`** (`ConnectionDuration()`)
 
 - Time since vehicle connect, i.e. since session start, including pauses and the time before transaction start
-- Reset by the charger on connect only, never within the session
+- Alternatively the value may stay at zero from connect until transaction start and count from transaction start until disconnect, including pauses. A disconnect and reconnect between two polls before transaction start then goes undetected, since the value does not drop
+- Reset to zero by the charger on connect, never within the session. A value that keeps the previous session's count until transaction start is not allowed: its drop at transaction start would be detected as reconnect
 - Not displayed: the loadpoint measures the connected duration itself. It only uses this value to detect a disconnect and reconnect between two polls: a drop while connected starts a new session
 - Only read while connected, the value after disconnect does not matter
 - May be derived, e.g. from a session identifier, as long as a new session drops the value (Zaptec)
