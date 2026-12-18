@@ -371,6 +371,34 @@ func TestFinalizeSessionEnergy(t *testing.T) {
 		assert.Equal(t, 9164.0, *lp.session.MeterStop)
 	})
 
+	t.Run("ignores implausible increase", func(t *testing.T) {
+		lp, me, rater := setup(t)
+		lp.maxCurrent = 16
+
+		me.EXPECT().TotalEnergy().Return(1843.185, nil)
+		lp.createSession()
+		lp.session.Created = lp.clock.Now()
+
+		lp.energyMetrics.Update(8.628)
+		me.EXPECT().TotalEnergy().Return(1851.813, nil)
+		lp.stopSession()
+		require.Equal(t, 8.628, lp.session.ChargedEnergy)
+
+		// charger switched from session-relative to absolute energy register
+		lp.clock.(*clock.Mock).Add(49 * time.Second)
+		rater.EXPECT().ChargedEnergy().Return(1851.811, nil)
+		lp.finalizeSessionEnergy()
+
+		assert.Equal(t, 8.628, lp.session.ChargedEnergy)
+
+		// tail energy within max power is still added
+		rater.EXPECT().ChargedEnergy().Return(8.7, nil)
+		me.EXPECT().TotalEnergy().Return(1851.885, nil)
+		lp.finalizeSessionEnergy()
+
+		assert.Equal(t, 8.7, lp.session.ChargedEnergy)
+	})
+
 	t.Run("no-op when session nil or uncreated", func(t *testing.T) {
 		lp, _, _ := setup(t)
 

@@ -58,7 +58,7 @@ const (
 	minActiveCurrent = 1.0 // minimum current at which a phase is treated as active
 	minActiveVoltage = 207 // minimum voltage at which a phase is treated as active
 
-	maxSessionEnergy = 1e3 // kWh, above this a charge rater reading is treated as garbage
+	maxPowerFactor = 2 // margin over nominal max power for the plausible session energy increase
 
 	chargerSwitchDuration = 60 * time.Second // allow out of sync during this timespan
 	phaseSwitchDuration   = 60 * time.Second // allow out of sync and do not measure phases during this timespan
@@ -154,7 +154,8 @@ type Loadpoint struct {
 	dimApplied       dimState // last applied HEMS dim decision
 	chargeTimer      api.ChargeTimer
 	chargeRater      api.ChargeRater
-	chargedAtStartup float64 // session energy at startup
+	chargedAtStartup float64   // session energy at startup
+	energyUpdated    time.Time // last accepted increase of session energy
 
 	circuit        api.Circuit        // Circuit
 	chargeMeter    *chargeMeter       // Charger usage meter
@@ -2354,6 +2355,19 @@ func (lp *Loadpoint) updateChargeVoltages() {
 	}
 }
 
+// plausibleSessionEnergy reports whether the session energy increase can have been drawn
+// at the loadpoint's max power since the last accepted increase. This rejects meter
+// register garbage and switches between absolute and session-relative registers.
+func (lp *Loadpoint) plausibleSessionEnergy(kWh float64) bool {
+	added := kWh - lp.energyMetrics.TotalWh()/1e3
+	maxPower := grid.CurrentToPower(lp.GetMaxCurrent(), 3)
+	if added <= 0 || maxPower <= 0 || lp.energyUpdated.IsZero() {
+		return true
+	}
+
+	return added <= maxPowerFactor*maxPower/1e3*lp.clock.Since(lp.energyUpdated).Hours()
+}
+
 // publish charged energy and duration
 func (lp *Loadpoint) publishChargeProgress() {
 	if f, err := lp.chargeRater.ChargedEnergy(); err == nil {
@@ -2363,14 +2377,13 @@ func (lp *Loadpoint) publishChargeProgress() {
 		case !lp.connected():
 			// chargers like go-e keep the last session's energy while disconnected
 
-		case session > maxSessionEnergy:
-			// guard against meters reporting register garbage, see
-			// https://github.com/evcc-io/evcc/issues/32159
+		case !lp.plausibleSessionEnergy(session):
 			lp.log.WARN.Printf("ignoring implausible session energy: %.3fkWh", session)
 
 		case session > 0:
 			added, addedSolar := lp.energyMetrics.Update(session)
 			if added > 0 {
+				lp.energyUpdated = lp.clock.Now()
 				lp.log.DEBUG.Printf("session energy: %.3fkWh", f)
 			}
 
