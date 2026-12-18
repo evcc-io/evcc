@@ -65,8 +65,11 @@ const (
 	ankerSolixV1RegTimeout    = 21003 // uint16 s
 	ankerSolixV1RegPhases     = 21005 // uint16 0: auto, 1: 1p, 2: 3p
 
-	ankerSolixV1StatusPreparing = 1
-	ankerSolixV1StatusCompleted = 5
+	ankerSolixV1StatusPreparing     = 1
+	ankerSolixV1StatusCharging      = 2
+	ankerSolixV1StatusChargerPaused = 3
+	ankerSolixV1StatusVehiclePaused = 4
+	ankerSolixV1StatusCompleted     = 5
 )
 
 func init() {
@@ -169,17 +172,7 @@ func (wb *AnkerSolixV1) Enabled() (bool, error) {
 		return false, err
 	}
 
-	if binary.BigEndian.Uint16(b) != 0 {
-		return true, nil
-	}
-
-	// the charger keeps PWM on for a few seconds after a zero current setpoint
-	b, err = wb.conn.ReadInputRegisters(ankerSolixV1RegPWM, 1)
-	if err != nil {
-		return false, err
-	}
-
-	return binary.BigEndian.Uint16(b) == 1, nil
+	return binary.BigEndian.Uint16(b) != 0, nil
 }
 
 // Enable implements the api.Charger interface
@@ -384,6 +377,9 @@ func (wb *AnkerSolixV1) Diagnose() {
 	}
 	if b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegCPState, 1); err == nil {
 		fmt.Printf("\tCP state:\t%d\n", binary.BigEndian.Uint16(b))
+	}
+	if b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegPWM, 1); err == nil {
+		fmt.Printf("\tPWM enabled:\t%d\n", binary.BigEndian.Uint16(b))
 	}
 	if b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegTemperatures, 2); err == nil {
 		fmt.Printf("\tRelay temperatures:\t%.1f°C %.1f°C\n",
