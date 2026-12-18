@@ -854,3 +854,52 @@ func (suite *connTestSuite) TestAbsoluteEnergyRegisterRounding() {
 	suite.NoError(err)
 	suite.Equal(1788.88, res, "rounded absolute register must not get an offset")
 }
+
+func (suite *connTestSuite) totalEnergy(expected float64, msg string) {
+	suite.T().Helper()
+	res, err := suite.conn.TotalEnergy()
+	suite.NoError(err)
+	suite.InDelta(expected, res, 1e-9, msg)
+}
+
+// a delayed sample older than meterStart must not switch to the session-relative interpretation
+func (suite *connTestSuite) TestStaleSampleKeepsAbsoluteEnergy() {
+	t0 := suite.clock.Now()
+	suite.meterValuesAt(t0, energySample("5000000", types.ReadingContextTrigger))
+
+	suite.startTransactionAt(t0.Add(2*time.Second), 5000000)
+	suite.meterValuesAt(t0.Add(time.Second), energySample("1000", types.ReadingContextSamplePeriodic))
+
+	suite.meterValuesAt(t0.Add(time.Minute), energySample("5010000", types.ReadingContextSamplePeriodic))
+	suite.totalEnergy(5010, "absolute register")
+}
+
+// a StartTransaction queued while offline still defines the transaction's baseline
+func (suite *connTestSuite) TestQueuedStartTransactionBaseline() {
+	t0 := suite.clock.Now()
+	suite.meterValuesAt(t0.Add(time.Second), energySample("1788900", types.ReadingContextTrigger))
+
+	suite.startTransactionAt(t0, 1788889)
+	suite.totalEnergy(1788.9, "newer register kept")
+
+	suite.meterValuesAt(t0.Add(time.Minute), energySample("840", types.ReadingContextSamplePeriodic))
+	suite.totalEnergy(1789.729, "relative register")
+}
+
+// session-relative phase registers are summed and meterStart is added once
+func (suite *connTestSuite) TestSessionEnergyPhaseRegisters() {
+	suite.cp.sessionEnergy.Store(true)
+
+	suite.startTransactionAt(suite.clock.Now(), 1788889)
+	suite.totalEnergy(1788.889, "meterStart")
+
+	phase := func(p types.Phase) types.SampledValue {
+		s := energySample("100", types.ReadingContextSamplePeriodic)
+		s.Phase = p
+		return s
+	}
+
+	suite.clock.Add(time.Minute)
+	suite.meterValues(phase(types.PhaseL1), phase(types.PhaseL2), phase(types.PhaseL3))
+	suite.totalEnergy(1789.189, "phase registers")
+}

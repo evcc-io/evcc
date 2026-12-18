@@ -156,14 +156,15 @@ func (conn *Connector) OnMeterValues(request *core.MeterValuesRequest) (*core.Me
 
 					key := getSampleKey(sample)
 					isTotal := key == types.MeasurandEnergyActiveImportRegister
-					keep := true
-					if isTotal {
+
+					// a total older than the meterStart baseline must neither replace it nor change its interpretation
+					keep := !isTotal || !meterValue.Timestamp.Time.Before(conn.energyTimestamp)
+					if isTotal && keep {
 						sample, keep = conn.totalEnergySample(sample)
 					}
 
-					// a lifetime register is never zero, some chargers (Huawei) report 0 outside transactions.
-					// A total older than the meterStart baseline must not replace it.
-					if keep && !isZeroEnergy(sample) && (!isTotal || !meterValue.Timestamp.Time.Before(conn.energyTimestamp)) {
+					// a lifetime register is never zero, some chargers (Huawei) report 0 outside transactions
+					if keep && !isZeroEnergy(sample) {
 						conn.measurements[key] = sample
 						if isTotal {
 							conn.energyTimestamp = meterValue.Timestamp.Time
@@ -244,15 +245,19 @@ func (conn *Connector) startTransaction(txnId int, request *core.StartTransactio
 // setStartEnergy takes meterStart as the authoritative energy register, even if it is lower
 // than the last reading (ABB Terra AC resets the register per transaction).
 func (conn *Connector) setStartEnergy(wh int, ts *types.DateTime) {
-	// a StartTransaction queued while offline carries an outdated meterStart
+	// the baseline belongs to the transaction, even if its StartTransaction was queued while offline
+	conn.meterStart, conn.relativeEnergy = float64(wh), conn.cp.SessionEnergy()
+
+	// a StartTransaction queued while offline carries an outdated register
 	if ts != nil && ts.Time.Before(conn.energyTimestamp) {
 		return
 	}
 
-	conn.meterStart, conn.relativeEnergy = float64(wh), conn.cp.SessionEnergy()
-
-	// a total created from meterStart would shadow phase-only registers, unless the charger only reports session energy
-	if _, ok := conn.measurements[types.MeasurandEnergyActiveImportRegister]; !ok && !conn.relativeEnergy {
+	// a total created from meterStart would shadow phase-only registers, TotalEnergy adds meterStart to those instead
+	if _, ok := conn.measurements[types.MeasurandEnergyActiveImportRegister]; !ok {
+		if conn.relativeEnergy {
+			conn.meterStartUpdated = conn.clock.Now()
+		}
 		return
 	}
 

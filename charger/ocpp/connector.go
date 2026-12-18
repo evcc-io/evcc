@@ -398,11 +398,21 @@ func (conn *Connector) TotalEnergy() (float64, error) {
 		return scale(f, m.Unit) / 1e3, err
 	}
 
+	// session-relative registers count from meterStart
+	var offset float64
+	if conn.relativeEnergy {
+		offset = conn.meterStart
+	}
+
 	// fallback for missing total energy
 	for _, suffix := range []types.Measurand{"", "-N"} {
 		if res, found, err := conn.phaseMeasurements(types.MeasurandEnergyActiveImportRegister, suffix); found {
-			return (res[0] + res[1] + res[2]) / 1e3, err
+			return (offset + res[0] + res[1] + res[2]) / 1e3, err
 		}
+	}
+
+	if conn.relativeEnergy {
+		return offset / 1e3, nil
 	}
 
 	return 0, api.ErrNotAvailable
