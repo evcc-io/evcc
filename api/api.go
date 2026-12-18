@@ -140,7 +140,7 @@ type ConnectionTimer interface {
 // The charger resets the value to zero when the transaction starts, i.e. on authorization or
 // already on connect with autostart, not with the first charging period. It keeps increasing
 // across charging pauses, must still be readable at disconnect and must not reset within the
-// session. The loadpoint counts a value kept from the previous session after connect again.
+// session. Until it resets, the loadpoint subtracts the value read at connect.
 // The loadpoint only uses it without a separate charge meter, otherwise it derives the session
 // energy from the charge meter's TotalEnergy. At startup the current value is taken as offset.
 type ChargeRater interface {
