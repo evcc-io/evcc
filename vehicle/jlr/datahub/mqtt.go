@@ -26,18 +26,39 @@ const StreamingURL = "tls://stream-data.jlr-vcdp.com:8883"
 // the broker ends sessions after one hour
 const maxSession = 55 * time.Minute
 
+// categories are subscribed one by one, the broker rejects wildcards
+var categories = []string{"ev", "status"}
+
 type handler struct {
 	fn func([]Signal)
 }
 
-// Connector shares the single streaming connection JLR allows per credential between vehicles
+// session is the active broker connection
+type session struct {
+	cm   *autopaho.ConnectionManager
+	errC chan error
+}
+
+// fail ends the session, it is renewed and all vehicles are resubscribed
+func (s *session) fail(err error) {
+	select {
+	case s.errC <- err:
+	default:
+	}
+}
+
+// Connector shares the single streaming connection JLR allows per credential between vehicles.
+// It is connected while at least one vehicle is subscribed.
 type Connector struct {
 	mu        sync.Mutex
 	log       *util.Logger
+	ts        oauth2.TokenSource
 	accountID string
 	user      string
-	cm        *autopaho.ConnectionManager
 	handlers  map[string][]*handler
+	session   *session
+	cancel    context.CancelFunc
+	done      chan struct{}
 }
 
 var (
@@ -57,22 +78,16 @@ func NewConnector(log *util.Logger, ts oauth2.TokenSource, clientID, accountID, 
 
 	v := &Connector{
 		log:       log,
+		ts:        ts,
 		accountID: accountID,
 		user:      user,
 		handlers:  make(map[string][]*handler),
-	}
-
-	if !testing.Testing() {
-		go v.run(context.Background(), ts)
 	}
 
 	connections[key] = v
 
 	return v
 }
-
-// categories are subscribed one by one, the broker rejects wildcards
-var categories = []string{"ev", "status"}
 
 func (v *Connector) subscriptions(vin string) []paho.SubscribeOptions {
 	res := make([]paho.SubscribeOptions, 0, len(categories))
@@ -88,18 +103,18 @@ func (v *Connector) Subscribe(vin string, fn func([]Signal)) func() {
 	h := &handler{fn: fn}
 
 	v.mu.Lock()
+	defer v.mu.Unlock()
+
 	first := len(v.handlers[vin]) == 0
 	v.handlers[vin] = append(v.handlers[vin], h)
-	cm := v.cm
-	v.mu.Unlock()
 
 	// a vehicle added while connected is not covered by the subscriptions made on connect
-	if first && cm != nil {
-		go func() {
-			if err := v.subscribe(context.Background(), cm, vin); err != nil {
-				v.log.ERROR.Println(err)
-			}
-		}()
+	if s := v.session; first && s != nil {
+		go v.subscribe(context.Background(), s, vin)
+	}
+
+	if v.cancel == nil {
+		v.start()
 	}
 
 	return func() {
@@ -109,58 +124,89 @@ func (v *Connector) Subscribe(vin string, fn func([]Signal)) func() {
 		// copy, since handle may still iterate the current slice
 		hs := slices.DeleteFunc(slices.Clone(v.handlers[vin]), func(el *handler) bool { return el == h })
 
-		if len(hs) == 0 {
-			delete(v.handlers, vin)
-		} else {
+		if len(hs) > 0 {
 			v.handlers[vin] = hs
+			return
+		}
+
+		delete(v.handlers, vin)
+
+		// release the connection for other clients of the credential
+		if len(v.handlers) == 0 && v.cancel != nil {
+			v.cancel()
+			v.cancel = nil
 		}
 	}
 }
 
-func (v *Connector) vins() []string {
-	v.mu.Lock()
-	defer v.mu.Unlock()
+// start runs the connection, must be called with lock held
+func (v *Connector) start() {
+	ctx, cancel := context.WithCancel(context.Background())
+	v.cancel = cancel
 
-	res := make([]string, 0, len(v.handlers))
-	for vin := range v.handlers {
-		res = append(res, vin)
+	prev := v.done
+	done := make(chan struct{})
+	v.done = done
+
+	if testing.Testing() {
+		close(done)
+		return
 	}
 
-	return res
+	go func() {
+		defer close(done)
+
+		// the broker allows a single connection, wait for a stopped one to disconnect
+		if prev != nil {
+			<-prev
+		}
+
+		v.run(ctx)
+	}()
 }
 
-func (v *Connector) subscribe(ctx context.Context, cm *autopaho.ConnectionManager, vin string) error {
+// subscribe subscribes the vehicle's categories. A rejected vehicle is logged, other failures renew the session.
+func (v *Connector) subscribe(ctx context.Context, s *session, vin string) {
 	ctx, cancel := context.WithTimeout(ctx, request.Timeout)
 	defer cancel()
 
-	res, err := cm.Subscribe(ctx, &paho.Subscribe{
+	res, err := s.cm.Subscribe(ctx, &paho.Subscribe{
 		Subscriptions: v.subscriptions(vin),
 	})
+
 	if res != nil {
 		for i, code := range res.Reasons {
 			if code >= 0x80 && i < len(categories) {
 				// 135: not authorized, the vehicle or category is not part of the configured stream
-				return fmt.Errorf("subscribe %s: rejected by broker (reason %d)", categories[i], code)
+				v.log.ERROR.Printf("subscribe %s: rejected by broker (reason %d), check the stream configuration in the JLR portal", categories[i], code)
+				return
 			}
 		}
 	}
+
 	if err != nil {
-		return fmt.Errorf("subscribe: %w", err)
+		s.fail(fmt.Errorf("subscribe: %w", err))
+		return
 	}
 
-	v.log.DEBUG.Printf("subscribed %s", vin)
-
-	return nil
+	v.log.DEBUG.Println("subscribed vehicle")
 }
 
-func (v *Connector) run(ctx context.Context, ts oauth2.TokenSource) {
+func (v *Connector) run(ctx context.Context) {
 	bo := backoff.NewExponentialBackOff(backoff.WithInitialInterval(5*time.Second), backoff.WithMaxInterval(5*time.Minute), backoff.WithMaxElapsedTime(0))
 
+	wait := func() {
+		select {
+		case <-ctx.Done():
+		case <-time.After(bo.NextBackOff()):
+		}
+	}
+
 	for ctx.Err() == nil {
-		token, err := ts.Token()
+		token, err := v.ts.Token()
 		if err != nil {
 			v.log.ERROR.Printf("token: %v", err)
-			time.Sleep(bo.NextBackOff())
+			wait()
 			continue
 		}
 
@@ -168,10 +214,10 @@ func (v *Connector) run(ctx context.Context, ts oauth2.TokenSource) {
 			v.log.ERROR.Println(err)
 
 			if ce, ok := errors.AsType[*autopaho.ConnackError](err); ok && (ce.ReasonCode == packets.ConnackBadUsernameOrPassword || ce.ReasonCode == packets.ConnackNotAuthorized) {
-				v.log.ERROR.Println("check account id and streaming username, and that the stream is configured in the JLR portal")
+				v.log.ERROR.Println("check client id and account id, and that the stream is activated in the JLR portal")
 			}
 
-			time.Sleep(bo.NextBackOff())
+			wait()
 			continue
 		}
 
@@ -179,7 +225,7 @@ func (v *Connector) run(ctx context.Context, ts oauth2.TokenSource) {
 	}
 }
 
-// runSession streams until the session must be renewed, returning nil when it was renewed in time
+// runSession streams until the session must be renewed, returning nil when it was renewed in time or stopped
 func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 	u, err := url.Parse(StreamingURL)
 	if err != nil {
@@ -188,6 +234,13 @@ func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 
 	timeout := 30 * time.Second
 	errC := make(chan error, 1)
+
+	setSession := func(s *session) {
+		v.mu.Lock()
+		v.session = s
+		v.mu.Unlock()
+	}
+	defer setSession(nil)
 
 	cm, err := pluginmqtt.Connect(ctx, autopaho.ClientConfig{
 		ServerUrls:                    []*url.URL{u},
@@ -198,19 +251,27 @@ func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 		ConnectPassword:               []byte(token.AccessToken),
 		// the broker drops subscriptions when the connection is lost
 		OnConnectionUp: func(cm *autopaho.ConnectionManager, _ *paho.Connack) {
-			go func() {
-				for _, vin := range v.vins() {
-					if err := v.subscribe(ctx, cm, vin); err != nil {
-						select {
-						case errC <- err:
-						default:
-						}
-						return
-					}
-				}
+			s := &session{cm: cm, errC: errC}
 
+			// vehicles subscribing from now on see the session, the others are subscribed here
+			v.mu.Lock()
+			v.session = s
+			vins := make([]string, 0, len(v.handlers))
+			for vin := range v.handlers {
+				vins = append(vins, vin)
+			}
+			v.mu.Unlock()
+
+			go func() {
+				for _, vin := range vins {
+					v.subscribe(ctx, s, vin)
+				}
 				v.log.DEBUG.Println("connected streaming")
 			}()
+		},
+		OnConnectionDown: func() bool {
+			setSession(nil)
+			return true
 		},
 		ClientConfig: paho.ClientConfig{
 			// the broker expects the username as client id
@@ -225,17 +286,7 @@ func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 		return fmt.Errorf("connect: %w", err)
 	}
 
-	v.mu.Lock()
-	v.cm = cm
-	v.mu.Unlock()
-
-	defer func() {
-		v.mu.Lock()
-		v.cm = nil
-		v.mu.Unlock()
-
-		_ = cm.Disconnect(context.Background())
-	}()
+	defer func() { _ = cm.Disconnect(context.Background()) }()
 
 	deadline := time.Now().Add(maxSession)
 	if exp := token.Expiry.Add(-time.Minute); !token.Expiry.IsZero() && exp.Before(deadline) {
@@ -249,26 +300,29 @@ func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 	case err := <-errC:
 		return err
 	case <-expired.Done():
-		v.log.DEBUG.Println("renewing streaming session")
+		if ctx.Err() == nil {
+			v.log.DEBUG.Println("renewing streaming session")
+		}
 		return nil
 	}
 }
 
 // handle dispatches a message received on account/{account}/vehicles/{vin}/{category}
 func (v *Connector) handle(topic string, payload []byte) {
-	v.log.TRACE.Printf("recv %s: %s", topic, string(payload))
-
 	segments := strings.Split(topic, "/")
-	if len(segments) < 4 || segments[2] != "vehicles" {
-		v.log.DEBUG.Printf("unexpected topic: %s", topic)
+	if len(segments) < 5 || segments[2] != "vehicles" {
+		v.log.DEBUG.Println("unexpected topic")
 		return
 	}
 
 	signals, err := ParseSignals(payload)
 	if err != nil {
-		v.log.ERROR.Printf("%s: %v", topic, err)
+		v.log.ERROR.Printf("%s: %v", segments[4], err)
 		return
 	}
+
+	// values are personal data, only the amount is logged
+	v.log.TRACE.Printf("recv %s: %d signals", segments[4], len(signals))
 
 	v.mu.Lock()
 	hs := v.handlers[strings.ToUpper(segments[3])]

@@ -54,11 +54,22 @@ params:
   - name: vin
     required: true
     example: SADHA...
+  - name: user
+    advanced: true
+    description:
+      de: Streaming-Benutzername
+      en: Streaming username
+    help:
+      de: Nur nötig, wenn der Benutzername im Portal von der Client ID abweicht.
+      en: Only needed if the username in the portal differs from the client ID.
 render: |
   type: jlr-datahub
   clientid: {{ .clientid }}
   privatekey: {{ .privatekey }}
   accountid: {{ .accountid }}
   vin: {{ .vin }}
+  {{- if .user }}
+  user: {{ .user }}
+  {{- end }}
   {{ include "common" . }}
   {{ include "features" . }}

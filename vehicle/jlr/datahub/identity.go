@@ -11,6 +11,7 @@ import (
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/oauth"
 	"github.com/evcc-io/evcc/util/request"
+	"github.com/evcc-io/evcc/util/transport"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"golang.org/x/oauth2"
@@ -32,7 +33,10 @@ type identity struct {
 // Tokens are not reused, since every streaming session needs a fresh token to last the full session.
 func NewIdentity(log *util.Logger, clientID string, key *rsa.PrivateKey) oauth2.TokenSource {
 	v := &identity{
-		Helper:   request.NewHelper(log),
+		// no request logging, assertion and token response are credentials
+		Helper: &request.Helper{
+			Client: &http.Client{Timeout: request.Timeout, Transport: transport.Default()},
+		},
 		clientID: clientID,
 		key:      key,
 		uri:      TokenURL,

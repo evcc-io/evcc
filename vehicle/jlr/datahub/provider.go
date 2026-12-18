@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/spf13/cast"
@@ -44,15 +45,22 @@ func (v *Provider) update(signals []Signal) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
+	now := time.Now()
+
 	for _, s := range signals {
 		key := s.Key()
 		if key == "" {
 			continue
 		}
 
+		// signals without vehicle time count as received now, so they keep the ordering intact
+		if s.Timestamp.IsZero() {
+			s.Timestamp.Time = now
+		}
+
 		// some signals are sent twice per reading with the same timestamp, metric value first (e.g. range in km, then miles).
 		// The first value wins, older readings never overwrite newer ones.
-		if cur, ok := v.signals[key]; ok && !s.Timestamp.IsZero() && !s.Timestamp.After(cur.Timestamp.Time) {
+		if cur, ok := v.signals[key]; ok && !s.Timestamp.After(cur.Timestamp.Time) {
 			continue
 		}
 
@@ -119,10 +127,14 @@ func (v *Provider) Status() (api.ChargeStatus, error) {
 	switch strings.ToUpper(strings.NewReplacer("_", "", " ", "", "-", "").Replace(res)) {
 	case "NOTCONNECTED":
 		return api.StatusA, nil
-	case "INITIALIZATION", "PAUSED":
+	// INITIALIZATION: plugged in, the charger does not supply power yet
+	case "INITIALIZATION", "PAUSED", "WAITINGTOCHARGE", "FULLYCHARGED":
 		return api.StatusB, nil
-	case "CHARGING":
+	// BULKCHARGED: bulk phase finished, still charging at reduced power
+	case "CHARGING", "BULKCHARGED":
 		return api.StatusC, nil
+	// FAULT does not tell the plug state, NOMESSAGE is sent after unplugging but not reliably.
+	// Both leave the status to the charger.
 	default:
 		return api.StatusNone, fmt.Errorf("unknown charging status: %s", res)
 	}

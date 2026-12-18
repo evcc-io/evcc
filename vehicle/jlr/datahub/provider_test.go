@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
@@ -84,7 +85,12 @@ func TestStatus(t *testing.T) {
 		{"NOTCONNECTED", api.StatusA, false},
 		{"INITIALIZATION", api.StatusB, false},
 		{"PAUSED", api.StatusB, false},
+		{"WAITINGTOCHARGE", api.StatusB, false},
+		{"FULLYCHARGED", api.StatusB, false},
 		{"CHARGING", api.StatusC, false},
+		{"BULKCHARGED", api.StatusC, false},
+		{"No Message", api.StatusNone, true},
+		{"FAULT", api.StatusNone, true},
 		{"FOO", api.StatusNone, true},
 	} {
 		t.Run(tc.value, func(t *testing.T) {
@@ -144,4 +150,35 @@ func TestAssertion(t *testing.T) {
 
 	parts := strings.Split(s, ".")
 	require.Len(t, parts, 3)
+}
+
+func TestUntimestampedSignal(t *testing.T) {
+	p := &Provider{signals: make(map[string]Signal)}
+	p.update([]Signal{{Name: keySoc, Value: "50", Timestamp: MilliTime{time.Now().Add(-time.Hour)}}})
+	p.update([]Signal{{Name: keySoc, Value: "60"}})
+	// an older reading delivered late must not replace the untimestamped one
+	p.update([]Signal{{Name: keySoc, Value: "40", Timestamp: MilliTime{time.Now().Add(-time.Minute)}}})
+
+	soc, err := p.Soc()
+	require.NoError(t, err)
+	assert.Equal(t, 60.0, soc)
+}
+
+func TestConnectorLifecycle(t *testing.T) {
+	conn := NewConnector(util.NewLogger("test"), nil, t.Name(), "acc", "user")
+
+	un1 := conn.Subscribe("vin1", func([]Signal) {})
+	un2 := conn.Subscribe("VIN2", func([]Signal) {})
+	require.NotNil(t, conn.cancel)
+
+	un1()
+	assert.NotNil(t, conn.cancel, "stopped while a vehicle is subscribed")
+
+	un2()
+	assert.Nil(t, conn.cancel, "not stopped after the last vehicle")
+	assert.Empty(t, conn.handlers)
+
+	un3 := conn.Subscribe("vin1", func([]Signal) {})
+	assert.NotNil(t, conn.cancel, "not restarted")
+	un3()
 }
