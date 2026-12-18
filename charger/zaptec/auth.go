@@ -45,23 +45,27 @@ var (
 	tokenSourceCache = cache.New[oauth2.TokenSource]()
 )
 
-// OAuth2Config uses the documented token endpoint, Zaptec no longer serves OIDC discovery
+// endpoint is the documented token endpoint, Zaptec no longer serves OIDC discovery
 // https://docs.zaptec.com/page/upcoming-authentication-provider-migration
-var OAuth2Config = &oauth2.Config{
-	Endpoint: oauth2.Endpoint{
-		TokenURL:  ApiURL + "/oauth/token",
-		AuthStyle: oauth2.AuthStyleInParams,
-	},
-	Scopes: []string{oidc.ScopeOpenID},
+var endpoint = oauth2.Endpoint{
+	TokenURL:  ApiURL + "/oauth/token",
+	AuthStyle: oauth2.AuthStyleInParams,
 }
 
 // TokenSource returns a shared oauth2.TokenSource for the given user.
 func TokenSource(ctx context.Context, log *util.Logger, user, pass string) (oauth2.TokenSource, error) {
 	return tokenSourceCache.GetOrCreate(user, func() (oauth2.TokenSource, error) {
+		oc := &oauth2.Config{
+			Endpoint: endpoint,
+			Scopes: []string{
+				oidc.ScopeOpenID,
+			},
+		}
+
 		// Create the password token source
 		pts := &passwordTokenSource{
 			ctx:    ctx,
-			config: OAuth2Config,
+			config: oc,
 			user:   user,
 			pass:   pass,
 		}
