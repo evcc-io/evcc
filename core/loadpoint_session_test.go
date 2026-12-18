@@ -297,6 +297,12 @@ func TestResetHeatingSession(t *testing.T) {
 	assert.Equal(t, 3.0, *lp.session.MeterStop)
 }
 
+type chargeDuration time.Duration
+
+func (d chargeDuration) ChargeDuration() (time.Duration, error) {
+	return time.Duration(d), nil
+}
+
 func TestFinalizeSessionEnergy(t *testing.T) {
 	setup := func(t *testing.T) (*Loadpoint, *api.MockMeterEnergy, *api.MockChargeRater) {
 		t.Helper()
@@ -374,6 +380,7 @@ func TestFinalizeSessionEnergy(t *testing.T) {
 	t.Run("ignores implausible increase", func(t *testing.T) {
 		lp, me, rater := setup(t)
 		lp.maxCurrent = 16
+		lp.activeTimer = chargeDuration(74*time.Minute + 48*time.Second)
 
 		me.EXPECT().TotalEnergy().Return(1843.185, nil)
 		lp.createSession()
@@ -385,7 +392,6 @@ func TestFinalizeSessionEnergy(t *testing.T) {
 		require.Equal(t, 8.628, lp.session.ChargedEnergy)
 
 		// charger switched from session-relative to absolute energy register
-		lp.clock.(*clock.Mock).Add(49 * time.Second)
 		rater.EXPECT().ChargedEnergy().Return(1851.811, nil)
 		lp.finalizeSessionEnergy()
 

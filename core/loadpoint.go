@@ -58,7 +58,7 @@ const (
 	minActiveCurrent = 1.0 // minimum current at which a phase is treated as active
 	minActiveVoltage = 207 // minimum voltage at which a phase is treated as active
 
-	maxPowerFactor = 2 // margin over nominal max power for the plausible session energy increase
+	maxVoltageDeviation = 0.1 // EN 50160 tolerance above nominal voltage
 
 	chargerSwitchDuration = 60 * time.Second // allow out of sync during this timespan
 	phaseSwitchDuration   = 60 * time.Second // allow out of sync and do not measure phases during this timespan
@@ -153,9 +153,9 @@ type Loadpoint struct {
 	charger          api.Charger
 	dimApplied       dimState // last applied HEMS dim decision
 	chargeTimer      api.ChargeTimer
+	activeTimer      api.ChargeTimer // charging time measured by the loadpoint
 	chargeRater      api.ChargeRater
-	chargedAtStartup float64   // session energy at startup
-	energyUpdated    time.Time // last accepted increase of session energy
+	chargedAtStartup float64 // session energy at startup
 
 	circuit        api.Circuit        // Circuit
 	chargeMeter    *chargeMeter       // Charger usage meter
@@ -550,15 +550,18 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 		lp.chargeRater = rt
 	}
 
+	// charger timers differ in what they count, the energy plausibility uses its own
+	ct := wrapper.NewChargeTimer()
+	_ = lp.bus.Subscribe(evVehicleConnect, func() { ct.StartCharge(false) })
+	_ = lp.bus.Subscribe(evChargerEnable, ct.EnableCharge)
+	_ = lp.bus.Subscribe(evChargeStart, func() { ct.StartCharge(true) })
+	_ = lp.bus.Subscribe(evChargeStop, ct.StopCharge)
+	lp.activeTimer = ct
+
 	// ensure charge timer exists
-	if ct, ok := api.Cap[api.ChargeTimer](charger); ok {
-		lp.chargeTimer = ct
+	if t, ok := api.Cap[api.ChargeTimer](charger); ok {
+		lp.chargeTimer = t
 	} else {
-		ct := wrapper.NewChargeTimer()
-		_ = lp.bus.Subscribe(evVehicleConnect, func() { ct.StartCharge(false) })
-		_ = lp.bus.Subscribe(evChargerEnable, ct.EnableCharge)
-		_ = lp.bus.Subscribe(evChargeStart, func() { ct.StartCharge(true) })
-		_ = lp.bus.Subscribe(evChargeStop, ct.StopCharge)
 		lp.chargeTimer = ct
 	}
 
@@ -2355,17 +2358,21 @@ func (lp *Loadpoint) updateChargeVoltages() {
 	}
 }
 
-// plausibleSessionEnergy reports whether the session energy increase can have been drawn
-// at the loadpoint's max power since the last accepted increase. This rejects meter
-// register garbage and switches between absolute and session-relative registers.
+// plausibleSessionEnergy reports whether the session energy can have been drawn at the
+// loadpoint's max power during the charge duration, including the tail after a stop.
+// This rejects meter register garbage and switches between absolute and session-relative registers.
 func (lp *Loadpoint) plausibleSessionEnergy(kWh float64) bool {
-	added := kWh - lp.energyMetrics.TotalWh()/1e3
-	maxPower := grid.CurrentToPower(lp.GetMaxCurrent(), 3)
-	if added <= 0 || maxPower <= 0 || lp.energyUpdated.IsZero() {
+	if lp.activeTimer == nil {
 		return true
 	}
 
-	return added <= maxPowerFactor*maxPower/1e3*lp.clock.Since(lp.energyUpdated).Hours()
+	d, err := lp.activeTimer.ChargeDuration()
+	maxPower := (1 + maxVoltageDeviation) * grid.CurrentToPower(lp.GetMaxCurrent(), 3)
+	if err != nil || maxPower <= 0 {
+		return true
+	}
+
+	return kWh <= maxPower/1e3*(d+wrapper.MaxTailDuration).Hours()
 }
 
 // publish charged energy and duration
@@ -2383,7 +2390,6 @@ func (lp *Loadpoint) publishChargeProgress() {
 		case session > 0:
 			added, addedSolar := lp.energyMetrics.Update(session)
 			if added > 0 {
-				lp.energyUpdated = lp.clock.Now()
 				lp.log.DEBUG.Printf("session energy: %.3fkWh", f)
 			}
 

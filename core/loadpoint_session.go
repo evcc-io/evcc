@@ -63,7 +63,6 @@ func (lp *Loadpoint) createSession() {
 
 	// energy
 	lp.energyMetrics.Reset()
-	lp.energyUpdated = lp.clock.Now()
 	if _, estimator := lp.getVehicleAndSocEstimator(); estimator != nil {
 		estimator.Reset()
 	}
@@ -169,7 +168,6 @@ func (lp *Loadpoint) finalizeSessionEnergy() {
 	lp.log.DEBUG.Printf("session energy: %.3f -> %.3fkWh", s.ChargedEnergy, chargedKWh)
 
 	lp.energyMetrics.Update(chargedKWh)
-	lp.energyUpdated = lp.clock.Now()
 
 	lp.applyEnergyMetrics(s)
 }
