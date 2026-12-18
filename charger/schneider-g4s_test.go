@@ -5,6 +5,7 @@ import (
 	"net"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/andig/mbserver"
 	"github.com/evcc-io/evcc/util/modbus"
@@ -59,12 +60,13 @@ func TestSchneiderG4S(t *testing.T) {
 		RequestHandler: new(mbserver.DummyHandler),
 		reads:          make(map[uint16]int),
 		regs: map[uint16]uint16{
-			schneiderG4SRegLifebit:         2, // heartbeat disabled
-			schneiderG4SRegSetPoint:        16,
-			schneiderG4SRegMinCurrents:     8,
-			schneiderG4SRegMinCurrents + 1: 14,
-			schneiderG4SRegMaxCurrent:      32,
-			schneiderG4SRegEnergy + 1:      9688, // recorded from device
+			schneiderG4SRegLifebit:          2, // heartbeat disabled
+			schneiderG4SRegSetPoint:         16,
+			schneiderG4SRegMinCurrents:      8,
+			schneiderG4SRegMinCurrents + 1:  14,
+			schneiderG4SRegMaxCurrent:       32,
+			schneiderG4SRegChargingTime + 1: 90,
+			schneiderG4SRegEnergy + 1:       9688, // recorded from device
 		},
 	}
 
@@ -116,6 +118,10 @@ func TestSchneiderG4S(t *testing.T) {
 		assert.Equal(t, []float64{8, 32}, []float64{minCurrent, maxCurrent})
 	}
 	assert.Equal(t, map[uint16]int{schneiderG4SRegMinCurrents: 1, schneiderG4SRegMaxCurrent: 1}, h.readCount(), "cached limits")
+
+	d, err := wb.ChargeDuration()
+	require.NoError(t, err)
+	assert.Equal(t, 90*time.Second, d)
 
 	require.NoError(t, wb.MaxCurrent(10))
 	current, err := wb.GetMaxCurrent()

@@ -45,6 +45,7 @@ const (
 	schneiderG4SRegLastStopCause = 9
 	schneiderG4SRegMaxCurrent    = 11 // hardware limit
 	schneiderG4SRegCommandStatus = 20
+	schneiderG4SRegChargingTime  = 30
 	schneiderG4SRegSetCommand    = 150
 	schneiderG4SRegSetPoint      = 301
 	schneiderG4SRegMinCurrents   = 304 // load shedding floor, single-phase and three-phase
@@ -300,6 +301,18 @@ func (wb *SchneiderG4S) getPhaseValues(reg uint16) (float64, float64, float64, e
 	}
 
 	return res[0], res[1], res[2], nil
+}
+
+var _ api.ChargeTimer = (*SchneiderG4S)(nil)
+
+// ChargeDuration implements the api.ChargeTimer interface
+func (wb *SchneiderG4S) ChargeDuration() (time.Duration, error) {
+	b, err := wb.conn.ReadHoldingRegisters(schneiderG4SRegChargingTime, 2)
+	if err != nil {
+		return 0, err
+	}
+
+	return time.Duration(encoding.Uint32(b)) * time.Second, nil
 }
 
 var _ api.Diagnosis = (*SchneiderG4S)(nil)
