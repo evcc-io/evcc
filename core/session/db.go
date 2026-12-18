@@ -1,6 +1,8 @@
 package session
 
 import (
+	"time"
+
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/util"
 	"gorm.io/gorm"
@@ -83,8 +85,10 @@ func (s *DB) ClosePendingSessionsInHistory(chargeMeterTotal float64) error {
 		if tx.RowsAffected == 0 {
 			// no successor, this is the most recent session and it is open
 			session.MeterStop = &chargeMeterTotal
+			session.Finished = time.Now()
 		} else {
 			session.MeterStop = nextSession.MeterStart
+			session.Finished = nextSession.Created
 		}
 
 		if session.MeterStart != nil && session.MeterStop != nil {

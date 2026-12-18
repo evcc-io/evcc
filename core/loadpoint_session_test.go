@@ -178,11 +178,13 @@ func TestCloseSessionsOnStartup(t *testing.T) {
 	for _, s := range db1Sessions[:5] {
 		assert.NotEmpty(t, s.MeterStop)
 		assert.Equal(t, float64(10), s.ChargedEnergy)
+		assert.False(t, s.Finished.IsZero())
 		t.Logf("session: %+v", s)
 	}
 
 	// check fixed most recent record
 	assert.NotEmpty(t, db1Sessions[5].MeterStop)
+	assert.False(t, db1Sessions[5].Finished.IsZero())
 	assert.Equal(t, float64(940), db1Sessions[5].ChargedEnergy)
 
 	// ensure no side effects on loadpoint 2 data, i.e. data left unfixed
