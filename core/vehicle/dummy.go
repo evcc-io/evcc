@@ -82,3 +82,10 @@ func (v *dummy) GetPlanStrategy() api.PlanStrategy {
 func (v *dummy) SetPlanStrategy(strategy api.PlanStrategy) error {
 	return nil
 }
+
+func (v *dummy) GetChargeEfficiency() float64 {
+	return 0
+}
+
+func (v *dummy) SetChargeEfficiency(efficiency float64) {
+}

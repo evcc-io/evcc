@@ -55,6 +55,20 @@ func (mr *MockAPIMockRecorder) GetAlwaysCharge() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAlwaysCharge", reflect.TypeOf((*MockAPI)(nil).GetAlwaysCharge))
 }
 
+// GetChargeEfficiency mocks base method.
+func (m *MockAPI) GetChargeEfficiency() float64 {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetChargeEfficiency")
+	ret0, _ := ret[0].(float64)
+	return ret0
+}
+
+// GetChargeEfficiency indicates an expected call of GetChargeEfficiency.
+func (mr *MockAPIMockRecorder) GetChargeEfficiency() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetChargeEfficiency", reflect.TypeOf((*MockAPI)(nil).GetChargeEfficiency))
+}
+
 // GetLimitSoc mocks base method.
 func (m *MockAPI) GetLimitSoc() int {
 	m.ctrl.T.Helper()
@@ -178,6 +192,18 @@ func (m *MockAPI) SetAlwaysCharge(arg0 api.AlwaysCharge) {
 func (mr *MockAPIMockRecorder) SetAlwaysCharge(arg0 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetAlwaysCharge", reflect.TypeOf((*MockAPI)(nil).SetAlwaysCharge), arg0)
+}
+
+// SetChargeEfficiency mocks base method.
+func (m *MockAPI) SetChargeEfficiency(arg0 float64) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "SetChargeEfficiency", arg0)
+}
+
+// SetChargeEfficiency indicates an expected call of SetChargeEfficiency.
+func (mr *MockAPIMockRecorder) SetChargeEfficiency(arg0 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetChargeEfficiency", reflect.TypeOf((*MockAPI)(nil).SetChargeEfficiency), arg0)
 }
 
 // SetLimitSoc mocks base method.
