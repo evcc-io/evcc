@@ -108,7 +108,9 @@ func NewPolicharger(ctx context.Context, settings modbus.Settings) (api.Charger,
 	}
 
 	// the internal PV management would regulate the setpoint alongside evcc
-	if v, err := wb.get(polRegPVManagement); err == nil && v != 0 {
+	if v, err := wb.get(polRegPVManagement); err != nil {
+		log.WARN.Printf("internal PV management: %v", err)
+	} else if v != 0 {
 		log.WARN.Println("internal PV management is enabled, disable it in the charger menu")
 	}
 
@@ -168,6 +170,8 @@ func (wb *Policharger) updateSetpoint(charging bool, current uint16) error {
 	} else if v, err := wb.get(polRegSetpoint); err == nil {
 		// the setpoint is volatile and lost when the charger restarts
 		wb.setpoint = v
+	} else {
+		wb.setpoint = 0
 	}
 
 	if setpoint == wb.setpoint {
