@@ -55,18 +55,18 @@ func (mr *MockAPIMockRecorder) GetAlwaysCharge() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAlwaysCharge", reflect.TypeOf((*MockAPI)(nil).GetAlwaysCharge))
 }
 
-// GetChargeEfficiency mocks base method.
-func (m *MockAPI) GetChargeEfficiency() float64 {
+// GetChargeGradient mocks base method.
+func (m *MockAPI) GetChargeGradient() float64 {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetChargeEfficiency")
+	ret := m.ctrl.Call(m, "GetChargeGradient")
 	ret0, _ := ret[0].(float64)
 	return ret0
 }
 
-// GetChargeEfficiency indicates an expected call of GetChargeEfficiency.
-func (mr *MockAPIMockRecorder) GetChargeEfficiency() *gomock.Call {
+// GetChargeGradient indicates an expected call of GetChargeGradient.
+func (mr *MockAPIMockRecorder) GetChargeGradient() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetChargeEfficiency", reflect.TypeOf((*MockAPI)(nil).GetChargeEfficiency))
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetChargeGradient", reflect.TypeOf((*MockAPI)(nil).GetChargeGradient))
 }
 
 // GetLimitSoc mocks base method.
@@ -194,16 +194,16 @@ func (mr *MockAPIMockRecorder) SetAlwaysCharge(arg0 any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetAlwaysCharge", reflect.TypeOf((*MockAPI)(nil).SetAlwaysCharge), arg0)
 }
 
-// SetChargeEfficiency mocks base method.
-func (m *MockAPI) SetChargeEfficiency(arg0 float64) {
+// SetChargeGradient mocks base method.
+func (m *MockAPI) SetChargeGradient(arg0 float64) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "SetChargeEfficiency", arg0)
+	m.ctrl.Call(m, "SetChargeGradient", arg0)
 }
 
-// SetChargeEfficiency indicates an expected call of SetChargeEfficiency.
-func (mr *MockAPIMockRecorder) SetChargeEfficiency(arg0 any) *gomock.Call {
+// SetChargeGradient indicates an expected call of SetChargeGradient.
+func (mr *MockAPIMockRecorder) SetChargeGradient(arg0 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetChargeEfficiency", reflect.TypeOf((*MockAPI)(nil).SetChargeEfficiency), arg0)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetChargeGradient", reflect.TypeOf((*MockAPI)(nil).SetChargeGradient), arg0)
 }
 
 // SetLimitSoc mocks base method.

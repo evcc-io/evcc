@@ -168,39 +168,70 @@ func TestImprovedEstimatorRemainingChargeDuration(t *testing.T) {
 	}
 }
 
-type efficiencyStore struct{ efficiency float64 }
+type gradientStore struct{ gradient float64 }
 
-func (s *efficiencyStore) GetChargeEfficiency() float64    { return s.efficiency }
-func (s *efficiencyStore) SetChargeEfficiency(eff float64) { s.efficiency = eff }
+func (s *gradientStore) GetChargeGradient() float64  { return s.gradient }
+func (s *gradientStore) SetChargeGradient(g float64) { s.gradient = g }
 
-func TestEstimatorStoredEfficiency(t *testing.T) {
+// charge simulates a session charging from soc 20% at the given efficiency
+func charge(ce *Estimator, efficiency float64, socs ...float64) {
+	for _, soc := range socs {
+		ce.Soc(&soc, (soc-20)*10e3/efficiency/100)
+	}
+}
+
+func TestEstimatorStoredGradient(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	vehicle := api.NewMockVehicle(ctrl)
 	vehicle.EXPECT().Capacity().Return(float64(10)).AnyTimes()
 
-	store := new(efficiencyStore)
+	store := new(gradientStore)
 	ce := NewEstimator(util.NewLogger("foo"), vehicle).WithStore(store)
 	assert.InDelta(t, 10e3/ChargeEfficiency/100, ce.energyPerSocStep, 1e-9, "default without stored value")
 
-	// 95% efficiency: 105.26 Wh per soc %
-	for _, soc := range []float64{20, 35, 50} {
-		ce.Soc(&soc, (soc-20)*10e3/0.95/100)
-		if soc == 35 {
-			assert.Zero(t, store.efficiency, "not stored below minStoreSocDiff")
-		}
-	}
-	assert.InDelta(t, 0.95, store.efficiency, 1e-9)
+	// first session stores the measured gradient as is, but only from minStoreSocDiff on
+	charge(ce, 0.95, 20, 35)
+	assert.Zero(t, store.gradient, "not stored below minStoreSocDiff")
+	charge(ce, 0.95, 50)
+	assert.InDelta(t, 10e3/0.95/100, store.gradient, 1e-9)
 
-	// next session starts from the stored efficiency
+	// next session starts from the stored gradient
 	ce.Reset()
 	assert.InDelta(t, 10e3/0.95/100, ce.energyPerSocStep, 1e-9)
 
-	// efficiency above 100% is capped by the physical capacity
+	// one averaging step per session anchored at the session start value, weighted by soc increase
+	prev := store.gradient
+	charge(ce, 0.85, 20, 45, 60)
+	assert.InDelta(t, 0.8*prev+0.2*10e3/0.85/100, store.gradient, 1e-9, "40% soc increase")
+
 	ce.Reset()
-	for _, soc := range []float64{20, 50} {
-		ce.Soc(&soc, (soc-20)*10e3/1.2/100)
-	}
-	assert.Equal(t, 1.0, store.efficiency)
+	prev = store.gradient
+	charge(ce, 0.9, 20, 100)
+	assert.InDelta(t, 0.65*prev+0.35*10e3/0.9/100, store.gradient, 1e-9, "weight capped")
+
+	// gradient is stored uncapped, capacity cap only applies to the estimate
+	store.gradient = 0
+	ce.Reset()
+	charge(ce, 1.1, 20, 50)
+	assert.InDelta(t, 10e3/1.1/100, store.gradient, 1e-9)
+	assert.Equal(t, 10e3, ce.virtualCapacity())
+}
+
+func TestEstimatorImplausibleGradient(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	vehicle := api.NewMockVehicle(ctrl)
+	vehicle.EXPECT().Capacity().Return(float64(10)).AnyTimes()
+
+	// stored gradient implying 30% efficiency is ignored
+	store := &gradientStore{gradient: 10e3 / 0.3 / 100}
+	ce := NewEstimator(util.NewLogger("foo"), vehicle).WithStore(store)
+	assert.InDelta(t, 10e3/ChargeEfficiency/100, ce.energyPerSocStep, 1e-9)
+
+	// implausible session gradient is not stored
+	store.gradient = 0
+	ce.Reset()
+	charge(ce, 1.5, 20, 50)
+	assert.Zero(t, store.gradient)
 }
 
 func TestEstimatorConcurrentAccess(t *testing.T) {

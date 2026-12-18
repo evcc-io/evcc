@@ -121,5 +121,5 @@ const (
 	VehicleLimitSoc        = "vehicleLimitSoc"        // vehicle api soc limit
 	VehicleClimaterActive  = "vehicleClimaterActive"  // vehicle climater active
 	VehicleWelcomeActive   = "vehicleWelcomeActive"   // vehicle might need welcome charge
-	ChargeEfficiency       = "chargeEfficiency"       // learned vehicle charge efficiency
+	ChargeGradient         = "chargeGradient"         // learned vehicle energy per soc percent
 )

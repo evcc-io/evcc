@@ -48,8 +48,8 @@ type API interface {
 	// SetPlanStrategy sets the plan strategy
 	SetPlanStrategy(api.PlanStrategy) error
 
-	// GetChargeEfficiency returns the learned charge efficiency, 0 if unknown
-	GetChargeEfficiency() float64
-	// SetChargeEfficiency stores the learned charge efficiency
-	SetChargeEfficiency(float64)
+	// GetChargeGradient returns the learned energy per soc percent in Wh, 0 if unknown
+	GetChargeGradient() float64
+	// SetChargeGradient stores the learned energy per soc percent in Wh
+	SetChargeGradient(float64)
 }

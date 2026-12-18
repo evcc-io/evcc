@@ -235,15 +235,15 @@ func (v *adapter) SetPlanStrategy(planStrategy api.PlanStrategy) error {
 	return nil
 }
 
-// GetChargeEfficiency returns the learned charge efficiency, 0 if unknown
-func (v *adapter) GetChargeEfficiency() float64 {
-	if v, err := settings.Float(v.key() + keys.ChargeEfficiency); err == nil {
+// GetChargeGradient returns the learned energy per soc percent in Wh, 0 if unknown
+func (v *adapter) GetChargeGradient() float64 {
+	if v, err := settings.Float(v.key() + keys.ChargeGradient); err == nil {
 		return v
 	}
 	return 0
 }
 
-// SetChargeEfficiency stores the learned charge efficiency
-func (v *adapter) SetChargeEfficiency(efficiency float64) {
-	settings.SetFloat(v.key()+keys.ChargeEfficiency, efficiency)
+// SetChargeGradient stores the learned energy per soc percent in Wh
+func (v *adapter) SetChargeGradient(gradient float64) {
+	settings.SetFloat(v.key()+keys.ChargeGradient, gradient)
 }

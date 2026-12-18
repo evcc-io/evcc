@@ -15,7 +15,15 @@ const (
 	maxChargePower = 50000.0 // charge power up to maxChargeSoc
 	maxChargeSoc   = 50.0    // soc up to which maxChargePower is available
 
-	minStoreSocDiff = 20.0 // soc increase within a session required to store the learned efficiency
+	minStoreSocDiff = 20.0 // soc increase within a session required to store the learned gradient
+
+	// plausible range of the efficiency implied by a learned gradient
+	minEfficiency = 0.5
+	maxEfficiency = 1.2
+
+	// EMA weight of a session's gradient, scaled by its soc increase to average over roughly 3 to 5 sessions
+	minGradientWeight = 0.15
+	maxGradientWeight = 0.35
 
 	// power reduction per soc percent above maxChargeSoc
 	powerPerSoc = (maxChargePower - minChargePower) / (100 - maxChargeSoc)
@@ -26,16 +34,16 @@ const (
 type Estimator struct {
 	mu       sync.Mutex
 	log      *util.Logger
-	capacity float64         // vehicle capacity in Wh
-	store    EfficiencyStore // optional per-vehicle store of the learned efficiency
+	capacity float64       // vehicle capacity in Wh
+	store    GradientStore // optional per-vehicle store of the learned gradient
 
 	session
 }
 
-// EfficiencyStore persists the learned charge efficiency across sessions
-type EfficiencyStore interface {
-	GetChargeEfficiency() float64
-	SetChargeEfficiency(float64)
+// GradientStore persists the learned energy per soc percent across sessions
+type GradientStore interface {
+	GetChargeGradient() float64
+	SetChargeGradient(float64)
 }
 
 // session holds the per-session estimator state
@@ -47,6 +55,7 @@ type session struct {
 	prevSoc           float64 // vehicle soc at last soc change in %
 	prevChargedEnergy float64 // charged energy at last soc change in Wh
 	sampled           bool    // a valid vehicle soc was received
+	storedGradient    float64 // gradient stored by previous sessions in Wh, 0 if unknown
 }
 
 // NewEstimator creates new estimator
@@ -59,28 +68,63 @@ func NewEstimator(log *util.Logger, vehicle api.Vehicle) *Estimator {
 	return s
 }
 
-// WithStore starts each session from the efficiency learned in previous sessions and stores newly learned values
-func (s *Estimator) WithStore(store EfficiencyStore) *Estimator {
+// WithStore starts each session from the gradient learned in previous sessions and stores newly learned values
+func (s *Estimator) WithStore(store GradientStore) *Estimator {
 	s.store = store
 	s.Reset()
 	return s
 }
 
-// Reset clears session samples and restores the initial charging efficiency.
+// Reset clears session samples and restores the initial gradient.
 func (s *Estimator) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	efficiency := ChargeEfficiency
-	if s.store != nil {
-		if eff := s.store.GetChargeEfficiency(); eff > 0 && eff <= 1 {
-			efficiency = eff
-		}
+	s.session = session{
+		energyPerSocStep: s.capacity / ChargeEfficiency / 100,
 	}
 
-	s.session = session{
-		energyPerSocStep: s.capacity / efficiency / 100,
+	if s.store == nil {
+		return
 	}
+
+	if g := s.store.GetChargeGradient(); g > 0 {
+		if !s.plausible(g) {
+			s.log.WARN.Printf("ignoring stored soc gradient: %.1fWh (efficiency: %.0f%%), check vehicle capacity", g, s.efficiency(g)*100)
+			return
+		}
+
+		s.storedGradient = g
+		s.energyPerSocStep = g
+		s.log.DEBUG.Printf("soc gradient restored: %.1fWh (efficiency: %.0f%%)", g, s.efficiency(g)*100)
+	}
+}
+
+// efficiency returns the charge efficiency implied by the gradient
+func (s *Estimator) efficiency(gradient float64) float64 {
+	return s.capacity / (gradient * 100)
+}
+
+// plausible checks if the gradient implies a plausible charge efficiency
+func (s *Estimator) plausible(gradient float64) bool {
+	eff := s.efficiency(gradient)
+	return eff >= minEfficiency && eff <= maxEfficiency
+}
+
+// storeGradient averages the session's gradient into the stored value, anchored at the value from session start
+// to apply exactly one averaging step per session
+func (s *Estimator) storeGradient(socDiff float64) {
+	g := s.energyPerSocStep
+	if !s.plausible(g) {
+		return
+	}
+
+	if s.storedGradient > 0 {
+		weight := min(max(socDiff/200, minGradientWeight), maxGradientWeight)
+		g = (1-weight)*s.storedGradient + weight*g
+	}
+
+	s.store.SetChargeGradient(g)
 }
 
 // virtualCapacity returns the estimated capacity in Wh, never below the vehicle's physical capacity
@@ -184,7 +228,7 @@ func (s *Estimator) Soc(fetchedSoc *float64, chargedEnergy float64) float64 {
 
 		// early gradients rest on few coarse soc steps, keep only well-founded values
 		if s.store != nil && socDiff >= minStoreSocDiff {
-			s.store.SetChargeEfficiency(s.capacity / s.virtualCapacity())
+			s.storeGradient(socDiff)
 		}
 	}
 

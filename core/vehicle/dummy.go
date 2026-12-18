@@ -83,9 +83,9 @@ func (v *dummy) SetPlanStrategy(strategy api.PlanStrategy) error {
 	return nil
 }
 
-func (v *dummy) GetChargeEfficiency() float64 {
+func (v *dummy) GetChargeGradient() float64 {
 	return 0
 }
 
-func (v *dummy) SetChargeEfficiency(efficiency float64) {
+func (v *dummy) SetChargeGradient(gradient float64) {
 }
