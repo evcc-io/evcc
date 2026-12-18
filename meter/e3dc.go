@@ -10,6 +10,7 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
+	"github.com/evcc-io/evcc/cmd/shutdown"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/templates"
@@ -21,8 +22,7 @@ type E3dc struct {
 	implement.Caps
 	log            *util.Logger
 	mu             sync.Mutex
-	modeMu         sync.Mutex
-	modeUpdates    chan api.BatteryMode
+	control        *batteryControl
 	dischargeLimit uint32
 	maxCharge      uint32          // device max battery charge power from sys specs
 	maxDischarge   uint32          // device max battery discharge power from sys specs
@@ -30,6 +30,9 @@ type E3dc struct {
 	usage          templates.Usage // TODO check if we really want to depend on templates
 	conn           *rscp.Client
 	retry          func() error
+	closeOnce      sync.Once
+	closeErr       error
+	unregister     func()
 }
 
 func init() {
@@ -85,23 +88,12 @@ func NewE3dcFromConfig(other map[string]any) (api.Meter, error) {
 		ReceiveTimeout:    cc.Timeout,
 	}
 
-	controlPowerLimits := func() (float64, float64, error) {
-		return cc.MaxChargePower, cc.MaxDischargePower, nil
-	}
-	if cc.MaxChargePower == 0 && cc.MaxDischargePower == 0 {
-		controlPowerLimits = nil
-	}
-
-	return newE3dc(cfg, cc.Usage, cc.DischargeLimit, cc.MaxGridPower, cc.MinFeedInPower, cc.SupportTimeout, cc.ExternalPower, cc.batteryCapacity.Decorator(), cc.pvMaxACPower.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits.Decorator(), controlPowerLimits)
+	return NewE3dc(cfg, cc.Usage, cc.DischargeLimit, cc.MaxGridPower, cc.MinFeedInPower, cc.SupportTimeout, cc.ExternalPower, cc.batteryCapacity.Decorator(), cc.pvMaxACPower.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits.Decorator())
 }
 
 var e3dcOnce sync.Once
 
 func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32, maxGridPower, minFeedInPower int64, supportTimeout time.Duration, externalPower bool, capacity func() (float64, error), maxacpower func() float64, batterySocLimits, batteryPowerLimits func() (float64, float64, error)) (api.Meter, error) {
-	return newE3dc(cfg, usage, dischargeLimit, maxGridPower, minFeedInPower, supportTimeout, externalPower, capacity, maxacpower, batterySocLimits, batteryPowerLimits, batteryPowerLimits)
-}
-
-func newE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32, maxGridPower, minFeedInPower int64, supportTimeout time.Duration, externalPower bool, capacity func() (float64, error), maxacpower func() float64, batterySocLimits, batteryPowerLimits, controlPowerLimits func() (float64, float64, error)) (api.Meter, error) {
 	log := util.NewLogger("e3dc")
 	e3dcOnce.Do(func() {
 		util.RouteLogrus(rscp.Log, log)
@@ -132,15 +124,20 @@ func newE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32
 	implement.May(m, implement.MaxACPowerGetter(maxacpower))
 
 	if usage == templates.UsageBattery {
-		m.modeUpdates = make(chan api.BatteryMode, 1)
 		implement.May(m, implement.BatteryCapacity(capacity))
 		implement.Has(m, implement.Battery(m.batterySoc))
 		implement.Has(m, implement.BatteryController(m.getBatteryModes, m.setBatteryMode))
-		if err := m.startControl(batterySocLimits, controlPowerLimits, maxGridPower, minFeedInPower, supportTimeout); err != nil {
+		if err := m.startControl(batterySocLimits, batteryPowerLimits, maxGridPower, minFeedInPower, supportTimeout); err != nil {
 			m.conn.Disconnect()
 			return nil, err
 		}
 	}
+
+	m.unregister = shutdown.Register(func() {
+		if err := m.Close(); err != nil {
+			m.log.ERROR.Printf("shutdown: %v", err)
+		}
+	})
 
 	return m, nil
 }
@@ -245,20 +242,34 @@ func (m *E3dc) setBatteryMode(mode api.BatteryMode) error {
 		return errInvalidBatteryMode(mode)
 	}
 
-	m.modeMu.Lock()
-	defer m.modeMu.Unlock()
-
-	select {
-	case m.modeUpdates <- mode:
-	default:
-		select {
-		case <-m.modeUpdates:
-		default:
-		}
-		m.modeUpdates <- mode
+	if m.control == nil {
+		return errors.New("battery controller is not running")
 	}
+	return m.control.setMode(mode)
+}
 
-	return nil
+// Close stops the battery controller and disconnects the E3/DC client.
+func (m *E3dc) Close() error {
+	m.closeOnce.Do(func() {
+		if m.unregister != nil {
+			m.unregister()
+		}
+
+		var errs []error
+		if m.control != nil {
+			if err := m.control.stopAndReset(); err != nil {
+				errs = append(errs, err)
+			}
+		}
+
+		m.mu.Lock()
+		if err := m.conn.Disconnect(); err != nil {
+			errs = append(errs, err)
+		}
+		m.mu.Unlock()
+		m.closeErr = errors.Join(errs...)
+	})
+	return m.closeErr
 }
 
 func (m *E3dc) controlSettings() (float64, error) {
@@ -310,6 +321,20 @@ func (m *E3dc) controlSettings() (float64, error) {
 	}
 
 	return parseEmergencyPowerReserveSoc(readings[1])
+}
+
+func (m *E3dc) setPowerLimitsUsed(used bool) error {
+	request := *rscp.NewMessage(rscp.EMS_REQ_SET_POWER_SETTINGS, []rscp.Message{
+		*rscp.NewMessage(rscp.EMS_POWER_LIMITS_USED, used),
+	})
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	response, err := m.retryMessage(request)
+	if err != nil {
+		return err
+	}
+	return rscpError(*response)
 }
 
 func rscpError(msg ...rscp.Message) error {
