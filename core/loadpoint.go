@@ -36,6 +36,7 @@ import (
 const (
 	evChargeStart         = "start"      // update chargeTimer
 	evChargeStop          = "stop"       // update chargeTimer
+	evChargerEnable       = "enable"     // charger enabled
 	evChargeCurrent       = "current"    // update fakeChargeMeter
 	evChargePower         = "power"      // update chargeRater
 	evVehicleConnect      = "connect"    // vehicle connected
@@ -541,6 +542,7 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 		rt := wrapper.NewChargeRater(lp.log, lp.chargeMeter)
 		_ = lp.bus.Subscribe(evChargePower, rt.SetChargePower)
 		_ = lp.bus.Subscribe(evVehicleConnect, func() { rt.StartCharge(false) })
+		_ = lp.bus.Subscribe(evChargerEnable, rt.EnableCharge)
 		_ = lp.bus.Subscribe(evChargeStart, func() { rt.StartCharge(true) })
 		_ = lp.bus.Subscribe(evChargeStop, rt.StopCharge)
 		lp.chargeRater = rt
@@ -552,6 +554,7 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 	} else {
 		ct := wrapper.NewChargeTimer()
 		_ = lp.bus.Subscribe(evVehicleConnect, func() { ct.StartCharge(false) })
+		_ = lp.bus.Subscribe(evChargerEnable, ct.EnableCharge)
 		_ = lp.bus.Subscribe(evChargeStart, func() { ct.StartCharge(true) })
 		_ = lp.bus.Subscribe(evChargeStop, ct.StopCharge)
 		lp.chargeTimer = ct
@@ -1156,6 +1159,7 @@ func (lp *Loadpoint) setLimit(current float64) error {
 
 		// start/stop vehicle wake-up timer
 		if enabled {
+			lp.bus.Publish(evChargerEnable)
 			lp.startWakeUpTimer()
 		} else {
 			lp.stopWakeUpTimer()
@@ -1681,7 +1685,7 @@ func (lp *Loadpoint) minCharging() error {
 
 // pvScalePhases switches phases if necessary and returns number of phases switched to.
 // mayDisable indicates that insufficient surplus can stop charging via the pv disable timer.
-func (lp *Loadpoint) pvScalePhases(sitePower float64, limits currentLimits, mayDisable bool) int {
+func (lp *Loadpoint) pvScalePhases(sitePower, batteryPower float64, limits currentLimits, mayDisable bool) int {
 	phases := lp.GetPhases()
 
 	// observed phase state inconsistency
@@ -1721,10 +1725,16 @@ func (lp *Loadpoint) pvScalePhases(sitePower float64, limits currentLimits, mayD
 		// for, scaling down is the only way to reduce power (#33208).
 		// Climater keep-alive suppresses the disable timer, checked last to avoid vehicle polling.
 		min1p := limits.minCurrent(1)
-		useful := !mayDisable || grid.PowerToCurrent(availablePower, 1) >= min1p || lp.vehicleClimateActive()
+		min1pPower := grid.CurrentToPower(min1p, 1) - lp.pvDisableThreshold(min1p, batteryPower, 1)
+		// floor the draw at min power when charging like projectPhaseSwitch, so this agrees with the disable check in pvMaxCurrent
+		projectedAvailable := availablePower
+		if lp.charging() {
+			projectedAvailable = max(lp.chargePower, grid.CurrentToPower(minCurrent, activePhases)) - sitePower
+		}
+		useful := !mayDisable || projectedAvailable >= min1pPower || lp.vehicleClimateActive()
 		disable = insufficient && !useful
 		if disable {
-			lp.log.DEBUG.Printf("available power %.0fW < %.0fW min 1p threshold, disabling instead of scaling down", availablePower, grid.CurrentToPower(min1p, 1))
+			lp.log.DEBUG.Printf("available power %.0fW < %.0fW min 1p threshold, disabling instead of scaling down", projectedAvailable, min1pPower)
 		}
 
 		// scaling down also frees load management headroom for min power on activePhases
@@ -1899,9 +1909,21 @@ func (lp *Loadpoint) boostPower(batteryPower float64) float64 {
 // Support ends once the battery is maxed out: the balance it has to cover exceeds
 // the pv disable threshold or its discharge limit would be exceeded (issue #32151).
 func (lp *Loadpoint) batterySupported(sitePower, batteryPower float64, batteryBuffered, batteryStart bool) bool {
-	// a session the welcome charge started is not surplus charging the battery should sustain
-	if !batteryStart && !(batteryBuffered && lp.charging() && lp.welcomeUntil.IsZero()) {
-		return false
+	if !batteryStart {
+		// without battery start, only sustain a session already running
+		if !batteryBuffered || !lp.charging() {
+			return false
+		}
+
+		// a session the welcome charge started is not surplus charging the battery should sustain
+		if !lp.welcomeUntil.IsZero() {
+			return false
+		}
+
+		// a continuous device runs on its own: only sustain a session evcc enabled
+		if lp.chargerHasFeature(api.Continuous) && !lp.enabled {
+			return false
+		}
 	}
 
 	limits := lp.effectiveCurrentLimits()
@@ -1995,7 +2017,7 @@ func (lp *Loadpoint) pvMaxCurrent(sitePower, batteryPower float64, batteryBuffer
 	// switch phases up/down
 	var scaledTo int
 	if lp.hasPhaseSwitching() && lp.phaseSwitchCompleted() {
-		scaledTo = lp.pvScalePhases(sitePower, limits, mayDisable)
+		scaledTo = lp.pvScalePhases(sitePower, batteryPower, limits, mayDisable)
 	}
 
 	// a disabled charger decides its start on the phases it switches to when enabled
@@ -2354,19 +2376,22 @@ func (lp *Loadpoint) publishChargeProgress() {
 		// workaround for Go-E resetting during disconnect, see
 		// https://github.com/evcc-io/evcc/issues/5092
 		switch session := f - lp.chargedAtStartup; {
+		case !lp.connected():
+			// chargers like go-e keep the last session's energy while disconnected
+
 		case session > maxSessionEnergy:
 			// guard against meters reporting register garbage, see
 			// https://github.com/evcc-io/evcc/issues/32159
 			lp.log.WARN.Printf("ignoring implausible session energy: %.3fkWh", session)
 
 		case session > 0:
-			added, addedGreen := lp.energyMetrics.Update(session)
+			added, addedSolar := lp.energyMetrics.Update(session)
 			if added > 0 {
 				lp.log.DEBUG.Printf("session energy: %.3fkWh", f)
 			}
 
 			if telemetry.Enabled() && added > 0 {
-				telemetry.UpdateEnergy(added, addedGreen)
+				telemetry.UpdateEnergy(added, addedSolar)
 			}
 		}
 	} else if !errors.Is(err, api.ErrNotAvailable) {
@@ -2598,7 +2623,7 @@ func (lp *Loadpoint) phaseSwitchCompleted() bool {
 }
 
 // Update is the main control function. It reevaluates meters and charger state
-func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, greenShare float64, effPrice, effCo2 *float64, dim *dimState) {
+func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effPrice, effCo2 *float64, dim *dimState) {
 	// hold battery boost when SOC drops below the limit: stop draining the battery, but
 	// keep the vehicle prioritised over recharging it (via sitePower priorityAdjustment)
 	// until the vehicle disconnects or the limit is relaxed (see SetBatteryBoostLimit).
@@ -2629,7 +2654,7 @@ func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin
 	lp.updateChargeVoltages()
 	lp.phasesFromChargeCurrents()
 
-	lp.energyMetrics.SetEnvironment(greenShare, effPrice, effCo2)
+	lp.energyMetrics.SetEnvironment(autarky, effPrice, effCo2)
 
 	// update ChargeRater here to make sure initial meter update is caught
 	lp.bus.Publish(evChargeCurrent, lp.offeredCurrent)

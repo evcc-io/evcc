@@ -13,24 +13,54 @@ params:
     choice: ["grid", "pv"]
   - name: host
 render: |
+  {{- $cat := 1 }}
+  {{- if eq .usage "pv" }}{{ $cat = 4 }}{{ end }}
   type: custom
-  {{- if eq .usage "grid" }}
   power:
     source: http
     uri: http://{{ .host }}/api/status?filter=ccp
-    jq: .ccp[1]
+    jq: .ccp[{{ $cat }}]
   energy:
     source: http
     uri: http://{{ .host }}/api/status?filter=cec
-    jq: .cec[1][0]/1000
-  {{- end }}
-  {{- if eq .usage "pv" }}
-  power:
-    source: http
-    uri: http://{{ .host }}/api/status?filter=ccp
-    jq: .ccp[4]
-  energy:
-    source: http
-    uri: http://{{ .host }}/api/status?filter=cec
-    jq: .cec[4][0]/1000
-  {{- end }}
+    jq: .cec[{{ $cat }}][0]/1000
+  # cpc holds unsigned currents, sensor powers (isv) carry the direction
+  currents:
+    - source: http
+      uri: http://{{ .host }}/api/status?filter=cpc,isv,ccf,ips,usv
+      cache: 1s
+      jq: .cpc[{{ $cat }}][0] // 0
+    - source: http
+      uri: http://{{ .host }}/api/status?filter=cpc,isv,ccf,ips,usv
+      cache: 1s
+      jq: .cpc[{{ $cat }}][1] // 0
+    - source: http
+      uri: http://{{ .host }}/api/status?filter=cpc,isv,ccf,ips,usv
+      cache: 1s
+      jq: .cpc[{{ $cat }}][2] // 0
+  powers:
+    - source: http
+      uri: http://{{ .host }}/api/status?filter=cpc,isv,ccf,ips,usv
+      cache: 1s
+      jq: . as $s | [range(0; $s.isv | length) | select($s.ips[.] == 0) | $s.isv[.].p * $s.ccf[.][{{ $cat }}]] | add // 0
+    - source: http
+      uri: http://{{ .host }}/api/status?filter=cpc,isv,ccf,ips,usv
+      cache: 1s
+      jq: . as $s | [range(0; $s.isv | length) | select($s.ips[.] == 1) | $s.isv[.].p * $s.ccf[.][{{ $cat }}]] | add // 0
+    - source: http
+      uri: http://{{ .host }}/api/status?filter=cpc,isv,ccf,ips,usv
+      cache: 1s
+      jq: . as $s | [range(0; $s.isv | length) | select($s.ips[.] == 2) | $s.isv[.].p * $s.ccf[.][{{ $cat }}]] | add // 0
+  voltages:
+    - source: http
+      uri: http://{{ .host }}/api/status?filter=cpc,isv,ccf,ips,usv
+      cache: 1s
+      jq: .usv[0].u1
+    - source: http
+      uri: http://{{ .host }}/api/status?filter=cpc,isv,ccf,ips,usv
+      cache: 1s
+      jq: .usv[0].u2
+    - source: http
+      uri: http://{{ .host }}/api/status?filter=cpc,isv,ccf,ips,usv
+      cache: 1s
+      jq: .usv[0].u3

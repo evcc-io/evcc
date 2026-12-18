@@ -579,6 +579,30 @@ func TestChargedEnergyAtDisconnect(t *testing.T) {
 	ctrl.Finish()
 }
 
+func TestChargeProgressIgnoresEnergyWhileDisconnected(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	rater := api.NewMockChargeRater(ctrl)
+
+	lp := &Loadpoint{
+		log:         util.NewLogger("foo"),
+		bus:         evbus.New(),
+		clock:       clock.NewMock(),
+		chargeRater: rater,
+		chargeTimer: &Null{},
+		status:      api.StatusA,
+	}
+
+	// go-e keeps the last session's energy while disconnected
+	rater.EXPECT().ChargedEnergy().Return(61.14, nil)
+	lp.publishChargeProgress()
+	assert.Zero(t, lp.GetChargedEnergy())
+
+	lp.status = api.StatusB
+	rater.EXPECT().ChargedEnergy().Return(1.0, nil)
+	lp.publishChargeProgress()
+	assert.Equal(t, 1000.0, lp.GetChargedEnergy())
+}
+
 func TestSocPoll(t *testing.T) {
 	clock := clock.NewMock()
 	tRefresh := pollInterval
@@ -1186,6 +1210,30 @@ func TestBatterySupport(t *testing.T) {
 
 	assert.True(t, lp.batterySupported(minPower+1000, minPower, true, false), "scale down removes the import")
 	assert.False(t, lp.batterySupported(2*minPower, minPower, true, false), "import remains after scale down")
+}
+
+// TestBatterySupportContinuousNotEnabled verifies that bufferSoc does not sustain a
+// continuous device running on its own without evcc's enable
+func TestBatterySupportContinuousNotEnabled(t *testing.T) {
+	lp := &Loadpoint{
+		log:            util.NewLogger("foo"),
+		clock:          clock.NewMock(),
+		charger:        &featureCharger{features: []api.Feature{api.Continuous}},
+		site:           &mockSite{},
+		minCurrent:     minA,
+		maxCurrent:     maxA,
+		phases:         3,
+		measuredPhases: 3,
+		solarShare:     1,
+		status:         api.StatusC,
+	}
+
+	minPower := grid.CurrentToPower(minA, 3)
+
+	assert.False(t, lp.batterySupported(minPower, minPower, true, false), "device running on its own")
+
+	lp.enabled = true
+	assert.True(t, lp.batterySupported(minPower, minPower, true, false), "session evcc enabled")
 }
 
 func TestBatteryStartEnableDelay(t *testing.T) {

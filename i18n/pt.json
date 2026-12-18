@@ -866,9 +866,6 @@
       "warningUrlPath": "A URL normalmente não precisa de um caminho. Tem a certeza de que está correto?"
     },
     "ocpp": {
-      "forwardingConfigured": "Reencaminhamento configurado",
-      "forwardingError": "Erro de reencaminhamento",
-      "forwardingOff": "Não há reencaminhamento configurado",
       "noChargers": "Não foram detectados carregadores OCPP.",
       "stations": "Identificadores de estação",
       "stationsHelp": "Carregadores OCPP configurados e detetados. Para além do controlo local, é possível reencaminhar mensagens para um servidor externo (por exemplo, para efeitos de faturação).",
@@ -889,14 +886,6 @@
       "labelInsecure": "Validação do certificado",
       "password": "Password",
       "passwordHelp": "Para a autenticação HTTP básica no servidor upstream.",
-      "readOnly": {
-        "check": "Bloquear comandos do servidor upstream",
-        "help": {
-          "false": "O Upstream pode enviar comandos ao carregador através do evcc.",
-          "true": "O Upstream recebe todas as mensagens do carregador, mas não consegue enviar comandos. O evcc mantém o controlo exclusivo."
-        },
-        "label": "Comandos upstream"
-      },
       "status": "Estado",
       "upstreamStationId": "Identificação da estação",
       "upstreamStationIdHelp": "Identificador do carregador enviado para o servidor upstream.",

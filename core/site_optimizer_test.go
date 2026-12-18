@@ -282,10 +282,13 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		precondition time.Duration
+		ac           api.AlwaysCharge
 		pinned       bool
 	}{
-		{"late charging", 7 * 24 * time.Hour, true},
-		{"cheapest", 0, false},
+		{"late charging", 7 * 24 * time.Hour, api.AlwaysChargeOff, true},
+		{"cheapest", 0, api.AlwaysChargeOff, false},
+		// always charge is not held back for late charging
+		{"always charge", 7 * 24 * time.Hour, api.AlwaysChargeOn, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -304,7 +307,7 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 			lp.EXPECT().EffectiveMinPower().Return(4140.0).AnyTimes()
 			lp.EXPECT().EffectiveMaxPower().Return(11040.0).AnyTimes()
 			lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
-			lp.EXPECT().GetAlwaysCharge().Return(api.AlwaysChargeOff).AnyTimes()
+			lp.EXPECT().GetAlwaysCharge().Return(tc.ac).AnyTimes()
 			lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
 			lp.EXPECT().GetSmartCostLimit().Return(nil).AnyTimes()
 			lp.EXPECT().GetSocPlanGoals().Return(nil).AnyTimes()
@@ -328,6 +331,47 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 			assert.InDeltaSlice(t, []float32{0, 0, 0, 0, 2500, 0, 0, 0}, req.SCap, 1)
 		})
 	}
+}
+
+// TestLoadpointRequestPlannerGoalAboveLimit guards that the planner's plan goal above the limit
+// raises s_max, so the optimizer does not cut the planned charge off at the limit (optimizer#357)
+func TestLoadpointRequestPlannerGoalAboveLimit(t *testing.T) {
+	site := &Site{log: util.NewLogger("foo")}
+
+	eos := time.Now().Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
+	planTime := eos.Add(4 * tariff.SlotDuration)
+	plan := api.Rates{{Start: eos, End: planTime}}
+
+	ctrl := gomock.NewController(t)
+
+	v := api.NewMockVehicle(ctrl)
+	v.EXPECT().Capacity().Return(10.0).AnyTimes()
+	v.EXPECT().GetTitle().Return("").AnyTimes()
+
+	lp := loadpoint.NewMockAPI(ctrl)
+	lp.EXPECT().GetVehicle().Return(v).AnyTimes()
+	lp.EXPECT().GetSoc().Return(50.0).AnyTimes()
+	lp.EXPECT().EffectiveLimitSoc().Return(80).AnyTimes()
+	lp.EXPECT().GetLimitEnergy().Return(0.0).AnyTimes()
+	lp.EXPECT().GetTitle().Return("lp").AnyTimes()
+	lp.EXPECT().EffectiveMinPower().Return(4140.0).AnyTimes()
+	lp.EXPECT().EffectiveMaxPower().Return(11040.0).AnyTimes()
+	lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
+	lp.EXPECT().GetAlwaysCharge().Return(api.AlwaysChargeOff).AnyTimes()
+	lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
+	lp.EXPECT().GetSmartCostLimit().Return(nil).AnyTimes()
+	lp.EXPECT().GetSocPlanGoals().Return(nil).AnyTimes()
+	lp.EXPECT().EffectivePlanTime().Return(planTime).AnyTimes()
+	lp.EXPECT().GetPlanGoal().Return(95.0, true).AnyTimes()
+	lp.EXPECT().GetPlanRequiredDuration(95.0, 11040.0).Return(time.Hour).AnyTimes()
+	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{}).AnyTimes()
+	lp.EXPECT().GetPlan(planTime, time.Hour, time.Duration(0), false).Return(plan).AnyTimes()
+
+	req, _ := site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
+
+	assert.Equal(t, float32(9500), req.SMax)
+	// 4.5 kWh stored take 5 kWh from the grid, none of it cleared at the 80% limit
+	assert.InDeltaSlice(t, []float32{0, 1250, 1250, 1250, 1250, 0, 0, 0}, req.PDemand, 1)
 }
 
 // TestApplyPlanGoalEnergy guards that an energy plan only asks for the missing energy on top of

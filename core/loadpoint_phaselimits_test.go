@@ -283,7 +283,7 @@ func TestPvScalePhasesPhaseDependentLimits(t *testing.T) {
 				charger.MockPhaseSwitcher.EXPECT().Phases1p3p(tc.toPhases).Return(nil)
 			}
 
-			require.Equal(t, tc.res, lp.pvScalePhases(tc.sitePower, lp.effectiveCurrentLimits(), true))
+			require.Equal(t, tc.res, lp.pvScalePhases(tc.sitePower, 0, lp.effectiveCurrentLimits(), true))
 			require.Equal(t, tc.toPhases, lp.phases)
 		})
 	}
@@ -418,7 +418,7 @@ func TestPvScalePhasesAboveActiveMax(t *testing.T) {
 	switcher.EXPECT().Phases1p3p(3).Return(nil)
 
 	// 5000 W cover the 3p min of 7 A
-	assert.Equal(t, 3, lp.pvScalePhases(lp.chargePower-5000, lp.effectiveCurrentLimits(), true))
+	assert.Equal(t, 3, lp.pvScalePhases(lp.chargePower-5000, 0, lp.effectiveCurrentLimits(), true))
 }
 
 func TestLimitPhasesUnknownPhasesMeasured(t *testing.T) {

@@ -815,9 +815,6 @@
       "warningUrlPath": "通常URLにパスは必要ありません。これで間違いありませんか？"
     },
     "ocpp": {
-      "forwardingConfigured": "転送設定済み",
-      "forwardingError": "転送エラー",
-      "forwardingOff": "転送未設定",
       "noChargers": "OCPP充電器は検出されませんでした。",
       "stations": "ステーションID",
       "stationsHelp": "設定済みおよび検出されたOCPP充電器です。ローカル制御に加えて、メッセージを外部サーバー(課金用など)へ転送できます。",
@@ -838,14 +835,6 @@
       "labelInsecure": "証明書の検証",
       "password": "パスワード",
       "passwordHelp": "上位サーバーへのHTTP Basic認証用。",
-      "readOnly": {
-        "check": "上位サーバーからのコマンドをブロック",
-        "help": {
-          "false": "上位サーバーはevcc経由で充電器にコマンドを送信できます。",
-          "true": "上位サーバーは充電器のすべてのメッセージを受信しますが、コマンドは送信できません。evccが排他的に制御します。"
-        },
-        "label": "上位サーバーのコマンド"
-      },
       "status": "ステータス",
       "upstreamStationId": "ステーションID",
       "upstreamStationIdHelp": "上位サーバーへ送信される充電器の識別子。",

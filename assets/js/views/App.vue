@@ -87,6 +87,7 @@ export default defineComponent({
 				website: window.evcc?.customWebsite ?? "",
 				email: window.evcc?.customEmail ?? "",
 				phone: window.evcc?.customPhone ?? "",
+				extTitle: window.evcc?.customExtTitle ?? "",
 			};
 		},
 		showRoutes() {
@@ -124,6 +125,7 @@ export default defineComponent({
 			return {
 				installed: window.evcc?.version,
 				customBrand: this.custom.brand,
+				customExtTitle: this.custom.extTitle,
 				wizardPending: wizardPending(),
 				timezoneMissing: timeZoneMissing(
 					this.state.timezoneConfigured,

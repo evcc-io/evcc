@@ -1,6 +1,8 @@
 package keys
 
 const (
+	AutarkyHome           = "autarkyHome"
+	AutarkyLoadpoints     = "autarkyLoadpoints"
 	Aux                   = "aux"
 	AuxPower              = "auxPower"
 	Circuits              = "circuits"
@@ -8,8 +10,6 @@ const (
 	Country               = "country"
 	Currency              = "currency"
 	Ext                   = "ext"
-	GreenShareHome        = "greenShareHome"
-	GreenShareLoadpoints  = "greenShareLoadpoints"
 	GridConfigured        = "gridConfigured"
 	GridConnection        = "gridConnection"
 	Grid                  = "grid"

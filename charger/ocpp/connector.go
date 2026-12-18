@@ -220,6 +220,16 @@ func (conn *Connector) BootCount() int {
 	return conn.boots
 }
 
+// Idle reports a connector that is Available or Preparing without transaction.
+// Idle chargers may offer their hardware maximum or a placeholder regardless of the profile.
+func (conn *Connector) Idle() bool {
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+
+	return conn.status != nil && conn.txnId == 0 &&
+		(conn.status.Status == core.ChargePointStatusAvailable || conn.status.Status == core.ChargePointStatusPreparing)
+}
+
 // NeedsAuthentication checks if local authentication or an initial RemoteStartTransaction is required
 func (conn *Connector) NeedsAuthentication() bool {
 	if !conn.cp.Connected() {

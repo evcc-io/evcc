@@ -15,6 +15,11 @@ describe("parseKey", () => {
       name: "meter",
       choices: ["pv", "battery"],
     });
+    expect(parseKey("meter[type:battery;focus:capacity]")).toEqual({
+      name: "meter",
+      type: "battery",
+      focus: "capacity",
+    });
   });
 });
 
@@ -36,6 +41,9 @@ describe("parseQueryString", () => {
   test("parses type and choices", () => {
     expect(parseQueryString("meter[type:grid]=1")).toEqual([
       { name: "meter", type: "grid", id: 1 },
+    ]);
+    expect(parseQueryString("meter[type:battery;focus:capacity]=1")).toEqual([
+      { name: "meter", type: "battery", focus: "capacity", id: 1 },
     ]);
     expect(parseQueryString("meter[choices:pv,battery]")).toEqual([
       { name: "meter", choices: ["pv", "battery"] },
@@ -61,6 +69,9 @@ describe("buildQuery", () => {
     });
     expect(buildQuery([{ name: "meter", choices: ["pv", "battery"] }])).toEqual({
       "meter[choices:pv,battery]": "",
+    });
+    expect(buildQuery([{ name: "meter", type: "battery", id: 1, focus: "capacity" }])).toEqual({
+      "meter[type:battery;focus:capacity]": "1",
     });
     expect(
       buildQuery([

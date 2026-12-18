@@ -39,6 +39,7 @@ export default defineComponent({
 		explicit: { type: String, default: "" }, // configured, empty when automatic
 		line: Boolean, // a short line instead of a circle
 		hatched: Boolean, // striped like a hatched chart area
+		outline: Boolean, // a ring like a marker on a chart line
 	},
 	data() {
 		return { open: false, anchor: null as HTMLElement | null };
@@ -46,6 +47,7 @@ export default defineComponent({
 	computed: {
 		shapeClass(): string {
 			if (this.line) return "dot--line";
+			if (this.outline) return "rounded-circle dot--outline";
 			return this.hatched ? "rounded-circle dot--hatched" : "rounded-circle";
 		},
 	},
@@ -78,6 +80,16 @@ export default defineComponent({
 }
 .dot--hatched {
 	mask-image: repeating-linear-gradient(-45deg, #000 0 2px, transparent 2px 3px);
+}
+/* same size as a marker ring in the charts */
+.dot--outline {
+	width: 10px;
+	height: 10px;
+	mask-image: radial-gradient(
+		closest-side,
+		transparent calc(100% - 2.25px),
+		#000 calc(100% - 1.75px)
+	);
 }
 .dot-btn {
 	cursor: pointer;
