@@ -121,7 +121,8 @@ type Diagnosis interface {
 
 // ChargeTimer provides the charging time of the current session as defined at ChargeRater.
 // The charger resets it to zero when the transaction starts, not with the first charging period.
-// It then sums all charging periods of the session, excluding pauses.
+// It then sums all charging periods of the session, excluding pauses. Before the transaction
+// starts the value is undefined and ignored.
 // Without it, the loadpoint measures the time from charger enable or charging start.
 type ChargeTimer interface {
 	ChargeDuration() (time.Duration, error)
@@ -140,7 +141,8 @@ type ConnectionTimer interface {
 // The charger resets the value to zero when the transaction starts, i.e. on authorization or
 // already on connect with autostart, not with the first charging period. It keeps increasing
 // across charging pauses, must still be readable at disconnect and must not reset within the
-// session. Until it resets, the loadpoint subtracts the value read at connect.
+// session. Between connect and transaction start, which may coincide, the value is undefined:
+// the loadpoint ignores it until the value drops below the one read at connect or charging starts.
 // The loadpoint only uses it without a separate charge meter, otherwise it derives the session
 // energy from the charge meter's TotalEnergy. At startup the current value is taken as offset.
 type ChargeRater interface {
