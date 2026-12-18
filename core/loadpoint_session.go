@@ -193,6 +193,7 @@ func (lp *Loadpoint) resetHeatingSession() {
 	if at, ok := lp.activeTimer.(wrapper.ChargeResetter); ok {
 		at.ResetCharge()
 	}
+	lp.sessionMaxPower = 0
 
 	lp.createSession()
 }

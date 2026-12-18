@@ -435,3 +435,17 @@ func TestPlausibleSessionEnergyPhases(t *testing.T) {
 		assert.Equal(t, tc.plausible, lp.plausibleSessionEnergy(5), "%dp", tc.phases)
 	}
 }
+
+func TestPlausibleSessionEnergyLoweredLimit(t *testing.T) {
+	lp := &Loadpoint{
+		maxCurrent:       32,
+		phasesConfigured: 3,
+		activeTimer:      chargeDuration(time.Hour),
+	}
+
+	assert.True(t, lp.plausibleSessionEnergy(22))
+
+	// energy charged at 32A stays plausible after lowering the limit to 6A
+	lp.maxCurrent = 6
+	assert.True(t, lp.plausibleSessionEnergy(22))
+}

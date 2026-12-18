@@ -154,6 +154,7 @@ type Loadpoint struct {
 	dimApplied       dimState // last applied HEMS dim decision
 	chargeTimer      api.ChargeTimer
 	activeTimer      api.ChargeTimer // charging time measured by the loadpoint
+	sessionMaxPower  float64         // highest max power of the session, lowering limits must not reject energy charged before
 	chargeRater      api.ChargeRater
 	chargedAtStartup float64 // session energy at startup
 
@@ -654,6 +655,7 @@ func (lp *Loadpoint) evVehicleConnectHandler() {
 	// duration
 	lp.connectedTime = lp.clock.Now()
 	lp.publish(keys.ConnectedDuration, time.Duration(0))
+	lp.sessionMaxPower = 0
 
 	// soc update reset
 	lp.socUpdated = time.Time{}
@@ -2365,13 +2367,15 @@ func (lp *Loadpoint) plausibleSessionEnergy(kWh float64) bool {
 		return true
 	}
 
-	d, err := lp.activeTimer.ChargeDuration()
 	maxPower := (1 + maxVoltageDeviation) * grid.CurrentToPower(lp.GetMaxCurrent(), expect(lp.GetPhasesConfigured()))
-	if err != nil || maxPower <= 0 {
+	lp.sessionMaxPower = max(lp.sessionMaxPower, maxPower)
+
+	d, err := lp.activeTimer.ChargeDuration()
+	if err != nil || lp.sessionMaxPower <= 0 {
 		return true
 	}
 
-	return kWh <= maxPower/1e3*(d+wrapper.MaxTailDuration).Hours()
+	return kWh <= lp.sessionMaxPower/1e3*(d+wrapper.MaxTailDuration).Hours()
 }
 
 // publish charged energy and duration
