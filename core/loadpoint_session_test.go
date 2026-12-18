@@ -415,3 +415,23 @@ func TestFinalizeSessionEnergy(t *testing.T) {
 		assert.NotPanics(t, func() { lp.finalizeSessionEnergy() })
 	})
 }
+
+func TestPlausibleSessionEnergyPhases(t *testing.T) {
+	for _, tc := range []struct {
+		phases    int
+		plausible bool
+	}{
+		{0, true},
+		{1, false},
+		{3, true},
+	} {
+		lp := &Loadpoint{
+			maxCurrent:       16,
+			phasesConfigured: tc.phases,
+			activeTimer:      chargeDuration(time.Hour),
+		}
+
+		// 1p allows 1.1 * 16A * 230V for 61 minutes, about 4.1kWh
+		assert.Equal(t, tc.plausible, lp.plausibleSessionEnergy(5), "%dp", tc.phases)
+	}
+}

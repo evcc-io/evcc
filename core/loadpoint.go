@@ -2366,7 +2366,7 @@ func (lp *Loadpoint) plausibleSessionEnergy(kWh float64) bool {
 	}
 
 	d, err := lp.activeTimer.ChargeDuration()
-	maxPower := (1 + maxVoltageDeviation) * grid.CurrentToPower(lp.GetMaxCurrent(), 3)
+	maxPower := (1 + maxVoltageDeviation) * grid.CurrentToPower(lp.GetMaxCurrent(), expect(lp.GetPhasesConfigured()))
 	if err != nil || maxPower <= 0 {
 		return true
 	}
