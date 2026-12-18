@@ -156,6 +156,7 @@ type Loadpoint struct {
 	chargeRater    api.ChargeRater
 	chargedOffset  float64       // charger session energy at startup or connect, until the charger resets it
 	durationOffset time.Duration // charger charge duration at connect, until the charger resets it
+	beforeTxn      bool          // charger session values are undefined from connect until the transaction starts
 
 	circuit        api.Circuit        // Circuit
 	chargeMeter    *chargeMeter       // Charger usage meter
@@ -611,6 +612,9 @@ func (lp *Loadpoint) evChargeStartHandler() {
 
 	lp.stopWakeUpTimer()
 
+	// charging requires a running transaction
+	lp.beforeTxn = false
+
 	// soc update reset
 	lp.socUpdated = time.Time{}
 
@@ -668,8 +672,9 @@ func (lp *Loadpoint) evVehicleConnectHandler() {
 	// immediately allow pv mode activity
 	lp.elapsePVTimer()
 
-	// chargers resetting at transaction start still report the previous session until then
+	// charger session values are undefined until the transaction starts
 	lp.setChargeOffsets()
+	lp.beforeTxn = true
 
 	// create charging session
 	lp.createSession()
@@ -709,7 +714,7 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	lp.publish(keys.ChargerStatusReason, api.ReasonUnknown)
 
 	// forget charger offsets
-	lp.chargedOffset, lp.durationOffset = 0, 0
+	lp.chargedOffset, lp.durationOffset, lp.beforeTxn = 0, 0, false
 
 	// the previous session's SoC must not satisfy limits on the next connection
 	// skip for integrated devices: their SoC comes from the charger and the "disconnect" is the socket switching off
@@ -2373,18 +2378,20 @@ func (lp *Loadpoint) setChargeOffsets() {
 	}
 }
 
-// sessionEnergy returns the session energy from the charger's value, dropping the offset once the charger resets
+// sessionEnergy returns the session energy from the charger's value. A value below the
+// offset shows the charger's reset at transaction start, which drops the offset.
 func (lp *Loadpoint) sessionEnergy(f float64) float64 {
 	if f < lp.chargedOffset {
-		lp.chargedOffset = 0
+		lp.chargedOffset, lp.beforeTxn = 0, false
 	}
 	return f - lp.chargedOffset
 }
 
-// sessionDuration returns the charge duration from the charger's value, dropping the offset once the charger resets
+// sessionDuration returns the charge duration from the charger's value. A value below the
+// offset shows the charger's reset at transaction start, which drops the offset.
 func (lp *Loadpoint) sessionDuration(d time.Duration) time.Duration {
 	if d < lp.durationOffset {
-		lp.durationOffset = 0
+		lp.durationOffset, lp.beforeTxn = 0, false
 	}
 	return d - lp.durationOffset
 }
@@ -2397,6 +2404,9 @@ func (lp *Loadpoint) publishChargeProgress() {
 		switch session := lp.sessionEnergy(f); {
 		case !lp.connected():
 			// chargers like go-e keep the last session's energy while disconnected
+
+		case lp.beforeTxn:
+			// undefined until the transaction starts
 
 		case session > maxSessionEnergy:
 			// guard against meters reporting register garbage, see
@@ -2418,7 +2428,11 @@ func (lp *Loadpoint) publishChargeProgress() {
 	}
 
 	if d, err := lp.chargeTimer.ChargeDuration(); err == nil {
-		lp.chargeDuration = lp.sessionDuration(d).Round(time.Second)
+		d = lp.sessionDuration(d)
+		if lp.beforeTxn {
+			d = 0
+		}
+		lp.chargeDuration = d.Round(time.Second)
 	} else if !errors.Is(err, api.ErrNotAvailable) {
 		lp.log.ERROR.Printf("charge timer: %v", err)
 	}

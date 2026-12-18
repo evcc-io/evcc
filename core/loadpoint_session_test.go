@@ -398,11 +398,14 @@ func TestChargeOffsetsUntilTransactionStart(t *testing.T) {
 		// previous session values at connect
 		rater.EXPECT().ChargedEnergy().Return(8.0, nil)
 		lp.setChargeOffsets()
+		lp.beforeTxn = true
 
 		assert.Equal(t, 0.0, lp.sessionEnergy(8.0), "energy before transaction start")
 		assert.Equal(t, time.Duration(0), lp.sessionDuration(30*time.Minute), "duration before transaction start")
+		assert.True(t, lp.beforeTxn, "undefined before transaction start")
 
 		assert.Equal(t, 0.5, lp.sessionEnergy(0.5), "energy after reset")
+		assert.False(t, lp.beforeTxn, "reset starts the transaction")
 		assert.Equal(t, 5*time.Minute, lp.sessionDuration(5*time.Minute), "duration after reset")
 
 		assert.Equal(t, 9.0, lp.sessionEnergy(9.0), "energy beyond previous session")
@@ -418,4 +421,30 @@ func TestChargeOffsetsUntilTransactionStart(t *testing.T) {
 		assert.Equal(t, 1.5, lp.sessionEnergy(1.5))
 		assert.Equal(t, time.Minute, lp.sessionDuration(time.Minute))
 	})
+}
+
+func TestFinalizeSessionEnergyBeforeTransaction(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	rater := api.NewMockChargeRater(ctrl)
+
+	var err error
+	serverdb.Instance, err = serverdb.New("sqlite", ":memory:")
+	require.NoError(t, err)
+	db, err := session.NewStore("foo", serverdb.Instance)
+	require.NoError(t, err)
+
+	lp := &Loadpoint{
+		log:         util.NewLogger("foo"),
+		clock:       clock.NewMock(),
+		db:          db,
+		chargeRater: rater,
+		session:     &session.Session{Created: time.Now(), ChargedEnergy: 0},
+		beforeTxn:   true,
+	}
+
+	// previous session energy kept by the charger until the transaction starts
+	rater.EXPECT().ChargedEnergy().Return(8.0, nil)
+	lp.finalizeSessionEnergy()
+
+	assert.Equal(t, 0.0, lp.session.ChargedEnergy)
 }

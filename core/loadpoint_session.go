@@ -156,7 +156,7 @@ func (lp *Loadpoint) finalizeSessionEnergy() {
 	}
 
 	chargedKWh := lp.sessionEnergy(f)
-	if chargedKWh <= s.ChargedEnergy {
+	if lp.beforeTxn || chargedKWh <= s.ChargedEnergy {
 		return
 	}
 
