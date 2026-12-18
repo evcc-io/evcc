@@ -14,10 +14,8 @@ type Meter interface {
 	CurrentPower() (float64, error)
 }
 
-// MeterEnergy provides the meter's cumulative energy register in kWh.
-// It covers the device's lifetime and must increase monotonically: it is not reset per
-// session, OCPP transaction or charge cycle. For a charge meter the loadpoint derives
-// the session energy and the session's meter start and stop readings from its differences.
+// MeterEnergy provides the meter's lifetime energy register in kWh.
+// It increases monotonically and never resets per session or transaction.
 type MeterEnergy interface {
 	TotalEnergy() (float64, error)
 }
@@ -119,11 +117,8 @@ type Diagnosis interface {
 	Diagnose()
 }
 
-// ChargeTimer provides the charging time of the current session as defined at ChargeRater.
-// The charger resets it to zero when the transaction starts, not with the first charging period.
-// It then sums all charging periods of the session, excluding pauses. Before the transaction
-// starts the value is undefined and ignored.
-// Without it, the loadpoint measures the time from charger enable or charging start.
+// ChargeTimer provides the charging time of the current session, excluding pauses.
+// The charger resets it at transaction start, like ChargeRater.
 type ChargeTimer interface {
 	ChargeDuration() (time.Duration, error)
 }
@@ -134,17 +129,7 @@ type ConnectionTimer interface {
 }
 
 // ChargeRater provides the energy charged in the current session in kWh.
-// A session lasts from vehicle connect to disconnect and comprises at most one transaction.
-// The transaction starts with an authorization at the charger (e.g. RFID or app) or on connect
-// by autostart (free charging, Plug & Charge). evcc does not start transactions, except via
-// OCPP RemoteStartTransaction with the remotestart option as workaround for broken firmware.
-// The charger resets the value to zero when the transaction starts, i.e. on authorization or
-// already on connect with autostart, not with the first charging period. It keeps increasing
-// across charging pauses, must still be readable at disconnect and must not reset within the
-// session. Between connect and transaction start, which may coincide, the value is undefined:
-// the loadpoint ignores it until the value drops below the one read at connect or charging starts.
-// The loadpoint only uses it without a separate charge meter, otherwise it derives the session
-// energy from the charge meter's TotalEnergy. At startup the current value is taken as offset.
+// The charger resets it at transaction start and keeps it until disconnect, see docs/agents/hardware-integrations.md.
 type ChargeRater interface {
 	ChargedEnergy() (float64, error)
 }
