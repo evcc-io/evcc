@@ -610,7 +610,7 @@
 					@changed="subTariffChanged"
 				/>
 				<TelemetryModal :is-sponsor="isSponsor" :telemetry="telemetry" />
-				<OptimizerModal :is-sponsor="isSponsor" />
+				<OptimizerModal :is-sponsor="isSponsor" :self-hosted="optimizerSelfHosted" />
 				<McpModal />
 				<DiscoveryModal />
 				<ExperimentalModal :experimental="experimental" />
@@ -1366,6 +1366,9 @@ export default defineComponent({
 		},
 		eebus() {
 			return store.state?.eebus;
+		},
+		optimizerSelfHosted(): boolean {
+			return !!store.state?.optimizerSelfHosted;
 		},
 		optimizerTags(): DeviceTags {
 			if (!store.state?.optimizer) return { configured: { value: false } };

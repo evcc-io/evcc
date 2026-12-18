@@ -938,7 +938,8 @@
       "controlled": "Disabled by automatic control. The {optimizer} decides instead.",
       "controls": "Controls",
       "linkWord": "optimizer",
-      "description": "Uses solar forecast, energy prices and your consumption patterns to plan battery and charging. Data is sent to the evcc optimization service.",
+      "description": "Uses solar forecast, energy prices and your consumption patterns to plan battery and charging.",
+      "descriptionService": "Data is sent to the evcc optimization service.",
       "enable": "Enable Optimizer",
       "info": "For new installations, it may take up to 24 hours until evcc has collected enough data.",
       "title": "Optimizer"
