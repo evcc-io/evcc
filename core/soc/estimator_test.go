@@ -168,6 +168,41 @@ func TestImprovedEstimatorRemainingChargeDuration(t *testing.T) {
 	}
 }
 
+type efficiencyStore struct{ efficiency float64 }
+
+func (s *efficiencyStore) GetChargeEfficiency() float64    { return s.efficiency }
+func (s *efficiencyStore) SetChargeEfficiency(eff float64) { s.efficiency = eff }
+
+func TestEstimatorStoredEfficiency(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	vehicle := api.NewMockVehicle(ctrl)
+	vehicle.EXPECT().Capacity().Return(float64(10)).AnyTimes()
+
+	store := new(efficiencyStore)
+	ce := NewEstimator(util.NewLogger("foo"), vehicle).WithStore(store)
+	assert.InDelta(t, 10e3/ChargeEfficiency/100, ce.energyPerSocStep, 1e-9, "default without stored value")
+
+	// 95% efficiency: 105.26 Wh per soc %
+	for _, soc := range []float64{20, 35, 50} {
+		ce.Soc(&soc, (soc-20)*10e3/0.95/100)
+		if soc == 35 {
+			assert.Zero(t, store.efficiency, "not stored below minStoreSocDiff")
+		}
+	}
+	assert.InDelta(t, 0.95, store.efficiency, 1e-9)
+
+	// next session starts from the stored efficiency
+	ce.Reset()
+	assert.InDelta(t, 10e3/0.95/100, ce.energyPerSocStep, 1e-9)
+
+	// efficiency above 100% is capped by the physical capacity
+	ce.Reset()
+	for _, soc := range []float64{20, 50} {
+		ce.Soc(&soc, (soc-20)*10e3/1.2/100)
+	}
+	assert.Equal(t, 1.0, store.efficiency)
+}
+
 func TestEstimatorConcurrentAccess(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	vehicle := api.NewMockVehicle(ctrl)

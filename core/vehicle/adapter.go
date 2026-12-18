@@ -234,3 +234,16 @@ func (v *adapter) SetPlanStrategy(planStrategy api.PlanStrategy) error {
 
 	return nil
 }
+
+// GetChargeEfficiency returns the learned charge efficiency, 0 if unknown
+func (v *adapter) GetChargeEfficiency() float64 {
+	if v, err := settings.Float(v.key() + keys.ChargeEfficiency); err == nil {
+		return v
+	}
+	return 0
+}
+
+// SetChargeEfficiency stores the learned charge efficiency
+func (v *adapter) SetChargeEfficiency(efficiency float64) {
+	settings.SetFloat(v.key()+keys.ChargeEfficiency, efficiency)
+}
