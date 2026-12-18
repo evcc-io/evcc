@@ -1,4 +1,4 @@
-package ssdp
+package vehicle
 
 import (
 	"strings"
@@ -7,11 +7,12 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
+	stellantis "github.com/fwelvering/stellantis-ssdp"
 )
 
-// Provider is an api.Vehicle implementation for cars of the Stellantis "2.0" apps
-type Provider struct {
-	statusG func() (Telemetry, error)
+// ssdpProvider provides the vehicle data of the Stellantis "2.0" apps
+type ssdpProvider struct {
+	statusG func() (stellantis.Telemetry, error)
 	reset   func()
 
 	log      *util.Logger
@@ -24,18 +25,18 @@ type Provider struct {
 	waking   bool
 }
 
-// NewProvider creates a vehicle api provider. With wake, the vehicle is woken up while it is plugged in
+// newSSDPProvider creates a vehicle api provider. With wake, the vehicle is woken up while it is plugged in
 // and its telemetry is older than expiry, at most once per cache interval.
-func NewProvider(log *util.Logger, api *API, vin string, cache, expiry time.Duration, wake func() error) *Provider {
-	impl := &Provider{
+func newSSDPProvider(log *util.Logger, client *stellantis.API, vin string, cache, expiry time.Duration, wake func() error) *ssdpProvider {
+	impl := &ssdpProvider{
 		log:      log,
 		wake:     wake,
 		expiry:   expiry,
 		interval: cache,
 	}
 
-	c := util.ResettableCached(func() (Telemetry, error) {
-		res, err := api.Telemetry(vin)
+	c := util.ResettableCached(func() (stellantis.Telemetry, error) {
+		res, err := client.Telemetry(vin)
 		if err == nil {
 			impl.refresh(res)
 		}
@@ -48,7 +49,7 @@ func NewProvider(log *util.Logger, api *API, vin string, cache, expiry time.Dura
 }
 
 // refresh wakes the vehicle up if its telemetry is stale while it is plugged in
-func (v *Provider) refresh(res Telemetry) {
+func (v *ssdpProvider) refresh(res stellantis.Telemetry) {
 	if v.wake == nil {
 		return
 	}
@@ -89,48 +90,48 @@ func (v *Provider) refresh(res Telemetry) {
 }
 
 // electric returns the traction battery of the vehicle
-func (v *Provider) electric() (Energy, error) {
+func (v *ssdpProvider) electric() (stellantis.Energy, error) {
 	res, err := v.statusG()
 	if err != nil {
-		return Energy{}, err
+		return stellantis.Energy{}, err
 	}
 
 	e, ok := res.Electric()
 	if !ok {
-		return Energy{}, api.ErrNotAvailable
+		return stellantis.Energy{}, api.ErrNotAvailable
 	}
 
 	return e, nil
 }
 
-var _ api.Battery = (*Provider)(nil)
+var _ api.Battery = (*ssdpProvider)(nil)
 
 // Soc implements the api.Vehicle interface
-func (v *Provider) Soc() (float64, error) {
+func (v *ssdpProvider) Soc() (float64, error) {
 	e, err := v.electric()
 	return e.Level, err
 }
 
-var _ api.VehicleRange = (*Provider)(nil)
+var _ api.VehicleRange = (*ssdpProvider)(nil)
 
 // Range implements the api.VehicleRange interface
-func (v *Provider) Range() (int64, error) {
+func (v *ssdpProvider) Range() (int64, error) {
 	e, err := v.electric()
 	return int64(e.Autonomy), err
 }
 
-var _ api.VehicleOdometer = (*Provider)(nil)
+var _ api.VehicleOdometer = (*ssdpProvider)(nil)
 
 // Odometer implements the api.VehicleOdometer interface
-func (v *Provider) Odometer() (float64, error) {
+func (v *ssdpProvider) Odometer() (float64, error) {
 	res, err := v.statusG()
 	return res.Vehicle.Odometer.Mileage, err
 }
 
-var _ api.ChargeState = (*Provider)(nil)
+var _ api.ChargeState = (*ssdpProvider)(nil)
 
 // Status implements the api.ChargeState interface
-func (v *Provider) Status() (api.ChargeStatus, error) {
+func (v *ssdpProvider) Status() (api.ChargeStatus, error) {
 	e, err := v.electric()
 	if err != nil {
 		return api.StatusNone, err
@@ -148,10 +149,10 @@ func (v *Provider) Status() (api.ChargeStatus, error) {
 	}
 }
 
-var _ api.VehicleClimater = (*Provider)(nil)
+var _ api.VehicleClimater = (*ssdpProvider)(nil)
 
 // Climater implements the api.VehicleClimater interface
-func (v *Provider) Climater() (bool, error) {
+func (v *ssdpProvider) Climater() (bool, error) {
 	res, err := v.statusG()
 	if err != nil {
 		return false, err
@@ -160,10 +161,10 @@ func (v *Provider) Climater() (bool, error) {
 	return strings.EqualFold(res.Vehicle.Preconditioning.AirConditioning.Status, "Enabled"), nil
 }
 
-var _ api.VehiclePosition = (*Provider)(nil)
+var _ api.VehiclePosition = (*ssdpProvider)(nil)
 
 // Position implements the api.VehiclePosition interface
-func (v *Provider) Position() (float64, float64, error) {
+func (v *ssdpProvider) Position() (float64, float64, error) {
 	res, err := v.statusG()
 	if err != nil {
 		return 0, 0, err

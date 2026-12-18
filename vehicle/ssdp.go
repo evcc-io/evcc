@@ -6,8 +6,10 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
-	"github.com/evcc-io/evcc/vehicle/ssdp"
+	"github.com/evcc-io/evcc/util/request"
+	stellantis "github.com/fwelvering/stellantis-ssdp"
 )
 
 // https://github.com/hass-uconnect/py-stellantis-ssdp
@@ -19,7 +21,29 @@ func init() {
 // SSDP is an api.Vehicle implementation for cars of the Stellantis "2.0" apps
 type SSDP struct {
 	*embed
-	*ssdp.Provider
+	*ssdpProvider
+}
+
+// ssdpLog adapts the logger to the library
+type ssdpLog struct{ *util.Logger }
+
+func (l ssdpLog) Debugf(format string, args ...any) {
+	l.DEBUG.Printf(format, args...)
+}
+
+// ssdpStore keeps the tokens of the library in the settings
+type ssdpStore struct{}
+
+func (ssdpStore) Load(key string, v any) error {
+	return settings.Json(key, v)
+}
+
+// Save flushes right away, the servers rotate the tokens with every renewal
+func (ssdpStore) Save(key string, v any) error {
+	if err := settings.SetJson(key, v); err != nil {
+		return err
+	}
+	return settings.Persist()
 }
 
 // NewSSDPFromConfig creates a new vehicle
@@ -48,19 +72,26 @@ func NewSSDPFromConfig(other map[string]any) (api.Vehicle, error) {
 		return nil, api.ErrMissingCredentials
 	}
 
-	brand, err := ssdp.LookupBrand(cc.Brand)
+	brand, err := stellantis.LookupBrand(cc.Brand)
 	if err != nil {
 		return nil, err
 	}
 
 	log := util.NewLogger("ssdp-"+strings.ToLower(cc.Brand)).Redact(cc.User, cc.Password, cc.VIN, cc.PIN, cc.SMSCode)
 
-	identity, err := ssdp.NewIdentity(log, brand, cc.User, cc.Password)
+	lib := stellantis.Config{
+		Client: request.NewClient(log),
+		Store:  ssdpStore{},
+		Log:    ssdpLog{log},
+		Redact: log.RotatingSlot,
+	}
+
+	identity, err := stellantis.NewIdentity(lib, brand, cc.User, cc.Password)
 	if err != nil {
 		return nil, err
 	}
 
-	client := ssdp.NewAPI(log, identity)
+	client := stellantis.NewAPI(lib, identity)
 
 	vin, err := ensureVehicle(cc.VIN, client.Vehicles)
 	if err != nil {
@@ -71,7 +102,7 @@ func NewSSDPFromConfig(other map[string]any) (api.Vehicle, error) {
 
 	// the pin authorizes remote commands, which are used to wake the vehicle up for fresh data
 	if cc.PIN != "" {
-		remote, err := ssdp.NewRemote(log, identity, client, cc.PIN, cc.SMSCode)
+		remote, err := stellantis.NewRemote(lib, identity, client, cc.PIN, cc.SMSCode)
 		if err != nil {
 			return nil, fmt.Errorf("remote commands: %w", err)
 		}
@@ -80,7 +111,7 @@ func NewSSDPFromConfig(other map[string]any) (api.Vehicle, error) {
 	}
 
 	return &SSDP{
-		embed:    &cc.embed,
-		Provider: ssdp.NewProvider(log, client, vin, cc.Cache, cc.Expiry, wake),
+		embed:        &cc.embed,
+		ssdpProvider: newSSDPProvider(log, client, vin, cc.Cache, cc.Expiry, wake),
 	}, nil
 }
