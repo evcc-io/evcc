@@ -123,7 +123,8 @@ type ChargeTimer interface {
 	ChargeDuration() (time.Duration, error)
 }
 
-// ConnectionTimer provides current connection duration
+// ConnectionTimer provides the time since vehicle connect, including pauses.
+// The charger resets it on connect, a drop without disconnect is treated as reconnect.
 type ConnectionTimer interface {
 	ConnectionDuration() (time.Duration, error)
 }

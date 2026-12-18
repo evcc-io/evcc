@@ -60,7 +60,7 @@ Where `ChargeState` provides `Status() (ChargeStatus, error)` (A/B/C) and
 
 ### Session and Energy Semantics
 
-Implement `MeterEnergy`, `ChargeRater` or `ChargeTimer` only if the device matches these semantics.
+Implement `MeterEnergy`, `ChargeRater`, `ChargeTimer` or `ConnectionTimer` only if the device matches these semantics.
 
 **Session and transaction**
 
@@ -82,6 +82,14 @@ Implement `MeterEnergy`, `ChargeRater` or `ChargeTimer` only if the device match
 - Between connect and transaction start the values are undefined. The loadpoint ignores each value until it drops below the one read at connect (charger reset) or charging starts. A charger that never resets is counted from the value read at connect
 - A transaction already charging when the connect is detected counts from zero
 - At startup the current value is taken as offset
+
+**`ConnectionTimer`** (`ConnectionDuration()`)
+
+- Time since vehicle connect, i.e. since session start, including pauses and the time before transaction start
+- Reset by the charger on connect only, never within the session
+- Not displayed: the loadpoint measures the connected duration itself. It only uses this value to detect a disconnect and reconnect between two polls: a drop while connected starts a new session
+- Only read while connected, the value after disconnect does not matter
+- May be derived, e.g. from a session identifier, as long as a new session drops the value (Zaptec)
 
 **Loadpoint fallbacks**
 
