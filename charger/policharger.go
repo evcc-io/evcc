@@ -142,11 +142,15 @@ func (wb *Policharger) set(reg, val uint16) error {
 }
 
 // updateSetpoint keeps the setpoint at the start threshold while idle and applies
-// the requested current while charging. Writing the setpoint restarts the start delay.
+// the requested current while charging. Raising it from below the threshold while
+// stopped restarts the start delay.
 func (wb *Policharger) updateSetpoint(charging bool, current uint16) error {
 	setpoint := uint16(polStartCurrent)
 	if charging {
 		setpoint = current
+	} else if v, err := wb.get(polRegSetpoint); err == nil {
+		// the setpoint is volatile and lost when the charger restarts
+		wb.setpoint = v
 	}
 
 	if setpoint == wb.setpoint {
