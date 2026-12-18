@@ -56,9 +56,9 @@ test("soc range", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("vehicle-status")).toContainText("Charging");
 
-  // update SoC to 80%, range to 400 km and energy to 10 kWh
+  // update SoC to 80%, range to 400 km and energy to 10 Wh, a larger jump would be implausible within seconds
   await page.goto(simulatorUrl());
-  await loadpoint.getByLabel("Energy").fill("10");
+  await loadpoint.getByLabel("Energy").fill("0.01");
   await vehicle.getByLabel("SoC").fill("80");
   await vehicle.getByLabel("Range").fill("400");
   await simulatorApply(page);
