@@ -23,7 +23,7 @@ const (
 	VehicleGuidPath          = "v2/vehicle/guid"
 	RemoteElectricStatusPath = "v1/vehicle/electric/status"
 	ApiKey                   = "tTZipv6liF74PwMfk9Ed68AQ0bISswwf3iHQdqcF"
-	appVersion               = "3.5.0"
+	AppVersion               = "3.5.0"
 	channel                  = "ONEAPP"
 )
 
@@ -47,7 +47,7 @@ func NewAPI(log *util.Logger, identity *Identity) *API {
 		Base:   v.Transport,
 	}
 
-	h := hmac.New(sha256.New, []byte(appVersion))
+	h := hmac.New(sha256.New, []byte(AppVersion))
 	h.Write([]byte(v.identity.uuid))
 	clientRef := hex.EncodeToString(h.Sum(nil))
 
@@ -56,7 +56,7 @@ func NewAPI(log *util.Logger, identity *Identity) *API {
 		"x-guid":       v.identity.uuid,
 		"x-api-key":    ApiKey,
 		"x-client-ref": clientRef,
-		"x-appversion": appVersion,
+		"x-appversion": AppVersion,
 		"X-Appbrand":   "S",
 		"x-brand":      "S",
 		"x-osname":     "Android",
