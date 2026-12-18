@@ -47,7 +47,7 @@ const (
 	ankerSolixV1RegFirmware     = 20023 // 6 regs string
 	ankerSolixV1RegHardware     = 20029 // 6 regs string
 	ankerSolixV1RegRatedPower   = 20035 // int32 W
-	ankerSolixV1RegRatedCurrent = 20039 // int32 A
+	ankerSolixV1RegCurrentLimit = 20037 // 2x int32 A min/max, document lists W and kVA
 	ankerSolixV1RegAlarms       = 20041 // 12 regs bit fields
 	ankerSolixV1RegVoltages     = 20053 // 3x uint16 0.1 V
 	ankerSolixV1RegCurrents     = 20059 // 3x uint16 0.1 A
@@ -241,6 +241,25 @@ func (wb *AnkerSolixV1) GetMaxCurrent() (float64, error) {
 	return float64(binary.BigEndian.Uint16(b)) / 10, nil
 }
 
+var _ api.CurrentLimiter = (*AnkerSolixV1)(nil)
+
+// GetMinMaxCurrent implements the api.CurrentLimiter interface
+func (wb *AnkerSolixV1) GetMinMaxCurrent() (float64, float64, error) {
+	b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegCurrentLimit, 4)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	minC := float64(int32(binary.BigEndian.Uint32(b)))
+	maxC := float64(int32(binary.BigEndian.Uint32(b[4:])))
+
+	if minC <= 0 || maxC < minC {
+		return 0, 0, fmt.Errorf("invalid current limits: %.0fA-%.0fA", minC, maxC)
+	}
+
+	return minC, maxC, nil
+}
+
 var _ api.Meter = (*AnkerSolixV1)(nil)
 
 // CurrentPower implements the api.Meter interface
@@ -363,8 +382,8 @@ func (wb *AnkerSolixV1) Diagnose() {
 	if b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegRatedPower, 2); err == nil {
 		fmt.Printf("\tRated power:\t%dW\n", int32(binary.BigEndian.Uint32(b)))
 	}
-	if b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegRatedCurrent, 2); err == nil {
-		fmt.Printf("\tRated current:\t%dA\n", int32(binary.BigEndian.Uint32(b)))
+	if b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegCurrentLimit, 4); err == nil {
+		fmt.Printf("\tCurrent limits:\t%dA-%dA\n", int32(binary.BigEndian.Uint32(b)), int32(binary.BigEndian.Uint32(b[4:])))
 	}
 	if b, err := wb.conn.ReadInputRegisters(ankerSolixV1RegAlarms, 12); err == nil {
 		fmt.Printf("\tAlarms:\t%x\n", b)
