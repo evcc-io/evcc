@@ -43,20 +43,21 @@ type Policharger struct {
 }
 
 const (
-	polRegModel        = 1
-	polRegConnector    = 2
-	polRegSoftware     = 3 // major, minor
-	polRegThreePhase   = 25
-	polRegPVManagement = 28
-	polRegLockType     = 30
-	polRegCurrent      = 37
-	polRegCharging     = 41
-	polRegReference    = 43
-	polRegManualLimit  = 44
-	polRegTotalEnergy  = 76 // uint32 low word first, 0.01 Wh
-	polRegSetpoint     = 80
-	polRegConnectedPin = 86 // valid in normally locked mode only
-	polRegChargeLock   = 88
+	polRegModel         = 1
+	polRegConnector     = 2
+	polRegSoftware      = 3 // major, minor
+	polRegThreePhase    = 25
+	polRegPVManagement  = 28
+	polRegLockType      = 30
+	polRegCurrent       = 37
+	polRegCharging      = 41
+	polRegReference     = 43
+	polRegManualLimit   = 44
+	polRegTotalEnergy   = 76 // uint32 low word first, 0.01 Wh
+	polRegSessionEnergy = 78 // uint32 low word first, 0.01 Wh, reset every session
+	polRegSetpoint      = 80
+	polRegConnectedPin  = 86 // valid in normally locked mode only
+	polRegChargeLock    = 88
 
 	polLockTypeNormallyLocked = 1
 	polStartCurrent           = 14
@@ -257,6 +258,13 @@ var _ api.MeterEnergy = (*Policharger)(nil)
 // TotalEnergy implements the api.MeterEnergy interface
 func (wb *Policharger) TotalEnergy() (float64, error) {
 	return wb.getEnergy(polRegTotalEnergy)
+}
+
+var _ api.ChargeRater = (*Policharger)(nil)
+
+// ChargedEnergy implements the api.ChargeRater interface
+func (wb *Policharger) ChargedEnergy() (float64, error) {
+	return wb.getEnergy(polRegSessionEnergy)
 }
 
 var _ api.Diagnosis = (*Policharger)(nil)
