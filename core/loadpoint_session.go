@@ -149,6 +149,11 @@ func (lp *Loadpoint) finalizeSessionEnergy() {
 		return
 	}
 
+	// a value dropping at disconnect must not count as transaction start
+	if lp.energyBeforeTxn {
+		return
+	}
+
 	f, err := lp.chargeRater.ChargedEnergy()
 	if err != nil {
 		lp.log.ERROR.Printf("session energy: %v", err)
@@ -156,7 +161,7 @@ func (lp *Loadpoint) finalizeSessionEnergy() {
 	}
 
 	chargedKWh := lp.sessionEnergy(f)
-	if lp.beforeTxn || chargedKWh <= s.ChargedEnergy {
+	if chargedKWh <= s.ChargedEnergy {
 		return
 	}
 

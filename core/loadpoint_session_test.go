@@ -389,38 +389,63 @@ func (d fixedChargeDuration) ChargeDuration() (time.Duration, error) {
 }
 
 func TestChargeOffsetsUntilTransactionStart(t *testing.T) {
-	ctrl := gomock.NewController(t)
+	type reading struct {
+		energy, want float64
+		chargeStart  bool
+	}
 
-	t.Run("charger resets at transaction start", func(t *testing.T) {
-		rater := api.NewMockChargeRater(ctrl)
-		lp := &Loadpoint{chargeRater: rater, chargeTimer: fixedChargeDuration(30 * time.Minute)}
+	for _, tc := range []struct {
+		name     string
+		connect  float64
+		err      error
+		readings []reading
+	}{
+		{"reset at transaction start", 8, nil, []reading{
+			{energy: 8.2, want: 0},
+			{energy: 0.5, want: 0.5},
+			{energy: 9, want: 9},
+		}},
+		{"reset on connect", 0, nil, []reading{
+			{energy: 0, want: 0},
+			{energy: 1.5, want: 1.5, chargeStart: true},
+		}},
+		{"no reset", 8, nil, []reading{
+			{energy: 8, want: 0},
+			{energy: 9, want: 1, chargeStart: true},
+		}},
+		{"unreadable at connect", 0, api.ErrTimeout, []reading{
+			{energy: 8, want: 0},
+			{energy: 0.3, want: 0.3},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rater := api.NewMockChargeRater(gomock.NewController(t))
+			lp := &Loadpoint{chargeRater: rater}
 
-		// previous session values at connect
-		rater.EXPECT().ChargedEnergy().Return(8.0, nil)
-		lp.setChargeOffsets()
-		lp.beforeTxn = true
+			rater.EXPECT().ChargedEnergy().Return(tc.connect, tc.err)
+			lp.setChargeOffsets()
+			lp.energyBeforeTxn, lp.durationBeforeTxn = true, true
 
-		assert.Equal(t, 0.0, lp.sessionEnergy(8.0), "energy before transaction start")
-		assert.Equal(t, time.Duration(0), lp.sessionDuration(30*time.Minute), "duration before transaction start")
-		assert.True(t, lp.beforeTxn, "undefined before transaction start")
+			for i, r := range tc.readings {
+				if r.chargeStart {
+					lp.energyBeforeTxn = false
+				}
+				assert.Equal(t, r.want, lp.sessionEnergy(r.energy), "reading %d", i)
+			}
 
-		assert.Equal(t, 0.5, lp.sessionEnergy(0.5), "energy after reset")
-		assert.False(t, lp.beforeTxn, "reset starts the transaction")
-		assert.Equal(t, 5*time.Minute, lp.sessionDuration(5*time.Minute), "duration after reset")
+			assert.False(t, lp.energyBeforeTxn, "transaction started")
+		})
+	}
+}
 
-		assert.Equal(t, 9.0, lp.sessionEnergy(9.0), "energy beyond previous session")
-	})
+func TestChargeDurationUntilTransactionStart(t *testing.T) {
+	lp := &Loadpoint{chargeTimer: fixedChargeDuration(30 * time.Minute)}
+	lp.setChargeOffsets()
+	lp.energyBeforeTxn, lp.durationBeforeTxn = true, true
 
-	t.Run("charger resets on connect", func(t *testing.T) {
-		rater := api.NewMockChargeRater(ctrl)
-		lp := &Loadpoint{chargeRater: rater, chargeTimer: fixedChargeDuration(0)}
-
-		rater.EXPECT().ChargedEnergy().Return(0.0, nil)
-		lp.setChargeOffsets()
-
-		assert.Equal(t, 1.5, lp.sessionEnergy(1.5))
-		assert.Equal(t, time.Minute, lp.sessionDuration(time.Minute))
-	})
+	assert.Equal(t, time.Duration(0), lp.sessionDuration(30*time.Minute), "previous session")
+	assert.Equal(t, 5*time.Minute, lp.sessionDuration(5*time.Minute), "after reset")
+	assert.False(t, lp.durationBeforeTxn, "reset starts the transaction")
 }
 
 func TestFinalizeSessionEnergyBeforeTransaction(t *testing.T) {
@@ -434,16 +459,15 @@ func TestFinalizeSessionEnergyBeforeTransaction(t *testing.T) {
 	require.NoError(t, err)
 
 	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		clock:       clock.NewMock(),
-		db:          db,
-		chargeRater: rater,
-		session:     &session.Session{Created: time.Now(), ChargedEnergy: 0},
-		beforeTxn:   true,
+		log:             util.NewLogger("foo"),
+		clock:           clock.NewMock(),
+		db:              db,
+		chargeRater:     rater,
+		session:         &session.Session{Created: time.Now(), ChargedEnergy: 0},
+		energyBeforeTxn: true,
 	}
 
-	// previous session energy kept by the charger until the transaction starts
-	rater.EXPECT().ChargedEnergy().Return(8.0, nil)
+	// the charger value is not read before the transaction starts
 	lp.finalizeSessionEnergy()
 
 	assert.Equal(t, 0.0, lp.session.ChargedEnergy)

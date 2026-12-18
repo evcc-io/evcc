@@ -150,13 +150,14 @@ type Loadpoint struct {
 	vehicleDetectTicker *clock.Ticker
 	vehicleIdentifier   string
 
-	charger        api.Charger
-	dimApplied     dimState // last applied HEMS dim decision
-	chargeTimer    api.ChargeTimer
-	chargeRater    api.ChargeRater
-	chargedOffset  float64       // charger session energy at startup or connect, until the charger resets it
-	durationOffset time.Duration // charger charge duration at connect, until the charger resets it
-	beforeTxn      bool          // charger session values are undefined from connect until the transaction starts
+	charger           api.Charger
+	dimApplied        dimState // last applied HEMS dim decision
+	chargeTimer       api.ChargeTimer
+	chargeRater       api.ChargeRater
+	chargedOffset     float64       // charger session energy at startup or connect, until the charger resets it
+	durationOffset    time.Duration // charger charge duration at connect, until the charger resets it
+	energyBeforeTxn   bool          // charger session energy is undefined from connect until the transaction starts
+	durationBeforeTxn bool          // charger charge duration is undefined from connect until the transaction starts
 
 	circuit        api.Circuit        // Circuit
 	chargeMeter    *chargeMeter       // Charger usage meter
@@ -556,7 +557,8 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 		lp.chargeTimer = ct
 	} else {
 		ct := wrapper.NewChargeTimer()
-		_ = lp.bus.Subscribe(evVehicleConnect, func() { ct.StartCharge(false) })
+		// the transaction cannot start before connect
+		_ = lp.bus.Subscribe(evVehicleConnect, ct.ResetCharge)
 		_ = lp.bus.Subscribe(evChargerEnable, ct.EnableCharge)
 		_ = lp.bus.Subscribe(evChargeStart, func() { ct.StartCharge(true) })
 		_ = lp.bus.Subscribe(evChargeStop, ct.StopCharge)
@@ -613,7 +615,7 @@ func (lp *Loadpoint) evChargeStartHandler() {
 	lp.stopWakeUpTimer()
 
 	// charging requires a running transaction
-	lp.beforeTxn = false
+	lp.energyBeforeTxn, lp.durationBeforeTxn = false, false
 
 	// soc update reset
 	lp.socUpdated = time.Time{}
@@ -674,7 +676,7 @@ func (lp *Loadpoint) evVehicleConnectHandler() {
 
 	// charger session values are undefined until the transaction starts
 	lp.setChargeOffsets()
-	lp.beforeTxn = true
+	lp.energyBeforeTxn, lp.durationBeforeTxn = true, true
 
 	// create charging session
 	lp.createSession()
@@ -712,9 +714,6 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 
 	// charge status
 	lp.publish(keys.ChargerStatusReason, api.ReasonUnknown)
-
-	// forget charger offsets
-	lp.chargedOffset, lp.durationOffset, lp.beforeTxn = 0, 0, false
 
 	// the previous session's SoC must not satisfy limits on the next connection
 	// skip for integrated devices: their SoC comes from the charger and the "disconnect" is the socket switching off
@@ -1342,6 +1341,8 @@ func (lp *Loadpoint) updateChargerStatus() error {
 		return err
 	}
 
+	initialStatus := lp.GetStatus()
+
 	for _, status := range statusChanges {
 		prevStatus := lp.GetStatus()
 		lp.setStatus(status)
@@ -1370,6 +1371,11 @@ func (lp *Loadpoint) updateChargerStatus() error {
 				}
 			}
 		}
+	}
+
+	// a transaction already charging when the connect is detected has reset the charger values
+	if initialStatus == api.StatusA && lp.GetStatus() == api.StatusC {
+		lp.chargedOffset, lp.durationOffset = 0, 0
 	}
 
 	// update whenever there is a state change
@@ -2363,8 +2369,11 @@ func (lp *Loadpoint) updateChargeVoltages() {
 	}
 }
 
-// setChargeOffsets takes the charger's current session values as offset until the charger resets them
+// setChargeOffsets takes the charger's current session values as offset until the charger resets them.
+// An unreadable value starts from zero, the next reading before the transaction start replaces it.
 func (lp *Loadpoint) setChargeOffsets() {
+	lp.chargedOffset, lp.durationOffset = 0, 0
+
 	if lp.chargeRater != nil {
 		if f, err := lp.chargeRater.ChargedEnergy(); err == nil {
 			lp.chargedOffset = f
@@ -2379,19 +2388,25 @@ func (lp *Loadpoint) setChargeOffsets() {
 }
 
 // sessionEnergy returns the session energy from the charger's value. A value below the
-// offset shows the charger's reset at transaction start, which drops the offset.
+// offset shows the charger's reset at transaction start, before that the offset follows the value.
 func (lp *Loadpoint) sessionEnergy(f float64) float64 {
-	if f < lp.chargedOffset {
-		lp.chargedOffset, lp.beforeTxn = 0, false
+	switch {
+	case f < lp.chargedOffset:
+		lp.chargedOffset, lp.energyBeforeTxn = 0, false
+	case lp.energyBeforeTxn:
+		lp.chargedOffset = f
 	}
 	return f - lp.chargedOffset
 }
 
 // sessionDuration returns the charge duration from the charger's value. A value below the
-// offset shows the charger's reset at transaction start, which drops the offset.
+// offset shows the charger's reset at transaction start, before that the offset follows the value.
 func (lp *Loadpoint) sessionDuration(d time.Duration) time.Duration {
-	if d < lp.durationOffset {
-		lp.durationOffset, lp.beforeTxn = 0, false
+	switch {
+	case d < lp.durationOffset:
+		lp.durationOffset, lp.durationBeforeTxn = 0, false
+	case lp.durationBeforeTxn:
+		lp.durationOffset = d
 	}
 	return d - lp.durationOffset
 }
@@ -2405,7 +2420,7 @@ func (lp *Loadpoint) publishChargeProgress() {
 		case !lp.connected():
 			// chargers like go-e keep the last session's energy while disconnected
 
-		case lp.beforeTxn:
+		case lp.energyBeforeTxn:
 			// undefined until the transaction starts
 
 		case session > maxSessionEnergy:
@@ -2427,14 +2442,15 @@ func (lp *Loadpoint) publishChargeProgress() {
 		lp.log.ERROR.Printf("charge rater: %v", err)
 	}
 
-	if d, err := lp.chargeTimer.ChargeDuration(); err == nil {
-		d = lp.sessionDuration(d)
-		if lp.beforeTxn {
-			d = 0
-		}
-		lp.chargeDuration = d.Round(time.Second)
-	} else if !errors.Is(err, api.ErrNotAvailable) {
+	// chargers like go-e keep the last session's duration while disconnected
+	if d, err := lp.chargeTimer.ChargeDuration(); err == nil && lp.connected() {
+		lp.chargeDuration = lp.sessionDuration(d).Round(time.Second)
+	} else if err != nil && !errors.Is(err, api.ErrNotAvailable) {
 		lp.log.ERROR.Printf("charge timer: %v", err)
+	}
+
+	if lp.durationBeforeTxn {
+		lp.chargeDuration = 0
 	}
 
 	// TODO check if "session" prefix required?
