@@ -22,6 +22,8 @@ INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(3, 2, '
 
 INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(4, 2, 'template', 'RTU/UDP Test', '', 'GoodWe ET/EH/BH/BT/ESA Hybrid Inverter', '{"host":"192.0.2.4","id":40,"modbus":"udp","port":8899,"template":"goodwe-hybrid","usage":"pv"}');
 
-INSERT INTO settings("key", value) VALUES('pvMeters', 'db:1,db:2,db:3,db:4');
+INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(5, 2, 'template', 'UDP Test', '', 'Victron VM-3P75CT', '{"host":"192.0.2.5","id":50,"modbus":"udpmbap","port":5020,"template":"victron-vm-3p75ct","usage":"pv"}');
+
+INSERT INTO settings("key", value) VALUES('pvMeters', 'db:1,db:2,db:3,db:4,db:5');
 
 COMMIT;
