@@ -642,7 +642,7 @@
 					:yamlSource="eebus?.yamlSource"
 					@changed="loadDirty"
 				/>
-				<OcppModal :ocpp="ocpp" :stationTitles="stationTitles" />
+				<OcppModal :ocpp="ocpp" :forwarder="ocppforwarder" :stationTitles="stationTitles" />
 				<OcppForwarderModal @changed="loadDirty" />
 				<BackupRestoreModal v-bind="backupRestoreProps" />
 				<SecurityModal :auth-disabled="authDisabled" />
@@ -1354,6 +1354,9 @@ export default defineComponent({
 		},
 		ocpp() {
 			return store.state?.ocpp;
+		},
+		ocppforwarder() {
+			return store.state?.ocppforwarder;
 		},
 		telemetry() {
 			return store.state?.telemetry;

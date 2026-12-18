@@ -228,6 +228,11 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 
 		// skip disabled loadpoints
 		if cfg.CMax > 0 {
+			// SoC 0 before the first read would be modelled as an empty vehicle
+			if detail.Capacity > 0 && lp.GetSoc() == 0 && site.loadpoints[id].isSocPending() {
+				return req, details, errOptimizerNotReady
+			}
+
 			detail.loadpoint = &id
 			batteries = append(batteries, optimizerBattery{cfg, detail, lp.GetCircuit()})
 		}
@@ -405,7 +410,12 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 		// add smartcost limit, precondition and plan goal, if configured
 		demand = applySmartCostLimit(lp, demand, planner, minLen)
 		if automatic {
-			held, start := lateChargingWindow(lp, bat.SInitial, time.Now())
+			var held float64
+			var start time.Time
+			// always charge is not held back for late charging
+			if !lp.GetAlwaysCharge().Active() {
+				held, start = lateChargingWindow(lp, bat.SInitial, time.Now())
+			}
 			site.applyPlanGoal(lp, &bat, minLen, held, start)
 		}
 		detail.PlanGoals = planGoalsInHorizon(lp, minLen)
@@ -414,7 +424,7 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 	// the loadpoint follows its own planner in any mode, which the optimizer must not reschedule
 	var hold int
 	if lp.GetMode() != api.ModeOff && !automatic {
-		demand, hold = applyPlannerPlan(lp, demand, bat.SInitial, minLen)
+		demand, hold = applyPlannerPlan(lp, demand, &bat, minLen)
 	}
 
 	if demand != nil {
@@ -422,7 +432,8 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 		bat.PDemand = clearDemandWhenFull(prorate(demand, firstSlotDuration), bat.SMax-bat.SInitial)
 	}
 
-	if hold > 0 {
+	// always charge is not held back for late charging
+	if hold > 0 && !loadpoint.AlwaysChargeActive(lp) {
 		holdBeforeWindow(&bat, hold)
 	}
 
@@ -1052,14 +1063,15 @@ func planSlot(now, ts time.Time) int {
 
 // applyPlannerPlan adds the planner's charging schedule as fixed demand, including precondition and continuous strategy.
 // For late charging it also returns the number of slots before the plan's final window, 0 if there is none to hold back for.
-func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minLen int) ([]float32, int) {
+func applyPlannerPlan(lp loadpoint.API, demand []float32, bat *optimizer.BatteryConfig, minLen int) ([]float32, int) {
 	ts := lp.EffectivePlanTime()
 	if ts.IsZero() {
 		return demand, 0
 	}
 
 	goal, socBased := lp.GetPlanGoal()
-	energy := planGoalWh(lp, goal, socBased, sInitial) - float64(sInitial)
+	goalWh := planGoalWh(lp, goal, socBased, bat.SInitial)
+	energy := goalWh - float64(bat.SInitial)
 	if energy <= 0 {
 		return demand, 0
 	}
@@ -1078,6 +1090,9 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minL
 	if planned == nil {
 		return demand, 0
 	}
+
+	// the planner charges up to a plan goal above the limit
+	bat.SMax = max(bat.SMax, float32(goalWh))
 
 	if demand == nil {
 		demand = make([]float32, minLen)

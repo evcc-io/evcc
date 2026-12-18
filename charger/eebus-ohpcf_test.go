@@ -200,3 +200,28 @@ func TestOHPCFDisableNotResumedByStateEvent(t *testing.T) {
 	assert.False(t, c.lastEnabled())
 	assert.Equal(t, ucapi.CompressorPowerConsumptionStatePaused, peer.state)
 }
+
+func (p *ohpcfPeer) ConsumptionIsStoppable(spineapi.EntityRemoteInterface) (bool, error) {
+	return true, nil
+}
+
+func (p *ohpcfPeer) AbortPowerConsumptionProcess(_ spineapi.EntityRemoteInterface, cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
+	p.state = ucapi.CompressorPowerConsumptionStateStopped
+	cb(model.ResultDataType{}, 0)
+	return nil, nil
+}
+
+// a scheduled process has not started, so it is aborted even if it is pausable
+func TestOHPCFDisableAbortsScheduled(t *testing.T) {
+	peer := &ohpcfPeer{state: ucapi.CompressorPowerConsumptionStateScheduled}
+	c := &EEBusOHPCF{
+		cem:        &eebus.CustomerEnergyManagement{OHPCF: peer},
+		connector:  eebus.NewConnector(),
+		compressor: spinemocks.NewEntityRemoteInterface(t),
+		enabled:    true,
+	}
+	peer.c = c
+
+	require.NoError(t, c.Enable(false))
+	assert.Equal(t, ucapi.CompressorPowerConsumptionStateStopped, peer.state)
+}

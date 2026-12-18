@@ -12,14 +12,21 @@ caveats:
       en: |
         Without complete system status data, e.g. in Basic LAN mode or during startup, automatic capacity and power limits may be unavailable. Set `capacity`, `maxchargepower` and `maxdischargepower` manually in that case.
         The actual backup reserve is read from the server cache and may update only after the next poll following a control action.
+  - description:
+      de: |
+        Netz-, Batterie- und PV-Energiezähler werden nur gelesen, wenn pypowerwall-server für den jeweiligen Abschnitt `cloud_energy_active` meldet. Ohne diesen Marker liefert das Template `ErrNotAvailable`; evcc integriert bei einem neuen Meter die lokale Leistung, ein bereits persistierter Meterstand kann dagegen bis zum Zurücksetzen der Meter-/Statistik-Historie stehen bleiben. Bei der ersten Aktivierung wird der Tesla-Cloud-Energiezähler zur neuen Basis und kann einen einmaligen Sprung erzeugen; ein Meter-/Statistik-Reset beim Wechsel wird empfohlen.
+      en: |
+        Grid, battery and PV energy counters are only read when pypowerwall-server reports `cloud_energy_active` for that section. Without that flag the template returns `ErrNotAvailable`; a new meter integrates the local power, an existing persisted meter reading may keep its last value until the meter/statistics history is reset. On first activation, the Tesla Cloud energy counter becomes the new baseline and can create a one-time jump; a meter/statistics reset is recommended when switching.
 requirements:
   description:
     de: |
       Nutzt [pypowerwall-server](https://github.com/jasonacox/pypowerwall-server) als Backend. Die Lesezugriffe kommen über dessen Proxy-API, die Batteriesteuerung über die authentifizierten `/control/*`-Routen. Für die Batteriesteuerung muss im Server `PW_CONTROL_SECRET` gesetzt sein; `reserve_hold` benötigt pypowerwall-server v0.10.0 oder neuer.
       Ab pypowerwall-server v0.14.0 kann der Server optional auch HTTPS auf Port 8775 anbieten. Ohne TLS-Reverse-Proxy oder aktivierten HTTPS-Listener bleibt es bei HTTP; mit `controlSecret` sollte HTTPS oder ein vertrauenswürdiges Netz verwendet werden.
+      Tesla-Cloud-Energiezähler benötigen pypowerwall-server v0.18.0 oder neuer mit `PW_CLOUD_ENERGY=yes`. Ältere Server oder Server ohne aktive Tesla-Cloud-Energiezähler liefern keine Cloud-Energiezähler; evcc integriert dann die lokale Leistung.
     en: |
       Uses [pypowerwall-server](https://github.com/jasonacox/pypowerwall-server) as backend. Reads come from its proxy API, battery control uses its authenticated `/control/*` routes. For battery control, `PW_CONTROL_SECRET` must be set on the server; `reserve_hold` requires pypowerwall-server v0.10.0 or later.
       Since pypowerwall-server v0.14.0 the server can optionally serve HTTPS on port 8775. Without a TLS reverse proxy or the HTTPS listener it stays plain HTTP; with `controlSecret`, prefer HTTPS or a trusted network.
+      Tesla Cloud energy counters require pypowerwall-server v0.18.0 or later with `PW_CLOUD_ENERGY=yes`. Older servers or servers without active Tesla Cloud energy counters provide no Cloud counters; evcc integrates local power instead.
 protocols: [http]
 params:
   - name: usage
@@ -62,14 +69,16 @@ render: |
     {{- include "pypowerwall-http" . | nindent 2 }}
     uri: {{ include "pypowerwall-base" . }}/api/meters/aggregates
     jq: .site.instant_power
+  # Tesla Cloud energy counters are only used when the server marks this
+  # section active; otherwise ErrNotAvailable lets evcc integrate local power.
   energy:
     {{- include "pypowerwall-http" . | nindent 2 }}
     uri: {{ include "pypowerwall-base" . }}/api/meters/aggregates
-    jq: .site.energy_imported / 1000
+    jq: if .site.cloud_energy_active == true then .site.energy_imported / 1000 else "ErrNotAvailable" end
   returnenergy:
     {{- include "pypowerwall-http" . | nindent 2 }}
     uri: {{ include "pypowerwall-base" . }}/api/meters/aggregates
-    jq: .site.energy_exported / 1000
+    jq: if .site.cloud_energy_active == true then .site.energy_exported / 1000 else "ErrNotAvailable" end
   currents:
     - uri: {{ include "pypowerwall-base" . }}/api/meters/aggregates
       jq: .site.i_a_current
@@ -95,25 +104,29 @@ render: |
     {{- include "pypowerwall-http" . | nindent 2 }}
     uri: {{ include "pypowerwall-base" . }}/api/meters/aggregates
     jq: .solar.instant_power
+  # Tesla Cloud energy counters are only used when the server marks this
+  # section active; otherwise ErrNotAvailable lets evcc integrate local power.
   energy:
     {{- include "pypowerwall-http" . | nindent 2 }}
     uri: {{ include "pypowerwall-base" . }}/api/meters/aggregates
-    jq: .solar.energy_exported / 1000
+    jq: if .solar.cloud_energy_active == true then .solar.energy_exported / 1000 else "ErrNotAvailable" end
   {{- else if eq .usage "battery" }}
   power:
     {{- include "pypowerwall-http" . | nindent 2 }}
     uri: {{ include "pypowerwall-base" . }}/api/meters/aggregates
     jq: .battery.instant_power
+  # Tesla Cloud energy counters are only used when the server marks this
+  # section active; otherwise ErrNotAvailable lets evcc integrate local power.
   # Powerwall energy_imported is charge and energy_exported is discharge;
   # evcc battery energy is discharge and returnenergy is charge.
   energy:
     {{- include "pypowerwall-http" . | nindent 2 }}
     uri: {{ include "pypowerwall-base" . }}/api/meters/aggregates
-    jq: .battery.energy_exported / 1000
+    jq: if .battery.cloud_energy_active == true then .battery.energy_exported / 1000 else "ErrNotAvailable" end
   returnenergy:
     {{- include "pypowerwall-http" . | nindent 2 }}
     uri: {{ include "pypowerwall-base" . }}/api/meters/aggregates
-    jq: .battery.energy_imported / 1000
+    jq: if .battery.cloud_energy_active == true then .battery.energy_imported / 1000 else "ErrNotAvailable" end
   soc:
     {{- include "pypowerwall-http" . | nindent 2 }}
     uri: {{ include "pypowerwall-base" . }}/api/system_status/soe

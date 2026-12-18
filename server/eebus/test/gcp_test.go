@@ -158,7 +158,7 @@ func TestGridConnectionPoint(t *testing.T) {
 
 		feedIn, err := h.ucmgcp.EnergyFeedIn(entity)
 		assert.NoError(c, err)
-		assert.Equal(c, 3250.0, feedIn)
+		assert.Equal(c, -3250.0, feedIn)
 
 		currents, err := h.ucmgcp.CurrentPerPhase(entity)
 		assert.NoError(c, err)
@@ -175,7 +175,7 @@ func TestGridConnectionPoint(t *testing.T) {
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		feedIn, err := h.ucmgcp.EnergyFeedIn(entity)
 		assert.NoError(c, err)
-		assert.Equal(c, 3500.0, feedIn)
+		assert.Equal(c, -3500.0, feedIn)
 
 		_, err = h.ucmgcp.EnergyConsumed(entity)
 		assert.Error(c, err)

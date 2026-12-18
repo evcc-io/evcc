@@ -866,9 +866,6 @@
       "warningUrlPath": "URL paprastai nereikalauja kelio. Ar esate įsitikinę?"
     },
     "ocpp": {
-      "forwardingConfigured": "Persiuntimas sukonfigūruotas",
-      "forwardingError": "Persiuntimo klaida",
-      "forwardingOff": "Persiuntimas nesukonfigūruotas",
       "noChargers": "Neaptikta jokių OCPP įkroviklių.",
       "stations": "Įkroviklių ID",
       "stationsHelp": "Sukonfigūruoti ir aptikti OCPP įkrovikliai. Neskaitant vietinio valdymo, dar galite persiųsti pranešimus į išorinį serverį (pvz., sąskaitų išrašymui).",
@@ -889,14 +886,6 @@
       "labelInsecure": "Sertifikato patvirtinimas",
       "password": "Slaptažodis",
       "passwordHelp": "HTTP baziniam autentifikavimui į serverį.",
-      "readOnly": {
-        "check": "Blokuoti komandas iš serverio",
-        "help": {
-          "false": "Serveris gali siųsti komandas įkrovikliui per evcc.",
-          "true": "Serveris gauna visus įkroviklio pranešimus, bet negali siųsti komandų. evcc išlaiko išskirtinę kontrolę."
-        },
-        "label": "Serverio komandos"
-      },
       "status": "Būsena",
       "upstreamStationId": "Įkroviklio ID",
       "upstreamStationIdHelp": "Įkroviklio identifikatorius, išsiųstas į serverį.",
