@@ -7,6 +7,7 @@ requirements:
   description:
     de: Open Source Tesla BLE HTTP Proxy [github.com/wimaha/TeslaBleHttpProxy](https://github.com/wimaha/TeslaBleHttpProxy)
     en: Open Source Tesla BLE HTTP Proxy [github.com/wimaha/TeslaBleHttpProxy](https://github.com/wimaha/TeslaBleHttpProxy)
+protocols: [http]
 params:
   - preset: vehicle-common
   - preset: vehicle-online
@@ -50,7 +51,7 @@ render: |
   soc:
     source: http
     uri: {{ .url }}:{{ .port }}/api/1/vehicles/{{ .vin }}/vehicle_data?endpoints=charge_state
-    jq: if .response.reason == "vehicle is sleeping" then "ErrAsleep" else (.response.response.charge_state.battery_level) end
+    jq: if .response.reason == "vehicle is sleeping" then "ErrAsleep" else (.response.response.charge_state.usable_battery_level) end
     timeout: {{ .timeout }}
     cache: {{ .cache }}
   getmaxcurrent:

@@ -183,11 +183,17 @@ func (c *Collector) SetSocTemp(value float64, isTemp bool) error {
 	if err := c.process(func() { c.accu.setSocTemp(value) }); err != nil {
 		return err
 	}
+	return c.SetIsTemp(isTemp)
+}
+
+// SetIsTemp sets whether the collector's soc/temp values are temperature
+func (c *Collector) SetIsTemp(isTemp bool) error {
 	return c.entity.updateIsTemp(isTemp)
 }
 
-func (c *Collector) EnergyProfile(from time.Time) (*[96]float64, error) {
-	return energyProfileFiltered(c.entity, from, nil, profilePercentile())
+// EnergyProfile returns the profile since from, optionally without the given local days (YYYY-MM-DD)
+func (c *Collector) EnergyProfile(from time.Time, exclude ...string) (*[96]float64, error) {
+	return energyProfileFiltered(c.entity, from, nil, profilePercentile(), exclude...)
 }
 
 func (c *Collector) EnergyProfileWeekday(weekday time.Weekday) (*[96]float64, error) {
@@ -211,6 +217,28 @@ func (c *Collector) LastSlotEnergy() (float64, bool) {
 		return 0, false
 	}
 	return m.Energy, true
+}
+
+// SlotEnergy is the energy of a persisted 15min slot
+type SlotEnergy struct {
+	Start  time.Time
+	Energy float64 // kWh
+}
+
+// SlotEnergies returns the persisted slots in [from, to), without recovered downtime energy
+func (c *Collector) SlotEnergies(from, to time.Time) ([]SlotEnergy, error) {
+	var mm []meter
+	if err := db.Instance.Where("meter = ? AND ts >= ? AND ts < ? AND energy IS NOT NULL AND COALESCE(recovered, 0) <> ?",
+		c.entity.Id, from.Unix(), to.Unix(), slotRecovered).Find(&mm).Error; err != nil {
+		return nil, err
+	}
+
+	res := make([]SlotEnergy, 0, len(mm))
+	for _, m := range mm {
+		res = append(res, SlotEnergy{Start: time.Unix(m.Timestamp, 0), Energy: m.Energy})
+	}
+
+	return res, nil
 }
 
 // SetEnergy overwrites the current slot's energy in kWh for sources that yield

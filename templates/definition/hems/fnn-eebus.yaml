@@ -2,6 +2,7 @@ template: fnn-eebus
 products:
   - description:
       generic: FNN-Steuerbox via EEBus LPC&LPP (§ 14a EnWG, § 9 EEG)
+protocols: [eebus]
 params:
   - preset: eebus
   - name: ski
@@ -21,7 +22,7 @@ params:
   - name: failsafeconsumptionpower
     type: float
     unit: W
-    advanced: true
+    required: true
     description:
       en: Failsafe consumption limit (Pmin, LPC)
       de: Failsafe-Bezugsgrenze der SteuVE (Pmin)
@@ -40,7 +41,7 @@ params:
   - name: failsafeproductionpower
     type: float
     unit: W
-    advanced: true
+    required: true
     description:
       en: Failsafe production limit (LPP)
       de: Failsafe-Einspeisebegrenzung

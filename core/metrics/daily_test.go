@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/db"
+	"github.com/evcc-io/evcc/db/settings"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -79,19 +81,19 @@ func TestDailyRollup(t *testing.T) {
 		return 0
 	}
 
-	// a slot written into a rolled up day drops only that day
+	// a slot written into a rolled up day drops that day and the days after it
 	now := to.AddDate(0, 0, 1)
 	require.NoError(t, persist(entities[PV], from.Add(3*time.Hour), 4, 0, nil, false))
-	require.Equal(t, []int64{second.Unix()}, rolled(t))
+	require.Empty(t, rolled(t))
 	assert.Equal(t, slots+4, pv())
 	require.NoError(t, rollupDays(now))
 	assert.Equal(t, slots+4, pv())
 	require.Equal(t, []int64{from.Unix(), second.Unix(), third.Unix()}, rolled(t))
 
-	// so do deleted slots, the day in between is read from the slots
+	// so do deleted slots, the days after are read from the slots
 	_, err := DeleteEnergy(second, second.Add(time.Hour), EnergyFilter{Group: PV})
 	require.NoError(t, err)
-	require.Equal(t, []int64{from.Unix(), third.Unix()}, rolled(t))
+	require.Equal(t, []int64{from.Unix()}, rolled(t))
 	assert.Equal(t, slots, pv())
 	_, holeFlow := query()
 
@@ -121,18 +123,54 @@ func TestWriteDays(t *testing.T) {
 	today := dayStart(now).Unix()
 	old := dayStart(now.AddDate(0, 0, -7))
 	for _, day := range []int64{old.Unix(), today} {
-		require.NoError(t, db.Instance.Create(&flowDay{Day: day, Data: "{}"}).Error)
+		require.NoError(t, db.Instance.Create(&flowDay{Day: day, Data: "{}", Version: flowVersion}).Error)
 	}
 
 	// the current slot leaves the rollup alone
 	require.NoError(t, persist(pv, now, 1, 0, nil, false))
 	require.Len(t, rolled(t), 2)
 
-	// a completed day loses its rollup, a failed change keeps it
+	// a completed day loses its rollup and so do the days after it, a failed change keeps it
 	require.Error(t, writeDays(old, nextDay(old), func(*gorm.DB) error { return assert.AnError }))
 	require.Len(t, rolled(t), 2)
 	require.NoError(t, persist(pv, old, 1, 0, nil, false))
-	require.Equal(t, []int64{today}, rolled(t))
+	require.Empty(t, rolled(t))
+}
+
+func TestDailyRollupZoneChange(t *testing.T) {
+	local := time.Local
+	t.Cleanup(func() { time.Local = local })
+
+	var err error
+	time.Local, err = time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+	t.Cleanup(func() { require.NoError(t, settings.Delete(keys.MetricsDailyTZ)) })
+
+	pv := entity{Name: PV, Group: PV}
+	require.NoError(t, db.Instance.Create(&pv).Error)
+
+	from := time.Date(2026, 1, 10, 0, 0, 0, 0, time.Local)
+	to := time.Date(2026, 1, 13, 0, 0, 0, 0, time.Local)
+	for ts := from; ts.Before(to); ts = ts.Add(15 * time.Minute) {
+		require.NoError(t, persist(pv, ts, 1, 0, nil, false))
+	}
+
+	require.NoError(t, LoadDaily())
+	require.NoError(t, rollupDays(to.Add(12*time.Hour)))
+	require.Len(t, rolled(t), 3)
+
+	// a restart in the same zone keeps the rollup
+	require.NoError(t, LoadDaily())
+	require.Len(t, rolled(t), 3)
+
+	// midnight is the same instant in winter, only the name tells the zones apart
+	time.Local, err = time.LoadLocation("Africa/Lagos")
+	require.NoError(t, err)
+	require.NoError(t, LoadDaily())
+	require.Empty(t, rolled(t))
 }
 
 func TestDailyRollupMidnightSkipped(t *testing.T) {
@@ -170,7 +208,7 @@ func TestDailyRollupMidnightSkipped(t *testing.T) {
 
 	// a restart keeps the rollup, the missing days start at the skipped midnight
 	require.NoError(t, deleteDaily(db.Instance, skipped.Unix(), math.MaxInt64))
-	require.NoError(t, loadDaily())
+	require.NoError(t, LoadDaily())
 	require.Len(t, rolled(t), dailyChunk)
 
 	missing, err := missingDays(to)
@@ -236,4 +274,18 @@ func TestBuckets(t *testing.T) {
 		whole = append(whole, wholeDay(b))
 	}
 	assert.Equal(t, []bool{false, true, false}, whole)
+}
+
+func TestLoadDailyVersion(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	day := dayStart(time.Now().AddDate(0, 0, -7)).Unix()
+	require.NoError(t, db.Instance.Create(&flowDay{Day: day, Data: "{}", Version: flowVersion}).Error)
+	require.NoError(t, LoadDaily())
+	require.Len(t, rolled(t), 1)
+
+	require.NoError(t, db.Instance.Model(new(flowDay)).Where("day = ?", day).Update("version", flowVersion-1).Error)
+	require.NoError(t, LoadDaily())
+	require.Empty(t, rolled(t))
 }

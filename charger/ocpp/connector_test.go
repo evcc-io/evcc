@@ -646,11 +646,132 @@ func (suite *connTestSuite) TestOnStatusChange() {
 		{core.ChargePointStatusCharging, core.NoError, 2 * time.Second, 3},
 		{core.ChargePointStatusAvailable, core.NoError, -time.Second, 3}, // outdated
 		{core.ChargePointStatusSuspendedEV, core.NoError, 3 * time.Second, 4},
-		{core.ChargePointStatusSuspendedEVSE, core.NoError, 4 * time.Second, 4}, // same class
-		{core.ChargePointStatusSuspendedEVSE, core.GroundFailure, 5 * time.Second, 5},
+		{core.ChargePointStatusSuspendedEVSE, core.NoError, 4 * time.Second, 4},       // same class
+		{core.ChargePointStatusSuspendedEVSE, core.GroundFailure, 5 * time.Second, 4}, // warning, same class
+		{core.ChargePointStatusFaulted, core.GroundFailure, 5500 * time.Millisecond, 5},
 		{core.ChargePointStatusAvailable, core.NoError, 6 * time.Second, 6},
 	} {
 		status(tc.status, tc.errorCode, tc.d)
 		suite.Equal(tc.calls, calls, "%s %s", tc.status, tc.errorCode)
+	}
+}
+
+func (suite *connTestSuite) TestOnMeterValuesIgnoresStoppedTxn() {
+	_, err := suite.conn.OnStopTransaction(&core.StopTransactionRequest{TransactionId: 42})
+	suite.NoError(err)
+
+	_, err = suite.conn.OnStatusNotification(&core.StatusNotificationRequest{
+		ConnectorId: 1,
+		Status:      core.ChargePointStatusSuspendedEVSE,
+		ErrorCode:   core.NoError,
+	})
+	suite.NoError(err)
+
+	txnId := 42
+	_, err = suite.conn.OnMeterValues(&core.MeterValuesRequest{ConnectorId: 1, TransactionId: &txnId})
+	suite.NoError(err)
+	suite.Equal(0, suite.conn.txnId, "stopped transaction must not be recovered")
+
+	txnId = 43
+	_, err = suite.conn.OnMeterValues(&core.MeterValuesRequest{ConnectorId: 1, TransactionId: &txnId})
+	suite.NoError(err)
+	suite.Equal(43, suite.conn.txnId, "unknown transaction should be recovered")
+}
+
+func (suite *connTestSuite) TestStopAfterAvailableIgnoresStoppedTxn() {
+	suite.startTransactionAt(suite.clock.Now(), 0)
+	txnId := suite.conn.txnId
+	suite.NotZero(txnId)
+
+	status := func(s core.ChargePointStatus) {
+		suite.clock.Add(time.Second)
+		_, err := suite.cp.OnStatusNotification(&core.StatusNotificationRequest{
+			ConnectorId: 1,
+			Status:      s,
+			ErrorCode:   core.NoError,
+			Timestamp:   types.NewDateTime(suite.clock.Now()),
+		})
+		suite.NoError(err)
+	}
+
+	// Available arrives before StopTransaction
+	status(core.ChargePointStatusAvailable)
+	suite.Equal(0, suite.conn.txnId)
+
+	_, err := suite.cp.OnStopTransaction(&core.StopTransactionRequest{TransactionId: txnId, MeterStop: 1000})
+	suite.NoError(err)
+
+	status(core.ChargePointStatusSuspendedEVSE)
+	_, err = suite.cp.OnMeterValues(&core.MeterValuesRequest{ConnectorId: 1, TransactionId: &txnId})
+	suite.NoError(err)
+	suite.Equal(0, suite.conn.txnId, "stopped transaction must not be recovered")
+}
+
+func (suite *connTestSuite) TestLateStopKeepsNewTxn() {
+	suite.startTransactionAt(suite.clock.Now(), 0)
+	oldTxn := suite.conn.txnId
+
+	suite.clock.Add(time.Second)
+	_, err := suite.cp.OnStatusNotification(&core.StatusNotificationRequest{
+		ConnectorId: 1,
+		Status:      core.ChargePointStatusAvailable,
+		ErrorCode:   core.NoError,
+		Timestamp:   types.NewDateTime(suite.clock.Now()),
+	})
+	suite.NoError(err)
+
+	suite.clock.Add(time.Second)
+	suite.startTransactionAt(suite.clock.Now(), 0)
+	newTxn := suite.conn.txnId
+	suite.NotEqual(oldTxn, newTxn)
+
+	_, err = suite.cp.OnStopTransaction(&core.StopTransactionRequest{TransactionId: oldTxn, MeterStop: 1000})
+	suite.NoError(err)
+	suite.Equal(newTxn, suite.conn.txnId, "late stop of a cleared transaction must not end the new one")
+}
+
+// TestErrorStatus covers error codes: a warning unless Faulted, and a Faulted connector
+// that keeps charging through its error
+func (suite *connTestSuite) TestErrorStatus() {
+	for _, tc := range []struct {
+		name      string
+		status    core.ChargePointStatus
+		errorCode core.ChargePointErrorCode
+		txn       int
+		power     string
+		expected  core.ChargePointStatus // empty for error
+	}{
+		{"warning", core.ChargePointStatusCharging, core.PowerMeterFailure, 1, "6900", core.ChargePointStatusCharging},
+		{"faulted charging", core.ChargePointStatusFaulted, core.OtherError, 1, "6900", core.ChargePointStatusCharging},
+		{"faulted without error code", core.ChargePointStatusFaulted, core.NoError, 1, "6900", core.ChargePointStatusCharging},
+		{"faulted suspended", core.ChargePointStatusFaulted, core.OtherError, 1, "0", core.ChargePointStatusSuspendedEV},
+		{"faulted without transaction", core.ChargePointStatusFaulted, core.GroundFailure, 0, "", ""},
+	} {
+		suite.Run(tc.name, func() {
+			suite.SetupTest()
+
+			_, err := suite.conn.OnStatusNotification(&core.StatusNotificationRequest{
+				ConnectorId: 1,
+				Status:      tc.status,
+				ErrorCode:   tc.errorCode,
+				Timestamp:   types.NewDateTime(suite.clock.Now()),
+			})
+			suite.Require().NoError(err)
+
+			suite.conn.txnId = tc.txn
+			if tc.power != "" {
+				suite.conn.measurements[types.MeasurandPowerActiveImport] = types.SampledValue{Value: tc.power}
+				suite.conn.meterUpdated = suite.clock.Now()
+			}
+
+			status, err := suite.conn.Status()
+			if tc.expected == "" {
+				suite.Error(err)
+				return
+			}
+			suite.NoError(err)
+			suite.Equal(tc.expected, status)
+			suite.Equal(tc.status == core.ChargePointStatusFaulted, suite.conn.Faulted())
+		})
 	}
 }

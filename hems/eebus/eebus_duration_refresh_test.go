@@ -14,6 +14,7 @@ func activeEEBus(t *testing.T) *EEBus {
 	t.Helper()
 
 	c := newTestEEBus(t)
+	withEntityMocks(t, c)
 	c.Connect(true)
 	c.heartbeat.Set(struct{}{})
 	c.setStatus(StatusNormal)
@@ -38,7 +39,7 @@ func TestRun_ConsumptionLimit_DurationSurvivesRefresh(t *testing.T) {
 
 	c := activeEEBus(t)
 	c.consumptionLimit = ucapi.LoadLimit{Duration: total, IsActive: true, Value: limit}
-	c.limitReceived = time.Now()
+	c.setLimitReceived(time.Now())
 
 	require.NoError(t, c.run())
 	assertConsumptionLimit(t, c, limit)
@@ -63,7 +64,7 @@ func TestRun_ProductionLimit_DurationSurvivesRefresh(t *testing.T) {
 
 	c := activeEEBus(t)
 	c.productionLimit = ucapi.LoadLimit{Duration: total, IsActive: true, Value: -500}
-	c.limitReceived = time.Now()
+	c.setLimitReceived(time.Now())
 
 	require.NoError(t, c.run())
 	assertProductionLimit(t, c, true)

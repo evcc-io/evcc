@@ -95,9 +95,19 @@ func energyHistoryHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // energyFlowHandler returns the source to sink energy attribution of a period
+// and of its buckets
 func energyFlowHandler(w http.ResponseWriter, r *http.Request) {
 	from, to, ok := historyRange(w, r)
 	if !ok {
+		return
+	}
+	buckets, err := metrics.QueryFlowBuckets(from, to, r.URL.Query().Get("aggregate"))
+	if errors.Is(err, metrics.ErrInvalidAggregate) {
+		jsonError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, err)
 		return
 	}
 	res, err := metrics.QueryFlow(from, to)
@@ -105,6 +115,7 @@ func energyFlowHandler(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusInternalServerError, err)
 		return
 	}
+	res.Buckets = buckets
 
 	cacheUntilNextSlot(w)
 

@@ -25,6 +25,7 @@ type Unit struct {
 type Interfaces struct {
 	MultimeterInterface  *MultimeterInterface  `json:"multimeterInterface,omitempty"`
 	OnOffInterface       *OnOffInterface       `json:"onOffInterface,omitempty"`
+	SmartmeterInterface  *SmartmeterInterface  `json:"smartmeterInterface,omitempty"`
 	TemperatureInterface *TemperatureInterface `json:"temperatureInterface,omitempty"`
 }
 
@@ -52,10 +53,16 @@ type Element struct {
 // MultimeterInterface contains power/energy measurements
 type MultimeterInterface struct {
 	State   string  `json:"state"`
-	Power   float64 `json:"power"`   // W
-	Voltage float64 `json:"voltage"` // V
-	Current float64 `json:"current"` // A
-	Energy  float64 `json:"energy"`  // Wh
+	Power   float64 `json:"power"`   // mW
+	Voltage float64 `json:"voltage"` // mV
+	Current float64 `json:"current"` // mA
+	Energy  float64 `json:"energy"`  // Wh, total since start of record
+}
+
+// SmartmeterInterface contains smart meter (FRITZ!Smart Energy 250) state
+type SmartmeterInterface struct {
+	State           string   `json:"state"`
+	SmartmeterState []string `json:"smartmeterState"` // e.g. reducedResolution
 }
 
 // OnOffInterface contains switch state
