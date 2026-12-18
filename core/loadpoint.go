@@ -150,13 +150,14 @@ type Loadpoint struct {
 	vehicleDetectTicker *clock.Ticker
 	vehicleIdentifier   string
 
-	charger          api.Charger
-	dimApplied       dimState // last applied HEMS dim decision
-	chargeTimer      api.ChargeTimer
-	activeTimer      api.ChargeTimer // charging time measured by the loadpoint
-	sessionMaxPower  float64         // highest max power of the session, lowering limits must not reject energy charged before
-	chargeRater      api.ChargeRater
-	chargedAtStartup float64 // session energy at startup
+	charger         api.Charger
+	dimApplied      dimState // last applied HEMS dim decision
+	chargeTimer     api.ChargeTimer
+	activeTimer     api.ChargeTimer // charging time measured by the loadpoint
+	sessionMaxPower float64         // highest max power of the session, lowering limits must not reject energy charged before
+	chargeRater     api.ChargeRater
+	energyCounter   sessionCounter[float64]
+	durationCounter sessionCounter[time.Duration]
 
 	circuit        api.Circuit        // Circuit
 	chargeMeter    *chargeMeter       // Charger usage meter
@@ -538,9 +539,8 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 		lp.chargeRater = rt
 
 		// when restarting in the middle of charging session, use this as negative offset
-		if f, err := rt.ChargedEnergy(); err == nil {
-			lp.chargedAtStartup = f
-		}
+		lp.energyCounter.native = true
+		lp.energyCounter.setOffset(nil, rt.ChargedEnergy)
 	} else {
 		rt := wrapper.NewChargeRater(lp.log, lp.chargeMeter)
 		_ = lp.bus.Subscribe(evChargePower, rt.SetChargePower)
@@ -552,17 +552,24 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 	}
 
 	// charger timers differ in what they count, the energy plausibility uses its own
-	ct := wrapper.NewChargeTimer()
-	_ = lp.bus.Subscribe(evVehicleConnect, func() { ct.StartCharge(false) })
-	_ = lp.bus.Subscribe(evChargerEnable, ct.EnableCharge)
-	_ = lp.bus.Subscribe(evChargeStart, func() { ct.StartCharge(true) })
-	_ = lp.bus.Subscribe(evChargeStop, ct.StopCharge)
-	lp.activeTimer = ct
+	at := wrapper.NewChargeTimer()
+	_ = lp.bus.Subscribe(evVehicleConnect, func() { at.StartCharge(false) })
+	_ = lp.bus.Subscribe(evChargerEnable, at.EnableCharge)
+	_ = lp.bus.Subscribe(evChargeStart, func() { at.StartCharge(true) })
+	_ = lp.bus.Subscribe(evChargeStop, at.StopCharge)
+	lp.activeTimer = at
 
 	// ensure charge timer exists
-	if t, ok := api.Cap[api.ChargeTimer](charger); ok {
-		lp.chargeTimer = t
+	if ct, ok := api.Cap[api.ChargeTimer](charger); ok {
+		lp.chargeTimer = ct
+		lp.durationCounter = sessionCounter[time.Duration]{native: true, known: true}
 	} else {
+		ct := wrapper.NewChargeTimer()
+		// the transaction cannot start before connect
+		_ = lp.bus.Subscribe(evVehicleConnect, ct.ResetCharge)
+		_ = lp.bus.Subscribe(evChargerEnable, ct.EnableCharge)
+		_ = lp.bus.Subscribe(evChargeStart, func() { ct.StartCharge(true) })
+		_ = lp.bus.Subscribe(evChargeStop, ct.StopCharge)
 		lp.chargeTimer = ct
 	}
 
@@ -614,6 +621,10 @@ func (lp *Loadpoint) evChargeStartHandler() {
 	lp.publish(keys.ChargerStatusReason, api.ReasonUnknown)
 
 	lp.stopWakeUpTimer()
+
+	// charging requires a running transaction
+	lp.energyCounter.start()
+	lp.durationCounter.start()
 
 	// soc update reset
 	lp.socUpdated = time.Time{}
@@ -673,6 +684,10 @@ func (lp *Loadpoint) evVehicleConnectHandler() {
 	// immediately allow pv mode activity
 	lp.elapsePVTimer()
 
+	// charger session values are undefined until the transaction starts
+	lp.energyCounter.connect(lp.readChargedEnergy)
+	lp.durationCounter.connect(lp.readChargeDuration)
+
 	// create charging session
 	lp.createSession()
 
@@ -709,9 +724,6 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 
 	// charge status
 	lp.publish(keys.ChargerStatusReason, api.ReasonUnknown)
-
-	// forget startup energy offset
-	lp.chargedAtStartup = 0
 
 	// the previous session's SoC must not satisfy limits on the next connection
 	// skip for integrated devices: their SoC comes from the charger and the "disconnect" is the socket switching off
@@ -2378,14 +2390,34 @@ func (lp *Loadpoint) plausibleSessionEnergy(kWh float64) bool {
 	return kWh <= lp.sessionMaxPower/1e3*(d+wrapper.MaxTailDuration).Hours()
 }
 
+func (lp *Loadpoint) readChargedEnergy() (float64, error) {
+	if lp.chargeRater == nil {
+		return 0, api.ErrNotAvailable
+	}
+	return lp.chargeRater.ChargedEnergy()
+}
+
+func (lp *Loadpoint) readChargeDuration() (time.Duration, error) {
+	if lp.chargeTimer == nil {
+		return 0, api.ErrNotAvailable
+	}
+	return lp.chargeTimer.ChargeDuration()
+}
+
 // publish charged energy and duration
 func (lp *Loadpoint) publishChargeProgress() {
-	if f, err := lp.chargeRater.ChargedEnergy(); err == nil {
+	f, err := lp.chargeRater.ChargedEnergy()
+	lp.energyCounter.cycle(ptrIf(err == nil, f))
+
+	if err == nil {
 		// workaround for Go-E resetting during disconnect, see
 		// https://github.com/evcc-io/evcc/issues/5092
-		switch session := f - lp.chargedAtStartup; {
+		switch session := lp.energyCounter.value(f); {
 		case !lp.connected():
 			// chargers like go-e keep the last session's energy while disconnected
+
+		case lp.energyCounter.beforeTxn:
+			// undefined until the transaction starts
 
 		case !lp.plausibleSessionEnergy(session):
 			lp.log.WARN.Printf("ignoring implausible session energy: %.3fkWh", session)
@@ -2404,10 +2436,18 @@ func (lp *Loadpoint) publishChargeProgress() {
 		lp.log.ERROR.Printf("charge rater: %v", err)
 	}
 
-	if d, err := lp.chargeTimer.ChargeDuration(); err == nil {
-		lp.chargeDuration = d.Round(time.Second)
-	} else if !errors.Is(err, api.ErrNotAvailable) {
+	d, err := lp.chargeTimer.ChargeDuration()
+	lp.durationCounter.cycle(ptrIf(err == nil, d))
+
+	// chargers like go-e keep the last session's duration while disconnected
+	if err == nil && lp.connected() {
+		lp.chargeDuration = lp.durationCounter.value(d).Round(time.Second)
+	} else if err != nil && !errors.Is(err, api.ErrNotAvailable) {
 		lp.log.ERROR.Printf("charge timer: %v", err)
+	}
+
+	if lp.durationCounter.beforeTxn {
+		lp.chargeDuration = 0
 	}
 
 	// TODO check if "session" prefix required?

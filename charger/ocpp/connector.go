@@ -31,6 +31,8 @@ type Connector struct {
 	meterTimestamp    time.Time // charger sample time, orders incoming meter values
 	energyTimestamp   time.Time // charger time of the total energy register, orders meterStart against samples
 	meterStartUpdated time.Time // local receive time of meterStart, keeps the baseline readable after idle
+	meterStart        float64   // meter total at transaction start in Wh
+	relativeEnergy    bool      // energy register counts per transaction, meterStart is added to report the meter total
 	measurements      map[types.Measurand]types.SampledValue
 
 	txnId        int
@@ -396,11 +398,21 @@ func (conn *Connector) TotalEnergy() (float64, error) {
 		return scale(f, m.Unit) / 1e3, err
 	}
 
+	// session-relative registers count from meterStart
+	var offset float64
+	if conn.relativeEnergy {
+		offset = conn.meterStart
+	}
+
 	// fallback for missing total energy
 	for _, suffix := range []types.Measurand{"", "-N"} {
 		if res, found, err := conn.phaseMeasurements(types.MeasurandEnergyActiveImportRegister, suffix); found {
-			return (res[0] + res[1] + res[2]) / 1e3, err
+			return (offset + res[0] + res[1] + res[2]) / 1e3, err
 		}
+	}
+
+	if conn.relativeEnergy {
+		return offset / 1e3, nil
 	}
 
 	return 0, api.ErrNotAvailable

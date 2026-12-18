@@ -449,3 +449,28 @@ func TestPlausibleSessionEnergyLoweredLimit(t *testing.T) {
 	lp.maxCurrent = 6
 	assert.True(t, lp.plausibleSessionEnergy(22))
 }
+
+func TestFinalizeSessionEnergyBeforeTransaction(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	rater := api.NewMockChargeRater(ctrl)
+
+	var err error
+	serverdb.Instance, err = serverdb.New("sqlite", ":memory:")
+	require.NoError(t, err)
+	db, err := session.NewStore("foo", serverdb.Instance)
+	require.NoError(t, err)
+
+	lp := &Loadpoint{
+		log:           util.NewLogger("foo"),
+		clock:         clock.NewMock(),
+		db:            db,
+		chargeRater:   rater,
+		session:       &session.Session{Created: time.Now(), ChargedEnergy: 0},
+		energyCounter: sessionCounter[float64]{native: true, known: true, beforeTxn: true},
+	}
+
+	// the charger value is not read before the transaction starts
+	lp.finalizeSessionEnergy()
+
+	assert.Equal(t, 0.0, lp.session.ChargedEnergy)
+}
