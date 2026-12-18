@@ -215,8 +215,9 @@ func (wb *SigenergyEVDC) Enable(enable bool) error {
 	if err != nil && !enable {
 		// the device rejects a stop command while no vehicle is connected;
 		// it is not charging then, so treat the stop as successful
-		if b, rerr := wb.conn.ReadInputRegisters(evdcRegRunningState, 1); rerr == nil &&
-			encoding.Uint16(b) == evdcStateIdle {
+		// use the cached bulk read: the device requires 1000ms between requests
+		if b, rerr := wb.inputG(); rerr == nil &&
+			encoding.Uint16(evdcInput(b, evdcRegRunningState, 2)) == evdcStateIdle {
 			err = nil
 		}
 	}
