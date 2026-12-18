@@ -334,28 +334,32 @@ func TestSigenergyEVDCIdleSyncsDisabled(t *testing.T) {
 	assert.False(t, enabled)
 }
 
-func TestSigenergyEVDCDisableRejectedWhileIdle(t *testing.T) {
-	// the device rejects stop while no vehicle is connected; this must not leave the charger enabled
-	wb, h := evdcTestCharger(t, evdcRegs(evdcStateIdle))
-	wb.enabled = true
-	h.failWrites = true
+func TestSigenergyEVDCDisableRejected(t *testing.T) {
+	tc := []struct {
+		state   uint16
+		err     bool
+		enabled bool
+	}{
+		// no vehicle: the device rejects stop but is not charging, so the stop succeeds
+		{evdcStateIdle, false, false},
+		// vehicle connected: a rejected stop is still an error
+		{evdcStateOccupied, true, true},
+	}
 
-	require.NoError(t, wb.Enable(false))
+	for _, tc := range tc {
+		wb, h := evdcTestCharger(t, evdcRegs(tc.state))
+		wb.enabled = true
+		h.failWrites = true
 
-	enabled, err := wb.Enabled()
-	require.NoError(t, err)
-	assert.False(t, enabled)
-}
+		err := wb.Enable(false)
+		if tc.err {
+			assert.Error(t, err, "state %d", tc.state)
+		} else {
+			assert.NoError(t, err, "state %d", tc.state)
+		}
 
-func TestSigenergyEVDCDisableRejectedWithVehicle(t *testing.T) {
-	// with a vehicle connected a rejected stop is still an error
-	wb, h := evdcTestCharger(t, evdcRegs(evdcStateOccupied))
-	wb.enabled = true
-	h.failWrites = true
-
-	assert.Error(t, wb.Enable(false))
-
-	enabled, err := wb.Enabled()
-	require.NoError(t, err)
-	assert.True(t, enabled)
+		enabled, err := wb.Enabled()
+		require.NoError(t, err)
+		assert.Equal(t, tc.enabled, enabled, "state %d", tc.state)
+	}
 }
