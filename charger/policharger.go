@@ -43,19 +43,21 @@ type Policharger struct {
 }
 
 const (
-	polRegModel        = 1
-	polRegConnector    = 2
-	polRegSoftware     = 3 // major, minor
-	polRegThreePhase   = 25
-	polRegPVManagement = 28
-	polRegLockType     = 30
-	polRegCurrent      = 37
-	polRegCharging     = 41
-	polRegReference    = 43
-	polRegManualLimit  = 44
-	polRegSetpoint     = 80
-	polRegConnectedPin = 86 // valid in normally locked mode only
-	polRegChargeLock   = 88
+	polRegModel         = 1
+	polRegConnector     = 2
+	polRegSoftware      = 3 // major, minor
+	polRegThreePhase    = 25
+	polRegPVManagement  = 28
+	polRegLockType      = 30
+	polRegCurrent       = 37
+	polRegCharging      = 41
+	polRegReference     = 43
+	polRegManualLimit   = 44
+	polRegTotalEnergy   = 76 // uint32 low word first, 0.01 Wh, unit not confirmed by the manufacturer
+	polRegSessionEnergy = 78
+	polRegSetpoint      = 80
+	polRegConnectedPin  = 86 // valid in normally locked mode only
+	polRegChargeLock    = 88
 
 	polLockTypeNormallyLocked = 1
 	polStartCurrent           = 14
@@ -265,6 +267,19 @@ func (wb *Policharger) Diagnose() {
 	} {
 		if v, err := wb.get(reg.addr); err == nil {
 			fmt.Printf("\t%d %s:\t%d\n", reg.addr, reg.name, v)
+		}
+	}
+
+	for _, reg := range []struct {
+		addr uint16
+		name string
+	}{
+		{polRegTotalEnergy, "Total energy"},
+		{polRegSessionEnergy, "Session energy"},
+	} {
+		if b, err := wb.conn.ReadHoldingRegisters(reg.addr, 2); err == nil {
+			wh := float64(uint32(binary.BigEndian.Uint16(b[2:]))<<16|uint32(binary.BigEndian.Uint16(b))) / 100
+			fmt.Printf("\t%d %s:\t%.3fkWh\n", reg.addr, reg.name, wh/1e3)
 		}
 	}
 
