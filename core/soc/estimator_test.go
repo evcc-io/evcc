@@ -227,10 +227,17 @@ func TestEstimatorImplausibleGradient(t *testing.T) {
 	ce := NewEstimator(util.NewLogger("foo"), vehicle).WithStore(store)
 	assert.InDelta(t, 10e3/ChargeEfficiency/100, ce.energyPerSocStep, 1e-9)
 
-	// implausible session gradient is not stored
+	// too low efficiency is neither applied nor stored
 	store.gradient = 0
 	ce.Reset()
+	charge(ce, 0.3, 20, 50)
+	assert.InDelta(t, 10e3/ChargeEfficiency/100, ce.energyPerSocStep, 1e-9)
+	assert.Zero(t, store.gradient)
+
+	// too high efficiency is capped by the physical capacity but not stored
+	ce.Reset()
 	charge(ce, 1.5, 20, 50)
+	assert.Equal(t, 10e3, ce.virtualCapacity())
 	assert.Zero(t, store.gradient)
 }
 

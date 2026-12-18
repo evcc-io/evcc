@@ -56,6 +56,7 @@ type session struct {
 	prevChargedEnergy float64 // charged energy at last soc change in Wh
 	sampled           bool    // a valid vehicle soc was received
 	storedGradient    float64 // gradient stored by previous sessions in Wh, 0 if unknown
+	implausibleLogged bool    // an implausible gradient was reported
 }
 
 // NewEstimator creates new estimator
@@ -115,10 +116,6 @@ func (s *Estimator) plausible(gradient float64) bool {
 // to apply exactly one averaging step per session
 func (s *Estimator) storeGradient(socDiff float64) {
 	g := s.energyPerSocStep
-	if !s.plausible(g) {
-		return
-	}
-
 	if s.storedGradient > 0 {
 		weight := min(max(socDiff/200, minGradientWeight), maxGradientWeight)
 		g = (1-weight)*s.storedGradient + weight*g
@@ -223,12 +220,25 @@ func (s *Estimator) Soc(fetchedSoc *float64, chargedEnergy float64) float64 {
 
 	// recalculate gradient, wh per soc %
 	if socDiff > 10 && energyDiff > 0 {
-		s.energyPerSocStep = energyDiff / socDiff
-		s.log.DEBUG.Printf("soc gradient updated: soc: %.1f%%, socDiff: %.1f%%, energyDiff: %.0fWh, energyPerSocStep: %.1fWh, virtualCapacity: %.0fWh", s.vehicleSoc, socDiff, energyDiff, s.energyPerSocStep, s.virtualCapacity())
+		g := energyDiff / socDiff
+
+		// too high efficiencies are bounded by the capacity cap, too low ones would inflate the estimate
+		if s.efficiency(g) >= minEfficiency {
+			s.energyPerSocStep = g
+			s.log.DEBUG.Printf("soc gradient updated: soc: %.1f%%, socDiff: %.1f%%, energyDiff: %.0fWh, energyPerSocStep: %.1fWh, virtualCapacity: %.0fWh", s.vehicleSoc, socDiff, energyDiff, s.energyPerSocStep, s.virtualCapacity())
+		}
 
 		// early gradients rest on few coarse soc steps, keep only well-founded values
-		if s.store != nil && socDiff >= minStoreSocDiff {
-			s.storeGradient(socDiff)
+		if socDiff >= minStoreSocDiff {
+			switch {
+			case s.plausible(g):
+				if s.store != nil {
+					s.storeGradient(socDiff)
+				}
+			case !s.implausibleLogged:
+				s.implausibleLogged = true
+				s.log.WARN.Printf("ignoring soc gradient: %.1fWh (efficiency: %.0f%%), check vehicle capacity", g, s.efficiency(g)*100)
+			}
 		}
 	}
 
