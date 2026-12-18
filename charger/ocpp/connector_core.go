@@ -156,10 +156,14 @@ func (conn *Connector) OnMeterValues(request *core.MeterValuesRequest) (*core.Me
 
 					key := getSampleKey(sample)
 					isTotal := key == types.MeasurandEnergyActiveImportRegister
+					keep := true
+					if isTotal {
+						sample, keep = conn.totalEnergySample(sample)
+					}
 
 					// a lifetime register is never zero, some chargers (Huawei) report 0 outside transactions.
 					// A total older than the meterStart baseline must not replace it.
-					if !isZeroEnergy(sample) && (!isTotal || !meterValue.Timestamp.Time.Before(conn.energyTimestamp)) {
+					if keep && !isZeroEnergy(sample) && (!isTotal || !meterValue.Timestamp.Time.Before(conn.energyTimestamp)) {
 						conn.measurements[key] = sample
 						if isTotal {
 							conn.energyTimestamp = meterValue.Timestamp.Time
@@ -175,6 +179,38 @@ func (conn *Connector) OnMeterValues(request *core.MeterValuesRequest) (*core.Me
 	}
 
 	return new(core.MeterValuesConfirmation), nil
+}
+
+// relativeEnergyMargin tolerates rounding of absolute energy registers below meterStart
+const relativeEnergyMargin = 1e3 // Wh
+
+// totalEnergySample turns a session-relative energy register into the meter total. Some chargers
+// (Phoenix Contact) report the meter total as meterStart but count MeterValues per transaction.
+// It reports false for a session-relative reading that cannot be converted.
+func (conn *Connector) totalEnergySample(sample types.SampledValue) (types.SampledValue, bool) {
+	f, err := strconv.ParseFloat(sample.Value, 64)
+	if err != nil {
+		return sample, true
+	}
+	wh := scale(f, sample.Unit)
+
+	if conn.txnId != 0 && !conn.relativeEnergy && wh > 0 && wh < conn.meterStart-relativeEnergyMargin {
+		conn.log.WARN.Printf("energy register %.0fWh counts per transaction, adding meterStart %.0fWh", wh, conn.meterStart)
+		conn.relativeEnergy = true
+	}
+
+	switch {
+	case !conn.relativeEnergy:
+		// without a meterStart the session-relative register is unusable
+		return sample, !conn.cp.SessionEnergy()
+	case wh == 0:
+		return sample, true
+	}
+
+	sample.Value = strconv.FormatFloat(wh+conn.meterStart, 'f', -1, 64)
+	sample.Unit = types.UnitOfMeasureWh
+
+	return sample, true
 }
 
 func (conn *Connector) OnStartTransaction(request *core.StartTransactionRequest) (*core.StartTransactionConfirmation, error) {
@@ -208,13 +244,15 @@ func (conn *Connector) startTransaction(txnId int, request *core.StartTransactio
 // setStartEnergy takes meterStart as the authoritative energy register, even if it is lower
 // than the last reading (ABB Terra AC resets the register per transaction).
 func (conn *Connector) setStartEnergy(wh int, ts *types.DateTime) {
-	// a total created from meterStart would shadow phase-only registers
-	if _, ok := conn.measurements[types.MeasurandEnergyActiveImportRegister]; !ok {
+	// a StartTransaction queued while offline carries an outdated meterStart
+	if ts != nil && ts.Time.Before(conn.energyTimestamp) {
 		return
 	}
 
-	// a StartTransaction queued while offline carries an outdated meterStart
-	if ts != nil && ts.Time.Before(conn.energyTimestamp) {
+	conn.meterStart, conn.relativeEnergy = float64(wh), conn.cp.SessionEnergy()
+
+	// a total created from meterStart would shadow phase-only registers, unless the charger only reports session energy
+	if _, ok := conn.measurements[types.MeasurandEnergyActiveImportRegister]; !ok && !conn.relativeEnergy {
 		return
 	}
 

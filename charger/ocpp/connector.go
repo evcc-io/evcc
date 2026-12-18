@@ -31,6 +31,8 @@ type Connector struct {
 	meterTimestamp    time.Time // charger sample time, orders incoming meter values
 	energyTimestamp   time.Time // charger time of the total energy register, orders meterStart against samples
 	meterStartUpdated time.Time // local receive time of meterStart, keeps the baseline readable after idle
+	meterStart        float64   // meter total at transaction start in Wh
+	relativeEnergy    bool      // energy register counts per transaction, meterStart is added to report the meter total
 	measurements      map[types.Measurand]types.SampledValue
 
 	txnId        int

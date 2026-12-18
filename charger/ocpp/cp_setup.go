@@ -127,6 +127,12 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 			if meterValues == "" {
 				meterValues = strings.Join(withoutMeasurands(splitMeasurands(*opt.Value), excluded), ",")
 			}
+
+		case match(KeyMeterValueSendTotalEnergy):
+			if val, err := strconv.ParseBool(*opt.Value); err == nil && !val {
+				cp.log.WARN.Printf("%s is disabled, adding meterStart to the session-relative energy register", opt.Key)
+				cp.sessionEnergy.Store(true)
+			}
 		}
 	}
 
@@ -219,6 +225,11 @@ func withoutMeasurands(measurands, excluded []string) []string {
 			return m == e || strings.HasPrefix(m, e+".")
 		})
 	})
+}
+
+// SessionEnergy reports whether the energy register counts per transaction instead of the meter total
+func (cp *CP) SessionEnergy() bool {
+	return cp.sessionEnergy.Load()
 }
 
 func (cp *CP) HasMeasurement(val types.Measurand) bool {
