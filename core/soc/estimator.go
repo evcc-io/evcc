@@ -19,10 +19,10 @@ const (
 	powerPerSoc = (maxChargePower - minChargePower) / (100 - maxChargeSoc)
 
 	maxAcChargePower = 23000.0 // 22 kW AC including voltage tolerance
-	acTaperSoc       = 95.0    // soc above which AC charge power starts to taper off
+	acTaperSoc       = 95.0    // SoC above which AC charge power starts to taper off
 )
 
-// taper returns the soc above which charge power tapers off and the power reached at 100% soc.
+// taper returns the SoC above which charge power tapers off and the power reached at 100% SoC.
 // AC charging is limited by the onboard charger, vehicles keep full power until almost full.
 func taper(chargePower float64) (float64, float64) {
 	taperSoc := 100 - (chargePower-minChargePower)/powerPerSoc
