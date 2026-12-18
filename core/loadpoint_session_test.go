@@ -142,6 +142,27 @@ func TestCloseSessionsOnStartup_emptyDb(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestCloseSessionsOnStartup_meterUnavailable(t *testing.T) {
+	var err error
+	serverdb.Instance, err = serverdb.New("sqlite", ":memory:")
+	require.NoError(t, err)
+
+	db, err := session.NewStore("foo", serverdb.Instance)
+	require.NoError(t, err)
+
+	s := db.New(10)
+	s.Created = time.Now()
+	db.Persist(s)
+
+	require.NoError(t, db.ClosePendingSessionsInHistory(0))
+
+	res, err := db.Sessions()
+	require.NoError(t, err)
+	require.Len(t, res, 1)
+	assert.Empty(t, res[0].MeterStop)
+	assert.True(t, res[0].Finished.IsZero())
+}
+
 func TestCloseSessionsOnStartup(t *testing.T) {
 	var err error
 	serverdb.Instance, err = serverdb.New("sqlite", ":memory:")
@@ -182,9 +203,12 @@ func TestCloseSessionsOnStartup(t *testing.T) {
 		t.Logf("session: %+v", s)
 	}
 
+	// closed session ends at start of its successor
+	assert.WithinDuration(t, db1Sessions[3].Created, db1Sessions[2].Finished, 0)
+
 	// check fixed most recent record
 	assert.NotEmpty(t, db1Sessions[5].MeterStop)
-	assert.False(t, db1Sessions[5].Finished.IsZero())
+	assert.WithinDuration(t, time.Now(), db1Sessions[5].Finished, time.Minute)
 	assert.Equal(t, float64(940), db1Sessions[5].ChargedEnergy)
 
 	// ensure no side effects on loadpoint 2 data, i.e. data left unfixed

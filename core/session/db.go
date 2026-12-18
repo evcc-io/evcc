@@ -83,6 +83,11 @@ func (s *DB) ClosePendingSessionsInHistory(chargeMeterTotal float64) error {
 		}
 
 		if tx.RowsAffected == 0 {
+			// meter not available, retry on next start
+			if chargeMeterTotal <= 0 {
+				continue
+			}
+
 			// no successor, this is the most recent session and it is open
 			session.MeterStop = &chargeMeterTotal
 			session.Finished = time.Now()
