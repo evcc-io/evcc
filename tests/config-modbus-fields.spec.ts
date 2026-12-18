@@ -55,7 +55,7 @@ test.describe("modbus fields", async () => {
   });
 
   test("udpmbap", async ({ page }) => {
-    const modal = await openMeterModal(page, "UDP Test");
+    const modal = await openMeterModal(page, "MBAP Test");
     await expect(modal.getByText("Modbus protocol")).toHaveCount(0);
     await expect(modal.getByLabel("IP address or hostname")).toHaveValue("192.0.2.5");
     await expect(modal.getByLabel("Port", { exact: true })).toHaveValue("5020");
