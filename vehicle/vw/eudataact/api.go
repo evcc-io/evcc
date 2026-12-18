@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"path"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -140,9 +141,7 @@ func (v *API) login(gen uint64) error {
 	client := *v.Client
 	client.Jar = jar
 
-	identityHost := strings.TrimPrefix(vwidentity.BaseURL, "https://")
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		v.log.TRACE.Printf("login redirect: %s://%s%s", req.URL.Scheme, req.URL.Host, req.URL.Path)
 		// Cookies from the redirect response are already stored in the jar.
 		// back from the identity provider the portal has set its session, its pages answer 406 to evcc
 		landed := strings.EqualFold(req.URL.Host, portalHost) && strings.HasSuffix(req.URL.Path, ".html") &&
@@ -212,7 +211,7 @@ func (v *API) login(gen uint64) error {
 	if cb, err := vwidentity.MarketingConsentCallback(final); err != nil {
 		return err
 	} else if cb != nil {
-		if final.Scheme != "https" || !isLoginHost(final.Host, identityHost) || !validMarketingCallback(cb, identityHost) {
+		if final.Scheme != "https" || !isRedirectHost(final.Host) || !validMarketingCallback(cb) {
 			return errors.New("unexpected marketing consent callback URL")
 		}
 		resp, err = client.Get(cb.String())
@@ -247,7 +246,7 @@ func (v *API) login(gen uint64) error {
 		return fmt.Errorf("login did not complete: unexpected landing host %s", final.Host)
 	}
 	// any portal page completes the login except the brand selection the portal sends rejected logins to
-	if final.Scheme != "https" || strings.Contains(final.Path, "login") {
+	if final.Scheme != "https" || isLoginPage(final) {
 		return fmt.Errorf("login did not complete: unexpected landing page %s", final.Path)
 	}
 
@@ -257,24 +256,27 @@ func (v *API) login(gen uint64) error {
 	return nil
 }
 
-func isLoginHost(host, identityHost string) bool {
-	return strings.EqualFold(host, identityHost) || strings.EqualFold(host, portalHost)
-}
-
 func isMarketingConsentPage(u *url.URL) bool {
-	return strings.EqualFold(u.Host, strings.TrimPrefix(vwidentity.BaseURL, "https://")) &&
-		strings.Contains(u.Path, "/consent/marketing/")
+	return vwidentity.IsIdentityHost(u.Host) && strings.Contains(u.Path, "/consent/marketing/")
 }
 
-func validMarketingCallback(u *url.URL, identityHost string) bool {
+func validMarketingCallback(u *url.URL) bool {
 	validPath := u.Path == "/oidc/v1/oauth/client/callback" || u.Path == "/oidc/v1/oauth/client/callback/success"
-	return u.Scheme == "https" && strings.EqualFold(u.Host, identityHost) && validPath
+	return u.Scheme == "https" && vwidentity.IsIdentityHost(u.Host) && validPath
 }
 
 // isRedirectHost allows the portal and the VW group identity hosts the login passes through
 func isRedirectHost(host string) bool {
-	host = strings.ToLower(host)
-	return host == portalHost || host == "vwgroup.io" || strings.HasSuffix(host, ".vwgroup.io")
+	return strings.EqualFold(host, portalHost) || vwidentity.IsIdentityHost(host)
+}
+
+// isLoginPage matches the portal's login routes: the oidc callbacks and the brand selection rejected logins end on
+func isLoginPage(u *url.URL) bool {
+	switch path.Base(u.Path) {
+	case "login", "callbacklogin", "login.html":
+		return true
+	}
+	return false
 }
 
 func loginLocation(resp *http.Response) (*url.URL, error) {

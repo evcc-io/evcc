@@ -178,6 +178,11 @@ func submitUniversal(client *http.Client, page *url.URL, body []byte, user, pass
 		return nil, err
 	}
 
+	// credentials only go to a VW group identity host
+	if page == nil || page.Scheme != "https" || !IsIdentityHost(page.Host) {
+		return nil, errors.New("unexpected login page host")
+	}
+
 	data := url.Values{
 		"username": {user},
 		"password": {password},
@@ -262,9 +267,14 @@ func MarketingConsentCallback(u *url.URL) (*url.URL, error) {
 	return cb, nil
 }
 
+// IsIdentityHost reports whether host is the VW group identity service, before or after identity kit 2.0
+func IsIdentityHost(host string) bool {
+	return strings.EqualFold(host, "identity.vwgroup.io") || strings.EqualFold(host, "group.identity.vwgroup.io")
+}
+
 // IsAuth0MarketingConsent reports whether u is the marketing consent page of the Auth0 login flow
 func IsAuth0MarketingConsent(u *url.URL) bool {
-	return u != nil && strings.EqualFold(u.Host, strings.TrimPrefix(BaseURL, "https://")) && u.Path == "/v2/login/ui/marketing-consent"
+	return u != nil && IsIdentityHost(u.Host) && u.Path == "/v2/login/ui/marketing-consent"
 }
 
 var idkDataRegex = regexp.MustCompile(`window\._IDK\s*=\s*(\{[\s\S]*?\});`)

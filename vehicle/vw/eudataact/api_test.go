@@ -27,6 +27,7 @@ func TestIsRedirectHost(t *testing.T) {
 		{"Group.Identity.VWGroup.io", true},
 		{"vwgroup.io.example.org", false},
 		{"evilvwgroup.io", false},
+		{"other.vwgroup.io", false},
 		{portalHost + ".example.org", false},
 		{"example.org", false},
 	} {
@@ -97,6 +98,7 @@ func TestLoginRedirects(t *testing.T) {
 		{name: "error page", landing: BaseURL + "/content/euda/de/de/error.html?next=user.html", wantErr: "open the portal and confirm consent"},
 		{name: "details page", landing: BaseURL + "/de/de/user/details.html?vin=x"},
 		{name: "short user page", landing: BaseURL + "/de/en/user.html"},
+		{name: "page containing login", landing: BaseURL + "/de/en/user/login-history.html"},
 		{name: "brand selection", landing: BaseURL + "/content/euda/de/en/login.html", wantErr: "unexpected landing page /content/euda/de/en/login.html"},
 		{name: "wrong host", landing: "https://example.org/content/euda/de/de/user.html", wantErr: "unexpected login redirect host"},
 		{name: "insecure landing", landing: "http://" + portalHost + "/content/euda/de/de/user.html", wantErr: "unexpected landing page"},
