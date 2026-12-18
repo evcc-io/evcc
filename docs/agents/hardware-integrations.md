@@ -86,6 +86,7 @@ Implement `MeterEnergy`, `ChargeRater` or `ChargeTimer` only if the device match
 **Loadpoint fallbacks**
 
 - `ChargeRater` is only used without a separate charge meter, otherwise the session energy comes from the charge meter's `TotalEnergy()`
+- A charge meter without `MeterEnergy` is supported: the loadpoint integrates its charge power over time instead. Do not expose a register that does not match the `MeterEnergy` semantics just for session accounting
 - Without `ChargeTimer` the loadpoint measures the time from charger enable or charging start
 
 ### Key Implementations
