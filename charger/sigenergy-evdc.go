@@ -180,6 +180,9 @@ func (wb *SigenergyEVDC) Status() (api.ChargeStatus, error) {
 
 	switch state := encoding.Uint16(evdcInput(b, evdcRegRunningState, 2)); state {
 	case evdcStateIdle:
+		// no vehicle: the device is not charging and rejects start/stop
+		// commands (modbus exception 4), so the charger is effectively disabled
+		wb.enabled = false
 		return api.StatusA, nil
 	case evdcStateOccupied, evdcStatePreparing, evdcStateScheduled, evdcStateEnded, evdcStateInsulation:
 		return api.StatusB, nil
@@ -209,6 +212,15 @@ func (wb *SigenergyEVDC) Enable(enable bool) error {
 
 	// single FC06 write only — 41001 is a reserved register
 	_, err := wb.conn.WriteSingleRegister(evdcRegStartStop, v)
+	if err != nil && !enable {
+		// the device rejects a stop command while no vehicle is connected;
+		// it is not charging then, so treat the stop as successful
+		if b, rerr := wb.conn.ReadInputRegisters(evdcRegRunningState, 1); rerr == nil &&
+			encoding.Uint16(b) == evdcStateIdle {
+			err = nil
+		}
+	}
+
 	if err == nil {
 		wb.enabled = enable
 	}
