@@ -22,6 +22,7 @@ var setupConfigurationKeys = []string{
 	KeyMaxChargingProfilesInstalled,
 	KeyMeterValuesSampledData,
 	KeyMeterValuesSampledDataMaxLength,
+	KeyMeterValueSendTotalEnergy,
 	KeyNumberOfConnectors,
 	KeySupportedFeatureProfiles,
 }
@@ -129,9 +130,11 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 			}
 
 		case match(KeyMeterValueSendTotalEnergy):
-			if val, err := strconv.ParseBool(*opt.Value); err == nil && !val {
-				cp.log.WARN.Printf("%s is disabled, adding meterStart to the session-relative energy register", opt.Key)
-				cp.sessionEnergy.Store(true)
+			if val, err := strconv.ParseBool(*opt.Value); err == nil {
+				if !val {
+					cp.log.WARN.Printf("%s is disabled, adding meterStart to the session-relative energy register", opt.Key)
+				}
+				cp.sessionEnergy.Store(!val)
 			}
 		}
 	}
