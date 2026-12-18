@@ -1280,12 +1280,16 @@ func (lp *Loadpoint) minSocNotReached() bool {
 		return active
 	}
 
-	v := lp.GetVehicle()
+	v, estimator := lp.getVehicleAndSocEstimator()
 	if v == nil {
 		return false
 	}
 
 	minEnergy := v.Capacity() * float64(minSoc) * 10 / soc.ChargeEfficiency
+	if estimator != nil {
+		minEnergy = estimator.VirtualCapacity() * float64(minSoc) / 100
+	}
+
 	return minEnergy > 0 && lp.getChargedEnergy() < minEnergy
 }
 

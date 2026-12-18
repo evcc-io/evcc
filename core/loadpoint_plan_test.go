@@ -77,6 +77,30 @@ func TestPlanRequiredDurationUnsampledSoc(t *testing.T) {
 	assert.Equal(t, 30*time.Minute, lp.getPlanRequiredDuration(35, 1000))
 }
 
+type gradientStore float64
+
+func (s gradientStore) GetChargeGradient() float64 { return float64(s) }
+func (s gradientStore) SetChargeGradient(float64)  {}
+
+func TestPlanRequiredDurationUnsampledSocLearned(t *testing.T) {
+	lp := newUnsampledSocLoadpoint(t)
+
+	// learned 90 Wh per soc % => 9 kWh virtual capacity
+	lp.socEstimator.WithStore(gradientStore(90))
+
+	for _, tc := range []struct {
+		charged  float64 // kWh
+		expected time.Duration
+	}{
+		{0, 3*time.Hour + 9*time.Minute},
+		{2, time.Hour + 9*time.Minute},
+		{3.15, 0},
+	} {
+		lp.energyMetrics.totalKWh = tc.charged
+		assert.Equal(t, tc.expected, lp.getPlanRequiredDuration(35, 1000), "charged %.2fkWh", tc.charged)
+	}
+}
+
 func TestNextActivePlanUnsampledSoc(t *testing.T) {
 	lp := newUnsampledSocLoadpoint(t)
 	plans := []plan{{Id: 2, Soc: 35, End: time.Now().Add(12 * time.Hour)}}

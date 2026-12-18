@@ -56,4 +56,13 @@ func TestMinSocNotReachedEnergyFallback(t *testing.T) {
 
 	// 3000 Wh < 5882 Wh required => minimum not reached
 	require.True(t, lp.minSocNotReached())
+
+	// learned 110 Wh per soc % => 11 kWh virtual capacity, 5500 Wh required
+	lp.socEstimator = soc.NewEstimator(lp.log, vehicle).WithStore(gradientStore(110))
+
+	lp.energyMetrics.totalKWh = 5.4
+	require.True(t, lp.minSocNotReached())
+
+	lp.energyMetrics.totalKWh = 5.6
+	require.False(t, lp.minSocNotReached())
 }

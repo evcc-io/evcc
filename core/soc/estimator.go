@@ -129,6 +129,13 @@ func (s *Estimator) virtualCapacity() float64 {
 	return max(s.capacity, s.energyPerSocStep*100)
 }
 
+// VirtualCapacity returns the estimated capacity including charge losses in Wh
+func (s *Estimator) VirtualCapacity() float64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.virtualCapacity()
+}
+
 // Sampled returns true once a valid vehicle SoC was received
 func (s *Estimator) Sampled() bool {
 	s.mu.Lock()
@@ -141,6 +148,13 @@ func (s *Estimator) RemainingChargeDuration(targetSoc, chargePower float64) time
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return remainingChargeDuration(targetSoc, chargePower, s.vehicleSoc, s.virtualCapacity())
+}
+
+// RemainingChargeDurationFrom returns the estimated remaining duration starting at the given soc
+func (s *Estimator) RemainingChargeDurationFrom(targetSoc, chargePower, vehicleSoc float64) time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return remainingChargeDuration(targetSoc, chargePower, vehicleSoc, s.virtualCapacity())
 }
 
 func RemainingChargeDuration(targetSoc, chargePower, vehicleSoc, capacity float64) time.Duration {
