@@ -56,6 +56,8 @@ Where `ChargeState` provides `Status() (ChargeStatus, error)` (A/B/C) and
 - `PhaseCurrents` / `PhaseVoltages` — per-phase readings
 - `ChargeRater` — `ChargedEnergy()` for session energy
 - `ChargeTimer` — `ChargeDuration()` for session time
+
+`MeterEnergy` is a lifetime register, `ChargeRater` and `ChargeTimer` count per session from vehicle connect to disconnect. A session comprises at most one transaction, started by the charger on authorization or autostart, never by evcc (except OCPP `remotestart` as firmware workaround). The godoc in `api/api.go` defines when each value counts and resets. Implement a capability only if the device matches these semantics.
 - `Identifier` — `Identify()` for RFID/vehicle identification
 
 ### Key Implementations
