@@ -467,11 +467,6 @@ func parseE3dcControlInputs(readings []rscp.Message) (e3dcControlInputs, error) 
 	return inputs, nil
 }
 
-func (m *batteryControl) targetPowerWithStatus(now time.Time, emergencyStatus e3dcEmergencyStates, inputs e3dcControlInputs) (e3dcPowerMode, int32, error) {
-	mode, _ := m.modeSnapshot()
-	return m.targetPowerForMode(now, mode, emergencyStatus, inputs)
-}
-
 func (m *batteryControl) targetPowerForMode(now time.Time, mode api.BatteryMode, emergencyStatus e3dcEmergencyStates, inputs e3dcControlInputs) (e3dcPowerMode, int32, error) {
 	if mode == api.BatteryNormal || !isNoEmergency(emergencyStatus) {
 		m.setControlState(controlAutomatic, now)
