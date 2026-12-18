@@ -56,12 +56,20 @@ test("soc range", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("vehicle-status")).toContainText("Charging");
 
-  // update SoC to 80%, range to 400 km and energy to 10 Wh, a larger jump would be implausible within seconds
+  // update SoC to 80%, range to 400 km and energy to 60 Wh, the session history hides sessions below 50 Wh
   await page.goto(simulatorUrl());
-  await loadpoint.getByLabel("Energy").fill("0.01");
+  await loadpoint.getByLabel("Energy").fill("0.06");
   await vehicle.getByLabel("SoC").fill("80");
   await vehicle.getByLabel("Range").fill("400");
   await simulatorApply(page);
+
+  // energy is accepted once it is plausible for the elapsed charging time
+  await expect
+    .poll(
+      async () => (await (await page.request.get("/api/state")).json()).loadpoints[0].sessionEnergy,
+      { timeout: 45000 }
+    )
+    .toBeGreaterThanOrEqual(60);
 
   await page.goto("/");
   await expect(page.getByTestId("current-soc")).toContainText("80");
