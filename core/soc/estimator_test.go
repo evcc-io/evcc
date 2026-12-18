@@ -138,7 +138,7 @@ func TestImprovedEstimatorRemainingChargeDuration(t *testing.T) {
 	vehicle := api.NewMockVehicle(ctrl)
 
 	// https://github.com/evcc-io/evcc/pull/7510#issuecomment-1512688548
-	// Updated for 85% charge efficiency (previously 90%)
+	// Updated for 85% charge efficiency (previously 90%) and relaxed AC taper from 95% soc
 	tc := []struct {
 		capacity    float64
 		soc         float64
@@ -149,11 +149,13 @@ func TestImprovedEstimatorRemainingChargeDuration(t *testing.T) {
 		{0.75, 10, 60, 300, 1*time.Hour + 28*time.Minute + 14*time.Second},
 		{0.75, 50, 100, 300, 1*time.Hour + 28*time.Minute + 14*time.Second},
 		{17, 10, 60, 7 * 1e3, 1*time.Hour + 25*time.Minute + 43*time.Second},
-		{17, 50, 100, 7 * 1e3, 1*time.Hour + 33*time.Minute + 35*time.Second},
+		{17, 50, 100, 7 * 1e3, 1*time.Hour + 28*time.Minute + 34*time.Second},
 		{50, 10, 60, 11 * 1e3, 2*time.Hour + 40*time.Minute + 26*time.Second},
-		{50, 50, 100, 11 * 1e3, 3*time.Hour + 7*time.Minute + 43*time.Second},
+		{50, 50, 100, 11 * 1e3, 2*time.Hour + 45*time.Minute + 47*time.Second},
 		{80, 10, 60, 22 * 1e3, 2*time.Hour + 8*time.Minute + 21*time.Second},
-		{80, 50, 100, 22 * 1e3, 2*time.Hour + 58*time.Minute + 34*time.Second},
+		{80, 50, 100, 22 * 1e3, 2*time.Hour + 12*time.Minute + 37*time.Second},
+		// DC keeps the conservative taper from 50% soc
+		{80, 50, 100, 50 * 1e3, 1*time.Hour + 50*time.Minute + 44*time.Second},
 	}
 
 	for _, tc := range tc {
