@@ -53,8 +53,8 @@ const (
 	polRegCharging      = 41
 	polRegReference     = 43
 	polRegManualLimit   = 44
-	polRegTotalEnergy   = 76 // uint32 low word first, 0.01 Wh, unit not confirmed by the manufacturer
-	polRegSessionEnergy = 78
+	polRegTotalEnergy   = 76 // uint32 low word first, 0.01 Wh
+	polRegSessionEnergy = 78 // uint32 low word first, 0.01 Wh
 	polRegSetpoint      = 80
 	polRegConnectedPin  = 86 // valid in normally locked mode only
 	polRegChargeLock    = 88
@@ -147,6 +147,15 @@ func (wb *Policharger) set(reg, val uint16) error {
 		return fmt.Errorf("write register %d: %w", reg, err)
 	}
 	return nil
+}
+
+// getEnergy reads a 32-bit energy counter in a single request and returns kWh
+func (wb *Policharger) getEnergy(reg uint16) (float64, error) {
+	b, err := wb.conn.ReadHoldingRegisters(reg, 2)
+	if err != nil {
+		return 0, fmt.Errorf("read register %d: %w", reg, err)
+	}
+	return float64(uint32(binary.BigEndian.Uint16(b[2:]))<<16|uint32(binary.BigEndian.Uint16(b))) / 1e5, nil
 }
 
 // updateSetpoint keeps the setpoint at or above the start threshold while idle and
@@ -244,6 +253,13 @@ func (wb *Policharger) MaxCurrent(current int64) error {
 	return nil
 }
 
+var _ api.MeterEnergy = (*Policharger)(nil)
+
+// TotalEnergy implements the api.MeterEnergy interface
+func (wb *Policharger) TotalEnergy() (float64, error) {
+	return wb.getEnergy(polRegTotalEnergy)
+}
+
 var _ api.Diagnosis = (*Policharger)(nil)
 
 // Diagnose implements the api.Diagnosis interface
@@ -270,17 +286,8 @@ func (wb *Policharger) Diagnose() {
 		}
 	}
 
-	for _, reg := range []struct {
-		addr uint16
-		name string
-	}{
-		{polRegTotalEnergy, "Total energy"},
-		{polRegSessionEnergy, "Session energy"},
-	} {
-		if b, err := wb.conn.ReadHoldingRegisters(reg.addr, 2); err == nil {
-			wh := float64(uint32(binary.BigEndian.Uint16(b[2:]))<<16|uint32(binary.BigEndian.Uint16(b))) / 100
-			fmt.Printf("\t%d %s:\t%.3fkWh\n", reg.addr, reg.name, wh/1e3)
-		}
+	if v, err := wb.getEnergy(polRegSessionEnergy); err == nil {
+		fmt.Printf("\t%d Session energy:\t%.3fkWh\n", polRegSessionEnergy, v)
 	}
 
 	if b, err := wb.conn.ReadHoldingRegisters(polRegSoftware, 2); err == nil {
