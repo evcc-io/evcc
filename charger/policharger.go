@@ -43,21 +43,20 @@ type Policharger struct {
 }
 
 const (
-	polRegModel         = 1
-	polRegConnector     = 2
-	polRegSoftware      = 3 // major, minor
-	polRegThreePhase    = 25
-	polRegPVManagement  = 28
-	polRegLockType      = 30
-	polRegCurrent       = 37
-	polRegCharging      = 41
-	polRegReference     = 43
-	polRegManualLimit   = 44
-	polRegTotalEnergy   = 76 // uint32 low word first, 0.01 Wh
-	polRegSessionEnergy = 78 // uint32 low word first, 0.01 Wh
-	polRegSetpoint      = 80
-	polRegConnectedPin  = 86 // valid in normally locked mode only
-	polRegChargeLock    = 88
+	polRegModel        = 1
+	polRegConnector    = 2
+	polRegSoftware     = 3 // major, minor
+	polRegThreePhase   = 25
+	polRegPVManagement = 28
+	polRegLockType     = 30
+	polRegCurrent      = 37
+	polRegCharging     = 41
+	polRegReference    = 43
+	polRegManualLimit  = 44
+	polRegTotalEnergy  = 76 // uint32 low word first, 0.01 Wh
+	polRegSetpoint     = 80
+	polRegConnectedPin = 86 // valid in normally locked mode only
+	polRegChargeLock   = 88
 
 	polLockTypeNormallyLocked = 1
 	polStartCurrent           = 14
@@ -284,10 +283,6 @@ func (wb *Policharger) Diagnose() {
 		if v, err := wb.get(reg.addr); err == nil {
 			fmt.Printf("\t%d %s:\t%d\n", reg.addr, reg.name, v)
 		}
-	}
-
-	if v, err := wb.getEnergy(polRegSessionEnergy); err == nil {
-		fmt.Printf("\t%d Session energy:\t%.3fkWh\n", polRegSessionEnergy, v)
 	}
 
 	if b, err := wb.conn.ReadHoldingRegisters(polRegSoftware, 2); err == nil {
