@@ -2,6 +2,7 @@ package modbus
 
 import (
 	"bytes"
+	"encoding/binary"
 	"net"
 	"sync"
 	"time"
@@ -64,8 +65,8 @@ func (t *mbapUDPTransport) Send(request []byte) ([]byte, error) {
 			t.logger.Printf("modbus: recv % x", response)
 		}
 
-		// skip truncated and stale datagrams until the deadline, the packager would panic or reject them
-		if n < mbapUDPMinSize || !bytes.Equal(response[:2], request[:2]) {
+		// skip truncated, oversized and stale datagrams until the deadline, the packager would panic or reject them
+		if n < mbapUDPMinSize || !bytes.Equal(response[:2], request[:2]) || int(binary.BigEndian.Uint16(response[4:])) != n-6 {
 			continue
 		}
 

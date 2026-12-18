@@ -172,8 +172,11 @@ func TestMBAPOverUDPSkipsInvalidDatagrams(t *testing.T) {
 		stale := append([]byte(nil), response...)
 		stale[1]++
 
+		short := append([]byte(nil), response[:len(response)-1]...)
+
 		_, _ = server.WriteTo(response[:3], addr)
 		_, _ = server.WriteTo(stale, addr)
+		_, _ = server.WriteTo(short, addr)
 		_, _ = server.WriteTo(response, addr)
 	}()
 
