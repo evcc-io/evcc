@@ -10,13 +10,12 @@
 			<input :id="`${idPrefix}Title`" v-model="title" class="form-control" />
 		</component>
 
-		<FormRow
-			v-if="!compact"
+		<component
+			:is="row"
 			:id="`${idPrefix}Location`"
 			:label="$t('config.site.location.label')"
 			:help="locationHelp"
 			:error="locationError"
-			optional
 		>
 			<Combobox
 				:id="`${idPrefix}Location`"
@@ -29,6 +28,9 @@
 			>
 				<template #footer>{{ attribution }}</template>
 			</Combobox>
+			<div v-if="compact && locationError" class="text-danger small mt-1">
+				{{ locationError }}
+			</div>
 			<div
 				v-if="location"
 				class="mt-2 d-flex flex-column gap-2 small"
@@ -53,7 +55,7 @@
 					</button>
 				</div>
 			</div>
-		</FormRow>
+		</component>
 
 		<component
 			:is="row"
@@ -189,7 +191,7 @@ export default defineComponent({
 	components: { FormRow, CompactFormRow, PropertyCollapsible, Combobox, LocationMap },
 	mixins: [formatter],
 	props: {
-		// title, country and currency only
+		// without help texts and advanced settings
 		compact: Boolean,
 		// dom ids, the form is rendered in the site modal and in the setup wizard
 		idPrefix: { type: String, default: "site" },
@@ -341,7 +343,8 @@ export default defineComponent({
 		locationChanged(): boolean {
 			return this.locationUnresolved || this.coordinates !== this.initial.location;
 		},
-		locationHelp(): string {
+		locationHelp(): string | undefined {
+			if (this.compact) return undefined;
 			return this.$t("config.site.location.description", { provider: SEARCH_PROVIDER });
 		},
 		radiusHint(): string {
@@ -382,7 +385,8 @@ export default defineComponent({
 		},
 	},
 	mounted() {
-		this.load();
+		// the site modal loads when it opens, a hidden one must not ask for the login
+		if (this.compact) this.load();
 	},
 	unmounted() {
 		this.cancelSearch();
@@ -417,9 +421,8 @@ export default defineComponent({
 				if (!this.title) this.title = this.$t("onboarding.site.defaultTitle");
 				if (!this.country) this.country = this.browserCountry?.code || "";
 				if (!this.timezone) this.timezone = browserTimeZone() || "";
-			} else {
-				this.loadLocation();
 			}
+			this.loadLocation();
 		},
 		async loadLocation() {
 			const { data } = await api.get("/config/location");
