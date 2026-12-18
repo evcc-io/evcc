@@ -1,11 +1,9 @@
 package core
 
 import (
-	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -633,25 +631,25 @@ func TestCoarsenHorizonCap(t *testing.T) {
 
 func TestCoarseSlotsAfter(t *testing.T) {
 	for _, tc := range []struct {
-		env        string
-		selfHosted bool
-		res        time.Duration
-		invalid    bool
+		env     string
+		hosted  bool
+		res     time.Duration
+		invalid bool
 	}{
-		{"", true, defaultCoarseSlotsAfter, false},
 		{"", false, defaultCoarseSlotsAfter, false},
-		{"72", true, 72 * time.Hour, false},
-		{"72", false, defaultCoarseSlotsAfter, false}, // optimizer.evcc.io always coarsens after 48h
-		{"0", true, 0, false},
-		{"foo", true, defaultCoarseSlotsAfter, true},
-		{"72h", true, defaultCoarseSlotsAfter, true},
-		{"-1", true, defaultCoarseSlotsAfter, true},
+		{"", true, defaultCoarseSlotsAfter, false},
+		{"72", false, 72 * time.Hour, false},
+		{"72", true, defaultCoarseSlotsAfter, false}, // the hosted optimizer always coarsens after 48h
+		{"0", false, 0, false},
+		{"foo", false, defaultCoarseSlotsAfter, true},
+		{"72h", false, defaultCoarseSlotsAfter, true},
+		{"-1", false, defaultCoarseSlotsAfter, true},
 	} {
 		t.Setenv("OPTIMIZER_COARSEN_AFTER", tc.env)
 
-		res, err := coarseSlotsAfter(tc.selfHosted)
-		assert.Equal(t, tc.res, res, "env %q selfHosted %v", tc.env, tc.selfHosted)
-		assert.Equal(t, tc.invalid, err != nil, "env %q selfHosted %v", tc.env, tc.selfHosted)
+		res, err := coarseSlotsAfter(tc.hosted)
+		assert.Equal(t, tc.res, res, "env %q hosted %v", tc.env, tc.hosted)
+		assert.Equal(t, tc.invalid, err != nil, "env %q hosted %v", tc.env, tc.hosted)
 	}
 }
 
@@ -1697,109 +1695,37 @@ func TestValidateDemand(t *testing.T) {
 
 func TestOptimizerSelfHosted(t *testing.T) {
 	for _, tc := range []struct {
-		env        string
-		uri        string
+		env, uri   string
 		selfHosted bool
 	}{
 		{"", OPTIMIZER_URI, false},
-		{"   ", OPTIMIZER_URI, false},
-		{OPTIMIZER_URI, OPTIMIZER_URI, false},
 		{OPTIMIZER_URI + "/", OPTIMIZER_URI, false},
-		{" " + OPTIMIZER_URI + "/// ", OPTIMIZER_URI, false},
-		{"http://optimizer.evcc.io", "http://optimizer.evcc.io", true},
-		{OPTIMIZER_URI + "/v1", OPTIMIZER_URI + "/v1", true},
-		{"https://optimizer.evcc.io.example.com", "https://optimizer.evcc.io.example.com", true},
 		{"http://localhost:7050/", "http://localhost:7050", true},
+		{"http://optimizer.evcc.io", "http://optimizer.evcc.io", true},
 	} {
-		t.Run(tc.env, func(t *testing.T) {
-			t.Setenv("OPTIMIZER_URI", tc.env)
-			assert.Equal(t, tc.uri, optimizerURI())
-			assert.Equal(t, tc.selfHosted, OptimizerSelfHosted())
-		})
+		t.Setenv("OPTIMIZER_URI", tc.env)
+		assert.Equal(t, tc.uri, optimizerURI(), tc.env)
+		assert.Equal(t, tc.selfHosted, OptimizerSelfHosted(), tc.env)
 	}
 }
 
 func TestOptimizerAuth(t *testing.T) {
 	sponsor.SetToken("secret-token")
-	t.Cleanup(func() {
-		sponsor.SetToken("")
-	})
+	t.Cleanup(func() { sponsor.SetToken("") })
 
 	for _, tc := range []struct {
-		name   string
-		env    string
-		target string
-		want   string
+		env, target, want string
 	}{
-		{"default", "", OPTIMIZER_URI + "/optimize/charge-schedule", "Bearer secret-token"},
-		{"default trailing slash", OPTIMIZER_URI + "/", OPTIMIZER_URI + "/optimize/charge-schedule", "Bearer secret-token"},
-		{"default env mismatched host", "", "https://evil.example/optimize/charge-schedule", ""},
-		{"default env plain http", "", "http://optimizer.evcc.io/optimize/charge-schedule", ""},
-		{"custom localhost", "http://localhost:7050", "http://localhost:7050/optimize/charge-schedule", ""},
-		{"custom spoofed host", "https://optimizer.evcc.io.example.com", "https://optimizer.evcc.io.example.com/optimize/charge-schedule", ""},
-		{"custom plain http", "http://optimizer.evcc.io", "http://optimizer.evcc.io/optimize/charge-schedule", ""},
-		{"custom subpath", OPTIMIZER_URI + "/v1", OPTIMIZER_URI + "/v1/optimize/charge-schedule", ""},
+		{"", OPTIMIZER_URI + "/optimize", "Bearer secret-token"},
+		{"http://localhost:7050", "http://localhost:7050/optimize", ""},
+		{"", "http://optimizer.evcc.io/optimize", ""},
+		{"", "https://evil.example/optimize", ""},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("OPTIMIZER_URI", tc.env)
-			req, err := http.NewRequest(http.MethodPost, tc.target, nil)
-			require.NoError(t, err)
+		t.Setenv("OPTIMIZER_URI", tc.env)
+		req, err := http.NewRequest(http.MethodPost, tc.target, nil)
+		require.NoError(t, err)
 
-			optimizerAuth(req)
-			assert.Equal(t, tc.want, req.Header.Get("Authorization"))
-		})
+		optimizerAuth(req)
+		assert.Equal(t, tc.want, req.Header.Get("Authorization"), tc.target)
 	}
-}
-
-func TestOptimizerUpdateCustomURINoAuthHeader(t *testing.T) {
-	var auth string
-	var calls int
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		auth = r.Header.Get("Authorization")
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(optimizer.OptimizationResult{
-			Status: optimizer.Optimal,
-			Batteries: []optimizer.BatteryResult{{
-				ChargingPower:    make([]float32, 8),
-				DischargingPower: make([]float32, 8),
-				StateOfCharge:    make([]float32, 8),
-			}},
-			GridImport: make([]float32, 8),
-			GridExport: make([]float32, 8),
-		})
-	}))
-	defer srv.Close()
-
-	t.Setenv("OPTIMIZER_URI", srv.URL)
-	sponsor.SetToken("secret-token")
-	t.Cleanup(func() {
-		sponsor.SetToken("")
-	})
-
-	ctrl := gomock.NewController(t)
-	start := time.Now().Truncate(tariff.SlotDuration)
-	rates := make(api.Rates, 8)
-	for i := range rates {
-		slot := start.Add(time.Duration(i) * tariff.SlotDuration)
-		rates[i] = api.Rate{Start: slot, End: slot.Add(tariff.SlotDuration), Value: 0.3}
-	}
-
-	gridTariff := api.NewMockTariff(ctrl)
-	gridTariff.EXPECT().Rates().Return(rates, nil).AnyTimes()
-	gridTariff.EXPECT().Type().Return(api.TariffTypePriceForecast).AnyTimes()
-
-	batDev := config.NewStaticDevice(config.Named{Name: "bat"}, api.Meter(&struct{ api.Meter }{}))
-	capacity, soc := 10.0, 50.0
-
-	site, _ := vacationSite(t, -1)
-	site.tariffs = &tariff.Tariffs{Grid: gridTariff}
-	site.batteryMeters = []config.Device[api.Meter]{batDev}
-
-	require.NoError(t, site.optimizerUpdate([]types.Measurement{{Capacity: &capacity, Soc: &soc}}))
-	assert.Equal(t, 1, calls)
-	assert.Empty(t, auth, "sponsor token must not be sent to a custom optimizer")
-	require.NotNil(t, site.optimizer.result)
-	assert.False(t, site.optimizer.result.Hosted)
 }

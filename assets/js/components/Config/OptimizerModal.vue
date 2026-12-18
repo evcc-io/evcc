@@ -5,13 +5,13 @@
 		config-modal-name="optimizer"
 		data-testid="optimizer-modal"
 	>
-		<p>
-			{{ description }}
+		<p class="mb-4">
+			{{ $t("config.optimizer.description") }}
 			<a :href="docsLink" target="_blank">{{ $t("config.general.docsLink") }}</a>
 		</p>
 		<SponsorTokenRequired v-if="!selfHosted" :is-sponsor="isSponsor" feature />
 		<ErrorMessage :error="error" />
-		<div class="form-check form-switch my-3">
+		<div class="form-check form-switch mb-3">
 			<input
 				id="optimizerEnabled"
 				:checked="enabled"
@@ -95,12 +95,6 @@ export default defineComponent({
 	computed: {
 		sponsorRequired(): boolean {
 			return !this.selfHosted && !this.isSponsor;
-		},
-		description(): string {
-			const base = this.$t("config.optimizer.description");
-			return this.selfHosted
-				? base
-				: `${base} ${this.$t("config.optimizer.descriptionService")}`;
 		},
 		enabled(): boolean {
 			return !!store.state?.optimizer;

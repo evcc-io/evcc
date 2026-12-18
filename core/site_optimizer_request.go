@@ -284,7 +284,7 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 		return req, details, err
 	}
 
-	after, err := coarseSlotsAfter(OptimizerSelfHosted())
+	after, err := coarseSlotsAfter(!OptimizerSelfHosted())
 	if err != nil {
 		site.log.WARN.Println("optimizer:", err)
 	}
@@ -825,9 +825,9 @@ const defaultCoarseSlotsAfter = 48 * time.Hour
 
 // coarseSlotsAfter returns where the request switches to clock hour slots. A self-hosted optimizer
 // may move it with OPTIMIZER_COARSEN_AFTER in hours, 0 keeps quarter hour slots for the full horizon.
-func coarseSlotsAfter(selfHosted bool) (time.Duration, error) {
+func coarseSlotsAfter(hosted bool) (time.Duration, error) {
 	v := os.Getenv("OPTIMIZER_COARSEN_AFTER")
-	if !selfHosted || v == "" {
+	if hosted || v == "" {
 		return defaultCoarseSlotsAfter, nil
 	}
 

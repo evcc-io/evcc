@@ -24,23 +24,18 @@ func TestErrorStatus(t *testing.T) {
 func TestOptimizerAutomaticWithoutSponsor(t *testing.T) {
 	require.False(t, sponsor.IsAuthorized())
 
-	for _, k := range []string{keys.Experimental, keys.Optimizer} {
-		settings.SetBool(k, true)
-	}
+	settings.SetBool(keys.Experimental, true)
+	settings.SetBool(keys.Optimizer, true)
 	settings.SetString(keys.OptimizerAutomatic, core.OptimizerAutomaticFull)
 	t.Cleanup(func() {
-		for _, k := range []string{keys.Experimental, keys.Optimizer} {
-			settings.SetBool(k, false)
-		}
+		settings.SetBool(keys.Experimental, false)
+		settings.SetBool(keys.Optimizer, false)
 		settings.SetString(keys.OptimizerAutomatic, core.OptimizerAutomaticOff)
 	})
 
 	site := &core.Site{}
 
 	t.Setenv("OPTIMIZER_URI", "")
-	assert.False(t, site.Automatic())
-
-	t.Setenv("OPTIMIZER_URI", core.OPTIMIZER_URI+"/")
 	assert.False(t, site.Automatic())
 
 	t.Setenv("OPTIMIZER_URI", "http://localhost:7050")

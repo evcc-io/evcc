@@ -62,7 +62,6 @@ test.describe("self-hosted optimizer", async () => {
     const modal = page.getByTestId("optimizer-modal");
     await expectModalVisible(modal);
     await expect(modal.getByTestId("sponsor-token-required")).not.toBeVisible();
-    await expect(modal).not.toContainText("evcc optimization service");
 
     const enableSwitch = modal.getByRole("switch", { name: "Enable Optimizer" });
     await expect(enableSwitch).toBeEnabled();
