@@ -319,3 +319,43 @@ func TestSigenergyEVDCWakeUp(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, enabled)
 }
+
+func TestSigenergyEVDCIdleSyncsDisabled(t *testing.T) {
+	// idle (no vehicle) syncs the cache to disabled, so a new session gets a start command
+	wb, _ := evdcTestCharger(t, evdcRegs(evdcStateIdle))
+	wb.enabled = true
+
+	status, err := wb.Status()
+	require.NoError(t, err)
+	assert.Equal(t, api.StatusA, status)
+
+	enabled, err := wb.Enabled()
+	require.NoError(t, err)
+	assert.False(t, enabled)
+}
+
+func TestSigenergyEVDCDisableRejectedWhileIdle(t *testing.T) {
+	// the device rejects stop while no vehicle is connected; this must not leave the charger enabled
+	wb, h := evdcTestCharger(t, evdcRegs(evdcStateIdle))
+	wb.enabled = true
+	h.failWrites = true
+
+	require.NoError(t, wb.Enable(false))
+
+	enabled, err := wb.Enabled()
+	require.NoError(t, err)
+	assert.False(t, enabled)
+}
+
+func TestSigenergyEVDCDisableRejectedWithVehicle(t *testing.T) {
+	// with a vehicle connected a rejected stop is still an error
+	wb, h := evdcTestCharger(t, evdcRegs(evdcStateOccupied))
+	wb.enabled = true
+	h.failWrites = true
+
+	assert.Error(t, wb.Enable(false))
+
+	enabled, err := wb.Enabled()
+	require.NoError(t, err)
+	assert.True(t, enabled)
+}
