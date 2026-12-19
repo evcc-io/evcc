@@ -17,6 +17,8 @@ const (
 	portalLatency = time.Minute
 	// errorGrace is how long the last data is served while updates keep failing
 	errorGrace = time.Hour
+
+	kmPerMile = 1.609344
 )
 
 // Provider implements the vehicle api on top of the EU Data Act dataset.
@@ -153,7 +155,64 @@ func (v *Provider) Range() (int64, error) {
 		return int64(f), err
 	}
 
+	if rng, ok := cruisingRange(data); ok {
+		return int64(rng), nil
+	}
+
 	return 0, api.ErrNotAvailable
+}
+
+// newest returns the point with the given field name and the highest Seq
+func newest(data []point, name string) *point {
+	var best *point
+	for i, p := range data {
+		if p.Name == name && (best == nil || p.Seq > best.Seq) {
+			best = &data[i]
+		}
+	}
+	return best
+}
+
+// cruisingRange returns the freshest electric range in km from the indexed
+// battery_state_report.cruising_ranges entries (Cupra Born, see #37302)
+func cruisingRange(data []point) (float64, bool) {
+	var (
+		res float64
+		seq uint64
+		ok  bool
+	)
+
+	for _, p := range data {
+		idx, found := strings.CutPrefix(p.Name, FieldCruisingRanges)
+		if !found {
+			continue
+		}
+		if idx, found = strings.CutSuffix(idx, "].range"); !found {
+			continue
+		}
+
+		r := newest(data, p.Name)
+		if ok && r.Seq <= seq {
+			continue
+		}
+
+		if e := newest(data, FieldCruisingRanges+idx+"].engine_type"); e == nil || e.Value != EngineTypeElectric {
+			continue
+		}
+
+		f, err := strconv.ParseFloat(r.Value, 64)
+		if err != nil {
+			continue
+		}
+
+		if u := newest(data, FieldCruisingRanges+idx+"].unit"); u != nil && strings.Contains(strings.ToUpper(u.Value), "MILE") {
+			f *= kmPerMile
+		}
+
+		res, seq, ok = f, r.Seq, true
+	}
+
+	return res, ok
 }
 
 var _ api.VehicleOdometer = (*Provider)(nil)
