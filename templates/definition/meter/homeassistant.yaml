@@ -208,6 +208,7 @@ params:
   - name: insecure
   - name: maxacpower
   - preset: battery-params
+  - name: gridchargeexempt
 render: |
   type: homeassistant
   uri: {{ .uri }}
@@ -250,6 +251,7 @@ render: |
   maxsoc: {{ .maxsoc }} # %
   {{- end }}
   {{- include "battery-power" . }}
+  gridchargeexempt: {{ .gridchargeexempt }}
   modeHoldCharge: {{ .modeHoldCharge }}
   modeDischarge: {{ .modeDischarge }}
   {{- end }}
