@@ -346,7 +346,7 @@ w4:${signalSource("w4")}`
     };
     const hems = page.getByTestId("hems");
     const hint = page.getByTestId("circuits").getByTestId("device-banner");
-    const pvBanner = page.getByTestId("pv").getByTestId("device-banner");
+    const curtailerBanner = page.getByTestId("curtailer").getByTestId("device-banner");
 
     // no signals: no limits
     await page.goto("/#/config");
@@ -359,7 +359,7 @@ w4:${signalSource("w4")}`
     await setSignal("w4", true);
     await expect(hems).toContainText(["Consumption limit", "4.2 kW"].join(""));
     await expect(hint).toHaveText("Consumption limited");
-    await expect(pvBanner).not.toBeVisible();
+    await expect(curtailerBanner).not.toBeVisible();
 
     // main screen shows the warning
     await page.goto("/#/");
@@ -373,7 +373,7 @@ w4:${signalSource("w4")}`
     await expect(hint).not.toBeVisible();
     // device status is polled, reload for a fresh value
     await page.reload();
-    await expect(pvBanner).toHaveText("Production limited");
+    await expect(curtailerBanner).toHaveText("Production limited");
 
     // partial curtailment (S1): 60% of 10 kW
     await setSignal("w3", false);
@@ -397,7 +397,7 @@ w4:${signalSource("w4")}`
     await setSignal("s2", false);
     await expect(hint).not.toBeVisible();
     await page.reload();
-    await expect(pvBanner).not.toBeVisible();
+    await expect(curtailerBanner).not.toBeVisible();
     await expect(hems).toContainText(
       ["Consumption limited", "no", "Grid export limit", "no"].join("")
     );
@@ -438,7 +438,7 @@ w3:
     await page.goto("/#/config");
 
     await expect(page.getByTestId("hems")).toContainText(["Grid export limit", "0.0 kW"].join(""));
-    await expect(page.getByTestId("pv").getByTestId("device-banner")).toHaveText(
+    await expect(page.getByTestId("curtailer").getByTestId("device-banner")).toHaveText(
       "Production limited"
     );
   });
