@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/types"
@@ -942,6 +943,54 @@ func TestBatteryRequestWithoutSocLimiter(t *testing.T) {
 
 	assert.Equal(t, float32(0), req.SMin)
 	assert.Equal(t, float32(10000), req.SMax)
+}
+
+func TestBatteryRequestGridChargePower(t *testing.T) {
+	site := &Site{log: util.NewLogger("foo")}
+	capacity, soc := 10.0, 50.0
+	dev := config.NewStaticDevice(config.Named{}, api.Meter(&struct {
+		api.Meter
+		api.BatteryPowerLimiter
+		api.BatteryGridChargeLimiter
+	}{
+		BatteryPowerLimiter:      &mockBatteryPowerLimiter{charge: 18000, discharge: 18000},
+		BatteryGridChargeLimiter: implement.BatteryGridChargeLimiter(func() (float64, error) { return 5000, nil }),
+	}))
+
+	req, _ := site.batteryRequest(dev, types.Measurement{Capacity: &capacity, Soc: &soc}, nil, 8, 15*time.Minute)
+
+	assert.Equal(t, float32(18000), req.CMax)
+	assert.Equal(t, float32(5000), req.CMaxImp)
+}
+
+// TestBatteryRequestGridChargePowerDemand ensures the grid charging demand does not exceed the grid charge power
+func TestBatteryRequestGridChargePowerDemand(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	limit := 0.1
+	site := &Site{log: util.NewLogger("foo"), batteryGridChargeLimit: &limit}
+	capacity, soc := 10.0, 50.0
+	dev := config.NewStaticDevice(config.Named{}, api.Meter(&struct {
+		api.Meter
+		api.BatteryController
+		api.BatteryPowerLimiter
+		api.BatteryGridChargeLimiter
+	}{
+		BatteryController:        batteryControllerMock(ctrl),
+		BatteryPowerLimiter:      &mockBatteryPowerLimiter{charge: 18000, discharge: 18000},
+		BatteryGridChargeLimiter: implement.BatteryGridChargeLimiter(func() (float64, error) { return 5000, nil }),
+	}))
+	m := types.Measurement{Capacity: &capacity, Soc: &soc}
+
+	// 5 kW for 15 min
+	expect := []float32{1250, 1250}
+
+	req, _ := site.batteryRequest(dev, m, api.Rates{{Value: 0.05}, {Value: 0.05}}, 2, 15*time.Minute)
+	assert.Equal(t, expect, req.PDemand, "grid charge limit")
+
+	site.batteryModeExternal = api.BatteryCharge
+	req, _ = site.batteryRequest(dev, m, nil, 2, 15*time.Minute)
+	assert.Equal(t, expect, req.PDemand, "external charge mode")
 }
 
 // TestBatteryRequestSocLimitsClamp ensures the reported soc is always clamped into

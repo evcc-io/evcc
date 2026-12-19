@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"testing"
 	"time"
@@ -633,6 +634,34 @@ func TestBatteryDischargeHemsCurtailed(t *testing.T) {
 	ctrl.Finish()
 }
 
+// TestBatteryGridChargePowerWithoutChargeMode ensures a battery that cannot be grid charged
+// does not make the grid charge power unknown
+func TestBatteryGridChargePowerWithoutChargeMode(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	holdOnly := api.NewMockBatteryController(ctrl)
+	holdOnly.EXPECT().BatteryModes().Return([]api.BatteryMode{api.BatteryNormal, api.BatteryHoldDischarge}).AnyTimes()
+
+	site := &Site{
+		log: util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{
+			config.NewStaticDevice(config.Named{Name: "charge"}, api.Meter(&struct {
+				api.Meter
+				api.BatteryController
+				api.BatteryPowerLimiter
+			}{BatteryController: batteryControllerMock(ctrl), BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: 5000}})),
+			config.NewStaticDevice(config.Named{Name: "hold"}, api.Meter(&struct {
+				api.Meter
+				api.BatteryController
+			}{BatteryController: holdOnly})),
+		},
+	}
+
+	power, err := site.batteryGridChargePower()
+	assert.NoError(t, err)
+	assert.Equal(t, 5000.0, power)
+}
+
 // TestBatteryGridChargeCircuit guards that grid charging respects the limits of a metered root circuit:
 // no start without headroom for the charge power limit, stop once over limit.
 func TestBatteryGridChargeCircuit(t *testing.T) {
@@ -642,7 +671,10 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		name         string
 		mode         api.BatteryMode // current site mode
 		chargeLimit  float64         // battery charge power limit, 0 = no limiter
+		gridCharge   float64         // battery grid charge power, 0 = not configured
+		gridErr      bool            // grid charge power getter fails
 		zeroLimit    bool            // limiter reports no charge power limit
+		limitErr     bool            // charge power limit getter fails
 		validated    float64         // circuit headroom granted for the start request
 		circuitPower float64         // circuit power (limit 10 kW)
 		maxCurrent   float64         // circuit current limit, 0 = none
@@ -654,9 +686,13 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 	}{
 		{name: "start with headroom", mode: api.BatteryNormal, chargeLimit: 5000, validated: 5000, expect: api.BatteryCharge, expectApply: true},
 		{name: "start without headroom", mode: api.BatteryNormal, chargeLimit: 5000, validated: 3000, expect: hold, expectApply: true},
+		{name: "start with grid charge power headroom", mode: api.BatteryNormal, chargeLimit: 18000, gridCharge: 5000, validated: 5000, expect: api.BatteryCharge, expectApply: true},
+		{name: "start without grid charge power headroom", mode: api.BatteryNormal, gridCharge: 5000, validated: 3000, expect: hold, expectApply: true},
+		{name: "no start on grid charge power error", mode: api.BatteryNormal, chargeLimit: 5000, gridErr: true, validated: 5000, expect: hold, expectApply: true},
+		{name: "no start on charge power limit error", mode: api.BatteryNormal, chargeLimit: 5000, limitErr: true, validated: 5000, expect: hold, expectApply: true},
 		{name: "start without headroom without meter", mode: api.BatteryNormal, chargeLimit: 5000, validated: 3000, meterless: true, expect: api.BatteryCharge, expectApply: true},
-		{name: "start with unknown power", mode: api.BatteryNormal, expect: api.BatteryCharge, expectApply: true},
-		{name: "start with zero charge limit", mode: api.BatteryNormal, zeroLimit: true, expect: api.BatteryCharge, expectApply: true},
+		{name: "no start with unknown power", mode: api.BatteryNormal, expect: hold, expectApply: true},
+		{name: "no start with zero charge limit", mode: api.BatteryNormal, zeroLimit: true, expect: hold, expectApply: true},
 		{name: "restart needs headroom", mode: hold, chargeLimit: 4000, validated: 2000, expect: hold, expectApply: true},
 		{name: "no restart with unknown power when over power", mode: hold, circuitPower: 12000, expect: hold, expectApply: true},
 		{name: "stop when over power", mode: api.BatteryCharge, circuitPower: 12000, expect: hold, expectApply: true},
@@ -678,11 +714,15 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 				api.BatteryController
 			}{BatteryController: batCon}
 			if tc.chargeLimit > 0 || tc.zeroLimit {
+				var err error
+				if tc.limitErr {
+					err = errors.New("read failed")
+				}
 				bat = &struct {
 					api.Meter
 					api.BatteryController
 					api.BatteryPowerLimiter
-				}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: tc.chargeLimit}}
+				}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: tc.chargeLimit, err: err}}
 			}
 			if tc.exempt {
 				bat = &struct {
@@ -705,8 +745,26 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 				}
 				return min(new, max(0, tc.maxCurrent-tc.current))
 			}).AnyTimes()
-			if tc.chargeLimit > 0 {
-				circuit.EXPECT().ValidatePower(0.0, tc.chargeLimit).Return(tc.validated).AnyTimes()
+			if tc.gridCharge > 0 || tc.gridErr {
+				bat = &struct {
+					api.Meter
+					api.BatteryController
+					api.BatteryPowerLimiter
+					api.BatteryGridChargeLimiter
+				}{
+					BatteryController:   batCon,
+					BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: tc.chargeLimit},
+					BatteryGridChargeLimiter: implement.BatteryGridChargeLimiter(func() (float64, error) {
+						if tc.gridErr {
+							return 0, errors.New("read failed")
+						}
+						return tc.gridCharge, nil
+					}),
+				}
+			}
+
+			if power := cmp.Or(tc.gridCharge, tc.chargeLimit); power > 0 {
+				circuit.EXPECT().ValidatePower(0.0, power).Return(tc.validated).AnyTimes()
 			}
 
 			site := &Site{
@@ -758,7 +816,9 @@ func TestBatteryGridChargeExemptMixed(t *testing.T) {
 	}
 
 	assert.True(t, site.batteryCircuitManaged())
-	assert.Equal(t, 3000.0, site.batteryMaxChargePower())
+	chargePower, err := site.batteryGridChargePower()
+	assert.NoError(t, err)
+	assert.Equal(t, 3000.0, chargePower)
 
 	site.batteryMeters = site.batteryMeters[:1]
 	assert.False(t, site.batteryCircuitManaged())

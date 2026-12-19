@@ -38,6 +38,7 @@ func NewHomeAssistantFromConfig(ctx context.Context, other map[string]any) (api.
 		batterySocLimitsCtx `mapstructure:",squash"`
 		batteryPowerLimits  `mapstructure:",squash"`
 		GridChargeExempt    bool // optional, inverter limits its own grid import
+		GridChargePower     float64
 
 		// battery mode control - optional script entities per mode
 		ModeNormal     string
@@ -102,6 +103,7 @@ func NewHomeAssistantFromConfig(ctx context.Context, other map[string]any) (api.
 		if cc.GridChargeExempt {
 			implement.Has(m, implement.BatteryGridChargeExempt(func() bool { return true }))
 		}
+		implement.May(m, implement.BatteryGridChargeLimiter(staticFloat(cc.GridChargePower)))
 
 		modes := map[api.BatteryMode]string{
 			api.BatteryNormal:        cc.ModeNormal,
