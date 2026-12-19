@@ -123,9 +123,7 @@
 								peakFirstExceededDate
 							}}</router-link>
 						</template>
-						<template #power
-							><strong>{{ peakPowerLabel }}</strong></template
-						>
+						<template #power><strong>{{ peakPowerLabel }}</strong></template>
 					</i18n-t>
 					<p v-if="!hasCircuit" class="mb-0 small evcc-gray">
 						{{ $t("config.hems.peakLimitCircuitHint") }}
