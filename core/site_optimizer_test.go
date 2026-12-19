@@ -1739,11 +1739,11 @@ func TestValidateForecast(t *testing.T) {
 		{float32(math.NaN()), false},
 		{float32(math.Inf(-1)), false},
 	} {
-		err := validateForecast("solar", dt, []float32{tc.energy}, ts)
+		err := validateSeries("solar", dt, []float32{tc.energy}, ts)
 		assert.Equal(t, tc.ok, err == nil, "%g Wh", tc.energy)
 	}
 
-	err := validateForecast("solar", dt, []float32{maxSitePower}, ts)
+	err := validateSeries("solar", dt, []float32{maxSitePower}, ts)
 	assert.ErrorContains(t, err, "invalid solar forecast")
 }
 
