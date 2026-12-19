@@ -781,7 +781,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 
 			if tc.switched > 0 {
 				clk := clock.NewMock()
-				site.loadpoints = []*Loadpoint{{log: util.NewLogger("lp"), clock: clk, phasesSwitched: clk.Now().Add(-tc.switched)}}
+				site.loadpoints = []*Loadpoint{nil, {log: util.NewLogger("lp"), clock: clk, phasesSwitched: clk.Now().Add(-tc.switched)}}
 			}
 
 			if tc.expectApply {
