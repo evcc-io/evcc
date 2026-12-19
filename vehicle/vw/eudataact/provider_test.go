@@ -25,24 +25,38 @@ func TestEnergySoc(t *testing.T) {
 }
 
 func TestCruisingRange(t *testing.T) {
-	rng, ok := cruisingRange([]point{
-		{Name: "battery_state_report.cruising_ranges.[0].range", Value: "500", Seq: 2},
-		{Name: "battery_state_report.cruising_ranges.[0].engine_type", Value: "ENGINE_TYPE_PETROL_GASOLINE", Seq: 2},
-		{Name: "battery_state_report.cruising_ranges.[1].range", Value: "226", Seq: 1},
-		{Name: "battery_state_report.cruising_ranges.[1].engine_type", Value: EngineTypeElectric, Seq: 1},
-		{Name: "battery_state_report.cruising_ranges.[1].unit", Value: "RANGE_UNIT_KM", Seq: 1},
-	})
-	assert.True(t, ok)
-	assert.Equal(t, 226.0, rng)
+	const prefix = "battery_state_report.cruising_ranges."
 
-	rng, ok = cruisingRange([]point{
-		{Name: "battery_state_report.cruising_ranges.[0].range", Value: "100", Seq: 1},
-		{Name: "battery_state_report.cruising_ranges.[0].engine_type", Value: EngineTypeElectric, Seq: 1},
-		{Name: "battery_state_report.cruising_ranges.[0].unit", Value: "RANGE_UNIT_MILES", Seq: 1},
-	})
-	assert.True(t, ok)
-	assert.InDelta(t, 160.93, rng, 0.01)
-
-	_, ok = cruisingRange([]point{{Name: "battery_state_report.cruising_ranges.[0].range", Value: "100"}})
-	assert.False(t, ok, "no engine type")
+	for _, tc := range []struct {
+		name string
+		data []point
+		ok   bool
+		rng  float64
+	}{
+		{"electric entry", []point{
+			{Name: prefix + "[0].range", Value: "500", Seq: 2},
+			{Name: prefix + "[0].engine_type", Value: "ENGINE_TYPE_PETROL_GASOLINE", Seq: 2},
+			{Name: prefix + "[1].range", Value: "226", Seq: 1},
+			{Name: prefix + "[1].engine_type", Value: EngineTypeElectric, Seq: 1},
+			{Name: prefix + "[1].unit", Value: "RANGE_UNIT_KM", Seq: 1},
+		}, true, 226},
+		{"miles", []point{
+			{Name: prefix + "[0].range", Value: "100"},
+			{Name: prefix + "[0].engine_type", Value: EngineTypeElectric},
+			{Name: prefix + "[0].unit", Value: "RANGE_UNIT_MILES"},
+		}, true, 160.9344},
+		{"no engine type", []point{
+			{Name: prefix + "[0].range", Value: "100"},
+		}, false, 0},
+		{"not finite", []point{
+			{Name: prefix + "[0].range", Value: "NaN"},
+			{Name: prefix + "[0].engine_type", Value: EngineTypeElectric},
+		}, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rng, ok := cruisingRange(tc.data)
+			assert.Equal(t, tc.ok, ok)
+			assert.InDelta(t, tc.rng, rng, 1e-9)
+		})
+	}
 }

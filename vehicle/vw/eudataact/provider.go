@@ -2,6 +2,7 @@ package eudataact
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -174,7 +175,7 @@ func newest(data []point, name string) *point {
 }
 
 // cruisingRange returns the freshest electric range in km from the indexed
-// battery_state_report.cruising_ranges entries (Cupra Born, see #37302)
+// battery_state_report.cruising_ranges entries (Cupra Born)
 func cruisingRange(data []point) (float64, bool) {
 	var (
 		res float64
@@ -201,7 +202,7 @@ func cruisingRange(data []point) (float64, bool) {
 		}
 
 		f, err := strconv.ParseFloat(r.Value, 64)
-		if err != nil {
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 			continue
 		}
 
