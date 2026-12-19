@@ -95,6 +95,8 @@ func TestSaliaGetPhases(t *testing.T) {
 		{"charger ignored stored request on start", saliaFake{cp: "C", status: "idle", setphase: "3", actual: "3", evseActual: "1", evseTarget: "1"}, true, 1, nil},
 		{"switch in progress", saliaFake{cp: "B", status: "progress", setphase: "1", actual: "3", evseActual: "0", evseTarget: "3"}, true, 0, api.ErrNotAvailable},
 		{"no phase switching", saliaFake{cp: "C", status: "idle", actual: "0", evseActual: "3", evseTarget: "3"}, true, 0, api.ErrNotAvailable},
+		{"unknown status treated as idle", saliaFake{cp: "C", status: "", setphase: "1", actual: "1", evseActual: "3", evseTarget: "3"}, true, 3, nil},
+		{"empty contactor state", saliaFake{cp: "B", status: "idle", setphase: "1", actual: "3", evseActual: "", evseTarget: ""}, true, 1, nil},
 	}
 
 	for _, tc := range tc {
@@ -126,7 +128,8 @@ func TestSaliaPhases1p3p(t *testing.T) {
 		{"charger ignored stored request on start", saliaFake{cp: "C", status: "idle", setphase: "3", actual: "3", evseActual: "1", evseTarget: "1"}, true, 3, []string{"3"}, nil},
 		{"not charging, request is stored", saliaFake{cp: "B", status: "idle", setphase: "3", actual: "3", evseActual: "0", evseTarget: "3"}, true, 1, []string{"1"}, nil},
 		{"not charging, request already stored", saliaFake{cp: "B", status: "idle", setphase: "1", actual: "3", evseActual: "0", evseTarget: "3"}, true, 1, nil, nil},
-		{"switch in progress", saliaFake{cp: "B", status: "progress", setphase: "3", actual: "1", evseActual: "0", evseTarget: "3"}, true, 1, nil, api.ErrMustRetry},
+		{"switch in progress", saliaFake{cp: "B", status: "progress", setphase: "3", actual: "1", evseActual: "0", evseTarget: "3"}, true, 1, nil, api.ErrNotAvailable},
+		{"unknown status, switch", saliaFake{cp: "C", status: "", setphase: "3", actual: "3", evseActual: "3", evseTarget: "3"}, true, 1, []string{"1"}, nil},
 		{"legacy firmware toggles", saliaFake{cp: "C", status: "idle", setphase: "toggle", actual: "3", evseActual: "3", evseTarget: "3"}, false, 1, []string{"toggle"}, nil},
 	}
 
@@ -144,6 +147,31 @@ func TestSaliaPhases1p3p(t *testing.T) {
 				posts = append(posts, p[salia.SetPhase])
 			}
 			assert.Equal(t, tc.posts, posts)
+		})
+	}
+}
+
+// ci/evse/phase must never break reading the rest of the API
+func TestSaliaContactorPhaseLenient(t *testing.T) {
+	for name, phase := range map[string]string{
+		"fw 2.5.1":       `{"actual":"0","target":"3"}`,
+		"fw 2.2.0":       `{"actual":"0"}`,
+		"empty strings":  `{"actual":"","target":""}`,
+		"null":           `{"actual":null,"target":null}`,
+		"missing object": ``,
+	} {
+		t.Run(name, func(t *testing.T) {
+			evse := `"basic":{"offered_current_limit":"6.0"}`
+			if phase != "" {
+				evse += `,"phase":` + phase
+			}
+			b := `{"secc":{"port0":{"ci":{"evse":{` + evse + `},"charge":{"cp":{"status":"B"}}},` +
+				`"metering":{"power":{"active_total":{"actual":"100"}}}}}}`
+
+			var res salia.Api
+			require.NoError(t, json.Unmarshal([]byte(b), &res))
+			assert.Equal(t, "B", res.Secc.Port0.Ci.Charge.Cp.Status)
+			assert.Equal(t, 100.0, res.Secc.Port0.Metering.Power.ActiveTotal.Actual)
 		})
 	}
 }

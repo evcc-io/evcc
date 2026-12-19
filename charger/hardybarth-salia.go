@@ -313,26 +313,28 @@ func (wb *Salia) phasesOf(res salia.Api) (int, error) {
 		return ps.Actual, nil
 	}
 
-	if ps.Status != salia.PhaseSwitchingIdle {
+	if ps.Status == salia.PhaseSwitchingProgress {
 		return 0, api.ErrNotAvailable
 	}
 
 	// phase_switching.actual may lag behind the contactors. While they are open,
 	// report the stored request the charger is expected to use on charging start.
 	ph := res.Secc.Port0.Ci.Evse.Phase
-	if ph.Actual == 1 || ph.Actual == 3 {
-		return ph.Actual, nil
-	}
-
-	if p, err := strconv.Atoi(ps.SetPhase); err == nil && (p == 1 || p == 3) {
-		return p, nil
-	}
-
-	if ph.Target == 1 || ph.Target == 3 {
-		return ph.Target, nil
+	for _, s := range []string{ph.Actual, ps.SetPhase, ph.Target} {
+		if p := saliaPhases(s); p > 0 {
+			return p, nil
+		}
 	}
 
 	return ps.Actual, nil
+}
+
+// saliaPhases returns 1 or 3, or 0 for anything else
+func saliaPhases(s string) int {
+	if p, err := strconv.Atoi(s); err == nil && (p == 1 || p == 3) {
+		return p
+	}
+	return 0
 }
 
 func (wb *Salia) phases1p3p(phases int) error {
@@ -352,8 +354,8 @@ func (wb *Salia) phases1p3p(phases int) error {
 		return err
 	}
 
-	if res.Secc.Port0.Salia.PhaseSwitching.Status != salia.PhaseSwitchingIdle {
-		return api.ErrMustRetry
+	if res.Secc.Port0.Salia.PhaseSwitching.Status == salia.PhaseSwitchingProgress {
+		return api.ErrNotAvailable
 	}
 
 	p, err := wb.phasesOf(res)
