@@ -2,18 +2,13 @@ package hems
 
 import "github.com/evcc-io/evcc/api"
 
-// Dimmed reports nil until MaxConsumptionPower is known (see api.HEMS).
+// Dimmed reports nil without HEMS or statement (see api.HEMS).
 func Dimmed(hems api.HEMS) *bool {
 	if hems == nil {
 		return nil
 	}
 
-	dimmed := hems.MaxConsumptionPower()
-	if dimmed == nil {
-		return nil
-	}
-
-	return new(*dimmed > 0)
+	return hems.Dimmed()
 }
 
 func Curtailed(hems api.HEMS) *bool {

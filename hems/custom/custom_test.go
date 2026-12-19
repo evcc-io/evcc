@@ -19,7 +19,7 @@ func TestConsumptionOnly(t *testing.T) {
 	assert.Nil(t, c.MaxProductionPower())
 	assert.Nil(t, hems.Curtailed(c))
 
-	assert.Equal(t, new(0.0), c.MaxConsumptionPower())
+	assert.Nil(t, c.MaxConsumptionPower())
 	assert.Equal(t, new(false), hems.Dimmed(c))
 
 	c.setConsumptionLimit(1e3)
@@ -27,7 +27,7 @@ func TestConsumptionOnly(t *testing.T) {
 	assert.Equal(t, new(true), hems.Dimmed(c))
 
 	c.setConsumptionLimit(0)
-	assert.Equal(t, new(0.0), c.MaxConsumptionPower())
+	assert.Nil(t, c.MaxConsumptionPower())
 	assert.Equal(t, new(false), hems.Dimmed(c))
 }
 
@@ -63,7 +63,7 @@ func TestInvalidPluginValues(t *testing.T) {
 	}
 
 	assert.Error(t, c.runDim())
-	assert.Equal(t, new(0.0), c.MaxConsumptionPower())
+	assert.Nil(t, c.MaxConsumptionPower())
 
 	assert.Error(t, c.runCurtail())
 	assert.Equal(t, new(100), c.CurtailedPercent())

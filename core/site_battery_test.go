@@ -619,7 +619,7 @@ func TestBatteryDischargeHemsCurtailed(t *testing.T) {
 	curtailed := 60
 	hems := api.NewMockHEMS(ctrl)
 	hems.EXPECT().CurtailedPercent().Return(&curtailed).AnyTimes()
-	hems.EXPECT().MaxConsumptionPower().Return(nil).AnyTimes()
+	hems.EXPECT().Dimmed().Return(nil).AnyTimes()
 
 	site := &Site{
 		log:           util.NewLogger("foo"),
@@ -734,7 +734,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 			}
 
 			circuit := api.NewMockCircuit(ctrl)
-			circuit.EXPECT().EffectiveMaxPower().Return(10000.0).AnyTimes()
+			circuit.EXPECT().EffectiveMaxPower().Return(new(10000.0)).AnyTimes()
 			circuit.EXPECT().GetChargePower().Return(tc.circuitPower).AnyTimes()
 			circuit.EXPECT().HasMeter().Return(!tc.meterless).AnyTimes()
 			circuit.EXPECT().GetMaxCurrent().Return(tc.maxCurrent).AnyTimes()
