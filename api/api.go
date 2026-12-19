@@ -14,7 +14,8 @@ type Meter interface {
 	CurrentPower() (float64, error)
 }
 
-// MeterEnergy provides total energy in kWh
+// MeterEnergy provides the meter's lifetime energy register in kWh.
+// It increases monotonically and never resets per session or transaction.
 type MeterEnergy interface {
 	TotalEnergy() (float64, error)
 }
@@ -116,17 +117,20 @@ type Diagnosis interface {
 	Diagnose()
 }
 
-// ChargeTimer provides current charge cycle duration
+// ChargeTimer provides the charging time of the current transaction, excluding pauses.
+// The charger resets it at transaction start, like ChargeRater.
 type ChargeTimer interface {
 	ChargeDuration() (time.Duration, error)
 }
 
-// ConnectionTimer provides current connection duration
+// ConnectionTimer provides the time since vehicle connect or since transaction start, including pauses.
+// The charger resets it to zero on connect, a drop without disconnect is treated as reconnect.
 type ConnectionTimer interface {
 	ConnectionDuration() (time.Duration, error)
 }
 
-// ChargeRater provides charged energy amount in kWh
+// ChargeRater provides the energy charged in the current transaction in kWh.
+// The charger resets it at transaction start and keeps it until disconnect, see docs/agents/hardware-integrations.md.
 type ChargeRater interface {
 	ChargedEnergy() (float64, error)
 }
