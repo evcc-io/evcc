@@ -730,6 +730,40 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 	}
 }
 
+// TestBatteryGridChargeExemptMixed ensures an exempt battery is managed with a non-exempt one:
+// the batteries share one mode, so its charge power must fit the circuit too
+func TestBatteryGridChargeExemptMixed(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	battery := func(charge float64, exempt bool) config.Device[api.Meter] {
+		return config.NewStaticDevice(config.Named{}, api.Meter(&struct {
+			api.Meter
+			api.BatteryController
+			api.BatteryPowerLimiter
+			api.BatteryGridChargeExempt
+		}{
+			BatteryController:       batteryControllerMock(ctrl),
+			BatteryPowerLimiter:     &mockBatteryPowerLimiter{charge: charge},
+			BatteryGridChargeExempt: implement.BatteryGridChargeExempt(func() bool { return exempt }),
+		}))
+	}
+
+	circuit := api.NewMockCircuit(ctrl)
+	circuit.EXPECT().HasMeter().Return(true).AnyTimes()
+
+	site := &Site{
+		log:           util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{battery(5000, true), battery(3000, false)},
+		circuit:       circuit,
+	}
+
+	assert.True(t, site.batteryCircuitManaged())
+	assert.Equal(t, 8000.0, site.batteryMaxChargePower())
+
+	site.batteryMeters = site.batteryMeters[:1]
+	assert.False(t, site.batteryCircuitManaged())
+}
+
 // TestBatteryGridDischargeEvFastCharging ensures grid discharge is held back while an EV
 // is fast charging, regardless of the (opt-in, off by default) batteryDischargeControl
 // toggle - forcing the battery to sell while an EV needs a fast charge is a materially
