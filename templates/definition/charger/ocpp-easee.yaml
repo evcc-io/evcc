@@ -46,8 +46,8 @@ requirements:
   evcc: ["sponsorship", "skiptest"]
 caveats:
   - description:
-      de: Aufgrund eines Firmwareproblems kann sich der Ladestart bei 6 A nach einer Phasenumschaltung um etwa fünf Minuten verzögern. Die Wallbox kann währenddessen `SuspendedEVSE` melden und startet den Ladevorgang danach automatisch.
-      en: Due to a firmware issue, restarting charging at 6 A after a phase switch can be delayed by about five minutes. The charger can report `SuspendedEVSE` during the delay and then starts charging automatically.
+      de: Aufgrund eines Firmwareproblems kann sich der Ladestart bei 6 A nach einer Phasenumschaltung um etwa fünf Minuten verzögern. Die Wallbox kann währenddessen `SuspendedEVSE` melden und startet den Ladevorgang danach automatisch. Um die Verzögerung zu vermeiden, den minimalen Ladestrom am Ladepunkt auf 7 A einstellen.
+      en: Due to a firmware issue, restarting charging at 6 A after a phase switch can be delayed by about five minutes. The charger can report `SuspendedEVSE` during the delay and then starts charging automatically. To avoid the delay, set the loadpoint’s minimum charging current to 7 A.
 protocols: [ocpp]
 params:
   - preset: ocpp
