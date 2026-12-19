@@ -66,8 +66,7 @@ func (site *Site) fromTo(requested, m api.BatteryMode) bool {
 func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischargeActive bool, rate api.Rate) bool {
 	site.expireBatteryModeExternal()
 
-	previous := site.batteryManagedCharging()
-	previousHeld := site.batteryCircuitHeld
+	previous := site.batteryMode
 	batteryMode := site.requiredBatteryMode(batteryGridChargeActive, batteryGridDischargeActive, rate)
 
 	// put battery into holddischarge mode when charging is active and HEMS dimmed
@@ -83,20 +82,9 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 	}
 
 	// load management: don't start grid charging without headroom, stop it when the circuit is over limit
-	var held bool
-	if site.fromTo(batteryMode, api.BatteryCharge) {
-		held = site.batteryChargeExceedsCircuit()
-
-		switch {
-		case held && !site.hasControllableBattery(true):
-			batteryMode = api.BatteryHoldDischarge
-			held = false
-		case held != previousHeld:
-			// exempt batteries keep charging: apply again to hold or release the others
-			batteryMode = api.BatteryCharge
-		}
+	if site.fromTo(batteryMode, api.BatteryCharge) && site.batteryChargeExceedsCircuit() {
+		batteryMode = api.BatteryHoldDischarge
 	}
-	site.batteryCircuitHeld = held
 
 	// NOTE: applyBatteryMode is always called when charge or discharge mode is active to
 	// validate max soc / min soc reserve
@@ -106,17 +94,11 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 				site.SetBatteryMode(batteryMode)
 			}
 		} else {
-			site.batteryCircuitHeld = previousHeld
 			site.log.ERROR.Println("battery mode:", err)
 		}
 	}
 
-	return !previous && site.batteryManagedCharging()
-}
-
-// batteryManagedCharging reports whether batteries are grid charging under load management
-func (site *Site) batteryManagedCharging() bool {
-	return site.batteryCircuitManaged() && site.batteryMode == api.BatteryCharge && !site.batteryCircuitHeld
+	return site.batteryCircuitManaged() && previous != api.BatteryCharge && site.batteryMode == api.BatteryCharge
 }
 
 // requiredBatteryMode determines required battery mode based on grid charge/discharge and rate
@@ -233,18 +215,14 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 		return false
 	}
 
-	// exempt batteries don't count against the circuit, as far as the circuit sees them: solar charging is no circuit load.
-	// assumes three-phase charging, battery phases are unknown
-	exempt := min(site.batteryExemptChargePower(), max(0, site.circuit.GetChargePower()))
-
-	maxPower, power := site.circuit.EffectiveMaxPower(), site.circuit.GetChargePower()-exempt
-	maxCurrent, current := site.circuit.GetMaxCurrent(), site.circuit.GetMaxPhaseCurrent()-grid.PowerToCurrent(exempt, 3)
+	maxPower, power := site.circuit.EffectiveMaxPower(), site.circuit.GetChargePower()
+	maxCurrent, current := site.circuit.GetMaxCurrent(), site.circuit.GetMaxPhaseCurrent()
 	if maxPower > 0 && power > maxPower || maxCurrent > 0 && current > maxCurrent {
 		site.log.DEBUG.Printf("battery mode: circuit over limit (%.0fW/%.0fW, %.3gA/%.3gA), no charging", power, maxPower, current, maxCurrent)
 		return true
 	}
 
-	if site.batteryMode == api.BatteryCharge && !site.batteryCircuitHeld {
+	if site.batteryMode == api.BatteryCharge {
 		return false
 	}
 
@@ -253,30 +231,28 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 		return false
 	}
 
-	// validate against the circuit less the exempt batteries, which the circuit itself cannot do
-	if maxPower > 0 && power+chargePower > maxPower {
-		site.log.DEBUG.Printf("battery mode: circuit headroom %.0fW < %.0fW, don't start charging", maxPower-power, chargePower)
+	if available := site.circuit.ValidatePower(0, chargePower); available < chargePower {
+		site.log.DEBUG.Printf("battery mode: circuit headroom %.0fW < %.0fW, don't start charging", available, chargePower)
 		return true
 	}
 
-	if chargeCurrent := grid.PowerToCurrent(chargePower, 3); maxCurrent > 0 && current+chargeCurrent > maxCurrent {
-		site.log.DEBUG.Printf("battery mode: circuit headroom %.3gA < %.3gA, don't start charging", maxCurrent-current, chargeCurrent)
+	// assumes three-phase charging, battery phases are unknown
+	chargeCurrent := grid.PowerToCurrent(chargePower, 3)
+	if available := site.circuit.ValidateCurrent(0, chargeCurrent); available < chargeCurrent {
+		site.log.DEBUG.Printf("battery mode: circuit headroom %.3gA < %.3gA, don't start charging", available, chargeCurrent)
 		return true
 	}
 
 	return false
 }
 
-// batteryCircuitManaged reports whether the root circuit sees a battery that is not exempt: a meterless circuit sums loadpoints only
+// batteryCircuitManaged reports whether the root circuit sees the battery: a meterless circuit sums loadpoints only.
+// Grid charging is only managed if a controllable battery is not exempt: the batteries share one mode,
+// so an exempt battery is held like the others then, but needs no headroom to start.
 func (site *Site) batteryCircuitManaged() bool {
-	return site.circuit != nil && site.circuit.HasMeter() && site.hasControllableBattery(false)
-}
-
-// hasControllableBattery reports whether a controllable battery with the given load management exemption exists
-func (site *Site) hasControllableBattery(exempt bool) bool {
-	return slices.ContainsFunc(site.batteryMeters, func(dev config.Device[api.Meter]) bool {
+	return site.circuit != nil && site.circuit.HasMeter() && slices.ContainsFunc(site.batteryMeters, func(dev config.Device[api.Meter]) bool {
 		meter := dev.Instance()
-		return api.HasCap[api.BatteryController](meter) && batteryGridChargeExempt(meter) == exempt
+		return api.HasCap[api.BatteryController](meter) && !batteryGridChargeExempt(meter)
 	})
 }
 
@@ -284,19 +260,6 @@ func (site *Site) hasControllableBattery(exempt bool) bool {
 func batteryGridChargeExempt(meter api.Meter) bool {
 	e, ok := api.Cap[api.BatteryGridChargeExempt](meter)
 	return ok && e.GridChargeExempt()
-}
-
-// batteryExemptChargePower returns the charge power of the exempt batteries, which does not count against the circuit
-func (site *Site) batteryExemptChargePower() float64 {
-	var res float64
-	devices := site.state().battery.Devices
-	for i, dev := range site.batteryMeters {
-		if i < len(devices) && batteryGridChargeExempt(dev.Instance()) {
-			res += max(0, -devices[i].Power)
-		}
-	}
-
-	return res
 }
 
 // batteryMaxChargePower returns the summed charge power limit of the controllable, not exempt batteries, 0 if any is unknown
@@ -399,11 +362,6 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 
 		// per-device mode so one battery reaching its soc bound does not affect the others
 		deviceMode := mode
-
-		// load management holds grid charging of the batteries that are not exempt
-		if fromToCharge && site.batteryCircuitHeld && !batteryGridChargeExempt(meter) {
-			deviceMode = api.BatteryHoldDischarge
-		}
 
 		// hold at the soc bound of the requested mode (max soc for charge, min soc reserve for grid discharge)
 		if (fromToCharge || fromToDischarge) && deviceMode != api.BatteryHoldDischarge {
