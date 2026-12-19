@@ -210,10 +210,20 @@ func TestBatteryUnsupportedModeReleases(t *testing.T) {
 	ctrl.Finish()
 }
 
-// battery controller supporting the modes a soc limit can implement
+// battery controller supporting the modes a soc limit can implement. Deliberately excludes
+// HoldCharge, so tests built on this mock exercise the HoldDischarge fallback for devices that don't
+// support it.
 func batteryControllerMock(ctrl *gomock.Controller) *api.MockBatteryController {
 	batCon := api.NewMockBatteryController(ctrl)
 	batCon.EXPECT().BatteryModes().Return([]api.BatteryMode{api.BatteryNormal, api.BatteryHoldDischarge, api.BatteryCharge, api.BatteryDischarge}).AnyTimes()
+
+	return batCon
+}
+
+// battery controller additionally supporting HoldCharge
+func batteryControllerHoldChargeMock(ctrl *gomock.Controller) *api.MockBatteryController {
+	batCon := api.NewMockBatteryController(ctrl)
+	batCon.EXPECT().BatteryModes().Return([]api.BatteryMode{api.BatteryNormal, api.BatteryHoldDischarge, api.BatteryCharge, api.BatteryDischarge, api.BatteryHoldCharge}).AnyTimes()
 
 	return batCon
 }
@@ -222,6 +232,22 @@ func batteryControllerMock(ctrl *gomock.Controller) *api.MockBatteryController {
 // are not read from the device, they come from the measurement.
 func batteryControlMock(ctrl *gomock.Controller) (api.Meter, *api.MockBatteryController) {
 	batCon := batteryControllerMock(ctrl)
+
+	return &struct {
+		api.Meter
+		api.Battery
+		api.BatteryController
+		api.BatterySocLimiter
+	}{
+		Battery:           api.NewMockBattery(ctrl),
+		BatteryController: batCon,
+		BatterySocLimiter: api.NewMockBatterySocLimiter(ctrl),
+	}, batCon
+}
+
+// battery meter with a controller that additionally supports HoldCharge
+func batteryControlHoldChargeMock(ctrl *gomock.Controller) (api.Meter, *api.MockBatteryController) {
+	batCon := batteryControllerHoldChargeMock(ctrl)
 
 	return &struct {
 		api.Meter
@@ -300,6 +326,28 @@ func TestBatteryHoldAppliedOnce(t *testing.T) {
 	for range 3 {
 		site.updateBatteryMode(true, false, api.Rate{})
 	}
+
+	ctrl.Finish()
+}
+
+// TestBatteryHoldChargeAppliedWhenSupported guards that reaching max soc during grid
+// charge prefers HoldCharge over HoldDischarge on a device that supports it, so discharge
+// stays free to keep covering house load instead of freezing along with charging (#33783).
+func TestBatteryHoldChargeAppliedWhenSupported(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	bat, batCon := batteryControlHoldChargeMock(ctrl)
+
+	site := &Site{
+		log:           util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{Name: "bat"}, bat)},
+		batteryMode:   api.BatteryCharge,
+	}
+	site.battery.Devices = []types.Measurement{batteryMeasurement(90, 0, 80)}
+
+	batCon.EXPECT().SetBatteryMode(api.BatteryHoldCharge).Times(1)
+
+	site.updateBatteryMode(true, false, api.Rate{})
 
 	ctrl.Finish()
 }

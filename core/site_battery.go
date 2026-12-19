@@ -330,7 +330,9 @@ func supportedBatteryMode(supported []api.BatteryMode, mode api.BatteryMode) api
 // A battery that reached the soc bound of the requested mode is held instead:
 // the max soc when charging, the min soc reserve when discharging to grid. This
 // is decided per device, so one battery reaching its bound does not force the
-// others into holddischarge.
+// others into holddischarge. Reaching maxSoc while charging prefers HoldCharge
+// over HoldDischarge on devices that support it, so the battery keeps covering
+// house load instead of freezing discharge along with charging (#33783).
 func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 	fromToCharge := site.fromTo(mode, api.BatteryCharge)
 	fromToDischarge := site.fromTo(mode, api.BatteryDischarge)
@@ -365,6 +367,14 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 			}
 			if hold {
 				deviceMode = api.BatteryHoldDischarge
+				// charging stopped at maxSoc: prefer HoldCharge over HoldDischarge where the
+				// device supports it, so the house keeps being served from the battery instead
+				// of freezing discharge too - HoldDischarge remains the fallback for devices
+				// that can only block both directions together, and stays correct for the
+				// discharge/reserve case, where blocking charging as well makes no sense.
+				if fromToCharge && slices.Contains(batCtrl.BatteryModes(), api.BatteryHoldCharge) {
+					deviceMode = api.BatteryHoldCharge
+				}
 			}
 		}
 
