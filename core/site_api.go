@@ -453,9 +453,6 @@ func (site *Site) SetGridPeakBaseline(power float64) error {
 		if power > 0 && (site.circuit == nil || !site.circuit.HasMeter()) {
 			site.log.WARN.Println("grid peak: limiting grid import requires a root circuit with grid meter")
 		}
-
-		// re-run the optimizer so the new limit takes effect immediately
-		site.optimizerTrigger(true)
 	}
 
 	return nil

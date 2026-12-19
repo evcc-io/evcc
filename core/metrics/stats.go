@@ -103,17 +103,18 @@ func (c *Collector) EnergyStats() (EnergyStats, error) {
 // slotStart, nil for days without a slot. Queried by group so a replaced meter keeps the month.
 func dailyPeakEnergy(group string, slotStart time.Time) ([]*float64, error) {
 	type row struct {
-		Day    int
+		Ts     int64
 		Energy float64
 	}
 
+	// days are grouped in Go: sqlite's localtime is the system time zone, not the configured time.Local
 	var rows []row
 	err := db.Instance.Table("meters m").
-		Select(`CAST(strftime('%d', m.ts, 'unixepoch', 'localtime') AS INTEGER) AS day, MAX(m.energy) AS energy`).
+		Select(`m.ts AS ts, MAX(m.energy) AS energy`).
 		Joins("JOIN entities e ON m.meter = e.id").
 		Where(`e."group" = ? AND m.ts >= ? AND m.ts < ? AND COALESCE(m.recovered, 0) = 0`,
 			group, now.With(slotStart).BeginningOfMonth().Unix(), slotStart.Unix()).
-		Group("day").
+		Group("m.ts").
 		Scan(&rows).Error
 	if err != nil {
 		return nil, err
@@ -121,8 +122,8 @@ func dailyPeakEnergy(group string, slotStart time.Time) ([]*float64, error) {
 
 	days := make([]*float64, slotStart.Day())
 	for _, r := range rows {
-		if r.Day >= 1 && r.Day <= len(days) {
-			days[r.Day-1] = &r.Energy
+		if d := time.Unix(r.Ts, 0).In(slotStart.Location()).Day(); d <= len(days) && (days[d-1] == nil || r.Energy > *days[d-1]) {
+			days[d-1] = &r.Energy
 		}
 	}
 
@@ -155,6 +156,11 @@ func (c *Collector) DailyPeakEnergy() ([]*float64, error) {
 
 	// on error the last known peaks remain, nil before the first query
 	res := slices.Clone(c.peakDays)
+
+	// days since the last successful query have no data
+	if n := slotStart.Day(); len(res) > 0 && len(res) < n {
+		res = append(res, make([]*float64, n-len(res))...)
+	}
 
 	// downtime catchup energy is not a peak, and zero in-flight energy is not a measurement
 	if today, energy := len(res)-1, c.accu.Energy; today >= 0 && energy > 0 && !c.recovering() && (res[today] == nil || energy > *res[today]) {
