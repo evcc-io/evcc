@@ -59,6 +59,11 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 	implement.May(m, implement.MeterEnergy(energyG))
 	implement.May(m, implement.MeterReturnEnergy(returnG))
 
+	// the rating is the default reference for a power based curtailment, read on use
+	if cc.Curtailer.NominalPower == nil {
+		cc.Curtailer.NominalPower = cc.pvMaxACPowerCtx.MaxACPower
+	}
+
 	// dim/curtail
 	if err := cc.Dimmer.Implement(ctx, m); err != nil {
 		return nil, err
