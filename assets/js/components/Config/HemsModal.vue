@@ -237,12 +237,18 @@ export default defineComponent({
 			return store.state?.gridPeakBaseline || 0;
 		},
 		peakStatusTitle(): string {
-			return this.peakFirstExceeded
-				? this.$t("config.hems.peakLimitExceeded")
-				: this.$t("config.hems.peakLimitBelow");
+			if (this.peakFirstExceeded) return this.$t("config.hems.peakLimitExceeded");
+			if (this.peakDaysMissing) return this.$t("config.hems.peakLimitIncomplete");
+			return this.$t("config.hems.peakLimitBelow");
 		},
 		peakStatusClass(): string {
-			return this.peakFirstExceeded ? "text-warning" : "text-primary";
+			if (this.peakFirstExceeded) return "text-warning";
+			return this.peakDaysMissing ? "evcc-gray" : "text-primary";
+		},
+		// past days without a complete slot, today may still be pending
+		peakDaysMissing(): boolean {
+			const days = this.peakDayPowers;
+			return days.length === 0 || days.slice(0, -1).some((power) => power == null);
 		},
 		peakDayPowers(): (number | null)[] {
 			return store.state?.gridPeakDays || [];

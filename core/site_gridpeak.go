@@ -20,9 +20,8 @@ func (site *Site) updateGridPeak() {
 	if c, ok := site.collectors[site.Meters.GridMeterRef]; ok {
 		var err error
 		if energy, err = c.DailyPeakEnergy(); err != nil {
-			// keep the last target, an unknown peak must not lower it
+			// continues with the last known peaks, if any
 			site.log.ERROR.Printf("grid peak: %v", err)
-			return
 		}
 	}
 
@@ -59,6 +58,7 @@ func (site *Site) updateGridPeak() {
 		}
 	}
 
+	changed := site.gridPeakTarget != target
 	site.gridPeakTarget = target
 	site.gridPeakLimit = limit
 	site.Unlock()
@@ -67,7 +67,13 @@ func (site *Site) updateGridPeak() {
 		site.log.DEBUG.Printf("grid peak: slot budget limits import to %.0fW, target %.0fW", limit, target)
 	}
 
+	// re-run the optimizer so its import limit follows the target
+	if changed {
+		site.optimizerTrigger(true)
+	}
+
 	site.publish(keys.GridPeak, peak)
+	site.publish(keys.GridPeakTarget, target)
 	site.publish(keys.GridPeakDays, days)
 }
 

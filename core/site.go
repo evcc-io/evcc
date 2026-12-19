@@ -1390,9 +1390,6 @@ func (site *Site) update(lp updater) {
 	site.updateCircuits()
 	site.applyHemsLimits()
 
-	// before the loadpoint update, so the first cycle is limited already
-	site.updateGridPeak()
-
 	state, err := site.updateMeters()
 	if err != nil {
 		site.log.ERROR.Println(err)
@@ -1404,6 +1401,9 @@ func (site *Site) update(lp updater) {
 			site.setLastOptimizerSolve(nil)
 		}
 	}
+
+	// after the meter update, so the grid collector holds this cycle's sample and its completed slot
+	site.updateGridPeak()
 
 	// smart grid charging
 	rate := site.currentRate(consumption)
@@ -1672,6 +1672,9 @@ func (site *Site) Run(stopC chan struct{}, interval time.Duration) {
 	if site.IsConfigured() {
 		go site.loopLoadpoints(loadpointChan)
 	}
+
+	// limit the first loadpoint update already
+	site.updateGridPeak()
 
 	site.update(<-loadpointChan) // start immediately
 

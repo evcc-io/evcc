@@ -62,6 +62,7 @@ const (
 	GridPeak         = "gridPeak"
 	GridPeakDays     = "gridPeakDays"
 	GridPeakBaseline = "gridPeakBaseline"
+	GridPeakTarget   = "gridPeakTarget"
 
 	// forecast settings
 	SolarAdjusted     = "solarAdjusted"
