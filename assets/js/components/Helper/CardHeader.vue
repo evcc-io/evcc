@@ -1,7 +1,8 @@
 <template>
 	<div class="header d-flex align-items-center flex-wrap column-gap-3 row-gap-3">
-		<div class="lead d-flex align-items-center gap-2">
+		<div class="heading d-flex align-items-center gap-2">
 			<h3
+				v-if="hasTitle"
 				class="title fw-normal m-0 d-flex gap-2 align-items-baseline"
 				:class="{ 'fs-6': small }"
 			>
@@ -62,6 +63,17 @@ export default defineComponent({
 		small: Boolean,
 	},
 	emits: ["parent"],
+	computed: {
+		hasTitle(): boolean {
+			return !!(
+				this.title ||
+				this.subtitle ||
+				this.parent ||
+				this.$slots["icon"] ||
+				this.$slots["dot"]
+			);
+		},
+	},
 	methods: {
 		back() {
 			if (!this.parentStatic) this.$emit("parent");
@@ -98,7 +110,7 @@ button.parent:hover {
 .title {
 	min-width: 0;
 }
-.lead {
+.heading {
 	flex: 1 1 12rem;
 	min-width: 0;
 	min-height: 42px;

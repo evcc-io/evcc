@@ -2,6 +2,7 @@ package ocpp
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ var setupConfigurationKeys = []string{
 	KeyMaxChargingProfilesInstalled,
 	KeyMeterValuesSampledData,
 	KeyMeterValuesSampledDataMaxLength,
+	KeyMeterValueSendTotalEnergy,
 	KeyNumberOfConnectors,
 	KeySupportedFeatureProfiles,
 }
@@ -36,8 +38,10 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 	desiredMeasurands := "Power.Active.Import,Energy.Active.Import.Register,Current.Import,Voltage,Current.Offered,Power.Offered,SoC"
 
 	// remove offending measurands from desired values
+	var excluded []string
 	if remove, ok := strings.CutPrefix(meterValues, "-"); ok {
-		desiredMeasurands = strings.Join(lo.Without(strings.Split(desiredMeasurands, ","), strings.Split(remove, ",")...), ",")
+		excluded = splitMeasurands(remove)
+		desiredMeasurands = strings.Join(withoutMeasurands(strings.Split(desiredMeasurands, ","), excluded), ",")
 		meterValues = ""
 	}
 
@@ -92,9 +96,9 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 			if opt.Readonly {
 				meterValuesSampledDataMaxLength = 0
 			}
-			cp.meterValuesSample = strings.Join(lo.Map(strings.Split(*opt.Value, ","), func(s string, _ int) string {
+			cp.meterValuesSample = strings.Join(withoutMeasurands(lo.Map(strings.Split(*opt.Value, ","), func(s string, _ int) string {
 				return strings.Trim(s, "' ")
-			}), ",")
+			}), excluded), ",")
 
 		case match(KeyMeterValuesSampledDataMaxLength):
 			if val, err := strconv.Atoi(*opt.Value); err == nil {
@@ -122,7 +126,15 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 
 		case match(KeyEvBoxSupportedMeasurands):
 			if meterValues == "" {
-				meterValues = *opt.Value
+				meterValues = strings.Join(withoutMeasurands(splitMeasurands(*opt.Value), excluded), ",")
+			}
+
+		case match(KeyMeterValueSendTotalEnergy):
+			if val, err := strconv.ParseBool(*opt.Value); err == nil {
+				if !val {
+					cp.log.WARN.Printf("%s is disabled, adding meterStart to the session-relative energy register", opt.Key)
+				}
+				cp.sessionEnergy.Store(!val)
 			}
 		}
 	}
@@ -203,6 +215,26 @@ func (cp *CP) Setup(ctx context.Context, meterValues string, meterInterval time.
 }
 
 // HasMeasurement checks if meterValuesSample contains given measurement
+func splitMeasurands(s string) []string {
+	return lo.Map(strings.Split(s, ","), func(s string, _ int) string {
+		return strings.TrimSpace(s)
+	})
+}
+
+// withoutMeasurands removes the excluded measurands including their phase-qualified variants
+func withoutMeasurands(measurands, excluded []string) []string {
+	return lo.Reject(measurands, func(m string, _ int) bool {
+		return slices.ContainsFunc(excluded, func(e string) bool {
+			return m == e || strings.HasPrefix(m, e+".")
+		})
+	})
+}
+
+// SessionEnergy reports whether the energy register counts per transaction instead of the meter total
+func (cp *CP) SessionEnergy() bool {
+	return cp.sessionEnergy.Load()
+}
+
 func (cp *CP) HasMeasurement(val types.Measurand) bool {
 	return hasProperty(cp.meterValuesSample, string(val))
 }

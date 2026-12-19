@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+// Polestar gRPC odometer service, replaces the GraphQL carTelematicsV2 odometer
+// which rejects Keycloak tokens. Protocol from the unofficial-polestar-api
+// project, see https://github.com/kildahldev/unofficial-polestar-api.
+//
+// The proto package name forms the gRPC method path
+// (/services.vehiclestates.odometer.OdometerService/GetOdometer).
+//
+// Regenerate with:
+//   protoc --go_out=. --go_opt=paths=source_relative \
+//          --go-grpc_out=. --go-grpc_opt=paths=source_relative odometer.proto
+
+package services.vehiclestates.odometer;
+
+import "polestar.proto";
+
+option go_package = "github.com/evcc-io/evcc/vehicle/polestar/pb";
+
+message Odometer {
+  services.vehiclestates.battery.Timestamp timestamp = 1;
+  int64 odometer_meters = 2;
+}
+
+message GetOdometerRequest {
+  string id = 1;
+  string vin = 2;
+}
+
+message GetOdometerResponse {
+  string id = 1;
+  string vin = 2;
+  Odometer odometer = 3;
+}
+
+service OdometerService {
+  rpc GetOdometer(GetOdometerRequest) returns (stream GetOdometerResponse);
+}

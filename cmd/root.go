@@ -16,6 +16,7 @@ import (
 	"github.com/evcc-io/evcc/charger/ocpp"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/keys"
+	"github.com/evcc-io/evcc/core/metrics"
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/messenger"
@@ -116,6 +117,8 @@ func init() {
 	rootCmd.Flags().StringVar(&customization.Email, flagCustomEmail, os.Getenv("EVCC_CUSTOM_EMAIL"), flagCustomEmailDescription)
 	rootCmd.Flags().StringVar(&customization.Phone, flagCustomPhone, os.Getenv("EVCC_CUSTOM_PHONE"), flagCustomPhoneDescription)
 	rootCmd.Flags().StringVar(&customization.Theme, flagCustomTheme, os.Getenv("EVCC_CUSTOM_THEME"), flagCustomThemeDescription)
+	rootCmd.Flags().StringVar(&customization.ExtPort, flagCustomExtPort, os.Getenv("EVCC_CUSTOM_EXT_PORT"), flagCustomExtPortDescription)
+	rootCmd.Flags().StringVar(&customization.ExtTitle, flagCustomExtTitle, os.Getenv("EVCC_CUSTOM_EXT_TITLE"), flagCustomExtTitleDescription)
 }
 
 // initConfig reads in config file and ENV variables if set
@@ -201,6 +204,11 @@ func runRoot(cmd *cobra.Command, args []string) {
 		err = configureEnvironment(cmd, &conf)
 	}
 
+	// reset the energy rollup after a time zone change
+	if err == nil {
+		err = wrapErrorWithClass(ClassDatabase, metrics.LoadDaily())
+	}
+
 	// configure plugin external url
 	if err == nil {
 		// network configuration complete, start dependent services like HomeAssistant discovery
@@ -274,6 +282,9 @@ func runRoot(cmd *cobra.Command, args []string) {
 	remoteAccess := remote.New(util.Getenv("EVCC_REMOTE_ACCESS", "api.evcc.cloud"), httpd.Router(), valueChan)
 
 	// signal ui listening
+	// time zone first, the ui needs it before it renders any time
+	valueChan <- util.Param{Key: keys.Timezone, Val: util.Timezone()}
+	valueChan <- util.Param{Key: keys.TimezoneConfigured, Val: configuredTimezone()}
 	valueChan <- util.Param{Key: keys.StartupCompleted, Val: false}
 	valueChan <- util.Param{Key: keys.ApiReady, Val: false}
 
@@ -309,6 +320,11 @@ func runRoot(cmd *cobra.Command, args []string) {
 		site, err = configureSiteAndLoadpoints(&conf)
 	}
 
+	// roll up the energy history, an upgrade starts with all of it
+	if err == nil {
+		go metrics.Rollup()
+	}
+
 	// setup influx
 	if err == nil {
 		influx, ierr := configureInflux(&conf.Influx)
@@ -340,8 +356,8 @@ func runRoot(cmd *cobra.Command, args []string) {
 
 	// signal devices initialized
 	valueChan <- util.Param{Key: keys.StartupCompleted, Val: true}
-	// show onboarding UI
-	valueChan <- util.Param{Key: keys.SetupRequired, Val: site == nil || !site.IsConfigured()}
+	// show onboarding UI, a failed startup is no fresh installation
+	valueChan <- util.Param{Key: keys.SetupRequired, Val: err == nil && !site.IsConfigured()}
 	onboarding := server.OnboardingSettings()
 	if ok, _ := cmd.Flags().GetBool(flagDisableOnboarding); ok {
 		onboarding.Done = true
@@ -397,6 +413,13 @@ func runRoot(cmd *cobra.Command, args []string) {
 					},
 				}}
 			})
+		}
+	}
+
+	// publish grid meter via EEBus
+	if srv, eebusErr := eebus.Instance(); err == nil && eebusErr == nil {
+		if err := configureGridConnectionPoint(srv, site, tee, conf.Interval); err != nil {
+			log.ERROR.Println("eebus grid connection point:", err)
 		}
 	}
 
@@ -474,7 +497,9 @@ func runRoot(cmd *cobra.Command, args []string) {
 	valueChan <- util.Param{Key: keys.Config, Val: viper.ConfigFileUsed()}
 	valueChan <- util.Param{Key: keys.Database, Val: db.FilePath()}
 	valueChan <- util.Param{Key: keys.System, Val: util.System()}
-	valueChan <- util.Param{Key: keys.Timezone, Val: time.Now().Format("MST -07:00")}
+	// mqtt and influx subscribed after the time zone was published above and get no replay
+	valueChan <- util.Param{Key: keys.Timezone, Val: util.Timezone()}
+	valueChan <- util.Param{Key: keys.TimezoneConfigured, Val: configuredTimezone()}
 	valueChan <- util.Param{Key: keys.Experimental, Val: isExperimental()}
 	valueChan <- util.Param{Key: keys.Optimizer, Val: isOptimizer()}
 	valueChan <- util.Param{Key: keys.OptimizerAutomatic, Val: core.OptimizerAutomatic()}
