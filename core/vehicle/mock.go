@@ -55,6 +55,20 @@ func (mr *MockAPIMockRecorder) GetAlwaysCharge() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAlwaysCharge", reflect.TypeOf((*MockAPI)(nil).GetAlwaysCharge))
 }
 
+// GetChargeGradient mocks base method.
+func (m *MockAPI) GetChargeGradient() float64 {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetChargeGradient")
+	ret0, _ := ret[0].(float64)
+	return ret0
+}
+
+// GetChargeGradient indicates an expected call of GetChargeGradient.
+func (mr *MockAPIMockRecorder) GetChargeGradient() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetChargeGradient", reflect.TypeOf((*MockAPI)(nil).GetChargeGradient))
+}
+
 // GetLimitSoc mocks base method.
 func (m *MockAPI) GetLimitSoc() int {
 	m.ctrl.T.Helper()
@@ -178,6 +192,18 @@ func (m *MockAPI) SetAlwaysCharge(arg0 api.AlwaysCharge) {
 func (mr *MockAPIMockRecorder) SetAlwaysCharge(arg0 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetAlwaysCharge", reflect.TypeOf((*MockAPI)(nil).SetAlwaysCharge), arg0)
+}
+
+// SetChargeGradient mocks base method.
+func (m *MockAPI) SetChargeGradient(arg0 float64) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "SetChargeGradient", arg0)
+}
+
+// SetChargeGradient indicates an expected call of SetChargeGradient.
+func (mr *MockAPIMockRecorder) SetChargeGradient(arg0 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetChargeGradient", reflect.TypeOf((*MockAPI)(nil).SetChargeGradient), arg0)
 }
 
 // SetLimitSoc mocks base method.

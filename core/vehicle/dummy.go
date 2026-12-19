@@ -82,3 +82,10 @@ func (v *dummy) GetPlanStrategy() api.PlanStrategy {
 func (v *dummy) SetPlanStrategy(strategy api.PlanStrategy) error {
 	return nil
 }
+
+func (v *dummy) GetChargeGradient() float64 {
+	return 0
+}
+
+func (v *dummy) SetChargeGradient(gradient float64) {
+}

@@ -234,3 +234,16 @@ func (v *adapter) SetPlanStrategy(planStrategy api.PlanStrategy) error {
 
 	return nil
 }
+
+// GetChargeGradient returns the learned energy per soc percent in Wh, 0 if unknown
+func (v *adapter) GetChargeGradient() float64 {
+	if v, err := settings.Float(v.key() + keys.ChargeGradient); err == nil {
+		return v
+	}
+	return 0
+}
+
+// SetChargeGradient stores the learned energy per soc percent in Wh
+func (v *adapter) SetChargeGradient(gradient float64) {
+	settings.SetFloat(v.key()+keys.ChargeGradient, gradient)
+}

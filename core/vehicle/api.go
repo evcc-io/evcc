@@ -47,4 +47,9 @@ type API interface {
 	GetPlanStrategy() api.PlanStrategy
 	// SetPlanStrategy sets the plan strategy
 	SetPlanStrategy(api.PlanStrategy) error
+
+	// GetChargeGradient returns the learned energy per soc percent in Wh, 0 if unknown
+	GetChargeGradient() float64
+	// SetChargeGradient stores the learned energy per soc percent in Wh
+	SetChargeGradient(float64)
 }
