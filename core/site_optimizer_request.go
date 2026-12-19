@@ -281,7 +281,13 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 	}
 
 	// before coarsening, which would average a broken slot with its neighbours
-	if err := validateDemand(req.TimeSeries.Dt, req.TimeSeries.Gt, details.Timestamps); err != nil {
+	if err := validateForecast("household demand", req.TimeSeries.Dt, req.TimeSeries.Gt, details.Timestamps); err != nil {
+		return req, details, err
+	}
+	if err := validateForecast("solar", req.TimeSeries.Dt, req.TimeSeries.Ft, details.Timestamps); err != nil {
+		return req, details, err
+	}
+	if err := validateExportLimit(req.Grid.PMaxExp); err != nil {
 		return req, details, err
 	}
 
@@ -296,15 +302,25 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 	return req, details, nil
 }
 
-// maxDemandPower bounds the average household demand per slot. A forecast above it is
-// broken input: the optimizer cannot build a model from it and returns no plan.
-const maxDemandPower = 1e6 // W
+// maxSitePower bounds the average household demand and solar production per slot, and the
+// grid export limit. Input above it is broken: the optimizer cannot build a model from it
+// and returns no plan.
+const maxSitePower = 1e6 // W
 
-func validateDemand(dt []int, gt []float32, ts []time.Time) error {
-	for i, e := range gt {
-		if p := float64(e) * 3600 / float64(dt[i]); math.IsNaN(p) || math.IsInf(p, 0) || p > maxDemandPower {
-			return fmt.Errorf("invalid household demand forecast: %.4gWh at %v", e, ts[i].Local())
+func validateForecast(name string, dt []int, energy []float32, ts []time.Time) error {
+	for i, e := range energy {
+		if p := float64(e) * 3600 / float64(dt[i]); math.IsNaN(p) || math.IsInf(p, 0) || p > maxSitePower {
+			return fmt.Errorf("invalid %s forecast: %.4gWh at %v", name, e, ts[i].Local())
 		}
+	}
+	return nil
+}
+
+// validateExportLimit rejects a set export limit that is not a positive power up to maxSitePower,
+// e.g. a negative feed-in cap from a HEMS. Zero means unset and is omitted from the request.
+func validateExportLimit(p float32) error {
+	if p != 0 && !(p > 0 && p <= maxSitePower) { // NaN fails both comparisons
+		return fmt.Errorf("invalid grid export limit: %.4gW", p)
 	}
 	return nil
 }

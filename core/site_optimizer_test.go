@@ -1722,7 +1722,7 @@ func TestOptimizerRerunAfterBusy(t *testing.T) {
 	assert.True(t, site.optimizer.updated.After(last), "pending trigger must bypass interval gate")
 }
 
-func TestValidateDemand(t *testing.T) {
+func TestValidateForecast(t *testing.T) {
 	ts := []time.Time{time.Unix(0, 0)}
 	dt := []int{900}
 
@@ -1731,13 +1731,34 @@ func TestValidateDemand(t *testing.T) {
 		ok     bool
 	}{
 		{250, true},
-		{maxDemandPower / 4, true},
-		{maxDemandPower/4 + 1, false},
+		{maxSitePower / 4, true},
+		{maxSitePower/4 + 1, false},
 		{5.1e15, false},
 		{float32(math.NaN()), false},
 		{float32(math.Inf(-1)), false},
 	} {
-		err := validateDemand(dt, []float32{tc.energy}, ts)
+		err := validateForecast("solar", dt, []float32{tc.energy}, ts)
 		assert.Equal(t, tc.ok, err == nil, "%g Wh", tc.energy)
+	}
+
+	err := validateForecast("solar", dt, []float32{maxSitePower}, ts)
+	assert.ErrorContains(t, err, "invalid solar forecast")
+}
+
+func TestValidateExportLimit(t *testing.T) {
+	for _, tc := range []struct {
+		limit float32 // W
+		ok    bool
+	}{
+		{0, true}, // unset
+		{4321, true},
+		{maxSitePower, true},
+		{maxSitePower + 1, false},
+		{-4321, false},
+		{float32(math.NaN()), false},
+		{float32(math.Inf(1)), false},
+	} {
+		err := validateExportLimit(tc.limit)
+		assert.Equal(t, tc.ok, err == nil, "%g W", tc.limit)
 	}
 }
