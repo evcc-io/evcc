@@ -47,6 +47,8 @@
 			:show-x-axis="showXAxis"
 			soc-temp
 			:on-entity="closeOnBar"
+			:selection="selection"
+			@update:selection="$emit('update:selection', $event)"
 			@slot="$emit('drill', $event)"
 		/>
 	</div>
@@ -63,6 +65,7 @@ import { energyLabel } from "./groups";
 import EntityChartToggle from "./EntityChartToggle.vue";
 import formatter from "@/mixins/formatter";
 import { CURRENCY } from "@/types/evcc";
+import type { SlotRange } from "@/utils/slotSelection";
 import { PERIODS } from "../Sessions/types";
 import { ENTITY_CHART, type Flow, type FlowSink, type FlowSource, type StatItem } from "./types";
 import DeviceColorDot from "../Helper/DeviceColorDot.vue";
@@ -104,6 +107,7 @@ export default defineComponent({
 		// sources the site has, others never show up in the breakdown
 		flowSources: { type: Array as PropType<FlowSource[]>, default: () => [] },
 		series: { type: Object as PropType<HistorySeries> },
+		selection: { type: Object as PropType<SlotRange | null>, default: null },
 		period: { type: String as PropType<PERIODS>, required: true },
 		from: { type: Date, required: true },
 		to: { type: Date, required: true },
@@ -111,7 +115,7 @@ export default defineComponent({
 		daily: { type: Object as PropType<HistorySeries> },
 		chart: { type: String as PropType<ENTITY_CHART>, default: ENTITY_CHART.BARS },
 	},
-	emits: ["close", "update:chart", "drill", "sources", "sources-change"],
+	emits: ["update:selection", "close", "update:chart", "drill", "sources", "sources-change"],
 	data() {
 		return { ENTITY_CHART };
 	},

@@ -557,6 +557,16 @@ select,
 	z-index: 1080;
 }
 
+/* Leave room for the tooltip padding and viewport margins. Only labels wrap. */
+.chart-tooltip-layer table {
+	max-width: calc(100vw - 36px);
+}
+.chart-tooltip-layer th,
+.chart-tooltip-layer td:not(.tabular) {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
 .v-popper__inner {
 	margin: 0 12px !important;
 }

@@ -1362,6 +1362,15 @@
       "selfConsumed": "Selbst verbraucht",
       "title": "Erzeugung"
     },
+    "selection": {
+      "averageDays": "aus {count} Tag | aus {count} Tagen",
+      "averageMonths": "aus {count} Monat | aus {count} Monaten",
+      "clear": "Auswahl {range} aufheben",
+      "partial": "Unvollständige Daten",
+      "partialPrices": "Preise unvollständig",
+      "perDay": "pro Tag",
+      "perMonth": "pro Monat"
+    },
     "socTemp": {
       "power": "Leistung",
       "soc": "Ladestand",

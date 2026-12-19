@@ -17,6 +17,8 @@
 			:show-x-axis="i === meters.length - 1"
 			subhead
 			:stats="stats(m)"
+			:selection="selection"
+			@update:selection="$emit('update:selection', $event)"
 			@drill="$emit('drill', $event)"
 		/>
 	</Card>
@@ -31,6 +33,7 @@ import { sumEnergy } from "./mix";
 import formatter from "@/mixins/formatter";
 import type { DeviceColors } from "@/types/evcc";
 import type { StatItem } from "./types";
+import type { SlotRange } from "@/utils/slotSelection";
 import { PERIODS } from "../Sessions/types";
 
 // additional meters outside the energy balance: bars per bucket and the metered sums
@@ -42,11 +45,12 @@ export default defineComponent({
 		meters: { type: Array as PropType<HistorySeries[]>, default: () => [] },
 		colors: { type: Object as PropType<Record<string, string>>, default: () => ({}) },
 		deviceColors: { type: Object as PropType<DeviceColors>, default: () => ({}) },
+		selection: { type: Object as PropType<SlotRange | null>, default: null },
 		period: { type: String as PropType<PERIODS>, required: true },
 		from: { type: Date, required: true },
 		to: { type: Date, required: true },
 	},
-	emits: ["drill"],
+	emits: ["update:selection", "drill"],
 	methods: {
 		stats(m: HistorySeries): StatItem[] {
 			const stat = (key: "energy" | "returnEnergy"): StatItem => ({
