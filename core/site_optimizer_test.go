@@ -1169,8 +1169,10 @@ func TestGridExportLimit(t *testing.T) {
 	// disabled by default
 	assert.Equal(t, 0.0, site.GetGridExportLimit())
 
-	// negative value rejected, limit unchanged
+	// negative, NaN and above maxSitePower rejected, limit unchanged
 	require.Error(t, site.SetGridExportLimit(-1))
+	require.Error(t, site.SetGridExportLimit(maxSitePower+1))
+	require.Error(t, site.SetGridExportLimit(math.NaN()))
 	assert.Equal(t, 0.0, site.GetGridExportLimit())
 
 	require.NoError(t, site.SetGridExportLimit(7000))
