@@ -279,6 +279,7 @@ export default {
 					return typeof value === "number"
 						? this.fmtPercentage(value, 0)
 						: this.$t(`config.deviceValue.${value ? "yes" : "no"}`);
+				case "autoBackup":
 				case "controllable":
 				case "curtailable":
 				case "phases1p3p":

@@ -11,12 +11,14 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/backup"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
@@ -614,6 +616,18 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 			return
 		}
 
+		// unpack compressed backups, reject anything that is not a database
+		dbName, err := decodeBackup(tmpName)
+		if err != nil {
+			status := http.StatusInternalServerError
+			if errors.Is(err, backup.ErrInvalidBackup) {
+				status = http.StatusBadRequest
+			}
+			backupError(w, status, err)
+			return
+		}
+		defer os.RemoveAll(filepath.Dir(dbName))
+
 		settings.Persist()
 
 		// create local backup before overwriting
@@ -622,7 +636,7 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 			return
 		}
 
-		if err := db.Restore(r.Context(), tmpName); err != nil {
+		if err := db.Restore(r.Context(), dbName); err != nil {
 			http.Error(w, "Restore failed", http.StatusInternalServerError)
 			return
 		}
@@ -639,6 +653,29 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 		_ = http.NewResponseController(w).Flush()
 		shutdown()
 	}
+}
+
+// decodeBackup unpacks the plain or compressed backup file into a new temp directory
+// and returns the path of the database
+func decodeBackup(name string) (string, error) {
+	src, err := os.Open(name)
+	if err != nil {
+		return "", err
+	}
+	defer src.Close()
+
+	dir, err := os.MkdirTemp("", "evcc-restore-*")
+	if err != nil {
+		return "", err
+	}
+
+	dbName := filepath.Join(dir, "evcc.db")
+	if err := backup.Decode(src, dbName); err != nil {
+		os.RemoveAll(dir)
+		return "", err
+	}
+
+	return dbName, nil
 }
 
 func resetDatabase(shutdown func()) http.HandlerFunc {

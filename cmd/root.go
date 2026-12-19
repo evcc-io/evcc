@@ -446,6 +446,11 @@ func runRoot(cmd *cobra.Command, args []string) {
 		err = wrapErrorWithClass(ClassMessenger, err)
 	}
 
+	// setup automatic backup
+	if err == nil {
+		configureBackup(&conf.Backup, valueChan)
+	}
+
 	// publish initial settings
 	valueChan <- util.Param{Key: keys.DeviceColors, Val: ui.DeviceColorList()}
 	valueChan <- util.Param{Key: keys.EEBus, Val: globalconfig.ConfigStatus{

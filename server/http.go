@@ -563,6 +563,10 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 			"reset":         {"POST", "/reset", resetDatabase(shutdown)},
 			"deleteenergy":  {"DELETE", "/metrics/energy", deleteEnergyHandler},
 			"deletetariffs": {"DELETE", "/metrics/tariffs", deleteTariffsHandler},
+			// automatic backup writes to any folder evcc can access
+			"autobackup":       {"POST", "/autobackup", updateBackupHandler},
+			"deleteautobackup": {"DELETE", "/autobackup", deleteBackupHandler},
+			"runautobackup":    {"POST", "/autobackup/run", backupRunHandler},
 		}
 
 		for _, r := range routes {

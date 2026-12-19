@@ -9,6 +9,7 @@ const (
 	Network            = "network"
 	Mqtt               = "mqtt"
 	Influx             = "influx"
+	Backup             = "backup"
 	EEBus              = "eebus"
 	Hems               = "hems"
 	Shm                = "shm"

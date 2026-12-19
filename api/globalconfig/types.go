@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/backup"
 	"github.com/evcc-io/evcc/charger/ocpp"
 	"github.com/evcc-io/evcc/hems/shm"
 	"github.com/evcc-io/evcc/plugin/mqtt"
@@ -52,6 +53,7 @@ type All struct {
 	Javascript      []Javascript
 	Go              []Go
 	Influx          Influx
+	Backup          backup.Config
 	EEBus           eebus.Config
 	HEMS            Hems
 	SHM             shm.Config
