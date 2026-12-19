@@ -1749,7 +1749,7 @@ func TestValidateSeries(t *testing.T) {
 
 func TestValidateExportLimit(t *testing.T) {
 	for _, tc := range []struct {
-		limit float32 // W
+		limit float64 // W
 		ok    bool
 	}{
 		{0, true}, // unset
@@ -1757,8 +1757,8 @@ func TestValidateExportLimit(t *testing.T) {
 		{maxSitePower, true},
 		{maxSitePower + 1, false},
 		{-4321, false},
-		{float32(math.NaN()), false},
-		{float32(math.Inf(1)), false},
+		{math.NaN(), false},
+		{math.Inf(1), false},
 	} {
 		err := validateExportLimit(tc.limit)
 		assert.Equal(t, tc.ok, err == nil, "%g W", tc.limit)

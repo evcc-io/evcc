@@ -287,7 +287,7 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 	if err := validateSeries("solar", req.TimeSeries.Dt, req.TimeSeries.Ft, details.Timestamps); err != nil {
 		return req, details, err
 	}
-	if err := validateExportLimit(req.Grid.PMaxExp); err != nil {
+	if err := validateExportLimit(float64(req.Grid.PMaxExp)); err != nil {
 		return req, details, err
 	}
 
@@ -318,7 +318,7 @@ func validateSeries(name string, dt []int, energy []float32, ts []time.Time) err
 
 // validateExportLimit rejects a set export limit that is not a positive power up to maxSitePower,
 // e.g. a negative feed-in cap from a HEMS. Zero means unset and is omitted from the request.
-func validateExportLimit(p float32) error {
+func validateExportLimit(p float64) error {
 	if p != 0 && !(p > 0 && p <= maxSitePower) { // NaN fails both comparisons
 		return fmt.Errorf("invalid grid export limit: %.4gW", p)
 	}
