@@ -104,7 +104,13 @@ func (c *easeeOCPP) phaseSwitchAvailable() bool {
 func (c *easeeOCPP) Enabled() (bool, error) {
 	// Easee reports SuspendedEVSE both while waiting to start and after a 0 A stop.
 	if status, err := c.conn.Status(); err == nil && status == core.ChargePointStatusSuspendedEVSE {
-		return c.profileCurrent > 0, nil
+		if c.profileSet {
+			return c.profileCurrent > 0, nil
+		}
+		// The charger can retain a profile across an evcc restart.
+		if limit, err := c.conn.GetScheduleLimit(60); err == nil {
+			return limit > 0, nil
+		}
 	}
 	return c.OCPP.Enabled()
 }

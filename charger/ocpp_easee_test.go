@@ -17,16 +17,35 @@ import (
 	"github.com/jarcoal/httpmock"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/core"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/smartcharging"
+	"github.com/lorenzodonini/ocpp-go/ocpp1.6/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type easeeOCPPProfileHandler struct {
+	ocppProfileHandler
+}
+
+func (h *easeeOCPPProfileHandler) OnGetCompositeSchedule(request *smartcharging.GetCompositeScheduleRequest) (*smartcharging.GetCompositeScheduleConfirmation, error) {
+	res := smartcharging.NewGetCompositeScheduleConfirmation(smartcharging.GetCompositeScheduleStatusAccepted)
+	res.ConnectorId = &request.ConnectorId
+	res.ChargingSchedule = &types.ChargingSchedule{
+		ChargingRateUnit: types.ChargingRateUnitAmperes,
+		ChargingSchedulePeriod: []types.ChargingSchedulePeriod{
+			{StartPeriod: 0, Limit: 6},
+		},
+	}
+	return res, nil
+}
 
 func (suite *ocppTestSuite) TestEaseeSuspendedEVSE() {
 	t := suite.T()
 	id := suite.stationID("easee-suspended-evse")
 	cp, _, stop := suite.startChargePoint(id, 1)
 	defer stop()
-	handler := &ocppProfileHandler{profiles: make(chan *smartcharging.SetChargingProfileRequest, 8)}
+	handler := &easeeOCPPProfileHandler{
+		ocppProfileHandler: ocppProfileHandler{profiles: make(chan *smartcharging.SetChargingProfileRequest, 8)},
+	}
 	cp.SetSmartChargingHandler(handler)
 	require.NoError(t, cp.Start(ocppTestUrl))
 	charger, err := NewOCPPFromConfig(t.Context(), map[string]any{
@@ -48,7 +67,7 @@ func (suite *ocppTestSuite) TestEaseeSuspendedEVSE() {
 	}
 
 	setStatus(core.ChargePointStatusSuspendedEVSE)
-	expectEnabled(false)
+	expectEnabled(true)
 	require.NoError(t, hybrid.MaxCurrent(6))
 	require.NoError(t, hybrid.Enable(true))
 	expectEnabled(true)
