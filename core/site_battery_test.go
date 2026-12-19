@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/types"
@@ -681,6 +682,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		current      float64         // circuit current
 		meterless    bool            // circuit power sums loadpoints only
 		exempt       bool            // inverter limits its own grid import
+		switched     time.Duration   // a loadpoint switched phases this long ago, 0 = no loadpoint
 		expect       api.BatteryMode
 		expectApply  bool
 	}{
@@ -704,6 +706,9 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		{name: "keep charging over current without meter", mode: api.BatteryCharge, circuitPower: 8000, maxCurrent: 34, current: 40, meterless: true, expect: api.BatteryCharge},
 		{name: "start without headroom when exempt", mode: api.BatteryNormal, chargeLimit: 5000, validated: 3000, exempt: true, expect: api.BatteryCharge, expectApply: true},
 		{name: "keep charging over power when exempt", mode: api.BatteryCharge, circuitPower: 12000, exempt: true, expect: api.BatteryCharge},
+		{name: "no start while loadpoint switches phases", mode: api.BatteryNormal, chargeLimit: 5000, validated: 5000, switched: 4 * time.Second, expect: hold, expectApply: true},
+		{name: "start after phase switch completed", mode: api.BatteryNormal, chargeLimit: 5000, validated: 5000, switched: phaseSwitchDuration + time.Second, expect: api.BatteryCharge, expectApply: true},
+		{name: "keep charging while loadpoint switches phases", mode: api.BatteryCharge, circuitPower: 8000, switched: 4 * time.Second, expect: api.BatteryCharge},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -772,6 +777,11 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 				batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, bat)},
 				circuit:       circuit,
 				batteryMode:   tc.mode,
+			}
+
+			if tc.switched > 0 {
+				clk := clock.NewMock()
+				site.loadpoints = []*Loadpoint{{log: util.NewLogger("lp"), clock: clk, phasesSwitched: clk.Now().Add(-tc.switched)}}
 			}
 
 			if tc.expectApply {
