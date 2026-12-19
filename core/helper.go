@@ -59,7 +59,6 @@ func circuitMaxPower(circuit api.Circuit) float64 {
 }
 
 // circuitChainMaxPower returns the lowest power limit incl. HEMS limit along the circuit chain, 0 if none is set
-// TODO consider max current limits
 func circuitChainMaxPower(circuit api.Circuit) float64 {
 	var res float64
 	for c := circuit; c != nil; c = c.GetParent() {
