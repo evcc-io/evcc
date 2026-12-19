@@ -55,6 +55,59 @@ func TestDeleteEnergy(t *testing.T) {
 	require.Zero(t, count())
 }
 
+func TestEnergyFilterMinEnergy(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	ePv := entity{Id: 2, Name: "pv1", Group: PV}
+	require.NoError(t, db.Instance.Create(&ePv).Error)
+	eGrid := entity{Id: 3, Name: "grid1", Group: Grid}
+	require.NoError(t, db.Instance.Create(&eGrid).Error)
+
+	base := time.Date(2026, 4, 15, 16, 0, 0, 0, time.Local)
+	spike := base.Add(15 * time.Minute)
+	for i := range 4 {
+		ts := base.Add(time.Duration(i) * 15 * time.Minute)
+		pv, feedin := 1.0, 1.0
+		if ts.Equal(spike) {
+			pv = 5000
+		}
+		if i == 0 {
+			feedin = 4999
+		}
+		require.NoError(t, persist(ePv, ts, pv, 0, nil, false))
+		require.NoError(t, persist(eGrid, ts, 1, feedin, nil, false))
+	}
+
+	from, to := base.Add(-24*time.Hour), base.Add(24*time.Hour)
+
+	// only the slots at or above the limit, in energy or return energy
+	for _, aggregate := range []string{"15m", "hour", "day", "month"} {
+		res, err := QueryEnergy(from, to, aggregate, false, EnergyFilter{MinEnergy: 1000})
+		require.NoError(t, err)
+		require.Len(t, res, 2, aggregate)
+		require.Len(t, res[0].Data, 1, aggregate)
+		require.Equal(t, 5000.0, res[0].Data[0].Energy+res[0].Data[0].ReturnEnergy, aggregate)
+	}
+
+	res, err := QueryEnergy(from, to, "15m", false, EnergyFilter{Group: PV, MinEnergy: 1000})
+	require.NoError(t, err)
+	require.Len(t, res, 1)
+	require.True(t, res[0].Data[0].Start.Equal(spike))
+
+	rows, err := DeleteEnergy(from, to, EnergyFilter{Group: PV, MinEnergy: 1000})
+	require.NoError(t, err)
+	require.Equal(t, int64(1), rows)
+
+	rows, err = DeleteEnergy(from, to, EnergyFilter{MinEnergy: 1000})
+	require.NoError(t, err)
+	require.Equal(t, int64(1), rows)
+
+	var n int64
+	require.NoError(t, db.Instance.Model(new(meter)).Count(&n).Error)
+	require.Equal(t, int64(6), n)
+}
+
 func TestDeleteTariffs(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 	require.NoError(t, db.Instance.AutoMigrate(new(tariffValue)))
