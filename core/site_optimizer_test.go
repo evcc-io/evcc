@@ -118,7 +118,7 @@ func TestLateChargingWindow(t *testing.T) {
 	plan := now.Add(time.Hour)
 
 	lp := loadpoint.NewMockAPI(ctrl)
-	lp.EXPECT().EffectiveMaxPower().Return(8000.0).AnyTimes()
+	lp.EXPECT().PlanMaxPower().Return(8000.0).AnyTimes()
 	lp.EXPECT().EffectivePlanTime().Return(plan).AnyTimes()
 	lp.EXPECT().GetPlanGoal().Return(15.0, false).AnyTimes() // energy plan
 	lp.EXPECT().GetVehicle().Return(nil).AnyTimes()
@@ -307,6 +307,7 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 			lp.EXPECT().GetTitle().Return("lp").AnyTimes()
 			lp.EXPECT().EffectiveMinPower().Return(4140.0).AnyTimes()
 			lp.EXPECT().EffectiveMaxPower().Return(11040.0).AnyTimes()
+			lp.EXPECT().PlanMaxPower().Return(11040.0).AnyTimes()
 			lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
 			lp.EXPECT().GetAlwaysCharge().Return(tc.ac).AnyTimes()
 			lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
@@ -357,6 +358,7 @@ func TestLoadpointRequestPlannerGoalAboveLimit(t *testing.T) {
 	lp.EXPECT().GetTitle().Return("lp").AnyTimes()
 	lp.EXPECT().EffectiveMinPower().Return(4140.0).AnyTimes()
 	lp.EXPECT().EffectiveMaxPower().Return(11040.0).AnyTimes()
+	lp.EXPECT().PlanMaxPower().Return(11040.0).AnyTimes()
 	lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
 	lp.EXPECT().GetAlwaysCharge().Return(api.AlwaysChargeOff).AnyTimes()
 	lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()

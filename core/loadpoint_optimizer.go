@@ -191,7 +191,7 @@ func (lp *Loadpoint) planDeadlineCritical() bool {
 		return false
 	}
 
-	required := lp.GetPlanRequiredDuration(goal, lp.EffectiveMaxPower())
+	required := lp.GetPlanRequiredDuration(goal, lp.PlanMaxPower())
 	if required <= 0 && lp.fullSocPlanContinues(goal, isSocBased) {
 		return true
 	}

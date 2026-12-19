@@ -1091,8 +1091,7 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, bat *optimizer.Battery
 		return demand, 0
 	}
 
-	maxPower := lp.EffectiveMaxPower()
-	required := lp.GetPlanRequiredDuration(goal, maxPower)
+	required := lp.GetPlanRequiredDuration(goal, lp.PlanMaxPower())
 	if required <= 0 {
 		return demand, 0
 	}
@@ -1230,7 +1229,7 @@ func lateChargingWindow(lp loadpoint.API, sInitial float32, now time.Time) (floa
 	}
 
 	goal, socBased := lp.GetPlanGoal()
-	power := lp.EffectiveMaxPower()
+	power := lp.PlanMaxPower()
 	if goal <= 0 || power <= 0 {
 		return 0, time.Time{}
 	}
