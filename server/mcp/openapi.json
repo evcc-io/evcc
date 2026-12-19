@@ -1434,7 +1434,7 @@
       "post": {
         "operationId": "setOptimizerAutomatic",
         "summary": "Set optimizer automatic level",
-        "description": "Let the optimizer directly control the home battery (`battery`) or home battery and loadpoints (`full`) instead of only advising (`off`). Requires a sponsor token.",
+        "description": "Let the optimizer directly control the home battery (`battery`) or home battery and loadpoints (`full`) instead of only advising (`off`). Requires a sponsor token when using optimizer.evcc.io.",
         "security": [
           {
             "cookieAuth": []
@@ -6318,6 +6318,10 @@
           },
           "optimizer": {
             "description": "Battery optimizer is enabled.",
+            "type": "boolean"
+          },
+          "optimizerSelfHosted": {
+            "description": "Optimizer uses a custom OPTIMIZER_URI instead of optimizer.evcc.io.",
             "type": "boolean"
           },
           "optimizerAutomatic": {
