@@ -3,9 +3,16 @@ package ocpp
 import (
 	"fmt"
 	"strings"
+
+	"github.com/evcc-io/evcc/util"
 )
 
-func (cs *CS) print(s string) {
+// Logger adapts the ocpp-go library log to TRACE, keeping only sent and received messages
+type Logger struct {
+	Log *util.Logger
+}
+
+func (l Logger) print(s string) {
 	// for _, p := range []string{
 	// 	"completed request",
 	// 	"dispatched request",
@@ -27,30 +34,30 @@ func (cs *CS) print(s string) {
 		s = "recv" + s
 	}
 	if ok {
-		cs.log.TRACE.Println(s)
+		l.Log.TRACE.Println(s)
 	}
 }
 
-func (cs *CS) Debug(args ...any) {
-	cs.print(fmt.Sprintln(args...))
+func (l Logger) Debug(args ...any) {
+	l.print(fmt.Sprintln(args...))
 }
 
-func (cs *CS) Debugf(f string, args ...any) {
-	cs.print(fmt.Sprintf(f, args...))
+func (l Logger) Debugf(f string, args ...any) {
+	l.print(fmt.Sprintf(f, args...))
 }
 
-func (cs *CS) Info(args ...any) {
-	cs.print(fmt.Sprintln(args...))
+func (l Logger) Info(args ...any) {
+	l.print(fmt.Sprintln(args...))
 }
 
-func (cs *CS) Infof(f string, args ...any) {
-	cs.print(fmt.Sprintf(f, args...))
+func (l Logger) Infof(f string, args ...any) {
+	l.print(fmt.Sprintf(f, args...))
 }
 
-func (cs *CS) Error(args ...any) {
-	cs.print(fmt.Sprintln(args...))
+func (l Logger) Error(args ...any) {
+	l.print(fmt.Sprintln(args...))
 }
 
-func (cs *CS) Errorf(f string, args ...any) {
-	cs.print(fmt.Sprintf(f, args...))
+func (l Logger) Errorf(f string, args ...any) {
+	l.print(fmt.Sprintf(f, args...))
 }
