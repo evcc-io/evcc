@@ -316,8 +316,8 @@ func validateSeries(name string, dt []int, energy []float32, ts []time.Time) err
 	return nil
 }
 
-// validateExportLimit rejects a set export limit that is not a positive power up to maxSitePower,
-// e.g. a negative feed-in cap from a HEMS. Zero means unset and is omitted from the request.
+// validateExportLimit rejects an export limit outside 0 to maxSitePower, e.g. a negative
+// feed-in cap from a HEMS. Zero means unset and is omitted from the request.
 func validateExportLimit(p float64) error {
 	if !(p >= 0 && p <= maxSitePower) { // NaN fails both comparisons
 		return fmt.Errorf("invalid grid export limit: %.4gW", p)
