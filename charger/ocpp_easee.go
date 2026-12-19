@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/charger/easee"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/core"
@@ -204,6 +206,12 @@ func (c *easeeOCPP) switchPhases(phases int, pause func() error) error {
 func (c *easeeOCPP) waitForPhases(cloud *Easee, phases int) error {
 	ctx, cancel := context.WithTimeout(c.ctx, request.Timeout)
 	defer cancel()
+
+	if actual, _ := cloud.GetPhases(); cloud.circuit != 0 && actual != phases {
+		// Circuit writes can succeed without a SignalR settings observation.
+		refreshEaseeCircuitCurrents(ctx, cloud)
+	}
+
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -219,6 +227,41 @@ func (c *easeeOCPP) waitForPhases(cloud *Easee, phases int) error {
 			return ctx.Err()
 		case <-ticker.C:
 		}
+	}
+}
+
+func refreshEaseeCircuitCurrents(ctx context.Context, cloud *Easee) {
+	ids := [...]easee.ObservationID{easee.DYNAMIC_CIRCUIT_CURRENT_P1, easee.DYNAMIC_CIRCUIT_CURRENT_P2, easee.DYNAMIC_CIRCUIT_CURRENT_P3}
+	var observed [3]time.Time
+	cloud.mux.RLock()
+	for i, id := range ids {
+		observed[i] = cloud.obsTime[id]
+	}
+	cloud.mux.RUnlock()
+
+	uri := fmt.Sprintf("%s/sites/%d/circuits/%d/settings", easee.API, cloud.site, cloud.circuit)
+	req, err := request.New(http.MethodGet, uri, nil, request.AcceptJSON)
+	if err != nil {
+		return
+	}
+	var settings easee.CircuitSettings
+	if err := cloud.DoJSON(req.WithContext(ctx), &settings); err != nil {
+		return
+	}
+	currents := [...]*float64{settings.DynamicCircuitCurrentP1, settings.DynamicCircuitCurrentP2, settings.DynamicCircuitCurrentP3}
+	if currents[0] == nil || currents[1] == nil || currents[2] == nil {
+		return
+	}
+
+	cloud.mux.Lock()
+	defer cloud.mux.Unlock()
+	for i, id := range ids {
+		if !cloud.obsTime[id].Equal(observed[i]) {
+			return
+		}
+	}
+	for i, current := range currents {
+		cloud.dynamicCircuitCurrent[i] = *current
 	}
 }
 

@@ -167,6 +167,41 @@ func TestEaseeOCPPCachedPhasesAndPauseRetry(t *testing.T) {
 	assert.Equal(t, 1, phases)
 }
 
+func TestEaseeOCPPCircuitSwitchWithoutObservation(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		initialP2P3 string
+	}{
+		{"changed", "0"},
+		{"already applied", "32"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				e := newEasee()
+				e.site, e.circuit = 1, 2
+				e.ProductUpdate(createPayload(easee.DYNAMIC_CIRCUIT_CURRENT_P1, time.Now(), easee.Double, "32"))
+				hybrid := &easeeOCPP{OCPP: &OCPP{log: e.log}, ctx: t.Context(), cloud: e}
+				httpmock.ActivateNonDefault(e.Client)
+				defer httpmock.DeactivateAndReset()
+				uri := easee.API + "/sites/1/circuits/2/settings"
+				p2p3 := tc.initialP2P3
+				httpmock.RegisterResponder(http.MethodGet, uri, func(*http.Request) (*http.Response, error) {
+					return httpmock.NewStringResponse(200, `{"maxCircuitCurrentP1":32,"maxCircuitCurrentP2":32,"maxCircuitCurrentP3":32,"dynamicCircuitCurrentP1":32,"dynamicCircuitCurrentP2":`+p2p3+`,"dynamicCircuitCurrentP3":`+p2p3+`}`), nil
+				})
+				httpmock.RegisterResponder(http.MethodPost, uri, func(*http.Request) (*http.Response, error) {
+					p2p3 = "32"
+					return httpmock.NewStringResponse(200, ""), nil
+				})
+
+				require.NoError(t, hybrid.switchPhases(3, func() error { return errors.New("unexpected OCPP pause") }))
+				phases, err := hybrid.GetPhases()
+				require.NoError(t, err)
+				assert.Equal(t, 3, phases)
+			})
+		})
+	}
+}
+
 func TestEaseeOCPPCircuitSwitch(t *testing.T) {
 	e := newEasee()
 	e.circuit = 2
