@@ -866,9 +866,6 @@
       "warningUrlPath": "Normalment l’URL no necessita cap camí. Esteu segur que és correcte?"
     },
     "ocpp": {
-      "forwardingConfigured": "Reenviament configurat",
-      "forwardingError": "Error de reenviament",
-      "forwardingOff": "Cap reenviament configurat",
       "noChargers": "No s’ha detectat cap carregador OCPP.",
       "stations": "ID d’estació",
       "stationsHelp": "Carregadors OCPP configurats i detectats. A més del control local, podeu reenviar missatges a un servidor extern (p. ex. per a facturació).",
@@ -889,14 +886,6 @@
       "labelInsecure": "Validació de certificats",
       "password": "Contrasenya",
       "passwordHelp": "Per a l’autenticació bàsica HTTP amb el servidor de destí.",
-      "readOnly": {
-        "check": "Bloqueja les ordres del servidor de destí",
-        "help": {
-          "false": "El servidor de destí pot enviar ordres al carregador a través d’evcc.",
-          "true": "El servidor de destí rep tots els missatges del carregador, però no pot enviar ordres. evcc manté el control exclusiu."
-        },
-        "label": "Ordres del servidor de destí"
-      },
       "status": "Estat",
       "upstreamStationId": "ID d’estació",
       "upstreamStationIdHelp": "Identificador del carregador enviat al servidor de destí.",

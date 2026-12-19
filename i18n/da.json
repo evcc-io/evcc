@@ -869,9 +869,6 @@
       "warningUrlPath": "URL’en kræver som regel ikke en sti. Er du sikker på, at det er rigtigt?"
     },
     "ocpp": {
-      "forwardingConfigured": "Videresendelse af OCPP data er konfigureret",
-      "forwardingError": "Fejl ved videresendelse",
-      "forwardingOff": "Videresendelse er ikke konfigureret",
       "noChargers": "Ingen OCPP-ladere fundet.",
       "stations": "Station ID'er",
       "stationsHelp": "Konfigurerede og fundne OCPP ladere. Udover lokal kontrol kan du videresende beskeder til en ekstern server (f.eks. til regninger).",
@@ -892,14 +889,6 @@
       "labelInsecure": "Certifikat validerering",
       "password": "Kodeord",
       "passwordHelp": "Til HTTP Basic Authentication mod den eksterne server.",
-      "readOnly": {
-        "check": "Bloker kommandoer fra den eksterne server",
-        "help": {
-          "false": "Den eksterne server kan sende kommandoer til laderen via evcc.",
-          "true": "Den eksterne server modtager alle beskeder fra laderen, men kan ikke sende kommandoer. evcc bibeholder eksklusiv kontrol."
-        },
-        "label": "Eksterne kommandoer"
-      },
       "status": "Status",
       "upstreamStationId": "Stations ID",
       "upstreamStationIdHelp": "Laderens ID er sendt til den eksterne server.",

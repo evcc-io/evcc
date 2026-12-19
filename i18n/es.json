@@ -836,9 +836,6 @@
       "warningUrlPath": "La URL normalmente no necesita una ruta. ¿Seguro que es correcta?"
     },
     "ocpp": {
-      "forwardingConfigured": "Reenvío configurado",
-      "forwardingError": "Error de reenvío",
-      "forwardingOff": "Reenvío no configurado",
       "noChargers": "No se han detectado cargadores OCPP.",
       "stations": "ID de estaciones",
       "stationsHelp": "Cargadores OCPP configurados y detectados. Además del control local, puede reenviar mensajes a un servidor externo (por ejemplo, para facturación).",
@@ -859,14 +856,6 @@
       "labelInsecure": "Validación de certificado",
       "password": "Contraseña",
       "passwordHelp": "Para la autenticación HTTP Basic con el servidor externo.",
-      "readOnly": {
-        "check": "Bloquear comandos del servidor ascendente",
-        "help": {
-          "false": "El sistema ascendente puede enviar comandos al cargador a través de evcc.",
-          "true": "El sistema ascendente recibe todos los mensajes del cargador, pero no puede enviar comandos. evcc conserva el control exclusivo."
-        },
-        "label": "Comandos del servidor externo"
-      },
       "status": "Estado",
       "upstreamStationId": "ID de estación",
       "upstreamStationIdHelp": "Identificador del cargador que se envía al servidor externo.",

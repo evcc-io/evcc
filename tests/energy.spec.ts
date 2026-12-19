@@ -16,7 +16,9 @@ test.afterAll(async () => {
 
 test.describe("api", () => {
   test("flows and costs", async ({ request }) => {
-    const res = await request.get(`${baseUrl()}/api/history/flow`, { params: { from, to } });
+    const res = await request.get(`${baseUrl()}/api/history/flow`, {
+      params: { from, to, aggregate: "day" },
+    });
     expect(res.ok()).toBeTruthy();
 
     const data = await res.json();
@@ -39,6 +41,26 @@ test.describe("api", () => {
     expect(data.cost.export).toBeCloseTo(0.1, 6);
     expect(data.cost.avgGrid).toBeCloseTo(0.3, 6);
     expect(data.co2.baseline).toBeCloseTo(2, 6);
+
+    // the same per bucket, here a single day
+    expect(data.buckets).toEqual([
+      {
+        start: from,
+        flows: [
+          { from: "pv", to: "home", energy: 1 },
+          { from: "pv", to: "battery", energy: 1 },
+          { from: "pv", to: "loadpoint", energy: 1 },
+          { from: "pv", to: "export", energy: 1 },
+          { from: "battery", to: "home", energy: 1 },
+          { from: "grid", to: "loadpoint", energy: 2 },
+        ],
+      },
+    ]);
+  });
+
+  test("flow needs an aggregate", async ({ request }) => {
+    const res = await request.get(`${baseUrl()}/api/history/flow`, { params: { from, to } });
+    expect(res.status()).toBe(400);
   });
 
   test("tariffs", async ({ request }) => {
@@ -54,7 +76,11 @@ test.describe("api", () => {
 
   test("empty period", async ({ request }) => {
     const res = await request.get(`${baseUrl()}/api/history/flow`, {
-      params: { from: "2026-01-01T00:00:00+01:00", to: "2026-01-02T00:00:00+01:00" },
+      params: {
+        from: "2026-01-01T00:00:00+01:00",
+        to: "2026-01-02T00:00:00+01:00",
+        aggregate: "day",
+      },
     });
     expect(res.ok()).toBeTruthy();
     const data = await res.json();
@@ -164,6 +190,27 @@ test.describe("page", () => {
     await page.goto("/#/energy?period=month&year=2026&month=9");
     await expect(legend("Grid import")).toContainText("3.0 kWh");
     await expect(legend("Battery discharge")).toContainText("2.0 kWh");
+  });
+
+  // October: the battery is charged with 2 kWh from the grid on the 10th and
+  // with 1 kWh of solar on the 11th
+  test("grid charging is no solar battery charge", async ({ page }) => {
+    const legend = (label: string) =>
+      page
+        .getByRole("region", { name: "Overview" })
+        .getByRole("listitem")
+        .filter({ hasText: label });
+
+    await page.goto("/#/energy?period=month&year=2026&month=10");
+    await expect(legend("Battery charge")).toContainText("1.0 kWh");
+    await expect(legend("Direct use")).toContainText("2.0 kWh");
+    await expect(legend("Grid export")).toContainText("2.0 kWh");
+
+    // the year adds September to it: 1 kWh charged, 3 kWh used directly, 1 kWh exported
+    await page.goto("/#/energy?period=year&year=2026");
+    await expect(legend("Battery charge")).toContainText("2.0 kWh");
+    await expect(legend("Direct use")).toContainText("5.0 kWh");
+    await expect(legend("Grid export")).toContainText("3.0 kWh");
   });
 
   // plot area spans the chart width minus 36px on either side, 96 slots a day

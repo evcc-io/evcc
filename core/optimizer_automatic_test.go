@@ -1026,22 +1026,27 @@ func TestOptimizerLateChargingHold(t *testing.T) {
 	tc := []struct {
 		precondition time.Duration
 		ahead        time.Duration // until the plan time
+		ac           api.AlwaysCharge
 		expect       func(h *api.MockCharger)
 	}{
 		// 5kWh take 1.4h at 3680W, all of it fits the window
-		{2 * time.Hour, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		// always charge is not held back
+		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOnce, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		// the window only covers part of it, the optimizer charges the rest
-		{time.Hour, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{time.Hour, 4 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		// no late charging
-		{0, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{0, 4 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		// window started
-		{2 * time.Hour, time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 	}
 
 	for _, tc := range tc {
 		t.Log(tc)
 
-		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+		lp, charger, ctrl := automaticLoadpoint(t, tc.ac, true)
 		lp.vehicle = offlineVehicle(ctrl)
 		lp.clock.(*clock.Mock).Add(time.Hour)
 		lp.pvTimer = elapsed
@@ -1074,16 +1079,20 @@ func offlineVehicle(ctrl *gomock.Controller) api.Vehicle {
 func TestLateChargingHoldPlanner(t *testing.T) {
 	tc := []struct {
 		precondition time.Duration
+		ac           api.AlwaysCharge
 		expect       func(h *api.MockCharger)
 	}{
-		{2 * time.Hour, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
-		{0, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		// always charge is not held back, it follows surplus
+		{2 * time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, api.AlwaysChargeOnce, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{0, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 	}
 
 	for _, tc := range tc {
 		t.Log(tc)
 
-		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, false)
+		lp, charger, ctrl := automaticLoadpoint(t, tc.ac, false)
 		lp.vehicle = offlineVehicle(ctrl)
 		lp.clock.(*clock.Mock).Add(time.Hour)
 		lp.planEnergy = 5

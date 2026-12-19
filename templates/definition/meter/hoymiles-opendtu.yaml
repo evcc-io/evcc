@@ -18,6 +18,16 @@ params:
     default: 1s
 render: |
   type: custom
+  maxacpower:
+    source: http
+    uri: http://{{ .host }}/api/limit/status
+    {{- if .password }}
+    auth:
+      type: basic
+      user: admin
+      password: {{ .password }}
+    {{- end }}
+    jq: '[.[].max_power] | add'
   power:
     source: http
     uri: http://{{ .host }}/api/livedata/status

@@ -83,6 +83,7 @@ func ConfigureSponsorship(token string) error {
 	defer mu.Unlock()
 
 	Hardware = false
+	token = strings.TrimSpace(token)
 
 	if token == "" {
 		var sub string

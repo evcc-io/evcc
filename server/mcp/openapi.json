@@ -3056,6 +3056,21 @@
           },
           {
             "$ref": "#/components/parameters/historyTo"
+          },
+          {
+            "name": "aggregate",
+            "in": "query",
+            "required": true,
+            "description": "Bucket size of the flows per bucket",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "15m",
+                "hour",
+                "day",
+                "month"
+              ]
+            }
           }
         ],
         "responses": {
@@ -3070,6 +3085,25 @@
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/Flow"
+                      }
+                    },
+                    "buckets": {
+                      "type": "array",
+                      "description": "Flows per bucket. Buckets without a flow are left out",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "start": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "flows": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/Flow"
+                            }
+                          }
+                        }
                       }
                     },
                     "entities": {
@@ -5778,8 +5812,17 @@
           "status"
         ]
       },
+      "OCPP_FORWARDER_MODE": {
+        "description": "What an upstream backend may do with a station: receive its data, also approve and bill charging, or also send commands.",
+        "type": "string",
+        "enum": [
+          "report",
+          "authorize",
+          "control"
+        ]
+      },
       "OcppForwarderRule": {
-        "description": "A rule forwarding an OCPP station to an upstream backend.",
+        "description": "A forwarding of an OCPP station to an upstream backend. A station can have several, at most one beyond reporting.",
         "type": "object",
         "properties": {
           "stationId": {
@@ -5789,6 +5832,10 @@
           "upstreamUrl": {
             "description": "URL of the upstream OCPP backend.",
             "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OCPP_FORWARDER_MODE",
+            "description": "What the upstream backend may do."
           },
           "password": {
             "description": "Password for upstream authentication. Redacted.",
@@ -5809,19 +5856,16 @@
           "caCert": {
             "description": "CA certificate for TLS connections.",
             "type": "string"
-          },
-          "readOnly": {
-            "description": "Only forward read operations to the station.",
-            "type": "boolean"
           }
         },
         "required": [
           "stationId",
-          "upstreamUrl"
+          "upstreamUrl",
+          "mode"
         ]
       },
       "OcppForwarderSession": {
-        "description": "Connection status of an OCPP forwarder rule.",
+        "description": "Connection status of one forwarding of an OCPP station.",
         "type": "object",
         "properties": {
           "chargerId": {
@@ -5831,6 +5875,14 @@
           "upstreamUrl": {
             "description": "URL of the upstream OCPP backend.",
             "type": "string"
+          },
+          "upstreamStationId": {
+            "description": "Station id used towards the upstream backend.",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OCPP_FORWARDER_MODE",
+            "description": "What the upstream backend may do."
           },
           "upstreamConnected": {
             "description": "Connection to the upstream backend is established.",
@@ -5844,6 +5896,7 @@
         "required": [
           "chargerId",
           "upstreamUrl",
+          "mode",
           "upstreamConnected"
         ]
       },
@@ -6046,12 +6099,12 @@
             "type": "number",
             "nullable": true
           },
-          "greenShareHome": {
-            "description": "Share of green energy in home consumption, between 0 and 1.",
+          "autarkyHome": {
+            "description": "Self-sufficiency of home consumption between 0 and 1, counting solar energy directly or via the home battery.",
             "type": "number"
           },
-          "greenShareLoadpoints": {
-            "description": "Share of green energy used for charging, between 0 and 1.",
+          "autarkyLoadpoints": {
+            "description": "Self-sufficiency of charging between 0 and 1, counting solar energy directly or via the home battery.",
             "type": "number"
           },
           "tariffs": {
@@ -6075,19 +6128,19 @@
             "type": "number"
           },
           "tariffPriceHome": {
-            "description": "Current energy price of home consumption per kWh, taking the green energy share into account.",
+            "description": "Current energy price of home consumption per kWh. Solar at the feed-in price, home battery at the price of its stored energy.",
             "type": "number"
           },
           "tariffPriceLoadpoints": {
-            "description": "Current energy price of charging per kWh, taking the green energy share into account.",
+            "description": "Current energy price of charging per kWh. Solar at the feed-in price, home battery at the price of its stored energy.",
             "type": "number"
           },
           "tariffCo2Home": {
-            "description": "Current CO₂ emissions of home consumption in g/kWh, taking the green energy share into account.",
+            "description": "Current CO₂ emissions of home consumption in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy.",
             "type": "number"
           },
           "tariffCo2Loadpoints": {
-            "description": "Current CO₂ emissions of charging in g/kWh, taking the green energy share into account.",
+            "description": "Current CO₂ emissions of charging in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy.",
             "type": "number"
           },
           "tariffTemperature": {

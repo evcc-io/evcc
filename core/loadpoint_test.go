@@ -501,6 +501,22 @@ func cacheExpecter(t *testing.T, lp *Loadpoint) (*util.ParamCache, func(key stri
 	return cache, expect
 }
 
+func TestPVTimerResetsOnDisconnect(t *testing.T) {
+	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
+	_, expect := cacheExpecter(t, lp)
+	defer close(lp.uiChan)
+
+	lp.pvTimer = lp.clock.Now()
+	lp.publishTimer(pvTimer, time.Minute, pvDisable)
+
+	// A disconnect without a preceding charge stop must clear the countdown.
+	lp.evVehicleDisconnectHandler()
+
+	assert.True(t, lp.pvTimer.IsZero())
+	expect("pvAction", timerInactive)
+	expect("pvRemaining", time.Duration(0))
+}
+
 func TestChargedEnergyAtDisconnect(t *testing.T) {
 	clock := clock.NewMock()
 	ctrl := gomock.NewController(t)
@@ -1210,6 +1226,30 @@ func TestBatterySupport(t *testing.T) {
 
 	assert.True(t, lp.batterySupported(minPower+1000, minPower, true, false), "scale down removes the import")
 	assert.False(t, lp.batterySupported(2*minPower, minPower, true, false), "import remains after scale down")
+}
+
+// TestBatterySupportContinuousNotEnabled verifies that bufferSoc does not sustain a
+// continuous device running on its own without evcc's enable
+func TestBatterySupportContinuousNotEnabled(t *testing.T) {
+	lp := &Loadpoint{
+		log:            util.NewLogger("foo"),
+		clock:          clock.NewMock(),
+		charger:        &featureCharger{features: []api.Feature{api.Continuous}},
+		site:           &mockSite{},
+		minCurrent:     minA,
+		maxCurrent:     maxA,
+		phases:         3,
+		measuredPhases: 3,
+		solarShare:     1,
+		status:         api.StatusC,
+	}
+
+	minPower := grid.CurrentToPower(minA, 3)
+
+	assert.False(t, lp.batterySupported(minPower, minPower, true, false), "device running on its own")
+
+	lp.enabled = true
+	assert.True(t, lp.batterySupported(minPower, minPower, true, false), "session evcc enabled")
 }
 
 func TestBatteryStartEnableDelay(t *testing.T) {

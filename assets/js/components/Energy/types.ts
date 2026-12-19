@@ -43,8 +43,15 @@ export interface EntityFlows {
   flows: Flow[];
 }
 
+// the flows of one bucket of the period
+export interface FlowBucket {
+  start: string;
+  flows: Flow[];
+}
+
 export interface FlowResult {
   flows: Flow[];
+  buckets?: FlowBucket[];
   entities?: EntityFlows[];
   cost?: FlowCost;
   co2?: FlowCo2;
