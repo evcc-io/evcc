@@ -23,10 +23,12 @@ const (
 	ModbusChoiceRS485    = "rs485"
 	ModbusChoiceTCPIP    = "tcpip"
 	ModbusChoiceUDP      = "udp"
+	ModbusChoiceUDPMBAP  = "udpmbap"
 	ModbusKeyRS485Serial = "rs485serial"
 	ModbusKeyRS485TCPIP  = "rs485tcpip"
 	ModbusKeyTCPIP       = "tcpip"
 	ModbusKeyUDP         = "udp"
+	ModbusKeyUDPMBAP     = "udpmbap"
 
 	ModbusParamId       = "id"
 	ModbusParamDevice   = "device"
@@ -47,7 +49,7 @@ const (
 )
 
 var (
-	ValidModbusChoices = []string{ModbusChoiceRS485, ModbusChoiceTCPIP, ModbusChoiceUDP}
+	ValidModbusChoices = []string{ModbusChoiceRS485, ModbusChoiceTCPIP, ModbusChoiceUDP, ModbusChoiceUDPMBAP}
 
 	// ModbusParams contains all field names used by modbus templates
 	ModbusParams = []string{
@@ -57,7 +59,7 @@ var (
 	}
 
 	ModbusConnectionTypes = []string{
-		ModbusKeyTCPIP, ModbusKeyUDP, ModbusKeyRS485Serial, ModbusKeyRS485TCPIP,
+		ModbusKeyTCPIP, ModbusKeyUDP, ModbusKeyUDPMBAP, ModbusKeyRS485Serial, ModbusKeyRS485TCPIP,
 	}
 )
 

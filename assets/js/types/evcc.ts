@@ -1073,6 +1073,8 @@ export enum MODBUS_TYPE {
   RS485_SERIAL = "rs485serial",
   RS485_TCPIP = "rs485tcpip",
   TCPIP = "tcpip",
+  UDP = "udp",
+  UDP_MBAP = "udpmbap",
 }
 
 /** Serial communication parameters. */
@@ -1097,6 +1099,8 @@ export enum MODBUS_CONNECTION {
 export enum MODBUS_PROTOCOL {
   TCP = "tcp",
   RTU = "rtu",
+  UDP = "udp",
+  RTU_UDP = "rtuudp",
 }
 
 /** A TLS certificate key pair. */
