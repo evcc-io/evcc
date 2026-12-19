@@ -152,7 +152,7 @@ render: |
   {{- include "battery-capacity" . }}
   {{- else }}
   capacity:
-    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x7E "encoding" "float32nans") | nindent 2 }} # Max Energy
+    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x80 "encoding" "float32nans") | nindent 2 }} # Available Energy (usable capacity on Nexis)
     scale: 0.001
   {{- end }}
   {{- include "battery-minmaxsoc" . }}
