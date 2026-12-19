@@ -212,16 +212,6 @@ func (wb *SigenergyEVDC) Enable(enable bool) error {
 
 	// single FC06 write only — 41001 is a reserved register
 	_, err := wb.conn.WriteSingleRegister(evdcRegStartStop, v)
-	if err != nil && !enable {
-		// the device rejects a stop command while no vehicle is connected;
-		// it is not charging then, so treat the stop as successful
-		// use the cached bulk read: the device requires 1000ms between requests
-		if b, rerr := wb.inputG(); rerr == nil &&
-			encoding.Uint16(evdcInput(b, evdcRegRunningState, 2)) == evdcStateIdle {
-			err = nil
-		}
-	}
-
 	if err == nil {
 		wb.enabled = enable
 	}
