@@ -1724,7 +1724,7 @@ func TestOptimizerRerunAfterBusy(t *testing.T) {
 	assert.True(t, site.optimizer.updated.After(last), "pending trigger must bypass interval gate")
 }
 
-func TestValidateForecast(t *testing.T) {
+func TestValidateSeries(t *testing.T) {
 	ts := []time.Time{time.Unix(0, 0)}
 	dt := []int{900}
 
