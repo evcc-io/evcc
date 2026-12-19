@@ -17,7 +17,20 @@ const (
 
 	// power reduction per soc percent above maxChargeSoc
 	powerPerSoc = (maxChargePower - minChargePower) / (100 - maxChargeSoc)
+
+	maxAcChargePower = 23000.0 // 22 kW AC including voltage tolerance
+	acTaperSoc       = 95.0    // SoC above which AC charge power starts to taper off
 )
+
+// taper returns the SoC above which charge power tapers off and the power reached at 100% SoC.
+// AC charging is limited by the onboard charger, vehicles keep full power until almost full.
+func taper(chargePower float64) (float64, float64) {
+	taperSoc := 100 - (chargePower-minChargePower)/powerPerSoc
+	if chargePower > maxAcChargePower {
+		return taperSoc, minChargePower
+	}
+	return max(taperSoc, acTaperSoc), max(minChargePower, chargePower/2)
+}
 
 // Estimator provides vehicle soc and charge duration
 // Vehicle Soc can be estimated to provide more granularity
@@ -85,7 +98,7 @@ func RemainingChargeDuration(targetSoc, chargePower, vehicleSoc, capacity float6
 
 func remainingChargeDuration(targetSoc, chargePower, vehicleSoc, virtualCapacity float64) time.Duration {
 	// soc above which charge power starts to taper off
-	taperSoc := 100 - (chargePower-minChargePower)/powerPerSoc
+	taperSoc, endPower := taper(chargePower)
 
 	var hours float64
 
@@ -94,9 +107,9 @@ func remainingChargeDuration(targetSoc, chargePower, vehicleSoc, virtualCapacity
 		hours += (min(targetSoc, taperSoc) - vehicleSoc) / 100 * virtualCapacity / chargePower
 	}
 
-	// above the taper point power decreases linearly towards minChargePower
+	// above the taper point power decreases linearly towards endPower
 	if targetSoc > taperSoc {
-		hours += (targetSoc - max(vehicleSoc, taperSoc)) / 100 * virtualCapacity / ((chargePower + minChargePower) / 2)
+		hours += (targetSoc - max(vehicleSoc, taperSoc)) / 100 * virtualCapacity / ((chargePower + endPower) / 2)
 	}
 
 	return max(0, time.Duration(float64(time.Hour)*hours)).Round(time.Second)
