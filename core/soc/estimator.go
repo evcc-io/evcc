@@ -15,6 +15,8 @@ const (
 	maxChargePower = 50000.0 // charge power up to maxChargeSoc
 	maxChargeSoc   = 50.0    // soc up to which maxChargePower is available
 
+	minStoreSocDiff = 20.0 // soc increase within a session required to store the learned efficiency
+
 	// power reduction per soc percent above maxChargeSoc
 	powerPerSoc = (maxChargePower - minChargePower) / (100 - maxChargeSoc)
 )
@@ -24,9 +26,16 @@ const (
 type Estimator struct {
 	mu       sync.Mutex
 	log      *util.Logger
-	capacity float64 // vehicle capacity in Wh
+	capacity float64         // vehicle capacity in Wh
+	store    EfficiencyStore // optional per-vehicle store of the learned efficiency
 
 	session
+}
+
+// EfficiencyStore persists the learned charge efficiency across sessions
+type EfficiencyStore interface {
+	GetChargeEfficiency() float64
+	SetChargeEfficiency(float64)
 }
 
 // session holds the per-session estimator state
@@ -50,13 +59,27 @@ func NewEstimator(log *util.Logger, vehicle api.Vehicle) *Estimator {
 	return s
 }
 
+// WithStore starts each session from the efficiency learned in previous sessions and stores newly learned values
+func (s *Estimator) WithStore(store EfficiencyStore) *Estimator {
+	s.store = store
+	s.Reset()
+	return s
+}
+
 // Reset clears session samples and restores the initial charging efficiency.
 func (s *Estimator) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	efficiency := ChargeEfficiency
+	if s.store != nil {
+		if eff := s.store.GetChargeEfficiency(); eff > 0 && eff <= 1 {
+			efficiency = eff
+		}
+	}
+
 	s.session = session{
-		energyPerSocStep: s.capacity / ChargeEfficiency / 100,
+		energyPerSocStep: s.capacity / efficiency / 100,
 	}
 }
 
@@ -158,6 +181,11 @@ func (s *Estimator) Soc(fetchedSoc *float64, chargedEnergy float64) float64 {
 	if socDiff > 10 && energyDiff > 0 {
 		s.energyPerSocStep = energyDiff / socDiff
 		s.log.DEBUG.Printf("soc gradient updated: soc: %.1f%%, socDiff: %.1f%%, energyDiff: %.0fWh, energyPerSocStep: %.1fWh, virtualCapacity: %.0fWh", s.vehicleSoc, socDiff, energyDiff, s.energyPerSocStep, s.virtualCapacity())
+
+		// early gradients rest on few coarse soc steps, keep only well-founded values
+		if s.store != nil && socDiff >= minStoreSocDiff {
+			s.store.SetChargeEfficiency(s.capacity / s.virtualCapacity())
+		}
 	}
 
 	// sample charged energy at soc change
