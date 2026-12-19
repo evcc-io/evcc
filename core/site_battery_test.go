@@ -634,6 +634,34 @@ func TestBatteryDischargeHemsCurtailed(t *testing.T) {
 	ctrl.Finish()
 }
 
+// TestBatteryGridChargePowerWithoutChargeMode ensures a battery that cannot be grid charged
+// does not make the grid charge power unknown
+func TestBatteryGridChargePowerWithoutChargeMode(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	holdOnly := api.NewMockBatteryController(ctrl)
+	holdOnly.EXPECT().BatteryModes().Return([]api.BatteryMode{api.BatteryNormal, api.BatteryHoldDischarge}).AnyTimes()
+
+	site := &Site{
+		log: util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{
+			config.NewStaticDevice(config.Named{Name: "charge"}, api.Meter(&struct {
+				api.Meter
+				api.BatteryController
+				api.BatteryPowerLimiter
+			}{BatteryController: batteryControllerMock(ctrl), BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: 5000}})),
+			config.NewStaticDevice(config.Named{Name: "hold"}, api.Meter(&struct {
+				api.Meter
+				api.BatteryController
+			}{BatteryController: holdOnly})),
+		},
+	}
+
+	power, err := site.batteryGridChargePower()
+	assert.NoError(t, err)
+	assert.Equal(t, 5000.0, power)
+}
+
 // TestBatteryGridChargeCircuit guards that grid charging respects the limits of a metered root circuit:
 // no start without headroom for the charge power limit, stop once over limit.
 func TestBatteryGridChargeCircuit(t *testing.T) {

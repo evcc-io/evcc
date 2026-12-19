@@ -267,13 +267,15 @@ func batteryGridChargeExempt(meter api.Meter) bool {
 	return ok && e.GridChargeExempt()
 }
 
-// batteryGridChargePower returns the summed grid charge power of the controllable, not exempt batteries, error if any is unknown.
+// batteryGridChargePower returns the summed grid charge power of the not exempt batteries that can be grid charged, error if any is unknown.
 // Per battery the grid charge power is used if configured, otherwise the charge power limit.
 func (site *Site) batteryGridChargePower() (float64, error) {
 	var res float64
 	for _, dev := range site.batteryMeters {
 		meter := dev.Instance()
-		if !api.HasCap[api.BatteryController](meter) || batteryGridChargeExempt(meter) {
+
+		// a battery that cannot be grid charged draws no charge power
+		if ctrl, ok := api.Cap[api.BatteryController](meter); !ok || !slices.Contains(ctrl.BatteryModes(), api.BatteryCharge) || batteryGridChargeExempt(meter) {
 			continue
 		}
 
