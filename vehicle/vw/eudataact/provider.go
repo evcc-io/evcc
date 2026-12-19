@@ -174,46 +174,28 @@ func newest(data []point, name string) *point {
 	return best
 }
 
-// cruisingRange returns the freshest electric range in km from the indexed
-// battery_state_report.cruising_ranges entries (Cupra Born)
+// cruisingRange returns the range in km from battery_state_report.cruising_ranges.[0]
+// if that entry is electric (Cupra Born)
 func cruisingRange(data []point) (float64, bool) {
-	var (
-		res float64
-		seq uint64
-		ok  bool
-	)
-
-	for _, p := range data {
-		idx, found := strings.CutPrefix(p.Name, FieldCruisingRanges)
-		if !found {
-			continue
-		}
-		if idx, found = strings.CutSuffix(idx, "].range"); !found {
-			continue
-		}
-
-		r := newest(data, p.Name)
-		if ok && r.Seq <= seq {
-			continue
-		}
-
-		if e := newest(data, FieldCruisingRanges+idx+"].engine_type"); e == nil || e.Value != EngineTypeElectric {
-			continue
-		}
-
-		f, err := strconv.ParseFloat(r.Value, 64)
-		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-			continue
-		}
-
-		if u := newest(data, FieldCruisingRanges+idx+"].unit"); u != nil && strings.Contains(strings.ToUpper(u.Value), "MILE") {
-			f *= kmPerMile
-		}
-
-		res, seq, ok = f, r.Seq, true
+	r := newest(data, FieldCruisingRange0+"range")
+	if r == nil {
+		return 0, false
 	}
 
-	return res, ok
+	if e := newest(data, FieldCruisingRange0+"engine_type"); e == nil || e.Value != EngineTypeElectric {
+		return 0, false
+	}
+
+	f, err := strconv.ParseFloat(r.Value, 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+
+	if u := newest(data, FieldCruisingRange0+"unit"); u != nil && strings.Contains(strings.ToUpper(u.Value), "MILE") {
+		f *= kmPerMile
+	}
+
+	return f, true
 }
 
 var _ api.VehicleOdometer = (*Provider)(nil)

@@ -33,13 +33,19 @@ func TestCruisingRange(t *testing.T) {
 		ok   bool
 		rng  float64
 	}{
-		{"electric entry", []point{
-			{Name: prefix + "[0].range", Value: "500", Seq: 2},
-			{Name: prefix + "[0].engine_type", Value: "ENGINE_TYPE_PETROL_GASOLINE", Seq: 2},
-			{Name: prefix + "[1].range", Value: "226", Seq: 1},
-			{Name: prefix + "[1].engine_type", Value: EngineTypeElectric, Seq: 1},
-			{Name: prefix + "[1].unit", Value: "RANGE_UNIT_KM", Seq: 1},
+		{"electric", []point{
+			{Name: prefix + "[0].range", Value: "226"},
+			{Name: prefix + "[0].engine_type", Value: EngineTypeElectric},
+			{Name: prefix + "[0].unit", Value: "RANGE_UNIT_KM"},
 		}, true, 226},
+		{"not electric", []point{
+			{Name: prefix + "[0].range", Value: "500"},
+			{Name: prefix + "[0].engine_type", Value: "ENGINE_TYPE_PETROL_GASOLINE"},
+		}, false, 0},
+		{"index 1 ignored", []point{
+			{Name: prefix + "[1].range", Value: "226"},
+			{Name: prefix + "[1].engine_type", Value: EngineTypeElectric},
+		}, false, 0},
 		{"miles", []point{
 			{Name: prefix + "[0].range", Value: "100"},
 			{Name: prefix + "[0].engine_type", Value: EngineTypeElectric},
