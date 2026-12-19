@@ -1,0 +1,94 @@
+template: fox-ess-h3-smart
+products:
+  - brand: FoxESS
+    description:
+      generic: H3-Pro/Smart Series Hybrid Inverter
+  - brand: A-Tronix
+    description:
+      generic: AX Plus Hybrid Inverter
+requirements:
+  description:
+    de: |
+      Die Einspeisebegrenzung nutzt die Exportleistungsgrenze des Wechselrichters (Register 46616) und begrenzt die Einspeisung am Netzanschlusspunkt auf den geforderten Prozentsatz der AC-Nennleistung. Dafür muss der Netzzähler bzw. CT des Wechselrichters angeschlossen sein.
+      Ist am Wechselrichter dauerhaft eine niedrigere Einspeisegrenze eingestellt (z. B. eine Vorgabe des Netzbetreibers), diese als „Einspeisegrenze im Normalbetrieb“ eintragen. Sie wird nach dem Ende der Begrenzung wiederhergestellt und nie überschritten.
+    en: |
+      Export limitation uses the inverter's export power limit (register 46616) and limits the export at the grid connection point to the requested percentage of the nominal AC power. The inverter's grid meter or CT must be connected.
+      If a lower export limit is permanently configured on the inverter (e.g. required by the grid operator), enter it as "Export limit in normal operation". It is restored when curtailment ends and never exceeded.
+protocols: [modbus]
+params:
+  - name: modbus
+    choice: ["rs485", "tcpip"]
+    id: 247
+  - name: maxacpower
+    service: modbus/read?address=39053&type=holding&encoding=int32&{modbus} # Rated power Pn, kW with gain 1000 = W
+    required: true
+  - name: exportlimit
+    type: int
+    unit: W
+    description:
+      en: Export limit in normal operation
+      de: Einspeisegrenze im Normalbetrieb
+    help:
+      en: Export limit that applies without curtailment, e.g. a limit required by the grid operator. Leave empty for the nominal AC power.
+      de: Einspeisegrenze, die ohne Abregelung gilt, z. B. eine Vorgabe des Netzbetreibers. Leer lassen für die AC-Nennleistung.
+render: |
+  {{- $nominal := int (maxf .maxacpower 1) }}
+  {{- $normal := $nominal }}
+  {{- if or .exportlimit (eq (toString .exportlimit) "0") }}
+  {{- $normal = int (maxf 0 (minf $nominal .exportlimit)) }}
+  {{- end }}
+  type: custom
+  # EEG feed-in curtailment via the export power limit
+  #   46616 Export Power Limit, I32 W across 46616 (high word) and 46617 (low word), range [0, Pmax]
+  # The battery-control registers of the fox-ess-h3-smart meter (46001-46004, 46607-46611, 49203) are not touched.
+  curtail:
+    source: go
+    script: |
+      // percent of nominal AC power to W, never above the export limit of normal operation
+      limit := {{ $normal }}
+      if curtail < 100 {
+        limit = curtail * {{ $nominal }} / 100
+      }
+      if limit > {{ $normal }} {
+        limit = {{ $normal }}
+      }
+      if limit < 0 {
+        limit = 0
+      }
+      limit
+    out:
+      - name: limit
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 46616 # Export Power Limit, I32 W (high word 46616, low word 46617)
+            type: writemultiple
+            encoding: int32
+  curtailed:
+    source: go
+    in:
+      - name: limit
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 46616 # Export Power Limit, I32 W (high word 46616, low word 46617)
+            type: holding
+            decode: int32
+    script: |
+      // the normal export limit or more (e.g. the inverter's unset default) means uncurtailed
+      p := 100
+      if limit < {{ $normal }} {
+        // round, the watt conversion does not reproduce the written percent exactly
+        p = (limit*100 + {{ $nominal }}/2) / {{ $nominal }}
+      }
+      if p < 0 {
+        p = 0
+      }
+      if p > 100 {
+        p = 100
+      }
+      p
