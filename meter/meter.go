@@ -93,6 +93,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 		implement.May(m, implement.BatteryCapacity(capacity))
 		implement.May(m, implement.BatterySocLimiter(socLimiter))
 		implement.May(m, implement.BatteryPowerLimiter(powerLimiter))
+		implement.May(m, implement.BatteryGridChargeExempt(cc.batteryPowerLimitsCtx.ExemptDecorator()))
 
 		// limitSoc expresses normal/holddischarge/charge through the reserve soc (holddischarge uses the live soc),
 		// batteryMode switches the device's operating mode. Configured together the limit is written first.

@@ -246,17 +246,27 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 	return false
 }
 
-// batteryCircuitManaged reports whether the root circuit sees the battery: a meterless circuit sums loadpoints only
+// batteryCircuitManaged reports whether the root circuit sees the battery: a meterless circuit sums loadpoints only.
+// Grid charging is only managed if a controllable battery is not exempt.
 func (site *Site) batteryCircuitManaged() bool {
-	return site.circuit != nil && site.circuit.HasMeter()
+	return site.circuit != nil && site.circuit.HasMeter() && slices.ContainsFunc(site.batteryMeters, func(dev config.Device[api.Meter]) bool {
+		meter := dev.Instance()
+		return api.HasCap[api.BatteryController](meter) && !batteryGridChargeExempt(meter)
+	})
 }
 
-// batteryMaxChargePower returns the summed charge power limit of the controllable batteries, 0 if any is unknown
+// batteryGridChargeExempt reports whether the battery's inverter limits its own grid import
+func batteryGridChargeExempt(meter api.Meter) bool {
+	e, ok := api.Cap[api.BatteryGridChargeExempt](meter)
+	return ok && e.GridChargeExempt()
+}
+
+// batteryMaxChargePower returns the summed charge power limit of the controllable, non-exempt batteries, 0 if any is unknown
 func (site *Site) batteryMaxChargePower() float64 {
 	var res float64
 	for _, dev := range site.batteryMeters {
 		meter := dev.Instance()
-		if !api.HasCap[api.BatteryController](meter) {
+		if !api.HasCap[api.BatteryController](meter) || batteryGridChargeExempt(meter) {
 			continue
 		}
 

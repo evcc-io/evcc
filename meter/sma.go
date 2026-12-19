@@ -48,11 +48,11 @@ func NewSMAFromConfig(other map[string]any) (api.Meter, error) {
 		return nil, err
 	}
 
-	return NewSMA(cc.URI, cc.Password, cc.Interface, cc.Serial, cc.Scale, cc.Usage, cc.DC, cc.batteryCapacity.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits.Decorator())
+	return NewSMA(cc.URI, cc.Password, cc.Interface, cc.Serial, cc.Scale, cc.Usage, cc.DC, cc.batteryCapacity.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits)
 }
 
 // NewSMA creates an SMA meter
-func NewSMA(uri, password, iface string, serial uint32, scale float64, usage string, dc bool, capacity func() (float64, error), batterySocLimits, batteryPowerLimits func() (float64, float64, error)) (*SMA, error) {
+func NewSMA(uri, password, iface string, serial uint32, scale float64, usage string, dc bool, capacity func() (float64, error), batterySocLimits func() (float64, float64, error), batteryPowerLimits batteryPowerLimits) (*SMA, error) {
 	sm := &SMA{
 		Caps:  implement.New(),
 		uri:   uri,
@@ -99,7 +99,8 @@ func NewSMA(uri, password, iface string, serial uint32, scale float64, usage str
 		}
 		implement.May(sm, implement.BatteryCapacity(capacity))
 		implement.May(sm, implement.BatterySocLimiter(batterySocLimits))
-		implement.May(sm, implement.BatteryPowerLimiter(batteryPowerLimits))
+		implement.May(sm, implement.BatteryPowerLimiter(batteryPowerLimits.Decorator()))
+		implement.May(sm, implement.BatteryGridChargeExempt(batteryPowerLimits.ExemptDecorator()))
 	}
 
 	if isHybridInverter && usage == "pv" {

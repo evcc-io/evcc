@@ -121,6 +121,19 @@ func floatPair(a, b func() (float64, error)) func() (float64, float64, error) {
 type batteryPowerLimits struct {
 	MaxChargePower    float64
 	MaxDischargePower float64
+	GridChargeExempt  bool
+}
+
+// ExemptDecorator returns an api.BatteryGridChargeExempt decorator
+func (m *batteryPowerLimits) ExemptDecorator() func() bool {
+	return exemptDecorator(m.GridChargeExempt)
+}
+
+func exemptDecorator(exempt bool) func() bool {
+	if !exempt {
+		return nil
+	}
+	return func() bool { return true }
 }
 
 // var _ api.BatteryPowerLimiter = (*batteryPowerLimits)(nil)
@@ -142,6 +155,12 @@ func (m *batteryPowerLimits) Decorator() func() (float64, float64, error) {
 type batteryPowerLimitsCtx struct {
 	MaxChargePower    any // static W value or float plugin
 	MaxDischargePower any // static W value or float plugin
+	GridChargeExempt  bool
+}
+
+// ExemptDecorator returns an api.BatteryGridChargeExempt decorator
+func (m *batteryPowerLimitsCtx) ExemptDecorator() func() bool {
+	return exemptDecorator(m.GridChargeExempt)
 }
 
 // var _ api.BatteryPowerLimiter = (*batteryPowerLimitsCtx)(nil)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
@@ -647,6 +648,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		maxCurrent   float64         // circuit current limit, 0 = none
 		current      float64         // circuit current
 		meterless    bool            // circuit power sums loadpoints only
+		exempt       bool            // inverter limits its own grid import
 		expect       api.BatteryMode
 		expectApply  bool
 	}{
@@ -664,6 +666,8 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		{name: "start without current headroom", mode: api.BatteryNormal, chargeLimit: 5800, validated: 5800, maxCurrent: 34, current: 32, expect: hold, expectApply: true},
 		{name: "stop when over current", mode: api.BatteryCharge, circuitPower: 8000, maxCurrent: 34, current: 40, expect: hold, expectApply: true},
 		{name: "keep charging over current without meter", mode: api.BatteryCharge, circuitPower: 8000, maxCurrent: 34, current: 40, meterless: true, expect: api.BatteryCharge},
+		{name: "start without headroom when exempt", mode: api.BatteryNormal, chargeLimit: 5000, validated: 3000, exempt: true, expect: api.BatteryCharge, expectApply: true},
+		{name: "keep charging over power when exempt", mode: api.BatteryCharge, circuitPower: 12000, exempt: true, expect: api.BatteryCharge},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -679,6 +683,14 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 					api.BatteryController
 					api.BatteryPowerLimiter
 				}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: tc.chargeLimit}}
+			}
+			if tc.exempt {
+				bat = &struct {
+					api.Meter
+					api.BatteryController
+					api.BatteryPowerLimiter
+					api.BatteryGridChargeExempt
+				}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: tc.chargeLimit}, BatteryGridChargeExempt: implement.BatteryGridChargeExempt(func() bool { return true })}
 			}
 
 			circuit := api.NewMockCircuit(ctrl)
@@ -711,7 +723,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 			started := site.updateBatteryMode(true, false, api.Rate{})
 
 			assert.Equal(t, tc.expect, site.GetBatteryMode())
-			assert.Equal(t, !tc.meterless && tc.mode != api.BatteryCharge && tc.expect == api.BatteryCharge, started, "charging started")
+			assert.Equal(t, !tc.meterless && !tc.exempt && tc.mode != api.BatteryCharge && tc.expect == api.BatteryCharge, started, "charging started")
 
 			ctrl.Finish()
 		})
