@@ -83,7 +83,6 @@ type batteryDetail struct {
 	loadpoint    *int              // originating loadpoint id for loadpoint/vehicle entries
 	controllable bool              // device can act on suggestions
 	modes        []api.BatteryMode // modes the battery controller supports
-	precondition []float32         // late charging window charged by the loadpoint itself (Wh per slot)
 }
 
 // batteryKey and loadpointKey build the canonical device keys used for
@@ -142,8 +141,8 @@ func optimizerAuth(req *http.Request) {
 	}
 }
 
-// errOptimizerNotReady means battery measurements aren't available yet (e.g. at
-// startup); the slot gate is left open so the next cycle retries.
+// errOptimizerNotReady means battery measurements or a vehicle SoC aren't available
+// yet (e.g. at startup); the slot gate is left open so the next cycle retries.
 var errOptimizerNotReady = errors.New("battery measurements not ready")
 
 // optimizerInterval is the minimum gap between runs in automatic mode. The gate is

@@ -266,10 +266,12 @@ func (lp *Loadpoint) plannerActive() (active bool) {
 
 	// the optimizer starts and stops by itself, the planner's rules below don't
 	// apply. Its plan is active during a slot, while the deadline is critical and
-	// through a short gap before its next slot.
+	// through a short gap before its next slot. Late charging holds back slots of a schedule
+	// solved before its room was used up.
 	if optimized {
-		active = active || lp.planDeadlineCritical()
-		if !active && lp.optimizerPlanGap() {
+		hold := lp.lateChargingHold()
+		active = active && !hold || lp.planDeadlineCritical()
+		if !active && !hold && lp.optimizerPlanGap() {
 			lp.log.DEBUG.Printf("plan: avoid re-start within %v, continuing until %s", tariff.SlotDuration, planStart.Round(time.Second).Local())
 			active = true
 		}

@@ -26,6 +26,7 @@ const (
 	Database           = "database"
 	System             = "system"
 	Timezone           = "timezone"
+	TimezoneConfigured = "timezoneConfigured"
 	Fatal              = "fatal"
 	StartupCompleted   = "startupCompleted" // false: starting, true: started
 	ApiReady           = "apiReady"         // http handlers are registered

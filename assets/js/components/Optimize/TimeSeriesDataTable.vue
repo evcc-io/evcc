@@ -1,22 +1,25 @@
 <template>
 	<div class="table-responsive">
 		<table class="table table-sm text-nowrap w-auto">
-			<thead>
-				<tr>
-					<th scope="col" class="sticky-col"></th>
-					<th
-						v-for="hour in hourGroups"
-						:key="hour.key"
-						scope="col"
-						:colspan="hour.span"
-						class="text-start hour-start"
-					>
-						{{ hour.label }}
-					</th>
-				</tr>
-			</thead>
 			<tbody>
 				<template v-for="(group, groupIndex) in groups" :key="groupIndex">
+					<tr v-if="group.section && groupIndex > 0">
+						<td :colspan="slotCount + 1" class="border-0 py-4"></td>
+					</tr>
+					<tr v-if="group.section" class="hours">
+						<th scope="col" class="sticky-col fw-bold text-uppercase text-muted">
+							{{ group.section }}
+						</th>
+						<th
+							v-for="hour in hourGroups"
+							:key="hour.key"
+							scope="col"
+							:colspan="hour.span"
+							class="text-start hour-start"
+						>
+							{{ hour.label }}
+						</th>
+					</tr>
 					<tr v-if="group.title">
 						<th scope="row" class="sticky-col group-header">
 							<div class="d-flex align-items-center gap-2">
@@ -65,6 +68,7 @@ import formatter from "@/mixins/formatter";
 import colors from "@/colors";
 import { demandTitle } from "./chart";
 import type { CURRENCY, BatteryDetail, DemandDetail } from "@/types/evcc";
+import { dateParts } from "@/utils/time";
 
 export interface EvoptData {
 	req: {
@@ -104,6 +108,7 @@ interface Row {
 }
 
 interface RowGroup {
+	section?: string; // starts a block with its own hour row
 	title?: string;
 	color?: string;
 	dash?: string;
@@ -116,10 +121,6 @@ export default defineComponent({
 	props: {
 		evopt: {
 			type: Object as PropType<EvoptData>,
-			required: true,
-		},
-		mode: {
-			type: String as PropType<"request" | "response">,
 			required: true,
 		},
 		batteryDetails: {
@@ -152,19 +153,19 @@ export default defineComponent({
 			return this.evopt?.req.time_series.dt.length || 0;
 		},
 		hourStarts(): boolean[] {
-			return this.timestamps.map((ts, i) => i > 0 && new Date(ts).getMinutes() === 0);
+			return this.timestamps.map((ts, i) => i > 0 && dateParts(new Date(ts)).minute === 0);
 		},
 		// one th per hour, spanning its slots; midnight carries the weekday
 		hourGroups(): { key: string; label: string; span: number }[] {
 			const groups: { key: string; label: string; span: number }[] = [];
 			for (let i = 0; i < this.slotCount; i++) {
 				const d = new Date(this.timestamps[i] || 0);
-				const key = `${d.getDate()}-${d.getHours()}`;
+				const { day, hour } = dateParts(d);
+				const key = `${day}-${hour}`;
 				const last = groups[groups.length - 1];
 				if (last?.key === key) {
 					last.span++;
 				} else {
-					const hour = d.getHours();
 					const label = hour === 0 ? `${this.weekdayShort(d)} 0` : String(hour);
 					groups.push({ key, label, span: 1 });
 				}
@@ -172,7 +173,7 @@ export default defineComponent({
 			return groups;
 		},
 		groups(): RowGroup[] {
-			return this.mode === "request" ? this.requestGroups() : this.responseGroups();
+			return [...this.requestGroups(), ...this.responseGroups()];
 		},
 	},
 	methods: {
@@ -182,6 +183,7 @@ export default defineComponent({
 			const demand = this.powerRow("Household Demand", ts.gt, colors.muted || "");
 			return [
 				{
+					section: "Inputs",
 					rows: [
 						this.powerRow("Solar Forecast", ts.ft, colors.forecast || ""),
 						demand,
@@ -215,6 +217,7 @@ export default defineComponent({
 			const res = this.evopt.res;
 			const groups: RowGroup[] = [
 				{
+					section: "Plan",
 					title: "Grid",
 					dash: colors.grid || "",
 					rows: [
@@ -325,7 +328,7 @@ export default defineComponent({
 	padding: 0.25rem 0.5rem;
 	border-color: rgba(147, 148, 158, 0.1);
 }
-.table thead th {
+.table .hours th {
 	color: var(--bs-gray-medium);
 	font-weight: normal;
 	border-left: 1px solid rgba(147, 148, 158, 0.25);
@@ -339,10 +342,10 @@ export default defineComponent({
 	border-right: 1px solid rgba(147, 148, 158, 0.25);
 	padding-right: 1rem;
 }
-.table thead .sticky-col {
+.table .hours .sticky-col {
 	border: none;
 }
-.table thead th:nth-child(2) {
+.table .hours th:nth-child(2) {
 	border-left: none;
 }
 .group-header {

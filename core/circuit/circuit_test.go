@@ -209,3 +209,27 @@ func TestCircuitPowersFailure(t *testing.T) {
 	assert.Equal(t, 5.0, c.GetMaxPhaseCurrent(), "unsigned current")
 	assert.Equal(t, 1000.0, pc.GetChargePower(), "parent updated")
 }
+
+func TestCircuitPowerFailureTimeout(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	cm := struct {
+		*api.MockMeter
+		*api.MockPhaseCurrents
+	}{api.NewMockMeter(ctrl), api.NewMockPhaseCurrents(ctrl)}
+	c, err := New(util.NewLogger("foo"), "circuit", 16, 0, cm, time.Minute)
+	require.NoError(t, err)
+
+	cm.MockMeter.EXPECT().CurrentPower().Return(0.0, nil)
+	cm.MockPhaseCurrents.EXPECT().Currents().Return(0.0, 0.0, 0.0, nil)
+	require.NoError(t, c.Update(nil))
+
+	cm.MockMeter.EXPECT().CurrentPower().Return(0.0, errors.New("offline")).AnyTimes()
+
+	require.ErrorContains(t, c.Update(nil), "circuit power")
+	assert.Equal(t, 16.0, c.ValidateCurrent(0, 16), "within timeout")
+
+	c.currentUpdated = time.Now().Add(-2 * time.Minute)
+	require.ErrorContains(t, c.Update(nil), "circuit power")
+	assert.Equal(t, 0.0, c.ValidateCurrent(0, 16), "beyond timeout")
+}

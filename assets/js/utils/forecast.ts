@@ -8,6 +8,7 @@ import type {
   UiSolarDetails,
 } from "@/types/evcc";
 import deepCopy from "./deepClone";
+import { addDays, dayKey } from "./time";
 
 export enum ForecastType {
   Solar = "solar",
@@ -48,14 +49,6 @@ export function expandForecast(forecast?: Forecast): UiForecast {
   };
 }
 
-// return the date in local YYYY-MM-DD format
-function toDayString(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 // return only slots that are on a given date, ignores slots that are in the past
 export function filterEntriesByDate(
   entries: UiTimeseriesEntry[],
@@ -64,16 +57,14 @@ export function filterEntriesByDate(
   const now = new Date();
   return entries.filter(({ ts }) => {
     const isPast = new Date(ts) < now;
-    const dateMatches = toDayString(new Date(ts)) === dayString;
+    const dateMatches = dayKey(new Date(ts)) === dayString;
     return !isPast && dateMatches;
   });
 }
 
-// return the date in local YYYY-MM-DD format
+// return the date in YYYY-MM-DD format
 export function dayStringByOffset(day: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + day);
-  return toDayString(date);
+  return dayKey(addDays(new Date(), day));
 }
 
 // return the highest slot for a given day (0 = today, 1 = tomorrow, etc.)

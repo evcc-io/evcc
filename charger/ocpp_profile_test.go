@@ -237,3 +237,38 @@ func (suite *ocppTestSuite) TestDefaultProfiles() {
 		assert.Zero(t, profile.TransactionId)
 	}
 }
+
+func (suite *ocppTestSuite) TestRebootReappliesProfile() {
+	t := suite.T()
+
+	id := suite.stationID("reboot-profile")
+	cp, _, _ := suite.startChargePoint(id, 1)
+	h := &ocppProfileHandler{profiles: make(chan *smartcharging.SetChargingProfileRequest, 16)}
+	cp.SetSmartChargingHandler(h)
+	require.NoError(t, cp.Start(ocppTestUrl))
+	charger, err := NewOCPPFromConfig(t.Context(), map[string]any{"stationid": id, "connecttimeout": ocppTestConnectTimeout.String()})
+	require.NoError(t, err)
+
+	// no profile sent yet, nothing to restore
+	_, err = cp.BootNotification("model", "vendor")
+	require.NoError(t, err)
+	_, err = charger.Status()
+	require.NoError(t, err)
+	require.Empty(t, h.profiles)
+
+	require.NoError(t, charger.Enable(false))
+	require.Len(t, h.profiles, 1)
+	<-h.profiles
+
+	_, err = cp.BootNotification("model", "vendor")
+	require.NoError(t, err)
+	_, err = charger.Status()
+	require.NoError(t, err)
+	require.Len(t, h.profiles, 1)
+	profile := (<-h.profiles).ChargingProfile
+	assert.Equal(t, 0.0, profile.ChargingSchedule.ChargingSchedulePeriod[0].Limit)
+
+	_, err = charger.Status()
+	require.NoError(t, err)
+	require.Empty(t, h.profiles)
+}

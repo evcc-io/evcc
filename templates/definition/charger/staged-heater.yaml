@@ -1,0 +1,76 @@
+template: staged-heater
+products:
+  - description:
+      de: Mehrstufiger Heizstab
+      en: Staged heating rod
+requirements:
+  description:
+    de: |
+      Dreiphasiger Heizstab ohne eigene Leistungsregelung, dessen Heizwendeln einzeln über Relais (z. B. Shelly 1PM) geschaltet werden.
+      Je nach Überschuss werden ein bis drei Stufen zugeschaltet.
+      Die Heizwendeln müssen in Sternschaltung mit Neutralleiter angeschlossen sein.
+      Dreieckschaltung wird nicht unterstützt.
+      Relais ohne Leistungsmessung benötigen einen separaten Zähler an der Heizung.
+      Der Höchststrom der Heizung muss mindestens (2 × Leistung je Stufe) / 230 V betragen, sonst bleibt der Heizstab auf Stufe 1.
+      Bis 1.500 W je Stufe reicht der Standard von 16 A.
+    en: |
+      Three-phase heating rod without its own power control whose heating elements are switched individually by relays (e.g. Shelly 1PM).
+      Depending on surplus, one to three stages are switched on.
+      The heating elements must be wired in star with neutral.
+      Delta wiring is not supported.
+      Relays without power metering need a separate meter on the heater.
+      The max current of the heater must be at least (2 × power per stage) / 230 V, otherwise the heating rod stays at stage 1.
+      The default of 16 A is sufficient up to 1,500 W per stage.
+  evcc: ["skiptest"]
+group: heatinggeneric
+protocols: []
+params:
+  - name: stage1
+    type: device
+    class: charger
+    usage: switch
+    required: true
+    description:
+      de: Relais Stufe 1 (L1)
+      en: Relay stage 1 (L1)
+  - name: stage2
+    type: device
+    class: charger
+    usage: switch
+    description:
+      de: Relais Stufe 2 (L2)
+      en: Relay stage 2 (L2)
+  - name: stage3
+    type: device
+    class: charger
+    usage: switch
+    description:
+      de: Relais Stufe 3 (L3)
+      en: Relay stage 3 (L3)
+  - name: steppower
+    type: int
+    required: true
+    unit: W
+    description:
+      de: Leistung je Stufe (Phase)
+      en: Power per stage (phase)
+    help:
+      de: Gesamtleistung laut Typenschild geteilt durch die Zahl der Stufen, z. B. 4.500 W / 3 = 1.500 W
+      en: Total rated power divided by the number of stages, e.g. 4,500 W / 3 = 1,500 W
+    example: 1500
+render: |
+  type: staged-heater
+  stage1:
+    type: device
+    name: {{ .stage1 }}
+  {{- if or .stage2 .stage3 }}
+  stage2:
+    type: device
+    name: {{ .stage2 }}
+  {{- end }}
+  {{- if .stage3 }}
+  stage3:
+    type: device
+    name: {{ .stage3 }}
+  {{- end }}
+  steppower: {{ .steppower }}
