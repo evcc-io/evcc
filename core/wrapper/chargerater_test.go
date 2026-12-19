@@ -219,7 +219,7 @@ func TestTailEnergy(t *testing.T) {
 	_, _ = cr.ChargedEnergy()
 
 	// standby consumption after the tail window is ignored and the meter no longer read
-	clck.Add(maxTailDuration + time.Second)
+	clck.Add(MaxTailDuration + time.Second)
 	me.EXPECT().TotalEnergy().Return(120.5, nil)
 	if f, err := cr.ChargedEnergy(); f < 20.069 || f > 20.071 || err != nil {
 		t.Errorf("energy: %.3f %v", f, err)
@@ -334,7 +334,7 @@ func TestEnableEnergy(t *testing.T) {
 	energy(1.4)
 
 	// later start without enable uses its own reading, standby is excluded
-	clck.Add(maxTailDuration + time.Second)
+	clck.Add(MaxTailDuration + time.Second)
 	me.EXPECT().TotalEnergy().Return(102.0, nil)
 	cr.StartCharge(true)
 
@@ -342,7 +342,7 @@ func TestEnableEnergy(t *testing.T) {
 	energy(1.9)
 
 	// enable long before charging starts is ignored
-	clck.Add(maxTailDuration + time.Second)
+	clck.Add(MaxTailDuration + time.Second)
 	me.EXPECT().TotalEnergy().Return(103.0, nil)
 	cr.EnableCharge()
 
@@ -354,7 +354,7 @@ func TestEnableEnergy(t *testing.T) {
 	energy(2.4)
 
 	// reset drops the energy since enable
-	clck.Add(maxTailDuration + time.Second)
+	clck.Add(MaxTailDuration + time.Second)
 	me.EXPECT().TotalEnergy().Return(104.5, nil)
 	cr.EnableCharge()
 
@@ -368,7 +368,7 @@ func TestEnableEnergy(t *testing.T) {
 	energy(0.4)
 
 	// plug-in and charging detected in the same status update keep the enable reading
-	clck.Add(maxTailDuration + time.Second)
+	clck.Add(MaxTailDuration + time.Second)
 	me.EXPECT().TotalEnergy().Return(106.0, nil)
 	cr.EnableCharge()
 
