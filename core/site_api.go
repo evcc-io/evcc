@@ -462,8 +462,8 @@ func (site *Site) GetGridExportLimit() float64 {
 
 // SetGridExportLimit sets the static grid export power limit in W (0 = disabled)
 func (site *Site) SetGridExportLimit(power float64) error {
-	if power < 0 {
-		return fmt.Errorf("invalid grid export limit: %g", power)
+	if err := validateExportLimit(power); err != nil {
+		return err
 	}
 
 	site.Lock()

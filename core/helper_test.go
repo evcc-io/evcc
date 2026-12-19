@@ -1,6 +1,7 @@
 package core
 
 import (
+	"math"
 	"slices"
 	"testing"
 
@@ -36,5 +37,22 @@ func TestCircuitChainMaxPower(t *testing.T) {
 		{"lower child limit", []float64{4000, 7000}, 4000},
 	} {
 		assert.Equal(t, tc.res, circuitChainMaxPower(chain(tc.limits...)), tc.name)
+	}
+}
+
+func TestValidateExportLimit(t *testing.T) {
+	for _, tc := range []struct {
+		limit float64 // W
+		ok    bool
+	}{
+		{0, true}, // unset
+		{4321, true},
+		{maxSitePower, true},
+		{maxSitePower + 1, false},
+		{-4321, false},
+		{math.Inf(1), false},
+	} {
+		err := validateExportLimit(tc.limit)
+		assert.Equal(t, tc.ok, err == nil, "%g W", tc.limit)
 	}
 }

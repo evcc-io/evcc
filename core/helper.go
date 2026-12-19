@@ -9,6 +9,10 @@ import (
 	"github.com/evcc-io/evcc/util/config"
 )
 
+// maxSitePower bounds site powers like household demand, solar production and the grid
+// export limit. Input above it is broken: the optimizer cannot build a model from it.
+const maxSitePower = 1e6 // W
+
 var (
 	status   = map[bool]string{false: "disable", true: "enable"}
 	presence = map[bool]string{false: "✗", true: "✓"}
@@ -75,4 +79,13 @@ func nonZeroEnergy(f float64, err error) (float64, error) {
 		return 0, api.ErrNotAvailable
 	}
 	return f, err
+}
+
+// validateExportLimit rejects a grid export limit outside 0 to maxSitePower, e.g. a negative
+// feed-in cap from a HEMS. Zero means unset.
+func validateExportLimit(p float64) error {
+	if p < 0 || p > maxSitePower {
+		return fmt.Errorf("invalid grid export limit: %.4gW", p)
+	}
+	return nil
 }
