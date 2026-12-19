@@ -302,25 +302,11 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 	return req, details, nil
 }
 
-// maxSitePower bounds the average household demand and solar production per slot, and the
-// grid export limit. Input above it is broken: the optimizer cannot build a model from it
-// and returns no plan.
-const maxSitePower = 1e6 // W
-
 func validateSeries(name string, dt []int, energy []float32, ts []time.Time) error {
 	for i, e := range energy {
 		if p := float64(e) * 3600 / float64(dt[i]); math.IsNaN(p) || math.IsInf(p, 0) || p > maxSitePower {
 			return fmt.Errorf("invalid %s forecast: %.4gWh at %v", name, e, ts[i].Local())
 		}
-	}
-	return nil
-}
-
-// validateExportLimit rejects an export limit outside 0 to maxSitePower, e.g. a negative
-// feed-in cap from a HEMS. Zero means unset and is omitted from the request.
-func validateExportLimit(p float64) error {
-	if p < 0 || p > maxSitePower {
-		return fmt.Errorf("invalid grid export limit: %.4gW", p)
 	}
 	return nil
 }

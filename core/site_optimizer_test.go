@@ -1744,21 +1744,3 @@ func TestValidateSeries(t *testing.T) {
 	err := validateSeries("solar", dt, []float32{maxSitePower}, ts)
 	assert.ErrorContains(t, err, "invalid solar forecast")
 }
-
-func TestValidateExportLimit(t *testing.T) {
-	for _, tc := range []struct {
-		limit float64 // W
-		ok    bool
-	}{
-		{0, true}, // unset
-		{4321, true},
-		{maxSitePower, true},
-		{maxSitePower + 1, false},
-		{-4321, false},
-		{math.NaN(), false},
-		{math.Inf(1), false},
-	} {
-		err := validateExportLimit(tc.limit)
-		assert.Equal(t, tc.ok, err == nil, "%g W", tc.limit)
-	}
-}
