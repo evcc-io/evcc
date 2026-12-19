@@ -335,31 +335,17 @@ func TestSigenergyEVDCIdleSyncsDisabled(t *testing.T) {
 }
 
 func TestSigenergyEVDCDisableRejected(t *testing.T) {
-	tc := []struct {
-		state   uint16
-		err     bool
-		enabled bool
-	}{
-		// no vehicle: the device rejects stop but is not charging, so the stop succeeds
-		{evdcStateIdle, false, false},
-		// vehicle connected: a rejected stop is still an error
-		{evdcStateOccupied, true, true},
-	}
-
-	for _, tc := range tc {
-		wb, h := evdcTestCharger(t, evdcRegs(tc.state))
+	// a rejected stop is an error and leaves the cached state untouched,
+	// also while Idle (the device rejects start/stop without a vehicle)
+	for _, state := range []uint16{evdcStateIdle, evdcStateOccupied} {
+		wb, h := evdcTestCharger(t, evdcRegs(state))
 		wb.enabled = true
 		h.failWrites = true
 
-		err := wb.Enable(false)
-		if tc.err {
-			assert.Error(t, err, "state %d", tc.state)
-		} else {
-			assert.NoError(t, err, "state %d", tc.state)
-		}
+		assert.Error(t, wb.Enable(false), "state %d", state)
 
 		enabled, err := wb.Enabled()
 		require.NoError(t, err)
-		assert.Equal(t, tc.enabled, enabled, "state %d", tc.state)
+		assert.True(t, enabled, "state %d", state)
 	}
 }
