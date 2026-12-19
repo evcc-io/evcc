@@ -1959,13 +1959,17 @@ func (lp *Loadpoint) customThresholds() bool {
 // effectiveSolarShare returns the solar share. Below prioritySoc a discharging battery
 // must not cover the non-solar part of the min power, so all of it must be surplus.
 func (lp *Loadpoint) effectiveSolarShare(batteryPower float64) float64 {
-	// the optimizer plans grid use itself, the solar share setting is disabled then
-	if lp.activeSuggestion() != nil {
+	belowPrioritySoc := batteryPower > 0 && lp.GetBatteryBoost() == boostDisabled &&
+		lp.site.GetBatterySoc() < lp.site.GetPrioritySoc()
+
+	if s := lp.activeSuggestion(); s != nil {
+		if share := lp.surplusShare(s); share > 0 && !belowPrioritySoc {
+			return share
+		}
 		return 1
 	}
 	share := lp.GetSolarShare()
-	if share < 1 && batteryPower > 0 && lp.GetBatteryBoost() == boostDisabled &&
-		lp.site.GetBatterySoc() < lp.site.GetPrioritySoc() {
+	if share < 1 && belowPrioritySoc {
 		return 1
 	}
 	return share
@@ -2853,7 +2857,7 @@ NO_DIM:
 				err = e
 				break
 			}
-			// surplus regime or stop: the pv loop below tracks the measured surplus
+			// (partial) surplus regime or stop: the pv loop below tracks the measured surplus
 		}
 
 		// cheap tariff
