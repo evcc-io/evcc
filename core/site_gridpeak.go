@@ -87,8 +87,6 @@ func (site *Site) getGridPeakLimit() float64 {
 // gridPeakLimiter supplies a grid import limit to the root circuit
 type gridPeakLimiter func() float64
 
-var _ api.ConsumptionLimiter = gridPeakLimiter(nil)
-
 func (f gridPeakLimiter) MaxConsumptionPower() *float64 {
 	return new(f())
 }
