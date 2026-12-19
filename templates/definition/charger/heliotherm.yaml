@@ -42,19 +42,19 @@ requirements:
       The RCG also applies its power threshold, hysteresis, minimum runtime, and switch-off delay to the external power setpoint. The values configured in the RCG are recommendations. These parameters can be adjusted when using the custom "Heat pump power" variant. A power setpoint of 0 withdraws the request; the RCG switches off the heat pump normally while observing the 900-second minimum runtime.
 
 params:
+  - name: modbus
+    choice: ["tcpip"]
+    id: 1
   - name: host
   - name: port
     default: 502
-  - name: id
-    default: 1
   - name: watchdog
     default: 60s
 render: |
   type: heatpump
   power:
     source: modbus
-    uri: {{ joinHostPort .host .port }}
-    id: {{ .id }}
+    {{- include "modbus" . | indent 4 }}
     register:
       address: 70 # power consumption in W, registers 70-71
       type: input
@@ -65,8 +65,7 @@ render: |
     initial: 0
     set:
       source: modbus
-      uri: {{ joinHostPort .host .port }}
-      id: {{ .id }}
+      {{- include "modbus" . | indent 6 }}
       register:
         address: 125 # power setpoint in W
         type: writesingle
