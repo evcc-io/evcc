@@ -55,7 +55,6 @@ func NewZendureFromConfig(other map[string]any) (api.Meter, error) {
 		implement.May(m, implement.BatteryCapacity(cc.batteryCapacity.Decorator()))
 		implement.May(m, implement.BatterySocLimiter(cc.batterySocLimits.Decorator()))
 		implement.May(m, implement.BatteryPowerLimiter(cc.batteryPowerLimits.Decorator()))
-		implement.May(m, implement.BatteryGridChargeExempt(cc.batteryPowerLimits.ExemptDecorator()))
 	}
 
 	return m, nil

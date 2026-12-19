@@ -440,16 +440,6 @@ params:
       en: Highest power the battery system can discharge with. The optimizer plans with discharging up to this power. Smart mode assumes the battery supplies at most this power to vehicle charging.
       de: Höchste Leistung, mit der das Batteriesystem entladen kann. Der Optimizer plant mit Entladen bis zu dieser Leistung. Der Smart-Modus geht davon aus, dass die Batterie höchstens diese Leistung zum Fahrzeugladen beisteuert.
     advanced: true
-  - name: gridchargeexempt
-    type: bool
-    usages: ["battery"]
-    description:
-      en: Grid charging without load management
-      de: Netzladen ohne Lastmanagement
-    help:
-      en: Starts and keeps grid charging regardless of circuit limits. Only enable if the inverter limits its own grid import to the grid connection or circuit limit (peak shaving).
-      de: Startet und hält Netzladen unabhängig von Stromkreis-Limits. Nur aktivieren, wenn der Wechselrichter seinen Netzbezug selbst auf das Limit des Netzanschlusses bzw. Stromkreises begrenzt (Peak Shaving).
-    advanced: true
 
   - name: accesstoken
     mask: true
@@ -875,7 +865,6 @@ presets:
     - name: maxsoc
     - name: maxchargepower
     - name: maxdischargepower
-    - name: gridchargeexempt
 
   battery-capacity:
     - name: capacity
@@ -887,7 +876,6 @@ presets:
   battery-power:
     - name: maxchargepower
     - name: maxdischargepower
-    - name: gridchargeexempt
 
 modbus:
   interfaces:

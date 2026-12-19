@@ -98,7 +98,6 @@ func NewHomeAssistantFromConfig(ctx context.Context, other map[string]any) (api.
 		implement.May(m, implement.BatteryCapacity(cc.batteryCapacity.Decorator()))
 		implement.May(m, implement.BatterySocLimiter(socLimiter))
 		implement.May(m, implement.BatteryPowerLimiter(cc.batteryPowerLimits.Decorator()))
-		implement.May(m, implement.BatteryGridChargeExempt(cc.batteryPowerLimits.ExemptDecorator()))
 
 		modes := map[api.BatteryMode]string{
 			api.BatteryNormal:        cc.ModeNormal,

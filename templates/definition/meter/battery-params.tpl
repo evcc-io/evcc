@@ -10,9 +10,6 @@ maxsoc: {{ .maxsoc }} # %
 {{ define "battery-power" }}
 maxchargepower: {{ .maxchargepower }} # W
 maxdischargepower: {{ .maxdischargepower }} # W
-{{- if .gridchargeexempt }}
-gridchargeexempt: true
-{{- end }}
 {{- end }}
 
 {{ define "battery-params" }}
