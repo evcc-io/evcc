@@ -60,6 +60,11 @@ type BatteryGridChargeExempt interface {
 	GridChargeExempt() bool
 }
 
+// BatteryGridChargeLimiter provides max AC grid charge power in W
+type BatteryGridChargeLimiter interface {
+	GetGridChargePower() (float64, error)
+}
+
 // BatterySocLimiter provides min/max battery soc in %
 type BatterySocLimiter interface {
 	GetSocLimits() (min, max float64, err error)

@@ -544,6 +544,15 @@ func (site *Site) batteryRequest(dev config.Device[api.Meter], b types.Measureme
 		}
 	}
 
+	// a failed read keeps grid charging at the charge power limit
+	if m, ok := api.Cap[api.BatteryGridChargeLimiter](instance); ok {
+		if power, err := m.GetGridChargePower(); err == nil {
+			bat.CMaxImp = float32(power)
+		} else {
+			site.log.WARN.Printf("optimizer: battery %s grid charge power: %v", deviceTitleOrName(dev), err)
+		}
+	}
+
 	// soc limits measured by updateBatteryMeters; a failed read keeps the defaults
 	if b.MinSoc != nil && b.MaxSoc != nil {
 		minSoc, maxSoc := *b.MinSoc, *b.MaxSoc

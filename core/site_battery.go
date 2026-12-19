@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -226,7 +227,11 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 		return false
 	}
 
-	chargePower := site.batteryMaxChargePower()
+	chargePower, err := site.batteryGridChargePower()
+	if err != nil {
+		site.log.ERROR.Printf("battery mode: don't start charging: %v", err)
+		return true
+	}
 	if chargePower == 0 {
 		return false
 	}
@@ -262,8 +267,9 @@ func batteryGridChargeExempt(meter api.Meter) bool {
 	return ok && e.GridChargeExempt()
 }
 
-// batteryMaxChargePower returns the summed charge power limit of the controllable, not exempt batteries, 0 if any is unknown
-func (site *Site) batteryMaxChargePower() float64 {
+// batteryGridChargePower returns the summed grid charge power of the controllable, not exempt batteries, error if any is unknown.
+// Per battery the grid charge power is used if configured, otherwise the charge power limit.
+func (site *Site) batteryGridChargePower() (float64, error) {
 	var res float64
 	for _, dev := range site.batteryMeters {
 		meter := dev.Instance()
@@ -271,19 +277,26 @@ func (site *Site) batteryMaxChargePower() float64 {
 			continue
 		}
 
-		bpl, ok := api.Cap[api.BatteryPowerLimiter](meter)
-		if !ok {
-			return 0
+		var power float64
+		var err error
+		source := "charge power"
+		if gcl, ok := api.Cap[api.BatteryGridChargeLimiter](meter); ok {
+			source = "grid charge power"
+			power, err = gcl.GetGridChargePower()
+		} else if bpl, ok := api.Cap[api.BatteryPowerLimiter](meter); ok {
+			power, _, err = bpl.GetPowerLimits()
 		}
 
-		charge, _, err := bpl.GetPowerLimits()
-		if err != nil || charge <= 0 {
-			return 0
+		if err != nil {
+			return 0, fmt.Errorf("battery %s %s: %w", deviceTitleOrName(dev), source, err)
 		}
-		res += charge
+		if power <= 0 {
+			return 0, fmt.Errorf("battery %s %s unknown", deviceTitleOrName(dev), source)
+		}
+		res += power
 	}
 
-	return res
+	return res, nil
 }
 
 // batterySocLimitReached reports whether the battery has reached the soc bound

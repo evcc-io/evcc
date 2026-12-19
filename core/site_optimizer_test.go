@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/types"
@@ -942,6 +943,24 @@ func TestBatteryRequestWithoutSocLimiter(t *testing.T) {
 
 	assert.Equal(t, float32(0), req.SMin)
 	assert.Equal(t, float32(10000), req.SMax)
+}
+
+func TestBatteryRequestGridChargePower(t *testing.T) {
+	site := &Site{log: util.NewLogger("foo")}
+	capacity, soc := 10.0, 50.0
+	dev := config.NewStaticDevice(config.Named{}, api.Meter(&struct {
+		api.Meter
+		api.BatteryPowerLimiter
+		api.BatteryGridChargeLimiter
+	}{
+		BatteryPowerLimiter:      &mockBatteryPowerLimiter{charge: 18000, discharge: 18000},
+		BatteryGridChargeLimiter: implement.BatteryGridChargeLimiter(func() (float64, error) { return 5000, nil }),
+	}))
+
+	req, _ := site.batteryRequest(dev, types.Measurement{Capacity: &capacity, Soc: &soc}, nil, 8, 15*time.Minute)
+
+	assert.Equal(t, float32(18000), req.CMax)
+	assert.Equal(t, float32(5000), req.CMaxImp)
 }
 
 // TestBatteryRequestSocLimitsClamp ensures the reported soc is always clamped into
