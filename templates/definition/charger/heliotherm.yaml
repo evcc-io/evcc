@@ -4,7 +4,6 @@ products:
     description:
       generic: Remote Control Gateway
 group: heating
-protocols: [modbus]
 capabilities: ["meter", "dim"]
 requirements:
   description:
@@ -40,7 +39,7 @@ requirements:
       evcc re-sends the setpoint every 30 seconds by default to prevent the RCG communication timeout. The watchdog timeout can be configured.
 
       The RCG also applies its power threshold, hysteresis, minimum runtime, and switch-off delay to the external power setpoint. The values configured in the RCG are recommendations. These parameters can be adjusted when using the custom "Heat pump power" variant. A power setpoint of 0 withdraws the request; the RCG switches off the heat pump normally while observing the 900-second minimum runtime.
-
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
@@ -54,7 +53,7 @@ render: |
   type: heatpump
   power:
     source: modbus
-    {{- include "modbus" . | indent 4 }}
+    {{- include "modbus" . | indent 2 }}
     register:
       address: 70 # power consumption in W, registers 70-71
       type: input
@@ -65,7 +64,7 @@ render: |
     initial: 0
     set:
       source: modbus
-      {{- include "modbus" . | indent 6 }}
+      {{- include "modbus" . | indent 4 }}
       register:
         address: 125 # power setpoint in W
         type: writesingle
