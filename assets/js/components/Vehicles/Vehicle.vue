@@ -158,7 +158,7 @@ export default defineComponent({
 		planOverrun: Number,
 		pvAction: String,
 		pvRemainingInterpolated: Number,
-		sessionSolarPercentage: Number,
+		sessionAutarky: Number,
 		smartCostActive: Boolean,
 		smartCostNextStart: String,
 		smartCostLimit: Number,

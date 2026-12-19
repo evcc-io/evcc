@@ -61,13 +61,13 @@ func (s *Stats) calculate(fromDate time.Time) map[string]float64 {
 		}
 	}
 
-	var solarPercentage, chargedKWh, avgPrice, avgCo2 float64
-	executeQuery("SUM(charged_kwh * solar_percentage) / SUM(charged_kwh)", "AND solar_percentage IS NOT NULL", fromDate, &solarPercentage)
-	executeQuery("SUM(charged_kwh)", "AND solar_percentage IS NOT NULL", fromDate, &chargedKWh)
+	var autarky, chargedKWh, avgPrice, avgCo2 float64
+	executeQuery("SUM(charged_kwh * autarky) / SUM(charged_kwh)", "AND autarky IS NOT NULL", fromDate, &autarky)
+	executeQuery("SUM(charged_kwh)", "AND autarky IS NOT NULL", fromDate, &chargedKWh)
 	executeQuery("SUM(charged_kwh * price_per_kwh) / SUM(charged_kwh)", "AND price_per_kwh IS NOT NULL", fromDate, &avgPrice)
 	executeQuery("SUM(charged_kwh * co2_per_kwh) / SUM(charged_kwh)", "AND co2_per_kwh IS NOT NULL", fromDate, &avgCo2)
 
-	result["solarPercentage"] = solarPercentage
+	result["autarky"] = autarky
 	result["chargedKWh"] = chargedKWh
 	result["avgPrice"] = avgPrice
 	result["avgCo2"] = avgCo2

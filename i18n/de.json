@@ -2062,6 +2062,7 @@
   },
   "sessions": {
     "addedRange": "Reichweite",
+    "autarky": "Autarkie",
     "avgPower": "⌀ Leistung",
     "avgPrice": "⌀ Preis",
     "chargeDuration": "Ladedauer",
@@ -2088,6 +2089,8 @@
     "co2": "⌀ CO₂",
     "csv": {
       "addedrange": "Geladene Reichweite (km)",
+      "autarky": "Autarkie (%)",
+      "batteryshare": "Hausbatterie (%)",
       "chargedenergy": "Energie (kWh)",
       "chargeduration": "Ladedauer",
       "co2perkwh": "CO₂/kWh",
@@ -2100,9 +2103,9 @@
       "odometer": "Kilometerstand (km)",
       "price": "Kosten",
       "priceperkwh": "Preis/kWh",
+      "pvshare": "PV (%)",
       "socend": "Ladestand Ende (%)",
       "socstart": "Ladestand Start (%)",
-      "solarpercentage": "PV (%)",
       "vehicle": "Fahrzeug"
     },
     "date": "Anfang",
@@ -2125,6 +2128,7 @@
       "none": "PV",
       "vehicle": "Fahrzeug"
     },
+    "homeBattery": "Hausbatterie",
     "loadpoint": "Ladepunkt",
     "noData": "Noch keine Ladevorgänge in diesem Monat.",
     "odometer": "Kilometerstand",

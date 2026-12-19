@@ -229,7 +229,7 @@ export default defineComponent({
 					name: "solar",
 					unit: "%",
 					total: this.solarPercentage,
-					value: (session) => session.solarPercentage,
+					value: (session) => (session.autarky == null ? null : session.autarky * 100),
 					format: (value) => this.fmtNumber(value, 1),
 				},
 				{
@@ -423,11 +423,11 @@ export default defineComponent({
 		},
 		solarPercentage() {
 			const total = this.filteredSessions
-				.filter((s) => s.solarPercentage !== null)
+				.filter((s) => s.autarky != null)
 				.reduce(
 					(total, s) => ({
 						chargedSolarEnergy:
-							total.chargedSolarEnergy + s.chargedEnergy * (s.solarPercentage / 100),
+							total.chargedSolarEnergy + s.chargedEnergy * (s.autarky ?? 0),
 						chargedEnergy: total.chargedEnergy + s.chargedEnergy,
 					}),
 					{ chargedSolarEnergy: 0, chargedEnergy: 0 }

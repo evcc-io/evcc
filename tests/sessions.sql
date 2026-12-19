@@ -27,3 +27,8 @@ INSERT INTO `sessions` VALUES (5,'2023-05-04 22:00:00.0+02:00','2023-05-05 06:00
 -- July: small sessions for sub-1 kWh / sub-1 kg chart axis scale
 INSERT INTO `sessions` VALUES (6,'2023-07-10 08:00:00.0+02:00','2023-07-10 09:00:00.0+02:00','Carport',NULL,'blauer e-Golf',NULL,NULL,0.3,NULL,100,0.06,0.2,200,1800000000000,2);
 INSERT INTO `sessions` VALUES (7,'2023-07-10 10:00:00.0+02:00','2023-07-10 11:00:00.0+02:00','Carport',NULL,'blauer e-Golf',NULL,NULL,0.2,NULL,100,0.04,0.2,200,1800000000000,1);
+-- solar and battery share, recorded from the version that renamed solar_percentage to autarky
+ALTER TABLE `sessions` ADD COLUMN `pv_share` real;
+ALTER TABLE `sessions` ADD COLUMN `battery_share` real;
+UPDATE `sessions` SET `pv_share` = 0.6, `battery_share` = 0.4 WHERE `id` = 1;
+UPDATE `sessions` SET `pv_share` = 0, `battery_share` = 0 WHERE `id` = 5;

@@ -2062,6 +2062,7 @@
   },
   "sessions": {
     "addedRange": "Range",
+    "autarky": "Self-sufficiency",
     "avgPower": "⌀ Power",
     "avgPrice": "⌀ Price",
     "chargeDuration": "Duration",
@@ -2088,6 +2089,8 @@
     "co2": "⌀ CO₂",
     "csv": {
       "addedrange": "Added range (km)",
+      "autarky": "Self-sufficiency (%)",
+      "batteryshare": "Home battery (%)",
       "chargedenergy": "Energy (kWh)",
       "chargeduration": "Duration",
       "co2perkwh": "CO₂/kWh",
@@ -2100,9 +2103,9 @@
       "odometer": "Mileage (km)",
       "price": "Cost",
       "priceperkwh": "Price/kWh",
+      "pvshare": "Solar (%)",
       "socend": "SoC end (%)",
       "socstart": "SoC start (%)",
-      "solarpercentage": "Solar (%)",
       "vehicle": "Vehicle"
     },
     "date": "Start",
@@ -2125,6 +2128,7 @@
       "none": "Solar",
       "vehicle": "Vehicle"
     },
+    "homeBattery": "Home battery",
     "loadpoint": "Charging point",
     "noData": "No charging sessions this month.",
     "odometer": "Mileage",

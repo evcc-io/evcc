@@ -378,7 +378,7 @@ export default defineComponent({
 		},
 		selfEnergy() {
 			return this.currentSessions.reduce(
-				(acc, session) => acc + (session.chargedEnergy / 100) * session.solarPercentage,
+				(acc, session) => acc + session.chargedEnergy * (session.autarky ?? 0),
 				0
 			);
 		},
