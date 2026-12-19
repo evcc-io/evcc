@@ -8,7 +8,7 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestCircuitMaxPower(t *testing.T) {
+func TestCircuitChainMaxPower(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
 	chain := func(limits ...float64) api.Circuit {
@@ -34,6 +34,6 @@ func TestCircuitMaxPower(t *testing.T) {
 		{"unlimited child", []float64{0, 7000}, 7000},
 		{"lower child limit", []float64{4000, 7000}, 4000},
 	} {
-		assert.Equal(t, tc.res, circuitMaxPower(chain(tc.limits...)), tc.name)
+		assert.Equal(t, tc.res, circuitChainMaxPower(chain(tc.limits...)), tc.name)
 	}
 }
