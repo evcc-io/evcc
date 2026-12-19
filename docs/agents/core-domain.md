@@ -103,7 +103,7 @@ optimal current, sends single command. Resilient to restarts and missed updates.
 | `bufferSoc` | Above this: EV can draw from battery reserves |
 | `bufferStartSoc` | Above this: EV charging can begin even if importing |
 
-None of these apply to a loadpoint the optimizer controls: the optimizer plans the home battery, so a stop gives the battery priority and a charge takes the surplus (`loadpointSitePower`, `#34606`). A charge the home battery covers is pinned to its setpoint instead, the pv loop would count the discharge as deficit (`surplusRegime`, `#34809`).
+None of these apply to a loadpoint the optimizer controls: the optimizer plans the home battery, so a stop gives the battery priority and a charge takes the surplus (`loadpointSitePower`, `#34606`). A charge the home battery covers is pinned to its setpoint instead, the pv loop would count the discharge as deficit (`surplusShare`, `#34809`).
 
 ## Effective Price Calculation
 
@@ -195,8 +195,8 @@ Gated by `OptimizerAutomatic()`: `off` (advisory only), battery-only, or `full` 
 **Loadpoint** (`activeSuggestion`, `core/loadpoint_optimizer.go`): non-nil only if `optimizerControlled()` (full automatic, not a heater or integrated device, vehicle with capacity > 0) and the suggestion is younger than `suggestionMaxAge = 2 * SlotDuration` (a stalled optimizer must not keep the loadpoint gated). With an active suggestion:
 
 - `ModeSmart` strategy switch calls `optimizerCharging(s)` and skips the smart cost / feed-in price limits.
-  - `surplusRegime` (charge below max power, no grid flow, no battery discharge): not handled, the PV loop tracks measured surplus instead of the forecast.
-  - `stop` without always-charge: not handled, PV loop may still enable on measured surplus.
+  - `surplusShare > 0` (no battery discharge): `optimizerCharging` returns `false`, the PV loop tracks measured surplus instead of the forecast, with the returned share as solar share. Share 1 for a charge below max power with no grid flow, `partialSurplusMargin * (charge - grid) / charge` for min power partly covered by pv.
+  - `stop` without always-charge: `optimizerCharging` returns `false`, the PV loop may still enable on measured surplus.
   - `charge` at full power, or above what the active phases deliver and at least 3p min power: `fastCharging()`.
   - `charge` at a limited setpoint: `setLimit(PowerToCurrent(s.Charge))` capped at max current, or `minCharging()` below min current.
     Inside the 1p/3p gap (above 1p max, below 3p min power) this charges on 1p below the suggestion, never above it.
