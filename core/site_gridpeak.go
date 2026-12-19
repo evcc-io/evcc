@@ -20,9 +20,8 @@ func (site *Site) updateGridPeak() {
 	if c, ok := site.collectors[site.Meters.GridMeterRef]; ok {
 		var err error
 		if energy, err = c.DailyPeakEnergy(); err != nil {
-			// keep the last target, an unknown peak must not lower it
+			// continues with the last known peaks, an unknown peak must not lower the target
 			site.log.ERROR.Printf("grid peak: %v", err)
-			return
 		}
 	}
 
@@ -68,6 +67,7 @@ func (site *Site) updateGridPeak() {
 	}
 
 	site.publish(keys.GridPeak, peak)
+	site.publish(keys.GridPeakTarget, target)
 	site.publish(keys.GridPeakDays, days)
 }
 
@@ -80,6 +80,8 @@ func (site *Site) getGridPeakLimit() float64 {
 
 // gridPeakLimiter supplies a grid import limit to the root circuit
 type gridPeakLimiter func() float64
+
+var _ api.ConsumptionLimiter = gridPeakLimiter(nil)
 
 func (f gridPeakLimiter) MaxConsumptionPower() *float64 {
 	return new(f())

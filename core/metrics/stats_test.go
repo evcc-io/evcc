@@ -156,4 +156,20 @@ func TestCollectorDailyPeakEnergy(t *testing.T) {
 	assert.True(t, ok)
 	assert.InDelta(t, 0.3, energy, 1e-9)
 	assert.Equal(t, 4*time.Minute, elapsed)
+
+	// failed query keeps the last known peaks
+	days, err = col.DailyPeakEnergy()
+	require.NoError(t, err)
+	require.NoError(t, db.Instance.Migrator().DropTable(new(meter)))
+	clock.Add(15 * time.Minute)
+
+	failed, err := col.DailyPeakEnergy()
+	assert.Error(t, err)
+	assert.Equal(t, days, failed)
+
+	// but not into the next month
+	clock.Set(time.Date(2026, 12, 1, 0, 5, 0, 0, loc))
+	failed, err = col.DailyPeakEnergy()
+	assert.Error(t, err)
+	assert.Empty(t, failed)
 }

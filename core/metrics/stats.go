@@ -142,21 +142,24 @@ func (c *Collector) SlotEnergy() (float64, time.Duration, bool) {
 func (c *Collector) DailyPeakEnergy() ([]*float64, error) {
 	slotStart := c.accu.clock.Now().Truncate(tariff.SlotDuration)
 
+	var err error
 	if !slotStart.Equal(c.peakSlot) {
-		days, err := dailyPeakEnergy(c.entity.Group, slotStart)
-		if err != nil {
-			return nil, err
+		var days []*float64
+		if days, err = dailyPeakEnergy(c.entity.Group, slotStart); err == nil {
+			c.peakSlot, c.peakDays = slotStart, days
+		} else if c.peakSlot.Month() != slotStart.Month() {
+			// last month's peaks don't count for this month
+			c.peakDays = nil
 		}
-
-		c.peakSlot, c.peakDays = slotStart, days
 	}
 
+	// on error the last known peaks remain, nil before the first query
 	res := slices.Clone(c.peakDays)
 
 	// downtime catchup energy is not a peak, and zero in-flight energy is not a measurement
-	if today, energy := len(res)-1, c.accu.Energy; energy > 0 && !c.recovering() && (res[today] == nil || energy > *res[today]) {
+	if today, energy := len(res)-1, c.accu.Energy; today >= 0 && energy > 0 && !c.recovering() && (res[today] == nil || energy > *res[today]) {
 		res[today] = &energy
 	}
 
-	return res, nil
+	return res, err
 }
