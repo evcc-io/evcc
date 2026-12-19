@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const ssdpTelemetry = `{
+const stellantisTelemetry = `{
   "updatedAt": "2026-11-26T21:16:59.828Z",
   "vehicle": {
     "location": {"geometry": {"type": "Point", "coordinates": [5.1214, 52.0907]}},
@@ -31,17 +31,17 @@ const ssdpTelemetry = `{
   }
 }`
 
-func ssdpTestProvider(t *testing.T, body string) *ssdpProvider {
+func stellantisTestProvider(t *testing.T, body string) *stellantisProvider {
 	t.Helper()
 
 	var res stellantis.Telemetry
 	require.NoError(t, json.Unmarshal([]byte(body), &res))
 
-	return &ssdpProvider{statusG: func() (stellantis.Telemetry, error) { return res, nil }}
+	return &stellantisProvider{statusG: func() (stellantis.Telemetry, error) { return res, nil }}
 }
 
-func TestSSDPProvider(t *testing.T) {
-	v := ssdpTestProvider(t, ssdpTelemetry)
+func TestStellantisProvider(t *testing.T) {
+	v := stellantisTestProvider(t, stellantisTelemetry)
 
 	soc, err := v.Soc()
 	require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestSSDPProvider(t *testing.T) {
 	assert.Equal(t, 5.1214, lon)
 }
 
-func TestSSDPProviderStatus(t *testing.T) {
+func TestStellantisProviderStatus(t *testing.T) {
 	for _, tc := range []struct {
 		charging string
 		want     api.ChargeStatus
@@ -79,7 +79,7 @@ func TestSSDPProviderStatus(t *testing.T) {
 		{`{"plugged": true, "status": "Finished"}`, api.StatusB},
 		{`{"plugged": true, "status": "InProgress"}`, api.StatusC},
 	} {
-		v := ssdpTestProvider(t, `{"vehicle": {"energies": [{"type": "Electric", "extension": {"electric": {"charging": `+tc.charging+`}}}]}}`)
+		v := stellantisTestProvider(t, `{"vehicle": {"energies": [{"type": "Electric", "extension": {"electric": {"charging": `+tc.charging+`}}}]}}`)
 
 		status, err := v.Status()
 		require.NoError(t, err)
@@ -87,8 +87,8 @@ func TestSSDPProviderStatus(t *testing.T) {
 	}
 }
 
-func TestSSDPProviderWithoutBattery(t *testing.T) {
-	v := ssdpTestProvider(t, `{"vehicle": {"energies": [{"type": "Fuel", "level": 48}]}}`)
+func TestStellantisProviderWithoutBattery(t *testing.T) {
+	v := stellantisTestProvider(t, `{"vehicle": {"energies": [{"type": "Fuel", "level": 48}]}}`)
 
 	_, err := v.Soc()
 	assert.ErrorIs(t, err, api.ErrNotAvailable)
@@ -97,7 +97,7 @@ func TestSSDPProviderWithoutBattery(t *testing.T) {
 	assert.ErrorIs(t, err, api.ErrNotAvailable)
 }
 
-func TestSSDPProviderWakeUp(t *testing.T) {
+func TestStellantisProviderWakeUp(t *testing.T) {
 	stale := `{"updatedAt": "2020-01-01T00:00:00Z", "vehicle": {"energies": [{"type": "Electric", "extension": {"electric": {"charging": {"plugged": true, "status": "InProgress"}}}}]}}`
 
 	for _, tc := range []struct {
@@ -115,7 +115,7 @@ func TestSSDPProviderWakeUp(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(tc.body), &res))
 
 			woken := make(chan struct{}, 2)
-			v := &ssdpProvider{
+			v := &stellantisProvider{
 				log:      util.NewLogger("test"),
 				reset:    func() {},
 				expiry:   5 * time.Minute,

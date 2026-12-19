@@ -15,39 +15,39 @@ import (
 // https://github.com/hass-uconnect/py-stellantis-ssdp
 
 func init() {
-	registry.Add("ssdp", NewSSDPFromConfig)
+	registry.Add("stellantis", NewStellantisFromConfig)
 }
 
-// SSDP is an api.Vehicle implementation for cars of the Stellantis "2.0" apps
-type SSDP struct {
+// Stellantis is an api.Vehicle implementation for cars of the Stellantis "2.0" apps
+type Stellantis struct {
 	*embed
-	*ssdpProvider
+	*stellantisProvider
 }
 
-// ssdpLog adapts the logger to the library
-type ssdpLog struct{ *util.Logger }
+// stellantisLog adapts the logger to the library
+type stellantisLog struct{ *util.Logger }
 
-func (l ssdpLog) Debugf(format string, args ...any) {
+func (l stellantisLog) Debugf(format string, args ...any) {
 	l.DEBUG.Printf(format, args...)
 }
 
-// ssdpStore keeps the tokens of the library in the settings
-type ssdpStore struct{}
+// stellantisStore keeps the tokens of the library in the settings
+type stellantisStore struct{}
 
-func (ssdpStore) Load(key string, v any) error {
+func (stellantisStore) Load(key string, v any) error {
 	return settings.Json(key, v)
 }
 
 // Save flushes right away, the servers rotate the tokens with every renewal
-func (ssdpStore) Save(key string, v any) error {
+func (stellantisStore) Save(key string, v any) error {
 	if err := settings.SetJson(key, v); err != nil {
 		return err
 	}
 	return settings.Persist()
 }
 
-// NewSSDPFromConfig creates a new vehicle
-func NewSSDPFromConfig(other map[string]any) (api.Vehicle, error) {
+// NewStellantisFromConfig creates a new vehicle
+func NewStellantisFromConfig(other map[string]any) (api.Vehicle, error) {
 	cc := struct {
 		embed    `mapstructure:",squash"`
 		Brand    string
@@ -77,12 +77,12 @@ func NewSSDPFromConfig(other map[string]any) (api.Vehicle, error) {
 		return nil, err
 	}
 
-	log := util.NewLogger("ssdp-"+strings.ToLower(cc.Brand)).Redact(cc.User, cc.Password, cc.VIN, cc.PIN, cc.SMSCode)
+	log := util.NewLogger("stellantis-"+strings.ToLower(cc.Brand)).Redact(cc.User, cc.Password, cc.VIN, cc.PIN, cc.SMSCode)
 
 	lib := stellantis.Config{
 		Client: request.NewClient(log),
-		Store:  ssdpStore{},
-		Log:    ssdpLog{log},
+		Store:  stellantisStore{},
+		Log:    stellantisLog{log},
 		Redact: log.RotatingSlot,
 	}
 
@@ -110,8 +110,8 @@ func NewSSDPFromConfig(other map[string]any) (api.Vehicle, error) {
 		wake = func() error { return remote.WakeUp(vin) }
 	}
 
-	return &SSDP{
+	return &Stellantis{
 		embed:        &cc.embed,
-		ssdpProvider: newSSDPProvider(log, client, vin, cc.Cache, cc.Expiry, wake),
+		stellantisProvider: newStellantisProvider(log, client, vin, cc.Cache, cc.Expiry, wake),
 	}, nil
 }

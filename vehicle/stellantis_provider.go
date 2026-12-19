@@ -10,8 +10,8 @@ import (
 	stellantis "github.com/fwelvering/stellantis-ssdp"
 )
 
-// ssdpProvider provides the vehicle data of the Stellantis "2.0" apps
-type ssdpProvider struct {
+// stellantisProvider provides the vehicle data of the Stellantis "2.0" apps
+type stellantisProvider struct {
 	statusG func() (stellantis.Telemetry, error)
 	reset   func()
 
@@ -25,10 +25,10 @@ type ssdpProvider struct {
 	waking   bool
 }
 
-// newSSDPProvider creates a vehicle api provider. With wake, the vehicle is woken up while it is plugged in
+// newStellantisProvider creates a vehicle api provider. With wake, the vehicle is woken up while it is plugged in
 // and its telemetry is older than expiry, at most once per cache interval.
-func newSSDPProvider(log *util.Logger, client *stellantis.API, vin string, cache, expiry time.Duration, wake func() error) *ssdpProvider {
-	impl := &ssdpProvider{
+func newStellantisProvider(log *util.Logger, client *stellantis.API, vin string, cache, expiry time.Duration, wake func() error) *stellantisProvider {
+	impl := &stellantisProvider{
 		log:      log,
 		wake:     wake,
 		expiry:   expiry,
@@ -49,7 +49,7 @@ func newSSDPProvider(log *util.Logger, client *stellantis.API, vin string, cache
 }
 
 // refresh wakes the vehicle up if its telemetry is stale while it is plugged in
-func (v *ssdpProvider) refresh(res stellantis.Telemetry) {
+func (v *stellantisProvider) refresh(res stellantis.Telemetry) {
 	if v.wake == nil {
 		return
 	}
@@ -90,7 +90,7 @@ func (v *ssdpProvider) refresh(res stellantis.Telemetry) {
 }
 
 // electric returns the traction battery of the vehicle
-func (v *ssdpProvider) electric() (stellantis.Energy, error) {
+func (v *stellantisProvider) electric() (stellantis.Energy, error) {
 	res, err := v.statusG()
 	if err != nil {
 		return stellantis.Energy{}, err
@@ -104,34 +104,34 @@ func (v *ssdpProvider) electric() (stellantis.Energy, error) {
 	return e, nil
 }
 
-var _ api.Battery = (*ssdpProvider)(nil)
+var _ api.Battery = (*stellantisProvider)(nil)
 
 // Soc implements the api.Vehicle interface
-func (v *ssdpProvider) Soc() (float64, error) {
+func (v *stellantisProvider) Soc() (float64, error) {
 	e, err := v.electric()
 	return e.Level, err
 }
 
-var _ api.VehicleRange = (*ssdpProvider)(nil)
+var _ api.VehicleRange = (*stellantisProvider)(nil)
 
 // Range implements the api.VehicleRange interface
-func (v *ssdpProvider) Range() (int64, error) {
+func (v *stellantisProvider) Range() (int64, error) {
 	e, err := v.electric()
 	return int64(e.Autonomy), err
 }
 
-var _ api.VehicleOdometer = (*ssdpProvider)(nil)
+var _ api.VehicleOdometer = (*stellantisProvider)(nil)
 
 // Odometer implements the api.VehicleOdometer interface
-func (v *ssdpProvider) Odometer() (float64, error) {
+func (v *stellantisProvider) Odometer() (float64, error) {
 	res, err := v.statusG()
 	return res.Vehicle.Odometer.Mileage, err
 }
 
-var _ api.ChargeState = (*ssdpProvider)(nil)
+var _ api.ChargeState = (*stellantisProvider)(nil)
 
 // Status implements the api.ChargeState interface
-func (v *ssdpProvider) Status() (api.ChargeStatus, error) {
+func (v *stellantisProvider) Status() (api.ChargeStatus, error) {
 	e, err := v.electric()
 	if err != nil {
 		return api.StatusNone, err
@@ -149,10 +149,10 @@ func (v *ssdpProvider) Status() (api.ChargeStatus, error) {
 	}
 }
 
-var _ api.VehicleClimater = (*ssdpProvider)(nil)
+var _ api.VehicleClimater = (*stellantisProvider)(nil)
 
 // Climater implements the api.VehicleClimater interface
-func (v *ssdpProvider) Climater() (bool, error) {
+func (v *stellantisProvider) Climater() (bool, error) {
 	res, err := v.statusG()
 	if err != nil {
 		return false, err
@@ -161,10 +161,10 @@ func (v *ssdpProvider) Climater() (bool, error) {
 	return strings.EqualFold(res.Vehicle.Preconditioning.AirConditioning.Status, "Enabled"), nil
 }
 
-var _ api.VehiclePosition = (*ssdpProvider)(nil)
+var _ api.VehiclePosition = (*stellantisProvider)(nil)
 
 // Position implements the api.VehiclePosition interface
-func (v *ssdpProvider) Position() (float64, float64, error) {
+func (v *stellantisProvider) Position() (float64, float64, error) {
 	res, err := v.statusG()
 	if err != nil {
 		return 0, 0, err

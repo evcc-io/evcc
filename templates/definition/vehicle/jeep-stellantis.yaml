@@ -1,4 +1,4 @@
-template: jeep-ssdp
+template: jeep-stellantis
 products:
   - brand: Jeep
     description:
@@ -27,7 +27,7 @@ params:
       de: Code aus der SMS, die bei der ersten Nutzung der PIN gesendet wird. Wird nur einmal benötigt.
   - preset: vehicle-features
 render: |
-  type: ssdp
+  type: stellantis
   brand: jeep
   {{ include "base" . }}
   {{- if .pin }}
