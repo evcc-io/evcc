@@ -113,6 +113,7 @@ func TestApplyPrecondition(t *testing.T) {
 
 	lp := loadpoint.NewMockAPI(ctrl)
 	lp.EXPECT().EffectiveMaxPower().Return(8000.0).AnyTimes() // 2 kWh per slot
+	lp.EXPECT().PlanMaxPower().Return(8000.0).AnyTimes()
 
 	// no precondition configured
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{}).Times(1)

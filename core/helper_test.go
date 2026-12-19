@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
@@ -13,9 +14,9 @@ func TestCircuitChainMaxPower(t *testing.T) {
 
 	chain := func(limits ...float64) api.Circuit {
 		var parent api.Circuit
-		for i := len(limits) - 1; i >= 0; i-- {
+		for _, limit := range slices.Backward(limits) {
 			c := api.NewMockCircuit(ctrl)
-			c.EXPECT().EffectiveMaxPower().Return(limits[i]).AnyTimes()
+			c.EXPECT().EffectiveMaxPower().Return(limit).AnyTimes()
 			c.EXPECT().GetParent().Return(parent).AnyTimes()
 			parent = c
 		}

@@ -911,8 +911,7 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, sInitial float32, minL
 		return demand
 	}
 
-	maxPower := lp.EffectiveMaxPower()
-	required := lp.GetPlanRequiredDuration(goal, maxPower)
+	required := lp.GetPlanRequiredDuration(goal, lp.PlanMaxPower())
 	if required <= 0 {
 		return demand
 	}
@@ -1014,7 +1013,7 @@ func applyPrecondition(lp loadpoint.API, demand []float32, minLen int) []float32
 
 	// limit to the required charging duration, i.e. "all" must not demand beyond the plan goal
 	goal, _ := lp.GetPlanGoal()
-	if required := lp.GetPlanRequiredDuration(goal, lp.EffectiveMaxPower()); required < precondition {
+	if required := lp.GetPlanRequiredDuration(goal, lp.PlanMaxPower()); required < precondition {
 		precondition = required
 	}
 	if precondition <= 0 {
