@@ -8,6 +8,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -126,6 +127,10 @@ type Site struct {
 	optimizer optimizerState // optimizer runs, cached results and suggestions
 
 	solarScaleCached func() (float64, error) // util.Cached wrapper around querySolarScale
+
+	solarNowcastCached func() (solarNowcastResult, error) // util.Cached wrapper around querySolarNowcast
+
+	solarCurtailed atomic.Pointer[time.Time] // last curtailment seen, its production says nothing
 
 	homeExclusion *homeExclusion // home profile day exclusion of the current day, guarded by optimizerMu
 }
@@ -415,6 +420,10 @@ func NewSite() *Site {
 		}
 		return scale, err
 	}, 24*time.Hour)
+
+	site.solarNowcastCached = util.Cached(func() (solarNowcastResult, error) {
+		return site.querySolarNowcast(time.Now()), nil
+	}, time.Minute)
 
 	return site
 }

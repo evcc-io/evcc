@@ -47,6 +47,12 @@ using the last completed 15min metrics slot, decaying linearly over 4 slots:
 - base load: the measured home consumption replaces the first slot and decays into the profile
 - solar: the scale factor measured production/forecasted production is applied to the first slot and decays towards 1
 
+### Solar nowcast
+
+If forecast adjustment is enabled, the produced/forecasted solar ratio of the last hour replaces the long-term scale for the next slots of today. It fades linearly back to the long-term scale over the following 2 hours. Replays against measured production showed a longer fade to predict worse than the long-term scale, as fog lifts and low sun or shading dips recover. This catches what forecast models miss, like snow on the modules or low stratus. The ratio is capped at the long-term scale, so the nowcast only ever lowers the forecast: a forecast that is too low in general is up to the long-term scale. It is skipped while the forecast in that hour is negligible (night), when pv metering data of the hour is incomplete, and during curtailment or while the hour still includes it. Curtailment means an active HEMS limit, or export of at least 95% of the configured grid export limit.
+
+The published solar forecast (`forecast.solar`) carries the same adjusted values as the optimizer input, including the daily energies. Toggling the adjustment republishes it right away.
+
 ### End of forecast commercial value
 
 Use minimum of energy consumption cost.

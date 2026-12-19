@@ -7,7 +7,6 @@ import type {
   UiTimeseriesEntry,
   UiSolarDetails,
 } from "@/types/evcc";
-import deepCopy from "./deepClone";
 import { addDays, dayKey } from "./time";
 
 export enum ForecastType {
@@ -75,26 +74,6 @@ export function highestSlotIndexByDay(entries: UiTimeseriesEntry[], day: number 
   const highestEntry = sortedEntries[0];
   if (!highestEntry) return -1;
   return entries.findIndex((entry) => entry.ts === highestEntry.ts);
-}
-
-export function adjustedSolar(solar?: UiSolarDetails): UiSolarDetails | undefined {
-  if (!solar?.scale) return solar;
-
-  const { scale } = solar;
-  const result = deepCopy(solar);
-
-  if (result.today) result.today.energy *= scale;
-  if (result.tomorrow) result.tomorrow.energy *= scale;
-  if (result.dayAfterTomorrow) result.dayAfterTomorrow.energy *= scale;
-  if (result.timeseries) {
-    result.timeseries.forEach((entry) => {
-      entry.val *= scale;
-    });
-  }
-
-  result.scale = 1 / scale; // invert to allow back-adjustment
-
-  return result;
 }
 
 export function isStaticTariff(slots?: UiForecastSlot[]): boolean {
