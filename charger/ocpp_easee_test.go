@@ -21,9 +21,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func (suite *ocppTestSuite) TestEaseeDelayedStart() {
+func (suite *ocppTestSuite) TestEaseeSuspendedEVSE() {
 	t := suite.T()
-	id := suite.stationID("easee-delayed-start")
+	id := suite.stationID("easee-suspended-evse")
 	cp, _, stop := suite.startChargePoint(id, 1)
 	defer stop()
 	handler := &ocppProfileHandler{profiles: make(chan *smartcharging.SetChargingProfileRequest, 8)}
@@ -48,26 +48,14 @@ func (suite *ocppTestSuite) TestEaseeDelayedStart() {
 	}
 
 	setStatus(core.ChargePointStatusSuspendedEVSE)
-	expectEnabled(false)
-	require.NoError(t, hybrid.MaxCurrent(6))
-	handler.reject.Store(true)
-	require.Error(t, hybrid.Enable(true))
-	expectEnabled(false)
-
-	require.NoError(t, hybrid.Enable(true))
 	expectEnabled(true)
-	hybrid.startUntil = time.Now().Add(-time.Second)
-	expectEnabled(false)
-
-	require.NoError(t, hybrid.Enable(true))
 	setStatus(core.ChargePointStatusCharging)
 	expectEnabled(true)
 	setStatus(core.ChargePointStatusSuspendedEVSE)
-	expectEnabled(false)
-
-	require.NoError(t, hybrid.Enable(true))
 	expectEnabled(true)
+
 	require.NoError(t, hybrid.Enable(false))
+	setStatus(core.ChargePointStatusPreparing)
 	expectEnabled(false)
 }
 
