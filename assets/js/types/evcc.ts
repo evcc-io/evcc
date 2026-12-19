@@ -267,6 +267,8 @@ export interface State {
   gridPeakDays?: (number | null)[];
   /** Floor in W of the grid import peak target, 0 = disabled. */
   gridPeakBaseline?: number;
+  /** Active grid import target in W from baseline and month's peak, 0 = none or suspended by fast charging. */
+  gridPeakTarget?: number;
   /** Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average. */
   profilePercentile?: number | null;
   /** Self-sufficiency of home consumption between 0 and 1, counting solar energy directly or via the home battery. */

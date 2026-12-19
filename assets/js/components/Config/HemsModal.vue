@@ -123,7 +123,9 @@
 								peakFirstExceededDate
 							}}</router-link>
 						</template>
-						<template #power><strong>{{ peakPowerLabel }}</strong></template>
+						<template #power
+							><strong>{{ peakPowerLabel }}</strong></template
+						>
 					</i18n-t>
 					<p v-if="!hasCircuit" class="mb-0 small evcc-gray">
 						{{ $t("config.hems.peakLimitCircuitHint") }}
@@ -237,12 +239,17 @@ export default defineComponent({
 			return store.state?.gridPeakBaseline || 0;
 		},
 		peakStatusTitle(): string {
-			return this.peakFirstExceeded
-				? this.$t("config.hems.peakLimitExceeded")
-				: this.$t("config.hems.peakLimitBelow");
+			if (this.peakFirstExceeded) return this.$t("config.hems.peakLimitExceeded");
+			if (this.peakDaysMissing) return this.$t("config.hems.peakLimitIncomplete");
+			return this.$t("config.hems.peakLimitBelow");
 		},
 		peakStatusClass(): string {
-			return this.peakFirstExceeded ? "text-warning" : "text-primary";
+			if (this.peakFirstExceeded) return "text-warning";
+			return this.peakDaysMissing ? "evcc-gray" : "text-primary";
+		},
+		// past days without a complete slot, today may still be pending
+		peakDaysMissing(): boolean {
+			return this.peakDayPowers.slice(0, -1).some((power) => power == null);
 		},
 		peakDayPowers(): (number | null)[] {
 			return store.state?.gridPeakDays || [];

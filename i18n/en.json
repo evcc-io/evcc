@@ -510,6 +510,7 @@
       "peakLimitExceeded": "The limit was exceeded this month.",
       "peakLimitExceededDetail": "The limit was first exceeded on {date}. It has been raised to {power} until the end of the month.",
       "peakLimitHint": "Limits charging and heating power to avoid grid peaks.",
+      "peakLimitIncomplete": "Some days this month have no data.",
       "recordedEvents": "Recorded events",
       "staticLimits": "Static limits",
       "template": "Integration",

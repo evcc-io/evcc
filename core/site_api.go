@@ -448,6 +448,11 @@ func (site *Site) SetGridPeakBaseline(power float64) error {
 		site.log.DEBUG.Println("set grid peak baseline:", power)
 		settings.SetFloat(keys.GridPeakBaseline, power)
 		site.publish(keys.GridPeakBaseline, power)
+
+		// an unmetered root circuit only sees its loadpoints, not the household
+		if power > 0 && (site.circuit == nil || !site.circuit.HasMeter()) {
+			site.log.WARN.Println("grid peak: limiting grid import requires a root circuit with grid meter")
+		}
 	}
 
 	return nil
