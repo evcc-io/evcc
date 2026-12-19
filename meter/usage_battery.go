@@ -34,8 +34,13 @@ type batteryCapacityCtx struct {
 // capacity is read once, then cached.
 func (m *batteryCapacityCtx) Decorator(ctx context.Context) (func() (float64, error), error) {
 	get, err := resolveFloat(ctx, m.Capacity)
-	if err != nil || get == nil {
-		return nil, err
+	if err != nil {
+		// not all devices expose the rating- must not fail configuration
+		util.NewLogger("meter").WARN.Printf("capacity: %v", err)
+		return nil, nil
+	}
+	if get == nil {
+		return nil, nil
 	}
 	return keep(get, true), nil
 }
@@ -147,16 +152,10 @@ type batteryPowerLimitsCtx struct {
 // var _ api.BatteryPowerLimiter = (*batteryPowerLimitsCtx)(nil)
 
 // Decorator returns an api.BatteryPowerLimiter decorator. Each limit may be a
-// static number or a float plugin config; either unset means not configured.
+// static number or a float plugin config; either unset or unavailable means not configured.
 func (m *batteryPowerLimitsCtx) Decorator(ctx context.Context) (func() (float64, float64, error), error) {
-	charge, err := resolveFloat(ctx, m.MaxChargePower)
-	if err != nil {
-		return nil, err
-	}
-	discharge, err := resolveFloat(ctx, m.MaxDischargePower)
-	if err != nil {
-		return nil, err
-	}
+	charge := resolveRating(ctx, "maxchargepower", m.MaxChargePower)
+	discharge := resolveRating(ctx, "maxdischargepower", m.MaxDischargePower)
 	if charge == nil && discharge == nil {
 		return nil, nil
 	}
@@ -165,6 +164,17 @@ func (m *batteryPowerLimitsCtx) Decorator(ctx context.Context) (func() (float64,
 		return nil, nil
 	}
 	return floatPair(charge, discharge), nil
+}
+
+// resolveRating resolves a device rating. Not all devices expose it, so a plugin
+// that cannot be created is logged and treated as not configured.
+func resolveRating(ctx context.Context, name string, v any) func() (float64, error) {
+	get, err := resolveFloat(ctx, v)
+	if err != nil {
+		util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).WARN.Printf("%s: %v", name, err)
+		return nil
+	}
+	return get
 }
 
 // warnPartialPowerLimits warns that a single power limit is ignored without the other

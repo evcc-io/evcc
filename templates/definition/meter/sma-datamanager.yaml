@@ -37,6 +37,13 @@ render: |
       type: holding
       decode: uint64nan
     scale: 0.001
+  maxacpower: # nameplate rating
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 30233 # Summierte Wechselrichteranschlussleistung, W
+      type: holding
+      decode: uint32nan
   {{- end }}
   {{- if eq .usage "grid" }}
   power:
