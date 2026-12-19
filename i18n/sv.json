@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Kapacitet saknas.",
       "charging": "laddar",
+      "co2": "⌀ CO₂",
+      "configure": "Konfigurera nu",
       "discharging": "laddar ur",
       "energy": "Energi",
       "gridCharge": "laddning från elnätet",
@@ -41,7 +44,10 @@
       "holdCharge": "laddning låst",
       "holdDischarge": "urladdning låst",
       "ofTotal": "av {total}",
+      "perKWh": "per kWt",
       "power": "Effekt",
+      "price": "⌀ Pris",
+      "pvShare": "Solel",
       "soc": "Laddnivå"
     },
     "combined": "Sammanlagt",
@@ -179,8 +185,9 @@
       "meterNone": "Ingen mätare",
       "meterSelectionHelpDedicatedMeter": "Lägg till en befintlig mätare i kretsen nedan.",
       "meterSelectionHelpGridMeter": "Anläggningens befintliga elnätsmätare används.",
-      "meterSelectionHelpNoMeter": "Den sammanlagda belastningen från alla laddpunkter används.",
+      "meterSelectionHelpNoMeter": "Utan mätare beräknas lasten som summan av alla tilldelade laddpunkter, värmare och delkretsar.",
       "meterSelectionLabel": "Val av mätare",
+      "meterSelectionWarningNoMeter": "Hushållets förbrukning ingår inte, vilket innebär att gränserna kan överskridas. Det rekommenderas starkt att använda en mätare för huvudkretsen.",
       "parentCircuit": "Överordnad krets",
       "template": "Krets",
       "titleAdd": "Lägg till krets",
@@ -530,6 +537,7 @@
         "heating": "Lägg till värmekälla"
       },
       "addMeter": "Lägg till mätare",
+      "addTempSensor": "Lägg till temperatursensor",
       "advancedConfig": "Avancerade inställningar",
       "cancel": "Avbryt",
       "chargerError": {
@@ -624,6 +632,8 @@
       "save": "Spara",
       "solarShareReset": "Ta bort gränser",
       "solarTitle": "Styrning vid solcellsöverskott",
+      "tempSensorHelp": "Extern sensor. Ersätter temperaturen som rapporteras av enheten.",
+      "tempSensorLabel": "Dedikerad temperatursensor",
       "temperatureRangeHelp": "Intervallet som visas på temperaturstapeln. Påverkar inte styrningen.",
       "temperatureRangeTitle": "Temperaturintervall",
       "thresholdDisableDelayHelp": "Stoppar när överskottet har varit otillräckligt i {delay}.",
@@ -811,7 +821,7 @@
       "port": "Port",
       "protocol": "Modbus-protokoll",
       "protocolHintRtu": "Anslutning via en adapter från RS485 till Ethernet utan protokollomvandling.",
-      "protocolHintTcp": "Enheten har inbyggt stöd för LAN eller wifi, eller är ansluten via en adapter från RS485 till Ethernet med protokollomvandling.",
+      "protocolHintTcp": "Enheten har inbyggt stöd för LAN/WiFi, eller är ansluten via en adapter från RS485 till Ethernet med protokollomvandling.",
       "protocolValueRtu": "RTU",
       "protocolValueTcp": "TCP",
       "timeout": "Tidsgräns",
@@ -869,8 +879,14 @@
       "warningUrlPath": "URL:en behöver vanligtvis ingen sökväg. Är du säker?"
     },
     "ocpp": {
+      "addForwarding": "Lägg till vidarebefordran",
+      "forwardingStatus": {
+        "connected": "Ansluten",
+        "connecting": "Ansluter",
+        "waiting": "Väntar på station"
+      },
       "noChargers": "Inga OCPP-laddare hittades.",
-      "stations": "Stations-ID:n",
+      "stations": "OCPP laddare",
       "stationsHelp": "Konfigurerade och upptäckta OCPP-laddare. Utöver lokal styrning kan du vidarebefordra meddelanden till en extern server (t.ex. för fakturering).",
       "status": {
         "configured": "Ej ansluten",
@@ -878,15 +894,27 @@
         "unknown": "Okänd"
       },
       "title": "OCPP-server",
+      "unassigned": "Ej tilldelad",
       "url": "Serveradress",
       "urlHelp": "Kopiera adressen till laddarens inställningar. Läs mer i tillverkarens handbok. Laddaren ska normalt lägga till sitt unika stations-ID i slutet av adressen. I sällsynta fall behöver du ange det själv. Exempel: `{url}`"
     },
     "ocppforwarder": {
-      "description": "Vidarebefordra denna laddares OCPP-meddelanden till en extern server (faktureringsplattform, nätägare/nätoperatör, etc.) utöver evcc.",
+      "description": "Vidarebefordra den här laddarens OCPP-meddelanden till en extern server, till exempel en faktureringsplattform eller en rapporteringstjänst.",
       "editTitle": "OCPP-vidaresändning",
       "labelCaCert": "Servercertifikat (CA)",
       "labelCheckInsecure": "Tillåt egensignerade certifikat",
       "labelInsecure": "Certifikatkontroll",
+      "mode": {
+        "authorize": "Auktorisera",
+        "control": "Kontrollera",
+        "help": {
+          "authorize": "För debitering med laddkort (RFID). Servern godkänner varje laddsession och registrerar den. Den kan inte skicka kommandon till laddaren.",
+          "control": "För operatörer som hanterar laddaren på distans. Servern godkänner och registrerar laddningssessioner och kan skicka kommandon, såsom att starta, stoppa eller ändra inställningar. Kommandon kan komma i konflikt med lokal laddningsstyrning.",
+          "report": "För statistik och rapportering. Servern tar emot all laddningsdata, men kan inte godkänna laddning eller skicka kommandon."
+        },
+        "label": "Åtkomst",
+        "report": "Rapport"
+      },
       "password": "Lösenord",
       "passwordHelp": "För HTTP Basic-autentisering mot den externa servern.",
       "status": "Status",
@@ -981,6 +1009,8 @@
       "qrInstall": "Installera evcc-appen för {ios} eller {android}.",
       "qrScan": "Skanna koden med din telefons kamera för att ansluta. Klicka på den om du redan använder din telefon.",
       "removeClient": "Ta bort klient",
+      "required": "Denna enhet kräver fjärråtkomst.",
+      "requiredEnable": "Aktivera fjärråtkomst.",
       "title": "Fjärråtkomst",
       "url": "Publik URL",
       "username": "Användarnamn"
@@ -1041,6 +1071,15 @@
       "siteTitle": {
         "description": "Visas på startsidan och i webbläsarfliken.",
         "label": "Titel"
+      },
+      "timezone": {
+        "description": "Alla tider visas och schemaläggs i denna tidszon, på alla enheter.",
+        "invalid": "Okänd tidszon.",
+        "label": "Tidszon",
+        "notice": "Tidszonen är inte inställd",
+        "system": "Systemets tidszon ({timezone})",
+        "systemUnknown": "Systemets tidszon",
+        "warning": "Ännu ej inställt. Välj tidszon för din plats och spara."
       },
       "title": "Anläggning"
     },
@@ -1203,6 +1242,13 @@
       "description": "Välj om du vill dela data för att hjälpa oss att förbättra evcc. Din integritet är viktig för oss och det är helt frivilligt att delta.",
       "title": "Telemetri"
     },
+    "tempsensor": {
+      "generic": "Generiska integrationer",
+      "specific": "Specifika integrationer",
+      "template": "Tillverkare",
+      "titleAdd": "Lägg till temperatursensor",
+      "titleEdit": "Redigera temperatursensor"
+    },
     "title": {
       "description": "Visas på huvudskärm och tabbar.",
       "label": "Titel",
@@ -1279,6 +1325,7 @@
       "batteryCharge": "Batteriladdning",
       "batteryDischarge": "Batteriurladdning",
       "charging": "Laddning",
+      "directUse": "Direkt användning",
       "export": "Nätexport",
       "grid": "Nätimport",
       "heating": "Uppvärmning",
@@ -1286,6 +1333,7 @@
       "overview": "Översikt",
       "pv": "Produktion",
       "title": "Energiflöde",
+      "totalConsumption": "Total förbrukning",
       "usage": "Användning",
       "withdrawal": "Uttag"
     },
@@ -1345,13 +1393,13 @@
     "stat": {
       "autarky": "Självförsörjning",
       "co2Saved": "Minskade CO₂-utsläpp",
-      "co2SavedTooltip": "Jämfört med om hela förbrukningen på {energy} hade täckts med el från nätet.",
+      "co2SavedTooltip": "Jämfört med {energy} vid denna periods genomsnittliga rutnäts-CO₂-intensitet.",
       "configure": "Konfigurera nu",
       "fromGrid": "{value} från elnät",
       "noCo2": "Inga CO₂-data.",
       "noPrice": "Inga prisdata.",
       "savings": "Sparat",
-      "savingsTooltip": "Jämfört med om hela förbrukningen på {energy} hade köpts från elnätet.",
+      "savingsTooltip": "Jämfört med {energy} vid denna periods genomsnittliga nätpris.",
       "versus": "{value} mot {reference}"
     },
     "summary": "Sammanfattning",
@@ -1362,9 +1410,9 @@
       "greenEnergy": "Solenergi",
       "greenEnergySub1": "laddat med evcc",
       "greenEnergySub2": "sedan oktober 2022",
-      "greenShare": "Andel solel",
-      "greenShareSub1": "av laddeffekten kommer från",
-      "greenShareSub2": "solceller och hembatterier",
+      "greenShare": "Självförsörjning",
+      "greenShareSub1": "del av",
+      "greenShareSub2": "egenproducerad energi",
       "power": "Laddeffekt",
       "powerSub1": "{activeClients} av {totalClients} deltagare",
       "powerSub2": "laddar.",
@@ -1708,6 +1756,8 @@
     "heatingStatus": {
       "charging": "Värmer…",
       "connected": "Viloläge.",
+      "feedinPriorityPausing": "Uppvärmningen pausad för att maximera inflödet.",
+      "feedinPriorityReducing": "Uppvärmningen sänkt till ett minimum för att maximera inflödet.",
       "minTemp": "Värmer till minimitemperaturen {temp}.",
       "suggestionStartTooltip": "Optimeraren rekommenderar att uppvärmningen startas nu.",
       "suggestionStopTooltip": "Optimeraren rekommenderar att uppvärmningen pausas.",
@@ -1913,6 +1963,7 @@
       "disconnected": "Frånkopplad.",
       "feedinPriorityNextStart": "Inmatningsersättningen blir hög om {duration}.",
       "feedinPriorityPausing": "Laddningen med solel har pausats för att mata ut så mycket el som möjligt till elnätet.",
+      "feedinPriorityReducing": "Laddningen har sänkts till ett minimum för att maximera inflödet.",
       "finished": "Färdig.",
       "minCharge": "Laddar till miniminivån {soc}.",
       "optimizerControlledTooltip": "Automatisk styrning. Optimeraren startar och stoppar laddningen.",
@@ -2215,8 +2266,13 @@
     "activeHoursLabel": "Aktiv tid",
     "batteryDescription": "Laddar ur hembatteriet till elnätet när ersättningen för inmatad el är hög.",
     "description": "Pausar laddningen vid höga priser för att prioritera lönsam inmatning till elnätet.",
+    "descriptionAlwaysCharge": "Minskar laddningen till ett minimum vid höga priser för att prioritera lönsamt inflöde till elnätet. Laddningen pausas inte när ”Ladda alltid” är aktiverat.",
+    "descriptionAlwaysChargeHeating": "Minskar uppvärmningen till ett minimum vid höga priser för att prioritera lönsamt inflöde till elnätet. Uppvärmningen pausas inte när ”Värm alltid” är aktiverat.",
+    "descriptionHeating": "Pausar uppvärmningen vid höga priser för att prioritera lönsamt inflöde till elnätet.",
+    "pausedHoursLabel": "Pausad",
     "priceLabel": "Inmatningstaxa",
     "priceLimit": "Prisgräns för inmatning",
+    "reducedHoursLabel": "Reducerat",
     "resetWarning": "Ingen dynamisk inmatningstariff har angetts, men gränsen {limit} finns kvar. Vill du ta bort gränsen?",
     "title": "Inmatningsprioritet"
   },
