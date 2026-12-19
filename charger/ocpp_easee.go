@@ -102,9 +102,9 @@ func (c *easeeOCPP) phaseSwitchAvailable() bool {
 
 // Enabled implements the api.Charger interface.
 func (c *easeeOCPP) Enabled() (bool, error) {
-	// Easee can report SuspendedEVSE while an enabled charger waits to start.
+	// Easee reports SuspendedEVSE both while waiting to start and after a 0 A stop.
 	if status, err := c.conn.Status(); err == nil && status == core.ChargePointStatusSuspendedEVSE {
-		return true, nil
+		return c.profileCurrent > 0, nil
 	}
 	return c.OCPP.Enabled()
 }

@@ -48,6 +48,9 @@ func (suite *ocppTestSuite) TestEaseeSuspendedEVSE() {
 	}
 
 	setStatus(core.ChargePointStatusSuspendedEVSE)
+	expectEnabled(false)
+	require.NoError(t, hybrid.MaxCurrent(6))
+	require.NoError(t, hybrid.Enable(true))
 	expectEnabled(true)
 	setStatus(core.ChargePointStatusCharging)
 	expectEnabled(true)
@@ -55,6 +58,7 @@ func (suite *ocppTestSuite) TestEaseeSuspendedEVSE() {
 	expectEnabled(true)
 
 	require.NoError(t, hybrid.Enable(false))
+	expectEnabled(false)
 	setStatus(core.ChargePointStatusPreparing)
 	expectEnabled(false)
 }
