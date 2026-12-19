@@ -1,0 +1,39 @@
+template: jeep-ssdp
+products:
+  - brand: Jeep
+    description:
+      generic: Jeep 2.0 App
+requirements:
+  description:
+    de: Für Fahrzeuge, die in der "Jeep 2.0" App verwaltet werden, zum Beispiel der Compass ab Modelljahr 2026. Ältere Fahrzeuge der Uconnect App verwenden die Vorlage "Fiat".
+    en: For vehicles managed in the "Jeep 2.0" app, for example the Compass from model year 2026. Older vehicles of the Uconnect app use the "Fiat" template.
+protocols: [http]
+cloud: true
+params:
+  - preset: vehicle-base
+  - name: vin
+    example: ZAC...
+  - name: pin
+    help:
+      en: Required for evcc to wake up the vehicle to refresh the SoC while plugged in. The PIN of the app. On first use an SMS with a code is sent, enter it as SMS code and save.
+      de: Benötigt, damit evcc das Fahrzeug aufweckt und den Ladestand aktualisiert, solange es angesteckt ist. Die PIN der App. Bei der ersten Nutzung wird eine SMS mit einem Code gesendet. Diesen als SMS-Code eintragen und speichern.
+  - name: smsCode
+    advanced: true
+    description:
+      en: SMS code
+      de: SMS-Code
+    help:
+      en: Code from the SMS that is sent when the PIN is used for the first time. Only needed once.
+      de: Code aus der SMS, die bei der ersten Nutzung der PIN gesendet wird. Wird nur einmal benötigt.
+  - preset: vehicle-features
+render: |
+  type: ssdp
+  brand: jeep
+  {{ include "base" . }}
+  {{- if .pin }}
+  pin: {{ .pin }} # wakes up the vehicle for fresh data
+  {{- end }}
+  {{- if .smsCode }}
+  smsCode: {{ .smsCode }}
+  {{- end }}
+  {{ include "features" . }}
