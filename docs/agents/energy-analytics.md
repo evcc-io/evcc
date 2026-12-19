@@ -88,9 +88,9 @@ Per-entity cost follows the same slot rule. A consumer inherits home's source sp
 The PV forecast is persisted per slot alongside the meters. Accuracy for a finished period:
 
 - Per bucket (slot, day or month depending on the view), error = |forecast - produced|.
-- Accuracy = 1 - Σ error / Σ forecast.
+- Accuracy = 1 - Σ error / (Σ forecast + Σ produced), summed over the buckets that have a forecast.
 
-Absolute error per bucket is used so that an over-forecast morning and an under-forecast afternoon do not cancel out. The total delta (forecast minus produced) is shown separately as "x kWh above/below" so the user sees both the shape error and the level bias. In the chart the same data is drawn as floating segments from the forecast value to the produced value.
+Absolute error per bucket is used so that an over-forecast morning and an under-forecast afternoon do not cancel out. Dividing by forecast plus production makes the figure the share of energy where both curves overlap: 100% for identical curves, 0% when they never overlap, and the same value for a forecast at half or at double the produced level. Dividing by the forecast alone would turn negative as soon as production exceeds twice the forecast. The total delta (forecast minus produced) is shown separately as "x kWh above/below" so the user sees both the shape error and the level bias. In the chart the same data is drawn as floating segments from the forecast value to the produced value.
 
 For the running day the accuracy is not yet meaningful, so the tile shows the remaining expected production instead.
 
