@@ -142,15 +142,6 @@ func (m *batteryPowerLimits) Decorator() func() (float64, float64, error) {
 type batteryPowerLimitsCtx struct {
 	MaxChargePower    any // static W value or float plugin
 	MaxDischargePower any // static W value or float plugin
-	GridChargeExempt  bool
-}
-
-// ExemptDecorator returns an api.BatteryGridChargeExempt decorator
-func (m *batteryPowerLimitsCtx) ExemptDecorator() func() bool {
-	if !m.GridChargeExempt {
-		return nil
-	}
-	return func() bool { return true }
 }
 
 // var _ api.BatteryPowerLimiter = (*batteryPowerLimitsCtx)(nil)
