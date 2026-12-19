@@ -55,6 +55,11 @@ type BatteryPowerLimiter interface {
 	GetPowerLimits() (charge, discharge float64, err error)
 }
 
+// BatteryGridChargeExempt marks a battery whose inverter limits its own grid import, exempting grid charging from load management
+type BatteryGridChargeExempt interface {
+	GridChargeExempt() bool
+}
+
 // BatterySocLimiter provides min/max battery soc in %
 type BatterySocLimiter interface {
 	GetSocLimits() (min, max float64, err error)
