@@ -1154,6 +1154,9 @@ func (site *Site) updateMeters() (siteState, error) {
 }
 
 func optimizerEnabled() bool {
+	if !OptimizerSelfHosted() && !sponsor.IsAuthorized() {
+		return false
+	}
 	exp, _ := settings.Bool(keys.Experimental)
 	opt, _ := settings.Bool(keys.Optimizer)
 	return exp && opt
@@ -1183,7 +1186,7 @@ func OptimizerAutomatic() string {
 
 // Automatic returns true if the optimizer controls the home battery instead of only advising
 func (site *Site) Automatic() bool {
-	return OptimizerAutomatic() != OptimizerAutomaticOff && optimizerEnabled() && sponsor.IsAuthorized()
+	return OptimizerAutomatic() != OptimizerAutomaticOff && optimizerEnabled()
 }
 
 // AutomaticLoadpoints returns true if the optimizer controls the loadpoints as well
@@ -1394,7 +1397,7 @@ func (site *Site) update(lp updater) {
 	if err != nil {
 		site.log.ERROR.Println(err)
 	} else {
-		if sponsor.IsAuthorized() && optimizerEnabled() {
+		if optimizerEnabled() {
 			site.reapplySuggestions(time.Now())
 		} else {
 			// don't resurrect the pre-disable solve on re-enable

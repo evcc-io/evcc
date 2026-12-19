@@ -90,8 +90,7 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 		minLen = min(minLen, len(solar))
 	}
 
-	hosted := optimizerURI() == OPTIMIZER_URI
-	if hosted {
+	if !OptimizerSelfHosted() {
 		minLen = slotsUntil(grid, optimizerHorizon(time.Now()), minLen)
 	}
 
@@ -285,7 +284,7 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 		return req, details, err
 	}
 
-	after, err := coarseSlotsAfter(hosted)
+	after, err := coarseSlotsAfter(!OptimizerSelfHosted())
 	if err != nil {
 		site.log.WARN.Println("optimizer:", err)
 	}

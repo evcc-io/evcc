@@ -879,7 +879,7 @@ paths:
     post:
       operationId: setOptimizerAutomatic
       summary: Set optimizer automatic level
-      description: "Let the optimizer directly control the home battery (`battery`) or home battery and loadpoints (`full`) instead of only advising (`off`). Requires a sponsor token."
+      description: "Let the optimizer directly control the home battery (`battery`) or home battery and loadpoints (`full`) instead of only advising (`off`). Requires a sponsor token when using optimizer.evcc.io."
       security:
         - cookieAuth: []
         - bearerAuth: []

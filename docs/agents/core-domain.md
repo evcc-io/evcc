@@ -145,7 +145,7 @@ Types: `TariffUsageGrid`, `TariffUsageFeedIn`, `TariffUsageCo2`, `TariffUsagePla
 
 ## Optimizer Suggestions (core/site_optimizer.go)
 
-The optimizer (`optimizer.evcc.io`, sponsor-gated) solves a linear program over tariff slots. Every solved "battery" (home battery, vehicle/loadpoint) gets a `types.Suggestion` for the slot covering now. In `Automatic` mode these suggestions drive control; otherwise they are advisory (UI + notifications).
+The optimizer (default `optimizer.evcc.io`, sponsor-gated unless using a custom `OPTIMIZER_URI`) solves a linear program over tariff slots. Every solved "battery" (home battery, vehicle/loadpoint) gets a `types.Suggestion` for the slot covering now. In `Automatic` mode these suggestions drive control; otherwise they are advisory (UI + notifications).
 
 ### Request side: what becomes a battery
 

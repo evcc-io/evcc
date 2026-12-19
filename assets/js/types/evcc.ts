@@ -372,6 +372,8 @@ export interface State {
   ocppforwarder?: OcppForwarder;
   /** Battery optimizer is enabled. */
   optimizer?: boolean;
+  /** Optimizer uses a custom OPTIMIZER_URI instead of optimizer.evcc.io. */
+  optimizerSelfHosted?: boolean;
   /** What the optimizer controls instead of only advising: nothing, the home battery, or battery and loadpoints. */
   optimizerAutomatic?: OPTIMIZER_AUTOMATIC;
   /** Selected battery optimizer charging strategy. */

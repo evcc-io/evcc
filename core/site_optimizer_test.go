@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"math"
+	"net/http"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
+	"github.com/evcc-io/evcc/util/sponsor"
 	optimizer "github.com/evcc-io/optimizer/client"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
@@ -1739,5 +1741,42 @@ func TestValidateDemand(t *testing.T) {
 	} {
 		err := validateDemand(dt, []float32{tc.energy}, ts)
 		assert.Equal(t, tc.ok, err == nil, "%g Wh", tc.energy)
+	}
+}
+
+func TestOptimizerSelfHosted(t *testing.T) {
+	for _, tc := range []struct {
+		env, uri   string
+		selfHosted bool
+	}{
+		{"", OPTIMIZER_URI, false},
+		{OPTIMIZER_URI + "/", OPTIMIZER_URI, false},
+		{"http://localhost:7050/", "http://localhost:7050", true},
+		{"http://optimizer.evcc.io", "http://optimizer.evcc.io", true},
+	} {
+		t.Setenv("OPTIMIZER_URI", tc.env)
+		assert.Equal(t, tc.uri, optimizerURI(), tc.env)
+		assert.Equal(t, tc.selfHosted, OptimizerSelfHosted(), tc.env)
+	}
+}
+
+func TestOptimizerAuth(t *testing.T) {
+	sponsor.SetToken("secret-token")
+	t.Cleanup(func() { sponsor.SetToken("") })
+
+	for _, tc := range []struct {
+		env, target, want string
+	}{
+		{"", OPTIMIZER_URI + "/optimize", "Bearer secret-token"},
+		{"http://localhost:7050", "http://localhost:7050/optimize", ""},
+		{"", "http://optimizer.evcc.io/optimize", ""},
+		{"", "https://evil.example/optimize", ""},
+	} {
+		t.Setenv("OPTIMIZER_URI", tc.env)
+		req, err := http.NewRequest(http.MethodPost, tc.target, nil)
+		require.NoError(t, err)
+
+		optimizerAuth(req)
+		assert.Equal(t, tc.want, req.Header.Get("Authorization"), tc.target)
 	}
 }
