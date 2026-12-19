@@ -111,7 +111,7 @@ func NewStellantisFromConfig(other map[string]any) (api.Vehicle, error) {
 	}
 
 	return &Stellantis{
-		embed:        &cc.embed,
+		embed:              &cc.embed,
 		stellantisProvider: newStellantisProvider(log, client, vin, cc.Cache, cc.Expiry, wake),
 	}, nil
 }
