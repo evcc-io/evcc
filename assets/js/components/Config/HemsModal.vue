@@ -247,7 +247,8 @@ export default defineComponent({
 		},
 		// past days without a complete slot, today may still be pending
 		peakDaysMissing(): boolean {
-			return this.peakDayPowers.slice(0, -1).some((power) => power == null);
+			const days = this.peakDayPowers;
+			return days.length === 0 || days.slice(0, -1).some((power) => power == null);
 		},
 		peakDayPowers(): (number | null)[] {
 			return store.state?.gridPeakDays || [];

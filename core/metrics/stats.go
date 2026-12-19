@@ -148,7 +148,7 @@ func (c *Collector) DailyPeakEnergy() ([]*float64, error) {
 		var days []*float64
 		if days, err = dailyPeakEnergy(c.entity.Group, slotStart); err == nil {
 			c.peakSlot, c.peakDays = slotStart, days
-		} else if c.peakSlot.Month() != slotStart.Month() {
+		} else if y, m, _ := c.peakSlot.Date(); y != slotStart.Year() || m != slotStart.Month() {
 			// last month's peaks don't count for this month
 			c.peakDays = nil
 		}
