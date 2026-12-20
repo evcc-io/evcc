@@ -64,6 +64,7 @@ import { defineComponent, type PropType } from "vue";
 import {
 	ALWAYS_CHARGE,
 	CHARGE_MODE,
+	CHARGER_STATUS_REASON,
 	SMART_COST_TYPE,
 	type CURRENCY,
 	type LoadpointSuggestion,
@@ -235,6 +236,8 @@ export default defineComponent({
 			if (this.enabled && !this.charging) {
 				if (this.vehicleLimitReached) return t("finished");
 				if (this.chargerStatusReason === REASON_AUTH) return t("waitForAuthorization");
+				if (this.chargerStatusReason === CHARGER_STATUS_REASON.WAITING_FOR_CHARGER)
+					return t("waitForCharger");
 				return t("waitForVehicle");
 			}
 
