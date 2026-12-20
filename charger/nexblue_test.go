@@ -52,8 +52,9 @@ func TestNexblueCurrentLimit(t *testing.T) {
 
 	// deferred until the session is active
 	tr.cmds = nil
+	wb.dynamic = true
 	status = nexblueStatus{ChargingState: 1, ProtocolVersion: "00.16.00"}
-	require.NoError(t, wb.MaxCurrentMillis(6.34))
+	require.NoError(t, wb.maxCurrentMillis(6.34))
 	assert.Empty(t, tr.cmds)
 
 	_, err := wb.getMaxCurrent()
@@ -72,7 +73,7 @@ func TestNexblueCurrentLimit(t *testing.T) {
 	assert.Equal(t, 6.3, current)
 
 	// unchanged current is not sent again
-	require.NoError(t, wb.MaxCurrentMillis(6.3))
+	require.NoError(t, wb.maxCurrentMillis(6.3))
 	_, err = wb.Status()
 	require.NoError(t, err)
 	assert.Len(t, tr.cmds, 1)

@@ -51,6 +51,7 @@ type Nexblue struct {
 	log     *util.Logger
 	serial  string
 	enabled bool
+	dynamic bool    // set_dynamic_current_limit supported
 	current float64 // requested dynamic current limit
 	applied float64 // dynamic current limit sent during the active session
 	statusG util.Cacheable[nexblueStatus]
@@ -184,6 +185,11 @@ func NewNexblue(ctx context.Context, user, password, serial string, cache time.D
 	res, err := wb.statusG.Get()
 	if err != nil {
 		return nil, err
+	}
+
+	// integer currents only for set_current_limit, since every change is written to the persistent charger setting
+	if wb.dynamic = res.protocol() >= 16; wb.dynamic {
+		implement.Has(wb, implement.ChargerEx(wb.maxCurrentMillis))
 	}
 
 	if res.protocol() >= 17 {
@@ -324,25 +330,23 @@ func (wb *Nexblue) syncCurrent(res nexblueStatus) error {
 
 // MaxCurrent implements the api.Charger interface
 func (wb *Nexblue) MaxCurrent(current int64) error {
-	return wb.MaxCurrentMillis(float64(current))
-}
-
-var _ api.ChargerEx = (*Nexblue)(nil)
-
-// MaxCurrentMillis implements the api.ChargerEx interface
-func (wb *Nexblue) MaxCurrentMillis(current float64) error {
-	res, err := wb.statusG.Get()
-	if err != nil {
-		return err
+	if wb.dynamic {
+		return wb.maxCurrentMillis(float64(current))
 	}
 
 	// set_current_limit changes the persistent charger setting and gets the charger locked when called frequently
-	if res.protocol() < 16 {
-		return wb.command("set_current_limit", struct {
-			CurrentLimit int64 `json:"current_limit"`
-		}{
-			int64(current),
-		})
+	return wb.command("set_current_limit", struct {
+		CurrentLimit int64 `json:"current_limit"`
+	}{
+		current,
+	})
+}
+
+// maxCurrentMillis implements the api.ChargerEx interface
+func (wb *Nexblue) maxCurrentMillis(current float64) error {
+	res, err := wb.statusG.Get()
+	if err != nil {
+		return err
 	}
 
 	wb.current = math.Round(current*10) / 10
