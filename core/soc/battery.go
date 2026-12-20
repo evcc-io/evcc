@@ -11,7 +11,7 @@ const minBatteryPower = 100.0
 
 // DischargeEfficiency returns the discharge efficiency the gradient implies for the capacity in Wh and if it is plausible
 func (g Gradient) DischargeEfficiency(capacity float64) (float64, bool) {
-	if g.Soc <= 0 || g.Energy <= 0 || capacity <= 0 {
+	if g.Soc <= 0 || g.Energy <= 0 {
 		return 0, false
 	}
 	eff := g.PerSoc() * 100 / capacity
@@ -67,7 +67,7 @@ func (b *BatteryLearner) Update(now time.Time, power, soc, capacity float64) {
 		return
 	}
 
-	b.energy += max(0, -dir*power) * dt
+	b.energy += -dir * power * dt
 
 	if soc == prevSoc {
 		return
