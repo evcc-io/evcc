@@ -12,7 +12,17 @@ params:
   - name: host
   - name: port
     default: 502
+  - name: delay
+    advanced: true
+  - name: timeout
+    advanced: true
 render: |
   type: daheimladen
   uri: {{ joinHostPort .host .port }}
+  {{- if .delay }}
+  delay: {{ .delay }}
+  {{- end }}
+  {{- if .timeout }}
+  timeout: {{ .timeout }}
+  {{- end }}
   phases1p3p: true
