@@ -87,9 +87,13 @@ render: |
   # WMaxLim_Ena (register 40221) is enabled by default and left to the inverter
   # sets the limit percent (100 % = uncurtailed), if set it takes priority over battery control.
   curtail: # limit feed-in to the given percent of nominal (WMaxLimPct)
-    source: sunspec
-    {{- include "modbus" . | indent 2 }}
-    value: 123:WMaxLimPct
+    source: watchdog
+    timeout: {{ .watchdog }} # re-write at timeout/2 before the inverter revert timer (RvrtTms) expires
+    reset: 100 # uncurtailed
+    set:
+      source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      value: 123:WMaxLimPct
   curtailed: # the limit percentage only applies while the limit is enabled
     source: go
     in:
