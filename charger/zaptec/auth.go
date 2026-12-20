@@ -2,7 +2,6 @@ package zaptec
 
 import (
 	"context"
-	"fmt"
 	"sync"
 	"time"
 
@@ -44,30 +43,20 @@ var (
 
 	// TokenSourceCache stores per-user token sources
 	tokenSourceCache = cache.New[oauth2.TokenSource]()
-
-	oidcProvider     *oidc.Provider
-	oidcProviderOnce sync.Once
-	oidcProviderErr  error
 )
 
-// getOIDCProvider returns the cached OIDC provider, initializing it once if needed
-func getOIDCProvider(ctx context.Context) (*oidc.Provider, error) {
-	oidcProviderOnce.Do(func() {
-		oidcProvider, oidcProviderErr = oidc.NewProvider(ctx, ApiURL+"/")
-	})
-	return oidcProvider, oidcProviderErr
+// endpoint is the documented token endpoint, Zaptec no longer serves OIDC discovery
+// https://docs.zaptec.com/page/upcoming-authentication-provider-migration
+var endpoint = oauth2.Endpoint{
+	TokenURL:  ApiURL + "/oauth/token",
+	AuthStyle: oauth2.AuthStyleInParams,
 }
 
 // TokenSource returns a shared oauth2.TokenSource for the given user.
 func TokenSource(ctx context.Context, log *util.Logger, user, pass string) (oauth2.TokenSource, error) {
 	return tokenSourceCache.GetOrCreate(user, func() (oauth2.TokenSource, error) {
-		provider, err := getOIDCProvider(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("failed to initialize OIDC provider: %w", err)
-		}
-
 		oc := &oauth2.Config{
-			Endpoint: provider.Endpoint(),
+			Endpoint: endpoint,
 			Scopes: []string{
 				oidc.ScopeOpenID,
 			},

@@ -195,6 +195,131 @@ func TestOptimizerSurplusRegime(t *testing.T) {
 	ctrl.Finish()
 }
 
+func TestOptimizerSurplusShare(t *testing.T) {
+	lp := NewLoadpoint(util.NewLogger("foo"), nil)
+	lp.minCurrent, lp.maxCurrent, lp.phases = minA, maxA, 1
+
+	minP, maxP := lp.EffectiveMinPower(), lp.EffectiveMaxPower()
+
+	for _, tc := range []struct {
+		name  string
+		s     types.Suggestion
+		share float64
+	}{
+		{"stop", types.Suggestion{Action: "stop"}, 0},
+		{"covered", types.Suggestion{Action: actionCharge, Charge: minP, Grid: 20}, 1},
+		{"full with export", types.Suggestion{Action: actionCharge, Charge: maxP, Grid: -500}, 1},
+		{"partial", types.Suggestion{Action: actionCharge, Charge: minP, Grid: minP / 2}, partialSurplusMargin / 2},
+		{"min power with export", types.Suggestion{Action: actionCharge, Charge: minP, Grid: -500}, 0},
+		{"fully grid fed", types.Suggestion{Action: actionCharge, Charge: minP, Grid: minP}, 0},
+		{"above min power", types.Suggestion{Action: actionCharge, Charge: minP + 500, Grid: 200}, 0},
+		{"battery fed", types.Suggestion{Action: actionCharge, Charge: minP, BatteryDischarge: minP}, 0},
+	} {
+		assert.InDelta(t, tc.share, lp.surplusShare(&tc.s), 1e-9, tc.name)
+	}
+}
+
+func TestOptimizerPartialSurplusRegime(t *testing.T) {
+	enableAutomatic(t)
+
+	tc := []struct {
+		s         types.Suggestion
+		sitePower float64
+		expect    func(h *api.MockCharger)
+	}{
+		// as expected
+		{types.Suggestion{Action: actionCharge, Charge: 1380, Grid: 1000}, 1000, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(minA)) }},
+
+		// more PV than expected
+		{types.Suggestion{Action: actionCharge, Charge: 1380, Grid: 1000}, 100, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(minA)) }},
+		// even more PV
+		{types.Suggestion{Action: actionCharge, Charge: 1380, Grid: 1000}, -100, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(minA)) }},
+		// way more PV than expected, charge speed increases
+		{types.Suggestion{Action: actionCharge, Charge: 1380, Grid: 1000}, -920, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(10)) }},
+
+		// less PV and/or higher household consumption
+		{types.Suggestion{Action: actionCharge, Charge: 1380, Grid: 1000}, 1300, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+	}
+
+	for _, tc := range tc {
+		t.Log(tc)
+
+		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+		lp.offeredCurrent = minA + 0.1
+		lp.clock.(*clock.Mock).Add(time.Hour) // elapsed must lie in the past
+		lp.pvTimer = elapsed                  // previous grid-fed slot
+		lp.setSuggestion(&tc.s)
+
+		if tc.expect != nil {
+			tc.expect(charger)
+		}
+		lp.Update(tc.sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+		ctrl.Finish()
+	}
+}
+
+func TestOptimizerPartialSurplusCustomThresholds(t *testing.T) {
+	const minP = minA * 230
+
+	tc := []struct {
+		enabled         bool
+		sitePower       float64
+		enable, disable float64
+		expect          func(h *api.MockCharger)
+	}{
+		// disable tests
+		// custom thresholds similar to surplusShare, we stop only when surplus is lower than expected
+		{true, minP * 0.7, -minP * 0.4, minP * 0.6, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		{true, minP * 0.5, -minP * 0.4, minP * 0.6, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(minA)) }},
+
+		// same surplus but custom thresholds flip the result
+		{true, minP * 0.7, -minP * 0.1, minP * 0.95, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(minA)) }},
+		{true, minP * 0.5, -minP * 0.8, minP * 0.1, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+
+		// enable tests
+		// custom thresholds similar to surplusShare, we start only when surplus is high enough
+		{false, -minP * 0.7, -minP * 0.4, minP * 0.6, func(h *api.MockCharger) { h.EXPECT().Enable(true) }},
+		{false, -minP * 0.5, -minP * 0.4, minP * 0.6, func(h *api.MockCharger) { h.EXPECT().Enable(true) }},
+		{false, -minP * 0.3, -minP * 0.4, minP * 0.6, nil},
+
+		// same surplus but custom thresholds flip the result
+		{false, -minP * 0.7, -minP * 0.9, minP * 0.05, nil},
+		{false, -minP * 0.5, -minP * 0.6, minP * 0.35, nil},
+		{false, -minP * 0.3, -minP * 0.2, minP * 0.75, func(h *api.MockCharger) { h.EXPECT().Enable(true) }},
+	}
+
+	for _, tc := range tc {
+		t.Log(tc)
+
+		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+
+		if tc.enabled {
+			lp.offeredCurrent = minA + 0.1
+		} else {
+			// automaticLoadpoint creates an enabled charger, we override it to be disabled as needed
+			charger.Status()
+			charger.Enabled()
+			charger.EXPECT().Status().Return(api.StatusB, nil)
+			charger.EXPECT().Enabled().Return(false, nil)
+			lp.status = api.StatusB
+		}
+
+		lp.clock.(*clock.Mock).Add(time.Hour)                                                     // elapsed must lie in the past
+		lp.pvTimer = elapsed                                                                      // previous grid-fed slot
+		lp.setSuggestion(&types.Suggestion{Action: actionCharge, Charge: minP, Grid: minP * 0.5}) // surplusShare 0.5
+		lp.Enable.Threshold = tc.enable
+		lp.Disable.Threshold = tc.disable
+
+		if tc.expect != nil {
+			tc.expect(charger)
+		}
+		lp.Update(tc.sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+		ctrl.Finish()
+	}
+}
+
 // TestOptimizerBatteryFed covers a minimum charge the home battery covers (#34809):
 // the pv loop would count the discharge as deficit and stop after the disable delay,
 // so the loadpoint is pinned to the setpoint instead
@@ -599,6 +724,8 @@ func TestOptimizerPhaseScaleUp(t *testing.T) {
 			circuit := api.NewMockCircuit(ctrl)
 			lp.circuit = circuit
 			circuit.EXPECT().GetMaxPower().Return(0.0).AnyTimes()
+			circuit.EXPECT().EffectiveMaxPower().Return(0.0).AnyTimes()
+			circuit.EXPECT().GetParent().Return(nil).AnyTimes()
 			circuit.EXPECT().ValidatePower(gomock.Any(), gomock.Any()).DoAndReturn(func(_, new float64) float64 { return new }).AnyTimes()
 			circuit.EXPECT().ValidateCurrent(gomock.Any(), gomock.Any()).DoAndReturn(func(_, new float64) float64 { return new }).AnyTimes()
 
@@ -1026,22 +1153,27 @@ func TestOptimizerLateChargingHold(t *testing.T) {
 	tc := []struct {
 		precondition time.Duration
 		ahead        time.Duration // until the plan time
+		ac           api.AlwaysCharge
 		expect       func(h *api.MockCharger)
 	}{
 		// 5kWh take 1.4h at 3680W, all of it fits the window
-		{2 * time.Hour, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		// always charge is not held back
+		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOnce, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		// the window only covers part of it, the optimizer charges the rest
-		{time.Hour, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{time.Hour, 4 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		// no late charging
-		{0, 4 * time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{0, 4 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		// window started
-		{2 * time.Hour, time.Hour, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 	}
 
 	for _, tc := range tc {
 		t.Log(tc)
 
-		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+		lp, charger, ctrl := automaticLoadpoint(t, tc.ac, true)
 		lp.vehicle = offlineVehicle(ctrl)
 		lp.clock.(*clock.Mock).Add(time.Hour)
 		lp.pvTimer = elapsed
@@ -1074,16 +1206,20 @@ func offlineVehicle(ctrl *gomock.Controller) api.Vehicle {
 func TestLateChargingHoldPlanner(t *testing.T) {
 	tc := []struct {
 		precondition time.Duration
+		ac           api.AlwaysCharge
 		expect       func(h *api.MockCharger)
 	}{
-		{2 * time.Hour, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
-		{0, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		// always charge is not held back, it follows surplus
+		{2 * time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, api.AlwaysChargeOnce, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{0, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 	}
 
 	for _, tc := range tc {
 		t.Log(tc)
 
-		lp, charger, ctrl := automaticLoadpoint(t, api.AlwaysChargeOff, false)
+		lp, charger, ctrl := automaticLoadpoint(t, tc.ac, false)
 		lp.vehicle = offlineVehicle(ctrl)
 		lp.clock.(*clock.Mock).Add(time.Hour)
 		lp.planEnergy = 5

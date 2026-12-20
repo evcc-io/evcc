@@ -807,9 +807,6 @@
       "warningUrlPath": "该 URL 通常不需要路径。确定正确吗？"
     },
     "ocpp": {
-      "forwardingConfigured": "已配置转发",
-      "forwardingError": "转发错误",
-      "forwardingOff": "未配置转发",
       "noChargers": "未检测到 OCPP 充电桩。",
       "stations": "站点 ID",
       "stationsHelp": "已配置和检测到的 OCPP 充电桩。除本地控制外，您还可以将消息转发到外部服务器（例如用于计费）。",
@@ -830,14 +827,6 @@
       "labelInsecure": "证书验证",
       "password": "密码",
       "passwordHelp": "用于上游服务器的 HTTP Basic Auth。",
-      "readOnly": {
-        "check": "阻止来自上游服务器的命令",
-        "help": {
-          "false": "上游服务器可通过 evcc 向充电桩发送命令。",
-          "true": "上游服务器接收所有充电桩消息，但无法发送命令。evcc 保留独占控制权。"
-        },
-        "label": "上游命令"
-      },
       "status": "状态",
       "upstreamStationId": "站点 ID",
       "upstreamStationIdHelp": "发送到上游服务器的充电桩标识符。",

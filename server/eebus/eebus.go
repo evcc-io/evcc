@@ -213,6 +213,7 @@ func NewServer(other Config) (*EEBus, error) {
 	configuration, err := eebusapi.NewConfiguration(
 		id.vendor, id.brand, id.model, id.serial,
 		[]shipapi.DeviceCategoryType{shipapi.DeviceCategoryTypeEnergyManagementSystem},
+		// EMS: CS LPC states Contractual, not Power, Consumption Nominal Max ([LPC-TS-039] [LPC-TS-040])
 		model.DeviceTypeTypeEnergyManagementSystem,
 		[]model.EntityTypeType{model.EntityTypeTypeCEM},
 		cc.Port, certificate, time.Second*4,
@@ -298,6 +299,7 @@ func NewServer(other Config) (*EEBus, error) {
 	{
 		// CEM entity for connected SMGW
 		// LPC/LPP use a 60s heartbeat timeout, but some EVSE devices have then issues when not set to 4s right now even though they should not connect to this one anyway
+		// spine-go sends the CS heartbeat every 4s-2s, within 60s ([LPC-TS-007] [LPP-TS-007])
 		localEntity := spine.NewEntityLocal(localDevice, model.EntityTypeTypeCEM, []model.AddressEntityType{2}, time.Second*4)
 		localDevice.AddEntity(localEntity)
 
@@ -480,6 +482,27 @@ func (c *EEBus) HasDevices(ski string) bool {
 	c.mux.Lock()
 	defer c.mux.Unlock()
 	return len(c.clientsFor(ski)) > 0
+}
+
+// HasUseCases reports whether the remote with given ski announced any use case.
+// An empty ski refers to the device paired via the SHIP Pairing Service.
+func (c *EEBus) HasUseCases(ski string) bool {
+	ski = shiputil.NormalizeSKI(ski)
+
+	c.mux.Lock()
+	defer c.mux.Unlock()
+
+	for _, remote := range c.service.LocalDevice().RemoteDevices() {
+		rs := remote.Ski()
+		if rs != ski && (ski != pairedSki || !c.isPaired(rs)) {
+			continue
+		}
+		if len(remote.UseCases()) > 0 {
+			return true
+		}
+	}
+
+	return false
 }
 
 // RegisterDevice subscribes a device to the remote service with given ski.

@@ -2,10 +2,12 @@ package server
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,6 +56,8 @@ type Customization struct {
 	Email     string
 	Phone     string
 	Theme     string
+	ExtPort   string
+	ExtTitle  string
 }
 
 // NewHTTPd creates HTTP server with configured routes for loadpoint
@@ -91,6 +95,10 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 
 	// websocket
 	router.HandleFunc("/ws", socketHandler(hub))
+
+	for path, h := range service.PublicRoutes() {
+		router.Methods(http.MethodGet).Path(path).Handler(h)
+	}
 
 	// static - individual handlers per root and folders
 	static := router.PathPrefix("/").Subrouter()
@@ -168,6 +176,24 @@ func NewHTTPd(addr string, hub *SocketHub, custom Customization) *HTTPd {
 		} {
 			serveCustomFile(path, custom.Icon)
 		}
+	}
+
+	if custom.ExtTitle != "" && custom.ExtPort == "" {
+		log.FATAL.Fatal("custom ext title requires custom ext port")
+	}
+
+	if custom.ExtPort != "" {
+		port, err := strconv.Atoi(custom.ExtPort)
+		if err != nil || port < 1 || port > 65535 {
+			log.FATAL.Fatalf("invalid custom ext port %q", custom.ExtPort)
+		}
+
+		target := &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(port))}
+		log.WARN.Printf("❗ proxying %s/ to %s, the service receives the logged-in user's session", extPrefix, target)
+
+		// on the main router, the static middlewares would break streaming and websockets
+		router.PathPrefix(extPrefix + "/").Handler(extHandler(target, log))
+		router.Handle(extPrefix, extRedirectHandler())
 	}
 
 	static.HandleFunc("/globals.js", globalsJsHandler(custom))
@@ -261,6 +287,7 @@ func (s *HTTPd) RegisterSiteHandlers(site site.API) {
 		"prioritysoc":                     {"POST", "/prioritysoc/{value:[0-9.]+}", floatHandler(site.SetPrioritySoc, site.GetPrioritySoc)},
 		"residualpower":                   {"POST", "/residualpower/{value:-?[0-9.]+}", floatHandler(site.SetResidualPower, site.GetResidualPower)},
 		"gridexportlimit":                 {"POST", "/gridexportlimit/{value:[0-9.]+}", floatHandler(site.SetGridExportLimit, site.GetGridExportLimit)},
+		"gridpeakbaseline":                {"POST", "/gridpeakbaseline/{value:[0-9.]+}", floatHandler(site.SetGridPeakBaseline, site.GetGridPeakBaseline)},
 		"profilepercentile":               {"POST", "/profilepercentile/{value:[0-9.]+}", floatPtrHandler(site.SetProfilePercentile, site.GetProfilePercentile)},
 		"profilepercentiledelete":         {"DELETE", "/profilepercentile", floatPtrHandler(site.SetProfilePercentile, site.GetProfilePercentile)},
 		"solaradjusted":                   {"POST", "/solaradjusted/{value:[01truefalse]+}", boolHandler(pass(site.SetSolarAdjusted), site.GetSolarAdjusted)},
@@ -480,6 +507,8 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 			"site":                 {"GET", "/site", siteHandler(site)},
 			"updatesite":           {"PUT", "/site", updateSiteHandler(site)},
 			"updatecountry":        {"PUT", "/country", updateCountryHandler(site)},
+			"location":             {"GET", "/location", locationHandler},
+			"updatelocation":       {"PUT", "/location", updateLocationHandler()},
 			"updatetimezone":       {"PUT", "/timezone", updateTimezoneHandler(pub)},
 			"updategridconnection": {"PUT", "/gridconnection", updateGridConnectionHandler(site)},
 		} {

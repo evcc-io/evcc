@@ -120,8 +120,3 @@ render: |
   {{ $d2 }}:
   {{- template "ehive-input" (dict "host" .host "port" .port "input" "di2" "activelow" .di2activelow "maxage" .maxage "cache" .cache) }}
   {{- end }}
-  {{- if and $curtail (ne $d1 "w3") (ne $d2 "w3") }}
-  w3:
-    source: const
-    value: false
-  {{- end }}

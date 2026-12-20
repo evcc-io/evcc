@@ -72,6 +72,10 @@
 			<span v-if="showConfigBadge" class="circle-badge me-1" :class="badgeClass"></span>
 			{{ $t("config.main.title") }}
 		</router-link>
+		<!-- full page load, served by the backend proxy -->
+		<a v-if="customExtTitle" class="dropdown-item" href="./ext/">
+			{{ customExtTitle }}
+		</a>
 		<router-link
 			v-if="optimizeAvailable"
 			class="dropdown-item"
@@ -122,6 +126,7 @@ export default defineComponent({
 		installed: String,
 		availableVersion: String,
 		customBrand: String,
+		customExtTitle: String,
 		timezoneMissing: Boolean,
 	},
 	emits: ["close"],

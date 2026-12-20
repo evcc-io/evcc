@@ -805,9 +805,6 @@
       "warningUrlPath": "Az URL-nek általában nincs szüksége útvonalra. Biztos, hogy ez helyes?"
     },
     "ocpp": {
-      "forwardingConfigured": "Továbbítás beállítva",
-      "forwardingError": "Továbbítási hiba",
-      "forwardingOff": "Nincs továbbítás beállítva",
       "noChargers": "Nincs OCPP töltő észlelve.",
       "stations": "Állomás azonosítók",
       "stationsHelp": "Konfigurált és észlelt OCPP töltők. A helyi vezérlés mellett az üzeneteket egy külső szerverre is továbbíthatod (pl. számlázáshoz).",
@@ -828,14 +825,6 @@
       "labelInsecure": "Tanúsítvány hitelesítés",
       "password": "Jelszó",
       "passwordHelp": "HTTP Basic Auth hitelesítéshez az upstream szerver felé.",
-      "readOnly": {
-        "check": "Upstream parancsok blokkolása",
-        "help": {
-          "false": "Az upstream szerver az evcc-n keresztül parancsokat küldhet a töltőnek.",
-          "true": "Az upstream szerver megkapja a töltő összes üzenetét, de nem küldhet parancsokat. Az evcc kizárólagos vezérlést tart meg."
-        },
-        "label": "Upstream parancsok"
-      },
       "status": "Státusz",
       "upstreamStationId": "Állomás azonosító",
       "upstreamStationIdHelp": "Az upstream szervernek küldött töltőazonosító.",

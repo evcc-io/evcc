@@ -866,9 +866,6 @@
       "warningUrlPath": "L'URL di solito non ha bisogno di un percorso. Sei sicuro che sia corretto?"
     },
     "ocpp": {
-      "forwardingConfigured": "Inoltro configurato",
-      "forwardingError": "Errore di inoltro",
-      "forwardingOff": "Nessun inoltro configurato",
       "noChargers": "Nessun caricatore OCPP rilevato.",
       "stations": "ID stazione",
       "stationsHelp": "Caricabatterie OCPP configurati e rilevati. Oltre al controllo locale, puoi inoltrare i messaggi a un server esterno (es. per la fatturazione).",
@@ -889,14 +886,6 @@
       "labelInsecure": "Validazione certificato",
       "password": "Password",
       "passwordHelp": "Per l'autenticazione HTTP Basic verso il server upstream.",
-      "readOnly": {
-        "check": "Blocca i comandi dal server upstream",
-        "help": {
-          "false": "Il server upstream può inviare comandi al caricabatterie tramite evcc.",
-          "true": "Il server upstream riceve tutti i messaggi del caricabatterie ma non può inviare comandi. evcc mantiene il controllo esclusivo."
-        },
-        "label": "Comandi upstream"
-      },
       "status": "Stato",
       "upstreamStationId": "ID stazione",
       "upstreamStationIdHelp": "Identificativo del caricabatterie inviato al server upstream.",
