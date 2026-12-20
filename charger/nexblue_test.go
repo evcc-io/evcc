@@ -78,6 +78,14 @@ func TestNexblueCurrentLimit(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, tr.cmds, 1)
 
+	// resent after the charger lost the limit
+	status.DynamicCurrentLimit = new(16.0)
+	_, err = wb.Status()
+	require.NoError(t, err)
+	assert.Equal(t, `set_dynamic_current_limit{"current_limit":6.3}`, tr.cmds[len(tr.cmds)-1])
+	assert.Len(t, tr.cmds, 2)
+	status.DynamicCurrentLimit = new(6.3)
+
 	tr.body = `{"result":3}`
 	assert.EqualError(t, wb.MaxCurrent(10), "set_dynamic_current_limit: RCD check failed (3)")
 

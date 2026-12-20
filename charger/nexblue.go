@@ -312,6 +312,11 @@ func (wb *Nexblue) syncCurrent(res nexblueStatus) error {
 		return nil
 	}
 
+	// resend when the charger lost the limit, e.g. after a restart; 1 A tolerance in case it reports rounded values
+	if res.DynamicCurrentLimit != nil && math.Abs(*res.DynamicCurrentLimit-wb.applied) >= 1 {
+		wb.applied = 0
+	}
+
 	if wb.current == 0 || wb.current == wb.applied {
 		return nil
 	}
@@ -325,6 +330,7 @@ func (wb *Nexblue) syncCurrent(res nexblueStatus) error {
 	}
 
 	wb.applied = wb.current
+	wb.statusG.Reset()
 	return nil
 }
 
