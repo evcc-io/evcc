@@ -104,7 +104,7 @@ func (v *Provider) Position() (float64, float64, error) {
 
 	ctype := res.Data.Geometry.Type
 	if ctype != "Point" {
-		return 0, 0, api.ErrNotAvailable
+		return 0, 0, fmt.Errorf("invalid geometry type: %s", ctype)
 	}
 
 	return float64(res.Data.Geometry.Coordinates[1]), float64(res.Data.Geometry.Coordinates[0]), nil
