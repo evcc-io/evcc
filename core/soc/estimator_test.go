@@ -84,8 +84,12 @@ func TestSocEstimation(t *testing.T) {
 
 type gradientStore struct{ Gradient }
 
-func (s *gradientStore) GetChargeGradient() Gradient  { return s.Gradient }
-func (s *gradientStore) SetChargeGradient(g Gradient) { s.Gradient = g }
+func (s *gradientStore) Get() Gradient { return s.Gradient }
+
+func (s *gradientStore) Set(g Gradient) error {
+	s.Gradient = g
+	return nil
+}
 
 func TestGradientLearning(t *testing.T) {
 	ctrl := gomock.NewController(t)

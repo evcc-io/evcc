@@ -42,6 +42,20 @@ func (m *MockAPI) EXPECT() *MockAPIMockRecorder {
 	return m.recorder
 }
 
+// ChargeGradient mocks base method.
+func (m *MockAPI) ChargeGradient() soc.GradientStore {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ChargeGradient")
+	ret0, _ := ret[0].(soc.GradientStore)
+	return ret0
+}
+
+// ChargeGradient indicates an expected call of ChargeGradient.
+func (mr *MockAPIMockRecorder) ChargeGradient() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ChargeGradient", reflect.TypeOf((*MockAPI)(nil).ChargeGradient))
+}
+
 // GetAlwaysCharge mocks base method.
 func (m *MockAPI) GetAlwaysCharge() api.AlwaysCharge {
 	m.ctrl.T.Helper()
@@ -54,20 +68,6 @@ func (m *MockAPI) GetAlwaysCharge() api.AlwaysCharge {
 func (mr *MockAPIMockRecorder) GetAlwaysCharge() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAlwaysCharge", reflect.TypeOf((*MockAPI)(nil).GetAlwaysCharge))
-}
-
-// GetChargeGradient mocks base method.
-func (m *MockAPI) GetChargeGradient() soc.Gradient {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetChargeGradient")
-	ret0, _ := ret[0].(soc.Gradient)
-	return ret0
-}
-
-// GetChargeGradient indicates an expected call of GetChargeGradient.
-func (mr *MockAPIMockRecorder) GetChargeGradient() *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetChargeGradient", reflect.TypeOf((*MockAPI)(nil).GetChargeGradient))
 }
 
 // GetLimitSoc mocks base method.
@@ -193,18 +193,6 @@ func (m *MockAPI) SetAlwaysCharge(arg0 api.AlwaysCharge) {
 func (mr *MockAPIMockRecorder) SetAlwaysCharge(arg0 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetAlwaysCharge", reflect.TypeOf((*MockAPI)(nil).SetAlwaysCharge), arg0)
-}
-
-// SetChargeGradient mocks base method.
-func (m *MockAPI) SetChargeGradient(arg0 soc.Gradient) {
-	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "SetChargeGradient", arg0)
-}
-
-// SetChargeGradient indicates an expected call of SetChargeGradient.
-func (mr *MockAPIMockRecorder) SetChargeGradient(arg0 any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetChargeGradient", reflect.TypeOf((*MockAPI)(nil).SetChargeGradient), arg0)
 }
 
 // SetLimitSoc mocks base method.

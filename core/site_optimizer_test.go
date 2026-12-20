@@ -406,24 +406,24 @@ func TestLoadpointRequestVehicleEfficiency(t *testing.T) {
 	lp.EXPECT().GetMode().Return(api.ModeOff).AnyTimes()
 	lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
 
-	settings := vehicle.Settings(site.log, v)
+	store := vehicle.Settings(site.log, v).ChargeGradient()
 
 	// no learned gradient uses the request's efficiency
 	req, _ := site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
 	assert.Zero(t, req.EtaC)
 
 	// 125 Wh per soc percent of a 10 kWh battery is 80%
-	settings.SetChargeGradient(soc.Gradient{Energy: 12500, Soc: 100})
+	require.NoError(t, store.Set(soc.Gradient{Energy: 12500, Soc: 100}))
 	req, _ = site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
 	assert.InDelta(t, 0.8, req.EtaC, 1e-6)
 
 	// a capacity entered too high implies more than 100%
-	settings.SetChargeGradient(soc.Gradient{Energy: 9000, Soc: 100})
+	require.NoError(t, store.Set(soc.Gradient{Energy: 9000, Soc: 100}))
 	req, _ = site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
 	assert.Equal(t, float32(1), req.EtaC)
 
 	// an implausible gradient is not handed on
-	settings.SetChargeGradient(soc.Gradient{Energy: 50000, Soc: 100})
+	require.NoError(t, store.Set(soc.Gradient{Energy: 50000, Soc: 100}))
 	req, _ = site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
 	assert.Zero(t, req.EtaC)
 }

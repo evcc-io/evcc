@@ -49,8 +49,6 @@ type API interface {
 	// SetPlanStrategy sets the plan strategy
 	SetPlanStrategy(api.PlanStrategy) error
 
-	// GetChargeGradient returns the learned charge gradient, zero if unknown
-	GetChargeGradient() soc.Gradient
-	// SetChargeGradient stores the learned charge gradient
-	SetChargeGradient(soc.Gradient)
+	// ChargeGradient returns the store of the learned charge gradient
+	ChargeGradient() soc.GradientStore
 }

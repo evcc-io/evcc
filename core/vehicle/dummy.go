@@ -84,9 +84,13 @@ func (v *dummy) SetPlanStrategy(strategy api.PlanStrategy) error {
 	return nil
 }
 
-func (v *dummy) GetChargeGradient() soc.Gradient {
-	return soc.Gradient{}
+func (v *dummy) ChargeGradient() soc.GradientStore {
+	return noStore{}
 }
 
-func (v *dummy) SetChargeGradient(gradient soc.Gradient) {
-}
+// noStore keeps nothing for vehicles without settings
+type noStore struct{}
+
+func (noStore) Get() soc.Gradient { return soc.Gradient{} }
+
+func (noStore) Set(soc.Gradient) error { return nil }

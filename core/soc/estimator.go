@@ -41,8 +41,8 @@ type Estimator struct {
 
 // GradientStore persists the learned gradient across sessions
 type GradientStore interface {
-	GetChargeGradient() Gradient
-	SetChargeGradient(Gradient)
+	Get() Gradient
+	Set(Gradient) error
 }
 
 // Gradient accumulates charged energy over the soc increase it was measured with
@@ -115,7 +115,7 @@ func (s *Estimator) Reset() {
 
 	prior := Gradient{Energy: defaultSoc * s.capacity / ChargeEfficiency / 100, Soc: defaultSoc}
 	if s.store != nil {
-		g := s.store.GetChargeGradient()
+		g := s.store.Get()
 		if eff, ok := g.Efficiency(s.capacity); ok {
 			prior = g
 		} else if g.Soc > 0 {
@@ -160,7 +160,9 @@ func (s *Estimator) learn(socDiff, energyDiff float64) {
 	s.log.DEBUG.Printf("soc gradient updated: socDiff: %.1f%%, energyDiff: %.0fWh, energyPerSocStep: %.1fWh, virtualCapacity: %.0fWh", socDiff, energyDiff, s.energyPerSocStep, s.virtualCapacity())
 
 	if s.store != nil {
-		s.store.SetChargeGradient(s.learned)
+		if err := s.store.Set(s.learned); err != nil {
+			s.log.ERROR.Printf("soc gradient: %v", err)
+		}
 	}
 }
 
