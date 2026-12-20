@@ -12,7 +12,7 @@ products:
   - brand: Easee
     description:
       generic: Charge Core (OCPP)
-capabilities: ["rfid", "dim"]
+capabilities: ["rfid", "1p3p", "dim"]
 requirements:
   description:
     de: |
@@ -44,11 +44,34 @@ requirements:
       * Local network connection
       * Minimum meter interval: 30s
   evcc: ["sponsorship", "skiptest"]
+caveats:
+  - description:
+      de: Aufgrund eines Firmwareproblems kann sich der Ladestart bei 6 A nach einer Phasenumschaltung um etwa fünf Minuten verzögern. Die Wallbox kann währenddessen `SuspendedEVSE` melden und startet den Ladevorgang danach automatisch. Um die Verzögerung zu vermeiden, den minimalen Ladestrom am Ladepunkt auf 7 A einstellen.
+      en: Due to a firmware issue, restarting charging at 6 A after a phase switch can be delayed by about five minutes. The charger can report `SuspendedEVSE` during the delay and then starts charging automatically. To avoid the delay, set the loadpoint’s minimum charging current to 7 A.
 protocols: [ocpp]
 params:
   - preset: ocpp
+  - name: meterinterval
+    default: 30s
+  - name: cloudphases
+    type: bool
+    advanced: true
+    description:
+      de: Phasenumschaltung über Easee Cloud
+      en: Phase switching via Easee Cloud
+    help:
+      de: Experimentell. Benötigt eine explizite Station-ID (Seriennummer) und Easee-Zugangsdaten. Bei einem einzelnen Ladepunkt im TN-Stromkreis darf kein anderer Dienst die dynamischen Stromkreisgrenzen steuern.
+      en: Experimental. Requires an explicit station ID (serial number) and Easee credentials. On a single-charger TN circuit, no other service may control the dynamic circuit limits.
+  - name: user
+    advanced: true
+  - name: password
+    advanced: true
   - name: metervalues
     default: Energy.Active.Import.Register,Power.Active.Import,Current.Import
 render: |
-  {{ include "ocpp" . }}
-  meterinterval: 30s
+  {{- $settings := include "ocpp" . | trim | trimPrefix "type: ocpp" }}
+  type: ocpp{{ if .cloudphases }}-easee{{ end }}{{ $settings }}
+  {{- if .cloudphases }}
+  user: {{ .user }}
+  password: {{ .password }}
+  {{- end }}
