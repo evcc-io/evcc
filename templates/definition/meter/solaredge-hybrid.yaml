@@ -1,4 +1,5 @@
 template: solaredge-hybrid
+curtailer: solaredge
 products:
   - brand: SolarEdge
     description:

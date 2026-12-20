@@ -1,4 +1,5 @@
 template: sma-home-manager
+curtailer: sma-homemanager
 products:
   - brand: SMA
     description:

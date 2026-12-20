@@ -1,4 +1,5 @@
 template: deye-hybrid-3p
+curtailer: deye-hybrid-3p
 covers: ["deye-hybrid", "deye-hybrid-hp3"]
 products:
   - brand: Deye

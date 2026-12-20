@@ -139,6 +139,7 @@
 							meter-type="grid"
 							:has-error="hasDeviceError('meter', gridMeter.name)"
 							:tags="deviceTags('meter', gridMeter.name)"
+							:banner="curtailerMissingBanner(gridMeter)"
 							@edit="(type, id) => openModal('meter', { type, id })"
 							@enable="handleDisable('meter', gridMeter.id, false)"
 						/>
@@ -185,6 +186,7 @@
 							meter-type="pv"
 							:has-error="hasDeviceError('meter', meter.name)"
 							:tags="deviceTags('meter', meter.name)"
+							:banner="curtailerMissingBanner(meter)"
 							@edit="(type, id) => openModal('meter', { type, id })"
 							@enable="handleDisable('meter', meter.id, false)"
 						/>
@@ -873,6 +875,8 @@ export default defineComponent({
 		return {
 			messengers: [] as ConfigMessenger[],
 			curtailers: [] as ConfigCurtailer[],
+			// meter template name to linked curtailer template
+			curtailerLinks: {} as Record<string, string | undefined>,
 			vehicles: [] as ConfigVehicle[],
 			meters: [] as ConfigMeter[],
 			tempSensors: [] as ConfigTempSensor[],
@@ -1020,16 +1024,20 @@ export default defineComponent({
 					error:
 						(!!this.gridMeter && this.hasDeviceError("meter", this.gridMeter.name)) ||
 						this.curtailerDevices.some((c) => this.hasDeviceError("curtailer", c.name)),
-					warning: this.curtailerDevices.some((c) =>
-						this.curtailmentBanner("curtailer", c.name)
-					),
+					warning:
+						this.curtailerDevices.some((c) =>
+							this.curtailmentBanner("curtailer", c.name)
+						) ||
+						(!!this.gridMeter && !!this.curtailerMissingBanner(this.gridMeter)),
 				},
 				{
 					slug: "pv-battery",
 					icon: "shopicon-regular-sun",
 					count: pvAndBattery.length,
 					error: meterError(pvAndBattery),
-					warning: meterDisabled(pvAndBattery),
+					warning:
+						this.pvMeters.some((m) => this.curtailerMissingBanner(m)) ||
+						meterDisabled(pvAndBattery),
 				},
 				{
 					slug: "meters",
@@ -1647,6 +1655,20 @@ export default defineComponent({
 		},
 		async loadMeters() {
 			this.meters = (await this.loadConfig("devices/meter")) || [];
+			await this.loadCurtailerLinks();
+		},
+		async loadCurtailerLinks() {
+			const names = this.meters
+				.map((m) => m.config?.template)
+				.filter((t): t is string => !!t && !(t in this.curtailerLinks));
+			for (const name of new Set(names)) {
+				// unknown templates answer 400, they have no link
+				const { data } = await api.get("/config/templates/meter", {
+					params: { name },
+					validateStatus: (code: number) => code < 500,
+				});
+				this.curtailerLinks[name] = data?.Curtailer;
+			}
 		},
 		async loadTempSensors() {
 			this.tempSensors = (await this.loadConfig("devices/tempsensor")) || [];
@@ -1916,6 +1938,13 @@ export default defineComponent({
 			const value = this.deviceTags(type, name)["curtailed"]?.value;
 			return typeof value === "number" && value < 100
 				? this.$t("config.deviceValue.productionLimited")
+				: undefined;
+		},
+		curtailerMissingBanner(meter: ConfigMeter): string | undefined {
+			const template = meter.config?.template;
+			const linked = !!template && !!this.curtailerLinks[template];
+			return linked && this.pvMeters.length > 0 && this.curtailerDevices.length === 0
+				? this.$t("config.curtailer.missing")
 				: undefined;
 		},
 		loadpointTags(loadpoint: ConfigLoadpoint) {

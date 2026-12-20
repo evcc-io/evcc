@@ -16,6 +16,9 @@
             "type": "string"
           }
         },
+        "curtailer": {
+          "type": "string"
+        },
         "products": {
           "type": "array",
           "items": {
