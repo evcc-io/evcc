@@ -10,14 +10,14 @@ import (
 )
 
 // GrpcProvider implements the vehicle API using the Polestar gRPC battery
-// service for charge state and the GraphQL API for odometer.
+// and odometer services.
 type GrpcProvider struct {
 	batteryG  func() (*pb.Battery, error)
 	odometerG func() (float64, error)
 }
 
 // NewGrpcProvider creates a Polestar gRPC vehicle data provider
-func NewGrpcProvider(grpc *GrpcAPI, api *API, vin string, timeout, cache time.Duration) *GrpcProvider {
+func NewGrpcProvider(grpc *GrpcAPI, vin string, timeout, cache time.Duration) *GrpcProvider {
 	return &GrpcProvider{
 		batteryG: util.Cached(func() (*pb.Battery, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), timeout)
@@ -27,7 +27,7 @@ func NewGrpcProvider(grpc *GrpcAPI, api *API, vin string, timeout, cache time.Du
 		odometerG: util.Cached(func() (float64, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), timeout)
 			defer cancel()
-			return api.Odometer(ctx, vin)
+			return grpc.Odometer(ctx, vin)
 		}, cache),
 	}
 }

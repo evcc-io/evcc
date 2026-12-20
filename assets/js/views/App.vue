@@ -30,6 +30,7 @@ import collector from "../mixins/collector";
 import vehicleList from "@/utils/vehicleList";
 import { wizardPending } from "@/onboarding";
 import { defineComponent } from "vue";
+import { setTimeZone, timeZoneMissing } from "@/utils/time";
 
 // assume offline if no data received for 5 minutes, or 15 seconds on first connect
 let lastDataReceived = new Date();
@@ -76,6 +77,9 @@ export default defineComponent({
 		version() {
 			return store.state.version;
 		},
+		timezone() {
+			return store.state.timezone;
+		},
 		custom() {
 			return {
 				logo: window.evcc?.customLogo ?? false,
@@ -83,6 +87,7 @@ export default defineComponent({
 				website: window.evcc?.customWebsite ?? "",
 				email: window.evcc?.customEmail ?? "",
 				phone: window.evcc?.customPhone ?? "",
+				extTitle: window.evcc?.customExtTitle ?? "",
 			};
 		},
 		showRoutes() {
@@ -120,12 +125,24 @@ export default defineComponent({
 			return {
 				installed: window.evcc?.version,
 				customBrand: this.custom.brand,
+				customExtTitle: this.custom.extTitle,
 				wizardPending: wizardPending(),
+				timezoneMissing: timeZoneMissing(
+					this.state.timezoneConfigured,
+					this.state.timezone
+				),
 				...this.collectProps(BottomTabBar, this.state),
 			};
 		},
 	},
 	watch: {
+		timezone: {
+			immediate: true,
+			handler(timezone?: string) {
+				// unknown while offline, keep the last one. Empty: the server has no name, use the browser's
+				if (timezone !== undefined) setTimeZone(timezone);
+			},
+		},
 		version(now) {
 			if (!now) return;
 

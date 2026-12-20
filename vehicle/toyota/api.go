@@ -24,7 +24,7 @@ const (
 	RemoteElectricStatusPath         = "v1/vehicle/electric/status"
 	RemoteElectricRealtimeStatusPath = "v1/global/remote/electric/realtime-status"
 	apiKey                           = "tTZipv6liF74PwMfk9Ed68AQ0bISswwf3iHQdqcF"
-	clientRefKey                     = "3e0b15f6c9c87fbd"
+	appVersion                       = "2.26.2" // MyToyota app version; Toyota rejects outdated versions, also used as x-client-ref HMAC key
 	channel                          = "ONEAPP" // Required x-channel header value for Toyota OneApp API
 )
 
@@ -44,7 +44,7 @@ func NewAPI(log *util.Logger, identity *Identity, brandCode string) *API {
 	v.Timeout = 120 * time.Second
 
 	// create HMAC digest for x-client-ref header
-	h := hmac.New(sha256.New, []byte(clientRefKey))
+	h := hmac.New(sha256.New, []byte(appVersion))
 	h.Write([]byte(v.identity.uuid))
 	clientRef := hex.EncodeToString(h.Sum(nil))
 
@@ -55,9 +55,11 @@ func NewAPI(log *util.Logger, identity *Identity, brandCode string) *API {
 			"x-guid":       v.identity.uuid,
 			"x-api-key":    apiKey,
 			"x-client-ref": clientRef,
-			"x-appversion": clientRefKey,
+			"x-appversion": appVersion,
 			"x-channel":    channel,
 			"X-Appbrand":   brandCode,
+			"x-brand":      brandCode,
+			"x-osname":     "Android",
 		}),
 		Base: &oauth2.Transport{
 			Source: identity,

@@ -16,6 +16,8 @@ requirements:
       One-time hot water preparation. The device automatically decides whether to use the heat pump or the auxiliary electric heater (if available). Requires the device to offer one-time hot water charging (`heating.dhw.oneTimeCharge`) via the API. Not all devices do (e.g. Vitocal 150-A).
 
       Optionally, power and temperature readings can be enabled. This requires data points of the One Base/E3 device generation (e.g. Vitocal 25x, tested with a Vitocal 250-A). Which data points a device provides is device-specific and can be inspected via the [Viessmann API](https://developer.viessmann-climatesolutions.com/) feature endpoint of the installation. The "Read power and temperature values" option is pre-set automatically after login if the device provides the data points.
+protocols: [http]
+cloud: true
 params:
   - name: user
     deprecated: true
@@ -167,12 +169,14 @@ params:
       en: Parameter only exists for historic reasons. Target Temperature can be configured in the ViCare app (not supported by all devices)
     default: 45
     type: int
+  - name: dimpower
 auth:
   type: viessmann
   params: [clientid, redirecturi, gateway_serial]
 render: |
   {{- $device := printf "https://api.viessmann-climatesolutions.com/iot/v2/features/installations/%s/gateways/%s/devices/%s" .installation_id .gateway_serial .device_id }}
   type: sgready
+  dimpower: {{ .dimpower }}
   getmode:
     source: http
     # Read the whole device feature list in ONE request. All GET readers below use

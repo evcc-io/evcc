@@ -524,6 +524,9 @@ func TestCreateEntityReconcileGuard(t *testing.T) {
 	conRow := entity{Group: Consumer, Name: "db:7"}
 	require.NoError(t, db.Instance.Create(&conRow).Error)
 
+	// a rolled up day
+	require.NoError(t, db.Instance.Create(&flowDay{Day: 86400, Data: "{}"}).Error)
+
 	got, err := createEntity(Consumer, "db:7", "")
 	require.NoError(t, err)
 	require.Equal(t, conRow.Id, got.Id, "must reuse existing consumer row")
@@ -532,6 +535,11 @@ func TestCreateEntityReconcileGuard(t *testing.T) {
 	var stored entity
 	require.NoError(t, db.Instance.First(&stored, meterRow.Id).Error)
 	require.Equal(t, Meter, stored.Group)
+
+	// rollup kept
+	var days int64
+	require.NoError(t, db.Instance.Model(new(flowDay)).Count(&days).Error)
+	require.EqualValues(t, 1, days)
 }
 
 func TestCollectorLastSlotEnergy(t *testing.T) {
@@ -738,4 +746,18 @@ func TestCollectorFillsRestartSlot(t *testing.T) {
 	require.NoError(t, db.Instance.Where("meter = ? AND ts = ?", col2.entity.Id, 15*60).First(&m).Error)
 	require.Equal(t, slotInterpolated, m.Recovered)
 	require.InDelta(t, 0.5, m.Energy, 1e-10) // mean of 0.25 and 0.75 kWh
+}
+
+func TestCollectorSetIsTemp(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	col, err := NewCollector(Loadpoint, "heater", "")
+	require.NoError(t, err)
+	require.NoError(t, col.SetIsTemp(true))
+
+	// a new collector for the same entity sees the flag without any reading
+	col, err = NewCollector(Loadpoint, "heater", "")
+	require.NoError(t, err)
+	require.True(t, col.entity.IsTemp)
 }

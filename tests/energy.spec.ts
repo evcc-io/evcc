@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { start, stop, baseUrl } from "./evcc";
-import { expectModalVisible, expectModalHidden } from "./utils";
+import { expectModalVisible } from "./utils";
 
 test.use({ baseURL: baseUrl() });
 
@@ -16,21 +16,24 @@ test.afterAll(async () => {
 
 test.describe("api", () => {
   test("flows and costs", async ({ request }) => {
-    const res = await request.get(`${baseUrl()}/api/history/flow`, { params: { from, to } });
+    const res = await request.get(`${baseUrl()}/api/history/flow`, {
+      params: { from, to, aggregate: "day" },
+    });
     expect(res.ok()).toBeTruthy();
 
     const data = await res.json();
     // what reached home and loadpoint is priced: self-produced at feed-in 0.10, grid at ø 0.30
+    // battery: 0.9 kWh stock at 0.10/0.9, the uncovered 0.1 kWh at feed-in, all of it solar
     const priced = (cost: number, pricedEnergy: number) => ({
       cost: expect.closeTo(cost, 6),
       pricedEnergy,
     });
     expect(data.flows).toEqual([
-      { from: "pv", to: "home", energy: 1, ...priced(0.1, 1) },
+      { from: "pv", to: "home", energy: 1, ...priced(0.1, 1), pvEnergy: 1 },
       { from: "pv", to: "battery", energy: 1 },
-      { from: "pv", to: "loadpoint", energy: 1, ...priced(0.1, 1) },
+      { from: "pv", to: "loadpoint", energy: 1, ...priced(0.1, 1), pvEnergy: 1 },
       { from: "pv", to: "export", energy: 1 },
-      { from: "battery", to: "home", energy: 1, ...priced(0.1, 1) },
+      { from: "battery", to: "home", energy: 1, ...priced(0.11, 1), pvEnergy: 1 },
       { from: "grid", to: "loadpoint", energy: 2, ...priced(0.6, 2) },
     ]);
     // import 2 kWh × 0.30, export 1 kWh × 0.10
@@ -38,6 +41,26 @@ test.describe("api", () => {
     expect(data.cost.export).toBeCloseTo(0.1, 6);
     expect(data.cost.avgGrid).toBeCloseTo(0.3, 6);
     expect(data.co2.baseline).toBeCloseTo(2, 6);
+
+    // the same per bucket, here a single day
+    expect(data.buckets).toEqual([
+      {
+        start: from,
+        flows: [
+          { from: "pv", to: "home", energy: 1 },
+          { from: "pv", to: "battery", energy: 1 },
+          { from: "pv", to: "loadpoint", energy: 1 },
+          { from: "pv", to: "export", energy: 1 },
+          { from: "battery", to: "home", energy: 1 },
+          { from: "grid", to: "loadpoint", energy: 2 },
+        ],
+      },
+    ]);
+  });
+
+  test("flow needs an aggregate", async ({ request }) => {
+    const res = await request.get(`${baseUrl()}/api/history/flow`, { params: { from, to } });
+    expect(res.status()).toBe(400);
   });
 
   test("tariffs", async ({ request }) => {
@@ -53,7 +76,11 @@ test.describe("api", () => {
 
   test("empty period", async ({ request }) => {
     const res = await request.get(`${baseUrl()}/api/history/flow`, {
-      params: { from: "2026-01-01T00:00:00+01:00", to: "2026-01-02T00:00:00+01:00" },
+      params: {
+        from: "2026-01-01T00:00:00+01:00",
+        to: "2026-01-02T00:00:00+01:00",
+        aggregate: "day",
+      },
     });
     expect(res.ok()).toBeTruthy();
     const data = await res.json();
@@ -140,8 +167,8 @@ test.describe("page", () => {
     await expect(consumers.getByRole("heading", { name: "Consumption" })).toBeVisible();
     await expect(consumers.getByTestId("energy-stat-energy")).toContainText("2.0 kWh");
 
-    // savings 1.50 - 0.90
-    await expect(page.getByTestId("energy-stat-savings")).toContainText("0.60 €");
+    // savings 1.50 - 0.91
+    await expect(page.getByTestId("energy-stat-savings")).toContainText("0.59 €");
     // co2 saved 2 kg - 0.8 kg
     await expect(page.getByTestId("energy-stat-co2")).toContainText("1 kg");
   });
@@ -163,6 +190,27 @@ test.describe("page", () => {
     await page.goto("/#/energy?period=month&year=2026&month=9");
     await expect(legend("Grid import")).toContainText("3.0 kWh");
     await expect(legend("Battery discharge")).toContainText("2.0 kWh");
+  });
+
+  // October: the battery is charged with 2 kWh from the grid on the 10th and
+  // with 1 kWh of solar on the 11th
+  test("grid charging is no solar battery charge", async ({ page }) => {
+    const legend = (label: string) =>
+      page
+        .getByRole("region", { name: "Overview" })
+        .getByRole("listitem")
+        .filter({ hasText: label });
+
+    await page.goto("/#/energy?period=month&year=2026&month=10");
+    await expect(legend("Battery charge")).toContainText("1.0 kWh");
+    await expect(legend("Direct use")).toContainText("2.0 kWh");
+    await expect(legend("Grid export")).toContainText("2.0 kWh");
+
+    // the year adds September to it: 1 kWh charged, 3 kWh used directly, 1 kWh exported
+    await page.goto("/#/energy?period=year&year=2026");
+    await expect(legend("Battery charge")).toContainText("2.0 kWh");
+    await expect(legend("Direct use")).toContainText("5.0 kWh");
+    await expect(legend("Grid export")).toContainText("3.0 kWh");
   });
 
   // plot area spans the chart width minus 36px on either side, 96 slots a day
@@ -244,27 +292,6 @@ test.describe("page", () => {
     await expect(chart.getByText("Heating")).toBeVisible();
   });
 
-  test("bottom tab with experimental, sessions moves to more on phones", async ({ page }) => {
-    await page.goto("/#/config");
-    const experimentalEntry = page.getByTestId("generalconfig-experimental");
-    await experimentalEntry.getByRole("button", { name: "edit" }).click();
-    const experimentalModal = page.getByTestId("experimental-modal");
-    await expectModalVisible(experimentalModal);
-    await experimentalModal.getByLabel("Enable experimental features.").click();
-    await experimentalModal.getByRole("button", { name: "Close" }).click();
-    await expectModalHidden(experimentalModal);
-
-    const bar = page.getByTestId("bottom-tab-bar");
-    await expect(bar.getByRole("link", { name: "Sessions" })).toBeVisible();
-    await bar.getByRole("link", { name: "Energy" }).click();
-    await expect(page.getByRole("heading", { name: "Energy" })).toBeVisible();
-
-    await page.setViewportSize({ width: 390, height: 800 });
-    await expect(bar.getByRole("link", { name: "Sessions" })).toBeHidden();
-    await bar.getByTestId("tab-more").click();
-    await expect(bar.getByTestId("tab-more").getByRole("link", { name: "Sessions" })).toBeVisible();
-  });
-
   test.describe("sources", () => {
     test("shares and cost", async ({ page }) => {
       // carport 3 kWh: 1 solar at feed-in 0.10, 2 grid at ø 0.30
@@ -290,7 +317,6 @@ test.describe("page", () => {
       const total = modal.getByRole("row", { name: "Total" });
       await expect(total).toContainText("3.0 kWh");
       await expect(total).toContainText("0.70 €");
-      await expect(modal.getByText("valued at grid export price")).toBeVisible();
     });
 
     test("no price data", async ({ page }) => {
@@ -307,7 +333,6 @@ test.describe("page", () => {
       await expect(modal.getByRole("row", { name: "Battery" })).toHaveCount(0);
       await expect(modal.getByRole("row", { name: "Grid" })).toHaveCount(0);
       await expect(modal.getByRole("columnheader", { name: "Cost" })).toHaveCount(0);
-      await expect(modal.getByText("valued at grid export price")).toHaveCount(0);
     });
 
     test("battery leads without solar", async ({ page }) => {

@@ -40,6 +40,8 @@ INSERT INTO `entities` (id, `group`, name, title) VALUES (11, 'meter', 'submeter
 -- leftover from a swapped grid meter device ref
 INSERT INTO `entities` (id, `group`, name, title) VALUES (12, 'grid', 'db:2', 'db:2');
 INSERT INTO `entities` (id, `group`, name, title) VALUES (13, 'meter', 'feedin', 'Feed-in meter');
+INSERT INTO `entities` (id, `group`, name, title) VALUES (14, 'loadpoint', 'carport', 'Carport');
+INSERT INTO `entities` (id, `group`, name, title) VALUES (15, 'loadpoint', 'garage', 'Garage');
 
 -- =====================================================================
 -- API test data: 2026-03-24/25 (existing). Used by the JSON-shape tests.
@@ -255,3 +257,12 @@ INSERT INTO `tariffs` VALUES (1776160800, 0.3, 0.1, NULL, NULL);
 INSERT INTO `tariffs` VALUES (1776161700, 0.3, 0.1, NULL, NULL);
 INSERT INTO `tariffs` VALUES (1776189600, 0.3, 0.1, NULL, NULL);
 INSERT INTO `tariffs` VALUES (1776190500, 0.3, 0.1, NULL, NULL);
+
+-- 2026-04-15 → two loadpoints charging from the grid at noon (12:00, 12:15 CEST):
+-- Carport 0.4 kWh, Garage 0.2 kWh.
+INSERT INTO `meters` VALUES (2, 1776247200, 0.3, 0);
+INSERT INTO `meters` VALUES (2, 1776248100, 0.3, 0);
+INSERT INTO `meters` VALUES (14, 1776247200, 0.2, 0);
+INSERT INTO `meters` VALUES (14, 1776248100, 0.2, 0);
+INSERT INTO `meters` VALUES (15, 1776247200, 0.1, 0);
+INSERT INTO `meters` VALUES (15, 1776248100, 0.1, 0);

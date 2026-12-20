@@ -3,9 +3,7 @@
 		class="alert alert-danger d-flex justify-content-between"
 		data-testid="invalid-reference-alert"
 	>
-		<span>
-			{{ message }}: <strong>{{ value }}</strong>
-		</span>
+		<span> {{ message }}: <strong>{{ value }}</strong> </span>
 		<a href="#" class="text-danger ms-3" @click.prevent="$emit('remove')">
 			{{ $t("config.general.remove") }}
 		</a>

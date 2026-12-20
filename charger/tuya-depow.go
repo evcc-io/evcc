@@ -31,13 +31,15 @@ package charger
 //	                                                             503 residual current self test failed, 504 control pilot error,
 //	                                                             505 other error, 506 diode failure, 507 earthing protection
 //	102  x_metrics           ro      metrics                     {"L1":[V,A,P],"L2":[...],"L3":[...],"t":280,"p":39,"d":20110,"e":22}
-//	                                                             V 0.1 V, A 0.1 A, P 0.1 kW, t 0.1 °C, p 0.1 kW, d session s, e session 0.1 kWh, not reset on pause
+//	                                                             about every 60 s without request, stale outside charging,
+//	                                                             freezes until midnight when requested too often
+//	                                                             V 0.1 V, A 0.1 A, P 0.1 kW, t 0.1 °C, p 0.1 kW, d session 0.1 s, e session 0.1 kWh, not reset on pause
 //	103  x_selftest          ro      power-on self test result   unused according to vendor
 //	104  x_alarm             ro      alarm                       {"t":"2025-10-23 21:30:00","v":<error code>}
 //	105  x_charge_history    ro      charge history              last session {"t":"2026-09-05 13:15:20","s":"13:15","e":"10:50","d":77732,"c":62}, c 0.1 kWh
 //	106  x_charger_info      rw      device info                 {"r":"Type B, AC 30mA + DC 6mA","fv":"2.9.3","cp":"11.5","t":"0","e":"0"}
 //	                                                             r RCD type, fv firmware, cp control pilot voltage
-//	107  x_adjust_current    ro      selectable currents         "[6, 8, 10, 13, 16]"
+//	107  x_adjust_current    ro      current presets (app)       "[6, 8, 10, 13, 16]", minimum used, maximum only without DP 152
 //	108  x_downcounter       ro      countdown remaining         s
 //	109  x_work_st_debug     ro      work state (debug)          SLEEP, IDLE, IDLEINS, WORKING, WAIT, ERRORPAUSE, PAUSE, STOP, EMPTY
 //	110  x_single_fase_mode  rw      single/three phase mode     bool, not seen on firmware 2.9.3 and 9.2.9
@@ -47,14 +49,14 @@ package charger
 //	142  x_do_reboot         wr      reboot                      write-only trigger
 //	150  x_charge_current    rw      charging current            A, model range 6-32, 0 is not accepted by firmware 2.9.4
 //	151  x_charge_mode       rw      charging mode               {"m":0,"dt":0,"ss":"00:00","se":"08:00"}, m 0 immediate, 2 schedule ss-se, user setting
-//	152  x_max_current_cfg   rw      maximum charging current    A, installation limit
+//	152  x_max_current_cfg   rw      maximum charging current    A, installation limit, may exceed the presets (15 A AU model: presets up to 13)
 //	153  x_lang_cfg          rw      language/debug config       string
 //	154  x_socket_cfg        rw      earthing option             0 prompt, 1 charge directly, 2 cancel charging
 //	155  x_nfc_cfg           rw      NFC                         bool
 //	156  x_earch_free_cfg    rw      earth-free option           bool
 //	157  x_product_variant   ro      product variant             0 default, 1 without NFC
-//	188  x_heartbeat         rw      host heartbeat              true enables fast metrics updates for ~30 s
-//	189  dp_num              ro      counter                     meaning unknown
+//	188  x_heartbeat         rw      metrics request             true requests fast metrics updates, 1 s for ~10 s, then 3 s until ~30 s
+//	189  dp_num              ro      counter                     reset at midnight, presumably daily report count
 //	190  x_plug_charge       rw      plug and charge             bool, start charging when a vehicle is plugged in, user setting
 
 import (
@@ -81,7 +83,9 @@ const (
 	tuyaDepowDpNfc       = "155"
 	tuyaDepowDpRefresh   = "188"
 
-	tuyaDepowRefreshInterval = 25 * time.Second
+	tuyaDepowRefreshInterval = time.Minute
+	tuyaDepowFrozenTimeout   = 5 * time.Minute
+	tuyaDepowMaxCurrent      = 32 // model range of DP 150
 )
 
 // data point code names
@@ -118,17 +122,24 @@ var tuyaDepowDefaultSteps = []int64{6, 8, 10, 13, 16}
 type tuyaDepowMetrics struct {
 	L1, L2, L3 [3]float64
 	P          float64 `json:"p"`
+	D          float64 `json:"d"`
 	E          float64 `json:"e"`
 }
 
 // TuyaDepow charger implementation
 type TuyaDepow struct {
+	log  *util.Logger
 	conn *tuya.Connection
 
 	mu        sync.Mutex
 	enabled   bool
 	current   int64
+	state     any
 	refreshed time.Time
+
+	duration float64
+	updated  time.Time
+	frozen   bool
 }
 
 func init() {
@@ -152,14 +163,17 @@ func NewTuyaDepow(ctx context.Context, cc tuya.Config) (*TuyaDepow, error) {
 		return nil, api.ErrSponsorRequired
 	}
 
-	conn, dps, err := tuya.Dial(ctx, util.NewLogger("tuya-depow").Redact(cc.LocalKey), cc)
+	log := util.NewLogger("tuya-depow").Redact(cc.LocalKey)
+
+	conn, dps, err := tuya.Dial(ctx, log, cc)
 	if err != nil {
 		return nil, err
 	}
 
 	wb := &TuyaDepow{
+		log:     log,
 		conn:    conn,
-		enabled: tuyaDepowInt(dps[tuyaDepowDpWorkState])/100 == 3,
+		enabled: tuyaDepowCharging(dps),
 		current: tuyaDepowSteps(dps)[0],
 	}
 
@@ -175,6 +189,10 @@ func tuyaDepowInt(v any) int64 {
 	return int64(f)
 }
 
+func tuyaDepowCharging(dps map[string]any) bool {
+	return tuyaDepowInt(dps[tuyaDepowDpWorkState])/100 == 3
+}
+
 func tuyaDepowSteps(dps map[string]any) []int64 {
 	if s, ok := dps[tuyaDepowDpSteps].(string); ok {
 		var res []int64
@@ -185,23 +203,14 @@ func tuyaDepowSteps(dps map[string]any) []int64 {
 	return tuyaDepowDefaultSteps
 }
 
-// tuyaDepowStep returns the highest supported current not exceeding the requested current
-func tuyaDepowStep(steps []int64, current int64) int64 {
-	res := steps[0]
-	for _, s := range steps {
-		if s <= current {
-			res = s
-		}
-	}
-	return res
-}
-
 // Status implements the api.Charger interface
 func (wb *TuyaDepow) Status() (api.ChargeStatus, error) {
 	dps, err := wb.conn.Dps()
 	if err != nil {
 		return api.StatusNone, err
 	}
+
+	wb.refresh(dps[tuyaDepowDpWorkState])
 
 	return tuyaDepowStatus(dps[tuyaDepowDpWorkState])
 }
@@ -262,7 +271,7 @@ func (wb *TuyaDepow) Enable(enable bool) error {
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
 
-	// start/stop is write-only, the charging current must stay within the supported steps
+	// start/stop is write-only, the charging current must be re-sent
 	set := map[string]any{tuyaDepowDpCharge: enable}
 	if enable && tuyaDepowInt(dps[tuyaDepowDpCurrent]) != wb.current {
 		set[tuyaDepowDpCurrent] = wb.current
@@ -283,29 +292,35 @@ func (wb *TuyaDepow) MaxCurrent(current int64) error {
 		return err
 	}
 
-	step := tuyaDepowStep(tuyaDepowSteps(dps), current)
+	current = tuyaDepowCurrent(dps, current)
 
 	wb.mu.Lock()
-	wb.current = step
+	wb.current = current
 	wb.mu.Unlock()
 
-	if tuyaDepowInt(dps[tuyaDepowDpCurrent]) == step {
+	if tuyaDepowInt(dps[tuyaDepowDpCurrent]) == current {
 		return nil
 	}
 
-	return wb.conn.Set(map[string]any{tuyaDepowDpCurrent: step})
+	return wb.conn.Set(map[string]any{tuyaDepowDpCurrent: current})
 }
 
-// tuyaDepowLimits returns the lowest and highest supported step, limited by the installation maximum
+// tuyaDepowLimits returns the lowest and highest supported current, the installation maximum takes precedence over the presets
 func tuyaDepowLimits(dps map[string]any) (int64, int64) {
 	steps := tuyaDepowSteps(dps)
 	maxCurrent := steps[len(steps)-1]
 
 	if limit := tuyaDepowInt(dps[tuyaDepowDpMaxConfig]); limit > 0 {
-		maxCurrent = tuyaDepowStep(steps, min(maxCurrent, limit))
+		maxCurrent = max(steps[0], min(limit, tuyaDepowMaxCurrent))
 	}
 
 	return steps[0], maxCurrent
+}
+
+// tuyaDepowCurrent clamps the requested current to the supported range
+func tuyaDepowCurrent(dps map[string]any, current int64) int64 {
+	minCurrent, maxCurrent := tuyaDepowLimits(dps)
+	return min(max(current, minCurrent), maxCurrent)
 }
 
 var _ api.CurrentLimiter = (*TuyaDepow)(nil)
@@ -321,44 +336,98 @@ func (wb *TuyaDepow) GetMinMaxCurrent() (float64, float64, error) {
 	return float64(minCurrent), float64(maxCurrent), nil
 }
 
-func (wb *TuyaDepow) metrics() (tuyaDepowMetrics, error) {
+// metrics returns the metrics data point and whether the charger is charging
+func (wb *TuyaDepow) metrics() (tuyaDepowMetrics, bool, error) {
 	var res tuyaDepowMetrics
-
-	wb.mu.Lock()
-	if time.Since(wb.refreshed) > tuyaDepowRefreshInterval {
-		if err := wb.conn.Set(map[string]any{tuyaDepowDpRefresh: true}); err == nil {
-			wb.refreshed = time.Now()
-		}
-	}
-	wb.mu.Unlock()
 
 	dps, err := wb.conn.Dps()
 	if err != nil {
-		return res, err
+		return res, false, err
+	}
+
+	charging := tuyaDepowCharging(dps)
+	if !charging {
+		wb.resetFrozen()
 	}
 
 	s, ok := dps[tuyaDepowDpMetrics].(string)
 	if !ok {
-		return res, api.ErrNotAvailable
+		return res, charging, api.ErrNotAvailable
 	}
 
-	err = json.Unmarshal([]byte(s), &res)
-	return res, err
+	if err := json.Unmarshal([]byte(s), &res); err != nil {
+		return res, charging, err
+	}
+
+	if charging {
+		wb.checkFrozen(res.D, time.Now())
+	}
+
+	return res, charging, nil
+}
+
+func (wb *TuyaDepow) resetFrozen() {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+	wb.updated, wb.frozen = time.Time{}, false
+}
+
+// the session duration advances with every metrics report, about once per minute even without request
+func (wb *TuyaDepow) checkFrozen(duration float64, now time.Time) {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
+	if wb.updated.IsZero() || duration != wb.duration {
+		if wb.frozen {
+			wb.log.INFO.Println("metrics updating again")
+		}
+
+		wb.duration, wb.updated, wb.frozen = duration, now, false
+		return
+	}
+
+	if !wb.frozen && now.Sub(wb.updated) > tuyaDepowFrozenTimeout {
+		wb.frozen = true
+		wb.log.WARN.Printf("metrics not updated for %v while charging, the charger may have used up its daily report limit until midnight", now.Sub(wb.updated).Round(time.Minute))
+	}
+}
+
+// refresh requests fast metrics updates when the work state changes.
+// Frequent requests use up a daily report budget, after which metrics freeze until midnight.
+func (wb *TuyaDepow) refresh(state any) {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
+	if state == wb.state {
+		return
+	}
+
+	if time.Since(wb.refreshed) > tuyaDepowRefreshInterval {
+		if err := wb.conn.Set(map[string]any{tuyaDepowDpRefresh: true}); err != nil {
+			return
+		}
+		wb.refreshed = time.Now()
+	}
+
+	wb.state = state
 }
 
 var _ api.Meter = (*TuyaDepow)(nil)
 
 // CurrentPower implements the api.Meter interface
 func (wb *TuyaDepow) CurrentPower() (float64, error) {
-	res, err := wb.metrics()
-	return res.P * 100, err
+	res, charging, err := wb.metrics()
+	if err != nil || !charging {
+		return 0, err
+	}
+	return res.P * 100, nil
 }
 
 var _ api.ChargeRater = (*TuyaDepow)(nil)
 
 // ChargedEnergy implements the api.ChargeRater interface
 func (wb *TuyaDepow) ChargedEnergy() (float64, error) {
-	res, err := wb.metrics()
+	res, _, err := wb.metrics()
 	return res.E / 10, err
 }
 
@@ -366,15 +435,18 @@ var _ api.PhaseCurrents = (*TuyaDepow)(nil)
 
 // Currents implements the api.PhaseCurrents interface
 func (wb *TuyaDepow) Currents() (float64, float64, float64, error) {
-	res, err := wb.metrics()
-	return res.L1[1] / 10, res.L2[1] / 10, res.L3[1] / 10, err
+	res, charging, err := wb.metrics()
+	if err != nil || !charging {
+		return 0, 0, 0, err
+	}
+	return res.L1[1] / 10, res.L2[1] / 10, res.L3[1] / 10, nil
 }
 
 var _ api.PhaseVoltages = (*TuyaDepow)(nil)
 
 // Voltages implements the api.PhaseVoltages interface
 func (wb *TuyaDepow) Voltages() (float64, float64, float64, error) {
-	res, err := wb.metrics()
+	res, _, err := wb.metrics()
 	return res.L1[0] / 10, res.L2[0] / 10, res.L3[0] / 10, err
 }
 

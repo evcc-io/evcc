@@ -285,6 +285,11 @@ func (wb *EVSEMaster) CurrentPower() (float64, error) {
 		return 0, api.ErrTimeout
 	}
 
+	// some firmwares report only L1 power in the power field
+	if res.L2Voltage*res.L2Current > 0 || res.L3Voltage*res.L3Current > 0 {
+		return res.L1Voltage*res.L1Current + res.L2Voltage*res.L2Current + res.L3Voltage*res.L3Current, nil
+	}
+
 	return res.Power, nil
 }
 

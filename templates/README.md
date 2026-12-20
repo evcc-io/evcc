@@ -73,6 +73,65 @@ products:
 
 `group` is used to group switchable sockets and generic device support (e.g. SunSpec) templates.
 
+## `protocols`
+
+`protocols` lists how evcc communicates with the device or service, main protocol first. It is mandatory for every non-deprecated template, loading fails otherwise. Templates added via the `--template` flag are exempt.
+
+**Possible values**:
+
+- `modbus`: Modbus TCP, RTU, SunSpec
+- `http`: REST or other HTTP API
+- `websocket`: WebSocket API
+- `mqtt`: MQTT via broker
+- `ocpp`: OCPP, the device connects to evcc
+- `eebus`: EEBus
+- `other`: any other protocol, e.g. vendor TCP or UDP protocols (SMA Speedwire, E3/DC RSCP, Solarman), DSMR, SMTP
+
+**Rules**:
+
+- Templates without any communication (e.g. demo devices, fixed tariffs) declare an empty list: `protocols: []`. Omitting the key is an error.
+- If an integration uses several protocols, list all of them and put the one that carries the main data first.
+- A protocol wrapped in another one is tagged by the outer protocol only. Example: Modbus frames inside Solarman are `other`.
+
+**Example**:
+
+```yaml
+template: go-e-v3
+protocols: [http]
+```
+
+```yaml
+template: tinkerforge-warp-ws
+protocols: [websocket, http] # state via WebSocket, commands via HTTP
+```
+
+## `cloud`
+
+`cloud: true` marks templates where evcc opens a connection to a vendor or third-party service on the internet and does not work without it. The default configuration and typical usage count, not what is technically possible. The default is `false`.
+
+**Cloud**:
+
+- Vendor APIs: `easee`, `zaptec`, `viessmann`, most vehicles
+- Online data: dynamic tariffs, solar and CO2 forecasts
+- Vendor MQTT brokers: `cardata`, `zendure-hyper`
+- Messaging: `telegram`, `pushover`, `email`. Also `ntfy`, which defaults to the public `ntfy.sh` although it can be self-hosted
+- Local device that additionally needs the vendor cloud: `tesla-powerwall-fleet`
+
+**Not cloud**:
+
+- Devices reached in the local network, whatever the protocol
+- OCPP: the charger connects to evcc, evcc opens no outbound connection
+- Local bridges that talk to a cloud themselves: `teslamate`, `homeassistant`, `mg2mqtt`
+- Cloud account needed for setup only: `tuya` (one-time local key retrieval)
+
+**Example**:
+
+```yaml
+template: easee
+protocols: [websocket, http]
+cloud: true
+```
+
 ## `capabilities`
 
 `capabilities` provides an option to define special capabilities of the device as a list of strings.
@@ -121,6 +180,7 @@ products:
 **Possible Values**:
 
 - `sponsorship`: If the device requires a sponsorship token
+- `remoteaccess`: If the device needs this instance publicly reachable over https, e.g. for an OAuth callback or a file the vendor fetches. Shows a hint linking to the remote access setup, saving is not blocked
 - `eebus`: If the device is accessed via the EEBus protocol and thus requires the corresponding setup
 - `mqtt`: If the device a MQTT setup
 
@@ -222,7 +282,7 @@ Guidelines:
 
 `type` specifies the OAuth provider type. This must reference a dedicated OAuth implementation.
 
-**Available types**: `homeassistant`, `ford-connect`, `viessmann`, `cardata`, `volvo-connected`
+**Available types**: `homeassistant`, `ford-connect`, `viessmann`, `cardata`, `volvo-connected`, `tesla`
 
 ### `params`
 
@@ -362,6 +422,10 @@ auth:
 
 `advanced: true` marks a parameter as advanced. Advanced parameters are hidden by default in the UI and can be expanded by the user. Mostly used for non-required params that are meant for users with advanced needs and knowledge.
 
+### `readonly`
+
+`readonly: true` marks a display-only parameter whose value comes from its `service`, e.g. a value the user copies into another system. It is shown with a copy button, never saved in the device config and not validated as required. Templates with an `auth` block list it in `auth.params` to show it in the login step. After the login it moves to the advanced section.
+
 ### `help`
 
 `help` expects language specific help texts via `generic` (language independent), `de`, `en`
@@ -371,6 +435,8 @@ auth:
 `service` specifies an API endpoint that provides dynamic data or suggestions for this parameter during configuration. When set, the UI will call this service to provide auto-completion or pre-populated options to the user.
 
 **Format**: `service-name/endpoint` or `service-name/endpoint?param1={param1}&param2={param2}`
+
+Built-in `auth/origin` and `auth/redirecturi` return the url and OAuth callback url of this instance. With `?public` they return the public https origin (remote access, or an https external url) and nothing if there is none.
 
 Parameters from other params can be referenced using `{param-name}` syntax, which will be replaced with the user's input for that parameter. `{template}` is the name of the selected template. The endpoint is only called once all referenced required parameters have a value. Referenced optional parameters, e.g. `user` or `password`, are replaced with an empty string while empty, so the service must handle missing values. The endpoint is called every time a referenced parameter value changes.
 

@@ -36,6 +36,8 @@ countries:
     "HR",
     "GB",
   ]
+protocols: [http]
+cloud: true
 params:
   - name: region
     example: DE

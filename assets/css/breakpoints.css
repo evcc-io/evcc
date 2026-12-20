@@ -13,5 +13,9 @@
 @custom-media --sm-to-lg (min-width: 576px) and (max-width: 991.98px);
 @custom-media --md-to-lg (min-width: 768px) and (max-width: 991.98px);
 
+/* Phones in landscape. By height, as orientation flips when a soft keyboard shrinks
+   the viewport. The min-width keeps portrait phones with an open keyboard out */
+@custom-media --phone-landscape (max-height: 480px) and (min-width: 576px);
+
 @custom-media --light-mode (prefers-color-scheme: light);
 @custom-media --dark-mode (prefers-color-scheme: dark);
