@@ -551,6 +551,7 @@ components:
         - unknown
         - waitingforauthorization
         - disconnectrequired
+        - waitingforcharger
     Circuit:
       description: A load management circuit limiting power and current of its assigned loadpoints.
       type: object
