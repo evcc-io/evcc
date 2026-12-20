@@ -1097,7 +1097,8 @@ func (lp *Loadpoint) setLimit(current float64) error {
 			limited = min(limited, grid.PowerToCurrent(powerLimit, activePhases))
 		}
 		limited = lp.roundedCurrent(limited)
-		if minCurrent := lp.effectiveMinCurrent(); limited < minCurrent && current >= minCurrent {
+		minCurrent := lp.effectiveMinCurrent()
+		if limited < minCurrent && current >= minCurrent {
 			// a charging loadpoint measures below its nominal request, so on a full circuit the gap
 			// alone would cap it below min current; keep min current unless the circuit is actually over limit
 			minPower := grid.CurrentToPower(minCurrent, activePhases)
@@ -1112,7 +1113,7 @@ func (lp *Loadpoint) setLimit(current float64) error {
 
 		// reserve what the circuit denied so lower ranked loads shed it, below min current the loadpoint pauses
 		granted := limited
-		if granted < lp.effectiveMinCurrent() {
+		if granted < minCurrent {
 			granted = 0
 		}
 		var deniedCurrent float64

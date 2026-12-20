@@ -6,6 +6,7 @@ import (
 	evbus "github.com/asaskevich/EventBus"
 	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/circuit"
 	"github.com/evcc-io/evcc/core/wrapper"
 	"github.com/evcc-io/evcc/util"
@@ -14,13 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
-
-// powerFunc is a meter reading a simulated power
-type powerFunc func() float64
-
-func (f powerFunc) CurrentPower() (float64, error) {
-	return f(), nil
-}
 
 // TestSiteBatteryChargeCircuitDemand simulates three 11 kW loadpoints and a 10 kW battery on a 34.5 kW circuit:
 // grid charging reserves its headroom, only flexible loadpoints pause for it, one at a time until it fits
@@ -32,13 +26,14 @@ func TestSiteBatteryChargeCircuitDemand(t *testing.T) {
 	)
 
 	for _, tc := range []struct {
-		name   string
-		modes  [3]api.ChargeMode
-		paused [3]bool // expected after the cycles
+		name     string
+		modes    [3]api.ChargeMode
+		paused   [3]bool // expected after the cycles
+		charging bool    // battery expected to grid charge
 	}{
-		{"flexible loadpoints", [3]api.ChargeMode{api.ModeSmart, api.ModeSmart, api.ModeSmart}, [3]bool{true, false, false}},
-		{"now mode keeps charging", [3]api.ChargeMode{api.ModeNow, api.ModeSmart, api.ModeSmart}, [3]bool{false, true, false}},
-		{"all now mode, no charging", [3]api.ChargeMode{api.ModeNow, api.ModeNow, api.ModeNow}, [3]bool{false, false, false}},
+		{"flexible loadpoints", [3]api.ChargeMode{api.ModeSmart, api.ModeSmart, api.ModeSmart}, [3]bool{true, false, false}, true},
+		{"now mode keeps charging", [3]api.ChargeMode{api.ModeNow, api.ModeSmart, api.ModeSmart}, [3]bool{false, true, false}, true},
+		{"all now mode, no charging", [3]api.ChargeMode{api.ModeNow, api.ModeNow, api.ModeNow}, [3]bool{false, false, false}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -49,7 +44,7 @@ func TestSiteBatteryChargeCircuitDemand(t *testing.T) {
 				site   *Site
 			)
 
-			meter := powerFunc(func() float64 {
+			meter := implement.Meter(func() (float64, error) {
 				var power float64
 				for _, m := range meters {
 					p, _ := m.CurrentPower()
@@ -58,7 +53,7 @@ func TestSiteBatteryChargeCircuitDemand(t *testing.T) {
 				if site.GetBatteryMode() == api.BatteryCharge {
 					power += batteryPower
 				}
-				return power
+				return power, nil
 			})
 
 			c, err := circuit.New(util.NewLogger("circuit"), "main", 0, maxPower, meter, 0)
@@ -130,8 +125,7 @@ func TestSiteBatteryChargeCircuitDemand(t *testing.T) {
 				assert.Equal(t, tc.paused[i], !lp.enabled, "lp %d paused", i)
 			}
 
-			allNow := tc.modes == [3]api.ChargeMode{api.ModeNow, api.ModeNow, api.ModeNow}
-			assert.Equal(t, !allNow, site.GetBatteryMode() == api.BatteryCharge, "battery charging")
+			assert.Equal(t, tc.charging, site.GetBatteryMode() == api.BatteryCharge, "battery charging")
 
 			// the running loads fit the circuit
 			require.NoError(t, c.Update(site.loadpointsAsCircuitDevices()))
