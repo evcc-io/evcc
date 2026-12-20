@@ -82,7 +82,7 @@ render: |
   climater:
     source: http
     uri: {{ .url }}:{{ .port }}/api/1/vehicles/{{ .vin }}/vehicle_data?endpoints=climate_state
-    jq: if .response.reason == "vehicle is sleeping" then "ErrAsleep" else (.response.response.climate_state.is_preconditioning) end
+    jq: if .response.reason == "vehicle is sleeping" then "ErrAsleep" else (.response.response.climate_state | .is_preconditioning or .battery_heater) end
     timeout: {{ .timeout }}
     cache: {{ .cache }}
   odometer:

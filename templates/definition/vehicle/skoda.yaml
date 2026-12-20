@@ -1,4 +1,5 @@
 template: skoda
+deprecated: true
 covers: ["enyaq"]
 products:
   - brand: Škoda

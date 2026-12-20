@@ -636,3 +636,32 @@ func phases(v ...float64) map[model.ElectricalConnectionPhaseNameType]float64 {
 	}
 	return res
 }
+
+func TestEEBusChargedEnergyAfterDisconnect(t *testing.T) {
+	evcc := mocks.NewCemEVCCInterface(t)
+	evcem := mocks.NewCemEVCEMInterface(t)
+
+	evEntity := spinemocks.NewEntityRemoteInterface(t)
+	eebus := &EEBus{
+		cem: &eebus.CustomerEnergyManagement{
+			EvCC:  evcc,
+			EvCem: evcem,
+		},
+		ev:  evEntity,
+		log: util.NewLogger("test"),
+	}
+
+	evcc.EXPECT().EVConnected(evEntity).Return(true).Once()
+	evcem.EXPECT().IsScenarioAvailableAtEntity(evEntity, mock.Anything).Return(true).Once()
+	evcem.EXPECT().EnergyCharged(evEntity).Return(8500, nil).Once()
+
+	f, err := eebus.chargedEnergy()
+	require.NoError(t, err)
+	assert.Equal(t, 8.5, f)
+
+	evcc.EXPECT().EVConnected(evEntity).Return(false).Once()
+
+	f, err = eebus.chargedEnergy()
+	require.NoError(t, err)
+	assert.Equal(t, 8.5, f, "last session energy after disconnect")
+}

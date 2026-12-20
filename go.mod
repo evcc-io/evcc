@@ -30,9 +30,10 @@ require (
 	github.com/enbility/ship-go v0.7.0
 	github.com/enbility/spine-go v0.8.0
 	github.com/evcc-io/openapi-mcp v0.7.0
-	github.com/evcc-io/optimizer v0.0.0-20261201232721-8278ca31e933
+	github.com/evcc-io/optimizer v0.0.0-20261219114029-4ff48e6ffb71
 	github.com/evcc-io/rct v0.3.0
 	github.com/fatih/structs v1.1.0
+	github.com/fwelvering/stellantis-ssdp v0.1.0
 	github.com/getkin/kin-openapi v0.153.0
 	github.com/go-http-utils/etag v0.0.0-20161124023236-513ea8f21eb1
 	github.com/go-playground/validator/v10 v10.30.6

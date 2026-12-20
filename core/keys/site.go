@@ -8,6 +8,7 @@ const (
 	Circuits              = "circuits"
 	Consumers             = "consumers"
 	Country               = "country"
+	Location              = "location"
 	Currency              = "currency"
 	Ext                   = "ext"
 	GridConfigured        = "gridConfigured"
@@ -58,7 +59,11 @@ const (
 	BufferStartSoc             = "bufferStartSoc"
 
 	// grid settings
-	GridExportLimit = "gridExportLimit"
+	GridExportLimit  = "gridExportLimit"
+	GridPeak         = "gridPeak"
+	GridPeakDays     = "gridPeakDays"
+	GridPeakBaseline = "gridPeakBaseline"
+	GridPeakTarget   = "gridPeakTarget"
 
 	// forecast settings
 	SolarAdjusted     = "solarAdjusted"

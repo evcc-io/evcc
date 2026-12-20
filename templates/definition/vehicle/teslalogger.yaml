@@ -49,7 +49,7 @@ render: |
   climater:
     source: http
     uri: {{ .url }}:{{ .port }}/currentjson/{{ .id }}
-    jq: .is_preconditioning
+    jq: .is_preconditioning or .battery_heater
   getMaxCurrent:
     source: http
     uri: {{ .url }}:{{ .port }}/currentjson/{{ .id }}
