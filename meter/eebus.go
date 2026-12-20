@@ -147,11 +147,8 @@ func NewEEBus(ctx context.Context, ski, ip string, usage *templates.Usage, dimPo
 		return nil, err
 	}
 
-	// unregister device when context is cancelled (e.g. UI config validation)
-	go func() {
-		<-ctx.Done()
-		inst.UnregisterDevice(ski, c)
-	}()
+	// release device when context is cancelled (e.g. UI config validation)
+	context.AfterFunc(ctx, func() { inst.ReleaseDevice(ski, c) })
 
 	// monitoring appliance
 	eebus.LogEntities(c.log.DEBUG, "MA MPC", c.ma.MaMPCInterface)

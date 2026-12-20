@@ -83,9 +83,6 @@ type EEBus struct {
 	mux sync.Mutex
 	log *util.Logger
 
-	// lifecycle serializes device registration including its SHIP calls, which run outside mux
-	lifecycle sync.Mutex
-
 	// configured is set once device configuration has finished. Until then, an
 	// unknown ski may still belong to a device that is not configured yet.
 	configured bool
@@ -427,7 +424,7 @@ func (c *EEBus) RemovePairing(id string) bool {
 		return false
 	}
 
-	// release mutex before cross-layer call, see UnregisterDevice
+	// release mutex before cross-layer call: ship-go's CloseConnection calls back into connect(ski, false) which needs c.mux (#28942)
 	c.service.UnregisterRemoteService(identity)
 	return true
 }
@@ -515,9 +512,6 @@ func (c *EEBus) RegisterDevice(ski, ip string, device Device) error {
 		return errors.New("device ski can not be identical to host ski")
 	}
 
-	c.lifecycle.Lock()
-	defer c.lifecycle.Unlock()
-
 	// trust for the paired device is established by pairing, not by configuration
 	if ski != pairedSki {
 		identity := shipapi.NewServiceIdentity(ski, "", "")
@@ -572,46 +566,21 @@ func (c *EEBus) replayUseCases(ski string, device Device) {
 	}
 }
 
-// UnregisterDevice removes the device and revokes the ski's trust once no other device uses it
-func (c *EEBus) UnregisterDevice(ski string, device Device) {
-	ski = shiputil.NormalizeSKI(ski)
-	c.log.TRACE.Printf("unregistering ski: %s", ski)
-
-	c.lifecycle.Lock()
-	defer c.lifecycle.Unlock()
-
-	// ship-go's CloseConnection calls back into connect(ski, false) which needs c.mux (#28942).
-	// The paired device stays trusted until unpaired.
-	if c.removeDevice(ski, device) && ski != pairedSki {
-		c.service.UnregisterRemoteService(shipapi.NewServiceIdentity(ski, "", ""))
-	}
-}
-
-// ReleaseDevice removes the device but keeps the ski trusted, so a failed setup does not break the remote's pairing
+// ReleaseDevice removes the device but keeps the ski trusted until restart or unpairing,
+// so a failed setup or config UI device test does not break the remote's pairing
 func (c *EEBus) ReleaseDevice(ski string, device Device) {
 	ski = shiputil.NormalizeSKI(ski)
 	c.log.TRACE.Printf("releasing ski: %s", ski)
 
-	c.removeDevice(ski, device)
-}
-
-// removeDevice removes the device and reports whether it was the ski's last one
-func (c *EEBus) removeDevice(ski string, device Device) bool {
 	c.mux.Lock()
 	defer c.mux.Unlock()
 
-	idx := slices.Index(c.clients[ski], device)
-	if idx == -1 {
-		return false
+	if idx := slices.Index(c.clients[ski], device); idx >= 0 {
+		c.clients[ski] = slices.Delete(c.clients[ski], idx, idx+1)
 	}
-
-	c.clients[ski] = slices.Delete(c.clients[ski], idx, idx+1)
-	if len(c.clients[ski]) > 0 {
-		return false
+	if len(c.clients[ski]) == 0 {
+		delete(c.clients, ski)
 	}
-
-	delete(c.clients, ski)
-	return true
 }
 
 func (c *EEBus) CustomerEnergyManagement() *CustomerEnergyManagement {

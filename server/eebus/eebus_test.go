@@ -1,10 +1,7 @@
 package eebus
 
 import (
-	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	eebusapi "github.com/enbility/eebus-go/api"
 	eebusmocks "github.com/enbility/eebus-go/mocks"
@@ -13,7 +10,6 @@ import (
 	spinemocks "github.com/enbility/spine-go/mocks"
 	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/util"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 )
@@ -43,44 +39,6 @@ func (d *mockDevice) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spine
 }
 
 var _ Device = (*mockDevice)(nil)
-
-// TestUnregisterDevice_MutexNotHeldDuringShipCall is the regression guard
-// for issue #28942. It asserts that c.mux is NOT held at the point
-// UnregisterRemoteService is called. The pre-fix code held c.mux across that
-// cross-layer call, and ship-go's synchronous HandleConnectionClosed
-// callback chain re-entered connect(ski, false) on the same goroutine,
-// which then deadlocked on c.mux.Lock() (Go mutexes are non-reentrant).
-//
-// The assertion uses a goroutine that tries to briefly acquire c.mux from
-// inside the mock's UnregisterRemoteService implementation; if the lock is
-// held, the acquisition times out and the test fails.
-func TestUnregisterDevice_MutexNotHeldDuringShipCall(t *testing.T) {
-	dev := &mockDevice{}
-	c := &EEBus{
-		log:     util.NewLogger("test"),
-		clients: map[string][]Device{"aabbcc": {dev}},
-	}
-
-	service := eebusmocks.NewServiceInterface(t)
-	service.EXPECT().UnregisterRemoteService(shipapi.NewServiceIdentity("aabbcc", "", "")).Run(func(shipapi.ServiceIdentity) {
-		acquired := make(chan struct{})
-		go func() {
-			c.mux.Lock()
-			defer c.mux.Unlock()
-			close(acquired)
-		}()
-		select {
-		case <-acquired:
-			// good — mutex was free
-		case <-time.After(100 * time.Millisecond):
-			t.Errorf("c.mux was held while UnregisterRemoteSKI was called — " +
-				"regression to the cross-layer lock hold that caused #28942")
-		}
-	}).Once()
-	c.service = service
-
-	c.UnregisterDevice("aabbcc", dev)
-}
 
 func TestReleaseDeviceKeepsTrust(t *testing.T) {
 	dev := &mockDevice{}
@@ -176,60 +134,4 @@ func TestConfigCompleteResolvesPending(t *testing.T) {
 		ConfigComplete()
 		require.True(t, instance.configured)
 	})
-}
-
-// TestRegisterDevice_SerializedWithCleanup guards that removing the last device of a ski
-// does not revoke the trust of a device registering for that ski at the same time.
-func TestRegisterDevice_SerializedWithCleanup(t *testing.T) {
-	const ski = "aabbcc"
-	identity := shipapi.NewServiceIdentity(ski, "", "")
-
-	for _, slow := range []string{"register", "unregister"} {
-		t.Run("slow "+slow, func(t *testing.T) {
-			old, replacement := &mockDevice{}, &mockDevice{}
-
-			c := &EEBus{
-				log:     util.NewLogger("test"),
-				clients: map[string][]Device{ski: {old}},
-			}
-
-			// the slow SHIP call gives the other operation the chance to overtake
-			started := make(chan struct{})
-			pause := func(op string) {
-				if op == slow {
-					close(started)
-					time.Sleep(100 * time.Millisecond)
-				}
-			}
-
-			var trusted atomic.Bool
-			service := eebusmocks.NewServiceInterface(t)
-			service.EXPECT().RegisterRemoteService(identity).Run(func(shipapi.ServiceIdentity) {
-				trusted.Store(true)
-				pause("register")
-			}).Once()
-			service.EXPECT().UnregisterRemoteService(identity).Run(func(shipapi.ServiceIdentity) {
-				pause("unregister")
-				trusted.Store(false)
-			}).Maybe()
-			c.service = service
-
-			register := func() { assert.NoError(t, c.RegisterDevice(ski, "", replacement)) }
-			unregister := func() { c.UnregisterDevice(ski, old) }
-
-			first, second := register, unregister
-			if slow == "unregister" {
-				first, second = unregister, register
-			}
-
-			var wg sync.WaitGroup
-			wg.Go(first)
-			<-started
-			second()
-			wg.Wait()
-
-			assert.True(t, trusted.Load())
-			assert.Equal(t, []Device{replacement}, c.clients[ski])
-		})
-	}
 }
