@@ -97,32 +97,7 @@ render: |
         set:
           source: sequence
           set:
-          - source: go
-            in:
-            - name: rated
-              type: int
-              config:
-                source: cached
-                cache: 1h # nameplate rating is static
-                value:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 33019 # Inverter.WMaxInRtg (negative W)
-                    type: holding
-                    decode: int32nan
-                  scale: -1
-            out:
-            - name: power
-              type: int
-              config:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 40149 # SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WSpt
-                  type: writemultiple
-                  decode: int32
-            script: -rated # Wirkleistungsvorgabe
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40149 "comment" "SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WSpt" "decode" "int32" "script" "-rated") | indent 8 }}
           - source: const
             value: 802 # aktiv (Act)
             set:
