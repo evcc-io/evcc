@@ -92,3 +92,36 @@ func TestWallbeTemplateCoveredByPhoenix(t *testing.T) {
 		})
 	}
 }
+
+// TestModbusTemplateUDPFraming covers both UDP choices: udp keeps RTU framing, udpmbap uses MBAP framing.
+func TestModbusTemplateUDPFraming(t *testing.T) {
+	for _, tc := range []struct {
+		choice, rtu string
+	}{
+		{ModbusChoiceUDP, "rtu: true"},
+		{ModbusChoiceUDPMBAP, "rtu: false"},
+	} {
+		for _, mode := range []int{RenderModeInstance, RenderModeDocs, RenderModeUnitTest} {
+			t.Run(tc.choice+"/"+renderModeNames[mode], func(t *testing.T) {
+				tmpl := &Template{
+					Products: []Product{{Brand: "Test"}},
+					Params:   []Param{{Name: ParamModbus, Choice: []string{tc.choice}}},
+					Render:   `{{- include "modbus" . }}`,
+				}
+				require.NoError(t, tmpl.UpdateParamsWithDefaults())
+
+				b, _, err := tmpl.RenderResult(Meter, mode, map[string]any{
+					"host": "192.0.2.1",
+					"port": 502,
+				})
+				require.NoError(t, err)
+				assert.Contains(t, string(b), "udp: true")
+				assert.Contains(t, string(b), tc.rtu)
+
+				doc, err := tmpl.RenderDocumentation(tmpl.Products[0], "en")
+				require.NoError(t, err)
+				assert.Contains(t, string(doc), "modbus: "+tc.choice)
+			})
+		}
+	}
+}
