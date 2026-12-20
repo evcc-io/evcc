@@ -6,8 +6,8 @@ products:
       en: Demo curtailment
 requirements:
   description:
-    en: For demonstration purposes. Remembers the last feed-in limit.
     de: Zu Demonstrationszwecken. Merkt sich die letzte Einspeisebegrenzung.
+    en: For demonstration purposes. Remembers the last feed-in limit.
 protocols: []
 render: |
   type: custom
