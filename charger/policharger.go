@@ -40,6 +40,7 @@ type Policharger struct {
 	mu       sync.Mutex // Status may run concurrently with the control loop
 	current  uint16
 	setpoint uint16
+	locked   bool // charging may continue for seconds after locking
 }
 
 const (
@@ -159,12 +160,12 @@ func (wb *Policharger) getEnergy(reg uint16) (float64, error) {
 	return float64(uint32(binary.BigEndian.Uint16(b[2:]))<<16|uint32(binary.BigEndian.Uint16(b))) / 1e5, nil
 }
 
-// updateSetpoint keeps the setpoint at or above the start threshold while idle and
-// applies the requested current while charging. Raising it from below the threshold while
-// stopped restarts the start delay.
+// updateSetpoint keeps the setpoint at or above the start threshold while idle or locked
+// and applies the requested current while charging. Raising it from below the threshold
+// while stopped restarts the start delay.
 func (wb *Policharger) updateSetpoint(charging bool, current uint16) error {
 	setpoint := max(current, polStartCurrent)
-	if charging {
+	if charging && !wb.locked {
 		setpoint = current
 	} else if v, err := wb.get(polRegSetpoint); err == nil {
 		// the setpoint is volatile and lost when the charger restarts
@@ -226,12 +227,18 @@ func (wb *Policharger) Enabled() (bool, error) {
 
 // Enable implements the api.Charger interface
 func (wb *Policharger) Enable(enable bool) error {
-	if enable {
-		return wb.set(polRegChargeLock, 0)
-	}
-
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
+
+	if enable {
+		if err := wb.set(polRegChargeLock, 0); err != nil {
+			return err
+		}
+		wb.locked = false
+		return nil
+	}
+
+	wb.locked = true
 
 	// raising the setpoint to the threshold only after the stop would restart the start delay
 	if err := wb.updateSetpoint(false, wb.current); err != nil {
