@@ -550,11 +550,11 @@ func (site *Site) batteryRequest(dev config.Device[api.Meter], b types.Measureme
 	bat.SMax = max(bat.SInitial, float32(*b.Capacity*1e3)) // Wh, narrowed by soc limits below
 
 	// efficiencies learned from the battery's metered energy, the request's until learned
-	charge, discharge := batteryGradients(site.log, dev)
-	if eff, ok := charge.GetChargeGradient().Efficiency(*b.Capacity * 1e3); ok {
+	charge, discharge := batteryGradients(dev)
+	if eff, ok := charge.Get().Efficiency(*b.Capacity * 1e3); ok {
 		bat.EtaC = float32(min(eff, 1))
 	}
-	if eff, ok := discharge.GetChargeGradient().DischargeEfficiency(*b.Capacity * 1e3); ok {
+	if eff, ok := discharge.Get().DischargeEfficiency(*b.Capacity * 1e3); ok {
 		bat.EtaD = float32(min(eff, 1))
 	}
 

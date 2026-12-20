@@ -1034,9 +1034,9 @@ func TestBatteryRequestEfficiency(t *testing.T) {
 	assert.Zero(t, req.EtaD)
 
 	// 10 kWh: 105 Wh charged and 95 Wh discharged per soc percent
-	charge, discharge := batteryGradients(site.log, dev)
-	charge.SetChargeGradient(soc.Gradient{Energy: 10500, Soc: 100})
-	discharge.SetChargeGradient(soc.Gradient{Energy: 9500, Soc: 100})
+	charge, discharge := batteryGradients(dev)
+	require.NoError(t, charge.Set(soc.Gradient{Energy: 10500, Soc: 100}))
+	require.NoError(t, discharge.Set(soc.Gradient{Energy: 9500, Soc: 100}))
 
 	req, _ = site.batteryRequest(dev, m, nil, 8, 15*time.Minute)
 	assert.InDelta(t, 1/1.05, req.EtaC, 1e-6)
