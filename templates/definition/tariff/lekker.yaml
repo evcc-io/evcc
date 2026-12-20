@@ -24,6 +24,7 @@ params:
     default: 1h
     advanced: true
   - preset: tariff-base
+  - preset: tariff-par14a
 
 render: |
   type: custom

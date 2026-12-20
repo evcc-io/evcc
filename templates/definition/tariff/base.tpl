@@ -17,6 +17,11 @@ chargesZones:
     {{- end }}
 {{- end }}
 {{- end }}
+{{- if .par14aOperator }}
+par14a:
+  operator: {{ quote .par14aOperator }}
+  module: {{ .par14aModule }}
+{{- end }}
 {{- if .tax }}
 tax: {{ .tax }}
 {{- end }}

@@ -49,7 +49,7 @@ func NewFixedFromConfig(other map[string]any) (api.Tariff, error) {
 	t := &Fixed{
 		embed:   &cc.embed,
 		clock:   clock.New(),
-		dynamic: len(cc.Zones) >= 1 || len(cc.ChargesZones_) >= 1,
+		dynamic: len(cc.Zones) >= 1 || len(cc.chargesZones) >= 1,
 		zones:   zones,
 	}
 

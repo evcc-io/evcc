@@ -46,6 +46,7 @@ params:
       de: "siehe [api.energy-charts.info](https://api.energy-charts.info/#/prices/day_ahead_price_price_get)"
       en: "see [api.energy-charts.info](https://api.energy-charts.info/#/prices/day_ahead_price_price_get)"
   - preset: tariff-base
+  - preset: tariff-par14a
   - preset: tariff-features
 render: |
   type: custom

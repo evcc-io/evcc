@@ -13,6 +13,7 @@ params:
       en: Price
       de: Preis
   - preset: tariff-base
+  - preset: tariff-par14a
 render: |
   type: fixed
   price: {{ .price }}
