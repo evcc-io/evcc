@@ -85,7 +85,7 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 
 	// load management: don't start grid charging without headroom, stop it when the circuit is over limit
 	if !site.fromTo(batteryMode, api.BatteryCharge) {
-		site.setBatteryDemand(0, 0)
+		site.setBatteryDemand(0, 0, 0, 0)
 	} else if site.batteryChargeExceedsCircuit() {
 		batteryMode = api.BatteryHoldDischarge
 	}
@@ -233,8 +233,10 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 	}
 
 	if site.batteryMode == api.BatteryCharge {
-		// old == new returns new iff headroom left after the demand of higher ranked loads is not negative
-		if site.circuit.ValidatePower(rankBattery, 1, 1) < 1 || site.circuit.ValidateCurrent(rankBattery, 1, 1) < 1 {
+		// stop for the demand of higher ranked loads only, not for the slot budget of the grid peak limit:
+		// old == new returns new iff the headroom left after that demand is not negative
+		if power, current := site.circuit.Reserved(rankBattery); power > 0 && site.circuit.ValidatePower(rankBattery, 1, 1) < 1 ||
+			current > 0 && site.circuit.ValidateCurrent(rankBattery, 1, 1) < 1 {
 			site.log.DEBUG.Println("battery mode: higher ranked load needs headroom, stop charging")
 			return true
 		}
@@ -252,11 +254,11 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 	chargePower, err := site.batteryGridChargePower()
 	if err != nil {
 		site.log.ERROR.Printf("battery mode: don't start charging: %v", err)
-		site.setBatteryDemand(0, 0)
+		site.setBatteryDemand(0, 0, 0, 0)
 		return true
 	}
 	if chargePower == 0 {
-		site.setBatteryDemand(0, 0)
+		site.setBatteryDemand(0, 0, 0, 0)
 		return false
 	}
 
@@ -267,7 +269,7 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 	availableCurrent := site.circuit.ValidateCurrent(rankBattery, 0, chargeCurrent)
 
 	// reserve the missing headroom, lower ranked loadpoints shed it before charging starts
-	site.setBatteryDemand(chargePower-availablePower, chargeCurrent-availableCurrent)
+	site.setBatteryDemand(chargePower, availablePower, chargeCurrent, availableCurrent)
 
 	if availablePower < chargePower {
 		site.log.DEBUG.Printf("battery mode: circuit headroom %.0fW < %.0fW, don't start charging", availablePower, chargePower)
@@ -283,9 +285,11 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 }
 
 // setBatteryDemand reserves the headroom grid charging misses on the root circuit, zero releases it
-func (site *Site) setBatteryDemand(power, current float64) {
+func (site *Site) setBatteryDemand(chargePower, availablePower, chargeCurrent, availableCurrent float64) {
 	if site.circuit != nil {
-		site.circuit.SetDemand(site, rankBattery, max(0, power), max(0, current))
+		site.circuit.SetDemand(site, rankBattery,
+			api.CircuitDemand{Want: chargePower, Denied: max(0, chargePower-availablePower)},
+			api.CircuitDemand{Want: chargeCurrent, Denied: max(0, chargeCurrent-availableCurrent)})
 	}
 }
 

@@ -1013,6 +1013,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		exempt       bool            // inverter limits its own grid import
 		switched     time.Duration   // a loadpoint switched phases this long ago, 0 = no loadpoint
 		higher       bool            // a higher ranked load waits for headroom
+		overBudget   bool            // the running slot budget of the grid peak limit is exceeded
 		expect       api.BatteryMode
 		expectApply  bool
 	}{
@@ -1040,6 +1041,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		{name: "start after phase switch completed", mode: api.BatteryNormal, chargeLimit: 5000, validated: 5000, switched: phaseSwitchDuration + time.Second, expect: api.BatteryCharge, expectApply: true},
 		{name: "keep charging while loadpoint switches phases", mode: api.BatteryCharge, circuitPower: 8000, switched: 4 * time.Second, expect: api.BatteryCharge},
 		{name: "stop when higher ranked load waits", mode: api.BatteryCharge, circuitPower: 8000, higher: true, expect: hold, expectApply: true},
+		{name: "keep charging over slot budget", mode: api.BatteryCharge, circuitPower: 8000, overBudget: true, expect: api.BatteryCharge},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -1100,7 +1102,8 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 				}
 			}
 
-			circuit.EXPECT().ValidatePower(rankBattery, 1.0, 1.0).Return(map[bool]float64{false: 1, true: 0}[tc.higher]).AnyTimes()
+			circuit.EXPECT().Reserved(rankBattery).Return(map[bool]float64{true: 1000}[tc.higher], 0.0).AnyTimes()
+			circuit.EXPECT().ValidatePower(rankBattery, 1.0, 1.0).Return(map[bool]float64{false: 1, true: 0}[tc.higher || tc.overBudget]).AnyTimes()
 			circuit.EXPECT().ValidateCurrent(rankBattery, 1.0, 1.0).Return(1.0).AnyTimes()
 
 			if power := cmp.Or(tc.gridCharge, tc.chargeLimit); power > 0 {

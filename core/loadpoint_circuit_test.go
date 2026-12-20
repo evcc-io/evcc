@@ -215,3 +215,35 @@ func TestSetLimitCircuitRankedDemand(t *testing.T) {
 	require.NoError(t, flex.setLimit(16))
 	assert.False(t, flex.enabled)
 }
+
+// A granted loadpoint with measured currents keeps its grant against a lower ranked loadpoint until it draws it
+func TestSetLimitCircuitPendingGrant(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	flex := meterlessLoadpoint(api.NewMockCharger(ctrl), c, api.StatusB, 0)
+	flex.enabled = false
+
+	fixedChg := api.NewMockCharger(ctrl)
+	fixed := meterlessLoadpoint(fixedChg, c, api.StatusB, 0)
+	fixed.enabled = false
+	fixed.mode = api.ModeNow
+	fixed.chargeCurrents = []float64{0, 0, 0}
+
+	loads := []api.CircuitLoad{flex, fixed}
+	require.NoError(t, c.Update(loads))
+
+	fixedChg.EXPECT().MaxCurrent(int64(16)).Return(nil)
+	fixedChg.EXPECT().Enable(true).Return(nil)
+	require.NoError(t, fixed.setLimit(16))
+	assert.True(t, fixed.enabled)
+
+	// the vehicle has not ramped up, the circuit still measures no load
+	require.NoError(t, c.Update(loads))
+	require.Zero(t, c.GetMaxPhaseCurrent())
+
+	require.NoError(t, flex.setLimit(16))
+	assert.False(t, flex.enabled, "grant is not offered twice")
+}

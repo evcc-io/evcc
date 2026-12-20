@@ -44,10 +44,10 @@ type Circuit struct {
 	currentUpdated time.Time
 	powerUpdated   time.Time
 
-	demand map[any]demand // headroom denied to loads, reserved against lower ranked loads
+	demand map[any]demand // headroom reserved for loads against lower ranked loads
 }
 
-// demand is the power and current a load was denied by the circuit
+// demand is the power and current the circuit reserves for a load
 type demand struct {
 	rank           int
 	power, current float64
@@ -410,29 +410,41 @@ func (c *Circuit) GetMaxPhaseCurrent() float64 {
 	return c.current
 }
 
-// SetDemand registers the power and current the load at rank was denied, zero clears.
+// SetDemand registers the power and current demand of the load at rank, zero clears.
 // Lower ranked loads see it as reserved headroom and shed it on their next update.
-func (c *Circuit) SetDemand(load any, rank int, power, current float64) {
+func (c *Circuit) SetDemand(load any, rank int, power, current api.CircuitDemand) {
+	// what was denied is reserved only where this circuit caps the request, a circuit
+	// with enough headroom must not make its other loads shed for a limit elsewhere
+	reserve := func(d api.CircuitDemand, limit, used, reserved float64) float64 {
+		if limit != 0 && d.Denied > 0 && limit-used-reserved < d.Want {
+			return d.Denied + d.Pending
+		}
+		return d.Pending
+	}
+
+	reservedPower, reservedCurrent := c.Reserved(rank)
+	p := reserve(power, c.validateMaxPower(), c.power, reservedPower)
+	i := reserve(current, c.GetMaxCurrent(), c.current, reservedCurrent)
+
 	c.mu.Lock()
-	if power > 0 || current > 0 {
+	if p > 0 || i > 0 {
 		if c.demand == nil {
 			c.demand = make(map[any]demand)
 		}
-		c.demand[load] = demand{rank: rank, power: power, current: current, updated: time.Now()}
+		c.demand[load] = demand{rank: rank, power: p, current: i, updated: time.Now()}
 	} else {
 		delete(c.demand, load)
 	}
 	parent := c.parent
 	c.mu.Unlock()
 
-	// shortcut: reserves on every ancestor, not only the capping circuit; track per level if it sheds too much
 	if parent != nil {
 		parent.SetDemand(load, rank, power, current)
 	}
 }
 
-// reserved returns the demand of loads ranked above rank
-func (c *Circuit) reserved(rank int) (float64, float64) {
+// Reserved returns the demand of loads ranked above rank
+func (c *Circuit) Reserved(rank int) (float64, float64) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
@@ -450,7 +462,7 @@ func (c *Circuit) reserved(rank int) (float64, float64) {
 // ValidatePower validates power request of a load at rank
 func (c *Circuit) ValidatePower(rank int, old, new float64) float64 {
 	if maxPower := c.validateMaxPower(); maxPower != 0 {
-		reserved, _ := c.reserved(rank)
+		reserved, _ := c.Reserved(rank)
 		delta := max(0, new-old)
 		potential := maxPower - c.power - reserved
 
@@ -473,7 +485,7 @@ func (c *Circuit) ValidatePower(rank int, old, new float64) float64 {
 // ValidateCurrent validates current request of a load at rank
 func (c *Circuit) ValidateCurrent(rank int, old, new float64) float64 {
 	if maxCurrent := c.GetMaxCurrent(); maxCurrent != 0 {
-		_, reserved := c.reserved(rank)
+		_, reserved := c.Reserved(rank)
 		delta := max(0, new-old)
 		potential := maxCurrent - c.current - reserved
 

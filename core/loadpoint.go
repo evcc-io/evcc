@@ -147,6 +147,7 @@ type Loadpoint struct {
 	vehicleDetect       time.Time        // Vehicle connected timestamp
 	chargerSwitched     time.Time        // Charger enabled/disabled timestamp
 	phasesSwitched      time.Time        // Phase switch timestamp
+	circuitGranted      time.Time        // Circuit raised the offer timestamp
 	vehicleDetectTicker *clock.Ticker
 	vehicleIdentifier   string
 
@@ -1121,7 +1122,27 @@ func (lp *Loadpoint) setLimit(current float64) error {
 		if !lp.charging() || actualCurrent+1 >= lp.offeredCurrent {
 			deniedCurrent = max(0, current-granted)
 		}
-		lp.circuit.SetDemand(lp, rank, grid.CurrentToPower(deniedCurrent, activePhases), deniedCurrent)
+
+		// a raised offer stays reserved until the vehicle draws it, a lower ranked load would take it back otherwise
+		var pendingCurrent float64
+		if lp.chargeCurrents != nil {
+			if granted > 0 && (!lp.enabled || granted > lp.offeredCurrent) {
+				lp.circuitGranted = lp.clock.Now()
+			}
+			if lp.clock.Since(lp.circuitGranted) < chargerSwitchDuration {
+				pendingCurrent = max(0, granted-actualCurrent)
+			}
+		}
+
+		lp.circuit.SetDemand(lp, rank, api.CircuitDemand{
+			Want:    requestedPower - lp.chargePower,
+			Denied:  grid.CurrentToPower(deniedCurrent, activePhases),
+			Pending: grid.CurrentToPower(pendingCurrent, activePhases),
+		}, api.CircuitDemand{
+			Want:    current - actualCurrent,
+			Denied:  deniedCurrent,
+			Pending: pendingCurrent,
+		})
 
 		current = limited
 	}

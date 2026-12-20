@@ -273,13 +273,44 @@ func TestCircuitDemand(t *testing.T) {
 	require.NoError(t, child.setParent(root))
 	root.power = 8000
 
-	child.SetDemand("high", 5, 3000, 0)
+	denied := api.CircuitDemand{Want: 3000, Denied: 3000}
+	child.SetDemand("high", 5, denied, api.CircuitDemand{})
 
 	assert.Equal(t, 0.0, child.ValidatePower(4, 0, 2000), "lower rank sheds the demand")
 	assert.Equal(t, 2000.0, child.ValidatePower(5, 0, 2000), "equal rank is first come")
 	assert.Equal(t, 2000.0, child.ValidatePower(6, 0, 2000), "higher rank ignores it")
 	assert.Equal(t, 7000.0, root.ValidatePower(4, 8000, 9000), "lower rank is capped below its draw")
 
-	child.SetDemand("high", 5, 0, 0)
+	child.SetDemand("high", 5, api.CircuitDemand{}, api.CircuitDemand{})
 	assert.Equal(t, 2000.0, child.ValidatePower(4, 0, 2000), "cleared")
+}
+
+// TestCircuitDemandCappingCircuit verifies that denied demand is reserved on the circuit that caps only,
+// while a pending grant is reserved on every circuit
+func TestCircuitDemandCappingCircuit(t *testing.T) {
+	log := util.NewLogger("foo")
+
+	root, err := New(log, "root", 0, 10000, nil, 0)
+	require.NoError(t, err)
+	child, err := New(log, "child", 0, 4000, nil, 0)
+	require.NoError(t, err)
+	require.NoError(t, child.setParent(root))
+	sibling, err := New(log, "sibling", 0, 0, nil, 0)
+	require.NoError(t, err)
+	require.NoError(t, sibling.setParent(root))
+
+	root.power = 6000
+	child.power = 3000
+
+	// the child caps at 1000W, the root has 4000W left
+	child.SetDemand("high", 5, api.CircuitDemand{Want: 3000, Denied: 2000}, api.CircuitDemand{})
+
+	assert.Equal(t, 2000.0, child.ValidatePower(4, 3000, 3000), "load on the capping circuit sheds")
+	assert.Equal(t, 4000.0, sibling.ValidatePower(4, 0, 4000), "load on the sibling circuit keeps the root headroom")
+
+	// granted 3000W of the root's 4000W, not drawn yet
+	sibling.SetDemand("granted", 5, api.CircuitDemand{Want: 3000, Pending: 3000}, api.CircuitDemand{})
+
+	assert.Equal(t, 1000.0, sibling.ValidatePower(4, 0, 4000), "lower rank leaves the pending grant")
+	assert.Equal(t, 4000.0, sibling.ValidatePower(5, 0, 4000), "equal rank is first come")
 }
