@@ -126,8 +126,10 @@ func TestCurtailPowerNominalUnavailable(t *testing.T) {
 	set, get, err := cc.Configure(context.TODO())
 	require.NoError(t, err)
 
-	// partial curtailment falls back to 0 W
-	require.NoError(t, set(70))
+	// partial curtailment falls back to 0 W and reports an error to be retried
+	err = set(70)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, api.ErrNotAvailable)
 	assert.Equal(t, 0.0, read(t, "unavailable", "curtailPower"))
 
 	// 0 % needs no reference
@@ -137,9 +139,10 @@ func TestCurtailPowerNominalUnavailable(t *testing.T) {
 	// releasing without enable switch needs the reference
 	require.ErrorIs(t, set(100), ErrMissingNominalPower)
 
-	// intermediate limits cannot be converted
+	// intermediate limits cannot be converted, the state counts as unavailable
 	_, err = get()
 	require.ErrorIs(t, err, ErrMissingNominalPower)
+	require.ErrorIs(t, err, api.ErrNotAvailable)
 }
 
 func TestCurtailedPowerWithoutNominal(t *testing.T) {

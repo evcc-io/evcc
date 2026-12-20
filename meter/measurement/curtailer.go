@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
@@ -74,8 +75,7 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 
 	log := util.ContextLoggerWithDefault(ctx, util.NewLogger("curtail"))
 
-	// limit converts percent to W. 0 % needs no reference. If the reference is unavailable
-	// below 100 %, the limit falls back to 0 W, curtailing more than requested is compliant.
+	// limit converts percent to W, 0 % needs no reference
 	limit := func(percent int64) (float64, error) {
 		percent = max(min(percent, 100), 0)
 		if percent == 0 {
@@ -83,15 +83,10 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 		}
 
 		nominal, err := nominalG()
-		if err == nil {
-			return nominal * float64(percent) / 100, nil
-		}
-		if percent == 100 {
+		if err != nil {
 			return 0, err
 		}
-
-		log.WARN.Printf("curtailing to 0 W: %v", err)
-		return 0, nil
+		return nominal * float64(percent) / 100, nil
 	}
 
 	setPercent := curtailS
@@ -103,20 +98,30 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 			mu.Lock()
 			defer mu.Unlock()
 
+			// below 100 % an unavailable reference falls back to 0 W, curtailing more than
+			// requested is compliant. The error is not ErrNotAvailable so the request is retried.
+			var fallback error
+
 			// without enable switch the limit at 100 % is the nominal power
 			if percent < 100 || curtailS == nil {
 				power, err := limit(percent)
 				if err != nil {
-					return err
+					if percent >= 100 {
+						return err
+					}
+					log.WARN.Printf("curtailing to 0 W: %v", err)
+					fallback = fmt.Errorf("curtailed to 0 W: %v", err)
 				}
 				if err := powerS(power); err != nil {
 					return err
 				}
 			}
 			if curtailS != nil {
-				return curtailS(percent)
+				if err := curtailS(percent); err != nil {
+					return err
+				}
 			}
-			return nil
+			return fallback
 		}
 	}
 
@@ -136,9 +141,10 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 			if power == 0 {
 				return 0, nil
 			}
+			// an unreadable state must not block the setter
 			nominal, err := nominalG()
 			if err != nil {
-				return 0, err
+				return 0, fmt.Errorf("%w: %w", api.ErrNotAvailable, err)
 			}
 			return int64(min(math.Round(power*100/nominal), 100)), nil
 		}
