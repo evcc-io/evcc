@@ -58,18 +58,10 @@ func (g Gradient) PerSoc() float64 {
 
 // Efficiency returns the charge efficiency the gradient implies for the capacity in Wh and if it is plausible
 func (g Gradient) Efficiency(capacity float64) (float64, bool) {
-	if g.Soc <= 0 {
+	if g.Soc <= 0 || g.Energy <= 0 {
 		return 0, false
 	}
-	return efficiency(capacity, g.PerSoc())
-}
-
-// efficiency returns the charge efficiency the energy per soc percent implies for the capacity in Wh and if it is plausible
-func efficiency(capacity, perSoc float64) (float64, bool) {
-	if perSoc <= 0 {
-		return 0, false
-	}
-	eff := capacity / (perSoc * 100)
+	eff := capacity / (g.PerSoc() * 100)
 	return eff, eff >= minEfficiency && eff <= maxEfficiency
 }
 
@@ -157,9 +149,9 @@ func (s *Estimator) learn(socDiff, energyDiff float64) {
 		return
 	}
 
-	g := energyDiff / socDiff
-	if eff, ok := efficiency(s.capacity, g); !ok {
-		s.log.DEBUG.Printf("ignoring soc gradient: %.1fWh (efficiency: %.0f%%)", g, eff*100)
+	g := Gradient{Energy: energyDiff, Soc: socDiff}
+	if eff, ok := g.Efficiency(s.capacity); !ok {
+		s.log.DEBUG.Printf("ignoring soc gradient: %.1fWh (efficiency: %.0f%%)", g.PerSoc(), eff*100)
 		return
 	}
 
