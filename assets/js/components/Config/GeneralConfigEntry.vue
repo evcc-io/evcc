@@ -9,7 +9,14 @@
 				class="text-truncate align-items-center flex-grow-1 flex-shrink-1 text-end"
 				:class="textClass"
 			>
-				<slot name="text-prefix"></slot>
+				<span
+					v-if="badgeClass"
+					class="d-inline-block me-1 p-1 rounded-circle"
+					:class="badgeClass"
+					:role="badgeRole"
+					:title="badgeTitle"
+					:aria-label="badgeTitle"
+				></span>
 				{{ text }}
 			</div>
 			<button
@@ -37,7 +44,14 @@ export default {
 		label: { type: String, required: true },
 		text: { type: String, default: "---" },
 		textClass: { type: String, default: "" },
+		badgeClass: { type: String, default: "" },
+		badgeTitle: String,
 	},
 	emits: ["edit"],
+	computed: {
+		badgeRole() {
+			return this.badgeTitle ? "img" : undefined;
+		},
+	},
 };
 </script>

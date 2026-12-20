@@ -62,6 +62,7 @@ import formatter from "@/mixins/formatter";
 import minuteTicker from "@/mixins/minuteTicker";
 import { defineComponent, type PropType } from "vue";
 import {
+	ALWAYS_CHARGE,
 	CHARGE_MODE,
 	SMART_COST_TYPE,
 	type CURRENCY,
@@ -134,6 +135,7 @@ export default defineComponent({
 		smartCostLimit: { type: Number, default: null },
 		smartCostNextStart: String,
 		smartCostType: String,
+		alwaysCharge: String as PropType<ALWAYS_CHARGE>,
 		smartFeedInPriorityActive: Boolean,
 		smartFeedInPriorityDisabled: Boolean,
 		smartFeedInPriorityLimit: { type: Number, default: null },
@@ -206,6 +208,9 @@ export default defineComponent({
 				return this.fmtPricePerKWh(this.smartCostLimit, this.currency, true);
 			}
 			return this.fmtCo2Short(this.smartCostLimit);
+		},
+		alwaysChargeActive(): boolean {
+			return (this.alwaysCharge ?? ALWAYS_CHARGE.OFF) !== ALWAYS_CHARGE.OFF;
 		},
 		feedInNow() {
 			return this.fmtPricePerKWh(this.tariffFeedIn, this.currency, true);
@@ -494,7 +499,9 @@ export default defineComponent({
 		getSmartFeedInPriorityTooltip() {
 			const prefix = "main.vehicleStatus.feedinPriority";
 			if (this.smartFeedInPriorityActive) {
-				return this.$t(`${prefix}Pausing`);
+				return this.translateStatus(
+					this.alwaysChargeActive ? "feedinPriorityReducing" : "feedinPriorityPausing"
+				);
 			}
 			if (this.smartFeedInPriorityNextStart) {
 				return this.$t(`${prefix}NextStart`, {

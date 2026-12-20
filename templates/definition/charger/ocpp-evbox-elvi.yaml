@@ -17,6 +17,12 @@ params:
   - name: meter
     type: bool
     default: true
+    description:
+      en: Integrated meter
+      de: Integrierter Zähler
+    help:
+      en: Disable if the charger has no meter or reports zero values. Charging power is then estimated.
+      de: Deaktivieren, wenn die Wallbox keinen Zähler hat oder nur Nullwerte meldet. Die Ladeleistung wird dann geschätzt.
   - name: meterinterval
     deprecated: true
 render: |

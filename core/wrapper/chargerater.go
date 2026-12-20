@@ -30,6 +30,9 @@ type ChargeRater struct {
 // maxTailDuration limits the time after a stop in which the meter is still read, excluding standby consumption
 const maxTailDuration = time.Minute
 
+// maxStartDelay limits counting from charger enable, as loadpoint status is only read every n × interval
+const maxStartDelay = 5 * time.Minute
+
 // ChargeResetter resets the charging session
 type ChargeResetter interface {
 	ResetCharge()
@@ -50,20 +53,25 @@ func (cr *ChargeRater) StartCharge(continued bool) {
 	cr.Lock()
 	defer cr.Unlock()
 
-	// time is needed if MeterEnergy is not supported
-	cr.start = cr.clck.Now()
-	cr.startEnergy = nil
+	// charging may start before the status update detects it, keep a recent enable reading
+	if cr.startEnergy == nil || cr.clck.Since(cr.start) > maxStartDelay {
+		// time is needed if MeterEnergy is not supported
+		cr.start = cr.clck.Now()
+		cr.startEnergy = nil
+	}
 
 	// get end energy amount
 	if m, ok := api.Cap[api.MeterEnergy](cr.meter); ok {
 		if f, err := m.TotalEnergy(); err == nil {
-			if continued {
-				cr.addTailEnergy(f)
+			if cr.startEnergy == nil || *cr.startEnergy > f {
+				if continued {
+					cr.addTailEnergy(f)
+				}
+				cr.start = cr.clck.Now()
+				cr.startEnergy = &f
 			}
-
-			cr.startEnergy = &f
 			cr.stopEnergy = nil
-			cr.log.DEBUG.Printf("charge start energy: %.3fkWh", f)
+			cr.log.DEBUG.Printf("charge start energy: %.3fkWh", *cr.startEnergy)
 		} else if !loadpoint.AcceptableError(err) {
 			cr.log.ERROR.Printf("charge total import: %v", err)
 		}
@@ -74,6 +82,27 @@ func (cr *ChargeRater) StartCharge(continued bool) {
 	} else {
 		cr.chargedEnergy = 0
 		cr.stopEnergy = nil
+	}
+}
+
+// EnableCharge records the meter reading when the charger is enabled
+func (cr *ChargeRater) EnableCharge() {
+	cr.Lock()
+	defer cr.Unlock()
+
+	if cr.charging {
+		return
+	}
+
+	if m, ok := api.Cap[api.MeterEnergy](cr.meter); ok {
+		if f, err := m.TotalEnergy(); err == nil {
+			cr.addTailEnergy(f)
+			cr.stopEnergy = nil
+			cr.start = cr.clck.Now()
+			cr.startEnergy = &f
+		} else if !loadpoint.AcceptableError(err) {
+			cr.log.ERROR.Printf("charge total import: %v", err)
+		}
 	}
 }
 
@@ -98,6 +127,9 @@ func (cr *ChargeRater) StopCharge() {
 			cr.log.ERROR.Printf("charge total import: %v", err)
 		}
 	}
+
+	// the next session starts from its enable or start reading
+	cr.startEnergy = nil
 }
 
 func (cr *ChargeRater) addTailEnergy(f float64) {

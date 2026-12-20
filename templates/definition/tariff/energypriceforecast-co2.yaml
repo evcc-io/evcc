@@ -31,6 +31,8 @@ countries:
     "PT",
     "GR",
     "BG",
+    "SI",
+    "HR",
     "GB",
   ]
 protocols: [http]
@@ -74,6 +76,8 @@ params:
         "PT",
         "GR",
         "BG",
+        "SI",
+        "HR",
         "GB",
       ]
     required: true

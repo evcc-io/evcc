@@ -73,6 +73,22 @@ INSERT INTO `meters` VALUES (5, 1789639200, 1, 0);
 INSERT INTO `meters` VALUES (3, 1789725600, 0, 1);
 INSERT INTO `meters` VALUES (5, 1789725600, 1, 0);
 
+-- 2026-10-10 02:00 CEST: night, the battery is charged from the grid
+-- grid 3 → home 1, battery 2
+INSERT INTO `meters` VALUES (2, 1791590400, 3, 0);
+INSERT INTO `meters` VALUES (1, 1791590400, 1, 0);
+INSERT INTO `meters` VALUES (3, 1791590400, 2, 0);
+
+-- 2026-10-10 12:00 CEST: little sun, pv 1 → home 1
+INSERT INTO `meters` VALUES (4, 1791626400, 1, 0);
+INSERT INTO `meters` VALUES (1, 1791626400, 1, 0);
+
+-- 2026-10-11 12:00 CEST: sunny, pv 4 → home 1, battery 1, export 2
+INSERT INTO `meters` VALUES (4, 1791712800, 4, 0);
+INSERT INTO `meters` VALUES (1, 1791712800, 1, 0);
+INSERT INTO `meters` VALUES (3, 1791712800, 1, 0);
+INSERT INTO `meters` VALUES (2, 1791712800, 0, 2);
+
 -- tariffs for all four slots: grid 0.30 (night 0.25 / 0.35), feed-in 0.10, co2 400 g/kWh
 INSERT INTO `tariffs` VALUES (1789466400, 0.3, 0.1, 400, NULL);
 INSERT INTO `tariffs` VALUES (1789467300, 0.3, 0.1, 400, NULL);

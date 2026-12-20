@@ -185,6 +185,40 @@ func TestRepeatedGetFailed(t *testing.T) {
 	require.NotContains(t, httpSeen, srv.URL)
 }
 
+func TestSuccessResponsePipelineKnownError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		fmt.Fprintf(w, `{"active":%s,"energy":1000}`, req.URL.Query().Get("active"))
+	}))
+	defer srv.Close()
+
+	jq := `if .active then .energy / 1000 else "ErrNotAvailable" end`
+
+	for _, tc := range []struct {
+		active string
+		err    error
+	}{
+		{"true", nil},
+		{"false", api.ErrNotAvailable},
+	} {
+		p, err := NewHTTPPluginFromConfig(t.Context(), map[string]any{
+			"uri": srv.URL + "?active=" + tc.active,
+			"jq":  jq,
+		})
+		require.NoError(t, err)
+
+		g, err := p.(FloatGetter).FloatGetter()
+		require.NoError(t, err)
+
+		v, err := g()
+		if tc.err != nil {
+			require.ErrorIs(t, err, tc.err)
+			continue
+		}
+		require.NoError(t, err)
+		require.Equal(t, 1.0, v)
+	}
+}
+
 func TestErrorResponsePipeline(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)

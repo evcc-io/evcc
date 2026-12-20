@@ -18,34 +18,40 @@ params:
   - name: modbus
     choice: ["tcpip"]
     id: 200 # grid meter, inverter itself is 1
+  - name: watchdog
+    default: 60s
 render: |
   type: custom
   curtail:
-    source: sequence
+    source: watchdog
+    timeout: {{ .watchdog }} # re-write at timeout/2 before the inverter revert timer (RvrtTms) expires
+    reset: 100 # uncurtailed
     set:
-      - source: sunspec
-        {{- include "modbus-connection" . | indent 6 }}
-        id: 1
-        value: 123:WMaxLimPct
-      - source: switch
-        switch:
-          - case: 100 # Uncurtailed
-            set:
-              source: const
-              value: 0 # Limit disabled
+      source: sequence
+      set:
+        - source: sunspec
+          {{- include "modbus-connection" . | indent 8 }}
+          id: 1
+          value: 123:WMaxLimPct
+        - source: switch
+          switch:
+            - case: 100 # Uncurtailed
               set:
-                source: sunspec
-                {{- include "modbus-connection" . | indent 14 }}
-                id: 1
-                value: 123:WMaxLim_Ena
-        default:
-          source: const
-          value: 1 # Limit enabled
-          set:
-            source: sunspec
-            {{- include "modbus-connection" . | indent 10 }}
-            id: 1
-            value: 123:WMaxLim_Ena
+                source: const
+                value: 0 # Limit disabled
+                set:
+                  source: sunspec
+                  {{- include "modbus-connection" . | indent 16 }}
+                  id: 1
+                  value: 123:WMaxLim_Ena
+          default:
+            source: const
+            value: 1 # Limit enabled
+            set:
+              source: sunspec
+              {{- include "modbus-connection" . | indent 12 }}
+              id: 1
+              value: 123:WMaxLim_Ena
   curtailed: # the limit percentage only applies while the limit is enabled
     source: go
     in:

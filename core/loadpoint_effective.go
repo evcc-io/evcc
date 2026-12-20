@@ -80,7 +80,7 @@ func (lp *Loadpoint) nextVehiclePlan() (time.Time, int, int) {
 	// calculate fresh plan
 	if v := lp.GetVehicle(); v != nil {
 		// calculate earliest required plan start
-		if plan := lp.nextActivePlan(lp.effectiveMaxPower(), lp.vehiclePlans(v, 1)); plan != nil {
+		if plan := lp.nextActivePlan(lp.planMaxPower(), lp.vehiclePlans(v, 1)); plan != nil {
 			return plan.End, plan.Soc, plan.Id
 		}
 	}
@@ -102,16 +102,14 @@ func (lp *Loadpoint) vehiclePlans(v api.Vehicle, days int) []plan {
 			continue
 		}
 
-		planTime, err := util.GetNextOccurrence(rp.Weekdays, rp.Time, rp.Tz)
+		times, err := util.NextOccurrences(lp.clock.Now(), rp.Weekdays, rp.Time, days)
 		if err != nil {
-			lp.log.DEBUG.Printf("invalid repeating plan: weekdays=%v, time=%s, tz=%s, error=%v", rp.Weekdays, rp.Time, rp.Tz, err)
+			lp.log.DEBUG.Printf("invalid repeating plan: weekdays=%v, time=%s, error=%v", rp.Weekdays, rp.Time, err)
 			continue
 		}
 
-		for d := range days {
-			if ts := planTime.AddDate(0, 0, d); slices.Contains(rp.Weekdays, int(ts.Weekday())) {
-				plans = append(plans, plan{Id: index + 2, Soc: rp.Soc, End: ts})
-			}
+		for _, ts := range times {
+			plans = append(plans, plan{Id: index + 2, Soc: rp.Soc, End: ts})
 		}
 	}
 
@@ -315,6 +313,20 @@ func (lp *Loadpoint) EffectiveMaxPower() float64 {
 		return min(lp.effectiveMaxPower(), circuitMaxPower)
 	}
 
+	return lp.effectiveMaxPower()
+}
+
+// PlanMaxPower returns the max power assumed for plan durations, capped by the circuit chain incl. HEMS limit
+func (lp *Loadpoint) PlanMaxPower() float64 {
+	lp.RLock()
+	defer lp.RUnlock()
+	return lp.planMaxPower()
+}
+
+func (lp *Loadpoint) planMaxPower() float64 {
+	if p := circuitChainMaxPower(lp.circuit); p > 0 {
+		return min(lp.effectiveMaxPower(), p)
+	}
 	return lp.effectiveMaxPower()
 }
 

@@ -14,6 +14,7 @@ requirements:
       For optional battery control, StorageConf_CtrlMode (0xE004) must be set to 4 "Remote".
 discovery:
   mdns: ["_solaredge-modbus._tcp"]
+  hostname: ["solaredgeinv-*"]
   mac: ["002702", "84D6C5", "28B77C1", "9405BBA", "480BB25", "88A9A71"]
 protocols: [modbus]
 params:
@@ -317,7 +318,10 @@ render: |
                     type: writemultiple
                     encoding: float32s
             script: |
-              rated // unblock charging (holdcharge may zero this); DC-coupled PV bypasses AC, uncapped by maxacpower
+              limit := float64({{ default 0 .maxchargepower }})
+              out := rated
+              if limit > 0 && limit < out { out = limit }
+              out
           - source: const
             value: 0 # W
             set:
