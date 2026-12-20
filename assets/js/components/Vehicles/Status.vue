@@ -342,7 +342,8 @@ export default defineComponent({
 					id: "awaitingAuthorization",
 					visible:
 						!this.heating &&
-						this.chargerStatusReason === CHARGER_STATUS_REASON.WAITING_FOR_AUTHORIZATION,
+						this.chargerStatusReason ===
+							CHARGER_STATUS_REASON.WAITING_FOR_AUTHORIZATION,
 					tooltipContent: t("awaitingAuthorization"),
 					iconComponent: RfidWaitIcon,
 					testId: "vehicle-status-awaiting-authorization",
