@@ -78,7 +78,7 @@ func (b *BatteryLearner) Update(now time.Time, power, soc, capacity float64) {
 		b.anchored = true
 		b.anchorSoc = soc
 		b.energy = 0
-		b.prior = b.store().GetChargeGradient()
+		b.prior = b.store().Get()
 		if b.prior.Soc <= 0 {
 			perSoc := capacity / 100 / b.eta
 			if dir < 0 {
@@ -105,5 +105,7 @@ func (b *BatteryLearner) Update(now time.Time, power, soc, capacity float64) {
 	}
 
 	// repeated calls within a segment replace the previous measurement
-	b.store().SetChargeGradient(b.prior.add(b.energy, socDiff))
+	if err := b.store().Set(b.prior.add(b.energy, socDiff)); err != nil {
+		b.log.ERROR.Printf("battery gradient: %v", err)
+	}
 }
