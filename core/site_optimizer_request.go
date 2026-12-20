@@ -333,7 +333,6 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 
 	// vehicle
 	v := lp.GetVehicle()
-	bat.RDeparture = departureProfile(minLen, firstSlotDuration)
 
 	capacity := v.Capacity() // kWh
 	soc := lp.GetSoc()       // percent
@@ -401,6 +400,11 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 			site.applyPlanGoal(lp, &bat, minLen, held, start)
 		}
 		detail.PlanGoals = planGoalsInHorizon(lp, minLen)
+	}
+
+	// a plan goal states the departure, the vehicle stays until then
+	if bat.SGoal == nil && len(detail.PlanGoals) == 0 {
+		bat.RDeparture = departureProfile(minLen, firstSlotDuration)
 	}
 
 	// the loadpoint follows its own planner in any mode, which the optimizer must not reschedule

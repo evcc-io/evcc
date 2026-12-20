@@ -1002,6 +1002,48 @@ func TestLoadpointRequestChargeGoal(t *testing.T) {
 	}
 }
 
+func TestLoadpointRequestDepartureAtPlan(t *testing.T) {
+	site := &Site{log: util.NewLogger("foo")}
+
+	for name, goals := range map[string][]loadpoint.PlanGoal{
+		"no plan":           nil,
+		"plan in horizon":   {{Time: time.Now().Add(time.Hour), Soc: 80}},
+		"plan past horizon": {{Time: time.Now().Add(100 * time.Hour), Soc: 80}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			v := api.NewMockVehicle(ctrl)
+			v.EXPECT().Capacity().Return(50.0).AnyTimes()
+			v.EXPECT().GetTitle().Return("").AnyTimes()
+
+			lp := loadpoint.NewMockAPI(ctrl)
+			lp.EXPECT().GetVehicle().Return(v).AnyTimes()
+			lp.EXPECT().GetSoc().Return(20.0).AnyTimes()
+			lp.EXPECT().EffectiveLimitSoc().Return(80).AnyTimes()
+			lp.EXPECT().GetLimitEnergy().Return(0.0).AnyTimes()
+			lp.EXPECT().GetTitle().Return("lp").AnyTimes()
+			lp.EXPECT().EffectiveMinPower().Return(1380.0).AnyTimes()
+			lp.EXPECT().EffectiveMaxPower().Return(11000.0).AnyTimes()
+			lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
+			lp.EXPECT().GetAlwaysCharge().Return(api.AlwaysChargeOff).AnyTimes()
+			lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
+			lp.EXPECT().GetSmartCostLimit().Return(nil).AnyTimes()
+			lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{}).AnyTimes()
+			lp.EXPECT().EffectivePlanTime().Return(time.Time{}).AnyTimes()
+			lp.EXPECT().GetSocPlanGoals().Return(goals).AnyTimes()
+
+			req, _ := site.loadpointRequest(lp, 8, 15*time.Minute, nil)
+
+			if name == "plan in horizon" {
+				assert.Nil(t, req.RDeparture, "the plan states the departure")
+			} else {
+				assert.Equal(t, departureProfile(8, 15*time.Minute), req.RDeparture)
+			}
+		})
+	}
+}
+
 func TestLoadpointRequestChargingState(t *testing.T) {
 	site := &Site{log: util.NewLogger("foo")}
 
