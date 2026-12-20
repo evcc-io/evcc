@@ -12,7 +12,20 @@ params:
   - name: host
   - name: port
     default: 502
+  - name: delay
+    advanced: true
+    help:
+      de: Wartezeit vor jedem Registerzugriff
+      en: Wait time before each register access
+  - name: timeout
+    advanced: true
 render: |
   type: daheimladen
   uri: {{ joinHostPort .host .port }}
   phases1p3p: true
+  {{- if .delay }}
+  delay: {{ .delay }}
+  {{- end }}
+  {{- if .timeout }}
+  timeout: {{ .timeout }}
+  {{- end }}
