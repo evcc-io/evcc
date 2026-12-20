@@ -51,13 +51,15 @@ func TestSessionResetsSocEstimator(t *testing.T) {
 	assert.Zero(t, lp.GetChargedEnergy())
 	assert.Equal(t, 40.0, lp.vehicleSoc)
 
+	// the new session starts from its first sample without the previous session's energy
 	fetchedSoc := 30.0
-	lp.socEstimator.Soc(&fetchedSoc, lp.GetChargedEnergy())
-	lp.energyMetrics.Update(30)
-	fetchedSoc = 60
-	lp.socEstimator.Soc(&fetchedSoc, lp.GetChargedEnergy())
-	assert.Equal(t, 20.0, lp.socEstimator.RemainingChargeEnergy(80))
-	assert.Equal(t, 2*time.Hour, lp.socEstimator.RemainingChargeDuration(80, 10000))
+	assert.Equal(t, 30.0, lp.socEstimator.Soc(&fetchedSoc, lp.GetChargedEnergy()))
+
+	// 80 kWh at 85% efficiency: 941 Wh per soc %
+	lp.energyMetrics.Update(9.41176)
+	assert.InDelta(t, 40.0, lp.socEstimator.Soc(&fetchedSoc, lp.GetChargedEnergy()), 1e-3)
+	assert.InDelta(t, 37.647, lp.socEstimator.RemainingChargeEnergy(80), 1e-3)
+	assert.Equal(t, 3*time.Hour+45*time.Minute+53*time.Second, lp.socEstimator.RemainingChargeDuration(80, 10000))
 }
 
 func TestSession(t *testing.T) {

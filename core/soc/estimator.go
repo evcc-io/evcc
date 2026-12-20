@@ -15,15 +15,22 @@ const (
 	maxChargePower = 50000.0 // charge power up to maxChargeSoc
 	maxChargeSoc   = 50.0    // soc up to which maxChargePower is available
 
-	minStoreSocDiff = 20.0 // soc increase within a session required to store the learned gradient
-
-	// plausible range of the efficiency implied by a learned gradient
+	// plausible range of the efficiency implied by a gradient
 	minEfficiency = 0.5
 	maxEfficiency = 1.2
 
-	// EMA weight of a session's gradient, scaled by its soc increase to average over roughly 3 to 5 sessions
-	minGradientWeight = 0.15
-	maxGradientWeight = 0.35
+	// weight of the initial gradient in soc percent, as if that much soc increase had been measured with it
+	defaultPriorWeight = 7.0  // fixed charge efficiency, trust the session quickly
+	learnedPriorWeight = 20.0 // gradient learned in previous sessions
+
+	// weight of the stored gradient in soc percent when averaging a session into it, keeps roughly 3 to 5 sessions
+	storedWeight = 120.0
+
+	minStoreSocDiff = 5.0  // effective soc increase within a session required to store the learned gradient
+	minWarnSocDiff  = 20.0 // effective soc increase above which an implausible gradient is reported
+
+	defaultResolution = 1.0 // soc resolution until a soc step was observed
+	aheadSlowdown     = 0.5 // relative slowdown while the estimate is ahead of the vehicle soc
 
 	// power reduction per soc percent above maxChargeSoc
 	powerPerSoc = (maxChargePower - minChargePower) / (100 - maxChargeSoc)
@@ -48,15 +55,28 @@ type GradientStore interface {
 
 // session holds the per-session estimator state
 type session struct {
-	energyPerSocStep  float64 // energy per soc percent in Wh
-	vehicleSoc        float64 // estimated vehicle soc in %
-	initialSoc        float64 // first received valid vehicle soc in %
-	initialEnergy     float64 // energy counter at first valid soc in Wh
-	prevSoc           float64 // vehicle soc at last soc change in %
-	prevChargedEnergy float64 // charged energy at last soc change in Wh
-	sampled           bool    // a valid vehicle soc was received
-	storedGradient    float64 // gradient stored by previous sessions in Wh, 0 if unknown
-	implausibleLogged bool    // an implausible gradient was reported
+	energyPerSocStep float64 // current gradient: energy per soc percent in Wh
+	priorGradient    float64 // gradient at session start in Wh
+	priorWeight      float64 // weight of priorGradient in soc percent
+	learned          bool    // priorGradient was learned in previous sessions
+
+	vehicleSoc float64 // estimated vehicle soc in %
+	sampled    bool    // a valid vehicle soc was received
+	prevSoc    float64 // last fetched vehicle soc in %
+	resolution float64 // smallest observed soc step in %, 0 if unknown
+
+	// last soc change the estimate extrapolates from
+	measSoc    float64 // vehicle soc in %
+	measEnergy float64 // charged energy in Wh
+	offset     float64 // deviation of the estimate from the vehicle soc in %
+	highEnergy float64 // highest charged energy seen in Wh
+
+	// first soc change of the session the gradient is measured from
+	anchored     bool
+	anchorSoc    float64 // vehicle soc in %
+	anchorEnergy float64 // charged energy in Wh
+
+	implausibleLogged bool // an implausible gradient was reported
 }
 
 // NewEstimator creates new estimator
@@ -82,23 +102,24 @@ func (s *Estimator) Reset() {
 	defer s.mu.Unlock()
 
 	s.session = session{
-		energyPerSocStep: s.capacity / ChargeEfficiency / 100,
+		priorGradient: s.capacity / ChargeEfficiency / 100,
+		priorWeight:   defaultPriorWeight,
 	}
 
-	if s.store == nil {
-		return
-	}
-
-	if g := s.store.GetChargeGradient(); g > 0 {
-		if !s.plausible(g) {
-			s.log.WARN.Printf("ignoring stored soc gradient: %.1fWh (efficiency: %.0f%%), check vehicle capacity", g, s.efficiency(g)*100)
-			return
+	if s.store != nil {
+		if g := s.store.GetChargeGradient(); g > 0 {
+			if s.plausible(g) {
+				s.priorGradient = g
+				s.priorWeight = learnedPriorWeight
+				s.learned = true
+				s.log.DEBUG.Printf("soc gradient restored: %.1fWh (efficiency: %.0f%%)", g, s.efficiency(g)*100)
+			} else {
+				s.log.WARN.Printf("ignoring stored soc gradient: %.1fWh (efficiency: %.0f%%), check vehicle capacity", g, s.efficiency(g)*100)
+			}
 		}
-
-		s.storedGradient = g
-		s.energyPerSocStep = g
-		s.log.DEBUG.Printf("soc gradient restored: %.1fWh (efficiency: %.0f%%)", g, s.efficiency(g)*100)
 	}
+
+	s.energyPerSocStep = s.priorGradient
 }
 
 // efficiency returns the charge efficiency implied by the gradient
@@ -110,18 +131,6 @@ func (s *Estimator) efficiency(gradient float64) float64 {
 func (s *Estimator) plausible(gradient float64) bool {
 	eff := s.efficiency(gradient)
 	return eff >= minEfficiency && eff <= maxEfficiency
-}
-
-// storeGradient averages the session's gradient into the stored value, anchored at the value from session start
-// to apply exactly one averaging step per session
-func (s *Estimator) storeGradient(socDiff float64) {
-	g := s.energyPerSocStep
-	if s.storedGradient > 0 {
-		weight := min(max(socDiff/200, minGradientWeight), maxGradientWeight)
-		g = (1-weight)*s.storedGradient + weight*g
-	}
-
-	s.store.SetChargeGradient(g)
 }
 
 // virtualCapacity returns the estimated capacity in Wh, never below the vehicle's physical capacity
@@ -195,70 +204,131 @@ func remainingChargeEnergy(targetSoc, vehicleSoc, virtualCapacity float64) float
 	return max(0, targetSoc-vehicleSoc) / 100 * max(0, virtualCapacity) / 1e3
 }
 
+// res returns the soc resolution in %
+func (s *Estimator) res() float64 {
+	if s.resolution > 0 {
+		return s.resolution
+	}
+	return defaultResolution
+}
+
+// predicted returns the soc extrapolated from the last soc change
+func (s *Estimator) predicted(energy float64) float64 {
+	return s.measSoc + max(0, energy-s.measEnergy)/s.energyPerSocStep
+}
+
+// advance extrapolates the estimate to the given charged energy without ever decreasing it.
+// While ahead of the vehicle soc band the estimate rises slower until it is back in the band.
+func (s *Estimator) advance(energy float64) {
+	if delta := energy - s.highEnergy; delta > 0 {
+		s.highEnergy = energy
+		if half := s.res() / 2; s.offset > half {
+			s.offset = max(half, s.offset-aheadSlowdown*delta/s.energyPerSocStep)
+		}
+	}
+
+	s.vehicleSoc = min(max(s.vehicleSoc, s.predicted(energy)+s.offset), 100)
+}
+
+// measure restarts extrapolation from the given vehicle soc
+func (s *Estimator) measure(soc, energy, offset float64) {
+	s.measSoc = soc
+	s.measEnergy = energy
+	s.offset = offset
+	s.highEnergy = max(s.highEnergy, energy)
+}
+
+// learn updates the gradient at a soc change by blending the measured session gradient into the initial gradient,
+// weighted by the soc increase beyond the soc resolution
+func (s *Estimator) learn(soc, energy float64) {
+	if !s.anchored {
+		// a soc change marks a step boundary, which is more precise than the first sample inside a step
+		s.anchored = true
+		s.anchorSoc = soc
+		s.anchorEnergy = energy
+		return
+	}
+
+	socDiff := soc - s.anchorSoc
+	energyDiff := energy - s.anchorEnergy
+	if socDiff <= 0 || energyDiff <= 0 {
+		return
+	}
+
+	g := energyDiff / socDiff
+	weight := max(0, socDiff-s.res())
+
+	if !s.plausible(g) {
+		if weight >= minWarnSocDiff && !s.implausibleLogged {
+			s.implausibleLogged = true
+			s.log.WARN.Printf("ignoring soc gradient: %.1fWh (efficiency: %.0f%%), check vehicle capacity", g, s.efficiency(g)*100)
+		}
+		return
+	}
+
+	s.energyPerSocStep = (s.priorWeight*s.priorGradient + weight*g) / (s.priorWeight + weight)
+	s.log.DEBUG.Printf("soc gradient updated: soc: %.1f%%, socDiff: %.1f%%, energyDiff: %.0fWh, measured: %.1fWh, energyPerSocStep: %.1fWh, virtualCapacity: %.0fWh", soc, socDiff, energyDiff, g, s.energyPerSocStep, s.virtualCapacity())
+
+	if s.store == nil || weight < minStoreSocDiff {
+		return
+	}
+
+	// averaging from the value at session start applies exactly one step per session
+	storeWeight := s.priorWeight
+	if s.learned {
+		storeWeight = storedWeight
+	}
+	s.store.SetChargeGradient((storeWeight*s.priorGradient + weight*g) / (storeWeight + weight))
+}
+
 // Soc replaces the api.Vehicle.Soc interface to take charged energy into account
 func (s *Estimator) Soc(fetchedSoc *float64, chargedEnergy float64) float64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if fetchedSoc == nil {
-		// extrapolate soc from charged energy while no vehicle soc is available,
-		// never below the current estimate to stay monotonic across energy resets
-		if energyDelta := max(chargedEnergy, 0) - s.prevChargedEnergy; s.sampled && energyDelta >= 0 {
-			s.vehicleSoc = min(max(s.vehicleSoc, s.prevSoc+energyDelta/s.energyPerSocStep), 100)
+
+	energy := max(chargedEnergy, 0)
+
+	switch {
+	case fetchedSoc == nil:
+		// extrapolate soc from charged energy while no vehicle soc is available
+		if s.sampled {
+			s.advance(energy)
 			s.log.DEBUG.Printf("soc extrapolated: %.2f%%", s.vehicleSoc)
 		}
 		return s.vehicleSoc
-	}
 
-	chargedEnergy = max(chargedEnergy, 0)
-	socDelta := *fetchedSoc - s.prevSoc
-	energyDelta := chargedEnergy - s.prevChargedEnergy
+	case !s.sampled:
+		s.sampled = true
+		s.vehicleSoc = *fetchedSoc
+		s.highEnergy = energy
+		s.measure(*fetchedSoc, energy, 0)
 
-	// no soc change and no energy reset: interpolate soc from charged energy.
-	// the first valid soc always takes the sampling path below to seed the baseline.
-	if s.sampled && socDelta == 0 && energyDelta >= 0 {
-		s.vehicleSoc = min(*fetchedSoc+energyDelta/s.energyPerSocStep, 100)
-		s.log.DEBUG.Printf("soc estimated: %.2f%% (vehicle: %.2f%%)", s.vehicleSoc, *fetchedSoc)
-		return s.vehicleSoc
-	}
+	case *fetchedSoc < s.prevSoc:
+		// discharged or recalibrated, follow the vehicle
+		s.vehicleSoc = *fetchedSoc
+		s.anchored = false
+		s.measure(*fetchedSoc, energy, 0)
 
-	s.sampled = true
-	s.vehicleSoc = *fetchedSoc
-
-	if s.initialSoc == 0 {
-		s.initialSoc = s.vehicleSoc
-		s.initialEnergy = chargedEnergy
-	}
-
-	socDiff := s.vehicleSoc - s.initialSoc
-	energyDiff := chargedEnergy - s.initialEnergy
-
-	// recalculate gradient, wh per soc %
-	if socDiff > 10 && energyDiff > 0 {
-		g := energyDiff / socDiff
-
-		// too high efficiencies are bounded by the capacity cap, too low ones would inflate the estimate
-		if s.efficiency(g) >= minEfficiency {
-			s.energyPerSocStep = g
-			s.log.DEBUG.Printf("soc gradient updated: soc: %.1f%%, socDiff: %.1f%%, energyDiff: %.0fWh, energyPerSocStep: %.1fWh, virtualCapacity: %.0fWh", s.vehicleSoc, socDiff, energyDiff, s.energyPerSocStep, s.virtualCapacity())
+	case *fetchedSoc > s.prevSoc:
+		// the step to the first soc change may start from a stale soc and is no resolution step
+		if step := *fetchedSoc - s.prevSoc; s.anchored && (s.resolution == 0 || step < s.resolution) {
+			s.resolution = step
 		}
 
-		// early gradients rest on few coarse soc steps, keep only well-founded values
-		if socDiff >= minStoreSocDiff {
-			switch {
-			case s.plausible(g):
-				if s.store != nil {
-					s.storeGradient(socDiff)
-				}
-			case !s.implausibleLogged:
-				s.implausibleLogged = true
-				s.log.WARN.Printf("ignoring soc gradient: %.1fWh (efficiency: %.0f%%), check vehicle capacity", g, s.efficiency(g)*100)
-			}
-		}
+		s.advance(energy)
+		s.learn(*fetchedSoc, energy)
+
+		// never show less than the vehicle, keep an estimate ahead by up to half the soc resolution
+		// and let it slow down if further ahead
+		s.measure(*fetchedSoc, energy, max(s.vehicleSoc-*fetchedSoc, 0))
+		s.advance(energy)
+
+	default:
+		s.advance(energy)
 	}
 
-	// sample charged energy at soc change
-	s.prevSoc = s.vehicleSoc
-	s.prevChargedEnergy = chargedEnergy
+	s.prevSoc = *fetchedSoc
+	s.log.DEBUG.Printf("soc estimated: %.2f%% (vehicle: %.2f%%)", s.vehicleSoc, *fetchedSoc)
 
 	return s.vehicleSoc
 }
