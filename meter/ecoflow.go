@@ -32,9 +32,9 @@ type EcoFlow struct {
 	dataG   func() (*ecoflow.GetCmdResponse, error)
 	limitG  func() (float64, error)
 	mainG   func() (string, error)
-	mainSn  string
 	known   map[string]bool
 
+	mainSerial        string
 	power, batterySoc string
 }
 
@@ -126,12 +126,12 @@ func NewEcoFlow(accessKey, secretKey string, serials []string, usage, uri string
 	if mainDevice && len(serials) == 1 {
 		m.known = map[string]bool{serials[0]: true}
 		m.mainG = util.Cached(func() (string, error) {
-			sn, err := m.mainSerial(ecoflow.NewHttpRequest(client, http.MethodGet, uri+"/iot-open/sign/device/system/main/sn",
+			sn, err := m.getMainSerial(ecoflow.NewHttpRequest(client, http.MethodGet, uri+"/iot-open/sign/device/system/main/sn",
 				map[string]any{"sn": serials[0]}, accessKey, secretKey))
 			if err != nil {
 				// keep the last main device, the error lets the cache retry with backoff
 				m.log.DEBUG.Printf("main device: %v", err)
-				return m.mainSn, err
+				return m.mainSerial, err
 			}
 			return sn, nil
 		}, cache)
@@ -167,8 +167,8 @@ func (m *EcoFlow) serial() string {
 	return m.serials[m.leader.Load()]
 }
 
-// mainSerial resolves the configured serial to the main device of its system
-func (m *EcoFlow) mainSerial(req *ecoflow.HttpRequest) (string, error) {
+// getMainSerial resolves the configured serial to the main device of its system
+func (m *EcoFlow) getMainSerial(req *ecoflow.HttpRequest) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -195,7 +195,7 @@ func (m *EcoFlow) mainSerial(req *ecoflow.HttpRequest) (string, error) {
 		m.log.Redact(res.Data.Sn)
 		m.known[res.Data.Sn] = true
 	}
-	m.mainSn = res.Data.Sn
+	m.mainSerial = res.Data.Sn
 
 	return res.Data.Sn, nil
 }
