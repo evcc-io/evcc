@@ -88,6 +88,5 @@ type LocationState struct {
 			Heading   string
 			Timestamp time.Time
 		}
-
 	}
 }
