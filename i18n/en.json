@@ -1075,6 +1075,15 @@
         "example": "Your charging price was {price}. You saved {amount}.",
         "label": "Currency"
       },
+      "location": {
+        "description": "Detects which vehicle is at home. Suggested for tariffs and forecasts. Address search by {provider}.",
+        "label": "Location",
+        "map": "Map",
+        "placeholder": "Address or coordinates",
+        "radius": "Vehicles within {distance} count as at home.",
+        "showMap": "Show on map",
+        "unresolved": "Pick a suggestion or enter coordinates."
+      },
       "siteTitle": {
         "description": "Displayed on main screen and browser tab.",
         "label": "Title"

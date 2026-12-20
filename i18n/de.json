@@ -1075,6 +1075,15 @@
         },
         "label": "Netzanschluss"
       },
+      "location": {
+        "description": "Erkennt, welches Fahrzeug zu Hause ist. Vorschlag für Tarife und Prognosen. Adresssuche über {provider}.",
+        "label": "Position",
+        "map": "Karte",
+        "placeholder": "Adresse oder Koordinaten",
+        "radius": "Fahrzeuge im Umkreis von {distance} gelten als zu Hause.",
+        "showMap": "Auf Karte anzeigen",
+        "unresolved": "Wähle einen Vorschlag oder gib Koordinaten ein."
+      },
       "siteTitle": {
         "description": "Wird in der Hauptansicht und im Browser-Tab angezeigt.",
         "label": "Titel"
