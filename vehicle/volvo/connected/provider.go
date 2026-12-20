@@ -11,8 +11,9 @@ import (
 
 // Provider implements the vehicle api
 type Provider struct {
-	statusG func() (EnergyState, error)
-	odoG    func() (OdometerState, error)
+	statusG   func() (EnergyState, error)
+	odoG      func() (OdometerState, error)
+	locationG func() (LocationState, error)
 }
 
 func tokenGuard[T any](fun func(string) (T, error), ts oauth2.TokenSource, vin string) (T, error) {
@@ -32,6 +33,9 @@ func NewProvider(api *API, ts oauth2.TokenSource, vin string, cache time.Duratio
 		}, cache),
 		odoG: util.Cached(func() (OdometerState, error) {
 			return tokenGuard(api.OdometerState, ts, vin)
+		}, cache),
+		locationG: util.Cached(func() (LocationState, error) {
+			return tokenGuard(api.LocationState, ts, vin)
 		}, cache),
 	}
 	return impl
@@ -87,4 +91,21 @@ var _ api.VehicleOdometer = (*Provider)(nil)
 func (v *Provider) Odometer() (float64, error) {
 	res, err := v.odoG()
 	return float64(res.Data.Odometer.Value), err
+}
+
+var _ api.VehiclePosition = (*Provider)(nil)
+
+// Position implements the api.VehiclePosition interface.
+func (v *Provider) Position() (float64, float64, error) {
+	res, err := v.locationG()
+	if err != nil {
+		return 0, 0, err
+	}
+
+	ctype := res.Data.Geometry.Type
+	if ctype != "Point" {
+		return 0, 0, api.ErrNotAvailable
+	}
+
+	return float64(res.Data.Geometry.Coordinates[1]), float64(res.Data.Geometry.Coordinates[0]), nil
 }

@@ -67,6 +67,7 @@ func OAuthConfig(id, secret, redirectUri string) *oauth2.Config {
 			"conve:vehicle_relation",
 			"energy:state:read",
 			"conve:odometer_status",
+			"location:read",
 		},
 	}
 }
