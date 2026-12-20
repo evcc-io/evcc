@@ -14,7 +14,7 @@ import (
 )
 
 // ErrMissingNominalPower is returned when a power based curtailment has no nominal power to refer to
-var ErrMissingNominalPower = errors.New("curtailpower requires nominalpower or maxacpower")
+var ErrMissingNominalPower = errors.New("curtailpower requires nominalpower")
 
 // Curtailer configures EEG §9 curtailment, either as percent of nominal power or as power limit.
 // With curtailPower the limit is written in W below 100 %, curtail then only enables or disables it.
@@ -23,7 +23,7 @@ type Curtailer struct {
 	Curtailed      *plugin.Config // optional, percent getter
 	CurtailPower   *plugin.Config // optional, power limit setter in W
 	CurtailedPower *plugin.Config // optional, power limit getter in W, negative or at least nominal power is uncurtailed
-	NominalPower   any            // optional, static W value or float plugin, meters default to maxacpower
+	NominalPower   any            // optional, static W value or float plugin
 }
 
 // Configure returns the percent setter and getter

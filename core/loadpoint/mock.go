@@ -869,6 +869,20 @@ func (mr *MockAPIMockRecorder) IsFastChargingActive() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IsFastChargingActive", reflect.TypeOf((*MockAPI)(nil).IsFastChargingActive))
 }
 
+// PlanMaxPower mocks base method.
+func (m *MockAPI) PlanMaxPower() float64 {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PlanMaxPower")
+	ret0, _ := ret[0].(float64)
+	return ret0
+}
+
+// PlanMaxPower indicates an expected call of PlanMaxPower.
+func (mr *MockAPIMockRecorder) PlanMaxPower() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PlanMaxPower", reflect.TypeOf((*MockAPI)(nil).PlanMaxPower))
+}
+
 // PublishEffectiveValues mocks base method.
 func (m *MockAPI) PublishEffectiveValues() {
 	m.ctrl.T.Helper()

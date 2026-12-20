@@ -7,7 +7,7 @@ products:
   - brand: Sunsynk
     description:
       generic: 3p hybrid inverter
-capabilities: ["battery-control", "curtail"]
+capabilities: ["battery-control"]
 protocols: [modbus]
 params:
   - name: usage
@@ -280,30 +280,6 @@ render: |
       {{- end }}
     {{- end }}
   maxacpower: {{ .maxacpower }}
-  # Feed-in curtailment via "Max Sell Power" (register 143, watts). The register is the
-  # device's always-active feed-in ceiling; there is no separate limit-enable register.
-  # "Solar Sell" (register 145) is the owner's export on/off switch and left untouched.
-  # HV models use 10 W units for register 143 (LV: 1 W).
-  curtailpower: # feed-in limit, written as nominal power when uncurtailed
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 143 # Max Sell Power (W)
-      type: writemultiple
-      decode: uint16
-    {{- if eq .batterytype "hv" }}
-    scale: 0.1 # W to 10 W units
-    {{- end }}
-  curtailedpower:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 143 # Max Sell Power (W)
-      type: holding
-      decode: uint16
-    {{- if eq .batterytype "hv" }}
-    scale: 10 # 10 W units to W
-    {{- end }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:

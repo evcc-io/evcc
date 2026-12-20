@@ -31,6 +31,9 @@ countries:
     "PT",
     "GR",
     "BG",
+    "HU",
+    "SI",
+    "HR",
     "GB",
   ]
 protocols: [http]
@@ -74,6 +77,9 @@ params:
         "PT",
         "GR",
         "BG",
+        "HU",
+        "SI",
+        "HR",
         "GB",
       ]
     help:

@@ -820,6 +820,18 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/NumberResult"
+  /gridpeakbaseline/{power}:
+    post:
+      operationId: setGridPeakBaseline
+      summary: Set grid peak baseline
+      description: "Set the floor in W of the grid import peak target in countries billing the monthly 15-min peak (AT, BE). The grid circuit limits import to the higher of this baseline and the month's peak so far. Fast charging accepts a higher peak. 0 disables the limit."
+      tags:
+        - general
+      parameters:
+        - $ref: "#/components/parameters/power"
+      responses:
+        "200":
+          $ref: "#/components/responses/NumberResult"
   /solaradjusted/{enable}:
     post:
       operationId: setSolarAdjusted
@@ -867,7 +879,7 @@ paths:
     post:
       operationId: setOptimizerAutomatic
       summary: Set optimizer automatic level
-      description: "Let the optimizer directly control the home battery (`battery`) or home battery and loadpoints (`full`) instead of only advising (`off`). Requires a sponsor token."
+      description: "Let the optimizer directly control the home battery (`battery`) or home battery and loadpoints (`full`) instead of only advising (`off`). Requires a sponsor token when using optimizer.evcc.io."
       security:
         - cookieAuth: []
         - bearerAuth: []
@@ -1144,6 +1156,59 @@ paths:
           $ref: "#/components/responses/BlankResponse"
         "400":
           description: Invalid grid connection
+  /config/location:
+    get:
+      operationId: getLocation
+      summary: Get location
+      description: "Returns the site location. Null when not set."
+      tags:
+        - general
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                nullable: true
+                required:
+                  - lat
+                  - lon
+                properties:
+                  lat:
+                    type: number
+                    description: Latitude in decimal degrees
+                  lon:
+                    type: number
+                    description: Longitude in decimal degrees
+    put:
+      operationId: setLocation
+      summary: Set location
+      description: "Set the site location. Used to tell which vehicle is at home. Null clears the setting."
+      tags:
+        - general
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              nullable: true
+              required:
+                - lat
+                - lon
+              properties:
+                lat:
+                  type: number
+                  description: Latitude in decimal degrees
+                lon:
+                  type: number
+                  description: Longitude in decimal degrees
+      responses:
+        "200":
+          $ref: "#/components/responses/BlankResponse"
+        "400":
+          description: Invalid location
   /settings/telemetry/{enable}:
     post:
       operationId: setTelemetryStatus
