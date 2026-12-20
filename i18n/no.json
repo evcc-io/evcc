@@ -813,9 +813,6 @@
       "warningUrlPath": "URL-en trenger vanligvis ingen sti. Er du sikker på at dette er riktig?"
     },
     "ocpp": {
-      "forwardingConfigured": "Videresending konfigurert",
-      "forwardingError": "Feil ved videresending",
-      "forwardingOff": "Ingen videresending konfigurert",
       "noChargers": "Ingen OCPP-ladere oppdaget.",
       "stations": "Stasjons-ID-er",
       "stationsHelp": "Konfigurerte og oppdagede OCPP-ladere. I tillegg til lokal styring kan du videresende meldinger til en ekstern server (f.eks. for fakturering).",
@@ -836,14 +833,6 @@
       "labelInsecure": "Sertifikatvalidering",
       "password": "Passord",
       "passwordHelp": "For HTTP Basic Auth mot oppstrømsserveren.",
-      "readOnly": {
-        "check": "Blokker kommandoer fra oppstrømsserveren",
-        "help": {
-          "false": "Oppstrømsserveren kan sende kommandoer til laderen via evcc.",
-          "true": "Oppstrømsserveren mottar alle meldinger fra laderen, men kan ikke sende kommandoer. evcc beholder eksklusiv kontroll."
-        },
-        "label": "Oppstrømskommandoer"
-      },
       "upstreamStationId": "Stasjons-ID",
       "upstreamStationIdHelp": "Laderidentifikator som sendes til oppstrømsserveren.",
       "upstreamUrl": "URL til oppstrømsserver",

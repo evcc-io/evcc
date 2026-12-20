@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/metrics"
+	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/jinzhu/now"
@@ -143,6 +145,198 @@ func TestTileAndTrim(t *testing.T) {
 	firstSlot := int(time.Now().Truncate(tariff.SlotDuration).Sub(now.BeginningOfDay()) / tariff.SlotDuration)
 	assert.Equal(t, float64(firstSlot), res[0], "starts at the current slot")
 	assert.Equal(t, res[0], res[96], "wraps after a full day")
+}
+
+func TestExcludeDays(t *testing.T) {
+	bod := now.BeginningOfDay()
+	key := func(i int) string { return bod.AddDate(0, 0, -i).Format(time.DateOnly) }
+
+	normal := func() map[string]metrics.DayClass {
+		classes := make(map[string]metrics.DayClass)
+		for i := 1; i <= homeClassifyDays; i++ {
+			classes[key(i)] = metrics.DayNormal
+		}
+		return classes
+	}
+
+	t.Run("no absent days", func(t *testing.T) {
+		assert.Empty(t, excludeDays(normal(), bod))
+	})
+
+	t.Run("absent and outlier days within the profile window", func(t *testing.T) {
+		classes := normal()
+
+		// 14 days vacation ending 3 days ago, one outlier, one incomplete day
+		for i := 4; i < 18; i++ {
+			classes[key(i)] = metrics.DayAbsent
+		}
+		classes[key(20)] = metrics.DayOutlier
+		classes[key(21)] = metrics.DayIncomplete
+
+		// outside the profile window
+		classes[key(homeProfileDays+5)] = metrics.DayAbsent
+
+		ex := excludeDays(classes, bod)
+		assert.Len(t, ex, 15)
+		assert.NotContains(t, ex, key(21), "incomplete days are kept")
+		assert.NotContains(t, ex, key(homeProfileDays+5), "no days outside the profile window")
+	})
+
+	t.Run("days without data do not count towards the minimum", func(t *testing.T) {
+		classes := map[string]metrics.DayClass{key(1): metrics.DayAbsent}
+		for i := 2; i < 2+homeProfileMinDays-1; i++ {
+			classes[key(i)] = metrics.DayNormal
+		}
+
+		assert.Empty(t, excludeDays(classes, bod))
+	})
+
+	t.Run("too few remaining days", func(t *testing.T) {
+		classes := normal()
+		for i := homeProfileMinDays; i <= homeProfileDays; i++ {
+			classes[key(i)] = metrics.DayAbsent
+		}
+
+		assert.Empty(t, excludeDays(classes, bod))
+	})
+}
+
+// vacationSite seeds 8 weeks of home energy: 3 weeks vacation ending yesterday, normal days
+// before with an evening peak and, if gapHour >= 0, without readings in that hour
+func vacationSite(t *testing.T, gapHour int) (*Site, *metrics.Collector) {
+	t.Helper()
+
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, metrics.SetupSchema())
+
+	col, err := metrics.NewCollector(metrics.Home, metrics.Home, metrics.Home)
+	require.NoError(t, err)
+
+	var meter int
+	require.NoError(t, db.Instance.Raw(`SELECT id FROM entities WHERE "group" = ? AND name = ?`, metrics.Home, metrics.Home).Scan(&meter).Error)
+
+	bod := now.BeginningOfDay()
+
+	for day := -homeClassifyDays; day < 0; day++ {
+		// iterate wall clock slots, DST days have 92 or 100 slots
+		for ts := bod.AddDate(0, 0, day); ts.Before(bod.AddDate(0, 0, day+1)); ts = ts.Add(tariff.SlotDuration) {
+			energy := 0.1 // kWh per slot
+			switch {
+			case day >= -21:
+				energy = 0.09
+			case ts.Hour() == gapHour:
+				continue
+			case ts.Hour() == 18:
+				energy = 0.5
+			}
+
+			require.NoError(t, db.Instance.Exec(`INSERT INTO meters (meter, ts, energy, return_energy) VALUES (?, ?, ?, 0)`, meter, ts.Unix(), energy).Error)
+		}
+	}
+
+	site := &Site{
+		log:        util.NewLogger("foo"),
+		collectors: map[string]*metrics.Collector{metrics.Home: col},
+	}
+
+	return site, col
+}
+
+func TestHomeProfileExcludesVacation(t *testing.T) {
+	site, col := vacationSite(t, -1)
+	bod := now.BeginningOfDay()
+
+	res, err := site.homeProfile()
+	require.NoError(t, err)
+
+	// profile only contains the 7 normal days of the 4 week window
+	for i, v := range res {
+		expected := 0.1 // kWh
+		if i/4 == 18 {
+			expected = 0.5
+		}
+		require.InDelta(t, expected, v, 1e-6, "slot %d", i)
+	}
+
+	// the last 12h of vacation used 4.32 of the profile's 6.4 kWh, damped by half
+	assert.InDelta(t, 0.8375, site.homeLevel(res, bod), 0.01)
+
+	// right after midnight the previous day may still be incomplete, so nothing is cached
+	site.homeExclusion = nil
+	ex, err := site.homeDayExclusion(col, bod.Add(tariff.SlotDuration))
+	require.NoError(t, err)
+	assert.Len(t, ex, 21)
+	assert.Nil(t, site.homeExclusion)
+
+	_, err = site.homeDayExclusion(col, bod.Add(time.Hour))
+	require.NoError(t, err)
+	require.NotNil(t, site.homeExclusion)
+	assert.Len(t, site.homeExclusion.exclude, 21)
+}
+
+func TestHomeProfileFallsBackToAllDays(t *testing.T) {
+	site, col := vacationSite(t, 3)
+	bod := now.BeginningOfDay()
+
+	// the excluded vacation days hold the only readings between 3 and 4 am
+	ex, err := site.homeDayExclusion(col, bod.Add(time.Hour))
+	require.NoError(t, err)
+	require.Len(t, ex, 21)
+
+	res, err := site.homeProfile()
+	require.NoError(t, err)
+
+	// 3 am comes from the vacation days, the evening peak from the normal days
+	assert.InDelta(t, 0.09, res[3*4], 1e-6)
+	assert.Greater(t, res[18*4], 0.09)
+}
+
+func TestLevelFactor(t *testing.T) {
+	var profile [96]float64
+	for i := range profile {
+		profile[i] = 0.1
+	}
+
+	start := now.BeginningOfDay()
+	slots := func(n int, energy float64) []metrics.SlotEnergy {
+		res := make([]metrics.SlotEnergy, n)
+		for i := range res {
+			res[i] = metrics.SlotEnergy{Start: start.Add(time.Duration(i) * tariff.SlotDuration), Energy: energy}
+		}
+		return res
+	}
+
+	for _, tc := range []struct {
+		name     string
+		slots    []metrics.SlotEnergy
+		expected float64
+	}{
+		{"as profile", slots(48, 0.1), 1},
+		{"vacation", slots(48, 0.05), 0.75},
+		{"clamped low", slots(48, 0), 0.65},
+		{"clamped high", slots(48, 1), 1.25},
+		{"half covered", slots(24, 0.05), 0.75},
+		{"too few slots", slots(23, 0.05), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.InDelta(t, tc.expected, levelFactor(&profile, tc.slots), 1e-9)
+		})
+	}
+}
+
+func TestApplyHomeLevel(t *testing.T) {
+	slots := slices.Repeat([]float64{100}, homeLevelFadeSlots+2)
+	applyHomeLevel(slots, 0.5)
+
+	assert.InDelta(t, 50, slots[0], 1e-9)
+	assert.InDelta(t, 75, slots[homeLevelFadeSlots/2], 1e-9)
+	assert.InDelta(t, 100, slots[homeLevelFadeSlots], 1e-9)
+	assert.InDelta(t, 100, slots[homeLevelFadeSlots+1], 1e-9)
+
+	// shorter than the fade
+	short := []float64{100, 100}
+	applyHomeLevel(short, 1.5)
+	assert.InDelta(t, 150, short[0], 1e-9)
 }
 
 func TestSurplusOnly(t *testing.T) {

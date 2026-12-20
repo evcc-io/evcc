@@ -5,13 +5,16 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 	"uuid"
 
+	"github.com/benbjohnson/clock"
+	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/oauth"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/transport"
-	protos "github.com/evcc-io/evcc/vehicle/mercedes/pb"
+	"github.com/evcc-io/evcc/vehicle/mercedes/pb"
 	"golang.org/x/oauth2"
 )
 
@@ -22,7 +25,11 @@ type Identity struct {
 	account   string
 	region    string
 	Sessionid string
-	updatesG  func() (map[string]*protos.VEPUpdate, error)
+	updatesG  func() (map[string]*pb.VehicleStatusUpdate, error)
+
+	clock      clock.Clock
+	pushG      func() (map[string]*pb.VehicleStatusUpdate, error)
+	pushPaused time.Time
 }
 
 // OAuth2Config is the OAuth2 configuration for authenticating with the MercedesAPI.
@@ -67,7 +74,14 @@ func NewIdentity(log *util.Logger, token *oauth2.Token, account string, region s
 	}
 
 	v.TokenSource = ts
-	v.updatesG = util.Cached(v.pushUpdates, pushInterval)
+	v.clock = clock.New()
+	v.pushG = v.pushUpdates
+	v.updatesG = util.Cached(v.pausedUpdates, pushInterval)
+
+	// a handshake right after restart would be rejected and prolong the block
+	if until, err := settings.Time(v.pushPauseKey()); err == nil {
+		v.pushPaused = until
+	}
 
 	// add instance
 	addInstance(account, v)
@@ -77,6 +91,10 @@ func NewIdentity(log *util.Logger, token *oauth2.Token, account string, region s
 
 func (v *Identity) settingsKey() string {
 	return fmt.Sprintf("mercedes.%s-%s", v.account, v.region)
+}
+
+func (v *Identity) pushPauseKey() string {
+	return v.settingsKey() + ".pushPaused"
 }
 
 func (v *Identity) refreshToken(token *oauth2.Token) (*oauth2.Token, error) {

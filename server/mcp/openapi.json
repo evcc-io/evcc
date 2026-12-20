@@ -1362,6 +1362,26 @@
         }
       }
     },
+    "/gridpeakbaseline/{power}": {
+      "post": {
+        "operationId": "setGridPeakBaseline",
+        "summary": "Set grid peak baseline",
+        "description": "Set the floor in W of the grid import peak target in countries billing the monthly 15-min peak (AT, BE). The grid circuit limits import to the higher of this baseline and the month's peak so far. Fast charging accepts a higher peak. 0 disables the limit.",
+        "tags": [
+          "general"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/power"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/NumberResult"
+          }
+        }
+      }
+    },
     "/solaradjusted/{enable}": {
       "post": {
         "operationId": "setSolarAdjusted",
@@ -1434,7 +1454,7 @@
       "post": {
         "operationId": "setOptimizerAutomatic",
         "summary": "Set optimizer automatic level",
-        "description": "Let the optimizer directly control the home battery (`battery`) or home battery and loadpoints (`full`) instead of only advising (`off`). Requires a sponsor token.",
+        "description": "Let the optimizer directly control the home battery (`battery`) or home battery and loadpoints (`full`) instead of only advising (`off`). Requires a sponsor token when using optimizer.evcc.io.",
         "security": [
           {
             "cookieAuth": []
@@ -1870,6 +1890,84 @@
           },
           "400": {
             "description": "Invalid grid connection"
+          }
+        }
+      }
+    },
+    "/config/location": {
+      "get": {
+        "operationId": "getLocation",
+        "summary": "Get location",
+        "description": "Returns the site location. Null when not set.",
+        "tags": [
+          "general"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "nullable": true,
+                  "required": [
+                    "lat",
+                    "lon"
+                  ],
+                  "properties": {
+                    "lat": {
+                      "type": "number",
+                      "description": "Latitude in decimal degrees"
+                    },
+                    "lon": {
+                      "type": "number",
+                      "description": "Longitude in decimal degrees"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setLocation",
+        "summary": "Set location",
+        "description": "Set the site location. Used to tell which vehicle is at home. Null clears the setting.",
+        "tags": [
+          "general"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "nullable": true,
+                "required": [
+                  "lat",
+                  "lon"
+                ],
+                "properties": {
+                  "lat": {
+                    "type": "number",
+                    "description": "Latitude in decimal degrees"
+                  },
+                  "lon": {
+                    "type": "number",
+                    "description": "Longitude in decimal degrees"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BlankResponse"
+          },
+          "400": {
+            "description": "Invalid location"
           }
         }
       }
@@ -3056,6 +3154,21 @@
           },
           {
             "$ref": "#/components/parameters/historyTo"
+          },
+          {
+            "name": "aggregate",
+            "in": "query",
+            "required": true,
+            "description": "Bucket size of the flows per bucket",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "15m",
+                "hour",
+                "day",
+                "month"
+              ]
+            }
           }
         ],
         "responses": {
@@ -3070,6 +3183,25 @@
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/Flow"
+                      }
+                    },
+                    "buckets": {
+                      "type": "array",
+                      "description": "Flows per bucket. Buckets without a flow are left out",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "start": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "flows": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/Flow"
+                            }
+                          }
+                        }
                       }
                     },
                     "entities": {
@@ -3414,6 +3546,10 @@
           "pricedEnergy": {
             "type": "number",
             "description": "kWh where a price exists"
+          },
+          "pvEnergy": {
+            "type": "number",
+            "description": "kWh produced by the solar system, directly or stored in the battery, for home and loadpoint"
           }
         }
       },
@@ -4612,6 +4748,10 @@
         "description": "Measurement data of a single home battery meter.",
         "type": "object",
         "properties": {
+          "id": {
+            "description": "Config id of the meter. Unset for meters defined in evcc.yaml.",
+            "type": "number"
+          },
           "name": {
             "description": "Unique device name of the meter.",
             "type": "string"
@@ -4767,6 +4907,18 @@
           "forecast": {
             "$ref": "#/components/schemas/BatteryForecast",
             "description": "Projected charge levels based on the solar and price forecast."
+          },
+          "price": {
+            "description": "Average price of the stored energy per kWh, in the configured currency. Derived from how the battery was charged.",
+            "type": "number"
+          },
+          "co2": {
+            "description": "Average CO₂ emissions of the stored energy in g/kWh. Derived from how the battery was charged.",
+            "type": "number"
+          },
+          "pvShare": {
+            "description": "Share of solar energy in the stored energy, between 0 and 1. Derived from how the battery was charged.",
+            "type": "number"
           }
         },
         "required": [
@@ -4779,6 +4931,10 @@
         "description": "Measurement data of a single meter.",
         "type": "object",
         "properties": {
+          "id": {
+            "description": "Config id of the meter. Unset for meters defined in evcc.yaml.",
+            "type": "number"
+          },
           "name": {
             "description": "Unique device name of the meter.",
             "type": "string"
@@ -5754,8 +5910,17 @@
           "status"
         ]
       },
+      "OCPP_FORWARDER_MODE": {
+        "description": "What an upstream backend may do with a station: receive its data, also approve and bill charging, or also send commands.",
+        "type": "string",
+        "enum": [
+          "report",
+          "authorize",
+          "control"
+        ]
+      },
       "OcppForwarderRule": {
-        "description": "A rule forwarding an OCPP station to an upstream backend.",
+        "description": "A forwarding of an OCPP station to an upstream backend. A station can have several, at most one beyond reporting.",
         "type": "object",
         "properties": {
           "stationId": {
@@ -5765,6 +5930,10 @@
           "upstreamUrl": {
             "description": "URL of the upstream OCPP backend.",
             "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OCPP_FORWARDER_MODE",
+            "description": "What the upstream backend may do."
           },
           "password": {
             "description": "Password for upstream authentication. Redacted.",
@@ -5785,19 +5954,16 @@
           "caCert": {
             "description": "CA certificate for TLS connections.",
             "type": "string"
-          },
-          "readOnly": {
-            "description": "Only forward read operations to the station.",
-            "type": "boolean"
           }
         },
         "required": [
           "stationId",
-          "upstreamUrl"
+          "upstreamUrl",
+          "mode"
         ]
       },
       "OcppForwarderSession": {
-        "description": "Connection status of an OCPP forwarder rule.",
+        "description": "Connection status of one forwarding of an OCPP station.",
         "type": "object",
         "properties": {
           "chargerId": {
@@ -5807,6 +5973,14 @@
           "upstreamUrl": {
             "description": "URL of the upstream OCPP backend.",
             "type": "string"
+          },
+          "upstreamStationId": {
+            "description": "Station id used towards the upstream backend.",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OCPP_FORWARDER_MODE",
+            "description": "What the upstream backend may do."
           },
           "upstreamConnected": {
             "description": "Connection to the upstream backend is established.",
@@ -5820,6 +5994,7 @@
         "required": [
           "chargerId",
           "upstreamUrl",
+          "mode",
           "upstreamConnected"
         ]
       },
@@ -6017,17 +6192,37 @@
             "description": "Static grid export power limit in W used as optimizer constraint, 0 = disabled. An active HEMS curtailment takes precedence.",
             "type": "number"
           },
+          "gridPeak": {
+            "description": "Highest 15-min average grid import of the current month in W.",
+            "type": "number"
+          },
+          "gridPeakDays": {
+            "description": "Highest 15-min average grid import per day of the current month in W, starting with the 1st.",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "nullable": true
+            }
+          },
+          "gridPeakBaseline": {
+            "description": "Floor in W of the grid import peak target, 0 = disabled.",
+            "type": "number"
+          },
+          "gridPeakTarget": {
+            "description": "Active grid import target in W from baseline and month's peak, 0 = none or suspended by fast charging.",
+            "type": "number"
+          },
           "profilePercentile": {
             "description": "Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average.",
             "type": "number",
             "nullable": true
           },
-          "greenShareHome": {
-            "description": "Share of green energy in home consumption, between 0 and 1.",
+          "autarkyHome": {
+            "description": "Self-sufficiency of home consumption between 0 and 1, counting solar energy directly or via the home battery.",
             "type": "number"
           },
-          "greenShareLoadpoints": {
-            "description": "Share of green energy used for charging, between 0 and 1.",
+          "autarkyLoadpoints": {
+            "description": "Self-sufficiency of charging between 0 and 1, counting solar energy directly or via the home battery.",
             "type": "number"
           },
           "tariffs": {
@@ -6051,19 +6246,19 @@
             "type": "number"
           },
           "tariffPriceHome": {
-            "description": "Current energy price of home consumption per kWh, taking the green energy share into account.",
+            "description": "Current energy price of home consumption per kWh. Solar at the feed-in price, home battery at the price of its stored energy.",
             "type": "number"
           },
           "tariffPriceLoadpoints": {
-            "description": "Current energy price of charging per kWh, taking the green energy share into account.",
+            "description": "Current energy price of charging per kWh. Solar at the feed-in price, home battery at the price of its stored energy.",
             "type": "number"
           },
           "tariffCo2Home": {
-            "description": "Current CO₂ emissions of home consumption in g/kWh, taking the green energy share into account.",
+            "description": "Current CO₂ emissions of home consumption in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy.",
             "type": "number"
           },
           "tariffCo2Loadpoints": {
-            "description": "Current CO₂ emissions of charging in g/kWh, taking the green energy share into account.",
+            "description": "Current CO₂ emissions of charging in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy.",
             "type": "number"
           },
           "tariffTemperature": {
@@ -6241,6 +6436,10 @@
           },
           "optimizer": {
             "description": "Battery optimizer is enabled.",
+            "type": "boolean"
+          },
+          "optimizerSelfHosted": {
+            "description": "Optimizer uses a custom OPTIMIZER_URI instead of optimizer.evcc.io.",
             "type": "boolean"
           },
           "optimizerAutomatic": {

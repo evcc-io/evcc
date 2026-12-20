@@ -3,6 +3,7 @@ package fnn
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"sync"
 	"time"
@@ -50,11 +51,6 @@ func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*F
 		return nil, err
 	}
 
-	// either dim or curtail must be configured
-	if w3G == nil && w4G == nil {
-		return nil, errors.New("must have either W3 or W4")
-	}
-
 	s1G, err := cc.S1.BoolGetter(ctx)
 	if err != nil {
 		return nil, err
@@ -63,6 +59,15 @@ func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*F
 	s2G, err := cc.S2.BoolGetter(ctx)
 	if err != nil {
 		return nil, err
+	}
+
+	// either dim or curtail must be configured
+	if w3G == nil && s1G == nil && s2G == nil && w4G == nil {
+		return nil, errors.New("must have W3, S1, S2 or W4")
+	}
+
+	if math.IsNaN(cc.ProductionNominalMax) || math.IsInf(cc.ProductionNominalMax, 0) {
+		return nil, fmt.Errorf("invalid productionnominalmax: %.0fW", cc.ProductionNominalMax)
 	}
 
 	productionNominalMax := math.Abs(cc.MaxCurtailPower)
@@ -84,6 +89,10 @@ func NewFnn(site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, 
 
 	if (s1G != nil || s2G != nil) && productionNominalMax <= 0 {
 		return nil, errors.New("cannot have s1 or s2 without productionnominalmax")
+	}
+
+	if math.IsNaN(productionNominalMax) || math.IsInf(productionNominalMax, 0) {
+		return nil, fmt.Errorf("invalid productionnominalmax: %.0fW", productionNominalMax)
 	}
 
 	c := &Fnn{
@@ -155,10 +164,15 @@ func (c *Fnn) Run() {
 	}
 }
 
-// runCurtail evaluates curtailment rules and applies the appropriate limit.
+// curtailConfigured reports whether any curtail input is configured.
+func (c *Fnn) curtailConfigured() bool {
+	return c.w3 != nil || c.s1 != nil || c.s2 != nil
+}
+
+// runCurtail applies the lowest active level of W3, S2 and S1.
 // No-op if no curtail input is configured.
 func (c *Fnn) runCurtail() error {
-	if c.w3 == nil {
+	if !c.curtailConfigured() {
 		return nil
 	}
 
@@ -252,7 +266,7 @@ var _ api.HEMS = (*Fnn)(nil)
 
 // CurtailedPercent implements api.HEMS, returning the allowed production percent.
 func (c *Fnn) CurtailedPercent() *int {
-	if c.w3 == nil {
+	if !c.curtailConfigured() {
 		return nil
 	}
 
@@ -278,7 +292,7 @@ func (c *Fnn) MaxConsumptionPower() *float64 {
 
 // MaxProductionPower implements api.HEMS.
 func (c *Fnn) MaxProductionPower() *float64 {
-	if c.w3 == nil {
+	if !c.curtailConfigured() {
 		return nil
 	}
 

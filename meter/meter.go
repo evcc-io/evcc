@@ -29,13 +29,15 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 		pvMaxACPowerCtx `mapstructure:",squash"`
 
 		// battery
-		batteryCapacityCtx    `mapstructure:",squash"`
-		batterySocLimitsCtx   `mapstructure:",squash"`
-		batteryPowerLimitsCtx `mapstructure:",squash"`
-		Soc                   *plugin.Config // optional
-		LimitSoc              *plugin.Config // optional
-		BatteryMode           *plugin.Config // optional
-		BatteryModes          []string       // optional, modes supported by batteryMode if it cannot report them itself
+		batteryCapacityCtx        `mapstructure:",squash"`
+		batterySocLimitsCtx       `mapstructure:",squash"`
+		batteryPowerLimitsCtx     `mapstructure:",squash"`
+		batteryGridChargePowerCtx `mapstructure:",squash"`
+		Soc                       *plugin.Config // optional
+		LimitSoc                  *plugin.Config // optional
+		BatteryMode               *plugin.Config // optional
+		BatteryModes              []string       // optional, modes supported by batteryMode if it cannot report them itself
+		GridChargeExempt          bool           // optional, inverter limits its own grid import
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
@@ -89,10 +91,19 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 			return nil, err
 		}
 
+		gridChargeLimiter, err := cc.batteryGridChargePowerCtx.Decorator(ctx)
+		if err != nil {
+			return nil, err
+		}
+
 		implement.Has(m, implement.Battery(socG))
 		implement.May(m, implement.BatteryCapacity(capacity))
 		implement.May(m, implement.BatterySocLimiter(socLimiter))
 		implement.May(m, implement.BatteryPowerLimiter(powerLimiter))
+		if cc.GridChargeExempt {
+			implement.Has(m, implement.BatteryGridChargeExempt(func() bool { return true }))
+		}
+		implement.May(m, implement.BatteryGridChargeLimiter(gridChargeLimiter))
 
 		// limitSoc expresses normal/holddischarge/charge through the reserve soc (holddischarge uses the live soc),
 		// batteryMode switches the device's operating mode. Configured together the limit is written first.

@@ -56,6 +56,24 @@ websocket and `cross-origin request detected…` for writes.
 | Caddy   | none, `reverse_proxy` keeps `Host` by default |
 | Traefik | none, `Host` is kept by default               |
 
+## Custom Extension Service
+
+`EVCC_CUSTOM_EXT_PORT` proxies a local web service under `/ext/`, also via
+remote access. The service is trusted code on `127.0.0.1`, shipped by the
+vendor of the device, and shares evcc's origin:
+
+- Cookies pass unchanged in both directions, including the session cookie. This
+  is on purpose: the service can check the user's session against the API. Its
+  own cookies apply to the whole origin, so it must not set a cookie named
+  `auth` or use `Domain=`.
+- Response headers pass unchanged except `Location`: redirects to the
+  service's own paths are moved below `/ext/`. The headers act on the whole
+  origin, so the service must not send a basic auth challenge.
+- `Authorization` is removed. Via remote access it carries the per-device basic
+  auth credentials.
+- The websocket origin check of `/ws` applies to `/ext/` too. It protects the
+  service against other sites, not evcc against the service.
+
 ## Auth Modes
 
 | Mode       | Trigger               | Behavior                                          |

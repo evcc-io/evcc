@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Kapazität fehlt.",
       "charging": "lädt",
+      "co2": "⌀ CO₂",
+      "configure": "Jetzt einrichten",
       "discharging": "entlädt",
       "energy": "Energie",
       "gridCharge": "Netzladen",
@@ -41,7 +44,10 @@
       "holdCharge": "Ladesperre",
       "holdDischarge": "Entladesperre",
       "ofTotal": "von {total}",
+      "perKWh": "pro kWh",
       "power": "Leistung",
+      "price": "⌀ Preis",
+      "pvShare": "PV",
       "soc": "Ladestand"
     },
     "combined": "Gesamt",
@@ -205,6 +211,8 @@
       "notAssigned": "Nicht zugeordnet",
       "selectAssign": "Stromkreis antippen, um {title} zuzuordnen.",
       "selectMove": "Stromkreis antippen, um {title} zu verschieben, oder den Bereich unten, um die Zuordnung zu entfernen.",
+      "peakLimit": "Netzbezugslimit",
+      "restartRequired": "Neustart erforderlich.",
       "title": "Lastmanagement",
       "usableMeters": "Verwendbare Zählerreferenzen"
     },
@@ -293,6 +301,7 @@
       "odometer": "Kilometerstand",
       "org": "Organisation",
       "outdoorTemp": "Außentemperatur",
+      "peakLimit": "Netzbezugslimit",
       "phaseCurrents": "Strom",
       "phasePowers": "Leistung",
       "phaseVoltages": "Spannung",
@@ -471,6 +480,8 @@
     },
     "hems": {
       "changeConfirm": "Bestehende Konfiguration wird gelöscht. Fortfahren?",
+      "countryHint": "Je nach Standort sind weitere Funktionen verfügbar.",
+      "countryHintLink": "Land festlegen",
       "csv": {
         "created": "Startzeit",
         "finished": "Endzeit",
@@ -490,6 +501,16 @@
       "integrations": "Integrationen",
       "lastEvent": "Letzter Eintrag {timeAgo}.",
       "noEvents": "Es wurden noch keine Ereignisse aufgezeichnet.",
+      "peakLimit": "Netzbezugsspitze",
+      "peakLimitBelow": "Alle Tage dieses Monats liegen unter dem Limit.",
+      "peakLimitCircuitHint": "Lastmanagement muss eingerichtet sein.",
+      "peakLimitCircuitHintLink": "Einrichten",
+      "peakLimitDayMax": "max. {power}",
+      "peakLimitDescription": "Bei leistungsbasierten Netzentgelten richtet sich ein Teil des Netzentgelts nach dem höchsten 15-Minuten-Netzbezug des Monats. Ladepunkte und Heizungen werden reduziert, um unter diesem Wert zu bleiben. Nach einer Überschreitung gilt die neue Spitze bis zum Monatsende als Limit, da sie ohnehin berechnet wird. Der Modus Schnell ignoriert das Limit und nimmt eine höhere Spitze in Kauf.",
+      "peakLimitExceeded": "Das Limit wurde diesen Monat überschritten.",
+      "peakLimitExceededDetail": "Das Limit wurde erstmals am {date} überschritten. Es wurde bis zum Monatsende auf {power} angehoben.",
+      "peakLimitHint": "Begrenzt Lade- und Heizleistung, um Netzbezugsspitzen zu vermeiden.",
+      "peakLimitIncomplete": "Für einige Tage dieses Monats fehlen Daten.",
       "recordedEvents": "Aufgezeichnete Ereignisse",
       "staticLimits": "Statische Limits",
       "template": "Integration",
@@ -865,11 +886,14 @@
       "warningUrlPath": "Die URL benötigt normalerweise keinen Pfad. Bist du dir sicher?"
     },
     "ocpp": {
-      "forwardingConfigured": "Weiterleitung konfiguriert",
-      "forwardingError": "Weiterleitungsfehler",
-      "forwardingOff": "Keine Weiterleitung konfiguriert",
+      "addForwarding": "Weiterleitung hinzufügen",
+      "forwardingStatus": {
+        "connected": "Verbunden",
+        "connecting": "Verbindet",
+        "waiting": "Wartet auf Station"
+      },
       "noChargers": "Keine OCPP-Wallboxen erkannt.",
-      "stations": "Station-IDs",
+      "stations": "OCPP-Wallboxen",
       "stationsHelp": "Konfigurierte und erkannte OCPP-Wallboxen. Zusätzlich zur lokalen Steuerung kannst du eine Nachrichtenweiterleitung an einen externen Server (z. B. für die Abrechnung) konfigurieren.",
       "status": {
         "configured": "Nicht verbunden",
@@ -877,25 +901,29 @@
         "unknown": "Unbekannt"
       },
       "title": "OCPP Server",
+      "unassigned": "Nicht zugewiesen",
       "url": "Server-URL",
       "urlHelp": "Kopiere diese URL in die Konfiguration deiner Wallbox. Details findest du im Handbuch des Herstellers. Die Wallbox sollte automatisch ihre eindeutige Kennung (Station-ID) an die URL anhängen. In seltenen Fällen musst du die Kennung manuell angeben. Beispiel: `{url}`"
     },
     "ocppforwarder": {
-      "description": "Leite die OCPP-Nachrichten dieser Wallbox zusätzlich zu evcc an einen externen Server weiter (Abrechnungsplattform, Netzbetreiber usw.).",
+      "description": "Leite die OCPP-Nachrichten dieser Wallbox an einen externen Server weiter, zum Beispiel an eine Abrechnungsplattform oder einen Reporting-Dienst.",
       "editTitle": "OCPP-Weiterleitung",
       "labelCaCert": "Serverzertifikat (CA)",
       "labelCheckInsecure": "Selbstsignierte Zertifikate erlauben",
       "labelInsecure": "Zertifikatsprüfung",
+      "mode": {
+        "authorize": "Autorisierung",
+        "control": "Steuerung",
+        "help": {
+          "authorize": "Für die Abrechnung mit Ladekarten (RFID). Der Server gibt jeden Ladevorgang frei und zeichnet ihn auf. Befehle an die Wallbox kann er nicht senden.",
+          "control": "Für Betreiber, die die Wallbox aus der Ferne verwalten. Der Server gibt Ladevorgänge frei, zeichnet sie auf und kann Befehle senden, zum Beispiel Starten, Stoppen oder Einstellungen ändern. Befehle können mit der lokalen Ladesteuerung kollidieren.",
+          "report": "Für Statistik und Reporting. Der Server erhält alle Ladedaten, kann aber weder Ladevorgänge freigeben noch Befehle senden."
+        },
+        "label": "Zugriff",
+        "report": "Reporting"
+      },
       "password": "Passwort",
       "passwordHelp": "Für HTTP-Basic-Auth am Upstream-Server.",
-      "readOnly": {
-        "check": "Befehle vom Upstream-Server blockieren",
-        "help": {
-          "false": "Der Upstream kann über evcc Befehle an die Wallbox senden.",
-          "true": "Der Upstream empfängt alle Wallbox-Nachrichten, kann aber keine Befehle senden. evcc behält die alleinige Kontrolle."
-        },
-        "label": "Upstream-Befehle"
-      },
       "status": "Status",
       "upstreamStationId": "Station-ID",
       "upstreamStationIdHelp": "Wallbox-Kennung, die an den Upstream-Server gesendet wird.",
@@ -924,7 +952,7 @@
       },
       "controlled": "Durch automatische Steuerung deaktiviert. Der {optimizer} entscheidet stattdessen.",
       "controls": "Steuert",
-      "description": "Nutzt PV-Vorhersage, Energiepreise und deinen typischen Verbrauch, um Batterie und Laden zu planen. Daten werden an den evcc Optimierungsdienst übertragen.",
+      "description": "Nutzt PV-Vorhersage, Energiepreise und deinen typischen Verbrauch, um Batterie und Laden zu planen.",
       "enable": "Optimizer aktivieren",
       "info": "Bei neuen Installationen kann es bis zu 24 Stunden dauern, bis evcc genügend Daten gesammelt hat.",
       "linkWord": "Optimizer",
@@ -988,6 +1016,8 @@
       "qrInstall": "Installiere die evcc-App für {ios} oder {android}.",
       "qrScan": "Scanne den Code mit der Kamera deines Smartphones, um dich zu verbinden. Klicke ihn an, wenn du bereits dein Handy nutzt.",
       "removeClient": "Client entfernen",
+      "required": "Dieses Gerät benötigt den Remotezugriff.",
+      "requiredEnable": "Remotezugriff aktivieren.",
       "title": "Remotezugriff",
       "url": "Öffentliche URL",
       "username": "Benutzername"
@@ -1044,6 +1074,15 @@
           "3p4w": "Häufigstes Netz mit Neutralleiter."
         },
         "label": "Netzanschluss"
+      },
+      "location": {
+        "description": "Erkennt, welches Fahrzeug zu Hause ist. Vorschlag für Tarife und Prognosen. Adresssuche über {provider}.",
+        "label": "Position",
+        "map": "Karte",
+        "placeholder": "Adresse oder Koordinaten",
+        "radius": "Fahrzeuge im Umkreis von {distance} gelten als zu Hause.",
+        "showMap": "Auf Karte anzeigen",
+        "unresolved": "Wähle einen Vorschlag oder gib Koordinaten ein."
       },
       "siteTitle": {
         "description": "Wird in der Hauptansicht und im Browser-Tab angezeigt.",
@@ -1293,6 +1332,7 @@
       "batteryCharge": "Batterieladung",
       "batteryDischarge": "Batterieentladung",
       "charging": "Laden",
+      "directUse": "Direktverbrauch",
       "export": "Einspeisung",
       "grid": "Netzbezug",
       "heating": "Heizen",
@@ -1342,7 +1382,6 @@
       "cost": "Kosten",
       "energy": "Energie",
       "grid": "Netz",
-      "hint": "PV- und Batteriestrom zum Einspeisepreis bewertet.",
       "price": "Preis/kWh",
       "pv": "PV",
       "source": "Quelle",
@@ -1369,9 +1408,9 @@
       "greenEnergy": "PV",
       "greenEnergySub1": "über evcc geladen",
       "greenEnergySub2": "seit Oktober 2022",
-      "greenShare": "PV-Anteil",
-      "greenShareSub1": "Leistung bereitgestellt durch",
-      "greenShareSub2": "PV und Hausbatterie",
+      "greenShare": "Autarkie",
+      "greenShareSub1": "Anteil an",
+      "greenShareSub2": "selbst erzeugter Energie",
       "power": "Ladeleistung",
       "powerSub1": "{activeClients} von {totalClients} Teilnehmern",
       "powerSub2": "laden gerade.",
@@ -1656,7 +1695,8 @@
         "continuousCo2Description": "Wählt die sauberste unterbrechungsfreie Folge von Zeitfenstern.",
         "continuousPriceDescription": "Wählt die günstigste unterbrechungsfreie Folge von Zeitfenstern.",
         "disabledDescription": "Benötigt einen dynamischen Tarif oder eine CO₂-Vorhersage.",
-        "label": "Optimierung"
+        "label": "Optimierung",
+        "optimizerDescription": "Der {optimizer} wählt immer die günstigsten Zeitfenster, auch mit Unterbrechungen. Für kontinuierliches Laden die automatische Steuerung auf „Hausbatterie“ beschränken."
       },
       "planNumber": "Plan {number}",
       "precondition": {
@@ -1673,8 +1713,7 @@
       "repeatingPlans": "Wiederholende Pläne",
       "selectAll": "Alle wählen",
       "strategy": {
-        "label": "Strategie",
-        "optimizerHint": "Der {optimizer} berücksichtigt die Optimierung noch nicht und wählt immer die günstigsten Zeitfenster. Stelle die automatische Steuerung auf „Hausbatterie“, falls du sie brauchst."
+        "label": "Strategie"
       },
       "time": "Zeit",
       "title": "Plan",

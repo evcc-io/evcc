@@ -116,6 +116,8 @@ jobs:
           # Review PRs from external contributors who lack write access. The diff
           # is fetched read-only and never executed; the subprocess env is scrubbed.
           allowed_non_write_users: "*"
+          # the action skips fork PRs by default, and the step still succeeds
+          allow_fork_prs: "true"
           # review dependency bumps opened by Dependabot
           allowed_bots: "dependabot[bot]"
           plugin_marketplaces: "https://github.com/anthropics/claude-code.git"

@@ -2,39 +2,30 @@ template: tesla
 covers: ["tesla-command", "tesla-proxy"]
 products:
   - brand: Tesla
+    description:
+      de: Fleet API (eigene Token)
+      en: Fleet API (own tokens)
 requirements:
   evcc: ["skiptest"]
   description:
     de: |
-      Tesla bietet eine offizielle, aber kostenpflichtige Fahrzeug-API an.
-      Für private Nutzung kannst du dir einen Tesla Developer Account auf [developer.tesla.com](https://developer.tesla.com/) erstellen und erhältst ein monatliches API-Guthaben von 10 €.
-      Das ist für die gängigen evcc-Anwendungsfälle in der Regel ausreichend.
+      Für Fortgeschrittene: Anbindung mit Access- und Refresh-Token, die über einen anderen Dienst erzeugt werden, z. B. [myteslamate.com](https://www.myteslamate.com/tesla-api-application-registration/).
+      Für die meisten Nutzer ist "Tesla Fleet API" die richtige Wahl, dort erfolgt die Anmeldung direkt bei Tesla.
 
-      Die Anleitung von [myteslamate.com](https://www.myteslamate.com/tesla-api-application-registration/) erklärt den Prozess und generiert dir kostenfrei die für evcc benötigten Access- und Refresh-Token.
-      Mit diesem Tokenpaar und deiner im Tesla Developer Account erstellten Client ID kann evcc direkt mit der Tesla API kommunizieren.
-      Dein verbrauchtes Guthaben kannst du im Tesla Developer Dashboard einsehen.
+      Trage die Client ID deiner Tesla-Developer-Anwendung zusammen mit dem Tokenpaar ein.
 
-      Für die Nutzung des Tesla Wall Connectors benötigst du einen öffentlichen Command-Proxy-Server.
-      [myteslamate.com](https://app.myteslamate.com/) stellt diesen Dienst kostenpflichtig (nutzungsbasiert) zur Verfügung.
-      Konfiguriere dafür bei myteslamate.com die Command-Berechtigungen und trage das Proxy-Token hier ein.
-      Start-, Stopp- und Stromstärken-Kommandos werden über diesen Proxy an Tesla geschickt.
-
-      Weitere Informationen und Alternativen findest du unter [docs.evcc.io/blog](https://docs.evcc.io/blog/2025/01/20/tesla-api-update).
+      Die direkte Ladesteuerung am Fahrzeug, z. B. am Tesla Wall Connector, benötigt einen öffentlichen Command-Proxy.
+      Gehostete Proxys bieten [myteslamate.com](https://app.myteslamate.com/) (nutzungsbasiert) und [fleetproxy.de](https://fleetproxy.de/) (kostenlos) an.
+      Folge deren Einrichtung und trage Proxy-URL und Proxy-Token unten ein.
     en: |
-      Tesla offers an official, but paid vehicle API.
-      For private use, you can create a Tesla Developer Account at [developer.tesla.com](https://developer.tesla.com/) and receive a monthly API credit of $10.
-      This is usually sufficient for the common evcc use cases.
+      For advanced users: connection with an access and refresh token created via another service, e.g. [myteslamate.com](https://www.myteslamate.com/tesla-api-application-registration/).
+      For most users "Tesla Fleet API" is the right choice, you log in to Tesla directly from there.
 
-      The [myteslamate.com](https://www.myteslamate.com/tesla-api-application-registration/) guide explains the process and generates a free Access and Refresh Token.
-      With this token pair and your Client ID created in the Tesla Developer Account, evcc can directly communicate with the Tesla API.
-      You can see your used credit in the Tesla Developer Dashboard.
+      Enter the client ID of your Tesla developer app together with the token pair.
 
-      To use a Tesla Wall Connector, you need a public Command Proxy Server.
-      [myteslamate.com](https://app.myteslamate.com/) provides such a service with per-use pricing.
-      Configure the Command permissions at myteslamate.com and enter the Proxy Token here.
-      Start, stopp and current commands are sent to Tesla via this proxy.
-
-      More information and alternatives can be found at [docs.evcc.io/blog](https://docs.evcc.io/en/blog/2025/01/20/tesla-api-update).
+      Direct charge control via the vehicle, e.g. with a Tesla Wall Connector, needs a public command proxy.
+      Hosted proxies are available from [myteslamate.com](https://app.myteslamate.com/) (per-use pricing) and [fleetproxy.de](https://fleetproxy.de/) (free).
+      Follow their setup and enter the proxy URL and token below.
 protocols: [http]
 cloud: true
 params:
@@ -46,13 +37,13 @@ params:
       de: von [developer.tesla.com](https://developer.tesla.com/dashboard).
   - name: accessToken
     help:
-      en: from [myteslamate.com](https://app.myteslamate.com/).
-      de: von [myteslamate.com](https://app.myteslamate.com/).
+      en: e.g. from [myteslamate.com](https://app.myteslamate.com/).
+      de: z. B. von [myteslamate.com](https://app.myteslamate.com/).
     required: true
   - name: refreshToken
     help:
-      en: from [myteslamate.com](https://app.myteslamate.com/).
-      de: von [myteslamate.com](https://app.myteslamate.com/).
+      en: e.g. from [myteslamate.com](https://app.myteslamate.com/).
+      de: z. B. von [myteslamate.com](https://app.myteslamate.com/).
     required: true
   - name: vin
   - name: control

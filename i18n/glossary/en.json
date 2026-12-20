@@ -19,6 +19,10 @@
         "description": "Energy flowing out of the home battery.",
         "other": "battery discharge"
     },
+    "capacityTariff": {
+        "description": "Grid fee component billed on the highest power drawn, e.g. the grid import peak of the month (Austria, Belgium).",
+        "other": "capacity tariff"
+    },
     "card": {
         "description": "A boxed UI panel on a page. Not tile or panel.",
         "other": "card"
@@ -107,6 +111,10 @@
         "description": "Maximum consumption a device keeps while the external limit dims it.",
         "other": "power while dimmed"
     },
+    "directUse": {
+        "description": "Solar production used on site at the moment it is produced.",
+        "other": "direct use"
+    },
     "dynamicTariff": {
         "description": "Tariff whose prices change over time, e.g. every hour or 15 minutes.",
         "other": "dynamic tariff"
@@ -154,6 +162,10 @@
     "gridImport": {
         "description": "Energy taken from the grid. Short label import inside a grid card.",
         "other": "grid import"
+    },
+    "gridImportPeak": {
+        "description": "Highest 15-minute average grid import of a calendar month. Capacity tariffs (e.g. Austria, Belgium) bill grid fees on it.",
+        "other": "grid import peak"
     },
     "gridImportTariff": {
         "description": "Tariff for energy taken from the grid.",
@@ -260,7 +272,7 @@
         "other": "savings"
     },
     "selfConsumption": {
-        "description": "Share of solar production used on site instead of exported.",
+        "description": "Solar production used on site, directly or via the battery.",
         "other": "self-consumption"
     },
     "solar": {

@@ -2,8 +2,10 @@ package metrics
 
 import (
 	"math"
+	"slices"
 	"time"
 
+	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/jinzhu/now"
 )
@@ -95,4 +97,75 @@ func (c *Collector) EnergyStats() (EnergyStats, error) {
 	res := c.statsCache
 	res.Today = math.Round(res.Today + c.accu.Energy*1e3)
 	return res, nil
+}
+
+// dailyPeakEnergy returns the max persisted slot energy in kWh per day of the month of
+// slotStart, nil for days without a slot. Queried by group so a replaced meter keeps the month.
+func dailyPeakEnergy(group string, slotStart time.Time) ([]*float64, error) {
+	type row struct {
+		Ts     int64
+		Energy float64
+	}
+
+	// days are grouped in Go: sqlite's localtime is the system time zone, not the configured time.Local
+	var rows []row
+	err := db.Instance.Table("meters m").
+		Select(`m.ts AS ts, MAX(m.energy) AS energy`).
+		Joins("JOIN entities e ON m.meter = e.id").
+		Where(`e."group" = ? AND m.ts >= ? AND m.ts < ? AND COALESCE(m.recovered, 0) = 0`,
+			group, now.With(slotStart).BeginningOfMonth().Unix(), slotStart.Unix()).
+		Group("m.ts").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	days := make([]*float64, slotStart.Day())
+	for _, r := range rows {
+		if d := time.Unix(r.Ts, 0).In(slotStart.Location()).Day(); d <= len(days) && (days[d-1] == nil || r.Energy > *days[d-1]) {
+			days[d-1] = &r.Energy
+		}
+	}
+
+	return days, nil
+}
+
+// SlotEnergy returns the running slot's import in kWh and the time since its start, false if the
+// slot was not observed from its start or holds downtime catchup energy
+func (c *Collector) SlotEnergy() (float64, time.Duration, bool) {
+	now := c.accu.clock.Now()
+	slotStart := now.Truncate(tariff.SlotDuration)
+	return c.accu.Energy, now.Sub(slotStart), c.started.Equal(slotStart) && !c.recovering()
+}
+
+// DailyPeakEnergy returns the month's max slot import in kWh per day, index 0 is the 1st,
+// nil without a complete slot. Persisted peaks are cached per slot, the in-flight slot raises today.
+func (c *Collector) DailyPeakEnergy() ([]*float64, error) {
+	slotStart := c.accu.clock.Now().Truncate(tariff.SlotDuration)
+
+	var err error
+	if !slotStart.Equal(c.peakSlot) {
+		var days []*float64
+		if days, err = dailyPeakEnergy(c.entity.Group, slotStart); err == nil {
+			c.peakSlot, c.peakDays = slotStart, days
+		} else if y, m, _ := c.peakSlot.Date(); y != slotStart.Year() || m != slotStart.Month() {
+			// last month's peaks don't count for this month
+			c.peakDays = nil
+		}
+	}
+
+	// on error the last known peaks remain, nil before the first query
+	res := slices.Clone(c.peakDays)
+
+	// days since the last successful query have no data
+	if n := slotStart.Day(); len(res) > 0 && len(res) < n {
+		res = append(res, make([]*float64, n-len(res))...)
+	}
+
+	// downtime catchup energy is not a peak, and zero in-flight energy is not a measurement
+	if today, energy := len(res)-1, c.accu.Energy; today >= 0 && energy > 0 && !c.recovering() && (res[today] == nil || energy > *res[today]) {
+		res[today] = &energy
+	}
+
+	return res, err
 }
