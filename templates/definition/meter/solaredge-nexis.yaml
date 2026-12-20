@@ -35,12 +35,19 @@ params:
       en: Leave empty to read it from the Battery Link.
 render: |
   {{- define "solaredge-nexis-link" -}}
+  {{- $address := add .base .offset -}}
   source: modbus
   {{- include "modbus" .config }}
   register:
-    address: {{ add .base .offset }}
+    address: {{ $address }}
     type: holding
     encoding: {{ .encoding }}
+  {{- if eq .offset 0x74 }}
+  {{- /* Share the same power reading between the PV and battery meters. */}}
+  block:
+    register: {{ $address }}
+    count: 2
+  {{- end }}
   {{- end }}
   type: custom
   {{- $links := list 0xE100 0xE200 }}
