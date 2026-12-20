@@ -68,7 +68,7 @@ Learn more about our [sponsorship model](https://docs.evcc.io/en/docs/sponsorshi
 
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
-For additional license information regarding fonts, icons, and other assets, please see the [LICENSES](LICENSES/) folder.
+For additional license information regarding fonts, icons, data, and other assets, please see the [LICENSES](LICENSES/) folder.
 
 **Note:** All sponsor-required components are excluded from the MIT License.
 See file license header for details.
