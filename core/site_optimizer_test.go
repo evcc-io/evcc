@@ -1022,6 +1022,27 @@ func TestBatteryRequestGridModes(t *testing.T) {
 	assert.False(t, req.DischargeToGrid, "grid discharge requires the opt-in")
 }
 
+// TestBatteryRequestEfficiency guards that learned home battery efficiencies are handed to the optimizer
+func TestBatteryRequestEfficiency(t *testing.T) {
+	site := &Site{log: util.NewLogger("foo")}
+	dev := config.NewStaticDevice(config.Named{Name: "eta"}, api.Meter(api.NewMockMeter(gomock.NewController(t))))
+	capacity, batSoc := 10.0, 50.0
+	m := types.Measurement{Capacity: &capacity, Soc: &batSoc}
+
+	req, _ := site.batteryRequest(dev, m, nil, 8, 15*time.Minute)
+	assert.Zero(t, req.EtaC)
+	assert.Zero(t, req.EtaD)
+
+	// 10 kWh: 105 Wh charged and 95 Wh discharged per soc percent
+	charge, discharge := batteryGradients(site.log, dev)
+	charge.SetChargeGradient(soc.Gradient{Energy: 10500, Soc: 100})
+	discharge.SetChargeGradient(soc.Gradient{Energy: 9500, Soc: 100})
+
+	req, _ = site.batteryRequest(dev, m, nil, 8, 15*time.Minute)
+	assert.InDelta(t, 1/1.05, req.EtaC, 1e-6)
+	assert.InDelta(t, 0.95, req.EtaD, 1e-6)
+}
+
 // TestBatteryRequestExternalMode ensures an external battery mode is relayed as power limits
 func TestBatteryRequestExternalMode(t *testing.T) {
 	batCon := api.NewMockBatteryController(gomock.NewController(t))

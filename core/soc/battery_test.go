@@ -1,0 +1,48 @@
+package soc
+
+import (
+	"testing"
+	"time"
+
+	"github.com/evcc-io/evcc/util"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestBatteryLearner(t *testing.T) {
+	const capacity = 10000.0 // Wh, 100 Wh per soc percent stored
+
+	charge, discharge := new(gradientStore), new(gradientStore)
+	b := NewBatteryLearner(util.NewLogger("foo"), charge, discharge, 0.9)
+
+	now := time.Now()
+	// runs one hour per step at the given power: 1 kW stores 10%
+	run := func(power float64, socs ...float64) {
+		for _, soc := range socs {
+			b.Update(now, power, soc, capacity)
+			now = now.Add(time.Hour)
+		}
+	}
+
+	// charging at 1 kW, the soc rises 9% per kWh: 111 Wh/%, anchored at the first soc change
+	run(-1000, 50, 50, 59, 68, 77)
+	assert.Zero(t, discharge.Gradient)
+	assert.Equal(t, 10.0+18, charge.Soc)
+	assert.InDelta(t, (10*100/0.9+2000)/28, charge.PerSoc(), 1e-9)
+
+	// discharging at 1 kW, the soc falls 11.1% per kWh: 90 Wh/%
+	run(1000, 77, 77, 65.9, 54.8, 43.7)
+	assert.InDelta(t, 10.0+22.2, discharge.Soc, 1e-9)
+	eff, ok := discharge.DischargeEfficiency(capacity)
+	assert.True(t, ok)
+	assert.InDelta(t, (10*90+2000)/32.2*100/capacity, eff, 1e-9)
+
+	// idling self-discharge is not measured and restarts the measurement
+	before := *discharge
+	run(50, 43.7, 43, 42)
+	assert.Equal(t, before, *discharge)
+
+	// implausible measurements are not learned: 1 kWh for 1% is 10% efficiency
+	before = *charge
+	run(-1000, 42, 42, 43, 44)
+	assert.Equal(t, before, *charge)
+}
