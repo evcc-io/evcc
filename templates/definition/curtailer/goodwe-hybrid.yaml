@@ -17,7 +17,7 @@ render: |
   type: custom
   # GoodWe only has a single, global feed-in limit for the whole system (registers 47509/47510),
   # there is no per-string curtailment.
-  curtail: # limit feed-in to given percent of nominal (100 % = maxacpower)
+  curtail: # enables the feed-in limit below 100 %
     source: switch
     switch:
     - case: 100 # uncurtailed
@@ -32,26 +32,23 @@ render: |
             type: writesingle
             encoding: uint16
     default:
-      source: sequence
+      source: const
+      value: 1 # enable limit, written after the limit
       set:
-      # write the limit before enabling it, the device must not apply a stale value
-      - source: modbus
+        source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
-          address: 47510 # Feed-in power limit, W
+          address: 47509
           type: writesingle
           encoding: uint16
-        scale: {{ divf (maxf .maxacpower 1) 100 }} # % to W
-      - source: const
-        value: 1 # enable limit
-        set:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 47509
-            type: writesingle
-            encoding: uint16
-  curtailed: # allowed feed-in as percent of nominal, derived from feed-in power limit
+  curtailpower:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 47510 # Feed-in power limit, W
+      type: writesingle
+      encoding: uint16
+  curtailedpower: # feed-in power limit, -1 if disabled
     source: go
     in:
     - name: ena
@@ -73,12 +70,9 @@ render: |
           type: holding
           decode: uint16
     script: |
-      percent := 100.0
+      res := -1.0
       if ena != 0 {
-        percent = w * 100 / {{ maxf .maxacpower 1 }}
+        res = w
       }
-      p := int(percent + 0.5)
-      if p > 100 {
-        p = 100
-      }
-      p
+      res
+  nominalpower: {{ .maxacpower }}

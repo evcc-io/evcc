@@ -17,7 +17,7 @@ params:
     service: modbus/read?address=60027&type=holding&encoding=uint32&scale=1&resulttype=int&{modbus}
 render: |
   type: custom
-  curtail:
+  curtail: # releases the limit at 100 %, below the limit is written by curtailpower
     source: switch
     switch:
       - case: 100 # No curtailment
@@ -32,14 +32,15 @@ render: |
               type: writemultiple
               encoding: uint32
     default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-        type: writemultiple
-        encoding: uint32
-      scale: {{ divf .maxacpower 100 }} # % to W
-  curtailed: # the power limit is expressed as percent of nominal AC power
+      source: sequence # nothing to enable
+  curtailpower:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+      type: writemultiple
+      encoding: uint32
+  curtailedpower: # power limit, -1 if unlimited
     source: go
     in:
       - name: limit
@@ -51,15 +52,10 @@ render: |
             address: 60322 # Photovoltaic Maximum Power (kW * 1000)
             type: holding
             decode: uint32
-      - name: maxacpower
-        type: int
-        config:
-          source: const
-          value: {{ .maxacpower }}
     script: |
-      percent := 100
-      if limit != 0xFFFFFFFF && maxacpower > 0 {
-        // round, the watt conversion does not reproduce the written percent exactly
-        percent = (limit*100 + maxacpower/2) / maxacpower
+      res := float64(limit)
+      if limit == 0xFFFFFFFF {
+        res = -1
       }
-      percent
+      res
+  nominalpower: {{ .maxacpower }}
