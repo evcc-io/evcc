@@ -192,3 +192,70 @@ func TestEcoflowMainDevice(t *testing.T) {
 		assert.EqualValues(t, 2, lookups.Load())
 	})
 }
+
+func TestEcoflowStream5000Control(t *testing.T) {
+	var mu sync.Mutex
+	var quotas []any
+	var put map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/iot-open/sign/device/system/main/sn" {
+			fmt.Fprint(w, `{"code":"0","data":{"sn":"B"}}`)
+			return
+		}
+
+		var req map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&req)
+
+		mu.Lock()
+		defer mu.Unlock()
+
+		if r.Method == http.MethodPut {
+			put = req
+			fmt.Fprint(w, `{"code":"0","message":"Success"}`)
+			return
+		}
+
+		params, _ := req["params"].(map[string]any)
+		q, _ := params["quotas"].([]any)
+		quotas = append(quotas, q...)
+
+		// followers report zero system values
+		var soc int
+		if req["sn"] == "B" {
+			soc = 65
+		}
+		fmt.Fprintf(w, `{"code":"0","data":{"sysEnergyStreamReport-bpPwr":0,"sysEnergyStreamReport-bpSoc":%d}}`, soc)
+	}))
+	defer srv.Close()
+
+	m, err := NewEcoFlow("key", "secret", []string{"A"}, "battery", srv.URL, "sysEnergyStreamReport-bpPwr", "sysEnergyStreamReport-bpSoc", true, time.Minute, nil, batterySocLimits{MinSoc: 10, MaxSoc: 90}, nil)
+	require.NoError(t, err)
+
+	ctrl, ok := api.Cap[api.BatteryController](m)
+	require.True(t, ok)
+
+	for _, tc := range []struct {
+		mode    api.BatteryMode
+		reserve float64
+	}{
+		{api.BatteryNormal, 10},
+		{api.BatteryHoldDischarge, 65},
+		{api.BatteryCharge, 90},
+	} {
+		t.Run(tc.mode.String(), func(t *testing.T) {
+			require.NoError(t, ctrl.SetBatteryMode(tc.mode))
+
+			mu.Lock()
+			defer mu.Unlock()
+
+			assert.Equal(t, "B", put["sn"], "main device")
+			assert.EqualValues(t, 38, put["cmdId"])
+			assert.Equal(t, map[string]any{
+				"bpBackupConfig": map[string]any{"backupSocOnOff": true, "backupSoc": tc.reserve},
+			}, put["params"])
+		})
+	}
+
+	assert.NotContains(t, quotas, "cmsMinDsgSoc", "no discharge limit on the Stream 5000")
+}

@@ -143,10 +143,13 @@ func NewEcoFlow(accessKey, secretKey string, serials []string, usage, uri string
 		implement.May(m, implement.BatterySocLimiter(batterySocLimits.Decorator()))
 		implement.May(m, implement.BatteryPowerLimiter(batteryPowerLimits))
 
-		// the backup reserve command is Stream-specific, the PowerOcean template shares this meter type
-		if soc == "cmsBattSoc" {
+		// the backup reserve command differs per Stream generation, the PowerOcean template shares this meter type
+		switch soc {
+		case "cmsBattSoc":
 			m.limitG = util.Cached(m.dischargeLimit, cache)
 			implement.Has(m, implement.BatteryController(batteryModesSocLimit, batterySocLimits.LimitController(m.holdSoc, m.setBackupReserve)))
+		case "sysEnergyStreamReport-bpSoc":
+			implement.Has(m, implement.BatteryController(batteryModesSocLimit, batterySocLimits.LimitController(m.holdSoc, m.setBackupConfig)))
 		}
 	}
 
@@ -336,14 +339,25 @@ func (m *EcoFlow) setBackupReserve(limit float64) error {
 		limit = clamped
 	}
 
+	// cfgBackupReverseSoc is the vendor's spelling of the backup reserve
+	return m.setQuota(17, map[string]any{"cfgBackupReverseSoc": int(math.Round(limit))})
+}
+
+// setBackupConfig sets the Stream 5000 backup reserve, the device rejects a level while the reserve is switched off
+func (m *EcoFlow) setBackupConfig(limit float64) error {
+	return m.setQuota(38, map[string]any{
+		"bpBackupConfig": map[string]any{"backupSocOnOff": true, "backupSoc": int(math.Round(limit))},
+	})
+}
+
+func (m *EcoFlow) setQuota(cmdId int, params map[string]any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// cfgBackupReverseSoc is the vendor's spelling of the backup reserve
 	res, err := m.client.SetDeviceParameter(ctx, map[string]any{
-		"sn": m.serial(), "cmdId": 17, "cmdFunc": 254,
+		"sn": m.serial(), "cmdId": cmdId, "cmdFunc": 254,
 		"dirDest": 1, "dirSrc": 1, "dest": 2, "needAck": true,
-		"params": map[string]any{"cfgBackupReverseSoc": int(math.Round(limit))},
+		"params": params,
 	})
 	if err != nil {
 		return err

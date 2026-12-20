@@ -76,5 +76,6 @@ render: |
   {{- if eq .usage "battery" }}
   power: sysEnergyStreamReport-bpPwr
   soc: sysEnergyStreamReport-bpSoc
+  maindevice: true
   {{- include "battery-params" . }}
   {{- end }}
