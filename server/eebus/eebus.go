@@ -424,7 +424,7 @@ func (c *EEBus) RemovePairing(id string) bool {
 		return false
 	}
 
-	// release mutex before cross-layer call: ship-go's CloseConnection calls back into connect(ski, false) which needs c.mux (#28942)
+	// release mutex before cross-layer call, see UnregisterDevice
 	c.service.UnregisterRemoteService(identity)
 	return true
 }
