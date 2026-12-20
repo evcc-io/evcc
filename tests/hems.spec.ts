@@ -239,7 +239,12 @@ maxconsumptionpower:
     // status and one strip day per day of month
     const now = new Date();
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    await expect(section).toContainText("All days this month are below the limit.");
+    // a fresh instance has no data for the past days of the month
+    await expect(section).toContainText(
+      now.getDate() > 1
+        ? "Some days this month have no data."
+        : "All days this month are below the limit."
+    );
     await expect(section.getByRole("listitem")).toHaveCount(daysInMonth);
 
     // without circuit, hint links to load management

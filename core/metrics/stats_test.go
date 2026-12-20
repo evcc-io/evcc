@@ -82,6 +82,27 @@ func TestPeriodStatsEmpty(t *testing.T) {
 	require.Equal(t, PeriodStats{Energy: 1000}, (&flowEntity{Metered: 1}).stats())
 }
 
+func TestDailyPeakEnergyConfiguredTimezone(t *testing.T) {
+	// configured time zone ahead of the system's, the 1st has started locally but not in UTC
+	loc, err := time.LoadLocation("Pacific/Auckland")
+	require.NoError(t, err)
+	defer func(l *time.Location) { time.Local = l }(time.Local)
+	time.Local = loc
+
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	e := entity{Group: Grid, Name: "grid"}
+	require.NoError(t, db.Instance.Create(&e).Error)
+	require.NoError(t, persist(e, time.Date(2026, 12, 1, 0, 30, 0, 0, loc), 2.0, 0, nil, false))
+
+	days, err := dailyPeakEnergy(Grid, time.Date(2026, 12, 1, 12, 0, 0, 0, loc))
+	require.NoError(t, err)
+	require.Len(t, days, 1)
+	require.NotNil(t, days[0])
+	assert.InDelta(t, 2.0, *days[0], 1e-9)
+}
+
 func TestCollectorDailyPeakEnergy(t *testing.T) {
 	clock := clock.NewMock()
 
@@ -156,4 +177,28 @@ func TestCollectorDailyPeakEnergy(t *testing.T) {
 	assert.True(t, ok)
 	assert.InDelta(t, 0.3, energy, 1e-9)
 	assert.Equal(t, 4*time.Minute, elapsed)
+
+	// failed query keeps the last known peaks
+	days, err = col.DailyPeakEnergy()
+	require.NoError(t, err)
+	require.NoError(t, db.Instance.Migrator().DropTable(new(meter)))
+	clock.Add(15 * time.Minute)
+
+	failed, err := col.DailyPeakEnergy()
+	assert.Error(t, err)
+	assert.Equal(t, days, failed)
+
+	// a new day adds an entry, the running slot counts for it
+	clock.Set(day(4, 0, 5))
+	failed, err = col.DailyPeakEnergy()
+	assert.Error(t, err)
+	require.Len(t, failed, 4)
+	assert.Equal(t, days[:3], failed[:3])
+	assert.NotNil(t, failed[3])
+
+	// but not into the next month
+	clock.Set(time.Date(2026, 12, 1, 0, 5, 0, 0, loc))
+	failed, err = col.DailyPeakEnergy()
+	assert.Error(t, err)
+	assert.Empty(t, failed)
 }

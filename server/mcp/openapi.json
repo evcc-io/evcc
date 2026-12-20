@@ -6130,6 +6130,10 @@
             "description": "Floor in W of the grid import peak target, 0 = disabled.",
             "type": "number"
           },
+          "gridPeakTarget": {
+            "description": "Active grid import target in W from baseline and month's peak, 0 = none or suspended by fast charging.",
+            "type": "number"
+          },
           "profilePercentile": {
             "description": "Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average.",
             "type": "number",

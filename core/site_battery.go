@@ -227,6 +227,14 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 		return false
 	}
 
+	// a loadpoint switching phases pauses and resumes at a different current, measured headroom is not available
+	for _, lp := range site.activeLoadpoints() {
+		if !lp.phaseSwitchCompleted() {
+			site.log.DEBUG.Printf("battery mode: %s switching phases, don't start charging", lp.GetTitle())
+			return true
+		}
+	}
+
 	chargePower, err := site.batteryGridChargePower()
 	if err != nil {
 		site.log.ERROR.Printf("battery mode: don't start charging: %v", err)

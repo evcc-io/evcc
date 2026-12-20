@@ -1287,7 +1287,8 @@ export default defineComponent({
 			if (exportLimit > 0) {
 				result["exportLimit"] = { value: exportLimit };
 			}
-			if (this.gridPeakLimit) {
+			// fast charging suspends the target
+			if (this.gridPeakLimit && store.state?.gridPeakTarget) {
 				result["peakLimit"] = {
 					value: this.gridPeakLimit,
 					warning: this.gridPeakLimitRaised,

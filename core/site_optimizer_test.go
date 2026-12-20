@@ -1171,7 +1171,7 @@ func TestGridExportLimit(t *testing.T) {
 	// disabled by default
 	assert.Equal(t, 0.0, site.GetGridExportLimit())
 
-	// negative value rejected, limit unchanged
+	// invalid value rejected, limit unchanged, see TestValidateExportLimit
 	require.Error(t, site.SetGridExportLimit(-1))
 	assert.Equal(t, 0.0, site.GetGridExportLimit())
 
@@ -1724,7 +1724,7 @@ func TestOptimizerRerunAfterBusy(t *testing.T) {
 	assert.True(t, site.optimizer.updated.After(last), "pending trigger must bypass interval gate")
 }
 
-func TestValidateDemand(t *testing.T) {
+func TestValidateSeries(t *testing.T) {
 	ts := []time.Time{time.Unix(0, 0)}
 	dt := []int{900}
 
@@ -1733,15 +1733,18 @@ func TestValidateDemand(t *testing.T) {
 		ok     bool
 	}{
 		{250, true},
-		{maxDemandPower / 4, true},
-		{maxDemandPower/4 + 1, false},
+		{maxSitePower / 4, true},
+		{maxSitePower/4 + 1, false},
 		{5.1e15, false},
 		{float32(math.NaN()), false},
 		{float32(math.Inf(-1)), false},
 	} {
-		err := validateDemand(dt, []float32{tc.energy}, ts)
+		err := validateSeries("solar", dt, []float32{tc.energy}, ts)
 		assert.Equal(t, tc.ok, err == nil, "%g Wh", tc.energy)
 	}
+
+	err := validateSeries("solar", dt, []float32{maxSitePower}, ts)
+	assert.ErrorContains(t, err, "invalid solar forecast")
 }
 
 func TestOptimizerSelfHosted(t *testing.T) {
