@@ -30,13 +30,12 @@ func getOperators(w http.ResponseWriter, req *http.Request) {
 
 	if data, err := Load(); err == nil {
 		for _, op := range data.Operators {
-			if len(op.Modules()) == 0 {
-				continue
-			}
-
 			var modules []string
 			for _, m := range op.Modules() {
 				modules = append(modules, "Modul "+strconv.Itoa(m))
+			}
+			if len(modules) == 0 {
+				continue
 			}
 
 			res = append(res, service.Option{

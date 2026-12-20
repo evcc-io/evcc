@@ -54,18 +54,14 @@ func (q Quarter) active() bool {
 	return q.HT != "" || q.NT != ""
 }
 
-var load = sync.OnceValues(func() (Data, error) {
+// Load returns the embedded data
+var Load = sync.OnceValues(func() (Data, error) {
 	var res Data
 	if err := json.Unmarshal(raw, &res); err != nil {
 		return res, err
 	}
 	return res, res.Validate()
 })
-
-// Load returns the embedded data
-func Load() (Data, error) {
-	return load()
-}
 
 // Validate checks names are unique and all zones parse
 func (d Data) Validate() error {
