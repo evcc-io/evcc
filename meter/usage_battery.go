@@ -2,6 +2,7 @@ package meter
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -11,6 +12,8 @@ import (
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
 )
+
+var errRatingUnavailable = errors.New("rating unavailable")
 
 type batteryCapacity struct {
 	Capacity float64
@@ -33,12 +36,7 @@ type batteryCapacityCtx struct {
 // number or a float plugin config; nil/zero means not configured. A plugin
 // capacity is read once, then cached.
 func (m *batteryCapacityCtx) Decorator(ctx context.Context) (func() (float64, error), error) {
-	get, err := resolveFloat(ctx, m.Capacity)
-	if err != nil {
-		// not all devices expose the rating- must not fail configuration
-		util.NewLogger("meter").WARN.Printf("capacity: %v", err)
-		return nil, nil
-	}
+	get := resolveRating(ctx, "capacity", m.Capacity)
 	if get == nil {
 		return nil, nil
 	}
@@ -74,6 +72,11 @@ func keep(get func() (float64, error), once bool) func() (float64, error) {
 // resolveFloat resolves a static number or float plugin config to a getter.
 // nil/zero static returns a nil getter (not configured).
 func resolveFloat(ctx context.Context, v any) (func() (float64, error), error) {
+	return resolveFloatOpt(ctx, v, false)
+}
+
+// resolveFloatOpt is resolveFloat. With positive, a plugin reading <= 0 is an error.
+func resolveFloatOpt(ctx context.Context, v any, positive bool) (func() (float64, error), error) {
 	switch v := v.(type) {
 	case nil:
 		return nil, nil
@@ -92,7 +95,21 @@ func resolveFloat(ctx context.Context, v any) (func() (float64, error), error) {
 		if err != nil {
 			return nil, err
 		}
+		if positive {
+			get = positiveFloat(get)
+		}
 		return keep(get, false), nil
+	}
+}
+
+// positiveFloat rejects readings <= 0, so they are neither cached nor used as limit.
+func positiveFloat(get func() (float64, error)) func() (float64, error) {
+	return func() (float64, error) {
+		v, err := get()
+		if err == nil && v <= 0 {
+			return 0, errRatingUnavailable
+		}
+		return v, err
 	}
 }
 
@@ -178,9 +195,10 @@ func (m *batteryGridChargePowerCtx) Decorator(ctx context.Context) (func() (floa
 }
 
 // resolveRating resolves a device rating. Not all devices expose it, so a plugin
-// that cannot be created is logged and treated as not configured.
+// that cannot be created is logged and treated as not configured. Modbus NaN decodes
+// as 0, so a reading <= 0 is unavailable.
 func resolveRating(ctx context.Context, name string, v any) func() (float64, error) {
-	get, err := resolveFloat(ctx, v)
+	get, err := resolveFloatOpt(ctx, v, true)
 	if err != nil {
 		util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).WARN.Printf("%s: %v", name, err)
 		return nil

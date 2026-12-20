@@ -124,6 +124,24 @@ func TestKeepOnce(t *testing.T) {
 	require.Equal(t, 2, reads, "cached after first success")
 }
 
+func TestRatingUnavailableNotCached(t *testing.T) {
+	var reads int
+	g := keep(positiveFloat(func() (float64, error) {
+		reads++
+		if reads == 1 {
+			return 0, nil // NaN register
+		}
+		return 12.5, nil
+	}), true)
+
+	_, err := g()
+	require.ErrorIs(t, err, errRatingUnavailable)
+
+	v, err := g()
+	require.NoError(t, err)
+	require.Equal(t, 12.5, v)
+}
+
 func TestKeepLastGood(t *testing.T) {
 	var fail bool
 	g := keep(func() (float64, error) {
