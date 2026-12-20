@@ -56,6 +56,23 @@ func (g Gradient) PerSoc() float64 {
 	return g.Energy / g.Soc
 }
 
+// Efficiency returns the charge efficiency the gradient implies for the capacity in Wh and if it is plausible
+func (g Gradient) Efficiency(capacity float64) (float64, bool) {
+	if g.Soc <= 0 {
+		return 0, false
+	}
+	return efficiency(capacity, g.PerSoc())
+}
+
+// efficiency returns the charge efficiency the energy per soc percent implies for the capacity in Wh and if it is plausible
+func efficiency(capacity, perSoc float64) (float64, bool) {
+	if perSoc <= 0 {
+		return 0, false
+	}
+	eff := capacity / (perSoc * 100)
+	return eff, eff >= minEfficiency && eff <= maxEfficiency
+}
+
 // add returns the sum with the given measurement, scaled down to at most maxSoc so older measurements fade
 func (g Gradient) add(energy, soc float64) Gradient {
 	res := Gradient{Energy: g.Energy + energy, Soc: g.Soc + soc}
@@ -106,10 +123,11 @@ func (s *Estimator) Reset() {
 
 	prior := Gradient{Energy: defaultSoc * s.capacity / ChargeEfficiency / 100, Soc: defaultSoc}
 	if s.store != nil {
-		if g := s.store.GetChargeGradient(); g.Soc > 0 && s.plausible(g.PerSoc()) {
+		g := s.store.GetChargeGradient()
+		if eff, ok := g.Efficiency(s.capacity); ok {
 			prior = g
 		} else if g.Soc > 0 {
-			s.log.WARN.Printf("ignoring stored soc gradient: %.1fWh (efficiency: %.0f%%), check vehicle capacity", g.PerSoc(), s.efficiency(g.PerSoc())*100)
+			s.log.WARN.Printf("ignoring stored soc gradient: %.1fWh (efficiency: %.0f%%), check vehicle capacity", g.PerSoc(), eff*100)
 		}
 	}
 
@@ -118,20 +136,6 @@ func (s *Estimator) Reset() {
 		prior:            prior,
 		learned:          prior,
 	}
-}
-
-// efficiency returns the charge efficiency implied by the gradient
-func (s *Estimator) efficiency(gradient float64) float64 {
-	return s.capacity / (gradient * 100)
-}
-
-// plausible checks if the gradient implies a plausible charge efficiency
-func (s *Estimator) plausible(gradient float64) bool {
-	if gradient <= 0 {
-		return false
-	}
-	eff := s.efficiency(gradient)
-	return eff >= minEfficiency && eff <= maxEfficiency
 }
 
 // virtualCapacity returns the estimated capacity including charge losses in Wh
@@ -153,8 +157,9 @@ func (s *Estimator) learn(socDiff, energyDiff float64) {
 		return
 	}
 
-	if g := energyDiff / socDiff; !s.plausible(g) {
-		s.log.DEBUG.Printf("ignoring soc gradient: %.1fWh (efficiency: %.0f%%)", g, s.efficiency(g)*100)
+	g := energyDiff / socDiff
+	if eff, ok := efficiency(s.capacity, g); !ok {
+		s.log.DEBUG.Printf("ignoring soc gradient: %.1fWh (efficiency: %.0f%%)", g, eff*100)
 		return
 	}
 

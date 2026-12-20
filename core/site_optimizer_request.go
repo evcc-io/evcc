@@ -354,9 +354,9 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 	soc := lp.GetSoc()       // percent
 
 	// charging efficiency learned by the soc estimator, the request's until one was learned
-	if g := vehicle.Settings(site.log, v).GetChargeGradient(); g.Soc > 0 && capacity > 0 {
+	if eff, ok := vehicle.Settings(site.log, v).GetChargeGradient().Efficiency(capacity * 1e3); ok {
 		// shortcut: the optimizer accepts at most 1, a capacity entered too high plans too long until it accepts more
-		bat.EtaC = float32(min(capacity*1e3/(100*g.PerSoc()), 1))
+		bat.EtaC = float32(min(eff, 1))
 	}
 
 	// without capacity or soc there is no battery state to model, but a session energy

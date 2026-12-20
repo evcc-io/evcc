@@ -421,6 +421,11 @@ func TestLoadpointRequestVehicleEfficiency(t *testing.T) {
 	settings.SetChargeGradient(soc.Gradient{Energy: 9000, Soc: 100})
 	req, _ = site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
 	assert.Equal(t, float32(1), req.EtaC)
+
+	// an implausible gradient is not handed on
+	settings.SetChargeGradient(soc.Gradient{Energy: 50000, Soc: 100})
+	req, _ = site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
+	assert.Zero(t, req.EtaC)
 }
 
 // TestApplyPlanGoalEnergy guards that an energy plan only asks for the missing energy on top of
