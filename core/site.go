@@ -70,16 +70,17 @@ type Site struct {
 	CurtailersRef []string     `mapstructure:"curtailers"`    // Curtailment device references
 
 	// meters
-	circuit         api.Circuit                    // Circuit
-	hems            api.HEMS                       // HEMS (set by configureHEMS at boot)
-	gridMeter       config.Device[api.Meter]       // Grid usage meter
-	pvMeters        []config.Device[api.Meter]     // PV generation meters
-	batteryMeters   []config.Device[api.Meter]     // Battery charging meters
+	circuit        api.Circuit                // Circuit
+	hems           api.HEMS                   // HEMS (set by configureHEMS at boot)
+	gridMeter      config.Device[api.Meter]   // Grid usage meter
+	pvMeters       []config.Device[api.Meter] // PV generation meters
+	batteryMeters  []config.Device[api.Meter] // Battery charging meters
+	extMeters      []config.Device[api.Meter] // External meters - for monitoring only
+	auxMeters      []config.Device[api.Meter] // Auxiliary meters
+	consumerMeters []config.Device[api.Meter] // Consumer meters
+	curtailers     []config.Device[api.Curtailer]
+
 	batteryLearners map[string]*soc.BatteryLearner // learned gradients by battery name, meter goroutine only
-	extMeters       []config.Device[api.Meter]     // External meters - for monitoring only
-	auxMeters       []config.Device[api.Meter]     // Auxiliary meters
-	consumerMeters  []config.Device[api.Meter]     // Consumer meters
-	curtailers      []config.Device[api.Curtailer]
 
 	// current HEMS dim decision, nil without HEMS statement
 	dimState *dimState
