@@ -2,12 +2,9 @@ package vehicle
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/evcc-io/evcc/api"
-	"github.com/evcc-io/evcc/util"
 	stellantis "github.com/fwelvering/stellantis-ssdp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -95,50 +92,4 @@ func TestStellantisProviderWithoutBattery(t *testing.T) {
 
 	_, _, err = v.Position()
 	assert.ErrorIs(t, err, api.ErrNotAvailable)
-}
-
-func TestStellantisProviderWakeUp(t *testing.T) {
-	stale := `{"updatedAt": "2020-01-01T00:00:00Z", "vehicle": {"energies": [{"type": "Electric", "extension": {"electric": {"charging": {"plugged": true, "status": "InProgress"}}}}]}}`
-
-	for _, tc := range []struct {
-		name string
-		body string
-		wake bool
-	}{
-		{"plugged and stale", stale, true},
-		{"finished", strings.Replace(stale, "InProgress", "Finished", 1), false},
-		{"not plugged", strings.Replace(stale, `"plugged": true`, `"plugged": false`, 1), false},
-		{"fresh", strings.Replace(stale, "2020-01-01T00:00:00Z", time.Now().UTC().Format(time.RFC3339), 1), false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var res stellantis.Telemetry
-			require.NoError(t, json.Unmarshal([]byte(tc.body), &res))
-
-			woken := make(chan struct{}, 2)
-			v := &stellantisProvider{
-				log:      util.NewLogger("test"),
-				reset:    func() {},
-				expiry:   5 * time.Minute,
-				interval: time.Hour,
-				wake: func() error {
-					woken <- struct{}{}
-					return nil
-				},
-			}
-
-			v.refresh(res)
-			v.refresh(res)
-
-			if tc.wake {
-				select {
-				case <-woken:
-				case <-time.After(time.Second):
-					t.Fatal("not woken up")
-				}
-			}
-
-			time.Sleep(50 * time.Millisecond)
-			assert.Empty(t, woken, "once per interval")
-		})
-	}
 }

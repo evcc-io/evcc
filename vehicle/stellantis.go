@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
@@ -22,6 +23,7 @@ func init() {
 type Stellantis struct {
 	*embed
 	*stellantisProvider
+	implement.Caps
 }
 
 // stellantisLog adapts the logger to the library
@@ -56,12 +58,10 @@ func NewStellantisFromConfig(other map[string]any) (api.Vehicle, error) {
 		VIN      string
 		PIN      string
 		SMSCode  string
-		Expiry   time.Duration
 		Cache    time.Duration
 	}{
-		Brand:  "jeep",
-		Expiry: expiry,
-		Cache:  interval,
+		Brand: "jeep",
+		Cache: interval,
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
@@ -98,20 +98,27 @@ func NewStellantisFromConfig(other map[string]any) (api.Vehicle, error) {
 		return nil, err
 	}
 
-	var wake func() error
+	v := &Stellantis{
+		embed:              &cc.embed,
+		stellantisProvider: newStellantisProvider(client, vin, cc.Cache),
+		Caps:               implement.New(),
+	}
 
-	// the pin authorizes remote commands, which are used to wake the vehicle up for fresh data
+	// the pin authorizes remote commands, which are used to wake the vehicle up
 	if cc.PIN != "" {
 		remote, err := stellantis.NewRemote(lib, identity, client, cc.PIN, cc.SMSCode)
 		if err != nil {
 			return nil, fmt.Errorf("remote commands: %w", err)
 		}
 
-		wake = func() error { return remote.WakeUp(vin) }
+		implement.Has(v, implement.Resurrector(func() error {
+			if err := remote.WakeUp(vin); err != nil {
+				return err
+			}
+			v.reset()
+			return nil
+		}))
 	}
 
-	return &Stellantis{
-		embed:              &cc.embed,
-		stellantisProvider: newStellantisProvider(log, client, vin, cc.Cache, cc.Expiry, wake),
-	}, nil
+	return v, nil
 }

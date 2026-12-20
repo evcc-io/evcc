@@ -2,7 +2,6 @@ package vehicle
 
 import (
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -14,79 +13,15 @@ import (
 type stellantisProvider struct {
 	statusG func() (stellantis.Telemetry, error)
 	reset   func()
-
-	log      *util.Logger
-	wake     func() error
-	expiry   time.Duration
-	interval time.Duration
-
-	mu       sync.Mutex
-	lastWake time.Time
-	waking   bool
 }
 
-// newStellantisProvider creates a vehicle api provider. With wake, the vehicle is woken up while it is plugged in
-// and its telemetry is older than expiry, at most once per cache interval.
-func newStellantisProvider(log *util.Logger, client *stellantis.API, vin string, cache, expiry time.Duration, wake func() error) *stellantisProvider {
-	impl := &stellantisProvider{
-		log:      log,
-		wake:     wake,
-		expiry:   expiry,
-		interval: cache,
-	}
-
+// newStellantisProvider creates a vehicle api provider
+func newStellantisProvider(client *stellantis.API, vin string, cache time.Duration) *stellantisProvider {
 	c := util.ResettableCached(func() (stellantis.Telemetry, error) {
-		res, err := client.Telemetry(vin)
-		if err == nil {
-			impl.refresh(res)
-		}
-		return res, err
+		return client.Telemetry(vin)
 	}, cache)
 
-	impl.statusG, impl.reset = c.Get, c.Reset
-
-	return impl
-}
-
-// refresh wakes the vehicle up if its telemetry is stale while it is plugged in
-func (v *stellantisProvider) refresh(res stellantis.Telemetry) {
-	if v.wake == nil {
-		return
-	}
-
-	e, ok := res.Electric()
-	if !ok {
-		return
-	}
-
-	charging := e.Extension.Electric.Charging
-	if !charging.Plugged || strings.EqualFold(charging.Status, "Finished") || time.Since(res.UpdatedAt) < v.expiry {
-		return
-	}
-
-	v.mu.Lock()
-	defer v.mu.Unlock()
-
-	if v.waking || time.Since(v.lastWake) < v.interval {
-		return
-	}
-	v.waking, v.lastWake = true, time.Now()
-
-	// the next poll gets the fresh telemetry
-	go func() {
-		err := v.wake()
-
-		v.mu.Lock()
-		v.waking = false
-		v.mu.Unlock()
-
-		if err != nil {
-			v.log.ERROR.Printf("wake up: %v", err)
-			return
-		}
-
-		v.reset()
-	}()
+	return &stellantisProvider{statusG: c.Get, reset: c.Reset}
 }
 
 // electric returns the traction battery of the vehicle
