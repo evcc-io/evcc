@@ -8,6 +8,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
+	"github.com/evcc-io/evcc/core/soc"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
 )
@@ -233,4 +234,20 @@ func (v *adapter) SetPlanStrategy(planStrategy api.PlanStrategy) error {
 	v.requestUpdate()
 
 	return nil
+}
+
+// GetChargeGradient returns the learned charge gradient, zero if unknown
+func (v *adapter) GetChargeGradient() soc.Gradient {
+	var res soc.Gradient
+	if err := settings.Json(v.key()+keys.ChargeGradient, &res); err != nil {
+		return soc.Gradient{}
+	}
+	return res
+}
+
+// SetChargeGradient stores the learned charge gradient
+func (v *adapter) SetChargeGradient(gradient soc.Gradient) {
+	if err := settings.SetJson(v.key()+keys.ChargeGradient, gradient); err != nil {
+		v.log.ERROR.Printf("charge gradient: %v", err)
+	}
 }

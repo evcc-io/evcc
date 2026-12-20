@@ -13,6 +13,7 @@ import (
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/metrics"
 	"github.com/evcc-io/evcc/core/types"
+	"github.com/evcc-io/evcc/core/vehicle"
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util/config"
@@ -267,7 +268,7 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 
 	for _, b := range batteries {
 		// vehicles cannot export
-		b.cfg.PA = endOfHorizonValue(req.TimeSeries.PN, req.TimeSeries.PE, eta, b.detail.loadpoint == nil)
+		b.cfg.PA = endOfHorizonValue(req.TimeSeries.PN, req.TimeSeries.PE, etaC(&b.cfg), b.detail.loadpoint == nil)
 		req.Batteries = append(req.Batteries, b.cfg)
 		details.BatteryDetails = append(details.BatteryDetails, b.detail)
 	}
@@ -352,6 +353,12 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 	capacity := v.Capacity() // kWh
 	soc := lp.GetSoc()       // percent
 
+	// charging efficiency learned by the soc estimator, the request's until one was learned
+	if g := vehicle.Settings(site.log, v).GetChargeGradient(); g.Soc > 0 && capacity > 0 {
+		// shortcut: the optimizer accepts at most 1, a capacity entered too high plans too long until it accepts more
+		bat.EtaC = float32(min(capacity*1e3/(100*g.PerSoc()), 1))
+	}
+
 	// without capacity or soc there is no battery state to model, but a session energy
 	// limit still bounds the charge- use charged energy as state (see remainingLimitEnergy)
 	if limit := lp.GetLimitEnergy(); limit > 0 && (capacity == 0 || soc == 0) {
@@ -362,7 +369,7 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 		bat.SInitial = float32(socToWh(capacity, soc))
 		if soc == 0 {
 			// vehicle without soc: estimate stored energy from session charged energy
-			bat.SInitial = float32(lp.GetChargedEnergy() * eta) // Wh
+			bat.SInitial = float32(lp.GetChargedEnergy()) * etaC(&bat) // Wh
 		}
 		bat.SMax = max(bat.SInitial, float32(maxSoc)) // prevent infeasible if current soc above maximum
 		if capacity == 0 {
@@ -430,7 +437,7 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 
 	if demand != nil {
 		// after prorate, so the shortened first slot counts with the energy it really carries
-		bat.PDemand = clearDemandWhenFull(prorate(demand, firstSlotDuration), bat.SMax-bat.SInitial)
+		bat.PDemand = clearDemandWhenFull(prorate(demand, firstSlotDuration), bat.SMax-bat.SInitial, etaC(&bat))
 	}
 
 	// always charge is not held back for late charging
@@ -494,6 +501,14 @@ func optimizerCircuits(root api.Circuit, batteries []optimizerBattery) []optimiz
 	return res
 }
 
+// etaC returns the charging efficiency the optimizer applies to the battery
+func etaC(bat *optimizer.BatteryConfig) float32 {
+	if bat.EtaC > 0 {
+		return bat.EtaC
+	}
+	return eta
+}
+
 // clearDemandWhenFull zeroes the charge demand from the slot the accumulated energy fills the
 // vehicle. The optimizer drops the demand at s_max anyway, but pays two binaries per slot to
 // detect it, so slots that cannot bind are worth not asking about. Losses are accounted for.
@@ -501,7 +516,7 @@ func optimizerCircuits(root api.Circuit, batteries []optimizerBattery) []optimiz
 // The cut assumes the demand is met every slot. A grid import limit can throttle charging below
 // it, moving the real fill point later than the estimate - the next request corrects that from
 // the measured soc, and the near slots are never affected because the cut sits a full charge away.
-func clearDemandWhenFull(demand []float32, headroom float32) []float32 {
+func clearDemandWhenFull(demand []float32, headroom, eta float32) []float32 {
 	res := slices.Clone(demand)
 
 	var acc float32
@@ -970,7 +985,7 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 		slot := planSlot(now, ts)
 		switch {
 		case slot >= minLen:
-			if rest := goal - float64(bat.CMax)*eta*ts.Sub(end).Hours(); rest > float64(bat.SInitial) {
+			if rest := goal - float64(bat.CMax*etaC(bat))*ts.Sub(end).Hours(); rest > float64(bat.SInitial) {
 				setPlanGoal(bat, minLen, minLen-1, rest)
 			}
 		case slot >= 0:

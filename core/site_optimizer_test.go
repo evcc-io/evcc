@@ -11,7 +11,9 @@ import (
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
+	"github.com/evcc-io/evcc/core/soc"
 	"github.com/evcc-io/evcc/core/types"
+	"github.com/evcc-io/evcc/core/vehicle"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
@@ -377,6 +379,48 @@ func TestLoadpointRequestPlannerGoalAboveLimit(t *testing.T) {
 	assert.Equal(t, float32(9500), req.SMax)
 	// 4.5 kWh stored take 5 kWh from the grid, none of it cleared at the 80% limit
 	assert.InDeltaSlice(t, []float32{0, 1250, 1250, 1250, 1250, 0, 0, 0}, req.PDemand, 1)
+}
+
+// TestLoadpointRequestVehicleEfficiency guards that the efficiency learned by the soc estimator
+// is handed to the optimizer, capped at the 1 the optimizer accepts
+func TestLoadpointRequestVehicleEfficiency(t *testing.T) {
+	config.Reset()
+	t.Cleanup(config.Reset)
+
+	site := &Site{log: util.NewLogger("foo")}
+	ctrl := gomock.NewController(t)
+
+	v := api.NewMockVehicle(ctrl)
+	v.EXPECT().Capacity().Return(10.0).AnyTimes()
+	v.EXPECT().GetTitle().Return("").AnyTimes()
+	require.NoError(t, config.Vehicles().Add(config.NewStaticDevice(config.Named{Name: "eta"}, api.Vehicle(v))))
+
+	lp := loadpoint.NewMockAPI(ctrl)
+	lp.EXPECT().GetVehicle().Return(v).AnyTimes()
+	lp.EXPECT().GetSoc().Return(50.0).AnyTimes()
+	lp.EXPECT().EffectiveLimitSoc().Return(80).AnyTimes()
+	lp.EXPECT().GetLimitEnergy().Return(0.0).AnyTimes()
+	lp.EXPECT().GetTitle().Return("lp").AnyTimes()
+	lp.EXPECT().EffectiveMinPower().Return(4140.0).AnyTimes()
+	lp.EXPECT().EffectiveMaxPower().Return(11040.0).AnyTimes()
+	lp.EXPECT().GetMode().Return(api.ModeOff).AnyTimes()
+	lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
+
+	settings := vehicle.Settings(site.log, v)
+
+	// no learned gradient uses the request's efficiency
+	req, _ := site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
+	assert.Zero(t, req.EtaC)
+
+	// 125 Wh per soc percent of a 10 kWh battery is 80%
+	settings.SetChargeGradient(soc.Gradient{Energy: 12500, Soc: 100})
+	req, _ = site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
+	assert.InDelta(t, 0.8, req.EtaC, 1e-6)
+
+	// a capacity entered too high implies more than 100%
+	settings.SetChargeGradient(soc.Gradient{Energy: 9000, Soc: 100})
+	req, _ = site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
+	assert.Equal(t, float32(1), req.EtaC)
 }
 
 // TestApplyPlanGoalEnergy guards that an energy plan only asks for the missing energy on top of

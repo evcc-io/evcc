@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/soc"
 )
 
 var _ API = (*dummy)(nil)
@@ -81,4 +82,11 @@ func (v *dummy) GetPlanStrategy() api.PlanStrategy {
 
 func (v *dummy) SetPlanStrategy(strategy api.PlanStrategy) error {
 	return nil
+}
+
+func (v *dummy) GetChargeGradient() soc.Gradient {
+	return soc.Gradient{}
+}
+
+func (v *dummy) SetChargeGradient(gradient soc.Gradient) {
 }

@@ -32,7 +32,8 @@ func TestSessionResetsSocEstimator(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	vehicle := api.NewMockVehicle(ctrl)
 	vehicle.EXPECT().GetTitle().Return("vehicle").AnyTimes()
-	vehicle.EXPECT().Capacity().Return(80.0)
+	// 85 kWh at 85% efficiency starts from the 1000 Wh/% the session measures
+	vehicle.EXPECT().Capacity().Return(85.0)
 
 	lp := &Loadpoint{
 		log:         util.NewLogger("foo"),
@@ -52,6 +53,9 @@ func TestSessionResetsSocEstimator(t *testing.T) {
 	assert.Equal(t, 40.0, lp.vehicleSoc)
 
 	fetchedSoc := 30.0
+	lp.socEstimator.Soc(&fetchedSoc, lp.GetChargedEnergy())
+	lp.energyMetrics.Update(10)
+	fetchedSoc = 40
 	lp.socEstimator.Soc(&fetchedSoc, lp.GetChargedEnergy())
 	lp.energyMetrics.Update(30)
 	fetchedSoc = 60

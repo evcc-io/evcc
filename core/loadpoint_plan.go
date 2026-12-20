@@ -107,7 +107,7 @@ func (lp *Loadpoint) unsampledSoc(v api.Vehicle, estimator *soc.Estimator) (floa
 		return 0, false
 	}
 
-	return lp.getChargedEnergy() / (v.Capacity() * 1e3 / soc.ChargeEfficiency) * 100, true
+	return lp.getChargedEnergy() / estimator.VirtualCapacity() * 100, true
 }
 
 // getPlanRequiredDuration is the estimated total charging duration
@@ -116,7 +116,7 @@ func (lp *Loadpoint) getPlanRequiredDuration(goal, maxPower float64) time.Durati
 		switch v, estimator := lp.getVehicleAndSocEstimator(); {
 		case estimator != nil:
 			if chargedSoc, ok := lp.unsampledSoc(v, estimator); ok {
-				return soc.RemainingChargeDuration(goal, maxPower, chargedSoc, v.Capacity())
+				return estimator.RemainingChargeDurationFrom(goal, maxPower, chargedSoc)
 			}
 			return estimator.RemainingChargeDuration(goal, maxPower)
 		case v != nil:
