@@ -31,6 +31,10 @@ type credentials struct {
 	Expiration                           float64 // unix seconds
 }
 
+func (c *credentials) expiresIn() time.Duration {
+	return time.Until(time.Unix(int64(c.Expiration), 0))
+}
+
 type Identity struct {
 	*request.Helper
 	user, password string
@@ -203,9 +207,9 @@ func (v *Identity) signingCredentials() (*credentials, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
-	if v.creds == nil || time.Until(time.Unix(int64(v.creds.Expiration), 0)) <= time.Minute {
+	if v.creds == nil || v.creds.expiresIn() <= time.Minute {
 		if err := v.login(); err != nil {
-			if v.creds == nil || time.Until(time.Unix(int64(v.creds.Expiration), 0)) <= 0 {
+			if v.creds == nil || v.creds.expiresIn() <= 0 {
 				return nil, fmt.Errorf("login failed: %w", err)
 			}
 		}
