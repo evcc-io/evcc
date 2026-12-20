@@ -148,6 +148,7 @@ type Loadpoint struct {
 	chargerSwitched     time.Time        // Charger enabled/disabled timestamp
 	phasesSwitched      time.Time        // Phase switch timestamp
 	circuitGranted      time.Time        // Circuit raised the offer timestamp
+	circuitDeclined     bool             // Vehicle left its offer unused, reserves no circuit headroom
 	vehicleDetectTicker *clock.Ticker
 	vehicleIdentifier   string
 
@@ -1117,9 +1118,17 @@ func (lp *Loadpoint) setLimit(current float64) error {
 		if granted < minCurrent {
 			granted = 0
 		}
+		// a vehicle that left its offer unused reserves nothing until it charges or disconnects,
+		// lower ranked loads would shed for it and return over and over
+		if lp.charging() || !lp.connected() {
+			lp.circuitDeclined = false
+		} else if lp.enabled && lp.clock.Since(lp.chargerSwitched) > chargerSwitchDuration {
+			lp.circuitDeclined = true
+		}
+
 		var deniedCurrent float64
 		// a vehicle drawing more than 1A below its offer needs no more, its measurement gap is not denied
-		if !lp.charging() || actualCurrent+1 >= lp.offeredCurrent {
+		if !lp.circuitDeclined && (!lp.charging() || actualCurrent+1 >= lp.offeredCurrent) {
 			deniedCurrent = max(0, current-granted)
 		}
 

@@ -234,9 +234,17 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 
 	if site.batteryMode == api.BatteryCharge {
 		// stop for the demand of higher ranked loads only, not for the slot budget of the grid peak limit:
-		// old == new returns new iff the headroom left after that demand is not negative
-		if power, current := site.circuit.Reserved(rankBattery); power > 0 && site.circuit.ValidatePower(rankBattery, 1, 1) < 1 ||
-			current > 0 && site.circuit.ValidateCurrent(rankBattery, 1, 1) < 1 {
+		// old == new returns less than 1 iff the headroom left after that demand is below -(old-1).
+		// Lower ranked loadpoints shed first, the battery stops for what they cannot free
+		flexPower, flexCurrent := 1.0, 1.0
+		for _, lp := range site.activeLoadpoints() {
+			if lp.GetCircuit() != nil && lp.circuitRank() < rankBattery {
+				flexPower += lp.GetChargePower()
+				flexCurrent += lp.GetMaxPhaseCurrent()
+			}
+		}
+		if reservedPower, reservedCurrent := site.circuit.Reserved(rankBattery); reservedPower > 0 && site.circuit.ValidatePower(rankBattery, flexPower, flexPower) < 1 ||
+			reservedCurrent > 0 && site.circuit.ValidateCurrent(rankBattery, flexCurrent, flexCurrent) < 1 {
 			site.log.DEBUG.Println("battery mode: higher ranked load needs headroom, stop charging")
 			return true
 		}

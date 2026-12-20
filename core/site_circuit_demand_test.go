@@ -16,6 +16,41 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+// TestSiteBatteryChargeFlexibleShedsFirst verifies that grid charging continues while a flexible loadpoint
+// can free the headroom a higher ranked load waits for
+func TestSiteBatteryChargeFlexibleShedsFirst(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 0, 10000, implement.Meter(func() (float64, error) {
+		return 10000, nil
+	}), 0)
+	require.NoError(t, err)
+	require.NoError(t, c.Update(nil))
+
+	batCon := batteryControllerMock(ctrl)
+	batCon.EXPECT().SetBatteryMode(gomock.Any()).Return(nil).AnyTimes()
+
+	site := &Site{
+		log:         util.NewLogger("site"),
+		circuit:     c,
+		batteryMode: api.BatteryCharge,
+		loadpoints:  []*Loadpoint{{log: util.NewLogger("lp"), circuit: c, mode: api.ModeSmart, chargePower: 5000}},
+		batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, api.Meter(&struct {
+			api.Meter
+			api.BatteryController
+			api.BatteryPowerLimiter
+		}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: 5000}}))},
+	}
+
+	c.SetDemand("fixed", rankFixed, api.CircuitDemand{Want: 3000, Denied: 3000}, api.CircuitDemand{})
+	site.updateBatteryMode(true, false, api.Rate{})
+	assert.Equal(t, api.BatteryCharge, site.GetBatteryMode(), "flexible loadpoint can shed 3 kW")
+
+	c.SetDemand("fixed", rankFixed, api.CircuitDemand{Want: 6000, Denied: 6000}, api.CircuitDemand{})
+	site.updateBatteryMode(true, false, api.Rate{})
+	assert.Equal(t, api.BatteryHoldDischarge, site.GetBatteryMode(), "flexible loadpoint cannot shed 6 kW")
+}
+
 // TestSiteBatteryChargeCircuitDemand simulates three 11 kW loadpoints and a 10 kW battery on a 34.5 kW circuit:
 // grid charging reserves its headroom, only flexible loadpoints pause for it, one at a time until it fits
 func TestSiteBatteryChargeCircuitDemand(t *testing.T) {

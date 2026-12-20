@@ -247,3 +247,28 @@ func TestSetLimitCircuitPendingGrant(t *testing.T) {
 	require.NoError(t, flex.setLimit(16))
 	assert.False(t, flex.enabled, "grant is not offered twice")
 }
+
+// A vehicle that left its offer unused loses it on a full circuit without reserving it again
+func TestSetLimitCircuitDeclinedOffer(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	flex := meterlessLoadpoint(api.NewMockCharger(ctrl), c, api.StatusC, 16)
+
+	fixedChg := api.NewMockCharger(ctrl)
+	fixed := meterlessLoadpoint(fixedChg, c, api.StatusB, 16)
+	fixed.mode = api.ModeNow
+	fixed.chargeCurrents = []float64{0, 0, 0}
+
+	require.NoError(t, c.Update([]api.CircuitLoad{flex, fixed}))
+	require.Equal(t, 16.0, c.GetMaxPhaseCurrent())
+
+	fixedChg.EXPECT().Enable(false).Return(nil)
+	require.NoError(t, fixed.setLimit(16))
+	assert.False(t, fixed.enabled)
+
+	_, reserved := c.Reserved(0)
+	assert.Zero(t, reserved)
+}
