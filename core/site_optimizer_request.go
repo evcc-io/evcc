@@ -90,8 +90,7 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 		minLen = min(minLen, len(solar))
 	}
 
-	hosted := optimizerURI() == OPTIMIZER_URI
-	if hosted {
+	if !OptimizerSelfHosted() {
 		minLen = slotsUntil(grid, optimizerHorizon(time.Now()), minLen)
 	}
 
@@ -285,7 +284,7 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 		return req, details, err
 	}
 
-	after, err := coarseSlotsAfter(hosted)
+	after, err := coarseSlotsAfter(!OptimizerSelfHosted())
 	if err != nil {
 		site.log.WARN.Println("optimizer:", err)
 	}
@@ -544,6 +543,15 @@ func (site *Site) batteryRequest(dev config.Device[api.Meter], b types.Measureme
 		}
 	}
 
+	// a failed read keeps grid charging at the charge power limit
+	if m, ok := api.Cap[api.BatteryGridChargeLimiter](instance); ok {
+		if power, err := m.GetGridChargePower(); err == nil {
+			bat.CMaxImp = float32(power)
+		} else {
+			site.log.WARN.Printf("optimizer: battery %s grid charge power: %v", deviceTitleOrName(dev), err)
+		}
+	}
+
 	// soc limits measured by updateBatteryMeters; a failed read keeps the defaults
 	if b.MinSoc != nil && b.MaxSoc != nil {
 		minSoc, maxSoc := *b.MinSoc, *b.MaxSoc
@@ -566,9 +574,15 @@ func (site *Site) batteryRequest(dev config.Device[api.Meter], b types.Measureme
 		detail.modes = ctrl.BatteryModes()
 	}
 
+	// grid charging demand must not exceed what the battery may charge from grid
+	gridCMax := bat.CMax
+	if bat.CMaxImp > 0 {
+		gridCMax = min(gridCMax, bat.CMaxImp)
+	}
+
 	// tariff forecast-based grid charging demand
 	if bat.ChargeFromGrid {
-		if demand := site.applyBatteryGridChargeLimit(bat.CMax, planner, minLen); demand != nil {
+		if demand := site.applyBatteryGridChargeLimit(gridCMax, planner, minLen); demand != nil {
 			bat.PDemand = prorate(demand, firstSlotDuration)
 		}
 	}
@@ -588,7 +602,7 @@ func (site *Site) batteryRequest(dev config.Device[api.Meter], b types.Measureme
 			case api.BatteryCharge:
 				bat.DMax = 0
 				bat.PDemand = prorate(lo.RepeatBy(minLen, func(int) float32 {
-					return float32(float64(bat.CMax) / slotsPerHour)
+					return float32(float64(gridCMax) / slotsPerHour)
 				}), firstSlotDuration)
 			}
 		}
@@ -1076,8 +1090,7 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, bat *optimizer.Battery
 		return demand, 0
 	}
 
-	maxPower := lp.EffectiveMaxPower()
-	required := lp.GetPlanRequiredDuration(goal, maxPower)
+	required := lp.GetPlanRequiredDuration(goal, lp.PlanMaxPower())
 	if required <= 0 {
 		return demand, 0
 	}
@@ -1215,7 +1228,7 @@ func lateChargingWindow(lp loadpoint.API, sInitial float32, now time.Time) (floa
 	}
 
 	goal, socBased := lp.GetPlanGoal()
-	power := lp.EffectiveMaxPower()
+	power := lp.PlanMaxPower()
 	if goal <= 0 || power <= 0 {
 		return 0, time.Time{}
 	}

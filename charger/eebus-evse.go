@@ -41,6 +41,7 @@ type EEBus struct {
 	limitUpdated time.Time // time of last limit change
 
 	lastIdentification []string // last non-empty vehicle identification
+	chargedKWh         float64  // last session energy, kept until the next session reports
 
 	enabled   bool
 	reconnect bool
@@ -502,7 +503,10 @@ func (c *EEBus) currentPower() (float64, error) {
 func (c *EEBus) chargedEnergy() (float64, error) {
 	evEntity, ok := c.isEvConnected()
 	if !ok {
-		return 0, nil
+		// the loadpoint reads the session energy once more after disconnect
+		c.mux.RLock()
+		defer c.mux.RUnlock()
+		return c.chargedKWh, nil
 	}
 
 	if !c.cem.EvCem.IsScenarioAvailableAtEntity(evEntity, eebus.EVCEMEnergy) {
@@ -514,7 +518,11 @@ func (c *EEBus) chargedEnergy() (float64, error) {
 		return 0, api.ErrNotAvailable
 	}
 
-	return energy / 1e3, nil
+	c.mux.Lock()
+	defer c.mux.Unlock()
+	c.chargedKWh = energy / 1e3
+
+	return c.chargedKWh, nil
 }
 
 // Currents implements the api.PhaseCurrents interface

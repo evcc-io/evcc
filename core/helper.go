@@ -58,6 +58,17 @@ func circuitMaxPower(circuit api.Circuit) float64 {
 	return circuit.GetMaxPower()
 }
 
+// circuitChainMaxPower returns the lowest power limit incl. HEMS limit along the circuit chain, 0 if none is set
+func circuitChainMaxPower(circuit api.Circuit) float64 {
+	var res float64
+	for c := circuit; c != nil; c = c.GetParent() {
+		if p := c.EffectiveMaxPower(); p > 0 && (res == 0 || p < res) {
+			res = p
+		}
+	}
+	return res
+}
+
 // nonZeroEnergy reports a zero lifetime energy reading as api.ErrNotAvailable.
 func nonZeroEnergy(f float64, err error) (float64, error) {
 	if err == nil && f == 0 {

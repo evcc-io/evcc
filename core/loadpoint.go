@@ -150,11 +150,12 @@ type Loadpoint struct {
 	vehicleDetectTicker *clock.Ticker
 	vehicleIdentifier   string
 
-	charger          api.Charger
-	dimApplied       dimState // last applied HEMS dim decision
-	chargeTimer      api.ChargeTimer
-	chargeRater      api.ChargeRater
-	chargedAtStartup float64 // session energy at startup
+	charger         api.Charger
+	dimApplied      dimState // last applied HEMS dim decision
+	chargeTimer     api.ChargeTimer
+	chargeRater     api.ChargeRater
+	energyCounter   sessionCounter[float64]
+	durationCounter sessionCounter[time.Duration]
 
 	circuit        api.Circuit        // Circuit
 	chargeMeter    *chargeMeter       // Charger usage meter
@@ -536,9 +537,8 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 		lp.chargeRater = rt
 
 		// when restarting in the middle of charging session, use this as negative offset
-		if f, err := rt.ChargedEnergy(); err == nil {
-			lp.chargedAtStartup = f
-		}
+		lp.energyCounter.native = true
+		lp.energyCounter.setOffset(nil, rt.ChargedEnergy)
 	} else {
 		rt := wrapper.NewChargeRater(lp.log, lp.chargeMeter)
 		_ = lp.bus.Subscribe(evChargePower, rt.SetChargePower)
@@ -552,9 +552,11 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 	// ensure charge timer exists
 	if ct, ok := api.Cap[api.ChargeTimer](charger); ok {
 		lp.chargeTimer = ct
+		lp.durationCounter = sessionCounter[time.Duration]{native: true, known: true}
 	} else {
 		ct := wrapper.NewChargeTimer()
-		_ = lp.bus.Subscribe(evVehicleConnect, func() { ct.StartCharge(false) })
+		// the transaction cannot start before connect
+		_ = lp.bus.Subscribe(evVehicleConnect, ct.ResetCharge)
 		_ = lp.bus.Subscribe(evChargerEnable, ct.EnableCharge)
 		_ = lp.bus.Subscribe(evChargeStart, func() { ct.StartCharge(true) })
 		_ = lp.bus.Subscribe(evChargeStop, ct.StopCharge)
@@ -609,6 +611,10 @@ func (lp *Loadpoint) evChargeStartHandler() {
 	lp.publish(keys.ChargerStatusReason, api.ReasonUnknown)
 
 	lp.stopWakeUpTimer()
+
+	// charging requires a running transaction
+	lp.energyCounter.start()
+	lp.durationCounter.start()
 
 	// soc update reset
 	lp.socUpdated = time.Time{}
@@ -667,6 +673,10 @@ func (lp *Loadpoint) evVehicleConnectHandler() {
 	// immediately allow pv mode activity
 	lp.elapsePVTimer()
 
+	// charger session values are undefined until the transaction starts
+	lp.energyCounter.connect(lp.readChargedEnergy)
+	lp.durationCounter.connect(lp.readChargeDuration)
+
 	// create charging session
 	lp.createSession()
 
@@ -703,9 +713,6 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 
 	// charge status
 	lp.publish(keys.ChargerStatusReason, api.ReasonUnknown)
-
-	// forget startup energy offset
-	lp.chargedAtStartup = 0
 
 	// the previous session's SoC must not satisfy limits on the next connection
 	// skip for integrated devices: their SoC comes from the charger and the "disconnect" is the socket switching off
@@ -1970,13 +1977,17 @@ func (lp *Loadpoint) customThresholds() bool {
 // effectiveSolarShare returns the solar share. Below prioritySoc a discharging battery
 // must not cover the non-solar part of the min power, so all of it must be surplus.
 func (lp *Loadpoint) effectiveSolarShare(batteryPower float64) float64 {
-	// the optimizer plans grid use itself, the solar share setting is disabled then
-	if lp.activeSuggestion() != nil {
+	belowPrioritySoc := batteryPower > 0 && lp.GetBatteryBoost() == boostDisabled &&
+		lp.site.GetBatterySoc() < lp.site.GetPrioritySoc()
+
+	if s := lp.activeSuggestion(); s != nil {
+		if share := lp.surplusShare(s); share > 0 && !belowPrioritySoc {
+			return share
+		}
 		return 1
 	}
 	share := lp.GetSolarShare()
-	if share < 1 && batteryPower > 0 && lp.GetBatteryBoost() == boostDisabled &&
-		lp.site.GetBatterySoc() < lp.site.GetPrioritySoc() {
+	if share < 1 && belowPrioritySoc {
 		return 1
 	}
 	return share
@@ -2376,14 +2387,34 @@ func (lp *Loadpoint) updateChargeVoltages() {
 	}
 }
 
+func (lp *Loadpoint) readChargedEnergy() (float64, error) {
+	if lp.chargeRater == nil {
+		return 0, api.ErrNotAvailable
+	}
+	return lp.chargeRater.ChargedEnergy()
+}
+
+func (lp *Loadpoint) readChargeDuration() (time.Duration, error) {
+	if lp.chargeTimer == nil {
+		return 0, api.ErrNotAvailable
+	}
+	return lp.chargeTimer.ChargeDuration()
+}
+
 // publish charged energy and duration
 func (lp *Loadpoint) publishChargeProgress() {
-	if f, err := lp.chargeRater.ChargedEnergy(); err == nil {
+	f, err := lp.chargeRater.ChargedEnergy()
+	lp.energyCounter.cycle(ptrIf(err == nil, f))
+
+	if err == nil {
 		// workaround for Go-E resetting during disconnect, see
 		// https://github.com/evcc-io/evcc/issues/5092
-		switch session := f - lp.chargedAtStartup; {
+		switch session := lp.energyCounter.value(f); {
 		case !lp.connected():
 			// chargers like go-e keep the last session's energy while disconnected
+
+		case lp.energyCounter.beforeTxn:
+			// undefined until the transaction starts
 
 		case session > maxSessionEnergy:
 			// guard against meters reporting register garbage, see
@@ -2404,10 +2435,18 @@ func (lp *Loadpoint) publishChargeProgress() {
 		lp.log.ERROR.Printf("charge rater: %v", err)
 	}
 
-	if d, err := lp.chargeTimer.ChargeDuration(); err == nil {
-		lp.chargeDuration = d.Round(time.Second)
-	} else if !errors.Is(err, api.ErrNotAvailable) {
+	d, err := lp.chargeTimer.ChargeDuration()
+	lp.durationCounter.cycle(ptrIf(err == nil, d))
+
+	// chargers like go-e keep the last session's duration while disconnected
+	if err == nil && lp.connected() {
+		lp.chargeDuration = lp.durationCounter.value(d).Round(time.Second)
+	} else if err != nil && !errors.Is(err, api.ErrNotAvailable) {
 		lp.log.ERROR.Printf("charge timer: %v", err)
+	}
+
+	if lp.durationCounter.beforeTxn {
+		lp.chargeDuration = 0
 	}
 
 	// TODO check if "session" prefix required?
@@ -2840,7 +2879,7 @@ NO_DIM:
 				err = e
 				break
 			}
-			// surplus regime or stop: the pv loop below tracks the measured surplus
+			// (partial) surplus regime or stop: the pv loop below tracks the measured surplus
 		}
 
 		// cheap tariff
