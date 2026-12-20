@@ -43,7 +43,19 @@ type Circuit struct {
 
 	currentUpdated time.Time
 	powerUpdated   time.Time
+
+	demand map[any]demand // headroom denied to loads, reserved against lower ranked loads
 }
+
+// demand is the power and current a load was denied by the circuit
+type demand struct {
+	rank           int
+	power, current float64
+	updated        time.Time
+}
+
+// demandTimeout expires the demand of a load that stopped updating it
+const demandTimeout = 5 * time.Minute
 
 func init() {
 	registry.AddCtx(api.Custom, NewConfigurableFromConfig)
@@ -398,40 +410,56 @@ func (c *Circuit) GetMaxPhaseCurrent() float64 {
 	return c.current
 }
 
-// ValidatePower validates power request
-func (c *Circuit) ValidatePower(old, new float64) float64 {
-	if maxPower := c.validateMaxPower(); maxPower != 0 {
-		delta := max(0, new-old)
-		potential := maxPower - c.power
-
-		if delta > potential {
-			capped := min(new, max(0, old+potential))
-			c.log.DEBUG.Printf("validate power: %.0fW + (%.0fW -> %.0fW) > %.0fW capped at %.0fW", c.power, old, new, maxPower, capped)
-			new = capped
-		} else {
-			c.log.TRACE.Printf("validate power: %.0fW + (%.0fW -> %.0fW) <= %.0fW ok", c.power, old, new, maxPower)
+// SetDemand registers the power and current the load at rank was denied, zero clears.
+// Lower ranked loads see it as reserved headroom and shed it on their next update.
+func (c *Circuit) SetDemand(load any, rank int, power, current float64) {
+	c.mu.Lock()
+	if power > 0 || current > 0 {
+		if c.demand == nil {
+			c.demand = make(map[any]demand)
 		}
+		c.demand[load] = demand{rank: rank, power: power, current: current, updated: time.Now()}
+	} else {
+		delete(c.demand, load)
 	}
+	parent := c.parent
+	c.mu.Unlock()
 
-	if c.parent == nil {
-		return new
+	// shortcut: reserves on every ancestor, not only the capping circuit; track per level if it sheds too much
+	if parent != nil {
+		parent.SetDemand(load, rank, power, current)
 	}
-
-	return c.parent.ValidatePower(old, new)
 }
 
-// ValidateCurrent validates current request
-func (c *Circuit) ValidateCurrent(old, new float64) float64 {
-	if maxCurrent := c.GetMaxCurrent(); maxCurrent != 0 {
+// reserved returns the demand of loads ranked above rank
+func (c *Circuit) reserved(rank int) (float64, float64) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	var power, current float64
+	for _, d := range c.demand {
+		if d.rank > rank && time.Since(d.updated) < demandTimeout {
+			power += d.power
+			current += d.current
+		}
+	}
+
+	return power, current
+}
+
+// ValidatePower validates power request of a load at rank
+func (c *Circuit) ValidatePower(rank int, old, new float64) float64 {
+	if maxPower := c.validateMaxPower(); maxPower != 0 {
+		reserved, _ := c.reserved(rank)
 		delta := max(0, new-old)
-		potential := maxCurrent - c.current
+		potential := maxPower - c.power - reserved
 
 		if delta > potential {
 			capped := min(new, max(0, old+potential))
-			c.log.DEBUG.Printf("validate current: %.3gA + (%.3gA -> %.3gA) > %.3gA capped at %.3gA", c.current, old, new, maxCurrent, capped)
+			c.log.DEBUG.Printf("validate power: %.0fW + %.0fW reserved + (%.0fW -> %.0fW) > %.0fW capped at %.0fW", c.power, reserved, old, new, maxPower, capped)
 			new = capped
 		} else {
-			c.log.TRACE.Printf("validate current: %.3gA + (%.3gA -> %.3gA) <= %.3gA ok", c.current, old, new, maxCurrent)
+			c.log.TRACE.Printf("validate power: %.0fW + %.0fW reserved + (%.0fW -> %.0fW) <= %.0fW ok", c.power, reserved, old, new, maxPower)
 		}
 	}
 
@@ -439,5 +467,28 @@ func (c *Circuit) ValidateCurrent(old, new float64) float64 {
 		return new
 	}
 
-	return c.parent.ValidateCurrent(old, new)
+	return c.parent.ValidatePower(rank, old, new)
+}
+
+// ValidateCurrent validates current request of a load at rank
+func (c *Circuit) ValidateCurrent(rank int, old, new float64) float64 {
+	if maxCurrent := c.GetMaxCurrent(); maxCurrent != 0 {
+		_, reserved := c.reserved(rank)
+		delta := max(0, new-old)
+		potential := maxCurrent - c.current - reserved
+
+		if delta > potential {
+			capped := min(new, max(0, old+potential))
+			c.log.DEBUG.Printf("validate current: %.3gA + %.3gA reserved + (%.3gA -> %.3gA) > %.3gA capped at %.3gA", c.current, reserved, old, new, maxCurrent, capped)
+			new = capped
+		} else {
+			c.log.TRACE.Printf("validate current: %.3gA + %.3gA reserved + (%.3gA -> %.3gA) <= %.3gA ok", c.current, reserved, old, new, maxCurrent)
+		}
+	}
+
+	if c.parent == nil {
+		return new
+	}
+
+	return c.parent.ValidateCurrent(rank, old, new)
 }

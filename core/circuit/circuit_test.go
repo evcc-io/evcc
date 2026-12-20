@@ -94,7 +94,7 @@ func TestCircuitPower(t *testing.T) {
 		cm2.EXPECT().CurrentPower().Return(tc.c2, nil)
 		require.NoError(t, pc.Update(nil))
 
-		assert.Equal(t, tc.res, c1.ValidatePower(tc.old, tc.new), tc)
+		assert.Equal(t, tc.res, c1.ValidatePower(0, tc.old, tc.new), tc)
 
 		ctrl.Finish()
 	}
@@ -136,7 +136,7 @@ func TestCircuitCurrents(t *testing.T) {
 		cm2.MockPhaseCurrents.EXPECT().Currents().Return(tc.c2, tc.c2, tc.c2, nil)
 		require.NoError(t, pc.Update(nil))
 
-		assert.Equal(t, tc.res, c1.ValidateCurrent(tc.old, tc.new), tc)
+		assert.Equal(t, tc.res, c1.ValidateCurrent(0, tc.old, tc.new), tc)
 
 		ctrl.Finish()
 	}
@@ -183,7 +183,7 @@ func TestHEMSConsumptionClamp(t *testing.T) {
 				c.SetPeakLimiter(peak, nil)
 			}
 
-			assert.Equal(t, tc.want, c.ValidatePower(0, tc.request))
+			assert.Equal(t, tc.want, c.ValidatePower(0, 0, tc.request))
 		})
 	}
 }
@@ -201,7 +201,7 @@ func TestCircuitSlotBudget(t *testing.T) {
 	c.SetPeakLimiter(peak, slot)
 
 	assert.Equal(t, 8000.0, c.EffectiveMaxPower())
-	assert.Equal(t, 6000.0, c.ValidatePower(0, 9000))
+	assert.Equal(t, 6000.0, c.ValidatePower(0, 0, 9000))
 }
 
 type failingPowers struct{}
@@ -255,9 +255,31 @@ func TestCircuitPowerFailureTimeout(t *testing.T) {
 	cm.MockMeter.EXPECT().CurrentPower().Return(0.0, errors.New("offline")).AnyTimes()
 
 	require.ErrorContains(t, c.Update(nil), "circuit power")
-	assert.Equal(t, 16.0, c.ValidateCurrent(0, 16), "within timeout")
+	assert.Equal(t, 16.0, c.ValidateCurrent(0, 0, 16), "within timeout")
 
 	c.currentUpdated = time.Now().Add(-2 * time.Minute)
 	require.ErrorContains(t, c.Update(nil), "circuit power")
-	assert.Equal(t, 0.0, c.ValidateCurrent(0, 16), "beyond timeout")
+	assert.Equal(t, 0.0, c.ValidateCurrent(0, 0, 16), "beyond timeout")
+}
+
+// TestCircuitDemand verifies that denied demand is reserved against lower ranked loads only, on the circuit and its parents
+func TestCircuitDemand(t *testing.T) {
+	log := util.NewLogger("foo")
+
+	root, err := New(log, "root", 0, 10000, nil, 0)
+	require.NoError(t, err)
+	child, err := New(log, "child", 0, 0, nil, 0)
+	require.NoError(t, err)
+	require.NoError(t, child.setParent(root))
+	root.power = 8000
+
+	child.SetDemand("high", 5, 3000, 0)
+
+	assert.Equal(t, 0.0, child.ValidatePower(4, 0, 2000), "lower rank sheds the demand")
+	assert.Equal(t, 2000.0, child.ValidatePower(5, 0, 2000), "equal rank is first come")
+	assert.Equal(t, 2000.0, child.ValidatePower(6, 0, 2000), "higher rank ignores it")
+	assert.Equal(t, 7000.0, root.ValidatePower(4, 8000, 9000), "lower rank is capped below its draw")
+
+	child.SetDemand("high", 5, 0, 0)
+	assert.Equal(t, 2000.0, child.ValidatePower(4, 0, 2000), "cleared")
 }

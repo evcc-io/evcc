@@ -1074,6 +1074,18 @@ func (mr *MockCircuitMockRecorder) RegisterChild(child any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RegisterChild", reflect.TypeOf((*MockCircuit)(nil).RegisterChild), child)
 }
 
+// SetDemand mocks base method.
+func (m *MockCircuit) SetDemand(load any, rank int, power, current float64) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "SetDemand", load, rank, power, current)
+}
+
+// SetDemand indicates an expected call of SetDemand.
+func (mr *MockCircuitMockRecorder) SetDemand(load, rank, power, current any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetDemand", reflect.TypeOf((*MockCircuit)(nil).SetDemand), load, rank, power, current)
+}
+
 // SetHEMS mocks base method.
 func (m *MockCircuit) SetHEMS(arg0 HEMS) {
 	m.ctrl.T.Helper()
@@ -1149,31 +1161,31 @@ func (mr *MockCircuitMockRecorder) Update(arg0 any) *gomock.Call {
 }
 
 // ValidateCurrent mocks base method.
-func (m *MockCircuit) ValidateCurrent(old, new float64) float64 {
+func (m *MockCircuit) ValidateCurrent(rank int, old, new float64) float64 {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ValidateCurrent", old, new)
+	ret := m.ctrl.Call(m, "ValidateCurrent", rank, old, new)
 	ret0, _ := ret[0].(float64)
 	return ret0
 }
 
 // ValidateCurrent indicates an expected call of ValidateCurrent.
-func (mr *MockCircuitMockRecorder) ValidateCurrent(old, new any) *gomock.Call {
+func (mr *MockCircuitMockRecorder) ValidateCurrent(rank, old, new any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ValidateCurrent", reflect.TypeOf((*MockCircuit)(nil).ValidateCurrent), old, new)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ValidateCurrent", reflect.TypeOf((*MockCircuit)(nil).ValidateCurrent), rank, old, new)
 }
 
 // ValidatePower mocks base method.
-func (m *MockCircuit) ValidatePower(old, new float64) float64 {
+func (m *MockCircuit) ValidatePower(rank int, old, new float64) float64 {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ValidatePower", old, new)
+	ret := m.ctrl.Call(m, "ValidatePower", rank, old, new)
 	ret0, _ := ret[0].(float64)
 	return ret0
 }
 
 // ValidatePower indicates an expected call of ValidatePower.
-func (mr *MockCircuitMockRecorder) ValidatePower(old, new any) *gomock.Call {
+func (mr *MockCircuitMockRecorder) ValidatePower(rank, old, new any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ValidatePower", reflect.TypeOf((*MockCircuit)(nil).ValidatePower), old, new)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ValidatePower", reflect.TypeOf((*MockCircuit)(nil).ValidatePower), rank, old, new)
 }
 
 // MockConsumptionLimiter is a mock of ConsumptionLimiter interface.

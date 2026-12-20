@@ -313,8 +313,9 @@ type Circuit interface {
 	SetMaxPower(float64)
 	SetMaxCurrent(float64)
 	Update([]CircuitLoad) error
-	ValidateCurrent(old, new float64) float64
-	ValidatePower(old, new float64) float64
+	SetDemand(load any, rank int, power, current float64)
+	ValidateCurrent(rank int, old, new float64) float64
+	ValidatePower(rank int, old, new float64) float64
 }
 
 // ConsumptionLimiter supplies a grid consumption limit

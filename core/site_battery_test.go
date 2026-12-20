@@ -366,8 +366,9 @@ func TestBatteryModeFailedWrite(t *testing.T) {
 	circuit.EXPECT().GetChargePower().DoAndReturn(func() float64 { return power }).AnyTimes()
 	circuit.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
 	circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
-	circuit.EXPECT().ValidatePower(0.0, gomock.Any()).DoAndReturn(func(_, p float64) float64 { return min(p, headroom) }).AnyTimes()
-	circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, c float64) float64 { return c }).AnyTimes()
+	circuit.EXPECT().ValidatePower(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, p float64) float64 { return min(p, headroom) }).AnyTimes()
+	circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+	circuit.EXPECT().ValidateCurrent(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, c float64) float64 { return c }).AnyTimes()
 
 	site := &Site{
 		log:     util.NewLogger("foo"),
@@ -435,8 +436,9 @@ func TestBatteryPendingHeadroom(t *testing.T) {
 		circuit.EXPECT().GetChargePower().Return(0.0).AnyTimes()
 		circuit.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
 		circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
-		circuit.EXPECT().ValidatePower(0.0, gomock.Any()).DoAndReturn(func(_, p float64) float64 { return min(p, headroom) }).AnyTimes()
-		circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, c float64) float64 { return c }).AnyTimes()
+		circuit.EXPECT().ValidatePower(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, p float64) float64 { return min(p, headroom) }).AnyTimes()
+		circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+		circuit.EXPECT().ValidateCurrent(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, c float64) float64 { return c }).AnyTimes()
 
 		flaky := func(api.BatteryMode) error { return offline }
 		site := &Site{
@@ -1010,6 +1012,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		meterless    bool            // circuit power sums loadpoints only
 		exempt       bool            // inverter limits its own grid import
 		switched     time.Duration   // a loadpoint switched phases this long ago, 0 = no loadpoint
+		higher       bool            // a higher ranked load waits for headroom
 		expect       api.BatteryMode
 		expectApply  bool
 	}{
@@ -1036,6 +1039,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		{name: "no start while loadpoint switches phases", mode: api.BatteryNormal, chargeLimit: 5000, validated: 5000, switched: 4 * time.Second, expect: hold, expectApply: true},
 		{name: "start after phase switch completed", mode: api.BatteryNormal, chargeLimit: 5000, validated: 5000, switched: phaseSwitchDuration + time.Second, expect: api.BatteryCharge, expectApply: true},
 		{name: "keep charging while loadpoint switches phases", mode: api.BatteryCharge, circuitPower: 8000, switched: 4 * time.Second, expect: api.BatteryCharge},
+		{name: "stop when higher ranked load waits", mode: api.BatteryCharge, circuitPower: 8000, higher: true, expect: hold, expectApply: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -1066,12 +1070,13 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 			}
 
 			circuit := api.NewMockCircuit(ctrl)
+			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 			circuit.EXPECT().EffectiveMaxPower().Return(10000.0).AnyTimes()
 			circuit.EXPECT().GetChargePower().Return(tc.circuitPower).AnyTimes()
 			circuit.EXPECT().HasMeter().Return(!tc.meterless).AnyTimes()
 			circuit.EXPECT().GetMaxCurrent().Return(tc.maxCurrent).AnyTimes()
 			circuit.EXPECT().GetMaxPhaseCurrent().Return(tc.current).AnyTimes()
-			circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, new float64) float64 {
+			circuit.EXPECT().ValidateCurrent(gomock.Any(), 0.0, gomock.Any()).DoAndReturn(func(_ int, _, new float64) float64 {
 				if tc.maxCurrent == 0 {
 					return new
 				}
@@ -1095,8 +1100,11 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 				}
 			}
 
+			circuit.EXPECT().ValidatePower(rankBattery, 1.0, 1.0).Return(map[bool]float64{false: 1, true: 0}[tc.higher]).AnyTimes()
+			circuit.EXPECT().ValidateCurrent(rankBattery, 1.0, 1.0).Return(1.0).AnyTimes()
+
 			if power := cmp.Or(tc.gridCharge, tc.chargeLimit); power > 0 {
-				circuit.EXPECT().ValidatePower(0.0, power).Return(tc.validated).AnyTimes()
+				circuit.EXPECT().ValidatePower(gomock.Any(), 0.0, power).Return(tc.validated).AnyTimes()
 			}
 
 			site := &Site{
@@ -1144,6 +1152,7 @@ func TestBatteryGridChargeExemptMixed(t *testing.T) {
 	}
 
 	circuit := api.NewMockCircuit(ctrl)
+	circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 	circuit.EXPECT().HasMeter().Return(true).AnyTimes()
 
 	site := &Site{

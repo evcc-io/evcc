@@ -141,11 +141,12 @@ func TestSetLimitCircuitKeepsMinCurrent(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			charger := api.NewMockCharger(ctrl)
 			circuit := api.NewMockCircuit(ctrl)
+			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 
-			circuit.EXPECT().ValidateCurrent(gomock.Any(), gomock.Any()).DoAndReturn(func(old, new float64) float64 {
+			circuit.EXPECT().ValidateCurrent(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ int, old, new float64) float64 {
 				return min(new, max(0, old+tc.headroom))
 			}).AnyTimes()
-			circuit.EXPECT().ValidatePower(gomock.Any(), gomock.Any()).DoAndReturn(func(_, new float64) float64 {
+			circuit.EXPECT().ValidatePower(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ int, _, new float64) float64 {
 				return new
 			}).AnyTimes()
 
@@ -173,4 +174,44 @@ func TestSetLimitCircuitKeepsMinCurrent(t *testing.T) {
 			require.Equal(t, !tc.disable, lp.enabled)
 		})
 	}
+}
+
+// A now mode loadpoint blocked by a full circuit makes a lower ranked smart loadpoint pause, then starts
+func TestSetLimitCircuitRankedDemand(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	flexChg := api.NewMockCharger(ctrl)
+	flex := meterlessLoadpoint(flexChg, c, api.StatusC, 16)
+
+	fixedChg := api.NewMockCharger(ctrl)
+	fixed := meterlessLoadpoint(fixedChg, c, api.StatusB, 0)
+	fixed.enabled = false
+	fixed.mode = api.ModeNow
+
+	siteCycle(t, c, flex, fixed)
+	require.Equal(t, 16.0, c.GetMaxPhaseCurrent())
+
+	// blocked, reserves its request
+	require.NoError(t, fixed.setLimit(16))
+	assert.False(t, fixed.enabled)
+
+	// sheds the reserved current
+	flexChg.EXPECT().Enable(false).Return(nil)
+	require.NoError(t, flex.setLimit(16))
+	assert.False(t, flex.enabled)
+
+	siteCycle(t, c, flex, fixed)
+
+	fixedChg.EXPECT().MaxCurrent(int64(16)).Return(nil)
+	fixedChg.EXPECT().Enable(true).Return(nil)
+	require.NoError(t, fixed.setLimit(16))
+	assert.True(t, fixed.enabled)
+
+	// stays paused while the fixed loadpoint ramps up
+	siteCycle(t, c, flex, fixed)
+	require.NoError(t, flex.setLimit(16))
+	assert.False(t, flex.enabled)
 }
