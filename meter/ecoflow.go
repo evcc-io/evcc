@@ -16,6 +16,7 @@ import (
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
+	"github.com/evcc-io/evcc/util/transport"
 	"github.com/spf13/cast"
 	"github.com/tess1o/go-ecoflow"
 )
@@ -125,8 +126,12 @@ func NewEcoFlow(accessKey, secretKey string, serials []string, usage, uri string
 	// meters rely on followers reading zero. A serial list keeps detecting the leader by cmsBattSoc.
 	if mainDevice && len(serials) == 1 {
 		m.known = map[string]bool{serials[0]: true}
+
+		// untraced, the response carries the main serial before it can be redacted
+		mainClient := &http.Client{Timeout: request.Timeout, Transport: transport.Default()}
+
 		m.mainG = util.Cached(func() (string, error) {
-			sn, err := m.getMainSerial(ecoflow.NewHttpRequest(client, http.MethodGet, uri+"/iot-open/sign/device/system/main/sn",
+			sn, err := m.getMainSerial(ecoflow.NewHttpRequest(mainClient, http.MethodGet, uri+"/iot-open/sign/device/system/main/sn",
 				map[string]any{"sn": serials[0]}, accessKey, secretKey))
 			if err != nil {
 				// keep the last main device, the error lets the cache retry with backoff
