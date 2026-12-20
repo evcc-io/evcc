@@ -1200,6 +1200,13 @@
         "solar": "PV-Vorhersage hinzufügen",
         "temperature": "Temperatur-Vorhersage hinzufügen"
       },
+      "par14a": {
+        "apply": "Aufschlagszonen übernehmen",
+        "help": "Nur Deutschland. Ersetzt die Aufschlagszonen durch die Netzentgelte deines Netzbetreibers. Vorher den Aufschlag inklusive normalem Netzentgelt eintragen. Daten: [Par14a-Database](https://github.com/the78mole/Par14a-Database) (the78mole), CC BY 4.0, ohne Gewähr.",
+        "module": "Modul",
+        "operator": "Netzbetreiber",
+        "title": "Netzentgelte §14a EnWG"
+      },
       "planner": {
         "description": "Diese erweiterte Einstellung ist in der Regel nicht erforderlich. Die Prognose des Planers dient als Grundlage für Ladepläne und das Laden von Fahrzeugen, Heizgeräten und Heimspeichern über das Stromnetz (günstig oder sauber). Ohne diese Einstellung wird automatisch der dynamische Netzpreis oder die CO₂-Prognose verwendet. Statistiken, Kostenberechnungen und Optimierungsentscheidungen bleiben davon unberührt.",
         "titleAdd": "Planer-Vorhersage hinzufügen",

@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcc-io/evcc/tariff/par14a"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -213,25 +212,4 @@ func TestTotalPriceRounded(t *testing.T) {
 	e.Formula = "(price + charges) * (1 + tax)"
 	require.NoError(t, e.init())
 	assert.Equal(t, 0.43404, e.totalPrice(0.2362, time.Now()))
-}
-
-func TestTotalPricePar14a(t *testing.T) {
-	data, err := par14a.Load()
-	require.NoError(t, err)
-
-	op := data.Operators[0]
-	require.NotNil(t, op.Module2)
-
-	e := embed{Charges: 0.30}
-	e.Par14a.Operator = op.Name
-	e.Par14a.Module = 2
-	require.NoError(t, e.init())
-
-	got := e.totalPrice(0.10, time.Now())
-	assert.InDelta(t, 0.10+0.30+(*op.Module2-op.Standard)/100, got, 1e-6)
-
-	e = embed{}
-	e.Par14a.Operator = "unknown"
-	e.Par14a.Module = 3
-	assert.Error(t, e.init())
 }

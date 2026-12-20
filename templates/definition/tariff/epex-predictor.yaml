@@ -26,7 +26,6 @@ params:
     choice: ["DE", "AT", "NL", "BE", "SE1", "SE2", "SE3", "SE4", "DK1", "DK2"]
     required: true
   - preset: tariff-base
-  - preset: tariff-par14a
   - preset: tariff-features
 render: |
   type: custom

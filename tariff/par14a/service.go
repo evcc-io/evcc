@@ -14,6 +14,7 @@ func init() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /operators", getOperators)
 	mux.HandleFunc("GET /modules", getModules)
+	mux.HandleFunc("GET /zones", getZones)
 
 	service.Register("par14a", mux)
 }
@@ -66,6 +67,46 @@ func getModules(w http.ResponseWriter, req *http.Request) {
 				Label: "Modul 3",
 				Hint:  fmt.Sprintf("HT %s, ST %s, NT %s ct/kWh", ct(m3.HT), ct(m3.ST), ct(m3.NT)),
 			})
+		}
+	}
+
+	jsonWrite(w, res)
+}
+
+// zone is a charges zone as edited by the UI, the comment names its origin
+type zone struct {
+	Price   float64 `json:"price"`
+	Days    string  `json:"days"`
+	Hours   string  `json:"hours"`
+	Months  string  `json:"months"`
+	Comment string  `json:"comment"`
+}
+
+func getZones(w http.ResponseWriter, req *http.Request) {
+	q := req.URL.Query()
+
+	op, err := Lookup(q.Get("operator"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+
+	module, _ := strconv.Atoi(q.Get("module"))
+	charges, _ := strconv.ParseFloat(q.Get("charges"), 64)
+
+	specs, err := op.Zones(module, charges)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	res := make([]zone, len(specs))
+	for i, s := range specs {
+		res[i] = zone{
+			Price:   s.Price,
+			Hours:   s.Hours,
+			Months:  s.Months,
+			Comment: fmt.Sprintf("§14a %s, Modul %d", op.Name, module),
 		}
 	}
 

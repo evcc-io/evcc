@@ -104,7 +104,6 @@ params:
       de: Anonymer Zugriff ist ab 1. Oktober 2026 auf 48 Stunden begrenzt. Mit API-Key sind bis zu 120 Stunden möglich.
     required: true
   - preset: tariff-base
-  - preset: tariff-par14a
   - preset: tariff-features
 render: |
   type: custom

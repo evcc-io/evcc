@@ -40,7 +40,6 @@ params:
       de: "Ihre Octopus Energy Kundennummer (z.B. A-12345678)."
       en: "Your Octopus Energy account number (e.g., A-12345678)."
   - preset: tariff-base
-  - preset: tariff-par14a
 render: |
   type: octopus-de
   accountNumber: {{ .accountNumber }}

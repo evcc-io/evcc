@@ -14,7 +14,6 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/plugin/golang/stdlib"
 	"github.com/evcc-io/evcc/tariff/fixed"
-	"github.com/evcc-io/evcc/tariff/par14a"
 	"github.com/traefik/yaegi/interp"
 )
 
@@ -23,12 +22,8 @@ type embed struct {
 
 	Charges       float64             `mapstructure:"charges"`
 	ChargesZones_ []chargesZoneConfig `mapstructure:"chargesZones"`
-	Par14a        struct {
-		Operator string
-		Module   int
-	}
-	Tax     float64 `mapstructure:"tax"`
-	Formula string  `mapstructure:"formula"`
+	Tax           float64             `mapstructure:"tax"`
+	Formula       string              `mapstructure:"formula"`
 
 	chargesZones fixed.Zones
 	calc         func(price, charges float64, ts time.Time) (float64, error)
@@ -55,21 +50,6 @@ func (t *embed) init() (err error) {
 		return err
 	}
 	t.chargesZones = zones
-
-	if t.Par14a.Operator != "" {
-		op, err := par14a.Lookup(t.Par14a.Operator)
-		if err != nil {
-			return err
-		}
-
-		zones, err := op.Zones(t.Par14a.Module, t.Charges)
-		if err != nil {
-			return fmt.Errorf("%s: %w", op.Name, err)
-		}
-
-		// configured zones win over §14a zones
-		t.chargesZones = append(zones, t.chargesZones...)
-	}
 
 	if t.Formula == "" {
 		return nil

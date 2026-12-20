@@ -13,7 +13,6 @@ params:
     choice: ["DE", "AT"]
     required: true
   - preset: tariff-base
-  - preset: tariff-par14a
 render: |
   type: awattar
   region: {{ .region }}

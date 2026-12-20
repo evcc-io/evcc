@@ -723,25 +723,6 @@ presets:
         de: Individuelle Formel zur Berechnung des Preises
         en: Individual formula for calculating the price
       example: "math.Max((price + charges) * (1 + tax), 0.0)"
-  tariff-par14a:
-    - name: par14aOperator
-      advanced: true
-      service: par14a/operators
-      description:
-        en: Grid operator (§14a)
-        de: Netzbetreiber (§14a)
-      help:
-        de: "Nur Deutschland. Netzentgelte nach §14a EnWG aus der [Par14a-Database](https://github.com/the78mole/Par14a-Database) (CC BY 4.0), ohne Gewähr. Der Aufschlag muss das normale Netzentgelt enthalten, evcc verrechnet die Abweichung des gewählten Moduls."
-        en: "Germany only. Grid fees according to §14a EnWG from the [Par14a-Database](https://github.com/the78mole/Par14a-Database) (CC BY 4.0), without warranty. The charge must include the standard grid fee, evcc applies the difference of the selected module."
-    - name: par14aModule
-      advanced: true
-      service: par14a/modules?operator={par14aOperator}
-      description:
-        en: §14a module
-        de: §14a-Modul
-      help:
-        de: Modul 2 (reduzierter Arbeitspreis) oder Modul 3 (zeitvariables Netzentgelt). Modul 1 ändert den Arbeitspreis nicht.
-        en: Module 2 (reduced energy price) or module 3 (time-variable grid fee). Module 1 does not change the energy price.
   tariff-features:
     - name: average
       type: bool

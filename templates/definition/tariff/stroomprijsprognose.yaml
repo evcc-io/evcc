@@ -26,7 +26,6 @@ params:
       de: Prognosehorizont
     required: true
   - preset: tariff-base
-  - preset: tariff-par14a
   - preset: tariff-features
 render: |
   type: custom

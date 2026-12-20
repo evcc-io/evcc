@@ -54,6 +54,10 @@
 				/>
 			</FormRow>
 		</template>
+
+		<template v-if="showPar14a" #collapsible-more="{ values }">
+			<Par14aZones :values="values" />
+		</template>
 	</DeviceModalBase>
 </template>
 
@@ -63,6 +67,8 @@ import DeviceModalBase from "./DeviceModal/DeviceModalBase.vue";
 import NewDeviceButton from "./NewDeviceButton.vue";
 import FormRow from "./FormRow.vue";
 import PropertyField from "./PropertyField.vue";
+import Par14aZones from "./Par14aZones.vue";
+import store from "@/store";
 import { ConfigType, CURRENCY, type DeviceType, type TariffType } from "@/types/evcc";
 import { customTemplateOption, type TemplateGroup } from "./DeviceModal/TemplateSelector.vue";
 import type { Product, DeviceValues } from "./DeviceModal";
@@ -87,6 +93,7 @@ export default defineComponent({
 		NewDeviceButton,
 		FormRow,
 		PropertyField,
+		Par14aZones,
 	},
 	props: {
 		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
@@ -136,6 +143,10 @@ export default defineComponent({
 		},
 		hasDeviceTitle(): boolean {
 			return this.tariffType === "solar";
+		},
+		// §14a EnWG grid fees only exist in Germany
+		showPar14a(): boolean {
+			return this.tariffType === "grid" && store.state?.country === "DE";
 		},
 		hasDescription(): boolean {
 			return !!this.tariffType;

@@ -1200,6 +1200,13 @@
         "solar": "Add solar forecast",
         "temperature": "Add temperature forecast"
       },
+      "par14a": {
+        "apply": "Apply charge zones",
+        "help": "Germany only. Replaces the charge zones below with the grid fees of your grid operator. Set the charge including the standard grid fee first. Data: [Par14a-Database](https://github.com/the78mole/Par14a-Database) (the78mole), CC BY 4.0, without warranty.",
+        "module": "Module",
+        "operator": "Grid operator",
+        "title": "Grid fees §14a EnWG"
+      },
       "planner": {
         "description": "This advanced setting is usually not needed. The planner forecast serves as the basis for charging plans and cheap or clean grid charging (vehicles, heating devices, home battery). Without it, the dynamic grid price or CO₂ forecast is used automatically. Statistics, cost calculations and optimizer decisions are not affected.",
         "titleAdd": "Add Planner Forecast",

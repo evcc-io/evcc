@@ -108,7 +108,6 @@ params:
         "XK",
       ]
   - preset: tariff-base
-  - preset: tariff-par14a
   - preset: tariff-features
 render: |
   type: custom

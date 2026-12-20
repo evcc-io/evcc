@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"sync"
 
 	"github.com/evcc-io/evcc/tariff/fixed"
@@ -73,7 +74,11 @@ func (d Data) Validate() error {
 		names[op.Name] = true
 
 		for _, m := range op.Modules() {
-			if _, err := op.Zones(m, 0); err != nil {
+			zones, err := op.Zones(m, 0)
+			if err == nil {
+				_, err = fixed.ParseZones(zones)
+			}
+			if err != nil {
 				return fmt.Errorf("%s: %w", op.Name, err)
 			}
 		}
@@ -114,14 +119,16 @@ func (op Operator) charge(charges, price float64) float64 {
 	return math.Round((charges+(price-op.Standard)/100)*1e6) / 1e6
 }
 
+var quarterMonths = [4]string{"jan,feb,mar", "apr,may,jun", "jul,aug,sep", "oct,nov,dec"}
+
 // Zones returns charges zones for the module, assuming charges include the standard grid fee
-func (op Operator) Zones(module int, charges float64) (fixed.Zones, error) {
+func (op Operator) Zones(module int, charges float64) ([]fixed.ZoneSpec, error) {
 	switch module {
 	case 2:
 		if op.Module2 == nil {
 			return nil, errors.New("module 2 not available")
 		}
-		return fixed.Zones{{Price: op.charge(charges, *op.Module2)}}, nil
+		return []fixed.ZoneSpec{{Price: op.charge(charges, *op.Module2)}}, nil
 
 	case 3:
 		m3 := op.Module3
@@ -129,34 +136,29 @@ func (op Operator) Zones(module int, charges float64) (fixed.Zones, error) {
 			return nil, errors.New("module 3 not available")
 		}
 
-		var res fixed.Zones
+		var res []fixed.ZoneSpec
 		for i, q := range m3.Quarters {
 			if !q.active() {
 				continue
 			}
 
-			months := []fixed.Month{fixed.Month(3 * i), fixed.Month(3*i + 1), fixed.Month(3*i + 2)}
-
 			// later zones win, so a deviating ST covers the whole day before NT and HT
-			var specs []fixed.ZoneSpec
 			if m3.ST != op.Standard {
-				specs = append(specs, fixed.ZoneSpec{Price: op.charge(charges, m3.ST)})
-			}
-			if q.NT != "" {
-				specs = append(specs, fixed.ZoneSpec{Price: op.charge(charges, m3.NT), Hours: q.NT})
-			}
-			if q.HT != "" {
-				specs = append(specs, fixed.ZoneSpec{Price: op.charge(charges, m3.HT), Hours: q.HT})
+				res = append(res, fixed.ZoneSpec{Price: op.charge(charges, m3.ST), Months: quarterMonths[i]})
 			}
 
-			zones, err := fixed.ParseZones(specs)
-			if err != nil {
-				return nil, err
+			// one zone per time range, as the UI edits them
+			for _, tier := range []struct {
+				price float64
+				hours string
+			}{{m3.NT, q.NT}, {m3.HT, q.HT}} {
+				if tier.hours == "" {
+					continue
+				}
+				for hours := range strings.SplitSeq(tier.hours, ",") {
+					res = append(res, fixed.ZoneSpec{Price: op.charge(charges, tier.price), Hours: hours, Months: quarterMonths[i]})
+				}
 			}
-			for i := range zones {
-				zones[i].Months = months
-			}
-			res = append(res, zones...)
 		}
 		return res, nil
 

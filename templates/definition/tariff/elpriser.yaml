@@ -154,7 +154,6 @@ params:
       de: Lässt die Tage aus, die nur eine Modell-Prognose sind (ab Veröffentlichung der Day-Ahead-Preise gegen 13 Uhr MEZ ist das der nächste Tag).
       en: Leaves out the days that are only a model forecast (the next day is a forecast until the day-ahead prices are published, around 13:00 CET).
   - preset: tariff-base
-  - preset: tariff-par14a
   - preset: tariff-features
 render: |
   type: custom

@@ -17,7 +17,11 @@ func TestLoad(t *testing.T) {
 }
 
 // price resolves zones like tariff.embed does, later zones win
-func price(zones fixed.Zones, charges float64, ts time.Time) float64 {
+func price(specs []fixed.ZoneSpec, charges float64, ts time.Time) float64 {
+	zones, err := fixed.ParseZones(specs)
+	if err != nil {
+		panic(err)
+	}
 	hm := fixed.HourMin{Hour: ts.Hour(), Min: ts.Minute()}
 	z := zones.ForDayAndMonth(fixed.Day(ts.Weekday()), fixed.Month(ts.Month()-1))
 	for _, z := range slices.Backward(z) {
