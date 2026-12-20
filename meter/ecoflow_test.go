@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/util/logstash"
+	jww "github.com/spf13/jwalterweatherman"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -258,4 +261,32 @@ func TestEcoflowStream5000Control(t *testing.T) {
 	}
 
 	assert.NotContains(t, quotas, "cmsMinDsgSoc", "no discharge limit on the Stream 5000")
+}
+
+func TestEcoflowMainSerialNotTraced(t *testing.T) {
+	// unique serials, the ecoflow logger and its redactions are shared with the other tests
+	const configured, main = "TRACE-CONFIGURED-1", "TRACE-MAIN-2"
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/iot-open/sign/device/system/main/sn" {
+			fmt.Fprintf(w, `{"code":"0","data":{"sn":%q}}`, main)
+			return
+		}
+		fmt.Fprint(w, `{"code":"0","data":{"powGetBpCms":0,"cmsBattSoc":50}}`)
+	}))
+	defer srv.Close()
+
+	m, err := NewEcoFlow("key", "secret", []string{configured}, "battery", srv.URL, "powGetBpCms", "cmsBattSoc", true, time.Minute, nil, batterySocLimits{}, nil)
+	require.NoError(t, err)
+
+	require.Equal(t, main, m.serial())
+	_, err = m.holdSoc()
+	require.NoError(t, err)
+
+	var traced bool
+	for _, line := range logstash.All([]string{"ecoflow"}, jww.LevelTrace, 0) {
+		assert.NotContains(t, line, main)
+		traced = traced || strings.Contains(line, srv.URL+"/iot-open/sign/device/quota")
+	}
+	assert.True(t, traced, "quota request not traced")
 }
