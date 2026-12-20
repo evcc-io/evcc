@@ -22,17 +22,28 @@ params:
   - name: maxacpower
     service: modbus/read?address=5000&type=input&encoding=uint16&scale=100&{modbus} # Nominal output power, 0.1kW
     required: true
+  - name: limitmode
+    description:
+      de: Modus der Einspeisebegrenzung
+      en: Feed-in limitation mode
+    help:
+      de: Verwende percent, wenn die Firmware Schreibzugriffe auf das Wattregister ablehnt und das Prozentregister unterstützt.
+      en: Use percent if the firmware rejects writes to the watt register and supports the ratio register.
+    type: choice
+    choice: ["watt", "percent"]
+    default: watt
+    advanced: true
 render: |
   type: custom
   # EEG §9 curtailment via the power limitation registers
   #   13086 (doc 13087) feed-in limitation switch, 0xAA enable / 0x55 disable
   #   13073 (doc 13074) feed-in limitation value, W
-  # The 0.1 % ratio register 13087 (doc 13088) is missing on older firmware (e.g. SH4.0RS).
+  #   13087 (doc 13088) feed-in limitation ratio, 0.1 %, missing on older firmware (e.g. SH4.0RS)
+  # Order matters: the switch must be set BEFORE the value (see sungrow-inverter).
+  {{- if eq .limitmode "percent" }}
   curtail:
     source: sequence
     set:
-      # Order matters: switch must be set BEFORE the value (see sungrow-inverter).
-      # A failed value write surfaces as error and is retried on next curtail.
       - source: switch
         switch:
           - case: 100
@@ -43,7 +54,7 @@ render: |
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
                 register:
-                  address: 13086 # Feed-in Limitation switch (doc 13087), 0xAA enable / 0x55 disable
+                  address: 13086 # Feed-in Limitation switch (doc 13087)
                   type: writesingle
                   decode: uint16
         default:
@@ -53,16 +64,16 @@ render: |
             source: modbus
             {{- include "modbus" . | indent 10 }}
             register:
-              address: 13086 # Feed-in Limitation switch (doc 13087), 0xAA enable / 0x55 disable
+              address: 13086 # Feed-in Limitation switch (doc 13087)
               type: writesingle
               decode: uint16
       - source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
-          address: 13073 # Feed-in Limitation Value (doc 13074), 1W resolution
+          address: 13087 # Feed-in Limitation Ratio (doc 13088), 0.1 %
           type: writesingle
           decode: uint16
-        scale: {{ divf .maxacpower 100 }} # % to W
+        scale: 10 # % to 0.1 %
   curtailed:
     source: go
     in:
@@ -72,22 +83,88 @@ render: |
           source: modbus
           {{- include "modbus" . | indent 8 }}
           register:
-            address: 13086
+            address: 13086 # Feed-in Limitation switch (doc 13087)
             type: holding
             decode: uint16
-      - name: watts
+      - name: ratio
         type: int
         config:
           source: modbus
           {{- include "modbus" . | indent 8 }}
           register:
-            address: 13073 # Feed-in Limitation Value (doc 13074), 1W
+            address: 13087 # Feed-in Limitation Ratio (doc 13088), 0.1 %
             type: holding
             decode: uint16
     script: |
       percent := 100
       if ena == 170 {
-        // round, the watt conversion does not reproduce the written percent exactly
-        percent = (watts*100 + {{ .maxacpower }}/2) / {{ .maxacpower }}
+        percent = (ratio + 5) / 10 // 0.1 % to %, rounded
+        if percent > 100 {
+          percent = 100
+        }
       }
       percent
+  {{- else }}
+  curtail: # disables the limitation at 100 %, below it is enabled together with the value
+    source: switch
+    switch:
+      - case: 100
+        set:
+          source: const
+          value: 85 # 0x55 - disable limitation
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 13086 # Feed-in Limitation switch (doc 13087)
+              type: writesingle
+              decode: uint16
+    default:
+      source: sequence # enabled by curtailpower
+  curtailpower:
+    source: sequence
+    set:
+      - source: const
+        value: 170 # 0xAA - enable limitation
+        set:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 13086 # Feed-in Limitation switch (doc 13087)
+            type: writesingle
+            decode: uint16
+      - source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 13073 # Feed-in Limitation Value (doc 13074), W
+          type: writesingle
+          decode: uint16
+  curtailedpower: # limitation value, -1 if disabled
+    source: go
+    in:
+      - name: ena
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 13086 # Feed-in Limitation switch (doc 13087)
+            type: holding
+            decode: uint16
+      - name: watts
+        type: float
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 13073 # Feed-in Limitation Value (doc 13074), W
+            type: holding
+            decode: uint16
+    script: |
+      res := -1.0
+      if ena == 170 {
+        res = watts
+      }
+      res
+  nominalpower: {{ .maxacpower }}
+  {{- end }}
