@@ -102,10 +102,11 @@ func (v *Provider) Position() (float64, float64, error) {
 		return 0, 0, err
 	}
 
-	ctype := res.Data.Geometry.Type
-	if ctype != "Point" {
-		return 0, 0, api.ErrNotAvailable
+	if coordtype := res.Data.Geometry.Type; coordtype == "Point" {
+		if coord := res.Data.Geometry.Coordinates; len(coord) >= 2 {
+			return coord[1], coord[0], nil
+		}
 	}
 
-	return float64(res.Data.Geometry.Coordinates[1]), float64(res.Data.Geometry.Coordinates[0]), nil
+	return 0, 0, api.ErrNotAvailable
 }
