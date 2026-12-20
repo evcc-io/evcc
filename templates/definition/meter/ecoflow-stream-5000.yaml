@@ -6,6 +6,7 @@ products:
   - brand: EcoFlow
     description:
       generic: Stream 5000 AC
+capabilities: ["battery-control"]
 requirements:
   description:
     de: |
