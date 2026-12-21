@@ -20,10 +20,7 @@ const minSession = 10 * time.Second
 // failed and short-lived sessions are retried with backoff.
 func RunWithToken(ctx context.Context, log *util.Logger, ts oauth2.TokenSource, session func(context.Context, *oauth2.Token) error) {
 	bo := backoff.NewExponentialBackOff(backoff.WithInitialInterval(time.Second), backoff.WithMaxInterval(time.Minute), backoff.WithMaxElapsedTime(0))
-	runWithToken(ctx, log, ts, session, bo)
-}
 
-func runWithToken(ctx context.Context, log *util.Logger, ts oauth2.TokenSource, session func(context.Context, *oauth2.Token) error, bo backoff.BackOff) {
 	for ctx.Err() == nil {
 		start := time.Now()
 
