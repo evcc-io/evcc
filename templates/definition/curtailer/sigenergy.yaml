@@ -26,7 +26,6 @@ params:
     id: 247
   - name: maxacpower
     service: modbus/read?address=30010&type=holding&encoding=uint32&{modbus} # Plant max active power, kW with gain 1000 = W
-    required: true
 render: |
   type: custom
   # EEG feed-in curtailment via the plant's grid point export limitation
@@ -47,4 +46,13 @@ render: |
       address: 40038 # [Grid Point] Maximum export limitation, U32 W (high word 40038, low word 40039)
       type: holding
       decode: uint32
-  nominalpower: {{ .maxacpower }}
+  nominalpower: # read from the device unless configured
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 30010 # Plant max active power, W
+        type: holding
+        decode: uint32

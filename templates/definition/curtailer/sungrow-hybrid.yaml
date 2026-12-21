@@ -21,7 +21,6 @@ params:
     baudrate: 9600
   - name: maxacpower
     service: modbus/read?address=5000&type=input&encoding=uint16&scale=100&{modbus} # Nominal output power, 0.1kW
-    required: true
   - name: limitmode
     description:
       de: Modus der Einspeisebegrenzung
@@ -166,5 +165,15 @@ render: |
         res = watts
       }
       res
-  nominalpower: {{ .maxacpower }}
+  nominalpower: # read from the device unless configured
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 5000 # Nominal output power, 0.1 kW
+        type: input
+        decode: uint16
+      scale: 100
   {{- end }}
