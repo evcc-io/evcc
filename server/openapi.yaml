@@ -1611,7 +1611,7 @@ paths:
     get:
       operationId: downloadBackup
       summary: Download database backup
-      description: "Downloads the SQLite database as a backup file. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt."
+      description: "Downloads the SQLite database as a backup file. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. With the X-Backup-Password header the file is encrypted in age format (.db.age)."
       tags:
         - db
       security:
@@ -1619,9 +1619,10 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/adminPassword"
+        - $ref: "#/components/parameters/backupPassword"
       responses:
         "200":
-          description: SQLite database file
+          description: SQLite database file, age encrypted if a backup password was given
           content:
             application/octet-stream:
               schema:
@@ -1702,7 +1703,7 @@ paths:
     post:
       operationId: restoreBackup
       summary: Restore database backup
-      description: "Restores the database from a previously downloaded backup file. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. The instance restarts after a successful restore."
+      description: "Restores the database from a previously downloaded backup file. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. Encrypted backups need the X-Backup-Password header. The instance restarts after a successful restore."
       tags:
         - db
       security:
@@ -1710,6 +1711,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/adminPassword"
+        - $ref: "#/components/parameters/backupPassword"
       requestBody:
         required: true
         content:
@@ -1722,7 +1724,7 @@ paths:
                 file:
                   type: string
                   format: binary
-                  description: SQLite database backup file, plain or gzip compressed
+                  description: SQLite database backup file, plain, gzip compressed or age encrypted
       responses:
         "204":
           description: Restore successful, instance is restarting
@@ -1730,6 +1732,8 @@ paths:
           description: Invalid file or missing fields
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: Backup password missing or wrong
   /db/reset:
     post:
       operationId: resetDatabase
@@ -2396,7 +2400,13 @@ components:
     adminPassword:
       name: X-Admin-Password
       in: header
-      description: Admin password (required for session auth, not needed for API key)
+      description: Admin password (required for session auth, not needed for API key). Non-ASCII passwords can be sent as RFC 2047 encoded word.
+      schema:
+        $ref: "#/components/schemas/Password"
+    backupPassword:
+      name: X-Backup-Password
+      in: header
+      description: Password that encrypts or decrypts the backup file. Non-ASCII passwords can be sent as RFC 2047 encoded word.
       schema:
         $ref: "#/components/schemas/Password"
     id:
