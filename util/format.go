@@ -47,6 +47,16 @@ func FormatValue(format string, val any) string {
 
 // ReplaceFormatted replaces all occurrences of ${key} with formatted val from the kv map
 func ReplaceFormatted(s string, kv map[string]any) (string, error) {
+	// times set through the api carry the offset they were sent with, unset ones stay as they are
+	local := make(map[string]any, len(kv))
+	for k, v := range kv {
+		if ts, ok := v.(time.Time); ok && !ts.IsZero() {
+			v = ts.Local()
+		}
+		local[k] = v
+	}
+	kv = local
+
 	// Enhanced golang template logic
 	tpl, err := template.New("base").
 		Funcs(sprig.TxtFuncMap()).

@@ -17,6 +17,10 @@ export const WAIT_OPTS = { interval: 50, window: 50, log: LOG_ENABLED };
 // sometimes evcc startup fails due to infra issues in runner ususally fixed by retry. allowing some fails to avoid github annotations clutter
 let allowedStartupFails = IS_CI ? 2 : 0;
 
+// time zone the evcc instances run in, fixtures and expected times rely on it.
+// The browser uses another one (playwright.config.ts)
+export const SERVER_TZ = "Europe/Berlin";
+
 function workerPort() {
   const index = Number(process.env["TEST_WORKER_INDEX"] ?? 0);
   return 11000 + index;
@@ -68,13 +72,14 @@ const DEFAULT_FLAGS = ["--disable-auth", "--disable-onboarding"];
 export async function start(
   config?: string,
   sqlDump?: string | null,
-  flags: string[] = DEFAULT_FLAGS
+  flags: string[] = DEFAULT_FLAGS,
+  env?: Record<string, string>
 ) {
   await _clean();
   if (sqlDump) {
     await _restoreDatabase(sqlDump);
   }
-  return await _start(config, flags);
+  return await _start(config, flags, env);
 }
 
 export async function stop(instance?: ChildProcess) {
@@ -98,7 +103,7 @@ async function _restoreDatabase(sqlDump: string) {
   execSync(`sqlite3 ${dbPath()} < tests/${sqlDump}`);
 }
 
-async function _start(config?: string, flags: string[] = []) {
+async function _start(config?: string, flags: string[] = [], env?: Record<string, string>) {
   const configArgs = config ? ["--config", config.includes("/") ? config : `tests/${config}`] : [];
   const port = workerPort();
   const ocpp = ocppPort();
@@ -115,6 +120,8 @@ async function _start(config?: string, flags: string[] = []) {
       // no network scan
       EVCC_DISCOVERY_HOSTS: "[]",
       ...process.env,
+      ...env,
+      TZ: SERVER_TZ,
       EVCC_NETWORK_PORT: port.toString(),
       EVCC_OCPP_PORT: ocpp.toString(),
       EVCC_EEBUS_PORT: eebus.toString(),

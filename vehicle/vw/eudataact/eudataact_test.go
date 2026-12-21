@@ -218,6 +218,14 @@ func TestSocBatteryStateReportField(t *testing.T) {
 	assert.Equal(t, 36.0, soc)
 }
 
+func TestSocNestedHvBatteryLevelField(t *testing.T) {
+	data := []point{{Key: "162c2a75-edf4-3990-b8ed-7c600b3dbc40", Name: FieldHvBatteryLevelNested, Value: "70.0"}}
+
+	soc, err := testProvider(data).Soc()
+	require.NoError(t, err)
+	assert.Equal(t, 70.0, soc)
+}
+
 func TestOdometerMileageKey(t *testing.T) {
 	data := []point{
 		{Key: "30cc36fd-71ca-3c09-9296-e94ebd47bd2b", Name: FieldOdometerValue, Value: "1875"},

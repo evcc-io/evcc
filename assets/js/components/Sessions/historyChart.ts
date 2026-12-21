@@ -2,6 +2,7 @@ import { defineComponent, type PropType } from "vue";
 import formatter from "@/mixins/formatter";
 import echartsChart from "@/mixins/echartsChart";
 import { PERIODS, type Session } from "./types";
+import { daysInMonth, fromParts, dateParts } from "@/utils/time";
 
 // chartOption is provided by each consuming component's computed
 type WithChartOption = { chartOption: Record<string, unknown> };
@@ -27,10 +28,10 @@ export default defineComponent({
       return new Date(this.sessions[this.sessions.length - 1]!.created);
     },
     month(): number {
-      return (this.firstDay?.getMonth() || 0) + 1;
+      return this.firstDay ? dateParts(this.firstDay).month + 1 : 1;
     },
     year(): number {
-      return this.firstDay?.getFullYear() || 0;
+      return this.firstDay ? dateParts(this.firstDay).year : 0;
     },
     hasSessions(): boolean {
       return this.sessions.length > 0;
@@ -43,29 +44,31 @@ export default defineComponent({
       }
       if (!this.firstDay || !this.lastDay) return null;
       if (this.period === PERIODS.TOTAL) {
-        return [this.firstDay.getFullYear(), this.lastDay.getFullYear()];
+        return [dateParts(this.firstDay).year, dateParts(this.lastDay).year];
       }
-      return [1, new Date(this.lastDay.getFullYear(), this.lastDay.getMonth() + 1, 0).getDate()];
+      const { year, month } = dateParts(this.lastDay);
+      return [1, daysInMonth(year, month + 1)];
     },
     tooltipHead(): (label: string) => string {
       if (this.period === PERIODS.TOTAL) {
         return (label) => label;
       }
       if (this.period === PERIODS.YEAR) {
-        return (label) => this.fmtMonth(new Date(this.year, Number(label) - 1, 1), false);
+        return (label) => this.fmtMonthByIndex(Number(label) - 1, "long");
       }
-      return (label) => this.fmtDayMonth(new Date(this.year, this.month - 1, Number(label)));
+      return (label) => this.fmtDayMonth(fromParts(this.year, this.month - 1, Number(label)));
     },
   },
   methods: {
     bucketIndex(date: Date): number {
-      if (this.period === PERIODS.MONTH) return date.getDate();
-      if (this.period === PERIODS.YEAR) return date.getMonth() + 1;
-      return date.getFullYear();
+      const { year, month, day } = dateParts(date);
+      if (this.period === PERIODS.MONTH) return day;
+      if (this.period === PERIODS.YEAR) return month + 1;
+      return year;
     },
     xAxisLabel(label: string): string {
       return this.period === PERIODS.YEAR
-        ? this.fmtMonth(new Date(this.year, Number(label) - 1, 1), true)
+        ? this.fmtMonthByIndex(Number(label) - 1, "short")
         : label;
     },
     applyChartOption() {

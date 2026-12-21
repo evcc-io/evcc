@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util/request"
@@ -71,10 +72,13 @@ const (
 )
 
 type batteryDetail struct {
-	Type     batteryType `json:"type"`
-	Title    string      `json:"title,omitempty"`
-	Name     string      `json:"name,omitempty"`
-	Capacity float64     `json:"capacity,omitempty"`
+	Type       batteryType `json:"type"`
+	Title      string      `json:"title,omitempty"`
+	Name       string      `json:"name,omitempty"`
+	Capacity   float64     `json:"capacity,omitempty"`
+	SocUnknown bool        `json:"socUnknown,omitempty"`
+
+	PlanGoals []loadpoint.PlanGoal `json:"planGoals,omitempty"` // vehicle plan goals within the horizon, not capped at the limit
 
 	loadpoint    *int              // originating loadpoint id for loadpoint/vehicle entries
 	controllable bool              // device can act on suggestions
@@ -127,29 +131,39 @@ func (site *Site) batteryAction() string {
 }
 
 func optimizerURI() string {
-	return cmp.Or(os.Getenv("OPTIMIZER_URI"), OPTIMIZER_URI)
+	uri := strings.TrimRight(strings.TrimSpace(os.Getenv("OPTIMIZER_URI")), "/")
+	return cmp.Or(uri, OPTIMIZER_URI)
 }
 
-// optimizerAuth adds the sponsor token for the hosted optimizer only, a custom OPTIMIZER_URI must not receive it
+// OptimizerSelfHosted reports whether evcc uses a custom OPTIMIZER_URI instead of optimizer.evcc.io.
+func OptimizerSelfHosted() bool {
+	return optimizerURI() != OPTIMIZER_URI
+}
+
+// optimizerAuth adds the sponsor token for optimizer.evcc.io only; a custom OPTIMIZER_URI must not receive it
 func optimizerAuth(req *http.Request) {
-	if optimizerURI() == OPTIMIZER_URI && sponsor.IsAuthorizedForApi() {
+	if !OptimizerSelfHosted() &&
+		req.URL != nil &&
+		req.URL.Scheme == "https" &&
+		req.URL.Host == "optimizer.evcc.io" &&
+		sponsor.IsAuthorizedForApi() {
 		req.Header.Set("Authorization", "Bearer "+sponsor.Token())
 	}
 }
 
-// errOptimizerNotReady means battery measurements aren't available yet (e.g. at
-// startup); the slot gate is left open so the next cycle retries.
+// errOptimizerNotReady means battery measurements or a vehicle SoC aren't available
+// yet (e.g. at startup); the slot gate is left open so the next cycle retries.
 var errOptimizerNotReady = errors.New("battery measurements not ready")
 
-// optimizerInterval is the refresh cadence in automatic mode. It divides the
-// slot duration so every slot starts on a fresh result. Advisory suggestions
+// optimizerInterval is the minimum gap between runs in automatic mode. The gate is
+// checked once per loadpoint loop, so the actual gap is longer. Advisory suggestions
 // only need one run per slot.
 const optimizerInterval = 5 * time.Minute
 
 // optimizerTrigger starts optimizerUpdateAsync in the background. Gating before
 // spawning keeps an inactive optimizer from leaving goroutines behind.
 func (site *Site) optimizerTrigger(force bool) {
-	if sponsor.IsAuthorized() && optimizerEnabled() {
+	if optimizerEnabled() {
 		go site.optimizerUpdateAsync(force)
 	}
 }
@@ -160,7 +174,7 @@ func (site *Site) optimizerTrigger(force bool) {
 // active. A forced trigger during a running update re-runs once that update
 // has finished.
 func (site *Site) optimizerUpdateAsync(force bool) {
-	if !sponsor.IsAuthorized() || !optimizerEnabled() {
+	if !optimizerEnabled() {
 		return
 	}
 
@@ -214,6 +228,12 @@ func (site *Site) optimizerUpdateAsync(force bool) {
 }
 
 func (site *Site) optimizerUpdate(battery []types.Measurement) error {
+	// the loadpoint loop quantises the cadence above optimizerInterval, the previous gap estimates the next one (#36530)
+	var gap time.Duration
+	if !site.optimizer.updated.IsZero() {
+		gap = min(time.Since(site.optimizer.updated), tariff.SlotDuration)
+	}
+
 	req, details, err := site.optimizerRequest(battery)
 	if err != nil {
 		return err
@@ -255,7 +275,7 @@ func (site *Site) optimizerUpdate(battery []types.Measurement) error {
 		Req:     req,
 		Res:     *resp.JSON200,
 		Details: details,
-		Hosted:  optimizerURI() == OPTIMIZER_URI,
+		Hosted:  !OptimizerSelfHosted(),
 	}
 
 	site.Lock()
@@ -279,7 +299,7 @@ func (site *Site) optimizerUpdate(battery []types.Measurement) error {
 		return errors.New("optimizer result expired")
 	}
 
-	site.applyOptimizerResult(optimizerSolve{req: req, details: details, res: *resp.JSON200, schedule: schedule, completed: now}, now)
+	site.applyOptimizerResult(optimizerSolve{req: req, details: details, res: *resp.JSON200, schedule: schedule, completed: now, gap: gap}, now)
 
 	return nil
 }
@@ -306,8 +326,9 @@ type optimizerSolve struct {
 	details   requestDetails
 	res       optimizer.OptimizationResult
 	schedule  optimizerSchedule
-	slot      int       // last applied slot
-	completed time.Time // solve completion, not last reapply
+	slot      int           // last applied slot
+	completed time.Time     // solve completion, not last reapply
+	gap       time.Duration // expected time until the next solve
 }
 
 // setLastOptimizerSolve remembers a solve's inputs for reapplySuggestions

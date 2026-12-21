@@ -1,8 +1,10 @@
 package server
 
 import (
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,4 +89,24 @@ func TestEnsureAuthHandler(t *testing.T) {
 
 	assert.Equal(t, http.StatusUnauthorized, get(fakeAuth{mode: auth.Enabled}), "enabled must reject without credentials")
 	assert.Equal(t, http.StatusOK, get(fakeAuth{mode: auth.Disabled}), "disabled must pass through")
+}
+
+func TestHeaderPassword(t *testing.T) {
+	long := strings.Repeat("ä", 100)
+
+	for _, tc := range []struct{ name, header, expected string }{
+		{"ascii", "secret", "secret"},
+		{"raw utf-8", "pässwört€1", "pässwört€1"},
+		{"encoded word", "=?UTF-8?B?cMOkc3N3w7ZydOKCrDE=?=", "pässwört€1"},
+		{"long encoded word", "=?UTF-8?B?" + base64.StdEncoding.EncodeToString([]byte(long)) + "?=", long},
+		{"encoded spaces", "=?UTF-8?B?IHNlY3JldCA=?=", " secret "},
+		{"not an encoded word", "a=?b?=", "a=?b?="},
+		{"unknown charset", "=?x-unknown?B?YQ==?=", "=?x-unknown?B?YQ==?="},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "/", nil)
+			r.Header.Set("X-Admin-Password", tc.header)
+			assert.Equal(t, tc.expected, headerPassword(r, "X-Admin-Password"))
+		})
+	}
 }

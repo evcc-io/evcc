@@ -18,23 +18,32 @@ type Accumulator struct {
 	SocTemp           *float64 `json:"socTemp,omitempty"`
 }
 
-// meterTotal tracks a cumulative meter reading in kWh. A lower reading is ignored
-// as a dropout until a second, increasing lower reading confirms the counter reset.
+// maxPower bounds the plausible increase of a meter reading over time
+const maxPower = 10e6 // 10 MW
+
+// meterTotal tracks a cumulative meter reading in kWh. A lower or implausibly higher
+// reading is ignored as a glitch until a second, increasing reading confirms the new counter.
 type meterTotal struct {
 	last, reset *float64
+	updated     time.Time // of last, zero when restored
+}
+
+// plausible reports whether v can be reached from the last reading within the elapsed time
+func (t *meterTotal) plausible(v float64, now time.Time) bool {
+	return t.updated.IsZero() || v-*t.last <= maxPower/1e3*now.Sub(t.updated).Hours()
 }
 
 // add returns the increase over the last reading and advances it
-func (t *meterTotal) add(v float64) float64 {
+func (t *meterTotal) add(v float64, now time.Time) float64 {
 	switch {
 	case t.last == nil:
-		t.last = &v
-	case v >= *t.last:
+		t.last, t.updated = &v, now
+	case v >= *t.last && t.plausible(v, now):
 		delta := v - *t.last
-		t.last, t.reset = &v, nil
+		t.last, t.reset, t.updated = &v, nil, now
 		return delta
 	case t.reset != nil && v > *t.reset:
-		t.last, t.reset = &v, nil
+		t.last, t.reset, t.updated = &v, nil, now
 	default:
 		t.reset = &v
 	}
@@ -106,13 +115,13 @@ func (m *Accumulator) String() string {
 // SetEnergyMeterTotal adds the difference to the last total meter value in kWh
 func (m *Accumulator) SetEnergyMeterTotal(v float64) {
 	m.updated = m.clock.Now()
-	m.Energy += m.energyMeter.add(v)
+	m.Energy += m.energyMeter.add(v, m.updated)
 }
 
 // SetReturnEnergyMeterTotal adds the difference to the last total meter value in kWh
 func (m *Accumulator) SetReturnEnergyMeterTotal(v float64) {
 	m.updated = m.clock.Now()
-	m.ReturnEnergy += m.returnEnergyMeter.add(v)
+	m.ReturnEnergy += m.returnEnergyMeter.add(v, m.updated)
 }
 
 // AddEnergy adds the given energy in kWh to the energy total

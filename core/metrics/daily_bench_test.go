@@ -80,6 +80,18 @@ func BenchmarkHistory(b *testing.B) {
 			_, err := QueryFlow(now.AddDate(-1, 0, 0), now)
 			return err
 		}},
+		{"flow-buckets/year-by-month", func() error {
+			_, err := QueryFlowBuckets(now.AddDate(-1, 0, 0), now, "month")
+			return err
+		}},
+		{"flow-buckets/month-by-day", func() error {
+			_, err := QueryFlowBuckets(now.AddDate(0, -1, 0), now, "day")
+			return err
+		}},
+		{"flow-buckets/day-by-15m", func() error {
+			_, err := QueryFlowBuckets(yesterday, nextDay(yesterday), "15m")
+			return err
+		}},
 		{"tariffs/year-by-month", func() error {
 			_, err := QueryTariffs(now.AddDate(-1, 0, 0), now, "month")
 			return err

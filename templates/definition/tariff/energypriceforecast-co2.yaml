@@ -31,8 +31,12 @@ countries:
     "PT",
     "GR",
     "BG",
+    "SI",
+    "HR",
     "GB",
   ]
+protocols: [http]
+cloud: true
 params:
   - name: region
     example: DE
@@ -72,6 +76,8 @@ params:
         "PT",
         "GR",
         "BG",
+        "SI",
+        "HR",
         "GB",
       ]
     required: true
