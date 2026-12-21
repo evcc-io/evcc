@@ -18,8 +18,8 @@ func init() {
 // getBackupFolders suggests folders on mounted drives for the automatic backup
 func getBackupFolders(w http.ResponseWriter, req *http.Request) {
 	res := make([]service.Option, 0)
-	for _, l := range backup.Locations(db.FilePath()) {
-		res = append(res, service.Option{Value: l.Path})
+	for _, path := range backup.Locations(db.FilePath()) {
+		res = append(res, service.Option{Value: path})
 	}
 
 	jsonWrite(w, res)

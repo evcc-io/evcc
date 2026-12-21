@@ -1,51 +1,72 @@
 package backup
 
 import (
-	"cmp"
+	"bufio"
+	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 )
 
-// Location is a suggested backup folder
-type Location struct {
-	Path       string
-	OtherDrive bool // not on the drive of the database
+// mountTypes are the common file systems of drives and network shares
+var mountTypes = []string{
+	"vfat", "exfat", "ntfs", "ntfs3", "fuseblk", "ext4", "btrfs", "xfs", "nfs", "nfs4", "cifs",
 }
 
-// Locations suggests the mounted drives that are writable as backup folders,
-// drives other than the one of the database first
-func Locations(dbFile string) []Location {
-	dbDir := filepath.Dir(dbFile)
-	dbDrive, _ := driveInfo(dbDir)
+// systemPaths are never suggested
+var systemPaths = []string{
+	"/boot", "/etc", "/usr", "/nix", "/var/log", "/var/lib/docker", "/var/lib/kubelet",
+}
 
-	res := make([]Location, 0)
-	for _, m := range mounts() {
-		// the folder of the database is no backup location
-		if rel, err := filepath.Rel(m, dbDir); err == nil && !strings.HasPrefix(rel, "..") {
-			continue
-		}
+var mountEscapes = strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
 
-		drive, writable := driveInfo(m)
-		if !writable {
-			continue
-		}
-
-		res = append(res, Location{
-			Path:       m,
-			OtherDrive: drive != dbDrive,
-		})
+// Locations suggests the writable mounted drives as backup folders, except the one holding the database.
+// Linux only, other systems have no suggestions.
+func Locations(dbFile string) []string {
+	f, err := os.Open("/proc/self/mountinfo")
+	if err != nil {
+		return nil
 	}
+	defer f.Close()
 
-	slices.SortFunc(res, func(a, b Location) int {
-		if a.OtherDrive != b.OtherDrive {
-			if a.OtherDrive {
-				return -1
-			}
-			return 1
+	dbDir := filepath.Dir(dbFile)
+
+	res := slices.DeleteFunc(parseMountInfo(f), func(m string) bool {
+		if rel, err := filepath.Rel(m, dbDir); err == nil && !strings.HasPrefix(rel, "..") {
+			return true
 		}
-		return cmp.Compare(a.Path, b.Path)
+		// single files are mounted into containers
+		fi, err := os.Stat(m)
+		return err != nil || !fi.IsDir() || !writable(m)
 	})
+	slices.Sort(res)
+
+	return res
+}
+
+// parseMountInfo returns the mount points of /proc/self/mountinfo outside the system
+func parseMountInfo(r io.Reader) []string {
+	var res []string
+
+	scanner := bufio.NewScanner(r)
+	for scanner.Scan() {
+		// 36 35 98:0 /root /mount/point rw,noatime shared:1 - ext4 /dev/sda1 rw
+		head, tail, ok := strings.Cut(scanner.Text(), " - ")
+		fields, fs := strings.Fields(head), strings.Fields(tail)
+		if !ok || len(fields) < 5 || len(fs) < 1 || !slices.Contains(mountTypes, fs[0]) {
+			continue
+		}
+
+		m := mountEscapes.Replace(fields[4])
+		if m == "/" || slices.ContainsFunc(systemPaths, func(p string) bool { return m == p || strings.HasPrefix(m, p+"/") }) {
+			continue
+		}
+
+		if !slices.Contains(res, m) {
+			res = append(res, m)
+		}
+	}
 
 	return res
 }
