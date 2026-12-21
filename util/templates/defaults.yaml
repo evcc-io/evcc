@@ -417,6 +417,27 @@ params:
       en: Highest power the battery system can charge with. The optimizer plans with charging up to this power. Some devices also use it as grid charging power.
       de: Höchste Leistung, mit der das Batteriesystem laden kann. Der Optimizer plant mit Laden bis zu dieser Leistung. Manche Geräte nutzen diesen Wert auch als Leistung für Netzladen.
     advanced: true
+  - name: gridchargeexempt
+    type: bool
+    usages: ["battery"]
+    description:
+      en: Grid charging exempt from load management
+      de: Netzladen ohne Lastmanagement
+    help:
+      en: Only enable if the inverter limits its own grid import to the grid connection. Load management then does not hold back forced grid charging of this battery.
+      de: Nur aktivieren, wenn der Wechselrichter seinen Netzbezug selbst auf den Netzanschluss begrenzt. Das Lastmanagement hält erzwungenes Netzladen dieser Batterie dann nicht zurück.
+    advanced: true
+  - name: gridchargepower
+    unit: W
+    type: int
+    usages: ["battery"]
+    description:
+      en: Grid charge power
+      de: Netzladeleistung
+    help:
+      en: Power that grid charging needs at the grid connection. Load management only starts grid charging if this power is available. Defaults to the maximum charge power.
+      de: Leistung, die Netzladen am Netzanschluss benötigt. Das Lastmanagement startet Netzladen nur, wenn diese Leistung verfügbar ist. Standard ist die maximale Ladeleistung.
+    advanced: true
   - name: maxchargerate
     unit: "%"
     type: int

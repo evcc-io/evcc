@@ -358,6 +358,7 @@ func TestRun_LimitWriteTriggersRun(t *testing.T) {
 		1: {Value: 3000, IsActive: true},
 	})
 	cs.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), true, "").Once()
+	cs.EXPECT().ConsumptionLimit().Return(ucapi.LoadLimit{Value: 3000, IsActive: true}, nil).Once()
 
 	status := func() status {
 		c.mux.RLock()
@@ -371,6 +372,7 @@ func TestRun_LimitWriteTriggersRun(t *testing.T) {
 
 	c.updateHeartbeat()
 	c.UseCaseEvent(nil, nil, lpc.LimitWriteApprovalRequired)
+	c.UseCaseEvent(nil, nil, lpc.DataUpdateLimit)
 
 	require.Eventually(t, func() bool { return status() == StatusNormal }, time.Second, time.Millisecond)
 	assertConsumptionLimit(t, c, 3000)

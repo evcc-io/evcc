@@ -18,10 +18,10 @@ import (
 // Supported regions
 var supportedRegions = []string{
 	"BE", "NL", "DE-LU", "FR", "CH",
-	"SE4", "SE3", "SE1", "DK1", "DK2",
+	"SE4", "SE3", "SE2", "SE1", "DK1", "DK2",
 	"FI", "NO1", "NO2", "NO3", "NO4", "NO5",
 	"LV", "LT", "PL", "PT", "RO", "RS",
-	"SI", "SK", "HU", "AT", "CZ", "HR", "EE",
+	"SI", "SK", "HU", "AT", "CZ", "HR", "EE", "ES",
 }
 
 // Stekker provider
