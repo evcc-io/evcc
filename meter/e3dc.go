@@ -56,9 +56,9 @@ func NewE3dcFromConfig(other map[string]any) (api.Meter, error) {
 		Timeout            time.Duration
 	}{
 		Timeout:        request.Timeout,
-		MaxGridPower:   200,
-		MinFeedInPower: 300,
-		SupportTimeout: time.Minute,
+		MaxGridPower:   100,
+		MinFeedInPower: 200,
+		SupportTimeout: 20 * time.Second,
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {

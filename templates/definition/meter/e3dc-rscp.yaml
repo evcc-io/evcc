@@ -95,8 +95,8 @@ params:
       de: Verzögerung für Batterieunterstützung
       en: Battery support delay
     help:
-      de: So lange muss der Netzbezug über der Netzbezugsgrenze oder die Einspeisung über der Einspeiseschwelle liegen, bevor die Batterie im entsprechenden Haltemodus unterstützt.
-      en: How long grid import must stay above the import limit or grid export above the export threshold before the battery provides support in the corresponding hold mode.
+      de: So lange muss der Netzbezug über der Netzbezugsgrenze oder die Einspeisung über der Einspeiseschwelle liegen, bevor die Batterie im entsprechenden Haltemodus unterstützt. Die Unterstützung endet, wenn die Sollleistung ebenso lange auf oder unter der jeweiligen Schwelle liegt.
+      en: How long grid import must stay above the import limit or grid export above the export threshold before the battery provides support in the corresponding hold mode. Support ends when the power target stays at or below the respective threshold for the same duration.
     type: duration
     default: 20s
     advanced: true

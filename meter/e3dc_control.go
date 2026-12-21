@@ -82,17 +82,18 @@ type batteryControl struct {
 
 	state e3dcControlState
 
-	stateSince     time.Time
-	wantedPower    int64
-	minSoc         float64
-	maxSoc         float64
-	maxCharge      uint32
-	maxDischarge   uint32
-	maxGridPower   int64
-	minFeedInPower int64
-	supportTimeout time.Duration
-	powerLimits    func() (float64, float64, error)
-	dischargeLimit uint32
+	stateSince          time.Time
+	belowThresholdSince time.Time
+	wantedPower         int64
+	minSoc              float64
+	maxSoc              float64
+	maxCharge           uint32
+	maxDischarge        uint32
+	maxGridPower        int64
+	minFeedInPower      int64
+	supportTimeout      time.Duration
+	powerLimits         func() (float64, float64, error)
+	dischargeLimit      uint32
 
 	lastPowerMode e3dcPowerMode
 	lastPower     int32
@@ -484,6 +485,7 @@ func (m *batteryControl) targetPowerForMode(now time.Time, mode api.BatteryMode,
 		powerMode, power := m.holdPower(now, mode, inputs)
 		return powerMode, power, nil
 	case api.BatteryCharge:
+		m.belowThresholdSince = time.Time{}
 		if inputs.batterySoc < m.maxSoc {
 			m.setControlState(controlCharge, now)
 			return e3dcPowerModeGridCharge, e3dcPowerValue(int64(m.maxCharge)), nil
@@ -512,8 +514,15 @@ func (m *batteryControl) holdPower(now time.Time, mode api.BatteryMode, inputs e
 
 	switch m.state {
 	case nextState:
-		m.wantedPower = min(m.wantedPower+supportPower/2, maxPower)
-		if m.wantedPower <= threshold {
+		m.wantedPower = max(0, min(m.wantedPower+supportPower/2, maxPower))
+		if m.wantedPower > threshold {
+			m.belowThresholdSince = time.Time{}
+			break
+		}
+		if m.belowThresholdSince.IsZero() {
+			m.belowThresholdSince = now
+		}
+		if now.Sub(m.belowThresholdSince) >= m.supportTimeout {
 			m.wantedPower = 0
 			m.setControlState(controlIdle, now)
 		}
@@ -546,8 +555,7 @@ func (m *batteryControl) holdPower(now time.Time, mode api.BatteryMode, inputs e
 	}
 	power := e3dcPowerValue(m.wantedPower)
 	if power <= 0 {
-		m.wantedPower = 0
-		m.setControlState(controlIdle, now)
+		// Keep feedback active during cooldown even when no power is needed.
 		return e3dcPowerModeIdle, 0
 	}
 	if m.state == controlCharge {
@@ -578,6 +586,7 @@ func (m *batteryControl) setControlState(state e3dcControlState, now time.Time) 
 		}
 		m.state = state
 		m.stateSince = now
+		m.belowThresholdSince = time.Time{}
 	}
 }
 
