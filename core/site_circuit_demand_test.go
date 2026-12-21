@@ -115,6 +115,48 @@ func TestSiteBatteryChargeFlexibleShedsFirst(t *testing.T) {
 	assert.Equal(t, api.BatteryHoldDischarge, site.GetBatteryMode(), "flexible loadpoint cannot shed 6 kW")
 }
 
+// TestSiteBatteryChargePartialShed verifies that grid charging starts behind a flexible loadpoint
+// that frees the missing headroom by reducing its current, without pausing
+func TestSiteBatteryChargePartialShed(t *testing.T) {
+	const (
+		maxPower     = 16000.0
+		batteryPower = 10000.0
+	)
+
+	ctrl := gomock.NewController(t)
+
+	var (
+		site *Site
+		m    *wrapper.ChargeMeter
+	)
+
+	// battery power, negative when charging: the battery draws its charge power at once
+	battery := func() float64 {
+		if site.GetBatteryMode() == api.BatteryCharge {
+			return -batteryPower
+		}
+		return 0
+	}
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 0, maxPower, implement.Meter(func() (float64, error) {
+		p, _ := m.CurrentPower()
+		return p - battery(), nil
+	}), 0)
+	require.NoError(t, err)
+
+	lp, m := demandLoadpoint(ctrl, c, api.ModeSmart, true)
+	site = demandSite(ctrl, c, batteryPower, lp)
+
+	for cycle := range 8 {
+		demandCycle(t, site, cycle, []*wrapper.ChargeMeter{m}, battery())
+		require.LessOrEqual(t, c.GetChargePower(), maxPower, "cycle %d", cycle)
+	}
+
+	assert.Equal(t, api.BatteryCharge, site.GetBatteryMode())
+	assert.True(t, lp.enabled, "loadpoint keeps charging")
+	assert.Equal(t, 8.0, lp.offeredCurrent, "at reduced current")
+}
+
 // TestSiteBatteryChargeRampUp verifies that a waiting flexible loadpoint does not take the headroom
 // of a battery that started grid charging but does not draw its power yet
 func TestSiteBatteryChargeRampUp(t *testing.T) {

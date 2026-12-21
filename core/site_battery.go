@@ -277,10 +277,17 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 	availablePower := site.circuit.ValidatePower(rankBattery, 0, chargePower)
 	availableCurrent := site.circuit.ValidateCurrent(rankBattery, 0, chargeCurrent)
 
-	// reserve the missing headroom, lower ranked loadpoints shed it before charging starts
-	site.setBatteryDemand(
-		api.CircuitDemand{Want: chargePower, Denied: chargePower - availablePower},
-		api.CircuitDemand{Want: chargeCurrent, Denied: chargeCurrent - availableCurrent})
+	// reserve the charge power while headroom is missing, lower ranked loadpoints shed before charging starts.
+	// The battery starts all or nothing and uses none of the headroom until then, so the full power is denied
+	powerDemand := api.CircuitDemand{Want: chargePower}
+	if availablePower < chargePower {
+		powerDemand.Denied = chargePower
+	}
+	currentDemand := api.CircuitDemand{Want: chargeCurrent}
+	if availableCurrent < chargeCurrent {
+		currentDemand.Denied = chargeCurrent
+	}
+	site.setBatteryDemand(powerDemand, currentDemand)
 
 	if availablePower < chargePower {
 		site.log.DEBUG.Printf("battery mode: circuit headroom %.0fW < %.0fW, don't start charging", availablePower, chargePower)
