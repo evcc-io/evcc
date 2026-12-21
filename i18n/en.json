@@ -1131,10 +1131,17 @@
         "backup": {
           "action": "Download backup...",
           "confirmationButton": "Download backup",
-          "confirmationText": "Download the database file.",
-          "description": "Backup your data to a file. This file can be used to restore your data in case of a system failure.",
+          "confirmationText": "Download a file with all your data.",
+          "description": "Saves all your data to a file. The file includes the passwords and access tokens of your devices and services.",
+          "encrypt": "Encrypt backup",
+          "encryptAdminPassword": "Protected with your administrator password. You need this password to restore the backup.",
+          "encryptBackupPassword": "Protected with the password below. You need this password to restore the backup.",
+          "encryptDisabled": "The file contains your passwords and access tokens in readable form.",
           "title": "Backup"
         },
+        "backupPassword": "Backup password",
+        "backupPasswordRepeat": "Repeat password",
+        "backupPasswordSpaces": "Password must not start or end with a space.",
         "cancel": "Cancel",
         "description": "Backup, restore and reset your data. Useful if you want to move your data to another system.",
         "note": "Note: All above actions only affect your database data. The evcc.yaml configuration file remains unchanged.",
@@ -1153,8 +1160,10 @@
         },
         "restore": {
           "action": "Restore...",
+          "backupPasswordHelp": "The backup is encrypted. Enter the password that was used when it was created.",
+          "backupPasswordInvalid": "Backup password is incorrect.",
           "confirmationButton": "Restore & restart",
-          "confirmationText": "This will overwrite your complete database. Ensure you've downloaded a backup first.",
+          "confirmationText": "This will overwrite your complete database.",
           "description": "Restore your data from a backup file. This will overwrite all your current data.",
           "labelFile": "Backup file",
           "title": "Restore"

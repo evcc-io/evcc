@@ -4,8 +4,10 @@ import { expectModalVisible } from "./utils";
 
 // German browser language (comma as decimal separator), English UI
 // macOS Chromium reads --lang, Linux reads LC_ALL/LANG
+// headless shell ignores --lang on macOS, use full Chromium
 test.use({
   baseURL: baseUrl(),
+  channel: "chromium",
   launchOptions: {
     args: ["--lang=de-DE"],
     env: { ...process.env, LC_ALL: "de_DE.UTF-8", LANG: "de_DE.UTF-8" },
