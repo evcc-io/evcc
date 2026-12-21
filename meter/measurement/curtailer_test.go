@@ -2,6 +2,7 @@ package measurement
 
 import (
 	"context"
+	"maps"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
@@ -231,9 +232,7 @@ func TestCurtailEnabled(t *testing.T) {
 				"curtailenabled": map[string]any{"source": "const", "value": tc.enabled},
 				"nominalpower":   5000,
 			}
-			for k, v := range tc.other {
-				other[k] = v
-			}
+			maps.Copy(other, tc.other)
 
 			cc := curtailer(t, other)
 			_, get, err := cc.Configure(context.TODO())
