@@ -219,7 +219,7 @@ func (v *Identity) Login(user, password, language, brand string) error {
 	// CCI-capable brands (EU Kia/Hyundai/Genesis) additionally accept the
 	// account password, as generating a legacy refresh_token is WAF-blocked
 	if err != nil && v.config.CCI != nil {
-		refresher = v.refreshCCI
+		refresher = v.cciRefresher(password)
 		token, err = v.loginCCI(password)
 	}
 

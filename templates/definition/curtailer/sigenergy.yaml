@@ -1,0 +1,63 @@
+template: sigenergy
+products:
+  - brand: Sigenergy
+    description:
+      generic: Sigen Hybrid
+  - brand: Sigenergy
+    description:
+      generic: Sigen PV Max
+  - brand: Sigenergy
+    description:
+      generic: SigenStor EC
+requirements:
+  description:
+    de: |
+      Modbus TCP muss in der Konfigurations-App mit Installateursrechten aktiviert werden. Die Abregelung nutzt die Anlagenregister (Geräte-ID 247).
+      Die Einspeisebegrenzung schreibt die maximale Einspeisung am Netzanschlusspunkt (Register 40038) als geforderten Prozentsatz der AC-Nennleistung. Dafür ist der Netzsensor bzw. das Gateway nötig.
+      Eine dauerhaft in Register 40038 eingestellte Einspeisegrenze (z. B. Nulleinspeisung oder eine Vorgabe des Netzbetreibers) wird überschrieben. Ohne Abregelung wird die AC-Nennleistung geschrieben.
+    en: |
+      Modbus TCP must be enabled in the configuration app with installer rights. Curtailment uses the plant registers (device ID 247).
+      Export limitation writes the maximum export at the grid connection point (register 40038) as the requested percentage of the nominal AC power. A grid sensor or gateway is required.
+      A permanent export limit in register 40038 (e.g. zero export or a limit required by the grid operator) is overwritten. Without curtailment, the nominal AC power is written.
+protocols: [modbus]
+params:
+  - name: modbus
+    choice: ["tcpip"]
+    id: 247
+  - name: maxacpower
+    service: modbus/read?address=30010&type=holding&encoding=uint32&{modbus} # Plant max active power, kW with gain 1000 = W
+    required: true
+render: |
+  type: custom
+  # EEG feed-in curtailment via the plant's grid point export limitation
+  #   40038 [Grid Point] Maximum export limitation, U32, kW with gain 1000 (raw value W),
+  #   takes effect regardless of the EMS operating mode, needs the grid sensor; 0xFFFFFFFF reads as not set
+  # The battery-control registers of the sigenergy meter (40046, 40048) are not touched.
+  curtail: # limit export to the given percent of nominal (100 % = maxacpower)
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 40038 # [Grid Point] Maximum export limitation, U32 W (high word 40038, low word 40039)
+      type: writemultiple
+      encoding: uint32
+    scale: {{ divf (maxf .maxacpower 1) 100 }} # % to W
+  curtailed: # allowed export as percent of nominal, derived from the export limitation
+    source: go
+    in:
+      - name: limit
+        type: float # 0xFFFFFFFF does not fit into int on 32-bit hosts
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 40038 # [Grid Point] Maximum export limitation, U32 W (high word 40038, low word 40039)
+            type: holding
+            decode: uint32
+    script: |
+      // the nominal power or more (e.g. 0xFFFFFFFF when never set) means uncurtailed
+      p := 100
+      if limit < {{ maxf .maxacpower 1 }} {
+        // round, the watt conversion does not reproduce the written percent exactly
+        p = int(limit*100/{{ maxf .maxacpower 1 }} + 0.5)
+      }
+      p

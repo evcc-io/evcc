@@ -117,6 +117,8 @@ func init() {
 	rootCmd.Flags().StringVar(&customization.Email, flagCustomEmail, os.Getenv("EVCC_CUSTOM_EMAIL"), flagCustomEmailDescription)
 	rootCmd.Flags().StringVar(&customization.Phone, flagCustomPhone, os.Getenv("EVCC_CUSTOM_PHONE"), flagCustomPhoneDescription)
 	rootCmd.Flags().StringVar(&customization.Theme, flagCustomTheme, os.Getenv("EVCC_CUSTOM_THEME"), flagCustomThemeDescription)
+	rootCmd.Flags().StringVar(&customization.ExtPort, flagCustomExtPort, os.Getenv("EVCC_CUSTOM_EXT_PORT"), flagCustomExtPortDescription)
+	rootCmd.Flags().StringVar(&customization.ExtTitle, flagCustomExtTitle, os.Getenv("EVCC_CUSTOM_EXT_TITLE"), flagCustomExtTitleDescription)
 }
 
 // initConfig reads in config file and ENV variables if set
@@ -500,6 +502,7 @@ func runRoot(cmd *cobra.Command, args []string) {
 	valueChan <- util.Param{Key: keys.TimezoneConfigured, Val: configuredTimezone()}
 	valueChan <- util.Param{Key: keys.Experimental, Val: isExperimental()}
 	valueChan <- util.Param{Key: keys.Optimizer, Val: isOptimizer()}
+	valueChan <- util.Param{Key: keys.OptimizerSelfHosted, Val: core.OptimizerSelfHosted()}
 	valueChan <- util.Param{Key: keys.OptimizerAutomatic, Val: core.OptimizerAutomatic()}
 	valueChan <- util.Param{Key: keys.Mcp, Val: isMcp()}
 

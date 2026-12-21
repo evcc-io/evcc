@@ -3,7 +3,7 @@ products:
   - brand: Atmoce
     description:
       generic: MG100 M-gateway
-capabilities: ["battery-control", "curtail", "dim"]
+capabilities: ["battery-control", "dim"]
 requirements:
   description:
     de: |
@@ -41,10 +41,10 @@ params:
       en: Firmware version
     help:
       de: |
-        Firmware 01.01.00.28.15 und höher ermöglichen die korrekte Holddischarge/Holdcharge-Funktionalität sowie das Dimmen und Abschalten.
+        Firmware 01.01.00.28.15 und höher ermöglichen die korrekte Holddischarge/Holdcharge-Funktionalität sowie das Dimmen.
         Ältere Versionen unterstützen lediglich die Holddischarge-Funktion ohne (Ent-)Ladefunktion.
       en: |
-        Firmware 01.01.00.28.15 and higher allows for correct holddischarge/holdcharge functionality, dimming and curtailing.
+        Firmware 01.01.00.28.15 and higher allows for correct holddischarge/holdcharge functionality and dimming.
         Older versions only support holddischarge function without (dis)charge.
   - name: capacity
     deprecated: true
@@ -175,54 +175,6 @@ render: |
       count: 30
     scale: 0.01
   maxacpower: {{ .maxacpower }}
-  {{- if not ( eq .firmware "<01.01.00.28.15" ) }}
-  curtail:
-    source: switch
-    switch:
-      - case: 100 # No curtailment
-        set:
-          source: const
-          value: 0xFFFFFFFF # No limit
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-              type: writemultiple
-              encoding: uint32
-    default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-        type: writemultiple
-        encoding: uint32
-      scale: {{ divf .maxacpower 100 }} # % to W
-  curtailed: # the power limit is expressed as percent of nominal AC power
-    source: go
-    in:
-      - name: limit
-        type: int
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-            type: holding
-            decode: uint32
-      - name: maxacpower
-        type: int
-        config:
-          source: const
-          value: {{ .maxacpower }}
-    script: |
-      percent := 100
-      if limit != 0xFFFFFFFF && maxacpower > 0 {
-        // round, the watt conversion does not reproduce the written percent exactly
-        percent = (limit*100 + maxacpower/2) / maxacpower
-      }
-      percent
-  {{- end }}
   {{- end }}
   {{- if eq .usage "battery" }}
   capacity:

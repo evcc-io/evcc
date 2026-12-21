@@ -5,20 +5,20 @@
 		config-modal-name="optimizer"
 		data-testid="optimizer-modal"
 	>
-		<p>
+		<p class="mb-4">
 			{{ $t("config.optimizer.description") }}
 			<a :href="docsLink" target="_blank">{{ $t("config.general.docsLink") }}</a>
 		</p>
-		<SponsorTokenRequired :is-sponsor="isSponsor" feature />
+		<SponsorTokenRequired v-if="!selfHosted" :is-sponsor="isSponsor" feature />
 		<ErrorMessage :error="error" />
-		<div class="form-check form-switch my-3">
+		<div class="form-check form-switch mb-3">
 			<input
 				id="optimizerEnabled"
 				:checked="enabled"
 				class="form-check-input"
 				type="checkbox"
 				role="switch"
-				:disabled="!isSponsor"
+				:disabled="sponsorRequired"
 				@change="change"
 			/>
 			<div class="form-check-label">
@@ -34,7 +34,7 @@
 				class="form-check-input"
 				type="checkbox"
 				role="switch"
-				:disabled="!isSponsor"
+				:disabled="sponsorRequired"
 				@change="changeAutomatic"
 			/>
 			<div class="form-check-label">
@@ -49,7 +49,7 @@
 						id="optimizerControls"
 						class="form-select"
 						:value="level"
-						:disabled="!automaticEnabled"
+						:disabled="!automaticEnabled || sponsorRequired"
 						@change="changeLevel"
 					>
 						<option v-for="value in levels" :key="value" :value="value">
@@ -84,6 +84,7 @@ export default defineComponent({
 	components: { GenericModal, ErrorMessage, SponsorTokenRequired },
 	props: {
 		isSponsor: Boolean,
+		selfHosted: Boolean,
 	},
 	data() {
 		return {
@@ -92,6 +93,9 @@ export default defineComponent({
 		};
 	},
 	computed: {
+		sponsorRequired(): boolean {
+			return !this.selfHosted && !this.isSponsor;
+		},
 		enabled(): boolean {
 			return !!store.state?.optimizer;
 		},

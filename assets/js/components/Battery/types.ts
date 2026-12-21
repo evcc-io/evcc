@@ -26,6 +26,9 @@ export interface BatteryStatusCardModel {
   controllable: boolean;
   suggestion: BatterySuggestion | null;
   forecast: BatteryForecast | null;
+  price?: number;
+  co2?: number;
+  pvShare?: number;
 }
 
 export interface BatteryHistorySlot {

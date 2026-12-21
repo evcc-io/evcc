@@ -56,9 +56,6 @@ params:
     description:
       en: S1 signal (60% export limit)
       de: S1-Signal (Einspeisung auf 60 %)
-    help:
-      en: Only evaluated if W3 is used.
-      de: Wird nur ausgewertet, wenn W3 genutzt wird.
   - name: s1nc
     type: bool
     default: false
@@ -74,9 +71,6 @@ params:
     description:
       en: S2 signal (30% export limit)
       de: S2-Signal (Einspeisung auf 30 %)
-    help:
-      en: Only evaluated if W3 is used.
-      de: Wird nur ausgewertet, wenn W3 genutzt wird.
   - name: s2nc
     type: bool
     default: false
