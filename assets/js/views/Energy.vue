@@ -1431,12 +1431,13 @@ export default defineComponent({
 					(acc, s) => acc + (s ? Math.abs(s[0] - s[1]) : 0),
 					0
 				);
-				// relative to forecast plus production, so too much and too little weigh the same
+				// overlap of both curves relative to their union, so too much and too little weigh the same
 				const produced = deviation.reduce((acc, s) => acc + (s ? s[1] : 0), 0);
+				const total = this.forecastTotal + produced;
 				list.push({
 					key: "forecast",
 					label: this.$t("energy.group.forecast"),
-					number: this.ratio(1 - error / (this.forecastTotal + produced)),
+					number: this.ratio((total - error) / (total + error)),
 					format: (v: number) => this.fmtPercentage(v),
 					sub: this.$t("energy.production.accuracy"),
 				});
