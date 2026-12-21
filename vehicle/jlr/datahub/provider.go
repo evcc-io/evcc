@@ -21,19 +21,25 @@ const (
 
 // Provider implements the vehicle api from the streamed signals
 type Provider struct {
-	mu       sync.Mutex
-	conn     *Connector
-	signals  map[string]Signal
-	received map[string]time.Time
+	mu          sync.Mutex
+	conn        *Connector
+	signals     map[string]Signal
+	received    map[string]time.Time // local time
+	vehicleTime map[string]time.Time // vehicle time, kept apart since the clocks may differ
+}
+
+func newProvider(conn *Connector) *Provider {
+	return &Provider{
+		conn:        conn,
+		signals:     make(map[string]Signal),
+		received:    make(map[string]time.Time),
+		vehicleTime: make(map[string]time.Time),
+	}
 }
 
 // NewProvider creates a vehicle api provider subscribed to the vehicle's stream
 func NewProvider(ctx context.Context, conn *Connector, vin string) *Provider {
-	v := &Provider{
-		conn:     conn,
-		signals:  make(map[string]Signal),
-		received: make(map[string]time.Time),
-	}
+	v := newProvider(conn)
 
 	unsubscribe := conn.Subscribe(vin, v.update)
 
@@ -50,6 +56,7 @@ func (v *Provider) update(signals []Signal) {
 	defer v.mu.Unlock()
 
 	now := time.Now()
+	seen := make(map[string]bool)
 
 	for _, s := range signals {
 		key := s.Key()
@@ -57,17 +64,21 @@ func (v *Provider) update(signals []Signal) {
 			continue
 		}
 
-		// signals without vehicle time count as received now, so they keep the ordering intact
+		// Some signals are sent twice per reading, metric value first (e.g. range in km, then miles).
+		// Duplicates are recognized by equal vehicle time, signals without one only within a message.
 		if s.Timestamp.IsZero() {
-			s.Timestamp.Time = now
+			if seen[key] {
+				continue
+			}
+		} else {
+			// older readings never overwrite newer ones
+			if last, ok := v.vehicleTime[key]; ok && !s.Timestamp.After(last) {
+				continue
+			}
+			v.vehicleTime[key] = s.Timestamp.Time
 		}
 
-		// some signals are sent twice per reading with the same timestamp, metric value first (e.g. range in km, then miles).
-		// The first value wins, older readings never overwrite newer ones.
-		if cur, ok := v.signals[key]; ok && !s.Timestamp.After(cur.Timestamp.Time) {
-			continue
-		}
-
+		seen[key] = true
 		v.signals[key] = s
 		v.received[key] = now
 	}

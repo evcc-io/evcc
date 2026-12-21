@@ -45,18 +45,21 @@ type handler struct {
 	fn func([]Signal)
 }
 
-// session is the active broker connection
-type session struct {
-	cm   *autopaho.ConnectionManager
-	errC chan error
+// subscriber is the part of the broker connection used for subscribing
+type subscriber interface {
+	Subscribe(context.Context, *paho.Subscribe) (*paho.Suback, error)
 }
 
-// fail ends the session, it is renewed and all vehicles are resubscribed
-func (s *session) fail(err error) {
-	select {
-	case s.errC <- err:
-	default:
-	}
+// session is the active broker connection, its context ends with the connection
+type session struct {
+	cm     subscriber
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+func newSession(ctx context.Context, cm subscriber) *session {
+	ctx, cancel := context.WithCancel(ctx)
+	return &session{cm: cm, ctx: ctx, cancel: cancel}
 }
 
 // Connector shares the single streaming connection JLR allows per credential between vehicles.
@@ -131,9 +134,29 @@ func (v *Connector) Current(received time.Time) bool {
 	return v.down.IsZero() || time.Since(v.down) < outageGrace
 }
 
+// connected subscribes all vehicles on a new connection, the broker drops subscriptions with a session it did not resume
+func (v *Connector) connected(s *session, resumed bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	// vehicles subscribing from now on see the session, the others are subscribed here
+	v.session = s
+	v.down = time.Time{}
+	if !resumed {
+		v.lost = time.Now()
+	}
+
+	for vin := range v.handlers {
+		go v.subscribe(s, vin)
+	}
+}
+
 // disconnected marks the stream down, must be called with lock held
 func (v *Connector) disconnected() {
-	v.session = nil
+	if v.session != nil {
+		v.session.cancel()
+		v.session = nil
+	}
 	if v.down.IsZero() {
 		v.down = time.Now()
 	}
@@ -160,7 +183,7 @@ func (v *Connector) Subscribe(vin string, fn func([]Signal)) func() {
 
 	// a vehicle added while connected is not covered by the subscriptions made on connect
 	if s := v.session; first && s != nil {
-		go v.subscribe(context.Background(), s, vin)
+		go v.subscribe(s, vin)
 	}
 
 	if v.cancel == nil {
@@ -215,31 +238,66 @@ func (v *Connector) start() {
 	}()
 }
 
-// subscribe subscribes the vehicle's categories. A rejected vehicle is logged, other failures renew the session.
-func (v *Connector) subscribe(ctx context.Context, s *session, vin string) {
-	ctx, cancel := context.WithTimeout(ctx, request.Timeout)
+// subscribe subscribes the vehicle's categories, retrying failures while the session lasts and the vehicle is subscribed
+func (v *Connector) subscribe(s *session, vin string) {
+	bo := backoff.NewExponentialBackOff(backoff.WithInitialInterval(time.Second), backoff.WithMaxInterval(time.Minute), backoff.WithMaxElapsedTime(0))
+
+	for {
+		err := v.trySubscribe(s, vin)
+		if err == nil {
+			return
+		}
+
+		v.log.WARN.Printf("subscribe: %v", err)
+
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-time.After(bo.NextBackOff()):
+		}
+
+		v.mu.Lock()
+		active := v.session == s && len(v.handlers[vin]) > 0
+		v.mu.Unlock()
+
+		if !active {
+			return
+		}
+	}
+}
+
+// trySubscribe returns an error if the subscription should be retried. Rejections by the broker are final.
+func (v *Connector) trySubscribe(s *session, vin string) error {
+	ctx, cancel := context.WithTimeout(s.ctx, request.Timeout)
 	defer cancel()
 
 	res, err := s.cm.Subscribe(ctx, &paho.Subscribe{
 		Subscriptions: v.subscriptions(vin),
 	})
 
-	if res != nil {
-		for i, code := range res.Reasons {
-			if code >= 0x80 && i < len(categories) {
-				// 135: not authorized, the vehicle or category is not part of the configured stream
-				v.log.ERROR.Printf("subscribe %s: rejected by broker (reason %d), check the stream configuration in the JLR portal", categories[i], code)
-				return
-			}
+	// a rejection is reported as error together with the reasons
+	if res == nil || len(res.Reasons) != len(categories) {
+		if err == nil {
+			err = errors.New("missing subscription result")
 		}
+		return err
 	}
 
-	if err != nil {
-		s.fail(fmt.Errorf("subscribe: %w", err))
-		return
+	var accepted []string
+	for i, code := range res.Reasons {
+		if code >= 0x80 {
+			// 135: not authorized, the vehicle or category is not part of the configured stream
+			v.log.ERROR.Printf("subscribe %s: rejected by broker (reason %d), check the stream configuration in the JLR portal", categories[i], code)
+			continue
+		}
+		accepted = append(accepted, categories[i])
 	}
 
-	v.log.DEBUG.Println("subscribed vehicle")
+	if len(accepted) > 0 {
+		v.log.DEBUG.Printf("subscribed %s", strings.Join(accepted, ", "))
+	}
+
+	return nil
 }
 
 func (v *Connector) run(ctx context.Context) {
@@ -275,7 +333,7 @@ func (v *Connector) run(ctx context.Context) {
 	}
 }
 
-// runSession streams until the session must be renewed, returning nil when it was renewed in time or stopped
+// runSession streams until the connection must be renewed or the connector is stopped
 func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 	u, err := url.Parse(StreamingURL)
 	if err != nil {
@@ -283,7 +341,6 @@ func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 	}
 
 	timeout := 30 * time.Second
-	errC := make(chan error, 1)
 
 	disconnected := func() {
 		v.mu.Lock()
@@ -302,27 +359,8 @@ func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 		ConnectUsername:               v.user,
 		ConnectPassword:               []byte(token.AccessToken),
 		OnConnectionUp: func(cm *autopaho.ConnectionManager, ca *paho.Connack) {
-			s := &session{cm: cm, errC: errC}
-
-			// vehicles subscribing from now on see the session, the others are (re)subscribed here
-			v.mu.Lock()
-			v.session = s
-			v.down = time.Time{}
-			if !ca.SessionPresent {
-				v.lost = time.Now()
-			}
-			vins := make([]string, 0, len(v.handlers))
-			for vin := range v.handlers {
-				vins = append(vins, vin)
-			}
-			v.mu.Unlock()
-
-			go func() {
-				for _, vin := range vins {
-					v.subscribe(ctx, s, vin)
-				}
-				v.log.DEBUG.Printf("connected streaming (session resumed: %v)", ca.SessionPresent)
-			}()
+			v.log.DEBUG.Printf("connected streaming (session resumed: %v)", ca.SessionPresent)
+			v.connected(newSession(ctx, cm), ca.SessionPresent)
 		},
 		OnConnectionDown: func() bool {
 			disconnected()
@@ -351,15 +389,13 @@ func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 	expired, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 
-	select {
-	case err := <-errC:
-		return err
-	case <-expired.Done():
-		if ctx.Err() == nil {
-			v.log.DEBUG.Println("renewing streaming session")
-		}
-		return nil
+	<-expired.Done()
+
+	if ctx.Err() == nil {
+		v.log.DEBUG.Println("renewing streaming session")
 	}
+
+	return nil
 }
 
 // handle dispatches a message received on account/{account}/vehicles/{vin}/{category}
