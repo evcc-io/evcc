@@ -408,26 +408,34 @@ test.describe("automatic backup", async () => {
     await page.getByTestId("backup").getByRole("button", { name: "edit" }).click();
     const modal = page.getByTestId("backup-restore-modal");
     await expectModalVisible(modal);
+    await modal.getByRole("tab", { name: "Automatic" }).click();
     const auto = modal.getByRole("region", { name: "Automatic backup" });
-    await auto.getByRole("button", { name: "Set up" }).click();
     await auto.getByLabel("Folder").fill(dir);
-    await auto.getByRole("button", { name: "Save..." }).click();
+    await auto.getByRole("button", { name: "Save", exact: true }).click();
 
     const confirmModal = page.getByTestId("backup-restore-confirm-modal");
     await expectModalVisible(confirmModal);
     const passwordField = confirmModal.getByLabel("Administrator Password");
-    await expect(passwordField).toBeVisible();
+    const save = confirmModal.getByRole("button", { name: "Save", exact: true });
 
     // logged in session alone is not enough
     await passwordField.fill("wrongpassword");
-    await confirmModal.getByRole("button", { name: "Save", exact: true }).click();
+    await save.click();
     await expect(confirmModal.getByText("Password is invalid.")).toBeVisible();
 
     await passwordField.fill("secret");
-    await confirmModal.getByRole("button", { name: "Save", exact: true }).click();
+    await save.click();
     await expectModalHidden(confirmModal);
     await expectModalVisible(modal);
     await expect(auto).toContainText(dir);
+
+    // running a backup needs the password as well
+    await auto.getByRole("button", { name: "Back up now" }).click();
+    await expectModalVisible(confirmModal);
+    await passwordField.fill("secret");
+    await confirmModal.getByRole("button", { name: "Back up now" }).click();
+    await expectModalHidden(confirmModal);
+    await expect(auto.getByRole("status")).toContainText("evcc-backup-");
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });

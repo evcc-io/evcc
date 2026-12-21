@@ -127,16 +127,17 @@
     },
     "backup": {
       "title": "Automatic backup",
+      "tabManual": "Manual",
+      "tabAutomatic": "Automatic",
       "description": "Regularly backs up the database including configuration and all measurements to a local folder.",
       "yamlHint": "Automatic backup is configured in evcc.yaml and cannot be edited here. Remove the \"backup\" section from the file to set it up here.",
-      "runNow": "Back up now...",
-      "setup": "Set up",
+      "runNow": "Back up now",
       "edit": "Edit",
-      "save": "Save...",
-      "remove": "Remove...",
+      "remove": "Remove",
       "runSuccess": "Backup created: {file}",
       "status": {
         "title": "Status",
+        "encrypted": "Encrypted",
         "lastSuccess": "Last backup",
         "lastError": "Last error",
         "next": "Next backup",
@@ -151,10 +152,8 @@
       },
       "schedule": {
         "title": "Schedule",
-        "frequency": "Frequency",
-        "daily": "daily",
-        "weekly": "weekly",
-        "weekday": "Day of week",
+        "everyDay": "every day",
+        "everyWeekday": "every {weekday}",
         "time": "Time",
         "keep": "Number of backups",
         "keepHelp": "This many backups are kept, older ones are deleted automatically."
@@ -299,8 +298,6 @@
       "activeClients": "Active clients",
       "amount": "Amount",
       "asleep": "sleeping",
-      "autoBackup": "Automatic backup",
-      "backupTarget": "Folder",
       "broker": "Broker",
       "bucket": "Bucket / Database",
       "capacity": "Capacity",
@@ -1184,7 +1181,7 @@
         },
         "autoSave": {
           "confirmationButton": "Save",
-          "confirmationText": "The folder is checked and the settings take effect immediately.",
+          "confirmationText": "Changing the automatic backup requires your administrator password.",
           "title": "Save automatic backup"
         },
         "backup": {

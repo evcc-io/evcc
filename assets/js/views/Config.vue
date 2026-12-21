@@ -373,6 +373,7 @@
 						<DeviceCard
 							:title="$t('config.system.backupRestore.title')"
 							editable
+							:unconfigured="isUnconfigured(backupTags)"
 							data-testid="backup"
 							@edit="openModal('backuprestore')"
 						>
@@ -1277,8 +1278,8 @@ export default defineComponent({
 		},
 		backupTags(): DeviceTags {
 			const { config, status } = this.backup || {};
-			if (!config?.path) return { autoBackup: { value: false } };
-			const result: DeviceTags = { backupTarget: { value: config.path } };
+			if (!config?.path) return { configured: { value: false } };
+			const result: DeviceTags = {};
 			const now = Date.now();
 
 			if (status?.running) {
@@ -1500,6 +1501,7 @@ export default defineComponent({
 			return {
 				authDisabled: this.authDisabled,
 				wizardPending: this.wizardPending,
+				yamlConfigExists: !!store.state?.config,
 				backup: this.backup,
 			};
 		},
