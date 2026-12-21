@@ -1,4 +1,5 @@
 import type { Router } from "vue-router";
+import { encodeHeaderValue } from "./header";
 
 let router: Router;
 
@@ -57,6 +58,9 @@ export function handleDownloadClick(event: Event, url: string) {
 export function dispatchDownload(url: string, headers?: Record<string, string>): boolean {
   if (!hasAppCapability("download")) return false;
   const absolute = new URL(url, window.location.href).toString();
-  sendToApp({ type: "download", url: absolute, headers });
+  const encoded =
+    headers &&
+    Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, encodeHeaderValue(v)]));
+  sendToApp({ type: "download", url: absolute, headers: encoded });
   return true;
 }
