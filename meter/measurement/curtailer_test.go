@@ -253,3 +253,18 @@ func TestCurtailEnabledRequiresGetter(t *testing.T) {
 	_, _, err := cc.Configure(context.TODO())
 	require.Error(t, err)
 }
+
+func TestCurtailPowerReleaseRetried(t *testing.T) {
+	cc := curtailer(t, map[string]any{
+		"curtailpower":   map[string]any{"source": "go", "script": "curtailPower"},
+		"curtailedpower": map[string]any{"source": "const", "value": "-1"},
+		"nominalpower":   map[string]any{"source": "error", "error": "ErrNotAvailable"},
+	})
+
+	set, _, err := cc.Configure(context.TODO())
+	require.NoError(t, err)
+
+	err = set(100)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, api.ErrNotAvailable)
+}

@@ -116,6 +116,10 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 			if percent < 100 || curtailS == nil {
 				power, err := limit(percent)
 				if err != nil {
+					// releasing must be retried, so it must not count as not available
+					if percent >= 100 && errors.Is(err, api.ErrNotAvailable) {
+						return fmt.Errorf("nominal power: %v", err)
+					}
 					if percent >= 100 {
 						return err
 					}
