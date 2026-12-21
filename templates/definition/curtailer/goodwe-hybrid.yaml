@@ -48,31 +48,18 @@ render: |
       address: 47510 # Feed-in power limit, W
       type: writesingle
       encoding: uint16
-  curtailedpower: # feed-in power limit, -1 if disabled
-    source: go
-    in:
-    - name: ena
-      type: int
-      config:
-        source: modbus
-        {{- include "modbus" . | indent 6 }}
-        register:
-          address: 47509 # Feed-in power limit enable
-          type: holding
-          decode: uint16
-    - name: w
-      type: float
-      config:
-        source: modbus
-        {{- include "modbus" . | indent 6 }}
-        register:
-          address: 47510 # Feed-in power limit, W
-          type: holding
-          decode: uint16
-    script: |
-      res := -1.0
-      if ena != 0 {
-        res = w
-      }
-      res
+  curtailenabled:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 47509 # Feed-in power limit enable
+      type: holding
+      decode: uint16
+  curtailedpower:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 47510 # Feed-in power limit, W
+      type: holding
+      decode: uint16
   nominalpower: {{ .maxacpower }}
