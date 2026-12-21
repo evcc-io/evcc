@@ -164,11 +164,9 @@ func runWithBackuper(ctx context.Context, fun func(backuper) (*sqlite3.Backup, e
 			return err
 		}
 
-		if _, err := bck.Step(-1); err != nil {
-			return err
-		}
-
-		return bck.Finish()
+		// finish also after a failed copy, it closes the other database file
+		_, err = bck.Step(-1)
+		return errors.Join(err, bck.Finish())
 	})
 }
 
