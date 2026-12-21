@@ -63,6 +63,8 @@ func TestSimulation(t *testing.T) {
 		assert.InDelta(t, 50, *s.SolarPercentage, 50)
 	}
 	assert.InDelta(t, charged, sessions, 0.01*charged, "sessions match loadpoint energy")
+	assert.Greater(t, s.stock.pv, 0.0, "battery holds solar energy")
+	assert.Less(t, s.stock.pv, 1.0, "battery holds grid energy")
 	assert.Len(t, vehicles, 3, "cars only, no heat pump")
 	assert.Greater(t, vehicles["Carport/green Honda e"], 50)
 }

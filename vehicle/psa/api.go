@@ -3,6 +3,7 @@ package psa
 import (
 	"fmt"
 	"net/url"
+	"time"
 
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
@@ -29,6 +30,10 @@ func NewAPI(log *util.Logger, identity oauth2.TokenSource, realm, id string) *AP
 		realm:  realm,
 		id:     id,
 	}
+
+	// authenticated api requests regularly take longer than the default timeout,
+	// failing vehicle creation at startup or status updates
+	v.Client.Timeout = 30 * time.Second
 
 	// replace client transport with authenticated transport plus headers
 	v.Client.Transport = &transport.Decorator{

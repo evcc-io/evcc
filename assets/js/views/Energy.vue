@@ -137,6 +137,7 @@
 					</template>
 					<Card
 						v-if="hasGrid"
+						id="energy-grid"
 						:title="$t('energy.grid.title')"
 						edge-to-edge
 						class="box-pull-out mb-4"
@@ -466,6 +467,7 @@ import {
 	sumSeries,
 	type SourceRow,
 } from "../components/Energy/mix";
+import { productionSplit } from "../components/Energy/overview";
 import { usageSplit } from "../components/Energy/usage";
 import MetersCard from "../components/Energy/MetersCard.vue";
 import SourcesModal from "../components/Energy/SourcesModal.vue";
@@ -997,16 +999,17 @@ export default defineComponent({
 				}),
 			}));
 		},
-		// per bucket: production above the axis split into self-use, battery charging
+		// per bucket: production above the axis split into direct use, battery charging
 		// and grid export; below the axis what production could not cover, battery
-		// discharge and grid import. Consumption is self-use plus the bands below.
+		// discharge and grid import. Consumption is direct use plus the bands below.
 		flowSeries(): HistorySeries[] {
 			const slots = this.flowSlots;
 			const pv = this.slotSum("pv", "energy");
 			const gridIn = this.slotSum("grid", "energy");
-			const gridOut = this.slotSum("grid", "returnEnergy");
-			const batIn = this.slotSum("battery", "energy");
 			const batOut = this.slotSum("battery", "returnEnergy");
+			const flows = new Map(
+				(this.flow?.buckets || []).map((b) => [Date.parse(b.start), b.flows])
+			);
 			const build = (
 				title: string,
 				color: string,
@@ -1023,12 +1026,13 @@ export default defineComponent({
 					returnEnergy: down(slot.start),
 				})),
 			});
-			// production covers export first, then battery charging, the rest is self-use
-			const exportUp = (t: string) => Math.min(pv(t), gridOut(t));
-			const batUp = (t: string) => Math.min(batIn(t), Math.max(0, pv(t) - gridOut(t)));
-			const selfUp = (t: string) => Math.max(0, pv(t) - gridOut(t) - batIn(t));
+			const split = (t: string) =>
+				productionSplit({ pv: pv(t), flows: flows.get(Date.parse(t)) || [] });
+			const exportUp = (t: string) => split(t).export;
+			const batUp = (t: string) => split(t).batteryCharge;
+			const directUp = (t: string) => split(t).directUse;
 			return [
-				build(this.$t("main.energyflow.selfConsumption"), groupColor("pv"), selfUp),
+				build(this.$t("energy.flow.directUse"), groupColor("pv"), directUp),
 				build(this.$t("energy.flow.batteryCharge"), groupColor("battery"), batUp),
 				build(
 					this.$t("energy.flow.batteryDischarge"),
@@ -1048,12 +1052,12 @@ export default defineComponent({
 					.filter((x) => entity(x) === entity(s))
 					.flatMap((x) => x.data)
 					.reduce((acc, slot) => acc + slot.energy + slot.returnEnergy, 0);
-			const [self, charge, discharge, gridImport, gridExport] = this.flowSeries;
+			const [direct, charge, discharge, gridImport, gridExport] = this.flowSeries;
 			// both read top down like their stack
 			const ordered =
 				this.overview === OVERVIEW_VIEW.USAGE
 					? [...this.usageSeries].reverse()
-					: [gridExport, charge, self, discharge, gridImport];
+					: [gridExport, charge, direct, discharge, gridImport];
 			return ordered
 				.filter(
 					(s, i): s is HistorySeries =>
@@ -1423,14 +1427,18 @@ export default defineComponent({
 				});
 			} else if (this.forecastTotal > 0) {
 				// absolute error per bucket, so misses in both directions do not cancel out
-				const error = (this.forecastDeviation || []).reduce(
+				const deviation = this.forecastDeviation || [];
+				const error = deviation.reduce(
 					(acc, s) => acc + (s ? Math.abs(s[0] - s[1]) : 0),
 					0
 				);
+				// overlap of both curves relative to their union, so too much and too little weigh the same
+				const produced = deviation.reduce((acc, s) => acc + (s ? s[1] : 0), 0);
+				const total = this.forecastTotal + produced;
 				list.push({
 					key: "forecast",
 					label: this.$t("energy.group.forecast"),
-					number: this.ratio(1 - error / this.forecastTotal),
+					number: this.ratio((total - error) / (total + error)),
 					format: (v: number) => this.fmtPercentage(v),
 					sub: this.$t("energy.production.accuracy"),
 				});
@@ -1656,7 +1664,7 @@ export default defineComponent({
 			const span = this.requested;
 			try {
 				const [flow, energy, tariffs] = await Promise.all([
-					this.fetchFlow(span.from, span.to),
+					this.fetchFlow(span.from, span.to, span.period),
 					this.fetchEnergy(span.from, span.to, span.period),
 					this.fetchTariffs(span.from, span.to, span.period),
 				]);
@@ -1686,9 +1694,13 @@ export default defineComponent({
 				}
 			}
 		},
-		fetchFlow(from: Date, to: Date) {
+		fetchFlow(from: Date, to: Date, period: PERIODS) {
 			return api.get("history/flow", {
-				params: { from: from.toISOString(), to: to.toISOString() },
+				params: {
+					from: from.toISOString(),
+					to: to.toISOString(),
+					aggregate: aggregateOf(period),
+				},
 			});
 		},
 		fetchTariffs(from: Date, to: Date, period: PERIODS) {
@@ -1905,7 +1917,7 @@ export default defineComponent({
 				const from = shiftPeriod(this.effectivePeriod, this.from, offset);
 				const to = shiftPeriod(this.effectivePeriod, this.from, offset + 1);
 				if (from > new Date() || to <= this.startDate) continue;
-				this.fetchFlow(from, to).catch(() => {});
+				this.fetchFlow(from, to, this.effectivePeriod).catch(() => {});
 				this.fetchEnergy(from, to, this.effectivePeriod).catch(() => {});
 				this.fetchTariffs(from, to, this.effectivePeriod).catch(() => {});
 			}

@@ -945,6 +945,10 @@ func testConfigHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 
 		case templates.Hems:
 			instance, err = testConfig(ctx, id, class, req, newHemsFactory(site), config.Hems())
+			// the HEMS connects asynchronously, report whether the Energy Guard is reachable
+			if w, ok := instance.(interface{ Wait(context.Context) error }); ok && err == nil {
+				err = w.Wait(ctx)
+			}
 
 		case templates.Tariff:
 			instance, err = testConfig(ctx, id, class, req, tariff.NewFromConfig, config.Tariffs())

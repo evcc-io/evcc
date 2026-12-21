@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Capacity missing.",
       "charging": "charging",
+      "co2": "⌀ CO₂",
+      "configure": "Configure now",
       "discharging": "discharging",
       "energy": "Energy",
       "gridCharge": "grid charging",
@@ -41,7 +44,10 @@
       "holdCharge": "charge locked",
       "holdDischarge": "discharge locked",
       "ofTotal": "of {total}",
+      "perKWh": "per kWh",
       "power": "Power",
+      "price": "⌀ Price",
+      "pvShare": "Solar",
       "soc": "Charge"
     },
     "combined": "Combined",
@@ -203,9 +209,11 @@
       "addMainCircuit": "Add root circuit",
       "description": "Ensures that the sum of all charging points and heaters connected to a circuit does not exceed the configured power and current limits. Circuits can be nested to build a hierarchy.",
       "legacyWarning": "New circuits configuration available! Remove and save your configuration here to use the new guided process. A restart is required afterwards.",
+      "restartRequired": "Restart required.",
       "title": "Load Management",
       "meterDedicated": "Meter",
       "meterGrid": "Grid",
+      "peakLimit": "Grid peak limit",
       "usableMeters": "Usable meter references"
     },
     "consumer": {
@@ -293,6 +301,7 @@
       "odometer": "Mileage",
       "org": "Organization",
       "outdoorTemp": "Outdoor temperature",
+      "peakLimit": "Grid peak limit",
       "phaseCurrents": "Current",
       "phasePowers": "Power",
       "phaseVoltages": "Voltage",
@@ -471,6 +480,8 @@
     },
     "hems": {
       "changeConfirm": "Existing configuration will be deleted. Continue?",
+      "countryHint": "More features may be available depending on your location.",
+      "countryHintLink": "Set country",
       "csv": {
         "created": "Created",
         "finished": "Finished",
@@ -490,6 +501,16 @@
       "integrations": "Integrations",
       "lastEvent": "Most recent {timeAgo}.",
       "noEvents": "No events recorded yet.",
+      "peakLimit": "Grid import peak",
+      "peakLimitBelow": "All days this month are below the limit.",
+      "peakLimitCircuitHint": "Load management must be configured.",
+      "peakLimitCircuitHintLink": "Configure",
+      "peakLimitDayMax": "max {power}",
+      "peakLimitDescription": "With capacity tariffs, part of the grid fee is based on the highest 15-minute grid import of the month. Charging points and heaters are reduced to stay below this value. Once it is exceeded, the new peak applies as the limit until the end of the month, since it is billed anyway. Fast mode ignores the limit and accepts a higher peak.",
+      "peakLimitExceeded": "The limit was exceeded this month.",
+      "peakLimitExceededDetail": "The limit was first exceeded on {date}. It has been raised to {power} until the end of the month.",
+      "peakLimitHint": "Limits charging and heating power to avoid grid peaks.",
+      "peakLimitIncomplete": "Some days this month have no data.",
       "recordedEvents": "Recorded events",
       "staticLimits": "Static limits",
       "template": "Integration",
@@ -807,7 +828,7 @@
       "port": "Port",
       "protocol": "Modbus protocol",
       "protocolHintRtu": "Connection through a RS485 to Ethernet adapter without protocol translation.",
-      "protocolHintTcp": "Device has native LAN/Wifi support or is connected through a RS485 to Ethernet adapter with protocol translation.",
+      "protocolHintTcp": "Device has native LAN/WiFi support or is connected through a RS485 to Ethernet adapter with protocol translation.",
       "protocolValueRtu": "RTU",
       "protocolValueTcp": "TCP",
       "timeout": "Timeout",
@@ -865,11 +886,14 @@
       "warningUrlPath": "The URL usually doesn't need a path. Are you sure this is correct?"
     },
     "ocpp": {
-      "forwardingConfigured": "Forwarding configured",
-      "forwardingError": "Forwarding error",
-      "forwardingOff": "No forwarding configured",
+      "addForwarding": "Add forwarding",
+      "forwardingStatus": {
+        "connected": "Connected",
+        "connecting": "Connecting",
+        "waiting": "Waiting for station"
+      },
       "noChargers": "No OCPP chargers detected.",
-      "stations": "Station IDs",
+      "stations": "OCPP Chargers",
       "stationsHelp": "Configured and detected OCPP chargers. In addition to local control, you can forward messages to an external server (e.g. for billing).",
       "status": {
         "configured": "Not connected",
@@ -877,25 +901,29 @@
         "unknown": "Unknown"
       },
       "title": "OCPP Server",
+      "unassigned": "Unassigned",
       "url": "Server URL",
       "urlHelp": "Copy this URL into your charger's configuration. Check the manufacturer's manual for details. The charger is expected to automatically append its unique identifier (station ID) to the url. In rare cases, you may need to manually specify the identifier. Example: `{url}`"
     },
     "ocppforwarder": {
-      "description": "Forward this charger's OCPP messages to an external server (billing platform, DSO, etc.) in addition to evcc.",
+      "description": "Forward this charger's OCPP messages to an external server, for example a billing platform or a reporting service.",
       "editTitle": "OCPP Forward",
       "labelCaCert": "Server certificate (CA)",
       "labelCheckInsecure": "Allow self-signed certificates",
       "labelInsecure": "Certificate validation",
+      "mode": {
+        "authorize": "Authorize",
+        "control": "Control",
+        "help": {
+          "authorize": "For billing with charge cards (RFID). The server approves each charging session and records it. It cannot send commands to the charger.",
+          "control": "For operators that manage the charger remotely. The server approves and records charging sessions and can send commands such as start, stop or settings changes. Commands can conflict with local charging control.",
+          "report": "For statistics and reporting. The server receives all charging data, but cannot approve charging or send commands."
+        },
+        "label": "Access",
+        "report": "Report"
+      },
       "password": "Password",
       "passwordHelp": "For HTTP Basic Auth to the upstream server.",
-      "readOnly": {
-        "check": "Block commands from the upstream server",
-        "help": {
-          "false": "Upstream can send commands to the charger via evcc.",
-          "true": "Upstream receives all charger messages but cannot send commands. evcc retains exclusive control."
-        },
-        "label": "Upstream commands"
-      },
       "status": "Status",
       "upstreamStationId": "Station ID",
       "upstreamStationIdHelp": "Charger identifier sent to the upstream server.",
@@ -925,7 +953,7 @@
       "controlled": "Disabled by automatic control. The {optimizer} decides instead.",
       "controls": "Controls",
       "linkWord": "optimizer",
-      "description": "Uses solar forecast, energy prices and your consumption patterns to plan battery and charging. Data is sent to the evcc optimization service.",
+      "description": "Uses solar forecast, energy prices and your consumption patterns to plan battery and charging.",
       "enable": "Enable Optimizer",
       "info": "For new installations, it may take up to 24 hours until evcc has collected enough data.",
       "title": "Optimizer"
@@ -988,6 +1016,8 @@
       "qrInstall": "Install the evcc app for {ios} or {android}.",
       "qrScan": "Scan the code with your phone's camera to connect. Click it, if you're already using your phone.",
       "removeClient": "Remove client",
+      "required": "This device requires Remote Access.",
+      "requiredEnable": "Enable Remote Access.",
       "title": "Remote Access",
       "url": "Public URL",
       "username": "Username"
@@ -1045,6 +1075,15 @@
         "example": "Your charging price was {price}. You saved {amount}.",
         "label": "Currency"
       },
+      "location": {
+        "description": "Detects which vehicle is at home. Suggested for tariffs and forecasts. Address search by {provider}.",
+        "label": "Location",
+        "map": "Map",
+        "placeholder": "Address or coordinates",
+        "radius": "Vehicles within {distance} count as at home.",
+        "showMap": "Show on map",
+        "unresolved": "Pick a suggestion or enter coordinates."
+      },
       "siteTitle": {
         "description": "Displayed on main screen and browser tab.",
         "label": "Title"
@@ -1092,10 +1131,17 @@
         "backup": {
           "action": "Download backup...",
           "confirmationButton": "Download backup",
-          "confirmationText": "Download the database file.",
-          "description": "Backup your data to a file. This file can be used to restore your data in case of a system failure.",
+          "confirmationText": "Download a file with all your data.",
+          "description": "Saves all your data to a file. The file includes the passwords and access tokens of your devices and services.",
+          "encrypt": "Encrypt backup",
+          "encryptAdminPassword": "Protected with your administrator password. You need this password to restore the backup.",
+          "encryptBackupPassword": "Protected with the password below. You need this password to restore the backup.",
+          "encryptDisabled": "The file contains your passwords and access tokens in readable form.",
           "title": "Backup"
         },
+        "backupPassword": "Backup password",
+        "backupPasswordRepeat": "Repeat password",
+        "backupPasswordSpaces": "Password must not start or end with a space.",
         "cancel": "Cancel",
         "description": "Backup, restore and reset your data. Useful if you want to move your data to another system.",
         "note": "Note: All above actions only affect your database data. The evcc.yaml configuration file remains unchanged.",
@@ -1114,8 +1160,10 @@
         },
         "restore": {
           "action": "Restore...",
+          "backupPasswordHelp": "The backup is encrypted. Enter the password that was used when it was created.",
+          "backupPasswordInvalid": "Backup password is incorrect.",
           "confirmationButton": "Restore & restart",
-          "confirmationText": "This will overwrite your complete database. Ensure you've downloaded a backup first.",
+          "confirmationText": "This will overwrite your complete database.",
           "description": "Restore your data from a backup file. This will overwrite all your current data.",
           "labelFile": "Backup file",
           "title": "Restore"
@@ -1246,9 +1294,9 @@
       "greenEnergy": "Solar",
       "greenEnergySub1": "charged with evcc",
       "greenEnergySub2": "since October 2022",
-      "greenShare": "Solar share",
-      "greenShareSub1": "power provided by",
-      "greenShareSub2": "solar and home battery",
+      "greenShare": "Self-sufficiency",
+      "greenShareSub1": "share of",
+      "greenShareSub2": "self-produced energy",
       "power": "Charging power",
       "powerSub1": "{activeClients} of {totalClients} participants",
       "powerSub2": "are charging.",
@@ -1470,6 +1518,7 @@
       "batteryCharge": "Battery charge",
       "batteryDischarge": "Battery discharge",
       "charging": "Charging",
+      "directUse": "Direct use",
       "export": "Grid export",
       "grid": "Grid import",
       "heating": "Heating",
@@ -1519,7 +1568,6 @@
       "cost": "Cost",
       "energy": "Energy",
       "grid": "Grid",
-      "hint": "Solar and battery energy valued at grid export price.",
       "price": "Price/kWh",
       "pv": "Solar",
       "source": "Source",
@@ -1656,7 +1704,8 @@
         "continuousCo2Description": "Selects the cleanest uninterrupted series of slots.",
         "continuousPriceDescription": "Selects the cheapest uninterrupted series of slots.",
         "disabledDescription": "Requires a dynamic tariff or CO₂ forecast.",
-        "label": "Optimization"
+        "label": "Optimization",
+        "optimizerDescription": "The {optimizer} always chooses the cheapest slots, which may interrupt charging. For continuous charging, limit automatic control to “Home battery”."
       },
       "planNumber": "Plan {number}",
       "precondition": {
@@ -1673,8 +1722,7 @@
       "repeatingPlans": "Repeating plans",
       "selectAll": "Select all",
       "strategy": {
-        "label": "Strategy",
-        "optimizerHint": "The {optimizer} does not take the optimization setting into account yet and always chooses the cheapest slots. Limit automatic control to “Home battery” if you need it."
+        "label": "Strategy"
       },
       "time": "Time",
       "title": "Plan",
@@ -2163,7 +2211,7 @@
       "show": "Show {title}"
     },
     "sponsorToken": {
-      "expires": "You sponsor token expires {inXDays}.",
+      "expires": "Your sponsor token expires {inXDays}.",
       "expiresUpdateUi": "{getNewToken} and update it here.",
       "expiresUpdateYaml": "{getNewToken} and update it in your evcc.yaml.",
       "getNewToken": "Grab a fresh one",

@@ -167,6 +167,17 @@ func (m *batteryPowerLimitsCtx) Decorator(ctx context.Context) (func() (float64,
 	return floatPair(charge, discharge), nil
 }
 
+type batteryGridChargePowerCtx struct {
+	GridChargePower any // static W value or float plugin
+}
+
+// var _ api.BatteryGridChargeLimiter = (*batteryGridChargePowerCtx)(nil)
+
+// Decorator returns the grid charge power decorator, nil if not configured
+func (m *batteryGridChargePowerCtx) Decorator(ctx context.Context) (func() (float64, error), error) {
+	return resolveFloat(ctx, m.GridChargePower)
+}
+
 // warnPartialPowerLimits warns that a single power limit is ignored without the other
 func warnPartialPowerLimits(ctx context.Context) {
 	util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).WARN.Println("maxchargepower and maxdischargepower must both be configured, ignoring power limit")

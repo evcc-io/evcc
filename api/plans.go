@@ -42,3 +42,12 @@ func (ps *PlanStrategy) UnmarshalJSON(data []byte) error {
 
 	return nil
 }
+
+// UnmarshalMapstructure decodes the JSON format, where precondition is in seconds
+func (ps *PlanStrategy) UnmarshalMapstructure(input any) error {
+	b, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, ps)
+}
