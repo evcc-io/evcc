@@ -12,12 +12,15 @@ params:
     baudrate: 9600
     id: 247
   - name: maxacpower
-    required: true
+    help:
+      de: Leer lassen, um die Nennleistung vom Gerät zu lesen.
+      en: Leave empty to read the rated power from the device.
 render: |
+  {{- $static := gt (.maxacpower | float64) 0.0 }}
   type: custom
   # GoodWe only has a single, global feed-in limit for the whole system (registers 47509/47510),
   # there is no per-string curtailment.
-  curtail: # limit feed-in to given percent of nominal (100 % = maxacpower)
+  curtail: # limit feed-in to given percent of nominal (100 % = rated power)
     source: switch
     switch:
     - case: 100 # uncurtailed
@@ -35,13 +38,46 @@ render: |
       source: sequence
       set:
       # write the limit before enabling it, the device must not apply a stale value
-      - source: modbus
-        {{- include "modbus" . | indent 6 }}
-        register:
-          address: 47510 # Feed-in power limit, W
-          type: writesingle
-          encoding: uint16
-        scale: {{ divf (maxf .maxacpower 1) 100 }} # % to W
+      - source: go
+        in:
+          - name: ratedpower
+            type: int
+            config:
+              {{- if $static }}
+              source: const
+              value: {{ .maxacpower | int }}
+              {{- else }}
+              source: cached
+              cache: 1h # nameplate rating is static
+              value:
+                # a rating <= 0 (Modbus NaN decodes as 0) fails and is neither cached nor written
+                source: go
+                in:
+                  - name: nameplate
+                    type: int
+                    config:
+                      source: modbus
+                      {{- include "modbus" . | indent 20 }}
+                      register:
+                        address: 35001 # Rated power, W
+                        type: holding
+                        decode: uint16
+                script: |
+                  if nameplate <= 0 { panic("nameplate rating unavailable") }
+                  nameplate
+              {{- end }}
+        out:
+          - name: watts
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 47510 # Feed-in power limit, W
+                type: writesingle
+                encoding: uint16
+        script: |
+          (curtail*ratedpower + 50) / 100 // % to W
       - source: const
         value: 1 # enable limit
         set:
@@ -72,10 +108,36 @@ render: |
           address: 47510 # Feed-in power limit, W
           type: holding
           decode: uint16
+    - name: ratedpower
+      type: int
+      config:
+        {{- if $static }}
+        source: const
+        value: {{ .maxacpower | int }}
+        {{- else }}
+        source: cached
+        cache: 1h # nameplate rating is static
+        value:
+          # a rating <= 0 (Modbus NaN decodes as 0) fails and is neither cached nor used
+          source: go
+          in:
+            - name: nameplate
+              type: int
+              config:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 35001 # Rated power, W
+                  type: holding
+                  decode: uint16
+          script: |
+            if nameplate <= 0 { panic("nameplate rating unavailable") }
+            nameplate
+        {{- end }}
     script: |
       percent := 100.0
       if ena != 0 {
-        percent = w * 100 / {{ maxf .maxacpower 1 }}
+        percent = w * 100 / float64(ratedpower)
       }
       p := int(percent + 0.5)
       if p > 100 {

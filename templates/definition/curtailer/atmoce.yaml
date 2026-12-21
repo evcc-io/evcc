@@ -13,9 +13,11 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
-    required: true
-    service: modbus/read?address=60027&type=holding&encoding=uint32&scale=1&resulttype=int&{modbus}
+    help:
+      de: Leer lassen, um die Nennleistung vom Gerät zu lesen.
+      en: Leave empty to read the rated power from the device.
 render: |
+  {{- $static := gt (.maxacpower | float64) 0.0 }}
   type: custom
   curtail:
     source: switch
@@ -32,13 +34,46 @@ render: |
               type: writemultiple
               encoding: uint32
     default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-        type: writemultiple
-        encoding: uint32
-      scale: {{ divf .maxacpower 100 }} # % to W
+      source: go
+      in:
+        - name: ratedpower
+          type: int
+          config:
+            {{- if $static }}
+            source: const
+            value: {{ .maxacpower | int }}
+            {{- else }}
+            source: cached
+            cache: 1h # nameplate rating is static
+            value:
+              # a rating <= 0 (Modbus NaN decodes as 0) fails and is neither cached nor written
+              source: go
+              in:
+                - name: nameplate
+                  type: int
+                  config:
+                    source: modbus
+                    {{- include "modbus" . | indent 18 }}
+                    register:
+                      address: 60027 # Rated power, W
+                      type: holding
+                      decode: uint32
+              script: |
+                if nameplate <= 0 { panic("nameplate rating unavailable") }
+                nameplate
+            {{- end }}
+      out:
+        - name: watts
+          type: int
+          config:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+              type: writemultiple
+              encoding: uint32
+      script: |
+        (curtail*ratedpower + 50) / 100 // % to W
   curtailed: # the power limit is expressed as percent of nominal AC power
     source: go
     in:
@@ -51,15 +86,36 @@ render: |
             address: 60322 # Photovoltaic Maximum Power (kW * 1000)
             type: holding
             decode: uint32
-      - name: maxacpower
+      - name: ratedpower
         type: int
         config:
+          {{- if $static }}
           source: const
-          value: {{ .maxacpower }}
+          value: {{ .maxacpower | int }}
+          {{- else }}
+          source: cached
+          cache: 1h # nameplate rating is static
+          value:
+            # a rating <= 0 (Modbus NaN decodes as 0) fails and is neither cached nor used
+            source: go
+            in:
+              - name: nameplate
+                type: int
+                config:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60027 # Rated power, W
+                    type: holding
+                    decode: uint32
+            script: |
+              if nameplate <= 0 { panic("nameplate rating unavailable") }
+              nameplate
+          {{- end }}
     script: |
       percent := 100
-      if limit != 0xFFFFFFFF && maxacpower > 0 {
+      if limit != 0xFFFFFFFF {
         // round, the watt conversion does not reproduce the written percent exactly
-        percent = (limit*100 + maxacpower/2) / maxacpower
+        percent = (limit*100 + ratedpower/2) / ratedpower
       }
       percent

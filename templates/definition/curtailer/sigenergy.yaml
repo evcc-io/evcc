@@ -25,22 +25,57 @@ params:
     choice: ["tcpip"]
     id: 247
   - name: maxacpower
-    service: modbus/read?address=30010&type=holding&encoding=uint32&{modbus} # Plant max active power, kW with gain 1000 = W
-    required: true
+    help:
+      de: Leer lassen, um die Nennleistung vom Gerät zu lesen.
+      en: Leave empty to read the rated power from the device.
 render: |
+  {{- $static := gt (.maxacpower | float64) 0.0 }}
   type: custom
   # EEG feed-in curtailment via the plant's grid point export limitation
   #   40038 [Grid Point] Maximum export limitation, U32, kW with gain 1000 (raw value W),
   #   takes effect regardless of the EMS operating mode, needs the grid sensor; 0xFFFFFFFF reads as not set
   # The battery-control registers of the sigenergy meter (40046, 40048) are not touched.
-  curtail: # limit export to the given percent of nominal (100 % = maxacpower)
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 40038 # [Grid Point] Maximum export limitation, U32 W (high word 40038, low word 40039)
-      type: writemultiple
-      encoding: uint32
-    scale: {{ divf (maxf .maxacpower 1) 100 }} # % to W
+  curtail: # limit export to the given percent of nominal (100 % = rated power)
+    source: go
+    in:
+      - name: ratedpower
+        type: int
+        config:
+          {{- if $static }}
+          source: const
+          value: {{ .maxacpower | int }}
+          {{- else }}
+          source: cached
+          cache: 1h # nameplate rating is static
+          value:
+            # a rating <= 0 (Modbus NaN decodes as 0) fails and is neither cached nor written
+            source: go
+            in:
+              - name: nameplate
+                type: int
+                config:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 30010 # Plant max active power, kW with gain 1000 = W
+                    type: holding
+                    decode: uint32
+            script: |
+              if nameplate <= 0 { panic("nameplate rating unavailable") }
+              nameplate
+          {{- end }}
+    out:
+      - name: watts
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 40038 # [Grid Point] Maximum export limitation, U32 W (high word 40038, low word 40039)
+            type: writemultiple
+            encoding: uint32
+    script: |
+      (curtail*ratedpower + 50) / 100 // % to W
   curtailed: # allowed export as percent of nominal, derived from the export limitation
     source: go
     in:
@@ -53,11 +88,37 @@ render: |
             address: 40038 # [Grid Point] Maximum export limitation, U32 W (high word 40038, low word 40039)
             type: holding
             decode: uint32
+      - name: ratedpower
+        type: int
+        config:
+          {{- if $static }}
+          source: const
+          value: {{ .maxacpower | int }}
+          {{- else }}
+          source: cached
+          cache: 1h # nameplate rating is static
+          value:
+            # a rating <= 0 (Modbus NaN decodes as 0) fails and is neither cached nor used
+            source: go
+            in:
+              - name: nameplate
+                type: int
+                config:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 30010 # Plant max active power, kW with gain 1000 = W
+                    type: holding
+                    decode: uint32
+            script: |
+              if nameplate <= 0 { panic("nameplate rating unavailable") }
+              nameplate
+          {{- end }}
     script: |
       // the nominal power or more (e.g. 0xFFFFFFFF when never set) means uncurtailed
       p := 100
-      if limit < {{ maxf .maxacpower 1 }} {
+      if limit < float64(ratedpower) {
         // round, the watt conversion does not reproduce the written percent exactly
-        p = int(limit*100/{{ maxf .maxacpower 1 }} + 0.5)
+        p = int(limit*100/float64(ratedpower) + 0.5)
       }
       p

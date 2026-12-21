@@ -20,9 +20,11 @@ params:
     id: 1
     baudrate: 9600
   - name: maxacpower
-    service: modbus/read?address=5000&type=input&encoding=uint16&scale=100&{modbus} # Nominal output power, 0.1kW
-    required: true
+    help:
+      de: Leer lassen, um die Nennleistung vom Gerät zu lesen.
+      en: Leave empty to read the rated power from the device.
 render: |
+  {{- $static := gt (.maxacpower | float64) 0.0 }}
   type: custom
   # EEG §9 curtailment via the power limitation registers
   #   13086 (doc 13087) feed-in limitation switch, 0xAA enable / 0x55 disable
@@ -56,13 +58,47 @@ render: |
               address: 13086 # Feed-in Limitation switch (doc 13087), 0xAA enable / 0x55 disable
               type: writesingle
               decode: uint16
-      - source: modbus
-        {{- include "modbus" . | indent 6 }}
-        register:
-          address: 13073 # Feed-in Limitation Value (doc 13074), 1W resolution
-          type: writesingle
-          decode: uint16
-        scale: {{ divf .maxacpower 100 }} # % to W
+      - source: go
+        in:
+          - name: ratedpower
+            type: int
+            config:
+              {{- if $static }}
+              source: const
+              value: {{ .maxacpower | int }}
+              {{- else }}
+              source: cached
+              cache: 1h # nameplate rating is static
+              value:
+                # a rating <= 0 (Modbus NaN decodes as 0) fails and is neither cached nor written
+                source: go
+                in:
+                  - name: nameplate
+                    type: int
+                    config:
+                      source: modbus
+                      {{- include "modbus" . | indent 20 }}
+                      register:
+                        address: 5000 # Nominal output power, 0.1 kW
+                        type: input
+                        decode: uint16
+                      scale: 100 # 0.1 kW to W
+                script: |
+                  if nameplate <= 0 { panic("nameplate rating unavailable") }
+                  nameplate
+              {{- end }}
+        out:
+          - name: watts
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 13073 # Feed-in Limitation Value (doc 13074), 1W resolution
+                type: writesingle
+                decode: uint16
+        script: |
+          (curtail*ratedpower + 50) / 100 // % to W
   curtailed:
     source: go
     in:
@@ -84,10 +120,37 @@ render: |
             address: 13073 # Feed-in Limitation Value (doc 13074), 1W
             type: holding
             decode: uint16
+      - name: ratedpower
+        type: int
+        config:
+          {{- if $static }}
+          source: const
+          value: {{ .maxacpower | int }}
+          {{- else }}
+          source: cached
+          cache: 1h # nameplate rating is static
+          value:
+            # a rating <= 0 (Modbus NaN decodes as 0) fails and is neither cached nor used
+            source: go
+            in:
+              - name: nameplate
+                type: int
+                config:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 5000 # Nominal output power, 0.1 kW
+                    type: input
+                    decode: uint16
+                  scale: 100 # 0.1 kW to W
+            script: |
+              if nameplate <= 0 { panic("nameplate rating unavailable") }
+              nameplate
+          {{- end }}
     script: |
       percent := 100
       if ena == 170 {
         // round, the watt conversion does not reproduce the written percent exactly
-        percent = (watts*100 + {{ .maxacpower }}/2) / {{ .maxacpower }}
+        percent = (watts*100 + ratedpower/2) / ratedpower
       }
       percent
