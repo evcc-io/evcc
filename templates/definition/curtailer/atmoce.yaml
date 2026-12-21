@@ -30,8 +30,16 @@ render: |
               address: 60322 # Photovoltaic Maximum Power (kW * 1000)
               type: writemultiple
               encoding: uint32
-    default:
-      source: sequence # nothing to enable
+    default: # the limit only applies with remote control, which is never reset as that ends battery control
+      source: const
+      value: 1 # Remote Communication
+      set:
+        source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 60301 # Energy Storage Communication Control Mode
+          type: writemultiple
+          encoding: uint16
   curtailpower:
     source: modbus
     {{- include "modbus" . | indent 2 }}
