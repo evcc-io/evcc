@@ -97,7 +97,7 @@ func newTestService(t *testing.T, keep int) (*Service, *clock.Mock, string) {
 	dir := t.TempDir()
 	conf := testConfig(dir)
 	conf.Keep = keep
-	s, err := New(conf, nil)
+	s, err := New(conf)
 	require.NoError(t, err)
 
 	clk := clock.NewMock()

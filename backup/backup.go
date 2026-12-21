@@ -59,14 +59,10 @@ type Service struct {
 	status Status
 }
 
-// New creates a backup service. The publish callback receives every status change.
-func New(conf Config, publish func(Status)) (*Service, error) {
+// New creates a backup service
+func New(conf Config) (*Service, error) {
 	if err := conf.Validate(); err != nil {
 		return nil, err
-	}
-
-	if publish == nil {
-		publish = func(Status) {}
 	}
 
 	s := &Service{
@@ -75,7 +71,7 @@ func New(conf Config, publish func(Status)) (*Service, error) {
 		conf:     conf,
 		dir:      folder(conf.Path),
 		snapshot: databaseSnapshot,
-		publish:  publish,
+		publish:  func(Status) {},
 	}
 	s.sleep = s.sleepCtx
 

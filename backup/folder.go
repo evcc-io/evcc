@@ -32,15 +32,11 @@ func (dir folder) put(name string, fun func(io.Writer) error) error {
 	}
 	defer os.Remove(tmp.Name())
 
-	if err := fun(tmp); err != nil {
-		tmp.Close()
-		return err
+	err = fun(tmp)
+	if err == nil {
+		err = tmp.Sync()
 	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
+	if err := errors.Join(err, tmp.Close()); err != nil {
 		return err
 	}
 
@@ -82,19 +78,11 @@ func Check(path string) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
 
-	if _, err := f.WriteString("evcc"); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
+	_, err = f.WriteString("evcc")
+	if err == nil {
+		err = f.Sync()
 	}
 
-	return os.Remove(f.Name())
+	return errors.Join(err, f.Close(), os.Remove(f.Name()))
 }
