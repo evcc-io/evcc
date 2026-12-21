@@ -782,7 +782,7 @@ func configureDatabase(conf globalconfig.DB) error {
 func configureBackup(conf *backup.Config, valueChan chan<- util.Param) {
 	m := backup.NewManager(func(conf backup.Config, st backup.Status) {
 		valueChan <- util.Param{Key: keys.Backup, Val: globalconfig.ConfigStatus{
-			Config:     conf,
+			Config:     conf.Redacted(),
 			Status:     st,
 			YamlSource: yamlSource.backup,
 		}}

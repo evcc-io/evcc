@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"filippo.io/age"
+	"github.com/evcc-io/evcc/backup"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/db"
@@ -55,7 +56,7 @@ func encryptedBackup(t *testing.T, plain []byte, password string) []byte {
 	t.Helper()
 
 	var buf bytes.Buffer
-	require.NoError(t, encryptBackup(&buf, bytes.NewReader(plain), password))
+	require.NoError(t, backup.Encrypt(&buf, bytes.NewReader(plain), password))
 
 	return buf.Bytes()
 }
@@ -102,7 +103,7 @@ func TestBackupEncryption(t *testing.T) {
 	})
 
 	t.Run("source error fails", func(t *testing.T) {
-		err := encryptBackup(io.Discard, iotest.ErrReader(errors.New("read failed")), "secret")
+		err := backup.Encrypt(io.Discard, iotest.ErrReader(errors.New("read failed")), "secret")
 		assert.ErrorContains(t, err, "read failed")
 	})
 

@@ -22,8 +22,8 @@ key would sit next to the data, readable by the same user.
 
 - **Database.** The `configs` table holds device, vehicle and tariff
   configuration including passwords and tokens. The `settings` table holds
-  service settings (MQTT, InfluxDB, messaging), OAuth tokens, the sponsor token
-  and the JWT signing secret. `evcc.db-wal` and `evcc.db-shm` next to the
+  service settings (MQTT, InfluxDB, messaging), OAuth tokens, the sponsor token,
+  the password of the automatic backup and the JWT signing secret. `evcc.db-wal` and `evcc.db-shm` next to the
   database carry the same data.
 - **`evcc.yaml`.** Optional config file with the same kind of secrets.
 
@@ -57,10 +57,11 @@ Admin password and API key are the exception, they are stored as bcrypt hashes.
 - **Backup.** The file is the full database. It is the one artifact made to
   leave the host, so the UI encrypts it by default, see
   [Backup encryption](api-security.md#backup-encryption).
-- **Automatic backup.** The scheduled backup writes the full database
-  unencrypted and gzip compressed to the configured folder, with mode `0600`.
-  Access to that folder, often a USB drive or network share, equals access to
-  all stored credentials.
+- **Automatic backup.** The scheduled backup writes the full database gzip
+  compressed to the configured folder, with mode `0600`. It can be encrypted
+  with a dedicated backup password, which is stored in plaintext with the
+  backup configuration. Without encryption, access to that folder, often a
+  USB drive or network share, equals access to all stored credentials.
 - **API.** Config endpoints return masked params as `***`. Saving `***` keeps
   the stored value.
 - **Logs.** Loggers replace secrets registered via `Logger.Redact`. Register

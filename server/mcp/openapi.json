@@ -5269,6 +5269,14 @@
           "path": {
             "description": "Absolute path of the backup folder, empty if not configured.",
             "type": "string"
+          },
+          "encrypt": {
+            "description": "Backups are encrypted with the backup password.",
+            "type": "boolean"
+          },
+          "password": {
+            "description": "Backup password, masked when read. Saving the mask keeps the current password.",
+            "type": "string"
           }
         },
         "required": [

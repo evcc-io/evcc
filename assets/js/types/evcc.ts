@@ -426,6 +426,10 @@ export interface BackupConfig {
   keep: number;
   /** Absolute path of the backup folder, empty if not configured. */
   path: string;
+  /** Backups are encrypted with the backup password. */
+  encrypt?: boolean;
+  /** Backup password, masked when read. Saving the mask keeps the current password. */
+  password?: string;
 }
 
 /** Automatic database backup runtime status. */

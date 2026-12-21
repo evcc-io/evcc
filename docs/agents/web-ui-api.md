@@ -44,6 +44,7 @@
 ### Database (`/db/...`, auth + second factor required)
 
 - Backup download, restore from file, selective reset
+- Automatic backup: save, remove, run now
 - Second factor: admin password in request body, or API key via Bearer token (bypasses password check)
 
 ### Handler Pattern

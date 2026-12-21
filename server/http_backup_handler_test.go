@@ -25,18 +25,38 @@ func backupConfig(path string) backup.Config {
 }
 
 func TestBackupConfigFromRequest(t *testing.T) {
-	conf, err := backupConfigFromRequest(backupRequest(t, backupConfig(" /media/usb/evcc ")))
+	conf, err := backupConfigFromRequest(backupRequest(t, backupConfig(" /media/usb/evcc ")), backup.Config{})
 	require.NoError(t, err)
 	assert.Equal(t, "/media/usb/evcc", conf.Path, "trimmed")
 
-	_, err = backupConfigFromRequest(backupRequest(t, backupConfig("")))
+	_, err = backupConfigFromRequest(backupRequest(t, backupConfig("")), backup.Config{})
 	assert.ErrorIs(t, err, backup.ErrMissingPath)
 
-	_, err = backupConfigFromRequest(backupRequest(t, backup.Config{Path: "/media/usb/evcc"}))
+	_, err = backupConfigFromRequest(backupRequest(t, backup.Config{Path: "/media/usb/evcc"}), backup.Config{})
 	assert.Error(t, err, "all fields required")
 
-	_, err = backupConfigFromRequest(backupRequest(t, map[string]any{"unknown": true}))
+	_, err = backupConfigFromRequest(backupRequest(t, map[string]any{"unknown": true}), backup.Config{})
 	assert.Error(t, err, "unknown field")
+
+	encrypted := backupConfig("/media/usb/evcc")
+	encrypted.Encrypt = true
+	_, err = backupConfigFromRequest(backupRequest(t, encrypted), backup.Config{})
+	assert.ErrorIs(t, err, backup.ErrMissingPassword)
+
+	conf, err = backupConfigFromRequest(backupRequest(t, encrypted), backup.Config{Password: "secret"})
+	require.NoError(t, err)
+	assert.Equal(t, "secret", conf.Password, "kept without a new password")
+
+	encrypted.Password = "***"
+	conf, err = backupConfigFromRequest(backupRequest(t, encrypted), backup.Config{Password: "secret"})
+	require.NoError(t, err)
+	assert.Equal(t, "secret", conf.Password, "kept with masked password")
+
+	plain := backupConfig("/media/usb/evcc")
+	plain.Password = "secret"
+	conf, err = backupConfigFromRequest(backupRequest(t, plain), backup.Config{})
+	require.NoError(t, err)
+	assert.Empty(t, conf.Password, "dropped without encryption")
 }
 
 func TestUpdateBackupHandlerChecksFolder(t *testing.T) {

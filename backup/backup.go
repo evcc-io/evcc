@@ -30,7 +30,7 @@ var ErrRunning = errors.New("backup already running")
 
 // fileRe matches backup files created by the service. Manual downloads kept in the
 // same folder (evcc-backup-…--HH-MM.db) do not match and are never pruned.
-var fileRe = regexp.MustCompile(`^` + filePrefix + `(\d{4}-\d{2}-\d{2}--\d{2}-\d{2}-\d{2})\.db\.gz$`)
+var fileRe = regexp.MustCompile(`^` + filePrefix + `(\d{4}-\d{2}-\d{2}--\d{2}-\d{2}-\d{2})\.db\.gz(\.age)?$`)
 
 // Status is the published state of the backup service
 type Status struct {
@@ -225,9 +225,13 @@ func (s *Service) backup(ctx context.Context, ts time.Time) (string, error) {
 
 	// compress straight into the folder
 	name := filePrefix + ts.Format(timeLayout) + Extension
-	if err := s.dir.put(name, func(w io.Writer) error {
-		return Encode(w, in)
-	}); err != nil {
+	write := func(w io.Writer) error { return Encode(w, in) }
+	if s.conf.Encrypt {
+		name += EncryptedExtension
+		compress := write
+		write = func(w io.Writer) error { return encrypted(w, s.conf.Password, compress) }
+	}
+	if err := s.dir.put(name, write); err != nil {
 		return "", fmt.Errorf("write: %w", err)
 	}
 

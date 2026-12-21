@@ -21,6 +21,14 @@ type Config struct {
 	Weekday  time.Weekday `json:"weekday,omitempty"` // weekly only, 0 = Sunday
 	Keep     int          `json:"keep"`              // number of backups to retain in the folder
 	Path     string       `json:"path"`              // absolute path of the backup folder
+	Encrypt  bool         `json:"encrypt,omitempty"`
+	Password string       `json:"password,omitempty"` // backup password, required to encrypt
+}
+
+// Redacted returns the configuration with masked backup password
+func (c Config) Redacted() Config {
+	c.Password = util.Masked(c.Password)
+	return c
 }
 
 // Configured reports whether automatic backups are enabled
@@ -46,6 +54,10 @@ func (c Config) Validate() error {
 
 	if c.Keep < 1 {
 		return fmt.Errorf("invalid number of backups to keep: %d", c.Keep)
+	}
+
+	if c.Encrypt && c.Password == "" {
+		return ErrMissingPassword
 	}
 
 	return validatePath(c.Path)

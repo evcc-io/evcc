@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"filippo.io/age"
 	"github.com/benbjohnson/clock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -139,6 +140,37 @@ func TestBackup(t *testing.T) {
 	assert.Empty(t, s.Status().LastError)
 
 	// no temp files left behind
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1)
+}
+
+func TestBackupEncrypted(t *testing.T) {
+	s, _, dir := newTestService(t, 1)
+	s.conf.Encrypt = true
+	s.conf.Password = "secret"
+
+	name, err := s.Backup(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "evcc-backup-2026-11-20--03-00-00.db.gz.age", name)
+
+	f, err := os.Open(filepath.Join(dir, name))
+	require.NoError(t, err)
+	defer f.Close()
+	identity, err := age.NewScryptIdentity("secret")
+	require.NoError(t, err)
+	dec, err := age.Decrypt(f, identity)
+	require.NoError(t, err)
+	zr, err := gzip.NewReader(dec)
+	require.NoError(t, err)
+	b, err := io.ReadAll(zr)
+	require.NoError(t, err)
+	assert.Equal(t, "sqlite content", string(b))
+
+	// encrypted backups are pruned as well
+	s.clock.(*clock.Mock).Add(time.Hour)
+	_, err = s.Backup(t.Context())
+	require.NoError(t, err)
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	assert.Len(t, entries, 1)

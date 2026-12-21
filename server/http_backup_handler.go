@@ -42,8 +42,9 @@ func backupError(w http.ResponseWriter, status int, err error) {
 	})
 }
 
-// backupConfigFromRequest decodes and validates the configuration
-func backupConfigFromRequest(r *http.Request) (backup.Config, error) {
+// backupConfigFromRequest decodes and validates the configuration.
+// The backup password is write-only, empty or masked keeps the current password.
+func backupConfigFromRequest(r *http.Request, current backup.Config) (backup.Config, error) {
 	var conf backup.Config
 
 	dec := json.NewDecoder(r.Body)
@@ -53,6 +54,11 @@ func backupConfigFromRequest(r *http.Request) (backup.Config, error) {
 	}
 
 	conf.Path = strings.TrimSpace(conf.Path)
+	if !conf.Encrypt {
+		conf.Password = ""
+	} else if conf.Password == "" || conf.Password == util.Masked(conf.Password) {
+		conf.Password = current.Password
+	}
 
 	return conf, conf.Validate()
 }
@@ -65,7 +71,10 @@ func updateBackupHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conf, err := backupConfigFromRequest(r)
+	backupSaveMu.Lock()
+	defer backupSaveMu.Unlock()
+
+	conf, err := backupConfigFromRequest(r, m.Config())
 	if err != nil {
 		backupError(w, http.StatusBadRequest, err)
 		return
@@ -76,9 +85,6 @@ func updateBackupHandler(w http.ResponseWriter, r *http.Request) {
 		backupError(w, http.StatusBadRequest, err)
 		return
 	}
-
-	backupSaveMu.Lock()
-	defer backupSaveMu.Unlock()
 
 	if err := settings.SetJson(keys.Backup, conf); err != nil {
 		backupError(w, http.StatusInternalServerError, err)

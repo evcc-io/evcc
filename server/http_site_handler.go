@@ -568,7 +568,7 @@ func getBackup() http.HandlerFunc {
 		w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 
 		if password != "" {
-			err = encryptBackup(w, f, password)
+			err = backup.Encrypt(w, f, password)
 		} else {
 			_, err = io.Copy(w, f)
 		}
@@ -582,36 +582,11 @@ func getBackup() http.HandlerFunc {
 const (
 	backupPasswordHeader = "X-Backup-Password"
 	backupMagic          = "age-encryption.org/v1\n"
-	// scrypt cost 2^16 allocates 64 MiB, the next step is too tight for 512 MB devices
-	backupWorkFactor = 16
 	// accepts files written by the age cli
 	backupMaxWorkFactor = 18
 )
 
 var errBackupPassword = errors.New("backup password missing or invalid")
-
-// encryptBackup copies src to w as password protected age file
-func encryptBackup(w io.Writer, src io.Reader, password string) error {
-	recipient, err := age.NewScryptRecipient(password)
-	if err != nil {
-		return err
-	}
-	recipient.SetWorkFactor(backupWorkFactor)
-
-	enc, err := age.Encrypt(w, recipient)
-	// key derivation memory is not needed anymore, small devices can't wait for the gc
-	debug.FreeOSMemory()
-	if err != nil {
-		return err
-	}
-
-	if _, err := io.Copy(enc, src); err != nil {
-		return err
-	}
-
-	// writes the final chunk, without it restore rejects the file as truncated
-	return enc.Close()
-}
 
 // decryptBackup returns the plain content of r, which is either an age file or a plain database
 func decryptBackup(r io.Reader, password string) (io.Reader, error) {

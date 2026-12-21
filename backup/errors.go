@@ -8,8 +8,9 @@ import (
 
 // Configuration errors
 var (
-	ErrMissingPath  = errors.New("missing folder path")
-	ErrRelativePath = errors.New("folder path must be absolute")
+	ErrMissingPath     = errors.New("missing folder path")
+	ErrRelativePath    = errors.New("folder path must be absolute")
+	ErrMissingPassword = errors.New("missing backup password")
 )
 
 // Error codes identify common problems so the UI can explain them
@@ -25,7 +26,7 @@ func ErrorCode(err error) string {
 	switch {
 	case err == nil:
 		return ""
-	case errors.Is(err, ErrMissingPath), errors.Is(err, ErrRelativePath):
+	case errors.Is(err, ErrMissingPath), errors.Is(err, ErrRelativePath), errors.Is(err, ErrMissingPassword):
 		return CodeConfig
 	case errors.Is(err, ErrInvalidBackup):
 		return CodeInvalidBackup

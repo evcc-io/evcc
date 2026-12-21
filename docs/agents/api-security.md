@@ -126,8 +126,12 @@ instances with disabled auth can encrypt too. The UI sends the admin password
 as backup password by convention. It asks for a dedicated one when auth is
 disabled, or on restore when the file was encrypted with another password.
 
-Automatic backups are not encrypted, since no password is available when the
-schedule runs. They are plain gzip files and restore without a backup password.
+Automatic backups are encrypted with their own backup password, never the
+admin password: the schedule runs without a user, so the password is stored
+with the backup configuration. The API and the published state return it
+masked as `***`, saving the mask keeps it. Encrypted files are named
+`.db.gz.age` and restore like manual ones. Without encryption they are plain
+gzip files.
 
 Both password headers accept the password as UTF-8 bytes or as RFC 2047
 encoded word (`=?UTF-8?B?…?=`). The UI sends non-ASCII passwords as encoded
@@ -184,6 +188,7 @@ achieves the same effect (the previous key stops working immediately).
 | System: logs, cache, shutdown                | Secure    |                                    |
 | API key status                               | Secure    |                                    |
 | System: backup / restore / reset             | Critical  | api key or admin password          |
+| Automatic backup: save / remove / run        | Critical  | api key or admin password          |
 | API key regenerate                           | Critical  | admin password                     |
 
 Device test, create, and update (`/api/config/test/{class}` and `/api/config/devices/{class}`)
