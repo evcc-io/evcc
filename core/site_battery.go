@@ -58,6 +58,9 @@ func (site *Site) SetBatteryMode(batMode api.BatteryMode) {
 	}
 }
 
+// batteryRampDuration is the time a battery may take to draw its grid charge power
+const batteryRampDuration = time.Minute
+
 // fromTo reports whether the battery is entering, holding or leaving mode m:
 // either m is requested, or nothing is requested and the battery is already in m.
 func (site *Site) fromTo(requested, m api.BatteryMode) bool {
@@ -103,12 +106,16 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 	}
 
 	// a pending battery starts charging later than the site mode changes
-	started := previous != api.BatteryCharge || slices.ContainsFunc(site.batteryMeters, func(dev config.Device[api.Meter]) bool {
-		name := dev.Config().Name
-		return site.batteryModeApplied[name] == api.BatteryCharge && applied[name] != api.BatteryCharge
-	})
+	started := site.batteryCircuitManaged() && site.batteryMode == api.BatteryCharge &&
+		(previous != api.BatteryCharge || slices.ContainsFunc(site.batteryMeters, func(dev config.Device[api.Meter]) bool {
+			name := dev.Config().Name
+			return site.batteryModeApplied[name] == api.BatteryCharge && applied[name] != api.BatteryCharge
+		}))
+	if started {
+		site.batteryChargeStarted = time.Now()
+	}
 
-	return site.batteryCircuitManaged() && site.batteryMode == api.BatteryCharge && started
+	return started
 }
 
 // requiredBatteryMode determines required battery mode based on grid charge/discharge and rate
@@ -248,6 +255,19 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 			site.log.DEBUG.Println("battery mode: higher ranked load needs headroom, stop charging")
 			return true
 		}
+
+		// the grant stays reserved until the battery draws it, a lower ranked loadpoint would take it back otherwise
+		var pending float64
+		if time.Since(site.batteryChargeStarted) < batteryRampDuration {
+			if chargePower, err := site.batteryGridChargePower(); err == nil {
+				// battery power is negative when charging
+				pending = max(0, chargePower+site.battery.Power)
+			}
+		}
+		site.circuit.SetDemand(site, rankBattery,
+			api.CircuitDemand{Pending: pending},
+			api.CircuitDemand{Pending: grid.PowerToCurrent(pending, 3)})
+
 		return false
 	}
 
