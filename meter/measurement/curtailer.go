@@ -24,6 +24,7 @@ type Curtailer struct {
 	Curtailed      *plugin.Config // optional, percent getter
 	CurtailPower   *plugin.Config // optional, power limit setter in W
 	CurtailedPower *plugin.Config // optional, power limit getter in W, negative or at least nominal power is uncurtailed
+	CurtailEnabled *plugin.Config // optional, limit getter is only read while true, uncurtailed otherwise
 	NominalPower   any            // optional, static W value or float plugin
 }
 
@@ -57,12 +58,21 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 		return nil, nil, errors.New("must have either curtailed or curtailedpower")
 	}
 
+	enabledG, err := cc.CurtailEnabled.BoolGetter(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("curtailenabled: %w", err)
+	}
+
+	if enabledG != nil && curtailedG == nil && poweredG == nil {
+		return nil, nil, errors.New("curtailenabled requires curtailed or curtailedpower")
+	}
+
 	if (curtailS == nil && powerS == nil) != (curtailedG == nil && poweredG == nil) {
 		return nil, nil, errors.New("must have curtail and curtailed or none of both")
 	}
 
 	if powerS == nil && poweredG == nil {
-		return curtailS, curtailedG, nil
+		return curtailS, withEnabled(enabledG, curtailedG), nil
 	}
 
 	nominalG, err := cc.nominalPower(ctx)
@@ -150,7 +160,25 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 		}
 	}
 
-	return setPercent, getPercent, nil
+	return setPercent, withEnabled(enabledG, getPercent), nil
+}
+
+// withEnabled reports 100 % without reading the limit while the limitation is disabled
+func withEnabled(enabledG func() (bool, error), getPercent func() (int64, error)) func() (int64, error) {
+	if enabledG == nil || getPercent == nil {
+		return getPercent
+	}
+
+	return func() (int64, error) {
+		enabled, err := enabledG()
+		if err != nil {
+			return 0, err
+		}
+		if !enabled {
+			return 100, nil
+		}
+		return getPercent()
+	}
 }
 
 func isFinite(v float64) bool {

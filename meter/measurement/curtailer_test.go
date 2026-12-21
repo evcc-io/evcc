@@ -212,3 +212,45 @@ func TestCurtailerExclusiveGetters(t *testing.T) {
 	_, _, err := cc.Configure(context.TODO())
 	require.Error(t, err)
 }
+
+func TestCurtailEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		other   map[string]any
+		enabled string
+		percent int64
+	}{
+		{"percent disabled", map[string]any{"curtailed": map[string]any{"source": "const", "value": "60"}}, "false", 100},
+		{"percent enabled", map[string]any{"curtailed": map[string]any{"source": "const", "value": "60"}}, "true", 60},
+		{"power disabled", map[string]any{"curtailedpower": map[string]any{"source": "const", "value": "3000"}}, "false", 100},
+		{"power enabled", map[string]any{"curtailedpower": map[string]any{"source": "const", "value": "3000"}}, "true", 60},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			other := map[string]any{
+				"curtail":        map[string]any{"source": "go", "script": "curtail"},
+				"curtailenabled": map[string]any{"source": "const", "value": tc.enabled},
+				"nominalpower":   5000,
+			}
+			for k, v := range tc.other {
+				other[k] = v
+			}
+
+			cc := curtailer(t, other)
+			_, get, err := cc.Configure(context.TODO())
+			require.NoError(t, err)
+
+			percent, err := get()
+			require.NoError(t, err)
+			assert.Equal(t, tc.percent, percent)
+		})
+	}
+}
+
+func TestCurtailEnabledRequiresGetter(t *testing.T) {
+	cc := curtailer(t, map[string]any{
+		"curtail":        map[string]any{"source": "go", "script": "curtail"},
+		"curtailenabled": map[string]any{"source": "const", "value": "true"},
+	})
+	_, _, err := cc.Configure(context.TODO())
+	require.Error(t, err)
+}

@@ -27,6 +27,13 @@ curtailed: # current feed-in limit
 #  source: error
 #  error: ErrNotAvailable
 
+## devices with a separate enable switch for the limit
+#curtailenabled: # limit is enabled, otherwise uncurtailed
+#  source: modbus
+#  uri: 192.168.179.200:502
+#  id: 1
+#  register: { type: holding, address: 40015, decode: uint16 }
+
 ## devices with a power limit in W instead of percent
 #curtailpower: # set feed-in limit in W, written below 100 %
 #  source: js
