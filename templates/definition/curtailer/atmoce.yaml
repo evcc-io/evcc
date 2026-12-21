@@ -39,24 +39,13 @@ render: |
       address: 60322 # Photovoltaic Maximum Power (kW * 1000)
       type: writemultiple
       encoding: uint32
-  curtailedpower: # power limit, -1 if unlimited
-    source: go
-    in:
-      - name: limit
-        type: int
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-            type: holding
-            decode: uint32
-    script: |
-      res := float64(limit)
-      if limit == 0xFFFFFFFF {
-        res = -1
-      }
-      res
+  curtailedpower: # 0xFFFFFFFF (no limit) is above nominal power, i.e. uncurtailed
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+      type: holding
+      decode: uint32
   nominalpower: # read from the device unless configured
     source: fallback
     value: {{ .maxacpower }}
