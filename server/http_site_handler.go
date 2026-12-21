@@ -683,7 +683,7 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 						http.Error(w, "Backup password missing or invalid", http.StatusUnprocessableEntity)
 						return
 					}
-					http.Error(w, "Invalid backup file", http.StatusBadRequest)
+					backupError(w, http.StatusBadRequest, backup.ErrInvalidBackup)
 					return
 				}
 

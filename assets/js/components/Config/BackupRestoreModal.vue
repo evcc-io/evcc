@@ -622,6 +622,7 @@ export default defineComponent({
 			this.loading = true;
 			this.error = "";
 			this.backupPasswordError = "";
+			this.actionError = null;
 
 			try {
 				const res = await action;

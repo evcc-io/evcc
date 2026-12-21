@@ -126,6 +126,9 @@ instances with disabled auth can encrypt too. The UI sends the admin password
 as backup password by convention. It asks for a dedicated one when auth is
 disabled, or on restore when the file was encrypted with another password.
 
+Automatic backups are not encrypted, since no password is available when the
+schedule runs. They are plain gzip files and restore without a backup password.
+
 Both password headers accept the password as UTF-8 bytes or as RFC 2047
 encoded word (`=?UTF-8?B?…?=`). The UI sends non-ASCII passwords as encoded
 word: browsers and iOS send header values as Latin-1, and the Android app

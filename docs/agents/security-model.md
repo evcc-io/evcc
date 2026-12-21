@@ -57,6 +57,10 @@ Admin password and API key are the exception, they are stored as bcrypt hashes.
 - **Backup.** The file is the full database. It is the one artifact made to
   leave the host, so the UI encrypts it by default, see
   [Backup encryption](api-security.md#backup-encryption).
+- **Automatic backup.** The scheduled backup writes the full database
+  unencrypted and gzip compressed to the configured folder, with mode `0600`.
+  Access to that folder, often a USB drive or network share, equals access to
+  all stored credentials.
 - **API.** Config endpoints return masked params as `***`. Saving `***` keeps
   the stored value.
 - **Logs.** Loggers replace secrets registered via `Logger.Redact`. Register
