@@ -62,9 +62,7 @@ export default {
 			if (this.zone.hours) {
 				parts.push(this.fmtTimeRange(this.zone.hours));
 			}
-			if (parts.length === 0) parts.push(this.$t("config.tariff.zones.allTimes"));
-			if (this.zone.comment) parts.push(this.zone.comment);
-			return parts.join(", ");
+			return parts.length > 0 ? parts.join(", ") : this.$t("config.tariff.zones.allTimes");
 		},
 	},
 };

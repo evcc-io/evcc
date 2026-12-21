@@ -31,7 +31,9 @@
 			:label="label"
 			:currency="currency"
 			:default-value="Default"
-		/>
+		>
+			<template #zones-actions><slot name="zones-actions" /></template>
+		</PropertyField>
 	</FormRow>
 </template>
 

@@ -206,7 +206,15 @@
 								:service-values="serviceValues[param.Name]"
 								:service-loading="serviceLoading[param.Name]"
 								:currency="currency"
-							/>
+							>
+								<template #zones-actions>
+									<slot
+										name="zones-actions"
+										:values="values"
+										:param="param.Name"
+									></slot>
+								</template>
+							</PropertyEntry>
 
 							<PropertyCollapsible :expanded="focusAdvanced">
 								<template v-if="advancedParams.length || modbus" #advanced>
@@ -226,7 +234,15 @@
 										:service-values="serviceValues[param.Name]"
 										:service-loading="serviceLoading[param.Name]"
 										:currency="currency"
-									/>
+									>
+										<template #zones-actions>
+											<slot
+												name="zones-actions"
+												:values="values"
+												:param="param.Name"
+											></slot>
+										</template>
+									</PropertyEntry>
 								</template>
 								<template v-if="$slots['collapsible-more']" #more>
 									<slot name="collapsible-more" :values="values"></slot>

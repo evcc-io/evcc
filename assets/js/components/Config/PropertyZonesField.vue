@@ -26,7 +26,7 @@
 		</div>
 
 		<!-- Add zone button -->
-		<div class="d-flex align-items-center">
+		<div class="d-flex flex-wrap align-items-center column-gap-2">
 			<button
 				type="button"
 				class="d-flex btn btn-sm btn-outline-secondary border-0 align-items-center gap-2 evcc-gray"
@@ -35,6 +35,7 @@
 				<shopicon-regular-plus size="s" class="flex-shrink-0"></shopicon-regular-plus>
 				{{ $t("config.tariff.zones.add") }}
 			</button>
+			<slot name="actions" />
 		</div>
 	</div>
 </template>

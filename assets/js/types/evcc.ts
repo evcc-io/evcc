@@ -1733,5 +1733,4 @@ export interface Zone {
   days: string;
   months: string;
   hours: string;
-  comment?: string;
 }

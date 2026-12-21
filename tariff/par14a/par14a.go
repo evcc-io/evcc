@@ -5,9 +5,9 @@ package par14a
 import (
 	_ "embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 
@@ -51,10 +51,6 @@ type Quarter struct {
 	NT string `json:"nt,omitempty"`
 }
 
-func (q Quarter) active() bool {
-	return q.HT != "" || q.NT != ""
-}
-
 // Load returns the embedded data
 var Load = sync.OnceValues(func() (Data, error) {
 	var res Data
@@ -73,14 +69,8 @@ func (d Data) Validate() error {
 		}
 		names[op.Name] = true
 
-		for _, m := range op.Modules() {
-			zones, err := op.Zones(m, 0)
-			if err == nil {
-				_, err = fixed.ParseZones(zones)
-			}
-			if err != nil {
-				return fmt.Errorf("%s: %w", op.Name, err)
-			}
+		if _, err := fixed.ParseZones(op.Zones()); err != nil {
+			return fmt.Errorf("%s: %w", op.Name, err)
 		}
 	}
 	return nil
@@ -102,67 +92,108 @@ func Lookup(name string) (Operator, error) {
 	return Operator{}, fmt.Errorf("unknown grid operator: %s", name)
 }
 
-// Modules returns the modules that change the energy price
-func (op Operator) Modules() []int {
-	var res []int
-	if op.Module2 != nil {
-		res = append(res, 2)
-	}
-	if op.Module3 != nil {
-		res = append(res, 3)
-	}
-	return res
+// eur converts a price in ct/kWh to EUR/kWh
+func eur(ct float64) float64 {
+	return math.Round(ct*1e4) / 1e6
 }
 
-// charge applies the difference to the standard energy price in ct/kWh to charges in currency/kWh
-func (op Operator) charge(charges, price float64) float64 {
-	return math.Round((charges+(price-op.Standard)/100)*1e6) / 1e6
+// Tier is one price level of a period, without hours it applies to the remaining time
+type Tier struct {
+	Name  string  `json:"name"`
+	Price float64 `json:"price"`
+	Hours string  `json:"hours,omitempty"`
 }
+
+// Period groups the months sharing the same time windows
+type Period struct {
+	Months string `json:"months"`
+	Tiers  []Tier `json:"tiers"`
+
+	quarter Quarter
+}
+
+const allDay = "00:00-00:00"
 
 var quarterMonths = [4]string{"jan,feb,mar", "apr,may,jun", "jul,aug,sep", "oct,nov,dec"}
 
-// Zones returns charges zones for the module, assuming charges include the standard grid fee
-func (op Operator) Zones(module int, charges float64) ([]fixed.ZoneSpec, error) {
-	switch module {
-	case 2:
-		if op.Module2 == nil {
-			return nil, errors.New("module 2 not available")
-		}
-		return []fixed.ZoneSpec{{Price: op.charge(charges, *op.Module2)}}, nil
+// display joins the ranges before and after midnight, e.g. 23:00-06:00
+func display(hours string) string {
+	ranges := strings.Split(hours, ",")
+	start := slices.IndexFunc(ranges, func(r string) bool { return strings.HasSuffix(r, "-00:00") })
+	end := slices.IndexFunc(ranges, func(r string) bool { return strings.HasPrefix(r, "00:00-") })
+	if start < 0 || end < 0 || start == end {
+		return hours
+	}
 
-	case 3:
-		m3 := op.Module3
-		if m3 == nil {
-			return nil, errors.New("module 3 not available")
+	night := strings.TrimSuffix(ranges[start], "00:00") + strings.TrimPrefix(ranges[end], "00:00-")
+	ranges[start] = night
+	return strings.Join(slices.Delete(ranges, end, end+1), ",")
+}
+
+// Periods returns the net module 3 prices in EUR/kWh for the whole year
+func (op Operator) Periods() []Period {
+	m3 := op.Module3
+	if m3 == nil {
+		return nil
+	}
+
+	var res []Period
+	for i, q := range m3.Quarters {
+		if idx := slices.IndexFunc(res, func(p Period) bool { return p.quarter == q }); idx >= 0 {
+			res[idx].Months += "," + quarterMonths[i]
+			continue
 		}
 
-		var res []fixed.ZoneSpec
-		for i, q := range m3.Quarters {
-			if !q.active() {
+		p := Period{Months: quarterMonths[i], quarter: q}
+		if q.HT != "" {
+			p.Tiers = append(p.Tiers, Tier{Name: "peak", Price: eur(m3.HT), Hours: display(q.HT)})
+		}
+
+		switch {
+		case q == Quarter{}:
+			p.Tiers = append(p.Tiers, Tier{Name: "standard", Price: eur(op.Standard)})
+		case q.NT == allDay:
+			p.Tiers = append(p.Tiers, Tier{Name: "offpeak", Price: eur(m3.NT)})
+		default:
+			if q.NT != "" {
+				p.Tiers = append(p.Tiers, Tier{Name: "offpeak", Price: eur(m3.NT), Hours: display(q.NT)})
+			}
+			p.Tiers = append(p.Tiers, Tier{Name: "standard", Price: eur(m3.ST)})
+		}
+
+		res = append(res, p)
+	}
+
+	return res
+}
+
+// Charges returns the net standard grid fee in EUR/kWh
+func (op Operator) Charges() float64 {
+	return eur(op.Standard)
+}
+
+// Zones returns the module 3 prices deviating from Charges as charges zones, later zones win
+func (op Operator) Zones() []fixed.ZoneSpec {
+	var res []fixed.ZoneSpec
+	for _, p := range op.Periods() {
+		for _, tier := range slices.Backward(p.Tiers) {
+			if tier.Hours == "" {
+				if tier.Price != op.Charges() {
+					res = append(res, fixed.ZoneSpec{Price: tier.Price, Months: p.Months})
+				}
 				continue
 			}
 
-			// later zones win, so a deviating ST covers the whole day before NT and HT
-			if m3.ST != op.Standard {
-				res = append(res, fixed.ZoneSpec{Price: op.charge(charges, m3.ST), Months: quarterMonths[i]})
+			hours := p.quarter.NT
+			if tier.Name == "peak" {
+				hours = p.quarter.HT
 			}
-
 			// one zone per time range, as the UI edits them
-			for _, tier := range []struct {
-				price float64
-				hours string
-			}{{m3.NT, q.NT}, {m3.HT, q.HT}} {
-				if tier.hours == "" {
-					continue
-				}
-				for hours := range strings.SplitSeq(tier.hours, ",") {
-					res = append(res, fixed.ZoneSpec{Price: op.charge(charges, tier.price), Hours: hours, Months: quarterMonths[i]})
-				}
+			for h := range strings.SplitSeq(hours, ",") {
+				res = append(res, fixed.ZoneSpec{Price: tier.Price, Hours: h, Months: p.Months})
 			}
 		}
-		return res, nil
-
-	default:
-		return nil, fmt.Errorf("invalid module: %d", module)
 	}
+
+	return res
 }

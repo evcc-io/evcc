@@ -95,7 +95,9 @@
 		v-model="value"
 		:currency="currency"
 		:valueLabel="zonesValueLabel"
-	/>
+	>
+		<template #actions><slot name="zones-actions" /></template>
+	</PropertyZonesField>
 	<Combobox
 		v-else-if="combobox"
 		:id="id"

@@ -477,3 +477,82 @@ grid:
     await expect(zones.first()).toContainText(["-2.5 ct", "00:00 – 06:00"].join(""));
   });
 });
+
+test.describe("grid operator fees", async () => {
+  test("apply", async ({ page }) => {
+    await start();
+    const res = await page.request.put("/api/config/country", { data: JSON.stringify("DE") });
+    expect(res.ok()).toBe(true);
+    await page.goto("/#/config");
+
+    const modal = page.getByTestId("tariff-modal");
+    const tariffGrid = page.getByTestId("tariff-grid");
+    const fromOperator = modal.getByRole("button", { name: "§14a from grid operator" });
+    const box = modal.getByTestId("par14a");
+    const zones = modal.getByTestId("property-zone");
+
+    await page.getByRole("button", { name: "Add tariff" }).click();
+    await expectModalVisible(modal);
+    await modal.getByRole("button", { name: "Add grid import tariff" }).click();
+    await modal.getByLabel("Provider").selectOption("Demo Market Price");
+    await modal.getByRole("button", { name: "Advanced" }).click();
+
+    // toggle
+    await fromOperator.click();
+    await expect(box).toBeVisible();
+    await fromOperator.click();
+    await expect(box).not.toBeVisible();
+    await fromOperator.click();
+
+    // search by name, preview
+    await box.getByLabel("Grid operator").fill("ludwigsfelde");
+    await box.getByRole("option", { name: "Stadtwerke Ludwigsfelde GmbH" }).click();
+    await expect(box).toContainText("Jan – Mar, Oct – Dec");
+    await expect(box).toContainText(["Peak", "7.9 ct", "08:30 – 15:15,", "17:15 – 21:15"].join(""));
+    await expect(box).toContainText(["Off-peak", "1.6 ct", "23:00 – 06:45"].join(""));
+    await expect(box).toContainText(["Standard", "6.1 ct", "other times"].join(""));
+    await expect(box).toContainText("Apr – Sep");
+    await expect(box).toContainText(["Standard", "6.1 ct", "all day"].join(""));
+    await expect(box).toContainText("Preliminary grid fees 2027");
+    await expect(zones).toHaveCount(0);
+
+    await box.getByRole("button", { name: "Apply grid fees" }).click();
+    await expect(box).not.toBeVisible();
+    await expect(modal.getByLabel("Charge")).toHaveValue("6.12");
+    await expect(zones).toHaveCount(4);
+    await expect(zones.nth(0)).toContainText(
+      ["1.6 ct", "Jan – Mar, Oct – Dec, 23:00 – 00:00"].join("")
+    );
+    await expect(zones.nth(3)).toContainText(
+      ["7.9 ct", "Jan – Mar, Oct – Dec, 17:15 – 21:15"].join("")
+    );
+
+    // persistence
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    await restart();
+    await page.reload();
+
+    await tariffGrid.getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(modal);
+    await modal.getByRole("button", { name: "Advanced" }).click();
+    await expect(modal.getByLabel("Charge")).toHaveValue("6.12");
+    await expect(zones).toHaveCount(4);
+    await expect(zones.nth(3)).toContainText("7.9 ct");
+  });
+
+  test("germany only", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+
+    const modal = page.getByTestId("tariff-modal");
+    await page.getByRole("button", { name: "Add tariff" }).click();
+    await expectModalVisible(modal);
+    await modal.getByRole("button", { name: "Add grid import tariff" }).click();
+    await modal.getByLabel("Provider").selectOption("Demo Market Price");
+    await modal.getByRole("button", { name: "Advanced" }).click();
+
+    await expect(modal.getByRole("button", { name: "Add zone" })).toBeVisible();
+    await expect(modal.getByRole("button", { name: "§14a from grid operator" })).toHaveCount(0);
+  });
+});

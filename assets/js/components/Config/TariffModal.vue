@@ -55,8 +55,12 @@
 			</FormRow>
 		</template>
 
-		<template v-if="showPar14a" #collapsible-more="{ values }">
-			<Par14aZones :values="values" />
+		<template v-if="showPar14a" #zones-actions="{ values, param }">
+			<Par14aZones
+				v-if="param === 'chargesZones'"
+				:currency="currency"
+				@apply="applyGridFees(values, $event)"
+			/>
 		</template>
 	</DeviceModalBase>
 </template>
@@ -69,7 +73,7 @@ import FormRow from "./FormRow.vue";
 import PropertyField from "./PropertyField.vue";
 import Par14aZones from "./Par14aZones.vue";
 import store from "@/store";
-import { ConfigType, CURRENCY, type DeviceType, type TariffType } from "@/types/evcc";
+import { ConfigType, CURRENCY, type DeviceType, type TariffType, type Zone } from "@/types/evcc";
 import { customTemplateOption, type TemplateGroup } from "./DeviceModal/TemplateSelector.vue";
 import type { Product, DeviceValues } from "./DeviceModal";
 import { getModal, replaceModal } from "@/configModal";
@@ -153,6 +157,10 @@ export default defineComponent({
 		},
 	},
 	methods: {
+		applyGridFees(values: DeviceValues, fees: { charges: number; zones: Zone[] }) {
+			values["charges"] = fees.charges;
+			values["chargesZones"] = fees.zones;
+		},
 		provideTemplateOptions(products: Product[]): TemplateGroup[] {
 			// Use different custom option text for tariffs vs forecasts
 			const isForecast = ["co2", "planner", "solar", "temperature"].includes(
