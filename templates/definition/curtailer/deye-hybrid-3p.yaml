@@ -13,7 +13,6 @@ params:
     baudrate: 9600
     id: 1
   - name: maxacpower
-    required: true
   - name: batterytype
     choice: ["lv", "hv"]
     required: true
@@ -52,4 +51,14 @@ render: |
     {{- if eq .batterytype "hv" }}
     scale: 10 # 10 W units to W
     {{- end }}
-  nominalpower: {{ .maxacpower }}
+  nominalpower: # read from the device unless configured
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 20 # Rated power (low word, high word at 21), 0.1 W
+        type: holding
+        decode: uint32s
+      scale: 0.1
