@@ -502,6 +502,7 @@ func runRoot(cmd *cobra.Command, args []string) {
 	valueChan <- util.Param{Key: keys.TimezoneConfigured, Val: configuredTimezone()}
 	valueChan <- util.Param{Key: keys.Experimental, Val: isExperimental()}
 	valueChan <- util.Param{Key: keys.Optimizer, Val: isOptimizer()}
+	valueChan <- util.Param{Key: keys.OptimizerSelfHosted, Val: core.OptimizerSelfHosted()}
 	valueChan <- util.Param{Key: keys.OptimizerAutomatic, Val: core.OptimizerAutomatic()}
 	valueChan <- util.Param{Key: keys.Mcp, Val: isMcp()}
 

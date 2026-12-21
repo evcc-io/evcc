@@ -419,6 +419,45 @@ func (site *Site) SetResidualPower(power float64) error {
 	return nil
 }
 
+// GetGridPeakBaseline returns the grid import peak target floor in W (0 = disabled)
+func (site *Site) GetGridPeakBaseline() float64 {
+	site.RLock()
+	defer site.RUnlock()
+	return site.gridPeakBaseline
+}
+
+// GetGridPeakTarget returns the grid import target from the month's peak in W (0 = none)
+func (site *Site) GetGridPeakTarget() float64 {
+	site.RLock()
+	defer site.RUnlock()
+	return site.gridPeakTarget
+}
+
+// SetGridPeakBaseline sets the grid import peak target floor in W (0 = disabled)
+func (site *Site) SetGridPeakBaseline(power float64) error {
+	if power < 0 {
+		return fmt.Errorf("invalid grid peak baseline: %g", power)
+	}
+
+	site.Lock()
+	changed := site.gridPeakBaseline != power
+	site.gridPeakBaseline = power
+	site.Unlock()
+
+	if changed {
+		site.log.DEBUG.Println("set grid peak baseline:", power)
+		settings.SetFloat(keys.GridPeakBaseline, power)
+		site.publish(keys.GridPeakBaseline, power)
+
+		// an unmetered root circuit only sees its loadpoints, not the household
+		if power > 0 && (site.circuit == nil || !site.circuit.HasMeter()) {
+			site.log.WARN.Println("grid peak: limiting grid import requires a root circuit with grid meter")
+		}
+	}
+
+	return nil
+}
+
 // GetGridExportLimit returns the static grid export power limit in W (0 = disabled)
 func (site *Site) GetGridExportLimit() float64 {
 	site.RLock()
@@ -428,8 +467,8 @@ func (site *Site) GetGridExportLimit() float64 {
 
 // SetGridExportLimit sets the static grid export power limit in W (0 = disabled)
 func (site *Site) SetGridExportLimit(power float64) error {
-	if power < 0 {
-		return fmt.Errorf("invalid grid export limit: %g", power)
+	if err := validateExportLimit(power); err != nil {
+		return err
 	}
 
 	site.Lock()

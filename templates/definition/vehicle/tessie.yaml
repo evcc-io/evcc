@@ -62,7 +62,7 @@ render: |
     uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
     headers:
       Authorization: Bearer {{ .token }}
-    jq: .climate_state.is_climate_on
+    jq: .climate_state.is_climate_on or .climate_state.battery_heater
   limitsoc:
     source: http
     uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true

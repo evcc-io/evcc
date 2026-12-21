@@ -200,7 +200,7 @@ func testScale(t *testing.T, lp *Loadpoint, sitePower float64, direction string,
 		// scale-up should only execute when the 1p max current is exceeded
 		// we're testing this here and remove the upscale expectation for the following test below 1p max current
 		if maxAmp := -sitePower / grid.Voltage; maxAmp < maxA {
-			if scaled := lp.pvScalePhases(sitePower, minA, maxAmp-0.0001, true); scaled != 3 {
+			if scaled := lp.pvScalePhases(sitePower, 0, minA, maxAmp-0.0001, true); scaled != 3 {
 				t.Errorf("%v act=%d max=%d missing scale %s at reduced max current %.1fA", tc, act, max, direction, maxAmp)
 			}
 
@@ -209,7 +209,7 @@ func testScale(t *testing.T, lp *Loadpoint, sitePower float64, direction string,
 		}
 	}
 
-	scaled := lp.pvScalePhases(sitePower, minA, maxA, true)
+	scaled := lp.pvScalePhases(sitePower, 0, minA, maxA, true)
 
 	if strings.Contains(testExpectation, testDirection) {
 		if scaled == 0 {
@@ -412,7 +412,7 @@ func TestPvScalePhasesTimer(t *testing.T) {
 		}},
 
 		// charging with insufficient power for 1p: disable instead of scaling down
-		{"3/3->1, insufficient for 1p, charging", 3, 3, 0.1, 3, 0, func(lp *Loadpoint) {
+		{"3/3->1, insufficient for 1p, charging", 3, 3, 0.1, 1, 1, func(lp *Loadpoint) {
 			lp.phaseTimer = elapsed
 			lp.enabled = true
 		}},
@@ -491,6 +491,7 @@ func TestPvScalePhasesTimer(t *testing.T) {
 			measuredPhases: tc.measuredPhases,
 			status:         api.StatusC,
 			enabled:        true,
+			solarShare:     1,
 			Enable: loadpoint.ThresholdConfig{
 				Delay: dt,
 			},
@@ -507,7 +508,7 @@ func TestPvScalePhasesTimer(t *testing.T) {
 			charger.MockPhaseSwitcher.EXPECT().Phases1p3p(tc.toPhases).Return(nil)
 		}
 
-		res := lp.pvScalePhases(tc.sitePower, minA, maxA, lp.mode != api.ModeMinPV)
+		res := lp.pvScalePhases(tc.sitePower, 0, minA, maxA, lp.mode != api.ModeMinPV)
 
 		require.Equal(t, tc.res, res, tc.desc)
 		require.Equal(t, tc.toPhases, lp.phases, tc.desc)
@@ -1035,6 +1036,7 @@ func TestPvScalePhasesCircuitLimits(t *testing.T) {
 				measuredPhases: tc.phases,
 				status:         api.StatusC,
 				enabled:        true,
+				solarShare:     1,
 				circuit:        circuit,
 				charger: struct {
 					*api.MockCharger
@@ -1042,7 +1044,7 @@ func TestPvScalePhasesCircuitLimits(t *testing.T) {
 				}{plainCharger, phaseCharger},
 			}
 
-			require.Equal(t, tc.expectedPhases, lp.pvScalePhases(tc.sitePower, lp.minCurrent, lp.maxCurrent, true))
+			require.Equal(t, tc.expectedPhases, lp.pvScalePhases(tc.sitePower, 0, lp.minCurrent, lp.maxCurrent, true))
 
 			ctrl.Finish()
 		})
@@ -1247,4 +1249,119 @@ func TestPvEnablePhasesSwitchSettling(t *testing.T) {
 	clck.Add(31 * time.Second)
 	require.Equal(t, minA, lp.pvMaxCurrent(surplus, 0, false, false), "enable timer must not restart")
 	require.Equal(t, 1, lp.phases)
+}
+
+// scale down to 1p when available power satisfies the solarShare-adjusted 1p threshold
+func TestPvScalePhasesSolarShare(t *testing.T) {
+	min3p := grid.CurrentToPower(minA, 3) // 4140W
+
+	tc := []struct {
+		desc           string
+		solarShare     float64
+		availablePower float64
+		expectedPhases int
+		expectedCur    float64
+	}{
+		// 50% solarShare: 1p threshold is 690W
+		{"50% share, 1000W available scales down to 1p", 0.5, 1000, 1, minA},
+		{"50% share, 690W available disables instead of scaling down", 0.5, 689, 3, 0},
+		// 100% solarShare: 1p threshold is 1380W
+		{"100% share, 1000W available disables instead of scaling down", 1.0, 1000, 3, 0},
+	}
+
+	for _, tc := range tc {
+		t.Run(tc.desc, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			clck := clock.NewMock()
+			clck.Add(time.Hour) // ensure phaseSwitchCompleted() is true
+
+			charger := &struct {
+				*api.MockCharger
+				*api.MockPhaseSwitcher
+			}{
+				api.NewMockCharger(ctrl),
+				api.NewMockPhaseSwitcher(ctrl),
+			}
+
+			lp := &Loadpoint{
+				log:            util.NewLogger("foo"),
+				clock:          clck,
+				charger:        charger,
+				site:           &mockSite{},
+				wakeUpTimer:    NewTimer(),
+				mode:           api.ModeSmart,
+				minCurrent:     minA,
+				maxCurrent:     maxA,
+				offeredCurrent: minA,
+				chargePower:    min3p,
+				phases:         3,
+				measuredPhases: 3,
+				enabled:        true,
+				status:         api.StatusC,
+				solarShare:     tc.solarShare,
+				Disable:        loadpoint.ThresholdConfig{Delay: time.Minute},
+			}
+
+			sitePower := min3p - tc.availablePower
+
+			// first cycle starts the phase/disable timer without switching yet
+			require.Equal(t, minA, lp.pvMaxCurrent(sitePower, 0, false, false))
+			require.Equal(t, 3, lp.phases)
+
+			if tc.expectedPhases != 3 {
+				charger.MockPhaseSwitcher.EXPECT().Phases1p3p(tc.expectedPhases).Return(nil)
+			}
+
+			// after disable delay elapses, scale down to 1p or disable
+			clck.Add(time.Minute)
+			require.Equal(t, tc.expectedCur, lp.pvMaxCurrent(sitePower, 0, false, false))
+			require.Equal(t, tc.expectedPhases, lp.phases)
+
+			ctrl.Finish()
+		})
+	}
+
+	t.Run("50% share, draw below 3p min scales down to 1p", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		clck := clock.NewMock()
+		clck.Add(time.Hour)
+
+		charger := &struct {
+			*api.MockCharger
+			*api.MockPhaseSwitcher
+		}{
+			api.NewMockCharger(ctrl),
+			api.NewMockPhaseSwitcher(ctrl),
+		}
+
+		lp := &Loadpoint{
+			log:            util.NewLogger("foo"),
+			clock:          clck,
+			charger:        charger,
+			site:           &mockSite{},
+			wakeUpTimer:    NewTimer(),
+			mode:           api.ModeSmart,
+			minCurrent:     minA,
+			maxCurrent:     maxA,
+			offeredCurrent: minA,
+			chargePower:    3800,
+			phases:         3,
+			measuredPhases: 3,
+			enabled:        true,
+			status:         api.StatusC,
+			solarShare:     0.5,
+			Disable:        loadpoint.ThresholdConfig{Delay: time.Minute},
+		}
+
+		const sitePower = 3300.0 // 3800W draw - 500W available
+		require.Equal(t, minA, lp.pvMaxCurrent(sitePower, 0, false, false))
+		require.Equal(t, 3, lp.phases)
+
+		charger.MockPhaseSwitcher.EXPECT().Phases1p3p(1).Return(nil)
+		clck.Add(time.Minute)
+		require.Equal(t, minA, lp.pvMaxCurrent(sitePower, 0, false, false))
+		require.Equal(t, 1, lp.phases)
+
+		ctrl.Finish()
+	})
 }

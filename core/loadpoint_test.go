@@ -501,6 +501,22 @@ func cacheExpecter(t *testing.T, lp *Loadpoint) (*util.ParamCache, func(key stri
 	return cache, expect
 }
 
+func TestPVTimerResetsOnDisconnect(t *testing.T) {
+	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
+	_, expect := cacheExpecter(t, lp)
+	defer close(lp.uiChan)
+
+	lp.pvTimer = lp.clock.Now()
+	lp.publishTimer(pvTimer, time.Minute, pvDisable)
+
+	// A disconnect without a preceding charge stop must clear the countdown.
+	lp.evVehicleDisconnectHandler()
+
+	assert.True(t, lp.pvTimer.IsZero())
+	expect("pvAction", timerInactive)
+	expect("pvRemaining", time.Duration(0))
+}
+
 func TestChargedEnergyAtDisconnect(t *testing.T) {
 	clock := clock.NewMock()
 	ctrl := gomock.NewController(t)

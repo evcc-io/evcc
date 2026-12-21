@@ -88,9 +88,9 @@ Per-entity cost follows the same slot rule. A consumer inherits home's source sp
 The PV forecast is persisted per slot alongside the meters. Accuracy for a finished period:
 
 - Per bucket (slot, day or month depending on the view), error = |forecast - produced|.
-- Accuracy = 1 - Σ error / Σ forecast.
+- Accuracy = Σ min(forecast, produced) / Σ max(forecast, produced), summed over the buckets that have a forecast. Computed as (total - Σ error) / (total + Σ error) with total = Σ forecast + Σ produced.
 
-Absolute error per bucket is used so that an over-forecast morning and an under-forecast afternoon do not cancel out. The total delta (forecast minus produced) is shown separately as "x kWh above/below" so the user sees both the shape error and the level bias. In the chart the same data is drawn as floating segments from the forecast value to the produced value.
+Accuracy is the area both curves share divided by the area covered by either one (weighted Jaccard similarity, intersection over union). The figure is meant for casual users, so it maps to what the chart shows and always stays within 0 to 100%: 100% for identical curves, 0% when they never overlap. Too much and too little production weigh the same, a forecast at half or at double the produced level gives 50%. Comparing per bucket keeps an over-forecast morning and an under-forecast afternoon from cancelling out. The total delta (forecast minus produced) is shown separately as "x kWh above/below" so the user sees both the shape error and the level bias. In the chart the same data is drawn as floating segments from the forecast value to the produced value.
 
 For the running day the accuracy is not yet meaningful, so the tile shows the remaining expected production instead.
 
@@ -106,7 +106,7 @@ Principles:
 - **Show what is covered.** Cost and CO2 tiles print the priced energy they explain. Without any tariff data they show a "no price data" state with a link to tariff configuration instead of zeros.
 - **Drop, do not stretch.** Attribution never scales a source up to meet a sink. Unexplained energy disappears from ratios rather than being assigned to grid by default.
 - **Clamp residuals at zero.** "Others" (home minus tracked consumers) is clamped per slot so meter noise or a consumer briefly exceeding home never produces negative consumption.
-- **A single missing slot is interpolated once, at write time.** A slot missing between two measured slots (a restart) is persisted as the mean of its neighbors (`core/metrics/fill.go`), readers never interpolate energy. Gaps in existing history are filled once at boot, tracked by the `metricsFillVersion` setting, so a changed algorithm can regenerate the interpolated slots. Longer gaps stay empty, sums tolerate them. Recovered slots (downtime energy written into one slot) are kept in sums but excluded from profile averages, where they would distort the shape.
+- **A single missing slot is interpolated once, at write time.** A slot missing between two measured slots (a restart) is persisted as the mean of its neighbors (`core/metrics/fill.go`), readers never interpolate energy. Gaps in existing history are filled once at boot, tracked by the `metricsFillVersion` setting, so a changed algorithm can regenerate the interpolated slots. Longer gaps stay empty, sums tolerate them. Recovered slots (downtime energy written into one slot) are kept in sums but excluded from profile averages, where they would distort the shape, and from the grid import peak, where they would read as a false peak.
 
 Known data quality traits that are accepted, not fixed:
 

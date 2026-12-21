@@ -16,22 +16,21 @@ export function isMobileWidth(width: number = window.innerWidth): boolean {
   return width <= MAX_WIDTH.sm;
 }
 
+function currentBreakpoint(): Breakpoint {
+  const width: number = window.innerWidth;
+  return BREAKPOINTS.find(([, maxWidth]) => width <= maxWidth)![0];
+}
+
 export default {
   data() {
     return {
-      breakpoint: "md" as Breakpoint,
+      // real value from the start: a later switch remounts the mobile layout
+      breakpoint: currentBreakpoint(),
     };
   },
   methods: {
     updateBreakpoint(): void {
-      const width: number = window.innerWidth;
-      const self = this as any;
-      for (const [name, maxWidth] of BREAKPOINTS) {
-        if (width <= maxWidth) {
-          self.breakpoint = name;
-          return;
-        }
-      }
+      (this as any).breakpoint = currentBreakpoint();
     },
   },
   mounted() {
