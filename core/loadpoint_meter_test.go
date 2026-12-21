@@ -1,10 +1,17 @@
 package core
 
 import (
+	"errors"
 	"testing"
+	"time"
 
+	"github.com/benbjohnson/clock"
+	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
+	"github.com/evcc-io/evcc/core/metrics"
+	"github.com/evcc-io/evcc/db"
+	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -59,4 +66,45 @@ func TestChargeMeterFake(t *testing.T) {
 	assert.Equal(t, 42.0, f)
 
 	assert.False(t, api.HasCap[api.MeterEnergy](m))
+}
+
+type failingMeter struct {
+	err error
+}
+
+func (m *failingMeter) CurrentPower() (float64, error) { return 1e3, m.err }
+
+func TestChargeEnergyFailedPowerRead(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, metrics.SetupSchema())
+
+	clock := clock.NewMock()
+	clock.Set(time.Date(2026, 10, 24, 12, 0, 0, 0, time.Local))
+	col, err := metrics.NewCollector(metrics.Loadpoint, "lp", "lp", metrics.WithClock(clock))
+	require.NoError(t, err)
+
+	m := new(failingMeter)
+	lp := &Loadpoint{
+		log:          util.NewLogger("foo"),
+		chargeMeter:  newChargeMeter(m),
+		chargeEnergy: col,
+	}
+
+	cycle := func(err error, expected float64) {
+		t.Helper()
+		m.err = err
+		lp.updateChargeEnergy(lp.UpdateChargePowerAndCurrents())
+		energy, _, _ := col.SlotEnergy()
+		assert.InDelta(t, expected, energy, 1e-9)
+		clock.Add(3 * time.Minute)
+	}
+
+	failed := backoff.Permanent(errors.New("timeout"))
+
+	cycle(nil, 0)
+	cycle(nil, 0.05)
+	cycle(failed, 0.05)
+	cycle(failed, 0.05)
+	// recovery integrates the last interval only, not the gap
+	cycle(nil, 0.10)
 }

@@ -1297,7 +1297,7 @@ func (site *Site) updateLoadpoints(rates api.Rates) float64 {
 	for _, lp := range site.activeLoadpoints() {
 		wg.Go(func() {
 			power := lp.UpdateChargePowerAndCurrents()
-			lp.updateChargeEnergy()
+			lp.updateChargeEnergy(power)
 			site.prioritizer.UpdateChargePowerFlexibility(lp, rates)
 
 			mu.Lock()

@@ -2268,7 +2268,7 @@ func (lp *Loadpoint) UpdateChargePowerAndCurrents() float64 {
 }
 
 // updateChargeEnergy feeds the energy collector, preferring meter totals
-func (lp *Loadpoint) updateChargeEnergy() {
+func (lp *Loadpoint) updateChargeEnergy(power float64) {
 	var importTotal *float64
 	if api.HasCap[api.MeterEnergy](lp.chargeMeter) {
 		if f := lp.chargeMeterTotal(); f > 0 {
@@ -2278,7 +2278,7 @@ func (lp *Loadpoint) updateChargeEnergy() {
 	}
 
 	if lp.chargeEnergy != nil {
-		lp.chargeEnergy.AddEnergy(importTotal, nil, lp.chargePower)
+		lp.chargeEnergy.AddEnergy(importTotal, nil, power)
 		if v := lp.GetSoc(); v > 0 {
 			lp.chargeEnergy.SetSocTemp(v, lp.chargerHasFeature(api.Heating))
 		}
