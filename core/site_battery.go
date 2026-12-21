@@ -88,7 +88,7 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 
 	// load management: don't start grid charging without headroom, stop it when the circuit is over limit
 	if !site.fromTo(batteryMode, api.BatteryCharge) {
-		site.setBatteryDemand(0, 0, 0, 0)
+		site.setBatteryDemand(api.CircuitDemand{}, api.CircuitDemand{})
 	} else if site.batteryChargeExceedsCircuit() {
 		batteryMode = api.BatteryHoldDischarge
 	}
@@ -240,33 +240,14 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 	}
 
 	if site.batteryMode == api.BatteryCharge {
-		// stop for the demand of higher ranked loads only, not for the slot budget of the grid peak limit:
-		// old == new returns less than 1 iff the headroom left after that demand is below -(old-1).
-		// Lower ranked loadpoints shed first, the battery stops for what they cannot free
-		flexPower, flexCurrent := 1.0, 1.0
-		for _, lp := range site.activeLoadpoints() {
-			if lp.GetCircuit() != nil && lp.circuitRank() < rankBattery {
-				flexPower += lp.GetChargePower()
-				flexCurrent += lp.GetMaxPhaseCurrent()
-			}
-		}
-		if reservedPower, reservedCurrent := site.circuit.Reserved(rankBattery); reservedPower > 0 && site.circuit.ValidatePower(rankBattery, flexPower, flexPower) < 1 ||
-			reservedCurrent > 0 && site.circuit.ValidateCurrent(rankBattery, flexCurrent, flexCurrent) < 1 {
+		if site.batteryYields() {
 			site.log.DEBUG.Println("battery mode: higher ranked load needs headroom, stop charging")
 			return true
 		}
 
 		// the grant stays reserved until the battery draws it, a lower ranked loadpoint would take it back otherwise
-		var pending float64
-		if time.Since(site.batteryChargeStarted) < batteryRampDuration {
-			if chargePower, err := site.batteryGridChargePower(); err == nil {
-				// battery power is negative when charging
-				pending = max(0, chargePower+site.battery.Power)
-			}
-		}
-		site.circuit.SetDemand(site, rankBattery,
-			api.CircuitDemand{Pending: pending},
-			api.CircuitDemand{Pending: grid.PowerToCurrent(pending, 3)})
+		pending := site.batteryPending()
+		site.setBatteryDemand(api.CircuitDemand{Pending: pending}, api.CircuitDemand{Pending: grid.PowerToCurrent(pending, 3)})
 
 		return false
 	}
@@ -282,11 +263,11 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 	chargePower, err := site.batteryGridChargePower()
 	if err != nil {
 		site.log.ERROR.Printf("battery mode: don't start charging: %v", err)
-		site.setBatteryDemand(0, 0, 0, 0)
+		site.setBatteryDemand(api.CircuitDemand{}, api.CircuitDemand{})
 		return true
 	}
 	if chargePower == 0 {
-		site.setBatteryDemand(0, 0, 0, 0)
+		site.setBatteryDemand(api.CircuitDemand{}, api.CircuitDemand{})
 		return false
 	}
 
@@ -297,7 +278,9 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 	availableCurrent := site.circuit.ValidateCurrent(rankBattery, 0, chargeCurrent)
 
 	// reserve the missing headroom, lower ranked loadpoints shed it before charging starts
-	site.setBatteryDemand(chargePower, availablePower, chargeCurrent, availableCurrent)
+	site.setBatteryDemand(
+		api.CircuitDemand{Want: chargePower, Denied: chargePower - availablePower},
+		api.CircuitDemand{Want: chargeCurrent, Denied: chargeCurrent - availableCurrent})
 
 	if availablePower < chargePower {
 		site.log.DEBUG.Printf("battery mode: circuit headroom %.0fW < %.0fW, don't start charging", availablePower, chargePower)
@@ -312,12 +295,10 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 	return false
 }
 
-// setBatteryDemand reserves the headroom grid charging misses on the root circuit, zero releases it
-func (site *Site) setBatteryDemand(chargePower, availablePower, chargeCurrent, availableCurrent float64) {
+// setBatteryDemand reserves headroom for grid charging on the root circuit, zero releases it
+func (site *Site) setBatteryDemand(power, current api.CircuitDemand) {
 	if site.circuit != nil {
-		site.circuit.SetDemand(site, rankBattery,
-			api.CircuitDemand{Want: chargePower, Denied: max(0, chargePower-availablePower)},
-			api.CircuitDemand{Want: chargeCurrent, Denied: max(0, chargeCurrent-availableCurrent)})
+		site.circuit.SetDemand(site, rankBattery, power, current)
 	}
 }
 
@@ -348,6 +329,38 @@ func (site *Site) batteryChargeHeadroom(chargePower float64) bool {
 	}
 
 	return true
+}
+
+// batteryYields reports whether a higher ranked load waits for more headroom than the lower ranked loadpoints
+// can free: they shed first. Without such demand the slot budget of the grid peak limit stops nothing.
+func (site *Site) batteryYields() bool {
+	var flexPower, flexCurrent float64
+	for _, lp := range site.activeLoadpoints() {
+		if lp.GetCircuit() != nil && lp.circuitRank() < rankBattery {
+			flexPower += lp.GetChargePower()
+			flexCurrent += lp.GetMaxPhaseCurrent()
+		}
+	}
+
+	// old == new returns old plus the headroom left, below 1 iff more than old-1 is missing
+	reservedPower, reservedCurrent := site.circuit.Reserved(rankBattery)
+	return reservedPower > 0 && site.circuit.ValidatePower(rankBattery, flexPower+1, flexPower+1) < 1 ||
+		reservedCurrent > 0 && site.circuit.ValidateCurrent(rankBattery, flexCurrent+1, flexCurrent+1) < 1
+}
+
+// batteryPending returns the grid charge power the battery does not draw yet after it started charging
+func (site *Site) batteryPending() float64 {
+	if time.Since(site.batteryChargeStarted) >= batteryRampDuration {
+		return 0
+	}
+
+	chargePower, err := site.batteryGridChargePower()
+	if err != nil {
+		return 0
+	}
+
+	// battery power is negative when charging
+	return max(0, chargePower+site.battery.Power)
 }
 
 // batteryCircuitManaged reports whether the root circuit sees the battery: a meterless circuit sums loadpoints only.

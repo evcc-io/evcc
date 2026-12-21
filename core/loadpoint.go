@@ -1099,8 +1099,7 @@ func (lp *Loadpoint) setLimit(current float64) error {
 			limited = min(limited, grid.PowerToCurrent(powerLimit, activePhases))
 		}
 		limited = lp.roundedCurrent(limited)
-		minCurrent := lp.effectiveMinCurrent()
-		if limited < minCurrent && current >= minCurrent {
+		if minCurrent := lp.effectiveMinCurrent(); limited < minCurrent && current >= minCurrent {
 			// a charging loadpoint measures below its nominal request, so on a full circuit the gap
 			// alone would cap it below min current; keep min current unless the circuit is actually over limit
 			minPower := grid.CurrentToPower(minCurrent, activePhases)
@@ -1113,45 +1112,7 @@ func (lp *Loadpoint) setLimit(current float64) error {
 			}
 		}
 
-		// reserve what the circuit denied so lower ranked loads shed it, below min current the loadpoint pauses
-		granted := limited
-		if granted < minCurrent {
-			granted = 0
-		}
-		// a vehicle that left its offer unused reserves nothing until it charges or disconnects,
-		// lower ranked loads would shed for it and return over and over
-		if lp.charging() || !lp.connected() {
-			lp.circuitDeclined = false
-		} else if lp.enabled && lp.clock.Since(lp.chargerSwitched) > chargerSwitchDuration {
-			lp.circuitDeclined = true
-		}
-
-		var deniedCurrent float64
-		// a vehicle drawing more than 1A below its offer needs no more, its measurement gap is not denied
-		if !lp.circuitDeclined && (!lp.charging() || actualCurrent+1 >= lp.offeredCurrent) {
-			deniedCurrent = max(0, current-granted)
-		}
-
-		// a raised offer stays reserved until the vehicle draws it, a lower ranked load would take it back otherwise
-		var pendingCurrent float64
-		if lp.chargeCurrents != nil {
-			if granted > 0 && (!lp.enabled || granted > lp.offeredCurrent) {
-				lp.circuitGranted = lp.clock.Now()
-			}
-			if lp.clock.Since(lp.circuitGranted) < chargerSwitchDuration {
-				pendingCurrent = max(0, granted-actualCurrent)
-			}
-		}
-
-		lp.circuit.SetDemand(lp, rank, api.CircuitDemand{
-			Want:    requestedPower - lp.chargePower,
-			Denied:  grid.CurrentToPower(deniedCurrent, activePhases),
-			Pending: grid.CurrentToPower(pendingCurrent, activePhases),
-		}, api.CircuitDemand{
-			Want:    current - actualCurrent,
-			Denied:  deniedCurrent,
-			Pending: pendingCurrent,
-		})
+		lp.setCircuitDemand(rank, current, limited, actualCurrent)
 
 		current = limited
 	}

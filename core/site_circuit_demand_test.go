@@ -16,6 +16,82 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+const demandLoadpointPower = 16 * 3 * 230.0
+
+// demandSite returns a site with a battery that grid charges at batteryPower
+func demandSite(ctrl *gomock.Controller, c api.Circuit, batteryPower float64, lps ...*Loadpoint) *Site {
+	batCon := batteryControllerMock(ctrl)
+	batCon.EXPECT().SetBatteryMode(gomock.Any()).Return(nil).AnyTimes()
+
+	return &Site{
+		log:        util.NewLogger("site"),
+		circuit:    c,
+		loadpoints: lps,
+		batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, api.Meter(&struct {
+			api.Meter
+			api.BatteryController
+			api.BatteryPowerLimiter
+		}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: batteryPower}}))},
+	}
+}
+
+// demandLoadpoint returns a three-phase loadpoint and its charge meter, charging at 16A or waiting for headroom
+func demandLoadpoint(ctrl *gomock.Controller, c api.Circuit, mode api.ChargeMode, charging bool) (*Loadpoint, *wrapper.ChargeMeter) {
+	chg := api.NewMockCharger(ctrl)
+	chg.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()
+	chg.EXPECT().Enable(gomock.Any()).Return(nil).AnyTimes()
+
+	m := new(wrapper.ChargeMeter)
+	lp := &Loadpoint{
+		log:         util.NewLogger("lp"),
+		bus:         evbus.New(),
+		clock:       clock.New(),
+		charger:     chg,
+		chargeMeter: newChargeMeter(m),
+		circuit:     c,
+		wakeUpTimer: NewTimer(),
+		status:      api.StatusB,
+		mode:        mode,
+		minCurrent:  6,
+		maxCurrent:  16,
+		phases:      3,
+	}
+	if charging {
+		m.SetPower(demandLoadpointPower)
+		lp.status, lp.enabled, lp.offeredCurrent = api.StatusC, true, 16
+	}
+
+	return lp, m
+}
+
+// demandCycle runs one site cycle in the order site.update does: measure, update the circuit and the battery mode,
+// then one loadpoint, which draws its offer at once. It reports whether grid charging started.
+func demandCycle(t *testing.T, site *Site, cycle int, meters []*wrapper.ChargeMeter, batteryPower float64) bool {
+	t.Helper()
+
+	for _, lp := range site.loadpoints {
+		lp.UpdateChargePowerAndCurrents()
+	}
+	require.NoError(t, site.circuit.Update(site.loadpointsAsCircuitDevices()))
+
+	site.battery.Power = batteryPower
+	if site.updateBatteryMode(true, false, api.Rate{}) {
+		return true
+	}
+
+	i := cycle % len(site.loadpoints)
+	lp := site.loadpoints[i]
+	require.NoError(t, lp.setLimit(16))
+
+	var power float64
+	if lp.enabled {
+		power = lp.offeredCurrent * 3 * 230
+	}
+	meters[i].SetPower(power)
+
+	return false
+}
+
 // TestSiteBatteryChargeFlexibleShedsFirst verifies that grid charging continues while a flexible loadpoint
 // can free the headroom a higher ranked load waits for
 func TestSiteBatteryChargeFlexibleShedsFirst(t *testing.T) {
@@ -27,20 +103,8 @@ func TestSiteBatteryChargeFlexibleShedsFirst(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, c.Update(nil))
 
-	batCon := batteryControllerMock(ctrl)
-	batCon.EXPECT().SetBatteryMode(gomock.Any()).Return(nil).AnyTimes()
-
-	site := &Site{
-		log:         util.NewLogger("site"),
-		circuit:     c,
-		batteryMode: api.BatteryCharge,
-		loadpoints:  []*Loadpoint{{log: util.NewLogger("lp"), circuit: c, mode: api.ModeSmart, chargePower: 5000}},
-		batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, api.Meter(&struct {
-			api.Meter
-			api.BatteryController
-			api.BatteryPowerLimiter
-		}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: 5000}}))},
-	}
+	site := demandSite(ctrl, c, 5000, &Loadpoint{log: util.NewLogger("lp"), circuit: c, mode: api.ModeSmart, chargePower: 5000})
+	site.batteryMode = api.BatteryCharge
 
 	c.SetDemand("fixed", rankFixed, api.CircuitDemand{Want: 3000, Denied: 3000}, api.CircuitDemand{})
 	site.updateBatteryMode(true, false, api.Rate{})
@@ -57,7 +121,6 @@ func TestSiteBatteryChargeRampUp(t *testing.T) {
 	const (
 		maxPower     = 22500.0
 		batteryPower = 10000.0
-		lpPower      = 16 * 3 * 230.0
 		ramp         = 3 // cycles until the battery draws its power
 	)
 
@@ -88,78 +151,22 @@ func TestSiteBatteryChargeRampUp(t *testing.T) {
 	}), 0)
 	require.NoError(t, err)
 
-	// the first loadpoint charges, the second waits for headroom
-	var lps []*Loadpoint
-	for i := range 2 {
-		chg := api.NewMockCharger(ctrl)
-		chg.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()
-		chg.EXPECT().Enable(gomock.Any()).Return(nil).AnyTimes()
+	charging, m1 := demandLoadpoint(ctrl, c, api.ModeSmart, true)
+	waiting, m2 := demandLoadpoint(ctrl, c, api.ModeSmart, false)
+	meters = []*wrapper.ChargeMeter{m1, m2}
 
-		m := new(wrapper.ChargeMeter)
-		meters = append(meters, m)
-
-		lp := &Loadpoint{
-			log:         util.NewLogger("lp"),
-			bus:         evbus.New(),
-			clock:       clock.New(),
-			charger:     chg,
-			chargeMeter: newChargeMeter(m),
-			circuit:     c,
-			wakeUpTimer: NewTimer(),
-			status:      api.StatusB,
-			mode:        api.ModeSmart,
-			minCurrent:  6,
-			maxCurrent:  16,
-			phases:      3,
-		}
-		if i == 0 {
-			m.SetPower(lpPower)
-			lp.status, lp.enabled, lp.offeredCurrent = api.StatusC, true, 16
-		}
-		lps = append(lps, lp)
-	}
-
-	batCon := batteryControllerMock(ctrl)
-	batCon.EXPECT().SetBatteryMode(gomock.Any()).Return(nil).AnyTimes()
-
-	site = &Site{
-		log:        util.NewLogger("site"),
-		circuit:    c,
-		loadpoints: lps,
-		batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, api.Meter(&struct {
-			api.Meter
-			api.BatteryController
-			api.BatteryPowerLimiter
-		}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: batteryPower}}))},
-	}
+	site = demandSite(ctrl, c, batteryPower, charging, waiting)
 
 	for cycle = range 12 {
-		for _, lp := range lps {
-			lp.UpdateChargePowerAndCurrents()
-		}
-		require.NoError(t, c.Update(site.loadpointsAsCircuitDevices()))
-		require.LessOrEqual(t, c.GetChargePower(), maxPower, "cycle %d", cycle)
-
-		site.battery.Power = battery()
-
-		if site.updateBatteryMode(true, false, api.Rate{}) {
+		if demandCycle(t, site, cycle, meters, battery()) {
 			started = cycle
-			continue
 		}
-
-		i := cycle % len(lps)
-		require.NoError(t, lps[i].setLimit(16))
-
-		var power float64
-		if lps[i].enabled {
-			power = lps[i].offeredCurrent * 3 * 230
-		}
-		meters[i].SetPower(power)
+		require.LessOrEqual(t, c.GetChargePower(), maxPower, "cycle %d", cycle)
 	}
 
 	assert.Equal(t, api.BatteryCharge, site.GetBatteryMode())
-	assert.True(t, lps[0].enabled, "charging loadpoint keeps charging")
-	assert.False(t, lps[1].enabled, "waiting loadpoint keeps waiting")
+	assert.True(t, charging.enabled, "charging loadpoint keeps charging")
+	assert.False(t, waiting.enabled, "waiting loadpoint keeps waiting")
 }
 
 // TestSiteBatteryChargeCircuitDemand simulates three 11 kW loadpoints and a 10 kW battery on a 34.5 kW circuit:
@@ -190,87 +197,34 @@ func TestSiteBatteryChargeCircuitDemand(t *testing.T) {
 				site   *Site
 			)
 
-			meter := implement.Meter(func() (float64, error) {
-				var power float64
+			// battery power, negative when charging: the battery draws its charge power at once
+			battery := func() float64 {
+				if site.GetBatteryMode() == api.BatteryCharge {
+					return -batteryPower
+				}
+				return 0
+			}
+
+			c, err := circuit.New(util.NewLogger("circuit"), "main", 0, maxPower, implement.Meter(func() (float64, error) {
+				power := -battery()
 				for _, m := range meters {
 					p, _ := m.CurrentPower()
 					power += p
 				}
-				if site.GetBatteryMode() == api.BatteryCharge {
-					power += batteryPower
-				}
 				return power, nil
-			})
-
-			c, err := circuit.New(util.NewLogger("circuit"), "main", 0, maxPower, meter, 0)
+			}), 0)
 			require.NoError(t, err)
 
-			for i := range 3 {
-				chg := api.NewMockCharger(ctrl)
-				chg.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()
-				chg.EXPECT().Enable(gomock.Any()).Return(nil).AnyTimes()
-
-				m := new(wrapper.ChargeMeter)
-				m.SetPower(16 * 3 * 230)
+			for _, mode := range tc.modes {
+				lp, m := demandLoadpoint(ctrl, c, mode, true)
+				lps = append(lps, lp)
 				meters = append(meters, m)
-
-				lps = append(lps, &Loadpoint{
-					log:            util.NewLogger("lp"),
-					bus:            evbus.New(),
-					clock:          clock.New(),
-					charger:        chg,
-					chargeMeter:    newChargeMeter(m),
-					circuit:        c,
-					wakeUpTimer:    NewTimer(),
-					status:         api.StatusC,
-					mode:           tc.modes[i],
-					offeredCurrent: 16,
-					enabled:        true,
-					minCurrent:     6,
-					maxCurrent:     16,
-					phases:         3,
-				})
 			}
 
-			batCon := batteryControllerMock(ctrl)
-			batCon.EXPECT().SetBatteryMode(gomock.Any()).Return(nil).AnyTimes()
+			site = demandSite(ctrl, c, batteryPower, lps...)
 
-			site = &Site{
-				log:        util.NewLogger("site"),
-				circuit:    c,
-				loadpoints: lps,
-				batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, api.Meter(&struct {
-					api.Meter
-					api.BatteryController
-					api.BatteryPowerLimiter
-				}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: batteryPower}}))},
-			}
-
-			// one loadpoint per cycle, in the order site.update does
 			for i := range cycles {
-				for _, lp := range lps {
-					lp.UpdateChargePowerAndCurrents()
-				}
-				require.NoError(t, c.Update(site.loadpointsAsCircuitDevices()))
-
-				// the battery draws its charge power at once
-				site.battery.Power = 0
-				if site.GetBatteryMode() == api.BatteryCharge {
-					site.battery.Power = -batteryPower
-				}
-
-				if site.updateBatteryMode(true, false, api.Rate{}) {
-					continue
-				}
-
-				lp := lps[i%len(lps)]
-				require.NoError(t, lp.setLimit(16))
-
-				var power float64
-				if lp.enabled {
-					power = lp.offeredCurrent * 3 * 230
-				}
-				meters[i%len(lps)].SetPower(power)
+				demandCycle(t, site, i, meters, battery())
 			}
 
 			for i, lp := range lps {
