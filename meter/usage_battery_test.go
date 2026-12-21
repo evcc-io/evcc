@@ -3,6 +3,7 @@ package meter
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
@@ -140,6 +141,13 @@ func TestRatingUnavailableNotCached(t *testing.T) {
 	v, err := g()
 	require.NoError(t, err)
 	require.Equal(t, 12.5, v)
+}
+
+func TestRatingNotFinite(t *testing.T) {
+	for _, v := range []float64{math.NaN(), math.Inf(1)} {
+		_, err := positiveFloat(func() (float64, error) { return v, nil })()
+		require.ErrorIs(t, err, errRatingUnavailable)
+	}
 }
 
 func TestKeepLastGood(t *testing.T) {

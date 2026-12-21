@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 
@@ -102,11 +103,11 @@ func resolveFloatOpt(ctx context.Context, v any, positive bool) (func() (float64
 	}
 }
 
-// positiveFloat rejects readings <= 0, so they are neither cached nor used as limit.
+// positiveFloat rejects readings that are not finite and > 0, so they are neither cached nor used as limit.
 func positiveFloat(get func() (float64, error)) func() (float64, error) {
 	return func() (float64, error) {
 		v, err := get()
-		if err == nil && v <= 0 {
+		if err == nil && (v <= 0 || math.IsNaN(v) || math.IsInf(v, 0)) {
 			return 0, errRatingUnavailable
 		}
 		return v, err
