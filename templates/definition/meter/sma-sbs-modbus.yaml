@@ -20,11 +20,20 @@ params:
       de: Der ModbusTCP Server muss aktiviert sein.
   - preset: battery-params
   - name: capacity
-    deprecated: true # read from nameplate
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: maxchargepower
-    deprecated: true # read from nameplate
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: maxdischargepower
-    deprecated: true # read from nameplate
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: watchdog
     default: 60s
   - name: chargepower

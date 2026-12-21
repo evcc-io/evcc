@@ -1,24 +1,36 @@
 {{ define "sma-maxacpower" }}
-maxacpower: # nameplate rating
-  {{- include "sma-rating-discharge" . | indent 2 }}
+maxacpower: # nameplate rating, a configured value overrides it
+  source: fallback
+  value: {{ with .maxacpower }}{{ . }}{{ end }}
+  fallback:
+    {{- include "sma-rating-discharge" . | indent 4 }}
 {{- end }}
 
 {{ define "sma-capacity" }}
-capacity: # nameplate rating
-  source: modbus
-  {{- include "modbus" . | indent 2 }}
-  register:
-    address: 40187 # SMA Modbus Profile: Bat.CapacRtgWh, nominal battery capacity (Wh)
-    type: holding
-    decode: uint32nan
-  scale: 0.001 # Wh to kWh
+capacity: # nameplate rating, a configured value overrides it
+  source: fallback
+  value: {{ with .capacity }}{{ . }}{{ end }}
+  fallback:
+    source: modbus
+    {{- include "modbus" . | indent 4 }}
+    register:
+      address: 40187 # SMA Modbus Profile: Bat.CapacRtgWh, nominal battery capacity (Wh)
+      type: holding
+      decode: uint32nan
+    scale: 0.001 # Wh to kWh
 {{- end }}
 
 {{ define "sma-battery-power" }}
-maxchargepower: # nameplate rating
-  {{- include "sma-rating-charge" . | indent 2 }}
-maxdischargepower: # nameplate rating
-  {{- include "sma-rating-discharge" . | indent 2 }}
+maxchargepower: # nameplate rating, a configured value overrides it
+  source: fallback
+  value: {{ with .maxchargepower }}{{ . }}{{ end }}
+  fallback:
+    {{- include "sma-rating-charge" . | indent 4 }}
+maxdischargepower: # nameplate rating, a configured value overrides it
+  source: fallback
+  value: {{ with .maxdischargepower }}{{ . }}{{ end }}
+  fallback:
+    {{- include "sma-rating-discharge" . | indent 4 }}
 {{- end }}
 
 {{ define "sma-rating-charge" }}
@@ -40,26 +52,20 @@ register:
   decode: uint32nan
 {{- end }}
 
-{{/* writes a nameplate rating as setpoint, args: ctx, rating (charge|discharge), address, comment, decode, script */}}
+{{/* writes the configured power limit or the nameplate rating as setpoint, args: ctx, rating (charge|discharge), address, comment, decode, scale */}}
 {{ define "sma-rated-setpoint" }}
-- source: go
-  in:
-  - name: rated
-    type: int
-    config:
-      source: cached
-      cache: 1h # nameplate rating is static
-      value:
-        {{- include "rating-available" (dict "ctx" .ctx "rating" (printf "sma-rating-%s" .rating)) | indent 8 }}
-  out:
-  - name: power
-    type: int
-    config:
-      source: modbus
-      {{- include "modbus" .ctx | indent 6 }}
-      register:
-        address: {{ .address }} # {{ .comment }}
-        type: writemultiple
-        decode: {{ default "uint32" .decode }}
-  script: {{ default "rated" .script }}
+- source: fallback
+  value: {{ with index .ctx (printf "max%spower" .rating) }}{{ . }}{{ end }} # configured value overrides the rating
+  fallback:
+    {{- include (printf "sma-rating-%s" .rating) .ctx | indent 4 }}
+  {{- with .scale }}
+  scale: {{ . }}
+  {{- end }}
+  set:
+    source: modbus
+    {{- include "modbus" .ctx | indent 4 }}
+    register:
+      address: {{ .address }} # {{ .comment }}
+      type: writemultiple
+      decode: {{ default "uint32" .decode }}
 {{- end }}

@@ -39,7 +39,10 @@ params:
   - name: timeout
     deprecated: true
   - name: maxacpower
-    deprecated: true # read from nameplate
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: curtailpercent
     description:
       de: Wirkleistungsbegrenzung in Prozent
@@ -62,11 +65,20 @@ params:
       de: AC-Laden bleibt aktiv (außer bei einer aktiven Leistungsreduzierung) zum Laden des Speichers aus anderen AC Quellen für Wechselrichterkaskaden. Verhindert u.U. den Standby mit älteren Firmware-Versionen.
   - preset: battery-params
   - name: capacity
-    deprecated: true # read from nameplate
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: maxchargepower
-    deprecated: true # read from nameplate
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: maxdischargepower
-    deprecated: true # read from nameplate
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: minsoc
     service: modbus/read?address=47082&type=holding&encoding=uint16&scale=0.1&{modbus}
   - name: maxsoc
@@ -219,13 +231,16 @@ render: |
       type: holding
       decode: uint32nan
     scale: 0.01
-  maxacpower: # nameplate rating
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 30075 # Maximum active power Pmax (W)
-      type: holding
-      decode: uint32
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 30075 # Maximum active power Pmax (W)
+        type: holding
+        decode: uint32
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -330,91 +345,61 @@ render: |
             set:
               source: sequence
               set:
-              # write the inverter rated max (37046) to 47075
-              - source: go
-                in:
-                  - name: rated
-                    type: int
-                    config:
-                      source: cached
-                      cache: 1h # rated max is static
-                      value:
-                        source: modbus
-                        {{- include "modbus" . | indent 22 }}
-                        register:
-                          address: 37046 # [ESS] Maximum charge power (RO)
-                          type: holding
-                          decode: uint32
-                out:
-                  - name: power
-                    type: int
-                    config:
-                      source: modbus
-                      {{- include "modbus" . | indent 20 }}
-                      register:
-                        address: 47075 # Max. Charge Power
-                        type: writemultiple
-                        encoding: uint32
-                script: |
-                  rated
-              # write the inverter rated max (37048) to 47077
-              - source: go
-                in:
-                  - name: rated
-                    type: int
-                    config:
-                      source: cached
-                      cache: 1h # rated max is static
-                      value:
-                        source: modbus
-                        {{- include "modbus" . | indent 22 }}
-                        register:
-                          address: 37048 # [ESS] Maximum discharge power (RO)
-                          type: holding
-                          decode: uint32
-                out:
-                  - name: power
-                    type: int
-                    config:
-                      source: modbus
-                      {{- include "modbus" . | indent 20 }}
-                      register:
-                        address: 47077 # Max. Discharge Power
-                        type: writemultiple
-                        encoding: uint32
-                script: |
-                  rated
+              # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
+              - source: fallback
+                value: {{ .maxchargepower }} # configured value overrides the rating
+                fallback:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 37046 # [ESS] Maximum charge power (RO)
+                    type: holding
+                    decode: uint32
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 47075 # Max. Charge Power
+                    type: writemultiple
+                    encoding: uint32
+              # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
+              - source: fallback
+                value: {{ .maxdischargepower }} # configured value overrides the rating
+                fallback:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 37048 # [ESS] Maximum discharge power (RO)
+                    type: holding
+                    decode: uint32
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 47077 # Max. Discharge Power
+                    type: writemultiple
+                    encoding: uint32
           - case: 2 # holddischarge
             set:
               source: sequence
               set:
-              # write the inverter rated max (37046) to 47075
-              - source: go
-                in:
-                  - name: rated
-                    type: int
-                    config:
-                      source: cached
-                      cache: 1h # rated max is static
-                      value:
-                        source: modbus
-                        {{- include "modbus" . | indent 22 }}
-                        register:
-                          address: 37046 # [ESS] Maximum charge power (RO)
-                          type: holding
-                          decode: uint32
-                out:
-                  - name: power
-                    type: int
-                    config:
-                      source: modbus
-                      {{- include "modbus" . | indent 20 }}
-                      register:
-                        address: 47075 # Max. Charge Power
-                        type: writemultiple
-                        encoding: uint32
-                script: |
-                  rated
+              # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
+              - source: fallback
+                value: {{ .maxchargepower }} # configured value overrides the rating
+                fallback:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 37046 # [ESS] Maximum charge power (RO)
+                    type: holding
+                    decode: uint32
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 47075 # Max. Charge Power
+                    type: writemultiple
+                    encoding: uint32
               - source: const
                 value: 0 # W Discharge Power
                 set:
@@ -428,60 +413,40 @@ render: |
             set:
               source: sequence
               set:
-              # write the inverter rated max (37046) to 47075
-              - source: go
-                in:
-                  - name: rated
-                    type: int
-                    config:
-                      source: cached
-                      cache: 1h # rated max is static
-                      value:
-                        source: modbus
-                        {{- include "modbus" . | indent 22 }}
-                        register:
-                          address: 37046 # [ESS] Maximum charge power (RO)
-                          type: holding
-                          decode: uint32
-                out:
-                  - name: power
-                    type: int
-                    config:
-                      source: modbus
-                      {{- include "modbus" . | indent 20 }}
-                      register:
-                        address: 47075 # Max. Charge Power
-                        type: writemultiple
-                        encoding: uint32
-                script: |
-                  rated
-              # write the inverter rated max (37046), avoiding a stale out-of-range value
-              - source: go
-                in:
-                  - name: rated
-                    type: int
-                    config:
-                      source: cached
-                      cache: 1h # rated max is static
-                      value:
-                        source: modbus
-                        {{- include "modbus" . | indent 22 }}
-                        register:
-                          address: 37046 # [ESS] Maximum charge power (RO)
-                          type: holding
-                          decode: uint32
-                out:
-                  - name: power
-                    type: int
-                    config:
-                      source: modbus
-                      {{- include "modbus" . | indent 20 }}
-                      register:
-                        address: 47247 # Forcible charge power
-                        type: writemultiple
-                        encoding: uint32
-                script: |
-                  rated
+              # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
+              - source: fallback
+                value: {{ .maxchargepower }} # configured value overrides the rating
+                fallback:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 37046 # [ESS] Maximum charge power (RO)
+                    type: holding
+                    decode: uint32
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 47075 # Max. Charge Power
+                    type: writemultiple
+                    encoding: uint32
+              # write the configured limit or the rated max (37046), avoiding a stale out-of-range value
+              - source: fallback
+                value: {{ .maxchargepower }} # configured value overrides the rating
+                fallback:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 37046 # [ESS] Maximum charge power (RO)
+                    type: holding
+                    decode: uint32
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 47247 # Forcible charge power
+                    type: writemultiple
+                    encoding: uint32
               - source: const
                 value: 2 # Minutes (watchdog*2 for redundancy reasons)
                 set:
@@ -513,91 +478,61 @@ render: |
                     address: 47075 # Max. Charge Power
                     type: writemultiple
                     encoding: uint32
-              # write the inverter rated max (37048) to 47077
-              - source: go
-                in:
-                  - name: rated
-                    type: int
-                    config:
-                      source: cached
-                      cache: 1h # rated max is static
-                      value:
-                        source: modbus
-                        {{- include "modbus" . | indent 22 }}
-                        register:
-                          address: 37048 # [ESS] Maximum discharge power (RO)
-                          type: holding
-                          decode: uint32
-                out:
-                  - name: power
-                    type: int
-                    config:
-                      source: modbus
-                      {{- include "modbus" . | indent 20 }}
-                      register:
-                        address: 47077 # Max. Discharge Power
-                        type: writemultiple
-                        encoding: uint32
-                script: |
-                  rated
+              # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
+              - source: fallback
+                value: {{ .maxdischargepower }} # configured value overrides the rating
+                fallback:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 37048 # [ESS] Maximum discharge power (RO)
+                    type: holding
+                    decode: uint32
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 47077 # Max. Discharge Power
+                    type: writemultiple
+                    encoding: uint32
           - case: 5 # discharge
             set:
               source: sequence
               set:
-              # write the inverter rated max (37048) to 47077
-              - source: go
-                in:
-                  - name: rated
-                    type: int
-                    config:
-                      source: cached
-                      cache: 1h # rated max is static
-                      value:
-                        source: modbus
-                        {{- include "modbus" . | indent 22 }}
-                        register:
-                          address: 37048 # [ESS] Maximum discharge power (RO)
-                          type: holding
-                          decode: uint32
-                out:
-                  - name: power
-                    type: int
-                    config:
-                      source: modbus
-                      {{- include "modbus" . | indent 20 }}
-                      register:
-                        address: 47077 # Max. Discharge Power
-                        type: writemultiple
-                        encoding: uint32
-                script: |
-                  rated
-              # write the inverter rated max (37048), avoiding a stale out-of-range value
-              - source: go
-                in:
-                  - name: rated
-                    type: int
-                    config:
-                      source: cached
-                      cache: 1h # rated max is static
-                      value:
-                        source: modbus
-                        {{- include "modbus" . | indent 22 }}
-                        register:
-                          address: 37048 # [ESS] Maximum discharge power (RO)
-                          type: holding
-                          decode: uint32
-                out:
-                  - name: power
-                    type: int
-                    config:
-                      source: modbus
-                      {{- include "modbus" . | indent 20 }}
-                      register:
-                        address: 47249 # Forcible discharge power
-                        type: writemultiple
-                        encoding: uint32
-                script: |
-                  rated
+              # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
+              - source: fallback
+                value: {{ .maxdischargepower }} # configured value overrides the rating
+                fallback:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 37048 # [ESS] Maximum discharge power (RO)
+                    type: holding
+                    decode: uint32
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 47077 # Max. Discharge Power
+                    type: writemultiple
+                    encoding: uint32
+              # write the configured limit or the rated max (37048), avoiding a stale out-of-range value
+              - source: fallback
+                value: {{ .maxdischargepower }} # configured value overrides the rating
+                fallback:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 37048 # [ESS] Maximum discharge power (RO)
+                    type: holding
+                    decode: uint32
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 47249 # Forcible discharge power
+                    type: writemultiple
+                    encoding: uint32
               - source: const
                 value: 2 # Minutes (watchdog*2 for redundancy reasons)
                 set:
@@ -658,27 +593,36 @@ render: |
                 address: 47100 # Forcible charge/discharge
                 type: writesingle
                 encoding: uint16
-  capacity: # nameplate rating
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 37758 # Rated ESS capacity (Wh)
-      type: holding
-      decode: uint32
-    scale: 0.001 # Wh to kWh
+  capacity: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .capacity }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 37758 # Rated ESS capacity (Wh)
+        type: holding
+        decode: uint32
+      scale: 0.001 # Wh to kWh
   {{- include "battery-minmaxsoc" . }}
-  maxchargepower: # nameplate rating
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 37046 # [ESS] Maximum charge power (RO)
-      type: holding
-      decode: uint32
-  maxdischargepower: # nameplate rating
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 37048 # [ESS] Maximum discharge power (RO)
-      type: holding
-      decode: uint32
+  maxchargepower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxchargepower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 37046 # [ESS] Maximum charge power (RO)
+        type: holding
+        decode: uint32
+  maxdischargepower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxdischargepower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 37048 # [ESS] Maximum discharge power (RO)
+        type: holding
+        decode: uint32
   {{- end }}

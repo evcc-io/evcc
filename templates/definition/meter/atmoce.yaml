@@ -22,7 +22,10 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
-    deprecated: true # read from nameplate
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - preset: battery-minmaxsoc
   - name: minsoc
     advanced: true
@@ -173,13 +176,16 @@ render: |
       register: 60160
       count: 30
     scale: 0.01
-  maxacpower: # nameplate rating
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 60027 # Rated Photovoltaic Power (kW * 1000)
-      type: holding
-      decode: uint32
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 60027 # Rated Photovoltaic Power (kW * 1000)
+        type: holding
+        decode: uint32
   {{- end }}
   {{- if eq .usage "battery" }}
   capacity:

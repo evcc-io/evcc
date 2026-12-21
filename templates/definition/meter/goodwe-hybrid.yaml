@@ -15,7 +15,10 @@ params:
     baudrate: 9600
     id: 247
   - name: maxacpower
-    deprecated: true # read from nameplate
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: battery
     default: 1
     type: choice
@@ -227,13 +230,16 @@ render: |
       type: holding
       decode: uint32nan
     scale: 0.1
-  maxacpower: # nameplate rating
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 35001 # Rated power, W
-      type: holding
-      decode: uint16
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 35001 # Rated power, W
+        type: holding
+        decode: uint16
   {{- end }}
   {{- if eq .usage "battery" }}
   power:

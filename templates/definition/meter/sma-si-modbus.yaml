@@ -20,11 +20,20 @@ params:
       de: Der ModbusTCP Server muss aktiviert sein.
   - preset: battery-params
   - name: capacity
-    deprecated: true # read from nameplate
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: maxchargepower
-    deprecated: true # read from nameplate
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: maxdischargepower
-    deprecated: true # read from nameplate
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: watchdog
     default: 60s
   - name: chargepower
@@ -97,7 +106,7 @@ render: |
         set:
           source: sequence
           set:
-          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40149 "comment" "SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WSpt" "decode" "int32" "script" "-rated") | indent 8 }}
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40149 "comment" "SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WSpt" "decode" "int32" "scale" "-1") | indent 8 }}
           - source: const
             value: 802 # aktiv (Act)
             set:
