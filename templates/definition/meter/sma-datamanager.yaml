@@ -19,6 +19,10 @@ params:
     choice: ["tcpip"]
     id: 2
   - preset: battery-params
+  - name: maxacpower
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   {{- if eq .usage "pv" }}
@@ -37,13 +41,16 @@ render: |
       type: holding
       decode: uint64nan
     scale: 0.001
-  maxacpower: # nameplate rating
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 30233 # Summierte Wechselrichteranschlussleistung, W
-      type: holding
-      decode: uint32nan
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 30233 # Summierte Wechselrichteranschlussleistung, W
+        type: holding
+        decode: uint32nan
   {{- end }}
   {{- if eq .usage "grid" }}
   power:

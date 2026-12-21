@@ -22,6 +22,10 @@ params:
     port: 1502
   - name: timeout
     deprecated: true
+  - name: maxacpower
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   {{- if eq .usage "grid" }}

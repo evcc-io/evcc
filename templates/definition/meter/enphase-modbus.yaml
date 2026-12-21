@@ -20,7 +20,9 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
-    deprecated: true # read from nameplate
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   # sunspec model 701 (DER AC Measurement)

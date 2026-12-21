@@ -37,18 +37,15 @@ params:
       de: Verbindung über den internen LAN-Anschluss des Wechselrichters statt über das WiNet-S-Dongle. Liefert Phasenströme, z.B. für Lastmanagement mit maximalem Strom.
       en: Connection via the internal LAN port of the inverter instead of the WiNet-S dongle. Provides phase currents, e.g. for load management with a maximum current.
   - name: maxacpower
-    advanced: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.
   - preset: battery-params
   - name: maxchargepower
-    advanced: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.
   - name: maxdischargepower
-    advanced: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.

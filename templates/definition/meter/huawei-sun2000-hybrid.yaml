@@ -39,7 +39,6 @@ params:
   - name: timeout
     deprecated: true
   - name: maxacpower
-    advanced: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.
@@ -70,12 +69,10 @@ params:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.
   - name: maxchargepower
-    advanced: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.
   - name: maxdischargepower
-    advanced: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.

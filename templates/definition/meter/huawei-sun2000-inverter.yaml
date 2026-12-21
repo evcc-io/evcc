@@ -27,6 +27,10 @@ params:
     timeout: 5s
   - name: timeout
     deprecated: true
+  - name: maxacpower
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   power:
@@ -45,10 +49,13 @@ render: |
       type: holding
       decode: uint32nan
     scale: 0.01
-  maxacpower: # nameplate rating
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 30075 # Maximum active power Pmax (W)
-      type: holding
-      decode: uint32
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 30075 # Maximum active power Pmax (W)
+        type: holding
+        decode: uint32

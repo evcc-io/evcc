@@ -24,6 +24,10 @@ params:
     help:
       de: Wird vom Gerät gelesen (SunSpec Model 802), falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
       en: Read from the device (SunSpec model 802) if available. Only set if the device does not report a value.
+  - name: maxacpower
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   {{- if eq .usage "grid" }}

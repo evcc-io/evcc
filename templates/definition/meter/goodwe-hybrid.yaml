@@ -15,7 +15,6 @@ params:
     baudrate: 9600
     id: 247
   - name: maxacpower
-    advanced: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.

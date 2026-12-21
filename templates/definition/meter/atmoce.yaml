@@ -22,7 +22,6 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
-    advanced: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.
@@ -49,11 +48,18 @@ params:
         Firmware 01.01.00.28.15 and higher allows for correct holddischarge/holdcharge functionality and dimming.
         Older versions only support holddischarge function without (dis)charge.
   - name: capacity
-    deprecated: true
+    advanced: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: maxchargepower
-    deprecated: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - name: maxdischargepower
-    deprecated: true
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -188,14 +194,17 @@ render: |
         decode: uint32
   {{- end }}
   {{- if eq .usage "battery" }}
-  capacity:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 60031 # Energy Storage Capacity (kWh * 1000)
-      type: holding
-      decode: uint32
-    scale: 0.001
+  capacity: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .capacity }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 60031 # Energy Storage Capacity (kWh * 1000)
+        type: holding
+        decode: uint32
+      scale: 0.001
   power:
     source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -229,22 +238,28 @@ render: |
       register: 60160
       count: 30
     scale: 0.01
-  maxchargepower:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 60029 # Rated Energy Storage Power (kW * 1000)
-      type: holding
-      decode: uint32
-    scale: 0.75 # 75% of rated energy storage power
-  maxdischargepower:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 60029 # Rated Energy Storage Power (kW * 1000)
-      type: holding
-      decode: uint32
-    scale: 1
+  maxchargepower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxchargepower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 60029 # Rated Energy Storage Power (kW * 1000)
+        type: holding
+        decode: uint32
+      scale: 0.75 # 75% of rated energy storage power
+  maxdischargepower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxdischargepower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 60029 # Rated Energy Storage Power (kW * 1000)
+        type: holding
+        decode: uint32
+      scale: 1
   soc:
     source: modbus
     {{- include "modbus" . | indent 2 }}

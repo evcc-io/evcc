@@ -31,7 +31,9 @@ params:
       generic: Integer
     deprecated: true
   - name: maxacpower
-    deprecated: true # read from nameplate
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
   - preset: battery-params
   - name: capacity
     help:

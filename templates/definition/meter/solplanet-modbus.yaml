@@ -35,6 +35,10 @@ params:
   - preset: battery-params
   - name: maxchargepower
     required: true
+  - name: maxacpower
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -62,13 +66,16 @@ render: |
       type: input
       decode: uint32
     scale: 0.1
-  maxacpower: # nameplate rating
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 1027 # 31028 rated power (W)
-      type: input
-      decode: uint32
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 1027 # 31028 rated power (W)
+        type: input
+        decode: uint32
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
