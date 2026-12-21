@@ -21,7 +21,6 @@ params:
     id: 247
   - name: maxacpower
     service: modbus/read?address=39053&type=holding&encoding=int32&{modbus} # Rated power Pn, kW with gain 1000 = W
-    required: true
 render: |
   type: custom
   # EEG feed-in curtailment via the export power limit
@@ -41,4 +40,13 @@ render: |
       address: 46616 # Export Power Limit, I32 W (high word 46616, low word 46617)
       type: holding
       decode: int32
-  nominalpower: {{ .maxacpower }}
+  nominalpower: # read from the device unless configured
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 39053 # Rated power Pn, W
+        type: holding
+        decode: int32
