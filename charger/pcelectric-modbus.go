@@ -19,6 +19,7 @@ package charger
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -28,6 +29,7 @@ import (
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/modbus"
 	"github.com/evcc-io/evcc/util/sponsor"
+	gridx "github.com/grid-x/modbus"
 	"github.com/volkszaehler/mbmd/encoding"
 )
 
@@ -108,12 +110,13 @@ func NewPCElectricModbus(ctx context.Context, settings modbus.TcpSettings) (api.
 	}
 
 	b, err := wb.conn.ReadHoldingRegisters(pceRegPhaseAutoswitch, 1)
-	if err != nil && !modbus.IsException(err) {
+	if err != nil && !pceUnsupported(err) {
 		return nil, fmt.Errorf("phase autoswitch: %w", err)
 	}
 	if err == nil && encoding.Uint16(b) == 1 {
 		wb.phases = 3
 		implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3p))
+		implement.Has(wb, implement.PhaseGetter(wb.getPhases))
 	}
 
 	// adopt the active setpoint
@@ -149,7 +152,7 @@ func NewPCElectricModbus(ctx context.Context, settings modbus.TcpSettings) (api.
 // hasMeter detects a meter by its energy reading
 func (wb *PCElectricModbus) hasMeter() (bool, error) {
 	energy, err := wb.totalEnergy()
-	if modbus.IsException(err) {
+	if pceUnsupported(err) {
 		// firmware before 0.25 lacks the meter registers
 		return false, nil
 	}
@@ -158,6 +161,12 @@ func (wb *PCElectricModbus) hasMeter() (bool, error) {
 	}
 
 	return energy > 0, nil
+}
+
+// pceUnsupported reports whether the device rejected a register as not available
+func pceUnsupported(err error) bool {
+	var me *gridx.Error
+	return errors.As(err, &me) && (me.ExceptionCode == gridx.ExceptionCodeIllegalFunction || me.ExceptionCode == gridx.ExceptionCodeIllegalDataAddress)
 }
 
 // pceEncode combines current and phases into the charging current setpoint
@@ -244,20 +253,16 @@ func (wb *PCElectricModbus) Enable(enable bool) error {
 
 // update writes the setpoint if the charger is enabled, zero would pause it. Callers must hold mu.
 func (wb *PCElectricModbus) update(current uint16, phases int) error {
+	// cache first so a later enable applies the request even if this write fails
+	wb.current, wb.phases = current, phases
+
 	enabled, err := wb.Enabled()
-	if err != nil {
+	if err != nil || !enabled {
 		return err
 	}
 
-	if enabled {
-		if _, err := wb.conn.WriteSingleRegister(pceRegChargingCurrent, pceEncode(current, phases)); err != nil {
-			return err
-		}
-	}
-
-	wb.current, wb.phases = current, phases
-
-	return nil
+	_, err = wb.conn.WriteSingleRegister(pceRegChargingCurrent, pceEncode(current, phases))
+	return err
 }
 
 // MaxCurrent implements the api.Charger interface
@@ -293,6 +298,14 @@ func (wb *PCElectricModbus) phases1p3p(phases int) error {
 	defer wb.mu.Unlock()
 
 	return wb.update(wb.current, phases)
+}
+
+// getPhases implements the api.PhaseGetter interface
+func (wb *PCElectricModbus) getPhases() (int, error) {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
+	return wb.phases, nil
 }
 
 // currentPower implements the api.Meter interface
