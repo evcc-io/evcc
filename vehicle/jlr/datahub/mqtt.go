@@ -2,6 +2,10 @@ package datahub
 
 import (
 	"context"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -23,8 +27,16 @@ import (
 
 const StreamingURL = "tls://stream-data.jlr-vcdp.com:8883"
 
-// the broker ends sessions after one hour
-const maxSession = 55 * time.Minute
+const (
+	// the broker ends connections after one hour
+	maxSession = 55 * time.Minute
+
+	// the broker keeps the session and queues QoS 1 messages while disconnected, e.g. during token renewal
+	sessionExpiry = 3600
+
+	// streamed data may be outdated after a longer outage
+	outageGrace = time.Minute
+)
 
 // categories are subscribed one by one, the broker rejects wildcards
 var categories = []string{"ev", "status"}
@@ -59,6 +71,8 @@ type Connector struct {
 	session   *session
 	cancel    context.CancelFunc
 	done      chan struct{}
+	lost      time.Time // messages may have been missed before
+	down      time.Time // disconnected since
 }
 
 var (
@@ -66,33 +80,69 @@ var (
 	connections = make(map[string]*Connector)
 )
 
+// fingerprint identifies the key, so a changed key is not served by a connector holding the previous one
+func fingerprint(key *rsa.PrivateKey) string {
+	if key == nil {
+		return ""
+	}
+
+	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		return ""
+	}
+
+	sum := sha256.Sum256(der)
+	return hex.EncodeToString(sum[:8])
+}
+
 // NewConnector returns the shared streaming connector for the given credentials
-func NewConnector(log *util.Logger, ts oauth2.TokenSource, clientID, accountID, user string) *Connector {
+func NewConnector(log *util.Logger, clientID string, key *rsa.PrivateKey, accountID, user string) *Connector {
 	connMu.Lock()
 	defer connMu.Unlock()
 
-	key := clientID + "/" + accountID + "/" + user
-	if conn, ok := connections[key]; ok {
+	id := strings.Join([]string{clientID, accountID, user, fingerprint(key)}, "/")
+	if conn, ok := connections[id]; ok {
 		return conn
 	}
 
 	v := &Connector{
 		log:       log,
-		ts:        ts,
+		ts:        NewIdentity(log, clientID, key),
 		accountID: accountID,
 		user:      user,
 		handlers:  make(map[string][]*handler),
 	}
 
-	connections[key] = v
+	connections[id] = v
 
 	return v
+}
+
+// Current reports whether data received at the given time is still current,
+// i.e. no messages were lost since and the stream is not down for long
+func (v *Connector) Current(received time.Time) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if received.Before(v.lost) {
+		return false
+	}
+
+	return v.down.IsZero() || time.Since(v.down) < outageGrace
+}
+
+// disconnected marks the stream down, must be called with lock held
+func (v *Connector) disconnected() {
+	v.session = nil
+	if v.down.IsZero() {
+		v.down = time.Now()
+	}
 }
 
 func (v *Connector) subscriptions(vin string) []paho.SubscribeOptions {
 	res := make([]paho.SubscribeOptions, 0, len(categories))
 	for _, c := range categories {
-		res = append(res, paho.SubscribeOptions{Topic: fmt.Sprintf("account/%s/vehicles/%s/%s", v.accountID, vin, c)})
+		res = append(res, paho.SubscribeOptions{Topic: fmt.Sprintf("account/%s/vehicles/%s/%s", v.accountID, vin, c), QoS: 1})
 	}
 	return res
 }
@@ -235,27 +285,32 @@ func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 	timeout := 30 * time.Second
 	errC := make(chan error, 1)
 
-	setSession := func(s *session) {
+	disconnected := func() {
 		v.mu.Lock()
-		v.session = s
+		v.disconnected()
 		v.mu.Unlock()
 	}
-	defer setSession(nil)
+	defer disconnected()
 
 	cm, err := pluginmqtt.Connect(ctx, autopaho.ClientConfig{
-		ServerUrls:                    []*url.URL{u},
-		KeepAlive:                     60,
-		CleanStartOnInitialConnection: true,
+		ServerUrls: []*url.URL{u},
+		KeepAlive:  60,
+		// the broker session survives token renewal, messages published meanwhile are delivered on reconnect
+		CleanStartOnInitialConnection: false,
+		SessionExpiryInterval:         sessionExpiry,
 		ConnectTimeout:                timeout,
 		ConnectUsername:               v.user,
 		ConnectPassword:               []byte(token.AccessToken),
-		// the broker drops subscriptions when the connection is lost
-		OnConnectionUp: func(cm *autopaho.ConnectionManager, _ *paho.Connack) {
+		OnConnectionUp: func(cm *autopaho.ConnectionManager, ca *paho.Connack) {
 			s := &session{cm: cm, errC: errC}
 
-			// vehicles subscribing from now on see the session, the others are subscribed here
+			// vehicles subscribing from now on see the session, the others are (re)subscribed here
 			v.mu.Lock()
 			v.session = s
+			v.down = time.Time{}
+			if !ca.SessionPresent {
+				v.lost = time.Now()
+			}
 			vins := make([]string, 0, len(v.handlers))
 			for vin := range v.handlers {
 				vins = append(vins, vin)
@@ -266,11 +321,11 @@ func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 				for _, vin := range vins {
 					v.subscribe(ctx, s, vin)
 				}
-				v.log.DEBUG.Println("connected streaming")
+				v.log.DEBUG.Printf("connected streaming (session resumed: %v)", ca.SessionPresent)
 			}()
 		},
 		OnConnectionDown: func() bool {
-			setSession(nil)
+			disconnected()
 			return true
 		},
 		ClientConfig: paho.ClientConfig{

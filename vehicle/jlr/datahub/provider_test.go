@@ -23,7 +23,7 @@ const vin = "SADHA2B10M1000000"
 func provider(t *testing.T) (*Connector, *Provider) {
 	t.Helper()
 
-	conn := NewConnector(util.NewLogger("test"), nil, t.Name(), "acc", "user")
+	conn := NewConnector(util.NewLogger("test"), t.Name(), nil, "acc", "user")
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
@@ -94,7 +94,7 @@ func TestStatus(t *testing.T) {
 		{"FOO", api.StatusNone, true},
 	} {
 		t.Run(tc.value, func(t *testing.T) {
-			p := &Provider{signals: make(map[string]Signal)}
+			p := &Provider{signals: make(map[string]Signal), received: make(map[string]time.Time)}
 			p.update([]Signal{{Name: keyStatus, Value: tc.value}})
 
 			status, err := p.Status()
@@ -105,7 +105,7 @@ func TestStatus(t *testing.T) {
 }
 
 func TestLimitSocUnset(t *testing.T) {
-	p := &Provider{signals: make(map[string]Signal)}
+	p := &Provider{signals: make(map[string]Signal), received: make(map[string]time.Time)}
 	p.update([]Signal{{Name: keyLimitSoc, Value: "-1"}})
 
 	_, err := p.GetLimitSoc()
@@ -153,7 +153,7 @@ func TestAssertion(t *testing.T) {
 }
 
 func TestUntimestampedSignal(t *testing.T) {
-	p := &Provider{signals: make(map[string]Signal)}
+	p := &Provider{signals: make(map[string]Signal), received: make(map[string]time.Time)}
 	p.update([]Signal{{Name: keySoc, Value: "50", Timestamp: MilliTime{time.Now().Add(-time.Hour)}}})
 	p.update([]Signal{{Name: keySoc, Value: "60"}})
 	// an older reading delivered late must not replace the untimestamped one
@@ -165,7 +165,7 @@ func TestUntimestampedSignal(t *testing.T) {
 }
 
 func TestConnectorLifecycle(t *testing.T) {
-	conn := NewConnector(util.NewLogger("test"), nil, t.Name(), "acc", "user")
+	conn := NewConnector(util.NewLogger("test"), t.Name(), nil, "acc", "user")
 
 	un1 := conn.Subscribe("vin1", func([]Signal) {})
 	un2 := conn.Subscribe("VIN2", func([]Signal) {})
@@ -181,4 +181,65 @@ func TestConnectorLifecycle(t *testing.T) {
 	un3 := conn.Subscribe("vin1", func([]Signal) {})
 	assert.NotNil(t, conn.cancel, "not restarted")
 	un3()
+}
+
+func TestConnectorKeyChange(t *testing.T) {
+	k1, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	k2, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	log := util.NewLogger("test")
+	c1 := NewConnector(log, t.Name(), k1, "acc", "user")
+
+	assert.Same(t, c1, NewConnector(log, t.Name(), k1, "acc", "user"))
+	assert.NotSame(t, c1, NewConnector(log, t.Name(), k2, "acc", "user"))
+}
+
+func TestStatusExpiry(t *testing.T) {
+	conn, p := provider(t)
+	conn.handle("account/acc/vehicles/"+vin+"/ev", []byte(`{"signalName":"Powertrain.TractionBattery.Charging.Status","signalValue":"CHARGING","signalTimestamp":"1797368868534"}`))
+
+	status, err := p.Status()
+	require.NoError(t, err)
+	assert.Equal(t, api.StatusC, status)
+
+	// short renewal gap
+	conn.mu.Lock()
+	conn.disconnected()
+	conn.mu.Unlock()
+
+	_, err = p.Status()
+	require.NoError(t, err)
+
+	// longer outage
+	conn.mu.Lock()
+	conn.down = time.Now().Add(-2 * outageGrace)
+	conn.mu.Unlock()
+
+	_, err = p.Status()
+	assert.ErrorIs(t, err, api.ErrNotAvailable)
+
+	// reconnected, but the broker lost the session
+	conn.mu.Lock()
+	conn.down = time.Time{}
+	conn.lost = p.received[keyStatus].Add(time.Nanosecond)
+	conn.mu.Unlock()
+
+	_, err = p.Status()
+	assert.ErrorIs(t, err, api.ErrNotAvailable)
+
+	// a new status is current again, the system clock may be coarse
+	time.Sleep(50 * time.Millisecond)
+	conn.handle("account/acc/vehicles/"+vin+"/ev", []byte(`{"signalName":"Powertrain.TractionBattery.Charging.Status","signalValue":"NOTCONNECTED","signalTimestamp":"1797368900000"}`))
+
+	status, err = p.Status()
+	require.NoError(t, err)
+	assert.Equal(t, api.StatusA, status)
+}
+
+func TestParsePrivateKeyNoLeak(t *testing.T) {
+	_, err := ParsePrivateKey("MIIEvQIBADANBgkqhkiG9w0BAQEFAASC")
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "MIIE")
 }

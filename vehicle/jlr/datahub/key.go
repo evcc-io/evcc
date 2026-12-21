@@ -21,7 +21,8 @@ func ParsePrivateKey(s string) (*rsa.PrivateKey, error) {
 	if !strings.Contains(s, "-----BEGIN") {
 		b, err := os.ReadFile(s)
 		if err != nil {
-			return nil, fmt.Errorf("private key: %w", err)
+			// the input may be key material, keep it out of the error
+			return nil, errors.New("private key: neither PEM nor readable file")
 		}
 		s = string(b)
 	}

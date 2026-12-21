@@ -60,8 +60,7 @@ func NewJLRDatahubFromConfig(ctx context.Context, other map[string]any) (api.Veh
 
 	log := util.NewLogger("jlr-datahub").Redact(cc.ClientID, cc.AccountID, cc.User, cc.VIN)
 
-	ts := datahub.NewIdentity(log, cc.ClientID, key)
-	conn := datahub.NewConnector(log, ts, cc.ClientID, cc.AccountID, cc.User)
+	conn := datahub.NewConnector(log, cc.ClientID, key, cc.AccountID, cc.User)
 
 	v := &JLRDatahub{
 		embed:    &cc.embed,

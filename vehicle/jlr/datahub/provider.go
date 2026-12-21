@@ -21,14 +21,18 @@ const (
 
 // Provider implements the vehicle api from the streamed signals
 type Provider struct {
-	mu      sync.Mutex
-	signals map[string]Signal
+	mu       sync.Mutex
+	conn     *Connector
+	signals  map[string]Signal
+	received map[string]time.Time
 }
 
 // NewProvider creates a vehicle api provider subscribed to the vehicle's stream
 func NewProvider(ctx context.Context, conn *Connector, vin string) *Provider {
 	v := &Provider{
-		signals: make(map[string]Signal),
+		conn:     conn,
+		signals:  make(map[string]Signal),
+		received: make(map[string]time.Time),
 	}
 
 	unsubscribe := conn.Subscribe(vin, v.update)
@@ -65,6 +69,7 @@ func (v *Provider) update(signals []Signal) {
 		}
 
 		v.signals[key] = s
+		v.received[key] = now
 	}
 }
 
@@ -119,6 +124,15 @@ var _ api.ChargeState = (*Provider)(nil)
 
 // Status implements the api.ChargeState interface
 func (v *Provider) Status() (api.ChargeStatus, error) {
+	// the stream only sends changes, a missed one would keep the status forever
+	v.mu.Lock()
+	received := v.received[keyStatus]
+	v.mu.Unlock()
+
+	if v.conn != nil && !v.conn.Current(received) {
+		return api.StatusNone, api.ErrNotAvailable
+	}
+
 	res, err := v.String(keyStatus)
 	if err != nil {
 		return api.StatusNone, err
