@@ -33,31 +33,18 @@ render: |
   #   40038 [Grid Point] Maximum export limitation, U32, kW with gain 1000 (raw value W),
   #   takes effect regardless of the EMS operating mode, needs the grid sensor; 0xFFFFFFFF reads as not set
   # The battery-control registers of the sigenergy meter (40046, 40048) are not touched.
-  curtail: # limit export to the given percent of nominal (100 % = maxacpower)
+  curtailpower: # export limit, written as nominal power when uncurtailed
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
       address: 40038 # [Grid Point] Maximum export limitation, U32 W (high word 40038, low word 40039)
       type: writemultiple
       encoding: uint32
-    scale: {{ divf (maxf .maxacpower 1) 100 }} # % to W
-  curtailed: # allowed export as percent of nominal, derived from the export limitation
-    source: go
-    in:
-      - name: limit
-        type: float # 0xFFFFFFFF does not fit into int on 32-bit hosts
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 40038 # [Grid Point] Maximum export limitation, U32 W (high word 40038, low word 40039)
-            type: holding
-            decode: uint32
-    script: |
-      // the nominal power or more (e.g. 0xFFFFFFFF when never set) means uncurtailed
-      p := 100
-      if limit < {{ maxf .maxacpower 1 }} {
-        // round, the watt conversion does not reproduce the written percent exactly
-        p = int(limit*100/{{ maxf .maxacpower 1 }} + 0.5)
-      }
-      p
+  curtailedpower: # the nominal power or more (e.g. 0xFFFFFFFF when never set) means uncurtailed
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 40038 # [Grid Point] Maximum export limitation, U32 W (high word 40038, low word 40039)
+      type: holding
+      decode: uint32
+  nominalpower: {{ .maxacpower }}
