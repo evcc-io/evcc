@@ -71,19 +71,12 @@ func (c Config) weekdays() []int {
 	return []int{0, 1, 2, 3, 4, 5, 6}
 }
 
-// occurrences returns the scheduled backup times from the first one at or after from,
-// within the given number of days. Daylight saving is handled by util.NextOccurrences.
-func (c Config) occurrences(from time.Time, days int) []time.Time {
-	res, err := util.NextOccurrences(from, c.weekdays(), c.Time, days)
-	if err != nil {
-		return nil
-	}
-	return res
-}
-
-// Next returns the next scheduled backup time strictly after now
+// Next returns the next scheduled backup time strictly after now.
+// Daylight saving is handled by util.NextOccurrences.
 func (c Config) Next(now time.Time) time.Time {
-	for _, ts := range c.occurrences(now, 8) {
+	// an error leaves no occurrences
+	res, _ := util.NextOccurrences(now, c.weekdays(), c.Time, 8)
+	for _, ts := range res {
 		if ts.After(now) {
 			return ts
 		}

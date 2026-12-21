@@ -51,7 +51,7 @@ func (m *Manager) Apply(conf Config) error {
 		return nil
 	}
 
-	svc, err := New(conf, nil)
+	svc, err := New(conf)
 	if err != nil {
 		m.fail(err)
 		return err
