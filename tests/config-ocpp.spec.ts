@@ -29,8 +29,8 @@ async function connectCharger(page: Page, serverUrl: string) {
   await card.getByLabel("Server URL").fill(serverUrl);
   await card.getByLabel("Station ID").fill(OCPP_STATION_ID);
   await card.getByRole("button", { name: "Connect" }).click();
-  // field clears once connected, navigating earlier aborts the request
-  await expect(card.getByLabel("Station ID")).toHaveValue("");
+  // navigating earlier aborts the request
+  await expect(page.getByTestId(`ocpp-client-${OCPP_STATION_ID}`)).toBeVisible();
 }
 
 // enable/disable the mock upstream OCPP server via the simulator UI. the toggle
