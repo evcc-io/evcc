@@ -1163,7 +1163,7 @@
           "backupPasswordHelp": "The backup is encrypted. Enter the password that was used when it was created.",
           "backupPasswordInvalid": "Backup password is incorrect.",
           "confirmationButton": "Restore & restart",
-          "confirmationText": "This will overwrite your complete database. Ensure you've downloaded a backup first.",
+          "confirmationText": "This will overwrite your complete database.",
           "description": "Restore your data from a backup file. This will overwrite all your current data.",
           "labelFile": "Backup file",
           "title": "Restore"

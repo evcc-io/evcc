@@ -1163,7 +1163,7 @@
           "backupPasswordHelp": "Die Sicherung ist verschlüsselt. Gib das Passwort ein, das beim Erstellen verwendet wurde.",
           "backupPasswordInvalid": "Sicherungspasswort ist falsch.",
           "confirmationButton": "Wiederherstellen & Neustart",
-          "confirmationText": "Dies überschreibt deine komplette Datenbank. Stelle sicher, dass du zuerst eine Sicherung heruntergeladen hast.",
+          "confirmationText": "Dies überschreibt deine komplette Datenbank.",
           "description": "Stelle deine Daten aus einer Sicherungsdatei wieder her. Dies überschreibt alle deine aktuellen Daten.",
           "labelFile": "Sicherungsdatei",
           "title": "Wiederherstellen"
