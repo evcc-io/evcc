@@ -50,7 +50,7 @@ register:
       source: cached
       cache: 1h # nameplate rating is static
       value:
-        {{- include (printf "sma-rating-%s" .rating) .ctx | indent 8 }}
+        {{- include "rating-available" (dict "ctx" .ctx "rating" (printf "sma-rating-%s" .rating)) | indent 8 }}
   out:
   - name: power
     type: int
@@ -61,7 +61,5 @@ register:
         address: {{ .address }} # {{ .comment }}
         type: writemultiple
         decode: {{ default "uint32" .decode }}
-  script: |
-    if rated <= 0 { panic("nameplate rating unavailable") } // NaN decodes as 0, never write it as limit
-    {{ default "rated" .script }}
+  script: {{ default "rated" .script }}
 {{- end }}

@@ -321,13 +321,7 @@ render: |
               source: cached
               cache: 1h # nameplate rating is static
               value:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 5627 # BDC rated power (0.1 kW)
-                  type: input
-                  decode: uint16
-                scale: 100 # 0.1 kW to W
+                {{- include "rating-available" (dict "ctx" . "rating" "sungrow-bdc-rating") | indent 14 }}
           out:
           - name: power
             type: int
@@ -347,13 +341,7 @@ render: |
               source: cached
               cache: 1h # nameplate rating is static
               value:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 5627 # BDC rated power (0.1 kW)
-                  type: input
-                  decode: uint16
-                scale: 100 # 0.1 kW to W
+                {{- include "rating-available" (dict "ctx" . "rating" "sungrow-bdc-rating") | indent 14 }}
           out:
           - name: power
             type: int
@@ -395,13 +383,7 @@ render: |
               source: cached
               cache: 1h # nameplate rating is static
               value:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 5627 # BDC rated power (0.1 kW)
-                  type: input
-                  decode: uint16
-                scale: 100 # 0.1 kW to W
+                {{- include "rating-available" (dict "ctx" . "rating" "sungrow-bdc-rating") | indent 14 }}
           out:
           - name: power
             type: int
@@ -453,13 +435,7 @@ render: |
               source: cached
               cache: 1h # nameplate rating is static
               value:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 5627 # BDC rated power (0.1 kW)
-                  type: input
-                  decode: uint16
-                scale: 100 # 0.1 kW to W
+                {{- include "rating-available" (dict "ctx" . "rating" "sungrow-bdc-rating") | indent 14 }}
           out:
           - name: power
             type: int
@@ -479,13 +455,7 @@ render: |
               source: cached
               cache: 1h # nameplate rating is static
               value:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 5627 # BDC rated power (0.1 kW)
-                  type: input
-                  decode: uint16
-                scale: 100 # 0.1 kW to W
+                {{- include "rating-available" (dict "ctx" . "rating" "sungrow-bdc-rating") | indent 14 }}
           out:
           - name: power
             type: int
@@ -505,13 +475,7 @@ render: |
               source: cached
               cache: 1h # nameplate rating is static
               value:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 5627 # BDC rated power (0.1 kW)
-                  type: input
-                  decode: uint16
-                scale: 100 # 0.1 kW to W
+                {{- include "rating-available" (dict "ctx" . "rating" "sungrow-bdc-rating") | indent 14 }}
           out:
           - name: power
             type: int
@@ -563,13 +527,7 @@ render: |
               source: cached
               cache: 1h # nameplate rating is static
               value:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 5627 # BDC rated power (0.1 kW)
-                  type: input
-                  decode: uint16
-                scale: 100 # 0.1 kW to W
+                {{- include "rating-available" (dict "ctx" . "rating" "sungrow-bdc-rating") | indent 14 }}
           out:
           - name: power
             type: int
@@ -611,13 +569,7 @@ render: |
               source: cached
               cache: 1h # nameplate rating is static
               value:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 5627 # BDC rated power (0.1 kW)
-                  type: input
-                  decode: uint16
-                scale: 100 # 0.1 kW to W
+                {{- include "rating-available" (dict "ctx" . "rating" "sungrow-bdc-rating") | indent 14 }}
           out:
           - name: power
             type: int
@@ -637,13 +589,7 @@ render: |
               source: cached
               cache: 1h # nameplate rating is static
               value:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 5627 # BDC rated power (0.1 kW)
-                  type: input
-                  decode: uint16
-                scale: 100 # 0.1 kW to W
+                {{- include "rating-available" (dict "ctx" . "rating" "sungrow-bdc-rating") | indent 14 }}
           out:
           - name: power
             type: int
@@ -663,13 +609,7 @@ render: |
               source: cached
               cache: 1h # nameplate rating is static
               value:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 5627 # BDC rated power (0.1 kW)
-                  type: input
-                  decode: uint16
-                scale: 100 # 0.1 kW to W
+                {{- include "rating-available" (dict "ctx" . "rating" "sungrow-bdc-rating") | indent 14 }}
           out:
           - name: power
             type: int
