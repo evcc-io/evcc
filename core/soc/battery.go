@@ -1,6 +1,7 @@
 package soc
 
 import (
+	"math"
 	"time"
 
 	"github.com/evcc-io/evcc/util"
@@ -67,7 +68,7 @@ func (b *BatteryLearner) Update(now time.Time, power, soc, capacity float64) {
 		return
 	}
 
-	b.energy += -dir * power * dt
+	b.energy += math.Abs(power) * dt
 
 	if soc == prevSoc {
 		return
