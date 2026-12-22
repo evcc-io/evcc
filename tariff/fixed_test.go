@@ -265,3 +265,35 @@ func TestFixedDstFallBack(t *testing.T) {
 	}
 	assert.Equal(t, 7, cheap)
 }
+
+func TestFixedEndOfDayZonePrecedence(t *testing.T) {
+	at, err := NewFixedFromConfig(map[string]any{
+		"price": 0.5,
+		"zones": []struct {
+			Price float64
+			Hours string
+		}{
+			{0.2, "18-23"}, // shorter, more specific window
+			{0.1, "18-0"},  // open ended until midnight
+		},
+	})
+	require.NoError(t, err)
+
+	tf := at.(*Fixed)
+	tf.clock = clock.NewMock()
+
+	rates, err := tf.Rates()
+	require.NoError(t, err)
+
+	day := now.With(tf.clock.Now()).BeginningOfDay()
+
+	// the more specific zone must win where both zones overlap
+	r, err := rates.At(day.Add(19 * time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 0.2, r.Value)
+
+	// the open ended zone covers the remainder of the day
+	r, err = rates.At(day.Add(23*time.Hour + 30*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, 0.1, r.Value)
+}

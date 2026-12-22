@@ -59,6 +59,15 @@ func ParseZones(specs []ZoneSpec) (Zones, error) {
 	return zones, nil
 }
 
+// endMinutes treats an open ended To (end of day) as the latest minute of the
+// day, so the zone sorts as the least specific range of its start marker
+func endMinutes(hm HourMin) int {
+	if hm.IsNil() {
+		return 24 * 60
+	}
+	return hm.Minutes()
+}
+
 // implement sort.Interface
 func (r Zones) Len() int {
 	return len(r)
@@ -66,7 +75,7 @@ func (r Zones) Len() int {
 
 func (r Zones) Less(i, j int) bool {
 	if r[i].Hours.From.Minutes() == r[j].Hours.From.Minutes() {
-		return r[i].Hours.To.Minutes() > r[j].Hours.To.Minutes()
+		return endMinutes(r[i].Hours.To) > endMinutes(r[j].Hours.To)
 	}
 	return r[i].Hours.From.Minutes() < r[j].Hours.From.Minutes()
 }
