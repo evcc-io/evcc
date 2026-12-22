@@ -23,7 +23,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,7 +52,6 @@ type SmaRest struct {
 	parameterG   util.Cacheable[[]smarest.Parameters]
 	phases       int
 	current      float64
-	useSetpoint  bool // active power setpoint instead of current limit and mode switching
 	limits       sma.Limits
 	maxAsym      float64
 	switchable   bool // charger selects 1p or 3p by setpoint power
@@ -179,30 +177,12 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		return nil, fmt.Errorf("charger firmware version not supported - please update >= %s", smarest.MinAcceptedVersion)
 	}
 
-	// devices without the active power setpoint are controlled via current limit and charging mode as before
-	wb.useSetpoint = wb.editable(sma.SetpointWSptMin) && wb.editable(sma.SetpointWSptMax)
-
-	// charging control requires write access, accounts without sufficient rights do not get these parameters or cannot edit them
-	if !wb.useSetpoint {
-		log.DEBUG.Println("active power setpoint not available, using current limit and charging mode")
-
-		for _, id := range []string{sma.ChrgActChaMod, sma.InverterAcALim} {
-			if !wb.editable(id) {
-				return nil, fmt.Errorf("%s not writable, user requires administrator or installer rights", id)
-			}
-		}
+	// the setpoint channels are writable even if the parameter list does not contain them, an unknown setpoint counts as enabled so the loadpoint writes its state
+	wb.enabled = true
+	if enabled, err := wb.setpointEnabled(); err == nil {
+		wb.enabled = enabled
 	}
 
-	if wb.useSetpoint {
-		if enabled, err := wb.Enabled(); err == nil {
-			wb.enabled = enabled
-		}
-	} else if values, err := wb.possibleValues(sma.ChrgActChaMod); err == nil && !slices.Contains(values, sma.BoostCharging.String()) {
-		// the EV Charger rotary switch in smart position removes fast charging from the possible modes
-		log.WARN.Println("rotary switch must be set to fast charging")
-	}
-
-	// the current limit path offers no phase switching
 	wb.limits = sma.Limits{MinCurrent: 6, Voltage: grid.Voltage}
 	if f := wb.positiveParameter(sma.ChrgAMinCha); f > 0 {
 		wb.limits.MinCurrent = f
@@ -216,8 +196,8 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		wb.maxAsym = wb.positiveParameter(sma.InverterVAMaxAsym)
 	}
 
-	wb.switchable = wb.useSetpoint && wb.phaseSwitching()
-	if wb.useSetpoint && !wb.switchable {
+	wb.switchable = wb.phaseSwitching()
+	if !wb.switchable {
 		wb.phases = 1
 	}
 	if wb.switchable {
@@ -250,23 +230,21 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 	}
 
 	// setpoints fall back after the control timeout
-	if wb.useSetpoint {
-		if v, err := wb.getParameter(sma.InverterTmsOutPrc); err == nil {
-			if t, err := strconv.ParseFloat(v, 64); err == nil && t > 0 {
-				wb.refresh = max(time.Duration(t*float64(time.Second))/2, time.Second)
-			}
+	if v, err := wb.getParameter(sma.InverterTmsOutPrc); err == nil {
+		if t, err := strconv.ParseFloat(v, 64); err == nil && t > 0 {
+			wb.refresh = max(time.Duration(t*float64(time.Second))/2, time.Second)
 		}
-
-		// keep an existing setpoint alive, the loadpoint does not rewrite an unchanged state
-		if v, err := wb.getParameter(sma.SetpointWSptMin); err == nil {
-			if f, err := strconv.ParseFloat(v, 64); err == nil {
-				wb.setpoint = strconv.Itoa(int(math.Round(f)))
-				wb.renew = time.Now().Add(min(wb.refresh, smaRestRefresh))
-			}
-		}
-
-		go wb.watchdog(ctx)
 	}
+
+	// keep an existing setpoint alive, the loadpoint does not rewrite an unchanged state
+	if v, err := wb.getParameter(sma.SetpointWSptMin); err == nil {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			wb.setpoint = strconv.Itoa(int(math.Round(f)))
+			wb.renew = time.Now().Add(min(wb.refresh, smaRestRefresh))
+		}
+	}
+
+	go wb.watchdog(ctx)
 
 	return wb, nil
 }
@@ -323,11 +301,6 @@ func (wb *SmaRest) applySetpoint() error {
 	return nil
 }
 
-func (wb *SmaRest) editable(id string) bool {
-	p, err := wb.parameter(id)
-	return err == nil && p.Editable
-}
-
 // Status implements the api.Charger interface
 func (wb *SmaRest) Status() (api.ChargeStatus, error) {
 	state, err := wb.status()
@@ -360,37 +333,30 @@ func (wb *SmaRest) statusReason() (api.Reason, error) {
 
 // Enabled implements the api.Charger interface
 func (wb *SmaRest) Enabled() (bool, error) {
-	if wb.useSetpoint {
-		v, err := wb.getParameter(sma.SetpointWSptMin)
-		if err != nil {
-			return false, err
-		}
-
-		// an empty value means no setpoint, the charger is not limited
-		f, err := strconv.ParseFloat(v, 64)
-		return err != nil || f != 0, nil
+	if enabled, err := wb.setpointEnabled(); err == nil {
+		return enabled, nil
 	}
 
-	mode, err := wb.mode()
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
+	return wb.enabled, nil
+}
+
+// setpointEnabled reads the setpoint, if the charger lists it
+func (wb *SmaRest) setpointEnabled() (bool, error) {
+	v, err := wb.getParameter(sma.SetpointWSptMin)
 	if err != nil {
 		return false, err
 	}
 
-	// the eCharger falls back to its default pv surplus mode on its own, report it as disabled to restore fast charging
-	return mode == sma.BoostCharging, nil
+	// an empty value means no setpoint, the charger is not limited
+	f, err := strconv.ParseFloat(v, 64)
+	return err != nil || f != 0, nil
 }
 
 // Enable implements the api.Charger interface
 func (wb *SmaRest) Enable(enable bool) error {
-	if !wb.useSetpoint {
-		mode := sma.ChargeStop
-		if enable {
-			mode = sma.BoostCharging
-		}
-
-		return wb.Send(value(sma.ChrgActChaMod, mode.String()))
-	}
-
 	// the loadpoint sets the current before enabling, minimum current otherwise
 	power := wb.power
 	if enable && power == 0 {
@@ -410,10 +376,6 @@ func (wb *SmaRest) Enable(enable bool) error {
 	}
 
 	return nil
-}
-
-func (wb *SmaRest) mode() (sma.Code, error) {
-	return wb.code(sma.ChrgActChaMod)
 }
 
 // code reads an enum parameter
@@ -437,15 +399,6 @@ var _ api.ChargerEx = (*SmaRest)(nil)
 func (wb *SmaRest) MaxCurrentMillis(current float64) error {
 	if current < 6 {
 		return fmt.Errorf("invalid current %.5g", current)
-	}
-
-	if !wb.useSetpoint {
-		if err := wb.Send(value(sma.InverterAcALim, strconv.FormatFloat(current, 'f', 2, 64))); err != nil {
-			return err
-		}
-
-		wb.current = current
-		return nil
 	}
 
 	if err := wb.setPower(current, wb.phases); err != nil {
@@ -516,11 +469,6 @@ var _ api.PowerLimiter = (*SmaRest)(nil)
 
 // GetMinMaxPower implements the api.PowerLimiter interface
 func (wb *SmaRest) GetMinMaxPower() (float64, float64, error) {
-	// the current limit path reports no power limits
-	if !wb.useSetpoint {
-		return 0, 0, api.ErrNotAvailable
-	}
-
 	maxPower := wb.maxPower()
 	if maxPower == 0 {
 		return 0, 0, api.ErrNotAvailable
@@ -729,11 +677,6 @@ func (wb *SmaRest) positiveParameter(id string) float64 {
 	return 0
 }
 
-func (wb *SmaRest) possibleValues(id string) ([]string, error) {
-	p, err := wb.parameter(id)
-	return p.PossibleValues, err
-}
-
 func (wb *SmaRest) Send(values ...smarest.Value) error {
 	uri := fmt.Sprintf("%s/parameters/IGULD:SELF/", wb.uri)
 	data := smarest.SendParameter{
@@ -762,8 +705,6 @@ var _ api.Diagnosis = (*SmaRest)(nil)
 
 // Diagnose implements the api.Diagnosis interface
 func (wb *SmaRest) Diagnose() {
-	fmt.Printf("\tSetpoint control:\t%t\n", wb.useSetpoint)
-
 	if v, err := wb.getMeasurement(sma.OperationEVehChaStt); err == nil {
 		fmt.Printf("\t%s:\t%.0f\n", sma.OperationEVehChaStt, v)
 	}
