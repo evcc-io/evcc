@@ -3,7 +3,12 @@ maxacpower: # nameplate rating, a configured value overrides it
   source: fallback
   value: {{ with .maxacpower }}{{ . }}{{ end }}
   fallback:
-    {{- include "sma-rating-discharge" . | indent 4 }}
+    source: modbus
+    {{- include "modbus" . | indent 4 }}
+    register:
+      address: 30203 # SMA Modbus Profile: Operation.HealthStt.Ok, nominal power (W)
+      type: holding
+      decode: uint32nan
 {{- end }}
 
 {{ define "sma-capacity" }}
@@ -37,17 +42,16 @@ maxdischargepower: # nameplate rating, a configured value overrides it
 source: modbus
 {{- include "modbus" . }}
 register:
-  address: 33019 # SMA Modbus Profile: Inverter.WMaxInRtg, nominal power consumption (negative W)
+  address: 40189 # SMA Modbus Profile: BatConv.WMaxCha, maximum battery converter charge power (W)
   type: holding
-  decode: int32nan
-scale: -1
+  decode: uint32nan
 {{- end }}
 
 {{ define "sma-rating-discharge" }}
 source: modbus
 {{- include "modbus" . }}
 register:
-  address: 30203 # SMA Modbus Profile: Operation.HealthStt.Ok, nominal power (W)
+  address: 40191 # SMA Modbus Profile: BatConv.WMaxDsch, maximum battery converter discharge power (W)
   type: holding
   decode: uint32nan
 {{- end }}
