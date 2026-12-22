@@ -165,6 +165,7 @@ render: |
     value:
       - 124:ChaState
       - 802:SoC
+      - 713:SoC
   {{- include "sunspec-capacity" . }}
   {{- include "battery-minmaxsoc" . }}
   {{- include "sunspec-battery-power" . }}
