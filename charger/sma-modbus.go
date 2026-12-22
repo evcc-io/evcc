@@ -103,6 +103,9 @@ const (
 
 	// setpoint renewal retry after a failed write
 	smaModbusRetry = 5 * time.Second
+
+	// the charger rounds the phase current derived from the setpoint to this resolution
+	smaModbusCurrentStep = 0.1
 )
 
 func init() {
@@ -414,10 +417,10 @@ func (wb *SmaModbus) calcPower(current float64, phases int) float64 {
 
 	// keep the setpoint on the side of the threshold that selects the requested phases
 	if wb.switchable {
-		if threshold := wb.phaseThreshold(); phases == 1 {
-			power = min(power, math.Floor(threshold)-1)
+		if phases == 1 {
+			power = min(power, math.Floor(wb.phasePower(wb.phaseCurrent()-smaModbusCurrentStep)))
 		} else {
-			power = max(power, math.Ceil(threshold))
+			power = max(power, math.Ceil(wb.phasePower(wb.phaseCurrent())))
 		}
 	}
 
@@ -433,7 +436,7 @@ func (wb *SmaModbus) calcPower(current float64, phases int) float64 {
 
 // phaseSwitching reports whether the charger is able to charge 1p and 3p
 func (wb *SmaModbus) phaseSwitching() bool {
-	if wb.maxPower > 0 && wb.maxPower < wb.phaseThreshold() {
+	if wb.maxPower > 0 && wb.maxPower < wb.phasePower(wb.phaseCurrent()) {
 		wb.log.DEBUG.Printf("max power %.0fW below 3p threshold, charging 1p only", wb.maxPower)
 		return false
 	}
@@ -489,17 +492,26 @@ func (wb *SmaModbus) getPhases() (int, error) {
 	return wb.phasesFor(math.Abs(power)), nil
 }
 
-// phasesFor returns the phases the charger selects for the setpoint power
+// phasesFor returns the phases the charger selects for the setpoint power, the current phases within its hysteresis
 func (wb *SmaModbus) phasesFor(power float64) int {
-	if power < wb.phaseThreshold() {
+	switch {
+	case power < wb.phasePower(wb.phaseCurrent()-smaModbusCurrentStep/2):
 		return 1
+	case power >= wb.phasePower(wb.phaseCurrent()):
+		return 3
+	default:
+		return wb.phases
 	}
-	return 3
 }
 
-// phaseThreshold returns the setpoint power from which the charger selects 3p, as specified by SMA
-func (wb *SmaModbus) phaseThreshold() float64 {
-	return wb.minCurrent * wb.voltage * 3 * 1.05
+// phaseCurrent returns the phase current from which the charger selects 3p, as specified by SMA
+func (wb *SmaModbus) phaseCurrent() float64 {
+	return math.Round(wb.minCurrent*105) / 100
+}
+
+// phasePower returns the 3p setpoint power for the phase current as the charger calculates it
+func (wb *SmaModbus) phasePower(current float64) float64 {
+	return current * 3 * wb.voltage
 }
 
 // currentToPower converts per-phase current to total power at the charger's nominal voltage
