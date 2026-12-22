@@ -26,7 +26,7 @@ type Connection struct {
 	statusStsG          util.Cacheable[StatusSTSResponse]
 }
 
-// NewConnection creates a Tasmota connection. sml is the JSON group name of the SML readings.
+// NewConnection creates a Tasmota connection. sml is the optional JSON group name of the SML readings.
 func NewConnection(uri, user, password, sml string, channels []int, cache time.Duration) (*Connection, error) {
 	if uri == "" {
 		return nil, errors.New("missing uri")
@@ -84,7 +84,7 @@ func (c *Connection) statusSns(sml string) (StatusSNSResponse, error) {
 		return res, err
 	}
 
-	if sml != DefaultSML {
+	if sml != "" && sml != DefaultSML {
 		group, ok := raw.StatusSNS[sml]
 		if !ok {
 			return res, fmt.Errorf("missing sml group: %s", sml)

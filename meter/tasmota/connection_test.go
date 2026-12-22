@@ -20,6 +20,7 @@ func TestSMLGroup(t *testing.T) {
 		sml           string
 		power, energy float64
 	}{
+		{"", 779, 22866.3946},
 		{DefaultSML, 779, 22866.3946},
 		{"Haus", -148, 5549.0105},
 	} {
@@ -49,20 +50,25 @@ func TestSMLGroup(t *testing.T) {
 	require.ErrorContains(t, err, "missing sml group")
 }
 
-func TestDefaultSMLGroupMissing(t *testing.T) {
+// plugs have no SML group, both as charger (empty name) and as meter (default name)
+func TestPlugWithoutSML(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"StatusSNS":{"ENERGY":{"Total":1290.396,"Power":47.11}}}`)
 	}))
 	defer srv.Close()
 
-	conn, err := NewConnection(srv.URL, "", "", DefaultSML, []int{1}, 0)
-	require.NoError(t, err)
+	for _, sml := range []string{"", DefaultSML} {
+		t.Run(sml, func(t *testing.T) {
+			conn, err := NewConnection(srv.URL, "", "", sml, []int{1}, 0)
+			require.NoError(t, err)
 
-	power, err := conn.CurrentPower()
-	require.NoError(t, err)
-	assert.Equal(t, 47.11, power)
+			power, err := conn.CurrentPower()
+			require.NoError(t, err)
+			assert.Equal(t, 47.11, power)
 
-	energy, err := conn.TotalEnergy()
-	require.NoError(t, err)
-	assert.Equal(t, 1290.396, energy)
+			energy, err := conn.TotalEnergy()
+			require.NoError(t, err)
+			assert.Equal(t, 1290.396, energy)
+		})
+	}
 }
