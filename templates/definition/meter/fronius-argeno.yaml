@@ -21,7 +21,8 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
-    deprecated: true # read from nameplate
+    service: sunspec/read?value=120:WRtg,702:WMaxRtg&uri={host}:{port}&id=1
+    fallback: true
 render: |
   type: custom
   # Fronius Argeno: AC output via SunSpec inverter model 113 (float, primary)

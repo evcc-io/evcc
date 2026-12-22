@@ -294,7 +294,10 @@
       "identifier": "RFID-Kennung",
       "loginBlocked": "Login-Limit erreicht",
       "max": "max",
+      "maxACPower": "Max. AC-Leistung",
+      "maxChargePower": "Max. Ladeleistung",
       "maxCurrent": "Max. Stromstärke",
+      "maxDischargePower": "Max. Entladeleistung",
       "maxPower": "Max. Leistung",
       "messengers": "Dienste",
       "no": "Nein",
@@ -380,6 +383,7 @@
       "configuredDevices": "Konfigurierte Geräte",
       "description": "Konfiguration zur Kommunikation mit EEBUS-kompatiblen Geräten wie Wallboxen oder dem Steuergerät des Netzbetreibers. Alle notwendigen Initialisierungen und die Zertifikatsgenerierung erfolgen automatisch beim ersten Start.",
       "descriptionAdvanced": "Keine Änderungen erforderlich. Bei Änderung ist Neukoppelung aller Geräte erforderlich.",
+      "disabled": "EEBUS ist deaktiviert ({flag}). Geräte können sich nicht verbinden.",
       "interfaces": "Schnittstellen",
       "interfacesHelp": "Begrenzt die Netzwerkschnittstellen, die EEBUS nutzen soll, um Kommunikationsprobleme zu vermeiden. Feld leer lassen, um alle Schnittstellen zu verwenden. Ein Eintrag pro Zeile.",
       "noConfiguredDevices": "Keine per SKI konfigurierten Geräte.",
@@ -411,6 +415,8 @@
     "form": {
       "danger": "Achtung",
       "deprecated": "veraltet",
+      "deviceValue": "Gerätewert",
+      "deviceValueHint": "gilt ohne Eingabe",
       "durationUnit": "Zeiteinheit für {label}",
       "example": "Beispiel",
       "optional": "optional"
@@ -485,8 +491,8 @@
       "csv": {
         "created": "Startzeit",
         "finished": "Endzeit",
-        "gridpower": "Netzbezug (kW)",
-        "limitpower": "Limit (kW)",
+        "gridpower": "Netzbezug (W)",
+        "limitpower": "Limit (W)",
         "type": "Typ"
       },
       "customOption": "Benutzerdefinierte Integration",
@@ -822,6 +828,13 @@
       "delayHint": "Optionale Wartezeit vor jedem Registerzugriff. Nur für langsame Geräte notwendig.",
       "device": "Gerätename",
       "deviceHint": "Beispiel: /dev/ttyUSB0",
+      "encryption": "Verschlüsselung",
+      "encryptionHintNone": "Unverschlüsselte Verbindung. Standard bei den meisten Geräten.",
+      "encryptionHintTls": "Verschlüsselte Verbindung. Akzeptiert jedes Gerätezertifikat, auch selbstsignierte.",
+      "encryptionHintVerified": "Verschlüsselte Verbindung. Das Gerätezertifikat muss vom System als vertrauenswürdig eingestuft sein.",
+      "encryptionValueNone": "Keine",
+      "encryptionValueTls": "TLS",
+      "encryptionValueVerified": "TLS, geprüft",
       "host": "IP Adresse oder Hostname",
       "hostHint": "Beispiel: 192.0.2.2",
       "id": "Modbus ID",
@@ -887,6 +900,7 @@
     },
     "ocpp": {
       "addForwarding": "Weiterleitung hinzufügen",
+      "disabled": "Der OCPP-Server ist deaktiviert ({flag}). Wallboxen können sich nicht verbinden.",
       "forwardingStatus": {
         "connected": "Verbunden",
         "connecting": "Verbindet",
@@ -1131,10 +1145,17 @@
         "backup": {
           "action": "Sicherung herunterladen...",
           "confirmationButton": "Sicherung herunterladen",
-          "confirmationText": "Lade die Datenbankdatei herunter.",
-          "description": "Sichere deine Daten in eine Datei. Diese Datei kann verwendet werden, um deine Daten im Falle eines Systemausfalls wiederherzustellen.",
+          "confirmationText": "Lade eine Datei mit allen deinen Daten herunter.",
+          "description": "Sichert alle deine Daten in eine Datei. Die Datei enthält auch die Passwörter und Zugangstoken deiner Geräte und Dienste.",
+          "encrypt": "Sicherung verschlüsseln",
+          "encryptAdminPassword": "Mit deinem Administrator-Passwort geschützt. Du brauchst dieses Passwort, um die Sicherung wiederherzustellen.",
+          "encryptBackupPassword": "Mit dem untenstehenden Passwort geschützt. Du brauchst dieses Passwort, um die Sicherung wiederherzustellen.",
+          "encryptDisabled": "Die Datei enthält deine Passwörter und Zugangstoken in lesbarer Form.",
           "title": "Sichern"
         },
+        "backupPassword": "Sicherungspasswort",
+        "backupPasswordRepeat": "Passwort wiederholen",
+        "backupPasswordSpaces": "Das Passwort darf nicht mit einem Leerzeichen beginnen oder enden.",
         "cancel": "Abbrechen",
         "description": "Sichern, wiederherstellen und zurücksetzen deiner Daten. Nützlich, wenn du deine Daten auf ein anderes System übertragen möchtest.",
         "note": "Hinweis: Alle oben genannten Aktionen betreffen nur deine Datenbankdaten. Die evcc.yaml-Konfigurationsdatei bleibt unverändert.",
@@ -1153,8 +1174,10 @@
         },
         "restore": {
           "action": "Wiederherstellen...",
+          "backupPasswordHelp": "Die Sicherung ist verschlüsselt. Gib das Passwort ein, das beim Erstellen verwendet wurde.",
+          "backupPasswordInvalid": "Sicherungspasswort ist falsch.",
           "confirmationButton": "Wiederherstellen & Neustart",
-          "confirmationText": "Dies überschreibt deine komplette Datenbank. Stelle sicher, dass du zuerst eine Sicherung heruntergeladen hast.",
+          "confirmationText": "Dies überschreibt deine komplette Datenbank.",
           "description": "Stelle deine Daten aus einer Sicherungsdatei wieder her. Dies überschreibt alle deine aktuellen Daten.",
           "labelFile": "Sicherungsdatei",
           "title": "Wiederherstellen"

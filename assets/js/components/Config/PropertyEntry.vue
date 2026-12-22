@@ -7,6 +7,7 @@
 		:label="label"
 		:help="help"
 		:example="example"
+		:device-value="deviceValue"
 	>
 		<template v-if="Readonly">
 			<input :id="id" type="text" class="form-control border" :value="value" readonly />
@@ -26,11 +27,11 @@
 			:device-class="Class"
 			:usage="Usage"
 			:has-device-error="hasDeviceError"
-			:service-values="serviceValues"
+			:service-values="fieldServiceValues"
 			:service-loading="serviceLoading"
 			:label="label"
 			:currency="currency"
-			:default-value="Default"
+			:default-value="Fallback ? undefined : Default"
 		/>
 	</FormRow>
 </template>
@@ -65,6 +66,7 @@ export default {
 		Choice: Array,
 		Class: String,
 		Usage: String,
+		Fallback: Boolean,
 		serviceValues: Array,
 		serviceLoading: Boolean,
 		modelValue: [String, Number, Boolean, Object],
@@ -79,6 +81,20 @@ export default {
 			set(value) {
 				this.$emit("update:modelValue", value);
 			},
+		},
+		fieldServiceValues() {
+			// the field only holds user input, the device value is shown below
+			return this.Fallback ? undefined : this.serviceValues;
+		},
+		deviceValue() {
+			if (!this.Fallback || this.serviceValues?.length !== 1) return undefined;
+			const value = this.serviceValues[0];
+			const numeric = ["Int", "Float"].includes(this.Type);
+			// same check as the backend: no finite, positive value means the device has none
+			if (numeric && !(Number.isFinite(Number(value)) && Number(value) > 0)) {
+				return undefined;
+			}
+			return this.Unit ? `${value} ${this.Unit}` : String(value);
 		},
 		label() {
 			return this.Description || `[${this.Name}]`;

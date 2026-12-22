@@ -15,6 +15,10 @@ params:
   - name: host
   - name: cache
     default: 1s
+  - name: maxacpower
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   power:
@@ -30,4 +34,13 @@ render: |
     cache: {{ .cache }}
     jq: .root.Device.Measurements.Measurement[] | select(.attrType == "GridPower") | if has ("attrValue") then .attrValue else "0" end | tonumber
     scale: -1
+  {{- end }}
+  {{- if eq .usage "pv" }}
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: http
+      uri: http://{{ .host }}/measurements.xml
+      jq: .root.Device.attrNominalPower | tonumber
   {{- end }}

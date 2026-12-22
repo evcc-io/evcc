@@ -3,6 +3,7 @@ package meter
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
@@ -59,6 +60,41 @@ func TestBatteryCapacity(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, 12.5, v)
 	}
+
+	// unavailable plugin is not configured
+	{
+		var cc batteryCapacityCtx
+		require.NoError(t, util.DecodeOther(map[string]any{
+			"capacity": map[string]any{
+				"source": "invalid",
+			},
+		}, &cc))
+		g, err := cc.Decorator(ctx)
+		require.NoError(t, err)
+		require.Nil(t, g)
+	}
+}
+
+func TestBatteryCapacityUnavailable(t *testing.T) {
+	zero := map[string]any{"source": "const", "value": "0"}
+	failing := map[string]any{"source": "http", "uri": "http://127.0.0.1:1"}
+
+	for _, c := range []struct {
+		capacity    any
+		unavailable bool
+	}{
+		{zero, true},
+		{map[string]any{"source": "fallback", "fallback": zero}, true},
+		{map[string]any{"source": "fallback", "fallback": failing}, false},
+	} {
+		g, err := (&batteryCapacityCtx{Capacity: c.capacity}).Decorator(t.Context())
+		require.NoError(t, err)
+		require.NotNil(t, g)
+
+		_, err = g()
+		require.Error(t, err)
+		require.Equal(t, c.unavailable, errors.Is(err, api.ErrNotAvailable), "%v", err)
+	}
 }
 
 func TestBatteryPowerLimitsPluginError(t *testing.T) {
@@ -77,6 +113,17 @@ func TestBatteryPowerLimitsPluginError(t *testing.T) {
 	// a failed read must surface as error, not as a 0 limit
 	_, _, err = g()
 	require.Error(t, err)
+}
+
+func TestBatteryPowerLimitsUnavailable(t *testing.T) {
+	var cc batteryPowerLimitsCtx
+	require.NoError(t, util.DecodeOther(map[string]any{
+		"maxchargepower":    map[string]any{"source": "invalid"},
+		"maxdischargepower": map[string]any{"source": "invalid"},
+	}, &cc))
+	g, err := cc.Decorator(context.TODO())
+	require.NoError(t, err)
+	require.Nil(t, g)
 }
 
 func TestKeepOnce(t *testing.T) {
@@ -98,6 +145,31 @@ func TestKeepOnce(t *testing.T) {
 		require.Equal(t, 42.0, v)
 	}
 	require.Equal(t, 2, reads, "cached after first success")
+}
+
+func TestRatingUnavailableNotCached(t *testing.T) {
+	var reads int
+	g := keep(positiveFloat(func() (float64, error) {
+		reads++
+		if reads == 1 {
+			return 0, nil // NaN register
+		}
+		return 12.5, nil
+	}), true)
+
+	_, err := g()
+	require.ErrorIs(t, err, errRatingUnavailable)
+
+	v, err := g()
+	require.NoError(t, err)
+	require.Equal(t, 12.5, v)
+}
+
+func TestRatingNotFinite(t *testing.T) {
+	for _, v := range []float64{math.NaN(), math.Inf(1)} {
+		_, err := positiveFloat(func() (float64, error) { return v, nil })()
+		require.ErrorIs(t, err, errRatingUnavailable)
+	}
 }
 
 func TestKeepLastGood(t *testing.T) {
@@ -265,4 +337,29 @@ func TestBatterySocLimits(t *testing.T) {
 		require.NoError(t, util.DecodeOther(other, &res))
 		require.Equal(t, expected, res.batterySocLimits)
 	}
+}
+
+func TestBatteryPowerLimitsWithDefault(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		limits                   batteryPowerLimits
+		power, charge, discharge float64
+	}{
+		{"unset", batteryPowerLimits{}, 3680, 3680, 3680},
+		{"partial", batteryPowerLimits{MaxChargePower: 2000}, 3680, 2000, 3680},
+		{"configured", batteryPowerLimits{MaxChargePower: 2000, MaxDischargePower: 5000}, 3680, 2000, 5000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			get := tc.limits.withDefault(tc.power).Decorator()
+			require.NotNil(t, get)
+
+			charge, discharge, err := get()
+			require.NoError(t, err)
+			require.Equal(t, tc.charge, charge)
+			require.Equal(t, tc.discharge, discharge)
+		})
+	}
+
+	// device without rating
+	require.Nil(t, batteryPowerLimits{}.withDefault(0).Decorator())
 }

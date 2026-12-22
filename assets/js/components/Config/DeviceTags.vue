@@ -231,6 +231,9 @@ export default {
 			switch (name) {
 				case "power":
 				case "maxPower":
+				case "maxACPower":
+				case "maxChargePower":
+				case "maxDischargePower":
 				case "solarForecast":
 				case "dimLimit":
 				case "curtailLimit":

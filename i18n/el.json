@@ -440,8 +440,8 @@
       "csv": {
         "created": "Δημιουργήθηκε",
         "finished": "Τελειωμένο",
-        "gridpower": "Ισχύς δικτύου (kW)",
-        "limitpower": "Όριο (kW)",
+        "gridpower": "Ισχύς δικτύου (W)",
+        "limitpower": "Όριο (W)",
         "type": "Τύπος"
       },
       "customOption": "Ενσωμάτωση ορισμένη από τον χρήστη",

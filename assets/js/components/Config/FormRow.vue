@@ -20,7 +20,12 @@
 			{{ warning }}
 		</div>
 		<div class="form-text evcc-gray">
-			<div v-if="example" class="hyphenate">
+			<div v-if="deviceValue" class="hyphenate">
+				{{ $t("config.form.deviceValue") }}: {{ deviceValue }} ({{
+					$t("config.form.deviceValueHint")
+				}})
+			</div>
+			<div v-else-if="example" class="hyphenate">
 				{{ $t("config.form.example") }}: {{ example }}
 			</div>
 			<div v-if="help">
@@ -55,6 +60,7 @@ export default {
 		warning: String,
 		danger: String,
 		example: String,
+		deviceValue: String,
 		docsLink: String,
 	},
 	computed: {

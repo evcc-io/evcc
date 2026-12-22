@@ -446,8 +446,8 @@
       "csv": {
         "created": "作成済み",
         "finished": "終了日時",
-        "gridpower": "系統電力 (kW)",
-        "limitpower": "上限値 (kW)",
+        "gridpower": "系統電力 (W)",
+        "limitpower": "上限値 (W)",
         "type": "タイプ"
       },
       "customOption": "ユーザー定義の統合",
