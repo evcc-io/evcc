@@ -186,6 +186,8 @@ func NewSmaModbus(ctx context.Context, settings modbus.Settings) (api.Charger, e
 		if v, err := wb.readHolding32(smaModbusRegWSptMin); err == nil && v != 0 && v != smaModbusNaN32 {
 			wb.power = math.Abs(smaModbusInt32(v))
 			wb.phases = wb.phasesFor(wb.power)
+			// phase switching reapplies the current before the loadpoint sets one
+			wb.current = wb.power / grid.Factor(wb.phases) / wb.voltage
 		}
 	} else {
 		wb.phases = 1
@@ -268,11 +270,14 @@ func (wb *SmaModbus) applySetpoint() error {
 		val = uint32(int32(-math.Ceil(wb.power)))
 	}
 
+	// a write may reach the charger although it reports an error, the watchdog retries the requested value instead of renewing the previous one
+	wb.setpoint = &val
+
 	if err := wb.writeSetpoint(val); err != nil {
+		wb.renew = time.Now().Add(smaModbusRetry)
 		return err
 	}
 
-	wb.setpoint = &val
 	wb.renew = time.Now().Add(wb.refresh)
 
 	return nil
@@ -345,7 +350,14 @@ func (wb *SmaModbus) Enabled() (bool, error) {
 	}
 
 	// NaN means no setpoint, the charger is not limited
-	return v != 0, nil
+	enabled := v != 0
+
+	// keep the cached state in sync, current changes are only written while enabled
+	wb.mu.Lock()
+	wb.enabled = enabled
+	wb.mu.Unlock()
+
+	return enabled, nil
 }
 
 // Enable implements the api.Charger interface
