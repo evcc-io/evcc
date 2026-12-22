@@ -436,8 +436,8 @@
       "csv": {
         "created": "Létrehozva",
         "finished": "Befejezett",
-        "gridpower": "Hálózati teljesítmény (kW)",
-        "limitpower": "Határérték (kW)",
+        "gridpower": "Hálózati teljesítmény (W)",
+        "limitpower": "Határérték (W)",
         "type": "Típus"
       },
       "customOption": "Felhasználó által definiált integráció",
