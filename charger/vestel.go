@@ -65,7 +65,7 @@ type Vestel struct {
 	conn    *modbus.Connection
 	enabled bool
 	current uint16
-	phases  int // last written or read, 0 if unknown
+	phases  int // last written, 0 if unknown
 }
 
 func init() {
@@ -107,8 +107,8 @@ func NewVestel(ctx context.Context, settings modbus.TcpSettings) (api.Charger, e
 	}
 
 	if b, err := wb.conn.ReadInputRegisters(vestelRegNumberPhases, 1); err == nil && binary.BigEndian.Uint16(b) == 1 {
+		// no api.PhaseGetter: the phase register may not match the phases actually used
 		implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3p))
-		implement.Has(wb, implement.PhaseGetter(wb.getPhases))
 	}
 
 	// compare firmware version to determine if RFID is available
@@ -330,18 +330,6 @@ func (wb *Vestel) phases1p3p(phases int) error {
 	}
 
 	return err
-}
-
-// getPhases implements the api.PhaseGetter interface
-func (wb *Vestel) getPhases() (int, error) {
-	b, err := wb.conn.ReadHoldingRegisters(vestelRegPhasesSwitch, 1)
-	if err != nil {
-		return 0, err
-	}
-
-	wb.phases = 1 + int(binary.BigEndian.Uint16(b))<<1
-
-	return wb.phases, nil
 }
 
 // Identify implements the api.Identifier interface
