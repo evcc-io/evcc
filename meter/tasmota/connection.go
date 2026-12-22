@@ -74,16 +74,12 @@ func NewConnection(uri, user, password, sml string, channels []int, cache time.D
 // statusSns reads the sensor status, taking the SML readings from the given group
 func (c *Connection) statusSns(sml string) (StatusSNSResponse, error) {
 	var res StatusSNSResponse
-	if sml == "" || sml == defaultSML {
-		err := c.cmd("Status 8", &res)
-		return res, err
-	}
 
 	var raw json.RawMessage
 	if err := c.cmd("Status 8", &raw); err != nil {
 		return res, err
 	}
-	if err := json.Unmarshal(raw, &res); err != nil {
+	if err := json.Unmarshal(raw, &res); err != nil || sml == "" || sml == defaultSML {
 		return res, err
 	}
 
