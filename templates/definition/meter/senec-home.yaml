@@ -14,6 +14,8 @@ params:
     choice: ["grid", "pv", "battery"]
   - name: host
   - name: schema
+  - name: insecure
+    default: true
   - preset: battery-params
 render: |
   type: custom
@@ -22,7 +24,7 @@ render: |
     unpack: hex
     decode: float32
     uri: {{ .schema }}://{{ .host }}/lala.cgi
-    insecure: true
+    insecure: {{ .insecure }}
     method: POST
     headers:
     - content-type: application/json
@@ -43,7 +45,7 @@ render: |
   soc:
     source: http
     uri: {{ .schema }}://{{ .host }}/lala.cgi
-    insecure: true
+    insecure: {{ .insecure }}
     method: POST
     headers:
     - content-type: application/json
@@ -58,7 +60,7 @@ render: |
       set:
         source: http
         uri: {{ .schema }}://{{ .host }}/lala.cgi
-        insecure: true
+        insecure: {{ .insecure }}
         method: POST
         headers:
         - content-type: application/json
@@ -67,7 +69,7 @@ render: |
       set:
         source: http
         uri: {{ .schema }}://{{ .host }}/lala.cgi
-        insecure: true
+        insecure: {{ .insecure }}
         method: POST
         headers:
         - content-type: application/json

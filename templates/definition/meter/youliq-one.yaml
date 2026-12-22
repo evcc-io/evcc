@@ -15,6 +15,8 @@ params:
   - name: usage
     choice: ["battery"]
   - name: host
+  - name: insecure
+    default: true
   - name: cache
     default: 5s
   - preset: battery-params
@@ -27,14 +29,14 @@ render: |
   power:
     source: http
     uri: https://{{ .host }}/api/v1/device/live-data
-    insecure: true
+    insecure: {{ .insecure }}
     jq: .ac_inverter_power_w
     scale: -1
     cache: {{ .cache }}
   soc:
     source: http
     uri: https://{{ .host }}/api/v1/device/live-data
-    insecure: true
+    insecure: {{ .insecure }}
     jq: .state_of_charge_percent
     cache: {{ .cache }}
   batterymode:
@@ -44,7 +46,7 @@ render: |
         set:
           source: http
           uri: https://{{ .host }}/api/v1/device/config
-          insecure: true
+          insecure: {{ .insecure }}
           method: PATCH
           headers:
             - content-type: application/json
@@ -53,7 +55,7 @@ render: |
         set:
           source: http
           uri: https://{{ .host }}/api/v1/device/config
-          insecure: true
+          insecure: {{ .insecure }}
           method: PATCH
           headers:
             - content-type: application/json
@@ -62,7 +64,7 @@ render: |
         set:
           source: http
           uri: https://{{ .host }}/api/v1/device/config
-          insecure: true
+          insecure: {{ .insecure }}
           method: PATCH
           headers:
             - content-type: application/json
