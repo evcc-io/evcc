@@ -226,8 +226,10 @@ func TestBackupRestoreHandlers(t *testing.T) {
 	req.Header.Set(backupPasswordHeader, "secret")
 	resp, err := srv.Client().Do(req)
 	require.NoError(t, err)
-	defer resp.Body.Close()
 	assert.Equal(t, http.StatusNoContent, resp.StatusCode)
+	require.NoError(t, resp.Body.Close())
+	// shutdown runs after the response is flushed, wait for the handler to return
+	srv.Close()
 	assert.Equal(t, 1, shutdowns)
 
 	// restore closes the database
