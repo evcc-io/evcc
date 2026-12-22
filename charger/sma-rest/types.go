@@ -1,5 +1,10 @@
 package smarest
 
+import (
+	"encoding/json"
+	"math"
+)
+
 // SMA EV Charger 22 - json Responses
 
 const (
@@ -20,9 +25,22 @@ type Measurements struct {
 	ChannelId   string `json:"channelId"`
 	ComponentId string `json:"componentId"`
 	Values      []struct {
-		Time  string  `json:"time"`
-		Value float64 `json:"value"`
+		Time  string `json:"time"`
+		Value Number `json:"value"`
 	} `json:"values"`
+}
+
+// Number is a numeric measurement value, NaN for non-numeric values like event texts
+type Number float64
+
+// UnmarshalJSON implements the json.Unmarshaler interface
+func (n *Number) UnmarshalJSON(b []byte) error {
+	var f float64
+	if err := json.Unmarshal(b, &f); err != nil {
+		f = math.NaN()
+	}
+	*n = Number(f)
+	return nil
 }
 
 // Parameter Data json Response structure

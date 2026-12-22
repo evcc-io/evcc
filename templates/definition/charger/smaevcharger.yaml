@@ -24,6 +24,6 @@ params:
     required: true
 render: |
   type: sma-rest
-  uri: http://{{ .host }}
+  uri: {{ .host }}
   user: {{ .user }}
   password: {{ .password }}

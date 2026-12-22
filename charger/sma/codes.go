@@ -38,8 +38,8 @@ const (
 	SetpointWSptMin      = "Setpoint.PlantControl.Inverter.WModCfg.WCtlComCfg.WSptMin"
 )
 
-// phaseMargin is the factor on the 3p power at minimum current from which the charger selects 3p
-const phaseMargin = 1.05
+// currentStep is the resolution the charger rounds the phase current derived from the setpoint to
+const currentStep = 0.1
 
 // Limits describe the charger's power range for the 1p/3p decision
 type Limits struct {
@@ -52,23 +52,38 @@ func (l Limits) CurrentToPower(current float64, phases int) float64 {
 	return current * grid.Factor(phases) * l.Voltage
 }
 
-// PhaseThreshold returns the setpoint power from which the charger selects 3p, as specified by SMA
+// phaseCurrent returns the phase current from which the charger selects 3p, as specified by SMA
+func (l Limits) phaseCurrent() float64 {
+	return math.Round(l.MinCurrent*105) / 100
+}
+
+// phasePower returns the 3p setpoint power for the phase current as the charger calculates it
+func (l Limits) phasePower(current float64) float64 {
+	return current * 3 * l.Voltage
+}
+
+// PhaseThreshold returns the setpoint power from which the charger always selects 3p
 func (l Limits) PhaseThreshold() float64 {
-	return l.MinCurrent * l.Voltage * 3 * phaseMargin
+	return l.phasePower(l.phaseCurrent())
 }
 
-// Phases returns the phases the charger selects for the setpoint power
-func (l Limits) Phases(power float64) int {
-	if power < l.PhaseThreshold() {
+// Phases returns the phases the charger selects for the setpoint power, the current phases within its hysteresis
+func (l Limits) Phases(power float64, phases int) int {
+	switch {
+	case power < l.phasePower(l.phaseCurrent()-currentStep/2):
 		return 1
+	case power >= l.PhaseThreshold():
+		return 3
+	default:
+		return phases
 	}
-	return 3
 }
 
-// PhasePower limits the setpoint power to the side of the threshold that selects the requested phases
+// PhasePower limits the setpoint power to the side of the threshold that selects the requested phases,
+// 1p one current step below to stay clear of the charger's rounding
 func (l Limits) PhasePower(power float64, phases int) float64 {
 	if phases == 1 {
-		return min(power, math.Floor(l.PhaseThreshold())-1)
+		return min(power, math.Floor(l.phasePower(l.phaseCurrent()-currentStep)))
 	}
 	return max(power, math.Ceil(l.PhaseThreshold()))
 }

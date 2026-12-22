@@ -37,6 +37,7 @@ import (
 	"github.com/evcc-io/evcc/util/grid"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/sponsor"
+	"github.com/evcc-io/evcc/util/transport"
 	"github.com/hashicorp/go-version"
 	"golang.org/x/oauth2"
 )
@@ -114,7 +115,6 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		Caps:    implement.New(),
 		Helper:  request.NewHelper(log),
 		log:     log,
-		uri:     util.DefaultScheme(strings.TrimRight(uri, "/"), "http") + "/api/v1",
 		cache:   cache,
 		phases:  3,
 		refresh: smaRestRefresh,
@@ -128,7 +128,28 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 	wb.measurementG = util.ResettableCached(wb._measurementData, wb.cache)
 	wb.parameterG = util.ResettableCached(wb._parameterData, wb.cache)
 
-	ts, err := smarest.TokenSource(log, wb.uri, user, password)
+	// newer firmware serves the API via https with a self-signed certificate only, older one via http
+	wb.Client.Transport = request.NewTripper(log, transport.Insecure())
+
+	uris := []string{strings.TrimRight(uri, "/")}
+	if !strings.Contains(uri, "://") {
+		uris = []string{"https://" + uris[0], "http://" + uris[0]}
+	}
+
+	var (
+		ts  oauth2.TokenSource
+		err error
+	)
+	for _, u := range uris {
+		wb.uri = u + "/api/v1"
+		if ts, err = smarest.TokenSource(log, wb.uri, user, password); err == nil {
+			break
+		}
+		// an answering server rejects the login, another scheme does not help
+		if _, ok := errors.AsType[*request.StatusError](err); ok {
+			break
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +228,7 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		if v, err := wb.getParameter(sma.SetpointWSptMin); err == nil {
 			if f, err := strconv.ParseFloat(v, 64); err == nil && f != 0 {
 				wb.power = math.Abs(f)
-				wb.phases = wb.limits.Phases(wb.power)
+				wb.phases = wb.limits.Phases(wb.power, wb.phases)
 			}
 		}
 	}
@@ -573,7 +594,7 @@ func (wb *SmaRest) getPhases() (int, error) {
 		return 0, nil
 	}
 
-	return wb.limits.Phases(math.Abs(power)), nil
+	return wb.limits.Phases(math.Abs(power), wb.phases), nil
 }
 
 var _ api.MeterEnergy = (*SmaRest)(nil)
@@ -667,7 +688,10 @@ func (wb *SmaRest) getMeasurement(id string) (float64, error) {
 
 	for _, el := range res {
 		if el.ChannelId == id && len(el.Values) > 0 {
-			return el.Values[0].Value, nil
+			if v := float64(el.Values[0].Value); !math.IsNaN(v) {
+				return v, nil
+			}
+			return 0, fmt.Errorf("invalid measurement: %s", id)
 		}
 	}
 

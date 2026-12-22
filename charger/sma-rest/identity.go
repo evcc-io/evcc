@@ -9,6 +9,7 @@ import (
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/oauth"
 	"github.com/evcc-io/evcc/util/request"
+	"github.com/evcc-io/evcc/util/transport"
 	"golang.org/x/oauth2"
 )
 
@@ -51,6 +52,9 @@ func TokenSource(log *util.Logger, uri, user, password string) (oauth2.TokenSour
 		user:     user,
 		password: password,
 	}
+
+	// the charger uses a self-signed certificate
+	c.Client.Transport = request.NewTripper(log, transport.Insecure())
 
 	data := url.Values{
 		"grant_type": {"password"},
