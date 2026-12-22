@@ -141,6 +141,7 @@
       "ocppConfirmContinue": "Your charger has not connected to evcc yet. Are you sure you want to continue?",
       "ocppConnected": "Connected!",
       "ocppDescription": "evcc has a built-in OCPP server. Follow these steps:",
+      "ocppDisabled": "The OCPP server is disabled ({flag}). OCPP chargers can't connect.",
       "ocppHelp": "Copy this URL into your charger's configuration. Check the manufacturer's manual for details. The charger is expected to automatically append its unique identifier (station ID) to the url. In rare cases, you may need to manually specify the identifier. Example: `{url}`",
       "ocppLabel": "OCPP-Server URL",
       "ocppNextStep": "Next step",

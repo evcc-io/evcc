@@ -462,6 +462,7 @@
 							:title="$t('config.ocpp.title')"
 							editable
 							:error="hasClassError('ocpp')"
+							:disabledBy="disabledBy('ocpp')"
 							data-testid="ocpp"
 							@edit="openModal('ocpp')"
 						>
@@ -471,6 +472,7 @@
 							:title="$t('config.shm.cardTitle')"
 							editable
 							:error="hasClassError('shm')"
+							:disabledBy="disabledBy('shm')"
 							data-testid="shm"
 							@edit="openModal('shm')"
 						>
@@ -480,6 +482,7 @@
 							:title="$t('config.eebus.title')"
 							editable
 							:error="hasClassError('eebus')"
+							:disabledBy="disabledBy('eebus')"
 							data-testid="eebus"
 							@edit="openModal('eebus')"
 						>
@@ -567,6 +570,7 @@
 					:is-sponsor="isSponsor"
 					:remote-enabled="remoteEnabled"
 					:ocpp="ocpp"
+					:ocpp-disabled-by="disabledBy('ocpp')"
 					:has-device-error="hasDeviceError"
 					@changed="chargerChanged"
 				/>
@@ -576,6 +580,7 @@
 					:is-sponsor="isSponsor"
 					:remote-enabled="remoteEnabled"
 					:ocpp="ocpp"
+					:ocpp-disabled-by="disabledBy('ocpp')"
 					:has-device-error="hasDeviceError"
 					@changed="chargerChanged"
 				/>
@@ -1538,6 +1543,15 @@ export default defineComponent({
 		}
 	},
 	methods: {
+		disabledBy(service: string): string | undefined {
+			const flags: Record<string, string> = {
+				ocpp: "--disable-ocpp",
+				shm: "--disable-semp",
+				eebus: "--disable-eebus",
+			};
+			const disabled = store.state?.disabledServices?.includes(service);
+			return disabled ? flags[service] : undefined;
+		},
 		async circuitAssignmentChanged({ id, circuit }: { id: number; circuit: string | null }) {
 			const lp = this.assignmentLoadpoints.find((lp) => lp.id === id);
 			if (this.circuitAssignmentPending || !lp?.editable || lp.circuit === circuit) return;

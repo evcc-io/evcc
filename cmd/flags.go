@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/util/templates"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
@@ -131,6 +132,24 @@ var flagTemplateTypeDescription = "Custom template type (" + strings.Join(
 	lo.Map([]templates.Class{templates.Charger, templates.Meter, templates.Tariff, templates.Vehicle}, func(t templates.Class, _ int) string {
 		return t.String()
 	}), ", ") + ") (debug only)"
+
+// disabledServices returns the settings keys of all services disabled by flag or environment
+func disabledServices() []string {
+	res := make([]string, 0)
+	for _, s := range []struct {
+		key      string
+		disabled bool
+	}{
+		{keys.Ocpp, disableOcpp},
+		{keys.Shm, disableSemp},
+		{keys.EEBus, disableEEBus},
+	} {
+		if s.disabled {
+			res = append(res, s.key)
+		}
+	}
+	return res
+}
 
 // envBool returns the boolean value of an environment variable, false if unset or invalid
 func envBool(key string) bool {

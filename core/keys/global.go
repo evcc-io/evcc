@@ -42,6 +42,7 @@ const (
 	RemoteClients       = "remoteClients"
 	RemoteLastSeen      = "remoteLastSeen"
 	AuthDisabled        = "authDisabled"
+	DisabledServices    = "disabledServices"
 	AuthProviders       = "authProviders"
 	DeviceColors        = "deviceColors"
 	Onboarding          = "onboarding" // setup wizard and checklist state

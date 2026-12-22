@@ -466,6 +466,7 @@ func runRoot(cmd *cobra.Command, args []string) {
 		YamlSource: yamlSource.eebus,
 	}}
 	valueChan <- util.Param{Key: keys.Shm, Val: conf.SHM}
+	valueChan <- util.Param{Key: keys.DisabledServices, Val: disabledServices()}
 	valueChan <- util.Param{Key: keys.Influx, Val: conf.Influx}
 	valueChan <- util.Param{Key: keys.Interval, Val: conf.Interval}
 	valueChan <- util.Param{Key: keys.Messaging, Val: globalconfig.ConfigStatus{
