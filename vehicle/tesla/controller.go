@@ -2,12 +2,18 @@ package tesla
 
 import (
 	"errors"
-	"slices"
+	"strings"
 
 	"github.com/evcc-io/evcc/api"
 )
 
 const ProxyBaseUrl = "https://api.myteslamate.com"
+
+// Commander sends charge commands to the vehicle, via proxy or signed in-process
+type Commander interface {
+	api.CurrentController
+	api.ChargeController
+}
 
 type Controller struct {
 	api *API
@@ -24,14 +30,12 @@ func NewController(api *API, vin string) *Controller {
 	return v
 }
 
-var _ api.CurrentController = (*Controller)(nil)
+var _ Commander = (*Controller)(nil)
 
 // MaxCurrent implements the api.CurrentController interface
 func (v *Controller) MaxCurrent(current int64) error {
 	return apiError(v.api.Command(v.vin, "set_charging_amps", map[string]int64{"charging_amps": current}))
 }
-
-var _ api.ChargeController = (*Controller)(nil)
 
 // ChargeEnable implements the api.ChargeController interface
 func (v *Controller) ChargeEnable(enable bool) error {
@@ -39,7 +43,8 @@ func (v *Controller) ChargeEnable(enable bool) error {
 
 	if enable {
 		err = apiError(v.api.Command(v.vin, "charge_start", nil))
-		if err != nil && slices.Contains([]string{"complete", "is_charging"}, err.Error()) {
+		// proxy wraps these, e.g. "car could not execute command: complete"
+		if err != nil && (strings.HasSuffix(err.Error(), "complete") || strings.HasSuffix(err.Error(), "is_charging")) {
 			return nil
 		}
 	} else {

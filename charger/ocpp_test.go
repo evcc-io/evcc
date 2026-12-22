@@ -12,6 +12,7 @@ import (
 	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/charger/ocpp"
+	"github.com/evcc-io/evcc/util/sponsor"
 	ocppapi "github.com/lorenzodonini/ocpp-go/ocpp"
 	ocpp16 "github.com/lorenzodonini/ocpp-go/ocpp1.6"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/core"
@@ -40,6 +41,9 @@ var testLogger ocppLogger
 var suiteRuns atomic.Int64
 
 func TestMain(m *testing.M) {
+	// sponsored constructors refuse otherwise
+	sponsor.Subject = "test"
+
 	ocpp.Timeout = 5 * time.Second
 
 	// the simulated charge points never send a spontaneous BootNotification,
@@ -357,6 +361,61 @@ func (suite *ocppTestSuite) TestTimeout() {
 	suite.Require().NoError(err)
 }
 
+func (suite *ocppTestSuite) TestReconnect() {
+	id := suite.stationID("test-reconnect")
+
+	cp1, _, stopCp1 := suite.startChargePoint(id, 1)
+	suite.Require().NoError(cp1.Start(ocppTestUrl))
+
+	c, err := NewOCPP(suite.T().Context(), id, 1, "", "", 0, false, false, false, true, false, ocppTestConnectTimeout)
+	suite.Require().NoError(err)
+
+	stopCp1()
+	suite.Require().Eventually(func() bool { return !c.cp.Connected() }, time.Second, 10*time.Millisecond)
+
+	// reconnect without reboot, BootNotification is only sent when triggered
+	cp2, ocppjClient, _ := suite.startChargePoint(id, 1)
+
+	var triggered atomic.Bool
+	handler := ocppjClient.GetRequestHandler()
+	ocppjClient.SetRequestHandler(func(request ocppapi.Request, requestId string, action string) {
+		if req, ok := request.(*remotetrigger.TriggerMessageRequest); ok && req.RequestedMessage == core.BootNotificationFeatureName {
+			triggered.Store(true)
+		}
+		handler(request, requestId, action)
+	})
+
+	suite.Require().NoError(cp2.Start(ocppTestUrl))
+
+	// well before the boot timeout
+	suite.Require().Eventually(c.cp.Connected, ocpp.Timeout/2, 10*time.Millisecond)
+	suite.True(triggered.Load(), "BootNotification should be triggered on reconnect")
+}
+
+func (suite *ocppTestSuite) TestBootTriggerRejected() {
+	id := suite.stationID("test-boot-rejected")
+
+	cp1, ocppjClient, _ := suite.startChargePoint(id, 1)
+
+	handler := ocppjClient.GetRequestHandler()
+	ocppjClient.SetRequestHandler(func(request ocppapi.Request, requestId string, action string) {
+		if req, ok := request.(*remotetrigger.TriggerMessageRequest); ok && req.RequestedMessage == core.BootNotificationFeatureName {
+			suite.Require().NoError(ocppjClient.SendResponse(requestId, remotetrigger.NewTriggerMessageConfirmation(remotetrigger.TriggerMessageStatusRejected)))
+			return
+		}
+		handler(request, requestId, action)
+	})
+
+	start := time.Now()
+	suite.Require().NoError(cp1.Start(ocppTestUrl))
+
+	_, err := NewOCPP(suite.T().Context(), id, 1, "", "", 0, false, false, false, true, false, ocppTestConnectTimeout)
+	suite.Require().NoError(err)
+
+	// neither the boot wait after connect nor the one during setup ran into the timeout
+	suite.Less(time.Since(start), ocpp.Timeout)
+}
+
 func (suite *ocppTestSuite) TestEnabledAvailable() {
 	id := suite.stationID("test-available")
 
@@ -379,10 +438,105 @@ func (suite *ocppTestSuite) TestEnabledAvailable() {
 	}})
 	suite.Require().NoError(err)
 
-	// before any profile was sent the offered current is the only evidence
+	// the offered hardware maximum does not count while idle
 	enabled, err := c.Enabled()
 	suite.Require().NoError(err)
-	suite.True(enabled)
+	suite.False(enabled)
+
+	for _, enable := range []bool{false, true, false} {
+		suite.Require().NoError(c.Enable(enable))
+
+		enabled, err := c.Enabled()
+		suite.Require().NoError(err)
+		suite.Equal(enable, enabled)
+	}
+}
+
+func (suite *ocppTestSuite) TestEvBoxExcludedMeasurands() {
+	id := suite.stationID("test-evbox-measurands")
+
+	cp, ocppjClient, _ := suite.startChargePoint(id, 1)
+
+	handler := ocppjClient.GetRequestHandler()
+	ocppjClient.SetRequestHandler(func(request ocppapi.Request, requestId string, action string) {
+		if _, ok := request.(*core.GetConfigurationRequest); ok {
+			supported := "Current.Import.L1,Current.Import.L2,Current.Import.L3,Current.Offered,Energy.Active.Import.Register,Power.Active.Import,Temperature,Voltage.L1,Voltage.L2,Voltage.L3,Frequency"
+			suite.Require().NoError(ocppjClient.SendResponse(requestId, core.NewGetConfigurationConfirmation([]core.ConfigurationKey{
+				{Key: ocpp.KeyMeterValuesSampledData, Value: &supported},
+				{Key: ocpp.KeyEvBoxSupportedMeasurands, Value: &supported},
+			})))
+			return
+		}
+		handler(request, requestId, action)
+	})
+
+	suite.Require().NoError(cp.Start(ocppTestUrl))
+
+	c, err := NewOCPP(suite.T().Context(), id, 1, "", "-Current.Offered, Power.Offered, SoC, Voltage", 0, false, false, false, false, false, ocppTestConnectTimeout)
+	suite.Require().NoError(err)
+
+	suite.True(c.cp.HasMeasurement(types.MeasurandPowerActiveImport))
+	suite.True(c.cp.HasMeasurement(types.MeasurandCurrentImport))
+	suite.False(c.cp.HasMeasurement(types.MeasurandCurrentOffered))
+	suite.False(c.cp.HasMeasurement(types.MeasurandVoltage))
+}
+
+func (suite *ocppTestSuite) TestSessionEnergyRegister() {
+	id := suite.stationID("test-session-energy")
+
+	cp, ocppjClient, _ := suite.startChargePoint(id, 1)
+
+	handler := ocppjClient.GetRequestHandler()
+	ocppjClient.SetRequestHandler(func(request ocppapi.Request, requestId string, action string) {
+		if _, ok := request.(*core.GetConfigurationRequest); ok {
+			disabled := "false"
+			suite.Require().NoError(ocppjClient.SendResponse(requestId, core.NewGetConfigurationConfirmation([]core.ConfigurationKey{
+				{Key: ocpp.KeyMeterValueSendTotalEnergy, Value: &disabled},
+			})))
+			return
+		}
+		handler(request, requestId, action)
+	})
+
+	suite.Require().NoError(cp.Start(ocppTestUrl))
+
+	c, err := NewOCPP(suite.T().Context(), id, 1, "", string(types.MeasurandEnergyActiveImportRegister), 0, false, false, false, false, false, ocppTestConnectTimeout)
+	suite.Require().NoError(err)
+
+	suite.True(c.cp.SessionEnergy())
+}
+
+func (suite *ocppTestSuite) TestOfferedCurrentPreparing() {
+	id := suite.stationID("test-preparing")
+
+	cp, _, _ := suite.startChargePoint(id, 1)
+	suite.Require().NoError(cp.Start(ocppTestUrl))
+
+	c, err := NewOCPP(suite.T().Context(), id, 1, "", string(types.MeasurandCurrentOffered), 0, false, false, false, false, false, ocppTestConnectTimeout)
+	suite.Require().NoError(err)
+	c.conn.TestClock(suite.clock)
+
+	_, err = cp.StatusNotification(1, core.NoError, core.ChargePointStatusPreparing)
+	suite.Require().NoError(err)
+
+	// placeholder offered current without transaction
+	_, err = cp.MeterValues(1, []types.MeterValue{{
+		Timestamp: types.NewDateTime(suite.clock.Now()),
+		SampledValue: []types.SampledValue{
+			{Measurand: types.MeasurandCurrentOffered, Value: "90", Unit: types.UnitOfMeasureA},
+		},
+	}})
+	suite.Require().NoError(err)
+
+	enabled, err := c.Enabled()
+	suite.Require().NoError(err)
+	suite.False(enabled)
+
+	suite.Require().NoError(c.MaxCurrent(16))
+
+	current, err := c.GetMaxCurrent()
+	suite.Require().NoError(err)
+	suite.Equal(16.0, current)
 
 	for _, enable := range []bool{false, true, false} {
 		suite.Require().NoError(c.Enable(enable))

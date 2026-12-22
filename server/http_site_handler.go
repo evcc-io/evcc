@@ -1,20 +1,24 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"html/template"
 	"io"
 	"io/fs"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
-	"text/template"
 	"time"
 
+	"filippo.io/age"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/keys"
@@ -64,6 +68,7 @@ func globalsJsHandler(custom Customization) http.HandlerFunc {
 		Email      string `json:"customEmail"`
 		Phone      string `json:"customPhone"`
 		Theme      string `json:"customTheme"`
+		ExtTitle   string `json:"customExtTitle"`
 	}{
 		Version:    util.Version,
 		Commit:     util.Commit,
@@ -74,6 +79,7 @@ func globalsJsHandler(custom Customization) http.HandlerFunc {
 		Email:      custom.Email,
 		Phone:      custom.Phone,
 		Theme:      custom.Theme,
+		ExtTitle:   custom.ExtTitle,
 	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -89,7 +95,9 @@ func globalsJsHandler(custom Customization) http.HandlerFunc {
 	}
 }
 
-func indexHandler() http.HandlerFunc {
+func indexHandler(custom Customization) http.HandlerFunc {
+	name := cmp.Or(custom.Brand, "evcc")
+
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
 		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
@@ -113,9 +121,42 @@ func indexHandler() http.HandlerFunc {
 		if err := t.Execute(w, map[string]any{
 			"Version":     util.Version,
 			"DefaultLang": defaultLang,
+			"Name":        name,
 		}); err != nil {
 			log.ERROR.Println("httpd: failed to render main page:", err.Error())
 		}
+	}
+}
+
+func manifestHandler(custom Customization) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		b, err := fs.ReadFile(assets.Web, "meta/site.webmanifest")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		var manifest map[string]any
+		if err := json.Unmarshal(b, &manifest); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		if custom.Brand != "" {
+			manifest["name"] = custom.Brand
+			manifest["short_name"] = custom.Brand
+		}
+
+		if custom.Icon != "" {
+			manifest["icons"] = []map[string]string{
+				{"src": "android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+				{"src": "android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+			}
+		}
+
+		w.Header().Set("Content-Type", "application/manifest+json")
+		b, _ = json.Marshal(manifest)
+		_, _ = w.Write(b)
 	}
 }
 
@@ -225,6 +266,31 @@ func batteryGridDischargeHandler(site site.API) http.HandlerFunc {
 			}
 		}
 		set(w, r)
+	}
+}
+
+// optimizerRiskProfileHandler updates the optimizer risk profile, DELETE removes it
+func optimizerRiskProfileHandler(site site.API) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var profile *api.RiskProfile
+
+		if r.Method != http.MethodDelete {
+			if err := jsonDecoder(r.Body).Decode(&profile); err != nil {
+				jsonError(w, http.StatusBadRequest, err)
+				return
+			}
+			if profile == nil {
+				jsonError(w, http.StatusBadRequest, errors.New("missing risk profile"))
+				return
+			}
+		}
+
+		if err := site.SetOptimizerRiskProfile(profile); err != nil {
+			jsonError(w, http.StatusBadRequest, err)
+			return
+		}
+
+		jsonWrite(w, site.GetOptimizerRiskProfile())
 	}
 }
 
@@ -463,6 +529,18 @@ func getBackup() http.HandlerFunc {
 
 		filename := "evcc-backup-" + time.Now().Format("2006-01-02--15-04") + ".db"
 
+		password := headerPassword(r, backupPasswordHeader)
+		if _, ok := r.Header[backupPasswordHeader]; ok && password == "" {
+			http.Error(w, "Backup password must not be empty", http.StatusBadRequest)
+			return
+		}
+		if password != "" {
+			filename += ".age"
+		}
+
+		// large databases outlast the server's write timeout
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+
 		tmpFile, err := os.CreateTemp("", "evcc-backup-*.db")
 		if err != nil {
 			http.Error(w, "Creating backup failed", http.StatusInternalServerError)
@@ -487,11 +565,77 @@ func getBackup() http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 
-		if _, err := io.Copy(w, f); err != nil {
-			http.Error(w, "Streaming backup failed", http.StatusInternalServerError)
-			return
+		if password != "" {
+			err = encryptBackup(w, f, password)
+		} else {
+			_, err = io.Copy(w, f)
+		}
+		if err != nil {
+			// the response has started, abort it so the client does not keep an incomplete file
+			panic(http.ErrAbortHandler)
 		}
 	}
+}
+
+const (
+	backupPasswordHeader = "X-Backup-Password"
+	backupMagic          = "age-encryption.org/v1\n"
+	// scrypt cost 2^16 allocates 64 MiB, the next step is too tight for 512 MB devices
+	backupWorkFactor = 16
+	// accepts files written by the age cli
+	backupMaxWorkFactor = 18
+)
+
+var errBackupPassword = errors.New("backup password missing or invalid")
+
+// encryptBackup copies src to w as password protected age file
+func encryptBackup(w io.Writer, src io.Reader, password string) error {
+	recipient, err := age.NewScryptRecipient(password)
+	if err != nil {
+		return err
+	}
+	recipient.SetWorkFactor(backupWorkFactor)
+
+	enc, err := age.Encrypt(w, recipient)
+	// key derivation memory is not needed anymore, small devices can't wait for the gc
+	debug.FreeOSMemory()
+	if err != nil {
+		return err
+	}
+
+	if _, err := io.Copy(enc, src); err != nil {
+		return err
+	}
+
+	// writes the final chunk, without it restore rejects the file as truncated
+	return enc.Close()
+}
+
+// decryptBackup returns the plain content of r, which is either an age file or a plain database
+func decryptBackup(r io.Reader, password string) (io.Reader, error) {
+	br := bufio.NewReader(r)
+	if head, _ := br.Peek(len(backupMagic)); string(head) != backupMagic {
+		return br, nil
+	}
+
+	if password == "" {
+		return nil, errBackupPassword
+	}
+
+	identity, err := age.NewScryptIdentity(password)
+	if err != nil {
+		return nil, err
+	}
+	identity.SetMaxWorkFactor(backupMaxWorkFactor)
+
+	defer debug.FreeOSMemory()
+
+	res, err := age.Decrypt(br, identity)
+	if _, ok := errors.AsType[*age.NoIdentityMatchError](err); ok {
+		return nil, errBackupPassword
+	}
+
+	return res, err
 }
 
 // createLocalDatabaseBackup creates a local backup in case of catastrophic error in reset or restore
@@ -501,8 +645,13 @@ func createLocalDatabaseBackup(ctx context.Context) error {
 
 func restoreDatabase(shutdown func()) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// cap upload size to bound disk usage
-		r.Body = http.MaxBytesReader(w, r.Body, 256<<20)
+		// large databases outlast the server's read and write timeouts
+		rc := http.NewResponseController(w)
+		_ = rc.SetReadDeadline(time.Time{})
+		_ = rc.SetWriteDeadline(time.Time{})
+
+		// cap upload size to bound disk usage, 1 MiB spare for multipart and encryption overhead
+		r.Body = http.MaxBytesReader(w, r.Body, 257<<20)
 
 		mr, err := r.MultipartReader()
 		if err != nil {
@@ -524,6 +673,18 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 
 			switch part.FormName() {
 			case "file":
+				src, err := decryptBackup(part, headerPassword(r, backupPasswordHeader))
+				if err != nil {
+					// browsers only read the response once the upload is complete
+					_, _ = io.Copy(io.Discard, r.Body)
+					if errors.Is(err, errBackupPassword) {
+						http.Error(w, "Backup password missing or invalid", http.StatusUnprocessableEntity)
+						return
+					}
+					http.Error(w, "Invalid backup file", http.StatusBadRequest)
+					return
+				}
+
 				tmpFile, err := os.CreateTemp("", "evcc-restore-*.db")
 				if err != nil {
 					part.Close()
@@ -533,7 +694,7 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 				tmpName = tmpFile.Name()
 				defer os.Remove(tmpName)
 
-				_, copyErr := io.Copy(tmpFile, part)
+				_, copyErr := io.Copy(tmpFile, src)
 				closeErr := tmpFile.Close()
 				part.Close()
 				if copyErr != nil || closeErr != nil {
@@ -606,7 +767,7 @@ func resetDatabase(shutdown func()) http.HandlerFunc {
 		}
 
 		if req.Settings {
-			tables := []string{"settings", "configs", "caches", "meters"}
+			tables := []string{"settings", "configs", "caches", "meters", "meters_daily", "meters_flows_daily"}
 
 			for _, table := range tables {
 				if err := db.Instance.Exec("DELETE FROM " + table).Error; err != nil {

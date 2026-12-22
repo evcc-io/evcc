@@ -24,9 +24,11 @@ requirements:
 discovery:
   mdns: ["_http._tcp:pblr-*", "_pblr._tcp"]
   hostname: ["pblr-*"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
+    id: 1
 render: |
   type: peblar
   {{- include "modbus" . }}

@@ -63,11 +63,12 @@ var (
 )
 
 const (
-	RequirementSponsorship = "sponsorship" // Sponsorship is required
-	RequirementSkipTest    = "skiptest"    // Template should be rendered but not tested
+	RequirementSponsorship  = "sponsorship"  // Sponsorship is required
+	RequirementSkipTest     = "skiptest"     // Template should be rendered but not tested
+	RequirementRemoteAccess = "remoteaccess" // Remote access must be enabled, e.g. for public callback endpoints
 )
 
-var ValidRequirements = []string{RequirementSponsorship, RequirementSkipTest}
+var ValidRequirements = []string{RequirementSponsorship, RequirementSkipTest, RequirementRemoteAccess}
 
 var predefinedTemplateProperties = slices.Concat(
 	[]string{"type", "template", "name"}, ModbusParams, ModbusConnectionTypes,
@@ -222,6 +223,7 @@ type Param struct {
 	Private     bool         `json:",omitempty"` // value should be redacted in bug reports, e.g. email, locations, ...
 	Advanced    bool         `json:",omitempty"` // cli if the user does not need to be asked. Requires a "Default" to be defined.
 	Deprecated  bool         `json:",omitempty"` // if the parameter is deprecated and thus should not be presented in the cli or docs
+	Readonly    bool         `json:",omitempty"` // display-only service value for copying, never part of the config
 	Default     string       `json:",omitempty"` // default value if no user value is provided in the configuration
 	Example     string       `json:",omitempty"` // cli example value
 	Value       string       `json:"-"`          // user provided value via cli configuration
@@ -230,6 +232,8 @@ type Param struct {
 	Usages      []string     `json:",omitempty"` // restrict param to these usage types, e.g. "battery" for home battery capacity
 	Type        ParamType    // string representation of the value type, "string" is default
 	Choice      []string     `json:",omitempty"` // defines a set of choices, e.g. "grid", "pv", "battery", "charge" for "usage"
+	Class       string       `json:",omitempty"` // device class for Type "device", e.g. "charger"
+	Usage       string       `json:",omitempty"` // usage context the referenced device is configured for, e.g. "switch"
 	Service     string       `json:",omitempty"` // defines a service to provide choices
 	Pattern     *Pattern     `json:",omitempty"` // regex pattern and examples for input validation
 
@@ -246,6 +250,9 @@ type Param struct {
 func (p *Param) DefaultValue(renderMode int) any {
 	// return empty list to allow iterating over in template
 	if p.Type == TypeList {
+		if renderMode == RenderModeUnitTest && p.Example != "" {
+			return []string{p.Example}
+		}
 		return []string{}
 	}
 	if p.Type == TypeZones {

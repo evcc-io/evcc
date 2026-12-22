@@ -1,7 +1,7 @@
 {
     "autarky": {
-        "description": "Share of consumption covered without the grid.",
-        "other": "autarky"
+        "description": "Share of total consumption covered without the grid.",
+        "other": "self-sufficiency"
     },
     "authorization": {
         "description": "Releasing a charging point for charging, e.g. by RFID or app.",
@@ -18,6 +18,10 @@
     "batteryDischarge": {
         "description": "Energy flowing out of the home battery.",
         "other": "battery discharge"
+    },
+    "capacityTariff": {
+        "description": "Grid fee component billed on the highest power drawn, e.g. the grid import peak of the month (Austria, Belgium).",
+        "other": "capacity tariff"
     },
     "card": {
         "description": "A boxed UI panel on a page. Not tile or panel.",
@@ -83,6 +87,10 @@
         "description": "A metered load that evcc does not control, part of house consumption.",
         "other": "consumer"
     },
+    "consumed": {
+        "description": "Energy an integrated device such as a heater used over a session or period.",
+        "other": "consumed"
+    },
     "consumption": {
         "description": "Energy used in the house excluding charging and heating controlled by evcc.",
         "other": "consumption"
@@ -98,6 +106,14 @@
     "dialog": {
         "description": "Overlay opened from a page for settings or confirmations. Called modal only in code.",
         "other": "dialog"
+    },
+    "dimPower": {
+        "description": "Maximum consumption a device keeps while the external limit dims it.",
+        "other": "power while dimmed"
+    },
+    "directUse": {
+        "description": "Solar production used on site at the moment it is produced.",
+        "other": "direct use"
     },
     "dynamicTariff": {
         "description": "Tariff whose prices change over time, e.g. every hour or 15 minutes.",
@@ -146,6 +162,10 @@
     "gridImport": {
         "description": "Energy taken from the grid. Short label import inside a grid card.",
         "other": "grid import"
+    },
+    "gridImportPeak": {
+        "description": "Highest 15-minute average grid import of a calendar month. Capacity tariffs (e.g. Austria, Belgium) bill grid fees on it.",
+        "other": "grid import peak"
     },
     "gridImportTariff": {
         "description": "Tariff for energy taken from the grid.",
@@ -252,7 +272,7 @@
         "other": "savings"
     },
     "selfConsumption": {
-        "description": "Share of solar production used on site instead of exported.",
+        "description": "Solar production used on site, directly or via the battery.",
         "other": "self-consumption"
     },
     "solar": {
@@ -286,6 +306,10 @@
     "tariffSurcharge": {
         "description": "Fixed amount per kWh added to the energy price, e.g. grid fees or provider margin. Not the charge level.",
         "other": "surcharge"
+    },
+    "totalConsumption": {
+        "description": "Consumption plus charging and heating controlled by evcc. Basis for self-sufficiency and savings.",
+        "other": "total consumption"
     },
     "usage": {
         "description": "Energy overview view showing where energy went.",

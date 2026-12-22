@@ -6,11 +6,13 @@ products:
   - brand: Siemens
     description:
       generic: 7KT1666 (MID)
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "charge"]
   - name: modbus
     choice: ["rs485", "tcpip"]
+    id: 1
 render: |
   type: custom
   power:

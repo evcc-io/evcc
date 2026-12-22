@@ -13,15 +13,18 @@ requirements:
 discovery:
   hostname: ["servicewelt*"]
   mac: ["78E9962", "70B3D5C45"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
+    id: 1
   - name: tempsource
     type: choice
     choice: ["warmwater", "buffer"]
   - name: power
     type: bool
     deprecated: true
+  - name: dimpower
 render: |
   {{- include "stiebel-wpm-base" . }}
   {{- if .power }}

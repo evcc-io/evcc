@@ -1,0 +1,75 @@
+template: jlr-datahub
+products:
+  - brand: Jaguar
+    description:
+      generic: EU Data Act
+  - brand: Land Rover
+    description:
+      generic: EU Data Act
+requirements:
+  evcc: ["skiptest"]
+  description:
+    de: |
+      Nutzt den Live-Stream (MQTT) des [JLR Data Hub](https://data.jlr.com) (EU Data Act).
+
+      Voraussetzungen (einmalig unter [data.jlr.com](https://data.jlr.com)):
+
+      - Ein privater Account im JLR Data Hub.
+      - Ein Access Credential mit mindestens den Datenkategorien `EV` und `STATUS` und freigegebenem Fahrzeug. Dazu das öffentliche Zertifikat zum eigenen RSA-Schlüssel hochladen und die Client ID notieren.
+      - Aktivierter Stream mit den EV-Signalen (Ladestand, Reichweite, Ladestatus, Ladelimit). Das Portal zeigt danach Broker-URL, Port, Benutzername, Client ID und Account ID an. Benutzername und Client ID sind identisch, benötigt werden nur Client ID und Account ID. Die angezeigte Broker-URL ist nicht korrekt, evcc verbindet sich fest mit `stream-data.jlr-vcdp.com:8883`.
+
+      Der Stream sendet nur bei Änderungen. Nach dem Start sind Werte erst verfügbar, wenn das Fahrzeug Daten meldet. JLR erlaubt nur eine Streaming-Verbindung pro Zugang.
+    en: |
+      Uses the live stream (MQTT) of the [JLR Data Hub](https://data.jlr.com) (EU Data Act).
+
+      Requirements (one-time setup at [data.jlr.com](https://data.jlr.com)):
+
+      - A private JLR Data Hub account.
+      - An access credential with at least the data categories `EV` and `STATUS` and the vehicle granted. Upload the public certificate of your own RSA key and note the client ID.
+      - An activated stream with the EV signals (state of charge, range, charging status, charge limit). The portal then shows broker URL, port, username, client ID and account ID. Username and client ID are identical, only client ID and account ID are needed. The broker URL shown is not correct, evcc always connects to `stream-data.jlr-vcdp.com:8883`.
+
+      The stream only sends changes. After startup, values become available once the vehicle reports data. JLR allows only one streaming connection per credential.
+protocols: [mqtt]
+cloud: true
+params:
+  - preset: vehicle-common
+  - preset: vehicle-online
+  - name: clientid
+  - name: privatekey
+    required: true
+    mask: true
+    description:
+      de: Privater Schlüssel
+      en: Private key
+    help:
+      de: RSA-Schlüssel im PEM-Format, dessen Zertifikat im JLR Data Hub hinterlegt ist. Alternativ der Pfad zur PEM-Datei.
+      en: RSA key in PEM format whose certificate is registered in the JLR Data Hub. Alternatively the path to the PEM file.
+  - name: accountid
+    required: true
+    description:
+      generic: Account ID
+    help:
+      de: Account ID aus den Streaming-Zugangsdaten im Portal.
+      en: Account ID from the streaming credentials in the portal.
+  - name: vin
+    required: true
+    example: SADHA...
+  - name: user
+    advanced: true
+    description:
+      de: Streaming-Benutzername
+      en: Streaming username
+    help:
+      de: Nur nötig, wenn der Benutzername im Portal von der Client ID abweicht.
+      en: Only needed if the username in the portal differs from the client ID.
+render: |
+  type: jlr-datahub
+  clientid: {{ .clientid }}
+  privatekey: {{ .privatekey }}
+  accountid: {{ .accountid }}
+  vin: {{ .vin }}
+  {{- if .user }}
+  user: {{ .user }}
+  {{- end }}
+  {{ include "common" . }}
+  {{ include "features" . }}

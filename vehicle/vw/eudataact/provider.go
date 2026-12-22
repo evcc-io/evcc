@@ -1,6 +1,9 @@
 package eudataact
 
 import (
+	"errors"
+	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +18,8 @@ const (
 	portalLatency = time.Minute
 	// errorGrace is how long the last data is served while updates keep failing
 	errorGrace = time.Hour
+
+	kmPerMile = 1.609344
 )
 
 // Provider implements the vehicle api on top of the EU Data Act dataset.
@@ -28,13 +33,17 @@ const (
 // timestamp plus portalInterval and a latency margin), so the map is updated as
 // soon as the portal delivers a new dataset.
 type Provider struct {
-	statusG func() ([]point, error)
+	statusG   func() ([]point, error)
+	socKeys   []string
+	limitKeys []string
 }
 
 // NewProvider creates a vehicle api provider
-func NewProvider(log *util.Logger, api *API, vin string, cache time.Duration) *Provider {
-	v := &Provider{}
-	s := sharedStore(api)
+// socKeys are soc field keys or names tried before the default ones.
+// limitKeys are target soc field keys that replace the name based lookup if present.
+func NewProvider(log *util.Logger, client *API, vin string, cache time.Duration, socKeys, limitKeys []string) *Provider {
+	v := &Provider{socKeys: socKeys, limitKeys: limitKeys}
+	s := sharedStore(client)
 
 	var (
 		cached util.Cacheable[[]point]
@@ -48,6 +57,11 @@ func NewProvider(log *util.Logger, api *API, vin string, cache time.Duration) *P
 				time.AfterFunc(resetDelay(ts, cache), cached.Reset)
 			}
 			return s.snapshot(vin), nil
+		}
+
+		// the data is outdated while catching up, the loadpoint must read again
+		if errors.Is(err, api.ErrMustRetry) {
+			return nil, err
 		}
 
 		// serve the last data over transient portal errors, surface persistent ones
@@ -100,11 +114,32 @@ func (v *Provider) Soc() (float64, error) {
 		return 0, err
 	}
 
-	if p := lookup(data, KeyBatteryStateReportSoc, FieldHvBatteryLevelValue, FieldSoc, FieldHvSoc, KeyEnyaqSoc); p != nil {
+	keys := append(slices.Clone(v.socKeys), KeyBatteryStateReportSoc, FieldHvBatteryLevelValue, FieldHvBatteryLevelNested, FieldSoc, KeyEnyaqSoc)
+	if p := lookup(data, keys...); p != nil {
 		return strconv.ParseFloat(p.Value, 64)
 	}
 
+	if soc, ok := energySoc(data); ok {
+		return soc, nil
+	}
+
 	return 0, api.ErrNotAvailable
+}
+
+// energySoc derives the soc from the battery energy content if no soc field is delivered
+func energySoc(data []point) (float64, bool) {
+	cur, maxE := find(data, FieldEnergyCurrent), find(data, FieldEnergyMaximal)
+	if cur == nil || maxE == nil {
+		return 0, false
+	}
+
+	c, err1 := strconv.ParseFloat(cur.Value, 64)
+	m, err2 := strconv.ParseFloat(maxE.Value, 64)
+	if err1 != nil || err2 != nil || m <= 0 || c < 0 || c > m {
+		return 0, false
+	}
+
+	return c / m * 100, true
 }
 
 var _ api.VehicleRange = (*Provider)(nil)
@@ -121,7 +156,46 @@ func (v *Provider) Range() (int64, error) {
 		return int64(f), err
 	}
 
+	if rng, ok := cruisingRange(data); ok {
+		return int64(rng), nil
+	}
+
 	return 0, api.ErrNotAvailable
+}
+
+// newest returns the point with the given field name and the highest Seq
+func newest(data []point, name string) *point {
+	var best *point
+	for i, p := range data {
+		if p.Name == name && (best == nil || p.Seq > best.Seq) {
+			best = &data[i]
+		}
+	}
+	return best
+}
+
+// cruisingRange returns the range in km from battery_state_report.cruising_ranges.[0]
+// if that entry is electric (Cupra Born)
+func cruisingRange(data []point) (float64, bool) {
+	r := newest(data, FieldCruisingRange0+"range")
+	if r == nil {
+		return 0, false
+	}
+
+	if e := newest(data, FieldCruisingRange0+"engine_type"); e == nil || e.Value != EngineTypeElectric {
+		return 0, false
+	}
+
+	f, err := strconv.ParseFloat(r.Value, 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+
+	if u := newest(data, FieldCruisingRange0+"unit"); u != nil && strings.Contains(strings.ToUpper(u.Value), "MILE") {
+		f *= kmPerMile
+	}
+
+	return f, true
 }
 
 var _ api.VehicleOdometer = (*Provider)(nil)
@@ -192,6 +266,11 @@ func (v *Provider) GetLimitSoc() (int64, error) {
 	// the battery care mode threshold only reflects the target soc while care
 	// mode is active; otherwise it is unrelated and must not be used (see #32520)
 	fields := []string{FieldTargetSoc}
+
+	// some cars report settings.target_soc under several keys, only one follows the app
+	if slices.ContainsFunc(data, func(p point) bool { return slices.Contains(v.limitKeys, p.Key) }) {
+		fields = slices.Clone(v.limitKeys)
+	}
 	if p := find(data, FieldBcamActivation); p != nil && p.Value == BcamActivationActivated {
 		fields = append(fields, FieldChargeBcamThreshold)
 	}
