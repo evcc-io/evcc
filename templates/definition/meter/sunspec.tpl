@@ -64,6 +64,8 @@ maxchargepower: # nameplate rating, a configured value overrides it
       - 702:WChaRteMaxRtg
       - 120:MaxChaRte
       - 124:WChaMax
+      - 120:WRtg # inverter AC rating as last resort
+      - 702:WMaxRtg
 maxdischargepower: # nameplate rating, a configured value overrides it
   source: fallback
   value: {{ .maxdischargepower }}
@@ -74,6 +76,8 @@ maxdischargepower: # nameplate rating, a configured value overrides it
       - 802:WDisChaRteMax
       - 702:WDisChaRteMaxRtg
       - 120:MaxDisChaRte
+      - 120:WRtg # inverter AC rating as last resort
+      - 702:WMaxRtg
 {{- end }}
 
 {{ define "sunspec-battery-power-tcp" }}
@@ -89,6 +93,8 @@ maxchargepower: # nameplate rating, a configured value overrides it
       - 702:WChaRteMaxRtg
       - 120:MaxChaRte
       - 124:WChaMax
+      - 120:WRtg # inverter AC rating as last resort
+      - 702:WMaxRtg
 maxdischargepower: # nameplate rating, a configured value overrides it
   source: fallback
   value: {{ .maxdischargepower }}
@@ -100,4 +106,6 @@ maxdischargepower: # nameplate rating, a configured value overrides it
       - 802:WDisChaRteMax
       - 702:WDisChaRteMaxRtg
       - 120:MaxDisChaRte
+      - 120:WRtg # inverter AC rating as last resort
+      - 702:WMaxRtg
 {{- end }}
