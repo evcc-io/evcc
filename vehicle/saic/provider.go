@@ -99,7 +99,7 @@ func (v *Provider) Range() (int64, error) {
 	legacyVal := res.RvsChargeStatus.FuelRangeElec
 	if legacyVal < 10 || legacyVal > 10000 {
 		v.status.Reset()
-		return 0, fmt.Errorf("invalid raw range value: %d: %w", legacyVal, api.ErrMustRetry)
+		return 0, api.ErrMustRetry
 	}
 
 	return legacyVal / 10, nil
