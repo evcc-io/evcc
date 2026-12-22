@@ -332,7 +332,8 @@ func TestQueryFlowBatteryAcrossDays(t *testing.T) {
 		entities[group] = e
 	}
 
-	day1 := time.Date(2026, 9, 1, 0, 0, 0, 0, time.Local)
+	// across a month, the slots are read month by month
+	day1 := time.Date(2026, 8, 31, 0, 0, 0, 0, time.Local)
 	day2, day3 := nextDay(day1), nextDay(nextDay(day1))
 
 	// day 1 night: 2 kWh from the grid into the battery at 0.25

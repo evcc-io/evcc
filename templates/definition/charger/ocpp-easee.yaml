@@ -12,7 +12,7 @@ products:
   - brand: Easee
     description:
       generic: Charge Core (OCPP)
-capabilities: ["rfid", "dim"]
+capabilities: ["rfid", "1p3p", "meter", "dim"]
 requirements:
   description:
     de: |
@@ -24,7 +24,7 @@ requirements:
       * Zum Deaktivieren: `evcc easee-ocpp ... disable`
       * Status prüfen: `evcc easee-ocpp ... status`
       * Die Wallbox gibt den Ladevorgang erst nach Authentifizierung frei, per RFID-Karte oder über die Easee App
-      * Wird keine RFID-Karte verwendet und die Freischaltung soll nicht manuell in der App erfolgen, die erweiterte Option `remotestart` aktivieren
+      * Für die Freischaltung per RFID-Karte oder manuell in der App die erweiterte Option `remotestart` deaktivieren
       * Die Seriennummer des Chargers wird automatisch als Station-ID verwendet
       * Protokoll: OCPP-J v1.6, Websocket, ws://
       * Verbindung über das lokale Netzwerk
@@ -38,17 +38,42 @@ requirements:
       * To disable: `evcc easee-ocpp ... disable`
       * Check status: `evcc easee-ocpp ... status`
       * The wallbox releases charging only after authorization, by RFID card or from the Easee app
-      * If no RFID card is used and charging should not be released manually in the app, enable the advanced option `remotestart`
+      * To release the wallbox by RFID card or manually in the app, disable the advanced option `remotestart`
       * The charger serial number is automatically used as station ID
       * Protocol: OCPP-J v1.6, Websocket, ws://
       * Local network connection
       * Minimum meter interval: 30s
   evcc: ["sponsorship", "skiptest"]
+caveats:
+  - description:
+      de: Aufgrund eines Firmwareproblems kann sich der Ladestart bei 6 A nach einer Phasenumschaltung um etwa fünf Minuten verzögern. Die Wallbox kann währenddessen `SuspendedEVSE` melden und startet den Ladevorgang danach automatisch. Um die Verzögerung zu vermeiden, den minimalen Ladestrom am Ladepunkt auf 7 A einstellen.
+      en: Due to a firmware issue, restarting charging at 6 A after a phase switch can be delayed by about five minutes. The charger can report `SuspendedEVSE` during the delay and then starts charging automatically. To avoid the delay, set the loadpoint’s minimum charging current to 7 A.
 protocols: [ocpp]
 params:
   - preset: ocpp
+  - name: meterinterval
+    default: 30s
+  - name: cloudphases
+    type: bool
+    advanced: true
+    description:
+      de: Phasenumschaltung über Easee Cloud
+      en: Phase switching via Easee Cloud
+    help:
+      de: Experimentell. Benötigt eine explizite Station-ID (Seriennummer) und Easee-Zugangsdaten. Bei einem einzelnen Ladepunkt im TN-Stromkreis darf kein anderer Dienst die dynamischen Stromkreisgrenzen steuern.
+      en: Experimental. Requires an explicit station ID (serial number) and Easee credentials. On a single-charger TN circuit, no other service may control the dynamic circuit limits.
+  - name: user
+    advanced: true
+  - name: password
+    advanced: true
   - name: metervalues
     default: Energy.Active.Import.Register,Power.Active.Import,Current.Import
+  - name: remotestart
+    default: true
 render: |
-  {{ include "ocpp" . }}
-  meterinterval: 30s
+  {{- $settings := include "ocpp" . | trim | trimPrefix "type: ocpp" }}
+  type: ocpp{{ if .cloudphases }}-easee{{ end }}{{ $settings }}
+  {{- if .cloudphases }}
+  user: {{ .user }}
+  password: {{ .password }}
+  {{- end }}

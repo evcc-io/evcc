@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -226,7 +227,19 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 		return false
 	}
 
-	chargePower := site.batteryMaxChargePower()
+	// a loadpoint switching phases pauses and resumes at a different current, measured headroom is not available
+	for _, lp := range site.activeLoadpoints() {
+		if !lp.phaseSwitchCompleted() {
+			site.log.DEBUG.Printf("battery mode: %s switching phases, don't start charging", lp.GetTitle())
+			return true
+		}
+	}
+
+	chargePower, err := site.batteryGridChargePower()
+	if err != nil {
+		site.log.ERROR.Printf("battery mode: don't start charging: %v", err)
+		return true
+	}
 	if chargePower == 0 {
 		return false
 	}
@@ -246,33 +259,54 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 	return false
 }
 
-// batteryCircuitManaged reports whether the root circuit sees the battery: a meterless circuit sums loadpoints only
+// batteryCircuitManaged reports whether the root circuit sees the battery: a meterless circuit sums loadpoints only.
+// Grid charging is only managed if a controllable battery is not exempt: the batteries share one mode,
+// so an exempt battery is held like the others then, but needs no headroom to start.
 func (site *Site) batteryCircuitManaged() bool {
-	return site.circuit != nil && site.circuit.HasMeter()
+	return site.circuit != nil && site.circuit.HasMeter() && slices.ContainsFunc(site.batteryMeters, func(dev config.Device[api.Meter]) bool {
+		meter := dev.Instance()
+		return api.HasCap[api.BatteryController](meter) && !batteryGridChargeExempt(meter)
+	})
 }
 
-// batteryMaxChargePower returns the summed charge power limit of the controllable batteries, 0 if any is unknown
-func (site *Site) batteryMaxChargePower() float64 {
+// batteryGridChargeExempt reports whether the battery's inverter limits its own grid import
+func batteryGridChargeExempt(meter api.Meter) bool {
+	e, ok := api.Cap[api.BatteryGridChargeExempt](meter)
+	return ok && e.GridChargeExempt()
+}
+
+// batteryGridChargePower returns the summed grid charge power of the not exempt batteries that can be grid charged, error if any is unknown.
+// Per battery the grid charge power is used if configured, otherwise the charge power limit.
+func (site *Site) batteryGridChargePower() (float64, error) {
 	var res float64
 	for _, dev := range site.batteryMeters {
 		meter := dev.Instance()
-		if !api.HasCap[api.BatteryController](meter) {
+
+		// a battery that cannot be grid charged draws no charge power
+		if ctrl, ok := api.Cap[api.BatteryController](meter); !ok || !slices.Contains(ctrl.BatteryModes(), api.BatteryCharge) || batteryGridChargeExempt(meter) {
 			continue
 		}
 
-		bpl, ok := api.Cap[api.BatteryPowerLimiter](meter)
-		if !ok {
-			return 0
+		var power float64
+		var err error
+		source := "charge power"
+		if gcl, ok := api.Cap[api.BatteryGridChargeLimiter](meter); ok {
+			source = "grid charge power"
+			power, err = gcl.GetGridChargePower()
+		} else if bpl, ok := api.Cap[api.BatteryPowerLimiter](meter); ok {
+			power, _, err = bpl.GetPowerLimits()
 		}
 
-		charge, _, err := bpl.GetPowerLimits()
-		if err != nil || charge <= 0 {
-			return 0
+		if err != nil {
+			return 0, fmt.Errorf("battery %s %s: %w", deviceTitleOrName(dev), source, err)
 		}
-		res += charge
+		if power <= 0 {
+			return 0, fmt.Errorf("battery %s %s unknown", deviceTitleOrName(dev), source)
+		}
+		res += power
 	}
 
-	return res
+	return res, nil
 }
 
 // batterySocLimitReached reports whether the battery has reached the soc bound

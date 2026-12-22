@@ -481,6 +481,31 @@ func (suite *ocppTestSuite) TestEvBoxExcludedMeasurands() {
 	suite.False(c.cp.HasMeasurement(types.MeasurandVoltage))
 }
 
+func (suite *ocppTestSuite) TestSessionEnergyRegister() {
+	id := suite.stationID("test-session-energy")
+
+	cp, ocppjClient, _ := suite.startChargePoint(id, 1)
+
+	handler := ocppjClient.GetRequestHandler()
+	ocppjClient.SetRequestHandler(func(request ocppapi.Request, requestId string, action string) {
+		if _, ok := request.(*core.GetConfigurationRequest); ok {
+			disabled := "false"
+			suite.Require().NoError(ocppjClient.SendResponse(requestId, core.NewGetConfigurationConfirmation([]core.ConfigurationKey{
+				{Key: ocpp.KeyMeterValueSendTotalEnergy, Value: &disabled},
+			})))
+			return
+		}
+		handler(request, requestId, action)
+	})
+
+	suite.Require().NoError(cp.Start(ocppTestUrl))
+
+	c, err := NewOCPP(suite.T().Context(), id, 1, "", string(types.MeasurandEnergyActiveImportRegister), 0, false, false, false, false, false, ocppTestConnectTimeout)
+	suite.Require().NoError(err)
+
+	suite.True(c.cp.SessionEnergy())
+}
+
 func (suite *ocppTestSuite) TestOfferedCurrentPreparing() {
 	id := suite.stationID("test-preparing")
 
