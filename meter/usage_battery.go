@@ -41,7 +41,16 @@ func (m *batteryCapacityCtx) Decorator(ctx context.Context) (func() (float64, er
 	if get == nil {
 		return nil, nil
 	}
-	return keep(get, true), nil
+	get = keep(get, true)
+
+	return func() (float64, error) {
+		v, err := get()
+		if errors.Is(err, errRatingUnavailable) || errors.Is(err, plugin.ErrNoValue) {
+			// a missing rating is no device failure
+			return 0, api.ErrNotAvailable
+		}
+		return v, err
+	}, nil
 }
 
 // keep serves the last successful read when get fails: the settings are semi-static,

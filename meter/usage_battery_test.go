@@ -75,6 +75,28 @@ func TestBatteryCapacity(t *testing.T) {
 	}
 }
 
+func TestBatteryCapacityUnavailable(t *testing.T) {
+	zero := map[string]any{"source": "const", "value": "0"}
+	failing := map[string]any{"source": "http", "uri": "http://127.0.0.1:1"}
+
+	for _, c := range []struct {
+		capacity    any
+		unavailable bool
+	}{
+		{zero, true},
+		{map[string]any{"source": "fallback", "fallback": zero}, true},
+		{map[string]any{"source": "fallback", "fallback": failing}, false},
+	} {
+		g, err := (&batteryCapacityCtx{Capacity: c.capacity}).Decorator(t.Context())
+		require.NoError(t, err)
+		require.NotNil(t, g)
+
+		_, err = g()
+		require.Error(t, err)
+		require.Equal(t, c.unavailable, errors.Is(err, api.ErrNotAvailable), "%v", err)
+	}
+}
+
 func TestBatteryPowerLimitsPluginError(t *testing.T) {
 	var cc batteryPowerLimitsCtx
 	require.NoError(t, util.DecodeOther(map[string]any{
