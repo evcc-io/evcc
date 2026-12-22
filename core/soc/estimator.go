@@ -19,6 +19,8 @@ const (
 	defaultSoc = 10.0
 	// soc increase in % of measurements remembered, older measurements fade once exceeded
 	maxSoc = 200.0
+	// soc increase in % the learned gradient counts as within a session, so the estimate follows a session that deviates
+	sessionSoc = 20.0
 
 	minChargePower = 1000.0  // charge power at 100% soc (just before the vehicle stops charging)
 	maxChargePower = 50000.0 // charge power up to maxChargeSoc
@@ -65,15 +67,18 @@ func (g Gradient) Efficiency(capacity float64) (float64, bool) {
 	return eff, eff >= minEfficiency && eff <= maxEfficiency
 }
 
+// limit returns the gradient scaled down to at most the given soc increase
+func (g Gradient) limit(soc float64) Gradient {
+	if g.Soc > soc {
+		g.Energy *= soc / g.Soc
+		g.Soc = soc
+	}
+	return g
+}
+
 // add returns the sum with the given measurement, scaled down to at most maxSoc so older measurements fade
 func (g Gradient) add(energy, soc float64) Gradient {
-	res := Gradient{Energy: g.Energy + energy, Soc: g.Soc + soc}
-	if res.Soc > maxSoc {
-		f := maxSoc / res.Soc
-		res.Energy *= f
-		res.Soc *= f
-	}
-	return res
+	return Gradient{Energy: g.Energy + energy, Soc: g.Soc + soc}.limit(maxSoc)
 }
 
 // session holds the per-session estimator state
@@ -156,7 +161,7 @@ func (s *Estimator) learn(socDiff, energyDiff float64) {
 	}
 
 	s.learned = s.prior.add(energyDiff, socDiff)
-	s.energyPerSocStep = s.learned.PerSoc()
+	s.energyPerSocStep = s.prior.limit(sessionSoc).add(energyDiff, socDiff).PerSoc()
 	s.log.DEBUG.Printf("soc gradient updated: socDiff: %.1f%%, energyDiff: %.0fWh, energyPerSocStep: %.1fWh, virtualCapacity: %.0fWh", socDiff, energyDiff, s.energyPerSocStep, s.virtualCapacity())
 
 	if s.store != nil {

@@ -60,7 +60,7 @@ func TestSocEstimation(t *testing.T) {
 		{5001, 50.0, 100.0, 10000},
 		{0, 20.0, 20.0, 10000},
 		{1000, 30.0, 30.0, 10000},
-		{3550, 60.0, 60.0, 9550}, // 85 Wh/% over 30% adds to the 7000 Wh over 70% learned before
+		{3550, 60.0, 60.0, 9100}, // 85 Wh/% over 30% adds to the 100 Wh/% learned before, which counts as 20%
 	}
 
 	for _, tc := range tc {
@@ -123,6 +123,11 @@ func TestGradientLearning(t *testing.T) {
 	}
 	assert.InDelta(t, maxSoc, store.Soc, 1e-9)
 	assert.InDelta(t, 110, store.Energy/store.Soc, 0.01)
+
+	// the running session outweighs the learned gradient, the stored value keeps its full weight
+	charge(130, 20)
+	assert.InDelta(t, 120*100, ce.VirtualCapacity(), 1)
+	assert.InDelta(t, 111.82, store.Energy/store.Soc, 0.01)
 
 	// an implausible measurement is not learned
 	before := store.Gradient
