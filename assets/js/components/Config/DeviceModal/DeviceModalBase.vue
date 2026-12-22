@@ -215,6 +215,7 @@
 										v-model:delay="values['delay']"
 										v-model:timeout="values['timeout']"
 										v-model:tls="values['tls']"
+										v-model:insecure="values['insecure']"
 										:show-tls="values['modbus'] === 'tcpip'"
 										component-id="device"
 									/>

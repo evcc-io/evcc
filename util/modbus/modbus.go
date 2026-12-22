@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-	"net"
 	"strings"
 	"sync"
 	"time"
@@ -30,23 +29,25 @@ const (
 // RTU field is included for compatibility with modbus.tpl which renders rtu: false for TCP
 // TODO remove RTU field (https://github.com/evcc-io/evcc/issues/3360)
 type TcpSettings struct {
-	URI     string
-	ID      uint8
-	RTU     *bool `mapstructure:"rtu"`
-	TLS     bool  `mapstructure:"tls"`
-	Delay   time.Duration
-	Timeout time.Duration
+	URI      string
+	ID       uint8
+	RTU      *bool `mapstructure:"rtu"`
+	TLS      bool  `mapstructure:"tls"`
+	Insecure bool
+	Delay    time.Duration
+	Timeout  time.Duration
 }
 
 // Connection creates a modbus TCP connection from the settings
 func (s TcpSettings) Connection(ctx context.Context) (*Connection, error) {
 	settings := Settings{
-		ID:      s.ID,
-		URI:     s.URI,
-		RTU:     s.RTU,
-		TLS:     s.TLS,
-		Delay:   s.Delay,
-		Timeout: s.Timeout,
+		ID:       s.ID,
+		URI:      s.URI,
+		RTU:      s.RTU,
+		TLS:      s.TLS,
+		Insecure: s.Insecure,
+		Delay:    s.Delay,
+		Timeout:  s.Timeout,
 	}
 
 	return settings.Connection(ctx, Tcp)
@@ -63,6 +64,7 @@ type Settings struct {
 	UDP       bool          `json:"udp,omitempty" yaml:",omitempty"`
 	RTU       *bool         `json:"rtu,omitempty" yaml:",omitempty"`
 	TLS       bool          `json:"tls,omitempty" yaml:",omitempty"`
+	Insecure  bool          `json:"insecure,omitempty" yaml:",omitempty"`
 	Delay     time.Duration `json:"delay,omitempty" yaml:",omitempty"`
 	Timeout   time.Duration `json:"timeout,omitempty" yaml:",omitempty"`
 }
@@ -245,6 +247,10 @@ func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*met
 		return nil, errors.New("invalid modbus configuration: tls is only supported for Modbus TCP")
 	}
 
+	if cfg.Insecure && !cfg.TLS {
+		return nil, errors.New("invalid modbus configuration: insecure requires tls")
+	}
+
 	if cfg.Device != "" {
 		switch strings.ToUpper(cfg.Comset) {
 		case "8N1", "8E1", "8N2":
@@ -289,37 +295,21 @@ func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*met
 		return registeredConnection(ctx, uri, proto, conn)
 
 	default:
-		// use retry outside of grid-x/modbus
 		key := uri
-		var conn *meters.TCP
+		var opts []gridx.TCPClientHandlerOption
 		if cfg.TLS {
 			key += "+tls"
-			conn = newTLSConnection(uri)
-		} else {
-			conn = meters.NewTCP(uri)
+			if cfg.Insecure {
+				key += "+insecure"
+			}
+			// #nosec G402 -- opt-in for devices with self-signed certificates
+			opts = append(opts, gridx.WithTLSConfig(&tls.Config{InsecureSkipVerify: cfg.Insecure}))
 		}
-		conn.Handler.LinkRecoveryTimeout = 0
-		conn.Handler.ProtocolRecoveryTimeout = 0
+
+		// use retry outside of grid-x/modbus: recovery timeouts stay 0, same handler for plain and tls
+		handler := gridx.NewTCPClientHandler(uri, opts...)
+		conn := &meters.TCP{Client: gridx.NewClient(handler), Handler: handler}
 
 		return registeredConnection(ctx, key, proto, conn)
-	}
-}
-
-// newTLSConnection wraps a Modbus TCP socket in TLS. Sungrow AC chargers (and
-// similar devices) present self-signed, per-device certificates, so verification is off.
-func newTLSConnection(uri string) *meters.TCP {
-	host, _, err := net.SplitHostPort(uri)
-	if err != nil {
-		host = uri
-	}
-
-	// #nosec G402 -- device presents a self-signed, per-device certificate
-	tlsConfig := &tls.Config{InsecureSkipVerify: true, ServerName: host}
-
-	handler := gridx.NewTCPClientHandler(uri, gridx.WithTLSConfig(tlsConfig))
-
-	return &meters.TCP{
-		Client:  gridx.NewClient(handler),
-		Handler: handler,
 	}
 }

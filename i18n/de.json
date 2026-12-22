@@ -825,6 +825,8 @@
       "host": "IP Adresse oder Hostname",
       "hostHint": "Beispiel: 192.0.2.2",
       "id": "Modbus ID",
+      "insecure": "Selbstsignierte Zertifikate akzeptieren",
+      "insecureHint": "Das Zertifikat des Geräts nicht prüfen.",
       "port": "Port",
       "protocol": "Modbus Protokoll",
       "protocolHintRtu": "Verbindung über eine RS485 Schnittstelle an einem Ethernet Adapter ohne Protokollübersetzung.",
@@ -834,7 +836,7 @@
       "timeout": "Zeitüberschreitung",
       "timeoutHint": "Optionale maximale Wartezeit auf eine Antwort des Geräts.",
       "tls": "TLS-Verschlüsselung",
-      "tlsHint": "Die Modbus-TCP-Verbindung mit TLS verschlüsseln. Erforderlich für Geräte, die Modbus nur verschlüsselt anbieten, z. B. Sungrow-AC-Ladegeräte auf Port 516."
+      "tlsHint": "Die Modbus-TCP-Verbindung mit TLS verschlüsseln. Erforderlich für Geräte, die Modbus nur verschlüsselt anbieten."
     },
     "modbusproxy": {
       "add": "Proxy-Verbindung hinzufügen",

@@ -45,6 +45,22 @@
 			@update:model-value="(v) => $emit('update:tls', v)"
 		/>
 	</FormRow>
+	<FormRow
+		v-if="showTls && tls"
+		:id="formId('modbusInsecure')"
+		:label="$t('config.modbus.insecure')"
+		:help="$t('config.modbus.insecureHint')"
+	>
+		<PropertyField
+			:id="formId('modbusInsecure')"
+			property="insecure"
+			type="Bool"
+			:label="$t('config.modbus.insecure')"
+			class="me-2"
+			:model-value="insecure"
+			@update:model-value="(v) => $emit('update:insecure', v)"
+		/>
+	</FormRow>
 </template>
 
 <script lang="ts">
@@ -60,9 +76,10 @@ export default defineComponent({
 		delay: [Number, String],
 		timeout: [Number, String],
 		tls: Boolean,
+		insecure: Boolean,
 		showTls: Boolean,
 	},
-	emits: ["update:delay", "update:timeout", "update:tls"],
+	emits: ["update:delay", "update:timeout", "update:tls", "update:insecure"],
 	methods: {
 		formId(name: string): string {
 			return `${name}-${this.componentId}`;
