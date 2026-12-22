@@ -14,8 +14,8 @@ import (
 	"github.com/evcc-io/evcc/util/transport"
 )
 
-// defaultSML is the default JSON group name of the SML readings
-const defaultSML = "SML"
+// DefaultSML is the default JSON group name of the SML readings
+const DefaultSML = "SML"
 
 // Connection is the Tasmota connection
 type Connection struct {
@@ -79,7 +79,7 @@ func (c *Connection) statusSns(sml string) (StatusSNSResponse, error) {
 	if err := c.cmd("Status 8", &raw); err != nil {
 		return res, err
 	}
-	if err := json.Unmarshal(raw, &res); err != nil || sml == "" || sml == defaultSML {
+	if err := json.Unmarshal(raw, &res); err != nil || sml == "" || sml == DefaultSML {
 		return res, err
 	}
 
