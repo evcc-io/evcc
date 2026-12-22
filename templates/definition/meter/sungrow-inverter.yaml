@@ -16,6 +16,8 @@ params:
     id: 1
     baudrate: 9600
   - name: maxacpower
+    service: modbus/read?address=5000&type=input&encoding=uint16&scale=100&{modbus}
+    fallback: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.

@@ -39,6 +39,8 @@ params:
   - name: timeout
     deprecated: true
   - name: maxacpower
+    service: modbus/read?address=30075&type=holding&encoding=uint32&{modbus}
+    fallback: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.
@@ -64,15 +66,21 @@ params:
       de: AC-Laden bleibt aktiv (außer bei einer aktiven Leistungsreduzierung) zum Laden des Speichers aus anderen AC Quellen für Wechselrichterkaskaden. Verhindert u.U. den Standby mit älteren Firmware-Versionen.
   - preset: battery-params
   - name: capacity
+    service: modbus/read?address=37758&type=holding&encoding=uint32&scale=0.001&{modbus}
+    fallback: true
     advanced: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.
   - name: maxchargepower
+    service: modbus/read?address=37046&type=holding&encoding=uint32&{modbus}
+    fallback: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.
   - name: maxdischargepower
+    service: modbus/read?address=37048&type=holding&encoding=uint32&{modbus}
+    fallback: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.

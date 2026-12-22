@@ -26,11 +26,12 @@
 			:device-class="Class"
 			:usage="Usage"
 			:has-device-error="hasDeviceError"
-			:service-values="serviceValues"
+			:service-values="suggestions"
+			:placeholder="fallbackValue"
 			:service-loading="serviceLoading"
 			:label="label"
 			:currency="currency"
-			:default-value="Default"
+			:default-value="Fallback ? undefined : Default"
 		/>
 	</FormRow>
 </template>
@@ -65,6 +66,7 @@ export default {
 		Choice: Array,
 		Class: String,
 		Usage: String,
+		Fallback: Boolean,
 		serviceValues: Array,
 		serviceLoading: Boolean,
 		modelValue: [String, Number, Boolean, Object],
@@ -79,6 +81,18 @@ export default {
 			set(value) {
 				this.$emit("update:modelValue", value);
 			},
+		},
+		suggestions() {
+			// zero means the device has no value
+			return this.Fallback
+				? this.serviceValues?.filter((v) => Number(v) !== 0)
+				: this.serviceValues;
+		},
+		fallbackValue() {
+			// shows the value used while the field is empty
+			return this.Fallback && this.suggestions?.length === 1
+				? String(this.suggestions[0])
+				: undefined;
 		},
 		label() {
 			return this.Description || `[${this.Name}]`;

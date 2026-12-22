@@ -32,6 +32,8 @@ params:
       de: Für einphasige Geräte, die das Summenregister der Netzenergie nicht unterstützen (Modbus-Fehler 65).
       en: For single-phase devices that don't support the grid energy sum register (Modbus exception 65).
   - name: maxacpower
+    service: modbus/read?address=36609&type=holding&encoding=uint16&{modbus}
+    fallback: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.

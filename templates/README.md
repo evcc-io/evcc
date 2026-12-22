@@ -426,6 +426,10 @@ auth:
 
 `readonly: true` marks a display-only parameter whose value comes from its `service`, e.g. a value the user copies into another system. It is shown with a copy button, never saved in the device config and not validated as required. Templates with an `auth` block list it in `auth.params` to show it in the login step. After the login it moves to the advanced section.
 
+### `fallback`
+
+`fallback: true` marks an optional parameter whose empty value is read from the device at runtime, usually via the `fallback` plugin. Its `service` must provide the same value. Do not set it if an empty value means something else, e.g. no limit.
+
 ### `help`
 
 `help` expects language specific help texts via `generic` (language independent), `de`, `en`
@@ -469,6 +473,8 @@ A service that is still collecting data answers with the `Retry-After` header (s
 Values are shown as suggestions, not strict selections - users can always enter custom text values. The UI handles service responses differently based on the parameter configuration and response content:
 
 - **Auto-fill (prepopulation)**: If the service returns exactly **one** value (or exactly one unused `match` for object responses), the parameter is **required**, and the field is currently **empty**, the value will be automatically filled into the field.
+
+- **Fallback value**: If the parameter sets `fallback: true` and the service returns exactly **one** non-zero value, it is shown as placeholder while the field is empty. Nothing is saved.
 
 - **Dropdown suggestions**: In all other cases (multiple values, non-required parameter, or field already has a value), the returned values are shown as a datalist (strings) or a combobox with grouping (objects) for the user to select from or ignore.
 

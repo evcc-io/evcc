@@ -38,6 +38,11 @@ params:
       generic: Credentials
     required: true
     service: demo/echo?user={user}
+  - name: rating
+    description:
+      generic: Device rating
+    service: demo/single
+    fallback: true
 
 render: |
   type: custom
