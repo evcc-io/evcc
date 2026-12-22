@@ -87,9 +87,7 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 		batteryMode = api.BatteryHoldDischarge
 	}
 
-	// NOTE: applyBatteryMode is always called when charge or discharge mode is active to
-	// validate max soc / min soc reserve
-	if modeChanged := batteryMode != api.BatteryUnknown; modeChanged || site.batteryMode == api.BatteryCharge || site.batteryMode == api.BatteryDischarge {
+	if modeChanged := batteryMode != api.BatteryUnknown; modeChanged || site.batteryMode != api.BatteryUnknown {
 		if err := site.applyBatteryMode(batteryMode); err == nil {
 			if modeChanged {
 				site.SetBatteryMode(batteryMode)
@@ -223,7 +221,14 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 		return true
 	}
 
-	if site.batteryMode == api.BatteryCharge {
+	charging := site.batteryMode == api.BatteryCharge
+	for _, dev := range site.batteryMeters {
+		if mode, ok := site.batteryModeApplied[dev.Config().Name]; ok && mode == api.BatteryUnknown {
+			charging = false
+			break
+		}
+	}
+	if charging {
 		return false
 	}
 
@@ -383,8 +388,12 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 			continue
 		}
 
-		// per-device mode so one battery reaching its soc bound does not affect the others
+		name := dev.Config().Name
+		// Reconcile previously controlled devices after a partial or uncertain write.
 		deviceMode := mode
+		if _, ok := site.batteryModeApplied[name]; deviceMode == api.BatteryUnknown && ok {
+			deviceMode = site.batteryMode
+		}
 
 		// hold at the soc bound of the requested mode (max soc for charge, min soc reserve for grid discharge)
 		if (fromToCharge || fromToDischarge) && deviceMode != api.BatteryHoldDischarge {
@@ -413,7 +422,6 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 		}
 
 		// don't re-apply the mode the battery is already in
-		name := dev.Config().Name
 		if applyMode == site.batteryModeApplied[name] {
 			continue
 		}
@@ -424,6 +432,7 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 		deviceMode = applyMode
 
 		if err := batCtrl.SetBatteryMode(deviceMode); err != nil {
+			site.batteryModeApplied[name] = api.BatteryUnknown
 			if !errors.Is(err, api.ErrNotAvailable) {
 				return err
 			}
