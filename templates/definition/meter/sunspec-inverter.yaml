@@ -197,9 +197,9 @@ render: |
     source: sunspec
     {{- include "modbus" . | indent 2 }}
     value:
-      - 124:ChaState
       - 802:SoC
       - 713:SoC
+      - 124:ChaState
   {{- include "sunspec-capacity" . }}
   {{- include "battery-minmaxsoc" . }}
   {{- include "sunspec-battery-power" . }}
