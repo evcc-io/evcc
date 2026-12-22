@@ -141,7 +141,6 @@
       "ocppConfirmContinue": "Your charger has not connected to evcc yet. Are you sure you want to continue?",
       "ocppConnected": "Connected!",
       "ocppDescription": "evcc has a built-in OCPP server. Follow these steps:",
-      "ocppDisabled": "The OCPP server is disabled ({flag}). OCPP chargers can't connect.",
       "ocppHelp": "Copy this URL into your charger's configuration. Check the manufacturer's manual for details. The charger is expected to automatically append its unique identifier (station ID) to the url. In rare cases, you may need to manually specify the identifier. Example: `{url}`",
       "ocppLabel": "OCPP-Server URL",
       "ocppNextStep": "Next step",
@@ -381,6 +380,7 @@
       "configuredDevices": "Configured devices",
       "description": "Configuration that enables evcc to communicate with EEBUS compatible devices like chargers or a control unit of your grid operator. All relevant initialization and certificate generation is done automatically on first start.",
       "descriptionAdvanced": "No changes required. Only perform changes if you really know what you're doing. If you change either the SHIP-id or the certificates, you'll need to pair your devices again.",
+      "disabled": "EEBUS is disabled ({flag}). Devices can't connect.",
       "interfaces": "Interfaces",
       "interfacesHelp": "Limit the network interfaces that EEBUS should use to avoid communication problems. Leave the field blank to use all interfaces. One entry per line.",
       "noConfiguredDevices": "No devices configured by SKI.",
@@ -888,6 +888,7 @@
     },
     "ocpp": {
       "addForwarding": "Add forwarding",
+      "disabled": "The OCPP server is disabled ({flag}). Chargers can't connect.",
       "forwardingStatus": {
         "connected": "Connected",
         "connecting": "Connecting",

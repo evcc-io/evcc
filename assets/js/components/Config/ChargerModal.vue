@@ -7,6 +7,7 @@
 		:has-device-error="hasDeviceError"
 		:is-sponsor="isSponsor"
 		:remote-enabled="remoteEnabled"
+		:disabled-services="disabledServices"
 		:modal-title="modalTitle"
 		tags-usage="charge"
 		:provide-template-options="provideTemplateOptions"
@@ -26,12 +27,7 @@
 		@close="$emit('close')"
 		@reset="reset"
 	>
-		<template v-if="isOcpp && ocppDisabledBy" #template-description>
-			<div class="alert alert-warning mb-4" role="alert" data-testid="ocpp-disabled">
-				{{ $t("config.charger.ocppDisabled", { flag: ocppDisabledBy }) }}
-			</div>
-		</template>
-		<template v-else-if="isOcpp" #template-description>
+		<template v-if="isOcpp" #template-description>
 			<p>{{ $t("config.charger.ocppDescription") }}</p>
 			<ol class="mb-4">
 				<li>{{ $t("config.charger.ocppStep1") }}</li>
@@ -40,7 +36,7 @@
 			</ol>
 		</template>
 
-		<template v-if="isOcpp && !ocppDisabledBy" #after-template-info="{ values }">
+		<template v-if="isOcpp" #after-template-info="{ values }">
 			<FormRow
 				id="chargerOcppUrl"
 				:label="$t('config.charger.ocppLabel')"
@@ -134,7 +130,7 @@ export default defineComponent({
 			type: Object as PropType<Ocpp>,
 			default: () => ({ config: { port: 0 }, status: { stations: [] } }),
 		},
-		ocppDisabledBy: String,
+		disabledServices: Array as PropType<string[]>,
 		isSponsor: Boolean,
 		remoteEnabled: Boolean,
 		name: { type: String, default: "charger" },

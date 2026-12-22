@@ -21,21 +21,16 @@
 			>
 			<DeviceCardEditIcon
 				:editable="editable"
-				:noEditButton="noEditButton || !!disabledBy"
+				:noEditButton="noEditButton || unavailable"
 				:badge="badge"
 				@edit="$emit('edit')"
 			/>
 		</div>
-		<template v-if="disabled || disabledBy">
+		<template v-if="disabled || unavailable">
 			<hr class="mt-3 mb-0 divide" />
 			<div class="disabled-region">
-				<span
-					v-if="disabledBy"
-					class="text-center text-muted"
-					data-testid="device-disabled"
-				>
-					{{ $t("config.general.disabled") }}<br />
-					<code class="text-muted">{{ disabledBy }}</code>
+				<span v-if="unavailable" class="text-muted" data-testid="device-disabled">
+					{{ $t("config.general.disabled") }}
 				</span>
 				<button
 					v-else
@@ -83,8 +78,8 @@ export default {
 		noEditButton: Boolean,
 		badge: Boolean,
 		disabled: Boolean,
-		/* reason, e.g. command line flag. Can't be enabled in the ui. */
-		disabledBy: String,
+		/* disabled, can't be enabled in the ui */
+		unavailable: Boolean,
 		banner: String,
 	},
 	emits: ["edit", "enable"],

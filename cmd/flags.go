@@ -32,13 +32,13 @@ const (
 	flagDisableOnboardingDescription = "Skip the setup wizard and checklist"
 
 	flagDisableEEBus            = "disable-eebus"
-	flagDisableEEBusDescription = "Disable EEBus service (env EVCC_DISABLE_EEBUS)"
+	flagDisableEEBusDescription = "Disable EEBUS service"
 
 	flagDisableOcpp            = "disable-ocpp"
-	flagDisableOcppDescription = "Disable OCPP service (env EVCC_DISABLE_OCPP)"
+	flagDisableOcppDescription = "Disable OCPP service"
 
 	flagDisableSemp            = "disable-semp"
-	flagDisableSempDescription = "Disable SEMP server for SMA Home Manager (env EVCC_DISABLE_SEMP)"
+	flagDisableSempDescription = "Disable SEMP server for SMA Home Manager"
 
 	flagCustomCss            = "custom-css"
 	flagCustomCssDescription = "Additional user-defined CSS file for custom styling. No compatibility guarantees."
