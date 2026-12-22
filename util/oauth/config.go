@@ -27,29 +27,31 @@ func (c *ClientCredentials) Error() error {
 	return nil
 }
 
-// TokenString is a configured token. Pasted tokens may carry line breaks, so whitespace is stripped on decode.
-type TokenString string
-
-// UnmarshalText implements encoding.TextUnmarshaler
-func (t *TokenString) UnmarshalText(text []byte) error {
-	*t = TokenString(strings.Join(strings.Fields(string(text)), ""))
-	return nil
-}
-
 // Tokens contains access and refresh tokens
 type Tokens struct {
-	Access, Refresh TokenString
+	Access, Refresh string
+}
+
+// stripSpace removes all whitespace since pasted tokens may carry line breaks
+func stripSpace(s string) string {
+	return strings.Join(strings.Fields(s), "")
+}
+
+// Secrets returns the tokens for redaction, both as configured and with whitespace stripped
+func (t *Tokens) Secrets() []string {
+	return []string{t.Access, t.Refresh, stripSpace(t.Access), stripSpace(t.Refresh)}
 }
 
 // Token builds token from credentials and returns an error if they are incomplete
 func (t *Tokens) Token() (*oauth2.Token, error) {
-	if t.Access == "" && t.Refresh == "" {
+	access, refresh := stripSpace(t.Access), stripSpace(t.Refresh)
+	if access == "" && refresh == "" {
 		return nil, api.ErrMissingToken
 	}
 
 	return &oauth2.Token{
-		AccessToken:  string(t.Access),
-		RefreshToken: string(t.Refresh),
+		AccessToken:  access,
+		RefreshToken: refresh,
 		Expiry:       time.Now(),
 	}, nil
 }

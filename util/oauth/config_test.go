@@ -21,7 +21,7 @@ func TestTokensStripWhitespace(t *testing.T) {
 		},
 	}, &cc))
 
-	assert.Equal(t, Tokens{Access: "head.payload.sig", Refresh: "refresh"}, cc.Tokens)
+	assert.Equal(t, []string{" head.pay\nload.sig\r\n", "ref\nresh\n", "head.payload.sig", "refresh"}, cc.Tokens.Secrets())
 
 	token, err := cc.Tokens.Token()
 	require.NoError(t, err)
