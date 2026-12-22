@@ -26,7 +26,7 @@ type Connection struct {
 	statusStsG          util.Cacheable[StatusSTSResponse]
 }
 
-// NewConnection creates a Tasmota connection. sml is the JSON group name of the SML readings, defaulting to SML.
+// NewConnection creates a Tasmota connection. sml is the JSON group name of the SML readings.
 func NewConnection(uri, user, password, sml string, channels []int, cache time.Duration) (*Connection, error) {
 	if uri == "" {
 		return nil, errors.New("missing uri")
@@ -71,32 +71,33 @@ func NewConnection(uri, user, password, sml string, channels []int, cache time.D
 	return c, nil
 }
 
-// statusSns reads the sensor status, taking the SML readings from the given group
+// statusSns reads the sensor status, using the given group as SML readings
 func (c *Connection) statusSns(sml string) (StatusSNSResponse, error) {
-	var res StatusSNSResponse
+	var (
+		res StatusSNSResponse
+		raw struct {
+			StatusSNS map[string]json.RawMessage
+		}
+	)
 
-	var raw json.RawMessage
 	if err := c.cmd("Status 8", &raw); err != nil {
 		return res, err
 	}
-	if err := json.Unmarshal(raw, &res); err != nil || sml == "" || sml == DefaultSML {
+
+	if sml != DefaultSML {
+		group, ok := raw.StatusSNS[sml]
+		if !ok {
+			return res, fmt.Errorf("missing sml group: %s", sml)
+		}
+		raw.StatusSNS[DefaultSML] = group
+	}
+
+	b, err := json.Marshal(raw)
+	if err != nil {
 		return res, err
 	}
 
-	var groups struct {
-		StatusSNS map[string]json.RawMessage
-	}
-	if err := json.Unmarshal(raw, &groups); err != nil {
-		return res, err
-	}
-
-	group, ok := groups.StatusSNS[sml]
-	if !ok {
-		return res, fmt.Errorf("missing sml group: %s", sml)
-	}
-
-	res.StatusSNS.SML = SML{}
-	err := json.Unmarshal(group, &res.StatusSNS.SML)
+	err = json.Unmarshal(b, &res)
 	return res, err
 }
 

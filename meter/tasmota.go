@@ -34,6 +34,7 @@ func NewTasmotaFromConfig(other map[string]any) (api.Meter, error) {
 		Usage    string
 		Cache    time.Duration
 	}{
+		SML:     tasmota.DefaultSML,
 		Channel: []int{1},
 		Cache:   time.Second,
 	}

@@ -20,8 +20,7 @@ func TestSMLGroup(t *testing.T) {
 		sml           string
 		power, energy float64
 	}{
-		{"", 779, 22866.3946},
-		{"SML", 779, 22866.3946},
+		{DefaultSML, 779, 22866.3946},
 		{"Haus", -148, 5549.0105},
 	} {
 		t.Run(tc.sml, func(t *testing.T) {
