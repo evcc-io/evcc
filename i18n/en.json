@@ -485,8 +485,8 @@
       "csv": {
         "created": "Created",
         "finished": "Finished",
-        "gridpower": "Grid Power (kW)",
-        "limitpower": "Limit (kW)",
+        "gridpower": "Grid Power (W)",
+        "limitpower": "Limit (W)",
         "type": "Type"
       },
       "customOption": "User-defined integration",
