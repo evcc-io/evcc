@@ -200,11 +200,9 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		implement.Has(wb, implement.PhaseGetter(wb.getPhases))
 
 		// the charger may already run a 1p setpoint after a restart
-		if v, err := wb.getParameter(sma.SetpointWSptMin); err == nil {
-			if f, err := strconv.ParseFloat(v, 64); err == nil && f != 0 {
-				wb.power = math.Abs(f)
-				wb.phases = wb.limits.Phases(wb.power, wb.phases)
-			}
+		if f, err := wb.readSetpoint(); err == nil && !math.IsNaN(f) && f != 0 {
+			wb.power = math.Abs(f)
+			wb.phases = wb.limits.Phases(wb.power, wb.phases)
 		}
 	}
 
@@ -242,11 +240,9 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 	}
 
 	// keep an existing setpoint alive, the loadpoint does not rewrite an unchanged state
-	if v, err := wb.getParameter(sma.SetpointWSptMin); err == nil {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			wb.setpoint = strconv.Itoa(int(math.Round(f)))
-			wb.renew = time.Now().Add(min(wb.refresh, smaRestRefresh))
-		}
+	if f, err := wb.readSetpoint(); err == nil && !math.IsNaN(f) {
+		wb.setpoint = strconv.Itoa(int(math.Round(f)))
+		wb.renew = time.Now().Add(min(wb.refresh, smaRestRefresh))
 	}
 
 	go wb.watchdog(ctx)
@@ -348,16 +344,29 @@ func (wb *SmaRest) Enabled() (bool, error) {
 	return wb.enabled, nil
 }
 
-// setpointEnabled reads the setpoint, if the charger lists it
+// setpointEnabled reads the setpoint state, the charger is not limited without a setpoint
 func (wb *SmaRest) setpointEnabled() (bool, error) {
-	v, err := wb.getParameter(sma.SetpointWSptMin)
+	f, err := wb.readSetpoint()
+	return math.IsNaN(f) || f != 0, err
+}
+
+// readSetpoint reads the active setpoint from the live values, the parameter list omits it. NaN means not limited
+func (wb *SmaRest) readSetpoint() (float64, error) {
+	res, err := wb.measurementG.Get()
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 
-	// an empty value means no setpoint, the charger is not limited
-	f, err := strconv.ParseFloat(v, 64)
-	return err != nil || f != 0, nil
+	for _, el := range res {
+		if el.ChannelId == sma.SetpointWSptMin {
+			if len(el.Values) == 0 {
+				return math.NaN(), nil
+			}
+			return float64(el.Values[0].Value), nil
+		}
+	}
+
+	return 0, &smarest.ErrUnknownMeasurement{Measurement: sma.SetpointWSptMin}
 }
 
 // Enable implements the api.Charger interface
@@ -506,14 +515,13 @@ func (wb *SmaRest) phases1p3p(phases int) error {
 
 // getPhases implements the api.PhaseGetter interface
 func (wb *SmaRest) getPhases() (int, error) {
-	v, err := wb.getParameter(sma.SetpointWSptMin)
+	power, err := wb.readSetpoint()
 	if err != nil {
 		return 0, err
 	}
 
-	power, err := strconv.ParseFloat(v, 64)
 	switch {
-	case err != nil: // not limited, the charger uses its configured maximum
+	case math.IsNaN(power): // not limited, the charger uses its configured maximum
 		power = wb.maxPower()
 	case power == 0: // disabled, phases follow the stored setpoint on enable
 		wb.mu.Lock()
@@ -693,8 +701,10 @@ var _ api.Diagnosis = (*SmaRest)(nil)
 
 // Diagnose implements the api.Diagnosis interface
 func (wb *SmaRest) Diagnose() {
-	if v, err := wb.getMeasurement(sma.OperationEVehChaStt); err == nil {
-		fmt.Printf("\t%s:\t%.0f\n", sma.OperationEVehChaStt, v)
+	for _, id := range []string{sma.OperationEVehChaStt, sma.SetpointWSptMax, sma.SetpointWSptMin} {
+		if v, err := wb.getMeasurement(id); err == nil {
+			fmt.Printf("\t%s:\t%.0f\n", id, v)
+		}
 	}
 
 	for _, id := range []string{
@@ -719,8 +729,6 @@ func (wb *SmaRest) Diagnose() {
 		sma.ChrgAMaxAsym,
 		sma.InverterTmsOutPrc,
 		sma.InverterCtlComMssMod,
-		sma.SetpointWSptMax,
-		sma.SetpointWSptMin,
 	} {
 		p, err := wb.parameter(id)
 		if err != nil {
