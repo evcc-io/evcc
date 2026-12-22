@@ -479,8 +479,8 @@
       "csv": {
         "created": "Skapad",
         "finished": "Klar",
-        "gridpower": "Näteffekt (kW)",
-        "limitpower": "Begränsning (kW)",
+        "gridpower": "Näteffekt (W)",
+        "limitpower": "Begränsning (W)",
         "type": "Typ"
       },
       "customOption": "Egendefinierad integration",
