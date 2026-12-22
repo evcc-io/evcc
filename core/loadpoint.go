@@ -2816,6 +2816,10 @@ NO_DIM:
 
 	// welcome charge takes precedence over mode and limits
 	case lp.welcomeActive():
+		// start on the phases the surplus allows, unless fast charging follows
+		if mode != api.ModeNow && !minSocNotReached && !plannerActive {
+			lp.pvEnableScalePhases(lp.pvEnablePhases(sitePower, batteryPower, lp.effectiveMinCurrent(), lp.effectiveMaxCurrent()))
+		}
 		err = lp.setLimit(lp.effectiveMinCurrent())
 
 	case mode == api.ModeOff:

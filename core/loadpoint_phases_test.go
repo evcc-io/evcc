@@ -969,6 +969,77 @@ func TestUpdatePhaseSwitchWelcomeCharge(t *testing.T) {
 	require.Equal(t, 1, lp.GetPhases())
 }
 
+// TestWelcomeChargePhases verifies that the welcome charge starts on the phases the surplus allows
+func TestWelcomeChargePhases(t *testing.T) {
+	tc := []struct {
+		desc                         string
+		mode                         api.ChargeMode
+		configured, phases, expected int
+		sitePower                    float64
+	}{
+		{"3p, low surplus", api.ModeSmart, 0, 3, 1, -638},
+		{"3p, 3p surplus", api.ModeSmart, 0, 3, 3, -11040},
+		{"1p, low surplus", api.ModeSmart, 0, 1, 1, -638},
+		{"1p, 3p surplus", api.ModeSmart, 0, 1, 3, -11040},
+		{"fixed 3p, low surplus", api.ModeSmart, 3, 3, 3, -638},
+		{"off, low surplus", api.ModeOff, 0, 3, 1, -638},
+		{"now, low surplus", api.ModeNow, 0, 3, 3, -638},
+	}
+
+	for _, tc := range tc {
+		t.Run(tc.desc, func(t *testing.T) {
+			clock := clock.NewMock()
+			ctrl := gomock.NewController(t)
+
+			plainCharger := api.NewMockCharger(ctrl)
+			phaseCharger := api.NewMockPhaseSwitcher(ctrl)
+
+			plainCharger.EXPECT().Status().Return(api.StatusB, nil).AnyTimes()
+			plainCharger.EXPECT().Enabled().Return(false, nil).AnyTimes()
+
+			var calls []any
+			if tc.expected != tc.phases {
+				calls = append(calls, phaseCharger.EXPECT().Phases1p3p(tc.expected).Return(nil))
+			}
+			calls = append(calls,
+				plainCharger.EXPECT().MaxCurrent(int64(minA)).Return(nil),
+				plainCharger.EXPECT().Enable(true).Return(nil),
+			)
+			gomock.InOrder(calls...)
+
+			lp := &Loadpoint{
+				log:         util.NewLogger("foo"),
+				bus:         evbus.New(),
+				clock:       clock,
+				chargeMeter: newChargeMeter(&Null{}),
+				chargeRater: &Null{},
+				chargeTimer: &Null{},
+				progress:    NewProgress(0, 10),
+				wakeUpTimer: NewTimer(),
+				mode:        tc.mode,
+				minCurrent:  minA,
+				maxCurrent:  maxA,
+				status:      api.StatusB,
+				charger: struct {
+					*api.MockCharger
+					*api.MockPhaseSwitcher
+				}{
+					plainCharger,
+					phaseCharger,
+				},
+				phasesConfigured: tc.configured,
+				phases:           tc.phases,
+				welcomeUntil:     clock.Now().Add(welcomeChargeDuration),
+			}
+
+			attachListeners(t, lp)
+
+			lp.Update(tc.sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
+			require.Equal(t, tc.expected, lp.GetPhases())
+		})
+	}
+}
+
 func TestPvScalePhasesCircuitLimits(t *testing.T) {
 	tc := []struct {
 		desc           string
