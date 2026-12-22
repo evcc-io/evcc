@@ -485,8 +485,8 @@
       "csv": {
         "created": "Startzeit",
         "finished": "Endzeit",
-        "gridpower": "Netzbezug (kW)",
-        "limitpower": "Limit (kW)",
+        "gridpower": "Netzbezug (W)",
+        "limitpower": "Limit (W)",
         "type": "Typ"
       },
       "customOption": "Benutzerdefinierte Integration",
