@@ -41,8 +41,8 @@ func NewPowerWallFleetFromConfig(other map[string]any) (api.Meter, error) {
 		cc.Password,
 		cc.Credentials.ID,
 		cc.Credentials.Secret,
-		string(cc.Tokens.Access),
-		string(cc.Tokens.Refresh),
+		cc.Tokens.Access,
+		cc.Tokens.Refresh,
 	)
 	m, err := newPowerWall(log, cc.powerWallConfig)
 	if err != nil {

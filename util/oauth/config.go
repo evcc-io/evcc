@@ -2,7 +2,6 @@ package oauth
 
 import (
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -27,18 +26,9 @@ func (c *ClientCredentials) Error() error {
 	return nil
 }
 
-// TokenString is a configured token. Pasted tokens may carry line breaks, so whitespace is stripped on decode.
-type TokenString string
-
-// UnmarshalText implements encoding.TextUnmarshaler
-func (t *TokenString) UnmarshalText(text []byte) error {
-	*t = TokenString(strings.Join(strings.Fields(string(text)), ""))
-	return nil
-}
-
 // Tokens contains access and refresh tokens
 type Tokens struct {
-	Access, Refresh TokenString
+	Access, Refresh string
 }
 
 // Token builds token from credentials and returns an error if they are incomplete
@@ -48,8 +38,8 @@ func (t *Tokens) Token() (*oauth2.Token, error) {
 	}
 
 	return &oauth2.Token{
-		AccessToken:  string(t.Access),
-		RefreshToken: string(t.Refresh),
+		AccessToken:  t.Access,
+		RefreshToken: t.Refresh,
 		Expiry:       time.Now(),
 	}, nil
 }
