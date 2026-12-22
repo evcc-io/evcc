@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/evcc-io/evcc/util/templates"
@@ -27,6 +29,15 @@ const (
 
 	flagDisableOnboarding            = "disable-onboarding"
 	flagDisableOnboardingDescription = "Skip the setup wizard and checklist"
+
+	flagDisableEEBus            = "disable-eebus"
+	flagDisableEEBusDescription = "Disable EEBus service (env EVCC_DISABLE_EEBUS)"
+
+	flagDisableOcpp            = "disable-ocpp"
+	flagDisableOcppDescription = "Disable OCPP service (env EVCC_DISABLE_OCPP)"
+
+	flagDisableSemp            = "disable-semp"
+	flagDisableSempDescription = "Disable SEMP server for SMA Home Manager (env EVCC_DISABLE_SEMP)"
 
 	flagCustomCss            = "custom-css"
 	flagCustomCssDescription = "Additional user-defined CSS file for custom styling. No compatibility guarantees."
@@ -120,6 +131,12 @@ var flagTemplateTypeDescription = "Custom template type (" + strings.Join(
 	lo.Map([]templates.Class{templates.Charger, templates.Meter, templates.Tariff, templates.Vehicle}, func(t templates.Class, _ int) string {
 		return t.String()
 	}), ", ") + ") (debug only)"
+
+// envBool returns the boolean value of an environment variable, false if unset or invalid
+func envBool(key string) bool {
+	res, _ := strconv.ParseBool(os.Getenv(key))
+	return res
+}
 
 func bind(cmd *cobra.Command, key string, flagName ...string) {
 	name := key

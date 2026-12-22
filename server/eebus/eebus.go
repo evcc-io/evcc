@@ -115,10 +115,23 @@ var (
 	started  func() error // memoized service start; set in NewServer, runs once
 )
 
+// ErrDisabled is returned if the service has been disabled using --disable-eebus
+var ErrDisabled = errors.New("eebus service disabled")
+
+var disabled bool
+
+// Disable prevents using the service, Instance returns ErrDisabled
+func Disable() {
+	disabled = true
+}
+
 // Instance returns the eebus server, starting the service once on first call
 // (OCPP pattern). Returns an error if eebus is unconfigured or start fails.
 func Instance() (*EEBus, error) {
 	if instance == nil {
+		if disabled {
+			return nil, ErrDisabled
+		}
 		return nil, errors.New("eebus not configured")
 	}
 	if err := started(); err != nil {
