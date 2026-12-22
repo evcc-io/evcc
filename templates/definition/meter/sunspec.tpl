@@ -30,7 +30,10 @@ capacity: # nameplate rating, a configured value overrides it
   fallback:
     source: sunspec
     {{- include "modbus" . | indent 4 }}
-    value: 802:WHRtg
+    value:
+      - 802:WHRtg
+      - 713:WHRtg
+      - 120:WHRtg
     scale: 0.001 # Wh to kWh
 {{- end }}
 
@@ -42,7 +45,10 @@ capacity: # nameplate rating, a configured value overrides it
     source: sunspec
     {{- include "modbus-connection" . | indent 4 }}
     id: 1
-    value: 802:WHRtg
+    value:
+      - 802:WHRtg
+      - 713:WHRtg
+      - 120:WHRtg
     scale: 0.001 # Wh to kWh
 {{- end }}
 
@@ -53,14 +59,21 @@ maxchargepower: # nameplate rating, a configured value overrides it
   fallback:
     source: sunspec
     {{- include "modbus" . | indent 4 }}
-    value: 802:WChaRteMax
+    value:
+      - 802:WChaRteMax
+      - 702:WChaRteMaxRtg
+      - 120:MaxChaRte
+      - 124:WChaMax
 maxdischargepower: # nameplate rating, a configured value overrides it
   source: fallback
   value: {{ .maxdischargepower }}
   fallback:
     source: sunspec
     {{- include "modbus" . | indent 4 }}
-    value: 802:WDisChaRteMax
+    value:
+      - 802:WDisChaRteMax
+      - 702:WDisChaRteMaxRtg
+      - 120:MaxDisChaRte
 {{- end }}
 
 {{ define "sunspec-battery-power-tcp" }}
@@ -71,7 +84,11 @@ maxchargepower: # nameplate rating, a configured value overrides it
     source: sunspec
     {{- include "modbus-connection" . | indent 4 }}
     id: 1
-    value: 802:WChaRteMax
+    value:
+      - 802:WChaRteMax
+      - 702:WChaRteMaxRtg
+      - 120:MaxChaRte
+      - 124:WChaMax
 maxdischargepower: # nameplate rating, a configured value overrides it
   source: fallback
   value: {{ .maxdischargepower }}
@@ -79,5 +96,8 @@ maxdischargepower: # nameplate rating, a configured value overrides it
     source: sunspec
     {{- include "modbus-connection" . | indent 4 }}
     id: 1
-    value: 802:WDisChaRteMax
+    value:
+      - 802:WDisChaRteMax
+      - 702:WDisChaRteMaxRtg
+      - 120:MaxDisChaRte
 {{- end }}

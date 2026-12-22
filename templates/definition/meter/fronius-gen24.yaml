@@ -37,16 +37,16 @@ params:
   - preset: battery-params
   - name: capacity
     help:
-      de: Wird vom Gerät gelesen (SunSpec Model 802), falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: Read from the device (SunSpec model 802) if available. Only set if the device does not report a value.
+      de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: Read from the device if available. Only set if the device does not report a value.
   - name: maxchargepower
     help:
-      de: Wird vom Gerät gelesen (SunSpec Model 802), falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: Read from the device (SunSpec model 802) if available. Only set if the device does not report a value.
+      de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: Read from the device if available. Only set if the device does not report a value.
   - name: maxdischargepower
     help:
-      de: Wird vom Gerät gelesen (SunSpec Model 802), falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: Read from the device (SunSpec model 802) if available. Only set if the device does not report a value.
+      de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: Read from the device if available. Only set if the device does not report a value.
   - name: maxchargerate
   - name: watchdog
     default: 60s
