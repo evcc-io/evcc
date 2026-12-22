@@ -879,7 +879,12 @@ func (lp *Loadpoint) SetMinCurrent(current float64) error {
 	lp.Lock()
 	defer lp.Unlock()
 
-	if current > lp.maxCurrent {
+	// no current control, max follows the expected draw
+	if lp.chargerHasFeature(api.SwitchDevice) {
+		if current != lp.maxCurrent {
+			lp.setMaxCurrent(current)
+		}
+	} else if current > lp.maxCurrent {
 		return errors.New("min current must be smaller or equal than max current")
 	}
 
@@ -914,6 +919,11 @@ func (lp *Loadpoint) setMaxCurrent(current float64) {
 func (lp *Loadpoint) SetMaxCurrent(current float64) error {
 	lp.Lock()
 	defer lp.Unlock()
+
+	// no current control, max follows min current
+	if lp.chargerHasFeature(api.SwitchDevice) {
+		return nil
+	}
 
 	if current < lp.minCurrent {
 		return errors.New("max current must be greater or equal than min current")
