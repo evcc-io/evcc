@@ -233,6 +233,12 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		}
 	}
 
+	_, errAccess := wb.getParameter(sma.ChrgChrgLok)
+	_, errRelease := wb.getParameter(sma.ChrgChrgApv)
+	if errAccess == nil && errRelease == nil {
+		implement.Has(wb, implement.StatusReasoner(wb.statusReason))
+	}
+
 	// disconnecting after full charge ends the session on the charger side
 	if v, err := wb.code(sma.ChrgStpWhenFl); err == nil && v == sma.Yes {
 		log.WARN.Println(`"Disconnect after full charge" must be set to "No"`)
@@ -337,10 +343,8 @@ func (wb *SmaRest) status() (sma.Code, error) {
 	return sma.Code(res), err
 }
 
-var _ api.StatusReasoner = (*SmaRest)(nil)
-
-// StatusReason implements the api.StatusReasoner interface
-func (wb *SmaRest) StatusReason() (api.Reason, error) {
+// statusReason implements the api.StatusReasoner interface
+func (wb *SmaRest) statusReason() (api.Reason, error) {
 	access, err := wb.code(sma.ChrgChrgLok)
 	if err != nil {
 		return api.ReasonUnknown, err
@@ -542,7 +546,12 @@ func (wb *SmaRest) GetMinMaxPower() (float64, float64, error) {
 
 // phaseSwitching reports whether the charger is able to charge 1p and 3p
 func (wb *SmaRest) phaseSwitching() bool {
-	if maxPower := wb.maxPower(); maxPower > 0 && maxPower < wb.limits.PhaseThreshold() {
+	maxPower := wb.maxPower()
+	if maxPower == 0 {
+		wb.log.DEBUG.Println("max power unknown, charging 1p only")
+		return false
+	}
+	if maxPower < wb.limits.PhaseThreshold() {
 		wb.log.DEBUG.Printf("max power %.0fW below 3p threshold, charging 1p only", maxPower)
 		return false
 	}

@@ -53,8 +53,8 @@ func TokenSource(log *util.Logger, uri, user, password string) (oauth2.TokenSour
 		password: password,
 	}
 
-	// the charger uses a self-signed certificate
-	c.Client.Transport = request.NewTripper(log, transport.Insecure())
+	// the charger uses a self-signed certificate, token responses bypass the trace log since they are not redacted yet
+	c.Client.Transport = transport.Insecure()
 
 	data := url.Values{
 		"grant_type": {"password"},
