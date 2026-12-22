@@ -13,6 +13,7 @@ import (
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/grid"
+	optimizer "github.com/evcc-io/optimizer/client"
 )
 
 func batteryModeModified(mode api.BatteryMode) bool {
@@ -203,10 +204,70 @@ func (site *Site) batterySuggestionMode() (api.BatteryMode, bool) {
 			return api.BatteryNormal, true
 		}
 
+		if mode == api.BatteryHoldDischarge && site.GetBatteryMode() == api.BatteryCharge && site.batteryPlanGap(time.Now()) {
+			mode = api.BatteryCharge
+		}
+
 		return mode, true
 	}
 
 	return api.BatteryUnknown, false
+}
+
+// batteryPlanGap reports whether running grid charging continues through the current slot because
+// the optimizer resumes it in the next one, see optimizerPlanGap. At equal prices the optimizer
+// may leave the slot empty, which costs a stop and start of the battery.
+func (site *Site) batteryPlanGap(now time.Time) bool {
+	site.RLock()
+	solve := site.optimizer.lastSolve
+	site.RUnlock()
+
+	if solve == nil {
+		return false
+	}
+
+	// attenuating strategies leave slots empty on purpose
+	switch solve.req.Strategy.ChargingStrategy {
+	case optimizer.OptimizerStrategyChargingStrategyAttenuateDemandPeaks,
+		optimizer.OptimizerStrategyChargingStrategyAttenuateFeedinPeaks,
+		optimizer.OptimizerStrategyChargingStrategyAttenuateGridPeaks:
+		return false
+	}
+
+	ts, res := solve.req.TimeSeries, solve.res
+	slot := solve.schedule.activeSlot(now)
+	next := slot + 1
+	if slot < 0 || next >= min(solve.schedule.len(), len(ts.PN), len(ts.Ft), len(ts.Gt), len(res.GridImport)) || ts.PN[slot] > ts.PN[next] {
+		return false
+	}
+
+	// planned charge of the next slot and maximum grid charge power
+	var charge, maxPower float64
+	for i, detail := range solve.details.BatteryDetails {
+		if detail.Type != batteryTypeBattery || next >= len(res.Batteries[i].ChargingPower) {
+			continue
+		}
+
+		bat := solve.req.Batteries[i]
+		power := bat.CMax
+		if bat.CMaxImp > 0 {
+			power = min(power, bat.CMaxImp)
+		}
+
+		charge += float64(res.Batteries[i].ChargingPower[next])
+		maxPower += float64(power)
+	}
+
+	// next slot charges from grid, i.e. beyond the pv surplus while importing
+	hours := solve.schedule.duration(next).Hours()
+	surplus := max(0, float64(ts.Ft[next]-ts.Gt[next]))
+	if (charge-surplus)/hours <= suggestionThreshold || float64(res.GridImport[next])/hours <= suggestionThreshold {
+		return false
+	}
+
+	// charging must fit the import limit on top of the current slot's plan
+	limit := float64(solve.req.Grid.PMaxImp)
+	return limit <= 0 || float64(res.GridImport[slot])/solve.schedule.duration(slot).Hours()+maxPower <= limit
 }
 
 // batteryChargeExceedsCircuit reports whether grid charging exceeds the root circuit's limits: starting needs

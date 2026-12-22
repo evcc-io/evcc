@@ -18,6 +18,7 @@ import (
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
+	optimizer "github.com/evcc-io/optimizer/client"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
 )
@@ -664,6 +665,67 @@ func TestBatteryModeFixedDemandModelled(t *testing.T) {
 		})
 
 		assert.Equal(t, tc.res, site.requiredBatteryMode(false, false, rate), tc.name)
+	}
+}
+
+// TestBatteryPlanGap guards that running grid charging is kept through a short slot the
+// optimizer left empty although it resumes charging in the next one (#37137)
+func TestBatteryPlanGap(t *testing.T) {
+	enableAutomatic(t)
+
+	for _, tc := range []struct {
+		name   string
+		mode   api.BatteryMode
+		modify func(*optimizerSolve)
+		res    api.BatteryMode
+	}{
+		{"equal price", api.BatteryCharge, func(*optimizerSolve) {}, api.BatteryUnknown},
+		{"cheaper gap", api.BatteryCharge, func(s *optimizerSolve) { s.req.TimeSeries.PN[0] = 0.1 }, api.BatteryUnknown},
+		{"pricier gap", api.BatteryCharge, func(s *optimizerSolve) { s.req.TimeSeries.PN[0] = 0.3 }, api.BatteryHoldDischarge},
+		{"not charging", api.BatteryNormal, func(*optimizerSolve) {}, api.BatteryHoldDischarge},
+		{"next slot idle", api.BatteryCharge, func(s *optimizerSolve) { s.res.Batteries[0].ChargingPower[1] = 0 }, api.BatteryHoldDischarge},
+		{"next slot pv", api.BatteryCharge, func(s *optimizerSolve) { s.req.TimeSeries.Ft[1] = 1500 }, api.BatteryHoldDischarge},
+		{"next slot without import", api.BatteryCharge, func(s *optimizerSolve) { s.res.GridImport[1] = 0 }, api.BatteryHoldDischarge},
+		{"import limit", api.BatteryCharge, func(s *optimizerSolve) { s.req.Grid.PMaxImp = 4400 }, api.BatteryHoldDischarge},
+		{"within import limit", api.BatteryCharge, func(s *optimizerSolve) { s.req.Grid.PMaxImp = 4600 }, api.BatteryUnknown},
+		{"grid charge power", api.BatteryCharge, func(s *optimizerSolve) {
+			s.req.Grid.PMaxImp = 4400
+			s.req.Batteries[0].CMaxImp = 3000
+		}, api.BatteryUnknown},
+		{"attenuate", api.BatteryCharge, func(s *optimizerSolve) {
+			s.req.Strategy.ChargingStrategy = optimizer.OptimizerStrategyChargingStrategyAttenuateGridPeaks
+		}, api.BatteryHoldDischarge},
+		{"expired", api.BatteryCharge, func(s *optimizerSolve) { s.schedule.dt = []int{0, 0} }, api.BatteryHoldDischarge},
+		{"last slot", api.BatteryCharge, func(s *optimizerSolve) { s.schedule.dt = s.schedule.dt[:1] }, api.BatteryHoldDischarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// 180s left in the current slot, 500W home, 4kW battery charge in the next slot
+			now := time.Now()
+			dt := []int{180, 900}
+
+			solve := &optimizerSolve{
+				req: optimizer.OptimizationInput{
+					Batteries:  []optimizer.BatteryConfig{{CMax: 4000}},
+					TimeSeries: optimizer.TimeSeries{Dt: dt, Gt: []float32{25, 125}, Ft: []float32{0, 0}, PN: []float32{0.2, 0.2}},
+				},
+				details:  requestDetails{BatteryDetails: []batteryDetail{{Type: batteryTypeBattery, Name: "bat"}}},
+				res:      optimizer.OptimizationResult{Batteries: []optimizer.BatteryResult{{ChargingPower: []float32{0, 1000}}}, GridImport: []float32{25, 1125}},
+				schedule: optimizerSchedule{timestamps: []time.Time{now, now.Add(180 * time.Second)}, dt: dt},
+			}
+			tc.modify(solve)
+
+			site := &Site{
+				log:           util.NewLogger("foo"),
+				batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{Name: "bat"}, api.Meter(nil))},
+				batteryMode:   tc.mode,
+			}
+			site.setLastOptimizerSolve(solve)
+			site.setSuggestions(map[string]types.Suggestion{
+				batteryKey("bat"): {Action: api.BatteryHoldDischarge.String()},
+			})
+
+			assert.Equal(t, tc.res, site.requiredBatteryMode(false, false, api.Rate{}))
+		})
 	}
 }
 
