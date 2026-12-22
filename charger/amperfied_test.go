@@ -195,3 +195,75 @@ func TestAmperfiedWakeUpSkippedDuringPhaseSwitch(t *testing.T) {
 	require.NoError(t, wb.WakeUp())
 	assert.Equal(t, []uint16{0, 1}, h.written(ampRegRemoteLock))
 }
+
+func TestAmperfiedPhasesIgnoredWhileNotCharging(t *testing.T) {
+	wb, h := ampTestCharger(t, 5, 60, 3)
+
+	require.NoError(t, wb.phases1p3p(1))
+	assert.Equal(t, []uint16{1}, h.written(ampRegPhaseSwitchControl))
+
+	// charger did not switch, neither report a mismatch nor repeat the command
+	wb.switchDuration = 0
+	for range 2 {
+		phases, err := wb.getPhases()
+		require.NoError(t, err)
+		assert.Equal(t, 1, phases)
+	}
+	assert.Equal(t, []uint16{1}, h.written(ampRegPhaseSwitchControl))
+
+	// vehicle may be asleep
+	require.NoError(t, wb.WakeUp())
+	assert.Equal(t, []uint16{0, 1}, h.written(ampRegRemoteLock))
+
+	// charger executes the previous command by itself
+	h.setInput(ampRegChargingState, 7)
+	h.setInput(ampRegPhaseSwitchState, 0)
+	phases, err := wb.getPhases()
+	require.NoError(t, err)
+	assert.Equal(t, 1, phases)
+	assert.Equal(t, []uint16{1}, h.written(ampRegPhaseSwitchControl))
+
+	// repeat once charging
+	h.setInput(ampRegPhaseSwitchState, 3)
+	phases, err = wb.getPhases()
+	require.NoError(t, err)
+	assert.Equal(t, 1, phases)
+	assert.Equal(t, []uint16{1, 1}, h.written(ampRegPhaseSwitchControl))
+
+	// actual phases are reported if the charger fails to switch while charging
+	wb.switchDuration = 0
+	phases, err = wb.getPhases()
+	require.NoError(t, err)
+	assert.Equal(t, 3, phases)
+}
+
+func TestAmperfiedPhasesIgnoredRetryOnEnable(t *testing.T) {
+	wb, h := ampTestCharger(t, 5, 60, 3)
+
+	require.NoError(t, wb.phases1p3p(1))
+	wb.switchDuration = 0
+	_, err := wb.getPhases()
+	require.NoError(t, err)
+
+	require.NoError(t, wb.Enable(false))
+	require.NoError(t, wb.Enable(true))
+	assert.Equal(t, []uint16{1, 1}, h.written(ampRegPhaseSwitchControl))
+}
+
+func TestAmperfiedPhasesChangedByCharger(t *testing.T) {
+	wb, h := ampTestCharger(t, 5, 60, 3)
+
+	require.NoError(t, wb.phases1p3p(1))
+	wb.switchDuration = 0
+
+	// confirmed switch
+	h.setInput(ampRegPhaseSwitchState, 1)
+	phases, err := wb.getPhases()
+	require.NoError(t, err)
+	assert.Equal(t, 1, phases)
+
+	h.setInput(ampRegPhaseSwitchState, 3)
+	phases, err = wb.getPhases()
+	require.NoError(t, err)
+	assert.Equal(t, 3, phases)
+}

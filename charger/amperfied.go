@@ -43,6 +43,7 @@ type Amperfied struct {
 	switchStart    time.Time
 	switchDuration time.Duration
 	switchPending  bool // phase switch deferred until the charger accepts it
+	switchRetry    bool // command was sent while not charging and may have been ignored
 }
 
 const (
@@ -242,6 +243,11 @@ func (wb *Amperfied) Enable(enable bool) error {
 	}
 
 	if enable {
+		// enabling gives an ignored command another chance before charging starts
+		if wb.switchPending {
+			wb.switchRetry = false
+		}
+
 		if err := wb.applyPendingPhases(); err != nil {
 			wb.log.WARN.Printf("deferred phase switch: %v", err)
 		}
@@ -414,7 +420,7 @@ func (wb *Amperfied) WakeUp() error {
 
 // phases1p3p implements the api.PhaseSwitcher interface
 func (wb *Amperfied) phases1p3p(phases int) error {
-	accepted, err := wb.phaseSwitchAccepted()
+	accepted, charging, err := wb.phaseSwitchAccepted()
 	if err != nil {
 		return err
 	}
@@ -424,14 +430,15 @@ func (wb *Amperfied) phases1p3p(phases int) error {
 		wb.log.DEBUG.Printf("phase switch to %dp deferred until charger is enabled", phases)
 		wb.phases = phases
 		wb.switchPending = true
+		wb.switchRetry = false
 		return nil
 	}
 
-	return wb.switchPhases(phases)
+	return wb.switchPhases(phases, charging)
 }
 
 // switchPhases commands the phase switch
-func (wb *Amperfied) switchPhases(phases int) error {
+func (wb *Amperfied) switchPhases(phases int, charging bool) error {
 	b, err := wb.conn.ReadHoldingRegisters(ampRegPhaseSwitchDuration, 1)
 	if err != nil {
 		return fmt.Errorf("phase-switch duration: %w", err)
@@ -443,30 +450,34 @@ func (wb *Amperfied) switchPhases(phases int) error {
 
 	wb.phases = phases
 	wb.switchPending = false
+	wb.switchRetry = !charging
 	wb.switchStart = time.Now()
 	wb.switchDuration = time.Duration(binary.BigEndian.Uint16(b)) * time.Second
 
 	return nil
 }
 
-// phaseSwitchAccepted returns true if the charger executes a phase switch command,
-// which requires a connected vehicle and an enabled charger
-func (wb *Amperfied) phaseSwitchAccepted() (bool, error) {
+// phaseSwitchAccepted returns if the charger accepts a phase switch command, which requires a
+// connected vehicle and an enabled charger. It is only executed reliably while charging.
+func (wb *Amperfied) phaseSwitchAccepted() (accepted, charging bool, err error) {
 	b, err := wb.conn.ReadInputRegisters(ampRegChargingState, 1)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 
 	// status B or C
-	if s := binary.BigEndian.Uint16(b); s < 4 || s > 7 {
-		return false, nil
+	s := binary.BigEndian.Uint16(b)
+	if s < 4 || s > 7 {
+		return false, false, nil
 	}
 
 	if b, err = wb.conn.ReadHoldingRegisters(ampRegAmpsConfig, 1); err != nil {
-		return false, err
+		return false, false, err
 	}
 
-	return binary.BigEndian.Uint16(b) != 0, nil
+	accepted = binary.BigEndian.Uint16(b) != 0
+
+	return accepted, accepted && s >= 6, nil
 }
 
 // applyPendingPhases executes a deferred phase switch once the charger accepts it
@@ -475,8 +486,8 @@ func (wb *Amperfied) applyPendingPhases() error {
 		return nil
 	}
 
-	accepted, err := wb.phaseSwitchAccepted()
-	if err != nil || !accepted {
+	accepted, charging, err := wb.phaseSwitchAccepted()
+	if err != nil || !accepted || wb.switchRetry && !charging {
 		return err
 	}
 
@@ -485,13 +496,17 @@ func (wb *Amperfied) applyPendingPhases() error {
 		return err
 	}
 
-	// charger already runs on the desired phases
-	if int(binary.BigEndian.Uint16(b)) == wb.phases {
-		wb.switchPending = false
+	switch int(binary.BigEndian.Uint16(b)) {
+	case 0:
+		// charger is already switching
 		return nil
+	case wb.phases:
+		wb.switchPending = false
+		wb.switchRetry = false
+		return nil
+	default:
+		return wb.switchPhases(wb.phases, charging)
 	}
-
-	return wb.switchPhases(wb.phases)
 }
 
 // switchCommanded returns true while the charger may not yet have started the commanded switch
@@ -537,7 +552,17 @@ func (wb *Amperfied) getPhases() (int, error) {
 	}
 
 	phases := int(binary.BigEndian.Uint16(b))
-	if phases == 0 {
+
+	switch {
+	case phases == 0:
+		return wb.phases, nil
+
+	case phases == wb.phases:
+		wb.switchRetry = false
+
+	case wb.switchRetry:
+		wb.log.DEBUG.Printf("phase switch to %dp not executed, retry when charging", wb.phases)
+		wb.switchPending = true
 		return wb.phases, nil
 	}
 
