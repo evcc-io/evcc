@@ -50,7 +50,7 @@ func TestSMLGroup(t *testing.T) {
 	require.ErrorContains(t, err, "missing sml group")
 }
 
-// plugs have no SML group, both as charger (empty name) and as meter (default name)
+// plugs have no SML group, neither as charger nor as meter
 func TestPlugWithoutSML(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"StatusSNS":{"ENERGY":{"Total":1290.396,"Power":47.11}}}`)
