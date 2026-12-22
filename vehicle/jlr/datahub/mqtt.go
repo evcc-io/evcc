@@ -234,7 +234,7 @@ func (v *Connector) start() {
 			<-prev
 		}
 
-		v.run(ctx)
+		pluginmqtt.RunWithToken(ctx, v.log, v.ts, v.runSession)
 	}()
 }
 
@@ -300,39 +300,6 @@ func (v *Connector) trySubscribe(s *session, vin string) error {
 	return nil
 }
 
-func (v *Connector) run(ctx context.Context) {
-	bo := backoff.NewExponentialBackOff(backoff.WithInitialInterval(5*time.Second), backoff.WithMaxInterval(5*time.Minute), backoff.WithMaxElapsedTime(0))
-
-	wait := func() {
-		select {
-		case <-ctx.Done():
-		case <-time.After(bo.NextBackOff()):
-		}
-	}
-
-	for ctx.Err() == nil {
-		token, err := v.ts.Token()
-		if err != nil {
-			v.log.ERROR.Printf("token: %v", err)
-			wait()
-			continue
-		}
-
-		if err := v.runSession(ctx, token); err != nil {
-			v.log.ERROR.Println(err)
-
-			if ce, ok := errors.AsType[*autopaho.ConnackError](err); ok && (ce.ReasonCode == packets.ConnackBadUsernameOrPassword || ce.ReasonCode == packets.ConnackNotAuthorized) {
-				v.log.ERROR.Println("check client id and account id, and that the stream is activated in the JLR portal")
-			}
-
-			wait()
-			continue
-		}
-
-		bo.Reset()
-	}
-}
-
 // runSession streams until the connection must be renewed or the connector is stopped
 func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 	u, err := url.Parse(StreamingURL)
@@ -349,7 +316,12 @@ func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 	}
 	defer disconnected()
 
-	cm, err := pluginmqtt.Connect(ctx, autopaho.ClientConfig{
+	deadline := time.Now().Add(maxSession)
+	if exp := token.Expiry.Add(-time.Minute); !token.Expiry.IsZero() && exp.Before(deadline) {
+		deadline = exp
+	}
+
+	err = pluginmqtt.Session(ctx, autopaho.ClientConfig{
 		ServerUrls: []*url.URL{u},
 		KeepAlive:  60,
 		// the broker session survives token renewal, messages published meanwhile are delivered on reconnect
@@ -374,28 +346,17 @@ func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 				v.handle(m.Topic, m.Payload)
 			}),
 		},
-	}, timeout)
-	if err != nil {
-		return fmt.Errorf("connect: %w", err)
+	}, timeout, deadline, nil)
+
+	if ce, ok := errors.AsType[*autopaho.ConnackError](err); ok && (ce.ReasonCode == packets.ConnackBadUsernameOrPassword || ce.ReasonCode == packets.ConnackNotAuthorized) {
+		return fmt.Errorf("%w, check client id and account id, and that the stream is activated in the JLR portal", err)
 	}
 
-	defer func() { _ = cm.Disconnect(context.Background()) }()
-
-	deadline := time.Now().Add(maxSession)
-	if exp := token.Expiry.Add(-time.Minute); !token.Expiry.IsZero() && exp.Before(deadline) {
-		deadline = exp
-	}
-
-	expired, cancel := context.WithDeadline(ctx, deadline)
-	defer cancel()
-
-	<-expired.Done()
-
-	if ctx.Err() == nil {
+	if err == nil && ctx.Err() == nil {
 		v.log.DEBUG.Println("renewing streaming session")
 	}
 
-	return nil
+	return err
 }
 
 // handle dispatches a message received on account/{account}/vehicles/{vin}/{category}
