@@ -41,16 +41,16 @@ func TestLoadpointDim(t *testing.T) {
 	// dim with residual power
 	dimmer.EXPECT().Dimmed().Return(false, nil)
 	dimmer.EXPECT().Dim(true, 4200.0).Return(nil)
-	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, &dimState{active: true})
+	lp.Update(0, 0, nil, nil, false, false, EnergyShares{}, nil, nil, &dimState{active: true})
 
 	// unchanged decision is not re-applied
 	dimmer.EXPECT().Dimmed().Return(true, nil)
-	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, &dimState{active: true})
+	lp.Update(0, 0, nil, nil, false, false, EnergyShares{}, nil, nil, &dimState{active: true})
 
 	// fallback while dimmed re-applies 0W
 	dimmer.EXPECT().Dimmed().Return(true, nil)
 	dimmer.EXPECT().Dim(true, 0.0).Return(nil)
-	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, &dimState{active: true, fallback: true})
+	lp.Update(0, 0, nil, nil, false, false, EnergyShares{}, nil, nil, &dimState{active: true, fallback: true})
 
 	assert.True(t, ctrl.Satisfied())
 }
@@ -87,11 +87,11 @@ func TestLoadpointDimExempt(t *testing.T) {
 	// dimmed device is released
 	dimmer.EXPECT().Dimmed().Return(true, nil)
 	dimmer.EXPECT().Dim(false, 0.0).Return(nil)
-	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, &dimState{active: true})
+	lp.Update(0, 0, nil, nil, false, false, EnergyShares{}, nil, nil, &dimState{active: true})
 
 	// undimmed device is left alone
 	dimmer.EXPECT().Dimmed().Return(false, nil)
-	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, &dimState{active: true})
+	lp.Update(0, 0, nil, nil, false, false, EnergyShares{}, nil, nil, &dimState{active: true})
 
 	assert.True(t, ctrl.Satisfied())
 }

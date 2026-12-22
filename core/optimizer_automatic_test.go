@@ -160,9 +160,9 @@ func TestOptimizerGate(t *testing.T) {
 
 		// grid import above min power, no measured surplus
 		if tc.buffered {
-			lp.Update(1972, 1737, nil, nil, true, true, 0, nil, nil, nil)
+			lp.Update(1972, 1737, nil, nil, true, true, EnergyShares{}, nil, nil, nil)
 		} else {
-			lp.Update(2000, 0, nil, nil, false, false, 0, nil, nil, nil)
+			lp.Update(2000, 0, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 		}
 
 		ctrl.Finish()
@@ -187,7 +187,7 @@ func TestOptimizerSurplusRegime(t *testing.T) {
 	// surplus dip: the loadpoint steps down to min current while the disable
 	// timer runs instead of disabling right away
 	charger.EXPECT().MaxCurrent(int64(minA))
-	lp.Update(4000, 0, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(4000, 0, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 	assert.False(t, lp.pvTimer.Equal(elapsed), "pv timer must not stay elapsed")
 	assert.False(t, lp.pvTimer.IsZero(), "pv disable timer must be running")
@@ -333,7 +333,7 @@ func TestOptimizerBatteryFed(t *testing.T) {
 
 	// grid balanced, battery discharging into the site
 	charger.EXPECT().MaxCurrent(int64(minA))
-	lp.Update(2700, 2700, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(2700, 2700, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 	assert.True(t, lp.pvTimer.Equal(elapsed), "pv timer must be elapsed, not running towards disable")
 	assert.True(t, lp.enabled)
@@ -357,7 +357,7 @@ func TestOptimizerFullPowerPvShortfall(t *testing.T) {
 
 	// measured: 771W grid import plus 2185W home battery discharge feed the vehicle
 	charger.EXPECT().MaxCurrent(int64(minA))
-	lp.Update(771+2185, 2185, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(771+2185, 2185, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 	assert.False(t, lp.pvTimer.Equal(elapsed), "pv timer must not be elapsed by a pv-covered plan")
 
@@ -378,7 +378,7 @@ func TestOptimizerFullPowerPvExport(t *testing.T) {
 
 	// measured: 1094W grid import feeds the vehicle
 	charger.EXPECT().MaxCurrent(int64(maxA - 5))
-	lp.Update(1094, 0, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(1094, 0, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 	assert.False(t, lp.pvTimer.Equal(elapsed), "pv timer must not be elapsed by a pv-covered plan")
 
@@ -493,7 +493,7 @@ func TestOptimizerGateInactive(t *testing.T) {
 	assert.Nil(t, lp.activeSuggestion())
 
 	// pv is balanced at zero site power, a gated loadpoint would go to max current
-	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(0, 0, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 	ctrl.Finish()
 }
@@ -508,7 +508,7 @@ func TestOptimizerGateStale(t *testing.T) {
 
 	assert.Nil(t, lp.activeSuggestion())
 
-	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(0, 0, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 	ctrl.Finish()
 }
@@ -971,7 +971,7 @@ func TestOptimizerPlanGapPower(t *testing.T) {
 	})
 
 	charger.EXPECT().MaxCurrent(int64(12))
-	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(0, 0, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 	assert.True(t, lp.planActive)
 
@@ -998,7 +998,7 @@ func TestOptimizerPlanAboveLimit(t *testing.T) {
 	})
 
 	charger.EXPECT().MaxCurrent(int64(maxA))
-	lp.Update(2000, 0, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(2000, 0, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 	assert.True(t, lp.planActive)
 	assert.True(t, lp.planSlotEnd.IsZero())
@@ -1183,7 +1183,7 @@ func TestOptimizerLateChargingHold(t *testing.T) {
 		lp.setSuggestion(&full)
 
 		tc.expect(charger)
-		lp.Update(2000, 0, nil, nil, false, false, 0, nil, nil, nil)
+		lp.Update(2000, 0, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 		ctrl.Finish()
 	}
@@ -1227,7 +1227,7 @@ func TestLateChargingHoldPlanner(t *testing.T) {
 		lp.planStrategy = api.PlanStrategy{Precondition: tc.precondition}
 
 		tc.expect(charger)
-		lp.Update(-5000, 0, nil, nil, false, false, 0, nil, nil, nil)
+		lp.Update(-5000, 0, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 		ctrl.Finish()
 	}

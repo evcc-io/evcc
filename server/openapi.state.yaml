@@ -1087,6 +1087,12 @@ components:
         last7d:
           $ref: "#/components/schemas/PeriodStats"
           description: Energy stats of the last 7 days.
+        sessionAutarky:
+          description: Self-sufficiency of the current charging session between 0 and 1, counting solar energy directly or via the home battery.
+          type: number
+        sessionBatteryShare:
+          description: Share of home battery energy in the current charging session between 0 and 1, whatever the battery was charged from.
+          type: number
         sessionCo2PerKWh:
           description: Average CO₂ emissions of the current charging session in g/kWh.
           type: number
@@ -1102,8 +1108,8 @@ components:
           description: Average energy price of the current charging session per kWh in the configured currency.
           type: number
           nullable: true
-        sessionSolarPercentage:
-          description: Share of solar energy in the current charging session in %.
+        sessionPvShare:
+          description: Share of solar energy used directly in the current charging session between 0 and 1.
           type: number
         smartCostActive:
           description: Fast charging with cheap or clean grid energy is currently active.
@@ -1244,11 +1250,13 @@ components:
         - priority
         - pvAction
         - pvRemaining
+        - sessionAutarky
+        - sessionBatteryShare
         - sessionCo2PerKWh
         - sessionEnergy
         - sessionPrice
         - sessionPricePerKWh
-        - sessionSolarPercentage
+        - sessionPvShare
         - smartCostActive
         - smartCostLimit
         - smartCostNextStart
@@ -2003,14 +2011,14 @@ components:
         chargedKWh:
           description: Total charged energy in kWh.
           type: number
-        solarPercentage:
-          description: Share of solar energy in %.
+        autarky:
+          description: Self-sufficiency of charging between 0 and 1, counting solar energy directly or via the home battery.
           type: number
       required:
         - avgCo2
         - avgPrice
         - chargedKWh
-        - solarPercentage
+        - autarky
     TimeseriesEntry:
       description: A forecast value at a point in time as [ts, val] array. ts is unix seconds, val is power in W.
       type: array

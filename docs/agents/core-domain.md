@@ -115,7 +115,7 @@ autarky = pvShare + batteryShare * battery.pvShare
 
 Home and loadpoint consumption each split into PV, battery and grid. PV covers the consumption first, home comes before loadpoints. The battery share costs the price of the stored energy (`battery.price`, priced once per slot from the history), or the feed-in price while that is unknown. CO2 follows the same split.
 
-`autarkyHome` and `autarkyLoadpoints` are the self-sufficiency of home and loadpoint consumption: the share covered by PV, directly or via the battery. Grid energy from the battery counts as import, as for the autarky of the Energy page. Sessions accumulate it as `solarPercentage`.
+`autarkyHome` and `autarkyLoadpoints` are the self-sufficiency of home and loadpoint consumption: the share covered by PV, directly or via the battery. Grid energy from the battery counts as import, as for the autarky of the Energy page. Sessions accumulate it as `autarky`, next to `pvShare` and `batteryShare`, the shares of the charged energy taken from PV directly and from the battery.
 
 ## Concurrency Model
 

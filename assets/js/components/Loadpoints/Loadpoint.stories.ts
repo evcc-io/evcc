@@ -52,7 +52,7 @@ const baseState = {
   sessionPrice: 0.066,
   sessionPricePerKWh: 0.083,
   sessionCo2PerKWh: 11.813,
-  sessionSolarPercentage: 95.312,
+  sessionAutarky: 0.95312,
   batteryBoost: false,
   planActive: false,
   planEnergy: 0,

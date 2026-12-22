@@ -68,7 +68,7 @@ export default defineComponent({
 		sessionPricePerKWh: { type: Number, default: 0 },
 		sessionPrice: { type: Number, default: 0 },
 		currency: String as PropType<CURRENCY>,
-		sessionSolarPercentage: { type: Number, default: 0 },
+		sessionAutarky: { type: Number, default: 0 },
 		chargeRemainingDurationInterpolated: { type: Number, default: 0 },
 		chargeDurationInterpolated: Number,
 		sessionEnergy: { type: Number, default: 0 },
@@ -103,7 +103,7 @@ export default defineComponent({
 				}),
 				option("finished", this.fmtHourMinute(this.finishTime), { available: remaining }),
 				option("duration", this.fmtDuration(this.chargeDurationInterpolated)),
-				option("solar", this.fmtPercentage(this.sessionSolarPercentage, 1)),
+				option("solar", this.fmtPercentage(this.sessionAutarky * 100, 1)),
 				option("avgPrice", this.fmtAvgPrice(this.sessionPricePerKWh), {
 					valueSm: this.fmtAvgPriceShort(this.sessionPricePerKWh),
 					available: priced,

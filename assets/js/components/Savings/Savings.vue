@@ -353,7 +353,7 @@ export default defineComponent({
 			return this.currentStatistics.chargedKWh;
 		},
 		solarPercentage() {
-			return this.currentStatistics.solarPercentage;
+			return (this.currentStatistics.autarky ?? 0) * 100;
 		},
 		solarCharged() {
 			return (this.solarPercentage / 100) * this.totalCharged;

@@ -164,8 +164,8 @@ export interface StatisticsData {
   avgPrice: number;
   /** Total charged energy in kWh. */
   chargedKWh: number;
-  /** Share of solar energy in %. */
-  solarPercentage: number;
+  /** Self-sufficiency of charging between 0 and 1, counting solar energy directly or via the home battery. */
+  autarky: number;
 }
 
 /** Charging statistics, keyed by time period. */
@@ -810,6 +810,10 @@ export interface Loadpoint {
   last24h?: PeriodStats;
   /** Energy stats of the last 7 days. */
   last7d?: PeriodStats;
+  /** Self-sufficiency of the current charging session between 0 and 1, counting solar energy directly or via the home battery. */
+  sessionAutarky: number;
+  /** Share of home battery energy in the current charging session between 0 and 1, whatever the battery was charged from. */
+  sessionBatteryShare: number;
   /** Average CO₂ emissions of the current charging session in g/kWh. */
   sessionCo2PerKWh: number | null;
   /** Energy charged in the current charging session in Wh. */
@@ -818,8 +822,8 @@ export interface Loadpoint {
   sessionPrice: number | null;
   /** Average energy price of the current charging session per kWh in the configured currency. */
   sessionPricePerKWh: number | null;
-  /** Share of solar energy in the current charging session in %. */
-  sessionSolarPercentage: number;
+  /** Share of solar energy used directly in the current charging session between 0 and 1. */
+  sessionPvShare: number;
   /** Fast charging with cheap or clean grid energy is currently active. */
   smartCostActive: boolean;
   /** Price or emission limit for fast charging with grid energy. */

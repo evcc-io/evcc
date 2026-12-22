@@ -180,7 +180,7 @@ export default defineComponent({
 		sessionCo2PerKWh: Number as PropType<number | null>,
 		sessionPricePerKWh: Number as PropType<number | null>,
 		sessionPrice: Number as PropType<number | null>,
-		sessionSolarPercentage: Number,
+		sessionAutarky: Number,
 
 		// charger
 		chargerStatusReason: String as PropType<CHARGER_STATUS_REASON | null>,

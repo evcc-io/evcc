@@ -54,15 +54,24 @@ func TestSimulation(t *testing.T) {
 	assert.Zero(t, pv(0, now.Add(6*time.Hour)), "night")
 	assert.Greater(t, june, 3*december)
 
-	var sessions float64
+	var sessions, pv, battery, autarky float64
 	vehicles := map[string]int{}
 	for _, s := range s.sessions {
 		sessions += s.ChargedEnergy
+		pv += s.ChargedEnergy * *s.PvShare
+		battery += s.ChargedEnergy * *s.BatteryShare
+		autarky += s.ChargedEnergy * *s.Autarky
 		vehicles[s.Loadpoint+"/"+s.Vehicle]++
 		assert.True(t, s.Finished.After(s.Created))
-		assert.InDelta(t, 50, *s.SolarPercentage, 50)
+		assert.InDelta(t, 0.5, *s.Autarky, 0.5)
+		assert.LessOrEqual(t, *s.PvShare+*s.BatteryShare, 1.0+1e-9)
+		assert.LessOrEqual(t, *s.Autarky, *s.PvShare+*s.BatteryShare+1e-9)
 	}
 	assert.InDelta(t, charged, sessions, 0.01*charged, "sessions match loadpoint energy")
+	assert.Greater(t, pv, 0.0, "sessions use solar energy")
+	assert.Greater(t, battery, 0.0, "sessions use battery energy")
+	assert.Less(t, autarky, pv+battery, "battery energy partly from grid")
+	assert.Greater(t, autarky, pv, "battery energy partly from solar")
 	assert.Greater(t, s.stock.pv, 0.0, "battery holds solar energy")
 	assert.Less(t, s.stock.pv, 1.0, "battery holds grid energy")
 	assert.Len(t, vehicles, 3, "cars only, no heat pump")

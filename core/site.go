@@ -47,7 +47,7 @@ const standbyPower = 10 // consider less than 10W as charger in standby
 // updater abstracts the Loadpoint implementation for testing
 type updater interface {
 	loadpoint.API
-	Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effectivePrice, effectiveCo2 *float64, dim *dimState)
+	Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, shares EnergyShares, effectivePrice, effectiveCo2 *float64, dim *dimState)
 	activeSuggestion() *types.Suggestion
 }
 
@@ -1482,7 +1482,7 @@ func (site *Site) updatePower(lp updater, state siteState, totalChargePower floa
 	if lp != nil {
 		lp.Update(
 			site.loadpointSitePower(lp, res), state.battery.Power, consumption, feedin, res.batteryBuffered, res.batteryStart,
-			autarkyLoadpoints,
+			EnergyShares{Pv: pvShareLoadpoints, Battery: batteryShareLoadpoints, Autarky: autarkyLoadpoints},
 			site.effectivePrice(pvShareLoadpoints, batteryShareLoadpoints, state.battery.Price),
 			site.effectiveCo2(pvShareLoadpoints, batteryShareLoadpoints, state.battery.Co2),
 			site.dimState,

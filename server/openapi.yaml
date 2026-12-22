@@ -2116,6 +2116,30 @@ components:
           chargedEnergy:
             type: number
             description: Charged energy in kWh
+          chargeDuration:
+            type: number
+            description: Duration of active charging in nanoseconds
+          autarky:
+            nullable: true
+            type: number
+            description: Self-sufficiency of the session between 0 and 1, counting solar energy directly or via the home battery
+          pvShare:
+            nullable: true
+            type: number
+            description: Share of solar energy used directly between 0 and 1, empty for sessions before this was recorded
+          batteryShare:
+            nullable: true
+            type: number
+            description: Share of home battery energy between 0 and 1, whatever the battery was charged from, empty for sessions before this was recorded
+          price:
+            type: number
+            description: Total price of the session
+          pricePerKWh:
+            type: number
+            description: Average price per kWh
+          co2PerKWh:
+            type: number
+            description: Average CO₂ emissions per kWh
     GridSessions:
       description: Grid limitation sessions
       type: array
@@ -2140,21 +2164,6 @@ components:
           limitPower:
             type: number
             description: Limitation power in watts
-          chargeDuration:
-            type: number
-            description: Duration of active charging
-          solarPercentage:
-            type: number
-            description: Solar percentage of the session
-          price:
-            type: number
-            description: Total price of the session
-          pricePerKWh:
-            type: number
-            description: Average price per kWh
-          co2PerKWh:
-            type: number
-            description: Average CO₂ emissions per kWh
     VehicleAlwaysCharge:
       description: Always charge default applied on identification. Once is not supported for vehicles.
       type: string

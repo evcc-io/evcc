@@ -22,7 +22,9 @@ type Session struct {
 	SocStart             *float64       `json:"socStart" csv:"SoC Start (%)" gorm:"column:soc_start" format:"int"`
 	SocEnd               *float64       `json:"socEnd" csv:"SoC End (%)" gorm:"column:soc_end" format:"int"`
 	AddedRange           *float64       `json:"addedRange" csv:"Added Range (km)" gorm:"column:added_range" format:"int"`
-	SolarPercentage      *float64       `json:"solarPercentage" csv:"Solar (%)" gorm:"column:solar_percentage"`
+	Autarky              *float64       `json:"autarky" csv:"Self-sufficiency (%)" gorm:"column:autarky" format:"percent"`
+	PvShare              *float64       `json:"pvShare" csv:"Solar (%)" gorm:"column:pv_share" format:"percent"`
+	BatteryShare         *float64       `json:"batteryShare" csv:"Home battery (%)" gorm:"column:battery_share" format:"percent"`
 	Price                *float64       `json:"price" csv:"Price" gorm:"column:price"`
 	PricePerKWh          *float64       `json:"pricePerKWh" csv:"Price/kWh" gorm:"column:price_per_kwh"`
 	Co2PerKWh            *float64       `json:"co2PerKWh" csv:"CO2/kWh (gCO2eq)" gorm:"column:co2_per_kwh"`

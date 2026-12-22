@@ -49,7 +49,7 @@ export default defineComponent({
 					aggregatedData[groupKey] = { grid: 0, self: 0 };
 				}
 				const charged = session.chargedEnergy;
-				const self = (charged / 100) * session.solarPercentage;
+				const self = charged * (session.autarky ?? 0);
 				const grid = charged - self;
 				aggregatedData[groupKey].self += self;
 				aggregatedData[groupKey].grid += grid;
