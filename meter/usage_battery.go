@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -153,6 +154,14 @@ func floatPair(a, b func() (float64, error)) func() (float64, float64, error) {
 type batteryPowerLimits struct {
 	MaxChargePower    float64
 	MaxDischargePower float64
+}
+
+// withDefault returns the limits with unset values replaced by power
+func (m batteryPowerLimits) withDefault(power float64) *batteryPowerLimits {
+	return &batteryPowerLimits{
+		MaxChargePower:    cmp.Or(m.MaxChargePower, power),
+		MaxDischargePower: cmp.Or(m.MaxDischargePower, power),
+	}
 }
 
 // var _ api.BatteryPowerLimiter = (*batteryPowerLimits)(nil)

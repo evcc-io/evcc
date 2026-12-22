@@ -509,6 +509,10 @@ Values are shown as suggestions, not strict selections - users can always enter 
   # modbus/read?address=100&type=holding&device=/dev/ttyUSB0&baudrate=9600&id=1
   ```
 
+- **SMA Speedwire**
+
+  `speedwire/read?uri={host}&password={password}&value=BatteryCapacity&scale=0.001`: Reads a value from an SMA device. `value` is a value name of the [sunny](https://gitlab.com/bboehmke/sunny) library.
+
 - **Home Assistant**
 
   `homeassistant/instances`: Auto-discovers Home Assistant instances on the network

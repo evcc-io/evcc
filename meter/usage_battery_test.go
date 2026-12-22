@@ -338,3 +338,28 @@ func TestBatterySocLimits(t *testing.T) {
 		require.Equal(t, expected, res.batterySocLimits)
 	}
 }
+
+func TestBatteryPowerLimitsWithDefault(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		limits                   batteryPowerLimits
+		power, charge, discharge float64
+	}{
+		{"unset", batteryPowerLimits{}, 3680, 3680, 3680},
+		{"partial", batteryPowerLimits{MaxChargePower: 2000}, 3680, 2000, 3680},
+		{"configured", batteryPowerLimits{MaxChargePower: 2000, MaxDischargePower: 5000}, 3680, 2000, 5000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			get := tc.limits.withDefault(tc.power).Decorator()
+			require.NotNil(t, get)
+
+			charge, discharge, err := get()
+			require.NoError(t, err)
+			require.Equal(t, tc.charge, charge)
+			require.Equal(t, tc.discharge, discharge)
+		})
+	}
+
+	// device without rating
+	require.Nil(t, batteryPowerLimits{}.withDefault(0).Decorator())
+}
