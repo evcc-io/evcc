@@ -149,6 +149,13 @@ const (
 	SwitchingTime15s  Code = 6719 // 15 s
 )
 
+// Parameter.Inverter.OutPhs, single phase installations
+const (
+	PhaseL1 Code = 325
+	PhaseL2 Code = 327
+	PhaseL3 Code = 329
+)
+
 // Parameter.Inverter.CtlComCfg.WCtlCom.CtlComMssMod
 const (
 	KeepValues     Code = 2506 // Werte beibehalten

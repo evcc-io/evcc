@@ -19,3 +19,9 @@ func TestMeasurementsNonNumeric(t *testing.T) {
 	assert.Equal(t, -14.7, float64(res[0].Values[0].Value))
 	assert.True(t, math.IsNaN(float64(res[1].Values[0].Value)))
 }
+
+func TestNumberNull(t *testing.T) {
+	var n Number
+	require.NoError(t, json.Unmarshal([]byte("null"), &n))
+	assert.True(t, math.IsNaN(float64(n)))
+}

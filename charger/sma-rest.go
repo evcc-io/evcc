@@ -176,6 +176,11 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		return nil, fmt.Errorf("charger firmware version not supported - please update >= %s", smarest.MinAcceptedVersion)
 	}
 
+	// the parameter list omits the setpoints, the charging mode indicates the write access
+	if p, err := wb.parameter(sma.ChrgActChaMod); err != nil || !p.Editable {
+		return nil, errors.New("parameters not writable, user requires administrator or installer rights")
+	}
+
 	// the setpoint channels are writable even if the parameter list does not contain them, an unknown setpoint counts as enabled so the loadpoint writes its state
 	wb.enabled = true
 	if enabled, err := wb.setpointEnabled(); err == nil {
@@ -262,6 +267,9 @@ func (wb *SmaRest) watchdog(ctx context.Context) {
 		}
 		wb.mu.Unlock()
 
+		// a failed write moves the deadline forward, check at least at the retry interval
+		wait = min(wait, smaRestRetry)
+
 		select {
 		case <-time.After(wait):
 		case <-ctx.Done():
@@ -281,6 +289,12 @@ func (wb *SmaRest) watchdog(ctx context.Context) {
 	}
 }
 
+// setpointPower returns the absolute power of a setpoint value
+func (wb *SmaRest) setpointPower(val string) float64 {
+	f, _ := strconv.ParseFloat(val, 64)
+	return math.Abs(f)
+}
+
 // sendSetpoint writes WSptMax and WSptMin to the same value, making the setpoint exact in all charging modes
 func (wb *SmaRest) sendSetpoint(val string) error {
 	return wb.Send(value(sma.SetpointWSptMax, val), value(sma.SetpointWSptMin, val))
@@ -294,13 +308,16 @@ func (wb *SmaRest) applySetpoint() error {
 		val = strconv.Itoa(-int(math.Round(wb.power)))
 	}
 
-	// a write may reach the charger although it reports an error, the watchdog retries the requested value instead of renewing the previous one
-	wb.setpoint = val
-
 	if err := wb.sendSetpoint(val); err != nil {
+		// the write may have reached the charger, the watchdog retries the lower of both values
+		if prev, err := strconv.Atoi(wb.setpoint); err != nil || math.Abs(float64(prev)) > wb.setpointPower(val) {
+			wb.setpoint = val
+		}
 		wb.renew = time.Now().Add(smaRestRetry)
 		return err
 	}
+
+	wb.setpoint = val
 
 	wb.renew = time.Now().Add(wb.refresh)
 
@@ -397,6 +414,13 @@ func (wb *SmaRest) Enable(enable bool) error {
 		return err
 	}
 
+	// setpoints do not resume a charger left in stop mode, e.g. by previous evcc versions
+	if enable {
+		if mode, err := wb.code(sma.ChrgActChaMod); err == nil && mode == sma.ChargeStop {
+			return wb.Send(value(sma.ChrgActChaMod, sma.BoostCharging.String()))
+		}
+	}
+
 	return nil
 }
 
@@ -483,6 +507,18 @@ func (wb *SmaRest) maxPower() float64 {
 	return math.Abs(v)
 }
 
+var _ api.CurrentLimiter = (*SmaRest)(nil)
+
+// GetMinMaxCurrent implements the api.CurrentLimiter interface
+func (wb *SmaRest) GetMinMaxCurrent() (float64, float64, error) {
+	maxCurrent := wb.positiveParameter(sma.NameplateARtg)
+	if maxCurrent == 0 {
+		return 0, 0, api.ErrNotAvailable
+	}
+
+	return wb.limits.MinCurrent, maxCurrent, nil
+}
+
 // phaseSwitching reports whether the charger is able to charge 1p and 3p
 func (wb *SmaRest) phaseSwitching() bool {
 	maxPower := wb.maxPower()
@@ -492,6 +528,12 @@ func (wb *SmaRest) phaseSwitching() bool {
 	}
 	if maxPower < wb.limits.PhaseThreshold() {
 		wb.log.DEBUG.Printf("max power %.0fW below 3p threshold, charging 1p only", maxPower)
+		return false
+	}
+
+	// a three phase charger may be installed on a single phase
+	if v, err := wb.code(sma.InverterOutPhs); err == nil && (v == sma.PhaseL1 || v == sma.PhaseL2 || v == sma.PhaseL3) {
+		wb.log.DEBUG.Println("single phase installation")
 		return false
 	}
 
@@ -524,6 +566,9 @@ func (wb *SmaRest) phases1p3p(phases int) error {
 // getPhases implements the api.PhaseGetter interface
 func (wb *SmaRest) getPhases() (int, error) {
 	power, err := wb.readSetpoint()
+	if errors.As(err, new(*smarest.ErrUnknownMeasurement)) {
+		return 0, api.ErrNotAvailable
+	}
 	if err != nil {
 		return 0, err
 	}

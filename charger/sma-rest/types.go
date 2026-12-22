@@ -35,11 +35,13 @@ type Number float64
 
 // UnmarshalJSON implements the json.Unmarshaler interface
 func (n *Number) UnmarshalJSON(b []byte) error {
-	var f float64
-	if err := json.Unmarshal(b, &f); err != nil {
-		f = math.NaN()
+	// null would decode to 0 without error
+	var f *float64
+	if err := json.Unmarshal(b, &f); err != nil || f == nil {
+		*n = Number(math.NaN())
+		return nil
 	}
-	*n = Number(f)
+	*n = Number(*f)
 	return nil
 }
 
