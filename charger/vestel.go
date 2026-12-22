@@ -65,6 +65,7 @@ type Vestel struct {
 	conn    *modbus.Connection
 	enabled bool
 	current uint16
+	phases  int // last written or read, 0 if unknown
 }
 
 func init() {
@@ -189,6 +190,14 @@ func (wb *Vestel) Enable(enable bool) error {
 	var u uint16
 	if enable {
 		u = wb.current
+
+		// a soft reset re-initializes the phase register without switching, only a write applies it.
+		// Must not prevent charging: 3p is rejected if the charger is configured as 1p.
+		if wb.phases > 0 {
+			if err := wb.phases1p3p(wb.phases); err != nil {
+				wb.log.WARN.Printf("confirm %dp: %v", wb.phases, err)
+			}
+		}
 	}
 
 	_, err := wb.conn.WriteSingleRegister(vestelRegMaxCurrent, u)
@@ -205,13 +214,23 @@ func (wb *Vestel) MaxCurrent(current int64) error {
 		return fmt.Errorf("invalid current %d", current)
 	}
 
-	u := uint16(current)
-	_, err := wb.conn.WriteSingleRegister(vestelRegMaxCurrent, u)
-	if err == nil {
-		wb.current = u
+	enabled, err := wb.Enabled()
+	if err != nil {
+		return err
 	}
 
-	return err
+	u := uint16(current)
+
+	// writing the current starts charging, leave that to Enable
+	if enabled {
+		if _, err := wb.conn.WriteSingleRegister(vestelRegMaxCurrent, u); err != nil {
+			return err
+		}
+	}
+
+	wb.current = u
+
+	return nil
 }
 
 var _ api.CurrentGetter = (*Vestel)(nil)
@@ -306,6 +325,10 @@ func (wb *Vestel) Voltages() (float64, float64, float64, error) {
 // phases1p3p implements the api.PhaseSwitcher interface
 func (wb *Vestel) phases1p3p(phases int) error {
 	_, err := wb.conn.WriteSingleRegister(vestelRegPhasesSwitch, uint16((phases-1)>>1))
+	if err == nil {
+		wb.phases = phases
+	}
+
 	return err
 }
 
@@ -315,7 +338,10 @@ func (wb *Vestel) getPhases() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return 1 + int(binary.BigEndian.Uint16(b))<<1, nil
+
+	wb.phases = 1 + int(binary.BigEndian.Uint16(b))<<1
+
+	return wb.phases, nil
 }
 
 // Identify implements the api.Identifier interface
