@@ -180,6 +180,9 @@ func (wb *SigenergyEVDC) Status() (api.ChargeStatus, error) {
 
 	switch state := encoding.Uint16(evdcInput(b, evdcRegRunningState, 2)); state {
 	case evdcStateIdle:
+		// no vehicle: the device is not charging and rejects start/stop
+		// commands (modbus exception 4), so the charger is effectively disabled
+		wb.enabled = false
 		return api.StatusA, nil
 	case evdcStateOccupied, evdcStatePreparing, evdcStateScheduled, evdcStateEnded, evdcStateInsulation:
 		return api.StatusB, nil

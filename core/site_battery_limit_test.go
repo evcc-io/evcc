@@ -12,10 +12,11 @@ import (
 type mockBatteryPowerLimiter struct {
 	api.Meter
 	charge, discharge float64
+	err               error
 }
 
 func (m *mockBatteryPowerLimiter) GetPowerLimits() (float64, float64, error) {
-	return m.charge, m.discharge, nil
+	return m.charge, m.discharge, m.err
 }
 
 func (m *mockBatteryPowerLimiter) Soc() (float64, error) {
