@@ -49,6 +49,7 @@ test.describe("config param service", async () => {
     const rating = meterModal.getByLabel("Device rating");
     await expect(rating).toHaveAttribute("placeholder", "demo-value");
     await expect(rating).toHaveValue("");
+    await expect(meterModal.getByLabel("Invalid rating")).not.toHaveAttribute("placeholder");
     await expect(meterModal.getByLabel("Other value")).not.toHaveAttribute("placeholder");
   });
 

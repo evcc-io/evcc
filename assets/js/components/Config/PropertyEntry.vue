@@ -83,10 +83,12 @@ export default {
 			},
 		},
 		suggestions() {
-			// zero means the device has no value
-			return this.Fallback
-				? this.serviceValues?.filter((v) => Number(v) !== 0)
-				: this.serviceValues;
+			if (!this.Fallback) return this.serviceValues;
+			const numeric = ["Int", "Float"].includes(this.Type);
+			// same check as the backend: no finite, positive value means the device has none
+			return this.serviceValues?.filter(
+				(v) => !numeric || (Number.isFinite(Number(v)) && Number(v) > 0)
+			);
 		},
 		fallbackValue() {
 			// shows the value used while the field is empty

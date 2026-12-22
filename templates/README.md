@@ -496,6 +496,8 @@ Values are shown as suggestions, not strict selections - users can always enter 
 
   `modbus/read?...`: Reads a value from a modbus register (for validation/testing)
 
+  `wordorder=little` reads 32 bit encodings with swapped words, same as the `s` suffix (`float32s`). Use it if the word order is a template parameter: `encoding=float32&wordorder={endianness}`.
+
   The `modbus` service supports a special `{modbus}` parameter that will be automatically expanded to the appropriate connection parameters based on the user's modbus configuration:
 
   ```yaml

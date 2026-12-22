@@ -43,6 +43,12 @@ params:
       generic: Device rating
     service: demo/single
     fallback: true
+  - name: ratinginvalid
+    description:
+      generic: Invalid rating
+    type: float
+    service: demo/negative
+    fallback: true
 
 render: |
   type: custom

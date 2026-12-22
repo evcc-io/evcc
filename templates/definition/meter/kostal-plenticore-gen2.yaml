@@ -46,20 +46,20 @@ params:
       en: Read from the device. Only set to override the device value.
   - preset: battery-params
   - name: capacity
-    service: modbus/read?address=1068&type=holding&encoding=float32s&scale=0.001&{modbus}
+    service: modbus/read?address=1068&type=holding&encoding=float32&wordorder={endianness}&scale=0.001&{modbus}
     fallback: true
     advanced: true
     help:
       de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
       en: Read from the device. Only set to override the device value.
   - name: minsoc
-    service: modbus/read?address=1042&type=holding&encoding=float32s&{modbus}
+    service: modbus/read?address=1042&type=holding&encoding=float32&wordorder={endianness}&{modbus}
   - name: maxsoc
-    service: modbus/read?address=1044&type=holding&encoding=float32s&{modbus}
+    service: modbus/read?address=1044&type=holding&encoding=float32&wordorder={endianness}&{modbus}
   - name: maxchargepower
-    service: modbus/read?address=1038&type=holding&encoding=float32s&resulttype=int&{modbus}
+    service: modbus/read?address=1038&type=holding&encoding=float32&wordorder={endianness}&resulttype=int&{modbus}
   - name: maxdischargepower
-    service: modbus/read?address=1040&type=holding&encoding=float32s&resulttype=int&{modbus}
+    service: modbus/read?address=1040&type=holding&encoding=float32&wordorder={endianness}&resulttype=int&{modbus}
   - name: maxchargerate
     deprecated: true
   - name: watchdog
