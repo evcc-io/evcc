@@ -460,8 +460,8 @@
       "csv": {
         "created": "Creado",
         "finished": "Terminado",
-        "gridpower": "Potencia de red (kW)",
-        "limitpower": "Límite (kW)",
+        "gridpower": "Potencia de red (W)",
+        "limitpower": "Límite (W)",
         "type": "Tipo"
       },
       "customOption": "Integración definida por el usuario",

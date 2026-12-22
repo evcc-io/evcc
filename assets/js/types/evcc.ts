@@ -364,6 +364,8 @@ export interface State {
   statistics?: Statistics;
   /** Authentication is disabled. */
   authDisabled?: boolean;
+  /** Network services disabled by flag or environment variable. */
+  disabledServices?: string[];
   /** Path of the evcc configuration file. */
   config?: string;
   /** Path of the evcc database. */

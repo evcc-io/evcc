@@ -8,6 +8,10 @@ params:
   - name: usage
     choice: ["pv"]
   - name: host
+  - name: maxacpower
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   {{- if eq .usage "pv" }}
@@ -19,4 +23,11 @@ render: |
     source: http
     uri: http://{{ .host }}:8050/getOutputData
     jq: .data.te1+.data.te2
+  maxacpower: # nameplate rating, getMaxPower would be the user limit, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: http
+      uri: http://{{ .host }}:8050/getDeviceInfo
+      jq: .data.maxPower | tonumber
   {{- end }}

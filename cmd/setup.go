@@ -850,6 +850,11 @@ func configureSHM(conf *shm.Config, externalUrl string, site *core.Site, httpd *
 		}
 	}
 
+	if disableSemp {
+		log.INFO.Println("semp service disabled")
+		return nil
+	}
+
 	if err := shm.NewFromConfig(*conf, externalUrl, site, httpd.Addr, httpd.Router()); err != nil {
 		return fmt.Errorf("failed configuring shm: %w", err)
 	}
@@ -1007,6 +1012,12 @@ func configureOCPP(cfg *ocpp.Config, externalUrl string) {
 			log.WARN.Printf("ocpp: failed to load settings: %v", err)
 		}
 	}
+
+	if disableOcpp {
+		ocpp.Disable()
+		return
+	}
+
 	ocpp.NewServer(*cfg, externalUrl)
 
 	// Load proxy forwarding rules from DB if present.
@@ -1034,6 +1045,12 @@ func configureEEBus(conf *eebus.Config) error {
 		}
 	} else if conf.IsConfigured() {
 		yamlSource.eebus = globalconfig.YamlSourceFile
+	}
+
+	// keep the stored config, so the identity and pairings remain when enabled again
+	if disableEEBus {
+		eebus.Disable()
+		return nil
 	}
 
 	if !conf.IsConfigured() {

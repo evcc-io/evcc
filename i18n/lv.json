@@ -479,8 +479,8 @@
       "csv": {
         "created": "Izveidots",
         "finished": "Pabeigts",
-        "gridpower": "Tīkla jauda (kW)",
-        "limitpower": "Ierobežojums (kW)",
+        "gridpower": "Tīkla jauda (W)",
+        "limitpower": "Ierobežojums (W)",
         "type": "Tips"
       },
       "customOption": "Lietotāja definēta integrācija",

@@ -479,8 +479,8 @@
       "csv": {
         "created": "Aangemaakt",
         "finished": "Voltooid",
-        "gridpower": "Vermogen van de Netaansluiting (kW)",
-        "limitpower": "Limiet (kW)",
+        "gridpower": "Vermogen van de Netaansluiting (W)",
+        "limitpower": "Limiet (W)",
         "type": "Type"
       },
       "customOption": "Gebruiker-gedefiniëerde integratie",

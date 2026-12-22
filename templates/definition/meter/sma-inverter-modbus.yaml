@@ -17,6 +17,9 @@ params:
     help:
       en: ModbusTCP server needs to be enabled.
       de: Der ModbusTCP Server muss aktiviert sein.
+  - name: maxacpower
+    service: modbus/read?address=30203&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
 render: |
   type: custom
   power:
@@ -34,3 +37,4 @@ render: |
       type: holding
       decode: uint64nan
     scale: 0.001
+  {{- include "sma-maxacpower" . }}
