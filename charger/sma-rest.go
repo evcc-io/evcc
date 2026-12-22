@@ -203,6 +203,8 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		if f, err := wb.readSetpoint(); err == nil && !math.IsNaN(f) && f != 0 {
 			wb.power = math.Abs(f)
 			wb.phases = wb.limits.Phases(wb.power, wb.phases)
+			// phase switching reapplies the current before the loadpoint sets one
+			wb.current = wb.power / wb.limits.CurrentToPower(1, wb.phases)
 		}
 	}
 
@@ -292,11 +294,14 @@ func (wb *SmaRest) applySetpoint() error {
 		val = strconv.Itoa(-int(math.Round(wb.power)))
 	}
 
+	// a write may reach the charger although it reports an error, the watchdog retries the requested value instead of renewing the previous one
+	wb.setpoint = val
+
 	if err := wb.sendSetpoint(val); err != nil {
+		wb.renew = time.Now().Add(smaRestRetry)
 		return err
 	}
 
-	wb.setpoint = val
 	wb.renew = time.Now().Add(wb.refresh)
 
 	return nil
@@ -334,12 +339,15 @@ func (wb *SmaRest) statusReason() (api.Reason, error) {
 
 // Enabled implements the api.Charger interface
 func (wb *SmaRest) Enabled() (bool, error) {
-	if enabled, err := wb.setpointEnabled(); err == nil {
-		return enabled, nil
-	}
+	enabled, err := wb.setpointEnabled()
 
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
+
+	// keep the cached state in sync, current changes are only written while enabled
+	if err == nil {
+		wb.enabled = enabled
+	}
 
 	return wb.enabled, nil
 }
