@@ -68,7 +68,7 @@ func newPSA(brand, realm string, other map[string]any) (api.Vehicle, error) {
 	}
 
 	log := util.NewLogger(brand)
-	log.Redact(cc.User, cc.Tokens.Access, cc.Tokens.Refresh)
+	log.Redact(cc.User).Redact(cc.Tokens.Secrets()...)
 
 	oc := psa.Oauth2Config(brand, strings.ToLower(cc.Country))
 	identity, err := psa.NewIdentity(log, brand, cc.User, oc, token)
