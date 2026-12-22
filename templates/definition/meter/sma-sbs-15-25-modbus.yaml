@@ -23,21 +23,12 @@ params:
     service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
     fallback: true
     advanced: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: maxchargepower
     service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: maxdischargepower
     service: modbus/read?address=40191&type=holding&encoding=uint32nan&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: watchdog
     default: 60s
   - name: chargepower

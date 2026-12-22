@@ -24,9 +24,6 @@ params:
   - name: maxacpower
     service: sunspec/read?value=120:WRtg,702:WMaxRtg&uri={host}:{port}&id=1
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: maxchargerate
   - preset: battery-params
   - name: capacity

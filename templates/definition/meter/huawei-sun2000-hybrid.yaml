@@ -41,9 +41,6 @@ params:
   - name: maxacpower
     service: modbus/read?address=30075&type=holding&encoding=uint32&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: curtailpercent
     description:
       de: Wirkleistungsbegrenzung in Prozent
@@ -69,21 +66,12 @@ params:
     service: modbus/read?address=37758&type=holding&encoding=uint32&scale=0.001&{modbus}
     fallback: true
     advanced: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: maxchargepower
     service: modbus/read?address=37046&type=holding&encoding=uint32&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: maxdischargepower
     service: modbus/read?address=37048&type=holding&encoding=uint32&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: minsoc
     service: modbus/read?address=47082&type=holding&encoding=uint16&scale=0.1&{modbus}
   - name: maxsoc

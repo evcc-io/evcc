@@ -17,9 +17,6 @@ params:
   - name: maxacpower
     service: modbus/read?address=35001&type=holding&encoding=uint16&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: battery
     default: 1
     type: choice

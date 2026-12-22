@@ -414,6 +414,8 @@
     "form": {
       "danger": "Danger",
       "deprecated": "deprecated",
+      "deviceValue": "Device value",
+      "deviceValueHint": "used if empty",
       "durationUnit": "Time unit for {label}",
       "example": "Example",
       "optional": "optional"

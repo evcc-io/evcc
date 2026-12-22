@@ -24,9 +24,6 @@ params:
   - name: maxacpower
     service: modbus/read?address=60027&type=holding&encoding=uint32&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - preset: battery-minmaxsoc
   - name: minsoc
     advanced: true
@@ -53,21 +50,12 @@ params:
     service: modbus/read?address=60031&type=holding&encoding=uint32&scale=0.001&resulttype=float&{modbus}
     fallback: true
     advanced: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: maxchargepower
     service: modbus/read?address=60029&type=holding&encoding=uint32&scale=0.75&resulttype=int&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: maxdischargepower
     service: modbus/read?address=60029&type=holding&encoding=uint32&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   {{- if eq .usage "grid" }}

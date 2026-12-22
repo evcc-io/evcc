@@ -27,29 +27,17 @@ params:
   - name: maxacpower
     service: sunspec/read?value=120:WRtg,702:WMaxRtg&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - preset: battery-params
   - name: capacity
     service: modbus/read?address=57666&type=holding&encoding=float32s&scale=0.001&resulttype=float&{modbus}
     fallback: true
     advanced: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: maxchargepower
     service: modbus/read?address=57668&type=holding&encoding=float32nans&resulttype=int&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: maxdischargepower
     service: modbus/read?address=57670&type=holding&encoding=float32nans&resulttype=int&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: watchdog
     default: 60s
   - name: timeout

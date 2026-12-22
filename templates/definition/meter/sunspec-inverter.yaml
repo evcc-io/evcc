@@ -33,9 +33,6 @@ params:
   - name: maxacpower
     service: sunspec/read?value=120:WRtg,702:WMaxRtg&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   {{- if eq .usage "grid" }}

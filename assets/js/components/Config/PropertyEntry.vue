@@ -7,6 +7,7 @@
 		:label="label"
 		:help="help"
 		:example="example"
+		:device-value="deviceValue"
 	>
 		<template v-if="Readonly">
 			<input :id="id" type="text" class="form-control border" :value="value" readonly />
@@ -26,8 +27,7 @@
 			:device-class="Class"
 			:usage="Usage"
 			:has-device-error="hasDeviceError"
-			:service-values="suggestions"
-			:placeholder="fallbackValue"
+			:service-values="fieldServiceValues"
 			:service-loading="serviceLoading"
 			:label="label"
 			:currency="currency"
@@ -82,19 +82,19 @@ export default {
 				this.$emit("update:modelValue", value);
 			},
 		},
-		suggestions() {
-			if (!this.Fallback) return this.serviceValues;
+		fieldServiceValues() {
+			// the field only holds user input, the device value is shown below
+			return this.Fallback ? undefined : this.serviceValues;
+		},
+		deviceValue() {
+			if (!this.Fallback || this.serviceValues?.length !== 1) return undefined;
+			const value = this.serviceValues[0];
 			const numeric = ["Int", "Float"].includes(this.Type);
 			// same check as the backend: no finite, positive value means the device has none
-			return this.serviceValues?.filter(
-				(v) => !numeric || (Number.isFinite(Number(v)) && Number(v) > 0)
-			);
-		},
-		fallbackValue() {
-			// shows the value used while the field is empty
-			return this.Fallback && this.suggestions?.length === 1
-				? String(this.suggestions[0])
-				: undefined;
+			if (numeric && !(Number.isFinite(Number(value)) && Number(value) > 0)) {
+				return undefined;
+			}
+			return this.Unit ? `${value} ${this.Unit}` : String(value);
 		},
 		label() {
 			return this.Description || `[${this.Name}]`;

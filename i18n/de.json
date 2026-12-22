@@ -414,6 +414,8 @@
     "form": {
       "danger": "Achtung",
       "deprecated": "veraltet",
+      "deviceValue": "Gerätewert",
+      "deviceValueHint": "gilt ohne Eingabe",
       "durationUnit": "Zeiteinheit für {label}",
       "example": "Beispiel",
       "optional": "optional"

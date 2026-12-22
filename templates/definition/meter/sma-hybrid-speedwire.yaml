@@ -26,17 +26,11 @@ params:
   - name: maxacpower
     service: speedwire/read?uri={host}&password={password}&value=ActivePowerMax&resulttype=int
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - preset: battery-params
   - name: capacity
     service: speedwire/read?uri={host}&password={password}&value=BatteryCapacity&scale=0.001&resulttype=float
     fallback: true
     advanced: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
   - name: maxchargepower
     service: speedwire/read?uri={host}&password={password}&value=ActivePowerMax&resulttype=int
     fallback: true

@@ -22,9 +22,6 @@ params:
   - name: maxacpower
     service: modbus/read?address=30233&type=holding&encoding=uint32nan&{modbus}
     fallback: true
-    help:
-      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
-      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   {{- if eq .usage "pv" }}

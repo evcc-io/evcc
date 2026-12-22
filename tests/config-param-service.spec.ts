@@ -43,14 +43,13 @@ test.describe("config param service", async () => {
     await expectDatalistOptions(country, ["germany", "france", "spain"]);
   });
 
-  test("fallback placeholder", async ({ page }) => {
+  test("fallback device value", async ({ page }) => {
     const meterModal = await openMeterModal(page);
 
-    const rating = meterModal.getByLabel("Device rating");
-    await expect(rating).toHaveAttribute("placeholder", "demo-value");
-    await expect(rating).toHaveValue("");
-    await expect(meterModal.getByLabel("Invalid rating")).not.toHaveAttribute("placeholder");
-    await expect(meterModal.getByLabel("Other value")).not.toHaveAttribute("placeholder");
+    await expect(meterModal.getByText("Device value: demo-value (used if empty)")).toBeVisible();
+    await expect(meterModal.getByLabel("Device rating")).toHaveValue("");
+    await expect(meterModal.getByLabel("Invalid rating")).toHaveValue("");
+    await expect(meterModal.getByText("Device value: -1")).toHaveCount(0);
   });
 
   test("autocomplete dependent", async ({ page }) => {
