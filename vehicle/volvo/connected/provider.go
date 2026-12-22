@@ -93,20 +93,17 @@ func (v *Provider) Odometer() (float64, error) {
 	return float64(res.Data.Odometer.Value), err
 }
 
-var _ api.VehiclePosition = (*Provider)(nil)
-
-// Position implements the api.VehiclePosition interface.
-func (v *Provider) Position() (float64, float64, error) {
+// Location returns the vehicle position. It is not named Position since it requires the location:read scope.
+func (v *Provider) Location() (float64, float64, error) {
 	res, err := v.locationG()
 	if err != nil {
 		return 0, 0, err
 	}
 
-	if coordtype := res.Data.Geometry.Type; coordtype == "Point" {
-		if coord := res.Data.Geometry.Coordinates; len(coord) >= 2 {
-			return coord[1], coord[0], nil
-		}
+	geo := res.Data.Geometry
+	if geo.Type != "Point" || len(geo.Coordinates) < 2 {
+		return 0, 0, api.ErrNotAvailable
 	}
 
-	return 0, 0, api.ErrNotAvailable
+	return geo.Coordinates[1], geo.Coordinates[0], nil
 }

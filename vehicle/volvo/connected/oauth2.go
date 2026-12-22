@@ -23,21 +23,6 @@ var (
 		TokenURL:  "https://volvoid.eu.volvocars.com/as/token.oauth2",
 		AuthStyle: oauth2.AuthStyleInHeader,
 	}
-
-	defaultScope = []string{
-		oidc.ScopeOpenID,
-		"conve:odometer_status",
-		"conve:vehicle_relation",
-		"energy:state:read",
-		"location:read",
-	}
-
-	legacyScopeV1 = []string{
-		oidc.ScopeOpenID,
-		"conve:vehicle_relation",
-		"energy:state:read",
-		"conve:odometer_status",
-	}
 )
 
 func init() {
@@ -53,7 +38,7 @@ func init() {
 		}
 
 		log := util.NewLogger("volvo").Redact(cc.ClientID)
-		oc := OAuthConfig(cc.ClientID, cc.ClientSecret, cc.RedirectUri, "DefaultScope")
+		oc := OAuthConfig(cc.ClientID, cc.ClientSecret, cc.RedirectUri, true)
 
 		return NewOAuth(util.WithLogger(context.Background(), log), oc, "")
 	})
@@ -65,18 +50,22 @@ func isLegacyClient(id string) bool {
 }
 
 // OAuthConfig returns the OAuth2 config, selecting the legacy or current endpoint by client id
-func OAuthConfig(id, secret, redirectUri string, scope string) *oauth2.Config {
+func OAuthConfig(id, secret, redirectUri string, location bool) *oauth2.Config {
 	ep := endpoint
 	if isLegacyClient(id) {
 		ep = legacyEndpoint
 		util.NewLogger("volvo").WARN.Println("legacy Volvo developer application detected, it will stop working on 31 January 2027. Create and publish a new application at https://developer.volvocars.com/account/ and update client id, client secret and VCC API key")
 	}
 
-	scopes := defaultScope
-
-	switch scope {
-		case "LegacyScopeV1":
-			scopes = legacyScopeV1
+	// keep order, scopes are part of the key of the stored token
+	scopes := []string{
+		oidc.ScopeOpenID,
+		"conve:vehicle_relation",
+		"energy:state:read",
+		"conve:odometer_status",
+	}
+	if location {
+		scopes = append(scopes, "location:read")
 	}
 
 	return &oauth2.Config{

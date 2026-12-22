@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/oauth"
 	"github.com/evcc-io/evcc/vehicle/volvo/connected"
@@ -15,6 +16,7 @@ import (
 type VolvoConnected struct {
 	*embed
 	*connected.Provider
+	implement.Caps
 }
 
 func init() {
@@ -48,42 +50,44 @@ func NewVolvoConnectedFromConfig(ctx context.Context, other map[string]any) (api
 
 	log := util.NewLogger("volvo-connected").Redact(cc.VIN, cc.Credentials.ID, cc.Credentials.Secret, cc.VccApiKey)
 
-	oc := connected.OAuthConfig(cc.Credentials.ID, cc.Credentials.Secret, cc.RedirectUri, "DefaultScope")
-	ts, err := connected.NewOAuth(util.WithLogger(context.Background(), log), oc, cc.embed.GetTitle())
-	if err != nil {
-		return nil, err
-	}
-
-	api := connected.NewAPI(log, cc.VccApiKey, ts)
-
-	cc.VIN, err = ensureVehicle(cc.VIN, api.Vehicles)
-
-	v := &VolvoConnected{
-		embed: &cc.embed,
-	}
-
-	if err == nil {
-		v.Provider = connected.NewProvider(api, ts, cc.VIN, cc.Cache)
-	} else {
-		oc = connected.OAuthConfig(cc.Credentials.ID, cc.Credentials.Secret, cc.RedirectUri, "LegacyScopeV1")
-		ts, err = connected.NewOAuth(util.WithLogger(context.Background(), log), oc, cc.embed.GetTitle())
+	connect := func(location bool) (*VolvoConnected, error) {
+		oc := connected.OAuthConfig(cc.Credentials.ID, cc.Credentials.Secret, cc.RedirectUri, location)
+		ts, err := connected.NewOAuth(util.WithLogger(context.Background(), log), oc, cc.embed.GetTitle())
 		if err != nil {
 			return nil, err
 		}
 
-		api = connected.NewAPI(log, cc.VccApiKey, ts)
+		api := connected.NewAPI(log, cc.VccApiKey, ts)
 
-		cc.VIN, err = ensureVehicle(cc.VIN, api.Vehicles)
-
-		v = &VolvoConnected{
-			embed: &cc.embed,
+		vin, err := ensureVehicle(cc.VIN, api.Vehicles)
+		if err != nil {
+			return nil, err
 		}
 
-		if err == nil {
-			log.WARN.Printf("please consider creating a new Volvo Developer application with updated permissions")
-			v.Provider = connected.NewProvider(api, ts, cc.VIN, cc.Cache)
+		v := &VolvoConnected{
+			embed:    &cc.embed,
+			Provider: connected.NewProvider(api, ts, vin, cc.Cache),
+			Caps:     implement.New(),
 		}
+
+		if location {
+			implement.Has(v, implement.VehiclePosition(v.Location))
+		}
+
+		return v, nil
 	}
 
-	return v, err
+	if v, err := connect(true); err == nil {
+		return v, nil
+	}
+
+	// applications without location:read permission
+	v, err := connect(false)
+	if err != nil {
+		return nil, err
+	}
+
+	log.WARN.Println("vehicle location not available, add the location:read permission to your Volvo developer application")
+
+	return v, nil
 }
