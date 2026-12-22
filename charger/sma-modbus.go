@@ -236,6 +236,9 @@ func (wb *SmaModbus) watchdog(ctx context.Context) {
 		}
 		wb.mu.Unlock()
 
+		// a failed write moves the deadline forward, check at least at the retry interval
+		wait = min(wait, smaModbusRetry)
+
 		select {
 		case <-time.After(wait):
 		case <-ctx.Done():
@@ -270,13 +273,16 @@ func (wb *SmaModbus) applySetpoint() error {
 		val = uint32(int32(-math.Ceil(wb.power)))
 	}
 
-	// a write may reach the charger although it reports an error, the watchdog retries the requested value instead of renewing the previous one
-	wb.setpoint = &val
-
 	if err := wb.writeSetpoint(val); err != nil {
+		// the write may have reached the charger, the watchdog retries the lower of both values
+		if wb.setpoint == nil || math.Abs(smaModbusInt32(*wb.setpoint)) > math.Abs(smaModbusInt32(val)) {
+			wb.setpoint = &val
+		}
 		wb.renew = time.Now().Add(smaModbusRetry)
 		return err
 	}
+
+	wb.setpoint = &val
 
 	wb.renew = time.Now().Add(wb.refresh)
 
@@ -457,6 +463,12 @@ func (wb *SmaModbus) calcPower(current float64, phases int) float64 {
 func (wb *SmaModbus) phaseSwitching() bool {
 	if wb.maxPower > 0 && wb.maxPower < wb.phasePower(wb.phaseCurrent()) {
 		wb.log.DEBUG.Printf("max power %.0fW below 3p threshold, charging 1p only", wb.maxPower)
+		return false
+	}
+
+	// a three phase charger may be installed on a single phase: 325 L1, 327 L2, 329 L3
+	if v, err := wb.readHolding32(smaModbusRegOutPhs); err == nil && (v == 325 || v == 327 || v == 329) {
+		wb.log.DEBUG.Println("single phase installation")
 		return false
 	}
 
