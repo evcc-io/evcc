@@ -26,6 +26,7 @@ const (
 	ChrgMinSwTm          = "Parameter.Chrg.MinSwTm"
 	ChrgStpWhenFl        = "Parameter.Chrg.StpWhenFl"
 	ChrgUseEnergyMeter   = "Parameter.Chrg.UseEnergyMeter"
+	InverterAcALim       = "Parameter.Inverter.AcALim"
 	InverterWMaxIn       = "Parameter.Inverter.WMaxIn"
 	InverterWMaxInRtg    = "Parameter.Inverter.WMaxInRtg"
 	InverterOutPhs       = "Parameter.Inverter.OutPhs"

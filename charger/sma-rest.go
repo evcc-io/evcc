@@ -53,7 +53,7 @@ type SmaRest struct {
 	parameterG   util.Cacheable[[]smarest.Parameters]
 	phases       int
 	current      float64
-	useSetpoint  bool // active power setpoint instead of WMaxIn and mode switching
+	useSetpoint  bool // active power setpoint instead of current limit and mode switching
 	limits       sma.Limits
 	maxAsym      float64
 	switchable   bool // charger selects 1p or 3p by setpoint power
@@ -179,14 +179,14 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		return nil, fmt.Errorf("charger firmware version not supported - please update >= %s", smarest.MinAcceptedVersion)
 	}
 
-	// devices without the active power setpoint are controlled via WMaxIn and charging mode as before
+	// devices without the active power setpoint are controlled via current limit and charging mode as before
 	wb.useSetpoint = wb.editable(sma.SetpointWSptMin) && wb.editable(sma.SetpointWSptMax)
 
 	// charging control requires write access, accounts without sufficient rights do not get these parameters or cannot edit them
 	if !wb.useSetpoint {
-		log.DEBUG.Println("active power setpoint not available, using maximum power and charging mode")
+		log.DEBUG.Println("active power setpoint not available, using current limit and charging mode")
 
-		for _, id := range []string{sma.ChrgActChaMod, sma.InverterWMaxIn} {
+		for _, id := range []string{sma.ChrgActChaMod, sma.InverterAcALim} {
 			if !wb.editable(id) {
 				return nil, fmt.Errorf("%s not writable, user requires administrator or installer rights", id)
 			}
@@ -202,7 +202,7 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		log.WARN.Println("rotary switch must be set to fast charging")
 	}
 
-	// the legacy path never sets less than its 4500 W minimum, hence no phase switching there
+	// the current limit path offers no phase switching
 	wb.limits = sma.Limits{MinCurrent: 6, Voltage: grid.Voltage}
 	if f := wb.positiveParameter(sma.ChrgAMinCha); f > 0 {
 		wb.limits.MinCurrent = f
@@ -439,6 +439,15 @@ func (wb *SmaRest) MaxCurrentMillis(current float64) error {
 		return fmt.Errorf("invalid current %.5g", current)
 	}
 
+	if !wb.useSetpoint {
+		if err := wb.Send(value(sma.InverterAcALim, strconv.FormatFloat(current, 'f', 2, 64))); err != nil {
+			return err
+		}
+
+		wb.current = current
+		return nil
+	}
+
 	if err := wb.setPower(current, wb.phases); err != nil {
 		return err
 	}
@@ -448,13 +457,9 @@ func (wb *SmaRest) MaxCurrentMillis(current float64) error {
 	return nil
 }
 
-// setPower writes the power limit, the charger selects 1p or 3p internally based on it
+// setPower writes the setpoint power, the charger selects 1p or 3p internally based on it
 func (wb *SmaRest) setPower(current float64, phases int) error {
 	power := wb.calcPower(current, phases)
-
-	if !wb.useSetpoint {
-		return wb.Send(value(sma.InverterWMaxIn, strconv.Itoa(int(math.Round(power)))))
-	}
 
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
@@ -476,40 +481,21 @@ func (wb *SmaRest) setPower(current float64, phases int) error {
 
 // calcPower converts current and phases to the charging power within the charger limits
 func (wb *SmaRest) calcPower(current float64, phases int) float64 {
-	if wb.useSetpoint {
-		// the charger derives the phase current from the setpoint and pauses below its minimum current
-		power := wb.limits.CurrentToPower(max(current, wb.limits.MinCurrent), phases)
+	// the charger derives the phase current from the setpoint and pauses below its minimum current
+	power := wb.limits.CurrentToPower(max(current, wb.limits.MinCurrent), phases)
 
-		if wb.switchable {
-			power = wb.limits.PhasePower(power, phases)
-		}
-
-		// 1p cannot exceed the maximum unbalanced load
-		if phases == 1 && wb.maxAsym > 0 {
-			power = min(power, wb.maxAsym)
-		}
-
-		// the setpoint is limited by the configured maximum power
-		if maxPower := wb.maxPower(); maxPower > 0 {
-			power = min(power, maxPower)
-		}
-
-		return power
+	if wb.switchable {
+		power = wb.limits.PhasePower(power, phases)
 	}
 
-	power := wb.limits.CurrentToPower(current, phases)
-
-	p, err := wb.parameter(sma.InverterWMaxIn)
-	if err != nil {
-		return power
+	// 1p cannot exceed the maximum unbalanced load
+	if phases == 1 && wb.maxAsym > 0 {
+		power = min(power, wb.maxAsym)
 	}
 
-	// the charger rejects values outside the parameter range, e.g. a 4500 W minimum on the EV Charger
-	if p.Min != nil {
-		power = max(power, *p.Min)
-	}
-	if p.Max != nil {
-		power = min(power, *p.Max)
+	// the setpoint is limited by the configured maximum power
+	if maxPower := wb.maxPower(); maxPower > 0 {
+		power = min(power, maxPower)
 	}
 
 	return power
@@ -530,7 +516,7 @@ var _ api.PowerLimiter = (*SmaRest)(nil)
 
 // GetMinMaxPower implements the api.PowerLimiter interface
 func (wb *SmaRest) GetMinMaxPower() (float64, float64, error) {
-	// the legacy path controls via the maximum power, it is no limit there
+	// the current limit path reports no power limits
 	if !wb.useSetpoint {
 		return 0, 0, api.ErrNotAvailable
 	}
@@ -793,6 +779,7 @@ func (wb *SmaRest) Diagnose() {
 		sma.ChrgUseEnergyMeter,
 		sma.ChrgMinSwTm,
 		sma.ChrgAMinCha,
+		sma.InverterAcALim,
 		sma.InverterWMaxIn,
 		sma.InverterWMaxInRtg,
 		sma.InverterOutPhs,
