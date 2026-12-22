@@ -149,6 +149,12 @@ const (
 	SwitchingTime15s  Code = 6719 // 15 s
 )
 
+// Parameter.Inverter.CtlComCfg.WCtlCom.CtlComMssMod
+const (
+	KeepValues     Code = 2506 // Werte beibehalten
+	FallbackValues Code = 2507 // Rückfallwerte übernehmen
+)
+
 // ChargeStatus maps the charging status
 func ChargeStatus(c Code) (api.ChargeStatus, error) {
 	switch c {

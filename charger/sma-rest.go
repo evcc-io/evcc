@@ -53,7 +53,6 @@ type SmaRest struct {
 	phases       int
 	current      float64
 	limits       sma.Limits
-	maxAsym      float64
 	switchable   bool // charger selects 1p or 3p by setpoint power
 	mu           sync.Mutex
 	setpoint     string    // last written WSptMin and WSptMax
@@ -191,10 +190,6 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 	if f := wb.positiveParameter(sma.InverterVRef); f > 0 && f < 300 {
 		wb.limits.Voltage = f
 	}
-	// apparent power limit, taken as active power
-	if v, err := wb.code(sma.InverterWCtlAsymEna); err == nil && v == sma.On {
-		wb.maxAsym = wb.positiveParameter(sma.InverterVAMaxAsym)
-	}
 
 	wb.switchable = wb.phaseSwitching()
 	if !wb.switchable {
@@ -222,6 +217,16 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 	// disconnecting after full charge ends the session on the charger side
 	if v, err := wb.code(sma.ChrgStpWhenFl); err == nil && v == sma.Yes {
 		log.WARN.Println(`"Disconnect after full charge" must be set to "No"`)
+	}
+
+	// the charger's own surplus control must not compete with evcc
+	if v, err := wb.code(sma.ChrgUseEnergyMeter); err == nil && v == sma.Yes {
+		log.WARN.Println(`"Operation with grid connection point meter" should be set to "No"`)
+	}
+
+	// with fallback values the charger resumes full power once evcc stops rewriting the setpoint
+	if v, err := wb.code(sma.InverterCtlComMssMod); err == nil && v == sma.FallbackValues {
+		log.WARN.Println(`"External active power setpoint, fallback behavior" applies fallback values, the charger charges at full power if evcc stops. Consider setting it to stop`)
 	}
 
 	// relay switching pauses charging beyond the loadpoint phase switch grace period
@@ -397,7 +402,8 @@ var _ api.ChargerEx = (*SmaRest)(nil)
 
 // maxCurrentMillis implements the api.ChargerEx interface
 func (wb *SmaRest) MaxCurrentMillis(current float64) error {
-	if current < 6 {
+	// lower currents are raised to the minimum current, a rejected value would keep the last setpoint active
+	if current <= 0 {
 		return fmt.Errorf("invalid current %.5g", current)
 	}
 
@@ -441,11 +447,6 @@ func (wb *SmaRest) calcPower(current float64, phases int) float64 {
 		power = wb.limits.PhasePower(power, phases)
 	}
 
-	// 1p cannot exceed the maximum unbalanced load
-	if phases == 1 && wb.maxAsym > 0 {
-		power = min(power, wb.maxAsym)
-	}
-
 	// the setpoint is limited by the configured maximum power
 	if maxPower := wb.maxPower(); maxPower > 0 {
 		power = min(power, maxPower)
@@ -463,19 +464,6 @@ func (wb *SmaRest) maxPower() float64 {
 
 	v, _ := strconv.ParseFloat(p.Value, 64)
 	return math.Abs(v)
-}
-
-var _ api.PowerLimiter = (*SmaRest)(nil)
-
-// GetMinMaxPower implements the api.PowerLimiter interface
-func (wb *SmaRest) GetMinMaxPower() (float64, float64, error) {
-	maxPower := wb.maxPower()
-	if maxPower == 0 {
-		return 0, 0, api.ErrNotAvailable
-	}
-
-	// the minimum power is not exposed, 0 leaves the minimum current in effect
-	return 0, maxPower, nil
 }
 
 // phaseSwitching reports whether the charger is able to charge 1p and 3p
