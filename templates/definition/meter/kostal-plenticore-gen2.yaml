@@ -40,17 +40,20 @@ params:
     advanced: true
   - name: maxacpower
     service: modbus/read?address=531&type=holding&encoding=uint16&{modbus}
+    fallback: true
   - preset: battery-params
   - name: capacity
-    service: modbus/read?address=1068&type=holding&encoding=float32s&scale=0.001&{modbus}
+    service: modbus/read?address=1068&type=holding&encoding=float32&wordorder={endianness}&scale=0.001&{modbus}
+    fallback: true
+    advanced: true
   - name: minsoc
-    service: modbus/read?address=1042&type=holding&encoding=float32s&{modbus}
+    service: modbus/read?address=1042&type=holding&encoding=float32&wordorder={endianness}&{modbus}
   - name: maxsoc
-    service: modbus/read?address=1044&type=holding&encoding=float32s&{modbus}
+    service: modbus/read?address=1044&type=holding&encoding=float32&wordorder={endianness}&{modbus}
   - name: maxchargepower
-    service: modbus/read?address=1038&type=holding&encoding=float32s&resulttype=int&{modbus}
+    service: modbus/read?address=1038&type=holding&encoding=float32&wordorder={endianness}&resulttype=int&{modbus}
   - name: maxdischargepower
-    service: modbus/read?address=1040&type=holding&encoding=float32s&resulttype=int&{modbus}
+    service: modbus/read?address=1040&type=holding&encoding=float32&wordorder={endianness}&resulttype=int&{modbus}
   - name: maxchargerate
     deprecated: true
   - name: watchdog
@@ -81,7 +84,16 @@ render: |
       type: holding
       encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
     scale: 0.001 # Wh -> kWh
-  maxacpower: {{ .maxacpower }} # W
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 531 # Inverter max power (W)
+        type: holding
+        decode: uint16
   {{- end }}
   {{- if eq .usage "battery" }}
   type: custom
@@ -153,5 +165,17 @@ render: |
               type: writemultiple
               encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
       {{- end }}
-  {{- include "battery-params" . }}
+  capacity: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .capacity }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 1068 # Battery gross capacity (Wh)
+        type: holding
+        decode: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
+      scale: 0.001 # Wh to kWh
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "battery-power" . }}
   {{- end }}

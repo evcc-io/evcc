@@ -294,7 +294,10 @@
       "identifier": "RFID-Kennung",
       "loginBlocked": "Login-Limit erreicht",
       "max": "max",
+      "maxACPower": "Max. AC-Leistung",
+      "maxChargePower": "Max. Ladeleistung",
       "maxCurrent": "Max. Stromstärke",
+      "maxDischargePower": "Max. Entladeleistung",
       "maxPower": "Max. Leistung",
       "messengers": "Dienste",
       "no": "Nein",
@@ -412,6 +415,8 @@
     "form": {
       "danger": "Achtung",
       "deprecated": "veraltet",
+      "deviceValue": "Gerätewert",
+      "deviceValueHint": "gilt ohne Eingabe",
       "durationUnit": "Zeiteinheit für {label}",
       "example": "Beispiel",
       "optional": "optional"

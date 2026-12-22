@@ -148,6 +148,39 @@ func TestSunspecFloatGetterNaN(t *testing.T) {
 	require.Equal(t, 0.0, res)
 }
 
+// TestSunspecFloatGetterAlternative reads the next point if the first is not implemented.
+func TestSunspecFloatGetterAlternative(t *testing.T) {
+	dev, block := newSunspecTestDevice(t)
+
+	mb := &ModbusSunspec{
+		log:    util.NewLogger("test"),
+		device: dev,
+		op:     modbus.SunSpecOperation{Model: model704.ModelID, Point: model704.WMaxLimPct},
+		alt:    []modbus.SunSpecOperation{{Model: model704.ModelID, Point: model704.WMaxLimPctRvrt}},
+		scale:  1,
+	}
+
+	for _, c := range []struct {
+		first, second uint16
+		want          float64
+		err           error
+	}{
+		{50, 60, 50, nil},
+		{0, 60, 0, nil}, // zero is a valid reading
+		{math.MaxUint16, 60, 60, nil},
+		{math.MaxUint16, math.MaxUint16, 0, api.ErrNotAvailable},
+	} {
+		block.MustPoint(model704.WMaxLimPct_SF).SetScaleFactor(0)
+		block.MustPoint(model704.WMaxLimPct).SetUint16(c.first)
+		block.MustPoint(model704.WMaxLimPctRvrt).SetUint16(c.second)
+		require.NoError(t, block.Write(model704.WMaxLimPct_SF, model704.WMaxLimPct, model704.WMaxLimPctRvrt))
+
+		res, err := mb.floatGetter()
+		require.ErrorIs(t, err, c.err)
+		require.Equal(t, c.want, res)
+	}
+}
+
 // TestSunspecConcurrentSharedDevice reads different points of one shared device
 // tree concurrently, as the config page's parallel capability probes do.
 func TestSunspecConcurrentSharedDevice(t *testing.T) {

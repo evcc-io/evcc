@@ -294,7 +294,10 @@
       "identifier": "RFID-Identifier",
       "loginBlocked": "Login limit reached",
       "max": "max",
+      "maxACPower": "Max. AC power",
+      "maxChargePower": "Max. charge power",
       "maxCurrent": "Max. current",
+      "maxDischargePower": "Max. discharge power",
       "maxPower": "Max. power",
       "messengers": "Services",
       "no": "no",
@@ -412,6 +415,8 @@
     "form": {
       "danger": "Danger",
       "deprecated": "deprecated",
+      "deviceValue": "Device value",
+      "deviceValueHint": "used if empty",
       "durationUnit": "Time unit for {label}",
       "example": "Example",
       "optional": "optional"
