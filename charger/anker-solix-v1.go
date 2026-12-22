@@ -171,7 +171,15 @@ func (wb *AnkerSolixV1) Enabled() (bool, error) {
 		return false, err
 	}
 
-	return binary.BigEndian.Uint16(b) != 0, nil
+	curr := binary.BigEndian.Uint16(b)
+
+	// charger pauses below 6 A
+	enabled := curr >= 60
+	if enabled {
+		wb.curr = curr
+	}
+
+	return enabled, nil
 }
 
 // Enable implements the api.Charger interface
@@ -218,7 +226,7 @@ func (wb *AnkerSolixV1) MaxCurrentMillis(current float64) error {
 		return fmt.Errorf("invalid current %.1f", current)
 	}
 
-	curr := uint16(math.Round(current * 10))
+	curr := uint16(current * 10)
 
 	_, err := wb.conn.WriteSingleRegister(ankerSolixV1RegMaxCurrent, curr)
 	if err == nil {
