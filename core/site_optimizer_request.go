@@ -422,7 +422,7 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 			var start time.Time
 			// always charge is not held back for late charging
 			if !lp.GetAlwaysCharge().Active() {
-				held, start = lateChargingWindow(lp, bat.SInitial, time.Now())
+				held, start = lateChargingWindow(lp, &bat, time.Now())
 			}
 			site.applyPlanGoal(lp, &bat, minLen, held, start)
 		}
@@ -1116,7 +1116,7 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, bat *optimizer.Battery
 	plan := lp.GetPlan(ts, required, strategy.Precondition, strategy.Continuous)
 
 	now := time.Now()
-	planned := planDemand(plan, energy/eta, now, minLen)
+	planned := planDemand(plan, energy/float64(etaC(bat)), now, minLen)
 	if planned == nil {
 		return demand, 0
 	}
@@ -1154,7 +1154,7 @@ func holdBeforeWindow(bat *optimizer.BatteryConfig, slots int) {
 
 	for _, d := range bat.PDemand[:slots] {
 		if d > 0 {
-			limit += max(float64(d), slotMin) * eta
+			limit += max(float64(d), slotMin) * float64(etaC(bat))
 		}
 	}
 
@@ -1237,7 +1237,7 @@ func applySmartCostLimit(lp loadpoint.API, demand []float32, planner api.Rates, 
 
 // lateChargingWindow returns the energy late charging stores (Wh) and its start:
 // full power right before the plan time, like the planner
-func lateChargingWindow(lp loadpoint.API, sInitial float32, now time.Time) (float64, time.Time) {
+func lateChargingWindow(lp loadpoint.API, bat *optimizer.BatteryConfig, now time.Time) (float64, time.Time) {
 	precondition := lp.EffectivePlanStrategy().Precondition
 	ts := lp.EffectivePlanTime()
 	if precondition <= 0 || !ts.After(now) {
@@ -1250,13 +1250,14 @@ func lateChargingWindow(lp loadpoint.API, sInitial float32, now time.Time) (floa
 		return 0, time.Time{}
 	}
 
-	remaining := planGoalWh(lp, goal, socBased, sInitial) - float64(sInitial)
+	remaining := planGoalWh(lp, goal, socBased, bat.SInitial) - float64(bat.SInitial)
 	if remaining <= 0 {
 		return 0, time.Time{}
 	}
 
-	held := min(power*eta*min(precondition, ts.Sub(now)).Hours(), remaining)
-	start := ts.Add(-time.Duration(held / eta / power * float64(time.Hour)))
+	stored := power * float64(etaC(bat)) // W
+	held := min(stored*min(precondition, ts.Sub(now)).Hours(), remaining)
+	start := ts.Add(-time.Duration(held / stored * float64(time.Hour)))
 
 	return held, start
 }

@@ -129,20 +129,20 @@ func TestLateChargingWindow(t *testing.T) {
 
 	// no precondition configured
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{}).Times(1)
-	held, _ := lateChargingWindow(lp, 0, now)
+	held, _ := lateChargingWindow(lp, new(optimizer.BatteryConfig), now)
 	assert.Zero(t, held)
 
 	// goal reached
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 40 * time.Minute}).Times(1)
 	lp.EXPECT().GetPlanRemainingEnergy().Return(0.0).Times(1)
-	held, _ = lateChargingWindow(lp, 0, now)
+	held, _ = lateChargingWindow(lp, new(optimizer.BatteryConfig), now)
 	assert.Zero(t, held)
 
 	// 40 min window, 4 kWh missing: full power for 4000/0.9/8000 h = 33:20 min right before the plan at 11:05
 	for _, precondition := range []time.Duration{40 * time.Minute, 7 * 24 * time.Hour} { // "everything" is limited to what is missing
 		lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: precondition}).Times(1)
 		lp.EXPECT().GetPlanRemainingEnergy().Return(4.0).Times(1)
-		held, start := lateChargingWindow(lp, 0, now)
+		held, start := lateChargingWindow(lp, new(optimizer.BatteryConfig), now)
 		assert.WithinDuration(t, plan.Add(-(33*time.Minute + 20*time.Second)), start, time.Second)
 		assert.InDelta(t, 4000, held, 1)
 	}
@@ -150,9 +150,16 @@ func TestLateChargingWindow(t *testing.T) {
 	// window reaches back to now: limited to what full power stores until the plan time
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 2 * time.Hour}).Times(1)
 	lp.EXPECT().GetPlanRemainingEnergy().Return(20.0).Times(1)
-	held, start := lateChargingWindow(lp, 0, now)
+	held, start := lateChargingWindow(lp, new(optimizer.BatteryConfig), now)
 	assert.WithinDuration(t, now, start, time.Second)
 	assert.InDelta(t, 8000*eta, held, 1)
+
+	// learned efficiency: 4000/0.8/8000 h = 37:30 min
+	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 40 * time.Minute}).Times(1)
+	lp.EXPECT().GetPlanRemainingEnergy().Return(4.0).Times(1)
+	held, start = lateChargingWindow(lp, &optimizer.BatteryConfig{EtaC: 0.8}, now)
+	assert.WithinDuration(t, plan.Add(-(37*time.Minute + 30*time.Second)), start, time.Second)
+	assert.InDelta(t, 4000, held, 1)
 }
 
 func TestPlanCapSlot(t *testing.T) {
@@ -269,6 +276,31 @@ func TestHoldBeforeWindow(t *testing.T) {
 	bat = optimizer.BatteryConfig{SInitial: 1000, CMin: 1200, PDemand: []float32{2000, 100, 0, 2000}}
 	holdBeforeWindow(&bat, 3)
 	assert.Equal(t, []float32{0, 0, 1000 + 2300*eta, 0}, bat.SCap)
+
+	// learned efficiency
+	bat = optimizer.BatteryConfig{SInitial: 1000, EtaC: 0.8, PDemand: []float32{2000, 0, 0, 2000}}
+	holdBeforeWindow(&bat, 3)
+	assert.InDeltaSlice(t, []float32{0, 0, 2600, 0}, bat.SCap, 1)
+}
+
+// TestApplyPlannerPlanEfficiency guards that the planned demand reaches the goal with the learned efficiency
+func TestApplyPlannerPlanEfficiency(t *testing.T) {
+	eos := time.Now().Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
+	planTime := eos.Add(2 * tariff.SlotDuration)
+
+	lp := loadpoint.NewMockAPI(gomock.NewController(t))
+	lp.EXPECT().GetVehicle().Return(nil).AnyTimes()
+	lp.EXPECT().EffectivePlanTime().Return(planTime).AnyTimes()
+	lp.EXPECT().GetPlanGoal().Return(4.0, false).AnyTimes() // energy plan
+	lp.EXPECT().GetPlanRemainingEnergy().Return(4.0).AnyTimes()
+	lp.EXPECT().PlanMaxPower().Return(11040.0).AnyTimes()
+	lp.EXPECT().GetPlanRequiredDuration(4.0, 11040.0).Return(30 * time.Minute).AnyTimes()
+	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{}).AnyTimes()
+	lp.EXPECT().GetPlan(planTime, 30*time.Minute, time.Duration(0), false).Return(api.Rates{{Start: eos, End: planTime}}).AnyTimes()
+
+	// 4 kWh stored take 5 kWh from the grid
+	demand, _ := applyPlannerPlan(lp, nil, &optimizer.BatteryConfig{EtaC: 0.8}, 4)
+	assert.InDeltaSlice(t, []float32{0, 2500, 2500, 0}, demand, 1)
 }
 
 // TestLoadpointRequestLatePlan guards that a vehicle following its planner is not charged ahead of late charging
