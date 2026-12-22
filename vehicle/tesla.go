@@ -46,7 +46,7 @@ func NewTeslaFromConfig(other map[string]any) (api.Vehicle, error) {
 	}
 
 	log := util.NewLogger("tesla").Redact(
-		cc.Tokens.Access, cc.Tokens.Refresh, cc.ProxyToken,
+		string(cc.Tokens.Access), string(cc.Tokens.Refresh), cc.ProxyToken,
 		cc.Credentials.ID, cc.Credentials.Secret,
 	)
 
