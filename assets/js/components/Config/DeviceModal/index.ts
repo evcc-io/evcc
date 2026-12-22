@@ -22,6 +22,7 @@ export type Product = {
 
 export type Template = {
   Params: TemplateParam[];
+  Protocols?: string[];
   Link?: string;
   Auth?: {
     type: string;

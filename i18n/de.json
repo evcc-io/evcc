@@ -380,6 +380,7 @@
       "configuredDevices": "Konfigurierte Geräte",
       "description": "Konfiguration zur Kommunikation mit EEBUS-kompatiblen Geräten wie Wallboxen oder dem Steuergerät des Netzbetreibers. Alle notwendigen Initialisierungen und die Zertifikatsgenerierung erfolgen automatisch beim ersten Start.",
       "descriptionAdvanced": "Keine Änderungen erforderlich. Bei Änderung ist Neukoppelung aller Geräte erforderlich.",
+      "disabled": "EEBUS ist deaktiviert ({flag}). Geräte können sich nicht verbinden.",
       "interfaces": "Schnittstellen",
       "interfacesHelp": "Begrenzt die Netzwerkschnittstellen, die EEBUS nutzen soll, um Kommunikationsprobleme zu vermeiden. Feld leer lassen, um alle Schnittstellen zu verwenden. Ein Eintrag pro Zeile.",
       "noConfiguredDevices": "Keine per SKI konfigurierten Geräte.",
@@ -894,6 +895,7 @@
     },
     "ocpp": {
       "addForwarding": "Weiterleitung hinzufügen",
+      "disabled": "Der OCPP-Server ist deaktiviert ({flag}). Wallboxen können sich nicht verbinden.",
       "forwardingStatus": {
         "connected": "Verbunden",
         "connecting": "Verbindet",
