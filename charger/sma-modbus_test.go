@@ -61,3 +61,11 @@ func TestSmaModbusPhases(t *testing.T) {
 		assert.Equal(t, tc.result, wb.phasesFor(tc.power), "%+v", tc)
 	}
 }
+
+func TestSmaModbusLowCurrent(t *testing.T) {
+	wb := &SmaModbus{minCurrent: 6, voltage: 230, maxPower: 11000, switchable: true, phases: 3}
+
+	assert.NoError(t, wb.MaxCurrentMillis(2))
+	assert.Equal(t, 4347.0, wb.power)
+	assert.Error(t, wb.MaxCurrentMillis(0))
+}

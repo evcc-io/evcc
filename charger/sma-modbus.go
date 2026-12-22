@@ -93,6 +93,7 @@ const (
 	smaModbusRegMinPower   = 44387 // INT32 W
 
 	smaModbusYes          = 1129
+	smaModbusFallback     = 2507 // CtlComMssMod: apply fallback values
 	smaModbusChargeLockOn = smaModbusYes
 	smaModbusReleased     = 5172
 
@@ -198,6 +199,11 @@ func NewSmaModbus(ctx context.Context, settings modbus.Settings) (api.Charger, e
 	// the charger's own surplus control must not compete with evcc
 	if v, err := wb.readHolding32(smaModbusRegUseMeter); err == nil && v == smaModbusYes {
 		log.WARN.Println(`"Operation with grid connection point meter" should be set to "No"`)
+	}
+
+	// with fallback values the charger resumes full power once evcc stops rewriting the setpoint
+	if v, err := wb.readHolding32(smaModbusRegCtlComMss); err == nil && v == smaModbusFallback {
+		log.WARN.Println(`"External active power setpoint, fallback behavior" applies fallback values, the charger charges at full power if evcc stops. Consider setting it to stop`)
 	}
 
 	// setpoints fall back after the control timeout
@@ -373,7 +379,8 @@ var _ api.ChargerEx = (*SmaModbus)(nil)
 
 // MaxCurrentMillis implements the api.ChargerEx interface
 func (wb *SmaModbus) MaxCurrentMillis(current float64) error {
-	if current < 6 {
+	// lower currents are raised to the minimum current, a rejected value would keep the last setpoint active
+	if current <= 0 {
 		return fmt.Errorf("invalid current %.1f", current)
 	}
 
@@ -517,17 +524,6 @@ func (wb *SmaModbus) phasePower(current float64) float64 {
 // currentToPower converts per-phase current to total power at the charger's nominal voltage
 func (wb *SmaModbus) currentToPower(current float64, phases int) float64 {
 	return current * grid.Factor(phases) * wb.voltage
-}
-
-var _ api.PowerLimiter = (*SmaModbus)(nil)
-
-// GetMinMaxPower implements the api.PowerLimiter interface
-func (wb *SmaModbus) GetMinMaxPower() (float64, float64, error) {
-	if wb.minPower == 0 || wb.maxPower == 0 {
-		return 0, 0, api.ErrNotAvailable
-	}
-
-	return wb.minPower, wb.maxPower, nil
 }
 
 var _ api.Meter = (*SmaModbus)(nil)
