@@ -43,9 +43,8 @@ params:
     service: modbus/read?address=0xE{storageunit}46&type=holding&encoding=float32nans&resulttype=int&{modbus}
     fallback: true
   - name: minsoc
-    help:
-      de: Leer lassen oder 0 eingeben, um die Backup-Reserve des Wechselrichters zu verwenden.
-      en: Leave empty or enter 0 to use the inverter's backup reserve.
+    service: modbus/read?address=0xE008&type=holding&encoding=float32nans&resulttype=int&{modbus} # Storage Backup Reserved Setting
+    fallback: true
 render: |
   {{- define "solaredge-nexis-link" -}}
   {{- $address := add .base .offset -}}
@@ -180,7 +179,7 @@ render: |
   {{- if gt (int .minsoc) 0 }}
   minsoc: {{ .minsoc }} # %
   {{- else }}
-  minsoc:
+  minsoc: # read continuously, the reserve can be changed in the app and 0 is valid
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
