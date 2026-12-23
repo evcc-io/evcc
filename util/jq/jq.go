@@ -9,6 +9,14 @@ import (
 	"github.com/itchyny/gojq"
 )
 
+// maxAlloc is the memory budget of a single query in bytes
+const maxAlloc = 32 << 20
+
+func init() {
+	// global setting, applies to all queries including plugins
+	gojq.MaxAlloc = maxAlloc
+}
+
 // Query executes a compiled jq query against given json. It expects a single result only.
 func Query(query *gojq.Query, input []byte) (any, error) {
 	return QueryContext(context.Background(), query, input)
