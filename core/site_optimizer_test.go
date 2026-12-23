@@ -1092,6 +1092,51 @@ func TestBatteryRequestGridChargePower(t *testing.T) {
 	assert.Equal(t, float32(5000), req.CMaxImp)
 }
 
+// TestBatteryRequestGridChargeFixed ensures grid charging is planned on/off if forced charging draws a known power
+func TestBatteryRequestGridChargeFixed(t *testing.T) {
+	charge := []api.BatteryMode{api.BatteryNormal, api.BatteryCharge}
+
+	for _, tc := range []struct {
+		name     string
+		modes    []api.BatteryMode
+		power    float64
+		err      error
+		exempt   bool
+		external api.BatteryMode
+		expected bool
+	}{
+		{name: "known power", modes: charge, power: 5000, expected: true},
+		{name: "unknown power", modes: charge},
+		{name: "failed read", modes: charge, err: errors.New("foo")},
+		{name: "exempt", modes: charge, power: 5000, exempt: true},
+		{name: "no charge mode", modes: []api.BatteryMode{api.BatteryNormal, api.BatteryHoldDischarge}, power: 5000},
+		{name: "external charge", modes: charge, power: 5000, external: api.BatteryCharge, expected: true},
+		{name: "external normal", modes: charge, power: 5000, external: api.BatteryNormal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			batCon := api.NewMockBatteryController(gomock.NewController(t))
+			batCon.EXPECT().BatteryModes().Return(tc.modes).AnyTimes()
+
+			dev := config.NewStaticDevice(config.Named{}, api.Meter(&struct {
+				api.Meter
+				api.BatteryController
+				api.BatteryGridChargeLimiter
+				api.BatteryGridChargeExempt
+			}{
+				BatteryController:        batCon,
+				BatteryGridChargeLimiter: implement.BatteryGridChargeLimiter(func() (float64, error) { return tc.power, tc.err }),
+				BatteryGridChargeExempt:  implement.BatteryGridChargeExempt(func() bool { return tc.exempt }),
+			}))
+
+			site := &Site{log: util.NewLogger("foo"), batteryModeExternal: tc.external}
+			capacity, soc := 10.0, 50.0
+
+			req, _ := site.batteryRequest(dev, types.Measurement{Capacity: &capacity, Soc: &soc}, nil, 8, 15*time.Minute)
+			assert.Equal(t, tc.expected, req.CImpFixed)
+		})
+	}
+}
+
 // TestBatteryRequestGridChargePowerDemand ensures the grid charging demand does not exceed the grid charge power
 func TestBatteryRequestGridChargePowerDemand(t *testing.T) {
 	ctrl := gomock.NewController(t)
