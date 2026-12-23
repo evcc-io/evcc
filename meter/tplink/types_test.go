@@ -129,3 +129,25 @@ func TestUnmarshalTPLinkSystemResponses(t *testing.T) {
 		t.Error("GetDaystat.ErrCode")
 	}
 }
+
+func TestCurrentVoltage(t *testing.T) {
+	for _, tc := range []struct {
+		json             string
+		current, voltage float64
+	}{
+		{`{"emeter":{"get_realtime":{"current":1.5,"voltage":234.5,"power":350}}}`, 1.5, 234.5},
+		{`{"emeter":{"get_realtime":{"current_ma":1500,"voltage_mv":234500,"power_mw":350000}}}`, 1.5, 234.5},
+		{`{"emeter":{"get_realtime":{"current_ma":0,"voltage_mv":234500,"power_mw":0}}}`, 0, 234.5},
+	} {
+		var res EmeterResponse
+		if err := json.Unmarshal([]byte(tc.json), &res); err != nil {
+			t.Fatal(err)
+		}
+		if i := res.current(); i != tc.current {
+			t.Errorf("current: expected %v, got %v", tc.current, i)
+		}
+		if u := res.voltage(); u != tc.voltage {
+			t.Errorf("voltage: expected %v, got %v", tc.voltage, u)
+		}
+	}
+}

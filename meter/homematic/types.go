@@ -3,6 +3,7 @@ package homematic
 import (
 	"encoding/xml"
 	"fmt"
+	"slices"
 )
 
 // Homematic CCU XML-RPC types
@@ -34,6 +35,11 @@ type MethodResponse struct {
 	CCUString string   `xml:"params>param>value>string,omitempty"`
 	Member    []Member `xml:"params>param>value>struct>member,omitempty"`
 	Fault     []Member `xml:"fault>value>struct>member,omitempty"`
+}
+
+// hasMember checks if a CCU API response contains the member
+func (res *MethodResponse) hasMember(name string) bool {
+	return slices.ContainsFunc(res.Member, func(m Member) bool { return m.Name == name })
 }
 
 // FloatValue selects a float value of a CCU API response member

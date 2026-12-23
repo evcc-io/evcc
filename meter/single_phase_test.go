@@ -175,3 +175,106 @@ func TestCustomSinglePhase(t *testing.T) {
 	_, err = NewConfigurableFromConfig(t.Context(), other)
 	require.Error(t, err)
 }
+
+func TestTasmotaSinglePhase(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		channel          int
+		energy           string
+		current, voltage float64
+	}{
+		{"scalar", 1, `{"Power":345,"Voltage":230,"Current":1.5}`, 1.5, 230},
+		{"relay off", 1, `{"Power":0,"Voltage":0,"Current":0}`, 0, 0},
+		{"shared voltage", 2, `{"Power":[0,345],"Voltage":230,"Current":[0,1.5]}`, 1.5, 230},
+		{"voltage per channel", 2, `{"Power":[0,345],"Voltage":[229,230],"Current":[0,1.5]}`, 1.5, 230},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uri := serveJSON(t, map[string]string{"/cm": `{"StatusSNS":{"ENERGY":` + tc.energy + `}}`})
+
+			m, err := NewTasmota(uri, "", "", "", "charge", []int{tc.channel}, 0)
+			require.NoError(t, err)
+			assertSinglePhase(t, m, tc.current, tc.voltage)
+		})
+	}
+
+	for name, sns := range map[string]string{
+		"no current": `{"ENERGY":{"Power":345}}`,
+		"sml":        `{"SML":{"Power_curr":345},"ENERGY":{"Power":0,"Voltage":0,"Current":0}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			uri := serveJSON(t, map[string]string{"/cm": `{"StatusSNS":` + sns + `}`})
+
+			m, err := NewTasmota(uri, "", "", "", "grid", []int{1}, 0)
+			require.NoError(t, err)
+			assert.False(t, api.HasCap[api.MeterCurrent](m))
+			assert.False(t, api.HasCap[api.MeterVoltage](m))
+		})
+	}
+}
+
+func TestHomematicSinglePhase(t *testing.T) {
+	member := func(name, value string) string {
+		return "<member><name>" + name + "</name><value><double>" + value + "</double></value></member>"
+	}
+	body := func(members string) string {
+		return `<?xml version="1.0" encoding="ISO-8859-1"?><methodResponse><params><param><value><struct>` + members + `</struct></value></param></params></methodResponse>`
+	}
+
+	uri := serveJSON(t, map[string]string{"": body(member("CURRENT", "1500.0") + member("VOLTAGE", "230.6"))})
+	m, err := NewCCU(uri, "dev", "6", "3", "", "", "charge", 0)
+	require.NoError(t, err)
+	assertSinglePhase(t, m, 1.5, 230.6)
+
+	// grid sensor without current and voltage
+	uri = serveJSON(t, map[string]string{"": body(member("IEC_POWER", "100.0"))})
+	m, err = NewCCU(uri, "dev", "1", "", "", "", "grid", 0)
+	require.NoError(t, err)
+	assert.False(t, api.HasCap[api.MeterCurrent](m))
+	assert.False(t, api.HasCap[api.MeterVoltage](m))
+}
+
+func TestIammeterSinglePhase(t *testing.T) {
+	for name, tc := range map[string]struct {
+		channel int
+		json    string
+	}{
+		"single channel": {1, `{"Data":[230.5,1.5,345,10,2]}`},
+		"multi channel":  {2, `{"Datas":[[229,9,2000,1,1,50,1],[230.5,1.5,345,10,2,50,1]]}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			uri := serveJSON(t, map[string]string{"/api/monitorjson": tc.json})
+
+			m, err := NewFromConfig(t.Context(), "template", map[string]any{
+				"template": "iammeter-1p",
+				"usage":    "grid",
+				"host":     strings.TrimPrefix(uri, "http://"),
+				"channel":  tc.channel,
+			})
+			require.NoError(t, err)
+			assertSinglePhase(t, m, 1.5, 230.5)
+		})
+	}
+}
+
+func TestModbusTemplatesSinglePhase(t *testing.T) {
+	for name, usages := range map[string][]string{
+		"bgetech-ws100":   {"grid", "pv", "charge"},
+		"cg-emt1xx":       {"pv", "charge"},
+		"enecess-ecomain": {"pv", "charge", "aux"},
+	} {
+		for _, usage := range usages {
+			t.Run(name+" "+usage, func(t *testing.T) {
+				config := map[string]any{"template": name, "usage": usage, "modbus": "tcpip", "host": "127.0.0.1", "id": 1}
+				if name != "enecess-ecomain" {
+					config = map[string]any{"template": name, "usage": usage, "modbus": "rs485tcpip", "host": "127.0.0.1", "port": 502, "id": 1}
+				}
+
+				m, err := NewFromConfig(t.Context(), "template", config)
+				require.NoError(t, err)
+				assert.True(t, api.HasCap[api.MeterCurrent](m), "current")
+				assert.True(t, api.HasCap[api.MeterVoltage](m), "voltage")
+				assert.False(t, api.HasCap[api.PhaseCurrents](m), "phase currents")
+			})
+		}
+	}
+}

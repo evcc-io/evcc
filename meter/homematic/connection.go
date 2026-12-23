@@ -97,10 +97,22 @@ func (c *Connection) TotalEnergy() (float64, error) {
 	return res.FloatValue("ENERGY_COUNTER") / 1e3, err
 }
 
-// Currents reads the homematic HMIP-PSM meterchannel L1 current in A
-func (c *Connection) Currents() (float64, float64, float64, error) {
+// HasSinglePhase reports whether the meterchannel provides current and voltage
+func (c *Connection) HasSinglePhase() bool {
 	res, err := c.meterG.Get()
-	return res.FloatValue("CURRENT") / 1e3, 0, 0, err
+	return err == nil && res.hasMember("CURRENT") && res.hasMember("VOLTAGE")
+}
+
+// Current reads the homematic HMIP-PSM meterchannel current in A
+func (c *Connection) Current() (float64, error) {
+	res, err := c.meterG.Get()
+	return res.FloatValue("CURRENT") / 1e3, err
+}
+
+// Voltage reads the homematic HMIP-PSM meterchannel voltage in V
+func (c *Connection) Voltage() (float64, error) {
+	res, err := c.meterG.Get()
+	return res.FloatValue("VOLTAGE"), err
 }
 
 // GridCurrentPower reads the homematic HM-ES-TX-WM grid meterchannel power in W

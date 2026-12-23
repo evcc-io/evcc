@@ -154,6 +154,44 @@ func (c *Connection) ReducedResolution() (bool, error) {
 		slices.Contains(unit.Interfaces.SmartmeterInterface.SmartmeterState, "reducedResolution"), nil
 }
 
+// HasSinglePhase reports whether the unit measures a single phase, which excludes smart meters
+func (c *Connection) HasSinglePhase() (bool, error) {
+	unit, err := c.unitG.Get()
+	if err != nil {
+		return false, err
+	}
+
+	return unit.Interfaces != nil && unit.Interfaces.MultimeterInterface != nil && unit.Interfaces.SmartmeterInterface == nil, nil
+}
+
+// Current returns the current in A
+func (c *Connection) Current() (float64, error) {
+	unit, err := c.unitG.Get()
+	if err != nil {
+		return 0, err
+	}
+
+	if m := unit.multimeter(); m != nil {
+		return m.Current / 1000, nil
+	}
+
+	return 0, api.ErrNotAvailable
+}
+
+// Voltage returns the voltage in V
+func (c *Connection) Voltage() (float64, error) {
+	unit, err := c.unitG.Get()
+	if err != nil {
+		return 0, err
+	}
+
+	if m := unit.multimeter(); m != nil {
+		return m.Voltage / 1000, nil
+	}
+
+	return 0, api.ErrNotAvailable
+}
+
 // multimeter returns the multimeter interface if it holds valid data
 func (u Unit) multimeter() *MultimeterInterface {
 	if u.Interfaces != nil && u.Interfaces.MultimeterInterface != nil && u.Interfaces.MultimeterInterface.State == "valid" {

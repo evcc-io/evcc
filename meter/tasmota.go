@@ -71,6 +71,9 @@ func NewTasmota(uri, user, password, sml, usage string, channels []int, cache ti
 		implement.Has(c, implement.PhaseVoltages(c.voltages))
 		implement.Has(c, implement.PhaseCurrents(c.currents))
 		implement.Has(c, implement.PhasePowers(c.powers))
+	} else if conn.HasSinglePhase() {
+		implement.Has(c, implement.MeterCurrent(conn.Current))
+		implement.Has(c, implement.MeterVoltage(conn.Voltage))
 	}
 
 	if _, err := c.conn.ReturnEnergy(); err == nil {

@@ -9,6 +9,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 )
 
@@ -111,4 +112,36 @@ func (d *Connection) TotalEnergy() (float64, error) {
 	}
 
 	return energy, nil
+}
+
+var _ api.MeterCurrent = (*Connection)(nil)
+
+// Current implements the api.MeterCurrent interface
+func (d *Connection) Current() (float64, error) {
+	var res EmeterResponse
+	if err := d.ExecCmd(`{"emeter":{"get_realtime":null}}`, &res); err != nil {
+		return 0, err
+	}
+
+	if err := res.Emeter.GetRealtime.ErrCode; err != 0 {
+		return 0, fmt.Errorf("get_realtime: %d", err)
+	}
+
+	return res.current(), nil
+}
+
+var _ api.MeterVoltage = (*Connection)(nil)
+
+// Voltage implements the api.MeterVoltage interface
+func (d *Connection) Voltage() (float64, error) {
+	var res EmeterResponse
+	if err := d.ExecCmd(`{"emeter":{"get_realtime":null}}`, &res); err != nil {
+		return 0, err
+	}
+
+	if err := res.Emeter.GetRealtime.ErrCode; err != 0 {
+		return 0, fmt.Errorf("get_realtime: %d", err)
+	}
+
+	return res.voltage(), nil
 }

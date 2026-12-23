@@ -69,3 +69,38 @@ func TestReducedResolution(t *testing.T) {
 	_, err := conn(`{}`, api.ErrNotAvailable).ReducedResolution()
 	assert.ErrorIs(t, err, api.ErrNotAvailable)
 }
+
+func TestSinglePhase(t *testing.T) {
+	conn := func(s string) *Connection {
+		var u Unit
+		require.NoError(t, json.Unmarshal([]byte(s), &u))
+		return &Connection{unitG: util.ResettableCached(func() (Unit, error) { return u, nil }, time.Minute)}
+	}
+
+	for _, tc := range []struct {
+		json     string
+		expected bool
+	}{
+		{`{}`, false},
+		{`{"interfaces": {"onOffInterface": {"state": "on"}}}`, false},
+		{`{"interfaces": {"multimeterInterface": {"state": "valid"}}}`, true},
+		{`{"interfaces": {"multimeterInterface": {"state": "valid"}, "smartmeterInterface": {"state": "valid"}}}`, false},
+	} {
+		res, err := conn(tc.json).HasSinglePhase()
+		require.NoError(t, err)
+		assert.Equal(t, tc.expected, res, tc.json)
+	}
+
+	c := conn(`{"interfaces": {"multimeterInterface": {"state": "valid", "current": 1500, "voltage": 234500}}}`)
+
+	current, err := c.Current()
+	require.NoError(t, err)
+	assert.Equal(t, 1.5, current)
+
+	voltage, err := c.Voltage()
+	require.NoError(t, err)
+	assert.Equal(t, 234.5, voltage)
+
+	_, err = conn(`{"interfaces": {"multimeterInterface": {"state": "unknown"}}}`).Current()
+	assert.ErrorIs(t, err, api.ErrNotAvailable)
+}
