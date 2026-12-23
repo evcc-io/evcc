@@ -1993,6 +1993,7 @@
       "vehicleLimit": "Vehicle limit",
       "vehicleLimitReached": "Vehicle limit reached.",
       "waitForAuthorization": "Connected. Waiting for authorization…",
+      "waitForCharger": "Connected. Waiting for charger…",
       "waitForVehicle": "Ready. Waiting for vehicle…",
       "welcome": "Short initial charge to confirm connection."
     },

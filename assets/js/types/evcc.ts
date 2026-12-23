@@ -1022,6 +1022,7 @@ export enum CHARGER_STATUS_REASON {
   UNKNOWN = "unknown",
   WAITING_FOR_AUTHORIZATION = "waitingforauthorization",
   DISCONNECT_REQUIRED = "disconnectrequired",
+  WAITING_FOR_CHARGER = "waitingforcharger",
 }
 
 export enum LOADPOINT_TYPE {
