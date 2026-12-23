@@ -657,6 +657,13 @@ func valueHasCriticalSource(class templates.Class, v any) bool {
 				template = true
 			}
 		}
+		// nested typed configs may embed yaml, which is resolved on instantiation
+		if _, ok := t["yaml"].(string); ok {
+			typ, other, err := config.CustomDevice("", t)
+			if err != nil || typedHasCriticalSource(class, typ, other) {
+				return true
+			}
+		}
 		// nested typed configs like tariffs or messengers; the renderer accepts the type key
 		return template && renderedHasCriticalSource(class, t)
 	case map[any]any:
