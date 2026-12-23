@@ -48,14 +48,14 @@ type demandDetail struct {
 	Values []float32  `json:"values"`
 }
 
-// endOfHorizonValue is the Wh value of energy left in storage at the end of the horizon. A home battery
-// replaces import at the later price, floored at pE/eta: charging surplus only stores eta Wh per Wh
-func endOfHorizonValue(pN, pE []float32, later, eta float32, canExport bool) float32 {
+// endOfHorizonValue is the Wh value of energy left in storage at the end of the horizon: a stored Wh delivers
+// etaD Wh. A home battery replaces import at the later price, floored at pE/etaC: charging surplus only stores etaC Wh per Wh
+func endOfHorizonValue(pN, pE []float32, later, etaC, etaD float32, canExport bool) float32 {
 	if !canExport {
 		// below the lowest price, a vehicle must not charge from grid without demand
-		return lo.Min(pN) * eta * 0.99
+		return lo.Min(pN) * etaD * 0.99
 	}
-	return max(later*eta*0.99, lo.Min(pE)/eta*1.01)
+	return max(later*etaD*0.99, lo.Min(pE)/etaC*1.01)
 }
 
 // priceBeyondHorizon estimates the grid price per Wh after the horizon: the median of the last
@@ -278,8 +278,13 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 
 	later := priceBeyondHorizon(grid, minLen)
 	for _, b := range batteries {
-		// vehicles cannot export
-		b.cfg.PA = endOfHorizonValue(req.TimeSeries.PN, req.TimeSeries.PE, later, etaC(&b.cfg), b.detail.loadpoint == nil)
+		// vehicles cannot export or discharge, their stored energy counts with the charging efficiency
+		home := b.detail.loadpoint == nil
+		delivered := etaC(&b.cfg)
+		if home {
+			delivered = etaD(&b.cfg)
+		}
+		b.cfg.PA = endOfHorizonValue(req.TimeSeries.PN, req.TimeSeries.PE, later, etaC(&b.cfg), delivered, home)
 		req.Batteries = append(req.Batteries, b.cfg)
 		details.BatteryDetails = append(details.BatteryDetails, b.detail)
 	}
