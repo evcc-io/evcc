@@ -112,3 +112,13 @@ func whenDisabled(wb api.Charger, fun func() error) error {
 
 	return wb.Enable(true)
 }
+
+// waitingForCharger returns api.ReasonWaitingForCharger if the charger is holding back charging although it is enabled
+func waitingForCharger(wb api.Charger) (api.Reason, error) {
+	enabled, err := wb.Enabled()
+	if err != nil || !enabled {
+		return api.ReasonUnknown, err
+	}
+
+	return api.ReasonWaitingForCharger, nil
+}

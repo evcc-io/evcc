@@ -1,7 +1,12 @@
 package goe
 
-// ModelStatusAccessControl is the v2 modelStatus NotChargingBecauseAccessControl
-const ModelStatusAccessControl = 2
+// v2 modelStatus values
+const (
+	ModelStatusAccessControl    = 2  // NotChargingBecauseAccessControlWait
+	ModelStatusPhaseSwitch      = 23 // NotChargingBecausePhaseSwitch
+	ModelStatusMinPauseDuration = 24 // NotChargingBecauseMinPauseDuration
+	ModelStatusReconnectDelay   = 29 // NotChargingBecauseReconnectDelay
+)
 
 // StatusResponse2 is the v2 API response
 type StatusResponse2 struct {
@@ -38,6 +43,15 @@ func (g *StatusResponse2) Enabled() bool {
 
 func (g *StatusResponse2) AccessControl() bool {
 	return g.ModelStatus == ModelStatusAccessControl
+}
+
+func (g *StatusResponse2) Waiting() bool {
+	switch g.ModelStatus {
+	case ModelStatusPhaseSwitch, ModelStatusMinPauseDuration, ModelStatusReconnectDelay:
+		return true
+	default:
+		return false
+	}
 }
 
 func (g *StatusResponse2) CurrentPower() float64 {

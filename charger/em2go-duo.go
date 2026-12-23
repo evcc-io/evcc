@@ -125,11 +125,11 @@ func (wb *Em2GoDuo) heartbeat(ctx context.Context, interval time.Duration) {
 	}
 }
 
-// Status implements the api.Charger interface
-func (wb *Em2GoDuo) Status() (api.ChargeStatus, error) {
+// state returns the connector state
+func (wb *Em2GoDuo) state() (uint16, error) {
 	b, err := wb.conn.ReadHoldingRegisters(em2GoDuoRegConnectorState, 1)
 	if err != nil {
-		return api.StatusNone, err
+		return 0, err
 	}
 
 	s := binary.BigEndian.Uint16(b)
@@ -139,7 +139,17 @@ func (wb *Em2GoDuo) Status() (api.ChargeStatus, error) {
 		s >>= 8
 	}
 
-	switch s & 0xff {
+	return s & 0xff, nil
+}
+
+// Status implements the api.Charger interface
+func (wb *Em2GoDuo) Status() (api.ChargeStatus, error) {
+	s, err := wb.state()
+	if err != nil {
+		return api.StatusNone, err
+	}
+
+	switch s {
 	case
 		1, // Available
 		9: // Unavailable
@@ -156,6 +166,18 @@ func (wb *Em2GoDuo) Status() (api.ChargeStatus, error) {
 	default:
 		return api.StatusNone, fmt.Errorf("invalid status: %d", s)
 	}
+}
+
+var _ api.StatusReasoner = (*Em2GoDuo)(nil)
+
+// StatusReason implements the api.StatusReasoner interface
+func (wb *Em2GoDuo) StatusReason() (api.Reason, error) {
+	s, err := wb.state()
+	if err != nil || s != 5 { // SuspendedEVSE
+		return api.ReasonUnknown, err
+	}
+
+	return waitingForCharger(wb)
 }
 
 // Enabled implements the api.Charger interface

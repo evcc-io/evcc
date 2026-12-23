@@ -150,6 +150,18 @@ func (wb *DeyeEvse) Status() (api.ChargeStatus, error) {
 	}
 }
 
+var _ api.StatusReasoner = (*DeyeEvse)(nil)
+
+// StatusReason implements the api.StatusReasoner interface
+func (wb *DeyeEvse) StatusReason() (api.Reason, error) {
+	b, err := wb.conn.ReadHoldingRegisters(deyeEvseRegState, 1)
+	if err != nil || binary.BigEndian.Uint16(b)&0x7F != 0x10 { // suspended by EVSE
+		return api.ReasonUnknown, err
+	}
+
+	return waitingForCharger(wb)
+}
+
 // Enabled implements the api.Charger interface
 func (wb *DeyeEvse) Enabled() (bool, error) {
 	b, err := wb.conn.ReadHoldingRegisters(deyeEvseRegPowerLimit, 1)

@@ -211,6 +211,15 @@ func (wb *Delta) statusReasonDelta() (api.Reason, error) {
 		// removed due to https://github.com/evcc-io/evcc/issues/21847
 		// case 7:
 		// 	return api.ReasonDisconnectRequired, nil
+	case 4:
+		// only the EVSE state tells who paused charging
+		b, err := wb.conn.ReadInputRegisters(wb.base+deltaRegEvseState, 1)
+		if err != nil {
+			return api.ReasonUnknown, err
+		}
+		if encoding.Uint16(b) == 7 {
+			return waitingForCharger(wb)
+		}
 	}
 
 	return api.ReasonUnknown, nil
@@ -258,6 +267,8 @@ func (wb *Delta) statusReasonOCPP() (api.Reason, error) {
 		return api.ReasonWaitingForAuthorization, nil
 	case 5, 9:
 		return api.ReasonDisconnectRequired, nil
+	case 7:
+		return waitingForCharger(wb)
 	}
 
 	return api.ReasonUnknown, nil

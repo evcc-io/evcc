@@ -66,18 +66,29 @@ func (suite *ocppTestSuite) TestEaseeSuspendedEVSE() {
 		assert.Equal(t, want, got)
 	}
 
+	expectReason := func(want api.Reason) {
+		t.Helper()
+		got, err := hybrid.StatusReason()
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+	}
+
 	setStatus(core.ChargePointStatusSuspendedEVSE)
 	expectEnabled(true)
+	expectReason(api.ReasonWaitingForCharger)
 	require.NoError(t, hybrid.MaxCurrent(6))
 	require.NoError(t, hybrid.Enable(true))
 	expectEnabled(true)
 	setStatus(core.ChargePointStatusCharging)
 	expectEnabled(true)
+	expectReason(api.ReasonUnknown)
 	setStatus(core.ChargePointStatusSuspendedEVSE)
 	expectEnabled(true)
+	expectReason(api.ReasonWaitingForCharger)
 
 	require.NoError(t, hybrid.Enable(false))
 	expectEnabled(false)
+	expectReason(api.ReasonUnknown)
 	setStatus(core.ChargePointStatusPreparing)
 	expectEnabled(false)
 }

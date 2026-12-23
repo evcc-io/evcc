@@ -179,6 +179,25 @@ func (wb *Solax) Status() (api.ChargeStatus, error) {
 	}
 }
 
+var _ api.StatusReasoner = (*Solax)(nil)
+
+// StatusReason implements the api.StatusReasoner interface
+func (wb *Solax) StatusReason() (api.Reason, error) {
+	b, err := wb.conn.ReadInputRegisters(solaxRegState, 1)
+	if err != nil {
+		return api.ReasonUnknown, err
+	}
+
+	switch encoding.Uint16(b) {
+	case
+		11, // "StartDelay"
+		17: // "PhaseSwitching"
+		return waitingForCharger(wb)
+	default:
+		return api.ReasonUnknown, nil
+	}
+}
+
 // Enabled implements the api.Charger interface
 func (wb *Solax) Enabled() (bool, error) {
 	return verifyEnabled(wb, wb.enabled)

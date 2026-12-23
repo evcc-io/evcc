@@ -140,6 +140,25 @@ func (wb *Etrel) Status() (api.ChargeStatus, error) {
 	}
 }
 
+var _ api.StatusReasoner = (*Etrel)(nil)
+
+// StatusReason implements the api.StatusReasoner interface
+func (wb *Etrel) StatusReason() (api.Reason, error) {
+	b, err := wb.conn.ReadInputRegisters(wb.base+etrelRegChargeStatus, 1)
+	if err != nil {
+		return api.ReasonUnknown, err
+	}
+
+	switch binary.BigEndian.Uint16(b) {
+	case
+		6, // ChargingPausedByEvse
+		9: // UnpausingCharging
+		return waitingForCharger(wb)
+	default:
+		return api.ReasonUnknown, nil
+	}
+}
+
 // Enabled implements the api.Charger interface
 func (wb *Etrel) Enabled() (bool, error) {
 	b, err := wb.conn.ReadInputRegisters(wb.base+etrelRegTargetCurrent, 2)
