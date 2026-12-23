@@ -49,8 +49,8 @@ test.describe("modbus fields", async () => {
     const modal = await openMeterModal(page, "RTU/UDP Test");
     await expect(page.getByLabel("Network")).toBeChecked();
     await expect(page.getByLabel("RTU over UDP")).toBeChecked();
-    await expect(modal.getByLabel("IP address or hostname")).toHaveValue("192.0.2.4");
-    await expect(modal.getByLabel("Port", { exact: true })).toHaveValue("8899");
+    await expect(modal.getByLabel("IP address or hostname")).toHaveValue("127.0.0.1");
+    await expect(modal.getByLabel("Port", { exact: true })).toHaveValue("1");
     await expect(modal.getByLabel("Modbus ID")).toHaveValue("40");
   });
 

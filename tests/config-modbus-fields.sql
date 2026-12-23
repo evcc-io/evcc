@@ -21,7 +21,7 @@ INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(2, 2, '
 INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(3, 2, 'template', 'Serial Test', '', 'SunSpec Inverter', '{"baudrate":19200,"comset":"8E1","device":"/dev/ttyUSB5","id":30,"modbus":"rs485serial","template":"sunspec-inverter","usage":"pv"}');
 INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(4, 2, 'template', 'TLS Test', '', 'SunSpec Inverter', '{"host":"127.0.0.1","id":40,"insecure":true,"modbus":"tcpip","port":1,"template":"sunspec-inverter","tls":true,"usage":"pv"}');
 
-INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(5, 2, 'template', 'RTU/UDP Test', '', 'GoodWe ET/EH/BH/BT/ESA Hybrid Inverter', '{"host":"192.0.2.4","id":40,"modbus":"udp","port":8899,"template":"goodwe-hybrid","usage":"pv"}');
+INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(5, 2, 'template', 'RTU/UDP Test', '', 'GoodWe ET/EH/BH/BT/ESA Hybrid Inverter', '{"host":"127.0.0.1","id":40,"modbus":"udp","port":1,"template":"goodwe-hybrid","usage":"pv"}');
 
 INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(6, 2, 'template', 'MBAP Test', '', 'Victron VM-3P75CT', '{"host":"192.0.2.5","id":50,"modbus":"udpmbap","port":5020,"template":"victron-vm-3p75ct","usage":"pv"}');
 
