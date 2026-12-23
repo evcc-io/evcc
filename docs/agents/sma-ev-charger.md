@@ -5,7 +5,7 @@ SMA ships two generations of AC chargers that share one parameter model:
 - **EV Charger** (`EVC7.4-1AC-10`, `EVC22-3AC-10`), firmware 1.2.x, hardware rotary switch (smart/boost).
 - **eCharger** (`EVC22-3AC-20`), firmware 2.x, ennexOS based, no rotary switch.
 
-All protocols expose the same SMA channels (`Parameter.*`, `Measurement.*`) with the same enum codes. Channel ids and codes shared by REST and SEMP live in `charger/sma`. The Modbus driver still keeps its own registers and codes.
+All protocols expose the same SMA channels (`Parameter.*`, `Measurement.*`) with the same enum codes. Channel ids, enum codes, status mapping and the 1p/3p limits (`sma.Limits`) live in `charger/sma`, shared by all drivers. The Modbus driver keeps only its register addresses.
 
 | Protocol                            | Driver                  | Template                                     | Hardware                |
 | ----------------------------------- | ----------------------- | -------------------------------------------- | ----------------------- |
