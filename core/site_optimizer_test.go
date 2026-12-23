@@ -1041,6 +1041,14 @@ func TestBatteryRequestEfficiency(t *testing.T) {
 	req, _ = site.batteryRequest(dev, m, nil, 8, 15*time.Minute)
 	assert.InDelta(t, 1/1.05, req.EtaC, 1e-6)
 	assert.InDelta(t, 0.95, req.EtaD, 1e-6)
+
+	// capacity entered too low: 110 Wh discharged per soc percent is capped, the round trip of 88% is kept
+	require.NoError(t, charge.Set(soc.Gradient{Energy: 12500, Soc: 100}))
+	require.NoError(t, discharge.Set(soc.Gradient{Energy: 11000, Soc: 100}))
+
+	req, _ = site.batteryRequest(dev, m, nil, 8, 15*time.Minute)
+	assert.InDelta(t, 0.88, req.EtaC, 1e-6)
+	assert.Equal(t, float32(1), req.EtaD)
 }
 
 // TestBatteryRequestExternalMode ensures an external battery mode is relayed as power limits

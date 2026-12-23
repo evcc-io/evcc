@@ -556,11 +556,23 @@ func (site *Site) batteryRequest(dev config.Device[api.Meter], b types.Measureme
 
 	// efficiencies learned from the battery's metered energy, the request's until learned
 	charge, discharge := batteryGradients(dev)
-	if eff, ok := charge.Get().Efficiency(*b.Capacity * 1e3); ok {
-		bat.EtaC = float32(min(eff, 1))
+	effC, okC := charge.Get().Efficiency(*b.Capacity * 1e3)
+	effD, okD := discharge.Get().DischargeEfficiency(*b.Capacity * 1e3)
+
+	// the optimizer accepts at most 1. The excess of one direction moves to the other: a wrong capacity
+	// shifts both in opposite directions, their product is the round trip efficiency regardless of it.
+	if okC && okD {
+		if effC > 1 {
+			effD *= effC
+		} else if effD > 1 {
+			effC *= effD
+		}
 	}
-	if eff, ok := discharge.Get().DischargeEfficiency(*b.Capacity * 1e3); ok {
-		bat.EtaD = float32(min(eff, 1))
+	if okC {
+		bat.EtaC = float32(min(effC, 1))
+	}
+	if okD {
+		bat.EtaD = float32(min(effD, 1))
 	}
 
 	instance := dev.Instance()
