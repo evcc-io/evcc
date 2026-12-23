@@ -65,7 +65,7 @@ describe("basics", () => {
   test("show waiting for charger when charging is delayed by the charger", () => {
     expectEntries(
       { enabled: true, connected: true, chargerStatusReason: "waitingforcharger" },
-      { charger: "Waiting for charger" }
+      { charger: "Connected. Waiting for charger…" }
     );
   });
   test("vehicle is charging", () => {

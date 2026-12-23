@@ -1970,7 +1970,7 @@
       "vehicleLimit": "Fahrzeuglimit",
       "vehicleLimitReached": "Fahrzeuglimit erreicht.",
       "waitForAuthorization": "Verbunden. Warte auf Autorisierung …",
-      "waitForCharger": "Warte auf Wallbox",
+      "waitForCharger": "Verbunden. Warte auf Ladepunkt …",
       "waitForVehicle": "Ladebereit. Warte auf Fahrzeug …",
       "welcome": "Kurze initiale Ladung zur Bestätigung der Verbindung."
     },
