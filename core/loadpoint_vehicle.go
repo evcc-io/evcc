@@ -147,7 +147,7 @@ func (lp *Loadpoint) setActiveVehicle(v api.Vehicle) {
 	// always start a fresh estimator, also when re-assigning the same vehicle
 	var estimator *soc.Estimator
 	if v != nil && v.Capacity() > 0 && (lp.Soc.Estimate == nil || *lp.Soc.Estimate) {
-		estimator = soc.NewEstimator(lp.log, v)
+		estimator = soc.NewEstimator(lp.log, v).WithStore(vehicle.Settings(lp.log, v).ChargeGradient())
 	}
 
 	lp.vmu.Lock()

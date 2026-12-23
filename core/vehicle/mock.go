@@ -14,6 +14,7 @@ import (
 	time "time"
 
 	api "github.com/evcc-io/evcc/api"
+	soc "github.com/evcc-io/evcc/core/soc"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -39,6 +40,20 @@ func NewMockAPI(ctrl *gomock.Controller) *MockAPI {
 // EXPECT returns an object that allows the caller to indicate expected use.
 func (m *MockAPI) EXPECT() *MockAPIMockRecorder {
 	return m.recorder
+}
+
+// ChargeGradient mocks base method.
+func (m *MockAPI) ChargeGradient() soc.GradientStore {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ChargeGradient")
+	ret0, _ := ret[0].(soc.GradientStore)
+	return ret0
+}
+
+// ChargeGradient indicates an expected call of ChargeGradient.
+func (mr *MockAPIMockRecorder) ChargeGradient() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ChargeGradient", reflect.TypeOf((*MockAPI)(nil).ChargeGradient))
 }
 
 // GetAlwaysCharge mocks base method.
@@ -181,27 +196,27 @@ func (mr *MockAPIMockRecorder) SetAlwaysCharge(arg0 any) *gomock.Call {
 }
 
 // SetLimitSoc mocks base method.
-func (m *MockAPI) SetLimitSoc(soc int) {
+func (m *MockAPI) SetLimitSoc(arg0 int) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "SetLimitSoc", soc)
+	m.ctrl.Call(m, "SetLimitSoc", arg0)
 }
 
 // SetLimitSoc indicates an expected call of SetLimitSoc.
-func (mr *MockAPIMockRecorder) SetLimitSoc(soc any) *gomock.Call {
+func (mr *MockAPIMockRecorder) SetLimitSoc(arg0 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetLimitSoc", reflect.TypeOf((*MockAPI)(nil).SetLimitSoc), soc)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetLimitSoc", reflect.TypeOf((*MockAPI)(nil).SetLimitSoc), arg0)
 }
 
 // SetMinSoc mocks base method.
-func (m *MockAPI) SetMinSoc(soc int) {
+func (m *MockAPI) SetMinSoc(arg0 int) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "SetMinSoc", soc)
+	m.ctrl.Call(m, "SetMinSoc", arg0)
 }
 
 // SetMinSoc indicates an expected call of SetMinSoc.
-func (mr *MockAPIMockRecorder) SetMinSoc(soc any) *gomock.Call {
+func (mr *MockAPIMockRecorder) SetMinSoc(arg0 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetMinSoc", reflect.TypeOf((*MockAPI)(nil).SetMinSoc), soc)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetMinSoc", reflect.TypeOf((*MockAPI)(nil).SetMinSoc), arg0)
 }
 
 // SetMode mocks base method.
