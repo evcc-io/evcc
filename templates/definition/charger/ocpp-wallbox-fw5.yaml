@@ -49,5 +49,7 @@ params:
     default: -Current.Offered,Power.Offered
 render: |
   {{ include "ocpp" . }}
-  remotestart: true 
+  {{- if not .remotestart }}
+  remotestart: true # force remotestart
+  {{- end }}
   stacklevelzero: true
