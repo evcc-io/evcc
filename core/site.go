@@ -125,6 +125,7 @@ type Site struct {
 	batteryModeExternal      api.BatteryMode            // Battery mode (external, runtime only, not persisted)
 	batteryModeExternalTimer time.Time                  // Battery mode timer for external control
 	batteryModeApplied       map[string]api.BatteryMode // Battery mode last applied per battery meter
+	batteryChargeDeferred    map[string]bool            // Batteries held until the circuit has headroom for charging
 
 	optimizer optimizerState // optimizer runs, cached results and suggestions
 
@@ -393,13 +394,7 @@ func (site *Site) Boot(log *util.Logger, loadpoints []*Loadpoint, tariffs *tarif
 	}
 
 	// revert battery mode on shutdown
-	shutdown.Register(func() {
-		if mode := site.GetBatteryMode(); batteryModeModified(mode) {
-			if err := site.applyBatteryMode(api.BatteryNormal); err != nil {
-				site.log.ERROR.Println("battery mode:", err)
-			}
-		}
-	})
+	shutdown.Register(site.revertBatteryMode)
 
 	return nil
 }

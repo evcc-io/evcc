@@ -405,17 +405,128 @@ func TestBatteryModeFailedWrite(t *testing.T) {
 	headroom = 1000
 	update(api.BatteryCharge, "a:charge")
 
-	// no headroom for the pending battery
+	// no headroom for the pending battery, the other one keeps charging
 	headroom = 500
-	update(api.BatteryHoldDischarge, "a:holddischarge", "b:holddischarge")
+	update(api.BatteryCharge, "a:holddischarge")
 
 	// charging start is reported once per battery, for the pending one when its write succeeds
-	headroom = 2000
-	assert.True(t, update(api.BatteryCharge, "a:charge", "b:charge"))
+	headroom = 1000
 	assert.False(t, update(api.BatteryCharge, "a:charge"))
 	offline = nil
 	assert.True(t, update(api.BatteryCharge, "a:charge"))
 	assert.False(t, update(api.BatteryCharge))
+}
+
+// TestBatteryPendingHeadroom guards that a pending battery waits for headroom on its own
+func TestBatteryPendingHeadroom(t *testing.T) {
+	const a, c = 0, 2
+
+	// b is charging, a and c are pending after a failed write
+	setup := func(t *testing.T) (*Site, *float64, func(expected ...string)) {
+		ctrl := gomock.NewController(t)
+
+		var writes []string
+		offline := errors.New("offline")
+		headroom := 3000.0
+
+		circuit := api.NewMockCircuit(ctrl)
+		circuit.EXPECT().HasMeter().Return(true).AnyTimes()
+		circuit.EXPECT().EffectiveMaxPower().Return(0.0).AnyTimes()
+		circuit.EXPECT().GetChargePower().Return(0.0).AnyTimes()
+		circuit.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
+		circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
+		circuit.EXPECT().ValidatePower(0.0, gomock.Any()).DoAndReturn(func(_, p float64) float64 { return min(p, headroom) }).AnyTimes()
+		circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, c float64) float64 { return c }).AnyTimes()
+
+		flaky := func(api.BatteryMode) error { return offline }
+		site := &Site{
+			log:     util.NewLogger("foo"),
+			circuit: circuit,
+			batteryMeters: []config.Device[api.Meter]{
+				batteryWriteMock(ctrl, "a", &writes, flaky),
+				batteryWriteMock(ctrl, "b", &writes, func(api.BatteryMode) error { return nil }),
+				batteryWriteMock(ctrl, "c", &writes, flaky),
+			},
+		}
+		for range site.batteryMeters {
+			site.battery.Devices = append(site.battery.Devices, batteryMeasurement(50, 0, 80))
+		}
+
+		update := func(expected ...string) {
+			t.Helper()
+			writes = nil
+			site.updateBatteryMode(true, false, api.Rate{})
+			assert.Equal(t, expected, writes)
+			assert.Equal(t, api.BatteryCharge, site.GetBatteryMode())
+		}
+
+		update("a:charge", "b:charge", "c:charge")
+		offline = nil
+
+		return site, &headroom, update
+	}
+
+	t.Run("held once until headroom", func(t *testing.T) {
+		_, headroom, update := setup(t)
+		*headroom = 500
+		update("a:holddischarge", "c:holddischarge")
+		update()
+		*headroom = 2000
+		update("a:charge", "c:charge")
+		update()
+	})
+
+	t.Run("shared headroom", func(t *testing.T) {
+		_, headroom, update := setup(t)
+		*headroom = 1000
+		update("a:charge", "c:holddischarge")
+		*headroom = 0
+		update()
+		*headroom = 1000
+		update("c:charge")
+	})
+
+	t.Run("phase switching", func(t *testing.T) {
+		site, _, update := setup(t)
+		clk := clock.NewMock()
+		lp := &Loadpoint{log: util.NewLogger("lp"), clock: clk, phasesSwitched: clk.Now()}
+		site.loadpoints = []*Loadpoint{lp}
+		update("a:holddischarge", "c:holddischarge")
+		lp.phasesSwitched = clk.Now().Add(-time.Hour)
+		update("a:charge", "c:charge")
+	})
+
+	t.Run("full battery", func(t *testing.T) {
+		site, headroom, update := setup(t)
+		*headroom = 1000
+		site.battery.Devices[a] = batteryMeasurement(80, 0, 80)
+		update("a:holddischarge", "c:charge")
+
+		// held at the soc limit, not waiting for headroom
+		site.battery.Devices[a] = batteryMeasurement(79, 0, 80)
+		update()
+	})
+
+	t.Run("full while waiting", func(t *testing.T) {
+		site, headroom, update := setup(t)
+		*headroom = 0
+		update("a:holddischarge", "c:holddischarge")
+		site.battery.Devices[c] = batteryMeasurement(80, 0, 80)
+		update()
+		*headroom = 3000
+		site.battery.Devices[c] = batteryMeasurement(79, 0, 80)
+		update("a:charge")
+	})
+
+	t.Run("mode change ends waiting", func(t *testing.T) {
+		site, headroom, update := setup(t)
+		*headroom = 0
+		update("a:holddischarge", "c:holddischarge")
+		site.updateBatteryMode(false, false, api.Rate{})
+		assert.Equal(t, api.BatteryNormal, site.GetBatteryMode())
+		assert.False(t, site.batteryModePending())
+		assert.Equal(t, map[string]api.BatteryMode{"a": api.BatteryNormal, "b": api.BatteryNormal, "c": api.BatteryNormal}, site.batteryModeApplied)
+	})
 }
 
 // TestBatteryModeFirstWriteFailed guards that a battery is released after its very first
@@ -440,6 +551,44 @@ func TestBatteryModeFirstWriteFailed(t *testing.T) {
 
 	assert.Equal(t, []string{"bat:charge", "bat:normal", "bat:normal"}, writes)
 	assert.Equal(t, api.BatteryNormal, site.GetBatteryMode())
+}
+
+// TestRevertBatteryMode guards that a battery is released on shutdown, also if returning to normal failed before
+func TestRevertBatteryMode(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	var writes []string
+	var offline error
+
+	site := &Site{
+		log:           util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{batteryWriteMock(ctrl, "bat", &writes, func(api.BatteryMode) error { return offline })},
+	}
+	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80)}
+
+	revert := func(expected ...string) {
+		t.Helper()
+		writes = nil
+		site.revertBatteryMode()
+		assert.Equal(t, expected, writes)
+	}
+
+	// never controlled
+	revert()
+
+	site.updateBatteryMode(true, false, api.Rate{})
+	offline = errors.New("offline")
+	site.updateBatteryMode(false, false, api.Rate{})
+	assert.Equal(t, api.BatteryNormal, site.GetBatteryMode())
+
+	offline = nil
+	revert("bat:normal")
+
+	// already released
+	revert()
+
+	site.updateBatteryMode(true, false, api.Rate{})
+	revert("bat:normal")
 }
 
 // TestBatteryModeSocUnavailable guards that charging starts once the soc is available

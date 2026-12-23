@@ -230,17 +230,9 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 		return true
 	}
 
-	// charging batteries are part of the measured power, only pending ones still need headroom
-	if site.batteryMode == api.BatteryCharge && !site.batteryModePending() {
+	// charging batteries are part of the measured power, pending ones are checked individually when applying the mode
+	if site.batteryMode == api.BatteryCharge {
 		return false
-	}
-
-	// a loadpoint switching phases pauses and resumes at a different current, measured headroom is not available
-	for _, lp := range site.activeLoadpoints() {
-		if !lp.phaseSwitchCompleted() {
-			site.log.DEBUG.Printf("battery mode: %s switching phases, don't start charging", lp.GetTitle())
-			return true
-		}
 	}
 
 	chargePower, err := site.batteryGridChargePower()
@@ -248,23 +240,37 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 		site.log.ERROR.Printf("battery mode: don't start charging: %v", err)
 		return true
 	}
+
+	return !site.batteryChargeHeadroom(chargePower)
+}
+
+// batteryChargeHeadroom reports whether the root circuit has headroom to start charging with the given power
+func (site *Site) batteryChargeHeadroom(chargePower float64) bool {
 	if chargePower == 0 {
-		return false
+		return true
+	}
+
+	// a loadpoint switching phases pauses and resumes at a different current, measured headroom is not available
+	for _, lp := range site.activeLoadpoints() {
+		if !lp.phaseSwitchCompleted() {
+			site.log.DEBUG.Printf("battery mode: %s switching phases, don't start charging", lp.GetTitle())
+			return false
+		}
 	}
 
 	if available := site.circuit.ValidatePower(0, chargePower); available < chargePower {
 		site.log.DEBUG.Printf("battery mode: circuit headroom %.0fW < %.0fW, don't start charging", available, chargePower)
-		return true
+		return false
 	}
 
 	// assumes three-phase charging, battery phases are unknown
 	chargeCurrent := grid.PowerToCurrent(chargePower, 3)
 	if available := site.circuit.ValidateCurrent(0, chargeCurrent); available < chargeCurrent {
 		site.log.DEBUG.Printf("battery mode: circuit headroom %.3gA < %.3gA, don't start charging", available, chargeCurrent)
-		return true
+		return false
 	}
 
-	return false
+	return true
 }
 
 // batteryCircuitManaged reports whether the root circuit sees the battery: a meterless circuit sums loadpoints only.
@@ -283,43 +289,47 @@ func batteryGridChargeExempt(meter api.Meter) bool {
 	return ok && e.GridChargeExempt()
 }
 
-// batteryGridChargePower returns the summed grid charge power of the not exempt batteries that can be grid charged, error if any is unknown.
-// Per battery the grid charge power is used if configured, otherwise the charge power limit.
-// If the site is already charging, only pending batteries count: the others are part of the measured power.
+// batteryGridChargePower returns the summed grid charge power of the batteries, error if any is unknown
 func (site *Site) batteryGridChargePower() (float64, error) {
 	var res float64
 	for _, dev := range site.batteryMeters {
-		if site.batteryMode == api.BatteryCharge && !site.batteryDevicePending(dev) {
-			continue
-		}
-
-		meter := dev.Instance()
-
-		// a battery that cannot be grid charged draws no charge power
-		if ctrl, ok := api.Cap[api.BatteryController](meter); !ok || !slices.Contains(ctrl.BatteryModes(), api.BatteryCharge) || batteryGridChargeExempt(meter) {
-			continue
-		}
-
-		var power float64
-		var err error
-		source := "charge power"
-		if gcl, ok := api.Cap[api.BatteryGridChargeLimiter](meter); ok {
-			source = "grid charge power"
-			power, err = gcl.GetGridChargePower()
-		} else if bpl, ok := api.Cap[api.BatteryPowerLimiter](meter); ok {
-			power, _, err = bpl.GetPowerLimits()
-		}
-
+		power, err := batteryDeviceGridChargePower(dev)
 		if err != nil {
-			return 0, fmt.Errorf("battery %s %s: %w", deviceTitleOrName(dev), source, err)
-		}
-		if power <= 0 {
-			return 0, fmt.Errorf("battery %s %s unknown", deviceTitleOrName(dev), source)
+			return 0, err
 		}
 		res += power
 	}
 
 	return res, nil
+}
+
+// batteryDeviceGridChargePower returns the grid charge power if configured, otherwise the charge power limit.
+// It is zero for a battery that is exempt or cannot be grid charged.
+func batteryDeviceGridChargePower(dev config.Device[api.Meter]) (float64, error) {
+	meter := dev.Instance()
+
+	if ctrl, ok := api.Cap[api.BatteryController](meter); !ok || !slices.Contains(ctrl.BatteryModes(), api.BatteryCharge) || batteryGridChargeExempt(meter) {
+		return 0, nil
+	}
+
+	var power float64
+	var err error
+	source := "charge power"
+	if gcl, ok := api.Cap[api.BatteryGridChargeLimiter](meter); ok {
+		source = "grid charge power"
+		power, err = gcl.GetGridChargePower()
+	} else if bpl, ok := api.Cap[api.BatteryPowerLimiter](meter); ok {
+		power, _, err = bpl.GetPowerLimits()
+	}
+
+	if err != nil {
+		return 0, fmt.Errorf("battery %s %s: %w", deviceTitleOrName(dev), source, err)
+	}
+	if power <= 0 {
+		return 0, fmt.Errorf("battery %s %s unknown", deviceTitleOrName(dev), source)
+	}
+
+	return power, nil
 }
 
 // batterySocLimitReached reports whether the battery has reached the soc bound
@@ -372,15 +382,29 @@ func supportedBatteryMode(supported []api.BatteryMode, mode api.BatteryMode) api
 	return api.BatteryUnknown
 }
 
-// batteryDevicePending reports whether the battery still needs the requested mode: the last write failed or its soc was not available
+// batteryDevicePending reports whether the battery still needs the requested mode: the last write failed,
+// its soc was not available or it waits for circuit headroom
 func (site *Site) batteryDevicePending(dev config.Device[api.Meter]) bool {
-	mode, ok := site.batteryModeApplied[dev.Config().Name]
-	return ok && mode == api.BatteryUnknown
+	name := dev.Config().Name
+	mode, ok := site.batteryModeApplied[name]
+	return ok && mode == api.BatteryUnknown || site.batteryChargeDeferred[name]
 }
 
 // batteryModePending reports whether any battery is pending
 func (site *Site) batteryModePending() bool {
 	return slices.ContainsFunc(site.batteryMeters, site.batteryDevicePending)
+}
+
+// revertBatteryMode returns the batteries to normal mode. A pending battery may still be in
+// a modified mode although normal mode is already requested.
+func (site *Site) revertBatteryMode() {
+	if !batteryModeModified(site.GetBatteryMode()) && !site.batteryModePending() {
+		return
+	}
+
+	if err := site.applyBatteryMode(api.BatteryNormal); err != nil {
+		site.log.ERROR.Println("battery mode:", err)
+	}
 }
 
 // applyBatteryMode applies the mode to each battery. A failed write may still have reached the battery,
@@ -390,6 +414,9 @@ func (site *Site) batteryModePending() bool {
 // the max soc when charging, the min soc reserve when discharging to grid. This
 // is decided per device, so one battery reaching its bound does not force the
 // others into holddischarge.
+//
+// A pending battery that starts charging later than the others needs circuit headroom.
+// It is held until then, without affecting the batteries already charging.
 func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 	fromToCharge := site.fromTo(mode, api.BatteryCharge)
 	fromToDischarge := site.fromTo(mode, api.BatteryDischarge)
@@ -398,9 +425,15 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 		site.batteryModeApplied = make(map[string]api.BatteryMode)
 	}
 
+	// headroom was checked for all batteries if charging is requested anew
+	if site.batteryChargeDeferred == nil || mode != api.BatteryUnknown {
+		site.batteryChargeDeferred = make(map[string]bool)
+	}
+
 	devices := site.state().battery.Devices
 
 	var errs []error
+	var startPower float64 // charge power of the pending batteries started in this cycle
 	for i, dev := range site.batteryMeters {
 		meter := dev.Instance()
 
@@ -440,6 +473,22 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 			continue
 		}
 
+		// after the soc check, a full battery needs no headroom
+		delete(site.batteryChargeDeferred, name)
+		if mode == api.BatteryUnknown && deviceMode == api.BatteryCharge && site.batteryCircuitManaged() {
+			power, err := batteryDeviceGridChargePower(dev)
+			if err != nil {
+				errs = append(errs, err)
+			}
+
+			if err == nil && site.batteryChargeHeadroom(startPower+power) {
+				startPower += power
+			} else {
+				site.batteryChargeDeferred[name] = true
+				deviceMode = api.BatteryHoldDischarge
+			}
+		}
+
 		// an unsupported mode falls back to the closest supported one instead of leaving the battery in the mode applied before
 		applyMode := supportedBatteryMode(batCtrl.BatteryModes(), deviceMode)
 		if applyMode == api.BatteryUnknown {
@@ -463,6 +512,7 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 			} else if site.batteryDevicePending(dev) {
 				// don't repeat a rejected mode
 				delete(site.batteryModeApplied, name)
+				delete(site.batteryChargeDeferred, name)
 			}
 			continue
 		}
