@@ -35,9 +35,8 @@ params:
   - preset: tariff-features
 render: |
   type: custom
-  features: ["cacheable"]
   {{ include "base" . }}
-  {{ include "features" . }}
+  {{ include "features" (merge (dict "basefeatures" (list "cacheable")) .) }}
   forecast:
     source: http
     # yesterday to the day after tomorrow (UTC dates): EJP days confirmed by EDF (usually announced 13:00-15:00 the day before);

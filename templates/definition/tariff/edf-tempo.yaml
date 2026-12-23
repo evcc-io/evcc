@@ -66,9 +66,8 @@ params:
   - preset: tariff-features
 render: |
   type: custom
-  features: ["cacheable"]
   {{ include "base" . }}
-  {{ include "features" . }}
+  {{ include "features" (merge (dict "basefeatures" (list "cacheable")) .) }}
   forecast:
     source: http
     # official colours only: yesterday, today and tomorrow once announced (usually around 11:00)
