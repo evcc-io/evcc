@@ -22,12 +22,14 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
+	"github.com/evcc-io/evcc/charger/sma"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/grid"
 	"github.com/evcc-io/evcc/util/modbus"
@@ -48,11 +50,10 @@ type SmaModbus struct {
 	phases     int
 	switchable bool // charger selects 1p or 3p by setpoint power
 	current    float64
-	minCurrent float64
+	limits     sma.Limits
 	maxCurrent float64
 	minPower   float64
 	maxPower   float64
-	voltage    float64
 }
 
 const (
@@ -92,11 +93,6 @@ const (
 	smaModbusRegMaxPower   = 44383 // INT32 W, configured maximum power WMaxIn, must not be used for control
 	smaModbusRegMinPower   = 44387 // INT32 W
 
-	smaModbusYes          = 1129
-	smaModbusFallback     = 2507 // CtlComMssMod: apply fallback values
-	smaModbusChargeLockOn = smaModbusYes
-	smaModbusReleased     = 5172
-
 	smaModbusNaN32 = 0x80000000
 
 	// setpoint refresh if the control timeout is unknown
@@ -104,9 +100,6 @@ const (
 
 	// setpoint renewal retry after a failed write
 	smaModbusRetry = 5 * time.Second
-
-	// the charger rounds the phase current derived from the setpoint to this resolution
-	smaModbusCurrentStep = 0.1
 )
 
 func init() {
@@ -141,13 +134,12 @@ func NewSmaModbus(ctx context.Context, settings modbus.Settings) (api.Charger, e
 	conn.Logger(log.TRACE)
 
 	wb := &SmaModbus{
-		Caps:       implement.New(),
-		log:        log,
-		conn:       conn,
-		phases:     3,
-		minCurrent: 6,
-		voltage:    grid.Voltage,
-		refresh:    smaModbusRefresh,
+		Caps:    implement.New(),
+		log:     log,
+		conn:    conn,
+		phases:  3,
+		limits:  sma.Limits{MinCurrent: 6, Voltage: grid.Voltage},
+		refresh: smaModbusRefresh,
 	}
 
 	if enabled, err := wb.Enabled(); err == nil {
@@ -157,7 +149,7 @@ func NewSmaModbus(ctx context.Context, settings modbus.Settings) (api.Charger, e
 	// setpoints are limited to the configured power range
 	if v, err := wb.readHolding32(smaModbusRegMinCurrent); err == nil {
 		if c := smaModbusUint32(v) / 10; c > 0 {
-			wb.minCurrent = c
+			wb.limits.MinCurrent = c
 		}
 	}
 	if v, err := wb.readHolding32(smaModbusRegMaxCurrent); err == nil {
@@ -173,7 +165,7 @@ func NewSmaModbus(ctx context.Context, settings modbus.Settings) (api.Charger, e
 	// phase voltage expected, a line voltage reference is not supported
 	if v, err := wb.readHolding32(smaModbusRegVRef); err == nil {
 		if u := smaModbusUint32(v); u > 0 && u < 300 {
-			wb.voltage = u
+			wb.limits.Voltage = u
 		}
 	}
 
@@ -185,26 +177,26 @@ func NewSmaModbus(ctx context.Context, settings modbus.Settings) (api.Charger, e
 		// the charger may already run a 1p setpoint after a restart
 		if v, err := wb.readHolding32(smaModbusRegWSptMin); err == nil && v != 0 && v != smaModbusNaN32 {
 			wb.power = math.Abs(smaModbusInt32(v))
-			wb.phases = wb.phasesFor(wb.power)
+			wb.phases = wb.limits.Phases(wb.power, wb.phases)
 			// phase switching reapplies the current before the loadpoint sets one
-			wb.current = wb.power / grid.Factor(wb.phases) / wb.voltage
+			wb.current = wb.power / wb.limits.CurrentToPower(1, wb.phases)
 		}
 	} else {
 		wb.phases = 1
 	}
 
 	// disconnecting after full charge ends the session on the charger side
-	if v, err := wb.readHolding32(smaModbusRegStpWhenFl); err == nil && v == smaModbusYes {
+	if v, err := wb.readHolding32(smaModbusRegStpWhenFl); err == nil && sma.Code(v) == sma.Yes {
 		log.WARN.Println(`"Disconnect after full charge" must be set to "No"`)
 	}
 
 	// the charger's own surplus control must not compete with evcc
-	if v, err := wb.readHolding32(smaModbusRegUseMeter); err == nil && v == smaModbusYes {
+	if v, err := wb.readHolding32(smaModbusRegUseMeter); err == nil && sma.Code(v) == sma.Yes {
 		log.WARN.Println(`"Operation with grid connection point meter" should be set to "No"`)
 	}
 
 	// with fallback values the charger resumes full power once evcc stops rewriting the setpoint
-	if v, err := wb.readHolding32(smaModbusRegCtlComMss); err == nil && v == smaModbusFallback {
+	if v, err := wb.readHolding32(smaModbusRegCtlComMss); err == nil && sma.Code(v) == sma.FallbackValues {
 		log.WARN.Println(`"External active power setpoint, fallback behavior" applies fallback values, the charger charges at full power if evcc stops. Consider setting it to stop`)
 	}
 
@@ -319,16 +311,7 @@ func (wb *SmaModbus) Status() (api.ChargeStatus, error) {
 		return api.StatusNone, err
 	}
 
-	switch s := v[0]; s {
-	case 200111: // not connected
-		return api.StatusA, nil
-	case 200112, 200114, 5169: // sleeping, charge target reached, locked
-		return api.StatusB, nil
-	case 200113: // charging
-		return api.StatusC, nil
-	default: // 200106 warning, 200115 error
-		return api.StatusNone, fmt.Errorf("invalid status: %d", s)
-	}
+	return sma.ChargeStatus(sma.Code(v[0]))
 }
 
 var _ api.StatusReasoner = (*SmaModbus)(nil)
@@ -336,16 +319,16 @@ var _ api.StatusReasoner = (*SmaModbus)(nil)
 // StatusReason implements the api.StatusReasoner interface
 func (wb *SmaModbus) StatusReason() (api.Reason, error) {
 	lock, err := wb.readHolding32(smaModbusRegChargeLock)
-	if err != nil || lock != smaModbusChargeLockOn {
+	if err != nil {
 		return api.ReasonUnknown, err
 	}
 
 	release, err := wb.readHolding32(smaModbusRegRelease)
-	if err != nil || release == smaModbusReleased {
+	if err != nil {
 		return api.ReasonUnknown, err
 	}
 
-	return api.ReasonWaitingForAuthorization, nil
+	return sma.StatusReason(sma.Code(lock), sma.Code(release)), nil
 }
 
 // Enabled implements the api.Charger interface
@@ -370,7 +353,7 @@ func (wb *SmaModbus) Enabled() (bool, error) {
 func (wb *SmaModbus) Enable(enable bool) error {
 	power := wb.power
 	if enable && power == 0 {
-		power = wb.calcPower(wb.minCurrent, wb.phases)
+		power = wb.calcPower(wb.limits.MinCurrent, wb.phases)
 	}
 
 	wb.mu.Lock()
@@ -436,17 +419,11 @@ func (wb *SmaModbus) setPower(current float64, phases int) error {
 // calcPower converts current and phases to the charging power within the charger limits
 func (wb *SmaModbus) calcPower(current float64, phases int) float64 {
 	// the charger derives the phase current from the setpoint and pauses below its minimum current
-	current = max(current, wb.minCurrent)
-
-	power := wb.currentToPower(current, phases)
+	power := wb.limits.CurrentToPower(max(current, wb.limits.MinCurrent), phases)
 
 	// keep the setpoint on the side of the threshold that selects the requested phases
 	if wb.switchable {
-		if phases == 1 {
-			power = min(power, math.Floor(wb.phasePower(wb.phaseCurrent()-smaModbusCurrentStep)))
-		} else {
-			power = max(power, math.Ceil(wb.phasePower(wb.phaseCurrent())))
-		}
+		power = wb.limits.PhasePower(power, phases)
 	}
 
 	if wb.minPower > 0 {
@@ -461,20 +438,20 @@ func (wb *SmaModbus) calcPower(current float64, phases int) float64 {
 
 // phaseSwitching reports whether the charger is able to charge 1p and 3p
 func (wb *SmaModbus) phaseSwitching() bool {
-	if wb.maxPower > 0 && wb.maxPower < wb.phasePower(wb.phaseCurrent()) {
+	if wb.maxPower > 0 && wb.maxPower < wb.limits.PhaseThreshold() {
 		wb.log.DEBUG.Printf("max power %.0fW below 3p threshold, charging 1p only", wb.maxPower)
 		return false
 	}
 
-	// a three phase charger may be installed on a single phase: 325 L1, 327 L2, 329 L3
-	if v, err := wb.readHolding32(smaModbusRegOutPhs); err == nil && (v == 325 || v == 327 || v == 329) {
+	// a three phase charger may be installed on a single phase
+	if v, err := wb.readHolding32(smaModbusRegOutPhs); err == nil && slices.Contains([]sma.Code{sma.PhaseL1, sma.PhaseL2, sma.PhaseL3}, sma.Code(v)) {
 		wb.log.DEBUG.Println("single phase installation")
 		return false
 	}
 
 	// single phase devices are rated for the max current on one phase
 	if v, err := wb.read32(smaModbusRegMaxPowerRtg, 1); err == nil && wb.maxCurrent > 0 {
-		if rated := math.Abs(smaModbusInt32(v[0])); rated > 0 && math.Round(rated/wb.currentToPower(wb.maxCurrent, 1)) == 1 {
+		if rated := math.Abs(smaModbusInt32(v[0])); rated > 0 && math.Round(rated/wb.limits.CurrentToPower(wb.maxCurrent, 1)) == 1 {
 			wb.log.DEBUG.Println("single phase device")
 			return false
 		}
@@ -520,34 +497,7 @@ func (wb *SmaModbus) getPhases() (int, error) {
 		return 0, nil
 	}
 
-	return wb.phasesFor(math.Abs(power)), nil
-}
-
-// phasesFor returns the phases the charger selects for the setpoint power, the current phases within its hysteresis
-func (wb *SmaModbus) phasesFor(power float64) int {
-	switch {
-	case power < wb.phasePower(wb.phaseCurrent()-smaModbusCurrentStep/2):
-		return 1
-	case power >= wb.phasePower(wb.phaseCurrent()):
-		return 3
-	default:
-		return wb.phases
-	}
-}
-
-// phaseCurrent returns the phase current from which the charger selects 3p, as specified by SMA
-func (wb *SmaModbus) phaseCurrent() float64 {
-	return math.Round(wb.minCurrent*105) / 100
-}
-
-// phasePower returns the 3p setpoint power for the phase current as the charger calculates it
-func (wb *SmaModbus) phasePower(current float64) float64 {
-	return current * 3 * wb.voltage
-}
-
-// currentToPower converts per-phase current to total power at the charger's nominal voltage
-func (wb *SmaModbus) currentToPower(current float64, phases int) float64 {
-	return current * grid.Factor(phases) * wb.voltage
+	return wb.limits.Phases(math.Abs(power), wb.phases), nil
 }
 
 var _ api.Meter = (*SmaModbus)(nil)
@@ -663,11 +613,11 @@ var _ api.CurrentLimiter = (*SmaModbus)(nil)
 
 // GetMinMaxCurrent implements the api.CurrentLimiter interface
 func (wb *SmaModbus) GetMinMaxCurrent() (float64, float64, error) {
-	if wb.minCurrent == 0 || wb.maxCurrent == 0 {
+	if wb.limits.MinCurrent == 0 || wb.maxCurrent == 0 {
 		return 0, 0, api.ErrNotAvailable
 	}
 
-	return wb.minCurrent, wb.maxCurrent, nil
+	return wb.limits.MinCurrent, wb.maxCurrent, nil
 }
 
 var _ api.Diagnosis = (*SmaModbus)(nil)

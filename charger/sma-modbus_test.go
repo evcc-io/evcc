@@ -3,6 +3,7 @@ package charger
 import (
 	"testing"
 
+	"github.com/evcc-io/evcc/charger/sma"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -28,8 +29,7 @@ func TestSmaModbusPower(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			wb := &SmaModbus{
-				minCurrent: tc.minCurrent,
-				voltage:    tc.voltage,
+				limits:     sma.Limits{MinCurrent: tc.minCurrent, Voltage: tc.voltage},
 				maxPower:   tc.maxPower,
 				switchable: tc.switchable,
 			}
@@ -38,32 +38,14 @@ func TestSmaModbusPower(t *testing.T) {
 			assert.InDelta(t, tc.power, power, 1)
 
 			if tc.switchable {
-				assert.Equal(t, tc.phases, wb.phasesFor(power))
+				assert.Equal(t, tc.phases, wb.limits.Phases(power, 0))
 			}
 		})
 	}
 }
 
-func TestSmaModbusPhases(t *testing.T) {
-	wb := &SmaModbus{minCurrent: 6, voltage: 230}
-
-	for _, tc := range []struct {
-		power          float64
-		phases, result int
-	}{
-		{4312, 3, 1},
-		{4313, 3, 3},
-		{4313, 1, 1},
-		{4346, 1, 1},
-		{4347, 1, 3},
-	} {
-		wb.phases = tc.phases
-		assert.Equal(t, tc.result, wb.phasesFor(tc.power), "%+v", tc)
-	}
-}
-
 func TestSmaModbusLowCurrent(t *testing.T) {
-	wb := &SmaModbus{minCurrent: 6, voltage: 230, maxPower: 11000, switchable: true, phases: 3}
+	wb := &SmaModbus{limits: sma.Limits{MinCurrent: 6, Voltage: 230}, maxPower: 11000, switchable: true, phases: 3}
 
 	assert.NoError(t, wb.MaxCurrentMillis(2))
 	assert.Equal(t, 4347.0, wb.power)
