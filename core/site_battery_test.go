@@ -352,7 +352,7 @@ func batteryWriteMock(ctrl *gomock.Controller, name string, writes *[]string, fa
 }
 
 // TestBatteryModeFailedWrite guards that a battery gets the wanted mode again after a failed
-// write, which may have reached the battery nevertheless (#37216)
+// write, which may have reached the battery nevertheless
 func TestBatteryModeFailedWrite(t *testing.T) {
 	ctrl := gomock.NewController(t)
 

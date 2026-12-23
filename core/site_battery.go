@@ -87,7 +87,7 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 		batteryMode = api.BatteryHoldDischarge
 	}
 
-	// also without a new mode, to validate max soc / min soc reserve and to repeat failed writes
+	// called every cycle, even without a new mode, to validate max soc / min soc reserve and to repeat failed writes
 	if err := site.applyBatteryMode(batteryMode); err != nil {
 		site.log.ERROR.Println("battery mode:", err)
 	}
@@ -276,7 +276,7 @@ func batteryGridChargeExempt(meter api.Meter) bool {
 
 // batteryGridChargePower returns the summed grid charge power of the not exempt batteries that can be grid charged, error if any is unknown.
 // Per battery the grid charge power is used if configured, otherwise the charge power limit.
-// If the site is already charging, only batteries whose mode write failed count: the others are part of the measured power.
+// If the site is already charging, only pending batteries count: the others are part of the measured power.
 func (site *Site) batteryGridChargePower() (float64, error) {
 	var res float64
 	for _, dev := range site.batteryMeters {
@@ -363,19 +363,19 @@ func supportedBatteryMode(supported []api.BatteryMode, mode api.BatteryMode) api
 	return api.BatteryUnknown
 }
 
-// batteryDevicePending reports whether the battery's mode is unknown since applying it failed
+// batteryDevicePending reports whether the battery still needs the requested mode: the last write failed or its soc was not available
 func (site *Site) batteryDevicePending(dev config.Device[api.Meter]) bool {
 	mode, ok := site.batteryModeApplied[dev.Config().Name]
 	return ok && mode == api.BatteryUnknown
 }
 
-// batteryModePending reports whether applying the mode failed for any battery
+// batteryModePending reports whether any battery is pending
 func (site *Site) batteryModePending() bool {
 	return slices.ContainsFunc(site.batteryMeters, site.batteryDevicePending)
 }
 
-// applyBatteryMode applies the mode to each battery. After a failed write the battery may be
-// in either mode. It stays pending and gets the then current mode on the next call.
+// applyBatteryMode applies the mode to each battery. A failed write may still have reached the battery,
+// so its mode is unknown. It stays pending and the requested mode is written again on the next call.
 //
 // A battery that reached the soc bound of the requested mode is held instead:
 // the max soc when charging, the min soc reserve when discharging to grid. This
