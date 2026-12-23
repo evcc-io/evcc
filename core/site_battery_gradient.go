@@ -25,7 +25,7 @@ func (site *Site) learnBatteryGradient(dev config.Device[api.Meter], power, batS
 			site.batteryLearners = make(map[string]*soc.BatteryLearner)
 		}
 		charge, discharge := batteryGradients(dev)
-		l = soc.NewBatteryLearner(site.log, charge, discharge, eta)
+		l = soc.NewBatteryLearner(site.log, deviceTitleOrName(dev), charge, discharge, eta)
 		site.batteryLearners[name] = l
 	}
 

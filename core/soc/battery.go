@@ -26,6 +26,7 @@ func (g Gradient) DischargeEfficiency(capacity float64) (float64, bool) {
 // BatteryLearner learns the energy per soc percent of a home battery, separately for charging and discharging
 type BatteryLearner struct {
 	log               *util.Logger
+	name              string // battery name for logging
 	charge, discharge GradientStore
 	eta               float64 // efficiency per direction assumed until measurements outweigh it
 
@@ -38,16 +39,25 @@ type BatteryLearner struct {
 	prevTime  time.Time // time of the last update
 }
 
-// NewBatteryLearner creates a learner storing to the given charge and discharge stores, starting from eta
-func NewBatteryLearner(log *util.Logger, charge, discharge GradientStore, eta float64) *BatteryLearner {
-	return &BatteryLearner{log: log, charge: charge, discharge: discharge, eta: eta}
+// NewBatteryLearner creates a learner for the named battery storing to the given charge and discharge stores, starting from eta
+func NewBatteryLearner(log *util.Logger, name string, charge, discharge GradientStore, eta float64) *BatteryLearner {
+	return &BatteryLearner{log: log, name: name, charge: charge, discharge: discharge, eta: eta}
 }
 
-func (b *BatteryLearner) store() GradientStore {
+// store returns the store of the measured direction and its name
+func (b *BatteryLearner) store() (GradientStore, string) {
 	if b.dir > 0 {
-		return b.charge
+		return b.charge, "charge"
 	}
-	return b.discharge
+	return b.discharge, "discharge"
+}
+
+// efficiency returns the efficiency the gradient implies in the measured direction and if it is plausible
+func (b *BatteryLearner) efficiency(g Gradient, capacity float64) (float64, bool) {
+	if b.dir > 0 {
+		return g.Efficiency(capacity)
+	}
+	return g.DischargeEfficiency(capacity)
 }
 
 // Update adds a battery measurement. Power is positive while discharging, capacity in Wh.
@@ -77,13 +87,18 @@ func (b *BatteryLearner) Update(now time.Time, power, soc, capacity float64) {
 		return
 	}
 
+	store, direction := b.store()
+
 	// a soc change marks a step boundary, which is more precise than any sample inside a step
 	if !b.anchored {
 		b.anchored = true
 		b.anchorSoc = soc
 		b.energy = 0
-		b.prior = b.store().Get()
-		if b.prior.Soc <= 0 {
+		b.prior = store.Get()
+		if eff, ok := b.efficiency(b.prior, capacity); !ok {
+			if b.prior.Soc > 0 {
+				b.log.WARN.Printf("battery %s: ignoring stored %s gradient: %.1fWh (efficiency: %.0f%%), check battery capacity", b.name, direction, b.prior.PerSoc(), eff*100)
+			}
 			perSoc := capacity / 100 / b.eta
 			if dir < 0 {
 				perSoc = capacity / 100 * b.eta
@@ -99,17 +114,17 @@ func (b *BatteryLearner) Update(now time.Time, power, soc, capacity float64) {
 	}
 
 	g := Gradient{Energy: b.energy, Soc: socDiff}
-	eff, ok := g.Efficiency(capacity)
-	if dir < 0 {
-		eff, ok = g.DischargeEfficiency(capacity)
-	}
-	if !ok {
-		b.log.DEBUG.Printf("ignoring battery gradient: %.1fWh (efficiency: %.0f%%)", g.PerSoc(), eff*100)
+	if eff, ok := b.efficiency(g, capacity); !ok {
+		b.log.DEBUG.Printf("battery %s: ignoring %s gradient: %.1fWh (efficiency: %.0f%%)", b.name, direction, g.PerSoc(), eff*100)
 		return
 	}
 
 	// repeated calls within a segment replace the previous measurement
-	if err := b.store().Set(b.prior.add(b.energy, socDiff)); err != nil {
-		b.log.ERROR.Printf("battery gradient: %v", err)
+	learned := b.prior.add(b.energy, socDiff)
+	eff, _ := b.efficiency(learned, capacity)
+	b.log.DEBUG.Printf("battery %s: %s gradient updated: socDiff: %.1f%%, energyDiff: %.0fWh, energyPerSoc: %.1fWh, efficiency: %.0f%%", b.name, direction, socDiff, b.energy, learned.PerSoc(), eff*100)
+
+	if err := store.Set(learned); err != nil {
+		b.log.ERROR.Printf("battery %s: %s gradient: %v", b.name, direction, err)
 	}
 }

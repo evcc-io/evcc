@@ -12,7 +12,7 @@ func TestBatteryLearner(t *testing.T) {
 	const capacity = 10000.0 // Wh, 100 Wh per soc percent stored
 
 	charge, discharge := new(gradientStore), new(gradientStore)
-	b := NewBatteryLearner(util.NewLogger("foo"), charge, discharge, 0.9)
+	b := NewBatteryLearner(util.NewLogger("foo"), "bat", charge, discharge, 0.9)
 
 	now := time.Now()
 	// runs 3 minutes per step at the given power: 20 kW stores 10%
@@ -51,4 +51,10 @@ func TestBatteryLearner(t *testing.T) {
 	// implausible measurements are not learned: 1 kWh for 1% is 10% efficiency
 	run(-20000, 42, 42, 43, 44)
 	assert.Equal(t, before, *charge)
+
+	// an implausible stored gradient is not built upon: the default counts as 10%
+	*charge = gradientStore{Gradient{Energy: 100000, Soc: 100}}
+	run(0, 44)
+	run(-20000, 44, 44, 53, 62)
+	assert.Equal(t, 10.0+9, charge.Soc)
 }
