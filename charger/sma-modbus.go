@@ -436,6 +436,14 @@ func (wb *SmaModbus) calcPower(current float64, phases int) float64 {
 	return power
 }
 
+var _ api.PhasePowerLimiter = (*SmaModbus)(nil)
+
+// GetPhaseMinMaxPower implements the api.PhasePowerLimiter interface
+func (wb *SmaModbus) GetPhaseMinMaxPower(phases int) (float64, float64, error) {
+	lo, hi := wb.limits.PhaseMinMaxPower(phases, wb.switchable, wb.minPower, wb.maxPower)
+	return lo, hi, nil
+}
+
 // phaseSwitching reports whether the charger is able to charge 1p and 3p
 func (wb *SmaModbus) phaseSwitching() bool {
 	if wb.maxPower > 0 && wb.maxPower < wb.limits.PhaseThreshold() {

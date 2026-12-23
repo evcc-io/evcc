@@ -89,6 +89,28 @@ func (l Limits) PhasePower(power float64, phases int) float64 {
 	return max(power, math.Ceil(l.PhaseThreshold()))
 }
 
+// PhaseMinMaxPower returns the setpoint power range for the phases within minPower and maxPower, 0 if unknown.
+// With switchable phases the range stays on the side of the threshold that selects these phases.
+func (l Limits) PhaseMinMaxPower(phases int, switchable bool, minPower, maxPower float64) (float64, float64) {
+	lo, hi := max(l.CurrentToPower(l.MinCurrent, phases), minPower), maxPower
+
+	if switchable {
+		lo = l.PhasePower(lo, phases)
+		if phases == 1 {
+			hi = l.PhasePower(hi, phases)
+			if maxPower == 0 {
+				hi = l.PhasePower(math.Inf(1), phases)
+			}
+		}
+	}
+
+	if hi > 0 && lo > hi {
+		return 0, 0
+	}
+
+	return lo, hi
+}
+
 // Code is an SMA enum value
 type Code uint32
 

@@ -519,6 +519,15 @@ func (wb *SmaRest) GetMinMaxCurrent() (float64, float64, error) {
 	return wb.limits.MinCurrent, maxCurrent, nil
 }
 
+var _ api.PhasePowerLimiter = (*SmaRest)(nil)
+
+// GetPhaseMinMaxPower implements the api.PhasePowerLimiter interface
+func (wb *SmaRest) GetPhaseMinMaxPower(phases int) (float64, float64, error) {
+	// the minimum power is not exposed via REST
+	lo, hi := wb.limits.PhaseMinMaxPower(phases, wb.switchable, 0, wb.maxPower())
+	return lo, hi, nil
+}
+
 // phaseSwitching reports whether the charger is able to charge 1p and 3p
 func (wb *SmaRest) phaseSwitching() bool {
 	maxPower := wb.maxPower()
