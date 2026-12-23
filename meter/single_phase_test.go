@@ -2,11 +2,13 @@ package meter
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/andig/mbserver"
 	"github.com/evcc-io/evcc/api"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -276,5 +278,67 @@ func TestModbusTemplatesSinglePhase(t *testing.T) {
 				assert.False(t, api.HasCap[api.PhaseCurrents](m), "phase currents")
 			})
 		}
+	}
+}
+
+// emt1xxHandler serves the input registers of a Carlo Gavazzi EM/ET100 meter, low word first
+type emt1xxHandler struct {
+	mbserver.RequestHandler
+}
+
+func (h *emt1xxHandler) HandleInputRegisters(req *mbserver.InputRegistersRequest) ([]uint16, error) {
+	val, ok := map[uint16]int32{
+		0x00: 2305,   // V*10
+		0x02: -10000, // A*1000
+		0x04: -23050, // W*10
+		0x10: 700001, // kWh*10
+		0x20: 800002, // kWh*10
+	}[req.Addr]
+	if !ok || req.Quantity != 2 {
+		return nil, mbserver.ErrIllegalDataAddress
+	}
+
+	return []uint16{uint16(val), uint16(val >> 16)}, nil
+}
+
+func TestCarloGavazziWordOrder(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	// not stopped, mbserver.Stop() races its accept goroutine
+	srv, err := mbserver.New(&emt1xxHandler{new(mbserver.DummyHandler)})
+	require.NoError(t, err)
+	require.NoError(t, srv.Start(l))
+
+	host, port, err := net.SplitHostPort(l.Addr().String())
+	require.NoError(t, err)
+
+	for usage, expected := range map[string]struct{ power, energy float64 }{
+		"charge": {-2305, 70000.1},
+		"pv":     {2305, 80000.2},
+	} {
+		t.Run(usage, func(t *testing.T) {
+			m, err := NewFromConfig(t.Context(), "template", map[string]any{
+				"template": "cg-emt1xx",
+				"usage":    usage,
+				"modbus":   "tcpip",
+				"host":     host,
+				"port":     port,
+				"id":       1,
+			})
+			require.NoError(t, err)
+
+			power, err := m.CurrentPower()
+			require.NoError(t, err)
+			assert.InDelta(t, expected.power, power, 1e-6)
+
+			me, ok := api.Cap[api.MeterEnergy](m)
+			require.True(t, ok)
+			energy, err := me.TotalEnergy()
+			require.NoError(t, err)
+			assert.InDelta(t, expected.energy, energy, 1e-6)
+
+			assertSinglePhase(t, m, -10, 230.5)
+		})
 	}
 }

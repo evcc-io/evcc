@@ -21,7 +21,7 @@ render: |
     register:
       address: 0x4 # W
       type: input
-      decode: int32
+      encoding: int32s # low word first
     scale: {{ if eq .usage "pv" }}-{{ end }}0.1
   energy:
     source: modbus
@@ -33,7 +33,7 @@ render: |
       address: 0x10 # kWh (+) TOT
       {{- end }}
       type: input
-      decode: int32
+      encoding: int32s # low word first
     scale: 0.1
   current:
     source: modbus
