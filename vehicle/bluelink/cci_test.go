@@ -508,3 +508,50 @@ func TestExchangeCCITokenUnsignedBrandUsesLegacy(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "cci-access", bundle.CCIAccessToken)
 }
+
+func TestCCIRefresherLogsInAgainWhenRefreshRejected(t *testing.T) {
+	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	var logins int
+
+	loginMux := http.NewServeMux()
+	loginMux.HandleFunc("/auth/api/v2/user/oauth2/authorize", okHandler)
+	loginMux.HandleFunc("/auth/api/v1/accounts/certs", certsHandler(priv))
+	loginMux.HandleFunc("/auth/account/signin", func(w http.ResponseWriter, r *http.Request) {
+		logins++
+		w.Header().Set("Location", "https://oneapp.kia.com/redirect?code=testcode&state=ccsp")
+		w.WriteHeader(http.StatusFound)
+	})
+	loginSrv := httptest.NewServer(loginMux)
+	defer loginSrv.Close()
+
+	cciMux := http.NewServeMux()
+	cciMux.HandleFunc("POST /auth/v2/token-refresh", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"code":9034,"message":"logged out for security reasons"}`))
+	})
+	cciMux.HandleFunc("POST /auth/v1/token", cciTokenHandler)
+	cciMux.HandleFunc("POST /auth/v1/token-exchange", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"accessToken": "fresh-ccs-token",
+			"expiresTime": time.Now().Add(time.Hour).Unix(),
+		})
+	})
+	cciSrv := httptest.NewServer(cciMux)
+	defer cciSrv.Close()
+
+	identity := newTestIdentity(t, loginSrv.URL, cciSrv.URL)
+	identity.bundle = cciBundle{RefreshToken: "revoked", DeviceID: "device-abc"}
+
+	refresh := identity.cciRefresher("password")
+
+	token, err := refresh(nil)
+	require.NoError(t, err)
+	assert.Equal(t, "fresh-ccs-token", token.AccessToken)
+	assert.Equal(t, 1, logins)
+
+	_, err = refresh(nil)
+	require.Error(t, err)
+	assert.Equal(t, 1, logins, "password login must be rate limited")
+}

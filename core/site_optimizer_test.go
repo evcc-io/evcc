@@ -3,10 +3,12 @@ package core
 import (
 	"errors"
 	"math"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/types"
@@ -14,6 +16,7 @@ import (
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
+	"github.com/evcc-io/evcc/util/sponsor"
 	optimizer "github.com/evcc-io/optimizer/client"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
@@ -117,7 +120,7 @@ func TestLateChargingWindow(t *testing.T) {
 	plan := now.Add(time.Hour)
 
 	lp := loadpoint.NewMockAPI(ctrl)
-	lp.EXPECT().EffectiveMaxPower().Return(8000.0).AnyTimes()
+	lp.EXPECT().PlanMaxPower().Return(8000.0).AnyTimes()
 	lp.EXPECT().EffectivePlanTime().Return(plan).AnyTimes()
 	lp.EXPECT().GetPlanGoal().Return(15.0, false).AnyTimes() // energy plan
 	lp.EXPECT().GetVehicle().Return(nil).AnyTimes()
@@ -282,10 +285,13 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		precondition time.Duration
+		ac           api.AlwaysCharge
 		pinned       bool
 	}{
-		{"late charging", 7 * 24 * time.Hour, true},
-		{"cheapest", 0, false},
+		{"late charging", 7 * 24 * time.Hour, api.AlwaysChargeOff, true},
+		{"cheapest", 0, api.AlwaysChargeOff, false},
+		// always charge is not held back for late charging
+		{"always charge", 7 * 24 * time.Hour, api.AlwaysChargeOn, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -303,8 +309,9 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 			lp.EXPECT().GetTitle().Return("lp").AnyTimes()
 			lp.EXPECT().EffectiveMinPower().Return(4140.0).AnyTimes()
 			lp.EXPECT().EffectiveMaxPower().Return(11040.0).AnyTimes()
+			lp.EXPECT().PlanMaxPower().Return(11040.0).AnyTimes()
 			lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
-			lp.EXPECT().GetAlwaysCharge().Return(api.AlwaysChargeOff).AnyTimes()
+			lp.EXPECT().GetAlwaysCharge().Return(tc.ac).AnyTimes()
 			lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
 			lp.EXPECT().GetSmartCostLimit().Return(nil).AnyTimes()
 			lp.EXPECT().GetSocPlanGoals().Return(nil).AnyTimes()
@@ -328,6 +335,48 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 			assert.InDeltaSlice(t, []float32{0, 0, 0, 0, 2500, 0, 0, 0}, req.SCap, 1)
 		})
 	}
+}
+
+// TestLoadpointRequestPlannerGoalAboveLimit guards that the planner's plan goal above the limit
+// raises s_max, so the optimizer does not cut the planned charge off at the limit (optimizer#357)
+func TestLoadpointRequestPlannerGoalAboveLimit(t *testing.T) {
+	site := &Site{log: util.NewLogger("foo")}
+
+	eos := time.Now().Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
+	planTime := eos.Add(4 * tariff.SlotDuration)
+	plan := api.Rates{{Start: eos, End: planTime}}
+
+	ctrl := gomock.NewController(t)
+
+	v := api.NewMockVehicle(ctrl)
+	v.EXPECT().Capacity().Return(10.0).AnyTimes()
+	v.EXPECT().GetTitle().Return("").AnyTimes()
+
+	lp := loadpoint.NewMockAPI(ctrl)
+	lp.EXPECT().GetVehicle().Return(v).AnyTimes()
+	lp.EXPECT().GetSoc().Return(50.0).AnyTimes()
+	lp.EXPECT().EffectiveLimitSoc().Return(80).AnyTimes()
+	lp.EXPECT().GetLimitEnergy().Return(0.0).AnyTimes()
+	lp.EXPECT().GetTitle().Return("lp").AnyTimes()
+	lp.EXPECT().EffectiveMinPower().Return(4140.0).AnyTimes()
+	lp.EXPECT().EffectiveMaxPower().Return(11040.0).AnyTimes()
+	lp.EXPECT().PlanMaxPower().Return(11040.0).AnyTimes()
+	lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
+	lp.EXPECT().GetAlwaysCharge().Return(api.AlwaysChargeOff).AnyTimes()
+	lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
+	lp.EXPECT().GetSmartCostLimit().Return(nil).AnyTimes()
+	lp.EXPECT().GetSocPlanGoals().Return(nil).AnyTimes()
+	lp.EXPECT().EffectivePlanTime().Return(planTime).AnyTimes()
+	lp.EXPECT().GetPlanGoal().Return(95.0, true).AnyTimes()
+	lp.EXPECT().GetPlanRequiredDuration(95.0, 11040.0).Return(time.Hour).AnyTimes()
+	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{}).AnyTimes()
+	lp.EXPECT().GetPlan(planTime, time.Hour, time.Duration(0), false).Return(plan).AnyTimes()
+
+	req, _ := site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
+
+	assert.Equal(t, float32(9500), req.SMax)
+	// 4.5 kWh stored take 5 kWh from the grid, none of it cleared at the 80% limit
+	assert.InDeltaSlice(t, []float32{0, 1250, 1250, 1250, 1250, 0, 0, 0}, req.PDemand, 1)
 }
 
 // TestApplyPlanGoalEnergy guards that an energy plan only asks for the missing energy on top of
@@ -900,6 +949,54 @@ func TestBatteryRequestWithoutSocLimiter(t *testing.T) {
 	assert.Equal(t, float32(10000), req.SMax)
 }
 
+func TestBatteryRequestGridChargePower(t *testing.T) {
+	site := &Site{log: util.NewLogger("foo")}
+	capacity, soc := 10.0, 50.0
+	dev := config.NewStaticDevice(config.Named{}, api.Meter(&struct {
+		api.Meter
+		api.BatteryPowerLimiter
+		api.BatteryGridChargeLimiter
+	}{
+		BatteryPowerLimiter:      &mockBatteryPowerLimiter{charge: 18000, discharge: 18000},
+		BatteryGridChargeLimiter: implement.BatteryGridChargeLimiter(func() (float64, error) { return 5000, nil }),
+	}))
+
+	req, _ := site.batteryRequest(dev, types.Measurement{Capacity: &capacity, Soc: &soc}, nil, 8, 15*time.Minute)
+
+	assert.Equal(t, float32(18000), req.CMax)
+	assert.Equal(t, float32(5000), req.CMaxImp)
+}
+
+// TestBatteryRequestGridChargePowerDemand ensures the grid charging demand does not exceed the grid charge power
+func TestBatteryRequestGridChargePowerDemand(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	limit := 0.1
+	site := &Site{log: util.NewLogger("foo"), batteryGridChargeLimit: &limit}
+	capacity, soc := 10.0, 50.0
+	dev := config.NewStaticDevice(config.Named{}, api.Meter(&struct {
+		api.Meter
+		api.BatteryController
+		api.BatteryPowerLimiter
+		api.BatteryGridChargeLimiter
+	}{
+		BatteryController:        batteryControllerMock(ctrl),
+		BatteryPowerLimiter:      &mockBatteryPowerLimiter{charge: 18000, discharge: 18000},
+		BatteryGridChargeLimiter: implement.BatteryGridChargeLimiter(func() (float64, error) { return 5000, nil }),
+	}))
+	m := types.Measurement{Capacity: &capacity, Soc: &soc}
+
+	// 5 kW for 15 min
+	expect := []float32{1250, 1250}
+
+	req, _ := site.batteryRequest(dev, m, api.Rates{{Value: 0.05}, {Value: 0.05}}, 2, 15*time.Minute)
+	assert.Equal(t, expect, req.PDemand, "grid charge limit")
+
+	site.batteryModeExternal = api.BatteryCharge
+	req, _ = site.batteryRequest(dev, m, nil, 2, 15*time.Minute)
+	assert.Equal(t, expect, req.PDemand, "external charge mode")
+}
+
 // TestBatteryRequestSocLimitsClamp ensures the reported soc is always clamped into
 // the resulting [SMin, SMax] range, even when it lies outside the configured soc
 // limits (e.g. right after a firmware update changed the reported soc or the min/max
@@ -1074,7 +1171,7 @@ func TestGridExportLimit(t *testing.T) {
 	// disabled by default
 	assert.Equal(t, 0.0, site.GetGridExportLimit())
 
-	// negative value rejected, limit unchanged
+	// invalid value rejected, limit unchanged, see TestValidateExportLimit
 	require.Error(t, site.SetGridExportLimit(-1))
 	assert.Equal(t, 0.0, site.GetGridExportLimit())
 
@@ -1627,7 +1724,7 @@ func TestOptimizerRerunAfterBusy(t *testing.T) {
 	assert.True(t, site.optimizer.updated.After(last), "pending trigger must bypass interval gate")
 }
 
-func TestValidateDemand(t *testing.T) {
+func TestValidateSeries(t *testing.T) {
 	ts := []time.Time{time.Unix(0, 0)}
 	dt := []int{900}
 
@@ -1636,13 +1733,53 @@ func TestValidateDemand(t *testing.T) {
 		ok     bool
 	}{
 		{250, true},
-		{maxDemandPower / 4, true},
-		{maxDemandPower/4 + 1, false},
+		{maxSitePower / 4, true},
+		{maxSitePower/4 + 1, false},
 		{5.1e15, false},
 		{float32(math.NaN()), false},
 		{float32(math.Inf(-1)), false},
 	} {
-		err := validateDemand(dt, []float32{tc.energy}, ts)
+		err := validateSeries("solar", dt, []float32{tc.energy}, ts)
 		assert.Equal(t, tc.ok, err == nil, "%g Wh", tc.energy)
+	}
+
+	err := validateSeries("solar", dt, []float32{maxSitePower}, ts)
+	assert.ErrorContains(t, err, "invalid solar forecast")
+}
+
+func TestOptimizerSelfHosted(t *testing.T) {
+	for _, tc := range []struct {
+		env, uri   string
+		selfHosted bool
+	}{
+		{"", OPTIMIZER_URI, false},
+		{OPTIMIZER_URI + "/", OPTIMIZER_URI, false},
+		{"http://localhost:7050/", "http://localhost:7050", true},
+		{"http://optimizer.evcc.io", "http://optimizer.evcc.io", true},
+	} {
+		t.Setenv("OPTIMIZER_URI", tc.env)
+		assert.Equal(t, tc.uri, optimizerURI(), tc.env)
+		assert.Equal(t, tc.selfHosted, OptimizerSelfHosted(), tc.env)
+	}
+}
+
+func TestOptimizerAuth(t *testing.T) {
+	sponsor.SetToken("secret-token")
+	t.Cleanup(func() { sponsor.SetToken("") })
+
+	for _, tc := range []struct {
+		env, target, want string
+	}{
+		{"", OPTIMIZER_URI + "/optimize", "Bearer secret-token"},
+		{"http://localhost:7050", "http://localhost:7050/optimize", ""},
+		{"", "http://optimizer.evcc.io/optimize", ""},
+		{"", "https://evil.example/optimize", ""},
+	} {
+		t.Setenv("OPTIMIZER_URI", tc.env)
+		req, err := http.NewRequest(http.MethodPost, tc.target, nil)
+		require.NoError(t, err)
+
+		optimizerAuth(req)
+		assert.Equal(t, tc.want, req.Header.Get("Authorization"), tc.target)
 	}
 }

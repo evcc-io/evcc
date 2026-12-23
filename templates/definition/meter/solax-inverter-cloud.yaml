@@ -21,6 +21,7 @@ params:
     choice: ["pv"]
   - name: tokenid
     required: true
+    mask: true
     description:
       generic: SolaxCloud TokenID
     help:

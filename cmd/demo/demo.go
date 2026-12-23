@@ -3,6 +3,7 @@ package demo
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/plugin/javascript"
+	"github.com/samber/lo"
+	"gorm.io/gorm"
 )
 
 var (
@@ -21,35 +24,63 @@ var (
 	demoJS string
 )
 
-// Seed fills the database with the demo installation and a year of history up to now,
-// and provides the live values to the shared javascript vm
-func Seed(now time.Time) error {
-	vm, err := javascript.RegisteredVM("shared", demoJS)
-	if err != nil {
-		return err
-	}
+// Seeded returns true if the database holds the demo installation
+func Seeded() bool {
+	return settings.Exists("demo") // set by demo.sql
+}
 
-	if err := db.Instance.Exec(demoSQL).Error; err != nil {
+// Seed fills an empty database with the demo installation and a year of history up to now
+func Seed(now time.Time) error {
+	type setting struct{ Key, Value string }
+	var rows []setting
+
+	// all or nothing, a partly seeded database could not be completed
+	if err := db.Instance.Transaction(func(tx *gorm.DB) error {
+		// the schema already holds the home entity
+		var used bool
+		if err := tx.Raw(`SELECT EXISTS (
+			SELECT 1 FROM configs UNION ALL
+			SELECT 1 FROM settings UNION ALL
+			SELECT 1 FROM sessions UNION ALL
+			SELECT 1 FROM entities WHERE id > 1
+		)`).Scan(&used).Error; err != nil {
+			return err
+		}
+		if used {
+			return errors.New("demo mode requires an empty database")
+		}
+
+		if err := tx.Exec(demoSQL).Error; err != nil {
+			return err
+		}
+
+		if err := tx.Table("settings").Find(&rows).Error; err != nil {
+			return err
+		}
+
+		tz, _ := lo.Find(rows, func(r setting) bool { return r.Key == keys.Timezone })
+		loc, err := time.LoadLocation(tz.Value)
+		if err != nil {
+			return err
+		}
+
+		return history(tx, newSim(), now.In(loc))
+	}); err != nil {
 		return err
 	}
 
 	// settings are cached
-	var rows []struct{ Key, Value string }
-	if err := db.Instance.Table("settings").Find(&rows).Error; err != nil {
-		return err
-	}
 	for _, r := range rows {
 		settings.SetString(r.Key, r.Value)
 	}
 
-	// the database only exists after the regular time zone setup
-	name, _ := settings.String(keys.Timezone)
-	if time.Local, err = time.LoadLocation(name); err != nil {
-		return err
-	}
+	return nil
+}
 
-	s := newSim()
-	if err := history(s, now.Local()); err != nil {
+// Start provides the live values to the shared javascript vm
+func Start() error {
+	vm, err := javascript.RegisteredVM("shared", demoJS)
+	if err != nil {
 		return err
 	}
 
@@ -73,12 +104,27 @@ func Seed(now time.Time) error {
 		return err
 	}
 
-	// continue where the history ends
-	_, err = vm.Run(fmt.Sprintf(
-		"state.batterySoc = %.1f; state.heatpump.temp = %.1f; state.loadpoints[0].vehicleSoc = %.1f; state.loadpoints[1].vehicleSoc = %.1f;",
-		s.soc, s.tank, s.cars[0].soc, s.cars[1].soc,
-	))
-	return err
+	// continue with the last recorded values, meter ids as in demo.sql
+	for state, meter := range map[string]int{
+		"batterySoc":               5,
+		"loadpoints[0].vehicleSoc": 12,
+		"loadpoints[1].vehicleSoc": 13,
+		"heatpump.temp":            14,
+	} {
+		var last []float64
+		if err := db.Instance.Table("meters").Where("meter = ? AND soc_temp IS NOT NULL", meter).
+			Order("ts DESC").Limit(1).Pluck("soc_temp", &last).Error; err != nil {
+			return err
+		}
+		if len(last) == 0 {
+			continue
+		}
+		if _, err := vm.Run(fmt.Sprintf("state.%s = %.1f", state, last[0])); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // rates returns the forecast of a tariff from today's midnight as json

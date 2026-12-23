@@ -11,6 +11,7 @@ import (
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/plugin/javascript"
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,6 +64,8 @@ func TestSimulation(t *testing.T) {
 		assert.InDelta(t, 50, *s.SolarPercentage, 50)
 	}
 	assert.InDelta(t, charged, sessions, 0.01*charged, "sessions match loadpoint energy")
+	assert.Greater(t, s.stock.pv, 0.0, "battery holds solar energy")
+	assert.Less(t, s.stock.pv, 1.0, "battery holds grid energy")
 	assert.Len(t, vehicles, 3, "cars only, no heat pump")
 	assert.Greater(t, vehicles["Carport/green Honda e"], 50)
 }
@@ -71,7 +74,11 @@ func TestSeed(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 
+	assert.False(t, Seeded())
 	require.NoError(t, Seed(now))
+	require.NoError(t, Start())
+	assert.True(t, Seeded())
+	assert.Error(t, Seed(now), "database in use")
 
 	entities, err := metrics.ListEntities()
 	require.NoError(t, err)
@@ -101,6 +108,10 @@ func TestSeed(t *testing.T) {
 	// live values
 	vm, err := javascript.RegisteredVM("shared", "")
 	require.NoError(t, err)
+	soc, err := vm.Eval("state.batterySoc")
+	require.NoError(t, err)
+	assert.InDelta(t, *last[0].Data[0].SocTemp, lo.Must(soc.ToFloat()), 0.1, "continues where the history ends")
+
 	v, err := vm.Eval(`gridPower() + chargePower(0) + heatPower() + heatTemp() + demo.consumer(0) + JSON.parse(demo.rates.solar()).length + state.batterySoc`)
 	require.NoError(t, err)
 	f, err := v.ToFloat()

@@ -374,7 +374,9 @@ export default defineComponent({
 				step: "end",
 				// the area would sweep in whenever the chart comes back from the pattern
 				animation: false,
-				...hoverDot(color),
+				// the hover dot sits on the slot's center, see the dot series
+				symbol: "none",
+				emphasis: { disabled: true },
 				lineStyle: { ...lineDefaults, color },
 				// glow fading out below the line, like the price forecast
 				areaStyle: {
@@ -386,9 +388,23 @@ export default defineComponent({
 				},
 				z: 4,
 			});
+			// the stepped line has its points on the slot boundaries, so its hover dot would sit
+			// at the start of the slot. This line is invisible and carries the dot on the center
+			const dot = ({ key, band, color }: (typeof bands)[number]) => ({
+				id: `price-${key}-dot`,
+				name: `price-${key}-dot`,
+				type: "line",
+				xAxisIndex: 2,
+				yAxisIndex: 1,
+				data: band.avg.map((v, i) => [i, v]),
+				animation: false,
+				...hoverDot(color, { opacity: 0 }),
+				lineStyle: { opacity: 0 },
+				z: 5,
+			});
 			return {
 				track: "transparent",
-				series: bands.map(series),
+				series: bands.flatMap((b) => [series(b), dot(b)]),
 				xAxis: { ...boundaryAxis(this.categoryTimestamps.length), gridIndex: 1 },
 				// the exact price range, currencies differ too much for rounding rules
 				yAxis: panelYAxis(min, max, (v) => this.fmtPricePerKWh(v, this.currency, true)),

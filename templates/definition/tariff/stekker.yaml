@@ -7,7 +7,30 @@ requirements:
     en: "Stekker.app spot prices in day-ahead market and 24h AI price Forecast"
   evcc: ["skiptest"]
 group: price
-countries: ["EU"]
+countries:
+  [
+    "AT",
+    "BE",
+    "CH",
+    "CZ",
+    "DK",
+    "EE",
+    "ES",
+    "FI",
+    "FR",
+    "HR",
+    "HU",
+    "LT",
+    "LV",
+    "NL",
+    "NO",
+    "PL",
+    "PT",
+    "RS",
+    "SE",
+    "SI",
+    "SK",
+  ]
 protocols: [http]
 cloud: true
 params:
@@ -19,14 +42,12 @@ params:
       generic: Market region code
     choice:
       [
-        "DE-LU",
         "EE",
         "LT",
         "LV",
         "AT",
         "BE",
         "FR",
-        "GER",
         "NL",
         "PL",
         "DK1",
@@ -41,10 +62,7 @@ params:
         "SE2",
         "SE3",
         "SE4",
-        "TEL",
-        "SYS",
         "CH",
-        "RO",
         "PT",
         "RS",
         "SI",
@@ -52,6 +70,7 @@ params:
         "HU",
         "CZ",
         "HR",
+        "ES",
       ]
   - preset: tariff-base
   - preset: tariff-features

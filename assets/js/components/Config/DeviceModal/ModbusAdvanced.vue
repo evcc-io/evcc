@@ -29,12 +29,38 @@
 			@update:model-value="(v) => $emit('update:delay', v)"
 		/>
 	</FormRow>
+	<FormRow
+		v-if="showTls"
+		:id="formId('modbusEncryptionNone')"
+		:label="$t('config.modbus.encryption')"
+		:help="encryptionHint"
+	>
+		<div class="btn-group" role="group">
+			<template v-for="option in encryptionOptions" :key="option.value">
+				<input
+					:id="formId(option.id)"
+					v-model="encryption"
+					type="radio"
+					class="btn-check"
+					:name="formId('modbusEncryption')"
+					:value="option.value"
+					tabindex="0"
+					autocomplete="off"
+				/>
+				<label class="btn btn-outline-primary" :for="formId(option.id)">
+					{{ option.name }}
+				</label>
+			</template>
+		</div>
+	</FormRow>
 </template>
 
 <script lang="ts">
 import { defineComponent } from "vue";
 import FormRow from "../FormRow.vue";
 import PropertyField from "../PropertyField.vue";
+
+type Encryption = "none" | "tls" | "verified";
 
 export default defineComponent({
 	name: "ModbusAdvanced",
@@ -43,8 +69,50 @@ export default defineComponent({
 		componentId: { type: String, required: true },
 		delay: [Number, String],
 		timeout: [Number, String],
+		tls: Boolean,
+		insecure: Boolean,
+		showTls: Boolean,
 	},
-	emits: ["update:delay", "update:timeout"],
+	emits: ["update:delay", "update:timeout", "update:tls", "update:insecure"],
+	computed: {
+		encryption: {
+			get(): Encryption {
+				if (!this.tls) return "none";
+				return this.insecure ? "tls" : "verified";
+			},
+			set(value: Encryption) {
+				this.$emit("update:tls", value !== "none");
+				this.$emit("update:insecure", value === "tls");
+			},
+		},
+		encryptionOptions() {
+			return [
+				{
+					id: "modbusEncryptionNone",
+					value: "none",
+					name: this.$t("config.modbus.encryptionValueNone"),
+				},
+				{
+					id: "modbusEncryptionTls",
+					value: "tls",
+					name: this.$t("config.modbus.encryptionValueTls"),
+				},
+				{
+					id: "modbusEncryptionVerified",
+					value: "verified",
+					name: this.$t("config.modbus.encryptionValueVerified"),
+				},
+			];
+		},
+		encryptionHint(): string {
+			const hints: Record<Encryption, string> = {
+				none: this.$t("config.modbus.encryptionHintNone"),
+				tls: this.$t("config.modbus.encryptionHintTls"),
+				verified: this.$t("config.modbus.encryptionHintVerified"),
+			};
+			return hints[this.encryption];
+		},
+	},
 	methods: {
 		formId(name: string): string {
 			return `${name}-${this.componentId}`;

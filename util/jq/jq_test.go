@@ -57,3 +57,19 @@ func TestQueryContextHalt(t *testing.T) {
 	_, err = Query(query, []byte(`{}`))
 	assert.Error(t, err)
 }
+
+// TestQueryMemoryLimit ensures queries fail on the memory budget, without relying on a timeout
+func TestQueryMemoryLimit(t *testing.T) {
+	for _, q := range []string{
+		`[range(1e9)]`,
+		`reduce range(60) as $i (.; {a: ., b: .}) | . == {a: .a, b: .b}`, // small, but expands when compared
+	} {
+		t.Run(q, func(t *testing.T) {
+			query, err := gojq.Parse(q)
+			require.NoError(t, err)
+
+			_, err = Query(query, []byte(`{}`))
+			assert.ErrorContains(t, err, "memory limit")
+		})
+	}
+}

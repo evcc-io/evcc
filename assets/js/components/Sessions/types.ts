@@ -23,7 +23,7 @@ export interface Legend {
   label: string;
   color: any;
   value: string | string[];
-  type?: "area" | "line" | "hatched";
+  type?: "area" | "line" | "hatched" | "outline";
   id?: string;
   dim?: boolean;
   focusable?: boolean;

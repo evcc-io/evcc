@@ -110,7 +110,7 @@ func (v *Service) Login(uri, user, password string) (url.Values, error) {
 		return nil, err
 	}
 
-	resp, err = SubmitCredentials(v.Client, body, user, password)
+	resp, err = SubmitCredentials(v.Client, resp.Request.URL, body, user, password)
 	if err != nil {
 		return nil, err
 	}
@@ -119,14 +119,14 @@ func (v *Service) Login(uri, user, password string) (url.Values, error) {
 	return v.authLocation(resp)
 }
 
-// SubmitCredentials posts user and password to the signin page in body, using either the
+// SubmitCredentials posts user and password to the signin page at page with content body, using either the
 // legacy two-step form or the Auth0 universal login. The client's redirect policy decides where it ends.
-func SubmitCredentials(client *http.Client, body []byte, user, password string) (*http.Response, error) {
+func SubmitCredentials(client *http.Client, page *url.URL, body []byte, user, password string) (*http.Response, error) {
 	if vars, err := FormValues(bytes.NewReader(body), "form#emailPasswordForm"); err == nil {
 		return submitLegacy(client, vars, user, password)
 	}
 
-	return submitUniversal(client, body, user, password)
+	return submitUniversal(client, page, body, user, password)
 }
 
 // submitLegacy performs the legacy VW identity identifier and password steps
@@ -171,11 +171,16 @@ func submitLegacy(client *http.Client, vars FormVars, user, password string) (*h
 	return client.PostForm(uri, data)
 }
 
-// submitUniversal performs the Auth0 universal login step
-func submitUniversal(client *http.Client, body []byte, user, password string) (*http.Response, error) {
+// submitUniversal performs the Auth0 universal login step on the host serving the login page
+func submitUniversal(client *http.Client, page *url.URL, body []byte, user, password string) (*http.Response, error) {
 	state, err := extractState(body)
 	if err != nil {
 		return nil, err
+	}
+
+	// credentials only go to a VW group identity host
+	if page == nil || page.Scheme != "https" || !IsIdentityHost(page.Host) {
+		return nil, errors.New("unexpected login page host")
 	}
 
 	data := url.Values{
@@ -184,7 +189,7 @@ func submitUniversal(client *http.Client, body []byte, user, password string) (*
 		"state":    {state},
 	}
 
-	return client.PostForm(fmt.Sprintf("%s/u/login?state=%s", BaseURL, state), data)
+	return client.PostForm(fmt.Sprintf("https://%s/u/login?state=%s", page.Host, state), data)
 }
 
 // authLocation returns the auth code parameters from the redirect after password submission
@@ -262,9 +267,14 @@ func MarketingConsentCallback(u *url.URL) (*url.URL, error) {
 	return cb, nil
 }
 
+// IsIdentityHost reports whether host is the VW group identity service, before or after identity kit 2.0
+func IsIdentityHost(host string) bool {
+	return strings.EqualFold(host, "identity.vwgroup.io") || strings.EqualFold(host, "group.identity.vwgroup.io")
+}
+
 // IsAuth0MarketingConsent reports whether u is the marketing consent page of the Auth0 login flow
 func IsAuth0MarketingConsent(u *url.URL) bool {
-	return u != nil && strings.EqualFold(u.Host, strings.TrimPrefix(BaseURL, "https://")) && u.Path == "/v2/login/ui/marketing-consent"
+	return u != nil && IsIdentityHost(u.Host) && u.Path == "/v2/login/ui/marketing-consent"
 }
 
 var idkDataRegex = regexp.MustCompile(`window\._IDK\s*=\s*(\{[\s\S]*?\});`)

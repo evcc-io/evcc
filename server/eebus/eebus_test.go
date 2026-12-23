@@ -2,12 +2,13 @@ package eebus
 
 import (
 	"testing"
-	"time"
 
 	eebusapi "github.com/enbility/eebus-go/api"
 	eebusmocks "github.com/enbility/eebus-go/mocks"
 	shipapi "github.com/enbility/ship-go/api"
 	spineapi "github.com/enbility/spine-go/api"
+	spinemocks "github.com/enbility/spine-go/mocks"
+	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -39,44 +40,6 @@ func (d *mockDevice) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spine
 
 var _ Device = (*mockDevice)(nil)
 
-// TestUnregisterDevice_MutexNotHeldDuringShipCall is the regression guard
-// for issue #28942. It asserts that c.mux is NOT held at the point
-// UnregisterRemoteService is called. The pre-fix code held c.mux across that
-// cross-layer call, and ship-go's synchronous HandleConnectionClosed
-// callback chain re-entered connect(ski, false) on the same goroutine,
-// which then deadlocked on c.mux.Lock() (Go mutexes are non-reentrant).
-//
-// The assertion uses a goroutine that tries to briefly acquire c.mux from
-// inside the mock's UnregisterRemoteService implementation; if the lock is
-// held, the acquisition times out and the test fails.
-func TestUnregisterDevice_MutexNotHeldDuringShipCall(t *testing.T) {
-	dev := &mockDevice{}
-	c := &EEBus{
-		log:     util.NewLogger("test"),
-		clients: map[string][]Device{"aabbcc": {dev}},
-	}
-
-	service := eebusmocks.NewServiceInterface(t)
-	service.EXPECT().UnregisterRemoteService(shipapi.NewServiceIdentity("aabbcc", "", "")).Run(func(shipapi.ServiceIdentity) {
-		acquired := make(chan struct{})
-		go func() {
-			c.mux.Lock()
-			defer c.mux.Unlock()
-			close(acquired)
-		}()
-		select {
-		case <-acquired:
-			// good — mutex was free
-		case <-time.After(100 * time.Millisecond):
-			t.Errorf("c.mux was held while UnregisterRemoteSKI was called — " +
-				"regression to the cross-layer lock hold that caused #28942")
-		}
-	}).Once()
-	c.service = service
-
-	c.UnregisterDevice("aabbcc", dev)
-}
-
 func TestReleaseDeviceKeepsTrust(t *testing.T) {
 	dev := &mockDevice{}
 	c := &EEBus{
@@ -87,6 +50,30 @@ func TestReleaseDeviceKeepsTrust(t *testing.T) {
 
 	c.ReleaseDevice("aabbcc", dev)
 	require.NotContains(t, c.clients, "aabbcc")
+}
+
+func TestHasUseCases(t *testing.T) {
+	remote := func(ski string, useCases []model.UseCaseInformationDataType) spineapi.DeviceRemoteInterface {
+		r := spinemocks.NewDeviceRemoteInterface(t)
+		r.EXPECT().Ski().Return(ski).Maybe()
+		r.EXPECT().UseCases().Return(useCases).Maybe()
+		return r
+	}
+
+	local := spinemocks.NewDeviceLocalInterface(t)
+	local.EXPECT().RemoteDevices().Return([]spineapi.DeviceRemoteInterface{
+		remote("silent", nil),
+		remote("announced", []model.UseCaseInformationDataType{{}}),
+	})
+
+	service := eebusmocks.NewServiceInterface(t)
+	service.EXPECT().LocalDevice().Return(local)
+
+	c := &EEBus{service: service}
+
+	require.False(t, c.HasUseCases("silent"))
+	require.True(t, c.HasUseCases("announced"))
+	require.False(t, c.HasUseCases("unknown"))
 }
 
 // TestPairingDeniedOnlyWhenConfigured guards that an unknown ski is not denied

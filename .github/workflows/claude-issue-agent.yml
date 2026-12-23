@@ -226,6 +226,8 @@ jobs:
           # PRs may come from forks without write access; the token is scoped to
           # labels only. PR title/body/diff are treated as untrusted data.
           allowed_non_write_users: '*'
+          # the action skips fork PRs by default, and the step still succeeds
+          allow_fork_prs: 'true'
           additional_permissions: |
             actions: read
           # labeling is a classification over the file list, Haiku is enough

@@ -2,6 +2,7 @@ package eudataact
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +18,8 @@ const (
 	portalLatency = time.Minute
 	// errorGrace is how long the last data is served while updates keep failing
 	errorGrace = time.Hour
+
+	kmPerMile = 1.609344
 )
 
 // Provider implements the vehicle api on top of the EU Data Act dataset.
@@ -111,7 +114,7 @@ func (v *Provider) Soc() (float64, error) {
 		return 0, err
 	}
 
-	keys := append(slices.Clone(v.socKeys), KeyBatteryStateReportSoc, FieldHvBatteryLevelValue, FieldSoc, KeyEnyaqSoc)
+	keys := append(slices.Clone(v.socKeys), KeyBatteryStateReportSoc, FieldHvBatteryLevelValue, FieldHvBatteryLevelNested, FieldSoc, KeyEnyaqSoc)
 	if p := lookup(data, keys...); p != nil {
 		return strconv.ParseFloat(p.Value, 64)
 	}
@@ -153,7 +156,46 @@ func (v *Provider) Range() (int64, error) {
 		return int64(f), err
 	}
 
+	if rng, ok := cruisingRange(data); ok {
+		return int64(rng), nil
+	}
+
 	return 0, api.ErrNotAvailable
+}
+
+// newest returns the point with the given field name and the highest Seq
+func newest(data []point, name string) *point {
+	var best *point
+	for i, p := range data {
+		if p.Name == name && (best == nil || p.Seq > best.Seq) {
+			best = &data[i]
+		}
+	}
+	return best
+}
+
+// cruisingRange returns the range in km from battery_state_report.cruising_ranges.[0]
+// if that entry is electric (Cupra Born)
+func cruisingRange(data []point) (float64, bool) {
+	r := newest(data, FieldCruisingRange0+"range")
+	if r == nil {
+		return 0, false
+	}
+
+	if e := newest(data, FieldCruisingRange0+"engine_type"); e == nil || e.Value != EngineTypeElectric {
+		return 0, false
+	}
+
+	f, err := strconv.ParseFloat(r.Value, 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+
+	if u := newest(data, FieldCruisingRange0+"unit"); u != nil && strings.Contains(strings.ToUpper(u.Value), "MILE") {
+		f *= kmPerMile
+	}
+
+	return f, true
 }
 
 var _ api.VehicleOdometer = (*Provider)(nil)
