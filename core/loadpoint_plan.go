@@ -264,8 +264,7 @@ func (lp *Loadpoint) plannerActive() (active bool) {
 	}
 
 	var overrun string
-	// using up the margin is not an overrun yet
-	if excessDuration := estimatedDuration - lp.clock.Until(planTime); excessDuration > 0 {
+	if excessDuration := requiredDuration - lp.clock.Until(planTime); excessDuration > 0 {
 		overrun = fmt.Sprintf("overruns by %v, ", excessDuration.Round(time.Second))
 		planOverrun = excessDuration
 		if !lp.planOverrunSent {
