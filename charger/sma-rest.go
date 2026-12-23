@@ -246,10 +246,10 @@ func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Dura
 		}
 	}
 
-	// keep an existing setpoint alive, the loadpoint does not rewrite an unchanged state
+	// renew an existing setpoint right away, the charger may already run on fallback values and the loadpoint does not rewrite an unchanged state
 	if f, err := wb.readSetpoint(); err == nil && !math.IsNaN(f) {
 		wb.setpoint = strconv.Itoa(int(math.Round(f)))
-		wb.renew = time.Now().Add(min(wb.refresh, smaRestRefresh))
+		wb.renew = time.Now()
 	}
 
 	go wb.watchdog(ctx)
