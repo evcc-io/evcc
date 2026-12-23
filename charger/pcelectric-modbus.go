@@ -139,7 +139,6 @@ func NewPCElectricModbus(ctx context.Context, settings modbus.TcpSettings) (api.
 		implement.Has(wb, implement.MeterEnergy(wb.totalEnergy))
 		implement.Has(wb, implement.PhaseCurrents(wb.currents))
 		implement.Has(wb, implement.PhaseVoltages(wb.voltages))
-		implement.Has(wb, implement.ChargeRater(wb.chargedEnergy))
 	}
 
 	go wb.heartbeat(ctx)
@@ -320,16 +319,6 @@ func (wb *PCElectricModbus) totalEnergy() (float64, error) {
 	return float64(encoding.Uint32(b)) / 10, nil
 }
 
-// chargedEnergy implements the api.ChargeRater interface
-func (wb *PCElectricModbus) chargedEnergy() (float64, error) {
-	b, err := wb.conn.ReadHoldingRegisters(pceRegSessionEnergy, 1)
-	if err != nil {
-		return 0, err
-	}
-
-	return float64(encoding.Uint16(b)) / 100, nil
-}
-
 // currents implements the api.PhaseCurrents interface
 func (wb *PCElectricModbus) currents() (float64, float64, float64, error) {
 	return wb.phaseValues(pceRegCurrents, 1e3)
@@ -370,5 +359,8 @@ func (wb *PCElectricModbus) Diagnose() {
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(pceRegChargingCurrent, 1); err == nil {
 		fmt.Printf("\tCharging current: %d\n", encoding.Uint16(b))
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(pceRegSessionEnergy, 1); err == nil {
+		fmt.Printf("\tSession energy: %.2f kWh\n", float64(encoding.Uint16(b))/100)
 	}
 }
