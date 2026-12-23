@@ -3,7 +3,7 @@
 package par14a
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -14,10 +14,11 @@ import (
 	"github.com/evcc-io/evcc/tariff/fixed"
 )
 
-//go:generate go run ./generate -year 2027
+// Not part of go generate: upstream rebuilds its releases, so the result is not reproducible.
+// Update with go run ./generate -year 2027
 
-//go:embed par14a.json
-var raw []byte
+//go:embed par14a_*.json
+var files embed.FS
 
 // Data is a converted Par14a-Database release
 type Data struct {
@@ -51,13 +52,33 @@ type Quarter struct {
 	NT string `json:"nt,omitempty"`
 }
 
-// Load returns the embedded data
-var Load = sync.OnceValues(func() (Data, error) {
-	var res Data
-	if err := json.Unmarshal(raw, &res); err != nil {
-		return res, err
+// load returns the embedded data in ascending order of years
+var load = sync.OnceValues(func() ([]Data, error) {
+	// sorted by filename
+	entries, err := files.ReadDir(".")
+	if err != nil {
+		return nil, err
 	}
-	return res, res.Validate()
+
+	var res []Data
+	for _, e := range entries {
+		raw, err := files.ReadFile(e.Name())
+		if err != nil {
+			return nil, err
+		}
+
+		var data Data
+		if err := json.Unmarshal(raw, &data); err != nil {
+			return nil, fmt.Errorf("%s: %w", e.Name(), err)
+		}
+		if err := data.Validate(); err != nil {
+			return nil, fmt.Errorf("%s: %w", e.Name(), err)
+		}
+
+		res = append(res, data)
+	}
+
+	return res, nil
 })
 
 // Validate checks names are unique and all zones parse
@@ -69,27 +90,62 @@ func (d Data) Validate() error {
 		}
 		names[op.Name] = true
 
-		if _, err := fixed.ParseZones(op.Zones()); err != nil {
+		if _, err := fixed.ParseZones(op.zones()); err != nil {
 			return fmt.Errorf("%s: %w", op.Name, err)
 		}
 	}
 	return nil
 }
 
-// Lookup finds an operator by name
-func Lookup(name string) (Operator, error) {
-	data, err := Load()
+// Sheet is the module 3 price sheet of a grid operator for one year
+type Sheet struct {
+	Operator
+	Year  int
+	Zones fixed.Zones // prices deviating from Charges, later zones win
+}
+
+// Sheets are the price sheets of one grid operator in ascending order of years
+type Sheets []Sheet
+
+// ForYear returns the sheet for the given year. Without one the closest earlier sheet applies,
+// or the first if there is none.
+func (s Sheets) ForYear(year int) Sheet {
+	var res Sheet
+	for i, sheet := range s {
+		if i == 0 || sheet.Year <= year {
+			res = sheet
+		}
+	}
+	return res
+}
+
+// Lookup returns the price sheets of the operator with given id
+func Lookup(id string) (Sheets, error) {
+	years, err := load()
 	if err != nil {
-		return Operator{}, err
+		return nil, err
 	}
 
-	for _, op := range data.Operators {
-		if op.Name == name {
-			return op, nil
+	var res Sheets
+	for _, data := range years {
+		for _, op := range data.Operators {
+			if op.ID != id || op.Module3 == nil {
+				continue
+			}
+
+			zones, err := fixed.ParseZones(op.zones())
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, Sheet{Operator: op, Year: data.Year, Zones: zones})
 		}
 	}
 
-	return Operator{}, fmt.Errorf("unknown grid operator: %s", name)
+	if len(res) == 0 {
+		return nil, fmt.Errorf("unknown grid operator: %s", id)
+	}
+
+	return res, nil
 }
 
 // eur converts a price in ct/kWh to EUR/kWh
@@ -172,8 +228,8 @@ func (op Operator) Charges() float64 {
 	return eur(op.Standard)
 }
 
-// Zones returns the module 3 prices deviating from Charges as charges zones, later zones win
-func (op Operator) Zones() []fixed.ZoneSpec {
+// zones returns the module 3 prices deviating from Charges as charges zones, later zones win
+func (op Operator) zones() []fixed.ZoneSpec {
 	var res []fixed.ZoneSpec
 	for _, p := range op.Periods() {
 		for _, tier := range slices.Backward(p.Tiers) {
@@ -188,10 +244,7 @@ func (op Operator) Zones() []fixed.ZoneSpec {
 			if tier.Name == "peak" {
 				hours = p.quarter.HT
 			}
-			// one zone per time range, as the UI edits them
-			for h := range strings.SplitSeq(hours, ",") {
-				res = append(res, fixed.ZoneSpec{Price: tier.Price, Hours: h, Months: p.Months})
-			}
+			res = append(res, fixed.ZoneSpec{Price: tier.Price, Hours: hours, Months: p.Months})
 		}
 	}
 

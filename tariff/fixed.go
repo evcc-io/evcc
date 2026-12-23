@@ -49,7 +49,7 @@ func NewFixedFromConfig(other map[string]any) (api.Tariff, error) {
 	t := &Fixed{
 		embed:   &cc.embed,
 		clock:   clock.New(),
-		dynamic: len(cc.Zones) >= 1 || len(cc.ChargesZones_) >= 1,
+		dynamic: len(cc.Zones) >= 1 || len(cc.ChargesZones_) >= 1 || cc.GridOperator != "",
 		zones:   zones,
 	}
 
@@ -90,8 +90,8 @@ func (t *Fixed) Rates() (api.Rates, error) {
 			return nil, fmt.Errorf("no zones for weekday %d", dow)
 		}
 
-		// include chargesZones boundaries so rate changes there are not swallowed by the coarser price zone markers
-		markers := append(slices.Clone(zones), t.chargesZones.ForDayAndMonth(dow, month)...).TimeTableMarkers()
+		// include chargesZones and grid fee boundaries so rate changes there are not swallowed by the coarser price zone markers
+		markers := slices.Concat(zones, t.chargesZones.ForDayAndMonth(dow, month), t.gridFees.ForYear(dayStart.Year()).Zones.ForDayAndMonth(dow, month)).TimeTableMarkers()
 
 		for i, m := range markers {
 			ts := wallClock(dayStart, m.Minutes())

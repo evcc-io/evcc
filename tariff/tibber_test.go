@@ -23,4 +23,8 @@ func TestTibberChargesZones(t *testing.T) {
 	}}
 	require.NoError(t, tb.init())
 	assert.InDelta(t, 0.20-0.07, tb.rates(prices)[0].Value, 1e-9, "energy with zone charges")
+
+	e := gridOperatorEmbed()
+	tb = &Tibber{embed: &e}
+	assert.InDelta(t, 0.20+0.03, tb.rates(prices)[0].Value, 1e-9, "energy with grid operator")
 }

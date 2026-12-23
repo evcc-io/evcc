@@ -1202,7 +1202,6 @@
       },
       "par14a": {
         "allDay": "ganztägig",
-        "apply": "Netzentgelte übernehmen",
         "button": "§14a vom Netzbetreiber",
         "fees": "Netzentgelte {year} zzgl. MwSt., §14a Modul 3.",
         "feesPreliminary": "Vorläufige Netzentgelte {year} zzgl. MwSt., §14a Modul 3.",
@@ -1211,7 +1210,7 @@
         "otherTimes": "übrige Zeit",
         "peak": "Hochtarif",
         "search": "Suchen",
-        "source": "Ersetzt Aufschlag und Zonen. Daten: [Par14a-Database](https://github.com/the78mole/Par14a-Database), CC BY 4.0.",
+        "source": "Werden zu Aufschlag und Zonen addiert und wechseln automatisch mit dem Jahr. Der Tarifpreis darf keine Netzentgelte enthalten. Daten: [Par14a-Database](https://github.com/the78mole/Par14a-Database), CC BY 4.0.",
         "standard": "Standardtarif"
       },
       "planner": {

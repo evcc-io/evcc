@@ -479,7 +479,7 @@ grid:
 });
 
 test.describe("grid operator fees", async () => {
-  test("apply", async ({ page }) => {
+  test("select", async ({ page }) => {
     await start();
     const res = await page.request.put("/api/config/country", { data: JSON.stringify("DE") });
     expect(res.ok()).toBe(true);
@@ -489,6 +489,7 @@ test.describe("grid operator fees", async () => {
     const tariffGrid = page.getByTestId("tariff-grid");
     const fromOperator = modal.getByRole("button", { name: "§14a from grid operator" });
     const box = modal.getByTestId("par14a");
+    const operator = box.getByLabel("Grid operator");
     const zones = modal.getByTestId("property-zone");
 
     await page.getByRole("button", { name: "Add tariff" }).click();
@@ -505,27 +506,23 @@ test.describe("grid operator fees", async () => {
     await fromOperator.click();
 
     // search by name, preview
-    await box.getByLabel("Grid operator").fill("ludwigsfelde");
+    await operator.fill("ludwigsfelde");
     await box.getByRole("option", { name: "Stadtwerke Ludwigsfelde GmbH" }).click();
-    await expect(box).toContainText("Jan – Mar, Oct – Dec");
-    await expect(box).toContainText(["Peak", "7.9 ct", "08:30 – 15:15,", "17:15 – 21:15"].join(""));
-    await expect(box).toContainText(["Off-peak", "1.6 ct", "23:00 – 06:45"].join(""));
-    await expect(box).toContainText(["Standard", "6.1 ct", "other times"].join(""));
-    await expect(box).toContainText("Apr – Sep");
-    await expect(box).toContainText(["Standard", "6.1 ct", "all day"].join(""));
-    await expect(box).toContainText("Preliminary grid fees 2027");
-    await expect(zones).toHaveCount(0);
+    await expect(box).toContainText(/Peak\s*[\d.]+\sct/);
+    await expect(box).toContainText(/Off-peak\s*[\d.]+\sct/);
+    await expect(box).toContainText(/rid fees 20\d\d excl. VAT/);
 
-    await box.getByRole("button", { name: "Apply grid fees" }).click();
-    await expect(box).not.toBeVisible();
-    await expect(modal.getByLabel("Charge")).toHaveValue("6.12");
-    await expect(zones).toHaveCount(4);
-    await expect(zones.nth(0)).toContainText(
-      ["1.6 ct", "Jan – Mar, Oct – Dec, 23:00 – 00:00"].join("")
-    );
-    await expect(zones.nth(3)).toContainText(
-      ["7.9 ct", "Jan – Mar, Oct – Dec, 17:15 – 21:15"].join("")
-    );
+    // unknown name is not saved
+    await operator.fill("foo");
+    await expect(operator).toHaveClass(/is-invalid/);
+    await expect(box).not.toContainText("Off-peak");
+    await operator.fill("ludwigsfelde");
+    await box.getByRole("option", { name: "Stadtwerke Ludwigsfelde GmbH" }).click();
+    await expect(operator).not.toHaveClass(/is-invalid/);
+
+    // charge and zones are not touched
+    await expect(modal.getByLabel("Charge")).toHaveValue("");
+    await expect(zones).toHaveCount(0);
 
     // persistence
     await modal.getByRole("button", { name: "Validate & save" }).click();
@@ -536,9 +533,36 @@ test.describe("grid operator fees", async () => {
     await tariffGrid.getByRole("button", { name: "edit" }).click();
     await expectModalVisible(modal);
     await modal.getByRole("button", { name: "Advanced" }).click();
-    await expect(modal.getByLabel("Charge")).toHaveValue("6.12");
-    await expect(zones).toHaveCount(4);
-    await expect(zones.nth(3)).toContainText("7.9 ct");
+    await expect(operator).toHaveValue("Stadtwerke Ludwigsfelde GmbH");
+    await expect(box).toContainText("Off-peak");
+
+    // saved operator survives a failing operator list
+    await modal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(modal);
+    await page.route("**/par14a/operators", (route) => route.fulfill({ status: 500 }));
+    await tariffGrid.getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(modal);
+    await modal.getByRole("button", { name: "Advanced" }).click();
+    await expect(box).toContainText("Off-peak");
+    await expect(operator).toHaveValue(/^\d+$/);
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    await page.unroute("**/par14a/operators");
+    await tariffGrid.getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(modal);
+    await modal.getByRole("button", { name: "Advanced" }).click();
+    await expect(operator).toHaveValue("Stadtwerke Ludwigsfelde GmbH");
+
+    // remove
+    await box.getByRole("button", { name: "Clear" }).click();
+    await expect(box).not.toContainText("Off-peak");
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    await tariffGrid.getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(modal);
+    await modal.getByRole("button", { name: "Advanced" }).click();
+    await expect(fromOperator).toBeVisible();
+    await expect(box).not.toBeVisible();
   });
 
   test("germany only", async ({ page }) => {

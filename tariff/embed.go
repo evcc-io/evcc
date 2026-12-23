@@ -14,6 +14,8 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/plugin/golang/stdlib"
 	"github.com/evcc-io/evcc/tariff/fixed"
+	"github.com/evcc-io/evcc/tariff/par14a"
+	"github.com/evcc-io/evcc/util"
 	"github.com/traefik/yaegi/interp"
 )
 
@@ -24,8 +26,10 @@ type embed struct {
 	ChargesZones_ []chargesZoneConfig `mapstructure:"chargesZones"`
 	Tax           float64             `mapstructure:"tax"`
 	Formula       string              `mapstructure:"formula"`
+	GridOperator  string              `mapstructure:"gridoperator"` // §14a module 3 grid fees, added to charges
 
 	chargesZones fixed.Zones
+	gridFees     par14a.Sheets
 	calc         func(price, charges float64, ts time.Time) (float64, error)
 }
 
@@ -50,6 +54,17 @@ func (t *embed) init() (err error) {
 		return err
 	}
 	t.chargesZones = zones
+
+	if t.GridOperator != "" {
+		if t.gridFees, err = par14a.Lookup(t.GridOperator); err != nil {
+			return err
+		}
+
+		year := time.Now().Year()
+		if sheet := t.gridFees.ForYear(year); sheet.Year != year {
+			util.NewLogger("tariff").WARN.Printf("no %d grid fees for %s, using %d", year, sheet.Name, sheet.Year)
+		}
+	}
 
 	if t.Formula == "" {
 		return nil
@@ -131,10 +146,10 @@ func formulaBody(formula string) (string, error) {
 	return formula[:start] + "return float64(" + formula[start:end] + ")" + formula[end:], nil
 }
 
-// effectiveCharges resolves the charge for ts in local time; later zones win.
-func (t *embed) effectiveCharges(ts time.Time) float64 {
-	if len(t.chargesZones) == 0 {
-		return t.Charges
+// zonePrice resolves the price for ts in local time; later zones win.
+func zonePrice(zones fixed.Zones, ts time.Time, fallback float64) float64 {
+	if len(zones) == 0 {
+		return fallback
 	}
 
 	ts = ts.Local()
@@ -142,13 +157,23 @@ func (t *embed) effectiveCharges(ts time.Time) float64 {
 	month := fixed.Month(ts.Month() - 1)
 	hm := fixed.HourMin{Hour: ts.Hour(), Min: ts.Minute()}
 
-	zones := t.chargesZones.ForDayAndMonth(day, month)
-	for _, z := range slices.Backward(zones) {
+	for _, z := range slices.Backward(zones.ForDayAndMonth(day, month)) {
 		if z.Hours.Contains(hm) {
 			return z.Price
 		}
 	}
-	return t.Charges
+	return fallback
+}
+
+// effectiveCharges returns the charge for ts including grid fees
+func (t *embed) effectiveCharges(ts time.Time) float64 {
+	fees := t.gridFees.ForYear(ts.Local().Year())
+	return zonePrice(t.chargesZones, ts, t.Charges) + zonePrice(fees.Zones, ts, fees.Charges())
+}
+
+// hasPricing returns true if any setting changes the source price
+func (t *embed) hasPricing() bool {
+	return t.Charges != 0 || len(t.chargesZones) > 0 || t.GridOperator != "" || t.Tax != 0 || t.Formula != ""
 }
 
 func (t *embed) totalPrice(price float64, ts time.Time) float64 {

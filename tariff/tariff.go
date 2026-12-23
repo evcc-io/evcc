@@ -11,7 +11,6 @@ import (
 	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/plugin"
-	_ "github.com/evcc-io/evcc/tariff/par14a" // register service
 	"github.com/evcc-io/evcc/util"
 )
 

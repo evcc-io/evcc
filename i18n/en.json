@@ -1202,7 +1202,6 @@
       },
       "par14a": {
         "allDay": "all day",
-        "apply": "Apply grid fees",
         "button": "§14a from grid operator",
         "fees": "Grid fees {year} excl. VAT, §14a module 3.",
         "feesPreliminary": "Preliminary grid fees {year} excl. VAT, §14a module 3.",
@@ -1211,7 +1210,7 @@
         "otherTimes": "other times",
         "peak": "Peak",
         "search": "Search",
-        "source": "Replaces charge and zones. Data: [Par14a-Database](https://github.com/the78mole/Par14a-Database), CC BY 4.0.",
+        "source": "Added to charge and zones, changes with the year automatically. The tariff price must not include grid fees. Data: [Par14a-Database](https://github.com/the78mole/Par14a-Database), CC BY 4.0.",
         "standard": "Standard"
       },
       "planner": {

@@ -17,6 +17,9 @@ chargesZones:
     {{- end }}
 {{- end }}
 {{- end }}
+{{- if .gridoperator }}
+gridoperator: {{ .gridoperator }}
+{{- end }}
 {{- if .tax }}
 tax: {{ .tax }}
 {{- end }}

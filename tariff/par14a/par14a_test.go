@@ -11,9 +11,34 @@ import (
 )
 
 func TestLoad(t *testing.T) {
-	data, err := Load()
+	years, err := load()
 	require.NoError(t, err)
-	assert.NotEmpty(t, data.Operators)
+	require.NotEmpty(t, years)
+
+	for i, data := range years {
+		assert.NotEmpty(t, data.Operators)
+		if i > 0 {
+			assert.Greater(t, data.Year, years[i-1].Year)
+		}
+	}
+}
+
+func TestLookup(t *testing.T) {
+	sheets, err := Lookup("7156")
+	require.NoError(t, err)
+	assert.Equal(t, 2027, sheets.ForYear(2027).Year)
+
+	_, err = Lookup("foo")
+	require.Error(t, err)
+}
+
+func TestForYear(t *testing.T) {
+	sheets := Sheets{{Year: 2026}, {Year: 2028}}
+	assert.Equal(t, 2026, sheets.ForYear(2025).Year, "first")
+	assert.Equal(t, 2026, sheets.ForYear(2026).Year)
+	assert.Equal(t, 2026, sheets.ForYear(2027).Year, "closest earlier")
+	assert.Equal(t, 2028, sheets.ForYear(2030).Year, "latest")
+	assert.Zero(t, Sheets(nil).ForYear(2026))
 }
 
 // price resolves zones like tariff.embed does, later zones win
@@ -67,7 +92,7 @@ func TestZones(t *testing.T) {
 		}},
 	}, op.Periods())
 
-	zones := op.Zones()
+	zones := op.zones()
 	for _, tc := range []struct {
 		ts       time.Time
 		expected float64
@@ -82,5 +107,5 @@ func TestZones(t *testing.T) {
 		assert.InDelta(t, tc.expected, price(t, zones, op.Charges(), tc.ts), 1e-9, tc.ts)
 	}
 
-	assert.Empty(t, Operator{Standard: 10}.Zones())
+	assert.Empty(t, Operator{Standard: 10}.zones())
 }

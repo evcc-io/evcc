@@ -12,6 +12,7 @@ __debug_bin*
 testdata/**/*
 *.log
 *.json
+!tariff/par14a/par14a_*.json
 !i18n/*.json
 !i18n/glossary/*.json
 !.devcontainer/devcontainer.json

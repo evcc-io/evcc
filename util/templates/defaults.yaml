@@ -704,6 +704,15 @@ presets:
       help:
         de: Zeitabhängige Aufschläge, die den Standardaufschlag überschreiben.
         en: Time-based grid fees that override the default charge.
+    - name: gridoperator
+      advanced: true
+      description:
+        en: Grid operator (§14a module 3)
+        de: Netzbetreiber (§14a Modul 3)
+      help:
+        de: VNBdigital-ID des deutschen Netzbetreibers. Dessen zeitvariable Netzentgelte (netto) werden zum Aufschlag addiert und wechseln automatisch mit dem Jahr. Der Tarifpreis darf keine Netzentgelte enthalten.
+        en: VNBdigital id of the German grid operator. Its time-variable grid fees (net) are added to the charge and change with the year automatically. The tariff price must not include grid fees.
+      example: 7156
     - name: tax
       type: float
       advanced: true
