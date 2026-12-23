@@ -56,6 +56,10 @@ params:
   - name: maxdischargepower
     service: modbus/read?address=0xE{storageunit}46&type=holding&encoding=float32nans&resulttype=int&{modbus}
     fallback: true
+  - name: gridchargepower
+    help:
+      de: Begrenzt die Ladeleistung beim Netzladen, einschließlich PV. Das Lastmanagement startet Netzladen nur, wenn diese Leistung verfügbar ist. Standard ist die maximale Ladeleistung.
+      en: Limits the charge power during grid charging, including PV. Load management only starts grid charging if this power is available. Defaults to the maximum charge power.
   - name: watchdog
     default: 60s
   - name: timeout
@@ -298,7 +302,7 @@ render: |
                 type: writesingle
                 encoding: uint16
           - source: fallback
-            value: {{ .maxchargepower }} # configured value overrides the rating
+            value: {{ if gt (int .gridchargepower) 0 }}{{ .gridchargepower }}{{ else }}{{ .maxchargepower }}{{ end }} # configured value overrides the rating
             fallback:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -408,6 +412,7 @@ render: |
                 address: 0xE010 # StorageRemoteCtrl_DischargeLimit
                 type: writemultiple
                 encoding: float32s
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}
   capacity: # a configured value overrides it
     source: fallback
