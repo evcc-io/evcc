@@ -1,0 +1,23 @@
+template: smaecharger
+products:
+  - brand: SMA
+    description:
+      generic: eCharger (Modbus)
+capabilities: ["mA", "1p3p", "meter", "dim"]
+requirements:
+  evcc: ["sponsorship"]
+  description:
+    de: Firmware 2.7 oder neuer. Der Modbus TCP Server muss aktiviert sein. Der Charger darf nicht gleichzeitig vom Sunny Home Manager gesteuert werden. "Trennung nach Vollladung" muss auf "Nein" stehen. "Minimale Schaltdauer Relais" sollte höchstens 60 s betragen, sonst unterbricht jeder Ladestart und jede Phasenumschaltung länger als von evcc erwartet.
+    en: Firmware 2.7 or newer. The Modbus TCP server must be enabled. The charger must not be controlled by the Sunny Home Manager at the same time. "Disconnect after full charge" must be set to "No". "Minimum relay switching time" should be at most 60 s, otherwise each charging start and phase switch pauses longer than evcc expects.
+protocols: [modbus]
+discovery:
+  hostname: ["sma*"]
+  mac: ["0015BB", "0040AD"]
+params:
+  - name: modbus
+    choice: ["tcpip"]
+    port: 502
+    id: 3
+render: |
+  type: sma-modbus
+  {{- include "modbus" . }}
