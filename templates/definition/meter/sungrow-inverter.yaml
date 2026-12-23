@@ -15,6 +15,9 @@ params:
     choice: ["rs485", "tcpip"]
     id: 1
     baudrate: 9600
+  - name: maxacpower
+    service: modbus/read?address=5000&type=input&encoding=uint16&scale=100&{modbus}
+    fallback: true
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -50,4 +53,15 @@ render: |
       type: input
       decode: uint32s
     scale: 0.1
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 5000 # Nominal output power (0.1 kW)
+        type: input
+        decode: uint16
+      scale: 100 # 0.1 kW to W
   {{- end }}

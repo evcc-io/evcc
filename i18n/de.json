@@ -334,7 +334,10 @@
       "lastBackup": "Letzte Sicherung",
       "loginBlocked": "Login-Limit erreicht",
       "max": "max",
+      "maxACPower": "Max. AC-Leistung",
+      "maxChargePower": "Max. Ladeleistung",
       "maxCurrent": "Max. Stromstärke",
+      "maxDischargePower": "Max. Entladeleistung",
       "maxPower": "Max. Leistung",
       "messengers": "Dienste",
       "nextBackup": "Nächste Sicherung",
@@ -421,6 +424,7 @@
       "configuredDevices": "Konfigurierte Geräte",
       "description": "Konfiguration zur Kommunikation mit EEBUS-kompatiblen Geräten wie Wallboxen oder dem Steuergerät des Netzbetreibers. Alle notwendigen Initialisierungen und die Zertifikatsgenerierung erfolgen automatisch beim ersten Start.",
       "descriptionAdvanced": "Keine Änderungen erforderlich. Bei Änderung ist Neukoppelung aller Geräte erforderlich.",
+      "disabled": "EEBUS ist deaktiviert ({flag}). Geräte können sich nicht verbinden.",
       "interfaces": "Schnittstellen",
       "interfacesHelp": "Begrenzt die Netzwerkschnittstellen, die EEBUS nutzen soll, um Kommunikationsprobleme zu vermeiden. Feld leer lassen, um alle Schnittstellen zu verwenden. Ein Eintrag pro Zeile.",
       "noConfiguredDevices": "Keine per SKI konfigurierten Geräte.",
@@ -452,6 +456,8 @@
     "form": {
       "danger": "Achtung",
       "deprecated": "veraltet",
+      "deviceValue": "Gerätewert",
+      "deviceValueHint": "gilt ohne Eingabe",
       "durationUnit": "Zeiteinheit für {label}",
       "example": "Beispiel",
       "optional": "optional"
@@ -526,8 +532,8 @@
       "csv": {
         "created": "Startzeit",
         "finished": "Endzeit",
-        "gridpower": "Netzbezug (kW)",
-        "limitpower": "Limit (kW)",
+        "gridpower": "Netzbezug (W)",
+        "limitpower": "Limit (W)",
         "type": "Typ"
       },
       "customOption": "Benutzerdefinierte Integration",
@@ -863,6 +869,13 @@
       "delayHint": "Optionale Wartezeit vor jedem Registerzugriff. Nur für langsame Geräte notwendig.",
       "device": "Gerätename",
       "deviceHint": "Beispiel: /dev/ttyUSB0",
+      "encryption": "Verschlüsselung",
+      "encryptionHintNone": "Unverschlüsselte Verbindung. Standard bei den meisten Geräten.",
+      "encryptionHintTls": "Verschlüsselte Verbindung. Akzeptiert jedes Gerätezertifikat, auch selbstsignierte.",
+      "encryptionHintVerified": "Verschlüsselte Verbindung. Das Gerätezertifikat muss vom System als vertrauenswürdig eingestuft sein.",
+      "encryptionValueNone": "Keine",
+      "encryptionValueTls": "TLS",
+      "encryptionValueVerified": "TLS, geprüft",
       "host": "IP Adresse oder Hostname",
       "hostHint": "Beispiel: 192.0.2.2",
       "id": "Modbus ID",
@@ -928,6 +941,7 @@
     },
     "ocpp": {
       "addForwarding": "Weiterleitung hinzufügen",
+      "disabled": "Der OCPP-Server ist deaktiviert ({flag}). Wallboxen können sich nicht verbinden.",
       "forwardingStatus": {
         "connected": "Verbunden",
         "connecting": "Verbindet",
@@ -2036,6 +2050,7 @@
       "vehicleLimit": "Fahrzeuglimit",
       "vehicleLimitReached": "Fahrzeuglimit erreicht.",
       "waitForAuthorization": "Verbunden. Warte auf Autorisierung …",
+      "waitForCharger": "Verbunden. Warte auf Ladepunkt …",
       "waitForVehicle": "Ladebereit. Warte auf Fahrzeug …",
       "welcome": "Kurze initiale Ladung zur Bestätigung der Verbindung."
     },

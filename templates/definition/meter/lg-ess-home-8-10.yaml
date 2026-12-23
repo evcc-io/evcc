@@ -25,6 +25,7 @@ params:
         Alternativ kann die Registriernummer für Administratorlogin verwendet werden.
   - name: registration
     advanced: true
+    mask: true
     example: "DE200..."
     description:
       en: Registration ID

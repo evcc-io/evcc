@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"testing"
 
 	"github.com/evcc-io/evcc/util"
 	"github.com/libp2p/zeroconf/v2"
@@ -16,7 +17,10 @@ var (
 )
 
 func init() {
-	go scan()
+	// tests replace time.Local, which the scan reads concurrently
+	if !testing.Testing() {
+		go scan()
+	}
 }
 
 func instanceUriByName(name string) string {

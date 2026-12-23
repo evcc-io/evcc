@@ -443,8 +443,8 @@
       "csv": {
         "created": "Creat",
         "finished": "Terminat",
-        "gridpower": "Puterea rețelei (kW)",
-        "limitpower": "Limită (kW)",
+        "gridpower": "Puterea rețelei (W)",
+        "limitpower": "Limită (W)",
         "type": "Tip"
       },
       "customOption": "Integrare definită de utilizator",

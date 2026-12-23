@@ -26,6 +26,7 @@ type ModbusSunspec struct {
 	conn   *modbus.Connection
 	device *sunspecDevice
 	op     modbus.SunSpecOperation
+	alt    []modbus.SunSpecOperation // read if op is not implemented, never written
 	scale  float64
 	mask   uint64
 	nan    bool
@@ -122,14 +123,20 @@ func NewModbusSunspecFromConfig(ctx context.Context, other map[string]any) (Plug
 	device.mu.Lock()
 	defer device.mu.Unlock()
 
+	var found []modbus.SunSpecOperation
 	for _, op := range ops {
 		if _, _, err := device.QueryPointAny(conn, op.Model, op.Block, op.Point); err == nil {
-			mb.op = op
-			return mb, nil
+			found = append(found, op)
 		}
 	}
 
-	return nil, fmt.Errorf("sunspec model not found: %v", ops)
+	if len(found) == 0 {
+		return nil, fmt.Errorf("sunspec model not found: %v", ops)
+	}
+
+	mb.op, mb.alt = found[0], found[1:]
+
+	return mb, nil
 }
 
 // recoverToError converts a panic into *err, for sunspec point access that panics on type mismatch.
@@ -145,12 +152,14 @@ func (m *ModbusSunspec) floatGetter() (f float64, err error) {
 	m.device.mu.Lock()
 	defer m.device.mu.Unlock()
 
-	res, err := m.device.QueryPoint(
-		m.conn,
-		m.op.Model,
-		m.op.Block,
-		m.op.Point,
-	)
+	res, err := m.queryPoint(m.op)
+	for _, op := range m.alt {
+		if !errors.Is(err, meters.ErrNaN) {
+			break
+		}
+		res, err = m.queryPoint(op)
+	}
+
 	if err != nil {
 		// not implemented sentinel: report missing so energy totals are not rebased,
 		// unless the template opted into zero (e.g. an unused mppt string)
@@ -160,12 +169,22 @@ func (m *ModbusSunspec) floatGetter() (f float64, err error) {
 			}
 			return 0, api.ErrNotAvailable
 		}
-		return 0, fmt.Errorf("model %d block %d point %s: %w", m.op.Model, m.op.Block, m.op.Point, err)
+		return 0, err
 	}
 
-	m.log.TRACE.Printf("model %d block %d point %s: %v", m.op.Model, m.op.Block, m.op.Point, res)
-
 	return m.scale * res, nil
+}
+
+// queryPoint reads a single point. The device lock must be held by the caller.
+func (m *ModbusSunspec) queryPoint(op modbus.SunSpecOperation) (float64, error) {
+	res, err := m.device.QueryPoint(m.conn, op.Model, op.Block, op.Point)
+	if err != nil {
+		return 0, fmt.Errorf("model %d block %d point %s: %w", op.Model, op.Block, op.Point, err)
+	}
+
+	m.log.TRACE.Printf("model %d block %d point %s: %v", op.Model, op.Block, op.Point, res)
+
+	return res, nil
 }
 
 var _ FloatGetter = (*Modbus)(nil)

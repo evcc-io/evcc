@@ -20,7 +20,8 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
-    deprecated: true # read from nameplate
+    service: sunspec/read?value=120:WRtg,702:WMaxRtg&{modbus}
+    fallback: true
 render: |
   type: custom
   # sunspec model 701 (DER AC Measurement)

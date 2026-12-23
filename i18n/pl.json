@@ -445,8 +445,8 @@
       "csv": {
         "created": "Utworzono",
         "finished": "Gotowe",
-        "gridpower": "Moc sieciowa (kW)",
-        "limitpower": "Limit (kW)",
+        "gridpower": "Moc sieciowa (W)",
+        "limitpower": "Limit (W)",
         "type": "Typ"
       },
       "customOption": "Integracja zdefiniowana przez użytkownika",

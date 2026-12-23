@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/core/session"
-	"github.com/evcc-io/evcc/db"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -272,12 +271,12 @@ type (
 )
 
 // history simulates the year before now and stores energy, tariffs and sessions
-func history(s *sim, now time.Time) error {
+func history(tx *gorm.DB, s *sim, now time.Time) error {
 	var meters []meter
 	var tariffs []tariff
 
 	// no sql trace: the log would keep every value of the year in memory
-	tx := db.Instance.Session(&gorm.Session{Logger: logger.Discard})
+	tx = tx.Session(&gorm.Session{Logger: logger.Discard})
 
 	// the current slot belongs to the live values
 	end := now.Truncate(slotDuration)

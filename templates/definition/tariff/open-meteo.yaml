@@ -33,6 +33,19 @@ params:
     type: int
     default: 0
     advanced: true
+  - name: horizon
+    description:
+      en: Horizon
+      de: Horizont
+    help:
+      en: Accounts for terrain shading. Heights in degrees clockwise from true north.
+      de: Berücksichtigt Verschattung durch Gelände. Höhen in Grad ab Norden im Uhrzeigersinn.
+    type: string
+    example: "0,0,0,0,0,5,14,16,12,5,0,0"
+    pattern:
+      regex: '^([0-8]?[0-9](\.[0-9]+)?|90(\.0+)?)(\s*,\s*([0-8]?[0-9](\.[0-9]+)?|90(\.0+)?)){2,}$'
+      examples: ["0,0,0", "0,5.5,20,0"]
+    advanced: true
   - name: efficiency
     description:
       en: Efficiency [%]
@@ -90,11 +103,14 @@ params:
     required: true
     advanced: true
 render: |
+  {{- if not (kindIs "string" .horizon) }}
+  {{- fail "horizon must be a comma-separated string of heights in degrees" }}
+  {{- end }}
   type: custom
   tariff: solar
   forecast:
     source: http
-    uri: https://api.open-meteo.com/v1/forecast?latitude={{ .lat }}&longitude={{ .lon }}&azimuth={{ .az }}&tilt={{ .dec }}&minutely_15=temperature_2m,global_tilted_irradiance_instant&daily=sunrise,sunset&forecast_days=5&timezone=GMT&timeformat=unixtime{{ if ne .model "best_match" }}&models={{ .model }}{{ end }}
+    uri: https://api.open-meteo.com/v1/forecast?latitude={{ .lat }}&longitude={{ .lon }}&azimuth={{ .az }}&tilt={{ .dec }}&minutely_15=temperature_2m,global_tilted_irradiance_instant{{ if .horizon }},direct_normal_irradiance_instant{{ end }}&daily=sunrise,sunset&forecast_days=5&timezone=GMT&timeformat=unixtime{{ if ne .model "best_match" }}&models={{ .model }}{{ end }}
     jq: |
       def alphatemp: {{ .alphatemp }}; # temperature coefficient
       def rossmodel: {{ .rossmodel }}; # cooling type
@@ -116,6 +132,10 @@ render: |
         else
           e
         end;
+      {{- if .horizon }}
+      {{- include "open-meteo-solar-horizon" . | nindent 4 }}
+      [{{ .horizon }}] as $horizon |
+      {{- end }}
       .minutely_15 as $h
       | .daily as $d
       | [ range(0; ($h.time | length))
@@ -124,18 +144,25 @@ render: |
           | select($h.temperature_2m[$i] != null)
           | $h.time[$i] as $time
           | ($i / 96 | floor) as $day
+          | $h.global_tilted_irradiance_instant[$i]
+          {{- if .horizon }}
+          | shaded_irradiance($h.direct_normal_irradiance_instant[$i]; $horizon;
+              solar_position($time; {{ .lat | float64 }}; {{ .lon | float64 }});
+              {{ .dec | float64 }}; {{ .az | float64 }} + 180)
+          {{- end }}
+          | . as $gti
           | {
               start: ($time | todateiso8601),
               end: (($time + 900) | todateiso8601),
               value: (
                 kwp
-                * ($h.global_tilted_irradiance_instant[$i] / 1000)
+                * ($gti / 1000)
                 * (1 + ( alphatemp *
                       (
                         ( ($h.temperature_2m[$i]
                             + ($h.temperature_2m[$i-1] // $h.temperature_2m[$i])
                           ) / 2)
-                        + $h.global_tilted_irradiance_instant[$i] * rossmodel - 25.0
+                        + $gti * rossmodel - 25.0
                       )
                     ))
                 * (1 - calculate_damping($time;

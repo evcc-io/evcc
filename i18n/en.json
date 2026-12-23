@@ -334,7 +334,10 @@
       "lastBackup": "Last backup",
       "loginBlocked": "Login limit reached",
       "max": "max",
+      "maxACPower": "Max. AC power",
+      "maxChargePower": "Max. charge power",
       "maxCurrent": "Max. current",
+      "maxDischargePower": "Max. discharge power",
       "maxPower": "Max. power",
       "messengers": "Services",
       "nextBackup": "Next backup",
@@ -421,6 +424,7 @@
       "configuredDevices": "Configured devices",
       "description": "Configuration that enables evcc to communicate with EEBUS compatible devices like chargers or a control unit of your grid operator. All relevant initialization and certificate generation is done automatically on first start.",
       "descriptionAdvanced": "No changes required. Only perform changes if you really know what you're doing. If you change either the SHIP-id or the certificates, you'll need to pair your devices again.",
+      "disabled": "EEBUS is disabled ({flag}). Devices can't connect.",
       "interfaces": "Interfaces",
       "interfacesHelp": "Limit the network interfaces that EEBUS should use to avoid communication problems. Leave the field blank to use all interfaces. One entry per line.",
       "noConfiguredDevices": "No devices configured by SKI.",
@@ -452,6 +456,8 @@
     "form": {
       "danger": "Danger",
       "deprecated": "deprecated",
+      "deviceValue": "Device value",
+      "deviceValueHint": "used if empty",
       "durationUnit": "Time unit for {label}",
       "example": "Example",
       "optional": "optional"
@@ -526,8 +532,8 @@
       "csv": {
         "created": "Created",
         "finished": "Finished",
-        "gridpower": "Grid Power (kW)",
-        "limitpower": "Limit (kW)",
+        "gridpower": "Grid Power (W)",
+        "limitpower": "Limit (W)",
         "type": "Type"
       },
       "customOption": "User-defined integration",
@@ -863,6 +869,13 @@
       "delayHint": "Optional wait time before each register access. Only needed for slow devices.",
       "device": "Device name",
       "deviceHint": "Example: /dev/ttyUSB0",
+      "encryption": "Encryption",
+      "encryptionHintNone": "Unencrypted connection. Used by most devices.",
+      "encryptionHintTls": "Encrypted connection. Accepts any device certificate, including self-signed ones.",
+      "encryptionHintVerified": "Encrypted connection. The device certificate must be trusted by the system.",
+      "encryptionValueNone": "None",
+      "encryptionValueTls": "TLS",
+      "encryptionValueVerified": "TLS, verified",
       "host": "IP address or hostname",
       "hostHint": "Example: 192.0.2.2",
       "id": "Modbus ID",
@@ -928,6 +941,7 @@
     },
     "ocpp": {
       "addForwarding": "Add forwarding",
+      "disabled": "The OCPP server is disabled ({flag}). Chargers can't connect.",
       "forwardingStatus": {
         "connected": "Connected",
         "connecting": "Connecting",
@@ -2036,6 +2050,7 @@
       "vehicleLimit": "Vehicle limit",
       "vehicleLimitReached": "Vehicle limit reached.",
       "waitForAuthorization": "Connected. Waiting for authorization…",
+      "waitForCharger": "Connected. Waiting for charger…",
       "waitForVehicle": "Ready. Waiting for vehicle…",
       "welcome": "Short initial charge to confirm connection."
     },
