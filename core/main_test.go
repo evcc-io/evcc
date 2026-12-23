@@ -15,8 +15,11 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// defaultPlanMarginShare is initialized before TestMain zeroes the share
+var defaultPlanMarginShare = planMarginShare
+
 // withPlanMargin enables the plan margin for a single test
 func withPlanMargin(t *testing.T) {
-	planMarginShare = 0.05
+	planMarginShare = defaultPlanMarginShare
 	t.Cleanup(func() { planMarginShare = 0 })
 }

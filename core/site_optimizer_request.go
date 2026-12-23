@@ -975,7 +975,7 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 
 	margin := planMarginWh(lp, bat, goal)
 	site.log.DEBUG.Printf("plan goal: %.0fWh (efficiency: %.0f%%, margin: %.0fWh)", goal, 100*etaC(bat), margin)
-	goal += margin
+	planned := goal + margin
 
 	now := time.Now()
 	end := now.Truncate(tariff.SlotDuration).Add(time.Duration(minLen) * tariff.SlotDuration)
@@ -983,7 +983,7 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 	// a vehicle never discharges, so the cap at the last slot before the window holds for all slots before it
 	if slot := planCapSlot(now, start, minLen); held > 0 && slot >= 0 {
 		// 0 means no cap
-		setPlanCap(bat, minLen, slot, max(goal-held, float64(bat.SInitial), 1))
+		setPlanCap(bat, minLen, slot, max(planned-held, float64(bat.SInitial), 1))
 	}
 
 	// place sets the goal at its slot. Beyond the horizon, what full power cannot store between
@@ -1001,7 +1001,7 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 		return slot
 	}
 
-	if slot := place(goal, ts); slot >= minLen {
+	if slot := place(planned, ts); slot >= minLen {
 		site.log.DEBUG.Printf("plan beyond forecast range: %.1f at %v slot %d", goal, ts.Round(time.Minute), slot)
 	} else if slot < 0 {
 		site.log.DEBUG.Printf("plan overrun: %.1f at %v", goal, ts.Round(time.Minute))
@@ -1016,8 +1016,8 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 		})
 
 		// goals beyond the horizon do not lift the limit
-		limit, prev := min(limit, float64(bat.SMax)), planSlot(now, ts)
-		withMargin := goal
+		limit = min(limit, float64(bat.SMax))
+		prev := planSlot(now, ts)
 		for _, g := range goals {
 			goal := socToWh(vehicle.Capacity(), float64(g.Soc))
 			later := g.Time.After(ts)
@@ -1025,7 +1025,7 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 			switch {
 			case goal <= limit:
 			case later && prev >= 0 && prev < minLen:
-				setPlanCap(bat, minLen, prev, max(limit, withMargin))
+				setPlanCap(bat, minLen, prev, max(limit, planned))
 			default:
 				// no plan time in the horizon to lift the limit at
 				goal = limit

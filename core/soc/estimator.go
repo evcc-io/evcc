@@ -153,10 +153,6 @@ func (s *Estimator) efficiency() float64 {
 // learn adds the measurement since the anchor to the gradient at session start, so every session
 // counts with its soc increase. Repeated calls within a session replace the previous measurement.
 func (s *Estimator) learn(socDiff, energyDiff float64) {
-	if socDiff <= 0 || energyDiff <= 0 {
-		return
-	}
-
 	g := Gradient{Energy: energyDiff, Soc: socDiff}
 	if eff, ok := g.Efficiency(s.capacity); !ok {
 		s.log.DEBUG.Printf("ignoring soc gradient: %.1fWh (efficiency: %.0f%%)", g.PerSoc(), eff*100)
