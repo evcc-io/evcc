@@ -313,14 +313,16 @@ func TestFixedWeekdayZonesLastWins(t *testing.T) {
 	require.NoError(t, err)
 
 	tf := at.(*Fixed)
-	tf.clock = clock.NewMock()
+	clk := clock.NewMock()
+	clk.Set(time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local))
+	tf.clock = clk
 
 	rates, err := tf.Rates()
 	require.NoError(t, err)
 
 	day := now.With(tf.clock.Now()).BeginningOfDay()
 
-	// mock clock epoch 1970-01-01 is a Thursday, so day 2 is Saturday
+	// 2026-01-01 is a Thursday, so day 2 is Saturday
 	// Saturday 03:00: both zones match, the last declared zone must apply
 	r, err := rates.At(day.Add(2*24*time.Hour + 3*time.Hour))
 	require.NoError(t, err)
