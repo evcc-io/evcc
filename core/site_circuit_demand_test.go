@@ -281,3 +281,39 @@ func TestSiteBatteryChargeCircuitDemand(t *testing.T) {
 		})
 	}
 }
+
+// TestSiteBatteryChargeReservesWhatShedFrees verifies that the battery reserves headroom only if the flexible
+// loadpoints can free it, and credits its charge power when it stops for a higher ranked load
+func TestSiteBatteryChargeReservesWhatShedFrees(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	// 3 kW house, 4 kW flexible loadpoint
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 0, 11000, implement.Meter(func() (float64, error) {
+		return 7000, nil
+	}), 0)
+	require.NoError(t, err)
+	require.NoError(t, c.Update(nil))
+
+	lp := &Loadpoint{log: util.NewLogger("lp"), clock: clock.New(), circuit: c, mode: api.ModeSmart, chargePower: 4000}
+
+	site := demandSite(ctrl, c, 10000, lp)
+	site.updateBatteryMode(true, false, api.Rate{})
+	reserved, _ := c.Reserved(rankFlexible)
+	assert.Equal(t, api.BatteryHoldDischarge, site.GetBatteryMode())
+	assert.Zero(t, reserved, "shedding 4 kW cannot start 10 kW")
+
+	site = demandSite(ctrl, c, 6000, lp)
+	site.updateBatteryMode(true, false, api.Rate{})
+	reserved, _ = c.Reserved(rankFlexible)
+	assert.Equal(t, api.BatteryHoldDischarge, site.GetBatteryMode())
+	assert.Equal(t, 6000.0, reserved, "shedding 4 kW starts 6 kW")
+
+	// charging at 6 kW, a fixed loadpoint misses more than the flexible one frees
+	site.batteryMode = api.BatteryCharge
+	site.battery.Power = -6000
+	c.SetDemand("fixed", rankFixed, api.CircuitDemand{Want: 9000, Denied: 9000}, api.CircuitDemand{})
+	site.updateBatteryMode(true, false, api.Rate{})
+	reserved, _ = c.Reserved(rankFlexible)
+	assert.Equal(t, api.BatteryHoldDischarge, site.GetBatteryMode())
+	assert.Equal(t, 3000.0, reserved, "the stopping battery frees 6 kW of 9 kW")
+}
