@@ -92,7 +92,7 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 		site.log.ERROR.Println("battery mode:", err)
 	}
 
-	// the requested mode also holds for batteries where it is still pending
+	// store the requested mode even on error: applyBatteryMode tracks failed batteries and repeats the write
 	if batteryMode != api.BatteryUnknown {
 		site.SetBatteryMode(batteryMode)
 	}
