@@ -256,8 +256,8 @@ func TestCircuitSinglePhaseMeter(t *testing.T) {
 	}{
 		{"import", 2300, 10, 10, 6},
 		{"over current", 4600, 20, 20, 0},
-		{"unsigned export", -2300, 10, 0, 16},
-		{"signed export", -2300, -10, 0, 16},
+		{"unsigned export", -2300, 10, -10, 26},
+		{"signed export", -2300, -10, -10, 26},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := &singlePhaseMeter{power: tc.power, current: tc.current}
@@ -266,7 +266,7 @@ func TestCircuitSinglePhaseMeter(t *testing.T) {
 
 			require.NoError(t, c.Update(nil))
 			assert.Equal(t, tc.expected, c.GetMaxPhaseCurrent())
-			assert.Equal(t, tc.allowed, c.ValidateCurrent(0, 16))
+			assert.Equal(t, tc.allowed, c.ValidateCurrent(0, 32))
 		})
 	}
 }

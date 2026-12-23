@@ -356,8 +356,7 @@ func (c *Circuit) updateMeters() error {
 			return fmt.Errorf("circuit current: %w", err)
 		}
 
-		// other phases are not measured, export must not add headroom for them
-		c.current = max(0, util.SignFromPower(current, c.power))
+		c.current = util.SignFromPower(current, c.power)
 		c.currentUpdated = time.Now()
 	}
 
