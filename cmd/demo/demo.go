@@ -12,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/plugin/javascript"
+	"github.com/samber/lo"
 	"gorm.io/gorm"
 )
 
@@ -30,7 +31,8 @@ func Seeded() bool {
 
 // Seed fills an empty database with the demo installation and a year of history up to now
 func Seed(now time.Time) error {
-	var rows []struct{ Key, Value string }
+	type setting struct{ Key, Value string }
+	var rows []setting
 
 	// all or nothing, a partly seeded database could not be completed
 	if err := db.Instance.Transaction(func(tx *gorm.DB) error {
@@ -56,11 +58,8 @@ func Seed(now time.Time) error {
 			return err
 		}
 
-		var timezone string
-		if err := tx.Table("settings").Where("key = ?", keys.Timezone).Pluck("value", &timezone).Error; err != nil {
-			return err
-		}
-		loc, err := time.LoadLocation(timezone)
+		tz, _ := lo.Find(rows, func(r setting) bool { return r.Key == keys.Timezone })
+		loc, err := time.LoadLocation(tz.Value)
 		if err != nil {
 			return err
 		}
@@ -106,24 +105,21 @@ func Start() error {
 	}
 
 	// continue with the last recorded values, meter ids as in demo.sql
-	for _, v := range []struct {
-		meter int
-		state string
-	}{
-		{5, "batterySoc"},
-		{12, "loadpoints[0].vehicleSoc"},
-		{13, "loadpoints[1].vehicleSoc"},
-		{14, "heatpump.temp"},
+	for state, meter := range map[string]int{
+		"batterySoc":               5,
+		"loadpoints[0].vehicleSoc": 12,
+		"loadpoints[1].vehicleSoc": 13,
+		"heatpump.temp":            14,
 	} {
 		var last []float64
-		if err := db.Instance.Table("meters").Where("meter = ? AND soc_temp IS NOT NULL", v.meter).
+		if err := db.Instance.Table("meters").Where("meter = ? AND soc_temp IS NOT NULL", meter).
 			Order("ts DESC").Limit(1).Pluck("soc_temp", &last).Error; err != nil {
 			return err
 		}
 		if len(last) == 0 {
 			continue
 		}
-		if _, err := vm.Run(fmt.Sprintf("state.%s = %.1f", v.state, last[0])); err != nil {
+		if _, err := vm.Run(fmt.Sprintf("state.%s = %.1f", state, last[0])); err != nil {
 			return err
 		}
 	}
