@@ -16,3 +16,5 @@ render: |
   model: orno1p504
   power: Power
   energy: Sum
+  current: Current
+  voltage: Voltage

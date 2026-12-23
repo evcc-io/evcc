@@ -19,3 +19,5 @@ render: |
   model: orno1p
   power: Power
   energy: Sum
+  current: Current
+  voltage: Voltage

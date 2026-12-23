@@ -35,6 +35,7 @@ func NewMbmdFromConfig(ctx context.Context, other map[string]any) (api.Meter, er
 		modbus.Settings    `mapstructure:",squash"`
 		Power, Energy, Soc string
 		ReturnEnergy       string
+		Current, Voltage   string // single phase meters only
 		Currents           []string
 		Voltages           []string
 		Powers             []string
@@ -117,6 +118,28 @@ func NewMbmdFromConfig(ctx context.Context, other map[string]any) (api.Meter, er
 		implement.May(m, implement.BatteryPowerLimiter(cc.batteryPowerLimits.Decorator()))
 
 		return m, nil
+	}
+
+	if cc.Current != "" && len(cc.Currents) > 0 || cc.Voltage != "" && len(cc.Voltages) > 0 {
+		return nil, errors.New("cannot have both single phase and per-phase currents or voltages")
+	}
+
+	// decorate single phase current
+	if cc.Current != "" {
+		current, err := mbmd.deviceOp(ops, cc.Current)
+		if err != nil {
+			return nil, fmt.Errorf("invalid measurement for current: %s", cc.Current)
+		}
+		implement.Has(m, implement.MeterCurrent(current))
+	}
+
+	// decorate single phase voltage
+	if cc.Voltage != "" {
+		voltage, err := mbmd.deviceOp(ops, cc.Voltage)
+		if err != nil {
+			return nil, fmt.Errorf("invalid measurement for voltage: %s", cc.Voltage)
+		}
+		implement.Has(m, implement.MeterVoltage(voltage))
 	}
 
 	// decorate currents
