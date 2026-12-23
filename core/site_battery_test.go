@@ -367,6 +367,7 @@ func TestBatteryModeFailedWrite(t *testing.T) {
 	circuit.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
 	circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
 	circuit.EXPECT().ValidatePower(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, p float64) float64 { return min(p, headroom) }).AnyTimes()
+	circuit.EXPECT().Reserved(rankBattery).Return(0.0, 0.0).AnyTimes()
 	circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 	circuit.EXPECT().ValidateCurrent(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, c float64) float64 { return c }).AnyTimes()
 
@@ -437,6 +438,7 @@ func TestBatteryPendingHeadroom(t *testing.T) {
 		circuit.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
 		circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
 		circuit.EXPECT().ValidatePower(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, p float64) float64 { return min(p, headroom) }).AnyTimes()
+		circuit.EXPECT().Reserved(rankBattery).Return(0.0, 0.0).AnyTimes()
 		circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 		circuit.EXPECT().ValidateCurrent(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, c float64) float64 { return c }).AnyTimes()
 
