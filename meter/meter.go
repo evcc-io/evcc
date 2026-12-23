@@ -23,6 +23,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 		measurement.Energy `mapstructure:",squash"` // energy optional
 		measurement.Phases `mapstructure:",squash"` // optional
 		measurement.Dimmer `mapstructure:",squash"` // optional
+		Current, Voltage   *plugin.Config           // optional, single phase meters only
 		Curtail, Curtailed any                      // moved to curtailer devices
 
 		// pv
@@ -154,6 +155,23 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 
 		return m, nil
 	}
+
+	if cc.Current != nil && len(cc.Currents) > 0 || cc.Voltage != nil && len(cc.Voltages) > 0 {
+		return nil, errors.New("cannot have both single phase and per-phase currents or voltages")
+	}
+
+	currentG, err := cc.Current.FloatGetter(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("current: %w", err)
+	}
+
+	voltageG, err := cc.Voltage.FloatGetter(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("voltage: %w", err)
+	}
+
+	implement.May(m, implement.MeterCurrent(currentG))
+	implement.May(m, implement.MeterVoltage(voltageG))
 
 	currentsG, voltagesG, powersG, err := cc.Phases.Configure(ctx)
 	if err != nil {

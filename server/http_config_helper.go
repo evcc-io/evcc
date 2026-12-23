@@ -365,6 +365,20 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 	})
 
 	wg.Go(func() {
+		if dev, ok := api.Cap[api.MeterCurrent](instance); ok {
+			val, err := dev.Current()
+			makeResult("current", val, err)
+		}
+	})
+
+	wg.Go(func() {
+		if dev, ok := api.Cap[api.MeterVoltage](instance); ok {
+			val, err := dev.Voltage()
+			makeResult("voltage", val, err)
+		}
+	})
+
+	wg.Go(func() {
 		if dev, ok := api.Cap[api.PhaseCurrents](instance); ok {
 			i1, i2, i3, err := dev.Currents()
 			makeResult("phaseCurrents", []float64{i1, i2, i3}, err)

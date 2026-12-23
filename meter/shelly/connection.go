@@ -22,6 +22,12 @@ type Generation interface {
 	IsReversed() bool
 	HasReturnEnergy() bool
 	HasPhases() bool
+	HasSinglePhase() bool
+}
+
+type SinglePhase interface {
+	api.MeterCurrent
+	api.MeterVoltage
 }
 
 type Phases interface {

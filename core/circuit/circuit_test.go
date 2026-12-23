@@ -238,6 +238,72 @@ func TestCircuitPowersFailure(t *testing.T) {
 	assert.Equal(t, 1000.0, pc.GetChargePower(), "parent updated")
 }
 
+// singlePhaseMeter measures a single phase only
+type singlePhaseMeter struct {
+	power, current       float64
+	powerErr, currentErr error
+}
+
+func (m *singlePhaseMeter) CurrentPower() (float64, error) { return m.power, m.powerErr }
+func (m *singlePhaseMeter) Current() (float64, error)      { return m.current, m.currentErr }
+
+func TestCircuitSinglePhaseMeter(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		power, current float64
+		expected       float64
+		allowed        float64
+	}{
+		{"import", 2300, 10, 10, 6},
+		{"over current", 4600, 20, 20, 0},
+		{"unsigned export", -2300, 10, 0, 16},
+		{"signed export", -2300, -10, 0, 16},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &singlePhaseMeter{power: tc.power, current: tc.current}
+			c, err := New(util.NewLogger("foo"), "circuit", 16, 0, m, time.Minute)
+			require.NoError(t, err)
+
+			require.NoError(t, c.Update(nil))
+			assert.Equal(t, tc.expected, c.GetMaxPhaseCurrent())
+			assert.Equal(t, tc.allowed, c.ValidateCurrent(0, 16))
+		})
+	}
+}
+
+func TestCircuitSinglePhaseMeterFailureTimeout(t *testing.T) {
+	offline := errors.New("offline")
+
+	for _, tc := range []struct {
+		name                 string
+		powerErr, currentErr error
+	}{
+		{"power", offline, nil},
+		{"current", nil, offline},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &singlePhaseMeter{power: 1380, current: 6}
+			c, err := New(util.NewLogger("foo"), "circuit", 16, 0, m, time.Minute)
+			require.NoError(t, err)
+			require.NoError(t, c.Update(nil))
+
+			m.powerErr, m.currentErr = tc.powerErr, tc.currentErr
+
+			require.ErrorContains(t, c.Update(nil), "circuit "+tc.name)
+			assert.Equal(t, 10.0, c.ValidateCurrent(0, 16), "within timeout")
+
+			c.currentUpdated = time.Now().Add(-2 * time.Minute)
+			require.ErrorContains(t, c.Update(nil), "circuit "+tc.name)
+			assert.Equal(t, 0.0, c.ValidateCurrent(0, 16), "beyond timeout")
+		})
+	}
+}
+
+func TestCircuitMeterWithoutCurrent(t *testing.T) {
+	_, err := New(util.NewLogger("foo"), "circuit", 16, 0, api.NewMockMeter(gomock.NewController(t)), time.Minute)
+	require.Error(t, err)
+}
+
 func TestCircuitPowerFailureTimeout(t *testing.T) {
 	ctrl := gomock.NewController(t)
 

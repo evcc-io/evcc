@@ -42,8 +42,9 @@ func gcpScenarios(meter api.Meter) (currents, voltages, ok bool) {
 		return false, false, false
 	}
 
-	_, currents = api.Cap[api.PhaseCurrents](meter)
-	_, voltages = api.Cap[api.PhaseVoltages](meter)
+	// the grid measurement reports single phase meters as L1
+	currents = api.HasCap[api.PhaseCurrents](meter) || api.HasCap[api.MeterCurrent](meter)
+	voltages = api.HasCap[api.PhaseVoltages](meter) || api.HasCap[api.MeterVoltage](meter)
 
 	return currents, voltages, true
 }

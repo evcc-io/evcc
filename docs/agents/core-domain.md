@@ -21,6 +21,7 @@ Site (orchestrator — core/site.go)
 - `Meter` — `CurrentPower() (float64, error)` — watts
 - `MeterEnergy` — `TotalEnergy() (float64, error)` — kWh
 - `PhaseCurrents` / `PhaseVoltages` / `PhasePowers` — per-phase readings
+- `MeterCurrent` / `MeterVoltage` — `Current()` / `Voltage()` of a meter that measures a single phase only, instead of `(x, 0, 0)` phase readings. Consumers prefer per-phase readings
 
 ### Battery
 - `Battery` — `Soc() (float64, error)` — 0-100%
