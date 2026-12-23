@@ -11,7 +11,7 @@ import (
 
 func TestMbmdSinglePhaseTemplates(t *testing.T) {
 	for _, tmpl := range []string{
-		"ddm-18sd", "eastron-sdm220_230", "finder-7m24", "orno-we504", "orno-we514_515", "orno-we525_526",
+		"ddm-18sd", "eastron-sdm120", "eastron-sdm220_230", "finder-7m24", "orno-we504", "orno-we514_515", "orno-we525_526",
 	} {
 		for _, usage := range []string{"pv", "charge"} {
 			t.Run(tmpl+" "+usage, func(t *testing.T) {
