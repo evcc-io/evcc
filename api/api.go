@@ -26,7 +26,7 @@ type MeterReturnEnergy interface {
 }
 
 // MeterCurrent provides the current in A of a meter that measures a single phase only.
-// Its sign may be missing and is then derived from Meter's total power.
+// Its sign is not reliable, the direction is given by Meter's total power.
 // Meters with per-phase readings implement PhaseCurrents instead.
 type MeterCurrent interface {
 	Current() (float64, error)

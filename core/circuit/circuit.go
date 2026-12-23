@@ -356,7 +356,11 @@ func (c *Circuit) updateMeters() error {
 			return fmt.Errorf("circuit current: %w", err)
 		}
 
-		c.current = util.SignFromPower(current, c.power)
+		// devices differ in signing the current, power has the sign matching the meter usage
+		c.current = math.Abs(current)
+		if c.power < 0 {
+			c.current = -c.current
+		}
 		c.currentUpdated = time.Now()
 	}
 

@@ -2,6 +2,7 @@ package circuit
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -258,6 +259,8 @@ func TestCircuitSinglePhaseMeter(t *testing.T) {
 		{"over current", 4600, 20, 20, 0},
 		{"unsigned export", -2300, 10, -10, 26},
 		{"signed export", -2300, -10, -10, 26},
+		{"signed production", 2300, -10, 10, 6},
+		{"negative zero power", math.Copysign(0, -1), 1, 1, 15},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := &singlePhaseMeter{power: tc.power, current: tc.current}
