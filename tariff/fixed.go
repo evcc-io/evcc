@@ -3,7 +3,6 @@ package tariff
 import (
 	"fmt"
 	"slices"
-	"sort"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -52,8 +51,6 @@ func NewFixedFromConfig(other map[string]any) (api.Tariff, error) {
 		dynamic: len(cc.Zones) >= 1 || len(cc.ChargesZones_) >= 1,
 		zones:   zones,
 	}
-
-	sort.Sort(t.zones)
 
 	// prepend catch-all zone
 	t.zones = append([]fixed.Zone{

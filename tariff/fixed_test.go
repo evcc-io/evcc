@@ -265,3 +265,81 @@ func TestFixedDstFallBack(t *testing.T) {
 	}
 	assert.Equal(t, 7, cheap)
 }
+
+func TestFixedOverlappingZonesLastWins(t *testing.T) {
+	at, err := NewFixedFromConfig(map[string]any{
+		"price": 0.5,
+		"zones": []struct {
+			Price float64
+			Hours string
+		}{
+			{0.2, "18-0"},  // open ended until midnight, declared first
+			{0.1, "18-23"}, // declared last, must win where both zones overlap
+		},
+	})
+	require.NoError(t, err)
+
+	tf := at.(*Fixed)
+	tf.clock = clock.NewMock()
+
+	rates, err := tf.Rates()
+	require.NoError(t, err)
+
+	day := now.With(tf.clock.Now()).BeginningOfDay()
+
+	// both zones match at 19:00, the last declared zone must apply
+	r, err := rates.At(day.Add(19 * time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 0.1, r.Value)
+
+	// after 23:00 only the open ended zone matches
+	r, err = rates.At(day.Add(23*time.Hour + 30*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, 0.2, r.Value)
+}
+
+func TestFixedWeekdayZonesLastWins(t *testing.T) {
+	at, err := NewFixedFromConfig(map[string]any{
+		"price": 0.5,
+		"zones": []struct {
+			Price float64
+			Days  string
+			Hours string
+		}{
+			{0.3, "sat,sun", ""}, // weekend all day, declared first
+			{0.1, "", "0-6"},     // nightly, declared last, must win on weekend nights
+		},
+	})
+	require.NoError(t, err)
+
+	tf := at.(*Fixed)
+	clk := clock.NewMock()
+	clk.Set(time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local))
+	tf.clock = clk
+
+	rates, err := tf.Rates()
+	require.NoError(t, err)
+
+	day := now.With(tf.clock.Now()).BeginningOfDay()
+
+	// 2026-01-01 is a Thursday, so day 2 is Saturday
+	// Saturday 03:00: both zones match, the last declared zone must apply
+	r, err := rates.At(day.Add(2*24*time.Hour + 3*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 0.1, r.Value)
+
+	// Sunday 03:00 ditto
+	r, err = rates.At(day.Add(3*24*time.Hour + 3*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 0.1, r.Value)
+
+	// Saturday noon: only the weekend zone matches
+	r, err = rates.At(day.Add(2*24*time.Hour + 12*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 0.3, r.Value)
+
+	// Monday noon: only the catch-all zone matches
+	r, err = rates.At(day.Add(4*24*time.Hour + 12*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 0.5, r.Value)
+}
