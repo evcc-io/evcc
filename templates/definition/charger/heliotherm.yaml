@@ -17,12 +17,8 @@ requirements:
       - Unter Einstellungen / Service / WNA Einstellung → FU Extern einschalten.
       - Unter Einstellungen / Benutzer → Photovoltaik Modbus Slave einschalten
       - Heizkurve / Heizung (und falls vorhanden Mischer): Offset passend wählen (z.B. Heizung + 3, Mischer +1)
-      evcc liest die elektrische Aufnahmeleistung über die Eingangsregister 70 und 71 und schreibt den Leistungssollwert in Watt über Register 125. Der RCG erzeugt daraus selbst die PV-Anforderung.
 
-      evcc sendet den Sollwert standardmäßig alle 30 Sekunden erneut, damit der RCG nicht wegen eines Kommunikations-Timeouts aussteigt. Der Watchdog-Timeout lässt sich konfigurieren.
-
-      Der RCG wendet seine Leistungsschwelle, Hysterese, Mindestlaufzeit und Ausschaltverzögerung auch auf die externe Leistungsvorgabe an. Die im RCG hinterlegten Werte sind Empfehlungen. Bei der benutzerdefinierten Variante von „Wärmepumpe Leistung“ lassen sich die Parameter anpassen. Eine Leistungsvorgabe von 0 nimmt die Anforderung zurück; der RCG schaltet die Wärmepumpe unter Beachtung der Mindestlaufzeit von 900 Sekunden normal aus.
-
+      Der RCG hält seine Mindestlaufzeit von 900 Sekunden auch bei externer Leistungsvorgabe ein. Die Wärmepumpe schaltet daher verzögert ab.
     en: |
       The heat pump must be reachable via Modbus TCP through an RCG2 or RCG-X gateway.
       It is essential that the web controller operates both the source pump and the heating circuit pump
@@ -34,19 +30,12 @@ requirements:
       - Enable Photovoltaic Modbus Slave under Settings / User.
       - Set a suitable heating curve offset under Heating (and Mixer, if available), e.g. Heating +3 and Mixer +1.
 
-      evcc reads the electrical power consumption from input registers 70 and 71 and writes the power setpoint in watts to register 125. The RCG uses this setpoint to generate the PV request itself.
-
-      evcc re-sends the setpoint every 30 seconds by default to prevent the RCG communication timeout. The watchdog timeout can be configured.
-
-      The RCG also applies its power threshold, hysteresis, minimum runtime, and switch-off delay to the external power setpoint. The values configured in the RCG are recommendations. These parameters can be adjusted when using the custom "Heat pump power" variant. A power setpoint of 0 withdraws the request; the RCG switches off the heat pump normally while observing the 900-second minimum runtime.
+      The RCG observes its minimum runtime of 900 seconds for external power setpoints as well. The heat pump therefore switches off with a delay.
 protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
     id: 1
-  - name: host
-  - name: port
-    default: 502
   - name: watchdog
     default: 60s
 render: |
