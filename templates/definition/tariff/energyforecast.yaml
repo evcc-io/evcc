@@ -27,7 +27,7 @@ render: |
   # values set in evcc are applied locally and zeroed in the API, unset values come from the energyforecast.de profile
   forecast:
     source: http
-    uri: https://www.energyforecast.de/api/v2/forecast?token={{ .token }}{{ if .domain }}&market_zone={{ .domain }}{{ end }}{{ if or (ne (toString .charges) "") .chargesZones .formula }}&fixed_cost_cent=0{{ end }}{{ if or (ne (toString .tax) "") .formula }}&vat=0{{ end }}
+    uri: https://www.energyforecast.de/api/v2/forecast?token={{ .token }}{{ if .domain }}&market_zone={{ .domain }}{{ end }}{{ if or (ne (toString .charges) "") .chargesZones .gridoperator .formula }}&fixed_cost_cent=0{{ end }}{{ if or (ne (toString .tax) "") .formula }}&vat=0{{ end }}
     jq: |
       .data | map({
         "start": .start,

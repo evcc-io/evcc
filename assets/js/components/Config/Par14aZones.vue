@@ -107,9 +107,10 @@ export default defineComponent({
 				this.fees = null;
 				if (!operator) return;
 				this.open = true;
+				this.search = this.operatorName(operator);
 				await this.loadOperators();
 				if (this.modelValue !== operator) return;
-				this.search = this.operators.find((o) => o.value === operator)?.label || operator;
+				this.search = this.operatorName(operator);
 				const res = await api.get("config/service/par14a/fees", {
 					params: { operator },
 					validateStatus: (status) => status === 200 || status === 404,
@@ -118,13 +119,19 @@ export default defineComponent({
 			},
 			immediate: true,
 		},
-		search(name: string) {
-			const operator = this.operators.find((o) => o.label === name || o.value === name);
-			const id = operator?.value ?? "";
-			if (id !== (this.modelValue || "")) this.$emit("update:modelValue", id);
-		},
+		search: "updateOperator",
+		operators: "updateOperator",
 	},
 	methods: {
+		operatorName(id: string): string {
+			return this.operators.find((o) => o.value === id)?.label || id;
+		},
+		updateOperator() {
+			// keep a saved id that is unknown or not loaded yet
+			if (this.search === this.modelValue) return;
+			const id = this.operators.find((o) => o.label === this.search)?.value ?? "";
+			if (id !== this.modelValue) this.$emit("update:modelValue", id);
+		},
 		async toggle() {
 			this.open = !this.open;
 			if (this.open) await this.loadOperators();

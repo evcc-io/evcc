@@ -2,7 +2,7 @@
 
 ## Par14a-Database
 
-- **Source**: https://github.com/the78mole/Par14a-Database, releases `daten-2026` and `daten-2027`, version `2026-12-21+0cbc3f0`
+- **Source**: https://github.com/the78mole/Par14a-Database, releases `daten-2026`, version `2026-12-21+0cbc3f0`, and `daten-2027`, version `2026-12-16+f8b8b8a`
 - **Author**: Par14a-Database (the78mole)
 - **License**: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
 - **Files**: /tariff/par14a/par14a_2026.json, /tariff/par14a/par14a_2027.json
