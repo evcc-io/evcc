@@ -41,6 +41,7 @@ params:
     choice: ["grid", "pv", "battery"]
   - name: accesskey
     required: true
+    mask: true
     description:
       generic: Access Key
     help:
