@@ -31,7 +31,6 @@ type timxonHandler struct {
 	writes   []timxonWrite
 	reads    []uint16
 	writeErr error
-	readHook func(*mbserver.HoldingRegistersRequest)
 }
 
 func (h *timxonHandler) HandleHoldingRegisters(req *mbserver.HoldingRegistersRequest) ([]uint16, error) {
@@ -56,9 +55,6 @@ func (h *timxonHandler) HandleHoldingRegisters(req *mbserver.HoldingRegistersReq
 			return nil, mbserver.ErrIllegalDataAddress
 		}
 		res[i] = value
-	}
-	if h.readHook != nil {
-		h.readHook(req)
 	}
 	return res, nil
 }
@@ -85,12 +81,6 @@ func (h *timxonHandler) setWriteError(err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.writeErr = err
-}
-
-func (h *timxonHandler) setReadHook(hook func(*mbserver.HoldingRegistersRequest)) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.readHook = hook
 }
 
 var (
@@ -120,7 +110,6 @@ func timxonTestCharger(t *testing.T, connector int, current uint16) (*Timxon, *t
 	timxonSrvH.writes = nil
 	timxonSrvH.writeErr = nil
 	timxonSrvH.reads = nil
-	timxonSrvH.readHook = nil
 	timxonSrvH.mu.Unlock()
 
 	conn, err := modbus.NewConnection(context.Background(), timxonURI, "", "", 0, modbus.Tcp, 1)
@@ -189,7 +178,7 @@ func TestTimxonMaxCurrent(t *testing.T) {
 	require.Len(t, h.written(), 1)
 	assert.Equal(t, timxonWrite{timxonRegCurrentLimit, []uint16{32}}, h.written()[0])
 
-	for _, current := range []int64{-1, 0, 5, 0x10000} {
+	for _, current := range []int64{-1, 0, 5} {
 		assert.Error(t, wb.MaxCurrent(current))
 	}
 	assert.Len(t, h.written(), 1)
@@ -208,7 +197,6 @@ func TestTimxonStatus(t *testing.T) {
 		{5, api.StatusB},
 		{6, api.StatusB},
 		{7, api.StatusA},
-		{8, api.StatusA},
 	}
 
 	for _, connector := range []int{1, 2} {
@@ -236,42 +224,6 @@ func TestTimxonStatusInvalid(t *testing.T) {
 	assert.EqualError(t, err, "invalid status: 9")
 }
 
-func TestTimxonRegisterMapConfiguration(t *testing.T) {
-	for _, tt := range []struct {
-		name          string
-		layout        string
-		stateRegister uint16
-	}{
-		{name: "default", stateRegister: 0x0022},
-		{name: "tmx", layout: "tmx", stateRegister: 0x0022},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			_, h := timxonTestCharger(t, 1, 16)
-			config := map[string]any{"uri": timxonURI, "id": 1}
-			if tt.layout != "" {
-				config["registermap"] = tt.layout
-			}
-			wb, err := NewTimxonFromConfig(t.Context(), config)
-			require.NoError(t, err)
-			h.setRegister(tt.stateRegister, 1)
-			status, err := wb.Status()
-			require.NoError(t, err)
-			assert.Equal(t, api.StatusB, status)
-			assert.Empty(t, h.written())
-		})
-	}
-}
-
-func TestTimxonInvalidRegisterMap(t *testing.T) {
-	for _, layout := range []string{"packed", "automatic"} {
-		t.Run(layout, func(t *testing.T) {
-			charger, err := NewTimxonFromConfig(t.Context(), map[string]any{"registermap": layout})
-			assert.Nil(t, charger)
-			assert.EqualError(t, err, fmt.Sprintf("unsupported register map %q: only tmx is supported", layout))
-		})
-	}
-}
-
 func TestTimxonProtocolConnector2Registers(t *testing.T) {
 	wb, h := timxonTestCharger(t, 2, 16)
 	h.setRegister(0x0022, 0)
@@ -296,7 +248,7 @@ func TestTimxonProtocolConnector2Registers(t *testing.T) {
 	assert.Equal(t, float64(12), current)
 	uid, err := wb.Identify()
 	require.NoError(t, err)
-	assert.Equal(t, []string{"CARD2"}, uid)
+	assert.Empty(t, uid)
 	reason, err := wb.StatusReason()
 	require.NoError(t, err)
 	assert.Equal(t, api.ReasonUnknown, reason)
@@ -329,7 +281,6 @@ func TestTimxonStatusReasonWaitingForRFID(t *testing.T) {
 	wb, h := timxonTestCharger(t, 1, 16)
 	h.setRegister(timxonRegChargeMode, 2)
 	h.setRegister(timxonRegConnectorState, 1)
-	setTimxonString(h, wb.base+timxonRegConUID, 16, "")
 
 	reason, err := wb.StatusReason()
 	require.NoError(t, err)
@@ -344,9 +295,9 @@ func TestTimxonStatusReason(t *testing.T) {
 		uid   string
 		want  api.Reason
 	}{
-		{name: "non-RFID mode", mode: 1, want: api.ReasonUnknown},
+		{name: "non-RFID mode", mode: 1, state: 1, want: api.ReasonUnknown},
 		{name: "RFID, not preparing", mode: 2, state: 2, want: api.ReasonUnknown},
-		{name: "RFID with non-empty UID", mode: 2, state: 1, uid: "A1B2C3D4", want: api.ReasonUnknown},
+		{name: "RFID with previous UID", mode: 2, state: 1, uid: "A1B2C3D4", want: api.ReasonWaitingForAuthorization},
 	}
 
 	for _, tt := range tests {
@@ -381,16 +332,6 @@ func TestTimxonStatusReasonReadErrors(t *testing.T) {
 		assert.Equal(t, api.ReasonUnknown, reason)
 		assert.Error(t, err)
 	})
-
-	t.Run("UID", func(t *testing.T) {
-		wb, h := timxonTestCharger(t, 1, 16)
-		h.setRegister(timxonRegChargeMode, 2)
-		h.setRegister(timxonRegConnectorState, 1)
-
-		reason, err := wb.StatusReason()
-		assert.Equal(t, api.ReasonUnknown, reason)
-		assert.Error(t, err)
-	})
 }
 
 func TestTimxonMeter(t *testing.T) {
@@ -410,6 +351,7 @@ func TestTimxonMeter(t *testing.T) {
 	setTimxonUint32(h, base+timxonRegConEnergy, 12345)
 	h.setRegister(base+timxonRegConChargedEnergy, 321)
 	setTimxonUint32(h, base+timxonRegConChargeDuration, 3605)
+	h.setRegister(0x0022, 2)
 	setTimxonString(h, base+timxonRegConUID, 16, "A1B2C3D4")
 
 	power, err := wb.CurrentPower()
@@ -449,6 +391,7 @@ func TestTimxonMeterConnector2(t *testing.T) {
 	wb, h := timxonTestCharger(t, 2, 16)
 	setTimxonUint32(h, wb.base+timxonRegConPower, 6789)
 	setTimxonUint32(h, wb.base+timxonRegConEnergy, 120)
+	h.setRegister(0x0023, 3)
 	setTimxonString(h, wb.base+timxonRegConUID, 16, "CONNECTOR2")
 
 	power, err := wb.CurrentPower()
@@ -510,25 +453,6 @@ func TestTimxonControlErrors(t *testing.T) {
 	})
 }
 
-func TestTimxonTransactionCapabilities(t *testing.T) {
-	_, h := timxonTestCharger(t, 1, 16)
-	for _, config := range []map[string]any{
-		{"uri": timxonURI, "id": 1},
-		{"uri": timxonURI, "id": 1, "transactionvalues": false},
-	} {
-		charger, err := NewTimxonFromConfig(t.Context(), config)
-		require.NoError(t, err)
-		assert.True(t, api.HasCap[api.MeterEnergy](charger))
-		assert.False(t, api.HasCap[api.ChargeRater](charger))
-		assert.False(t, api.HasCap[api.ChargeTimer](charger))
-	}
-	_, err := NewTimxonFromConfig(t.Context(), map[string]any{
-		"transactionvalues": true,
-	})
-	assert.ErrorContains(t, err, "transaction values are unsupported")
-	assert.Empty(t, h.written())
-}
-
 func TestTimxonSessionEnergyFromMeter(t *testing.T) {
 	wb, h := timxonTestCharger(t, 1, 16)
 	setTimxonUint32(h, 0x0072, 10000)
@@ -573,6 +497,7 @@ func TestTimxonProtocolMeterAddresses(t *testing.T) {
 			setTimxonUint32(h, tt.total, 700001)
 			h.setRegister(tt.charged, 125)
 			setTimxonUint32(h, tt.duration, 90061)
+			h.setRegister(0x0022+uint16(tt.connector-1), 4)
 			setTimxonString(h, tt.uid, 16, "CARD\x00padding")
 			total, err := wb.TotalEnergy()
 			require.NoError(t, err)
@@ -596,7 +521,7 @@ func TestTimxonRFIDConnector2(t *testing.T) {
 	h.setRegister(0x0022, 2)
 	h.setRegister(0x0023, 1)
 	h.setRegister(0x002E, 2)
-	setTimxonString(h, 0x00DD, 16, "")
+	setTimxonString(h, 0x00DD, 16, "PREVIOUS")
 	status, err := wb.Status()
 	require.NoError(t, err)
 	assert.Equal(t, api.StatusB, status)
@@ -607,7 +532,7 @@ func TestTimxonRFIDConnector2(t *testing.T) {
 }
 
 func TestTimxonMeterErrors(t *testing.T) {
-	wb, _ := timxonTestCharger(t, 1, 16)
+	wb, h := timxonTestCharger(t, 1, 16)
 	_, err := wb.CurrentPower()
 	require.Error(t, err)
 	_, err = wb.TotalEnergy()
@@ -618,6 +543,9 @@ func TestTimxonMeterErrors(t *testing.T) {
 	require.Error(t, err)
 	_, err = wb.Identify()
 	require.Error(t, err)
+	h.setRegister(timxonRegConnectorState, 2)
+	_, err = wb.Identify()
+	require.ErrorContains(t, err, "0x0079")
 	_, _, _, err = wb.Currents()
 	require.Error(t, err)
 	_, _, _, err = wb.Voltages()

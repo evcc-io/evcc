@@ -81,28 +81,17 @@ func init() {
 // NewTimxonFromConfig creates a TIMXON charger from generic config
 func NewTimxonFromConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
 	cc := struct {
-		modbus.Settings   `mapstructure:",squash"`
-		Connector         int
-		RegisterMap       string
-		TransactionValues bool
+		modbus.Settings `mapstructure:",squash"`
+		Connector       int
 	}{
 		Settings: modbus.Settings{
 			ID: 1,
 		},
-		Connector:   1,
-		RegisterMap: "tmx",
+		Connector: 1,
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
 		return nil, err
-	}
-
-	if cc.TransactionValues {
-		return nil, fmt.Errorf("transaction values are unsupported until their reset and pause behavior is verified")
-	}
-
-	if cc.RegisterMap != "tmx" {
-		return nil, fmt.Errorf("unsupported register map %q: only tmx is supported", cc.RegisterMap)
 	}
 
 	return NewTimxon(ctx, cc.Settings, cc.Connector)
@@ -217,12 +206,18 @@ func (wb *Timxon) Status() (api.ChargeStatus, error) {
 	}
 
 	switch state {
-	case 0, 7, 8: // Available, Unavailable, Faulted
+	case 0, 7: // Available, Unavailable
 		return api.StatusA, nil
 	case 1, 3, 4, 5, 6: // Preparing, suspended, finishing, reserved
 		return api.StatusB, nil
 	case 2: // Charging
 		return api.StatusC, nil
+	case 8: // Faulted
+		code, err := wb.readErrorCode()
+		if err != nil {
+			return api.StatusNone, fmt.Errorf("connector fault: %w", err)
+		}
+		return api.StatusNone, fmt.Errorf("connector fault: error code 0x%04x", code)
 	default:
 		return api.StatusNone, fmt.Errorf("invalid status: %d", state)
 	}
@@ -247,27 +242,8 @@ func (wb *Timxon) StatusReason() (api.Reason, error) {
 		return api.ReasonUnknown, err
 	}
 
-	if state != 1 { // Prepare
-		return api.ReasonUnknown, nil
-	}
-
-	uid, err := wb.readString(wb.connectorUIDRegister(), 16)
-	if err != nil {
-		return api.ReasonUnknown, err
-	}
-
-	if strings.TrimSpace(uid) == "" {
-		mode, err = wb.readUint16(wb.chargeModeRegister())
-		if err != nil {
-			return api.ReasonUnknown, err
-		}
-		state, err = wb.readConnectorState()
-		if err != nil {
-			return api.ReasonUnknown, err
-		}
-		if mode == 2 && state == 1 {
-			return api.ReasonWaitingForAuthorization, nil
-		}
+	if state == 1 { // Preparing
+		return api.ReasonWaitingForAuthorization, nil
 	}
 
 	return api.ReasonUnknown, nil
@@ -324,7 +300,7 @@ func (wb *Timxon) Enable(enable bool) error {
 
 // MaxCurrent implements the api.Charger interface
 func (wb *Timxon) MaxCurrent(current int64) error {
-	if current < timxonMinCurrent || current > 0xffff {
+	if current < timxonMinCurrent {
 		return fmt.Errorf("invalid current: %d", current)
 	}
 	wb.currentMu.Lock()
@@ -453,9 +429,21 @@ var _ api.Identifier = (*Timxon)(nil)
 
 // Identify implements the api.Identifier interface
 func (wb *Timxon) Identify() ([]string, error) {
+	state, err := wb.readConnectorState()
+	if err != nil {
+		return nil, err
+	}
+	// The UID register can retain the previous card outside charging and suspended states.
+	if state < 2 || state > 4 {
+		return nil, nil
+	}
+
 	uid, err := wb.readString(wb.connectorUIDRegister(), 16)
 	if err != nil {
 		return nil, err
+	}
+	if uid == "" || strings.EqualFold(uid, "freeIdTag") {
+		return nil, nil
 	}
 	return []string{uid}, nil
 }

@@ -52,55 +52,57 @@ func TestTimxonMaxCurrentWhileDisabled(t *testing.T) {
 	}
 }
 
-func TestTimxonErrorCodes(t *testing.T) {
-	for _, connector := range []int{1, 2} {
-		t.Run(strconv.Itoa(connector), func(t *testing.T) {
-			wb, h := timxonTestCharger(t, connector, 16)
-			h.setRegister(0x0023, 0xA512)
-			h.setRegister(0x0024, 0xFFFF)
+func TestTimxonFaulted(t *testing.T) {
+	for _, tt := range []struct {
+		connector int
+		want      string
+	}{
+		{1, "0x8000"},
+		{2, "0x0800"},
+	} {
+		t.Run(strconv.Itoa(tt.connector), func(t *testing.T) {
+			wb, h := timxonTestCharger(t, tt.connector, 16)
+			h.setRegister(0x0022+uint16(tt.connector-1), 8)
 			h.setRegister(0x0026, 0x8000)
 			h.setRegister(0x0027, 0x0800)
-			code, err := wb.readErrorCode()
-			require.NoError(t, err)
-			want := uint16(0x8000)
-			if connector == 2 {
-				want = 0x0800
-			}
-			assert.Equal(t, want, code)
+			status, err := wb.Status()
+			assert.Equal(t, api.StatusNone, status)
+			assert.ErrorContains(t, err, tt.want)
 		})
 	}
 }
 
-func TestTimxonStatusReasonRevalidates(t *testing.T) {
-	for _, change := range []string{"state", "mode", "state read failure", "mode read failure"} {
-		t.Run(change, func(t *testing.T) {
-			wb, h := timxonTestCharger(t, 1, 16)
-			h.setRegister(timxonRegChargeMode, 2)
-			h.setRegister(timxonRegConnectorState, 1)
-			setTimxonString(h, wb.connectorUIDRegister(), 16, "")
-			h.setReadHook(func(req *mbserver.HoldingRegistersRequest) {
-				if req.Addr != wb.connectorUIDRegister() {
-					return
-				}
-				switch change {
-				case "state":
-					h.regs[timxonRegConnectorState] = 2
-				case "mode":
-					h.regs[timxonRegChargeMode] = 3
-				case "state read failure":
-					delete(h.regs, timxonRegConnectorState)
-				case "mode read failure":
-					delete(h.regs, timxonRegChargeMode)
-				}
-			})
-			reason, err := wb.StatusReason()
-			if change == "state read failure" || change == "mode read failure" {
-				require.Error(t, err)
-			} else {
-				require.NoError(t, err)
-			}
-			assert.Equal(t, api.ReasonUnknown, reason)
-		})
+func TestTimxonFaultCodeReadError(t *testing.T) {
+	wb, h := timxonTestCharger(t, 1, 16)
+	h.setRegister(0x0022, 8)
+	status, err := wb.Status()
+	assert.Equal(t, api.StatusNone, status)
+	require.ErrorContains(t, err, "0x0026")
+	assert.NotNil(t, errors.Unwrap(err))
+}
+
+func TestTimxonIdentify(t *testing.T) {
+	wb, h := timxonTestCharger(t, 1, 16)
+	setTimxonString(h, 0x0079, 16, "PREVIOUS")
+	for _, state := range []uint16{0, 1, 5, 6, 7, 8, 9} {
+		h.setRegister(0x0022, state)
+		ids, err := wb.Identify()
+		require.NoError(t, err)
+		assert.Empty(t, ids, "state %d", state)
+	}
+
+	for _, state := range []uint16{2, 3, 4} {
+		h.setRegister(0x0022, state)
+		for _, uid := range []string{"", "freeIdTag", " freeIdTag "} {
+			setTimxonString(h, 0x0079, 16, uid)
+			ids, err := wb.Identify()
+			require.NoError(t, err)
+			assert.Empty(t, ids, "state %d, uid %q", state, uid)
+		}
+		setTimxonString(h, 0x0079, 16, "NEW")
+		ids, err := wb.Identify()
+		require.NoError(t, err)
+		assert.Equal(t, []string{"NEW"}, ids)
 	}
 }
 
