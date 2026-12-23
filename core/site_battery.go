@@ -87,16 +87,14 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 		batteryMode = api.BatteryHoldDischarge
 	}
 
-	// NOTE: applyBatteryMode is always called when charge or discharge mode is active to
-	// validate max soc / min soc reserve, and to repeat failed writes
-	if modeChanged := batteryMode != api.BatteryUnknown; modeChanged || site.batteryMode == api.BatteryCharge || site.batteryMode == api.BatteryDischarge || site.batteryModePending() {
-		if err := site.applyBatteryMode(batteryMode); err != nil {
-			site.log.ERROR.Println("battery mode:", err)
-		}
-		// the requested mode also holds for batteries where it is still pending
-		if modeChanged {
-			site.SetBatteryMode(batteryMode)
-		}
+	// also without a new mode, to validate max soc / min soc reserve and to repeat failed writes
+	if err := site.applyBatteryMode(batteryMode); err != nil {
+		site.log.ERROR.Println("battery mode:", err)
+	}
+
+	// the requested mode also holds for batteries where it is still pending
+	if batteryMode != api.BatteryUnknown {
+		site.SetBatteryMode(batteryMode)
 	}
 
 	return site.batteryCircuitManaged() && previous != api.BatteryCharge && site.batteryMode == api.BatteryCharge
