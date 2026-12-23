@@ -35,3 +35,19 @@ render: |
       type: input
       decode: int32
     scale: 0.1
+  current:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0x2 # A
+      type: input
+      encoding: int32s # low word first
+    scale: 0.001
+  voltage:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0x0 # V L-N
+      type: input
+      encoding: int32s # low word first
+    scale: 0.1
