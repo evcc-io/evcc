@@ -3,7 +3,7 @@ products:
   - brand: Atmoce
     description:
       generic: MG100 M-gateway
-capabilities: ["battery-control", "curtail", "dim"]
+capabilities: ["battery-control", "dim"]
 requirements:
   description:
     de: |
@@ -22,8 +22,8 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
-    required: true
-    service: modbus/read?address=60027&type=holding&encoding=uint32&scale=1&resulttype=int&{modbus}
+    service: modbus/read?address=60027&type=holding&encoding=uint32&{modbus}
+    fallback: true
   - preset: battery-minmaxsoc
   - name: minsoc
     advanced: true
@@ -41,17 +41,21 @@ params:
       en: Firmware version
     help:
       de: |
-        Firmware 01.01.00.28.15 und höher ermöglichen die korrekte Holddischarge/Holdcharge-Funktionalität sowie das Dimmen und Abschalten.
+        Firmware 01.01.00.28.15 und höher ermöglichen die korrekte Holddischarge/Holdcharge-Funktionalität sowie das Dimmen.
         Ältere Versionen unterstützen lediglich die Holddischarge-Funktion ohne (Ent-)Ladefunktion.
       en: |
-        Firmware 01.01.00.28.15 and higher allows for correct holddischarge/holdcharge functionality, dimming and curtailing.
+        Firmware 01.01.00.28.15 and higher allows for correct holddischarge/holdcharge functionality and dimming.
         Older versions only support holddischarge function without (dis)charge.
   - name: capacity
-    deprecated: true
+    service: modbus/read?address=60031&type=holding&encoding=uint32&scale=0.001&resulttype=float&{modbus}
+    fallback: true
+    advanced: true
   - name: maxchargepower
-    deprecated: true
+    service: modbus/read?address=60029&type=holding&encoding=uint32&scale=0.75&resulttype=int&{modbus}
+    fallback: true
   - name: maxdischargepower
-    deprecated: true
+    service: modbus/read?address=60029&type=holding&encoding=uint32&{modbus}
+    fallback: true
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -174,65 +178,29 @@ render: |
       register: 60160
       count: 30
     scale: 0.01
-  maxacpower: {{ .maxacpower }}
-  {{- if not ( eq .firmware "<01.01.00.28.15" ) }}
-  curtail:
-    source: switch
-    switch:
-      - case: 100 # No curtailment
-        set:
-          source: const
-          value: 0xFFFFFFFF # No limit
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-              type: writemultiple
-              encoding: uint32
-    default:
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
-        address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-        type: writemultiple
-        encoding: uint32
-      scale: {{ divf .maxacpower 100 }} # % to W
-  curtailed: # the power limit is expressed as percent of nominal AC power
-    source: go
-    in:
-      - name: limit
-        type: int
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-            type: holding
-            decode: uint32
-      - name: maxacpower
-        type: int
-        config:
-          source: const
-          value: {{ .maxacpower }}
-    script: |
-      percent := 100
-      if limit != 0xFFFFFFFF && maxacpower > 0 {
-        // round, the watt conversion does not reproduce the written percent exactly
-        percent = (limit*100 + maxacpower/2) / maxacpower
-      }
-      percent
-  {{- end }}
+        address: 60027 # Rated Photovoltaic Power (kW * 1000)
+        type: holding
+        decode: uint32
   {{- end }}
   {{- if eq .usage "battery" }}
-  capacity:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 60031 # Energy Storage Capacity (kWh * 1000)
-      type: holding
-      decode: uint32
-    scale: 0.001
+  capacity: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .capacity }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 60031 # Energy Storage Capacity (kWh * 1000)
+        type: holding
+        decode: uint32
+      scale: 0.001
   power:
     source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -266,22 +234,28 @@ render: |
       register: 60160
       count: 30
     scale: 0.01
-  maxchargepower:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 60029 # Rated Energy Storage Power (kW * 1000)
-      type: holding
-      decode: uint32
-    scale: 0.75 # 75% of rated energy storage power
-  maxdischargepower:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 60029 # Rated Energy Storage Power (kW * 1000)
-      type: holding
-      decode: uint32
-    scale: 1
+  maxchargepower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxchargepower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 60029 # Rated Energy Storage Power (kW * 1000)
+        type: holding
+        decode: uint32
+      scale: 0.75 # 75% of rated energy storage power
+  maxdischargepower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxdischargepower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 60029 # Rated Energy Storage Power (kW * 1000)
+        type: holding
+        decode: uint32
+      scale: 1
   soc:
     source: modbus
     {{- include "modbus" . | indent 2 }}

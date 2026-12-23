@@ -919,54 +919,77 @@ func TestUpdatePhaseSwitchNotAvailable(t *testing.T) {
 	require.Equal(t, 3, lp.GetPhases())
 }
 
-// TestUpdatePhaseSwitchWelcomeCharge verifies that a required phase switch in the
-// connect cycle is followed by the welcome charge on the new phases (issue #34853).
-func TestUpdatePhaseSwitchWelcomeCharge(t *testing.T) {
-	clock := clock.NewMock()
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	plainCharger := api.NewMockCharger(ctrl)
-	phaseCharger := api.NewMockPhaseSwitcher(ctrl)
-
-	plainCharger.EXPECT().Status().Return(api.StatusB, nil).AnyTimes()
-	plainCharger.EXPECT().Enabled().Return(false, nil).AnyTimes()
-
-	gomock.InOrder(
-		phaseCharger.EXPECT().Phases1p3p(1).Return(nil),
-		plainCharger.EXPECT().MaxCurrent(int64(minA)).Return(nil),
-		plainCharger.EXPECT().Enable(true).Return(nil),
-	)
-
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		chargeMeter: newChargeMeter(&Null{}),
-		chargeRater: &Null{},
-		chargeTimer: &Null{},
-		progress:    NewProgress(0, 10),
-		wakeUpTimer: NewTimer(),
-		mode:        api.ModePV,
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		status:      api.StatusB,
-		charger: struct {
-			*api.MockCharger
-			*api.MockPhaseSwitcher
-		}{
-			plainCharger,
-			phaseCharger,
-		},
-		phasesConfigured: 1, // fixed 1p
-		phases:           3,
-		welcomeUntil:     clock.Now().Add(welcomeChargeDuration),
+// TestWelcomeChargePhases verifies that the welcome charge starts on the phases the surplus allows
+func TestWelcomeChargePhases(t *testing.T) {
+	tc := []struct {
+		desc                         string
+		mode                         api.ChargeMode
+		configured, phases, expected int
+		sitePower                    float64
+	}{
+		{"3p, low surplus", api.ModeSmart, 0, 3, 1, -638},
+		{"3p, 3p surplus", api.ModeSmart, 0, 3, 3, -11040},
+		{"1p, low surplus", api.ModeSmart, 0, 1, 1, -638},
+		{"1p, 3p surplus", api.ModeSmart, 0, 1, 3, -11040},
+		{"fixed 3p, low surplus", api.ModeSmart, 3, 3, 3, -638},
+		// a required switch is followed by the welcome charge in the same cycle (#34853)
+		{"fixed 1p, on 3p", api.ModeSmart, 1, 3, 1, 0},
+		{"off, low surplus", api.ModeOff, 0, 3, 1, -638},
+		{"now, low surplus", api.ModeNow, 0, 3, 3, -638},
 	}
 
-	attachListeners(t, lp)
+	for _, tc := range tc {
+		t.Run(tc.desc, func(t *testing.T) {
+			clock := clock.NewMock()
+			ctrl := gomock.NewController(t)
 
-	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
-	require.Equal(t, 1, lp.GetPhases())
+			plainCharger := api.NewMockCharger(ctrl)
+			phaseCharger := api.NewMockPhaseSwitcher(ctrl)
+
+			plainCharger.EXPECT().Status().Return(api.StatusB, nil).AnyTimes()
+			plainCharger.EXPECT().Enabled().Return(false, nil).AnyTimes()
+
+			var calls []any
+			if tc.expected != tc.phases {
+				calls = append(calls, phaseCharger.EXPECT().Phases1p3p(tc.expected).Return(nil))
+			}
+			calls = append(calls,
+				plainCharger.EXPECT().MaxCurrent(int64(minA)).Return(nil),
+				plainCharger.EXPECT().Enable(true).Return(nil),
+			)
+			gomock.InOrder(calls...)
+
+			lp := &Loadpoint{
+				log:         util.NewLogger("foo"),
+				bus:         evbus.New(),
+				clock:       clock,
+				chargeMeter: newChargeMeter(&Null{}),
+				chargeRater: &Null{},
+				chargeTimer: &Null{},
+				progress:    NewProgress(0, 10),
+				wakeUpTimer: NewTimer(),
+				mode:        tc.mode,
+				minCurrent:  minA,
+				maxCurrent:  maxA,
+				status:      api.StatusB,
+				charger: struct {
+					*api.MockCharger
+					*api.MockPhaseSwitcher
+				}{
+					plainCharger,
+					phaseCharger,
+				},
+				phasesConfigured: tc.configured,
+				phases:           tc.phases,
+				welcomeUntil:     clock.Now().Add(welcomeChargeDuration),
+			}
+
+			attachListeners(t, lp)
+
+			lp.Update(tc.sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
+			require.Equal(t, tc.expected, lp.GetPhases())
+		})
+	}
 }
 
 func TestPvScalePhasesCircuitLimits(t *testing.T) {

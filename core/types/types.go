@@ -75,3 +75,9 @@ type BatteryState struct {
 	Co2          *float64         `json:"co2,omitempty"`     // g/kWh of the stored energy
 	PvShare      *float64         `json:"pvShare,omitempty"` // pv share of the stored energy, 0 to 1
 }
+
+// Location is a geographic position in decimal degrees
+type Location struct {
+	Lat float64 `json:"lat"`
+	Lon float64 `json:"lon"`
+}

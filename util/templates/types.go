@@ -38,6 +38,8 @@ const (
 	ModbusParamHost     = "host"
 	ModbusParamPort     = "port"
 	ModbusParamRTU      = "rtu"
+	ModbusParamTLS      = "tls"
+	ModbusParamInsecure = "insecure"
 	ModbusParamDelay    = "delay"
 	ModbusParamTimeout  = "timeout"
 )
@@ -55,7 +57,7 @@ var (
 	ModbusParams = []string{
 		ModbusParamId, ModbusParamDevice, ModbusParamBaudrate, ModbusParamComset,
 		ModbusParamURI, ModbusParamHost, ModbusParamPort, ModbusParamRTU,
-		ModbusParamDelay, ModbusParamTimeout,
+		ModbusParamTLS, ModbusParamInsecure, ModbusParamDelay, ModbusParamTimeout,
 	}
 
 	ModbusConnectionTypes = []string{
@@ -236,6 +238,7 @@ type Param struct {
 	Class       string       `json:",omitempty"` // device class for Type "device", e.g. "charger"
 	Usage       string       `json:",omitempty"` // usage context the referenced device is configured for, e.g. "switch"
 	Service     string       `json:",omitempty"` // defines a service to provide choices
+	Fallback    bool         `json:",omitempty"` // an empty value is read from the device at runtime, the service provides the same value
 	Pattern     *Pattern     `json:",omitempty"` // regex pattern and examples for input validation
 
 	// TODO move somewhere else should not be part of the param definition

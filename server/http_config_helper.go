@@ -346,6 +346,24 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 		}
 	})
 
+	// ratings are optional, a missing one must not fail validation
+	wg.Go(func() {
+		if dev, ok := api.Cap[api.MaxACPowerGetter](instance); ok {
+			if val := dev.MaxACPower(); val > 0 {
+				makeResult("maxACPower", val, nil)
+			}
+		}
+	})
+
+	wg.Go(func() {
+		if dev, ok := api.Cap[api.BatteryPowerLimiter](instance); ok {
+			if charge, discharge, err := dev.GetPowerLimits(); err == nil {
+				makeResult("maxChargePower", charge, nil)
+				makeResult("maxDischargePower", discharge, nil)
+			}
+		}
+	})
+
 	wg.Go(func() {
 		if dev, ok := api.Cap[api.PhaseCurrents](instance); ok {
 			i1, i2, i3, err := dev.Currents()

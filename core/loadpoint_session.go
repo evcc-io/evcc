@@ -149,13 +149,18 @@ func (lp *Loadpoint) finalizeSessionEnergy() {
 		return
 	}
 
+	// a value dropping at disconnect must not count as transaction start
+	if lp.energyCounter.beforeTxn {
+		return
+	}
+
 	f, err := lp.chargeRater.ChargedEnergy()
 	if err != nil {
 		lp.log.ERROR.Printf("session energy: %v", err)
 		return
 	}
 
-	chargedKWh := f - lp.chargedAtStartup
+	chargedKWh := lp.energyCounter.value(f)
 	if chargedKWh <= s.ChargedEnergy {
 		return
 	}
@@ -185,6 +190,10 @@ func (lp *Loadpoint) resetHeatingSession() {
 	if ct, ok := lp.chargeTimer.(wrapper.ChargeResetter); ok {
 		ct.ResetCharge()
 	}
+
+	// a charger keeps counting its own values across the daily session change
+	lp.energyCounter.rebase(lp.readChargedEnergy)
+	lp.durationCounter.rebase(lp.readChargeDuration)
 
 	lp.createSession()
 }

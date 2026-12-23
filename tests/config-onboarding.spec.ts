@@ -50,9 +50,15 @@ test.describe("wizard with password", async () => {
     await expectStep(page, "Your site");
     await expect(wizard).toContainText("Step 2 of 7");
     await wizard.getByLabel("Title").fill("Zuhause");
+    await wizard.getByLabel("Location").fill("52.5156, 13.3801");
+    await expect(wizard.getByText("Vehicles within 100 m count as at home.")).toBeVisible();
     await wizard.getByRole("button", { name: "Continue" }).click();
 
     // battery: none
+    await expectStep(page, "Do you have a home battery?");
+    await wizard.getByRole("button", { name: "Back" }).click();
+    await expect(wizard.getByLabel("Location")).toHaveValue("52.5156, 13.3801");
+    await wizard.getByRole("button", { name: "Continue" }).click();
     await expectStep(page, "Do you have a home battery?");
     await wizard.getByRole("button", { name: "No home battery" }).click();
 

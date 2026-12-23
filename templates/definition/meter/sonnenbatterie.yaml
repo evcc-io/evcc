@@ -75,7 +75,6 @@ render: |
   limitsoc:
     source: http
     uri: http://{{ .host }}/api/v2/configurations
-    insecure: true
     method: PUT
     headers:
     - content-type: application/json
@@ -108,7 +107,6 @@ render: |
           set:
             source: http
             uri: http://{{ .host }}/api/v2/setpoint/charge/{{ .maxchargepower }}
-            insecure: true
             method: POST
             headers:
             - content-type: application/json
@@ -119,7 +117,6 @@ render: |
         set:
           source: http
           uri: http://{{ .host }}/api/v2/configurations
-          insecure: true
           method: PUT
           headers:
           - content-type: application/json
@@ -135,7 +132,6 @@ render: |
         set:
           source: http
           uri: http://{{ .host }}/api/v2/configurations
-          insecure: true
           method: PUT
           headers:
           - content-type: application/json
@@ -153,7 +149,6 @@ render: |
           set:
           - source: http
             uri: http://{{ .host }}/api/v2/configurations
-            insecure: true
             method: PUT
             headers:
             - content-type: application/json
@@ -161,14 +156,12 @@ render: |
             body: '{"EM_OperatingMode":"1"}' # manual
           - source: http
             uri: http://{{ .host }}/api/v2/setpoint/discharge/0
-            insecure: true
             method: POST
             headers:
             - content-type: application/json
             - Auth-Token: {{ .token }}
           - source: http
             uri: http://{{ .host }}/api/v2/setpoint/charge/{{ .maxchargepower }}
-            insecure: true
             method: POST
             headers:
             - content-type: application/json

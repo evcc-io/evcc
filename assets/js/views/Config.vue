@@ -185,7 +185,6 @@
 							meter-type="pv"
 							:has-error="hasDeviceError('meter', meter.name)"
 							:tags="deviceTags('meter', meter.name)"
-							:banner="curtailmentBanner('meter', meter.name)"
 							@edit="(type, id) => openModal('meter', { type, id })"
 							@enable="handleDisable('meter', meter.id, false)"
 						/>
@@ -393,7 +392,13 @@
 									:loadpoints="circuitLoadpoints"
 									:noMeter="circuitsNoMeter"
 									@edit="openRootCircuit"
+									:peak-limit="gridPeakLimit"
+									:peak-limit-raised="gridPeakLimitRaised"
+									@peak-limit="openModal('hems', { type: 'static' })"
 								/>
+								<p v-if="circuitsPending" class="small evcc-gray mt-2 mb-0">
+									{{ $t("config.circuits.restartRequired") }}
+								</p>
 							</template>
 						</DeviceCard>
 						<DeviceCard
@@ -457,6 +462,7 @@
 							:title="$t('config.ocpp.title')"
 							editable
 							:error="hasClassError('ocpp')"
+							:unavailable="serviceDisabled('ocpp')"
 							data-testid="ocpp"
 							@edit="openModal('ocpp')"
 						>
@@ -466,6 +472,7 @@
 							:title="$t('config.shm.cardTitle')"
 							editable
 							:error="hasClassError('shm')"
+							:unavailable="serviceDisabled('shm')"
 							data-testid="shm"
 							@edit="openModal('shm')"
 						>
@@ -475,6 +482,7 @@
 							:title="$t('config.eebus.title')"
 							editable
 							:error="hasClassError('eebus')"
+							:unavailable="serviceDisabled('eebus')"
 							data-testid="eebus"
 							@edit="openModal('eebus')"
 						>
@@ -550,6 +558,7 @@
 				<MeterModal
 					:is-sponsor="isSponsor"
 					:remote-enabled="remoteEnabled"
+					:disabled-services="disabledServices"
 					@changed="meterChanged"
 					@disable="({ id, disable }) => handleDisable('meter', id, disable)"
 				/>
@@ -562,6 +571,7 @@
 					:is-sponsor="isSponsor"
 					:remote-enabled="remoteEnabled"
 					:ocpp="ocpp"
+					:disabled-services="disabledServices"
 					:has-device-error="hasDeviceError"
 					@changed="chargerChanged"
 				/>
@@ -571,6 +581,7 @@
 					:is-sponsor="isSponsor"
 					:remote-enabled="remoteEnabled"
 					:ocpp="ocpp"
+					:disabled-services="disabledServices"
 					:has-device-error="hasDeviceError"
 					@changed="chargerChanged"
 				/>
@@ -581,6 +592,8 @@
 				<HemsModal
 					:id="hemsDevices[0]?.id"
 					:yamlSource="hems?.yamlSource"
+					:has-circuit="circuits.length > 0"
+					:disabled-services="disabledServices"
 					@changed="hemsChanged"
 				/>
 				<ShmModal @changed="loadDirty" />
@@ -610,7 +623,7 @@
 					@changed="subTariffChanged"
 				/>
 				<TelemetryModal :is-sponsor="isSponsor" :telemetry="telemetry" />
-				<OptimizerModal :is-sponsor="isSponsor" />
+				<OptimizerModal :is-sponsor="isSponsor" :self-hosted="optimizerSelfHosted" />
 				<McpModal />
 				<DiscoveryModal />
 				<ExperimentalModal :experimental="experimental" />
@@ -1014,15 +1027,16 @@ export default defineComponent({
 					error:
 						(!!this.gridMeter && this.hasDeviceError("meter", this.gridMeter.name)) ||
 						this.curtailerDevices.some((c) => this.hasDeviceError("curtailer", c.name)),
+					warning: this.curtailerDevices.some((c) =>
+						this.curtailmentBanner("curtailer", c.name)
+					),
 				},
 				{
 					slug: "pv-battery",
 					icon: "shopicon-regular-sun",
 					count: pvAndBattery.length,
 					error: meterError(pvAndBattery),
-					warning:
-						this.pvMeters.some((m) => this.curtailmentBanner("meter", m.name)) ||
-						meterDisabled(pvAndBattery),
+					warning: meterDisabled(pvAndBattery),
 				},
 				{
 					slug: "meters",
@@ -1280,8 +1294,15 @@ export default defineComponent({
 			if (exportLimit > 0) {
 				result["exportLimit"] = { value: exportLimit };
 			}
+			// fast charging suspends the target
+			if (this.gridPeakLimit && store.state?.gridPeakTarget) {
+				result["peakLimit"] = {
+					value: this.gridPeakLimit,
+					warning: this.gridPeakLimitRaised,
+				};
+			}
 			if (this.hemsDevices.length === 0 && !this.hems?.config?.configured) {
-				return exportLimit > 0 ? result : { configured: { value: false } };
+				return Object.keys(result).length ? result : { configured: { value: false } };
 			}
 			const status = store.state?.hems?.status;
 			if (!status) {
@@ -1367,6 +1388,9 @@ export default defineComponent({
 		eebus() {
 			return store.state?.eebus;
 		},
+		optimizerSelfHosted(): boolean {
+			return !!store.state?.optimizerSelfHosted;
+		},
 		optimizerTags(): DeviceTags {
 			if (!store.state?.optimizer) return { configured: { value: false } };
 			return { configured: { value: true } };
@@ -1379,7 +1403,14 @@ export default defineComponent({
 			return { configured: { value: false } };
 		},
 		circuitsTags(): DeviceTags {
-			return this.circuitsRoot ? {} : { configured: { value: false } };
+			if (this.circuitsRoot) return {};
+			return { configured: { value: this.circuitsPending } };
+		},
+		// saved circuits only run after a restart, legacy ones never via this ui
+		circuitsPending(): boolean {
+			return (
+				!this.circuitsRoot && this.circuitsYamlSource !== "db" && this.circuits.length > 0
+			);
 		},
 		// maps an OCPP station id to its loadpoint title (fallback: charger title)
 		stationTitles(): Record<string, string> {
@@ -1429,6 +1460,9 @@ export default defineComponent({
 		authDisabled() {
 			return store.state?.authDisabled || false;
 		},
+		disabledServices(): string[] {
+			return store.state?.disabledServices ?? [];
+		},
 		backupRestoreProps() {
 			return {
 				authDisabled: this.authDisabled,
@@ -1455,6 +1489,14 @@ export default defineComponent({
 					power:
 						store.state.loadpoints?.find((s) => s.name === lp.name)?.chargePower ?? 0,
 				}));
+		},
+		gridPeakLimit(): number | undefined {
+			const baseline = store.state?.gridPeakBaseline || 0;
+			if (!baseline) return undefined;
+			return Math.max(baseline, store.state?.gridPeak || 0);
+		},
+		gridPeakLimitRaised(): boolean {
+			return (store.state?.gridPeak || 0) > (store.state?.gridPeakBaseline || 0);
 		},
 		hemsDimmed(): boolean {
 			// only consumption limits matter for circuits, curtailment affects feed-in
@@ -1506,6 +1548,9 @@ export default defineComponent({
 		}
 	},
 	methods: {
+		serviceDisabled(service: string): boolean {
+			return this.disabledServices.includes(service);
+		},
 		async circuitAssignmentChanged({ id, circuit }: { id: number; circuit: string | null }) {
 			const lp = this.assignmentLoadpoints.find((lp) => lp.id === id);
 			if (this.circuitAssignmentPending || !lp?.editable || lp.circuit === circuit) return;

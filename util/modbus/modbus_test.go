@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -186,6 +187,36 @@ func TestMBAPOverUDPSkipsInvalidDatagrams(t *testing.T) {
 	registers, err := conn.ReadHoldingRegisters(0x3034, 1)
 	require.NoError(t, err)
 	assert.Equal(t, []byte{0x12, 0x34}, registers)
+}
+
+func TestTLSSettings(t *testing.T) {
+	_, err := Settings{URI: "localhost:502", TLS: true, UDP: true}.Connection(t.Context())
+	require.ErrorContains(t, err, "tls is only supported for Modbus TCP")
+
+	_, err = Settings{Device: "/dev/null", Comset: "8N1", TLS: true}.Connection(t.Context())
+	require.ErrorContains(t, err, "tls is only supported for Modbus TCP")
+
+	_, err = Settings{URI: "localhost:502", Insecure: true}.Connection(t.Context())
+	require.ErrorContains(t, err, "insecure requires tls")
+}
+
+// TestTLSVerify ensures the self-signed certificate is only accepted with insecure
+func TestTLSVerify(t *testing.T) {
+	srv := httptest.NewTLSServer(nil)
+	defer srv.Close()
+
+	uri := srv.Listener.Addr().String()
+
+	conn, err := Settings{URI: uri, ID: 1, TLS: true}.Connection(t.Context())
+	require.NoError(t, err)
+	_, err = conn.ReadHoldingRegisters(0, 1)
+	require.ErrorContains(t, err, "certificate")
+
+	conn, err = Settings{URI: uri, ID: 1, TLS: true, Insecure: true, Timeout: 100 * time.Millisecond}.Connection(t.Context())
+	require.NoError(t, err)
+	_, err = conn.ReadHoldingRegisters(0, 1)
+	require.Error(t, err) // not a modbus server
+	require.NotContains(t, err.Error(), "certificate")
 }
 
 func TestIsException(t *testing.T) {

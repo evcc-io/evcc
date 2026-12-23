@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -81,6 +82,28 @@ func (v asleepVehicle) Range() (int64, error) {
 }
 
 // TestInstanceAsleep ensures asleep is flagged as state, not as error.
+type ratedMeter struct {
+	maxACPower float64
+	limitsErr  error
+}
+
+func (m ratedMeter) MaxACPower() float64 { return m.maxACPower }
+
+func (m ratedMeter) GetPowerLimits() (float64, float64, error) {
+	return 3000, 4000, m.limitsErr
+}
+
+func TestInstanceRatings(t *testing.T) {
+	require.Equal(t, map[string]testResult{
+		"maxACPower":        {Value: 5000.0},
+		"maxChargePower":    {Value: 3000.0},
+		"maxDischargePower": {Value: 4000.0},
+	}, testInstance(t.Context(), ratedMeter{maxACPower: 5000}))
+
+	// unknown ratings must not fail validation
+	require.Empty(t, testInstance(t.Context(), ratedMeter{limitsErr: errors.New("no value")}))
+}
+
 func TestInstanceAsleep(t *testing.T) {
 	res := testInstance(context.Background(), asleepVehicle{})
 	assert.Equal(t, testResult{Value: 0.0, Asleep: true}, res["soc"])

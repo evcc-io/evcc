@@ -32,6 +32,7 @@ var (
 type Query struct {
 	modbus.Settings `mapstructure:",squash"`
 	modbus.Register `mapstructure:",squash"`
+	WordOrder       string  // big (default) or little for swapped words of 32 bit encodings
 	Scale           float64 // scaling factor
 	ResultType      string  // type cast (int, float, string)
 }
@@ -66,6 +67,10 @@ func modbusRead(w http.ResponseWriter, req *http.Request) {
 	if (query.URI == "" && query.Device == "") || cc["address"] == nil {
 		jsonError(w, http.StatusBadRequest, fmt.Errorf("uri or device and address parameters are required"))
 		return
+	}
+
+	if strings.EqualFold(query.WordOrder, "little") {
+		query.Encoding += "s"
 	}
 
 	// Cache per exact request: distinct id/encoding/scale/resulttype must not share a converted value

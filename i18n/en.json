@@ -209,9 +209,11 @@
       "addMainCircuit": "Add root circuit",
       "description": "Ensures that the sum of all charging points and heaters connected to a circuit does not exceed the configured power and current limits. Circuits can be nested to build a hierarchy.",
       "legacyWarning": "New circuits configuration available! Remove and save your configuration here to use the new guided process. A restart is required afterwards.",
+      "restartRequired": "Restart required.",
       "title": "Load Management",
       "meterDedicated": "Meter",
       "meterGrid": "Grid",
+      "peakLimit": "Grid peak limit",
       "usableMeters": "Usable meter references"
     },
     "consumer": {
@@ -292,13 +294,17 @@
       "identifier": "RFID-Identifier",
       "loginBlocked": "Login limit reached",
       "max": "max",
+      "maxACPower": "Max. AC power",
+      "maxChargePower": "Max. charge power",
       "maxCurrent": "Max. current",
+      "maxDischargePower": "Max. discharge power",
       "maxPower": "Max. power",
       "messengers": "Services",
       "no": "no",
       "odometer": "Mileage",
       "org": "Organization",
       "outdoorTemp": "Outdoor temperature",
+      "peakLimit": "Grid peak limit",
       "phaseCurrents": "Current",
       "phasePowers": "Power",
       "phaseVoltages": "Voltage",
@@ -377,6 +383,7 @@
       "configuredDevices": "Configured devices",
       "description": "Configuration that enables evcc to communicate with EEBUS compatible devices like chargers or a control unit of your grid operator. All relevant initialization and certificate generation is done automatically on first start.",
       "descriptionAdvanced": "No changes required. Only perform changes if you really know what you're doing. If you change either the SHIP-id or the certificates, you'll need to pair your devices again.",
+      "disabled": "EEBUS is disabled ({flag}). Devices can't connect.",
       "interfaces": "Interfaces",
       "interfacesHelp": "Limit the network interfaces that EEBUS should use to avoid communication problems. Leave the field blank to use all interfaces. One entry per line.",
       "noConfiguredDevices": "No devices configured by SKI.",
@@ -408,6 +415,8 @@
     "form": {
       "danger": "Danger",
       "deprecated": "deprecated",
+      "deviceValue": "Device value",
+      "deviceValueHint": "used if empty",
       "durationUnit": "Time unit for {label}",
       "example": "Example",
       "optional": "optional"
@@ -477,11 +486,13 @@
     },
     "hems": {
       "changeConfirm": "Existing configuration will be deleted. Continue?",
+      "countryHint": "More features may be available depending on your location.",
+      "countryHintLink": "Set country",
       "csv": {
         "created": "Created",
         "finished": "Finished",
-        "gridpower": "Grid Power (kW)",
-        "limitpower": "Limit (kW)",
+        "gridpower": "Grid Power (W)",
+        "limitpower": "Limit (W)",
         "type": "Type"
       },
       "customOption": "User-defined integration",
@@ -496,6 +507,16 @@
       "integrations": "Integrations",
       "lastEvent": "Most recent {timeAgo}.",
       "noEvents": "No events recorded yet.",
+      "peakLimit": "Grid import peak",
+      "peakLimitBelow": "All days this month are below the limit.",
+      "peakLimitCircuitHint": "Load management must be configured.",
+      "peakLimitCircuitHintLink": "Configure",
+      "peakLimitDayMax": "max {power}",
+      "peakLimitDescription": "With capacity tariffs, part of the grid fee is based on the highest 15-minute grid import of the month. Charging points and heaters are reduced to stay below this value. Once it is exceeded, the new peak applies as the limit until the end of the month, since it is billed anyway. Fast mode ignores the limit and accepts a higher peak.",
+      "peakLimitExceeded": "The limit was exceeded this month.",
+      "peakLimitExceededDetail": "The limit was first exceeded on {date}. It has been raised to {power} until the end of the month.",
+      "peakLimitHint": "Limits charging and heating power to avoid grid peaks.",
+      "peakLimitIncomplete": "Some days this month have no data.",
       "recordedEvents": "Recorded events",
       "staticLimits": "Static limits",
       "template": "Integration",
@@ -807,6 +828,13 @@
       "delayHint": "Optional wait time before each register access. Only needed for slow devices.",
       "device": "Device name",
       "deviceHint": "Example: /dev/ttyUSB0",
+      "encryption": "Encryption",
+      "encryptionHintNone": "Unencrypted connection. Used by most devices.",
+      "encryptionHintTls": "Encrypted connection. Accepts any device certificate, including self-signed ones.",
+      "encryptionHintVerified": "Encrypted connection. The device certificate must be trusted by the system.",
+      "encryptionValueNone": "None",
+      "encryptionValueTls": "TLS",
+      "encryptionValueVerified": "TLS, verified",
       "host": "IP address or hostname",
       "hostHint": "Example: 192.0.2.2",
       "id": "Modbus ID",
@@ -876,6 +904,7 @@
     },
     "ocpp": {
       "addForwarding": "Add forwarding",
+      "disabled": "The OCPP server is disabled ({flag}). Chargers can't connect.",
       "forwardingStatus": {
         "connected": "Connected",
         "connecting": "Connecting",
@@ -942,7 +971,7 @@
       "controlled": "Disabled by automatic control. The {optimizer} decides instead.",
       "controls": "Controls",
       "linkWord": "optimizer",
-      "description": "Uses solar forecast, energy prices and your consumption patterns to plan battery and charging. Data is sent to the evcc optimization service.",
+      "description": "Uses solar forecast, energy prices and your consumption patterns to plan battery and charging.",
       "enable": "Enable Optimizer",
       "info": "For new installations, it may take up to 24 hours until evcc has collected enough data.",
       "title": "Optimizer"
@@ -1064,6 +1093,15 @@
         "example": "Your charging price was {price}. You saved {amount}.",
         "label": "Currency"
       },
+      "location": {
+        "description": "Detects which vehicle is at home. Suggested for tariffs and forecasts. Address search by {provider}.",
+        "label": "Location",
+        "map": "Map",
+        "placeholder": "Address or coordinates",
+        "radius": "Vehicles within {distance} count as at home.",
+        "showMap": "Show on map",
+        "unresolved": "Pick a suggestion or enter coordinates."
+      },
       "siteTitle": {
         "description": "Displayed on main screen and browser tab.",
         "label": "Title"
@@ -1111,10 +1149,17 @@
         "backup": {
           "action": "Download backup...",
           "confirmationButton": "Download backup",
-          "confirmationText": "Download the database file.",
-          "description": "Backup your data to a file. This file can be used to restore your data in case of a system failure.",
+          "confirmationText": "Download a file with all your data.",
+          "description": "Saves all your data to a file. The file includes the passwords and access tokens of your devices and services.",
+          "encrypt": "Encrypt backup",
+          "encryptAdminPassword": "Protected with your administrator password. You need this password to restore the backup.",
+          "encryptBackupPassword": "Protected with the password below. You need this password to restore the backup.",
+          "encryptDisabled": "The file contains your passwords and access tokens in readable form.",
           "title": "Backup"
         },
+        "backupPassword": "Backup password",
+        "backupPasswordRepeat": "Repeat password",
+        "backupPasswordSpaces": "Password must not start or end with a space.",
         "cancel": "Cancel",
         "description": "Backup, restore and reset your data. Useful if you want to move your data to another system.",
         "note": "Note: All above actions only affect your database data. The evcc.yaml configuration file remains unchanged.",
@@ -1133,8 +1178,10 @@
         },
         "restore": {
           "action": "Restore...",
+          "backupPasswordHelp": "The backup is encrypted. Enter the password that was used when it was created.",
+          "backupPasswordInvalid": "Backup password is incorrect.",
           "confirmationButton": "Restore & restart",
-          "confirmationText": "This will overwrite your complete database. Ensure you've downloaded a backup first.",
+          "confirmationText": "This will overwrite your complete database.",
           "description": "Restore your data from a backup file. This will overwrite all your current data.",
           "labelFile": "Backup file",
           "title": "Restore"
