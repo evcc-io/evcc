@@ -1305,10 +1305,14 @@ func TestEndOfHorizonValue(t *testing.T) {
 		{"vehicle, export above import", 0.3, 0.33, false, 0.3 * eta * 0.99},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := endOfHorizonValue([]float32{tc.pN, 2 * tc.pN}, []float32{tc.pE, 2 * tc.pE}, eta, tc.canExport)
+			got := endOfHorizonValue([]float32{tc.pN, 2 * tc.pN}, []float32{tc.pE, 2 * tc.pE}, eta, eta, tc.canExport)
 			assert.InDelta(t, tc.want, got, 1e-6)
 		})
 	}
+
+	// stored energy is worth what it delivers, the export floor what charging stores
+	assert.InDelta(t, 0.3*0.95*0.99, endOfHorizonValue([]float32{0.3}, []float32{0.08}, 0.8, 0.95, true), 1e-6)
+	assert.InDelta(t, 0.33/0.8*1.01, endOfHorizonValue([]float32{0.3}, []float32{0.33}, 0.8, 0.95, true), 1e-6)
 }
 
 func TestGridExportLimit(t *testing.T) {
