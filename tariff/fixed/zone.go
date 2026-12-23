@@ -59,23 +59,7 @@ func ParseZones(specs []ZoneSpec) (Zones, error) {
 	return zones, nil
 }
 
-// implement sort.Interface
-func (r Zones) Len() int {
-	return len(r)
-}
-
-func (r Zones) Less(i, j int) bool {
-	if r[i].Hours.From.Minutes() == r[j].Hours.From.Minutes() {
-		return r[i].Hours.To.Minutes() > r[j].Hours.To.Minutes()
-	}
-	return r[i].Hours.From.Minutes() < r[j].Hours.From.Minutes()
-}
-
-func (r Zones) Swap(i, j int) {
-	r[i], r[j] = r[j], r[i]
-}
-
-// ForDay returns the zones for given day in ascending order
+// ForDayAndMonth returns the zones matching the given day and month in config order
 func (r Zones) ForDayAndMonth(day Day, month Month) Zones {
 	var zones Zones
 	for _, z := range r {
