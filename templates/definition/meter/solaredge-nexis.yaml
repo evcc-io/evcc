@@ -1,0 +1,204 @@
+template: solaredge-nexis
+products:
+  - brand: SolarEdge
+    description:
+      generic: Nexis Inverter
+requirements:
+  description:
+    de: |
+      Laut SolarEdge ist eine einzelne Modbus-TCP-Verbindung zum Wechselrichter vorgesehen. Bei Problemen mit parallelen Zugriffen kann ein [Modbus-Proxy](https://docs.evcc.io/de/reference/configuration/modbusproxy) helfen.
+      Das Template nutzt Modbus ausschließlich zum Lesen.
+    en: |
+      SolarEdge documents support for one Modbus TCP connection at a time. If several applications access the inverter, a [Modbus proxy](https://docs.evcc.io/en/reference/configuration/modbusproxy) can help resolve connection issues.
+      This template only reads data via Modbus.
+discovery:
+  mdns: ["_solaredge-modbus._tcp"]
+  hostname: ["solaredgeinv-*"]
+  mac: ["002702", "84D6C5", "28B77C1", "9405BBA", "480BB25", "88A9A71"]
+protocols: [modbus]
+params:
+  - name: usage
+    choice: ["grid", "pv", "battery"]
+  - name: modbus
+    choice: ["tcpip", "rs485"]
+    id: 1
+    port: 1502
+  - name: maxacpower
+    service: sunspec/read?value=702:WMaxRtg&subdevice=1&{modbus}
+    fallback: true
+  - name: storageunit
+    choice: ["1", "2"]
+    help:
+      de: Jeder Battery Link ist ein eigener Batteriespeicher.
+      en: Each Battery Link is a separate battery storage unit.
+  - preset: battery-params
+  - name: capacity
+    service: modbus/read?address=0xE{storageunit}80&type=holding&encoding=float32nans&scale=0.001&resulttype=float&{modbus}
+    fallback: true
+    advanced: true
+  - name: maxchargepower
+    service: modbus/read?address=0xE{storageunit}44&type=holding&encoding=float32nans&resulttype=int&{modbus}
+    fallback: true
+  - name: maxdischargepower
+    service: modbus/read?address=0xE{storageunit}46&type=holding&encoding=float32nans&resulttype=int&{modbus}
+    fallback: true
+  - name: minsoc
+    service: modbus/read?address=0xE008&type=holding&encoding=float32nans&resulttype=int&{modbus} # Storage Backup Reserved Setting
+    fallback: true
+render: |
+  {{- define "solaredge-nexis-link" -}}
+  {{- $address := add .base .offset -}}
+  source: modbus
+  {{- include "modbus" .config }}
+  register:
+    address: {{ $address }}
+    type: holding
+    encoding: {{ .encoding }}
+  {{- if eq .offset 0x74 }}
+  {{- /* Share the same power reading between the PV and battery meters. */}}
+  block:
+    register: {{ $address }}
+    count: 2
+  {{- end }}
+  {{- end }}
+  type: custom
+  {{- $links := list 0xE100 0xE200 }}
+  {{- if eq .usage "grid" }}
+  power:
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    subdevice: 1 # Metering device
+    value: 203:W
+    scale: -1
+  energy:
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    subdevice: 1 # Metering device
+    value: 203:TotWhImp
+    scale: 0.001
+  returnenergy:
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    subdevice: 1 # Metering device
+    value: 203:TotWhExp
+    scale: 0.001
+  currents:
+    - source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      subdevice: 1 # Metering device
+      value: 203:AphA
+      nan: true
+    - source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      subdevice: 1 # Metering device
+      value: 203:AphB
+      nan: true
+    - source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      subdevice: 1 # Metering device
+      value: 203:AphC
+      nan: true
+  voltages:
+    - source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      subdevice: 1 # Metering device
+      value: 203:PhVphA
+      nan: true
+    - source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      subdevice: 1 # Metering device
+      value: 203:PhVphB
+      nan: true
+    - source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      subdevice: 1 # Metering device
+      value: 203:PhVphC
+      nan: true
+  powers:
+    - source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      subdevice: 1 # Metering device
+      value: 203:WphA
+      nan: true
+      scale: -1
+    - source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      subdevice: 1 # Metering device
+      value: 203:WphB
+      nan: true
+      scale: -1
+    - source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      subdevice: 1 # Metering device
+      value: 203:WphC
+      nan: true
+      scale: -1
+  {{- end }}
+  {{- if eq .usage "pv" }}
+  power:
+    source: calc
+    add:
+      - source: sunspec
+        {{- include "modbus" . | indent 6 }}
+        subdevice: 0
+        value:
+          - 101:DCW
+          - 103:DCW
+      {{- /* DC power includes all Battery Links. An unused link reads N/A and counts as 0. */}}
+      {{- range $links }}
+      - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" 0x74 "encoding" "float32nans") | indent 6 | trim }} # Instantaneous Power
+      {{- end }}
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      subdevice: 1
+      value: 702:WMaxRtg
+  {{- end }}
+  {{- if eq .usage "battery" }}
+  {{- $base := index $links (sub (int (or .storageunit 1)) 1) }}
+  power:
+    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x74 "encoding" "float32nans") | nindent 2 }} # Instantaneous Power
+    scale: -1
+  soc:
+    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x84 "encoding" "float32nans") | nindent 2 }} # State of Energy
+  energy:
+    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x76 "encoding" "uint64snan") | nindent 2 }} # Lifetime Export Energy Counter (discharged)
+    scale: 0.001
+  returnenergy:
+    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x7A "encoding" "uint64snan") | nindent 2 }} # Lifetime Import Energy Counter (charged)
+    scale: 0.001
+  capacity: # a configured value overrides it
+    source: fallback
+    value: {{ .capacity }}
+    fallback:
+      {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x80 "encoding" "float32nans") | nindent 4 }} # Available Energy (usable capacity on Nexis)
+      scale: 0.001
+  {{- if gt (int .minsoc) 0 }}
+  minsoc: {{ .minsoc }} # %
+  {{- else }}
+  minsoc: # read continuously, the reserve can be changed in the app and 0 is valid
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0xE008 # Storage Backup Reserved Setting (%)
+      type: holding
+      encoding: float32nans
+    block:
+      register: 0xE008
+      count: 2
+  {{- end }}
+  maxsoc: {{ .maxsoc }} # %
+  maxchargepower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxchargepower }}
+    fallback:
+      {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x44 "encoding" "float32nans") | nindent 4 }} # Max Charge Continues Power
+  maxdischargepower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxdischargepower }}
+    fallback:
+      {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x46 "encoding" "float32nans") | nindent 4 }} # Max Discharge Continues Power
+  {{- end }}
