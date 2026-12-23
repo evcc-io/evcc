@@ -32,6 +32,9 @@ params:
     service: modbus/read?address=57666&type=holding&encoding=float32s&scale=0.001&resulttype=float&{modbus}
     fallback: true
     advanced: true
+  - name: minsoc
+    service: modbus/read?address=0xE008&type=holding&encoding=float32nans&resulttype=int&{modbus}
+    fallback: true
   - name: maxchargepower
     service: modbus/read?address=57668&type=holding&encoding=float32nans&resulttype=int&{modbus}
     fallback: true
@@ -392,7 +395,18 @@ render: |
         type: holding
         decode: float32s
       scale: 0.001 # Wh to kWh
-  {{- include "battery-minmaxsoc" . }}
+  {{- if gt (int .minsoc) 0 }}
+  minsoc: {{ .minsoc }} # %
+  {{- else }}
+  minsoc: # no fallback plugin: it reads only once and rejects 0, but the reserve can change and 0 % is valid
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0xE008 # Storage Backup Reserved Setting (%)
+      type: holding
+      decode: float32nans
+  {{- end }}
+  maxsoc: {{ .maxsoc }} # %
   maxchargepower: # nameplate rating, a configured value overrides it
     source: fallback
     value: {{ .maxchargepower }}
