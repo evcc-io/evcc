@@ -77,6 +77,22 @@ func TestPlanRequiredDurationUnsampledSoc(t *testing.T) {
 	assert.Equal(t, 30*time.Minute, lp.getPlanRequiredDuration(35, 1000))
 }
 
+func TestPlanMargin(t *testing.T) {
+	withPlanMargin(t)
+
+	assert.Zero(t, planMargin(0), "goal reached")
+	assert.Equal(t, 3*time.Minute, planMargin(time.Hour))
+	assert.Equal(t, 15*time.Minute, planMargin(5*time.Hour))
+	assert.Equal(t, 15*time.Minute, planMargin(10*time.Hour))
+
+	// 3.5 kWh at 1 kW
+	lp := newUnsampledSocLoadpoint(t)
+	assert.Equal(t, 3*time.Hour+40*time.Minute+30*time.Second, lp.getPlanRequiredDuration(35, 1000))
+
+	lp.energyMetrics.totalKWh = 3.5
+	assert.Zero(t, lp.getPlanRequiredDuration(35, 1000), "goal reached")
+}
+
 func TestNextActivePlanUnsampledSoc(t *testing.T) {
 	lp := newUnsampledSocLoadpoint(t)
 	plans := []plan{{Id: 2, Soc: 35, End: time.Now().Add(12 * time.Hour)}}

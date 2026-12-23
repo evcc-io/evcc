@@ -162,7 +162,9 @@ export default defineComponent({
 				...(this.evopt.res.batteries[entry.index]?.state_of_charge || []),
 			];
 			const capacityWh = entry.capacity * 1000;
-			const percent = (v: number) => (capacityWh > 0 ? (v / capacityWh) * 100 : 0);
+			// the margin of a plan may exceed 100%
+			const percent = (v: number) =>
+				capacityWh > 0 ? Math.min((v / capacityWh) * 100, 100) : 0;
 			const count: number[] = [];
 			for (const p of this.parents) count[p] = (count[p] ?? 0) + 1;
 			let previous = -1;

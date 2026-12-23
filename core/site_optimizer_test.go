@@ -521,6 +521,50 @@ func TestApplyPlanGoalSoc(t *testing.T) {
 	assert.Equal(t, 1, lo.CountBy(bat.SCap, func(c float32) bool { return c > 0 }))
 }
 
+// TestPlanMarginWh guards that the margin is the smaller of 5% and 15 minutes at full power
+func TestPlanMarginWh(t *testing.T) {
+	withPlanMargin(t)
+
+	lp := loadpoint.NewMockAPI(gomock.NewController(t))
+	lp.EXPECT().PlanMaxPower().Return(4000.0).AnyTimes()
+
+	bat := &optimizer.BatteryConfig{SInitial: 10000, EtaC: 0.8}
+	assert.Zero(t, planMarginWh(lp, bat, 10000), "goal reached")
+	assert.InDelta(t, 500, planMarginWh(lp, bat, 20000), 1e-6)
+	assert.InDelta(t, 800, planMarginWh(lp, bat, 60000), 1e-3, "15 minutes at 4 kW and 80%")
+}
+
+// TestApplyPlanGoalMargin guards that the margin raises the next goal, but not the limit later plans are compared with
+func TestApplyPlanGoalMargin(t *testing.T) {
+	withPlanMargin(t)
+
+	ctrl := gomock.NewController(t)
+	now := time.Now()
+	first := now.Add(2 * time.Hour)
+
+	vehicle := api.NewMockVehicle(ctrl)
+	vehicle.EXPECT().Capacity().Return(50.0).AnyTimes()
+
+	lp := loadpoint.NewMockAPI(ctrl)
+	lp.EXPECT().PlanMaxPower().Return(11000.0).AnyTimes()
+	lp.EXPECT().GetPlanGoal().Return(80.0, true).AnyTimes()
+	lp.EXPECT().GetVehicle().Return(vehicle).AnyTimes()
+	lp.EXPECT().EffectivePlanTime().Return(first).AnyTimes()
+	lp.EXPECT().GetSocPlanGoals().Return([]loadpoint.PlanGoal{
+		{Time: first, Soc: 80},
+		{Time: now.Add(5 * time.Hour), Soc: 81}, // above the limit, below the first goal's margin
+	}).AnyTimes()
+
+	site := &Site{log: util.NewLogger("foo")}
+
+	bat := optimizer.BatteryConfig{SInitial: 20000, SMax: 40000, CMax: 11000}
+	site.applyPlanGoal(lp, &bat, 32, 0, time.Time{})
+
+	set := func(v float32, _ int) bool { return v > 0 }
+	assert.Equal(t, []float32{41000, 40500}, lo.Filter(bat.SGoal, set))
+	assert.Equal(t, []float32{41000}, lo.Filter(bat.SCap, set), "the cap leaves room for the margin")
+}
+
 // TestPlanGoalsInHorizon guards that the displayed goals keep their SoC above the limit
 func TestPlanGoalsInHorizon(t *testing.T) {
 	ctrl := gomock.NewController(t)

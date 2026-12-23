@@ -145,6 +145,13 @@ func (s *Estimator) VirtualCapacity() float64 {
 	return s.virtualCapacity()
 }
 
+// Efficiency returns the charge efficiency the current gradient implies
+func (s *Estimator) Efficiency() float64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.capacity / s.virtualCapacity()
+}
+
 // learn adds the measurement since the anchor to the gradient at session start, so every session
 // counts with its soc increase. Repeated calls within a session replace the previous measurement.
 func (s *Estimator) learn(socDiff, energyDiff float64) {

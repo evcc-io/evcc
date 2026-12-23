@@ -12,6 +12,17 @@ import (
 	"github.com/evcc-io/evcc/tariff"
 )
 
+// planMarginMax limits the plan margin to the energy of 15 minutes at full power
+const planMarginMax = 15 * time.Minute
+
+// planMarginShare is the share of the remaining charge added to plans to cover estimation errors, zeroed in tests
+var planMarginShare = 0.05
+
+// planMargin returns the margin for the estimated duration, 0 once the goal is reached
+func planMargin(d time.Duration) time.Duration {
+	return min(time.Duration(float64(d)*planMarginShare), planMarginMax).Round(time.Second)
+}
+
 // TODO planActive is not guarded by mutex
 
 // PlanLock contains information about a locked plan.
@@ -84,7 +95,7 @@ func (lp *Loadpoint) GetPlanRemainingEnergy() float64 {
 	return lp.remainingPlanEnergy(energy)
 }
 
-// GetPlanRequiredDuration is the estimated total charging duration
+// GetPlanRequiredDuration is the estimated total charging duration including margin
 func (lp *Loadpoint) GetPlanRequiredDuration(goal, maxPower float64) time.Duration {
 	lp.RLock()
 	defer lp.RUnlock()
@@ -110,8 +121,14 @@ func (lp *Loadpoint) unsampledSoc(v api.Vehicle, estimator *soc.Estimator) (floa
 	return lp.getChargedEnergy() / estimator.VirtualCapacity() * 100, true
 }
 
-// getPlanRequiredDuration is the estimated total charging duration
+// getPlanRequiredDuration is the estimated total charging duration including margin
 func (lp *Loadpoint) getPlanRequiredDuration(goal, maxPower float64) time.Duration {
+	d := lp.estimatedPlanDuration(goal, maxPower)
+	return d + planMargin(d)
+}
+
+// estimatedPlanDuration is the estimated total charging duration without margin
+func (lp *Loadpoint) estimatedPlanDuration(goal, maxPower float64) time.Duration {
 	if lp.socBasedPlanning() {
 		switch v, estimator := lp.getVehicleAndSocEstimator(); {
 		case estimator != nil:
@@ -218,7 +235,13 @@ func (lp *Loadpoint) plannerActive() (active bool) {
 
 	goal, isSocBased := lp.GetPlanGoal()
 	maxPower := lp.PlanMaxPower()
-	requiredDuration := lp.GetPlanRequiredDuration(goal, maxPower)
+
+	lp.RLock()
+	estimatedDuration := lp.estimatedPlanDuration(goal, maxPower)
+	lp.RUnlock()
+	margin := planMargin(estimatedDuration)
+	requiredDuration := estimatedDuration + margin
+
 	if requiredDuration <= 0 {
 		if lp.fullSocPlanContinues(goal, isSocBased) {
 			return true
@@ -241,7 +264,8 @@ func (lp *Loadpoint) plannerActive() (active bool) {
 	}
 
 	var overrun string
-	if excessDuration := requiredDuration - lp.clock.Until(planTime); excessDuration > 0 {
+	// using up the margin is not an overrun yet
+	if excessDuration := estimatedDuration - lp.clock.Until(planTime); excessDuration > 0 {
 		overrun = fmt.Sprintf("overruns by %v, ", excessDuration.Round(time.Second))
 		planOverrun = excessDuration
 		if !lp.planOverrunSent {
@@ -250,10 +274,15 @@ func (lp *Loadpoint) plannerActive() (active bool) {
 		}
 	}
 
+	var efficiency string
+	if _, estimator := lp.getVehicleAndSocEstimator(); isSocBased && estimator != nil {
+		efficiency = fmt.Sprintf("eta: %.0f%%, ", 100*estimator.Efficiency())
+	}
+
 	planStart = planner.Start(plan)
 	planEnd = planner.End(plan)
-	lp.log.DEBUG.Printf("plan: charge %v between %v until %v (%spower: %.0fW, avg cost: %.3f)",
-		planner.Duration(plan).Round(time.Second), planStart.Round(time.Second).Local(), planTime.Round(time.Second).Local(), overrun,
+	lp.log.DEBUG.Printf("plan: charge %v between %v until %v (%s%smargin: %v, power: %.0fW, avg cost: %.3f)",
+		planner.Duration(plan).Round(time.Second), planStart.Round(time.Second).Local(), planTime.Round(time.Second).Local(), overrun, efficiency, margin,
 		maxPower, planner.AverageCost(plan))
 
 	// log plan

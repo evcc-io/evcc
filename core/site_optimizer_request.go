@@ -970,6 +970,13 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 		return
 	}
 
+	// later plans compare with the goal and limit without margin
+	limit := max(float64(bat.SMax), goal)
+
+	margin := planMarginWh(lp, bat, goal)
+	site.log.DEBUG.Printf("plan goal: %.0fWh (eta: %.0f%%, margin: %.0fWh)", goal, 100*etaC(bat), margin)
+	goal += margin
+
 	now := time.Now()
 	end := now.Truncate(tariff.SlotDuration).Add(time.Duration(minLen) * tariff.SlotDuration)
 
@@ -1008,7 +1015,9 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 			return a.Time.Compare(b.Time)
 		})
 
-		limit, prev := float64(bat.SMax), planSlot(now, ts)
+		// goals beyond the horizon do not lift the limit
+		limit, prev := min(limit, float64(bat.SMax)), planSlot(now, ts)
+		withMargin := goal
 		for _, g := range goals {
 			goal := socToWh(vehicle.Capacity(), float64(g.Soc))
 			later := g.Time.After(ts)
@@ -1016,7 +1025,7 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 			switch {
 			case goal <= limit:
 			case later && prev >= 0 && prev < minLen:
-				setPlanCap(bat, minLen, prev, limit)
+				setPlanCap(bat, minLen, prev, max(limit, withMargin))
 			default:
 				// no plan time in the horizon to lift the limit at
 				goal = limit
@@ -1067,6 +1076,16 @@ func planGoalWh(lp loadpoint.API, goal float64, socBased bool, sInitial float32)
 	return float64(sInitial) + lp.GetPlanRemainingEnergy()*1e3
 }
 
+// planMarginWh returns the margin (Wh) on top of the plan goal, the energy equivalent of planMargin.
+// The goal may exceed 100% by it, which only makes the optimizer charge earlier: the loadpoint stops at the goal.
+func planMarginWh(lp loadpoint.API, bat *optimizer.BatteryConfig, goalWh float64) float64 {
+	margin := (goalWh - float64(bat.SInitial)) * planMarginShare
+	if margin <= 0 {
+		return 0
+	}
+	return min(margin, lp.PlanMaxPower()*float64(etaC(bat))*planMarginMax.Hours())
+}
+
 // setPlanGoal sets the goal (Wh) at slot, keeping a higher goal already set there
 func setPlanGoal(bat *optimizer.BatteryConfig, minLen, slot int, goal float64) {
 	if bat.SGoal == nil {
@@ -1102,6 +1121,7 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, bat *optimizer.Battery
 
 	goal, socBased := lp.GetPlanGoal()
 	goalWh := planGoalWh(lp, goal, socBased, bat.SInitial)
+	goalWh += planMarginWh(lp, bat, goalWh)
 	energy := goalWh - float64(bat.SInitial)
 	if energy <= 0 {
 		return demand, 0
@@ -1250,7 +1270,8 @@ func lateChargingWindow(lp loadpoint.API, bat *optimizer.BatteryConfig, now time
 		return 0, time.Time{}
 	}
 
-	remaining := planGoalWh(lp, goal, socBased, bat.SInitial) - float64(bat.SInitial)
+	goalWh := planGoalWh(lp, goal, socBased, bat.SInitial)
+	remaining := goalWh + planMarginWh(lp, bat, goalWh) - float64(bat.SInitial)
 	if remaining <= 0 {
 		return 0, time.Time{}
 	}
