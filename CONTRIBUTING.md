@@ -111,6 +111,14 @@ You can adjust the arguments as needed to e.g. use your live configuration (`-c 
 },
 ```
 
+Demo mode keeps its data in memory and locks the configuration UI. To keep the data and
+modify the configuration, seed a database file once and then run it without `--demo`:
+
+```sh
+evcc --demo --database ~/evcc-demo.db
+evcc --database ~/evcc-demo.db
+```
+
 ### UI
 
 For frontend development start the Vue toolchain in dev-mode. Open http://127.0.0.1:7071/ to get to the live reloading development server. It pulls its data from port 7070 (see above).
