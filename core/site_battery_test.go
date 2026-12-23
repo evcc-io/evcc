@@ -466,11 +466,11 @@ func TestBatteryPendingHeadroom(t *testing.T) {
 		return site, &headroom, update
 	}
 
-	t.Run("held once until headroom", func(t *testing.T) {
+	t.Run("held until headroom", func(t *testing.T) {
 		_, headroom, update := setup(t)
 		*headroom = 500
 		update("a:holddischarge", "c:holddischarge")
-		update()
+		update("a:holddischarge", "c:holddischarge")
 		*headroom = 2000
 		update("a:charge", "c:charge")
 		update()
@@ -481,7 +481,7 @@ func TestBatteryPendingHeadroom(t *testing.T) {
 		*headroom = 1000
 		update("a:charge", "c:holddischarge")
 		*headroom = 0
-		update()
+		update("c:holddischarge")
 		*headroom = 1000
 		update("c:charge")
 	})
@@ -512,7 +512,7 @@ func TestBatteryPendingHeadroom(t *testing.T) {
 		*headroom = 0
 		update("a:holddischarge", "c:holddischarge")
 		site.battery.Devices[c] = batteryMeasurement(80, 0, 80)
-		update()
+		update("a:holddischarge", "c:holddischarge")
 		*headroom = 3000
 		site.battery.Devices[c] = batteryMeasurement(79, 0, 80)
 		update("a:charge")

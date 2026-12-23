@@ -385,9 +385,8 @@ func supportedBatteryMode(supported []api.BatteryMode, mode api.BatteryMode) api
 // batteryDevicePending reports whether the battery still needs the requested mode: the last write failed,
 // its soc was not available or it waits for circuit headroom
 func (site *Site) batteryDevicePending(dev config.Device[api.Meter]) bool {
-	name := dev.Config().Name
-	mode, ok := site.batteryModeApplied[name]
-	return ok && mode == api.BatteryUnknown || site.batteryChargeDeferred[name]
+	mode, ok := site.batteryModeApplied[dev.Config().Name]
+	return ok && mode == api.BatteryUnknown
 }
 
 // batteryModePending reports whether any battery is pending
@@ -416,18 +415,13 @@ func (site *Site) revertBatteryMode() {
 // others into holddischarge.
 //
 // A pending battery that starts charging later than the others needs circuit headroom.
-// It is held until then, without affecting the batteries already charging.
+// It is held and stays pending until then, without affecting the batteries already charging.
 func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 	fromToCharge := site.fromTo(mode, api.BatteryCharge)
 	fromToDischarge := site.fromTo(mode, api.BatteryDischarge)
 
 	if site.batteryModeApplied == nil {
 		site.batteryModeApplied = make(map[string]api.BatteryMode)
-	}
-
-	// headroom was checked for all batteries if charging is requested anew
-	if site.batteryChargeDeferred == nil || mode != api.BatteryUnknown {
-		site.batteryChargeDeferred = make(map[string]bool)
 	}
 
 	devices := site.state().battery.Devices
@@ -473,8 +467,8 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 			continue
 		}
 
-		// after the soc check, a full battery needs no headroom
-		delete(site.batteryChargeDeferred, name)
+		// headroom was checked for all batteries if charging is requested anew, a full battery needs none
+		var waiting bool
 		if mode == api.BatteryUnknown && deviceMode == api.BatteryCharge && site.batteryCircuitManaged() {
 			power, err := batteryDeviceGridChargePower(dev)
 			if err != nil {
@@ -484,7 +478,7 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 			if err == nil && site.batteryChargeHeadroom(startPower+power) {
 				startPower += power
 			} else {
-				site.batteryChargeDeferred[name] = true
+				waiting = true
 				deviceMode = api.BatteryHoldDischarge
 			}
 		}
@@ -512,12 +506,14 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 			} else if site.batteryDevicePending(dev) {
 				// don't repeat a rejected mode
 				delete(site.batteryModeApplied, name)
-				delete(site.batteryChargeDeferred, name)
 			}
 			continue
 		}
 
-		site.batteryModeApplied[name] = deviceMode
+		// a waiting battery stays pending
+		if !waiting {
+			site.batteryModeApplied[name] = deviceMode
+		}
 		site.log.DEBUG.Printf("set battery %s mode: %s", deviceTitleOrName(dev), deviceMode)
 	}
 
