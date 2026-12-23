@@ -145,10 +145,8 @@ func (s *Estimator) VirtualCapacity() float64 {
 	return s.virtualCapacity()
 }
 
-// Efficiency returns the charge efficiency the current gradient implies
-func (s *Estimator) Efficiency() float64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// efficiency returns the charge efficiency the current gradient implies
+func (s *Estimator) efficiency() float64 {
 	return s.capacity / s.virtualCapacity()
 }
 
@@ -167,7 +165,7 @@ func (s *Estimator) learn(socDiff, energyDiff float64) {
 
 	s.learned = s.prior.add(energyDiff, socDiff)
 	s.energyPerSocStep = s.prior.limit(defaultSoc).add(energyDiff, socDiff).PerSoc()
-	s.log.DEBUG.Printf("soc gradient updated: socDiff: %.1f%%, energyDiff: %.0fWh, energyPerSocStep: %.1fWh, virtualCapacity: %.0fWh", socDiff, energyDiff, s.energyPerSocStep, s.virtualCapacity())
+	s.log.DEBUG.Printf("soc gradient updated: socDiff: %.1f%%, energyDiff: %.0fWh, energyPerSocStep: %.1fWh, virtualCapacity: %.0fWh, efficiency: %.0f%%", socDiff, energyDiff, s.energyPerSocStep, s.virtualCapacity(), 100*s.efficiency())
 
 	if s.store != nil {
 		if err := s.store.Set(s.learned); err != nil {
@@ -257,7 +255,7 @@ func (s *Estimator) Soc(fetchedSoc *float64, chargedEnergy float64) float64 {
 	// the first valid soc always takes the sampling path below to seed the baseline.
 	if s.sampled && socDelta == 0 && energyDelta >= 0 {
 		s.vehicleSoc = min(*fetchedSoc+energyDelta/s.energyPerSocStep, 100)
-		s.log.DEBUG.Printf("soc estimated: %.2f%% (vehicle: %.2f%%)", s.vehicleSoc, *fetchedSoc)
+		s.log.DEBUG.Printf("soc estimated: %.2f%% (vehicle: %.2f%%, efficiency: %.0f%%)", s.vehicleSoc, *fetchedSoc, 100*s.efficiency())
 		return s.vehicleSoc
 	}
 

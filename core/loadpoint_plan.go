@@ -273,15 +273,10 @@ func (lp *Loadpoint) plannerActive() (active bool) {
 		}
 	}
 
-	var efficiency string
-	if _, estimator := lp.getVehicleAndSocEstimator(); isSocBased && estimator != nil {
-		efficiency = fmt.Sprintf("eta: %.0f%%, ", 100*estimator.Efficiency())
-	}
-
 	planStart = planner.Start(plan)
 	planEnd = planner.End(plan)
-	lp.log.DEBUG.Printf("plan: charge %v between %v until %v (%s%smargin: %v, power: %.0fW, avg cost: %.3f)",
-		planner.Duration(plan).Round(time.Second), planStart.Round(time.Second).Local(), planTime.Round(time.Second).Local(), overrun, efficiency, margin,
+	lp.log.DEBUG.Printf("plan: charge %v between %v until %v (%smargin: %v, power: %.0fW, avg cost: %.3f)",
+		planner.Duration(plan).Round(time.Second), planStart.Round(time.Second).Local(), planTime.Round(time.Second).Local(), overrun, margin,
 		maxPower, planner.AverageCost(plan))
 
 	// log plan
