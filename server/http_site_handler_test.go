@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util/sponsor"
+	"github.com/gorilla/handlers"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -226,11 +229,58 @@ func TestBackupRestoreHandlers(t *testing.T) {
 	req.Header.Set(backupPasswordHeader, "secret")
 	resp, err := srv.Client().Do(req)
 	require.NoError(t, err)
-	defer resp.Body.Close()
 	assert.Equal(t, http.StatusNoContent, resp.StatusCode)
+	require.NoError(t, resp.Body.Close())
+	// shutdown runs after the response is flushed, wait for the handler to return
+	srv.Close()
 	assert.Equal(t, 1, shutdowns)
 
 	// restore closes the database
 	require.NoError(t, db.NewInstance("sqlite", path))
 	assert.Equal(t, "backup", marker())
+}
+
+func TestJsonWriteLimited(t *testing.T) {
+	// shared references keep the value small while its encoding doubles per level
+	var nested any = 1
+	for range 100 {
+		nested = map[string]any{"a": nested, "b": nested}
+	}
+
+	for _, tc := range []struct {
+		name    string
+		data    any
+		status  int
+		body    string
+		aborted bool
+	}{
+		{"small", map[string]any{"b": "<1>", "a": []any(nil)}, http.StatusOK, `{"a":null,"b":"\u003c1\u003e"}`, false},
+		{"unencodable", math.NaN(), http.StatusBadRequest, "", false},
+		{"single large value", strings.Repeat("x", maxJqResultBytes), http.StatusBadRequest, "", false},
+		{"streamed large value", nested, http.StatusOK, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(handlers.CompressHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				jsonWriteLimited(w, tc.data, maxJqResultBytes)
+			})))
+			defer srv.Close()
+
+			resp, err := http.Get(srv.URL)
+			require.NoError(t, err)
+			defer resp.Body.Close()
+
+			assert.Equal(t, tc.status, resp.StatusCode)
+
+			body, err := io.ReadAll(resp.Body)
+			assert.LessOrEqual(t, len(body), maxJqResultBytes)
+			if tc.aborted {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			if tc.body != "" {
+				assert.Equal(t, tc.body, string(body))
+			}
+		})
+	}
 }

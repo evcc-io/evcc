@@ -75,3 +75,18 @@ type OdometerState struct {
 		}
 	}
 }
+
+type LocationState struct {
+	Data struct {
+		Geometry struct {
+			Status      string
+			Type        string
+			Coordinates []float64
+		}
+		Properties struct {
+			Status    string
+			Heading   string
+			Timestamp time.Time
+		}
+	}
+}

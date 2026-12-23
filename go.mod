@@ -1,6 +1,6 @@
 module github.com/evcc-io/evcc
 
-go 1.27.0
+go 1.27.5
 
 require (
 	dario.cat/mergo v1.0.2
@@ -269,3 +269,5 @@ replace github.com/lorenzodonini/ocpp-go => github.com/evcc-io/ocpp-go v0.0.0-20
 replace github.com/enbility/spine-go => github.com/andig/spine-go v0.7.1-0.20261130230853-fbddb744aaa2
 
 replace github.com/enbility/eebus-go => github.com/andig/eebus-go v0.7.1-0.20261130230853-d7357e5e38b1
+
+replace github.com/itchyny/gojq => github.com/evcc-io/gojq v0.12.22-0.20261223110101-a9048937bfeb

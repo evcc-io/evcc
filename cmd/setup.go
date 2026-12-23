@@ -645,6 +645,11 @@ func configureEnvironment(cmd *cobra.Command, conf *globalconfig.All) error {
 	// setup persistence
 	err := wrapErrorWithClass(ClassDatabase, configureDatabase(conf.Database))
 
+	// demo installation and history, before anything else uses the database
+	if ok, _ := cmd.Flags().GetBool(flagDemoMode); err == nil && ok && !demo.Seeded() {
+		err = wrapErrorWithClass(ClassDatabase, demo.Seed(time.Now()))
+	}
+
 	// the time zone is a setting, it needs the database
 	if err == nil {
 		configureTimezone()
@@ -711,9 +716,9 @@ func configureEnvironment(cmd *cobra.Command, conf *globalconfig.All) error {
 		err = wrapErrorWithClass(ClassGo, configureGo(conf.Go))
 	}
 
-	// demo installation and history
-	if ok, _ := cmd.Flags().GetBool(flagDemoMode); err == nil && ok {
-		err = wrapErrorWithClass(ClassDatabase, demo.Seed(time.Now()))
+	// live values of the demo devices, a demo database needs them without the flag, too
+	if err == nil && demo.Seeded() {
+		err = wrapErrorWithClass(ClassJavascript, demo.Start())
 	}
 
 	return err
@@ -848,6 +853,11 @@ func configureSHM(conf *shm.Config, externalUrl string, site *core.Site, httpd *
 		if err := settings.Json(keys.Shm, &conf); err != nil {
 			return err
 		}
+	}
+
+	if disableSemp {
+		log.INFO.Println("semp service disabled")
+		return nil
 	}
 
 	if err := shm.NewFromConfig(*conf, externalUrl, site, httpd.Addr, httpd.Router()); err != nil {
@@ -1007,6 +1017,12 @@ func configureOCPP(cfg *ocpp.Config, externalUrl string) {
 			log.WARN.Printf("ocpp: failed to load settings: %v", err)
 		}
 	}
+
+	if disableOcpp {
+		ocpp.Disable()
+		return
+	}
+
 	ocpp.NewServer(*cfg, externalUrl)
 
 	// Load proxy forwarding rules from DB if present.
@@ -1034,6 +1050,12 @@ func configureEEBus(conf *eebus.Config) error {
 		}
 	} else if conf.IsConfigured() {
 		yamlSource.eebus = globalconfig.YamlSourceFile
+	}
+
+	// keep the stored config, so the identity and pairings remain when enabled again
+	if disableEEBus {
+		eebus.Disable()
+		return nil
 	}
 
 	if !conf.IsConfigured() {

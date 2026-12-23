@@ -13,6 +13,7 @@ protocols: [http]
 cloud: true
 params:
   - name: securitytoken
+    mask: true
     description:
       generic: "Esios personal Security token"
     help:
