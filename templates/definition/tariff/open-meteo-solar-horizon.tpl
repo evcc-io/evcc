@@ -1,4 +1,4 @@
-{{- define "solar-horizon" -}}
+{{- define "open-meteo-solar-horizon" -}}
 def rad: 0.017453292519943295; # pi / 180
 
 # US Naval Observatory, days since J2000.0 (https://aa.usno.navy.mil/faq/sun_approx)

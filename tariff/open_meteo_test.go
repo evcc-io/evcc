@@ -49,8 +49,8 @@ func TestOpenMeteoHorizonValidation(t *testing.T) {
 	}
 }
 
-func TestSolarHorizon(t *testing.T) {
-	tmpl := templates.Template{Render: `{{ include "solar-horizon" . }}`}
+func TestOpenMeteoSolarHorizon(t *testing.T) {
+	tmpl := templates.Template{Render: `{{ include "open-meteo-solar-horizon" . }}`}
 	defs, _, err := tmpl.RenderResult(templates.Tariff, templates.RenderModeInstance, nil)
 	require.NoError(t, err)
 

@@ -133,7 +133,7 @@ render: |
           e
         end;
       {{- if .horizon }}
-      {{- include "solar-horizon" . | nindent 4 }}
+      {{- include "open-meteo-solar-horizon" . | nindent 4 }}
       [{{ .horizon }}] as $horizon |
       {{- end }}
       .minutely_15 as $h
