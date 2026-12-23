@@ -50,7 +50,10 @@ type Circuit struct {
 // demand is the power and current the circuit reserves for a load
 type demand struct {
 	rank           int
-	power, current float64
+	power, current float64 // reserved, negative credits headroom a stopping load frees
+	pendingPower   float64 // granted share of power the load did not draw when it was set
+	pendingCurrent float64 // granted share of current
+	drawn          float64 // charge power of the load when the demand was set
 	updated        time.Time
 }
 
@@ -385,6 +388,8 @@ func (c *Circuit) Update(loadpoints []api.CircuitLoad) (err error) {
 		}
 	}
 
+	c.updateDemand()
+
 	// meter available
 	if c.meter != nil {
 		return errors.Join(append(errs, c.updateMeters())...)
@@ -426,12 +431,21 @@ func (c *Circuit) SetDemand(load any, rank int, power, current api.CircuitDemand
 	p := reserve(power, c.validateMaxPower(), c.power, reservedPower)
 	i := reserve(current, c.GetMaxCurrent(), c.current, reservedCurrent)
 
+	var drawn float64
+	if l, ok := load.(api.CircuitMeasurements); ok {
+		drawn = l.GetChargePower()
+	}
+
 	c.mu.Lock()
-	if p > 0 || i > 0 {
+	if p != 0 || i != 0 {
 		if c.demand == nil {
 			c.demand = make(map[any]demand)
 		}
-		c.demand[load] = demand{rank: rank, power: p, current: i, updated: time.Now()}
+		c.demand[load] = demand{
+			rank: rank, power: p, current: i,
+			pendingPower: max(0, power.Pending), pendingCurrent: max(0, current.Pending),
+			drawn: drawn, updated: time.Now(),
+		}
 	} else {
 		delete(c.demand, load)
 	}
@@ -440,6 +454,46 @@ func (c *Circuit) SetDemand(load any, rank int, power, current api.CircuitDemand
 
 	if parent != nil {
 		parent.SetDemand(load, rank, power, current)
+	}
+}
+
+// updateDemand releases the granted headroom a load draws by now. The circuit measures the draw
+// every cycle, the load renews its demand only on its own update and would be counted twice.
+func (c *Circuit) updateDemand() {
+	c.mu.RLock()
+	loads := make(map[any]api.CircuitMeasurements)
+	for load, d := range c.demand {
+		if l, ok := load.(api.CircuitMeasurements); ok && d.pendingPower > 0 {
+			loads[load] = l
+		}
+	}
+	c.mu.RUnlock()
+
+	// read outside the lock, the load locks itself
+	drawn := make(map[any]float64, len(loads))
+	for load, l := range loads {
+		drawn[load] = l.GetChargePower()
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	for load, power := range drawn {
+		d, ok := c.demand[load]
+		if !ok || d.pendingPower <= 0 || power <= d.drawn {
+			continue
+		}
+
+		// current is released in proportion, a load without measured currents reports its offer
+		released := min(d.pendingPower, power-d.drawn)
+		releasedCurrent := d.pendingCurrent * released / d.pendingPower
+
+		d.power -= released
+		d.current -= releasedCurrent
+		d.pendingPower -= released
+		d.pendingCurrent -= releasedCurrent
+		d.drawn = power
+		c.demand[load] = d
 	}
 }
 
@@ -456,7 +510,8 @@ func (c *Circuit) Reserved(rank int) (float64, float64) {
 		}
 	}
 
-	return power, current
+	// a credit offsets demand, it adds no headroom
+	return max(0, power), max(0, current)
 }
 
 // ValidatePower validates power request of a load at rank

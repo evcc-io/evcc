@@ -314,3 +314,51 @@ func TestCircuitDemandCappingCircuit(t *testing.T) {
 	assert.Equal(t, 1000.0, sibling.ValidatePower(4, 0, 4000), "lower rank leaves the pending grant")
 	assert.Equal(t, 4000.0, sibling.ValidatePower(5, 0, 4000), "equal rank is first come")
 }
+
+type demandLoad struct{ power float64 }
+
+func (l *demandLoad) GetChargePower() float64     { return l.power }
+func (l *demandLoad) GetMaxPhaseCurrent() float64 { return 0 }
+
+// TestCircuitDemandReleasedWhenDrawn verifies that a pending grant shrinks as the load draws it,
+// the circuit measures the draw before the load renews its demand
+func TestCircuitDemandReleasedWhenDrawn(t *testing.T) {
+	c, err := New(util.NewLogger("foo"), "root", 32, 10000, nil, 0)
+	require.NoError(t, err)
+
+	load := new(demandLoad)
+	c.SetDemand(load, 5, api.CircuitDemand{Pending: 3000}, api.CircuitDemand{Pending: 12})
+
+	load.power = 2000
+	require.NoError(t, c.Update(nil))
+
+	power, current := c.Reserved(4)
+	assert.Equal(t, 1000.0, power)
+	assert.Equal(t, 4.0, current)
+
+	load.power = 5000
+	require.NoError(t, c.Update(nil))
+
+	power, current = c.Reserved(4)
+	assert.Zero(t, power)
+	assert.Zero(t, current)
+}
+
+// TestCircuitDemandCredit verifies that a stopping load credits the headroom it frees against higher ranked demand
+func TestCircuitDemandCredit(t *testing.T) {
+	c, err := New(util.NewLogger("foo"), "root", 0, 10000, nil, 0)
+	require.NoError(t, err)
+	c.power = 8000
+
+	c.SetDemand("high", 5, api.CircuitDemand{Want: 3000, Denied: 3000}, api.CircuitDemand{})
+	c.SetDemand("stopping", 3, api.CircuitDemand{Pending: -2000}, api.CircuitDemand{})
+
+	power, _ := c.Reserved(2)
+	assert.Equal(t, 1000.0, power, "lower rank sheds the rest")
+	power, _ = c.Reserved(4)
+	assert.Equal(t, 3000.0, power, "rank above the credit")
+
+	c.SetDemand("stopping", 3, api.CircuitDemand{Pending: -5000}, api.CircuitDemand{})
+	power, _ = c.Reserved(2)
+	assert.Zero(t, power, "credit adds no headroom")
+}
