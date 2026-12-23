@@ -625,6 +625,13 @@ func (site *Site) batteryRequest(dev config.Device[api.Meter], b types.Measureme
 		}
 	}
 
+	// forced charging has no setpoint, it draws full grid charge power unless the inverter limits itself.
+	// Not planned with an unknown power, that would enforce the default.
+	if bat.ChargeFromGrid {
+		power, err := batteryDeviceGridChargePower(dev)
+		bat.CImpFixed = err == nil && power > 0
+	}
+
 	return bat, detail
 }
 
