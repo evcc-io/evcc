@@ -23,6 +23,9 @@ params:
     choice: ["tcpip", "rs485"]
     id: 1
     port: 1502
+  - name: maxacpower
+    service: sunspec/read?value=702:WMaxRtg&subdevice=1&{modbus}
+    fallback: true
   - name: storageunit
     choice: ["1", "2"]
     help:
@@ -30,9 +33,15 @@ params:
       en: Each Battery Link is a separate battery storage unit.
   - preset: battery-params
   - name: capacity
-    help:
-      de: Leer lassen, um sie aus dem Battery Link zu lesen.
-      en: Leave empty to read it from the Battery Link.
+    service: modbus/read?address=0xE{storageunit}80&type=holding&encoding=float32nans&scale=0.001&resulttype=float&{modbus}
+    fallback: true
+    advanced: true
+  - name: maxchargepower
+    service: modbus/read?address=0xE{storageunit}44&type=holding&encoding=float32nans&resulttype=int&{modbus}
+    fallback: true
+  - name: maxdischargepower
+    service: modbus/read?address=0xE{storageunit}46&type=holding&encoding=float32nans&resulttype=int&{modbus}
+    fallback: true
   - name: minsoc
     help:
       de: Leer lassen oder 0 eingeben, um die Backup-Reserve des Wechselrichters zu verwenden.
@@ -140,11 +149,14 @@ render: |
       {{- range $links }}
       - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" 0x74 "encoding" "float32nans") | indent 6 | trim }} # Instantaneous Power
       {{- end }}
-  maxacpower:
-    source: sunspec
-    {{- include "modbus" . | indent 2 }}
-    subdevice: 1
-    value: 702:WMaxRtg
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      subdevice: 1
+      value: 702:WMaxRtg
   {{- end }}
   {{- if eq .usage "battery" }}
   {{- $base := index $links (sub (int (or .storageunit 1)) 1) }}
@@ -159,13 +171,12 @@ render: |
   returnenergy:
     {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x7A "encoding" "uint64snan") | nindent 2 }} # Lifetime Import Energy Counter (charged)
     scale: 0.001
-  {{- if .capacity }}
-  {{- include "battery-capacity" . }}
-  {{- else }}
-  capacity:
-    {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x80 "encoding" "float32nans") | nindent 2 }} # Available Energy (usable capacity on Nexis)
-    scale: 0.001
-  {{- end }}
+  capacity: # a configured value overrides it
+    source: fallback
+    value: {{ .capacity }}
+    fallback:
+      {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x80 "encoding" "float32nans") | nindent 4 }} # Available Energy (usable capacity on Nexis)
+      scale: 0.001
   {{- if gt (int .minsoc) 0 }}
   minsoc: {{ .minsoc }} # %
   {{- else }}
@@ -181,5 +192,14 @@ render: |
       count: 2
   {{- end }}
   maxsoc: {{ .maxsoc }} # %
-  {{- include "battery-power" . }}
+  maxchargepower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxchargepower }}
+    fallback:
+      {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x44 "encoding" "float32nans") | nindent 4 }} # Max Charge Continues Power
+  maxdischargepower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxdischargepower }}
+    fallback:
+      {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x46 "encoding" "float32nans") | nindent 4 }} # Max Discharge Continues Power
   {{- end }}
