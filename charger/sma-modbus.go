@@ -215,10 +215,10 @@ func NewSmaModbus(ctx context.Context, settings modbus.Settings) (api.Charger, e
 		}
 	}
 
-	// keep an existing setpoint alive, the loadpoint does not rewrite an unchanged state
+	// renew an existing setpoint right away, the charger may already run on fallback values and the loadpoint does not rewrite an unchanged state
 	if v, err := wb.readHolding32(smaModbusRegWSptMin); err == nil && v != smaModbusNaN32 {
 		wb.setpoint = &v
-		wb.renew = time.Now().Add(min(wb.refresh, smaModbusRefresh))
+		wb.renew = time.Now()
 	}
 
 	go wb.watchdog(ctx)
