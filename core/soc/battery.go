@@ -10,6 +10,10 @@ import (
 // minBatteryPower is the power in W below which a battery idles and self-discharge distorts the measurement
 const minBatteryPower = 100.0
 
+// maxBatteryGap is the time between samples above which the energy in between is unknown, e.g. after failed reads.
+// shortcut: a site interval above it never learns, derive it from the interval if that is needed
+const maxBatteryGap = 5 * time.Minute
+
 // DischargeEfficiency returns the discharge efficiency the gradient implies for the capacity in Wh and if it is plausible
 func (g Gradient) DischargeEfficiency(capacity float64) (float64, bool) {
 	if g.Soc <= 0 || g.Energy <= 0 {
@@ -56,19 +60,18 @@ func (b *BatteryLearner) Update(now time.Time, power, soc, capacity float64) {
 		dir = -1
 	}
 
-	first := b.prevTime.IsZero()
-	dt := now.Sub(b.prevTime).Hours()
+	dt := now.Sub(b.prevTime)
 	prevSoc := b.prevSoc
 	b.prevSoc, b.prevTime = soc, now
 
-	// a direction change, idling or the first sample starts over at the next soc change
-	if first || dir == 0 || dir != b.dir {
+	// a direction change, idling or a gap like before the first sample starts over at the next soc change
+	if dt > maxBatteryGap || dir == 0 || dir != b.dir {
 		b.dir = dir
 		b.anchored = false
 		return
 	}
 
-	b.energy += math.Abs(power) * dt
+	b.energy += math.Abs(power) * dt.Hours()
 
 	if soc == prevSoc {
 		return
