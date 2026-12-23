@@ -19,6 +19,7 @@ params:
       de: Benötigt, damit evcc das Fahrzeug aufwecken kann, wenn die Ladung nicht startet. Die PIN der App. Bei der ersten Nutzung wird eine SMS mit einem Code gesendet. Diesen als SMS-Code eintragen und speichern.
   - name: smsCode
     advanced: true
+    private: true
     description:
       en: SMS code
       de: SMS-Code
