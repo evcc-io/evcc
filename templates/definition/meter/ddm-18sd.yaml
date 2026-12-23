@@ -3,11 +3,13 @@ products:
   - brand: DDM
     description:
       generic: DDM18SD
+protocols: [modbus]
 params:
   - name: usage
     choice: ["pv", "charge"]
   - name: modbus
     choice: ["rs485"]
+    id: 1
 render: |
   type: mbmd
   {{- include "modbus" . }}

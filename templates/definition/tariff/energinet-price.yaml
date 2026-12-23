@@ -7,6 +7,8 @@ requirements:
   evcc: ["skiptest"]
 group: price
 countries: ["DK"]
+protocols: [http]
+cloud: true
 params:
   - name: region
     example: dk1
@@ -19,7 +21,7 @@ render: |
   {{ include "base" . }}
   forecast:
     source: http
-    uri: https://api.energidataservice.dk/dataset/DayAheadPrices?start=now&filter={"PriceArea":["{{ .region }}"]}
+    uri: https://api.energidataservice.dk/dataset/DayAheadPrices?start=now-PT15M&filter={"PriceArea":["{{ .region }}"]}
     jq: |
       [.records[]
         | {

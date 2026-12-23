@@ -20,6 +20,7 @@ declare global {
       customEmail: string;
       customPhone: string;
       customTheme: THEME;
+      customExtTitle: string;
     };
   }
   interface Window {
@@ -32,6 +33,26 @@ declare global {
 export type AuthProviders = Record<string, { id: string; authenticated: boolean }>;
 
 export type DeviceColors = Record<string, string>;
+
+/** Setup checklist item. */
+export type OnboardingItem =
+  | "battery"
+  | "pv"
+  | "grid"
+  | "loadpoint"
+  | "heater"
+  | "consumer"
+  | "gridImport"
+  | "gridExport"
+  | "co2"
+  | "solar";
+/** Setup wizard and checklist state. */
+export interface OnboardingState {
+  /** Setup wizard was finished or skipped. */
+  done: boolean;
+  /** Dismissed setup checklist items. */
+  dismissed: OnboardingItem[];
+}
 /** Color assigned to a device for consistent UI display. */
 export type DeviceColorEntry = {
   /** Device title the color is assigned to. */
@@ -164,6 +185,8 @@ export interface State {
   experimental?: boolean;
   /** Initial setup is required. */
   setupRequired?: boolean;
+  /** Setup wizard and checklist state. */
+  onboarding?: OnboardingState;
   /** Startup has completed. */
   startupCompleted?: boolean;
   /** HTTP API is ready to accept requests. */
@@ -197,10 +220,15 @@ export interface State {
    */
   system?: string;
   /**
-   * Server time zone abbreviation and UTC offset.
-   * @example "CEST +02:00"
+   * Time zone as IANA name. Empty if the system time zone has no known name.
+   * @example "Europe/Berlin"
    */
   timezone?: string;
+  /**
+   * Time zone set in the site settings as IANA name, applies after a restart. Empty if the system time zone is used.
+   * @example "Europe/Berlin"
+   */
+  timezoneConfigured?: string;
   /** Aggregated home battery state. */
   battery?: Battery;
   /** Current operation mode of the home battery. */
@@ -209,6 +237,10 @@ export interface State {
   grid?: Meter;
   /** A grid meter is configured. */
   gridConfigured?: boolean;
+  /** Grid connection, with or without neutral conductor. */
+  gridConnection?: GRID_CONNECTION;
+  /** Nominal grid voltage in V, line-to-line without neutral. */
+  voltage?: number;
   /** Solar meters. One entry per configured meter. */
   pv?: Meter[];
   /** Total solar power in W. Sum of all solar meters. */
@@ -229,12 +261,20 @@ export interface State {
   residualPower?: number;
   /** Static grid export power limit in W used as optimizer constraint, 0 = disabled. An active HEMS curtailment takes precedence. */
   gridExportLimit?: number;
+  /** Highest 15-min average grid import of the current month in W. */
+  gridPeak?: number;
+  /** Highest 15-min average grid import per day of the current month in W, starting with the 1st. */
+  gridPeakDays?: (number | null)[];
+  /** Floor in W of the grid import peak target, 0 = disabled. */
+  gridPeakBaseline?: number;
+  /** Active grid import target in W from baseline and month's peak, 0 = none or suspended by fast charging. */
+  gridPeakTarget?: number;
   /** Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average. */
   profilePercentile?: number | null;
-  /** Share of green energy in home consumption, between 0 and 1. */
-  greenShareHome?: number;
-  /** Share of green energy used for charging, between 0 and 1. */
-  greenShareLoadpoints?: number;
+  /** Self-sufficiency of home consumption between 0 and 1, counting solar energy directly or via the home battery. */
+  autarkyHome?: number;
+  /** Self-sufficiency of charging between 0 and 1, counting solar energy directly or via the home battery. */
+  autarkyLoadpoints?: number;
   /** Configured tariffs. Structure depends on configuration. */
   tariffs?: GenericConfigStatus;
   /** Current grid energy price per kWh in the configured currency. */
@@ -245,13 +285,13 @@ export interface State {
   tariffCo2?: number;
   /** Current cost of solar production per kWh in the configured currency. */
   tariffSolar?: number;
-  /** Current energy price of home consumption per kWh, taking the green energy share into account. */
+  /** Current energy price of home consumption per kWh. Solar at the feed-in price, home battery at the price of its stored energy. */
   tariffPriceHome?: number;
-  /** Current energy price of charging per kWh, taking the green energy share into account. */
+  /** Current energy price of charging per kWh. Solar at the feed-in price, home battery at the price of its stored energy. */
   tariffPriceLoadpoints?: number;
-  /** Current CO₂ emissions of home consumption in g/kWh, taking the green energy share into account. */
+  /** Current CO₂ emissions of home consumption in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy. */
   tariffCo2Home?: number;
-  /** Current CO₂ emissions of charging in g/kWh, taking the green energy share into account. */
+  /** Current CO₂ emissions of charging in g/kWh. Solar at zero, home battery at the CO₂ of its stored energy. */
   tariffCo2Loadpoints?: number;
   /** Current outside temperature in °C. */
   tariffTemperature?: number;
@@ -324,6 +364,8 @@ export interface State {
   statistics?: Statistics;
   /** Authentication is disabled. */
   authDisabled?: boolean;
+  /** Network services disabled by flag or environment variable. */
+  disabledServices?: string[];
   /** Path of the evcc configuration file. */
   config?: string;
   /** Path of the evcc database. */
@@ -334,12 +376,16 @@ export interface State {
   ocppforwarder?: OcppForwarder;
   /** Battery optimizer is enabled. */
   optimizer?: boolean;
+  /** Optimizer uses a custom OPTIMIZER_URI instead of optimizer.evcc.io. */
+  optimizerSelfHosted?: boolean;
   /** What the optimizer controls instead of only advising: nothing, the home battery, or battery and loadpoints. */
   optimizerAutomatic?: OPTIMIZER_AUTOMATIC;
   /** Selected battery optimizer charging strategy. */
   optimizerChargingStrategy?: string;
   /** Available battery optimizer charging strategies. */
   optimizerChargingStrategies?: string[];
+  /** Forecast uncertainty the optimizer hedges against. Null plans on the forecasts as they are. */
+  optimizerRiskProfile?: RiskProfile | null;
   /** Built-in MCP server is enabled. */
   mcp?: boolean;
   /** Instance runs in demo mode. */
@@ -370,12 +416,14 @@ export interface OcppConfig {
   port: number;
 }
 
-/** A rule forwarding an OCPP station to an upstream backend. */
+/** A forwarding of an OCPP station to an upstream backend. A station can have several, at most one beyond reporting. */
 export interface OcppForwarderRule {
   /** Station id to forward. */
   stationId: string;
   /** URL of the upstream OCPP backend. */
   upstreamUrl: string;
+  /** What the upstream backend may do. */
+  mode: OCPP_FORWARDER_MODE;
   /** Password for upstream authentication. Redacted. */
   password?: string;
   /** Station id used towards the upstream backend. */
@@ -386,19 +434,28 @@ export interface OcppForwarderRule {
   insecure?: boolean;
   /** CA certificate for TLS connections. */
   caCert?: string;
-  /** Only forward read operations to the station. */
-  readOnly?: boolean;
+}
+
+/** What an upstream backend may do with a station: receive its data, also approve and bill charging, or also send commands. */
+export enum OCPP_FORWARDER_MODE {
+  REPORT = "report",
+  AUTHORIZE = "authorize",
+  CONTROL = "control",
 }
 
 /** OCPP forwarder rules and upstream connection status. */
 export interface OcppForwarder extends ConfigStatus<OcppForwarderRule[], OcppForwarderSession[]> {}
 
-/** Connection status of an OCPP forwarder rule. */
+/** Connection status of one forwarding of an OCPP station. */
 export interface OcppForwarderSession {
   /** Charger id. */
   chargerId: string;
   /** URL of the upstream OCPP backend. */
   upstreamUrl: string;
+  /** Station id used towards the upstream backend. */
+  upstreamStationId?: string;
+  /** What the upstream backend may do. */
+  mode: OCPP_FORWARDER_MODE;
   /** Connection to the upstream backend is established. */
   upstreamConnected: boolean;
   /** Last connection error. */
@@ -498,6 +555,10 @@ export interface ConfigCharger extends Omit<Entity, "type"> {
   type: ConfigType;
 }
 
+export interface ConfigTempSensor extends Entity {
+  deviceProduct: string;
+}
+
 export interface ConfigMeter extends Entity {
   deviceProduct: string;
   deviceTitle?: string;
@@ -521,12 +582,16 @@ export interface LoadpointThreshold {
   threshold: number;
 }
 
+/** Demand forecast strategy of a heating loadpoint. */
+export type DemandPredictor = "daily" | "weekday" | "temperature";
+
 export interface ConfigLoadpoint {
   id?: number;
   name?: string;
   disable?: boolean;
   charger: string;
   meter: string;
+  tempSensor: string;
   vehicle: string;
   title: string;
   defaultMode: string;
@@ -540,6 +605,8 @@ export interface ConfigLoadpoint {
   planStrategy?: PlanStrategy;
   limitEnergy?: number;
   limitSoc?: number;
+  minSoc?: number;
+  demandPredictor?: DemandPredictor;
   circuit?: string;
   thresholds: {
     enable: LoadpointThreshold;
@@ -597,13 +664,13 @@ export interface Loadpoint {
   chargePower: number;
   /** Estimated remaining charging time in seconds. */
   chargeRemainingDuration?: number;
-  /** Estimated remaining energy in kWh. */
+  /** Estimated remaining energy in Wh. */
   chargeRemainingEnergy?: number;
   /** Total energy imported by the charge meter in kWh. */
   chargeTotalImport?: number;
   /** Charging voltage per phase in V. */
   chargeVoltages?: number[];
-  /** Energy charged in the current charging session in kWh. */
+  /** Energy charged in the current charging session in Wh. */
   chargedEnergy: number;
   /** The connected vehicle is not identified automatically by its status. */
   chargerFeatureAutodetectDisabled: boolean;
@@ -741,13 +808,13 @@ export interface Loadpoint {
   pvAction: PV_ACTION;
   /** Remaining time until the pending charge start or stop action executes, in seconds. */
   pvRemaining: number;
-  /** Energy used in the last 24 hours in kWh. */
-  last24hEnergy?: number;
-  /** Energy used in the last 7 days in kWh. */
-  last7dEnergy?: number;
+  /** Energy stats of the last 24 hours. */
+  last24h?: PeriodStats;
+  /** Energy stats of the last 7 days. */
+  last7d?: PeriodStats;
   /** Average CO₂ emissions of the current charging session in g/kWh. */
   sessionCo2PerKWh: number | null;
-  /** Energy charged in the current charging session in kWh. */
+  /** Energy charged in the current charging session in Wh. */
   sessionEnergy: number;
   /** Total cost of the current charging session in the configured currency. */
   sessionPrice: number | null;
@@ -779,7 +846,7 @@ export interface Loadpoint {
   suggestion?: LoadpointSuggestion | null;
   /** Loadpoint title for UI display. */
   title: string;
-  /** Energy used since midnight in kWh. */
+  /** Energy used since midnight in Wh. */
   todayEnergy?: number;
   /** Climater of the connected vehicle is active. */
   vehicleClimaterActive: boolean | null;
@@ -803,6 +870,20 @@ export interface Loadpoint {
   batteryBoostLimit: number;
   /** Display-only UI settings. */
   ui?: LoadpointUi;
+}
+
+/** Energy stats of a loadpoint over a period, attributed per 15-minute slot like the energy page. */
+export interface PeriodStats {
+  /** Energy used in Wh. */
+  energy: number;
+  /** Energy from solar in Wh. */
+  pvEnergy: number;
+  /** Energy from the home battery in Wh. */
+  batteryEnergy: number;
+  /** Average energy price per kWh in the configured currency. */
+  pricePerKWh: number | null;
+  /** Total cost in the configured currency. */
+  price: number | null;
 }
 
 export interface UiLoadpoint extends Loadpoint {
@@ -832,6 +913,12 @@ export enum THEME {
   AUTO = "auto",
   LIGHT = "light",
   DARK = "dark",
+}
+
+/** Grid connection, with or without neutral conductor. */
+export enum GRID_CONNECTION {
+  THREE_PHASE_FOUR_WIRE = "3p4w",
+  THREE_PHASE_THREE_WIRE = "3p3w",
 }
 
 /** Currency in ISO 4217 format. */
@@ -903,7 +990,7 @@ export enum ALWAYS_CHARGE {
 export enum BATTERY_MODE {
   UNKNOWN = "unknown",
   NORMAL = "normal",
-  HOLD = "hold",
+  HOLDDISCHARGE = "holddischarge",
   CHARGE = "charge",
   HOLDCHARGE = "holdcharge",
   DISCHARGE = "discharge",
@@ -953,8 +1040,11 @@ export type SessionInfoKey =
   | "price"
   | "emission"
   | "co2"
-  | "last24hEnergy"
-  | "last7dEnergy";
+  | `${SessionInfoPeriod}${SessionInfoPeriodValue}`;
+
+export type SessionInfoPeriod = "last24h" | "last7d";
+
+export type SessionInfoPeriodValue = "Energy" | "Solar" | "AvgPrice" | "Price";
 
 /** Sponsorship status. */
 export interface SponsorStatus {
@@ -1146,12 +1236,15 @@ export interface Notification {
   message: string;
   time: Date;
   level: string;
+  area?: string;
   lp: number;
   count: number;
 }
 
 /** Measurement data of a single meter. */
 export interface Meter {
+  /** Config id of the meter. Unset for meters defined in evcc.yaml. */
+  id?: number;
   /** Unique device name of the meter. */
   name?: string;
   /** Current power in W. */
@@ -1168,6 +1261,8 @@ export interface Meter {
   powers?: number[];
   /** Current per phase in A. */
   currents?: number[];
+  /** Voltage per phase in V. */
+  voltages?: number[];
 }
 
 /** Projected home battery charge levels based on the solar and price forecast. */
@@ -1207,12 +1302,18 @@ export interface Battery {
   devices?: BatteryMeter[];
   /** Projected charge levels based on the solar and price forecast. */
   forecast?: BatteryForecast;
+  /** Average price of the stored energy per kWh, in the configured currency. Derived from how the battery was charged. */
+  price?: number;
+  /** Average CO₂ emissions of the stored energy in g/kWh. Derived from how the battery was charged. */
+  co2?: number;
+  /** Share of solar energy in the stored energy, between 0 and 1. Derived from how the battery was charged. */
+  pvShare?: number;
 }
 
 /** Battery optimizer suggestion for a home battery. */
 export interface BatterySuggestion {
   /** Suggested operation mode. */
-  action: "normal" | "hold" | "charge" | "holdcharge" | "discharge";
+  action: "normal" | "holddischarge" | "charge" | "holdcharge" | "discharge";
   /** Recommended charge power in W. */
   charge?: number;
   /** Recommended discharge power in W. */
@@ -1234,7 +1335,9 @@ export interface LoadpointSuggestion {
   /** Planned site grid flow of the slot in W, positive means import. */
   grid?: number;
   /** Planned home battery discharge feeding the site in W. */
-  battery?: number;
+  batteryDischarge?: number;
+  /** Planned home battery charge in W. */
+  batteryCharge?: number;
   /** Suggestion differs from the current operating mode. */
   actionable?: boolean;
 }
@@ -1261,10 +1364,8 @@ export interface BatteryMeter extends Meter {
 export interface RepeatingPlan {
   /** Weekdays the plan is active. 0 is Sunday, 6 is Saturday. */
   weekdays: number[];
-  /** Target time in HH:MM format. */
+  /** Target time in HH:MM format, in the time zone of the `timezone` state. */
   time: string;
-  /** Time zone of the target time, like Europe/Berlin. */
-  tz: string;
   /** SoC goal in %. */
   soc: number;
   /** Plan is active. */
@@ -1304,6 +1405,16 @@ export interface StaticEnergyPlan {
   time: Date;
 }
 
+/** Forecast uncertainty the optimizer hedges against. */
+export interface RiskProfile {
+  /** Share of the solar forecast a slot may fall short of, between 0 and 1. */
+  solar: number;
+  /** Share of the demand forecast a slot may exceed, between 0 and 1. */
+  demand: number;
+  /** 15min slots per day that deviate adversely, above 0 up to 96. */
+  budget: number;
+}
+
 /** Charging plan strategy. */
 export interface PlanStrategy {
   /** Force continuous charging without gaps. */
@@ -1336,6 +1447,8 @@ export interface Vehicle {
   features?: string[];
   /** Usable battery capacity in kWh. */
   capacity?: number;
+  /** Maximum number of phases supported by the vehicle. Zero means unknown. */
+  phases?: number;
   /** Vehicle icon name for UI display. */
   icon?: string;
 }
@@ -1360,6 +1473,8 @@ export interface Rate {
   end: Date;
   /** Price per kWh in the configured currency or emissions in g/kWh. */
   value: number;
+  /** Predicted value that may still be replaced by an actual one. */
+  estimate?: boolean;
 }
 
 export interface Slot {
@@ -1374,8 +1489,8 @@ export interface Slot {
   selectable?: boolean | null;
 }
 
-/** A forecast time slot as [start, end, value] array. Start and end are unix seconds. Value unit depends on the forecast type. */
-export type ForecastSlot = [number, number, number];
+/** A forecast time slot as [start, end, value] array. Start and end are unix seconds. Value unit depends on the forecast type. A trailing 1 marks an estimate. */
+export type ForecastSlot = [number, number, number] | [number, number, number, 1];
 
 /** A forecast value at a point in time as [ts, val] array. ts is unix seconds, val is power in W. */
 export type TimeseriesEntry = [number, number];
@@ -1430,6 +1545,7 @@ export interface UiForecastSlot {
   start: number;
   end: number;
   value: number;
+  estimate?: boolean;
 }
 
 export interface UiSolarDetails extends Omit<SolarDetails, "timeseries"> {
@@ -1460,6 +1576,7 @@ export interface SelectOption<T> {
   value: T;
   count?: number;
   disabled?: boolean;
+  group?: string;
 }
 
 export type DeviceType =
@@ -1471,7 +1588,8 @@ export type DeviceType =
   | "tariff"
   | "hems"
   | "circuit"
-  | "curtailer";
+  | "curtailer"
+  | "tempsensor";
 export type MeterType =
   | "grid"
   | "pv"
@@ -1507,6 +1625,7 @@ export interface EvOpt {
   req: OptimizationInput;
   res: OptimizationResult;
   details: OptimizationDetails;
+  hosted: boolean;
 }
 
 // last plan explanation, plan is the updated time of the explained plan
@@ -1588,6 +1707,7 @@ export interface BatteryDetail {
   title: string; // Display title
   name: string; // Internal name/identifier
   capacity: number; // Battery capacity (kWh)
+  planGoals?: { time: string; soc: number }[]; // Vehicle plan goals within the horizon (%), not capped at the limit
 }
 
 // Single profile summarized into the household demand time series

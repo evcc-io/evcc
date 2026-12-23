@@ -20,6 +20,7 @@ type PolestarGRPC struct {
 }
 
 func init() {
+	registry.Add("polestar", NewPolestarGRPCFromConfig)
 	registry.Add("polestar-grpc", NewPolestarGRPCFromConfig)
 }
 
@@ -69,7 +70,7 @@ func NewPolestarGRPCFromConfig(other map[string]any) (api.Vehicle, error) {
 		return v, fmt.Errorf("grpc: %w", err)
 	}
 
-	v.GrpcProvider = legacy.NewGrpcProvider(grpcAPI, api, vehicle.VIN, cc.Timeout, cc.Cache)
+	v.GrpcProvider = legacy.NewGrpcProvider(grpcAPI, vehicle.VIN, cc.Timeout, cc.Cache)
 
 	return v, nil
 }

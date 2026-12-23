@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"os"
+	"strconv"
 	"strings"
 
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/util/templates"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
@@ -25,6 +28,18 @@ const (
 	flagDisableAuth            = "disable-auth"
 	flagDisableAuthDescription = "Disable authentication (dangerous)"
 
+	flagDisableOnboarding            = "disable-onboarding"
+	flagDisableOnboardingDescription = "Skip the setup wizard and checklist"
+
+	flagDisableEEBus            = "disable-eebus"
+	flagDisableEEBusDescription = "Disable EEBUS service"
+
+	flagDisableOcpp            = "disable-ocpp"
+	flagDisableOcppDescription = "Disable OCPP service"
+
+	flagDisableSemp            = "disable-semp"
+	flagDisableSempDescription = "Disable SEMP server for SMA Home Manager"
+
 	flagCustomCss            = "custom-css"
 	flagCustomCssDescription = "Additional user-defined CSS file for custom styling. No compatibility guarantees."
 
@@ -33,6 +48,9 @@ const (
 
 	flagCustomLogoDark            = "custom-logo-dark"
 	flagCustomLogoDarkDescription = "Custom dark-mode logo file (svg, png) replacing the evcc logo in the UI. Requires custom-logo-light."
+
+	flagCustomIcon            = "custom-icon"
+	flagCustomIconDescription = "Custom app icon file (png, square, 512x512 recommended) used for browser tab, home screen and app install."
 
 	flagCustomBrand            = "custom-brand"
 	flagCustomBrandDescription = "Custom brand name shown in the UI"
@@ -49,8 +67,14 @@ const (
 	flagCustomTheme            = "custom-theme"
 	flagCustomThemeDescription = "Default UI theme (auto, light, dark). Users can override in the UI."
 
+	flagCustomExtPort            = "custom-ext-port"
+	flagCustomExtPortDescription = "Port of a local web service proxied at /ext/, also via remote access. The service is reached via HTTP on 127.0.0.1 and shares the evcc origin: it receives the logged-in user's session, and its cookies and headers apply to the whole origin. Only use trusted services, their login must be cookie or form based."
+
+	flagCustomExtTitle            = "custom-ext-title"
+	flagCustomExtTitleDescription = "Title of the more menu entry linking to the custom-ext-port service"
+
 	flagBatteryMode                = "battery-mode"
-	flagBatteryModeDescription     = "Set battery mode (normal, hold, charge, holdcharge, discharge)"
+	flagBatteryModeDescription     = "Set battery mode (normal, holddischarge, charge, holdcharge, discharge)"
 	flagBatteryModeWait            = "battery-mode-wait"
 	flagBatteryModeWaitDescription = "Wait given duration during which potential watchdogs are active"
 
@@ -108,6 +132,30 @@ var flagTemplateTypeDescription = "Custom template type (" + strings.Join(
 	lo.Map([]templates.Class{templates.Charger, templates.Meter, templates.Tariff, templates.Vehicle}, func(t templates.Class, _ int) string {
 		return t.String()
 	}), ", ") + ") (debug only)"
+
+// disabledServices returns the settings keys of all services disabled by flag or environment
+func disabledServices() []string {
+	res := make([]string, 0)
+	for _, s := range []struct {
+		key      string
+		disabled bool
+	}{
+		{keys.Ocpp, disableOcpp},
+		{keys.Shm, disableSemp},
+		{keys.EEBus, disableEEBus},
+	} {
+		if s.disabled {
+			res = append(res, s.key)
+		}
+	}
+	return res
+}
+
+// envBool returns the boolean value of an environment variable, false if unset or invalid
+func envBool(key string) bool {
+	res, _ := strconv.ParseBool(os.Getenv(key))
+	return res
+}
 
 func bind(cmd *cobra.Command, key string, flagName ...string) {
 	name := key

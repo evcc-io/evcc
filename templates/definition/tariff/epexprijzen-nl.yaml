@@ -9,6 +9,8 @@ requirements:
     de: Aktuelle Energiepreise in den Niederlanden. Preise enthalten standardmäßig Energiesteuer und Anbietergebühr. Wenn 'tax' oder 'charges' konfiguriert sind, werden die enthaltenen Beträge automatisch abgezogen, um Doppelzählungen zu vermeiden.
 group: price
 countries: ["NL"]
+protocols: [http]
+cloud: true
 params:
   - name: provider
     description:
@@ -23,25 +25,31 @@ params:
         "delta-energie",
         "easyenergy",
         "eneco",
-        "energie-vanons",
         "energiedirect",
         "energiek",
+        "energie-vanons",
         "energyzero",
         "engie",
         "essent",
         "frank-energie",
         "frank-energie-slim",
+        "greenchoice",
         "groenpand",
         "hegg",
         "innova",
+        "liveenergy",
+        "mega",
         "nextenergy",
+        "noord-energie",
         "oxxio",
         "powerpeers",
+        "pure-energie",
         "quatt-energy",
         "samenom",
         "samsam",
         "sunergy",
         "tibber",
+        "tinqe",
         "vandebron",
         "vattenfall",
         "zonneplan",

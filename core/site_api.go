@@ -14,6 +14,7 @@ import (
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util/config"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/samber/lo"
 )
 
@@ -49,7 +50,7 @@ func filterConfigurableCurtailers(ref []string) []string {
 
 // Optimize updates the optimizer
 func (site *Site) Optimize() {
-	go site.optimizerUpdateAsync(true)
+	site.optimizerTrigger(true)
 }
 
 // GetTitle returns the title
@@ -79,6 +80,24 @@ func (site *Site) GetCountry() string {
 func (site *Site) SetCountry(country string) {
 	settings.SetString(keys.Country, country)
 	site.publish(keys.Country, country)
+}
+
+// GetGridConnection returns the grid connection, 3p4w (with neutral, default) or 3p3w (without neutral)
+func (site *Site) GetGridConnection() string {
+	if v, _ := settings.String(keys.GridConnection); v == grid.Connection3P3W {
+		return v
+	}
+	return grid.Connection3P4W
+}
+
+// SetGridConnection sets the grid connection and applies it to the current to power conversion
+func (site *Site) SetGridConnection(conn string) {
+	site.Lock()
+	defer site.Unlock()
+
+	settings.SetString(keys.GridConnection, conn)
+	grid.SetNoNeutral(conn == grid.Connection3P3W)
+	site.publish(keys.GridConnection, conn)
 }
 
 // GetGridMeterRef returns the GridMeterRef
@@ -400,6 +419,45 @@ func (site *Site) SetResidualPower(power float64) error {
 	return nil
 }
 
+// GetGridPeakBaseline returns the grid import peak target floor in W (0 = disabled)
+func (site *Site) GetGridPeakBaseline() float64 {
+	site.RLock()
+	defer site.RUnlock()
+	return site.gridPeakBaseline
+}
+
+// GetGridPeakTarget returns the grid import target from the month's peak in W (0 = none)
+func (site *Site) GetGridPeakTarget() float64 {
+	site.RLock()
+	defer site.RUnlock()
+	return site.gridPeakTarget
+}
+
+// SetGridPeakBaseline sets the grid import peak target floor in W (0 = disabled)
+func (site *Site) SetGridPeakBaseline(power float64) error {
+	if power < 0 {
+		return fmt.Errorf("invalid grid peak baseline: %g", power)
+	}
+
+	site.Lock()
+	changed := site.gridPeakBaseline != power
+	site.gridPeakBaseline = power
+	site.Unlock()
+
+	if changed {
+		site.log.DEBUG.Println("set grid peak baseline:", power)
+		settings.SetFloat(keys.GridPeakBaseline, power)
+		site.publish(keys.GridPeakBaseline, power)
+
+		// an unmetered root circuit only sees its loadpoints, not the household
+		if power > 0 && (site.circuit == nil || !site.circuit.HasMeter()) {
+			site.log.WARN.Println("grid peak: limiting grid import requires a root circuit with grid meter")
+		}
+	}
+
+	return nil
+}
+
 // GetGridExportLimit returns the static grid export power limit in W (0 = disabled)
 func (site *Site) GetGridExportLimit() float64 {
 	site.RLock()
@@ -409,8 +467,8 @@ func (site *Site) GetGridExportLimit() float64 {
 
 // SetGridExportLimit sets the static grid export power limit in W (0 = disabled)
 func (site *Site) SetGridExportLimit(power float64) error {
-	if power < 0 {
-		return fmt.Errorf("invalid grid export limit: %g", power)
+	if err := validateExportLimit(power); err != nil {
+		return err
 	}
 
 	site.Lock()
@@ -426,7 +484,7 @@ func (site *Site) SetGridExportLimit(power float64) error {
 		site.publish(keys.GridExportLimit, power)
 
 		// re-run the optimizer so the new limit takes effect immediately
-		go site.optimizerUpdateAsync(true)
+		site.optimizerTrigger(true)
 	}
 
 	return nil
@@ -456,7 +514,7 @@ func (site *Site) SetProfilePercentile(percentile *float64) error {
 	site.publish(keys.ProfilePercentile, percentile)
 
 	// re-run the optimizer so the new profile takes effect immediately
-	go site.optimizerUpdateAsync(true)
+	site.optimizerTrigger(true)
 
 	return nil
 }
@@ -534,7 +592,7 @@ func (site *Site) SetBatteryGridDischarge(val bool) error {
 
 	if changed {
 		// re-run the optimizer so the new discharge mode takes effect immediately
-		go site.optimizerUpdateAsync(true)
+		site.optimizerTrigger(true)
 
 		// drop the limit, it is meaningless without the opt-in
 		if !val {
@@ -565,7 +623,7 @@ func (site *Site) SetSolarAdjusted(val bool) {
 		site.publish(keys.SolarAdjusted, val)
 
 		// re-run the optimizer so the adjusted forecast takes effect immediately
-		go site.optimizerUpdateAsync(true)
+		site.optimizerTrigger(true)
 	}
 }
 
@@ -603,14 +661,13 @@ func (site *Site) setBatteryGridChargeLimit(val *float64) error {
 
 		if val == nil {
 			settings.SetString(keys.BatteryGridChargeLimit, "")
-			site.publish(keys.BatteryGridChargeLimit, nil)
 		} else {
 			settings.SetFloat(keys.BatteryGridChargeLimit, *val)
-			site.publish(keys.BatteryGridChargeLimit, *val)
 		}
+		site.publish(keys.BatteryGridChargeLimit, val)
 
 		// re-run the optimizer so the new limit takes effect immediately
-		go site.optimizerUpdateAsync(true)
+		site.optimizerTrigger(true)
 	}
 
 	return nil
@@ -642,11 +699,10 @@ func (site *Site) SetBatteryGridDischargeLimit(val *float64) error {
 
 		if val == nil {
 			settings.SetString(keys.BatteryGridDischargeLimit, "")
-			site.publish(keys.BatteryGridDischargeLimit, nil)
 		} else {
 			settings.SetFloat(keys.BatteryGridDischargeLimit, *val)
-			site.publish(keys.BatteryGridDischargeLimit, *val)
 		}
+		site.publish(keys.BatteryGridDischargeLimit, val)
 	}
 
 	return nil
@@ -683,8 +739,39 @@ func (site *Site) SetOptimizerChargingStrategy(strategy string) error {
 		site.publish(keys.OptimizerChargingStrategy, strategy)
 
 		// re-run the optimizer so the new strategy takes effect immediately
-		go site.optimizerUpdateAsync(true)
+		site.optimizerTrigger(true)
 	}
+
+	return nil
+}
+
+// defaultRiskProfile applies until a risk profile is set or removed
+var defaultRiskProfile = api.RiskProfile{Solar: 0.3, Demand: 0.2, Budget: 8}
+
+// GetOptimizerRiskProfile returns the forecast uncertainty the optimizer hedges against, nil = none
+func (site *Site) GetOptimizerRiskProfile() *api.RiskProfile {
+	// default if never set, a removed profile is stored as null
+	res := new(defaultRiskProfile)
+	_ = settings.Json(keys.OptimizerRiskProfile, &res)
+	return res
+}
+
+// SetOptimizerRiskProfile sets the forecast uncertainty the optimizer hedges against, nil = none
+func (site *Site) SetOptimizerRiskProfile(profile *api.RiskProfile) error {
+	if profile != nil {
+		if err := profile.Validate(); err != nil {
+			return err
+		}
+	}
+
+	if err := settings.SetJson(keys.OptimizerRiskProfile, profile); err != nil {
+		return err
+	}
+
+	site.publish(keys.OptimizerRiskProfile, profile)
+
+	// re-run the optimizer so the new profile takes effect immediately
+	site.optimizerTrigger(true)
 
 	return nil
 }
@@ -714,41 +801,28 @@ func (site *Site) SetBatteryModeExternal(mode api.BatteryMode) error {
 	site.Lock()
 	defer site.Unlock()
 
-	disable := mode == api.BatteryUnknown
-
 	if mode != site.batteryModeExternal {
 		site.batteryModeExternal = mode
 		site.publish(keys.BatteryModeExternal, mode)
-
-		// start watchdog if not running
-		if !disable && site.batteryModeExternalTimer.IsZero() {
-			go func() {
-				for range time.Tick(time.Second) {
-					if site.batteryModeWatchdogExpired() {
-						return
-					}
-				}
-			}()
-		}
 	}
 
 	// reset timer
-	if !disable {
+	if mode != api.BatteryUnknown {
 		site.batteryModeExternalTimer = time.Now()
 	}
 
 	return nil
 }
 
-func (site *Site) batteryModeWatchdogExpired() bool {
-	site.RLock()
-	elapsed := time.Since(site.batteryModeExternalTimer)
-	site.RUnlock()
+// expireBatteryModeExternal releases the external battery mode on the first update more
+// than a minute after the last call. The timer stays set, so the battery returns to normal.
+func (site *Site) expireBatteryModeExternal() {
+	site.Lock()
+	defer site.Unlock()
 
-	if elapsed > time.Minute && !site.batteryModeExternalTimer.IsZero() {
-		site.SetBatteryModeExternal(api.BatteryUnknown)
-		return true
+	if site.batteryModeExternal != api.BatteryUnknown && time.Since(site.batteryModeExternalTimer) > time.Minute {
+		site.log.DEBUG.Println("external battery mode expired")
+		site.batteryModeExternal = api.BatteryUnknown
+		site.publish(keys.BatteryModeExternal, api.BatteryUnknown)
 	}
-
-	return false
 }

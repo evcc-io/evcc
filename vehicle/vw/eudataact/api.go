@@ -1,7 +1,7 @@
 package eudataact
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,27 +9,26 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"path"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
+	"github.com/evcc-io/evcc/util/transport"
 	"github.com/evcc-io/evcc/vehicle/vag/vwidentity"
-	"github.com/samber/lo"
 	"golang.org/x/net/publicsuffix"
 )
 
 // https://github.com/TA2k/ioBroker.vw-connect (lib/euDataAct.js)
 
 const (
-	// BaseURL is the EU Data Act portal that delivers the mandated vehicle datasets
-	BaseURL = "https://eu-data-act.drivesomethinggreater.com"
-	// RedirectURI is the OIDC redirect target registered for the portal
-	RedirectURI = BaseURL + "/login"
-	// Scope is the OIDC scope requested for the EU Data Act flow
-	Scope = "openid cars profile"
+	// BaseURL is the EU Data Act portal. The former drivesomethinggreater.com host
+	// redirects API calls to a path that answers 404.
+	BaseURL = "https://eu-data-act.vwgroup-datahub.com"
 )
 
 var portalHost = strings.TrimPrefix(BaseURL, "https://")
@@ -105,6 +104,11 @@ func NewAPI(log *util.Logger, brandName, user, password string) (*API, error) {
 		password: password,
 	}
 	v.Client.Jar = &v.jar
+	// the portal limits downloads per minute and answers bursts with a short Retry-After,
+	// waiting counts towards the client timeout
+	const maxRetryAfter = 30 * time.Second
+	v.Client.Transport = transport.RetryAfter(maxRetryAfter, v.Client.Transport)
+	v.Client.Timeout += maxRetryAfter
 
 	if err := v.login(0); err != nil {
 		return nil, fmt.Errorf("login failed: %w", err)
@@ -117,7 +121,7 @@ func NewAPI(log *util.Logger, brandName, user, password string) (*API, error) {
 
 // login performs the OIDC authorization-code flow against the VW identity
 // service. The portal relies on the session cookies that are set while the
-// browser follows the redirect chain back to RedirectURI, so the cookie jar is
+// browser follows the redirect chain back to the portal, so the cookie jar is
 // kept on the client for all subsequent data calls.
 // Logins are skipped if another caller has logged in since gen was observed.
 func (v *API) login(gen uint64) error {
@@ -137,35 +141,52 @@ func (v *API) login(gen uint64) error {
 	client := *v.Client
 	client.Jar = jar
 
-	identityHost := strings.TrimPrefix(vwidentity.BaseURL, "https://")
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		// Cookies from the redirect response are already stored in the jar.
-		if req.URL.Scheme != "https" || isUserPage(req.URL) || isMarketingConsentPage(req.URL) {
+		// back from the identity provider the portal has set its session, its pages answer 406 to evcc
+		landed := strings.EqualFold(req.URL.Host, portalHost) && strings.HasSuffix(req.URL.Path, ".html") &&
+			!strings.EqualFold(via[0].URL.Host, portalHost)
+		if req.URL.Scheme != "https" || landed || isMarketingConsentPage(req.URL) {
 			return http.ErrUseLastResponse
 		}
-		if !isLoginHost(req.URL.Host, identityHost) {
+		if !isRedirectHost(req.URL.Host) {
 			return fmt.Errorf("unexpected login redirect host %s", req.URL.Host)
 		}
-		if len(via) >= 10 {
-			return errors.New("stopped after 10 redirects")
+		if len(via) >= 20 {
+			return errors.New("stopped after 20 redirects")
 		}
 		return nil
 	}
 
-	// start the OIDC authorize flow
-	q := url.Values{
-		"client_id":     {v.brand.clientID},
-		"response_type": {"code"},
-		"scope":         {Scope},
-		"state":         {fmt.Sprintf("de__en__%s", v.brand.state)},
-		"redirect_uri":  {RedirectURI},
-		"prompt":        {"login"},
-		"nonce":         {lo.RandomString(43, lo.LettersCharset)},
-	}
-
-	resp, err := client.Get(vwidentity.Config.AuthURL + "?" + q.Encode())
+	// the portal binds the authorize request to its session, so it has to start the flow itself
+	// it fails without the login page as referer, which also sets the language
+	req, err := request.New(http.MethodGet, BaseURL+"/services/redirect/authentication?"+url.Values{"brand": {v.brand.state}, "method": {"login"}}.Encode(), nil, map[string]string{
+		"Referer": BaseURL + "/de/en/login.html",
+	})
 	if err != nil {
 		return err
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+
+	// the authorize url is handed to a script redirect page
+	if uri := resp.Request.URL.Query().Get("redirect"); uri != "" {
+		resp.Body.Close()
+
+		u, err := url.Parse(uri)
+		if err != nil {
+			return err
+		}
+		if u.Scheme != "https" || !isRedirectHost(u.Host) {
+			return fmt.Errorf("unexpected login redirect host %s", u.Host)
+		}
+
+		if resp, err = client.Get(u.String()); err != nil {
+			return err
+		}
 	}
 
 	body, err := io.ReadAll(resp.Body)
@@ -174,44 +195,10 @@ func (v *API) login(gen uint64) error {
 		return err
 	}
 
-	// email/identifier step
-	vars, err := vwidentity.FormValues(bytes.NewReader(body), "form#emailPasswordForm")
+	// the client follows the redirect chain back to the portal which sets the session cookie
+	resp, err = vwidentity.SubmitCredentials(&client, resp.Request.URL, body, v.user, v.password)
 	if err != nil {
-		return fmt.Errorf("identifier form: %w (portal layout may have changed)", err)
-	}
-
-	uri := vwidentity.BaseURL + vars.Action
-	resp, err = client.PostForm(uri, url.Values{
-		"_csrf":      {vars.Inputs["_csrf"]},
-		"relayState": {vars.Inputs["relayState"]},
-		"hmac":       {vars.Inputs["hmac"]},
-		"email":      {v.user},
-	})
-	if err != nil {
-		return err
-	}
-
-	params, err := vwidentity.ParseCredentialsPage(resp.Body)
-	resp.Body.Close()
-	if err != nil {
-		return fmt.Errorf("credentials page: %w", err)
-	}
-	if params.TemplateModel.Error != "" {
-		return errors.New(params.TemplateModel.Error)
-	}
-
-	// password/authenticate step - the client follows the redirect chain back to
-	// the portal which sets the session cookie
-	uri = strings.ReplaceAll(uri, params.TemplateModel.IdentifierUrl, params.TemplateModel.PostAction)
-	resp, err = client.PostForm(uri, url.Values{
-		"_csrf":      {params.CsrfToken},
-		"relayState": {params.TemplateModel.RelayState},
-		"hmac":       {params.TemplateModel.Hmac},
-		"email":      {v.user},
-		"password":   {v.password},
-	})
-	if err != nil {
-		return err
+		return fmt.Errorf("credentials: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -224,10 +211,19 @@ func (v *API) login(gen uint64) error {
 	if cb, err := vwidentity.MarketingConsentCallback(final); err != nil {
 		return err
 	} else if cb != nil {
-		if final.Scheme != "https" || !isLoginHost(final.Host, identityHost) || !validMarketingCallback(cb, identityHost) {
+		if final.Scheme != "https" || !isRedirectHost(final.Host) || !validMarketingCallback(cb) {
 			return errors.New("unexpected marketing consent callback URL")
 		}
 		resp, err = client.Get(cb.String())
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if final, err = loginLocation(resp); err != nil {
+			return err
+		}
+	} else if resp.StatusCode == http.StatusOK && vwidentity.IsAuth0MarketingConsent(final) {
+		resp, err = vwidentity.SkipAuth0MarketingConsent(&client, resp)
 		if err != nil {
 			return err
 		}
@@ -239,7 +235,8 @@ func (v *API) login(gen uint64) error {
 
 	// a successful login lands on the portal; a remaining signin/consent url means
 	// the user has not completed the one-time browser consent and vehicle linking
-	if strings.Contains(final.Path, "signin-service") || strings.Contains(final.Path, "/consent") || strings.Contains(final.Path, "/error") {
+	if strings.Contains(final.Path, "signin-service") || strings.Contains(final.Path, "/consent") || strings.Contains(final.Path, "/error") ||
+		strings.HasPrefix(final.Path, "/v2/login/ui/") {
 		return api.UrlError(
 			fmt.Sprintf("login did not complete- open the portal and confirm consent: %s", final),
 			final,
@@ -248,8 +245,9 @@ func (v *API) login(gen uint64) error {
 	if final.Host != portalHost {
 		return fmt.Errorf("login did not complete: unexpected landing host %s", final.Host)
 	}
-	if !isUserPage(final) {
-		return errors.New("login did not complete: unexpected landing page")
+	// any portal page completes the login except the brand selection the portal sends rejected logins to
+	if final.Scheme != "https" || isLoginPage(final) {
+		return fmt.Errorf("login did not complete: unexpected landing page %s", final.Path)
 	}
 
 	v.jar.Store(jar)
@@ -258,23 +256,27 @@ func (v *API) login(gen uint64) error {
 	return nil
 }
 
-func isLoginHost(host, identityHost string) bool {
-	return strings.EqualFold(host, identityHost) || strings.EqualFold(host, portalHost)
-}
-
 func isMarketingConsentPage(u *url.URL) bool {
-	return strings.EqualFold(u.Host, strings.TrimPrefix(vwidentity.BaseURL, "https://")) &&
-		strings.Contains(u.Path, "/consent/marketing/")
+	return vwidentity.IsIdentityHost(u.Host) && strings.Contains(u.Path, "/consent/marketing/")
 }
 
-func validMarketingCallback(u *url.URL, identityHost string) bool {
+func validMarketingCallback(u *url.URL) bool {
 	validPath := u.Path == "/oidc/v1/oauth/client/callback" || u.Path == "/oidc/v1/oauth/client/callback/success"
-	return u.Scheme == "https" && strings.EqualFold(u.Host, identityHost) && validPath
+	return u.Scheme == "https" && vwidentity.IsIdentityHost(u.Host) && validPath
 }
 
-func isUserPage(u *url.URL) bool {
-	return u.Scheme == "https" && strings.EqualFold(u.Host, portalHost) &&
-		strings.HasPrefix(u.Path, "/content/euda/") && strings.HasSuffix(u.Path, "/user.html")
+// isRedirectHost allows the portal and the VW group identity hosts the login passes through
+func isRedirectHost(host string) bool {
+	return strings.EqualFold(host, portalHost) || vwidentity.IsIdentityHost(host)
+}
+
+// isLoginPage matches the portal's login routes: the oidc callbacks and the brand selection rejected logins end on
+func isLoginPage(u *url.URL) bool {
+	switch path.Base(u.Path) {
+	case "login", "callbacklogin", "login.html":
+		return true
+	}
+	return false
 }
 
 func loginLocation(resp *http.Response) (*url.URL, error) {
@@ -298,11 +300,12 @@ func loginLocation(resp *http.Response) (*url.URL, error) {
 }
 
 // get executes a GET request, re-authenticating once on 401/403, and returns the body
-func (v *API) get(uri string, headers map[string]string) ([]byte, error) {
+func (v *API) get(ctx context.Context, uri string, headers map[string]string) ([]byte, error) {
 	req, err := request.New(http.MethodGet, uri, nil, headers)
 	if err != nil {
 		return nil, err
 	}
+	req = req.WithContext(ctx)
 
 	gen := v.loginGen.Load()
 	resp, err := v.Do(req)
@@ -320,7 +323,7 @@ func (v *API) get(uri string, headers map[string]string) ([]byte, error) {
 		if req, err = request.New(http.MethodGet, uri, nil, headers); err != nil {
 			return nil, err
 		}
-		if resp, err = v.Do(req); err != nil {
+		if resp, err = v.Do(req.WithContext(ctx)); err != nil {
 			return nil, err
 		}
 	}
@@ -329,8 +332,8 @@ func (v *API) get(uri string, headers map[string]string) ([]byte, error) {
 }
 
 // getJSON executes a GET request and decodes the JSON response
-func (v *API) getJSON(uri string, res any) error {
-	b, err := v.get(uri, map[string]string{"Accept": request.JSONContent})
+func (v *API) getJSON(ctx context.Context, uri string, res any) error {
+	b, err := v.get(ctx, uri, map[string]string{"Accept": request.JSONContent})
 	if err != nil {
 		return err
 	}
@@ -341,7 +344,7 @@ func (v *API) getJSON(uri string, res any) error {
 func (v *API) Vehicles() ([]Vehicle, error) {
 	uri := BaseURL + "/proxy_api/consent/me/vehicles?viewPosition=FRONT_LEFT"
 
-	b, err := v.get(uri, map[string]string{"Accept": request.JSONContent})
+	b, err := v.get(context.Background(), uri, map[string]string{"Accept": request.JSONContent})
 	if err != nil {
 		return nil, err
 	}
@@ -363,13 +366,13 @@ func (v *API) Vehicles() ([]Vehicle, error) {
 }
 
 // identifier returns the data-request identifier required for the data delivery calls
-func (v *API) identifier(vin string) (string, error) {
+func (v *API) identifier(ctx context.Context, vin string) (string, error) {
 	uri := fmt.Sprintf("%s/proxy_api/euda-apim/datarequest/vehicles/%s/metadata/partial", BaseURL, vin)
 
 	var res struct {
 		Identifier string `json:"Identifier"`
 	}
-	if err := v.getJSON(uri, &res); err != nil {
+	if err := v.getJSON(ctx, uri, &res); err != nil {
 		if se, ok := errors.AsType[*request.StatusError](err); ok && se.HasStatus(404) {
 			err = ErrNotConfigured
 		}
@@ -384,10 +387,10 @@ func (v *API) identifier(vin string) (string, error) {
 }
 
 // datasets lists the available datasets for the given data request
-func (v *API) datasets(vin, identifier string) ([]dataset, error) {
+func (v *API) datasets(ctx context.Context, vin, identifier string) ([]dataset, error) {
 	uri := fmt.Sprintf("%s/proxy_api/euda-apim/datadelivery/vehicles/%s/%s/list", BaseURL, vin, identifier)
 
-	b, err := v.get(uri, map[string]string{"Accept": request.JSONContent, "type": "partial"})
+	b, err := v.get(ctx, uri, map[string]string{"Accept": request.JSONContent, "type": "partial"})
 	if err != nil {
 		// the portal answers 404 "No files available for this request" until the
 		// vehicle has delivered its first dataset
@@ -413,7 +416,7 @@ func (v *API) datasets(vin, identifier string) ([]dataset, error) {
 }
 
 // download fetches the dataset zip archive
-func (v *API) download(vin, identifier, name string) ([]byte, error) {
+func (v *API) download(ctx context.Context, vin, identifier, name string) ([]byte, error) {
 	uri := fmt.Sprintf("%s/proxy_api/euda-apim/datadelivery/vehicles/%s/%s/download", BaseURL, vin, identifier)
-	return v.get(uri, map[string]string{"filename": name, "type": "partial"})
+	return v.get(ctx, uri, map[string]string{"filename": name, "type": "partial"})
 }

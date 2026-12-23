@@ -27,12 +27,12 @@
 							</label>
 							<div class="col-7 col-lg-12">
 								<select
-									v-if="optimizationDisabled"
+									v-if="fixedOptimization"
 									:id="formId('continuous')"
 									class="form-select"
 									disabled
 								>
-									<option>{{ $t("general.none") }}</option>
+									<option>{{ fixedOptimization }}</option>
 								</select>
 								<select
 									v-else
@@ -51,7 +51,19 @@
 							</div>
 						</div>
 						<div class="small text-muted mt-1">
-							{{ optimizationDescription }}
+							<i18n-t
+								v-if="optimizerLocked"
+								keypath="main.chargingPlan.optimization.optimizerDescription"
+								tag="span"
+								scope="global"
+							>
+								<template #optimizer>
+									<router-link to="/optimize" class="text-muted">
+										{{ $t("config.optimizer.linkWord") }}
+									</router-link>
+								</template>
+							</i18n-t>
+							<template v-else>{{ optimizationDescription }}</template>
 						</div>
 					</div>
 					<div class="col-12 col-lg-6 mb-3">
@@ -64,7 +76,7 @@
 							</label>
 							<div class="col-7 col-lg-12">
 								<select
-									v-if="disabled"
+									v-if="preconditionDisabled"
 									:id="formId('precondition')"
 									class="form-select"
 									disabled
@@ -96,7 +108,7 @@
 						<div class="small text-muted mt-1">
 							{{
 								$t(
-									`main.chargingPlan.precondition.${disabled ? "disabledDescription" : "description"}`
+									`main.chargingPlan.precondition.${preconditionDisabled ? "disabledDescription" : "description"}`
 								)
 							}}
 						</div>
@@ -129,6 +141,7 @@ export default defineComponent({
 		precondition: { type: Number, default: 0 },
 		continuous: { type: Boolean, default: false },
 		smartCostType: String as PropType<SMART_COST_TYPE>,
+		optimizerControlled: Boolean,
 	},
 	emits: ["update"],
 	data() {
@@ -143,6 +156,10 @@ export default defineComponent({
 			// options only make sense with a dynamic planner tariff
 			return !this.smartCostType || this.smartCostType === SMART_COST_TYPE.PRICE_STATIC;
 		},
+		preconditionDisabled(): boolean {
+			// the optimizer holds charge back for late charging without a dynamic tariff too
+			return this.disabled && !this.optimizerControlled;
+		},
 		isCo2(): boolean {
 			return this.smartCostType === SMART_COST_TYPE.CO2;
 		},
@@ -156,15 +173,25 @@ export default defineComponent({
 			// everything is charged late, nothing left to optimize
 			return this.disabled || this.preconditionAll;
 		},
+		optimizerLocked(): boolean {
+			// the optimizer schedules by grid price and does not know "continuous"
+			return this.optimizerControlled && !this.optimizationDisabled;
+		},
+		fixedOptimization(): string | undefined {
+			if (this.optimizationDisabled) return this.$t("general.none");
+			if (this.optimizerLocked) return this.$t("main.chargingPlan.optimization.cheapest");
+			return undefined;
+		},
 		summary(): string {
-			if (this.disabled || this.precondition >= EVERYTHING) {
+			if (this.preconditionDisabled || this.precondition >= EVERYTHING) {
 				return this.$t("main.chargingPlan.precondition.summaryAll");
 			}
-			const parts = [
-				this.$t(
-					`main.chargingPlan.optimization.${this.continuous ? "continuous" : this.cheapestKey}`
-				),
-			];
+			const optimization = this.optimizerControlled
+				? "cheapest"
+				: this.continuous
+					? "continuous"
+					: this.cheapestKey;
+			const parts = [this.$t(`main.chargingPlan.optimization.${optimization}`)];
 			if (this.precondition) {
 				parts.push(
 					this.$t("main.chargingPlan.precondition.summary", {

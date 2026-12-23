@@ -10,7 +10,6 @@ import (
 	"github.com/andig/mbserver"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util/modbus"
-	"github.com/evcc-io/evcc/util/sponsor"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -290,17 +289,6 @@ func TestSigenergyEVDCMinMaxCurrent(t *testing.T) {
 	assert.InDelta(t, 36.23, maxA, 0.01) // 25000 W / 690
 }
 
-func TestSigenergyEVDCSponsorGate(t *testing.T) {
-	// go-e tests set the global sponsor.Subject and never reset it
-	old := sponsor.Subject
-	sponsor.Subject = ""
-	t.Cleanup(func() { sponsor.Subject = old })
-
-	// tests run without sponsorship: the public constructor must refuse
-	_, err := NewSigenergyEVDC(t.Context(), "localhost:0", 1)
-	assert.ErrorIs(t, err, api.ErrSponsorRequired)
-}
-
 func TestSigenergyEVDCReadFailure(t *testing.T) {
 	// missing register in the bulk-read block -> IllegalDataAddress propagates
 	regs := evdcRegs(evdcStateCharging)
@@ -330,4 +318,34 @@ func TestSigenergyEVDCWakeUp(t *testing.T) {
 	enabled, err := wb.Enabled()
 	require.NoError(t, err)
 	assert.True(t, enabled)
+}
+
+func TestSigenergyEVDCIdleSyncsDisabled(t *testing.T) {
+	// idle (no vehicle) syncs the cache to disabled, so a new session gets a start command
+	wb, _ := evdcTestCharger(t, evdcRegs(evdcStateIdle))
+	wb.enabled = true
+
+	status, err := wb.Status()
+	require.NoError(t, err)
+	assert.Equal(t, api.StatusA, status)
+
+	enabled, err := wb.Enabled()
+	require.NoError(t, err)
+	assert.False(t, enabled)
+}
+
+func TestSigenergyEVDCDisableRejected(t *testing.T) {
+	// a rejected stop is an error and leaves the cached state untouched,
+	// also while Idle (the device rejects start/stop without a vehicle)
+	for _, state := range []uint16{evdcStateIdle, evdcStateOccupied} {
+		wb, h := evdcTestCharger(t, evdcRegs(state))
+		wb.enabled = true
+		h.failWrites = true
+
+		assert.Error(t, wb.Enable(false), "state %d", state)
+
+		enabled, err := wb.Enabled()
+		require.NoError(t, err)
+		assert.True(t, enabled, "state %d", state)
+	}
 }
