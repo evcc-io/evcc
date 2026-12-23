@@ -50,6 +50,7 @@ params:
     service: modbus/read?address=5638&type=input&encoding=uint16&scale=0.01&resulttype=float&{modbus}
     fallback: true
     advanced: true
+  - name: gridchargeexempt
   - name: timeout
     deprecated: true
 render: |
@@ -581,4 +582,5 @@ render: |
         type: input
         decode: uint16
       scale: 100 # 0.1 kW to W
+  gridchargeexempt: {{ .gridchargeexempt }}
   {{- end }}
