@@ -3,6 +3,9 @@ package par14a
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/evcc-io/evcc/server/service"
 )
@@ -10,60 +13,58 @@ import (
 func init() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /operators", getOperators)
-	mux.HandleFunc("GET /zones", getZones)
+	mux.HandleFunc("GET /fees", getFees)
 
 	service.Register("par14a", mux)
 }
 
+// getOperators lists all operators offering module 3 in any year
 func getOperators(w http.ResponseWriter, req *http.Request) {
-	res := []service.Option{}
+	years, err := load()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 
-	if data, err := Load(); err == nil {
+	res := []service.Option{}
+	seen := make(map[string]bool)
+
+	// latest name wins
+	for _, data := range slices.Backward(years) {
 		for _, op := range data.Operators {
-			if op.Module3 != nil {
-				res = append(res, service.Option{Value: op.Name})
+			if op.Module3 != nil && !seen[op.ID] {
+				seen[op.ID] = true
+				res = append(res, service.Option{Value: op.ID, Label: op.Name})
 			}
 		}
 	}
 
+	slices.SortStableFunc(res, func(a, b service.Option) int {
+		return strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label))
+	})
+
 	jsonWrite(w, res)
 }
 
-// zone is a charges zone as edited by the UI
-type zone struct {
-	Price  float64 `json:"price"`
-	Days   string  `json:"days"`
-	Hours  string  `json:"hours"`
-	Months string  `json:"months"`
-}
-
-func getZones(w http.ResponseWriter, req *http.Request) {
-	op, err := Lookup(req.URL.Query().Get("operator"))
-	if err != nil || op.Module3 == nil {
-		http.Error(w, "unknown grid operator", http.StatusNotFound)
+// getFees returns the fees applied today
+func getFees(w http.ResponseWriter, req *http.Request) {
+	sheets, err := Lookup(req.URL.Query().Get("operator"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
 
-	data, _ := Load()
+	sheet := sheets.ForYear(time.Now().Year())
 
-	res := struct {
+	jsonWrite(w, struct {
 		Year        int      `json:"year"`
 		Preliminary bool     `json:"preliminary"`
 		Periods     []Period `json:"periods"`
-		Charges     float64  `json:"charges"`
-		Zones       []zone   `json:"zones"`
 	}{
-		Year:        data.Year,
-		Preliminary: op.Status == "vorlaeufig",
-		Periods:     op.Periods(),
-		Charges:     op.Charges(),
-	}
-
-	for _, s := range op.Zones() {
-		res.Zones = append(res.Zones, zone{Price: s.Price, Hours: s.Hours, Months: s.Months})
-	}
-
-	jsonWrite(w, res)
+		Year:        sheet.Year,
+		Preliminary: sheet.Status == "vorlaeufig",
+		Periods:     sheet.Periods(),
+	})
 }
 
 func jsonWrite(w http.ResponseWriter, data any) {

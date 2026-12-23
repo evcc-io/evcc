@@ -13,6 +13,7 @@
 		:currency="currency"
 		:preserve-on-template-change="preserveFields"
 		:default-template="defaultTemplate"
+		:custom-fields="customFields"
 		@added="handleAdded"
 		@updated="handleUpdated"
 		@removed="handleRemoved"
@@ -55,11 +56,11 @@
 			</FormRow>
 		</template>
 
-		<template v-if="showPar14a" #zones-actions="{ values, param }">
+		<template v-if="tariffType === 'grid'" #zones-actions="{ values, param }">
 			<Par14aZones
-				v-if="param === 'chargesZones'"
+				v-if="param === 'chargesZones' && (isGermany || values['gridoperator'])"
+				v-model="values['gridoperator']"
 				:currency="currency"
-				@apply="applyGridFees(values, $event)"
 			/>
 		</template>
 	</DeviceModalBase>
@@ -73,7 +74,7 @@ import FormRow from "./FormRow.vue";
 import PropertyField from "./PropertyField.vue";
 import Par14aZones from "./Par14aZones.vue";
 import store from "@/store";
-import { ConfigType, CURRENCY, type DeviceType, type TariffType, type Zone } from "@/types/evcc";
+import { ConfigType, CURRENCY, type DeviceType, type TariffType } from "@/types/evcc";
 import { customTemplateOption, type TemplateGroup } from "./DeviceModal/TemplateSelector.vue";
 import type { Product, DeviceValues } from "./DeviceModal";
 import { getModal, replaceModal } from "@/configModal";
@@ -110,6 +111,7 @@ export default defineComponent({
 		return {
 			initialValues,
 			preserveFields: ["deviceTitle"],
+			customFields: ["modbus", "gridoperator"], // rendered by Par14aZones
 		};
 	},
 	computed: {
@@ -149,18 +151,14 @@ export default defineComponent({
 			return this.tariffType === "solar";
 		},
 		// §14a EnWG grid fees only exist in Germany
-		showPar14a(): boolean {
-			return this.tariffType === "grid" && store.state?.country === "DE";
+		isGermany(): boolean {
+			return store.state?.country === "DE";
 		},
 		hasDescription(): boolean {
 			return !!this.tariffType;
 		},
 	},
 	methods: {
-		applyGridFees(values: DeviceValues, fees: { charges: number; zones: Zone[] }) {
-			values["charges"] = fees.charges;
-			values["chargesZones"] = fees.zones;
-		},
 		provideTemplateOptions(products: Product[]): TemplateGroup[] {
 			// Use different custom option text for tariffs vs forecasts
 			const isForecast = ["co2", "planner", "solar", "temperature"].includes(

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcc-io/evcc/tariff/fixed"
+	"github.com/evcc-io/evcc/tariff/par14a"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -212,4 +214,51 @@ func TestTotalPriceRounded(t *testing.T) {
 	e.Formula = "(price + charges) * (1 + tax)"
 	require.NoError(t, e.init())
 	assert.Equal(t, 0.43404, e.totalPrice(0.2362, time.Now()))
+}
+
+// gridOperatorEmbed has 2026 fees of 0.10 (0.03 before 06:00) and 2027 fees of 0.20 (0.05 before 07:00)
+func gridOperatorEmbed() embed {
+	return embed{GridOperator: "test", gridFees: par14a.Sheets{
+		{Year: 2026, Operator: par14a.Operator{Standard: 10}, Zones: fixed.Zones{
+			{Price: 0.03, Hours: fixed.TimeRange{To: fixed.HourMin{Hour: 6}}},
+		}},
+		{Year: 2027, Operator: par14a.Operator{Standard: 20}, Zones: fixed.Zones{
+			{Price: 0.05, Hours: fixed.TimeRange{To: fixed.HourMin{Hour: 7}}},
+		}},
+	}}
+}
+
+func TestGridOperatorYearChange(t *testing.T) {
+	e := gridOperatorEmbed()
+
+	for _, tc := range []struct {
+		ts       time.Time
+		expected float64
+	}{
+		{time.Date(2026, 12, 31, 5, 0, 0, 0, time.Local), 0.03},
+		{time.Date(2026, 12, 31, 6, 30, 0, 0, time.Local), 0.10},
+		{time.Date(2026, 12, 31, 23, 45, 0, 0, time.Local), 0.10},
+		{time.Date(2027, 1, 1, 0, 0, 0, 0, time.Local), 0.05},
+		{time.Date(2027, 1, 1, 6, 30, 0, 0, time.Local), 0.05},
+		{time.Date(2027, 1, 1, 12, 0, 0, 0, time.Local), 0.20},
+		{time.Date(2028, 1, 1, 12, 0, 0, 0, time.Local), 0.20}, // no fees yet
+	} {
+		assert.InDelta(t, tc.expected, e.totalPrice(0, tc.ts), 1e-9, tc.ts)
+	}
+}
+
+func TestGridOperatorAddsToCharges(t *testing.T) {
+	e := gridOperatorEmbed()
+	e.Charges = 0.02
+	e.chargesZones = fixed.Zones{{Price: 0.01, Hours: fixed.TimeRange{To: fixed.HourMin{Hour: 3}}}}
+	e.Tax = 0.19
+
+	assert.InDelta(t, (0.30+0.01+0.03)*1.19, e.totalPrice(0.30, time.Date(2026, 5, 1, 2, 0, 0, 0, time.Local)), 1e-6)
+	assert.InDelta(t, (0.30+0.02+0.03)*1.19, e.totalPrice(0.30, time.Date(2026, 5, 1, 4, 0, 0, 0, time.Local)), 1e-6)
+	assert.InDelta(t, (0.30+0.02+0.10)*1.19, e.totalPrice(0.30, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local)), 1e-6)
+}
+
+func TestGridOperatorUnknown(t *testing.T) {
+	e := embed{GridOperator: "foo"}
+	require.Error(t, e.init())
 }

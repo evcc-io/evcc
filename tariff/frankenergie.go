@@ -181,7 +181,7 @@ func (t *FrankEnergie) rates(prices []frankEnergiePrice) api.Rates {
 	res := make(api.Rates, 0, len(prices))
 	for _, p := range prices {
 		price := p.AllInPrice
-		if t.export || t.Charges != 0 || len(t.chargesZones) > 0 || t.Tax != 0 || t.Formula != "" {
+		if t.export || t.hasPricing() {
 			price = t.totalPrice(p.MarketPrice, p.From)
 		}
 

@@ -134,6 +134,38 @@ func TestFixedChargesZonesMarkers(t *testing.T) {
 	assert.Equal(t, 0.5, rates[6].Value)
 }
 
+// grid fees change with the year and at their own window boundaries
+func TestFixedGridOperator(t *testing.T) {
+	at, err := NewFixedFromConfig(map[string]any{"price": 0.5, "gridoperator": 7156})
+	require.NoError(t, err)
+	assert.Equal(t, api.TariffTypePriceForecast, at.Type())
+
+	e := gridOperatorEmbed()
+	e.gridFees[1].Zones[0].Hours.To.Min = 15 // 07:15
+
+	tf := at.(*Fixed)
+	tf.embed = &e
+	mock := clock.NewMock()
+	mock.Set(time.Date(2026, 12, 31, 12, 0, 0, 0, time.Local))
+	tf.clock = mock
+
+	rates, err := tf.Rates()
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		ts       time.Time
+		expected float64
+	}{
+		{time.Date(2026, 12, 31, 23, 59, 0, 0, time.Local), 0.60},
+		{time.Date(2027, 1, 1, 7, 14, 0, 0, time.Local), 0.55},
+		{time.Date(2027, 1, 1, 7, 15, 0, 0, time.Local), 0.70},
+	} {
+		r, err := rates.At(tc.ts)
+		require.NoError(t, err)
+		assert.InDelta(t, tc.expected, r.Value, 1e-9, tc.ts)
+	}
+}
+
 func TestFixedChargesZonesOrder(t *testing.T) {
 	at, err := NewFixedFromConfig(map[string]any{
 		"price": 0.5,

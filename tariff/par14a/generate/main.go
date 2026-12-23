@@ -1,4 +1,4 @@
-// Command generate converts a Par14a-Database release into par14a.json, e.g. go run ./generate -year 2027
+// Command generate converts a Par14a-Database release into par14a_<year>.json, e.g. go run ./generate -year 2027
 package main
 
 import (
@@ -25,8 +25,12 @@ const releaseURL = "https://github.com/the78mole/Par14a-Database/releases/downlo
 func main() {
 	year := flag.Int("year", 2027, "data year")
 	file := flag.String("file", "", "local sqlite file instead of downloading the release")
-	out := flag.String("out", "par14a.json", "output file")
+	out := flag.String("out", "", "output file, par14a_<year>.json by default")
 	flag.Parse()
+
+	if *out == "" {
+		*out = fmt.Sprintf("par14a_%d.json", *year)
+	}
 
 	path := *file
 	if path == "" {

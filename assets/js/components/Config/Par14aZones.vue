@@ -12,8 +12,9 @@
 		<FormRow id="par14aOperator" class="mb-0" :label="$t('config.tariff.par14a.operator')">
 			<Combobox
 				id="par14aOperator"
-				v-model="operator"
-				:options="operators"
+				v-model="search"
+				:options="options"
+				:invalid="!!search && !!operators.length && !modelValue"
 				:placeholder="$t('config.tariff.par14a.search')"
 			/>
 		</FormRow>
@@ -34,9 +35,6 @@
 					</div>
 				</div>
 			</div>
-			<button type="button" class="btn btn-outline-primary mt-4" @click="apply">
-				{{ $t("config.tariff.par14a.apply") }}
-			</button>
 			<Markdown class="note small text-muted mt-3" :markdown="note" />
 		</template>
 	</div>
@@ -51,7 +49,7 @@ import SearchIcon from "../MaterialIcon/Search.vue";
 import api from "@/api";
 import zoneUtils from "@/mixins/zoneUtils";
 import { loadServiceValues } from "./DeviceModal";
-import { CURRENCY, type ServiceOption, type Zone } from "@/types/evcc";
+import { CURRENCY, type ServiceOption } from "@/types/evcc";
 
 interface Tier {
 	name: "peak" | "offpeak" | "standard";
@@ -63,8 +61,6 @@ interface Fees {
 	year: number;
 	preliminary: boolean;
 	periods: { months: string; tiers: Tier[] }[];
-	charges: number;
-	zones: Zone[];
 }
 
 export default defineComponent({
@@ -72,18 +68,23 @@ export default defineComponent({
 	components: { FormRow, Combobox, Markdown, SearchIcon },
 	mixins: [zoneUtils],
 	props: {
+		// VNBdigital id
+		modelValue: { type: String, default: "" },
 		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
 	},
-	emits: ["apply"],
+	emits: ["update:modelValue"],
 	data() {
 		return {
 			open: false,
-			operator: "",
+			search: "",
 			operators: [] as ServiceOption[],
 			fees: null as Fees | null,
 		};
 	},
 	computed: {
+		options(): ServiceOption[] {
+			return this.operators.map((o) => ({ value: o.label || o.value }));
+		},
 		periods() {
 			return (this.fees?.periods ?? []).map(({ months, tiers }) => ({
 				label: this.monthsLabel(this.parseMonthsString(months)),
@@ -101,19 +102,36 @@ export default defineComponent({
 		},
 	},
 	watch: {
-		async operator(operator: string) {
-			this.fees = null;
-			if (!this.operators.some((o) => o.value === operator)) return;
-			const res = await api.get("config/service/par14a/zones", { params: { operator } });
-			if (this.operator === operator) this.fees = res.data;
+		modelValue: {
+			async handler(operator: string) {
+				this.fees = null;
+				if (!operator) return;
+				this.open = true;
+				await this.loadOperators();
+				if (this.modelValue !== operator) return;
+				this.search = this.operators.find((o) => o.value === operator)?.label || operator;
+				const res = await api.get("config/service/par14a/fees", {
+					params: { operator },
+					validateStatus: (status) => status === 200 || status === 404,
+				});
+				if (this.modelValue === operator && res.status === 200) this.fees = res.data;
+			},
+			immediate: true,
+		},
+		search(name: string) {
+			const operator = this.operators.find((o) => o.label === name || o.value === name);
+			const id = operator?.value ?? "";
+			if (id !== (this.modelValue || "")) this.$emit("update:modelValue", id);
 		},
 	},
 	methods: {
 		async toggle() {
 			this.open = !this.open;
-			if (this.open && !this.operators.length) {
-				this.operators = (await loadServiceValues("par14a/operators")) as ServiceOption[];
-			}
+			if (this.open) await this.loadOperators();
+		},
+		async loadOperators() {
+			if (this.operators.length) return;
+			this.operators = (await loadServiceValues("par14a/operators")) as ServiceOption[];
 		},
 		// one entry per range, so lines wrap between ranges only
 		hoursLabel(hours: string | undefined, tiers: number): string[] {
@@ -122,10 +140,6 @@ export default defineComponent({
 			}
 			const ranges = hours.split(",").map(this.fmtTimeRange);
 			return ranges.map((r, i) => (i < ranges.length - 1 ? `${r},` : r));
-		},
-		apply() {
-			this.$emit("apply", this.fees);
-			this.open = false;
 		},
 	},
 });
