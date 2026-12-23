@@ -10,6 +10,7 @@
 						<th scope="col">Energy Value</th>
 						<th scope="col">Power Range</th>
 						<th scope="col">Max Discharge</th>
+						<th scope="col">Efficiency</th>
 						<th scope="col">Grid Interaction</th>
 						<th scope="col">Demand</th>
 						<th scope="col">SoC Goals</th>
@@ -58,6 +59,12 @@
 						</td>
 						<td>{{ formatPower(battery.d_max) }}</td>
 						<td>
+							<div>{{ formatEfficiency(battery) }}</div>
+							<div class="text-muted small">
+								{{ battery.eta_c || battery.eta_d ? "learned" : "default" }}
+							</div>
+						</td>
+						<td>
 							<span :class="{ 'text-muted': !hasGridInteraction(battery) }">
 								{{ formatGridInteraction(battery) }}
 							</span>
@@ -97,6 +104,8 @@ export interface BatteryConfig {
 	s_max: number;
 	s_initial: number;
 	p_a: number;
+	eta_c?: number;
+	eta_d?: number;
 	charge_from_grid?: boolean;
 	discharge_to_grid?: boolean;
 	p_demand?: number[];
@@ -123,8 +132,17 @@ export default defineComponent({
 			type: String as PropType<CURRENCY>,
 			required: true,
 		},
+		// request efficiencies, used by batteries without their own
+		etaC: { type: Number, default: 1 },
+		etaD: { type: Number, default: 1 },
 	},
 	methods: {
+		// charge / discharge efficiency
+		formatEfficiency(battery: BatteryConfig): string {
+			const etaC = this.fmtPercentage((battery.eta_c || this.etaC) * 100, 1);
+			const etaD = this.fmtPercentage((battery.eta_d || this.etaD) * 100, 1);
+			return `${etaC} / ${etaD}`;
+		},
 		formatPower(watts: number): string {
 			return this.fmtW(watts, this.POWER_UNIT.KW, true, 1);
 		},
