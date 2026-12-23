@@ -6,11 +6,11 @@ products:
 requirements:
   description:
     de: |
-      Nur ein System kann und darf zeitgleich eine Modbus TCP-Verbindung zum Wechselrichter haben!
-      Das Template nutzt Modbus ausschließlich zum Lesen von Messwerten.
+      Laut SolarEdge ist eine einzelne Modbus-TCP-Verbindung zum Wechselrichter vorgesehen. Bei Problemen mit parallelen Zugriffen kann ein [Modbus-Proxy](https://docs.evcc.io/de/reference/configuration/modbusproxy) helfen.
+      Das Template nutzt Modbus ausschließlich zum Lesen.
     en: |
-      Only one system can and may have a Modbus TCP connection to the inverter at the same time!
-      This template uses Modbus only to read measurements.
+      SolarEdge documents support for one Modbus TCP connection at a time. If several applications access the inverter, a [Modbus proxy](https://docs.evcc.io/en/reference/configuration/modbusproxy) can help resolve connection issues.
+      This template only reads data via Modbus.
 discovery:
   mdns: ["_solaredge-modbus._tcp"]
   hostname: ["solaredgeinv-*"]
@@ -33,6 +33,10 @@ params:
     help:
       de: Leer lassen, um sie aus dem Battery Link zu lesen.
       en: Leave empty to read it from the Battery Link.
+  - name: minsoc
+    help:
+      de: Leer lassen oder 0 eingeben, um die Backup-Reserve des Wechselrichters zu verwenden.
+      en: Leave empty or enter 0 to use the inverter's backup reserve.
 render: |
   {{- define "solaredge-nexis-link" -}}
   {{- $address := add .base .offset -}}
@@ -162,6 +166,20 @@ render: |
     {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x80 "encoding" "float32nans") | nindent 2 }} # Available Energy (usable capacity on Nexis)
     scale: 0.001
   {{- end }}
-  {{- include "battery-minmaxsoc" . }}
+  {{- if gt (int .minsoc) 0 }}
+  minsoc: {{ .minsoc }} # %
+  {{- else }}
+  minsoc:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0xE008 # Storage Backup Reserved Setting (%)
+      type: holding
+      encoding: float32nans
+    block:
+      register: 0xE008
+      count: 2
+  {{- end }}
+  maxsoc: {{ .maxsoc }} # %
   {{- include "battery-power" . }}
   {{- end }}
