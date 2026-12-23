@@ -19,7 +19,6 @@ package charger
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -29,7 +28,6 @@ import (
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/modbus"
 	"github.com/evcc-io/evcc/util/sponsor"
-	gridx "github.com/grid-x/modbus"
 	"github.com/volkszaehler/mbmd/encoding"
 )
 
@@ -110,7 +108,7 @@ func NewPCElectricModbus(ctx context.Context, settings modbus.TcpSettings) (api.
 	}
 
 	b, err := wb.conn.ReadHoldingRegisters(pceRegPhaseAutoswitch, 1)
-	if err != nil && !pceUnsupported(err) {
+	if err != nil && !modbus.IsException(err) {
 		return nil, fmt.Errorf("phase autoswitch: %w", err)
 	}
 	if err == nil && encoding.Uint16(b) == 1 {
@@ -152,7 +150,7 @@ func NewPCElectricModbus(ctx context.Context, settings modbus.TcpSettings) (api.
 // hasMeter detects a meter by its energy reading
 func (wb *PCElectricModbus) hasMeter() (bool, error) {
 	energy, err := wb.totalEnergy()
-	if pceUnsupported(err) {
+	if modbus.IsException(err) {
 		// firmware before 0.25 lacks the meter registers
 		return false, nil
 	}
@@ -161,12 +159,6 @@ func (wb *PCElectricModbus) hasMeter() (bool, error) {
 	}
 
 	return energy > 0, nil
-}
-
-// pceUnsupported reports whether the device rejected a register as not available
-func pceUnsupported(err error) bool {
-	var me *gridx.Error
-	return errors.As(err, &me) && (me.ExceptionCode == gridx.ExceptionCodeIllegalFunction || me.ExceptionCode == gridx.ExceptionCodeIllegalDataAddress)
 }
 
 // pceEncode combines current and phases into the charging current setpoint
