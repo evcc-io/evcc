@@ -3,9 +3,13 @@ products:
   - brand: EN+
     description:
       generic: AC EV Charger
+  - brand: Alpha ESS
+    description:
+      generic: Smile-G3-EVCT11
 capabilities: ["rfid", "dim"]
 requirements:
   evcc: ["sponsorship", "skiptest"]
+protocols: [ocpp]
 params:
   - preset: ocpp
 render: |

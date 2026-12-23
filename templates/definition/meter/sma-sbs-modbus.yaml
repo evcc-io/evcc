@@ -6,7 +6,8 @@ products:
 capabilities: ["battery-control"]
 discovery:
   hostname: ["sma*"]
-  mac: ["0015BB"]
+  mac: ["0015BB", "0040AD"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["battery"]
@@ -18,9 +19,16 @@ params:
       en: ModbusTCP server needs to be enabled.
       de: Der ModbusTCP Server muss aktiviert sein.
   - preset: battery-params
+  - name: capacity
+    service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
+    fallback: true
+    advanced: true
   - name: maxchargepower
-    default: 4200
-    required: true
+    service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
+  - name: maxdischargepower
+    service: modbus/read?address=40191&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
   - name: watchdog
     default: 60s
   - name: chargepower
@@ -78,15 +86,7 @@ render: |
                 address: 40793 # CmpBMS.BatChaMinW - Minimale Batterieladeleistung
                 type: writemultiple
                 decode: uint32
-          - source: const
-            value: {{ .maxchargepower }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40795 # CmpBMS.BatChaMaxW - Maximale Batterieladeleistung
-                type: writemultiple
-                decode: uint32
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40795 "comment" "CmpBMS.BatChaMaxW - Maximale Batterieladeleistung") | indent 8 }}
           - source: const
             value: 0
             set:
@@ -96,15 +96,7 @@ render: |
                 address: 40797 # CmpBMS.BatDschMinW - Minimale Batterieentladeleistung
                 type: writemultiple
                 decode: uint32
-          - source: const
-            value: {{ .maxchargepower }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40799 # CmpBMS.BatDschMaxW - Maximale Batterieentladeleistung
-                type: writemultiple
-                decode: uint32
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "discharge" "address" 40799 "comment" "CmpBMS.BatDschMaxW - Maximale Batterieentladeleistung") | indent 8 }}
           - source: const
             value: 0
             set:
@@ -114,7 +106,7 @@ render: |
                 address: 40801 # CmpBMS.GridWSpt - Sollwert der Netzaustauschleistung
                 type: writemultiple
                 decode: uint32
-      - case: 2 # hold
+      - case: 2 # holddischarge
         set:
           source: sequence
           set:
@@ -136,15 +128,7 @@ render: |
                 address: 40793 # CmpBMS.BatChaMinW - Minimale Batterieladeleistung
                 type: writemultiple
                 decode: uint32
-          - source: const
-            value: {{ .maxchargepower }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40795 # CmpBMS.BatChaMaxW - Maximale Batterieladeleistung
-                type: writemultiple
-                decode: uint32
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40795 "comment" "CmpBMS.BatChaMaxW - Maximale Batterieladeleistung") | indent 8 }}
           - source: const
             value: 0
             set:
@@ -185,24 +169,8 @@ render: |
                 address: 40236 # CmpBMS.OpMod - Betriebsart des BMS
                 type: writemultiple
                 decode: uint32
-          - source: const
-            value: {{ .maxchargepower }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40793 # CmpBMS.BatChaMinW - Minimale Batterieladeleistung
-                type: writemultiple
-                decode: uint32
-          - source: const
-            value: {{ .maxchargepower }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40795 # CmpBMS.BatChaMaxW - Maximale Batterieladeleistung
-                type: writemultiple
-                decode: uint32
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40793 "comment" "CmpBMS.BatChaMinW - Minimale Batterieladeleistung") | indent 8 }}
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40795 "comment" "CmpBMS.BatChaMaxW - Maximale Batterieladeleistung") | indent 8 }}
           - source: const
             value: 0
             set:
@@ -230,4 +198,6 @@ render: |
                 address: 40801 # CmpBMS.GridWSpt - Sollwert der Netzaustauschleistung
                 type: writemultiple
                 decode: uint32
-  {{- include "battery-params" . }}
+  {{- include "sma-capacity" . }}
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "sma-battery-power" . }}

@@ -6,11 +6,13 @@ products:
   - brand: Carlo Gavazzi
     description:
       generic: ET112
+protocols: [modbus]
 params:
   - name: usage
     choice: ["pv", "charge"]
   - name: modbus
     choice: ["rs485"]
+    id: 1
 render: |
   type: custom
   power:

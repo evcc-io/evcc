@@ -8,6 +8,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
+	"github.com/evcc-io/evcc/core/soc"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
 )
@@ -189,9 +190,6 @@ func (v *adapter) SetRepeatingPlans(plans []api.RepeatingPlan) error {
 				return fmt.Errorf("weekday out of range: %v", day)
 			}
 		}
-		if _, err := time.LoadLocation(plan.Tz); err != nil {
-			return fmt.Errorf("invalid timezone: %v", err)
-		}
 		if _, err := time.Parse("15:04", plan.Time); err != nil {
 			return fmt.Errorf("invalid time: %v", err)
 		}
@@ -236,4 +234,9 @@ func (v *adapter) SetPlanStrategy(planStrategy api.PlanStrategy) error {
 	v.requestUpdate()
 
 	return nil
+}
+
+// ChargeGradient returns the store of the learned charge gradient
+func (v *adapter) ChargeGradient() soc.GradientStore {
+	return settings.Value[soc.Gradient](v.key() + keys.ChargeGradient)
 }

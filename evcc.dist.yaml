@@ -165,6 +165,15 @@ tariffs:
     # see: https://docs.evcc.io/en/docs/tariffs#co-forecast
   solar:
     # solar "tariff" provides pv generation forecast
+    # Add one Open-Meteo entry per roof plane. The horizon is applied locally.
+    # - type: template
+    #   template: open-meteo
+    #   lat: 47.06
+    #   lon: 8.52
+    #   az: 6 # 6° west of south
+    #   dec: 30
+    #   kwp: 5
+    #   horizon: "0,0,0,0,0,5,14,16,12,5,0,0" # every 30° clockwise from true north
     # - type: template
     #   template: solcast
     #   site: <site>

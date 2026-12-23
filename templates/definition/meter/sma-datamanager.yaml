@@ -10,7 +10,8 @@ requirements:
     en: In the web interface of the SMA Data Manager you need to activate "Modbus Server activated" in the section "External communication".
 discovery:
   hostname: ["sma*"]
-  mac: ["0015BB"]
+  mac: ["0015BB", "0040AD"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -18,6 +19,9 @@ params:
     choice: ["tcpip"]
     id: 2
   - preset: battery-params
+  - name: maxacpower
+    service: modbus/read?address=30233&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
 render: |
   type: custom
   {{- if eq .usage "pv" }}
@@ -36,6 +40,16 @@ render: |
       type: holding
       decode: uint64nan
     scale: 0.001
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 30233 # Summierte Wechselrichteranschlussleistung, W
+        type: holding
+        decode: uint32nan
   {{- end }}
   {{- if eq .usage "grid" }}
   power:

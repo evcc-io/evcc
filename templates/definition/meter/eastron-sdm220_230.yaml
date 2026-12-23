@@ -9,11 +9,13 @@ products:
   - brand: Weidmüller
     description:
       generic: EM111-RTU-2P
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "charge"]
   - name: modbus
     choice: ["rs485"]
+    id: 1
 render: |
   type: mbmd
   {{- include "modbus" . }}

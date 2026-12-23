@@ -5,13 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"time"
 
 	sunspec "github.com/andig/gosunspec"
+	"github.com/andig/gosunspec/layout"
 	"github.com/andig/gosunspec/typelabel"
+	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/modbus"
+	gridx "github.com/grid-x/modbus"
 	"github.com/volkszaehler/mbmd/meters"
 	sunsdev "github.com/volkszaehler/mbmd/meters/sunspec"
 )
@@ -22,6 +26,7 @@ type ModbusSunspec struct {
 	conn   *modbus.Connection
 	device *sunspecDevice
 	op     modbus.SunSpecOperation
+	alt    []modbus.SunSpecOperation // read if op is not implemented, never written
 	scale  float64
 	mask   uint64
 	nan    bool
@@ -78,7 +83,7 @@ func NewModbusSunspecFromConfig(ctx context.Context, other map[string]any) (Plug
 	if devices == nil {
 		// the device tree captures the client gosunspec uses for all further
 		// block reads and writes, hence wrap it in the deduplicating cache
-		devices, err = sunsdev.DeviceTree(newSunspecCachedClient(conn))
+		devices, err = sunspecDeviceTree(newSunspecCachedClient(conn), modbus.Backoff())
 		if err != nil && !errors.Is(err, meters.ErrPartiallyOpened) {
 			return nil, err
 		}
@@ -118,14 +123,20 @@ func NewModbusSunspecFromConfig(ctx context.Context, other map[string]any) (Plug
 	device.mu.Lock()
 	defer device.mu.Unlock()
 
+	var found []modbus.SunSpecOperation
 	for _, op := range ops {
 		if _, _, err := device.QueryPointAny(conn, op.Model, op.Block, op.Point); err == nil {
-			mb.op = op
-			return mb, nil
+			found = append(found, op)
 		}
 	}
 
-	return nil, fmt.Errorf("sunspec model not found: %v", ops)
+	if len(found) == 0 {
+		return nil, fmt.Errorf("sunspec model not found: %v", ops)
+	}
+
+	mb.op, mb.alt = found[0], found[1:]
+
+	return mb, nil
 }
 
 // recoverToError converts a panic into *err, for sunspec point access that panics on type mismatch.
@@ -141,12 +152,14 @@ func (m *ModbusSunspec) floatGetter() (f float64, err error) {
 	m.device.mu.Lock()
 	defer m.device.mu.Unlock()
 
-	res, err := m.device.QueryPoint(
-		m.conn,
-		m.op.Model,
-		m.op.Block,
-		m.op.Point,
-	)
+	res, err := m.queryPoint(m.op)
+	for _, op := range m.alt {
+		if !errors.Is(err, meters.ErrNaN) {
+			break
+		}
+		res, err = m.queryPoint(op)
+	}
+
 	if err != nil {
 		// not implemented sentinel: report missing so energy totals are not rebased,
 		// unless the template opted into zero (e.g. an unused mppt string)
@@ -156,12 +169,22 @@ func (m *ModbusSunspec) floatGetter() (f float64, err error) {
 			}
 			return 0, api.ErrNotAvailable
 		}
-		return 0, fmt.Errorf("model %d block %d point %s: %w", m.op.Model, m.op.Block, m.op.Point, err)
+		return 0, err
 	}
 
-	m.log.TRACE.Printf("model %d block %d point %s: %v", m.op.Model, m.op.Block, m.op.Point, res)
-
 	return m.scale * res, nil
+}
+
+// queryPoint reads a single point. The device lock must be held by the caller.
+func (m *ModbusSunspec) queryPoint(op modbus.SunSpecOperation) (float64, error) {
+	res, err := m.device.QueryPoint(m.conn, op.Model, op.Block, op.Point)
+	if err != nil {
+		return 0, fmt.Errorf("model %d block %d point %s: %w", op.Model, op.Block, op.Point, err)
+	}
+
+	m.log.TRACE.Printf("model %d block %d point %s: %v", op.Model, op.Block, op.Point, res)
+
+	return res, nil
 }
 
 var _ FloatGetter = (*Modbus)(nil)
@@ -286,6 +309,14 @@ func (m *ModbusSunspec) FloatSetter(_ string) (func(float64) error, error) {
 		switch typ {
 		case typelabel.Float32:
 			point.SetFloat32(float32(val))
+		case typelabel.Int16:
+			point.SetValue(int16(math.Round(val)))
+		case typelabel.Int32:
+			point.SetValue(int32(math.Round(val)))
+		case typelabel.Uint16:
+			point.SetValue(uint16(math.Round(val)))
+		case typelabel.Uint32:
+			point.SetValue(uint32(math.Round(val)))
 		default:
 			return fmt.Errorf("invalid point type: %s", typ)
 		}
@@ -345,4 +376,17 @@ func (m *ModbusSunspec) IntSetter(_ string) (func(int64) error, error) {
 
 		return block.Write(m.op.Point)
 	}, nil
+}
+
+// sunspecDeviceTree scans the device tree, retrying when detection fails without a
+// connection error: some devices answer the first requests late or out of order,
+// e.g. with stale responses after idle
+func sunspecDeviceTree(client gridx.Client, bo backoff.BackOff) ([]sunspec.Device, error) {
+	return backoff.RetryWithData(func() ([]sunspec.Device, error) {
+		devices, err := sunsdev.DeviceTree(client)
+		if err != nil && !errors.Is(err, layout.ErrNotSunspecDevice) && !errors.Is(err, os.ErrDeadlineExceeded) {
+			return devices, backoff.Permanent(err)
+		}
+		return devices, err
+	}, bo)
 }

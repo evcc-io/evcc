@@ -20,14 +20,19 @@ requirements:
       In combination with a HomeHub (EKRHH) configured in mode 3 (Modbus TCP/IP).
 discovery:
   mdns: ["_dkapi._tcp"]
+  hostname: ["altherma*"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
+    id: 1
   - name: tempsource
     type: choice
     choice: ["warmwater", "buffer"]
+  - name: dimpower
 render: |
   type: sgready
+  dimpower: {{ .dimpower }}
   getmode:
     source: map
     values:

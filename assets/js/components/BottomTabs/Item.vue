@@ -11,6 +11,7 @@
 		>
 			<span
 				v-if="badge"
+				data-testid="tab-badge"
 				class="tab-badge circle-badge position-absolute"
 				:class="badge"
 			></span>
@@ -121,6 +122,21 @@ export default defineComponent({
 }
 
 @media (--md-and-up) {
+	.tab-badge {
+		top: -6px;
+		right: -14px;
+	}
+}
+
+/* text only to fit the shorter bar */
+@media (--phone-landscape) {
+	:slotted(.tab-icon) {
+		display: none !important;
+	}
+	.tab-label {
+		margin: 0 !important;
+		font-size: 14px;
+	}
 	.tab-badge {
 		top: -6px;
 		right: -14px;

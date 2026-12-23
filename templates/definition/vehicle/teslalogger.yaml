@@ -7,6 +7,7 @@ requirements:
   description:
     de: Open Source Tesla Datenlogger [github.com/bassmaster187/TeslaLogger](https://github.com/bassmaster187/TeslaLogger)
     en: Open source Tesla data logger [github.com/bassmaster187/TeslaLogger](https://github.com/bassmaster187/TeslaLogger)
+protocols: [http]
 params:
   - preset: vehicle-common
   - preset: vehicle-online
@@ -48,7 +49,7 @@ render: |
   climater:
     source: http
     uri: {{ .url }}:{{ .port }}/currentjson/{{ .id }}
-    jq: .is_preconditioning
+    jq: .is_preconditioning or .battery_heater
   getMaxCurrent:
     source: http
     uri: {{ .url }}:{{ .port }}/currentjson/{{ .id }}

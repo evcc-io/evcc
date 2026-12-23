@@ -34,12 +34,6 @@ builds:
         goarch: arm
       - goos: windows
         goarch: arm64
-    overrides:
-      - goos: windows
-        goarch: amd64
-        flags:
-          - -trimpath
-          - -tags=release,timetzdata
 
 env:
   - CGO_ENABLED=0
@@ -74,6 +68,18 @@ notarize:
 
 checksum:
   name_template: "checksums.txt"
+
+# keyless signature bound to the release workflow identity, covers all assets
+# through the checksums
+signs:
+  - cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - --bundle=${signature}
+      - ${artifact}
+      - --yes
 
 snapshot:
   # semver pre-release of the upcoming version, the timestamp keeps the package
@@ -121,6 +127,9 @@ nfpms:
     formats:
       - deb
 
+    deb:
+      compression: xz # a sixth smaller than gzip, readable by every dpkg
+
     dependencies:
       - adduser
       - ucf
@@ -144,6 +153,6 @@ homebrew_casks:
       name: andig
       email: info@evcc.io
     homepage: "https://evcc.io"
-    description: "Sonne tanken ☀️🚘"
+    description: "smart charging"
     binaries:
       - evcc

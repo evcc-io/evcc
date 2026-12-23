@@ -62,7 +62,9 @@ import formatter from "@/mixins/formatter";
 import minuteTicker from "@/mixins/minuteTicker";
 import { defineComponent, type PropType } from "vue";
 import {
+	ALWAYS_CHARGE,
 	CHARGE_MODE,
+	CHARGER_STATUS_REASON,
 	SMART_COST_TYPE,
 	type CURRENCY,
 	type LoadpointSuggestion,
@@ -92,9 +94,6 @@ import WelcomeIcon from "../MaterialIcon/Welcome.vue";
 import SunPauseIcon from "../MaterialIcon/SunPause.vue";
 
 import StatusItem from "./StatusItem.vue";
-
-const REASON_AUTH = "waitingforauthorization";
-const REASON_DISCONNECT = "disconnectrequired";
 
 export default defineComponent({
 	name: "VehicleStatus",
@@ -134,6 +133,7 @@ export default defineComponent({
 		smartCostLimit: { type: Number, default: null },
 		smartCostNextStart: String,
 		smartCostType: String,
+		alwaysCharge: String as PropType<ALWAYS_CHARGE>,
 		smartFeedInPriorityActive: Boolean,
 		smartFeedInPriorityDisabled: Boolean,
 		smartFeedInPriorityLimit: { type: Number, default: null },
@@ -207,6 +207,9 @@ export default defineComponent({
 			}
 			return this.fmtCo2Short(this.smartCostLimit);
 		},
+		alwaysChargeActive(): boolean {
+			return (this.alwaysCharge ?? ALWAYS_CHARGE.OFF) !== ALWAYS_CHARGE.OFF;
+		},
 		feedInNow() {
 			return this.fmtPricePerKWh(this.tariffFeedIn, this.currency, true);
 		},
@@ -229,7 +232,10 @@ export default defineComponent({
 
 			if (this.enabled && !this.charging) {
 				if (this.vehicleLimitReached) return t("finished");
-				if (this.chargerStatusReason === REASON_AUTH) return t("waitForAuthorization");
+				if (this.chargerStatusReason === CHARGER_STATUS_REASON.WAITING_FOR_AUTHORIZATION)
+					return t("waitForAuthorization");
+				if (this.chargerStatusReason === CHARGER_STATUS_REASON.WAITING_FOR_CHARGER)
+					return t("waitForCharger");
 				return t("waitForVehicle");
 			}
 
@@ -334,14 +340,19 @@ export default defineComponent({
 				},
 				{
 					id: "awaitingAuthorization",
-					visible: !this.heating && this.chargerStatusReason === REASON_AUTH,
+					visible:
+						!this.heating &&
+						this.chargerStatusReason ===
+							CHARGER_STATUS_REASON.WAITING_FOR_AUTHORIZATION,
 					tooltipContent: t("awaitingAuthorization"),
 					iconComponent: RfidWaitIcon,
 					testId: "vehicle-status-awaiting-authorization",
 				},
 				{
 					id: "disconnectRequired",
-					visible: !this.heating && this.chargerStatusReason === REASON_DISCONNECT,
+					visible:
+						!this.heating &&
+						this.chargerStatusReason === CHARGER_STATUS_REASON.DISCONNECT_REQUIRED,
 					tooltipContent: t("disconnectRequired"),
 					iconComponent: ReconnectIcon,
 					itemClass: "text-warning",
@@ -494,7 +505,9 @@ export default defineComponent({
 		getSmartFeedInPriorityTooltip() {
 			const prefix = "main.vehicleStatus.feedinPriority";
 			if (this.smartFeedInPriorityActive) {
-				return this.$t(`${prefix}Pausing`);
+				return this.translateStatus(
+					this.alwaysChargeActive ? "feedinPriorityReducing" : "feedinPriorityPausing"
+				);
 			}
 			if (this.smartFeedInPriorityNextStart) {
 				return this.$t(`${prefix}NextStart`, {

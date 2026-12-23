@@ -401,7 +401,7 @@ import Modal from "bootstrap/js/dist/modal";
 import api from "@/api";
 import store from "@/store";
 import { LOG_LEVELS, DEFAULT_LOG_LEVEL } from "@/utils/log";
-import { formatJson } from "@/components/Issue/format";
+import { formatJson, redactEebus } from "@/components/Issue/format";
 import {
 	generateMailtoUrl,
 	generateDebugFile,
@@ -413,6 +413,7 @@ import type { HelpType, IssueData, Sections } from "@/components/Issue/types";
 import type { State } from "@/types/evcc";
 import { docsPrefix } from "@/i18n";
 import { isNightly } from "@/utils/version";
+import { browserTimeZone } from "@/utils/time";
 
 // Keys that should be expanded (1-level expansion for arrays and objects)
 const EXPAND_KEYS = [
@@ -506,8 +507,11 @@ export default defineComponent({
 		systemString(): string {
 			return store.state.system || "";
 		},
+		// the time zone evcc runs on, and the browser's if it is another one
 		timezoneString(): string {
-			return store.state.timezone || "";
+			const server = store.state.timezone || "unknown";
+			const browser = browserTimeZone();
+			return browser && browser !== server ? `${server} (browser: ${browser})` : server;
 		},
 		configPath(): string | undefined {
 			return store.state.config;
@@ -692,6 +696,8 @@ export default defineComponent({
 					}
 				});
 
+				if (configs.eebus) configs.eebus = redactEebus(configs.eebus);
+
 				const { remote } = store.state;
 				if (remote) configs.remote = remote.config;
 
@@ -733,8 +739,9 @@ export default defineComponent({
 
 		async loadState() {
 			try {
-				const response = await api.get("state");
-				this.sections.state.content = formatJson(response.data, EXPAND_KEYS);
+				const { data } = await api.get("state");
+				if (data.eebus) data.eebus = redactEebus(data.eebus);
+				this.sections.state.content = formatJson(data, EXPAND_KEYS);
 			} catch (error) {
 				console.error("Failed to fetch state:", error);
 				this.sections.state.content = "Failed to load system state";

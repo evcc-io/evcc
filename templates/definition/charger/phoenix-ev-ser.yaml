@@ -4,9 +4,11 @@ products:
     description:
       generic: EV-SER
 capabilities: ["dim"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["rs485"]
+    id: 1
 render: |
   type: phoenix-ev-ser
   {{- include "modbus" . }}

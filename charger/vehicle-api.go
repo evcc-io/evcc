@@ -3,6 +3,7 @@ package charger
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strings"
@@ -92,6 +93,9 @@ func (c *VehicleApi) isVehicleAtHome(vehicle api.Vehicle) (bool, error) {
 
 	lat, lon, err := v.Position()
 	if err != nil {
+		if errors.Is(err, api.ErrNotAvailable) {
+			return false, fmt.Errorf("geofence: vehicle position %w", err)
+		}
 		return false, asleep(err)
 	}
 

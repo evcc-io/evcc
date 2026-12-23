@@ -1,14 +1,18 @@
 package modbus
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	gridx "github.com/grid-x/modbus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/volkszaehler/mbmd/meters"
 )
 
 // TestSharedSettings ensures the largest delay and timeout wins for all
@@ -38,6 +42,40 @@ func TestSharedSettings(t *testing.T) {
 
 	// timeout has been applied to the physical connection
 	require.Equal(t, 3*time.Second, c1.physical.Connection.Timeout(3*time.Second))
+}
+
+type closeCounter struct {
+	meters.Connection
+	closed atomic.Int32
+}
+
+func (c *closeCounter) Close() {
+	c.closed.Add(1)
+	c.Connection.Close()
+}
+
+func TestSharedConnectionRelease(t *testing.T) {
+	uri := "localhost:15021"
+	conn := &closeCounter{Connection: meters.NewTCP(uri)}
+
+	ctx1, cancel1 := context.WithCancel(t.Context())
+	ctx2, cancel2 := context.WithCancel(t.Context())
+
+	_, err := registeredConnection(ctx1, uri, Tcp, conn)
+	require.NoError(t, err)
+
+	_, err = registeredConnection(ctx2, uri, Tcp, conn)
+	require.NoError(t, err)
+
+	cancel1()
+	require.Never(t, func() bool { return conn.closed.Load() > 0 }, 50*time.Millisecond, time.Millisecond)
+
+	cancel2()
+	require.Eventually(t, func() bool { return conn.closed.Load() == 1 }, time.Second, time.Millisecond)
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.NotContains(t, connections, uri)
 }
 
 func TestParsePoint(t *testing.T) {
@@ -73,6 +111,36 @@ func TestSettingsProtocol(t *testing.T) {
 	for _, tc := range tc {
 		require.Equal(t, tc.res, tc.Protocol(), tc)
 	}
+}
+
+func TestTLSSettings(t *testing.T) {
+	_, err := Settings{URI: "localhost:502", TLS: true, UDP: true}.Connection(t.Context())
+	require.ErrorContains(t, err, "tls is only supported for Modbus TCP")
+
+	_, err = Settings{Device: "/dev/null", Comset: "8N1", TLS: true}.Connection(t.Context())
+	require.ErrorContains(t, err, "tls is only supported for Modbus TCP")
+
+	_, err = Settings{URI: "localhost:502", Insecure: true}.Connection(t.Context())
+	require.ErrorContains(t, err, "insecure requires tls")
+}
+
+// TestTLSVerify ensures the self-signed certificate is only accepted with insecure
+func TestTLSVerify(t *testing.T) {
+	srv := httptest.NewTLSServer(nil)
+	defer srv.Close()
+
+	uri := srv.Listener.Addr().String()
+
+	conn, err := Settings{URI: uri, ID: 1, TLS: true}.Connection(t.Context())
+	require.NoError(t, err)
+	_, err = conn.ReadHoldingRegisters(0, 1)
+	require.ErrorContains(t, err, "certificate")
+
+	conn, err = Settings{URI: uri, ID: 1, TLS: true, Insecure: true, Timeout: 100 * time.Millisecond}.Connection(t.Context())
+	require.NoError(t, err)
+	_, err = conn.ReadHoldingRegisters(0, 1)
+	require.Error(t, err) // not a modbus server
+	require.NotContains(t, err.Error(), "certificate")
 }
 
 func TestIsException(t *testing.T) {

@@ -34,6 +34,7 @@ func NewSMAFromConfig(other map[string]any) (api.Meter, error) {
 		batteryCapacity          `mapstructure:",squash"`
 		batteryPowerLimits       `mapstructure:",squash"`
 		batterySocLimits         `mapstructure:",squash"`
+		pvMaxACPower             `mapstructure:",squash"`
 		URI, Password, Interface string
 		Usage                    string
 		Serial                   uint32
@@ -48,11 +49,11 @@ func NewSMAFromConfig(other map[string]any) (api.Meter, error) {
 		return nil, err
 	}
 
-	return NewSMA(cc.URI, cc.Password, cc.Interface, cc.Serial, cc.Scale, cc.Usage, cc.DC, cc.batteryCapacity.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits.Decorator())
+	return NewSMA(cc.URI, cc.Password, cc.Interface, cc.Serial, cc.Scale, cc.Usage, cc.DC, cc.batteryCapacity.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits, cc.pvMaxACPower.Decorator())
 }
 
 // NewSMA creates an SMA meter
-func NewSMA(uri, password, iface string, serial uint32, scale float64, usage string, dc bool, capacity func() (float64, error), batterySocLimits, batteryPowerLimits func() (float64, float64, error)) (*SMA, error) {
+func NewSMA(uri, password, iface string, serial uint32, scale float64, usage string, dc bool, capacity func() (float64, error), batterySocLimits func() (float64, float64, error), powerLimits batteryPowerLimits, maxACPower func() float64) (*SMA, error) {
 	sm := &SMA{
 		Caps:  implement.New(),
 		uri:   uri,
@@ -94,13 +95,20 @@ func NewSMA(uri, password, iface string, serial uint32, scale float64, usage str
 
 	if isInverter && usage == "battery" {
 		implement.Has(sm, implement.Battery(sm.soc))
+		if capacity == nil {
+			capacity = sm.deviceCapacity()
+		}
 		implement.May(sm, implement.BatteryCapacity(capacity))
 		implement.May(sm, implement.BatterySocLimiter(batterySocLimits))
-		implement.May(sm, implement.BatteryPowerLimiter(batteryPowerLimits))
+		// the battery converter ratings require installer login
+		implement.May(sm, implement.BatteryPowerLimiter(powerLimits.withDefault(sm.maxACPower()).Decorator()))
 	}
 
-	if isHybridInverter && usage == "pv" {
-		implement.Has(sm, implement.MaxACPowerGetter(sm.maxACPower))
+	if isInverter && usage == "pv" {
+		if maxACPower == nil {
+			maxACPower = sm.maxACPower
+		}
+		implement.Has(sm, implement.MaxACPowerGetter(maxACPower))
 	}
 
 	if !isHybridInverter {
@@ -126,10 +134,21 @@ func (sm *SMA) CurrentPower() (float64, error) {
 			return sma.AsFloat(values[sunny.GridPowerImport]) - sma.AsFloat(values[sunny.GridPowerExport]), err
 		case "pv":
 			if sm.dc {
-				return sma.AsFloat(values[sunny.PvPower]), err
+				for _, id := range []sunny.ValueID{sunny.PvPower, sunny.PvGenPower} {
+					if p, ok := values[id]; ok {
+						return sma.AsFloat(p), err
+					}
+				}
+				// some hybrids (e.g. STP SE) don't provide PvPower, only per-string DC power
+				return sma.AsFloat(values[sunny.DcPower]), err
 			}
 		case "battery":
 			if sm.dc {
+				discharge, okDischarge := values[sunny.BatteryDischargePower]
+				charge, okCharge := values[sunny.BatteryChargePower]
+				if okDischarge && okCharge {
+					return sma.AsFloat(discharge) - sma.AsFloat(charge), err
+				}
 				return sma.AsFloat(values[sunny.BatteryVoltage]) * sma.AsFloat(values[sunny.BatteryCurrent]), err
 			}
 		}
@@ -153,6 +172,9 @@ func (sm *SMA) TotalEnergy() (float64, error) {
 			return sma.AsEnergy(values, sunny.GridEnergyImportKWh)
 		case "pv":
 			if sm.dc {
+				if _, ok := values[sunny.PvEnergyTotalKWh]; !ok {
+					return sma.AsEnergy(values, sunny.PvGenEnergyKWh)
+				}
 				return sma.AsEnergy(values, sunny.PvEnergyTotalKWh)
 			}
 		case "battery":
@@ -254,6 +276,28 @@ func (sm *SMA) maxACPower() float64 {
 	}
 
 	return sma.AsFloat(values[sunny.ActivePowerMax])
+}
+
+// deviceCapacity returns the rated battery capacity reported by the device, nil if not available
+func (sm *SMA) deviceCapacity() func() (float64, error) {
+	values, err := sm.device.Values()
+	if err != nil {
+		return nil
+	}
+
+	if _, ok := values[sunny.BatteryCapacity]; !ok {
+		return nil
+	}
+
+	return func() (float64, error) {
+		values, err := sm.device.Values()
+		if err != nil {
+			return 0, err
+		}
+
+		wh, err := sma.AsEnergy(values, sunny.BatteryCapacity)
+		return wh / 1e3, err
+	}
 }
 
 // soc implements the api.Battery interface

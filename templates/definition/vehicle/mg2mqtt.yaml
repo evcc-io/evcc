@@ -7,6 +7,7 @@ requirements:
   description:
     en: Required MQTT broker configuration and a SAIC/MQTT Gateway ([github.com/SAIC-iSmart-API/saic-python-mqtt-gateway](https://github.com/SAIC-iSmart-API/saic-python-mqtt-gateway) or [github.com/SAIC-iSmart-API/saic-java-client](https://github.com/SAIC-iSmart-API/saic-java-client))
     de: Voraussetzung ist ein konfigurierter MQTT Broker und ein SAIC/MQTT Gateway ([github.com/SAIC-iSmart-API/saic-python-mqtt-gateway](https://github.com/SAIC-iSmart-API/saic-python-mqtt-gateway) oder [github.com/SAIC-iSmart-API/saic-java-client](https://github.com/SAIC-iSmart-API/saic-java-client))
+protocols: [mqtt]
 params:
   - name: user
     required: true
@@ -53,14 +54,8 @@ render: |
     topic: saic/{{ .user }}/vehicles/{{ .vin }}/drivetrain/mileage
     timeout: {{ .timeout }}
   wakeup:
-    source: go
-    script: |
-      "force"
-    out:
-      - name: wakeUp
-        type: string
-        config:
-          source: mqtt
-          topic: saic/{{ .user }}/vehicles/{{ .vin }}/refresh/mode/set
-          timeout: {{ .timeout }}
+    source: mqtt
+    topic: saic/{{ .user }}/vehicles/{{ .vin }}/refresh/mode/set
+    payload: force
+    timeout: {{ .timeout }}
   {{ include "features" . }}

@@ -34,6 +34,17 @@ password: secretpass123`,
 			redacted: []string{"W1234567890123456", "john@example.com"},
 		},
 		{
+			name:     "redact private params of deprecated templates",
+			input:    "#  hcaptcha: P1_abc",
+			expected: []string{"hcaptcha: *****"},
+			redacted: []string{"P1_abc"},
+		},
+		{
+			name:     "redact masked template credentials",
+			input:    "tokenid: abc1\nsecretkey: abc2\nregistration: abc3\nproxyToken: abc4\nvccapikey: abc5\nakey: abc6\nsecuritytoken: abc7\nuniquetoken: abc8\nuri: abc9\naccesskey: abc10\nsmsCode: abc11",
+			redacted: []string{"abc"},
+		},
+		{
 			name: "redact multiple sensitive fields",
 			input: `config:
   lat: 52.520008

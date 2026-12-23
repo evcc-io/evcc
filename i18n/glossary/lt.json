@@ -40,10 +40,10 @@
     "gridMeter": "tinklo skaitiklis",
     "guestVehicle": "svečių automobilis",
     "heatingDevice": "šildytuvas",
-    "homeBattery": "namų kaupiklis",
-    "loadpoint": "įkrovimo vieta arba šildymo prietaisas",
-    "loadpointCharging": "įkrovimo vieta",
-    "loadpointHeating": "šildymo prietaisas",
+    "homeBattery": "kaupiklis",
+    "loadpoint": "įkroviklis arba šildytuvas",
+    "loadpointCharging": "įkroviklis",
+    "loadpointHeating": "šildytuvas",
     "meter": "skaitiklis",
     "meterReading": "skaitiklio rodmuo",
     "meterUsage": "paskirtis",
@@ -76,5 +76,6 @@
     "vehicle": "automobilis",
     "vehicleLimit": "automobilyje nustatytas limitas",
     "vehicleRange": "nuvažiuojamas atstumas",
-    "withdrawal": "paėmimas"
+    "withdrawal": "paėmimas",
+    "consumed": "suvartota"
 }

@@ -3,9 +3,12 @@ products:
   - description:
       generic: evNotify
 group: generic
+protocols: [http]
+cloud: true
 params:
   - name: akey
     required: true
+    mask: true
     description:
       generic: API Key
   - name: token

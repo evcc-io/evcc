@@ -11,6 +11,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
@@ -166,8 +167,6 @@ func TestMinActivePhases(t *testing.T) {
 
 // 1p3p charger pinned to 3p must report the 3p minimum power
 func TestEffectiveMinPowerFixedPhases(t *testing.T) {
-	Voltage = 230
-
 	for configured, expected := range map[int]float64{0: 1380, 1: 1380, 3: 4140} {
 		ctrl := gomock.NewController(t)
 
@@ -200,8 +199,8 @@ func testScale(t *testing.T, lp *Loadpoint, sitePower float64, direction string,
 	if testDirection == "u" && strings.Contains(testExpectation, testDirection) {
 		// scale-up should only execute when the 1p max current is exceeded
 		// we're testing this here and remove the upscale expectation for the following test below 1p max current
-		if maxAmp := -sitePower / Voltage; maxAmp < maxA {
-			if scaled := lp.pvScalePhases(sitePower, minA, maxAmp-0.0001, true); scaled != 3 {
+		if maxAmp := -sitePower / grid.Voltage; maxAmp < maxA {
+			if scaled := lp.pvScalePhases(sitePower, 0, minA, maxAmp-0.0001, true); scaled != 3 {
 				t.Errorf("%v act=%d max=%d missing scale %s at reduced max current %.1fA", tc, act, max, direction, maxAmp)
 			}
 
@@ -210,7 +209,7 @@ func testScale(t *testing.T, lp *Loadpoint, sitePower float64, direction string,
 		}
 	}
 
-	scaled := lp.pvScalePhases(sitePower, minA, maxA, true)
+	scaled := lp.pvScalePhases(sitePower, 0, minA, maxA, true)
 
 	if strings.Contains(testExpectation, testDirection) {
 		if scaled == 0 {
@@ -294,7 +293,7 @@ func TestPvScalePhases(t *testing.T) {
 			// scale down
 			min1p := 0.1
 			lp.phaseTimer = time.Time{}
-			lp.chargePower = float64(lp.ActivePhases()) * minA * Voltage // charging at min current
+			lp.chargePower = float64(lp.ActivePhases()) * minA * grid.Voltage // charging at min current
 
 			plainCharger.EXPECT().Enable(false).Return(nil).MaxTimes(1)
 			phaseCharger.EXPECT().Phases1p3p(1).Return(nil).MaxTimes(1)
@@ -303,7 +302,7 @@ func TestPvScalePhases(t *testing.T) {
 			ctrl.Finish()
 
 			// scale up
-			min3p := float64(tc.maxExpected) * minA * Voltage
+			min3p := float64(tc.maxExpected) * minA * grid.Voltage
 			lp.phaseTimer = time.Time{}
 
 			// reset to initial state
@@ -343,7 +342,6 @@ func TestPvScalePhasesTimer(t *testing.T) {
 	climater := &climaterVehicle{vehicle}
 
 	dt := time.Minute
-	Voltage = 230 // V
 
 	tc := []struct {
 		desc                   string
@@ -355,37 +353,37 @@ func TestPvScalePhasesTimer(t *testing.T) {
 	}{
 		// switch up from 1p/1p configured/active
 		{"1/1->3, not enough power", 1, 1, 0, 1, 0, nil},
-		{"1/1->3, kickoff", 1, 1, -3 * Voltage * minA, 1, 0, func(lp *Loadpoint) {
+		{"1/1->3, kickoff", 1, 1, -3 * grid.Voltage * minA, 1, 0, func(lp *Loadpoint) {
 			lp.phaseTimer = time.Time{}
 		}},
-		{"1/1->3, timer running", 1, 1, -3 * Voltage * minA, 1, 0, func(lp *Loadpoint) {
+		{"1/1->3, timer running", 1, 1, -3 * grid.Voltage * minA, 1, 0, func(lp *Loadpoint) {
 			lp.phaseTimer = lp.clock.Now()
 		}},
-		{"1/1->3, timer elapsed", 1, 1, -3 * Voltage * minA, 3, 3, func(lp *Loadpoint) {
+		{"1/1->3, timer elapsed", 1, 1, -3 * grid.Voltage * minA, 3, 3, func(lp *Loadpoint) {
 			lp.phaseTimer = elapsed
 		}},
 
 		// omit to switch up (again) from 3p/1p configured/a0ctive
 		{"3/1->3, not enough power", 3, 1, 0, 3, 0, nil},
-		{"3/1->3, kickoff", 3, 1, -3 * Voltage * minA, 3, 0, func(lp *Loadpoint) {
+		{"3/1->3, kickoff", 3, 1, -3 * grid.Voltage * minA, 3, 0, func(lp *Loadpoint) {
 			lp.phaseTimer = time.Time{}
 		}},
-		{"3/1->3, timer running", 3, 1, -3 * Voltage * minA, 3, 0, func(lp *Loadpoint) {
+		{"3/1->3, timer running", 3, 1, -3 * grid.Voltage * minA, 3, 0, func(lp *Loadpoint) {
 			lp.phaseTimer = lp.clock.Now()
 		}},
-		{"3/1->3, timer elapsed", 3, 1, -3 * Voltage * minA, 3, 0, func(lp *Loadpoint) {
+		{"3/1->3, timer elapsed", 3, 1, -3 * grid.Voltage * minA, 3, 0, func(lp *Loadpoint) {
 			lp.phaseTimer = elapsed
 		}},
 
 		// omit to switch down from 3p/1p configured/active
 		{"3/1->1, not enough power", 3, 1, 0, 3, 0, nil},
-		{"3/1->1, kickoff", 3, 1, -1 * Voltage * minA, 3, 0, func(lp *Loadpoint) {
+		{"3/1->1, kickoff", 3, 1, -1 * grid.Voltage * minA, 3, 0, func(lp *Loadpoint) {
 			lp.phaseTimer = time.Time{}
 		}},
-		{"3/1->1, timer running", 3, 1, -1 * Voltage * minA, 3, 0, func(lp *Loadpoint) {
+		{"3/1->1, timer running", 3, 1, -1 * grid.Voltage * minA, 3, 0, func(lp *Loadpoint) {
 			lp.phaseTimer = lp.clock.Now()
 		}},
-		{"3/1->1, timer elapsed", 3, 1, -1 * Voltage * minA, 3, 0, func(lp *Loadpoint) {
+		{"3/1->1, timer elapsed", 3, 1, -1 * grid.Voltage * minA, 3, 0, func(lp *Loadpoint) {
 			lp.phaseTimer = elapsed
 		}},
 
@@ -395,29 +393,33 @@ func TestPvScalePhasesTimer(t *testing.T) {
 			lp.phaseTimer = elapsed
 			lp.enabled = true
 		}},
-		{"3/3->1, enough power, timer elapsed, load point disabled", 3, 3, 0, 1, 1, func(lp *Loadpoint) {
+		// a disabled charger switches when it is enabled (#35165)
+		{"3/3->1, not enough power, timer elapsed, load point disabled", 3, 3, 0.1, 3, 0, func(lp *Loadpoint) {
 			lp.phaseTimer = elapsed
 			lp.enabled = false
 		}},
 		{"3/3->1, kickoff", 3, 3, 0.1, 3, 0, func(lp *Loadpoint) {
 			lp.phaseTimer = time.Time{}
+			lp.chargePower = 3 * grid.Voltage * minA
 		}},
 		{"3/3->1, timer running", 3, 3, 0.1, 3, 0, func(lp *Loadpoint) {
 			lp.phaseTimer = lp.clock.Now()
+			lp.chargePower = 3 * grid.Voltage * minA
 		}},
 		{"3/3->1, timer elapsed", 3, 3, 0.1, 1, 1, func(lp *Loadpoint) {
 			lp.phaseTimer = elapsed
+			lp.chargePower = 3 * grid.Voltage * minA
 		}},
 
 		// charging with insufficient power for 1p: disable instead of scaling down
-		{"3/3->1, insufficient for 1p, charging", 3, 3, 0.1, 3, 0, func(lp *Loadpoint) {
+		{"3/3->1, insufficient for 1p, charging", 3, 3, 0.1, 1, 1, func(lp *Loadpoint) {
 			lp.phaseTimer = elapsed
 			lp.enabled = true
 		}},
-		{"3/3->1, sufficient for 1p, charging", 3, 3, 3 * Voltage * minA / 2, 1, 1, func(lp *Loadpoint) {
+		{"3/3->1, sufficient for 1p, charging", 3, 3, 3 * grid.Voltage * minA / 2, 1, 1, func(lp *Loadpoint) {
 			lp.phaseTimer = elapsed
 			lp.enabled = true
-			lp.chargePower = 3 * Voltage * minA
+			lp.chargePower = 3 * grid.Voltage * minA
 		}},
 
 		// minpv never disables, so scale down even if 1p is not sustainable (#33208)
@@ -434,17 +436,31 @@ func TestPvScalePhasesTimer(t *testing.T) {
 			lp.vehicle = climater
 		}},
 
-		// switch down from 3p/0p while not yet charging
-		{"3/0->1, not enough power, not charging", 3, 0, 0, 1, 1, func(lp *Loadpoint) {
+		// enabled but not yet charging: timers apply, disable instead of scaling down without 1p surplus
+		{"3/0->1, not enough power, not charging", 3, 0, 0.1, 3, 0, func(lp *Loadpoint) {
+			lp.phaseTimer = elapsed
 			lp.status = api.StatusB
 		}},
-		// switch up from 1p/0p while not yet charging
-		{"1/0->3, enough power, not charging", 1, 0, -3 * Voltage * minA, 3, 3, func(lp *Loadpoint) {
+		{"1/0->3, enough power, not charging, kickoff", 1, 0, -3 * grid.Voltage * minA, 1, 0, func(lp *Loadpoint) {
+			lp.status = api.StatusB
+		}},
+		{"1/0->3, enough power, not charging, timer elapsed", 1, 0, -3 * grid.Voltage * minA, 3, 3, func(lp *Loadpoint) {
+			lp.phaseTimer = elapsed
 			lp.status = api.StatusB
 		}},
 
+		// disabled: no switch, pvEnablePhases decides when enabling
+		{"3/0->1, not enough power, disabled", 3, 0, 0.1, 3, 0, func(lp *Loadpoint) {
+			lp.status = api.StatusB
+			lp.enabled = false
+		}},
+		{"1/0->3, enough power, disabled", 1, 0, -3 * grid.Voltage * minA, 1, 0, func(lp *Loadpoint) {
+			lp.status = api.StatusB
+			lp.enabled = false
+		}},
+
 		// error states from 1p/3p misconfiguration - no correction for time being (stay at 1p)
-		{"1/3->1, enough power", 1, 3, -1 * Voltage * maxA, 1, 0, nil},
+		{"1/3->1, enough power", 1, 3, -1 * grid.Voltage * maxA, 1, 0, nil},
 		{"1/3->1, kickoff, correct phase setting", 1, 3, 0.1, 1, 0, func(lp *Loadpoint) {
 			lp.phaseTimer = time.Time{}
 		}},
@@ -456,6 +472,8 @@ func TestPvScalePhasesTimer(t *testing.T) {
 		}},
 	}
 
+	charger.MockCharger.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()
+
 	for _, tc := range tc {
 		t.Logf("%+v", tc)
 		clock := clock.NewMock()
@@ -463,6 +481,7 @@ func TestPvScalePhasesTimer(t *testing.T) {
 
 		lp := &Loadpoint{
 			log:            util.NewLogger("foo"),
+			bus:            evbus.New(),
 			wakeUpTimer:    NewTimer(),
 			clock:          clock,
 			charger:        charger,
@@ -471,6 +490,8 @@ func TestPvScalePhasesTimer(t *testing.T) {
 			phases:         tc.phases,
 			measuredPhases: tc.measuredPhases,
 			status:         api.StatusC,
+			enabled:        true,
+			solarShare:     1,
 			Enable: loadpoint.ThresholdConfig{
 				Delay: dt,
 			},
@@ -487,7 +508,7 @@ func TestPvScalePhasesTimer(t *testing.T) {
 			charger.MockPhaseSwitcher.EXPECT().Phases1p3p(tc.toPhases).Return(nil)
 		}
 
-		res := lp.pvScalePhases(tc.sitePower, minA, maxA, lp.mode != api.ModeMinPV)
+		res := lp.pvScalePhases(tc.sitePower, 0, minA, maxA, lp.mode != api.ModeMinPV)
 
 		require.Equal(t, tc.res, res, tc.desc)
 		require.Equal(t, tc.toPhases, lp.phases, tc.desc)
@@ -505,7 +526,6 @@ func TestProjectPhaseSwitch(t *testing.T) {
 		api.NewMockPhaseSwitcher(ctrl),
 	}
 
-	Voltage = 100
 	const site = 500.0
 
 	for _, tc := range []struct {
@@ -514,11 +534,11 @@ func TestProjectPhaseSwitch(t *testing.T) {
 		chargePower float64
 		projected   float64
 	}{
-		{"at min current", 3, 3 * Voltage * minA, site - 2*Voltage*minA},
-		{"above min current", 3, 3 * Voltage * (minA + 1), site - 3*Voltage*(minA+1) + Voltage*minA},
-		{"below min power", 3, Voltage * minA, site - 2*Voltage*minA},
+		{"at min current", 3, 3 * grid.Voltage * minA, site - 2*grid.Voltage*minA},
+		{"above min current", 3, 3 * grid.Voltage * (minA + 1), site - 3*grid.Voltage*(minA+1) + grid.Voltage*minA},
+		{"below min power", 3, grid.Voltage * minA, site - 2*grid.Voltage*minA},
 		// a scale up pending at 1p leaves site power alone
-		{"scale up at 1p", 1, Voltage * (minA + 1), site},
+		{"scale up at 1p", 1, grid.Voltage * (minA + 1), site},
 	} {
 		lp := &Loadpoint{
 			log:            util.NewLogger("foo"),
@@ -528,6 +548,7 @@ func TestProjectPhaseSwitch(t *testing.T) {
 			measuredPhases: tc.phases,
 			chargePower:    tc.chargePower,
 			phaseTimer:     time.Unix(1, 0),
+			enabled:        true,
 		}
 
 		projected, phases := lp.projectPhaseSwitch(site, minA)
@@ -656,8 +677,6 @@ func TestScalePhasesUpMinCurrent(t *testing.T) {
 // (the absolute minimum) when phase switching is available, so feed-in priority
 // in min+pv mode drops to 1p min current instead of staying on 3p (issue #30298).
 func TestMinChargingPhaseScaling(t *testing.T) {
-	Voltage = 230
-
 	tc := []struct {
 		desc             string
 		phasesConfigured int
@@ -710,8 +729,6 @@ func TestMinChargingPhaseScaling(t *testing.T) {
 }
 
 func TestFastChargingCircuitBasedPhaseScaling(t *testing.T) {
-	Voltage = 230
-
 	tc := []struct {
 		desc                  string
 		phasesConfigured      int
@@ -728,6 +745,13 @@ func TestFastChargingCircuitBasedPhaseScaling(t *testing.T) {
 		{desc: "no circuit", activePhases: 3, phasesConfigured: 0, status: api.StatusB, chargePower: 0, expectedPhases: 3, noCircuit: true, phaseTimerRunning: true},
 		// without load management scaling up cannot overload anything- no delay
 		{desc: "no circuit, charging at 1p", activePhases: 1, phasesConfigured: 0, status: api.StatusC, chargePower: 3680, expectedPhases: 3, noCircuit: true, phaseTimerRunning: true},
+
+		// unknown phases after restart must not prevent switching
+		{desc: "unknown phases, high limit", phasesConfigured: 0, activePhases: 0, status: api.StatusB, chargePower: 0, availableCircuitPower: 11040, expectedPhases: 3},
+		{desc: "unknown phases, low limit", phasesConfigured: 0, activePhases: 0, status: api.StatusB, chargePower: 0, availableCircuitPower: 3680, expectedPhases: 1},
+		// measured phases substitute the unknown enabled phase count, scale up remains delayed
+		{desc: "unknown phases, charging 1p measured, high limit", phasesConfigured: 0, activePhases: 0, measuredPhases: 1, status: api.StatusC, chargePower: 3680, availableCircuitPower: 22080, expectedPhases: 3},
+		{desc: "unknown phases, charging 2p measured, low limit", phasesConfigured: 0, activePhases: 0, measuredPhases: 2, status: api.StatusC, chargePower: 3680, availableCircuitPower: 3680, expectedPhases: 1},
 
 		{desc: "fixed 1p, 1p active", activePhases: 1, phasesConfigured: 1, status: api.StatusB, chargePower: 0, availableCircuitPower: 11040, expectedPhases: 1},
 		{desc: "fixed 1p, 3p active", activePhases: 3, phasesConfigured: 1, status: api.StatusB, chargePower: 0, availableCircuitPower: 11040, expectedPhases: 1},
@@ -771,6 +795,7 @@ func TestFastChargingCircuitBasedPhaseScaling(t *testing.T) {
 			lp.measuredPhases = tc.measuredPhases
 			lp.chargePower = tc.chargePower
 			lp.status = tc.status
+			lp.enabled = tc.status == api.StatusC
 			lp.offeredCurrent = 0 // ensure MaxCurrent is called
 			lp.wakeUpTimer = NewTimer()
 
@@ -817,13 +842,14 @@ func TestFastChargingCircuitBasedPhaseScaling(t *testing.T) {
 			require.NoError(t, err)
 
 			// handle scale phases up delay
-			if !tc.noCircuit && tc.activePhases == 1 && tc.expectedPhases == 3 && tc.status == api.StatusC {
-				require.Equal(t, 1, lp.phases, "should not scale up immediately while charging")
+			at1p := tc.activePhases == 1 || tc.activePhases == 0 && tc.measuredPhases == 1
+			if !tc.noCircuit && at1p && tc.expectedPhases == 3 && tc.status == api.StatusC {
+				require.Equal(t, tc.activePhases, lp.phases, "should not scale up immediately while charging")
 
 				clck.Add(lp.Enable.Delay - time.Second)
 				err = lp.fastCharging()
 				require.NoError(t, err)
-				require.Equal(t, 1, lp.phases, "should not scale up before delay elapsed")
+				require.Equal(t, tc.activePhases, lp.phases, "should not scale up before delay elapsed")
 
 				clck.Add(time.Second)
 				err = lp.fastCharging()
@@ -893,9 +919,80 @@ func TestUpdatePhaseSwitchNotAvailable(t *testing.T) {
 	require.Equal(t, 3, lp.GetPhases())
 }
 
-func TestPvScalePhasesCircuitLimits(t *testing.T) {
-	Voltage = 230
+// TestWelcomeChargePhases verifies that the welcome charge starts on the phases the surplus allows
+func TestWelcomeChargePhases(t *testing.T) {
+	tc := []struct {
+		desc                         string
+		mode                         api.ChargeMode
+		configured, phases, expected int
+		sitePower                    float64
+	}{
+		{"3p, low surplus", api.ModeSmart, 0, 3, 1, -638},
+		{"3p, 3p surplus", api.ModeSmart, 0, 3, 3, -11040},
+		{"1p, low surplus", api.ModeSmart, 0, 1, 1, -638},
+		{"1p, 3p surplus", api.ModeSmart, 0, 1, 3, -11040},
+		{"fixed 3p, low surplus", api.ModeSmart, 3, 3, 3, -638},
+		// a required switch is followed by the welcome charge in the same cycle (#34853)
+		{"fixed 1p, on 3p", api.ModeSmart, 1, 3, 1, 0},
+		{"off, low surplus", api.ModeOff, 0, 3, 1, -638},
+		{"now, low surplus", api.ModeNow, 0, 3, 3, -638},
+	}
 
+	for _, tc := range tc {
+		t.Run(tc.desc, func(t *testing.T) {
+			clock := clock.NewMock()
+			ctrl := gomock.NewController(t)
+
+			plainCharger := api.NewMockCharger(ctrl)
+			phaseCharger := api.NewMockPhaseSwitcher(ctrl)
+
+			plainCharger.EXPECT().Status().Return(api.StatusB, nil).AnyTimes()
+			plainCharger.EXPECT().Enabled().Return(false, nil).AnyTimes()
+
+			var calls []any
+			if tc.expected != tc.phases {
+				calls = append(calls, phaseCharger.EXPECT().Phases1p3p(tc.expected).Return(nil))
+			}
+			calls = append(calls,
+				plainCharger.EXPECT().MaxCurrent(int64(minA)).Return(nil),
+				plainCharger.EXPECT().Enable(true).Return(nil),
+			)
+			gomock.InOrder(calls...)
+
+			lp := &Loadpoint{
+				log:         util.NewLogger("foo"),
+				bus:         evbus.New(),
+				clock:       clock,
+				chargeMeter: newChargeMeter(&Null{}),
+				chargeRater: &Null{},
+				chargeTimer: &Null{},
+				progress:    NewProgress(0, 10),
+				wakeUpTimer: NewTimer(),
+				mode:        tc.mode,
+				minCurrent:  minA,
+				maxCurrent:  maxA,
+				status:      api.StatusB,
+				charger: struct {
+					*api.MockCharger
+					*api.MockPhaseSwitcher
+				}{
+					plainCharger,
+					phaseCharger,
+				},
+				phasesConfigured: tc.configured,
+				phases:           tc.phases,
+				welcomeUntil:     clock.Now().Add(welcomeChargeDuration),
+			}
+
+			attachListeners(t, lp)
+
+			lp.Update(tc.sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
+			require.Equal(t, tc.expected, lp.GetPhases())
+		})
+	}
+}
+
+func TestPvScalePhasesCircuitLimits(t *testing.T) {
 	tc := []struct {
 		desc           string
 		phases         int
@@ -961,6 +1058,8 @@ func TestPvScalePhasesCircuitLimits(t *testing.T) {
 				phases:         tc.phases,
 				measuredPhases: tc.phases,
 				status:         api.StatusC,
+				enabled:        true,
+				solarShare:     1,
 				circuit:        circuit,
 				charger: struct {
 					*api.MockCharger
@@ -968,9 +1067,324 @@ func TestPvScalePhasesCircuitLimits(t *testing.T) {
 				}{plainCharger, phaseCharger},
 			}
 
-			require.Equal(t, tc.expectedPhases, lp.pvScalePhases(tc.sitePower, lp.minCurrent, lp.maxCurrent, true))
+			require.Equal(t, tc.expectedPhases, lp.pvScalePhases(tc.sitePower, 0, lp.minCurrent, lp.maxCurrent, true))
 
 			ctrl.Finish()
 		})
 	}
+}
+
+// a disabled charger keeps its phases and switches only once the enable timer elapses (#35165)
+func TestPvEnablePhases(t *testing.T) {
+	min1p := grid.CurrentToPower(minA, 1)
+	min3p := grid.CurrentToPower(minA, 3)
+
+	tc := []struct {
+		desc      string
+		phases    int
+		sitePower float64
+		current   float64
+		toPhases  int
+	}{
+		{"3p, no surplus", 3, 500, 0, 3},
+		{"3p, 1p surplus", 3, -min1p, minA, 1},
+		{"3p, 3p surplus", 3, -min3p, minA, 3},
+		{"1p, 1p surplus", 1, -min1p, minA, 1},
+		{"1p, 3p surplus above 1p max", 1, -min3p, minA, 3},
+	}
+
+	for _, tc := range tc {
+		t.Run(tc.desc, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			clck := clock.NewMock()
+
+			charger := &struct {
+				*api.MockCharger
+				*api.MockPhaseSwitcher
+			}{
+				api.NewMockCharger(ctrl),
+				api.NewMockPhaseSwitcher(ctrl),
+			}
+
+			lp := &Loadpoint{
+				log:         util.NewLogger("foo"),
+				clock:       clck,
+				charger:     charger,
+				site:        &mockSite{},
+				wakeUpTimer: NewTimer(),
+				minCurrent:  minA,
+				maxCurrent:  maxA,
+				phases:      tc.phases,
+				Enable:      loadpoint.ThresholdConfig{Delay: time.Minute},
+				solarShare:  1,
+				status:      api.StatusB,
+			}
+
+			// no switch while the enable timer runs
+			require.Equal(t, 0.0, lp.pvMaxCurrent(tc.sitePower, 0, false, false))
+			require.Equal(t, tc.phases, lp.phases)
+
+			if tc.toPhases != tc.phases {
+				charger.MockPhaseSwitcher.EXPECT().Phases1p3p(tc.toPhases).Return(nil)
+			}
+
+			clck.Add(time.Minute)
+			require.Equal(t, tc.current, lp.pvMaxCurrent(tc.sitePower, 0, false, false))
+			require.Equal(t, tc.toPhases, lp.phases)
+		})
+	}
+}
+
+func TestPvEnablePhasesSwitchFailed(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	clck := clock.NewMock()
+
+	charger := &struct {
+		*api.MockCharger
+		*api.MockPhaseSwitcher
+	}{
+		api.NewMockCharger(ctrl),
+		api.NewMockPhaseSwitcher(ctrl),
+	}
+
+	lp := &Loadpoint{
+		log:         util.NewLogger("foo"),
+		clock:       clck,
+		charger:     charger,
+		site:        &mockSite{},
+		wakeUpTimer: NewTimer(),
+		minCurrent:  minA,
+		maxCurrent:  maxA,
+		phases:      3,
+		Enable:      loadpoint.ThresholdConfig{Delay: time.Minute},
+		solarShare:  1,
+		status:      api.StatusB,
+	}
+
+	surplus := -grid.CurrentToPower(minA, 1)
+	require.Equal(t, 0.0, lp.pvMaxCurrent(surplus, 0, false, false))
+
+	// 3p min power would exceed the 1p surplus
+	charger.MockPhaseSwitcher.EXPECT().Phases1p3p(1).Return(api.ErrNotAvailable)
+	clck.Add(time.Minute)
+	require.Equal(t, 0.0, lp.pvMaxCurrent(surplus, 0, false, false))
+	require.Equal(t, 3, lp.phases)
+}
+
+// battery start budgets the 1p min power a disabled charger starts on
+func TestPvEnablePhasesBatteryStart(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	charger := &struct {
+		*api.MockCharger
+		*api.MockPhaseSwitcher
+	}{
+		api.NewMockCharger(ctrl),
+		api.NewMockPhaseSwitcher(ctrl),
+	}
+
+	maxDischarge := 5000.0
+	lp := &Loadpoint{
+		log:         util.NewLogger("foo"),
+		clock:       clock.NewMock(),
+		charger:     charger,
+		site:        &mockSite{maxDischargePower: &maxDischarge},
+		wakeUpTimer: NewTimer(),
+		minCurrent:  minA,
+		maxCurrent:  maxA,
+		phases:      3,
+		solarShare:  1,
+		status:      api.StatusB,
+	}
+
+	charger.MockPhaseSwitcher.EXPECT().Phases1p3p(1).Return(nil)
+	require.Equal(t, minA, lp.pvMaxCurrent(0, 1000, false, true))
+	require.Equal(t, 1, lp.phases)
+}
+
+// battery support does not start on phases it was not budgeted for
+func TestPvEnablePhasesBatteryStartSwitchFailed(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	charger := &struct {
+		*api.MockCharger
+		*api.MockPhaseSwitcher
+	}{
+		api.NewMockCharger(ctrl),
+		api.NewMockPhaseSwitcher(ctrl),
+	}
+
+	maxDischarge := 5000.0
+	lp := &Loadpoint{
+		log:         util.NewLogger("foo"),
+		clock:       clock.NewMock(),
+		charger:     charger,
+		site:        &mockSite{maxDischargePower: &maxDischarge},
+		wakeUpTimer: NewTimer(),
+		minCurrent:  minA,
+		maxCurrent:  maxA,
+		phases:      3,
+		solarShare:  1,
+		status:      api.StatusB,
+	}
+
+	charger.MockPhaseSwitcher.EXPECT().Phases1p3p(1).Return(api.ErrNotAvailable)
+	require.Equal(t, 0.0, lp.pvMaxCurrent(0, 1000, false, true))
+	require.Equal(t, 3, lp.phases)
+}
+
+// the enable timer stays elapsed until a previous switch has settled
+func TestPvEnablePhasesSwitchSettling(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	clck := clock.NewMock()
+
+	charger := &struct {
+		*api.MockCharger
+		*api.MockPhaseSwitcher
+	}{
+		api.NewMockCharger(ctrl),
+		api.NewMockPhaseSwitcher(ctrl),
+	}
+
+	lp := &Loadpoint{
+		log:            util.NewLogger("foo"),
+		clock:          clck,
+		charger:        charger,
+		site:           &mockSite{},
+		wakeUpTimer:    NewTimer(),
+		minCurrent:     minA,
+		maxCurrent:     maxA,
+		phases:         3,
+		phasesSwitched: clck.Now(),
+		Enable:         loadpoint.ThresholdConfig{Delay: 30 * time.Second},
+		solarShare:     1,
+		status:         api.StatusB,
+	}
+
+	surplus := -grid.CurrentToPower(minA, 1)
+	require.Equal(t, 0.0, lp.pvMaxCurrent(surplus, 0, false, false))
+
+	clck.Add(30 * time.Second)
+	require.Equal(t, 0.0, lp.pvMaxCurrent(surplus, 0, false, false), "switch not settled")
+	require.Equal(t, 3, lp.phases)
+
+	charger.MockPhaseSwitcher.EXPECT().Phases1p3p(1).Return(nil)
+	clck.Add(31 * time.Second)
+	require.Equal(t, minA, lp.pvMaxCurrent(surplus, 0, false, false), "enable timer must not restart")
+	require.Equal(t, 1, lp.phases)
+}
+
+// scale down to 1p when available power satisfies the solarShare-adjusted 1p threshold
+func TestPvScalePhasesSolarShare(t *testing.T) {
+	min3p := grid.CurrentToPower(minA, 3) // 4140W
+
+	tc := []struct {
+		desc           string
+		solarShare     float64
+		availablePower float64
+		expectedPhases int
+		expectedCur    float64
+	}{
+		// 50% solarShare: 1p threshold is 690W
+		{"50% share, 1000W available scales down to 1p", 0.5, 1000, 1, minA},
+		{"50% share, 690W available disables instead of scaling down", 0.5, 689, 3, 0},
+		// 100% solarShare: 1p threshold is 1380W
+		{"100% share, 1000W available disables instead of scaling down", 1.0, 1000, 3, 0},
+	}
+
+	for _, tc := range tc {
+		t.Run(tc.desc, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			clck := clock.NewMock()
+			clck.Add(time.Hour) // ensure phaseSwitchCompleted() is true
+
+			charger := &struct {
+				*api.MockCharger
+				*api.MockPhaseSwitcher
+			}{
+				api.NewMockCharger(ctrl),
+				api.NewMockPhaseSwitcher(ctrl),
+			}
+
+			lp := &Loadpoint{
+				log:            util.NewLogger("foo"),
+				clock:          clck,
+				charger:        charger,
+				site:           &mockSite{},
+				wakeUpTimer:    NewTimer(),
+				mode:           api.ModeSmart,
+				minCurrent:     minA,
+				maxCurrent:     maxA,
+				offeredCurrent: minA,
+				chargePower:    min3p,
+				phases:         3,
+				measuredPhases: 3,
+				enabled:        true,
+				status:         api.StatusC,
+				solarShare:     tc.solarShare,
+				Disable:        loadpoint.ThresholdConfig{Delay: time.Minute},
+			}
+
+			sitePower := min3p - tc.availablePower
+
+			// first cycle starts the phase/disable timer without switching yet
+			require.Equal(t, minA, lp.pvMaxCurrent(sitePower, 0, false, false))
+			require.Equal(t, 3, lp.phases)
+
+			if tc.expectedPhases != 3 {
+				charger.MockPhaseSwitcher.EXPECT().Phases1p3p(tc.expectedPhases).Return(nil)
+			}
+
+			// after disable delay elapses, scale down to 1p or disable
+			clck.Add(time.Minute)
+			require.Equal(t, tc.expectedCur, lp.pvMaxCurrent(sitePower, 0, false, false))
+			require.Equal(t, tc.expectedPhases, lp.phases)
+
+			ctrl.Finish()
+		})
+	}
+
+	t.Run("50% share, draw below 3p min scales down to 1p", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		clck := clock.NewMock()
+		clck.Add(time.Hour)
+
+		charger := &struct {
+			*api.MockCharger
+			*api.MockPhaseSwitcher
+		}{
+			api.NewMockCharger(ctrl),
+			api.NewMockPhaseSwitcher(ctrl),
+		}
+
+		lp := &Loadpoint{
+			log:            util.NewLogger("foo"),
+			clock:          clck,
+			charger:        charger,
+			site:           &mockSite{},
+			wakeUpTimer:    NewTimer(),
+			mode:           api.ModeSmart,
+			minCurrent:     minA,
+			maxCurrent:     maxA,
+			offeredCurrent: minA,
+			chargePower:    3800,
+			phases:         3,
+			measuredPhases: 3,
+			enabled:        true,
+			status:         api.StatusC,
+			solarShare:     0.5,
+			Disable:        loadpoint.ThresholdConfig{Delay: time.Minute},
+		}
+
+		const sitePower = 3300.0 // 3800W draw - 500W available
+		require.Equal(t, minA, lp.pvMaxCurrent(sitePower, 0, false, false))
+		require.Equal(t, 3, lp.phases)
+
+		charger.MockPhaseSwitcher.EXPECT().Phases1p3p(1).Return(nil)
+		clck.Add(time.Minute)
+		require.Equal(t, minA, lp.pvMaxCurrent(sitePower, 0, false, false))
+		require.Equal(t, 1, lp.phases)
+
+		ctrl.Finish()
+	})
 }

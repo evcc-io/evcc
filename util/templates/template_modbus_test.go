@@ -32,6 +32,61 @@ func TestModbusTemplateDefaultID(t *testing.T) {
 	}
 }
 
+// TestModbusTemplateTLS verifies tls and insecure are only rendered for Modbus TCP,
+// and insecure only together with tls.
+func TestModbusTemplateTLS(t *testing.T) {
+	for _, tc := range []struct {
+		modbus        string
+		tls, insecure bool
+		want          []string
+		not           []string
+	}{
+		{"tcpip", false, false, nil, []string{"tls:", "insecure:"}},
+		{"tcpip", true, false, []string{"tls: true"}, []string{"insecure:"}},
+		{"tcpip", true, true, []string{"tls: true", "insecure: true"}, nil},
+		{"tcpip", false, true, nil, []string{"tls:", "insecure:"}},
+		{"rs485tcpip", true, true, nil, []string{"tls:", "insecure:"}},
+		{"rs485serial", true, true, nil, []string{"tls:", "insecure:"}},
+	} {
+		tmpl, err := ByName(Charger, "sungrow")
+		require.NoError(t, err)
+
+		b, _, err := tmpl.RenderResult(Charger, RenderModeInstance, map[string]any{
+			"modbus": tc.modbus, "host": "192.168.0.8", "device": "/dev/ttyUSB0",
+			"tls": tc.tls, "insecure": tc.insecure,
+		})
+		require.NoError(t, err)
+
+		for _, s := range tc.want {
+			assert.Contains(t, string(b), s, tc)
+		}
+		for _, s := range tc.not {
+			assert.NotContains(t, string(b), s, tc)
+		}
+	}
+}
+
+// TestModbusTemplateZeroID verifies that a template-specific modbus id of 0
+// is not replaced by the global default of 1.
+func TestModbusTemplateZeroID(t *testing.T) {
+	for _, mode := range []int{RenderModeInstance, RenderModeDocs, RenderModeUnitTest} {
+		t.Run(renderModeNames[mode], func(t *testing.T) {
+			tmpl, err := ByName(Meter, "huawei-emma")
+			require.NoError(t, err)
+
+			b, values, err := tmpl.RenderResult(Meter, mode, map[string]any{
+				"usage": "grid",
+				"host":  "192.168.0.8",
+				"port":  502,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, "0", values["id"], "template-specific modbus id 0 must be applied")
+			assert.Contains(t, string(b), "id: 0")
+			assert.NotContains(t, string(b), "id: 1")
+		})
+	}
+}
+
 // TestModbusTemplateUserIDOverridesTemplate ensures a user-supplied id wins
 // over the template default in all render modes.
 func TestModbusTemplateUserIDOverridesTemplate(t *testing.T) {

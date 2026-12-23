@@ -3,9 +3,12 @@ products:
   - brand: RCT
     description:
       generic: Power
-capabilities: ["battery-control", "curtail"]
+capabilities: ["battery-control"]
 requirements:
   evcc: ["skiptest"]
+discovery:
+  hostname: ["rct-ps*"]
+protocols: [other]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]

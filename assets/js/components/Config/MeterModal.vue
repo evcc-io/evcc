@@ -1,10 +1,13 @@
 <template>
 	<DeviceModalBase
+		ref="base"
 		:id="id"
 		v-model:external-template="selectedTemplate"
 		name="meter"
 		device-type="meter"
 		:is-sponsor="isSponsor"
+		:remote-enabled="remoteEnabled"
+		:disabled-services="disabledServices"
 		:modal-title="modalTitle"
 		:provide-template-options="provideTemplateOptions"
 		:initial-values="initialValues"
@@ -34,6 +37,21 @@
 					@click="selectType(t)"
 				/>
 			</div>
+			<p v-else-if="suggestion" class="mb-4">
+				<i18n-t keypath="config.meter.reuseHint" tag="span" scope="global">
+					<template #device>
+						<strong>
+							{{ $t(`onboarding.item.${suggestion.values["usage"]}`) }}
+							({{ suggestion.product }})
+						</strong>
+					</template>
+					<template #target>{{ $t(`onboarding.item.${templateUsage}`) }}</template>
+				</i18n-t>
+				{{ " " }}
+				<a href="#" role="button" class="text-nowrap" @click.prevent="useSuggestion">
+					{{ $t("config.meter.reuseApply") }}
+				</a>
+			</p>
 		</template>
 
 		<template #description>
@@ -47,6 +65,7 @@
 				v-if="hasDeviceTitle"
 				id="meterParamDeviceTitle"
 				:label="$t('config.meter.titleLabel')"
+				:example="titleExample"
 			>
 				<PropertyField
 					id="meterParamDeviceTitle"
@@ -103,7 +122,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from "vue";
+import { defineComponent, type PropType } from "vue";
 import FormRow from "./FormRow.vue";
 import PropertyField from "./PropertyField.vue";
 import NewDeviceButton from "./NewDeviceButton.vue";
@@ -120,6 +139,7 @@ import {
 import { customTemplateOption, type TemplateGroup } from "./DeviceModal/TemplateSelector.vue";
 import defaultMeterYaml from "./defaultYaml/meter.yaml?raw";
 import { getModal, replaceModal, closeModal } from "@/configModal";
+import { prefillFor, suggestions, type CachedDevice } from "@/onboarding";
 
 const initialValues = {
 	type: ConfigType.Template,
@@ -149,6 +169,8 @@ export default defineComponent({
 	},
 	props: {
 		isSponsor: Boolean,
+		remoteEnabled: Boolean,
+		disabledServices: Array as PropType<string[]>,
 	},
 	emits: ["changed", "disable", "close"],
 	data() {
@@ -204,11 +226,20 @@ export default defineComponent({
 		hasDeviceTitle(): boolean {
 			return ["pv", "battery", "aux", "ext", "consumer"].includes(this.selectedType || "");
 		},
+		titleExample(): string | undefined {
+			const key = `config.meter.titleExample.${this.selectedType}`;
+			return this.$te(key) ? this.$t(key) : undefined;
+		},
 		hasDeviceIcon(): boolean {
 			return ["aux", "ext", "consumer"].includes(this.selectedType || "");
 		},
 		hasDescription(): boolean {
 			return ["ext", "aux", "consumer"].includes(this.selectedType || "");
+		},
+		// a device saved earlier in this session whose template also covers this usage, offered until a template is picked
+		suggestion(): CachedDevice | undefined {
+			if (!this.isNew || this.selectedTemplate) return undefined;
+			return suggestions(this.templateUsage)[0];
 		},
 		isNew(): boolean {
 			return this.id === undefined;
@@ -224,6 +255,10 @@ export default defineComponent({
 		},
 	},
 	methods: {
+		useSuggestion() {
+			const base = this.$refs["base"] as unknown as InstanceType<typeof DeviceModalBase>;
+			base.prefill(prefillFor(this.suggestion!, this.templateUsage!));
+		},
 		onConfigurationLoaded(values: DeviceValues) {
 			// Restore extMeterUsage when editing an existing ext meter
 			if (this.selectedType === "ext" && values.usage) {

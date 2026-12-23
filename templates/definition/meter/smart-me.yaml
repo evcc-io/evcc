@@ -1,0 +1,148 @@
+template: smart-me
+products:
+  - brand: smart-me
+    description:
+      generic: 3-Phase Meter Telstar
+  - brand: smart-me
+    description:
+      generic: 3-Phase Meter Telstar CT
+requirements:
+  description:
+    de: Modbus TCP erfordert ein smart-me Professional Abo.
+    en: Modbus TCP requires a smart-me Professional subscription.
+protocols: [modbus]
+params:
+  - name: usage
+    choice: ["grid", "pv", "charge"]
+  - name: modbus
+    choice: ["tcpip"]
+    id: 1
+render: |
+  # addresses are the documented register minus 1, read as one block since the device needs >= 2 s between requests
+  type: custom
+  power:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    block:
+      register: 8195
+      count: 40
+    register:
+      address: 8195
+      type: holding
+      encoding: int32
+    scale: {{ if eq .usage "pv" }}-0.001{{ else }}0.001{{ end }}
+  energy:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    block:
+      register: 8195
+      count: 40
+    register:
+      address: {{ if eq .usage "pv" }}8231{{ else }}8227{{ end }}
+      type: holding
+      encoding: uint64
+    scale: 0.000001
+  returnenergy:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    block:
+      register: 8195
+      count: 40
+    register:
+      address: {{ if eq .usage "pv" }}8227{{ else }}8231{{ end }}
+      type: holding
+      encoding: uint64
+    scale: 0.000001
+  powers:
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    block:
+      register: 8195
+      count: 40
+    register:
+      address: 8197
+      type: holding
+      encoding: int32
+    scale: {{ if eq .usage "pv" }}-0.001{{ else }}0.001{{ end }}
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    block:
+      register: 8195
+      count: 40
+    register:
+      address: 8199
+      type: holding
+      encoding: int32
+    scale: {{ if eq .usage "pv" }}-0.001{{ else }}0.001{{ end }}
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    block:
+      register: 8195
+      count: 40
+    register:
+      address: 8201
+      type: holding
+      encoding: int32
+    scale: {{ if eq .usage "pv" }}-0.001{{ else }}0.001{{ end }}
+  currents:
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    block:
+      register: 8195
+      count: 40
+    register:
+      address: 8217
+      type: holding
+      encoding: int32
+    scale: {{ if eq .usage "pv" }}-0.001{{ else }}0.001{{ end }}
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    block:
+      register: 8195
+      count: 40
+    register:
+      address: 8219
+      type: holding
+      encoding: int32
+    scale: {{ if eq .usage "pv" }}-0.001{{ else }}0.001{{ end }}
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    block:
+      register: 8195
+      count: 40
+    register:
+      address: 8221
+      type: holding
+      encoding: int32
+    scale: {{ if eq .usage "pv" }}-0.001{{ else }}0.001{{ end }}
+  voltages:
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    block:
+      register: 8195
+      count: 40
+    register:
+      address: 8211
+      type: holding
+      encoding: uint32
+    scale: 0.001
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    block:
+      register: 8195
+      count: 40
+    register:
+      address: 8213
+      type: holding
+      encoding: uint32
+    scale: 0.001
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    block:
+      register: 8195
+      count: 40
+    register:
+      address: 8215
+      type: holding
+      encoding: uint32
+    scale: 0.001

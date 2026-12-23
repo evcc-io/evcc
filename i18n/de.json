@@ -33,21 +33,27 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Kapazität fehlt.",
       "charging": "lädt",
+      "co2": "⌀ CO₂",
+      "configure": "Jetzt einrichten",
       "discharging": "entlädt",
       "energy": "Energie",
       "gridCharge": "Netzladen",
       "gridDischarge": "Netzentladen",
-      "hold": "Entladesperre",
       "holdCharge": "Ladesperre",
+      "holdDischarge": "Entladesperre",
       "ofTotal": "von {total}",
+      "perKWh": "pro kWh",
       "power": "Leistung",
+      "price": "⌀ Preis",
+      "pvShare": "PV",
       "soc": "Ladestand"
     },
     "combined": "Gesamt",
     "config": {
-      "buffer": "Energie der Hausbatterie oberhalb von {soc} darf für die Unterstützung der Ladepunkte genutzt werden und zögert die Abschaltung im Smart-Modus hinaus. PV-Ladung automatisch starten {start}.",
-      "bufferNone": "Energie der Hausbatterie wird nicht für die Ladepunkte genutzt. Setze einen Wert unter {soc}, um die Unterstützung zu aktivieren.",
+      "buffer": "Energie der Hausbatterie oberhalb von {soc} darf für die Unterstützung der Ladepunkte genutzt werden und zögert die Abschaltung im Smart-Modus hinaus. PV-Ladung automatisch starten {start}. Hinweis: „Dauerhaft laden“ ignoriert diese Einstellung.",
+      "bufferNone": "Energie der Hausbatterie wird nicht für die Ladepunkte genutzt. Setze einen Wert unter {soc}, um die Unterstützung im Smart-Modus zu aktivieren. Hinweis: „Dauerhaft laden“ ignoriert diese Einstellung.",
       "bufferStart": {
         "above": "ab einem Ladestand von {soc}",
         "full": "erst, wenn die Hausbatterie voll ist",
@@ -71,8 +77,8 @@
       "action": {
         "charge": "Aus dem Netz laden",
         "discharge": "Einspeisung ins Netz",
-        "hold": "Entladen verhindern",
         "holdcharge": "Laden verhindern",
+        "holddischarge": "Entladen verhindern",
         "normal": "Normaler Betrieb"
       },
       "empty": "leer",
@@ -146,11 +152,13 @@
       "template": "Hersteller",
       "titleAdd": {
         "charging": "Wallbox hinzufügen",
-        "heating": "Heizgerät hinzufügen"
+        "heating": "Heizgerät hinzufügen",
+        "switch": "Schaltbare Steckdose hinzufügen"
       },
       "titleEdit": {
         "charging": "Wallbox bearbeiten",
-        "heating": "Heizgerät bearbeiten"
+        "heating": "Heizgerät bearbeiten",
+        "switch": "Schaltbare Steckdose bearbeiten"
       },
       "type": {
         "custom": {
@@ -177,8 +185,9 @@
       "meterNone": "Kein Zähler",
       "meterSelectionHelpDedicatedMeter": "Füge unten einen vorhandenen Zähler zu diesem Stromkreis hinzu.",
       "meterSelectionHelpGridMeter": "Verwendet den vorhandenen Netzbezugszähler deiner Installation.",
-      "meterSelectionHelpNoMeter": "Die Summe aller Ladepunkte wird verwendet.",
+      "meterSelectionHelpNoMeter": "Ohne Zähler wird die Last als Summe aller zugeordneten Ladepunkte, Heizungen und Unterstromkreise berechnet.",
       "meterSelectionLabel": "Zählerauswahl",
+      "meterSelectionWarningNoMeter": "Der Hausverbrauch ist nicht enthalten, die Grenzen können dadurch überschritten werden. Für den Hauptstromkreis wird ein Zähler dringend empfohlen.",
       "parentCircuit": "Übergeordneter Stromkreis",
       "template": "Stromkreis",
       "titleAdd": "Stromkreis hinzufügen",
@@ -188,11 +197,22 @@
     "circuits": {
       "addMainCircuit": "Hauptstromkreis hinzufügen",
       "addSubCircuit": "Unterstromkreis hinzufügen",
-      "chargingPointsNote": "Ladepunkte & Heizgeräte weist du in ihren jeweiligen Einstellungen einem Stromkreis zu.",
+      "assignHere": "Hier zuordnen",
+      "assignmentFailed": "Zuordnung konnte nicht gespeichert werden. Bitte erneut versuchen.",
       "description": "Stellt sicher, dass die Summe aller Ladepunkte und Heizungen, die an einen Stromkreis angeschlossen sind, die konfigurierten Leistungs- und Stromgrenzen nicht überschreitet. Stromkreise können verschachtelt werden, um eine Hierarchie aufzubauen.",
+      "destination": "Stromkreis {title}",
+      "dragHint": "Auf einen Stromkreis ziehen oder zum Auswählen antippen.",
+      "dropAssign": "Zum Zuordnen ablegen",
+      "dropRemove": "Hier ablegen, um die Zuordnung zu entfernen.",
       "legacyWarning": "Neue Stromkreis-Konfiguration verfügbar! Entferne und speichere deine Konfiguration hier, um den neuen geführten Prozess zu verwenden. Anschließend ist ein Neustart erforderlich.",
       "meterDedicated": "Zähler",
       "meterGrid": "Netz",
+      "moveHere": "Hierhin verschieben",
+      "notAssigned": "Nicht zugeordnet",
+      "selectAssign": "Stromkreis antippen, um {title} zuzuordnen.",
+      "selectMove": "Stromkreis antippen, um {title} zu verschieben, oder den Bereich unten, um die Zuordnung zu entfernen.",
+      "peakLimit": "Netzbezugslimit",
+      "restartRequired": "Neustart erforderlich.",
       "title": "Lastmanagement",
       "usableMeters": "Verwendbare Zählerreferenzen"
     },
@@ -205,7 +225,7 @@
       "used": "bereits verwendet"
     },
     "consumer": {
-      "description": "Erfasst kleinere, nicht steuerbare Verbraucher (Kühlschrank, Waschmaschine, ...). So bekommst du einen besseren Überblick über deinen Hausverbrauch.",
+      "description": "Erfasst kleinere, nicht steuerbare Verbraucher (Kühlschrank, Waschmaschine, ...). So bekommst du einen besseren Überblick über deinen Verbrauch.",
       "titleAdd": "Verbrauchszähler hinzufügen",
       "titleEdit": "Verbrauchszähler bearbeiten"
     },
@@ -226,12 +246,21 @@
       "titleAdd": "Einspeisebegrenzung hinzufügen",
       "titleEdit": "Einspeisebegrenzung bearbeiten"
     },
+    "deviceRef": {
+      "add": {
+        "charger": "Wallbox hinzufügen",
+        "meter": "Zähler hinzufügen",
+        "switch": "Schaltbare Steckdose hinzufügen",
+        "tariff": "Tarif hinzufügen"
+      },
+      "noNesting": "Verschachtelung ist nur eine Ebene tief möglich. Bitte eine andere Option wählen."
+    },
     "deviceValue": {
       "activeClients": "Aktive Clients",
       "amount": "Anzahl",
       "asleep": "schläft",
       "broker": "Broker",
-      "bucket": "Bucket",
+      "bucket": "Bucket / Datenbank",
       "capacity": "Kapazität",
       "chargeStatus": "Status",
       "chargeStatusA": "nicht verbunden",
@@ -265,13 +294,17 @@
       "identifier": "RFID-Kennung",
       "loginBlocked": "Login-Limit erreicht",
       "max": "max",
+      "maxACPower": "Max. AC-Leistung",
+      "maxChargePower": "Max. Ladeleistung",
       "maxCurrent": "Max. Stromstärke",
+      "maxDischargePower": "Max. Entladeleistung",
       "maxPower": "Max. Leistung",
       "messengers": "Dienste",
       "no": "Nein",
       "odometer": "Kilometerstand",
       "org": "Organisation",
       "outdoorTemp": "Außentemperatur",
+      "peakLimit": "Netzbezugslimit",
       "phaseCurrents": "Strom",
       "phasePowers": "Leistung",
       "phaseVoltages": "Spannung",
@@ -304,8 +337,16 @@
           "returnEnergy": "Entladen"
         },
         "consumer": {
+          "chargeStatusB": "Standby",
+          "chargeStatusC": "heizt",
           "energy": "Verbraucht",
           "returnEnergy": "Erzeugt"
+        },
+        "continuous": {
+          "chargeStatusB": "Normal",
+          "chargeStatusC": "Boost",
+          "dimmed": "Gedimmt",
+          "enabled": "Boost"
         },
         "grid": {
           "energy": "Bezogen",
@@ -327,6 +368,7 @@
       "auxMeter": "Selbstregelnder Verbraucher",
       "batteryStorage": "Hausbatterie",
       "consumer": "Verbraucher",
+      "extMeter": "Weiterer Zähler",
       "solarSystem": "PV-Anlage"
     },
     "editor": {
@@ -341,6 +383,7 @@
       "configuredDevices": "Konfigurierte Geräte",
       "description": "Konfiguration zur Kommunikation mit EEBUS-kompatiblen Geräten wie Wallboxen oder dem Steuergerät des Netzbetreibers. Alle notwendigen Initialisierungen und die Zertifikatsgenerierung erfolgen automatisch beim ersten Start.",
       "descriptionAdvanced": "Keine Änderungen erforderlich. Bei Änderung ist Neukoppelung aller Geräte erforderlich.",
+      "disabled": "EEBUS ist deaktiviert ({flag}). Geräte können sich nicht verbinden.",
       "interfaces": "Schnittstellen",
       "interfacesHelp": "Begrenzt die Netzwerkschnittstellen, die EEBUS nutzen soll, um Kommunikationsprobleme zu vermeiden. Feld leer lassen, um alle Schnittstellen zu verwenden. Ein Eintrag pro Zeile.",
       "noConfiguredDevices": "Keine per SKI konfigurierten Geräte.",
@@ -372,11 +415,14 @@
     "form": {
       "danger": "Achtung",
       "deprecated": "veraltet",
+      "deviceValue": "Gerätewert",
+      "deviceValueHint": "gilt ohne Eingabe",
       "durationUnit": "Zeiteinheit für {label}",
       "example": "Beispiel",
       "optional": "optional"
     },
     "general": {
+      "add": "Hinzufügen",
       "applyAndClose": "Übernehmen & schließen",
       "authPerform": "Mit {provider} verbinden",
       "authPerformHint": "Öffnet ein neues Tab. Anschließend hier weiter machen.",
@@ -385,9 +431,11 @@
       "change": "Ändern",
       "clear": "Löschen",
       "close": "Schließen",
+      "configured": "Konfiguriert",
       "confirmDisable": "Dieses Gerät deaktivieren? Es wird nach dem nächsten Neustart ignoriert.",
       "confirmEnable": "Dieses Gerät wieder aktivieren?",
       "confirmSave": "Es gibt ungespeicherte Änderungen. Jetzt speichern?",
+      "continue": "Weiter",
       "copied": "Kopiert!",
       "copy": "Kopieren",
       "customHelp": "Erstelle ein benutzerdefiniertes Gerät mit evcc's Plugin-System.",
@@ -395,7 +443,9 @@
       "delete": "Löschen",
       "disable": "Deaktivieren",
       "disabled": "deaktiviert",
-      "dismiss": "Ausblenden",
+      "dismiss": "Ignorieren",
+      "dismissAll": "Alle ignorieren",
+      "dismissed": "Ignoriert",
       "docsLink": "Siehe Dokumentation.",
       "dragHandle": "Verschieben",
       "dragItem": "Verschiebbar: {title}",
@@ -436,11 +486,13 @@
     },
     "hems": {
       "changeConfirm": "Bestehende Konfiguration wird gelöscht. Fortfahren?",
+      "countryHint": "Je nach Standort sind weitere Funktionen verfügbar.",
+      "countryHintLink": "Land festlegen",
       "csv": {
         "created": "Startzeit",
         "finished": "Endzeit",
-        "gridpower": "Netzbezug (kW)",
-        "limitpower": "Limit (kW)",
+        "gridpower": "Netzbezug (W)",
+        "limitpower": "Limit (W)",
         "type": "Typ"
       },
       "customOption": "Benutzerdefinierte Integration",
@@ -455,6 +507,16 @@
       "integrations": "Integrationen",
       "lastEvent": "Letzter Eintrag {timeAgo}.",
       "noEvents": "Es wurden noch keine Ereignisse aufgezeichnet.",
+      "peakLimit": "Netzbezugsspitze",
+      "peakLimitBelow": "Alle Tage dieses Monats liegen unter dem Limit.",
+      "peakLimitCircuitHint": "Lastmanagement muss eingerichtet sein.",
+      "peakLimitCircuitHintLink": "Einrichten",
+      "peakLimitDayMax": "max. {power}",
+      "peakLimitDescription": "Bei leistungsbasierten Netzentgelten richtet sich ein Teil des Netzentgelts nach dem höchsten 15-Minuten-Netzbezug des Monats. Ladepunkte und Heizungen werden reduziert, um unter diesem Wert zu bleiben. Nach einer Überschreitung gilt die neue Spitze bis zum Monatsende als Limit, da sie ohnehin berechnet wird. Der Modus Schnell ignoriert das Limit und nimmt eine höhere Spitze in Kauf.",
+      "peakLimitExceeded": "Das Limit wurde diesen Monat überschritten.",
+      "peakLimitExceededDetail": "Das Limit wurde erstmals am {date} überschritten. Es wurde bis zum Monatsende auf {power} angehoben.",
+      "peakLimitHint": "Begrenzt Lade- und Heizleistung, um Netzbezugsspitzen zu vermeiden.",
+      "peakLimitIncomplete": "Für einige Tage dieses Monats fehlen Daten.",
       "recordedEvents": "Aufgezeichnete Ereignisse",
       "staticLimits": "Statische Limits",
       "template": "Integration",
@@ -471,7 +533,7 @@
     "influx": {
       "description": "Schreibt Ladedaten und andere Metriken in InfluxDB. Verwende Grafana oder andere Tools, um die Daten zu visualisieren.",
       "descriptionToken": "Siehe die InfluxDB-Dokumentation, um zu erfahren, wie du einen erstellst. https://docs.influxdata.com/influxdb/v2/admin/",
-      "labelBucket": "Bucket",
+      "labelBucket": "Bucket / Datenbank",
       "labelCheckInsecure": "Erlaube unsichere Verbindungen",
       "labelDatabase": "Datenbank",
       "labelInsecure": "Zertifikatsüberprüfung",
@@ -482,14 +544,15 @@
       "labelUser": "Benutzer",
       "title": "InfluxDB",
       "v1Support": "Unterstützung für InfluxDB 1.x?",
-      "v2Support": "Zurück zu InfluxDB 2.x"
+      "v2Support": "Zurück zu InfluxDB 2+"
     },
     "loadpoint": {
       "addCharger": {
         "charging": "Wallbox hinzufügen",
         "heating": "Heizgerät hinzufügen"
       },
-      "addMeter": "Zusätzlichen Energiezähler hinzufügen",
+      "addMeter": "Zähler hinzufügen",
+      "addTempSensor": "Temperatursensor hinzufügen",
       "advancedConfig": "Erweiterte Konfiguration",
       "cancel": "Abbrechen",
       "chargerError": {
@@ -525,10 +588,31 @@
       "defaultModeKeep": "beibehalten",
       "defaultModeLabel": "Standardmodus",
       "delete": "Löschen",
+      "demandPredictor": {
+        "daily": {
+          "description": "Durchschnitt der letzten Tage. Für Geräte mit täglich gleichem Verbrauch.",
+          "label": "Tagesdurchschnitt"
+        },
+        "defaultGroup": "Gerätestandard",
+        "description": "Wie der Optimizer den Verbrauch aus der Vergangenheit vorhersagt.",
+        "label": "Profil",
+        "noTempTariff": "Erfordert eine Temperaturvorhersage.",
+        "noTempTariffLink": "Vorhersage hinzufügen",
+        "profilesGroup": "Profile",
+        "temperature": {
+          "description": "Verbrauch bei ähnlicher Außentemperatur. Für Raumheizung, z. B. Wärmepumpen.",
+          "label": "Temperatur"
+        },
+        "title": "Verbrauchsprognose",
+        "weekday": {
+          "description": "Durchschnitt des gleichen Wochentags. Für Geräte mit Wochenrhythmus, z. B. Warmwasser oder Pool.",
+          "label": "Wochentag"
+        }
+      },
       "electricalSubtitle": "Im Zweifelsfall Elektriker fragen.",
       "electricalTitle": "Elektrik",
       "energyMeterHelp": "Zusätzlicher Zähler, wenn die Wallbox keinen integrierten hat.",
-      "energyMeterLabel": "Energiezähler",
+      "energyMeterLabel": "Dedizierter Energiezähler",
       "estimateLabel": "Ladestand zwischen API-Updates interpolieren",
       "maxCurrentHelp": "Muss größer als der Mindeststrom sein.",
       "maxCurrentLabel": "Maximaler Strom",
@@ -565,6 +649,8 @@
       "solarTitle": "PV-Überschussverhalten",
       "temperatureRangeHelp": "Anzeigebereich für den Temperaturbalken. Beeinflusst die Regelung nicht.",
       "temperatureRangeTitle": "Temperaturbereich",
+      "tempSensorHelp": "Externer Sensor. Ersetzt die vom Gerät gemeldete Temperatur.",
+      "tempSensorLabel": "Dedizierter Temperatursensor",
       "thresholdDisableDelayHelp": "Stoppt, wenn für {delay} nicht genug Überschuss vorhanden ist.",
       "thresholdDisableDelayLabel": "Ausschaltverzögerung",
       "thresholdDisableHelpInvalid": "Bitte verwende einen positiven Wert.",
@@ -617,9 +703,7 @@
       "name": "Name",
       "title": "Konfiguration",
       "unconfigured": "nicht konfiguriert",
-      "vehicles": "Meine Fahrzeuge",
-      "welcomeBannerText": "Lege zunächst eine **Wallbox**, **Heizung**, **Netzzähler**, **PV**, **Batterie** oder **zusätzlichen Zähler** an. Falls du nur testen möchtest, wähle ein **Demogerät**.",
-      "welcomeBannerTitle": "Los geht's mit der Konfiguration!"
+      "vehicles": "Meine Fahrzeuge"
     },
     "mcp": {
       "description": "Stellt einen Model Context Protocol Server bereit. Damit können KI-Assistenten wie Claude den Zustand deines Systems auslesen und das Laden steuern.",
@@ -709,10 +793,18 @@
         "grid": "Netzzähler hinzufügen",
         "pv": "PV-Anlage hinzufügen"
       },
+      "reuseApply": "Einstellungen übernehmen.",
+      "reuseHint": "{device} kann auch als „{target}“ verwendet werden.",
       "save": "Speichern",
       "specific": "Spezifische Integrationen",
       "template": "Hersteller",
       "titleChoice": "Was möchtest du hinzufügen?",
+      "titleExample": {
+        "aux": "Smarter Boiler, etc.",
+        "battery": "Keller, Garage, Powerstation, etc.",
+        "consumer": "Spülmaschine, Waschmaschine, Poolpumpe, etc.",
+        "pv": "Süddach, Carport, etc."
+      },
       "titleLabel": "Titel",
       "usage": {
         "aux": "Selbstregelnder Verbraucher",
@@ -736,6 +828,13 @@
       "delayHint": "Optionale Wartezeit vor jedem Registerzugriff. Nur für langsame Geräte notwendig.",
       "device": "Gerätename",
       "deviceHint": "Beispiel: /dev/ttyUSB0",
+      "encryption": "Verschlüsselung",
+      "encryptionHintNone": "Unverschlüsselte Verbindung. Standard bei den meisten Geräten.",
+      "encryptionHintTls": "Verschlüsselte Verbindung. Akzeptiert jedes Gerätezertifikat, auch selbstsignierte.",
+      "encryptionHintVerified": "Verschlüsselte Verbindung. Das Gerätezertifikat muss vom System als vertrauenswürdig eingestuft sein.",
+      "encryptionValueNone": "Keine",
+      "encryptionValueTls": "TLS",
+      "encryptionValueVerified": "TLS, geprüft",
       "host": "IP Adresse oder Hostname",
       "hostHint": "Beispiel: 192.0.2.2",
       "id": "Modbus ID",
@@ -800,11 +899,15 @@
       "warningUrlPath": "Die URL benötigt normalerweise keinen Pfad. Bist du dir sicher?"
     },
     "ocpp": {
-      "forwardingConfigured": "Weiterleitung konfiguriert",
-      "forwardingError": "Weiterleitungsfehler",
-      "forwardingOff": "Keine Weiterleitung konfiguriert",
+      "addForwarding": "Weiterleitung hinzufügen",
+      "disabled": "Der OCPP-Server ist deaktiviert ({flag}). Wallboxen können sich nicht verbinden.",
+      "forwardingStatus": {
+        "connected": "Verbunden",
+        "connecting": "Verbindet",
+        "waiting": "Wartet auf Station"
+      },
       "noChargers": "Keine OCPP-Wallboxen erkannt.",
-      "stations": "Station-IDs",
+      "stations": "OCPP-Wallboxen",
       "stationsHelp": "Konfigurierte und erkannte OCPP-Wallboxen. Zusätzlich zur lokalen Steuerung kannst du eine Nachrichtenweiterleitung an einen externen Server (z. B. für die Abrechnung) konfigurieren.",
       "status": {
         "configured": "Nicht verbunden",
@@ -812,25 +915,29 @@
         "unknown": "Unbekannt"
       },
       "title": "OCPP Server",
+      "unassigned": "Nicht zugewiesen",
       "url": "Server-URL",
       "urlHelp": "Kopiere diese URL in die Konfiguration deiner Wallbox. Details findest du im Handbuch des Herstellers. Die Wallbox sollte automatisch ihre eindeutige Kennung (Station-ID) an die URL anhängen. In seltenen Fällen musst du die Kennung manuell angeben. Beispiel: `{url}`"
     },
     "ocppforwarder": {
-      "description": "Leite die OCPP-Nachrichten dieser Wallbox zusätzlich zu evcc an einen externen Server weiter (Abrechnungsplattform, Netzbetreiber usw.).",
+      "description": "Leite die OCPP-Nachrichten dieser Wallbox an einen externen Server weiter, zum Beispiel an eine Abrechnungsplattform oder einen Reporting-Dienst.",
       "editTitle": "OCPP-Weiterleitung",
       "labelCaCert": "Serverzertifikat (CA)",
       "labelCheckInsecure": "Selbstsignierte Zertifikate erlauben",
       "labelInsecure": "Zertifikatsprüfung",
+      "mode": {
+        "authorize": "Autorisierung",
+        "control": "Steuerung",
+        "help": {
+          "authorize": "Für die Abrechnung mit Ladekarten (RFID). Der Server gibt jeden Ladevorgang frei und zeichnet ihn auf. Befehle an die Wallbox kann er nicht senden.",
+          "control": "Für Betreiber, die die Wallbox aus der Ferne verwalten. Der Server gibt Ladevorgänge frei, zeichnet sie auf und kann Befehle senden, zum Beispiel Starten, Stoppen oder Einstellungen ändern. Befehle können mit der lokalen Ladesteuerung kollidieren.",
+          "report": "Für Statistik und Reporting. Der Server erhält alle Ladedaten, kann aber weder Ladevorgänge freigeben noch Befehle senden."
+        },
+        "label": "Zugriff",
+        "report": "Reporting"
+      },
       "password": "Passwort",
       "passwordHelp": "Für HTTP-Basic-Auth am Upstream-Server.",
-      "readOnly": {
-        "check": "Befehle vom Upstream-Server blockieren",
-        "help": {
-          "false": "Der Upstream kann über evcc Befehle an die Wallbox senden.",
-          "true": "Der Upstream empfängt alle Wallbox-Nachrichten, kann aber keine Befehle senden. evcc behält die alleinige Kontrolle."
-        },
-        "label": "Upstream-Befehle"
-      },
       "status": "Status",
       "upstreamStationId": "Station-ID",
       "upstreamStationIdHelp": "Wallbox-Kennung, die an den Upstream-Server gesendet wird.",
@@ -859,7 +966,7 @@
       },
       "controlled": "Durch automatische Steuerung deaktiviert. Der {optimizer} entscheidet stattdessen.",
       "controls": "Steuert",
-      "description": "Nutzt PV-Vorhersage, Energiepreise und deinen typischen Verbrauch, um Batterie und Laden zu planen. Daten werden an den evcc Optimierungsdienst übertragen.",
+      "description": "Nutzt PV-Vorhersage, Energiepreise und deinen typischen Verbrauch, um Batterie und Laden zu planen.",
       "enable": "Optimizer aktivieren",
       "info": "Bei neuen Installationen kann es bis zu 24 Stunden dauern, bis evcc genügend Daten gesammelt hat.",
       "linkWord": "Optimizer",
@@ -916,12 +1023,15 @@
       "manualLogin": "Oder melde dich manuell unter {url} in deinem Browser mit diesen Zugangsdaten an:",
       "noClients": "Noch keine Clients. Niemand kann sich verbinden.",
       "password": "Passwort",
-      "passwordOnce": "Dieses Passwort wird nur einmal angezeigt. QR-Code scannen oder jetzt kopieren. Es wird später nicht mehr angezeigt.",
+      "passwordOnce": "Dieses Passwort wird nur einmal angezeigt. QR-Code scannen, kopieren oder jetzt drucken. Es wird später nicht mehr angezeigt.",
+      "print": "Drucken / PDF",
       "privacy": "Mit der Aktivierung dieser Funktion akzeptierst du unsere {0}.",
       "privacyLink": "Datenschutzerklärung",
       "qrInstall": "Installiere die evcc-App für {ios} oder {android}.",
       "qrScan": "Scanne den Code mit der Kamera deines Smartphones, um dich zu verbinden. Klicke ihn an, wenn du bereits dein Handy nutzt.",
       "removeClient": "Client entfernen",
+      "required": "Dieses Gerät benötigt den Remotezugriff.",
+      "requiredEnable": "Remotezugriff aktivieren.",
       "title": "Remotezugriff",
       "url": "Öffentliche URL",
       "username": "Benutzername"
@@ -970,9 +1080,36 @@
         "example": "Dein Ladepreis betrug {price}. Du hast {amount} gespart.",
         "label": "Währung"
       },
+      "gridConnection": {
+        "3p3w": "3 × {voltage} V ohne Neutralleiter (3P3W)",
+        "3p4w": "{voltage}/{lineVoltage} V mit Neutralleiter (3P4W)",
+        "description": {
+          "3p3w": "Netz ohne Neutralleiter. Üblich in Norwegen und Teilen Belgiens.",
+          "3p4w": "Häufigstes Netz mit Neutralleiter."
+        },
+        "label": "Netzanschluss"
+      },
+      "location": {
+        "description": "Erkennt, welches Fahrzeug zu Hause ist. Vorschlag für Tarife und Prognosen. Adresssuche über {provider}.",
+        "label": "Position",
+        "map": "Karte",
+        "placeholder": "Adresse oder Koordinaten",
+        "radius": "Fahrzeuge im Umkreis von {distance} gelten als zu Hause.",
+        "showMap": "Auf Karte anzeigen",
+        "unresolved": "Wähle einen Vorschlag oder gib Koordinaten ein."
+      },
       "siteTitle": {
         "description": "Wird in der Hauptansicht und im Browser-Tab angezeigt.",
         "label": "Titel"
+      },
+      "timezone": {
+        "description": "Alle Zeiten werden in dieser Zeitzone angezeigt und geplant, auf jedem Gerät.",
+        "invalid": "Unbekannte Zeitzone.",
+        "label": "Zeitzone",
+        "notice": "Zeitzone nicht gesetzt",
+        "system": "Zeitzone des Systems ({timezone})",
+        "systemUnknown": "Zeitzone des Systems",
+        "warning": "Noch nicht gesetzt. Wähle die Zeitzone deines Standorts und speichere."
       },
       "title": "Standort"
     },
@@ -983,12 +1120,21 @@
       "descriptionToken": "Als GitHub-Sponsor findest du dein Token auf {url}. Zum Ausprobieren gibt's ein {trialToken}.",
       "enterYourToken": "Dein Sponsortoken",
       "error": "Das Sponsortoken ist ungültig.",
+      "inline": {
+        "applied": "Token übernommen. Danke für die Unterstützung des Projekts!",
+        "apply": "Übernehmen",
+        "becomeSponsor": "Sponsor werden",
+        "device": "Dieses Gerät ist nur für Sponsoren verfügbar.",
+        "feature": "Diese Funktion ist nur für Sponsoren verfügbar.",
+        "learn": "Mehr erfahren und {becomeSponsor}.",
+        "placeholder": "Token einfügen",
+        "title": "Sponsortoken erforderlich",
+        "trial": "Schnell loslegen.",
+        "trialLink": "Testtoken holen"
+      },
       "invalid": "ungültig",
       "labelToken": "Sponsortoken",
       "title": "Sponsoring",
-      "tokenRequired": "Du musst ein Sponsortoken konfigurieren, bevor du dieses Gerät anlegen kannst.",
-      "tokenRequiredFeature": "Diese Funktion erfordert ein Sponsortoken.",
-      "tokenRequiredLearnMore": "Mehr erfahren.",
       "tokenRequiredShort": "Kein Sponsortoken konfiguriert.",
       "trialToken": "Testtoken",
       "viaYaml": "über evcc.yaml",
@@ -999,10 +1145,17 @@
         "backup": {
           "action": "Sicherung herunterladen...",
           "confirmationButton": "Sicherung herunterladen",
-          "confirmationText": "Lade die Datenbankdatei herunter.",
-          "description": "Sichere deine Daten in eine Datei. Diese Datei kann verwendet werden, um deine Daten im Falle eines Systemausfalls wiederherzustellen.",
+          "confirmationText": "Lade eine Datei mit allen deinen Daten herunter.",
+          "description": "Sichert alle deine Daten in eine Datei. Die Datei enthält auch die Passwörter und Zugangstoken deiner Geräte und Dienste.",
+          "encrypt": "Sicherung verschlüsseln",
+          "encryptAdminPassword": "Mit deinem Administrator-Passwort geschützt. Du brauchst dieses Passwort, um die Sicherung wiederherzustellen.",
+          "encryptBackupPassword": "Mit dem untenstehenden Passwort geschützt. Du brauchst dieses Passwort, um die Sicherung wiederherzustellen.",
+          "encryptDisabled": "Die Datei enthält deine Passwörter und Zugangstoken in lesbarer Form.",
           "title": "Sichern"
         },
+        "backupPassword": "Sicherungspasswort",
+        "backupPasswordRepeat": "Passwort wiederholen",
+        "backupPasswordSpaces": "Das Passwort darf nicht mit einem Leerzeichen beginnen oder enden.",
         "cancel": "Abbrechen",
         "description": "Sichern, wiederherstellen und zurücksetzen deiner Daten. Nützlich, wenn du deine Daten auf ein anderes System übertragen möchtest.",
         "note": "Hinweis: Alle oben genannten Aktionen betreffen nur deine Datenbankdaten. Die evcc.yaml-Konfigurationsdatei bleibt unverändert.",
@@ -1021,8 +1174,10 @@
         },
         "restore": {
           "action": "Wiederherstellen...",
+          "backupPasswordHelp": "Die Sicherung ist verschlüsselt. Gib das Passwort ein, das beim Erstellen verwendet wurde.",
+          "backupPasswordInvalid": "Sicherungspasswort ist falsch.",
           "confirmationButton": "Wiederherstellen & Neustart",
-          "confirmationText": "Dies überschreibt deine komplette Datenbank. Stelle sicher, dass du zuerst eine Sicherung heruntergeladen hast.",
+          "confirmationText": "Dies überschreibt deine komplette Datenbank.",
           "description": "Stelle deine Daten aus einer Sicherungsdatei wieder her. Dies überschreibt alle deine aktuellen Daten.",
           "labelFile": "Sicherungsdatei",
           "title": "Wiederherstellen"
@@ -1077,7 +1232,8 @@
       "solar": {
         "description": "Erzeugungsvorhersage für deine PV-Anlage. Wird in der Oberfläche angezeigt und zukünftig für Optimierungsalgorithmen verwendet.",
         "titleAdd": "PV-Vorhersage hinzufügen",
-        "titleEdit": "PV-Vorhersage bearbeiten"
+        "titleEdit": "PV-Vorhersage bearbeiten",
+        "titleExample": "Süddach, Carport, etc."
       },
       "temperature": {
         "description": "Vorhersage der Außentemperatur am Standort. Wird in der Oberfläche angezeigt und für die Vorhersage des Heizbedarfs verwendet.",
@@ -1087,9 +1243,10 @@
       "template": "Anbieter",
       "title": "Tarife & Vorhersagen",
       "titleChoice": "Was möchtest du hinzufügen?",
+      "titleSub": "Untertarif",
       "type": {
         "co2": "CO₂ Vorhersage",
-        "feedIn": "Einspeisevergütung",
+        "feedIn": "Einspeisetarif",
         "grid": "Netzbezugspreis",
         "planner": "Planer",
         "solar": "PV",
@@ -1121,6 +1278,13 @@
       "description": "Konfiguriere die Datenfreigabe, um evcc zu verbessern. Deine Privatsphäre ist uns wichtig und die Teilnahme ist völlig freiwillig.",
       "title": "Telemetrie"
     },
+    "tempsensor": {
+      "generic": "Generische Integrationen",
+      "specific": "Spezifische Integrationen",
+      "template": "Hersteller",
+      "titleAdd": "Temperatursensor hinzufügen",
+      "titleEdit": "Temperatursensor bearbeiten"
+    },
     "validation": {
       "failed": "fehlgeschlagen",
       "label": "Status",
@@ -1141,42 +1305,57 @@
   },
   "energy": {
     "battery": {
+      "charge": "Ladung",
       "charged": "Geladen",
+      "discharge": "Entladung",
       "discharged": "Entladen"
     },
     "consumers": {
       "chart": {
         "bars": "Balken",
-        "pattern": "Muster"
+        "pattern": "Muster",
+        "treemap": "Treemap"
       },
       "cost": "Kosten",
-      "others": "Sonstige",
-      "title": "Verbraucher",
-      "view": {
-        "river": "River",
-        "treemap": "Treemap"
-      }
+      "others": "Sonstige"
     },
     "direction": {
       "battery": {
-        "energy": "geladen",
-        "returnEnergy": "entladen"
+        "energy": "Geladen",
+        "returnEnergy": "Entladen"
+      },
+      "consumer": {
+        "energy": "Verbraucht"
       },
       "grid": {
-        "energy": "Bezug",
-        "returnEnergy": "Einspeisung"
+        "energy": "Bezogen",
+        "returnEnergy": "Eingespeist"
+      },
+      "heating": {
+        "energy": "Verbraucht"
+      },
+      "loadpoint": {
+        "energy": "Geladen"
       },
       "meter": {
         "energy": "Energie",
         "returnEnergy": "Energie (rückwärts)"
+      },
+      "pv": {
+        "energy": "Erzeugt"
       }
     },
-    "empty": "Keine Energiedaten für diesen Zeitraum verfügbar.",
+    "empty": {
+      "description": "Keine Energiedaten für diesen Zeitraum.",
+      "descriptionCurrent": "Noch keine Energiedaten. Werte erscheinen, sobald die ersten Messungen aufgezeichnet wurden.",
+      "showCurrent": "Aktuellen Zeitraum anzeigen"
+    },
     "flow": {
       "battery": "Batterie",
       "batteryCharge": "Batterieladung",
       "batteryDischarge": "Batterieentladung",
       "charging": "Laden",
+      "directUse": "Direktverbrauch",
       "export": "Einspeisung",
       "grid": "Netzbezug",
       "heating": "Heizen",
@@ -1184,6 +1363,7 @@
       "overview": "Übersicht",
       "pv": "Erzeugung",
       "title": "Energiefluss",
+      "totalConsumption": "Gesamtverbrauch",
       "usage": "Verwendung",
       "withdrawal": "Entnahme"
     },
@@ -1208,32 +1388,25 @@
       "pv": "Erzeugung"
     },
     "production": {
-      "above": "{value} darüber",
-      "accuracy": "Vorhersagegenauigkeit",
-      "below": "{value} darunter",
+      "accuracy": "Genauigkeit",
       "deviation": "Abweichung",
-      "expectedTomorrow": "morgen erwartet",
-      "exported": "{value} eingespeist",
       "produced": "Erzeugt",
       "remainingToday": "heute verbleibend",
       "selfConsumed": "Selbst verbraucht",
       "title": "Erzeugung"
     },
     "socTemp": {
-      "charged": "geladen",
+      "power": "Leistung",
       "soc": "Ladestand",
-      "temperature": "Temperatur",
-      "used": "verbraucht"
+      "temperature": "Temperatur"
     },
     "sources": {
       "battery": "Batterie",
       "cost": "Kosten",
       "energy": "Energie",
       "grid": "Netz",
-      "hint": "PV- und Batteriestrom zum Einspeisepreis bewertet.",
       "price": "Preis/kWh",
       "pv": "PV",
-      "share": "Anteil",
       "source": "Quelle",
       "title": "Quellen",
       "total": "Gesamt"
@@ -1241,14 +1414,16 @@
     "stat": {
       "autarky": "Autarkie",
       "co2Saved": "CO₂ gespart",
-      "co2SavedTooltip": "Im Vergleich zum Bezug der verbrauchten {energy} aus dem Netz.",
+      "co2SavedTooltip": "Im Vergleich zu {energy} bei durchschnittlichem Netz-CO₂ des Zeitraums.",
       "configure": "Jetzt einrichten",
+      "fromGrid": "{value} aus dem Netz",
       "noCo2": "Keine CO₂-Daten.",
       "noPrice": "Keine Preisdaten.",
       "savings": "Ersparnis",
-      "savingsTooltip": "Im Vergleich zum Bezug der verbrauchten {energy} aus dem Netz.",
+      "savingsTooltip": "Im Vergleich zu {energy} zum durchschnittlichen Netzpreis des Zeitraums.",
       "versus": "{value} statt {reference}"
     },
+    "summary": "Zusammenfassung",
     "title": "Energie"
   },
   "footer": {
@@ -1256,9 +1431,9 @@
       "greenEnergy": "PV",
       "greenEnergySub1": "über evcc geladen",
       "greenEnergySub2": "seit Oktober 2022",
-      "greenShare": "PV-Anteil",
-      "greenShareSub1": "Leistung bereitgestellt durch",
-      "greenShareSub2": "PV und Hausbatterie",
+      "greenShare": "Autarkie",
+      "greenShareSub1": "Anteil an",
+      "greenShareSub2": "selbst erzeugter Energie",
       "power": "Ladeleistung",
       "powerSub1": "{activeClients} von {totalClients} Teilnehmern",
       "powerSub2": "laden gerade.",
@@ -1360,6 +1535,7 @@
     "price": {
       "average": "Durchschnitt",
       "constant": "Preis",
+      "estimate": "Schätzung",
       "lowestHour": "Günstigste Stunde",
       "range": "Bereich"
     },
@@ -1391,6 +1567,7 @@
     "cancel": "Abbrechen",
     "download": "Download",
     "error": "Fehler",
+    "loading": "Lädt",
     "none": "keine",
     "note": "Hinweis:",
     "warning": "Warnung"
@@ -1541,7 +1718,8 @@
         "continuousCo2Description": "Wählt die sauberste unterbrechungsfreie Folge von Zeitfenstern.",
         "continuousPriceDescription": "Wählt die günstigste unterbrechungsfreie Folge von Zeitfenstern.",
         "disabledDescription": "Benötigt einen dynamischen Tarif oder eine CO₂-Vorhersage.",
-        "label": "Optimierung"
+        "label": "Optimierung",
+        "optimizerDescription": "Der {optimizer} wählt immer die günstigsten Zeitfenster, auch mit Unterbrechungen. Für kontinuierliches Laden die automatische Steuerung auf „Hausbatterie“ beschränken."
       },
       "planNumber": "Plan {number}",
       "precondition": {
@@ -1584,8 +1762,9 @@
       "forecast": "Vorhersage",
       "forecastTooltip": "Vorhersage: verbleibende PV-Erzeugung heute",
       "gridImport": "Netzbezug",
+      "heaters": "Heizung | Heizungen",
       "homePower": "Verbrauch",
-      "loadpoints": "Ladepunkt | Ladepunkt | {count} Ladepunkte",
+      "loadpoints": "Ladepunkt | Ladepunkte",
       "loadpointsLimit": "{limit} Limit",
       "noEnergy": "Keine Messwerte",
       "pv": "PV-Anlage",
@@ -1597,6 +1776,8 @@
     "heatingStatus": {
       "charging": "Heize …",
       "connected": "Standby.",
+      "feedinPriorityPausing": "Heizen pausiert, um die Einspeisung zu maximieren.",
+      "feedinPriorityReducing": "Heizen auf Minimum reduziert, um die Einspeisung zu maximieren.",
       "minTemp": "Mindestheizung auf {temp}.",
       "suggestionStartTooltip": "Der Optimizer empfiehlt, jetzt zu heizen.",
       "suggestionStopTooltip": "Der Optimizer empfiehlt, das Heizen zu pausieren.",
@@ -1612,18 +1793,22 @@
       "avgPrice": "⌀ Preis",
       "charged": "Geladen",
       "co2": "⌀ CO₂",
+      "consumed": "Verbraucht",
       "duration": "Ladedauer",
       "emission": "Emissionen",
       "fallbackName": "Ladepunkt",
       "finished": "Ladeende",
       "last24hEnergy": "Letzte 24h",
+      "last24hShort": "24h",
       "last7dEnergy": "Letzte 7 Tage",
+      "last7dShort": "7T",
       "phasesMismatch": "Mehr Phasen aktiv als konfiguriert. Phasenkonfiguration prüfen.",
       "power": "Leistung",
       "price": "Kosten",
       "remaining": "Restzeit",
       "remoteDisabledHard": "{source}: Deaktiviert",
       "remoteDisabledSoft": "{source}: Adaptives PV-Laden deaktiviert",
+      "session": "Ladevorgang",
       "solar": "PV",
       "todayEnergy": "Heute"
     },
@@ -1697,7 +1882,11 @@
       "login": "anmelden",
       "logout": "abmelden"
     },
-    "startConfiguration": "Konfiguration beginnen",
+    "setup": {
+      "description": "Geräte hinzufügen, um den Energiefluss zu sehen und mit Solarstrom zu laden.",
+      "start": "Einrichtung starten",
+      "title": "Willkommen!"
+    },
     "targetCharge": {
       "activate": "Aktivieren",
       "co2Limit": "CO₂-Limit von {co2}",
@@ -1788,6 +1977,7 @@
       "disconnected": "Nicht verbunden.",
       "feedinPriorityNextStart": "Hohe Einspeisevergütungen beginnen in {duration}.",
       "feedinPriorityPausing": "Solarladen pausiert, um die Einspeisung zu maximieren.",
+      "feedinPriorityReducing": "Laden auf Minimum reduziert, um die Einspeisung zu maximieren.",
       "finished": "Abgeschlossen.",
       "minCharge": "Mindestladung bis {soc}.",
       "optimizerControlledTooltip": "Automatische Steuerung: Der Optimizer startet und stoppt das Laden.",
@@ -1803,11 +1993,11 @@
       "vehicleLimit": "Fahrzeuglimit",
       "vehicleLimitReached": "Fahrzeuglimit erreicht.",
       "waitForAuthorization": "Verbunden. Warte auf Autorisierung …",
+      "waitForCharger": "Verbunden. Warte auf Ladepunkt …",
       "waitForVehicle": "Ladebereit. Warte auf Fahrzeug …",
       "welcome": "Kurze initiale Ladung zur Bestätigung der Verbindung."
     },
-    "vehicles": "Parkplatz",
-    "welcome": "Herzlich willkommen!"
+    "vehicles": "Parkplatz"
   },
   "notifications": {
     "dismissAll": "Meldungen entfernen",
@@ -1822,15 +2012,82 @@
     "restarting": "Server ist gleich wieder verfügbar.",
     "starting": "Server wird gestartet..."
   },
+  "onboarding": {
+    "another": "Weitere hinzufügen",
+    "back": "Zurück",
+    "battery": {
+      "add": "Hausbatterie hinzufügen",
+      "description": "Die Batterie hinzufügen, damit das Laden sie berücksichtigt und sichtbar ist, was sie tut.",
+      "none": "Keine Hausbatterie",
+      "title": "Gibt es eine Hausbatterie?"
+    },
+    "checklist": {
+      "legacyTariffs": "Veraltete Tarifkonfiguration aktiv.",
+      "suggestions": "1 Vorschlag | {count} Vorschläge",
+      "title": "Deine Einrichtung"
+    },
+    "control": {
+      "description": "Beginne mit dem ersten. Weitere lassen sich später auf der Konfigurationsseite ergänzen.",
+      "none": "Noch nichts",
+      "title": "Was soll gesteuert werden?"
+    },
+    "done": {
+      "close": "Zur Konfiguration",
+      "description": "Ein Neustart übernimmt die Konfiguration. Danach lassen sich die Funktionen erkunden. Fahrzeuge, Tarife und mehr lassen sich jederzeit ergänzen.",
+      "restart": "Neustart",
+      "title": "Fertig"
+    },
+    "grid": {
+      "add": "Netzzähler hinzufügen",
+      "confirm": "Der Netzzähler ist die Grundlage für Überschussladen und Energiestatistiken. Ein Netzzähler wird empfohlen.",
+      "confirmNone": "Trotzdem weiter",
+      "description": "Misst Netzbezug und Einspeisung am Netzanschluss. Macht das Überschussladen präzise.",
+      "none": "Kein Netzzähler",
+      "title": "Gibt es einen Netzzähler?"
+    },
+    "item": {
+      "battery": "Hausbatterie",
+      "co2": "CO₂-Vorhersage",
+      "consumer": "Verbraucher",
+      "grid": "Netzzähler",
+      "gridExport": "Einspeisetarif",
+      "gridImport": "Netzbezugstarif",
+      "heater": "Heizung",
+      "loadpoint": "Ladepunkt",
+      "pv": "PV-Anlage",
+      "solar": "PV-Vorhersage"
+    },
+    "password": {
+      "description": "Schützt die Konfiguration vor unbefugten Änderungen. Gut merken, ein Zurücksetzen ist nicht ohne Weiteres möglich.",
+      "disabled": "Die Authentifizierung ist deaktiviert ({flag}). Jeder mit Netzwerkzugriff kann die Konfiguration ändern, gespeicherte Zugangsdaten lesen und Skripte ausführen. Der Zugriff muss anderweitig abgesichert werden.",
+      "title": "Administrator-Passwort festlegen"
+    },
+    "pv": {
+      "add": "PV-Anlage hinzufügen",
+      "description": "Misst die PV-Erzeugung. Nötig für den Solaranteil und das Überschussladen.",
+      "none": "Keine PV-Anlage",
+      "title": "Gibt es eine PV-Anlage?"
+    },
+    "site": {
+      "currencyHint": "z.B. {price}, {amount}",
+      "defaultTitle": "Zuhause",
+      "description": "Ein paar Grundlagen zum Zuhause. Alles lässt sich jederzeit ändern.",
+      "title": "Standort"
+    },
+    "skip": "Einrichtung überspringen",
+    "step": "Schritt {step} von {total}",
+    "welcome": {
+      "description": "Die wichtigsten Teile der Hausinstallation einrichten, um mit dem smarten Laden zu starten.",
+      "start": "Los geht's"
+    }
+  },
   "passwordModal": {
-    "description": "Setze ein Passwort, um die Konfiguration zu schützen. Die Hauptansicht bleibt ohne Login zugänglich.",
     "empty": "Passwort darf nicht leer sein",
     "labelCurrent": "Aktuelles Passwort",
     "labelNew": "Neues Passwort",
     "labelRepeat": "Neues Passwort wiederholen",
     "newPassword": "Passwort setzen",
     "noMatch": "Passwörter stimmen nicht überein",
-    "titleNew": "Administrator Passwort setzen",
     "titleUpdate": "Administrator Passwort ändern",
     "updatePassword": "Passwort ändern"
   },
@@ -2019,8 +2276,13 @@
     "activeHoursLabel": "Aktive Zeit",
     "batteryDescription": "Entlädt die Hausbatterie ins Netz, wenn die Einspeisevergütung hoch ist.",
     "description": "Pausiert den Ladevorgang bei hohen Preisen, um der profitablen Netzeinspeisung Vorrang zu geben.",
+    "descriptionAlwaysCharge": "Reduziert den Ladevorgang bei hohen Preisen auf das Minimum, um der profitablen Netzeinspeisung Vorrang zu geben. Keine Pause, solange „Dauerhaft laden“ aktiv ist.",
+    "descriptionAlwaysChargeHeating": "Reduziert das Heizen bei hohen Preisen auf das Minimum, um der profitablen Netzeinspeisung Vorrang zu geben. Keine Pause, solange „Dauerhaft heizen“ aktiv ist.",
+    "descriptionHeating": "Pausiert das Heizen bei hohen Preisen, um der profitablen Netzeinspeisung Vorrang zu geben.",
+    "pausedHoursLabel": "Pausiert",
     "priceLabel": "Einspeisevergütung",
     "priceLimit": "Einspeisegrenze",
+    "reducedHoursLabel": "Reduziert",
     "resetWarning": "Es ist keine dynamische Einspeisevergütung konfiguriert. Dennoch ist ein Limit von {limit} eingerichtet. Konfiguration aufräumen?",
     "title": "Einspeisung priorisieren"
   },
@@ -2040,7 +2302,6 @@
   "tabBar": {
     "battery": "Batterie",
     "charge": "Laden",
-    "comingSoon": "Diese Seite ist in Arbeit.",
     "energy": "Energie",
     "forecast": "Vorhersage",
     "more": "Mehr",

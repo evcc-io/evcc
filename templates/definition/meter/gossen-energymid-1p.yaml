@@ -6,11 +6,13 @@ products:
   - brand: Gossen Metrawatt
     description:
       generic: ENERGYMID EM2381
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "charge"]
   - name: modbus
     choice: ["rs485", "tcpip"]
+    id: 1
     comset: 8E1
 render: |
   type: mbmd

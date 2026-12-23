@@ -5,9 +5,14 @@ capabilities: ["meter", "dim"]
 group: heating
 requirements:
   # evcc: ["sponsorship"]
+discovery:
+  mdns: ["_idmnav._tcp"]
+  hostname: ["idm-nav*"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
+    id: 1
   - name: tempsource
     type: choice
     choice: ["warmwater_top", "warmwater_bottom", "buffer"]

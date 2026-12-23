@@ -70,14 +70,62 @@ func TestSitePowerPriorityAdjustment(t *testing.T) {
 	}
 }
 
-func TestGreenShare(t *testing.T) {
+// TestSitePowerBatteryStart verifies that charging may only start off the battery
+// while the battery buffer is usable at all (#34225)
+func TestSitePowerBatteryStart(t *testing.T) {
+	for _, tc := range []struct {
+		name                   string
+		bufferSoc, bufferStart float64
+		soc                    float64
+		expBuffered, expStart  bool
+	}{
+		{"buffer off, start at full", 100, 100, 100, false, false},
+		{"buffer unset, start at full", 0, 100, 100, false, false},
+		{"buffered, start at full", 95, 100, 100, true, true},
+		{"buffered, below start", 95, 100, 98, true, false},
+		{"below buffer", 95, 100, 90, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			meter := api.NewMockMeter(ctrl)
+			meter.EXPECT().CurrentPower().Return(0.0, nil).AnyTimes()
+
+			battery := api.NewMockBattery(ctrl)
+			battery.EXPECT().Soc().Return(tc.soc, nil).AnyTimes()
+
+			var bat api.Meter = &struct {
+				api.Meter
+				api.Battery
+			}{
+				Meter:   meter,
+				Battery: battery,
+			}
+
+			site := &Site{
+				log:            util.NewLogger("foo"),
+				batteryMeters:  []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, bat)},
+				bufferSoc:      tc.bufferSoc,
+				bufferStartSoc: tc.bufferStart,
+			}
+			state, err := site.updateMeters()
+			require.NoError(t, err)
+
+			res := site.sitePower(state, 0, 0)
+			assert.Equal(t, tc.expBuffered, res.batteryBuffered, "buffered")
+			assert.Equal(t, tc.expStart, res.batteryStart, "start")
+		})
+	}
+}
+
+func TestCoveredShare(t *testing.T) {
 	tc := []struct {
-		title                                                 string
-		grid, pv, battery, home, lp                           float64
-		greenShareTotal, greenShareHome, greenShareLoadpoints float64
+		title                                        string
+		grid, pv, battery, home, lp                  float64
+		coveredTotal, coveredHome, coveredLoadpoints float64
 	}{
 		{
-			"half grid, half pv, green home",
+			"half grid, half pv, covered home",
 			1000, 1000, 0, 1000, 1000,
 			0.5, 1, 0,
 		},
@@ -102,7 +150,7 @@ func TestGreenShare(t *testing.T) {
 			0, 0, 0,
 		},
 		{
-			"half grid, half battery, green home",
+			"half grid, half battery, covered home",
 			1000, 0, 1000, 1000, 1000,
 			0.5, 1, 0,
 		},
@@ -172,17 +220,21 @@ func TestGreenShare(t *testing.T) {
 		}
 
 		totalPower := tc.grid + tc.pv + max(0, tc.battery)
-		greenShareTotal := s.greenShare(0, totalPower)
-		if greenShareTotal != tc.greenShareTotal {
-			t.Errorf("greenShareTotal wanted %.3f, got %.3f", tc.greenShareTotal, greenShareTotal)
+		covered := func(from, to float64) float64 {
+			pv, battery := s.sourceShares(from, to)
+			return pv + battery
 		}
-		greenShareHome := s.greenShare(0, tc.home)
-		if greenShareHome != tc.greenShareHome {
-			t.Errorf("greenShareHome wanted %.3f, got %.3f", tc.greenShareHome, greenShareHome)
+		coveredTotal := covered(0, totalPower)
+		if coveredTotal != tc.coveredTotal {
+			t.Errorf("coveredTotal wanted %.3f, got %.3f", tc.coveredTotal, coveredTotal)
 		}
-		greenShareLoadpoints := s.greenShare(tc.home+max(0, -tc.battery), totalPower)
-		if greenShareLoadpoints != tc.greenShareLoadpoints {
-			t.Errorf("greenShareLoadpoints wanted %.3f, got %.3f", tc.greenShareLoadpoints, greenShareLoadpoints)
+		coveredHome := covered(0, tc.home)
+		if coveredHome != tc.coveredHome {
+			t.Errorf("coveredHome wanted %.3f, got %.3f", tc.coveredHome, coveredHome)
+		}
+		coveredLoadpoints := covered(tc.home+max(0, -tc.battery), totalPower)
+		if coveredLoadpoints != tc.coveredLoadpoints {
+			t.Errorf("coveredLoadpoints wanted %.3f, got %.3f", tc.coveredLoadpoints, coveredLoadpoints)
 		}
 	}
 }
@@ -195,18 +247,18 @@ func TestRequiredBatteryMode(t *testing.T) {
 	}{
 		{false, false, api.BatteryUnknown, api.BatteryUnknown}, // ignore
 		{false, false, api.BatteryNormal, api.BatteryUnknown},  // ignore
-		{false, false, api.BatteryHold, api.BatteryNormal},
+		{false, false, api.BatteryHoldDischarge, api.BatteryNormal},
 		{false, false, api.BatteryCharge, api.BatteryNormal},
 
 		{true, false, api.BatteryUnknown, api.BatteryCharge},
 		{true, false, api.BatteryNormal, api.BatteryCharge},
-		{true, false, api.BatteryHold, api.BatteryCharge},
+		{true, false, api.BatteryHoldDischarge, api.BatteryCharge},
 		{true, false, api.BatteryCharge, api.BatteryUnknown}, // ignore
 
 		// grid discharge (feed-in arbitrage)
 		{false, true, api.BatteryUnknown, api.BatteryDischarge},
 		{false, true, api.BatteryNormal, api.BatteryDischarge},
-		{false, true, api.BatteryHold, api.BatteryDischarge},
+		{false, true, api.BatteryHoldDischarge, api.BatteryDischarge},
 		{false, true, api.BatteryDischarge, api.BatteryUnknown}, // ignore
 		{false, true, api.BatteryCharge, api.BatteryDischarge},
 

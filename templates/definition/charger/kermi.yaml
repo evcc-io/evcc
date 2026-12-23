@@ -10,9 +10,11 @@ capabilities: ["meter", "dim"]
 group: heating
 # requirements:
 #   evcc: ["sponsorship"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
+    id: 1
   - name: tempsource
     type: choice
     choice: ["warmwater", "buffer"]

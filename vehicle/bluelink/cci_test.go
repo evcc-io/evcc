@@ -140,10 +140,13 @@ func TestFingerprint(t *testing.T) {
 	kiaKey := "yb4Z1n2nlKe" + "ukNilE7QEdb" + "KB34nStPVa"
 	hyundai := identity("com.hyundai.oneapp.eu", "HyundaiEU", "1792000084084")
 	hyundaiKey := "OsZDfDuCyVX" + "yfqjCoA2JbX" + "2MrLpGwNBC"
+	genesis := identity("com.genesis.oneapp.eu", "GenesisEU", "1700000000123")
+	genesisKey := "SGcyufLERcZ" + "g8d7THY41KO" + "8l1fHRfZZb"
 
 	// golden vectors from hyundai_kia_connect_api, verified against the live gate
 	assert.Equal(t, "0a3ceccc83823ec0d2c5d39a15dbf722c813e6da48800a0156a7a8459db63337", fingerprint(kia, kiaKey, nil))
 	assert.Equal(t, "df04e3dadd52288ce5b280b368af261272556b5360adbc90a817a167526e2946", fingerprint(hyundai, hyundaiKey, nil))
+	assert.Equal(t, "4fdf3bc26ed4a9d7f8d4c8c01b14b70631b3e681c9284ff064fcbc30df087f5a", fingerprint(genesis, genesisKey, nil))
 
 	// body vector from an independent HMAC computation of the upstream recipe, body in Python json.dumps style
 	assert.Equal(t, "0aae2e0acd5d57bcabba202cc7a839fc90f1d52814091b92e0908be66ed12eef", fingerprint(kia, kiaKey, []byte(`{"refreshToken": "r1", "idToken": "i1"}`)))
@@ -504,4 +507,51 @@ func TestExchangeCCITokenUnsignedBrandUsesLegacy(t *testing.T) {
 	bundle, err := identity.exchangeCCIToken("device-abc", "testcode")
 	require.NoError(t, err)
 	assert.Equal(t, "cci-access", bundle.CCIAccessToken)
+}
+
+func TestCCIRefresherLogsInAgainWhenRefreshRejected(t *testing.T) {
+	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	var logins int
+
+	loginMux := http.NewServeMux()
+	loginMux.HandleFunc("/auth/api/v2/user/oauth2/authorize", okHandler)
+	loginMux.HandleFunc("/auth/api/v1/accounts/certs", certsHandler(priv))
+	loginMux.HandleFunc("/auth/account/signin", func(w http.ResponseWriter, r *http.Request) {
+		logins++
+		w.Header().Set("Location", "https://oneapp.kia.com/redirect?code=testcode&state=ccsp")
+		w.WriteHeader(http.StatusFound)
+	})
+	loginSrv := httptest.NewServer(loginMux)
+	defer loginSrv.Close()
+
+	cciMux := http.NewServeMux()
+	cciMux.HandleFunc("POST /auth/v2/token-refresh", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"code":9034,"message":"logged out for security reasons"}`))
+	})
+	cciMux.HandleFunc("POST /auth/v1/token", cciTokenHandler)
+	cciMux.HandleFunc("POST /auth/v1/token-exchange", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"accessToken": "fresh-ccs-token",
+			"expiresTime": time.Now().Add(time.Hour).Unix(),
+		})
+	})
+	cciSrv := httptest.NewServer(cciMux)
+	defer cciSrv.Close()
+
+	identity := newTestIdentity(t, loginSrv.URL, cciSrv.URL)
+	identity.bundle = cciBundle{RefreshToken: "revoked", DeviceID: "device-abc"}
+
+	refresh := identity.cciRefresher("password")
+
+	token, err := refresh(nil)
+	require.NoError(t, err)
+	assert.Equal(t, "fresh-ccs-token", token.AccessToken)
+	assert.Equal(t, 1, logins)
+
+	_, err = refresh(nil)
+	require.Error(t, err)
+	assert.Equal(t, 1, logins, "password login must be rate limited")
 }

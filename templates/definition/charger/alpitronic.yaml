@@ -6,9 +6,11 @@ products:
 capabilities: ["iso151182", "mA", "rfid", "meter", "dim"]
 requirements:
   evcc: ["sponsorship"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["tcpip"]
+    id: 1
   - name: connector
 render: |
   type: alpitronic

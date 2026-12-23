@@ -199,3 +199,147 @@ func TestFixedDstSpringForward(t *testing.T) {
 	_, short := shortSlot(rates)
 	assert.False(t, short)
 }
+
+func TestFixedDstSpringForwardSkippedMarker(t *testing.T) {
+	loc, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+
+	zones, err := fixed.ParseZones([]fixed.ZoneSpec{{Price: 0.1, Hours: "00:00-02:30"}})
+	require.NoError(t, err)
+
+	tf := &Fixed{
+		embed: &embed{},
+		clock: clock.NewMock(),
+		zones: append([]fixed.Zone{{Price: 0.3}}, zones...),
+	}
+
+	// 2026-03-29 02:00 -> 03:00, 02:30 does not exist
+	tf.clock.(*clock.Mock).Set(time.Date(2026, 3, 29, 0, 30, 0, 0, loc))
+
+	rates, err := tf.Rates()
+	require.NoError(t, err)
+
+	for i, r := range rates {
+		require.True(t, r.End.After(r.Start), "invalid rate %d: %v", i, r)
+		if i > 0 {
+			require.Equal(t, rates[i-1].End, r.Start, "non-contiguous rate %d: %v", i, r)
+		}
+	}
+
+	r, err := rates.At(time.Date(2026, 3, 29, 1, 30, 0, 0, loc))
+	require.NoError(t, err)
+	assert.Equal(t, 0.1, r.Value)
+
+	r, err = rates.At(time.Date(2026, 3, 29, 3, 0, 0, 0, loc))
+	require.NoError(t, err)
+	assert.Equal(t, 0.3, r.Value)
+}
+
+func TestFixedDstFallBack(t *testing.T) {
+	loc, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+
+	zones, err := fixed.ParseZones([]fixed.ZoneSpec{{Price: 0.1, Hours: "19:00-20:00"}})
+	require.NoError(t, err)
+
+	tf := &Fixed{
+		embed: &embed{},
+		clock: clock.NewMock(),
+		zones: append([]fixed.Zone{{Price: 0.3}}, zones...),
+	}
+
+	// 2026-10-25 03:00 -> 02:00
+	tf.clock.(*clock.Mock).Set(time.Date(2026, 10, 25, 12, 0, 0, 0, loc))
+
+	rates, err := tf.Rates()
+	require.NoError(t, err)
+
+	var cheap int
+	for _, r := range rates {
+		if r.Value != 0.1 {
+			continue
+		}
+		cheap++
+		assert.Equal(t, 19, r.Start.In(loc).Hour(), "start %v", r.Start)
+		assert.Equal(t, time.Hour, r.End.Sub(r.Start), "duration %v", r)
+	}
+	assert.Equal(t, 7, cheap)
+}
+
+func TestFixedOverlappingZonesLastWins(t *testing.T) {
+	at, err := NewFixedFromConfig(map[string]any{
+		"price": 0.5,
+		"zones": []struct {
+			Price float64
+			Hours string
+		}{
+			{0.2, "18-0"},  // open ended until midnight, declared first
+			{0.1, "18-23"}, // declared last, must win where both zones overlap
+		},
+	})
+	require.NoError(t, err)
+
+	tf := at.(*Fixed)
+	tf.clock = clock.NewMock()
+
+	rates, err := tf.Rates()
+	require.NoError(t, err)
+
+	day := now.With(tf.clock.Now()).BeginningOfDay()
+
+	// both zones match at 19:00, the last declared zone must apply
+	r, err := rates.At(day.Add(19 * time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 0.1, r.Value)
+
+	// after 23:00 only the open ended zone matches
+	r, err = rates.At(day.Add(23*time.Hour + 30*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, 0.2, r.Value)
+}
+
+func TestFixedWeekdayZonesLastWins(t *testing.T) {
+	at, err := NewFixedFromConfig(map[string]any{
+		"price": 0.5,
+		"zones": []struct {
+			Price float64
+			Days  string
+			Hours string
+		}{
+			{0.3, "sat,sun", ""}, // weekend all day, declared first
+			{0.1, "", "0-6"},     // nightly, declared last, must win on weekend nights
+		},
+	})
+	require.NoError(t, err)
+
+	tf := at.(*Fixed)
+	clk := clock.NewMock()
+	clk.Set(time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local))
+	tf.clock = clk
+
+	rates, err := tf.Rates()
+	require.NoError(t, err)
+
+	day := now.With(tf.clock.Now()).BeginningOfDay()
+
+	// 2026-01-01 is a Thursday, so day 2 is Saturday
+	// Saturday 03:00: both zones match, the last declared zone must apply
+	r, err := rates.At(day.Add(2*24*time.Hour + 3*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 0.1, r.Value)
+
+	// Sunday 03:00 ditto
+	r, err = rates.At(day.Add(3*24*time.Hour + 3*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 0.1, r.Value)
+
+	// Saturday noon: only the weekend zone matches
+	r, err = rates.At(day.Add(2*24*time.Hour + 12*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 0.3, r.Value)
+
+	// Monday noon: only the catch-all zone matches
+	r, err = rates.At(day.Add(4*24*time.Hour + 12*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 0.5, r.Value)
+}

@@ -10,6 +10,7 @@ const (
 	AlwaysCharge      = "alwaysCharge"     // smart mode: charge continuously at least at min power (off/on/once)
 	Charger           = "charger"          // charger ref
 	Meter             = "meter"            // meter ref
+	TempSensor        = "tempSensor"       // temp sensor ref
 	Circuit           = "circuit"          // circuit ref
 	DefaultVehicle    = "vehicle"          // default vehicle ref
 	Priority          = "priority"         // priority
@@ -34,6 +35,7 @@ const (
 
 	ChargerIcon         = "chargerIcon"         // charger icon for ui
 	ChargerFeature      = "chargerFeature"      // charger feature
+	DemandPredictor     = "demandPredictor"     // heating demand predictor, settings only
 	ChargerSinglePhase  = "chargerSinglePhase"  // api.PhaseDescriber: charger physical phases, sockets only
 	ChargerPhases1p3p   = "chargerPhases1p3p"   // api.PhaseSwitcher: 1p3p chargers
 	ChargerStatusReason = "chargerStatusReason" // either awaiting authorization or disconnect required
@@ -82,8 +84,8 @@ const (
 	ChargeDuration    = "chargeDuration"    // charge duration
 	ChargeTotalImport = "chargeTotalImport" // charge meter total import
 	TodayEnergy       = "todayEnergy"       // energy since midnight
-	Last24hEnergy     = "last24hEnergy"     // energy, rolling 24h
-	Last7dEnergy      = "last7dEnergy"      // energy, rolling 7 days
+	Last24h           = "last24h"           // energy stats, rolling 24h
+	Last7d            = "last7d"            // energy stats, rolling 7 days
 
 	// session
 	ConnectedDuration       = "connectedDuration"       // connected duration
@@ -119,4 +121,5 @@ const (
 	VehicleLimitSoc        = "vehicleLimitSoc"        // vehicle api soc limit
 	VehicleClimaterActive  = "vehicleClimaterActive"  // vehicle climater active
 	VehicleWelcomeActive   = "vehicleWelcomeActive"   // vehicle might need welcome charge
+	ChargeGradient         = "chargeGradient"         // learned vehicle energy per soc percent
 )

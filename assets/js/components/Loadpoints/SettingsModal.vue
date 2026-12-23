@@ -28,6 +28,8 @@
 				:currency="currency"
 				:loadpoint-id="id"
 				is-loadpoint
+				:always-charge-active="alwaysChargeActive"
+				:heating="heating"
 				:multiple-loadpoints="multipleLoadpoints"
 				:possible="smartFeedInPriorityAvailable"
 				:disabled-hint="optimizerHint"
@@ -148,8 +150,8 @@
 									$t(
 										`main.loadpointSettings.phasesConfigured.phases_${phases}_hint`,
 										{
-											min: fmtPhasePower(minCurrent, phases),
-											max: fmtPhasePower(maxCurrent, phases),
+											min: phasePower(minCurrent, phases),
+											max: phasePower(maxCurrent, phases),
 										}
 									)
 								}}
@@ -216,7 +218,15 @@ import SettingsBatteryBoost from "./SettingsBatteryBoost.vue";
 import OptimizerAuto from "../MaterialIcon/OptimizerAuto.vue";
 import SolarShareSlider from "./SolarShareSlider.vue";
 import { defineComponent, type PropType } from "vue";
-import { PHASES, CURRENCY, SMART_COST_TYPE, type UiForecast, type UiLoadpoint } from "@/types/evcc";
+import {
+	ALWAYS_CHARGE,
+	PHASES,
+	CURRENCY,
+	GRID_CONNECTION,
+	SMART_COST_TYPE,
+	type UiForecast,
+	type UiLoadpoint,
+} from "@/types/evcc";
 import api from "@/api";
 
 const range = (start: number, stop: number, step = -1) =>
@@ -257,6 +267,8 @@ export default defineComponent({
 		currency: String as PropType<CURRENCY>,
 		multipleLoadpoints: Boolean,
 		forecast: Object as PropType<UiForecast>,
+		voltage: Number,
+		gridConnection: String as PropType<GRID_CONNECTION>,
 	},
 	data() {
 		return {
@@ -287,6 +299,9 @@ export default defineComponent({
 		},
 		heating() {
 			return this.loadpoint?.chargerFeatureHeating;
+		},
+		alwaysChargeActive(): boolean {
+			return (this.loadpoint?.alwaysCharge ?? ALWAYS_CHARGE.OFF) !== ALWAYS_CHARGE.OFF;
 		},
 		minTemp() {
 			// stored as loadpoint minSoc, interpreted as temperature for heating devices
@@ -432,8 +447,11 @@ export default defineComponent({
 		setBatteryBoostLimit(limit: number) {
 			api.post(this.apiPath("batteryboostlimit") + "/" + limit);
 		},
+		phasePower(current?: number, phases?: number) {
+			return this.fmtPhasePower(current, phases, this.voltage, this.gridConnection);
+		},
 		currentOption(current: number, isDefault: boolean, phases?: number) {
-			const kw = this.fmtPhasePower(current, phases);
+			const kw = this.phasePower(current, phases);
 			let name = `${this.fmtNumber(current)} A (${kw})`;
 			if (isDefault) {
 				name += ` [${this.$t("main.loadpointSettings.default")}]`;

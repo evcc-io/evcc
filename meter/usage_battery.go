@@ -1,8 +1,11 @@
 package meter
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 
@@ -11,6 +14,8 @@ import (
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
 )
+
+var errRatingUnavailable = errors.New("rating unavailable")
 
 type batteryCapacity struct {
 	Capacity float64
@@ -33,11 +38,20 @@ type batteryCapacityCtx struct {
 // number or a float plugin config; nil/zero means not configured. A plugin
 // capacity is read once, then cached.
 func (m *batteryCapacityCtx) Decorator(ctx context.Context) (func() (float64, error), error) {
-	get, err := resolveFloat(ctx, m.Capacity)
-	if err != nil || get == nil {
-		return nil, err
+	get := resolveRating(ctx, "capacity", m.Capacity)
+	if get == nil {
+		return nil, nil
 	}
-	return keep(get, true), nil
+	get = keep(get, true)
+
+	return func() (float64, error) {
+		v, err := get()
+		if errors.Is(err, errRatingUnavailable) || errors.Is(err, plugin.ErrNoValue) {
+			// a missing rating is no device failure
+			return 0, api.ErrNotAvailable
+		}
+		return v, err
+	}, nil
 }
 
 // keep serves the last successful read when get fails: the settings are semi-static,
@@ -69,6 +83,11 @@ func keep(get func() (float64, error), once bool) func() (float64, error) {
 // resolveFloat resolves a static number or float plugin config to a getter.
 // nil/zero static returns a nil getter (not configured).
 func resolveFloat(ctx context.Context, v any) (func() (float64, error), error) {
+	return resolveFloatOpt(ctx, v, false)
+}
+
+// resolveFloatOpt is resolveFloat. With positive, a plugin reading <= 0 is an error.
+func resolveFloatOpt(ctx context.Context, v any, positive bool) (func() (float64, error), error) {
 	switch v := v.(type) {
 	case nil:
 		return nil, nil
@@ -87,7 +106,21 @@ func resolveFloat(ctx context.Context, v any) (func() (float64, error), error) {
 		if err != nil {
 			return nil, err
 		}
+		if positive {
+			get = positiveFloat(get)
+		}
 		return keep(get, false), nil
+	}
+}
+
+// positiveFloat rejects readings that are not finite and > 0, so they are neither cached nor used as limit.
+func positiveFloat(get func() (float64, error)) func() (float64, error) {
+	return func() (float64, error) {
+		v, err := get()
+		if err == nil && (v <= 0 || math.IsNaN(v) || math.IsInf(v, 0)) {
+			return 0, errRatingUnavailable
+		}
+		return v, err
 	}
 }
 
@@ -123,11 +156,23 @@ type batteryPowerLimits struct {
 	MaxDischargePower float64
 }
 
+// withDefault returns the limits with unset values replaced by power
+func (m batteryPowerLimits) withDefault(power float64) *batteryPowerLimits {
+	return &batteryPowerLimits{
+		MaxChargePower:    cmp.Or(m.MaxChargePower, power),
+		MaxDischargePower: cmp.Or(m.MaxDischargePower, power),
+	}
+}
+
 // var _ api.BatteryPowerLimiter = (*batteryPowerLimits)(nil)
 
 // Decorator returns an api.BatteryPowerLimiter decorator
 func (m *batteryPowerLimits) Decorator() func() (float64, float64, error) {
+	if m.MaxChargePower == 0 && m.MaxDischargePower == 0 {
+		return nil
+	}
 	if m.MaxChargePower == 0 || m.MaxDischargePower == 0 {
+		warnPartialPowerLimits(context.Background())
 		return nil
 	}
 	return func() (float64, float64, error) {
@@ -143,20 +188,46 @@ type batteryPowerLimitsCtx struct {
 // var _ api.BatteryPowerLimiter = (*batteryPowerLimitsCtx)(nil)
 
 // Decorator returns an api.BatteryPowerLimiter decorator. Each limit may be a
-// static number or a float plugin config; either unset means not configured.
+// static number or a float plugin config; either unset or unavailable means not configured.
 func (m *batteryPowerLimitsCtx) Decorator(ctx context.Context) (func() (float64, float64, error), error) {
-	charge, err := resolveFloat(ctx, m.MaxChargePower)
-	if err != nil {
-		return nil, err
-	}
-	discharge, err := resolveFloat(ctx, m.MaxDischargePower)
-	if err != nil {
-		return nil, err
+	charge := resolveRating(ctx, "maxchargepower", m.MaxChargePower)
+	discharge := resolveRating(ctx, "maxdischargepower", m.MaxDischargePower)
+	if charge == nil && discharge == nil {
+		return nil, nil
 	}
 	if charge == nil || discharge == nil {
+		warnPartialPowerLimits(ctx)
 		return nil, nil
 	}
 	return floatPair(charge, discharge), nil
+}
+
+type batteryGridChargePowerCtx struct {
+	GridChargePower any // static W value or float plugin
+}
+
+// var _ api.BatteryGridChargeLimiter = (*batteryGridChargePowerCtx)(nil)
+
+// Decorator returns the grid charge power decorator, nil if not configured
+func (m *batteryGridChargePowerCtx) Decorator(ctx context.Context) (func() (float64, error), error) {
+	return resolveFloat(ctx, m.GridChargePower)
+}
+
+// resolveRating resolves a device rating. Not all devices expose it, so a plugin
+// that cannot be created is logged and treated as not configured. Modbus NaN decodes
+// as 0, so a reading <= 0 is unavailable.
+func resolveRating(ctx context.Context, name string, v any) func() (float64, error) {
+	get, err := resolveFloatOpt(ctx, v, true)
+	if err != nil {
+		util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).WARN.Printf("%s: %v", name, err)
+		return nil
+	}
+	return get
+}
+
+// warnPartialPowerLimits warns that a single power limit is ignored without the other
+func warnPartialPowerLimits(ctx context.Context) {
+	util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).WARN.Println("maxchargepower and maxdischargepower must both be configured, ignoring power limit")
 }
 
 type batterySocLimits struct {
@@ -177,7 +248,7 @@ func (m *batterySocLimits) Decorator() func() (float64, float64, error) {
 }
 
 // batteryModesSocLimit are the modes implementable via soc limit
-var batteryModesSocLimit = implement.BatteryModes(api.BatteryNormal, api.BatteryHold, api.BatteryCharge)
+var batteryModesSocLimit = implement.BatteryModes(api.BatteryNormal, api.BatteryHoldDischarge, api.BatteryCharge)
 
 // batteryModes converts the keys the battery mode setter switches on into modes.
 // Keys that are not a battery mode are ignored.
@@ -222,7 +293,7 @@ func (m *batterySocLimits) LimitController(socG func() (float64, error), limitSo
 		case api.BatteryNormal:
 			return limitSocS(m.MinSoc)
 
-		case api.BatteryHold:
+		case api.BatteryHoldDischarge:
 			soc, err := socG()
 			if err != nil {
 				return err
@@ -285,7 +356,7 @@ func (m *batterySocLimitsCtx) LimitController(ctx context.Context, socG func() (
 			}
 			return limitSocS(minSoc)
 
-		case api.BatteryHold:
+		case api.BatteryHoldDischarge:
 			soc, err := socG()
 			if err != nil {
 				return err

@@ -1,0 +1,40 @@
+template: jeep-stellantis
+products:
+  - brand: Jeep
+    description:
+      generic: Jeep 2.0 App
+requirements:
+  description:
+    de: Für Fahrzeuge, die in der "Jeep 2.0" App verwaltet werden, zum Beispiel der Compass ab Modelljahr 2026. Ältere Fahrzeuge mit der Uconnect App verwenden die Vorlage "Fiat".
+    en: For vehicles managed in the "Jeep 2.0" app, for example the Compass from model year 2026. Older vehicles using the Uconnect app use the "Fiat" template.
+protocols: [http]
+cloud: true
+params:
+  - preset: vehicle-base
+  - name: vin
+    example: ZAC...
+  - name: pin
+    help:
+      en: Required for evcc to wake up the vehicle when charging does not start. The PIN of the app. On first use an SMS with a code is sent, enter it as SMS code and save.
+      de: Benötigt, damit evcc das Fahrzeug aufwecken kann, wenn die Ladung nicht startet. Die PIN der App. Bei der ersten Nutzung wird eine SMS mit einem Code gesendet. Diesen als SMS-Code eintragen und speichern.
+  - name: smsCode
+    advanced: true
+    private: true
+    description:
+      en: SMS code
+      de: SMS-Code
+    help:
+      en: Code from the SMS that is sent when the PIN is used for the first time. Only needed once, remove it after activation.
+      de: Code aus der SMS, die bei der ersten Nutzung der PIN gesendet wird. Wird nur einmal benötigt, nach der Aktivierung entfernen.
+  - preset: vehicle-features
+render: |
+  type: stellantis
+  brand: jeep
+  {{ include "base" . }}
+  {{- if .pin }}
+  pin: {{ .pin }} # wakes up the vehicle
+  {{- end }}
+  {{- if .smsCode }}
+  smsCode: {{ .smsCode }}
+  {{- end }}
+  {{ include "features" . }}
