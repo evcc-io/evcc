@@ -22,6 +22,7 @@ import (
 	"github.com/evcc-io/evcc/api/globalconfig"
 	"github.com/evcc-io/evcc/charger"
 	"github.com/evcc-io/evcc/charger/ocpp"
+	"github.com/evcc-io/evcc/cmd/demo"
 	"github.com/evcc-io/evcc/cmd/shutdown"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/circuit"
@@ -644,6 +645,16 @@ func configureEnvironment(cmd *cobra.Command, conf *globalconfig.All) error {
 	// setup persistence
 	err := wrapErrorWithClass(ClassDatabase, configureDatabase(conf.Database))
 
+	// demo installation and history, before anything else uses the database
+	if ok, _ := cmd.Flags().GetBool(flagDemoMode); err == nil && ok && !demo.Seeded() {
+		err = wrapErrorWithClass(ClassDatabase, demo.Seed(time.Now()))
+	}
+
+	// the time zone is a setting, it needs the database
+	if err == nil {
+		configureTimezone()
+	}
+
 	// configure network
 	if err == nil {
 		err = networkSettings(&conf.Network)
@@ -705,7 +716,39 @@ func configureEnvironment(cmd *cobra.Command, conf *globalconfig.All) error {
 		err = wrapErrorWithClass(ClassGo, configureGo(conf.Go))
 	}
 
+	// live values of the demo devices, a demo database needs them without the flag, too
+	if err == nil && demo.Seeded() {
+		err = wrapErrorWithClass(ClassJavascript, demo.Start())
+	}
+
 	return err
+}
+
+// configuredTimezone returns the saved time zone, empty for the system time zone or a name that does not load
+func configuredTimezone() string {
+	name, _ := settings.String(keys.Timezone)
+	if _, err := time.LoadLocation(name); err != nil {
+		return ""
+	}
+	return name
+}
+
+// configureTimezone makes the configured time zone the local one, the system time zone applies without
+func configureTimezone() {
+	name, _ := settings.String(keys.Timezone)
+	if name == "" {
+		return
+	}
+
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		log.ERROR.Printf("invalid time zone %s, using the system time zone: %v", name, err)
+		return
+	}
+
+	// once and as early as the setting is known, later code only sees this time zone
+	time.Local = loc
+	log.INFO.Println("using time zone:", name)
 }
 
 // configureDatabase configures session database
@@ -810,6 +853,11 @@ func configureSHM(conf *shm.Config, externalUrl string, site *core.Site, httpd *
 		if err := settings.Json(keys.Shm, &conf); err != nil {
 			return err
 		}
+	}
+
+	if disableSemp {
+		log.INFO.Println("semp service disabled")
+		return nil
 	}
 
 	if err := shm.NewFromConfig(*conf, externalUrl, site, httpd.Addr, httpd.Router()); err != nil {
@@ -969,6 +1017,12 @@ func configureOCPP(cfg *ocpp.Config, externalUrl string) {
 			log.WARN.Printf("ocpp: failed to load settings: %v", err)
 		}
 	}
+
+	if disableOcpp {
+		ocpp.Disable()
+		return
+	}
+
 	ocpp.NewServer(*cfg, externalUrl)
 
 	// Load proxy forwarding rules from DB if present.
@@ -978,6 +1032,10 @@ func configureOCPP(cfg *ocpp.Config, externalUrl string) {
 		if _, err := ocpp.Instance(); err != nil {
 			log.ERROR.Printf("ocpp: forwarder disabled: %v", err)
 			return
+		}
+		// rules stored before modes existed are decoded with a mode, keep them that way
+		if err := settings.SetJson(keys.OcppForwarder, rules); err != nil {
+			log.WARN.Printf("ocpp: failed to store forwarder rules: %v", err)
 		}
 		ocpp.ApplyForwarderRules(rules)
 	}
@@ -992,6 +1050,12 @@ func configureEEBus(conf *eebus.Config) error {
 		}
 	} else if conf.IsConfigured() {
 		yamlSource.eebus = globalconfig.YamlSourceFile
+	}
+
+	// keep the stored config, so the identity and pairings remain when enabled again
+	if disableEEBus {
+		eebus.Disable()
+		return nil
 	}
 
 	if !conf.IsConfigured() {

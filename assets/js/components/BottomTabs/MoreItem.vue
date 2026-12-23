@@ -22,6 +22,8 @@
 				:installed="installed"
 				:available-version="availableVersion"
 				:custom-brand="customBrand"
+				:custom-ext-title="customExtTitle"
+				:timezone-missing="timezoneMissing"
 				@close="open = false"
 			/>
 		</template>
@@ -54,6 +56,8 @@ export default defineComponent({
 		installed: String,
 		availableVersion: String,
 		customBrand: String,
+		customExtTitle: String,
+		timezoneMissing: Boolean,
 	},
 	data() {
 		return { open: false };
@@ -75,7 +79,7 @@ export default defineComponent({
 			return !!this.sponsor?.status?.expiresSoon;
 		},
 		showConfigBadge() {
-			return this.sponsorExpires || isUserConfigError(this.fatal);
+			return this.sponsorExpires || isUserConfigError(this.fatal) || this.timezoneMissing;
 		},
 		newVersionAvailable() {
 			return isNewVersionAvailable(this.installed, this.availableVersion);

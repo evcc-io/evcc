@@ -10,7 +10,8 @@ requirements:
     en: "Nordpool spot prices in day-ahead market for all markets in the Nordpool region."
   evcc: ["skiptest"]
 group: price
-countries: ["EU"]
+countries:
+  ["AT", "BE", "DE", "DK", "EE", "FI", "FR", "LT", "LU", "LV", "NL", "NO", "PL", "RO", "SE"]
 protocols: [http]
 cloud: true
 params:

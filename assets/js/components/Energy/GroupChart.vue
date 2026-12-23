@@ -41,6 +41,7 @@ import type { PriceBand, PriceOverlay } from "./types";
 import { CURRENCY } from "@/types/evcc";
 import { energyAxisScale, type EnergyAxisScale } from "@/utils/energyAxis";
 import { labelStep, DAY_STEPS, MONTH_STEPS } from "@/utils/labelStep";
+import { SLOT_MS, fromParts, dateParts } from "@/utils/time";
 import {
 	PANEL_EXTRA,
 	panelGrids,
@@ -373,7 +374,9 @@ export default defineComponent({
 				step: "end",
 				// the area would sweep in whenever the chart comes back from the pattern
 				animation: false,
-				...hoverDot(color),
+				// the hover dot sits on the slot's center, see the dot series
+				symbol: "none",
+				emphasis: { disabled: true },
 				lineStyle: { ...lineDefaults, color },
 				// glow fading out below the line, like the price forecast
 				areaStyle: {
@@ -385,9 +388,23 @@ export default defineComponent({
 				},
 				z: 4,
 			});
+			// the stepped line has its points on the slot boundaries, so its hover dot would sit
+			// at the start of the slot. This line is invisible and carries the dot on the center
+			const dot = ({ key, band, color }: (typeof bands)[number]) => ({
+				id: `price-${key}-dot`,
+				name: `price-${key}-dot`,
+				type: "line",
+				xAxisIndex: 2,
+				yAxisIndex: 1,
+				data: band.avg.map((v, i) => [i, v]),
+				animation: false,
+				...hoverDot(color, { opacity: 0 }),
+				lineStyle: { opacity: 0 },
+				z: 5,
+			});
 			return {
 				track: "transparent",
-				series: bands.map(series),
+				series: bands.flatMap((b) => [series(b), dot(b)]),
 				xAxis: { ...boundaryAxis(this.categoryTimestamps.length), gridIndex: 1 },
 				// the exact price range, currencies differ too much for rounding rules
 				yAxis: panelYAxis(min, max, (v) => this.fmtPricePerKWh(v, this.currency, true)),
@@ -400,25 +417,18 @@ export default defineComponent({
 			return this.visibleSeries.find((s) => s.data.some((slot) => slot.socTemp != null));
 		},
 		categoryTimestamps(): number[] {
+			// months and days in wall clock steps. A day in elapsed 15-minute slots, so a
+			// daylight saving change adds or drops an hour instead of merging two
+			const next = (t: Date) => {
+				if (this.period === PERIODS.DAY) return new Date(t.getTime() + SLOT_MS);
+				const { year, month, day } = dateParts(t);
+				if (this.period === PERIODS.YEAR) return fromParts(year, month + 1, 1);
+				return fromParts(year, month, day + 1);
+			};
 			const out: number[] = [];
-			const cursor = new Date(this.from);
 			const end = this.to.getTime();
-			if (this.period === PERIODS.YEAR) {
-				while (cursor.getTime() < end) {
-					out.push(cursor.getTime());
-					cursor.setMonth(cursor.getMonth() + 1);
-				}
-			} else if (this.period === PERIODS.MONTH) {
-				while (cursor.getTime() < end) {
-					out.push(cursor.getTime());
-					cursor.setDate(cursor.getDate() + 1);
-				}
-			} else {
-				// DAY → 15-minute slots
-				while (cursor.getTime() < end) {
-					out.push(cursor.getTime());
-					cursor.setMinutes(cursor.getMinutes() + 15);
-				}
+			for (let cursor = this.from; cursor.getTime() < end; cursor = next(cursor)) {
+				out.push(cursor.getTime());
 			}
 			return out;
 		},
@@ -766,17 +776,15 @@ export default defineComponent({
 				// Skip 00:00 so the chart can align with the section title on the left.
 				const stepHours = this.labelStep;
 				return (t: number) => {
-					const d = new Date(t);
-					if (d.getMinutes() !== 0) return "";
-					const h = d.getHours();
-					if (h === 0 || h % stepHours !== 0) return "";
-					return this.hourShort(d);
+					const { hour, minute } = dateParts(t);
+					if (minute !== 0 || hour === 0 || hour % stepHours !== 0) return "";
+					return this.hourShort(new Date(t));
 				};
 			}
 			if (this.period === PERIODS.MONTH) {
 				const step = this.labelStep;
 				return (t: number) => {
-					const day = new Date(t).getDate();
+					const { day } = dateParts(t);
 					return (day - 1) % step === 0 ? `${day}` : "";
 				};
 			}
@@ -1250,10 +1258,12 @@ export default defineComponent({
 			this.chart?.dispatchAction({ type: "downplay" });
 		},
 		timestampKey(t: number): string {
-			const d = new Date(t);
-			if (this.period === PERIODS.YEAR) return `m${d.getMonth()}`;
-			if (this.period === PERIODS.MONTH) return `d${d.getDate()}`;
-			return `t${d.getHours()}:${d.getMinutes()}`;
+			// the slot's position in the day, wall clock times repeat on a daylight saving change
+			if (this.period === PERIODS.DAY) {
+				return `t${Math.floor((t - this.from.getTime()) / SLOT_MS)}`;
+			}
+			const { month, day } = dateParts(t);
+			return this.period === PERIODS.YEAR ? `m${month}` : `d${day}`;
 		},
 		// an energy and returnEnergy pair in the order the bars stack, top first
 		upperFirst<T>(pair: [T, T]): [T, T] {

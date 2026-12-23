@@ -91,13 +91,18 @@ func (v *Provider) Range() (int64, error) {
 		return 0, err
 	}
 
-	val := res.RvsChargeStatus.FuelRangeElec
-	if val < 10 || val > 10000 {
-		v.status.Reset()
-		return 0, fmt.Errorf("invalid raw range value: %d: %w", val, api.ErrMustRetry)
+	val := res.ChrgMgmtData.ImcuVehElecRng
+	if val >= 1 && val <= 10000 {
+		return int64(val), nil
 	}
 
-	return val / 10, nil
+	legacyVal := res.RvsChargeStatus.FuelRangeElec
+	if legacyVal < 10 || legacyVal > 10000 {
+		v.status.Reset()
+		return 0, api.ErrMustRetry
+	}
+
+	return legacyVal / 10, nil
 }
 
 var _ api.VehicleOdometer = (*Provider)(nil)

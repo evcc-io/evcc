@@ -180,6 +180,7 @@ products:
 **Possible Values**:
 
 - `sponsorship`: If the device requires a sponsorship token
+- `remoteaccess`: If the device needs this instance publicly reachable over https, e.g. for an OAuth callback or a file the vendor fetches. Shows a hint linking to the remote access setup, saving is not blocked
 - `eebus`: If the device is accessed via the EEBus protocol and thus requires the corresponding setup
 - `mqtt`: If the device a MQTT setup
 
@@ -281,7 +282,7 @@ Guidelines:
 
 `type` specifies the OAuth provider type. This must reference a dedicated OAuth implementation.
 
-**Available types**: `homeassistant`, `ford-connect`, `viessmann`, `cardata`, `volvo-connected`
+**Available types**: `homeassistant`, `ford-connect`, `viessmann`, `cardata`, `volvo-connected`, `tesla`
 
 ### `params`
 
@@ -421,6 +422,14 @@ auth:
 
 `advanced: true` marks a parameter as advanced. Advanced parameters are hidden by default in the UI and can be expanded by the user. Mostly used for non-required params that are meant for users with advanced needs and knowledge.
 
+### `readonly`
+
+`readonly: true` marks a display-only parameter whose value comes from its `service`, e.g. a value the user copies into another system. It is shown with a copy button, never saved in the device config and not validated as required. Templates with an `auth` block list it in `auth.params` to show it in the login step. After the login it moves to the advanced section.
+
+### `fallback`
+
+`fallback: true` marks an optional parameter whose empty value is read from the device at runtime, usually via the `fallback` plugin. Its `service` must provide the same value. Do not set it if an empty value means something else, e.g. no limit. The form shows the device value below the field, so the parameter needs no `help` saying so. Do not combine it with `required`.
+
 ### `help`
 
 `help` expects language specific help texts via `generic` (language independent), `de`, `en`
@@ -430,6 +439,8 @@ auth:
 `service` specifies an API endpoint that provides dynamic data or suggestions for this parameter during configuration. When set, the UI will call this service to provide auto-completion or pre-populated options to the user.
 
 **Format**: `service-name/endpoint` or `service-name/endpoint?param1={param1}&param2={param2}`
+
+Built-in `auth/origin` and `auth/redirecturi` return the url and OAuth callback url of this instance. With `?public` they return the public https origin (remote access, or an https external url) and nothing if there is none.
 
 Parameters from other params can be referenced using `{param-name}` syntax, which will be replaced with the user's input for that parameter. `{template}` is the name of the selected template. The endpoint is only called once all referenced required parameters have a value. Referenced optional parameters, e.g. `user` or `password`, are replaced with an empty string while empty, so the service must handle missing values. The endpoint is called every time a referenced parameter value changes.
 
@@ -463,6 +474,8 @@ Values are shown as suggestions, not strict selections - users can always enter 
 
 - **Auto-fill (prepopulation)**: If the service returns exactly **one** value (or exactly one unused `match` for object responses), the parameter is **required**, and the field is currently **empty**, the value will be automatically filled into the field.
 
+- **Device value**: If the parameter sets `fallback: true` and the service returns exactly **one** non-zero value, it is shown below the field as device value. The field stays empty and gets no suggestions, nothing is saved unless the user enters a value.
+
 - **Dropdown suggestions**: In all other cases (multiple values, non-required parameter, or field already has a value), the returned values are shown as a datalist (strings) or a combobox with grouping (objects) for the user to select from or ignore.
 
 - **Empty response**: If the service returns an empty array or no data, the field remains a regular text input.
@@ -483,6 +496,8 @@ Values are shown as suggestions, not strict selections - users can always enter 
 
   `modbus/read?...`: Reads a value from a modbus register (for validation/testing)
 
+  `wordorder=little` reads 32 bit encodings with swapped words, same as the `s` suffix (`float32s`). Use it if the word order is a template parameter: `encoding=float32&wordorder={endianness}`.
+
   The `modbus` service supports a special `{modbus}` parameter that will be automatically expanded to the appropriate connection parameters based on the user's modbus configuration:
 
   ```yaml
@@ -495,6 +510,10 @@ Values are shown as suggestions, not strict selections - users can always enter 
   # Expanded for RTU connection:
   # modbus/read?address=100&type=holding&device=/dev/ttyUSB0&baudrate=9600&id=1
   ```
+
+- **SMA Speedwire**
+
+  `speedwire/read?uri={host}&password={password}&value=BatteryCapacity&scale=0.001`: Reads a value from an SMA device. `value` is a value name of the [sunny](https://gitlab.com/bboehmke/sunny) library.
 
 - **Home Assistant**
 

@@ -5,12 +5,8 @@ import type { Meta, StoryFn } from "@storybook/vue3";
 export default {
   title: "Battery/BatteryHistoryCard",
   component: BatteryHistoryCard,
-  globals: { backgrounds: { value: "black" } },
   parameters: {
     layout: "fullscreen",
-    backgrounds: {
-      options: { black: { name: "black", value: "#000" } },
-    },
   },
 } as Meta<typeof BatteryHistoryCard>;
 

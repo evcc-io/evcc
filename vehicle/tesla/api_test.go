@@ -61,4 +61,8 @@ func TestVehicleDataWithoutLocationScope(t *testing.T) {
 	_, err = client.VehicleData("abc")
 	require.NoError(t, err)
 	require.Equal(t, 3, calls)
+
+	_, _, err = NewProvider(client, "abc", 0).Position()
+	require.ErrorIs(t, err, api.ErrNotAvailable)
+	require.ErrorContains(t, err, "vehicle_location")
 }

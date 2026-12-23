@@ -4,14 +4,13 @@ products:
     description:
       de: Wechselrichter
       en: Inverter
-capabilities:
-  - curtail
 requirements:
   description:
     de: Nur ein System kann und darf auf den Wechselrichter zugreifen!
     en: Only one system may access the inverter!
 discovery:
   mdns: ["_solaredge-modbus._tcp"]
+  hostname: ["solaredgeinv-*"]
   mac: ["002702", "84D6C5", "28B77C1", "9405BBA", "480BB25", "88A9A71"]
 protocols: [modbus]
 params:
@@ -23,6 +22,9 @@ params:
     port: 1502
   - name: timeout
     deprecated: true
+  - name: maxacpower
+    service: sunspec/read?value=120:WRtg,702:WMaxRtg&{modbus}
+    fallback: true
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -129,34 +131,5 @@ render: |
         - 101:AphC
         - 103:AphC
       nan: true
-  curtail:
-    source: sequence
-    set:
-      - source: modbus
-        {{- include "modbus" . | indent 6 }}
-        register:
-          address: 61441 # Active Power Limit (%)
-          type: writesingle
-          encoding: uint16
-      - source: const
-        value: 1
-        set:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 61696 # Commit Power Control Settings
-            type: writesingle
-            encoding: uint16
-  curtailed:
-    source: calc
-    min:
-      - source: modbus
-        {{- include "modbus" . | indent 6 }}
-        register:
-          address: 61441 # Active Power Limit (%)
-          type: holding
-          decode: uint16
-      - source: const
-        value: 100
   {{- include "sunspec-maxacpower" . }}
   {{- end }}

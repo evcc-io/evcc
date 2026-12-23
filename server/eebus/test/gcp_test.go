@@ -158,15 +158,15 @@ func TestGridConnectionPoint(t *testing.T) {
 
 		feedIn, err := h.ucmgcp.EnergyFeedIn(entity)
 		assert.NoError(c, err)
-		assert.Equal(c, 3250.0, feedIn)
+		assert.Equal(c, -3250.0, feedIn)
 
 		currents, err := h.ucmgcp.CurrentPerPhase(entity)
 		assert.NoError(c, err)
-		assert.Equal(c, []float64{-2, -2.5, -2}, currents)
+		assert.Equal(c, []float64{-2, -2.5, -2}, server.PhaseValues(currents))
 
 		voltages, err := h.ucmgcp.VoltagePerPhase(entity)
 		assert.NoError(c, err)
-		assert.Equal(c, []float64{230, 231, 232}, voltages)
+		assert.Equal(c, []float64{230, 231, 232}, server.PhaseValues(voltages))
 	}, 30*time.Second, 100*time.Millisecond, "values")
 
 	// a missing reading is restated as invalid instead of remaining current
@@ -175,7 +175,7 @@ func TestGridConnectionPoint(t *testing.T) {
 	assert.EventuallyWithT(t, func(c *assert.CollectT) {
 		feedIn, err := h.ucmgcp.EnergyFeedIn(entity)
 		assert.NoError(c, err)
-		assert.Equal(c, 3500.0, feedIn)
+		assert.Equal(c, -3500.0, feedIn)
 
 		_, err = h.ucmgcp.EnergyConsumed(entity)
 		assert.Error(c, err)

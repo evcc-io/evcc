@@ -1,0 +1,23 @@
+template: demo-curtailer
+group: generic
+products:
+  - description:
+      de: Demo-Abregelung
+      en: Demo curtailment
+requirements:
+  description:
+    de: Zu Demonstrationszwecken. Merkt sich die letzte Einspeisebegrenzung.
+    en: For demonstration purposes. Remembers the last feed-in limit.
+protocols: []
+render: |
+  type: custom
+  curtail:
+    source: js
+    vm: shared
+    script: |
+      demoCurtailed = curtail;
+  curtailed:
+    source: js
+    vm: shared
+    script: |
+      typeof demoCurtailed === "undefined" ? 100 : demoCurtailed

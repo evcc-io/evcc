@@ -13,7 +13,6 @@ import (
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/templates"
-	"github.com/sirupsen/logrus"
 	"github.com/spali/go-rscp/rscp"
 	"github.com/spf13/cast"
 )
@@ -85,8 +84,7 @@ var e3dcOnce sync.Once
 func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32, externalPower bool, capacity func() (float64, error), maxacpower func() float64, batterySocLimits, batteryPowerLimits func() (float64, float64, error)) (api.Meter, error) {
 	e3dcOnce.Do(func() {
 		log := util.NewLogger("e3dc")
-		rscp.Log.SetLevel(logrus.DebugLevel)
-		rscp.Log.SetOutput(log.TRACE.Writer())
+		util.RouteLogrus(rscp.Log, log)
 	})
 
 	conn, err := rscp.NewClient(cfg)

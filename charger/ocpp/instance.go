@@ -1,6 +1,7 @@
 package ocpp
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -25,16 +26,74 @@ type Config struct {
 	Port int `json:"port"`
 }
 
-// ForwarderRule maps a station ID (or "*" for all chargers) to an upstream OCPP server URL.
+// ForwarderMode is the access an upstream service has to a station.
+type ForwarderMode string
+
+const (
+	// ForwarderModeReport only receives the station's data. evcc answers the station itself.
+	ForwarderModeReport ForwarderMode = "report"
+	// ForwarderModeAuthorize also answers authorization and transactions, but sends no commands.
+	ForwarderModeAuthorize ForwarderMode = "authorize"
+	// ForwarderModeControl also sends commands to the station.
+	ForwarderModeControl ForwarderMode = "control"
+)
+
+// ForwarderRule connects a station ID (or "*" for all chargers) to an upstream OCPP service.
+// Several rules may share a station ID, at most one of them above reporting.
 type ForwarderRule struct {
-	StationID         string `json:"stationId" yaml:"stationId"`
-	UpstreamURL       string `json:"upstreamUrl" yaml:"upstreamUrl"`
-	Password          string `json:"password,omitempty" yaml:"password,omitempty"`
-	UpstreamStationID string `json:"upstreamStationId,omitempty" yaml:"upstreamStationId,omitempty"`
-	Username          string `json:"username,omitempty" yaml:"username,omitempty"`
-	Insecure          bool   `json:"insecure,omitempty" yaml:"insecure,omitempty"`
-	CaCert            string `json:"caCert,omitempty" yaml:"caCert,omitempty"`
-	ReadOnly          bool   `json:"readOnly,omitempty" yaml:"readOnly,omitempty"`
+	StationID         string        `json:"stationId" yaml:"stationId"`
+	UpstreamURL       string        `json:"upstreamUrl" yaml:"upstreamUrl"`
+	Mode              ForwarderMode `json:"mode,omitempty" yaml:"mode,omitempty"`
+	Password          string        `json:"password,omitempty" yaml:"password,omitempty"`
+	UpstreamStationID string        `json:"upstreamStationId,omitempty" yaml:"upstreamStationId,omitempty"`
+	Username          string        `json:"username,omitempty" yaml:"username,omitempty"`
+	Insecure          bool          `json:"insecure,omitempty" yaml:"insecure,omitempty"`
+	CaCert            string        `json:"caCert,omitempty" yaml:"caCert,omitempty"`
+}
+
+// UnmarshalJSON gives a rule stored before modes existed its mode: the former readOnly flag
+// meant authorize, its absence control.
+func (r *ForwarderRule) UnmarshalJSON(data []byte) error {
+	type plain ForwarderRule
+	legacy := struct {
+		*plain
+		ReadOnly bool `json:"readOnly"`
+	}{plain: (*plain)(r)}
+
+	if err := json.Unmarshal(data, &legacy); err != nil {
+		return err
+	}
+
+	if r.Mode == "" {
+		r.Mode = ForwarderModeControl
+		if legacy.ReadOnly {
+			r.Mode = ForwarderModeAuthorize
+		}
+	}
+
+	return nil
+}
+
+// EffectiveMode is the rule's access level. An unknown mode gets the least access.
+func (r ForwarderRule) EffectiveMode() ForwarderMode {
+	switch r.Mode {
+	case "", ForwarderModeControl:
+		return ForwarderModeControl
+	case ForwarderModeAuthorize:
+		return r.Mode
+	default:
+		return ForwarderModeReport
+	}
+}
+
+// Valid reports whether the rule's mode is one of the known modes or omitted.
+func (r ForwarderRule) Valid() bool {
+	switch r.Mode {
+	case "", ForwarderModeReport, ForwarderModeAuthorize, ForwarderModeControl:
+		return true
+	default:
+		return false
+	}
 }
 
 func (r ForwarderRule) Redacted() ForwarderRule {
@@ -103,7 +162,7 @@ func Port() int {
 // GetStatus returns the OCPP runtime status
 func GetStatus() Status {
 	if instance == nil {
-		return Status{}
+		return Status{Stations: []stationStatus{}}
 	}
 	return instance.status()
 }
@@ -200,10 +259,28 @@ func (cs *CS) listen() error {
 	return nil
 }
 
+// ErrDisabled is returned if the service has been disabled using --disable-ocpp
+var ErrDisabled = errors.New("ocpp service disabled")
+
+var disabled bool
+
+// Disable prevents using the service, Instance returns ErrDisabled
+func Disable() {
+	disabled = true
+}
+
+// Disabled returns true if the service has been disabled. Unlike Instance, it does not start the service.
+func Disabled() bool {
+	return disabled
+}
+
 // Instance returns the central system, starting it once on first call. It
 // returns an error if the server fails to bind its port.
 func Instance() (*CS, error) {
 	if instance == nil {
+		if disabled {
+			return nil, ErrDisabled
+		}
 		return nil, errors.New("ocpp not configured")
 	}
 	return instance, started()

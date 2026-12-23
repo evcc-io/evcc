@@ -7,7 +7,7 @@
 				<small v-if="deprecated" class="evcc-gray">{{
 					$t("config.form.deprecated")
 				}}</small>
-				<small v-else-if="optional" class="evcc-gray">{{
+				<small v-else-if="optional && !readonly" class="evcc-gray">{{
 					$t("config.form.optional")
 				}}</small>
 			</div>
@@ -20,7 +20,12 @@
 			{{ warning }}
 		</div>
 		<div class="form-text evcc-gray">
-			<div v-if="example" class="hyphenate">
+			<div v-if="deviceValue" class="hyphenate">
+				{{ $t("config.form.deviceValue") }}: {{ deviceValue }} ({{
+					$t("config.form.deviceValueHint")
+				}})
+			</div>
+			<div v-else-if="example" class="hyphenate">
 				{{ $t("config.form.example") }}: {{ example }}
 			</div>
 			<div v-if="help">
@@ -50,10 +55,12 @@ export default {
 		help: String,
 		optional: Boolean,
 		deprecated: Boolean,
+		readonly: Boolean,
 		error: String,
 		warning: String,
 		danger: String,
 		example: String,
+		deviceValue: String,
 		docsLink: String,
 	},
 	computed: {

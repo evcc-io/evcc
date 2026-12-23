@@ -31,7 +31,7 @@ test.describe("smart feed-in priority", async () => {
     await expectModalVisible(modal);
     await modal.getByLabel("Enable limit").check();
     await modal.getByLabel("Feed-in limit").selectOption("≥ 10.0 ct/kWh");
-    await expect(modal.getByTestId("active-hours")).toHaveText(["Active time", "96 hr"].join(""));
+    await expect(modal.getByTestId("active-hours")).toHaveText(["Paused", "96 hr"].join(""));
     await modal.getByLabel("Close").click();
     await expectModalHidden(modal);
 
@@ -50,6 +50,22 @@ test.describe("smart feed-in priority", async () => {
     await expect(lp.getByTestId("vehicle-status-smartfeedinpriority")).not.toBeVisible();
   });
 
+  test("always charge, reduce instead of pause", async ({ page }) => {
+    await page.goto("/");
+    const lp = page.getByTestId("loadpoint").first();
+
+    await lp.getByTestId("mode").getByRole("button", { name: "Always charge" }).click();
+    await lp.getByTestId("always-charge-dropdown").getByRole("switch").check();
+
+    await lp.getByTestId("loadpoint-settings-button").nth(1).click();
+    const modal = page.getByTestId("loadpoint-settings-modal").first();
+    await expectModalVisible(modal);
+    await modal.getByLabel("Enable limit").check();
+    await modal.getByLabel("Feed-in limit").selectOption("≥ 10.0 ct/kWh");
+    await expect(modal.getByTestId("active-hours")).toHaveText(["Reduced", "96 hr"].join(""));
+    await expect(modal).toContainText("Charging does not pause while “Always charge” is on.");
+  });
+
   test("feed-in apply to all loadpoints", async ({ page }) => {
     await page.goto("/");
     const lp1 = page.getByTestId("loadpoint").first();
@@ -59,7 +75,7 @@ test.describe("smart feed-in priority", async () => {
     await expectModalVisible(modal1);
     await modal1.getByLabel("Enable limit").check();
     await modal1.getByLabel("Feed-in limit").selectOption("≥ 10.0 ct/kWh");
-    await expect(modal1.getByTestId("active-hours")).toHaveText(["Active time", "96 hr"].join(""));
+    await expect(modal1.getByTestId("active-hours")).toHaveText(["Paused", "96 hr"].join(""));
     await modal1.getByRole("button", { name: "Apply everywhere?" }).click();
     await modal1.getByLabel("Close").click();
     await expectModalHidden(modal1);

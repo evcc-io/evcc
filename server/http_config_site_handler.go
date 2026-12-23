@@ -1,10 +1,16 @@
 package server
 
 import (
+	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"strings"
+	"time"
 
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/site"
+	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/grid"
@@ -148,6 +154,32 @@ func updateSiteHandler(site site.API) http.HandlerFunc {
 	}
 }
 
+// updateTimezoneHandler saves the time zone as IANA name, empty string follows the system.
+// It applies on restart, the running time zone stays published.
+func updateTimezoneHandler(pub publisher) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var val string
+		if err := jsonDecoder(r.Body).Decode(&val); err != nil {
+			jsonError(w, http.StatusBadRequest, err)
+			return
+		}
+
+		// Local and relative paths load but are no zone names
+		if _, err := time.LoadLocation(val); err != nil || val == "Local" || strings.Contains(val, ".") {
+			jsonError(w, http.StatusBadRequest, fmt.Errorf("invalid time zone: %s", val))
+			return
+		}
+
+		if current, _ := settings.String(keys.Timezone); val != current {
+			settings.SetString(keys.Timezone, val)
+			pub(keys.TimezoneConfigured, val)
+			setConfigDirty()
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
 // updateCountryHandler sets the site country as ISO 3166-1 alpha-2 code, empty string clears it
 func updateCountryHandler(site site.API) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -187,6 +219,48 @@ func updateGridConnectionHandler(site site.API) http.HandlerFunc {
 
 		site.SetGridConnection(val)
 
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+// updateLocationHandler sets the site location in decimal degrees, null clears it
+// locationHandler returns the site location, null if not set
+func locationHandler(w http.ResponseWriter, r *http.Request) {
+	var val *types.Location
+	if err := settings.Json(keys.Location, &val); err != nil && !errors.Is(err, settings.ErrNotFound) {
+		jsonError(w, http.StatusInternalServerError, err)
+		return
+	}
+	jsonWrite(w, val)
+}
+
+func updateLocationHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var val *types.Location
+		if err := jsonDecoder(r.Body).Decode(&val); err != nil {
+			jsonError(w, http.StatusBadRequest, err)
+			return
+		}
+
+		if val == nil {
+			if err := settings.Delete(keys.Location); err != nil {
+				jsonError(w, http.StatusInternalServerError, err)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+
+		// 0/0 is what incomplete input decodes to
+		if math.Abs(val.Lat) > 90 || math.Abs(val.Lon) > 180 || (val.Lat == 0 && val.Lon == 0) {
+			jsonError(w, http.StatusBadRequest, fmt.Errorf("invalid location: %v, %v", val.Lat, val.Lon))
+			return
+		}
+
+		if err := settings.SetJson(keys.Location, val); err != nil {
+			jsonError(w, http.StatusInternalServerError, err)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 	}
 }

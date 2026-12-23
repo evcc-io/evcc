@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
 import { start, stop, baseUrl } from "./evcc";
-import { expectModalVisible } from "./utils";
+import { expectModalHidden, expectModalVisible } from "./utils";
 
 const CONFIG_MODBUS_FIELDS = "config-modbus-fields.sql";
 
@@ -52,5 +52,35 @@ test.describe("modbus fields", async () => {
     await expect(modal.getByLabel("Baud rate")).toHaveValue("19200");
     await expect(modal.getByLabel("ComSet")).toHaveValue("8E1");
     await expect(modal.getByLabel("Modbus ID")).toHaveValue("30");
+  });
+
+  test("encryption default", async ({ page }) => {
+    const modal = await openMeterModal(page, "TCP Test");
+    await modal.getByRole("button", { name: "Show advanced settings" }).click();
+    await expect(modal.getByLabel("None")).toBeChecked();
+    await expect(modal.getByText("Unencrypted connection.")).toBeVisible();
+
+    await modal.getByText("TLS", { exact: true }).click();
+    await expect(modal.getByText("Accepts any device certificate")).toBeVisible();
+
+    // tcp only
+    await modal.getByText("RTU", { exact: true }).click();
+    await expect(modal.getByLabel("None")).toHaveCount(0);
+  });
+
+  test("encryption persists", async ({ page }) => {
+    let modal = await openMeterModal(page, "TLS Test");
+    await modal.getByRole("button", { name: "Show advanced settings" }).click();
+    await expect(modal.getByLabel("TLS", { exact: true })).toBeChecked();
+
+    await modal.getByText("TLS, verified").click();
+    await expect(modal.getByText("must be trusted by the system")).toBeVisible();
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await modal.getByRole("button", { name: "Save anyway" }).click();
+    await expectModalHidden(modal);
+
+    modal = await openMeterModal(page, "TLS Test");
+    await modal.getByRole("button", { name: "Show advanced settings" }).click();
+    await expect(modal.getByLabel("TLS, verified")).toBeChecked();
   });
 });
