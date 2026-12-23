@@ -74,9 +74,26 @@ func requestHandler(log *util.Logger, handler http.Handler) func(req *http.Reque
 		}
 
 		w := httptest.NewRecorder()
-		if !serve(handler, w, req) {
+		var aborted bool
+
+		// in-process calls lack the http.Server recovery for handlers that abort
+		func() {
+			defer func() {
+				switch r := recover(); r {
+				case nil:
+				case http.ErrAbortHandler:
+					aborted = true
+				default:
+					panic(r)
+				}
+			}()
+			handler.ServeHTTP(w, req)
+		}()
+
+		if aborted {
 			return nil, errors.New("response aborted")
 		}
+
 		resp := w.Result()
 
 		if r, err := httputil.DumpResponse(resp, true); err == nil {
@@ -85,24 +102,4 @@ func requestHandler(log *util.Logger, handler http.Handler) func(req *http.Reque
 
 		return resp, nil
 	}
-}
-
-// serve reports whether the response completed. In-process calls lack the recovery
-// of http.Server, where handlers abort by panicking with http.ErrAbortHandler.
-func serve(handler http.Handler, w http.ResponseWriter, req *http.Request) bool {
-	var aborted bool
-
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				if r != http.ErrAbortHandler {
-					panic(r)
-				}
-				aborted = true
-			}
-		}()
-		handler.ServeHTTP(w, req)
-	}()
-
-	return !aborted
 }

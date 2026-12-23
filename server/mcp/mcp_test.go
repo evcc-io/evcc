@@ -11,17 +11,15 @@ import (
 )
 
 func TestRequestHandlerAbort(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/api/state", nil)
+	serve := func(v any) error {
+		_, err := requestHandler(util.NewLogger("test"), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			panic(v)
+		}))(httptest.NewRequest(http.MethodGet, "/api/state", nil))
+		return err
+	}
 
-	_, err := requestHandler(util.NewLogger("test"), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		panic(http.ErrAbortHandler)
-	}))(req)
-	require.Error(t, err)
+	require.Error(t, serve(http.ErrAbortHandler))
 
 	// other panics are not swallowed
-	assert.PanicsWithValue(t, "boom", func() {
-		_, _ = requestHandler(util.NewLogger("test"), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			panic("boom")
-		}))(req)
-	})
+	assert.PanicsWithValue(t, "boom", func() { _ = serve("boom") })
 }

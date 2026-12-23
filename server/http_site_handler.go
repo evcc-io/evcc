@@ -177,7 +177,6 @@ func jsonWrite(w http.ResponseWriter, data any) {
 type limitedWriter struct {
 	io.Writer
 	remaining int
-	written   bool
 }
 
 func (w *limitedWriter) Write(p []byte) (int, error) {
@@ -185,7 +184,6 @@ func (w *limitedWriter) Write(p []byte) (int, error) {
 		return 0, errors.New("result too large")
 	}
 	w.remaining -= len(p)
-	w.written = true
 	return w.Writer.Write(p)
 }
 
@@ -196,7 +194,7 @@ func jsonWriteLimited(w http.ResponseWriter, data any, limit int) {
 
 	lw := &limitedWriter{Writer: w, remaining: limit}
 	if err := jsonv2.MarshalWrite(lw, data, json.DefaultOptionsV1()); err != nil {
-		if !lw.written {
+		if lw.remaining == limit { // nothing sent yet
 			jsonError(w, http.StatusBadRequest, err)
 			return
 		}
