@@ -87,13 +87,15 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 		batteryMode = api.BatteryHoldDischarge
 	}
 
-	if modeChanged := batteryMode != api.BatteryUnknown; modeChanged || site.batteryMode != api.BatteryUnknown {
-		if err := site.applyBatteryMode(batteryMode); err == nil {
-			if modeChanged {
-				site.SetBatteryMode(batteryMode)
-			}
-		} else {
+	// NOTE: applyBatteryMode is always called when charge or discharge mode is active to
+	// validate max soc / min soc reserve, and to repeat failed writes
+	if modeChanged := batteryMode != api.BatteryUnknown; modeChanged || site.batteryMode == api.BatteryCharge || site.batteryMode == api.BatteryDischarge || site.batteryModePending() {
+		if err := site.applyBatteryMode(batteryMode); err != nil {
 			site.log.ERROR.Println("battery mode:", err)
+		}
+		// the requested mode also holds for batteries where it is still pending
+		if modeChanged {
+			site.SetBatteryMode(batteryMode)
 		}
 	}
 
@@ -221,14 +223,8 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 		return true
 	}
 
-	charging := site.batteryMode == api.BatteryCharge
-	for _, dev := range site.batteryMeters {
-		if mode, ok := site.batteryModeApplied[dev.Config().Name]; ok && mode == api.BatteryUnknown {
-			charging = false
-			break
-		}
-	}
-	if charging {
+	// charging batteries are part of the measured power, only pending ones still need headroom
+	if site.batteryMode == api.BatteryCharge && !site.batteryModePending() {
 		return false
 	}
 
@@ -282,9 +278,14 @@ func batteryGridChargeExempt(meter api.Meter) bool {
 
 // batteryGridChargePower returns the summed grid charge power of the not exempt batteries that can be grid charged, error if any is unknown.
 // Per battery the grid charge power is used if configured, otherwise the charge power limit.
+// While charging, only batteries with a pending mode are considered.
 func (site *Site) batteryGridChargePower() (float64, error) {
 	var res float64
 	for _, dev := range site.batteryMeters {
+		if site.batteryMode == api.BatteryCharge && !site.batteryDevicePending(dev) {
+			continue
+		}
+
 		meter := dev.Instance()
 
 		// a battery that cannot be grid charged draws no charge power
@@ -364,7 +365,19 @@ func supportedBatteryMode(supported []api.BatteryMode, mode api.BatteryMode) api
 	return api.BatteryUnknown
 }
 
-// applyBatteryMode applies the mode to each battery.
+// batteryDevicePending reports whether the battery's mode is unknown since applying it failed
+func (site *Site) batteryDevicePending(dev config.Device[api.Meter]) bool {
+	mode, ok := site.batteryModeApplied[dev.Config().Name]
+	return ok && mode == api.BatteryUnknown
+}
+
+// batteryModePending reports whether applying the mode failed for any battery
+func (site *Site) batteryModePending() bool {
+	return slices.ContainsFunc(site.batteryMeters, site.batteryDevicePending)
+}
+
+// applyBatteryMode applies the mode to each battery. After a failed write the battery may be
+// in either mode. It stays pending and gets the then current mode on the next call.
 //
 // A battery that reached the soc bound of the requested mode is held instead:
 // the max soc when charging, the min soc reserve when discharging to grid. This
@@ -380,6 +393,7 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 
 	devices := site.state().battery.Devices
 
+	var errs []error
 	for i, dev := range site.batteryMeters {
 		meter := dev.Instance()
 
@@ -388,10 +402,10 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 			continue
 		}
 
+		// per-device mode so one battery reaching its soc bound does not affect the others
 		name := dev.Config().Name
-		// Reconcile previously controlled devices after a partial or uncertain write.
 		deviceMode := mode
-		if _, ok := site.batteryModeApplied[name]; deviceMode == api.BatteryUnknown && ok {
+		if mode == api.BatteryUnknown && site.batteryDevicePending(dev) {
 			deviceMode = site.batteryMode
 		}
 
@@ -404,7 +418,11 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 
 			hold, err := site.batterySocLimitReached(dev, m, fromToDischarge)
 			if err != nil && !errors.Is(err, api.ErrNotAvailable) {
-				return err
+				errs = append(errs, err)
+				if deviceMode != api.BatteryUnknown && deviceMode != site.batteryModeApplied[name] {
+					site.batteryModeApplied[name] = api.BatteryUnknown
+				}
+				continue
 			}
 			if hold {
 				deviceMode = api.BatteryHoldDischarge
@@ -432,9 +450,9 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 		deviceMode = applyMode
 
 		if err := batCtrl.SetBatteryMode(deviceMode); err != nil {
-			site.batteryModeApplied[name] = api.BatteryUnknown
 			if !errors.Is(err, api.ErrNotAvailable) {
-				return err
+				errs = append(errs, fmt.Errorf("battery %s: %w", deviceTitleOrName(dev), err))
+				site.batteryModeApplied[name] = api.BatteryUnknown
 			}
 			continue
 		}
@@ -443,7 +461,7 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 		site.log.DEBUG.Printf("set battery %s mode: %s", deviceTitleOrName(dev), deviceMode)
 	}
 
-	return nil
+	return errors.Join(errs...)
 }
 
 func (site *Site) tariffRates(usage api.TariffUsage) (api.Rates, error) {

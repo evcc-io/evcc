@@ -333,69 +333,14 @@ func TestBatteryHoldNotShared(t *testing.T) {
 	ctrl.Finish()
 }
 
-func TestBatteryModeRecoversAfterFailedWrite(t *testing.T) {
-	ctrl := gomock.NewController(t)
-
-	first, firstCon := batteryControlMock(ctrl)
-	second, secondCon := batteryControlMock(ctrl)
-	withLimit := func(m api.Meter, c api.BatteryController) api.Meter {
-		return &struct {
-			api.Meter
-			api.BatteryController
-			api.BatterySocLimiter
-			api.BatteryPowerLimiter
-		}{m, c, m.(api.BatterySocLimiter), &mockBatteryPowerLimiter{charge: 1000}}
-	}
-	power := 12000.0
-	headroom := 1000.0
-	circuit := api.NewMockCircuit(ctrl)
-	circuit.EXPECT().HasMeter().Return(true).AnyTimes()
-	circuit.EXPECT().EffectiveMaxPower().Return(10000.0).AnyTimes()
-	circuit.EXPECT().GetChargePower().DoAndReturn(func() float64 { return power }).AnyTimes()
-	circuit.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
-	circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
-	circuit.EXPECT().ValidatePower(0.0, 2000.0).DoAndReturn(func(_, _ float64) float64 { return headroom }).AnyTimes()
-	circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, current float64) float64 { return current }).AnyTimes()
-
-	site := &Site{
-		log: util.NewLogger("foo"),
-		batteryMeters: []config.Device[api.Meter]{
-			config.NewStaticDevice(config.Named{Name: "first"}, withLimit(first, firstCon)),
-			config.NewStaticDevice(config.Named{Name: "second"}, withLimit(second, secondCon)),
-		},
-		circuit:     circuit,
-		batteryMode: api.BatteryCharge,
-		batteryModeApplied: map[string]api.BatteryMode{
-			"first": api.BatteryCharge, "second": api.BatteryCharge,
-		},
-	}
-	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80), batteryMeasurement(50, 0, 80)}
-
-	gomock.InOrder(
-		firstCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge),
-		firstCon.EXPECT().SetBatteryMode(api.BatteryCharge),
-	)
-	gomock.InOrder(
-		secondCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge).Return(errors.New("response lost")),
-		secondCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge),
-		secondCon.EXPECT().SetBatteryMode(api.BatteryCharge).Return(errors.New("still offline")),
-		secondCon.EXPECT().SetBatteryMode(api.BatteryCharge),
-	)
-
-	site.updateBatteryMode(true, false, api.Rate{})
-	assert.Equal(t, api.BatteryCharge, site.GetBatteryMode())
-	power = 8000
-	site.updateBatteryMode(true, false, api.Rate{})
-	assert.Equal(t, api.BatteryHoldDischarge, site.GetBatteryMode())
-	headroom = 2000
-	site.updateBatteryMode(true, false, api.Rate{})
-	site.updateBatteryMode(true, false, api.Rate{})
-	site.updateBatteryMode(true, false, api.Rate{})
-}
-
-func TestBatteryModeRecoversWithHeadroom(t *testing.T) {
-	ctrl := gomock.NewController(t)
+// batteryWriteMock records battery mode writes as name:mode, fail decides on their result
+func batteryWriteMock(ctrl *gomock.Controller, name string, writes *[]string, fail func(api.BatteryMode) error) config.Device[api.Meter] {
 	bat, batCon := batteryControlMock(ctrl)
+	batCon.EXPECT().SetBatteryMode(gomock.Any()).DoAndReturn(func(mode api.BatteryMode) error {
+		*writes = append(*writes, name+":"+mode.String())
+		return fail(mode)
+	}).AnyTimes()
+
 	var meter api.Meter = &struct {
 		api.Meter
 		api.BatteryController
@@ -403,82 +348,158 @@ func TestBatteryModeRecoversWithHeadroom(t *testing.T) {
 		api.BatteryPowerLimiter
 	}{bat, batCon, bat.(api.BatterySocLimiter), &mockBatteryPowerLimiter{charge: 1000}}
 
-	power := 12000.0
+	return config.NewStaticDevice(config.Named{Name: name}, meter)
+}
+
+// TestBatteryModeFailedWrite guards that a battery gets the wanted mode again after a failed
+// write, which may have reached the battery nevertheless (#37216)
+func TestBatteryModeFailedWrite(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	var writes []string
+	var offline error
+	power, headroom := 8000.0, 2000.0
+
 	circuit := api.NewMockCircuit(ctrl)
 	circuit.EXPECT().HasMeter().Return(true).AnyTimes()
 	circuit.EXPECT().EffectiveMaxPower().Return(10000.0).AnyTimes()
 	circuit.EXPECT().GetChargePower().DoAndReturn(func() float64 { return power }).AnyTimes()
 	circuit.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
 	circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
-	circuit.EXPECT().ValidatePower(0.0, 1000.0).Return(1000.0).AnyTimes()
-	circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, current float64) float64 { return current }).AnyTimes()
+	circuit.EXPECT().ValidatePower(0.0, gomock.Any()).DoAndReturn(func(_, p float64) float64 { return min(p, headroom) }).AnyTimes()
+	circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, c float64) float64 { return c }).AnyTimes()
 
 	site := &Site{
-		log:                util.NewLogger("foo"),
-		batteryMeters:      []config.Device[api.Meter]{config.NewStaticDevice(config.Named{Name: "bat"}, meter)},
-		circuit:            circuit,
-		batteryMode:        api.BatteryCharge,
-		batteryModeApplied: map[string]api.BatteryMode{"bat": api.BatteryCharge},
+		log:     util.NewLogger("foo"),
+		circuit: circuit,
+		batteryMeters: []config.Device[api.Meter]{
+			batteryWriteMock(ctrl, "a", &writes, func(api.BatteryMode) error { return offline }),
+			batteryWriteMock(ctrl, "b", &writes, func(api.BatteryMode) error { return nil }),
+		},
+	}
+	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80), batteryMeasurement(50, 0, 80)}
+
+	update := func(mode api.BatteryMode, expected ...string) {
+		t.Helper()
+		writes = nil
+		site.updateBatteryMode(true, false, api.Rate{})
+		assert.Equal(t, expected, writes)
+		assert.Equal(t, mode, site.GetBatteryMode())
+	}
+
+	update(api.BatteryCharge, "a:charge", "b:charge")
+	update(api.BatteryCharge)
+
+	// over limit, the failing battery does not keep the other one from being held
+	power, offline = 12000, errors.New("offline")
+	update(api.BatteryHoldDischarge, "a:holddischarge", "b:holddischarge")
+	update(api.BatteryHoldDischarge, "a:holddischarge")
+
+	// circuit recovers first, only the failed write is repeated
+	power = 8000
+	update(api.BatteryCharge, "a:charge", "b:charge")
+	update(api.BatteryCharge, "a:charge")
+
+	// the running battery needs no headroom
+	headroom = 1000
+	update(api.BatteryCharge, "a:charge")
+
+	// no headroom for the pending battery
+	headroom = 500
+	update(api.BatteryHoldDischarge, "a:holddischarge", "b:holddischarge")
+
+	offline, headroom = nil, 2000
+	update(api.BatteryCharge, "a:charge", "b:charge")
+	update(api.BatteryCharge)
+}
+
+// TestBatteryModeFirstWriteFailed guards that a battery is released after its very first
+// write failed and control is not required anymore
+func TestBatteryModeFirstWriteFailed(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	var writes []string
+	offline := errors.New("offline")
+
+	site := &Site{
+		log:           util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{batteryWriteMock(ctrl, "bat", &writes, func(api.BatteryMode) error { return offline })},
 	}
 	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80)}
-	gomock.InOrder(
-		batCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge).Return(errors.New("response lost")),
-		batCon.EXPECT().SetBatteryMode(api.BatteryCharge).Return(errors.New("still offline")),
-		batCon.EXPECT().SetBatteryMode(api.BatteryCharge),
-	)
 
 	site.updateBatteryMode(true, false, api.Rate{})
-	power = 8000
-	site.updateBatteryMode(true, false, api.Rate{})
-	site.updateBatteryMode(true, false, api.Rate{})
-	site.updateBatteryMode(true, false, api.Rate{})
-	assert.Equal(t, api.BatteryCharge, site.GetBatteryMode())
+	site.updateBatteryMode(false, false, api.Rate{})
+	offline = nil
+	site.updateBatteryMode(false, false, api.Rate{})
+	site.updateBatteryMode(false, false, api.Rate{})
+
+	assert.Equal(t, []string{"bat:charge", "bat:normal", "bat:normal"}, writes)
+	assert.Equal(t, api.BatteryNormal, site.GetBatteryMode())
 }
 
-func TestBatteryModeRecoveryRespectsSocLimit(t *testing.T) {
+// TestBatteryModeSocUnavailable guards that charging starts once the soc is available
+func TestBatteryModeSocUnavailable(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	bat, batCon := batteryControlMock(ctrl)
-	site := &Site{
-		log:                util.NewLogger("foo"),
-		batteryMeters:      []config.Device[api.Meter]{config.NewStaticDevice(config.Named{Name: "bat"}, bat)},
-		batteryMode:        api.BatteryCharge,
-		batteryModeApplied: map[string]api.BatteryMode{"bat": api.BatteryCharge},
-	}
-	site.battery.Devices = []types.Measurement{batteryMeasurement(90, 0, 80)}
-	gomock.InOrder(
-		batCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge).Return(api.ErrNotAvailable),
-		batCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge),
-	)
 
-	assert.NoError(t, site.applyBatteryMode(api.BatteryHoldDischarge))
+	var writes []string
+	site := &Site{
+		log:           util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{batteryWriteMock(ctrl, "bat", &writes, func(api.BatteryMode) error { return nil })},
+	}
+
+	site.updateBatteryMode(true, false, api.Rate{})
+	assert.Empty(t, writes)
+
+	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80)}
 	site.updateBatteryMode(true, false, api.Rate{})
 	site.updateBatteryMode(true, false, api.Rate{})
+	assert.Equal(t, []string{"bat:charge"}, writes)
 }
 
-func TestBatteryModeRecoversNonChargingMode(t *testing.T) {
-	for _, mode := range []api.BatteryMode{api.BatteryNormal, api.BatteryHoldDischarge} {
-		t.Run(mode.String(), func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			bat, batCon := batteryControlMock(ctrl)
-			site := &Site{
-				log:                      util.NewLogger("foo"),
-				batteryMeters:            []config.Device[api.Meter]{config.NewStaticDevice(config.Named{Name: "bat"}, bat)},
-				batteryMode:              mode,
-				batteryModeExternal:      api.BatteryCharge,
-				batteryModeExternalTimer: time.Now(),
-				batteryModeApplied:       map[string]api.BatteryMode{"bat": mode},
-			}
-			site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80)}
-			gomock.InOrder(
-				batCon.EXPECT().SetBatteryMode(api.BatteryCharge).Return(errors.New("response lost")),
-				batCon.EXPECT().SetBatteryMode(mode),
-			)
+// TestBatteryModeNotAvailable guards that a rejected mode is not repeated
+func TestBatteryModeNotAvailable(t *testing.T) {
+	ctrl := gomock.NewController(t)
 
-			site.updateBatteryMode(false, false, api.Rate{})
-			site.batteryModeExternal = mode
-			site.updateBatteryMode(false, false, api.Rate{})
-			site.updateBatteryMode(false, false, api.Rate{})
-			assert.Equal(t, mode, site.GetBatteryMode())
+	var writes []string
+	site := &Site{
+		log:           util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{batteryWriteMock(ctrl, "bat", &writes, func(api.BatteryMode) error { return api.ErrNotAvailable })},
+	}
+	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80)}
+
+	for range 3 {
+		site.updateBatteryMode(true, false, api.Rate{})
+	}
+	assert.Equal(t, []string{"bat:charge"}, writes)
+}
+
+// TestBatteryHoldAtSocLimit guards that a battery held at its soc limit does not resume
+// when the soc fluctuates around the limit
+func TestBatteryHoldAtSocLimit(t *testing.T) {
+	for _, tc := range []struct {
+		mode   api.BatteryMode
+		before float64
+		limit  float64
+	}{
+		{api.BatteryCharge, 79, 80},
+		{api.BatteryDischarge, 21, 20},
+	} {
+		t.Run(tc.mode.String(), func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			var writes []string
+			site := &Site{
+				log:           util.NewLogger("foo"),
+				batteryMeters: []config.Device[api.Meter]{batteryWriteMock(ctrl, "bat", &writes, func(api.BatteryMode) error { return nil })},
+			}
+
+			for range 3 {
+				for _, soc := range []float64{tc.before, tc.limit} {
+					site.battery.Devices = []types.Measurement{batteryMeasurement(soc, 20, 80)}
+					site.updateBatteryMode(tc.mode == api.BatteryCharge, tc.mode == api.BatteryDischarge, api.Rate{})
+				}
+			}
+			assert.Equal(t, []string{"bat:" + tc.mode.String(), "bat:holddischarge"}, writes)
 		})
 	}
 }
@@ -611,10 +632,9 @@ func TestExternalBatteryModeExpiresAfterReset(t *testing.T) {
 	batCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge)
 	site.updateBatteryMode(false, false, api.Rate{})
 
-	// the mode expires, returning to normal fails and leaves the timer set
+	// the mode expires, the timer is set until the battery returns to normal
 	expire()
-	batCon.EXPECT().SetBatteryMode(api.BatteryNormal).Return(errors.New("offline"))
-	site.updateBatteryMode(false, false, api.Rate{})
+	site.expireBatteryModeExternal()
 	assert.Equal(t, api.BatteryUnknown, site.GetBatteryModeExternal())
 	assert.False(t, site.batteryModeExternalTimer.IsZero())
 
