@@ -276,7 +276,7 @@ func batteryGridChargeExempt(meter api.Meter) bool {
 
 // batteryGridChargePower returns the summed grid charge power of the not exempt batteries that can be grid charged, error if any is unknown.
 // Per battery the grid charge power is used if configured, otherwise the charge power limit.
-// While charging, only batteries with a pending mode are considered.
+// If the site is already charging, only batteries whose mode write failed count: the others are part of the measured power.
 func (site *Site) batteryGridChargePower() (float64, error) {
 	var res float64
 	for _, dev := range site.batteryMeters {
