@@ -974,7 +974,7 @@ func (site *Site) applyPlanGoal(lp loadpoint.API, bat *optimizer.BatteryConfig, 
 	limit := max(float64(bat.SMax), goal)
 
 	margin := planMarginWh(lp, bat, goal)
-	site.log.DEBUG.Printf("plan goal: %.0fWh (eta: %.0f%%, margin: %.0fWh)", goal, 100*etaC(bat), margin)
+	site.log.DEBUG.Printf("plan goal: %.0fWh (efficiency: %.0f%%, margin: %.0fWh)", goal, 100*etaC(bat), margin)
 	goal += margin
 
 	now := time.Now()
