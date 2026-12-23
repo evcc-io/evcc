@@ -12,8 +12,10 @@ func demoConfig(conf *globalconfig.All) error {
 		return fmt.Errorf("failed loading demo config: %w", err)
 	}
 
-	// never touch an existing database
-	conf.Database.Dsn = ":memory:"
+	// in memory unless requested by flag, ignores the database of the environment
+	if cfgDatabase == "" {
+		conf.Database.Dsn = ":memory:"
+	}
 
 	// parse log levels after reading config
 	parseLogLevels()

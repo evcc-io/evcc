@@ -35,6 +35,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 | [Core Domain](docs/agents/core-domain.md)                     | Control loop, loadpoint logic, PV surplus, charge modes, tariffs, optimizer  |
 | [Hardware Integrations](docs/agents/hardware-integrations.md) | Charger/meter/vehicle implementations, adding new devices                    |
 | [Easee Architecture](docs/agents/easee-architecture.md)       | Easee charger (REST+SignalR, async correlation, concurrency)                 |
+| [SMA EV Charger](docs/agents/sma-ev-charger.md)               | SMA EV Charger/eCharger (REST, SEMP, Modbus), shared codes, release/lock     |
 | [OCPP Forwarder](docs/agents/ocpp-forwarder.md)               | OCPP proxy/forwarder (sidecar relay to upstream OCPP server, read-only mode) |
 | [Tesla Fleet](docs/agents/tesla-fleet.md)                     | Tesla Fleet API onboarding, signing key, public paths, no-remote-access use  |
 | [Plugin System](docs/agents/plugin-system.md)                 | Plugin layer (HTTP, MQTT, Modbus, SunSpec, JS)                               |
@@ -52,6 +53,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 
 - **Charger implementation** — hardware-integrations + core-domain
 - **Easee charger work** — easee-architecture + core-domain
+- **SMA EV Charger/eCharger work** — sma-ev-charger + hardware-integrations
 - **Tesla vehicle work** — tesla-fleet + provider-auth
 - **Meter implementation** — hardware-integrations + plugin-system
 - **Vehicle implementation** — hardware-integrations

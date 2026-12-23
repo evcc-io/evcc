@@ -17,7 +17,8 @@ params:
     baudrate: 9600
     id: 1
   - name: maxacpower
-    required: true
+    service: modbus/read?address=20&type=holding&encoding=uint32s&scale=0.1&resulttype=int&{modbus}
+    fallback: true
   - name: storageunit
     choice: ["1", "2"]
   - preset: battery-params
@@ -279,7 +280,17 @@ render: |
       scale: 0.1
       {{- end }}
     {{- end }}
-  maxacpower: {{ .maxacpower }}
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 20 # "Rated power" (low word, high word at 21)
+        type: holding
+        decode: uint32s
+      scale: 0.1
   {{- end }}
   {{- if eq .usage "battery" }}
   power:

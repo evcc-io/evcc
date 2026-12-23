@@ -21,15 +21,19 @@
 			>
 			<DeviceCardEditIcon
 				:editable="editable"
-				:noEditButton="noEditButton"
+				:noEditButton="noEditButton || unavailable"
 				:badge="badge"
 				@edit="$emit('edit')"
 			/>
 		</div>
-		<template v-if="disabled">
+		<template v-if="disabled || unavailable">
 			<hr class="mt-3 mb-0 divide" />
 			<div class="disabled-region">
+				<span v-if="unavailable" class="text-muted" data-testid="device-disabled">
+					{{ $t("config.general.disabled") }}
+				</span>
 				<button
+					v-else
 					type="button"
 					class="btn btn-sm btn-pill px-3"
 					:aria-label="$t('config.general.enable')"
@@ -74,6 +78,8 @@ export default {
 		noEditButton: Boolean,
 		badge: Boolean,
 		disabled: Boolean,
+		/* disabled, can't be enabled in the ui */
+		unavailable: Boolean,
 		banner: String,
 	},
 	emits: ["edit", "enable"],
