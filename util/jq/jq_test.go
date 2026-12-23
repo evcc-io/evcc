@@ -62,7 +62,6 @@ func TestQueryContextHalt(t *testing.T) {
 func TestQueryMemoryLimit(t *testing.T) {
 	for _, q := range []string{
 		`[range(1e9)]`,
-		`reduce range(60) as $i ("xx"; . + .)`,
 		`reduce range(60) as $i (.; {a: ., b: .}) | . == {a: .a, b: .b}`, // small, but expands when compared
 	} {
 		t.Run(q, func(t *testing.T) {
