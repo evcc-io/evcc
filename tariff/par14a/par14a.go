@@ -14,8 +14,8 @@ import (
 	"github.com/evcc-io/evcc/tariff/fixed"
 )
 
-//go:generate go run ./generate -year 2026
-//go:generate go run ./generate -year 2027
+// Not part of go generate: upstream rebuilds its releases, so the result is not reproducible.
+// Update with go run ./generate -year 2027
 
 //go:embed par14a_*.json
 var files embed.FS

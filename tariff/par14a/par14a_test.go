@@ -26,7 +26,6 @@ func TestLoad(t *testing.T) {
 func TestLookup(t *testing.T) {
 	sheets, err := Lookup("7156")
 	require.NoError(t, err)
-	assert.Equal(t, 2026, sheets.ForYear(2026).Year)
 	assert.Equal(t, 2027, sheets.ForYear(2027).Year)
 
 	_, err = Lookup("foo")
