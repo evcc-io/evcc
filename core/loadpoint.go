@@ -1959,13 +1959,17 @@ func (lp *Loadpoint) customThresholds() bool {
 // effectiveSolarShare returns the solar share. Below prioritySoc a discharging battery
 // must not cover the non-solar part of the min power, so all of it must be surplus.
 func (lp *Loadpoint) effectiveSolarShare(batteryPower float64) float64 {
-	// the optimizer plans grid use itself, the solar share setting is disabled then
-	if lp.activeSuggestion() != nil {
+	belowPrioritySoc := batteryPower > 0 && lp.GetBatteryBoost() == boostDisabled &&
+		lp.site.GetBatterySoc() < lp.site.GetPrioritySoc()
+
+	if s := lp.activeSuggestion(); s != nil {
+		if share := lp.surplusShare(s); share > 0 && !belowPrioritySoc {
+			return share
+		}
 		return 1
 	}
 	share := lp.GetSolarShare()
-	if share < 1 && batteryPower > 0 && lp.GetBatteryBoost() == boostDisabled &&
-		lp.site.GetBatterySoc() < lp.site.GetPrioritySoc() {
+	if share < 1 && belowPrioritySoc {
 		return 1
 	}
 	return share
@@ -2210,6 +2214,11 @@ func (lp *Loadpoint) pvEnableScalePhases(phases int) bool {
 	}
 
 	return err == nil
+}
+
+// scalePhasesToSurplus switches a disabled charger to the phases pv charging would start on
+func (lp *Loadpoint) scalePhasesToSurplus(sitePower, batteryPower float64) {
+	lp.pvEnableScalePhases(lp.pvEnablePhases(sitePower, batteryPower, lp.effectiveMinCurrent(), lp.effectiveMaxCurrent()))
 }
 
 // UpdateChargePowerAndCurrents updates charge meter power and currents for load management
@@ -2812,6 +2821,10 @@ NO_DIM:
 
 	// welcome charge takes precedence over mode and limits
 	case lp.welcomeActive():
+		// start on the phases the surplus allows, unless fast charging follows
+		if mode != api.ModeNow && !minSocNotReached && !plannerActive {
+			lp.scalePhasesToSurplus(sitePower, batteryPower)
+		}
 		err = lp.setLimit(lp.effectiveMinCurrent())
 
 	case mode == api.ModeOff:
@@ -2853,7 +2866,7 @@ NO_DIM:
 				err = e
 				break
 			}
-			// surplus regime or stop: the pv loop below tracks the measured surplus
+			// (partial) surplus regime or stop: the pv loop below tracks the measured surplus
 		}
 
 		// cheap tariff
@@ -2893,7 +2906,7 @@ NO_DIM:
 
 		if targetCurrent == 0 && lp.vehicleClimateActive() {
 			// climater keep-alive starts on the phases pv charging would start on
-			lp.pvEnableScalePhases(lp.pvEnablePhases(sitePower, batteryPower, lp.effectiveMinCurrent(), lp.effectiveMaxCurrent()))
+			lp.scalePhasesToSurplus(sitePower, batteryPower)
 			targetCurrent = lp.effectiveMinCurrent()
 		}
 

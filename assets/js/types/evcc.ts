@@ -261,6 +261,14 @@ export interface State {
   residualPower?: number;
   /** Static grid export power limit in W used as optimizer constraint, 0 = disabled. An active HEMS curtailment takes precedence. */
   gridExportLimit?: number;
+  /** Highest 15-min average grid import of the current month in W. */
+  gridPeak?: number;
+  /** Highest 15-min average grid import per day of the current month in W, starting with the 1st. */
+  gridPeakDays?: (number | null)[];
+  /** Floor in W of the grid import peak target, 0 = disabled. */
+  gridPeakBaseline?: number;
+  /** Active grid import target in W from baseline and month's peak, 0 = none or suspended by fast charging. */
+  gridPeakTarget?: number;
   /** Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average. */
   profilePercentile?: number | null;
   /** Self-sufficiency of home consumption between 0 and 1, counting solar energy directly or via the home battery. */
@@ -356,6 +364,8 @@ export interface State {
   statistics?: Statistics;
   /** Authentication is disabled. */
   authDisabled?: boolean;
+  /** Network services disabled by flag or environment variable. */
+  disabledServices?: string[];
   /** Path of the evcc configuration file. */
   config?: string;
   /** Path of the evcc database. */
@@ -366,6 +376,8 @@ export interface State {
   ocppforwarder?: OcppForwarder;
   /** Battery optimizer is enabled. */
   optimizer?: boolean;
+  /** Optimizer uses a custom OPTIMIZER_URI instead of optimizer.evcc.io. */
+  optimizerSelfHosted?: boolean;
   /** What the optimizer controls instead of only advising: nothing, the home battery, or battery and loadpoints. */
   optimizerAutomatic?: OPTIMIZER_AUTOMATIC;
   /** Selected battery optimizer charging strategy. */
@@ -1010,6 +1022,7 @@ export enum CHARGER_STATUS_REASON {
   UNKNOWN = "unknown",
   WAITING_FOR_AUTHORIZATION = "waitingforauthorization",
   DISCONNECT_REQUIRED = "disconnectrequired",
+  WAITING_FOR_CHARGER = "waitingforcharger",
 }
 
 export enum LOADPOINT_TYPE {

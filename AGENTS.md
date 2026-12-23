@@ -35,11 +35,13 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 | [Core Domain](docs/agents/core-domain.md)                     | Control loop, loadpoint logic, PV surplus, charge modes, tariffs, optimizer  |
 | [Hardware Integrations](docs/agents/hardware-integrations.md) | Charger/meter/vehicle implementations, adding new devices                    |
 | [Easee Architecture](docs/agents/easee-architecture.md)       | Easee charger (REST+SignalR, async correlation, concurrency)                 |
+| [SMA EV Charger](docs/agents/sma-ev-charger.md)               | SMA EV Charger/eCharger (REST, SEMP, Modbus), shared codes, release/lock     |
 | [OCPP Forwarder](docs/agents/ocpp-forwarder.md)               | OCPP proxy/forwarder (sidecar relay to upstream OCPP server, read-only mode) |
 | [Tesla Fleet](docs/agents/tesla-fleet.md)                     | Tesla Fleet API onboarding, signing key, public paths, no-remote-access use  |
 | [Plugin System](docs/agents/plugin-system.md)                 | Plugin layer (HTTP, MQTT, Modbus, SunSpec, JS)                               |
 | [Web UI & API](docs/agents/web-ui-api.md)                     | REST API, WebSocket, Vue frontend, authentication                            |
 | [API Security](docs/agents/api-security.md)                   | Auth modes, JWT/API key/session, two-tier checks, credential storage         |
+| [Security Model](docs/agents/security-model.md)               | Trust boundaries, plaintext secrets in evcc.db, file modes, backups, logs    |
 | [Provider Auth](docs/agents/provider-auth.md)                 | Third-party logins (OAuth, device code, tokens), template `auth` block, UI   |
 | [Chart Conventions](docs/agents/charts.md)                    | ECharts charts: axis units and scale rules, tooltips, layout                 |
 | [Energy Analytics](docs/agents/energy-analytics.md)           | Energy page metrics: attribution, cost/CO2, forecast accuracy, missing data  |
@@ -51,6 +53,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 
 - **Charger implementation** — hardware-integrations + core-domain
 - **Easee charger work** — easee-architecture + core-domain
+- **SMA EV Charger/eCharger work** — sma-ev-charger + hardware-integrations
 - **Tesla vehicle work** — tesla-fleet + provider-auth
 - **Meter implementation** — hardware-integrations + plugin-system
 - **Vehicle implementation** — hardware-integrations
@@ -58,6 +61,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - **Chart work (ECharts, axes, tooltips)** — charts + web-ui-api
 - **API endpoint work** — web-ui-api + core-domain
 - **Auth / login / API key / permissions** — api-security + web-ui-api
+- **Storing, exporting or logging a secret, encryption at rest** — security-model
 - **Vehicle or device cloud login (OAuth, tokens, captcha)** — provider-auth + hardware-integrations
 - **Config/template work** — plugin-system
 - **Discovery hints / vendor registry update** — discovery-hints + plugin-system

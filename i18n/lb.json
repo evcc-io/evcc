@@ -476,8 +476,8 @@
       "csv": {
         "created": "Erstallt",
         "finished": "Ofgeschloss",
-        "gridpower": "Leeschtung vum Netz (kW)",
-        "limitpower": "Limitt (kW)",
+        "gridpower": "Leeschtung vum Netz (W)",
+        "limitpower": "Limitt (W)",
         "type": "Typ"
       },
       "customOption": "Benotzerdefinéiert Integratioun",

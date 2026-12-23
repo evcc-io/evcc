@@ -437,8 +437,8 @@
       "csv": {
         "created": "Създаден",
         "finished": "Завършено",
-        "gridpower": "Мощност на мрежата (kW)",
-        "limitpower": "Ограничение (kW)",
+        "gridpower": "Мощност на мрежата (W)",
+        "limitpower": "Ограничение (W)",
         "type": "Тип"
       },
       "customOption": "Потребителска интеграция",

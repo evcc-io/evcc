@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"math"
+	"net/http"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
+	"github.com/evcc-io/evcc/util/sponsor"
 	optimizer "github.com/evcc-io/optimizer/client"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
@@ -118,7 +120,7 @@ func TestLateChargingWindow(t *testing.T) {
 	plan := now.Add(time.Hour)
 
 	lp := loadpoint.NewMockAPI(ctrl)
-	lp.EXPECT().EffectiveMaxPower().Return(8000.0).AnyTimes()
+	lp.EXPECT().PlanMaxPower().Return(8000.0).AnyTimes()
 	lp.EXPECT().EffectivePlanTime().Return(plan).AnyTimes()
 	lp.EXPECT().GetPlanGoal().Return(15.0, false).AnyTimes() // energy plan
 	lp.EXPECT().GetVehicle().Return(nil).AnyTimes()
@@ -307,6 +309,7 @@ func TestLoadpointRequestLatePlan(t *testing.T) {
 			lp.EXPECT().GetTitle().Return("lp").AnyTimes()
 			lp.EXPECT().EffectiveMinPower().Return(4140.0).AnyTimes()
 			lp.EXPECT().EffectiveMaxPower().Return(11040.0).AnyTimes()
+			lp.EXPECT().PlanMaxPower().Return(11040.0).AnyTimes()
 			lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
 			lp.EXPECT().GetAlwaysCharge().Return(tc.ac).AnyTimes()
 			lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
@@ -357,6 +360,7 @@ func TestLoadpointRequestPlannerGoalAboveLimit(t *testing.T) {
 	lp.EXPECT().GetTitle().Return("lp").AnyTimes()
 	lp.EXPECT().EffectiveMinPower().Return(4140.0).AnyTimes()
 	lp.EXPECT().EffectiveMaxPower().Return(11040.0).AnyTimes()
+	lp.EXPECT().PlanMaxPower().Return(11040.0).AnyTimes()
 	lp.EXPECT().GetMode().Return(api.ModeSmart).AnyTimes()
 	lp.EXPECT().GetAlwaysCharge().Return(api.AlwaysChargeOff).AnyTimes()
 	lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
@@ -1167,7 +1171,7 @@ func TestGridExportLimit(t *testing.T) {
 	// disabled by default
 	assert.Equal(t, 0.0, site.GetGridExportLimit())
 
-	// negative value rejected, limit unchanged
+	// invalid value rejected, limit unchanged, see TestValidateExportLimit
 	require.Error(t, site.SetGridExportLimit(-1))
 	assert.Equal(t, 0.0, site.GetGridExportLimit())
 
@@ -1720,7 +1724,7 @@ func TestOptimizerRerunAfterBusy(t *testing.T) {
 	assert.True(t, site.optimizer.updated.After(last), "pending trigger must bypass interval gate")
 }
 
-func TestValidateDemand(t *testing.T) {
+func TestValidateSeries(t *testing.T) {
 	ts := []time.Time{time.Unix(0, 0)}
 	dt := []int{900}
 
@@ -1729,13 +1733,53 @@ func TestValidateDemand(t *testing.T) {
 		ok     bool
 	}{
 		{250, true},
-		{maxDemandPower / 4, true},
-		{maxDemandPower/4 + 1, false},
+		{maxSitePower / 4, true},
+		{maxSitePower/4 + 1, false},
 		{5.1e15, false},
 		{float32(math.NaN()), false},
 		{float32(math.Inf(-1)), false},
 	} {
-		err := validateDemand(dt, []float32{tc.energy}, ts)
+		err := validateSeries("solar", dt, []float32{tc.energy}, ts)
 		assert.Equal(t, tc.ok, err == nil, "%g Wh", tc.energy)
+	}
+
+	err := validateSeries("solar", dt, []float32{maxSitePower}, ts)
+	assert.ErrorContains(t, err, "invalid solar forecast")
+}
+
+func TestOptimizerSelfHosted(t *testing.T) {
+	for _, tc := range []struct {
+		env, uri   string
+		selfHosted bool
+	}{
+		{"", OPTIMIZER_URI, false},
+		{OPTIMIZER_URI + "/", OPTIMIZER_URI, false},
+		{"http://localhost:7050/", "http://localhost:7050", true},
+		{"http://optimizer.evcc.io", "http://optimizer.evcc.io", true},
+	} {
+		t.Setenv("OPTIMIZER_URI", tc.env)
+		assert.Equal(t, tc.uri, optimizerURI(), tc.env)
+		assert.Equal(t, tc.selfHosted, OptimizerSelfHosted(), tc.env)
+	}
+}
+
+func TestOptimizerAuth(t *testing.T) {
+	sponsor.SetToken("secret-token")
+	t.Cleanup(func() { sponsor.SetToken("") })
+
+	for _, tc := range []struct {
+		env, target, want string
+	}{
+		{"", OPTIMIZER_URI + "/optimize", "Bearer secret-token"},
+		{"http://localhost:7050", "http://localhost:7050/optimize", ""},
+		{"", "http://optimizer.evcc.io/optimize", ""},
+		{"", "https://evil.example/optimize", ""},
+	} {
+		t.Setenv("OPTIMIZER_URI", tc.env)
+		req, err := http.NewRequest(http.MethodPost, tc.target, nil)
+		require.NoError(t, err)
+
+		optimizerAuth(req)
+		assert.Equal(t, tc.want, req.Header.Get("Authorization"), tc.target)
 	}
 }

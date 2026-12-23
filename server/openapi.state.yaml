@@ -120,6 +120,21 @@ components:
         gridExportLimit:
           description: Static grid export power limit in W used as optimizer constraint, 0 = disabled. An active HEMS curtailment takes precedence.
           type: number
+        gridPeak:
+          description: Highest 15-min average grid import of the current month in W.
+          type: number
+        gridPeakDays:
+          description: Highest 15-min average grid import per day of the current month in W, starting with the 1st.
+          type: array
+          items:
+            type: number
+            nullable: true
+        gridPeakBaseline:
+          description: Floor in W of the grid import peak target, 0 = disabled.
+          type: number
+        gridPeakTarget:
+          description: Active grid import target in W from baseline and month's peak, 0 = none or suspended by fast charging.
+          type: number
         profilePercentile:
           description: Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average.
           type: number
@@ -273,6 +288,11 @@ components:
         authDisabled:
           description: Authentication is disabled.
           type: boolean
+        disabledServices:
+          description: Network services disabled by flag or environment variable.
+          type: array
+          items:
+            type: string
         config:
           description: Path of the evcc configuration file.
           type: string
@@ -287,6 +307,9 @@ components:
           description: OCPP forwarder rules and upstream connection status.
         optimizer:
           description: Battery optimizer is enabled.
+          type: boolean
+        optimizerSelfHosted:
+          description: Optimizer uses a custom OPTIMIZER_URI instead of optimizer.evcc.io.
           type: boolean
         optimizerAutomatic:
           $ref: "#/components/schemas/OptimizerAutomatic"
@@ -533,6 +556,7 @@ components:
         - unknown
         - waitingforauthorization
         - disconnectrequired
+        - waitingforcharger
     Circuit:
       description: A load management circuit limiting power and current of its assigned loadpoints.
       type: object

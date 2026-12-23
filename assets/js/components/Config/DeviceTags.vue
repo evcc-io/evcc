@@ -231,10 +231,14 @@ export default {
 			switch (name) {
 				case "power":
 				case "maxPower":
+				case "maxACPower":
+				case "maxChargePower":
+				case "maxDischargePower":
 				case "solarForecast":
 				case "dimLimit":
 				case "curtailLimit":
 				case "exportLimit":
+				case "peakLimit":
 					return this.fmtW(value, POWER_UNIT.AUTO);
 				case "energy":
 				case "returnEnergy":

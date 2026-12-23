@@ -4,7 +4,7 @@
 		:class="{ 'empty-container': !hasResult }"
 	>
 		<TopHeader title="Optimize Debug 🧪" />
-		<OptimizerModal :is-sponsor="isSponsor" />
+		<OptimizerModal :is-sponsor="isSponsor" :self-hosted="optimizerSelfHosted" />
 		<div v-if="!optimizer" class="flex-grow-1 d-flex">
 			<div class="empty-box d-flex flex-column p-5">
 				<p class="text-muted mb-4">The optimizer is disabled.</p>
@@ -228,6 +228,9 @@ export default defineComponent({
 		},
 		optimizer(): boolean {
 			return !!store.state.optimizer;
+		},
+		optimizerSelfHosted(): boolean {
+			return !!store.state.optimizerSelfHosted;
 		},
 		// a result from before the optimizer got disabled stays in the store
 		hasResult(): boolean {

@@ -479,8 +479,8 @@
       "csv": {
         "created": "Oprettet",
         "finished": "Afsluttet",
-        "gridpower": "Strømforbrug fra elnettet (kW)",
-        "limitpower": "Grænse (kW)",
+        "gridpower": "Strømforbrug fra elnettet (W)",
+        "limitpower": "Grænse (W)",
         "type": "Type"
       },
       "customOption": "Brugerdefineret integration",

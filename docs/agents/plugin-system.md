@@ -30,6 +30,12 @@ type BoolGetter   func() (bool, error)
 
 Plugins support chained transforms: `scale`, `offset`, `lookup`, `regex`.
 
+HTTP setters run the response through the configured pipeline and propagate
+errors. To reject unsuccessful JSON acknowledgements, use a `jq` expression such
+as `if type == "object" and .result == true then . else error("write rejected") end`.
+Returning `false` alone does not fail a write. A configured JSON transform also
+rejects empty or non-JSON responses; setters without transforms still accept them.
+
 ## Template-Based Device Configuration
 
 Devices can be defined entirely via YAML templates using plugins:
@@ -63,6 +69,23 @@ and `discovery` sections in `templates/README.md` for the contract. Handlers
 register in `init()` via `service.Register` (`server/service/registry.go`),
 object responses use `service.Option` (`util/service/helper.go`) and render as
 `Helper/Combobox.vue`.
+
+For values the device can report itself (nameplate ratings, power limits),
+keep the param optional with a `service:` suggestion and fall back to the
+device at runtime via the `fallback` plugin instead of making the param
+required. Mark the param `fallback: true` so the UI shows the device value below the field, without a `help` text repeating that.
+`fallback` returns `value` if set and non-zero, otherwise reads the
+`fallback` source once (failures and zero readings retry). With `set` it writes that value,
+optionally `scale`d, ignoring the value passed in:
+
+```yaml
+- source: fallback
+  value: {{ .maxchargepower }}
+  fallback:
+    source: modbus # device maximum
+  set:
+    source: modbus # limit register
+```
 
 Local network discovery lives in `util/discovery` (mDNS, SSDP, neighbor table,
 reverse DNS; no raw sockets, no port scans) and feeds `network/hosts`,

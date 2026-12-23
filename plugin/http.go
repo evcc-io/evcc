@@ -319,8 +319,13 @@ func (p *HTTP) set(param string, val any) error {
 		return err
 	}
 
-	_, err = p.request(url, body)
-
+	b, err := p.request(url, body)
+	if err == nil && p.pipeline != nil {
+		b, err = p.pipeline.Process(b)
+		if err == nil {
+			err = knownErrors(b)
+		}
+	}
 	return err
 }
 

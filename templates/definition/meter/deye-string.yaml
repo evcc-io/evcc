@@ -14,6 +14,9 @@ params:
     choice: ["rs485", "tcpip"]
     baudrate: 9600
     id: 1
+  - name: maxacpower
+    service: modbus/read?address=16&type=holding&encoding=uint32s&scale=0.1&resulttype=int&{modbus}
+    fallback: true
 render: |
   type: custom
   {{- if eq .usage "pv" }}
@@ -33,4 +36,15 @@ render: |
       type: holding
       decode: uint32s
     scale: 0.1
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 16 # "Device rated power"
+        type: holding
+        decode: uint32s
+      scale: 0.1
   {{- end }}

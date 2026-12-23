@@ -102,7 +102,9 @@ func (v *Provider) Climater() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return res.Response.ClimateState.IsPreconditioning, nil
+	// battery heating draws power without cabin climate being active
+	climate := res.Response.ClimateState
+	return climate.IsPreconditioning || climate.BatteryHeater, nil
 }
 
 var _ api.VehiclePosition = (*Provider)(nil)

@@ -12,6 +12,53 @@
 
 		<component
 			:is="row"
+			:id="`${idPrefix}Location`"
+			:label="$t('config.site.location.label')"
+			:help="locationHelp"
+			:error="locationError"
+		>
+			<Combobox
+				:id="`${idPrefix}Location`"
+				v-model="locationText"
+				:options="places"
+				:placeholder="$t('config.site.location.placeholder')"
+				:invalid="!!locationError"
+				:loading="searching"
+				remote
+			>
+				<template #footer>{{ attribution }}</template>
+			</Combobox>
+			<div v-if="compact && locationError" class="text-danger small mt-1">
+				{{ locationError }}
+			</div>
+			<div
+				v-if="location"
+				class="mt-2 d-flex flex-column gap-2 small"
+				data-testid="site-location"
+			>
+				<div v-if="isPlace">{{ coordinates }}</div>
+				<LocationMap
+					v-if="mapVisible"
+					:lat="location.lat"
+					:lon="location.lon"
+					:label="$t('config.site.location.map')"
+				/>
+				<div>
+					{{ radiusHint }}
+					<button
+						v-if="!mapVisible"
+						type="button"
+						class="btn btn-link btn-sm text-primary p-0 border-0 align-baseline"
+						@click="showMap"
+					>
+						{{ $t("config.site.location.showMap") }}
+					</button>
+				</div>
+			</div>
+		</component>
+
+		<component
+			:is="row"
 			:id="`${idPrefix}Country`"
 			:label="$t('config.site.country.label')"
 			:help="help('country')"
@@ -93,11 +140,24 @@ import FormRow from "./FormRow.vue";
 import CompactFormRow from "../Helper/FormRow.vue";
 import PropertyCollapsible from "./PropertyCollapsible.vue";
 import Combobox from "../Helper/Combobox.vue";
+import LocationMap from "./LocationMap.vue";
 import store from "@/store";
 import api from "@/api";
 import { COUNTRIES, CURRENCY, GRID_CONNECTION, type ServiceOption } from "@/types/evcc";
 import formatter from "@/mixins/formatter";
 import { browserTimeZone, isTimeZone, timeZoneMissing, utcOffset } from "@/utils/time";
+import {
+	formatLocation,
+	parseLocation,
+	searchPlaces,
+	OSM_ATTRIBUTION,
+	SEARCH_PROVIDER,
+	SITE_RADIUS,
+	type Location,
+	type Place,
+} from "@/utils/location";
+
+const SEARCH_DELAY = 300;
 
 // IANA names the browser lists, without UTC and under the names it prefers (Asia/Calcutta
 // for Asia/Kolkata). Older browsers have no list, a typed name is still checked.
@@ -128,10 +188,10 @@ function browserRegion(): string | undefined {
 
 export default defineComponent({
 	name: "SiteForm",
-	components: { FormRow, CompactFormRow, PropertyCollapsible, Combobox },
+	components: { FormRow, CompactFormRow, PropertyCollapsible, Combobox, LocationMap },
 	mixins: [formatter],
 	props: {
-		// title, country and currency only
+		// without help texts and advanced settings
 		compact: Boolean,
 		// dom ids, the form is rendered in the site modal and in the setup wizard
 		idPrefix: { type: String, default: "site" },
@@ -142,6 +202,7 @@ export default defineComponent({
 	emits: ["saved"],
 	data() {
 		return {
+			attribution: OSM_ATTRIBUTION,
 			saving: false,
 			error: "",
 			title: "",
@@ -150,12 +211,23 @@ export default defineComponent({
 			// IANA name, empty follows the system
 			timezone: "",
 			gridConnection: GRID_CONNECTION.THREE_PHASE_FOUR_WIRE,
+			// coordinates or an address to search for
+			locationText: "",
+			locationError: "",
+			places: [] as Place[],
+			// search result the text was taken from
+			place: null as Place | null,
+			searching: false,
+			searchTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+			searchAbort: null as AbortController | null,
+			mapVisible: false,
 			initial: {
 				title: "",
 				currency: CURRENCY.EUR as string,
 				country: "",
 				timezone: "",
 				gridConnection: GRID_CONNECTION.THREE_PHASE_FOUR_WIRE,
+				location: "",
 			},
 		};
 	},
@@ -252,8 +324,36 @@ export default defineComponent({
 				lineVoltage,
 			});
 		},
+		location(): Location | null {
+			const typed = parseLocation(this.locationText);
+			if (typed) return typed;
+			return this.place?.value === this.locationText ? this.place.location : null;
+		},
+		// an address, the coordinates are shown below
+		isPlace(): boolean {
+			return !!this.location && !parseLocation(this.locationText);
+		},
+		coordinates(): string {
+			return this.location ? formatLocation(this.location) : "";
+		},
+		// text that is neither coordinates nor a picked search result
+		locationUnresolved(): boolean {
+			return !!this.locationText.trim() && !this.location;
+		},
+		locationChanged(): boolean {
+			return this.locationUnresolved || this.coordinates !== this.initial.location;
+		},
+		locationHelp(): string | undefined {
+			if (this.compact) return undefined;
+			return this.$t("config.site.location.description", { provider: SEARCH_PROVIDER });
+		},
+		radiusHint(): string {
+			const distance = this.fmtNumber(SITE_RADIUS, 0, "meter");
+			return this.$t("config.site.location.radius", { distance });
+		},
 		changed() {
 			return (
+				this.locationChanged ||
 				this.titleChanged ||
 				this.currencyChanged ||
 				this.countryChanged ||
@@ -270,8 +370,26 @@ export default defineComponent({
 			return this.$t(key, { price, amount });
 		},
 	},
+	watch: {
+		locationText(text: string) {
+			this.locationError = "";
+			this.cancelSearch();
+			if (this.pick(text)) return;
+			// coordinates are never sent, they contain no letters
+			if (text.trim().length < 3 || !/\p{L}/u.test(text)) {
+				this.places = [];
+				return;
+			}
+			this.searching = true;
+			this.searchTimer = setTimeout(() => this.search(text), SEARCH_DELAY);
+		},
+	},
 	mounted() {
-		this.load();
+		// the site modal loads when it opens, a hidden one must not ask for the login
+		if (this.compact) this.load();
+	},
+	unmounted() {
+		this.cancelSearch();
 	},
 	methods: {
 		help(key: string): string | undefined {
@@ -292,16 +410,77 @@ export default defineComponent({
 				country: this.country,
 				gridConnection: this.gridConnection,
 				timezone: this.timezone,
+				location: "",
 			};
+			this.cancelSearch();
+			this.locationText = "";
+			this.places = [];
+			this.place = null;
+			this.mapVisible = false;
 			if (this.compact) {
 				if (!this.title) this.title = this.$t("onboarding.site.defaultTitle");
 				if (!this.country) this.country = this.browserCountry?.code || "";
 				if (!this.timezone) this.timezone = browserTimeZone() || "";
 			}
+			this.loadLocation();
+		},
+		async loadLocation() {
+			const { data } = await api.get("/config/location");
+			this.locationText = data ? formatLocation(data) : "";
+			this.initial.location = this.locationText;
+		},
+		cancelSearch() {
+			clearTimeout(this.searchTimer);
+			this.searchAbort?.abort();
+			this.searching = false;
+		},
+		async search(text: string) {
+			const abort = new AbortController();
+			this.searchAbort = abort;
+			try {
+				this.places = await searchPlaces(text, this.$i18n.locale, abort.signal);
+				// typed out in full, nothing left to choose
+				this.pick(text);
+			} catch (e) {
+				if (abort.signal.aborted) return;
+				this.places = [];
+				this.locationError = (e as Error).message;
+			}
+			this.searching = false;
+		},
+		pick(text: string): boolean {
+			const place = this.places.find((p) => p.value === text);
+			if (!place) return false;
+			// the search has contacted the map provider's network already
+			this.place = place;
+			this.mapVisible = true;
+			this.prefill(place);
+			return true;
+		},
+		showMap() {
+			this.mapVisible = true;
+		},
+		// country of the place and its time zone, a time zone already chosen stays
+		prefill({ country }: Place) {
+			if (!country || !COUNTRIES.includes(country)) return;
+			this.country = country;
+			if (this.timezone) return;
+			// countries with several time zones: only the one of the browser is a safe guess
+			const zones = countryTimeZones(country);
+			const browser = browserTimeZone();
+			if (browser && zones.includes(browser)) {
+				this.timezone = browser;
+			} else if (zones.length === 1) {
+				this.timezone = zones[0]!;
+			}
 		},
 		async save() {
 			if (this.timezoneInvalid) {
 				this.error = this.$t("config.site.timezone.invalid");
+				return;
+			}
+			if (this.locationUnresolved) {
+				this.locationError = this.$t("config.site.location.unresolved");
 				return;
 			}
 			this.saving = true;
@@ -324,6 +503,9 @@ export default defineComponent({
 					requests.push(
 						api.put("/config/gridconnection", JSON.stringify(this.gridConnection))
 					);
+				}
+				if (this.locationChanged) {
+					requests.push(api.put("/config/location", JSON.stringify(this.location)));
 				}
 				await Promise.all(requests);
 				this.$emit("saved");

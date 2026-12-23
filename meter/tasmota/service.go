@@ -73,7 +73,7 @@ func channels(uri, user, password string, meter bool) []service.Option {
 	log := util.NewLogger("tasmota")
 
 	// channel is irrelevant for discovery
-	conn, err := NewConnection(uri, user, password, []int{1}, 0)
+	conn, err := NewConnection(uri, user, password, DefaultSML, []int{1}, 0)
 	if err != nil {
 		log.DEBUG.Println(err)
 		return nil

@@ -40,6 +40,7 @@ type Policharger struct {
 	mu       sync.Mutex // Status may run concurrently with the control loop
 	current  uint16
 	setpoint uint16
+	locked   bool // charging may continue for seconds after locking
 }
 
 const (
@@ -47,17 +48,19 @@ const (
 	polRegConnector    = 2
 	polRegSoftware     = 3 // major, minor
 	polRegThreePhase   = 25
+	polRegPVManagement = 28
 	polRegLockType     = 30
 	polRegCurrent      = 37
 	polRegCharging     = 41
 	polRegReference    = 43
 	polRegManualLimit  = 44
+	polRegTotalEnergy  = 76 // uint32 low word first, 0.01 Wh
 	polRegSetpoint     = 80
 	polRegConnectedPin = 86 // valid in normally locked mode only
 	polRegChargeLock   = 88
 
 	polLockTypeNormallyLocked = 1
-	polStartCurrent           = 16
+	polStartCurrent           = 14
 )
 
 func init() {
@@ -104,6 +107,13 @@ func NewPolicharger(ctx context.Context, settings modbus.Settings) (api.Charger,
 		return nil, errors.New(`lock type ("Tipo de bloqueo") must be set to "1 Bloqueado" in the charger menu`)
 	}
 
+	// the internal PV management would regulate the setpoint alongside evcc
+	if v, err := wb.get(polRegPVManagement); err != nil {
+		log.WARN.Printf("internal PV management: %v", err)
+	} else if v != 0 {
+		log.WARN.Println("internal PV management is enabled, disable it in the charger menu")
+	}
+
 	if wb.setpoint, err = wb.get(polRegSetpoint); err != nil {
 		return nil, fmt.Errorf("setpoint: %w", err)
 	}
@@ -141,12 +151,27 @@ func (wb *Policharger) set(reg, val uint16) error {
 	return nil
 }
 
-// updateSetpoint keeps the setpoint at the start threshold while idle and applies
-// the requested current while charging. Writing the setpoint restarts the start delay.
+// getEnergy reads a 32-bit energy counter in a single request and returns kWh
+func (wb *Policharger) getEnergy(reg uint16) (float64, error) {
+	b, err := wb.conn.ReadHoldingRegisters(reg, 2)
+	if err != nil {
+		return 0, fmt.Errorf("read register %d: %w", reg, err)
+	}
+	return float64(uint32(binary.BigEndian.Uint16(b[2:]))<<16|uint32(binary.BigEndian.Uint16(b))) / 1e5, nil
+}
+
+// updateSetpoint keeps the setpoint at or above the start threshold while idle or locked
+// and applies the requested current while charging. Raising it from below the threshold
+// while stopped restarts the start delay.
 func (wb *Policharger) updateSetpoint(charging bool, current uint16) error {
-	setpoint := uint16(polStartCurrent)
-	if charging {
+	setpoint := max(current, polStartCurrent)
+	if charging && !wb.locked {
 		setpoint = current
+	} else if v, err := wb.get(polRegSetpoint); err == nil {
+		// the setpoint is volatile and lost when the charger restarts
+		wb.setpoint = v
+	} else {
+		wb.setpoint = 0
 	}
 
 	if setpoint == wb.setpoint {
@@ -202,12 +227,25 @@ func (wb *Policharger) Enabled() (bool, error) {
 
 // Enable implements the api.Charger interface
 func (wb *Policharger) Enable(enable bool) error {
-	var lock uint16
-	if !enable {
-		lock = 1
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
+	if enable {
+		if err := wb.set(polRegChargeLock, 0); err != nil {
+			return err
+		}
+		wb.locked = false
+		return nil
 	}
 
-	return wb.set(polRegChargeLock, lock)
+	wb.locked = true
+
+	// raising the setpoint to the threshold only after the stop would restart the start delay
+	if err := wb.updateSetpoint(false, wb.current); err != nil {
+		wb.log.WARN.Printf("setpoint: %v", err)
+	}
+
+	return wb.set(polRegChargeLock, 1)
 }
 
 // MaxCurrent implements the api.Charger interface
@@ -232,6 +270,13 @@ func (wb *Policharger) MaxCurrent(current int64) error {
 	return nil
 }
 
+var _ api.MeterEnergy = (*Policharger)(nil)
+
+// TotalEnergy implements the api.MeterEnergy interface
+func (wb *Policharger) TotalEnergy() (float64, error) {
+	return wb.getEnergy(polRegTotalEnergy)
+}
+
 var _ api.Diagnosis = (*Policharger)(nil)
 
 // Diagnose implements the api.Diagnosis interface
@@ -243,6 +288,7 @@ func (wb *Policharger) Diagnose() {
 		{polRegModel, "Model"},
 		{polRegConnector, "Connector type"},
 		{polRegThreePhase, "Three-phase"},
+		{polRegPVManagement, "PV management"},
 		{polRegLockType, "Lock type"},
 		{polRegCurrent, "Charging current"},
 		{polRegCharging, "Charging"},

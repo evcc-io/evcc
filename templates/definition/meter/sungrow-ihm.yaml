@@ -9,7 +9,7 @@ discovery:
 protocols: [modbus]
 params:
   - name: usage
-    choice: ["grid", "pv", "battery"]
+    choice: ["grid"]
   - name: modbus
     choice: ["tcpip", "rs485"]
     baudrate: 9600
@@ -17,9 +17,17 @@ params:
     id: 247
     port: 502
   - name: maxacpower
-    usages: ["pv"]
-    service: modbus/read?address=8144&type=input&encoding=uint32&scale=100&{modbus} # Register 8145 (Total rated active power, 0.1kW)
-  - preset: battery-params
+    deprecated: true
+  - name: capacity
+    deprecated: true
+  - name: minsoc
+    deprecated: true
+  - name: maxsoc
+    deprecated: true
+  - name: maxchargepower
+    deprecated: true
+  - name: maxdischargepower
+    deprecated: true
 render: |
   {{- if eq .usage "grid" }}
   type: custom
@@ -30,9 +38,6 @@ render: |
       address: 8156 # Register 8157 (Total active power)
       type: input
       decode: int32s
-    block: # Register 8155-8163
-      register: 8154
-      count: 9
     scale: 10
   energy:
     source: modbus
@@ -115,45 +120,4 @@ render: |
     block: # Register 8559-8564
       register: 8558
       count: 6
-  {{- end }}
-  {{- if eq .usage "pv" }}
-  type: custom
-  power:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 8154 # Register 8155 (Total active power)
-      type: input
-      decode: int32s
-    block: # Register 8155-8163
-      register: 8154
-      count: 9
-    scale: 10
-  maxacpower: {{ .maxacpower }} # W
-  {{- end }}
-  {{- if eq .usage "battery" }}
-  type: custom
-  power:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 8160 # Register 8161 (Battery power)
-      type: input
-      decode: int32s
-    block: # Register 8155-8163
-      register: 8154
-      count: 9
-    scale: 10
-  soc:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 8162 # Register 8163 (State of charge)
-      type: input
-      decode: uint16
-    block: # Register 8155-8163
-      register: 8154
-      count: 9
-    scale: 0.1
-  {{- include "battery-params" . }}
   {{- end }}

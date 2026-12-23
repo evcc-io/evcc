@@ -66,12 +66,27 @@
 
 				<div v-else>
 					<p v-if="loadingTemplate">{{ $t("config.general.templateLoading") }}</p>
-					<SponsorTokenRequired v-if="sponsorshipTemplate" :is-sponsor="isSponsor" />
-					<RemoteAccessRequired v-if="remoteAccessRequired" />
+					<i18n-t
+						v-if="disabledService"
+						:keypath="`config.${disabledService}.disabled`"
+						tag="div"
+						class="alert alert-warning my-4"
+						role="alert"
+						scope="global"
+					>
+						<template #flag>
+							<code>--disable-{{ disabledService }}</code>
+						</template>
+					</i18n-t>
+					<SponsorTokenRequired
+						v-if="sponsorshipTemplate && !serviceUnavailable"
+						:is-sponsor="isSponsor"
+					/>
+					<RemoteAccessRequired v-if="remoteAccessRequired && !serviceUnavailable" />
 					<div v-if="nestingUnsupported" class="alert alert-warning my-4" role="alert">
 						{{ $t("config.deviceRef.noNesting") }}
 					</div>
-					<slot name="template-description">
+					<slot v-if="!serviceUnavailable" name="template-description">
 						<Markdown
 							v-if="description && (authRequired || !template?.Auth)"
 							:markdown="description"
@@ -79,7 +94,8 @@
 						/>
 					</slot>
 
-					<div v-if="authRequired">
+					<div v-if="serviceUnavailable"></div>
+					<div v-else-if="authRequired">
 						<PropertyEntry
 							v-for="param in authNormalParams"
 							:id="`${idPrefix}Param${param.Name}`"
@@ -214,6 +230,9 @@
 										v-if="modbus"
 										v-model:delay="values['delay']"
 										v-model:timeout="values['timeout']"
+										v-model:tls="values['tls']"
+										v-model:insecure="values['insecure']"
+										:show-tls="values['modbus'] === 'tcpip'"
 										component-id="device"
 									/>
 									<PropertyEntry
@@ -346,6 +365,7 @@ export default defineComponent({
 		name: String,
 		isSponsor: Boolean,
 		remoteEnabled: Boolean,
+		disabledServices: { type: Array as PropType<string[]>, default: () => [] },
 		// Computed/derived props that must be provided by parent
 		modalTitle: { type: String, required: true },
 		initialValues: { type: Object as PropType<DeviceValues>, required: true },
@@ -553,6 +573,13 @@ export default defineComponent({
 			const requirements = this.template?.Requirements;
 			return !!requirements?.EVCC?.includes("remoteaccess") && !this.remoteEnabled;
 		},
+		disabledService(): string | undefined {
+			return this.template?.Protocols?.find((p) => this.disabledServices.includes(p));
+		},
+		// existing devices stay editable so they can be removed
+		serviceUnavailable(): boolean {
+			return !!this.disabledService && this.isNew;
+		},
 		apiData(): ApiData {
 			let data: ApiData = {
 				...this.modbusDefaults,
@@ -612,7 +639,7 @@ export default defineComponent({
 		},
 		showActions() {
 			// explicitly hide template fields (ocpp step 1)
-			if (this.hideTemplateFields || this.nestingUnsupported) {
+			if (this.hideTemplateFields || this.nestingUnsupported || this.serviceUnavailable) {
 				return false;
 			}
 			// yaml input type

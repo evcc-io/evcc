@@ -90,8 +90,7 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 		minLen = min(minLen, len(solar))
 	}
 
-	hosted := optimizerURI() == OPTIMIZER_URI
-	if hosted {
+	if !OptimizerSelfHosted() {
 		minLen = slotsUntil(grid, optimizerHorizon(time.Now()), minLen)
 	}
 
@@ -281,11 +280,17 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 	}
 
 	// before coarsening, which would average a broken slot with its neighbours
-	if err := validateDemand(req.TimeSeries.Dt, req.TimeSeries.Gt, details.Timestamps); err != nil {
+	if err := validateSeries("household demand", req.TimeSeries.Dt, req.TimeSeries.Gt, details.Timestamps); err != nil {
+		return req, details, err
+	}
+	if err := validateSeries("solar", req.TimeSeries.Dt, req.TimeSeries.Ft, details.Timestamps); err != nil {
+		return req, details, err
+	}
+	if err := validateExportLimit(float64(req.Grid.PMaxExp)); err != nil {
 		return req, details, err
 	}
 
-	after, err := coarseSlotsAfter(hosted)
+	after, err := coarseSlotsAfter(!OptimizerSelfHosted())
 	if err != nil {
 		site.log.WARN.Println("optimizer:", err)
 	}
@@ -296,14 +301,10 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 	return req, details, nil
 }
 
-// maxDemandPower bounds the average household demand per slot. A forecast above it is
-// broken input: the optimizer cannot build a model from it and returns no plan.
-const maxDemandPower = 1e6 // W
-
-func validateDemand(dt []int, gt []float32, ts []time.Time) error {
-	for i, e := range gt {
-		if p := float64(e) * 3600 / float64(dt[i]); math.IsNaN(p) || math.IsInf(p, 0) || p > maxDemandPower {
-			return fmt.Errorf("invalid household demand forecast: %.4gWh at %v", e, ts[i].Local())
+func validateSeries(name string, dt []int, energy []float32, ts []time.Time) error {
+	for i, e := range energy {
+		if p := float64(e) * 3600 / float64(dt[i]); math.IsNaN(p) || math.IsInf(p, 0) || p > maxSitePower {
+			return fmt.Errorf("invalid %s forecast: %.4gWh at %v", name, e, ts[i].Local())
 		}
 	}
 	return nil
@@ -1091,8 +1092,7 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, bat *optimizer.Battery
 		return demand, 0
 	}
 
-	maxPower := lp.EffectiveMaxPower()
-	required := lp.GetPlanRequiredDuration(goal, maxPower)
+	required := lp.GetPlanRequiredDuration(goal, lp.PlanMaxPower())
 	if required <= 0 {
 		return demand, 0
 	}
@@ -1230,7 +1230,7 @@ func lateChargingWindow(lp loadpoint.API, sInitial float32, now time.Time) (floa
 	}
 
 	goal, socBased := lp.GetPlanGoal()
-	power := lp.EffectiveMaxPower()
+	power := lp.PlanMaxPower()
 	if goal <= 0 || power <= 0 {
 		return 0, time.Time{}
 	}
