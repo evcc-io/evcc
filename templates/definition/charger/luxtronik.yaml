@@ -68,8 +68,8 @@ params:
 render: |
   type: sgready
   dimpower: {{ .dimpower }}
-  {{- $heatint := mulf .heatoffset 10.0 | int64 }} {{- /* scale user input (float) and cast to int for comparison operations */}}
-  {{- $waterint := mulf .wwoffset 10.0 | int64 }} {{- /* scale user input (float) and cast to int for comparison operations */}}
+  {{- $heatint := mulf .heatoffset 10.0 | int64 }} # scale user input (float) and cast to int for comparison operations
+  {{- $waterint := mulf .wwoffset 10.0 | int64 }} # scale user input (float) and cast to int for comparison operations
   getmode:
     source: go
     script: |
@@ -82,7 +82,7 @@ render: |
     in:
     - name: LPC
       type: int
-      config:
+      config: 
         source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
@@ -91,7 +91,7 @@ render: |
           encoding: uint16
     - name: HEAT
       type: int
-      config:
+      config: 
         source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
@@ -100,7 +100,7 @@ render: |
           encoding: uint16
     - name: WW
       type: int
-      config:
+      config: 
         source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
@@ -185,7 +185,7 @@ render: |
               address: 10040 # LPC mode [0=No-Limit;1=Soft-Limit;2=Hard-Limit]
               type: writesingle
               encoding: uint16
-        {{- if gt $heatint 0 }}
+        {{ if gt $heatint 0 -}}
         - source: const
           value: 2 # 2 = Heiz.Mode Offset
           set:
@@ -205,7 +205,7 @@ render: |
               type: writesingle
               encoding: int16
         {{- end }}
-        {{- if gt $waterint 0 }}
+        {{ if gt $waterint 0 -}}
         - source: const
           value: 2 # 2 = WW Mode Offset
           set:
@@ -229,7 +229,7 @@ render: |
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
-      address: {{ if gt $waterint 0 }}10120{{ else }}10100{{ end }} # 10100 = Temp. x10 RL-Ist, 10120 = Temp x10 WW-Ist
+      address: {{ if gt $waterint 0 -}} 10120 {{ else }} 10100 {{- end }} # 10100 = Temp. x10 RL-Ist, 10120 = Temp x10 WW-Ist
       type: input
       encoding: uint16
     scale: 0.1
@@ -237,7 +237,7 @@ render: |
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
-      address: {{ if gt $waterint 0 }}10121{{ else }}10101{{ end }} # 10101 = Temp. x10 RL-Soll, 10121 = Temp x10 WW-Soll, 10123 = Temp x10 Tdi_solltemp
+      address: {{ if gt $waterint 0 -}} 10121 {{ else }} 10101 {{- end }} # 10101 = Temp. x10 RL-Soll, 10121 = Temp x10 WW-Soll, 10123 = Temp x10 Tdi_solltemp
       type: input
       encoding: int16
     scale: 0.1
