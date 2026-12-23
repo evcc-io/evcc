@@ -2,7 +2,9 @@ package sma
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -63,12 +65,14 @@ type Discoverer struct {
 	done    atomic.Uint32
 }
 
-func (d *Discoverer) createDevice(device *sunny.Device) *Device {
-	return &Device{
+func (d *Discoverer) createDevice(device *sunny.Device, password string) *Device {
+	dev := &Device{
 		Device: device,
 		log:    d.log,
 		values: util.NewMonitor[map[sunny.ValueID]any](udpTimeout),
 	}
+	dev.password.Store(password)
+	return dev
 }
 
 func (d *Discoverer) addDevice(device *sunny.Device) {
@@ -76,7 +80,7 @@ func (d *Discoverer) addDevice(device *sunny.Device) {
 	defer d.mux.Unlock()
 
 	if _, ok := d.devices[device.SerialNumber()]; !ok {
-		d.devices[device.SerialNumber()] = d.createDevice(device)
+		d.devices[device.SerialNumber()] = d.createDevice(device, "")
 	} else {
 		device.Close()
 	}
@@ -150,7 +154,47 @@ func (d *Discoverer) DeviceByIP(ip, password string) (*Device, error) {
 		return nil, fmt.Errorf("failed to get device: %w", err)
 	}
 
-	dev := d.createDevice(device)
+	dev := d.createDevice(device, password)
 	d.devices[device.SerialNumber()] = dev
 	return dev, err
+}
+
+// ReadValues reads all values without changing the password of a configured device.
+// Values of a polled device are reused. A masked password only works for those.
+func (d *Discoverer) ReadValues(uri, password string) (map[sunny.ValueID]any, error) {
+	addr, err := net.ResolveIPAddr("ip", uri)
+	if err != nil {
+		return nil, err
+	}
+
+	masked := password == util.RedactReplacement
+
+	if device := d.polledDevice(addr.IP); device != nil && (masked || device.password.Load() == password) {
+		return device.Values()
+	}
+
+	if masked {
+		return nil, errors.New("password required")
+	}
+
+	device, err := d.conn.NewDevice(addr.IP.String(), password)
+	if err != nil {
+		return nil, err
+	}
+	defer device.Close()
+
+	return device.GetValues()
+}
+
+func (d *Discoverer) polledDevice(ip net.IP) *Device {
+	d.mux.RLock()
+	defer d.mux.RUnlock()
+
+	for _, device := range d.devices {
+		if device.Address().IP.Equal(ip) && device.polled() {
+			return device
+		}
+	}
+
+	return nil
 }

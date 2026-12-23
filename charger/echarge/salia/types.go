@@ -11,6 +11,9 @@ const (
 	PauseCharging    = "salia/pausecharging"
 	SetPhase         = "salia/phase_switching/setphase"
 	GridCurrentLimit = "grid_current_limit"
+
+	// PhaseSwitchingProgress is the phase_switching status while a switch is running
+	PhaseSwitchingProgress = "progress"
 )
 
 type Api struct {
@@ -31,6 +34,11 @@ type Port struct {
 			Basic struct {
 				OfferedCurrentLimit float64 `json:"offered_current_limit,string"`
 			}
+			// contactor state, "0" while open; parsed leniently, not present on all firmware
+			Phase struct {
+				Actual string
+				Target string
+			}
 		}
 		Charge struct {
 			Cp struct {
@@ -42,9 +50,9 @@ type Port struct {
 		ChargeMode     string
 		PauseCharging  int `json:"pausecharging,string"`
 		PhaseSwitching struct {
-			Actual   int `json:",string"`
-			Status   string
-			SetPhase string `json:"setphase,omitempty"`
+			Actual   int    `json:",string"` // last completed switch, may lag behind the contactors
+			Status   string // idle | progress
+			SetPhase string `json:"setphase,omitempty"` // last request, picked up on charging start
 		} `json:"phase_switching"`
 	}
 	Metering struct {

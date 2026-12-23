@@ -444,8 +444,8 @@
       "csv": {
         "created": "Opprettet",
         "finished": "Ferdig",
-        "gridpower": "Nettstrøm (kW)",
-        "limitpower": "Begrensning (kW)",
+        "gridpower": "Nettstrøm (W)",
+        "limitpower": "Begrensning (W)",
         "type": "Type"
       },
       "customOption": "Brukerdefinert integrasjon",

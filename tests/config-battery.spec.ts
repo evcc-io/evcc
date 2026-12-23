@@ -86,6 +86,11 @@ test.describe("battery meter", async () => {
     await expect(meterModal.getByLabel("Meter reading")).not.toBeVisible();
     await page.getByRole("button", { name: "Show advanced settings" }).click();
     await expect(meterModal.getByLabel("Meter reading")).toBeVisible();
+    await meterModal.getByLabel("Maximum charge power").fill("3000");
+    await meterModal.getByLabel("Maximum discharge power").fill("4000");
+    await meterModal.getByRole("link", { name: "validate" }).click();
+    await expect(meterModal.getByTestId("device-tag-maxChargePower")).toContainText("3.0 kW");
+    await expect(meterModal.getByTestId("device-tag-maxDischargePower")).toContainText("4.0 kW");
     await page.getByRole("button", { name: "Hide advanced settings" }).click();
     await expect(meterModal.getByLabel("Meter reading")).not.toBeVisible();
   });

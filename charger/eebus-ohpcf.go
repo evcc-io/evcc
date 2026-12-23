@@ -139,11 +139,8 @@ func NewEEBusOHPCF(ctx context.Context, embed *embed, ski, ip string, reboost ti
 		return nil, err
 	}
 
-	// unregister device when context is cancelled (e.g. UI config validation)
-	go func() {
-		<-ctx.Done()
-		inst.UnregisterDevice(ski, c)
-	}()
+	// release device when context is cancelled (e.g. UI config validation)
+	context.AfterFunc(ctx, func() { inst.ReleaseDevice(ski, c) })
 
 	return c, nil
 }

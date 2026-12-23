@@ -8,6 +8,7 @@ const (
 	Circuits              = "circuits"
 	Consumers             = "consumers"
 	Country               = "country"
+	Location              = "location"
 	Currency              = "currency"
 	Ext                   = "ext"
 	GridConfigured        = "gridConfigured"

@@ -236,11 +236,13 @@ func (lp *Loadpoint) effectiveCurrentLimits() currentLimits {
 	phaseCurrentLimiter, hasPhaseCurrentLimiter := api.Cap[api.PhaseCurrentLimiter](lp.charger)
 	phasePowerLimiter, hasPhasePowerLimiter := api.Cap[api.PhasePowerLimiter](lp.charger)
 
+	coarse := lp.charger != nil && lp.coarseCurrent()
+
 	// coarse chargers truncate to full amps in setLimit, so round currents derived from power up
 	// to keep the enable gate reachable and a fixed power request (min == max) consistent (#31549)
 	derived := func(power float64, phases int) float64 {
 		current := grid.PowerToCurrent(power, phases)
-		if lp.coarseCurrent() {
+		if coarse {
 			return math.Ceil(current)
 		}
 		return current
@@ -263,12 +265,7 @@ func (lp *Loadpoint) effectiveCurrentLimits() currentLimits {
 
 		if hasPhaseCurrentLimiter {
 			if minCurrent, maxCurrent, err := phaseCurrentLimiter.GetPhaseMinMaxCurrent(phases); err == nil {
-				// coarse chargers truncate to full amps, a fractional min must stay reachable
-				minCurrent = validLimit(minCurrent)
-				if lp.coarseCurrent() {
-					minCurrent = math.Ceil(minCurrent)
-				}
-				combine(minCurrent, validLimit(maxCurrent))
+				combine(validLimit(minCurrent), validLimit(maxCurrent))
 			}
 		}
 
@@ -287,6 +284,11 @@ func (lp *Loadpoint) effectiveCurrentLimits() currentLimits {
 			res.min[i] = max(vehicleMin, phaseMin)
 		default:
 			res.min[i] = max(vehicleMin, lpMin)
+		}
+
+		// with whole-amp steps, setLimit would truncate a fractional offer below the minimum
+		if coarse {
+			res.min[i] = math.Ceil(res.min[i])
 		}
 
 		res.max[i] = lpMax

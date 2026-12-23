@@ -163,4 +163,18 @@ describe("applyDefaultsFromTemplate", () => {
     applyDefaultsFromTemplate(params, values as any);
     expect(values["device_id"]).toBe("0");
   });
+
+  it("keeps fallback params empty instead of zero", () => {
+    const params = [{ Name: "maxacpower", Default: "0", Fallback: true }] as TemplateParam[];
+    for (const [value, expected] of [
+      [undefined, undefined],
+      [0, undefined],
+      ["0", undefined],
+      [5000, 5000],
+    ]) {
+      const values: Record<string, any> = { maxacpower: value };
+      applyDefaultsFromTemplate(params, values as any);
+      expect(values["maxacpower"]).toBe(expected);
+    }
+  });
 });
