@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -87,6 +88,8 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 		batteryMode = api.BatteryHoldDischarge
 	}
 
+	applied := maps.Clone(site.batteryModeApplied)
+
 	// called every cycle, even without a new mode, to validate max soc / min soc reserve and to repeat failed writes
 	if err := site.applyBatteryMode(batteryMode); err != nil {
 		site.log.ERROR.Println("battery mode:", err)
@@ -97,7 +100,13 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 		site.SetBatteryMode(batteryMode)
 	}
 
-	return site.batteryCircuitManaged() && previous != api.BatteryCharge && site.batteryMode == api.BatteryCharge
+	// a pending battery starts charging later than the site mode changes
+	started := previous != api.BatteryCharge || slices.ContainsFunc(site.batteryMeters, func(dev config.Device[api.Meter]) bool {
+		name := dev.Config().Name
+		return site.batteryModeApplied[name] == api.BatteryCharge && applied[name] != api.BatteryCharge
+	})
+
+	return site.batteryCircuitManaged() && site.batteryMode == api.BatteryCharge && started
 }
 
 // requiredBatteryMode determines required battery mode based on grid charge/discharge and rate
@@ -451,6 +460,9 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 			if !errors.Is(err, api.ErrNotAvailable) {
 				errs = append(errs, fmt.Errorf("battery %s: %w", deviceTitleOrName(dev), err))
 				site.batteryModeApplied[name] = api.BatteryUnknown
+			} else if site.batteryDevicePending(dev) {
+				// don't repeat a rejected mode
+				delete(site.batteryModeApplied, name)
 			}
 			continue
 		}

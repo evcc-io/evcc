@@ -379,12 +379,13 @@ func TestBatteryModeFailedWrite(t *testing.T) {
 	}
 	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80), batteryMeasurement(50, 0, 80)}
 
-	update := func(mode api.BatteryMode, expected ...string) {
+	update := func(mode api.BatteryMode, expected ...string) bool {
 		t.Helper()
 		writes = nil
-		site.updateBatteryMode(true, false, api.Rate{})
+		started := site.updateBatteryMode(true, false, api.Rate{})
 		assert.Equal(t, expected, writes)
 		assert.Equal(t, mode, site.GetBatteryMode())
+		return started
 	}
 
 	update(api.BatteryCharge, "a:charge", "b:charge")
@@ -408,9 +409,13 @@ func TestBatteryModeFailedWrite(t *testing.T) {
 	headroom = 500
 	update(api.BatteryHoldDischarge, "a:holddischarge", "b:holddischarge")
 
-	offline, headroom = nil, 2000
-	update(api.BatteryCharge, "a:charge", "b:charge")
-	update(api.BatteryCharge)
+	// charging start is reported once per battery, for the pending one when its write succeeds
+	headroom = 2000
+	assert.True(t, update(api.BatteryCharge, "a:charge", "b:charge"))
+	assert.False(t, update(api.BatteryCharge, "a:charge"))
+	offline = nil
+	assert.True(t, update(api.BatteryCharge, "a:charge"))
+	assert.False(t, update(api.BatteryCharge))
 }
 
 // TestBatteryModeFirstWriteFailed guards that a battery is released after its very first
@@ -456,21 +461,24 @@ func TestBatteryModeSocUnavailable(t *testing.T) {
 	assert.Equal(t, []string{"bat:charge"}, writes)
 }
 
-// TestBatteryModeNotAvailable guards that a rejected mode is not repeated
+// TestBatteryModeNotAvailable guards that a rejected mode is not repeated, also after a failed write
 func TestBatteryModeNotAvailable(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
 	var writes []string
+	res := errors.New("offline")
 	site := &Site{
 		log:           util.NewLogger("foo"),
-		batteryMeters: []config.Device[api.Meter]{batteryWriteMock(ctrl, "bat", &writes, func(api.BatteryMode) error { return api.ErrNotAvailable })},
+		batteryMeters: []config.Device[api.Meter]{batteryWriteMock(ctrl, "bat", &writes, func(api.BatteryMode) error { return res })},
 	}
 	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80)}
 
+	site.updateBatteryMode(true, false, api.Rate{})
+	res = api.ErrNotAvailable
 	for range 3 {
 		site.updateBatteryMode(true, false, api.Rate{})
 	}
-	assert.Equal(t, []string{"bat:charge"}, writes)
+	assert.Equal(t, []string{"bat:charge", "bat:charge"}, writes)
 }
 
 // TestBatteryHoldAtSocLimit guards that a battery held at its soc limit does not resume
