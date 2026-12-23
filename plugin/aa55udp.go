@@ -30,6 +30,7 @@ func init() {
 //	  address: 30127
 //	  decode:  int32be       # int32be | uint32be | uint32nan | int16be | uint16be | float32be
 //	scale:    1.0
+//	timeout:  2s              # optional response timeout (default 2s)
 //
 // Block read mode (fetch an enclosing block once, extract the target register):
 //
@@ -52,6 +53,7 @@ func NewAA55UDPFromConfig(ctx context.Context, other map[string]any) (Plugin, er
 		Block    *modbus.Block
 		Scale    float64
 		Delay    time.Duration
+		Timeout  time.Duration
 	}{
 		Id:    int(aa55.InverterAddr),
 		Scale: 1.0,
@@ -76,7 +78,7 @@ func NewAA55UDPFromConfig(ctx context.Context, other map[string]any) (Plugin, er
 
 	// write register type selects the setter, otherwise a (block) reader
 	if strings.HasPrefix(strings.ToLower(cc.Register.Type), "write") {
-		res, err := aa55.NewSetter(log, conn, cc.Id, cc.Register, cc.Scale, cc.Delay)
+		res, err := aa55.NewSetter(log, conn, cc.Id, cc.Register, cc.Scale, cc.Delay, cc.Timeout)
 		if err != nil {
 			_ = conn.Close()
 			return nil, fmt.Errorf("aa55udp: %w", err)
@@ -84,7 +86,7 @@ func NewAA55UDPFromConfig(ctx context.Context, other map[string]any) (Plugin, er
 		return res, nil
 	}
 
-	res, err := aa55.New(log, conn, cc.Id, cc.Register, cc.Block, cc.Scale, cc.Delay)
+	res, err := aa55.New(log, conn, cc.Id, cc.Register, cc.Block, cc.Scale, cc.Delay, cc.Timeout)
 	if err != nil {
 		_ = conn.Close()
 		return nil, fmt.Errorf("aa55udp: %w", err)

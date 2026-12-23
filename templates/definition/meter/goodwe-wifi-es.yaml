@@ -14,12 +14,16 @@ params:
   - name: host
   - name: uri
     deprecated: true
+  - name: timeout
+    default: 2s
+    advanced: true
 render: |
   type: custom
   {{- if eq .usage "grid" }}
   power:
     source: aa55udp
     host: {{ or .host .uri }}
+    timeout: {{ .timeout }}
     register:
       address: 29964
       decode: int32
@@ -28,6 +32,7 @@ render: |
   power:
     source: aa55udp
     host: {{ or .host .uri }}
+    timeout: {{ .timeout }}
     register:
       address: 29958
       decode: int32
@@ -36,12 +41,14 @@ render: |
   power:
     source: aa55udp
     host: {{ or .host .uri }}
+    timeout: {{ .timeout }}
     register:
       address: 29970
       decode: int32
   soc:
     source: aa55udp
     host: {{ or .host .uri }}
+    timeout: {{ .timeout }}
     register:
       address: 29966
       decode: uint16
