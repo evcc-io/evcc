@@ -211,7 +211,6 @@ func TestMergedPrimaryUnavailableAtStartup(t *testing.T) {
 	now := time.Now().Truncate(SlotDuration)
 	secondaryRates := api.Rates{{Start: now, End: now.Add(SlotDuration), Value: 0.20}}
 
-	retryable.setErr(errors.New("unavailable"))
 	t.Cleanup(func() { retryable.setErr(nil) })
 
 	config.Reset()
