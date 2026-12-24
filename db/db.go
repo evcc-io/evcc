@@ -141,6 +141,9 @@ type backuper interface {
 	NewRestore(string) (*sqlite3.Backup, error)
 }
 
+// backupStepPages is the number of pages copied per backup step, 16 MB with the default page size
+const backupStepPages = 4096
+
 func runWithBackuper(ctx context.Context, fun func(backuper) (*sqlite3.Backup, error)) error {
 	live, err := Instance.DB()
 	if err != nil {
@@ -164,9 +167,18 @@ func runWithBackuper(ctx context.Context, fun func(backuper) (*sqlite3.Backup, e
 			return err
 		}
 
-		// finish also after a failed copy, it closes the other database file
-		_, err = bck.Step(-1)
-		return errors.Join(err, bck.Finish())
+		// copy in chunks so that a timeout or cancellation stops the copy
+		for more := true; more; {
+			if err := ctx.Err(); err != nil {
+				return errors.Join(err, bck.Finish())
+			}
+
+			if more, err = bck.Step(backupStepPages); err != nil {
+				return errors.Join(err, bck.Finish())
+			}
+		}
+
+		return bck.Finish()
 	})
 }
 
@@ -177,7 +189,8 @@ func Backup(ctx context.Context, target string) error {
 }
 
 func Restore(ctx context.Context, target string) error {
-	return runWithBackuper(ctx, func(conn backuper) (*sqlite3.Backup, error) {
+	// a restore is never interrupted halfway
+	return runWithBackuper(context.WithoutCancel(ctx), func(conn backuper) (*sqlite3.Backup, error) {
 		return conn.NewRestore(target)
 	})
 }

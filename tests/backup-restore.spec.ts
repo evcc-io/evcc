@@ -8,6 +8,8 @@ import {
   expectAppEvent,
 } from "./utils";
 import fs from "fs";
+import os from "os";
+import path from "path";
 
 test.use({ baseURL: baseUrl() });
 
@@ -35,7 +37,7 @@ async function setTitle(page: Page, title: string) {
 }
 
 async function openBackupConfirm(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "Backup & Restore" }).click();
+  await page.getByTestId("backup").getByRole("button", { name: "edit" }).click();
   const modal = page.getByTestId("backup-restore-modal");
   await expectModalVisible(modal);
   await modal.getByRole("button", { name: "Download backup..." }).click();
@@ -45,7 +47,7 @@ async function openBackupConfirm(page: Page): Promise<Locator> {
 }
 
 async function openRestoreConfirm(page: Page, file: string): Promise<Locator> {
-  await page.getByRole("button", { name: "Backup & Restore" }).click();
+  await page.getByTestId("backup").getByRole("button", { name: "edit" }).click();
   const modal = page.getByTestId("backup-restore-modal");
   await expectModalVisible(modal);
   const fileChooserPromise = page.waitForEvent("filechooser");
@@ -86,7 +88,7 @@ test.describe("reset", async () => {
     // open backup & restore modal
     await openMoreMenu(page);
     await page.getByRole("link", { name: "Configuration" }).click();
-    await page.getByRole("button", { name: "Backup & Restore" }).click();
+    await page.getByTestId("backup").getByRole("button", { name: "edit" }).click();
     const modal = page.getByTestId("backup-restore-modal");
     await expectModalVisible(modal);
 
@@ -144,7 +146,7 @@ test.describe("reset", async () => {
     await expect(page.getByTestId("generalconfig-site")).toContainText(title);
 
     // reset settings only
-    await page.getByRole("button", { name: "Backup & Restore" }).click();
+    await page.getByTestId("backup").getByRole("button", { name: "edit" }).click();
     const modal = page.getByTestId("backup-restore-modal");
     await expectModalVisible(modal);
     await expect(modal.getByRole("button", { name: "Reset..." })).toBeDisabled();
@@ -384,6 +386,57 @@ test.describe("backup and restore", async () => {
     await expectModalHidden(restoreConfirmModal);
     await expectRestored(page, AUTH_FLAGS);
     await stop();
+  });
+});
+
+test.describe("automatic backup", async () => {
+  test.afterEach(async () => {
+    await stop();
+  });
+
+  test("requires admin password", async ({ page }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "evcc-backup-test-"));
+    await start(undefined, "password.sql", ["--disable-onboarding"]);
+    await page.goto("/#/config");
+
+    const loginModal = page.getByTestId("login-modal");
+    await expectModalVisible(loginModal);
+    await loginModal.getByLabel("Password").fill("secret");
+    await loginModal.getByRole("button", { name: "Login" }).click();
+    await expectModalHidden(loginModal);
+
+    await page.getByTestId("backup").getByRole("button", { name: "edit" }).click();
+    const modal = page.getByTestId("backup-restore-modal");
+    await expectModalVisible(modal);
+    await modal.getByRole("tab", { name: "Automatic" }).click();
+    const auto = modal.getByRole("region", { name: "Automatic backup" });
+    await auto.getByLabel("Folder").fill(dir);
+    await auto.getByRole("button", { name: "Save", exact: true }).click();
+
+    const confirmModal = page.getByTestId("backup-restore-confirm-modal");
+    await expectModalVisible(confirmModal);
+    const passwordField = confirmModal.getByLabel("Administrator Password");
+    const save = confirmModal.getByRole("button", { name: "Save", exact: true });
+
+    // logged in session alone is not enough
+    await passwordField.fill("wrongpassword");
+    await save.click();
+    await expect(confirmModal.getByText("Password is invalid.")).toBeVisible();
+
+    await passwordField.fill("secret");
+    await save.click();
+    await expectModalHidden(confirmModal);
+    await expectModalVisible(modal);
+    await expect(auto).toContainText(dir);
+
+    // running a backup needs the password as well
+    await auto.getByRole("button", { name: "Back up now" }).click();
+    await expectModalVisible(confirmModal);
+    await passwordField.fill("secret");
+    await confirmModal.getByRole("button", { name: "Back up now" }).click();
+    await expectModalHidden(confirmModal);
+    await expect(auto.getByRole("status")).toContainText("evcc-backup-");
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });
 

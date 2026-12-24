@@ -5,13 +5,28 @@
 			config-modal-name="backuprestore"
 			:title="$t('config.system.backupRestore.title')"
 			data-testid="backup-restore-modal"
+			@open="loadFolderOptions"
 			@closed="backupRestoreModalClosed"
 		>
 			<p>
 				<span>{{ $t("config.system.backupRestore.description") }}</span>
 			</p>
+			<ul class="nav nav-tabs mb-4" role="tablist">
+				<li v-for="tab in tabs" :key="tab.key" class="nav-item" role="presentation">
+					<a
+						class="nav-link"
+						:class="{ active: activeTab === tab.key }"
+						href="#"
+						role="tab"
+						:aria-selected="activeTab === tab.key"
+						@click.prevent="activeTab = tab.key"
+					>
+						{{ tab.name }}
+					</a>
+				</li>
+			</ul>
 
-			<div class="mb-3">
+			<div v-show="manualTab" class="mb-3">
 				<h6>
 					{{ $t("config.system.backupRestore.backup.title") }}
 				</h6>
@@ -27,7 +42,7 @@
 					{{ $t("config.system.backupRestore.backup.action") }}
 				</button>
 			</div>
-			<div class="mb-3">
+			<div v-show="manualTab" class="mb-3">
 				<h6>
 					{{ $t("config.system.backupRestore.restore.title") }}
 				</h6>
@@ -43,7 +58,7 @@
 						<PropertyFileField
 							id="restoreFile"
 							ref="fileInput"
-							:accepted="['.db', '.age']"
+							:accepted="['.db', '.gz', '.age']"
 							required
 							@file-changed="fileChanged"
 						/>
@@ -54,7 +69,228 @@
 					</button>
 				</form>
 			</div>
-			<div class="mb-3">
+			<section v-show="automaticTab" :aria-label="$t('config.backup.title')">
+				<p>{{ $t("config.backup.description") }}</p>
+
+				<div v-if="fromYaml" class="alert alert-info">
+					{{ $t("config.backup.yamlHint") }}
+				</div>
+
+				<dl v-if="autoConfigured && !editing" class="row mb-0">
+					<dt class="col-sm-5">{{ $t("config.backup.folder.path") }}</dt>
+					<dd class="col-sm-7 text-break font-monospace">{{ autoConfig?.path }}</dd>
+					<dt class="col-sm-5">{{ $t("config.backup.status.encrypted") }}</dt>
+					<dd class="col-sm-7">{{ autoEncryptedText }}</dd>
+					<dt class="col-sm-5">{{ $t("config.backup.status.lastSuccess") }}</dt>
+					<dd class="col-sm-7">
+						<template v-if="autoStatus.running">
+							{{ $t("config.backup.status.running") }}
+						</template>
+						<template v-else-if="autoStatus.lastSuccess">
+							{{ fmtFullDateTime(new Date(autoStatus.lastSuccess)) }}
+							<span class="d-block small text-muted">
+								{{ fmtTimeAgo(new Date(autoStatus.lastSuccess).getTime() - now) }}
+							</span>
+						</template>
+						<template v-else>{{ $t("config.backup.status.never") }}</template>
+					</dd>
+					<template v-if="autoStatus.lastError">
+						<dt class="col-sm-5 text-danger">
+							{{ $t("config.backup.status.lastError") }}
+						</dt>
+						<dd class="col-sm-7 text-danger">
+							{{ fmtFullDateTime(new Date(autoStatus.lastErrorTime!)) }}
+							<span class="d-block text-break">{{ lastError.message }}</span>
+							<span v-if="lastError.detail" class="d-block evcc-gray text-break">
+								{{ lastError.detail }}
+							</span>
+						</dd>
+					</template>
+					<template v-if="autoStatus.next">
+						<dt class="col-sm-5">{{ $t("config.backup.status.next") }}</dt>
+						<dd class="col-sm-7">
+							{{ fmtFullDateTime(new Date(autoStatus.next)) }}
+							<span class="d-block small text-muted">
+								{{ fmtTimeAgo(new Date(autoStatus.next).getTime() - now) }}
+							</span>
+						</dd>
+					</template>
+				</dl>
+
+				<p v-if="runMessage && !editing" role="status" :class="runMessageClass">
+					{{ runMessage }}
+					<span v-if="runDetail" class="d-block evcc-gray text-break">
+						{{ runDetail }}
+					</span>
+				</p>
+
+				<div
+					v-if="!showForm"
+					class="mt-4 d-flex justify-content-between gap-2 flex-column flex-sm-row"
+				>
+					<button
+						v-if="!fromYaml"
+						type="button"
+						class="btn btn-link text-muted order-2 order-sm-1"
+						@click="startEditing"
+					>
+						{{ $t("config.backup.edit") }}
+					</button>
+					<button
+						v-if="autoConfigured"
+						type="button"
+						class="btn btn-outline-primary order-1 order-sm-2 ms-sm-auto px-4"
+						:disabled="autoStatus.running || !autoStatus.next"
+						@click="openBackupRestoreConfirmModal('autoRun')"
+					>
+						{{ $t("config.backup.runNow") }}
+					</button>
+				</div>
+
+				<form v-else @submit.prevent="confirmAutoSave">
+					<FormRow
+						id="backupPath"
+						:label="$t('config.backup.folder.path')"
+						:help="$t('config.backup.folder.pathHelp')"
+						example="/media/usb/evcc-backup"
+					>
+						<Combobox
+							id="backupPath"
+							v-model="autoForm.path"
+							:options="folderOptions"
+							required
+						/>
+					</FormRow>
+					<FormRow id="backupSchedule" :label="$t('config.backup.schedule.title')">
+						<div class="row g-2">
+							<div class="col-8">
+								<select
+									id="backupSchedule"
+									v-model="scheduleOption"
+									class="form-select"
+								>
+									<option
+										v-for="o in scheduleOptions"
+										:key="o.value"
+										:value="o.value"
+									>
+										{{ o.name }}
+									</option>
+								</select>
+							</div>
+							<div class="col-4">
+								<input
+									v-model="autoForm.time"
+									type="time"
+									class="form-control"
+									:aria-label="$t('config.backup.schedule.time')"
+									required
+								/>
+							</div>
+						</div>
+					</FormRow>
+					<FormRow
+						id="backupKeep"
+						:label="$t('config.backup.schedule.keep')"
+						:help="$t('config.backup.schedule.keepHelp')"
+					>
+						<div class="row g-2">
+							<div class="col-4">
+								<input
+									id="backupKeep"
+									v-model.number="autoForm.keep"
+									type="number"
+									min="1"
+									max="365"
+									class="form-control"
+									required
+								/>
+							</div>
+						</div>
+					</FormRow>
+					<div class="d-flex mb-3">
+						<input
+							id="backupAutoEncrypt"
+							v-model="autoForm.encrypt"
+							class="form-check-input"
+							type="checkbox"
+						/>
+						<label class="form-check-label ms-2" for="backupAutoEncrypt">
+							<span>{{ $t("config.system.backupRestore.backup.encrypt") }}</span>
+							<br />
+							<small>{{ autoEncryptDescription }}</small>
+						</label>
+					</div>
+					<div class="collapsible-wrapper ms-4" :class="{ open: autoForm.encrypt }">
+						<div class="collapsible-content ring-space">
+							<FormRow
+								id="backupAutoPasswordNew"
+								:label="$t('config.system.backupRestore.backupPassword')"
+								:error="autoPasswordError"
+							>
+								<input
+									id="backupAutoPasswordNew"
+									v-model="autoForm.password"
+									type="password"
+									class="form-control"
+									autocomplete="off"
+									:required="autoForm.encrypt"
+								/>
+							</FormRow>
+							<FormRow
+								id="backupAutoPasswordRepeat"
+								:label="$t('config.system.backupRestore.backupPasswordRepeat')"
+							>
+								<input
+									id="backupAutoPasswordRepeat"
+									v-model="autoPasswordRepeat"
+									type="password"
+									class="form-control"
+									autocomplete="off"
+									:required="autoForm.encrypt"
+								/>
+							</FormRow>
+						</div>
+					</div>
+					<p v-if="actionError" class="text-danger" role="alert">
+						{{ actionError.message }}
+						<span v-if="actionError.detail" class="d-block text-break">
+							{{ actionError.detail }}
+						</span>
+					</p>
+					<div class="mt-4 d-flex justify-content-between gap-2 flex-column flex-sm-row">
+						<div
+							class="d-flex justify-content-between order-2 order-sm-1 gap-2 flex-grow-1 flex-sm-grow-0"
+						>
+							<button
+								v-if="autoConfigured"
+								type="button"
+								class="btn btn-link text-muted"
+								@click="editing = false"
+							>
+								{{ $t("config.system.backupRestore.cancel") }}
+							</button>
+							<button
+								v-if="autoConfigured"
+								type="button"
+								class="btn btn-link text-danger"
+								@click="openBackupRestoreConfirmModal('autoRemove')"
+							>
+								{{ $t("config.backup.remove") }}
+							</button>
+						</div>
+						<button
+							type="submit"
+							class="btn btn-primary order-1 order-sm-2 flex-grow-1 flex-sm-grow-0 px-4"
+							:disabled="loading"
+						>
+							{{ $t("config.general.save") }}
+						</button>
+					</div>
+				</form>
+			</section>
+
+			<div v-show="manualTab" class="mb-3">
 				<h6>
 					{{ $t("config.system.backupRestore.reset.title") }}
 				</h6>
@@ -127,7 +363,7 @@
 					</button>
 				</form>
 			</div>
-			<p>
+			<p v-if="yamlConfigExists" v-show="manualTab">
 				<small>
 					{{ $t("config.system.backupRestore.note") }}
 				</small>
@@ -146,6 +382,13 @@
 					<span>{{
 						$t(`config.system.backupRestore.${confirmType}.confirmationText`)
 					}}</span>
+				</p>
+
+				<p v-if="actionError" class="text-danger" role="alert">
+					{{ actionError.message }}
+					<span v-if="actionError.detail" class="d-block text-break">
+						{{ actionError.detail }}
+					</span>
 				</p>
 
 				<div v-if="confirmType === 'backup'" class="d-flex mb-3">
@@ -214,7 +457,7 @@
 						data-testid="backup-restore-download"
 						type="submit"
 						class="btn text-truncate"
-						:class="confirmType === 'backup' ? 'btn-primary' : 'btn-danger'"
+						:class="dangerous ? 'btn-danger' : 'btn-primary'"
 						:disabled="loading"
 					>
 						<span
@@ -232,7 +475,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from "vue";
+import { defineComponent, type PropType } from "vue";
 import GenericModal from "../Helper/GenericModal.vue";
 import api, { downloadFile } from "@/api";
 import { dispatchDownload } from "@/utils/native";
@@ -242,18 +485,43 @@ import { isLoggedIn } from "../Auth/auth";
 import type { AxiosResponse } from "axios";
 import Modal from "bootstrap/js/dist/modal";
 import PasswordInput from "../Auth/PasswordInput.vue";
+import Combobox from "../Helper/Combobox.vue";
+import { loadServiceValues } from "./DeviceModal";
 import restart, { showRestarting } from "@/restart";
+import formatter from "@/mixins/formatter";
+import type { Backup, BackupConfig, BackupStatus, ServiceOption } from "@/types/evcc";
+import { backupError, type BackupError } from "./backupErrors";
+
+type Tab = "manual" | "automatic";
+type ConfirmType = "backup" | "restore" | "reset" | "autoSave" | "autoRemove" | "autoRun" | "";
 
 const validateStatus = (code: number) => [200, 204, 401, 403, 422].includes(code);
+const withErrors = (code: number) => validateStatus(code) || [400, 409, 500].includes(code);
 
 const ENCRYPTED_MAGIC = "age-encryption.org/v1";
 
+// defaults for a new configuration, the backend requires all fields
+const formFromConfig = (c?: BackupConfig): BackupConfig => ({
+	schedule: c?.schedule || "daily",
+	time: c?.time || "03:00",
+	weekday: c?.weekday ?? 1,
+	keep: c?.keep || 7,
+	path: c?.path || "",
+	encrypt: !!c?.encrypt,
+	// masked by the backend, saving the mask keeps the password
+	password: c?.password || "",
+});
+
 export default defineComponent({
 	name: "BackupRestoreModal",
-	components: { GenericModal, PropertyFileField, FormRow, PasswordInput },
+	components: { GenericModal, PropertyFileField, FormRow, PasswordInput, Combobox },
+	mixins: [formatter],
 	props: {
 		authDisabled: Boolean,
 		wizardPending: Boolean,
+		yamlConfigExists: Boolean,
+		/** Configuration and status of the automatic backup. */
+		backup: { type: Object as PropType<Backup>, default: undefined },
 	},
 	data() {
 		return {
@@ -262,6 +530,7 @@ export default defineComponent({
 				settings: false,
 				remote: false,
 			},
+			activeTab: "manual" as Tab,
 			file: null as File | null,
 			fileEncrypted: false,
 			encrypt: true,
@@ -269,17 +538,101 @@ export default defineComponent({
 			backupPasswordRepeat: "",
 			backupPasswordError: "",
 			backupPasswordRequired: false,
-			confirmType: "" as "backup" | "restore" | "reset" | "",
+			confirmType: "" as ConfirmType,
 			password: "",
 			loading: false,
 			iframeHint: false,
 			error: "",
+			actionError: null as BackupError | null,
 			hideBackupRestoreModal: false,
+			editing: false,
+			autoForm: formFromConfig(),
+			autoPasswordRepeat: "",
+			autoPasswordError: "",
+			folderOptions: [] as ServiceOption[],
+			runMessage: "",
+			runDetail: "" as string | undefined,
+			runFailed: false,
+			now: Date.now(),
 		};
 	},
 	computed: {
+		tabs(): { key: Tab; name: string }[] {
+			return [
+				{ key: "manual", name: this.$t("config.backup.tabManual") },
+				{ key: "automatic", name: this.$t("config.backup.tabAutomatic") },
+			];
+		},
+		manualTab(): boolean {
+			return this.activeTab === "manual";
+		},
+		automaticTab(): boolean {
+			return this.activeTab === "automatic";
+		},
+		autoConfig(): BackupConfig | undefined {
+			return this.backup?.config;
+		},
+		autoConfigured(): boolean {
+			return !!this.autoConfig?.path;
+		},
+		autoStatus(): BackupStatus {
+			return this.backup?.status || { running: false };
+		},
+		showForm(): boolean {
+			return this.editing || !this.autoConfigured;
+		},
+		fromYaml(): boolean {
+			return this.backup?.yamlSource === "file";
+		},
+		lastError(): BackupError {
+			return backupError(this.$t, this.autoStatus.lastError, this.autoStatus.lastErrorCode);
+		},
+		runMessageClass(): string {
+			return this.runFailed ? "text-danger" : "text-success";
+		},
+		dangerous(): boolean {
+			return ["restore", "reset", "autoRemove"].includes(this.confirmType);
+		},
+		weekdays(): { value: number; name: string }[] {
+			// list Monday first
+			return [1, 2, 3, 4, 5, 6, 0].map((value) => ({
+				value,
+				name: this.fmtWeekdayByIndex(value, "long"),
+			}));
+		},
+		scheduleOptions(): { value: string; name: string }[] {
+			return [
+				{ value: "daily", name: this.$t("config.backup.schedule.everyDay") },
+				...this.weekdays.map((d) => ({
+					value: String(d.value),
+					name: this.$t("config.backup.schedule.everyWeekday", { weekday: d.name }),
+				})),
+			];
+		},
+		scheduleOption: {
+			get(): string {
+				const { schedule, weekday } = this.autoForm;
+				return schedule === "weekly" ? String(weekday) : "daily";
+			},
+			set(value: string) {
+				if (value === "daily") {
+					this.autoForm.schedule = "daily";
+					return;
+				}
+				this.autoForm.schedule = "weekly";
+				this.autoForm.weekday = Number(value);
+			},
+		},
 		restarting() {
 			return restart.restarting;
+		},
+		autoEncryptedText(): string {
+			return this.$t(`config.options.boolean.${this.autoConfig?.encrypt ? "yes" : "no"}`);
+		},
+		autoEncryptDescription(): string {
+			return this.autoForm.encrypt
+				? this.$t("config.system.backupRestore.backup.encryptBackupPassword")
+				: this.$t("config.system.backupRestore.backup.encryptDisabled");
 		},
 		showBackupPassword() {
 			if (this.confirmType === "backup") {
@@ -332,6 +685,7 @@ export default defineComponent({
 			this.loading = false;
 			this.iframeHint = false;
 			this.error = "";
+			this.actionError = null;
 		},
 		resetBackupRestoreModal() {
 			this.selectedReset = {
@@ -343,6 +697,12 @@ export default defineComponent({
 			this.fileEncrypted = false;
 			restart.navigateHomeAfterRestart = false;
 			this.hideBackupRestoreModal = false;
+			this.activeTab = "manual";
+			this.editing = false;
+			this.autoForm = formFromConfig();
+			this.runMessage = "";
+			this.runDetail = "";
+			this.runFailed = false;
 			(
 				this.$refs["fileInput"] as InstanceType<typeof PropertyFileField> | undefined
 			)?.reset();
@@ -363,7 +723,19 @@ export default defineComponent({
 				document.getElementById("backupRestoreConfirmModal") as HTMLElement
 			);
 		},
-		openBackupRestoreConfirmModal(type: typeof this.confirmType) {
+		async loadFolderOptions() {
+			const values = await loadServiceValues("backup/folders");
+			this.folderOptions = values.filter((v) => typeof v === "object");
+		},
+		startEditing() {
+			this.autoForm = formFromConfig(this.autoConfig);
+			this.runMessage = "";
+			this.autoPasswordRepeat = this.autoForm.password || "";
+			this.autoPasswordError = "";
+			this.resetBackupRestoreConfirmModal();
+			this.editing = true;
+		},
+		openBackupRestoreConfirmModal(type: ConfirmType) {
 			this.resetBackupRestoreConfirmModal();
 			this.backupRestoreConfirmModal().show();
 			this.backupRestoreModal().hide();
@@ -373,6 +745,7 @@ export default defineComponent({
 			this.backupRestoreModal().hide();
 		},
 		showModal() {
+			this.now = Date.now();
 			this.backupRestoreModal().show();
 		},
 		closeConfirmModal() {
@@ -386,11 +759,16 @@ export default defineComponent({
 				this.fileEncrypted = head === ENCRYPTED_MAGIC;
 			}
 		},
-		async call(action: Promise<AxiosResponse>): Promise<AxiosResponse | null> {
+		/** Runs the action, responses with an accepted status are returned to the caller. */
+		async call(
+			action: Promise<AxiosResponse>,
+			accepted: number[] = []
+		): Promise<AxiosResponse | null> {
 			let r = null;
 			this.loading = true;
 			this.error = "";
 			this.backupPasswordError = "";
+			this.actionError = null;
 
 			try {
 				const res = await action;
@@ -410,6 +788,21 @@ export default defineComponent({
 						);
 					}
 					this.backupPasswordRequired = true;
+				} else if (accepted.includes(res.status)) {
+					r = res;
+				} else if (res.status === 400) {
+					this.actionError =
+						res.data?.code === "invalidBackup"
+							? {
+									message: this.$t(
+										"config.system.backupRestore.restore.errorInvalidFile"
+									),
+								}
+							: backupError(
+									this.$t,
+									res.data?.error || res.statusText,
+									res.data?.code
+								);
 				}
 			} catch (err) {
 				// the error object holds the password headers
@@ -466,7 +859,7 @@ export default defineComponent({
 			formData.append("file", this.file!);
 
 			const res = await this.call(
-				api.post("/db/restore", formData, { headers, validateStatus })
+				api.post("/db/restore", formData, { headers, validateStatus: withErrors })
 			);
 
 			if (res) {
@@ -489,13 +882,88 @@ export default defineComponent({
 				showRestarting();
 			}
 		},
-		async submit() {
-			if (this.confirmType === "backup") {
-				await this.downloadBackup();
-			} else if (this.confirmType === "restore") {
-				await this.restoreDatabase();
+		// the dialog only asks for the administrator password
+		confirmAutoSave() {
+			if (!this.validAutoPassword()) return;
+			if (this.authDisabled) {
+				this.saveAutoBackup();
+				return;
+			}
+			this.openBackupRestoreConfirmModal("autoSave");
+		},
+		validAutoPassword(): boolean {
+			this.autoPasswordError = "";
+			const { encrypt, password = "" } = this.autoForm;
+			if (encrypt && password !== password.trim()) {
+				this.autoPasswordError = this.$t(
+					"config.system.backupRestore.backupPasswordSpaces"
+				);
+				return false;
+			}
+			if (encrypt && password !== this.autoPasswordRepeat) {
+				this.autoPasswordError = this.$t("passwordModal.noMatch");
+				return false;
+			}
+			return true;
+		},
+		async saveAutoBackup() {
+			const headers = { "X-Admin-Password": this.password };
+			const res = await this.call(
+				api.post("/db/autobackup", this.autoForm, { headers, validateStatus: withErrors })
+			);
+			if (res) {
+				this.editing = false;
+				this.closeConfirmModal();
+			}
+		},
+		async removeAutoBackup() {
+			const headers = { "X-Admin-Password": this.password };
+			const res = await this.call(
+				api.delete("/db/autobackup", { headers, validateStatus: withErrors })
+			);
+			if (res) {
+				this.editing = false;
+				this.autoForm = formFromConfig();
+				this.closeConfirmModal();
+			}
+		},
+		async runAutoBackup() {
+			const headers = { "X-Admin-Password": this.password };
+			const res = await this.call(
+				api.post("/db/autobackup/run", null, { headers, validateStatus: withErrors }),
+				[409, 500]
+			);
+			if (!res) return;
+
+			this.now = Date.now();
+			this.runFailed = res.status !== 200;
+			this.runDetail = "";
+			if (res.status === 200) {
+				this.runMessage = this.$t("config.backup.runSuccess", { file: res.data });
+			} else if (res.status === 500) {
+				// the failed backup is shown as last error in the status
+				this.runMessage = "";
 			} else {
-				await this.resetDatabase();
+				const err = backupError(this.$t, res.data?.error, res.data?.code);
+				this.runMessage = err.message;
+				this.runDetail = err.detail;
+			}
+			this.closeConfirmModal();
+		},
+		async submit() {
+			switch (this.confirmType) {
+				case "backup":
+					return this.downloadBackup();
+				case "restore":
+					return this.restoreDatabase();
+				case "reset":
+					return this.resetDatabase();
+				case "autoSave":
+					return this.saveAutoBackup();
+				case "autoRemove":
+					return this.removeAutoBackup();
+				case "autoRun":
+					return this.runAutoBackup();
 			}
 		},
 		confirmModalClose() {

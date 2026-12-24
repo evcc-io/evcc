@@ -125,6 +125,45 @@
       "titleAdd": "Add Self-Regulating Consumer",
       "titleEdit": "Edit Self-Regulating Consumer"
     },
+    "backup": {
+      "title": "Automatic backup",
+      "tabManual": "Manual",
+      "tabAutomatic": "Automatic",
+      "description": "Regularly backs up the database including configuration and all measurements to a local folder.",
+      "yamlHint": "Automatic backup is configured in evcc.yaml and cannot be edited here. Remove the \"backup\" section from the file to set it up here.",
+      "runNow": "Back up now",
+      "edit": "Edit",
+      "remove": "Remove",
+      "runSuccess": "Backup created: {file}",
+      "status": {
+        "title": "Status",
+        "encrypted": "Encrypted",
+        "lastSuccess": "Last backup",
+        "lastError": "Last error",
+        "next": "Next backup",
+        "never": "none yet",
+        "failed": "failed",
+        "running": "running …"
+      },
+      "folder": {
+        "title": "Location",
+        "path": "Folder",
+        "pathHelp": "Absolute path, e.g. a USB stick or a network share mounted by the operating system. The folder must exist."
+      },
+      "schedule": {
+        "title": "Schedule",
+        "everyDay": "every day",
+        "everyWeekday": "every {weekday}",
+        "time": "Time",
+        "keep": "Number of backups",
+        "keepHelp": "This many backups are kept, older ones are deleted automatically."
+      },
+      "error": {
+        "config": "The folder is missing or not an absolute path.",
+        "accessDenied": "Access denied. No permission to write to this folder.",
+        "notFound": "The folder was not found."
+      }
+    },
     "battery": {
       "title": "Battery",
       "titleAdd": "Add Battery",
@@ -292,6 +331,7 @@
       "gridPrice": "Grid import price",
       "heaterTempLimit": "Heater limit",
       "identifier": "RFID-Identifier",
+      "lastBackup": "Last backup",
       "loginBlocked": "Login limit reached",
       "max": "max",
       "maxACPower": "Max. AC power",
@@ -300,6 +340,7 @@
       "maxDischargePower": "Max. discharge power",
       "maxPower": "Max. power",
       "messengers": "Services",
+      "nextBackup": "Next backup",
       "no": "no",
       "odometer": "Mileage",
       "org": "Organization",
@@ -1142,6 +1183,21 @@
     },
     "system": {
       "backupRestore": {
+        "autoRemove": {
+          "confirmationButton": "Remove",
+          "confirmationText": "Automatic backups stop. Existing backups in the folder are kept.",
+          "title": "Remove automatic backup"
+        },
+        "autoRun": {
+          "confirmationButton": "Back up now",
+          "confirmationText": "Creates a backup in the configured folder.",
+          "title": "Back up now"
+        },
+        "autoSave": {
+          "confirmationButton": "Save",
+          "confirmationText": "Changing the automatic backup requires your administrator password.",
+          "title": "Save automatic backup"
+        },
         "backup": {
           "action": "Download backup...",
           "confirmationButton": "Download backup",
@@ -1179,6 +1235,7 @@
           "confirmationButton": "Restore & restart",
           "confirmationText": "This will overwrite your complete database.",
           "description": "Restore your data from a backup file. This will overwrite all your current data.",
+          "errorInvalidFile": "The file is not a valid backup.",
           "labelFile": "Backup file",
           "title": "Restore"
         },
