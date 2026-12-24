@@ -2,19 +2,16 @@ template: timxon
 products:
   - brand: TIMXON
 capabilities: ["rfid", "meter", "dim"]
-protocols: ["modbus"]
+protocols: [modbus]
 requirements:
+  evcc: ["sponsorship"]
   description:
     en: Configure RFID or plug-and-charge authorization on the charger. The firmware must support pausing at 0 A without ending the transaction. Pause and resume have been verified only on A0 V2.2.5-beta8.
     de: RFID oder automatischen Ladestart an der Ladestation konfigurieren. Die Firmware muss das Pausieren bei 0 A ohne Beenden der Transaktion unterstützen. Pausieren und Fortsetzen wurden bisher nur mit A0 V2.2.5-beta8 getestet.
 params:
   - name: modbus
-    type: choice
     choice: ["tcpip", "rs485"]
   - name: connector
-    type: choice
-    choice: ["1", "2"]
-    default: "1"
 render: |
   type: timxon
   {{- include "modbus" . }}

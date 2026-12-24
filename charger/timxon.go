@@ -22,12 +22,11 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/modbus"
+	"github.com/evcc-io/evcc/util/sponsor"
 )
 
 // Timxon charger implementation
@@ -37,7 +36,6 @@ type Timxon struct {
 	base      uint16
 	connector int
 	current   uint16
-	currentMu sync.Mutex
 }
 
 const (
@@ -108,6 +106,10 @@ func NewTimxon(ctx context.Context, settings modbus.Settings, connector int) (ap
 		return nil, err
 	}
 
+	if !sponsor.IsAuthorized() {
+		return nil, api.ErrSponsorRequired
+	}
+
 	log := util.NewLogger("timxon")
 	conn.Logger(log.TRACE)
 
@@ -124,39 +126,20 @@ func NewTimxon(ctx context.Context, settings modbus.Settings, connector int) (ap
 		current:   timxonMinCurrent,
 	}
 
+	// get initial state from charger
+	current, err := wb.readUint16(wb.connectorReg(timxonRegCurrentLimit))
+	if err != nil {
+		return nil, fmt.Errorf("current limit: %w", err)
+	}
+	if current > wb.current {
+		wb.current = current
+	}
+
 	return wb, nil
 }
 
 func (wb *Timxon) connectorReg(reg uint16) uint16 {
 	return reg + uint16(wb.connector-1)
-}
-
-func (wb *Timxon) readConnectorState() (uint16, error) {
-	return wb.readUint16(wb.connectorReg(timxonRegConnectorState))
-}
-
-func (wb *Timxon) readCableState() (uint16, error) {
-	return wb.readUint16(wb.connectorReg(timxonRegCableState))
-}
-
-func (wb *Timxon) readErrorCode() (uint16, error) {
-	return wb.readUint16(wb.connectorReg(timxonRegErrorCode))
-}
-
-func (wb *Timxon) currentLimitRegister() uint16 {
-	return wb.connectorReg(timxonRegCurrentLimit)
-}
-
-func (wb *Timxon) chargeCommandRegister() uint16 {
-	return wb.connectorReg(timxonRegChargeCommand)
-}
-
-func (wb *Timxon) connectorUIDRegister() uint16 {
-	return wb.base + timxonRegConUID
-}
-
-func (wb *Timxon) chargeModeRegister() uint16 {
-	return timxonRegChargeMode
 }
 
 func (wb *Timxon) readUint16(reg uint16) (uint16, error) {
@@ -200,7 +183,7 @@ func (wb *Timxon) readString(reg, length uint16) (string, error) {
 
 // Status implements the api.Charger interface
 func (wb *Timxon) Status() (api.ChargeStatus, error) {
-	state, err := wb.readConnectorState()
+	state, err := wb.readUint16(wb.connectorReg(timxonRegConnectorState))
 	if err != nil {
 		return api.StatusNone, err
 	}
@@ -212,12 +195,6 @@ func (wb *Timxon) Status() (api.ChargeStatus, error) {
 		return api.StatusB, nil
 	case 2: // Charging
 		return api.StatusC, nil
-	case 8: // Faulted
-		code, err := wb.readErrorCode()
-		if err != nil {
-			return api.StatusNone, fmt.Errorf("connector fault: %w", err)
-		}
-		return api.StatusNone, fmt.Errorf("connector fault: error code 0x%04x", code)
 	default:
 		return api.StatusNone, fmt.Errorf("invalid status: %d", state)
 	}
@@ -228,7 +205,7 @@ var _ api.StatusReasoner = (*Timxon)(nil)
 // StatusReason implements the api.StatusReasoner interface.
 func (wb *Timxon) StatusReason() (api.Reason, error) {
 	// TIMXON charge mode 2 requires RFID authorization.
-	mode, err := wb.readUint16(wb.chargeModeRegister())
+	mode, err := wb.readUint16(timxonRegChargeMode)
 	if err != nil {
 		return api.ReasonUnknown, err
 	}
@@ -237,7 +214,7 @@ func (wb *Timxon) StatusReason() (api.Reason, error) {
 		return api.ReasonUnknown, nil
 	}
 
-	state, err := wb.readConnectorState()
+	state, err := wb.readUint16(wb.connectorReg(timxonRegConnectorState))
 	if err != nil {
 		return api.ReasonUnknown, err
 	}
@@ -251,16 +228,9 @@ func (wb *Timxon) StatusReason() (api.Reason, error) {
 
 // Enabled implements the api.Charger interface
 func (wb *Timxon) Enabled() (bool, error) {
-	wb.currentMu.Lock()
-	defer wb.currentMu.Unlock()
-
-	current, err := wb.readUint16(wb.currentLimitRegister())
+	current, err := wb.readUint16(wb.connectorReg(timxonRegCurrentLimit))
 	if err != nil {
 		return false, err
-	}
-
-	if current >= timxonMinCurrent {
-		wb.current = current
 	}
 
 	return current >= timxonMinCurrent, nil
@@ -268,34 +238,13 @@ func (wb *Timxon) Enabled() (bool, error) {
 
 // Enable implements the api.Charger interface
 func (wb *Timxon) Enable(enable bool) error {
-	wb.currentMu.Lock()
-	defer wb.currentMu.Unlock()
-
 	// Charge permission uses the current limit; transaction commands must not be sent here.
 	var current uint16
 	if enable {
 		current = wb.current
-	} else {
-		actual, err := wb.readUint16(wb.currentLimitRegister())
-		if err != nil {
-			return err
-		}
-		if actual >= timxonMinCurrent {
-			current = actual
-		}
 	}
 
-	value := current
-	if !enable {
-		value = 0
-	}
-	if err := wb.writeUint16(wb.currentLimitRegister(), value); err != nil {
-		return err
-	}
-	if current >= timxonMinCurrent {
-		wb.current = current
-	}
-	return nil
+	return wb.writeUint16(wb.connectorReg(timxonRegCurrentLimit), current)
 }
 
 // MaxCurrent implements the api.Charger interface
@@ -303,19 +252,9 @@ func (wb *Timxon) MaxCurrent(current int64) error {
 	if current < timxonMinCurrent {
 		return fmt.Errorf("invalid current: %d", current)
 	}
-	wb.currentMu.Lock()
-	defer wb.currentMu.Unlock()
 
-	reg := wb.currentLimitRegister()
-	actual, err := wb.readUint16(reg)
-	if err != nil {
+	if err := wb.writeUint16(wb.connectorReg(timxonRegCurrentLimit), uint16(current)); err != nil {
 		return err
-	}
-	// A positive limit grants permission, so keep it pending while disabled.
-	if actual >= timxonMinCurrent {
-		if err := wb.writeUint16(reg, uint16(current)); err != nil {
-			return err
-		}
 	}
 
 	wb.current = uint16(current)
@@ -327,7 +266,7 @@ var _ api.CurrentGetter = (*Timxon)(nil)
 
 // GetMaxCurrent implements the api.CurrentGetter interface
 func (wb *Timxon) GetMaxCurrent() (float64, error) {
-	current, err := wb.readUint16(wb.currentLimitRegister())
+	current, err := wb.readUint16(wb.connectorReg(timxonRegCurrentLimit))
 	if err != nil {
 		return 0, err
 	}
@@ -352,16 +291,6 @@ var _ api.MeterEnergy = (*Timxon)(nil)
 // TotalEnergy implements the api.MeterEnergy interface
 func (wb *Timxon) TotalEnergy() (float64, error) {
 	energy, err := wb.readUint32(wb.base + timxonRegConEnergy)
-	if err != nil {
-		return 0, err
-	}
-
-	return float64(energy) / 10, nil
-}
-
-// chargedEnergy reads the current or last transaction without assuming when it resets.
-func (wb *Timxon) chargedEnergy() (float64, error) {
-	energy, err := wb.readUint16(wb.base + timxonRegConChargedEnergy)
 	if err != nil {
 		return 0, err
 	}
@@ -415,21 +344,11 @@ func (wb *Timxon) Powers() (float64, float64, float64, error) {
 	return res[0], res[1], res[2], nil
 }
 
-// chargeDuration reads the current or last transaction without assuming whether pauses count.
-func (wb *Timxon) chargeDuration() (time.Duration, error) {
-	duration, err := wb.readUint32(wb.base + timxonRegConChargeDuration)
-	if err != nil {
-		return 0, err
-	}
-
-	return time.Duration(duration) * time.Second, nil
-}
-
 var _ api.Identifier = (*Timxon)(nil)
 
 // Identify implements the api.Identifier interface
 func (wb *Timxon) Identify() ([]string, error) {
-	state, err := wb.readConnectorState()
+	state, err := wb.readUint16(wb.connectorReg(timxonRegConnectorState))
 	if err != nil {
 		return nil, err
 	}
@@ -438,7 +357,7 @@ func (wb *Timxon) Identify() ([]string, error) {
 		return nil, nil
 	}
 
-	uid, err := wb.readString(wb.connectorUIDRegister(), 16)
+	uid, err := wb.readString(wb.base+timxonRegConUID, 16)
 	if err != nil {
 		return nil, err
 	}
@@ -453,7 +372,6 @@ var _ api.Diagnosis = (*Timxon)(nil)
 // Diagnose implements the api.Diagnosis interface
 func (wb *Timxon) Diagnose() {
 	fmt.Printf("\tConnector:\t%d\n", wb.connector)
-	fmt.Println("\tRegister Map:\tTMX_Modbus.xlsx (one register per connector)")
 	if u, err := wb.readUint16(timxonRegNumConnectors); err == nil {
 		fmt.Printf("\tNumber of connectors:\t%d\n", u)
 	}
@@ -463,16 +381,16 @@ func (wb *Timxon) Diagnose() {
 	if s, err := wb.readString(timxonRegSerial, 16); err == nil {
 		fmt.Printf("\tSerial:\t%s\n", s)
 	}
-	if u, err := wb.readConnectorState(); err == nil {
+	if u, err := wb.readUint16(wb.connectorReg(timxonRegConnectorState)); err == nil {
 		fmt.Printf("\tConnector State:\t%d\n", u)
 	}
-	if u, err := wb.readCableState(); err == nil {
+	if u, err := wb.readUint16(wb.connectorReg(timxonRegCableState)); err == nil {
 		fmt.Printf("\tCable State:\t%d\n", u)
 	}
-	if u, err := wb.readErrorCode(); err == nil {
+	if u, err := wb.readUint16(wb.connectorReg(timxonRegErrorCode)); err == nil {
 		fmt.Printf("\tError Code:\t%d\n", u)
 	}
-	if u, err := wb.readUint16(wb.chargeModeRegister()); err == nil {
+	if u, err := wb.readUint16(timxonRegChargeMode); err == nil {
 		fmt.Printf("\tCharge Mode:\t%d\n", u)
 	}
 	if u, err := wb.readUint16(timxonRegFallbackCurrent); err == nil {
@@ -490,10 +408,10 @@ func (wb *Timxon) Diagnose() {
 	if u, err := wb.readUint16(wb.connectorReg(timxonRegPPState)); err == nil {
 		fmt.Printf("\tPP State:\t%d\n", u)
 	}
-	if u, err := wb.readUint16(wb.currentLimitRegister()); err == nil {
+	if u, err := wb.readUint16(wb.connectorReg(timxonRegCurrentLimit)); err == nil {
 		fmt.Printf("\tCurrent Limit:\t%dA\n", u)
 	}
-	if u, err := wb.readUint16(wb.chargeCommandRegister()); err == nil {
+	if u, err := wb.readUint16(wb.connectorReg(timxonRegChargeCommand)); err == nil {
 		fmt.Printf("\tCharge Command:\t%d\n", u)
 	}
 	if u, err := wb.readUint16(wb.base + timxonRegConMaxCurrent); err == nil {
@@ -505,13 +423,13 @@ func (wb *Timxon) Diagnose() {
 	if u, err := wb.readUint16(timxonRegIDTagTimeout); err == nil {
 		fmt.Printf("\tID Tag Timeout:\t%ds\n", u)
 	}
-	if energy, err := wb.chargedEnergy(); err == nil {
-		fmt.Printf("\tTransaction Energy:\t%.1fkWh\n", energy)
+	if u, err := wb.readUint16(wb.base + timxonRegConChargedEnergy); err == nil {
+		fmt.Printf("\tTransaction Energy:\t%.1fkWh\n", float64(u)/10)
 	}
-	if duration, err := wb.chargeDuration(); err == nil {
-		fmt.Printf("\tTransaction Duration:\t%s\n", duration)
+	if u, err := wb.readUint32(wb.base + timxonRegConChargeDuration); err == nil {
+		fmt.Printf("\tTransaction Duration:\t%ds\n", u)
 	}
-	if s, err := wb.readString(wb.connectorUIDRegister(), 16); err == nil {
+	if s, err := wb.readString(wb.base+timxonRegConUID, 16); err == nil {
 		fmt.Printf("\tUID:\t%s\n", s)
 	}
 }
