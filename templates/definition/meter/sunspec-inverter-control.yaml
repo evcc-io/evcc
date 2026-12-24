@@ -20,6 +20,12 @@ params:
     help:
       de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
       en: Read from the device if available. Only set if the device does not report a value.
+  - name: maxsoc
+    service: sunspec/read?value=802:SocRsvMax,802:SoCMax&{modbus}
+    fallback: true
+    help:
+      de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: Read from the device if available. Only set if the device does not report a value.
   - name: watchdog
     default: 60s
 render: |
