@@ -16,9 +16,6 @@ import (
 // forcing a fresh read on the next cycle.
 const cacheTTL = 2 * time.Second
 
-// defaultReadTimeout bounds the wait for a response when no timeout is configured
-const defaultReadTimeout = 2 * time.Second
-
 // cache de-duplicates block reads across all AA55UDP instances so multiple
 // sources covering the same (host, block) share one UDP exchange per cycle.
 var cache = modbus.NewCache(cacheTTL)
@@ -43,7 +40,7 @@ type AA55UDP struct {
 	scale    float64
 	cacheKey string        // precomputed cache key (remoteAddr/pdu); empty disables caching
 	delay    time.Duration // minimum gap between sends to the inverter (0 disables)
-	timeout  time.Duration // response read timeout (<= 0 uses defaultReadTimeout)
+	timeout  time.Duration // response read timeout
 
 	// write mode (set by NewSetter)
 	id       byte
@@ -279,11 +276,7 @@ func (p *AA55UDP) sendRecv(packet []byte) ([]byte, error) {
 		return nil, fmt.Errorf("write: %w", err)
 	}
 
-	timeout := p.timeout
-	if timeout <= 0 {
-		timeout = defaultReadTimeout
-	}
-	if err := p.conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
+	if err := p.conn.SetReadDeadline(time.Now().Add(p.timeout)); err != nil {
 		return nil, fmt.Errorf("deadline: %w", err)
 	}
 

@@ -55,8 +55,9 @@ func NewAA55UDPFromConfig(ctx context.Context, other map[string]any) (Plugin, er
 		Delay    time.Duration
 		Timeout  time.Duration
 	}{
-		Id:    int(aa55.InverterAddr),
-		Scale: 1.0,
+		Id:      int(aa55.InverterAddr),
+		Scale:   1.0,
+		Timeout: 2 * time.Second,
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
