@@ -26,10 +26,10 @@ params:
   - preset: battery-params
   - name: capacity
     default: 2.11 # kWh
-  - name: minsoc
+  - name: minsoc+set
     default: 10
     required: true
-  - name: maxsoc
+  - name: maxsoc+set
     default: 100
     required: true
   - name: maxchargepower+set

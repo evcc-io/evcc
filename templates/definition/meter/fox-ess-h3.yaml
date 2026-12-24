@@ -25,9 +25,9 @@ params:
       de: Maximaler Batterieentladestrom in A, wird beim Verlassen des Haltemodus zurückgeschrieben. Werkseinstellung 26 A bei H3.
   - name: capacity
     advanced: true
-  - name: minsoc
+  - name: minsoc+set
     advanced: true
-  - name: maxsoc
+  - name: maxsoc+set
     advanced: true
 render: |
   type: custom

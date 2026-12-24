@@ -53,6 +53,8 @@ params:
         Reads the power of an AC-coupled third-party inverter on the Sigen Energy Gateway (register 30194) instead of the Sigen inverter's PV power.
         Add the device as an additional PV meter. The Modbus ID is ignored (always 247).
   - preset: battery-params
+  - name: minsoc+set
+  - name: maxsoc+set
 render: |
   type: custom
   {{- if eq .usage "grid" }}

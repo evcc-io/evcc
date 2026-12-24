@@ -18,6 +18,8 @@ params:
     baudrate: 115200
     comset: 8N1
   - preset: battery-params
+  - name: minsoc+set
+  - name: maxsoc+set
   # battery control
   - name: defaultmode
     default: 2

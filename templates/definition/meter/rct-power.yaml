@@ -30,9 +30,9 @@ params:
   - preset: battery-params
   - name: maxchargepower+set
   - name: maxdischargepower+set
-  - name: minsoc
+  - name: minsoc+set
     default: 7
-  - name: maxsoc
+  - name: maxsoc+set
     default: 97
   - name: capacity2
     unit: kWh

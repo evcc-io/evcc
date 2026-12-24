@@ -43,7 +43,7 @@ params:
     required: true
   - name: maxdischargepower+set
     required: true
-  - name: minsoc
+  - name: minsoc+set
     default: 10
     pattern:
       regex: ^([5-9]|[1-9][0-9]|100)$
@@ -51,7 +51,7 @@ params:
     help:
       de: Wird als Entladegrenze an den Wechselrichter geschrieben und vom Optimizer verwendet. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird. Mindestwert 5 %.
       en: Written to the inverter as the discharge limit and used by the optimizer. Only set a value supported by the battery. Minimum value is 5%.
-  - name: maxsoc
+  - name: maxsoc+set
     help:
       de: Wird als Ladegrenze an den Wechselrichter geschrieben und vom Optimizer verwendet. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird.
       en: Written to the inverter as the charge limit and used by the optimizer. Only set a value supported by the battery.

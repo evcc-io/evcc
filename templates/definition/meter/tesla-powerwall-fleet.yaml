@@ -50,7 +50,7 @@ params:
     help:
       en: optional product identifier of the energy site, use to override autodetection
       de: optionale Product ID dieser Energy Site, zum Übersteuern der automatischen Erkennung
-  - name: minsoc
+  - name: minsoc+set
     default: 20
     advanced: true
     help:

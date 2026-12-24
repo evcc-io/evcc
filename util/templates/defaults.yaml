@@ -171,18 +171,26 @@ params:
     default: 0
     type: int
     usages: ["battery"]
+  - name: minsoc+set # battery control writes the value to the device
+    help:
+      de: Untere Grenze wie am Batteriesystem eingestellt. Wird vom Optimizer genutzt. Die Batteriesteuerung schreibt diesen Wert auch in das Gerät.
+      en: Lower limit as configured on the battery system. Used by optimizer. Battery control also writes this value to the device.
   - name: maxsoc
     unit: "%"
     description:
       de: Maximaler Ladestand
       en: Maximum charge
     help:
-      de: Obere Grenze wie am Batteriesystem eingestellt. Genutzt vom Optimizer und, bei manchen Geräten, für Netzladen.
-      en: Upper limit as configured on the battery system. Used by optimizer and, on some devices, for grid charging.
+      de: Obere Grenze wie am Batteriesystem eingestellt. Wird vom Optimizer genutzt.
+      en: Upper limit as configured on the battery system. Used by optimizer.
     example: 95
     default: 100
     type: int
     usages: ["battery"]
+  - name: maxsoc+set # battery control writes the value to the device
+    help:
+      de: Obere Grenze wie am Batteriesystem eingestellt. Wird vom Optimizer genutzt. Die Batteriesteuerung schreibt diesen Wert auch in das Gerät.
+      en: Upper limit as configured on the battery system. Used by optimizer. Battery control also writes this value to the device.
   - name: mincurrent
     unit: A
     description:

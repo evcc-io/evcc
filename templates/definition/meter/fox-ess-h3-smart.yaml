@@ -34,9 +34,9 @@ params:
     help:
       en: Battery max charge current in A, written back when leaving holdcharge mode. Inverter default is 50 A for H3-Pro/Smart.
       de: Maximaler Batterieladestrom in A, wird beim Verlassen der Ladesperre zurückgeschrieben. Werkseinstellung 50 A bei H3-Pro/Smart.
-  - name: minsoc
+  - name: minsoc+set
     default: 10
-  - name: maxsoc
+  - name: maxsoc+set
     default: 100
 render: |
   type: custom
