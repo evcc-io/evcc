@@ -433,7 +433,7 @@ render: |
                   type: writemultiple
                   decode: uint32
             - source: const
-              value: 0xFFFFFFFF # No limit
+              value: 0 # Set discharge limit to 0W
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
@@ -535,7 +535,7 @@ render: |
                   decode: uint16
             {{- if eq .firmware ">=01.01.00.28.15" }}
             - source: const
-              value: 0xFFFFFFFF # No limit
+              value: 0 # Set charge limit to 0W
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
