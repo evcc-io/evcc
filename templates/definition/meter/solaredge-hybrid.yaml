@@ -302,7 +302,8 @@ render: |
                 type: writesingle
                 encoding: uint16
           - source: fallback
-            value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
+            value: {{ include "gridchargepower-setpoint" . }}
+            limit: {{ include "gridchargepower-limit" . }} # cap at the rating
             fallback:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -412,7 +413,17 @@ render: |
                 address: 0xE010 # StorageRemoteCtrl_DischargeLimit
                 type: writemultiple
                 encoding: float32s
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower:
+    source: fallback
+    value: {{ include "gridchargepower-setpoint" . }}
+    limit: {{ include "gridchargepower-limit" . }} # cap at the rating
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
+        type: holding
+        decode: float32nans
   {{- end }}
   capacity: # a configured value overrides it
     source: fallback

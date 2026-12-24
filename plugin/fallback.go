@@ -15,11 +15,13 @@ import (
 var ErrNoValue = errors.New("no value")
 
 // fallbackPlugin provides a configured value, or reads it once from the fallback source if unset.
+// With limit, the configured value is capped at the fallback reading while that is available.
 // As setter it writes that value to the set target, ignoring the value passed in.
 type fallbackPlugin struct {
 	ctx   context.Context
 	scale float64
 	set   *Config
+	limit float64 // configured value to be capped, 0 if not limited
 
 	mu     sync.Mutex
 	val    float64
@@ -38,6 +40,7 @@ func NewFallbackFromConfig(ctx context.Context, other map[string]any) (Plugin, e
 		Fallback *Config
 		Scale    float64
 		Set      *Config
+		Limit    bool
 	}{
 		Scale: 1,
 	}
@@ -65,8 +68,11 @@ func NewFallbackFromConfig(ctx context.Context, other map[string]any) (Plugin, e
 			return nil, fmt.Errorf("invalid value: %v", val)
 		}
 		if val != 0 {
-			p.val, p.read = val, true
-			return p, nil
+			if !cc.Limit {
+				p.val, p.read = val, true
+				return p, nil
+			}
+			p.limit = val
 		}
 	}
 
@@ -143,27 +149,46 @@ func numericGetter(ctx context.Context, c *Config) (func() (float64, error), err
 	}, nil
 }
 
-// value returns the configured value or the first valid, non-zero fallback reading
+// readSource returns a valid, non-zero fallback reading
+func (p *fallbackPlugin) readSource() (float64, error) {
+	v, err := p.source()
+	if err != nil {
+		return 0, fmt.Errorf("fallback: %w", err)
+	}
+	if !isFinite(v) {
+		return 0, fmt.Errorf("fallback: %w: %v", ErrNoValue, v)
+	}
+	// zero means unavailable, e.g. a decoded NaN register
+	if v == 0 {
+		return 0, fmt.Errorf("fallback: %w", ErrNoValue)
+	}
+	return v, nil
+}
+
+// value returns the configured value or the first valid, non-zero fallback reading, scaled
 func (p *fallbackPlugin) value() (float64, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
+	val := p.val
 	if !p.read {
-		v, err := p.source()
-		if err != nil {
-			return 0, fmt.Errorf("fallback: %w", err)
+		v, err := p.readSource()
+		switch {
+		case err == nil:
+			if p.limit != 0 {
+				v = min(v, p.limit)
+			}
+			val = v
+			p.val, p.read = v, true
+		case p.limit != 0:
+			// use the configured value, retry reading the limit next time
+			val = p.limit
+		default:
+			return 0, err
 		}
-		if !isFinite(v) {
-			return 0, fmt.Errorf("fallback: %w: %v", ErrNoValue, v)
-		}
-		// zero means unavailable, e.g. a decoded NaN register
-		if v == 0 {
-			return 0, fmt.Errorf("fallback: %w", ErrNoValue)
-		}
-		p.val, p.read = v, true
 	}
 
-	v := p.scale * p.val
+	v := p.scale * val
 	if !isFinite(v) {
 		return 0, fmt.Errorf("invalid value: %v", v)
 	}
