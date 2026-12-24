@@ -318,6 +318,11 @@ type batterySocLimitsCtx struct {
 
 func (m *batterySocLimitsCtx) getters(ctx context.Context) (func() (float64, error), func() (float64, error), error) {
 	minG, err := resolveFloat(ctx, m.MinSoc)
+	if errors.Is(err, plugin.ErrNoValue) {
+		// not all devices provide the reserve, other errors must not end up as limit 0
+		util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).DEBUG.Printf("minsoc: %v", err)
+		minG, err = nil, nil
+	}
 	if err != nil {
 		return nil, nil, err
 	}

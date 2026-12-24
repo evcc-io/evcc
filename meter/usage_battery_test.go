@@ -339,6 +339,17 @@ func TestBatterySocLimits(t *testing.T) {
 	}
 }
 
+// TestBatteryMinSocPluginError ensures a failing plugin is not mistaken for a limit of 0
+func TestBatteryMinSocPluginError(t *testing.T) {
+	cc := batterySocLimitsCtx{MinSoc: map[string]any{"source": "invalid"}}
+
+	_, err := cc.Decorator(t.Context())
+	require.Error(t, err)
+
+	_, err = cc.LimitController(t.Context(), nil, nil)
+	require.Error(t, err)
+}
+
 func TestBatteryPowerLimitsWithDefault(t *testing.T) {
 	for _, tc := range []struct {
 		name                     string
