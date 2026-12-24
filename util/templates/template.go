@@ -189,6 +189,17 @@ func (t *Template) validate(optionalProtocols bool) error {
 	return nil
 }
 
+// ResolveOverrides replaces suffixed params like `maxchargepower+set` by their base param
+func (t *Template) ResolveOverrides() error {
+	for i := range t.Params {
+		if err := ConfigDefaults.resolveOverride(&t.Params[i]); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 // add the referenced base Params and overwrite existing ones
 func (t *Template) ResolvePresets() error {
 	currentParams := make([]Param, len(t.Params))
