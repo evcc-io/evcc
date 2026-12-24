@@ -3,12 +3,12 @@ package core
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/db/settings"
-	"github.com/evcc-io/evcc/util/modbus"
+	"github.com/evcc-io/evcc/util/config"
 	optimizer "github.com/evcc-io/optimizer/client"
 	"github.com/samber/lo"
 )
@@ -16,6 +16,14 @@ import (
 // exportCurtailRestore holds the percent to restore per device curtailed by the optimizer,
 // persisted to release the devices after a restart
 const exportCurtailRestore settings.Value[map[string]int] = "optimizerCurtailRestore"
+
+// storeExportRestore writes to the database right away to survive a crash
+func storeExportRestore(restore map[string]int) error {
+	if err := exportCurtailRestore.Set(restore); err != nil {
+		return err
+	}
+	return settings.Persist()
+}
 
 // exportLimiters returns the curtailment devices that leave self-consumption alone
 func (site *Site) exportLimiters() []curtailable {
@@ -62,40 +70,45 @@ func (site *Site) curtailExport(now time.Time) error {
 	until := site.optimizer.curtailUntil
 	site.RUnlock()
 
-	restore := exportCurtailRestore.Get()
+	// drop entries of removed devices, a new one may reuse the name
+	restore := lo.PickBy(exportCurtailRestore.Get(), func(key string, _ int) bool {
+		return slices.ContainsFunc(site.curtailers, func(dev config.Device[api.Curtailer]) bool {
+			return dev.Config().Name == key
+		})
+	})
 
 	if now.Before(until) && site.optimizerCurtailsExport() {
-		return site.stopExport(restore)
+		return site.stopExport(restore, until)
 	}
 	return site.restoreExport(restore)
 }
 
-func (site *Site) stopExport(restore map[string]int) error {
+func (site *Site) stopExport(restore map[string]int, until time.Time) error {
 	var errs error
 
 	for _, m := range site.exportLimiters() {
-		if site.exportStopped[m.key] {
+		// written again in every slot, a device may have reset its limit meanwhile
+		if site.exportStopped[m.key].Equal(until) {
 			continue
 		}
 
 		// a stored percent is older than a failed write or a restart, the device may already read zero
 		if _, ok := restore[m.key]; !ok {
-			percent, err := backoff.RetryWithData(m.CurtailedPercent, modbus.Backoff())
+			// single attempt, the next cycle retries without blocking the control loop
+			percent, err := m.CurtailedPercent()
 			if errors.Is(err, api.ErrNotAvailable) {
-				percent, err = 100, nil
+				// no limit to restore afterwards: leave the device alone
+				continue
 			}
 			if err != nil {
 				errs = errors.Join(errs, fmt.Errorf("%s curtailed: %w", m.name, err))
 				continue
 			}
 
-			if restore == nil {
-				restore = make(map[string]int)
-			}
 			restore[m.key] = percent
 
 			// stored before writing, a crash in between must not leave the device curtailed
-			if err := exportCurtailRestore.Set(restore); err != nil {
+			if err := storeExportRestore(restore); err != nil {
 				errs = errors.Join(errs, err)
 				continue
 			}
@@ -107,9 +120,9 @@ func (site *Site) stopExport(restore map[string]int) error {
 		}
 
 		if site.exportStopped == nil {
-			site.exportStopped = make(map[string]bool)
+			site.exportStopped = make(map[string]time.Time)
 		}
-		site.exportStopped[m.key] = true
+		site.exportStopped[m.key] = until
 		site.log.DEBUG.Printf("%s curtail: optimizer stops export", m.name)
 	}
 
@@ -145,7 +158,7 @@ func (site *Site) restoreExport(restore map[string]int) error {
 		site.log.DEBUG.Printf("%s curtail: optimizer restores %d%%", m.name, percent)
 		delete(restore, m.key)
 		delete(site.exportStopped, m.key)
-		errs = errors.Join(errs, exportCurtailRestore.Set(restore))
+		errs = errors.Join(errs, storeExportRestore(restore))
 	}
 
 	return errs

@@ -87,8 +87,8 @@ type Site struct {
 	dimmed         *dimApplied
 	curtailPercent *int
 
-	// devices the optimizer has set to zero export, control loop only
-	exportStopped map[string]bool
+	// end of the slot the optimizer last set the device to zero export for, control loop only
+	exportStopped map[string]time.Time
 
 	// battery settings
 	prioritySoc               float64  // prefer battery up to this Soc

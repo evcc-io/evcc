@@ -1,11 +1,12 @@
 package core
 
 import (
+	"time"
+
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/messenger"
 	"github.com/evcc-io/evcc/tariff"
-	"time"
 )
 
 // evSuggestion notifies when the optimizer's advisory action for a device changes

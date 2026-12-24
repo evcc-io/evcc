@@ -139,3 +139,38 @@ func TestPlanCurtailsExport(t *testing.T) {
 func TestExportCurtailedSolar(t *testing.T) {
 	assert.Equal(t, []float32{0, 200, 300}, exportCurtailedSolar([]float32{0, 200, 900}, []float32{100, 200, 300}))
 }
+
+// A device may lose its limit, so it is written again in the next slot without forgetting the original one.
+func TestCurtailExportNextSlot(t *testing.T) {
+	now := time.Now()
+	m := &exportLimiter{curtailableMeter{percent: 70}}
+	site := exportSite(t, m)
+
+	for i := range 2 {
+		site.setExportCurtailed(true, now.Add(time.Duration(i+1)*time.Minute))
+		require.NoError(t, site.curtailExport(now))
+	}
+	require.NoError(t, site.curtailExport(now.Add(time.Hour)))
+	assert.Equal(t, []int{0, 0, 70}, m.setCalls)
+}
+
+func TestCurtailExportUnknownLimit(t *testing.T) {
+	now := time.Now()
+	m := &exportLimiter{curtailableMeter{getErr: api.ErrNotAvailable}}
+	site := exportSite(t, m)
+
+	site.setExportCurtailed(true, now.Add(time.Minute))
+	require.NoError(t, site.curtailExport(now))
+	assert.Empty(t, m.setCalls)
+}
+
+func TestCurtailExportRemovedDevice(t *testing.T) {
+	now := time.Now()
+	m := &exportLimiter{curtailableMeter{percent: 70}}
+	site := exportSite(t, m)
+	require.NoError(t, exportCurtailRestore.Set(map[string]int{"removed": 30}))
+
+	site.setExportCurtailed(true, now.Add(time.Minute))
+	require.NoError(t, site.curtailExport(now))
+	assert.Equal(t, map[string]int{"a": 70}, exportCurtailRestore.Get())
+}

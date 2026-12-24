@@ -911,6 +911,9 @@ components:
         chargerFeatureDemandWeekday:
           description: Heating device demand forecast uses same-weekday average over past 4 weeks.
           type: boolean
+        chargerFeatureExportLimit:
+          description: Only used by curtailment devices, always false for loadpoints.
+          type: boolean
         chargerFeatureHeating:
           description: Charger is a heating device. SoC values represent temperature in degrees.
           type: boolean
@@ -1198,6 +1201,7 @@ components:
         - chargerFeatureContinuous
         - chargerFeatureDemandTemperature
         - chargerFeatureDemandWeekday
+        - chargerFeatureExportLimit
         - chargerFeatureHeating
         - chargerFeatureIntegratedDevice
         - chargerFeatureOffline
