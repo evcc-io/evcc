@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -185,19 +186,45 @@ func TestWakeupNonblocking(t *testing.T) {
 		identity.tokenSource = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})
 		v := NewAPI(log, identity)
 		blocked := make(chan struct{})
+		var calls atomic.Int32
 		v.Client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			calls.Add(1)
 			<-blocked
 			return &http.Response{StatusCode: http.StatusBadRequest, Header: make(http.Header),
 				Body: io.NopCloser(strings.NewReader(""))}, nil
 		})
 		require.NoError(t, v.Wakeup("test-vin"))
 		synctest.Wait()
-		require.ErrorIs(t, v.Wakeup("test-vin"), api.ErrMustRetry)
+		require.NoError(t, v.Wakeup("test-vin"))
+		synctest.Wait()
+		assert.EqualValues(t, 1, calls.Load(), "overlapping wake-up must not start another sequence")
 		close(blocked)
 		synctest.Wait()
-		require.True(t, v.wakeup.TryLock())
-		v.wakeup.Unlock()
+		require.NoError(t, v.Wakeup("test-vin"))
+		synctest.Wait()
+		assert.EqualValues(t, 2, calls.Load())
 	})
+}
+
+// TestStatusEmptyFirstResponse verifies that only the event id of the first response matters.
+func TestStatusEmptyFirstResponse(t *testing.T) {
+	log := util.NewLogger("saic")
+	identity := NewIdentity(log, "", "", "https://example.com/")
+	identity.tokenSource = oauth2.StaticTokenSource(new(oauth2.Token))
+	v := NewAPI(log, identity)
+	v.Client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		header := make(http.Header)
+		header.Set("event-id", "accepted")
+		var body string
+		if r.Header.Get("event-id") == "accepted" {
+			body = `{"code":0,"data":{"chrgMgmtData":{"bmsPackSOCDsp":500}}}`
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: header,
+			Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	res, err := v.Status("test-vin")
+	require.NoError(t, err)
+	assert.EqualValues(t, 500, res.ChrgMgmtData.BmsPackSOCDsp)
 }
 
 func TestCompletionMissingEvent(t *testing.T) {

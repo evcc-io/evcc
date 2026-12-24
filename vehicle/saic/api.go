@@ -39,7 +39,7 @@ type API struct {
 	mu     sync.Mutex
 	state  reqState
 	result requests.ChargeStatus // pending background response
-	wakeup sync.Mutex
+	waking bool                  // wake-up in progress
 }
 
 // NewAPI creates a new vehicle
@@ -98,7 +98,7 @@ func (v *API) doRepeatedRequest(path string, event_id string) error {
 		event_id)
 
 	var res requests.Answer[requests.ChargeStatus]
-	if _, err = v.doRequest(req, &res); err == nil {
+	if _, err = v.doRequest(req, &res, false); err == nil {
 		v.store(res.Data)
 	}
 	return err
@@ -123,7 +123,8 @@ func (v *API) repeatRequest(path string, event_id string) {
 	v.mu.Unlock()
 }
 
-func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T]) (string, error) {
+// doRequest executes the request and decodes the answer. Undecodable answers are an error only if strict.
+func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T], strict bool) (string, error) {
 	resp, err := v.Do(req)
 	if err != nil {
 		return "", err
@@ -141,29 +142,17 @@ func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T]) (s
 
 	event_id := resp.Header.Get("event-id")
 
-	discardResult := result == nil
-	if discardResult {
-		if err := request.ResponseError(resp); err != nil {
-			return event_id, err
-		}
-		result = new(requests.Answer[T])
-	}
-
 	body, err2 := requests.DecodeResponse(resp)
 	if err2 != nil {
 		return event_id, fmt.Errorf("decrypt: %w", err2)
 	}
 
-	if discardResult && len(body) == 0 {
-		return event_id, nil
-	}
-
-	if !discardResult {
-		v.log.TRACE.Printf("recv: %s", body)
-	}
+	v.log.TRACE.Printf("recv: %s", body)
 
 	if err2 := json.Unmarshal(body, result); err2 != nil {
-		return event_id, fmt.Errorf("decode response: %w", err2)
+		if strict {
+			return event_id, fmt.Errorf("decode response: %w", err2)
+		}
 	} else if result.Code != 0 {
 		switch result.Code {
 		case 4:
@@ -191,12 +180,21 @@ func (v *API) Vehicles() ([]Vehicle, error) {
 */
 
 func (v *API) Wakeup(vin string) error {
-	if !v.wakeup.TryLock() {
-		return api.ErrMustRetry
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if v.waking {
+		v.log.DEBUG.Println("wake-up: already in progress")
+		return nil
 	}
+	v.waking = true
 
 	go func() {
-		defer v.wakeup.Unlock()
+		defer func() {
+			v.mu.Lock()
+			v.waking = false
+			v.mu.Unlock()
+		}()
 
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
@@ -280,7 +278,7 @@ func (v *API) completeRequest(ctx context.Context, method, path, body string, re
 		}
 
 		var res requests.Answer[json.RawMessage]
-		next, err := v.doRequest(req.WithContext(ctx), &res)
+		next, err := v.doRequest(req.WithContext(ctx), &res, true)
 		if eventID == "0" && next != "" && next != "0" {
 			eventID = next
 		}
@@ -331,7 +329,7 @@ func (v *API) Status(vin string) (requests.ChargeStatus, error) {
 		"")
 
 	var res requests.Answer[requests.ChargeStatus]
-	event_id, err := v.doRequest(req, &res)
+	event_id, err := v.doRequest(req, &res, false)
 	if err != nil {
 		return zero, err
 	}
@@ -351,7 +349,7 @@ func (v *API) Status(vin string) (requests.ChargeStatus, error) {
 		event_id)
 
 	// answer not yet available, keep polling in the background
-	if _, err = v.doRequest(req, &res); err == api.ErrMustRetry {
+	if _, err = v.doRequest(req, &res, false); err == api.ErrMustRetry {
 		v.mu.Lock()
 		v.state = stateRunning
 		v.mu.Unlock()
