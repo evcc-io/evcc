@@ -22,7 +22,8 @@ params:
   - name: port
     default: 7979
   - preset: battery-params
-  - name: maxchargepower+set
+  - name: maxchargepower
+  - name: gridchargepower+set
   - name: cache
     default: 5s
 render: |
@@ -123,9 +124,10 @@ render: |
                   - source: http
                     method: PUT
                     uri: http://{{ .host }}:{{ .port }}/rest/devices/battery/C24
-                    body: {{ or .maxchargepower 99000 }}
+                    body: {{ or (include "gridchargepower-setpoint" . | int) 99000 }}
           default:
             source: error
             error: ErrNotAvailable
   {{- include "battery-params" . }}
+  {{- include "battery-gridchargepower" . }}
   {{- end }}

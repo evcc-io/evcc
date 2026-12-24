@@ -34,9 +34,10 @@ params:
   - name: maxchargepower+set
     service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
     fallback: true
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     service: modbus/read?address=40191&type=holding&encoding=uint32nan&{modbus}
     fallback: true
+  - name: gridchargepower+set
   - name: watchdog
     default: 60s
     usages: ["battery"]
@@ -321,8 +322,8 @@ render: |
                 address: 40236 # CmpBMS.OpMod - Betriebsart des BMS
                 type: writemultiple
                 decode: uint32
-          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40793 "comment" "CmpBMS.BatChaMinW - Minimale Batterieladeleistung") | indent 8 }}
-          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40795 "comment" "CmpBMS.BatChaMaxW - Maximale Batterieladeleistung") | indent 8 }}
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40793 "comment" "CmpBMS.BatChaMinW - Minimale Batterieladeleistung" "value" (include "gridchargepower-setpoint" .)) | indent 8 }}
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40795 "comment" "CmpBMS.BatChaMaxW - Maximale Batterieladeleistung" "value" (include "gridchargepower-setpoint" .)) | indent 8 }}
           - source: const
             value: 0
             set:
@@ -403,4 +404,5 @@ render: |
   {{- include "sma-capacity" . }}
   {{- include "battery-minmaxsoc" . }}
   {{- include "sma-battery-power" . }}
+  {{- include "battery-gridchargepower" . }}
   {{- end }}

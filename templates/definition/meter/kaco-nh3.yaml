@@ -43,6 +43,7 @@ params:
     required: true
   - name: maxdischargepower+set
     required: true
+  - name: gridchargepower+set
   - name: minsoc+set
     default: 10
     pattern:
@@ -334,7 +335,7 @@ render: |
                   script: |
                     power := 0
                     if batteryMode == 3 {
-                      power = -{{ .maxchargepower }}
+                      power = -{{ include "gridchargepower-setpoint" . }}
                     } else if batteryMode == 5 {
                       power = {{ .maxdischargepower }}
                     }
@@ -397,4 +398,5 @@ render: |
                 source: go
                 <<: *setpoint
   {{- include "battery-params" . }}
+  {{- include "battery-gridchargepower" . }}
   {{- end }}

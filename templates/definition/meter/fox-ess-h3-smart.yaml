@@ -16,8 +16,9 @@ params:
     id: 247
   - name: maxacpower
   - preset: battery-params
-  - name: maxchargepower+set
+  - name: maxchargepower
     required: true
+  - name: gridchargepower+set
   - name: maxdischargecurrent
     required: true
     description:
@@ -304,7 +305,7 @@ render: |
                 type: writesingle
                 encoding: uint16
           - source: const
-            value: {{ mul .maxchargepower -1 }} # negative power means charging
+            value: {{ mul (include "gridchargepower-setpoint" .) -1 }} # negative power means charging
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -353,4 +354,5 @@ render: |
                 type: writesingle
                 encoding: uint16
   {{- include "battery-params" . }}
+  {{- include "battery-gridchargepower" . }}
   {{- end }}

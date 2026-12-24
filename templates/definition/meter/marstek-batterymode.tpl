@@ -146,7 +146,7 @@ batterymode:
             decode: uint16
       # Set Forcible Charge Power
       - source: const
-        value: {{ .maxchargepower }}
+        value: {{ include "gridchargepower-setpoint" . }}
         set:
           source: modbus
           {{- include "modbus" . | indent 10 }}

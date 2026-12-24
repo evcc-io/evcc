@@ -27,6 +27,7 @@ params:
   - name: maxchargepower+set
     default: 5000
   - name: maxdischargepower+set
+  - name: gridchargepower+set
   - name: watchdog
     default: 60s
     usages: ["battery"]
@@ -284,7 +285,7 @@ render: |
                 type: writemultiple
                 decode: uint16
           - source: const
-            value: {{ sub 32000 (.maxchargepower | int) }}
+            value: {{ sub 32000 (include "gridchargepower-setpoint" . | int) }}
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -527,4 +528,5 @@ render: |
                 type: writemultiple
                 decode: uint16
   {{- include "battery-params" . }}
+  {{- include "battery-gridchargepower" . }}
   {{- end }}

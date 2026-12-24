@@ -23,12 +23,13 @@ params:
     service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
     fallback: true
     advanced: true
-  - name: maxchargepower+set
+  - name: maxchargepower
     service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
     fallback: true
   - name: maxdischargepower
     service: modbus/read?address=40191&type=holding&encoding=uint32nan&{modbus}
     fallback: true
+  - name: gridchargepower+set
   - name: watchdog
     default: 60s
   - name: chargepower
@@ -101,7 +102,7 @@ render: |
         set:
           source: sequence
           set:
-          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40149 "comment" "SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WSpt" "decode" "int32" "scale" "-1") | indent 8 }}
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40149 "comment" "SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WSpt" "decode" "int32" "scale" "-1" "value" (include "gridchargepower-setpoint" .)) | indent 8 }}
           - source: const
             value: 802 # aktiv (Act)
             set:
@@ -114,3 +115,4 @@ render: |
   {{- include "sma-capacity" . }}
   {{- include "battery-minmaxsoc" . }}
   {{- include "sma-battery-power" . }}
+  {{- include "battery-gridchargepower" . }}

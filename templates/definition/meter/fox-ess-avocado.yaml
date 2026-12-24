@@ -32,12 +32,13 @@ params:
   - name: maxsoc+set
     default: 100
     required: true
-  - name: maxchargepower+set
+  - name: maxchargepower
     default: 1200
     required: true
   - name: maxdischargepower+set
     default: 800
     required: true
+  - name: gridchargepower+set
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -254,7 +255,7 @@ render: |
                 type: writesingle
                 encoding: uint16
           - source: const
-            value: {{ .maxchargepower }}
+            value: {{ include "gridchargepower-setpoint" . }}
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -294,4 +295,5 @@ render: |
                 type: writemultiple
                 encoding: int32
   {{- include "battery-params" . }}
+  {{- include "battery-gridchargepower" . }}
   {{- end }}

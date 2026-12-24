@@ -56,10 +56,10 @@ register:
   decode: uint32nan
 {{- end }}
 
-{{/* writes the configured power limit or the nameplate rating as setpoint, args: ctx, rating (charge|discharge), address, comment, decode, scale */}}
+{{/* writes the configured power limit or the nameplate rating as setpoint, args: ctx, rating (charge|discharge), address, comment, decode, scale, value (overrides the configured power limit) */}}
 {{ define "sma-rated-setpoint" }}
 - source: fallback
-  value: {{ with index .ctx (printf "max%spower" .rating) }}{{ . }}{{ end }} # configured value overrides the rating
+  value: {{ with default (index .ctx (printf "max%spower" .rating)) .value }}{{ . }}{{ end }} # configured value overrides the rating
   fallback:
     {{- include (printf "sma-rating-%s" .rating) .ctx | indent 4 }}
   {{- with .scale }}

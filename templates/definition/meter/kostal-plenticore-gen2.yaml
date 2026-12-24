@@ -50,10 +50,11 @@ params:
     service: modbus/read?address=1042&type=holding&encoding=float32&wordorder={endianness}&{modbus}
   - name: maxsoc
     service: modbus/read?address=1044&type=holding&encoding=float32&wordorder={endianness}&{modbus}
-  - name: maxchargepower+set
+  - name: maxchargepower
     service: modbus/read?address=1038&type=holding&encoding=float32&wordorder={endianness}&resulttype=int&{modbus}
   - name: maxdischargepower+set
     service: modbus/read?address=1040&type=holding&encoding=float32&wordorder={endianness}&resulttype=int&{modbus}
+  - name: gridchargepower+set
   - name: maxchargerate
     deprecated: true
   - name: watchdog
@@ -128,11 +129,11 @@ render: |
               address: 1040 # Battery max. discharge power limit, absolute [W]
               type: writemultiple
               encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
-      {{- if .maxchargepower }}
+      {{- if include "gridchargepower-setpoint" . }}
       - case: 3 # charge
         set:
           source: const
-          value: -{{ .maxchargepower }} # W
+          value: -{{ include "gridchargepower-setpoint" . }} # W
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -178,4 +179,5 @@ render: |
       scale: 0.001 # Wh to kWh
   {{- include "battery-minmaxsoc" . }}
   {{- include "battery-power" . }}
+  {{- include "battery-gridchargepower" . }}
   {{- end }}

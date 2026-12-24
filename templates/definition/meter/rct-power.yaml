@@ -28,8 +28,9 @@ params:
     advanced: true
     usages: ["pv"]
   - preset: battery-params
-  - name: maxchargepower+set
+  - name: maxchargepower
   - name: maxdischargepower+set
+  - name: gridchargepower+set
   - name: minsoc+set
     default: 7
   - name: maxsoc+set
@@ -53,5 +54,6 @@ render: |
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- include "battery-params" . }}
+  {{- include "battery-gridchargepower" . }}
   capacity2: {{ .capacity2 }} # kWh
   externalpower: {{ .externalpower }}

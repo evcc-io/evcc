@@ -37,10 +37,11 @@ params:
       de: Liest Bezug und Einspeisung aus den Registern 36120/36104. Für neuere Modelle wie ETA-G20, bei denen Register 36017 immer 0 liefert.
       en: Read grid import and export energy from registers 36120/36104. For newer models like ETA-G20 where register 36017 always returns 0.
   - preset: battery-params
-  - name: maxchargepower+set
+  - name: maxchargepower
     default: 10000
   - name: maxdischargepower
     default: 10000
+  - name: gridchargepower+set
   - name: minsoc
     default: 10
   - name: maxsoc
@@ -325,7 +326,7 @@ render: |
               type: writesingle
               encoding: uint16
         - source: const
-          value: {{ .maxchargepower }} # For charge battery mode: Maximum allowed power from Grid in W 
+          value: {{ include "gridchargepower-setpoint" . }} # For charge battery mode: Maximum allowed power from Grid in W 
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -334,4 +335,5 @@ render: |
               type: writemultiple
               encoding: uint16
   {{- include "battery-params" . }}
+  {{- include "battery-gridchargepower" . }}
   {{- end }}
