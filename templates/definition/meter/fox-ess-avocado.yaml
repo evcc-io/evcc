@@ -26,10 +26,10 @@ params:
   - preset: battery-params
   - name: capacity
     default: 2.11 # kWh
-  - name: minsoc+set
+  - name: minsoc
     default: 10
     required: true
-  - name: maxsoc+set
+  - name: maxsoc
     default: 100
     required: true
   - name: maxchargepower
@@ -181,24 +181,6 @@ render: |
               {{- include "modbus" . | indent 12 }}
               register:
                 address: 46001 # Remote Control Mode
-                type: writesingle
-                encoding: uint16
-          - source: const
-            value: {{ .minsoc }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 46609 # Minimum SOC
-                type: writesingle
-                encoding: uint16
-          - source: const
-            value: {{ .maxsoc }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 46610 # Maximum SOC
                 type: writesingle
                 encoding: uint16
       - case: 2 # holddischarge - stop battery discharge
