@@ -40,7 +40,7 @@ params:
     service: modbus/read?address=5000&type=input&encoding=uint16&scale=100&{modbus}
     fallback: true
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     service: modbus/read?address=5627&type=input&encoding=uint16&scale=100&{modbus}
     fallback: true
   - name: maxdischargepower

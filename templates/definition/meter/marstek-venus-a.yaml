@@ -27,7 +27,7 @@ params:
     default: 11
   - name: maxsoc
     default: 100
-  - name: maxchargepower
+  - name: maxchargepower+set
     required: true
     help:
       de: Für erzwungenes Laden des Speichers. Venus A 1200 W, Venus D 2200 W

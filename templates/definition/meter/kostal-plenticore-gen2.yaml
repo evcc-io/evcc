@@ -50,7 +50,7 @@ params:
     service: modbus/read?address=1042&type=holding&encoding=float32&wordorder={endianness}&{modbus}
   - name: maxsoc
     service: modbus/read?address=1044&type=holding&encoding=float32&wordorder={endianness}&{modbus}
-  - name: maxchargepower
+  - name: maxchargepower+set
     service: modbus/read?address=1038&type=holding&encoding=float32&wordorder={endianness}&resulttype=int&{modbus}
   - name: maxdischargepower
     service: modbus/read?address=1040&type=holding&encoding=float32&wordorder={endianness}&resulttype=int&{modbus}

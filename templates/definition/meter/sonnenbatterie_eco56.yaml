@@ -22,6 +22,7 @@ params:
   - name: port
     default: 7979
   - preset: battery-params
+  - name: maxchargepower+set
   - name: cache
     default: 5s
 render: |

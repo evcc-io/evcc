@@ -24,7 +24,7 @@ params:
   - name: maxacpower
     deprecated: true
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     default: 2500
   - name: maxdischargepower
     default: 800

@@ -28,6 +28,7 @@ params:
     advanced: true
     usages: ["pv"]
   - preset: battery-params
+  - name: maxchargepower+set
   - name: minsoc
     default: 7
   - name: maxsoc

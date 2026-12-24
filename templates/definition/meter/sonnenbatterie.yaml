@@ -34,7 +34,7 @@ params:
     pattern:
       regex: "^(0|[5-9]|[1-9][0-9]|100)$" # backup buffer rejects 1-4
       examples: ["0", "5", "25", "100"]
-  - name: maxchargepower
+  - name: maxchargepower+set
     default: 3300
   - name: token
     help:

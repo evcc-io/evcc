@@ -22,7 +22,7 @@ params:
     id: 85
   - name: maxacpower
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     default: 5000
   - name: watchdog
     default: 60s

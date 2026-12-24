@@ -31,7 +31,7 @@ params:
     service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
     fallback: true
     advanced: true
-  - name: maxchargepower
+  - name: maxchargepower+set
     service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
     fallback: true
   - name: maxdischargepower

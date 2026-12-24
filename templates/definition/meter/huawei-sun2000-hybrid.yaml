@@ -66,7 +66,7 @@ params:
     service: modbus/read?address=37758&type=holding&encoding=uint32&scale=0.001&{modbus}
     fallback: true
     advanced: true
-  - name: maxchargepower
+  - name: maxchargepower+set
     service: modbus/read?address=37046&type=holding&encoding=uint32&{modbus}
     fallback: true
   - name: maxdischargepower

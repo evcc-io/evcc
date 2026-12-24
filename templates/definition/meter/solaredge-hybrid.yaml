@@ -50,7 +50,7 @@ params:
   - name: minsoc
     service: modbus/read?address=0xE008&type=holding&encoding=float32nans&resulttype=int&{modbus}
     fallback: true
-  - name: maxchargepower
+  - name: maxchargepower+set
     service: modbus/read?address=0xE{storageunit}44&type=holding&encoding=float32nans&resulttype=int&{modbus}
     fallback: true
   - name: maxdischargepower

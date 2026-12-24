@@ -75,7 +75,7 @@ params:
         So 5 (head unit only), 10 (+1 extension) or 15 (+2 extensions).
         The number of detected battery packs is reported in the `ON` field of `/read`.
   # grid charging is limited to -2400..0 W on both models
-  - name: maxchargepower
+  - name: maxchargepower+set
     default: 2400
   - name: maxdischargepower
   - name: cache

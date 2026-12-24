@@ -58,7 +58,7 @@ params:
     advanced: true
     usages: ["battery"]
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     required: true
   - name: maxdischargepower
     required: true

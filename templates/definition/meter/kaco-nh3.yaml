@@ -39,7 +39,7 @@ params:
       de: Seriennummer des Wechselrichters (isn)
       en: Inverter serial number (isn)
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     required: true
   - name: maxdischargepower
     required: true

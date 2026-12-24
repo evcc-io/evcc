@@ -26,7 +26,7 @@ params:
     id: 1
   - preset: battery-minmaxsoc
   - preset: battery-power
-  - name: maxchargepower
+  - name: maxchargepower+set
     required: true
   - name: maxdischargepower
     required: true
