@@ -42,7 +42,7 @@ params:
     default: 100
   - name: maxchargepower+set
     default: 2500
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     default: 800
   - name: work_mode_normal
     default: 1

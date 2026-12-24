@@ -35,7 +35,7 @@ params:
   - name: maxchargepower+set
     default: 1200
     required: true
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     default: 800
     required: true
 render: |

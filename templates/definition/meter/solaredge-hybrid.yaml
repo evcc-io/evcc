@@ -53,7 +53,7 @@ params:
   - name: maxchargepower+set
     service: modbus/read?address=0xE{storageunit}44&type=holding&encoding=float32nans&resulttype=int&{modbus}
     fallback: true
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     service: modbus/read?address=0xE{storageunit}46&type=holding&encoding=float32nans&resulttype=int&{modbus}
     fallback: true
   - name: gridchargepower+set

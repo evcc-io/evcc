@@ -32,7 +32,7 @@ params:
     help:
       de: Für erzwungenes Laden des Speichers. Venus A 1200 W, Venus D 2200 W
       en: For forced charging of the battery. Venus A 1200 W, Venus D 2200 W
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     required: true
   - name: work_mode_normal
     default: 1

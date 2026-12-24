@@ -24,6 +24,7 @@ params:
   - preset: battery-params
   - name: maxchargepower+set
     default: 5000
+  - name: maxdischargepower+set
   - name: watchdog
     default: 60s
     usages: ["battery"]

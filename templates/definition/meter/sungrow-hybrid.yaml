@@ -43,7 +43,7 @@ params:
   - name: maxchargepower+set
     service: modbus/read?address=5627&type=input&encoding=uint16&scale=100&{modbus}
     fallback: true
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     service: modbus/read?address=5627&type=input&encoding=uint16&scale=100&{modbus}
     fallback: true
   - name: capacity
