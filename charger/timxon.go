@@ -79,11 +79,11 @@ func init() {
 // NewTimxonFromConfig creates a TIMXON charger from generic config
 func NewTimxonFromConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
 	cc := struct {
-		modbus.Settings `mapstructure:",squash"`
-		Connector       int
+		modbus.TcpSettings `mapstructure:",squash"`
+		Connector          int
 	}{
-		Settings: modbus.Settings{
-			ID: 1,
+		TcpSettings: modbus.TcpSettings{
+			ID: 255,
 		},
 		Connector: 1,
 	}
@@ -92,11 +92,11 @@ func NewTimxonFromConfig(ctx context.Context, other map[string]any) (api.Charger
 		return nil, err
 	}
 
-	return NewTimxon(ctx, cc.Settings, cc.Connector)
+	return NewTimxon(ctx, cc.TcpSettings, cc.Connector)
 }
 
 // NewTimxon creates a TIMXON charger
-func NewTimxon(ctx context.Context, settings modbus.Settings, connector int) (api.Charger, error) {
+func NewTimxon(ctx context.Context, settings modbus.TcpSettings, connector int) (api.Charger, error) {
 	if connector < 1 || connector > 2 {
 		return nil, fmt.Errorf("invalid connector %d, must be 1 or 2", connector)
 	}
