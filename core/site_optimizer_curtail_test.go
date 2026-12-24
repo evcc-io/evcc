@@ -1,0 +1,141 @@
+package core
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/keys"
+	"github.com/evcc-io/evcc/db/settings"
+	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
+	optimizer "github.com/evcc-io/optimizer/client"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
+)
+
+// exportLimiter is a curtailer that limits at the grid connection point
+type exportLimiter struct {
+	curtailableMeter
+}
+
+func (m *exportLimiter) Features() []api.Feature {
+	return []api.Feature{api.ExportLimit}
+}
+
+func exportSite(t *testing.T, devices ...api.Curtailer) *Site {
+	t.Helper()
+	enableAutomatic(t)
+	t.Cleanup(func() { require.NoError(t, exportCurtailRestore.Set(nil)) })
+
+	site := &Site{log: util.NewLogger("foo")}
+	for i, d := range devices {
+		site.curtailers = append(site.curtailers, config.NewStaticDevice(config.Named{Name: string(rune('a' + i))}, d))
+	}
+	return site
+}
+
+func TestCurtailExport(t *testing.T) {
+	now := time.Now()
+	limiter := &exportLimiter{curtailableMeter{percent: 70}}
+	inverter := &curtailableMeter{percent: 100}
+	site := exportSite(t, limiter, inverter)
+
+	site.setExportCurtailed(true, now.Add(time.Minute))
+	for range 3 {
+		require.NoError(t, site.curtailExport(now))
+	}
+	assert.Equal(t, []int{0}, limiter.setCalls, "written once")
+
+	// slot over without a new plan: back to the previous limit
+	for range 2 {
+		require.NoError(t, site.curtailExport(now.Add(time.Minute)))
+	}
+	assert.Equal(t, []int{0, 70}, limiter.setCalls)
+	assert.Empty(t, inverter.setCalls, "inverter output is never limited")
+}
+
+func TestCurtailExportReleasedWhenAutomaticOff(t *testing.T) {
+	now := time.Now()
+	m := &exportLimiter{curtailableMeter{percent: 100}}
+	site := exportSite(t, m)
+
+	site.setExportCurtailed(true, now.Add(time.Minute))
+	require.NoError(t, site.curtailExport(now))
+
+	settings.SetString(keys.OptimizerAutomatic, OptimizerAutomaticOff)
+	require.NoError(t, site.curtailExport(now))
+	assert.Equal(t, []int{0, 100}, m.setCalls)
+}
+
+func TestCurtailExportRestart(t *testing.T) {
+	now := time.Now()
+	m := &exportLimiter{curtailableMeter{percent: 70}}
+	site := exportSite(t, m)
+	site.setExportCurtailed(true, now.Add(time.Minute))
+	require.NoError(t, site.curtailExport(now))
+
+	restarted := &Site{log: site.log, curtailers: site.curtailers}
+	require.NoError(t, restarted.curtailExport(now))
+	assert.Equal(t, 70, m.percent)
+}
+
+// A failed write may still have reached the device, the retry must not take its zero for the limit to restore.
+func TestCurtailExportFailedWrite(t *testing.T) {
+	now := time.Now()
+	m := &exportLimiter{curtailableMeter{percent: 70, setErr: errors.New("timeout")}}
+	site := exportSite(t, m)
+	site.setExportCurtailed(true, now.Add(time.Minute))
+	require.Error(t, site.curtailExport(now))
+
+	m.percent, m.setErr = 0, nil
+	require.NoError(t, site.curtailExport(now))
+	require.NoError(t, site.curtailExport(now.Add(time.Minute)))
+	assert.Equal(t, []int{0, 0, 70}, m.setCalls)
+}
+
+func TestCurtailExportWithHems(t *testing.T) {
+	now := time.Now()
+	m := &exportLimiter{curtailableMeter{percent: 100}}
+	site := exportSite(t, m)
+
+	hems := api.NewMockHEMS(gomock.NewController(t))
+	hems.EXPECT().CurtailedPercent().Return(new(60)).AnyTimes()
+	site.hems = hems
+
+	site.setExportCurtailed(true, now.Add(time.Minute))
+	require.NoError(t, site.curtailExport(now))
+
+	// HEMS limit arriving meanwhile does not raise the export again
+	require.NoError(t, site.curtailPV(new(60)))
+	assert.Equal(t, []int{0}, m.setCalls)
+
+	require.NoError(t, site.curtailExport(now.Add(time.Minute)))
+	assert.Equal(t, []int{0, 60}, m.setCalls)
+}
+
+func TestPlanCurtailsExport(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		curtailed, export []float32
+		want              bool
+	}{
+		{"no curtailment requested", nil, []float32{0}, false},
+		{"nothing curtailed", []float32{0}, []float32{500}, false},
+		{"surplus curtailed", []float32{500}, []float32{0}, true},
+		{"excess above the export limit", []float32{500}, []float32{1000}, false},
+		{"numerical noise", []float32{1}, []float32{0}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := optimizer.OptimizationResult{SolarCurtailed: tc.curtailed, GridExport: tc.export}
+			assert.Equal(t, tc.want, planCurtailsExport(res, 0, 0.25))
+			assert.False(t, planCurtailsExport(res, -1, 0.25))
+		})
+	}
+}
+
+func TestExportCurtailedSolar(t *testing.T) {
+	assert.Equal(t, []float32{0, 200, 300}, exportCurtailedSolar([]float32{0, 200, 900}, []float32{100, 200, 300}))
+}

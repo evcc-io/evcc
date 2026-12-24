@@ -203,6 +203,8 @@ func (site *Site) applyOptimizerResult(solve optimizerSolve, now time.Time) {
 		}
 	}
 
+	site.setExportCurtailed(planCurtailsExport(res, slot, slotHours), schedule.end(slot))
+
 	var batteries []batteryResult
 	suggestions := make(map[string]types.Suggestion, len(req.Batteries))
 

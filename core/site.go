@@ -87,6 +87,9 @@ type Site struct {
 	dimmed         *dimApplied
 	curtailPercent *int
 
+	// devices the optimizer has set to zero export, control loop only
+	exportStopped map[string]bool
+
 	// battery settings
 	prioritySoc               float64  // prefer battery up to this Soc
 	bufferSoc                 float64  // continue charging on battery above this Soc
@@ -1383,6 +1386,9 @@ func (site *Site) update(lp updater) {
 
 	site.updateCircuits()
 	site.applyHemsLimits()
+	if err := site.curtailExport(time.Now()); err != nil {
+		site.log.ERROR.Println(err)
+	}
 
 	state, err := site.updateMeters()
 	if err != nil {

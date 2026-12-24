@@ -5,6 +5,7 @@ import (
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/messenger"
 	"github.com/evcc-io/evcc/tariff"
+	"time"
 )
 
 // evSuggestion notifies when the optimizer's advisory action for a device changes
@@ -111,6 +112,7 @@ func (site *Site) clearSuggestions() {
 	site.Lock()
 	site.optimizer.suggestionActions = nil
 	site.optimizer.lastSolve = nil
+	site.optimizer.curtailUntil = time.Time{}
 	site.Unlock()
 }
 

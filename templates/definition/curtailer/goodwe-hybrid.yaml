@@ -15,6 +15,7 @@ params:
     required: true
 render: |
   type: custom
+  features: ["exportlimit"]
   # GoodWe only has a single, global feed-in limit for the whole system (registers 47509/47510),
   # there is no per-string curtailment.
   curtail: # limit feed-in to given percent of nominal (100 % = maxacpower)

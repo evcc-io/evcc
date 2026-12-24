@@ -280,6 +280,10 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 		details.DemandDetails = nil
 	}
 
+	if site.optimizerCurtailsExport() {
+		req.TimeSeries.FtMin = exportCurtailedSolar(req.TimeSeries.Ft, req.TimeSeries.Gt)
+	}
+
 	// before coarsening, which would average a broken slot with its neighbours
 	if err := validateSeries("household demand", req.TimeSeries.Dt, req.TimeSeries.Gt, details.Timestamps); err != nil {
 		return req, details, err
@@ -933,6 +937,7 @@ func coarsenHorizon(req *optimizer.OptimizationInput, details *requestDetails, a
 	req.TimeSeries.Dt = coarseDt
 	req.TimeSeries.Gt = sum(req.TimeSeries.Gt)
 	req.TimeSeries.Ft = sum(req.TimeSeries.Ft)
+	req.TimeSeries.FtMin = sum(req.TimeSeries.FtMin)
 	req.TimeSeries.PN = mean(req.TimeSeries.PN)
 	req.TimeSeries.PE = mean(req.TimeSeries.PE)
 	for i := range req.Batteries {
