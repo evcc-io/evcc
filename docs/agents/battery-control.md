@@ -8,15 +8,15 @@ Purpose of the battery params in meter templates, who reads them, and which valu
 | ----- | ------- | ------- |
 | `capacity` | Usable capacity (kWh) | optimizer, UI |
 | `minsoc` | SoC at which the inverter stops discharging on its own. Determines the energy that is still available | optimizer, smart mode (battery counts as empty), `limitsoc` |
-| `maxsoc` | SoC up to which the battery is charged in normal operation | optimizer, `limitsoc` |
+| `maxsoc` | SoC at which the inverter stops charging on its own. Determines the energy that can still be charged | optimizer, grid charging (stops at this SoC), `limitsoc` |
 | `maxchargepower` | System limit in normal operation: most power the battery can charge with, from any source | optimizer (`CMax`), load management only if `gridchargepower` is not configured |
 | `maxdischargepower` | System limit in normal operation: most power the battery can discharge with | optimizer (`DMax`), smart mode (battery share of vehicle charging) |
 | `gridchargepower` | Power used for forced charging from grid. Optional, defaults to `maxchargepower` | load management (headroom before grid charging starts), optimizer (`CMaxImp`) |
 | `gridchargeexempt` | Inverter limits its own grid import, load management does not hold back grid charging | load management |
 
-`minsoc`, `maxchargepower` and `maxdischargepower` are getters first. They describe the system, the power limits are not setpoints for grid charging. Go interfaces: `api.BatteryPowerLimiter` (both values, or none if one is missing), `api.BatteryGridChargeLimiter`, `api.BatteryGridChargeExempt`.
+`minsoc`, `maxsoc`, `maxchargepower` and `maxdischargepower` are getters first. They describe the system, the power limits are not setpoints for grid charging. Go interfaces: `api.BatteryPowerLimiter` (both values, or none if one is missing), `api.BatteryGridChargeLimiter`, `api.BatteryGridChargeExempt`.
 
-If the device provides its reserve, an empty `minsoc` is read from it on every cycle. Do not use the `fallback` plugin for this: it reads only once and rejects 0, but the reserve can change and 0 % is valid. Never read a register that the template writes via `limitsoc`, otherwise the last written limit becomes the new minimum.
+If the device provides its SoC limits, an empty `minsoc` or `maxsoc` (0 or 100) is read from it on every cycle. If neither user nor device provide a value, `minsoc` is 0 and `maxsoc` is 100. Do not use the `fallback` plugin for this: it reads only once and rejects 0, but the reserve can change and 0 % is valid. Never read a register that the template writes via `limitsoc`, otherwise the last written limit becomes the new minimum.
 
 ## Writing the values to the device
 
@@ -31,8 +31,8 @@ Some devices need the limits written back, because a mode changes a limit regist
 | `discharge` (5) | device specific | restore `maxdischargepower` | `maxdischargepower` |
 
 - Only restore a limit that another mode changes. A device that leaves its limits alone needs neither value written
-- The same applies to `minsoc`: only write it if there is no other way, that is if holding or charging works by raising the discharge floor (e.g. `limitsoc`), or if a command requires a target SoC. Prefer blocking discharge by power or current. Writing it needlessly overwrites the reserve set on the device, with 0 if the param is left empty
-- Use `minsoc+set` only in templates that write the value
+- The same applies to `minsoc` and `maxsoc`: only write them if there is no other way, that is if holding or charging works by raising the discharge floor (e.g. `limitsoc`), or if a command requires a target SoC. Prefer blocking discharge by power or current. Writing it needlessly overwrites the limits set on the device, with 0 or 100 if the param is left empty
+- Use `minsoc+set` and `maxsoc+set` only in templates that write the value
 - Every mode has to work from every other mode. Do not rely on `normal` being applied in between
 - `discharge` is forced discharge to grid. It is only used if the user enables grid discharge
 - Without a separate setpoint register, `charge` writes `gridchargepower` to the charge limit (SolarEdge Hybrid). All other modes that allow charging must restore `maxchargepower`

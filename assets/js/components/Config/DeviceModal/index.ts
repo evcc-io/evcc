@@ -138,8 +138,9 @@ export function applyDefaultsFromTemplate(params: TemplateParam[], values: Devic
       const v = values[p.Name] === undefined ? p.Default : values[p.Name];
       values[p.Name] = v === true || v === "true";
     } else if (p.Fallback) {
-      // zero means unset, keep empty to show the device value as placeholder
-      if (Number(values[p.Name]) === 0) delete values[p.Name];
+      // zero or default means unset, keep empty to show the device value as placeholder
+      const v = values[p.Name];
+      if (Number(v) === 0 || String(v) === String(p.Default)) delete values[p.Name];
     } else if (p.Default && !values[p.Name]) {
       values[p.Name] = p.Default;
     }
