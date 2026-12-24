@@ -414,8 +414,8 @@ params:
       en: Maximum charge power
       de: Maximale Ladeleistung
     help:
-      en: Highest power the battery system can charge with. The optimizer plans with charging up to this power. Some devices also use it as grid charging power.
-      de: Höchste Leistung, mit der das Batteriesystem laden kann. Der Optimizer plant mit Laden bis zu dieser Leistung. Manche Geräte nutzen diesen Wert auch als Leistung für Netzladen.
+      en: Highest power the battery system can charge with. The optimizer plans with charging up to this power.
+      de: Höchste Leistung, mit der das Batteriesystem laden kann. Der Optimizer plant mit Laden bis zu dieser Leistung.
     advanced: true
   - name: maxchargepower+set # device uses the value as setpoint for grid charging
     help:
