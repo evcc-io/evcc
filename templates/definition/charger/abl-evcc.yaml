@@ -34,8 +34,8 @@ params:
     example: localhost:4196
   - name: address
     description:
-      de: Busadresse (1..8)
-      en: Bus address (1..8)
+      de: Busadresse (0..8)
+      en: Bus address (0..8)
     type: int
     default: 1
   - name: timeout
