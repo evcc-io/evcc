@@ -30,7 +30,7 @@ func init() {
 //	  address: 30127
 //	  decode:  int32be       # int32be | uint32be | uint32nan | int16be | uint16be | float32be
 //	scale:    1.0
-//	timeout:  2s              # optional response timeout (default 2s)
+//	timeout:  2s             # optional response timeout (default 2s)
 //
 // Block read mode (fetch an enclosing block once, extract the target register):
 //
