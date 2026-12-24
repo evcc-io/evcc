@@ -14,7 +14,8 @@ import (
 
 const (
 	e3dcControlInterval        = time.Second
-	e3dcControlRefreshInterval = 4 * time.Second
+	e3dcControlRefreshInterval = 8 * time.Second
+	e3dcControlInitInterval    = 4 * time.Second
 )
 
 var errBatteryModeChanged = errors.New("battery mode changed")
@@ -46,9 +47,9 @@ const (
 	controlIdle
 	controlCharge
 	controlDischarge
-	controlDelay
 )
 
+// String returns the active control state for logs. A pending transition leaves this state unchanged.
 func (s e3dcControlState) String() string {
 	switch s {
 	case controlAutomatic:
@@ -59,11 +60,45 @@ func (s e3dcControlState) String() string {
 		return "CHARGE"
 	case controlDischarge:
 		return "DISCHARGE"
-	case controlDelay:
-		return "DELAY"
 	default:
 		return "UNKNOWN"
 	}
+}
+
+// A zero deadline is inactive. Only the controller loop waits on a channel.
+type e3dcDeadline struct {
+	at time.Time
+}
+
+// e3dcAfter sets a deadline relative to the supplied time so a cycle can use one time reference.
+func e3dcAfter(now time.Time, delay time.Duration) e3dcDeadline {
+	return e3dcDeadline{at: now.Add(delay)}
+}
+
+// pending returns false for inactive deadlines and as soon as the deadline is reached.
+func (d e3dcDeadline) pending(now time.Time) bool {
+	return now.Before(d.at)
+}
+
+// earlier chooses the next wake-up, ignoring inactive deadlines.
+func (d e3dcDeadline) earlier(other e3dcDeadline) e3dcDeadline {
+	if d.at.IsZero() || (!other.at.IsZero() && other.at.Before(d.at)) {
+		return other
+	}
+	return d
+}
+
+// tick returns a one-shot timer channel or nil to disable the timer case in the control loop.
+func (d e3dcDeadline) tick() <-chan time.Time {
+	if d.at.IsZero() {
+		return nil
+	}
+	return time.After(time.Until(d.at))
+}
+
+type e3dcTransition struct {
+	target   e3dcControlState
+	deadline e3dcDeadline
 }
 
 type e3dcControlInputs struct {
@@ -77,27 +112,28 @@ type batteryControl struct {
 	modeMu       sync.Mutex
 	mode         api.BatteryMode
 	modeRevision uint64
-	modeResult   chan error
 	modeWake     chan struct{}
 
-	state e3dcControlState
+	state      e3dcControlState
+	transition e3dcTransition
 
-	stateSince          time.Time
-	belowThresholdSince time.Time
-	wantedPower         int64
-	minSoc              float64
-	maxSoc              float64
-	maxCharge           uint32
-	maxDischarge        uint32
-	maxGridPower        int64
-	minFeedInPower      int64
-	supportTimeout      time.Duration
-	powerLimits         func() (float64, float64, error)
-	dischargeLimit      uint32
+	wantedPower    int64
+	minSoc         float64
+	maxSoc         float64
+	minCharge      uint32
+	minDischarge   uint32
+	maxCharge      uint32
+	maxDischarge   uint32
+	maxGridPower   int64
+	minFeedInPower int64
+	supportTimeout time.Duration
+	powerLimits    func() (float64, float64, error)
+	dischargeLimit uint32
 
 	lastPowerMode e3dcPowerMode
 	lastPower     int32
-	lastPowerSent time.Time
+	refresh       e3dcDeadline
+	retryAt       e3dcDeadline
 
 	stop     chan struct{}
 	done     chan struct{}
@@ -105,6 +141,7 @@ type batteryControl struct {
 	stopErr  error
 }
 
+// startControl validates and snapshots the configured limits before starting the controller in normal mode.
 func (m *E3dc) startControl(socLimits, batteryPowerLimits func() (float64, float64, error), maxGridPower, minFeedInPower int64, supportTimeout time.Duration) error {
 	minSoc, maxSoc := 0.0, 100.0
 	if socLimits != nil {
@@ -158,6 +195,7 @@ func (m *E3dc) startControl(socLimits, batteryPowerLimits func() (float64, float
 	return nil
 }
 
+// effectiveBatteryPowerLimits applies template limits to the device maxima and caps discharge separately.
 func effectiveBatteryPowerLimits(deviceMaxCharge, deviceMaxDischarge uint32, templateLimits func() (float64, float64, error), dischargeLimit uint32) (uint32, uint32, error) {
 	effectiveMaxCharge, effectiveMaxDischarge := deviceMaxCharge, deviceMaxDischarge
 	if templateLimits != nil {
@@ -180,6 +218,7 @@ func effectiveBatteryPowerLimits(deviceMaxCharge, deviceMaxDischarge uint32, tem
 	return effectiveMaxCharge, effectiveMaxDischarge, nil
 }
 
+// effectivePowerLimit treats a zero template limit as unset and never raises the device limit.
 func effectivePowerLimit(externalLimit uint32, templateLimit float64) (uint32, error) {
 	if math.IsNaN(templateLimit) || math.IsInf(templateLimit, 0) || templateLimit < 0 {
 		return 0, fmt.Errorf("must be a finite non-negative value, got %v", templateLimit)
@@ -190,156 +229,123 @@ func effectivePowerLimit(externalLimit uint32, templateLimit float64) (uint32, e
 	return uint32(templateLimit), nil
 }
 
+// run initializes in the background. Mode changes stay queued until settings are available.
 func (m *batteryControl) run() {
-	var ticker *time.Ticker
-	var tick <-chan time.Time
-	defer func() {
-		m.modeMu.Lock()
-		result := m.modeResult
-		m.modeResult = nil
-		m.modeMu.Unlock()
-		if result != nil {
-			result <- errors.New("battery controller stopped")
-		}
-		close(m.done)
-		if ticker != nil {
-			ticker.Stop()
-		}
-	}()
+	defer close(m.done)
 
-	initialized := false
-	if err := m.sendPowerControl(e3dcPowerModeAuto, 0, time.Now(), true); err != nil {
-		m.device.log.ERROR.Printf("control initialization power mode auto: %v", err)
-	}
 	for {
-		if !initialized {
-			_, revision := m.modeSnapshot()
-			if err := m.loadSettings(); err != nil {
-				m.device.log.ERROR.Printf("control initialization settings: %v", err)
-				m.completeMode(revision, err)
-			} else {
-				initialized = true
-			}
+		err := m.loadSettings()
+		if err == nil {
+			break
 		}
-
-		if initialized {
-			_, revision := m.modeSnapshot()
-			cycleErr := m.cycle(time.Now(), revision)
-			if errors.Is(cycleErr, errBatteryModeChanged) {
-				continue
-			}
-			_, currentRevision := m.modeSnapshot()
-			if currentRevision != revision {
-				continue
-			}
-			if cycleErr != nil {
-				// Keep the last setpoint on errors; E3/DC returns to automatic control if updates stop.
-				m.device.log.ERROR.Printf("control cycle: %v", cycleErr)
-			}
-			m.completeMode(revision, cycleErr)
-
-			mode, _ := m.modeSnapshot()
-			if mode == api.BatteryNormal && m.lastPowerMode == e3dcPowerModeAuto {
-				if ticker != nil {
-					ticker.Stop()
-					ticker = nil
-					tick = nil
-				}
-			} else if ticker == nil {
-				ticker = time.NewTicker(e3dcControlInterval)
-				tick = ticker.C
-			}
-		} else if ticker == nil {
-			ticker = time.NewTicker(e3dcControlRefreshInterval)
-			tick = ticker.C
-		}
-
+		m.device.log.ERROR.Printf("control initialization settings: %v", err)
 		select {
-		case <-m.modeWake:
-		case <-tick:
 		case <-m.stop:
 			return
+		case <-e3dcAfter(time.Now(), e3dcControlInitInterval).tick():
 		}
+	}
+
+	var next e3dcDeadline
+	var previousRevision uint64
+	for {
+		select {
+		case <-m.stop:
+			return
+		case <-m.modeWake:
+		case <-next.tick():
+		}
+
+		mode, revision := m.modeSnapshot()
+		select {
+		case <-m.stop:
+			return
+		default:
+		}
+		// A rejected grid charge must not count as active solar charging in the new mode.
+		if revision != previousRevision {
+			m.setControlState(controlAutomatic)
+			m.wantedPower = 0
+			previousRevision = revision
+		}
+		next = m.step(mode, revision)
 	}
 }
 
-func (m *batteryControl) setMode(mode api.BatteryMode) error {
-	result := make(chan error, 1)
+// step retries the latest mode until it succeeds. Only NORMAL may bypass the device's retry delay.
+func (m *batteryControl) step(mode api.BatteryMode, revision uint64) e3dcDeadline {
+	now := time.Now()
+	if mode != api.BatteryNormal && m.retryAt.pending(now) {
+		return m.retryAt
+	}
 
+	err := m.cycle(now, mode, revision)
+	var busy *e3dcBusyError
+	switch {
+	case errors.As(err, &busy):
+		m.retryAt = e3dcAfter(time.Now(), busy.retryAfter)
+		m.device.log.DEBUG.Printf("e3dc remote control busy, retry in %s", busy.retryAfter)
+		return m.retryAt
+	case errors.Is(err, errBatteryModeChanged):
+		// The newer request already signalled modeWake.
+		return e3dcDeadline{}
+	case err != nil:
+		m.device.log.ERROR.Printf("control cycle: %v", err)
+		return e3dcAfter(time.Now(), e3dcControlInterval)
+	case mode == api.BatteryNormal:
+		return e3dcDeadline{}
+	}
+	return e3dcAfter(now, e3dcControlInterval).earlier(m.transition.deadline).earlier(m.refresh)
+}
+
+// setMode records the latest requested mode without waiting for initialization or device I/O.
+func (m *batteryControl) setMode(mode api.BatteryMode) error {
 	m.modeMu.Lock()
+	defer m.modeMu.Unlock()
+
 	select {
 	case <-m.stop:
-		m.modeMu.Unlock()
 		return errors.New("battery controller is stopped")
 	default:
 	}
-	if m.modeResult != nil {
-		m.modeResult <- errors.New("battery mode request superseded")
+	if m.mode != mode {
+		m.mode = mode
+		m.modeRevision++
+		select {
+		case m.modeWake <- struct{}{}:
+		default:
+		}
 	}
-	m.mode = mode
-	m.modeRevision++
-	m.modeResult = result
-	m.modeMu.Unlock()
-	m.wake()
-
-	return <-result
+	return nil
 }
 
+// modeSnapshot reads the mode and its revision together so a cycle can detect a superseded request.
 func (m *batteryControl) modeSnapshot() (api.BatteryMode, uint64) {
 	m.modeMu.Lock()
 	defer m.modeMu.Unlock()
 	return m.mode, m.modeRevision
 }
 
-func (m *batteryControl) wake() {
-	select {
-	case m.modeWake <- struct{}{}:
-	default:
-	}
-}
-
-func (m *batteryControl) completeMode(revision uint64, err error) {
-	m.modeMu.Lock()
-	if revision != m.modeRevision {
-		m.modeMu.Unlock()
-		return
-	}
-	result := m.modeResult
-	m.modeResult = nil
-	if result != nil && err != nil {
-		m.mode = api.BatteryNormal
-		m.modeRevision++
-	}
-	m.modeMu.Unlock()
-
-	if result != nil {
-		result <- err
-		if err != nil {
-			m.wake()
-		}
-	}
-}
-
+// stopAndReset waits for the loop to exit before sending the final reset so no later command can reclaim control.
 func (m *batteryControl) stopAndReset() error {
 	m.stopOnce.Do(func() {
 		m.modeMu.Lock()
 		close(m.stop)
+		m.modeRevision++
+		revision := m.modeRevision
 		m.modeMu.Unlock()
 		<-m.done
-		m.stopErr = m.sendPowerControl(e3dcPowerModeAuto, 0, time.Now(), true)
+		m.stopErr = m.sendPowerControl(e3dcPowerModeAuto, 0, time.Now(), revision)
 	})
 	return m.stopErr
 }
 
-func (m *batteryControl) cycle(now time.Time, revision uint64) error {
-	mode, currentRevision := m.modeSnapshot()
-	if currentRevision != revision {
-		return errBatteryModeChanged
-	}
+// cycle computes and sends a setpoint for one mode revision. Normal mode can release control without readings.
+func (m *batteryControl) cycle(now time.Time, mode api.BatteryMode, revision uint64) error {
 	if mode == api.BatteryNormal {
 		powerMode, power, _ := m.targetPowerForMode(now, mode, noEmergency, e3dcControlInputs{})
 		m.device.log.TRACE.Printf("e3dc control disabled by battery mode=%s", mode)
-		return m.sendPowerControlForMode(powerMode, power, now, false, revision)
+		return m.sendPowerControl(powerMode, power, now, revision)
 	}
 
 	readings, err := m.device.controlReadings()
@@ -347,8 +353,7 @@ func (m *batteryControl) cycle(now time.Time, revision uint64) error {
 		return err
 	}
 
-	mode, currentRevision = m.modeSnapshot()
-	if currentRevision != revision {
+	if _, current := m.modeSnapshot(); current != revision {
 		return errBatteryModeChanged
 	}
 
@@ -360,7 +365,7 @@ func (m *batteryControl) cycle(now time.Time, revision uint64) error {
 	if !isNoEmergency(status) {
 		powerMode, power, _ := m.targetPowerForMode(now, mode, status, e3dcControlInputs{})
 		m.device.log.TRACE.Printf("e3dc control disabled by emergency mode status=%d", status)
-		return m.sendPowerControlForMode(powerMode, power, now, false, revision)
+		return m.sendPowerControl(powerMode, power, now, revision)
 	}
 
 	m.device.log.TRACE.Printf("e3dc control inputs emergencyStatusRaw=%v batterySocRaw=%v gridPowerRaw=%v",
@@ -381,24 +386,23 @@ func (m *batteryControl) cycle(now time.Time, revision uint64) error {
 	m.device.log.TRACE.Printf("e3dc control decision batteryMode=%s emergencyStatus=%d controlState=%s powerMode=%d power=%d wantedPower=%d%s",
 		mode, status, m.state, powerMode, power, m.wantedPower, inputsLog)
 
-	return m.sendPowerControlForMode(powerMode, power, now, false, revision)
+	return m.sendPowerControl(powerMode, power, now, revision)
 }
 
+// loadSettings preserves the emergency reserve when combining device and configured limits.
+// Each recommended minimum is capped at the corresponding effective maximum.
 func (m *batteryControl) loadSettings() error {
 	m.device.mu.Lock()
-	reserveSoc, deviceMaxCharge, deviceMaxDischarge, err := m.device.controlSettings()
+	reserveSoc, settings, err := m.device.controlSettings()
 	m.device.mu.Unlock()
 	if err != nil {
 		return err
 	}
 
-	maxCharge, maxDischarge, err := effectiveBatteryPowerLimits(deviceMaxCharge, deviceMaxDischarge, m.powerLimits, m.dischargeLimit)
+	maxCharge, maxDischarge, err := effectiveBatteryPowerLimits(settings.maxCharge, settings.maxDischarge, m.powerLimits, m.dischargeLimit)
 	if err != nil {
 		return err
 	}
-
-	m.device.log.TRACE.Printf("e3dc effective control power limits charge=%dW discharge=%dW",
-		maxCharge, maxDischarge)
 
 	minSoc := max(m.minSoc, reserveSoc)
 	if minSoc > m.maxSoc {
@@ -408,9 +412,13 @@ func (m *batteryControl) loadSettings() error {
 	m.minSoc = minSoc
 	m.maxCharge = maxCharge
 	m.maxDischarge = maxDischarge
+	m.minCharge = min(settings.minCharge, maxCharge)
+	m.minDischarge = min(settings.minDischarge, maxDischarge)
+	m.device.log.TRACE.Printf("e3dc effective control power limits charge=%d..%dW discharge=%d..%dW", m.minCharge, m.maxCharge, m.minDischarge, m.maxDischarge)
 	return nil
 }
 
+// controlReadings requests emergency status, battery SoC and grid power in one RSCP frame, in that order.
 func (m *E3dc) controlReadings() ([]rscp.Message, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -429,10 +437,12 @@ func (m *E3dc) controlReadings() ([]rscp.Message, error) {
 	return readings, nil
 }
 
+// isNoEmergency excludes active backup power and the transition to island operation.
 func isNoEmergency(status e3dcEmergencyStates) bool {
 	return status != activeEmergency && status != emergencySwitchInIslandState
 }
 
+// parseEmergencyPowerStatus decodes the unsigned byte used by the EMS for its emergency state.
 func parseEmergencyPowerStatus(message rscp.Message) (e3dcEmergencyStates, error) {
 	return rscpValue(message, func(v any) (e3dcEmergencyStates, error) {
 		status, ok := v.(uint8)
@@ -443,6 +453,7 @@ func parseEmergencyPowerStatus(message rscp.Message) (e3dcEmergencyStates, error
 	})
 }
 
+// parseE3dcControlInputs validates the SoC percentage and reads signed grid power in watts.
 func parseE3dcControlInputs(readings []rscp.Message) (e3dcControlInputs, error) {
 	if len(readings) != 2 {
 		return e3dcControlInputs{}, fmt.Errorf("invalid e3dc control measurement count: %d", len(readings))
@@ -462,15 +473,17 @@ func parseE3dcControlInputs(readings []rscp.Message) (e3dcControlInputs, error) 
 	return inputs, nil
 }
 
+// targetPowerForMode updates the control state and selects the RSCP mode and wattage.
+// Emergency operation and SoC limits take precedence over pending transitions.
 func (m *batteryControl) targetPowerForMode(now time.Time, mode api.BatteryMode, emergencyStatus e3dcEmergencyStates, inputs e3dcControlInputs) (e3dcPowerMode, int32, error) {
 	if mode == api.BatteryNormal || !isNoEmergency(emergencyStatus) {
-		m.setControlState(controlAutomatic, now)
+		m.setControlState(controlAutomatic)
 		m.wantedPower = 0
 		return e3dcPowerModeAuto, 0, nil
 	}
 
 	if reserveReached(inputs.batterySoc, m.minSoc) && mode == api.BatteryHoldCharge {
-		m.setControlState(controlIdle, now)
+		m.setControlState(controlIdle)
 		m.wantedPower = 0
 		return e3dcPowerModeIdle, 0, nil
 	}
@@ -478,19 +491,18 @@ func (m *batteryControl) targetPowerForMode(now time.Time, mode api.BatteryMode,
 	switch mode {
 	case api.BatteryHoldDischarge:
 		if inputs.batterySoc >= m.maxSoc {
-			m.setControlState(controlIdle, now)
+			m.setControlState(controlIdle)
 			m.wantedPower = 0
 			return e3dcPowerModeIdle, 0, nil
 		}
 		powerMode, power := m.holdPower(now, mode, inputs)
 		return powerMode, power, nil
 	case api.BatteryCharge:
-		m.belowThresholdSince = time.Time{}
 		if inputs.batterySoc < m.maxSoc {
-			m.setControlState(controlCharge, now)
+			m.setControlState(controlCharge)
 			return e3dcPowerModeGridCharge, e3dcPowerValue(int64(m.maxCharge)), nil
 		}
-		m.setControlState(controlIdle, now)
+		m.setControlState(controlIdle)
 		return e3dcPowerModeIdle, 0, nil
 	case api.BatteryHoldCharge:
 		powerMode, power := m.holdPower(now, mode, inputs)
@@ -500,74 +512,63 @@ func (m *batteryControl) targetPowerForMode(now time.Time, mode api.BatteryMode,
 	}
 }
 
+// holdPower uses grid feedback to charge from surplus in HoldDischarge or cover imports in HoldCharge.
+// Grid power determines when to start. The requested battery power determines when to return to idle.
 func (m *batteryControl) holdPower(now time.Time, mode api.BatteryMode, inputs e3dcControlInputs) (e3dcPowerMode, int32) {
 	nextState := controlDischarge
-	maxPower := int64(m.maxDischarge)
+	minPower, maxPower := int64(m.minDischarge), int64(m.maxDischarge)
 	supportPower := inputs.gridPower
 	threshold := m.maxGridPower
 	if mode == api.BatteryHoldDischarge {
 		nextState = controlCharge
-		maxPower = int64(m.maxCharge)
+		minPower, maxPower = int64(m.minCharge), int64(m.maxCharge)
 		supportPower = -inputs.gridPower
 		threshold = m.minFeedInPower
 	}
 
-	switch m.state {
-	case nextState:
+	if m.state == nextState {
 		m.wantedPower = max(0, min(m.wantedPower+supportPower/2, maxPower))
-		if m.wantedPower > threshold {
-			m.belowThresholdSince = time.Time{}
-			break
-		}
-		if m.belowThresholdSince.IsZero() {
-			m.belowThresholdSince = now
-		}
-		if now.Sub(m.belowThresholdSince) >= m.supportTimeout {
+		// The minimum setpoint alone must not cancel the cooldown.
+		if m.wantedPower > max(threshold, minPower) {
+			m.transition = e3dcTransition{}
+		} else if m.transitionTo(now, controlIdle) {
 			m.wantedPower = 0
-			m.setControlState(controlIdle, now)
 		}
-	case controlDelay:
-		if supportPower+20 < threshold {
-			m.wantedPower = 0
-			m.setControlState(controlIdle, now)
-		} else if now.Sub(m.stateSince) >= m.supportTimeout {
-			if supportPower > threshold {
-				m.wantedPower = min(int64(math.Round(float64(supportPower)*0.75)), maxPower)
-				m.setControlState(nextState, now)
-			} else {
-				m.wantedPower = 0
-				m.setControlState(controlIdle, now)
-			}
+	} else {
+		m.wantedPower = 0
+		if m.state != controlIdle {
+			m.setControlState(controlIdle)
 		}
-	default:
 		if supportPower > threshold {
-			m.wantedPower = 0
-			m.setControlState(controlDelay, now)
-		} else {
-			m.wantedPower = 0
-			m.setControlState(controlIdle, now)
+			if m.transitionTo(now, nextState) {
+				m.wantedPower = min(int64(math.Round(float64(supportPower)*0.75)), maxPower)
+			}
+		} else if m.transition.target != nextState || supportPower+20 < threshold || !m.transition.deadline.pending(now) {
+			// Keep the 20 W tolerance only while waiting for the same direction.
+			m.transition = e3dcTransition{}
 		}
 	}
 
-	// idle or delay
 	if m.state != nextState {
 		return e3dcPowerModeIdle, 0
 	}
-	power := e3dcPowerValue(m.wantedPower)
-	if power <= 0 {
-		// Keep feedback active during cooldown even when no power is needed.
-		return e3dcPowerModeIdle, 0
+	// Zero watts keeps the current direction until the cooldown expires.
+	if m.wantedPower > 0 {
+		m.wantedPower = min(maxPower, max(m.wantedPower, minPower))
 	}
+	power := e3dcPowerValue(m.wantedPower)
 	if m.state == controlCharge {
 		return e3dcPowerModeSolarCharge, power
 	}
 	return e3dcPowerModeDischarge, power
 }
 
+// reserveReached includes a margin of half a percentage point above the minimum SoC.
 func reserveReached(soc, minSoc float64) bool {
 	return soc <= minSoc+0.5
 }
 
+// e3dcPowerValue clamps the wattage to the non-negative int32 range. The RSCP mode carries the direction.
 func e3dcPowerValue(power int64) int32 {
 	const maxInt32 = int64(1<<31 - 1)
 	if power <= 0 {
@@ -579,56 +580,75 @@ func e3dcPowerValue(power int64) int32 {
 	return int32(power)
 }
 
-func (m *batteryControl) setControlState(state e3dcControlState, now time.Time) {
+// transitionTo starts a delay for a new target and reports when the change takes effect.
+// Repeated requests for the same target preserve the original deadline.
+func (m *batteryControl) transitionTo(now time.Time, target e3dcControlState) bool {
+	if m.transition.target != target {
+		m.transition = e3dcTransition{target: target, deadline: e3dcAfter(now, m.supportTimeout)}
+	}
+	if m.transition.deadline.pending(now) {
+		return false
+	}
+	m.setControlState(target)
+	return true
+}
+
+// setControlState cancels pending transitions even when reapplying the current state.
+func (m *batteryControl) setControlState(state e3dcControlState) {
+	m.transition = e3dcTransition{}
 	if m.state != state {
 		if m.device != nil && m.device.log != nil {
 			m.device.log.DEBUG.Printf("e3dc control state from=%s to=%s", m.state, state)
 		}
 		m.state = state
-		m.stateSince = now
-		m.belowThresholdSince = time.Time{}
 	}
 }
 
-func (m *batteryControl) sendPowerControl(mode e3dcPowerMode, power int32, now time.Time, force bool) error {
-	if !force && mode == m.lastPowerMode && power == m.lastPower {
-		if mode == e3dcPowerModeAuto || now.Sub(m.lastPowerSent) < e3dcControlRefreshInterval {
-			m.device.log.TRACE.Printf("e3dc power control unchanged mode=%d power=%d", mode, power)
-			return nil
+// sendPowerControl serializes commands with connection changes and refreshes unchanged setpoints only when due.
+// Recheck the revision after acquiring the connection, releasing modeMu before any I/O.
+func (m *batteryControl) sendPowerControl(mode e3dcPowerMode, power int32, now time.Time, revision uint64) error {
+	d := m.device
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if _, current := m.modeSnapshot(); current != revision {
+		return errBatteryModeChanged
+	}
+	if mode == e3dcPowerModeAuto && !d.remote.active {
+		m.lastPowerMode = mode
+		m.refresh = e3dcDeadline{}
+		return nil
+	}
+	if d.remote.active && mode != e3dcPowerModeAuto && mode == m.lastPowerMode && power == m.lastPower && m.refresh.pending(now) {
+		return nil
+	}
+
+	d.log.TRACE.Printf("e3dc power control request mode=%d power=%d", mode, power)
+	// Replaying a control command on a new connection could affect a different session.
+	send := func(req rscp.Message) ([]rscp.Message, error) {
+		res, err := d.conn.SendMultiple([]rscp.Message{req})
+		if err != nil {
+			return nil, errors.Join(err, d.retry())
 		}
+		for _, reply := range res {
+			d.log.TRACE.Printf("e3dc control response tag=%s type=%s", reply.Tag, reply.DataType)
+		}
+		return res, nil
 	}
-
-	m.device.log.TRACE.Printf("e3dc power control request mode=%d power=%d", mode, power)
-
-	request := *rscp.NewMessage(rscp.EMS_REQ_SET_POWER, []rscp.Message{
-		*rscp.NewMessage(rscp.EMS_REQ_SET_POWER_MODE, uint8(mode)),
-		*rscp.NewMessage(rscp.EMS_REQ_SET_POWER_VALUE, power),
-	})
-	m.device.mu.Lock()
-	response, err := m.device.retryMessage(request)
-	if err == nil {
-		m.device.log.TRACE.Printf("e3dc power control response tag=%s value=%v", response.Tag, response.Value)
-		err = rscpError(*response)
-	}
-	m.device.mu.Unlock()
-	if err != nil {
+	if err := d.remote.setPower(send, mode, power); err != nil {
+		m.refresh = e3dcDeadline{}
 		return err
 	}
 	m.lastPowerMode = mode
 	m.lastPower = power
-	m.lastPowerSent = now
+	m.refresh = e3dcDeadline{}
+	if d.remote.active {
+		m.refresh = e3dcAfter(now, e3dcControlRefreshInterval)
+	}
 	return nil
 }
 
-func (m *batteryControl) sendPowerControlForMode(mode e3dcPowerMode, power int32, now time.Time, force bool, revision uint64) error {
-	m.modeMu.Lock()
-	defer m.modeMu.Unlock()
-	if revision != m.modeRevision {
-		return errBatteryModeChanged
-	}
-	return m.sendPowerControl(mode, power, now, force)
-}
-
+// parseEmergencyPowerReserveSoc validates the emergency reserve as a percentage from 0 to 100.
 func parseEmergencyPowerReserveSoc(message rscp.Message) (float64, error) {
 	if message.Tag != rscp.SE_EP_RESERVE {
 		return 0, fmt.Errorf("invalid e3dc emergency reserve response tag: %s", message.Tag)
