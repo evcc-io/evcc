@@ -30,8 +30,8 @@ params:
   - name: maxchargepower+set
     required: true
     help:
-      de: Für erzwungenes Laden des Speichers. Venus A 1200 W, Venus D 2200 W
-      en: For forced charging of the battery. Venus A 1200 W, Venus D 2200 W
+      de: Die Batteriesteuerung schreibt diesen Wert als Leistung für Netzladen in das Gerät. Venus A 1200 W, Venus D 2200 W
+      en: Battery control writes this value to the device as grid charging power. Venus A 1200 W, Venus D 2200 W
   - name: maxdischargepower+set
     required: true
   - name: work_mode_normal

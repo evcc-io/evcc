@@ -427,8 +427,8 @@ params:
     advanced: true
   - name: maxchargepower+set # device uses the value as setpoint for grid charging
     help:
-      en: Highest power the battery system can charge with. The optimizer plans with charging up to this power. Also used as grid charging power.
-      de: Höchste Leistung, mit der das Batteriesystem laden kann. Der Optimizer plant mit Laden bis zu dieser Leistung. Wird auch als Leistung für Netzladen verwendet.
+      en: Highest power the battery system can charge with. The optimizer plans with charging up to this power. Battery control also writes this value to the device as grid charging power.
+      de: Höchste Leistung, mit der das Batteriesystem laden kann. Der Optimizer plant mit Laden bis zu dieser Leistung. Die Batteriesteuerung schreibt diesen Wert auch als Leistung für Netzladen in das Gerät.
   - name: gridchargeexempt
     type: bool
     usages: ["battery"]
@@ -452,8 +452,8 @@ params:
     advanced: true
   - name: gridchargepower+set # device limits grid charging to the value
     help:
-      en: Limits the charge power during grid charging, including solar power. Load management only starts grid charging if this power is available. Defaults to the maximum charge power.
-      de: Begrenzt die Ladeleistung beim Netzladen, einschließlich PV. Das Lastmanagement startet Netzladen nur, wenn diese Leistung verfügbar ist. Standard ist die maximale Ladeleistung.
+      en: Power that grid charging needs at the grid connection. Load management only starts grid charging if this power is available. Defaults to the maximum charge power. Battery control also writes this value to the device as charge limit during grid charging, including solar power.
+      de: Leistung, die Netzladen am Netzanschluss benötigt. Das Lastmanagement startet Netzladen nur, wenn diese Leistung verfügbar ist. Standard ist die maximale Ladeleistung. Die Batteriesteuerung schreibt diesen Wert auch als Ladelimit beim Netzladen, einschließlich PV, in das Gerät.
   - name: maxchargerate
     unit: "%"
     type: int
@@ -479,8 +479,8 @@ params:
     advanced: true
   - name: maxdischargepower+set # device uses the value as setpoint for discharging to grid
     help:
-      en: Highest power the battery system can discharge with. The optimizer plans with discharging up to this power. Smart mode assumes the battery supplies at most this power to vehicle charging. Also used as grid discharging power.
-      de: Höchste Leistung, mit der das Batteriesystem entladen kann. Der Optimizer plant mit Entladen bis zu dieser Leistung. Der Smart-Modus geht davon aus, dass die Batterie höchstens diese Leistung zum Fahrzeugladen beisteuert. Wird auch als Leistung für Netzentladen verwendet.
+      en: Highest power the battery system can discharge with. The optimizer plans with discharging up to this power. Smart mode assumes the battery supplies at most this power to vehicle charging. Battery control also writes this value to the device as grid discharging power.
+      de: Höchste Leistung, mit der das Batteriesystem entladen kann. Der Optimizer plant mit Entladen bis zu dieser Leistung. Der Smart-Modus geht davon aus, dass die Batterie höchstens diese Leistung zum Fahrzeugladen beisteuert. Die Batteriesteuerung schreibt diesen Wert auch als Leistung für Netzentladen in das Gerät.
 
   - name: accesstoken
     mask: true
