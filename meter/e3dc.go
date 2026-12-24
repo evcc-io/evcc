@@ -1,11 +1,13 @@
 package meter
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -19,7 +21,6 @@ import (
 )
 
 type e3dcClient interface {
-	Send(rscp.Message) (*rscp.Message, error)
 	SendMultiple([]rscp.Message) ([]rscp.Message, error)
 	Disconnect() error
 }
@@ -35,7 +36,9 @@ type E3dc struct {
 	externalPower  bool            // whether to include power of external sources
 	usage          templates.Usage // TODO check if we really want to depend on templates
 	conn           e3dcClient
-	retry          func() error
+	newClient      func() (e3dcClient, error)
+	session        atomic.Uint64
+	closed         atomic.Bool
 	closeOnce      sync.Once
 	closeErr       error
 	unregister     func()
@@ -122,13 +125,7 @@ func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32
 		dischargeLimit: dischargeLimit,
 	}
 
-	// Control belongs to the old connection. A new session must acquire it with its own setpoint.
-	m.retry = func() (err error) {
-		m.remote = e3dcRemoteControl{}
-		m.conn.Disconnect()
-		m.conn, err = rscp.NewClient(cfg)
-		return err
-	}
+	m.newClient = func() (e3dcClient, error) { return rscp.NewClient(cfg) }
 
 	implement.May(m, implement.BatterySocLimiter(batterySocLimits))
 	implement.May(m, implement.BatteryPowerLimiter(batteryPowerLimits))
@@ -153,32 +150,69 @@ func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32
 	return m, nil
 }
 
-// retryMessage retries a read once on a new connection. The caller must hold m.mu.
-func (m *E3dc) retryMessage(msg rscp.Message) (*rscp.Message, error) {
-	result, err := m.conn.Send(msg)
-	if err == nil {
-		return result, nil
+// reconnect invalidates ownership and cached limits even if a repeated read succeeds.
+func (m *E3dc) reconnect() error {
+	m.remote = e3dcRemoteControl{}
+	m.session.Add(1)
+	if m.closed.Load() {
+		return net.ErrClosed
 	}
-
-	if err := m.retry(); err != nil {
-		return nil, err
+	conn, err := m.newClient()
+	if err != nil {
+		return err
 	}
-
-	return m.conn.Send(msg)
+	err = m.conn.Disconnect()
+	m.conn = conn
+	return err
 }
 
-// retryMessages retries the entire batch after a connection error. The caller must hold m.mu.
-func (m *E3dc) retryMessages(msgs []rscp.Message) ([]rscp.Message, error) {
-	result, err := m.conn.SendMultiple(msgs)
-	if err == nil {
-		return result, nil
-	}
+// exchange confines decoder panics on malformed frames to the RSCP call.
+func (m *E3dc) exchange(msgs []rscp.Message) (res []rscp.Message, err error) {
+	defer func() {
+		if recover() != nil {
+			err = errors.New("invalid e3dc response: RSCP decoder panic")
+		}
+	}()
+	return m.conn.SendMultiple(msgs)
+}
 
-	if err := m.retry(); err != nil {
+// retryMessage checks the response count before indexing even for single requests.
+func (m *E3dc) retryMessage(msg rscp.Message, expected rscp.Tag) (*rscp.Message, error) {
+	res, err := m.retryMessages([]rscp.Message{msg}, expected)
+	if err != nil {
 		return nil, err
 	}
+	return &res[0], nil
+}
 
-	return m.conn.SendMultiple(msgs)
+// retryMessages retries a read once and verifies the replies before callers use positional values.
+// The caller holds m.mu throughout the exchange.
+func (m *E3dc) retryMessages(msgs []rscp.Message, expected ...rscp.Tag) ([]rscp.Message, error) {
+	if m.closed.Load() {
+		return nil, net.ErrClosed
+	}
+	result, err := m.exchange(msgs)
+	if err != nil {
+		if retryErr := m.reconnect(); retryErr != nil {
+			return nil, errors.Join(err, retryErr)
+		}
+		if m.closed.Load() {
+			return nil, net.ErrClosed
+		}
+		result, err = m.exchange(msgs)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(result) != len(expected) {
+		return nil, fmt.Errorf("e3dc: expected %d replies, got %d", len(expected), len(result))
+	}
+	for i, tag := range expected {
+		if result[i].Tag != tag {
+			return nil, fmt.Errorf("e3dc: expected %s, got %s", tag, result[i].Tag)
+		}
+	}
+	return result, nil
 }
 
 // CurrentPower returns watts for the configured meter role and reverses the RSCP battery power sign.
@@ -188,7 +222,7 @@ func (m *E3dc) CurrentPower() (float64, error) {
 
 	switch m.usage {
 	case templates.UsageGrid:
-		res, err := m.retryMessage(*rscp.NewMessage(rscp.EMS_REQ_POWER_GRID, nil))
+		res, err := m.retryMessage(*rscp.NewMessage(rscp.EMS_REQ_POWER_GRID, nil), rscp.EMS_POWER_GRID)
 		if err != nil {
 			return 0, err
 		}
@@ -198,7 +232,7 @@ func (m *E3dc) CurrentPower() (float64, error) {
 		res, err := m.retryMessages([]rscp.Message{
 			*rscp.NewMessage(rscp.EMS_REQ_POWER_PV, nil),
 			*rscp.NewMessage(rscp.EMS_REQ_POWER_ADD, nil),
-		})
+		}, rscp.EMS_POWER_PV, rscp.EMS_POWER_ADD)
 		if err != nil {
 			return 0, err
 		}
@@ -215,7 +249,7 @@ func (m *E3dc) CurrentPower() (float64, error) {
 		return values[0], nil
 
 	case templates.UsageBattery:
-		res, err := m.retryMessage(*rscp.NewMessage(rscp.EMS_REQ_POWER_BAT, nil))
+		res, err := m.retryMessage(*rscp.NewMessage(rscp.EMS_REQ_POWER_BAT, nil), rscp.EMS_POWER_BAT)
 		if err != nil {
 			return 0, err
 		}
@@ -236,7 +270,7 @@ func (m *E3dc) batterySoc() (float64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	res, err := m.retryMessage(*rscp.NewMessage(rscp.EMS_REQ_BAT_SOC, nil))
+	res, err := m.retryMessage(*rscp.NewMessage(rscp.EMS_REQ_BAT_SOC, nil), rscp.EMS_BAT_SOC)
 	if err != nil {
 		return 0, err
 	}
@@ -263,29 +297,60 @@ func (m *E3dc) setBatteryMode(mode api.BatteryMode) error {
 	return m.control.setMode(mode)
 }
 
-// Close stops the controller and attempts to release control before disconnecting.
-// Repeated calls return the result of the first shutdown.
+// Leave time for the other shutdown hooks within evcc's minimum five-second shutdown window.
+const e3dcShutdownTimeout = 4 * time.Second
+
+// Close stops new work immediately and bounds the wait for any in-flight RSCP call.
 func (m *E3dc) Close() error {
 	m.closeOnce.Do(func() {
+		m.closed.Store(true)
 		if m.unregister != nil {
 			m.unregister()
 		}
-
-		var errs []error
 		if m.control != nil {
-			if err := m.control.stopAndReset(); err != nil {
-				errs = append(errs, err)
-			}
+			m.control.stopControl()
 		}
 
-		m.mu.Lock()
-		if err := m.conn.Disconnect(); err != nil {
-			errs = append(errs, err)
+		ctx, cancel := context.WithTimeout(context.Background(), e3dcShutdownTimeout)
+		defer cancel()
+		done := make(chan error, 1)
+		go func() { done <- m.shutdown(ctx) }()
+		select {
+		case m.closeErr = <-done:
+		case <-ctx.Done():
+			m.closeErr = fmt.Errorf("e3dc shutdown: %w", ctx.Err())
 		}
-		m.mu.Unlock()
-		m.closeErr = errors.Join(errs...)
 	})
 	return m.closeErr
+}
+
+// shutdown keeps exclusive access until disconnect. go-rscp cannot cancel a running exchange.
+func (m *E3dc) shutdown(ctx context.Context) error {
+	if m.control != nil {
+		<-m.control.done
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	send := func(req rscp.Message) ([]rscp.Message, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if req.Tag == rscp.EMS_REQ_REMOTE_CONTROL_STATUS {
+			return nil, net.ErrClosed
+		}
+		res, err := m.exchange([]rscp.Message{req})
+		if err != nil {
+			m.remote.active = false
+		}
+		return res, err
+	}
+	err := m.remote.setPower(send, e3dcPowerModeAuto, 0)
+	// Retry only the release, and only while this session still owns control.
+	if err != nil && m.remote.active && ctx.Err() == nil {
+		err = m.remote.release(send)
+	}
+	return errors.Join(err, m.conn.Disconnect())
 }
 
 // controlSettings reads the emergency reserve and battery limits while the caller holds m.mu.
@@ -294,12 +359,9 @@ func (m *E3dc) controlSettings() (float64, e3dcPowerSettings, error) {
 	readings, err := m.retryMessages([]rscp.Message{
 		*rscp.NewMessage(rscp.SE_REQ_EP_RESERVE, nil),
 		*rscp.NewMessage(rscp.EMS_REQ_GET_POWER_SETTINGS, nil),
-	})
+	}, rscp.SE_EP_RESERVE, rscp.EMS_GET_POWER_SETTINGS)
 	if err != nil {
 		return 0, e3dcPowerSettings{}, err
-	}
-	if len(readings) != 2 {
-		return 0, e3dcPowerSettings{}, fmt.Errorf("invalid e3dc control setting count: %d", len(readings))
 	}
 	reserveSoc, err := parseEmergencyPowerReserveSoc(readings[0])
 	if err != nil {
@@ -309,7 +371,7 @@ func (m *E3dc) controlSettings() (float64, e3dcPowerSettings, error) {
 	if err != nil {
 		return 0, e3dcPowerSettings{}, err
 	}
-	specs, err := m.retryMessage(*rscp.NewMessage(rscp.EMS_REQ_GET_SYS_SPECS, nil))
+	specs, err := m.retryMessage(*rscp.NewMessage(rscp.EMS_REQ_GET_SYS_SPECS, nil), rscp.EMS_GET_SYS_SPECS)
 	if err == nil {
 		err = settings.applySpecs(*specs)
 	}
@@ -468,6 +530,9 @@ func rscpValue[T any](msg rscp.Message, fun func(any) (T, error)) (T, error) {
 		return zero, err
 	}
 
+	if msg.Value == nil {
+		return zero, fmt.Errorf("missing value for %s", msg.Tag)
+	}
 	return fun(msg.Value)
 }
 

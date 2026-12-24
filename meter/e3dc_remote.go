@@ -89,8 +89,14 @@ func (r *e3dcRemoteControl) request(send e3dcSend, req rscp.Message, expected rs
 	}
 	if expected == rscp.EMS_SET_POWER {
 		switch res.DataType {
-		case rscp.Int32, rscp.Uint32:
-			return nil
+		case rscp.Int32:
+			if _, ok := res.Value.(int32); ok {
+				return nil
+			}
+		case rscp.Uint32:
+			if _, ok := res.Value.(uint32); ok {
+				return nil
+			}
 		case rscp.Container:
 			fields, ok := res.Value.([]rscp.Message)
 			if ok && len(fields) > 0 {
@@ -119,11 +125,16 @@ func (r *e3dcRemoteControl) setPower(send e3dcSend, mode e3dcPowerMode, power in
 	}
 	// NORMAL still holds control until explicitly released. A busy reply or reconnect clears ownership.
 	if mode == e3dcPowerModeAuto && r.active {
-		releaseErr := r.request(send, rscp.Message{Tag: rscp.EMS_REQ_DEACTIVATE_REMOTE_CONTROL}, rscp.EMS_DEACTIVATE_REMOTE_CONTROL)
-		if releaseErr == nil {
-			r.active = false
-		}
-		err = errors.Join(err, releaseErr)
+		err = errors.Join(err, r.release(send))
+	}
+	return err
+}
+
+// release clears ownership only after confirmation or a reported conflict.
+func (r *e3dcRemoteControl) release(send e3dcSend) error {
+	err := r.request(send, rscp.Message{Tag: rscp.EMS_REQ_DEACTIVATE_REMOTE_CONTROL}, rscp.EMS_DEACTIVATE_REMOTE_CONTROL)
+	if err == nil {
+		r.active = false
 	}
 	return err
 }
