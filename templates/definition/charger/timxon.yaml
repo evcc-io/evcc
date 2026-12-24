@@ -5,7 +5,7 @@ capabilities: ["rfid", "meter", "dim"]
 requirements:
   evcc: ["sponsorship"]
   description:
-    de: An der Wallbox muss der Lademodus RFID oder Plug & Charge eingestellt sein. Die Firmware muss das Laden bei 0 A pausieren können, ohne die Transaktion zu beenden. Bisher nur mit Modell A0 und Firmware V2.2.5-beta8 geprüft.
+    de: An der Ladestation muss der Lademodus RFID oder Plug & Charge eingestellt sein. Die Firmware muss das Laden bei 0 A pausieren können, ohne die Transaktion zu beenden. Bisher nur mit Modell A0 und Firmware V2.2.5-beta8 geprüft.
     en: The charge mode of the charger must be set to RFID or Plug & Charge. The firmware must be able to pause charging at 0 A without ending the transaction. So far only verified with model A0 and firmware V2.2.5-beta8.
 protocols: [modbus]
 params:
