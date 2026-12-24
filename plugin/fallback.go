@@ -11,7 +11,7 @@ import (
 	"github.com/evcc-io/evcc/util"
 )
 
-// ErrNoValue indicates that the fallback source was read but has no usable value
+// ErrNoValue indicates that the device was read but does not provide a usable value
 var ErrNoValue = errors.New("no value")
 
 // fallbackPlugin provides a configured value, or reads it once from the fallback source if unset.

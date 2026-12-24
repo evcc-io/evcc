@@ -23,6 +23,9 @@ params:
     service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
     fallback: true
     advanced: true
+  - name: minsoc
+    service: modbus/read?address=40723&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
   - name: maxchargepower+set
     service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
     fallback: true
@@ -200,6 +203,17 @@ render: |
                 type: writemultiple
                 decode: uint32
   {{- include "sma-capacity" . }}
-  {{- include "battery-minmaxsoc" . }}
+  {{- if gt (int .minsoc) 0 }}
+  minsoc: {{ .minsoc }} # %
+  {{- else }}
+  minsoc: # no fallback plugin: it reads only once and rejects 0, but the reserve can change and 0 % is valid
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 40723 # SMA Modbus Profile: BatUsDm.BckDmMin, minimum width of the backup power range (%)
+      type: holding
+      decode: uint32nan
+  {{- end }}
+  maxsoc: {{ .maxsoc }} # %
   {{- include "sma-battery-power" . }}
   {{- include "battery-gridchargepower-rated" (dict "ctx" . "rating" (include "sma-rating-charge" .)) }}

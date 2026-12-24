@@ -15,6 +15,8 @@ Purpose of the battery params in meter templates, who reads them, and which valu
 
 `maxchargepower` and `maxdischargepower` are getters first. They describe the system and are not setpoints for grid charging. Go interfaces: `api.BatteryPowerLimiter` (both values, or none if one is missing), `api.BatteryGridChargeLimiter`, `api.BatteryGridChargeExempt`.
 
+If the device provides its reserve, an empty `minsoc` is read from it on every cycle. Do not use the `fallback` plugin for this: it reads only once and rejects 0, but the reserve can change and 0 % is valid. Never read a register that the template writes via `limitsoc`, otherwise the last written limit becomes the new minimum.
+
 ## Writing the values to the device
 
 Some devices need the limits written back, because a mode changes a limit register that the next mode has to restore. `holddischarge` sets the discharge limit to 0, `holdcharge` the charge limit.
