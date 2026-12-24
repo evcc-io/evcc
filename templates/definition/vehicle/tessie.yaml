@@ -25,74 +25,48 @@ params:
 render: |
   type: custom
   {{- include "common" . }}
+  {{- define "tessie_state" }}
+  source: http
+  uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
+  headers:
+    Authorization: Bearer {{ .token }}
+  cache: 15s
+  {{- end }}
   soc: # battery state of charge (%)
-    source: http
-    uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
-    headers:
-      Authorization: Bearer {{ .token }}
+    {{- include "tessie_state" . | indent 2 }}
     jq: .charge_state.usable_battery_level
   status:
     source: combined
     plugged:
-      source: http
-      uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
-      headers:
-        Authorization: Bearer {{ .token }}
+      {{- include "tessie_state" . | indent 4 }}
       jq: .charge_state.charge_port_door_open
     charging:
-      source: http
-      uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
-      headers:
-        Authorization: Bearer {{ .token }}
+      {{- include "tessie_state" . | indent 4 }}
       jq: .charge_state.charging_state == "Charging"
   range:
-    source: http
-    uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
-    headers:
-      Authorization: Bearer {{ .token }}
+    {{- include "tessie_state" . | indent 2 }}
     jq: .charge_state.battery_range * 1.60934
   odometer:
-    source: http
-    uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
-    headers:
-      Authorization: Bearer {{ .token }}
+    {{- include "tessie_state" . | indent 2 }}
     jq: .vehicle_state.odometer * 1.60934
   climater:
-    source: http
-    uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
-    headers:
-      Authorization: Bearer {{ .token }}
+    {{- include "tessie_state" . | indent 2 }}
     jq: .climate_state.is_climate_on or .climate_state.battery_heater
   limitsoc:
-    source: http
-    uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
-    headers:
-      Authorization: Bearer {{ .token }}
+    {{- include "tessie_state" . | indent 2 }}
     jq: .charge_state.charge_limit_soc
   getMaxCurrent:
-    source: http
-    uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
-    headers:
-      Authorization: Bearer {{ .token }}
+    {{- include "tessie_state" . | indent 2 }}
     jq: .charge_state.charge_current_request
   position:
     latitude:
-      source: http
-      uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
-      headers:
-        Authorization: Bearer {{ .token }}
+      {{- include "tessie_state" . | indent 4 }}
       jq: .drive_state.latitude
     longitude:
-      source: http
-      uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
-      headers:
-        Authorization: Bearer {{ .token }}
+      {{- include "tessie_state" . | indent 4 }}
       jq: .drive_state.longitude
   chargedenergy:
-    source: http
-    uri: https://api.tessie.com/{{ .vin }}/state?use_cache=true
-    headers:
-      Authorization: Bearer {{ .token }}
+    {{- include "tessie_state" . | indent 2 }}
     jq: .charge_state.charge_energy_added
   chargeEnable:
     source: http
