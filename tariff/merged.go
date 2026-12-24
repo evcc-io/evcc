@@ -2,12 +2,14 @@ package tariff
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 )
 
 // Merged combines a primary tariff with a secondary (forecast) tariff.
@@ -31,12 +33,12 @@ func NewMergedFromConfig(ctx context.Context, other map[string]any) (api.Tariff,
 		return nil, err
 	}
 
-	primary, err := NewFromConfig(ctx, cc.Primary.Type, cc.Primary.Other)
+	primary, err := newOrWrapped(ctx, cc.Primary)
 	if err != nil {
 		return nil, err
 	}
 
-	secondary, err := NewFromConfig(ctx, cc.Secondary.Type, cc.Secondary.Other)
+	secondary, err := newOrWrapped(ctx, cc.Secondary)
 	if err != nil {
 		return nil, err
 	}
@@ -54,12 +56,29 @@ func NewMergedFromConfig(ctx context.Context, other map[string]any) (api.Tariff,
 	return t, nil
 }
 
-// compatibleTariffTypes allows merging any price tariffs, other types only with their own kind
+// newOrWrapped creates the tariff. If it is unavailable, creation is retried by the wrapper.
+func newOrWrapped(ctx context.Context, cc Typed) (api.Tariff, error) {
+	t, err := NewFromConfig(ctx, cc.Type, cc.Other)
+	if err == nil {
+		return t, nil
+	}
+
+	// unknown device or invalid config will not recover
+	if _, ok := errors.AsType[*util.ConfigError](err); ok || errors.Is(err, config.ErrNotFound) {
+		return nil, err
+	}
+
+	util.NewLogger("merged").WARN.Printf("tariff not available: %v", err)
+	return NewWrapper(ctx, cc.Type, cc.Other, err), nil
+}
+
+// compatibleTariffTypes allows merging any price tariffs, other types only with their own kind.
+// The type of an unavailable tariff is unknown (0) and cannot be checked.
 func compatibleTariffTypes(a, b api.TariffType) bool {
 	isPrice := func(t api.TariffType) bool {
 		return slices.Contains([]api.TariffType{api.TariffTypePriceStatic, api.TariffTypePriceDynamic, api.TariffTypePriceForecast}, t)
 	}
-	return a == b || isPrice(a) && isPrice(b)
+	return a == 0 || b == 0 || a == b || isPrice(a) && isPrice(b)
 }
 
 // Rates implements the api.Tariff interface
@@ -95,5 +114,9 @@ func (t *Merged) Rates() (api.Rates, error) {
 
 // Type implements the api.Tariff interface
 func (t *Merged) Type() api.TariffType {
-	return t.primary.Type()
+	// primary type is unknown while unavailable
+	if typ := t.primary.Type(); typ != 0 {
+		return typ
+	}
+	return t.secondary.Type()
 }
