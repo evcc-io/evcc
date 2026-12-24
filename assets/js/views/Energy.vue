@@ -94,6 +94,7 @@
 								:color="colors.grid || ''"
 								:series="stackSeries"
 								:stack-through="overview === OVERVIEW_VIEW.USAGE"
+								v-model:selection="selection"
 								:period="effectivePeriod"
 								:from="from"
 								:to="to"
@@ -181,6 +182,7 @@
 							:prices="chartPrices"
 							:currency="currency"
 							:height="200"
+							v-model:selection="selection"
 							:period="effectivePeriod"
 							:from="from"
 							:to="to"
@@ -237,6 +239,7 @@
 							:overlay-gap="showForecastGap"
 							:height="260"
 							:focused-entity="focusedPv"
+							v-model:selection="selection"
 							:period="effectivePeriod"
 							:from="from"
 							:to="to"
@@ -257,6 +260,7 @@
 						:entities="batteries"
 						:colors="batteryColors"
 						:daily="batteryDaily"
+						v-model:selection="selection"
 						:period="effectivePeriod"
 						:from="from"
 						:to="to"
@@ -281,6 +285,7 @@
 						:flows="flow?.entities"
 						:flow-sources="flowSources"
 						:daily="loadpointDaily"
+						v-model:selection="selection"
 						:period="effectivePeriod"
 						:from="from"
 						:to="to"
@@ -331,6 +336,7 @@
 							:title="consumerTitle"
 							:color="consumerColor"
 							:series="consumerSeries ?? undefined"
+							v-model:selection="selection"
 							:period="effectivePeriod"
 							:from="from"
 							:to="to"
@@ -354,6 +360,7 @@
 							:color="groupColor('consumer')"
 							:series="consumerStack"
 							:height="200"
+							v-model:selection="selection"
 							:period="effectivePeriod"
 							:from="from"
 							:to="to"
@@ -383,6 +390,7 @@
 							:title="consumerTitle"
 							:color="consumerColor"
 							:series="consumerSeries ?? undefined"
+							v-model:selection="selection"
 							:period="effectivePeriod"
 							:from="from"
 							:to="to"
@@ -401,6 +409,7 @@
 						:meters="meters"
 						:colors="meterColors"
 						:device-colors="deviceColors"
+						v-model:selection="selection"
 						:period="effectivePeriod"
 						:from="from"
 						:to="to"
@@ -448,6 +457,7 @@ import SankeyIcon from "../components/MaterialIcon/Sankey.vue";
 import PlugIcon from "../components/MaterialIcon/Plug.vue";
 import { groupColor } from "../components/Energy/groups";
 import { adjustedSolar } from "@/utils/forecast";
+import type { SlotRange } from "@/utils/slotSelection";
 import { SLOT_MS, daysInMonth, fromParts, dateParts } from "@/utils/time";
 import StatRow from "../components/Energy/StatRow.vue";
 import GridStats from "../components/Energy/GridStats.vue";
@@ -590,6 +600,7 @@ export default defineComponent({
 	},
 	data() {
 		return {
+			selection: null as SlotRange | null,
 			flow: null as FlowResult | null,
 			tariffs: [] as TariffSlot[],
 			series: [] as HistorySeries[],
@@ -1564,6 +1575,9 @@ export default defineComponent({
 			this.holdScroll();
 			this.fetchData();
 		},
+		shownKey() {
+			this.selection = null;
+		},
 		dailyKey() {
 			this.fetchDaily();
 		},
@@ -1575,17 +1589,22 @@ export default defineComponent({
 		},
 	},
 	mounted() {
+		document.addEventListener("keydown", this.onKeydown);
 		this.fetchData();
 		this.fetchDaily();
 		// holdScroll keeps the position, the browser's own anchoring works against it
 		document.documentElement.style.overflowAnchor = "none";
 	},
 	beforeUnmount() {
+		document.removeEventListener("keydown", this.onKeydown);
 		document.documentElement.style.overflowAnchor = "";
 		this.holdStop?.();
 	},
 	methods: {
 		groupColor,
+		onKeydown(event: KeyboardEvent) {
+			if (event.key === "Escape") this.selection = null;
+		},
 		// one value per slot, day or month spanning the whole period, so a running day
 		// stays empty on the right
 		buckets(group: string, key: "energy" | "returnEnergy"): number[] {

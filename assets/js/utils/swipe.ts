@@ -5,6 +5,7 @@ interface SwipeOptions {
   maxDuration?: number;
 }
 
+export const SWIPE_MS = 600;
 const DWELL_MS = 100;
 const DWELL_SLOP_PX = 10;
 
@@ -68,6 +69,13 @@ export function attachTouchTooltipGate(
     const touch = e.touches[0];
     if (!touch) return;
     e.stopPropagation();
+    // Lifting a second finger must not turn a cancelled selection into a tap.
+    if (e.touches.length > 1) {
+      latched = true;
+      if (timer) clearTimeout(timer);
+      hide();
+      return;
+    }
     // WebKit long-press jumps selection to the nearest selectable content
     // outside the chart; block selection page-wide for the gesture
     document.body.classList.add("user-select-none");
@@ -111,13 +119,15 @@ export function attachTouchTooltipGate(
     if (timer) clearTimeout(timer);
     const tap = !shown && !latched && !moved && e.type === "touchend";
     shown = false;
-    pointer.touch = false;
     document.body.classList.remove("user-select-none");
     hide();
     if (tap && onTap) {
       const rect = el.getBoundingClientRect();
+      pointer.x = x;
+      pointer.y = y;
       onTap(x - rect.left, y - rect.top);
     }
+    pointer.touch = false;
   };
 
   el.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
@@ -138,7 +148,7 @@ export function attachTouchTooltipGate(
 
 export function attachSwipeHandler(el: HTMLElement, options: SwipeOptions): () => void {
   const minDistance = options.minDistance ?? 60;
-  const maxDuration = options.maxDuration ?? 600;
+  const maxDuration = options.maxDuration ?? SWIPE_MS;
   let startX = 0;
   let startY = 0;
   let startTime = 0;
