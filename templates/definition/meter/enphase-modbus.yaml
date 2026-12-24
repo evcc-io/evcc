@@ -1,4 +1,5 @@
 template: enphase-modbus
+curtailer: enphase-modbus
 products:
   - brand: Enphase
     description:

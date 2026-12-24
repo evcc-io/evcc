@@ -23,6 +23,7 @@ type Template struct {
 	Auth         map[string]any `json:",omitempty"` // OAuth parameters (if required)
 	Group        string         `json:",omitempty"` // the group this template belongs to, references groupList entries
 	Covers       []string       `json:",omitempty"` // list of covered outdated template names
+	Curtailer    string         `json:",omitempty"` // curtailer template controlling the same device
 	Link         string         `json:",omitempty"` // integration provider link, can be overridden per product
 	Products     []Product      `json:",omitempty"` // list of products this template is compatible with
 	Capabilities []Capability   `json:"-"`

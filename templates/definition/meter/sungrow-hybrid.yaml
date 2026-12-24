@@ -1,4 +1,5 @@
 template: sungrow-hybrid
+curtailer: sungrow-hybrid
 covers: ["sungrow"]
 products:
   - brand: Sungrow

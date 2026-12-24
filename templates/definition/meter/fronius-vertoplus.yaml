@@ -1,4 +1,5 @@
 template: fronius-vertoplus
+curtailer: fronius
 products:
   - brand: Fronius
     description:
