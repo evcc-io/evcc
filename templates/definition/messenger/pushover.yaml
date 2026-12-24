@@ -37,6 +37,24 @@ params:
     help:
       de: Beschränken der Benachrichtigungen auf bestimmte Geräte. Leer lassen, um an alle zu senden. Ein Eintrag pro Zeile.
       en: Restrict notifications to specific devices. Leave blank to send to all. One entry per line.
+  - name: link
+    example: evcc://loadpoint
+    advanced: true
+    description:
+      de: Link
+      en: Link
+    help:
+      de: Wird unter jeder Nachricht als anklickbarer Link angezeigt, z.B. um die evcc App zu öffnen.
+      en: Shown as a clickable link below each message, e.g. to open the evcc app.
+  - name: linkTitle
+    example: evcc
+    advanced: true
+    description:
+      de: Linktitel
+      en: Link title
+    help:
+      de: Text des Links. Ohne Angabe wird die Adresse angezeigt.
+      en: Text of the link. The address is shown if left blank.
 render: |
   type: pushover
   app: {{ .app }}
@@ -51,4 +69,10 @@ render: |
   {{- range .devices }}
   - {{ . }}
   {{- end }}
+  {{- end }}
+  {{- if .link }}
+  link: {{ .link }}
+  {{- end }}
+  {{- if .linkTitle }}
+  linkTitle: {{ .linkTitle }}
   {{- end }}
