@@ -76,7 +76,8 @@ device at runtime via the `fallback` plugin instead of making the param
 required. Mark the param `fallback: true` so the UI shows the device value below the field, without a `help` text repeating that.
 `fallback` returns `value` if set and non-zero, otherwise reads the
 `fallback` source once (failures and zero readings retry). With `set` it writes that value,
-optionally `scale`d, ignoring the value passed in:
+optionally `scale`d, ignoring the value passed in. With `limit: true` a configured
+`value` is capped at the `fallback` reading, and used as is while that is unavailable:
 
 ```yaml
 - source: fallback

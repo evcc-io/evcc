@@ -322,8 +322,8 @@ render: |
                 address: 40236 # CmpBMS.OpMod - Betriebsart des BMS
                 type: writemultiple
                 decode: uint32
-          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40793 "comment" "CmpBMS.BatChaMinW - Minimale Batterieladeleistung" "value" (include "gridchargepower-setpoint" .)) | indent 8 }}
-          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40795 "comment" "CmpBMS.BatChaMaxW - Maximale Batterieladeleistung" "value" (include "gridchargepower-setpoint" .)) | indent 8 }}
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40793 "comment" "CmpBMS.BatChaMinW - Minimale Batterieladeleistung" "gridcharge" true) | indent 8 }}
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40795 "comment" "CmpBMS.BatChaMaxW - Maximale Batterieladeleistung" "gridcharge" true) | indent 8 }}
           - source: const
             value: 0
             set:
@@ -404,5 +404,5 @@ render: |
   {{- include "sma-capacity" . }}
   {{- include "battery-minmaxsoc" . }}
   {{- include "sma-battery-power" . }}
-  {{- include "battery-gridchargepower" . }}
+  {{- include "battery-gridchargepower-rated" (dict "ctx" . "rating" (include "sma-rating-charge" .)) }}
   {{- end }}

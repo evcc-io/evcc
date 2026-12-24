@@ -438,7 +438,8 @@ render: |
               type: writesingle
               decode: uint16
         - source: fallback
-          value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
+          value: {{ include "gridchargepower-setpoint" . }}
+          limit: {{ include "gridchargepower-limit" . }} # cap at the rating
           fallback:
             {{- include "sungrow-bdc-rating" . | indent 10 }}
           set:
@@ -583,6 +584,6 @@ render: |
         type: input
         decode: uint16
       scale: 100 # 0.1 kW to W
-  {{- include "battery-gridchargepower" . }}
+  {{- include "battery-gridchargepower-rated" (dict "ctx" . "rating" (include "sungrow-bdc-rating" .)) }}
   gridchargeexempt: {{ .gridchargeexempt }}
   {{- end }}
