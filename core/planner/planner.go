@@ -1,6 +1,7 @@
 package planner
 
 import (
+	"errors"
 	"slices"
 	"time"
 
@@ -122,8 +123,9 @@ func (t *Planner) Plan(requiredDuration, precondition time.Duration, targetTime 
 
 	rates, err := t.tariff.Rates()
 
+	// outdated rates are still usable as far as they reach, coverage is checked below
 	// treat like normal target charging if we don't have rates
-	if len(rates) == 0 || err != nil {
+	if len(rates) == 0 || (err != nil && !errors.Is(err, api.ErrOutdated)) {
 		t.log.DEBUG.Printf("planner: no rates available (count=%d, err=%v)- falling back to simple plan", len(rates), err)
 		return simplePlan
 	}

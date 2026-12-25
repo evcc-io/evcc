@@ -786,8 +786,9 @@ func currentRates(tariff api.Tariff) api.Rates {
 		return nil
 	}
 
+	// outdated rates are still usable until they end
 	rates, err := tariff.Rates()
-	if err != nil {
+	if err != nil && !errors.Is(err, api.ErrOutdated) {
 		return nil
 	}
 
