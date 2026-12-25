@@ -70,9 +70,5 @@ render: |
   - {{ . }}
   {{- end }}
   {{- end }}
-  {{- if .link }}
   link: {{ .link }}
-  {{- end }}
-  {{- if .linkTitle }}
   linkTitle: {{ .linkTitle }}
-  {{- end }}
