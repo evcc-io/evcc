@@ -1,0 +1,295 @@
+template: sma-hybrid-x
+products:
+  - brand: SMA
+    description:
+      de: Sunny Tripower Hybrid X (STPH)
+      en: Sunny Tripower Hybrid X (STPH)
+capabilities: ["battery-control"]
+requirements:
+  description:
+    en: |
+      The grid meter requires the inverter to be the System Manager with a meter at the grid connection point (SMA Energy Meter or Sunny Home Manager 2.0). Its values are always read from unit ID 2.
+
+      Active battery control uses the external active power setpoint. In the inverter's device parameters
+      - enable Modbus active power setpoints on input 2 (`Mb.ScdInEna`),
+      - set the fallback behavior of external active power setpoint 2 to apply fallback values,
+      - set the timeout of external active power setpoint 2 to at least 60 s.
+    de: |
+      Für den Netzzähler muss der Wechselrichter System Manager sein und einen Zähler am Netzanschlusspunkt haben (SMA Energy Meter oder Sunny Home Manager 2.0). Die Werte werden immer über Unit ID 2 gelesen.
+
+      Die aktive Batteriesteuerung nutzt die externe Wirkleistungsvorgabe. In den Geräteparametern des Wechselrichters
+      - Modbus-Wirkleistungsvorgaben auf Eingang 2 (`Mb.ScdInEna`) einschalten,
+      - das Rückfallverhalten der externen Wirkleistungsvorgabe 2 auf "Rückfallwerte übernehmen" stellen,
+      - den Timeout der externen Wirkleistungsvorgabe 2 auf mindestens 60 s stellen.
+discovery:
+  hostname: ["sma*"]
+  mac: ["0015BB", "0040AD"]
+protocols: [modbus]
+params:
+  - name: usage
+    choice: ["grid", "pv", "battery"]
+  - name: modbus
+    choice: ["tcpip"]
+    port: 502
+    id: 3
+    help:
+      en: ModbusTCP server needs to be enabled.
+      de: Der ModbusTCP Server muss aktiviert sein.
+  - name: mppt4
+    type: bool
+    default: false
+    usages: ["pv", "battery"]
+    description:
+      de: Vierter PV-Eingang
+      en: Fourth PV input
+    help:
+      de: Der Wechselrichter hat einen vierten PV-Eingang (STPHxx-70, Hybrid X 20 bis 30)
+      en: The inverter has a fourth PV input (STPHxx-70, Hybrid X 20 to 30)
+  - name: maxacpower
+    service: modbus/read?address=30203&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
+  - preset: battery-params
+  - name: capacity
+    service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
+    fallback: true
+    advanced: true
+  - name: maxchargepower
+    service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
+    help:
+      en: Also limits the grid power while charging from grid. Set this to what your house connection can supply.
+      de: Begrenzt auch den Netzbezug beim Laden aus dem Netz. Auf einen Wert setzen, den der Hausanschluss liefern kann.
+  - name: maxdischargepower
+    service: modbus/read?address=40191&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
+  - name: watchdog
+    default: 20s
+    usages: ["battery"]
+render: |
+  type: custom
+  {{- if eq .usage "grid" }}
+  {{- $_ := set . "id" 2 }} # grid connection point values are provided by the System Manager
+  power:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 31249 # SMA Modbus Profile: Metering.PCCMs.PlntW, W, positive while feeding in
+      type: holding
+      decode: int32nan
+    scale: -1
+  energy:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 35417 # SMA Modbus Profile: Metering.PCCMs.PlntCsmpWh, Wh
+      type: holding
+      decode: uint64nan
+    scale: 0.001
+  returnenergy:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 35421 # SMA Modbus Profile: Metering.PCCMs.PlntWh, Wh
+      type: holding
+      decode: uint64nan
+    scale: 0.001
+  powers:
+  {{- range $address := list 31503 31505 31507 }} # SMA Modbus Profile: Metering.PCCMs.PlntW.phsA-C, W
+  - source: modbus
+    {{- include "modbus" $ | indent 2 }}
+    register:
+      address: {{ $address }}
+      type: holding
+      decode: int32nan
+    scale: -1
+  {{- end }}
+  currents:
+  {{- range $address := list 31535 31537 31539 }} # SMA Modbus Profile: Metering.PCCMs.PlntA.phsA-C, mA
+  - source: modbus
+    {{- include "modbus" $ | indent 2 }}
+    register:
+      address: {{ $address }}
+      type: holding
+      decode: int32nan
+    scale: -0.001
+  {{- end }}
+  voltages:
+  {{- range $address := list 31529 31531 31533 }} # SMA Modbus Profile: Metering.PCCMs.PlntPhV.phsA-C, 0.01 V
+  - source: modbus
+    {{- include "modbus" $ | indent 2 }}
+    register:
+      address: {{ $address }}
+      type: holding
+      decode: uint32nan
+    scale: 0.01
+  {{- end }}
+  {{- end }}
+  {{- if eq .usage "pv" }}
+  power:
+    source: calc
+    add:
+      - source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 30773 # SMA Modbus Profile: DcMs.Watt [0]
+          type: holding
+          decode: int32nan
+      - source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 30961 # SMA Modbus Profile: DcMs.Watt [1]
+          type: holding
+          decode: int32nan
+      - source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 30967 # SMA Modbus Profile: DcMs.Watt [2]
+          type: holding
+          decode: int32nan
+    {{- if .mppt4 }}
+      - source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 30973 # SMA Modbus Profile: DcMs.Watt [3]
+          type: holding
+          decode: int32nan
+    {{- end }}
+  {{- include "sma-maxacpower" . }}
+  {{- end }}
+  {{- if eq .usage "battery" }}
+  power:
+    source: calc
+    add:
+      - source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 31395 # SMA Modbus Profile: BatDsch.CurBatDsch
+          type: holding
+          decode: uint32nan
+      - source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 31393 # SMA Modbus Profile: BatChrg.CurBatCha
+          type: holding
+          decode: uint32nan
+        scale: -1
+  # no energy: BMS counters BatDsch.ActBatDsch (34665) and BatChrg.ActBatChrg (34661) only count whole kWh, power is integrated instead
+  soc:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 30845 # SMA Modbus Profile: Bat.ChaStt
+      type: holding
+      decode: uint32nan
+  batterymode:
+    source: watchdog
+    timeout: {{ .watchdog }} # setpoint is renewed after half the time
+    reset: 1 # reset watchdog on normal
+    set:
+      source: switch
+      switch:
+      - case: 1 # normal
+        set:
+          source: go
+          script: int(rated)
+          in:
+          - name: rated
+            type: float
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 30203 # nominal AC power (W)
+                type: holding
+                decode: uint32nan
+          out:
+          - name: setpoint
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 41431 # WCtlComCfg.WSptMax - active power limit at the AC terminals, negative while consuming
+                type: writemultiple
+                decode: int32
+      - case: 2 # holddischarge, consume slightly more than the pv power: a fixed limit would either curtail pv or discharge the battery
+        set:
+          source: go
+          script: -int(pv) - 200
+          in:
+          - name: pv
+            type: float
+            config:
+              source: calc
+              add:
+                - source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 30773 # SMA Modbus Profile: DcMs.Watt [0]
+                    type: holding
+                    decode: int32nan
+                - source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 30961 # SMA Modbus Profile: DcMs.Watt [1]
+                    type: holding
+                    decode: int32nan
+                - source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 30967 # SMA Modbus Profile: DcMs.Watt [2]
+                    type: holding
+                    decode: int32nan
+              {{- if .mppt4 }}
+                - source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 30973 # SMA Modbus Profile: DcMs.Watt [3]
+                    type: holding
+                    decode: int32nan
+              {{- end }}
+          out:
+          - name: setpoint
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 41431 # WCtlComCfg.WSptMax - active power limit at the AC terminals, negative while consuming
+                type: writemultiple
+                decode: int32
+      - case: 3 # charge
+        set:
+          source: go
+          script: -int(math.Min(charge, rated))
+          in:
+          - name: charge
+            type: float
+            config:
+              source: fallback
+              value: {{ with .maxchargepower }}{{ . }}{{ end }} # configured value overrides the rating
+              fallback:
+                {{- include "sma-rating-charge" . | indent 16 }}
+          - name: rated
+            type: float
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 30203 # nominal AC power (W)
+                type: holding
+                decode: uint32nan
+          out:
+          - name: setpoint
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 41431 # WCtlComCfg.WSptMax - active power limit at the AC terminals, negative while consuming
+                type: writemultiple
+                decode: int32
+  {{- include "sma-capacity" . }}
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "sma-battery-power" . }}
+  {{- end }}
