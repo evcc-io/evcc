@@ -20,6 +20,8 @@ const (
 
 	HemsTypeSMA = "sma"
 
+	inheritPrefix = "..." // help text prefix, appends to the inherited help instead of replacing it
+
 	ModbusChoiceRS485    = "rs485"
 	ModbusChoiceTCPIP    = "tcpip"
 	ModbusChoiceUDP      = "udp"
@@ -269,8 +271,23 @@ func (p *Param) DefaultValue(renderMode int) any {
 	return p.Default
 }
 
+// inherit replaces a leading `...` by the inherited text
+func (t *TextLanguage) inherit(from TextLanguage) {
+	replace := func(text *string, from string) {
+		if rest, ok := strings.CutPrefix(*text, inheritPrefix); ok && from != "" {
+			*text = from + rest
+		}
+	}
+
+	replace(&t.Generic, from.Generic)
+	replace(&t.DE, from.DE)
+	replace(&t.EN, from.EN)
+}
+
 // OverwriteProperties merges properties from parameter definition
 func (p *Param) OverwriteProperties(withParam Param) {
+	p.Help.inherit(withParam.Help)
+
 	if err := mergo.Merge(p, &withParam); err != nil {
 		panic(err)
 	}

@@ -47,6 +47,10 @@ func TestParamOverride(t *testing.T) {
 		})
 	}
 
-	_, err := fromBytes([]byte("template: foo\nprotocols: []\nparams: [{name: maxchargepower+undefined}]"))
+	tmpl, err := fromBytes([]byte("template: foo\nprotocols: []\nparams: [{name: maxchargepower+test, help: {en: ... appended}}]"))
+	require.NoError(t, err)
+	require.Equal(t, "override appended", tmpl.Params[0].Help.EN)
+
+	_, err = fromBytes([]byte("template: foo\nprotocols: []\nparams: [{name: maxchargepower+undefined}]"))
 	require.ErrorContains(t, err, "maxchargepower+undefined")
 }

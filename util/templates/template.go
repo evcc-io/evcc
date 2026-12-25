@@ -137,6 +137,12 @@ func (t *Template) validate(optionalProtocols bool) error {
 			return fmt.Errorf("param %s: description can't be empty", p.Name)
 		}
 
+		for _, help := range []string{p.Help.Generic, p.Help.DE, p.Help.EN} {
+			if strings.HasPrefix(help, inheritPrefix) {
+				return fmt.Errorf("param %s: no help to append to: '%s'", p.Name, help)
+			}
+		}
+
 		// bool params are rendered as real booleans, so anything but true/false
 		// would render differently than it appears in the ui. the example is the
 		// default in docs and unit test mode, see Param.DefaultValue.
