@@ -357,5 +357,5 @@ render: |
                 source: sleep
                 duration: 0s
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

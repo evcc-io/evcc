@@ -151,5 +151,5 @@ render: |
                   type: writesingle
                   encoding: int16
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

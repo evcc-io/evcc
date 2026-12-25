@@ -22,7 +22,3 @@ maxdischargepower: {{ .maxdischargepower }} # W
 {{ define "gridchargepower-setpoint" }}
 {{- or (int .gridchargepower) .maxchargepower }}
 {{- end }}
-
-{{ define "battery-gridchargepower" }}
-gridchargepower: {{ include "gridchargepower-setpoint" . }} # W
-{{- end }}

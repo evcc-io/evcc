@@ -166,5 +166,5 @@ render: |
               jq: if type == "object" and .result == true then . else error("write rejected") end
     
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

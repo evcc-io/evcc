@@ -295,5 +295,5 @@ render: |
                 type: writemultiple
                 encoding: int32
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

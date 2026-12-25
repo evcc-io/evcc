@@ -583,6 +583,6 @@ render: |
         type: input
         decode: uint16
       scale: 100 # 0.1 kW to W
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   gridchargeexempt: {{ .gridchargeexempt }}
   {{- end }}

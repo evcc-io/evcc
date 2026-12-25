@@ -34,13 +34,13 @@ Some devices need the limits written back, because a mode changes a limit regist
 
 ### Grid charge power in `charge`
 
-`gridchargepower` stays optional and falls back to `maxchargepower`, so existing configurations behave as before. Use the includes from `battery-params.tpl` instead of repeating this logic:
+`gridchargepower` stays optional and falls back to `maxchargepower`, so existing configurations behave as before. Use the include from `battery-params.tpl` for the value to write:
 
 ```yaml
 # in mode charge: value to write
 value: {{ include "gridchargepower-setpoint" . }}
-# next to battery-params or battery-power: same value for load management and optimizer
-{{- include "battery-gridchargepower" . }}
+# next to battery-params or battery-power: configured value for load management and optimizer, empty means not configured
+gridchargepower: {{ .gridchargepower }} # W
 ```
 
 For SMA, pass the setpoint as `value` to `sma-rated-setpoint`. Go implementations read `GridChargePower` and register `implement.BatteryGridChargeLimiter` (see `meter/rct.go`).

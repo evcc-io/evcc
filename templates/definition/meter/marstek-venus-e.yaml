@@ -105,4 +105,4 @@ render: |
     {{- end }}
   {{- include "marstek-batterymode" . }}
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W

@@ -137,5 +137,5 @@ render: |
       decode: uint16
   {{- include "marstek-batterymode" . }}
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

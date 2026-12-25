@@ -233,5 +233,5 @@ render: |
               encoding: uint16
   {{- include "battery-minmaxsoc" . }}
   {{- include "battery-power" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

@@ -229,5 +229,5 @@ render: |
               encoding: uint16
             delay: {{ .delay }}
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

@@ -170,5 +170,5 @@ render: |
       {{- end }}
   {{- end }}
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

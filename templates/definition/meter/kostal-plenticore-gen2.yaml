@@ -179,5 +179,5 @@ render: |
       scale: 0.001 # Wh to kWh
   {{- include "battery-minmaxsoc" . }}
   {{- include "battery-power" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

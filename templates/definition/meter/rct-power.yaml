@@ -54,6 +54,6 @@ render: |
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   capacity2: {{ .capacity2 }} # kWh
   externalpower: {{ .externalpower }}

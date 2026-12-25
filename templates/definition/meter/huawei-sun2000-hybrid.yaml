@@ -619,5 +619,5 @@ render: |
         address: 37048 # [ESS] Maximum discharge power (RO)
         type: holding
         decode: uint32
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

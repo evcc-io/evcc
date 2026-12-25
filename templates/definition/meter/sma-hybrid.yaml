@@ -404,5 +404,5 @@ render: |
   {{- include "sma-capacity" . }}
   {{- include "battery-minmaxsoc" . }}
   {{- include "sma-battery-power" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

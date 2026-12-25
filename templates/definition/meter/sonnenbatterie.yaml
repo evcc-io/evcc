@@ -170,5 +170,5 @@ render: |
             - Auth-Token: {{ .token }}
   {{- end }}
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}
