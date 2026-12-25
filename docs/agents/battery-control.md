@@ -23,7 +23,7 @@ Some devices need the limits written back, because a mode changes a limit regist
 | ---- | --------------------- | ------------------------ | --------------------- |
 | `normal` (1) | restore `maxchargepower` | restore `maxdischargepower` | clear |
 | `holddischarge` (2) | restore `maxchargepower` | 0 | clear |
-| `charge` (3) | restore `maxchargepower` | device specific | `gridchargepower` |
+| `charge` (3) | `gridchargepower` | device specific | `gridchargepower` |
 | `holdcharge` (4) | 0 | restore `maxdischargepower` | clear |
 | `discharge` (5) | device specific | restore `maxdischargepower` | `maxdischargepower` |
 

@@ -407,9 +407,9 @@ render: |
             set:
               source: sequence
               set:
-              # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
+              # write the grid charge power or the rated max (37046) to 47075, which rejects values above the rating
               - source: fallback
-                value: {{ .maxchargepower }} # configured value overrides the rating
+                value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
                 fallback:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
