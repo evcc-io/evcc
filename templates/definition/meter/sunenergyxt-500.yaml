@@ -75,10 +75,9 @@ params:
         So 5 (head unit only), 10 (+1 extension) or 15 (+2 extensions).
         The number of detected battery packs is reported in the `ON` field of `/read`.
   # grid charging is limited to -2400..0 W on both models
-  - name: maxchargepower+set
+  - name: maxchargepower
     default: 2400
   - name: maxdischargepower
-  - name: gridchargepower+set
   - name: cache
     advanced: true
     default: 2s
@@ -139,11 +138,10 @@ render: |
         headers:
           - Content-Type: application/json
         # GS < 0 means grid import / grid charging
-        body: '{"state":{"MM":0,"GS":-{{ include "gridchargepower-setpoint" . | int }}}}'
+        body: '{"state":{"MM":0,"GS":-{{ .maxchargepower | int }}}}'
   {{- include "battery-capacity" . }}
   {{- include "battery-minmaxsoc" . }}
   maxchargepower: {{ .maxchargepower | int }} # W
-  gridchargepower: {{ .gridchargepower }} # W
   maxdischargepower: {{ if gt (.maxdischargepower | int) 0 }}{{ .maxdischargepower | int }}{{ else }}{{ ternary 2400 800 (eq .model "pro") }}{{ end }} # W
   {{- end }}
   {{- if eq .usage "pv" }}

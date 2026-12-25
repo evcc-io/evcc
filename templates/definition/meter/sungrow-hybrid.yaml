@@ -40,17 +40,16 @@ params:
     service: modbus/read?address=5000&type=input&encoding=uint16&scale=100&{modbus}
     fallback: true
   - preset: battery-params
-  - name: maxchargepower+set
+  - name: maxchargepower
     service: modbus/read?address=5627&type=input&encoding=uint16&scale=100&{modbus}
     fallback: true
-  - name: maxdischargepower+set
+  - name: maxdischargepower
     service: modbus/read?address=5627&type=input&encoding=uint16&scale=100&{modbus}
     fallback: true
   - name: capacity
     service: modbus/read?address=5638&type=input&encoding=uint16&scale=0.01&resulttype=float&{modbus}
     fallback: true
     advanced: true
-  - name: gridchargepower+set
   - name: gridchargeexempt
   - name: timeout
     deprecated: true
@@ -414,7 +413,7 @@ render: |
               type: writesingle
               decode: uint16
         - source: fallback
-          value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
+          value: {{ .maxchargepower }} # configured value overrides the rating
           fallback:
             {{- include "sungrow-bdc-rating" . | indent 10 }}
           scale: 0.1 # W to 0.01 kW
@@ -438,7 +437,7 @@ render: |
               type: writesingle
               decode: uint16
         - source: fallback
-          value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
+          value: {{ .maxchargepower }} # configured value overrides the rating
           fallback:
             {{- include "sungrow-bdc-rating" . | indent 10 }}
           set:
@@ -583,6 +582,5 @@ render: |
         type: input
         decode: uint16
       scale: 100 # 0.1 kW to W
-  gridchargepower: {{ .gridchargepower }} # W
   gridchargeexempt: {{ .gridchargeexempt }}
   {{- end }}

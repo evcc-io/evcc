@@ -25,7 +25,7 @@ params:
     choice: ["tcpip"]
     id: 255
   - preset: battery-params
-  - name: maxdischargepower+set
+  - name: maxdischargepower
     default: 4000
   - name: watchdog
     default: 120s

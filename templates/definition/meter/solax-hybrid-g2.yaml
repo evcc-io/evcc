@@ -14,11 +14,10 @@ params:
     baudrate: 19200
   - name: maxacpower
   - preset: battery-params
-  - name: maxchargepower+set
+  - name: maxchargepower
     required: true
-  - name: maxdischargepower+set
+  - name: maxdischargepower
     required: true
-  - name: gridchargepower+set
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -304,7 +303,7 @@ render: |
         - case: 3 # charge
           set:
             source: const
-            value: {{ include "gridchargepower-setpoint" . }}
+            value: {{ .maxchargepower }}
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -357,5 +356,4 @@ render: |
                 source: sleep
                 duration: 0s
   {{- include "battery-params" . }}
-  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

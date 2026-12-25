@@ -50,16 +50,16 @@ params:
   - name: minsoc
     service: modbus/read?address=0xE008&type=holding&encoding=float32nans&resulttype=int&{modbus}
     fallback: true
-  - name: maxchargepower+set
+  - name: maxchargepower
     service: modbus/read?address=0xE{storageunit}44&type=holding&encoding=float32nans&resulttype=int&{modbus}
     fallback: true
-  - name: maxdischargepower+set
+  - name: maxdischargepower
     service: modbus/read?address=0xE{storageunit}46&type=holding&encoding=float32nans&resulttype=int&{modbus}
     fallback: true
-  - name: gridchargepower+set
+  - name: gridchargepower
     help:
-      de: Leistung, die Netzladen am Netzanschluss benötigt. Das Lastmanagement startet Netzladen nur, wenn diese Leistung verfügbar ist. Standard ist die maximale Ladeleistung. Die Batteriesteuerung schreibt diesen Wert auch als Ladelimit beim Netzladen, einschließlich PV, in das Gerät.
-      en: Power that grid charging needs at the grid connection. Load management only starts grid charging if this power is available. Defaults to the maximum charge power. Battery control also writes this value to the device as charge limit during grid charging, including solar power.
+      de: Begrenzt die Ladeleistung beim Netzladen, einschließlich PV. Das Lastmanagement startet Netzladen nur, wenn diese Leistung verfügbar ist. Standard ist die maximale Ladeleistung.
+      en: Limits the charge power during grid charging, including solar power. Load management only starts grid charging if this power is available. Defaults to the maximum charge power.
   - name: watchdog
     default: 60s
   - name: timeout
@@ -195,6 +195,10 @@ render: |
       decode: uint64snan
     scale: 0.001
   {{- if eq .storageunit "1" }}
+  {{- $gridchargepower := int .gridchargepower }}
+  {{- if gt (int .maxchargepower) 0 }}
+  {{- $gridchargepower = int (min $gridchargepower (int .maxchargepower)) }}
+  {{- end }}
   batterymode: # inverter-wide control block, must not be written by both batteries
     source: watchdog
     timeout: {{ .watchdog }}
@@ -302,7 +306,7 @@ render: |
                 type: writesingle
                 encoding: uint16
           - source: fallback
-            value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
+            value: {{ if gt $gridchargepower 0 }}{{ $gridchargepower }}{{ else }}{{ .maxchargepower }}{{ end }} # configured value overrides the rating
             fallback:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -412,7 +416,7 @@ render: |
                 address: 0xE010 # StorageRemoteCtrl_DischargeLimit
                 type: writemultiple
                 encoding: float32s
-  gridchargepower: {{ .gridchargepower }} # W
+  gridchargepower: {{ $gridchargepower }} # W
   {{- end }}
   capacity: # a configured value overrides it
     source: fallback

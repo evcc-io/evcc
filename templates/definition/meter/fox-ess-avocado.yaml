@@ -26,19 +26,18 @@ params:
   - preset: battery-params
   - name: capacity
     default: 2.11 # kWh
-  - name: minsoc+set
+  - name: minsoc
     default: 10
     required: true
-  - name: maxsoc+set
+  - name: maxsoc
     default: 100
     required: true
-  - name: maxchargepower+set
+  - name: maxchargepower
     default: 1200
     required: true
-  - name: maxdischargepower+set
+  - name: maxdischargepower
     default: 800
     required: true
-  - name: gridchargepower+set
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -255,7 +254,7 @@ render: |
                 type: writesingle
                 encoding: uint16
           - source: const
-            value: {{ include "gridchargepower-setpoint" . }}
+            value: {{ .maxchargepower }}
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -295,5 +294,4 @@ render: |
                 type: writemultiple
                 encoding: int32
   {{- include "battery-params" . }}
-  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

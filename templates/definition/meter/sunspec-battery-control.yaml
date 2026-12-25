@@ -13,8 +13,6 @@ params:
     choice: ["tcpip", "rs485"]
     id: 1
   - preset: battery-params
-  - name: minsoc+set
-  - name: maxsoc+set
 render: |
   {{- if eq .usage "battery" }}
   type: custom

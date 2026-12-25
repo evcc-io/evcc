@@ -58,11 +58,10 @@ params:
     advanced: true
     usages: ["battery"]
   - preset: battery-params
-  - name: maxchargepower+set
+  - name: maxchargepower
     required: true
-  - name: maxdischargepower+set
+  - name: maxdischargepower
     required: true
-  - name: gridchargepower+set
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -228,7 +227,6 @@ render: |
       decode: uint16
   {{- if not .slave }}
   {{- $charge := .maxchargepower | int }}
-  {{- $gridcharge := include "gridchargepower-setpoint" . | int }}
   {{- /* float literals: 2^32 as int (or sprig int64 string) overflows/zeroes on 32-bit, float64 converts to int64 */}}
   {{- $discharge := mod (sub 4294967296.0 (.maxdischargepower | int)) 4294967296.0 }}
   batterymode:
@@ -299,7 +297,7 @@ render: |
           convert: int2bytes
           set:
             source: const
-            value: '{{ printf "0x00000000_%08X_%08X" $gridcharge $gridcharge }}' # battery min/max power
+            value: '{{ printf "0x00000000_%08X_%08X" $charge $charge }}' # battery min/max power
             set:
               source: ignore
               error: "modbus: response data size '18' does not match count '4'"
@@ -374,5 +372,4 @@ render: |
                   decode: bytes
   {{- end }}
   {{- include "battery-params" . }}
-  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

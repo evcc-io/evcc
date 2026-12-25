@@ -38,7 +38,6 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 | [SMA EV Charger](docs/agents/sma-ev-charger.md)               | SMA EV Charger/eCharger (REST, SEMP, Modbus), shared codes, release/lock     |
 | [OCPP Forwarder](docs/agents/ocpp-forwarder.md)               | OCPP proxy/forwarder (sidecar relay to upstream OCPP server, read-only mode) |
 | [Tesla Fleet](docs/agents/tesla-fleet.md)                     | Tesla Fleet API onboarding, signing key, public paths, no-remote-access use  |
-| [Battery Control](docs/agents/battery-control.md)             | Battery params (max/grid charge power, SoC), battery modes, `+set` help      |
 | [Plugin System](docs/agents/plugin-system.md)                 | Plugin layer (HTTP, MQTT, Modbus, SunSpec, JS)                               |
 | [Web UI & API](docs/agents/web-ui-api.md)                     | REST API, WebSocket, Vue frontend, authentication                            |
 | [API Security](docs/agents/api-security.md)                   | Auth modes, JWT/API key/session, two-tier checks, credential storage         |
@@ -57,7 +56,6 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - **SMA EV Charger/eCharger work** — sma-ev-charger + hardware-integrations
 - **Tesla vehicle work** — tesla-fleet + provider-auth
 - **Meter implementation** — hardware-integrations + plugin-system
-- **Battery meter or battery control** — battery-control + hardware-integrations + plugin-system
 - **Vehicle implementation** — hardware-integrations
 - **UI/frontend work** — web-ui-api
 - **Chart work (ECharts, axes, tooltips)** — charts + web-ui-api

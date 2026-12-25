@@ -43,17 +43,11 @@ params:
   - name: cache
     default: 5s
   - preset: battery-params
-  - name: minsoc+set
-  - name: maxsoc+set
-  - name: maxchargepower+set
+  - name: maxchargepower
     default: 2400
     help:
-      en: Maximum charge power (W). Battery control also writes this value to the device if no grid charge power is configured. Valid range 50-3000, depending on your device.
-      de: Maximale Ladeleistung (W). Die Batteriesteuerung schreibt diesen Wert auch in das Gerät, wenn keine Netzladeleistung konfiguriert ist. Gültiger Bereich 50-3000, abhängig von Ihrem Gerät.
-  - name: gridchargepower+set
-    help:
-      en: Power that grid charging needs at the grid connection. Load management only starts grid charging if this power is available. Defaults to the maximum charge power. Battery control also writes this value to the device as grid charging power. Valid range 50-3000, depending on your device.
-      de: Leistung, die Netzladen am Netzanschluss benötigt. Das Lastmanagement startet Netzladen nur, wenn diese Leistung verfügbar ist. Standard ist die maximale Ladeleistung. Die Batteriesteuerung schreibt diesen Wert auch als Leistung für Netzladen in das Gerät. Gültiger Bereich 50-3000, abhängig von Ihrem Gerät.
+      en: Maximum charge power (W). Valid range 50-3000, depending on your device.
+      de: Maximale Ladeleistung (W). Gültiger Bereich 50-3000, abhängig von Ihrem Gerät.
 render: |
   {{- define "auth" }}
   {{- if .user }}
@@ -160,11 +154,10 @@ render: |
               jq: if type == "object" and .result == true then . else error("write rejected") end
             # Step 3: Set State Setting to Charging (47015=1), additionally adjusting power and SOC to valid values, which is required by the API
             - source: http
-              uri: "http://{{ .host }}:8080/rpc/Indevolt.SetData?config={\"f\":16,\"t\":47015,\"v\":[1,{{ include "gridchargepower-setpoint" . }},{{ .maxsoc }}]}"
+              uri: "http://{{ .host }}:8080/rpc/Indevolt.SetData?config={\"f\":16,\"t\":47015,\"v\":[1,{{ .maxchargepower }},{{ .maxsoc }}]}"
               method: POST
               {{- include "auth" . | indent 14 }}
               jq: if type == "object" and .result == true then . else error("write rejected") end
     
   {{- include "battery-params" . }}
-  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

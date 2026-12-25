@@ -25,10 +25,10 @@ params:
     service: modbus/read?address=60027&type=holding&encoding=uint32&{modbus}
     fallback: true
   - preset: battery-minmaxsoc
-  - name: minsoc+set
+  - name: minsoc
     advanced: true
     default: 10
-  - name: maxsoc+set
+  - name: maxsoc
     advanced: true
     default: 100
   - name: firmware

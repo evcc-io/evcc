@@ -39,23 +39,22 @@ params:
       de: Seriennummer des Wechselrichters (isn)
       en: Inverter serial number (isn)
   - preset: battery-params
-  - name: maxchargepower+set
+  - name: maxchargepower
     required: true
-  - name: maxdischargepower+set
+  - name: maxdischargepower
     required: true
-  - name: gridchargepower+set
-  - name: minsoc+set
+  - name: minsoc
     default: 10
     pattern:
       regex: ^([5-9]|[1-9][0-9]|100)$
       examples: ["5", "10"]
     help:
-      de: Wird vom Optimizer genutzt. Die Batteriesteuerung schreibt diesen Wert auch als Entladegrenze in das Gerät. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird. Mindestwert 5 %.
-      en: Used by optimizer. Battery control also writes this value to the device as discharge limit. Only set a value supported by the battery. Minimum value is 5%.
-  - name: maxsoc+set
+      de: Wird als Entladegrenze an den Wechselrichter geschrieben und vom Optimizer verwendet. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird. Mindestwert 5 %.
+      en: Written to the inverter as the discharge limit and used by the optimizer. Only set a value supported by the battery. Minimum value is 5%.
+  - name: maxsoc
     help:
-      de: Wird vom Optimizer genutzt. Die Batteriesteuerung schreibt diesen Wert auch als Ladegrenze in das Gerät. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird.
-      en: Used by optimizer. Battery control also writes this value to the device as charge limit. Only set a value supported by the battery.
+      de: Wird als Ladegrenze an den Wechselrichter geschrieben und vom Optimizer verwendet. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird.
+      en: Written to the inverter as the charge limit and used by the optimizer. Only set a value supported by the battery.
   - name: maxacpower
     service: sunspec/read?value=120:WRtg&{modbus}
     fallback: true
@@ -335,7 +334,7 @@ render: |
                   script: |
                     power := 0
                     if batteryMode == 3 {
-                      power = -{{ include "gridchargepower-setpoint" . }}
+                      power = -{{ .maxchargepower }}
                     } else if batteryMode == 5 {
                       power = {{ .maxdischargepower }}
                     }
@@ -398,5 +397,4 @@ render: |
                 source: go
                 <<: *setpoint
   {{- include "battery-params" . }}
-  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

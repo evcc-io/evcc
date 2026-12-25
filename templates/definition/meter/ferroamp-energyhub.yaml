@@ -26,11 +26,10 @@ params:
     id: 1
   - preset: battery-minmaxsoc
   - preset: battery-power
-  - name: maxchargepower+set
+  - name: maxchargepower
     required: true
   - name: maxdischargepower
     required: true
-  - name: gridchargepower+set
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -213,7 +212,7 @@ render: |
         source: sequence
         set:
         - source: const
-          value: {{ mul (include "gridchargepower-setpoint" .) -1 }} # negative implies charging
+          value: {{ mul .maxchargepower -1 }} # negative implies charging
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -233,5 +232,4 @@ render: |
               encoding: uint16
   {{- include "battery-minmaxsoc" . }}
   {{- include "battery-power" . }}
-  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

@@ -16,9 +16,8 @@ params:
     id: 247
   - name: maxacpower
   - preset: battery-params
-  - name: maxchargepower+set
+  - name: maxchargepower
     required: true
-  - name: gridchargepower+set
   - name: maxdischargecurrent
     required: true
     description:
@@ -35,9 +34,9 @@ params:
     help:
       en: Battery max charge current in A, written back when leaving holdcharge mode. Inverter default is 50 A for H3-Pro/Smart.
       de: Maximaler Batterieladestrom in A, wird beim Verlassen der Ladesperre zurückgeschrieben. Werkseinstellung 50 A bei H3-Pro/Smart.
-  - name: minsoc+set
+  - name: minsoc
     default: 10
-  - name: maxsoc+set
+  - name: maxsoc
     default: 100
 render: |
   type: custom
@@ -305,7 +304,7 @@ render: |
                 type: writesingle
                 encoding: uint16
           - source: const
-            value: {{ mul (include "gridchargepower-setpoint" .) -1 }} # negative power means charging
+            value: {{ mul .maxchargepower -1 }} # negative power means charging
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -354,5 +353,4 @@ render: |
                 type: writesingle
                 encoding: uint16
   {{- include "battery-params" . }}
-  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}
