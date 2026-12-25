@@ -63,4 +63,4 @@ params:
 
 The suffix is resolved when the template is loaded. `render`, user configuration and UI only see `gridchargepower`. Precedence: template, override (`+set`), preset, base param. An override cannot reset a property to its zero value (`advanced: false`, empty default), the base value wins.
 
-Use the variant only if the template or its Go implementation writes the value. A param that is only the fallback for `gridchargepower` does not need it.
+Use the variant only if the template or its Go implementation writes the value. This includes `maxchargepower` if it is only written as fallback for `gridchargepower`.

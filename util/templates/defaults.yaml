@@ -425,10 +425,10 @@ params:
       en: Highest power the battery system can charge with. The optimizer plans with charging up to this power.
       de: Höchste Leistung, mit der das Batteriesystem laden kann. Der Optimizer plant mit Laden bis zu dieser Leistung.
     advanced: true
-  - name: maxchargepower+set # battery control writes the value to the device as charge limit
+  - name: maxchargepower+set # battery control writes the value to the device as charge limit or for grid charging if gridchargepower is empty
     help:
-      en: Highest power the battery system can charge with. The optimizer plans with charging up to this power. Battery control also writes this value to the device as charge limit.
-      de: Höchste Leistung, mit der das Batteriesystem laden kann. Der Optimizer plant mit Laden bis zu dieser Leistung. Die Batteriesteuerung schreibt diesen Wert auch als Ladelimit in das Gerät.
+      en: Highest power the battery system can charge with. The optimizer plans with charging up to this power. Battery control also writes this value to the device, as charge limit or for grid charging if no grid charge power is configured.
+      de: Höchste Leistung, mit der das Batteriesystem laden kann. Der Optimizer plant mit Laden bis zu dieser Leistung. Die Batteriesteuerung schreibt diesen Wert auch in das Gerät, als Ladelimit oder für Netzladen, wenn keine Netzladeleistung konfiguriert ist.
   - name: gridchargeexempt
     type: bool
     usages: ["battery"]

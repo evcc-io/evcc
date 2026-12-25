@@ -56,7 +56,7 @@ params:
       en: FEMS/OpenEMS standard 60s
     usages: ["battery"]
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
   - name: gridchargepower+set
   - name: cache
     default: 1s

@@ -14,7 +14,7 @@ params:
     baudrate: 19200
   - name: maxacpower
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     required: true
   - name: maxdischargepower+set
     required: true

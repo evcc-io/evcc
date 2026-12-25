@@ -16,7 +16,7 @@ params:
     id: 247
   - name: maxacpower
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     required: true
   - name: gridchargepower+set
   - name: maxdischargecurrent

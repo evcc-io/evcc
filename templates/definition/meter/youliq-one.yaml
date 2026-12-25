@@ -20,7 +20,7 @@ params:
   - preset: battery-params
   - name: capacity
     default: 10.24
-  - name: maxchargepower
+  - name: maxchargepower+set
     default: 2000
   - name: gridchargepower+set
 render: |

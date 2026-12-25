@@ -33,7 +33,7 @@ params:
       de: Batteriespeichernummer
       en: Battery number
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     required: true
   - name: gridchargepower+set
   - name: maxacpower
