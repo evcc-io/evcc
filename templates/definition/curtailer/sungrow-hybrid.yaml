@@ -22,6 +22,17 @@ params:
   - name: maxacpower
     service: modbus/read?address=5000&type=input&encoding=uint16&scale=100&{modbus} # Nominal output power, 0.1kW
     required: true
+  - name: limitmode
+    description:
+      de: Modus der Einspeisebegrenzung
+      en: Feed-in limitation mode
+    help:
+      de: Verwende percent, wenn die Firmware Schreibzugriffe auf das Prozentregister unterstützt. Maxacpower muss dann dem Bezugswert der Einspeisebegrenzung entsprechen.
+      en: Use percent if the firmware supports writing the ratio register. In this mode, maxacpower must match the feed-in limitation reference power.
+    type: choice
+    choice: ["watt", "percent"]
+    default: watt
+    advanced: true
 render: |
   type: custom
   # EEG §9 curtailment via the power limitation registers
@@ -59,10 +70,18 @@ render: |
       - source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
+          {{- if eq .limitmode "percent" }}
+          address: 13087 # Feed-in Limitation Ratio (doc 13088), 0.1% resolution
+          {{- else }}
           address: 13073 # Feed-in Limitation Value (doc 13074), 1W resolution
+          {{- end }}
           type: writesingle
           decode: uint16
+        {{- if eq .limitmode "percent" }}
+        scale: 10 # % to 0.1%
+        {{- else }}
         scale: {{ divf .maxacpower 100 }} # % to W
+        {{- end }}
   curtailed:
     source: go
     in:
