@@ -4579,6 +4579,10 @@
             "description": "Correction factor applied to the forecast based on past production.",
             "type": "number"
           },
+          "nowcast": {
+            "description": "Produced/forecasted ratio of the last hour, at most the long-term scale. Only present when meaningful (daylight, complete data, no curtailment).",
+            "type": "number"
+          },
           "today": {
             "$ref": "#/components/schemas/EnergyByDay",
             "description": "Expected production today."
@@ -4592,7 +4596,7 @@
             "description": "Expected production the day after tomorrow."
           },
           "timeseries": {
-            "description": "Expected production power over time.",
+            "description": "Expected production power over time. Adjusted to real production data if enabled, like the daily energies.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TimeseriesEntry"

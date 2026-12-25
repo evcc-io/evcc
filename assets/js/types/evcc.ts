@@ -1508,13 +1508,15 @@ export interface EnergyByDay {
 export interface SolarDetails {
   /** Correction factor applied to the forecast based on past production. */
   scale?: number;
+  /** Produced/forecasted ratio of the last hour, at most the long-term scale. Only present when meaningful (daylight, complete data, no curtailment). */
+  nowcast?: number;
   /** Expected production today. */
   today?: EnergyByDay;
   /** Expected production tomorrow. */
   tomorrow?: EnergyByDay;
   /** Expected production the day after tomorrow. */
   dayAfterTomorrow?: EnergyByDay;
-  /** Expected production power over time. */
+  /** Expected production power over time. Adjusted to real production data if enabled, like the daily energies. */
   timeseries?: TimeseriesEntry[];
 }
 

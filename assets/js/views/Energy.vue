@@ -447,7 +447,6 @@ import LoadpointIcon from "../components/MaterialIcon/Loadpoint.vue";
 import SankeyIcon from "../components/MaterialIcon/Sankey.vue";
 import PlugIcon from "../components/MaterialIcon/Plug.vue";
 import { groupColor } from "../components/Energy/groups";
-import { adjustedSolar } from "@/utils/forecast";
 import { SLOT_MS, daysInMonth, fromParts, dateParts } from "@/utils/time";
 import StatRow from "../components/Energy/StatRow.vue";
 import GridStats from "../components/Energy/GridStats.vue";
@@ -1351,8 +1350,7 @@ export default defineComponent({
 			return this.effectivePeriod === PERIODS.DAY && this.isToday(this.from);
 		},
 		solar(): UiSolarDetails | undefined {
-			const solar = store.uiForecast.value.solar;
-			return store.state.solarAdjusted ? adjustedSolar(solar) : solar;
+			return store.uiForecast.value.solar;
 		},
 		// forecast energies are Wh
 		remainingForecast(): number | undefined {

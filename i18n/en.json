@@ -1428,6 +1428,7 @@
     "solarAdjust": "Adjust solar forecast based on real production data{percent}.",
     "solarAdjustMedium": "real data adjust",
     "solarAdjustShort": "adjust",
+    "solarNoticeNowcast": "Low production right now, e.g. due to fog. The forecast is temporarily reduced.",
     "temperature": {
       "average": "Average",
       "range": "Range"
