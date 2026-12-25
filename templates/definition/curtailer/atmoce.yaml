@@ -32,13 +32,24 @@ render: |
               type: writemultiple
               encoding: uint32
     default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-        type: writemultiple
-        encoding: uint32
-      scale: {{ divf .maxacpower 100 }} # % to W
+      source: sequence
+      set:
+        - source: const
+          value: 1 # Remote Communication
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 60301 # Energy Storage Communication Control Mode
+              type: writemultiple
+              decode: uint16
+        - source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+            type: writemultiple
+            encoding: uint32
+          scale: {{ divf .maxacpower 100 }} # % to W
   curtailed: # the power limit is expressed as percent of nominal AC power
     source: go
     in:
