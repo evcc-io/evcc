@@ -41,6 +41,7 @@ render: |
   forecast:
     source: http
     uri: https://api.pstryk.pl/integrations/meter-data/unified-metrics/?metrics=pricing&resolution=hour&window_start={{ `{{ dateInZone "2006-01-02" (now.UTC | mustDateModify "-24h") "UTC" }}` }}:00:00Z&window_end={{ `{{ dateInZone "2006-01-02" (now.UTC | mustDateModify "+72h") "UTC" }}` }}:00:00Z
+    cache: 1m
     headers:
       Authorization: {{ .token }}
       Accept: application/json
