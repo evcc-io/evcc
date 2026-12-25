@@ -36,14 +36,14 @@ params:
     default:
       id: 1 # inverter
     help:
-      de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: Read from the device if available. Only set if the device does not report a value.
+      de: ... Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: ... Read from the device if available. Only set if the device does not report a value.
   - name: maxdischargepower+sunspec
     default:
       id: 1 # inverter
     help:
-      de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: Read from the device if available. Only set if the device does not report a value.
+      de: ... Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: ... Read from the device if available. Only set if the device does not report a value.
   - name: watchdog
     default: 60s
 render: |
