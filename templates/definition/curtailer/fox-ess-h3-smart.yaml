@@ -21,45 +21,32 @@ params:
     id: 247
   - name: maxacpower
     service: modbus/read?address=39053&type=holding&encoding=int32&{modbus} # Rated power Pn, kW with gain 1000 = W
-    required: true
 render: |
-  {{- $nominal := int (maxf .maxacpower 1) }}
   type: custom
   # EEG feed-in curtailment via the export power limit
   #   46616 Export Power Limit, I32 W across 46616 (high word) and 46617 (low word), range [0, Pmax]
   # The battery-control registers of the fox-ess-h3-smart meter (46001-46004, 46607-46611, 49203) are not touched.
-  curtail: # limit export to the given percent of nominal (100 % = maxacpower)
+  curtailpower: # export limit, written as nominal power when uncurtailed
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
       address: 46616 # Export Power Limit, I32 W (high word 46616, low word 46617)
       type: writemultiple
       encoding: int32
-    scale: {{ divf $nominal 100 }} # % to W
-  curtailed:
-    source: go
-    in:
-      - name: limit
-        type: int
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 46616 # Export Power Limit, I32 W (high word 46616, low word 46617)
-            type: holding
-            decode: int32
-    script: |
-      // the nominal power or more (e.g. the inverter's unset default) means uncurtailed
-      nominal := {{ $nominal }} // typed: the constant N/2 evaluates to 0 inside the assignment for odd N
-      p := 100
-      if limit < nominal {
-        // round, the watt conversion does not reproduce the written percent exactly
-        p = (limit*100 + nominal/2) / nominal
-      }
-      if p < 0 {
-        p = 0
-      }
-      if p > 100 {
-        p = 100
-      }
-      p
+  curtailedpower: # the nominal power or more (e.g. the inverter's unset default) means uncurtailed
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 46616 # Export Power Limit, I32 W (high word 46616, low word 46617)
+      type: holding
+      decode: int32
+  nominalpower: # read from the device unless configured
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 39053 # Rated power Pn, W
+        type: holding
+        decode: int32

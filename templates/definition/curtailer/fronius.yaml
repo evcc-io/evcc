@@ -52,26 +52,13 @@ render: |
               {{- include "modbus-connection" . | indent 12 }}
               id: 1
               value: 123:WMaxLim_Ena
-  curtailed: # the limit percentage only applies while the limit is enabled
-    source: go
-    in:
-    - name: ena
-      type: bool
-      config:
-        source: sunspec
-        {{- include "modbus-connection" . | indent 6 }}
-        id: 1
-        value: 123:WMaxLim_Ena
-    - name: limit
-      type: float
-      config:
-        source: sunspec
-        {{- include "modbus-connection" . | indent 6 }}
-        id: 1
-        value: 123:WMaxLimPct
-    script: |
-      percent := 100
-      if ena {
-        percent = int(limit)
-      }
-      percent
+  curtailenabled:
+    source: sunspec
+    {{- include "modbus-connection" . | indent 2 }}
+    id: 1
+    value: 123:WMaxLim_Ena
+  curtailed:
+    source: sunspec
+    {{- include "modbus-connection" . | indent 2 }}
+    id: 1
+    value: 123:WMaxLimPct

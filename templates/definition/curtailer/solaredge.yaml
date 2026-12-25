@@ -97,14 +97,14 @@ render: |
             address: 57345 # Export Control Limit Mode
             type: writesingle
             encoding: uint16
-      - source: modbus
-        {{- include "modbus" . | indent 6 }}
-        register:
-          address: 57346 # Export Control Site Limit
-          type: writemultiple
-          encoding: float32s
-        scale: {{ divf (maxf .productionnominalmax 1) 100 }} # % to W
-  curtailed:
+  curtailpower: # written before the limitation is enabled
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 57346 # Export Control Site Limit
+      type: writemultiple
+      encoding: float32s
+  curtailedpower: # site limit, -1 if export limitation is disabled
     source: go
     in:
       - name: mode
@@ -126,15 +126,9 @@ render: |
             type: holding
             decode: float32s
     script: |
-      percent := 100.0
+      res := -1.0
       if mode&1 != 0 {
-        percent = limit * 100 / {{ maxf .productionnominalmax 1 }}
+        res = limit
       }
-      p := int(percent + 0.5)
-      if p < 0 {
-        p = 0
-      }
-      if p > 100 {
-        p = 100
-      }
-      p
+      res
+  nominalpower: {{ .productionnominalmax }}

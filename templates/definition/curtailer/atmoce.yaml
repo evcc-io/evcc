@@ -13,11 +13,10 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
-    required: true
     service: modbus/read?address=60027&type=holding&encoding=uint32&scale=1&resulttype=int&{modbus}
 render: |
   type: custom
-  curtail:
+  curtail: # releases the limit at 100 %, below the limit is written by curtailpower
     source: switch
     switch:
       - case: 100 # No curtailment
@@ -31,35 +30,37 @@ render: |
               address: 60322 # Photovoltaic Maximum Power (kW * 1000)
               type: writemultiple
               encoding: uint32
-    default:
+    default: # the limit only applies with remote control, which is never reset as that ends battery control
+      source: const
+      value: 1 # Remote Communication
+      set:
+        source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 60301 # Energy Storage Communication Control Mode
+          type: writemultiple
+          encoding: uint16
+  curtailpower:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+      type: writemultiple
+      encoding: uint32
+  curtailedpower: # 0xFFFFFFFF (no limit) is above nominal power, i.e. uncurtailed
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+      type: holding
+      decode: uint32
+  nominalpower: # read from the device unless configured
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
-        address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-        type: writemultiple
-        encoding: uint32
-      scale: {{ divf .maxacpower 100 }} # % to W
-  curtailed: # the power limit is expressed as percent of nominal AC power
-    source: go
-    in:
-      - name: limit
-        type: int
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-            type: holding
-            decode: uint32
-      - name: maxacpower
-        type: int
-        config:
-          source: const
-          value: {{ .maxacpower }}
-    script: |
-      percent := 100
-      if limit != 0xFFFFFFFF && maxacpower > 0 {
-        // round, the watt conversion does not reproduce the written percent exactly
-        percent = (limit*100 + maxacpower/2) / maxacpower
-      }
-      percent
+        address: 60027 # Rated power, W
+        type: holding
+        decode: uint32
