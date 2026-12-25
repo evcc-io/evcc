@@ -290,7 +290,8 @@ func (wb *ABLevcc) Status() (api.ChargeStatus, error) {
 	case 35:
 		return api.StatusNone, fmt.Errorf("status: %04d, error EV", v)
 	case 37:
-		return api.StatusNone, fmt.Errorf("status: %04d, error locker", v)
+		// Model EVSE553 (cable version): DC sensor fault triggers this error, too.
+		return api.StatusNone, fmt.Errorf("status: %04d, error locker or dc fault", v) 
 	case 39:
 		return api.StatusNone, fmt.Errorf("status: %04d, error ventilation", v)
 	case 255:
