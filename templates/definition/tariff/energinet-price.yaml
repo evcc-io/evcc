@@ -22,6 +22,7 @@ render: |
   forecast:
     source: http
     uri: https://api.energidataservice.dk/dataset/DayAheadPrices?start=now-PT15M&filter={"PriceArea":["{{ .region }}"]}
+    cache: 1m
     jq: |
       [.records[]
         | {
