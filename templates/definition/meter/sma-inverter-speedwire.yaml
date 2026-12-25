@@ -31,14 +31,14 @@ params:
     service: speedwire/read?uri={host}&password={password}&value=ActivePowerMax&resulttype=int
     fallback: true
     help:
-      de: ... Ohne Angabe gilt die Nennleistung des Wechselrichters. Nur angeben, wenn die Batterie davon abweicht.
-      en: ... Defaults to the rated power of the inverter. Only set if the battery differs.
+      de: Ohne Angabe gilt die Nennleistung des Wechselrichters. Nur angeben, wenn die Batterie davon abweicht.
+      en: Defaults to the rated power of the inverter. Only set if the battery differs.
   - name: maxdischargepower
     service: speedwire/read?uri={host}&password={password}&value=ActivePowerMax&resulttype=int
     fallback: true
     help:
-      de: ... Ohne Angabe gilt die Nennleistung des Wechselrichters. Nur angeben, wenn die Batterie davon abweicht.
-      en: ... Defaults to the rated power of the inverter. Only set if the battery differs.
+      de: Ohne Angabe gilt die Nennleistung des Wechselrichters. Nur angeben, wenn die Batterie davon abweicht.
+      en: Defaults to the rated power of the inverter. Only set if the battery differs.
 render: |
   type: sma
   usage: {{ .usage }}

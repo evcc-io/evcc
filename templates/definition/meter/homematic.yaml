@@ -36,8 +36,8 @@ params:
       en: XML-RPC API cache duration
       de: XML-RPC API Cache Zeitraum
     help:
-      en: ... In case of duty cycle problems try a cache setting of 30s.
-      de: ... Bei Problemen mit dem Duty Cycle setze den Cache auf bspw 30s.
+      en: In case of duty cycle problems try a cache setting of 30s.
+      de: Bei Problemen mit dem Duty Cycle setze den Cache auf bspw 30s.
 render: |
   type: homematic
   usage: {{ .usage }}
