@@ -6,14 +6,24 @@ import (
 
 var (
 	mu       sync.Mutex
-	handlers = make([]func(), 0)
+	nextID   uint64
+	handlers = make(map[uint64]func())
 )
 
-// Register registers a function for executing on application shutdown
-func Register(cb func()) {
+// Register registers a function for executing on application shutdown.
+// The returned function unregisters the callback.
+func Register(cb func()) func() {
 	mu.Lock()
-	handlers = append(handlers, cb)
+	id := nextID
+	nextID++
+	handlers[id] = cb
 	mu.Unlock()
+
+	return func() {
+		mu.Lock()
+		delete(handlers, id)
+		mu.Unlock()
+	}
 }
 
 // Cleanup executes the registered shutdown functions when the stop channel closes
@@ -21,11 +31,16 @@ func Cleanup(doneC chan struct{}) {
 	var wg sync.WaitGroup
 
 	mu.Lock()
+	callbacks := make([]func(), 0, len(handlers))
 	for _, cb := range handlers {
-		wg.Go(cb)
+		callbacks = append(callbacks, cb)
 	}
+	handlers = make(map[uint64]func())
 	mu.Unlock()
 
+	for _, cb := range callbacks {
+		wg.Go(cb)
+	}
 	wg.Wait()
 	close(doneC)
 }

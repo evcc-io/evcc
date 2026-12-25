@@ -890,6 +890,14 @@ func testConfig[T any](ctx context.Context, id int, class templates.Class, req c
 	return instance, err
 }
 
+func closeTestInstance(instance any) error {
+	closer, ok := instance.(interface{ Close() error })
+	if !ok {
+		return nil
+	}
+	return closer.Close()
+}
+
 // testConfigHandler tests a configuration by class
 func testConfigHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -958,6 +966,7 @@ func testConfigHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 		}
 
 		if err != nil {
+			err = errors.Join(err, closeTestInstance(instance))
 			cancel()
 			jsonError(w, http.StatusBadRequest, err)
 			return
@@ -971,6 +980,10 @@ func testConfigHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 		probeCtx, probeCancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer probeCancel()
 
-		jsonWrite(w, testInstance(probeCtx, instance))
+		result := testInstance(probeCtx, instance)
+		if err := closeTestInstance(instance); err != nil {
+			result["close"] = testResult{Error: err.Error()}
+		}
+		jsonWrite(w, result)
 	}
 }
