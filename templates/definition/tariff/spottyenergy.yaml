@@ -36,6 +36,7 @@ render: |
   forecast:
     source: http
     uri: https://i.spottyenergie.at/api/prices/{{ .pricetype }}/{{ unquote .contractid }}
+    cache: 1m
     jq: |
       [ .[] | {
         start: .from,
