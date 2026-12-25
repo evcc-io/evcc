@@ -11,13 +11,13 @@ func TestGridChargePower(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, tc := range []struct {
-		name     string
-		grid     any
-		expected string
+		name                string
+		grid                any
+		setpoint, published string
 	}{
-		{"falls back to max charge power", nil, "4000"},
-		{"configured", 2000, "2000"},
-		{"capped at max charge power", 9000, "4000"},
+		{"falls back to max charge power", nil, "4000", ""},
+		{"configured", 2000, "2000", "2000"},
+		{"not capped at max charge power", 9000, "9000", "9000"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			values := map[string]any{"usage": "battery", "host": "foo", "maxchargepower": 4000}
@@ -27,8 +27,8 @@ func TestGridChargePower(t *testing.T) {
 
 			b, _, err := tmpl.RenderResult(Meter, RenderModeInstance, values)
 			require.NoError(t, err)
-			require.Contains(t, string(b), `"inverter_manual_setpoint_w":`+tc.expected+`}`)
-			require.Contains(t, string(b), "gridchargepower: "+tc.expected+" # W")
+			require.Contains(t, string(b), `"inverter_manual_setpoint_w":`+tc.setpoint+`}`)
+			require.Contains(t, string(b), "gridchargepower: "+tc.published+" # W")
 		})
 	}
 }

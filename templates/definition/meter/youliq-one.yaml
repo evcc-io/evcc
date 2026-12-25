@@ -20,7 +20,7 @@ params:
   - preset: battery-params
   - name: capacity
     default: 10.24
-  - name: maxchargepower
+  - name: maxchargepower+set
     default: 2000
   - name: gridchargepower+set
 render: |
@@ -69,4 +69,4 @@ render: |
             - content-type: application/json
           body: '{"operating_mode":"manual_setpoint","inverter_manual_setpoint_w":{{ include "gridchargepower-setpoint" . }}}'
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W

@@ -26,7 +26,7 @@ Some devices need the limits written back, because a mode changes a limit regist
 | ---- | --------------------- | ------------------------ | --------------------- |
 | `normal` (1) | restore `maxchargepower` | restore `maxdischargepower` | clear |
 | `holddischarge` (2) | restore `maxchargepower` | 0 | clear |
-| `charge` (3) | restore `maxchargepower` | device specific | `gridchargepower` |
+| `charge` (3) | `gridchargepower` | device specific | `gridchargepower` |
 | `holdcharge` (4) | 0 | restore `maxdischargepower` | clear |
 | `discharge` (5) | device specific | restore `maxdischargepower` | `maxdischargepower` |
 
@@ -39,13 +39,13 @@ Some devices need the limits written back, because a mode changes a limit regist
 
 ### Grid charge power in `charge`
 
-`gridchargepower` stays optional and falls back to `maxchargepower`, so existing configurations behave as before. It is capped at a configured `maxchargepower`. If `maxchargepower` is not configured but the device provides a rating, it is capped at the rating at runtime. Use the includes from `battery-params.tpl` instead of repeating this logic:
+`gridchargepower` stays optional and falls back to `maxchargepower`, so existing configurations behave as before. It is not capped at `maxchargepower`. If `maxchargepower` is not configured but the device provides a rating, it is capped at the rating at runtime. Use the include from `battery-params.tpl` for the value to write:
 
 ```yaml
 # in mode charge: value to write
 value: {{ include "gridchargepower-setpoint" . }}
-# next to battery-params or battery-power: same value for load management and optimizer
-{{- include "battery-gridchargepower" . }}
+# next to battery-params or battery-power: configured value for load management and optimizer, empty means not configured
+gridchargepower: {{ .gridchargepower }} # W
 ```
 
 For devices providing a rating, write the setpoint via `fallback` with `limit`, and publish it with `battery-gridchargepower-rated`:
@@ -80,4 +80,4 @@ params:
 
 The suffix is resolved when the template is loaded. `render`, user configuration and UI only see `gridchargepower`. Precedence: template, override (`+set`), preset, base param. An override cannot reset a property to its zero value (`advanced: false`, empty default), the base value wins.
 
-Use the variant only if the template or its Go implementation writes the value. A param that is only the fallback for `gridchargepower` does not need it.
+Use the variant only if the template or its Go implementation writes the value. This includes `maxchargepower` if it is only written as fallback for `gridchargepower`.

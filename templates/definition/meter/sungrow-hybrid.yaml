@@ -414,7 +414,8 @@ render: |
               type: writesingle
               decode: uint16
         - source: fallback
-          value: {{ .maxchargepower }} # configured value overrides the rating
+          value: {{ include "gridchargepower-setpoint" . }}
+          limit: {{ include "gridchargepower-limit" . }} # cap at the rating
           fallback:
             {{- include "sungrow-bdc-rating" . | indent 10 }}
           scale: 0.1 # W to 0.01 kW

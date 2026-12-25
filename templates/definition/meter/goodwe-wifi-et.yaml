@@ -21,7 +21,7 @@ params:
     default: 0.1s
     advanced: true
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     default: 10000
   - name: maxdischargepower
     default: 10000
@@ -229,5 +229,5 @@ render: |
               encoding: uint16
             delay: {{ .delay }}
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

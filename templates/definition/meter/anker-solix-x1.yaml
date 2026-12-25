@@ -33,7 +33,7 @@ params:
     id: 1
   - name: maxacpower
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     required: true
   - name: gridchargepower+set
   - name: watchdog
@@ -225,5 +225,5 @@ render: |
                     type: writesingle
                     encoding: uint16
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

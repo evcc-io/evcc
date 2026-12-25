@@ -30,8 +30,8 @@ params:
   - name: maxchargepower+set
     required: true
     help:
-      de: Die Batteriesteuerung schreibt diesen Wert als Ladelimit in das Gerät. Venus A 1200 W, Venus D 2200 W
-      en: Battery control writes this value to the device as charge limit. Venus A 1200 W, Venus D 2200 W
+      de: Die Batteriesteuerung schreibt diesen Wert in das Gerät, als Ladelimit oder für Netzladen, wenn keine Netzladeleistung konfiguriert ist. Venus A 1200 W, Venus D 2200 W
+      en: Battery control writes this value to the device, as charge limit or for grid charging if no grid charge power is configured. Venus A 1200 W, Venus D 2200 W
   - name: maxdischargepower+set
     required: true
   - name: gridchargepower+set
@@ -137,5 +137,5 @@ render: |
       decode: uint16
   {{- include "marstek-batterymode" . }}
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

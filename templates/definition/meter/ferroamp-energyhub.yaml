@@ -26,7 +26,7 @@ params:
     id: 1
   - preset: battery-minmaxsoc
   - preset: battery-power
-  - name: maxchargepower
+  - name: maxchargepower+set
     required: true
   - name: maxdischargepower
     required: true
@@ -233,5 +233,5 @@ render: |
               encoding: uint16
   {{- include "battery-minmaxsoc" . }}
   {{- include "battery-power" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

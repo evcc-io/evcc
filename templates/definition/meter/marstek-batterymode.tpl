@@ -114,9 +114,9 @@ batterymode:
     set:
       source: sequence
       set:
-      # Restore Max Charge Power
+      # Set Max Charge Power, may be 0 after holdcharge
       - source: const
-        value: {{ .maxchargepower }}
+        value: {{ include "gridchargepower-setpoint" . }}
         set:
           source: modbus
           {{- include "modbus" . | indent 10 }}

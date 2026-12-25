@@ -301,5 +301,5 @@ render: |
                 source: go
                 <<: *setpoint
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

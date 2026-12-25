@@ -123,7 +123,7 @@ params:
       en: battery control API timeout
     usages: ["battery"]
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
   - name: gridchargepower+set
 render: |
   type: custom
@@ -222,5 +222,5 @@ render: |
       {{- end }}
   {{- end }}
   {{- include "battery-params" . }}
-  {{- include "battery-gridchargepower" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}
