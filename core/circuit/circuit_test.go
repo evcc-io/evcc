@@ -94,7 +94,7 @@ func TestCircuitPower(t *testing.T) {
 		cm2.EXPECT().CurrentPower().Return(tc.c2, nil)
 		require.NoError(t, pc.Update(nil))
 
-		assert.Equal(t, tc.res, c1.ValidatePower(tc.old, tc.new), tc)
+		assert.Equal(t, tc.res, c1.ValidatePower(0, tc.old, tc.new), tc)
 
 		ctrl.Finish()
 	}
@@ -136,7 +136,7 @@ func TestCircuitCurrents(t *testing.T) {
 		cm2.MockPhaseCurrents.EXPECT().Currents().Return(tc.c2, tc.c2, tc.c2, nil)
 		require.NoError(t, pc.Update(nil))
 
-		assert.Equal(t, tc.res, c1.ValidateCurrent(tc.old, tc.new), tc)
+		assert.Equal(t, tc.res, c1.ValidateCurrent(0, tc.old, tc.new), tc)
 
 		ctrl.Finish()
 	}
@@ -183,7 +183,7 @@ func TestHEMSConsumptionClamp(t *testing.T) {
 				c.SetPeakLimiter(peak, nil)
 			}
 
-			assert.Equal(t, tc.want, c.ValidatePower(0, tc.request))
+			assert.Equal(t, tc.want, c.ValidatePower(0, 0, tc.request))
 		})
 	}
 }
@@ -201,7 +201,7 @@ func TestCircuitSlotBudget(t *testing.T) {
 	c.SetPeakLimiter(peak, slot)
 
 	assert.Equal(t, 8000.0, c.EffectiveMaxPower())
-	assert.Equal(t, 6000.0, c.ValidatePower(0, 9000))
+	assert.Equal(t, 6000.0, c.ValidatePower(0, 0, 9000))
 }
 
 type failingPowers struct{}
@@ -255,9 +255,110 @@ func TestCircuitPowerFailureTimeout(t *testing.T) {
 	cm.MockMeter.EXPECT().CurrentPower().Return(0.0, errors.New("offline")).AnyTimes()
 
 	require.ErrorContains(t, c.Update(nil), "circuit power")
-	assert.Equal(t, 16.0, c.ValidateCurrent(0, 16), "within timeout")
+	assert.Equal(t, 16.0, c.ValidateCurrent(0, 0, 16), "within timeout")
 
 	c.currentUpdated = time.Now().Add(-2 * time.Minute)
 	require.ErrorContains(t, c.Update(nil), "circuit power")
-	assert.Equal(t, 0.0, c.ValidateCurrent(0, 16), "beyond timeout")
+	assert.Equal(t, 0.0, c.ValidateCurrent(0, 0, 16), "beyond timeout")
+}
+
+// TestCircuitDemand verifies that denied demand is reserved against lower ranked loads only, on the circuit and its parents
+func TestCircuitDemand(t *testing.T) {
+	log := util.NewLogger("foo")
+
+	root, err := New(log, "root", 0, 10000, nil, 0)
+	require.NoError(t, err)
+	child, err := New(log, "child", 0, 0, nil, 0)
+	require.NoError(t, err)
+	require.NoError(t, child.setParent(root))
+	root.power = 8000
+
+	denied := api.CircuitDemand{Want: 3000, Denied: 3000}
+	child.SetDemand("high", 5, denied, api.CircuitDemand{})
+
+	assert.Equal(t, 0.0, child.ValidatePower(4, 0, 2000), "lower rank sheds the demand")
+	assert.Equal(t, 2000.0, child.ValidatePower(5, 0, 2000), "equal rank is first come")
+	assert.Equal(t, 2000.0, child.ValidatePower(6, 0, 2000), "higher rank ignores it")
+	assert.Equal(t, 7000.0, root.ValidatePower(4, 8000, 9000), "lower rank is capped below its draw")
+
+	child.SetDemand("high", 5, api.CircuitDemand{}, api.CircuitDemand{})
+	assert.Equal(t, 2000.0, child.ValidatePower(4, 0, 2000), "cleared")
+}
+
+// TestCircuitDemandCappingCircuit verifies that denied demand is reserved on the circuit that caps only,
+// while a pending grant is reserved on every circuit
+func TestCircuitDemandCappingCircuit(t *testing.T) {
+	log := util.NewLogger("foo")
+
+	root, err := New(log, "root", 0, 10000, nil, 0)
+	require.NoError(t, err)
+	child, err := New(log, "child", 0, 4000, nil, 0)
+	require.NoError(t, err)
+	require.NoError(t, child.setParent(root))
+	sibling, err := New(log, "sibling", 0, 0, nil, 0)
+	require.NoError(t, err)
+	require.NoError(t, sibling.setParent(root))
+
+	root.power = 6000
+	child.power = 3000
+
+	// the child caps at 1000W, the root has 4000W left
+	child.SetDemand("high", 5, api.CircuitDemand{Want: 3000, Denied: 2000}, api.CircuitDemand{})
+
+	assert.Equal(t, 2000.0, child.ValidatePower(4, 3000, 3000), "load on the capping circuit sheds")
+	assert.Equal(t, 4000.0, sibling.ValidatePower(4, 0, 4000), "load on the sibling circuit keeps the root headroom")
+
+	// granted 3000W of the root's 4000W, not drawn yet
+	sibling.SetDemand("granted", 5, api.CircuitDemand{Want: 3000, Pending: 3000}, api.CircuitDemand{})
+
+	assert.Equal(t, 1000.0, sibling.ValidatePower(4, 0, 4000), "lower rank leaves the pending grant")
+	assert.Equal(t, 4000.0, sibling.ValidatePower(5, 0, 4000), "equal rank is first come")
+}
+
+type demandLoad struct{ power float64 }
+
+func (l *demandLoad) GetChargePower() float64     { return l.power }
+func (l *demandLoad) GetMaxPhaseCurrent() float64 { return 0 }
+
+// TestCircuitDemandReleasedWhenDrawn verifies that a pending grant shrinks as the load draws it,
+// the circuit measures the draw before the load renews its demand
+func TestCircuitDemandReleasedWhenDrawn(t *testing.T) {
+	c, err := New(util.NewLogger("foo"), "root", 32, 10000, nil, 0)
+	require.NoError(t, err)
+
+	load := new(demandLoad)
+	c.SetDemand(load, 5, api.CircuitDemand{Pending: 3000}, api.CircuitDemand{Pending: 12})
+
+	load.power = 2000
+	require.NoError(t, c.Update(nil))
+
+	power, current := c.Reserved(4)
+	assert.Equal(t, 1000.0, power)
+	assert.Equal(t, 4.0, current)
+
+	load.power = 5000
+	require.NoError(t, c.Update(nil))
+
+	power, current = c.Reserved(4)
+	assert.Zero(t, power)
+	assert.Zero(t, current)
+}
+
+// TestCircuitDemandCredit verifies that a stopping load credits the headroom it frees against higher ranked demand
+func TestCircuitDemandCredit(t *testing.T) {
+	c, err := New(util.NewLogger("foo"), "root", 0, 10000, nil, 0)
+	require.NoError(t, err)
+	c.power = 8000
+
+	c.SetDemand("high", 5, api.CircuitDemand{Want: 3000, Denied: 3000}, api.CircuitDemand{})
+	c.SetDemand("stopping", 3, api.CircuitDemand{Pending: -2000}, api.CircuitDemand{})
+
+	power, _ := c.Reserved(2)
+	assert.Equal(t, 1000.0, power, "lower rank sheds the rest")
+	power, _ = c.Reserved(4)
+	assert.Equal(t, 3000.0, power, "rank above the credit")
+
+	c.SetDemand("stopping", 3, api.CircuitDemand{Pending: -5000}, api.CircuitDemand{})
+	power, _ = c.Reserved(2)
+	assert.Zero(t, power, "credit adds no headroom")
 }

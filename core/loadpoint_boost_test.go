@@ -221,7 +221,8 @@ func TestBoostPowerPhaseSwitchGapBridgingExclusions(t *testing.T) {
 			ctrl := gomock.NewController(t)
 
 			circuit := api.NewMockCircuit(ctrl)
-			circuit.EXPECT().ValidatePower(gomock.Any(), gomock.Any()).Return(tc.circuitPower).AnyTimes()
+			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+			circuit.EXPECT().ValidatePower(gomock.Any(), gomock.Any(), gomock.Any()).Return(tc.circuitPower).AnyTimes()
 
 			lp := &Loadpoint{
 				log:              util.NewLogger("lp"),

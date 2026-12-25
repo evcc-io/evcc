@@ -122,6 +122,7 @@ type Site struct {
 
 	batteryMaxDischargePower *float64                   // Max discharge power of all battery meters
 	batteryMode              api.BatteryMode            // Battery mode (runtime only, not persisted)
+	batteryChargeStarted     time.Time                  // Load managed grid charging started timestamp
 	batteryModeExternal      api.BatteryMode            // Battery mode (external, runtime only, not persisted)
 	batteryModeExternalTimer time.Time                  // Battery mode timer for external control
 	batteryModeApplied       map[string]api.BatteryMode // Battery mode last applied per battery meter

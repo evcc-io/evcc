@@ -817,14 +817,15 @@ func TestFastChargingCircuitBasedPhaseScaling(t *testing.T) {
 
 			if !tc.noCircuit {
 				circuit := api.NewMockCircuit(ctrl)
+				circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 				lp.circuit = circuit
 
 				// ValidatePower caps the request at the available circuit power
-				circuit.EXPECT().ValidatePower(tc.chargePower, gomock.Any()).DoAndReturn(func(_, new float64) float64 {
+				circuit.EXPECT().ValidatePower(gomock.Any(), tc.chargePower, gomock.Any()).DoAndReturn(func(_ int, _, new float64) float64 {
 					return min(new, tc.availableCircuitPower)
 				}).AnyTimes()
 
-				circuit.EXPECT().ValidateCurrent(gomock.Any(), gomock.Any()).DoAndReturn(func(_, new float64) float64 {
+				circuit.EXPECT().ValidateCurrent(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ int, _, new float64) float64 {
 					return new
 				}).AnyTimes()
 			}
@@ -1029,13 +1030,14 @@ func TestPvScalePhasesCircuitLimits(t *testing.T) {
 			vehicle.EXPECT().Features().Return(nil).AnyTimes()
 
 			circuit := api.NewMockCircuit(ctrl)
-			circuit.EXPECT().ValidateCurrent(gomock.Any(), gomock.Any()).DoAndReturn(func(_, current float64) float64 {
+			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+			circuit.EXPECT().ValidateCurrent(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ int, _, current float64) float64 {
 				if tc.circuitCurrent == 0 {
 					return current
 				}
 				return min(current, tc.circuitCurrent)
 			}).AnyTimes()
-			circuit.EXPECT().ValidatePower(gomock.Any(), gomock.Any()).DoAndReturn(func(_, power float64) float64 {
+			circuit.EXPECT().ValidatePower(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ int, _, power float64) float64 {
 				if tc.circuitPower == 0 {
 					return power
 				}

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"testing"
 
 	evbus "github.com/asaskevich/EventBus"
@@ -141,11 +142,12 @@ func TestSetLimitCircuitKeepsMinCurrent(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			charger := api.NewMockCharger(ctrl)
 			circuit := api.NewMockCircuit(ctrl)
+			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 
-			circuit.EXPECT().ValidateCurrent(gomock.Any(), gomock.Any()).DoAndReturn(func(old, new float64) float64 {
+			circuit.EXPECT().ValidateCurrent(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ int, old, new float64) float64 {
 				return min(new, max(0, old+tc.headroom))
 			}).AnyTimes()
-			circuit.EXPECT().ValidatePower(gomock.Any(), gomock.Any()).DoAndReturn(func(_, new float64) float64 {
+			circuit.EXPECT().ValidatePower(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ int, _, new float64) float64 {
 				return new
 			}).AnyTimes()
 
@@ -173,4 +175,217 @@ func TestSetLimitCircuitKeepsMinCurrent(t *testing.T) {
 			require.Equal(t, !tc.disable, lp.enabled)
 		})
 	}
+}
+
+// A now mode loadpoint blocked by a full circuit makes a lower ranked smart loadpoint pause, then starts
+func TestSetLimitCircuitRankedDemand(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	flexChg := api.NewMockCharger(ctrl)
+	flex := meterlessLoadpoint(flexChg, c, api.StatusC, 16)
+
+	fixedChg := api.NewMockCharger(ctrl)
+	fixed := meterlessLoadpoint(fixedChg, c, api.StatusB, 0)
+	fixed.enabled = false
+	fixed.mode = api.ModeNow
+
+	siteCycle(t, c, flex, fixed)
+	require.Equal(t, 16.0, c.GetMaxPhaseCurrent())
+
+	// blocked, reserves its request
+	require.NoError(t, fixed.setLimit(16))
+	assert.False(t, fixed.enabled)
+
+	// sheds the reserved current
+	flexChg.EXPECT().Enable(false).Return(nil)
+	require.NoError(t, flex.setLimit(16))
+	assert.False(t, flex.enabled)
+
+	siteCycle(t, c, flex, fixed)
+
+	fixedChg.EXPECT().MaxCurrent(int64(16)).Return(nil)
+	fixedChg.EXPECT().Enable(true).Return(nil)
+	require.NoError(t, fixed.setLimit(16))
+	assert.True(t, fixed.enabled)
+
+	// stays paused while the fixed loadpoint ramps up
+	siteCycle(t, c, flex, fixed)
+	require.NoError(t, flex.setLimit(16))
+	assert.False(t, flex.enabled)
+}
+
+// A granted loadpoint with measured currents keeps its grant against a lower ranked loadpoint until it draws it
+func TestSetLimitCircuitPendingGrant(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	flex := meterlessLoadpoint(api.NewMockCharger(ctrl), c, api.StatusB, 0)
+	flex.enabled = false
+
+	fixedChg := api.NewMockCharger(ctrl)
+	fixed := meterlessLoadpoint(fixedChg, c, api.StatusB, 0)
+	fixed.enabled = false
+	fixed.mode = api.ModeNow
+	fixed.chargeCurrents = []float64{0, 0, 0}
+
+	loads := []api.CircuitLoad{flex, fixed}
+	require.NoError(t, c.Update(loads))
+
+	fixedChg.EXPECT().MaxCurrent(int64(16)).Return(nil)
+	fixedChg.EXPECT().Enable(true).Return(nil)
+	require.NoError(t, fixed.setLimit(16))
+	assert.True(t, fixed.enabled)
+
+	// the vehicle has not ramped up, the circuit still measures no load
+	require.NoError(t, c.Update(loads))
+	require.Zero(t, c.GetMaxPhaseCurrent())
+
+	require.NoError(t, flex.setLimit(16))
+	assert.False(t, flex.enabled, "grant is not offered twice")
+}
+
+// A vehicle that left its offer unused loses it on a full circuit without reserving it again
+func TestSetLimitCircuitDeclinedOffer(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	flex := meterlessLoadpoint(api.NewMockCharger(ctrl), c, api.StatusC, 16)
+
+	fixedChg := api.NewMockCharger(ctrl)
+	fixed := meterlessLoadpoint(fixedChg, c, api.StatusB, 16)
+	fixed.mode = api.ModeNow
+	fixed.chargeCurrents = []float64{0, 0, 0}
+
+	require.NoError(t, c.Update([]api.CircuitLoad{flex, fixed}))
+	require.Equal(t, 16.0, c.GetMaxPhaseCurrent())
+
+	fixedChg.EXPECT().Enable(false).Return(nil)
+	require.NoError(t, fixed.setLimit(16))
+	assert.False(t, fixed.enabled)
+
+	_, reserved := c.Reserved(0)
+	assert.Zero(t, reserved)
+}
+
+// A loadpoint whose rank dropped is not capped by the grant it reserved at its old rank
+func TestSetLimitCircuitRankDrop(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	chg := api.NewMockCharger(ctrl)
+	lp := meterlessLoadpoint(chg, c, api.StatusB, 0)
+	lp.enabled = false
+	lp.mode = api.ModeNow
+	lp.chargeCurrents = []float64{0, 0, 0}
+
+	loads := []api.CircuitLoad{lp}
+	require.NoError(t, c.Update(loads))
+
+	chg.EXPECT().MaxCurrent(int64(16)).Return(nil)
+	chg.EXPECT().Enable(true).Return(nil)
+	require.NoError(t, lp.setLimit(16))
+
+	_, reserved := c.Reserved(0)
+	require.Equal(t, 16.0, reserved)
+
+	lp.mode = api.ModePV
+	require.NoError(t, c.Update(loads))
+	require.NoError(t, lp.setLimit(16))
+	assert.True(t, lp.enabled)
+}
+
+// Always charge outranks a flexible loadpoint for its min current only
+func TestSetLimitCircuitAlwaysCharge(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	flexChg := api.NewMockCharger(ctrl)
+	flex := meterlessLoadpoint(flexChg, c, api.StatusC, 16)
+
+	always := meterlessLoadpoint(api.NewMockCharger(ctrl), c, api.StatusB, 0)
+	always.enabled = false
+	always.alwaysCharge = api.AlwaysChargeOn
+
+	siteCycle(t, c, flex, always)
+
+	require.NoError(t, always.setLimit(16))
+	assert.False(t, always.enabled)
+
+	_, reserved := c.Reserved(0)
+	assert.Equal(t, 6.0, reserved, "min current")
+
+	flexChg.EXPECT().MaxCurrent(int64(14)).Return(nil)
+	require.NoError(t, flex.setLimit(16))
+	assert.True(t, flex.enabled, "keeps charging at reduced current")
+}
+
+// A charger that fails to enable does not extend the reservation of its grant
+func TestSetLimitCircuitGrantNotExtended(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	clk := clock.NewMock()
+	chg := api.NewMockCharger(ctrl)
+	lp := meterlessLoadpoint(chg, c, api.StatusB, 0)
+	lp.clock = clk
+	lp.enabled = false
+	lp.mode = api.ModeNow
+	lp.chargeCurrents = []float64{0, 0, 0}
+
+	require.NoError(t, c.Update([]api.CircuitLoad{lp}))
+
+	chg.EXPECT().MaxCurrent(int64(16)).Return(errors.New("rejected")).Times(2)
+	require.Error(t, lp.setLimit(16))
+
+	_, reserved := c.Reserved(0)
+	require.Equal(t, 16.0, reserved)
+
+	clk.Add(2 * chargerSwitchDuration)
+	require.Error(t, lp.setLimit(16))
+
+	_, reserved = c.Reserved(0)
+	assert.Zero(t, reserved)
+}
+
+// A granted loadpoint without measured currents keeps its grant until it draws power
+func TestSetLimitCircuitPendingGrantPower(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 0, 5000, nil, 0)
+	require.NoError(t, err)
+
+	flex := meterlessLoadpoint(api.NewMockCharger(ctrl), c, api.StatusB, 0)
+	flex.enabled = false
+
+	fixedChg := api.NewMockCharger(ctrl)
+	fixed := meterlessLoadpoint(fixedChg, c, api.StatusB, 0)
+	fixed.enabled = false
+	fixed.mode = api.ModeNow
+
+	loads := []api.CircuitLoad{flex, fixed}
+	require.NoError(t, c.Update(loads))
+
+	fixedChg.EXPECT().MaxCurrent(int64(16)).Return(nil)
+	fixedChg.EXPECT().Enable(true).Return(nil)
+	require.NoError(t, fixed.setLimit(16))
+
+	// the vehicle has not ramped up, the circuit still measures no load
+	require.NoError(t, c.Update(loads))
+	require.Zero(t, c.GetChargePower())
+
+	require.NoError(t, flex.setLimit(16))
+	assert.False(t, flex.enabled, "grant is not offered twice")
 }
