@@ -688,8 +688,6 @@ export interface Loadpoint {
   chargerFeatureDemandTemperature: boolean;
   /** Heating device demand forecast uses same-weekday average over past 4 weeks. */
   chargerFeatureDemandWeekday: boolean;
-  /** Only used by curtailment devices, always false for loadpoints. */
-  chargerFeatureExportLimit: boolean;
   /** Charger is a heating device. SoC values represent temperature in degrees. */
   chargerFeatureHeating: boolean;
   /** Charger is an always-connected device without vehicles and charging sessions, like a heat pump. */

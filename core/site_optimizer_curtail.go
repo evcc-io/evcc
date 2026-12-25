@@ -66,19 +66,38 @@ func (site *Site) setExportCurtailed(curtail bool, until time.Time) {
 
 // curtailExport stops export while the plan curtails and restores the previous limit afterwards
 func (site *Site) curtailExport(now time.Time) error {
+	// a running solve is about to decide on the slot, reapplySuggestions skips it as well
+	solving := !site.optimizer.mu.TryLock()
+
 	site.RLock()
 	until := site.optimizer.curtailUntil
 	site.RUnlock()
 
+	if !solving {
+		site.optimizerUnlock()
+	}
+
 	// drop entries of removed devices, a new one may reuse the name
-	restore := lo.PickBy(exportCurtailRestore.Get(), func(key string, _ int) bool {
+	stored := exportCurtailRestore.Get()
+	restore := lo.PickBy(stored, func(key string, _ int) bool {
 		return slices.ContainsFunc(site.curtailers, func(dev config.Device[api.Curtailer]) bool {
 			return dev.Config().Name == key
 		})
 	})
 
-	if now.Before(until) && site.optimizerCurtailsExport() {
-		return site.stopExport(restore, until)
+	if len(restore) < len(stored) {
+		if err := storeExportRestore(restore); err != nil {
+			return err
+		}
+	}
+
+	if site.optimizerCurtailsExport() {
+		if now.Before(until) {
+			return site.stopExport(restore, until)
+		}
+		if solving && !until.IsZero() {
+			return nil
+		}
 	}
 	return site.restoreExport(restore)
 }

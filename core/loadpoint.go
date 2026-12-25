@@ -880,6 +880,9 @@ func (lp *Loadpoint) Prepare(site site.API, uiChan chan<- util.Param, pushChan c
 
 	// charger features
 	for _, f := range api.FeatureValues() {
+		if f == api.ExportLimit {
+			continue // curtailers only
+		}
 		lp.publishChargerFeature(f)
 	}
 

@@ -174,3 +174,64 @@ func TestCurtailExportRemovedDevice(t *testing.T) {
 	require.NoError(t, site.curtailExport(now))
 	assert.Equal(t, map[string]int{"a": 70}, exportCurtailRestore.Get())
 }
+
+// curtailingSolve applies a cached solve that curtails in the slots 12:00 and 12:15, not in 12:30
+func curtailingSolve(site *Site) {
+	completed := time.Date(2025, 1, 1, 12, 8, 0, 0, time.UTC)
+	dt := []int{7 * 60, 900, 900}
+	schedule := optimizerSchedule{timestamps: asTimestamps(dt, completed), dt: dt}
+
+	site.applyOptimizerResult(optimizerSolve{
+		req:     optimizer.OptimizationInput{TimeSeries: optimizer.TimeSeries{Dt: dt}},
+		details: requestDetails{Timestamps: schedule.timestamps},
+		res: optimizer.OptimizationResult{
+			GridImport:     []float32{0, 0, 0},
+			GridExport:     []float32{0, 0, 500},
+			SolarCurtailed: []float32{500, 500, 0},
+		},
+		schedule:  schedule,
+		completed: completed,
+	}, completed)
+}
+
+// Consecutive curtailed slots keep the export stopped, in the order of the control loop.
+func TestCurtailExportAcrossSlotBoundary(t *testing.T) {
+	m := &exportLimiter{curtailableMeter{percent: 70}}
+	site := exportSite(t, m)
+	curtailingSolve(site)
+
+	for _, tc := range []struct {
+		minute int
+		calls  []int
+	}{
+		{8, []int{0}},
+		{14, []int{0}},
+		{15, []int{0, 0}},
+		{29, []int{0, 0}},
+		{30, []int{0, 0, 70}},
+	} {
+		now := time.Date(2025, 1, 1, 12, tc.minute, 0, 0, time.UTC)
+		site.reapplySuggestions(now)
+		require.NoError(t, site.curtailExport(now))
+		assert.Equal(t, tc.calls, m.setCalls, "minute %d", tc.minute)
+	}
+}
+
+// A solve running at the slot boundary blocks reapplying the plan, export must not resume meanwhile.
+func TestCurtailExportWhileSolving(t *testing.T) {
+	m := &exportLimiter{curtailableMeter{percent: 70}}
+	site := exportSite(t, m)
+	curtailingSolve(site)
+	require.NoError(t, site.curtailExport(time.Date(2025, 1, 1, 12, 14, 0, 0, time.UTC)))
+
+	next := time.Date(2025, 1, 1, 12, 15, 0, 0, time.UTC)
+	site.optimizer.mu.Lock()
+	site.reapplySuggestions(next)
+	require.NoError(t, site.curtailExport(next))
+	assert.Equal(t, []int{0}, m.setCalls)
+	site.optimizer.mu.Unlock()
+
+	// solve over and the plan not reapplied: back to the previous limit
+	require.NoError(t, site.curtailExport(next))
+	assert.Equal(t, []int{0, 70}, m.setCalls)
+}

@@ -1386,9 +1386,6 @@ func (site *Site) update(lp updater) {
 
 	site.updateCircuits()
 	site.applyHemsLimits()
-	if err := site.curtailExport(time.Now()); err != nil {
-		site.log.ERROR.Println(err)
-	}
 
 	state, err := site.updateMeters()
 	if err != nil {
@@ -1400,6 +1397,11 @@ func (site *Site) update(lp updater) {
 			// don't resurrect the pre-disable solve on re-enable
 			site.setLastOptimizerSolve(nil)
 		}
+	}
+
+	// after reapplying the plan, else export resumes for a cycle at every slot boundary
+	if err := site.curtailExport(time.Now()); err != nil {
+		site.log.ERROR.Println(err)
 	}
 
 	// after the meter update, so the grid collector holds this cycle's sample and its completed slot
