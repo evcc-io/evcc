@@ -1,5 +1,5 @@
 {
-    "autarky": "samozadostnost",
+    "autarky": "samooskrba",
     "authorization": "avtorizacija",
     "batteryBoost": "pospeševanje z baterijo",
     "batteryCharge": "polnjenje baterije",
@@ -77,5 +77,7 @@
     "vehicleLimit": "omejitev vozila",
     "vehicleRange": "doseg",
     "withdrawal": "odjem",
-    "consumed": "porabljeno"
+    "consumed": "porabljeno",
+    "dimPower": "moč ob omejitvi",
+    "totalConsumption": "skupna poraba"
 }

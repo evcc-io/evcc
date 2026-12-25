@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Trūkst jaudas datu.",
       "charging": "uzlādējas",
+      "co2": "⌀ CO₂",
+      "configure": "Konfigurēt tagad",
       "discharging": "izlādējas",
       "energy": "Enerģija",
       "gridCharge": "tīkla uzlāde",
@@ -41,7 +44,10 @@
       "holdCharge": "uzlāde bloķēta",
       "holdDischarge": "izlāde bloķēta",
       "ofTotal": "no {total}",
+      "perKWh": "par kWh",
       "power": "Jauda",
+      "price": "⌀ Cena",
+      "pvShare": "Saules enerģija",
       "soc": "Uzlāde"
     },
     "combined": "Kombinēti",
@@ -179,8 +185,9 @@
       "meterNone": "Nav skaitītāja",
       "meterSelectionHelpDedicatedMeter": "Pievienojiet esošu skaitītāju šai ķēdei zemāk.",
       "meterSelectionHelpGridMeter": "Izmanto jūsu iekārtas esošo tīkla skaitītāju.",
-      "meterSelectionHelpNoMeter": "Tiek izmantota visu uzlādes punktu summa.",
+      "meterSelectionHelpNoMeter": "Bez skaitītāja slodze tiek aprēķināta kā visu piešķirto uzlādes punktu, sildītāju un apakšķēžu summa.",
       "meterSelectionLabel": "Skaitītāja izvēle",
+      "meterSelectionWarningNoMeter": "Mājas patēriņš netiek iekļauts, tāpēc ierobežojumus var pārsniegt. Saknes ķēdei ļoti ieteicams izmantot skaitītāju.",
       "parentCircuit": "Galvenā ķēde",
       "template": "Ķēde",
       "titleAdd": "Pievienot ķēdi",
@@ -202,6 +209,8 @@
       "meterGrid": "Elektrotīkls",
       "moveHere": "Pārvietot šeit",
       "notAssigned": "Nav piešķirts",
+      "peakLimit": "Tīkla maksimālās jaudas ierobežojums",
+      "restartRequired": "Nepieciešama pārstartēšana.",
       "selectAssign": "Pieskarieties ķēdei, lai piešķirtu {title}.",
       "selectMove": "Pieskarieties ķēdei, lai pārvietotu {title}, vai kopējam laukumam, lai to noņemtu.",
       "title": "Slodzes pārvaldība",
@@ -291,13 +300,17 @@
       "identifier": "RFID identifikators",
       "loginBlocked": "Pieslēgšanās ierobežojums sasniegts",
       "max": "maks",
+      "maxACPower": "Maks. maiņstrāvas jauda",
+      "maxChargePower": "Maks. uzlādes jauda",
       "maxCurrent": "Maksimālā strāvas vērtība",
+      "maxDischargePower": "Maks. izlādes jauda",
       "maxPower": "Maks. jauda",
       "messengers": "Pakalpojumi",
       "no": "nē",
       "odometer": "Nobraukums",
       "org": "Organizācija",
       "outdoorTemp": "Āra gaisa temperatūra",
+      "peakLimit": "Tīkla maksimālās jaudas ierobežojums",
       "phaseCurrents": "Fāžu strāvas",
       "phasePowers": "Fāžu jaudas",
       "phaseVoltages": "Fāžu spriegumi",
@@ -376,6 +389,7 @@
       "configuredDevices": "Konfigurētās ierīces",
       "description": "Konfigurācija, kas ļauj evcc sazināties ar EEBus saderīgām ierīcēm, piemēram, lādētājiem vai jūsu tīkla operatora vadības bloku. Visa nepieciešamā inicializācija un sertifikātu ģenerēšana tiek veikta automātiski pirmajā startēšanas reizē.",
       "descriptionAdvanced": "Izmaiņas nav nepieciešamas. Veiciet izmaiņas tikai, ja patiešām zināt ko darāt. Ja maināt SHIP-id vai sertifikātus ierīces būs jāsavieno pārī no jauna.",
+      "disabled": "EEBUS ir atspējots ({flag}). Ierīces nevar savienoties.",
       "interfaces": "Saskarnes",
       "interfacesHelp": "Ierobežojiet tīkla saskarnes, ko EEBus drīkst izmantot, lai izvairītos no komunikācijas problēmām. Atstājiet lauku tukšu, lai izmantotu visas saskarnes. Viens ieraksts katrā rindā.",
       "noConfiguredDevices": "Nav ar SKI konfigurētu ierīču.",
@@ -407,6 +421,8 @@
     "form": {
       "danger": "Bīstami",
       "deprecated": "novecojis",
+      "deviceValue": "Ierīces vērtība",
+      "deviceValueHint": "izmantots, ja tukšs",
       "durationUnit": "Laika vienība parametram {label}",
       "example": "Piemērs",
       "optional": "neobligāti"
@@ -476,6 +492,8 @@
     },
     "hems": {
       "changeConfirm": "Esošā konfigurācija tiks dzēsta. Vai turpināt?",
+      "countryHint": "Atkarībā no jūsu atrašanās vietas var būt pieejamas vairāk funkciju.",
+      "countryHintLink": "Iestatīt valsti",
       "csv": {
         "created": "Izveidots",
         "finished": "Pabeigts",
@@ -495,6 +513,16 @@
       "integrations": "Integrācijas",
       "lastEvent": "Pēdējais pirms {timeAgo}.",
       "noEvents": "Vēl nav reģistrēts neviens notikums.",
+      "peakLimit": "Tīkla patēriņa maksimums",
+      "peakLimitBelow": "Visas šī mēneša dienas ir zem ierobežojuma.",
+      "peakLimitCircuitHint": "Jākonfigurē slodzes pārvaldība.",
+      "peakLimitCircuitHintLink": "Konfigurēt",
+      "peakLimitDayMax": "maks. {power}",
+      "peakLimitDescription": "Ar jaudas tarifiem daļa tīkla maksas ir atkarīga no mēneša lielākā 15 minūšu tīkla patēriņa. Uzlādes punkti un sildītāji tiek samazināti, lai paliktu zem šīs vērtības. Ja tā tiek pārsniegta, jaunais maksimums kļūst par ierobežojumu līdz mēneša beigām, jo par to tāpat tiek rēķināts. Ātrais režīms ignorē ierobežojumu un pieļauj augstāku maksimumu.",
+      "peakLimitExceeded": "Šomēnes ierobežojums tika pārsniegts.",
+      "peakLimitExceededDetail": "Ierobežojums pirmo reizi tika pārsniegts {date}. Tas ir paaugstināts līdz {power} līdz mēneša beigām.",
+      "peakLimitHint": "Ierobežo uzlādes un sildīšanas jaudu, lai izvairītos no tīkla maksimumiem.",
+      "peakLimitIncomplete": "Dažām šī mēneša dienām nav datu.",
       "recordedEvents": "Reģistrētie notikumi",
       "staticLimits": "Statiskie ierobežojumi",
       "template": "Integrācija",
@@ -530,6 +558,7 @@
         "heating": "Pievienot sildierīci"
       },
       "addMeter": "Pievienot skaitītāju",
+      "addTempSensor": "Pievienot temperatūras sensoru",
       "advancedConfig": "Paplašinātā konfigurācija",
       "cancel": "Atcelt",
       "chargerError": {
@@ -624,6 +653,8 @@
       "save": "Saglabāt",
       "solarShareReset": "Noņemt sliekšņus",
       "solarTitle": "Rīcība ar saules pārpalikumu",
+      "tempSensorHelp": "Ārējais sensors. Aizstāj ierīces ziņoto temperatūru.",
+      "tempSensorLabel": "Specializēts temperatūras sensors",
       "temperatureRangeHelp": "Temperatūras joslas attēlošanas diapazons. Neietekmē vadību.",
       "temperatureRangeTitle": "Temperatūras diapazons",
       "thresholdDisableDelayHelp": "Aptur, ja ilgāk par {delay} nav pietiekama pārpalikuma.",
@@ -805,13 +836,20 @@
       "delayHint": "Neobligāts gaidīšanas laiks pirms katra reģistra piekļuves. Nepieciešams tikai lēnām ierīcēm.",
       "device": "Ierīces nosaukums",
       "deviceHint": "Piemērs: /dev/ttyUSB0",
+      "encryption": "Šifrēšana",
+      "encryptionHintNone": "Nešifrēts savienojums. To izmanto lielākā daļa ierīču.",
+      "encryptionHintTls": "Šifrēts savienojums. Pieņem jebkuru ierīces sertifikātu, arī pašparakstītu.",
+      "encryptionHintVerified": "Šifrēts savienojums. Sistēmai ir jāuzticas ierīces sertifikātam.",
+      "encryptionValueNone": "Nav",
+      "encryptionValueTls": "TLS",
+      "encryptionValueVerified": "TLS, pārbaudīts",
       "host": "IP adrese vai resursdatora nosaukums",
       "hostHint": "Piemērs: 192.0.2.2",
       "id": "Modbus ID",
       "port": "Ports",
       "protocol": "Modbus protokols",
       "protocolHintRtu": "Savienojums caur RS485 uz Ethernet adapteri bez protokola translācijas.",
-      "protocolHintTcp": "Ierīcei ir iebūvēts LAN/Wifi atbalsts vai tā ir savienota caur RS485 uz Ethernet adapteri ar protokola translāciju.",
+      "protocolHintTcp": "Ierīcei ir iebūvēts LAN/WiFi atbalsts vai tā ir pievienota, izmantojot RS485–Ethernet adapteri ar protokola tulkošanu.",
       "protocolValueRtu": "RTU",
       "protocolValueTcp": "TCP",
       "timeout": "Noildze",
@@ -869,8 +907,15 @@
       "warningUrlPath": "URL parasti nav nepieciešams ceļš. Vai esat pārliecināts, ka tas ir pareizi?"
     },
     "ocpp": {
+      "addForwarding": "Pievienot pārsūtīšanu",
+      "disabled": "OCPP serveris ir atspējots ({flag}). Lādētāji nevar savienoties.",
+      "forwardingStatus": {
+        "connected": "Pievienots",
+        "connecting": "Notiek pievienošanās",
+        "waiting": "Gaida staciju"
+      },
       "noChargers": "Nav atpazīts neviens OCPP lādētājs.",
-      "stations": "Staciju ID",
+      "stations": "OCPP lādētāji",
       "stationsHelp": "Konfigurēti un atpazīti OCPP lādētāji. Papildus lokālai vadībai varat pārsūtīt ziņojumus uz ārēju serveri (piem. norēķiniem).",
       "status": {
         "configured": "Nav pievienots",
@@ -878,15 +923,27 @@
         "unknown": "Nezināms"
       },
       "title": "OCPP serveris",
+      "unassigned": "Nepiešķirts",
       "url": "Servera URL",
       "urlHelp": "Kopējiet šo URL sava lādētāja konfigurācijā. Sīkāku informāciju skatiet ražotāja rokasgrāmatā. Lādētājam automātiski jāpievieno savs unikālais identifikators (stacijas ID) URL. Retos gadījumos identifikators var būt jānorāda manuāli. Piemērs: `{url}`"
     },
     "ocppforwarder": {
-      "description": "Pārsūtīt šī lādētāja OCPP ziņojumus uz ārēju serveri (norēķinu platforma TSO utt.) papildus evcc.",
+      "description": "Pārsūtiet šī lādētāja OCPP ziņojumus uz ārēju serveri, piemēram, norēķinu platformu vai atskaišu pakalpojumu, papildus evcc.",
       "editTitle": "OCPP pārsūtīšana",
       "labelCaCert": "Servera sertifikāts (CA)",
       "labelCheckInsecure": "Atļaut pašparakstītus sertifikātus",
       "labelInsecure": "Sertifikātu validācija",
+      "mode": {
+        "authorize": "Autorizēt",
+        "control": "Vadība",
+        "help": {
+          "authorize": "Norēķiniem ar uzlādes kartēm (RFID). Serveris apstiprina katru uzlādes sesiju un reģistrē to. Tas nevar sūtīt komandas lādētājam.",
+          "control": "Operatoriem, kas pārvalda lādētāju attālināti. Serveris apstiprina un reģistrē uzlādes sesijas un var sūtīt komandas, piemēram, sākt, apturēt vai mainīt iestatījumus. Komandas var konfliktēt ar vietējo uzlādes vadību.",
+          "report": "Statistikai un atskaitēm. Serveris saņem visus uzlādes datus, bet nevar apstiprināt uzlādi vai sūtīt komandas."
+        },
+        "label": "Piekļuve",
+        "report": "Atskaite"
+      },
       "password": "Parole",
       "passwordHelp": "HTTP Basic Auth autentifikācijai ārējā serverī.",
       "status": "Statuss",
@@ -917,7 +974,7 @@
       },
       "controlled": "Atspējots ar automātisko vadību. Tā vietā lemj {optimizer}.",
       "controls": "Vada",
-      "description": "Izmanto saules enerģijas prognozi, elektrības cenas un jūsu patēriņa paradumus, lai plānotu akumulatora un uzlādes darbību. Dati tiek nosūtīti uz evcc optimizācijas pakalpojumu. Pašlaik tiek tikai aprēķināts un vizualizēts. Ierīces vēl netiek vadītas.",
+      "description": "Izmanto saules enerģijas prognozi, elektrības cenas un jūsu patēriņa paradumus, lai plānotu akumulatora uzlādi un uzlādes darbību. Dati tiek nosūtīti uz evcc optimizācijas pakalpojumu. Pašlaik tiek tikai aprēķināts un vizualizēts. Ierīces vēl netiek vadītas.",
       "enable": "Iespējot optimizētāju",
       "info": "Jaunām instalācijām var paiet līdz pat 24 stundām, līdz evcc ir savācis pietiekami daudz datu.",
       "linkWord": "optimizators",
@@ -981,6 +1038,8 @@
       "qrInstall": "Instalējiet evcc lietotni {ios} vai {android}.",
       "qrScan": "Skenējiet kodu ar tālruņa kameru, lai savienotos. Noklikšķiniet, ja jau izmantojat tālruni.",
       "removeClient": "Noņemt klientu",
+      "required": "Šai ierīcei nepieciešama attālā piekļuve.",
+      "requiredEnable": "Iespējot attālo piekļuvi.",
       "title": "Attālā pieslēgšanās",
       "url": "Publiskais URL",
       "username": "Lietotājvārds"
@@ -1038,9 +1097,27 @@
         },
         "label": "Tīkla pieslēgums"
       },
+      "location": {
+        "description": "Nosaka, kurš transportlīdzeklis atrodas mājās. Ieteicams tarifiem un prognozēm. Adreses meklēšana ar {provider}.",
+        "label": "Atrašanās vieta",
+        "map": "Karte",
+        "placeholder": "Adrese vai koordinātas",
+        "radius": "Transportlīdzekļi {distance} attālumā tiek uzskatīti par esošiem mājās.",
+        "showMap": "Rādīt kartē",
+        "unresolved": "Izvēlieties ieteikumu vai ievadiet koordinātas."
+      },
       "siteTitle": {
         "description": "Tiek parādīts galvenajā ekrānā un pārlūkprogrammas cilnē.",
         "label": "Nosaukums"
+      },
+      "timezone": {
+        "description": "Visi laiki tiek rādīti un plānoti šajā laika joslā visās ierīcēs.",
+        "invalid": "Nezināma laika josla.",
+        "label": "Laika zona",
+        "notice": "Laika josla nav iestatīta",
+        "system": "Sistēmas laika josla ({timezone})",
+        "systemUnknown": "Sistēmas laika josla",
+        "warning": "Vēl nav iestatīta. Izvēlieties savas atrašanās vietas laika joslu un saglabājiet."
       },
       "title": "Vietne"
     },
@@ -1079,10 +1156,17 @@
         "backup": {
           "action": "Lejupielādēt rezerves kopiju...",
           "confirmationButton": "Lejupielādēt rezerves kopiju",
-          "confirmationText": "Lejupielādēt datubāzes datni.",
-          "description": "Dublējiet savus datus datnē. Šo datni var izmantot datu atjaunošanai sistēmas kļūmes gadījumā.",
+          "confirmationText": "Lejupielādēt datni ar visiem jūsu datiem.",
+          "description": "Saglabā visus jūsu datus datnē. Datne ietver jūsu ierīču un pakalpojumu paroles un piekļuves tokenus.",
+          "encrypt": "Šifrēt rezerves kopiju",
+          "encryptAdminPassword": "Aizsargāta ar jūsu administratora paroli. Šī parole nepieciešama rezerves kopijas atjaunošanai.",
+          "encryptBackupPassword": "Aizsargāta ar tālāk norādīto paroli. Šī parole nepieciešama rezerves kopijas atjaunošanai.",
+          "encryptDisabled": "Datne satur jūsu paroles un piekļuves tokenus lasāmā formā.",
           "title": "Rezerves kopija"
         },
+        "backupPassword": "Rezerves kopijas parole",
+        "backupPasswordRepeat": "Atkārtot paroli",
+        "backupPasswordSpaces": "Parole nedrīkst sākties vai beigties ar atstarpi.",
         "cancel": "Atcelt",
         "description": "Rezerves kopēšana, atjaunošana un datu atiestatīšana. Noderīgi, ja vēlaties pārvietot datus uz citu sistēmu.",
         "note": "Piezīme: Visas augstāk minētās darbības ietekmē tikai datubāzes datus. evcc.yaml konfigurācijas datne paliek nemainīta.",
@@ -1101,6 +1185,8 @@
         },
         "restore": {
           "action": "Atjaunot...",
+          "backupPasswordHelp": "Rezerves kopija ir šifrēta. Ievadiet paroli, kas tika izmantota tās izveides laikā.",
+          "backupPasswordInvalid": "Rezerves kopijas parole nav pareiza.",
           "confirmationButton": "Atjaunot un pārstartēt",
           "confirmationText": "Tas pārrakstīs visu jūsu datubāzi. Pārliecinieties, ka vispirms esat lejupielādējis rezerves kopiju.",
           "description": "Atjaunojiet savus datus no rezerves kopijas datnes. Tas pārrakstīs visus jūsu pašreizējos datus.",
@@ -1203,6 +1289,13 @@
       "description": "Konfigurējiet datu koplietošanu, lai palīdzētu uzlabot evcc. Jūsu privātums mums ir svarīgs un dalība ir pilnīgi brīvprātīga.",
       "title": "Telemetrija"
     },
+    "tempsensor": {
+      "generic": "Vispārīgas integrācijas",
+      "specific": "Konkrētas integrācijas",
+      "template": "Ražotājs",
+      "titleAdd": "Pievienot temperatūras sensoru ierīci",
+      "titleEdit": "Rediģēt temperatūras sensoru ierīci"
+    },
     "title": {
       "description": "Tiek attēlots galvenajā ekrānā un pārlūka cilnē.",
       "label": "Nosaukums",
@@ -1284,6 +1377,7 @@
       "batteryCharge": "Akumulatora lādēšana",
       "batteryDischarge": "Akumulatora izlādēšana",
       "charging": "Lādēšanās",
+      "directUse": "Tiešais patēriņš",
       "export": "Eksports uz tīklu",
       "grid": "Imports no tīkla",
       "heating": "Apkure",
@@ -1291,6 +1385,7 @@
       "overview": "Pārskats",
       "pv": "Ražošana",
       "title": "Enerģijas plūsma",
+      "totalConsumption": "Kopējais patēriņš",
       "usage": "Lietojums",
       "withdrawal": "Ņemšana no tīkla"
     },
@@ -1348,15 +1443,15 @@
       "total": "Kopā"
     },
     "stat": {
-      "autarky": "Autarkija",
+      "autarky": "Pašpietiekamība",
       "co2Saved": "Ietaupītais CO₂",
-      "co2SavedTooltip": "Salīdzinot ar patērētās {energy} iegūšanu no tīkla.",
+      "co2SavedTooltip": "Salīdzinot ar {energy} patēriņu pie šī perioda vidējās tīkla CO₂ intensitātes.",
       "configure": "Konfigurēt tagad",
       "fromGrid": "{value} no tīkla",
       "noCo2": "Nav CO₂ datu.",
       "noPrice": "Nav cenu datu.",
       "savings": "Ietaupījums",
-      "savingsTooltip": "Salīdzinot ar patērētās {energy} iegādi no tīkla.",
+      "savingsTooltip": "Salīdzinot ar {energy} patēriņu pie šī perioda vidējās tīkla cenas.",
       "versus": "{value} pret {reference}"
     },
     "summary": "Kopsavilkums",
@@ -1367,9 +1462,9 @@
       "greenEnergy": "Saules enerģija",
       "greenEnergySub1": "uzlādēts ar evcc",
       "greenEnergySub2": "kopš 2022. gada oktobra",
-      "greenShare": "Saules enerģijas īpatsvars",
-      "greenShareSub1": "jaudu nodrošina",
-      "greenShareSub2": "saules enerģija un mājas akumulators",
+      "greenShare": "Pašnodrošinātība",
+      "greenShareSub1": "daļa",
+      "greenShareSub2": "pašražotā enerģija",
       "power": "Uzlādes jauda",
       "powerSub1": "{activeClients} no {totalClients} dalībniekiem",
       "powerSub2": "uzlādējas.",
@@ -1394,7 +1489,7 @@
       "moneySaved": "{value} ietaupīts",
       "percentGrid": "{grid} kWh tīkls",
       "percentSelf": "{self} kWh saules enerģija",
-      "percentTitle": "Saules enerģija",
+      "percentTitle": "Saules enerģijas ražošana",
       "period": {
         "30d": "pēdējās 30 dienas",
         "365d": "pēdējās 365 dienas",
@@ -1713,6 +1808,8 @@
     "heatingStatus": {
       "charging": "Silda…",
       "connected": "Gaidīšanas režīms.",
+      "feedinPriorityPausing": "Sildīšana apturēta, lai maksimāli palielinātu atdevi tīklā.",
+      "feedinPriorityReducing": "Sildīšana samazināta līdz minimumam, lai maksimāli palielinātu atdevi tīklā.",
       "minTemp": "Minimālā sildīšana līdz {temp}.",
       "suggestionStartTooltip": "Optimizētājs iesaka sildīt tagad.",
       "suggestionStopTooltip": "Optimizētājs iesaka apturēt sildīšanu.",
@@ -1918,6 +2015,7 @@
       "disconnected": "Atvienots.",
       "feedinPriorityNextStart": "Augstas atdeves likmes sākas pēc {duration}.",
       "feedinPriorityPausing": "Saules enerģijas uzlāde apturēta, lai maksimizētu atdevi.",
+      "feedinPriorityReducing": "Uzlāde samazināta līdz minimumam, lai maksimāli palielinātu atdevi tīklā.",
       "finished": "Pabeigts.",
       "minCharge": "Minimālā uzlāde līdz {soc}.",
       "optimizerControlledTooltip": "Automātiskā vadība. Optimizators sāk un aptur uzlādi.",
@@ -1933,6 +2031,7 @@
       "vehicleLimit": "Transportlīdzekļa ierobežojums",
       "vehicleLimitReached": "Transportlīdzekļa ierobežojums sasniegts.",
       "waitForAuthorization": "Pievienots. Gaida autorizāciju…",
+      "waitForCharger": "Savienots. Gaida lādētāju…",
       "waitForVehicle": "Gatavs. Gaida transportlīdzekli…",
       "welcome": "Īsa sākotnējā uzlāde savienojuma apstiprināšanai."
     },
@@ -2170,7 +2269,7 @@
       "show": "Rādīt {title}"
     },
     "sponsorToken": {
-      "expires": "Jūsu sponsora marķieris beidzas pēc {inXDays}.",
+      "expires": "Jūsu sponsora tokens beigsies pēc {inXDays}.",
       "expiresUpdateUi": "{getNewToken} un atjauniniet to šeit.",
       "expiresUpdateYaml": "{getNewToken} un atjauniniet to savā evcc.yaml.",
       "getNewToken": "Paņemiet jaunu",
@@ -2220,8 +2319,13 @@
     "activeHoursLabel": "Aktīvais laiks",
     "batteryDescription": "Izlādē mājas akumulatoru tīklā, kamēr atdeves tarifs ir augsts.",
     "description": "Aptur uzlādi augstu cenu laikā, lai dotu priekšroku izdevīgai atdevei tīklā.",
+    "descriptionAlwaysCharge": "Augstu cenu laikā samazina uzlādi līdz minimumam, lai prioritizētu ienesīgu atdevi tīklā. Uzlāde netiek apturēta, kamēr ir ieslēgts “Vienmēr uzlādēt”.",
+    "descriptionAlwaysChargeHeating": "Augstu cenu laikā samazina sildīšanu līdz minimumam, lai prioritizētu ienesīgu atdevi tīklā. Sildīšana netiek apturēta, kamēr ir ieslēgts “Vienmēr sildīt”.",
+    "descriptionHeating": "Augstu cenu laikā aptur sildīšanu, lai prioritizētu ienesīgu atdevi tīklā.",
+    "pausedHoursLabel": "Apturēts",
     "priceLabel": "Atdeves likme",
     "priceLimit": "Atdeves ierobežojums",
+    "reducedHoursLabel": "Samazināts",
     "resetWarning": "Nav konfigurēts dinamisks atdeves tarifs. Tomēr joprojām ir ierobežojums {limit}. Rediģēt konfigurāciju?",
     "title": "Atdeves prioritāte"
   },
