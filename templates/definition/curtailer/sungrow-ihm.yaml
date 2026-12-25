@@ -22,6 +22,7 @@ params:
     port: 502
 render: |
   type: custom
+  features: ["exportlimit"]
   curtail:
     # the iHM rejects ratio writes while feed-in limitation is disabled, so the ratio
     # must only be written after feed-in limitation has been enabled

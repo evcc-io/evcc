@@ -1665,6 +1665,7 @@ export interface TimeSeries {
   dt: number[]; // Duration per time step (seconds)
   gt: number[]; // Household demand per step (Wh)
   ft: number[]; // Energy generation forecast per step (Wh)
+  ft_min?: number[]; // Lowest generation curtailment can reach per step (Wh)
   p_N: number[]; // Grid import price per step (currency/Wh)
   p_E: number[]; // Grid export price per step (currency/Wh)
 }
@@ -1693,6 +1694,7 @@ export interface OptimizationResult {
   grid_import: number[]; // Grid import per step (Wh)
   grid_export: number[]; // Grid export per step (Wh)
   flow_direction: FlowDirection[]; // Flow direction per step (0=import, 1=export)
+  solar_curtailed?: number[]; // Curtailed generation per step (Wh)
 }
 
 // Battery optimization results

@@ -87,6 +87,9 @@ type Site struct {
 	dimmed         *dimApplied
 	curtailPercent *int
 
+	// end of the slot the optimizer last set the device to zero export for, control loop only
+	exportStopped map[string]time.Time
+
 	// battery settings
 	prioritySoc               float64  // prefer battery up to this Soc
 	bufferSoc                 float64  // continue charging on battery above this Soc
@@ -1394,6 +1397,11 @@ func (site *Site) update(lp updater) {
 			// don't resurrect the pre-disable solve on re-enable
 			site.setLastOptimizerSolve(nil)
 		}
+	}
+
+	// after reapplying the plan, else export resumes for a cycle at every slot boundary
+	if err := site.curtailExport(time.Now()); err != nil {
+		site.log.ERROR.Println(err)
 	}
 
 	// after the meter update, so the grid collector holds this cycle's sample and its completed slot

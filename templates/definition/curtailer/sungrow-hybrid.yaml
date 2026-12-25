@@ -24,6 +24,7 @@ params:
     required: true
 render: |
   type: custom
+  features: ["exportlimit"]
   # EEG §9 curtailment via the power limitation registers
   #   13086 (doc 13087) feed-in limitation switch, 0xAA enable / 0x55 disable
   #   13073 (doc 13074) feed-in limitation value, W

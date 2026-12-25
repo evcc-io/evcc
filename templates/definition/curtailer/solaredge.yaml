@@ -34,6 +34,7 @@ params:
       de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach § 9 EEG).
 render: |
   type: custom
+  features: ["exportlimit"]
   curtail:
     source: sequence
     set:

@@ -21,6 +21,7 @@ params:
     timeout: 5s
 render: |
   type: custom
+  features: ["exportlimit"]
   curtail:
     source: sequence
     set:
