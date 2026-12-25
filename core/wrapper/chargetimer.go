@@ -70,7 +70,9 @@ func (m *ChargeTimer) ResetCharge() {
 	defer m.Unlock()
 
 	m.duration = 0
-	if !m.charging {
+	if m.charging {
+		m.start = m.clck.Now()
+	} else {
 		m.start = time.Time{}
 	}
 }

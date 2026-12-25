@@ -301,6 +301,12 @@ func TestResetHeatingSession(t *testing.T) {
 	assert.Equal(t, 3.0, *lp.session.MeterStop)
 }
 
+type chargeDuration time.Duration
+
+func (d chargeDuration) ChargeDuration() (time.Duration, error) {
+	return time.Duration(d), nil
+}
+
 func TestFinalizeSessionEnergy(t *testing.T) {
 	setup := func(t *testing.T) (*Loadpoint, *api.MockMeterEnergy, *api.MockChargeRater) {
 		t.Helper()
@@ -375,6 +381,34 @@ func TestFinalizeSessionEnergy(t *testing.T) {
 		assert.Equal(t, 9164.0, *lp.session.MeterStop)
 	})
 
+	t.Run("ignores implausible increase", func(t *testing.T) {
+		lp, me, rater := setup(t)
+		lp.maxCurrent = 16
+		lp.activeTimer = chargeDuration(74*time.Minute + 48*time.Second)
+
+		me.EXPECT().TotalEnergy().Return(1843.185, nil)
+		lp.createSession()
+		lp.session.Created = lp.clock.Now()
+
+		lp.energyMetrics.Update(8.628)
+		me.EXPECT().TotalEnergy().Return(1851.813, nil)
+		lp.stopSession()
+		require.Equal(t, 8.628, lp.session.ChargedEnergy)
+
+		// charger switched from session-relative to absolute energy register
+		rater.EXPECT().ChargedEnergy().Return(1851.811, nil)
+		lp.finalizeSessionEnergy()
+
+		assert.Equal(t, 8.628, lp.session.ChargedEnergy)
+
+		// tail energy within max power is still added
+		rater.EXPECT().ChargedEnergy().Return(8.7, nil)
+		me.EXPECT().TotalEnergy().Return(1851.885, nil)
+		lp.finalizeSessionEnergy()
+
+		assert.Equal(t, 8.7, lp.session.ChargedEnergy)
+	})
+
 	t.Run("no-op when session nil or uncreated", func(t *testing.T) {
 		lp, _, _ := setup(t)
 
@@ -384,6 +418,40 @@ func TestFinalizeSessionEnergy(t *testing.T) {
 		lp.session = &session.Session{}
 		assert.NotPanics(t, func() { lp.finalizeSessionEnergy() })
 	})
+}
+
+func TestPlausibleSessionEnergyPhases(t *testing.T) {
+	for _, tc := range []struct {
+		phases    int
+		plausible bool
+	}{
+		{0, true},
+		{1, false},
+		{3, true},
+	} {
+		lp := &Loadpoint{
+			maxCurrent:       16,
+			phasesConfigured: tc.phases,
+			activeTimer:      chargeDuration(time.Hour),
+		}
+
+		// 1p allows 1.1 * 16A * 230V for 61 minutes, about 4.1kWh
+		assert.Equal(t, tc.plausible, lp.plausibleSessionEnergy(5), "%dp", tc.phases)
+	}
+}
+
+func TestPlausibleSessionEnergyLoweredLimit(t *testing.T) {
+	lp := &Loadpoint{
+		maxCurrent:       32,
+		phasesConfigured: 3,
+		activeTimer:      chargeDuration(time.Hour),
+	}
+
+	assert.True(t, lp.plausibleSessionEnergy(22))
+
+	// energy charged at 32A stays plausible after lowering the limit to 6A
+	lp.maxCurrent = 6
+	assert.True(t, lp.plausibleSessionEnergy(22))
 }
 
 func TestFinalizeSessionEnergyBeforeTransaction(t *testing.T) {

@@ -165,6 +165,11 @@ func (lp *Loadpoint) finalizeSessionEnergy() {
 		return
 	}
 
+	if !lp.plausibleSessionEnergy(chargedKWh) {
+		lp.log.WARN.Printf("ignoring implausible session energy: %.3fkWh", chargedKWh)
+		return
+	}
+
 	lp.log.DEBUG.Printf("session energy: %.3f -> %.3fkWh", s.ChargedEnergy, chargedKWh)
 
 	lp.energyMetrics.Update(chargedKWh)
@@ -190,6 +195,10 @@ func (lp *Loadpoint) resetHeatingSession() {
 	if ct, ok := lp.chargeTimer.(wrapper.ChargeResetter); ok {
 		ct.ResetCharge()
 	}
+	if at, ok := lp.activeTimer.(wrapper.ChargeResetter); ok {
+		at.ResetCharge()
+	}
+	lp.sessionMaxPower = 0
 
 	// a charger keeps counting its own values across the daily session change
 	lp.energyCounter.rebase(lp.readChargedEnergy)

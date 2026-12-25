@@ -129,6 +129,7 @@
 							:id="`loadpointEnergy${index}`"
 							v-model.number="loadpoint.energy"
 							type="number"
+							step="any"
 							class="form-control"
 						/>
 						<span class="input-group-text">kWh</span>

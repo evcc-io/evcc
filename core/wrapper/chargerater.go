@@ -27,8 +27,8 @@ type ChargeRater struct {
 	chargedEnergy float64
 }
 
-// maxTailDuration limits the time after a stop in which the meter is still read, excluding standby consumption
-const maxTailDuration = time.Minute
+// MaxTailDuration limits the time after a stop in which the meter is still read, excluding standby consumption
+const MaxTailDuration = time.Minute
 
 // maxStartDelay limits counting from charger enable, as loadpoint status is only read every n × interval
 const maxStartDelay = 5 * time.Minute
@@ -137,7 +137,7 @@ func (cr *ChargeRater) addTailEnergy(f float64) {
 		return
 	}
 
-	if cr.clck.Since(cr.stopped) > maxTailDuration {
+	if cr.clck.Since(cr.stopped) > MaxTailDuration {
 		cr.stopEnergy = nil
 		return
 	}

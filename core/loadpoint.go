@@ -58,7 +58,7 @@ const (
 	minActiveCurrent = 1.0 // minimum current at which a phase is treated as active
 	minActiveVoltage = 207 // minimum voltage at which a phase is treated as active
 
-	maxSessionEnergy = 1e3 // kWh, above this a charge rater reading is treated as garbage
+	maxVoltageDeviation = 0.1 // EN 50160 tolerance above nominal voltage
 
 	chargerSwitchDuration = 60 * time.Second // allow out of sync during this timespan
 	phaseSwitchDuration   = 60 * time.Second // allow out of sync and do not measure phases during this timespan
@@ -153,6 +153,8 @@ type Loadpoint struct {
 	charger         api.Charger
 	dimApplied      dimState // last applied HEMS dim decision
 	chargeTimer     api.ChargeTimer
+	activeTimer     api.ChargeTimer // charging time measured by the loadpoint
+	sessionMaxPower float64         // highest max power of the session, lowering limits must not reject energy charged before
 	chargeRater     api.ChargeRater
 	energyCounter   sessionCounter[float64]
 	durationCounter sessionCounter[time.Duration]
@@ -549,6 +551,14 @@ func (lp *Loadpoint) configureChargerType(charger api.Charger) {
 		lp.chargeRater = rt
 	}
 
+	// charger timers differ in what they count, the energy plausibility uses its own
+	at := wrapper.NewChargeTimer()
+	_ = lp.bus.Subscribe(evVehicleConnect, func() { at.StartCharge(false) })
+	_ = lp.bus.Subscribe(evChargerEnable, at.EnableCharge)
+	_ = lp.bus.Subscribe(evChargeStart, func() { at.StartCharge(true) })
+	_ = lp.bus.Subscribe(evChargeStop, at.StopCharge)
+	lp.activeTimer = at
+
 	// ensure charge timer exists
 	if ct, ok := api.Cap[api.ChargeTimer](charger); ok {
 		lp.chargeTimer = ct
@@ -656,6 +666,7 @@ func (lp *Loadpoint) evVehicleConnectHandler() {
 	// duration
 	lp.connectedTime = lp.clock.Now()
 	lp.publish(keys.ConnectedDuration, time.Duration(0))
+	lp.sessionMaxPower = 0
 
 	// soc update reset
 	lp.socUpdated = time.Time{}
@@ -2373,6 +2384,24 @@ func (lp *Loadpoint) updateChargeVoltages() {
 	}
 }
 
+// plausibleSessionEnergy reports whether the session energy fits the loadpoint's max power over its charge duration
+// plus tail, rejecting register garbage and switches between absolute and session-relative registers.
+func (lp *Loadpoint) plausibleSessionEnergy(kWh float64) bool {
+	if lp.activeTimer == nil {
+		return true
+	}
+
+	maxPower := (1 + maxVoltageDeviation) * grid.CurrentToPower(lp.GetMaxCurrent(), expect(lp.GetPhasesConfigured()))
+	lp.sessionMaxPower = max(lp.sessionMaxPower, maxPower)
+
+	d, err := lp.activeTimer.ChargeDuration()
+	if err != nil || lp.sessionMaxPower <= 0 {
+		return true
+	}
+
+	return kWh <= lp.sessionMaxPower/1e3*(d+wrapper.MaxTailDuration).Hours()
+}
+
 func (lp *Loadpoint) readChargedEnergy() (float64, error) {
 	if lp.chargeRater == nil {
 		return 0, api.ErrNotAvailable
@@ -2402,9 +2431,7 @@ func (lp *Loadpoint) publishChargeProgress() {
 		case lp.energyCounter.beforeTxn:
 			// undefined until the transaction starts
 
-		case session > maxSessionEnergy:
-			// guard against meters reporting register garbage, see
-			// https://github.com/evcc-io/evcc/issues/32159
+		case !lp.plausibleSessionEnergy(session):
 			lp.log.WARN.Printf("ignoring implausible session energy: %.3fkWh", session)
 
 		case session > 0:

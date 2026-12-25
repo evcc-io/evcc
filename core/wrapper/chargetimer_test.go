@@ -79,3 +79,21 @@ func TestTimerEnable(t *testing.T) {
 	ct.StopCharge()
 	duration(time.Hour)
 }
+
+func TestTimerResetWhileCharging(t *testing.T) {
+	ct := NewChargeTimer()
+	clck := clock.NewMock()
+	ct.clck = clck
+
+	ct.StartCharge(false)
+	ct.StartCharge(true)
+	clck.Add(2 * time.Hour)
+
+	// rollover of an uninterrupted heating session
+	ct.ResetCharge()
+	clck.Add(time.Minute)
+
+	d, err := ct.ChargeDuration()
+	require.NoError(t, err)
+	assert.Equal(t, time.Minute, d)
+}
