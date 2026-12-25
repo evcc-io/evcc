@@ -339,6 +339,56 @@ func TestBatterySocLimits(t *testing.T) {
 	}
 }
 
+// TestBatteryMinSocPluginError ensures a failing plugin is not mistaken for a limit of 0
+func TestBatteryMinSocPluginError(t *testing.T) {
+	cc := batterySocLimitsCtx{MinSoc: map[string]any{"source": "invalid"}}
+
+	_, err := cc.Decorator(t.Context())
+	require.Error(t, err)
+
+	_, err = cc.LimitController(t.Context(), nil, nil)
+	require.Error(t, err)
+}
+
+// TestBatteryMaxSocDefault ensures a max soc that is not available is not mistaken for a limit of 0
+func TestBatteryMaxSocDefault(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		maxSoc   any
+		expected float64
+	}{
+		{"unset", nil, 100},
+		{"zero", 0, 100},
+		{"configured", 90, 90},
+		{"device", map[string]any{"source": "const", "value": 95}, 95},
+		{"device without value", map[string]any{"source": "const", "value": 0}, 100},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cc := batterySocLimitsCtx{MinSoc: 10, MaxSoc: tc.maxSoc}
+
+			limits, err := cc.Decorator(t.Context())
+			require.NoError(t, err)
+
+			minSoc, maxSoc, err := limits()
+			require.NoError(t, err)
+			require.Equal(t, 10.0, minSoc)
+			require.Equal(t, tc.expected, maxSoc)
+
+			var written float64
+			ctrl, err := cc.LimitController(t.Context(), nil, func(v float64) error {
+				written = v
+				return nil
+			})
+			require.NoError(t, err)
+			require.NoError(t, ctrl(api.BatteryCharge))
+			require.Equal(t, tc.expected, written)
+		})
+	}
+
+	_, err := (&batterySocLimitsCtx{MaxSoc: map[string]any{"source": "invalid"}}).Decorator(t.Context())
+	require.Error(t, err)
+}
+
 func TestBatteryPowerLimitsWithDefault(t *testing.T) {
 	for _, tc := range []struct {
 		name                     string
