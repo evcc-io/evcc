@@ -54,8 +54,8 @@ params:
     default: 20
     advanced: true
     help:
-      de: Die Batteriesteuerung schreibt diesen Wert im Normalbetrieb als Backup-Reserve in das Gerät.
-      en: Battery control writes this value to the device as backup reserve in normal operation.
+      de: ... Wird im Normalbetrieb als Backup-Reserve genutzt.
+      en: ... Used as backup reserve in normal operation.
   - name: maxsoc
     deprecated: true
   - name: maxchargepower

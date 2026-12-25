@@ -50,12 +50,12 @@ params:
       regex: ^([5-9]|[1-9][0-9]|100)$
       examples: ["5", "10"]
     help:
-      de: Wird vom Optimizer genutzt. Die Batteriesteuerung schreibt diesen Wert auch als Entladegrenze in das Gerät. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird. Mindestwert 5 %.
-      en: Used by optimizer. Battery control also writes this value to the device as discharge limit. Only set a value supported by the battery. Minimum value is 5%.
+      de: ... Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird. Mindestwert 5 %.
+      en: ... Only set a value supported by the battery. Minimum value is 5%.
   - name: maxsoc+set
     help:
-      de: Wird vom Optimizer genutzt. Die Batteriesteuerung schreibt diesen Wert auch als Ladegrenze in das Gerät. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird.
-      en: Used by optimizer. Battery control also writes this value to the device as charge limit. Only set a value supported by the battery.
+      de: ... Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird.
+      en: ... Only set a value supported by the battery.
   - name: maxacpower
     service: sunspec/read?value=120:WRtg&{modbus}
     fallback: true

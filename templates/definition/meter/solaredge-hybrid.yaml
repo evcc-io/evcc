@@ -58,8 +58,8 @@ params:
     fallback: true
   - name: gridchargepower+set
     help:
-      de: Leistung, die Netzladen am Netzanschluss benötigt. Das Lastmanagement startet Netzladen nur, wenn diese Leistung verfügbar ist. Standard ist die maximale Ladeleistung. Die Batteriesteuerung schreibt diesen Wert auch als Ladelimit beim Netzladen, einschließlich PV, in das Gerät.
-      en: Power that grid charging needs at the grid connection. Load management only starts grid charging if this power is available. Defaults to the maximum charge power. Battery control also writes this value to the device as charge limit during grid charging, including solar power.
+      de: ... Begrenzt die Ladeleistung beim Netzladen, einschließlich PV.
+      en: ... Limits the charge power during grid charging, including solar power.
   - name: watchdog
     default: 60s
   - name: timeout
