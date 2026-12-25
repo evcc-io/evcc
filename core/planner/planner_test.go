@@ -171,6 +171,23 @@ func TestRatesError(t *testing.T) {
 	}, plan, "expected simple plan")
 }
 
+func TestOutdatedRates(t *testing.T) {
+	clock := clock.NewMock()
+	ctrl := gomock.NewController(t)
+
+	trf := api.NewMockTariff(ctrl)
+	trf.EXPECT().Rates().AnyTimes().Return(rates([]float64{20, 60, 10, 80, 40, 90}, clock.Now(), time.Hour), api.ErrOutdated)
+
+	p := &Planner{
+		log:    util.NewLogger("foo"),
+		clock:  clock,
+		tariff: trf,
+	}
+
+	plan := p.Plan(time.Hour, 0, clock.Now().Add(6*time.Hour), false)
+	assert.Equal(t, clock.Now().Add(2*time.Hour), Start(plan), "expected cheapest slot")
+}
+
 func TestFlatTariffTargetInThePast(t *testing.T) {
 	clock := clock.NewMock()
 	ctrl := gomock.NewController(t)
