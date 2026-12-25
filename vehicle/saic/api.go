@@ -1,7 +1,9 @@
 package saic
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
@@ -37,6 +39,7 @@ type API struct {
 	mu     sync.Mutex
 	state  reqState
 	result requests.ChargeStatus // pending background response
+	waking bool                  // wake-up in progress
 }
 
 // NewAPI creates a new vehicle
@@ -95,7 +98,7 @@ func (v *API) doRepeatedRequest(path string, event_id string) error {
 		event_id)
 
 	var res requests.Answer[requests.ChargeStatus]
-	if _, err = v.doRequest(req, &res); err == nil {
+	if _, err = v.doRequest(req, &res, false); err == nil {
 		v.store(res.Data)
 	}
 	return err
@@ -120,7 +123,8 @@ func (v *API) repeatRequest(path string, event_id string) {
 	v.mu.Unlock()
 }
 
-func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T]) (string, error) {
+// doRequest executes the request and decodes the answer. Undecodable answers are an error only if strict.
+func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T], strict bool) (string, error) {
 	resp, err := v.Do(req)
 	if err != nil {
 		return "", err
@@ -138,10 +142,6 @@ func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T]) (s
 
 	event_id := resp.Header.Get("event-id")
 
-	if result == nil {
-		return event_id, request.ResponseError(resp)
-	}
-
 	body, err2 := requests.DecodeResponse(resp)
 	if err2 != nil {
 		return event_id, fmt.Errorf("decrypt: %w", err2)
@@ -149,7 +149,11 @@ func (v *API) doRequest[T any](req *http.Request, result *requests.Answer[T]) (s
 
 	v.log.TRACE.Printf("recv: %s", body)
 
-	if err2 := json.Unmarshal(body, result); err2 == nil && result.Code != 0 {
+	if err2 := json.Unmarshal(body, result); err2 != nil {
+		if strict {
+			return event_id, fmt.Errorf("decode response: %w", err2)
+		}
+	} else if result.Code != 0 {
 		switch result.Code {
 		case 4:
 			err = api.ErrMustRetry
@@ -176,26 +180,127 @@ func (v *API) Vehicles() ([]Vehicle, error) {
 */
 
 func (v *API) Wakeup(vin string) error {
-	token, err := v.identity.Token()
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if v.waking {
+		v.log.DEBUG.Println("wake-up: already in progress")
+		return nil
+	}
+	v.waking = true
+
+	go func() {
+		defer func() {
+			v.mu.Lock()
+			v.waking = false
+			v.mu.Unlock()
+		}()
+
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+
+		if err := v.wakeUp(ctx, vin); err != nil {
+			log := v.log.ERROR
+			if errors.Is(err, api.ErrMustRetry) {
+				log = v.log.DEBUG
+			}
+			log.Printf("wake-up: %v", err)
+		}
+	}()
+
+	return nil
+}
+
+func (v *API) wakeUp(ctx context.Context, vin string) error {
+	hash := requests.Sha256(vin)
+	var status json.RawMessage
+	if err := v.completeRequest(ctx, http.MethodGet,
+		"vehicle/status?vin="+hash+"&vehStatusReqType=2", "", &status); err != nil {
+		return fmt.Errorf("refresh: %w", err)
+	}
+
+	var chargeStatus requests.ChargeStatus
+	if err := v.completeRequest(ctx, http.MethodGet,
+		"vehicle/charging/mgmtData?vin="+hash, "", &chargeStatus); err != nil {
+		return fmt.Errorf("charging data: %w", err)
+	}
+
+	// A fresh CAN response does not imply the charging controller is ready.
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(15 * time.Second):
+	}
+
+	body, err := json.Marshal(struct {
+		VIN                 string `json:"vin"`
+		ChrgCtrlReq         int    `json:"chrgCtrlReq"`
+		TboxEleccLckCtrlReq int    `json:"tboxEleccLckCtrlReq"`
+		TboxV2XReq          int    `json:"tboxV2XReq"`
+	}{VIN: hash, ChrgCtrlReq: 1})
 	if err != nil {
 		return err
 	}
 
-	path := "vehicle/status?vin=" + requests.Sha256(vin)
-	req, err := requests.CreateRequest(
-		v.identity.baseUrl,
-		path,
-		http.MethodGet,
-		"",
-		request.JSONContent,
-		token.AccessToken,
-		"")
-	if err != nil {
+	var res requests.ChargingControl
+	if err := v.completeRequest(ctx, http.MethodPost,
+		"vehicle/charging/control", string(body), &res); err != nil {
+		return fmt.Errorf("start charging: %w", err)
+	}
+	if res.ChrgCtrlResp != 1 || res.RvcReqSts != 2 {
+		err := fmt.Errorf("start charging: chrgCtrlResp=%d, rvcReqSts=%d", res.ChrgCtrlResp, res.RvcReqSts)
+		if res.RvcReqSts == 3 {
+			return fmt.Errorf("%w: %w", err, api.ErrMustRetry)
+		}
 		return err
 	}
 
-	_, err = v.doRequest[any](req, nil)
-	return err
+	v.log.DEBUG.Printf("wake-up: start charging acknowledged (chrgCtrlDspCmd=%d, chrgCtrlResp=%d, rvcReqSts=%d)",
+		res.ChrgCtrlDspCmd, res.ChrgCtrlResp, res.RvcReqSts)
+	return nil
+}
+
+func (v *API) completeRequest(ctx context.Context, method, path, body string, result any) error {
+	eventID := "0"
+	for range 20 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		token, err := v.identity.Token()
+		if err != nil {
+			return err
+		}
+
+		req, err := requests.CreateRequest(v.identity.baseUrl, path, method, body,
+			request.JSONContent, token.AccessToken, eventID)
+		if err != nil {
+			return err
+		}
+
+		var res requests.Answer[json.RawMessage]
+		next, err := v.doRequest(req.WithContext(ctx), &res, true)
+		if eventID == "0" && next != "" && next != "0" {
+			eventID = next
+		}
+		if err != nil && !errors.Is(err, api.ErrMustRetry) {
+			return err
+		}
+		if err == nil && len(res.Data) != 0 && string(res.Data) != "null" {
+			return json.Unmarshal(res.Data, result)
+		}
+		// Once accepted, polling and session renewal must retain the original event.
+		if eventID == "0" && (err == nil || res.Code == 4) {
+			return errors.New("missing event id")
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+
+	return errors.New("response timed out")
 }
 
 // Status implements the /user/vehicles/<vin>/status api
@@ -224,7 +329,7 @@ func (v *API) Status(vin string) (requests.ChargeStatus, error) {
 		"")
 
 	var res requests.Answer[requests.ChargeStatus]
-	event_id, err := v.doRequest(req, &res)
+	event_id, err := v.doRequest(req, &res, false)
 	if err != nil {
 		return zero, err
 	}
@@ -244,7 +349,7 @@ func (v *API) Status(vin string) (requests.ChargeStatus, error) {
 		event_id)
 
 	// answer not yet available, keep polling in the background
-	if _, err = v.doRequest(req, &res); err == api.ErrMustRetry {
+	if _, err = v.doRequest(req, &res, false); err == api.ErrMustRetry {
 		v.mu.Lock()
 		v.state = stateRunning
 		v.mu.Unlock()
