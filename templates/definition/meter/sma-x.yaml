@@ -1,0 +1,209 @@
+template: sma-x
+products:
+  - brand: SMA
+    description:
+      de: Sunny Tripower Hybrid X (experimentell)
+      en: Sunny Tripower Hybrid X (experimental)
+capabilities: ["battery-control"]
+requirements:
+  description:
+    de: |
+      Experimentelle Batteriesteuerung auf Basis der Registerdokumentation für Sunny Tripower Storage X / Sunny Island X. Die Unterstützung für den Sunny Tripower Hybrid X ist nicht bestätigt. Vor der Verwendung das Energiemanagement des System Managers deaktivieren und die in der SMA-Dokumentation beschriebenen Rückfallwerte konfigurieren. Bei direkter Steuerung übernimmt das externe Energiemanagement die Verantwortung für Batterie- und Wechselrichterschutz.
+    en: |
+      Experimental battery control based on the register documentation for Sunny Tripower Storage X / Sunny Island X. Support for Sunny Tripower Hybrid X is unconfirmed. Before use, disable the System Manager energy management and configure the fallback values described in SMA's documentation. With direct control, the external energy management system takes responsibility for battery and inverter protection.
+discovery:
+  hostname: ["sma*"]
+  mac: ["0015BB", "0040AD"]
+protocols: [modbus]
+params:
+  - name: usage
+    choice: ["battery"]
+  - name: modbus
+    choice: ["tcpip"]
+    port: 502
+    id: 3
+    help:
+      en: ModbusTCP server needs to be enabled.
+      de: Der ModbusTCP Server muss aktiviert sein.
+  - preset: battery-params
+  - name: capacity
+    service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
+    fallback: true
+  - name: maxchargepower
+    service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
+  - name: maxdischargepower
+    service: modbus/read?address=40191&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
+  - name: maxchargerate
+    type: int
+    default: 100
+    advanced: true
+    usages: ["battery"]
+    description:
+      en: Maximum charge rate
+      de: Maximale prozentuale Ladeleistung
+    help:
+      en: Sets the active battery charge setpoint as a percentage of nominal power when evcc requests grid charging.
+      de: Setzt den aktiven Batterielade-Sollwert als Prozentsatz der Nennleistung, wenn evcc Netzladen anfordert.
+  - name: watchdog
+    default: 6s
+    usages: ["battery"]
+render: |
+  type: custom
+  power:
+    source: calc
+    mul:
+      - source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 30843 # SMA Modbus Profile: Bat.Amp, positive while discharging
+          type: holding
+          decode: int32nan
+        scale: 0.001
+      - source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 30851 # SMA Modbus Profile: Bat.Vol
+          type: holding
+          decode: uint32nan
+        scale: 0.01
+  soc:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 30845 # SMA Modbus Profile: Bat.ChaStt
+      type: holding
+      decode: uint32nan
+  batteryModes: ["normal", "holddischarge", "charge", "holdcharge"]
+  {{- $charge := mod (sub 4294967296.0 (mul (.maxchargerate | int) 100)) 4294967296.0 }}
+  batterymode:
+    source: sequence
+    set:
+      - source: switch # configure external setpoint control on mode changes only
+        switch:
+          - case: 1 # normal
+            set:
+              source: sequence
+              set:
+                - source: convert
+                  convert: int2bytes
+                  set:
+                    source: const
+                    value: "0x00000000_00000000" # clear active power limits before releasing external control
+                    set:
+                      source: modbus
+                      {{- include "modbus" . | indent 20 }}
+                      register:
+                        address: 44449 # SMA Modbus: Maximum active power battery; write with minimum active power battery (44451)
+                        type: writemultiple
+                        decode: bytes
+                        count: 4
+                - source: const
+                  value: 303 # disable external active power setpoint
+                  set:
+                    source: modbus
+                    {{- include "modbus" . | indent 18 }}
+                    register:
+                      address: 40210 # SMA Modbus: Operating mode active power setpoint
+                      type: writemultiple
+                      decode: uint32
+        default: # all active battery modes
+          source: sequence
+          set:
+            - source: const
+              value: 1079 # external active power setpoint
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 40210 # SMA Modbus: Operating mode active power setpoint
+                  type: writemultiple
+                  decode: uint32
+            - source: const
+              value: 10 # external setpoint timeout (seconds)
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 41195 # SMA Modbus: Timeout for external setpoint
+                  type: writemultiple
+                  decode: uint32
+            - source: const
+              value: 303 # Off: no limitation of external active power setpoint ramp rate
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 44029 # SMA Modbus: External active power setpoint, limitation of the ramp rate
+                  type: writemultiple
+                  decode: uint32
+      - source: watchdog
+        timeout: {{ .watchdog }}
+        reset: 1 # do not refresh normal mode
+        set:
+          source: switch
+          switch:
+            - case: 1 # normal
+              set:
+                source: convert
+                convert: int2bytes
+                set:
+                  source: const
+                  value: "0x00000000_00000000"
+                  set:
+                    source: modbus
+                    {{- include "modbus" . | indent 18 }}
+                    register:
+                      address: 44449 # SMA Modbus: Maximum active power battery; write with minimum active power battery (44451)
+                      type: writemultiple
+                      decode: bytes
+                      count: 4
+            - case: 2 # holddischarge: allow charge, clamp discharge to zero
+              set:
+                source: convert
+                convert: int2bytes
+                set:
+                  source: const
+                  value: "0x00000000_FFFFD8F0" # 0% maximum, -100% minimum
+                  set:
+                    source: modbus
+                    {{- include "modbus" . | indent 18 }}
+                    register:
+                      address: 44449 # SMA Modbus: Maximum active power battery; write with minimum active power battery (44451)
+                      type: writemultiple
+                      decode: bytes
+                      count: 4
+            - case: 3 # charge: set both limits to the configured negative charge rate
+              set:
+                source: convert
+                convert: int2bytes
+                set:
+                  source: const
+                  value: '{{ printf "0x%08X_%08X" $charge $charge }}'
+                  set:
+                    source: modbus
+                    {{- include "modbus" . | indent 18 }}
+                    register:
+                      address: 44449 # SMA Modbus: Maximum active power battery; write with minimum active power battery (44451)
+                      type: writemultiple
+                      decode: bytes
+                      count: 4
+            - case: 4 # holdcharge: prevent charge but allow discharge
+              set:
+                source: convert
+                convert: int2bytes
+                set:
+                  source: const
+                  value: "0x00002710_00000000" # 100% maximum, 0% minimum
+                  set:
+                    source: modbus
+                    {{- include "modbus" . | indent 18 }}
+                    register:
+                      address: 44449 # SMA Modbus: Maximum active power battery; write with minimum active power battery (44451)
+                      type: writemultiple
+                      decode: bytes
+                      count: 4
+  {{- include "sma-capacity" . }}
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "sma-battery-power" . }}
