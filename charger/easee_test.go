@@ -251,6 +251,26 @@ func TestEasee_StatusReason(t *testing.T) {
 	}
 }
 
+func TestEasee_StatusReasonWaiting(t *testing.T) {
+	for _, tc := range []struct {
+		opMode, noCurrent int
+		enabled           bool
+		expected          api.Reason
+	}{
+		{easee.ModeAwaitingStart, easee.ReasonWaitingInQueue, true, api.ReasonWaitingForCharger},
+		{easee.ModeAwaitingStart, easee.ReasonWaitingInQueue, false, api.ReasonUnknown},
+		{easee.ModeAwaitingStart, 0, true, api.ReasonUnknown},
+		{easee.ModeReadyToCharge, easee.ReasonWaitingInQueue, true, api.ReasonUnknown},
+	} {
+		e := newEasee()
+		e.opMode, e.reasonForNoCurrent, e.enabled = tc.opMode, tc.noCurrent, tc.enabled
+
+		reason, err := e.StatusReason()
+		assert.NoError(t, err)
+		assert.Equal(t, tc.expected, reason, "%+v", tc)
+	}
+}
+
 func TestEasee_MaxCurrent(t *testing.T) {
 	testCases := []struct {
 		targetCurrent int64

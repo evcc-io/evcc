@@ -277,6 +277,8 @@ func (wb *AlpitronicHYC) StatusReason() (api.Reason, error) {
 		return api.ReasonWaitingForAuthorization, nil
 	case hycStateFinishing:
 		return api.ReasonDisconnectRequired, nil
+	case hycStateSuspendedEVSE:
+		return waitingForCharger(wb)
 	default:
 		return api.ReasonUnknown, nil
 	}

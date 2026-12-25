@@ -33,6 +33,9 @@ const (
 	ModeDeauthenticating       int = 8
 )
 
+// ReasonWaitingInQueue is the ReasonForNoCurrent value while the charger waits for its turn to charge
+const ReasonWaitingInQueue = 5
+
 // Charger is the charger type
 type Charger struct {
 	ID   string

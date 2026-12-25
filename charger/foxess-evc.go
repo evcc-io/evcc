@@ -664,6 +664,12 @@ func (wb *FoxESSEVC) StatusReason() (api.Reason, error) {
 	case foxStatusConnect:
 		return api.ReasonWaitingForAuthorization, nil
 
+	case foxStatusSwitching:
+		if wb.enabled {
+			return api.ReasonWaitingForCharger, nil
+		}
+		return api.ReasonUnknown, nil
+
 	default:
 		return api.ReasonUnknown, nil
 	}

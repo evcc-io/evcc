@@ -171,6 +171,7 @@ func TestAlpitronicStatusReason(t *testing.T) {
 		{hycStatePreparingTagIdReady, api.ReasonUnknown},
 		{hycStatePreparingEVReady, api.ReasonWaitingForAuthorization},
 		{hycStateCharging, api.ReasonUnknown},
+		{hycStateSuspendedEVSE, api.ReasonUnknown}, // paused by evcc
 		{hycStateFinishing, api.ReasonDisconnectRequired},
 	}
 
@@ -181,6 +182,14 @@ func TestAlpitronicStatusReason(t *testing.T) {
 		require.NoError(t, err, "state %d", tc.state)
 		assert.Equal(t, tc.reason, reason, "state %d", tc.state)
 	}
+
+	// suspended by the charger while enabled
+	holding := map[uint16]uint16{hycReg(1, hycRegMaxPowerAC) + 1: 11040}
+	wb, _ := hycTestChargerWithLimit(t, 1, hycRegs(1, hycStateSuspendedEVSE), holding)
+
+	reason, err := wb.StatusReason()
+	require.NoError(t, err)
+	assert.Equal(t, api.ReasonWaitingForCharger, reason)
 }
 
 func TestAlpitronicMeasurements(t *testing.T) {

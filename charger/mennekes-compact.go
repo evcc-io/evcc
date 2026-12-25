@@ -61,6 +61,8 @@ const (
 	mennekesRegChargedEnergyTotal   = 0x1000 // float32
 
 	mennekesAllowed           = 1
+	mennekesNotAuthorized     = 2
+	mennekesCpStateB1         = 11 // charging not started or paused by EVSE
 	mennekesHeartbeatInterval = 5 * time.Second
 	mennekesHeartbeatToken    = 0x55AA // 21930
 )
@@ -107,6 +109,7 @@ func NewMennekesCompact(ctx context.Context, settings modbus.Settings) (api.Char
 	// check phase switching support
 	if b, err := wb.conn.ReadHoldingRegisters(mennekesRegPhaseOptionsHW, 1); err == nil && encoding.Uint16(b) == 2 {
 		implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3p))
+		implement.Has(wb, implement.StatusReasoner(wb.statusReason))
 	}
 
 	// failsafe
@@ -155,6 +158,21 @@ func (wb *MennekesCompact) Status() (api.ChargeStatus, error) {
 	default:
 		return api.StatusNone, fmt.Errorf("invalid status: %d", status)
 	}
+}
+
+// statusReason implements the api.StatusReasoner interface
+func (wb *MennekesCompact) statusReason() (api.Reason, error) {
+	b, err := wb.conn.ReadHoldingRegisters(mennekesRegCpState, 1)
+	if err != nil || encoding.Uint16(b) != mennekesCpStateB1 {
+		return api.ReasonUnknown, err
+	}
+
+	b, err = wb.conn.ReadHoldingRegisters(mennekesRegAuthorizationStatus, 1)
+	if err != nil || encoding.Uint16(b) == mennekesNotAuthorized {
+		return api.ReasonUnknown, err
+	}
+
+	return waitingForCharger(wb)
 }
 
 // Enabled implements the api.Charger interface

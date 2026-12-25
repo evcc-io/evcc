@@ -65,6 +65,9 @@ import (
 // lektricoStateBAUTH is the extended state indicating waiting for RFID authentication
 const lektricoStateBAUTH = "B_AUTH"
 
+// lektricoLimitSwitchingPhases is the current limit reason during a phase switch
+const lektricoLimitSwitchingPhases = 9
+
 // lektricoInfo maps the JSON response from charger_info.get
 type lektricoInfo struct {
 	ChargerState         string    `json:"charger_state"`
@@ -76,6 +79,7 @@ type lektricoInfo struct {
 	Currents             []float64 `json:"currents"`
 	Voltages             []float64 `json:"voltages"`
 	DynamicCurrent       int       `json:"dynamic_current"`
+	CurrentLimitReason   int       `json:"current_limit_reason"`
 	FwVersion            string    `json:"fw_version"`
 }
 
@@ -200,11 +204,18 @@ var _ api.StatusReasoner = (*Lektrico)(nil)
 // StatusReason implements the api.StatusReasoner interface
 func (wb *Lektrico) StatusReason() (api.Reason, error) {
 	res, err := wb.statusG.Get()
-	if err == nil && res.ExtendedChargerState == lektricoStateBAUTH {
-		return api.ReasonWaitingForAuthorization, nil
+	if err != nil {
+		return api.ReasonUnknown, err
 	}
 
-	return api.ReasonUnknown, err
+	switch {
+	case res.ExtendedChargerState == lektricoStateBAUTH:
+		return api.ReasonWaitingForAuthorization, nil
+	case res.CurrentLimitReason == lektricoLimitSwitchingPhases:
+		return waitingForCharger(wb)
+	default:
+		return api.ReasonUnknown, nil
+	}
 }
 
 // Enabled implements the api.Charger interface
