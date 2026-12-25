@@ -75,3 +75,46 @@ func TestParamMarshal(t *testing.T) {
 		}
 	}
 }
+
+func TestTextInherit(t *testing.T) {
+	base := Param{Description: TextLanguage{Generic: "Base"}, Help: TextLanguage{DE: "Basis.", EN: "Base."}}
+
+	// append per language, plain text replaces
+	p := Param{Description: TextLanguage{Generic: "... (more)"}, Help: TextLanguage{DE: "... Mehr.", EN: "Other."}}
+	p.OverwriteProperties(base)
+	require.Equal(t, TextLanguage{Generic: "Base (more)"}, p.Description)
+	require.Equal(t, TextLanguage{DE: "Basis. Mehr.", EN: "Other."}, p.Help)
+
+	// appended texts add up across levels
+	p = Param{Help: TextLanguage{EN: "... Template."}}
+	p.OverwriteProperties(Param{Help: TextLanguage{EN: "... Preset."}})
+	p.OverwriteProperties(base)
+	require.Equal(t, TextLanguage{DE: "Basis.", EN: "Base. Preset. Template."}, p.Help)
+}
+
+func TestTextInheritTemplate(t *testing.T) {
+	ConfigDefaults.Load()
+
+	parse := func(name string) (Template, error) {
+		return fromBytes([]byte(`
+template: test
+protocols: []
+params:
+  - name: ` + name + `
+    description:
+      generic: Test
+    help:
+      de: ... Mehr.
+      en: ... More.
+render: ""
+`))
+	}
+
+	tmpl, err := parse("maxchargepower")
+	require.NoError(t, err)
+	_, base := ConfigDefaults.ParamByName("maxchargepower")
+	require.Equal(t, base.Help.EN+" More.", tmpl.Params[0].Help.EN)
+
+	_, err = parse("unknown")
+	require.ErrorContains(t, err, "no text to append to")
+}
