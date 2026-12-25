@@ -46,15 +46,15 @@ params:
     help:
       de: Wird unter jeder Nachricht als anklickbarer Link angezeigt, z.B. um die evcc App zu öffnen.
       en: Shown as a clickable link below each message, e.g. to open the evcc app.
-  - name: linkTitle
+  - name: linktitle
     example: evcc
     advanced: true
     description:
       de: Linktitel
       en: Link title
     help:
-      de: Text des Links. Ohne Angabe wird die Adresse angezeigt.
-      en: Text of the link. The address is shown if left blank.
+      de: Titel des Links. Ohne Angabe wird die Adresse angezeigt.
+      en: Title of the link. The address is shown if left blank.
 render: |
   type: pushover
   app: {{ .app }}
@@ -71,4 +71,4 @@ render: |
   {{- end }}
   {{- end }}
   link: {{ .link }}
-  linkTitle: {{ .linkTitle }}
+  linktitle: {{ .linktitle }}
