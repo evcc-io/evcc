@@ -44,11 +44,18 @@ params:
   - name: maxdischargepower+set
     required: true
   - name: gridchargepower+set
-  - name: minsoc
+  - name: minsoc+set
     default: 10
     pattern:
       regex: ^([5-9]|[1-9][0-9]|100)$
       examples: ["5", "10"]
+    help:
+      de: Wird vom Optimizer genutzt. Die Batteriesteuerung schreibt diesen Wert auch als Entladegrenze in das Gerät. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird. Mindestwert 5 %.
+      en: Used by optimizer. Battery control also writes this value to the device as discharge limit. Only set a value supported by the battery. Minimum value is 5%.
+  - name: maxsoc+set
+    help:
+      de: Wird vom Optimizer genutzt. Die Batteriesteuerung schreibt diesen Wert auch als Ladegrenze in das Gerät. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird.
+      en: Used by optimizer. Battery control also writes this value to the device as charge limit. Only set a value supported by the battery.
   - name: maxacpower
     service: sunspec/read?value=120:WRtg&{modbus}
     fallback: true
@@ -169,6 +176,24 @@ render: |
         set:
           source: sequence
           set:
+            - source: const
+              value: {{ mul .minsoc 100 }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 1154 # 41155 discharge SoC lower limit, 0.01%
+                  type: writesingle
+                  encoding: uint16
+            - source: const
+              value: {{ mul .maxsoc 100 }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 1153 # 41154 charging SoC upper limit, 0.01%
+                  type: writesingle
+                  encoding: uint16
             - source: http
               <<: &fdbg
                 uri: http://{{ .host }}:8484/fdbg.cgi
@@ -215,6 +240,24 @@ render: |
         set:
           source: sequence
           set:
+            - source: const
+              value: {{ mul .minsoc 100 }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 1154 # 41155 discharge SoC lower limit, 0.01%
+                  type: writesingle
+                  encoding: uint16
+            - source: const
+              value: {{ mul .maxsoc 100 }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 1153 # 41154 charging SoC upper limit, 0.01%
+                  type: writesingle
+                  encoding: uint16
             - source: http
               <<: *fdbg
               body: '{"data":"0306044f0003f8ce"}' # write register 41104 (mode) = 3 (reserve energy)
@@ -225,6 +268,24 @@ render: |
         set:
           source: sequence
           set:
+            - source: const
+              value: {{ mul .minsoc 100 }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 1154 # 41155 discharge SoC lower limit, 0.01%
+                  type: writesingle
+                  encoding: uint16
+            - source: const
+              value: {{ mul .maxsoc 100 }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 1153 # 41154 charging SoC upper limit, 0.01%
+                  type: writesingle
+                  encoding: uint16
             - source: http
               <<: *fdbg
               body: '{"data":"0306044f0002390e"}' # write register 41104 (mode) = 2 (normal)
@@ -235,6 +296,24 @@ render: |
         set:
           source: sequence
           set:
+            - source: const
+              value: {{ mul .minsoc 100 }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 1154 # 41155 discharge SoC lower limit, 0.01%
+                  type: writesingle
+                  encoding: uint16
+            - source: const
+              value: {{ mul .maxsoc 100 }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 1153 # 41154 charging SoC upper limit, 0.01%
+                  type: writesingle
+                  encoding: uint16
             - source: http
               <<: *fdbg
               body: '{"data":"0306044f0004b90c"}' # write register 41104 (mode) = 4 (custom)
@@ -289,6 +368,24 @@ render: |
         set:
           source: sequence
           set:
+            - source: const
+              value: {{ mul .minsoc 100 }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 1154 # 41155 discharge SoC lower limit, 0.01%
+                  type: writesingle
+                  encoding: uint16
+            - source: const
+              value: {{ mul .maxsoc 100 }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 1153 # 41154 charging SoC upper limit, 0.01%
+                  type: writesingle
+                  encoding: uint16
             - source: http
               <<: *fdbg
               body: '{"data":"0306044f0004b90c"}' # write register 41104 (mode) = 4 (custom)

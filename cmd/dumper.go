@@ -179,14 +179,6 @@ func (d *dumper) Dump(name string, v any) {
 		}
 	}
 
-	if v, ok := api.Cap[api.BatteryGridChargeLimiter](v); ok {
-		if power, err := v.GetGridChargePower(); err != nil {
-			fmt.Fprintf(w, "Grid charge power:\t%v\t\t\n", err)
-		} else {
-			fmt.Fprintf(w, "Grid charge power:\t%.0fW\t\t\n", power)
-		}
-	}
-
 	if v, ok := api.Cap[api.MaxACPowerGetter](v); ok {
 		fmt.Fprintf(w, "Max AC power:\t%.0fW\t\t\n", v.MaxACPower())
 	}

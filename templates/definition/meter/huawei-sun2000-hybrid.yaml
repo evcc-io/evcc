@@ -426,8 +426,7 @@ render: |
                     encoding: uint32
               # write the grid charge power, the configured limit or the rated max (37046), avoiding a stale out-of-range value
               - source: fallback
-                value: {{ include "gridchargepower-setpoint" . }}
-                limit: {{ include "gridchargepower-limit" . }} # cap at the rating
+                value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
                 fallback:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -620,15 +619,5 @@ render: |
         address: 37048 # [ESS] Maximum discharge power (RO)
         type: holding
         decode: uint32
-  gridchargepower:
-    source: fallback
-    value: {{ include "gridchargepower-setpoint" . }}
-    limit: {{ include "gridchargepower-limit" . }} # cap at the rating
-    fallback:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 37046 # [ESS] Maximum charge power (RO)
-        type: holding
-        decode: uint32
+  {{- include "battery-gridchargepower" . }}
   {{- end }}

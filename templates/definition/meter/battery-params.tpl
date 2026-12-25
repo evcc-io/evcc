@@ -18,31 +18,21 @@ maxdischargepower: {{ .maxdischargepower }} # W
 {{- include "battery-power" . }}
 {{- end }}
 
-{{/* power for forced charging from grid: configured value capped at maxchargepower, defaults to maxchargepower */}}
-{{ define "gridchargepower-setpoint" }}
-{{- $max := int .maxchargepower }}
+{{/* configured grid charge power, capped at a configured maximum charge power, 0 if not configured */}}
+{{ define "gridchargepower" }}
 {{- $power := int .gridchargepower }}
-{{- if le $power 0 }}{{ .maxchargepower }}
-{{- else if gt $max 0 }}{{ min $power $max }}
-{{- else }}{{ $power }}
+{{- if gt (int .maxchargepower) 0 }}
+{{- $power = min $power (int .maxchargepower) }}
 {{- end }}
+{{- $power }}
+{{- end }}
+
+{{/* power to write for forced charging from grid, falls back to the maximum charge power */}}
+{{ define "gridchargepower-setpoint" }}
+{{- $power := include "gridchargepower" . | int }}
+{{- if gt $power 0 }}{{ $power }}{{ else }}{{ .maxchargepower }}{{ end }}
 {{- end }}
 
 {{ define "battery-gridchargepower" }}
-gridchargepower: {{ include "gridchargepower-setpoint" . }} # W
-{{- end }}
-
-{{/* true if the setpoint has to be capped at the device rating: a configured maxchargepower overrides the rating */}}
-{{ define "gridchargepower-limit" }}
-{{- le (int .maxchargepower) 0 }}
-{{- end }}
-
-{{/* like battery-gridchargepower for devices providing a rating, args: ctx, rating (plugin config) */}}
-{{ define "battery-gridchargepower-rated" }}
-gridchargepower:
-  source: fallback
-  value: {{ include "gridchargepower-setpoint" .ctx }}
-  limit: {{ include "gridchargepower-limit" .ctx }}
-  fallback:
-    {{- .rating | indent 4 }}
+gridchargepower: {{ include "gridchargepower" . }} # W
 {{- end }}

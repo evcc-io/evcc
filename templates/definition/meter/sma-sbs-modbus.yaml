@@ -23,9 +23,6 @@ params:
     service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
     fallback: true
     advanced: true
-  - name: minsoc
-    service: modbus/read?address=40723&type=holding&encoding=uint32nan&{modbus}
-    fallback: true
   - name: maxchargepower+set
     service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
     fallback: true
@@ -173,8 +170,8 @@ render: |
                 address: 40236 # CmpBMS.OpMod - Betriebsart des BMS
                 type: writemultiple
                 decode: uint32
-          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40793 "comment" "CmpBMS.BatChaMinW - Minimale Batterieladeleistung" "gridcharge" true) | indent 8 }}
-          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40795 "comment" "CmpBMS.BatChaMaxW - Maximale Batterieladeleistung" "gridcharge" true) | indent 8 }}
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40793 "comment" "CmpBMS.BatChaMinW - Minimale Batterieladeleistung" "value" (include "gridchargepower-setpoint" .)) | indent 8 }}
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40795 "comment" "CmpBMS.BatChaMaxW - Maximale Batterieladeleistung" "value" (include "gridchargepower-setpoint" .)) | indent 8 }}
           - source: const
             value: 0
             set:
@@ -203,17 +200,6 @@ render: |
                 type: writemultiple
                 decode: uint32
   {{- include "sma-capacity" . }}
-  {{- if gt (int .minsoc) 0 }}
-  minsoc: {{ .minsoc }} # %
-  {{- else }}
-  minsoc: # no fallback plugin: it reads only once and rejects 0, but the reserve can change and 0 % is valid
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 40723 # SMA Modbus Profile: BatUsDm.BckDmMin, minimum width of the backup power range (%)
-      type: holding
-      decode: uint32nan
-  {{- end }}
-  maxsoc: {{ .maxsoc }} # %
+  {{- include "battery-minmaxsoc" . }}
   {{- include "sma-battery-power" . }}
-  {{- include "battery-gridchargepower-rated" (dict "ctx" . "rating" (include "sma-rating-charge" .)) }}
+  {{- include "battery-gridchargepower" . }}

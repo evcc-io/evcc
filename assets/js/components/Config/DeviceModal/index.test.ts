@@ -177,18 +177,4 @@ describe("applyDefaultsFromTemplate", () => {
       expect(values["maxacpower"]).toBe(expected);
     }
   });
-
-  it("keeps fallback params empty instead of the default", () => {
-    const params = [{ Name: "maxsoc", Default: "100", Fallback: true }] as TemplateParam[];
-    for (const [value, expected] of [
-      [undefined, undefined],
-      [100, undefined],
-      ["100", undefined],
-      [90, 90],
-    ]) {
-      const values: Record<string, any> = { maxsoc: value };
-      applyDefaultsFromTemplate(params, values as any);
-      expect(values["maxsoc"]).toBe(expected);
-    }
-  });
 });

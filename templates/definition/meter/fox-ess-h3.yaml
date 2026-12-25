@@ -25,9 +25,9 @@ params:
       de: Maximaler Batterieentladestrom in A, wird beim Verlassen des Haltemodus zurückgeschrieben. Werkseinstellung 26 A bei H3.
   - name: capacity
     advanced: true
-  - name: minsoc
+  - name: minsoc+set
     advanced: true
-  - name: maxsoc
+  - name: maxsoc+set
     advanced: true
 render: |
   type: custom
@@ -125,6 +125,25 @@ render: |
               {{- include "modbus" . | indent 12 }}
               register:
                 address: 41000 # Work Mode
+                type: writesingle
+                encoding: uint16
+          # 41009 is the Off-Grid (EPS) reserve and is left to the user
+          - source: const
+            value: {{ .minsoc }}
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 41011 # Minimum SoC On-Grid
+                type: writesingle
+                encoding: uint16
+          - source: const
+            value: {{ .maxsoc }}
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 41010 # Maximum SoC
                 type: writesingle
                 encoding: uint16
           - source: const
