@@ -80,6 +80,8 @@ type Site struct {
 	consumerMeters []config.Device[api.Meter] // Consumer meters
 	curtailers     []config.Device[api.Curtailer]
 
+	batteryLearners map[string]*soc.BatteryLearner // learned gradients by battery name, meter goroutine only
+
 	// current HEMS dim decision, nil without HEMS statement
 	dimState *dimState
 
@@ -817,6 +819,7 @@ func (site *Site) updateBatteryMeters() {
 				if bc, ok := api.Cap[api.BatteryCapacity](meter); ok {
 					if capacity, err := bc.Capacity(); err == nil {
 						mm[i].Capacity = new(capacity)
+						site.learnBatteryGradient(dev, mm[i].Power, batSoc, capacity)
 					} else if !errors.Is(err, api.ErrNotAvailable) {
 						site.log.ERROR.Printf("battery %d capacity: %v", i+1, err)
 					}

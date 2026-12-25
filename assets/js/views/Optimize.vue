@@ -108,6 +108,8 @@
 							:battery-details="evopt.details.batteryDetails"
 							:battery-colors="batteryColors"
 							:currency="currency"
+							:eta-c="evopt.req.eta_c"
+							:eta-d="evopt.req.eta_d"
 						/>
 					</Card>
 
@@ -262,7 +264,7 @@ export default defineComponent({
 		batteryEfficiencySubtitle(): string {
 			const etaC = this.fmtPercentage((this.evopt?.req.eta_c || 1) * 100, 1);
 			const etaD = this.fmtPercentage((this.evopt?.req.eta_d || 1) * 100, 1);
-			return `${etaC} charge efficiency ・ ${etaD} discharge efficiency`;
+			return `${etaC} default charge efficiency ・ ${etaD} default discharge efficiency`;
 		},
 		deviceColors() {
 			return deviceColorMap(store.state.deviceColors);

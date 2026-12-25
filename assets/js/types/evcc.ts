@@ -1654,6 +1654,8 @@ export interface BatteryConfig {
   c_max: number; // Max charge power (W)
   d_max: number; // Max discharge power (W)
   p_a: number; // Energy value per Wh at end
+  eta_c?: number; // Charging efficiency (0-1), default from request
+  eta_d?: number; // Discharging efficiency (0-1), default from request
   charge_from_grid?: boolean; // Can charge from grid
   discharge_to_grid?: boolean; // Can discharge to grid
   p_demand?: number[]; // Min charge demand per step (Wh)

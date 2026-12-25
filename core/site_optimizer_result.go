@@ -226,7 +226,7 @@ func (site *Site) applyOptimizerResult(solve optimizerSolve, now time.Time) {
 			pvShare = pvSurplus * float64(batRes.ChargingPower[slot]) / slotHours / batteryCharge
 		}
 
-		suggestion := currentSlotSuggestion(detail, batReq, batRes, req.TimeSeries, req.EtaD, slot, gridImport, gridExport, slotHours, pvShare, solve.gap)
+		suggestion := currentSlotSuggestion(detail, batReq, batRes, req.TimeSeries, etaD(&batReq), slot, gridImport, gridExport, slotHours, pvShare, solve.gap)
 		if suggestion.Action == "" {
 			continue
 		}

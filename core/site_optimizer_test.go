@@ -1022,6 +1022,35 @@ func TestBatteryRequestGridModes(t *testing.T) {
 	assert.False(t, req.DischargeToGrid, "grid discharge requires the opt-in")
 }
 
+// TestBatteryRequestEfficiency guards that learned home battery efficiencies are handed to the optimizer
+func TestBatteryRequestEfficiency(t *testing.T) {
+	site := &Site{log: util.NewLogger("foo")}
+	dev := config.NewStaticDevice(config.Named{Name: "eta"}, api.Meter(api.NewMockMeter(gomock.NewController(t))))
+	capacity, batSoc := 10.0, 50.0
+	m := types.Measurement{Capacity: &capacity, Soc: &batSoc}
+
+	req, _ := site.batteryRequest(dev, m, nil, 8, 15*time.Minute)
+	assert.Zero(t, req.EtaC)
+	assert.Zero(t, req.EtaD)
+
+	// 10 kWh: 105 Wh charged and 95 Wh discharged per soc percent
+	charge, discharge := batteryGradients(dev)
+	require.NoError(t, charge.Set(soc.Gradient{Energy: 10500, Soc: 100}))
+	require.NoError(t, discharge.Set(soc.Gradient{Energy: 9500, Soc: 100}))
+
+	req, _ = site.batteryRequest(dev, m, nil, 8, 15*time.Minute)
+	assert.InDelta(t, 1/1.05, req.EtaC, 1e-6)
+	assert.InDelta(t, 0.95, req.EtaD, 1e-6)
+
+	// capacity entered too low: 110 Wh discharged per soc percent is capped, the round trip of 88% is kept
+	require.NoError(t, charge.Set(soc.Gradient{Energy: 12500, Soc: 100}))
+	require.NoError(t, discharge.Set(soc.Gradient{Energy: 11000, Soc: 100}))
+
+	req, _ = site.batteryRequest(dev, m, nil, 8, 15*time.Minute)
+	assert.InDelta(t, 0.88, req.EtaC, 1e-6)
+	assert.Equal(t, float32(1), req.EtaD)
+}
+
 // TestBatteryRequestExternalMode ensures an external battery mode is relayed as power limits
 func TestBatteryRequestExternalMode(t *testing.T) {
 	batCon := api.NewMockBatteryController(gomock.NewController(t))
@@ -1329,10 +1358,14 @@ func TestEndOfHorizonValue(t *testing.T) {
 		{"vehicle, export above import", 0.3, 0.33, false, 0.3 * eta * 0.99},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := endOfHorizonValue([]float32{tc.pN, 2 * tc.pN}, []float32{tc.pE, 2 * tc.pE}, eta, tc.canExport)
+			got := endOfHorizonValue([]float32{tc.pN, 2 * tc.pN}, []float32{tc.pE, 2 * tc.pE}, eta, eta, tc.canExport)
 			assert.InDelta(t, tc.want, got, 1e-6)
 		})
 	}
+
+	// stored energy is worth what it delivers, the export floor what charging stores
+	assert.InDelta(t, 0.3*0.95*0.99, endOfHorizonValue([]float32{0.3}, []float32{0.08}, 0.8, 0.95, true), 1e-6)
+	assert.InDelta(t, 0.33/0.8*1.01, endOfHorizonValue([]float32{0.3}, []float32{0.33}, 0.8, 0.95, true), 1e-6)
 }
 
 func TestGridExportLimit(t *testing.T) {

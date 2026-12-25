@@ -48,12 +48,12 @@ type demandDetail struct {
 	Values []float32  `json:"values"`
 }
 
-// endOfHorizonValue is the Wh value of energy left in storage at the end of the horizon, floored
-// at pE/eta for storage that can export: charging surplus only stores eta Wh per Wh
-func endOfHorizonValue(pN, pE []float32, eta float32, canExport bool) float32 {
-	pa := lo.Min(pN) * eta * 0.99
+// endOfHorizonValue is the Wh value of energy left in storage at the end of the horizon: a stored Wh
+// delivers etaD Wh. It is floored at pE/etaC for storage that can export: charging surplus only stores etaC Wh per Wh
+func endOfHorizonValue(pN, pE []float32, etaC, etaD float32, canExport bool) float32 {
+	pa := lo.Min(pN) * etaD * 0.99
 	if canExport {
-		pa = max(pa, lo.Min(pE)/eta*1.01)
+		pa = max(pa, lo.Min(pE)/etaC*1.01)
 	}
 	return pa
 }
@@ -267,8 +267,13 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 	}
 
 	for _, b := range batteries {
-		// vehicles cannot export
-		b.cfg.PA = endOfHorizonValue(req.TimeSeries.PN, req.TimeSeries.PE, etaC(&b.cfg), b.detail.loadpoint == nil)
+		// vehicles cannot export or discharge, their stored energy counts with the charging efficiency
+		home := b.detail.loadpoint == nil
+		delivered := etaC(&b.cfg)
+		if home {
+			delivered = etaD(&b.cfg)
+		}
+		b.cfg.PA = endOfHorizonValue(req.TimeSeries.PN, req.TimeSeries.PE, etaC(&b.cfg), delivered, home)
 		req.Batteries = append(req.Batteries, b.cfg)
 		details.BatteryDetails = append(details.BatteryDetails, b.detail)
 	}
@@ -509,6 +514,14 @@ func etaC(bat *optimizer.BatteryConfig) float32 {
 	return eta
 }
 
+// etaD returns the discharging efficiency the optimizer applies to the battery
+func etaD(bat *optimizer.BatteryConfig) float32 {
+	if bat.EtaD > 0 {
+		return bat.EtaD
+	}
+	return eta
+}
+
 // clearDemandWhenFull zeroes the charge demand from the slot the accumulated energy fills the
 // vehicle. The optimizer drops the demand at s_max anyway, but pays two binaries per slot to
 // detect it, so slots that cannot bind are worth not asking about. Losses are accounted for.
@@ -540,6 +553,27 @@ func (site *Site) batteryRequest(dev config.Device[api.Meter], b types.Measureme
 		// PA:       pa,
 	}
 	bat.SMax = max(bat.SInitial, float32(*b.Capacity*1e3)) // Wh, narrowed by soc limits below
+
+	// efficiencies learned from the battery's metered energy, the request's until learned
+	charge, discharge := batteryGradients(dev)
+	effC, okC := charge.Get().Efficiency(*b.Capacity * 1e3)
+	effD, okD := discharge.Get().DischargeEfficiency(*b.Capacity * 1e3)
+
+	// the optimizer accepts at most 1. The excess of one direction moves to the other: a wrong capacity
+	// shifts both in opposite directions, their product is the round trip efficiency regardless of it.
+	if okC && okD {
+		if effC > 1 {
+			effD *= effC
+		} else if effD > 1 {
+			effC *= effD
+		}
+	}
+	if okC {
+		bat.EtaC = float32(min(effC, 1))
+	}
+	if okD {
+		bat.EtaD = float32(min(effD, 1))
+	}
 
 	instance := dev.Instance()
 
