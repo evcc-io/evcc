@@ -34,12 +34,12 @@ Some devices need the limits written back, because a mode changes a limit regist
 
 ### Grid charge power in `charge`
 
-`gridchargepower` stays optional and falls back to `maxchargepower`, so existing configurations behave as before. It is capped at a configured `maxchargepower`. Use the includes from `battery-params.tpl` instead of repeating this logic:
+`gridchargepower` stays optional and falls back to `maxchargepower`, so existing configurations behave as before. Use the includes from `battery-params.tpl` instead of repeating this logic:
 
 ```yaml
 # in mode charge: value to write
 value: {{ include "gridchargepower-setpoint" . }}
-# next to battery-params or battery-power: configured value for load management and optimizer, 0 means not configured
+# next to battery-params or battery-power: same value for load management and optimizer
 {{- include "battery-gridchargepower" . }}
 ```
 

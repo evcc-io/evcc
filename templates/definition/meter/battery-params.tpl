@@ -18,21 +18,11 @@ maxdischargepower: {{ .maxdischargepower }} # W
 {{- include "battery-power" . }}
 {{- end }}
 
-{{/* configured grid charge power, capped at a configured maximum charge power, 0 if not configured */}}
-{{ define "gridchargepower" }}
-{{- $power := int .gridchargepower }}
-{{- if gt (int .maxchargepower) 0 }}
-{{- $power = min $power (int .maxchargepower) }}
-{{- end }}
-{{- $power }}
-{{- end }}
-
-{{/* power to write for forced charging from grid, falls back to the maximum charge power */}}
+{{/* power for forced charging from grid: gridchargepower if configured, otherwise maxchargepower */}}
 {{ define "gridchargepower-setpoint" }}
-{{- $power := include "gridchargepower" . | int }}
-{{- if gt $power 0 }}{{ $power }}{{ else }}{{ .maxchargepower }}{{ end }}
+{{- or (int .gridchargepower) .maxchargepower }}
 {{- end }}
 
 {{ define "battery-gridchargepower" }}
-gridchargepower: {{ include "gridchargepower" . }} # W
+gridchargepower: {{ include "gridchargepower-setpoint" . }} # W
 {{- end }}
