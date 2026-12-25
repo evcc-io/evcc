@@ -39,6 +39,7 @@ render: |
   forecast:
     source: http
     uri: https://spotovyradar.cz/api/v1/forecast?hours=72{{ if .average }}&resolution=hour{{ end }}
+    cache: 1m
     auth:
       type: bearer
       token: {{ .apikey }}

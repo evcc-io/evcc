@@ -34,6 +34,7 @@ render: |
   forecast:
     source: http
     uri: {{ .uri }}/prices?region={{ .region }}&unit=EUR_PER_KWH&timezone=UTC
+    cache: 1m
     jq: |
       .knownUntil as $known |
       [.prices[] | {

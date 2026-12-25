@@ -120,7 +120,7 @@ func fromBytes(b []byte, opts ...fromBytesOption) (Template, error) {
 
 	validate := func() error { return tmpl.validate(o.optionalProtocols) }
 
-	for _, f := range []func() error{tmpl.ResolvePresets, tmpl.ResolveGroup, tmpl.UpdateParamsWithDefaults, tmpl.UpdateModbusParamsWithDefaults, tmpl.SortRequiredParamsFirst, validate} {
+	for _, f := range []func() error{tmpl.ResolveOverrides, tmpl.ResolvePresets, tmpl.ResolveGroup, tmpl.UpdateParamsWithDefaults, tmpl.UpdateModbusParamsWithDefaults, tmpl.SortRequiredParamsFirst, validate} {
 		if err := f(); err != nil {
 			return tmpl, fmt.Errorf("template '%s': %w", tmpl.Template, err)
 		}
