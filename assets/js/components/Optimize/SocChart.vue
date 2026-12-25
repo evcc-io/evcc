@@ -1,7 +1,7 @@
 <template>
 	<div>
 		<div ref="chartEl" class="soc-chart mb-3"></div>
-		<div class="legend-row d-flex flex-wrap justify-content-between column-gap-4">
+		<div class="legend-row d-flex flex-wrap justify-content-between column-gap-4 row-gap-2">
 			<LegendList :legends="legends" @focus="toggleFocus" />
 			<LegendList v-if="hasGoals" :legends="goalLegends" v-tooltip="laterGoalsHint" />
 		</div>
