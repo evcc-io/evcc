@@ -153,7 +153,7 @@ func NewABLevccFromConfig(ctx context.Context, other map[string]any) (api.Charge
 
 // NewABLevcc creates an ABL EVCC charger
 func NewABLevcc(ctx context.Context, uri, device string, addr uint8, timeout time.Duration) (api.Charger, error) {
-	if addr < 1 || addr > 8 {
+	if addr > 8 {
 		return nil, fmt.Errorf("invalid address: %d", addr)
 	}
 
