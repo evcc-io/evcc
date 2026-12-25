@@ -41,3 +41,32 @@ delay: {{ .delay }} # optional
 timeout: {{ .timeout }} # optional
 {{- end }}
 {{- end -}}
+{{- if .udp }}
+
+# Modbus UDP with RTU framing
+modbus: udp
+id: {{ .id }}
+host: {{ .host }} # Hostname
+port: {{ .port }} # Port
+{{- if .delay }}
+delay: {{ .delay }} # optional
+{{- end }}
+{{- if .timeout }}
+timeout: {{ .timeout }} # optional
+{{- end }}
+{{- end }}
+{{- if .udpmbap }}
+
+# Modbus UDP
+# Uses the Modbus TCP message format (MBAP header) over UDP, not RTU over UDP.
+modbus: udpmbap
+id: {{ .id }}
+host: {{ .host }} # Hostname
+port: {{ .port }} # Port
+{{- if .delay }}
+delay: {{ .delay }} # optional
+{{- end }}
+{{- if .timeout }}
+timeout: {{ .timeout }} # optional
+{{- end }}
+{{- end -}}

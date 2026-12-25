@@ -841,9 +841,13 @@
       "port": "Port",
       "protocol": "Modbus Protokoll",
       "protocolHintRtu": "Verbindung über eine RS485 Schnittstelle an einem Ethernet Adapter ohne Protokollübersetzung.",
+      "protocolHintRtuUdp": "Verbindung über eine RS485 Schnittstelle an einem Ethernet Adapter, der RTU-Telegramme per UDP weiterleitet.",
       "protocolHintTcp": "Gerät hat native LAN/Wifi Unterstützung oder ist über eine RS485 Schnittstelle an einen Ethernet Adapter mit Protokollübersetzung angeschlossen.",
+      "protocolHintUdp": "Gerät unterstützt Modbus UDP nativ (Modbus-TCP-Telegramme über UDP).",
       "protocolValueRtu": "RTU",
+      "protocolValueRtuUdp": "RTU über UDP",
       "protocolValueTcp": "TCP",
+      "protocolValueUdp": "UDP",
       "timeout": "Zeitüberschreitung",
       "timeoutHint": "Optionale maximale Wartezeit auf eine Antwort des Geräts."
     },

@@ -87,6 +87,31 @@ func TestModbusTemplateZeroID(t *testing.T) {
 	}
 }
 
+func TestVictronVMUDPUsesMBAPFraming(t *testing.T) {
+	for _, mode := range []int{RenderModeInstance, RenderModeDocs, RenderModeUnitTest} {
+		t.Run(renderModeNames[mode], func(t *testing.T) {
+			tmpl, err := ByName(Meter, "victron-vm-3p75ct")
+			require.NoError(t, err)
+
+			rendered, _, err := tmpl.RenderResult(Meter, mode, map[string]any{
+				"usage": "grid",
+				"host":  "192.168.0.8",
+				"port":  502,
+			})
+			require.NoError(t, err)
+			assert.Contains(t, string(rendered), "udp: true")
+			assert.Contains(t, string(rendered), "rtu: false")
+		})
+	}
+
+	tmpl, err := ByName(Meter, "victron-vm-3p75ct")
+	require.NoError(t, err)
+	doc, err := tmpl.RenderDocumentation(tmpl.Products[0], "en")
+	require.NoError(t, err)
+	assert.Contains(t, string(doc), "Modbus UDP")
+	assert.Contains(t, string(doc), "This is not RTU over UDP")
+}
+
 // TestModbusTemplateUserIDOverridesTemplate ensures a user-supplied id wins
 // over the template default in all render modes.
 func TestModbusTemplateUserIDOverridesTemplate(t *testing.T) {
@@ -124,5 +149,38 @@ func TestWallbeTemplateCoveredByPhoenix(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, "255", values["id"])
 		})
+	}
+}
+
+// TestModbusTemplateUDPFraming covers both UDP choices: udp keeps RTU framing, udpmbap uses MBAP framing.
+func TestModbusTemplateUDPFraming(t *testing.T) {
+	for _, tc := range []struct {
+		choice, rtu string
+	}{
+		{ModbusChoiceUDP, "rtu: true"},
+		{ModbusChoiceUDPMBAP, "rtu: false"},
+	} {
+		for _, mode := range []int{RenderModeInstance, RenderModeDocs, RenderModeUnitTest} {
+			t.Run(tc.choice+"/"+renderModeNames[mode], func(t *testing.T) {
+				tmpl := &Template{
+					Products: []Product{{Brand: "Test"}},
+					Params:   []Param{{Name: ParamModbus, Choice: []string{tc.choice}}},
+					Render:   `{{- include "modbus" . }}`,
+				}
+				require.NoError(t, tmpl.UpdateParamsWithDefaults())
+
+				b, _, err := tmpl.RenderResult(Meter, mode, map[string]any{
+					"host": "192.0.2.1",
+					"port": 502,
+				})
+				require.NoError(t, err)
+				assert.Contains(t, string(b), "udp: true")
+				assert.Contains(t, string(b), tc.rtu)
+
+				doc, err := tmpl.RenderDocumentation(tmpl.Products[0], "en")
+				require.NoError(t, err)
+				assert.Contains(t, string(doc), "modbus: "+tc.choice)
+			})
+		}
 	}
 }

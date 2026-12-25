@@ -21,6 +21,7 @@ const (
 	Rtu
 	Ascii
 	Udp
+	UdpMBAP
 
 	CoilOn uint16 = 0xFF00
 )
@@ -91,6 +92,8 @@ func (s Settings) Connection(ctx context.Context, proto ...Protocol) (*Connectio
 // Protocol identifies the wire format from the RTU setting
 func (s Settings) Protocol() Protocol {
 	switch {
+	case s.UDP && s.RTU != nil && !*s.RTU:
+		return UdpMBAP
 	case s.UDP:
 		return Udp
 	case s.Device != "" || s.RTU != nil && *s.RTU:
@@ -277,6 +280,9 @@ func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*met
 	switch proto {
 	case Udp:
 		return registeredConnection(ctx, uri, proto, meters.NewRTUOverUDP(uri))
+
+	case UdpMBAP:
+		return registeredConnection(ctx, uri, proto, newMBAPOverUDP(uri))
 
 	case Rtu:
 		// use retry outside of grid-x/modbus

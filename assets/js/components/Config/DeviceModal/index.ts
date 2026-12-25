@@ -80,7 +80,7 @@ export type ParamService = {
   url: (values: Record<string, any>) => string;
 };
 
-export type ModbusCapability = "rs485" | "tcpip";
+export type ModbusCapability = "rs485" | "tcpip" | "udp" | "udpmbap";
 
 export type ModbusParam = TemplateParam & {
   ID?: string;
