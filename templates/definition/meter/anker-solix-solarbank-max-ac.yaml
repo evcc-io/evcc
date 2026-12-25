@@ -24,10 +24,13 @@ params:
   - name: maxacpower
     deprecated: true
   - preset: battery-params
-  - name: maxchargepower
+  - name: minsoc+set
+  - name: maxsoc+set
+  - name: maxchargepower+set
     default: 2500
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     default: 800
+  - name: gridchargepower+set
   - name: watchdog
     default: 60s
 render: |
@@ -181,7 +184,7 @@ render: |
                     type: writesingle
                     encoding: uint16
               - source: const
-                value: {{ .maxchargepower }}
+                value: {{ include "gridchargepower-setpoint" . }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -222,4 +225,5 @@ render: |
                     type: writemultiple
                     encoding: int32
   {{- include "battery-params" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

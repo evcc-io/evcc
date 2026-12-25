@@ -39,22 +39,23 @@ params:
       de: Seriennummer des Wechselrichters (isn)
       en: Inverter serial number (isn)
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     required: true
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     required: true
-  - name: minsoc
+  - name: gridchargepower+set
+  - name: minsoc+set
     default: 10
     pattern:
       regex: ^([5-9]|[1-9][0-9]|100)$
       examples: ["5", "10"]
     help:
-      de: Wird als Entladegrenze an den Wechselrichter geschrieben und vom Optimizer verwendet. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird. Mindestwert 5 %.
-      en: Written to the inverter as the discharge limit and used by the optimizer. Only set a value supported by the battery. Minimum value is 5%.
-  - name: maxsoc
+      de: ... Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird. Mindestwert 5 %.
+      en: ... Only set a value supported by the battery. Minimum value is 5%.
+  - name: maxsoc+set
     help:
-      de: Wird als Ladegrenze an den Wechselrichter geschrieben und vom Optimizer verwendet. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird.
-      en: Written to the inverter as the charge limit and used by the optimizer. Only set a value supported by the battery.
+      de: ... Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird.
+      en: ... Only set a value supported by the battery.
   - name: maxacpower
     service: sunspec/read?value=120:WRtg&{modbus}
     fallback: true
@@ -334,7 +335,7 @@ render: |
                   script: |
                     power := 0
                     if batteryMode == 3 {
-                      power = -{{ .maxchargepower }}
+                      power = -{{ include "gridchargepower-setpoint" . }}
                     } else if batteryMode == 5 {
                       power = {{ .maxdischargepower }}
                     }
@@ -397,4 +398,5 @@ render: |
                 source: go
                 <<: *setpoint
   {{- include "battery-params" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

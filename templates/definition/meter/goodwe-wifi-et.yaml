@@ -24,10 +24,11 @@ params:
     default: 2s
     advanced: true
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     default: 10000
   - name: maxdischargepower
     default: 10000
+  - name: gridchargepower+set
   - name: minsoc
     default: 10
   - name: maxsoc
@@ -235,7 +236,7 @@ render: |
             delay: {{ .delay }}
             timeout: {{ .timeout }}
         - source: const
-          value: {{ .maxchargepower }} # For charge battery mode: Maximum allowed power from Grid in W
+          value: {{ include "gridchargepower-setpoint" . }} # For charge battery mode: Maximum allowed power from Grid in W
           set:
             source: aa55udp
             host: {{ or .host .uri }}
@@ -247,4 +248,5 @@ render: |
             delay: {{ .delay }}
             timeout: {{ .timeout }}
   {{- include "battery-params" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

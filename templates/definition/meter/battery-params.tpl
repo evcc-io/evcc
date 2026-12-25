@@ -17,3 +17,8 @@ maxdischargepower: {{ .maxdischargepower }} # W
 {{- include "battery-minmaxsoc" . }}
 {{- include "battery-power" . }}
 {{- end }}
+
+{{/* power for forced charging from grid: gridchargepower if configured, otherwise maxchargepower */}}
+{{ define "gridchargepower-setpoint" }}
+{{- or (int .gridchargepower) .maxchargepower }}
+{{- end }}

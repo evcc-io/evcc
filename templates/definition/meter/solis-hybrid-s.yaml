@@ -30,9 +30,9 @@ params:
   - preset: battery-params
   # active battery control writes these into the inverter's Battery Reserve SOC
   # register, so they must reflect the values actually configured on the device
-  - name: minsoc
+  - name: minsoc+set
     required: true
-  - name: maxsoc
+  - name: maxsoc+set
     required: true
 render: |
   type: custom

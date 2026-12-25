@@ -66,12 +66,13 @@ params:
     service: modbus/read?address=37758&type=holding&encoding=uint32&scale=0.001&{modbus}
     fallback: true
     advanced: true
-  - name: maxchargepower
+  - name: maxchargepower+set
     service: modbus/read?address=37046&type=holding&encoding=uint32&{modbus}
     fallback: true
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     service: modbus/read?address=37048&type=holding&encoding=uint32&{modbus}
     fallback: true
+  - name: gridchargepower+set
   - name: minsoc
     service: modbus/read?address=47082&type=holding&encoding=uint16&scale=0.1&{modbus}
   - name: maxsoc
@@ -406,9 +407,9 @@ render: |
             set:
               source: sequence
               set:
-              # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
+              # write the grid charge power or the rated max (37046) to 47075, which rejects values above the rating
               - source: fallback
-                value: {{ .maxchargepower }} # configured value overrides the rating
+                value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
                 fallback:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -423,9 +424,9 @@ render: |
                     address: 47075 # Max. Charge Power
                     type: writemultiple
                     encoding: uint32
-              # write the configured limit or the rated max (37046), avoiding a stale out-of-range value
+              # write the grid charge power, the configured limit or the rated max (37046), avoiding a stale out-of-range value
               - source: fallback
-                value: {{ .maxchargepower }} # configured value overrides the rating
+                value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
                 fallback:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -618,4 +619,5 @@ render: |
         address: 37048 # [ESS] Maximum discharge power (RO)
         type: holding
         decode: uint32
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

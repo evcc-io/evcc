@@ -33,8 +33,9 @@ params:
       de: Batteriespeichernummer
       en: Battery number
   - preset: battery-params
-  - name: maxchargepower
+  - name: maxchargepower+set
     required: true
+  - name: gridchargepower+set
   - name: maxacpower
     service: modbus/read?address=1027&type=input&encoding=uint32&{modbus}
     fallback: true
@@ -141,7 +142,7 @@ render: |
                   type: writesingle
                   encoding: uint16
             - source: const
-              value: {{ mul .maxchargepower -1 }}
+              value: {{ mul (include "gridchargepower-setpoint" .) -1 }}
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
@@ -150,4 +151,5 @@ render: |
                   type: writesingle
                   encoding: int16
   {{- include "battery-params" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

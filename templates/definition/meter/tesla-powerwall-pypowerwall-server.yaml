@@ -54,6 +54,8 @@ params:
       en: Value of PW_CONTROL_SECRET. Required for battery control, omit for read-only use.
       de: Wert von PW_CONTROL_SECRET. Für Batteriesteuerung nötig, weglassen für reinen Lesezugriff.
   - preset: battery-params
+  - name: minsoc+set
+  - name: maxsoc+set
 render: |
   {{- define "pypowerwall-base" -}}
   {{ .schema }}://{{ .host }}:{{ .port }}

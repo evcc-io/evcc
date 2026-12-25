@@ -22,6 +22,8 @@ params:
   - name: storageunit
     choice: ["1", "2"]
   - preset: battery-params
+  - name: minsoc+set
+  - name: maxsoc+set
   - name: batterytype
     choice: ["lv", "hv"]
     required: true

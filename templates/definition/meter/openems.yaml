@@ -56,6 +56,8 @@ params:
       en: FEMS/OpenEMS standard 60s
     usages: ["battery"]
   - preset: battery-params
+  - name: maxchargepower+set
+  - name: gridchargepower+set
   - name: cache
     default: 1s
 render: |
@@ -152,7 +154,7 @@ render: |
           headers:
           - content-type: application/json
           body: '{"value": 0}'
-      {{- if .maxchargepower }}
+      {{- if include "gridchargepower-setpoint" . }}
       - case: 3 # charge
         set:
           source: http
@@ -164,8 +166,9 @@ render: |
           method: POST
           headers:
           - content-type: application/json
-          body: '{"value": {{ mul .maxchargepower -1 }}}' # charge power is negative
+          body: '{"value": {{ mul (include "gridchargepower-setpoint" .) -1 }}}' # charge power is negative
       {{- end }}
   {{- end }}
   {{- include "battery-params" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

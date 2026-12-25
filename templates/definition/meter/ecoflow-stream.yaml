@@ -72,6 +72,8 @@ params:
   - name: cache
     default: 30s
   - preset: battery-params
+  - name: minsoc+set
+  - name: maxsoc+set
 render: |
   type: ecoflow
   accesskey: {{ .accesskey }}
