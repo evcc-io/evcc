@@ -53,6 +53,16 @@ func NewFritzDECTFromConfig(other map[string]any) (api.Meter, error) {
 			implement.Has(m, implement.MeterEnergy(conn.TotalEnergy))
 		}
 
+		singlePhase, err := conn.HasSinglePhase()
+		if err != nil {
+			return nil, err
+		}
+
+		if singlePhase {
+			implement.Has(m, implement.MeterCurrent(conn.Current))
+			implement.Has(m, implement.MeterVoltage(conn.Voltage))
+		}
+
 		return m, nil
 	}
 

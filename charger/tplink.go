@@ -98,3 +98,17 @@ var _ api.MeterEnergy = (*TPLink)(nil)
 func (c *TPLink) TotalEnergy() (float64, error) {
 	return c.conn.TotalEnergy()
 }
+
+var _ api.MeterCurrent = (*TPLink)(nil)
+
+// Current implements the api.MeterCurrent interface
+func (c *TPLink) Current() (float64, error) {
+	return c.conn.Current()
+}
+
+var _ api.MeterVoltage = (*TPLink)(nil)
+
+// Voltage implements the api.MeterVoltage interface
+func (c *TPLink) Voltage() (float64, error) {
+	return c.conn.Voltage()
+}

@@ -99,6 +99,20 @@ func (d *dumper) Dump(name string, v any) {
 		})
 	}
 
+	if v, ok := api.Cap[api.MeterCurrent](v); ok {
+		d.measureTime(w, "Current", func() (string, error) {
+			current, err := v.Current()
+			return fmt.Sprintf("%.3gA", current), err
+		})
+	}
+
+	if v, ok := api.Cap[api.MeterVoltage](v); ok {
+		d.measureTime(w, "Voltage", func() (string, error) {
+			voltage, err := v.Voltage()
+			return fmt.Sprintf("%.3gV", voltage), err
+		})
+	}
+
 	if v, ok := api.Cap[api.PhaseCurrents](v); ok {
 		d.measureTime(w, "Current L1..L3", func() (string, error) {
 			i1, i2, i3, err := v.Currents()

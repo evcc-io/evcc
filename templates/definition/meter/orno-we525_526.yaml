@@ -26,3 +26,5 @@ render: |
   energy: Export
   returnenergy: Import
   {{- end }}
+  current: Current
+  voltage: Voltage

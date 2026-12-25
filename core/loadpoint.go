@@ -2249,9 +2249,9 @@ func (lp *Loadpoint) UpdateChargePowerAndCurrents() float64 {
 	// update charge currents
 	lp.chargeCurrents = nil
 
-	if phaseMeter, ok := api.Cap[api.PhaseCurrents](lp.chargeMeter); ok {
+	if currents := phaseCurrents(lp.chargeMeter); currents != nil {
 		if err := backoff.Retry(func() error {
-			i1, i2, i3, err := phaseMeter.Currents()
+			i1, i2, i3, err := currents()
 			if err != nil {
 				if errors.Is(err, api.ErrNotAvailable) {
 					err = backoff.Permanent(err)
@@ -2293,7 +2293,7 @@ func (lp *Loadpoint) updateChargeEnergy() {
 	}
 }
 
-// phasesFromChargeCurrents uses PhaseCurrents interface to count phases with current >=1A
+// phasesFromChargeCurrents uses the charge currents to count phases with current >=1A
 func (lp *Loadpoint) phasesFromChargeCurrents() {
 	if lp.chargeCurrents == nil {
 		return
@@ -2323,14 +2323,14 @@ func (lp *Loadpoint) phasesFromChargeCurrents() {
 	}
 }
 
-// updateChargeVoltages uses PhaseVoltages interface to count phases with nominal grid voltage
+// updateChargeVoltages uses the charge meter voltages to count phases with nominal grid voltage
 func (lp *Loadpoint) updateChargeVoltages() {
-	phaseMeter, ok := api.Cap[api.PhaseVoltages](lp.chargeMeter)
-	if !ok {
+	voltages := phaseVoltages(lp.chargeMeter)
+	if voltages == nil {
 		return // don't guess
 	}
 
-	u1, u2, u3, err := phaseMeter.Voltages()
+	u1, u2, u3, err := voltages()
 	if err != nil {
 		// phaseSwitching devices may announce voltages but doesn't deliver
 		if !errors.Is(err, api.ErrNotAvailable) {

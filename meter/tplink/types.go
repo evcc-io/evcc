@@ -41,6 +41,22 @@ type EmeterResponse struct {
 	} `json:"emeter"`
 }
 
+// current returns the current in A for either plug generation
+func (r EmeterResponse) current() float64 {
+	if i := r.Emeter.GetRealtime.CurrentMa; i != 0 {
+		return i / 1e3
+	}
+	return r.Emeter.GetRealtime.Current
+}
+
+// voltage returns the voltage in V for either plug generation
+func (r EmeterResponse) voltage() float64 {
+	if u := r.Emeter.GetRealtime.VoltageMv; u != 0 {
+		return u / 1e3
+	}
+	return r.Emeter.GetRealtime.Voltage
+}
+
 // DayStatResponse is the TP-Link plug/outlet api emeter get_realtime get_daystat response
 type DayStatResponse struct {
 	Emeter struct {

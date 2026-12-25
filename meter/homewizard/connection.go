@@ -117,16 +117,32 @@ func (c *Connection) TotalEnergy() (float64, error) {
 	return res.TotalPowerImportT1kWh + res.TotalPowerImportT2kWh + res.TotalPowerImportT3kWh + res.TotalPowerImportT4kWh, err
 }
 
+// IsSinglePhase reports whether the device measures a single phase only
+func (c *Connection) IsSinglePhase() (bool, error) {
+	res, err := c.dataG.Get()
+	return res.singlePhase(), err
+}
+
+// Current implements the api.MeterCurrent interface
+func (c *Connection) Current() (float64, error) {
+	res, err := c.dataG.Get()
+	current := lo.FromPtrOr(res.ActiveCurrentL1A, res.ActiveCurrentA)
+	if c.usage == "pv" {
+		return -current, err
+	}
+	return current, err
+}
+
+// Voltage implements the api.MeterVoltage interface
+func (c *Connection) Voltage() (float64, error) {
+	res, err := c.dataG.Get()
+	return lo.FromPtrOr(res.ActiveVoltageL1V, res.ActiveVoltageV), err
+}
+
 // Currents implements the api.PhaseCurrents interface
 func (c *Connection) Currents() (float64, float64, float64, error) {
 	res, err := c.dataG.Get()
-
-	// 1p meters report the total instead of per-phase values
-	l1, l2, l3 := res.ActiveCurrentA, 0.0, 0.0
-	if res.ActiveCurrentL1A != nil {
-		l1, l2, l3 = lo.FromPtr(res.ActiveCurrentL1A), lo.FromPtr(res.ActiveCurrentL2A), lo.FromPtr(res.ActiveCurrentL3A)
-	}
-
+	l1, l2, l3 := lo.FromPtr(res.ActiveCurrentL1A), lo.FromPtr(res.ActiveCurrentL2A), lo.FromPtr(res.ActiveCurrentL3A)
 	if c.usage == "pv" {
 		return -l1, -l2, -l3, err
 	}
@@ -145,12 +161,5 @@ func (c *Connection) Powers() (float64, float64, float64, error) {
 // Voltages implements the api.PhaseVoltages interface
 func (c *Connection) Voltages() (float64, float64, float64, error) {
 	res, err := c.dataG.Get()
-
-	// 1p meters report the total instead of per-phase values
-	l1, l2, l3 := res.ActiveVoltageV, 0.0, 0.0
-	if res.ActiveCurrentL1A != nil {
-		l1, l2, l3 = lo.FromPtr(res.ActiveVoltageL1V), lo.FromPtr(res.ActiveVoltageL2V), lo.FromPtr(res.ActiveVoltageL3V)
-	}
-
-	return l1, l2, l3, err
+	return lo.FromPtr(res.ActiveVoltageL1V), lo.FromPtr(res.ActiveVoltageL2V), lo.FromPtr(res.ActiveVoltageL3V), err
 }

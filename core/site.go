@@ -532,7 +532,7 @@ func meterCapabilities(name string, meter any) string {
 	}
 
 	energy := api.HasCap[api.MeterEnergy](meter)
-	currents := api.HasCap[api.PhaseCurrents](meter)
+	currents := phaseCurrents(meter) != nil
 
 	name += ":"
 	return fmt.Sprintf("    %-10s power %s energy %s currents %s",
@@ -620,7 +620,7 @@ func (site *Site) DumpConfig() {
 
 		_, power := api.Cap[api.Meter](lp.charger)
 		_, energy := api.Cap[api.MeterEnergy](lp.charger)
-		_, currents := api.Cap[api.PhaseCurrents](lp.charger)
+		currents := phaseCurrents(lp.charger) != nil
 		_, phases := api.Cap[api.PhaseSwitcher](lp.charger)
 		_, wakeup := api.Cap[api.Resurrector](lp.charger)
 
@@ -1069,7 +1069,7 @@ func (site *Site) updateGridMeter() error {
 	}
 
 	// grid phase currents (signed)
-	if phaseMeter, ok := api.Cap[api.PhaseCurrents](meter); ok {
+	if currents := phaseCurrents(meter); currents != nil {
 		// grid phase powers
 		var p1, p2, p3 float64
 		if phaseMeter, ok := api.Cap[api.PhasePowers](meter); ok {
@@ -1080,9 +1080,13 @@ func (site *Site) updateGridMeter() error {
 			} else if !errors.Is(err, api.ErrNotAvailable) {
 				site.log.ERROR.Printf("grid powers: %v", err)
 			}
+		} else if !api.HasCap[api.PhaseCurrents](meter) {
+			// total power of a single phase meter is its phase power
+			p1 = mm.Power
+			mm.Powers = []float64{p1, 0, 0}
 		}
 
-		if i1, i2, i3, err := phaseMeter.Currents(); err == nil {
+		if i1, i2, i3, err := currents(); err == nil {
 			mm.Currents = []float64{util.SignFromPower(i1, p1), util.SignFromPower(i2, p2), util.SignFromPower(i3, p3)}
 			site.log.DEBUG.Printf("grid currents: %.3gA", mm.Currents)
 		} else if !errors.Is(err, api.ErrNotAvailable) {
@@ -1090,8 +1094,8 @@ func (site *Site) updateGridMeter() error {
 		}
 	}
 
-	if phaseMeter, ok := api.Cap[api.PhaseVoltages](meter); ok {
-		if u1, u2, u3, err := phaseMeter.Voltages(); err == nil {
+	if voltages := phaseVoltages(meter); voltages != nil {
+		if u1, u2, u3, err := voltages(); err == nil {
 			mm.Voltages = []float64{u1, u2, u3}
 			site.log.DEBUG.Printf("grid voltages: %.0fV", mm.Voltages)
 		} else if !errors.Is(err, api.ErrNotAvailable) {

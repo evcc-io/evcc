@@ -311,6 +311,21 @@ func (i *iMeter) CurrentPower() (float64, error) {
 	return i.meter0()
 }
 
+func MeterCurrent(meterCurrent0 func() (float64, error)) api.MeterCurrent {
+	if meterCurrent0 == nil {
+		return nil
+	}
+	return &iMeterCurrent{meterCurrent0}
+}
+
+type iMeterCurrent struct {
+	meterCurrent0 func() (float64, error)
+}
+
+func (i *iMeterCurrent) Current() (float64, error) {
+	return i.meterCurrent0()
+}
+
 func MeterEnergy(meterEnergy0 func() (float64, error)) api.MeterEnergy {
 	if meterEnergy0 == nil {
 		return nil
@@ -339,6 +354,21 @@ type iMeterReturnEnergy struct {
 
 func (i *iMeterReturnEnergy) ReturnEnergy() (float64, error) {
 	return i.meterReturnEnergy0()
+}
+
+func MeterVoltage(meterVoltage0 func() (float64, error)) api.MeterVoltage {
+	if meterVoltage0 == nil {
+		return nil
+	}
+	return &iMeterVoltage{meterVoltage0}
+}
+
+type iMeterVoltage struct {
+	meterVoltage0 func() (float64, error)
+}
+
+func (i *iMeterVoltage) Voltage() (float64, error) {
+	return i.meterVoltage0()
 }
 
 func PhaseCurrents(phaseCurrents0 func() (float64, float64, float64, error)) api.PhaseCurrents {

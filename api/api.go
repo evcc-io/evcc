@@ -25,6 +25,19 @@ type MeterReturnEnergy interface {
 	ReturnEnergy() (float64, error)
 }
 
+// MeterCurrent provides the current in A of a meter that measures a single phase only.
+// Its sign is not reliable, the direction is given by Meter's total power.
+// Meters with per-phase readings implement PhaseCurrents instead.
+type MeterCurrent interface {
+	Current() (float64, error)
+}
+
+// MeterVoltage provides the voltage in V of a meter that measures a single phase only.
+// Meters with per-phase readings implement PhaseVoltages instead.
+type MeterVoltage interface {
+	Voltage() (float64, error)
+}
+
 // PhaseCurrents provides per-phase current A
 type PhaseCurrents interface {
 	Currents() (float64, float64, float64, error)

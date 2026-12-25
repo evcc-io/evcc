@@ -51,16 +51,16 @@ func (c *Tuya) Enable(enable bool) error {
 	return c.plug.Enable(enable)
 }
 
-var _ api.PhaseCurrents = (*Tuya)(nil)
+var _ api.MeterCurrent = (*Tuya)(nil)
 
-// Currents implements the api.PhaseCurrents interface
-func (c *Tuya) Currents() (float64, float64, float64, error) {
-	return c.plug.Currents()
+// Current implements the api.MeterCurrent interface
+func (c *Tuya) Current() (float64, error) {
+	return c.plug.Current()
 }
 
-var _ api.PhaseVoltages = (*Tuya)(nil)
+var _ api.MeterVoltage = (*Tuya)(nil)
 
-// Voltages implements the api.PhaseVoltages interface
-func (c *Tuya) Voltages() (float64, float64, float64, error) {
-	return c.plug.Voltages()
+// Voltage implements the api.MeterVoltage interface
+func (c *Tuya) Voltage() (float64, error) {
+	return c.plug.Voltage()
 }

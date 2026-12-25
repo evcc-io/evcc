@@ -75,18 +75,16 @@ func (p *Plug) CurrentPower() (float64, error) {
 	return p.value(plugDpPower, 10)
 }
 
-var _ api.PhaseCurrents = (*Plug)(nil)
+var _ api.MeterCurrent = (*Plug)(nil)
 
-// Currents implements the api.PhaseCurrents interface
-func (p *Plug) Currents() (float64, float64, float64, error) {
-	res, err := p.value(plugDpCurrent, 1e3)
-	return res, 0, 0, err
+// Current implements the api.MeterCurrent interface
+func (p *Plug) Current() (float64, error) {
+	return p.value(plugDpCurrent, 1e3)
 }
 
-var _ api.PhaseVoltages = (*Plug)(nil)
+var _ api.MeterVoltage = (*Plug)(nil)
 
-// Voltages implements the api.PhaseVoltages interface
-func (p *Plug) Voltages() (float64, float64, float64, error) {
-	res, err := p.value(plugDpVoltage, 10)
-	return res, 0, 0, err
+// Voltage implements the api.MeterVoltage interface
+func (p *Plug) Voltage() (float64, error) {
+	return p.value(plugDpVoltage, 10)
 }

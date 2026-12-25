@@ -63,3 +63,13 @@ render: |
     jq: if .Datas then .Datas[{{ $idx }}][4] else .Data[4] end # reverse active energy, unit: kWh
     {{- end }}
     cache: {{ .cache }}
+  current:
+    source: http
+    uri: http://{{ .host }}/api/monitorjson
+    jq: if .Datas then .Datas[{{ $idx }}][1] else .Data[1] end # current, unit: A
+    cache: {{ .cache }}
+  voltage:
+    source: http
+    uri: http://{{ .host }}/api/monitorjson
+    jq: if .Datas then .Datas[{{ $idx }}][0] else .Data[0] end # voltage, unit: V
+    cache: {{ .cache }}
