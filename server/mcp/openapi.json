@@ -2873,6 +2873,9 @@
               "type": "string",
               "example": "Battery"
             }
+          },
+          {
+            "$ref": "#/components/parameters/minEnergy"
           }
         ],
         "responses": {
@@ -3030,6 +3033,9 @@
               "type": "string",
               "example": "Battery"
             }
+          },
+          {
+            "$ref": "#/components/parameters/minEnergy"
           },
           {
             "name": "format",
@@ -6518,6 +6524,16 @@
           "type": "string",
           "format": "date-time",
           "example": "2026-07-02T00:00:00Z"
+        }
+      },
+      "minEnergy": {
+        "name": "minEnergy",
+        "in": "query",
+        "description": "Only slots with at least this energy or return energy (kWh)",
+        "schema": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "example": 1000
         }
       },
       "adminPassword": {
