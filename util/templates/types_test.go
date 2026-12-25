@@ -76,12 +76,13 @@ func TestParamMarshal(t *testing.T) {
 	}
 }
 
-func TestHelpInherit(t *testing.T) {
-	base := Param{Help: TextLanguage{DE: "Basis.", EN: "Base."}}
+func TestTextInherit(t *testing.T) {
+	base := Param{Description: TextLanguage{Generic: "Base"}, Help: TextLanguage{DE: "Basis.", EN: "Base."}}
 
 	// append per language, plain text replaces
-	p := Param{Help: TextLanguage{DE: "... Mehr.", EN: "Other."}}
+	p := Param{Description: TextLanguage{Generic: "... (more)"}, Help: TextLanguage{DE: "... Mehr.", EN: "Other."}}
 	p.OverwriteProperties(base)
+	require.Equal(t, TextLanguage{Generic: "Base (more)"}, p.Description)
 	require.Equal(t, TextLanguage{DE: "Basis. Mehr.", EN: "Other."}, p.Help)
 
 	// appended texts add up across levels
@@ -91,7 +92,7 @@ func TestHelpInherit(t *testing.T) {
 	require.Equal(t, TextLanguage{DE: "Basis.", EN: "Base. Preset. Template."}, p.Help)
 }
 
-func TestHelpInheritTemplate(t *testing.T) {
+func TestTextInheritTemplate(t *testing.T) {
 	ConfigDefaults.Load()
 
 	parse := func(name string) (Template, error) {
@@ -115,5 +116,5 @@ render: ""
 	require.Equal(t, base.Help.EN+" More.", tmpl.Params[0].Help.EN)
 
 	_, err = parse("unknown")
-	require.ErrorContains(t, err, "no help to append to")
+	require.ErrorContains(t, err, "no text to append to")
 }

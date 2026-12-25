@@ -20,7 +20,7 @@ const (
 
 	HemsTypeSMA = "sma"
 
-	inheritPrefix = "..." // help text prefix, appends to the inherited help instead of replacing it
+	inheritPrefix = "..." // text prefix, appends to the inherited text instead of replacing it
 
 	ModbusChoiceRS485    = "rs485"
 	ModbusChoiceTCPIP    = "tcpip"
@@ -286,6 +286,7 @@ func (t *TextLanguage) inherit(from TextLanguage) {
 
 // OverwriteProperties merges properties from parameter definition
 func (p *Param) OverwriteProperties(withParam Param) {
+	p.Description.inherit(withParam.Description)
 	p.Help.inherit(withParam.Help)
 
 	if err := mergo.Merge(p, &withParam); err != nil {

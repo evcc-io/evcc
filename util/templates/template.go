@@ -137,9 +137,11 @@ func (t *Template) validate(optionalProtocols bool) error {
 			return fmt.Errorf("param %s: description can't be empty", p.Name)
 		}
 
-		for _, help := range []string{p.Help.Generic, p.Help.DE, p.Help.EN} {
-			if strings.HasPrefix(help, inheritPrefix) {
-				return fmt.Errorf("param %s: no help to append to: '%s'", p.Name, help)
+		for _, text := range []TextLanguage{p.Description, p.Help} {
+			for _, s := range []string{text.Generic, text.DE, text.EN} {
+				if strings.HasPrefix(s, inheritPrefix) {
+					return fmt.Errorf("param %s: no text to append to: '%s'", p.Name, s)
+				}
 			}
 		}
 
