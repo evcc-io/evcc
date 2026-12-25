@@ -20,6 +20,8 @@ const (
 
 	HemsTypeSMA = "sma"
 
+	inheritPrefix = "..." // text prefix, appends to the inherited text instead of replacing it
+
 	ModbusChoiceRS485    = "rs485"
 	ModbusChoiceTCPIP    = "tcpip"
 	ModbusChoiceUDP      = "udp"
@@ -209,6 +211,7 @@ func (c Caveat) MarshalJSON() ([]byte, error) {
 // 2. in defaults.yaml presets: can ne referenced in 1 and some values set here can be overwritten in 1. See OverwriteProperties method
 // 3. in defaults.yaml modbus section: are referenced in 1 by a `name:modbus` param entry. Some values here can be overwritten in 1.
 // 4. in defaults.yaml param section: defaults for some params
+// 5. in defaults.yaml param section with name suffix, e.g. `maxchargepower+set`: overrides some properties of 4. when referenced by that name in 1. or 2.
 // Generelle Reihenfolge der Werte (außer Description, Default, Type):
 // 1. defaults.yaml param section
 // 2. defaults.yaml presets
@@ -268,8 +271,24 @@ func (p *Param) DefaultValue(renderMode int) any {
 	return p.Default
 }
 
+// inherit replaces a leading `...` by the inherited text
+func (t *TextLanguage) inherit(from TextLanguage) {
+	replace := func(text *string, from string) {
+		if rest, ok := strings.CutPrefix(*text, inheritPrefix); ok && from != "" {
+			*text = from + rest
+		}
+	}
+
+	replace(&t.Generic, from.Generic)
+	replace(&t.DE, from.DE)
+	replace(&t.EN, from.EN)
+}
+
 // OverwriteProperties merges properties from parameter definition
 func (p *Param) OverwriteProperties(withParam Param) {
+	p.Description.inherit(withParam.Description)
+	p.Help.inherit(withParam.Help)
+
 	if err := mergo.Merge(p, &withParam); err != nil {
 		panic(err)
 	}
