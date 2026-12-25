@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Chybí kapacita.",
       "charging": "nabíjení",
+      "co2": "⌀ CO₂",
+      "configure": "Nastavit nyní",
       "discharging": "vybíjení",
       "energy": "Energie",
       "gridCharge": "nabíjení z distribuční sítě",
@@ -41,7 +44,10 @@
       "holdCharge": "nabíjení zamčené",
       "holdDischarge": "vybíjení zamčené",
       "ofTotal": "ze {total}",
+      "perKWh": "za kWh",
       "power": "Výkon",
+      "price": "⌀ Cena",
+      "pvShare": "Solár",
       "soc": "Nabití"
     },
     "combined": "Kombinovaný",
@@ -179,8 +185,9 @@
       "meterNone": "Bez elektroměru",
       "meterSelectionHelpDedicatedMeter": "Níže přidejte k tomuto okruhu existující elektroměr.",
       "meterSelectionHelpGridMeter": "Použije stávající elektroměr vaší instalace.",
-      "meterSelectionHelpNoMeter": "Použije se součet všech nabíjecích bodů.",
+      "meterSelectionHelpNoMeter": "Bez měřiče se zátěž počítá jako součet všech přiřazených nabíjecích bodů, topení a podokruhů.",
       "meterSelectionLabel": "Výběr elektroměru",
+      "meterSelectionWarningNoMeter": "Spotřeba domu není zahrnuta, takže limity mohou být překročeny. Pro hlavní okruh důrazně doporučujeme použít měřič.",
       "parentCircuit": "Nadřazený okruh",
       "template": "Okruh",
       "titleAdd": "Přidat okruh",
@@ -202,6 +209,8 @@
       "meterGrid": "Síť",
       "moveHere": "Přesunout sem",
       "notAssigned": "Nepřiřazeno",
+      "peakLimit": "Limit odběru ze sítě",
+      "restartRequired": "Je vyžadován restart.",
       "selectAssign": "Klikněte na okruh pro přiřazení {title}.",
       "selectMove": "Klikněte na okruh pro přesun {title}, nebo pro odstranění.",
       "title": "Řízení zátěže",
@@ -291,13 +300,17 @@
       "identifier": "RFID identifikátor",
       "loginBlocked": "Dosažen limit přihlášení",
       "max": "maximum",
+      "maxACPower": "Max. výkon AC",
+      "maxChargePower": "Max. nabíjecí výkon",
       "maxCurrent": "Max. proud",
+      "maxDischargePower": "Max. vybíjecí výkon",
       "maxPower": "Max. výkon",
       "messengers": "Služby",
       "no": "ne",
       "odometer": "Nájezd",
       "org": "Organizace",
       "outdoorTemp": "Venkovní teplota",
+      "peakLimit": "Limit odběru ze sítě",
       "phaseCurrents": "Proud",
       "phasePowers": "Výkon",
       "phaseVoltages": "Napětí",
@@ -370,12 +383,13 @@
     "eebus": {
       "certificate": {
         "private": "Privátní klíč",
-        "public": "Veřejný klíč",
-        "title": "Ověřovací klíče"
+        "public": "Veřejný certifikát",
+        "title": "Certifikáty"
       },
       "configuredDevices": "Nakonfigurovaná zařízení",
       "description": "Nastavení, které umožňuje evcc komunikovat s dalšími zařízeními komunikujícími skrze EEBUS jako např. nabíjecí stanice, nebo chytré řízení vašeho poskytovatele energie. Všechny kroky inicializace a generování priv./veř. klíčů proběhne automaticky při prvním spuštění.",
       "descriptionAdvanced": "Žádné změny nejsou běžně potřeba. Provádějte změny, jen pokud víte co děláte. Pokud změníte SHIP identifikátor nebo klíče, bude nutné opětovně propojit zařízení.",
+      "disabled": "EEBUS je vypnutý ({flag}). Zařízení se nemohou připojit.",
       "interfaces": "Rozhraní",
       "interfacesHelp": "Omezte síťová rozhraní, která může EEBUS protokol použít abyste předešli problémům. Ponechte prázdné pro použití všech rozhrazení. Jeden vstup - jeden řádek.",
       "noConfiguredDevices": "Žádná zařízení nejsou konfigurována s pomocí SKI.",
@@ -407,6 +421,8 @@
     "form": {
       "danger": "Nebezpečí",
       "deprecated": "zastaralé",
+      "deviceValue": "Hodnota ze zařízení",
+      "deviceValueHint": "použije se, pokud je pole prázdné",
       "durationUnit": "Jednotka času pro {label}",
       "example": "Příklad",
       "optional": "volitelné"
@@ -476,6 +492,8 @@
     },
     "hems": {
       "changeConfirm": "Současná konfigurace bude smazána. Pokračovat?",
+      "countryHint": "V závislosti na vaší lokalitě mohou být k dispozici další funkce.",
+      "countryHintLink": "Nastavit zemi",
       "csv": {
         "created": "Vytvořeno",
         "finished": "Hotovo",
@@ -495,10 +513,20 @@
       "integrations": "Integrace",
       "lastEvent": "Nejnovější {timeAgo}.",
       "noEvents": "Žádné zprávy zaznamenány.",
+      "peakLimit": "Špička odběru ze sítě",
+      "peakLimitBelow": "Všechny dny tohoto měsíce jsou pod limitem.",
+      "peakLimitCircuitHint": "Musí být nastaveno řízení zátěže.",
+      "peakLimitCircuitHintLink": "Nastavit",
+      "peakLimitDayMax": "max. {power}",
+      "peakLimitDescription": "U kapacitních tarifů se část poplatku za síť odvíjí od nejvyššího 15minutového odběru ze sítě v daném měsíci. Výkon nabíjecích bodů a topení se snižuje, aby odběr zůstal pod touto hodnotou. Po jejím překročení platí nová špička jako limit až do konce měsíce, protože se stejně účtuje. Režim „Rychlé“ limit ignoruje a připouští vyšší špičku.",
+      "peakLimitExceeded": "Limit byl tento měsíc překročen.",
+      "peakLimitExceededDetail": "Limit byl poprvé překročen {date}. Do konce měsíce byl zvýšen na {power}.",
+      "peakLimitHint": "Omezuje výkon nabíjení a vytápění, aby se předešlo špičkám odběru ze sítě.",
+      "peakLimitIncomplete": "Pro některé dny tohoto měsíce chybí data.",
       "recordedEvents": "Zaznamenané zprávy",
       "staticLimits": "Statické limity",
       "template": "Integrace",
-      "title": "Vnější limit",
+      "title": "Externí limit",
       "type": {
         "custom": "Uživatelem definovaná integrace",
         "relay": "Uživatelem definovaná integrace (relé)"
@@ -530,6 +558,7 @@
         "heating": "Přidat zařízení pro vytápění"
       },
       "addMeter": "Přidat elektroměr",
+      "addTempSensor": "Přidání snímače teploty",
       "advancedConfig": "Pokročilá konfigurace",
       "cancel": "Zrušit",
       "chargerError": {
@@ -624,6 +653,8 @@
       "save": "Uložit",
       "solarShareReset": "Odebrat prahové hodnoty",
       "solarTitle": "Chování při solárním přebytku",
+      "tempSensorHelp": "Externí senzor. Nahradí teplotu hlášenou zařízením.",
+      "tempSensorLabel": "Dedikovaný senzor teploty",
       "temperatureRangeHelp": "Zobrazit rozsah pro teplotu. Neovlivňuje řízení.",
       "temperatureRangeTitle": "Rozsah teplot",
       "thresholdDisableDelayHelp": "Zastaví se, pokud po dobu {delay} není dostatek přebytku.",
@@ -805,13 +836,20 @@
       "delayHint": "Volitelný čas čekání před přístupem k jednotlivým registrům. Nutné jen pro pomalá zařízení.",
       "device": "Název zařízení",
       "deviceHint": "Příklad: / dev / ttyUSB0",
+      "encryption": "Šifrování",
+      "encryptionHintNone": "Nešifrované připojení. Používá ho většina zařízení.",
+      "encryptionHintTls": "Šifrované připojení. Přijme jakýkoli certifikát zařízení, včetně certifikátů podepsaných samotným zařízením.",
+      "encryptionHintVerified": "Šifrované připojení. Certifikát zařízení musí být pro systém důvěryhodný.",
+      "encryptionValueNone": "Žádné",
+      "encryptionValueTls": "TLS",
+      "encryptionValueVerified": "TLS, ověřené",
       "host": "IP adresa nebo název hostitele",
       "hostHint": "Příklad: 192.0.2.2",
-      "id": "Modbus IDY",
+      "id": "Modbus ID",
       "port": "Porto",
       "protocol": "Modbus protokol",
       "protocolHintRtu": "Připojení přes adaptér RS485 na Ethernet bez překladu protokolu.",
-      "protocolHintTcp": "Zařízení má nativní podporu LAN / Wifi nebo je připojeno přes adaptér RS485 na Ethernet s překladem protokolu.",
+      "protocolHintTcp": "Zařízení má nativní podporu LAN/WiFi nebo je připojeno přes adaptér RS485 na Ethernet s překladem protokolu.",
       "protocolValueRtu": "RTU",
       "protocolValueTcp": "TCP",
       "timeout": "Timeout",
@@ -869,8 +907,15 @@
       "warningUrlPath": "URL většinou nepotřebuje cestu. Jste si jisti?"
     },
     "ocpp": {
+      "addForwarding": "Přidat přeposílání",
+      "disabled": "Server OCPP je vypnutý ({flag}). Nabíječky se nemohou připojit.",
+      "forwardingStatus": {
+        "connected": "Připojeno",
+        "connecting": "Připojování",
+        "waiting": "Čekání na stanici"
+      },
       "noChargers": "Nebyly nalezeny žádné nabíječky OCPP.",
-      "stations": "ID stanice",
+      "stations": "Nabíječky OCPP",
       "stationsHelp": "Nastavené a detekované nabíječky kompatibilní s OCPP. Kromě lokálního řízení můžete nastavit přeposílání na externí server (např. pro vyúčtování).",
       "status": {
         "configured": "Není připojeno",
@@ -878,15 +923,27 @@
         "unknown": "Neznámý"
       },
       "title": "Server OCPP",
+      "unassigned": "Nepřiřazeno",
       "url": "Adresa URL serveru",
       "urlHelp": "Zkopírujte tuto adresu URL do konfigurace nabíječky. Podrobnosti najdete v příručce výrobce. Nabíječka by měla automaticky připojit svůj jedinečný identifikátor (ID stanice) k adrese URL. Ve výjimečných případech může být nutné identifikátor zadat ručně. Příklad: `{url}`"
     },
     "ocppforwarder": {
-      "description": "Přepošle OCPP zprávy tohoto zařízení na externí server (platforma pro vyúčtování, provozovatel veřejného nabíjení aj.).",
+      "description": "Přeposílá OCPP zprávy této nabíječky na externí server, například na fakturační platformu nebo reportovací službu.",
       "editTitle": "Přeposílání OCPP zpráv",
       "labelCaCert": "Certifikát serveru (CA)",
       "labelCheckInsecure": "Povolit self-signed certifikáty",
       "labelInsecure": "Ověření certifikátu",
+      "mode": {
+        "authorize": "Autorizace",
+        "control": "Řízení",
+        "help": {
+          "authorize": "Pro vyúčtování pomocí nabíjecích karet (RFID). Server schvaluje a zaznamenává každou nabíjecí relaci. Nemůže nabíječce posílat příkazy.",
+          "control": "Pro provozovatele, kteří spravují nabíječku na dálku. Server schvaluje a zaznamenává nabíjecí relace a může posílat příkazy, například spuštění, zastavení nebo změny nastavení. Příkazy mohou být v konfliktu s místním řízením nabíjení.",
+          "report": "Pro statistiky a reporty. Server přijímá všechna data o nabíjení, ale nemůže nabíjení schvalovat ani posílat příkazy."
+        },
+        "label": "Přístup",
+        "report": "Reportování"
+      },
       "password": "Heslo",
       "passwordHelp": "Pro autorizaci HTTP Basic Auth na server.",
       "status": "Stav",
@@ -917,7 +974,7 @@
       },
       "controlled": "Vypnuto automatickým řízením. Místo toho rozhoduje {optimizer}.",
       "controls": "Řídí",
-      "description": "Využívá sluneční prognózu, ceny energií a predikci spotřeby pro plánování baterie a nabíjení. Data je odeslána do optimalizátoru evcc.",
+      "description": "Využívá solární předpověď, ceny energie a vaše vzorce spotřeby k plánování baterie a nabíjení.",
       "enable": "Povolit optimalizátor",
       "info": "U nových instalací může trvat až 24 hodin, než evcc shromáždí dostatek dat.",
       "linkWord": "optimalizátor",
@@ -981,6 +1038,8 @@
       "qrInstall": "Nainstalujte si aplikaci evcc pro {ios} nebo {android}.",
       "qrScan": "Naskenujte kód fotoaparátem telefonu pro připojení. Pokud už telefon používáte, klikněte na něj.",
       "removeClient": "Odebrat klienta",
+      "required": "Toto zařízení vyžaduje vzdálený přístup.",
+      "requiredEnable": "Povolit vzdálený přístup.",
       "title": "Vzdálený přístup",
       "url": "Veřejná URL adresa",
       "username": "Uživatelské jméno"
@@ -1038,9 +1097,27 @@
         },
         "label": "Připojení k distribuční síti"
       },
+      "location": {
+        "description": "Rozpozná, které vozidlo je doma. Nabízí se také pro tarify a předpovědi. Vyhledávání adres zajišťuje {provider}.",
+        "label": "Poloha",
+        "map": "Mapa",
+        "placeholder": "Adresa nebo souřadnice",
+        "radius": "Vozidla v okruhu {distance} se považují za vozidla doma.",
+        "showMap": "Zobrazit na mapě",
+        "unresolved": "Vyberte návrh nebo zadejte souřadnice."
+      },
       "siteTitle": {
         "description": "Zobrazuje se na hlavní obrazovce a v záložce prohlížeče.",
         "label": "Název"
+      },
+      "timezone": {
+        "description": "Všechny časy se na všech zařízeních zobrazují a plánují v tomto časovém pásmu.",
+        "invalid": "Neznámé časové pásmo.",
+        "label": "Časové pásmo",
+        "notice": "Časové pásmo není nastaveno",
+        "system": "Systémové časové pásmo ({timezone})",
+        "systemUnknown": "Systémové časové pásmo",
+        "warning": "Zatím nenastaveno. Vyberte časové pásmo své lokality a uložte."
       },
       "title": "Lokalita"
     },
@@ -1079,17 +1156,24 @@
         "backup": {
           "action": "Stáhnout zálohu...",
           "confirmationButton": "Stáhnout zálohu",
-          "confirmationText": "Stáhnout soubor databáze.",
-          "description": "Zálohuje vaši konfiguraci do souboru. Tento soubor může být později použit pro obnovu, např. v případě selhání systému.",
+          "confirmationText": "Stáhněte si soubor se všemi svými daty.",
+          "description": "Uloží všechna vaše data do souboru. Soubor obsahuje hesla a přístupové tokeny vašich zařízení a služeb.",
+          "encrypt": "Zašifrovat zálohu",
+          "encryptAdminPassword": "Chráněno vaším heslem administrátora. Toto heslo budete potřebovat k obnovení zálohy.",
+          "encryptBackupPassword": "Chráněno níže uvedeným heslem. Toto heslo budete potřebovat k obnovení zálohy.",
+          "encryptDisabled": "Soubor obsahuje vaše hesla a přístupové tokeny v čitelné podobě.",
           "title": "Záloha"
         },
+        "backupPassword": "Heslo zálohy",
+        "backupPasswordRepeat": "Zopakujte heslo",
+        "backupPasswordSpaces": "Heslo nesmí začínat ani končit mezerou.",
         "cancel": "Zrušit",
         "description": "Umožňuje zálohu a obnovení dat či provedení kompletního smazání a resetu systému. Může se hodit, když chcete svá data přesunout do jiného systému.",
         "note": "Poznámka: Všechny akce uvedené výše ovlivní jen data v databázi. Data v evcc.yaml souboru zůstanou nedotčena.",
         "reset": {
           "action": "Resetovat systém...",
           "confirmationButton": "Resetovat a restartovat",
-          "confirmationText": "Dočasně smaže Vámi vybraná data. Ujistěte se, že jste prvně provedli zálohu dat.",
+          "confirmationText": "Trvale smaže vámi vybraná data. Ujistěte se, že jste si nejprve stáhli zálohu.",
           "description": "Máte problémy a chcete začít znovu? Můžete smazat data a pustit se znovu do nastavování.",
           "remote": "Vzdálený přístup",
           "remoteDescription": "Smaže konfiguraci a přihlašovací údaje.",
@@ -1101,8 +1185,10 @@
         },
         "restore": {
           "action": "Obnovit zálohu...",
+          "backupPasswordHelp": "Záloha je zašifrovaná. Zadejte heslo, které bylo použito při jejím vytvoření.",
+          "backupPasswordInvalid": "Heslo zálohy není správné.",
           "confirmationButton": "Obnovit a restartovat",
-          "confirmationText": "Přepíše celou vaši databázi. Ujistěte se, že jste prvně provedli zálohu dat.",
+          "confirmationText": "Tímto se přepíše celá vaše databáze.",
           "description": "Obnoví vaše data ze zálohy. Vaše současná data budou přepsána.",
           "labelFile": "Soubor zálohy",
           "title": "Obnovit"
@@ -1203,6 +1289,13 @@
       "description": "Data konfigurace umožňují vylepšovat EVCC. Vaše soukromí je důležité a účast je zcela dobrovolná.",
       "title": "Telemetrie"
     },
+    "tempsensor": {
+      "generic": "Obecné integrace",
+      "specific": "Specifické integrace",
+      "template": "Výrobce",
+      "titleAdd": "Přidání snímače teploty",
+      "titleEdit": "Upravit snímač teploty"
+    },
     "title": {
       "description": "Zobrazeno na hlavní obrazovce a kartě prohlížeče.",
       "label": "Název",
@@ -1279,6 +1372,7 @@
       "batteryCharge": "Nabíjení baterie",
       "batteryDischarge": "Vybíjení baterie",
       "charging": "Nabíjení",
+      "directUse": "Přímá spotřeba",
       "export": "Export do sítě",
       "grid": "Odběr ze sítě",
       "heating": "Vytápění",
@@ -1286,6 +1380,7 @@
       "overview": "Přehled",
       "pv": "Výroba",
       "title": "Tok energie",
+      "totalConsumption": "Celková spotřeba",
       "usage": "Využití",
       "withdrawal": "Odběr"
     },
@@ -1345,14 +1440,16 @@
     "stat": {
       "autarky": "Soběstačnost",
       "co2Saved": "Ušetřené CO₂",
-      "co2SavedTooltip": "Ve srovnání s odběrem spotřebovaných {energy} ze sítě.",
+      "co2SavedTooltip": "Ve srovnání s {energy} při průměrné emisní intenzitě CO₂ sítě v tomto období.",
       "configure": "Nastavit nyní",
+      "fromGrid": "{value} ze sítě",
       "noCo2": "Žádná data o CO₂.",
       "noPrice": "Žádná data o cenách.",
       "savings": "Úspory",
-      "savingsTooltip": "Ve srovnání s nákupem spotřebovaných {energy} ze sítě.",
+      "savingsTooltip": "Ve srovnání s {energy} při průměrné ceně elektřiny ze sítě v tomto období.",
       "versus": "{value} oproti {reference}"
     },
+    "summary": "Souhrn",
     "title": "Energie"
   },
   "footer": {
@@ -1360,9 +1457,9 @@
       "greenEnergy": "Solár",
       "greenEnergySub1": "nabito s evcc",
       "greenEnergySub2": "od října 2022",
-      "greenShare": "Solární sdílení",
-      "greenShareSub1": "energie poskytnuta",
-      "greenShareSub2": "solární, a bateriové úložiště",
+      "greenShare": "Soběstačnost",
+      "greenShareSub1": "podíl",
+      "greenShareSub2": "vlastní vyrobené energie",
       "power": "Dobíjecí energie",
       "powerSub1": "{activeClients} z {totalClients} účastníků",
       "powerSub2": "právě nabíjí.",
@@ -1519,7 +1616,7 @@
     "issueDescription": "Našli jste podivné nebo nesprávné chování?",
     "logsButton": "Zobrazit protokoly",
     "logsDescription": "Zkontrolujte protokoly na chyby.",
-    "modalTitle": "Protřebujete pomoc?",
+    "modalTitle": "Potřebujete pomoc?",
     "primaryActions": "Něco nefunguje, jak má? Tohle jsou dobrá místa, kde získat pomoc.",
     "restart": {
       "cancel": "Zrušit",
@@ -1647,7 +1744,8 @@
         "continuousCo2Description": "Vybírá čas s nejnižším CO2 bez přerušení.",
         "continuousPriceDescription": "Vybere nejlevnější časový interval pro nabíjení bez přerušování nabíjení.",
         "disabledDescription": "Vyžaduje dynamický tarif nebo předpověď CO₂.",
-        "label": "Optimalizace"
+        "label": "Optimalizace",
+        "optimizerDescription": "{optimizer} vždy vybírá nejlevnější časy, což může nabíjení přerušovat. Pro nepřetržité nabíjení omezte automatické řízení na „Domácí baterie“."
       },
       "planNumber": "Plán {number}",
       "precondition": {
@@ -1664,7 +1762,8 @@
       "repeatingPlans": "Opakující se plány",
       "selectAll": "Vybrat vše",
       "strategy": {
-        "label": "Strategie nabíjení"
+        "label": "Strategie nabíjení",
+        "optimizerHint": "{optimizer} zatím nezohledňuje nastavení optimalizace a vždy vybírá nejlevnější sloty. Pokud to potřebujete, omezte automatické řízení na „Domácí baterie“."
       },
       "time": "Čas",
       "title": "Plán",
@@ -1690,19 +1789,22 @@
       "forecast": "Předpověď",
       "forecastTooltip": "předpověď: zbývající solární výroba dnes",
       "gridImport": "Odběr ze sítě",
+      "heaters": "Topení | Topení",
       "homePower": "Spotřeba domu",
-      "loadpoints": "Nabíječka | Nabíječka | {count} nabíječek",
+      "loadpoints": "Nabíječka | Nabíječky",
       "loadpointsLimit": "{limit} limit",
       "noEnergy": "Žádná data z měřiče",
       "pv": "FVE",
       "pvExport": "Export do sítě",
       "pvProduction": "Výroba",
-      "selfConsumption": "Vlastní výroba",
+      "selfConsumption": "Vlastní spotřeba",
       "toggleDetails": "Tok energie"
     },
     "heatingStatus": {
       "charging": "Ohřívání…",
       "connected": "Pohotovostní režim.",
+      "feedinPriorityPausing": "Vytápění pozastaveno pro maximální export do sítě.",
+      "feedinPriorityReducing": "Vytápění sníženo na minimum pro maximální export do sítě.",
       "minTemp": "Minimální ohřev do {temp}.",
       "suggestionStartTooltip": "Optimalizátor doporučuje ohřev nyní.",
       "suggestionStopTooltip": "Optimalizátor doporučuje pozastavit ohřev.",
@@ -1711,7 +1813,7 @@
     },
     "hemsWarning": {
       "consumption": "Spotřeba",
-      "feedIn": "Export",
+      "feedIn": "Export do sítě",
       "title": "Externí limit: aktívní"
     },
     "loadpoint": {
@@ -1724,6 +1826,7 @@
       "fallbackName": "Nabíjecí bod",
       "finished": "Čas dokončení",
       "last24hEnergy": "Posledních 24h",
+      "last24hShort": "24 h",
       "last7dEnergy": "Poslední 7 dní",
       "last7dShort": "7 dní",
       "phasesMismatch": "Aktivních je více fází, než je nastaveno. Zkontrolujte nastavení fází.",
@@ -1732,6 +1835,7 @@
       "remaining": "Zbývající",
       "remoteDisabledHard": "{source}: vypnut",
       "remoteDisabledSoft": "{source}: adaptivní nabíjení ze slunce vypnuto",
+      "session": "Relace",
       "solar": "Solár",
       "todayEnergy": "Dnes"
     },
@@ -1759,7 +1863,7 @@
         "label": "Min. Proud"
       },
       "minTemp": {
-        "description": "Pod {0} baterie a energie ze sítě jsou použity v solárním režimu pro udržení této teploty.",
+        "description": "Pod {0} se k udržení této teploty v chytrém režimu využívá také energie z baterie a ze sítě.",
         "label": "Min. teplota"
       },
       "phasesConfigured": {
@@ -1782,18 +1886,19 @@
         },
         "heating": {
           "description": "Alespoň {share} minimálního topného výkonu musí pocházet ze solárních přebytků.",
-          "descriptionFull": "Topení začne, jakmile přebytek pokryje minimální topný výkon.",
-          "descriptionZero": "Topení začne, jakmile je k dispozici nějaký přebytek."
+          "descriptionFull": "Vytápění začne, jakmile přebytek pokryje minimální topný výkon.",
+          "descriptionZero": "Vytápění začne, jakmile je k dispozici nějaký přebytek."
         },
         "label": "Solární podíl",
-        "thresholdsHint": "Jsou nastaveny výkonové prahy nabíjení. Pro použití tohoto posuvníku je odeberte.",
-        "thresholdsHintYaml": "Jsou nastaveny výkonové prahy nabíjení. Pro použití tohoto posuvníku odeberte prahy zapnutí/vypnutí tohoto nabíjecího bodu v souboru evcc.yaml.",
+        "thresholdsHint": "Jsou nastaveny výkonové prahy nabíjení. Chcete-li použít tento posuvník, odeberte je.",
+        "thresholdsHintYaml": "Jsou nastaveny výkonové prahy nabíjení. Chcete-li použít tento posuvník, odeberte prahy zapnutí/vypnutí tohoto nabíjecího bodu v souboru evcc.yaml.",
         "thresholdsLink": "Upravit konfiguraci"
       },
       "title": "Nastavení {0}",
       "vehicle": "Vozidlo"
     },
     "mode": {
+      "boost": "Boost",
       "minpv": "Min+Solar",
       "normal": "Normální",
       "now": "Rychlé",
@@ -1807,7 +1912,7 @@
       "logout": "odhlásit"
     },
     "setup": {
-      "description": "Přidejte svá zařízení, uvidíte tok energie a začnete nabíjet ze solární energie.",
+      "description": "Přidejte svá zařízení, abyste viděli tok energie a mohli začít nabíjet solární energií.",
       "start": "Zahájit nastavení",
       "title": "Vítejte!"
     },
@@ -1846,7 +1951,7 @@
     },
     "targetChargePlan": {
       "chargeDuration": "Čas nabíjení",
-      "co2Label": "CO₂ emise ⌀",
+      "co2Label": "Emise CO₂ ⌀",
       "optimizerHint": "Poznámka: Tento plán vytvořil {optimizer}.",
       "priceLabel": "Cena energie",
       "timeRange": "{day} {range} h",
@@ -1863,7 +1968,7 @@
       "fallbackName": "Vozidlo",
       "moreActions": "Více akcí",
       "none": "Žádné vozidlo",
-      "notReachable": "K vozidlu se nedalo připojit. Zkuste restarovat evcc.",
+      "notReachable": "K vozidlu se nedalo připojit. Zkuste restartovat evcc.",
       "targetSoc": "Maximální úroveň nabití",
       "temp": "Teplota",
       "tempLimit": "Cílová teplota",
@@ -1873,7 +1978,7 @@
     "vehicleSettings": {
       "connectedTo": "připojeno k {0}",
       "description": "Tato výchozí nastavení jsou použita při připojení vozidla k nabíjení.",
-      "editHint": "Přidat nebo upravit vozidla v {0}.",
+      "editHint": "Vozidla lze upravit zde: {0}.",
       "keepAsIs": "Ponechat",
       "learnMore": "Zjistit více.",
       "limitSoc": "Výchozí limit",
@@ -1905,6 +2010,7 @@
       "disconnected": "Odpojeno.",
       "feedinPriorityNextStart": "Vysoká cena výkupu začne za {duration}.",
       "feedinPriorityPausing": "Nabíjení z FVE pozastaveno pro maximální dodávku do distribuční sítě.",
+      "feedinPriorityReducing": "Nabíjení sníženo na minimum pro maximální export do sítě.",
       "finished": "Dokončeno.",
       "minCharge": "Okamžité nabíjení na {soc}.",
       "optimizerControlledTooltip": "Automatické řízení. Optimalizátor spouští a zastavuje nabíjení.",
@@ -1920,6 +2026,7 @@
       "vehicleLimit": "Limit vozidla",
       "vehicleLimitReached": "Limit vozidla dosažen.",
       "waitForAuthorization": "Připojeno. Čekám na autorizaci…",
+      "waitForCharger": "Připojeno. Čekám na nabíječku…",
       "waitForVehicle": "Připraveno. Čekám na vozidlo…",
       "welcome": "Krátké počáteční nabíjení pro potvrzení připojení."
     },
@@ -1944,15 +2051,16 @@
     "back": "Zpět",
     "battery": {
       "add": "Přidat domácí baterii",
-      "description": "Přidejte baterii, aby ji nabíjení zohledňovalo a vy viděli, co dělá.",
+      "description": "Přidejte svou baterii, aby ji nabíjení zohledňovalo a abyste viděli, co dělá.",
       "none": "Bez domácí baterie",
       "title": "Máte domácí baterii?"
     },
     "checklist": {
       "dismiss": "Zahodit",
-      "legacyTariffs": "Používá se stará konfigurace tarifů.",
+      "legacyTariffs": "Používá se zastaralá konfigurace tarifů.",
       "progress": "Hotovo {done} z {total}",
-      "title": "Dokončete nastavení"
+      "suggestions": "1 návrh | {count} návrhů",
+      "title": "Vaše nastavení"
     },
     "control": {
       "description": "Začněte tím prvním. Další můžete přidat později na stránce konfigurace.",
@@ -1963,13 +2071,13 @@
       "close": "Pokračovat ke konfiguraci",
       "description": "Konfigurace se použije po restartu. Poté můžete prozkoumat funkce. Vozidla, tarify a další lze přidat kdykoli.",
       "restart": "Restartovat",
-      "title": "Je hotovo"
+      "title": "Hotovo"
     },
     "grid": {
       "add": "Přidat elektroměr sítě",
       "confirm": "Měřič sítě je základem pro nabíjení z přebytků a statistiky energie. Doporučujeme jej přidat.",
       "confirmNone": "Pokračovat bez něj",
-      "description": "Měří odběr ze sítě i dodávku do sítě v bodě připojení. Zpřesňuje nabíjení z přebytků.",
+      "description": "Měří odběr ze sítě i export do sítě v bodě připojení. Zpřesňuje nabíjení z přebytků.",
       "none": "Bez elektroměru připojení k distribuci",
       "title": "Máte měřič sítě?"
     },
@@ -1981,28 +2089,28 @@
       "gridExport": "Tarif výkupu energie",
       "gridImport": "Tarif dodávky energie",
       "heater": "Topení",
-      "loadpoint": "Nabíjecí místo",
-      "pv": "Solární systém",
+      "loadpoint": "Nabíjecí bod",
+      "pv": "Fotovoltaická elektrárna",
       "solar": "Solární předpověď"
     },
     "password": {
-      "description": "Chrání nastavení konfigurace před neoprávněnými změnami. Zapamatujte si je, jednoduchý způsob obnovy neexistuje.",
-      "disabled": "Ověřování je vypnuto ({flag}). Kdokoli se síťovým přístupem může měnit konfiguraci, číst uložené přihlašovací údaje a spouštět skripty. Zabezpečte přístup jiným způsobem.",
+      "description": "Chrání nastavení konfigurace před neoprávněnými změnami. Zapamatujte si ho, neexistuje snadný způsob, jak ho obnovit.",
+      "disabled": "Ověřování je vypnuto ({flag}). Kdokoli s přístupem k síti může měnit konfiguraci, číst uložené přihlašovací údaje a spouštět skripty. Zabezpečte přístup jiným způsobem.",
       "title": "Nastavit heslo administrátora"
     },
     "pv": {
-      "add": "Přidat solární systém",
+      "add": "Přidat fotovoltaickou elektrárnu",
       "description": "Měří solární výrobu. Potřebné pro solární podíl a nabíjení z přebytků.",
-      "none": "Bez solárního systému",
-      "title": "Máte solární systém?"
+      "none": "Bez fotovoltaické elektrárny",
+      "title": "Máte fotovoltaickou elektrárnu?"
     },
     "site": {
       "currencyHint": "např. {price}, {amount}",
       "defaultTitle": "Domov",
       "description": "Pár základních údajů o vašem domově. Kdykoli je můžete změnit.",
-      "title": "Vaše místo"
+      "title": "Vaše lokalita"
     },
-    "skip": "Přeskočit",
+    "skip": "Přeskočit nastavení",
     "step": "Krok {step} z {total}",
     "welcome": {
       "description": "Nastavte nejdůležitější části své domácí instalace a začněte s chytrým nabíjením.",
@@ -2029,7 +2137,7 @@
     "date": "Opakování",
     "delete": "Smazat",
     "finished": "Ukončeno",
-    "meter": "Měřič",
+    "meter": "Stav měřiče",
     "meterstart": "Měřič začátek",
     "meterstop": "Měřič konec",
     "odometer": "Ujetých kilometrů",
@@ -2156,7 +2264,7 @@
       "show": "Zobrazit {title}"
     },
     "sponsorToken": {
-      "expires": "Váš sponzorský token vyprší za {inXDays}.",
+      "expires": "Váš sponzorský token vyprší {inXDays}.",
       "expiresUpdateUi": "{getNewToken} a aktualizujte ho zde.",
       "expiresUpdateYaml": "{getNewToken} a aktualizujte ho ve vašem evcc.yaml.",
       "getNewToken": "Vezmi čerstvý",
@@ -2190,10 +2298,10 @@
     "batteryDescription": "Nabíjí baterii FVE z distribuční sítě.",
     "cheapTitle": "Levné nabíjení ze sítě",
     "cleanTitle": "Čisté nabíjení ze sítě",
-    "co2Label": "CO₂ emise",
+    "co2Label": "Emise CO₂",
     "co2Limit": "Limit CO₂",
     "enable": "Povolit limit",
-    "loadpointDescription": "Umožňuje dočasné okamžité nabíjení i v solárním režimu.",
+    "loadpointDescription": "Umožňuje dočasné rychlé nabíjení v chytrém režimu.",
     "modalTitle": "Smart Grid Nabíjení",
     "none": "žádné",
     "priceLabel": "Cena energie",
@@ -2204,10 +2312,15 @@
   },
   "smartFeedInPriority": {
     "activeHoursLabel": "Aktivní čas",
-    "batteryDescription": "Vybíjí domácí baterii do sítě, dokud je cena výkupu vysoká.",
+    "batteryDescription": "Vybíjí domácí baterii do sítě, dokud je výkupní cena vysoká.",
     "description": "Pozastaví nabíjení pro maximalizaci výdělečné dodávky do distribuční sítě.",
+    "descriptionAlwaysCharge": "Při vysokých cenách snižuje nabíjení na minimum, aby měl přednost výhodný export do sítě. Pokud je zapnuto „Plynule nabíjet“, nabíjení se nepozastaví.",
+    "descriptionAlwaysChargeHeating": "Při vysokých cenách snižuje vytápění na minimum, aby měl přednost výhodný export do sítě. Pokud je zapnuto „Vždy topit“, vytápění se nepozastaví.",
+    "descriptionHeating": "Při vysokých cenách pozastaví vytápění, aby měl přednost výhodný export do sítě.",
+    "pausedHoursLabel": "Pozastaveno",
     "priceLabel": "Cena výkupu energie",
     "priceLimit": "Cenový strop pro výkup energie",
+    "reducedHoursLabel": "Sníženo",
     "resetWarning": "Nenastavili jste žádný dynamický tarif výkupu energie. Přesto je nastavení limit {limit}. Zkontrolujte konfiguraci.",
     "title": "Priorita výkupu energie"
   },

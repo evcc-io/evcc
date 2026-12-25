@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Kapacitet mangler.",
       "charging": "lader",
+      "co2": "⌀ CO₂",
+      "configure": "Konfigurer nu",
       "discharging": "aflader",
       "energy": "Energi",
       "gridCharge": "netladning",
@@ -41,7 +44,10 @@
       "holdCharge": "ladning låst",
       "holdDischarge": "afladning låst",
       "ofTotal": "af {total}",
+      "perKWh": "per kWh",
       "power": "Effekt",
+      "price": "⌀ Pris",
+      "pvShare": "Sol",
       "soc": "Batteriniveau"
     },
     "combined": "Samlet",
@@ -179,8 +185,9 @@
       "meterNone": "Ingen måler",
       "meterSelectionHelpDedicatedMeter": "Tilføj en eksisterende måler til nedenstående kredsløb.",
       "meterSelectionHelpGridMeter": "Bruger den eksisterende elnetsmåler i installationen.",
-      "meterSelectionHelpNoMeter": "Summen af alle ladepunkter bruges.",
+      "meterSelectionHelpNoMeter": "Uden en måler beregnes belastningen som summen af alle benyttede ladepunkter, varmeenheder og kredsløb.",
       "meterSelectionLabel": "Vælg måler",
+      "meterSelectionWarningNoMeter": "Husets forbrug er ikke inkluderet, så grænserne kan overskrides. Det anbefales kraftigt at bruge en måler til hovedkredsløbet.",
       "parentCircuit": "Overordnet kredsløb",
       "template": "Kredsløb",
       "titleAdd": "Tilføj kredsløb",
@@ -530,6 +537,7 @@
         "heating": "Tilføj varmelegeme"
       },
       "addMeter": "Tilføj måler",
+      "addTempSensor": "Tilføj temperaturmåler",
       "advancedConfig": "Avanceret konfiguration",
       "cancel": "Afbryd",
       "chargerError": {
@@ -624,6 +632,8 @@
       "save": "Gem",
       "solarShareReset": "Fjern grænser",
       "solarTitle": "Sol overskud opførsel",
+      "tempSensorHelp": "Ekstern måler. Erstatter temperaturmåling fra enheden.",
+      "tempSensorLabel": "Dedikeret temeperaturmåler",
       "temperatureRangeHelp": "Visningsområde for temperaturbjælken. Påvirker ikke styringen.",
       "temperatureRangeTitle": "Temperatur område",
       "thresholdDisableDelayHelp": "Stopper når der ikke er nok overskud i {delay}.",
@@ -811,7 +821,7 @@
       "port": "Port",
       "protocol": "Modbus protokol",
       "protocolHintRtu": "Forbindelse gennem en RS485 til Ethernet-adapter uden protokoloversættelse.",
-      "protocolHintTcp": "Enheden har indbygget LAN/Wifi-understøttelse eller er forbundet via en RS485 til Ethernet-adapter med protokoloversættelse.",
+      "protocolHintTcp": "Enheden har indbygget LAN/WiFi-understøttelse eller er forbundet via en RS485 til Ethernet-adapter med protokoloversættelse.",
       "protocolValueRtu": "RTU",
       "protocolValueTcp": "TCP",
       "timeout": "Timeout",
@@ -869,8 +879,14 @@
       "warningUrlPath": "URL’en kræver som regel ikke en sti. Er du sikker på, at det er rigtigt?"
     },
     "ocpp": {
+      "addForwarding": "Tilføj videresendelse",
+      "forwardingStatus": {
+        "connected": "Forbundet",
+        "connecting": "Forbinder",
+        "waiting": "Venter på station"
+      },
       "noChargers": "Ingen OCPP-ladere fundet.",
-      "stations": "Station ID'er",
+      "stations": "OCPP ladere",
       "stationsHelp": "Konfigurerede og fundne OCPP ladere. Udover lokal kontrol kan du videresende beskeder til en ekstern server (f.eks. til regninger).",
       "status": {
         "configured": "Ikke tilsluttet",
@@ -878,15 +894,27 @@
         "unknown": "Ukendt"
       },
       "title": "OCPP Server",
+      "unassigned": "Ikke tildelt",
       "url": "Server URL",
       "urlHelp": "Kopier denne URL til din laders opsætning. Tjek producentens vejledning for detaljer. Laderen tilføjer normalt automatisk sit unikke ID (stations-id) til URL’en. I sjældne tilfælde skal ID’et angives manuelt. Eksempel: {url}"
     },
     "ocppforwarder": {
-      "description": "Videresend denne laders OCPP beskeder til en ekstern server (regnings platform, DSO osv.) ud over evcc.",
+      "description": "Videresend denne laders OCPP beskeder til en ekstern server, f.eks en betalingsplatform eller en rapporteringstjeneste.",
       "editTitle": "OCPP videresend",
       "labelCaCert": "Server certifikat (CA)",
       "labelCheckInsecure": "Tillad selv-signerede certifikater",
       "labelInsecure": "Certifikat validerering",
+      "mode": {
+        "authorize": "Godkend",
+        "control": "Kontroller",
+        "help": {
+          "authorize": "Til afregning med ladekort (RFID). Serveren godkender hver ladesession og registrerer den. Den kan ikke sende kommandoer til ladestanderen.",
+          "control": "Til operatører, der fjernadministrerer ladestanderen. Serveren godkender og registrerer ladesessioner og kan sende kommandoer som start, stop eller ændring af indstillinger. Kommandoerne kan komme i konflikt med den lokale ladestyring.",
+          "report": "Til statistik og rapportering. Serveren modtager alle opladningsdata, men kan hverken godkende opladning eller sende kommandoer."
+        },
+        "label": "Adgang",
+        "report": "Rapporter"
+      },
       "password": "Kodeord",
       "passwordHelp": "Til HTTP Basic Authentication mod den eksterne server.",
       "status": "Status",
@@ -981,6 +1009,8 @@
       "qrInstall": "Installer evcc appen for {ios} eller {android}.",
       "qrScan": "Skan koden med telefonens kamera for at forbinde. Klik på det hvis du allerede bruger telefonen.",
       "removeClient": "Fjern klient",
+      "required": "Denne enhed kræver fjernadgang.",
+      "requiredEnable": "Aktiver fjernadgang.",
       "title": "Fjernadgang",
       "url": "Offentlig URL",
       "username": "Brugernavn"
@@ -1041,6 +1071,15 @@
       "siteTitle": {
         "description": "Vises på hovedskærmen og i browserfanen.",
         "label": "Titel"
+      },
+      "timezone": {
+        "description": "Alle tidspunkter vises og planlægges i denne tidszone på alle enheder.",
+        "invalid": "Ukendt tidszone.",
+        "label": "Tidszone",
+        "notice": "Tidszone er ikke indstillet",
+        "system": "Systemets tidszone ({timezone})",
+        "systemUnknown": "Systemets tidszone",
+        "warning": "Endnu ikke indstillet. Vælg din tidszone og gem."
       },
       "title": "Anlæg"
     },
@@ -1203,6 +1242,13 @@
       "description": "Konfigurér datadeling for at hjælpe med at forbedre evcc. Din privatlivsbeskyttelse er vigtig for os, og deltagelse er helt frivillig.",
       "title": "Telemetri"
     },
+    "tempsensor": {
+      "generic": "Generiske integrationer",
+      "specific": "Specifikke integrationer",
+      "template": "Producent",
+      "titleAdd": "Tilføj temperaturmåler",
+      "titleEdit": "Rediger temperaturmåler"
+    },
     "title": {
       "description": "Vises på hovedskærm og på browserfane.",
       "label": "Titel",
@@ -1279,6 +1325,7 @@
       "batteryCharge": "Batteriopladning",
       "batteryDischarge": "Batteriaflading",
       "charging": "Oplader",
+      "directUse": "Brugt direkte",
       "export": "Eksport til elnettet",
       "grid": "Import fra elnettet",
       "heating": "Opvarmning",
@@ -1286,6 +1333,7 @@
       "overview": "Overblik",
       "pv": "Produktion",
       "title": "Energiflow",
+      "totalConsumption": "Samlet forbrug",
       "usage": "Forbrugsfordeling,",
       "withdrawal": "Aftager"
     },
@@ -1345,14 +1393,14 @@
     "stat": {
       "autarky": "Selvforsyningsgrad",
       "co2Saved": "CO₂ sparet",
-      "co2SavedTooltip": "Sammenlignet med at trække den forbrugte {energy} fra elnettet.",
+      "co2SavedTooltip": "Sammenlignet med {energy} ud fra periodens gennemsnitlige CO₂-intensitet fra elnettet.",
       "configure": "Konfigurer nu",
       "energy": "Energi",
       "fromGrid": "{value} fra elnettet",
       "noCo2": "Ingen CO₂ data.",
       "noPrice": "Ingen pris data.",
       "savings": "Besparelser",
-      "savingsTooltip": "Sammenlignet med at købe det brugte {energy} fra elnettet.",
+      "savingsTooltip": "Sammenlignet med {energy} ud fra periodens gennemsnitlige elpris.",
       "versus": "{value} vs. {reference}"
     },
     "summary": "Oversigt",
@@ -1363,9 +1411,9 @@
       "greenEnergy": "Solenergi",
       "greenEnergySub1": "oplader med evcc",
       "greenEnergySub2": "siden oktober 2022",
-      "greenShare": "Solandel",
-      "greenShareSub1": "strøm leveret af",
-      "greenShareSub2": "sol og hjemmebatteri",
+      "greenShare": "Selvforsyningsgrad",
+      "greenShareSub1": "andel",
+      "greenShareSub2": "egenproduceret energi",
       "power": "Opladningsstrøm",
       "powerSub1": "{activeClients} af {totalClients} deltagere",
       "powerSub2": "oplader.",
@@ -1709,6 +1757,8 @@
     "heatingStatus": {
       "charging": "Opvarmer…",
       "connected": "Standby.",
+      "feedinPriorityPausing": "Opvarmning pauseret for at maksimere indfødning.",
+      "feedinPriorityReducing": "Opvarmning reduceret til minimum for at maksimere indfødning.",
       "minTemp": "Minimum opvarmning til {temp}.",
       "suggestionStartTooltip": "Optimering anbefaler opvarmning nu.",
       "suggestionStopTooltip": "Optimering anbefaler at pause opvarmningen.",
@@ -1914,6 +1964,7 @@
       "disconnected": "Afbrudt.",
       "feedinPriorityNextStart": "Høj indføringspris i {duration}.",
       "feedinPriorityPausing": "Solopladning sat på pause for at maksimere nettilførsel.",
+      "feedinPriorityReducing": "Opladning reduceret til minimum for at maksimere indfødning.",
       "finished": "Færdig.",
       "minCharge": "Minimum opladning til {soc}.",
       "optimizerControlledTooltip": "Automatic styring. Optimizer starter og stopper opladning.",
@@ -2216,8 +2267,13 @@
     "activeHoursLabel": "Aktiv tid",
     "batteryDescription": "Aflader hjemmebatteriet til elnettet, når indfødningsprisen er høj.",
     "description": "Sætter opladningen på pause under høje priser for at prioritere rentabel nettilførsel.",
+    "descriptionAlwaysCharge": "Reducerer opladningen til et minimum ved høje elpriser for at prioritere indtægtsgivende indfødning. Opladningen sættes ikke på pause, når »Oplad altid« er aktiveret.",
+    "descriptionAlwaysChargeHeating": "Reducerer opvarmning et minimum ved høje elpriser for at prioritere indtægtsgivende indfødning. Opladningen sættes ikke på pause, når »Oplad altid« er aktiveret.",
+    "descriptionHeating": "Pauserer opvarmning ved høje elpriser for at prioritere indtægtsgivende indfødning.",
+    "pausedHoursLabel": "Pause",
     "priceLabel": "Indfødningspris",
     "priceLimit": "Indfødningsgrænse",
+    "reducedHoursLabel": "Reduceret",
     "resetWarning": "Der er ingen dynamisk indfødnings tarif konfigureret. Der er dog stadig en grænse på {limit}. Ryd op i din konfiguration?",
     "title": "Indfødnings prioritet"
   },
