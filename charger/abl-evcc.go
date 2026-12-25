@@ -22,8 +22,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,6 +34,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/sponsor"
+	"go.bug.st/serial"
 )
 
 // ABLevcc charger implementation for the pre-modbus ABL SURSUM EVCC controller
@@ -40,8 +43,9 @@ type ABLevcc struct {
 	log     *util.Logger
 	mu      sync.Mutex
 	uri     string
+	device  string
 	timeout time.Duration
-	conn    net.Conn
+	conn    ablEvccConn
 	r       *bufio.Reader
 	addr    uint8
 	curr    int // duty cycle in 0.1% steps
@@ -49,7 +53,40 @@ type ABLevcc struct {
 	enabled bool
 }
 
+// ablEvccConn is the transport with net.Conn deadline semantics
+type ablEvccConn interface {
+	io.ReadWriteCloser
+	SetReadDeadline(t time.Time) error
+}
+
+// ablEvccSerial adapts a serial port to net.Conn deadline semantics
+type ablEvccSerial struct {
+	serial.Port
+	deadline time.Time
+}
+
+func (p *ablEvccSerial) SetReadDeadline(t time.Time) error {
+	p.deadline = t
+	return nil
+}
+
+// Read returns an error on timeout, which the serial port signals as (0, nil)
+func (p *ablEvccSerial) Read(b []byte) (int, error) {
+	if err := p.Port.SetReadTimeout(max(time.Until(p.deadline), 0)); err != nil {
+		return 0, err
+	}
+
+	n, err := p.Port.Read(b)
+	if n == 0 && err == nil {
+		return 0, os.ErrDeadlineExceeded
+	}
+
+	return n, err
+}
+
 const (
+	ablEvccBaudrate = 38400 // fixed line speed, 8N1
+
 	ablEvccCmdFirmware   = 1
 	ablEvccCmdStatus     = 2
 	ablEvccCmdCpVoltage  = 7
@@ -97,6 +134,7 @@ func init() {
 func NewABLevccFromConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
 	cc := struct {
 		URI     string
+		Device  string
 		Address uint8
 		Timeout time.Duration
 	}{
@@ -108,13 +146,17 @@ func NewABLevccFromConfig(ctx context.Context, other map[string]any) (api.Charge
 		return nil, err
 	}
 
-	return NewABLevcc(ctx, cc.URI, cc.Address, cc.Timeout)
+	return NewABLevcc(ctx, cc.URI, cc.Device, cc.Address, cc.Timeout)
 }
 
 // NewABLevcc creates an ABL EVCC charger
-func NewABLevcc(ctx context.Context, uri string, addr uint8, timeout time.Duration) (api.Charger, error) {
+func NewABLevcc(ctx context.Context, uri, device string, addr uint8, timeout time.Duration) (api.Charger, error) {
 	if addr < 1 || addr > 8 {
 		return nil, fmt.Errorf("invalid address: %d", addr)
+	}
+
+	if (uri == "") == (device == "") {
+		return nil, errors.New("can only have either uri or device")
 	}
 
 	// keep before connecting- the template test instantiates every template
@@ -125,6 +167,7 @@ func NewABLevcc(ctx context.Context, uri string, addr uint8, timeout time.Durati
 	wb := &ABLevcc{
 		log:     util.NewLogger("abl-evcc"),
 		uri:     uri,
+		device:  device,
 		timeout: timeout,
 		addr:    addr,
 		curr:    ablEvccPwm(ablEvccMinCurrent),
@@ -185,9 +228,27 @@ func (wb *ABLevcc) transact(cmd uint8, payload string) (string, error) {
 	return res, err
 }
 
+func (wb *ABLevcc) connect() (ablEvccConn, error) {
+	if wb.device == "" {
+		return net.DialTimeout("tcp", wb.uri, wb.timeout)
+	}
+
+	port, err := serial.Open(wb.device, &serial.Mode{
+		BaudRate: ablEvccBaudrate,
+		DataBits: 8,
+		Parity:   serial.NoParity,
+		StopBits: serial.OneStopBit,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &ablEvccSerial{Port: port}, nil
+}
+
 func (wb *ABLevcc) exchange(cmd uint8, payload string) (string, error) {
 	if wb.conn == nil {
-		conn, err := net.DialTimeout("tcp", wb.uri, wb.timeout)
+		conn, err := wb.connect()
 		if err != nil {
 			return "", err
 		}

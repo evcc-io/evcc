@@ -20,6 +20,9 @@ params:
     type: duration
     default: 0.1s
     advanced: true
+  - name: timeout
+    default: 2s
+    advanced: true
   - preset: battery-params
   - name: maxchargepower
     default: 10000
@@ -44,6 +47,7 @@ render: |
       decode: int16
     scale: -1
     delay: {{ .delay }}
+    timeout: {{ .timeout }}
   energy:
     source: aa55udp
     host: {{ or .host .uri }}
@@ -53,6 +57,7 @@ render: |
       decode: float32
     scale: 0.001
     delay: {{ .delay }}
+    timeout: {{ .timeout }}
   {{- end }}
   {{- if eq .usage "pv" }}
   power:
@@ -68,6 +73,7 @@ render: |
         address: 35105   # Ppv1
         decode: uint32nan
       delay: {{ .delay }}
+      timeout: {{ .timeout }}
     - source: aa55udp
       host: {{ or .host .uri }}
       id: 247
@@ -78,6 +84,7 @@ render: |
         address: 35109   # Ppv2
         decode: uint32nan
       delay: {{ .delay }}
+      timeout: {{ .timeout }}
     - source: aa55udp
       host: {{ or .host .uri }}
       id: 247
@@ -88,6 +95,7 @@ render: |
         address: 35113   # Ppv3
         decode: uint32nan
       delay: {{ .delay }}
+      timeout: {{ .timeout }}
     - source: aa55udp
       host: {{ or .host .uri }}
       id: 247
@@ -98,6 +106,7 @@ render: |
         address: 35117   # Ppv4
         decode: uint32nan
       delay: {{ .delay }}
+      timeout: {{ .timeout }}
   energy:
     source: aa55udp
     host: {{ or .host .uri }}
@@ -110,6 +119,7 @@ render: |
       decode: uint32nan
     scale: 0.1
     delay: {{ .delay }}
+    timeout: {{ .timeout }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -123,6 +133,7 @@ render: |
       address: 35182     # battery power
       decode: int32
     delay: {{ .delay }}
+    timeout: {{ .timeout }}
   energy:
     source: aa55udp
     host: {{ or .host .uri }}
@@ -135,6 +146,7 @@ render: |
       decode: uint32nan
     scale: 0.1
     delay: {{ .delay }}
+    timeout: {{ .timeout }}
   soc:
     source: aa55udp
     host: {{ or .host .uri }}
@@ -146,6 +158,7 @@ render: |
       address: 37007     # soc
       decode: uint16nan
     delay: {{ .delay }}
+    timeout: {{ .timeout }}
   batterymode:
     source: switch
     switch:
@@ -164,6 +177,7 @@ render: |
               type: writesingle
               encoding: uint16
             delay: {{ .delay }}
+            timeout: {{ .timeout }}
         - source: const
           value: 0 # Maximum allowed power from Grid in W.
           set:
@@ -175,6 +189,7 @@ render: |
               type: writemultiple
               encoding: uint16
             delay: {{ .delay }}
+            timeout: {{ .timeout }}
     - case: 2 # holddischarge
       set:
         source: sequence
@@ -190,6 +205,7 @@ render: |
               type: writesingle
               encoding: uint16
             delay: {{ .delay }}
+            timeout: {{ .timeout }}
         - source: const
           value: 0 # Maximum allowed power from Grid in W. If >0 battery will be charged also from Grid in Standby mode.
           set:
@@ -201,6 +217,7 @@ render: |
               type: writemultiple
               encoding: uint16
             delay: {{ .delay }}
+            timeout: {{ .timeout }}
     - case: 3 # charge
       set:
         source: sequence
@@ -216,6 +233,7 @@ render: |
               type: writesingle
               encoding: uint16
             delay: {{ .delay }}
+            timeout: {{ .timeout }}
         - source: const
           value: {{ .maxchargepower }} # For charge battery mode: Maximum allowed power from Grid in W
           set:
@@ -227,5 +245,6 @@ render: |
               type: writemultiple
               encoding: uint16
             delay: {{ .delay }}
+            timeout: {{ .timeout }}
   {{- include "battery-params" . }}
   {{- end }}
