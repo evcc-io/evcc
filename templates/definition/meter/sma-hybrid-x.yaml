@@ -30,7 +30,6 @@ params:
     choice: ["grid", "pv", "battery"]
   - name: modbus
     choice: ["tcpip"]
-    port: 502
     id: 3
     help:
       en: ModbusTCP server needs to be enabled.
@@ -62,9 +61,6 @@ params:
   - name: maxdischargepower
     service: modbus/read?address=40191&type=holding&encoding=uint32nan&{modbus}
     fallback: true
-  - name: watchdog
-    default: 20s
-    usages: ["battery"]
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -183,7 +179,7 @@ render: |
       decode: uint32nan
   batterymode:
     source: watchdog
-    timeout: {{ .watchdog }} # setpoint is renewed after half the time
+    timeout: 20s # setpoint is renewed after half the time, must stay below the inverter timeout
     reset: 1 # reset watchdog on normal
     set:
       source: switch
