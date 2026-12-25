@@ -1,13 +1,18 @@
 package plugin
 
 import (
+	"encoding/binary"
+	"errors"
 	"math"
+	"net"
 	"sync"
 	"testing"
 
 	sunspec "github.com/andig/gosunspec"
 	"github.com/andig/gosunspec/memory"
+	"github.com/andig/gosunspec/models/model203"
 	"github.com/andig/gosunspec/models/model704"
+	"github.com/andig/mbserver"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/modbus"
@@ -208,4 +213,107 @@ func TestSunspecConcurrentSharedDevice(t *testing.T) {
 		}
 	}
 	wg.Wait()
+}
+
+func TestSunspecHasModel(t *testing.T) {
+	slab, err := memory.NewSlabBuilder().AddModel(model203.ModelID).AddModel(model704.ModelID).Build()
+	require.NoError(t, err)
+
+	arr, err := memory.Open(slab)
+	require.NoError(t, err)
+
+	devices := arr.Collect(sunspec.AllDevices)
+	require.NotEmpty(t, devices)
+
+	for _, c := range []struct {
+		models []int
+		want   bool
+	}{
+		{[]int{model203.ModelID}, true},
+		{[]int{model704.ModelID}, true},
+		{[]int{201, 211, model203.ModelID, 213}, true},
+		{[]int{201, 211, 202, 212}, false},
+		{nil, false},
+	} {
+		var ops []modbus.SunSpecOperation
+		for _, m := range c.models {
+			ops = append(ops, modbus.SunSpecOperation{Model: m})
+		}
+		assert.Equal(t, c.want, hasSunspecModel(devices[0], ops), "models %v", c.models)
+	}
+}
+
+const sunspecTestBase = 40000
+
+// sunspecHandler serves a SunSpec register image and rejects reads touching the failing range
+type sunspecHandler struct {
+	mbserver.DummyHandler
+	regs             []uint16
+	failFrom, failTo int
+}
+
+func (h *sunspecHandler) HandleHoldingRegisters(req *mbserver.HoldingRegistersRequest) ([]uint16, error) {
+	from := int(req.Addr) - sunspecTestBase
+	to := from + int(req.Quantity)
+	if from < 0 || to > len(h.regs) || from < h.failTo && to > h.failFrom {
+		return nil, mbserver.ErrIllegalDataAddress
+	}
+	return h.regs[from:to], nil
+}
+
+// TestSunspecSetupError verifies that only a model missing from a complete tree is reported as not available
+func TestSunspecSetupError(t *testing.T) {
+	slab, err := memory.NewSlabBuilder().AddModel(model203.ModelID).Build()
+	require.NoError(t, err)
+
+	regs := make([]uint16, len(slab)/2)
+	for i := range regs {
+		regs[i] = binary.BigEndian.Uint16(slab[2*i:])
+	}
+
+	// marker, then common model as id, length, data
+	header := 4 + int(regs[3])
+	require.Equal(t, uint16(model203.ModelID), regs[header])
+	data := header + 2
+
+	for _, tc := range []struct {
+		name             string
+		value            string
+		failFrom, failTo int
+		ok, notAvailable bool
+	}{
+		{name: "present", value: "203:W", ok: true},
+		{name: "absent model", value: "201:W", notAvailable: true},
+		{name: "unknown point", value: "203:Foo"},
+		{name: "read failure", value: "203:W", failFrom: data, failTo: data + int(regs[header+1])},
+		{name: "partial tree", value: "203:W", failFrom: header, failTo: len(regs)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, err := net.Listen("tcp", "localhost:0")
+			require.NoError(t, err)
+			defer l.Close()
+
+			srv, err := mbserver.New(&sunspecHandler{regs: regs, failFrom: tc.failFrom, failTo: tc.failTo})
+			require.NoError(t, err)
+			require.NoError(t, srv.Start(l))
+			defer func() { _ = srv.Stop() }()
+
+			// second run uses the cached tree
+			for _, run := range []string{"scanned", "cached"} {
+				_, err := NewModbusSunspecFromConfig(t.Context(), map[string]any{
+					"uri":   l.Addr().String(),
+					"id":    1,
+					"value": []string{tc.value},
+				})
+
+				if tc.ok {
+					require.NoError(t, err, run)
+					continue
+				}
+
+				require.ErrorContains(t, err, "sunspec model not found", run)
+				assert.Equal(t, tc.notAvailable, errors.Is(err, api.ErrNotAvailable), run)
+			}
+		})
+	}
 }
