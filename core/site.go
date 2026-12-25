@@ -1388,6 +1388,11 @@ func (site *Site) update(lp updater) {
 	state, err := site.updateMeters()
 	if err != nil {
 		site.log.ERROR.Println(err)
+
+		// without grid power there is no surplus to control against, but circuit limits still apply
+		if lp != nil {
+			lp.enforceCircuitLimit()
+		}
 	} else {
 		if optimizerEnabled() {
 			site.reapplySuggestions(time.Now())
@@ -1426,9 +1431,6 @@ func (site *Site) update(lp updater) {
 
 	if err == nil {
 		site.updatePower(lp, state, totalChargePower, consumption, feedin)
-	} else if lp != nil {
-		// without grid power there is no surplus to control against, but circuit limits still apply
-		lp.enforceCircuitLimit()
 	}
 
 	// re-evaluate against the updated loadpoint state

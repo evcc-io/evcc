@@ -1182,7 +1182,6 @@ func (lp *Loadpoint) setLimit(current float64) error {
 	return nil
 }
 
-// enforceCircuitLimit reduces the offered current or disables the charger while the circuit is over limit
 func (lp *Loadpoint) enforceCircuitLimit() {
 	if lp.circuit == nil || !lp.enabled {
 		return
