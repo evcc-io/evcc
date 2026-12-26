@@ -63,11 +63,19 @@ render: |
   {{- if .webextension }}
   {{- $apipath = "/rest-api" -}}
   {{- end }}
+  {{- /* shared (cached) request for all values with fallbacks, logic as in evcc's bmw/cardata provider */ -}}
+  {{- $states := printf "%s%s/v1/states?filter=bmw.%v.%s.stream.vehicle.*.value" .uri $apipath .id .vin }}
   type: custom
   {{ include "common" . }}
   soc:
     source: http
-    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.batteryManagement.header.value/plain?
+    uri: {{ $states }}
+    jq: |
+      def v(k): .["bmw.{{ .id }}.{{ .vin }}.stream.vehicle." + k + ".value"].val | select(. != null and . != "");
+      [ v("drivetrain.batteryManagement.header"),
+         v("powertrain.electric.battery.stateOfCharge.displayed"),
+         v("trip.segment.end.drivetrain.batteryManagement.hvSoc")
+      ] | map(tonumber?) | if length > 0 then .[0] else error("soc not available") end
     cache: {{ .cache }}
     {{- if .user }}
     auth:
@@ -76,32 +84,35 @@ render: |
       password: {{ .password }}
     {{- end }}
   status:
-    source: combined
-    plugged:
-      source: http
-      uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.body.chargingPort.status.value/plain?
-      jq: '. == "CONNECTED"'
-      cache: {{ .cache }}
-      {{- if .user }}
-      auth:
-        type: basic
-        user: {{ .user }}
-        password: {{ .password }}
-      {{- end }}
-    charging:
-      source: http
-      uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.charging.status.value/plain?
-      jq: '. == "CHARGINGACTIVE"'
-      cache: {{ .cache }}
-      {{- if .user }}
-      auth:
-        type: basic
-        user: {{ .user }}
-        password: {{ .password }}
-      {{- end }}
+    source: http
+    uri: {{ $states }}
+    jq: |
+      def v(k): .["bmw.{{ .id }}.{{ .vin }}.stream.vehicle." + k + ".value"].val | select(. != null and . != "");
+      # status: SP18/SP21, hvStatus: SP25
+      ([v("drivetrain.electricEngine.charging.status"), v("drivetrain.electricEngine.charging.hvStatus")][0]) as $cs
+      | ([v("body.chargingPort.status"), v("body.chargingPort.combinedStatus")][0]) as $port
+      | if $cs | IN("INITIALIZATION", "CHARGINGPAUSED", "CHARGINGENDED", "WAITING_FOR_CHARGING", "FINISHED_FULLY_CHARGED", "FINISHED_NOT_FULL") then "B"
+        elif $cs | IN("CHARGINGACTIVE", "CHARGING") then "C"
+        elif $port == null then error("charging port status not available")
+        elif $port == "CONNECTED" then "B"
+        else "A"
+        end
+    cache: {{ .cache }}
+    {{- if .user }}
+    auth:
+      type: basic
+      user: {{ .user }}
+      password: {{ .password }}
+    {{- end }}
   range:
     source: http
-    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.drivetrain.electricEngine.kombiRemainingElectricRange.value/plain?extraPlain=true
+    uri: {{ $states }}
+    jq: |
+      def v(k): .["bmw.{{ .id }}.{{ .vin }}.stream.vehicle." + k + ".value"].val | select(. != null and . != "");
+      [ v("drivetrain.electricEngine.kombiRemainingElectricRange"),
+         v("drivetrain.lastRemainingRange"),
+         v("drivetrain.electricEngine.remainingElectricRange")
+      ] | map(tonumber?) | if length > 0 then .[0] else error("range not available") end
     cache: {{ .cache }}
     {{- if .user }}
     auth:
@@ -111,7 +122,12 @@ render: |
     {{- end }}
   odometer:
     source: http
-    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.vehicle.travelledDistance.value/plain?extraPlain=true
+    uri: {{ $states }}
+    jq: |
+      def v(k): .["bmw.{{ .id }}.{{ .vin }}.stream.vehicle." + k + ".value"].val | select(. != null and . != "");
+      [ v("vehicle.travelledDistance"),
+         v("trip.segment.end.travelledDistance")
+      ] | map(tonumber?) | if length > 0 then .[0] else error("odometer not available") end
     cache: {{ .cache }}
     {{- if .user }}
     auth:
@@ -142,8 +158,13 @@ render: |
       {{- end }}
   climater:
     source: http
-    uri: {{ .uri }}{{ $apipath }}/v1/state/bmw.{{ .id }}.{{ .vin }}.stream.vehicle.vehicle.preConditioning.activity.value/plain?
-    jq: if .== "HEATING" or .== "heating" or .== "COOLING" or .== "cooling" then true else false end
+    uri: {{ $states }}
+    jq: |
+      def v(k): .["bmw.{{ .id }}.{{ .vin }}.stream.vehicle." + k + ".value"].val | select(. != null and . != "");
+      [ (v("cabin.hvac.preconditioning.status.comfortState") | tostring | ascii_upcase | ltrimstr("COMFORT_")),
+        (v("vehicle.preConditioning.activity") | tostring | ascii_upcase)
+      ] | if length > 0 then .[0] | IN("HEATING", "COOLING", "VENTILATION", "DEFROST")
+          else error("climater not available") end
     cache: {{ .cache }}
     {{- if .user }}
     auth:
