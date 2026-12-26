@@ -334,6 +334,10 @@ export default defineComponent({
 /* separator between the fixed columns and the dropdown, sits in the middle of the gap */
 .dropdown-cell {
 	position: relative;
+	/* the only cell that is not guaranteed to fit, it shrinks instead of overflowing the card */
+	flex: 0 1 auto;
+	min-width: 0;
+	white-space: normal;
 }
 .dropdown-cell.divider::before {
 	content: "";
