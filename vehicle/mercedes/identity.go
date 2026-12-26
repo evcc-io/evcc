@@ -1,6 +1,7 @@
 package mercedes
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -19,8 +20,7 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// tokenKeepAlive is the interval for refreshing the token while no vehicle is polled.
-// Refresh tokens that stay unused for several days have been reported as rejected.
+// refresh tokens that stay unused for several days have been reported as rejected
 const tokenKeepAlive = 24 * time.Hour
 
 type Identity struct {
@@ -37,7 +37,7 @@ type Identity struct {
 
 	tokenMu  sync.Mutex
 	ts       oauth2.TokenSource
-	rejected bool // refresh token refused, new tokens required
+	rejected bool
 }
 
 // OAuth2Config is the OAuth2 configuration for authenticating with the MercedesAPI.
@@ -103,12 +103,12 @@ func NewIdentity(log *util.Logger, token *oauth2.Token, account string, region s
 	// add instance
 	addInstance(account, v)
 
-	go v.keepAlive(v.clock.Ticker(tokenKeepAlive).C)
+	// the instance is shared and outlives the context of the device that created it
+	go v.keepAlive(context.Background())
 
 	return v, nil
 }
 
-// login creates the token source from the persisted or the given token
 func (v *Identity) login(token *oauth2.Token) error {
 	v.tokenMu.Lock()
 	defer v.tokenMu.Unlock()
@@ -137,24 +137,32 @@ func (v *Identity) Token() (*oauth2.Token, error) {
 	return token, err
 }
 
-func (v *Identity) tokenRejected() bool {
-	v.tokenMu.Lock()
-	defer v.tokenMu.Unlock()
+func (v *Identity) keepAlive(ctx context.Context) {
+	ticker := v.clock.Ticker(tokenKeepAlive)
+	defer ticker.Stop()
 
-	return v.rejected
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			v.refreshIdle()
+		}
+	}
 }
 
-// keepAlive refreshes the token on each tick. Access tokens expire within hours,
-// so an idle account always refreshes. A rejected token is not retried until the next login.
-func (v *Identity) keepAlive(tick <-chan time.Time) {
-	for range tick {
-		if v.tokenRejected() {
-			continue
-		}
+// refreshIdle relies on access tokens expiring within hours, so the token of an idle account always refreshes
+func (v *Identity) refreshIdle() {
+	v.tokenMu.Lock()
+	rejected := v.rejected
+	v.tokenMu.Unlock()
 
-		if _, err := v.Token(); err != nil {
-			v.log.ERROR.Printf("token keep-alive: %v", err)
-		}
+	if rejected {
+		return
+	}
+
+	if _, err := v.Token(); err != nil {
+		v.log.ERROR.Printf("token keep-alive: %v", err)
 	}
 }
 

@@ -1,6 +1,7 @@
 package mercedes
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/url"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/oauth"
@@ -73,25 +75,37 @@ func testIdentity(t *testing.T, srv *authServer) *Identity {
 	return v
 }
 
-func TestKeepAlive(t *testing.T) {
+func TestRefreshIdle(t *testing.T) {
 	srv := &authServer{revoked: make(map[string]bool)}
 	v := testIdentity(t, srv)
 
-	run := func(ticks int) {
-		tick := make(chan time.Time, ticks)
-		for range ticks {
-			tick <- time.Now()
-		}
-		close(tick)
-		v.keepAlive(tick)
-	}
-
-	run(2)
+	v.refreshIdle()
+	v.refreshIdle()
 	assert.Equal(t, 2, srv.requests, "idle token not refreshed")
 
 	srv.revoked["old"] = true
-	run(3)
+	v.refreshIdle()
+	v.refreshIdle()
 	assert.Equal(t, 3, srv.requests, "rejected token retried")
+}
+
+func TestKeepAliveCanceled(t *testing.T) {
+	v := &Identity{clock: clock.NewMock()}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	done := make(chan struct{})
+	go func() {
+		v.keepAlive(ctx)
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("keep-alive not stopped")
+	}
 }
 
 func TestRejectedTokenReplaced(t *testing.T) {
