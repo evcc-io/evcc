@@ -224,8 +224,6 @@ render: |
                         Content-Type: application/json
                       body: '${frame}'
                 script: |
-                  import "fmt"
-                  import "strings"
                   pin := {{ .maxchargepower }}
                   if batteryMode == 4 {
                     pin = 0
@@ -239,15 +237,38 @@ render: |
         set:
           source: sequence
           set:
+            # stay in normal mode and raise the discharge limit to the current SoC,
+            # mode 3 (reserve energy) charges from grid
             - source: const
-              value: {{ mul .minsoc 100 }}
+              value: 2
               set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 1154 # 41155 discharge SoC lower limit, 0.01%
-                  type: writesingle
-                  encoding: uint16
+                source: go
+                in:
+                  - name: soc
+                    type: int
+                    config:
+                      source: modbus
+                      {{- include "modbus" . | indent 20 }}
+                      register:
+                        address: {{ if eq .battery "2" }}1754{{ else }}1621{{ end }} # 31755/31622 BMS2/1 battery SoC
+                        type: input
+                        decode: uint16
+                out:
+                  - name: limit
+                    type: int
+                    config:
+                      source: modbus
+                      {{- include "modbus" . | indent 20 }}
+                      register:
+                        address: 1154 # 41155 discharge SoC lower limit, 0.01%
+                        type: writesingle
+                        encoding: uint16
+                script: |
+                  limit := soc
+                  if limit < {{ .minsoc }} {
+                    limit = {{ .minsoc }}
+                  }
+                  limit * 100
             - source: const
               value: {{ mul .maxsoc 100 }}
               set:
@@ -259,7 +280,7 @@ render: |
                   encoding: uint16
             - source: http
               <<: *fdbg
-              body: '{"data":"0306044f0003f8ce"}' # write register 41104 (mode) = 3 (reserve energy)
+              body: '{"data":"0306044f0002390e"}' # write register 41104 (mode) = 2 (normal)
             - source: const
               value: 2
               set: *setdefine
