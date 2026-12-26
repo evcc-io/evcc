@@ -2,7 +2,11 @@ template: smart-hello
 products:
   - brand: Smart
     description:
-      generic: "#1"
+      generic: Hello smart
+requirements:
+  description:
+    en: "Works with Smart #1, #3 and #5 via Hello smart."
+    de: "Funktioniert mit Smart #1, #3 und #5 über Hello smart."
 protocols: [http]
 cloud: true
 params:
