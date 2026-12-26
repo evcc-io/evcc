@@ -25,11 +25,7 @@
 			</template>
 		</LabelAndValue>
 		<!-- everything that did not fit stays selectable -->
-		<div
-			v-if="dropdownOptions.length"
-			class="stat dropdown-cell"
-			:class="{ divider: fitCount > 0 }"
-		>
+		<div v-if="dropdownOptions.length" class="dropdown-cell" :class="{ divider: fitCount > 0 }">
 			<LabelAndValue class="d-block" align="end">
 				<template #label>
 					<CustomSelect
@@ -234,7 +230,7 @@ export default defineComponent({
 		fit() {
 			const root = this.$refs["root"] as HTMLElement | undefined;
 			if (!root) return;
-			const cells = root.querySelectorAll<HTMLElement>(":scope > .stat:not(.dropdown-cell)");
+			const cells = root.querySelectorAll<HTMLElement>(":scope > .stat");
 			const widths = Array.from(cells, (cell) => cell.getBoundingClientRect().width);
 			const gap = parseFloat(getComputedStyle(root).columnGap) || 0;
 			this.fitCount = fitColumns(widths, root.clientWidth, gap);
@@ -339,10 +335,9 @@ export default defineComponent({
 /* separator between the fixed columns and the dropdown, sits in the middle of the gap */
 .dropdown-cell {
 	position: relative;
-	/* the only cell that is not guaranteed to fit, it shrinks instead of overflowing the card */
+	/* not a .stat: it is the only cell that is not guaranteed to fit, so it shrinks and wraps */
 	flex: 0 1 auto;
 	min-width: 0;
-	white-space: normal;
 }
 .dropdown-cell.divider::before {
 	content: "";
