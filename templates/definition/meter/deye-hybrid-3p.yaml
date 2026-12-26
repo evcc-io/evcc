@@ -287,6 +287,8 @@ render: |
       scale: 0.1
       {{- end }}
     {{- end }}
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}

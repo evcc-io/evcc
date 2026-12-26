@@ -52,6 +52,16 @@ func TestBatteryMaxDischargePowerAggregation(t *testing.T) {
 	site.updateBatteryMeters()
 	assert.Nil(t, site.GetBatteryMaxDischargePower())
 
+	// one battery with charge limit only
+	m4 := &mockBatteryPowerLimiter{Meter: &mockMeter{}, charge: 2000}
+	site.batteryMeters = []config.Device[api.Meter]{
+		config.NewStaticDevice[api.Meter](config.Named{Name: "bat1"}, m1),
+		config.NewStaticDevice[api.Meter](config.Named{Name: "bat4"}, m4),
+	}
+
+	site.updateBatteryMeters()
+	assert.Nil(t, site.GetBatteryMaxDischargePower())
+
 	// both batteries with limit
 	m3 := &mockBatteryPowerLimiter{Meter: &mockMeter{}, discharge: 3000}
 	site.batteryMeters = []config.Device[api.Meter]{

@@ -60,6 +60,7 @@ params:
     required: true
   # maxacpower/maxdischargepower: leave empty to derive the limit from `model`
   - name: maxacpower
+    usages: ["pv"]
   - preset: battery-capacity
   - preset: battery-minmaxsoc
   # head unit alone; each extension pack adds another 5 kWh

@@ -177,6 +177,8 @@ render: |
       - 103:WH
       - 113:WH
     scale: 0.001
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}

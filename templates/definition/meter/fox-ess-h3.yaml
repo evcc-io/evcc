@@ -78,6 +78,8 @@ render: |
         address: 31005 # PV2
         type: holding
         decode: int16
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- if eq .usage "battery" }}

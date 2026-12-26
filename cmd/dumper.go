@@ -174,8 +174,12 @@ func (d *dumper) Dump(name string, v any) {
 		if charge, discharge, err := v.GetPowerLimits(); err != nil {
 			fmt.Fprintf(w, "Power limits:\t%v\t\t\n", err)
 		} else {
-			fmt.Fprintf(w, "Max charge power:\t%.0fW\t\t\n", charge)
-			fmt.Fprintf(w, "Max discharge power:\t%.0fW\t\t\n", discharge)
+			if charge > 0 {
+				fmt.Fprintf(w, "Max charge power:\t%.0fW\t\t\n", charge)
+			}
+			if discharge > 0 {
+				fmt.Fprintf(w, "Max discharge power:\t%.0fW\t\t\n", discharge)
+			}
 		}
 	}
 

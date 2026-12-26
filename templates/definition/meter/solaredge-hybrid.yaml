@@ -171,6 +171,8 @@ render: |
           type: holding
           decode: float32nans
       {{- end }}
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower:default }} # nameplate rating, a configured value overrides it
   {{- end }}
   {{- define "write-maxchargepower" }}

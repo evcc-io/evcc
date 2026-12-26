@@ -13,6 +13,7 @@ params:
     baudrate: 115200
     comset: 8N1
   - name: maxacpower
+    usages: ["pv"] # the default is not the rating of every model
     default: 800 # W
   - preset: battery-params
   - name: capacity

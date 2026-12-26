@@ -188,7 +188,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 
 		implement.Has(m, implement.Battery(batterySoc))
 		implement.May(m, implement.BatterySocLimiter(batterySocLimits.Decorator()))
-		implement.May(m, implement.BatteryPowerLimiter(batteryPowerLimits.Decorator()))
+		implement.May(m, implement.BatteryPowerLimiter(batteryPowerLimits.Decorator(maxACPower)))
 		implement.May(m, implement.BatteryGridChargeLimiter(staticFloat(gridChargePower)))
 
 		if capacity != 0 {

@@ -151,6 +151,8 @@ render: |
       address: 10183 # Total PV Power (W)
       type: input
       decode: int32s
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- if eq .usage "battery" }}

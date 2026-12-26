@@ -212,6 +212,8 @@ render: |
       decode: uint64
     scale: 0.01
   {{- end }}
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }} # W
   {{- end }}
   {{- if eq .usage "battery" }}

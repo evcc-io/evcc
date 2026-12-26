@@ -227,6 +227,8 @@ render: |
       register: 13000
       count: 47
     scale: 0.1
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower:default }} # nameplate rating, a configured value overrides it
   {{- end }}
   {{- define "write-maxchargepower" }}

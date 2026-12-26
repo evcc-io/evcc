@@ -95,6 +95,8 @@ render: |
       type: holding
       decode: uint32s
     scale: 0.1
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}

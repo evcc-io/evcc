@@ -98,6 +98,8 @@ render: |
       address: 0x1021 # Total Energy
       type: holding
       decode: uint32
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }} # W
   {{- end }}
   {{- if eq .usage "battery" }}

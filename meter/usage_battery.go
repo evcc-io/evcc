@@ -17,6 +17,11 @@ import (
 
 var errRatingUnavailable = errors.New("rating unavailable")
 
+// isRatingUnavailable tells whether the device was read but does not report the rating
+func isRatingUnavailable(err error) bool {
+	return errors.Is(err, errRatingUnavailable) || errors.Is(err, plugin.ErrNoValue)
+}
+
 type batteryCapacity struct {
 	Capacity float64
 }
@@ -46,7 +51,7 @@ func (m *batteryCapacityCtx) Decorator(ctx context.Context) (func() (float64, er
 
 	return func() (float64, error) {
 		v, err := get()
-		if errors.Is(err, errRatingUnavailable) || errors.Is(err, plugin.ErrNoValue) {
+		if isRatingUnavailable(err) {
 			// a missing rating is no device failure
 			return 0, api.ErrNotAvailable
 		}
@@ -156,27 +161,29 @@ type batteryPowerLimits struct {
 	MaxDischargePower float64
 }
 
-// withDefault returns the limits with unset values replaced by power
-func (m batteryPowerLimits) withDefault(power float64) *batteryPowerLimits {
-	return &batteryPowerLimits{
-		MaxChargePower:    cmp.Or(m.MaxChargePower, power),
-		MaxDischargePower: cmp.Or(m.MaxDischargePower, power),
+// maxDischargePower returns the discharge limit: the battery cannot discharge more than
+// the AC rating of the inverter, which is also the default. Zero means unknown.
+func maxDischargePower(discharge, ac float64) float64 {
+	if discharge == 0 || ac == 0 {
+		return cmp.Or(discharge, ac)
 	}
+	return min(discharge, ac)
 }
 
 // var _ api.BatteryPowerLimiter = (*batteryPowerLimits)(nil)
 
-// Decorator returns an api.BatteryPowerLimiter decorator
-func (m *batteryPowerLimits) Decorator() func() (float64, float64, error) {
-	if m.MaxChargePower == 0 && m.MaxDischargePower == 0 {
-		return nil
-	}
-	if m.MaxChargePower == 0 || m.MaxDischargePower == 0 {
-		warnPartialPowerLimits(context.Background())
+// Decorator returns an api.BatteryPowerLimiter decorator, nil if no limit is configured.
+// maxACPower is the optional AC rating of the inverter.
+func (m *batteryPowerLimits) Decorator(maxACPower func() float64) func() (float64, float64, error) {
+	if m.MaxChargePower == 0 && m.MaxDischargePower == 0 && maxACPower == nil {
 		return nil
 	}
 	return func() (float64, float64, error) {
-		return m.MaxChargePower, m.MaxDischargePower, nil
+		var ac float64
+		if maxACPower != nil {
+			ac = maxACPower()
+		}
+		return m.MaxChargePower, maxDischargePower(m.MaxDischargePower, ac), nil
 	}
 }
 
@@ -187,19 +194,30 @@ type batteryPowerLimitsCtx struct {
 
 // var _ api.BatteryPowerLimiter = (*batteryPowerLimitsCtx)(nil)
 
-// Decorator returns an api.BatteryPowerLimiter decorator. Each limit may be a
-// static number or a float plugin config; either unset or unavailable means not configured.
-func (m *batteryPowerLimitsCtx) Decorator(ctx context.Context) (func() (float64, float64, error), error) {
+// Decorator returns an api.BatteryPowerLimiter decorator, nil if no limit is configured.
+// Each limit may be a static number or a float plugin config. A limit that is unset or not
+// reported by the device is zero. maxACPower is the optional AC rating of the inverter.
+func (m *batteryPowerLimitsCtx) Decorator(ctx context.Context, maxACPower func() float64) func() (float64, float64, error) {
 	charge := resolveRating(ctx, "maxchargepower", m.MaxChargePower)
 	discharge := resolveRating(ctx, "maxdischargepower", m.MaxDischargePower)
-	if charge == nil && discharge == nil {
-		return nil, nil
+	if charge == nil && discharge == nil && maxACPower == nil {
+		return nil
 	}
-	if charge == nil || discharge == nil {
-		warnPartialPowerLimits(ctx)
-		return nil, nil
+
+	return func() (float64, float64, error) {
+		c, err := floatOr0(charge)
+		if err != nil && !isRatingUnavailable(err) {
+			return 0, 0, err
+		}
+		d, err := floatOr0(discharge)
+		if err != nil && !isRatingUnavailable(err) {
+			return 0, 0, err
+		}
+		if maxACPower != nil {
+			d = maxDischargePower(d, maxACPower())
+		}
+		return c, d, nil
 	}
-	return floatPair(charge, discharge), nil
 }
 
 type batteryGridChargePowerCtx struct {
@@ -223,11 +241,6 @@ func resolveRating(ctx context.Context, name string, v any) func() (float64, err
 		return nil
 	}
 	return get
-}
-
-// warnPartialPowerLimits warns that a single power limit is ignored without the other
-func warnPartialPowerLimits(ctx context.Context) {
-	util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).WARN.Println("maxchargepower and maxdischargepower must both be configured, ignoring power limit")
 }
 
 type batterySocLimits struct {

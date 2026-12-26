@@ -20,6 +20,7 @@ params:
     id: 2
   - preset: battery-params
   - name: maxacpower
+    usages: ["pv"] # sum of all inverters, no limit for the battery
     default:
       source: modbus
       register:

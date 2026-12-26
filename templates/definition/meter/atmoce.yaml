@@ -22,6 +22,7 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
+    usages: ["pv"] # rated photovoltaic power, no limit for the battery
     default:
       source: modbus
       register:

@@ -358,8 +358,12 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 	wg.Go(func() {
 		if dev, ok := api.Cap[api.BatteryPowerLimiter](instance); ok {
 			if charge, discharge, err := dev.GetPowerLimits(); err == nil {
-				makeResult("maxChargePower", charge, nil)
-				makeResult("maxDischargePower", discharge, nil)
+				if charge > 0 {
+					makeResult("maxChargePower", charge, nil)
+				}
+				if discharge > 0 {
+					makeResult("maxDischargePower", discharge, nil)
+				}
 			}
 		}
 	})

@@ -189,6 +189,8 @@ render: |
       id: 1
       value: 160:3:DCWH # mppt 3
       scale: 0.001
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}

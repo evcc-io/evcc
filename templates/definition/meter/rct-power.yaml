@@ -50,7 +50,7 @@ render: |
   uri: {{ joinHostPort .host .port }}
   usage: {{ .usage }}
   cache: {{ .cache }}
-  {{- if eq .usage "pv" }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- include "battery-params" . }}

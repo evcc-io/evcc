@@ -88,6 +88,8 @@ render: |
   # energy (33029 Total energy generation) intentionally omitted: the register
   # has 1 kWh resolution, so the 15min energy history quantizes to 4 kW steps.
   # History is integrated from power instead (see issue #30407).
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }} # W
   {{- end }}
   {{- if eq .usage "battery" }}

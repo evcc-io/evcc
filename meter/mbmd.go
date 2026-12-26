@@ -114,7 +114,7 @@ func NewMbmdFromConfig(ctx context.Context, other map[string]any) (api.Meter, er
 
 		implement.May(m, implement.BatteryCapacity(cc.batteryCapacity.Decorator()))
 		implement.May(m, implement.BatterySocLimiter(cc.batterySocLimits.Decorator()))
-		implement.May(m, implement.BatteryPowerLimiter(cc.batteryPowerLimits.Decorator()))
+		implement.May(m, implement.BatteryPowerLimiter(cc.batteryPowerLimits.Decorator(nil)))
 
 		return m, nil
 	}

@@ -9,11 +9,22 @@ Purpose of the battery params in meter templates, who reads them, and which valu
 | `capacity` | Usable capacity (kWh) | optimizer, UI |
 | `minsoc`, `maxsoc` | SoC range of the battery in normal operation | optimizer, `limitsoc` |
 | `maxchargepower` | System limit in normal operation: most power the battery can charge with, from any source | optimizer (`CMax`), load management only if `gridchargepower` is not configured |
-| `maxdischargepower` | System limit in normal operation: most power the battery can discharge with | optimizer (`DMax`), smart mode (battery share of vehicle charging) |
+| `maxdischargepower` | System limit in normal operation: most power the battery can discharge with. Defaults to `maxacpower` and is capped at it | optimizer (`DMax`), smart mode (battery share of vehicle charging) |
+| `maxacpower` | AC rating of the inverter, default and cap for `maxdischargepower`. Read from the device where possible | `maxdischargepower`, pv (excess DC) |
 | `gridchargepower` | Power used for forced charging from grid. Optional, defaults to `maxchargepower` | load management (headroom before grid charging starts), optimizer (`CMaxImp`) |
 | `gridchargeexempt` | Inverter limits its own grid import, load management does not hold back grid charging | load management |
 
-`maxchargepower` and `maxdischargepower` are getters first. They describe the system and are not setpoints for grid charging. Go interfaces: `api.BatteryPowerLimiter` (both values, or none if one is missing), `api.BatteryGridChargeLimiter`, `api.BatteryGridChargeExempt`.
+`maxchargepower` and `maxdischargepower` are getters first. They describe the system and are not setpoints for grid charging. Go interfaces: `api.BatteryPowerLimiter` (both values, 0 if unknown), `api.BatteryGridChargeLimiter`, `api.BatteryGridChargeExempt`.
+
+### Discharge limit and AC rating
+
+Charge and discharge limit are independent. If only one is known it is used, and never as replacement for the other one.
+
+The battery discharges through the inverter, so it cannot supply more than `maxacpower`. The published discharge limit is `maxdischargepower`, capped at `maxacpower`, or `maxacpower` if `maxdischargepower` is unknown. Both are configured or read from the device.
+
+- Render `maxacpower` for `pv` and `battery` (`{{- if ne .usage "grid" }}`)
+- Restrict it to `usages: ["pv"]` if the value does not limit the battery: sum of several inverters (SMA Data Manager) or rated solar power (Atmoce), or if the template only has a default that is not the rating of every model (FoxESS Avocado)
+- Only the published value is affected. Values written to the device are not capped, as the register may limit the DC side (SolarEdge Hybrid)
 
 ## Writing the values to the device
 

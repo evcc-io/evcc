@@ -22,6 +22,7 @@ params:
     baudrate: 9600
     id: 1
   - name: maxacpower
+    usages: ["pv"] # the default is not the rating of every model
     default: 800
   - preset: battery-params
   - name: capacity
