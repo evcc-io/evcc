@@ -1182,6 +1182,41 @@ func (lp *Loadpoint) setLimit(current float64) error {
 	return nil
 }
 
+func (lp *Loadpoint) enforceCircuitLimit() {
+	if lp.circuit == nil || !lp.enabled {
+		return
+	}
+
+	lp.phasesFromChargeCurrents()
+
+	activePhases := lp.ActivePhases()
+	current := max(lp.offeredCurrent, lp.effectiveMinCurrent())
+	power := grid.CurrentToPower(current, activePhases)
+
+	currentLimit := lp.circuit.ValidateCurrent(current, current)
+	powerLimit := lp.circuit.ValidatePower(power, power)
+	if currentLimit >= current && powerLimit >= power {
+		return
+	}
+
+	// §14a: disabling a dimmed charger may release the dim state
+	if dimmer, ok := api.Cap[api.Dimmer](lp.charger); ok {
+		dimmed, err := dimmer.Dimmed()
+		if err != nil && !errors.Is(err, api.ErrNotAvailable) {
+			lp.log.ERROR.Printf("dimmed: %v", err)
+			return
+		}
+		if err == nil && dimmed {
+			return
+		}
+	}
+
+	// measured power may exceed the nominal offer, setLimit alone would then keep it
+	if err := lp.setLimit(min(currentLimit, grid.PowerToCurrent(powerLimit, activePhases))); err != nil {
+		lp.log.ERROR.Println(err)
+	}
+}
+
 // connected returns the EVs connection state
 func (lp *Loadpoint) connected() bool {
 	status := lp.GetStatus()
