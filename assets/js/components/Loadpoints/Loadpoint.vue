@@ -468,5 +468,9 @@ export default defineComponent({
 	.divider {
 		margin: 0 -1.5rem;
 	}
+	/* the session stats add columns as long as they fit, so they get the larger share of the row */
+	.details > div:nth-child(3) {
+		flex-grow: 2;
+	}
 }
 </style>
