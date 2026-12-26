@@ -49,7 +49,7 @@ type updater interface {
 	loadpoint.API
 	Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effectivePrice, effectiveCo2 *float64, dim *dimState)
 	activeSuggestion() *types.Suggestion
-	enforceCircuitLimit()
+	updateWithoutGrid(dim *dimState)
 }
 
 var _ site.API = (*Site)(nil)
@@ -1389,9 +1389,9 @@ func (site *Site) update(lp updater) {
 	if err != nil {
 		site.log.ERROR.Println(err)
 
-		// without grid power there is no surplus to control against, but circuit limits still apply
+		// without grid power there is no surplus to control against, but dimming and circuit limits still apply
 		if lp != nil {
-			lp.enforceCircuitLimit()
+			lp.updateWithoutGrid(site.dimState)
 		}
 	} else {
 		if optimizerEnabled() {
