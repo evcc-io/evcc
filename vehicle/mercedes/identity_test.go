@@ -2,6 +2,7 @@ package mercedes
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -23,11 +24,16 @@ import (
 // immediately, so each use refreshes.
 type authServer struct {
 	revoked  map[string]bool
+	down     bool
 	requests int
 }
 
 func (s *authServer) RoundTrip(req *http.Request) (*http.Response, error) {
 	s.requests++
+
+	if s.down {
+		return nil, errors.New("not reachable")
+	}
 
 	body, err := io.ReadAll(req.Body)
 	if err != nil {
@@ -126,4 +132,46 @@ func TestRejectedTokenReplaced(t *testing.T) {
 	token, err := v.Token()
 	require.NoError(t, err)
 	assert.Equal(t, "new", token.AccessToken)
+}
+
+func TestRejectedStateKeptOnTransientError(t *testing.T) {
+	srv := &authServer{revoked: map[string]bool{"old": true}}
+	v := testIdentity(t, srv)
+
+	_, err := v.Token()
+	require.True(t, oauth.Rejected(err))
+
+	srv.down = true
+	_, err = v.Token()
+	require.Error(t, err)
+
+	requests := srv.requests
+	v.refreshIdle()
+	assert.Equal(t, requests, srv.requests, "rejected token retried")
+
+	log := util.NewLogger("test")
+
+	_, err = NewIdentity(log, nil, v.account, v.region)
+	require.ErrorIs(t, err, oauth.ErrTokenExpired)
+
+	_, err = NewIdentity(log, &oauth2.Token{AccessToken: "new", RefreshToken: "new", Expiry: time.Now().Add(time.Hour)}, v.account, v.region)
+	require.NoError(t, err)
+
+	token, err := v.Token()
+	require.NoError(t, err)
+	assert.Equal(t, "new", token.AccessToken)
+}
+
+func TestTransientErrorKeepsLogin(t *testing.T) {
+	srv := &authServer{down: true}
+	v := testIdentity(t, srv)
+
+	res, err := NewIdentity(util.NewLogger("test"), &oauth2.Token{AccessToken: "new", Expiry: time.Now().Add(time.Hour)}, v.account, v.region)
+	require.NoError(t, err)
+	assert.Same(t, v, res)
+
+	srv.down = false
+	token, err := v.Token()
+	require.NoError(t, err)
+	assert.Equal(t, "access", token.AccessToken)
 }

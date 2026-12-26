@@ -75,9 +75,11 @@ func NewIdentity(log *util.Logger, token *oauth2.Token, account string, region s
 		v.log.DEBUG.Println("identity.NewIdentity - token found in instance store")
 
 		// replace the token in place, vehicles of the account share the instance
-		if _, err := instance.Token(); oauth.Rejected(err) {
+		if _, err := instance.Token(); err != nil && instance.tokenRejected() {
 			// redaction is per logger, the instance does not know the new tokens yet
-			instance.log.Redact(token.AccessToken, token.RefreshToken)
+			if token != nil {
+				instance.log.Redact(token.AccessToken, token.RefreshToken)
+			}
 
 			if err := instance.login(token); err != nil {
 				return nil, err
@@ -132,9 +134,18 @@ func (v *Identity) Token() (*oauth2.Token, error) {
 	defer v.tokenMu.Unlock()
 
 	token, err := v.ts.Token()
-	v.rejected = oauth.Rejected(err)
+
+	// a transient error does not make a rejected token usable again
+	v.rejected = oauth.Rejected(err) || v.rejected && err != nil
 
 	return token, err
+}
+
+func (v *Identity) tokenRejected() bool {
+	v.tokenMu.Lock()
+	defer v.tokenMu.Unlock()
+
+	return v.rejected
 }
 
 func (v *Identity) keepAlive(ctx context.Context) {
@@ -153,11 +164,7 @@ func (v *Identity) keepAlive(ctx context.Context) {
 
 // refreshIdle relies on access tokens expiring within hours, so the token of an idle account always refreshes
 func (v *Identity) refreshIdle() {
-	v.tokenMu.Lock()
-	rejected := v.rejected
-	v.tokenMu.Unlock()
-
-	if rejected {
+	if v.tokenRejected() {
 		return
 	}
 
