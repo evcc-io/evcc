@@ -134,6 +134,8 @@ func (conn *Connector) OnMeterValues(request *core.MeterValuesRequest) (*core.Me
 		conn.txnId = *request.TransactionId
 	}
 
+	inTxn := conn.txnId != 0 && request.TransactionId != nil && *request.TransactionId == conn.txnId
+
 	for _, meterValue := range sortByAge(request.MeterValue) {
 		if meterValue.Timestamp == nil {
 			// this should be done before the sorting, but lets assume either all or no sample has a timestamp
@@ -159,6 +161,17 @@ func (conn *Connector) OnMeterValues(request *core.MeterValuesRequest) (*core.Me
 
 					// a total older than the meterStart baseline must neither replace it nor change its interpretation
 					keep := !isTotal || !meterValue.Timestamp.Time.Before(conn.energyTimestamp)
+
+					if isTotal && inTxn && !boundary {
+						conn.energyTxnId = conn.txnId
+					}
+
+					// ABB Terra AC interleaves clock-aligned lifetime totals with the transaction's own register
+					if isTotal && !inTxn && sample.Context == types.ReadingContextSampleClock &&
+						conn.txnId != 0 && conn.energyTxnId == conn.txnId {
+						keep = false
+					}
+
 					if isTotal && keep {
 						sample, keep = conn.totalEnergySample(sample)
 					}

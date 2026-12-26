@@ -33,6 +33,7 @@ type Connector struct {
 	meterStartUpdated time.Time // local receive time of meterStart, keeps the baseline readable after idle
 	meterStart        float64   // meter total at transaction start in Wh
 	relativeEnergy    bool      // energy register counts per transaction, meterStart is added to report the meter total
+	energyTxnId       int       // last transaction that delivered its own live total energy samples
 	measurements      map[types.Measurand]types.SampledValue
 
 	txnId        int

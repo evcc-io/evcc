@@ -903,3 +903,64 @@ func (suite *connTestSuite) TestSessionEnergyPhaseRegisters() {
 	suite.meterValues(phase(types.PhaseL1), phase(types.PhaseL2), phase(types.PhaseL3))
 	suite.totalEnergy(1789.189, "phase registers")
 }
+
+func (suite *connTestSuite) txnMeterValues(txnId int, samples ...types.SampledValue) {
+	_, err := suite.conn.OnMeterValues(&core.MeterValuesRequest{
+		ConnectorId:   1,
+		TransactionId: &txnId,
+		MeterValue: []types.MeterValue{{
+			Timestamp:    types.NewDateTime(suite.clock.Now()),
+			SampledValue: samples,
+		}},
+	})
+	suite.NoError(err)
+}
+
+// ABB Terra AC reports the lifetime total every quarter hour without transactionId,
+// next to the register of the running transaction
+func (suite *connTestSuite) TestClockEnergyIgnoredDuringTxn() {
+	lifetime := energySample("2050275", types.ReadingContextSampleClock)
+	lifetime.Unit = ""
+
+	suite.meterValues(energySample("19396", types.ReadingContextTrigger))
+
+	suite.clock.Add(time.Second)
+	suite.startTransactionAt(suite.clock.Now(), 0)
+
+	suite.clock.Add(time.Second)
+	suite.txnMeterValues(suite.conn.txnId, energySample("0", types.ReadingContextSamplePeriodic))
+
+	suite.clock.Add(time.Second)
+	suite.meterValues(lifetime)
+	suite.totalEnergy(0, "paused")
+
+	suite.clock.Add(time.Second)
+	suite.txnMeterValues(suite.conn.txnId, energySample("30", types.ReadingContextSamplePeriodic))
+	suite.totalEnergy(0.03, "charging")
+
+	suite.clock.Add(time.Second)
+	suite.meterValues(lifetime)
+	suite.totalEnergy(0.03, "lifetime total while charging")
+}
+
+// clock-aligned totals are the only live source if the transaction delivers none of its own
+func (suite *connTestSuite) TestClockEnergyKeptWithoutTxnSamples() {
+	suite.meterValues(energySample("5000000", types.ReadingContextSampleClock))
+
+	suite.clock.Add(time.Second)
+	suite.startTransactionAt(suite.clock.Now(), 5000000)
+	suite.txnMeterValues(suite.conn.txnId, energySample("5000000", types.ReadingContextTransactionBegin))
+
+	suite.clock.Add(time.Minute)
+	suite.meterValues(energySample("5010000", types.ReadingContextSampleClock))
+	suite.totalEnergy(5010, "clock-aligned total")
+
+	// samples of a previous transaction must not affect the next one
+	suite.txnMeterValues(suite.conn.txnId, energySample("5011000", types.ReadingContextSamplePeriodic))
+	suite.clock.Add(time.Second)
+	suite.startTransactionAt(suite.clock.Now(), 5011000)
+
+	suite.clock.Add(time.Minute)
+	suite.meterValues(energySample("5020000", types.ReadingContextSampleClock))
+	suite.totalEnergy(5020, "clock-aligned total in next transaction")
+}
