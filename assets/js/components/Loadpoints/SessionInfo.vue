@@ -284,7 +284,9 @@ export default defineComponent({
 			return this.fmtGrams((co2PerKWh * energyWh) / 1000);
 		},
 		nextSessionInfo() {
-			const index = this.selectedKey ? this.optionKeys.indexOf(this.selectedKey) : -1;
+			// start from the stat the dropdown shows, the remembered one may be a fixed column
+			const current = this.selectedOption?.key;
+			const index = current ? this.optionKeys.indexOf(current) : -1;
 			this.selectedKey = this.optionKeys[index + 1] || this.optionKeys[0];
 			this.presist();
 		},
