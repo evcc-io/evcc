@@ -39,6 +39,10 @@ test.describe("main screen", async () => {
 });
 
 test.describe("session info", async () => {
+  // narrow card: a single stat with dropdown, wider cards show more stats side by side
+  // (see session-info-responsive.spec.ts)
+  test.use({ viewport: { width: 400, height: 900 } });
+
   test("default", async ({ page }) => {
     await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Duration");
   });
