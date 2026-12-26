@@ -1,0 +1,115 @@
+package mercedes
+
+import (
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/evcc-io/evcc/db/settings"
+	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/oauth"
+	"github.com/evcc-io/evcc/util/request"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/oauth2"
+)
+
+// authServer accepts all refresh tokens except revoked ones. Access tokens expire
+// immediately, so each use refreshes.
+type authServer struct {
+	revoked  map[string]bool
+	requests int
+}
+
+func (s *authServer) RoundTrip(req *http.Request) (*http.Response, error) {
+	s.requests++
+
+	body, err := io.ReadAll(req.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	data, err := url.ParseQuery(string(body))
+	if err != nil {
+		return nil, err
+	}
+
+	code, res := http.StatusOK, `{"access_token":"access","expires_in":1}`
+	if s.revoked[data.Get("refresh_token")] {
+		code, res = http.StatusBadRequest, `{"error":"invalid_grant"}`
+	}
+
+	return &http.Response{
+		StatusCode: code,
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(res)),
+		Request:    req,
+	}, nil
+}
+
+func testIdentity(t *testing.T, srv *authServer) *Identity {
+	t.Helper()
+
+	log := util.NewLogger("test")
+	v := &Identity{Helper: request.NewHelper(log), log: log, account: t.Name(), region: "EMEA"}
+	v.Helper.Transport = srv
+
+	v.ts = oauth.RefreshTokenSource(log, &oauth2.Token{RefreshToken: "old"}, v.refreshToken)
+
+	mu.Lock()
+	addInstance(v.account, v)
+	mu.Unlock()
+
+	t.Cleanup(func() {
+		mu.Lock()
+		delete(identities, v.account)
+		mu.Unlock()
+		_ = settings.Delete(v.settingsKey())
+	})
+
+	return v
+}
+
+func TestKeepAlive(t *testing.T) {
+	srv := &authServer{revoked: make(map[string]bool)}
+	v := testIdentity(t, srv)
+
+	run := func(ticks int) {
+		tick := make(chan time.Time, ticks)
+		for range ticks {
+			tick <- time.Now()
+		}
+		close(tick)
+		v.keepAlive(tick)
+	}
+
+	run(2)
+	assert.Equal(t, 2, srv.requests, "idle token not refreshed")
+
+	srv.revoked["old"] = true
+	run(3)
+	assert.Equal(t, 3, srv.requests, "rejected token retried")
+}
+
+func TestRejectedTokenReplaced(t *testing.T) {
+	srv := &authServer{revoked: map[string]bool{"old": true}}
+	v := testIdentity(t, srv)
+
+	log := util.NewLogger("test")
+
+	_, err := NewIdentity(log, &oauth2.Token{RefreshToken: "old"}, v.account, v.region)
+	require.ErrorIs(t, err, oauth.ErrTokenExpired)
+
+	// login requires a token that is valid for a while
+	res, err := NewIdentity(log, &oauth2.Token{AccessToken: "new", RefreshToken: "new", Expiry: time.Now().Add(time.Hour)}, v.account, v.region)
+	require.NoError(t, err)
+	assert.Same(t, v, res)
+
+	// existing users of the shared instance recover as well
+	token, err := v.Token()
+	require.NoError(t, err)
+	assert.Equal(t, "new", token.AccessToken)
+}

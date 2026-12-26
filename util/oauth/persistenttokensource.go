@@ -53,7 +53,7 @@ func PersistentTokenSource(log *util.Logger, key string, token *oauth2.Token, re
 
 				// only drop the persisted token: a rejected config token must not
 				// discard a persisted one that failed for a transient reason
-				if tok == persisted && rejected(err) {
+				if tok == persisted && Rejected(err) {
 					ts.delete()
 				}
 
@@ -83,7 +83,7 @@ func (ts *persistentTokenSource) Token() (*oauth2.Token, error) {
 	token, err := ts.refresh(ts.token)
 	if err != nil {
 		// the api rejected the persisted token itself, so keeping it would only make the next start fail again
-		if rejected(err) {
+		if Rejected(err) {
 			ts.delete()
 		}
 
@@ -134,8 +134,8 @@ func (ts *persistentTokenSource) delete() {
 	}
 }
 
-// rejected reports whether the api refused the token itself rather than failing for a transient reason
-func rejected(err error) bool {
+// Rejected reports whether the api refused the token itself rather than failing for a transient reason
+func Rejected(err error) bool {
 	var code string
 
 	// the oauth2 package exposes the error code, api helper responses need decoding
