@@ -1187,9 +1187,15 @@ func (lp *Loadpoint) enforceCircuitLimit() {
 		return
 	}
 
+	lp.phasesFromChargeCurrents()
+
+	activePhases := lp.ActivePhases()
 	current := max(lp.offeredCurrent, lp.effectiveMinCurrent())
-	power := grid.CurrentToPower(current, lp.ActivePhases())
-	if lp.circuit.ValidateCurrent(current, current) >= current && lp.circuit.ValidatePower(power, power) >= power {
+	power := grid.CurrentToPower(current, activePhases)
+
+	currentLimit := lp.circuit.ValidateCurrent(current, current)
+	powerLimit := lp.circuit.ValidatePower(power, power)
+	if currentLimit >= current && powerLimit >= power {
 		return
 	}
 
@@ -1205,7 +1211,8 @@ func (lp *Loadpoint) enforceCircuitLimit() {
 		}
 	}
 
-	if err := lp.setLimit(current); err != nil {
+	// measured power may exceed the nominal offer, setLimit alone would then keep it
+	if err := lp.setLimit(min(currentLimit, grid.PowerToCurrent(powerLimit, activePhases))); err != nil {
 		lp.log.ERROR.Println(err)
 	}
 }
