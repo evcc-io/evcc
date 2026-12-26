@@ -342,6 +342,10 @@ export default defineComponent({
 	flex: 0 1 auto;
 	min-width: 0;
 }
+/* on its own it uses the full width, so the whole cell is a tap target */
+.dropdown-cell:not(.divider) {
+	flex-grow: 1;
+}
 .dropdown-cell.divider::before {
 	content: "";
 	position: absolute;
