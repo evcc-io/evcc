@@ -231,7 +231,8 @@ export default defineComponent({
 			const root = this.$refs["root"] as HTMLElement | undefined;
 			if (!root) return;
 			const cells = root.querySelectorAll<HTMLElement>(":scope > .stat");
-			const widths = Array.from(cells, (cell) => cell.getBoundingClientRect().width);
+			// layout width, a bounding rect would be too small on scaled down carousel slides
+			const widths = Array.from(cells, (cell) => parseFloat(getComputedStyle(cell).width) || 0);
 			const gap = parseFloat(getComputedStyle(root).columnGap) || 0;
 			this.fitCount = fitColumns(widths, root.clientWidth, gap);
 		},
