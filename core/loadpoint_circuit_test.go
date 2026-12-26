@@ -174,3 +174,45 @@ func TestSetLimitCircuitKeepsMinCurrent(t *testing.T) {
 		})
 	}
 }
+
+// above nominal voltage the measured power exceeds the nominal power of the offer
+func TestSetLimitPowerAboveNominalVoltage(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		maxPower float64
+		load     measuringMeter
+		offered  float64
+		expected float64
+	}{
+		{"over limit", 11200, measuringMeter{3 * 240 * 16, 16}, 16, 15},
+		{"within limit", 11600, measuringMeter{3 * 240 * 16, 16}, 16, 16},
+		{"increase", 11200, measuringMeter{3 * 240 * 10, 10}, 10, 15},
+		{"nominal voltage", 11040, measuringMeter{3 * 230 * 16, 16}, 16, 16},
+		{"below nominal voltage", 11040, measuringMeter{3 * 220 * 16, 16}, 16, 16},
+		{"not charging", 11040, measuringMeter{10, 0}, 10, 16},
+		{"load ramping up", 11040, measuringMeter{3 * 230 * 10, 2}, 10, 14},
+		{"reduction not yet followed", 8000, measuringMeter{3 * 240 * 16, 16}, 11, 11},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			c, err := circuit.New(util.NewLogger("circuit"), "main", 0, tc.maxPower, nil, 0)
+			require.NoError(t, err)
+
+			chg := api.NewMockCharger(ctrl)
+			if tc.expected != tc.offered {
+				chg.EXPECT().MaxCurrent(int64(tc.expected)).Return(nil)
+			}
+
+			lp := meterlessLoadpoint(chg, c, api.StatusC, tc.offered)
+			lp.chargeMeter = newChargeMeter(&tc.load)
+			lp.phases = 3
+
+			siteCycle(t, c, lp)
+
+			require.NoError(t, lp.setLimit(16))
+			assert.Equal(t, tc.expected, lp.offeredCurrent)
+			assert.True(t, lp.enabled)
+		})
+	}
+}

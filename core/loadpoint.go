@@ -1077,6 +1077,24 @@ func (lp *Loadpoint) actualMaxChargeCurrent() float64 {
 	return current
 }
 
+// maxVoltageFactor is the upper supply voltage tolerance (EN 50160)
+const maxVoltageFactor = 1.1
+
+// voltageFactor returns by how much the measured charge power exceeds the nominal power of the measured currents
+func (lp *Loadpoint) voltageFactor() float64 {
+	if len(lp.chargeCurrents) != 3 || slices.Max(lp.chargeCurrents) < minActiveCurrent {
+		return 1
+	}
+
+	nominal := grid.CurrentsToPower(lp.chargeCurrents[0], lp.chargeCurrents[1], lp.chargeCurrents[2])
+	if nominal <= 0 {
+		return 1
+	}
+
+	// power and currents are not sampled simultaneously, limit the error while the load changes
+	return min(max(lp.chargePower/nominal, 1), maxVoltageFactor)
+}
+
 // setLimit applies charger current limits and enables/disables accordingly
 func (lp *Loadpoint) setLimit(current float64) error {
 	current = lp.roundedCurrent(current)
@@ -1086,19 +1104,21 @@ func (lp *Loadpoint) setLimit(current float64) error {
 		currentLimit := lp.circuit.ValidateCurrent(lp.actualMaxChargeCurrent(), current)
 
 		activePhases := lp.ActivePhases()
-		requestedPower := grid.CurrentToPower(current, activePhases)
+		// at nominal voltage the request may be below the measured power and hide an overload
+		voltageFactor := lp.voltageFactor()
+		requestedPower := voltageFactor * grid.CurrentToPower(current, activePhases)
 		powerLimit := lp.circuit.ValidatePower(lp.chargePower, requestedPower)
 
 		// avoid float round trip through power if the circuit does not cap
 		limited := currentLimit
 		if powerLimit < requestedPower {
-			limited = min(limited, grid.PowerToCurrent(powerLimit, activePhases))
+			limited = min(limited, grid.PowerToCurrent(powerLimit/voltageFactor, activePhases))
 		}
 		limited = lp.roundedCurrent(limited)
 		if minCurrent := lp.effectiveMinCurrent(); limited < minCurrent && current >= minCurrent {
 			// a charging loadpoint measures below its nominal request, so on a full circuit the gap
 			// alone would cap it below min current; keep min current unless the circuit is actually over limit
-			minPower := grid.CurrentToPower(minCurrent, activePhases)
+			minPower := voltageFactor * grid.CurrentToPower(minCurrent, activePhases)
 			if lp.charging() && lp.offeredCurrent >= minCurrent &&
 				lp.circuit.ValidateCurrent(minCurrent, minCurrent) >= minCurrent &&
 				lp.circuit.ValidatePower(minPower, minPower) >= minPower {
@@ -1250,7 +1270,7 @@ func (lp *Loadpoint) enforceCircuitLimit() {
 		return
 	}
 
-	// measured power may exceed the nominal offer, setLimit alone would then keep it
+	// measured power may exceed the nominal offer, without phase currents setLimit alone would then keep it
 	if err := lp.setLimit(min(currentLimit, grid.PowerToCurrent(powerLimit, activePhases))); err != nil {
 		lp.log.ERROR.Println(err)
 	}
