@@ -439,6 +439,7 @@ export default defineComponent({
 			template: null as Template | null,
 			saving: false,
 			auth: initialAuthState(),
+			checkedAuthValues: "",
 			challengeAnswer: "",
 			succeeded: false,
 			loadingTemplate: false,
@@ -942,6 +943,7 @@ export default defineComponent({
 			const { type } = this.template.Auth;
 			// include the template name so the backend can resolve masked fields
 			const values = { ...this.authValues, template: this.templateName };
+			this.checkedAuthValues = JSON.stringify(this.authValues);
 			this.auth.loading = true;
 			const result = await this.device.checkAuth(type, values, this.id);
 			this.auth.loading = false;
@@ -956,6 +958,13 @@ export default defineComponent({
 				this.auth.error = result.error ?? "unknown error";
 			}
 		},
+		// auth values remain editable after the login, a failed check leads back to step 1
+		async verifyChangedAuth(): Promise<boolean> {
+			if (this.template?.Auth && JSON.stringify(this.authValues) !== this.checkedAuthValues) {
+				await this.checkAuthStatus();
+			}
+			return !this.authRequired;
+		},
 		async prepareAuthLogin(authId: string) {
 			await prepareAuthLogin(this.auth, authId);
 		},
@@ -965,6 +974,7 @@ export default defineComponent({
 		},
 		async create(force = false) {
 			if (this.test.isUnknown && !force) {
+				if (!(await this.verifyChangedAuth())) return;
 				const success = await performTest(
 					this.test,
 					this.testDevice,
@@ -1001,6 +1011,7 @@ export default defineComponent({
 			}
 		},
 		async testManually() {
+			if (!(await this.verifyChangedAuth())) return;
 			await performTest(this.test, this.testDevice, this.$refs["form"] as HTMLFormElement);
 		},
 		async testDevice() {
@@ -1016,6 +1027,7 @@ export default defineComponent({
 		},
 		async update(force = false) {
 			if (this.test.isUnknown && !force) {
+				if (!(await this.verifyChangedAuth())) return;
 				const success = await performTest(
 					this.test,
 					this.testDevice,

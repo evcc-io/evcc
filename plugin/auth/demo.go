@@ -71,6 +71,10 @@ func NewDemo(server, method, redirectUri, secret, password string) (oauth2.Token
 
 	// reuse instance (similar to oauth.go getInstance pattern)
 	if demoInstance != nil {
+		if demoInstance.password != password {
+			demoInstance.token = nil
+		}
+
 		// update existing instance with new values
 		demoInstance.server = server
 		demoInstance.method = method
