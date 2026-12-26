@@ -219,12 +219,15 @@ export default defineComponent({
 		if (typeof ResizeObserver !== "undefined") {
 			this.resizeObserver = new ResizeObserver(() => this.fit());
 			this.resizeObserver.observe(this.$refs["root"] as HTMLElement);
+		} else {
+			window.addEventListener("resize", this.fit);
 		}
 		// web fonts change text widths after the first render
 		document.fonts?.ready.then(() => this.fit());
 	},
 	beforeUnmount() {
 		this.resizeObserver?.disconnect();
+		window.removeEventListener("resize", this.fit);
 	},
 	methods: {
 		// measure the natural width of every stat and let as many as possible move into the row
