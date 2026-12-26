@@ -40,6 +40,7 @@ type Alphatec struct {
 const (
 	alphatecRegStatus     = 0
 	alphatecRegAmpsConfig = 5
+	alphatecRegFirmware   = 11 // documented for Wallbox Power only
 )
 
 func init() {
@@ -157,4 +158,13 @@ func (wb *Alphatec) MaxCurrent(current int64) error {
 	}
 
 	return err
+}
+
+var _ api.Diagnosis = (*Alphatec)(nil)
+
+// Diagnose implements the api.Diagnosis interface
+func (wb *Alphatec) Diagnose() {
+	if b, err := wb.conn.ReadHoldingRegisters(alphatecRegFirmware, 1); err == nil {
+		fmt.Printf("\tFirmware:\t%d\n", binary.BigEndian.Uint16(b))
+	}
 }
