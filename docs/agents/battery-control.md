@@ -23,7 +23,7 @@ Charge and discharge limit are independent. If only one is known it is used, and
 The battery discharges through the inverter, so it cannot supply more than `maxacpower`. The published discharge limit is `maxdischargepower`, capped at `maxacpower`, or `maxacpower` if `maxdischargepower` is unknown. Both are configured or read from the device.
 
 - Render `maxacpower` for `pv` and `battery` (`{{- if ne .usage "grid" }}`)
-- Restrict it to `usages: ["pv"]` if the value does not limit the battery: sum of several inverters (SMA Data Manager) or rated solar power (Atmoce), or if the template only has a default that is not the rating of every model (FoxESS Avocado)
+- Restrict it to `usages: ["pv"]` if the value does not limit the battery: sum of several inverters (SMA Data Manager) or rated solar power (Atmoce)
 - Only the published value is affected. Values written to the device are not capped, as the register may limit the DC side (SolarEdge Hybrid)
 
 ## Writing the values to the device

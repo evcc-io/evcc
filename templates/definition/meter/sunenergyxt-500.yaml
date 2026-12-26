@@ -32,10 +32,10 @@ caveats:
   - description:
       de: |
         `maxacpower` und `maxdischargepower` werden aus dem gewählten `model` abgeleitet, wenn sie leer bleiben.
-        Ein ausdrücklich gesetzter Wert hat Vorrang und wird nicht auf das Modell-Limit begrenzt.
+        Ein ausdrücklich gesetzter Wert hat Vorrang. Die Entladeleistung ist auf `maxacpower` begrenzt.
       en: |
         `maxacpower` and `maxdischargepower` are derived from the selected `model` when left empty.
-        An explicitly configured value takes precedence and is not clamped to the model limit.
+        An explicitly configured value takes precedence. The discharge power is capped at `maxacpower`.
 protocols: [http]
 params:
   - name: usage
@@ -60,7 +60,6 @@ params:
     required: true
   # maxacpower/maxdischargepower: leave empty to derive the limit from `model`
   - name: maxacpower
-    usages: ["pv"]
   - preset: battery-capacity
   - preset: battery-minmaxsoc
   # head unit alone; each extension pack adds another 5 kWh
@@ -154,5 +153,7 @@ render: |
     cache: {{ .cache }}
     timeout: {{ .timeout }}
     jq: .state.reported.PV
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ if gt (.maxacpower | int) 0 }}{{ .maxacpower | int }}{{ else }}{{ ternary 2400 800 (eq .model "pro") }}{{ end }} # W
   {{- end }}

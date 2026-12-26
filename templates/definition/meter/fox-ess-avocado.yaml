@@ -22,7 +22,6 @@ params:
     baudrate: 9600
     id: 1
   - name: maxacpower
-    usages: ["pv"] # the default is not the rating of every model
     default: 800
   - preset: battery-params
   - name: capacity
@@ -138,6 +137,8 @@ render: |
       type: holding
       decode: uint32
     scale: 0.01
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- if eq .usage "battery" }}
