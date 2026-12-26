@@ -117,9 +117,9 @@ func (wb *Alphatec) Status() (api.ChargeStatus, error) {
 	}
 
 	switch u := binary.BigEndian.Uint16(b); u {
-	case 1:
+	case 1, 8: // 8: disabled, not connected (undocumented)
 		return api.StatusA, nil
-	case 2, 8:
+	case 2, 4: // 4: disabled, connected (undocumented)
 		return api.StatusB, nil
 	case 3:
 		return api.StatusC, nil
