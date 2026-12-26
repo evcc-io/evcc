@@ -43,8 +43,6 @@ params:
   - preset: battery-params
   - name: maxchargepower+set
     default: 10000
-  - name: maxdischargepower
-    default: 10000
   - name: gridchargepower+set
   - name: minsoc
     default: 10

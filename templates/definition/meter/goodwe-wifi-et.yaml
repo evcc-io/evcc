@@ -23,10 +23,9 @@ params:
   - name: timeout
     default: 2s
     advanced: true
+  - name: maxacpower
   - preset: battery-params
   - name: maxchargepower+set
-    default: 10000
-  - name: maxdischargepower
     default: 10000
   - name: gridchargepower+set
   - name: minsoc
@@ -121,6 +120,20 @@ render: |
     scale: 0.1
     delay: {{ .delay }}
     timeout: {{ .timeout }}
+  {{- end }}
+  {{- if ne .usage "grid" }}
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: aa55udp
+      host: {{ or .host .uri }}
+      id: 247
+      register:
+        address: 35001     # rated power, W
+        decode: uint16
+      delay: {{ .delay }}
+      timeout: {{ .timeout }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:

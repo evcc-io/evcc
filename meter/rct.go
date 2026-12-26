@@ -19,6 +19,9 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
+// rctMaxACPowerW is the maximum AC power of the inverter ("Pac max."), missing in the rct package
+const rctMaxACPowerW rct.Identifier = 0x9A67600D // float32
+
 // RCT implements the api.Meter interface
 type RCT struct {
 	implement.Caps
@@ -102,8 +105,7 @@ func NewRCTFromConfig(ctx context.Context, other map[string]any) (api.Meter, err
 			MaxSoc: 95,
 		},
 		batteryPowerLimits: batteryPowerLimits{
-			MaxChargePower:    10000,
-			MaxDischargePower: 10000,
+			MaxChargePower: 10000,
 		},
 		Cache: 30 * time.Second,
 	}
@@ -154,6 +156,15 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 		usage:         strings.ToLower(usage),
 		conn:          conn,
 		externalPower: externalPower,
+	}
+
+	if m.usage != "grid" && maxACPower == nil {
+		// read once, retrying a value the device does not provide would block each update
+		if v, err := positiveFloat(func() (float64, error) { return m.queryFloat(rctMaxACPowerW) })(); err == nil {
+			maxACPower = func() float64 { return v }
+		} else {
+			util.NewLogger("rct").WARN.Printf("maxacpower: %v", err)
+		}
 	}
 
 	implement.Has(m, implement.MeterEnergy(m.totalEnergy))
@@ -299,8 +310,16 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 				})
 
 			case api.BatteryDischarge:
+				power := batteryPowerLimits.MaxDischargePower
+				if power == 0 && maxACPower != nil {
+					power = maxACPower()
+				}
+				if power == 0 {
+					return errors.New("missing maxdischargepower")
+				}
+
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngBatteryPowerExternW, floatVal(batteryPowerLimits.MaxDischargePower))
+					return m.conn.Write(rct.PowerMngBatteryPowerExternW, floatVal(power))
 				})
 
 				writes = append(writes, func() error {

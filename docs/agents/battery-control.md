@@ -24,6 +24,7 @@ The battery discharges through the inverter, so it cannot supply more than `maxa
 
 - Render `maxacpower` for `pv` and `battery` (`{{- if ne .usage "grid" }}`)
 - Restrict it to `usages: ["pv"]` if the value does not limit the battery: sum of several inverters (SMA Data Manager) or rated solar power (Atmoce)
+- Prefer a device value over a template default. Suitable are ratings and configured output limits. Unsuitable are limit registers that `batterymode` itself writes (Marstek Venus 44002/44003) and registers with the momentarily available power (Anker Solarbank Max AC 10036/10038), as ratings are read only once
 - Only the published value is affected. Values written to the device are not capped, as the register may limit the DC side (SolarEdge Hybrid)
 
 ## Writing the values to the device

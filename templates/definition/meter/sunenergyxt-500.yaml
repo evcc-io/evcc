@@ -1,7 +1,6 @@
 # Used API docs for SunEnergyXT 500 Series: https://github.com/SunEnergyXT/SunEnergyXT-500-Series/blob/main/API.en.md
 template: sunenergyxt-500
 products:
-  # single entry: the `model` param carries the Standard/PRO distinction
   - brand: SunEnergyXT
     description:
       generic: SunEnergyXT 500 / 500 PRO
@@ -29,13 +28,6 @@ caveats:
         Currently, each head storage must be individually added in EVCC.
         Connecting multiple head storages into one system has been announced by the manufacturer but is not yet implemented on the software side.
     # link:
-  - description:
-      de: |
-        `maxacpower` und `maxdischargepower` werden aus dem gewählten `model` abgeleitet, wenn sie leer bleiben.
-        Ein ausdrücklich gesetzter Wert hat Vorrang. Die Entladeleistung ist auf `maxacpower` begrenzt.
-      en: |
-        `maxacpower` and `maxdischargepower` are derived from the selected `model` when left empty.
-        An explicitly configured value takes precedence. The discharge power is capped at `maxacpower`.
 protocols: [http]
 params:
   - name: usage
@@ -43,23 +35,12 @@ params:
     choice: ["grid", "pv", "battery"]
     required: true
   - name: model
-    type: choice
-    choice: ["standard", "pro"]
-    required: true
-    description:
-      de: Modell
-      en: Model
-    help:
-      de: |
-        `standard` für die SunEnergyXT 500, `pro` für die SunEnergyXT 500 PRO.
-        Bestimmt die maximale AC- und Entladeleistung (800 W bzw. 2400 W).
-      en: |
-        `standard` for the SunEnergyXT 500, `pro` for the SunEnergyXT 500 PRO.
-        Determines the maximum AC and discharge power (800 W resp. 2400 W).
+    deprecated: true
   - name: host
     required: true
-  # maxacpower/maxdischargepower: leave empty to derive the limit from `model`
   - name: maxacpower
+    service: http/get?uri=http://{host}/read&jq=.state.reported.IS
+    fallback: true
   - preset: battery-capacity
   - preset: battery-minmaxsoc
   # head unit alone; each extension pack adds another 5 kWh
@@ -144,7 +125,7 @@ render: |
   {{- include "battery-minmaxsoc" . }}
   maxchargepower: {{ .maxchargepower | int }} # W
   gridchargepower: {{ .gridchargepower }} # W
-  maxdischargepower: {{ if gt (.maxdischargepower | int) 0 }}{{ .maxdischargepower | int }}{{ else }}{{ ternary 2400 800 (eq .model "pro") }}{{ end }} # W
+  maxdischargepower: {{ .maxdischargepower }} # W
   {{- end }}
   {{- if eq .usage "pv" }}
   power:
@@ -155,5 +136,13 @@ render: |
     jq: .state.reported.PV
   {{- end }}
   {{- if ne .usage "grid" }}
-  maxacpower: {{ if gt (.maxacpower | int) 0 }}{{ .maxacpower | int }}{{ else }}{{ ternary 2400 800 (eq .model "pro") }}{{ end }} # W
+  maxacpower: # configured value overrides the inverter output limit
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: http
+      uri: http://{{ .host }}/read
+      cache: {{ .cache }}
+      timeout: {{ .timeout }}
+      jq: .state.reported.IS
   {{- end }}
