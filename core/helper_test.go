@@ -56,3 +56,28 @@ func TestValidateExportLimit(t *testing.T) {
 		assert.Equal(t, tc.ok, err == nil, "%g W", tc.limit)
 	}
 }
+
+func TestCurrentToDutyCycle(t *testing.T) {
+	tc := []struct {
+		current float64
+		duty    float64
+	}{
+		// not charging, no valid pwm
+		{-1, 0},
+		{0, 0},
+		// 6-51A: duty% = current / 0.6
+		{6, 10},
+		{16, 26.67},
+		{32, 53.33},
+		{51, 85},
+		// 51-80A: duty% = current / 2.5 + 64
+		{63, 89.2},
+		{80, 96},
+		// above the standard range
+		{100, 96},
+	}
+
+	for _, tc := range tc {
+		assert.InDelta(t, tc.duty, currentToDutyCycle(tc.current), 0.01, "%.1fA", tc.current)
+	}
+}
