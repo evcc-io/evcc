@@ -323,6 +323,8 @@ export default defineComponent({
 .stat {
 	flex: 0 0 auto;
 	white-space: nowrap;
+	/* keeps the width stable while the duration ticks, columns would come and go otherwise */
+	font-variant-numeric: tabular-nums;
 }
 /* not shown, but laid out so we know how wide the stat would be */
 .measure {
