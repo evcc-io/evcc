@@ -378,6 +378,18 @@ func TestAllTemplatesRenderWithBoolParams(t *testing.T) {
 	}
 }
 
+func TestSolaxG2IncludesQcellsEDriveG2(t *testing.T) {
+	tmpl, err := ByName(Charger, "solax-g2")
+	require.NoError(t, err)
+
+	for _, product := range tmpl.Products {
+		if product.Brand == "Qcells" && product.Description.String("en") == "Q.HOME EDRIVE G2" {
+			return
+		}
+	}
+	assert.Fail(t, "solax-g2 template does not include Qcells Q.HOME EDRIVE G2")
+}
+
 func TestValidateDeviceParam(t *testing.T) {
 	tmpl := func(class string) *Template {
 		return &Template{
