@@ -5,7 +5,8 @@
  * Rules:
  * - If every stat fits, all of them are shown and the dropdown disappears.
  * - Otherwise the dropdown takes one cell on the right. It reserves the width
- *   of the widest stat it may have to show, so it never needs to resize.
+ *   of the widest stat it may have to show, so picking another stat never
+ *   changes the number of columns.
  * - Narrow cards (or an unmeasurable layout) fall back to 0 fixed columns,
  *   which is the classic single-stat-plus-dropdown layout.
  *
