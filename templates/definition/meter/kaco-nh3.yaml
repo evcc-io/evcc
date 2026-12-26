@@ -237,8 +237,23 @@ render: |
         set:
           source: sequence
           set:
+            - source: const
+              value: {{ mul .maxsoc 100 }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 1153 # 41154 charging SoC upper limit, 0.01%
+                  type: writesingle
+                  encoding: uint16
+            - source: http
+              <<: *fdbg
+              body: '{"data":"0306044f0002390e"}' # write register 41104 (mode) = 2 (normal)
+            - source: const
+              value: 2
+              set: *setdefine
             # stay in normal mode and raise the discharge limit to the current SoC,
-            # mode 3 (reserve energy) charges from grid
+            # mode 3 (reserve energy) charges from grid. Written last, so a failed hold does not leave the limit raised
             - source: const
               value: 2
               set:
@@ -269,21 +284,6 @@ render: |
                     limit = {{ .minsoc }}
                   }
                   limit * 100
-            - source: const
-              value: {{ mul .maxsoc 100 }}
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 1153 # 41154 charging SoC upper limit, 0.01%
-                  type: writesingle
-                  encoding: uint16
-            - source: http
-              <<: *fdbg
-              body: '{"data":"0306044f0002390e"}' # write register 41104 (mode) = 2 (normal)
-            - source: const
-              value: 2
-              set: *setdefine
       - case: 4 # holdcharge
         set:
           source: sequence
