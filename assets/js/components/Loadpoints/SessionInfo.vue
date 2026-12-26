@@ -232,7 +232,10 @@ export default defineComponent({
 			if (!root) return;
 			const cells = root.querySelectorAll<HTMLElement>(":scope > .stat");
 			// layout width, a bounding rect would be too small on scaled down carousel slides
-			const widths = Array.from(cells, (cell) => parseFloat(getComputedStyle(cell).width) || 0);
+			const widths = Array.from(
+				cells,
+				(cell) => parseFloat(getComputedStyle(cell).width) || 0
+			);
 			const gap = parseFloat(getComputedStyle(root).columnGap) || 0;
 			this.fitCount = fitColumns(widths, root.clientWidth, gap);
 		},
