@@ -51,8 +51,8 @@ test.describe("session info layout", async () => {
     await page.goto("/");
 
     const select = page.getByTestId("sessionInfoSelect");
-    // if everything fits there is no dropdown and nothing to compare
-    if ((await select.count()) === 0) return;
+    await expect(page.getByTestId("sessionInfoFixed").first()).toBeVisible();
+    await expect(select).toHaveCount(1);
 
     const fixed = await page.getByTestId("sessionInfoFixed").allInnerTexts();
     const options = await select.getByRole("option", { includeHidden: true }).allInnerTexts();
