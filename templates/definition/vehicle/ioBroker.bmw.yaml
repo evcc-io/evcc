@@ -64,7 +64,7 @@ render: |
   {{- $apipath = "/rest-api" -}}
   {{- end }}
   {{- /* shared (cached) request for all values with fallbacks, logic as in evcc's bmw/cardata provider */ -}}
-  {{- $states := printf "%s%s/v1/states?filter=bmw.%v.%s.stream.vehicle.*" .uri $apipath .id .vin }}
+  {{- $states := printf "%s%s/v1/states?filter=bmw.%v.%s.stream.vehicle.*.value" .uri $apipath .id .vin }}
   type: custom
   {{ include "common" . }}
   soc:
