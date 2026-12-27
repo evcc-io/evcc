@@ -1310,6 +1310,10 @@
       "discharge": "Entladung",
       "discharged": "Entladen"
     },
+    "chart": {
+      "currency": "Währung",
+      "energy": "Energie"
+    },
     "consumers": {
       "chart": {
         "bars": "Balken",

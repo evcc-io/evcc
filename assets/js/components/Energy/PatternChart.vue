@@ -31,6 +31,7 @@ import { labelStep, DAY_STEPS, MONTH_STEPS } from "@/utils/labelStep";
 import { DAY_MS, dayKey, fromParts, fromKeys, dateParts } from "@/utils/time";
 import { is12hFormat, weekStart } from "@/units";
 import store from "@/store";
+import { CURRENCY } from "@/types/evcc";
 import { PANEL_EXTRA, panelGrids, socTempPanel, type SubPanel } from "./subPanel";
 
 // energy of one entity as a pattern: a row of 15 minute cells for a day, hour by day for a month, day calendar for longer ranges
@@ -45,6 +46,8 @@ export default defineComponent({
 		period: { type: String as PropType<PERIODS>, required: true },
 		// names the energy in the day tooltip beside soc or temperature
 		valueLabel: String,
+		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
+		currencyMode: Boolean,
 		// same as the bar chart so toggling does not jump
 		height: { type: Number, default: 260 },
 	},
@@ -77,14 +80,21 @@ export default defineComponent({
 		chartHeight(): number {
 			return this.height + (this.subPanel ? PANEL_EXTRA : 0);
 		},
+		valueOf(): (slot: { energy: number; cost?: number }) => number {
+			return (slot) => (this.currencyMode ? (slot.cost ?? 0) : slot.energy);
+		},
 		max(): number {
-			return Math.max(0, ...this.series.data.map((slot) => slot.energy));
+			return Math.max(0, ...this.series.data.map((slot) => this.valueOf(slot)));
 		},
 		// calendar: the scale ends at a strong day (95th percentile), one extreme day
 		// would wash out all others
 		calendarMax(): number {
-			const values = this.series.data.map((slot) => slot.energy).sort((a, b) => a - b);
+			const values = this.series.data.map((slot) => this.valueOf(slot)).sort((a, b) => a - b);
 			return values[Math.floor(0.95 * (values.length - 1))] || this.max;
+		},
+		fmtValue(): (v: number) => string {
+			return (v) =>
+				this.currencyMode ? this.fmtMoneyWithSymbol(v, this.currency) : this.fmtKWh(v);
 		},
 		chartOption(): Record<string, unknown> {
 			return {
@@ -117,10 +127,12 @@ export default defineComponent({
 		// with the color scale above
 		slotRowOption(): Record<string, unknown> {
 			const energy = new Map(
-				this.series.data.map((slot) => [this.slotIndex(slot.start), slot.energy])
+				this.series.data.map((slot) => [this.slotIndex(slot.start), this.valueOf(slot)])
 			);
 			const step = labelStep(24, this.chartWidth, DAY_STEPS, is12hFormat() ? 56 : 40);
-			const maxLabel = this.fmtW(slotWatts(this.max), POWER_UNIT.AUTO);
+			const maxLabel = this.currencyMode
+				? this.fmtMoneyWithSymbol(this.max, this.currency)
+				: this.fmtW(slotWatts(this.max), POWER_UNIT.AUTO);
 			const panel = this.subPanel;
 			const isTemp = !!this.series.isTemp;
 			// same frame as the bar chart so toggling does not jump
@@ -157,14 +169,15 @@ export default defineComponent({
 						if (kWh === undefined && socTemp === null) return "";
 						const start = new Date(this.from.getTime() + i * SLOT_MS);
 						const t = (key: string) => this.$t(key);
-						const values = [
-							this.fmtKWh(kWh ?? 0),
-							this.fmtW(slotWatts(kWh ?? 0), POWER_UNIT.AUTO),
-						];
-						const headers = [
-							this.valueLabel || energyLabel(t, this.series.group, isTemp),
-							`ø ${t("energy.socTemp.power")}`,
-						];
+						const values = this.currencyMode
+							? [this.fmtMoneyWithSymbol(kWh ?? 0, this.currency)]
+							: [this.fmtKWh(kWh ?? 0), this.fmtW(slotWatts(kWh ?? 0), POWER_UNIT.AUTO)];
+						const headers = this.currencyMode
+							? [this.$t("energy.grid.amount")]
+							: [
+									this.valueLabel || energyLabel(t, this.series.group, isTemp),
+									`ø ${t("energy.socTemp.power")}`,
+								];
 						if (socTemps) {
 							headers.push(t(`energy.socTemp.${isTemp ? "temperature" : "soc"}`));
 							values.push(
@@ -220,7 +233,7 @@ export default defineComponent({
 			const days = Math.round((this.to.getTime() - this.from.getTime()) / DAY_MS);
 			const data = this.series.data.map((slot) => {
 				const { day, hour } = dateParts(new Date(slot.start));
-				return [day - 1, hour, slot.energy];
+				return [day - 1, hour, this.valueOf(slot)];
 			});
 			return {
 				tooltip: {
@@ -230,11 +243,11 @@ export default defineComponent({
 						const d = fromParts(year, month, params.value[0] + 1);
 						return tooltipTable(
 							`${this.fmtDayMonth(d)} · ${String(params.value[1]).padStart(2, "0")}:00`,
-							[{ values: [this.fmtKWh(params.value[2])] }]
+							[{ values: [this.fmtValue(params.value[2])] }]
 						);
 					},
 				},
-				visualMap: this.legend(this.fmtKWh(this.max)),
+				visualMap: this.legend(this.fmtValue(this.max)),
 				// same frame and label styles as the bar chart
 				grid: energyGrid(),
 				xAxis: [
@@ -285,18 +298,18 @@ export default defineComponent({
 		calendarOption(): Record<string, unknown> {
 			const last = new Date(this.to.getTime() - 1);
 			const days = new Map(
-				this.series.data.map((slot) => [dayKey(new Date(slot.start)), slot.energy])
+				this.series.data.map((slot) => [dayKey(new Date(slot.start)), this.valueOf(slot)])
 			);
 			const cap = this.calendarMax;
 			// days above the scale keep its full color
 			const data = [...days].map(([day, energy]) => [day, Math.min(energy, cap)]);
-			const capLabel = this.fmtKWh(cap);
+			const capLabel = this.fmtValue(cap);
 			return {
 				tooltip: {
 					...tooltipStyle(colors.text || ""),
 					formatter: (params: { value: [string, number] }) =>
 						tooltipTable(this.fmtDayMonthYear(fromKeys(params.value[0])), [
-							{ values: [this.fmtKWh(days.get(params.value[0]) ?? 0)] },
+							{ values: [this.fmtValue(days.get(params.value[0]) ?? 0)] },
 						]),
 				},
 				// calendar data is [day, energy], the energy sits in dimension 1

@@ -21,12 +21,24 @@
 			<EntityChartToggle :chart="shownChart" :grouped="grouped" @update:chart="setChart" />
 		</template>
 		<template #stats>
-			<StatRow :stats="stats" inline :selected="selectedStat" @select="selectDirection" />
+			<StatRow
+				:key="currencyMode ? 'currency' : 'energy'"
+				:stats="stats"
+				inline
+				:selected="selectedStat"
+				@select="selectDirection"
+			/>
 		</template>
 		<template #ring>
 			<SourcesButton :rows="sources" @click="showSources" />
 		</template>
-		<EntityTreemap v-if="wantsTreemap" :tiles="tiles" @select="focus" />
+		<EntityTreemap
+			v-if="wantsTreemap"
+			:tiles="tiles"
+			:currency="currency"
+			:currency-mode="currencyMode"
+			@select="focus"
+		/>
 		<PatternChart
 			v-else-if="pattern"
 			:series="pattern"
@@ -35,6 +47,8 @@
 			:from="from"
 			:to="to"
 			:period="period"
+			:currency="currency"
+			:currency-mode="currencyMode"
 			:height="200"
 		/>
 		<!-- the pattern's data is on its way: hold the place, bars would flash -->
@@ -52,6 +66,8 @@
 			:from="from"
 			:to="to"
 			:height="200"
+			:currency="currency"
+			:currency-mode="currencyMode"
 			@slot="$emit('drill', $event)"
 			:on-entity="pickEntity"
 		/>
@@ -86,6 +102,7 @@ import { PERIODS } from "../Sessions/types";
 import {
 	ENTITY_CHART,
 	GROUP_CHART,
+	VALUE_MODE,
 	type EntityFlows,
 	type FlowSource,
 	type StatItem,
@@ -135,6 +152,8 @@ export default defineComponent({
 		from: { type: Date, required: true },
 		to: { type: Date, required: true },
 		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
+		valueMode: { type: String as PropType<VALUE_MODE>, default: VALUE_MODE.ENERGY },
+		showValueMode: Boolean,
 		chart: { type: String as PropType<ENTITY_CHART>, default: ENTITY_CHART.BARS },
 		groupChart: { type: String as PropType<GROUP_CHART>, default: GROUP_CHART.BARS },
 		// what the pattern of a battery shows, it has one value per cell
@@ -154,6 +173,9 @@ export default defineComponent({
 	computed: {
 		isBattery(): boolean {
 			return this.group === "battery";
+		},
+		currencyMode(): boolean {
+			return this.showValueMode && this.valueMode === VALUE_MODE.CURRENCY;
 		},
 		// kept across periods, applies only while the entity is one of several
 		active(): string | null {
@@ -205,6 +227,7 @@ export default defineComponent({
 				key: s.title,
 				name: s.title,
 				value: sumEnergy(s),
+				cost: this.entityCost(s),
 				color: this.colors[s.title] || "",
 			}));
 		},
@@ -233,7 +256,11 @@ export default defineComponent({
 				group: this.group,
 				isTemp: this.shown[0]?.isTemp,
 				data: discharged
-					? data.map((slot) => ({ ...slot, energy: slot.returnEnergy }))
+					? data.map((slot) => ({
+							...slot,
+							energy: slot.returnEnergy,
+							cost: slot.returnCost,
+						}))
 					: data,
 			};
 		},
@@ -262,23 +289,32 @@ export default defineComponent({
 		},
 		stats(): StatItem[] {
 			const kWh = (v: number) => this.fmtKWh(v);
+			const money = (v: number) => this.fmtMoneyWithSymbol(v, this.currency);
+			const swap = (energy: number, cost?: number) => {
+				const moneyFirst = this.currencyMode && cost !== undefined;
+				return {
+					number: moneyFirst ? cost : energy,
+					format: moneyFirst ? money : kWh,
+					sub: moneyFirst ? kWh(energy) : cost === undefined ? "" : money(cost),
+				};
+			};
 			if (this.isBattery) {
 				const discharged = this.shown.reduce(
 					(acc, s) => acc + sumEnergy(s, "returnEnergy"),
 					0
 				);
+				const chargedCost = this.slotCost("cost");
+				const dischargedCost = this.slotCost("returnCost");
 				return [
 					{
 						key: "charged",
 						label: this.$t("energy.battery.charged"),
-						number: this.energy,
-						format: kWh,
+						...swap(this.energy, chargedCost),
 					},
 					{
 						key: "discharged",
 						label: this.$t("energy.battery.discharged"),
-						number: discharged,
-						format: kWh,
+						...swap(discharged, dischargedCost),
 					},
 				];
 			}
@@ -286,35 +322,41 @@ export default defineComponent({
 				{
 					key: "energy",
 					label: energyLabel((key) => this.$t(key), this.group, this.entities[0]?.isTemp),
-					number: this.energy,
-					format: kWh,
+					...swap(this.energy, this.cost),
 				},
 			];
-			if (this.cost !== undefined) {
+			if (this.cost !== undefined && this.energy) {
 				list.push({
 					key: "cost",
-					label: this.$t("energy.consumers.cost"),
-					number: this.cost,
-					format: (v: number) => this.fmtMoneyWithSymbol(v, this.currency),
-					sub: this.energy
-						? `ø ${this.fmtPricePerKWh(this.cost / this.energy, this.currency)}`
-						: "",
+					label: `ø ${this.$t("energy.consumers.cost")}`,
+					unit: "/kWh",
+					number: this.cost / this.energy,
+					format: (v: number) => this.fmtPricePerKWh(v, this.currency, true),
 				});
 			}
 			return list;
 		},
 		legends(): Legend[] {
 			return this.entities.map((s) => {
-				const cost = this.entityCost(s);
-				const second = this.isBattery
-					? this.fmtKWh(sumEnergy(s, "returnEnergy"))
-					: cost === undefined
-						? undefined
-						: this.fmtMoneyWithSymbol(cost, this.currency);
+				const energy = this.fmtKWh(sumEnergy(s));
+				const money = (v: number) => this.fmtMoneyWithSymbol(v, this.currency);
+				let value: string | string[] = energy;
+				if (this.isBattery) {
+					const charged = s.data.reduce((acc, slot) => acc + (slot.cost ?? 0), 0);
+					const discharged = s.data.reduce((acc, slot) => acc + (slot.returnCost ?? 0), 0);
+					value = this.currencyMode
+						? [money(charged), money(discharged)]
+						: [energy, this.fmtKWh(sumEnergy(s, "returnEnergy"))];
+				} else {
+					const cost = this.entityCost(s);
+					if (cost !== undefined) {
+						value = this.currencyMode ? [money(cost), energy] : [energy, money(cost)];
+					}
+				}
 				return {
 					label: s.title,
 					color: this.colors[s.title] || "",
-					value: second ? [this.fmtKWh(sumEnergy(s)), second] : this.fmtKWh(sumEnergy(s)),
+					value,
 					// batteries keep their palette color
 					id: this.isBattery ? undefined : s.title,
 					focusable: true,
@@ -338,6 +380,13 @@ export default defineComponent({
 			if (this.isBattery) return undefined;
 			const price = sinkPrice(entityFlows(this.flows, "loadpoint", s.title), "loadpoint");
 			return price === undefined ? undefined : sumEnergy(s) * price;
+		},
+		slotCost(key: "cost" | "returnCost"): number | undefined {
+			if (!this.shown.some((s) => s.data.some((slot) => slot[key] != null))) return undefined;
+			return this.shown.reduce(
+				(acc, s) => acc + s.data.reduce((sum, slot) => sum + (slot[key] ?? 0), 0),
+				0
+			);
 		},
 		selectDirection(key: string) {
 			this.$emit("update:direction", key);

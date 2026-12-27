@@ -38,3 +38,45 @@ export function energyAxisScale(peak: number): EnergyAxisScale {
   const { small, digits, limit } = axisScale(peak);
   return { unit: small ? POWER_UNIT.W : POWER_UNIT.KW, digits, limit };
 }
+
+// money bars: nice ceiling, cents below 1 so a cheap day still has a readable scale
+export function moneyAxisLimit(peak: number): number {
+  if (peak <= 0) return 1;
+  if (peak < 1) return niceCeil(peak * 100) / 100;
+  return niceCeil(peak);
+}
+
+// echarts nice interval: 1, 2, 3, 5 × 10^n
+export function niceInterval(span: number, split = 3): number {
+  if (span <= 0) return 1;
+  const raw = span / split;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / mag;
+  const n = f < 1.5 ? 1 : f < 2.5 ? 2 : f < 4 ? 3 : f < 7 ? 5 : 10;
+  return n * mag;
+}
+
+// bidirectional auto range, matching the ticks echarts would pick for the same peaks
+export function autoRangeExtent(pos: number, neg: number, split = 3): { min: number; max: number } {
+  const hi = Math.max(pos, 0);
+  const lo = -Math.max(neg, 0);
+  if (hi === 0 && lo === 0) return { min: 0, max: 1 };
+  const interval = niceInterval(hi - lo, split);
+  const min = lo < 0 ? Math.floor(lo / interval + 1e-12) * interval : 0;
+  const max = hi > 0 ? Math.ceil(hi / interval - 1e-12) * interval : 0;
+  return { min, max };
+}
+
+// keep the reference range's zero line, grow the money range until both sides fit
+export function alignRangeToZero(
+  pos: number,
+  neg: number,
+  ref: { min: number; max: number }
+): { min: number; max: number } {
+  if (ref.max <= 0 && ref.min >= 0) return autoRangeExtent(pos, neg);
+  if (ref.max <= 0) return { min: -moneyAxisLimit(neg), max: 0 };
+  if (ref.min >= 0) return { min: 0, max: moneyAxisLimit(pos) };
+  const ratio = ref.max / -ref.min;
+  const max = moneyAxisLimit(Math.max(pos, neg * ratio));
+  return { min: Math.round((-(max * -ref.min) / ref.max) * 1e12) / 1e12, max };
+}

@@ -1974,6 +1974,23 @@ paths:
                           type: array
                           items:
                             $ref: "#/components/schemas/Flow"
+                        entities:
+                          type: array
+                          description: Flows into each consumer and loadpoint of the bucket, priced per slot
+                          items:
+                            type: object
+                            properties:
+                              group:
+                                type: string
+                                enum: [consumer, loadpoint]
+                              title:
+                                type: string
+                              virtual:
+                                type: boolean
+                              flows:
+                                type: array
+                                items:
+                                  $ref: "#/components/schemas/Flow"
                   entities:
                     type: array
                     description: Flows into each consumer and loadpoint, priced per slot
@@ -2195,7 +2212,7 @@ components:
           description: kWh
         cost:
           type: number
-          description: Cost of the energy, for home and loadpoint
+          description: Cost of the energy. Period flows carry it for home and loadpoint, bucket flows for every sink
         pricedEnergy:
           type: number
           description: kWh where a price exists

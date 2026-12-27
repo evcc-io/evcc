@@ -6,7 +6,7 @@ export interface Flow {
   from: FlowSource;
   to: FlowSink;
   energy: number; // kWh
-  cost?: number; // home and loadpoint only
+  cost?: number; // home and loadpoint on the period, every sink on a bucket
   pricedEnergy?: number; // kWh with a price
   pvEnergy?: number; // kWh from solar, directly or via the battery
 }
@@ -18,6 +18,7 @@ export interface ChartFlow {
   from: FlowSource;
   to: ChartSink;
   energy: number; // kWh
+  cost?: number;
 }
 
 export interface FlowCost {
@@ -47,6 +48,7 @@ export interface EntityFlows {
 export interface FlowBucket {
   start: string;
   flows: Flow[];
+  entities?: EntityFlows[];
 }
 
 export interface FlowResult {
@@ -107,6 +109,7 @@ export interface TreemapTile {
   key: string; // entity title or OTHERS
   name: string;
   value: number; // kWh
+  cost?: number;
   color: string;
 }
 
@@ -117,10 +120,17 @@ export enum OVERVIEW_VIEW {
   FLOW = "flow",
 }
 
+// grid card: bars and totals as energy or as money
+export enum VALUE_MODE {
+  ENERGY = "energy",
+  CURRENCY = "currency",
+}
+
 // one Stat card, a slot named after the key renders below the number
 export interface StatItem {
   key: string;
   label?: string;
+  unit?: string; // kept as written, the label itself is uppercased
   number?: number; // animated, formatted with `format`
   format?: (n: number) => string;
   sub?: string;

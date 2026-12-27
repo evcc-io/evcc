@@ -20,3 +20,32 @@ export function productionSplit({ pv, flows }: ProductionBucket): ProductionSpli
   const batteryCharge = Math.min(pv - exported, solar("battery"));
   return { directUse: pv - exported - batteryCharge, batteryCharge, export: exported };
 }
+
+export interface ProductionCost {
+  directUse: number;
+  batteryCharge: number;
+  export: number;
+}
+
+// the same split in money: each solar flow keeps the share of its cost that the
+// energy split kept. Direct use is what reached home and loadpoints, leftover
+// production stays unpriced
+export function productionCost({ pv, flows }: ProductionBucket): ProductionCost {
+  const solar = (to: FlowSink) => flows.filter((f) => f.from === "pv" && f.to === to);
+  const energy = (to: FlowSink) => solar(to).reduce((acc, f) => acc + f.energy, 0);
+  const cost = (to: FlowSink) => solar(to).reduce((acc, f) => acc + (f.cost ?? 0), 0);
+  const share = (to: FlowSink, kept: number) => {
+    const total = energy(to);
+    return total > 0 ? cost(to) * (kept / total) : 0;
+  };
+  const split = productionSplit({ pv, flows });
+  return {
+    directUse: cost("home") + cost("loadpoint"),
+    batteryCharge: share("battery", split.batteryCharge),
+    export: share("export", split.export),
+  };
+}
+
+export function flowCost(flows: Flow[], match: (f: Flow) => boolean): number {
+  return flows.filter(match).reduce((acc, f) => acc + (f.cost ?? 0), 0);
+}

@@ -5,11 +5,20 @@
 			<main class="col-12 d-flex flex-column">
 				<PeriodHeader ref="header" :loading="loading">
 					<template #period>
-						<PeriodSelector
-							:period="requested.period"
-							:periodOptions="periodOptions"
-							@update:period="changePeriod"
-						/>
+						<div class="d-flex align-items-center gap-2">
+							<div class="flex-grow-1">
+								<PeriodSelector
+									:period="requested.period"
+									:periodOptions="periodOptions"
+									@update:period="changePeriod"
+								/>
+							</div>
+							<ValueModeToggle
+								v-if="showValueMode"
+								:mode="valueMode"
+								@update:mode="setValueMode"
+							/>
+						</div>
 					</template>
 					<template #navigator>
 						<DateNavigator
@@ -86,7 +95,13 @@
 								<LegendList class="mt-4" :legends="stackLegends" />
 							</div>
 							<div v-if="cold" class="skeleton-chart"></div>
-							<FlowChart v-else :flows="flowChartFlows" :totals="flowChartTotals" />
+							<FlowChart
+								v-else
+								:flows="flowChartFlows"
+								:totals="flowChartTotals"
+								:currency="currency"
+								:currency-mode="overviewCurrency"
+							/>
 						</div>
 						<template v-else>
 							<GroupChart
@@ -103,6 +118,8 @@
 								auto-range
 								:upper-label="$t('energy.flow.pv')"
 								:lower-label="$t('energy.flow.withdrawal')"
+								:currency="currency"
+								:currency-mode="overviewCurrency"
 								@slot="drillDown"
 							/>
 							<LegendList class="mt-4" :legends="stackLegends" />
@@ -152,6 +169,7 @@
 								:export-energy="gridExport"
 								:cost="flow?.cost"
 								:currency="currency"
+								:currency-mode="gridCurrency"
 								:direction="gridDaily ? gridDirection : undefined"
 								@update:direction="setGridDirection"
 							/>
@@ -169,6 +187,8 @@
 							:period="effectivePeriod"
 							:from="from"
 							:to="to"
+							:currency="currency"
+							:currency-mode="gridCurrency"
 							:height="gridDailyHeight"
 						/>
 						<GroupChart
@@ -180,6 +200,7 @@
 							:lower-label="$t('energy.grid.import')"
 							:prices="chartPrices"
 							:currency="currency"
+							:currency-mode="gridCurrency"
 							:height="200"
 							:period="effectivePeriod"
 							:from="from"
@@ -204,6 +225,7 @@
 						</template>
 						<template #stats>
 							<StatRow
+								:key="currencyMode ? 'currency' : 'energy'"
 								:stats="productionStats"
 								inline
 								:selected="forecastSelected"
@@ -223,6 +245,8 @@
 							:period="effectivePeriod"
 							:from="from"
 							:to="to"
+							:currency="currency"
+							:currency-mode="currencyMode"
 							:height="260"
 						/>
 						<GroupChart
@@ -233,8 +257,10 @@
 							:overlay="forecastSeries"
 							:overlay-color="groupColor('forecast')"
 							:overlay-label="$t('energy.group.forecast')"
-							:show-overlay="hasForecast && focusedPv === null"
-							:overlay-gap="showForecastGap"
+							:show-overlay="hasForecast && focusedPv === null && !currencyMode"
+							:overlay-gap="showForecastGap && !currencyMode"
+							:currency="currency"
+							:currency-mode="currencyMode"
 							:height="260"
 							:focused-entity="focusedPv"
 							:period="effectivePeriod"
@@ -262,6 +288,9 @@
 						:to="to"
 						:chart="entityChart"
 						:direction="batteryDirection"
+						:value-mode="valueMode"
+						:show-value-mode="showValueMode"
+						:currency="currency"
 						@update:chart="setEntityChart"
 						@update:direction="setBatteryDirection"
 						@drill="drillDown"
@@ -285,6 +314,8 @@
 						:from="from"
 						:to="to"
 						:currency="currency"
+						:value-mode="valueMode"
+						:show-value-mode="showValueMode"
 						:chart="entityChart"
 						:group-chart="groupChart"
 						@update:chart="setEntityChart"
@@ -315,7 +346,11 @@
 							/>
 						</template>
 						<template v-if="!consumer" #stats>
-							<StatRow :stats="consumersStats" inline />
+							<StatRow
+								:key="currencyMode ? 'currency' : 'energy'"
+								:stats="consumersStats"
+								inline
+							/>
 						</template>
 						<template v-if="!consumer" #ring>
 							<SourcesButton :rows="homeSources" @click="showHomeSources" />
@@ -335,6 +370,7 @@
 							:from="from"
 							:to="to"
 							:currency="currency"
+							:currency-mode="currencyMode"
 							:daily="consumerDaily ?? undefined"
 							:chart="entityChart"
 							:flow-sources="flowSources"
@@ -357,10 +393,18 @@
 							:period="effectivePeriod"
 							:from="from"
 							:to="to"
+							:currency="currency"
+							:currency-mode="currencyMode"
 							:on-entity="selectConsumerSeries"
 							@slot="drillDown"
 						/>
-						<EntityTreemap v-else :tiles="consumerShares" @select="selectConsumer" />
+						<EntityTreemap
+							v-else
+							:tiles="consumerShares"
+							:currency="currency"
+							:currency-mode="currencyMode"
+							@select="selectConsumer"
+						/>
 						<LegendList
 							class="mt-4"
 							:legends="consumerLegends"
@@ -387,6 +431,7 @@
 							:from="from"
 							:to="to"
 							:currency="currency"
+							:currency-mode="currencyMode"
 							:daily="consumerDaily ?? undefined"
 							:chart="entityChart"
 							:flow-sources="flowSources"
@@ -458,6 +503,7 @@ import EntityGroup from "../components/Energy/EntityGroup.vue";
 import PatternChart from "../components/Energy/PatternChart.vue";
 import { PANEL_EXTRA, priceVaries } from "../components/Energy/subPanel";
 import EntityChartToggle from "../components/Energy/EntityChartToggle.vue";
+import ValueModeToggle from "../components/Energy/ValueModeToggle.vue";
 import {
 	entityFlows,
 	sinkPrice,
@@ -467,7 +513,8 @@ import {
 	sumSeries,
 	type SourceRow,
 } from "../components/Energy/mix";
-import { productionSplit } from "../components/Energy/overview";
+import { attachCosts, othersCost } from "../components/Energy/costs";
+import { flowCost, productionCost, productionSplit } from "../components/Energy/overview";
 import { usageSplit } from "../components/Energy/usage";
 import MetersCard from "../components/Energy/MetersCard.vue";
 import SourcesModal from "../components/Energy/SourcesModal.vue";
@@ -478,10 +525,12 @@ import {
 	ENTITY_CHART,
 	GROUP_CHART,
 	OVERVIEW_VIEW,
+	VALUE_MODE,
 	type ConsumerEnergy,
 	type TreemapTile,
 	type Flow,
 	type ChartFlow,
+	type FlowBucket,
 	type FlowResult,
 	type FlowSource,
 	type StatItem,
@@ -576,6 +625,7 @@ export default defineComponent({
 		SourcesButton,
 		PatternChart,
 		EntityChartToggle,
+		ValueModeToggle,
 		MetersCard,
 		SourcesModal,
 	},
@@ -595,6 +645,7 @@ export default defineComponent({
 			series: [] as HistorySeries[],
 			// daily buckets for the calendar, only fetched for year and total
 			dailySeries: [] as HistorySeries[],
+			patternBuckets: [] as FlowBucket[],
 			settings,
 			colors,
 			OVERVIEW_VIEW,
@@ -676,8 +727,16 @@ export default defineComponent({
 				pendingStat(key, this.$t(label), sub);
 			const cost = this.hasPriceTariff ? "…" : "";
 			const consumed = (label: string) => [
-				wait("energy", label),
-				...(cost ? [wait("cost", "energy.consumers.cost", cost)] : []),
+				wait("energy", label, cost),
+				...(cost
+					? [
+							{
+								...wait("cost", "energy.consumers.cost"),
+								label: `ø ${this.$t("energy.consumers.cost")}`,
+								unit: "/kWh",
+							},
+						]
+					: []),
 			];
 			const cards = [
 				{
@@ -755,21 +814,31 @@ export default defineComponent({
 		},
 		// metered energy at the average price of the tariff-covered slots, same basis as the legend
 		consumersStats(): StatItem[] {
+			const cost =
+				this.homePrice === undefined ? undefined : this.homeEnergy * this.homePrice;
+			const moneyFirst = this.currencyMode && cost !== undefined;
 			const list: StatItem[] = [
 				{
 					key: "energy",
 					label: this.$t("energy.direction.consumer.energy"),
-					number: this.homeEnergy,
-					format: (v: number) => this.fmtKWh(v),
+					number: moneyFirst ? cost : this.homeEnergy,
+					format: moneyFirst
+						? (v: number) => this.fmtMoneyWithSymbol(v, this.currency)
+						: (v: number) => this.fmtKWh(v),
+					sub: moneyFirst
+						? this.fmtKWh(this.homeEnergy)
+						: cost === undefined
+							? ""
+							: this.fmtMoneyWithSymbol(cost, this.currency),
 				},
 			];
 			if (this.homePrice !== undefined) {
 				list.push({
 					key: "cost",
-					label: this.$t("energy.consumers.cost"),
-					number: this.homeEnergy * this.homePrice,
-					format: (v: number) => this.fmtMoneyWithSymbol(v, this.currency),
-					sub: `ø ${this.fmtPricePerKWh(this.homePrice, this.currency)}`,
+					label: `ø ${this.$t("energy.consumers.cost")}`,
+					unit: "/kWh",
+					number: this.homePrice,
+					format: (v: number) => this.fmtPricePerKWh(v, this.currency, true),
 				});
 			}
 			return list;
@@ -859,7 +928,12 @@ export default defineComponent({
 				value:
 					t.cost === undefined
 						? this.fmtKWh(t.value)
-						: [this.fmtKWh(t.value), this.fmtMoneyWithSymbol(t.cost, this.currency)],
+						: this.currencyMode
+							? [
+									this.fmtMoneyWithSymbol(t.cost, this.currency),
+									this.fmtKWh(t.value),
+								]
+							: [this.fmtKWh(t.value), this.fmtMoneyWithSymbol(t.cost, this.currency)],
 				// pickable only for real devices, "Others" keeps the muted color
 				id: t.key === OTHERS ? undefined : t.key,
 				focusable: true,
@@ -955,8 +1029,9 @@ export default defineComponent({
 				bats: bats.map((b) => b(t)),
 				lps: lps.map((l) => l(t)),
 			}));
+			const rows = usageSplit(input);
 			// per slot each sink's share above and below the baseline in stack order
-			const bands = usageSplit(input).map((r, t) => {
+			const bands = rows.map((r, t) => {
 				const withdrawal = input[t]!.gridIn + input[t]!.batOut;
 				let level = -withdrawal;
 				const band = (a: number) => {
@@ -987,6 +1062,34 @@ export default defineComponent({
 				homeEntry,
 				[this.$t("energy.flow.export"), colors.export || ""],
 			];
+			const bucketFlows = (t: string) =>
+				(this.flow?.buckets || []).find((b) => Date.parse(b.start) === Date.parse(t))
+					?.flows || [];
+			const sinkCost = slots.map(({ start: t }, i) => {
+				const flows = bucketFlows(t);
+				const row = rows[i]!;
+				const lpEnergy = row.lps.reduce((acc, v) => acc + v, 0);
+				const batEnergy = row.bats.reduce((acc, v) => acc + v, 0);
+				return {
+					home: flowCost(flows, (f) => f.to === "home"),
+					export: flowCost(flows, (f) => f.to === "export"),
+					lps: row.lps.map((energy) =>
+						lpEnergy
+							? (flowCost(flows, (f) => f.to === "loadpoint") * energy) / lpEnergy
+							: 0
+					),
+					bats: row.bats.map((energy) =>
+						batEnergy
+							? (flowCost(flows, (f) => f.to === "battery") * energy) / batEnergy
+							: 0
+					),
+					homeEnergy: row.home,
+					exportEnergy: row.export,
+					lpEnergy: row.lps,
+					batEnergy: row.bats,
+				};
+			});
+			const homeHi = 1 + this.loadpoints.length + this.batteries.length;
 			return entries.map(([title, color], i) => ({
 				title,
 				group: "meter",
@@ -995,7 +1098,29 @@ export default defineComponent({
 				paletteIndex: title === homeEntry[0] ? 0 : i,
 				data: slots.map((slot, t) => {
 					const [energy, returnEnergy] = bands[t]![i]!;
-					return { start: slot.start, end: slot.end, energy, returnEnergy };
+					const costs = sinkCost[t]!;
+					let total = costs.export;
+					let drawn = costs.exportEnergy;
+					if (i === 0 || i === homeHi) {
+						total = costs.home;
+						drawn = costs.homeEnergy;
+					} else if (i < 1 + this.loadpoints.length) {
+						total = costs.lps[i - 1]!;
+						drawn = costs.lpEnergy[i - 1]!;
+					} else if (i < homeHi) {
+						const b = i - 1 - this.loadpoints.length;
+						total = costs.bats[b]!;
+						drawn = costs.batEnergy[b]!;
+					}
+					const share = drawn ? total / drawn : 0;
+					return {
+						start: slot.start,
+						end: slot.end,
+						energy,
+						returnEnergy,
+						cost: energy * share,
+						returnCost: returnEnergy * share,
+					};
 				}),
 			}));
 		},
@@ -1014,7 +1139,9 @@ export default defineComponent({
 				title: string,
 				color: string,
 				up: (start: string) => number,
-				down: (start: string) => number = () => 0
+				down: (start: string) => number = () => 0,
+				upCost: (start: string) => number = () => 0,
+				downCost: (start: string) => number = () => 0
 			) => ({
 				title,
 				group: "meter",
@@ -1024,24 +1151,55 @@ export default defineComponent({
 					end: slot.end,
 					energy: up(slot.start),
 					returnEnergy: down(slot.start),
+					cost: upCost(slot.start),
+					returnCost: downCost(slot.start),
 				})),
 			});
-			const split = (t: string) =>
-				productionSplit({ pv: pv(t), flows: flows.get(Date.parse(t)) || [] });
+			const bucket = (t: string) => flows.get(Date.parse(t)) || [];
+			const split = (t: string) => productionSplit({ pv: pv(t), flows: bucket(t) });
+			const money = (t: string) => productionCost({ pv: pv(t), flows: bucket(t) });
 			const exportUp = (t: string) => split(t).export;
 			const batUp = (t: string) => split(t).batteryCharge;
 			const directUp = (t: string) => split(t).directUse;
+			const gridCost = this.slotSum("grid", "cost");
 			return [
-				build(this.$t("energy.flow.directUse"), groupColor("pv"), directUp),
-				build(this.$t("energy.flow.batteryCharge"), groupColor("battery"), batUp),
+				build(
+					this.$t("energy.flow.directUse"),
+					groupColor("pv"),
+					directUp,
+					() => 0,
+					(t) => money(t).directUse
+				),
+				build(
+					this.$t("energy.flow.batteryCharge"),
+					groupColor("battery"),
+					batUp,
+					() => 0,
+					(t) => money(t).batteryCharge
+				),
 				build(
 					this.$t("energy.flow.batteryDischarge"),
 					groupColor("battery"),
 					() => 0,
-					batOut
+					batOut,
+					() => 0,
+					(t) => flowCost(bucket(t), (f) => f.from === "battery")
 				),
-				build(this.$t("energy.flow.grid"), colors.grid || "", () => 0, gridIn),
-				build(this.$t("energy.flow.export"), colors.export || "", exportUp),
+				build(
+					this.$t("energy.flow.grid"),
+					colors.grid || "",
+					() => 0,
+					gridIn,
+					() => 0,
+					gridCost
+				),
+				build(
+					this.$t("energy.flow.export"),
+					colors.export || "",
+					exportUp,
+					() => 0,
+					(t) => money(t).export
+				),
 			];
 		},
 		stackLegends(): Legend[] {
@@ -1051,7 +1209,14 @@ export default defineComponent({
 				this.stackSeries
 					.filter((x) => entity(x) === entity(s))
 					.flatMap((x) => x.data)
-					.reduce((acc, slot) => acc + slot.energy + slot.returnEnergy, 0);
+					.reduce(
+						(acc, slot) =>
+							acc +
+							(this.overviewCurrency
+								? (slot.cost ?? 0) + (slot.returnCost ?? 0)
+								: slot.energy + slot.returnEnergy),
+						0
+					);
 			const [direct, charge, discharge, gridImport, gridExport] = this.flowSeries;
 			// both read top down like their stack
 			const ordered =
@@ -1066,7 +1231,9 @@ export default defineComponent({
 				.map((s) => ({
 					label: s.title,
 					color: s.color || "",
-					value: this.fmtKWh(total(s)),
+					value: this.overviewCurrency
+						? this.fmtMoneyWithSymbol(total(s), this.currency)
+						: this.fmtKWh(total(s)),
 				}));
 		},
 		batteries(): HistorySeries[] {
@@ -1094,7 +1261,20 @@ export default defineComponent({
 		},
 		flowChartFlows(): ChartFlow[] {
 			const heatingTitles = this.loadpoints.filter((lp) => lp.isTemp).map((lp) => lp.title);
-			return splitLoadpointFlows(this.flows, this.flow?.entities, heatingTitles);
+			if (!this.overviewCurrency) {
+				return splitLoadpointFlows(this.flows, this.flow?.entities, heatingTitles);
+			}
+			const sums = new Map<string, Flow>();
+			for (const bucket of this.flow?.buckets || []) {
+				for (const f of bucket.flows) {
+					const key = `${f.from}-${f.to}`;
+					const sum = sums.get(key) ?? { from: f.from, to: f.to, energy: 0 };
+					sum.energy += f.energy;
+					if (f.cost != null) sum.cost = (sum.cost ?? 0) + f.cost;
+					sums.set(key, sum);
+				}
+			}
+			return splitLoadpointFlows([...sums.values()], this.flow?.entities, heatingTitles);
 		},
 		flowChartTotals(): Record<string, number> {
 			const groups = this.loadpointGroups.map((g) => [`to-${g.key}`, this.total(g.entities)]);
@@ -1155,7 +1335,11 @@ export default defineComponent({
 			if (!sum || this.gridDirection === "import") return sum;
 			return {
 				...sum,
-				data: sum.data.map((slot) => ({ ...slot, energy: slot.returnEnergy })),
+				data: sum.data.map((slot) => ({
+					...slot,
+					energy: slot.returnEnergy,
+					cost: slot.returnCost,
+				})),
 			};
 		},
 		// as high as the bars with their price panel, toggling must not move the page
@@ -1203,13 +1387,17 @@ export default defineComponent({
 				{
 					label: this.$t("energy.grid.export"),
 					color: colors.export || "",
-					value: this.fmtKWh(this.gridExport),
+					value: this.gridCurrency
+						? this.fmtMoneyWithSymbol(this.flow?.cost?.export ?? 0, this.currency)
+						: this.fmtKWh(this.gridExport),
 					...pick("export"),
 				},
 				{
 					label: this.$t("energy.grid.import"),
 					color: colors.grid || "",
-					value: this.fmtKWh(this.gridImport),
+					value: this.gridCurrency
+						? this.fmtMoneyWithSymbol(this.flow?.cost?.import ?? 0, this.currency)
+						: this.fmtKWh(this.gridImport),
 					...pick("import"),
 				},
 			];
@@ -1400,12 +1588,24 @@ export default defineComponent({
 		productionStats(): StatItem[] {
 			// a picked system counts alone, shares and forecast are known for the site only
 			const focused = this.focusedPvSeries;
+			const produced = focused ? sumEnergy(focused) : this.pvTotal;
+			const producedCost = focused
+				? focused.data.reduce((acc, slot) => acc + (slot.cost ?? 0), 0)
+				: this.pvSeries.reduce(
+						(acc, s) => acc + s.data.reduce((sum, slot) => sum + (slot.cost ?? 0), 0),
+						0
+					);
+			const moneyFirst =
+				this.currencyMode && this.pvSeries.some((s) => s.data.some((slot) => slot.cost != null));
 			const list: StatItem[] = [
 				{
 					key: "energy",
 					label: this.$t("energy.production.produced"),
-					number: focused ? sumEnergy(focused) : this.pvTotal,
-					format: (v: number) => this.fmtKWh(v),
+					number: moneyFirst ? producedCost : produced,
+					format: moneyFirst
+						? (v: number) => this.fmtMoneyWithSymbol(v, this.currency)
+						: (v: number) => this.fmtKWh(v),
+					sub: moneyFirst ? this.fmtKWh(produced) : "",
 					selectable: false,
 				},
 				{
@@ -1453,7 +1653,12 @@ export default defineComponent({
 					? this.pvSeries.map((s, i) => ({
 							label: s.title,
 							color: darken(groupColor("pv"), stepAlpha(i, n)),
-							value: this.fmtKWh(this.total([s])),
+							value: this.currencyMode
+								? this.fmtMoneyWithSymbol(
+										s.data.reduce((acc, slot) => acc + (slot.cost ?? 0), 0),
+										this.currency
+									)
+								: this.fmtKWh(this.total([s])),
 							focusable: true,
 							focusKey: i,
 							dim:
@@ -1485,6 +1690,24 @@ export default defineComponent({
 		entityChart(): ENTITY_CHART {
 			const stored = settings.energyEntityChart as ENTITY_CHART;
 			return Object.values(ENTITY_CHART).includes(stored) ? stored : ENTITY_CHART.BARS;
+		},
+		showValueMode(): boolean {
+			return !!this.flow?.cost;
+		},
+		valueMode(): VALUE_MODE {
+			if (!this.showValueMode) return VALUE_MODE.ENERGY;
+			return settings.energyValueMode === VALUE_MODE.CURRENCY
+				? VALUE_MODE.CURRENCY
+				: VALUE_MODE.ENERGY;
+		},
+		currencyMode(): boolean {
+			return this.valueMode === VALUE_MODE.CURRENCY;
+		},
+		gridCurrency(): boolean {
+			return this.currencyMode;
+		},
+		overviewCurrency(): boolean {
+			return this.currencyMode;
 		},
 		// month buckets are days already, year and total need the extra daily fetch
 		// the day view already has 15 minute buckets
@@ -1619,11 +1842,11 @@ export default defineComponent({
 			);
 		},
 		// energy per bucket summed over the entities of a group
-		slotSum(group: string, key: "energy" | "returnEnergy"): (start: string) => number {
+		slotSum(group: string, key: "energy" | "returnEnergy" | "cost"): (start: string) => number {
 			const out = new Map<string, number>();
 			for (const s of this.series.filter((s) => s.group === group)) {
 				for (const slot of s.data)
-					out.set(slot.start, (out.get(slot.start) || 0) + slot[key]);
+					out.set(slot.start, (out.get(slot.start) || 0) + (slot[key] ?? 0));
 			}
 			return (start) => out.get(start) || 0;
 		},
@@ -1672,7 +1895,7 @@ export default defineComponent({
 				if (requestKey !== this.fetchKey) return;
 				this.shown = span;
 				this.flow = flow.data || null;
-				this.series = energy.data || [];
+				this.series = attachCosts(energy.data || [], this.flow?.buckets);
 				this.tariffs = tariffs.data || [];
 				if (this.focusedPv !== null && this.focusedPv >= this.pvSeries.length)
 					this.focusedPv = null;
@@ -1694,12 +1917,12 @@ export default defineComponent({
 				}
 			}
 		},
-		fetchFlow(from: Date, to: Date, period: PERIODS) {
+		fetchFlow(from: Date, to: Date, period: PERIODS, aggregate = aggregateOf(period)) {
 			return api.get("history/flow", {
 				params: {
 					from: from.toISOString(),
 					to: to.toISOString(),
-					aggregate: aggregateOf(period),
+					aggregate,
 				},
 			});
 		},
@@ -1730,6 +1953,7 @@ export default defineComponent({
 				for (const slot of s.data)
 					tracked.set(slot.start, (tracked.get(slot.start) || 0) + slot.energy);
 			}
+			const buckets = series === this.dailySeries ? this.patternBuckets : this.flow?.buckets;
 			return {
 				title: this.$t("energy.consumers.others"),
 				group: "consumer",
@@ -1737,6 +1961,7 @@ export default defineComponent({
 				data: home.data.map((slot) => ({
 					...slot,
 					energy: Math.max(0, slot.energy - (tracked.get(slot.start) || 0)),
+					cost: othersCost(buckets, slot.start),
 				})),
 			};
 		},
@@ -1765,6 +1990,9 @@ export default defineComponent({
 		setEntityChart(chart: ENTITY_CHART) {
 			settings.energyEntityChart = chart;
 		},
+		setValueMode(mode: VALUE_MODE) {
+			settings.energyValueMode = mode;
+		},
 		// one group's finer buckets as a single series, null unless the pattern shows them
 		dailySum(group: string, title?: string): HistorySeries | null {
 			if (this.isDay || this.entityChart !== ENTITY_CHART.PATTERN) return null;
@@ -1777,6 +2005,7 @@ export default defineComponent({
 		async fetchDaily() {
 			if (!this.dailyKey) {
 				this.dailySeries = [];
+				this.patternBuckets = [];
 				return;
 			}
 			const requestKey = this.dailyKey;
@@ -1796,13 +2025,25 @@ export default defineComponent({
 			if (this.batteries.length) scopes.push({ group: "battery" });
 			if (this.hasGrid) scopes.push({ group: "grid" });
 			try {
-				const res = await Promise.all(
-					scopes.map((scope) =>
-						api.get("history/energy", { params: { ...base, ...scope } })
-					)
-				);
+				const [res, flow] = await Promise.all([
+					Promise.all(
+						scopes.map((scope) =>
+							api.get("history/energy", { params: { ...base, ...scope } })
+						)
+					),
+					this.fetchFlow(
+						this.from,
+						this.to,
+						this.effectivePeriod,
+						this.effectivePeriod === PERIODS.MONTH ? "hour" : "day"
+					),
+				]);
 				if (requestKey !== this.dailyKey) return;
-				this.dailySeries = res.flatMap((r) => r.data || []);
+				this.patternBuckets = flow.data?.buckets || [];
+				this.dailySeries = attachCosts(
+					res.flatMap((r) => r.data || []),
+					this.patternBuckets
+				);
 			} catch (e) {
 				console.error("Failed to load daily energy", e);
 			}

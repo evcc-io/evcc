@@ -12,6 +12,7 @@
 		>
 			<Stat
 				:label="stat.label"
+				:unit="stat.unit"
 				:number="stat.number"
 				:format="stat.format"
 				:sub="stat.sub"

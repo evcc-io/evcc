@@ -10,6 +10,7 @@ import formatter from "@/mixins/formatter";
 import colors, { setAlpha } from "@/colors";
 import { groupColor } from "./groups";
 import type { ChartFlow, ChartSink, FlowSource } from "./types";
+import { CURRENCY } from "@/types/evcc";
 
 const SOURCES: FlowSource[] = ["pv", "battery", "grid"];
 const SINKS: ChartSink[] = ["home", "charging", "heating", "battery", "export"];
@@ -38,6 +39,8 @@ export default defineComponent({
 		flows: { type: Array as PropType<ChartFlow[]>, default: () => [] },
 		// metered kWh per node name, the attributed links add up to less
 		totals: { type: Object as PropType<Record<string, number>>, default: () => ({}) },
+		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
+		currencyMode: Boolean,
 	},
 	data() {
 		return { compact: COMPACT.matches };
@@ -45,8 +48,9 @@ export default defineComponent({
 	computed: {
 		// without the hairline links, a node left with none is not drawn either
 		visibleFlows(): ChartFlow[] {
-			const total = this.flows.reduce((acc, f) => acc + f.energy, 0);
-			return this.flows.filter((f) => f.energy >= total * MIN_LINK_SHARE);
+			const value = (f: ChartFlow) => (this.currencyMode ? Math.abs(f.cost ?? 0) : f.energy);
+			const total = this.flows.reduce((acc, f) => acc + value(f), 0);
+			return this.flows.filter((f) => value(f) >= total * MIN_LINK_SHARE);
 		},
 		nodeColors(): Record<string, string> {
 			return {
@@ -58,11 +62,15 @@ export default defineComponent({
 		},
 		nodes(): Node[] {
 			const sum = (flows: ChartFlow[], key: "from" | "to", id: string) =>
-				flows.filter((f) => f[key] === id).reduce((acc, f) => acc + f.energy, 0);
+				flows
+					.filter((f) => f[key] === id)
+					.reduce((acc, f) => acc + (this.currencyMode ? (f.cost ?? 0) : f.energy), 0);
 			// label shows the metered total, the node is drawn only if a visible link remains
 			const node = (key: "from" | "to", id: string) => ({
-				value: this.totals[`${key}-${id}`] ?? sum(this.flows, key, id),
-				drawn: sum(this.visibleFlows, key, id) > 0,
+				value: this.currencyMode
+					? sum(this.flows, key, id)
+					: (this.totals[`${key}-${id}`] ?? sum(this.flows, key, id)),
+				drawn: this.visibleFlows.some((f) => f[key] === id),
 			});
 			const src = SOURCES.map((id) => ({
 				name: `from-${id}`,
@@ -105,7 +113,7 @@ export default defineComponent({
 				align: n.source ? "right" : "left",
 				formatter: [
 					...n.label.split("\n").map((l) => `{name|${l}}`),
-					`{value|${this.fmtKWh(n.value)}}`,
+					`{value|${this.currencyMode ? this.fmtMoneyWithSymbol(n.value, this.currency) : this.fmtKWh(n.value)}}`,
 				].join("\n"),
 			});
 			const labels = Object.fromEntries(this.nodes.map((n) => [n.name, n.label]));
@@ -121,15 +129,27 @@ export default defineComponent({
 						dataType: string;
 						name: string;
 						value: number;
-						data: { source?: string; target?: string };
+						data: { source?: string; target?: string; cost?: number };
 					}) => {
 						const head =
 							params.dataType === "edge"
 								? `${labels[params.data.source || ""]} → ${labels[params.data.target || ""]}`
 								: labels[params.name];
 						const value =
-							params.dataType === "edge" ? params.value : totals[params.name];
-						return tooltipTable(head, [{ values: [this.fmtKWh(value)] }]);
+							params.dataType === "edge"
+								? this.currencyMode
+									? (params.data.cost ?? 0)
+									: params.value
+								: totals[params.name];
+						return tooltipTable(head, [
+							{
+								values: [
+									this.currencyMode
+										? this.fmtMoneyWithSymbol(value, this.currency)
+										: this.fmtKWh(value),
+								],
+							},
+						]);
 					},
 				},
 				series: [
@@ -162,7 +182,8 @@ export default defineComponent({
 						links: this.visibleFlows.map((f) => ({
 							source: `from-${f.from}`,
 							target: `to-${f.to}`,
-							value: f.energy,
+							value: this.currencyMode ? Math.abs(f.cost ?? 0) : f.energy,
+							cost: f.cost,
 							lineStyle: { color: this.linkColor(f) },
 						})),
 					},
@@ -186,12 +207,13 @@ export default defineComponent({
 			const flows = SOURCES.flatMap((from) =>
 				this.visibleFlows.filter((f) => f.from === from && f.to === to)
 			);
-			const total = flows.reduce((acc, f) => acc + f.energy, 0) || 1;
+			const amount = (f: ChartFlow) => (this.currencyMode ? Math.abs(f.cost ?? 0) : f.energy);
+			const total = flows.reduce((acc, f) => acc + amount(f), 0) || 1;
 			let offset = 0;
 			const colorStops = flows.flatMap((f) => {
 				const color = this.nodeColors[f.from] || "";
 				const start = offset;
-				offset = Math.min(1, offset + f.energy / total);
+				offset = Math.min(1, offset + amount(f) / total);
 				return [
 					{ offset: start, color },
 					{ offset, color },

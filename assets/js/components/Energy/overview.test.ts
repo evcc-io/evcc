@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { productionSplit } from "./overview";
+import { productionCost, productionSplit } from "./overview";
 import type { Flow, FlowSink, FlowSource } from "./types";
 
 // A bucket of the chart (a slot, day or month), described by what happened in
@@ -63,5 +63,33 @@ describe("productionSplit", () => {
   test("production the attribution could not place counts as direct use", () => {
     const split = productionSplit({ ...bucket({ "pv>home": 7, "pv>export": 3 }), pv: 10.5 });
     expect(split).toEqual({ directUse: 7.5, batteryCharge: 0, export: 3 });
+  });
+});
+
+describe("productionCost", () => {
+  test("prices the same bands as the energy split", () => {
+    const flows = [
+      { from: "pv" as const, to: "home" as const, energy: 4, cost: 0.4 },
+      { from: "pv" as const, to: "loadpoint" as const, energy: 1, cost: 0.1 },
+      { from: "pv" as const, to: "battery" as const, energy: 2, cost: 0.2 },
+      { from: "pv" as const, to: "export" as const, energy: 3, cost: 0.3 },
+    ];
+    expect(productionCost({ pv: 10, flows })).toEqual({
+      directUse: 0.5,
+      batteryCharge: 0.2,
+      export: 0.3,
+    });
+  });
+
+  test("unplaced production stays unpriced", () => {
+    const flows = [
+      { from: "pv" as const, to: "home" as const, energy: 7, cost: 0.7 },
+      { from: "pv" as const, to: "export" as const, energy: 3, cost: 0.3 },
+    ];
+    expect(productionCost({ pv: 10.5, flows })).toEqual({
+      directUse: 0.7,
+      batteryCharge: 0,
+      export: 0.3,
+    });
   });
 });

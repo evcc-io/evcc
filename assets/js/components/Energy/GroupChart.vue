@@ -39,7 +39,13 @@ import { is12hFormat } from "@/units";
 import { energyLabel, hasColorPicker, isBidirectional } from "./groups";
 import type { PriceBand, PriceOverlay } from "./types";
 import { CURRENCY } from "@/types/evcc";
-import { energyAxisScale, type EnergyAxisScale } from "@/utils/energyAxis";
+import {
+	alignRangeToZero,
+	autoRangeExtent,
+	energyAxisScale,
+	moneyAxisLimit,
+	type EnergyAxisScale,
+} from "@/utils/energyAxis";
 import { labelStep, DAY_STEPS, MONTH_STEPS } from "@/utils/labelStep";
 import { SLOT_MS, fromParts, dateParts } from "@/utils/time";
 import {
@@ -126,6 +132,8 @@ export default defineComponent({
 		// the bars when a price moves
 		prices: { type: Object as PropType<PriceOverlay | null>, default: null },
 		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
+		// bars as cost instead of energy
+		currencyMode: Boolean,
 		// the bands below the baseline continue the order above it in reverse, so a
 		// stack reads as one column crossing zero instead of two stacks meeting there.
 		// Toggling it, like the price overlay, swaps without animation
@@ -155,16 +163,21 @@ export default defineComponent({
 			previousHoveredEntity: null,
 			previousPeriod: this.period as PERIODS,
 			previousSeriesKey: "",
-			previousView: `${this.stackThrough}-${!!this.prices}`,
+			previousView: `${this.stackThrough}-${!!this.prices}-${this.currencyMode}`,
 			activeSlot: null,
 			// stable index of the entity under the pointer, the rest of the stack fades
 			hoveredEntity: null,
 		};
 	},
 	computed: {
+		// bars as money: slot cost, no day-view power conversion
+		currencyBars(): boolean {
+			return this.currencyMode;
+		},
 		// In day view a slot is 15 minutes of energy (kWh). Display as
 		// average power (kW): 15 min slot ⇒ kW = kWh × 4.
 		valueFactor(): number {
+			if (this.currencyBars) return 1;
 			return this.period === PERIODS.DAY ? 4 : 1;
 		},
 		stackEntities(): boolean {
@@ -176,6 +189,10 @@ export default defineComponent({
 			return this.series.some((s) => s.data.length > 0);
 		},
 		axisPeak(): number {
+			if (this.isBidirectional) {
+				const { pos, neg } = this.slotPeaks(this.currencyBars);
+				return Math.max(pos, neg);
+			}
 			const factor = this.valueFactor;
 			// Stacked groups: sum entities per slot. Unstacked (grid, meter): max per entity.
 			const peak = (series: HistorySeries[], pick: (slot: HistorySlot) => number) => {
@@ -199,15 +216,9 @@ export default defineComponent({
 				}
 				return max;
 			};
-			if (this.isBidirectional) {
-				return Math.max(
-					peak(this.visibleSeries, (slot) => Math.abs(slot.energy)),
-					peak(this.visibleSeries, (slot) => Math.abs(slot.returnEnergy))
-				);
-			}
 			const overlay = this.showOverlay ? this.overlay : [];
 			return Math.max(
-				peak(this.visibleSeries, (slot) => slot.energy),
+				peak(this.visibleSeries, (slot) => (this.currencyBars ? (slot.cost ?? 0) : slot.energy)),
 				peak(overlay, (slot) => slot.energy)
 			);
 		},
@@ -219,11 +230,25 @@ export default defineComponent({
 			return this.axisScale.unit === POWER_UNIT.W;
 		},
 		axisLimit(): number {
+			if (this.currencyBars) return moneyAxisLimit(this.axisPeak);
 			return this.axisScale.limit / 1000;
 		},
-		unit(): "W" | "Wh" | "kW" | "kWh" {
+		// currency reuses the energy chart's zero line and only changes the labels
+		autoAxisRange(): { min: number; max: number } {
+			const energy = this.slotPeaks(false);
+			const money = this.slotPeaks(true);
+			return alignRangeToZero(money.pos, money.neg, autoRangeExtent(energy.pos, energy.neg));
+		},
+		unit(): string {
+			if (this.currencyBars) return this.fmtCurrencySymbol(this.currency);
 			if (this.period === PERIODS.DAY) return this.useSmallUnit ? "W" : "kW";
 			return this.useSmallUnit ? "Wh" : "kWh";
+		},
+		moneyFractionDigits(): number {
+			if (this.axisLimit < 0.01) return 4;
+			if (this.axisLimit < 0.1) return 3;
+			if (this.axisLimit < 10) return 2;
+			return 0;
 		},
 		// Picker groups have many entity colors, so use a neutral tooltip background.
 		tooltipColor(): string {
@@ -282,7 +307,13 @@ export default defineComponent({
 		// upper label ends at the top, the lower one starts at the bottom
 		sideLabels(): Record<string, unknown>[][] {
 			const has = (key: "energy" | "returnEnergy") =>
-				this.series.some((s) => s.data.some((slot) => slot[key] > 0));
+				this.series.some((s) =>
+					s.data.some((slot) => {
+						if (!this.currencyBars) return slot[key] > 0;
+						const money = key === "energy" ? slot.cost : slot.returnCost;
+						return money != null && money !== 0;
+					})
+				);
 			const [up, down] = this.upperFirst<"energy" | "returnEnergy">([
 				"energy",
 				"returnEnergy",
@@ -346,7 +377,7 @@ export default defineComponent({
 		},
 		// another view of the same data: stack order or the price overlay toggled
 		viewKey(): string {
-			return `${this.stackThrough}-${!!this.prices}-${this.overlayGap}`;
+			return `${this.stackThrough}-${!!this.prices}-${this.overlayGap}-${this.currencyBars}`;
 		},
 		// the prices that move over the period, zoomed into their range. A constant price
 		// is only in the tooltip
@@ -444,7 +475,14 @@ export default defineComponent({
 			const has = Array.from({ length: this.categoryKeys.length }, () => false);
 			for (const s of this.visibleSeries) {
 				for (const slot of s.data) {
-					if (slot.energy <= 0 && (!this.isBidirectional || slot.returnEnergy <= 0))
+					if (this.currencyBars) {
+						const cost = slot.cost ?? 0;
+						const revenue = slot.returnCost ?? 0;
+						if (cost === 0 && (!this.isBidirectional || revenue === 0)) continue;
+					} else if (
+						slot.energy <= 0 &&
+						(!this.isBidirectional || slot.returnEnergy <= 0)
+					)
 						continue;
 					const idx = index.get(this.timestampKey(new Date(slot.start).getTime()));
 					if (idx !== undefined) has[idx] = true;
@@ -590,10 +628,21 @@ export default defineComponent({
 					for (const slot of s.data) {
 						const idx = index.get(slotKey(slot.start));
 						if (idx === undefined) continue;
-						if (slot.energy > 0) energyValues[idx] = slot.energy * factor;
-						// non-bidirectional groups ignore return energy
-						if (this.isBidirectional && slot.returnEnergy > 0)
-							returnEnergyValues[idx] = -slot.returnEnergy * factor;
+						if (this.currencyBars) {
+							if (slot.cost != null && slot.cost !== 0)
+								energyValues[idx] = slot.cost * factor;
+							if (
+								this.isBidirectional &&
+								slot.returnCost != null &&
+								slot.returnCost !== 0
+							)
+								returnEnergyValues[idx] = -slot.returnCost * factor;
+						} else {
+							if (slot.energy > 0) energyValues[idx] = slot.energy * factor;
+							// non-bidirectional groups ignore return energy
+							if (this.isBidirectional && slot.returnEnergy > 0)
+								returnEnergyValues[idx] = -slot.returnEnergy * factor;
+						}
 					}
 				}
 				energyByEntity.push(energyValues);
@@ -633,10 +682,10 @@ export default defineComponent({
 			const topReturnEnergyPerSlot: number[] = Array.from({ length: cats.length }, () => -1);
 			for (let i = 0; i < this.series.length; i++) {
 				for (let idx = 0; idx < cats.length; idx++) {
-					if ((energyByEntity[i]![idx] ?? 0) > 0) topEnergyPerSlot[idx] = i;
+					if ((energyByEntity[i]![idx] ?? 0) !== 0) topEnergyPerSlot[idx] = i;
 					// stacked through, the first entity with data is the deepest
 					if (
-						(returnEnergyByEntity[i]![idx] ?? 0) < 0 &&
+						(returnEnergyByEntity[i]![idx] ?? 0) !== 0 &&
 						(!this.stackThrough || topReturnEnergyPerSlot[idx] === -1)
 					)
 						topReturnEnergyPerSlot[idx] = i;
@@ -682,7 +731,10 @@ export default defineComponent({
 						this.focusedEntity === stableIdx;
 					const value = v * mirror;
 					if (!isTop) return value;
-					return { value, itemStyle: { borderRadius: mirror > 0 ? capUp : capDown } };
+					return {
+						value,
+						itemStyle: { borderRadius: value > 0 ? capUp : capDown },
+					};
 				});
 				const returnEnergyData: (
 					| number
@@ -696,7 +748,10 @@ export default defineComponent({
 						this.focusedEntity === stableIdx;
 					const value = v * mirror;
 					if (!isBottom) return value;
-					return { value, itemStyle: { borderRadius: mirror > 0 ? capDown : capUp } };
+					return {
+						value,
+						itemStyle: { borderRadius: value > 0 ? capUp : capDown },
+					};
 				});
 				result.push({
 					id: `entity-${stableIdx}-${i}-energy`,
@@ -797,6 +852,11 @@ export default defineComponent({
 		energyHeaders(): string[] {
 			const label = (direction: "energy" | "returnEnergy") =>
 				energyLabel((key) => this.$t(key), this.group, this.series[0]?.isTemp, direction);
+			if (this.currencyBars) {
+				return this.isBidirectional && !this.singleValue
+					? this.upperFirst([label("energy"), label("returnEnergy")])
+					: [this.$t("energy.grid.amount")];
+			}
 			return this.isBidirectional && !this.singleValue
 				? this.upperFirst([label("energy"), label("returnEnergy")])
 				: [label("energy")];
@@ -903,23 +963,60 @@ export default defineComponent({
 						const twoCols = this.isBidirectional && !this.singleValue;
 						// bar values are average power in the day view, the tooltip shows energy
 						const factor = this.valueFactor;
-						const withPower = this.period === PERIODS.DAY && !twoCols;
+						const withPower =
+							this.period === PERIODS.DAY && !twoCols && !this.currencyBars;
+						const slotAt = (i: number) => {
+							const sum = {
+								energy: 0,
+								returnEnergy: 0,
+								cost: 0,
+								returnCost: 0,
+							};
+							this.series.forEach((s, idx) => {
+								if ((s.paletteIndex ?? idx) !== i) return;
+								const slot = s.data.find(
+									(item) =>
+										this.timestampKey(new Date(item.start).getTime()) ===
+										keys[first.dataIndex]
+								);
+								if (!slot) return;
+								sum.energy += slot.energy;
+								sum.returnEnergy += slot.returnEnergy;
+								sum.cost += slot.cost ?? 0;
+								sum.returnCost += slot.returnCost ?? 0;
+							});
+							return sum;
+						};
 						const rowValues = indices.map((i) => {
 							const t = totals.get(i) ?? { energy: 0, returnEnergy: 0 };
+							const money = slotAt(i);
 							// a single value covers both sides, a sink can draw from above and below
 							const cols = twoCols
-								? this.upperFirst([t.energy, t.returnEnergy])
-								: [t.energy + t.returnEnergy];
-							return cols.map((v) => (v * 1000) / factor);
+								? this.upperFirst(
+										this.currencyBars
+											? [money.cost, money.returnCost]
+											: [t.energy, t.returnEnergy]
+									)
+								: [
+										this.currencyBars
+											? money.cost + money.returnCost
+											: t.energy + t.returnEnergy,
+									];
+							return this.currencyBars ? cols : cols.map((v) => (v * 1000) / factor);
 						});
 						// one unit per column kind, based on the largest row value (not the total)
-						const peak = Math.max(0, ...rowValues.flat());
+						const peak = Math.max(0, ...rowValues.flat().map((v) => Math.abs(v)));
 						const energyUnit = this.getPowerUnit(peak);
 						const powerUnit = this.getPowerUnit(peak * factor);
-						const cells = (wh: number[]) => [
-							...wh.map((v) => this.fmtWh(v, energyUnit)),
-							...(withPower ? wh.map((v) => this.fmtW(v * factor, powerUnit)) : []),
-						];
+						const cells = (values: number[]) =>
+							this.currencyBars
+								? values.map((v) => this.fmtMoneyWithSymbol(v, this.currency))
+								: [
+										...values.map((v) => this.fmtWh(v, energyUnit)),
+										...(withPower
+											? values.map((v) => this.fmtW(v * factor, powerUnit))
+											: []),
+									];
 
 						// the overlay line's value in this slot, e.g. the solar forecast
 						const forecast = params.find((p) => p.seriesId === "overlay")?.value;
@@ -931,11 +1028,13 @@ export default defineComponent({
 							// more than one row: each needs a name
 							name: several
 								? (nameByIdx.get(i) ?? "")
-								: this.prices
-									? this.$t("energy.grid.energy")
-									: forecast != null
-										? this.singleEntityName(this.series[idx]!)
-										: undefined,
+								: this.currencyBars
+									? this.$t("energy.grid.amount")
+									: this.prices
+										? this.$t("energy.grid.energy")
+										: forecast != null
+											? this.singleEntityName(this.series[idx]!)
+											: undefined,
 							values: cells(rowValues[idx] ?? []),
 						}));
 						// soc or temperature of the one entity shown, as its own column
@@ -961,35 +1060,41 @@ export default defineComponent({
 						const sums = (rowValues[0] ?? []).map((_, col) =>
 							rowValues.reduce((acc, row) => acc + (row[col] ?? 0), 0)
 						);
-						if (this.prices) {
-							// its rows are quantities, the power fits in as one more
-							if (this.period === PERIODS.DAY) {
-								rows.push({
-									name: `ø ${this.$t("energy.socTemp.power")}`,
-									values: sums.map((v) => this.fmtW(v * factor, powerUnit)),
-								});
-							}
-							const { import: imported, feedin } = this.prices;
+						if (this.prices || this.currencyBars) {
+							const { import: imported, feedin } = this.prices ?? {};
 							const money = (v: number) => this.fmtMoneyWithSymbol(v, this.currency);
 							const price = (v: number) => this.fmtPricePerKWh(v, this.currency);
 							const amounts = this.upperFirst([
 								at(imported?.cost, money),
 								at(feedin?.cost, money),
 							]);
-							if (amounts.some((v) => v !== "")) {
-								rows.push({ name: this.$t("energy.grid.amount"), values: amounts });
+							const amountRow = amounts.some((v) => v !== "")
+								? {
+										name: this.$t("energy.grid.amount"),
+										values: amounts,
+									}
+								: null;
+							// its rows are quantities, the power fits in as one more
+							if (this.period === PERIODS.DAY && !this.currencyBars) {
+								rows.push({
+									name: `ø ${this.$t("energy.socTemp.power")}`,
+									values: sums.map((v) => this.fmtW(v * factor, powerUnit)),
+								});
 							}
-							rows.push({
-								// a slot has one price, a longer bucket the average paid
-								name:
-									this.period === PERIODS.DAY
-										? this.$t("energy.grid.price")
-										: `ø ${this.$t("energy.grid.price")}`,
-								values: this.upperFirst([
-									at(imported?.avg, price),
-									at(feedin?.avg, price),
-								]),
-							});
+							if (!this.currencyBars && amountRow) rows.push(amountRow);
+							if (this.prices) {
+								rows.push({
+									// a slot has one price, a longer bucket the average paid
+									name:
+										this.period === PERIODS.DAY
+											? this.$t("energy.grid.price")
+											: `ø ${this.$t("energy.grid.price")}`,
+									values: this.upperFirst([
+										at(imported?.avg, price),
+										at(feedin?.avg, price),
+									]),
+								});
+							}
 						}
 						if (several) {
 							rows.push({
@@ -1034,16 +1139,21 @@ export default defineComponent({
 				yAxis: [
 					forecastYAxis({
 						// automatic range must be allowed below zero for the export band
-						...(this.autoRange && this.isBidirectional ? { min: undefined } : {}),
-						...(this.isBidirectional && this.axisLimit > 0 && !this.autoRange
-							? {
-									min: -this.axisLimit,
-									max: this.axisLimit,
-									interval: this.axisLimit / 2,
-								}
-							: this.useSmallUnit
-								? { max: this.axisLimit, interval: this.axisLimit / 4 }
-								: {}),
+						...(this.autoRange && this.isBidirectional
+							? this.currencyBars
+								? this.autoAxisRange
+								: { min: undefined }
+							: this.isBidirectional && this.axisLimit > 0
+								? {
+										min: -this.axisLimit,
+										max: this.axisLimit,
+										interval: this.axisLimit / 2,
+									}
+								: this.currencyBars
+									? { max: this.axisLimit }
+									: this.useSmallUnit
+										? { max: this.axisLimit, interval: this.axisLimit / 4 }
+										: {}),
 						position: "right",
 						splitNumber: 3,
 						splitLine: {
@@ -1059,6 +1169,12 @@ export default defineComponent({
 							color: colors.muted || "",
 							hideOverlap: true,
 							formatter: (v: number): string => {
+								if (this.currencyBars) {
+									return new Intl.NumberFormat(this.$i18n?.locale, {
+										minimumFractionDigits: this.moneyFractionDigits,
+										maximumFractionDigits: this.moneyFractionDigits,
+									}).format(Math.abs(v));
+								}
 								const { unit, digits } = this.axisScale;
 								// longer periods show energy amounts, unsigned
 								return this.period === PERIODS.DAY
@@ -1102,6 +1218,35 @@ export default defineComponent({
 		zr?.on("globalout", this.clearHover);
 	},
 	methods: {
+		// stacked peaks above and below the baseline, energy always in day-view kW
+		slotPeaks(currency: boolean): { pos: number; neg: number } {
+			const factor = currency ? 1 : this.period === PERIODS.DAY ? 4 : 1;
+			const peak = (pick: (slot: HistorySlot) => number) => {
+				if (this.stackEntities) {
+					const sums = new Map<string, number>();
+					for (const s of this.visibleSeries) {
+						for (const slot of s.data) {
+							sums.set(slot.start, (sums.get(slot.start) || 0) + pick(slot) * factor);
+						}
+					}
+					let max = 0;
+					for (const v of sums.values()) if (v > max) max = v;
+					return max;
+				}
+				let max = 0;
+				for (const s of this.visibleSeries) {
+					for (const slot of s.data) {
+						const v = pick(slot) * factor;
+						if (v > max) max = v;
+					}
+				}
+				return max;
+			};
+			return {
+				pos: peak((slot) => Math.abs(currency ? (slot.cost ?? 0) : slot.energy)),
+				neg: peak((slot) => Math.abs(currency ? (slot.returnCost ?? 0) : slot.returnEnergy)),
+			};
+		},
 		onChartInit() {
 			this.chartWidth = this.chart?.getWidth() ?? 0;
 			// whole column is clickable, not only the bar itself

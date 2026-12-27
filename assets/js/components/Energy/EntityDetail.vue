@@ -12,7 +12,7 @@
 				<DeviceColorDot :title="title" :color="color" :explicit="deviceColor" />
 			</template>
 			<template #stats>
-				<StatRow :stats="shownStats" inline />
+				<StatRow :key="currencyMode ? 'currency' : 'energy'" :stats="shownStats" inline />
 			</template>
 			<template #ring>
 				<SourcesButton :rows="sources" @click="showSources" />
@@ -28,6 +28,8 @@
 			:from="from"
 			:to="to"
 			:period="period"
+			:currency="currency"
+			:currency-mode="currencyMode"
 			:height="chartHeight"
 		/>
 		<!-- the pattern's data is on its way: hold the place, bars would flash -->
@@ -45,6 +47,8 @@
 			:to="to"
 			:height="chartHeight"
 			:show-x-axis="showXAxis"
+			:currency="currency"
+			:currency-mode="currencyMode"
 			soc-temp
 			:on-entity="closeOnBar"
 			@slot="$emit('drill', $event)"
@@ -108,6 +112,7 @@ export default defineComponent({
 		from: { type: Date, required: true },
 		to: { type: Date, required: true },
 		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
+		currencyMode: Boolean,
 		daily: { type: Object as PropType<HistorySeries> },
 		chart: { type: String as PropType<ENTITY_CHART>, default: ENTITY_CHART.BARS },
 	},
@@ -139,6 +144,7 @@ export default defineComponent({
 		},
 		shownStats(): StatItem[] {
 			if (this.stats) return this.stats;
+			const moneyFirst = this.currencyMode && this.cost !== undefined;
 			const list: StatItem[] = [
 				{
 					key: "energy",
@@ -147,17 +153,24 @@ export default defineComponent({
 						this.series?.group ?? "",
 						this.series?.isTemp
 					),
-					number: this.energy,
-					format: (v: number) => this.fmtKWh(v),
+					number: moneyFirst ? this.cost : this.energy,
+					format: moneyFirst
+						? (v: number) => this.fmtMoneyWithSymbol(v, this.currency)
+						: (v: number) => this.fmtKWh(v),
+					sub: moneyFirst
+						? this.fmtKWh(this.energy)
+						: this.cost === undefined
+							? ""
+							: this.fmtMoneyWithSymbol(this.cost, this.currency),
 				},
 			];
-			if (this.cost !== undefined) {
+			if (this.price !== undefined) {
 				list.push({
 					key: "cost",
-					label: this.$t("energy.consumers.cost"),
-					number: this.cost,
-					format: (v: number) => this.fmtMoneyWithSymbol(v, this.currency),
-					sub: `ø ${this.fmtPricePerKWh(this.price, this.currency)}`,
+					label: `ø ${this.$t("energy.consumers.cost")}`,
+					unit: "/kWh",
+					number: this.price,
+					format: (v: number) => this.fmtPricePerKWh(v, this.currency, true),
 				});
 			}
 			return list;

@@ -47,12 +47,31 @@ test.describe("api", () => {
       {
         start: from,
         flows: [
-          { from: "pv", to: "home", energy: 1 },
-          { from: "pv", to: "battery", energy: 1 },
-          { from: "pv", to: "loadpoint", energy: 1 },
-          { from: "pv", to: "export", energy: 1 },
-          { from: "battery", to: "home", energy: 1 },
-          { from: "grid", to: "loadpoint", energy: 2 },
+          { from: "pv", to: "home", energy: 1, ...priced(0.1, 1) },
+          { from: "pv", to: "battery", energy: 1, ...priced(0.1, 1) },
+          { from: "pv", to: "loadpoint", energy: 1, ...priced(0.1, 1) },
+          { from: "pv", to: "export", energy: 1, ...priced(0.1, 1) },
+          { from: "battery", to: "home", energy: 1, ...priced(0.11, 1) },
+          { from: "grid", to: "loadpoint", energy: 2, ...priced(0.6, 2) },
+        ],
+        entities: [
+          {
+            group: "loadpoint",
+            title: "Carport",
+            flows: [
+              { from: "pv", to: "loadpoint", energy: 1, ...priced(0.1, 1), pvEnergy: 1 },
+              { from: "grid", to: "loadpoint", energy: 2, ...priced(0.6, 2) },
+            ],
+          },
+          {
+            group: "consumer",
+            title: "",
+            virtual: true,
+            flows: [
+              { from: "pv", to: "home", energy: 1, ...priced(0.1, 1), pvEnergy: 1 },
+              { from: "battery", to: "home", energy: 1, ...priced(0.11, 1), pvEnergy: 1 },
+            ],
+          },
         ],
       },
     ]);
@@ -126,6 +145,48 @@ test.describe("page", () => {
     await expect(grid).toContainText("25.0 – 35.0 ct/kWh");
     await expect(grid).toContainText("Export price");
     await expect(grid).toContainText("10.0 ct/kWh");
+
+    // currency mode: money first, energy as the subline, bars as amounts
+    await page.getByTitle("Currency").click();
+    await expect(grid.getByTestId("energy-stat-gridImport")).toContainText("0.60 €");
+    await expect(grid.getByTestId("energy-stat-gridImport")).toContainText("2.0 kWh");
+    await expect(grid.getByTestId("energy-stat-gridExport")).toContainText("0.10 €");
+    await expect(grid.getByTestId("energy-stat-gridExport")).toContainText("1.0 kWh");
+    const moneyChart = grid.getByTestId("group-chart-grid");
+    const moneyBox = await moneyChart.boundingBox();
+    if (!moneyBox) throw new Error("chart not visible");
+    await moneyChart.hover({
+      position: { x: 36 + ((moneyBox.width - 72) * 48.5) / 96, y: moneyBox.height / 2 },
+    });
+    await expect(page.getByRole("table")).toContainText("€");
+    await expect(page.getByRole("table")).not.toContainText("Wh");
+    await page.getByTitle("Energy").click();
+    await expect(grid.getByTestId("energy-stat-gridImport")).toContainText("2.0 kWh");
+    await expect(grid.getByTestId("energy-stat-gridImport")).toContainText("0.60 €");
+
+    const overview = page.getByRole("region", { name: "Overview" });
+    await page.getByTitle("Currency").click();
+    const overviewChart = overview.getByTestId("group-chart-meter");
+    const overviewBox = await overviewChart.boundingBox();
+    if (!overviewBox) throw new Error("chart not visible");
+    await overviewChart.hover({
+      position: { x: 36 + ((overviewBox.width - 72) * 48.5) / 96, y: overviewBox.height / 2 },
+    });
+    await expect(page.getByRole("table")).toContainText("€");
+    await expect(page.getByRole("table")).not.toContainText("kWh");
+    await page.getByTitle("Energy").click();
+
+    const productionCard = page.getByRole("region", { name: "Production" });
+    await page.getByTitle("Currency").click();
+    const productionMoney = productionCard.getByTestId("group-chart-pv");
+    const productionMoneyBox = await productionMoney.boundingBox();
+    if (!productionMoneyBox) throw new Error("chart not visible");
+    await productionMoney.hover({
+      position: { x: slotX(productionMoneyBox.width, 48), y: productionMoneyBox.height / 2 },
+    });
+    await expect(page.getByRole("table")).toContainText("€");
+    await expect(page.getByRole("table")).not.toContainText("kWh");
+    await page.getByTitle("Energy").click();
 
     // pv 4 kWh vs forecast 3.2 kWh, self-consumption 1 - 1/4, accuracy 3.2/4
     const production = page.getByRole("region", { name: "Production" });

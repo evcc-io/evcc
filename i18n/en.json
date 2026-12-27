@@ -1487,6 +1487,10 @@
       "discharge": "Discharge",
       "discharged": "Discharged"
     },
+    "chart": {
+      "currency": "Currency",
+      "energy": "Energy"
+    },
     "consumers": {
       "chart": {
         "bars": "Bars",

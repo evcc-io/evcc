@@ -1,5 +1,12 @@
 <template>
-	<StatRow :stats="stats" inline :selected="selected" @select="select" />
+	<!-- remount when the unit changes: AnimatedNumber keeps the formatter from mount -->
+	<StatRow
+		:key="currencyMode ? 'currency' : 'energy'"
+		:stats="stats"
+		inline
+		:selected="selected"
+		@select="select"
+	/>
 </template>
 
 <script lang="ts">
@@ -20,6 +27,8 @@ export default defineComponent({
 		exportEnergy: { type: Number, default: 0 },
 		cost: { type: Object as PropType<FlowCost> },
 		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
+		// money first, energy as the subline
+		currencyMode: Boolean,
 		// the direction the chart shows, set while it shows one of them only
 		direction: String as PropType<"import" | "export">,
 	},
@@ -31,13 +40,23 @@ export default defineComponent({
 		},
 		stats(): StatItem[] {
 			const cost = this.cost;
-			const stat = (key: "energy" | "returnEnergy", energy: number, money?: number) => ({
-				key: key === "energy" ? "gridImport" : "gridExport",
-				label: this.$t(`energy.direction.grid.${key}`),
-				number: energy,
-				format: (v: number) => this.fmtKWh(v),
-				sub: money === undefined ? "" : this.fmtMoneyWithSymbol(money, this.currency),
-			});
+			const moneyFirst = this.currencyMode;
+			const stat = (key: "energy" | "returnEnergy", energy: number, money?: number) => {
+				const swap = moneyFirst && money !== undefined;
+				return {
+					key: key === "energy" ? "gridImport" : "gridExport",
+					label: this.$t(`energy.direction.grid.${key}`),
+					number: swap ? money : energy,
+					format: swap
+						? (v: number) => this.fmtMoneyWithSymbol(v, this.currency)
+						: (v: number) => this.fmtKWh(v),
+					sub: swap
+						? this.fmtKWh(energy)
+						: money === undefined
+							? ""
+							: this.fmtMoneyWithSymbol(money, this.currency),
+				};
+			};
 			// export first, the grid chart draws it above the baseline
 			return [
 				{
