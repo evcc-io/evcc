@@ -82,7 +82,7 @@ func TestValidateUnsupported(t *testing.T) {
 		// repeated literals and aggregations
 		`[.[] | "` + strings.Repeat("a", maxLiteral+1) + `"]`, `.` + strings.Repeat(` | select(add)`, maxCopies+1),
 		// arbitrary programs
-		`def f: f; f`, `. as $x | $x`, `$ENV`, `reduce .[] as $x (0; .)`, `foreach .[] as $x (0; .)`,
+		`def f: f; f`, `. as $x | $x`, `. as $x | .`, `. as $x | . + .`, `[.a as [$x] | .]`, `$ENV`, `reduce .[] as $x (0; .)`, `foreach .[] as $x (0; .)`,
 		`label $x | break $x`, `try . catch .`, `.a = 1`, `.a |= 1`, `import "a" as a; .`,
 		`range(10)`, `recurse`, `test("a")`, `halt`, `input`, `env`,
 		// unsupported operations hidden in supported ones
