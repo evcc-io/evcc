@@ -257,10 +257,10 @@ func TestEasee_StatusReasonWaiting(t *testing.T) {
 		enabled           bool
 		expected          api.Reason
 	}{
-		{easee.ModeAwaitingStart, easee.ReasonWaitingInQueue, true, api.ReasonWaitingForCharger},
-		{easee.ModeAwaitingStart, easee.ReasonWaitingInQueue, false, api.ReasonUnknown},
+		{easee.ModeAwaitingStart, easee.ReasonLimitedBySchedule, true, api.ReasonWaitingForCharger},
+		{easee.ModeAwaitingStart, easee.ReasonLimitedBySchedule, false, api.ReasonUnknown},
 		{easee.ModeAwaitingStart, 0, true, api.ReasonUnknown},
-		{easee.ModeReadyToCharge, easee.ReasonWaitingInQueue, true, api.ReasonUnknown},
+		{easee.ModeReadyToCharge, easee.ReasonLimitedBySchedule, true, api.ReasonUnknown},
 	} {
 		e := newEasee()
 		e.opMode, e.reasonForNoCurrent, e.enabled = tc.opMode, tc.noCurrent, tc.enabled

@@ -33,8 +33,9 @@ const (
 	ModeDeauthenticating       int = 8
 )
 
-// ReasonWaitingInQueue is the ReasonForNoCurrent value while the charger waits for its turn to charge
-const ReasonWaitingInQueue = 5
+// ReasonLimitedBySchedule is the ReasonForNoCurrent value observed during the load balancing delay when starting at 6 A.
+// The vendor documents it as "current limited by schedule".
+const ReasonLimitedBySchedule = 76
 
 // Charger is the charger type
 type Charger struct {
