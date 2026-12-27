@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { POWER_UNIT } from "../mixins/formatter";
 import {
-  alignRangeToZero,
   autoRangeExtent,
   axisScale,
   energyAxisScale,
@@ -60,20 +59,5 @@ describe("moneyAxisLimit", () => {
 describe("autoRangeExtent", () => {
   test("matches the overview ticks of an asymmetric day", () => {
     expect(autoRangeExtent(0.468, 7.344)).toEqual({ min: -9, max: 3 });
-  });
-});
-
-describe("alignRangeToZero", () => {
-  test("keeps the energy zero line when money peaks differ", () => {
-    const energy = autoRangeExtent(0.468, 7.344);
-    const aligned = alignRangeToZero(0.25, 0.35, energy);
-    expect(aligned).toEqual({ min: -0.9, max: 0.3 });
-    expect(aligned.max / (aligned.max - aligned.min)).toBeCloseTo(
-      energy.max / (energy.max - energy.min)
-    );
-  });
-
-  test("opens a negative side when money costs go below zero", () => {
-    expect(alignRangeToZero(0.2, 0.1, { min: 0, max: 3 })).toEqual({ min: -0.1, max: 0.2 });
   });
 });

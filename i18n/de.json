@@ -1311,6 +1311,8 @@
       "discharged": "Entladen"
     },
     "chart": {
+      "cost": "Kosten",
+      "credit": "Gutschrift",
       "currency": "Währung",
       "energy": "Energie"
     },

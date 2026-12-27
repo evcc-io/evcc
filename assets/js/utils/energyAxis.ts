@@ -66,21 +66,3 @@ export function autoRangeExtent(pos: number, neg: number, split = 3): { min: num
   const max = hi > 0 ? Math.ceil(hi / interval - 1e-12) * interval : 0;
   return { min, max };
 }
-
-// keep the reference range's zero line, grow the money range until both sides fit
-export function alignRangeToZero(
-  pos: number,
-  neg: number,
-  ref: { min: number; max: number }
-): { min: number; max: number } {
-  if (ref.max <= 0 && ref.min >= 0) return autoRangeExtent(pos, neg);
-  if (ref.max <= 0) return { min: -moneyAxisLimit(neg), max: pos > 0 ? moneyAxisLimit(pos) : 0 };
-  if (ref.min >= 0)
-    return {
-      min: neg > 0 ? -moneyAxisLimit(neg) : 0,
-      max: pos > 0 ? moneyAxisLimit(pos) : 0,
-    };
-  const ratio = ref.max / -ref.min;
-  const max = moneyAxisLimit(Math.max(pos, neg * ratio));
-  return { min: Math.round((-(max * -ref.min) / ref.max) * 1e12) / 1e12, max };
-}

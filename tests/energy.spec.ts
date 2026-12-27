@@ -151,7 +151,10 @@ test.describe("page", () => {
     const gridImport = grid.getByTestId("energy-stat-gridImport");
     const gridExport = grid.getByTestId("energy-stat-gridExport");
     await expect(gridImport).toHaveText(/0\.60 €.*2\.0 kWh/);
-    await expect(gridExport).toHaveText(/0\.10 €.*1\.0 kWh/);
+    await expect(gridExport).toHaveText(/-0\.10 €.*1\.0 kWh/);
+    await expect(
+      grid.getByRole("listitem").filter({ hasText: "Export" }).filter({ hasNotText: "price" })
+    ).toContainText("-0.10 €");
     const moneyChart = grid.getByTestId("group-chart-grid");
     const moneyBox = await moneyChart.boundingBox();
     if (!moneyBox) throw new Error("chart not visible");
@@ -160,6 +163,7 @@ test.describe("page", () => {
     });
     const amountRow = page.getByRole("table").getByRole("row").filter({ hasText: "Amount" });
     await expect(amountRow).toContainText("€");
+    await expect(amountRow).toContainText("-");
     await expect(amountRow).not.toContainText("kWh");
     await page.getByTitle("Energy", { exact: true }).click();
     await expect(gridImport).toHaveText(/2\.0 kWh.*0\.60 €/);
@@ -174,8 +178,18 @@ test.describe("page", () => {
     await overviewChart.hover({
       position: { x: 36 + ((overviewBox.width - 72) * 48.5) / 96, y: overviewBox.height / 2 },
     });
-    await expect(page.getByRole("table")).toContainText("€");
-    await expect(page.getByRole("table")).not.toContainText("kWh");
+    const overviewTooltip = page.getByRole("table");
+    await expect(overviewTooltip).toContainText("€");
+    await expect(overviewTooltip).not.toContainText("kWh");
+    await expect(overviewTooltip.getByRole("row", { name: /Export/ })).toContainText("-");
+    await expect(overview.getByRole("listitem").filter({ hasText: "Grid export" })).toContainText(
+      "-"
+    );
+    const overviewRows = await overviewTooltip.getByRole("row").allTextContents();
+    const importAt = overviewRows.findIndex((row) => row.includes("Grid import"));
+    const exportAt = overviewRows.findIndex((row) => row.includes("Grid export"));
+    expect(importAt).toBeGreaterThan(-1);
+    expect(exportAt).toBeGreaterThan(importAt);
     await page.getByTitle("Energy", { exact: true }).click();
 
     const productionCard = page.getByRole("region", { name: "Production" });
@@ -308,12 +322,11 @@ test.describe("page", () => {
     // the bars and the soc panel share one tooltip
     for (const y of [box.height / 3, box.height - 40]) {
       await chart.hover({ position: { x, y } });
+      await expect(tooltip.getByRole("row", { name: "Charged 500 Wh", exact: true })).toBeVisible();
       await expect(
-        tooltip.getByRole("row", { name: "Charged Discharged Charge", exact: true })
+        tooltip.getByRole("row", { name: "Discharged 0 Wh", exact: true })
       ).toBeVisible();
-      await expect(
-        tooltip.getByRole("row", { name: "500 Wh 0 Wh 50%", exact: true })
-      ).toBeVisible();
+      await expect(tooltip.getByRole("row", { name: "Charge 50%", exact: true })).toBeVisible();
       await page.mouse.move(0, 0);
     }
   });
@@ -326,12 +339,10 @@ test.describe("page", () => {
     if (!box) throw new Error("chart not visible");
     await chart.hover({ position: { x: slotX(box.width, 14, 30), y: box.height / 2 } });
     const tooltip = page.getByRole("table");
-    const amount = tooltip.getByRole("row", { name: "Amount" });
-    await expect(amount).toContainText("0.60 €");
-    await expect(amount).toContainText("0.10 €");
-    const price = tooltip.getByRole("row", { name: "Price" });
-    await expect(price).toContainText("30.0 ct/kWh");
-    await expect(price).toContainText("10.0 ct/kWh");
+    await expect(tooltip.getByRole("row", { name: /Amount/ })).toContainText("0.60 €");
+    await expect(tooltip.getByRole("row", { name: /Amount/ })).toContainText("0.10 €");
+    await expect(tooltip.getByRole("row", { name: /Price/ })).toContainText("30.0 ct/kWh");
+    await expect(tooltip.getByRole("row", { name: /Price/ })).toContainText("10.0 ct/kWh");
   });
 
   test("flow chart charging and heating", async ({ page }) => {
@@ -420,6 +431,19 @@ test.describe("page", () => {
       await expect(heating.getByRole("listitem")).toHaveCount(0);
       await expect(heating.getByTestId("energy-stat-energy")).toContainText("1.0 kWh");
       await expect(heating.getByRole("button", { name: "Sources" })).toHaveCount(0);
+
+      // heat pump 1 kWh at 0.30, bars as amounts
+      await page.getByTitle("Currency", { exact: true }).click();
+      await expect(heating.getByTestId("energy-stat-energy")).toContainText("0.30 €");
+      const heatingChart = heating.getByTestId("group-chart-loadpoint");
+      const heatingBox = await heatingChart.boundingBox();
+      if (!heatingBox) throw new Error("chart not visible");
+      await heatingChart.hover({
+        position: { x: slotX(heatingBox.width, 48), y: heatingBox.height / 2 },
+      });
+      await expect(page.getByRole("table")).toContainText("€");
+      await expect(page.getByRole("table")).not.toContainText("kWh");
+      await page.getByTitle("Energy", { exact: true }).click();
     });
   });
 

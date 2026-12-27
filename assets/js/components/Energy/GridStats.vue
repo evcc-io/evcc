@@ -29,6 +29,10 @@ export default defineComponent({
 		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
 		// money first, energy as the subline
 		currencyMode: Boolean,
+		// same flip as the bar chart, so a credit keeps the bar sign
+		currencySign: { type: Number as PropType<1 | -1>, default: 1 },
+		// the pattern draws one direction as a positive amount
+		plotSign: { type: Boolean, default: true },
 		// the direction the chart shows, set while it shows one of them only
 		direction: String as PropType<"import" | "export">,
 	},
@@ -43,10 +47,16 @@ export default defineComponent({
 			const moneyFirst = this.currencyMode;
 			const stat = (key: "energy" | "returnEnergy", energy: number, money?: number) => {
 				const swap = moneyFirst && money !== undefined;
+				const plotted =
+					money === undefined
+						? undefined
+						: this.plotSign
+							? (key === "returnEnergy" ? -money : money) * this.currencySign
+							: money;
 				return {
 					key: key === "energy" ? "gridImport" : "gridExport",
 					label: this.$t(`energy.direction.grid.${key}`),
-					number: swap ? money : energy,
+					number: swap ? plotted : energy,
 					format: swap
 						? (v: number) => this.fmtMoneyWithSymbol(v, this.currency)
 						: (v: number) => this.fmtKWh(v),
@@ -57,15 +67,14 @@ export default defineComponent({
 							: this.fmtMoneyWithSymbol(money, this.currency),
 				};
 			};
-			// export first, the grid chart draws it above the baseline
-			return [
-				{
-					...stat("returnEnergy", this.exportEnergy, cost?.export),
-					// the yellow reads on dark only, on light the number keeps the text color
-					accent: colors.dark ? "text-export" : undefined,
-				},
-				stat("energy", this.importEnergy, cost?.import),
-			];
+			const exportStat = {
+				...stat("returnEnergy", this.exportEnergy, cost?.export),
+				// the yellow reads on dark only, on light the number keeps the text color
+				accent: colors.dark ? "text-export" : undefined,
+			};
+			const importStat = stat("energy", this.importEnergy, cost?.import);
+			// top of the chart first: energy export above import, currency import above export
+			return this.currencyMode ? [importStat, exportStat] : [exportStat, importStat];
 		},
 	},
 	methods: {

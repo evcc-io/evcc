@@ -99,6 +99,10 @@
         "description": "Total amount of money for a session or period. Price is per kWh, cost is the sum.",
         "other": "cost"
     },
+    "credit": {
+        "description": "Money the connection owner receives, such as feed-in revenue or a negative energy price.",
+        "other": "credit"
+    },
     "curtailment": {
         "description": "Limiting PV production, e.g. the 60% or 70% rule.",
         "other": "curtailment"

@@ -233,10 +233,16 @@ export default defineComponent({
 			}));
 		},
 		upperLabel(): string {
-			return this.isBattery ? this.$t("energy.battery.charge") : "";
+			if (!this.isBattery) return "";
+			return this.currencyMode
+				? this.$t("energy.chart.credit")
+				: this.$t("energy.battery.charge");
 		},
 		lowerLabel(): string {
-			return this.isBattery ? this.$t("energy.battery.discharge") : "";
+			if (!this.isBattery) return "";
+			return this.currencyMode
+				? this.$t("energy.chart.cost")
+				: this.$t("energy.battery.discharge");
 		},
 		patternLabel(): string | undefined {
 			return this.isBattery ? this.$t(`energy.battery.${this.direction}`) : undefined;

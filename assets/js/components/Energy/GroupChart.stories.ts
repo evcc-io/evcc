@@ -155,7 +155,7 @@ export const CurrencyBars: StoryFn<Args> = (args) => ({
     <div class="p-4">
       <GroupChart class="border" group="grid" :color="color" :series="series" :period="period"
         :from="from" :to="to" :prices="prices" :currency="args.currency" currency-mode
-        upper-label="Export" lower-label="Import" />
+        upper-label="Import" lower-label="Export" />
     </div>
   `,
 });

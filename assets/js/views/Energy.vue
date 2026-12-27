@@ -116,8 +116,16 @@
 								:height="OVERVIEW_HEIGHT"
 								stacked
 								auto-range
-								:upper-label="$t('energy.flow.pv')"
-								:lower-label="$t('energy.flow.withdrawal')"
+								:upper-label="
+									overviewCurrency
+										? $t('energy.chart.cost')
+										: $t('energy.flow.pv')
+								"
+								:lower-label="
+									overviewCurrency
+										? $t('energy.chart.credit')
+										: $t('energy.flow.withdrawal')
+								"
 								:currency="currency"
 								:currency-mode="overviewCurrency"
 								@slot="drillDown"
@@ -170,6 +178,8 @@
 								:cost="flow?.cost"
 								:currency="currency"
 								:currency-mode="gridCurrency"
+								:currency-sign="gridCurrencySign"
+								:plot-sign="!gridDaily"
 								:direction="gridDaily ? gridDirection : undefined"
 								@update:direction="setGridDirection"
 							/>
@@ -196,8 +206,12 @@
 							group="grid"
 							:color="colors.grid || ''"
 							:series="gridSeries"
-							:upper-label="$t('energy.grid.export')"
-							:lower-label="$t('energy.grid.import')"
+							:upper-label="
+								gridCurrency ? $t('energy.grid.import') : $t('energy.grid.export')
+							"
+							:lower-label="
+								gridCurrency ? $t('energy.grid.export') : $t('energy.grid.import')
+							"
 							:prices="chartPrices"
 							:currency="currency"
 							:currency-mode="gridCurrency"
@@ -523,6 +537,11 @@ import {
 	productionSplit,
 } from "../components/Energy/overview";
 import { usageSplit } from "../components/Energy/usage";
+import {
+	currencyChartSign,
+	currencyDirectionValue,
+	currencySeriesValue,
+} from "../components/Energy/currencyPlot";
 import MetersCard from "../components/Energy/MetersCard.vue";
 import SourcesModal from "../components/Energy/SourcesModal.vue";
 import type { HistorySeries, HistorySlot } from "../components/Energy/GroupChart.vue";
@@ -1124,15 +1143,23 @@ export default defineComponent({
 						total = costs.bats[b]!;
 						drawn = costs.batEnergy[b]!;
 					}
-					const share = drawn && total !== undefined ? total / drawn : undefined;
+					const amount = drawn && total !== undefined ? total : undefined;
+					// currency: export revenue is a credit, every sink is a cost.
+					// The second consumption series stays empty so the cost is not doubled.
+					const money =
+						amount === undefined
+							? {}
+							: i === entries.length - 1
+								? { cost: amount }
+								: i === homeHi
+									? {}
+									: { returnCost: amount };
 					return {
 						start: slot.start,
 						end: slot.end,
 						energy,
 						returnEnergy,
-						...(share === undefined
-							? {}
-							: { cost: energy * share, returnCost: returnEnergy * share }),
+						...money,
 					};
 				}),
 			}));
@@ -1184,6 +1211,7 @@ export default defineComponent({
 					groupColor("pv"),
 					directUp,
 					() => 0,
+					() => undefined,
 					(t) => money(t)?.directUse
 				),
 				build(
@@ -1191,6 +1219,7 @@ export default defineComponent({
 					groupColor("battery"),
 					batUp,
 					() => 0,
+					() => undefined,
 					(t) => money(t)?.batteryCharge
 				),
 				build(
@@ -1225,20 +1254,17 @@ export default defineComponent({
 				this.stackSeries
 					.filter((x) => entity(x) === entity(s))
 					.flatMap((x) => x.data)
-					.reduce(
-						(acc, slot) =>
-							acc +
-							(this.overviewCurrency
-								? (slot.cost ?? 0) + (slot.returnCost ?? 0)
-								: slot.energy + slot.returnEnergy),
-						0
-					);
+					.reduce((acc, slot) => acc + slot.energy + slot.returnEnergy, 0);
 			const [direct, charge, discharge, gridImport, gridExport] = this.flowSeries;
 			// both read top down like their stack
 			const ordered =
 				this.overview === OVERVIEW_VIEW.USAGE
-					? [...this.usageSeries].reverse()
-					: [gridExport, charge, direct, discharge, gridImport];
+					? this.overviewCurrency
+						? this.usageSeries
+						: [...this.usageSeries].reverse()
+					: this.overviewCurrency
+						? [gridImport, discharge, charge, direct, gridExport]
+						: [gridExport, charge, direct, discharge, gridImport];
 			return ordered
 				.filter(
 					(s, i): s is HistorySeries =>
@@ -1248,7 +1274,16 @@ export default defineComponent({
 					label: s.title,
 					color: s.color || "",
 					value: this.overviewCurrency
-						? this.fmtMoneyWithSymbol(total(s), this.currency)
+						? this.fmtMoneyWithSymbol(
+								currencySeriesValue(
+									"meter",
+									this.stackSeries
+										.filter((x) => entity(x) === entity(s))
+										.flatMap((x) => x.data),
+									this.overviewCurrencySign
+								),
+								this.currency
+							)
 						: this.fmtKWh(total(s)),
 				}));
 		},
@@ -1392,31 +1427,68 @@ export default defineComponent({
 		gridSeries(): HistorySeries[] {
 			return this.withData("grid");
 		},
+		overviewCurrencySign(): 1 | -1 {
+			return currencyChartSign("meter", this.stackSeries);
+		},
+		gridCurrencySign(): 1 | -1 {
+			return currencyChartSign("grid", this.gridSeries);
+		},
 		// with the price overlay on, both prices as lines with their range over the period
 		gridLegends(): Legend[] {
 			// the calendar shows one direction: its entry stands out, both switch it
 			const shown = this.gridDaily ? this.gridDirection : null;
 			const pick = (direction: "import" | "export") =>
 				shown ? { focusable: true, focusKey: direction, dim: shown !== direction } : {};
-			// export first, the chart draws it above the baseline
-			const list: Legend[] = [
-				{
-					label: this.$t("energy.grid.export"),
-					color: colors.export || "",
-					value: this.gridCurrency
-						? this.fmtMoneyWithSymbol(this.flow?.cost?.export ?? 0, this.currency)
-						: this.fmtKWh(this.gridExport),
-					...pick("export"),
-				},
-				{
-					label: this.$t("energy.grid.import"),
-					color: colors.grid || "",
-					value: this.gridCurrency
-						? this.fmtMoneyWithSymbol(this.flow?.cost?.import ?? 0, this.currency)
-						: this.fmtKWh(this.gridImport),
-					...pick("import"),
-				},
-			];
+			const exportLegend: Legend = {
+				label: this.$t("energy.grid.export"),
+				color: colors.export || "",
+				value: this.gridCurrency
+					? this.fmtMoneyWithSymbol(
+							this.gridDaily
+								? (this.flow?.cost?.export ?? 0)
+								: this.gridSeries.reduce(
+										(acc, s) =>
+											acc +
+											currencyDirectionValue(
+												"grid",
+												"returnEnergy",
+												s.data,
+												this.gridCurrencySign
+											),
+										0
+									),
+							this.currency
+						)
+					: this.fmtKWh(this.gridExport),
+				...pick("export"),
+			};
+			const importLegend: Legend = {
+				label: this.$t("energy.grid.import"),
+				color: colors.grid || "",
+				value: this.gridCurrency
+					? this.fmtMoneyWithSymbol(
+							this.gridDaily
+								? (this.flow?.cost?.import ?? 0)
+								: this.gridSeries.reduce(
+										(acc, s) =>
+											acc +
+											currencyDirectionValue(
+												"grid",
+												"energy",
+												s.data,
+												this.gridCurrencySign
+											),
+										0
+									),
+							this.currency
+						)
+					: this.fmtKWh(this.gridImport),
+				...pick("import"),
+			};
+			// top of the stack first: energy export above import, currency import above export
+			const list: Legend[] = this.gridCurrency
+				? [importLegend, exportLegend]
+				: [exportLegend, importLegend];
 			const prices = this.gridPrices;
 			const range = (band: PriceBand) => {
 				const known = (v: (number | null)[]) => v.filter((x): x is number => x !== null);

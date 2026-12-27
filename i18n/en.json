@@ -1488,6 +1488,8 @@
       "discharged": "Discharged"
     },
     "chart": {
+      "cost": "Cost",
+      "credit": "Credit",
       "currency": "Currency",
       "energy": "Energy"
     },
