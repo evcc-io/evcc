@@ -195,7 +195,7 @@ func TestReportQueueDropsMeterSamplesFirst(t *testing.T) {
 	defer conn.mu.Unlock()
 
 	conn.push(reportEvent{kind: reportEventStart, at: time.Now(), wh: 1000})
-	for i := 0; i < maxQueuedEvents; i++ {
+	for i := range maxQueuedEvents {
 		conn.push(reportEvent{kind: reportEventMeter, at: time.Now(), wh: float64(i)})
 	}
 	conn.push(reportEvent{kind: reportEventStop, at: time.Now(), wh: 2000})
