@@ -428,7 +428,7 @@ auth:
 
 ### `fallback`
 
-`fallback: true` marks an optional parameter whose empty value is read from the device at runtime, usually via the `fallback` plugin. Its `service` must provide the same value. Do not set it if an empty value means something else, e.g. no limit. The form shows the device value below the field, so the parameter needs no `help` saying so. Do not combine it with `required`.
+`fallback: true` marks an optional parameter whose empty value is read from the device at runtime, usually via the `default` plugin. Its `service` must provide the same value. Do not set it if an empty value means something else, e.g. no limit. The form shows the device value below the field, so the parameter needs no `help` saying so. Do not combine it with `required`.
 
 ### `help`
 

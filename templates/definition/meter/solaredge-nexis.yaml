@@ -149,9 +149,9 @@ render: |
       - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" 0x74 "encoding" "float32nans") | indent 6 | trim }} # Instantaneous Power
       {{- end }}
   maxacpower: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxacpower }}
-    fallback:
+    default:
       source: sunspec
       {{- include "modbus" . | indent 4 }}
       subdevice: 1
@@ -171,9 +171,9 @@ render: |
     {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x7A "encoding" "uint64snan") | nindent 2 }} # Lifetime Import Energy Counter (charged)
     scale: 0.001
   capacity: # a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .capacity }}
-    fallback:
+    default:
       {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x80 "encoding" "float32nans") | nindent 4 }} # Available Energy (usable capacity on Nexis)
       scale: 0.001
   {{- if gt (int .minsoc) 0 }}
@@ -192,13 +192,13 @@ render: |
   {{- end }}
   maxsoc: {{ .maxsoc }} # %
   maxchargepower: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxchargepower }}
-    fallback:
+    default:
       {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x44 "encoding" "float32nans") | nindent 4 }} # Max Charge Continues Power
   maxdischargepower: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxdischargepower }}
-    fallback:
+    default:
       {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x46 "encoding" "float32nans") | nindent 4 }} # Max Discharge Continues Power
   {{- end }}

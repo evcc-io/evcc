@@ -207,9 +207,9 @@ render: |
       count: 47
     scale: 0.1
   maxacpower: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxacpower }}
-    fallback:
+    default:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
@@ -322,30 +322,30 @@ render: |
               address: 13049 # EMS mode selection
               type: writesingle
               decode: uint16
-        - source: fallback
-          value: {{ .maxchargepower }} # configured value overrides the rating
-          fallback:
-            {{- include "sungrow-bdc-rating" . | indent 10 }}
+        - source: modbus
+          input:
+            source: default
+            value: {{ .maxchargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 33046 # Battery max charge power
+            type: writesingle
+            decode: uint16
           scale: 0.1 # W to 0.01 kW
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33046 # Battery max charge power
-              type: writesingle
-              decode: uint16
-        - source: fallback
-          value: {{ .maxdischargepower }} # configured value overrides the rating
-          fallback:
-            {{- include "sungrow-bdc-rating" . | indent 10 }}
+        - source: modbus
+          input:
+            source: default
+            value: {{ .maxdischargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 33047 # Battery max discharge power
+            type: writesingle
+            decode: uint16
           scale: 0.1 # W to 0.01 kW
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33047 # Battery max discharge power
-              type: writesingle
-              decode: uint16
     - case: 2 # holddischarge
       set:
         source: sequence
@@ -368,18 +368,18 @@ render: |
               address: 13050 # Charge/discharge command
               type: writesingle
               decode: uint16
-        - source: fallback
-          value: {{ .maxchargepower }} # configured value overrides the rating
-          fallback:
-            {{- include "sungrow-bdc-rating" . | indent 10 }}
+        - source: modbus
+          input:
+            source: default
+            value: {{ .maxchargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 33046 # Battery max charge power
+            type: writesingle
+            decode: uint16
           scale: 0.1 # W to 0.01 kW
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33046 # Battery max charge power
-              type: writesingle
-              decode: uint16
         # Set max battery discharge power, effectively stops discharging
         - source: const
           value: 1 # 0.01kW, min allowed value for register
@@ -412,41 +412,41 @@ render: |
               address: 13050 # Charge/discharge command
               type: writesingle
               decode: uint16
-        - source: fallback
-          value: {{ .maxchargepower }} # configured value overrides the rating
-          fallback:
-            {{- include "sungrow-bdc-rating" . | indent 10 }}
+        - source: modbus
+          input:
+            source: default
+            value: {{ .maxchargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 33046 # Battery max charge power
+            type: writesingle
+            decode: uint16
           scale: 0.1 # W to 0.01 kW
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33046 # Battery max charge power
-              type: writesingle
-              decode: uint16
-        - source: fallback
-          value: {{ .maxdischargepower }} # configured value overrides the rating
-          fallback:
-            {{- include "sungrow-bdc-rating" . | indent 10 }}
+        - source: modbus
+          input:
+            source: default
+            value: {{ .maxdischargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 33047 # Battery max discharge power
+            type: writesingle
+            decode: uint16
           scale: 0.1 # W to 0.01 kW
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33047 # Battery max discharge power
-              type: writesingle
-              decode: uint16
-        - source: fallback
-          value: {{ .maxchargepower }} # configured value overrides the rating
-          fallback:
-            {{- include "sungrow-bdc-rating" . | indent 10 }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 13051 # Battery max forced (dis)charge power
-              type: writesingle
-              decode: uint16
+        - source: modbus
+          input:
+            source: default
+            value: {{ .maxchargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 13051 # Battery max forced (dis)charge power
+            type: writesingle
+            decode: uint16
     - case: 4 # holdcharge
       set:
         source: sequence
@@ -479,18 +479,18 @@ render: |
               address: 33046 # Battery max charge power
               type: writesingle
               decode: uint16
-        - source: fallback
-          value: {{ .maxdischargepower }} # configured value overrides the rating
-          fallback:
-            {{- include "sungrow-bdc-rating" . | indent 10 }}
+        - source: modbus
+          input:
+            source: default
+            value: {{ .maxdischargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 33047 # Battery max discharge power
+            type: writesingle
+            decode: uint16
           scale: 0.1 # W to 0.01 kW
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33047 # Battery max discharge power
-              type: writesingle
-              decode: uint16
     - case: 5 # discharge (discharge battery to grid)
       set:
         source: sequence
@@ -513,45 +513,45 @@ render: |
               address: 13050 # Charge/discharge command
               type: writesingle
               decode: uint16
-        - source: fallback
-          value: {{ .maxchargepower }} # configured value overrides the rating
-          fallback:
-            {{- include "sungrow-bdc-rating" . | indent 10 }}
+        - source: modbus
+          input:
+            source: default
+            value: {{ .maxchargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 33046 # Battery max charge power
+            type: writesingle
+            decode: uint16
           scale: 0.1 # W to 0.01 kW
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33046 # Battery max charge power
-              type: writesingle
-              decode: uint16
-        - source: fallback
-          value: {{ .maxdischargepower }} # configured value overrides the rating
-          fallback:
-            {{- include "sungrow-bdc-rating" . | indent 10 }}
+        - source: modbus
+          input:
+            source: default
+            value: {{ .maxdischargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 33047 # Battery max discharge power
+            type: writesingle
+            decode: uint16
           scale: 0.1 # W to 0.01 kW
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 33047 # Battery max discharge power
-              type: writesingle
-              decode: uint16
-        - source: fallback
-          value: {{ .maxdischargepower }} # configured value overrides the rating
-          fallback:
-            {{- include "sungrow-bdc-rating" . | indent 10 }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 13051 # Battery max forced (dis)charge power
-              type: writesingle
-              decode: uint16
+        - source: modbus
+          input:
+            source: default
+            value: {{ .maxdischargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 13051 # Battery max forced (dis)charge power
+            type: writesingle
+            decode: uint16
   capacity: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .capacity }}
-    fallback:
+    default:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
@@ -561,9 +561,9 @@ render: |
       scale: 0.01
   {{- include "battery-minmaxsoc" . }}
   maxchargepower: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxchargepower }}
-    fallback:
+    default:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
@@ -572,9 +572,9 @@ render: |
         decode: uint16
       scale: 100 # 0.1 kW to W
   maxdischargepower: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxdischargepower }}
-    fallback:
+    default:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:

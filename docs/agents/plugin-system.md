@@ -72,20 +72,40 @@ object responses use `service.Option` (`util/service/helper.go`) and render as
 
 For values the device can report itself (nameplate ratings, power limits),
 keep the param optional with a `service:` suggestion and fall back to the
-device at runtime via the `fallback` plugin instead of making the param
+device at runtime via the `default` plugin instead of making the param
 required. Mark the param `fallback: true` so the UI shows the device value below the field, without a `help` text repeating that.
-`fallback` returns `value` if set and non-zero, otherwise reads the
-`fallback` source once (failures and zero readings retry). With `set` it writes that value,
-optionally `scale`d, ignoring the value passed in:
+`default` returns `value` if set and non-zero, otherwise reads the
+`default` source once (failures and zero readings retry). A real 0 can't be configured.
+It has no `scale`: `value` and the reading must both be in the native unit (W, kWh),
+so scale the reading in the `default` source:
 
 ```yaml
-- source: fallback
-  value: {{ .maxchargepower }}
-  fallback:
+maxchargepower:
+  source: default
+  value: {{ .maxchargepower }} # W
+  default:
     source: modbus # device maximum
-  set:
-    source: modbus # limit register
+    scale: 100 # 0.1 kW to W
 ```
+
+## Setter Input
+
+Any setter takes an optional `input` source. It then writes the value read from
+`input` and ignores the value passed in, e.g. to write a limit when switching the
+battery mode. `scale` of the setter converts the native unit to the register unit:
+
+```yaml
+- source: modbus # limit register
+  input:
+    source: default
+    value: {{ .maxchargepower }} # W
+    default:
+      source: modbus # device maximum
+      scale: 100 # 0.1 kW to W
+  scale: 0.1 # W to 0.01 kW
+```
+
+`input` is read with the type of the setter, integer setters get a rounded value.
 
 Local network discovery lives in `util/discovery` (mDNS, SSDP, neighbor table,
 reverse DNS; no raw sockets, no port scans) and feeds `network/hosts`,
