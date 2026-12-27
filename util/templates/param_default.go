@@ -14,8 +14,8 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// defaultSuffix names the additional template value of a param with plugin default, e.g. `maxacpower+default`
-const defaultSuffix = "+default"
+// defaultSuffix names the additional template value of a param with plugin default, e.g. `maxacpower-default`
+const defaultSuffix = "-default"
 
 // UnmarshalYAML accepts a plugin config as `default`
 func (p *Param) UnmarshalYAML(node *yaml.Node) error {
@@ -70,7 +70,19 @@ func expandAliases(node *yaml.Node) *yaml.Node {
 	return &n
 }
 
-// addDefaultValues adds a `<param>+default` value for each param with plugin default. It is a single
+// resolveDefaultNames makes `.<param>-default` usable in render, as go templates don't allow `-` in names
+func (t *Template) resolveDefaultNames() string {
+	res := t.Render
+	for _, p := range t.Params {
+		if p.DefaultFrom != nil {
+			key := p.Name + defaultSuffix
+			res = strings.ReplaceAll(res, " ."+key+" ", fmt.Sprintf(" (index $ %q) ", key))
+		}
+	}
+	return res
+}
+
+// addDefaultValues adds a `<param>-default` value for each param with plugin default. It is a single
 // line plugin config providing the configured value or else the plugin's reading.
 func (t *Template) addDefaultValues(tmpl *template.Template, values map[string]any) error {
 	for _, p := range t.Params {
@@ -148,7 +160,7 @@ func RenderDefault(class Class, param string, other map[string]any) (Param, map[
 
 	// ByName shares the params
 	tmpl.Params = slices.Clone(tmpl.Params)
-	tmpl.Render = fmt.Sprintf("{{ index . %q }}", p.Name+defaultSuffix)
+	tmpl.Render = fmt.Sprintf("{{ .%s }}", p.Name+defaultSuffix)
 
 	b, _, err := tmpl.RenderResult(class, RenderModeInstance, other)
 	if err != nil {

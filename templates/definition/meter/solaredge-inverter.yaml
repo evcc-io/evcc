@@ -129,5 +129,5 @@ render: |
         - 101:AphC
         - 103:AphC
       nan: true
-  maxacpower: {{ index . "maxacpower+default" }} # nameplate rating, a configured value overrides it
+  maxacpower: {{ .maxacpower-default }} # nameplate rating, a configured value overrides it
   {{- end }}

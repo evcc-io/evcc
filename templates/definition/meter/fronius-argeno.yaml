@@ -43,4 +43,4 @@ render: |
       - 113:WH
       - 103:WH
     scale: 0.001
-  maxacpower: {{ index . "maxacpower+default" }} # nameplate rating, a configured value overrides it
+  maxacpower: {{ .maxacpower-default }} # nameplate rating, a configured value overrides it

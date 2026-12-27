@@ -192,7 +192,7 @@ render: |
                 address: 40801 # CmpBMS.GridWSpt - Sollwert der Netzaustauschleistung
                 type: writemultiple
                 decode: uint32
-  capacity: {{ index . "capacity+default" }} # nameplate rating, a configured value overrides it
+  capacity: {{ .capacity-default }} # nameplate rating, a configured value overrides it
   {{- include "battery-minmaxsoc" . }}
-  maxchargepower: {{ index . "maxchargepower+default" }} # nameplate rating, a configured value overrides it
-  maxdischargepower: {{ index . "maxdischargepower+default" }} # nameplate rating, a configured value overrides it
+  maxchargepower: {{ .maxchargepower-default }} # nameplate rating, a configured value overrides it
+  maxdischargepower: {{ .maxdischargepower-default }} # nameplate rating, a configured value overrides it

@@ -136,7 +136,7 @@ render: |
       type: input
       decode: uint32
     scale: 0.1
-  maxacpower: {{ index . "maxacpower+default" }} # nameplate rating, a configured value overrides it
+  maxacpower: {{ .maxacpower-default }} # nameplate rating, a configured value overrides it
   {{- end }}
   {{- if eq .usage "battery" }}
   energy:

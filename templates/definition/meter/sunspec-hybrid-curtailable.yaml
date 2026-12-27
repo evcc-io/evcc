@@ -41,4 +41,4 @@ render: |
         {{- include "modbus" . | indent 6 }}
         value: 160:2:DCWH # mppt 2
         scale: 0.001
-  maxacpower: {{ index . "maxacpower+default" }} # nameplate rating, a configured value overrides it
+  maxacpower: {{ .maxacpower-default }} # nameplate rating, a configured value overrides it
