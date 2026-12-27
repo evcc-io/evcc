@@ -608,6 +608,69 @@ params:
     required: true
     description:
       generic: Redirect URI
+  # nameplate ratings read from the device
+  - name: maxacpower+sunspec
+    default:
+      source: sunspec
+      value:
+        - 120:WRtg
+        - 702:WMaxRtg
+  - name: capacity+sunspec
+    default:
+      source: sunspec
+      value:
+        - 802:WHRtg
+        - 713:WHRtg
+        - 120:WHRtg
+      scale: 0.001 # Wh to kWh
+  - name: maxchargepower+sunspec
+    default:
+      source: sunspec
+      value:
+        - 802:WChaRteMax
+        - 702:WChaRteMaxRtg
+        - 120:MaxChaRte
+        - 124:WChaMax
+        - 120:WRtg # inverter AC rating as last resort
+        - 702:WMaxRtg
+  - name: maxdischargepower+sunspec
+    default:
+      source: sunspec
+      value:
+        - 802:WDisChaRteMax
+        - 702:WDisChaRteMaxRtg
+        - 120:MaxDisChaRte
+        - 120:WRtg # inverter AC rating as last resort
+        - 702:WMaxRtg
+  - name: maxacpower+sma
+    default:
+      source: modbus
+      register:
+        address: 30203 # SMA Modbus Profile: Operation.HealthStt.Ok, nominal power (W)
+        type: holding
+        decode: uint32nan
+  - name: capacity+sma
+    default:
+      source: modbus
+      register:
+        address: 40187 # SMA Modbus Profile: Bat.CapacRtgWh, nominal battery capacity (Wh)
+        type: holding
+        decode: uint32nan
+      scale: 0.001 # Wh to kWh
+  - name: maxchargepower+sma
+    default:
+      source: modbus
+      register:
+        address: 40189 # SMA Modbus Profile: BatConv.WMaxCha, maximum battery converter charge power (W)
+        type: holding
+        decode: uint32nan
+  - name: maxdischargepower+sma
+    default:
+      source: modbus
+      register:
+        address: 40191 # SMA Modbus Profile: BatConv.WMaxDsch, maximum battery converter discharge power (W)
+        type: holding
+        decode: uint32nan
 
 presets:
   vehicle-base:

@@ -265,7 +265,20 @@ export const createServiceEndpoints = (params: TemplateParam[]): ParamService[] 
     .filter((endpoint): endpoint is ParamService => endpoint !== null);
 };
 
+// reads the plugin default of a param from the device
+async function loadParamDefault(deviceType: DeviceType, name: string, values: DeviceValues) {
+  try {
+    const { data } = await api.post(`config/default/${deviceType}/${name}`, values, {
+      validateStatus: (status) => status >= 200 && status < 500,
+    });
+    return Array.isArray(data) ? (data as ServiceValue[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export const fetchServiceValues = async (
+  deviceType: DeviceType,
   templateParams: TemplateParam[],
   values: DeviceValues,
   retry?: (name: string, seconds: number) => void
@@ -273,8 +286,16 @@ export const fetchServiceValues = async (
   const endpoints = createServiceEndpoints(templateParams);
   const result: Record<string, ServiceValue[]> = {};
 
-  await Promise.all(
-    endpoints.map(async (endpoint) => {
+  // not connected yet without host or serial device
+  const defaults = templateParams.filter(
+    (p) => p.Fallback && !p.Service && (values["host"] || values["device"])
+  );
+
+  await Promise.all([
+    ...defaults.map(async ({ Name }) => {
+      result[Name] = await loadParamDefault(deviceType, Name, values);
+    }),
+    ...endpoints.map(async (endpoint) => {
       const url = endpoint.url(values);
       if (extractPlaceholders(url).length > 0) {
         // missing values, not all placeholders are filled
@@ -284,8 +305,8 @@ export const fetchServiceValues = async (
       if (data) {
         result[endpoint.name] = data;
       }
-    })
-  );
+    }),
+  ]);
 
   return result;
 };

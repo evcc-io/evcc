@@ -19,16 +19,10 @@ params:
       en: ModbusTCP server needs to be enabled.
       de: Der ModbusTCP Server muss aktiviert sein.
   - preset: battery-params
-  - name: capacity
-    service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
-    fallback: true
+  - name: capacity+sma
     advanced: true
-  - name: maxchargepower
-    service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
-    fallback: true
-  - name: maxdischargepower
-    service: modbus/read?address=40191&type=holding&encoding=uint32nan&{modbus}
-    fallback: true
+  - name: maxchargepower+sma
+  - name: maxdischargepower+sma
   - name: watchdog
     default: 60s
   - name: chargepower
@@ -111,6 +105,10 @@ render: |
                 address: 40151 # SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WCtlComAct
                 type: writemultiple
                 decode: uint32
-  {{- include "sma-capacity" . }}
+  capacity: # nameplate rating, a configured value overrides it
+    {{- include "capacity+default" . | indent 2 }}
   {{- include "battery-minmaxsoc" . }}
-  {{- include "sma-battery-power" . }}
+  maxchargepower: # nameplate rating, a configured value overrides it
+    {{- include "maxchargepower+default" . | indent 2 }}
+  maxdischargepower: # nameplate rating, a configured value overrides it
+    {{- include "maxdischargepower+default" . | indent 2 }}

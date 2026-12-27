@@ -71,9 +71,12 @@ object responses use `service.Option` (`util/service/helper.go`) and render as
 `Helper/Combobox.vue`.
 
 For values the device can report itself (nameplate ratings, power limits),
-keep the param optional with a `service:` suggestion and fall back to the
-device at runtime via the `default` plugin instead of making the param
-required. Mark the param `fallback: true` so the UI shows the device value below the field, without a `help` text repeating that.
+keep the param optional and declare the read once as plugin config in the
+param's `default`. `render` uses it via the `<param>+default` include, the UI
+shows the device value below the field (`POST config/default/{class}/{param}`).
+See `default` from device in `templates/README.md`. Speedwire and sources
+without param default use a `service:` with `fallback: true` instead.
+
 `default` returns `value` if set and non-zero, otherwise reads the
 `default` source once (failures and zero readings retry). A real 0 can't be configured.
 It has no `scale`: `value` and the reading must both be in the native unit (W, kWh),

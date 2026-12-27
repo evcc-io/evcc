@@ -39,12 +39,21 @@ params:
     default: little
     advanced: true
   - name: maxacpower
-    service: modbus/read?address=531&type=holding&encoding=uint16&{modbus}
-    fallback: true
+    default:
+      source: modbus
+      register:
+        address: 531 # Inverter max power (W)
+        type: holding
+        decode: uint16
   - preset: battery-params
   - name: capacity
-    service: modbus/read?address=1068&type=holding&encoding=float32&wordorder={endianness}&scale=0.001&{modbus}
-    fallback: true
+    default:
+      source: modbus
+      register:
+        address: 1068 # Battery gross capacity (Wh)
+        type: holding
+        decode: float32{{ if ne .endianness "big" }}s{{ end }}
+      scale: 0.001 # Wh to kWh
     advanced: true
   - name: minsoc
     service: modbus/read?address=1042&type=holding&encoding=float32&wordorder={endianness}&{modbus}
@@ -85,15 +94,7 @@ render: |
       encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
     scale: 0.001 # Wh -> kWh
   maxacpower: # nameplate rating, a configured value overrides it
-    source: default
-    value: {{ .maxacpower }}
-    default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 531 # Inverter max power (W)
-        type: holding
-        decode: uint16
+    {{- include "maxacpower+default" . | indent 2 }}
   {{- end }}
   {{- if eq .usage "battery" }}
   type: custom
@@ -166,16 +167,7 @@ render: |
               encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
       {{- end }}
   capacity: # nameplate rating, a configured value overrides it
-    source: default
-    value: {{ .capacity }}
-    default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 1068 # Battery gross capacity (Wh)
-        type: holding
-        decode: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
-      scale: 0.001 # Wh to kWh
+    {{- include "capacity+default" . | indent 2 }}
   {{- include "battery-minmaxsoc" . }}
   {{- include "battery-power" . }}
   {{- end }}

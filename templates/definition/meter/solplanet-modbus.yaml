@@ -36,8 +36,12 @@ params:
   - name: maxchargepower
     required: true
   - name: maxacpower
-    service: modbus/read?address=1027&type=input&encoding=uint32&{modbus}
-    fallback: true
+    default:
+      source: modbus
+      register:
+        address: 1027 # 31028 rated power (W)
+        type: input
+        decode: uint32
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -66,15 +70,7 @@ render: |
       decode: uint32
     scale: 0.1
   maxacpower: # nameplate rating, a configured value overrides it
-    source: default
-    value: {{ .maxacpower }}
-    default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 1027 # 31028 rated power (W)
-        type: input
-        decode: uint32
+    {{- include "maxacpower+default" . | indent 2 }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:

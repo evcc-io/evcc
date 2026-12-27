@@ -242,6 +242,9 @@ type Param struct {
 	Fallback    bool         `json:",omitempty"` // an empty value is read from the device at runtime, the service provides the same value
 	Pattern     *Pattern     `json:",omitempty"` // regex pattern and examples for input validation
 
+	// plugin config reading an empty value from the device, set by a `default` mapping
+	DefaultFrom map[string]any `yaml:"-" json:"-"`
+
 	// TODO move somewhere else should not be part of the param definition
 	Baudrate int    `json:",omitempty"` // device specific default for modbus RS485 baudrate
 	Comset   string `json:",omitempty"` // device specific default for modbus RS485 comset
