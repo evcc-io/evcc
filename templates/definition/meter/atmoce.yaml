@@ -196,10 +196,10 @@ render: |
       register: 60160
       count: 30
     scale: 0.01
-  maxacpower: {{ .maxacpower-default }} # nameplate rating, a configured value overrides it
+  maxacpower: {{ .maxacpower:default }} # nameplate rating, a configured value overrides it
   {{- end }}
   {{- if eq .usage "battery" }}
-  capacity: {{ .capacity-default }} # nameplate rating, a configured value overrides it
+  capacity: {{ .capacity:default }} # nameplate rating, a configured value overrides it
   power:
     source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -233,8 +233,8 @@ render: |
       register: 60160
       count: 30
     scale: 0.01
-  maxchargepower: {{ .maxchargepower-default }} # nameplate rating, a configured value overrides it
-  maxdischargepower: {{ .maxdischargepower-default }} # nameplate rating, a configured value overrides it
+  maxchargepower: {{ .maxchargepower:default }} # nameplate rating, a configured value overrides it
+  maxdischargepower: {{ .maxdischargepower:default }} # nameplate rating, a configured value overrides it
   soc:
     source: modbus
     {{- include "modbus" . | indent 2 }}

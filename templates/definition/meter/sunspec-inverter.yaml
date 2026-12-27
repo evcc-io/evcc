@@ -177,7 +177,7 @@ render: |
       - 103:WH
       - 113:WH
     scale: 0.001
-  maxacpower: {{ .maxacpower-default }} # nameplate rating, a configured value overrides it
+  maxacpower: {{ .maxacpower:default }} # nameplate rating, a configured value overrides it
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -197,8 +197,8 @@ render: |
       - 802:SoC
       - 713:SoC
       - 124:ChaState
-  capacity: {{ .capacity-default }} # nameplate rating, a configured value overrides it
+  capacity: {{ .capacity:default }} # nameplate rating, a configured value overrides it
   {{- include "battery-minmaxsoc" . }}
-  maxchargepower: {{ .maxchargepower-default }} # nameplate rating, a configured value overrides it
-  maxdischargepower: {{ .maxdischargepower-default }} # nameplate rating, a configured value overrides it
+  maxchargepower: {{ .maxchargepower:default }} # nameplate rating, a configured value overrides it
+  maxdischargepower: {{ .maxdischargepower:default }} # nameplate rating, a configured value overrides it
   {{- end }}

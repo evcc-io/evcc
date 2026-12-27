@@ -241,7 +241,7 @@ render: |
       type: holding
       decode: uint32nan
     scale: 0.01
-  maxacpower: {{ .maxacpower-default }} # nameplate rating, a configured value overrides it
+  maxacpower: {{ .maxacpower:default }} # nameplate rating, a configured value overrides it
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -348,7 +348,7 @@ render: |
               set:
               # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
               - source: write
-                get: {{ .maxchargepower-default }}
+                get: {{ .maxchargepower:default }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -358,7 +358,7 @@ render: |
                     encoding: uint32
               # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
               - source: write
-                get: {{ .maxdischargepower-default }}
+                get: {{ .maxdischargepower:default }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -372,7 +372,7 @@ render: |
               set:
               # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
               - source: write
-                get: {{ .maxchargepower-default }}
+                get: {{ .maxchargepower:default }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -395,7 +395,7 @@ render: |
               set:
               # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
               - source: write
-                get: {{ .maxchargepower-default }}
+                get: {{ .maxchargepower:default }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -405,7 +405,7 @@ render: |
                     encoding: uint32
               # write the configured limit or the rated max (37046), avoiding a stale out-of-range value
               - source: write
-                get: {{ .maxchargepower-default }}
+                get: {{ .maxchargepower:default }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -446,7 +446,7 @@ render: |
                     encoding: uint32
               # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
               - source: write
-                get: {{ .maxdischargepower-default }}
+                get: {{ .maxdischargepower:default }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -460,7 +460,7 @@ render: |
               set:
               # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
               - source: write
-                get: {{ .maxdischargepower-default }}
+                get: {{ .maxdischargepower:default }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -470,7 +470,7 @@ render: |
                     encoding: uint32
               # write the configured limit or the rated max (37048), avoiding a stale out-of-range value
               - source: write
-                get: {{ .maxdischargepower-default }}
+                get: {{ .maxdischargepower:default }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -538,8 +538,8 @@ render: |
                 address: 47100 # Forcible charge/discharge
                 type: writesingle
                 encoding: uint16
-  capacity: {{ .capacity-default }} # nameplate rating, a configured value overrides it
+  capacity: {{ .capacity:default }} # nameplate rating, a configured value overrides it
   {{- include "battery-minmaxsoc" . }}
-  maxchargepower: {{ .maxchargepower-default }} # nameplate rating, a configured value overrides it
-  maxdischargepower: {{ .maxdischargepower-default }} # nameplate rating, a configured value overrides it
+  maxchargepower: {{ .maxchargepower:default }} # nameplate rating, a configured value overrides it
+  maxdischargepower: {{ .maxdischargepower:default }} # nameplate rating, a configured value overrides it
   {{- end }}
