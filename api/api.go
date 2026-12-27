@@ -94,6 +94,12 @@ type CurrentGetter interface {
 	GetMaxCurrent() (float64, error)
 }
 
+// DutyCycleGetter provides the control pilot duty cycle in percent for the last current limit.
+// Only for chargers that are controlled by duty cycle instead of current.
+type DutyCycleGetter interface {
+	GetDutyCycle() float64
+}
+
 // BatteryController optionally allows to control home battery (dis)charging behavior
 type BatteryController interface {
 	BatteryModes() []BatteryMode

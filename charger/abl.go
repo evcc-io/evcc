@@ -238,6 +238,13 @@ func (wb *ABLeMH) MaxCurrentMillis(current float64) error {
 	return err
 }
 
+var _ api.DutyCycleGetter = (*ABLeMH)(nil)
+
+// GetDutyCycle implements the api.DutyCycleGetter interface
+func (wb *ABLeMH) GetDutyCycle() float64 {
+	return float64(wb.curr) / 10
+}
+
 // currentPower implements the api.Meter interface
 func (wb *ABLeMH) currentPower() (float64, error) {
 	l1, l2, l3, err := wb.currents()

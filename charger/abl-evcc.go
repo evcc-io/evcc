@@ -456,6 +456,13 @@ func (wb *ABLevcc) MaxCurrentMillis(current float64) error {
 	return nil
 }
 
+var _ api.DutyCycleGetter = (*ABLevcc)(nil)
+
+// GetDutyCycle implements the api.DutyCycleGetter interface
+func (wb *ABLevcc) GetDutyCycle() float64 {
+	return float64(wb.curr) / 10
+}
+
 var _ api.CurrentGetter = (*ABLevcc)(nil)
 
 // GetMaxCurrent implements the api.CurrentGetter interface

@@ -57,52 +57,18 @@ func TestValidateExportLimit(t *testing.T) {
 	}
 }
 
-func TestCurrentToDutyCycle(t *testing.T) {
-	tc := []struct {
-		current float64
-		duty    float64
-	}{
-		// not charging, no valid pwm
-		{-1, 0},
-		{0, 0},
-		// 6-51A: duty% = current / 0.6
-		{6, 10},
-		{16, 26.67},
-		{32, 53.33},
-		{51, 85},
-		// 51-80A: duty% = current / 2.5 + 64
-		{52, 85}, // not encodable, stays at 51A
-		{52.5, 85},
-		{63, 89.2},
-		{80, 96},
-		// above the standard range
-		{100, 96},
-	}
-
-	for _, tc := range tc {
-		assert.InDelta(t, tc.duty, currentToDutyCycle(tc.current), 0.01, "%.1fA", tc.current)
-	}
+type dutyCycleCharger struct {
+	api.Charger
+	dutyCycle float64
 }
 
-func TestDutyCycleLogSuffix(t *testing.T) {
-	tc := []struct {
-		features []api.Feature
-		current  float64
-		res      string
-	}{
-		{nil, 16, " (nominal duty cycle: 26.7%)"},
-		{[]api.Feature{api.CoarseCurrent}, 6, " (nominal duty cycle: 10.0%)"},
-		// below the minimum current there is no valid pwm
-		{nil, 5.9, ""},
-		{nil, 0, ""},
-		// no control pilot
-		{[]api.Feature{api.Heating}, 16, ""},
-		{[]api.Feature{api.IntegratedDevice}, 16, ""},
-		{[]api.Feature{api.SwitchDevice}, 16, ""},
-	}
+func (c *dutyCycleCharger) GetDutyCycle() float64 { return c.dutyCycle }
 
-	for _, tc := range tc {
-		lp := &Loadpoint{charger: &featureCharger{features: tc.features}}
-		assert.Equal(t, tc.res, lp.dutyCycleLogSuffix(tc.current), "%v %.1fA", tc.features, tc.current)
-	}
+func TestDutyCycleLogSuffix(t *testing.T) {
+	lp := &Loadpoint{charger: &dutyCycleCharger{dutyCycle: 26.6}}
+	assert.Equal(t, " (duty cycle: 26.6%)", lp.dutyCycleLogSuffix())
+
+	// charger is not controlled by duty cycle
+	lp.charger = &featureCharger{}
+	assert.Empty(t, lp.dutyCycleLogSuffix())
 }

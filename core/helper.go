@@ -18,21 +18,6 @@ var (
 	presence = map[bool]string{false: "✗", true: "✓"}
 )
 
-// currentToDutyCycle converts a charge current to the control pilot duty cycle in percent (IEC 61851-1)
-func currentToDutyCycle(current float64) float64 {
-	switch {
-	case current <= 0:
-		return 0
-	case current <= 51:
-		return current / 0.6
-	case current <= 80:
-		// 51-52.5A cannot be encoded, 85% signals 51A
-		return max(85, current/2.5+64)
-	default:
-		return 96 // reserved / out of standard range
-	}
-}
-
 // printPtr returns a string representation of a pointer value
 func printPtr[T any](format string, v *T) string {
 	if v == nil {
