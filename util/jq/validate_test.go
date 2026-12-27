@@ -44,6 +44,14 @@ func TestValidate(t *testing.T) {
 		{`if .gridPower < 0 then "export" elif .gridPower == 0 then "none" else "import" end`, "export"},
 		{`.gridPower | abs | round`, 1201.0},
 		{`(.currents | max)`, 3.0},
+		{
+			`{title, "grid": {power: .gridPower}, loadpoints: [.loadpoints[] | {title, mode}], powers: .loadpoints | map(.power)}`,
+			map[string]any{
+				"title": "Home", "grid": map[string]any{"power": -1200.5}, "powers": []any{1400.0, 0.0},
+				"loadpoints": []any{map[string]any{"title": "Garage", "mode": "pv"}, map[string]any{"title": "Carport", "mode": "off"}},
+			},
+		},
+		{`if .title then {title} else null end`, map[string]any{"title": "Home"}},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			query, err := gojq.Parse(tc.query)
@@ -60,11 +68,19 @@ func TestValidate(t *testing.T) {
 func TestValidateUnsupported(t *testing.T) {
 	for _, q := range []string{
 		// duplicates or creates values
-		`. + .`, `"a" * 1000`, `., .`, `{a: .}`, `"\(.)"`, `@json`, `..`, `-(.a)`,
+		`. + .`, `"a" * 1000`, `., .`, `"\(.)"`, `@json`, `..`, `-(.a)`,
 		`[[.]]`, `[.] | [.]`, `[.[] | map(.)]`, `map(.) | map(.)`,
 		// combines multiple results
-		`.a[] == .b[]`, `.[] and .[]`, `select(.[])`, `select(.a | .[])`, `select([.[]])`, `if .[] then 1 else 2 end`,
+		`.a[] == .b[]`, `.[] and .[]`, `select(.[])`, `select(.a | .[])`, `if .[] then 1 else 2 end`,
 		`if . then 1 elif .[] then 2 else 3 end`,
+		// objects with overlapping fields must not be processed
+		`{a: ., b: .} | {a: ., b: .}`, `{a: .}.a`, `({a: .}).a`, `{a: .} == {a: .}`, `[{a: .}] | length`, `[{a: .}][0]`,
+		`map({a: .}) | add`, `(. // {a: .}) | .`, `(if . then {a: .} end) | .`, `select({a: .})`, `{a: ({b: .} | .b)}`,
+		`{a: .[]}`, `{a: ., b: .c[]}`, `{a: [[.]]}`, `{a: [.[] | [.]]}`, `[.[] | {a: .b[]}]`,
+		`{(.a): 1}`, `{"\(.a)": 1}`, `{$x}`, `{a: (. + .)}`, `{a: [range(9)]}`,
+		`{` + strings.Repeat(`a: ., `, maxCopies) + `b: .}`, `{a: {` + strings.Repeat(`a: ., `, maxCopies-1) + `b: .}}`,
+		// repeated literals and aggregations
+		`[.[] | "` + strings.Repeat("a", maxLiteral+1) + `"]`, `.` + strings.Repeat(` | select(add)`, maxCopies+1),
 		// arbitrary programs
 		`def f: f; f`, `. as $x | $x`, `$ENV`, `reduce .[] as $x (0; .)`, `foreach .[] as $x (0; .)`,
 		`label $x | break $x`, `try . catch .`, `.a = 1`, `.a |= 1`, `import "a" as a; .`,
@@ -98,9 +114,14 @@ func TestValidateMemory(t *testing.T) {
 		`[.[]` + strings.Repeat(` | select(. == .)`, 400) + `]`,
 		`[.[]` + strings.Repeat(` | (.a // .)`, 700) + `]`,
 		`[.[]` + strings.Repeat(` | (.[]? // .)`, 500) + `]`,
-		`[.[] | .[]?` + strings.Repeat(` | add?`, 1000) + `]`,
-		`map(.a?)` + strings.Repeat(` | add`, 1000),
-		`[.[] | "` + strings.Repeat("a", 8000) + `"]`,
+		`[.[] | .[]?` + strings.Repeat(` | add?`, maxCopies) + `]`,
+		`map(.a?)` + strings.Repeat(` | add`, maxCopies),
+		`[.[] | {` + strings.Repeat(`a: ., `, maxCopies-1) + `b: .}]`,
+		`{` + strings.Repeat(`a: [.[] | .c?], `, maxCopies/2-1) + `b: [.[] | {c: .}]}`,
+		`[.[] | "` + strings.Repeat("a", maxLiteral) + `"] | add`,
+		`.` + ` | select(map(.a?) | add | (. // 1))`,
+		`.` + strings.Repeat(` | select(.[0:2000] | add | (. // 1))`, maxCopies),
+		`.` + strings.Repeat(` | select(any | (. // 1))`, maxCopies),
 	} {
 		t.Run(q[:min(len(q), 40)], func(t *testing.T) {
 			query, err := gojq.Parse(q)
@@ -133,7 +154,7 @@ func TestValidateMemory(t *testing.T) {
 				}
 			}
 
-			assert.Less(t, peak>>20, uint64(32), "MiB")
+			assert.Less(t, peak>>20, uint64(24), "MiB")
 			t.Logf("%d KiB", peak>>10)
 		})
 	}

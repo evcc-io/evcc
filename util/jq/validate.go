@@ -3,6 +3,7 @@ package jq
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/itchyny/gojq"
 )
@@ -15,51 +16,70 @@ var functions = map[string]bool{
 	"has/1": true, "startswith/1": true, "endswith/1": true,
 }
 
-// Validate ensures that query only selects from its input. Results never overlap and at most
-// one array is created, hence memory use is linear in the size of the input.
+const (
+	maxCopies  = 64  // object fields and aggregations, each can be as large as the input
+	maxLiteral = 128 // literals are repeated for each result
+)
+
+// Validate ensures that query only selects from its input. Each object field, or the query itself, creates
+// at most one array from parts that do not overlap. Memory use is bounded by copies times size of the input.
 func Validate(query *gojq.Query) error {
-	if err := new(validator).query(query, true); err != nil {
+	if err := new(validator).query(query, scope{iterate: true, object: true, collected: new(bool)}); err != nil {
 		return fmt.Errorf("jq: %w", err)
 	}
 	return nil
 }
 
 type validator struct {
-	collected bool
+	copies int
 }
 
-// query validates q. Without iterate, q must not have multiple results since these would be combined.
-func (v *validator) query(q *gojq.Query, iterate bool) error {
+type scope struct {
+	iterate   bool  // multiple results are allowed, otherwise these would be combined
+	object    bool  // objects are allowed, only as part of the result since their fields may overlap
+	collected *bool // an array has been created
+}
+
+func (v *validator) query(q *gojq.Query, s scope) error {
 	if q.Meta != nil || len(q.Imports) > 0 || len(q.FuncDefs) > 0 || len(q.Patterns) > 0 {
 		return errors.New("definitions and variables are not supported")
 	}
 
 	if q.Term != nil {
-		return v.term(q.Term, iterate)
+		return v.term(q.Term, s)
 	}
 
+	left := s
+
 	switch q.Op {
-	case gojq.OpPipe, gojq.OpAlt:
+	case gojq.OpPipe:
+		left.object = false
+	case gojq.OpAlt:
 	case gojq.OpAnd, gojq.OpOr, gojq.OpEq, gojq.OpNe, gojq.OpGt, gojq.OpLt, gojq.OpGe, gojq.OpLe:
-		iterate = false
+		s = s.single()
+		left = s
 	default:
 		return fmt.Errorf("operator %s is not supported", q.Op)
 	}
 
-	if err := v.query(q.Left, iterate); err != nil {
+	if err := v.query(q.Left, left); err != nil {
 		return err
 	}
-	return v.query(q.Right, iterate)
+	return v.query(q.Right, s)
 }
 
-func (v *validator) term(t *gojq.Term, iterate bool) error {
-	for _, s := range t.SuffixList {
-		if s.Iter && !iterate {
-			return errors.New("iterating in conditions is not supported")
+func (v *validator) term(t *gojq.Term, s scope) error {
+	for _, suffix := range t.SuffixList {
+		if suffix.Iter && !s.iterate {
+			return errors.New("iterating is only supported in arrays and results")
 		}
-		if s.Index != nil && !literalIndex(s.Index) {
+		if suffix.Index != nil && !literalIndex(suffix.Index) {
 			return errors.New("index must be a literal")
 		}
+	}
+
+	if len(t.SuffixList) > 0 {
+		s.object = false
 	}
 
 	switch t.Type {
@@ -73,58 +93,98 @@ func (v *validator) term(t *gojq.Term, iterate bool) error {
 		return nil
 
 	case gojq.TermTypeQuery:
-		return v.query(t.Query, iterate)
+		return v.query(t.Query, s)
 
 	case gojq.TermTypeArray:
 		if t.Array.Query == nil {
 			return nil
 		}
-		return v.collect(t.Array.Query, iterate)
+		return v.collect(t.Array.Query, s)
+
+	case gojq.TermTypeObject:
+		return v.object(t.Object, s)
 
 	case gojq.TermTypeIf:
-		return v.condition(t.If, iterate)
+		return v.condition(t.If, s)
 
 	case gojq.TermTypeFunc:
-		return v.function(t.Func, iterate)
+		return v.function(t.Func, s)
 
 	default:
 		if !literalTerm(t) {
-			return fmt.Errorf("%s is not supported", t)
+			return fmt.Errorf("%.50s is not supported", t)
 		}
 		return nil
 	}
 }
 
-func (v *validator) collect(q *gojq.Query, iterate bool) error {
-	if v.collected || !iterate {
-		return errors.New("only a single array is supported")
+func (v *validator) collect(q *gojq.Query, s scope) error {
+	if *s.collected {
+		return errors.New("only a single array per query or object field is supported")
 	}
-	v.collected = true
-	return v.query(q, true)
+	*s.collected = true
+	s.iterate = true
+	return v.query(q, s)
 }
 
-func (v *validator) condition(c *gojq.If, iterate bool) error {
-	if err := v.query(c.Cond, false); err != nil {
+func (v *validator) copy(n int) error {
+	if v.copies += n; v.copies > maxCopies {
+		return fmt.Errorf("more than %d object fields and aggregations are not supported", maxCopies)
+	}
+	return nil
+}
+
+func (v *validator) object(o *gojq.Object, s scope) error {
+	if !s.object {
+		return errors.New("objects are only supported as result")
+	}
+
+	if err := v.copy(len(o.KeyVals)); err != nil {
 		return err
 	}
-	if err := v.query(c.Then, iterate); err != nil {
+
+	for _, kv := range o.KeyVals {
+		if kv.KeyQuery != nil || strings.HasPrefix(kv.Key, "$") || (kv.KeyString != nil && kv.KeyString.Queries != nil) {
+			return errors.New("object key must be a literal")
+		}
+		if kv.Val == nil {
+			continue
+		}
+		if err := v.query(kv.Val, scope{object: true, collected: new(bool)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// single is the scope of conditions
+func (s scope) single() scope {
+	s.iterate, s.object = false, false
+	return s
+}
+
+func (v *validator) condition(c *gojq.If, s scope) error {
+	if err := v.query(c.Cond, s.single()); err != nil {
+		return err
+	}
+	if err := v.query(c.Then, s); err != nil {
 		return err
 	}
 	for _, e := range c.Elif {
-		if err := v.query(e.Cond, false); err != nil {
+		if err := v.query(e.Cond, s.single()); err != nil {
 			return err
 		}
-		if err := v.query(e.Then, iterate); err != nil {
+		if err := v.query(e.Then, s); err != nil {
 			return err
 		}
 	}
 	if c.Else == nil {
 		return nil
 	}
-	return v.query(c.Else, iterate)
+	return v.query(c.Else, s)
 }
 
-func (v *validator) function(f *gojq.Func, iterate bool) error {
+func (v *validator) function(f *gojq.Func, s scope) error {
 	name := fmt.Sprintf("%s/%d", f.Name, len(f.Args))
 	if !functions[name] {
 		return fmt.Errorf("function %s is not supported", name)
@@ -132,9 +192,11 @@ func (v *validator) function(f *gojq.Func, iterate bool) error {
 
 	switch f.Name {
 	case "select":
-		return v.query(f.Args[0], false)
+		return v.query(f.Args[0], s.single())
+	case "add", "any", "all":
+		return v.copy(1)
 	case "map":
-		return v.collect(f.Args[0], iterate)
+		return v.collect(f.Args[0], s)
 	}
 
 	for _, arg := range f.Args {
@@ -159,7 +221,7 @@ func literalTerm(t *gojq.Term) bool {
 	case gojq.TermTypeNull, gojq.TermTypeTrue, gojq.TermTypeFalse, gojq.TermTypeNumber:
 		return true
 	case gojq.TermTypeString:
-		return t.Str.Queries == nil
+		return t.Str.Queries == nil && len(t.Str.Str) <= maxLiteral
 	case gojq.TermTypeUnary:
 		return t.Unary.Term.Type == gojq.TermTypeNumber && len(t.Unary.Term.SuffixList) == 0
 	default:
