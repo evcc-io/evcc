@@ -17,7 +17,7 @@ func (lp *Loadpoint) publishChargerFeature(f api.Feature) {
 	lp.publish(keys.ChargerFeature+f.String(), lp.chargerHasFeature(f))
 }
 
-// dutyCycleLogSuffix returns the control pilot duty cycle for logging the current limit.
+// dutyCycleLogSuffix returns the nominal control pilot duty cycle for logging the current limit, chargers may round differently.
 // Empty for devices without control pilot and below 6A, where IEC 61851-1 defines none.
 func (lp *Loadpoint) dutyCycleLogSuffix(current float64) string {
 	if current < 6 ||
@@ -27,5 +27,5 @@ func (lp *Loadpoint) dutyCycleLogSuffix(current float64) string {
 		return ""
 	}
 
-	return fmt.Sprintf(" (duty cycle: %.1f%%)", currentToDutyCycle(current))
+	return fmt.Sprintf(" (nominal duty cycle: %.1f%%)", currentToDutyCycle(current))
 }

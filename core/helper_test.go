@@ -90,8 +90,8 @@ func TestDutyCycleLogSuffix(t *testing.T) {
 		current  float64
 		res      string
 	}{
-		{nil, 16, " (duty cycle: 26.7%)"},
-		{[]api.Feature{api.CoarseCurrent}, 6, " (duty cycle: 10.0%)"},
+		{nil, 16, " (nominal duty cycle: 26.7%)"},
+		{[]api.Feature{api.CoarseCurrent}, 6, " (nominal duty cycle: 10.0%)"},
 		// below the minimum current there is no valid pwm
 		{nil, 5.9, ""},
 		{nil, 0, ""},
