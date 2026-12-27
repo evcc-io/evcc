@@ -10,11 +10,13 @@ requirements:
       Die Batterie-Leistungsregelung verwendet die lokale Schnittstelle `fdbg.cgi`. Maximale Lade- und Entladeleistung müssen manuell angegeben werden. Batterie-Lade- und Entladeenergie werden über die lokale AISWEI-HTTP-API ausgelesen.
       Die Abregelung wird über ein separates KACO NH3 Abregelungsgerät konfiguriert.
       Der im SunSpec-Modell 203 bereitgestellte Netzzähler liefert Netzleistung, Import-/Export-Energie und phasenbezogene Messwerte.
+      Bei zwei Batteriespeichern gelten die Lade- und Entladegrenzen des Wechselrichters für beide. Bei gesperrter Entladung kann sich der vollere Speicher daher weiter entladen, bei gesperrter Ladung der leerere weiter laden.
     en: |
       For KACO blueplanet Hybrid NH3 with AI dongle/Wi-Fi stick. Modbus TCP and the local AISWEI HTTP API must be reachable at the stick's IP address (Modbus TCP port 502, device ID 3; HTTP port 8484).
       Battery power control uses the local `fdbg.cgi` endpoint. Maximum charge and discharge power must be configured manually. Battery charge and discharge energy are read from the local AISWEI HTTP API.
       Configure curtailment through a separate KACO NH3 curtailer device.
       The grid meter exposed through SunSpec Model 203 provides grid power, import/export energy, and per-phase measurements.
+      With two batteries, the charge and discharge limits of the inverter apply to both. The fuller battery may therefore still discharge while discharging is blocked, and the emptier one may still charge while charging is blocked.
 capabilities: ["battery-control"]
 protocols: [modbus, http]
 params:
@@ -224,13 +226,7 @@ render: |
                         Content-Type: application/json
                       body: '${frame}'
                 script: |
-                  import "fmt"
-                  import "strings"
-                  pin := {{ .maxchargepower }}
-                  if batteryMode == 4 {
-                    pin = 0
-                  }
-                  updated := strings.Replace(schedule, `"Pin":"__PIN__"`, fmt.Sprintf(`"Pin":%d`, pin), 1)
+                  updated := strings.Replace(schedule, `"Pin":"__PIN__"`, `"Pin":{{ .maxchargepower }}`, 1)
                   if updated == schedule {
                     panic("missing Pin field in stick schedule")
                   }
@@ -239,43 +235,6 @@ render: |
         set:
           source: sequence
           set:
-            - source: const
-              value: {{ mul .minsoc 100 }}
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 1154 # 41155 discharge SoC lower limit, 0.01%
-                  type: writesingle
-                  encoding: uint16
-            - source: const
-              value: {{ mul .maxsoc 100 }}
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 1153 # 41154 charging SoC upper limit, 0.01%
-                  type: writesingle
-                  encoding: uint16
-            - source: http
-              <<: *fdbg
-              body: '{"data":"0306044f0003f8ce"}' # write register 41104 (mode) = 3 (reserve energy)
-            - source: const
-              value: 2
-              set: *setdefine
-      - case: 4 # holdcharge
-        set:
-          source: sequence
-          set:
-            - source: const
-              value: {{ mul .minsoc 100 }}
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 1154 # 41155 discharge SoC lower limit, 0.01%
-                  type: writesingle
-                  encoding: uint16
             - source: const
               value: {{ mul .maxsoc 100 }}
               set:
@@ -289,8 +248,91 @@ render: |
               <<: *fdbg
               body: '{"data":"0306044f0002390e"}' # write register 41104 (mode) = 2 (normal)
             - source: const
+              value: 2
+              set: *setdefine
+            # stay in normal mode and raise the discharge limit to the current SoC,
+            # mode 3 (reserve energy) charges from grid. Written last, so a failed hold does not leave the limit raised
+            - source: const
+              value: 2
+              set:
+                source: go
+                in:
+                  - name: soc
+                    type: int
+                    config:
+                      source: modbus
+                      {{- include "modbus" . | indent 20 }}
+                      register:
+                        address: {{ if eq .battery "2" }}1754{{ else }}1621{{ end }} # 31755/31622 BMS2/1 battery SoC
+                        type: input
+                        decode: uint16
+                out:
+                  - name: limit
+                    type: int
+                    config:
+                      source: modbus
+                      {{- include "modbus" . | indent 20 }}
+                      register:
+                        address: 1154 # 41155 discharge SoC lower limit, 0.01%
+                        type: writesingle
+                        encoding: uint16
+                script: |
+                  limit := soc
+                  if limit < {{ .minsoc }} {
+                    limit = {{ .minsoc }}
+                  }
+                  limit * 100
+      - case: 4 # holdcharge
+        set:
+          source: sequence
+          set:
+            - source: const
+              value: {{ mul .minsoc 100 }}
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 1154 # 41155 discharge SoC lower limit, 0.01%
+                  type: writesingle
+                  encoding: uint16
+            - source: http
+              <<: *fdbg
+              body: '{"data":"0306044f0002390e"}' # write register 41104 (mode) = 2 (normal)
+            - source: const
               value: 4
               set: *setdefine
+            # stay in normal mode and lower the charge limit to the current SoC,
+            # Pin 0 does not stop solar charging. Written last, so a failed hold does not leave the limit lowered
+            - source: const
+              value: 4
+              set:
+                source: go
+                in:
+                  - name: soc
+                    type: int
+                    config:
+                      source: modbus
+                      {{- include "modbus" . | indent 20 }}
+                      register:
+                        address: {{ if eq .battery "2" }}1754{{ else }}1621{{ end }} # 31755/31622 BMS2/1 battery SoC
+                        type: input
+                        decode: uint16
+                out:
+                  - name: limit
+                    type: int
+                    config:
+                      source: modbus
+                      {{- include "modbus" . | indent 20 }}
+                      register:
+                        address: 1153 # 41154 charging SoC upper limit, 0.01%
+                        type: writesingle
+                        encoding: uint16
+                script: |
+                  limit := soc
+                  if limit > {{ .maxsoc }} {
+                    limit = {{ .maxsoc }}
+                  }
+                  limit * 100
       - case: 3 # charge
         set:
           source: sequence
