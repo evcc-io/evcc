@@ -6040,8 +6040,12 @@
         "description": "A rule reporting a loadpoint's charging sessions to an upstream OCPP backend (evcc-io/evcc#32989). One-way: evcc never accepts remote control from the upstream.",
         "type": "object",
         "properties": {
+          "loadpointId": {
+            "description": "Index of the loadpoint to report; identifies the rule.",
+            "type": "number"
+          },
           "loadpointTitle": {
-            "description": "Title of the loadpoint to report.",
+            "description": "Title of the loadpoint to report, display only.",
             "type": "string"
           },
           "upstreamUrl": {
@@ -6074,6 +6078,7 @@
           }
         },
         "required": [
+          "loadpointId",
           "loadpointTitle",
           "upstreamUrl"
         ]
@@ -6082,8 +6087,12 @@
         "description": "Connection status of an OCPP report rule.",
         "type": "object",
         "properties": {
+          "loadpointId": {
+            "description": "Index of the loadpoint.",
+            "type": "number"
+          },
           "loadpointTitle": {
-            "description": "Loadpoint title.",
+            "description": "Loadpoint title, display only.",
             "type": "string"
           },
           "upstreamUrl": {
@@ -6100,6 +6109,7 @@
           }
         },
         "required": [
+          "loadpointId",
           "loadpointTitle",
           "upstreamUrl",
           "upstreamConnected"
