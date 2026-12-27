@@ -10,7 +10,6 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/spf13/cast"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -70,47 +69,40 @@ func (t *Template) addDefaultValues(tmpl *template.Template, values map[string]a
 			continue
 		}
 
-		b, err := yaml.Marshal(p.DefaultFrom)
-		if err != nil {
-			return err
-		}
-
-		// the device connection is implied, a fixed id addresses another unit
-		text := string(b)
-		if src := p.DefaultFrom["source"]; (src == "modbus" || src == "sunspec") && len(t.ModbusChoices()) > 0 {
-			include := "modbus"
-			if p.DefaultFrom["id"] != nil {
-				include = "modbus-connection"
-			}
-			text += fmt.Sprintf("{{ include %q . }}", include)
-		}
-
 		key := p.Name + defaultSuffix
 
-		tmpl, err := tmpl.New(key).Parse(text)
+		b, err := yaml.Marshal(p.DefaultFrom)
+		if err != nil {
+			return fmt.Errorf("%s: %w", key, err)
+		}
+
+		source, err := tmpl.New(key).Parse(string(b))
 		if err != nil {
 			return fmt.Errorf("%s: %w", key, err)
 		}
 
 		var out bytes.Buffer
-		if err := tmpl.Execute(&out, values); err != nil {
+		if err := source.Execute(&out, values); err != nil {
 			return fmt.Errorf("%s: %w", key, err)
 		}
 
-		conf := map[string]any{"source": "fallback"}
+		data := map[string]any{
+			"ctx":     values,
+			"value":   values[p.Name],
+			"config":  p.DefaultFrom,
+			"default": strings.TrimSpace(out.String()),
+			"modbus":  len(t.ModbusChoices()) > 0,
+		}
 
-		var source map[string]any
-		if err := yaml.Unmarshal(out.Bytes(), &source); err != nil {
+		out.Reset()
+		if err := tmpl.ExecuteTemplate(&out, "param-default", data); err != nil {
 			return fmt.Errorf("%s: %w", key, err)
 		}
-		conf["fallback"] = source
 
-		// values are already quoted for yaml
-		var value any
-		if err := yaml.Unmarshal([]byte(cast.ToString(values[p.Name])), &value); err != nil {
+		var conf map[string]any
+		if err := yaml.Unmarshal(out.Bytes(), &conf); err != nil {
 			return fmt.Errorf("%s: %w", key, err)
 		}
-		conf["value"] = value
 
 		// json is valid single line yaml
 		if b, err = json.Marshal(conf); err != nil {
