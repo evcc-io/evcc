@@ -266,10 +266,23 @@ export const createServiceEndpoints = (params: TemplateParam[]): ParamService[] 
     .filter((endpoint): endpoint is ParamService => endpoint !== null);
 };
 
+// the field of the selected modbus connection is filled, either one if none is selected
+const hasConnection = (values: Record<string, any>): boolean => {
+  switch (values["modbus"]) {
+    case undefined:
+    case "":
+      return !!(values["host"] || values["device"]);
+    case "rs485serial":
+      return !!values["device"];
+    default:
+      return !!values["host"];
+  }
+};
+
 // all params needed for reading the plugin default are filled
 export const hasRequired = (param: TemplateParam, values: Record<string, any>): boolean =>
   (param.Requires || []).every((name) =>
-    name === "modbus" ? values["host"] || values["device"] : values[name]
+    name === "modbus" ? hasConnection(values) : values[name]
   );
 
 // reads the plugin default of a param from the device

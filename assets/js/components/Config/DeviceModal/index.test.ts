@@ -132,6 +132,14 @@ describe("hasRequired", () => {
     expect(hasRequired(param, { device: "/dev/foo", key: "foo" })).toBe(true);
   });
 
+  it("waits for the field of the selected connection", () => {
+    const param = { Name: "maxacpower", Requires: ["modbus"] } as TemplateParam;
+    expect(hasRequired(param, { modbus: "rs485serial", host: "foo" })).toBe(false);
+    expect(hasRequired(param, { modbus: "rs485serial", device: "/dev/foo" })).toBe(true);
+    expect(hasRequired(param, { modbus: "rs485tcpip", device: "/dev/foo" })).toBe(false);
+    expect(hasRequired(param, { modbus: "tcpip", host: "foo" })).toBe(true);
+  });
+
   it("does not wait without requirements", () => {
     expect(hasRequired({ Name: "maxacpower" } as TemplateParam, {})).toBe(true);
   });

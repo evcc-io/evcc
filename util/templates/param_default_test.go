@@ -2,6 +2,7 @@ package templates
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -33,6 +34,29 @@ maxacpower:
     id: 5
     uri: foo:502
     rtu: false
+    register: {address: 5000, type: input, decode: uint16}
+`, string(b))
+
+	tmpl, err = fromBytes([]byte(strings.Replace(head, "[tcpip]", "[tcpip, rs485]", 1) + `  default:
+    source: modbus
+    register: {address: 5000, type: input, decode: uint16}
+render: |
+  maxacpower: {{ .maxacpower:default }}
+`))
+	require.NoError(t, err)
+
+	b, _, err = tmpl.RenderResult(Meter, RenderModeInstance, map[string]any{"modbus": "rs485serial", "device": "/dev/foo", "baudrate": 9600, "comset": "8N1", "id": 5})
+	require.NoError(t, err)
+	assert.YAMLEq(t, `
+maxacpower:
+  source: fallback
+  value: 0
+  fallback:
+    source: modbus
+    id: 5
+    device: /dev/foo
+    baudrate: 9600
+    comset: 8N1
     register: {address: 5000, type: input, decode: uint16}
 `, string(b))
 
