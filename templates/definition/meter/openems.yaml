@@ -102,10 +102,21 @@ render: |
       password: {{ .password }}
     jq: (.value / 1000 // 0) # convert Wh to kWh
   {{- end }}
-  {{- if ne .usage "grid" }}
+  {{- if eq .usage "pv" }}
   maxacpower: {{ .maxacpower }} # W
   {{- end }}
   {{- if eq .usage "battery" }}
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: http
+      uri: http://{{ .host }}/rest/channel/_sum/EssMaxApparentPower # sum of all storage inverters (VA)
+      auth:
+        type: basic
+        user: x
+        password: {{ .password }}
+      jq: (.value // 0)
   power:
     source: http
     uri: http://{{ .host }}/rest/channel/_sum/EssDischargePower

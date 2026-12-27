@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net"
@@ -76,12 +77,12 @@ func NewE3dcFromConfig(other map[string]any) (api.Meter, error) {
 		ReceiveTimeout:    cc.Timeout,
 	}
 
-	return NewE3dc(cfg, cc.Usage, cc.DischargeLimit, cc.ExternalPower, cc.batteryCapacity.Decorator(), cc.pvMaxACPower.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits.Decorator(cc.pvMaxACPower.Decorator()))
+	return NewE3dc(cfg, cc.Usage, cc.DischargeLimit, cc.ExternalPower, cc.batteryCapacity.Decorator(), cc.pvMaxACPower.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits)
 }
 
 var e3dcOnce sync.Once
 
-func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32, externalPower bool, capacity func() (float64, error), maxacpower func() float64, batterySocLimits, batteryPowerLimits func() (float64, float64, error)) (api.Meter, error) {
+func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32, externalPower bool, capacity func() (float64, error), maxacpower func() float64, batterySocLimits func() (float64, float64, error), batteryPowerLimits batteryPowerLimits) (api.Meter, error) {
 	e3dcOnce.Do(func() {
 		log := util.NewLogger("e3dc")
 		util.RouteLogrus(rscp.Log, log)
@@ -107,11 +108,11 @@ func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32
 	}
 
 	implement.May(m, implement.BatterySocLimiter(batterySocLimits))
-	implement.May(m, implement.BatteryPowerLimiter(batteryPowerLimits))
 	implement.May(m, implement.MaxACPowerGetter(maxacpower))
 
 	if usage == templates.UsageBattery {
 		implement.May(m, implement.BatteryCapacity(capacity))
+		implement.Has(m, implement.BatteryPowerLimiter(m.powerLimits(batteryPowerLimits, maxacpower)))
 		implement.Has(m, implement.Battery(m.batterySoc))
 		implement.Has(m, implement.BatteryController(m.getBatteryModes, m.setBatteryMode))
 	}
@@ -258,6 +259,32 @@ func (m *E3dc) setBatteryMode(mode api.BatteryMode) error {
 	return rscpError(res...)
 }
 
+// powerLimits returns the configured limits, a missing one is taken from the sys specs
+func (m *E3dc) powerLimits(limits batteryPowerLimits, maxACPower func() float64) func() (float64, float64, error) {
+	return func() (float64, float64, error) {
+		charge, discharge := limits.MaxChargePower, limits.MaxDischargePower
+
+		if charge == 0 || discharge == 0 {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+
+			// a missing rating is no device failure
+			if err := m.sysSpecs(); err != nil && !isRatingUnavailable(err) {
+				return 0, 0, err
+			}
+			charge = cmp.Or(charge, float64(m.maxCharge))
+			discharge = cmp.Or(discharge, float64(m.maxDischarge))
+		}
+
+		var ac float64
+		if maxACPower != nil {
+			ac = maxACPower()
+		}
+
+		return charge, maxDischargePower(discharge, ac), nil
+	}
+}
+
 // sysSpecs caches the device's max battery charge/discharge power
 func (m *E3dc) sysSpecs() error {
 	if m.maxCharge > 0 && m.maxDischarge > 0 {
@@ -280,6 +307,10 @@ func (m *E3dc) sysSpecs() error {
 		return err
 	}
 
+	return m.parseSysSpecs(specs)
+}
+
+func (m *E3dc) parseSysSpecs(specs []rscp.Message) error {
 	for _, spec := range specs {
 		var name string
 		var value uint32
@@ -302,7 +333,7 @@ func (m *E3dc) sysSpecs() error {
 	}
 
 	if m.maxCharge == 0 || m.maxDischarge == 0 {
-		return errors.New("missing battery power limits in sys specs")
+		return fmt.Errorf("missing battery power limits in sys specs: %w", errRatingUnavailable)
 	}
 
 	return nil
