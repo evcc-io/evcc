@@ -2654,7 +2654,7 @@ func (lp *Loadpoint) phaseSwitchCompleted() bool {
 }
 
 // Update is the main control function. It reevaluates meters and charger state.
-// A nil sitePower signals missing grid power, only dimming, circuit limits and mode off are applied.
+// A nil sitePower signals missing grid power, charging is then only dimmed, reduced or stopped.
 func (lp *Loadpoint) Update(sitePower *float64, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effPrice, effCo2 *float64, dim *dimState) {
 	// hold battery boost when SOC drops below the limit: stop draining the battery, but
 	// keep the vehicle prioritised over recharging it (via sitePower priorityAdjustment)
@@ -2778,11 +2778,11 @@ NO_DIM:
 		return
 	}
 
-	// without grid power there is no surplus to control against, only apply circuit limits and mode off
+	// without grid power there is no surplus to control against, only reduce or stop charging
 	if sitePower == nil {
 		if lp.enabled {
 			var current float64 // zero disables
-			if lp.GetMode() != api.ModeOff {
+			if lp.connected() && lp.GetMode() != api.ModeOff {
 				current = max(lp.offeredCurrent, lp.effectiveMinCurrent())
 			}
 			if err := lp.setLimit(current); err != nil {

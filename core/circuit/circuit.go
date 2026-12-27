@@ -37,10 +37,6 @@ type Circuit struct {
 	current float64
 	power   float64
 
-	// load besides the loadpoints at the last meter reading
-	baseCurrent float64
-	basePower   float64
-
 	hems api.HEMS               // only set on the root circuit, supplies the HEMS consumption cap
 	peak api.ConsumptionLimiter // only set on the root circuit, supplies the grid import peak target
 	slot api.ConsumptionLimiter // only set on the root circuit, supplies the peak target capped by the running slot's budget
@@ -303,42 +299,20 @@ func (c *Circuit) updateLoadpoints(loadpoints []api.CircuitLoad) {
 	}
 }
 
-// loadpointLoad returns the load of the loadpoints in this circuit and its children
-func (c *Circuit) loadpointLoad(loadpoints []api.CircuitLoad) (power, current float64) {
-	for _, lp := range loadpoints {
-		for lc := lp.GetCircuit(); lc != nil; lc = lc.GetParent() {
-			if lc == c {
-				power += lp.GetChargePower()
-				current += lp.GetMaxPhaseCurrent()
-				break
-			}
-		}
-	}
-
-	return power, current
-}
-
-// loadOnError returns the estimated load while the meter fails, or an overload after the timeout
-func (c *Circuit) loadOnError(t time.Time, estimate float64) float64 {
+func (c *Circuit) overloadOnError(t time.Time, val *float64) {
 	if c.timeout > 0 && time.Since(t) > c.timeout {
-		return math.MaxFloat64
+		*val = math.MaxFloat64
 	}
-	return estimate
 }
 
-func (c *Circuit) updateMeters(loadpoints []api.CircuitLoad) error {
-	// the last reading does not reflect loadpoint changes since, validating against it
-	// again would repeat a reduction or grant the same headroom twice
-	lpPower, lpCurrent := c.loadpointLoad(loadpoints)
-
+func (c *Circuit) updateMeters() error {
 	if f, err := backoff.RetryWithData(c.meter.CurrentPower, modbus.Backoff()); err == nil {
 		c.power = f
-		c.basePower = f - lpPower
 		c.powerUpdated = time.Now()
 	} else {
-		c.power = c.loadOnError(c.powerUpdated, c.basePower+lpPower)
+		c.overloadOnError(c.powerUpdated, &c.power)
 		if _, ok := api.Cap[api.PhaseCurrents](c.meter); ok {
-			c.current = c.loadOnError(c.currentUpdated, c.baseCurrent+lpCurrent)
+			c.overloadOnError(c.currentUpdated, &c.current)
 		}
 		return fmt.Errorf("circuit power: %w", err)
 	}
@@ -350,7 +324,7 @@ func (c *Circuit) updateMeters(loadpoints []api.CircuitLoad) error {
 			i1, i2, i3, err = phaseMeter.Currents()
 			return err
 		}, modbus.Backoff()); err != nil {
-			c.current = c.loadOnError(c.currentUpdated, c.baseCurrent+lpCurrent)
+			c.overloadOnError(c.currentUpdated, &c.current)
 			return fmt.Errorf("circuit currents: %w", err)
 		}
 
@@ -365,7 +339,6 @@ func (c *Circuit) updateMeters(loadpoints []api.CircuitLoad) error {
 		}
 
 		c.current = max(util.SignFromPower(i1, p1), util.SignFromPower(i2, p2), util.SignFromPower(i3, p3))
-		c.baseCurrent = c.current - lpCurrent
 		c.currentUpdated = time.Now()
 
 		return powersErr
@@ -402,7 +375,7 @@ func (c *Circuit) Update(loadpoints []api.CircuitLoad) (err error) {
 
 	// meter available
 	if c.meter != nil {
-		return errors.Join(append(errs, c.updateMeters(loadpoints))...)
+		return errors.Join(append(errs, c.updateMeters())...)
 	}
 
 	// no meter available

@@ -1,7 +1,6 @@
 package core
 
 import (
-	"cmp"
 	"errors"
 	"testing"
 	"time"
@@ -21,15 +20,20 @@ import (
 
 // drawingCharger draws slightly less than its max current on three phases
 type drawingCharger struct {
-	enabled bool
-	current int64
+	unplugged bool
+	enabled   bool
+	current   int64
 }
 
 func (c *drawingCharger) Status() (api.ChargeStatus, error) {
-	if c.enabled {
+	switch {
+	case c.unplugged:
+		return api.StatusA, nil
+	case c.enabled:
 		return api.StatusC, nil
+	default:
+		return api.StatusB, nil
 	}
-	return api.StatusB, nil
 }
 
 func (c *drawingCharger) Enabled() (bool, error) { return c.enabled, nil }
@@ -45,7 +49,7 @@ func (c *drawingCharger) MaxCurrent(current int64) error {
 }
 
 func (c *drawingCharger) draw() float64 {
-	if !c.enabled {
+	if !c.enabled || c.unplugged {
 		return 0
 	}
 	return float64(c.current) - 0.7
@@ -57,17 +61,19 @@ func (c *drawingCharger) Currents() (float64, float64, float64, error) {
 	return c.draw(), c.draw(), c.draw(), nil
 }
 
-// homeMeter measures the charger and the home load
-type homeMeter struct {
+// failingMeter fails with err if set
+type failingMeter struct {
 	*drawingCharger
-	home float64 // A
-	err  error
+	err error
 }
 
-func (m *homeMeter) CurrentPower() (float64, error) { return 3 * 230 * (m.home + m.draw()), m.err }
+func (m *failingMeter) CurrentPower() (float64, error) {
+	power, _ := m.drawingCharger.CurrentPower()
+	return power, m.err
+}
 
-func (m *homeMeter) Currents() (float64, float64, float64, error) {
-	i := m.home + m.draw()
+func (m *failingMeter) Currents() (float64, float64, float64, error) {
+	i := m.draw()
 	return i, i, i, m.err
 }
 
@@ -79,27 +85,24 @@ func TestGridMeterOutage(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, tc := range []struct {
-		name     string
-		mode     api.ChargeMode
-		timeout  time.Duration
-		home     float64 // A, added right before the outage
-		expected int64   // A during the outage, 0 for disabled
+		name      string
+		mode      api.ChargeMode
+		timeout   time.Duration
+		unplugged bool
+		enabled   bool // expected during the outage
 	}{
-		{"within limit", api.ModeNow, time.Hour, 0, 16},
-		{"within limit, surplus unknown", api.ModeSmart, time.Hour, 0, 16},
-		// 20A limit - 10A home
-		{"full circuit", api.ModeNow, time.Hour, 4.7, 15},
-		{"overload is reduced once", api.ModeNow, time.Hour, 10, 10},
-		{"overload is reduced once, surplus unknown", api.ModeSmart, time.Hour, 10, 10},
-		{"off", api.ModeOff, time.Hour, 0, 0},
-		{"timed out", api.ModeNow, time.Nanosecond, 0, 0},
-		{"timed out, surplus unknown", api.ModeSmart, time.Nanosecond, 0, 0},
+		{"within timeout", api.ModeNow, time.Hour, false, true},
+		{"within timeout, surplus unknown", api.ModeSmart, time.Hour, false, true},
+		{"off", api.ModeOff, time.Hour, false, false},
+		{"unplugged", api.ModeNow, time.Hour, true, false},
+		{"timed out", api.ModeNow, time.Nanosecond, false, false},
+		{"timed out, surplus unknown", api.ModeSmart, time.Nanosecond, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			charger := new(drawingCharger)
-			meter := &homeMeter{drawingCharger: charger, home: tc.home}
+			meter := &failingMeter{drawingCharger: charger}
 
-			c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, meter, tc.timeout)
+			c, err := circuit.New(util.NewLogger("circuit"), "main", 40, 0, meter, tc.timeout)
 			require.NoError(t, err)
 
 			lp := meterlessLoadpoint(charger, c, api.StatusC, 0)
@@ -125,25 +128,22 @@ func TestGridMeterOutage(t *testing.T) {
 			lp.UpdateChargePowerAndCurrents()
 			site.updateCircuits()
 
+			charger.unplugged = tc.unplugged
 			meter.err = backoff.Permanent(errors.New("offline"))
 			for range 6 {
 				site.update(lp)
 			}
 
-			assert.Equal(t, tc.expected > 0, charger.enabled, "enabled during outage")
-			if tc.expected > 0 {
-				assert.Equal(t, tc.expected, charger.current, "current during outage")
-			}
+			assert.Equal(t, tc.enabled, charger.enabled, "enabled during outage")
+			assert.Equal(t, int64(16), charger.current, "current unchanged")
 
 			meter.err = nil
 			for range 6 {
 				site.update(lp)
 			}
 
-			// fast charging uses the available headroom again
-			if tc.mode == api.ModeNow {
+			if tc.mode == api.ModeNow && !tc.unplugged {
 				assert.True(t, charger.enabled, "enabled after outage")
-				assert.Equal(t, cmp.Or(tc.expected, 16), charger.current, "current after outage")
 			}
 		})
 	}

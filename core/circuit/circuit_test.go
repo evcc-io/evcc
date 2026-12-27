@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
@@ -261,61 +260,4 @@ func TestCircuitPowerFailureTimeout(t *testing.T) {
 	c.currentUpdated = time.Now().Add(-2 * time.Minute)
 	require.ErrorContains(t, c.Update(nil), "circuit power")
 	assert.Equal(t, 0.0, c.ValidateCurrent(0, 16), "beyond timeout")
-}
-
-type circuitLoad struct {
-	circuit        api.Circuit
-	power, current float64
-}
-
-func (l *circuitLoad) GetCircuit() api.Circuit     { return l.circuit }
-func (l *circuitLoad) GetChargePower() float64     { return l.power }
-func (l *circuitLoad) GetMaxPhaseCurrent() float64 { return l.current }
-
-// TestCircuitMeterFailureEstimate verifies that loadpoint changes since the last reading are
-// accounted for while the meter fails, including loadpoints in child circuits
-func TestCircuitMeterFailureEstimate(t *testing.T) {
-	log := util.NewLogger("foo")
-	ctrl := gomock.NewController(t)
-
-	m := struct {
-		*api.MockMeter
-		*api.MockPhaseCurrents
-	}{api.NewMockMeter(ctrl), api.NewMockPhaseCurrents(ctrl)}
-	c, err := New(log, "main", 20, 0, m, time.Minute)
-	require.NoError(t, err)
-	child, err := New(log, "child", 0, 0, nil, time.Minute)
-	require.NoError(t, err)
-	require.NoError(t, child.setParent(c))
-
-	other, err := New(log, "other", 0, 0, nil, time.Minute)
-	require.NoError(t, err)
-
-	lp1, lp2 := &circuitLoad{c, 3680, 16}, &circuitLoad{child, 0, 0}
-	loads := []api.CircuitLoad{lp1, lp2, &circuitLoad{other, 2300, 10}, &circuitLoad{}}
-
-	m.MockMeter.EXPECT().CurrentPower().Return(5520.0, nil)
-	m.MockPhaseCurrents.EXPECT().Currents().Return(24.0, 0.0, 0.0, nil)
-	require.NoError(t, c.Update(loads))
-	assert.Equal(t, 12.0, c.ValidateCurrent(16, 16), "reduced")
-
-	m.MockMeter.EXPECT().CurrentPower().Return(0.0, backoff.Permanent(errors.New("offline"))).AnyTimes()
-
-	// the reduction is not repeated
-	lp1.power, lp1.current = 2760, 12
-	for range 3 {
-		require.Error(t, c.Update(loads))
-		assert.Equal(t, 20.0, c.GetMaxPhaseCurrent())
-		assert.Equal(t, 4600.0, c.GetChargePower())
-		assert.Equal(t, 12.0, c.ValidateCurrent(12, 16))
-	}
-
-	// headroom is not granted twice
-	lp1.power, lp1.current = 1380, 6
-	require.Error(t, c.Update(loads))
-	assert.Equal(t, 6.0, child.ValidateCurrent(0, 16))
-
-	lp2.power, lp2.current = 1380, 6
-	require.Error(t, c.Update(loads))
-	assert.Equal(t, 6.0, c.ValidateCurrent(6, 16))
 }
