@@ -722,7 +722,7 @@ func TestOptimizerPhaseScaleUp(t *testing.T) {
 			plainCharger.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()
 
 			circuit := api.NewMockCircuit(ctrl)
-			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any()).AnyTimes()
 			lp.circuit = circuit
 			circuit.EXPECT().GetMaxPower().Return(0.0).AnyTimes()
 			circuit.EXPECT().EffectiveMaxPower().Return(0.0).AnyTimes()

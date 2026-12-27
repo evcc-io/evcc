@@ -49,11 +49,15 @@ type Circuit struct {
 	demand map[api.CircuitMeasurements]demand // headroom reserved for loads against lower ranked loads
 }
 
-// demand is the power the circuit reserves for a load until the load draws it
+// demand is what a load asks the circuit for
 type demand struct {
-	rank   int
-	power  float64
-	phases int
+	api.CircuitDemand
+	power float64 // reserved until drawn: the request where this circuit caps it, the grant otherwise
+}
+
+// amount is a power and the current it takes
+type amount struct {
+	power, current float64
 }
 
 func init() {
@@ -409,58 +413,102 @@ func (c *Circuit) GetMaxPhaseCurrent() float64 {
 	return c.current
 }
 
-// SetDemand registers the power a load at rank requests and the share the circuit granted, zero clears.
-// Lower ranked loads see what the load does not draw yet as reserved and shed it on their next update.
-func (c *Circuit) SetDemand(load api.CircuitMeasurements, rank int, request, grant float64, phases int) {
-	// a denied request is reserved only where this circuit caps it, a circuit with enough
-	// headroom must not make its other loads shed for a limit elsewhere
-	power := grant
-	if request > grant && c.caps(rank, request-load.GetChargePower(), phases) {
-		power = request
+// SetDemand registers what a load asks for. Lower ranked loads see the power it does not
+// draw yet as reserved and shed it on their next update.
+func (c *Circuit) SetDemand(load api.CircuitMeasurements, d api.CircuitDemand) {
+	power := d.Grant
+	if d.Phases != 0 && d.Request > d.Grant {
+		free, shed := c.reach(load, d.Rank, d.Phases)
+
+		// lower ranked loads shed no more than gets through this circuit, and nothing if that is of no use
+		d.Request = min(d.Request, shed)
+		if d.Request < d.Min {
+			d.Request = 0
+		}
+
+		// a request is reserved only where this circuit caps it, a circuit with enough
+		// headroom must not make its other loads shed for a limit elsewhere
+		if d.Request > max(free, d.Grant) {
+			power = d.Request
+		}
 	}
 
 	c.mu.Lock()
-	if power > 0 {
+	if d.Phases != 0 {
 		if c.demand == nil {
 			c.demand = make(map[api.CircuitMeasurements]demand)
 		}
-		c.demand[load] = demand{rank: rank, power: power, phases: phases}
+		c.demand[load] = demand{CircuitDemand: d, power: power}
 	} else {
 		delete(c.demand, load)
 	}
 	c.mu.Unlock()
 
 	if c.parent != nil {
-		c.parent.SetDemand(load, rank, request, grant, phases)
+		c.parent.SetDemand(load, d)
 	}
 }
 
-// caps reports whether the circuit lacks headroom for a load at rank to draw more power
-func (c *Circuit) caps(rank int, power float64, phases int) bool {
-	reservedPower, reservedCurrent := c.Reserved(rank)
-	maxPower, maxCurrent := c.validateMaxPower(), c.GetMaxCurrent()
-
-	return maxPower != 0 && maxPower-c.power-reservedPower < power ||
-		maxCurrent != 0 && maxCurrent-c.current-reservedCurrent < grid.PowerToCurrent(power, phases)
+// drawn returns the power and current the circuit counts for a load
+func (c *Circuit) drawn(load api.CircuitMeasurements, phases int) amount {
+	power := max(0, load.GetChargePower())
+	if c.meter == nil {
+		// without meter the circuit sums the currents the loads report
+		return amount{power, load.GetMaxPhaseCurrent()}
+	}
+	return amount{power, grid.PowerToCurrent(power, phases)}
 }
 
-// Reserved returns the power and current that loads ranked above rank demand and do not draw yet
-func (c *Circuit) Reserved(rank int) (float64, float64) {
+// usage returns what loads ranked above rank demand and do not draw yet, and what loads ranked below draw
+func (c *Circuit) usage(rank int, skip api.CircuitMeasurements) (amount, amount) {
 	c.mu.RLock()
 	demand := maps.Clone(c.demand)
 	c.mu.RUnlock()
 
 	// read outside the lock, the load locks itself
-	var power, current float64
+	var reserved, sheddable amount
 	for load, d := range demand {
-		if d.rank > rank {
-			p := max(0, d.power-load.GetChargePower())
-			power += p
-			current += grid.PowerToCurrent(p, d.phases)
+		if load == skip {
+			continue
+		}
+
+		drawn := c.drawn(load, d.Phases)
+		switch {
+		case d.Rank > rank:
+			reserved.power += max(0, d.power-drawn.power)
+			reserved.current += max(0, grid.PowerToCurrent(d.power, d.Phases)-drawn.current)
+		case d.Rank < rank:
+			sheddable.power += drawn.power
+			sheddable.current += drawn.current
 		}
 	}
 
-	return power, current
+	return reserved, sheddable
+}
+
+// reach returns the power a load at rank can draw through this circuit, now and once lower ranked loads shed
+func (c *Circuit) reach(load api.CircuitMeasurements, rank, phases int) (float64, float64) {
+	reserved, sheddable := c.usage(rank, load)
+	drawn := c.drawn(load, phases)
+
+	free, shed := math.Inf(1), math.Inf(1)
+	if maxPower := c.validateMaxPower(); maxPower != 0 {
+		free = drawn.power + maxPower - c.power - reserved.power
+		shed = free + sheddable.power
+	}
+	if maxCurrent := c.GetMaxCurrent(); maxCurrent != 0 {
+		current := drawn.current + maxCurrent - c.current - reserved.current
+		free = min(free, grid.CurrentToPower(current, phases))
+		shed = min(shed, grid.CurrentToPower(current+sheddable.current, phases))
+	}
+
+	return free, shed
+}
+
+// Reserved returns the power and current that loads ranked above rank demand and do not draw yet
+func (c *Circuit) Reserved(rank int) (float64, float64) {
+	reserved, _ := c.usage(rank, nil)
+	return reserved.power, reserved.current
 }
 
 // ValidatePower validates power request of a load at rank
