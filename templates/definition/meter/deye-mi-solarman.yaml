@@ -21,6 +21,10 @@ params:
   - name: id
     default: 1
     advanced: true
+  - name: maxacpower
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   power:
@@ -45,3 +49,17 @@ render: |
       type: holding
       decode: uint32s
     scale: 0.1
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: solarman
+      host: {{ .host }}
+      port: {{ .port }}
+      serial: {{ .serial }}
+      id: {{ .id }}
+      register:
+        address: 16 # Device rated power
+        type: holding
+        decode: uint32s
+      scale: 0.1

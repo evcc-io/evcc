@@ -58,6 +58,46 @@ Where `ChargeState` provides `Status() (ChargeStatus, error)` (A/B/C) and
 - `ChargeTimer` — `ChargeDuration()` for session time
 - `Identifier` — `Identify()` for RFID/vehicle identification
 
+### Session and Energy Semantics
+
+Implement `MeterEnergy`, `ChargeRater`, `ChargeTimer` or `ConnectionTimer` only if the device matches these semantics.
+
+**Session and transaction**
+
+- A session lasts from vehicle connect to disconnect and comprises at most one transaction
+- The charger starts the transaction on authorization (RFID, app) or on connect by autostart (free charging, Plug & Charge). Both may coincide with connect
+- evcc does not start transactions. The only exception is OCPP `RemoteStartTransaction` with the `remotestart` option, as workaround for broken firmware
+
+**`MeterEnergy`** (`TotalEnergy()`)
+
+- Lifetime register of the device, increasing monotonically
+- Never reset per session, OCPP transaction or charge cycle
+- For a charge meter the loadpoint derives the session energy and the session's meter start and stop readings from its differences
+
+**`ChargeRater`** (`ChargedEnergy()`) and **`ChargeTimer`** (`ChargeDuration()`)
+
+- Reset to zero by the charger at transaction start, not with the first charging period
+- Keep counting across charging pauses: energy keeps its value, duration sums charging periods only
+- Must not reset within the session and must still be readable at disconnect
+- Between connect and transaction start the values are undefined. The loadpoint ignores each value until it drops below the one read at connect (charger reset) or charging starts. A charger that never resets is counted from the value read at connect
+- A transaction already charging when the connect is detected counts from zero
+- At startup the current value is taken as offset
+
+**`ConnectionTimer`** (`ConnectionDuration()`)
+
+- Time since vehicle connect, i.e. since session start, including pauses and the time before transaction start
+- Alternatively the value may stay at zero from connect until transaction start and count from transaction start until disconnect, including pauses. A disconnect and reconnect between two polls before transaction start then goes undetected, since the value does not drop
+- Reset to zero by the charger on connect, never within the session. A value that keeps the previous session's count until transaction start is not allowed: its drop at transaction start would be detected as reconnect
+- Not displayed: the loadpoint measures the connected duration itself. It only uses this value to detect a disconnect and reconnect between two polls: a drop while connected starts a new session
+- Only read while connected, the value after disconnect does not matter
+- May be derived, e.g. from a session identifier, as long as a new session drops the value (Zaptec)
+
+**Loadpoint fallbacks**
+
+- `ChargeRater` is only used without a separate charge meter, otherwise the session energy comes from the charge meter's `TotalEnergy()`
+- A charge meter without `MeterEnergy` is supported: the loadpoint integrates its charge power over time instead. Do not expose a register that does not match the `MeterEnergy` semantics just for session accounting
+- Without `ChargeTimer` the loadpoint measures the time from charger enable or charging start
+
 ### Key Implementations
 
 - **Easee** — REST + async SignalR; see `docs/agents/easee-architecture.md` for full detail

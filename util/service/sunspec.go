@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/evcc-io/evcc/plugin"
@@ -17,7 +18,7 @@ import (
 // SunSpecQuery combines modbus settings, sunspec point and additional parameters
 type SunSpecQuery struct {
 	modbus.Settings `mapstructure:",squash"`
-	Value           string  // sunspec point, e.g. 124:0:InOutWRte_RvrtTms
+	Value           string  // comma separated sunspec points, first implemented one wins, e.g. 124:0:InOutWRte_RvrtTms
 	Scale           float64 // scaling factor
 	ResultType      string  // type cast (int, float, string)
 }
@@ -88,7 +89,7 @@ func readPointValue(ctx context.Context, query SunSpecQuery) (any, error) {
 	// Convert Settings to map (plugin expects Settings fields at top level)
 	cfg := structs.Map(query.Settings)
 
-	cfg["value"] = []string{query.Value}
+	cfg["value"] = strings.Split(query.Value, ",")
 	cfg["scale"] = query.Scale
 
 	p, err := plugin.NewModbusSunspecFromConfig(ctx, cfg)

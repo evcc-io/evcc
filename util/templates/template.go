@@ -137,6 +137,14 @@ func (t *Template) validate(optionalProtocols bool) error {
 			return fmt.Errorf("param %s: description can't be empty", p.Name)
 		}
 
+		for _, text := range []TextLanguage{p.Description, p.Help} {
+			for _, s := range []string{text.Generic, text.DE, text.EN} {
+				if strings.HasPrefix(s, inheritPrefix) {
+					return fmt.Errorf("param %s: no text to append to: '%s'", p.Name, s)
+				}
+			}
+		}
+
 		// bool params are rendered as real booleans, so anything but true/false
 		// would render differently than it appears in the ui. the example is the
 		// default in docs and unit test mode, see Param.DefaultValue.
@@ -183,6 +191,17 @@ func (t *Template) validate(optionalProtocols bool) error {
 					return fmt.Errorf("param %s: pattern example %q is invalid: pattern=%q", p.Name, example, p.Pattern.Regex)
 				}
 			}
+		}
+	}
+
+	return nil
+}
+
+// ResolveOverrides replaces suffixed params like `maxchargepower+set` by their base param
+func (t *Template) ResolveOverrides() error {
+	for i := range t.Params {
+		if err := ConfigDefaults.resolveOverride(&t.Params[i]); err != nil {
+			return err
 		}
 	}
 

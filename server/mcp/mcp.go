@@ -3,6 +3,7 @@ package mcp
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -73,7 +74,26 @@ func requestHandler(log *util.Logger, handler http.Handler) func(req *http.Reque
 		}
 
 		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
+		var aborted bool
+
+		// in-process calls lack the http.Server recovery for handlers that abort
+		func() {
+			defer func() {
+				switch r := recover(); r {
+				case nil:
+				case http.ErrAbortHandler:
+					aborted = true
+				default:
+					panic(r)
+				}
+			}()
+			handler.ServeHTTP(w, req)
+		}()
+
+		if aborted {
+			return nil, errors.New("response aborted")
+		}
+
 		resp := w.Result()
 
 		if r, err := httputil.DumpResponse(resp, true); err == nil {

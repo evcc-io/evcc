@@ -55,6 +55,9 @@ params:
     help:
       de: Wird als Ladegrenze an den Wechselrichter geschrieben und vom Optimizer verwendet. Nur einen Wert einstellen, der vom Batteriespeicher unterstützt wird.
       en: Written to the inverter as the charge limit and used by the optimizer. Only set a value supported by the battery.
+  - name: maxacpower
+    service: sunspec/read?value=120:WRtg&{modbus}
+    fallback: true
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -131,11 +134,14 @@ render: |
       type: input
       decode: uint32
     scale: 0.1
-  maxacpower:
-    source: sunspec
-    {{- include "modbus" . | indent 2 }}
-    value:
-      - 120:WRtg
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: sunspec
+      {{- include "modbus" . | indent 4 }}
+      value:
+        - 120:WRtg
   {{- end }}
   {{- if eq .usage "battery" }}
   energy:

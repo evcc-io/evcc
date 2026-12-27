@@ -97,7 +97,10 @@ type Site struct {
 	batteryGridDischarge      bool     // allow battery discharge to grid (experimental)
 
 	// grid settings
-	gridExportLimit float64 // static grid export power limit in W, 0 = disabled
+	gridExportLimit  float64 // static grid export power limit in W, 0 = disabled
+	gridPeakBaseline float64 // grid import peak target floor in W, 0 = disabled
+	gridPeakTarget   float64 // grid import target from the month's peak in W, 0 = none
+	gridPeakLimit    float64 // target capped by the running slot's remaining budget in W, 0 = none
 
 	// forecast settings
 	solarAdjusted bool // adjust solar forecast to real production data
@@ -264,6 +267,7 @@ func (site *Site) Boot(log *util.Logger, loadpoints []*Loadpoint, tariffs *tarif
 	// circuit
 	if c := circuit.Root(); c != nil {
 		site.circuit = c
+		c.SetPeakLimiter(gridPeakLimiter(site.GetGridPeakTarget), gridPeakLimiter(site.getGridPeakLimit))
 	}
 
 	// grid meter
@@ -389,13 +393,7 @@ func (site *Site) Boot(log *util.Logger, loadpoints []*Loadpoint, tariffs *tarif
 	}
 
 	// revert battery mode on shutdown
-	shutdown.Register(func() {
-		if mode := site.GetBatteryMode(); batteryModeModified(mode) {
-			if err := site.applyBatteryMode(api.BatteryNormal); err != nil {
-				site.log.ERROR.Println("battery mode:", err)
-			}
-		}
-	})
+	shutdown.Register(site.revertBatteryMode)
 
 	return nil
 }
@@ -492,6 +490,11 @@ func (site *Site) restoreSettings() error {
 	}
 	if v, err := settings.Float(keys.GridExportLimit); err == nil {
 		if err := site.SetGridExportLimit(v); err != nil {
+			return err
+		}
+	}
+	if v, err := settings.Float(keys.GridPeakBaseline); err == nil {
+		if err := site.SetGridPeakBaseline(v); err != nil {
 			return err
 		}
 	}
@@ -814,7 +817,7 @@ func (site *Site) updateBatteryMeters() {
 				if bc, ok := api.Cap[api.BatteryCapacity](meter); ok {
 					if capacity, err := bc.Capacity(); err == nil {
 						mm[i].Capacity = new(capacity)
-					} else {
+					} else if !errors.Is(err, api.ErrNotAvailable) {
 						site.log.ERROR.Printf("battery %d capacity: %v", i+1, err)
 					}
 				}
@@ -1145,6 +1148,9 @@ func (site *Site) updateMeters() (siteState, error) {
 }
 
 func optimizerEnabled() bool {
+	if !OptimizerSelfHosted() && !sponsor.IsAuthorized() {
+		return false
+	}
 	exp, _ := settings.Bool(keys.Experimental)
 	opt, _ := settings.Bool(keys.Optimizer)
 	return exp && opt
@@ -1174,7 +1180,7 @@ func OptimizerAutomatic() string {
 
 // Automatic returns true if the optimizer controls the home battery instead of only advising
 func (site *Site) Automatic() bool {
-	return OptimizerAutomatic() != OptimizerAutomaticOff && optimizerEnabled() && sponsor.IsAuthorized()
+	return OptimizerAutomatic() != OptimizerAutomaticOff && optimizerEnabled()
 }
 
 // AutomaticLoadpoints returns true if the optimizer controls the loadpoints as well
@@ -1382,13 +1388,16 @@ func (site *Site) update(lp updater) {
 	if err != nil {
 		site.log.ERROR.Println(err)
 	} else {
-		if sponsor.IsAuthorized() && optimizerEnabled() {
+		if optimizerEnabled() {
 			site.reapplySuggestions(time.Now())
 		} else {
 			// don't resurrect the pre-disable solve on re-enable
 			site.setLastOptimizerSolve(nil)
 		}
 	}
+
+	// after the meter update, so the grid collector holds this cycle's sample and its completed slot
+	site.updateGridPeak()
 
 	// smart grid charging
 	rate := site.currentRate(consumption)
@@ -1527,6 +1536,7 @@ func (site *Site) prepare() {
 	site.publish(keys.SolarAdjusted, site.solarAdjusted)
 	site.publish(keys.ResidualPower, site.GetResidualPower())
 	site.publish(keys.GridExportLimit, site.GetGridExportLimit())
+	site.publish(keys.GridPeakBaseline, site.GetGridPeakBaseline())
 	site.publish(keys.ProfilePercentile, site.GetProfilePercentile())
 	site.publish(keys.OptimizerRiskProfile, site.GetOptimizerRiskProfile())
 	site.publish(keys.SmartCostAvailable, site.isDynamicTariff(api.TariffUsagePlanner))
@@ -1656,6 +1666,9 @@ func (site *Site) Run(stopC chan struct{}, interval time.Duration) {
 	if site.IsConfigured() {
 		go site.loopLoadpoints(loadpointChan)
 	}
+
+	// limit the first loadpoint update already
+	site.updateGridPeak()
 
 	site.update(<-loadpointChan) // start immediately
 

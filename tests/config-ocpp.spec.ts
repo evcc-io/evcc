@@ -29,6 +29,8 @@ async function connectCharger(page: Page, serverUrl: string) {
   await card.getByLabel("Server URL").fill(serverUrl);
   await card.getByLabel("Station ID").fill(OCPP_STATION_ID);
   await card.getByRole("button", { name: "Connect" }).click();
+  // navigating earlier aborts the request
+  await expect(page.getByTestId(`ocpp-client-${OCPP_STATION_ID}`)).toBeVisible();
 }
 
 // enable/disable the mock upstream OCPP server via the simulator UI. the toggle
@@ -94,14 +96,7 @@ test.describe("ocpp", () => {
     const serverUrl = await ocppModal.getByLabel("Server URL").inputValue();
     await expect(ocppModal).toContainText("No OCPP chargers detected.");
 
-    // Connect OCPP client via simulator UI
-    await page.goto(simulatorUrl());
-
-    // Fill in OCPP connection details
-    const addClientCard = page.getByTestId("ocpp-add-client");
-    await addClientCard.getByLabel("Server URL").fill(serverUrl);
-    await addClientCard.getByLabel("Station ID").fill(OCPP_STATION_ID);
-    await addClientCard.getByRole("button", { name: "Connect" }).click();
+    await connectCharger(page, serverUrl);
 
     // Navigate back to evcc config page
     await page.goto("/#/config");

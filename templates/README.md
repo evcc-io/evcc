@@ -426,6 +426,10 @@ auth:
 
 `readonly: true` marks a display-only parameter whose value comes from its `service`, e.g. a value the user copies into another system. It is shown with a copy button, never saved in the device config and not validated as required. Templates with an `auth` block list it in `auth.params` to show it in the login step. After the login it moves to the advanced section.
 
+### `fallback`
+
+`fallback: true` marks an optional parameter whose empty value is read from the device at runtime, usually via the `fallback` plugin. Its `service` must provide the same value. Do not set it if an empty value means something else, e.g. no limit. The form shows the device value below the field, so the parameter needs no `help` saying so. Do not combine it with `required`.
+
 ### `help`
 
 `help` expects language specific help texts via `generic` (language independent), `de`, `en`
@@ -470,6 +474,8 @@ Values are shown as suggestions, not strict selections - users can always enter 
 
 - **Auto-fill (prepopulation)**: If the service returns exactly **one** value (or exactly one unused `match` for object responses), the parameter is **required**, and the field is currently **empty**, the value will be automatically filled into the field.
 
+- **Device value**: If the parameter sets `fallback: true` and the service returns exactly **one** non-zero value, it is shown below the field as device value. The field stays empty and gets no suggestions, nothing is saved unless the user enters a value.
+
 - **Dropdown suggestions**: In all other cases (multiple values, non-required parameter, or field already has a value), the returned values are shown as a datalist (strings) or a combobox with grouping (objects) for the user to select from or ignore.
 
 - **Empty response**: If the service returns an empty array or no data, the field remains a regular text input.
@@ -490,6 +496,8 @@ Values are shown as suggestions, not strict selections - users can always enter 
 
   `modbus/read?...`: Reads a value from a modbus register (for validation/testing)
 
+  `wordorder=little` reads 32 bit encodings with swapped words, same as the `s` suffix (`float32s`). Use it if the word order is a template parameter: `encoding=float32&wordorder={endianness}`.
+
   The `modbus` service supports a special `{modbus}` parameter that will be automatically expanded to the appropriate connection parameters based on the user's modbus configuration:
 
   ```yaml
@@ -502,6 +510,10 @@ Values are shown as suggestions, not strict selections - users can always enter 
   # Expanded for RTU connection:
   # modbus/read?address=100&type=holding&device=/dev/ttyUSB0&baudrate=9600&id=1
   ```
+
+- **SMA Speedwire**
+
+  `speedwire/read?uri={host}&password={password}&value=BatteryCapacity&scale=0.001`: Reads a value from an SMA device. `value` is a value name of the [sunny](https://gitlab.com/bboehmke/sunny) library.
 
 - **Home Assistant**
 

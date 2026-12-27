@@ -117,6 +117,7 @@ render: |
   forecast:
     source: http
     uri: https://voltcast.com/api/v1/forecasts/{{ .zone }}?horizon=48h
+    cache: 1m
     headers:
       - Authorization: Bearer {{ .apikey }}
     jq: |

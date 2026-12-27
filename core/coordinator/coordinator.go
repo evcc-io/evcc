@@ -136,6 +136,8 @@ func (c *Coordinator) identifyVehicleByStatus(available []api.Vehicle, lpStatus 
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
+	site := SiteLocation()
+
 	for _, vehicle := range available {
 		if vs, ok := api.Cap[api.ChargeState](vehicle); ok {
 			status, err := vs.Status()
@@ -150,6 +152,11 @@ func (c *Coordinator) identifyVehicleByStatus(available []api.Vehicle, lpStatus 
 
 			// vehicle is plugged or charging and has the same state as the charger, so it should be the right one
 			if status == api.StatusB || status == api.StatusC {
+				// plugged in somewhere else
+				if site != nil && c.away(vehicle, *site) {
+					continue
+				}
+
 				if status == lpStatus {
 					if exactMatch != nil {
 						c.log.WARN.Println("vehicle status: >1 matches, giving up")

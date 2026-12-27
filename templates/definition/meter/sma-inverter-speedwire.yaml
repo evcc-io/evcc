@@ -19,12 +19,34 @@ params:
     help:
       en: Password for user group Standard
       de: Passwort für Benutzergruppe Benutzer
+  - name: maxacpower
+    service: speedwire/read?uri={host}&password={password}&value=ActivePowerMax&resulttype=int
+    fallback: true
   - preset: battery-params
+  - name: capacity
+    service: speedwire/read?uri={host}&password={password}&value=BatteryCapacity&scale=0.001&resulttype=float
+    fallback: true
+    advanced: true
+  - name: maxchargepower
+    service: speedwire/read?uri={host}&password={password}&value=ActivePowerMax&resulttype=int
+    fallback: true
+    help:
+      de: Ohne Angabe gilt die Nennleistung des Wechselrichters. Nur angeben, wenn die Batterie davon abweicht.
+      en: Defaults to the rated power of the inverter. Only set if the battery differs.
+  - name: maxdischargepower
+    service: speedwire/read?uri={host}&password={password}&value=ActivePowerMax&resulttype=int
+    fallback: true
+    help:
+      de: Ohne Angabe gilt die Nennleistung des Wechselrichters. Nur angeben, wenn die Batterie davon abweicht.
+      en: Defaults to the rated power of the inverter. Only set if the battery differs.
 render: |
   type: sma
   usage: {{ .usage }}
   uri: {{ .host }} # IP address or hostname
   password: {{ .password }} # optional
+  {{- if and (eq .usage "pv") .maxacpower }}
+  maxacpower: {{ .maxacpower }}
+  {{- end }}
   {{- if eq .usage "battery" }}
   {{- include "battery-params" . }}
   {{- end }}

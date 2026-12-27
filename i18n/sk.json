@@ -446,8 +446,8 @@
       "csv": {
         "created": "Vytvorené",
         "finished": "Dokončené",
-        "gridpower": "Výkon siete (kW)",
-        "limitpower": "Limit (kW)",
+        "gridpower": "Výkon siete (W)",
+        "limitpower": "Limit (W)",
         "type": "Typ"
       },
       "customOption": "Užívateľom-definovaná integrácia",

@@ -108,6 +108,29 @@ the admin password.
 
 Disabling auth short-circuits all checks.
 
+### Backup encryption
+
+The backup contains all stored credentials. `GET /api/db/backup` encrypts it
+when the `X-Backup-Password` header is set and names the file `.db.age`.
+The format is a passphrase protected [age](https://age-encryption.org) file,
+so `age -d` opens it without evcc. Without the header the plain database is
+returned. An empty header is rejected with 400, so an unset value never
+yields a plain file by accident.
+
+`POST /api/db/restore` accepts both formats and detects encryption by the
+file header. An encrypted file needs `X-Backup-Password`. A missing or wrong
+password is answered with 422, before anything is restored.
+
+The backup password is independent of the auth mode, so API-key callers and
+instances with disabled auth can encrypt too. The UI sends the admin password
+as backup password by convention. It asks for a dedicated one when auth is
+disabled, or on restore when the file was encrypted with another password.
+
+Both password headers accept the password as UTF-8 bytes or as RFC 2047
+encoded word (`=?UTF-8?B?…?=`). The UI sends non-ASCII passwords as encoded
+word: browsers and iOS send header values as Latin-1, and the Android app
+rejects non-ASCII values.
+
 ## Sessions
 
 Two transports, no overlap:
@@ -124,9 +147,10 @@ retrieved afterwards.
 
 ## Credential Storage
 
-Admin password and API key are stored as bcrypt hashes. The JWT signing
-secret is a per-installation random value. Plaintext credentials are never
-persisted.
+Admin password and API key are stored as bcrypt hashes, never in plaintext.
+The JWT signing secret is a per-installation random value. Device and service
+credentials are stored in readable form, see
+[Security Model](security-model.md#data-at-rest).
 
 Removing the admin password (CLI recovery) also clears the JWT secret and the
 API key, which invalidates all outstanding sessions and any previously-issued
