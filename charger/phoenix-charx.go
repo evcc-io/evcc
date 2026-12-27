@@ -75,7 +75,7 @@ func NewPhoenixCharxFromConfig(ctx context.Context, other map[string]any) (api.C
 		return nil, err
 	}
 
-	if meter > 0 && meter != 65535 {
+	if meter > 0 {
 		implement.Has(wb, implement.Meter(wb.currentPower))
 		implement.Has(wb, implement.MeterEnergy(wb.totalEnergy))
 		implement.Has(wb, implement.PhaseCurrents(wb.currents))
