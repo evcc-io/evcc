@@ -15,7 +15,7 @@ import (
 const (
 	e3dcControlInterval        = time.Second
 	e3dcControlRefreshInterval = 8 * time.Second
-	e3dcControlInitInterval    = 4 * time.Second
+	e3dcControlRetryInterval   = 4 * time.Second
 )
 
 var errE3dcSessionChanged = errors.New("e3dc connection changed")
@@ -136,7 +136,7 @@ type batteryControl struct {
 	lastPowerMode e3dcPowerMode
 	lastPower     int32
 	refresh       e3dcDeadline
-	retryAt       e3dcDeadline
+	remoteCheck   e3dcDeadline
 
 	stop chan struct{}
 	done chan struct{}
@@ -243,7 +243,7 @@ func (m *batteryControl) run() {
 		select {
 		case <-m.stop:
 			return
-		case <-e3dcAfter(time.Now(), e3dcControlInitInterval).tick():
+		case <-e3dcAfter(time.Now(), e3dcControlRetryInterval).tick():
 		}
 	}
 
@@ -280,18 +280,29 @@ func (m *batteryControl) resetRegulation() {
 	m.refresh = e3dcDeadline{}
 }
 
-// step retries the latest mode until it succeeds. Only NORMAL may bypass the device's retry delay.
+// step retries the latest mode until it succeeds. Only NORMAL may bypass the remote control check.
 func (m *batteryControl) step(mode api.BatteryMode, revision uint64) e3dcDeadline {
 	now := time.Now()
-	if mode != api.BatteryNormal && m.retryAt.pending(now) {
-		return m.retryAt
+	if mode != api.BatteryNormal && !m.remoteCheck.at.IsZero() {
+		if m.remoteCheck.pending(now) {
+			return m.remoteCheck
+		}
+		if err := m.device.checkRemoteControl(); err != nil {
+			if !errors.Is(err, errE3dcRemoteBusy) {
+				m.device.log.ERROR.Printf("remote control status: %v", err)
+			}
+			m.remoteCheck = e3dcAfter(time.Now(), e3dcControlRetryInterval)
+			return m.remoteCheck
+		}
+		m.remoteCheck = e3dcDeadline{}
+		now = time.Now()
 	}
 
 	if mode != api.BatteryNormal && m.settingsSession != m.device.session.Load() {
 		m.resetRegulation()
 		if err := m.loadSettings(); err != nil {
 			m.device.log.ERROR.Printf("reload control settings: %v", err)
-			return e3dcAfter(time.Now(), e3dcControlInitInterval)
+			return e3dcAfter(time.Now(), e3dcControlRetryInterval)
 		}
 		now = time.Now()
 	}
@@ -300,12 +311,14 @@ func (m *batteryControl) step(mode api.BatteryMode, revision uint64) e3dcDeadlin
 	if err != nil {
 		m.resetRegulation()
 	}
-	var busy *e3dcBusyError
 	switch {
-	case errors.As(err, &busy):
-		m.retryAt = e3dcAfter(time.Now(), busy.retryAfter)
-		m.device.log.DEBUG.Printf("e3dc remote control busy, retry in %s", busy.retryAfter)
-		return m.retryAt
+	case errors.Is(err, errE3dcRemoteBusy):
+		m.remoteCheck = e3dcAfter(time.Now(), e3dcControlRetryInterval)
+		m.device.log.DEBUG.Printf("e3dc remote control busy, check again in %s", e3dcControlRetryInterval)
+		if mode == api.BatteryNormal {
+			return e3dcDeadline{}
+		}
+		return m.remoteCheck
 	case errors.Is(err, errBatteryModeChanged):
 		// The newer request already signalled modeWake.
 		return e3dcDeadline{}

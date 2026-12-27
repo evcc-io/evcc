@@ -336,9 +336,6 @@ func (m *E3dc) shutdown(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if req.Tag == rscp.EMS_REQ_REMOTE_CONTROL_STATUS {
-			return nil, net.ErrClosed
-		}
 		res, err := m.exchange([]rscp.Message{req})
 		if err != nil {
 			m.remote.active = false

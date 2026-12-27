@@ -3,27 +3,12 @@ package meter
 import (
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/spali/go-rscp/rscp"
 	"github.com/spf13/cast"
 )
 
-const e3dcBusyRetryFallback = 15 * time.Second
-
 var errE3dcRemoteBusy = errors.New(rscp.ERR_ALREADY_IN_USE.String())
-
-type e3dcBusyError struct {
-	retryAfter time.Duration
-}
-
-// Error includes the retry delay so logs show when the controller can try again.
-func (e *e3dcBusyError) Error() string {
-	return fmt.Sprintf("%s (retry in %s)", errE3dcRemoteBusy, e.retryAfter)
-}
-
-// Unwrap lets errors.Is recognize a busy device regardless of the retry delay.
-func (e *e3dcBusyError) Unwrap() error { return errE3dcRemoteBusy }
 
 // Access is serialized with connection changes by E3dc.mu.
 type e3dcRemoteControl struct {
@@ -32,50 +17,55 @@ type e3dcRemoteControl struct {
 
 type e3dcSend func(rscp.Message) ([]rscp.Message, error)
 
-// e3dcRetryInfo scans replies and nested fields for a busy error and the longest retry hint.
-// It interprets positive integer TIME_TO_RETRY values as seconds.
-func e3dcRetryInfo(messages []rscp.Message) (bool, time.Duration) {
-	var busy bool
-	var delay time.Duration
+// e3dcRemoteBusy recognizes conflicts in both top-level and nested responses.
+func e3dcRemoteBusy(messages []rscp.Message) bool {
 	for _, msg := range messages {
-		if msg.DataType == rscp.Error {
-			busy = busy || cast.ToUint32(msg.Value) == uint32(rscp.ERR_ALREADY_IN_USE)
-		} else if fields, ok := msg.Value.([]rscp.Message); ok {
-			nested, wait := e3dcRetryInfo(fields)
-			busy = busy || nested
-			delay = max(delay, wait)
-		} else if msg.Tag == rscp.EMS_PARAM_TIME_TO_RETRY {
-			switch msg.Value.(type) {
-			case uint8, int8, uint16, int16, uint32, int32, uint64, int64:
-				seconds, err := cast.ToInt64E(msg.Value)
-				if err == nil && seconds > 0 && seconds <= int64((1<<63-1)/time.Second) {
-					delay = max(delay, time.Duration(seconds)*time.Second)
-				}
-			}
+		if msg.DataType == rscp.Error && cast.ToUint32(msg.Value) == uint32(rscp.ERR_ALREADY_IN_USE) {
+			return true
+		}
+		if fields, ok := msg.Value.([]rscp.Message); ok && e3dcRemoteBusy(fields) {
+			return true
 		}
 	}
-	return busy, delay
+	return false
+}
+
+// checkRemoteControl requires an explicit inactive status after a rejected takeover.
+func (m *E3dc) checkRemoteControl() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	status, err := m.retryMessage(rscp.Message{Tag: rscp.EMS_REQ_REMOTE_CONTROL_STATUS}, rscp.EMS_REMOTE_CONTROL_STATUS)
+	if err != nil {
+		return err
+	}
+	if err := rscpError(*status); err != nil {
+		return err
+	}
+	fields, _ := status.Value.([]rscp.Message)
+	for _, field := range fields {
+		if field.Tag == rscp.EMS_PARAM_REMOTE_CONTROL_ACTIVE {
+			if active, ok := field.Value.(bool); ok && field.DataType == rscp.Bool {
+				if active {
+					return errE3dcRemoteBusy
+				}
+				return nil
+			}
+			break
+		}
+	}
+	return errors.New("missing or invalid e3dc remote control status")
 }
 
 // request validates the response and clears ownership if the device reports a conflict.
-// For a busy SET_POWER reply without a retry hint, it queries the remote control status once.
 func (r *e3dcRemoteControl) request(send e3dcSend, req rscp.Message, expected rscp.Tag) error {
 	replies, err := send(req)
 	if err != nil {
 		return fmt.Errorf("%s: %w", req.Tag, err)
 	}
-	if busy, delay := e3dcRetryInfo(replies); busy {
+	if e3dcRemoteBusy(replies) {
 		r.active = false
-		if delay == 0 && expected == rscp.EMS_SET_POWER {
-			status, statusErr := send(rscp.Message{Tag: rscp.EMS_REQ_REMOTE_CONTROL_STATUS})
-			if statusErr == nil && len(status) == 1 && status[0].Tag == rscp.EMS_REMOTE_CONTROL_STATUS {
-				_, delay = e3dcRetryInfo(status)
-			}
-		}
-		if delay == 0 {
-			delay = e3dcBusyRetryFallback
-		}
-		return fmt.Errorf("%s: %w", req.Tag, &e3dcBusyError{retryAfter: delay})
+		return fmt.Errorf("%s: %w", req.Tag, errE3dcRemoteBusy)
 	}
 	if len(replies) != 1 {
 		return fmt.Errorf("%s: unexpected response count: %d", req.Tag, len(replies))
