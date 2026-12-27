@@ -1,5 +1,5 @@
 import { test, expect, devices, type Page, type Locator } from "@playwright/test";
-import { start, stop, baseUrl } from "./evcc";
+import { start, stop, baseUrl, SERVER_TZ } from "./evcc";
 import {
   expectModalVisible,
   expectModalHidden,
@@ -272,9 +272,15 @@ test.describe("columns desktop", async () => {
   });
 });
 
-const date = new Date();
-const YEAR = date.getFullYear();
-const MONTH = date.getMonth() + 1;
+// current month as the ui shows it, in the time zone of the server
+const now = new Intl.DateTimeFormat("en-US", {
+  timeZone: SERVER_TZ,
+  year: "numeric",
+  month: "numeric",
+}).formatToParts(new Date());
+const nowPart = (type: string) => Number(now.find((p) => p.type === type)?.value);
+const YEAR = nowPart("year");
+const MONTH = nowPart("month");
 
 const openDownloadMenu = async (page: Page) => {
   const toggle = page.getByRole("button", { name: "Download" });

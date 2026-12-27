@@ -34,7 +34,7 @@ type PlanPreviewResponse struct {
 // planHandler returns the current plan
 func planHandler(lp loadpoint.API) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		maxPower := lp.EffectiveMaxPower()
+		maxPower := lp.PlanMaxPower()
 		planTime := lp.EffectivePlanTime()
 		id := lp.EffectivePlanId()
 
@@ -92,7 +92,7 @@ func staticPlanPreviewHandler(lp loadpoint.API) http.HandlerFunc {
 			return
 		}
 
-		maxPower := lp.EffectiveMaxPower()
+		maxPower := lp.PlanMaxPower()
 		requiredDuration := lp.GetPlanRequiredDuration(goal, maxPower)
 		strategy := lp.EffectivePlanStrategy()
 

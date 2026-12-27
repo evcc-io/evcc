@@ -11,6 +11,9 @@ import (
 	"github.com/evcc-io/evcc/util"
 )
 
+// ErrNoValue indicates that the fallback source was read but has no usable value
+var ErrNoValue = errors.New("no value")
+
 // fallbackPlugin provides a configured value, or reads it once from the fallback source if unset.
 // As setter it writes that value to the set target, ignoring the value passed in.
 type fallbackPlugin struct {
@@ -151,11 +154,11 @@ func (p *fallbackPlugin) value() (float64, error) {
 			return 0, fmt.Errorf("fallback: %w", err)
 		}
 		if !isFinite(v) {
-			return 0, fmt.Errorf("fallback: invalid value: %v", v)
+			return 0, fmt.Errorf("fallback: %w: %v", ErrNoValue, v)
 		}
 		// zero means unavailable, e.g. a decoded NaN register
 		if v == 0 {
-			return 0, errors.New("fallback: no value")
+			return 0, fmt.Errorf("fallback: %w", ErrNoValue)
 		}
 		p.val, p.read = v, true
 	}

@@ -30,12 +30,25 @@ func (m *ChargeTimer) StartCharge(continued bool) {
 	m.Lock()
 	defer m.Unlock()
 
-	m.start = m.clck.Now()
+	// charging may start before the status update detects it, keep a recent enable time
+	if m.start.IsZero() || m.clck.Since(m.start) > maxStartDelay {
+		m.start = m.clck.Now()
+	}
 
 	if continued {
 		m.charging = true
 	} else {
 		m.duration = 0
+	}
+}
+
+// EnableCharge records when the charger is enabled
+func (m *ChargeTimer) EnableCharge() {
+	m.Lock()
+	defer m.Unlock()
+
+	if !m.charging {
+		m.start = m.clck.Now()
 	}
 }
 
@@ -46,6 +59,7 @@ func (m *ChargeTimer) StopCharge() {
 
 	m.charging = false
 	m.duration += m.clck.Since(m.start)
+	m.start = time.Time{}
 }
 
 var _ ChargeResetter = (*ChargeTimer)(nil)
@@ -56,6 +70,9 @@ func (m *ChargeTimer) ResetCharge() {
 	defer m.Unlock()
 
 	m.duration = 0
+	if !m.charging {
+		m.start = time.Time{}
+	}
 }
 
 // ChargeDuration implements the api.ChargeTimer interface

@@ -17,6 +17,7 @@ requirements:
     de: Zu den Details wie man den Wechselrichter verbindet siehe die Sofar Solar Installations Anleitung von [homeassistant-solax-modbus.readthedocs.io](https://homeassistant-solax-modbus.readthedocs.io/en/latest/sofar-installation/).
     en: For more details on how to establish a connection to the inverter see the Sofar Solar installation doc at [homeassistant-solax-modbus.readthedocs.io](https://homeassistant-solax-modbus.readthedocs.io/en/latest/sofar-installation/).
 capabilities: ["battery-control"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -226,7 +227,8 @@ render: |
       decode: uint16
   {{- if not .slave }}
   {{- $charge := .maxchargepower | int }}
-  {{- $discharge := mod (sub 4294967296 (.maxdischargepower | int)) 4294967296 }}
+  {{- /* float literals: 2^32 as int (or sprig int64 string) overflows/zeroes on 32-bit, float64 converts to int64 */}}
+  {{- $discharge := mod (sub 4294967296.0 (.maxdischargepower | int)) 4294967296.0 }}
   batterymode:
     source: switch
     switch:

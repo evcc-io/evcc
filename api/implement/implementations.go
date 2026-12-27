@@ -56,6 +56,36 @@ func (i *iBatteryController) SetBatteryMode(p0 api.BatteryMode) error {
 	return i.batteryController1(p0)
 }
 
+func BatteryGridChargeExempt(batteryGridChargeExempt0 func() bool) api.BatteryGridChargeExempt {
+	if batteryGridChargeExempt0 == nil {
+		return nil
+	}
+	return &iBatteryGridChargeExempt{batteryGridChargeExempt0}
+}
+
+type iBatteryGridChargeExempt struct {
+	batteryGridChargeExempt0 func() bool
+}
+
+func (i *iBatteryGridChargeExempt) GridChargeExempt() bool {
+	return i.batteryGridChargeExempt0()
+}
+
+func BatteryGridChargeLimiter(batteryGridChargeLimiter0 func() (float64, error)) api.BatteryGridChargeLimiter {
+	if batteryGridChargeLimiter0 == nil {
+		return nil
+	}
+	return &iBatteryGridChargeLimiter{batteryGridChargeLimiter0}
+}
+
+type iBatteryGridChargeLimiter struct {
+	batteryGridChargeLimiter0 func() (float64, error)
+}
+
+func (i *iBatteryGridChargeLimiter) GetGridChargePower() (float64, error) {
+	return i.batteryGridChargeLimiter0()
+}
+
 func BatteryPowerLimiter(batteryPowerLimiter0 func() (float64, float64, error)) api.BatteryPowerLimiter {
 	if batteryPowerLimiter0 == nil {
 		return nil
@@ -211,24 +241,29 @@ func (i *iCurtailer) SetCurtailPercent(p0 int) error {
 	return i.curtailer1(p0)
 }
 
-func Dimmer(dimmer0 func(bool) error, dimmer1 func() (bool, error)) api.Dimmer {
-	if dimmer0 == nil || dimmer1 == nil {
+func Dimmer(dimmer0 func(bool, float64) error, dimmer1 func() float64, dimmer2 func() (bool, error)) api.Dimmer {
+	if dimmer0 == nil || dimmer1 == nil || dimmer2 == nil {
 		return nil
 	}
-	return &iDimmer{dimmer0, dimmer1}
+	return &iDimmer{dimmer0, dimmer1, dimmer2}
 }
 
 type iDimmer struct {
-	dimmer0 func(bool) error
-	dimmer1 func() (bool, error)
+	dimmer0 func(bool, float64) error
+	dimmer1 func() float64
+	dimmer2 func() (bool, error)
 }
 
-func (i *iDimmer) Dim(p0 bool) error {
-	return i.dimmer0(p0)
+func (i *iDimmer) Dim(p0 bool, p1 float64) error {
+	return i.dimmer0(p0, p1)
+}
+
+func (i *iDimmer) DimPower() float64 {
+	return i.dimmer1()
 }
 
 func (i *iDimmer) Dimmed() (bool, error) {
-	return i.dimmer1()
+	return i.dimmer2()
 }
 
 func Identifier(identifier0 func() ([]string, error)) api.Identifier {

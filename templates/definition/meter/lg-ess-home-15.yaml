@@ -4,6 +4,7 @@ products:
     description:
       generic: ESS Home 15
 capabilities: ["battery-control"]
+protocols: [http]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -18,6 +19,7 @@ params:
         Alternativ kann die Registriernummer für Administratorlogin verwendet werden.
   - name: registration
     advanced: true
+    mask: true
     example: "DE200..."
     description:
       en: Registration ID

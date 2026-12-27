@@ -265,8 +265,7 @@
 										<span v-if="batteryGridChargeActive">
 											{{ $t("main.energyflow.batteryGridChargeActive") }}
 											<span class="text-nowrap"
-												>(≤ <u>{{ batteryGridChargeLimitFmt }}</u
-												>)</span
+												>(≤ <u>{{ batteryGridChargeLimitFmt }}</u>)</span
 											>
 										</span>
 										<span v-else>
@@ -320,6 +319,7 @@ import settings from "@/settings";
 import collector from "@/mixins/collector.js";
 import { defineComponent, type PropType } from "vue";
 import {
+	OPTIMIZER_AUTOMATIC,
 	SMART_COST_TYPE,
 	type BATTERY_MODE,
 	type Battery,
@@ -356,6 +356,7 @@ export default defineComponent({
 		batteryGridChargeLimit: { type: Number },
 		batteryGridChargeActive: { type: Boolean },
 		batteryMode: { type: String as PropType<BATTERY_MODE> },
+		optimizerAutomatic: { type: String as PropType<OPTIMIZER_AUTOMATIC> },
 		tariffGrid: { type: Number },
 		tariffFeedIn: { type: Number, default: 0 },
 		tariffCo2: { type: Number },
@@ -522,6 +523,10 @@ export default defineComponent({
 			return this.fmtPricePerKWh(this.tariffGrid, this.currency, true);
 		},
 		batteryGridChargeLimitSet() {
+			// the optimizer replaces the grid charge limit in automatic mode
+			if (this.optimizerAutomatic && this.optimizerAutomatic !== OPTIMIZER_AUTOMATIC.OFF) {
+				return false;
+			}
 			return (
 				this.batteryGridChargeLimit !== null && this.batteryGridChargeLimit !== undefined
 			);

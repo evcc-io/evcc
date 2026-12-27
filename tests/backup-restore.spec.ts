@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { start, stop, baseUrl, restart } from "./evcc";
 import {
   openMoreMenu,
@@ -8,9 +8,72 @@ import {
   expectAppEvent,
 } from "./utils";
 import fs from "fs";
-import path from "path";
 
 test.use({ baseURL: baseUrl() });
+
+const ADMIN_PASSWORD = "secret";
+const AUTH_FLAGS = ["--disable-onboarding"];
+const INITIAL_TITLE = "My Home Base";
+const CHANGED_TITLE = "Changed Title";
+
+async function login(page: Page) {
+  const loginModal = page.getByTestId("login-modal");
+  await expectModalVisible(loginModal);
+  await loginModal.getByLabel("Administrator Password", { exact: true }).fill(ADMIN_PASSWORD);
+  await loginModal.getByRole("button", { name: "Login" }).click();
+  await expectModalHidden(loginModal);
+}
+
+async function setTitle(page: Page, title: string) {
+  await page.getByTestId("generalconfig-site").getByRole("button", { name: "edit" }).click();
+  const titleModal = page.getByTestId("site-modal");
+  await expectModalVisible(titleModal);
+  await titleModal.getByLabel("Title").fill(title);
+  await titleModal.getByRole("button", { name: "Save" }).click();
+  await expectModalHidden(titleModal);
+  await expect(page.getByTestId("generalconfig-site")).toContainText(title);
+}
+
+async function openBackupConfirm(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "Backup & Restore" }).click();
+  const modal = page.getByTestId("backup-restore-modal");
+  await expectModalVisible(modal);
+  await modal.getByRole("button", { name: "Download backup..." }).click();
+  const confirmModal = page.getByTestId("backup-restore-confirm-modal");
+  await expectModalVisible(confirmModal);
+  return confirmModal;
+}
+
+async function openRestoreConfirm(page: Page, file: string): Promise<Locator> {
+  await page.getByRole("button", { name: "Backup & Restore" }).click();
+  const modal = page.getByTestId("backup-restore-modal");
+  await expectModalVisible(modal);
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await modal.getByText("Browse").click();
+  await (await fileChooserPromise).setFiles(file);
+  await modal.getByRole("button", { name: "Restore..." }).click();
+  const confirmModal = page.getByTestId("backup-restore-confirm-modal");
+  await expectModalVisible(confirmModal);
+  return confirmModal;
+}
+
+async function closeBackupModal(page: Page) {
+  const modal = page.getByTestId("backup-restore-modal");
+  await expectModalVisible(modal);
+  await modal.getByRole("button", { name: "Close" }).click();
+  await expectModalHidden(modal);
+}
+
+async function expectRestored(page: Page, flags?: string[]) {
+  await expect(page.getByTestId("offline-indicator")).toHaveAttribute("aria-hidden", "false");
+  await restart(undefined, flags, true);
+  await expect(page.getByTestId("offline-indicator")).toHaveAttribute("aria-hidden", "true");
+
+  // redirects to main ui
+  await expect(page).toHaveURL("/#/");
+  await page.goto("/#/config");
+  await expect(page.getByTestId("generalconfig-site")).toContainText(INITIAL_TITLE);
+}
 
 test.describe("reset", async () => {
   test("reset sessions", async ({ page }) => {
@@ -33,7 +96,9 @@ test.describe("reset", async () => {
     await modal.getByRole("button", { name: "Reset..." }).click();
     const confirmModal = page.getByTestId("backup-restore-confirm-modal");
     await expectModalVisible(confirmModal);
-    await expect(confirmModal.getByLabel("Administrator Password")).not.toBeVisible(); // disable auth mode
+    await expect(
+      confirmModal.getByLabel("Administrator Password", { exact: true })
+    ).not.toBeVisible(); // disable auth mode
     await confirmModal.getByRole("button", { name: "Reset & restart" }).click();
     await expectModalHidden(confirmModal);
     await expectModalHidden(modal);
@@ -87,7 +152,9 @@ test.describe("reset", async () => {
     await modal.getByRole("button", { name: "Reset..." }).click();
     const confirmModal = page.getByTestId("backup-restore-confirm-modal");
     await expectModalVisible(confirmModal);
-    await expect(confirmModal.getByLabel("Administrator Password")).not.toBeVisible(); // disable auth mode
+    await expect(
+      confirmModal.getByLabel("Administrator Password", { exact: true })
+    ).not.toBeVisible(); // disable auth mode
     await confirmModal.getByRole("button", { name: "Reset & restart" }).click();
     await expectModalHidden(confirmModal);
     await expectModalHidden(modal);
@@ -112,20 +179,10 @@ test.describe("reset", async () => {
 });
 
 test.describe("backup and restore", async () => {
-  test("download backup and restore from file", async ({ page }) => {
-    const initialTitle = "My Home Base";
-    const changedTitle = "Changed Title";
-
+  test("unencrypted", async ({ page }, testInfo) => {
     await start();
     await page.goto("/#/config");
-
-    // set initial title
-    await page.getByTestId("generalconfig-site").getByRole("button", { name: "edit" }).click();
-    const titleModal = page.getByTestId("site-modal");
-    await expectModalVisible(titleModal);
-    await titleModal.getByLabel("Title").fill(initialTitle);
-    await titleModal.getByRole("button", { name: "Save" }).click();
-    await expectModalHidden(titleModal);
+    await setTitle(page, INITIAL_TITLE);
 
     // create grid meter
     await page.getByTestId("add-grid").click();
@@ -135,144 +192,216 @@ test.describe("backup and restore", async () => {
     await meterModal.getByLabel("Power").fill("2000");
     await meterModal.getByRole("button", { name: "Save" }).click();
     await expectModalHidden(meterModal);
-
-    // verify initial state
     await expect(page.getByTestId("grid")).toBeVisible();
-    await expect(page.getByTestId("generalconfig-site")).toContainText(initialTitle);
-
-    // open backup & restore modal
-    await page.getByRole("button", { name: "Backup & Restore" }).click();
-    const backupModal = page.getByTestId("backup-restore-modal");
-    await expectModalVisible(backupModal);
 
     // download backup
+    const backupConfirmModal = await openBackupConfirm(page);
+    await backupConfirmModal.getByRole("checkbox", { name: "Encrypt backup" }).uncheck();
+    await expect(backupConfirmModal).toContainText(
+      "The file contains your passwords and access tokens in readable form."
+    );
+    await expect(backupConfirmModal.getByLabel("Backup password")).not.toBeVisible();
     const downloadPromise = page.waitForEvent("download");
-    await backupModal.getByRole("button", { name: "Download backup..." }).click();
-
-    // download backup confirm
-    const backupConfirmModal = page.getByTestId("backup-restore-confirm-modal");
-    await expectModalVisible(backupConfirmModal);
     await backupConfirmModal.getByRole("button", { name: "Download backup" }).click();
     const download = await downloadPromise;
     await expectModalHidden(backupConfirmModal);
-    await expectModalVisible(backupModal);
-    await backupModal.locator(".btn-close").click();
-    await expectModalHidden(backupModal);
+    await closeBackupModal(page);
+
+    expect(download.suggestedFilename()).toContain("evcc-backup-");
+    expect(download.suggestedFilename()).not.toContain(".age");
+    const file = testInfo.outputPath(download.suggestedFilename());
+    await download.saveAs(file);
+    expect(fs.readFileSync(file).subarray(0, 15).toString()).toBe("SQLite format 3");
 
     // change title and delete meter
-    await page.getByTestId("generalconfig-site").getByRole("button", { name: "edit" }).click();
-    await expectModalVisible(titleModal);
-    await titleModal.getByLabel("Title").fill(changedTitle);
-    await titleModal.getByRole("button", { name: "Save" }).click();
-    await expectModalHidden(titleModal);
+    await setTitle(page, CHANGED_TITLE);
     await page.getByTestId("grid").getByRole("button", { name: "edit" }).click();
     const gridModal = page.getByTestId("meter-modal");
     await expectModalVisible(gridModal);
     await gridModal.getByRole("button", { name: "Delete" }).click();
     await expectModalHidden(gridModal);
-
-    // verify changes
     await expect(page.getByTestId("grid")).not.toBeVisible();
-    await expect(page.getByTestId("generalconfig-site")).toContainText(changedTitle);
 
     // restore
-    await page.getByRole("button", { name: "Backup & Restore" }).click();
-    await expectModalVisible(backupModal);
-
-    // prepare backup file
-    const downloadPath = await download.path();
-    const dbPath = path.join(path.dirname(downloadPath), "backup.db");
-    fs.copyFileSync(downloadPath, dbPath);
-
-    const fileChooserPromise = page.waitForEvent("filechooser");
-    await backupModal.getByText("Browse").click();
-    const fileChooser = await fileChooserPromise;
-    await fileChooser.setFiles(dbPath);
-    const restoreButton = backupModal.getByRole("button", { name: "Restore..." });
-    await expect(restoreButton).toBeEnabled({ timeout: 3000 });
-    await restoreButton.click();
-
-    // confirm restore
-    const restoreConfirmModal = page.getByTestId("backup-restore-confirm-modal");
-    await expectModalVisible(restoreConfirmModal);
+    const restoreConfirmModal = await openRestoreConfirm(page, file);
+    await expect(restoreConfirmModal.getByLabel("Backup password")).not.toBeVisible();
     await restoreConfirmModal.getByRole("button", { name: "Restore & restart" }).click();
     await expectModalHidden(restoreConfirmModal);
-
-    // restart after restore
-    await expect(page.getByTestId("offline-indicator")).toHaveAttribute("aria-hidden", "false");
-    await restart(undefined, undefined, true);
-    await expect(page.getByTestId("offline-indicator")).toHaveAttribute("aria-hidden", "true");
-
-    // redirect to main ui with initial title
-    await expect(
-      page.getByTestId("header").getByRole("heading", { name: initialTitle })
-    ).toBeVisible();
-
-    // verify initial state in config ui
-    await page.goto("/#/config");
+    await expectRestored(page);
     await expect(page.getByTestId("grid")).toBeVisible();
-    await expect(page.getByTestId("generalconfig-site")).toContainText(initialTitle);
     await stop();
   });
 
-  test("backup with authentication", async ({ page }) => {
-    // start with auth enabled
-    await start(undefined, "password.sql", ["--disable-onboarding"]);
+  test("encrypted with backup password", async ({ page }, testInfo) => {
+    const backupPassword = "bäckup-päss€";
+
+    await start();
     await page.goto("/#/config");
+    await setTitle(page, INITIAL_TITLE);
 
-    // login to access config
-    const loginModal = page.getByTestId("login-modal");
-    await expectModalVisible(loginModal);
-    await loginModal.getByLabel("Password").fill("secret");
-    await loginModal.getByRole("button", { name: "Login" }).click();
-    await expectModalHidden(loginModal);
+    // download backup
+    const backupConfirmModal = await openBackupConfirm(page);
+    await expect(
+      backupConfirmModal.getByRole("checkbox", { name: "Encrypt backup" })
+    ).toBeChecked();
+    await expect(
+      backupConfirmModal.getByLabel("Administrator Password", { exact: true })
+    ).not.toBeVisible();
+    await backupConfirmModal.getByLabel("Backup password").fill("   ");
+    await backupConfirmModal.getByLabel("Repeat password").fill("   ");
+    await backupConfirmModal.getByRole("button", { name: "Download backup" }).click();
+    await expect(
+      backupConfirmModal.getByText("Password must not start or end with a space.")
+    ).toBeVisible();
+    await backupConfirmModal.getByLabel("Backup password").fill(backupPassword);
+    await backupConfirmModal.getByLabel("Repeat password").fill("typo");
+    await backupConfirmModal.getByRole("button", { name: "Download backup" }).click();
+    await expect(backupConfirmModal.getByText("Passwords do not match")).toBeVisible();
+    await backupConfirmModal.getByLabel("Repeat password").fill(backupPassword);
+    const downloadPromise = page.waitForEvent("download");
+    await backupConfirmModal.getByRole("button", { name: "Download backup" }).click();
+    const download = await downloadPromise;
+    await expectModalHidden(backupConfirmModal);
+    await closeBackupModal(page);
 
-    // open backup & restore modal
-    await page.getByRole("button", { name: "Backup & Restore" }).click();
-    const backupModal = page.getByTestId("backup-restore-modal");
-    await expectModalVisible(backupModal);
+    expect(download.suggestedFilename()).toContain(".db.age");
+    const file = testInfo.outputPath(download.suggestedFilename());
+    await download.saveAs(file);
+    expect(fs.readFileSync(file).subarray(0, 21).toString()).toBe("age-encryption.org/v1");
 
-    // try wrong password
-    await backupModal.getByRole("button", { name: "Download backup..." }).click();
-    const backupConfirmModal = page.getByTestId("backup-restore-confirm-modal");
-    await expectModalVisible(backupConfirmModal);
-    const passwordField = backupConfirmModal.getByLabel("Administrator Password");
-    await expect(passwordField).toBeVisible();
+    await setTitle(page, CHANGED_TITLE);
+
+    // restore
+    const restoreConfirmModal = await openRestoreConfirm(page, file);
+    await expect(restoreConfirmModal).toContainText(
+      "The backup is encrypted. Enter the password that was used when it was created."
+    );
+    await restoreConfirmModal.getByLabel("Backup password").fill("wrong");
+    await restoreConfirmModal.getByRole("button", { name: "Restore & restart" }).click();
+    await expect(restoreConfirmModal.getByText("Backup password is incorrect.")).toBeVisible();
+    await restoreConfirmModal.getByLabel("Backup password").fill(backupPassword);
+    await restoreConfirmModal.getByRole("button", { name: "Restore & restart" }).click();
+    await expectModalHidden(restoreConfirmModal);
+    await expectRestored(page);
+    await stop();
+  });
+
+  test("encrypted with admin password", async ({ page }, testInfo) => {
+    await start(undefined, "password.sql", AUTH_FLAGS);
+    await page.goto("/#/config");
+    await login(page);
+    await setTitle(page, INITIAL_TITLE);
+
+    // download backup
+    const backupConfirmModal = await openBackupConfirm(page);
+    await expect(
+      backupConfirmModal.getByRole("checkbox", { name: "Encrypt backup" })
+    ).toBeChecked();
+    await expect(backupConfirmModal).toContainText(
+      "Protected with your administrator password. You need this password to restore the backup."
+    );
+    await expect(backupConfirmModal.getByLabel("Backup password")).not.toBeVisible();
+    const passwordField = backupConfirmModal.getByLabel("Administrator Password", { exact: true });
     await passwordField.fill("wrongpassword");
     await backupConfirmModal.getByRole("button", { name: "Download backup" }).click();
     await expect(backupConfirmModal.getByText("Password is invalid.")).toBeVisible();
-    await passwordField.clear();
-    await passwordField.fill("secret");
+    await passwordField.fill(ADMIN_PASSWORD);
     const downloadPromise = page.waitForEvent("download");
     await backupConfirmModal.getByRole("button", { name: "Download backup" }).click();
-    await expectModalHidden(backupConfirmModal);
-
-    // verify backup was downloaded successfully
     const download = await downloadPromise;
-    await expect(download.suggestedFilename()).toContain("evcc-backup");
+    await expectModalHidden(backupConfirmModal);
+    await closeBackupModal(page);
+
+    expect(download.suggestedFilename()).toContain(".db.age");
+    const file = testInfo.outputPath(download.suggestedFilename());
+    await download.saveAs(file);
+    expect(fs.readFileSync(file).subarray(0, 21).toString()).toBe("age-encryption.org/v1");
+
+    await setTitle(page, CHANGED_TITLE);
+
+    // restore
+    const restoreConfirmModal = await openRestoreConfirm(page, file);
+    await expect(restoreConfirmModal.getByLabel("Backup password")).not.toBeVisible();
+    await restoreConfirmModal
+      .getByLabel("Administrator Password", { exact: true })
+      .fill(ADMIN_PASSWORD);
+    await restoreConfirmModal.getByRole("button", { name: "Restore & restart" }).click();
+    await expectModalHidden(restoreConfirmModal);
+    await expectRestored(page, AUTH_FLAGS);
+    await stop();
+  });
+
+  test("unencrypted with admin password", async ({ page }) => {
+    await start(undefined, "password.sql", AUTH_FLAGS);
+    await page.goto("/#/config");
+    await login(page);
+
+    const backupConfirmModal = await openBackupConfirm(page);
+    await backupConfirmModal.getByRole("checkbox", { name: "Encrypt backup" }).uncheck();
+    await backupConfirmModal
+      .getByLabel("Administrator Password", { exact: true })
+      .fill(ADMIN_PASSWORD);
+    const downloadPromise = page.waitForEvent("download");
+    await backupConfirmModal.getByRole("button", { name: "Download backup" }).click();
+    const download = await downloadPromise;
+
+    expect(download.suggestedFilename()).toContain("evcc-backup-");
+    expect(download.suggestedFilename()).not.toContain(".age");
+    await stop();
+  });
+
+  test("restore with different password", async ({ page }, testInfo) => {
+    const backupPassword = "previous-secret";
+
+    await start(undefined, "password.sql", AUTH_FLAGS);
+    await page.goto("/#/config");
+    await login(page);
+    await setTitle(page, INITIAL_TITLE);
+
+    const backup = await page.request.get("/api/db/backup", {
+      headers: { "X-Admin-Password": ADMIN_PASSWORD, "X-Backup-Password": backupPassword },
+    });
+    expect(backup.status()).toBe(200);
+    const file = testInfo.outputPath("backup.db.age");
+    fs.writeFileSync(file, await backup.body());
+
+    await setTitle(page, CHANGED_TITLE);
+
+    const restoreConfirmModal = await openRestoreConfirm(page, file);
+    await expect(restoreConfirmModal.getByLabel("Backup password")).not.toBeVisible();
+    await restoreConfirmModal
+      .getByLabel("Administrator Password", { exact: true })
+      .fill(ADMIN_PASSWORD);
+    await restoreConfirmModal.getByRole("button", { name: "Restore & restart" }).click();
+    await expect(restoreConfirmModal).toContainText(
+      "The backup is encrypted. Enter the password that was used when it was created."
+    );
+    await restoreConfirmModal.getByLabel("Backup password").fill("wrong");
+    await restoreConfirmModal.getByRole("button", { name: "Restore & restart" }).click();
+    await expect(restoreConfirmModal.getByText("Backup password is incorrect.")).toBeVisible();
+    await restoreConfirmModal.getByLabel("Backup password").fill(backupPassword);
+    await restoreConfirmModal.getByRole("button", { name: "Restore & restart" }).click();
+    await expectModalHidden(restoreConfirmModal);
+    await expectRestored(page, AUTH_FLAGS);
     await stop();
   });
 });
 
 test.describe("backup in app context", async () => {
-  test("download backup dispatches GET event with X-Admin-Password header", async ({ page }) => {
+  test("download dispatches GET event with password headers", async ({ page }) => {
     await enableAppContext(page);
     await start();
     await page.goto("/#/config");
 
-    await page.getByRole("button", { name: "Backup & Restore" }).click();
-    const backupModal = page.getByTestId("backup-restore-modal");
-    await expectModalVisible(backupModal);
-
-    await backupModal.getByRole("button", { name: "Download backup..." }).click();
-    const backupConfirmModal = page.getByTestId("backup-restore-confirm-modal");
-    await expectModalVisible(backupConfirmModal);
-
+    const backupConfirmModal = await openBackupConfirm(page);
+    await backupConfirmModal.getByLabel("Backup password").fill("bäckup");
+    await backupConfirmModal.getByLabel("Repeat password").fill("bäckup");
     await backupConfirmModal.getByRole("button", { name: "Download backup" }).click();
+    // native http clients need ascii header values
     expect(await expectAppEvent(page)).toMatchObject({
       type: "download",
       url: expect.stringContaining("/api/db/backup"),
-      headers: { "X-Admin-Password": "" },
+      headers: { "X-Admin-Password": "", "X-Backup-Password": "=?UTF-8?B?YsOkY2t1cA==?=" },
     });
     await stop();
   });

@@ -1,55 +1,75 @@
-{{/* battery params, power limits fall back to the device maximum */}}
-{{ define "sma-battery-params" }}
-{{- include "battery-capacity" . }}
-{{- include "battery-minmaxsoc" . }}
-maxchargepower:
+{{ define "sma-maxacpower" }}
+maxacpower: # nameplate rating, a configured value overrides it
   source: fallback
-  value: {{ .maxchargepower | default "" }}
+  value: {{ with .maxacpower }}{{ . }}{{ end }}
   fallback:
     source: modbus
     {{- include "modbus" . | indent 4 }}
     register:
-      address: 40189 # SMA Modbus Profile: BatConv.WMaxCha
-      type: holding
-      decode: uint32nan
-maxdischargepower:
-  source: fallback
-  value: {{ .maxdischargepower | default "" }}
-  fallback:
-    source: modbus
-    {{- include "modbus" . | indent 4 }}
-    register:
-      address: 40191 # SMA Modbus Profile: BatConv.WMaxDsch
+      address: 30203 # SMA Modbus Profile: Operation.HealthStt.Ok, nominal power (W)
       type: holding
       decode: uint32nan
 {{- end }}
 
-{{/* fallback setter writing the configured power limit, or the device maximum, to register .write */}}
-{{ define "sma-battery-limit" }}
-{{- $value := .root.maxchargepower }}
-{{- $read := 40189 }}
-{{- $readname := "BatConv.WMaxCha" }}
-{{- if eq .limit "discharge" }}
-{{- $value = .root.maxdischargepower }}
-{{- $read = 40191 }}
-{{- $readname = "BatConv.WMaxDsch" }}
+{{ define "sma-capacity" }}
+capacity: # nameplate rating, a configured value overrides it
+  source: fallback
+  value: {{ with .capacity }}{{ . }}{{ end }}
+  fallback:
+    source: modbus
+    {{- include "modbus" . | indent 4 }}
+    register:
+      address: 40187 # SMA Modbus Profile: Bat.CapacRtgWh, nominal battery capacity (Wh)
+      type: holding
+      decode: uint32nan
+    scale: 0.001 # Wh to kWh
 {{- end }}
-value: {{ $value | default "" }}
-fallback:
-  source: modbus
-  {{- include "modbus" .root | indent 2 }}
-  register:
-    address: {{ $read }} # SMA Modbus Profile: {{ $readname }}
-    type: holding
-    decode: uint32nan
-{{- if .negate }}
-scale: -1
+
+{{ define "sma-battery-power" }}
+maxchargepower: # nameplate rating, a configured value overrides it
+  source: fallback
+  value: {{ with .maxchargepower }}{{ . }}{{ end }}
+  fallback:
+    {{- include "sma-rating-charge" . | indent 4 }}
+maxdischargepower: # nameplate rating, a configured value overrides it
+  source: fallback
+  value: {{ with .maxdischargepower }}{{ . }}{{ end }}
+  fallback:
+    {{- include "sma-rating-discharge" . | indent 4 }}
 {{- end }}
-set:
-  source: modbus
-  {{- include "modbus" .root | indent 2 }}
-  register:
-    address: {{ .write }} # SMA Modbus Profile: {{ .name }}
-    type: writemultiple
-    decode: {{ if .negate }}int32{{ else }}uint32{{ end }}
+
+{{ define "sma-rating-charge" }}
+source: modbus
+{{- include "modbus" . }}
+register:
+  address: 40189 # SMA Modbus Profile: BatConv.WMaxCha, maximum battery converter charge power (W)
+  type: holding
+  decode: uint32nan
+{{- end }}
+
+{{ define "sma-rating-discharge" }}
+source: modbus
+{{- include "modbus" . }}
+register:
+  address: 40191 # SMA Modbus Profile: BatConv.WMaxDsch, maximum battery converter discharge power (W)
+  type: holding
+  decode: uint32nan
+{{- end }}
+
+{{/* writes the configured power limit or the nameplate rating as setpoint, args: ctx, rating (charge|discharge), address, comment, decode, scale */}}
+{{ define "sma-rated-setpoint" }}
+- source: fallback
+  value: {{ with index .ctx (printf "max%spower" .rating) }}{{ . }}{{ end }} # configured value overrides the rating
+  fallback:
+    {{- include (printf "sma-rating-%s" .rating) .ctx | indent 4 }}
+  {{- with .scale }}
+  scale: {{ . }}
+  {{- end }}
+  set:
+    source: modbus
+    {{- include "modbus" .ctx | indent 4 }}
+    register:
+      address: {{ .address }} # {{ .comment }}
+      type: writemultiple
+      decode: {{ default "uint32" .decode }}
 {{- end }}

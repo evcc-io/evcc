@@ -20,6 +20,8 @@ const (
 
 	HemsTypeSMA = "sma"
 
+	inheritPrefix = "..." // text prefix, appends to the inherited text instead of replacing it
+
 	ModbusChoiceRS485    = "rs485"
 	ModbusChoiceTCPIP    = "tcpip"
 	ModbusChoiceUDP      = "udp"
@@ -36,6 +38,8 @@ const (
 	ModbusParamHost     = "host"
 	ModbusParamPort     = "port"
 	ModbusParamRTU      = "rtu"
+	ModbusParamTLS      = "tls"
+	ModbusParamInsecure = "insecure"
 	ModbusParamDelay    = "delay"
 	ModbusParamTimeout  = "timeout"
 )
@@ -53,7 +57,7 @@ var (
 	ModbusParams = []string{
 		ModbusParamId, ModbusParamDevice, ModbusParamBaudrate, ModbusParamComset,
 		ModbusParamURI, ModbusParamHost, ModbusParamPort, ModbusParamRTU,
-		ModbusParamDelay, ModbusParamTimeout,
+		ModbusParamTLS, ModbusParamInsecure, ModbusParamDelay, ModbusParamTimeout,
 	}
 
 	ModbusConnectionTypes = []string{
@@ -62,11 +66,12 @@ var (
 )
 
 const (
-	RequirementSponsorship = "sponsorship" // Sponsorship is required
-	RequirementSkipTest    = "skiptest"    // Template should be rendered but not tested
+	RequirementSponsorship  = "sponsorship"  // Sponsorship is required
+	RequirementSkipTest     = "skiptest"     // Template should be rendered but not tested
+	RequirementRemoteAccess = "remoteaccess" // Remote access must be enabled, e.g. for public callback endpoints
 )
 
-var ValidRequirements = []string{RequirementSponsorship, RequirementSkipTest}
+var ValidRequirements = []string{RequirementSponsorship, RequirementSkipTest, RequirementRemoteAccess}
 
 var predefinedTemplateProperties = slices.Concat(
 	[]string{"type", "template", "name"}, ModbusParams, ModbusConnectionTypes,
@@ -206,6 +211,7 @@ func (c Caveat) MarshalJSON() ([]byte, error) {
 // 2. in defaults.yaml presets: can ne referenced in 1 and some values set here can be overwritten in 1. See OverwriteProperties method
 // 3. in defaults.yaml modbus section: are referenced in 1 by a `name:modbus` param entry. Some values here can be overwritten in 1.
 // 4. in defaults.yaml param section: defaults for some params
+// 5. in defaults.yaml param section with name suffix, e.g. `maxchargepower+set`: overrides some properties of 4. when referenced by that name in 1. or 2.
 // Generelle Reihenfolge der Werte (außer Description, Default, Type):
 // 1. defaults.yaml param section
 // 2. defaults.yaml presets
@@ -221,6 +227,7 @@ type Param struct {
 	Private     bool         `json:",omitempty"` // value should be redacted in bug reports, e.g. email, locations, ...
 	Advanced    bool         `json:",omitempty"` // cli if the user does not need to be asked. Requires a "Default" to be defined.
 	Deprecated  bool         `json:",omitempty"` // if the parameter is deprecated and thus should not be presented in the cli or docs
+	Readonly    bool         `json:",omitempty"` // display-only service value for copying, never part of the config
 	Default     string       `json:",omitempty"` // default value if no user value is provided in the configuration
 	Example     string       `json:",omitempty"` // cli example value
 	Value       string       `json:"-"`          // user provided value via cli configuration
@@ -232,6 +239,7 @@ type Param struct {
 	Class       string       `json:",omitempty"` // device class for Type "device", e.g. "charger"
 	Usage       string       `json:",omitempty"` // usage context the referenced device is configured for, e.g. "switch"
 	Service     string       `json:",omitempty"` // defines a service to provide choices
+	Fallback    bool         `json:",omitempty"` // an empty value is read from the device at runtime, the service provides the same value
 	Pattern     *Pattern     `json:",omitempty"` // regex pattern and examples for input validation
 
 	// TODO move somewhere else should not be part of the param definition
@@ -263,8 +271,24 @@ func (p *Param) DefaultValue(renderMode int) any {
 	return p.Default
 }
 
+// inherit replaces a leading `...` by the inherited text
+func (t *TextLanguage) inherit(from TextLanguage) {
+	replace := func(text *string, from string) {
+		if rest, ok := strings.CutPrefix(*text, inheritPrefix); ok && from != "" {
+			*text = from + rest
+		}
+	}
+
+	replace(&t.Generic, from.Generic)
+	replace(&t.DE, from.DE)
+	replace(&t.EN, from.EN)
+}
+
 // OverwriteProperties merges properties from parameter definition
 func (p *Param) OverwriteProperties(withParam Param) {
+	p.Description.inherit(withParam.Description)
+	p.Help.inherit(withParam.Help)
+
 	if err := mergo.Merge(p, &withParam); err != nil {
 		panic(err)
 	}

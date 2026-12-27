@@ -5,23 +5,24 @@ permissions: {}
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 0 * * *"
-  issue_comment:
-    types: [created]
+    - cron: "*/15 * * * *"
 
 jobs:
   stale:
+    concurrency: stale # runs share the _state cache key
     permissions:
+      actions: write # persist _state cache between runs
       contents: read
       issues: write
       pull-requests: write
-    runs-on: depot-ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11
         id: stale
         with:
           days-before-stale: 7
           days-before-close: 5
+          operations-per-run: 200
           exempt-issue-labels: "pinned,security,backlog,bug,waiting for feedback"
           exempt-pr-labels: "pinned,security,backlog,bug"
 
@@ -34,5 +35,6 @@ jobs:
           days-before-issue-close: 0
           days-before-pr-stale: -1
           days-before-pr-close: -1
+          operations-per-run: 200
           exempt-issue-labels: "pinned,security,backlog"
           close-issue-message: "Closing since the requested feedback was not provided. You can still comment with requested feedback and we'll reopen."

@@ -18,18 +18,15 @@ import {
 	type TooltipRow,
 	lineDefaults,
 } from "../Forecast/echarts";
-import type { EvoptData } from "./TimeSeriesDataTable.vue";
 import type { BatteryDetail, DemandDetail, DeviceColors } from "@/types/evcc";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
-import echartsChart from "@/mixins/echartsChart";
+import slotChart from "./slotChart";
 import colors from "@/colors";
 import { energyAxisScale, type EnergyAxisScale } from "@/utils/energyAxis";
 import LegendList from "../Sessions/LegendList.vue";
 import type { Legend } from "../Sessions/types";
 import {
-	slotTimes,
 	slotXAxis,
-	slotParents,
 	splitSlots,
 	dayBoundarySeries,
 	formatSlotRange,
@@ -53,12 +50,8 @@ interface StackEntry {
 export default defineComponent({
 	name: "ChargeChart",
 	components: { LegendList },
-	mixins: [formatter, echartsChart],
+	mixins: [formatter, slotChart],
 	props: {
-		evopt: {
-			type: Object as PropType<EvoptData>,
-			required: true,
-		},
 		batteryDetails: {
 			type: Array as PropType<BatteryDetail[]>,
 			required: true,
@@ -70,10 +63,6 @@ export default defineComponent({
 		demandColors: {
 			type: Array as PropType<string[]>,
 			default: () => [],
-		},
-		timestamp: {
-			type: String,
-			default: "",
 		},
 		batteryColors: {
 			type: Array as PropType<string[]>,
@@ -105,16 +94,6 @@ export default defineComponent({
 				...this.batteryEntries("vehicle"),
 				...this.batteryEntries("battery"),
 			];
-		},
-		// request slots beyond 48h may be clock hours, the chart shows them as quarters
-		parents(): number[] {
-			return slotParents(this.evopt.req.time_series.dt);
-		},
-		dt(): number[] {
-			return this.split(this.evopt.req.time_series.dt);
-		},
-		times(): number[] {
-			return slotTimes(this.timestamp, this.dt);
 		},
 		gridPower(): number[] {
 			const gridImport = this.split(this.evopt.res.grid_import || []);

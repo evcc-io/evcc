@@ -33,7 +33,7 @@ const Template: StoryFn<typeof ChargeChart> = (args) => ({
   setup() {
     return { args };
   },
-  template: `<div class="container px-0"><Card title="Charging Plan" subtitle="kW" edge-to-edge class="box-pull-out"><ChargeChart v-bind="args" /></Card></div>`,
+  template: `<div class="container px-0"><Card edge-to-edge class="box-pull-out"><ChargeChart v-bind="args" /></Card></div>`,
 });
 
 // nothing to break down, the backend sends no details

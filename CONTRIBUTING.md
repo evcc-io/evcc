@@ -97,18 +97,26 @@ make docker DOCKER_IMAGE=my/docker DOCKER_TAG=0815
 ### evcc Core
 
 To debug a local evcc build in VS Code, add the following entry to your `launch.json`.
-You can adjust the referred configuration as needed to e.g. use your live configuration.
+You can adjust the arguments as needed to e.g. use your live configuration (`-c evcc.yaml`).
 
 ```json
 {
-    "name": "Launch evcc local build with demo config",
+    "name": "Launch evcc local build in demo mode",
     "type": "go",
     "request": "launch",
     "mode": "auto",
     "program": "${workspaceFolder}",
-    "args": ["-c", "${workspaceFolder}/cmd/demo.yaml"],
+    "args": ["--demo"],
     "cwd": "${workspaceFolder}",
 },
+```
+
+Demo mode keeps its data in memory and locks the configuration UI. To keep the data and
+modify the configuration, seed a database file once and then run it without `--demo`:
+
+```sh
+evcc --demo --database ~/evcc-demo.db
+evcc --database ~/evcc-demo.db
 ```
 
 ### UI

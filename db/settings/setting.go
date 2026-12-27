@@ -145,6 +145,24 @@ func SetJson(key string, val any) error {
 	return err
 }
 
+// Value is a JSON encoded setting of type T, named by its key
+type Value[T any] string
+
+// Get returns the setting, the zero value if it is missing or invalid
+func (k Value[T]) Get() T {
+	var res T
+	if err := Json(string(k), &res); err != nil {
+		var zero T
+		return zero
+	}
+	return res
+}
+
+// Set stores the setting
+func (k Value[T]) Set(val T) error {
+	return SetJson(string(k), val)
+}
+
 func SetYaml(key string, val any) error {
 	var b bytes.Buffer
 	err := yaml.NewEncoder(&b).Encode(val)
