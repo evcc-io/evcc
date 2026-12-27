@@ -108,15 +108,19 @@ func TestSiteBatteryChargeFlexibleShedsFirst(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, c.Update(nil))
 
-	site := demandSite(ctrl, c, 5000, &Loadpoint{log: util.NewLogger("lp"), circuit: c, mode: api.ModeSmart, chargePower: 5000})
+	lp := &Loadpoint{log: util.NewLogger("lp"), circuit: c, mode: api.ModeSmart, chargePower: 5000}
+	c.SetDemand(lp, api.CircuitDemand{Phases: 3})
+
+	site := demandSite(ctrl, c, 5000, lp)
 	site.batteryMode = api.BatteryCharge
+	site.battery.Power = -5000
 
 	fixed := new(waitingLoad)
-	c.SetDemand(fixed, rankFixed, 3000, 0, 3)
+	c.SetDemand(fixed, api.CircuitDemand{Rank: rankFixed, Phases: 3, Request: 3000})
 	site.updateBatteryMode(true, false, api.Rate{})
 	assert.Equal(t, api.BatteryCharge, site.GetBatteryMode(), "flexible loadpoint can shed 3 kW")
 
-	c.SetDemand(fixed, rankFixed, 6000, 0, 3)
+	c.SetDemand(fixed, api.CircuitDemand{Rank: rankFixed, Phases: 3, Request: 6000})
 	site.updateBatteryMode(true, false, api.Rate{})
 	assert.Equal(t, api.BatteryHoldDischarge, site.GetBatteryMode(), "flexible loadpoint cannot shed 6 kW")
 }
@@ -232,8 +236,8 @@ func TestSiteBatteryChargeCircuitDemand(t *testing.T) {
 		paused   [3]bool // expected after the cycles
 		charging bool    // battery expected to grid charge
 	}{
-		{"flexible loadpoints", [3]api.ChargeMode{api.ModeSmart, api.ModeSmart, api.ModeSmart}, [3]bool{true, false, false}, true},
-		{"now mode keeps charging", [3]api.ChargeMode{api.ModeNow, api.ModeSmart, api.ModeSmart}, [3]bool{false, true, false}, true},
+		{"flexible loadpoints", [3]api.ChargeMode{api.ModeSmart, api.ModeSmart, api.ModeSmart}, [3]bool{false, true, false}, true},
+		{"now mode keeps charging", [3]api.ChargeMode{api.ModeNow, api.ModeSmart, api.ModeSmart}, [3]bool{false, false, true}, true},
 		{"all now mode, no charging", [3]api.ChargeMode{api.ModeNow, api.ModeNow, api.ModeNow}, [3]bool{false, false, false}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -301,6 +305,7 @@ func TestSiteBatteryChargeReservesWhatShedFrees(t *testing.T) {
 	require.NoError(t, c.Update(nil))
 
 	lp := &Loadpoint{log: util.NewLogger("lp"), clock: clock.New(), circuit: c, mode: api.ModeSmart, chargePower: 4000}
+	c.SetDemand(lp, api.CircuitDemand{Phases: 3})
 
 	site := demandSite(ctrl, c, 10000, lp)
 	site.updateBatteryMode(true, false, api.Rate{})
@@ -317,7 +322,7 @@ func TestSiteBatteryChargeReservesWhatShedFrees(t *testing.T) {
 	// charging at 6 kW, a fixed loadpoint misses more than the flexible one frees
 	site.batteryMode = api.BatteryCharge
 	site.battery.Power = -6000
-	c.SetDemand(new(waitingLoad), rankFixed, 9000, 0, 3)
+	c.SetDemand(new(waitingLoad), api.CircuitDemand{Rank: rankFixed, Phases: 3, Request: 9000})
 	site.updateBatteryMode(true, false, api.Rate{})
 	assert.Equal(t, api.BatteryHoldDischarge, site.GetBatteryMode())
 }

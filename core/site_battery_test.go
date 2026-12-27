@@ -368,7 +368,8 @@ func TestBatteryModeFailedWrite(t *testing.T) {
 	circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
 	circuit.EXPECT().ValidatePower(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, p float64) float64 { return min(p, headroom) }).AnyTimes()
 	circuit.EXPECT().Reserved(rankBattery).Return(0.0, 0.0).AnyTimes()
-	circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+	circuit.EXPECT().Sheddable(rankBattery).Return(0.0, 0.0).AnyTimes()
+	circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any()).AnyTimes()
 	circuit.EXPECT().ValidateCurrent(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, c float64) float64 { return c }).AnyTimes()
 
 	site := &Site{
@@ -439,7 +440,8 @@ func TestBatteryPendingHeadroom(t *testing.T) {
 		circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
 		circuit.EXPECT().ValidatePower(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, p float64) float64 { return min(p, headroom) }).AnyTimes()
 		circuit.EXPECT().Reserved(rankBattery).Return(0.0, 0.0).AnyTimes()
-		circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+		circuit.EXPECT().Sheddable(rankBattery).Return(0.0, 0.0).AnyTimes()
+		circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any()).AnyTimes()
 		circuit.EXPECT().ValidateCurrent(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, c float64) float64 { return c }).AnyTimes()
 
 		flaky := func(api.BatteryMode) error { return offline }
@@ -1016,6 +1018,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		switched     time.Duration   // a loadpoint switched phases this long ago, 0 = no loadpoint
 		higher       bool            // a higher ranked load waits for headroom
 		overBudget   bool            // the running slot budget of the grid peak limit is exceeded
+		sheddable    float64         // power lower ranked loadpoints can shed
 		expect       api.BatteryMode
 		expectApply  bool
 	}{
@@ -1044,6 +1047,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		{name: "keep charging while loadpoint switches phases", mode: api.BatteryCharge, circuitPower: 8000, switched: 4 * time.Second, expect: api.BatteryCharge},
 		{name: "stop when higher ranked load waits", mode: api.BatteryCharge, circuitPower: 8000, higher: true, expect: hold, expectApply: true},
 		{name: "keep charging over slot budget", mode: api.BatteryCharge, circuitPower: 8000, overBudget: true, expect: api.BatteryCharge},
+		{name: "keep charging over limit while loadpoints can shed", mode: api.BatteryCharge, circuitPower: 11000, sheddable: 2000, expect: api.BatteryCharge},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -1074,7 +1078,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 			}
 
 			circuit := api.NewMockCircuit(ctrl)
-			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any()).AnyTimes()
 			circuit.EXPECT().EffectiveMaxPower().Return(10000.0).AnyTimes()
 			circuit.EXPECT().GetChargePower().Return(tc.circuitPower).AnyTimes()
 			circuit.EXPECT().HasMeter().Return(!tc.meterless).AnyTimes()
@@ -1104,6 +1108,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 				}
 			}
 
+			circuit.EXPECT().Sheddable(rankBattery).Return(tc.sheddable, 0.0).AnyTimes()
 			circuit.EXPECT().Reserved(rankBattery).Return(map[bool]float64{true: 1000}[tc.higher], 0.0).AnyTimes()
 			circuit.EXPECT().ValidatePower(rankBattery, 1.0, 1.0).Return(map[bool]float64{false: 1, true: 0}[tc.higher || tc.overBudget]).AnyTimes()
 			circuit.EXPECT().ValidateCurrent(rankBattery, 1.0, 1.0).Return(1.0).AnyTimes()
@@ -1157,7 +1162,7 @@ func TestBatteryGridChargeExemptMixed(t *testing.T) {
 	}
 
 	circuit := api.NewMockCircuit(ctrl)
-	circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+	circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any()).AnyTimes()
 	circuit.EXPECT().HasMeter().Return(true).AnyTimes()
 
 	site := &Site{

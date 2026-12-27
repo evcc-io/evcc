@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"testing"
+	"time"
 
 	evbus "github.com/asaskevich/EventBus"
 	"github.com/benbjohnson/clock"
@@ -143,7 +144,7 @@ func TestSetLimitCircuitKeepsMinCurrent(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			charger := api.NewMockCharger(ctrl)
 			circuit := api.NewMockCircuit(ctrl)
-			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any()).AnyTimes()
 
 			circuit.EXPECT().ValidateCurrent(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ int, old, new float64) float64 {
 				return min(new, max(0, old+tc.headroom))
@@ -195,6 +196,7 @@ func TestSetLimitCircuitRankedDemand(t *testing.T) {
 
 	siteCycle(t, c, flex, fixed)
 	require.Equal(t, 16.0, c.GetMaxPhaseCurrent())
+	require.NoError(t, flex.setLimit(16))
 
 	// blocked, reserves its request
 	require.NoError(t, fixed.setLimit(16))
@@ -236,6 +238,7 @@ func TestSetLimitCircuitPriority(t *testing.T) {
 	high.priority = 2
 
 	siteCycle(t, c, low, high)
+	require.NoError(t, low.setLimit(16))
 
 	require.NoError(t, high.setLimit(6))
 	assert.False(t, high.enabled)
@@ -297,6 +300,7 @@ func TestSetLimitCircuitDeclinedOffer(t *testing.T) {
 		}
 
 		require.NoError(t, c.Update([]api.CircuitLoad{flex, fixed}))
+		c.SetDemand(flex, api.CircuitDemand{Phases: 1})
 
 		fixedChg.EXPECT().Enable(false).Return(nil)
 		require.NoError(t, fixed.setLimit(16))
@@ -312,7 +316,7 @@ func TestSetLimitCircuitSelfLimiting(t *testing.T) {
 	for _, tc := range []struct {
 		drawn, reserved float64
 	}{
-		{8, 2},  // the grant not drawn
+		{8, 0},
 		{10, 6}, // the denied request
 	} {
 		ctrl := gomock.NewController(t)
@@ -329,6 +333,7 @@ func TestSetLimitCircuitSelfLimiting(t *testing.T) {
 		fixed.mode = api.ModeNow
 
 		siteCycle(t, c, flex, fixed)
+		require.NoError(t, flex.setLimit(16))
 		require.NoError(t, fixed.setLimit(16))
 
 		_, reserved := c.Reserved(0)
@@ -380,6 +385,7 @@ func TestSetLimitCircuitAlwaysCharge(t *testing.T) {
 	always.alwaysCharge = api.AlwaysChargeOn
 
 	siteCycle(t, c, flex, always)
+	require.NoError(t, flex.setLimit(16))
 
 	require.NoError(t, always.setLimit(16))
 	assert.False(t, always.enabled)
@@ -450,4 +456,57 @@ func TestSetLimitCircuitPendingGrantPower(t *testing.T) {
 
 	require.NoError(t, flex.setLimit(16))
 	assert.False(t, flex.enabled, "grant is not offered twice")
+}
+
+// A now mode vehicle that draws less than requested makes a lower ranked loadpoint pause once, not over and over
+func TestSetLimitCircuitSelfLimitingCycles(t *testing.T) {
+	const vehicleMax = 10.0
+
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	clk := clock.NewMock()
+	newLoadpoint := func() *Loadpoint {
+		chg := api.NewMockCharger(ctrl)
+		chg.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()
+		chg.EXPECT().Enable(gomock.Any()).Return(nil).AnyTimes()
+
+		lp := meterlessLoadpoint(chg, c, api.StatusC, 10)
+		lp.clock = clk
+		return lp
+	}
+
+	fixed, flex := newLoadpoint(), newLoadpoint()
+	fixed.mode = api.ModeNow
+
+	var paused int
+	for range 40 {
+		for lp, limit := range map[*Loadpoint]float64{fixed: vehicleMax, flex: 16} {
+			lp.status = api.StatusB
+			lp.chargePower, lp.chargeCurrents = 0, []float64{0, 0, 0}
+			if lp.enabled {
+				current := min(lp.offeredCurrent, limit)
+				lp.status = api.StatusC
+				lp.chargePower, lp.chargeCurrents = grid.CurrentToPower(current, 1), []float64{current, 0, 0}
+			}
+		}
+		require.NoError(t, c.Update([]api.CircuitLoad{fixed, flex}))
+		require.LessOrEqual(t, c.GetMaxPhaseCurrent(), 20.0)
+
+		require.NoError(t, fixed.setLimit(16))
+
+		enabled := flex.enabled
+		require.NoError(t, flex.setLimit(16))
+		if enabled && !flex.enabled {
+			paused++
+		}
+
+		clk.Add(15 * time.Second)
+	}
+
+	assert.Equal(t, 1, paused)
+	assert.True(t, flex.enabled)
+	assert.Equal(t, 10.0, flex.offeredCurrent)
 }
