@@ -171,8 +171,7 @@ render: |
           type: holding
           decode: float32nans
       {{- end }}
-  maxacpower: # nameplate rating, a configured value overrides it
-    {{- include "maxacpower+default" . | indent 2 }}
+  maxacpower: {{ index . "maxacpower+default" }} # nameplate rating, a configured value overrides it
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -233,8 +232,7 @@ render: |
                 encoding: uint16
           # unblock charging (holdcharge may zero this); DC-coupled PV bypasses AC, uncapped by maxacpower
           - source: write
-            get:
-              {{- include "maxchargepower+default" . | indent 12 }}
+            get: {{ index . "maxchargepower+default" }}
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -244,8 +242,7 @@ render: |
                 encoding: float32s
           # self-consumption is self-limiting via load, uncapped by maxacpower (same in case 4)
           - source: write
-            get:
-              {{- include "maxdischargepower+default" . | indent 12 }}
+            get: {{ index . "maxdischargepower+default" }}
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -268,8 +265,7 @@ render: |
                 encoding: uint16
           # unblock charging (holdcharge may zero this); DC-coupled PV bypasses AC, uncapped by maxacpower
           - source: write
-            get:
-              {{- include "maxchargepower+default" . | indent 12 }}
+            get: {{ index . "maxchargepower+default" }}
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -350,8 +346,7 @@ render: |
                 encoding: float32s
           # self-consumption is self-limiting via load, uncapped by maxacpower (same in case 1)
           - source: write
-            get:
-              {{- include "maxdischargepower+default" . | indent 12 }}
+            get: {{ index . "maxdischargepower+default" }}
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -374,8 +369,7 @@ render: |
                 encoding: uint16
           # unblock charging (holdcharge may zero this); DC-coupled PV bypasses AC, uncapped by maxacpower
           - source: write
-            get:
-              {{- include "maxchargepower+default" . | indent 12 }}
+            get: {{ index . "maxchargepower+default" }}
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -385,8 +379,7 @@ render: |
                 encoding: float32s
           # export push, not self-limiting; the inverter caps it at its AC rating
           - source: write
-            get:
-              {{- include "maxdischargepower+default" . | indent 12 }}
+            get: {{ index . "maxdischargepower+default" }}
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -396,8 +389,7 @@ render: |
                 encoding: float32s
   gridchargepower: {{ $gridchargepower }} # W
   {{- end }}
-  capacity: # a configured value overrides it
-    {{- include "capacity+default" . | indent 2 }}
+  capacity: {{ index . "capacity+default" }} # a configured value overrides it
   {{- if gt (int .minsoc) 0 }}
   minsoc: {{ .minsoc }} # %
   {{- else }}
@@ -410,8 +402,6 @@ render: |
       decode: float32nans
   {{- end }}
   maxsoc: {{ .maxsoc }} # %
-  maxchargepower: # nameplate rating, a configured value overrides it
-    {{- include "maxchargepower+default" . | indent 2 }}
-  maxdischargepower: # nameplate rating, a configured value overrides it
-    {{- include "maxdischargepower+default" . | indent 2 }}
+  maxchargepower: {{ index . "maxchargepower+default" }} # nameplate rating, a configured value overrides it
+  maxdischargepower: {{ index . "maxdischargepower+default" }} # nameplate rating, a configured value overrides it
   {{- end }}

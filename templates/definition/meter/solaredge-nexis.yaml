@@ -163,8 +163,7 @@ render: |
       {{- range $links }}
       - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" 0x74 "encoding" "float32nans") | indent 6 | trim }} # Instantaneous Power
       {{- end }}
-  maxacpower: # nameplate rating, a configured value overrides it
-    {{- include "maxacpower+default" . | indent 2 }}
+  maxacpower: {{ index . "maxacpower+default" }} # nameplate rating, a configured value overrides it
   {{- end }}
   {{- if eq .usage "battery" }}
   {{- $base := index $links (sub (int (or .storageunit 1)) 1) }}
@@ -179,8 +178,7 @@ render: |
   returnenergy:
     {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x7A "encoding" "uint64snan") | nindent 2 }} # Lifetime Import Energy Counter (charged)
     scale: 0.001
-  capacity: # a configured value overrides it
-    {{- include "capacity+default" . | indent 2 }}
+  capacity: {{ index . "capacity+default" }} # a configured value overrides it
   {{- if gt (int .minsoc) 0 }}
   minsoc: {{ .minsoc }} # %
   {{- else }}
@@ -196,8 +194,6 @@ render: |
       count: 2
   {{- end }}
   maxsoc: {{ .maxsoc }} # %
-  maxchargepower: # nameplate rating, a configured value overrides it
-    {{- include "maxchargepower+default" . | indent 2 }}
-  maxdischargepower: # nameplate rating, a configured value overrides it
-    {{- include "maxdischargepower+default" . | indent 2 }}
+  maxchargepower: {{ index . "maxchargepower+default" }} # nameplate rating, a configured value overrides it
+  maxdischargepower: {{ index . "maxdischargepower+default" }} # nameplate rating, a configured value overrides it
   {{- end }}

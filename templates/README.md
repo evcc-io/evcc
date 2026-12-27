@@ -440,11 +440,10 @@ params:
         type: holding
         decode: uint32
 render: |
-  maxacpower:
-    {{- include "maxacpower+default" . | indent 2 }}
+  maxacpower: {{ index . "maxacpower+default" }}
 ```
 
-- The include `<param>+default` provides the configured value or else the device value, see the `default` plugin
+- The value `<param>+default` is a plugin config in a single line. It provides the configured value or else the device value, see the `default` plugin
 - The connection is added automatically for `modbus` and `sunspec` sources if the template has a `modbus` parameter
 - A fixed `id` in the plugin config replaces the configured one, e.g. if the inverter has another id than its grid meter
 - Defaults shared by several templates are suffixed definitions in `defaults.yaml`, e.g. `- name: maxacpower+sunspec`

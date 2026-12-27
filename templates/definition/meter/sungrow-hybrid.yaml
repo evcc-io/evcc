@@ -226,8 +226,7 @@ render: |
       register: 13000
       count: 47
     scale: 0.1
-  maxacpower: # nameplate rating, a configured value overrides it
-    {{- include "maxacpower+default" . | indent 2 }}
+  maxacpower: {{ index . "maxacpower+default" }} # nameplate rating, a configured value overrides it
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -334,8 +333,7 @@ render: |
               type: writesingle
               decode: uint16
         - source: write
-          get:
-            {{- include "maxchargepower+default" . | indent 10 }}
+          get: {{ index . "maxchargepower+default" }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -345,8 +343,7 @@ render: |
               decode: uint16
             scale: 0.1 # W to 0.01 kW
         - source: write
-          get:
-            {{- include "maxdischargepower+default" . | indent 10 }}
+          get: {{ index . "maxdischargepower+default" }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -378,8 +375,7 @@ render: |
               type: writesingle
               decode: uint16
         - source: write
-          get:
-            {{- include "maxchargepower+default" . | indent 10 }}
+          get: {{ index . "maxchargepower+default" }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -421,8 +417,7 @@ render: |
               type: writesingle
               decode: uint16
         - source: write
-          get:
-            {{- include "maxchargepower+default" . | indent 10 }}
+          get: {{ index . "maxchargepower+default" }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -432,8 +427,7 @@ render: |
               decode: uint16
             scale: 0.1 # W to 0.01 kW
         - source: write
-          get:
-            {{- include "maxdischargepower+default" . | indent 10 }}
+          get: {{ index . "maxdischargepower+default" }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -443,8 +437,7 @@ render: |
               decode: uint16
             scale: 0.1 # W to 0.01 kW
         - source: write
-          get:
-            {{- include "maxchargepower+default" . | indent 10 }}
+          get: {{ index . "maxchargepower+default" }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -485,8 +478,7 @@ render: |
               type: writesingle
               decode: uint16
         - source: write
-          get:
-            {{- include "maxdischargepower+default" . | indent 10 }}
+          get: {{ index . "maxdischargepower+default" }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -518,8 +510,7 @@ render: |
               type: writesingle
               decode: uint16
         - source: write
-          get:
-            {{- include "maxchargepower+default" . | indent 10 }}
+          get: {{ index . "maxchargepower+default" }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -529,8 +520,7 @@ render: |
               decode: uint16
             scale: 0.1 # W to 0.01 kW
         - source: write
-          get:
-            {{- include "maxdischargepower+default" . | indent 10 }}
+          get: {{ index . "maxdischargepower+default" }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -540,8 +530,7 @@ render: |
               decode: uint16
             scale: 0.1 # W to 0.01 kW
         - source: write
-          get:
-            {{- include "maxdischargepower+default" . | indent 10 }}
+          get: {{ index . "maxdischargepower+default" }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -549,12 +538,9 @@ render: |
               address: 13051 # Battery max forced (dis)charge power
               type: writesingle
               decode: uint16
-  capacity: # nameplate rating, a configured value overrides it
-    {{- include "capacity+default" . | indent 2 }}
+  capacity: {{ index . "capacity+default" }} # nameplate rating, a configured value overrides it
   {{- include "battery-minmaxsoc" . }}
-  maxchargepower: # nameplate rating, a configured value overrides it
-    {{- include "maxchargepower+default" . | indent 2 }}
-  maxdischargepower: # nameplate rating, a configured value overrides it
-    {{- include "maxdischargepower+default" . | indent 2 }}
+  maxchargepower: {{ index . "maxchargepower+default" }} # nameplate rating, a configured value overrides it
+  maxdischargepower: {{ index . "maxdischargepower+default" }} # nameplate rating, a configured value overrides it
   gridchargeexempt: {{ .gridchargeexempt }}
   {{- end }}

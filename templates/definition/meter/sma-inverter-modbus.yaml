@@ -35,5 +35,4 @@ render: |
       type: holding
       decode: uint64nan
     scale: 0.001
-  maxacpower: # nameplate rating, a configured value overrides it
-    {{- include "maxacpower+default" . | indent 2 }}
+  maxacpower: {{ index . "maxacpower+default" }} # nameplate rating, a configured value overrides it

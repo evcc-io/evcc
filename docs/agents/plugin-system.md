@@ -72,7 +72,7 @@ object responses use `service.Option` (`util/service/helper.go`) and render as
 
 For values the device can report itself (nameplate ratings, power limits),
 keep the param optional and declare the read once as plugin config in the
-param's `default`. `render` uses it via the `<param>+default` include, the UI
+param's `default`. `render` uses it via the `<param>+default` value (`{{ index . "maxacpower+default" }}`), the UI
 shows the device value below the field (`POST config/default/{class}/{param}`).
 See `default` from device in `templates/README.md`. Speedwire and sources
 without param default use a `service:` with `fallback: true` instead.

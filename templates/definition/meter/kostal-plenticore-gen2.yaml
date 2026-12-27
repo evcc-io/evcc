@@ -93,8 +93,7 @@ render: |
       type: holding
       encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
     scale: 0.001 # Wh -> kWh
-  maxacpower: # nameplate rating, a configured value overrides it
-    {{- include "maxacpower+default" . | indent 2 }}
+  maxacpower: {{ index . "maxacpower+default" }} # nameplate rating, a configured value overrides it
   {{- end }}
   {{- if eq .usage "battery" }}
   type: custom
@@ -166,8 +165,7 @@ render: |
               type: writemultiple
               encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
       {{- end }}
-  capacity: # nameplate rating, a configured value overrides it
-    {{- include "capacity+default" . | indent 2 }}
+  capacity: {{ index . "capacity+default" }} # nameplate rating, a configured value overrides it
   {{- include "battery-minmaxsoc" . }}
   {{- include "battery-power" . }}
   {{- end }}

@@ -1,16 +1,20 @@
 package templates
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
+	"text/template"
 
+	"github.com/spf13/cast"
 	"go.yaml.in/yaml/v4"
 )
 
-// defaultSuffix names the generated include of a param with plugin default, e.g. `maxacpower+default`
+// defaultSuffix names the additional template value of a param with plugin default, e.g. `maxacpower+default`
 const defaultSuffix = "+default"
 
 // UnmarshalYAML accepts a plugin config as `default`
@@ -66,11 +70,9 @@ func expandAliases(node *yaml.Node) *yaml.Node {
 	return &n
 }
 
-// defaultDefines returns a `<param>+default` define for each param with plugin default.
-// It provides the configured value or else the plugin's reading.
-func (t *Template) defaultDefines() (string, error) {
-	var sb strings.Builder
-
+// addDefaultValues adds a `<param>+default` value for each param with plugin default. It is a single
+// line plugin config providing the configured value or else the plugin's reading.
+func (t *Template) addDefaultValues(tmpl *template.Template, values map[string]any) error {
 	for _, p := range t.Params {
 		if p.DefaultFrom == nil {
 			continue
@@ -78,27 +80,54 @@ func (t *Template) defaultDefines() (string, error) {
 
 		b, err := yaml.Marshal(p.DefaultFrom)
 		if err != nil {
-			return "", err
+			return err
 		}
 
-		fmt.Fprintf(&sb, "\n{{- define %q }}\nsource: default\nvalue: {{ .%s }}\ndefault:", p.Name+defaultSuffix, p.Name)
-
 		// the device connection is implied, a fixed id addresses another unit
+		text := string(b)
 		if src := p.DefaultFrom["source"]; (src == "modbus" || src == "sunspec") && len(t.ModbusChoices()) > 0 {
 			include := "modbus"
 			if p.DefaultFrom["id"] != nil {
 				include = "modbus-connection"
 			}
-			fmt.Fprintf(&sb, "\n  {{- include %q . | indent 2 }}", include)
+			text += fmt.Sprintf("{{ include %q . }}", include)
 		}
 
-		for line := range strings.Lines(string(b)) {
-			sb.WriteString("\n  " + strings.TrimRight(line, "\n"))
+		key := p.Name + defaultSuffix
+
+		tmpl, err := tmpl.New(key).Parse(text)
+		if err != nil {
+			return fmt.Errorf("%s: %w", key, err)
 		}
-		sb.WriteString("\n{{- end }}")
+
+		var out bytes.Buffer
+		if err := tmpl.Execute(&out, values); err != nil {
+			return fmt.Errorf("%s: %w", key, err)
+		}
+
+		conf := map[string]any{"source": "default"}
+
+		var source map[string]any
+		if err := yaml.Unmarshal(out.Bytes(), &source); err != nil {
+			return fmt.Errorf("%s: %w", key, err)
+		}
+		conf["default"] = source
+
+		// values are already quoted for yaml
+		var value any
+		if err := yaml.Unmarshal([]byte(cast.ToString(values[p.Name])), &value); err != nil {
+			return fmt.Errorf("%s: %w", key, err)
+		}
+		conf["value"] = value
+
+		// json is valid single line yaml
+		if b, err = json.Marshal(conf); err != nil {
+			return fmt.Errorf("%s: %w", key, err)
+		}
+		values[key] = string(b)
 	}
 
-	return sb.String(), nil
+	return nil
 }
 
 // RenderDefault renders the plugin config reading the param's default value, ignoring a configured value
@@ -119,7 +148,7 @@ func RenderDefault(class Class, param string, other map[string]any) (Param, map[
 
 	// ByName shares the params
 	tmpl.Params = slices.Clone(tmpl.Params)
-	tmpl.Render = fmt.Sprintf("{{ include %q . }}", p.Name+defaultSuffix)
+	tmpl.Render = fmt.Sprintf("{{ index . %q }}", p.Name+defaultSuffix)
 
 	b, _, err := tmpl.RenderResult(class, RenderModeInstance, other)
 	if err != nil {

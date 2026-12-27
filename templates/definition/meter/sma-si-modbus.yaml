@@ -105,10 +105,7 @@ render: |
                 address: 40151 # SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WCtlComAct
                 type: writemultiple
                 decode: uint32
-  capacity: # nameplate rating, a configured value overrides it
-    {{- include "capacity+default" . | indent 2 }}
+  capacity: {{ index . "capacity+default" }} # nameplate rating, a configured value overrides it
   {{- include "battery-minmaxsoc" . }}
-  maxchargepower: # nameplate rating, a configured value overrides it
-    {{- include "maxchargepower+default" . | indent 2 }}
-  maxdischargepower: # nameplate rating, a configured value overrides it
-    {{- include "maxdischargepower+default" . | indent 2 }}
+  maxchargepower: {{ index . "maxchargepower+default" }} # nameplate rating, a configured value overrides it
+  maxdischargepower: {{ index . "maxdischargepower+default" }} # nameplate rating, a configured value overrides it

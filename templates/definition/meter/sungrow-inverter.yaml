@@ -58,6 +58,5 @@ render: |
       type: input
       decode: uint32s
     scale: 0.1
-  maxacpower: # nameplate rating, a configured value overrides it
-    {{- include "maxacpower+default" . | indent 2 }}
+  maxacpower: {{ index . "maxacpower+default" }} # nameplate rating, a configured value overrides it
   {{- end }}

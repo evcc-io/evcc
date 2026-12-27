@@ -546,13 +546,12 @@ func (t *Template) RenderResult(class Class, renderMode int, other map[string]an
 		base = baseTmpl
 	}
 
-	defaults, err := t.defaultDefines()
+	tmpl, err := FuncMap(template.Must(base.Clone())).Parse(t.Render)
 	if err != nil {
 		return nil, res, err
 	}
 
-	tmpl, err := FuncMap(template.Must(base.Clone())).Parse(t.Render + defaults)
-	if err != nil {
+	if err := t.addDefaultValues(tmpl, res); err != nil {
 		return nil, res, err
 	}
 

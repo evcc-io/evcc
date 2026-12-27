@@ -14,8 +14,7 @@ func TestParamPluginDefault(t *testing.T) {
     source: modbus
     register: {address: 5000, type: input, decode: uint16}
 render: |
-  maxacpower:
-    {{- include "maxacpower+default" . | indent 2 }}
+  maxacpower: {{ index . "maxacpower+default" }}
 `))
 	require.NoError(t, err)
 
@@ -54,8 +53,7 @@ params:
 - name: maxacpower+sunspec
   default: {id: 1}
 render: |
-  maxacpower:
-    {{- include "maxacpower+default" . | indent 2 }}
+  maxacpower: {{ index . "maxacpower+default" }}
 `))
 	require.NoError(t, err)
 

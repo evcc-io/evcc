@@ -59,6 +59,5 @@ render: |
       {{- include "modbus" . | indent 4 }}
       value: 701:VL3
       nan: true
-  maxacpower: # nameplate rating, a configured value overrides it
-    {{- include "maxacpower+default" . | indent 2 }}
+  maxacpower: {{ index . "maxacpower+default" }} # nameplate rating, a configured value overrides it
   {{- end }}
