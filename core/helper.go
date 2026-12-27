@@ -18,10 +18,7 @@ var (
 	presence = map[bool]string{false: "✗", true: "✓"}
 )
 
-// currentToDutyCycle converts a commanded charge current to the IEC 61851-1
-// control pilot PWM duty cycle percentage that encodes it.
-// Valid for 6-51A (duty% = current/0.6) and 51-80A (duty% = current/2.5 + 64).
-// Currents below 6A have no standard representation (charger-specific "X1" state).
+// currentToDutyCycle converts a charge current to the control pilot duty cycle in percent (IEC 61851-1)
 func currentToDutyCycle(current float64) float64 {
 	switch {
 	case current <= 0:
