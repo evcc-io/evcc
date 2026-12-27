@@ -74,7 +74,7 @@ func NewFallbackFromConfig(ctx context.Context, other map[string]any) (Plugin, e
 		return nil, errors.New("missing value or fallback")
 	}
 
-	source, err := numericGetter(ctx, cc.Fallback)
+	source, err := cc.Fallback.FloatGetter(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("fallback: %w", err)
 	}
@@ -85,62 +85,6 @@ func NewFallbackFromConfig(ctx context.Context, other map[string]any) (Plugin, e
 
 func isFinite(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
-}
-
-// numericGetter creates a float getter from a source providing float or int values
-func numericGetter(ctx context.Context, c *Config) (func() (float64, error), error) {
-	if c.Source == "" {
-		return nil, errors.New("missing plugin source")
-	}
-
-	factory, err := registry.Get(c.Source)
-	if err != nil {
-		return nil, err
-	}
-
-	prov, err := factory(ctx, c.Other)
-	if err != nil {
-		return nil, err
-	}
-
-	fg, isFloat := prov.(FloatGetter)
-	ig, isInt := prov.(IntGetter)
-
-	var getFloat func() (float64, error)
-	if isFloat {
-		if getFloat, err = fg.FloatGetter(); err != nil {
-			return nil, err
-		}
-	}
-
-	var getInt func() (int64, error)
-	if isInt {
-		if getInt, err = ig.IntGetter(); err != nil {
-			return nil, err
-		}
-	}
-
-	if getFloat == nil && getInt == nil {
-		return nil, fmt.Errorf("invalid plugin source for type float or int: %s", c.Source)
-	}
-
-	// sources like go only succeed through the getter matching their result type
-	return func() (float64, error) {
-		var ferr error
-		if getFloat != nil {
-			v, err := getFloat()
-			if err == nil || getInt == nil {
-				return v, err
-			}
-			ferr = err
-		}
-
-		v, err := getInt()
-		if err != nil {
-			return 0, errors.Join(ferr, err)
-		}
-		return float64(v), nil
-	}, nil
 }
 
 // value returns the configured value or the first valid, non-zero fallback reading
