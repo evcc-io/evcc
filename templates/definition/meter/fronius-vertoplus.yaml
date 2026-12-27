@@ -189,7 +189,7 @@ render: |
       id: 1
       value: 160:3:DCWH # mppt 3
       scale: 0.001
-  maxacpower: {{ .maxacpower:default }} # nameplate rating, a configured value overrides it
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -309,8 +309,8 @@ render: |
               {{- include "modbus-connection" . | indent 12 }}
               id: 1
               value: 124:0:InWRte
-  capacity: {{ .capacity:default }} # nameplate rating, a configured value overrides it
+  capacity: {{ .capacity:default }}
   {{- include "battery-minmaxsoc" . }}
-  maxchargepower: {{ .maxchargepower:default }} # nameplate rating, a configured value overrides it
-  maxdischargepower: {{ .maxdischargepower:default }} # nameplate rating, a configured value overrides it
+  maxchargepower: {{ .maxchargepower:default }}
+  maxdischargepower: {{ .maxdischargepower:default }}
   {{- end }}

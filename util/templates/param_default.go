@@ -35,12 +35,7 @@ func (p *Param) UnmarshalYAML(node *yaml.Node) error {
 		n.Content = append(n.Content, node.Content[i], node.Content[i+1])
 	}
 
-	// decoding a node does not reject unknown fields
-	b, err := yaml.Marshal(expandAliases(&n))
-	if err != nil {
-		return err
-	}
-	if err := yaml.Load(b, (*plain)(p), yaml.WithKnownFields()); err != nil {
+	if err := n.Load((*plain)(p), yaml.WithKnownFields()); err != nil {
 		return fmt.Errorf("line %d: %w", node.Line, err)
 	}
 
@@ -53,21 +48,6 @@ func (p *Param) UnmarshalYAML(node *yaml.Node) error {
 	}
 
 	return nil
-}
-
-// expandAliases returns a copy of the node that is independent of the anchors of its document
-func expandAliases(node *yaml.Node) *yaml.Node {
-	if node.Kind == yaml.AliasNode {
-		return expandAliases(node.Alias)
-	}
-
-	n := *node
-	n.Anchor = ""
-	n.Content = make([]*yaml.Node, len(node.Content))
-	for i, c := range node.Content {
-		n.Content[i] = expandAliases(c)
-	}
-	return &n
 }
 
 // resolveDefaultNames makes `.<param>:default` usable in render, as go templates don't allow `:` in names
