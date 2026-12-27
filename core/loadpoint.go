@@ -662,7 +662,7 @@ func (lp *Loadpoint) evChargeStopHandler() {
 	// real meter-stop value - without this, s.MeterStop stays nil (only
 	// evVehicleDisconnectHandler used to set it) and every charge-stop-without-
 	// unplug reports a meterStop of 0, regardless of energy actually delivered
-	lp.finalizeSessionEnergy()
+	lp.finalizeSessionEnergy(true)
 
 	lp.stopSession()
 }
@@ -710,7 +710,7 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	lp.log.INFO.Println("car disconnected")
 
 	// re-read energy from charger and re-persist session if values improved
-	lp.finalizeSessionEnergy()
+	lp.finalizeSessionEnergy(true)
 
 	// re-read odometer to catch delayed update (#30225)
 	lp.vehicleOdometer()
@@ -2715,10 +2715,10 @@ func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin
 
 	// re-read energy every tick so an active OCPP report rule gets
 	// intermediate MeterValues during charging, not just at session
-	// start/stop; finalizeSessionEnergy no-ops cheaply without a session or
-	// without new energy, and charger/ocpp/report.go throttles the actual
-	// upstream send rate independently of this cadence
-	lp.finalizeSessionEnergy()
+	// start/stop; finalizeSessionEnergy no-ops cheaply without an active
+	// report rule, a session, or without new energy, and charger/ocpp/report.go
+	// throttles the actual upstream send rate independently of this cadence
+	lp.finalizeSessionEnergy(false)
 
 	// §14a
 	if dimmer, ok := api.Cap[api.Dimmer](lp.charger); ok {

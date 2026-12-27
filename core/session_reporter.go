@@ -9,6 +9,10 @@ type SessionReporter interface {
 	SessionStart(loadpointId int, meterStartWh float64)
 	SessionMeter(loadpointId int, registerWh float64)
 	SessionStop(loadpointId int, meterStopWh float64)
+	// Enabled reports whether loadpointId has an active report rule, so core
+	// can skip the extra meter read and session persist it only needs when
+	// there is something configured to feed.
+	Enabled(loadpointId int) bool
 }
 
 // SetSessionReporter sets the outbound session reporter, nil disables reporting.

@@ -349,7 +349,7 @@ func TestFinalizeSessionEnergy(t *testing.T) {
 
 		rater.EXPECT().ChargedEnergy().Return(16.2, nil)
 		me.EXPECT().TotalEnergy().Return(9173.5, nil)
-		lp.finalizeSessionEnergy()
+		lp.finalizeSessionEnergy(true)
 
 		assert.Equal(t, 16.2, lp.session.ChargedEnergy)
 		assert.Equal(t, 9173.5, *lp.session.MeterStop)
@@ -369,7 +369,7 @@ func TestFinalizeSessionEnergy(t *testing.T) {
 		require.Equal(t, 15.3, lp.session.ChargedEnergy)
 
 		rater.EXPECT().ChargedEnergy().Return(15.3, nil)
-		lp.finalizeSessionEnergy()
+		lp.finalizeSessionEnergy(true)
 
 		assert.Equal(t, 15.3, lp.session.ChargedEnergy)
 		assert.Equal(t, 9164.0, *lp.session.MeterStop)
@@ -379,10 +379,10 @@ func TestFinalizeSessionEnergy(t *testing.T) {
 		lp, _, _ := setup(t)
 
 		lp.session = nil
-		assert.NotPanics(t, func() { lp.finalizeSessionEnergy() })
+		assert.NotPanics(t, func() { lp.finalizeSessionEnergy(true) })
 
 		lp.session = &session.Session{}
-		assert.NotPanics(t, func() { lp.finalizeSessionEnergy() })
+		assert.NotPanics(t, func() { lp.finalizeSessionEnergy(true) })
 	})
 }
 
@@ -406,7 +406,7 @@ func TestFinalizeSessionEnergyBeforeTransaction(t *testing.T) {
 	}
 
 	// the charger value is not read before the transaction starts
-	lp.finalizeSessionEnergy()
+	lp.finalizeSessionEnergy(true)
 
 	assert.Equal(t, 0.0, lp.session.ChargedEnergy)
 }

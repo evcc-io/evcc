@@ -161,7 +161,12 @@ func (lp *Loadpoint) clearSession() {
 	lp.session = nil
 }
 
-func (lp *Loadpoint) finalizeSessionEnergy() {
+// finalizeSessionEnergy re-reads charged energy and persists/reports it. force
+// bypasses the report-rule and persist-interval gates for the disconnect/stop
+// paths, where the final value must not be dropped; the per-tick call that
+// feeds an active OCPP report rule passes false, so loadpoints without one
+// skip the extra meter read entirely.
+func (lp *Loadpoint) finalizeSessionEnergy(force bool) {
 	s := lp.session
 	if lp.db == nil || s == nil || s.Created.IsZero() {
 		return
@@ -169,6 +174,18 @@ func (lp *Loadpoint) finalizeSessionEnergy() {
 
 	// a value dropping at disconnect must not count as transaction start
 	if lp.energyCounter.beforeTxn {
+		return
+	}
+
+	// chargers like go-e keep the last session's energy while disconnected,
+	// see publishChargeProgress; force bypasses this since the disconnect
+	// path calls here specifically to capture the final value
+	if !force && !lp.connected() {
+		return
+	}
+
+	r := lp.reporter()
+	if !force && (r == nil || !r.Enabled(lp.id)) {
 		return
 	}
 
@@ -182,6 +199,10 @@ func (lp *Loadpoint) finalizeSessionEnergy() {
 	}
 
 	chargedKWh := lp.energyCounter.value(f)
+	if chargedKWh > maxSessionEnergy {
+		lp.log.WARN.Printf("ignoring implausible session energy: %.3fkWh", chargedKWh)
+		return
+	}
 	if chargedKWh <= s.ChargedEnergy {
 		return
 	}
@@ -192,12 +213,12 @@ func (lp *Loadpoint) finalizeSessionEnergy() {
 
 	lp.applyEnergyMetrics(s)
 
-	if lp.clock.Since(lp.sessionPersisted) >= sessionPersistInterval {
+	if force || lp.clock.Since(lp.sessionPersisted) >= sessionPersistInterval {
 		lp.db.Persist(s)
 		lp.sessionPersisted = lp.clock.Now()
 	}
 
-	if r := lp.reporter(); r != nil {
+	if r != nil {
 		r.SessionMeter(lp.id, lp.sessionRegisterKWh(s)*1e3)
 	}
 }
