@@ -426,17 +426,22 @@ func stateHandler(cache *util.ParamCache) http.HandlerFunc {
 				return
 			}
 
+			if err := jq.Validate(query); err != nil {
+				jsonError(w, http.StatusBadRequest, err)
+				return
+			}
+
 			b, err := json.Marshal(res)
 			if err != nil {
 				jsonError(w, http.StatusBadRequest, err)
 				return
 			}
 
-			// the query is attacker-controlled, so bound evaluation time, memory and result size
+			// the query is attacker-controlled, so bound evaluation time and result size
 			ctx, cancel := context.WithTimeout(r.Context(), maxJqDuration)
 			defer cancel()
 
-			res, err := jq.QueryLimited(ctx, query, b)
+			res, err := jq.QueryContext(ctx, query, b)
 			if err != nil {
 				status := http.StatusBadRequest
 				if ctx.Err() != nil {
