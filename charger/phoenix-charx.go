@@ -35,8 +35,6 @@ const (
 	charxRegStatus         = 299 // IEC 61851-1
 	charxRegEnable         = 300
 	charxRegMaxCurrent     = 301 // A
-
-	charxMeterUnknown = 65535
 )
 
 // PhoenixCharx is an api.Charger implementation for Phoenix CHARX controller
@@ -79,25 +77,9 @@ func NewPhoenixCharxFromConfig(ctx context.Context, other map[string]any) (api.C
 
 	if meter > 0 {
 		implement.Has(wb, implement.Meter(wb.currentPower))
+		implement.Has(wb, implement.MeterEnergy(wb.totalEnergy))
 		implement.Has(wb, implement.PhaseCurrents(wb.currents))
 		implement.Has(wb, implement.PhaseVoltages(wb.voltages))
-
-		hasTotal := true
-
-		// total energy may remain zero for unknown meter types
-		if meter == charxMeterUnknown {
-			implement.Has(wb, implement.ChargeRater(wb.chargedEnergy))
-
-			total, err := wb.totalEnergy()
-			if err != nil {
-				return nil, err
-			}
-			hasTotal = total > 0
-		}
-
-		if hasTotal {
-			implement.Has(wb, implement.MeterEnergy(wb.totalEnergy))
-		}
 	}
 
 	return wb, nil
@@ -250,16 +232,6 @@ func (wb *PhoenixCharx) currentPower() (float64, error) {
 // totalEnergy implements the api.MeterEnergy interface
 func (wb *PhoenixCharx) totalEnergy() (float64, error) {
 	b, err := wb.conn.ReadHoldingRegisters(wb.register(charxRegEnergy), 4)
-	if err != nil {
-		return 0, err
-	}
-
-	return float64(encoding.Int64(b)) / 1e3, nil
-}
-
-// chargedEnergy implements the api.ChargeRater interface
-func (wb *PhoenixCharx) chargedEnergy() (float64, error) {
-	b, err := wb.conn.ReadHoldingRegisters(wb.register(charxRegChargeEnergy), 4)
 	if err != nil {
 		return 0, err
 	}
