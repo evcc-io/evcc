@@ -124,8 +124,6 @@ type batteryControl struct {
 	settingsSession  uint64
 	minSoc           float64
 	maxSoc           float64
-	minCharge        uint32
-	minDischarge     uint32
 	maxCharge        uint32
 	maxDischarge     uint32
 	maxGridPower     int64
@@ -415,7 +413,6 @@ func (m *batteryControl) cycle(now time.Time, mode api.BatteryMode, revision uin
 }
 
 // loadSettings preserves the emergency reserve when combining device and configured limits.
-// Each recommended minimum is capped at the corresponding effective maximum.
 func (m *batteryControl) loadSettings() error {
 	m.device.mu.Lock()
 	session := m.device.session.Load()
@@ -443,9 +440,7 @@ func (m *batteryControl) loadSettings() error {
 	m.minSoc = minSoc
 	m.maxCharge = maxCharge
 	m.maxDischarge = maxDischarge
-	m.minCharge = min(settings.minCharge, maxCharge)
-	m.minDischarge = min(settings.minDischarge, maxDischarge)
-	m.device.log.TRACE.Printf("e3dc effective control power limits charge=%d..%dW discharge=%d..%dW", m.minCharge, m.maxCharge, m.minDischarge, m.maxDischarge)
+	m.device.log.TRACE.Printf("e3dc effective control power limits charge=%dW discharge=%dW", m.maxCharge, m.maxDischarge)
 	return nil
 }
 
@@ -540,20 +535,19 @@ func (m *batteryControl) targetPowerForMode(now time.Time, mode api.BatteryMode,
 // Grid power determines when to start. The requested battery power determines when to return to idle.
 func (m *batteryControl) holdPower(now time.Time, mode api.BatteryMode, inputs e3dcControlInputs) (e3dcPowerMode, int32) {
 	nextState := controlDischarge
-	minPower, maxPower := int64(m.minDischarge), int64(m.maxDischarge)
+	maxPower := int64(m.maxDischarge)
 	supportPower := inputs.gridPower
 	threshold := m.maxGridPower
 	if mode == api.BatteryHoldDischarge {
 		nextState = controlCharge
-		minPower, maxPower = int64(m.minCharge), int64(m.maxCharge)
+		maxPower = int64(m.maxCharge)
 		supportPower = -inputs.gridPower
 		threshold = m.minFeedInPower
 	}
 
 	if m.state == nextState {
 		m.wantedPower = max(0, min(m.wantedPower+supportPower/2, maxPower))
-		// The minimum setpoint alone must not cancel the cooldown.
-		if m.wantedPower > max(threshold, minPower) {
+		if m.wantedPower > threshold {
 			m.transition = e3dcTransition{}
 		} else if m.transitionTo(now, controlIdle) {
 			m.wantedPower = 0
@@ -577,9 +571,6 @@ func (m *batteryControl) holdPower(now time.Time, mode api.BatteryMode, inputs e
 		return e3dcPowerModeIdle, 0
 	}
 	// Zero watts keeps the current direction until the cooldown expires.
-	if m.wantedPower > 0 {
-		m.wantedPower = min(maxPower, max(m.wantedPower, minPower))
-	}
 	power := e3dcPowerValue(m.wantedPower)
 	if m.state == controlCharge {
 		return e3dcPowerModeSolarCharge, power

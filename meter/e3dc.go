@@ -371,15 +371,14 @@ func (m *E3dc) controlSettings() (float64, e3dcPowerSettings, error) {
 	if err != nil {
 		return 0, e3dcPowerSettings{}, err
 	}
-	specs, err := m.retryMessage(*rscp.NewMessage(rscp.EMS_REQ_GET_SYS_SPECS, nil), rscp.EMS_GET_SYS_SPECS)
-	if err == nil {
-		err = settings.applySpecs(*specs)
-	}
-	if err != nil {
-		if !settings.powerLimitsUsed {
+	if !settings.powerLimitsUsed {
+		specs, err := m.retryMessage(*rscp.NewMessage(rscp.EMS_REQ_GET_SYS_SPECS, nil), rscp.EMS_GET_SYS_SPECS)
+		if err != nil {
 			return 0, e3dcPowerSettings{}, err
 		}
-		m.log.DEBUG.Printf("e3dc recommended battery power limits unavailable: %v", err)
+		if err := settings.applySpecs(*specs); err != nil {
+			return 0, e3dcPowerSettings{}, err
+		}
 	}
 	return reserveSoc, settings, nil
 }
@@ -387,10 +386,9 @@ func (m *E3dc) controlSettings() (float64, e3dcPowerSettings, error) {
 type e3dcPowerSettings struct {
 	powerLimitsUsed         bool
 	maxCharge, maxDischarge uint32
-	minCharge, minDischarge uint32
 }
 
-// applySpecs reads the recommended minimums and uses the device maxima when manual limits are disabled.
+// applySpecs reads the device maxima when manual limits are disabled.
 func (s *e3dcPowerSettings) applySpecs(response rscp.Message) error {
 	if err := rscpError(response); err != nil {
 		return err
@@ -422,21 +420,13 @@ func (s *e3dcPowerSettings) applySpecs(response rscp.Message) error {
 			continue
 		}
 		switch name {
-		case "recommendedMinChargeLimit":
-			s.minCharge = limit
-		case "recommendedMinDischargeLimit":
-			s.minDischarge = limit
 		case "maxBatChargePower":
-			if !s.powerLimitsUsed {
-				s.maxCharge = limit
-			}
+			s.maxCharge = limit
 		case "maxBatDischargPower", "maxBatDischargePower":
-			if !s.powerLimitsUsed {
-				s.maxDischarge = limit
-			}
+			s.maxDischarge = limit
 		}
 	}
-	if !s.powerLimitsUsed && (s.maxCharge == 0 || s.maxDischarge == 0) {
+	if s.maxCharge == 0 || s.maxDischarge == 0 {
 		return errors.New("missing battery power limits in sys specs")
 	}
 	return nil
