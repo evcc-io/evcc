@@ -48,6 +48,10 @@ func TestValidate(t *testing.T) {
 		{`100 - .currents[1] + -1`, 97.0},
 		{`.currents[2] % 2`, 1},
 		{`.missing + 1`, 1},
+		{`.gridPower + 0 + .currents[0]`, -1199.0},
+		{`.gridPower / 1000 - .currents[1] / 1000`, -1.2025},
+		{`(.currents | length) + .currents[1] + .missing`, 5.0},
+		{`[.loadpoints[] | .power + 0 + .power]`, []any{2800.0, 0.0}},
 		{`[.loadpoints[] | {kw: (.power / 1000)}]`, []any{map[string]any{"kw": 1.4}, map[string]any{"kw": 0.0}}},
 		{
 			`{title, "grid": {power: .gridPower}, loadpoints: [.loadpoints[] | {title, mode}], powers: .loadpoints | map(.power)}`,
@@ -78,6 +82,9 @@ func TestValidateUnsupported(t *testing.T) {
 		`.a + .b`, `.a - .b`, `.a / .b`, `.a % .b`, `.a * 2`, `2 * .a`, `. + "a"`, `. / ""`, `. + null`, `. + [1]`, `. + (1 | .)`,
 		`(. + .) + 1`, `1 + (. + .)`, `{a: .} + 1`, `1 - {a: .}`, `[[.] + 1]`, `{a: (.[] + 1)}`, `. == (.[] + 1)`,
 		`. + ` + strings.Repeat("9", maxNumber+1), `. + -` + strings.Repeat("9", maxNumber+1),
+		`.a + 0 * .b`, `(.a + 0) * (.b + 0)`, `.a + (.b + .c)`, `(.a | length | .b) + .c`, `(.a + 0)[0]? + .b`, `(.a // 0) + .b`,
+		`.[] + 0 + .[]`, `.[] + 0 + .a`, `.a + 0 + (.b | .[])`, `{a: .} + (. + 0)`, `[.] + 0 + ([.] | length)`,
+		`length` + strings.Repeat(` | . + 0 + .`, maxCopies+1),
 		// combines multiple results
 		`.a[] == .b[]`, `.[] and .[]`, `select(.[])`, `select(.a | .[])`, `if .[] then 1 else 2 end`,
 		`if . then 1 elif .[] then 2 else 3 end`,
@@ -129,6 +136,7 @@ func TestValidateMemory(t *testing.T) {
 		`[.[] | "` + strings.Repeat("a", maxLiteral) + `"] | add`,
 		`{` + strings.Repeat(`a: [.[] | length + 99999999999999999999], `, maxCopies-1) + `b: 1}`,
 		`[.[] | length` + strings.Repeat(` + 99999999999999999999`, 1000) + `]`,
+		`[.[] | length` + strings.Repeat(` | . + 0 + .`, maxCopies) + `]`,
 		`.` + ` | select(map(.a?) | add | (. // 1))`,
 		`.` + strings.Repeat(` | select(.[0:2000] | add | (. // 1))`, maxCopies),
 		`.` + strings.Repeat(` | select(any | (. // 1))`, maxCopies),

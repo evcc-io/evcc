@@ -17,7 +17,7 @@ var functions = map[string]bool{
 }
 
 const (
-	maxCopies  = 64  // object fields and aggregations, each can be as large as the input
+	maxCopies  = 64  // object fields, aggregations and calculations, each can be as large as the input
 	maxLiteral = 128 // literals are repeated for each result
 	maxNumber  = 20  // longer integers have arbitrary precision
 )
@@ -61,10 +61,17 @@ func (v *validator) query(q *gojq.Query, s scope) error {
 		left = s
 	case gojq.OpAdd, gojq.OpSub, gojq.OpDiv, gojq.OpMod:
 		// with a number, other types than numbers are an error instead of being combined
-		if !number(q.Left) && !number(q.Right) {
-			return fmt.Errorf("operator %s requires a literal number", q.Op)
+		if !numeric(q.Left) && !numeric(q.Right) {
+			return fmt.Errorf("operator %s requires a number, use (x + 0) to ensure it", q.Op)
 		}
 		s.object = false
+		if !number(q.Left) && !number(q.Right) {
+			// integers can double, limit their length
+			if err := v.copy(1); err != nil {
+				return err
+			}
+			s = s.single()
+		}
 		left = s
 	default:
 		return fmt.Errorf("operator %s is not supported", q.Op)
@@ -137,7 +144,7 @@ func (v *validator) collect(q *gojq.Query, s scope) error {
 
 func (v *validator) copy(n int) error {
 	if v.copies += n; v.copies > maxCopies {
-		return fmt.Errorf("more than %d object fields and aggregations are not supported", maxCopies)
+		return fmt.Errorf("more than %d object fields, aggregations and calculations are not supported", maxCopies)
 	}
 	return nil
 }
@@ -226,6 +233,33 @@ func literal(q *gojq.Query) bool {
 
 func number(q *gojq.Query) bool {
 	return literal(q) && (q.Term.Type == gojq.TermTypeNumber || q.Term.Type == gojq.TermTypeUnary)
+}
+
+// numeric returns true if a valid query can only result in numbers
+func numeric(q *gojq.Query) bool {
+	if q.Term == nil {
+		switch q.Op {
+		case gojq.OpAdd, gojq.OpSub, gojq.OpDiv, gojq.OpMod:
+			return true
+		case gojq.OpPipe:
+			return numeric(q.Right)
+		default:
+			return false
+		}
+	}
+
+	if len(q.Term.SuffixList) > 0 {
+		return false
+	}
+
+	switch q.Term.Type {
+	case gojq.TermTypeQuery:
+		return numeric(q.Term.Query)
+	case gojq.TermTypeFunc:
+		return q.Term.Func.Name == "length"
+	default:
+		return number(q)
+	}
 }
 
 func literalTerm(t *gojq.Term) bool {
