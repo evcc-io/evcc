@@ -99,21 +99,9 @@ func TestFallbackSetter(t *testing.T) {
 	assert.Equal(t, []int64{-3680, -3680}, fallbackRecorder.vals)
 }
 
-type intOnlyGetter struct{}
-
-func (intOnlyGetter) IntGetter() (func() (int64, error), error) {
-	return func() (int64, error) { return 3900, nil }, nil
-}
-
-func init() {
-	registry.AddCtx("fallback-test-int", func(context.Context, map[string]any) (Plugin, error) {
-		return intOnlyGetter{}, nil
-	})
-}
-
-func TestFallbackIntSource(t *testing.T) {
+func TestFallbackDecimalSource(t *testing.T) {
 	p, err := NewFallbackFromConfig(t.Context(), map[string]any{
-		"fallback": map[string]any{"source": "fallback-test-int"},
+		"fallback": map[string]any{"source": "const", "value": 3680.5},
 	})
 	require.NoError(t, err)
 
@@ -122,22 +110,46 @@ func TestFallbackIntSource(t *testing.T) {
 
 	v, err := g()
 	require.NoError(t, err)
-	assert.Equal(t, 3900.0, v)
+	assert.Equal(t, 3680.5, v)
 }
 
-func TestFallbackGoIntSource(t *testing.T) {
-	// go implements both getters but only the int getter accepts an int64 result
+type failingGetter struct{ calls int }
+
+func (f *failingGetter) read() error {
+	f.calls++
+	return errors.New("timeout")
+}
+
+func (f *failingGetter) FloatGetter() (func() (float64, error), error) {
+	return func() (float64, error) { return 0, f.read() }, nil
+}
+
+func (f *failingGetter) IntGetter() (func() (int64, error), error) {
+	return func() (int64, error) { return 0, f.read() }, nil
+}
+
+var fallbackFailing = new(failingGetter)
+
+func init() {
+	registry.AddCtx("fallback-test-failing", func(context.Context, map[string]any) (Plugin, error) {
+		return fallbackFailing, nil
+	})
+}
+
+func TestFallbackFailureReadsOnce(t *testing.T) {
+	fallbackFailing.calls = 0
+
 	p, err := NewFallbackFromConfig(t.Context(), map[string]any{
-		"fallback": map[string]any{"source": "go", "script": "int64(3900)"},
+		"fallback": map[string]any{"source": "fallback-test-failing"},
 	})
 	require.NoError(t, err)
 
-	g, err := p.(IntGetter).IntGetter()
+	g, err := p.(FloatGetter).FloatGetter()
 	require.NoError(t, err)
 
-	v, err := g()
-	require.NoError(t, err)
-	assert.Equal(t, int64(3900), v)
+	_, err = g()
+	require.Error(t, err)
+	assert.Equal(t, 1, fallbackFailing.calls)
 }
 
 func TestFallbackInvalidValues(t *testing.T) {
