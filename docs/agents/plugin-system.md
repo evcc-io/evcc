@@ -88,24 +88,28 @@ maxchargepower:
     scale: 100 # 0.1 kW to W
 ```
 
-## Setter Input
+## Write
 
-Any setter takes an optional `input` source. It then writes the value read from
-`input` and ignores the value passed in, e.g. to write a limit when switching the
-battery mode. `scale` of the setter converts the native unit to the register unit:
+`write` is a setter that writes the value read from `get` to `set` and ignores
+the value passed in, e.g. to write a limit when switching the battery mode.
+The write fails without writing if `get` fails, e.g. no `value` and the `default`
+source can't be read. `scale` of the `set` source converts the native unit to
+the register unit. For a fixed value use `const` with `set` instead:
 
 ```yaml
-- source: modbus # limit register
-  input:
+- source: write
+  get:
     source: default
     value: {{ .maxchargepower }} # W
     default:
       source: modbus # device maximum
       scale: 100 # 0.1 kW to W
-  scale: 0.1 # W to 0.01 kW
+  set:
+    source: modbus # limit register
+    scale: 0.1 # W to 0.01 kW
 ```
 
-`input` is read with the type of the setter, integer setters get a rounded value.
+`get` is read with the type of the setter, integer setters get a rounded value.
 
 Local network discovery lives in `util/discovery` (mDNS, SSDP, neighbor table,
 reverse DNS; no raw sockets, no port scans) and feeds `network/hosts`,
