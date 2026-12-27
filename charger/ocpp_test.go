@@ -481,6 +481,43 @@ func (suite *ocppTestSuite) TestEvBoxExcludedMeasurands() {
 	suite.False(c.cp.HasMeasurement(types.MeasurandVoltage))
 }
 
+// TestReconnectDuringSetup verifies that setup is completed if the charger drops the connection meanwhile
+func (suite *ocppTestSuite) TestReconnectDuringSetup() {
+	for _, action := range []string{core.GetConfigurationFeatureName, core.ChangeConfigurationFeatureName} {
+		suite.Run(action, func() {
+			id := suite.stationID("test-reconnect-" + action)
+
+			cp, ocppjClient, _ := suite.startChargePoint(id, 1)
+			reconnected, _, _ := suite.startChargePoint(id, 1)
+
+			var dropped atomic.Bool
+			restarted := make(chan error, 1)
+
+			handler := ocppjClient.GetRequestHandler()
+			ocppjClient.SetRequestHandler(func(request ocppapi.Request, requestId string, act string) {
+				if act == action && dropped.CompareAndSwap(false, true) {
+					// drop the connection without answering
+					go func() {
+						time.Sleep(100 * time.Millisecond)
+						cp.Stop()
+						time.Sleep(500 * time.Millisecond)
+						restarted <- reconnected.Start(ocppTestUrl)
+					}()
+					return
+				}
+				handler(request, requestId, act)
+			})
+
+			suite.Require().NoError(cp.Start(ocppTestUrl))
+
+			c, err := NewOCPP(suite.T().Context(), id, 1, "", "", 0, false, false, false, false, false, ocppTestConnectTimeout)
+			suite.Require().NoError(err)
+			suite.Require().NoError(<-restarted)
+			suite.True(c.cp.HasMeasurement(types.MeasurandCurrentImport), "measurands detected after reconnect")
+		})
+	}
+}
+
 func (suite *ocppTestSuite) TestSessionEnergyRegister() {
 	id := suite.stationID("test-session-energy")
 
