@@ -368,7 +368,7 @@ func TestBatteryModeFailedWrite(t *testing.T) {
 	circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
 	circuit.EXPECT().ValidatePower(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, p float64) float64 { return min(p, headroom) }).AnyTimes()
 	circuit.EXPECT().Reserved(rankBattery).Return(0.0, 0.0).AnyTimes()
-	circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+	circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 	circuit.EXPECT().ValidateCurrent(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, c float64) float64 { return c }).AnyTimes()
 
 	site := &Site{
@@ -439,7 +439,7 @@ func TestBatteryPendingHeadroom(t *testing.T) {
 		circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
 		circuit.EXPECT().ValidatePower(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, p float64) float64 { return min(p, headroom) }).AnyTimes()
 		circuit.EXPECT().Reserved(rankBattery).Return(0.0, 0.0).AnyTimes()
-		circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+		circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 		circuit.EXPECT().ValidateCurrent(rankBattery, 0.0, gomock.Any()).DoAndReturn(func(_ int, _, c float64) float64 { return c }).AnyTimes()
 
 		flaky := func(api.BatteryMode) error { return offline }
@@ -1074,7 +1074,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 			}
 
 			circuit := api.NewMockCircuit(ctrl)
-			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 			circuit.EXPECT().EffectiveMaxPower().Return(10000.0).AnyTimes()
 			circuit.EXPECT().GetChargePower().Return(tc.circuitPower).AnyTimes()
 			circuit.EXPECT().HasMeter().Return(!tc.meterless).AnyTimes()
@@ -1157,7 +1157,7 @@ func TestBatteryGridChargeExemptMixed(t *testing.T) {
 	}
 
 	circuit := api.NewMockCircuit(ctrl)
-	circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+	circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 	circuit.EXPECT().HasMeter().Return(true).AnyTimes()
 
 	site := &Site{

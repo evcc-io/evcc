@@ -10,6 +10,7 @@ import (
 	"github.com/evcc-io/evcc/core/circuit"
 	"github.com/evcc-io/evcc/core/wrapper"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -142,7 +143,7 @@ func TestSetLimitCircuitKeepsMinCurrent(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			charger := api.NewMockCharger(ctrl)
 			circuit := api.NewMockCircuit(ctrl)
-			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+			circuit.EXPECT().SetDemand(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 
 			circuit.EXPECT().ValidateCurrent(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ int, old, new float64) float64 {
 				return min(new, max(0, old+tc.headroom))
@@ -249,29 +250,63 @@ func TestSetLimitCircuitPendingGrant(t *testing.T) {
 	assert.False(t, flex.enabled, "grant is not offered twice")
 }
 
-// A vehicle that left its offer unused loses it on a full circuit without reserving it again
+// A vehicle that left its offer unused loses it on a full circuit without reserving it again,
+// a pending phase switch does not count as unused
 func TestSetLimitCircuitDeclinedOffer(t *testing.T) {
-	ctrl := gomock.NewController(t)
+	for _, switching := range []bool{false, true} {
+		ctrl := gomock.NewController(t)
 
-	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
-	require.NoError(t, err)
+		c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+		require.NoError(t, err)
 
-	flex := meterlessLoadpoint(api.NewMockCharger(ctrl), c, api.StatusC, 16)
+		flex := meterlessLoadpoint(api.NewMockCharger(ctrl), c, api.StatusC, 16)
 
-	fixedChg := api.NewMockCharger(ctrl)
-	fixed := meterlessLoadpoint(fixedChg, c, api.StatusB, 16)
-	fixed.mode = api.ModeNow
-	fixed.chargeCurrents = []float64{0, 0, 0}
+		fixedChg := api.NewMockCharger(ctrl)
+		fixed := meterlessLoadpoint(fixedChg, c, api.StatusB, 16)
+		fixed.mode = api.ModeNow
+		fixed.chargeCurrents = []float64{0, 0, 0}
+		if switching {
+			fixed.phasesSwitched = fixed.clock.Now()
+		}
 
-	require.NoError(t, c.Update([]api.CircuitLoad{flex, fixed}))
-	require.Equal(t, 16.0, c.GetMaxPhaseCurrent())
+		require.NoError(t, c.Update([]api.CircuitLoad{flex, fixed}))
 
-	fixedChg.EXPECT().Enable(false).Return(nil)
-	require.NoError(t, fixed.setLimit(16))
-	assert.False(t, fixed.enabled)
+		fixedChg.EXPECT().Enable(false).Return(nil)
+		require.NoError(t, fixed.setLimit(16))
+		assert.False(t, fixed.enabled)
 
-	_, reserved := c.Reserved(0)
-	assert.Zero(t, reserved)
+		_, reserved := c.Reserved(0)
+		assert.Equal(t, map[bool]float64{true: 16}[switching], reserved, "switching %t", switching)
+	}
+}
+
+// A vehicle without measured currents that draws less than its offer does not reserve the current denied to it
+func TestSetLimitCircuitSelfLimiting(t *testing.T) {
+	for _, tc := range []struct {
+		drawn, reserved float64
+	}{
+		{8, 2},  // the grant not drawn
+		{10, 6}, // the denied request
+	} {
+		ctrl := gomock.NewController(t)
+
+		c, err := circuit.New(util.NewLogger("circuit"), "main", 26, 0, nil, 0)
+		require.NoError(t, err)
+
+		flex := meterlessLoadpoint(api.NewMockCharger(ctrl), c, api.StatusC, 16)
+
+		m := new(wrapper.ChargeMeter)
+		m.SetPower(grid.CurrentToPower(tc.drawn, 1))
+		fixed := meterlessLoadpoint(api.NewMockCharger(ctrl), c, api.StatusC, 10)
+		fixed.chargeMeter = newChargeMeter(m)
+		fixed.mode = api.ModeNow
+
+		siteCycle(t, c, flex, fixed)
+		require.NoError(t, fixed.setLimit(16))
+
+		_, reserved := c.Reserved(0)
+		assert.InDelta(t, tc.reserved, reserved, 1e-6, "drawn %.0fA", tc.drawn)
+	}
 }
 
 // A loadpoint whose rank dropped is not capped by the grant it reserved at its old rank

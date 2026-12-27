@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/evcc-io/evcc/util/modbus"
 )
 
@@ -44,21 +46,15 @@ type Circuit struct {
 	currentUpdated time.Time
 	powerUpdated   time.Time
 
-	demand map[any]demand // headroom reserved for loads against lower ranked loads
+	demand map[api.CircuitMeasurements]demand // headroom reserved for loads against lower ranked loads
 }
 
-// demand is the power and current the circuit reserves for a load
+// demand is the power the circuit reserves for a load until the load draws it
 type demand struct {
-	rank           int
-	power, current float64 // reserved, negative credits headroom a stopping load frees
-	pendingPower   float64 // granted share of power the load did not draw when it was set
-	pendingCurrent float64 // granted share of current
-	drawn          float64 // charge power of the load when the demand was set
-	updated        time.Time
+	rank   int
+	power  float64
+	phases int
 }
-
-// demandTimeout expires the demand of a load that stopped updating it
-const demandTimeout = 5 * time.Minute
 
 func init() {
 	registry.AddCtx(api.Custom, NewConfigurableFromConfig)
@@ -388,8 +384,6 @@ func (c *Circuit) Update(loadpoints []api.CircuitLoad) (err error) {
 		}
 	}
 
-	c.updateDemand()
-
 	// meter available
 	if c.meter != nil {
 		return errors.Join(append(errs, c.updateMeters())...)
@@ -415,103 +409,58 @@ func (c *Circuit) GetMaxPhaseCurrent() float64 {
 	return c.current
 }
 
-// SetDemand registers the power and current demand of the load at rank, zero clears.
-// Lower ranked loads see it as reserved headroom and shed it on their next update.
-func (c *Circuit) SetDemand(load any, rank int, power, current api.CircuitDemand) {
-	// what was denied is reserved only where this circuit caps the request, a circuit
-	// with enough headroom must not make its other loads shed for a limit elsewhere
-	reserve := func(d api.CircuitDemand, limit, used, reserved float64) float64 {
-		if limit != 0 && d.Denied > 0 && limit-used-reserved < d.Want {
-			return d.Denied + d.Pending
-		}
-		return d.Pending
-	}
-
-	reservedPower, reservedCurrent := c.Reserved(rank)
-	p := reserve(power, c.validateMaxPower(), c.power, reservedPower)
-	i := reserve(current, c.GetMaxCurrent(), c.current, reservedCurrent)
-
-	var drawn float64
-	if l, ok := load.(api.CircuitMeasurements); ok {
-		drawn = l.GetChargePower()
+// SetDemand registers the power a load at rank requests and the share the circuit granted, zero clears.
+// Lower ranked loads see what the load does not draw yet as reserved and shed it on their next update.
+func (c *Circuit) SetDemand(load api.CircuitMeasurements, rank int, request, grant float64, phases int) {
+	// a denied request is reserved only where this circuit caps it, a circuit with enough
+	// headroom must not make its other loads shed for a limit elsewhere
+	power := grant
+	if request > grant && c.caps(rank, request-load.GetChargePower(), phases) {
+		power = request
 	}
 
 	c.mu.Lock()
-	if p != 0 || i != 0 {
+	if power > 0 {
 		if c.demand == nil {
-			c.demand = make(map[any]demand)
+			c.demand = make(map[api.CircuitMeasurements]demand)
 		}
-		c.demand[load] = demand{
-			rank: rank, power: p, current: i,
-			pendingPower: max(0, power.Pending), pendingCurrent: max(0, current.Pending),
-			drawn: drawn, updated: time.Now(),
-		}
+		c.demand[load] = demand{rank: rank, power: power, phases: phases}
 	} else {
 		delete(c.demand, load)
 	}
-	parent := c.parent
 	c.mu.Unlock()
 
-	if parent != nil {
-		parent.SetDemand(load, rank, power, current)
+	if c.parent != nil {
+		c.parent.SetDemand(load, rank, request, grant, phases)
 	}
 }
 
-// updateDemand releases the granted headroom a load draws by now. The circuit measures the draw
-// every cycle, the load renews its demand only on its own update and would be counted twice.
-func (c *Circuit) updateDemand() {
+// caps reports whether the circuit lacks headroom for a load at rank to draw more power
+func (c *Circuit) caps(rank int, power float64, phases int) bool {
+	reservedPower, reservedCurrent := c.Reserved(rank)
+	maxPower, maxCurrent := c.validateMaxPower(), c.GetMaxCurrent()
+
+	return maxPower != 0 && maxPower-c.power-reservedPower < power ||
+		maxCurrent != 0 && maxCurrent-c.current-reservedCurrent < grid.PowerToCurrent(power, phases)
+}
+
+// Reserved returns the power and current that loads ranked above rank demand and do not draw yet
+func (c *Circuit) Reserved(rank int) (float64, float64) {
 	c.mu.RLock()
-	loads := make(map[any]api.CircuitMeasurements)
-	for load, d := range c.demand {
-		if l, ok := load.(api.CircuitMeasurements); ok && d.pendingPower > 0 {
-			loads[load] = l
-		}
-	}
+	demand := maps.Clone(c.demand)
 	c.mu.RUnlock()
 
 	// read outside the lock, the load locks itself
-	drawn := make(map[any]float64, len(loads))
-	for load, l := range loads {
-		drawn[load] = l.GetChargePower()
-	}
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	for load, power := range drawn {
-		d, ok := c.demand[load]
-		if !ok || d.pendingPower <= 0 || power <= d.drawn {
-			continue
-		}
-
-		// current is released in proportion, a load without measured currents reports its offer
-		released := min(d.pendingPower, power-d.drawn)
-		releasedCurrent := d.pendingCurrent * released / d.pendingPower
-
-		d.power -= released
-		d.current -= releasedCurrent
-		d.pendingPower -= released
-		d.pendingCurrent -= releasedCurrent
-		d.drawn = power
-		c.demand[load] = d
-	}
-}
-
-// Reserved returns the demand of loads ranked above rank
-func (c *Circuit) Reserved(rank int) (float64, float64) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-
 	var power, current float64
-	for _, d := range c.demand {
-		if d.rank > rank && time.Since(d.updated) < demandTimeout {
-			power += d.power
-			current += d.current
+	for load, d := range demand {
+		if d.rank > rank {
+			p := max(0, d.power-load.GetChargePower())
+			power += p
+			current += grid.PowerToCurrent(p, d.phases)
 		}
 	}
 
-	// a credit offsets demand, it adds no headroom
-	return max(0, power), max(0, current)
+	return power, current
 }
 
 // ValidatePower validates power request of a load at rank

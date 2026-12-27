@@ -313,17 +313,10 @@ type Circuit interface {
 	SetMaxPower(float64)
 	SetMaxCurrent(float64)
 	Update([]CircuitLoad) error
-	SetDemand(load any, rank int, power, current CircuitDemand)
+	SetDemand(load CircuitMeasurements, rank int, request, grant float64, phases int)
 	Reserved(rank int) (power, current float64)
 	ValidateCurrent(rank int, old, new float64) float64
 	ValidatePower(rank int, old, new float64) float64
-}
-
-// CircuitDemand is the headroom a load competes for on a circuit
-type CircuitDemand struct {
-	Want    float64 // requested increase over the present draw
-	Denied  float64 // not granted, reserved on the circuits that cap the request
-	Pending float64 // granted but not drawn yet, reserved on every circuit
 }
 
 // ConsumptionLimiter supplies a grid consumption limit

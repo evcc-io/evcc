@@ -92,6 +92,11 @@ func demandCycle(t *testing.T, site *Site, cycle int, meters []*wrapper.ChargeMe
 	return false
 }
 
+// waitingLoad is a higher ranked load that draws nothing yet
+type waitingLoad struct{ api.CircuitLoad }
+
+func (*waitingLoad) GetChargePower() float64 { return 0 }
+
 // TestSiteBatteryChargeFlexibleShedsFirst verifies that grid charging continues while a flexible loadpoint
 // can free the headroom a higher ranked load waits for
 func TestSiteBatteryChargeFlexibleShedsFirst(t *testing.T) {
@@ -106,11 +111,12 @@ func TestSiteBatteryChargeFlexibleShedsFirst(t *testing.T) {
 	site := demandSite(ctrl, c, 5000, &Loadpoint{log: util.NewLogger("lp"), circuit: c, mode: api.ModeSmart, chargePower: 5000})
 	site.batteryMode = api.BatteryCharge
 
-	c.SetDemand("fixed", rankFixed, api.CircuitDemand{Want: 3000, Denied: 3000}, api.CircuitDemand{})
+	fixed := new(waitingLoad)
+	c.SetDemand(fixed, rankFixed, 3000, 0, 3)
 	site.updateBatteryMode(true, false, api.Rate{})
 	assert.Equal(t, api.BatteryCharge, site.GetBatteryMode(), "flexible loadpoint can shed 3 kW")
 
-	c.SetDemand("fixed", rankFixed, api.CircuitDemand{Want: 6000, Denied: 6000}, api.CircuitDemand{})
+	c.SetDemand(fixed, rankFixed, 6000, 0, 3)
 	site.updateBatteryMode(true, false, api.Rate{})
 	assert.Equal(t, api.BatteryHoldDischarge, site.GetBatteryMode(), "flexible loadpoint cannot shed 6 kW")
 }
@@ -283,7 +289,7 @@ func TestSiteBatteryChargeCircuitDemand(t *testing.T) {
 }
 
 // TestSiteBatteryChargeReservesWhatShedFrees verifies that the battery reserves headroom only if the flexible
-// loadpoints can free it, and credits its charge power when it stops for a higher ranked load
+// loadpoints can free it, and stops for a higher ranked load they cannot serve
 func TestSiteBatteryChargeReservesWhatShedFrees(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
@@ -311,9 +317,7 @@ func TestSiteBatteryChargeReservesWhatShedFrees(t *testing.T) {
 	// charging at 6 kW, a fixed loadpoint misses more than the flexible one frees
 	site.batteryMode = api.BatteryCharge
 	site.battery.Power = -6000
-	c.SetDemand("fixed", rankFixed, api.CircuitDemand{Want: 9000, Denied: 9000}, api.CircuitDemand{})
+	c.SetDemand(new(waitingLoad), rankFixed, 9000, 0, 3)
 	site.updateBatteryMode(true, false, api.Rate{})
-	reserved, _ = c.Reserved(rankFlexible)
 	assert.Equal(t, api.BatteryHoldDischarge, site.GetBatteryMode())
-	assert.Equal(t, 3000.0, reserved, "the stopping battery frees 6 kW of 9 kW")
 }

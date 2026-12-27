@@ -1,7 +1,6 @@
 package core
 
 import (
-	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util/grid"
 )
 
@@ -55,8 +54,6 @@ func (lp *Loadpoint) circuitLimit(rank int, current, actualCurrent float64) floa
 // setCircuitDemand reserves circuit headroom against lower ranked loads: the requested current
 // the circuit limited, and the granted current the vehicle does not draw yet
 func (lp *Loadpoint) setCircuitDemand(rank int, current, limited, actualCurrent float64) {
-	lp.circuitDemandSet = true
-
 	// below min current the loadpoint pauses
 	granted := limited
 	if granted < lp.effectiveMinCurrent() {
@@ -69,7 +66,7 @@ func (lp *Loadpoint) setCircuitDemand(rank int, current, limited, actualCurrent 
 	switch {
 	case lp.charging() || !lp.connected():
 		lp.circuitDeclined = false
-	case lp.enabled && lp.clock.Since(lp.chargerSwitched) > chargerSwitchDuration:
+	case lp.enabled && lp.phaseSwitchCompleted() && lp.clock.Since(lp.chargerSwitched) > chargerSwitchDuration:
 		lp.circuitDeclined = true
 	case ranked != lp.circuitRanked:
 		// a disabled loadpoint asks anew at a changed rank, like after a mode change
@@ -77,13 +74,12 @@ func (lp *Loadpoint) setCircuitDemand(rank int, current, limited, actualCurrent 
 	}
 	lp.circuitRanked = ranked
 
-	var deniedCurrent float64
-	// a vehicle drawing more than 1A below its offer needs no more, its measurement gap is not denied
-	if !lp.circuitDeclined && (!lp.charging() || actualCurrent+1 >= lp.offeredCurrent) {
-		deniedCurrent = max(0, current-granted)
-	}
-
 	activePhases := lp.ActivePhases()
+
+	var request float64
+	if current > granted && !lp.circuitDeclined && (!lp.charging() || lp.drawsOffer(actualCurrent, activePhases)) {
+		request = grid.CurrentToPower(current, activePhases)
+	}
 
 	// a raised offer stays reserved until the vehicle draws it, a lower ranked load would take it back otherwise.
 	// The same grant repeated, like for a charger that fails to enable, does not extend the reservation
@@ -92,23 +88,21 @@ func (lp *Loadpoint) setCircuitDemand(rank int, current, limited, actualCurrent 
 	}
 	lp.circuitGrantedMax = granted
 
-	var pendingCurrent float64
+	var grant float64
 	if lp.clock.Since(lp.circuitGranted) < chargerSwitchDuration {
-		if lp.chargeCurrents != nil {
-			pendingCurrent = max(0, granted-actualCurrent)
-		} else {
-			// without measured currents the offer counts as drawn, use power
-			pendingCurrent = grid.PowerToCurrent(max(0, grid.CurrentToPower(granted, activePhases)-lp.chargePower), activePhases)
-		}
+		grant = grid.CurrentToPower(granted, activePhases)
 	}
 
-	lp.circuit.SetDemand(lp, rank, api.CircuitDemand{
-		Want:    grid.CurrentToPower(current, activePhases) - lp.chargePower,
-		Denied:  grid.CurrentToPower(deniedCurrent, activePhases),
-		Pending: grid.CurrentToPower(pendingCurrent, activePhases),
-	}, api.CircuitDemand{
-		Want:    current - actualCurrent,
-		Denied:  deniedCurrent,
-		Pending: pendingCurrent,
-	})
+	lp.circuit.SetDemand(lp, rank, request, grant, activePhases)
+}
+
+// drawsOffer reports whether the vehicle uses its offer. A vehicle drawing less needs no more,
+// its measurement gap is not denied by the circuit
+func (lp *Loadpoint) drawsOffer(actualCurrent float64, activePhases int) bool {
+	if lp.chargeCurrents == nil {
+		// without measured currents the offer counts as drawn, use power
+		return lp.chargePower >= 0.9*grid.CurrentToPower(lp.offeredCurrent, activePhases)
+	}
+
+	return actualCurrent+1 >= lp.offeredCurrent
 }

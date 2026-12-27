@@ -151,7 +151,6 @@ type Loadpoint struct {
 	circuitGrantedMax   float64          // Current the circuit granted last
 	circuitDeclined     bool             // Vehicle left its offer unused, reserves no circuit headroom
 	circuitRanked       int              // Circuit rank of the min current, a change lifts circuitDeclined
-	circuitDemandSet    bool             // Circuit demand renewed in this update
 	vehicleDetectTicker *clock.Ticker
 	vehicleIdentifier   string
 
@@ -1091,7 +1090,7 @@ func (lp *Loadpoint) setLimit(current float64) error {
 		actualCurrent := lp.actualMaxChargeCurrent()
 
 		// the loadpoint's own demand must not cap it, a higher rank it held before would
-		lp.circuit.SetDemand(lp, 0, api.CircuitDemand{}, api.CircuitDemand{})
+		lp.circuit.SetDemand(lp, 0, 0, 0, 0)
 
 		rank := lp.circuitRank(current)
 		limited := lp.circuitLimit(rank, current, actualCurrent)
@@ -2671,12 +2670,7 @@ func (lp *Loadpoint) Update(sitePower *float64, batteryPower float64, consumptio
 
 	// an update that sets no limit, like a charger error, must not leave lower ranked loads shed for a stale demand
 	if lp.circuit != nil {
-		lp.circuitDemandSet = false
-		defer func() {
-			if !lp.circuitDemandSet {
-				lp.circuit.SetDemand(lp, 0, api.CircuitDemand{}, api.CircuitDemand{})
-			}
-		}()
+		lp.circuit.SetDemand(lp, 0, 0, 0, 0)
 	}
 
 	// smart cost

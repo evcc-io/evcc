@@ -1090,15 +1090,15 @@ func (mr *MockCircuitMockRecorder) Reserved(rank any) *gomock.Call {
 }
 
 // SetDemand mocks base method.
-func (m *MockCircuit) SetDemand(load any, rank int, power, current CircuitDemand) {
+func (m *MockCircuit) SetDemand(load CircuitMeasurements, rank int, request, grant float64, phases int) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "SetDemand", load, rank, power, current)
+	m.ctrl.Call(m, "SetDemand", load, rank, request, grant, phases)
 }
 
 // SetDemand indicates an expected call of SetDemand.
-func (mr *MockCircuitMockRecorder) SetDemand(load, rank, power, current any) *gomock.Call {
+func (mr *MockCircuitMockRecorder) SetDemand(load, rank, request, grant, phases any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetDemand", reflect.TypeOf((*MockCircuit)(nil).SetDemand), load, rank, power, current)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetDemand", reflect.TypeOf((*MockCircuit)(nil).SetDemand), load, rank, request, grant, phases)
 }
 
 // SetHEMS mocks base method.
