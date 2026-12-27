@@ -1051,6 +1051,10 @@ func configureOCPPReport() {
 	if err := settings.Json(keys.OcppReport, &rules); err == nil && len(rules) > 0 {
 		ocpp.ApplyReportRules(rules)
 	}
+
+	// meter samples only persist on the throttled send interval; flush the
+	// latest in-memory value on shutdown so a restart doesn't under-report
+	shutdown.Register(ocpp.PersistReportState)
 }
 
 // setup EEBus

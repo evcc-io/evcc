@@ -1,6 +1,7 @@
 package ocpp
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"time"
 
@@ -25,8 +26,9 @@ type persistedEvent struct {
 
 // reportStateStore persists the state of each report connection
 type reportStateStore interface {
-	load(loadpointId int) (persistedReportState, bool)
-	save(loadpointId int, st persistedReportState)
+	load(key string) (persistedReportState, bool)
+	save(key string, st persistedReportState)
+	delete(key string)
 }
 
 // reportStore is the store in use; tests replace it
@@ -34,21 +36,33 @@ var reportStore reportStateStore = reportSettingsStore{}
 
 type reportSettingsStore struct{}
 
-func reportStateKey(loadpointId int) string {
-	return fmt.Sprintf("%s%d", keys.OcppReportState, loadpointId)
+// reportStateKey scopes persisted state to the loadpoint and to the specific
+// upstream connection a rule dials. Changing a rule's upstream or station
+// must not resurrect the old connection's open transaction and send its stop
+// to the new one, so the upstream identity is part of the key, not just the
+// loadpoint id.
+func reportStateKey(loadpointId int, rule ReportRule) string {
+	sum := sha256.Sum256([]byte(rule.UpstreamURL + "\x00" + rule.StationID))
+	return fmt.Sprintf("%s%d.%x", keys.OcppReportState, loadpointId, sum[:8])
 }
 
-func (reportSettingsStore) load(loadpointId int) (persistedReportState, bool) {
+func (reportSettingsStore) load(key string) (persistedReportState, bool) {
 	var st persistedReportState
-	if err := settings.Json(reportStateKey(loadpointId), &st); err != nil {
+	if err := settings.Json(key, &st); err != nil {
 		return st, false
 	}
 	return st, true
 }
 
-func (reportSettingsStore) save(loadpointId int, st persistedReportState) {
-	if err := settings.SetJson(reportStateKey(loadpointId), st); err != nil {
-		reportLog.ERROR.Printf("save report state %d: %v", loadpointId, err)
+func (reportSettingsStore) save(key string, st persistedReportState) {
+	if err := settings.SetJson(key, st); err != nil {
+		reportLog.ERROR.Printf("save report state %s: %v", key, err)
+	}
+}
+
+func (reportSettingsStore) delete(key string) {
+	if err := settings.Delete(key); err != nil {
+		reportLog.ERROR.Printf("delete report state %s: %v", key, err)
 	}
 }
 
@@ -62,14 +76,24 @@ func (conn *reportConnection) persistLocked() {
 	for _, ev := range conn.events {
 		st.Events = append(st.Events, persistedEvent{Kind: ev.kind, At: ev.at, Wh: ev.wh})
 	}
-	reportStore.save(conn.rule.LoadpointId, st)
+	reportStore.save(reportStateKey(conn.rule.LoadpointId, conn.rule), st)
+}
+
+// deleteState removes this connection's persisted state. Called once a
+// connection is retired (its rule was removed, or superseded by a different
+// upstream/station), so a later rule reusing the loadpoint id - even the same
+// upstream, re-added later - never inherits a stale transaction. The
+// connection is no longer in the live connections map at this point, so
+// conn.rule needs no lock.
+func (conn *reportConnection) deleteState() {
+	reportStore.delete(reportStateKey(conn.rule.LoadpointId, conn.rule))
 }
 
 // restoreLocked reloads the state saved before a restart. A transaction that was
 // still open is ended at its last reported value, since the session it belonged
 // to ended with the process. Caller holds conn.mu.
 func (conn *reportConnection) restoreLocked() {
-	st, ok := reportStore.load(conn.rule.LoadpointId)
+	st, ok := reportStore.load(reportStateKey(conn.rule.LoadpointId, conn.rule))
 	if !ok {
 		return
 	}

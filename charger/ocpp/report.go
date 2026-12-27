@@ -225,12 +225,19 @@ func ApplyReportRules(rules []ReportRule) {
 		}
 	}
 
-	var stale []*reportConnection
+	var stale, orphaned []*reportConnection
 	for id, conn := range connections {
 		if !valid[id] {
 			stale = append(stale, conn)
 			delete(connections, id)
 			delete(reportErrors, id)
+			if reportEnabled {
+				// globally enabled but this loadpoint's rule is gone, not
+				// just paused by the master switch - its persisted state
+				// would otherwise resurrect a stale transaction if the same
+				// upstream is configured again later
+				orphaned = append(orphaned, conn)
+			}
 		}
 	}
 
@@ -243,6 +250,7 @@ func ApplyReportRules(rules []ReportRule) {
 					continue
 				}
 				stale = append(stale, old)
+				orphaned = append(orphaned, old)
 			}
 			conn := newReportConnection(r)
 			connections[r.LoadpointId] = conn
@@ -254,11 +262,33 @@ func ApplyReportRules(rules []ReportRule) {
 	for _, conn := range stale {
 		conn.close()
 	}
+	for _, conn := range orphaned {
+		conn.deleteState()
+	}
 	for _, conn := range toStart {
 		go conn.run()
 	}
 
 	notifyReportUpdated()
+}
+
+// PersistReportState flushes every connection's latest in-memory meter value
+// and transaction state. Meter samples only persist on the throttled send
+// interval, so without this a stop sent after a restart could carry a
+// register value up to that interval stale; call before shutdown.
+func PersistReportState() {
+	reportMu.RLock()
+	conns := make([]*reportConnection, 0, len(connections))
+	for _, conn := range connections {
+		conns = append(conns, conn)
+	}
+	reportMu.RUnlock()
+
+	for _, conn := range conns {
+		conn.mu.Lock()
+		conn.persistLocked()
+		conn.mu.Unlock()
+	}
 }
 
 // reportConnection is one loadpoint's OCPP client connection to its upstream.
@@ -269,8 +299,9 @@ type reportConnection struct {
 	jobs  chan func()
 	done  chan struct{}
 
-	mu     sync.Mutex
-	booted bool
+	mu      sync.Mutex
+	booted  bool
+	started bool // cp.Start was attempted at least once; Stop panics on a cp that never started
 
 	// events not yet confirmed upstream, in the order they happened; reconcile
 	// drains the head and stops at the first failure, so a failed message is
@@ -351,8 +382,12 @@ func newReportConnection(rule ReportRule) *reportConnection {
 		conn.enqueue(conn.reconcile)
 	})
 
+	// Errors() lazily creates its channel on first call; call it here so that
+	// happens synchronously, before dial()/close() can run concurrently and
+	// race with it (cp.Stop() closes the same channel).
+	errC := cp.Errors()
 	go func() {
-		for err := range cp.Errors() {
+		for err := range errC {
 			reportLog.DEBUG.Printf("%s: %v", conn.title, err)
 		}
 	}()
@@ -442,6 +477,9 @@ func (conn *reportConnection) dial() {
 			return backoff.Permanent(errors.New("closed"))
 		default:
 		}
+		conn.mu.Lock()
+		conn.started = true
+		conn.mu.Unlock()
 		if err := conn.cp.Start(conn.rule.UpstreamURL); err != nil {
 			recordReportError(conn.rule.LoadpointId, err.Error())
 			return err
@@ -463,9 +501,18 @@ func (conn *reportConnection) dial() {
 	_ = backoff.Retry(op, bo)
 }
 
+// close tears down the connection. Stop panics on a ChargePoint whose Start
+// was never attempted (dial may not have run its first iteration yet when a
+// rule is changed almost immediately after being added), so it's only called
+// once that has actually happened.
 func (conn *reportConnection) close() {
 	close(conn.done)
-	conn.cp.Stop()
+	conn.mu.Lock()
+	started := conn.started
+	conn.mu.Unlock()
+	if started {
+		conn.cp.Stop()
+	}
 }
 
 // enqueue schedules a job on the connection's single worker goroutine, so
@@ -701,6 +748,16 @@ var errReportThrottled = errors.New("throttled")
 // SessionReporter forwards loadpoint sessions to the report connections. It is wired
 // into core at boot, so core only depends on the interface it declares.
 type SessionReporter struct{}
+
+// Enabled reports whether loadpointId has an active report rule, so core can
+// skip the extra meter read and session persist it only needs to feed
+// reporting when there is nothing configured to feed.
+func (SessionReporter) Enabled(loadpointId int) bool {
+	reportMu.RLock()
+	defer reportMu.RUnlock()
+	_, ok := connections[loadpointId]
+	return ok
+}
 
 func (SessionReporter) SessionStart(loadpointId int, meterStartWh float64) {
 	ReportSessionStart(loadpointId, meterStartWh)

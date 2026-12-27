@@ -101,6 +101,163 @@ func TestApplyReportRulesSkipsConnectionsWhenGloballyDisabled(t *testing.T) {
 	assert.Equal(t, []ReportRule{rule}, reportRules, "rules must survive being globally disabled")
 }
 
+// Changing a rule's upstream/station must not resurrect the old connection's
+// open transaction under the new connection: the old state is scoped to the
+// old upstream+station and is deleted once superseded, so restoreLocked on
+// the new connection finds nothing and never queues a stop against it.
+func TestApplyReportRulesChangingUpstreamDeletesStaleState(t *testing.T) {
+	reportMu.Lock()
+	connections = make(map[int]*reportConnection)
+	reportMu.Unlock()
+	t.Cleanup(func() {
+		reportMu.Lock()
+		for _, conn := range connections {
+			conn.close()
+		}
+		connections = make(map[int]*reportConnection)
+		reportMu.Unlock()
+	})
+
+	oldRule := ReportRule{LoadpointId: 20, LoadpointTitle: "Carport", UpstreamURL: "ws://old.invalid", StationID: "s1", IdTag: "t"}
+	txn := 99
+	reportStore.save(reportStateKey(20, oldRule), persistedReportState{TransactionId: &txn, LastWh: 500})
+
+	ApplyReportRules([]ReportRule{oldRule})
+	_, ok := reportStore.load(reportStateKey(20, oldRule))
+	require.True(t, ok, "state exists for the first rule's own upstream")
+
+	newRule := oldRule
+	newRule.UpstreamURL = "ws://new.invalid"
+	ApplyReportRules([]ReportRule{newRule})
+
+	_, ok = reportStore.load(reportStateKey(20, oldRule))
+	assert.False(t, ok, "old upstream's state must be deleted once superseded")
+
+	conn := connections[20]
+	require.NotNil(t, conn)
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+	assert.Nil(t, conn.transactionId, "new connection must not inherit the old upstream's open transaction")
+}
+
+// Removing a rule entirely must delete its persisted state too, so re-adding
+// the same upstream later doesn't resurrect a transaction from the session
+// that was dropped along with the rule.
+func TestApplyReportRulesRemovingRuleDeletesState(t *testing.T) {
+	reportMu.Lock()
+	connections = make(map[int]*reportConnection)
+	reportMu.Unlock()
+	t.Cleanup(func() {
+		reportMu.Lock()
+		for _, conn := range connections {
+			conn.close()
+		}
+		connections = make(map[int]*reportConnection)
+		reportMu.Unlock()
+	})
+
+	rule := ReportRule{LoadpointId: 21, LoadpointTitle: "Carport", UpstreamURL: "ws://a.invalid", StationID: "s1", IdTag: "t"}
+	ApplyReportRules([]ReportRule{rule})
+
+	reportMu.RLock()
+	conn := connections[21]
+	reportMu.RUnlock()
+	conn.mu.Lock()
+	conn.persistLocked()
+	conn.mu.Unlock()
+
+	_, ok := reportStore.load(reportStateKey(21, rule))
+	require.True(t, ok)
+
+	ApplyReportRules(nil)
+
+	_, ok = reportStore.load(reportStateKey(21, rule))
+	assert.False(t, ok, "state must be deleted once the rule is removed")
+}
+
+// Disabling the master switch tears down connections without discarding
+// their state, since SetReportEnabled(true) must resume them exactly as
+// configured - unlike an actual rule removal, this is not an orphan.
+func TestApplyReportRulesDisablingGloballyKeepsState(t *testing.T) {
+	reportMu.Lock()
+	connections = make(map[int]*reportConnection)
+	reportEnabled = true
+	reportMu.Unlock()
+	t.Cleanup(func() {
+		reportMu.Lock()
+		for _, conn := range connections {
+			conn.close()
+		}
+		connections = make(map[int]*reportConnection)
+		reportEnabled = true
+		reportMu.Unlock()
+	})
+
+	rule := ReportRule{LoadpointId: 22, LoadpointTitle: "Carport", UpstreamURL: "ws://a.invalid", StationID: "s1", IdTag: "t"}
+	ApplyReportRules([]ReportRule{rule})
+
+	reportMu.RLock()
+	conn := connections[22]
+	reportMu.RUnlock()
+	conn.mu.Lock()
+	conn.persistLocked()
+	conn.mu.Unlock()
+
+	_, ok := reportStore.load(reportStateKey(22, rule))
+	require.True(t, ok)
+
+	reportMu.Lock()
+	reportEnabled = false
+	reportMu.Unlock()
+	ApplyReportRules([]ReportRule{rule})
+
+	_, ok = reportStore.load(reportStateKey(22, rule))
+	assert.True(t, ok, "state must survive being paused by the global switch")
+}
+
+func TestSessionReporterEnabled(t *testing.T) {
+	reportMu.Lock()
+	connections = map[int]*reportConnection{5: newUnstartedConnection("Carport")}
+	reportMu.Unlock()
+	t.Cleanup(func() {
+		reportMu.Lock()
+		connections = make(map[int]*reportConnection)
+		reportMu.Unlock()
+	})
+
+	r := SessionReporter{}
+	assert.True(t, r.Enabled(5), "loadpoint 5 has a connection")
+	assert.False(t, r.Enabled(6), "loadpoint 6 has no rule configured")
+}
+
+// PersistReportState must flush the latest in-memory meter value even though
+// it only arrived via push (not yet a throttled, successfully sent sample),
+// so a restart's restoreLocked doesn't resurrect an older register value.
+func TestPersistReportStateFlushesLatestMeterValue(t *testing.T) {
+	conn := newUnstartedConnection("Carport")
+	conn.rule = ReportRule{LoadpointId: 23, UpstreamURL: "ws://a.invalid", StationID: "s1"}
+	reportMu.Lock()
+	connections = map[int]*reportConnection{23: conn}
+	reportMu.Unlock()
+	t.Cleanup(func() {
+		reportMu.Lock()
+		connections = make(map[int]*reportConnection)
+		reportMu.Unlock()
+	})
+
+	conn.mu.Lock()
+	conn.sessionActive = true
+	conn.lastWh = 4242
+	conn.lastAt = time.Now()
+	conn.mu.Unlock()
+
+	PersistReportState()
+
+	st, ok := reportStore.load(reportStateKey(23, conn.rule))
+	require.True(t, ok)
+	assert.Equal(t, 4242.0, st.LastWh)
+}
+
 func TestApplyReportRulesNoOpForUnconfiguredLoadpoint(t *testing.T) {
 	// ReportSessionStart/MeterValue/Stop must be safe no-ops when no rule
 	// is configured for the given loadpoint - this is the common case.
@@ -226,20 +383,24 @@ func TestChangeConfigurationNotSupported(t *testing.T) {
 }
 
 type memReportStore struct {
-	states map[int]persistedReportState
+	states map[string]persistedReportState
 }
 
-func (m *memReportStore) load(id int) (persistedReportState, bool) {
-	st, ok := m.states[id]
+func (m *memReportStore) load(key string) (persistedReportState, bool) {
+	st, ok := m.states[key]
 	return st, ok
 }
 
-func (m *memReportStore) save(id int, st persistedReportState) {
-	m.states[id] = st
+func (m *memReportStore) save(key string, st persistedReportState) {
+	m.states[key] = st
+}
+
+func (m *memReportStore) delete(key string) {
+	delete(m.states, key)
 }
 
 func init() {
-	reportStore = &memReportStore{states: map[int]persistedReportState{}}
+	reportStore = &memReportStore{states: map[string]persistedReportState{}}
 }
 
 func restoreRule(id int) ReportRule {
@@ -250,9 +411,10 @@ func restoreRule(id int) ReportRule {
 func TestRestoreEndsOpenTransaction(t *testing.T) {
 	at := time.Date(2026, 10, 6, 20, 0, 0, 0, time.UTC)
 	txn := 7
-	reportStore.save(10, persistedReportState{TransactionId: &txn, LastWh: 1500, LastAt: at})
+	rule := restoreRule(10)
+	reportStore.save(reportStateKey(10, rule), persistedReportState{TransactionId: &txn, LastWh: 1500, LastAt: at})
 
-	conn := newReportConnection(restoreRule(10))
+	conn := newReportConnection(rule)
 	conn.mu.Lock()
 	defer conn.mu.Unlock()
 	require.NotNil(t, conn.transactionId)
@@ -267,7 +429,8 @@ func TestRestoreEndsOpenTransaction(t *testing.T) {
 func TestRestoreDoesNotResendConfirmedStart(t *testing.T) {
 	at := time.Date(2026, 10, 6, 20, 0, 0, 0, time.UTC)
 	txn := 8
-	reportStore.save(11, persistedReportState{
+	rule := restoreRule(11)
+	reportStore.save(reportStateKey(11, rule), persistedReportState{
 		TransactionId: &txn,
 		LastWh:        200,
 		LastAt:        at,
@@ -277,7 +440,7 @@ func TestRestoreDoesNotResendConfirmedStart(t *testing.T) {
 		},
 	})
 
-	conn := newReportConnection(restoreRule(11))
+	conn := newReportConnection(rule)
 	conn.mu.Lock()
 	defer conn.mu.Unlock()
 	require.Len(t, conn.events, 2)
@@ -294,7 +457,7 @@ func TestPushPersistsSessionBoundaries(t *testing.T) {
 	conn.push(reportEvent{kind: reportEventStart, at: time.Now(), wh: 1000})
 	conn.mu.Unlock()
 
-	st, ok := reportStore.load(12)
+	st, ok := reportStore.load(reportStateKey(12, conn.rule))
 	require.True(t, ok)
 	require.Len(t, st.Events, 1)
 	assert.Equal(t, reportEventStart, st.Events[0].Kind)
