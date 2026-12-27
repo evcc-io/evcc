@@ -50,9 +50,9 @@ render: |
       decode: uint32s
     scale: 0.1
   maxacpower: # nameplate rating, a configured value overrides it
-    source: default
+    source: fallback
     value: {{ .maxacpower }}
-    default:
+    fallback:
       source: solarman
       host: {{ .host }}
       port: {{ .port }}

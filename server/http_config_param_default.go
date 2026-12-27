@@ -108,7 +108,7 @@ func paramDefaultGetter(conf map[string]any) (func() (float64, error), error) {
 	paramDefaultMu.Lock()
 	defer paramDefaultMu.Unlock()
 
-	// the default source reads once
+	// the fallback source reads once
 	paramDefaultCache[string(key)] = get
 	time.AfterFunc(paramDefaultTTL, func() {
 		paramDefaultMu.Lock()

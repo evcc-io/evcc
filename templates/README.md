@@ -443,7 +443,7 @@ render: |
   maxacpower: {{ .maxacpower:default }}
 ```
 
-- The value `<param>:default` is a plugin config in a single line. It provides the configured value or else the device value, see the `default` plugin
+- The value `<param>:default` is a plugin config in a single line. It provides the configured value or else the device value, see the `fallback` plugin
 - The connection is added automatically for `modbus` and `sunspec` sources if the template has a `modbus` parameter
 - A fixed `id` in the plugin config replaces the configured one, e.g. if the inverter has another id than its grid meter
 - Defaults shared by several templates are suffixed definitions in `defaults.yaml`, e.g. `- name: maxacpower+sunspec`
@@ -452,7 +452,7 @@ render: |
 
 ### `fallback`
 
-`fallback: true` marks an optional parameter whose empty value is read from the device at runtime, usually via the `default` plugin. Its `service` must provide the same value. Do not set it if an empty value means something else, e.g. no limit. The form shows the device value below the field, so the parameter needs no `help` saying so. Do not combine it with `required`.
+`fallback: true` marks an optional parameter whose empty value is read from the device at runtime, usually via the `fallback` plugin. Its `service` must provide the same value. Do not set it if an empty value means something else, e.g. no limit. The form shows the device value below the field, so the parameter needs no `help` saying so. Do not combine it with `required`.
 
 ### `help`
 

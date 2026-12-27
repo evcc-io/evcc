@@ -117,13 +117,13 @@ func (t *Template) addDefaultValues(tmpl *template.Template, values map[string]a
 			return fmt.Errorf("%s: %w", key, err)
 		}
 
-		conf := map[string]any{"source": "default"}
+		conf := map[string]any{"source": "fallback"}
 
 		var source map[string]any
 		if err := yaml.Unmarshal(out.Bytes(), &source); err != nil {
 			return fmt.Errorf("%s: %w", key, err)
 		}
-		conf["default"] = source
+		conf["fallback"] = source
 
 		// values are already quoted for yaml
 		var value any

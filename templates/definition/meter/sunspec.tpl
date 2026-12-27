@@ -1,8 +1,8 @@
 {{ define "sunspec-maxacpower" }}
 maxacpower: # nameplate rating, a configured value overrides it
-  source: default
+  source: fallback
   value: {{ .maxacpower }}
-  default:
+  fallback:
     source: sunspec
     {{- include "modbus" . | indent 4 }}
     value:
