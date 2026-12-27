@@ -3,17 +3,26 @@ package jq
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/itchyny/gojq"
 )
 
-// functions are the supported functions. Results are part of the input or not larger than it.
+// functions are the supported functions and if they create a copy.
+// Results are part of the input or not larger than it.
 var functions = map[string]bool{
-	"select/1": true, "map/1": true, "empty/0": true, "not/0": true,
-	"length/0": true, "type/0": true, "add/0": true, "min/0": true, "max/0": true, "any/0": true, "all/0": true,
-	"round/0": true, "floor/0": true, "ceil/0": true, "abs/0": true,
-	"has/1": true, "startswith/1": true, "endswith/1": true,
+	"select/1": false, "map/1": false, "empty/0": false, "not/0": false, "length/0": false, "type/0": false,
+	"values/0": false, "nulls/0": false, "numbers/0": false, "strings/0": false, "booleans/0": false,
+	"arrays/0": false, "objects/0": false, "iterables/0": false, "scalars/0": false,
+	"first/0": false, "last/0": false, "min/0": false, "max/0": false,
+	"round/0": false, "floor/0": false, "ceil/0": false, "trunc/0": false, "abs/0": false, "sqrt/0": false,
+	"now/0": false, "tonumber/0": false,
+	"has/1": false, "startswith/1": false, "endswith/1": false, "contains/1": false,
+	"trim/0": false, "ltrimstr/1": false, "rtrimstr/1": false,
+	"add/0": true, "any/0": true, "all/0": true,
+	"sort/0": true, "unique/0": true, "reverse/0": true, "flatten/0": true, "keys/0": true,
+	"min_by/1": true, "max_by/1": true, "sort_by/1": true, "unique_by/1": true,
 }
 
 const (
@@ -201,17 +210,27 @@ func (v *validator) condition(c *gojq.If, s scope) error {
 
 func (v *validator) function(f *gojq.Func, s scope) error {
 	name := fmt.Sprintf("%s/%d", f.Name, len(f.Args))
-	if !functions[name] {
+	copied, ok := functions[name]
+	if !ok {
 		return fmt.Errorf("function %s is not supported", name)
+	}
+
+	if copied {
+		if err := v.copy(1); err != nil {
+			return err
+		}
 	}
 
 	switch f.Name {
 	case "select":
 		return v.query(f.Args[0], s.single())
-	case "add", "any", "all":
-		return v.copy(1)
 	case "map":
 		return v.collect(f.Args[0], s)
+	case "min_by", "max_by", "sort_by", "unique_by":
+		if !path(f.Args[0]) {
+			return fmt.Errorf("function %s requires a field", name)
+		}
+		return nil
 	}
 
 	for _, arg := range f.Args {
@@ -220,6 +239,19 @@ func (v *validator) function(f *gojq.Func, s scope) error {
 		}
 	}
 	return nil
+}
+
+// path returns true for fields and literal indexes like .a.b[0]
+func path(q *gojq.Query) bool {
+	if q.Term == nil || q.Meta != nil || len(q.Imports) > 0 || len(q.FuncDefs) > 0 || len(q.Patterns) > 0 {
+		return false
+	}
+	for _, suffix := range q.Term.SuffixList {
+		if suffix.Iter || suffix.Index != nil && !literalIndex(suffix.Index) {
+			return false
+		}
+	}
+	return q.Term.Type == gojq.TermTypeIdentity || q.Term.Type == gojq.TermTypeIndex && literalIndex(q.Term.Index)
 }
 
 func literalIndex(i *gojq.Index) bool {
@@ -256,7 +288,7 @@ func numeric(q *gojq.Query) bool {
 	case gojq.TermTypeQuery:
 		return numeric(q.Term.Query)
 	case gojq.TermTypeFunc:
-		return q.Term.Func.Name == "length"
+		return slices.Contains([]string{"length", "now", "tonumber"}, q.Term.Func.Name)
 	default:
 		return number(q)
 	}

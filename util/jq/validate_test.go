@@ -60,6 +60,18 @@ func TestValidate(t *testing.T) {
 				"loadpoints": []any{map[string]any{"title": "Garage", "mode": "pv"}, map[string]any{"title": "Carport", "mode": "off"}},
 			},
 		},
+		{`.loadpoints | min_by(.power) | .title`, "Carport"},
+		{`[.loadpoints[] | select(.power >= 0)] | max_by(.power) | .title`, "Garage"},
+		{`{titles: (.loadpoints | sort_by(.title) | map(.title))}`, map[string]any{"titles": []any{"Carport", "Garage"}}},
+		{`.loadpoints | unique_by(.["mode"]) | first | .title`, "Carport"},
+		{`.currents | reverse | last`, 1.5},
+		{`.currents | sort | unique | flatten | add`, 6.5},
+		{`.loadpoints[0] | keys`, []any{"charging", "mode", "power", "title"}},
+		{`[.loadpoints[] | .[] | strings] | length`, 4},
+		{`.title | ltrimstr("Ho") | rtrimstr("e") | trim`, "m"},
+		{`.title | contains("om")`, true},
+		{`.gridPower | trunc`, -1200.0},
+		{`now - now % 1 > 0 and (now | tonumber) + .gridPower > 0`, true},
 		{`if .title then {title} else null end`, map[string]any{"title": "Home"}},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
@@ -96,6 +108,12 @@ func TestValidateUnsupported(t *testing.T) {
 		`{` + strings.Repeat(`a: ., `, maxCopies) + `b: .}`, `{a: {` + strings.Repeat(`a: ., `, maxCopies-1) + `b: .}}`,
 		// repeated literals and aggregations
 		`[.[] | "` + strings.Repeat("a", maxLiteral+1) + `"]`, `.` + strings.Repeat(` | select(add)`, maxCopies+1),
+		`.` + strings.Repeat(` | sort`, maxCopies+1), `.` + strings.Repeat(` | min_by(.a)`, maxCopies+1),
+		// larger than the input or not limited to fields
+		`tojson`, `tostring`, `transpose`, `join(",")`, `split(",")`, `explode`, `to_entries`, `with_entries(.)`, `walk(.)`,
+		`combinations`, `paths`, `flatten(1)`, `first(.[])`, `last(.[])`, `add(.[])`, `any(.)`, `min_by(.[])`, `sort_by(.a[])`,
+		`sort_by(.a, .b)`, `sort_by([.])`, `sort_by(. + 0)`, `group_by(.a)`, `sort_by(.a[.b])`, `max_by(.a | .b)`, `min_by(1)`, `min_by({a: .})`,
+		`contains(.a)`, `contains([1])`, `ltrimstr(.a)`, `{a: .} | keys`, `[.[] | sort_by(.a | map(.))]`,
 		// arbitrary programs
 		`def f: f; f`, `. as $x | $x`, `. as $x | .`, `. as $x | . + .`, `[.a as [$x] | .]`, `$ENV`, `reduce .[] as $x (0; .)`, `foreach .[] as $x (0; .)`,
 		`label $x | break $x`, `try . catch .`, `.a = 1`, `.a |= 1`, `import "a" as a; .`,
@@ -124,7 +142,7 @@ func TestValidateMemory(t *testing.T) {
 
 	defer debug.SetGCPercent(debug.SetGCPercent(10)) // keep the heap close to live memory
 
-	for _, q := range []string{
+	queries := []string{
 		`[` + strings.Repeat(`.[]? | `, 1000) + `.]`,
 		`[.[]` + strings.Repeat(` | select(. == .)`, 400) + `]`,
 		`[.[]` + strings.Repeat(` | (.a // .)`, 700) + `]`,
@@ -140,7 +158,19 @@ func TestValidateMemory(t *testing.T) {
 		`.` + ` | select(map(.a?) | add | (. // 1))`,
 		`.` + strings.Repeat(` | select(.[0:2000] | add | (. // 1))`, maxCopies),
 		`.` + strings.Repeat(` | select(any | (. // 1))`, maxCopies),
+	}
+
+	// results of repeated functions are kept by select
+	for _, f := range []string{
+		"sort", "unique", "reverse", "flatten", "keys", "sort_by(.a?)", "min_by(.a?)", "max_by(.)", "unique_by(.a?)",
 	} {
+		queries = append(queries,
+			`.[0:2000]`+strings.Repeat(` | `+f, maxCopies),
+			`.[0:2000]`+strings.Repeat(` | select(`+f+` | (. // 1))`, maxCopies),
+		)
+	}
+
+	for _, q := range queries {
 		t.Run(q[:min(len(q), 40)], func(t *testing.T) {
 			query, err := gojq.Parse(q)
 			require.NoError(t, err)
