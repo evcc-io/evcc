@@ -161,7 +161,10 @@ test.describe("page", () => {
     await moneyChart.hover({
       position: { x: 36 + ((moneyBox.width - 72) * 48.5) / 96, y: moneyBox.height / 2 },
     });
-    const exportRow = page.getByRole("table").getByRole("row", { name: /Exported/ });
+    const exportRow = page
+      .getByRole("table")
+      .getByRole("row", { name: /Exported/ })
+      .filter({ hasNotText: "Price" });
     await expect(exportRow).toContainText("€");
     await expect(exportRow).toContainText("-");
     await expect(exportRow).not.toContainText("kWh");
@@ -181,15 +184,19 @@ test.describe("page", () => {
     const overviewTooltip = page.getByRole("table");
     await expect(overviewTooltip).toContainText("€");
     await expect(overviewTooltip).not.toContainText("kWh");
-    await expect(overviewTooltip.getByRole("row", { name: /Export/ })).toContainText("-");
+    await expect(
+      overviewTooltip.getByRole("row", { name: /Grid export/ }).filter({ hasNotText: "Price" })
+    ).toContainText("-");
     await expect(overview.getByRole("listitem").filter({ hasText: "Grid export" })).toContainText(
       "-"
     );
     const overviewRows = await overviewTooltip.getByRole("row").allTextContents();
-    const importAt = overviewRows.findIndex((row) => row.includes("Grid import"));
+    const chargeAt = overviewRows.findIndex((row) => row.includes("Battery charge"));
+    const directAt = overviewRows.findIndex((row) => row.includes("Direct use"));
     const exportAt = overviewRows.findIndex((row) => row.includes("Grid export"));
-    expect(importAt).toBeGreaterThan(-1);
-    expect(exportAt).toBeGreaterThan(importAt);
+    expect(chargeAt).toBeGreaterThan(-1);
+    expect(directAt).toBeGreaterThan(chargeAt);
+    expect(exportAt).toBeGreaterThan(directAt);
     await page.getByTitle("Energy", { exact: true }).click();
 
     const productionCard = page.getByRole("region", { name: "Production" });
@@ -322,6 +329,8 @@ test.describe("page", () => {
     // the bars and the soc panel share one tooltip
     for (const y of [box.height / 3, box.height - 40]) {
       await chart.hover({ position: { x, y } });
+      // the first move can land before the chart shows its tooltip
+      await chart.hover({ position: { x, y: y + 1 } });
       await expect(tooltip.getByRole("row", { name: "Charged 500 Wh", exact: true })).toBeVisible();
       await expect(
         tooltip.getByRole("row", { name: "Discharged 0 Wh", exact: true })
