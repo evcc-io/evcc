@@ -432,11 +432,11 @@ func stateHandler(cache *util.ParamCache) http.HandlerFunc {
 				return
 			}
 
-			// the query is attacker-controlled, so bound evaluation time and result size
+			// the query is attacker-controlled, so bound evaluation time, memory and result size
 			ctx, cancel := context.WithTimeout(r.Context(), maxJqDuration)
 			defer cancel()
 
-			res, err := jq.QueryContext(ctx, query, b)
+			res, err := jq.QueryLimited(ctx, query, b)
 			if err != nil {
 				status := http.StatusBadRequest
 				if ctx.Err() != nil {
