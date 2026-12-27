@@ -148,21 +148,22 @@ test.describe("page", () => {
 
     // currency mode: money first, energy as the subline, bars as amounts
     await page.getByTitle("Currency").click();
-    await expect(grid.getByTestId("energy-stat-gridImport")).toContainText("0.60 €");
-    await expect(grid.getByTestId("energy-stat-gridImport")).toContainText("2.0 kWh");
-    await expect(grid.getByTestId("energy-stat-gridExport")).toContainText("0.10 €");
-    await expect(grid.getByTestId("energy-stat-gridExport")).toContainText("1.0 kWh");
+    const gridImport = grid.getByTestId("energy-stat-gridImport");
+    const gridExport = grid.getByTestId("energy-stat-gridExport");
+    await expect(gridImport).toHaveText(/0\.60 €.*2\.0 kWh/);
+    await expect(gridExport).toHaveText(/0\.10 €.*1\.0 kWh/);
     const moneyChart = grid.getByTestId("group-chart-grid");
     const moneyBox = await moneyChart.boundingBox();
     if (!moneyBox) throw new Error("chart not visible");
     await moneyChart.hover({
       position: { x: 36 + ((moneyBox.width - 72) * 48.5) / 96, y: moneyBox.height / 2 },
     });
-    await expect(page.getByRole("table")).toContainText("€");
-    await expect(page.getByRole("table")).not.toContainText("Wh");
+    const amountRow = page.getByRole("table").getByRole("row").filter({ hasText: "Amount" });
+    await expect(amountRow).toContainText("€");
+    await expect(amountRow).not.toContainText("kWh");
     await page.getByTitle("Energy").click();
-    await expect(grid.getByTestId("energy-stat-gridImport")).toContainText("2.0 kWh");
-    await expect(grid.getByTestId("energy-stat-gridImport")).toContainText("0.60 €");
+    await expect(gridImport).toHaveText(/2\.0 kWh.*0\.60 €/);
+    await expect(gridExport).toHaveText(/1\.0 kWh.*0\.10 €/);
 
     const overview = page.getByRole("region", { name: "Overview" });
     await page.getByTitle("Currency").click();
