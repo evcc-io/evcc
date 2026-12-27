@@ -10,11 +10,13 @@ requirements:
       Die Batterie-Leistungsregelung verwendet die lokale Schnittstelle `fdbg.cgi`. Maximale Lade- und Entladeleistung müssen manuell angegeben werden. Batterie-Lade- und Entladeenergie werden über die lokale AISWEI-HTTP-API ausgelesen.
       Die Abregelung wird über ein separates KACO NH3 Abregelungsgerät konfiguriert.
       Der im SunSpec-Modell 203 bereitgestellte Netzzähler liefert Netzleistung, Import-/Export-Energie und phasenbezogene Messwerte.
+      Bei zwei Batteriespeichern gilt die Entladegrenze des Wechselrichters für beide. Beim Halten der Batterie kann sich der vollere Speicher daher weiter entladen.
     en: |
       For KACO blueplanet Hybrid NH3 with AI dongle/Wi-Fi stick. Modbus TCP and the local AISWEI HTTP API must be reachable at the stick's IP address (Modbus TCP port 502, device ID 3; HTTP port 8484).
       Battery power control uses the local `fdbg.cgi` endpoint. Maximum charge and discharge power must be configured manually. Battery charge and discharge energy are read from the local AISWEI HTTP API.
       Configure curtailment through a separate KACO NH3 curtailer device.
       The grid meter exposed through SunSpec Model 203 provides grid power, import/export energy, and per-phase measurements.
+      With two batteries, the discharge limit of the inverter applies to both. The fuller battery may therefore still discharge while the battery is on hold.
 capabilities: ["battery-control"]
 protocols: [modbus, http]
 params:
