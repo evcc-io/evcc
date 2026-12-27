@@ -218,6 +218,33 @@ func TestSetLimitCircuitRankedDemand(t *testing.T) {
 	assert.False(t, flex.enabled)
 }
 
+// Among loadpoints of the same tier the higher priority one is served first
+func TestSetLimitCircuitPriority(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	lowChg := api.NewMockCharger(ctrl)
+	low := meterlessLoadpoint(lowChg, c, api.StatusC, 16)
+	low.mode = api.ModeNow
+	low.priority = 1
+
+	high := meterlessLoadpoint(api.NewMockCharger(ctrl), c, api.StatusB, 0)
+	high.enabled = false
+	high.mode = api.ModeNow
+	high.priority = 2
+
+	siteCycle(t, c, low, high)
+
+	require.NoError(t, high.setLimit(6))
+	assert.False(t, high.enabled)
+
+	lowChg.EXPECT().MaxCurrent(int64(14)).Return(nil)
+	require.NoError(t, low.setLimit(16))
+	assert.True(t, low.enabled, "keeps charging at reduced current")
+}
+
 // A granted loadpoint with measured currents keeps its grant against a lower ranked loadpoint until it draws it
 func TestSetLimitCircuitPendingGrant(t *testing.T) {
 	ctrl := gomock.NewController(t)
