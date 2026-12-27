@@ -5,11 +5,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/andig/mbserver"
+	"github.com/evcc-io/evcc/util/templates"
 	"github.com/gorilla/mux"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,6 +36,24 @@ func TestParamDefaultHandler(t *testing.T) {
 	require.NoError(t, err)
 	defer l.Close()
 
+	file := filepath.Join(t.TempDir(), "foo.yaml")
+	require.NoError(t, os.WriteFile(file, []byte(`
+template: param-default
+params:
+  - name: usage
+    choice: ["pv"]
+  - name: modbus
+    choice: ["tcpip"]
+  - name: maxacpower
+    default:
+      source: modbus
+      register: {address: 5000, type: input, decode: uint16}
+      scale: 100
+render: |
+  maxacpower: {{ .maxacpower:default }}
+`), 0o644))
+	require.NoError(t, templates.Register(templates.Meter, file))
+
 	h := new(ratingHandler)
 	srv, err := mbserver.New(h)
 	require.NoError(t, err)
@@ -43,7 +64,7 @@ func TestParamDefaultHandler(t *testing.T) {
 	router.HandleFunc("/default/{class:[a-z]+}/{param:[a-z0-9]+}", paramDefaultHandler)
 
 	post := func(param, extra string) *httptest.ResponseRecorder {
-		body := fmt.Sprintf(`{"type": "template", "template": "sungrow-inverter", "usage": "pv", "modbus": "tcpip",
+		body := fmt.Sprintf(`{"type": "template", "template": "param-default", "usage": "pv", "modbus": "tcpip",
 			"host": "127.0.0.1", "port": %d, "id": 1, "deviceTitle": "foo"%s}`, l.Addr().(*net.TCPAddr).Port, extra)
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/default/meter/"+param, strings.NewReader(body)))

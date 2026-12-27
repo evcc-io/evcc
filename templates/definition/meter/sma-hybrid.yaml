@@ -23,12 +23,20 @@ params:
     help:
       en: ModbusTCP server needs to be enabled.
       de: Der ModbusTCP Server muss aktiviert sein.
-  - name: maxacpower+sma
+  - name: maxacpower
+    service: modbus/read?address=30203&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
   - preset: battery-params
-  - name: capacity+sma
+  - name: capacity
+    service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
+    fallback: true
     advanced: true
-  - name: maxchargepower+sma
-  - name: maxdischargepower+sma
+  - name: maxchargepower
+    service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
+  - name: maxdischargepower
+    service: modbus/read?address=40191&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
   - name: watchdog
     default: 60s
     usages: ["battery"]
@@ -173,7 +181,7 @@ render: |
           address: 30967 # SMA Modbus Profile: DcMs.Watt [2]
           type: holding
           decode: int32nan
-  maxacpower: {{ .maxacpower:default }}
+  {{- include "sma-maxacpower" . }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -392,8 +400,7 @@ render: |
                 address: 40801 # CmpBMS.GridWSpt - Sollwert der Netzaustauschleistung
                 type: writemultiple
                 decode: uint32
-  capacity: {{ .capacity:default }}
+  {{- include "sma-capacity" . }}
   {{- include "battery-minmaxsoc" . }}
-  maxchargepower: {{ .maxchargepower:default }}
-  maxdischargepower: {{ .maxdischargepower:default }}
+  {{- include "sma-battery-power" . }}
   {{- end }}

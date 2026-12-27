@@ -1,6 +1,7 @@
 package templates
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -43,6 +44,13 @@ maxacpower:
 }
 
 func TestParamSharedPluginDefault(t *testing.T) {
+	params := ConfigDefaults.Params
+	t.Cleanup(func() { ConfigDefaults.Params = params })
+	ConfigDefaults.Params = append(slices.Clone(params), Param{
+		Name:        "maxacpower+foo",
+		DefaultFrom: map[string]any{"source": "sunspec", "value": "120:WRtg"},
+	})
+
 	tmpl, err := fromBytes([]byte(`
 template: foo
 protocols: []
@@ -50,7 +58,7 @@ params:
 - name: modbus
   choice: [tcpip]
   id: 200
-- name: maxacpower+sunspec
+- name: maxacpower+foo
   default: {id: 1}
 render: |
   maxacpower: {{ .maxacpower:default }}
@@ -68,10 +76,10 @@ maxacpower:
     id: 1
     uri: foo:502
     rtu: false
-    value: [120:WRtg, 702:WMaxRtg]
+    value: 120:WRtg
 `, string(b))
 
 	// the shared definition is not modified
-	_, p := ConfigDefaults.ParamByName("maxacpower+sunspec")
+	_, p := ConfigDefaults.ParamByName("maxacpower+foo")
 	assert.NotContains(t, p.DefaultFrom, "id")
 }

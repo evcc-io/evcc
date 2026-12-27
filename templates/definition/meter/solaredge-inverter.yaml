@@ -22,7 +22,9 @@ params:
     port: 1502
   - name: timeout
     deprecated: true
-  - name: maxacpower+sunspec
+  - name: maxacpower
+    service: sunspec/read?value=120:WRtg,702:WMaxRtg&{modbus}
+    fallback: true
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -129,5 +131,5 @@ render: |
         - 101:AphC
         - 103:AphC
       nan: true
-  maxacpower: {{ .maxacpower:default }}
+  {{- include "sunspec-maxacpower" . }}
   {{- end }}

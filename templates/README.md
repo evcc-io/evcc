@@ -446,7 +446,7 @@ render: |
 - The value `<param>:default` is a plugin config in a single line. It provides the configured value or else the device value, see the `fallback` plugin
 - The connection is added automatically for `modbus` and `sunspec` sources if the template has a `modbus` parameter
 - A fixed `id` in the plugin config replaces the configured one, e.g. if the inverter has another id than its grid meter
-- Defaults shared by several templates are suffixed definitions in `defaults.yaml`, e.g. `- name: maxacpower+sunspec`
+- Defaults shared by several templates are suffixed definitions in `defaults.yaml`
 - Values may reference other parameters, e.g. `address: 0xE{{ .storageunit }}44`
 - It implies `fallback: true` and cannot be combined with `service`
 

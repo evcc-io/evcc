@@ -19,10 +19,16 @@ params:
       en: ModbusTCP server needs to be enabled.
       de: Der ModbusTCP Server muss aktiviert sein.
   - preset: battery-params
-  - name: capacity+sma
+  - name: capacity
+    service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
+    fallback: true
     advanced: true
-  - name: maxchargepower+sma
-  - name: maxdischargepower+sma
+  - name: maxchargepower
+    service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
+  - name: maxdischargepower
+    service: modbus/read?address=40191&type=holding&encoding=uint32nan&{modbus}
+    fallback: true
   - name: watchdog
     default: 60s
   - name: chargepower
@@ -192,7 +198,6 @@ render: |
                 address: 40801 # CmpBMS.GridWSpt - Sollwert der Netzaustauschleistung
                 type: writemultiple
                 decode: uint32
-  capacity: {{ .capacity:default }}
+  {{- include "sma-capacity" . }}
   {{- include "battery-minmaxsoc" . }}
-  maxchargepower: {{ .maxchargepower:default }}
-  maxdischargepower: {{ .maxdischargepower:default }}
+  {{- include "sma-battery-power" . }}
