@@ -80,16 +80,26 @@ export default defineComponent({
 		chartHeight(): number {
 			return this.height + (this.subPanel ? PANEL_EXTRA : 0);
 		},
-		valueOf(): (slot: { energy: number; cost?: number }) => number {
-			return (slot) => (this.currencyMode ? (slot.cost ?? 0) : slot.energy);
+		valueOf(): (slot: { energy: number; cost?: number }) => number | undefined {
+			return (slot) => (this.currencyMode ? slot.cost : slot.energy);
+		},
+		values(): number[] {
+			return this.series.data
+				.map((slot) => this.valueOf(slot))
+				.filter((v): v is number => v !== undefined);
+		},
+		min(): number {
+			return this.currencyMode ? Math.min(0, ...this.values) : 0;
 		},
 		max(): number {
-			return Math.max(0, ...this.series.data.map((slot) => this.valueOf(slot)));
+			const peak = Math.max(0, ...this.values);
+			if (!this.currencyMode) return peak;
+			return peak || Math.abs(this.min);
 		},
 		// calendar: the scale ends at a strong day (95th percentile), one extreme day
 		// would wash out all others
 		calendarMax(): number {
-			const values = this.series.data.map((slot) => this.valueOf(slot)).sort((a, b) => a - b);
+			const values = [...this.values].sort((a, b) => a - b);
 			return values[Math.floor(0.95 * (values.length - 1))] || this.max;
 		},
 		fmtValue(): (v: number) => string {
@@ -104,11 +114,16 @@ export default defineComponent({
 			};
 		},
 		visualMap(): Record<string, unknown> {
+			const diverging = this.currencyMode && this.min < 0;
 			return {
 				show: false,
-				min: 0,
+				min: this.min,
 				max: this.max || 1,
-				inRange: { color: [setAlpha(this.color, "18"), this.color] },
+				inRange: {
+					color: diverging
+						? [colors.export || this.color, setAlpha(this.color, "18"), this.color]
+						: [setAlpha(this.color, "18"), this.color],
+				},
 				// the legend gradient would otherwise blend the default gray into the light end
 				outOfRange: { color: "transparent" },
 			};
@@ -127,12 +142,20 @@ export default defineComponent({
 		// with the color scale above
 		slotRowOption(): Record<string, unknown> {
 			const energy = new Map(
-				this.series.data.map((slot) => [this.slotIndex(slot.start), this.valueOf(slot)])
+				this.series.data.flatMap((slot) => {
+					const value = this.valueOf(slot);
+					return value === undefined
+						? []
+						: [[this.slotIndex(slot.start), value] as const];
+				})
 			);
 			const step = labelStep(24, this.chartWidth, DAY_STEPS, is12hFormat() ? 56 : 40);
 			const maxLabel = this.currencyMode
 				? this.fmtMoneyWithSymbol(this.max, this.currency)
 				: this.fmtW(slotWatts(this.max), POWER_UNIT.AUTO);
+			const minLabel = this.currencyMode
+				? this.fmtMoneyWithSymbol(this.min, this.currency)
+				: "0";
 			const panel = this.subPanel;
 			const isTemp = !!this.series.isTemp;
 			// same frame as the bar chart so toggling does not jump
@@ -199,7 +222,7 @@ export default defineComponent({
 					},
 				},
 				// the scale colors the row only, not the panel's line
-				visualMap: { ...this.legend(maxLabel), seriesIndex: 0 },
+				visualMap: { ...this.legend(maxLabel, minLabel), seriesIndex: 0 },
 				grid: panel ? panelGrids(grid, panel.track) : grid,
 				// with a panel the labels sit below it
 				xAxis: panel
@@ -234,9 +257,11 @@ export default defineComponent({
 		// month: hour of day over day of month
 		hourDayOption(): Record<string, unknown> {
 			const days = Math.round((this.to.getTime() - this.from.getTime()) / DAY_MS);
-			const data = this.series.data.map((slot) => {
+			const data = this.series.data.flatMap((slot) => {
+				const value = this.valueOf(slot);
+				if (value === undefined) return [];
 				const { day, hour } = dateParts(new Date(slot.start));
-				return [day - 1, hour, this.valueOf(slot)];
+				return [[day - 1, hour, value]];
 			});
 			return {
 				tooltip: {
@@ -250,7 +275,7 @@ export default defineComponent({
 						);
 					},
 				},
-				visualMap: this.legend(this.fmtValue(this.max)),
+				visualMap: this.legend(this.fmtValue(this.max), this.fmtValue(this.min)),
 				// same frame and label styles as the bar chart
 				grid: energyGrid(),
 				xAxis: [
@@ -301,7 +326,12 @@ export default defineComponent({
 		calendarOption(): Record<string, unknown> {
 			const last = new Date(this.to.getTime() - 1);
 			const days = new Map(
-				this.series.data.map((slot) => [dayKey(new Date(slot.start)), this.valueOf(slot)])
+				this.series.data.flatMap((slot) => {
+					const value = this.valueOf(slot);
+					return value === undefined
+						? []
+						: [[dayKey(new Date(slot.start)), value] as const];
+				})
 			);
 			const cap = this.calendarMax;
 			// days above the scale keep its full color
@@ -318,7 +348,11 @@ export default defineComponent({
 				// calendar data is [day, energy], the energy sits in dimension 1
 				// the scale below the days, clear of the card's header
 				visualMap: {
-					...this.legend(cap < this.max ? `≥ ${capLabel}` : capLabel),
+					...this.legend(
+						cap < this.max ? `≥ ${capLabel}` : capLabel,
+						this.fmtValue(this.min)
+					),
+					min: this.min,
 					max: cap || 1,
 					dimension: 1,
 					top: undefined,
@@ -379,7 +413,7 @@ export default defineComponent({
 	methods: {
 		// the color scale top left in the frame's header space, starting at the plot edge.
 		// In steps: a cell is read against it at a glance
-		legend(maxLabel: string): Record<string, unknown> {
+		legend(maxLabel: string, minLabel = "0"): Record<string, unknown> {
 			return {
 				...this.visualMap,
 				dimension: 2,
@@ -400,7 +434,7 @@ export default defineComponent({
 				itemSymbol: "roundRect",
 				showLabel: false,
 				// an en space keeps the labels further off than the blocks are from each other
-				text: [`\u2002${maxLabel}`, "0\u2002"],
+				text: [`\u2002${maxLabel}`, `${minLabel}\u2002`],
 				textStyle: { fontSize: 10, color: setAlpha(colors.muted, "bf") || "" },
 			};
 		},

@@ -166,6 +166,7 @@ test.describe("page", () => {
     await expect(gridExport).toHaveText(/1\.0 kWh.*0\.10 €/);
 
     const overview = page.getByRole("region", { name: "Overview" });
+    await overview.getByTitle("Overview", { exact: true }).click();
     await page.getByTitle("Currency", { exact: true }).click();
     const overviewChart = overview.getByTestId("group-chart-meter");
     const overviewBox = await overviewChart.boundingBox();

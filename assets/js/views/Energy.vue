@@ -506,6 +506,8 @@ import EntityChartToggle from "../components/Energy/EntityChartToggle.vue";
 import ValueModeToggle from "../components/Energy/ValueModeToggle.vue";
 import {
 	entityFlows,
+	pricedSinkCost,
+	sinkCost,
 	sinkPrice,
 	sourceBreakdown,
 	splitLoadpointFlows,
@@ -514,7 +516,12 @@ import {
 	type SourceRow,
 } from "../components/Energy/mix";
 import { attachCosts, othersCost } from "../components/Energy/costs";
-import { flowCost, productionCost, productionSplit } from "../components/Energy/overview";
+import {
+	hasPricedFlow,
+	pricedFlowCost,
+	productionCost,
+	productionSplit,
+} from "../components/Energy/overview";
 import { usageSplit } from "../components/Energy/usage";
 import MetersCard from "../components/Energy/MetersCard.vue";
 import SourcesModal from "../components/Energy/SourcesModal.vue";
@@ -806,16 +813,17 @@ export default defineComponent({
 		consumers(): ConsumerEnergy[] {
 			return (this.entityTotals["consumer"] || []).map((e) => ({
 				...e,
-				cost: this.consumerCost(e.title, e.energy),
+				cost: this.consumerCost(e.title),
 			}));
 		},
 		homeEnergy(): number {
 			return (this.entityTotals["home"] || []).reduce((acc, e) => acc + e.energy, 0);
 		},
-		// metered energy at the average price of the tariff-covered slots, same basis as the legend
+		// priced home energy at its slot costs, same basis as the charts
 		consumersStats(): StatItem[] {
-			const cost =
-				this.homePrice === undefined ? undefined : this.homeEnergy * this.homePrice;
+			const cost = sinkCost(this.flows, "home").energy
+				? sinkCost(this.flows, "home").cost
+				: undefined;
 			const moneyFirst = this.currencyMode && cost !== undefined;
 			const list: StatItem[] = [
 				{
@@ -877,7 +885,7 @@ export default defineComponent({
 			return sinkPrice(this.flows, "home");
 		},
 		othersCost(): number | undefined {
-			return this.consumerCost(OTHERS, this.others);
+			return this.consumerCost(OTHERS);
 		},
 		// the consumer in detail, Others being all of home when there is none to pick from
 		consumerFlows(): Flow[] {
@@ -1070,18 +1078,22 @@ export default defineComponent({
 				const row = rows[i]!;
 				const lpEnergy = row.lps.reduce((acc, v) => acc + v, 0);
 				const batEnergy = row.bats.reduce((acc, v) => acc + v, 0);
+				const home = pricedFlowCost(flows, (f) => f.to === "home");
+				const exported = pricedFlowCost(flows, (f) => f.to === "export");
+				const loadpoint = pricedFlowCost(flows, (f) => f.to === "loadpoint");
+				const battery = pricedFlowCost(flows, (f) => f.to === "battery");
 				return {
-					home: flowCost(flows, (f) => f.to === "home"),
-					export: flowCost(flows, (f) => f.to === "export"),
+					home,
+					export: exported,
 					lps: row.lps.map((energy) =>
-						lpEnergy
-							? (flowCost(flows, (f) => f.to === "loadpoint") * energy) / lpEnergy
-							: 0
+						lpEnergy && loadpoint !== undefined
+							? (loadpoint * energy) / lpEnergy
+							: undefined
 					),
 					bats: row.bats.map((energy) =>
-						batEnergy
-							? (flowCost(flows, (f) => f.to === "battery") * energy) / batEnergy
-							: 0
+						batEnergy && battery !== undefined
+							? (battery * energy) / batEnergy
+							: undefined
 					),
 					homeEnergy: row.home,
 					exportEnergy: row.export,
@@ -1112,14 +1124,15 @@ export default defineComponent({
 						total = costs.bats[b]!;
 						drawn = costs.batEnergy[b]!;
 					}
-					const share = drawn ? total / drawn : 0;
+					const share = drawn && total !== undefined ? total / drawn : undefined;
 					return {
 						start: slot.start,
 						end: slot.end,
 						energy,
 						returnEnergy,
-						cost: energy * share,
-						returnCost: returnEnergy * share,
+						...(share === undefined
+							? {}
+							: { cost: energy * share, returnCost: returnEnergy * share }),
 					};
 				}),
 			}));
@@ -1140,8 +1153,8 @@ export default defineComponent({
 				color: string,
 				up: (start: string) => number,
 				down: (start: string) => number = () => 0,
-				upCost: (start: string) => number = () => 0,
-				downCost: (start: string) => number = () => 0
+				upCost: (start: string) => number | undefined = () => undefined,
+				downCost: (start: string) => number | undefined = () => undefined
 			) => ({
 				title,
 				group: "meter",
@@ -1157,7 +1170,10 @@ export default defineComponent({
 			});
 			const bucket = (t: string) => flows.get(Date.parse(t)) || [];
 			const split = (t: string) => productionSplit({ pv: pv(t), flows: bucket(t) });
-			const money = (t: string) => productionCost({ pv: pv(t), flows: bucket(t) });
+			const money = (t: string) =>
+				hasPricedFlow(bucket(t), (f) => f.from === "pv")
+					? productionCost({ pv: pv(t), flows: bucket(t) })
+					: undefined;
 			const exportUp = (t: string) => split(t).export;
 			const batUp = (t: string) => split(t).batteryCharge;
 			const directUp = (t: string) => split(t).directUse;
@@ -1168,14 +1184,14 @@ export default defineComponent({
 					groupColor("pv"),
 					directUp,
 					() => 0,
-					(t) => money(t).directUse
+					(t) => money(t)?.directUse
 				),
 				build(
 					this.$t("energy.flow.batteryCharge"),
 					groupColor("battery"),
 					batUp,
 					() => 0,
-					(t) => money(t).batteryCharge
+					(t) => money(t)?.batteryCharge
 				),
 				build(
 					this.$t("energy.flow.batteryDischarge"),
@@ -1183,7 +1199,7 @@ export default defineComponent({
 					() => 0,
 					batOut,
 					() => 0,
-					(t) => flowCost(bucket(t), (f) => f.from === "battery")
+					(t) => pricedFlowCost(bucket(t), (f) => f.from === "battery")
 				),
 				build(
 					this.$t("energy.flow.grid"),
@@ -1198,7 +1214,7 @@ export default defineComponent({
 					colors.export || "",
 					exportUp,
 					() => 0,
-					(t) => money(t).export
+					(t) => money(t)?.export
 				),
 			];
 		},
@@ -2026,21 +2042,25 @@ export default defineComponent({
 			if (this.batteries.length) scopes.push({ group: "battery" });
 			if (this.hasGrid) scopes.push({ group: "grid" });
 			try {
-				const [res, flow] = await Promise.all([
-					Promise.all(
-						scopes.map((scope) =>
-							api.get("history/energy", { params: { ...base, ...scope } })
-						)
-					),
-					this.fetchFlow(
+				const res = await Promise.all(
+					scopes.map((scope) =>
+						api.get("history/energy", { params: { ...base, ...scope } })
+					)
+				);
+				let buckets = [];
+				try {
+					const flow = await this.fetchFlow(
 						this.from,
 						this.to,
 						this.effectivePeriod,
 						this.effectivePeriod === PERIODS.MONTH ? "hour" : "day"
-					),
-				]);
+					);
+					buckets = flow.data?.buckets || [];
+				} catch (e) {
+					console.error("Failed to load daily flow", e);
+				}
 				if (requestKey !== this.dailyKey) return;
-				this.patternBuckets = flow.data?.buckets || [];
+				this.patternBuckets = buckets;
 				this.dailySeries = attachCosts(
 					res.flatMap((r) => r.data || []),
 					this.patternBuckets
@@ -2121,10 +2141,10 @@ export default defineComponent({
 			else delete query["consumer"];
 			this.$router.push({ query });
 		},
-		// the consumer's metered energy at its own average price, undefined without priced slots
-		consumerCost(title: string, energy: number): number | undefined {
-			const price = sinkPrice(entityFlows(this.flow?.entities, "consumer", title), "home");
-			return price === undefined ? undefined : energy * price;
+		// the consumer's priced energy at its slot costs, undefined without priced slots
+		consumerCost(title: string): number | undefined {
+			return pricedSinkCost(entityFlows(this.flow?.entities, "consumer", title), "home")
+				?.cost;
 		},
 		showHomeSources() {
 			this.showSources(this.homeSourcesDetail);

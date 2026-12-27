@@ -189,7 +189,7 @@ export default defineComponent({
 			return this.series.some((s) => s.data.length > 0);
 		},
 		axisPeak(): number {
-			if (this.isBidirectional) {
+			if (this.isBidirectional || this.currencyBars) {
 				const { pos, neg } = this.slotPeaks(this.currencyBars);
 				return Math.max(pos, neg);
 			}
@@ -1152,7 +1152,9 @@ export default defineComponent({
 										interval: this.axisLimit / 2,
 									}
 								: this.currencyBars
-									? { max: this.axisLimit }
+									? this.slotPeaks(true).neg > 0
+										? { min: -this.axisLimit, max: this.axisLimit }
+										: { max: this.axisLimit }
 									: this.useSmallUnit
 										? { max: this.axisLimit, interval: this.axisLimit / 4 }
 										: {}),
@@ -1175,7 +1177,7 @@ export default defineComponent({
 									return new Intl.NumberFormat(this.$i18n?.locale, {
 										minimumFractionDigits: this.moneyFractionDigits,
 										maximumFractionDigits: this.moneyFractionDigits,
-									}).format(Math.abs(v));
+									}).format(this.isBidirectional ? Math.abs(v) : v);
 								}
 								const { unit, digits } = this.axisScale;
 								// longer periods show energy amounts, unsigned
@@ -1223,33 +1225,42 @@ export default defineComponent({
 		// stacked peaks above and below the baseline, energy always in day-view kW
 		slotPeaks(currency: boolean): { pos: number; neg: number } {
 			const factor = currency ? 1 : this.period === PERIODS.DAY ? 4 : 1;
-			const peak = (pick: (slot: HistorySlot) => number) => {
-				if (this.stackEntities) {
-					const sums = new Map<string, number>();
-					for (const s of this.visibleSeries) {
-						for (const slot of s.data) {
-							sums.set(slot.start, (sums.get(slot.start) || 0) + pick(slot) * factor);
-						}
-					}
-					let max = 0;
-					for (const v of sums.values()) if (v > max) max = v;
-					return max;
-				}
-				let max = 0;
+			const up = (slot: HistorySlot) => (currency ? (slot.cost ?? 0) : slot.energy) * factor;
+			const down = (slot: HistorySlot) =>
+				(currency ? -(slot.returnCost ?? 0) : -slot.returnEnergy) * factor;
+			const add = (acc: { pos: number; neg: number }, v: number) => {
+				if (v > 0) acc.pos += v;
+				else acc.neg -= v;
+			};
+			if (this.stackEntities) {
+				const slots = new Map<string, { pos: number; neg: number }>();
 				for (const s of this.visibleSeries) {
 					for (const slot of s.data) {
-						const v = pick(slot) * factor;
-						if (v > max) max = v;
+						const acc = slots.get(slot.start) ?? { pos: 0, neg: 0 };
+						add(acc, up(slot));
+						add(acc, down(slot));
+						slots.set(slot.start, acc);
 					}
 				}
-				return max;
-			};
-			return {
-				pos: peak((slot) => Math.abs(currency ? (slot.cost ?? 0) : slot.energy)),
-				neg: peak((slot) =>
-					Math.abs(currency ? (slot.returnCost ?? 0) : slot.returnEnergy)
-				),
-			};
+				let pos = 0;
+				let neg = 0;
+				for (const v of slots.values()) {
+					if (v.pos > pos) pos = v.pos;
+					if (v.neg > neg) neg = v.neg;
+				}
+				return { pos, neg };
+			}
+			let pos = 0;
+			let neg = 0;
+			for (const s of this.visibleSeries) {
+				for (const slot of s.data) {
+					for (const v of [up(slot), down(slot)]) {
+						if (v > pos) pos = v;
+						if (-v > neg) neg = -v;
+					}
+				}
+			}
+			return { pos, neg };
 		},
 		onChartInit() {
 			this.chartWidth = this.chart?.getWidth() ?? 0;

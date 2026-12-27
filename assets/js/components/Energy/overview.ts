@@ -49,3 +49,14 @@ export function productionCost({ pv, flows }: ProductionBucket): ProductionCost 
 export function flowCost(flows: Flow[], match: (f: Flow) => boolean): number {
   return flows.filter(match).reduce((acc, f) => acc + (f.cost ?? 0), 0);
 }
+
+// undefined when none of the matched flows has a price, so unpriced energy is not free
+export function pricedFlowCost(flows: Flow[], match: (f: Flow) => boolean): number | undefined {
+  const matched = flows.filter(match);
+  if (!matched.some((f) => f.pricedEnergy)) return undefined;
+  return flowCost(matched, () => true);
+}
+
+export function hasPricedFlow(flows: Flow[], match: (f: Flow) => boolean = () => true): boolean {
+  return flows.some((f) => match(f) && !!f.pricedEnergy);
+}

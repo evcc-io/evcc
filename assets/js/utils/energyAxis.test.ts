@@ -72,4 +72,8 @@ describe("alignRangeToZero", () => {
       energy.max / (energy.max - energy.min)
     );
   });
+
+  test("opens a negative side when money costs go below zero", () => {
+    expect(alignRangeToZero(0.2, 0.1, { min: 0, max: 3 })).toEqual({ min: -0.1, max: 0.2 });
+  });
 });

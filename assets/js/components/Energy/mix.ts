@@ -7,6 +7,14 @@ import {
   type FlowSource,
 } from "./types";
 
+export function pricedSinkCost(
+  flows: Flow[],
+  ...sinks: FlowSink[]
+): { cost: number; energy: number } | undefined {
+  const { cost, energy } = sinkCost(flows, ...sinks);
+  return energy ? { cost, energy } : undefined;
+}
+
 export function sumEnergy(
   series: { data: { energy: number; returnEnergy: number }[] },
   key: "energy" | "returnEnergy" = "energy"
@@ -30,8 +38,8 @@ export function sumSeries<
       ...slot,
       energy: 0,
       returnEnergy: 0,
-      cost: 0,
-      returnCost: 0,
+      cost: undefined,
+      returnCost: undefined,
     };
     sum.energy += slot.energy;
     sum.returnEnergy += slot.returnEnergy;

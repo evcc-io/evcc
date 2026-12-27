@@ -111,7 +111,8 @@ import {
 import {
 	entityFlows,
 	mergeSources,
-	sinkPrice,
+	pricedSinkCost,
+	sinkCost,
 	sourceBreakdown,
 	sumEnergy,
 	sumSeries,
@@ -274,6 +275,9 @@ export default defineComponent({
 				.filter((c): c is number => c !== undefined);
 			return costs.length ? costs.reduce((acc, c) => acc + c, 0) : undefined;
 		},
+		pricedEnergy(): number {
+			return this.shown.reduce((acc, s) => acc + this.entityPricedEnergy(s), 0);
+		},
 		sources(): SourceRow[] {
 			if (this.isBattery) return [];
 			return mergeSources(
@@ -325,12 +329,12 @@ export default defineComponent({
 					...swap(this.energy, this.cost),
 				},
 			];
-			if (this.cost !== undefined && this.energy) {
+			if (this.cost !== undefined && this.pricedEnergy) {
 				list.push({
 					key: "cost",
 					label: `ø ${this.$t("energy.consumers.cost")}`,
 					unit: "/kWh",
-					number: this.cost / this.energy,
+					number: this.cost / this.pricedEnergy,
 					format: (v: number) => this.fmtPricePerKWh(v, this.currency, true),
 				});
 			}
@@ -381,8 +385,11 @@ export default defineComponent({
 	methods: {
 		entityCost(s: HistorySeries): number | undefined {
 			if (this.isBattery) return undefined;
-			const price = sinkPrice(entityFlows(this.flows, "loadpoint", s.title), "loadpoint");
-			return price === undefined ? undefined : sumEnergy(s) * price;
+			return pricedSinkCost(entityFlows(this.flows, "loadpoint", s.title), "loadpoint")?.cost;
+		},
+		entityPricedEnergy(s: HistorySeries): number {
+			if (this.isBattery) return 0;
+			return sinkCost(entityFlows(this.flows, "loadpoint", s.title), "loadpoint").energy;
 		},
 		slotCost(key: "cost" | "returnCost"): number | undefined {
 			if (!this.shown.some((s) => s.data.some((slot) => slot[key] != null))) return undefined;

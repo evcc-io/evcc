@@ -60,7 +60,10 @@ export default defineComponent({
 	computed: {
 		sorted(): TreemapTile[] {
 			return this.tiles
-				.map((t) => ({ ...t, value: this.currencyMode ? (t.cost ?? 0) : t.value }))
+				.map((t) => ({
+					...t,
+					value: this.currencyMode ? Math.abs(t.cost ?? 0) : t.value,
+				}))
 				.filter((t) => t.value > 0)
 				.sort((a, b) => b.value - a.value);
 		},
@@ -105,7 +108,7 @@ export default defineComponent({
 	methods: {
 		fmtTile(tile: TreemapTile): string {
 			return this.currencyMode
-				? this.fmtMoneyWithSymbol(tile.value, this.currency)
+				? this.fmtMoneyWithSymbol(tile.cost ?? 0, this.currency)
 				: this.fmtKWh(tile.value);
 		},
 		measure() {

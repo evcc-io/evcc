@@ -64,7 +64,10 @@ export default defineComponent({
 			const sum = (flows: ChartFlow[], key: "from" | "to", id: string) =>
 				flows
 					.filter((f) => f[key] === id)
-					.reduce((acc, f) => acc + (this.currencyMode ? (f.cost ?? 0) : f.energy), 0);
+					.reduce(
+						(acc, f) => acc + (this.currencyMode ? Math.abs(f.cost ?? 0) : f.energy),
+						0
+					);
 			// label shows the metered total, the node is drawn only if a visible link remains
 			const node = (key: "from" | "to", id: string) => ({
 				value: this.currencyMode

@@ -70,7 +70,7 @@ import { CURRENCY } from "@/types/evcc";
 import { PERIODS } from "../Sessions/types";
 import { ENTITY_CHART, type Flow, type FlowSink, type FlowSource, type StatItem } from "./types";
 import DeviceColorDot from "../Helper/DeviceColorDot.vue";
-import { sinkPrice, sourceBreakdown, sumEnergy, type SourceRow } from "./mix";
+import { pricedSinkCost, sinkPrice, sourceBreakdown, sumEnergy, type SourceRow } from "./mix";
 
 // one entity of a sink group (consumer of home, loadpoint): bars or pattern chart, its
 // energy, cost and source mix in the header. The crumb closes
@@ -187,7 +187,7 @@ export default defineComponent({
 			return sinkPrice(this.flows, this.sink);
 		},
 		cost(): number | undefined {
-			return this.price === undefined ? undefined : this.energy * this.price;
+			return pricedSinkCost(this.flows, this.sink)?.cost;
 		},
 	},
 });

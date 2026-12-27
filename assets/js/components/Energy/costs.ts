@@ -1,6 +1,6 @@
-import { flowCost, productionCost } from "./overview";
+import { hasPricedFlow, pricedFlowCost, productionCost } from "./overview";
 import { entityFlows } from "./mix";
-import { OTHERS, type EntityFlows, type FlowBucket } from "./types";
+import { OTHERS, type EntityFlows, type Flow, type FlowBucket } from "./types";
 import type { HistorySeries, HistorySlot } from "./GroupChart.vue";
 
 function bucketAt(buckets: FlowBucket[] | undefined, start: string): FlowBucket | undefined {
@@ -8,12 +8,17 @@ function bucketAt(buckets: FlowBucket[] | undefined, start: string): FlowBucket 
   return buckets?.find((b) => Date.parse(b.start) === t);
 }
 
+function pricedCost(flows: Flow[]): number | undefined {
+  if (!flows.some((f) => f.pricedEnergy)) return undefined;
+  return flows.reduce((acc, f) => acc + (f.cost ?? 0), 0);
+}
+
 function entityCost(
   entities: EntityFlows[] | undefined,
   group: EntityFlows["group"],
   title: string
 ) {
-  return entityFlows(entities, group, title).reduce((acc, f) => acc + (f.cost ?? 0), 0);
+  return pricedCost(entityFlows(entities, group, title));
 }
 
 function slotEnergy(series: HistorySeries[], start: string, key: "energy" | "returnEnergy") {
@@ -57,9 +62,11 @@ function slotCost(
   if (!bucket) return {};
   if (series.group === "loadpoint" || series.group === "consumer") {
     const title = series.virtual ? OTHERS : series.title;
-    return { cost: entityCost(bucket.entities, series.group, title) };
+    const cost = entityCost(bucket.entities, series.group, title);
+    return cost === undefined ? {} : { cost };
   }
   if (series.group === "pv") {
+    if (!hasPricedFlow(bucket.flows, (f) => f.from === "pv")) return {};
     const total = slotEnergy(pv, slot.start, "energy");
     const money = productionCost({ pv: total, flows: bucket.flows });
     const value = money.directUse + money.batteryCharge + money.export;
@@ -68,21 +75,18 @@ function slotCost(
   if (series.group === "battery") {
     const charged = slotEnergy(batteries, slot.start, "energy");
     const discharged = slotEnergy(batteries, slot.start, "returnEnergy");
+    const chargeCost = pricedFlowCost(bucket.flows, (f) => f.to === "battery");
+    const dischargeCost = pricedFlowCost(bucket.flows, (f) => f.from === "battery");
     return {
-      cost: share(
-        slot.energy,
-        charged,
-        flowCost(bucket.flows, (f) => f.to === "battery")
-      ),
-      returnCost: share(
-        slot.returnEnergy,
-        discharged,
-        flowCost(bucket.flows, (f) => f.from === "battery")
-      ),
+      ...(chargeCost === undefined ? {} : { cost: share(slot.energy, charged, chargeCost) }),
+      ...(dischargeCost === undefined
+        ? {}
+        : { returnCost: share(slot.returnEnergy, discharged, dischargeCost) }),
     };
   }
   if (series.group === "home") {
-    return { cost: entityCost(bucket.entities, "consumer", OTHERS) };
+    const cost = entityCost(bucket.entities, "consumer", OTHERS);
+    return cost === undefined ? {} : { cost };
   }
   return {};
 }
