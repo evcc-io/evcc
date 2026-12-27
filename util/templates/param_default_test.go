@@ -142,3 +142,38 @@ render: ""
 		assert.Equal(t, requires, p.Requires, name)
 	}
 }
+
+func TestParamDefaultSpeedwire(t *testing.T) {
+	tmpl, err := fromBytes([]byte(`
+template: foo
+protocols: []
+params:
+- name: host
+- name: password
+- name: capacity
+  default: {source: sma, uri: "{{ .host }}", password: "{{ .password }}", value: BatteryCapacity, scale: 0.001}
+render: |
+  capacity: {{ .capacity:default }}
+`))
+	require.NoError(t, err)
+
+	// the optional password does not block reading
+	_, p := tmpl.ParamByName("capacity")
+	assert.Equal(t, []string{"host"}, p.Requires)
+
+	for password, expect := range map[string]string{
+		"":       `null`,
+		"0000":   `"0000"`,
+		"foo: #": `"foo: #"`,
+		"it's":   `"it's"`,
+	} {
+		b, _, err := tmpl.RenderResult(Meter, RenderModeInstance, map[string]any{"host": "192.0.2.2", "password": password})
+		require.NoError(t, err, password)
+		assert.YAMLEq(t, `
+capacity:
+  source: fallback
+  value: null
+  fallback: {source: sma, uri: 192.0.2.2, password: `+expect+`, value: BatteryCapacity, scale: 0.001}
+`, string(b), password)
+	}
+}
