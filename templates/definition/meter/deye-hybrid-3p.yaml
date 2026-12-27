@@ -421,6 +421,17 @@ render: |
               address: 171 # Program 6 SOC
               type: writemultiple
               decode: uint16
+        {{- range $program := list 1 2 3 4 5 6 }}
+        - source: const
+          value: 0 # disabled
+          set:
+            source: modbus
+            {{- include "modbus" $ | indent 10 }}
+            register:
+              address: {{ add 171 $program }} # Program 1-6 charge source
+              type: writemultiple
+              decode: uint16
+        {{- end }}
         - source: const
           value: 1 # enabled
           set:
@@ -515,6 +526,17 @@ render: |
               address: 171 # Program 6 SOC
               type: writemultiple
               decode: uint16
+        {{- range $program := list 1 2 3 4 5 6 }}
+        - source: const
+          value: 0 # disabled
+          set:
+            source: modbus
+            {{- include "modbus" $ | indent 10 }}
+            register:
+              address: {{ add 171 $program }} # Program 1-6 charge source
+              type: writemultiple
+              decode: uint16
+        {{- end }}
         - source: const
           value: 0x00FF # Week, enable TOU
           set:
@@ -546,15 +568,28 @@ render: |
               address: 128 # Battery Grid Charging Current
               type: writemultiple
               decode: uint16
+        {{- range $program := list 1 2 3 4 5 6 }}
         - source: const
-          value: {{ .maxsoc }}
+          value: {{ $.maxsoc }}
           set:
             source: modbus
-            {{- include "modbus" . | indent 10 }}
+            {{- include "modbus" $ | indent 10 }}
             register:
-              address: 127 # Battery Grid Charging Start (SOC target)
+              address: {{ add 165 $program }} # Program 1-6 SOC
               type: writemultiple
               decode: uint16
+        {{- end }}
+        {{- range $program := list 1 2 3 4 5 6 }}
+        - source: const
+          value: 1 # grid
+          set:
+            source: modbus
+            {{- include "modbus" $ | indent 10 }}
+            register:
+              address: {{ add 171 $program }} # Program 1-6 charge source
+              type: writemultiple
+              decode: uint16
+        {{- end }}
         - source: const
           value: 1 # enabled
           set:
@@ -565,7 +600,7 @@ render: |
               type: writemultiple
               decode: uint16
         - source: const
-          value: 0x0000 # Disabled, ignore TOU schedule
+          value: 0x00FF # Week, enable TOU
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
