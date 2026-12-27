@@ -88,9 +88,9 @@ func paramDefaultGetter(conf map[string]any) (func() (float64, error), error) {
 	}
 
 	paramDefaultMu.Lock()
-	defer paramDefaultMu.Unlock()
-
-	if get, ok := paramDefaultCache[string(key)]; ok {
+	get, ok := paramDefaultCache[string(key)]
+	paramDefaultMu.Unlock()
+	if ok {
 		return get, nil
 	}
 
@@ -100,10 +100,13 @@ func paramDefaultGetter(conf map[string]any) (func() (float64, error), error) {
 	}
 
 	// not tied to the request, connections are shared
-	get, err := cc.FloatGetter(context.Background())
+	get, err = cc.FloatGetter(context.Background())
 	if err != nil {
 		return nil, err
 	}
+
+	paramDefaultMu.Lock()
+	defer paramDefaultMu.Unlock()
 
 	// the default source reads once
 	paramDefaultCache[string(key)] = get

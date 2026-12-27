@@ -42,3 +42,38 @@ maxacpower:
 	_, err = fromBytes([]byte(head + "  foo: bar\n"))
 	require.ErrorContains(t, err, "foo")
 }
+
+func TestParamSharedPluginDefault(t *testing.T) {
+	tmpl, err := fromBytes([]byte(`
+template: foo
+protocols: []
+params:
+- name: modbus
+  choice: [tcpip]
+  id: 200
+- name: maxacpower+sunspec
+  default: {id: 1}
+render: |
+  maxacpower:
+    {{- include "maxacpower+default" . | indent 2 }}
+`))
+	require.NoError(t, err)
+
+	b, _, err := tmpl.RenderResult(Meter, RenderModeInstance, map[string]any{"host": "foo", "id": 200})
+	require.NoError(t, err)
+	assert.YAMLEq(t, `
+maxacpower:
+  source: default
+  value: 0
+  default:
+    source: sunspec
+    id: 1
+    uri: foo:502
+    rtu: false
+    value: [120:WRtg, 702:WMaxRtg]
+`, string(b))
+
+	// the shared definition is not modified
+	_, p := ConfigDefaults.ParamByName("maxacpower+sunspec")
+	assert.NotContains(t, p.DefaultFrom, "id")
+}
