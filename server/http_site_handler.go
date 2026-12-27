@@ -1,21 +1,24 @@
 package server
 
 import (
-	"bytes"
+	"bufio"
 	"cmp"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"html/template"
 	"io"
 	"io/fs"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"filippo.io/age"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/keys"
@@ -170,22 +173,34 @@ func jsonWrite(w http.ResponseWriter, data any) {
 	json.NewEncoder(w).Encode(data)
 }
 
-// jsonWriteLimited writes data as json, failing if the encoded result exceeds limit bytes.
-// Encoding into a buffer keeps oversized results from reaching the client at all.
+// limitedWriter fails once more than remaining bytes are written
+type limitedWriter struct {
+	io.Writer
+	remaining int
+}
+
+func (w *limitedWriter) Write(p []byte) (int, error) {
+	if len(p) > w.remaining {
+		return 0, errors.New("result too large")
+	}
+	w.remaining -= len(p)
+	return w.Writer.Write(p)
+}
+
+// jsonWriteLimited streams data as json and aborts the response if it exceeds limit bytes.
+// Unlike json.Encoder, MarshalWrite does not encode the entire value before writing.
 func jsonWriteLimited(w http.ResponseWriter, data any, limit int) {
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(data); err != nil {
-		jsonError(w, http.StatusBadRequest, err)
-		return
-	}
-
-	if buf.Len() > limit {
-		jsonError(w, http.StatusBadRequest, errors.New("result too large"))
-		return
-	}
-
 	w.Header().Set("Content-Type", "application/json")
-	buf.WriteTo(w)
+
+	lw := &limitedWriter{Writer: w, remaining: limit}
+	if err := jsonv2.MarshalWrite(lw, data, json.DefaultOptionsV1()); err != nil {
+		if lw.remaining == limit { // nothing sent yet
+			jsonError(w, http.StatusBadRequest, err)
+			return
+		}
+		// status is already sent, drop the connection so the truncated result is not taken as complete
+		panic(http.ErrAbortHandler)
+	}
 }
 
 func jsonError(w http.ResponseWriter, status int, err error) {
@@ -526,6 +541,18 @@ func getBackup() http.HandlerFunc {
 
 		filename := "evcc-backup-" + time.Now().Format("2006-01-02--15-04") + ".db"
 
+		password := headerPassword(r, backupPasswordHeader)
+		if _, ok := r.Header[backupPasswordHeader]; ok && password == "" {
+			http.Error(w, "Backup password must not be empty", http.StatusBadRequest)
+			return
+		}
+		if password != "" {
+			filename += ".age"
+		}
+
+		// large databases outlast the server's write timeout
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+
 		tmpFile, err := os.CreateTemp("", "evcc-backup-*.db")
 		if err != nil {
 			http.Error(w, "Creating backup failed", http.StatusInternalServerError)
@@ -550,11 +577,77 @@ func getBackup() http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 
-		if _, err := io.Copy(w, f); err != nil {
-			http.Error(w, "Streaming backup failed", http.StatusInternalServerError)
-			return
+		if password != "" {
+			err = encryptBackup(w, f, password)
+		} else {
+			_, err = io.Copy(w, f)
+		}
+		if err != nil {
+			// the response has started, abort it so the client does not keep an incomplete file
+			panic(http.ErrAbortHandler)
 		}
 	}
+}
+
+const (
+	backupPasswordHeader = "X-Backup-Password"
+	backupMagic          = "age-encryption.org/v1\n"
+	// scrypt cost 2^16 allocates 64 MiB, the next step is too tight for 512 MB devices
+	backupWorkFactor = 16
+	// accepts files written by the age cli
+	backupMaxWorkFactor = 18
+)
+
+var errBackupPassword = errors.New("backup password missing or invalid")
+
+// encryptBackup copies src to w as password protected age file
+func encryptBackup(w io.Writer, src io.Reader, password string) error {
+	recipient, err := age.NewScryptRecipient(password)
+	if err != nil {
+		return err
+	}
+	recipient.SetWorkFactor(backupWorkFactor)
+
+	enc, err := age.Encrypt(w, recipient)
+	// key derivation memory is not needed anymore, small devices can't wait for the gc
+	debug.FreeOSMemory()
+	if err != nil {
+		return err
+	}
+
+	if _, err := io.Copy(enc, src); err != nil {
+		return err
+	}
+
+	// writes the final chunk, without it restore rejects the file as truncated
+	return enc.Close()
+}
+
+// decryptBackup returns the plain content of r, which is either an age file or a plain database
+func decryptBackup(r io.Reader, password string) (io.Reader, error) {
+	br := bufio.NewReader(r)
+	if head, _ := br.Peek(len(backupMagic)); string(head) != backupMagic {
+		return br, nil
+	}
+
+	if password == "" {
+		return nil, errBackupPassword
+	}
+
+	identity, err := age.NewScryptIdentity(password)
+	if err != nil {
+		return nil, err
+	}
+	identity.SetMaxWorkFactor(backupMaxWorkFactor)
+
+	defer debug.FreeOSMemory()
+
+	res, err := age.Decrypt(br, identity)
+	if _, ok := errors.AsType[*age.NoIdentityMatchError](err); ok {
+		return nil, errBackupPassword
+	}
+
+	return res, err
 }
 
 // createLocalDatabaseBackup creates a local backup in case of catastrophic error in reset or restore
@@ -564,8 +657,13 @@ func createLocalDatabaseBackup(ctx context.Context) error {
 
 func restoreDatabase(shutdown func()) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// cap upload size to bound disk usage
-		r.Body = http.MaxBytesReader(w, r.Body, 256<<20)
+		// large databases outlast the server's read and write timeouts
+		rc := http.NewResponseController(w)
+		_ = rc.SetReadDeadline(time.Time{})
+		_ = rc.SetWriteDeadline(time.Time{})
+
+		// cap upload size to bound disk usage, 1 MiB spare for multipart and encryption overhead
+		r.Body = http.MaxBytesReader(w, r.Body, 257<<20)
 
 		mr, err := r.MultipartReader()
 		if err != nil {
@@ -587,6 +685,18 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 
 			switch part.FormName() {
 			case "file":
+				src, err := decryptBackup(part, headerPassword(r, backupPasswordHeader))
+				if err != nil {
+					// browsers only read the response once the upload is complete
+					_, _ = io.Copy(io.Discard, r.Body)
+					if errors.Is(err, errBackupPassword) {
+						http.Error(w, "Backup password missing or invalid", http.StatusUnprocessableEntity)
+						return
+					}
+					http.Error(w, "Invalid backup file", http.StatusBadRequest)
+					return
+				}
+
 				tmpFile, err := os.CreateTemp("", "evcc-restore-*.db")
 				if err != nil {
 					part.Close()
@@ -596,7 +706,7 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 				tmpName = tmpFile.Name()
 				defer os.Remove(tmpName)
 
-				_, copyErr := io.Copy(tmpFile, part)
+				_, copyErr := io.Copy(tmpFile, src)
 				closeErr := tmpFile.Close()
 				part.Close()
 				if copyErr != nil || closeErr != nil {

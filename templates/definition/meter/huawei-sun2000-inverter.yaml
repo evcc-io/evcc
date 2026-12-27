@@ -27,6 +27,9 @@ params:
     timeout: 5s
   - name: timeout
     deprecated: true
+  - name: maxacpower
+    service: modbus/read?address=30075&type=holding&encoding=uint32&{modbus}
+    fallback: true
 render: |
   type: custom
   power:
@@ -45,3 +48,13 @@ render: |
       type: holding
       decode: uint32nan
     scale: 0.01
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 30075 # Maximum active power Pmax (W)
+        type: holding
+        decode: uint32

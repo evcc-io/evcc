@@ -22,6 +22,7 @@ export type Product = {
 
 export type Template = {
   Params: TemplateParam[];
+  Protocols?: string[];
   Link?: string;
   Auth?: {
     type: string;
@@ -67,6 +68,7 @@ export type TemplateParam = {
   Type?: TemplateParamType;
   Choice?: string[];
   Service?: string;
+  Fallback?: boolean; // empty value is read from the device, service provides the same value
   Usages?: TemplateParamUsage[];
   Class?: DeviceType;
   Usage?: string; // context the nested device modal opens with, e.g. "heating"
@@ -135,6 +137,9 @@ export function applyDefaultsFromTemplate(params: TemplateParam[], values: Devic
       // became real booleans hold "true"/"false" - the form model uses booleans
       const v = values[p.Name] === undefined ? p.Default : values[p.Name];
       values[p.Name] = v === true || v === "true";
+    } else if (p.Fallback) {
+      // zero means unset, keep empty to show the device value as placeholder
+      if (Number(values[p.Name]) === 0) delete values[p.Name];
     } else if (p.Default && !values[p.Name]) {
       values[p.Name] = p.Default;
     }

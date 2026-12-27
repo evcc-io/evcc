@@ -6,49 +6,43 @@ products:
       en: Poweropti (local)
 requirements:
   description:
-    de: Die lokale Schnittstelle erfordert den powerfox PRO Service und Firmware v2.02.07 oder neuer.
-    en: The local interface requires the powerfox PRO service and firmware v2.02.07 or newer.
+    de: Die lokale Schnittstelle erfordert Firmware 2.0.2 oder neuer. Der poweropti braucht Zugriff auf einen NTP-Server, die Cloud-Verbindung ist nicht notwendig.
+    en: The local interface requires firmware 2.0.2 or newer. The poweropti needs access to an NTP server, the cloud connection is not required.
 protocols: [http]
 params:
   - name: usage
     choice: ["grid", "pv"]
   - name: host
-    example: poweropti
+    example: powerfox.local
   - name: apikey
-    required: true
-    help:
-      de: Initial die Geräte-ID
-      en: Initially the device id
-    example: 1097bd725557
+    deprecated: true
   - name: cache
     default: 5s
 render: |
+  {{- define "tnerruc" }}
+    source: http
+    method: POST
+    uri: http://{{ .host }}/rpc
+    headers:
+      - Content-Type: application/json
+    # firmware 2.0.2 renamed the "current" key to its reverse; payload: "? unixtime power 1.8.0 1.8.1 1.8.2 2.8.0"
+    body: '{"jsonrpc":"2.0","id":1,"method":"getConfig","params":{"key":"tnerruc"}}'
+    cache: {{ .cache }}
+  {{- end }}
   type: custom
   power:
-    source: http
-    uri: http://{{ .host }}/value
-    headers:
-      - X-API-KEY: "{{ .apikey }}"
-    jq: .values[] | select(.obis == "1.7.0") | .value
-    cache: {{ .cache }}
+  {{- template "tnerruc" . }}
+    jq: .result | @base64d | [scan("\\S+")] | .[2] | tonumber
   {{- if eq .usage "pv" }}
     scale: -1
   {{- end }}
   {{- if eq .usage "grid" }}
   energy:
-    source: http
-    uri: http://{{ .host }}/value
-    headers:
-      - X-API-KEY: "{{ .apikey }}"
-    jq: .values[] | select(.obis == "1.8.0") | .value
+  {{- template "tnerruc" . }}
+    jq: .result | @base64d | [scan("\\S+")] | .[3] | tonumber
     scale: 0.001
-    cache: {{ .cache }}
   returnenergy:
-    source: http
-    uri: http://{{ .host }}/value
-    headers:
-      - X-API-KEY: "{{ .apikey }}"
-    jq: .values[] | select(.obis == "2.8.0") | .value
+  {{- template "tnerruc" . }}
+    jq: .result | @base64d | [scan("\\S+")] | .[6] | tonumber
     scale: 0.001
-    cache: {{ .cache }}
   {{- end }}

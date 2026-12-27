@@ -107,17 +107,20 @@ func ExtractPeriodPriceData(period *TimeSeriesPeriod) ([]Rate, error) {
 		return nil, err
 	}
 
-	var count int
 	switch period.Resolution {
-	case ResolutionHour:
-		count = 24
-	case ResolutionHalfHour:
-		count = 2 * 24
-	case ResolutionQuarterHour:
-		count = 4 * 24
+	case ResolutionHour, ResolutionHalfHour, ResolutionQuarterHour:
 	default:
 		return nil, fmt.Errorf("%w: invalid resolution: %v", ErrInvalidData, period.Resolution)
 	}
+
+	// DST transition days have 23 or 25 hours, so the point count is derived from
+	// the period's time interval instead of assuming a fixed 24h day
+	interval := period.TimeInterval.End.Time.Sub(period.TimeInterval.Start.Time)
+	if interval <= 0 || interval%duration != 0 {
+		return nil, fmt.Errorf("%w: invalid period interval: %v", ErrInvalidData, interval)
+	}
+
+	count := int(interval / duration)
 
 	ts := period.TimeInterval.Start.Time
 	points := lo.SliceToMap(period.Point, func(p Point) (int, Point) {

@@ -435,8 +435,8 @@
       "csv": {
         "created": "Created",
         "finished": "Završeno",
-        "gridpower": "Mrežna snaga (kW)",
-        "limitpower": "Ograničenje (kW)",
+        "gridpower": "Mrežna snaga (W)",
+        "limitpower": "Ograničenje (W)",
         "type": "vrsta"
       },
       "customOption": "Korisnički definirana integracija",

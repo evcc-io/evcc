@@ -19,6 +19,10 @@ params:
     default: 0
   - name: cache
     default: 1s
+  - name: maxacpower
+    help:
+      de: Wird vom Gerät gelesen. Nur angeben, um den Gerätewert zu überschreiben.
+      en: Read from the device. Only set to override the device value.
 render: |
   type: custom
   power:
@@ -31,3 +35,10 @@ render: |
     uri: http://{{ .host }}/api/inverter/id/{{ .id }}
     jq: .ch[0][6]
     cache: {{ .cache }}
+  maxacpower: # nameplate rating by part number, 0 until the inverter reported its hardware info, a configured value overrides it
+    source: fallback
+    value: {{ .maxacpower }}
+    fallback:
+      source: http
+      uri: http://{{ .host }}/api/inverter/id/{{ .id }}
+      jq: .max_pwr

@@ -3,7 +3,9 @@ package templates
 import (
 	"bytes"
 	_ "embed"
+	"fmt"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -51,6 +53,14 @@ func (c *configDefaults) Load() {
 		}
 	}
 
+	for name, preset := range c.Presets {
+		for i := range preset {
+			if err := c.resolveOverride(&preset[i]); err != nil {
+				panic(fmt.Sprintf("failed to parse config defaults: preset %s: %v", name, err))
+			}
+		}
+	}
+
 	// resolve modbus param references
 	for typ := range c.Modbus.Types {
 		for i, p := range c.Modbus.Types[typ].Params {
@@ -62,6 +72,25 @@ func (c *configDefaults) Load() {
 			}
 		}
 	}
+}
+
+// resolveOverride applies the override referenced by a suffixed name like `maxchargepower+set`
+// and renames the param to its base name. Explicit param properties take precedence.
+func (c *configDefaults) resolveOverride(p *Param) error {
+	base, _, ok := strings.Cut(p.Name, "+")
+	if !ok {
+		return nil
+	}
+
+	i, override := c.ParamByName(strings.ToLower(p.Name))
+	if i == -1 {
+		return fmt.Errorf("could not find param override definition: %s", p.Name)
+	}
+
+	p.OverwriteProperties(override)
+	p.Name = base
+
+	return nil
 }
 
 // return the param with the given name

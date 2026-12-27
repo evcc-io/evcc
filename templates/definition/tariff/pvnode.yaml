@@ -1,4 +1,5 @@
 template: pvnode
+deprecated: true
 link: https://pvnode.com
 products:
   - brand: pvnode

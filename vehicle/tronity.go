@@ -75,7 +75,7 @@ func NewTronityFromConfig(other map[string]any) (api.Vehicle, error) {
 	}
 
 	// authenticated http client with logging injected to the tronity client
-	log := util.NewLogger("tronity").Redact(cc.Credentials.ID, cc.Credentials.Secret)
+	log := util.NewLogger("tronity").Redact(cc.Credentials.ID, cc.Credentials.Secret).Redact(cc.Tokens.Secrets()...)
 
 	oc, err := tronity.OAuth2Config(cc.Credentials.ID, cc.Credentials.Secret)
 	if err != nil {
