@@ -351,7 +351,6 @@ func (r reading) changes(loads []float64) (up, down, common float64) {
 	return up, down, common
 }
 
-// expired returns if the reading is too old to be used
 func (c *Circuit) expired(r reading) bool {
 	return c.timeout > 0 && time.Since(r.updated) > c.timeout
 }
