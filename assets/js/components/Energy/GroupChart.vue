@@ -1063,7 +1063,7 @@ export default defineComponent({
 						const rowValues = splitDirections
 							? parts.map((part) => {
 									const value = partValue(part);
-									return this.currencyBars ? [value] : [(value * 1000) / factor];
+									return this.currencyBars ? [value] : [value * 1000];
 								})
 							: indices.map((i) => {
 									const t = totals.get(i) ?? { energy: 0, returnEnergy: 0 };

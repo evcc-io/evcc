@@ -151,20 +151,20 @@ test.describe("page", () => {
     const gridImport = grid.getByTestId("energy-stat-gridImport");
     const gridExport = grid.getByTestId("energy-stat-gridExport");
     await expect(gridImport).toHaveText(/0\.60 €.*2\.0 kWh/);
-    await expect(gridExport).toHaveText(/-0\.10 €.*1\.0 kWh/);
+    await expect(gridExport).toHaveText(/-\s*0\.10 €.*1\.0 kWh/);
     await expect(
       grid.getByRole("listitem").filter({ hasText: "Export" }).filter({ hasNotText: "price" })
-    ).toContainText("-0.10 €");
+    ).toContainText(/-\s*0\.10 €/);
     const moneyChart = grid.getByTestId("group-chart-grid");
     const moneyBox = await moneyChart.boundingBox();
     if (!moneyBox) throw new Error("chart not visible");
     await moneyChart.hover({
       position: { x: 36 + ((moneyBox.width - 72) * 48.5) / 96, y: moneyBox.height / 2 },
     });
-    const amountRow = page.getByRole("table").getByRole("row").filter({ hasText: "Amount" });
-    await expect(amountRow).toContainText("€");
-    await expect(amountRow).toContainText("-");
-    await expect(amountRow).not.toContainText("kWh");
+    const exportRow = page.getByRole("table").getByRole("row", { name: /Exported/ });
+    await expect(exportRow).toContainText("€");
+    await expect(exportRow).toContainText("-");
+    await expect(exportRow).not.toContainText("kWh");
     await page.getByTitle("Energy", { exact: true }).click();
     await expect(gridImport).toHaveText(/2\.0 kWh.*0\.60 €/);
     await expect(gridExport).toHaveText(/1\.0 kWh.*0\.10 €/);
@@ -339,10 +339,14 @@ test.describe("page", () => {
     if (!box) throw new Error("chart not visible");
     await chart.hover({ position: { x: slotX(box.width, 14, 30), y: box.height / 2 } });
     const tooltip = page.getByRole("table");
-    await expect(tooltip.getByRole("row", { name: /Amount/ })).toContainText("0.60 €");
-    await expect(tooltip.getByRole("row", { name: /Amount/ })).toContainText("0.10 €");
-    await expect(tooltip.getByRole("row", { name: /Price/ })).toContainText("30.0 ct/kWh");
-    await expect(tooltip.getByRole("row", { name: /Price/ })).toContainText("10.0 ct/kWh");
+    await expect(tooltip.getByRole("row", { name: /Imported Amount/ })).toContainText("0.60 €");
+    await expect(tooltip.getByRole("row", { name: /Exported Amount/ })).toContainText("0.10 €");
+    await expect(tooltip.getByRole("row", { name: /Imported.*Price/ })).toContainText(
+      "30.0 ct/kWh"
+    );
+    await expect(tooltip.getByRole("row", { name: /Exported.*Price/ })).toContainText(
+      "10.0 ct/kWh"
+    );
   });
 
   test("flow chart charging and heating", async ({ page }) => {
