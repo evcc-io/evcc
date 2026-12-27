@@ -235,6 +235,52 @@ render: |
         type: holding
         decode: uint32
   {{- end }}
+  {{- define "maxchargepower" }}
+  source: default
+  value: {{ .maxchargepower }} # configured value overrides the rating
+  default:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 37046 # [ESS] Maximum charge power (RO)
+      type: holding
+      decode: uint32
+  {{- end }}
+  {{- define "maxdischargepower" }}
+  source: default
+  value: {{ .maxdischargepower }} # configured value overrides the rating
+  default:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 37048 # [ESS] Maximum discharge power (RO)
+      type: holding
+      decode: uint32
+  {{- end }}
+  {{- define "write-maxchargepower" }}
+  - source: write
+    get:
+      {{- include "maxchargepower" . | indent 4 }}
+    set:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 47075 # Max. Charge Power
+        type: writemultiple
+        encoding: uint32
+  {{- end }}
+  {{- define "write-maxdischargepower" }}
+  - source: write
+    get:
+      {{- include "maxdischargepower" . | indent 4 }}
+    set:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 47077 # Max. Discharge Power
+        type: writemultiple
+        encoding: uint32
+  {{- end }}
   {{- if eq .usage "battery" }}
   power:
     source: modbus
@@ -339,66 +385,15 @@ render: |
               source: sequence
               set:
               # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
-              - source: write
-                get:
-                  source: default
-                  value: {{ .maxchargepower }} # configured value overrides the rating
-                  default:
-                    source: modbus
-                    {{- include "modbus" . | indent 18 }}
-                    register:
-                      address: 37046 # [ESS] Maximum charge power (RO)
-                      type: holding
-                      decode: uint32
-                set:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 47075 # Max. Charge Power
-                    type: writemultiple
-                    encoding: uint32
+              {{- include "write-maxchargepower" . | indent 12 }}
               # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
-              - source: write
-                get:
-                  source: default
-                  value: {{ .maxdischargepower }} # configured value overrides the rating
-                  default:
-                    source: modbus
-                    {{- include "modbus" . | indent 18 }}
-                    register:
-                      address: 37048 # [ESS] Maximum discharge power (RO)
-                      type: holding
-                      decode: uint32
-                set:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 47077 # Max. Discharge Power
-                    type: writemultiple
-                    encoding: uint32
+              {{- include "write-maxdischargepower" . | indent 12 }}
           - case: 2 # holddischarge
             set:
               source: sequence
               set:
               # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
-              - source: write
-                get:
-                  source: default
-                  value: {{ .maxchargepower }} # configured value overrides the rating
-                  default:
-                    source: modbus
-                    {{- include "modbus" . | indent 18 }}
-                    register:
-                      address: 37046 # [ESS] Maximum charge power (RO)
-                      type: holding
-                      decode: uint32
-                set:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 47075 # Max. Charge Power
-                    type: writemultiple
-                    encoding: uint32
+              {{- include "write-maxchargepower" . | indent 12 }}
               - source: const
                 value: 0 # W Discharge Power
                 set:
@@ -413,36 +408,11 @@ render: |
               source: sequence
               set:
               # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
-              - source: write
-                get:
-                  source: default
-                  value: {{ .maxchargepower }} # configured value overrides the rating
-                  default:
-                    source: modbus
-                    {{- include "modbus" . | indent 18 }}
-                    register:
-                      address: 37046 # [ESS] Maximum charge power (RO)
-                      type: holding
-                      decode: uint32
-                set:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 47075 # Max. Charge Power
-                    type: writemultiple
-                    encoding: uint32
+              {{- include "write-maxchargepower" . | indent 12 }}
               # write the configured limit or the rated max (37046), avoiding a stale out-of-range value
               - source: write
                 get:
-                  source: default
-                  value: {{ .maxchargepower }} # configured value overrides the rating
-                  default:
-                    source: modbus
-                    {{- include "modbus" . | indent 18 }}
-                    register:
-                      address: 37046 # [ESS] Maximum charge power (RO)
-                      type: holding
-                      decode: uint32
+                  {{- include "maxchargepower" . | indent 16 }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -482,59 +452,17 @@ render: |
                     type: writemultiple
                     encoding: uint32
               # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
-              - source: write
-                get:
-                  source: default
-                  value: {{ .maxdischargepower }} # configured value overrides the rating
-                  default:
-                    source: modbus
-                    {{- include "modbus" . | indent 18 }}
-                    register:
-                      address: 37048 # [ESS] Maximum discharge power (RO)
-                      type: holding
-                      decode: uint32
-                set:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 47077 # Max. Discharge Power
-                    type: writemultiple
-                    encoding: uint32
+              {{- include "write-maxdischargepower" . | indent 12 }}
           - case: 5 # discharge
             set:
               source: sequence
               set:
               # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
-              - source: write
-                get:
-                  source: default
-                  value: {{ .maxdischargepower }} # configured value overrides the rating
-                  default:
-                    source: modbus
-                    {{- include "modbus" . | indent 18 }}
-                    register:
-                      address: 37048 # [ESS] Maximum discharge power (RO)
-                      type: holding
-                      decode: uint32
-                set:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 47077 # Max. Discharge Power
-                    type: writemultiple
-                    encoding: uint32
+              {{- include "write-maxdischargepower" . | indent 12 }}
               # write the configured limit or the rated max (37048), avoiding a stale out-of-range value
               - source: write
                 get:
-                  source: default
-                  value: {{ .maxdischargepower }} # configured value overrides the rating
-                  default:
-                    source: modbus
-                    {{- include "modbus" . | indent 18 }}
-                    register:
-                      address: 37048 # [ESS] Maximum discharge power (RO)
-                      type: holding
-                      decode: uint32
+                  {{- include "maxdischargepower" . | indent 16 }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -615,23 +543,7 @@ render: |
       scale: 0.001 # Wh to kWh
   {{- include "battery-minmaxsoc" . }}
   maxchargepower: # nameplate rating, a configured value overrides it
-    source: default
-    value: {{ .maxchargepower }}
-    default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 37046 # [ESS] Maximum charge power (RO)
-        type: holding
-        decode: uint32
+    {{- include "maxchargepower" . | indent 2 }}
   maxdischargepower: # nameplate rating, a configured value overrides it
-    source: default
-    value: {{ .maxdischargepower }}
-    default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 37048 # [ESS] Maximum discharge power (RO)
-        type: holding
-        decode: uint32
+    {{- include "maxdischargepower" . | indent 2 }}
   {{- end }}
