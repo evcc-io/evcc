@@ -28,11 +28,12 @@ func (lp *Loadpoint) publishChargerFeature(f api.Feature) {
 // For all other chargers the value is what the vehicle sees on the pilot line, even if the
 // wallbox is controlled via a fieldbus or cloud protocol, because it generates the PWM itself.
 func (lp *Loadpoint) dutyCycleLogSuffix(current float64) string {
-	if lp.chargerHasFeature(api.Heating) || lp.chargerHasFeature(api.IntegratedDevice) {
+	if current < 6 ||
+		lp.chargerHasFeature(api.Heating) ||
+		lp.chargerHasFeature(api.IntegratedDevice) ||
+		lp.chargerHasFeature(api.SwitchDevice) {
 		return ""
 	}
-	if current < 6 {
-		return ""
-	}
+
 	return fmt.Sprintf(" (duty cycle: %.1f%%)", currentToDutyCycle(current))
 }

@@ -83,3 +83,26 @@ func TestCurrentToDutyCycle(t *testing.T) {
 		assert.InDelta(t, tc.duty, currentToDutyCycle(tc.current), 0.01, "%.1fA", tc.current)
 	}
 }
+
+func TestDutyCycleLogSuffix(t *testing.T) {
+	tc := []struct {
+		features []api.Feature
+		current  float64
+		res      string
+	}{
+		{nil, 16, " (duty cycle: 26.7%)"},
+		{[]api.Feature{api.CoarseCurrent}, 6, " (duty cycle: 10.0%)"},
+		// below the minimum current there is no valid pwm
+		{nil, 5.9, ""},
+		{nil, 0, ""},
+		// no control pilot
+		{[]api.Feature{api.Heating}, 16, ""},
+		{[]api.Feature{api.IntegratedDevice}, 16, ""},
+		{[]api.Feature{api.SwitchDevice}, 16, ""},
+	}
+
+	for _, tc := range tc {
+		lp := &Loadpoint{charger: &featureCharger{features: tc.features}}
+		assert.Equal(t, tc.res, lp.dutyCycleLogSuffix(tc.current), "%v %.1fA", tc.features, tc.current)
+	}
+}
