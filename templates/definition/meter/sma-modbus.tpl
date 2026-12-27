@@ -1,8 +1,8 @@
 {{ define "sma-maxacpower" }}
 maxacpower: # nameplate rating, a configured value overrides it
-  source: fallback
+  source: default
   value: {{ with .maxacpower }}{{ . }}{{ end }}
-  fallback:
+  default:
     source: modbus
     {{- include "modbus" . | indent 4 }}
     register:
@@ -13,9 +13,9 @@ maxacpower: # nameplate rating, a configured value overrides it
 
 {{ define "sma-capacity" }}
 capacity: # nameplate rating, a configured value overrides it
-  source: fallback
+  source: default
   value: {{ with .capacity }}{{ . }}{{ end }}
-  fallback:
+  default:
     source: modbus
     {{- include "modbus" . | indent 4 }}
     register:
@@ -27,14 +27,14 @@ capacity: # nameplate rating, a configured value overrides it
 
 {{ define "sma-battery-power" }}
 maxchargepower: # nameplate rating, a configured value overrides it
-  source: fallback
+  source: default
   value: {{ with .maxchargepower }}{{ . }}{{ end }}
-  fallback:
+  default:
     {{- include "sma-rating-charge" . | indent 4 }}
 maxdischargepower: # nameplate rating, a configured value overrides it
-  source: fallback
+  source: default
   value: {{ with .maxdischargepower }}{{ . }}{{ end }}
-  fallback:
+  default:
     {{- include "sma-rating-discharge" . | indent 4 }}
 {{- end }}
 
@@ -58,18 +58,18 @@ register:
 
 {{/* writes the configured power limit or the nameplate rating as setpoint, args: ctx, rating (charge|discharge), address, comment, decode, scale */}}
 {{ define "sma-rated-setpoint" }}
-- source: fallback
-  value: {{ with index .ctx (printf "max%spower" .rating) }}{{ . }}{{ end }} # configured value overrides the rating
-  fallback:
-    {{- include (printf "sma-rating-%s" .rating) .ctx | indent 4 }}
+- source: modbus
+  input:
+    source: default
+    value: {{ with index .ctx (printf "max%spower" .rating) }}{{ . }}{{ end }} # configured value overrides the rating
+    default:
+      {{- include (printf "sma-rating-%s" .rating) .ctx | indent 6 }}
+  {{- include "modbus" .ctx | indent 2 }}
+  register:
+    address: {{ .address }} # {{ .comment }}
+    type: writemultiple
+    decode: {{ default "uint32" .decode }}
   {{- with .scale }}
   scale: {{ . }}
   {{- end }}
-  set:
-    source: modbus
-    {{- include "modbus" .ctx | indent 4 }}
-    register:
-      address: {{ .address }} # {{ .comment }}
-      type: writemultiple
-      decode: {{ default "uint32" .decode }}
 {{- end }}

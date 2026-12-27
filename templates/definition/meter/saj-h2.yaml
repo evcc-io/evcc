@@ -95,9 +95,9 @@ render: |
       decode: uint32
     scale: 0.01
   maxacpower: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxacpower }}
-    fallback:
+    default:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:

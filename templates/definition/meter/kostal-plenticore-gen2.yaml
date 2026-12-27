@@ -85,9 +85,9 @@ render: |
       encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
     scale: 0.001 # Wh -> kWh
   maxacpower: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxacpower }}
-    fallback:
+    default:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
@@ -166,9 +166,9 @@ render: |
               encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
       {{- end }}
   capacity: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .capacity }}
-    fallback:
+    default:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:

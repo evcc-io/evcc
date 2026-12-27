@@ -1,8 +1,8 @@
 {{ define "sunspec-maxacpower" }}
 maxacpower: # nameplate rating, a configured value overrides it
-  source: fallback
+  source: default
   value: {{ .maxacpower }}
-  fallback:
+  default:
     source: sunspec
     {{- include "modbus" . | indent 4 }}
     value:
@@ -12,9 +12,9 @@ maxacpower: # nameplate rating, a configured value overrides it
 
 {{ define "sunspec-maxacpower-tcp" }}
 maxacpower: # nameplate rating, a configured value overrides it
-  source: fallback
+  source: default
   value: {{ .maxacpower }}
-  fallback:
+  default:
     source: sunspec
     {{- include "modbus-connection" . | indent 4 }}
     id: 1
@@ -25,9 +25,9 @@ maxacpower: # nameplate rating, a configured value overrides it
 
 {{ define "sunspec-capacity" }}
 capacity: # nameplate rating, a configured value overrides it
-  source: fallback
+  source: default
   value: {{ .capacity }}
-  fallback:
+  default:
     source: sunspec
     {{- include "modbus" . | indent 4 }}
     value:
@@ -39,9 +39,9 @@ capacity: # nameplate rating, a configured value overrides it
 
 {{ define "sunspec-capacity-tcp" }}
 capacity: # nameplate rating, a configured value overrides it
-  source: fallback
+  source: default
   value: {{ .capacity }}
-  fallback:
+  default:
     source: sunspec
     {{- include "modbus-connection" . | indent 4 }}
     id: 1
@@ -54,9 +54,9 @@ capacity: # nameplate rating, a configured value overrides it
 
 {{ define "sunspec-battery-power" }}
 maxchargepower: # nameplate rating, a configured value overrides it
-  source: fallback
+  source: default
   value: {{ .maxchargepower }}
-  fallback:
+  default:
     source: sunspec
     {{- include "modbus" . | indent 4 }}
     value:
@@ -67,9 +67,9 @@ maxchargepower: # nameplate rating, a configured value overrides it
       - 120:WRtg # inverter AC rating as last resort
       - 702:WMaxRtg
 maxdischargepower: # nameplate rating, a configured value overrides it
-  source: fallback
+  source: default
   value: {{ .maxdischargepower }}
-  fallback:
+  default:
     source: sunspec
     {{- include "modbus" . | indent 4 }}
     value:
@@ -82,9 +82,9 @@ maxdischargepower: # nameplate rating, a configured value overrides it
 
 {{ define "sunspec-battery-power-tcp" }}
 maxchargepower: # nameplate rating, a configured value overrides it
-  source: fallback
+  source: default
   value: {{ .maxchargepower }}
-  fallback:
+  default:
     source: sunspec
     {{- include "modbus-connection" . | indent 4 }}
     id: 1
@@ -96,9 +96,9 @@ maxchargepower: # nameplate rating, a configured value overrides it
       - 120:WRtg # inverter AC rating as last resort
       - 702:WMaxRtg
 maxdischargepower: # nameplate rating, a configured value overrides it
-  source: fallback
+  source: default
   value: {{ .maxdischargepower }}
-  fallback:
+  default:
     source: sunspec
     {{- include "modbus-connection" . | indent 4 }}
     id: 1

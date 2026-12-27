@@ -46,9 +46,9 @@ render: |
     jq: 'if all(.inverters[]; .radio_stats.rssi == null or .radio_stats.rssi > -127) then .total.YieldTotal.v else empty end'
     cache: {{ .cache }}
   maxacpower: # nameplate rating by part number, 0 until an inverter reported its hardware info, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxacpower }}
-    fallback:
+    default:
       source: http
       uri: http://{{ .host }}/api/limit/status
       {{- if .password }}
