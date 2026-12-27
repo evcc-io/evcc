@@ -29,7 +29,8 @@ func currentToDutyCycle(current float64) float64 {
 	case current <= 51:
 		return current / 0.6
 	case current <= 80:
-		return current/2.5 + 64
+		// 51-52.5A cannot be encoded, 85% signals 51A
+		return max(85, current/2.5+64)
 	default:
 		return 96 // reserved / out of standard range
 	}

@@ -71,6 +71,8 @@ func TestCurrentToDutyCycle(t *testing.T) {
 		{32, 53.33},
 		{51, 85},
 		// 51-80A: duty% = current / 2.5 + 64
+		{52, 85}, // not encodable, stays at 51A
+		{52.5, 85},
 		{63, 89.2},
 		{80, 96},
 		// above the standard range
