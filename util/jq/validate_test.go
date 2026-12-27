@@ -119,6 +119,9 @@ func TestValidateUnsupported(t *testing.T) {
 		`combinations`, `paths`, `flatten(1)`, `first(.[])`, `last(.[])`, `add(.[])`, `any(.)`, `min_by(.[])`, `sort_by(.a[])`,
 		`sort_by(.a, .b)`, `sort_by([.])`, `sort_by(. + 0)`, `group_by(.a)`, `sort_by(.a[.b])`, `max_by(.a | .b)`, `min_by(1)`, `min_by({a: .})`,
 		`contains(.a)`, `contains([1])`, `ltrimstr(.a)`, `{a: .} | keys`, `[.[] | sort_by(.a | map(.))]`,
+		`[now` + strings.Repeat(` | gmtime | .[]`, 3) + `]`, `[now | localtime[]]`, `[now | strftime("%F") | strptime("%F") | .[]]`,
+		`gmtime`, `gmtime | length`, `(gmtime | .) | mktime`, `(. // gmtime) | mktime`, `gmtime | (mktime, .)`, `gmtime[0] | mktime`, `map(gmtime)`,
+		`strptime(.a) | mktime`, `gmtime | strftime(.a)`,
 		`strftime(.a)`, `strftime("%999d")`, `strftime("%F" + "")`, `strftime(1)`, `strflocaltime("%_9d")`, `strptime(.a)`,
 		`strftime("` + strings.Repeat("a", maxFormat+1) + `")`, `.` + strings.Repeat(` | gmtime | mktime`, maxCopies/4+1),
 		// arbitrary programs
@@ -162,7 +165,7 @@ func TestValidateMemory(t *testing.T) {
 		`{` + strings.Repeat(`a: [.[] | length + 99999999999999999999], `, maxCopies-1) + `b: 1}`,
 		`[.[] | length` + strings.Repeat(` + 99999999999999999999`, 1000) + `]`,
 		`[.[] | length` + strings.Repeat(` | . + 0 + .`, maxCopies) + `]`,
-		`{` + strings.Repeat(`a: [.[] | length | gmtime], `, maxCopies/5-1) + `b: [.[] | length | localtime]}`,
+		`{` + strings.Repeat(`a: [.[] | length | gmtime | mktime], `, maxCopies/5-1) + `b: [.[] | length | localtime | mktime]}`,
 		`{` + strings.Repeat(`a: [.[] | length | strftime("%c%c%c%c%c%c%c%c")], `, maxCopies/5-1) + `b: 1}`,
 		`[.[] | length` + strings.Repeat(` | select(strftime("%c%c%c%c%c%c%c%c"))`, maxCopies/4) + `]`,
 		`.` + ` | select(map(.a?) | add | (. // 1))`,

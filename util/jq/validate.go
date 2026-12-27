@@ -26,6 +26,9 @@ var functions = map[string]int{
 	"min_by/1": 1, "max_by/1": 1, "sort_by/1": 1, "unique_by/1": 1,
 }
 
+// dates are the functions that convert a single value into an array
+var dates = map[string]bool{"gmtime": true, "localtime": true, "strptime": true}
+
 const (
 	maxCopies  = 64  // object fields, aggregations and calculations, each can be as large as the input
 	maxLiteral = 128 // literals are repeated for each result
@@ -66,6 +69,16 @@ func (v *validator) query(q *gojq.Query, s scope) error {
 	switch q.Op {
 	case gojq.OpPipe:
 		left.object = false
+		if name := functionName(q.Left); dates[name] {
+			// the array must not be iterated, repeating this multiplies the number of results
+			if next := functionName(first(q.Right)); next != "mktime" && next != "strftime" && next != "strflocaltime" {
+				return fmt.Errorf("function %s requires mktime, strftime or strflocaltime to follow", name)
+			}
+			if err := v.arguments(q.Left.Term.Func); err != nil {
+				return err
+			}
+			return v.query(q.Right, s)
+		}
 	case gojq.OpAlt:
 	case gojq.OpAnd, gojq.OpOr, gojq.OpEq, gojq.OpNe, gojq.OpGt, gojq.OpLt, gojq.OpGe, gojq.OpLe:
 		s = s.single()
@@ -211,6 +224,41 @@ func (v *validator) condition(c *gojq.If, s scope) error {
 }
 
 func (v *validator) function(f *gojq.Func, s scope) error {
+	if dates[f.Name] {
+		return fmt.Errorf("function %s requires mktime, strftime or strflocaltime to follow", f.Name)
+	}
+
+	switch f.Name {
+	case "select":
+		if len(f.Args) == 1 {
+			return v.query(f.Args[0], s.single())
+		}
+	case "map":
+		if len(f.Args) == 1 {
+			return v.collect(f.Args[0], s)
+		}
+	}
+	return v.arguments(f)
+}
+
+// functionName returns the name if the query is a function only
+func functionName(q *gojq.Query) string {
+	if q.Term == nil || q.Term.Type != gojq.TermTypeFunc || len(q.Term.SuffixList) > 0 || len(q.FuncDefs) > 0 {
+		return ""
+	}
+	return q.Term.Func.Name
+}
+
+// first returns the first query of a pipe
+func first(q *gojq.Query) *gojq.Query {
+	for q.Term == nil && q.Op == gojq.OpPipe {
+		q = q.Left
+	}
+	return q
+}
+
+// arguments validates functions that only accept literals or fields
+func (v *validator) arguments(f *gojq.Func) error {
 	name := fmt.Sprintf("%s/%d", f.Name, len(f.Args))
 	copies, ok := functions[name]
 	if !ok {
@@ -222,10 +270,6 @@ func (v *validator) function(f *gojq.Func, s scope) error {
 	}
 
 	switch f.Name {
-	case "select":
-		return v.query(f.Args[0], s.single())
-	case "map":
-		return v.collect(f.Args[0], s)
 	case "strftime", "strflocaltime":
 		if !format(f.Args[0]) {
 			return fmt.Errorf("function %s requires a literal format without width and with at most %d characters", name, maxFormat)
