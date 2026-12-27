@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"text/template"
@@ -47,6 +48,47 @@ func (p *Param) UnmarshalYAML(node *yaml.Node) error {
 	}
 
 	return nil
+}
+
+var (
+	actionRegex = regexp.MustCompile(`{{.*?}}`)
+	fieldRegex  = regexp.MustCompile(`\.(\w+)`)
+)
+
+// resolveDefaultRequires determines the required params each plugin default depends on
+func (t *Template) resolveDefaultRequires() error {
+	for i := range t.Params {
+		p := &t.Params[i]
+		if p.DefaultFrom == nil {
+			continue
+		}
+
+		b, err := yaml.Marshal(p.DefaultFrom)
+		if err != nil {
+			return err
+		}
+
+		p.Requires = nil
+		if t.impliesConnection(p) {
+			p.Requires = append(p.Requires, ParamModbus)
+		}
+
+		for _, action := range actionRegex.FindAllString(string(b), -1) {
+			for _, m := range fieldRegex.FindAllStringSubmatch(action, -1) {
+				if j, dep := t.ParamByName(m[1]); j >= 0 && dep.IsRequired() && !slices.Contains(p.Requires, dep.Name) {
+					p.Requires = append(p.Requires, dep.Name)
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+// impliesConnection returns if the device connection is added to the plugin default
+func (t *Template) impliesConnection(p *Param) bool {
+	src := p.DefaultFrom["source"]
+	return (src == "modbus" || src == "sunspec") && len(t.ModbusChoices()) > 0
 }
 
 // resolveDefaultNames makes `.<param>:default` usable in render, as go templates don't allow `:` in names
@@ -91,7 +133,7 @@ func (t *Template) addDefaultValues(tmpl *template.Template, values map[string]a
 			"value":   values[p.Name],
 			"config":  p.DefaultFrom,
 			"default": strings.TrimSpace(out.String()),
-			"modbus":  len(t.ModbusChoices()) > 0,
+			"modbus":  t.impliesConnection(&p),
 		}
 
 		out.Reset()
@@ -132,6 +174,15 @@ func RenderDefault(class Class, param string, other map[string]any) (Param, map[
 
 	// ByName shares the params
 	tmpl.Params = slices.Clone(tmpl.Params)
+
+	// other params may still be incomplete in the form
+	for i := range tmpl.Params {
+		if pp := &tmpl.Params[i]; !slices.Contains(p.Requires, pp.Name) {
+			pp.Required = false
+			pp.Pattern = nil
+		}
+	}
+
 	tmpl.Render = fmt.Sprintf("{{ .%s }}", p.Name+defaultSuffix)
 
 	b, _, err := tmpl.RenderResult(class, RenderModeInstance, other)

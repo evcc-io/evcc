@@ -448,6 +448,7 @@ render: |
 - A fixed `id` in the plugin config replaces the configured one, e.g. if the inverter has another id than its grid meter
 - Defaults shared by several templates are suffixed definitions in `defaults.yaml`
 - Values may reference other parameters, e.g. `address: 0xE{{ .storageunit }}44`
+- The form reads the value once the connection and all required parameters referenced in the plugin config are filled
 - It implies `fallback: true` and cannot be combined with `service`
 
 ### `fallback`

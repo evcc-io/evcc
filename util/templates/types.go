@@ -244,6 +244,7 @@ type Param struct {
 
 	// plugin config reading an empty value from the device, set by a `default` mapping
 	DefaultFrom map[string]any `yaml:"-" json:"-"`
+	Requires    []string       `yaml:"-" json:",omitempty"` // required params DefaultFrom depends on, set when loading the template
 
 	// TODO move somewhere else should not be part of the param definition
 	Baudrate int    `json:",omitempty"` // device specific default for modbus RS485 baudrate

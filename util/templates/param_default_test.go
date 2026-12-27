@@ -83,3 +83,38 @@ maxacpower:
 	_, p := ConfigDefaults.ParamByName("maxacpower+foo")
 	assert.NotContains(t, p.DefaultFrom, "id")
 }
+
+func TestParamDefaultRequires(t *testing.T) {
+	tmpl, err := fromBytes([]byte(`
+template: foo
+protocols: []
+params:
+- name: modbus
+  choice: [tcpip]
+- name: key
+  description: {generic: key}
+  required: true
+- name: secret
+  description: {generic: secret}
+  required: true
+- name: unit
+  description: {generic: unit}
+- name: maxacpower
+  default: {source: modbus, register: {address: "{{ .key }}{{ or .unit 1 }}"}}
+- name: capacity
+  default: {source: http, uri: "http://{{ .key }}"}
+- name: maxchargepower
+  default: {source: const, value: 1}
+render: ""
+`))
+	require.NoError(t, err)
+
+	for name, requires := range map[string][]string{
+		"maxacpower":     {"modbus", "key"},
+		"capacity":       {"key"},
+		"maxchargepower": nil,
+	} {
+		_, p := tmpl.ParamByName(name)
+		assert.Equal(t, requires, p.Requires, name)
+	}
+}

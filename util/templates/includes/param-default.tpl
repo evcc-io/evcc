@@ -1,11 +1,11 @@
-{{/* plugin config of the `<param>:default` value, args: ctx, value, config (param default), default (rendered config), modbus (has modbus param) */}}
+{{/* plugin config of the `<param>:default` value, args: ctx, value, config (param default), default (rendered config), modbus (add device connection) */}}
 {{ define "param-default" }}
 source: fallback
 value: {{ with .value }}{{ . }}{{ end }}
 fallback:
   {{- .default | nindent 2 }}
-  {{- if and .modbus (eq .config.source "modbus" "sunspec") }}
-  {{- /* the device connection is implied, a fixed id addresses another unit */}}
+  {{- if .modbus }}
+  {{- /* a fixed id addresses another unit */}}
   {{- if .config.id }}
   {{- include "modbus-connection" .ctx | indent 2 }}
   {{- else }}

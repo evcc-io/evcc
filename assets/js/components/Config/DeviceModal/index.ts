@@ -69,6 +69,7 @@ export type TemplateParam = {
   Choice?: string[];
   Service?: string;
   Fallback?: boolean; // empty value is read from the device, service provides the same value
+  Requires?: string[]; // required params for reading the value from the device
   Usages?: TemplateParamUsage[];
   Class?: DeviceType;
   Usage?: string; // context the nested device modal opens with, e.g. "heating"
@@ -265,6 +266,12 @@ export const createServiceEndpoints = (params: TemplateParam[]): ParamService[] 
     .filter((endpoint): endpoint is ParamService => endpoint !== null);
 };
 
+// all params needed for reading the plugin default are filled
+export const hasRequired = (param: TemplateParam, values: Record<string, any>): boolean =>
+  (param.Requires || []).every((name) =>
+    name === "modbus" ? values["host"] || values["device"] : values[name]
+  );
+
 // reads the plugin default of a param from the device
 async function loadParamDefault(deviceType: DeviceType, name: string, values: DeviceValues) {
   try {
@@ -286,10 +293,7 @@ export const fetchServiceValues = async (
   const endpoints = createServiceEndpoints(templateParams);
   const result: Record<string, ServiceValue[]> = {};
 
-  // not connected yet without host or serial device
-  const defaults = templateParams.filter(
-    (p) => p.Fallback && !p.Service && (values["host"] || values["device"])
-  );
+  const defaults = templateParams.filter((p) => p.Fallback && !p.Service && hasRequired(p, values));
 
   await Promise.all([
     ...defaults.map(async ({ Name }) => {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { applyDefaultsFromTemplate, createServiceEndpoints, type TemplateParam } from "./index";
+import {
+  applyDefaultsFromTemplate,
+  createServiceEndpoints,
+  hasRequired,
+  type TemplateParam,
+} from "./index";
 
 const buildParam = (name: string, service?: string, required = false): TemplateParam => ({
   Name: name,
@@ -115,6 +120,20 @@ describe("createServiceEndpoints", () => {
       "shelly/channels?uri=shelly&user=admin&password="
     );
     expect(channel.url({ user: "admin" })).toBe("shelly/channels?uri={host}&user=admin&password=");
+  });
+});
+
+describe("hasRequired", () => {
+  it("waits for connection and referenced params", () => {
+    const param = { Name: "maxacpower", Requires: ["modbus", "key"] } as TemplateParam;
+    expect(hasRequired(param, { modbus: "tcpip", key: "foo" })).toBe(false);
+    expect(hasRequired(param, { host: "foo" })).toBe(false);
+    expect(hasRequired(param, { host: "foo", key: "foo" })).toBe(true);
+    expect(hasRequired(param, { device: "/dev/foo", key: "foo" })).toBe(true);
+  });
+
+  it("does not wait without requirements", () => {
+    expect(hasRequired({ Name: "maxacpower" } as TemplateParam, {})).toBe(true);
   });
 });
 
