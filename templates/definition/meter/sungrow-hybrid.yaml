@@ -37,38 +37,18 @@ params:
       de: Verbindung über den internen LAN-Anschluss des Wechselrichters statt über das WiNet-S-Dongle. Liefert Phasenströme, z.B. für Lastmanagement mit maximalem Strom.
       en: Connection via the internal LAN port of the inverter instead of the WiNet-S dongle. Provides phase currents, e.g. for load management with a maximum current.
   - name: maxacpower
-    default:
-      source: modbus
-      register:
-        address: 5000 # Nominal output power (0.1 kW)
-        type: input
-        decode: uint16
-      scale: 100 # 0.1 kW to W
+    service: modbus/read?address=5000&type=input&encoding=uint16&scale=100&{modbus}
+    fallback: true
   - preset: battery-params
   - name: maxchargepower
-    default:
-      source: modbus
-      register:
-        address: 5627 # BDC rated power (0.1 kW)
-        type: input
-        decode: uint16
-      scale: 100 # 0.1 kW to W
+    service: modbus/read?address=5627&type=input&encoding=uint16&scale=100&{modbus}
+    fallback: true
   - name: maxdischargepower
-    default:
-      source: modbus
-      register:
-        address: 5627 # BDC rated power (0.1 kW)
-        type: input
-        decode: uint16
-      scale: 100 # 0.1 kW to W
+    service: modbus/read?address=5627&type=input&encoding=uint16&scale=100&{modbus}
+    fallback: true
   - name: capacity
-    default:
-      source: modbus
-      register:
-        address: 5638 # Battery capacity (0.01 kWh)
-        type: input
-        decode: uint16
-      scale: 0.01
+    service: modbus/read?address=5638&type=input&encoding=uint16&scale=0.01&resulttype=float&{modbus}
+    fallback: true
     advanced: true
   - name: gridchargeexempt
   - name: timeout
@@ -226,7 +206,17 @@ render: |
       register: 13000
       count: 47
     scale: 0.1
-  maxacpower: {{ .maxacpower:default }} # nameplate rating, a configured value overrides it
+  maxacpower: # nameplate rating, a configured value overrides it
+    source: default
+    value: {{ .maxacpower }}
+    default:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 5000 # Nominal output power (0.1 kW)
+        type: input
+        decode: uint16
+      scale: 100 # 0.1 kW to W
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -333,7 +323,11 @@ render: |
               type: writesingle
               decode: uint16
         - source: write
-          get: {{ .maxchargepower:default }}
+          get:
+            source: default
+            value: {{ .maxchargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -343,7 +337,11 @@ render: |
               decode: uint16
             scale: 0.1 # W to 0.01 kW
         - source: write
-          get: {{ .maxdischargepower:default }}
+          get:
+            source: default
+            value: {{ .maxdischargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -375,7 +373,11 @@ render: |
               type: writesingle
               decode: uint16
         - source: write
-          get: {{ .maxchargepower:default }}
+          get:
+            source: default
+            value: {{ .maxchargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -417,7 +419,11 @@ render: |
               type: writesingle
               decode: uint16
         - source: write
-          get: {{ .maxchargepower:default }}
+          get:
+            source: default
+            value: {{ .maxchargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -427,7 +433,11 @@ render: |
               decode: uint16
             scale: 0.1 # W to 0.01 kW
         - source: write
-          get: {{ .maxdischargepower:default }}
+          get:
+            source: default
+            value: {{ .maxdischargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -437,7 +447,11 @@ render: |
               decode: uint16
             scale: 0.1 # W to 0.01 kW
         - source: write
-          get: {{ .maxchargepower:default }}
+          get:
+            source: default
+            value: {{ .maxchargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -478,7 +492,11 @@ render: |
               type: writesingle
               decode: uint16
         - source: write
-          get: {{ .maxdischargepower:default }}
+          get:
+            source: default
+            value: {{ .maxdischargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -510,7 +528,11 @@ render: |
               type: writesingle
               decode: uint16
         - source: write
-          get: {{ .maxchargepower:default }}
+          get:
+            source: default
+            value: {{ .maxchargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -520,7 +542,11 @@ render: |
               decode: uint16
             scale: 0.1 # W to 0.01 kW
         - source: write
-          get: {{ .maxdischargepower:default }}
+          get:
+            source: default
+            value: {{ .maxdischargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -530,7 +556,11 @@ render: |
               decode: uint16
             scale: 0.1 # W to 0.01 kW
         - source: write
-          get: {{ .maxdischargepower:default }}
+          get:
+            source: default
+            value: {{ .maxdischargepower }} # configured value overrides the rating
+            default:
+              {{- include "sungrow-bdc-rating" . | indent 12 }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -538,9 +568,39 @@ render: |
               address: 13051 # Battery max forced (dis)charge power
               type: writesingle
               decode: uint16
-  capacity: {{ .capacity:default }} # nameplate rating, a configured value overrides it
+  capacity: # nameplate rating, a configured value overrides it
+    source: default
+    value: {{ .capacity }}
+    default:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 5638 # Battery capacity, high precision (0.01 kWh)
+        type: input
+        decode: uint16
+      scale: 0.01
   {{- include "battery-minmaxsoc" . }}
-  maxchargepower: {{ .maxchargepower:default }} # nameplate rating, a configured value overrides it
-  maxdischargepower: {{ .maxdischargepower:default }} # nameplate rating, a configured value overrides it
+  maxchargepower: # nameplate rating, a configured value overrides it
+    source: default
+    value: {{ .maxchargepower }}
+    default:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 5627 # BDC rated power (0.1 kW)
+        type: input
+        decode: uint16
+      scale: 100 # 0.1 kW to W
+  maxdischargepower: # nameplate rating, a configured value overrides it
+    source: default
+    value: {{ .maxdischargepower }}
+    default:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 5627 # BDC rated power (0.1 kW)
+        type: input
+        decode: uint16
+      scale: 100 # 0.1 kW to W
   gridchargeexempt: {{ .gridchargeexempt }}
   {{- end }}
