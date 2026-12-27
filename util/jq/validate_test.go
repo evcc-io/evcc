@@ -72,6 +72,11 @@ func TestValidate(t *testing.T) {
 		{`.title | contains("om")`, true},
 		{`.gridPower | trunc`, -1200.0},
 		{`now - now % 1 > 0 and (now | tonumber) + .gridPower > 0`, true},
+		{`1798369200 | strftime("%F %H:%M")`, "2026-12-27 11:00"},
+		{`"2026-12-27" | strptime("%Y-%m-%d") | mktime`, 1798329600},
+		{`1798369200 | gmtime | mktime`, 1798369200},
+		{`1798369200 | (localtime | strftime("%H")) == strflocaltime("%H")`, true},
+		{`[.currents[] | select((now | strflocaltime("%F")) == (now | strflocaltime("%F")))] | length`, 3},
 		{`if .title then {title} else null end`, map[string]any{"title": "Home"}},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
@@ -114,6 +119,8 @@ func TestValidateUnsupported(t *testing.T) {
 		`combinations`, `paths`, `flatten(1)`, `first(.[])`, `last(.[])`, `add(.[])`, `any(.)`, `min_by(.[])`, `sort_by(.a[])`,
 		`sort_by(.a, .b)`, `sort_by([.])`, `sort_by(. + 0)`, `group_by(.a)`, `sort_by(.a[.b])`, `max_by(.a | .b)`, `min_by(1)`, `min_by({a: .})`,
 		`contains(.a)`, `contains([1])`, `ltrimstr(.a)`, `{a: .} | keys`, `[.[] | sort_by(.a | map(.))]`,
+		`strftime(.a)`, `strftime("%999d")`, `strftime("%F" + "")`, `strftime(1)`, `strflocaltime("%_9d")`, `strptime(.a)`,
+		`strftime("` + strings.Repeat("a", maxFormat+1) + `")`, `.` + strings.Repeat(` | gmtime | mktime`, maxCopies/4+1),
 		// arbitrary programs
 		`def f: f; f`, `. as $x | $x`, `. as $x | .`, `. as $x | . + .`, `[.a as [$x] | .]`, `$ENV`, `reduce .[] as $x (0; .)`, `foreach .[] as $x (0; .)`,
 		`label $x | break $x`, `try . catch .`, `.a = 1`, `.a |= 1`, `import "a" as a; .`,
@@ -155,6 +162,9 @@ func TestValidateMemory(t *testing.T) {
 		`{` + strings.Repeat(`a: [.[] | length + 99999999999999999999], `, maxCopies-1) + `b: 1}`,
 		`[.[] | length` + strings.Repeat(` + 99999999999999999999`, 1000) + `]`,
 		`[.[] | length` + strings.Repeat(` | . + 0 + .`, maxCopies) + `]`,
+		`{` + strings.Repeat(`a: [.[] | length | gmtime], `, maxCopies/5-1) + `b: [.[] | length | localtime]}`,
+		`{` + strings.Repeat(`a: [.[] | length | strftime("%c%c%c%c%c%c%c%c")], `, maxCopies/5-1) + `b: 1}`,
+		`[.[] | length` + strings.Repeat(` | select(strftime("%c%c%c%c%c%c%c%c"))`, maxCopies/4) + `]`,
 		`.` + ` | select(map(.a?) | add | (. // 1))`,
 		`.` + strings.Repeat(` | select(.[0:2000] | add | (. // 1))`, maxCopies),
 		`.` + strings.Repeat(` | select(any | (. // 1))`, maxCopies),

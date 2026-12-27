@@ -9,25 +9,27 @@ import (
 	"github.com/itchyny/gojq"
 )
 
-// functions are the supported functions and if they create a copy.
-// Results are part of the input or not larger than it.
-var functions = map[string]bool{
-	"select/1": false, "map/1": false, "empty/0": false, "not/0": false, "length/0": false, "type/0": false,
-	"values/0": false, "nulls/0": false, "numbers/0": false, "strings/0": false, "booleans/0": false,
-	"arrays/0": false, "objects/0": false, "iterables/0": false, "scalars/0": false,
-	"first/0": false, "last/0": false, "min/0": false, "max/0": false,
-	"round/0": false, "floor/0": false, "ceil/0": false, "trunc/0": false, "abs/0": false, "sqrt/0": false,
-	"now/0": false, "tonumber/0": false,
-	"has/1": false, "startswith/1": false, "endswith/1": false, "contains/1": false,
-	"trim/0": false, "ltrimstr/1": false, "rtrimstr/1": false,
-	"add/0": true, "any/0": true, "all/0": true,
-	"sort/0": true, "unique/0": true, "reverse/0": true, "flatten/0": true, "keys/0": true,
-	"min_by/1": true, "max_by/1": true, "sort_by/1": true, "unique_by/1": true,
+// functions are the supported functions and the number of copies they create.
+// Results are part of the input or not larger than it. Dates are larger than a number and count as multiple copies.
+var functions = map[string]int{
+	"select/1": 0, "map/1": 0, "empty/0": 0, "not/0": 0, "length/0": 0, "type/0": 0,
+	"values/0": 0, "nulls/0": 0, "numbers/0": 0, "strings/0": 0, "booleans/0": 0,
+	"arrays/0": 0, "objects/0": 0, "iterables/0": 0, "scalars/0": 0,
+	"first/0": 0, "last/0": 0, "min/0": 0, "max/0": 0,
+	"round/0": 0, "floor/0": 0, "ceil/0": 0, "trunc/0": 0, "abs/0": 0, "sqrt/0": 0,
+	"now/0": 0, "tonumber/0": 0,
+	"mktime/0": 0, "gmtime/0": 4, "localtime/0": 4, "strptime/1": 4, "strftime/1": 4, "strflocaltime/1": 4,
+	"has/1": 0, "startswith/1": 0, "endswith/1": 0, "contains/1": 0,
+	"trim/0": 0, "ltrimstr/1": 0, "rtrimstr/1": 0,
+	"add/0": 1, "any/0": 1, "all/0": 1,
+	"sort/0": 1, "unique/0": 1, "reverse/0": 1, "flatten/0": 1, "keys/0": 1,
+	"min_by/1": 1, "max_by/1": 1, "sort_by/1": 1, "unique_by/1": 1,
 }
 
 const (
 	maxCopies  = 64  // object fields, aggregations and calculations, each can be as large as the input
 	maxLiteral = 128 // literals are repeated for each result
+	maxFormat  = 16  // date formats
 	maxNumber  = 20  // longer integers have arbitrary precision
 )
 
@@ -210,15 +212,13 @@ func (v *validator) condition(c *gojq.If, s scope) error {
 
 func (v *validator) function(f *gojq.Func, s scope) error {
 	name := fmt.Sprintf("%s/%d", f.Name, len(f.Args))
-	copied, ok := functions[name]
+	copies, ok := functions[name]
 	if !ok {
 		return fmt.Errorf("function %s is not supported", name)
 	}
 
-	if copied {
-		if err := v.copy(1); err != nil {
-			return err
-		}
+	if err := v.copy(copies); err != nil {
+		return err
 	}
 
 	switch f.Name {
@@ -226,6 +226,11 @@ func (v *validator) function(f *gojq.Func, s scope) error {
 		return v.query(f.Args[0], s.single())
 	case "map":
 		return v.collect(f.Args[0], s)
+	case "strftime", "strflocaltime":
+		if !format(f.Args[0]) {
+			return fmt.Errorf("function %s requires a literal format without width and with at most %d characters", name, maxFormat)
+		}
+		return nil
 	case "min_by", "max_by", "sort_by", "unique_by":
 		if !path(f.Args[0]) {
 			return fmt.Errorf("function %s requires a field", name)
@@ -239,6 +244,12 @@ func (v *validator) function(f *gojq.Func, s scope) error {
 		}
 	}
 	return nil
+}
+
+// format returns true for short date formats without width, which would pad the result
+func format(q *gojq.Query) bool {
+	return literal(q) && q.Term.Type == gojq.TermTypeString &&
+		len(q.Term.Str.Str) <= maxFormat && !strings.ContainsAny(q.Term.Str.Str, "0123456789")
 }
 
 // path returns true for fields and literal indexes like .a.b[0]
@@ -288,7 +299,7 @@ func numeric(q *gojq.Query) bool {
 	case gojq.TermTypeQuery:
 		return numeric(q.Term.Query)
 	case gojq.TermTypeFunc:
-		return slices.Contains([]string{"length", "now", "tonumber"}, q.Term.Func.Name)
+		return slices.Contains([]string{"length", "now", "mktime", "tonumber"}, q.Term.Func.Name)
 	default:
 		return number(q)
 	}
