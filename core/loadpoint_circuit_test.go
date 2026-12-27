@@ -1,10 +1,13 @@
 package core
 
 import (
+	"errors"
 	"testing"
+	"time"
 
 	evbus "github.com/asaskevich/EventBus"
 	"github.com/benbjohnson/clock"
+	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/circuit"
 	"github.com/evcc-io/evcc/core/wrapper"
@@ -171,6 +174,68 @@ func TestSetLimitCircuitKeepsMinCurrent(t *testing.T) {
 
 			require.NoError(t, lp.setLimit(16))
 			require.Equal(t, !tc.disable, lp.enabled)
+		})
+	}
+}
+
+// chargingMeter draws slightly less than the charger offers, plus home load
+type chargingMeter struct {
+	offered, home float64
+	err           error
+}
+
+func (m *chargingMeter) current() float64 {
+	return m.home + max(0, m.offered-0.7)
+}
+
+func (m *chargingMeter) CurrentPower() (float64, error) {
+	return 230 * m.current(), m.err
+}
+
+func (m *chargingMeter) Currents() (float64, float64, float64, error) {
+	return m.current(), 0, 0, m.err
+}
+
+// while the circuit meter fails the last reading must not be applied repeatedly
+func TestSetLimitCircuitMeterFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		home     float64
+		expected float64
+	}{
+		{"within limit", 0, 16},
+		{"full circuit", 4.7, 15},
+		{"overload is reduced once", 10, 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			charge := &chargingMeter{offered: 16}
+			meter := &chargingMeter{offered: 16, home: tc.home}
+
+			c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, meter, time.Hour)
+			require.NoError(t, err)
+
+			chg := api.NewMockCharger(ctrl)
+			chg.EXPECT().MaxCurrent(gomock.Any()).DoAndReturn(func(current int64) error {
+				charge.offered = float64(current)
+				return nil
+			}).AnyTimes()
+
+			lp := meterlessLoadpoint(chg, c, api.StatusC, 16)
+			lp.chargeMeter = newChargeMeter(charge)
+
+			siteCycle(t, c, lp)
+			meter.err = backoff.Permanent(errors.New("offline"))
+
+			for range 6 {
+				require.NoError(t, lp.setLimit(16))
+				lp.UpdateChargePowerAndCurrents()
+				require.Error(t, c.Update([]api.CircuitLoad{lp}))
+			}
+
+			assert.True(t, lp.enabled)
+			assert.Equal(t, tc.expected, lp.offeredCurrent)
 		})
 	}
 }
