@@ -1182,41 +1182,6 @@ func (lp *Loadpoint) setLimit(current float64) error {
 	return nil
 }
 
-func (lp *Loadpoint) enforceCircuitLimit() {
-	if lp.circuit == nil || !lp.enabled {
-		return
-	}
-
-	lp.phasesFromChargeCurrents()
-
-	activePhases := lp.ActivePhases()
-	current := max(lp.offeredCurrent, lp.effectiveMinCurrent())
-	power := grid.CurrentToPower(current, activePhases)
-
-	currentLimit := lp.circuit.ValidateCurrent(current, current)
-	powerLimit := lp.circuit.ValidatePower(power, power)
-	if currentLimit >= current && powerLimit >= power {
-		return
-	}
-
-	// §14a: disabling a dimmed charger may release the dim state
-	if dimmer, ok := api.Cap[api.Dimmer](lp.charger); ok {
-		dimmed, err := dimmer.Dimmed()
-		if err != nil && !errors.Is(err, api.ErrNotAvailable) {
-			lp.log.ERROR.Printf("dimmed: %v", err)
-			return
-		}
-		if err == nil && dimmed {
-			return
-		}
-	}
-
-	// measured power may exceed the nominal offer, setLimit alone would then keep it
-	if err := lp.setLimit(min(currentLimit, grid.PowerToCurrent(powerLimit, activePhases))); err != nil {
-		lp.log.ERROR.Println(err)
-	}
-}
-
 // connected returns the EVs connection state
 func (lp *Loadpoint) connected() bool {
 	status := lp.GetStatus()
@@ -2688,8 +2653,9 @@ func (lp *Loadpoint) phaseSwitchCompleted() bool {
 	return lp.clock.Since(lp.phasesSwitched) > phaseSwitchDuration
 }
 
-// Update is the main control function. It reevaluates meters and charger state
-func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effPrice, effCo2 *float64, dim *dimState) {
+// Update is the main control function. It reevaluates meters and charger state.
+// A nil sitePower signals missing grid power, only dimming, circuit limits and mode off are applied.
+func (lp *Loadpoint) Update(sitePower *float64, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effPrice, effCo2 *float64, dim *dimState) {
 	// hold battery boost when SOC drops below the limit: stop draining the battery, but
 	// keep the vehicle prioritised over recharging it (via sitePower priorityAdjustment)
 	// until the vehicle disconnects or the limit is relaxed (see SetBatteryBoostLimit).
@@ -2720,7 +2686,10 @@ func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin
 	lp.updateChargeVoltages()
 	lp.phasesFromChargeCurrents()
 
-	lp.energyMetrics.SetEnvironment(autarky, effPrice, effCo2)
+	// the source shares are unknown without site power, keep the last ones
+	if sitePower != nil {
+		lp.energyMetrics.SetEnvironment(autarky, effPrice, effCo2)
+	}
 
 	// update ChargeRater here to make sure initial meter update is caught
 	lp.bus.Publish(evChargeCurrent, lp.offeredCurrent)
@@ -2809,6 +2778,20 @@ NO_DIM:
 		return
 	}
 
+	// without grid power there is no surplus to control against, only apply circuit limits and mode off
+	if sitePower == nil {
+		if lp.enabled {
+			var current float64 // zero disables
+			if lp.GetMode() != api.ModeOff {
+				current = max(lp.offeredCurrent, lp.effectiveMinCurrent())
+			}
+			if err := lp.setLimit(current); err != nil {
+				lp.log.ERROR.Println(err)
+			}
+		}
+		return
+	}
+
 	mode := lp.GetMode()
 	lp.publish(keys.Mode, mode)
 	lp.publish(keys.OptimizerControlled, lp.optimizerControlled())
@@ -2861,7 +2844,7 @@ NO_DIM:
 	case lp.welcomeActive():
 		// start on the phases the surplus allows, unless fast charging follows
 		if mode != api.ModeNow && !minSocNotReached && !plannerActive {
-			lp.scalePhasesToSurplus(sitePower, batteryPower)
+			lp.scalePhasesToSurplus(*sitePower, batteryPower)
 		}
 		err = lp.setLimit(lp.effectiveMinCurrent())
 
@@ -2940,11 +2923,11 @@ NO_DIM:
 			batteryBuffered, batteryStart = false, false
 		}
 
-		targetCurrent := lp.pvMaxCurrent(sitePower, batteryPower, batteryBuffered, batteryStart)
+		targetCurrent := lp.pvMaxCurrent(*sitePower, batteryPower, batteryBuffered, batteryStart)
 
 		if targetCurrent == 0 && lp.vehicleClimateActive() {
 			// climater keep-alive starts on the phases pv charging would start on
-			lp.scalePhasesToSurplus(sitePower, batteryPower)
+			lp.scalePhasesToSurplus(*sitePower, batteryPower)
 			targetCurrent = lp.effectiveMinCurrent()
 		}
 
