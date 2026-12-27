@@ -258,6 +258,7 @@ render: |
       decode: uint32
   {{- end }}
   {{- define "write-maxchargepower" }}
+  # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
   - source: write
     get:
       {{- include "maxchargepower" . | indent 4 }}
@@ -270,6 +271,7 @@ render: |
         encoding: uint32
   {{- end }}
   {{- define "write-maxdischargepower" }}
+  # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
   - source: write
     get:
       {{- include "maxdischargepower" . | indent 4 }}
@@ -384,15 +386,12 @@ render: |
             set:
               source: sequence
               set:
-              # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
               {{- include "write-maxchargepower" . | indent 12 }}
-              # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
               {{- include "write-maxdischargepower" . | indent 12 }}
           - case: 2 # holddischarge
             set:
               source: sequence
               set:
-              # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
               {{- include "write-maxchargepower" . | indent 12 }}
               - source: const
                 value: 0 # W Discharge Power
@@ -407,7 +406,6 @@ render: |
             set:
               source: sequence
               set:
-              # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
               {{- include "write-maxchargepower" . | indent 12 }}
               # write the configured limit or the rated max (37046), avoiding a stale out-of-range value
               - source: write
@@ -451,13 +449,11 @@ render: |
                     address: 47075 # Max. Charge Power
                     type: writemultiple
                     encoding: uint32
-              # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
               {{- include "write-maxdischargepower" . | indent 12 }}
           - case: 5 # discharge
             set:
               source: sequence
               set:
-              # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
               {{- include "write-maxdischargepower" . | indent 12 }}
               # write the configured limit or the rated max (37048), avoiding a stale out-of-range value
               - source: write
