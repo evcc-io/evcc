@@ -58,18 +58,20 @@ register:
 
 {{/* writes the configured power limit or the nameplate rating as setpoint, args: ctx, rating (charge|discharge), address, comment, decode, scale */}}
 {{ define "sma-rated-setpoint" }}
-- source: modbus
-  input:
+- source: write
+  get:
     source: default
     value: {{ with index .ctx (printf "max%spower" .rating) }}{{ . }}{{ end }} # configured value overrides the rating
     default:
       {{- include (printf "sma-rating-%s" .rating) .ctx | indent 6 }}
-  {{- include "modbus" .ctx | indent 2 }}
-  register:
-    address: {{ .address }} # {{ .comment }}
-    type: writemultiple
-    decode: {{ default "uint32" .decode }}
-  {{- with .scale }}
-  scale: {{ . }}
-  {{- end }}
+  set:
+    source: modbus
+    {{- include "modbus" .ctx | indent 4 }}
+    register:
+      address: {{ .address }} # {{ .comment }}
+      type: writemultiple
+      decode: {{ default "uint32" .decode }}
+    {{- with .scale }}
+    scale: {{ . }}
+    {{- end }}
 {{- end }}

@@ -220,8 +220,8 @@ render: |
                 type: writesingle
                 encoding: uint16
           # unblock charging (holdcharge may zero this); DC-coupled PV bypasses AC, uncapped by maxacpower
-          - source: modbus
-            input:
+          - source: write
+            get:
               source: default
               value: {{ .maxchargepower }} # configured value overrides the rating
               default:
@@ -231,14 +231,16 @@ render: |
                   address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
                   type: holding
                   decode: float32nans
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 0xE00E # StorageRemoteCtrl_ChargeLimit
-              type: writemultiple
-              encoding: float32s
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 0xE00E # StorageRemoteCtrl_ChargeLimit
+                type: writemultiple
+                encoding: float32s
           # self-consumption is self-limiting via load, uncapped by maxacpower (same in case 4)
-          - source: modbus
-            input:
+          - source: write
+            get:
               source: default
               value: {{ .maxdischargepower }} # configured value overrides the rating
               default:
@@ -248,11 +250,13 @@ render: |
                   address: 0xE146 # Battery 1 Max Discharge Continues Power (RO)
                   type: holding
                   decode: float32nans
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 0xE010 # StorageRemoteCtrl_DischargeLimit
-              type: writemultiple
-              encoding: float32s
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 0xE010 # StorageRemoteCtrl_DischargeLimit
+                type: writemultiple
+                encoding: float32s
       - case: 2 # holddischarge
         set:
           source: sequence
@@ -267,8 +271,8 @@ render: |
                 type: writesingle
                 encoding: uint16
           # unblock charging (holdcharge may zero this); DC-coupled PV bypasses AC, uncapped by maxacpower
-          - source: modbus
-            input:
+          - source: write
+            get:
               source: default
               value: {{ .maxchargepower }} # configured value overrides the rating
               default:
@@ -278,11 +282,13 @@ render: |
                   address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
                   type: holding
                   decode: float32nans
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 0xE00E # StorageRemoteCtrl_ChargeLimit
-              type: writemultiple
-              encoding: float32s
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 0xE00E # StorageRemoteCtrl_ChargeLimit
+                type: writemultiple
+                encoding: float32s
           - source: const
             value: 0 # W
             set:
@@ -305,8 +311,8 @@ render: |
                 address: 0xE00D # StorageRemoteCtrl_CommandMode
                 type: writesingle
                 encoding: uint16
-          - source: modbus
-            input:
+          - source: write
+            get:
               source: default
               value: {{ if gt $gridchargepower 0 }}{{ $gridchargepower }}{{ else }}{{ .maxchargepower }}{{ end }} # configured value overrides the rating
               default:
@@ -316,11 +322,13 @@ render: |
                   address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
                   type: holding
                   decode: float32nans
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 0xE00E # StorageRemoteCtrl_ChargeLimit
-              type: writemultiple
-              encoding: float32s
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 0xE00E # StorageRemoteCtrl_ChargeLimit
+                type: writemultiple
+                encoding: float32s
           - source: const
             value: 0 # W
             set:
@@ -353,8 +361,8 @@ render: |
                 type: writemultiple
                 encoding: float32s
           # self-consumption is self-limiting via load, uncapped by maxacpower (same in case 1)
-          - source: modbus
-            input:
+          - source: write
+            get:
               source: default
               value: {{ .maxdischargepower }} # configured value overrides the rating
               default:
@@ -364,11 +372,13 @@ render: |
                   address: 0xE146 # Battery 1 Max Discharge Continues Power (RO)
                   type: holding
                   decode: float32nans
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 0xE010 # StorageRemoteCtrl_DischargeLimit
-              type: writemultiple
-              encoding: float32s
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 0xE010 # StorageRemoteCtrl_DischargeLimit
+                type: writemultiple
+                encoding: float32s
       - case: 5 # discharge
         set:
           source: sequence
@@ -383,8 +393,8 @@ render: |
                 type: writesingle
                 encoding: uint16
           # unblock charging (holdcharge may zero this); DC-coupled PV bypasses AC, uncapped by maxacpower
-          - source: modbus
-            input:
+          - source: write
+            get:
               source: default
               value: {{ .maxchargepower }} # configured value overrides the rating
               default:
@@ -394,14 +404,16 @@ render: |
                   address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
                   type: holding
                   decode: float32nans
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 0xE00E # StorageRemoteCtrl_ChargeLimit
-              type: writemultiple
-              encoding: float32s
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 0xE00E # StorageRemoteCtrl_ChargeLimit
+                type: writemultiple
+                encoding: float32s
           # export push, not self-limiting; the inverter caps it at its AC rating
-          - source: modbus
-            input:
+          - source: write
+            get:
               source: default
               value: {{ .maxdischargepower }} # configured value overrides the rating
               default:
@@ -411,11 +423,13 @@ render: |
                   address: 0xE146 # Battery 1 Max Discharge Continues Power (RO)
                   type: holding
                   decode: float32nans
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 0xE010 # StorageRemoteCtrl_DischargeLimit
-              type: writemultiple
-              encoding: float32s
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 0xE010 # StorageRemoteCtrl_DischargeLimit
+                type: writemultiple
+                encoding: float32s
   gridchargepower: {{ $gridchargepower }} # W
   {{- end }}
   capacity: # a configured value overrides it
