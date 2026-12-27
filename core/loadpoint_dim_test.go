@@ -1,17 +1,12 @@
 package core
 
 import (
-	"errors"
 	"testing"
-	"time"
 
 	evbus "github.com/asaskevich/EventBus"
 	"github.com/benbjohnson/clock"
-	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
-	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
-	"github.com/evcc-io/evcc/util/config"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
 )
@@ -99,62 +94,4 @@ func TestLoadpointDimExempt(t *testing.T) {
 	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, &dimState{active: true})
 
 	assert.True(t, ctrl.Satisfied())
-}
-
-// the dim decision must reach the charger even if the grid meter fails
-func TestLoadpointDimWithoutGrid(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		dim     *dimState
-		dimmed  bool
-		readErr error
-		dimErr  error
-		write   *bool // expected dim command
-		disable bool  // expected circuit limit
-	}{
-		{"dim", &dimState{active: true}, false, nil, nil, new(true), false},
-		{"dim failed", &dimState{active: true}, false, nil, errors.New("foo"), new(true), false},
-		{"release", &dimState{}, true, nil, nil, new(false), true},
-		{"not dimmed", &dimState{}, false, nil, nil, nil, true},
-		{"no decision", nil, false, nil, nil, nil, true},
-		{"no decision, dimmed", nil, true, nil, nil, nil, false},
-		{"unavailable", &dimState{active: true}, false, api.ErrNotAvailable, nil, nil, true},
-		{"read failed", &dimState{active: true}, false, errors.New("foo"), nil, nil, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-
-			chg := api.NewMockCharger(ctrl)
-			dimmer := api.NewMockDimmer(ctrl)
-			dimmer.EXPECT().DimPower().Return(4200.0).AnyTimes()
-			dimmer.EXPECT().Dimmed().Return(tc.dimmed, tc.readErr)
-			if tc.write != nil {
-				dimmer.EXPECT().Dim(*tc.write, gomock.Any()).Return(tc.dimErr)
-			}
-			if tc.disable {
-				chg.EXPECT().Enable(false).Return(nil)
-			}
-
-			// overloaded circuit
-			c := api.NewMockCircuit(ctrl)
-			c.EXPECT().ValidateCurrent(gomock.Any(), gomock.Any()).Return(0.0).AnyTimes()
-			c.EXPECT().ValidatePower(gomock.Any(), gomock.Any()).Return(0.0).AnyTimes()
-
-			lp := meterlessLoadpoint(&struct {
-				api.Charger
-				api.Dimmer
-			}{chg, dimmer}, c, api.StatusC, 16)
-
-			site := &Site{
-				log:       util.NewLogger("foo"),
-				dimState:  tc.dim,
-				gridMeter: config.NewStaticDevice(config.Named{}, api.Meter(&failingGridMeter{err: backoff.Permanent(errors.New("foo"))})),
-				tariffs:   new(tariff.Tariffs),
-				stats:     &Stats{updated: time.Now()},
-			}
-			site.update(lp)
-
-			assert.Equal(t, !tc.disable, lp.enabled)
-		})
-	}
 }

@@ -1182,57 +1182,6 @@ func (lp *Loadpoint) setLimit(current float64) error {
 	return nil
 }
 
-// applyDim applies the §14a dim decision to the charger and returns if it is dimmed.
-// Without a decision the charger is left as is.
-func (lp *Loadpoint) applyDim(dim *dimState) (bool, error) {
-	dimmer, ok := api.Cap[api.Dimmer](lp.charger)
-	if !ok {
-		return false, nil
-	}
-
-	dimmed, err := dimmer.Dimmed()
-	if err != nil {
-		if errors.Is(err, api.ErrNotAvailable) {
-			return false, nil
-		}
-		return false, fmt.Errorf("dimmed: %w", err)
-	}
-
-	if dim == nil {
-		return dimmed, nil
-	}
-
-	active := dim.dimActive(dimmer)
-
-	// re-apply while dimmed if the limit decision changed
-	if active != dimmed || active && lp.dimApplied != *dim {
-		limit := dim.limit(dimmer)
-		if err := dimmer.Dim(active, limit); err != nil {
-			return false, fmt.Errorf("dim: %w", err)
-		}
-
-		lp.dimApplied = *dim
-		lp.publish(keys.Dimmed, active)
-		lp.log.INFO.Printf("§14a dim: %t (%.0fW)", active, limit)
-	}
-
-	return active, nil
-}
-
-// updateWithoutGrid applies the limits that must hold even if the grid power is unknown
-func (lp *Loadpoint) updateWithoutGrid(dim *dimState) {
-	dimmed, err := lp.applyDim(dim)
-	if err != nil {
-		lp.log.ERROR.Println(err)
-		return
-	}
-
-	// disabling a dimmed charger may release the dim state
-	if !dimmed {
-		lp.enforceCircuitLimit()
-	}
-}
-
 func (lp *Loadpoint) enforceCircuitLimit() {
 	if lp.circuit == nil || !lp.enabled {
 		return
@@ -1248,6 +1197,18 @@ func (lp *Loadpoint) enforceCircuitLimit() {
 	powerLimit := lp.circuit.ValidatePower(power, power)
 	if currentLimit >= current && powerLimit >= power {
 		return
+	}
+
+	// §14a: disabling a dimmed charger may release the dim state
+	if dimmer, ok := api.Cap[api.Dimmer](lp.charger); ok {
+		dimmed, err := dimmer.Dimmed()
+		if err != nil && !errors.Is(err, api.ErrNotAvailable) {
+			lp.log.ERROR.Printf("dimmed: %v", err)
+			return
+		}
+		if err == nil && dimmed {
+			return
+		}
 	}
 
 	// measured power may exceed the nominal offer, setLimit alone would then keep it
@@ -2769,17 +2730,42 @@ func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin
 	lp.publishChargeProgress()
 	lp.PublishEffectiveValues()
 
-	dimmed, err := lp.applyDim(dim)
-	if err != nil {
-		lp.log.ERROR.Println(err)
-		return
-	}
-	if dim != nil && dimmed {
-		return
+	// §14a
+	if dimmer, ok := api.Cap[api.Dimmer](lp.charger); ok {
+		dimmed, err := dimmer.Dimmed()
+		if err != nil {
+			if errors.Is(err, api.ErrNotAvailable) {
+				goto NO_DIM
+			}
+			lp.log.ERROR.Printf("dimmed: %v", err)
+			return
+		}
+
+		if dim != nil {
+			active := dim.dimActive(dimmer)
+
+			// re-apply while dimmed if the limit decision changed
+			if active != dimmed || active && lp.dimApplied != *dim {
+				limit := dim.limit(dimmer)
+				if err := dimmer.Dim(active, limit); err != nil {
+					lp.log.ERROR.Printf("dim: %v", err)
+					return
+				}
+
+				lp.dimApplied = *dim
+				lp.publish(keys.Dimmed, active)
+				lp.log.INFO.Printf("§14a dim: %t (%.0fW)", active, limit)
+			}
+
+			if active {
+				return
+			}
+		}
 	}
 
+NO_DIM:
 	// read and publish status
-	err = lp.updateChargerStatus()
+	err := lp.updateChargerStatus()
 	if err != nil {
 		lp.log.ERROR.Println(err)
 		return
