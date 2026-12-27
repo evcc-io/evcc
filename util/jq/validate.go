@@ -12,17 +12,19 @@ import (
 // functions are the supported functions and the number of copies they create.
 // Results are part of the input or not larger than it. Dates are larger than a number and count as multiple copies.
 var functions = map[string]int{
-	"select/1": 0, "map/1": 0, "empty/0": 0, "not/0": 0, "length/0": 0, "type/0": 0,
+	"empty/0": 0, "not/0": 0, "length/0": 0, "type/0": 0,
 	"values/0": 0, "nulls/0": 0, "numbers/0": 0, "strings/0": 0, "booleans/0": 0,
 	"arrays/0": 0, "objects/0": 0, "iterables/0": 0, "scalars/0": 0,
 	"first/0": 0, "last/0": 0, "min/0": 0, "max/0": 0,
 	"round/0": 0, "floor/0": 0, "ceil/0": 0, "trunc/0": 0, "abs/0": 0, "sqrt/0": 0,
-	"now/0": 0, "tonumber/0": 0,
+	"now/0": 0, "tonumber/0": 0, "toboolean/0": 0,
 	"mktime/0": 0, "gmtime/0": 4, "localtime/0": 4, "strptime/1": 4, "strftime/1": 4, "strflocaltime/1": 4,
+	"fromdate/0": 4, "fromdateiso8601/0": 4,
 	"has/1": 0, "startswith/1": 0, "endswith/1": 0, "contains/1": 0,
-	"trim/0": 0, "ltrimstr/1": 0, "rtrimstr/1": 0,
+	"trim/0": 0, "ltrim/0": 0, "rtrim/0": 0, "trimstr/1": 0, "ltrimstr/1": 0, "rtrimstr/1": 0,
 	"add/0": 1, "any/0": 1, "all/0": 1,
-	"sort/0": 1, "unique/0": 1, "reverse/0": 1, "flatten/0": 1, "keys/0": 1,
+	"sort/0": 1, "unique/0": 1, "reverse/0": 1, "flatten/0": 1, "keys/0": 1, "del/1": 1,
+	"ascii_downcase/0": 1, "ascii_upcase/0": 1, "todate/0": 1, "todateiso8601/0": 1,
 	"min_by/1": 1, "max_by/1": 1, "sort_by/1": 1, "unique_by/1": 1,
 }
 
@@ -228,17 +230,35 @@ func (v *validator) function(f *gojq.Func, s scope) error {
 		return fmt.Errorf("function %s requires mktime, strftime or strflocaltime to follow", f.Name)
 	}
 
-	switch f.Name {
-	case "select":
-		if len(f.Args) == 1 {
-			return v.query(f.Args[0], s.single())
+	switch fmt.Sprintf("%s/%d", f.Name, len(f.Args)) {
+	case "select/1":
+		return v.query(f.Args[0], s.single())
+
+	case "map/1", "map_values/1":
+		return v.collect(f.Args[0], s)
+
+	case "limit/2":
+		if !number(f.Args[0]) {
+			return errors.New("function limit/2 requires a literal number")
 		}
-	case "map":
-		if len(f.Args) == 1 {
-			return v.collect(f.Args[0], s)
+		s.object = false
+		return v.query(f.Args[1], s)
+
+	case "first/1", "last/1", "isempty/1", "any/1", "all/1":
+		// multiple results are reduced to a single one
+		s.iterate, s.object = true, false
+		return v.query(f.Args[0], s)
+
+	case "add/1":
+		if err := v.copy(1); err != nil {
+			return err
 		}
+		s.object = false
+		return v.collect(f.Args[0], s)
+
+	default:
+		return v.arguments(f)
 	}
-	return v.arguments(f)
 }
 
 // functionName returns the name if the query is a function only
@@ -275,7 +295,7 @@ func (v *validator) arguments(f *gojq.Func) error {
 			return fmt.Errorf("function %s requires a literal format without width and with at most %d characters", name, maxFormat)
 		}
 		return nil
-	case "min_by", "max_by", "sort_by", "unique_by":
+	case "min_by", "max_by", "sort_by", "unique_by", "del":
 		if !path(f.Args[0]) {
 			return fmt.Errorf("function %s requires a field", name)
 		}
@@ -343,7 +363,7 @@ func numeric(q *gojq.Query) bool {
 	case gojq.TermTypeQuery:
 		return numeric(q.Term.Query)
 	case gojq.TermTypeFunc:
-		return slices.Contains([]string{"length", "now", "mktime", "tonumber"}, q.Term.Func.Name)
+		return slices.Contains([]string{"length", "now", "mktime", "fromdate", "fromdateiso8601", "tonumber"}, q.Term.Func.Name)
 	default:
 		return number(q)
 	}
