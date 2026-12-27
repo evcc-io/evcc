@@ -19,6 +19,7 @@ var functions = map[string]bool{
 const (
 	maxCopies  = 64  // object fields and aggregations, each can be as large as the input
 	maxLiteral = 128 // literals are repeated for each result
+	maxNumber  = 20  // longer integers have arbitrary precision
 )
 
 // Validate ensures that query only selects from its input. Each object field, or the query itself, creates
@@ -57,6 +58,13 @@ func (v *validator) query(q *gojq.Query, s scope) error {
 	case gojq.OpAlt:
 	case gojq.OpAnd, gojq.OpOr, gojq.OpEq, gojq.OpNe, gojq.OpGt, gojq.OpLt, gojq.OpGe, gojq.OpLe:
 		s = s.single()
+		left = s
+	case gojq.OpAdd, gojq.OpSub, gojq.OpDiv, gojq.OpMod:
+		// with a number, other types than numbers are an error instead of being combined
+		if !number(q.Left) && !number(q.Right) {
+			return fmt.Errorf("operator %s requires a literal number", q.Op)
+		}
+		s.object = false
 		left = s
 	default:
 		return fmt.Errorf("operator %s is not supported", q.Op)
@@ -216,14 +224,20 @@ func literal(q *gojq.Query) bool {
 	return q.Term != nil && len(q.Term.SuffixList) == 0 && literalTerm(q.Term)
 }
 
+func number(q *gojq.Query) bool {
+	return literal(q) && (q.Term.Type == gojq.TermTypeNumber || q.Term.Type == gojq.TermTypeUnary)
+}
+
 func literalTerm(t *gojq.Term) bool {
 	switch t.Type {
-	case gojq.TermTypeNull, gojq.TermTypeTrue, gojq.TermTypeFalse, gojq.TermTypeNumber:
+	case gojq.TermTypeNull, gojq.TermTypeTrue, gojq.TermTypeFalse:
 		return true
+	case gojq.TermTypeNumber:
+		return len(t.Number) <= maxNumber
 	case gojq.TermTypeString:
 		return t.Str.Queries == nil && len(t.Str.Str) <= maxLiteral
 	case gojq.TermTypeUnary:
-		return t.Unary.Term.Type == gojq.TermTypeNumber && len(t.Unary.Term.SuffixList) == 0
+		return t.Unary.Term.Type == gojq.TermTypeNumber && len(t.Unary.Term.SuffixList) == 0 && literalTerm(t.Unary.Term)
 	default:
 		return false
 	}
