@@ -147,7 +147,7 @@ test.describe("page", () => {
     await expect(grid).toContainText("10.0 ct/kWh");
 
     // currency mode: money first, energy as the subline, bars as amounts
-    await page.getByTitle("Currency").click();
+    await page.getByTitle("Currency", { exact: true }).click();
     const gridImport = grid.getByTestId("energy-stat-gridImport");
     const gridExport = grid.getByTestId("energy-stat-gridExport");
     await expect(gridImport).toHaveText(/0\.60 €.*2\.0 kWh/);
@@ -161,12 +161,12 @@ test.describe("page", () => {
     const amountRow = page.getByRole("table").getByRole("row").filter({ hasText: "Amount" });
     await expect(amountRow).toContainText("€");
     await expect(amountRow).not.toContainText("kWh");
-    await page.getByTitle("Energy").click();
+    await page.getByTitle("Energy", { exact: true }).click();
     await expect(gridImport).toHaveText(/2\.0 kWh.*0\.60 €/);
     await expect(gridExport).toHaveText(/1\.0 kWh.*0\.10 €/);
 
     const overview = page.getByRole("region", { name: "Overview" });
-    await page.getByTitle("Currency").click();
+    await page.getByTitle("Currency", { exact: true }).click();
     const overviewChart = overview.getByTestId("group-chart-meter");
     const overviewBox = await overviewChart.boundingBox();
     if (!overviewBox) throw new Error("chart not visible");
@@ -175,10 +175,10 @@ test.describe("page", () => {
     });
     await expect(page.getByRole("table")).toContainText("€");
     await expect(page.getByRole("table")).not.toContainText("kWh");
-    await page.getByTitle("Energy").click();
+    await page.getByTitle("Energy", { exact: true }).click();
 
     const productionCard = page.getByRole("region", { name: "Production" });
-    await page.getByTitle("Currency").click();
+    await page.getByTitle("Currency", { exact: true }).click();
     const productionMoney = productionCard.getByTestId("group-chart-pv");
     const productionMoneyBox = await productionMoney.boundingBox();
     if (!productionMoneyBox) throw new Error("chart not visible");
@@ -187,7 +187,7 @@ test.describe("page", () => {
     });
     await expect(page.getByRole("table")).toContainText("€");
     await expect(page.getByRole("table")).not.toContainText("kWh");
-    await page.getByTitle("Energy").click();
+    await page.getByTitle("Energy", { exact: true }).click();
 
     // pv 4 kWh vs forecast 3.2 kWh, self-consumption 1 - 1/4, accuracy 3.2/4
     const production = page.getByRole("region", { name: "Production" });
