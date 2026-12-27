@@ -367,6 +367,12 @@ func TestCircuitDemandUnsatisfiable(t *testing.T) {
 	power, _ := root.Reserved(4)
 	assert.Zero(t, power, "below min power")
 
+	child.SetDemand(low, api.CircuitDemand{Rank: 4, Phases: 3, Keep: 1500})
+	child.SetDemand(high, api.CircuitDemand{Rank: 5, Phases: 3, Request: 6000, Min: 3000})
+	power, _ = child.Reserved(4)
+	assert.Zero(t, power, "lower rank keeps its share")
+
+	child.SetDemand(low, api.CircuitDemand{Rank: 4, Phases: 3})
 	child.SetDemand(high, api.CircuitDemand{Rank: 5, Phases: 3, Request: 6000, Min: 3000})
 	power, _ = child.Reserved(4)
 	assert.Equal(t, 4000.0, power, "child reserves what it can pass on")

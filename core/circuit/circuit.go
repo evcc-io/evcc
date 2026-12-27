@@ -478,8 +478,8 @@ func (c *Circuit) usage(rank int, skip api.CircuitMeasurements) (amount, amount)
 			reserved.power += max(0, d.power-drawn.power)
 			reserved.current += max(0, grid.PowerToCurrent(d.power, d.Phases)-drawn.current)
 		case d.Rank < rank:
-			sheddable.power += drawn.power
-			sheddable.current += drawn.current
+			sheddable.power += max(0, drawn.power-d.Keep)
+			sheddable.current += max(0, drawn.current-grid.PowerToCurrent(d.Keep, d.Phases))
 		}
 	}
 

@@ -109,6 +109,10 @@ func (lp *Loadpoint) setCircuitDemand(rank int, current, limited, actualCurrent 
 		Phases: activePhases,
 		Min:    grid.CurrentToPower(minCurrent, activePhases),
 	}
+	// always charge holds its min current at a higher rank
+	if ranked > rank {
+		demand.Keep = demand.Min
+	}
 	// a charging vehicle that draws less than its offer needs no more, its measurement gap is not denied
 	if want > granted && !(lp.charging() && unused) {
 		demand.Request = grid.CurrentToPower(want, activePhases)

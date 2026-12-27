@@ -324,6 +324,7 @@ type CircuitDemand struct {
 	Phases  int     // converts power to current, zero removes the demand
 	Request float64 // requested power, if part of it was denied
 	Min     float64 // least power that is of use to the load
+	Keep    float64 // power the load holds on to when lower ranked loads shed
 	Grant   float64 // granted power the load may not draw yet
 }
 
