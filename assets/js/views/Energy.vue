@@ -929,11 +929,11 @@ export default defineComponent({
 					t.cost === undefined
 						? this.fmtKWh(t.value)
 						: this.currencyMode
-							? [
-									this.fmtMoneyWithSymbol(t.cost, this.currency),
+							? [this.fmtMoneyWithSymbol(t.cost, this.currency), this.fmtKWh(t.value)]
+							: [
 									this.fmtKWh(t.value),
-								]
-							: [this.fmtKWh(t.value), this.fmtMoneyWithSymbol(t.cost, this.currency)],
+									this.fmtMoneyWithSymbol(t.cost, this.currency),
+								],
 				// pickable only for real devices, "Others" keeps the muted color
 				id: t.key === OTHERS ? undefined : t.key,
 				focusable: true,
@@ -1596,7 +1596,8 @@ export default defineComponent({
 						0
 					);
 			const moneyFirst =
-				this.currencyMode && this.pvSeries.some((s) => s.data.some((slot) => slot.cost != null));
+				this.currencyMode &&
+				this.pvSeries.some((s) => s.data.some((slot) => slot.cost != null));
 			const list: StatItem[] = [
 				{
 					key: "energy",

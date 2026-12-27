@@ -218,7 +218,9 @@ export default defineComponent({
 			};
 			const overlay = this.showOverlay ? this.overlay : [];
 			return Math.max(
-				peak(this.visibleSeries, (slot) => (this.currencyBars ? (slot.cost ?? 0) : slot.energy)),
+				peak(this.visibleSeries, (slot) =>
+					this.currencyBars ? (slot.cost ?? 0) : slot.energy
+				),
 				peak(overlay, (slot) => slot.energy)
 			);
 		},
@@ -1244,7 +1246,9 @@ export default defineComponent({
 			};
 			return {
 				pos: peak((slot) => Math.abs(currency ? (slot.cost ?? 0) : slot.energy)),
-				neg: peak((slot) => Math.abs(currency ? (slot.returnCost ?? 0) : slot.returnEnergy)),
+				neg: peak((slot) =>
+					Math.abs(currency ? (slot.returnCost ?? 0) : slot.returnEnergy)
+				),
 			};
 		},
 		onChartInit() {

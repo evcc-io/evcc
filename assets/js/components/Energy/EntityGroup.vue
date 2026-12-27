@@ -343,7 +343,10 @@ export default defineComponent({
 				let value: string | string[] = energy;
 				if (this.isBattery) {
 					const charged = s.data.reduce((acc, slot) => acc + (slot.cost ?? 0), 0);
-					const discharged = s.data.reduce((acc, slot) => acc + (slot.returnCost ?? 0), 0);
+					const discharged = s.data.reduce(
+						(acc, slot) => acc + (slot.returnCost ?? 0),
+						0
+					);
 					value = this.currencyMode
 						? [money(charged), money(discharged)]
 						: [energy, this.fmtKWh(sumEnergy(s, "returnEnergy"))];

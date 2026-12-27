@@ -171,7 +171,10 @@ export default defineComponent({
 						const t = (key: string) => this.$t(key);
 						const values = this.currencyMode
 							? [this.fmtMoneyWithSymbol(kWh ?? 0, this.currency)]
-							: [this.fmtKWh(kWh ?? 0), this.fmtW(slotWatts(kWh ?? 0), POWER_UNIT.AUTO)];
+							: [
+									this.fmtKWh(kWh ?? 0),
+									this.fmtW(slotWatts(kWh ?? 0), POWER_UNIT.AUTO),
+								];
 						const headers = this.currencyMode
 							? [this.$t("energy.grid.amount")]
 							: [

@@ -16,11 +16,23 @@ export function sumEnergy(
 
 // several series as one, slot by slot
 export function sumSeries<
-  T extends { start: string; energy: number; returnEnergy: number; cost?: number; returnCost?: number },
+  T extends {
+    start: string;
+    energy: number;
+    returnEnergy: number;
+    cost?: number;
+    returnCost?: number;
+  },
 >(list: { data: T[] }[]): T[] {
   const slots = new Map<string, T>();
   for (const slot of list.flatMap((s) => s.data)) {
-    const sum = slots.get(slot.start) ?? { ...slot, energy: 0, returnEnergy: 0, cost: 0, returnCost: 0 };
+    const sum = slots.get(slot.start) ?? {
+      ...slot,
+      energy: 0,
+      returnEnergy: 0,
+      cost: 0,
+      returnCost: 0,
+    };
     sum.energy += slot.energy;
     sum.returnEnergy += slot.returnEnergy;
     if (slot.cost != null) sum.cost = (sum.cost ?? 0) + slot.cost;
