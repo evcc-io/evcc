@@ -1,0 +1,80 @@
+template: ctc-extra-dhw
+products:
+  - brand: CTC
+    description:
+      en: EcoZenith i250 (extra hot water)
+      de: EcoZenith i250 (Extra-Warmwasser)
+group: heating
+requirements:
+  description:
+    en: |
+      Connect via Modbus TCP to a [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf) gateway. Experimental. Reserve the extra hot water timer (61503) for evcc. Requires FC16. Smart mode can renew the 30-minute boost or override manual changes. The auxiliary heater may run. Use a separate power meter.
+    de: |
+      Per Modbus TCP mit einem [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf)-Gateway verbinden. Experimentell. Den Timer für Extra-Warmwasser (61503) ausschließlich mit evcc nutzen. FC16 erforderlich. Der Smart-Modus kann den 30-Minuten-Boost verlängern oder manuelle Änderungen überschreiben. Der Heizstab kann anlaufen. Separaten Leistungsmesser verwenden.
+protocols: [modbus]
+params:
+  - name: modbus
+    choice: ["tcpip"]
+    id: 1
+    timeout: 10s
+render: |
+  type: sgready
+  getmode:
+    source: js
+    in:
+      - name: ticks
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 61503
+            type: holding
+            encoding: uint16
+    script: |
+      if (ticks > 1) throw new Error("Unexpected CTC timer, check local override");
+      ticks === 1 ? 3 : 2
+  setmode:
+    source: switch
+    switch:
+    - case: 1
+      set:
+        source: error
+        error: ErrNotAvailable
+    - case: 2
+      set:
+        source: const
+        value: 0
+        set:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 61503
+            type: writemultiple
+            encoding: uint16
+    - case: 3
+      set:
+        source: const
+        value: 1
+        set:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 61503
+            type: writemultiple
+            encoding: uint16
+  temp:
+    source: js
+    in:
+      - name: dhw
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 62276
+            type: holding
+            encoding: int16
+    script: |
+      if (dhw < 0 || dhw > 1000) throw new Error("Invalid DHW temperature");
+      dhw / 10
