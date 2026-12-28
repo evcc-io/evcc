@@ -582,5 +582,99 @@ render: |
               address: 109 # Battery Max Discharging Current
               type: writemultiple
               decode: uint16
+    - case: 4 # holdcharge - stop grid charging, leave discharge uncontrolled
+      set:
+        source: sequence
+        set:
+        - source: const
+          value: {{ .minsoc }}
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 127 # Battery Grid Charging Start (set to minsoc)
+              type: writemultiple
+              decode: uint16
+        - source: const
+          value: {{ .minsoc }}
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 166 # Program 1 SOC
+              type: writemultiple
+              decode: uint16
+        - source: const
+          value: {{ .minsoc }}
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 167 # Program 2 SOC
+              type: writemultiple
+              decode: uint16
+        - source: const
+          value: {{ .minsoc }}
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 168 # Program 3 SOC
+              type: writemultiple
+              decode: uint16
+        - source: const
+          value: {{ .minsoc }}
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 169 # Program 4 SOC
+              type: writemultiple
+              decode: uint16
+        - source: const
+          value: {{ .minsoc }}
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 170 # Program 5 SOC
+              type: writemultiple
+              decode: uint16
+        - source: const
+          value: {{ .minsoc }}
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 171 # Program 6 SOC
+              type: writemultiple
+              decode: uint16
+        - source: const
+          value: 1 # enabled
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 130 # Battery Grid Charging
+              type: writemultiple
+              decode: uint16
+        - source: const
+          value: 0x00FF # Week, enable TOU
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 146 # Time of Use
+              type: writemultiple
+              decode: uint16
+        - source: const
+          value: {{ .maxdischargecurrent }}
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 109 # Battery Max Discharging Current
+              type: writemultiple
+              decode: uint16
   {{- include "battery-params" . }}
   {{- end }}
