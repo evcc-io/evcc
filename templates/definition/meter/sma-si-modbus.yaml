@@ -23,6 +23,7 @@ params:
     advanced: true
   - name: maxchargepower+sma
   - name: maxdischargepower+sma
+  - name: gridchargepower+set
   - name: watchdog
     default: 60s
   - name: chargepower
@@ -95,7 +96,7 @@ render: |
         set:
           source: sequence
           set:
-          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40149 "comment" "SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WSpt" "decode" "int32" "scale" "-1") | indent 8 }}
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40149 "comment" "SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WSpt" "decode" "int32" "scale" "-1" "get" (include "gridchargepower-source" .)) | indent 8 }}
           - source: const
             value: 802 # aktiv (Act)
             set:
@@ -109,3 +110,4 @@ render: |
   {{- include "battery-minmaxsoc" . }}
   maxchargepower: {{ .maxchargepower:default }}
   maxdischargepower: {{ .maxdischargepower:default }}
+  gridchargepower: {{ .gridchargepower }} # W
