@@ -165,6 +165,22 @@ func TestMinActivePhases(t *testing.T) {
 	}
 }
 
+// a guest charges on 3p while the default vehicle uses 1p
+func TestActivePhasesMeasured(t *testing.T) {
+	vehicle := api.NewMockVehicle(gomock.NewController(t))
+	vehicle.EXPECT().Phases().Return(1).AnyTimes()
+
+	lp := &Loadpoint{log: util.NewLogger("foo"), vehicle: vehicle, phases: 3}
+	require.Equal(t, 1, lp.ActivePhases())
+
+	lp.measuredPhases = 3
+	require.Equal(t, 3, lp.ActivePhases())
+
+	// two conductors may be a single phase vehicle without neutral
+	lp.measuredPhases = 2
+	require.Equal(t, 1, lp.ActivePhases())
+}
+
 // 1p3p charger pinned to 3p must report the 3p minimum power
 func TestEffectiveMinPowerFixedPhases(t *testing.T) {
 	for configured, expected := range map[int]float64{0: 1380, 1: 1380, 3: 4140} {
