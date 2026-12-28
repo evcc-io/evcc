@@ -349,14 +349,14 @@ func (site *Site) batterySocLimitReached(dev config.Device[api.Meter], m types.M
 	soc, minSoc, maxSoc := *m.Soc, *m.MinSoc, *m.MaxSoc
 
 	if discharge {
-		if minSoc > 0 && soc <= minSoc {
+		if minSoc >= 0 && minSoc < 100 && soc <= minSoc {
 			site.log.DEBUG.Printf("battery %s: reserve soc reached (%.0f <= %.0f)", deviceTitleOrName(dev), soc, minSoc)
 			return true, nil
 		}
 		return false, nil
 	}
 
-	if maxSoc > 0 && maxSoc < 100 && soc >= maxSoc {
+	if maxSoc > 0 && maxSoc <= 100 && soc >= maxSoc {
 		site.log.DEBUG.Printf("battery %s: limit soc reached (%.0f >= %.0f)", deviceTitleOrName(dev), soc, maxSoc)
 		return true, nil
 	}
