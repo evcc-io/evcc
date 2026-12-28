@@ -74,8 +74,7 @@ For values the device can report itself (nameplate ratings, power limits),
 keep the param optional and declare the read once as plugin config in the
 param's `default`. `render` uses it as `{{ .<param>:default }}`, the UI shows
 the device value below the field, see `default` from device in
-`templates/README.md`. Speedwire params use `source: sma` with `uri: "{{ .host }}"`,
-their `render` keeps the plain value as `type: sma` reads the device itself.
+`templates/README.md`. Speedwire params use a `service:` with `fallback: true` instead.
 
 `fallback` returns `value` if set and non-zero, otherwise reads the
 `fallback` source once (failures and zero readings retry). With `set` it writes that value,

@@ -53,8 +53,6 @@ func (p *Param) UnmarshalYAML(node *yaml.Node) error {
 var (
 	actionRegex = regexp.MustCompile(`{{.*?}}`)
 	fieldRegex  = regexp.MustCompile(`\.(\w+)`)
-	// a scalar that is a single action, quoted by yaml
-	quotedActionRegex = regexp.MustCompile(`'({{[^{}']*}})'`)
 )
 
 // resolveDefaultRequires determines the required params each plugin default depends on
@@ -120,8 +118,7 @@ func (t *Template) addDefaultValues(tmpl *template.Template, values map[string]a
 			return fmt.Errorf("%s: %w", key, err)
 		}
 
-		// values are already quoted for yaml
-		source, err := tmpl.New(key).Parse(quotedActionRegex.ReplaceAllString(string(b), "$1"))
+		source, err := tmpl.New(key).Parse(string(b))
 		if err != nil {
 			return fmt.Errorf("%s: %w", key, err)
 		}
