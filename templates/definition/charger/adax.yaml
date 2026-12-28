@@ -1,0 +1,54 @@
+template: adax
+products:
+  - brand: Adax
+    description:
+      de: WLAN-Heizkörper
+      en: Wi-Fi heater
+group: heating
+requirements:
+  description:
+    de: |
+      Zugangsdaten in der Adax WiFi App unter `Account` → `Remote user client API` → `Add Credential` erstellen.
+
+      Geschaltet wird das Heizen des gesamten Raums. Die Zieltemperatur wird weiterhin in der App eingestellt.
+
+      Die Adax API liefert keine aktuelle Leistung. Bei eingeschaltetem Heizen wird die Nennleistung angenommen, auch wenn der Thermostat gerade nicht heizt. Für genaue Werte einen separaten Zähler verwenden.
+    en: |
+      Create the credentials in the Adax WiFi app at `Account` → `Remote user client API` → `Add Credential`.
+
+      Heating is switched for the entire room. The target temperature is still set in the app.
+
+      The Adax API does not provide the current power. The rated power is assumed while heating is switched on, even if the thermostat is not heating at the moment. Use a separate meter for accurate values.
+protocols: [http]
+cloud: true
+params:
+  - name: clientid
+  - name: clientsecret
+    help:
+      de: In der App erzeugtes Passwort
+      en: Password generated in the app
+  - name: room
+    type: int
+    required: true
+    description:
+      de: Raum-ID
+      en: Room ID
+    service: adax/rooms?clientid={clientid}&clientsecret={clientsecret}
+    example: 123456
+  - name: power
+    type: int
+    unit: W
+    required: true
+    description:
+      de: Nennleistung
+      en: Rated power
+    help:
+      de: Summe aller Heizkörper im Raum
+      en: Total of all heaters in the room
+    example: 1000
+render: |
+  type: adax
+  clientid: {{ .clientid }}
+  clientsecret: {{ .clientsecret }}
+  room: {{ .room }}
+  power: {{ .power }}
