@@ -106,15 +106,17 @@ render: |
             duration: 0s
         - case: 3 # charge
           set:
-            source: fallback
-            value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
-            fallback:
-              source: http
-              uri: http://{{ .host }}/api/v2/configurations
-              cache: {{ .cache }}
-              headers:
-              - Auth-Token: {{ .token }}
-              jq: .IC_InverterMaxPower_w // 3300 | tonumber # older firmware does not report the rating
+            source: write
+            get:
+              source: default
+              value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
+              default:
+                source: http
+                uri: http://{{ .host }}/api/v2/configurations
+                cache: {{ .cache }}
+                headers:
+                - Auth-Token: {{ .token }}
+                jq: .IC_InverterMaxPower_w // 3300 | tonumber # older firmware does not report the rating
             set:
               source: http
               uri: http://{{ .host }}/api/v2/setpoint/charge/${batterymode}
@@ -171,15 +173,17 @@ render: |
             headers:
             - content-type: application/json
             - Auth-Token: {{ .token }}
-          - source: fallback
-            value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
-            fallback:
-              source: http
-              uri: http://{{ .host }}/api/v2/configurations
-              cache: {{ .cache }}
-              headers:
-              - Auth-Token: {{ .token }}
-              jq: .IC_InverterMaxPower_w // 3300 | tonumber # older firmware does not report the rating
+          - source: write
+            get:
+              source: default
+              value: {{ include "gridchargepower-setpoint" . }} # configured value overrides the rating
+              default:
+                source: http
+                uri: http://{{ .host }}/api/v2/configurations
+                cache: {{ .cache }}
+                headers:
+                - Auth-Token: {{ .token }}
+                jq: .IC_InverterMaxPower_w // 3300 | tonumber # older firmware does not report the rating
             set:
               source: http
               uri: http://{{ .host }}/api/v2/setpoint/charge/${batterymode}
@@ -192,9 +196,9 @@ render: |
   {{- include "battery-minmaxsoc" . }}
   {{- if .token }}
   maxchargepower: # inverter rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxchargepower }}
-    fallback:
+    default:
       source: http
       uri: http://{{ .host }}/api/v2/configurations
       cache: {{ .cache }}
@@ -202,9 +206,9 @@ render: |
       - Auth-Token: {{ .token }}
       jq: .IC_InverterMaxPower_w // 3300 | tonumber # older firmware does not report the rating
   maxdischargepower: # inverter rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxdischargepower }}
-    fallback:
+    default:
       source: http
       uri: http://{{ .host }}/api/v2/configurations
       cache: {{ .cache }}

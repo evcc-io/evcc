@@ -9,8 +9,11 @@ params:
     choice: ["pv"]
   - name: host
   - name: maxacpower
-    service: http/get?uri=http://{host}/properties/report&jq=.properties.inverseMaxPower
-    fallback: true
+    default:
+      source: http
+      uri: http://{{ .host }}/properties/report
+      jq: .properties.inverseMaxPower # inverter limit
+      cache: "{{ .cache }}"
   - name: cache
     default: 1s
 render: |
@@ -20,11 +23,4 @@ render: |
     uri: http://{{ .host }}/properties/report
     jq: .properties.solarInputPower
     cache: {{ .cache }}
-  maxacpower: # configured value overrides the inverter limit
-    source: fallback
-    value: {{ .maxacpower }}
-    fallback:
-      source: http
-      uri: http://{{ .host }}/properties/report
-      jq: .properties.inverseMaxPower
-      cache: {{ .cache }}
+  maxacpower: {{ .maxacpower:default }}

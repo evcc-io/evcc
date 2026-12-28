@@ -39,8 +39,12 @@ params:
   - name: host
     required: true
   - name: maxacpower
-    service: http/get?uri=http://{host}/read&jq=.state.reported.IS
-    fallback: true
+    default:
+      source: http
+      uri: http://{{ .host }}/read
+      cache: "{{ .cache }}"
+      timeout: "{{ .timeout }}"
+      jq: .state.reported.IS # inverter output limit
   - preset: battery-capacity
   - preset: battery-minmaxsoc
   # head unit alone; each extension pack adds another 5 kWh
@@ -136,13 +140,5 @@ render: |
     jq: .state.reported.PV
   {{- end }}
   {{- if ne .usage "grid" }}
-  maxacpower: # configured value overrides the inverter output limit
-    source: fallback
-    value: {{ .maxacpower }}
-    fallback:
-      source: http
-      uri: http://{{ .host }}/read
-      cache: {{ .cache }}
-      timeout: {{ .timeout }}
-      jq: .state.reported.IS
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}
