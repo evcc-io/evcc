@@ -6,6 +6,7 @@ const CONFIG_GRID_ONLY = "config-grid-only.evcc.yaml";
 const CONFIG_BASICS = "basics.evcc.yaml";
 
 test.use({ baseURL: baseUrl() });
+test.describe.configure({ mode: "parallel" });
 
 async function createAdditionalMeter(page: Page, title: string, power: string) {
   const modal = page.getByTestId("meter-modal");
