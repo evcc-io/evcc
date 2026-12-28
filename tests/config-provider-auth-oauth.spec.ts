@@ -4,6 +4,7 @@ import { expectModalVisible, expectModalHidden } from "./utils";
 import { simulatorUrl, startSimulator, stopSimulator } from "./simulator";
 
 test.use({ baseURL: baseUrl() });
+test.describe.configure({ mode: "parallel" });
 
 const secret = "topsecret";
 
