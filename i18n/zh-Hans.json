@@ -438,8 +438,8 @@
       "csv": {
         "created": "创建时间",
         "finished": "结束时间",
-        "gridpower": "电网功率 (kW)",
-        "limitpower": "限值 (kW)",
+        "gridpower": "电网功率 (W)",
+        "limitpower": "限值 (W)",
         "type": "类型"
       },
       "customOption": "自定义集成",

@@ -50,7 +50,7 @@ func NewFordConnectFromConfig(other map[string]any) (api.Vehicle, error) {
 		return nil, err
 	}
 
-	log := util.NewLogger("ford").Redact(cc.VIN)
+	log := util.NewLogger("ford").Redact(cc.VIN).Redact(cc.Tokens.Secrets()...)
 	identity := connect.NewIdentity(log, cc.Credentials.ID, cc.Credentials.Secret, token)
 
 	api := connect.NewAPI(log, identity)

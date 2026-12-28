@@ -288,6 +288,11 @@ components:
         authDisabled:
           description: Authentication is disabled.
           type: boolean
+        disabledServices:
+          description: Network services disabled by flag or environment variable.
+          type: array
+          items:
+            type: string
         config:
           description: Path of the evcc configuration file.
           type: string
@@ -551,6 +556,7 @@ components:
         - unknown
         - waitingforauthorization
         - disconnectrequired
+        - waitingforcharger
     Circuit:
       description: A load management circuit limiting power and current of its assigned loadpoints.
       type: object

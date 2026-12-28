@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"os"
+	"strconv"
 	"strings"
 
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/util/templates"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
@@ -13,7 +16,7 @@ const (
 	flagHeadersDescription = "Log headers"
 
 	flagDemoMode            = "demo"
-	flagDemoModeDescription = "Enter demo mode. Disables auth, config ui and restart"
+	flagDemoModeDescription = "Enter demo mode. Disables auth, config ui and restart. Data is kept in memory unless --database is specified"
 
 	flagIgnoreDatabase            = "ignore-db"
 	flagIgnoreDatabaseDescription = "Run command ignoring service database"
@@ -27,6 +30,15 @@ const (
 
 	flagDisableOnboarding            = "disable-onboarding"
 	flagDisableOnboardingDescription = "Skip the setup wizard and checklist"
+
+	flagDisableEEBus            = "disable-eebus"
+	flagDisableEEBusDescription = "Disable EEBUS service"
+
+	flagDisableOcpp            = "disable-ocpp"
+	flagDisableOcppDescription = "Disable OCPP service"
+
+	flagDisableSemp            = "disable-semp"
+	flagDisableSempDescription = "Disable SEMP server for SMA Home Manager"
 
 	flagCustomCss            = "custom-css"
 	flagCustomCssDescription = "Additional user-defined CSS file for custom styling. No compatibility guarantees."
@@ -120,6 +132,30 @@ var flagTemplateTypeDescription = "Custom template type (" + strings.Join(
 	lo.Map([]templates.Class{templates.Charger, templates.Meter, templates.Tariff, templates.Vehicle}, func(t templates.Class, _ int) string {
 		return t.String()
 	}), ", ") + ") (debug only)"
+
+// disabledServices returns the settings keys of all services disabled by flag or environment
+func disabledServices() []string {
+	res := make([]string, 0)
+	for _, s := range []struct {
+		key      string
+		disabled bool
+	}{
+		{keys.Ocpp, disableOcpp},
+		{keys.Shm, disableSemp},
+		{keys.EEBus, disableEEBus},
+	} {
+		if s.disabled {
+			res = append(res, s.key)
+		}
+	}
+	return res
+}
+
+// envBool returns the boolean value of an environment variable, false if unset or invalid
+func envBool(key string) bool {
+	res, _ := strconv.ParseBool(os.Getenv(key))
+	return res
+}
 
 func bind(cmd *cobra.Command, key string, flagName ...string) {
 	name := key

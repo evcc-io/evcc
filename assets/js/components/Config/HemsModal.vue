@@ -4,6 +4,7 @@
 		ref="deviceModal"
 		name="hems"
 		device-type="hems"
+		:disabled-services="disabledServices"
 		:modal-title="$t('config.hems.title')"
 		:provide-template-options="provideTemplateOptions"
 		:initial-values="initialValues"
@@ -183,6 +184,7 @@ export default defineComponent({
 	mixins: [formatter],
 	props: {
 		yamlSource: String as PropType<YamlSource>,
+		disabledServices: Array as PropType<string[]>,
 		hasCircuit: Boolean,
 		id: Number as PropType<number | undefined>,
 	},

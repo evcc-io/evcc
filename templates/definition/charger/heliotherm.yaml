@@ -1,0 +1,60 @@
+template: heliotherm
+products:
+  - brand: Heliotherm
+    description:
+      generic: Remote Control Gateway
+group: heating
+capabilities: ["meter", "dim"]
+requirements:
+  description:
+    de: |
+      Die Wärmepumpe muss über ein RCG2 oder RCG-X mit Modbus TCP erreichbar sein.
+      Sehr wichtig ist, dass die Ansteuerung der Energiequellenpumpe sowie der Heizkreispumpe über den
+      Webregler erfolgen, damit ein Durchfluss auf beiden Seiten immer gewährleistet ist.
+
+      Im Webregler:
+      - Unter Einstellungen / Service → Modbus TCP einschalten
+      - Unter Einstellungen / Service / WNA Einstellung → FU Extern einschalten.
+      - Unter Einstellungen / Benutzer → Photovoltaik Modbus Slave einschalten
+      - Heizkurve / Heizung (und falls vorhanden Mischer): Offset passend wählen (z.B. Heizung + 3, Mischer +1)
+
+      Der RCG hält seine Mindestlaufzeit von 900 Sekunden auch bei externer Leistungsvorgabe ein. Die Wärmepumpe schaltet daher verzögert ab.
+    en: |
+      The heat pump must be reachable via Modbus TCP through an RCG2 or RCG-X gateway.
+      It is essential that the web controller operates both the source pump and the heating circuit pump
+      to ensure flow on both sides at all times.
+
+      In the web controller:
+      - Enable Modbus TCP under Settings / Service.
+      - Enable FU Extern under Settings / Service / WNA settings.
+      - Enable Photovoltaic Modbus Slave under Settings / User.
+      - Set a suitable heating curve offset under Heating (and Mixer, if available), e.g. Heating +3 and Mixer +1.
+
+      The RCG observes its minimum runtime of 900 seconds for external power setpoints as well. The heat pump therefore switches off with a delay.
+protocols: [modbus]
+params:
+  - name: modbus
+    choice: ["tcpip"]
+    id: 1
+  - name: watchdog
+    default: 60s
+render: |
+  type: heatpump
+  power:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 70 # power consumption in W, registers 70-71
+      type: input
+      encoding: uint32
+  setmaxpower:
+    source: watchdog
+    timeout: {{ .watchdog }}
+    initial: 0
+    set:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 125 # power setpoint in W
+        type: writesingle
+        encoding: int16

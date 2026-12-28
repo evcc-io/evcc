@@ -2,6 +2,7 @@ package tariff
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -206,7 +207,57 @@ func TestMergedFromConfigReferences(t *testing.T) {
 	assert.ErrorIs(t, err, config.ErrNotFound)
 }
 
+func TestMergedPrimaryUnavailableAtStartup(t *testing.T) {
+	now := time.Now().Truncate(SlotDuration)
+	secondaryRates := api.Rates{{Start: now, End: now.Add(SlotDuration), Value: 0.20}}
+
+	t.Cleanup(func() { retryable.setErr(nil) })
+
+	config.Reset()
+	t.Cleanup(config.Reset)
+	wrapper := NewWrapper(context.Background(), "test-retry", nil, errors.New("unavailable"))
+	require.NoError(t, config.Tariffs().Add(config.NewStaticDevice(config.Named{Name: "db:1"}, wrapper)))
+	require.NoError(t, config.Tariffs().Add(config.NewStaticDevice[api.Tariff](config.Named{Name: "db:2"}, &mockTariff{
+		typ: api.TariffTypePriceForecast, rates: secondaryRates,
+	})))
+
+	for name, primary := range map[string]map[string]any{
+		"device": {"type": "device", "name": "db:1"},
+		"inline": {"type": "test-retry"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			retryable.setErr(errors.New("unavailable"))
+
+			tariff, err := NewMergedFromConfig(context.Background(), map[string]any{
+				"primary":   primary,
+				"secondary": map[string]any{"type": "device", "name": "db:2"},
+			})
+			require.NoError(t, err)
+			assert.Equal(t, api.TariffTypePriceForecast, tariff.Type())
+
+			rates, err := tariff.Rates()
+			require.NoError(t, err)
+			assert.Equal(t, secondaryRates, rates)
+
+			// primary is used once available
+			retryable.setErr(nil)
+			w, ok := tariff.(*Merged).primary.(*Wrapper)
+			if !ok {
+				w = wrapper.(*Wrapper) // referenced device
+			}
+			w.retriedAt = time.Time{}
+
+			rates, err = tariff.Rates()
+			require.NoError(t, err)
+			require.NotEmpty(t, rates)
+			assert.Equal(t, 1.0, rates[0].Value)
+		})
+	}
+}
+
 func TestMergedCompatibleTariffTypes(t *testing.T) {
+	assert.True(t, compatibleTariffTypes(0, api.TariffTypeCo2))
+	assert.True(t, compatibleTariffTypes(api.TariffTypeCo2, 0))
 	assert.True(t, compatibleTariffTypes(api.TariffTypePriceForecast, api.TariffTypePriceStatic))
 	assert.True(t, compatibleTariffTypes(api.TariffTypeCo2, api.TariffTypeCo2))
 	assert.False(t, compatibleTariffTypes(api.TariffTypeCo2, api.TariffTypePriceForecast))

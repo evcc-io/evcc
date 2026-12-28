@@ -20,6 +20,12 @@ func updateOcppForwarderHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// stored rules are not loaded when disabled, don't overwrite them
+	if ocpp.Disabled() {
+		jsonError(w, http.StatusBadRequest, ocpp.ErrDisabled)
+		return
+	}
+
 	if err := validateForwarderRules(rules); err != nil {
 		jsonError(w, http.StatusBadRequest, err)
 		return

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/soc"
 )
 
 var _ API = (*dummy)(nil)
@@ -82,3 +83,14 @@ func (v *dummy) GetPlanStrategy() api.PlanStrategy {
 func (v *dummy) SetPlanStrategy(strategy api.PlanStrategy) error {
 	return nil
 }
+
+func (v *dummy) ChargeGradient() soc.GradientStore {
+	return noStore{}
+}
+
+// noStore keeps nothing for vehicles without settings
+type noStore struct{}
+
+func (noStore) Get() soc.Gradient { return soc.Gradient{} }
+
+func (noStore) Set(soc.Gradient) error { return nil }
