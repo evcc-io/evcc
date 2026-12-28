@@ -116,6 +116,8 @@ type Loadpoint struct {
 	Priority        int            `mapstructure:"priority"`        // Priority
 	DemandPredictor string         `mapstructure:"demandPredictor"` // Heating demand predictor, empty: charger default
 
+	SolarShareHysteresis float64 `mapstructure:"solarShareHysteresis"` // solar share reduction for stopping pv charging (0..1)
+
 	// from yaml, deprecated
 	GuardDuration_ time.Duration `mapstructure:"guardduration"` // ignored, present for compatibility
 	Phases_        int           `mapstructure:"phases"`        // ignored, present for compatibility
@@ -451,6 +453,9 @@ func (lp *Loadpoint) restoreSettings() {
 	}
 	if v, err := lp.settings.Float(keys.SolarShare); err == nil {
 		lp.SetSolarShare(v)
+	}
+	if v, err := lp.settings.Float(keys.SolarShareHysteresis); err == nil {
+		lp.SetSolarShareHysteresis(v)
 	}
 	if v, err := lp.settings.String(keys.DemandPredictor); err == nil {
 		lp.predictor = v
@@ -1959,11 +1964,16 @@ func (lp *Loadpoint) customThresholds() bool {
 	return lp.Enable.Threshold != 0 || lp.Disable.Threshold != 0
 }
 
+// batteryBelowPrioritySoc indicates a battery discharging while it should be charged with priority
+func (lp *Loadpoint) batteryBelowPrioritySoc(batteryPower float64) bool {
+	return batteryPower > 0 && lp.GetBatteryBoost() == boostDisabled &&
+		lp.site.GetBatterySoc() < lp.site.GetPrioritySoc()
+}
+
 // effectiveSolarShare returns the solar share. Below prioritySoc a discharging battery
 // must not cover the non-solar part of the min power, so all of it must be surplus.
 func (lp *Loadpoint) effectiveSolarShare(batteryPower float64) float64 {
-	belowPrioritySoc := batteryPower > 0 && lp.GetBatteryBoost() == boostDisabled &&
-		lp.site.GetBatterySoc() < lp.site.GetPrioritySoc()
+	belowPrioritySoc := lp.batteryBelowPrioritySoc(batteryPower)
 
 	if s := lp.activeSuggestion(); s != nil {
 		if share := lp.surplusShare(s); share > 0 && !belowPrioritySoc {
@@ -1978,6 +1988,20 @@ func (lp *Loadpoint) effectiveSolarShare(batteryPower float64) float64 {
 	return share
 }
 
+// effectiveDisableShare returns the solar share below which charging stops. The hysteresis does not
+// apply to the optimizer's share, nor where a discharging battery would cover the additional deficit.
+func (lp *Loadpoint) effectiveDisableShare(batteryPower float64) float64 {
+	share := lp.effectiveSolarShare(batteryPower)
+
+	hysteresis := lp.GetSolarShareHysteresis()
+	if hysteresis <= 0 || lp.activeSuggestion() != nil || lp.batteryBelowPrioritySoc(batteryPower) {
+		return share
+	}
+
+	// a share configured below zero is kept
+	return min(share, max(0, share-hysteresis))
+}
+
 // pvDisableThreshold returns the pv disable switch point, derived from the solar share
 // unless custom thresholds are configured. Phases is the number of phases charging is
 // expected to continue on, which may differ from the active phases if a scale down is pending.
@@ -1986,7 +2010,7 @@ func (lp *Loadpoint) pvDisableThreshold(minCurrent, batteryPower float64, phases
 		return lp.Disable.Threshold
 	}
 	// allow grid import for the non-solar part of the min power
-	return (1 - lp.effectiveSolarShare(batteryPower)) * grid.CurrentToPower(minCurrent, phases)
+	return (1 - lp.effectiveDisableShare(batteryPower)) * grid.CurrentToPower(minCurrent, phases)
 }
 
 // pvEnableDecision returns the pv enable switch point and whether charging should start,

@@ -60,6 +60,8 @@ const (
 	SmartCostNextStart = "smartCostNextStart" // smart cost next start, time of next fast charging
 	SolarShare         = "solarShare"         // solar share required to start/continue pv charging
 
+	SolarShareHysteresis = "solarShareHysteresis" // solar share reduction for stopping pv charging
+
 	SmartFeedInPriorityActive    = "smartFeedInPriorityActive"    // smart feed-in priority active
 	SmartFeedInPriorityLimit     = "smartFeedInPriorityLimit"     // smart feed-in priority limit, pause self-consumption when feed-in rates are above
 	SmartFeedInPriorityNextStart = "smartFeedInPriorityNextStart" // smart feed-in priority next start, time of next pause

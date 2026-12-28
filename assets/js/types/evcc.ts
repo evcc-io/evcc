@@ -608,6 +608,8 @@ export interface ConfigLoadpoint {
   minSoc?: number;
   demandPredictor?: DemandPredictor;
   circuit?: string;
+  /** Amount the solar share may drop below its setting before charging stops, 0 to 1. */
+  solarShareHysteresis: number;
   thresholds: {
     enable: LoadpointThreshold;
     disable: LoadpointThreshold;

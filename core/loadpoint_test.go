@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -1053,6 +1054,76 @@ func TestPVSolarShare(t *testing.T) {
 		"enable threshold should apply despite solar share")
 	assert.Equal(t, minA, newLp(1, true, 0, 5000).pvMaxCurrent(100, 0, false, false),
 		"disable threshold should apply despite solar share")
+}
+
+// TestPVSolarShareHysteresis verifies that charging stops at a lower solar share than it starts
+func TestPVSolarShareHysteresis(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	for _, phases := range []int{1, 3} {
+		minPower := grid.CurrentToPower(minA, phases)
+
+		for _, tc := range []struct {
+			name              string
+			share, hysteresis float64
+			enabled           bool
+			solar             float64 // solar share of min power
+			batteryPower      float64
+			batterySoc        float64
+			disableThreshold  float64
+			suggestion        *types.Suggestion
+			charge            bool
+		}{
+			{name: "starts at share", share: 0.6, hysteresis: 0.2, solar: 0.61, charge: true},
+			{name: "no start within hysteresis", share: 0.6, hysteresis: 0.2, solar: 0.5},
+			{name: "continues within hysteresis", share: 0.6, hysteresis: 0.2, enabled: true, solar: 0.41, charge: true},
+			{name: "stops below hysteresis", share: 0.6, hysteresis: 0.2, enabled: true, solar: 0.39},
+			{name: "stops at share without hysteresis", share: 0.6, enabled: true, solar: 0.59},
+			{name: "full share continues", share: 1, hysteresis: 0.2, enabled: true, solar: 0.81, charge: true},
+			{name: "full share stops", share: 1, hysteresis: 0.2, enabled: true, solar: 0.79},
+			{name: "limited to zero share", share: 0.1, hysteresis: 0.5, enabled: true, solar: 0.01, charge: true},
+			{name: "stops without solar", share: 0.1, hysteresis: 0.5, enabled: true, solar: -0.01},
+			{name: "stops for battery below prioritySoc", share: 1, hysteresis: 0.2, enabled: true, solar: 0.9, batteryPower: 1000, batterySoc: 50},
+			{name: "continues above prioritySoc", share: 1, hysteresis: 0.2, enabled: true, solar: 0.9, batteryPower: 1000, batterySoc: 90, charge: true},
+			{name: "custom thresholds take precedence", share: 1, hysteresis: 0.5, enabled: true, solar: 0.9, disableThreshold: 1},
+			{name: "optimizer share is kept", share: 1, hysteresis: 0.5, enabled: true, solar: 0.9, suggestion: &types.Suggestion{Action: actionStop}},
+		} {
+			t.Run(fmt.Sprintf("%dp %s", phases, tc.name), func(t *testing.T) {
+				lp := &Loadpoint{
+					log:                  util.NewLogger("foo"),
+					clock:                clock.NewMock(),
+					charger:              api.NewMockCharger(ctrl),
+					site:                 &mockSite{batterySoc: tc.batterySoc, prioritySoc: 80, automatic: tc.suggestion != nil},
+					minCurrent:           minA,
+					maxCurrent:           maxA,
+					phases:               phases,
+					measuredPhases:       phases,
+					solarShare:           tc.share,
+					SolarShareHysteresis: tc.hysteresis,
+					Disable:              loadpoint.ThresholdConfig{Threshold: tc.disableThreshold},
+				}
+				lp.status = api.StatusC
+				lp.enabled = tc.enabled
+				if tc.suggestion != nil {
+					lp.vehicle = modelledVehicle(ctrl)
+					lp.setSuggestion(tc.suggestion)
+				}
+
+				// site power includes the loadpoint's own min power once enabled
+				sitePower := -tc.solar * minPower
+				if tc.enabled {
+					sitePower += minPower
+					lp.offeredCurrent = minA
+				}
+
+				var expected float64
+				if tc.charge {
+					expected = minA
+				}
+				assert.Equal(t, expected, lp.pvMaxCurrent(sitePower, tc.batteryPower, false, false))
+			})
+		}
+	}
 }
 
 // TestPVSolarSharePrioritySoc verifies that below prioritySoc a discharging battery

@@ -1083,6 +1083,29 @@ func (lp *Loadpoint) SetSolarShare(val float64) {
 	}
 }
 
+// GetSolarShareHysteresis gets the amount the solar share may drop below its setting before charging stops
+func (lp *Loadpoint) GetSolarShareHysteresis() float64 {
+	lp.RLock()
+	defer lp.RUnlock()
+	return lp.SolarShareHysteresis
+}
+
+// SetSolarShareHysteresis sets the amount the solar share may drop below its setting before charging stops
+func (lp *Loadpoint) SetSolarShareHysteresis(val float64) {
+	lp.Lock()
+	defer lp.Unlock()
+
+	val = min(max(val, 0), 1)
+
+	if lp.SolarShareHysteresis != val {
+		lp.log.DEBUG.Printf("set solar share hysteresis: %.2f", val)
+		lp.SolarShareHysteresis = val
+
+		lp.settings.SetFloat(keys.SolarShareHysteresis, val)
+		lp.requestUpdate()
+	}
+}
+
 // GetSmartFeedInPriorityLimit gets the smart feed-in limit. The optimizer
 // replaces it in automatic mode, so it reads as unset.
 func (lp *Loadpoint) GetSmartFeedInPriorityLimit() *float64 {

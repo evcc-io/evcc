@@ -210,6 +210,22 @@
 							</div>
 						</div>
 
+						<FormRow
+							id="loadpointSolarShareHysteresis"
+							:label="$t('config.loadpoint.solarShareHysteresisLabel')"
+							:help="solarShareHysteresisHelp"
+						>
+							<PropertyField
+								id="loadpointSolarShareHysteresis"
+								v-model="solarShareHysteresisPercent"
+								type="Float"
+								unit="%"
+								size="w-25 w-min-200"
+								:disabled="thresholdsSet"
+								required
+							/>
+						</FormRow>
+
 						<PropertyCollapsible :expanded="thresholdsExpanded" class="mb-4">
 							<template #advanced>
 								<div class="d-flex flex-wrap flex-sm-nowrap gap-4">
@@ -655,6 +671,7 @@ const defaultValues = {
 	maxCurrent: 16,
 	priority: 0,
 	defaultMode: "",
+	solarShareHysteresis: 0,
 	thresholds: {
 		enable: { delay: 1 * nsPerMin, threshold: 0 },
 		disable: { delay: 3 * nsPerMin, threshold: 0 },
@@ -758,6 +775,27 @@ export default {
 			return (
 				this.activeDemandPredictor === "temperature" && !this.temperatureTariffConfigured
 			);
+		},
+		solarShareHysteresisPercent: {
+			get(): number {
+				// avoid floating point artifacts
+				return Math.round(this.values.solarShareHysteresis * 1000) / 10;
+			},
+			set(value: number | string) {
+				this.values.solarShareHysteresis = Math.min(Math.max(Number(value), 0), 100) / 100;
+			},
+		},
+		solarShareHysteresisHelp(): string {
+			const slider = this.$t("main.loadpointSettings.solarShare.label");
+			const hysteresis = this.solarShareHysteresisPercent;
+			if (!hysteresis) {
+				return this.$t("config.loadpoint.solarShareHysteresisHelpZero", { slider });
+			}
+			return this.$t("config.loadpoint.solarShareHysteresisHelp", {
+				slider,
+				enable: this.fmtPercentage(100),
+				disable: this.fmtPercentage(100 - hysteresis, hysteresis % 1 ? 1 : 0),
+			});
 		},
 		thresholdsSet(): boolean {
 			const { enable, disable } = this.values.thresholds;

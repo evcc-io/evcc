@@ -757,6 +757,20 @@ func (mr *MockAPIMockRecorder) GetSolarShare() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetSolarShare", reflect.TypeOf((*MockAPI)(nil).GetSolarShare))
 }
 
+// GetSolarShareHysteresis mocks base method.
+func (m *MockAPI) GetSolarShareHysteresis() float64 {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetSolarShareHysteresis")
+	ret0, _ := ret[0].(float64)
+	return ret0
+}
+
+// GetSolarShareHysteresis indicates an expected call of GetSolarShareHysteresis.
+func (mr *MockAPIMockRecorder) GetSolarShareHysteresis() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetSolarShareHysteresis", reflect.TypeOf((*MockAPI)(nil).GetSolarShareHysteresis))
+}
+
 // GetStatus mocks base method.
 func (m *MockAPI) GetStatus() api.ChargeStatus {
 	m.ctrl.T.Helper()
@@ -1261,6 +1275,18 @@ func (m *MockAPI) SetSolarShare(share float64) {
 func (mr *MockAPIMockRecorder) SetSolarShare(share any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetSolarShare", reflect.TypeOf((*MockAPI)(nil).SetSolarShare), share)
+}
+
+// SetSolarShareHysteresis mocks base method.
+func (m *MockAPI) SetSolarShareHysteresis(hysteresis float64) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "SetSolarShareHysteresis", hysteresis)
+}
+
+// SetSolarShareHysteresis indicates an expected call of SetSolarShareHysteresis.
+func (mr *MockAPIMockRecorder) SetSolarShareHysteresis(hysteresis any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetSolarShareHysteresis", reflect.TypeOf((*MockAPI)(nil).SetSolarShareHysteresis), hysteresis)
 }
 
 // SetTempSensorRef mocks base method.

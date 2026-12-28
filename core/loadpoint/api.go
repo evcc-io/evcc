@@ -230,6 +230,10 @@ type API interface {
 	GetSolarShare() float64
 	// SetSolarShare sets the solar share
 	SetSolarShare(share float64)
+	// GetSolarShareHysteresis gets the amount the solar share may drop below its setting before charging stops
+	GetSolarShareHysteresis() float64
+	// SetSolarShareHysteresis sets the amount the solar share may drop below its setting before charging stops
+	SetSolarShareHysteresis(hysteresis float64)
 
 	// GetDemandPredictor returns the heating demand predictor, empty for the charger default
 	GetDemandPredictor() string

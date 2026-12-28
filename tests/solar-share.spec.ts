@@ -37,6 +37,30 @@ test.describe("solar share", async () => {
     await expect(modal.getByRole("link", { name: "Edit configuration" })).not.toBeVisible();
   });
 
+  test("configure hysteresis", async ({ page }) => {
+    await start();
+
+    await page.goto("/#/config");
+    const lpModal = page.getByTestId("loadpoint-modal");
+    await newLoadpoint(page, "Carport");
+    await addDemoCharger(page);
+    await lpModal.getByRole("link", { name: "Advanced configuration" }).click();
+    const hysteresis = lpModal.getByLabel("Stop below solar share by");
+    await expect(hysteresis).toHaveValue("0");
+    await expect(lpModal.getByText("Starts and stops at the same Solar Share")).toBeVisible();
+    await hysteresis.fill("29");
+    await hysteresis.blur();
+    await expect(lpModal.getByText("only stops below 71%")).toBeVisible();
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+    await restart();
+
+    await page.goto("/#/config");
+    await page.getByTestId("loadpoint").getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(lpModal);
+    await expect(hysteresis).toHaveValue("29");
+  });
+
   test("slider disabled by configured thresholds, reset via config", async ({ page }) => {
     await start();
 
