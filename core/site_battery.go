@@ -462,12 +462,13 @@ func (site *Site) applyBatteryMode(mode api.BatteryMode) error {
 			}
 			if hold {
 				deviceMode = api.BatteryHoldDischarge
-				// charging stopped at maxSoc: prefer HoldCharge over HoldDischarge where the
-				// device supports it, so the house keeps being served from the battery instead
-				// of freezing discharge too - HoldDischarge remains the fallback for devices
-				// that can only block both directions together, and stays correct for the
-				// discharge/reserve case, where blocking charging as well makes no sense.
-				if fromToCharge && slices.Contains(batCtrl.BatteryModes(), api.BatteryHoldCharge) {
+				// charging stopped at maxSoc: prefer HoldCharge over HoldDischarge, so the
+				// house keeps being served from the battery instead of freezing discharge
+				// too. Devices without a HoldCharge case fall back to Normal below via
+				// supportedBatteryMode - still better than HoldDischarge, which actively
+				// blocks serving the house (#33813). HoldDischarge remains deliberate for
+				// the discharge/reserve case, where blocking charging as well makes no sense.
+				if fromToCharge {
 					deviceMode = api.BatteryHoldCharge
 				}
 			}

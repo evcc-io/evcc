@@ -214,7 +214,7 @@ func TestBatteryUnsupportedModeReleases(t *testing.T) {
 }
 
 // battery controller supporting the modes a soc limit can implement. Deliberately excludes
-// HoldCharge, so tests built on this mock exercise the HoldDischarge fallback for devices that don't
+// HoldCharge, so tests built on this mock exercise the Normal fallback for devices that don't
 // support it.
 func batteryControllerMock(ctrl *gomock.Controller) *api.MockBatteryController {
 	batCon := api.NewMockBatteryController(ctrl)
@@ -284,7 +284,7 @@ func TestBatterySocLimitsReadOnce(t *testing.T) {
 	batSocLimit.EXPECT().GetSocLimits().Return(0.0, 80.0, nil).Times(1)
 
 	batCon := batteryControllerMock(ctrl)
-	batCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge).Times(1)
+	batCon.EXPECT().SetBatteryMode(api.BatteryNormal).Times(1)
 
 	var bat api.Meter = &struct {
 		api.Meter
@@ -311,7 +311,8 @@ func TestBatterySocLimitsReadOnce(t *testing.T) {
 }
 
 // TestBatteryHoldAppliedOnce guards that reaching max soc during grid charge switches
-// the battery to holddischarge mode once instead of on every update
+// the battery to normal mode once instead of on every update, on a device that doesn't
+// support HoldCharge (#33813)
 func TestBatteryHoldAppliedOnce(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
@@ -324,7 +325,7 @@ func TestBatteryHoldAppliedOnce(t *testing.T) {
 	}
 	site.battery.Devices = []types.Measurement{batteryMeasurement(90, 0, 80)}
 
-	batCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge).Times(1)
+	batCon.EXPECT().SetBatteryMode(api.BatteryNormal).Times(1)
 
 	for range 3 {
 		site.updateBatteryMode(true, false, api.Rate{})
@@ -356,7 +357,7 @@ func TestBatteryHoldChargeAppliedWhenSupported(t *testing.T) {
 }
 
 // TestBatteryHoldNotShared guards that one battery reaching max soc does not put the
-// remaining batteries into holddischarge mode
+// remaining batteries into a hold mode
 func TestBatteryHoldNotShared(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
@@ -373,7 +374,7 @@ func TestBatteryHoldNotShared(t *testing.T) {
 	}
 	site.battery.Devices = []types.Measurement{batteryMeasurement(90, 0, 80), batteryMeasurement(50, 0, 80)}
 
-	fullCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge).Times(1)
+	fullCon.EXPECT().SetBatteryMode(api.BatteryNormal).Times(1)
 	emptyCon.EXPECT().SetBatteryMode(gomock.Any()).Times(0)
 
 	site.updateBatteryMode(true, false, api.Rate{})
@@ -548,7 +549,7 @@ func TestBatteryPendingHeadroom(t *testing.T) {
 		site, headroom, update := setup(t)
 		*headroom = 1000
 		site.battery.Devices[a] = batteryMeasurement(80, 0, 80)
-		update("a:holddischarge", "c:charge")
+		update("a:normal", "c:charge")
 
 		// held at the soc limit, not waiting for headroom
 		site.battery.Devices[a] = batteryMeasurement(79, 0, 80)
@@ -560,7 +561,7 @@ func TestBatteryPendingHeadroom(t *testing.T) {
 		*headroom = 0
 		update("a:holddischarge", "c:holddischarge")
 		site.battery.Devices[c] = batteryMeasurement(80, 0, 80)
-		update("a:holddischarge", "c:holddischarge")
+		update("a:holddischarge", "c:normal")
 		*headroom = 3000
 		site.battery.Devices[c] = batteryMeasurement(79, 0, 80)
 		update("a:charge")
@@ -685,9 +686,10 @@ func TestBatteryHoldAtSocLimit(t *testing.T) {
 		mode   api.BatteryMode
 		before float64
 		limit  float64
+		held   api.BatteryMode // mode written once the limit is reached, on a device without HoldCharge support
 	}{
-		{api.BatteryCharge, 79, 80},
-		{api.BatteryDischarge, 21, 20},
+		{api.BatteryCharge, 79, 80, api.BatteryNormal},
+		{api.BatteryDischarge, 21, 20, api.BatteryHoldDischarge},
 	} {
 		t.Run(tc.mode.String(), func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -704,7 +706,7 @@ func TestBatteryHoldAtSocLimit(t *testing.T) {
 					site.updateBatteryMode(tc.mode == api.BatteryCharge, tc.mode == api.BatteryDischarge, api.Rate{})
 				}
 			}
-			assert.Equal(t, []string{"bat:" + tc.mode.String(), "bat:holddischarge"}, writes)
+			assert.Equal(t, []string{"bat:" + tc.mode.String(), "bat:" + tc.held.String()}, writes)
 		})
 	}
 }
@@ -866,16 +868,16 @@ func TestForcedBatteryChargeLimits(t *testing.T) {
 		soc                float64
 	}{
 		{api.BatteryUnknown, api.BatteryCharge, 50},
-		{api.BatteryUnknown, api.BatteryHoldDischarge, 90},
+		{api.BatteryUnknown, api.BatteryNormal, 90}, // no HoldCharge support: falls back to normal, not holddischarge
 
 		{api.BatteryNormal, api.BatteryCharge, 50},
-		{api.BatteryNormal, api.BatteryHoldDischarge, 90},
+		{api.BatteryNormal, api.BatteryNormal, 90},
 
 		{api.BatteryHoldDischarge, api.BatteryCharge, 50},
-		{api.BatteryHoldDischarge, api.BatteryHoldDischarge, 90}, // TODO make this api.BatteryUnknown
+		{api.BatteryHoldDischarge, api.BatteryNormal, 90}, // TODO make this api.BatteryUnknown
 
 		{api.BatteryCharge, api.BatteryUnknown, 50},
-		{api.BatteryCharge, api.BatteryHoldDischarge, 90},
+		{api.BatteryCharge, api.BatteryNormal, 90},
 	} {
 		t.Logf("%+v", tc)
 
