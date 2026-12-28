@@ -459,7 +459,7 @@ render: |
               address: 109 # Battery Max Discharging Current
               type: writemultiple
               decode: uint16
-    - case: 2 # holddischarge - prevent discharge
+    - case: 2 # holddischarge - program SOC above battery SOC, discharge current limit would also block backup
       set:
         source: sequence
         set:
@@ -473,7 +473,7 @@ render: |
               type: writemultiple
               decode: uint16
         - source: const
-          value: {{ .minsoc }}
+          value: 100
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -482,7 +482,7 @@ render: |
               type: writemultiple
               decode: uint16
         - source: const
-          value: {{ .minsoc }}
+          value: 100
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -491,7 +491,7 @@ render: |
               type: writemultiple
               decode: uint16
         - source: const
-          value: {{ .minsoc }}
+          value: 100
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -500,7 +500,7 @@ render: |
               type: writemultiple
               decode: uint16
         - source: const
-          value: {{ .minsoc }}
+          value: 100
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -509,7 +509,7 @@ render: |
               type: writemultiple
               decode: uint16
         - source: const
-          value: {{ .minsoc }}
+          value: 100
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -518,7 +518,7 @@ render: |
               type: writemultiple
               decode: uint16
         - source: const
-          value: {{ .minsoc }}
+          value: 100
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -547,7 +547,7 @@ render: |
               type: writemultiple
               decode: uint16
         - source: const
-          value: 0
+          value: {{ .maxdischargecurrent }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
