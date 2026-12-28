@@ -84,8 +84,8 @@ func TestBatteryCapacityUnavailable(t *testing.T) {
 		unavailable bool
 	}{
 		{zero, true},
-		{map[string]any{"source": "fallback", "fallback": zero}, true},
-		{map[string]any{"source": "fallback", "fallback": failing}, false},
+		{map[string]any{"source": "default", "default": zero}, true},
+		{map[string]any{"source": "default", "default": failing}, false},
 	} {
 		g, err := (&batteryCapacityCtx{Capacity: c.capacity}).Decorator(t.Context())
 		require.NoError(t, err)

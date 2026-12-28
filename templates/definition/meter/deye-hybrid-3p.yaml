@@ -17,11 +17,18 @@ params:
     baudrate: 9600
     id: 1
   - name: maxacpower
-    service: modbus/read?address=20&type=holding&encoding=uint32s&scale=0.1&resulttype=int&{modbus}
-    fallback: true
+    default:
+      source: modbus
+      register:
+        address: 20 # "Rated power" (low word, high word at 21)
+        type: holding
+        decode: uint32s
+      scale: 0.1
   - name: storageunit
     choice: ["1", "2"]
   - preset: battery-params
+  - name: minsoc+set
+  - name: maxsoc+set
   - name: batterytype
     choice: ["lv", "hv"]
     required: true
@@ -38,9 +45,6 @@ params:
     required: true
     default: 100
     advanced: true
-    description:
-      en: Max Discharge Current
-      de: Max Entladestrom
     help:
       en: |
         Maximum battery discharge current in Amperes (A) for normal mode. Typical range 50-350A depending on battery capacity.
@@ -49,6 +53,9 @@ params:
         Maximaler Batterieentladestrom in Ampere (A) für Normalmodus. Typischer Bereich 50-350A abhängig von Batteriekapazität.
         Leistungsberechnung: P(W) = Strom(A) x Spannung(V). Beispiel mit 48V Batterie: 100A x 48V = 4800W (4,8kW).
   - name: gridchargecurrent
+    unit: A
+    type: int
+    usages: ["battery"]
     required: true
     default: 60
     advanced: true
@@ -280,17 +287,7 @@ render: |
       scale: 0.1
       {{- end }}
     {{- end }}
-  maxacpower: # nameplate rating, a configured value overrides it
-    source: fallback
-    value: {{ .maxacpower }}
-    fallback:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 20 # "Rated power" (low word, high word at 21)
-        type: holding
-        decode: uint32s
-      scale: 0.1
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:

@@ -1134,6 +1134,7 @@ export default defineComponent({
 				const loading: Record<string, boolean> = {};
 				// Fetch only visible params to prevent premature auth instance creation
 				this.serviceValues = await fetchServiceValues(
+					this.deviceType,
 					this.serviceParams,
 					{ ...this.modbusDefaults, ...this.values, template: this.templateName },
 					(name, seconds) => {
