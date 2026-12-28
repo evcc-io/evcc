@@ -86,9 +86,9 @@ export function adjustedSolar(solar?: UiSolarDetails): UiSolarDetails | undefine
   const { scale } = solar;
   const result = deepCopy(solar);
 
-  if (result.today) result.today.energy *= scale;
-  if (result.tomorrow) result.tomorrow.energy *= scale;
-  if (result.dayAfterTomorrow) result.dayAfterTomorrow.energy *= scale;
+  result.days?.forEach((day) => {
+    day.energy *= scale;
+  });
   if (result.timeseries) {
     result.timeseries.forEach((entry) => {
       entry.val *= scale;
