@@ -1,0 +1,255 @@
+template: nibe-f-series
+products:
+  - brand: NIBE
+    description:
+      generic: F-Series (NibeGW)
+  - brand: METRO THERM
+    description:
+      generic: MetroAir (NibeGW)
+group: heating
+protocols: [other]
+capabilities: ["meter", "dim"]
+requirements:
+  description:
+    de: |
+      Steuert Heizung und Warmwasser von NIBE Wärmepumpen der F-Serie und von Modellen mit gleicher Steuerung über das lokale Netzwerk. Eine SG-Ready-Verdrahtung und ein Cloud-Konto sind nicht erforderlich.
+
+      Gateway:
+      - Die Wärmepumpe benötigt ein NibeGW-Gateway an den RS485-Klemmen für Zubehör. Das Gateway ersetzt das NIBE Zubehör MODBUS 40, z. B. ein ESP32 mit RS485-Wandler und ESPHome mit [github.com/elupus/esphome-nibe](https://github.com/elupus/esphome-nibe).
+      - Dem Gateway eine feste IP-Adresse geben und den WLAN-Energiesparmodus deaktivieren.
+      - Die Standard-UDP-Ports 9999 (Lesen) und 10000 (Schreiben) beibehalten.
+      - Das Gateway muss `MODBUS40` bestätigen und Anfragen von der IP-Adresse der evcc-Instanz zulassen:
+        ```yaml
+        nibegw:
+          udp:
+            source:
+              - <evcc-host>
+          acknowledge:
+            - MODBUS40
+        ```
+      - Andere Clients, z. B. Home Assistant, können dasselbe Gateway verwenden. Deren IP-Adressen ebenfalls unter `source` eintragen.
+
+      Wärmepumpe:
+      - Das Zubehör MODBUS 40 im Servicemenü 5.2 aktivieren (5.2.4 bei F1345 und VVM-Modellen). Erst aktivieren, wenn das Gateway läuft, da die Wärmepumpe sonst einen Alarm auslöst.
+      - SG-Ready und Smart Price Adaption nicht gleichzeitig verwenden.
+      - Die Leistungsmessung erfordert eine Software der Steuerung, die Register 32486 bereitstellt. Getestet mit Version 9728.
+
+      Geräte: Die Wärmepumpe zweimal anlegen, einmal mit `heating` und einmal mit `warmwater`. Beide verwenden dieselbe Gateway-Adresse.
+
+      Heizung:
+      - Normal: normale Parallelverschiebung der Heizkurve (Menü 1.1)
+      - Boost: höhere Parallelverschiebung, Standard +1
+      - Reduziert durch externe Begrenzung: niedrigere Parallelverschiebung, Standard -2
+
+      Warmwasser:
+      - Normal: normaler Komfortmodus (Menü 2.2)
+      - Boost: "vorübergehend Luxus" für 3 Stunden (Menü 2.1)
+      - Reduziert durch externe Begrenzung: Komfortmodus "Sparmodus"
+
+      Gut zu wissen:
+      - Die Heizung zeigt die Vorlauftemperatur (BT2) von Klimatisierungssystem 1, Warmwasser die obere Speichertemperatur (BT7). Der Boost endet, wenn das Temperaturlimit des Heizgeräts erreicht ist.
+      - Beim Warmwasser-Boost kann die Wärmepumpe bei hohen Temperaturen die Elektroheizpatrone verwenden. Ein niedrigeres Temperaturlimit hilft, das zu vermeiden.
+      - Die Wärmepumpe hat nur einen Leistungswert. Er wird bei der Warmwasserbereitung dem Warmwasser zugeordnet, sonst der Heizung. Ein Wechsel kann etwa eine Minute verzögert angezeigt werden.
+      - Die Wärmepumpe behält die letzte Einstellung, wenn evcc nicht läuft. Nur "vorübergehend Luxus" endet von selbst.
+    en: |
+      Controls heating and hot water of NIBE F-Series heat pumps, and of models with the same control unit, over the local network. SG Ready wiring and a cloud account are not required.
+
+      Gateway:
+      - The heat pump needs a NibeGW gateway on its RS485 terminals for accessories. The gateway takes the place of the NIBE MODBUS 40 accessory, e.g. an ESP32 with an RS485 converter running ESPHome with [github.com/elupus/esphome-nibe](https://github.com/elupus/esphome-nibe).
+      - Give the gateway a fixed IP address and disable Wi-Fi power saving.
+      - Keep the default UDP ports 9999 (read) and 10000 (write).
+      - The gateway must acknowledge `MODBUS40` and accept requests from the IP address of your evcc instance:
+        ```yaml
+        nibegw:
+          udp:
+            source:
+              - <evcc-host>
+          acknowledge:
+            - MODBUS40
+        ```
+      - Other clients, e.g. Home Assistant, can use the same gateway. Add their IP addresses to `source` as well.
+
+      Heat pump:
+      - Enable the MODBUS 40 accessory in service menu 5.2 (5.2.4 on F1345 and VVM models). Do this once the gateway is running, because the heat pump raises an alarm if the accessory does not answer.
+      - Do not use SG Ready or smart price adaption at the same time.
+      - The power reading requires control unit software that provides register 32486. Tested with version 9728.
+
+      Devices: add the heat pump twice, once with `heating` and once with `warmwater`. Both use the same gateway address.
+
+      Heating:
+      - Normal: normal heating curve offset (menu 1.1)
+      - Boost: higher offset, default +1
+      - Dimmed by an external limit: lower offset, default -2
+
+      Hot water:
+      - Normal: normal comfort mode (menu 2.2)
+      - Boost: temporary lux for 3 hours (menu 2.1)
+      - Dimmed by an external limit: economy comfort mode
+
+      Good to know:
+      - Heating shows the supply temperature (BT2) of climate system 1, hot water shows the upper tank temperature (BT7). Boost ends when the temperature limit of the heater is reached.
+      - During a hot water boost the heat pump may use the immersion heater at high temperatures. A lower temperature limit helps to avoid this.
+      - The heat pump has one power reading. It is shown for hot water while the heat pump is making hot water, otherwise for heating. A change can take about a minute to show up.
+      - The heat pump keeps its last setting while evcc is not running. Only temporary lux ends by itself.
+params:
+  - name: host
+  - name: application
+    type: choice
+    choice: ["heating", "warmwater"]
+    required: true
+    description:
+      de: Heizung oder Warmwasser
+      en: Heating or hot water
+    help:
+      de: 'heating: Boost erhöht die Parallelverschiebung der Heizkurve. warmwater: Boost aktiviert "vorübergehend Luxus" für 3 Stunden, danach beendet die Wärmepumpe den Boost selbst. Dabei kann die Elektroheizpatrone verwendet werden.'
+      en: "heating: boost raises the heating curve offset. warmwater: boost activates temporary lux for 3 hours, after which the heat pump ends it by itself. The immersion heater may be used."
+  - name: offset
+    type: int
+    default: 0
+    advanced: true
+    description:
+      de: Normale Parallelverschiebung
+      en: Normal heating curve offset
+    help:
+      de: Heizkurvenverschiebung (Menü 1.1) ohne Boost. Nur für Heizung.
+      en: Heating curve offset (menu 1.1) without boost. Heating only.
+  - name: boostoffset
+    type: int
+    default: 1
+    advanced: true
+    description:
+      de: Parallelverschiebung bei Boost
+      en: Heating curve offset during boost
+    help:
+      de: Muss größer als die normale Parallelverschiebung sein. Nur für Heizung.
+      en: Must be higher than the normal heating curve offset. Heating only.
+  - name: dimoffset
+    type: int
+    default: -2
+    advanced: true
+    description:
+      de: Parallelverschiebung bei Reduzierung
+      en: Heating curve offset while dimmed
+    help:
+      de: Muss kleiner als die normale Parallelverschiebung sein. Nur für Heizung.
+      en: Must be lower than the normal heating curve offset. Heating only.
+  - name: warmwatermode
+    type: choice
+    choice: ["normal", "luxury"]
+    default: normal
+    advanced: true
+    description:
+      de: Normaler Komfortmodus Warmwasser
+      en: Normal hot water comfort mode
+    help:
+      de: Komfortmodus (Menü 2.2) außerhalb der Reduzierung. Bei Reduzierung wird "Sparmodus" verwendet. Nur für Warmwasser.
+      en: Comfort mode (menu 2.2) while not dimmed. Economy is used while dimmed. Hot water only.
+  - name: dimpower
+render: |
+  type: sgready
+  dimpower: {{ .dimpower }}
+  {{- if eq .application "heating" }}
+  setmode:
+    source: map
+    values:
+      1: {{ .dimoffset }} # dim
+      2: {{ .offset }} # normal
+      3: {{ .boostoffset }} # boost
+    set:
+      source: nibegw
+      host: {{ .host }}
+      register:
+        address: 47011 # heat offset S1
+        decode: int8
+  getmode:
+    source: js
+    script: |
+      offset >= {{ .boostoffset }} ? 3 : offset <= {{ .dimoffset }} ? 1 : 2
+    in:
+      - name: offset
+        type: int
+        config:
+          source: nibegw
+          host: {{ .host }}
+          register:
+            address: 47011 # heat offset S1
+            decode: int8
+          cache: 1m
+  temp:
+    source: nibegw
+    host: {{ .host }}
+    register:
+      address: 40008 # BT2 supply temperature S1
+      decode: int16
+    scale: 0.1
+    cache: 1m
+  {{- else }}
+  setmode:
+    source: sequence
+    set:
+      - source: map
+        values:
+          1: 0 # dim
+          2: 0 # normal
+          3: 1 # boost, 3 hours
+        set:
+          source: nibegw
+          host: {{ .host }}
+          register:
+            address: 48132 # temporary lux
+            decode: uint8
+      - source: map
+        values: # 0: economy, 1: normal, 2: luxury
+          1: 0 # dim
+          2: {{ if eq .warmwatermode "luxury" }}2{{ else }}1{{ end }} # normal
+          3: {{ if eq .warmwatermode "luxury" }}2{{ else }}1{{ end }} # boost
+        set:
+          source: nibegw
+          host: {{ .host }}
+          register:
+            address: 47041 # hot water comfort mode
+            decode: int8
+  getmode:
+    source: js
+    script: |
+      lux > 0 ? 3 : comfort == 0 ? 1 : 2
+    in:
+      - name: lux # 0: off, 1: 3 hours, 2: 6 hours, 3: 12 hours, 4: one time increase
+        type: int
+        config:
+          source: nibegw
+          host: {{ .host }}
+          register:
+            address: 48132 # temporary lux
+            decode: uint8
+          cache: 1m
+      - name: comfort
+        type: int
+        config:
+          source: nibegw
+          host: {{ .host }}
+          register:
+            address: 47041 # hot water comfort mode
+            decode: int8
+          cache: 1m
+  temp:
+    source: nibegw
+    host: {{ .host }}
+    register:
+      address: 40013 # BT7 hot water top
+      decode: int16
+    scale: 0.1
+    cache: 1m
+  {{- end }}
+  power: # the heat pump has a single power reading, assign it by what it is currently doing
+    source: nibegw
+    host: {{ .host }}
+    register:
+      address: 32486 # current power consumption
+      decode: uint16
+    when:
+      register:
+        address: 43086 # priority, 10: off, 20: hot water, 30: heating, 40: pool, 60: cooling
+        decode: uint8
+      value: 20
+      invert: {{ ne .application "warmwater" }}
