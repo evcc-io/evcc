@@ -7,6 +7,7 @@
 		device-type="meter"
 		:is-sponsor="isSponsor"
 		:remote-enabled="remoteEnabled"
+		:disabled-services="disabledServices"
 		:modal-title="modalTitle"
 		:provide-template-options="provideTemplateOptions"
 		:initial-values="initialValues"
@@ -121,7 +122,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from "vue";
+import { defineComponent, type PropType } from "vue";
 import FormRow from "./FormRow.vue";
 import PropertyField from "./PropertyField.vue";
 import NewDeviceButton from "./NewDeviceButton.vue";
@@ -169,6 +170,7 @@ export default defineComponent({
 	props: {
 		isSponsor: Boolean,
 		remoteEnabled: Boolean,
+		disabledServices: Array as PropType<string[]>,
 	},
 	emits: ["changed", "disable", "close"],
 	data() {

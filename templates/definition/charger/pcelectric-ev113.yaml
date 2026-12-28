@@ -1,0 +1,19 @@
+template: pcelectric-ev113
+products:
+  - brand: PC Electric
+    description:
+      generic: EV11.3
+capabilities: ["mA", "1p3p", "meter"]
+requirements:
+  description:
+    de: Zählerwerte benötigen Firmware 0.25 oder neuer.
+    en: Meter values require firmware 0.25 or later.
+  evcc: ["sponsorship"]
+protocols: [modbus]
+params:
+  - name: modbus
+    choice: ["tcpip"]
+    id: 1
+render: |
+  type: pcelectric-modbus
+  {{- include "modbus" . }}

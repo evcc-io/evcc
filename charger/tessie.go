@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
@@ -11,9 +12,24 @@ import (
 	"golang.org/x/oauth2"
 )
 
+type tessieState struct {
+	ChargeState struct {
+		ChargingState      string  `json:"charging_state"`
+		ChargePortDoorOpen bool    `json:"charge_port_door_open"`
+		ChargerPower       float64 `json:"charger_power"`
+		ChargeEnergyAdded  float64 `json:"charge_energy_added"`
+	} `json:"charge_state"`
+}
+
+type tessieLocation struct {
+	SavedLocation string `json:"saved_location"`
+}
+
 type Tessie struct {
 	log                                 *util.Logger
 	client                              *request.Helper
+	stateG                              util.Cacheable[tessieState]
+	locationG                           util.Cacheable[tessieLocation]
 	Vin                                 string
 	Location                            string
 	Maxcurrent                          int64
@@ -52,6 +68,19 @@ func NewTessieFromConfig(ctx context.Context, other map[string]any) (api.Charger
 		Maxcurrent: cc.Maxcurrent,
 	}
 
+	// share requests between the getters of one update
+	t.stateG = util.ResettableCached(func() (tessieState, error) {
+		var res tessieState
+		err := client.GetJSON(fmt.Sprintf("https://api.tessie.com/%s/state?values=charge_state", t.Vin), &res)
+		return res, err
+	}, time.Second)
+
+	t.locationG = util.ResettableCached(func() (tessieLocation, error) {
+		var res tessieLocation
+		err := client.GetJSON(fmt.Sprintf("https://api.tessie.com/%s/location", t.Vin), &res)
+		return res, err
+	}, time.Second)
+
 	return t, nil
 }
 
@@ -60,19 +89,8 @@ func (t *Tessie) Enabled() (bool, error) {
 		return false, err
 	}
 
-	url := fmt.Sprintf("https://api.tessie.com/%s/state?values=charge_state", t.Vin)
-	req, err := request.New(http.MethodGet, url, nil, nil)
+	res, err := t.stateG.Get()
 	if err != nil {
-		return false, err
-	}
-
-	var res struct {
-		ChargeState struct {
-			ChargingState string `json:"charging_state"`
-		} `json:"charge_state"`
-	}
-
-	if err := t.client.DoJSON(req, &res); err != nil {
 		return false, err
 	}
 
@@ -94,6 +112,8 @@ func (t *Tessie) Enable(enable bool) error {
 	if _, err := t.client.Do(req); err != nil {
 		return err
 	}
+
+	t.stateG.Reset()
 
 	if !enable {
 		if err := t.MaxCurrent(32); err != nil {
@@ -124,20 +144,8 @@ func (t *Tessie) Status() (api.ChargeStatus, error) {
 		return api.StatusNone, err
 	}
 
-	url := fmt.Sprintf("https://api.tessie.com/%s/state?values=charge_state", t.Vin)
-	req, err := request.New(http.MethodGet, url, nil, nil)
+	res, err := t.stateG.Get()
 	if err != nil {
-		return api.StatusNone, err
-	}
-
-	var res struct {
-		ChargeState struct {
-			ChargingState      string `json:"charging_state"`
-			ChargePortDoorOpen bool   `json:"charge_port_door_open"`
-		} `json:"charge_state"`
-	}
-
-	if err := t.client.DoJSON(req, &res); err != nil {
 		return api.StatusNone, err
 	}
 
@@ -172,19 +180,8 @@ func (t *Tessie) CurrentPower() (float64, error) {
 		return 0, err
 	}
 
-	url := fmt.Sprintf("https://api.tessie.com/%s/state?values=charge_state", t.Vin)
-	req, err := request.New(http.MethodGet, url, nil, nil)
+	res, err := t.stateG.Get()
 	if err != nil {
-		return 0, err
-	}
-
-	var res struct {
-		ChargeState struct {
-			ChargerPower float64 `json:"charger_power"`
-		} `json:"charge_state"`
-	}
-
-	if err := t.client.DoJSON(req, &res); err != nil {
 		return 0, err
 	}
 
@@ -196,19 +193,8 @@ func (t *Tessie) ChargedEnergy() (float64, error) {
 		return 0, err
 	}
 
-	url := fmt.Sprintf("https://api.tessie.com/%s/state?values=charge_state", t.Vin)
-	req, err := request.New(http.MethodGet, url, nil, nil)
+	res, err := t.stateG.Get()
 	if err != nil {
-		return 0, err
-	}
-
-	var res struct {
-		ChargeState struct {
-			ChargeEnergyAdded float64 `json:"charge_energy_added"`
-		} `json:"charge_state"`
-	}
-
-	if err := t.client.DoJSON(req, &res); err != nil {
 		return 0, err
 	}
 
@@ -221,8 +207,13 @@ func (t *Tessie) startCharging() error {
 	if err != nil {
 		return err
 	}
-	_, err = t.client.Do(req)
-	return err
+	if _, err := t.client.Do(req); err != nil {
+		return err
+	}
+
+	t.stateG.Reset()
+
+	return nil
 }
 
 func (t *Tessie) locationMatch() (bool, error) {
@@ -230,20 +221,8 @@ func (t *Tessie) locationMatch() (bool, error) {
 		return true, nil
 	}
 
-	url := fmt.Sprintf("https://api.tessie.com/%s/location", t.Vin)
-	req, err := request.New(http.MethodGet, url, nil, nil)
+	res, err := t.locationG.Get()
 	if err != nil {
-		return false, err
-	}
-
-	var res struct {
-		Latitude      float64 `json:"latitude"`
-		Longitude     float64 `json:"longitude"`
-		Address       string  `json:"address"`
-		SavedLocation string  `json:"saved_location"`
-	}
-
-	if err := t.client.DoJSON(req, &res); err != nil {
 		return false, err
 	}
 

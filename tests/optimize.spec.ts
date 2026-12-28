@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { start, stop, baseUrl } from "./evcc";
-import { expectModalVisible, openMoreMenu } from "./utils";
+import { enableExperimental, expectModalVisible, openMoreMenu } from "./utils";
 
 const CONFIG = "basics.evcc.yaml";
 const SQL = "optimize.sql";
@@ -8,14 +8,15 @@ const SQL = "optimize.sql";
 test.use({ baseURL: baseUrl() });
 test.describe.configure({ mode: "parallel" });
 
-test.beforeEach(async () => {
-  await start(CONFIG, SQL);
-});
 test.afterEach(async () => {
   await stop();
 });
 
 test.describe("optimize page", async () => {
+  test.beforeEach(async () => {
+    await start(CONFIG, SQL);
+  });
+
   test("menu entry visible without optimizer result", async ({ page }) => {
     await page.goto("/");
     await openMoreMenu(page);
@@ -40,7 +41,35 @@ test.describe("optimize page", async () => {
 
     // settings open in place, the page stays reachable without its menu entry
     await page.getByRole("button", { name: "Open settings" }).click();
-    await expectModalVisible(page.getByTestId("optimizer-modal"));
+    const modal = page.getByTestId("optimizer-modal");
+    await expectModalVisible(modal);
+    await expect(modal.getByTestId("sponsor-token-required")).toBeVisible();
+    await expect(modal.getByRole("switch", { name: "Enable Optimizer" })).toBeDisabled();
     await expect(page).toHaveURL("/#/optimize");
+  });
+});
+
+test.describe("self-hosted optimizer", async () => {
+  test.beforeEach(async () => {
+    await start(CONFIG, undefined, undefined, { OPTIMIZER_URI: "http://optimizer.invalid" });
+  });
+
+  test("enables without sponsor token", async ({ page }) => {
+    await page.goto("/#/config");
+    await enableExperimental(page);
+
+    await page.getByTestId("optimizer").getByRole("button", { name: "edit" }).click();
+    const modal = page.getByTestId("optimizer-modal");
+    await expectModalVisible(modal);
+    await expect(modal.getByTestId("sponsor-token-required")).not.toBeVisible();
+
+    const enableSwitch = modal.getByRole("switch", { name: "Enable Optimizer" });
+    await expect(enableSwitch).toBeEnabled();
+    await enableSwitch.check();
+
+    const automaticSwitch = modal.getByRole("switch", { name: "Automatic control" });
+    await expect(automaticSwitch).toBeEnabled();
+    await automaticSwitch.check();
+    await expect(modal.getByLabel("Controls")).toBeEnabled();
   });
 });

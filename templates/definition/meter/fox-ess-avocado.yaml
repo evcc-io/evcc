@@ -53,7 +53,7 @@ render: |
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
-      address: 39625 # Enter total power
+      address: 39617 # Grid Consumption Total
       type: holding
       decode: uint32
     scale: 0.01

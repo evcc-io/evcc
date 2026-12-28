@@ -34,13 +34,12 @@ type EEBus struct {
 	passthrough func(bool) error
 	publishFunc func()
 
-	status        status
-	statusUpdated time.Time
-	started       bool // first run done
+	lpc, lpp useCase
+	started  bool // first run done
 
 	ski string // of the Energy Guard
 
-	failsafeDuration time.Duration
+	failsafeDuration time.Duration // one data point for LPC and LPP ([LPC-TS-041] [LPP-TS-041])
 
 	smartgridConsumptionId    uint
 	consumptionLimit          ucapi.LoadLimit // LPC-041
@@ -56,7 +55,6 @@ type EEBus struct {
 	heartbeat         *util.Value[struct{}]
 	heartbeatReturned time.Time // heartbeat resumed while in failsafe
 	heartbeatSince    time.Time // first heartbeat since it was last missing
-	limitReceived     time.Time // last limit written by the Energy Guard
 	limitC            chan struct{}
 	interval          time.Duration
 
@@ -95,9 +93,9 @@ func (l Limits) validate() error {
 		return fmt.Errorf("invalid contractualconsumptionnominalmax: %.0fW", l.ContractualConsumptionNominalMax)
 	case invalidLimit(l.FailsafeConsumptionActivePowerLimit):
 		return fmt.Errorf("invalid failsafeconsumptionactivepowerlimit: %.0fW", l.FailsafeConsumptionActivePowerLimit)
-	case invalidLimit(l.ProductionNominalMax):
+	case invalidLimit(l.ProductionNominalMax): // [LPP-TS-038]
 		return fmt.Errorf("invalid productionnominalmax: %.0fW", l.ProductionNominalMax)
-	case l.FailsafeProductionActivePowerLimit != nil && invalidLimit(*l.FailsafeProductionActivePowerLimit):
+	case l.FailsafeProductionActivePowerLimit != nil && invalidLimit(*l.FailsafeProductionActivePowerLimit): // [LPP-TS-038]
 		return fmt.Errorf("invalid failsafeproductionactivepowerlimit: %.0fW", *l.FailsafeProductionActivePowerLimit)
 	}
 	return nil
@@ -147,12 +145,14 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 		passthrough: passthrough,
 		cs:          inst.ControllableSystem(),
 		Connector:   eebus.NewConnector(),
-		heartbeat:   util.NewValue[struct{}](2 * time.Minute), // LPC-031
+		heartbeat:   util.NewValue[struct{}](2 * time.Minute), // LPC-031, missing for 120s enters failsafe ([LPC-911])
 		interval:    interval,
 		ski:         ski,
+		lpc:         useCase{name: "LPC"},
+		lpp:         useCase{name: "LPP"},
 
 		failsafeDuration:         limits.FailsafeDurationMinimum,
-		failsafeConsumptionLimit: limits.FailsafeConsumptionActivePowerLimit,
+		failsafeConsumptionLimit: limits.FailsafeConsumptionActivePowerLimit, // pre-configured FCAPL after (re)start ([LPC-TS-019])
 		failsafeProductionLimit:  limits.FailsafeProductionActivePowerLimit,
 		productionNominalMax:     limits.ProductionNominalMax,
 	}
@@ -166,6 +166,7 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 	context.AfterFunc(ctx, func() { inst.ReleaseDevice(ski, c) })
 
 	// set initial values
+	// EMS device type: stated as Contractual, not Power, Consumption Nominal Max ([LPC-TS-039] [LPC-TS-040])
 	if limits.ContractualConsumptionNominalMax > 0 {
 		if err := c.cs.CsLPCInterface.SetConsumptionNominalMax(limits.ContractualConsumptionNominalMax); err != nil {
 			c.log.ERROR.Println("CS LPC SetConsumptionNominalMax:", err)
@@ -179,8 +180,12 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 		c.log.WARN.Println("no failsafe consumption limit configured- failsafe mode does not limit consumption")
 	}
 
+	// as EMS the library states the Contractual, not the Power Production Nominal Max ([LPP-TS-039])
 	if err := c.cs.CsLPPInterface.SetProductionNominalMax(limits.ProductionNominalMax); err != nil {
 		c.log.ERROR.Println("CS LPP SetProductionNominalMax:", err)
+	}
+	if limits.ProductionNominalMax <= 0 {
+		c.log.WARN.Println("no production nominal max configured- production limits are declined")
 	}
 	if c.failsafeProductionLimit != nil && *c.failsafeProductionLimit >= 0 {
 		if err := c.cs.CsLPPInterface.SetFailsafeProductionActivePowerLimit(*c.failsafeProductionLimit, true); err != nil {
@@ -262,7 +267,7 @@ func (c *EEBus) run() error {
 	c.mux.Lock()
 	defer c.mux.Unlock()
 
-	c.log.TRACE.Println("status:", c.status)
+	c.log.TRACE.Println("status:", c.lpc.status, c.lpp.status)
 
 	_, heartbeatErr := c.heartbeat.Get()
 
@@ -273,91 +278,117 @@ func (c *EEBus) run() error {
 	}
 
 	// LPC-901/1: the CS starts in "init" limited to the failsafe limit. Init began with the
-	// start, so a heartbeat received before the first run still counts.
+	// start, so a heartbeat received before the first run still counts ([LPC-TS-017] [LPP-TS-017]).
 	if !c.started {
 		c.started = true
 		c.log.INFO.Println("waiting for energy guard- applying failsafe limits")
 
-		c.applyFailsafe(StatusInit)
+		c.lpc.setStatus(StatusInit)
+		c.applyConsumptionFailsafe()
+		c.lpp.setStatus(StatusInit)
+		c.applyProductionFailsafe()
 	}
 
+	if heartbeatErr == nil && c.heartbeatReturned.IsZero() && (c.lpc.failsafe() || c.lpp.failsafe()) {
+		c.heartbeatReturned = time.Now()
+	}
+
+	if c.updateState(&c.lpc, heartbeatErr, c.applyConsumptionFailsafe, func() { c.setConsumptionLimit(0) }, c.deactivateConsumptionLimit) {
+		c.applyConsumptionLimit()
+	}
+
+	if c.updateState(&c.lpp, heartbeatErr, c.applyProductionFailsafe, func() { c.setProductionLimit(0, false) }, c.deactivateProductionLimit) {
+		return c.applyProductionLimit()
+	}
+
+	return nil
+}
+
+// updateState advances the state machine of one use case and reports whether the Energy Guard
+// controls it, i.e. its limit applies. Caller holds the mutex.
+func (c *EEBus) updateState(uc *useCase, heartbeatErr error, applyFailsafe, release, deactivate func()) bool {
 	// LPC-911 / LPP-911: heartbeat lost while operating, enter failsafe.
-	if heartbeatErr != nil && c.status == StatusNormal {
-		c.log.WARN.Println("missing heartbeat- entering failsafe mode")
-		c.applyFailsafe(StatusFailsafe)
-		c.deactivateLimits()
-		return nil
+	if heartbeatErr != nil && uc.status == StatusNormal {
+		c.log.WARN.Printf("%s: missing heartbeat- entering failsafe mode", uc.name)
+		uc.setStatus(StatusFailsafe)
+		applyFailsafe()
+		deactivate()
+		return false
 	}
 
-	if c.status == StatusInit || c.status == StatusFailsafe {
-		if heartbeatErr == nil && c.heartbeatReturned.IsZero() {
-			c.heartbeatReturned = time.Now()
-		}
-
+	if uc.failsafe() {
 		// LPC-916/LPP-916: the state is left on a heartbeat and a *following* limit write
-		written := c.limitFollowsHeartbeat()
+		written := c.limitFollowsHeartbeat(uc)
 
 		switch {
 		case written:
-			c.log.DEBUG.Println("limit received- leaving failsafe mode")
-		// LPC-906: without one within 120s of entering "init", the CS may go unlimited
-		case c.status == StatusInit && time.Since(c.statusUpdated) >= failsafeReleaseTimeout:
+			c.log.DEBUG.Printf("%s: limit received- leaving failsafe mode", uc.name)
+		// LPC-906: without one within 120s of entering "init", the CS may go unlimited ([LPC-TS-022/1] [LPP-TS-022/1])
+		case uc.status == StatusInit && time.Since(uc.statusUpdated) >= failsafeReleaseTimeout:
 			// a wrong ski does not fail the start, so name it
-			c.log.WARN.Printf("no limit from energy guard %s- releasing failsafe limits", c.ski)
+			c.log.WARN.Printf("%s: no limit from energy guard %s- releasing failsafe limit", uc.name, c.ski)
 		// LPC-921: in "failsafe state" the 120s start once the heartbeat is back. Without
-		// heartbeat the failsafe limit is kept as the protective default.
+		// heartbeat the failsafe limit is kept as the protective default ([LPC-TS-022/2] [LPP-TS-022/2]).
 		case heartbeatErr == nil && time.Since(c.heartbeatReturned) >= failsafeReleaseTimeout:
-			c.log.DEBUG.Println("heartbeat returned- leaving failsafe mode")
+			c.log.DEBUG.Printf("%s: heartbeat returned- leaving failsafe mode", uc.name)
 		default:
-			return nil
+			return false
 		}
 
 		// LPC-918/919/920: a limit write leads to "limited" or "unlimited/controlled" and falls
 		// through to LPC-914/1 below. LPC-906/921: the 120s timeout leads to "unlimited/autonomous".
 		status := StatusAutonomous
+		// heartbeat and following limit leave "init" ([LPC-TS-020] [LPC-TS-021] [LPP-TS-020] [LPP-TS-021])
 		if written {
 			status = StatusNormal
 		}
-		c.setStatus(status)
+		uc.setStatus(status)
 
 		if status == StatusAutonomous {
-			c.deactivateLimits()
+			deactivate()
 		}
 
-		c.setConsumptionLimit(0)
-		c.setProductionLimit(0, false)
+		release()
 	}
 
 	// LPC-916: "unlimited/autonomous" is left on a heartbeat and a following limit write only
-	if c.status == StatusAutonomous {
-		if !c.limitFollowsHeartbeat() {
-			return nil
+	if uc.status == StatusAutonomous {
+		if !c.limitFollowsHeartbeat(uc) {
+			return false
 		}
 
-		c.log.DEBUG.Println("limit received- leaving autonomous mode")
-		c.setStatus(StatusNormal)
+		c.log.DEBUG.Printf("%s: limit received- leaving autonomous mode", uc.name)
+		uc.setStatus(StatusNormal)
 	}
 
-	// LPC-914/1
+	return true
+}
+
+// applyConsumptionLimit applies the Energy Guard's LPC limit. Caller holds the mutex.
+func (c *EEBus) applyConsumptionLimit() {
+	// LPC-914/1: activation [LPC-910], release [LPC-909], expiry [LPC-908]
 	if !limitActive(c.consumptionLimitActivated) {
 		if c.consumptionLimit.IsActive {
 			c.log.WARN.Println("activating consumption limit")
 			c.setConsumptionLimit(c.consumptionLimit.Value)
 		}
-	} else {
-		switch {
-		case !c.consumptionLimit.IsActive:
-			c.log.DEBUG.Println("consumption limit released")
-			c.setConsumptionLimit(0)
-		// a limit stated without duration does not expire
-		case c.consumptionLimit.Duration > 0 && time.Since(*c.consumptionLimitActivated) > c.consumptionLimit.Duration:
-			c.log.DEBUG.Println("consumption limit duration exceeded")
-			c.setConsumptionLimit(0)
-			c.unpublished.consumption = deactivate(&c.consumptionLimit) // [LPC-007]
-		}
+		return
 	}
 
-	// LPP
+	switch {
+	case !c.consumptionLimit.IsActive:
+		c.log.DEBUG.Println("consumption limit released")
+		c.setConsumptionLimit(0)
+	// a limit stated without duration does not expire
+	case c.consumptionLimit.Duration > 0 && time.Since(*c.consumptionLimitActivated) > c.consumptionLimit.Duration:
+		c.log.DEBUG.Println("consumption limit duration exceeded")
+		c.setConsumptionLimit(0)
+		c.unpublished.consumption = deactivate(&c.consumptionLimit) // [LPC-007] [LPC-TS-008] [LPC-TS-008/1]
+	}
+}
+
+// applyProductionLimit applies the Energy Guard's LPP limit. Caller holds the mutex.
+func (c *EEBus) applyProductionLimit() error {
 	if !limitActive(c.productionLimitActivated) {
 		if c.productionLimit.IsActive {
 			if c.productionNominalMax <= 0 {
@@ -367,17 +398,18 @@ func (c *EEBus) run() error {
 			c.log.WARN.Println("activating production limit")
 			c.setProductionLimit(c.productionLimit.Value, true)
 		}
-	} else {
-		switch {
-		case !c.productionLimit.IsActive:
-			c.log.DEBUG.Println("production limit released")
-			c.setProductionLimit(0, false)
-		// a limit stated without duration does not expire
-		case c.productionLimit.Duration > 0 && time.Since(*c.productionLimitActivated) > c.productionLimit.Duration:
-			c.log.DEBUG.Println("production limit duration exceeded")
-			c.setProductionLimit(0, false)
-			c.unpublished.production = deactivate(&c.productionLimit) // [LPP-007]
-		}
+		return nil
+	}
+
+	switch {
+	case !c.productionLimit.IsActive:
+		c.log.DEBUG.Println("production limit released")
+		c.setProductionLimit(0, false)
+	// a limit stated without duration does not expire
+	case c.productionLimit.Duration > 0 && time.Since(*c.productionLimitActivated) > c.productionLimit.Duration:
+		c.log.DEBUG.Println("production limit duration exceeded")
+		c.setProductionLimit(0, false)
+		c.unpublished.production = deactivate(&c.productionLimit) // [LPP-007], [LPP-TS-008], [LPP-TS-008/1], [LPP-TS-025]
 	}
 
 	return nil
@@ -390,12 +422,16 @@ func deactivate(limit *ucapi.LoadLimit) bool {
 	return changed
 }
 
-// deactivateLimits deactivates the limits written by the Energy Guard for "failsafe state" and
-// "unlimited/autonomous" ([LPC-009/3], [LPP-009/3]). Caller holds the mutex.
-func (c *EEBus) deactivateLimits() {
+// deactivateConsumptionLimit deactivates the LPC limit written by the Energy Guard for "failsafe state"
+// and "unlimited/autonomous" ([LPC-009/3], [LPC-TS-009/3]). Caller holds the mutex.
+func (c *EEBus) deactivateConsumptionLimit() {
 	if deactivate(&c.consumptionLimit) {
 		c.unpublished.consumption = true
 	}
+}
+
+// deactivateProductionLimit deactivates the LPP limit, see deactivateConsumptionLimit ([LPP-009/3], [LPP-TS-009/3])
+func (c *EEBus) deactivateProductionLimit() {
 	if deactivate(&c.productionLimit) {
 		c.unpublished.production = true
 	}
@@ -446,12 +482,13 @@ func activatedAt(active bool) *time.Time {
 	return new(time.Time)
 }
 
-// applyFailsafe enters status and applies the failsafe limits
-func (c *EEBus) applyFailsafe(status status) {
-	c.setStatus(status)
-
+// applyConsumptionFailsafe applies the LPC failsafe limit. Caller holds the mutex.
+func (c *EEBus) applyConsumptionFailsafe() {
 	c.setConsumptionLimit(c.failsafeConsumptionLimit)
+}
 
+// applyProductionFailsafe applies the LPP failsafe limit. Caller holds the mutex.
+func (c *EEBus) applyProductionFailsafe() {
 	if c.failsafeProductionLimit != nil {
 		// production limit is negative, failsafe limits are always positive
 		c.setProductionLimit(-*c.failsafeProductionLimit, true)
@@ -462,8 +499,8 @@ func (c *EEBus) applyFailsafe(status status) {
 }
 
 // limitWritten applies a limit written by the Energy Guard on the next run instead of the next tick. Caller holds the mutex.
-func (c *EEBus) limitWritten() {
-	c.limitReceived = time.Now()
+func (c *EEBus) limitWritten(uc *useCase) {
+	uc.limitReceived = time.Now()
 
 	select {
 	case c.limitC <- struct{}{}:
@@ -471,27 +508,31 @@ func (c *EEBus) limitWritten() {
 	}
 }
 
-// limitFollowsHeartbeat reports whether a limit was written after the first heartbeat
-// since it was last missing. Caller holds the mutex.
-func (c *EEBus) limitFollowsHeartbeat() bool {
-	return !c.heartbeatSince.IsZero() && !c.limitReceived.Before(c.heartbeatSince)
+// limitRejected counts a NACKed limit following a heartbeat as written, it leads to "unlimited/controlled"
+// ([LPC-918] [LPC-TS-018] [LPP-918] [LPP-TS-018]). Caller holds the mutex.
+func (c *EEBus) limitRejected(uc *useCase) {
+	if c.acceptsLimitWrite(uc) {
+		c.limitWritten(uc)
+	}
+}
+
+// limitFollowsHeartbeat reports whether a limit of the use case was written after the first
+// heartbeat since it was last missing. Caller holds the mutex.
+func (c *EEBus) limitFollowsHeartbeat(uc *useCase) bool {
+	return !c.heartbeatSince.IsZero() && !uc.limitReceived.Before(c.heartbeatSince)
 }
 
 // controlled reports whether the Energy Guard controls the CS ("limited" or "unlimited/controlled"),
 // also while its limit following a heartbeat awaits the next run. Caller holds the mutex.
-func (c *EEBus) controlled() bool {
-	return c.started && c.status == StatusNormal || c.limitFollowsHeartbeat()
+func (c *EEBus) controlled(uc *useCase) bool {
+	// while controlled, limit writes are accepted without a recent heartbeat (ATC_LPC_COM_PT_CSLimited_002)
+	return c.started && uc.status == StatusNormal || c.limitFollowsHeartbeat(uc)
 }
 
 // acceptsLimitWrite reports whether a limit write is evaluated: while controlled, else only within
-// limitWriteWindow after a heartbeat (LPC/LPP 2.2). Caller holds the mutex.
-func (c *EEBus) acceptsLimitWrite() bool {
-	return c.controlled() || !c.heartbeatSince.IsZero() && c.heartbeat.Age() <= limitWriteWindow
-}
-
-func (c *EEBus) setStatus(status status) {
-	c.status = status
-	c.statusUpdated = time.Now()
+// limitWriteWindow after a heartbeat (LPC/LPP 2.2, [LPC-TS-036] [LPP-TS-036]). Caller holds the mutex.
+func (c *EEBus) acceptsLimitWrite(uc *useCase) bool {
+	return c.controlled(uc) || !c.heartbeatSince.IsZero() && c.heartbeat.Age() <= limitWriteWindow
 }
 
 func (c *EEBus) setConsumptionLimit(limit float64) {
@@ -517,15 +558,10 @@ func (c *EEBus) setProductionLimit(limit float64, active bool) {
 	}
 }
 
-// failsafe reports whether the failsafe limits apply. Caller holds the mutex.
-func (c *EEBus) failsafe() bool {
-	return c.status == StatusInit || c.status == StatusFailsafe
-}
-
 // effectiveConsumptionLimit returns the LPC limit in force: the configured failsafe
 // limit in "init" or failsafe, else the Energy Guard's. Caller holds the mutex.
 func (c *EEBus) effectiveConsumptionLimit() float64 {
-	if c.failsafe() {
+	if c.lpc.failsafe() {
 		return c.failsafeConsumptionLimit
 	}
 	return c.consumptionLimit.Value
@@ -534,7 +570,7 @@ func (c *EEBus) effectiveConsumptionLimit() float64 {
 // effectiveProductionLimit returns the LPP limit in force as positive watts, see
 // effectiveConsumptionLimit. LPP states its limits as negative watts.
 func (c *EEBus) effectiveProductionLimit() float64 {
-	if c.failsafe() && c.failsafeProductionLimit != nil {
+	if c.lpp.failsafe() && c.failsafeProductionLimit != nil {
 		return *c.failsafeProductionLimit
 	}
 	return -c.productionLimit.Value

@@ -546,7 +546,7 @@ export default defineComponent({
 			if (!this.forecast?.solar) {
 				return undefined;
 			}
-			return this.forecast.solar.today?.energy || 0;
+			return this.forecast.solar.days?.[0]?.energy || 0;
 		},
 		solarForecastIcon() {
 			return this.solarForecastExists ? "forecast" : undefined;

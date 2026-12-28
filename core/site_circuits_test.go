@@ -36,10 +36,10 @@ func (m *curtailableMeter) SetCurtailPercent(percent int) error {
 	return nil
 }
 
-func curtailSite(m api.Meter) *Site {
+func curtailSite(m api.Curtailer) *Site {
 	return &Site{
-		log:      util.NewLogger("foo"),
-		pvMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, m)},
+		log:        util.NewLogger("foo"),
+		curtailers: []config.Device[api.Curtailer]{config.NewStaticDevice(config.Named{}, m)},
 	}
 }
 
@@ -108,22 +108,16 @@ func TestCurtailPVNotAvailable(t *testing.T) {
 	assert.Equal(t, []int{60, 30}, m.setCalls)
 }
 
-// A curtailment device is applied like a curtailable pv meter.
-func TestCurtailDevice(t *testing.T) {
+// Only curtailment devices are curtailed, never pv meters.
+func TestCurtailIgnoresPVMeter(t *testing.T) {
 	m := &curtailableMeter{percent: 100}
 	site := &Site{
-		log:        util.NewLogger("foo"),
-		curtailers: []config.Device[api.Curtailer]{config.NewStaticDevice[api.Curtailer](config.Named{}, m)},
+		log:      util.NewLogger("foo"),
+		pvMeters: []config.Device[api.Meter]{config.NewStaticDevice[api.Meter](config.Named{}, m)},
 	}
 
 	require.NoError(t, site.curtailPV(new(60)))
-	assert.Equal(t, []int{60}, m.setCalls)
-	assert.Equal(t, 1, m.gets)
-
-	// unchanged: device is not queried again
-	require.NoError(t, site.curtailPV(new(60)))
-	assert.Equal(t, []int{60}, m.setCalls)
-	assert.Equal(t, 1, m.gets)
+	assert.Empty(t, m.setCalls)
 }
 
 // dimmableMeter counts device interactions to verify caching.

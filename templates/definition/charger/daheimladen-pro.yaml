@@ -9,10 +9,10 @@ requirements:
 capabilities: ["mA", "rfid", "1p3p", "meter", "dim"]
 protocols: [modbus]
 params:
-  - name: host
-  - name: port
-    default: 502
+  - name: modbus
+    choice: ["tcpip"]
+    id: 255
 render: |
   type: daheimladen
-  uri: {{ joinHostPort .host .port }}
+  {{- include "modbus" . }}
   phases1p3p: true

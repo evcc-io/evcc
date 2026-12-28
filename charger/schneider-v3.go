@@ -22,6 +22,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -41,22 +42,21 @@ type Schneider struct {
 }
 
 const (
-	schneiderRegEvState             = 1
-	schneiderRegOcppStatus          = 150
-	schneiderRegEvPresence          = 1150
-	schneiderRegCurrents            = 2999
-	schneiderRegVoltages            = 3027
-	schneiderRegPower               = 3059
-	schneiderRegEnergy              = 3203
-	schneiderRegLifebit             = 4000
-	schneiderRegSetCommand          = 4001
-	schneiderRegCommandStatus       = 4002
-	schneiderRegSetPoint            = 4004
-	schneiderRegChargingTime        = 4007
-	schneiderRegSessionChargingTime = 4009
-	schneiderRegLastStopCause       = 4011
+	schneiderRegEvState       = 1
+	schneiderRegOcppStatus    = 150
+	schneiderRegEvPresence    = 1150
+	schneiderRegCurrents      = 2999
+	schneiderRegVoltages      = 3027
+	schneiderRegPower         = 3059
+	schneiderRegEnergy        = 3203
+	schneiderRegLifebit       = 4000
+	schneiderRegSetCommand    = 4001
+	schneiderRegCommandStatus = 4002
+	schneiderRegSetPoint      = 4004
+	schneiderRegLastStopCause = 4011
 
-	schneiderDisabled = uint16(0)
+	schneiderDisabled   = uint16(0)
+	schneiderMaxCurrent = uint16(32)
 )
 
 func init() {
@@ -81,13 +81,13 @@ func NewSchneiderV3FromConfig(ctx context.Context, other map[string]any) (api.Ch
 
 // NewSchneiderV3 creates Schneider charger
 func NewSchneiderV3(ctx context.Context, settings modbus.TcpSettings) (api.Charger, error) {
+	if !sponsor.IsAuthorized() {
+		return nil, api.ErrSponsorRequired
+	}
+
 	conn, err := settings.Connection(ctx)
 	if err != nil {
 		return nil, err
-	}
-
-	if !sponsor.IsAuthorized() {
-		return nil, api.ErrSponsorRequired
 	}
 
 	log := util.NewLogger("schneider")
@@ -132,7 +132,8 @@ func NewSchneiderV3(ctx context.Context, settings modbus.TcpSettings) (api.Charg
 		return nil, fmt.Errorf("current limit: %w", err)
 	}
 
-	if u := encoding.Uint16(b); u > wb.curr {
+	// setpoint is 99 (unlimited) after charger startup, must not be restored by Enable
+	if u := encoding.Uint16(b); u > wb.curr && u <= schneiderMaxCurrent {
 		wb.curr = u
 	}
 
@@ -213,6 +214,29 @@ func (wb *Schneider) MaxCurrent(current int64) error {
 	return err
 }
 
+var _ api.CurrentGetter = (*Schneider)(nil)
+
+// GetMaxCurrent implements the api.CurrentGetter interface
+func (wb *Schneider) GetMaxCurrent() (float64, error) {
+	b, err := wb.read(schneiderRegSetPoint, 1)
+	if err != nil {
+		return 0, err
+	}
+
+	// undefined setpoint (99) means unlimited
+	return float64(min(encoding.Uint16(b), schneiderMaxCurrent)), nil
+}
+
+// schneiderFloat decodes a float register pair, treating non-finite values as zero
+func schneiderFloat(b []byte) float64 {
+	f := float64(encoding.Float32LswFirst(b))
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+
+	return f
+}
+
 // CurrentPower implements the api.Meter interface
 func (wb *Schneider) CurrentPower() (float64, error) {
 	b, err := wb.read(schneiderRegPower, 2)
@@ -220,7 +244,7 @@ func (wb *Schneider) CurrentPower() (float64, error) {
 		return 0, err
 	}
 
-	return float64(encoding.Float32LswFirst(b)) * 1e3, nil
+	return schneiderFloat(b) * 1e3, nil
 }
 
 var _ api.MeterEnergy = (*Schneider)(nil)
@@ -258,22 +282,10 @@ func (wb *Schneider) getPhaseValues(reg uint16) (float64, float64, float64, erro
 
 	var res [3]float64
 	for i := range res {
-		res[i] = float64(encoding.Float32LswFirst(b[4*i:]))
+		res[i] = schneiderFloat(b[4*i:])
 	}
 
 	return res[0], res[1], res[2], nil
-}
-
-var _ api.ChargeTimer = (*Schneider)(nil)
-
-// ChargeDuration implements the api.ChargeTimer interface
-func (wb *Schneider) ChargeDuration() (time.Duration, error) {
-	b, err := wb.read(schneiderRegSessionChargingTime, 2)
-	if err != nil {
-		return 0, err
-	}
-
-	return time.Duration(encoding.Uint16(b)) * time.Second, nil
 }
 
 var _ api.Diagnosis = (*Schneider)(nil)
@@ -296,7 +308,7 @@ func (wb *Schneider) Diagnose() {
 		fmt.Printf("\tSet command:\t\t%d\n", encoding.Uint16(b))
 	}
 	if b, err := wb.read(schneiderRegCommandStatus, 2); err == nil {
-		fmt.Printf("\tCommand status:\t\t%d\n", encoding.Uint32(b))
+		fmt.Printf("\tCommand status:\t\t%d\n", encoding.Uint32LswFirst(b))
 	}
 	if b, err := wb.read(schneiderRegSetPoint, 1); err == nil {
 		fmt.Printf("\tSet Point:\t\t%d\n", encoding.Uint16(b))

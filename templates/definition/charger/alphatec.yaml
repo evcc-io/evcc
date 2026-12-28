@@ -12,6 +12,12 @@ products:
   - brand: LRT
     description:
       generic: HOME Essential+
+  - brand: AEG
+    description:
+      generic: Wallbox WB 11 PRO
+  - brand: AEG
+    description:
+      generic: Wallbox WB 22 PRO
 capabilities: ["dim"]
 requirements:
   description:

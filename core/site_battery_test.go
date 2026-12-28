@@ -1,11 +1,14 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"testing"
 	"time"
 
+	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
@@ -330,6 +333,334 @@ func TestBatteryHoldNotShared(t *testing.T) {
 	ctrl.Finish()
 }
 
+// batteryWriteMock records battery mode writes as name:mode, fail decides on their result
+func batteryWriteMock(ctrl *gomock.Controller, name string, writes *[]string, fail func(api.BatteryMode) error) config.Device[api.Meter] {
+	bat, batCon := batteryControlMock(ctrl)
+	batCon.EXPECT().SetBatteryMode(gomock.Any()).DoAndReturn(func(mode api.BatteryMode) error {
+		*writes = append(*writes, name+":"+mode.String())
+		return fail(mode)
+	}).AnyTimes()
+
+	var meter api.Meter = &struct {
+		api.Meter
+		api.BatteryController
+		api.BatterySocLimiter
+		api.BatteryPowerLimiter
+	}{bat, batCon, bat.(api.BatterySocLimiter), &mockBatteryPowerLimiter{charge: 1000}}
+
+	return config.NewStaticDevice(config.Named{Name: name}, meter)
+}
+
+// TestBatteryModeFailedWrite guards that a battery gets the wanted mode again after a failed
+// write, which may have reached the battery nevertheless
+func TestBatteryModeFailedWrite(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	var writes []string
+	var offline error
+	power, headroom := 8000.0, 2000.0
+
+	circuit := api.NewMockCircuit(ctrl)
+	circuit.EXPECT().HasMeter().Return(true).AnyTimes()
+	circuit.EXPECT().EffectiveMaxPower().Return(10000.0).AnyTimes()
+	circuit.EXPECT().GetChargePower().DoAndReturn(func() float64 { return power }).AnyTimes()
+	circuit.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
+	circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
+	circuit.EXPECT().ValidatePower(0.0, gomock.Any()).DoAndReturn(func(_, p float64) float64 { return min(p, headroom) }).AnyTimes()
+	circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, c float64) float64 { return c }).AnyTimes()
+
+	site := &Site{
+		log:     util.NewLogger("foo"),
+		circuit: circuit,
+		batteryMeters: []config.Device[api.Meter]{
+			batteryWriteMock(ctrl, "a", &writes, func(api.BatteryMode) error { return offline }),
+			batteryWriteMock(ctrl, "b", &writes, func(api.BatteryMode) error { return nil }),
+		},
+	}
+	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80), batteryMeasurement(50, 0, 80)}
+
+	update := func(mode api.BatteryMode, expected ...string) bool {
+		t.Helper()
+		writes = nil
+		started := site.updateBatteryMode(true, false, api.Rate{})
+		assert.Equal(t, expected, writes)
+		assert.Equal(t, mode, site.GetBatteryMode())
+		return started
+	}
+
+	update(api.BatteryCharge, "a:charge", "b:charge")
+	update(api.BatteryCharge)
+
+	// over limit, the failing battery does not keep the other one from being held
+	power, offline = 12000, errors.New("offline")
+	update(api.BatteryHoldDischarge, "a:holddischarge", "b:holddischarge")
+	update(api.BatteryHoldDischarge, "a:holddischarge")
+
+	// circuit recovers first, only the failed write is repeated
+	power = 8000
+	update(api.BatteryCharge, "a:charge", "b:charge")
+	update(api.BatteryCharge, "a:charge")
+
+	// the running battery needs no headroom
+	headroom = 1000
+	update(api.BatteryCharge, "a:charge")
+
+	// no headroom for the pending battery, the other one keeps charging
+	headroom = 500
+	update(api.BatteryCharge, "a:holddischarge")
+
+	// charging start is reported once per battery, for the pending one when its write succeeds
+	headroom = 1000
+	assert.False(t, update(api.BatteryCharge, "a:charge"))
+	offline = nil
+	assert.True(t, update(api.BatteryCharge, "a:charge"))
+	assert.False(t, update(api.BatteryCharge))
+}
+
+// TestBatteryPendingHeadroom guards that a pending battery waits for headroom on its own
+func TestBatteryPendingHeadroom(t *testing.T) {
+	const a, c = 0, 2
+
+	// b is charging, a and c are pending after a failed write
+	setup := func(t *testing.T) (*Site, *float64, func(expected ...string)) {
+		ctrl := gomock.NewController(t)
+
+		var writes []string
+		offline := errors.New("offline")
+		headroom := 3000.0
+
+		circuit := api.NewMockCircuit(ctrl)
+		circuit.EXPECT().HasMeter().Return(true).AnyTimes()
+		circuit.EXPECT().EffectiveMaxPower().Return(0.0).AnyTimes()
+		circuit.EXPECT().GetChargePower().Return(0.0).AnyTimes()
+		circuit.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
+		circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
+		circuit.EXPECT().ValidatePower(0.0, gomock.Any()).DoAndReturn(func(_, p float64) float64 { return min(p, headroom) }).AnyTimes()
+		circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, c float64) float64 { return c }).AnyTimes()
+
+		flaky := func(api.BatteryMode) error { return offline }
+		site := &Site{
+			log:     util.NewLogger("foo"),
+			circuit: circuit,
+			batteryMeters: []config.Device[api.Meter]{
+				batteryWriteMock(ctrl, "a", &writes, flaky),
+				batteryWriteMock(ctrl, "b", &writes, func(api.BatteryMode) error { return nil }),
+				batteryWriteMock(ctrl, "c", &writes, flaky),
+			},
+		}
+		for range site.batteryMeters {
+			site.battery.Devices = append(site.battery.Devices, batteryMeasurement(50, 0, 80))
+		}
+
+		update := func(expected ...string) {
+			t.Helper()
+			writes = nil
+			site.updateBatteryMode(true, false, api.Rate{})
+			assert.Equal(t, expected, writes)
+			assert.Equal(t, api.BatteryCharge, site.GetBatteryMode())
+		}
+
+		update("a:charge", "b:charge", "c:charge")
+		offline = nil
+
+		return site, &headroom, update
+	}
+
+	t.Run("held until headroom", func(t *testing.T) {
+		_, headroom, update := setup(t)
+		*headroom = 500
+		update("a:holddischarge", "c:holddischarge")
+		update("a:holddischarge", "c:holddischarge")
+		*headroom = 2000
+		update("a:charge", "c:charge")
+		update()
+	})
+
+	t.Run("shared headroom", func(t *testing.T) {
+		_, headroom, update := setup(t)
+		*headroom = 1000
+		update("a:charge", "c:holddischarge")
+		*headroom = 0
+		update("c:holddischarge")
+		*headroom = 1000
+		update("c:charge")
+	})
+
+	t.Run("phase switching", func(t *testing.T) {
+		site, _, update := setup(t)
+		clk := clock.NewMock()
+		lp := &Loadpoint{log: util.NewLogger("lp"), clock: clk, phasesSwitched: clk.Now()}
+		site.loadpoints = []*Loadpoint{lp}
+		update("a:holddischarge", "c:holddischarge")
+		lp.phasesSwitched = clk.Now().Add(-time.Hour)
+		update("a:charge", "c:charge")
+	})
+
+	t.Run("full battery", func(t *testing.T) {
+		site, headroom, update := setup(t)
+		*headroom = 1000
+		site.battery.Devices[a] = batteryMeasurement(80, 0, 80)
+		update("a:holddischarge", "c:charge")
+
+		// held at the soc limit, not waiting for headroom
+		site.battery.Devices[a] = batteryMeasurement(79, 0, 80)
+		update()
+	})
+
+	t.Run("full while waiting", func(t *testing.T) {
+		site, headroom, update := setup(t)
+		*headroom = 0
+		update("a:holddischarge", "c:holddischarge")
+		site.battery.Devices[c] = batteryMeasurement(80, 0, 80)
+		update("a:holddischarge", "c:holddischarge")
+		*headroom = 3000
+		site.battery.Devices[c] = batteryMeasurement(79, 0, 80)
+		update("a:charge")
+	})
+
+	t.Run("mode change ends waiting", func(t *testing.T) {
+		site, headroom, update := setup(t)
+		*headroom = 0
+		update("a:holddischarge", "c:holddischarge")
+		site.updateBatteryMode(false, false, api.Rate{})
+		assert.Equal(t, api.BatteryNormal, site.GetBatteryMode())
+		assert.False(t, site.batteryModePending())
+		assert.Equal(t, map[string]api.BatteryMode{"a": api.BatteryNormal, "b": api.BatteryNormal, "c": api.BatteryNormal}, site.batteryModeApplied)
+	})
+}
+
+// TestBatteryModeFirstWriteFailed guards that a battery is released after its very first
+// write failed and control is not required anymore
+func TestBatteryModeFirstWriteFailed(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	var writes []string
+	offline := errors.New("offline")
+
+	site := &Site{
+		log:           util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{batteryWriteMock(ctrl, "bat", &writes, func(api.BatteryMode) error { return offline })},
+	}
+	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80)}
+
+	site.updateBatteryMode(true, false, api.Rate{})
+	site.updateBatteryMode(false, false, api.Rate{})
+	offline = nil
+	site.updateBatteryMode(false, false, api.Rate{})
+	site.updateBatteryMode(false, false, api.Rate{})
+
+	assert.Equal(t, []string{"bat:charge", "bat:normal", "bat:normal"}, writes)
+	assert.Equal(t, api.BatteryNormal, site.GetBatteryMode())
+}
+
+// TestRevertBatteryMode guards that a battery is released on shutdown, also if returning to normal failed before
+func TestRevertBatteryMode(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	var writes []string
+	var offline error
+
+	site := &Site{
+		log:           util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{batteryWriteMock(ctrl, "bat", &writes, func(api.BatteryMode) error { return offline })},
+	}
+	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80)}
+
+	revert := func(expected ...string) {
+		t.Helper()
+		writes = nil
+		site.revertBatteryMode()
+		assert.Equal(t, expected, writes)
+	}
+
+	// never controlled
+	revert()
+
+	site.updateBatteryMode(true, false, api.Rate{})
+	offline = errors.New("offline")
+	site.updateBatteryMode(false, false, api.Rate{})
+	assert.Equal(t, api.BatteryNormal, site.GetBatteryMode())
+
+	offline = nil
+	revert("bat:normal")
+
+	// already released
+	revert()
+
+	site.updateBatteryMode(true, false, api.Rate{})
+	revert("bat:normal")
+}
+
+// TestBatteryModeSocUnavailable guards that charging starts once the soc is available
+func TestBatteryModeSocUnavailable(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	var writes []string
+	site := &Site{
+		log:           util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{batteryWriteMock(ctrl, "bat", &writes, func(api.BatteryMode) error { return nil })},
+	}
+
+	site.updateBatteryMode(true, false, api.Rate{})
+	assert.Empty(t, writes)
+
+	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80)}
+	site.updateBatteryMode(true, false, api.Rate{})
+	site.updateBatteryMode(true, false, api.Rate{})
+	assert.Equal(t, []string{"bat:charge"}, writes)
+}
+
+// TestBatteryModeNotAvailable guards that a rejected mode is not repeated, also after a failed write
+func TestBatteryModeNotAvailable(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	var writes []string
+	res := errors.New("offline")
+	site := &Site{
+		log:           util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{batteryWriteMock(ctrl, "bat", &writes, func(api.BatteryMode) error { return res })},
+	}
+	site.battery.Devices = []types.Measurement{batteryMeasurement(50, 0, 80)}
+
+	site.updateBatteryMode(true, false, api.Rate{})
+	res = api.ErrNotAvailable
+	for range 3 {
+		site.updateBatteryMode(true, false, api.Rate{})
+	}
+	assert.Equal(t, []string{"bat:charge", "bat:charge"}, writes)
+}
+
+// TestBatteryHoldAtSocLimit guards that a battery held at its soc limit does not resume
+// when the soc fluctuates around the limit
+func TestBatteryHoldAtSocLimit(t *testing.T) {
+	for _, tc := range []struct {
+		mode   api.BatteryMode
+		before float64
+		limit  float64
+	}{
+		{api.BatteryCharge, 79, 80},
+		{api.BatteryDischarge, 21, 20},
+	} {
+		t.Run(tc.mode.String(), func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			var writes []string
+			site := &Site{
+				log:           util.NewLogger("foo"),
+				batteryMeters: []config.Device[api.Meter]{batteryWriteMock(ctrl, "bat", &writes, func(api.BatteryMode) error { return nil })},
+			}
+
+			for range 3 {
+				for _, soc := range []float64{tc.before, tc.limit} {
+					site.battery.Devices = []types.Measurement{batteryMeasurement(soc, 20, 80)}
+					site.updateBatteryMode(tc.mode == api.BatteryCharge, tc.mode == api.BatteryDischarge, api.Rate{})
+				}
+			}
+			assert.Equal(t, []string{"bat:" + tc.mode.String(), "bat:holddischarge"}, writes)
+		})
+	}
+}
+
 func TestRequiredExternalBatteryMode(t *testing.T) {
 	for _, tc := range []struct {
 		internal, external, new api.BatteryMode
@@ -458,10 +789,9 @@ func TestExternalBatteryModeExpiresAfterReset(t *testing.T) {
 	batCon.EXPECT().SetBatteryMode(api.BatteryHoldDischarge)
 	site.updateBatteryMode(false, false, api.Rate{})
 
-	// the mode expires, returning to normal fails and leaves the timer set
+	// the mode expires, the timer is set until the battery returns to normal
 	expire()
-	batCon.EXPECT().SetBatteryMode(api.BatteryNormal).Return(errors.New("offline"))
-	site.updateBatteryMode(false, false, api.Rate{})
+	site.expireBatteryModeExternal()
 	assert.Equal(t, api.BatteryUnknown, site.GetBatteryModeExternal())
 	assert.False(t, site.batteryModeExternalTimer.IsZero())
 
@@ -632,6 +962,34 @@ func TestBatteryDischargeHemsCurtailed(t *testing.T) {
 	ctrl.Finish()
 }
 
+// TestBatteryGridChargePowerWithoutChargeMode ensures a battery that cannot be grid charged
+// does not make the grid charge power unknown
+func TestBatteryGridChargePowerWithoutChargeMode(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	holdOnly := api.NewMockBatteryController(ctrl)
+	holdOnly.EXPECT().BatteryModes().Return([]api.BatteryMode{api.BatteryNormal, api.BatteryHoldDischarge}).AnyTimes()
+
+	site := &Site{
+		log: util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{
+			config.NewStaticDevice(config.Named{Name: "charge"}, api.Meter(&struct {
+				api.Meter
+				api.BatteryController
+				api.BatteryPowerLimiter
+			}{BatteryController: batteryControllerMock(ctrl), BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: 5000}})),
+			config.NewStaticDevice(config.Named{Name: "hold"}, api.Meter(&struct {
+				api.Meter
+				api.BatteryController
+			}{BatteryController: holdOnly})),
+		},
+	}
+
+	power, err := site.batteryGridChargePower()
+	assert.NoError(t, err)
+	assert.Equal(t, 5000.0, power)
+}
+
 // TestBatteryGridChargeCircuit guards that grid charging respects the limits of a metered root circuit:
 // no start without headroom for the charge power limit, stop once over limit.
 func TestBatteryGridChargeCircuit(t *testing.T) {
@@ -641,20 +999,29 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		name         string
 		mode         api.BatteryMode // current site mode
 		chargeLimit  float64         // battery charge power limit, 0 = no limiter
+		gridCharge   float64         // battery grid charge power, 0 = not configured
+		gridErr      bool            // grid charge power getter fails
 		zeroLimit    bool            // limiter reports no charge power limit
+		limitErr     bool            // charge power limit getter fails
 		validated    float64         // circuit headroom granted for the start request
 		circuitPower float64         // circuit power (limit 10 kW)
 		maxCurrent   float64         // circuit current limit, 0 = none
 		current      float64         // circuit current
 		meterless    bool            // circuit power sums loadpoints only
+		exempt       bool            // inverter limits its own grid import
+		switched     time.Duration   // a loadpoint switched phases this long ago, 0 = no loadpoint
 		expect       api.BatteryMode
 		expectApply  bool
 	}{
 		{name: "start with headroom", mode: api.BatteryNormal, chargeLimit: 5000, validated: 5000, expect: api.BatteryCharge, expectApply: true},
 		{name: "start without headroom", mode: api.BatteryNormal, chargeLimit: 5000, validated: 3000, expect: hold, expectApply: true},
+		{name: "start with grid charge power headroom", mode: api.BatteryNormal, chargeLimit: 18000, gridCharge: 5000, validated: 5000, expect: api.BatteryCharge, expectApply: true},
+		{name: "start without grid charge power headroom", mode: api.BatteryNormal, gridCharge: 5000, validated: 3000, expect: hold, expectApply: true},
+		{name: "no start on grid charge power error", mode: api.BatteryNormal, chargeLimit: 5000, gridErr: true, validated: 5000, expect: hold, expectApply: true},
+		{name: "no start on charge power limit error", mode: api.BatteryNormal, chargeLimit: 5000, limitErr: true, validated: 5000, expect: hold, expectApply: true},
 		{name: "start without headroom without meter", mode: api.BatteryNormal, chargeLimit: 5000, validated: 3000, meterless: true, expect: api.BatteryCharge, expectApply: true},
-		{name: "start with unknown power", mode: api.BatteryNormal, expect: api.BatteryCharge, expectApply: true},
-		{name: "start with zero charge limit", mode: api.BatteryNormal, zeroLimit: true, expect: api.BatteryCharge, expectApply: true},
+		{name: "no start with unknown power", mode: api.BatteryNormal, expect: hold, expectApply: true},
+		{name: "no start with zero charge limit", mode: api.BatteryNormal, zeroLimit: true, expect: hold, expectApply: true},
 		{name: "restart needs headroom", mode: hold, chargeLimit: 4000, validated: 2000, expect: hold, expectApply: true},
 		{name: "no restart with unknown power when over power", mode: hold, circuitPower: 12000, expect: hold, expectApply: true},
 		{name: "stop when over power", mode: api.BatteryCharge, circuitPower: 12000, expect: hold, expectApply: true},
@@ -664,6 +1031,11 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		{name: "start without current headroom", mode: api.BatteryNormal, chargeLimit: 5800, validated: 5800, maxCurrent: 34, current: 32, expect: hold, expectApply: true},
 		{name: "stop when over current", mode: api.BatteryCharge, circuitPower: 8000, maxCurrent: 34, current: 40, expect: hold, expectApply: true},
 		{name: "keep charging over current without meter", mode: api.BatteryCharge, circuitPower: 8000, maxCurrent: 34, current: 40, meterless: true, expect: api.BatteryCharge},
+		{name: "start without headroom when exempt", mode: api.BatteryNormal, chargeLimit: 5000, validated: 3000, exempt: true, expect: api.BatteryCharge, expectApply: true},
+		{name: "keep charging over power when exempt", mode: api.BatteryCharge, circuitPower: 12000, exempt: true, expect: api.BatteryCharge},
+		{name: "no start while loadpoint switches phases", mode: api.BatteryNormal, chargeLimit: 5000, validated: 5000, switched: 4 * time.Second, expect: hold, expectApply: true},
+		{name: "start after phase switch completed", mode: api.BatteryNormal, chargeLimit: 5000, validated: 5000, switched: phaseSwitchDuration + time.Second, expect: api.BatteryCharge, expectApply: true},
+		{name: "keep charging while loadpoint switches phases", mode: api.BatteryCharge, circuitPower: 8000, switched: 4 * time.Second, expect: api.BatteryCharge},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -674,11 +1046,23 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 				api.BatteryController
 			}{BatteryController: batCon}
 			if tc.chargeLimit > 0 || tc.zeroLimit {
+				var err error
+				if tc.limitErr {
+					err = errors.New("read failed")
+				}
 				bat = &struct {
 					api.Meter
 					api.BatteryController
 					api.BatteryPowerLimiter
-				}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: tc.chargeLimit}}
+				}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: tc.chargeLimit, err: err}}
+			}
+			if tc.exempt {
+				bat = &struct {
+					api.Meter
+					api.BatteryController
+					api.BatteryPowerLimiter
+					api.BatteryGridChargeExempt
+				}{BatteryController: batCon, BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: tc.chargeLimit}, BatteryGridChargeExempt: implement.BatteryGridChargeExempt(func() bool { return true })}
 			}
 
 			circuit := api.NewMockCircuit(ctrl)
@@ -693,8 +1077,26 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 				}
 				return min(new, max(0, tc.maxCurrent-tc.current))
 			}).AnyTimes()
-			if tc.chargeLimit > 0 {
-				circuit.EXPECT().ValidatePower(0.0, tc.chargeLimit).Return(tc.validated).AnyTimes()
+			if tc.gridCharge > 0 || tc.gridErr {
+				bat = &struct {
+					api.Meter
+					api.BatteryController
+					api.BatteryPowerLimiter
+					api.BatteryGridChargeLimiter
+				}{
+					BatteryController:   batCon,
+					BatteryPowerLimiter: &mockBatteryPowerLimiter{charge: tc.chargeLimit},
+					BatteryGridChargeLimiter: implement.BatteryGridChargeLimiter(func() (float64, error) {
+						if tc.gridErr {
+							return 0, errors.New("read failed")
+						}
+						return tc.gridCharge, nil
+					}),
+				}
+			}
+
+			if power := cmp.Or(tc.gridCharge, tc.chargeLimit); power > 0 {
+				circuit.EXPECT().ValidatePower(0.0, power).Return(tc.validated).AnyTimes()
 			}
 
 			site := &Site{
@@ -704,6 +1106,11 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 				batteryMode:   tc.mode,
 			}
 
+			if tc.switched > 0 {
+				clk := clock.NewMock()
+				site.loadpoints = []*Loadpoint{nil, {log: util.NewLogger("lp"), clock: clk, phasesSwitched: clk.Now().Add(-tc.switched)}}
+			}
+
 			if tc.expectApply {
 				batCon.EXPECT().SetBatteryMode(tc.expect).Times(1)
 			}
@@ -711,11 +1118,47 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 			started := site.updateBatteryMode(true, false, api.Rate{})
 
 			assert.Equal(t, tc.expect, site.GetBatteryMode())
-			assert.Equal(t, !tc.meterless && tc.mode != api.BatteryCharge && tc.expect == api.BatteryCharge, started, "charging started")
+			assert.Equal(t, !tc.meterless && !tc.exempt && tc.mode != api.BatteryCharge && tc.expect == api.BatteryCharge, started, "charging started")
 
 			ctrl.Finish()
 		})
 	}
+}
+
+// TestBatteryGridChargeExemptMixed ensures an exempt battery is managed with a non-exempt one,
+// but only the non-exempt charge power must fit the circuit to start
+func TestBatteryGridChargeExemptMixed(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	battery := func(charge float64, exempt bool) config.Device[api.Meter] {
+		return config.NewStaticDevice(config.Named{}, api.Meter(&struct {
+			api.Meter
+			api.BatteryController
+			api.BatteryPowerLimiter
+			api.BatteryGridChargeExempt
+		}{
+			BatteryController:       batteryControllerMock(ctrl),
+			BatteryPowerLimiter:     &mockBatteryPowerLimiter{charge: charge},
+			BatteryGridChargeExempt: implement.BatteryGridChargeExempt(func() bool { return exempt }),
+		}))
+	}
+
+	circuit := api.NewMockCircuit(ctrl)
+	circuit.EXPECT().HasMeter().Return(true).AnyTimes()
+
+	site := &Site{
+		log:           util.NewLogger("foo"),
+		batteryMeters: []config.Device[api.Meter]{battery(5000, true), battery(3000, false)},
+		circuit:       circuit,
+	}
+
+	assert.True(t, site.batteryCircuitManaged())
+	chargePower, err := site.batteryGridChargePower()
+	assert.NoError(t, err)
+	assert.Equal(t, 3000.0, chargePower)
+
+	site.batteryMeters = site.batteryMeters[:1]
+	assert.False(t, site.batteryCircuitManaged())
 }
 
 // TestBatteryGridDischargeEvFastCharging ensures grid discharge is held back while an EV

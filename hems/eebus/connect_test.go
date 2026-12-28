@@ -38,10 +38,10 @@ func TestRun_ReleaseNamesSki(t *testing.T) {
 	require.NoError(t, c.run())
 	assert.Empty(t, warnings.String(), "no warning within 120s")
 
-	c.statusUpdated = time.Now().Add(-failsafeReleaseTimeout)
+	c.setStatusUpdated(time.Now().Add(-failsafeReleaseTimeout))
 	require.NoError(t, c.run())
-	require.Equal(t, StatusAutonomous, c.status)
+	require.Equal(t, StatusAutonomous, c.status())
 
 	require.NoError(t, c.run())
-	assert.Equal(t, "WARN no limit from energy guard abcd- releasing failsafe limits\n", warnings.String(), "a single warning")
+	assert.Equal(t, "WARN LPC: no limit from energy guard abcd- releasing failsafe limit\nWARN LPP: no limit from energy guard abcd- releasing failsafe limit\n", warnings.String(), "a single warning per use case")
 }

@@ -1,0 +1,34 @@
+template: schneider-evlink-g4-smart
+capabilities: ["meter"]
+products:
+  - brand: Schneider
+    description:
+      generic: EVlink Wallbox G4 Smart
+  - brand: Schneider
+    description:
+      generic: EVlink Smart Wallbox
+  - brand: Schneider
+    description:
+      generic: EVlink Parking
+  - brand: Schneider
+    description:
+      generic: EVlink City
+requirements:
+  description:
+    de: |
+      Ab Werk unterbricht die Wallbox das Laden unter 8 A (einphasig) bzw. 14 A (dreiphasig). Für Regelung ab 6 A in der exportierten Konfigurationsdatei `monophasedLoadSheddingFloorValue`, `triphasedLoadSheddingFloorValue`, `degradedModeSetPointMono` und `degradedModeSetPointTri` auf 6 setzen und wieder einspielen. evcc übernimmt den kleineren der beiden Grenzwerte als Mindeststrom, für dreiphasiges Laden beide auf denselben Wert setzen.
+
+      EVlink Parking und EVlink City benötigen Firmware ab 3.0. Die externe Stromvorgabe (Remote Energy Management) muss im Inbetriebnahme-Tool aktiviert und das Load Balancing deaktiviert sein.
+    en: |
+      By default the wallbox suspends charging below 8 A (single-phase) or 14 A (three-phase). To regulate down to 6 A, set `monophasedLoadSheddingFloorValue`, `triphasedLoadSheddingFloorValue`, `degradedModeSetPointMono` and `degradedModeSetPointTri` to 6 in the exported configuration file and upload it again. evcc uses the lower of both limits as minimum current, set both to the same value for three-phase charging.
+
+      EVlink Parking and EVlink City require firmware 3.0 or later. Remote energy management must be enabled in the commissioning tool and load balancing must be disabled.
+  evcc: ["sponsorship"]
+protocols: [modbus]
+params:
+  - name: modbus
+    choice: ["tcpip"]
+    id: 255
+render: |
+  type: schneider-g4s
+  {{- include "modbus" . }}

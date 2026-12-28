@@ -23,7 +23,6 @@ export default {
 } as Meta<typeof TimeSeriesDataTable>;
 
 const base = {
-  mode: "request" as const,
   batteryDetails,
   batteryColors,
   demandColors,
@@ -36,7 +35,7 @@ const Template: StoryFn<typeof TimeSeriesDataTable> = (args) => ({
   setup() {
     return { args };
   },
-  template: `<div class="container px-0"><Card title="Environment" subtitle="64 steps · 16 h horizon" edge-to-edge class="box-pull-out"><TimeSeriesDataTable v-bind="args" /></Card></div>`,
+  template: `<div class="container px-0"><Card title="Timeline" subtitle="64 steps · 16 h horizon" edge-to-edge class="box-pull-out"><TimeSeriesDataTable v-bind="args" /></Card></div>`,
 });
 
 // nothing to break down, the backend sends no details

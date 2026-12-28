@@ -8,6 +8,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
+	"github.com/evcc-io/evcc/core/soc"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
 )
@@ -233,4 +234,9 @@ func (v *adapter) SetPlanStrategy(planStrategy api.PlanStrategy) error {
 	v.requestUpdate()
 
 	return nil
+}
+
+// ChargeGradient returns the store of the learned charge gradient
+func (v *adapter) ChargeGradient() soc.GradientStore {
+	return settings.Value[soc.Gradient](v.key() + keys.ChargeGradient)
 }

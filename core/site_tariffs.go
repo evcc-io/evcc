@@ -12,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
+	"github.com/jinzhu/now"
 	"github.com/samber/lo"
 )
 
@@ -26,13 +27,22 @@ func (s forecastSeries) MarshalBytes() ([]byte, error) {
 	return json.Marshal(s)
 }
 
+// forecast is published as one shard per field. The series stay unchanged between
+// updates, the solar details change every cycle and are kept small.
+type forecast struct {
+	Co2          forecastSeries `json:"co2,omitempty"`
+	FeedIn       forecastSeries `json:"feedin,omitempty"`
+	Grid         forecastSeries `json:"grid,omitempty"`
+	Planner      forecastSeries `json:"planner,omitempty"`
+	Solar        timeseries     `json:"solar,omitempty"`
+	SolarDetails *solarDetails  `json:"solarDetails,omitempty"`
+	Temperature  forecastSeries `json:"temperature,omitempty"`
+}
+
 type solarDetails struct {
-	Scale            float64      `json:"scale"`                // trailing percentile solar scale factor, 1 if unscaled
-	Nowcast          *float64     `json:"nowcast,omitempty"`    // produced/forecasted ratio of the last hour, at most the scale, if meaningful
-	Today            dailyDetails `json:"today"`                // remaining today
-	Tomorrow         dailyDetails `json:"tomorrow"`             // tomorrow
-	DayAfterTomorrow dailyDetails `json:"dayAfterTomorrow"`     // day after tomorrow
-	Timeseries       timeseries   `json:"timeseries,omitempty"` // timeseries of forecasted energy, adjusted if enabled
+	Scale   float64        `json:"scale"`             // trailing percentile solar scale factor, 1 if unscaled
+	Nowcast *float64       `json:"nowcast,omitempty"` // produced/forecasted ratio of the last hour, at most the scale, if meaningful
+	Days    []dailyDetails `json:"days,omitempty"`    // energy per day, starting today, adjusted if enabled
 }
 
 var _ api.BytesMarshaler = (*solarDetails)(nil)
@@ -42,8 +52,9 @@ func (d solarDetails) MarshalBytes() ([]byte, error) {
 }
 
 type dailyDetails struct {
-	Yield    float64 `json:"energy"`
-	Complete bool    `json:"complete"`
+	Timestamp int64   `json:"ts"`       // start of day, unix seconds
+	Energy    float64 `json:"energy"`   // Wh, today from now on
+	Complete  bool    `json:"complete"` // forecast reaches the end of the day
 }
 
 // forecastRates publishes rates as [start, end, value] with the timestamps in
@@ -184,14 +195,7 @@ func (site *Site) publishTariffs(pvShareHome, batteryShareHome, pvShareLoadpoint
 
 // publishForecast publishes the forecasts, the solar forecast adjusted if enabled
 func (site *Site) publishForecast() {
-	fc := struct {
-		Co2         forecastSeries `json:"co2,omitempty"`
-		FeedIn      forecastSeries `json:"feedin,omitempty"`
-		Grid        forecastSeries `json:"grid,omitempty"`
-		Planner     forecastSeries `json:"planner,omitempty"`
-		Solar       *solarDetails  `json:"solar,omitempty"`
-		Temperature forecastSeries `json:"temperature,omitempty"`
-	}{
+	fc := forecast{
 		Co2:         forecastRates(tariff.Rates(site.GetTariff(api.TariffUsageCo2))),
 		FeedIn:      forecastRates(tariff.Rates(site.GetTariff(api.TariffUsageFeedIn))),
 		Planner:     forecastRates(tariff.Rates(site.GetTariff(api.TariffUsagePlanner))),
@@ -200,7 +204,9 @@ func (site *Site) publishForecast() {
 	}
 
 	if solar := tariff.Rates(site.GetTariff(api.TariffUsageSolar)); len(solar) > 0 {
-		fc.Solar = new(site.solarDetails(solar, time.Now()))
+		details, adjusted := site.solarDetails(solar, time.Now())
+		fc.Solar = solarTimeseries(adjusted)
+		fc.SolarDetails = &details
 	}
 
 	site.publish(keys.Forecast, util.NewSharder(keys.Forecast, fc))
@@ -244,6 +250,37 @@ func forecastSlotEnergy(solar api.Rates, now time.Time) float64 {
 	return solarEnergy(solar, slot, slot.Add(tariff.SlotDuration)) / 1e3
 }
 
+// maxSolarDays bounds the day list against far-future forecast timestamps
+const maxSolarDays = 100
+
+// solarDays returns the forecast energy of each day from today until the forecast ends
+func solarDays(solar api.Rates, ts time.Time) []dailyDetails {
+	if len(solar) == 0 {
+		return nil
+	}
+
+	end := solar[len(solar)-1].End
+
+	var res []dailyDetails
+	for bod := now.With(ts).BeginningOfDay(); bod.Before(end) && len(res) < maxSolarDays; bod = bod.AddDate(0, 0, 1) {
+		eod := bod.AddDate(0, 0, 1)
+
+		// past slots are not available, today counts from now
+		from := bod
+		if len(res) == 0 {
+			from = ts
+		}
+
+		res = append(res, dailyDetails{
+			Timestamp: bod.Unix(),
+			Energy:    solarEnergy(solar, from, eod),
+			Complete:  !end.Before(eod),
+		})
+	}
+
+	return res
+}
+
 // collectSolarForecast records the raw forecast of the current slot, which the nowcast compares against
 func (site *Site) collectSolarForecast(solar api.Rates) {
 	if err := site.collectors[metrics.Forecast].SetEnergy(forecastSlotEnergy(solar, time.Now())); err != nil {
@@ -257,7 +294,9 @@ func (site *Site) collectSolarForecast(solar api.Rates) {
 	}
 }
 
-func (site *Site) solarDetails(solar api.Rates, now time.Time) solarDetails {
+// solarDetails returns the solar details and the forecast they and the published
+// timeseries are based on, adjusted if enabled
+func (site *Site) solarDetails(solar api.Rates, now time.Time) (solarDetails, api.Rates) {
 	res := solarDetails{
 		Scale: site.solarScale(),
 	}
@@ -269,28 +308,9 @@ func (site *Site) solarDetails(solar api.Rates, now time.Time) solarDetails {
 	if site.GetSolarAdjusted() {
 		solar = scaleSolar(solar, nowcastScale(res.Scale, nowcast, now))
 	}
-	res.Timeseries = solarTimeseries(solar)
+	res.Days = solarDays(solar, now)
 
-	last := solar[len(solar)-1].Start
-
-	bod := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	eod := bod.AddDate(0, 0, 1)
-	eot := eod.AddDate(0, 0, 1)
-
-	res.Today = dailyDetails{
-		Yield:    solarEnergy(solar, now, eod),
-		Complete: !last.Before(eod),
-	}
-	res.Tomorrow = dailyDetails{
-		Yield:    solarEnergy(solar, eod, eot),
-		Complete: !last.Before(eot),
-	}
-	res.DayAfterTomorrow = dailyDetails{
-		Yield:    solarEnergy(solar, eot, eot.AddDate(0, 0, 1)),
-		Complete: !last.Before(eot.AddDate(0, 0, 1)),
-	}
-
-	return res
+	return res, solar
 }
 
 const (

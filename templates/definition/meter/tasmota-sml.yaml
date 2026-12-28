@@ -8,7 +8,7 @@ requirements:
   description:
     de: |
       Um die Werte des Smartmeters für evcc korrekt auslesen zu können, muss das Lesekopf-Script so geändert werden, dass folgende JSON-Tags erzeugt werden:
-      - **SML** als Gruppenname der ausgelesenen Parameter
+      - **SML** als Gruppenname der ausgelesenen Parameter (abweichender Name einstellbar, z. B. für mehrere Leseköpfe an einem Gerät)
       - **Total_in** für den Gesamtverbrauch in KWh (4 Nachkommastellen)
       - **Total_out** für den Gesamteinspeisung in KWh mit (4 Nachkommastellen)
       - **Power_curr** für den aktuellen Verbrauch bzw. die aktuelle Einspeisung (0 Nachkommastellen)
@@ -42,7 +42,7 @@ requirements:
       ```
     en: |
       To be able to read the values of the smart meter for evcc correctly, the IR reader script must be changed so that the following JSON tags are generated:
-      - **SML** as the group name of the read parameters
+      - **SML** as the group name of the read parameters (a different name can be configured, e.g. for multiple readers on one device)
       - **Total_in** for the total consumption in KWh (4 decimal places)
       - **Total_out** for the total feed-in in KWh (4 decimal places)
       - **Power_curr** for the current consumption or the current feed-in in W  (0 decimal places)
@@ -86,10 +86,20 @@ params:
       de: Standard-User ist admin
       en: admin is default
   - name: password
+  - name: sml
+    default: SML
+    advanced: true
+    description:
+      de: SML-Gruppenname
+      en: SML group name
+    help:
+      de: Gruppenname aus dem Lesekopf-Script. Bei mehreren Leseköpfen an einem Gerät je Zähler unterschiedlich.
+      en: Group name from the IR reader script. Differs per meter if multiple readers are connected to one device.
 render: |
   type: tasmota
   uri: http://{{ .host }}
   usage: {{ .usage }}
   user: {{ .user }}
   password: {{ .password }}
+  sml: {{ .sml }}
   channel: [1]  # list of meter channels [1,2,....,8]

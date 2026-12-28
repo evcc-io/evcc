@@ -261,6 +261,14 @@ export interface State {
   residualPower?: number;
   /** Static grid export power limit in W used as optimizer constraint, 0 = disabled. An active HEMS curtailment takes precedence. */
   gridExportLimit?: number;
+  /** Highest 15-min average grid import of the current month in W. */
+  gridPeak?: number;
+  /** Highest 15-min average grid import per day of the current month in W, starting with the 1st. */
+  gridPeakDays?: (number | null)[];
+  /** Floor in W of the grid import peak target, 0 = disabled. */
+  gridPeakBaseline?: number;
+  /** Active grid import target in W from baseline and month's peak, 0 = none or suspended by fast charging. */
+  gridPeakTarget?: number;
   /** Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average. */
   profilePercentile?: number | null;
   /** Self-sufficiency of home consumption between 0 and 1, counting solar energy directly or via the home battery. */
@@ -356,6 +364,8 @@ export interface State {
   statistics?: Statistics;
   /** Authentication is disabled. */
   authDisabled?: boolean;
+  /** Network services disabled by flag or environment variable. */
+  disabledServices?: string[];
   /** Path of the evcc configuration file. */
   config?: string;
   /** Path of the evcc database. */
@@ -366,6 +376,8 @@ export interface State {
   ocppforwarder?: OcppForwarder;
   /** Battery optimizer is enabled. */
   optimizer?: boolean;
+  /** Optimizer uses a custom OPTIMIZER_URI instead of optimizer.evcc.io. */
+  optimizerSelfHosted?: boolean;
   /** What the optimizer controls instead of only advising: nothing, the home battery, or battery and loadpoints. */
   optimizerAutomatic?: OPTIMIZER_AUTOMATIC;
   /** Selected battery optimizer charging strategy. */
@@ -1010,6 +1022,7 @@ export enum CHARGER_STATUS_REASON {
   UNKNOWN = "unknown",
   WAITING_FOR_AUTHORIZATION = "waitingforauthorization",
   DISCONNECT_REQUIRED = "disconnectrequired",
+  WAITING_FOR_CHARGER = "waitingforcharger",
 }
 
 export enum LOADPOINT_TYPE {
@@ -1485,26 +1498,22 @@ export type TimeseriesEntry = [number, number];
 
 /** Expected solar production energy of a day. */
 export interface EnergyByDay {
-  /** Expected production energy in kWh. */
+  /** Start of the day in unix seconds. */
+  ts: number;
+  /** Expected production energy in Wh. Today counts from now on. */
   energy: number;
-  /** Forecast data covers the whole day. */
+  /** Forecast data reaches the end of the day. */
   complete: boolean;
 }
 
-/** Solar production forecast. */
+/** Solar production forecast per day. */
 export interface SolarDetails {
   /** Correction factor applied to the forecast based on past production. */
   scale?: number;
   /** Produced/forecasted ratio of the last hour, at most the long-term scale. Only present when meaningful (daylight, complete data, no curtailment). */
   nowcast?: number;
-  /** Expected production today. */
-  today?: EnergyByDay;
-  /** Expected production tomorrow. */
-  tomorrow?: EnergyByDay;
-  /** Expected production the day after tomorrow. */
-  dayAfterTomorrow?: EnergyByDay;
-  /** Expected production power over time. Adjusted to real production data if enabled, like the daily energies. */
-  timeseries?: TimeseriesEntry[];
+  /** Expected production per day, starting today. Adjusted to real production data if enabled. */
+  days?: EnergyByDay[];
 }
 
 /** Price, CO₂ and solar production forecasts. */
@@ -1513,8 +1522,10 @@ export interface Forecast {
   grid?: ForecastSlot[];
   /** CO₂ emission forecast in g/kWh per time slot. */
   co2?: ForecastSlot[];
-  /** Solar production forecast. */
-  solar?: SolarDetails;
+  /** Solar production forecast. Expected power over time. */
+  solar?: TimeseriesEntry[];
+  /** Solar production forecast per day. */
+  solarDetails?: SolarDetails;
   /** Charging cost forecast used by the plan optimizer per time slot. */
   planner?: ForecastSlot[];
   /** Grid export price forecast. Price per kWh in the configured currency per time slot. */
@@ -1538,7 +1549,7 @@ export interface UiForecastSlot {
   estimate?: boolean;
 }
 
-export interface UiSolarDetails extends Omit<SolarDetails, "timeseries"> {
+export interface UiSolarDetails extends SolarDetails {
   timeseries?: UiTimeseriesEntry[];
 }
 

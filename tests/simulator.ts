@@ -62,7 +62,13 @@ export async function startSimulator() {
   log(`wait until port ${port} is available`);
   await waitOn({ resources: [`tcp:${port}`], reverse: true, ...WAIT_OPTS });
 
-  const instance = spawn("vp", ["preview", "tests/simulator", "--port", port.toString()]);
+  const instance = spawn("vp", [
+    "preview",
+    "tests/simulator",
+    "--port",
+    port.toString(),
+    "--bypass-lock", // one preview per worker
+  ]);
 
   const steamLog = createSteamLog();
   instance.stdout.pipe(steamLog);

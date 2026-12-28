@@ -513,6 +513,12 @@ export default defineComponent({
 		top: calc(4.5rem + var(--safe-area-inset-top));
 	}
 }
+/* the header above wraps depending on its content, no fixed offset fits */
+@media (--phone-landscape) {
+	.sticky-top {
+		position: static;
+	}
+}
 .sticky-top th {
 	padding-top: 0.5rem;
 }

@@ -9,6 +9,7 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/evcc-io/evcc/util"
@@ -30,9 +31,14 @@ type credentials struct {
 	Expiration                           float64 // unix seconds
 }
 
+func (c *credentials) expiresIn() time.Duration {
+	return time.Until(time.Unix(int64(c.Expiration), 0))
+}
+
 type Identity struct {
 	*request.Helper
 	user, password string
+	mu             sync.Mutex
 	uid            string
 	creds          *credentials
 }
@@ -48,6 +54,13 @@ func NewIdentity(log *util.Logger, user, password string) *Identity {
 
 // Login authenticates with username/password to get new aws credentials
 func (v *Identity) Login() error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	return v.login()
+}
+
+func (v *Identity) login() error {
 	v.Client.Jar, _ = cookiejar.New(nil)
 
 	data := url.Values{
@@ -106,8 +119,6 @@ func (v *Identity) Login() error {
 	if err := res.ErrorInfo.Error(); err != nil {
 		return err
 	}
-
-	v.uid = res.UID
 
 	var token struct {
 		ErrorInfo
@@ -180,22 +191,38 @@ func (v *Identity) Login() error {
 		return err
 	}
 
-	v.creds = &creds.Credentials
+	v.uid, v.creds = res.UID, &creds.Credentials
 	return nil
 }
 
 // UID returns the logged in users uid
 func (v *Identity) UID() string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
 	return v.uid
+}
+
+func (v *Identity) signingCredentials() (*credentials, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if v.creds == nil || v.creds.expiresIn() <= time.Minute {
+		if err := v.login(); err != nil {
+			if v.creds == nil || v.creds.expiresIn() <= 0 {
+				return nil, fmt.Errorf("login failed: %w", err)
+			}
+		}
+	}
+
+	return v.creds, nil
 }
 
 // Sign signs an AWS request using identity's credentials
 func (v *Identity) Sign(req *http.Request, body io.ReadSeeker) error {
-	// refresh credentials
-	if v.creds == nil || time.Unix(int64(v.creds.Expiration), 0).Before(time.Now().Add(-time.Minute)) {
-		if err := v.Login(); err != nil {
-			return fmt.Errorf("login failed: %w", err)
-		}
+	creds, err := v.signingCredentials()
+	if err != nil {
+		return err
 	}
 
 	payloadHash, err := hashBody(body)
@@ -203,7 +230,7 @@ func (v *Identity) Sign(req *http.Request, body io.ReadSeeker) error {
 		return err
 	}
 
-	signV4(req, v.creds.AccessKeyId, v.creds.SecretKey, v.creds.SessionToken, Region, "execute-api", payloadHash, time.Now())
+	signV4(req, creds.AccessKeyId, creds.SecretKey, creds.SessionToken, Region, "execute-api", payloadHash, time.Now())
 	return nil
 }
 

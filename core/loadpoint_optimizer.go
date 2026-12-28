@@ -158,6 +158,11 @@ func (lp *Loadpoint) activeSuggestion() *types.Suggestion {
 // lateChargingHold returns true while all the plan goal still needs is reserved for late charging.
 // Charging on, e.g. from surplus, would use up what the window right before the plan time is to charge.
 func (lp *Loadpoint) lateChargingHold() bool {
+	// always charge is not held back
+	if lp.GetAlwaysCharge().Active() {
+		return false
+	}
+
 	precondition := lp.EffectivePlanStrategy().Precondition
 	planTime := lp.EffectivePlanTime()
 	if precondition <= 0 || planTime.IsZero() {
@@ -186,7 +191,7 @@ func (lp *Loadpoint) planDeadlineCritical() bool {
 		return false
 	}
 
-	required := lp.GetPlanRequiredDuration(goal, lp.EffectiveMaxPower())
+	required := lp.GetPlanRequiredDuration(goal, lp.PlanMaxPower())
 	if required <= 0 && lp.fullSocPlanContinues(goal, isSocBased) {
 		return true
 	}
@@ -206,15 +211,29 @@ func (lp *Loadpoint) planDeadlineCritical() bool {
 	return critical || lp.clock.Now().Before(lp.criticalSlotEnd)
 }
 
-// surplusRegime indicates that the suggested charge power matches the forecast
-// surplus, leaving the loadpoint to the pv loop instead of pinning it to a setpoint.
+// partialSurplusMargin keeps the pv loop charging when pv falls slightly short of the forecast
+const partialSurplusMargin = 0.9
+
+// surplusShare returns the forecast solar share of a suggested charge, leaving the loadpoint
+// to the pv loop instead of pinning it to a setpoint, or 0 to pin it.
 // This includes full power covered by forecast pv, also with export left over: pinned,
-// a pv shortfall would be drawn from home battery and grid. A charge the home battery
-// covers does not count: the pv loop sees its discharge as deficit.
-func (lp *Loadpoint) surplusRegime(s *types.Suggestion) bool {
+// a pv shortfall would be drawn from home battery and grid, and min power partly covered
+// by pv. A charge the home battery covers does not count: the pv loop sees its discharge as deficit.
+func (lp *Loadpoint) surplusShare(s *types.Suggestion) float64 {
+	if s.Action != actionCharge || s.BatteryDischarge > suggestionThreshold {
+		return 0
+	}
+
 	full := s.Charge >= lp.EffectiveMaxPower()-suggestionThreshold
-	covered := math.Abs(s.Grid) <= suggestionThreshold || full && s.Grid < 0
-	return s.Action == actionCharge && covered && s.BatteryDischarge <= suggestionThreshold
+	if math.Abs(s.Grid) <= suggestionThreshold || full && s.Grid < 0 {
+		return 1
+	}
+
+	if s.Grid > 0 && s.Grid < s.Charge && s.Charge <= lp.EffectiveMinPower()+suggestionThreshold {
+		return partialSurplusMargin * (s.Charge - s.Grid) / s.Charge
+	}
+
+	return 0
 }
 
 // optimizerCharging applies the optimizer's charging decision. It returns false
@@ -222,7 +241,7 @@ func (lp *Loadpoint) surplusRegime(s *types.Suggestion) bool {
 // to the regular pv control loop. Otherwise current and phases follow the
 // suggested power, only the level is the optimizer's decision.
 func (lp *Loadpoint) optimizerCharging(s *types.Suggestion) (bool, error) {
-	if lp.surplusRegime(s) {
+	if share := lp.surplusShare(s); share > 0 {
 		// the charge power matches the forecast surplus, which only holds on average-
 		// the pv loop tracks the measured one, so its timers must keep running
 		if lp.pvTimer.Equal(elapsed) {
@@ -230,7 +249,7 @@ func (lp *Loadpoint) optimizerCharging(s *types.Suggestion) (bool, error) {
 			lp.resetPVTimer()
 		}
 
-		lp.log.DEBUG.Printf("optimizer: charge (%.0fW), following pv surplus", s.Charge)
+		lp.log.DEBUG.Printf("optimizer: charge (%.0fW), following pv surplus (%.0f%% solar)", s.Charge, 100*share)
 		return false, nil
 	}
 

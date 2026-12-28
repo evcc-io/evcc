@@ -162,7 +162,7 @@ func Port() int {
 // GetStatus returns the OCPP runtime status
 func GetStatus() Status {
 	if instance == nil {
-		return Status{}
+		return Status{Stations: []stationStatus{}}
 	}
 	return instance.status()
 }
@@ -259,10 +259,28 @@ func (cs *CS) listen() error {
 	return nil
 }
 
+// ErrDisabled is returned if the service has been disabled using --disable-ocpp
+var ErrDisabled = errors.New("ocpp service disabled")
+
+var disabled bool
+
+// Disable prevents using the service, Instance returns ErrDisabled
+func Disable() {
+	disabled = true
+}
+
+// Disabled returns true if the service has been disabled. Unlike Instance, it does not start the service.
+func Disabled() bool {
+	return disabled
+}
+
 // Instance returns the central system, starting it once on first call. It
 // returns an error if the server fails to bind its port.
 func Instance() (*CS, error) {
 	if instance == nil {
+		if disabled {
+			return nil, ErrDisabled
+		}
 		return nil, errors.New("ocpp not configured")
 	}
 	return instance, started()

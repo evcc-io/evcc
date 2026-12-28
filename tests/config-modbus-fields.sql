@@ -19,7 +19,8 @@ CREATE TABLE `settings` (
 INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(1, 2, 'template', 'TCP Test', '', 'SunSpec Inverter', '{"host":"192.0.2.1","id":10,"modbus":"tcpip","port":5020,"template":"sunspec-inverter","usage":"pv"}');
 INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(2, 2, 'template', 'RTU/IP Test', '', 'SunSpec Inverter', '{"host":"198.51.100.1","id":20,"modbus":"rs485tcpip","port":8899,"template":"sunspec-inverter","usage":"pv"}');
 INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(3, 2, 'template', 'Serial Test', '', 'SunSpec Inverter', '{"baudrate":19200,"comset":"8E1","device":"/dev/ttyUSB5","id":30,"modbus":"rs485serial","template":"sunspec-inverter","usage":"pv"}');
+INSERT INTO configs(id, class, type, title, icon, product, value) VALUES(4, 2, 'template', 'TLS Test', '', 'SunSpec Inverter', '{"host":"127.0.0.1","id":40,"insecure":true,"modbus":"tcpip","port":1,"template":"sunspec-inverter","tls":true,"usage":"pv"}');
 
-INSERT INTO settings("key", value) VALUES('pvMeters', 'db:1,db:2,db:3');
+INSERT INTO settings("key", value) VALUES('pvMeters', 'db:1,db:2,db:3,db:4');
 
 COMMIT;

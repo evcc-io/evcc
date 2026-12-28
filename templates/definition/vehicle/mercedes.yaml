@@ -5,8 +5,12 @@ requirements:
   description:
     de: |
       Benötigt `access` und `refresh` Tokens. Anleitung zur Generierung hier: https://tinyurl.com/mbapi2020helptoken.
+
+      Mercedes sperrt die Push-Schnittstelle, wenn sich ein Konto in 18 verschiedenen Stunden ohne eine Pause von 6 Stunden verbindet. Dann sind für mindestens 6 Stunden nur Ladestand, Reichweite und Ladestatus verfügbar, Kilometerstand, Ladelimit, Klimatisierung und Position fehlen. Häufiges Abfragen, etwa mit dem Abfragemodus `always`, löst die Sperre aus.
     en: |
       Requires `access` and `refresh` tokens. Documentation here: https://tinyurl.com/mbapi2020helptoken.
+
+      Mercedes blocks the push API once an account has connected in 18 different hours without a 6 hour pause. For at least 6 hours only SoC, range and charge status are available then, odometer, charge limit, climater and position are missing. Frequent polling, e.g. with poll mode `always`, triggers the block.
 protocols: [http]
 cloud: true
 params:

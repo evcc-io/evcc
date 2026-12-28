@@ -34,6 +34,7 @@ type GridConnectionPoint struct {
 
 // gcpScenarios returns the optional MGCP scenarios the meter supports. The use case requires
 // power and both energy directions, ok is false if the meter cannot provide them.
+// Scenarios 2-4 are mandatory for the GCP actor ([MGCP-TS-002], [MGCP-TS-003], [MGCP-TS-004]).
 func gcpScenarios(meter api.Meter) (currents, voltages, ok bool) {
 	_, energy := api.Cap[api.MeterEnergy](meter)
 	_, returnEnergy := api.Cap[api.MeterReturnEnergy](meter)
@@ -75,6 +76,7 @@ func (c *EEBus) AddGridConnectionPoint(meter api.Meter) (*GridConnectionPoint, e
 		}
 	}
 
+	// GridConnectionPointOfPremises is a permitted GCP actor entity type (MGCP 3.2.2.1.1)
 	localDevice := c.service.LocalDevice()
 	entity := spine.NewEntityLocal(localDevice, model.EntityTypeTypeGridConnectionPointOfPremises, []model.AddressEntityType{gcpEntity}, 4*time.Second)
 
@@ -101,7 +103,7 @@ func (c *EEBus) AddGridConnectionPoint(meter api.Meter) (*GridConnectionPoint, e
 	return &GridConnectionPoint{log: c.log, uc: uc, currents: currents, voltages: voltages}, nil
 }
 
-// update publishes the grid measurement. Values missing from it are restated with error state.
+// update publishes the grid measurement. Values missing from it are restated with error state ([MGCP-003]).
 func (g *GridConnectionPoint) update(m types.Measurement) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -125,7 +127,7 @@ func (g *GridConnectionPoint) update(m types.Measurement) {
 	g.last = m
 }
 
-// invalidate restates all values with error state once no measurement arrived within timeout
+// invalidate restates all values with error state once no measurement arrived within timeout ([MGCP-003])
 func (g *GridConnectionPoint) invalidate(timeout time.Duration) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -159,6 +161,7 @@ func (g *GridConnectionPoint) Run(ctx context.Context, in <-chan util.Param, tim
 
 // publish writes the values of m, falling back to last with error state for missing values
 func (g *GridConnectionPoint) publish(m, last types.Measurement, stale bool) {
+	// timestamp of momentary and cumulated values ([MGCP-004], [MGCP-006])
 	now := time.Now()
 	errState := new(model.MeasurementValueStateTypeError)
 
@@ -171,18 +174,20 @@ func (g *GridConnectionPoint) publish(m, last types.Measurement, stale bool) {
 
 	var data []ucapi.UpdateData
 
+	// total grid power, positive on import ([MGCP-001], [MGCP-021])
 	power := m.Power
 	if stale {
 		power = last.Power
 	}
 	data = append(data, g.uc.UpdateDataPowerTotal(power, &now, state(false)))
 
-	// MGCP energy is in Wh
+	// MGCP energy is in Wh, consumed energy is the meter's import counter ([MGCP-008], [MGCP-041])
 	if v, missing := pick(m.Energy, last.Energy); v != nil {
 		data = append(data, g.uc.UpdateDataEnergyConsumed(*v*1e3, &now, state(missing), nil, nil))
 	}
+	// feed-in energy is negative in load convention ([MGCP-001], [MGCP-031])
 	if v, missing := pick(m.ReturnEnergy, last.ReturnEnergy); v != nil {
-		data = append(data, g.uc.UpdateDataEnergyFeedIn(*v*1e3, &now, state(missing), nil, nil))
+		data = append(data, g.uc.UpdateDataEnergyFeedIn(-*v*1e3, &now, state(missing), nil, nil))
 	}
 
 	if v, missing := pickPhases(m.Currents, last.Currents); g.currents && v != nil {

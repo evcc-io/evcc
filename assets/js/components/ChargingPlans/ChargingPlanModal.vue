@@ -78,6 +78,7 @@ export default defineComponent({
 		return {
 			isModalVisible: false,
 			id: undefined as string | number | undefined,
+			lastRepeatingPlansSave: Promise.resolve() as Promise<unknown>,
 		};
 	},
 	computed: {
@@ -160,7 +161,12 @@ export default defineComponent({
 			}
 		},
 		updateRepeatingPlans(plans: RepeatingPlan[]): void {
-			api.post(`${this.apiVehicle}plan/repeating`, plans);
+			const url = `${this.apiVehicle}plan/repeating`;
+			const save = () => api.post(url, plans);
+
+			// every save sends the full list, so wait for the previous one to keep edit order
+			const previousSave = this.lastRepeatingPlansSave;
+			this.lastRepeatingPlansSave = previousSave.then(save, save); // also after a failed save
 		},
 		updatePlanStrategy(strategy: PlanStrategy): void {
 			if (this.loadpoint?.socBasedPlanning) {
