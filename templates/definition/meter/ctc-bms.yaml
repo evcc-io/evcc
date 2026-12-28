@@ -35,8 +35,8 @@ params:
     type: float
     example: "0.8"
     description:
-      en: Effective power factor
-      de: Effektiver Leistungsfaktor
+      en: Power factor (required for compressor)
+      de: Leistungsfaktor (Pflicht für Verdichter)
     help:
       en: Required for compressor estimates. Enter a calibrated value greater than 0 and at most 1.
       de: Für den Verdichter einen kalibrierten Wert größer als 0 und höchstens 1 eingeben.

@@ -10,11 +10,11 @@ requirements:
     en: |
       Tested with EcoZenith i250 and EcoAir 406 via a Modbus TCP-to-RTU gateway. For other controllers, verify the required [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf) registers and scaling first.
 
-      Experimental. Requires the DHW temperature (62276) and read/write access to the extra hot water timer (61503, FC03/FC16, 30-minute units). Reserve the timer for evcc. Smart mode can renew the boost or override manual changes. The auxiliary heater may run. Use a separate power meter.
+      Experimental. Requires the DHW temperature (62276) and read/write access to the extra hot water timer (61503, FC03/FC16, 30-minute units). Reserve the timer for evcc. Each boost lasts 30 minutes. On the i250, writing 1 again does not extend it. Smart mode can start another boost after expiry and override manual changes. Dimming cancels extra hot water only. It cannot limit heating power. The auxiliary heater may run. Use a separate power meter.
     de: |
       Getestet mit EcoZenith i250 und EcoAir 406 über ein Modbus-TCP-zu-RTU-Gateway. Bei anderen Reglern zuerst die benötigten [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf)-Register und Skalierungsfaktoren prüfen.
 
-      Experimentell. Erfordert die Warmwassertemperatur (62276) und Lese- und Schreibzugriff auf den Timer für Extra-Warmwasser (61503, FC03/FC16, 30-Minuten-Schritte). Timer ausschließlich mit evcc nutzen. Der Smart-Modus kann den Boost verlängern oder manuelle Änderungen überschreiben. Der Heizstab kann anlaufen. Separaten Leistungsmesser verwenden.
+      Experimentell. Erfordert die Warmwassertemperatur (62276) und Lese- und Schreibzugriff auf den Timer für Extra-Warmwasser (61503, FC03/FC16, 30-Minuten-Schritte). Timer ausschließlich mit evcc nutzen. Ein Boost dauert 30 Minuten. Beim i250 verlängert erneutes Schreiben von 1 die Laufzeit nicht. Der Smart-Modus kann nach Ablauf erneut starten und manuelle Änderungen überschreiben. Dimmen beendet nur Extra-Warmwasser und begrenzt die Heizleistung nicht. Der Heizstab kann anlaufen. Separaten Leistungsmesser verwenden.
 protocols: [modbus]
 params:
   - name: modbus
@@ -25,7 +25,7 @@ render: |
   type: sgready
   getmode:
     source: js
-    in:
+    in: &timer
       - name: ticks
         type: int
         config:
@@ -36,37 +36,44 @@ render: |
             type: holding
             encoding: uint16
     script: |
-      if (ticks > 1) throw new Error("Unexpected CTC timer, check local override");
-      ticks === 1 ? 3 : 2
+      if (ticks > 20) throw new Error("Invalid CTC timer");
+      ticks > 0 ? 3 : 2
   setmode:
-    source: switch
-    switch:
-    - case: 1
-      set:
-        source: error
-        error: ErrNotAvailable
-    - case: 2
-      set:
-        source: const
-        value: 0
-        set:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 61503
-            type: writemultiple
-            encoding: uint16
-    - case: 3
-      set:
-        source: const
-        value: 1
-        set:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 61503
-            type: writemultiple
-            encoding: uint16
+    source: go
+    in: *timer
+    script: |
+      // Dim and normal cancel boost. Avoid repeated writes while dimmed.
+      value := -2 // reject invalid modes or timer readings
+      if ticks <= 20 {
+        switch mode {
+        case 1, 2:
+          value = -1
+          if ticks > 0 { value = 0 }
+        case 3:
+          value = 1
+        }
+      }
+      value
+    out:
+      - name: value
+        type: int
+        config:
+          source: switch
+          switch:
+          - case: -1
+            set:
+              source: sequence
+              set: []
+          - case: 0
+            set: &writeTimer
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 61503
+                type: writemultiple
+                encoding: uint16
+          - case: 1
+            set: *writeTimer
   temp:
     source: js
     in:
@@ -82,3 +89,4 @@ render: |
     script: |
       if (dhw < 0 || dhw > 1000) throw new Error("Invalid DHW temperature");
       dhw / 10
+  {{ include "heatpumpswitch" . }}
