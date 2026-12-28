@@ -32,7 +32,7 @@ require (
 	github.com/enbility/spine-go v0.8.0
 	github.com/evcc-io/openapi-mcp v0.7.0
 	github.com/evcc-io/optimizer v0.0.0-20261223171458-cf86ebb821c0
-	github.com/evcc-io/rct v0.3.0
+	github.com/evcc-io/rct v0.3.1-0.20261228143115-9535c146187c
 	github.com/fatih/structs v1.1.0
 	github.com/fwelvering/stellantis-ssdp v0.1.2
 	github.com/getkin/kin-openapi v0.153.0

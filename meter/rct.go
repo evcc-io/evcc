@@ -19,9 +19,6 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// rctMaxACPowerW is the maximum AC power of the inverter ("Pac max."), missing in the rct package
-const rctMaxACPowerW rct.Identifier = 0x9A67600D // float32
-
 // RCT implements the api.Meter interface
 type RCT struct {
 	implement.Caps
@@ -160,7 +157,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 
 	if m.usage != "grid" && maxACPower == nil {
 		// read once, retrying a value the device does not provide would block each update
-		if v, err := positiveFloat(func() (float64, error) { return m.queryFloat(rctMaxACPowerW) })(); err == nil {
+		if v, err := positiveFloat(func() (float64, error) { return m.queryFloat(rct.InverterMaxACPowerW) })(); err == nil {
 			maxACPower = func() float64 { return v }
 		} else {
 			util.NewLogger("rct").WARN.Printf("maxacpower: %v", err)
