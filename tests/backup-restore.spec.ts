@@ -10,6 +10,7 @@ import {
 import fs from "fs";
 
 test.use({ baseURL: baseUrl() });
+test.describe.configure({ mode: "parallel" });
 
 const ADMIN_PASSWORD = "secret";
 const AUTH_FLAGS = ["--disable-onboarding"];
