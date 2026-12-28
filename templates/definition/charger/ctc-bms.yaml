@@ -1,0 +1,87 @@
+template: ctc-bms
+products:
+  - brand: CTC
+    description:
+      en: EcoZenith i250 with EcoAir 406 (monitoring only)
+      de: EcoZenith i250 mit EcoAir 406 (nur Anzeige)
+group: heating
+requirements:
+  description:
+    en: |
+      Connect via Modbus TCP to a [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf) gateway. Monitoring only. Shows radiator water temperature (62006) and the lower tank setpoint (62274). Control commands are rejected. Use a separate power meter.
+    de: |
+      Per Modbus TCP mit einem [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf)-Gateway verbinden. Nur Anzeige von Heizwasser (62006) und Solltemperatur des unteren Speichers (62274). Steuerbefehle werden abgelehnt. Separaten Leistungsmesser verwenden.
+protocols: [modbus]
+params:
+  - name: modbus
+    choice: ["tcpip"]
+    id: 1
+    timeout: 10s
+render: |
+  type: custom
+  features: [heating, integrateddevice, continuous]
+  icon: heatpump
+  enabled:
+    source: const
+    value: false
+  enable:
+    source: js
+    script: throw new Error("CTC BMS is read-only")
+  maxcurrent:
+    source: js
+    script: throw new Error("CTC BMS is read-only")
+  status:
+    source: js
+    in:
+      - name: operatingState
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 62017
+            type: holding
+            encoding: int16
+      - name: alarms
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 65001
+            type: holding
+            encoding: uint16
+    script: |
+      if (alarms & 255) throw new Error("CTC alarm");
+      if (operatingState < 0 || operatingState > 6) throw new Error("Unknown CTC state");
+      operatingState >= 3 && operatingState <= 5 ? "C" : "B"
+  temp:
+    source: js
+    in:
+      - name: tank
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 62006
+            type: holding
+            encoding: int16
+    script: |
+      if (tank < 0 || tank > 1000) throw new Error("Invalid tank temperature");
+      tank / 10
+  limittemp:
+    source: js
+    in:
+      - name: target
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 62274
+            type: holding
+            encoding: int16
+    script: |
+      if (target < 0 || target > 1000) throw new Error("Invalid tank target");
+      Math.round(target / 10)
