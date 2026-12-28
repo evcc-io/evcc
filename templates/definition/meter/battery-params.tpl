@@ -23,7 +23,11 @@ maxdischargepower: {{ .maxdischargepower }} # W
 {{- or (int .gridchargepower) .maxchargepower }}
 {{- end }}
 
-{{/* same as plugin config, for templates with a device default for maxchargepower */}}
+{{/* same as plugin config, for templates with a device default for maxchargepower. Capped at the device value unless maxchargepower is configured */}}
 {{ define "gridchargepower-source" }}
-{{- if int .gridchargepower }}{source: const, value: {{ int .gridchargepower }}}{{ else }}{{ index . "maxchargepower:default" }}{{ end }}
+{{- $max := index . "maxchargepower:default" }}
+{{- if not (int .gridchargepower) }}{{ $max }}
+{{- else if int .maxchargepower }}{source: const, value: {{ int .gridchargepower }}}
+{{- else }}{source: default, value: {{ int .gridchargepower }}, limit: true, default: {{ $max }}}
+{{- end }}
 {{- end }}
