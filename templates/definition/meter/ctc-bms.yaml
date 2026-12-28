@@ -33,9 +33,13 @@ params:
       de: Komponente
   - name: powerfactor
     type: float
+    example: "0.8"
     description:
-      en: Effective power factor (compressor only)
-      de: Effektiver Leistungsfaktor (nur Verdichter)
+      en: Effective power factor
+      de: Effektiver Leistungsfaktor
+    help:
+      en: Required for compressor estimates. Enter a calibrated value greater than 0 and at most 1.
+      de: Für den Verdichter einen kalibrierten Wert größer als 0 und höchstens 1 eingeben.
   - name: phasevoltage
     type: int
     default: 230
@@ -68,6 +72,10 @@ render: |
       if (heater < 0 || heater === 32767) throw new Error("Invalid heater power");
       heater * 100
   {{- else }}
+  {{- $pf := float64 .powerfactor }}
+  {{- if not (and (gt $pf 0.0) (le $pf 1.0)) }}
+  {{- fail "Set effective power factor for the compressor (0 < powerfactor <= 1)" }}
+  {{- end }}
       - name: currentRaw
         type: int
         config:
@@ -93,11 +101,9 @@ render: |
             register: 641
             count: 10
     script: |
-      var pf = Number({{ .powerfactor | default "0" | quote }});
       var volts = Number({{ .phasevoltage | quote }});
       var phases = Number({{ .phasecount | quote }});
-      if (!(pf > 0 && pf <= 1)) throw new Error("Set effective power factor (0..1]");
       if (!(volts >= 180 && volts <= 270) || (phases !== 1 && phases !== 3)) throw new Error("Invalid supply");
       if (currentRaw < 0 || currentRaw === 32767 || relays === -9999 || relays === -1) throw new Error("Invalid compressor data");
-      (relays & 1) ? currentRaw / 10 * phases * volts * pf : 0
+      (relays & 1) ? currentRaw / 10 * phases * volts * {{ $pf }} : 0
   {{- end }}
