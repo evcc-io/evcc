@@ -76,18 +76,35 @@ param's `default`. `render` uses it as `{{ .<param>:default }}`, the UI shows
 the device value below the field, see `default` from device in
 `templates/README.md`. Speedwire params use a `service:` with `fallback: true` instead.
 
-`fallback` returns `value` if set and non-zero, otherwise reads the
-`fallback` source once (failures and zero readings retry). With `set` it writes that value,
-optionally `scale`d, ignoring the value passed in:
+`default` returns `value` if set and non-zero, otherwise reads the
+`default` source once (failures and zero readings retry). A real 0 can't be configured.
+It has no `scale`: `value` and the reading must both be in the native unit (W, kWh),
+so scale the reading in the `default` source:
 
 ```yaml
-- source: fallback
-  value: {{ .maxchargepower }}
-  fallback:
+maxchargepower:
+  source: default
+  value: {{ .maxchargepower }} # W
+  default:
     source: modbus # device maximum
+    scale: 100 # 0.1 kW to W
+```
+
+`write` is a setter that writes the value read from `get` to `set` and ignores
+the value passed in, e.g. to write a limit when switching the battery mode.
+The write fails without writing if `get` fails, e.g. no `value` and the `default`
+source can't be read. `scale` of the `set` source converts the native unit to
+the register unit. For a fixed value use `const` with `set` instead:
+
+```yaml
+- source: write
+  get: {{ .maxchargepower:default }} # W
   set:
     source: modbus # limit register
+    scale: 0.1 # W to 0.01 kW
 ```
+
+`get` is read with the type of the setter, integer setters get a rounded value.
 
 Local network discovery lives in `util/discovery` (mDNS, SSDP, neighbor table,
 reverse DNS; no raw sockets, no port scans) and feeds `network/hosts`,

@@ -27,9 +27,9 @@ render: |
 	require.NoError(t, err)
 	assert.YAMLEq(t, `
 maxacpower:
-  source: fallback
+  source: default
   value: 4000
-  fallback:
+  default:
     source: modbus
     id: 5
     uri: foo:502
@@ -49,9 +49,9 @@ render: |
 	require.NoError(t, err)
 	assert.YAMLEq(t, `
 maxacpower:
-  source: fallback
+  source: default
   value: 0
-  fallback:
+  default:
     source: modbus
     id: 5
     device: /dev/foo
@@ -93,9 +93,9 @@ render: |
 	require.NoError(t, err)
 	assert.YAMLEq(t, `
 maxacpower:
-  source: fallback
+  source: default
   value: 0
-  fallback:
+  default:
     source: sunspec
     id: 1
     uri: foo:502
