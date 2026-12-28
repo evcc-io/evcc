@@ -424,6 +424,13 @@ params:
     description:
       en: Maximum discharge current
       de: Maximaler Entladestrom
+  - name: maxchargecurrent
+    unit: A
+    type: int
+    usages: ["battery"]
+    description:
+      en: Maximum charge current
+      de: Maximaler Ladestrom
   - name: gridchargeexempt
     type: bool
     usages: ["battery"]
