@@ -335,6 +335,21 @@ func (p *Param) IsZero(s string) bool {
 }
 
 // yamlQuote quotes strings for yaml if they would otherwise by modified by the unmarshaler
+// validateType checks that the value of a numeric param is a number
+func (p *Param) validateType(value string) error {
+	var err error
+	switch p.Type {
+	case TypeInt:
+		_, err = cast.ToInt64E(value)
+	case TypeFloat:
+		_, err = cast.ToFloat64E(value)
+	}
+	if err != nil {
+		return fmt.Errorf("%s is not a valid %s", value, strings.ToLower(p.Type.String()))
+	}
+	return nil
+}
+
 func (p *Param) yamlQuote(value string) string {
 	if p.Type != TypeString {
 		return value
