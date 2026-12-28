@@ -28,6 +28,8 @@ Some devices need the limits written back, because a mode changes a limit regist
 | `discharge` (5) | device specific | restore `maxdischargepower` | `maxdischargepower` |
 
 - Only restore a limit that another mode changes. A device that leaves its limits alone needs neither value written
+- The same applies to `minsoc` and `maxsoc`: only write them if there is no other way, that is if holding or charging works by raising the discharge floor (e.g. `limitsoc`), or if a command requires a target SoC. Prefer blocking discharge by power or current. Writing it needlessly overwrites the limits set on the device, with 0 or 100 if the param is left empty
+- Use `minsoc+set` and `maxsoc+set` only in templates that write the value
 - Every mode has to work from every other mode. Do not rely on `normal` being applied in between
 - `discharge` is forced discharge to grid. It is only used if the user enables grid discharge
 - Without a separate setpoint register, `charge` writes `gridchargepower` to the charge limit (SolarEdge Hybrid). All other modes that allow charging must restore `maxchargepower`
