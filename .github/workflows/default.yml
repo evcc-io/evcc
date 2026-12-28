@@ -196,7 +196,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        include:
+          # file name patterns of about equal test time, shard 3 takes new specs
+          - shard: 1
+            files: tests/config-[a-l]
+          - shard: 2
+            files: tests/(config-[^a-l]|(?!config-)[a-e])
+          - shard: 3
+            files: tests/[^a-e]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -261,7 +268,7 @@ jobs:
           key: ${{ runner.os }}-playwright-${{ env.PLAYWRIGHT_VERSION }}
 
       - name: Run tests
-        run: vpx playwright test --shard=${{ matrix.shard }}/3
+        run: vpx playwright test "${{ matrix.files }}"
         timeout-minutes: 20
         env:
           TZ: Europe/Berlin
