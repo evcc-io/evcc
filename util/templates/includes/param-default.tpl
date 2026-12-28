@@ -1,8 +1,8 @@
 {{/* plugin config of the `<param>:default` value, args: ctx, value, config (param default), default (rendered config), modbus (add device connection) */}}
 {{ define "param-default" }}
-source: fallback
+source: default
 value: {{ with .value }}{{ . }}{{ end }}
-fallback:
+default:
   {{- .default | nindent 2 }}
   {{- if .modbus }}
   {{- /* a fixed id addresses another unit */}}
