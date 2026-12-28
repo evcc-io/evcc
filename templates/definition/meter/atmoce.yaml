@@ -274,26 +274,6 @@ render: |
         set:
           source: sequence
           set:
-            {{- if eq .firmware "<01.01.00.28.15" }}
-            - source: const
-              value: 2 # Exit forced charging/discharging
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60310 # Energy Storage Forced Charging/Discharging
-                  type: writemultiple
-                  decode: uint16
-            {{- else }}
-            - source: const
-              value: 1 # Remote Communication
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60301 # Energy Storage Communication Control Mode
-                  type: writemultiple
-                  decode: uint16
             - source: const
               value: 0
               set:
@@ -304,7 +284,7 @@ render: |
                   type: writemultiple
                   decode: uint16
             - source: const
-              value: 4 # Self-consumption
+              value: 2 # Exit forced charging/discharging
               set:
                 source: modbus
                 {{- include "modbus" . | indent 14 }}
@@ -312,6 +292,7 @@ render: |
                   address: 60310 # Energy Storage Forced Charging/Discharging
                   type: writemultiple
                   decode: uint16
+            {{- if eq .firmware ">=01.01.00.28.15" }}
             - source: const
               value: 0xFFFFFFFF # No limit
               set:
@@ -335,15 +316,6 @@ render: |
         set:
           source: sequence
           set:
-            - source: const
-              value: 1 # Remote Communication
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60301 # Energy Storage Communication Control Mode
-                  type: writemultiple
-                  decode: uint16
             - source: const
               value: 0
               set:
@@ -386,15 +358,6 @@ render: |
         set:
           source: sequence
           set:
-            - source: const
-              value: 1 # Remote Communication
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60301 # Energy Storage Communication Control Mode
-                  type: writemultiple
-                  decode: uint16
             - source: const
               value: {{ .maxsoc }}
               set:
@@ -447,15 +410,6 @@ render: |
           source: sequence
           set:
             - source: const
-              value: 1 # Remote Communication
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60301 # Energy Storage Communication Control Mode
-                  type: writemultiple
-                  decode: uint16
-            - source: const
               value: 0
               set:
                 source: modbus
@@ -497,15 +451,6 @@ render: |
         set:
           source: sequence
           set:
-            - source: const
-              value: 1 # Remote Communication
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60301 # Energy Storage Communication Control Mode
-                  type: writemultiple
-                  decode: uint16
             - source: const
               value: {{ .minsoc }}
               set:
@@ -563,7 +508,7 @@ render: |
         source: sequence
         set:
           - source: const
-            value: 1 # Remote Communication
+            value: 1 # Remote control
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -584,15 +529,26 @@ render: |
       source: convert
       convert: bool2int
       set:
-        source: const
-        value: 0xFFFFFFFF # No limit
+        source: sequence
         set:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 60326 # Grid Maximum Import Power (kW * 1000)
-            type: writemultiple
-            encoding: uint32
+          - source: const
+            value: 0xFFFFFFFF # No limit
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 8 }}
+              register:
+                address: 60326 # Grid Maximum Import Power (kW * 1000)
+                type: writemultiple
+                encoding: uint32
+          - source: const
+            value: 0 # Local control
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 60301 # Energy Storage Communication Control Mode
+                type: writemultiple
+                decode: uint16
   dimmed:
     source: go
     in:
@@ -605,7 +561,16 @@ render: |
             address: 60326 # Grid Maximum Import Power (kW * 1000)
             type: holding
             decode: uint32
-    script: limit == 0
+      - name: controlmode
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 60301 # Energy Storage Communication Control Mode
+            type: holding
+            decode: uint16
+    script: limit == 0 && controlmode == 1
   {{- end }}
   {{- include "battery-minmaxsoc" . }}
   {{- end }}

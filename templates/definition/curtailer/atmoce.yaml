@@ -31,11 +31,20 @@ render: |
               address: 60322 # Photovoltaic Maximum Power (kW * 1000)
               type: writemultiple
               encoding: uint32
+        - source: const
+          value: 0 # Local control
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 60301 # Energy Storage Communication Control Mode
+              type: writemultiple
+              decode: uint16
     default:
       source: sequence
       set:
         - source: const
-          value: 1 # Remote Communication
+          value: 1 # Remote control
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -62,6 +71,15 @@ render: |
             address: 60322 # Photovoltaic Maximum Power (kW * 1000)
             type: holding
             decode: uint32
+      - name: controlmode
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 60301 # Energy Storage Communication Control Mode
+            type: holding
+            decode: uint16
       - name: maxacpower
         type: int
         config:
@@ -69,7 +87,7 @@ render: |
           value: {{ .maxacpower }}
     script: |
       percent := 100
-      if limit != 0xFFFFFFFF && maxacpower > 0 {
+      if limit != 0xFFFFFFFF && maxacpower > 0 && controlmode == 1 {
         // round, the watt conversion does not reproduce the written percent exactly
         percent = (limit*100 + maxacpower/2) / maxacpower
       }
