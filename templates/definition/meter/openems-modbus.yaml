@@ -123,6 +123,8 @@ params:
       en: battery control API timeout
     usages: ["battery"]
   - preset: battery-params
+  - name: maxchargepower+set
+  - name: gridchargepower+set
 render: |
   type: custom
   {{- if eq .usage "grid" }} 
@@ -205,11 +207,11 @@ render: |
               address: {{ .battery_set_register }}
               type: writemultiple
               encoding: float32
-      {{- if .maxchargepower }}
+      {{- if include "gridchargepower-setpoint" . }}
       - case: 3 # charge
         set:
           source: const
-          value: {{ mul .maxchargepower -1 }} # charge power is negative
+          value: {{ mul (include "gridchargepower-setpoint" .) -1 }} # charge power is negative
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -220,4 +222,5 @@ render: |
       {{- end }}
   {{- end }}
   {{- include "battery-params" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}
