@@ -30,7 +30,7 @@ type DynamicConfig struct {
 	SmartCostLimit           *float64  `json:"smartCostLimit"`
 	SmartFeedInPriorityLimit *float64  `json:"smartFeedInPriorityLimit"`
 	SolarShare               float64   `json:"solarShare"`
-	SolarShareHysteresis     float64   `json:"solarShareHysteresis"`
+	SolarShareHysteresis     *float64  `json:"solarShareHysteresis"` // nil keeps the current value
 	DemandPredictor          string    `json:"demandPredictor,omitempty"`
 	PlanEnergy               float64   `json:"planEnergy"`
 	PlanTime                 time.Time `json:"planTime"`
@@ -82,7 +82,9 @@ func (payload DynamicConfig) Apply(lp API) error {
 		lp.SetSmartFeedInPriorityLimit(payload.SmartFeedInPriorityLimit),
 	)
 	lp.SetSolarShare(payload.SolarShare)
-	lp.SetSolarShareHysteresis(payload.SolarShareHysteresis)
+	if payload.SolarShareHysteresis != nil {
+		lp.SetSolarShareHysteresis(*payload.SolarShareHysteresis)
+	}
 	lp.SetDemandPredictor(payload.DemandPredictor)
 
 	lp.SetThresholds(payload.Thresholds)

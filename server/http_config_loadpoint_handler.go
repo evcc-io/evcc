@@ -41,7 +41,7 @@ func getLoadpointDynamicConfig(lp loadpoint.API) loadpoint.DynamicConfig {
 		SmartCostLimit:           lp.GetSmartCostLimit(),
 		SmartFeedInPriorityLimit: lp.GetSmartFeedInPriorityLimit(),
 		SolarShare:               lp.GetSolarShare(),
-		SolarShareHysteresis:     lp.GetSolarShareHysteresis(),
+		SolarShareHysteresis:     new(lp.GetSolarShareHysteresis()),
 		DemandPredictor:          lp.GetDemandPredictor(),
 		Thresholds:               lp.GetThresholds(),
 		Soc:                      lp.GetSocConfig(),

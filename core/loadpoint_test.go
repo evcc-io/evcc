@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -1079,6 +1080,7 @@ func TestPVSolarShareHysteresis(t *testing.T) {
 			{name: "continues within hysteresis", share: 0.6, hysteresis: 0.2, enabled: true, solar: 0.41, charge: true},
 			{name: "stops below hysteresis", share: 0.6, hysteresis: 0.2, enabled: true, solar: 0.39},
 			{name: "stops at share without hysteresis", share: 0.6, enabled: true, solar: 0.59},
+			{name: "invalid hysteresis is ignored", share: 0.6, hysteresis: math.NaN(), enabled: true, solar: 0.59},
 			{name: "full share continues", share: 1, hysteresis: 0.2, enabled: true, solar: 0.81, charge: true},
 			{name: "full share stops", share: 1, hysteresis: 0.2, enabled: true, solar: 0.79},
 			{name: "limited to zero share", share: 0.1, hysteresis: 0.5, enabled: true, solar: 0.01, charge: true},

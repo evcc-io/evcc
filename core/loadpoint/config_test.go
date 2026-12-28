@@ -61,3 +61,14 @@ func TestSplitConfigPlanStrategy(t *testing.T) {
 		})
 	}
 }
+
+// TestSplitConfigSolarShareHysteresis verifies that an omitted hysteresis is distinguished from zero
+func TestSplitConfigSolarShareHysteresis(t *testing.T) {
+	dynamic, _, err := SplitConfig(map[string]any{"title": "foo"})
+	require.NoError(t, err)
+	assert.Nil(t, dynamic.SolarShareHysteresis)
+
+	dynamic, _, err = SplitConfig(map[string]any{"solarShareHysteresis": 0})
+	require.NoError(t, err)
+	assert.Equal(t, new(0.0), dynamic.SolarShareHysteresis)
+}

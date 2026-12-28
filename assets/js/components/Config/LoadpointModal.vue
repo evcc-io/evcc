@@ -779,7 +779,7 @@ export default {
 		solarShareHysteresisPercent: {
 			get(): number {
 				// avoid floating point artifacts
-				return Math.round(this.values.solarShareHysteresis * 1000) / 10;
+				return Math.round((this.values.solarShareHysteresis ?? 0) * 1000) / 10;
 			},
 			set(value: number | string) {
 				this.values.solarShareHysteresis = Math.min(Math.max(Number(value), 0), 100) / 100;
@@ -791,10 +791,14 @@ export default {
 			if (!hysteresis) {
 				return this.$t("config.loadpoint.solarShareHysteresisHelpZero", { slider });
 			}
+			const enable = Math.round((this.values.solarShare ?? 1) * 1000) / 10;
+			// same limit as in the control loop
+			const disable = Math.min(enable, Math.max(0, enable - hysteresis));
+			const fmt = (value: number) => this.fmtPercentage(value, value % 1 ? 1 : 0);
 			return this.$t("config.loadpoint.solarShareHysteresisHelp", {
 				slider,
-				enable: this.fmtPercentage(100),
-				disable: this.fmtPercentage(100 - hysteresis, hysteresis % 1 ? 1 : 0),
+				enable: fmt(enable),
+				disable: fmt(disable),
 			});
 		},
 		thresholdsSet(): boolean {

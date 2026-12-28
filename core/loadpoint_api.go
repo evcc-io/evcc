@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -1092,6 +1093,11 @@ func (lp *Loadpoint) GetSolarShareHysteresis() float64 {
 
 // SetSolarShareHysteresis sets the amount the solar share may drop below its setting before charging stops
 func (lp *Loadpoint) SetSolarShareHysteresis(val float64) {
+	if math.IsNaN(val) {
+		lp.log.WARN.Println("ignoring invalid solar share hysteresis")
+		return
+	}
+
 	lp.Lock()
 	defer lp.Unlock()
 

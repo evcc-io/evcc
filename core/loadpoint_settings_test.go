@@ -1,6 +1,7 @@
 package core
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -52,6 +53,7 @@ func TestSettingsRoundtrip(t *testing.T) {
 	lp.SetSmartFeedInPriorityLimit(&feedInPriority)
 	lp.SetBatteryBoostLimit(90)
 	lp.SetSolarShareHysteresis(0.2)
+	lp.SetSolarShareHysteresis(math.NaN()) // ignored
 	lp.SetThresholds(thresholds)
 	lp.SetSocConfig(soc)
 	require.NoError(t, lp.SetPlanEnergy(planTime, 7))

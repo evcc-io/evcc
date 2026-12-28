@@ -1994,7 +1994,7 @@ func (lp *Loadpoint) effectiveDisableShare(batteryPower float64) float64 {
 	share := lp.effectiveSolarShare(batteryPower)
 
 	hysteresis := lp.GetSolarShareHysteresis()
-	if hysteresis <= 0 || lp.activeSuggestion() != nil || lp.batteryBelowPrioritySoc(batteryPower) {
+	if math.IsNaN(hysteresis) || hysteresis <= 0 || lp.activeSuggestion() != nil || lp.batteryBelowPrioritySoc(batteryPower) {
 		return share
 	}
 
