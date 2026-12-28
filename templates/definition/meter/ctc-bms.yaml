@@ -2,15 +2,19 @@ template: ctc-bms
 products:
   - brand: CTC
     description:
-      en: EcoZenith i250 with EcoAir 406
-      de: EcoZenith i250 mit EcoAir 406
+      en: BMS (power meter)
+      de: BMS (Leistungsmessung)
 group: heating
 requirements:
   description:
     en: |
-      Connect via Modbus TCP to a [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf) gateway. Estimated compressor power requires legacy FC04 registers 645 and 650, balanced phase currents and a calibrated effective power factor. Select the immersion heater (62168) separately.
+      Tested with EcoZenith i250 and EcoAir 406 via a Modbus TCP-to-RTU gateway. For other controllers, verify the required [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf) registers and scaling first.
+
+      Select one component per meter. Immersion heater power uses 62168 (FC03, 0.1 kW). The compressor estimate requires the legacy FC04 block 641–650 with current (645, 0.1 A) and relay state (650, bit 0), balanced phase currents and a calibrated effective power factor.
     de: |
-      Per Modbus TCP mit einem [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf)-Gateway verbinden. Geschätzte Verdichterleistung erfordert die älteren FC04-Register 645 und 650, symmetrische Phasenströme und einen kalibrierten effektiven Leistungsfaktor. Heizstab (62168) separat auswählen.
+      Getestet mit EcoZenith i250 und EcoAir 406 über ein Modbus-TCP-zu-RTU-Gateway. Bei anderen Reglern zuerst die benötigten [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf)-Register und Skalierungsfaktoren prüfen.
+
+      Pro Zähler eine Komponente wählen. Die Heizstableistung nutzt 62168 (FC03, 0,1 kW). Die Schätzung der Verdichterleistung erfordert den älteren FC04-Block 641–650 mit Strom (645, 0,1 A) und Relaisstatus (650, Bit 0), symmetrische Phasenströme und einen kalibrierten effektiven Leistungsfaktor.
 protocols: [modbus]
 params:
   - name: usage
