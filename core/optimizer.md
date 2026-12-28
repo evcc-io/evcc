@@ -41,11 +41,9 @@ By default the optimizer plans on the forecasts as they are. A risk profile make
 
 ### Measured value blending
 
-The solar forecast and the base load profile are anchored to the current situation
-using the last completed 15min metrics slot, decaying linearly over 4 slots:
-
-- base load: the measured home consumption replaces the first slot and decays into the profile
-- solar: the scale factor measured production/forecasted production is applied to the first slot and decays towards 1
+The base load profile is anchored to the current situation using the last completed 15min metrics slot:
+the measured home consumption replaces the first slot and decays linearly into the profile over 4 slots.
+The solar forecast is anchored by the solar nowcast instead.
 
 ### Solar nowcast
 
