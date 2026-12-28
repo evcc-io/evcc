@@ -69,6 +69,7 @@ export type TemplateParam = {
   Choice?: string[];
   Service?: string;
   Fallback?: boolean; // empty value is read from the device, service provides the same value
+  Requires?: string[]; // required params for reading the value from the device
   Usages?: TemplateParamUsage[];
   Class?: DeviceType;
   Usage?: string; // context the nested device modal opens with, e.g. "heating"
@@ -265,7 +266,39 @@ export const createServiceEndpoints = (params: TemplateParam[]): ParamService[] 
     .filter((endpoint): endpoint is ParamService => endpoint !== null);
 };
 
+// the field of the selected modbus connection is filled, either one if none is selected
+const hasConnection = (values: Record<string, any>): boolean => {
+  switch (values["modbus"]) {
+    case undefined:
+    case "":
+      return !!(values["host"] || values["device"]);
+    case "rs485serial":
+      return !!values["device"];
+    default:
+      return !!values["host"];
+  }
+};
+
+// all params needed for reading the plugin default are filled
+export const hasRequired = (param: TemplateParam, values: Record<string, any>): boolean =>
+  (param.Requires || []).every((name) =>
+    name === "modbus" ? hasConnection(values) : values[name]
+  );
+
+// reads the plugin default of a param from the device
+async function loadParamDefault(deviceType: DeviceType, name: string, values: DeviceValues) {
+  try {
+    const { data } = await api.post(`config/default/${deviceType}/${name}`, values, {
+      validateStatus: (status) => status >= 200 && status < 500,
+    });
+    return Array.isArray(data) ? (data as ServiceValue[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export const fetchServiceValues = async (
+  deviceType: DeviceType,
   templateParams: TemplateParam[],
   values: DeviceValues,
   retry?: (name: string, seconds: number) => void
@@ -273,8 +306,13 @@ export const fetchServiceValues = async (
   const endpoints = createServiceEndpoints(templateParams);
   const result: Record<string, ServiceValue[]> = {};
 
-  await Promise.all(
-    endpoints.map(async (endpoint) => {
+  const defaults = templateParams.filter((p) => p.Fallback && !p.Service && hasRequired(p, values));
+
+  await Promise.all([
+    ...defaults.map(async ({ Name }) => {
+      result[Name] = await loadParamDefault(deviceType, Name, values);
+    }),
+    ...endpoints.map(async (endpoint) => {
       const url = endpoint.url(values);
       if (extractPlaceholders(url).length > 0) {
         // missing values, not all placeholders are filled
@@ -284,8 +322,8 @@ export const fetchServiceValues = async (
       if (data) {
         result[endpoint.name] = data;
       }
-    })
-  );
+    }),
+  ]);
 
   return result;
 };

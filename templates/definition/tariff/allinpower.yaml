@@ -14,6 +14,7 @@ render: |
   forecast:
     source: http
     uri: https://api.allinpower.nl/troodon/api/p/spot_market/prices/?product_type=ELK
+    cache: 1m
     jq: |
       [.timestamps, .prices] | transpose | map({
         "start": .[0] | strptime("%FT%T.%f%z") | strftime("%FT%TZ"),

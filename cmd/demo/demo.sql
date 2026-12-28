@@ -68,8 +68,10 @@ INSERT INTO entities (id, "group", name, title, is_temp) VALUES
   (15, 'forecast', 'forecast', 'forecast', 0),
   (16, 'temperature', 'temperature', 'temperature', 1);
 
+-- demo marks the database as seeded
 -- interval 3s, grid charging limit as in profiles.go, loadpoints share the color of their main car
 INSERT INTO settings (key, value) VALUES
+  ('demo', 'true'),
   ('title', 'Demo Mode'),
   ('interval', '3000000000'),
   ('timezone', 'Europe/Berlin'),

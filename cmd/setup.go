@@ -645,6 +645,11 @@ func configureEnvironment(cmd *cobra.Command, conf *globalconfig.All) error {
 	// setup persistence
 	err := wrapErrorWithClass(ClassDatabase, configureDatabase(conf.Database))
 
+	// demo installation and history, before anything else uses the database
+	if ok, _ := cmd.Flags().GetBool(flagDemoMode); err == nil && ok && !demo.Seeded() {
+		err = wrapErrorWithClass(ClassDatabase, demo.Seed(time.Now()))
+	}
+
 	// the time zone is a setting, it needs the database
 	if err == nil {
 		configureTimezone()
@@ -711,9 +716,9 @@ func configureEnvironment(cmd *cobra.Command, conf *globalconfig.All) error {
 		err = wrapErrorWithClass(ClassGo, configureGo(conf.Go))
 	}
 
-	// demo installation and history
-	if ok, _ := cmd.Flags().GetBool(flagDemoMode); err == nil && ok {
-		err = wrapErrorWithClass(ClassDatabase, demo.Seed(time.Now()))
+	// live values of the demo devices, a demo database needs them without the flag, too
+	if err == nil && demo.Seeded() {
+		err = wrapErrorWithClass(ClassJavascript, demo.Start())
 	}
 
 	return err

@@ -18,6 +18,8 @@ params:
     baudrate: 115200
     comset: 8N1
   - preset: battery-params
+  - name: minsoc+set
+  - name: maxsoc+set
   # battery control
   - name: defaultmode
     default: 2
@@ -32,8 +34,12 @@ params:
       de: Für einphasige Geräte, die das Summenregister der Netzenergie nicht unterstützen (Modbus-Fehler 65).
       en: For single-phase devices that don't support the grid energy sum register (Modbus exception 65).
   - name: maxacpower
-    service: modbus/read?address=36609&type=holding&encoding=uint16&{modbus}
-    fallback: true
+    default:
+      source: modbus
+      register:
+        address: 0x8F01 # Machine power (W)
+        type: holding
+        decode: uint16
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -94,16 +100,7 @@ render: |
       type: holding
       decode: uint32
     scale: 0.01
-  maxacpower: # nameplate rating, a configured value overrides it
-    source: fallback
-    value: {{ .maxacpower }}
-    fallback:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 0x8F01 # Machine power (W)
-        type: holding
-        decode: uint16
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:

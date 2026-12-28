@@ -19,16 +19,11 @@ params:
       en: ModbusTCP server needs to be enabled.
       de: Der ModbusTCP Server muss aktiviert sein.
   - preset: battery-params
-  - name: capacity
-    service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
-    fallback: true
+  - name: capacity+sma
     advanced: true
-  - name: maxchargepower
-    service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
-    fallback: true
-  - name: maxdischargepower
-    service: modbus/read?address=40191&type=holding&encoding=uint32nan&{modbus}
-    fallback: true
+  - name: maxchargepower+sma
+  - name: maxdischargepower+sma-set
+  - name: gridchargepower+set
   - name: watchdog
     default: 60s
   - name: chargepower
@@ -169,8 +164,8 @@ render: |
                 address: 40236 # CmpBMS.OpMod - Betriebsart des BMS
                 type: writemultiple
                 decode: uint32
-          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40793 "comment" "CmpBMS.BatChaMinW - Minimale Batterieladeleistung") | indent 8 }}
-          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40795 "comment" "CmpBMS.BatChaMaxW - Maximale Batterieladeleistung") | indent 8 }}
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40793 "comment" "CmpBMS.BatChaMinW - Minimale Batterieladeleistung" "get" (include "gridchargepower-source" .)) | indent 8 }}
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40795 "comment" "CmpBMS.BatChaMaxW - Maximale Batterieladeleistung" "get" (include "gridchargepower-source" .)) | indent 8 }}
           - source: const
             value: 0
             set:
@@ -198,6 +193,8 @@ render: |
                 address: 40801 # CmpBMS.GridWSpt - Sollwert der Netzaustauschleistung
                 type: writemultiple
                 decode: uint32
-  {{- include "sma-capacity" . }}
+  capacity: {{ .capacity:default }}
   {{- include "battery-minmaxsoc" . }}
-  {{- include "sma-battery-power" . }}
+  maxchargepower: {{ .maxchargepower:default }}
+  maxdischargepower: {{ .maxdischargepower:default }}
+  gridchargepower: {{ .gridchargepower }} # W
