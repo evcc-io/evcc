@@ -94,19 +94,30 @@ render: |
             address: 13086
             type: holding
             decode: uint16
-      - name: watts
+      - name: limit
         type: int
         config:
           source: modbus
           {{- include "modbus" . | indent 8 }}
           register:
+            {{- if eq .limitmode "percent" }}
+            address: 13087 # Feed-in Limitation Ratio (doc 13088), 0.1% resolution
+            {{- else }}
             address: 13073 # Feed-in Limitation Value (doc 13074), 1W
+            {{- end }}
             type: holding
             decode: uint16
+          {{- if eq .limitmode "percent" }}
+          scale: 0.1 # 0.1% to %
+          {{- end }}
     script: |
       percent := 100
       if ena == 170 {
+        {{- if eq .limitmode "percent" }}
+        percent = limit
+        {{- else }}
         // round, the watt conversion does not reproduce the written percent exactly
-        percent = (watts*100 + {{ .maxacpower }}/2) / {{ .maxacpower }}
+        percent = (limit*100 + {{ .maxacpower }}/2) / {{ .maxacpower }}
+        {{- end }}
       }
       percent
