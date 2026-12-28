@@ -1658,6 +1658,36 @@ func (site *Site) loopLoadpoints(next chan<- updater) {
 	}
 }
 
+// updateAfterStartup updates all loadpoints once, the control loop would let them wait for their turn
+func (site *Site) updateAfterStartup(stopC <-chan struct{}) {
+	// errors have already been logged by the first update
+	consumption, _ := site.tariffRates(api.TariffUsagePlanner)
+	feedin, _ := site.tariffRates(api.TariffUsageFeedIn)
+
+	for _, lp := range startupOrder(site.activeLoadpoints()) {
+		select {
+		case <-stopC:
+			return
+		default:
+		}
+
+		// vehicles take time to draw a new offer, until then the circuit would grant its headroom to each loadpoint
+		if lp.GetCircuit() != nil {
+			lp.Update(nil, 0, consumption, feedin, false, false, 0, nil, nil, site.dimState)
+			continue
+		}
+
+		site.update(lp)
+	}
+
+	// requests queued meanwhile would offer the same headroom again, in a circuit they wait for their turn
+	for range len(site.lpUpdateChan) {
+		if lp := (<-site.lpUpdateChan).dequeued(); lp.GetCircuit() == nil {
+			site.update(lp)
+		}
+	}
+}
+
 // Run is the main control loop. It reacts to trigger events by
 // updating measurements and executing control logic.
 func (site *Site) Run(stopC chan struct{}, interval time.Duration) {
@@ -1675,16 +1705,7 @@ func (site *Site) Run(stopC chan struct{}, interval time.Duration) {
 
 	site.update(<-loadpointChan) // start immediately
 
-	// the loop below updates one loadpoint per interval, don't let the others wait for their turn after startup
-	for _, lp := range startupOrder(site.activeLoadpoints()) {
-		select {
-		case <-stopC:
-			return
-		default:
-		}
-
-		site.update(lp)
-	}
+	site.updateAfterStartup(stopC)
 
 	for tick := time.Tick(interval); ; {
 		select {
