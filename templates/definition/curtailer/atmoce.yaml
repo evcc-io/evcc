@@ -28,7 +28,7 @@ render: |
       switch:
         - case: 100 # No curtailment
           set:
-            source; sequence
+            source: sequence
             set:
               - source: const
                 value: 0xFFFFFFFF # No limit
