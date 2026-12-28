@@ -187,7 +187,7 @@ jobs:
 
   integration-shard:
     name: Integration ${{ matrix.shard }}/3
-    runs-on: depot-ubuntu-24.04-arm-32
+    runs-on: depot-ubuntu-24.04-arm-16
 
     permissions:
       contents: read
