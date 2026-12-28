@@ -17,7 +17,7 @@ params:
       en: Energy provider
       de: Energieversorger
     type: choice
-    service: 'http/get?uri=https://epexprijzen.nl/api/v1/providers&jq=[.providers[]|select(.name)]|sort_by(.name|ascii_upcase)&value=.id&label=.name'
+    service: 'http/get?uri=https://epexprijzen.nl/api/v1/providers&jq=[.providers[]|select(.id)]|map({id:.id,name:[.name,(select(.product)|"("%2B.product?%2B")")]|join(" ")})|sort_by(.name|ascii_upcase)&value=.id&label=.name'
     required: true
   - name: price-interval
     description:
