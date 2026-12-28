@@ -220,15 +220,17 @@ render: |
                 type: writesingle
                 encoding: uint16
           # unblock charging (holdcharge may zero this); DC-coupled PV bypasses AC, uncapped by maxacpower
-          - source: fallback
-            value: {{ .maxchargepower }} # configured value overrides the rating
-            fallback:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
-                type: holding
-                decode: float32nans
+          - source: write
+            get:
+              source: default
+              value: {{ .maxchargepower }} # configured value overrides the rating
+              default:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
+                  type: holding
+                  decode: float32nans
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -237,15 +239,17 @@ render: |
                 type: writemultiple
                 encoding: float32s
           # self-consumption is self-limiting via load, uncapped by maxacpower (same in case 4)
-          - source: fallback
-            value: {{ .maxdischargepower }} # configured value overrides the rating
-            fallback:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 0xE146 # Battery 1 Max Discharge Continues Power (RO)
-                type: holding
-                decode: float32nans
+          - source: write
+            get:
+              source: default
+              value: {{ .maxdischargepower }} # configured value overrides the rating
+              default:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 0xE146 # Battery 1 Max Discharge Continues Power (RO)
+                  type: holding
+                  decode: float32nans
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -267,15 +271,17 @@ render: |
                 type: writesingle
                 encoding: uint16
           # unblock charging (holdcharge may zero this); DC-coupled PV bypasses AC, uncapped by maxacpower
-          - source: fallback
-            value: {{ .maxchargepower }} # configured value overrides the rating
-            fallback:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
-                type: holding
-                decode: float32nans
+          - source: write
+            get:
+              source: default
+              value: {{ .maxchargepower }} # configured value overrides the rating
+              default:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
+                  type: holding
+                  decode: float32nans
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -305,15 +311,17 @@ render: |
                 address: 0xE00D # StorageRemoteCtrl_CommandMode
                 type: writesingle
                 encoding: uint16
-          - source: fallback
-            value: {{ if gt $gridchargepower 0 }}{{ $gridchargepower }}{{ else }}{{ .maxchargepower }}{{ end }} # configured value overrides the rating
-            fallback:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
-                type: holding
-                decode: float32nans
+          - source: write
+            get:
+              source: default
+              value: {{ if gt $gridchargepower 0 }}{{ $gridchargepower }}{{ else }}{{ .maxchargepower }}{{ end }} # configured value overrides the rating
+              default:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
+                  type: holding
+                  decode: float32nans
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -353,15 +361,17 @@ render: |
                 type: writemultiple
                 encoding: float32s
           # self-consumption is self-limiting via load, uncapped by maxacpower (same in case 1)
-          - source: fallback
-            value: {{ .maxdischargepower }} # configured value overrides the rating
-            fallback:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 0xE146 # Battery 1 Max Discharge Continues Power (RO)
-                type: holding
-                decode: float32nans
+          - source: write
+            get:
+              source: default
+              value: {{ .maxdischargepower }} # configured value overrides the rating
+              default:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 0xE146 # Battery 1 Max Discharge Continues Power (RO)
+                  type: holding
+                  decode: float32nans
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -383,15 +393,17 @@ render: |
                 type: writesingle
                 encoding: uint16
           # unblock charging (holdcharge may zero this); DC-coupled PV bypasses AC, uncapped by maxacpower
-          - source: fallback
-            value: {{ .maxchargepower }} # configured value overrides the rating
-            fallback:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
-                type: holding
-                decode: float32nans
+          - source: write
+            get:
+              source: default
+              value: {{ .maxchargepower }} # configured value overrides the rating
+              default:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 0xE144 # Battery 1 Max Charge Continues Power (RO)
+                  type: holding
+                  decode: float32nans
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -400,15 +412,17 @@ render: |
                 type: writemultiple
                 encoding: float32s
           # export push, not self-limiting; the inverter caps it at its AC rating
-          - source: fallback
-            value: {{ .maxdischargepower }} # configured value overrides the rating
-            fallback:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 0xE146 # Battery 1 Max Discharge Continues Power (RO)
-                type: holding
-                decode: float32nans
+          - source: write
+            get:
+              source: default
+              value: {{ .maxdischargepower }} # configured value overrides the rating
+              default:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 0xE146 # Battery 1 Max Discharge Continues Power (RO)
+                  type: holding
+                  decode: float32nans
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -419,9 +433,9 @@ render: |
   gridchargepower: {{ $gridchargepower }} # W
   {{- end }}
   capacity: # a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .capacity }}
-    fallback:
+    default:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
@@ -432,7 +446,7 @@ render: |
   {{- if gt (int .minsoc) 0 }}
   minsoc: {{ .minsoc }} # %
   {{- else }}
-  minsoc: # no fallback plugin: it reads only once and rejects 0, but the reserve can change and 0 % is valid
+  minsoc: # no default plugin: it reads only once and rejects 0, but the reserve can change and 0 % is valid
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
@@ -442,9 +456,9 @@ render: |
   {{- end }}
   maxsoc: {{ .maxsoc }} # %
   maxchargepower: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxchargepower }}
-    fallback:
+    default:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
@@ -452,9 +466,9 @@ render: |
         type: holding
         decode: float32nans
   maxdischargepower: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxdischargepower }}
-    fallback:
+    default:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:

@@ -16,8 +16,13 @@ params:
     id: 1
   - preset: battery-params
   - name: maxacpower
-    service: modbus/read?address=16&type=holding&encoding=uint32s&scale=0.1&resulttype=int&{modbus}
-    fallback: true
+    default:
+      source: modbus
+      register:
+        address: 16 # "Device rated power"
+        type: holding
+        decode: uint32s
+      scale: 0.1
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -90,17 +95,7 @@ render: |
       type: holding
       decode: uint32s
     scale: 0.1
-  maxacpower: # nameplate rating, a configured value overrides it
-    source: fallback
-    value: {{ .maxacpower }}
-    fallback:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 16 # "Device rated power"
-        type: holding
-        decode: uint32s
-      scale: 0.1
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
