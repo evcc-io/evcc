@@ -186,7 +186,7 @@ jobs:
           test -z "$(git status --porcelain)" || (git status; git diff; false)
 
   integration-shard:
-    name: Integration ${{ matrix.shard }}/4
+    name: Integration ${{ matrix.shard }}/4 w${{ matrix.workers }}
     runs-on: depot-ubuntu-24.04-arm-16
 
     permissions:
@@ -196,6 +196,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        shard: [1, 2, 3, 4]
+        workers: [8, 10, 12, 14, 16]
         include:
           # file name patterns of about equal test time, the last shard takes new specs
           - shard: 1
@@ -271,7 +273,7 @@ jobs:
 
       - name: Run tests
         # Playwright defaults to half the cores as workers
-        run: vpx playwright test "${{ matrix.files }}" --workers=75%
+        run: vpx playwright test "${{ matrix.files }}" --workers=${{ matrix.workers }}
         timeout-minutes: 20
         env:
           TZ: Europe/Berlin
@@ -280,7 +282,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report-${{ matrix.shard }}
+          name: playwright-report-${{ matrix.shard }}-w${{ matrix.workers }}
           path: playwright-report/
           retention-days: 14
 
@@ -288,7 +290,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
-          name: playwright-test-results-${{ matrix.shard }}
+          name: playwright-test-results-${{ matrix.shard }}-w${{ matrix.workers }}
           path: test-results/
           retention-days: 2
 
