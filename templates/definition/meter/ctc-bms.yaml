@@ -1,0 +1,99 @@
+template: ctc-bms
+products:
+  - brand: CTC
+    description:
+      en: EcoZenith i250 with EcoAir 406
+      de: EcoZenith i250 mit EcoAir 406
+group: heating
+requirements:
+  description:
+    en: |
+      Connect via Modbus TCP to a [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf) gateway. Estimated compressor power requires legacy FC04 registers 645 and 650, balanced phase currents and a calibrated effective power factor. Select the immersion heater (62168) separately.
+    de: |
+      Per Modbus TCP mit einem [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf)-Gateway verbinden. Geschätzte Verdichterleistung erfordert die älteren FC04-Register 645 und 650, symmetrische Phasenströme und einen kalibrierten effektiven Leistungsfaktor. Heizstab (62168) separat auswählen.
+protocols: [modbus]
+params:
+  - name: usage
+    choice: ["aux"]
+  - name: modbus
+    choice: ["tcpip"]
+    id: 1
+    timeout: 10s
+  - name: component
+    type: choice
+    choice: ["compressor", "heater"]
+    default: compressor
+    required: true
+    description:
+      en: Component
+      de: Komponente
+  - name: powerfactor
+    type: float
+    description:
+      en: Effective power factor (compressor only)
+      de: Effektiver Leistungsfaktor (nur Verdichter)
+  - name: phasevoltage
+    type: int
+    default: 230
+    unit: V
+    description:
+      en: Phase-to-neutral voltage
+      de: Spannung gegen Neutralleiter
+  - name: phasecount
+    type: int
+    default: 3
+    description:
+      en: Compressor phases
+      de: Verdichterphasen
+render: |
+  type: custom
+  power:
+    source: js
+    in:
+  {{- if eq .component "heater" }}
+      - name: heater
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 62168
+            type: holding
+            encoding: int16
+    script: |
+      if (heater < 0 || heater === 32767) throw new Error("Invalid heater power");
+      heater * 100
+  {{- else }}
+      - name: currentRaw
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 645
+            type: input
+            encoding: int16
+          block:
+            register: 641
+            count: 10
+      - name: relays
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 650
+            type: input
+            encoding: int16
+          block:
+            register: 641
+            count: 10
+    script: |
+      var pf = Number({{ .powerfactor | default "0" | quote }});
+      var volts = Number({{ .phasevoltage | quote }});
+      var phases = Number({{ .phasecount | quote }});
+      if (!(pf > 0 && pf <= 1)) throw new Error("Set effective power factor (0..1]");
+      if (!(volts >= 180 && volts <= 270) || (phases !== 1 && phases !== 3)) throw new Error("Invalid supply");
+      if (currentRaw < 0 || currentRaw === 32767 || relays === -9999 || relays === -1) throw new Error("Invalid compressor data");
+      (relays & 1) ? currentRaw / 10 * phases * volts * pf : 0
+  {{- end }}
