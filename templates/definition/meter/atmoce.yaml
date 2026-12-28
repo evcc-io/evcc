@@ -292,7 +292,7 @@ render: |
                   address: 60310 # Energy Storage Forced Charging/Discharging
                   type: writemultiple
                   decode: uint16
-            {{- if eq .firmware ">=01.01.00.28.15" }}
+            {{- if ne .firmware "<01.01.00.28.15" }}
             - source: const
               value: 0xFFFFFFFF # No limit
               set:
@@ -334,7 +334,7 @@ render: |
                   address: 60310 # Energy Storage Forced Charging/Discharging
                   type: writemultiple
                   decode: uint16
-            {{- if eq .firmware ">=01.01.00.28.15" }}
+            {{- if ne .firmware "<01.01.00.28.15" }}
             - source: const
               value: 0xFFFFFFFF # No limit
               set:
@@ -385,7 +385,7 @@ render: |
                   address: 60310 # Energy Storage Forced Charging/Discharging
                   type: writemultiple
                   decode: uint16
-            {{- if eq .firmware ">=01.01.00.28.15" }}
+            {{- if ne .firmware "<01.01.00.28.15" }}
             - source: const
               value: 0xFFFFFFFF # No limit
               set:
@@ -427,7 +427,7 @@ render: |
                   address: 60310 # Energy Storage Forced Charging/Discharging
                   type: writemultiple
                   decode: uint16
-            {{- if eq .firmware ">=01.01.00.28.15" }}
+            {{- if ne .firmware "<01.01.00.28.15" }}
             - source: const
               value: 0 # Set charge limit to 0W
               set:
@@ -478,7 +478,7 @@ render: |
                   address: 60310 # Energy Storage Forced Charging/Discharging
                   type: writemultiple
                   decode: uint16
-            {{- if eq .firmware ">=01.01.00.28.15" }}
+            {{- if ne .firmware "<01.01.00.28.15" }}
             - source: const
               value: 0 # Set charge limit to 0W
               set:
@@ -498,7 +498,7 @@ render: |
                   type: writemultiple
                   decode: uint32
             {{- end }}
-  {{- if not ( eq .firmware "<01.01.00.28.15" ) }}
+  {{- if ne .firmware "<01.01.00.28.15" }}
   dim:
     source: ifelse
     if:
