@@ -122,8 +122,8 @@ params:
       en: Phase switching
       de: Phasenumschaltung
     help:
-      en: Charger is equipped with phase switching feature
-      de: Wallbox verfügt über Phasenumschaltung
+      en: Charger is equipped with phase switching feature.
+      de: Wallbox verfügt über Phasenumschaltung.
   - name: connector
     type: int
     description:
@@ -139,8 +139,8 @@ params:
       de: Cache
       en: Cache
     help:
-      de: Zeitintervall für erneute Datenabfrage
-      en: Time interval for data refresh
+      de: Zeitintervall für erneute Datenabfrage.
+      en: Time interval for data refresh.
     advanced: true
     type: duration
     example: 5m

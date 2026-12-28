@@ -20,12 +20,12 @@ params:
       en: Read from the device if available. Only set if the device does not report a value.
   - name: maxchargepower+sunspec
     help:
-      de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: Read from the device if available. Only set if the device does not report a value.
+      de: ... Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: ... Read from the device if available. Only set if the device does not report a value.
   - name: maxdischargepower+sunspec
     help:
-      de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: Read from the device if available. Only set if the device does not report a value.
+      de: ... Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: ... Read from the device if available. Only set if the device does not report a value.
 render: |
   type: custom
   # sunspec model 203 (int+sf)/ 213 (float) meter
