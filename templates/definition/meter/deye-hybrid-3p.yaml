@@ -38,9 +38,6 @@ params:
     required: true
     default: 100
     advanced: true
-    description:
-      en: Max Discharge Current
-      de: Max Entladestrom
     help:
       en: |
         Maximum battery discharge current in Amperes (A) for normal mode. Typical range 50-350A depending on battery capacity.
@@ -49,6 +46,9 @@ params:
         Maximaler Batterieentladestrom in Ampere (A) für Normalmodus. Typischer Bereich 50-350A abhängig von Batteriekapazität.
         Leistungsberechnung: P(W) = Strom(A) x Spannung(V). Beispiel mit 48V Batterie: 100A x 48V = 4800W (4,8kW).
   - name: gridchargecurrent
+    unit: A
+    type: int
+    usages: ["battery"]
     required: true
     default: 60
     advanced: true

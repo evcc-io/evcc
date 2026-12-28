@@ -20,17 +20,11 @@ params:
     required: true
   - name: maxdischargecurrent
     required: true
-    description:
-      en: Max Discharge Current
-      de: Max Entladestrom
     help:
       en: Battery max discharge current in A, written back when leaving holddischarge mode. Inverter default is 50 A for H3-Pro/Smart (26 A for H3).
       de: Maximaler Batterieentladestrom in A, wird beim Verlassen des Haltemodus zurückgeschrieben. Werkseinstellung 50 A bei H3-Pro/Smart (26 A bei H3).
   - name: maxchargecurrent
     default: 50
-    description:
-      en: Max Charge Current
-      de: Max Ladestrom
     help:
       en: Battery max charge current in A, written back when leaving holdcharge mode. Inverter default is 50 A for H3-Pro/Smart.
       de: Maximaler Batterieladestrom in A, wird beim Verlassen der Ladesperre zurückgeschrieben. Werkseinstellung 50 A bei H3-Pro/Smart.

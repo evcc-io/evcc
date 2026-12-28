@@ -17,9 +17,6 @@ params:
     required: true
   - name: maxdischargecurrent
     default: 26
-    description:
-      en: Max Discharge Current
-      de: Max Entladestrom
     help:
       en: Battery max discharge current in A, written back when leaving holddischarge mode. Inverter default is 26 A for H3.
       de: Maximaler Batterieentladestrom in A, wird beim Verlassen des Haltemodus zurückgeschrieben. Werkseinstellung 26 A bei H3.

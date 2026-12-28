@@ -417,6 +417,20 @@ params:
       en: Highest power the battery system can charge with. The optimizer plans with charging up to this power. Some devices also use it as grid charging power.
       de: Höchste Leistung, mit der das Batteriesystem laden kann. Der Optimizer plant mit Laden bis zu dieser Leistung. Manche Geräte nutzen diesen Wert auch als Leistung für Netzladen.
     advanced: true
+  - name: maxdischargecurrent
+    unit: A
+    type: int
+    usages: ["battery"]
+    description:
+      en: Maximum discharge current
+      de: Maximaler Entladestrom
+  - name: maxchargecurrent
+    unit: A
+    type: int
+    usages: ["battery"]
+    description:
+      en: Maximum charge current
+      de: Maximaler Ladestrom
   - name: gridchargeexempt
     type: bool
     usages: ["battery"]
