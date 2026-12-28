@@ -1498,24 +1498,20 @@ export type TimeseriesEntry = [number, number];
 
 /** Expected solar production energy of a day. */
 export interface EnergyByDay {
-  /** Expected production energy in kWh. */
+  /** Start of the day in unix seconds. */
+  ts: number;
+  /** Expected production energy in Wh. Today counts from now on. */
   energy: number;
-  /** Forecast data covers the whole day. */
+  /** Forecast data reaches the end of the day. */
   complete: boolean;
 }
 
-/** Solar production forecast. */
+/** Solar production forecast per day. */
 export interface SolarDetails {
   /** Correction factor applied to the forecast based on past production. */
   scale?: number;
-  /** Expected production today. */
-  today?: EnergyByDay;
-  /** Expected production tomorrow. */
-  tomorrow?: EnergyByDay;
-  /** Expected production the day after tomorrow. */
-  dayAfterTomorrow?: EnergyByDay;
-  /** Expected production power over time. */
-  timeseries?: TimeseriesEntry[];
+  /** Expected production per day, starting today. */
+  days?: EnergyByDay[];
 }
 
 /** Price, CO₂ and solar production forecasts. */
@@ -1524,8 +1520,10 @@ export interface Forecast {
   grid?: ForecastSlot[];
   /** CO₂ emission forecast in g/kWh per time slot. */
   co2?: ForecastSlot[];
-  /** Solar production forecast. */
-  solar?: SolarDetails;
+  /** Solar production forecast. Expected power over time. */
+  solar?: TimeseriesEntry[];
+  /** Solar production forecast per day. */
+  solarDetails?: SolarDetails;
   /** Charging cost forecast used by the plan optimizer per time slot. */
   planner?: ForecastSlot[];
   /** Grid export price forecast. Price per kWh in the configured currency per time slot. */
@@ -1549,7 +1547,7 @@ export interface UiForecastSlot {
   estimate?: boolean;
 }
 
-export interface UiSolarDetails extends Omit<SolarDetails, "timeseries"> {
+export interface UiSolarDetails extends SolarDetails {
   timeseries?: UiTimeseriesEntry[];
 }
 

@@ -426,9 +426,35 @@ auth:
 
 `readonly: true` marks a display-only parameter whose value comes from its `service`, e.g. a value the user copies into another system. It is shown with a copy button, never saved in the device config and not validated as required. Templates with an `auth` block list it in `auth.params` to show it in the login step. After the login it moves to the advanced section.
 
+### `default` from device
+
+`default` also accepts a plugin config that reads the value from the device, if the user leaves the parameter empty. It is declared once and used by both the form and `render`:
+
+```yaml
+params:
+  - name: maxacpower
+    default:
+      source: modbus
+      register:
+        address: 30075
+        type: holding
+        decode: uint32
+render: |
+  maxacpower: {{ .maxacpower:default }}
+```
+
+- The value `<param>:default` is a plugin config in a single line. It provides the configured value or else the device value, see the `default` plugin
+- The connection is added automatically for `modbus` and `sunspec` sources if the template has a `modbus` parameter
+- A fixed `id` in the plugin config replaces the configured one, e.g. if the inverter has another id than its grid meter
+- Defaults shared by several templates are suffixed definitions in `defaults.yaml` or a separate `defaults-*.yaml`, e.g. `- name: maxacpower+sunspec`
+- Values may reference other parameters, e.g. `address: 0xE{{ .storageunit }}44`
+- Other connections are declared in the plugin config, e.g. `source: sma` with `uri: "{{ .host }}"` and `password: "{{ .password }}"` for SMA Speedwire
+- The form reads the value once the connection and all required parameters referenced in the plugin config are filled
+- It implies `fallback: true` and cannot be combined with `service`
+
 ### `fallback`
 
-`fallback: true` marks an optional parameter whose empty value is read from the device at runtime, usually via the `fallback` plugin. Its `service` must provide the same value. Do not set it if an empty value means something else, e.g. no limit. The form shows the device value below the field, so the parameter needs no `help` saying so. Do not combine it with `required`.
+`fallback: true` marks an optional parameter whose empty value is read from the device at runtime, usually via the `default` plugin. Its `service` must provide the same value. Do not set it if an empty value means something else, e.g. no limit. The form shows the device value below the field, so the parameter needs no `help` saying so. Do not combine it with `required`.
 
 ### `help`
 

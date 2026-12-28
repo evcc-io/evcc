@@ -547,9 +547,9 @@ export default defineComponent({
 			if (!this.forecast?.solar) {
 				return undefined;
 			}
-			const { today, scale } = this.forecast.solar || {};
+			const { scale } = this.forecast.solar;
 			const factor = this.experimental && this.solarAdjusted && scale ? scale : 1;
-			const energy = today?.energy || 0;
+			const energy = this.forecast.solar.days?.[0]?.energy || 0;
 			return energy * factor;
 		},
 		solarForecastIcon() {
