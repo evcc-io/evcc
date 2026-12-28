@@ -7,9 +7,9 @@ products:
 requirements:
   description:
     de: |
-      Settled Day-ahead-Preise (Quelle: ENTSO-E Transparency Platform) plus eine Prognose bis zu 7 Tage im Voraus. Der Dienst ist aktuell kostenlos. Etwaige künftige Gebühren würden rechtzeitig vorher angekündigt.
+      Abgerechnete Day-ahead-Preise (Quelle: ENTSO-E Transparency Platform) plus eine Vorhersage bis zu 7 Tage im Voraus, stets in EUR. Der Dienst ist aktuell kostenlos. Etwaige künftige Gebühren würden rechtzeitig vorher angekündigt.
     en: |
-      Settled day-ahead prices (source: ENTSO-E Transparency Platform) plus a forecast up to 7 days ahead. The service is currently free. Any future charges would be announced well in advance.
+      Settled day-ahead prices (source: ENTSO-E Transparency Platform) plus a forecast up to 7 days ahead, always in EUR regardless of the selected bidding zone's local currency. The service is currently free. Any future charges would be announced well in advance.
   evcc: ["skiptest"]
 group: price
 countries:
