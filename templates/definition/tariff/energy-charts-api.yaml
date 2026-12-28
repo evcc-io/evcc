@@ -56,7 +56,7 @@ render: |
     uri: https://api.energy-charts.info/price?bzn={{ .bzn }}&end={{ `{{ addDate now 0 0 1 | date "2006-01-02" }}` }}
     cache: 1h
     jq: |
-      [.unix_seconds, .price] | transpose | map({
+      [.unix_seconds, .price] | transpose | map(select(.[1] != null)) | map({
         "start": .[0] | todate,
         "end":   .[0]+900 | todate,
         "value": .[1]/1000
