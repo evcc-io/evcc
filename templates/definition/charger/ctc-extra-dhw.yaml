@@ -2,15 +2,19 @@ template: ctc-extra-dhw
 products:
   - brand: CTC
     description:
-      en: EcoZenith i250 (extra hot water)
-      de: EcoZenith i250 (Extra-Warmwasser)
+      en: BMS (extra hot water)
+      de: BMS (Extra-Warmwasser)
 group: heating
 requirements:
   description:
     en: |
-      Connect via Modbus TCP to a [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf) gateway. Experimental. Reserve the extra hot water timer (61503) for evcc. Requires FC16. Smart mode can renew the 30-minute boost or override manual changes. The auxiliary heater may run. Use a separate power meter.
+      Tested with EcoZenith i250 and EcoAir 406 via a Modbus TCP-to-RTU gateway. For other controllers, verify the required [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf) registers and scaling first.
+
+      Experimental. Requires the DHW temperature (62276) and read/write access to the extra hot water timer (61503, FC03/FC16, 30-minute units). Reserve the timer for evcc. Smart mode can renew the boost or override manual changes. The auxiliary heater may run. Use a separate power meter.
     de: |
-      Per Modbus TCP mit einem [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf)-Gateway verbinden. Experimentell. Den Timer für Extra-Warmwasser (61503) ausschließlich mit evcc nutzen. FC16 erforderlich. Der Smart-Modus kann den 30-Minuten-Boost verlängern oder manuelle Änderungen überschreiben. Der Heizstab kann anlaufen. Separaten Leistungsmesser verwenden.
+      Getestet mit EcoZenith i250 und EcoAir 406 über ein Modbus-TCP-zu-RTU-Gateway. Bei anderen Reglern zuerst die benötigten [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf)-Register und Skalierungsfaktoren prüfen.
+
+      Experimentell. Erfordert die Warmwassertemperatur (62276) und Lese- und Schreibzugriff auf den Timer für Extra-Warmwasser (61503, FC03/FC16, 30-Minuten-Schritte). Timer ausschließlich mit evcc nutzen. Der Smart-Modus kann den Boost verlängern oder manuelle Änderungen überschreiben. Der Heizstab kann anlaufen. Separaten Leistungsmesser verwenden.
 protocols: [modbus]
 params:
   - name: modbus
