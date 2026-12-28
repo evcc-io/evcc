@@ -97,6 +97,10 @@ func (lp *Loadpoint) activePhases() int {
 	// sanity check - we should not assume less active phases than actually measured
 	if measured > 0 && active < measured {
 		lp.log.WARN.Printf("phase mismatch between %dp measured for %dp vehicle and %dp charger", measured, vehicle, physical)
+		// two conductors may be a single phase vehicle without neutral
+		if measured == 3 {
+			return measured
+		}
 	}
 
 	return active
