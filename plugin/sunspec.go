@@ -131,7 +131,7 @@ func NewModbusSunspecFromConfig(ctx context.Context, other map[string]any) (Plug
 	}
 
 	if len(found) == 0 {
-		return nil, fmt.Errorf("sunspec model not found: %v", ops)
+		return nil, fmt.Errorf("sunspec model not found: %v: %w", ops, ErrNoValue)
 	}
 
 	mb.op, mb.alt = found[0], found[1:]

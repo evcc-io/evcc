@@ -33,3 +33,15 @@ params:
         - 120:MaxDisChaRte
         - 120:WRtg # inverter AC rating as last resort
         - 702:WMaxRtg
+  - name: minsoc+sunspec
+    default:
+      source: sunspec
+      value:
+        - 802:SoCRsvMin
+        - 124:MinRsvPct
+  - name: maxsoc+sunspec
+    default:
+      source: sunspec
+      value:
+        - 802:SocRsvMax
+        - 802:SoCMax

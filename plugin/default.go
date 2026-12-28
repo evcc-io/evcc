@@ -11,12 +11,15 @@ import (
 	"github.com/evcc-io/evcc/util"
 )
 
-// ErrNoValue indicates that the default source was read but has no usable value
+// ErrNoValue indicates that the device was read but does not provide a usable value
 var ErrNoValue = errors.New("no value")
 
 // defaultPlugin provides a configured value, or reads it once from the default source if unset.
 // Both must use the same native unit, the source scales its reading accordingly.
+// With limit, the configured value is capped at the default reading while that is available.
 type defaultPlugin struct {
+	limit float64 // configured value to be capped, 0 if not limited
+
 	mu     sync.Mutex
 	val    float64
 	read   bool
@@ -32,6 +35,7 @@ func NewDefaultFromConfig(ctx context.Context, other map[string]any) (Plugin, er
 	var cc struct {
 		Value   string
 		Default *Config
+		Limit   bool
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
@@ -49,8 +53,11 @@ func NewDefaultFromConfig(ctx context.Context, other map[string]any) (Plugin, er
 			return nil, fmt.Errorf("invalid value: %v", val)
 		}
 		if val != 0 {
-			p.val, p.read = val, true
-			return p, nil
+			if !cc.Limit {
+				p.val, p.read = val, true
+				return p, nil
+			}
+			p.limit = val
 		}
 	}
 
@@ -77,22 +84,38 @@ func (p *defaultPlugin) FloatGetter() (func() (float64, error), error) {
 	return p.value, nil
 }
 
+// readSource returns a valid, non-zero default reading
+func (p *defaultPlugin) readSource() (float64, error) {
+	v, err := p.source()
+	if err != nil {
+		return 0, fmt.Errorf("default: %w", err)
+	}
+	if !isFinite(v) {
+		return 0, fmt.Errorf("default: %w: %v", ErrNoValue, v)
+	}
+	// zero means unavailable, e.g. a decoded NaN register
+	if v == 0 {
+		return 0, fmt.Errorf("default: %w", ErrNoValue)
+	}
+	return v, nil
+}
+
 // value returns the configured value or the first valid, non-zero default reading
 func (p *defaultPlugin) value() (float64, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	if !p.read {
-		v, err := p.source()
+		v, err := p.readSource()
 		if err != nil {
-			return 0, fmt.Errorf("default: %w", err)
+			if p.limit != 0 {
+				// use the configured value, retry reading the limit next time
+				return p.limit, nil
+			}
+			return 0, err
 		}
-		if !isFinite(v) {
-			return 0, fmt.Errorf("default: %w: %v", ErrNoValue, v)
-		}
-		// zero means unavailable, e.g. a decoded NaN register
-		if v == 0 {
-			return 0, fmt.Errorf("default: %w", ErrNoValue)
+		if p.limit != 0 {
+			v = min(v, p.limit)
 		}
 		p.val, p.read = v, true
 	}
