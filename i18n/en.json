@@ -289,7 +289,6 @@
       "exportLimit": "Grid export limit",
       "feedinPrice": "Grid export price",
       "forecast": "Forecast",
-      "gridChargePower": "Grid charge power",
       "gridPrice": "Grid import price",
       "heaterTempLimit": "Heater limit",
       "identifier": "RFID-Identifier",

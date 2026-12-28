@@ -21,13 +21,6 @@ params:
   - preset: battery-params
   - name: capacity+sma
     advanced: true
-  - name: minsoc
-    default:
-      source: modbus
-      register:
-        address: 40723 # SMA Modbus Profile: BatUsDm.BckDmMin, minimum width of the backup power range (%)
-        type: holding
-        decode: uint32nan
   - name: maxchargepower+sma
   - name: maxdischargepower+sma-set
   - name: gridchargepower+set
@@ -201,18 +194,7 @@ render: |
                 type: writemultiple
                 decode: uint32
   capacity: {{ .capacity:default }}
-  {{- if gt (int .minsoc) 0 }}
-  minsoc: {{ .minsoc }} # %
-  {{- else }}
-  minsoc: # no default plugin: it reads only once and rejects 0, but the reserve can change and 0 % is valid
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 40723 # SMA Modbus Profile: BatUsDm.BckDmMin, minimum width of the backup power range (%)
-      type: holding
-      decode: uint32nan
-  {{- end }}
-  maxsoc: {{ .maxsoc }} # %
+  {{- include "battery-minmaxsoc" . }}
   maxchargepower: {{ .maxchargepower:default }}
   maxdischargepower: {{ .maxdischargepower:default }}
-  gridchargepower: {{ include "gridchargepower-source" . }}
+  gridchargepower: {{ .gridchargepower }} # W

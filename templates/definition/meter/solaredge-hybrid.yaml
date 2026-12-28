@@ -348,7 +348,7 @@ render: |
           {{- include "write-maxchargepower" . | indent 8 }}
           # export push, not self-limiting; the inverter caps it at its AC rating
           {{- include "write-maxdischargepower" . | indent 8 }}
-  gridchargepower: {{ include "gridchargepower-source" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}
   capacity: {{ .capacity:default }} # a configured value overrides it
   {{- if gt (int .minsoc) 0 }}

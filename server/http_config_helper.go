@@ -365,14 +365,6 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 	})
 
 	wg.Go(func() {
-		if dev, ok := api.Cap[api.BatteryGridChargeLimiter](instance); ok {
-			if val, err := dev.GetGridChargePower(); err == nil {
-				makeResult("gridChargePower", val, nil)
-			}
-		}
-	})
-
-	wg.Go(func() {
 		if dev, ok := api.Cap[api.PhaseCurrents](instance); ok {
 			i1, i2, i3, err := dev.Currents()
 			makeResult("phaseCurrents", []float64{i1, i2, i3}, err)

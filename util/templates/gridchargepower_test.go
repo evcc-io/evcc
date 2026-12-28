@@ -59,17 +59,7 @@ func TestGridChargePowerDeviceDefault(t *testing.T) {
 			b, _, err = tmpl.RenderResult(Meter, RenderModeInstance, values)
 			require.NoError(t, err)
 			require.Equal(t, writes, strings.Count(string(b), setpoint))
-			require.Contains(t, string(b), "gridchargepower: {source: const, value: 2000}")
-
-			// capped at the device rating
-			delete(values, "maxchargepower")
-
-			const capped = "{source: default, value: 2000, limit: true, default: {"
-
-			b, _, err = tmpl.RenderResult(Meter, RenderModeInstance, values)
-			require.NoError(t, err)
-			require.Equal(t, writes, strings.Count(string(b), "get: "+capped))
-			require.Contains(t, string(b), "gridchargepower: "+capped)
+			require.Contains(t, string(b), "gridchargepower: 2000 # W")
 		})
 	}
 }

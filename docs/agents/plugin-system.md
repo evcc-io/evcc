@@ -91,8 +91,6 @@ maxchargepower:
     scale: 100 # 0.1 kW to W
 ```
 
-With `limit: true` a configured `value` is capped at the `default` reading, and used as is while that is unavailable.
-
 `write` is a setter that writes the value read from `get` to `set` and ignores
 the value passed in, e.g. to write a limit when switching the battery mode.
 The write fails without writing if `get` fails, e.g. no `value` and the `default`

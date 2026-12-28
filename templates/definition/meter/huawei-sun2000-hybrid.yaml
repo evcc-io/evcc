@@ -522,5 +522,5 @@ render: |
   {{- include "battery-minmaxsoc" . }}
   maxchargepower: {{ .maxchargepower:default }} # nameplate rating, a configured value overrides it
   maxdischargepower: {{ .maxdischargepower:default }} # nameplate rating, a configured value overrides it
-  gridchargepower: {{ include "gridchargepower-source" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

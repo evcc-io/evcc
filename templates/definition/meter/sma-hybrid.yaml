@@ -397,5 +397,5 @@ render: |
   {{- include "battery-minmaxsoc" . }}
   maxchargepower: {{ .maxchargepower:default }}
   maxdischargepower: {{ .maxdischargepower:default }}
-  gridchargepower: {{ include "gridchargepower-source" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

@@ -93,16 +93,11 @@ func (m ratedMeter) GetPowerLimits() (float64, float64, error) {
 	return 3000, 4000, m.limitsErr
 }
 
-func (m ratedMeter) GetGridChargePower() (float64, error) {
-	return 2000, m.limitsErr
-}
-
 func TestInstanceRatings(t *testing.T) {
 	require.Equal(t, map[string]testResult{
 		"maxACPower":        {Value: 5000.0},
 		"maxChargePower":    {Value: 3000.0},
 		"maxDischargePower": {Value: 4000.0},
-		"gridChargePower":   {Value: 2000.0},
 	}, testInstance(t.Context(), ratedMeter{maxACPower: 5000}))
 
 	// unknown ratings must not fail validation

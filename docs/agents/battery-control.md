@@ -31,15 +31,13 @@ Some devices need the limits written back, because a mode changes a limit regist
 | `discharge` (5) | device specific | restore `maxdischargepower` | `maxdischargepower` |
 
 - Only restore a limit that another mode changes. A device that leaves its limits alone needs neither value written
-- The same applies to `minsoc` and `maxsoc`: only write them if there is no other way, that is if holding or charging works by raising the discharge floor (e.g. `limitsoc`), or if a command requires a target SoC. Prefer blocking discharge by power or current. Writing it needlessly overwrites the limits set on the device, with 0 or 100 if the param is left empty
-- Use `minsoc+set` and `maxsoc+set` only in templates that write the value
 - Every mode has to work from every other mode. Do not rely on `normal` being applied in between
 - `discharge` is forced discharge to grid. It is only used if the user enables grid discharge
 - Without a separate setpoint register, `charge` writes `gridchargepower` to the charge limit (SolarEdge Hybrid). All other modes that allow charging must restore `maxchargepower`
 
 ### Grid charge power in `charge`
 
-`gridchargepower` stays optional and falls back to `maxchargepower`, so existing configurations behave as before. It is not capped at `maxchargepower`. If `maxchargepower` is not configured but the device provides a rating, it is capped at the rating at runtime. Use the include from `battery-params.tpl` for the value to write:
+`gridchargepower` stays optional and falls back to `maxchargepower`, so existing configurations behave as before. Use the include from `battery-params.tpl` for the value to write:
 
 ```yaml
 # in mode charge: value to write
@@ -48,15 +46,11 @@ value: {{ include "gridchargepower-setpoint" . }}
 gridchargepower: {{ .gridchargepower }} # W
 ```
 
-If `maxchargepower` has a device default, use `gridchargepower-source` for both instead. It returns a plugin config that caps the value at the rating:
+If `maxchargepower` has a device default, use `gridchargepower-source` instead. It returns a plugin config:
 
 ```yaml
 - source: write
   get: {{ include "gridchargepower-source" . }}
-```
-
-```yaml
-gridchargepower: {{ include "gridchargepower-source" . }}
 ```
 
 For SMA, pass it as `get` to `sma-rated-setpoint`. Go implementations read `GridChargePower` and register `implement.BatteryGridChargeLimiter` (see `meter/rct.go`).
