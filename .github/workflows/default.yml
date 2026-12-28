@@ -271,7 +271,7 @@ jobs:
 
       - name: Run tests
         # Playwright defaults to half the cores as workers
-        run: vpx playwright test "${{ matrix.files }}" --workers=100%
+        run: vpx playwright test "${{ matrix.files }}" --workers=75%
         timeout-minutes: 20
         env:
           TZ: Europe/Berlin
