@@ -287,7 +287,7 @@ jobs:
     name: Integration
     needs: integration-shard
     if: always()
-    runs-on: depot-ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-arm
 
     permissions:
       contents: read
