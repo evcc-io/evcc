@@ -9,8 +9,11 @@ requirements:
     generic: "Spain PVPC tariff extracted from [api.esios.ree.es](https://api.esios.ree.es). It is possible to create grid and feed-in tariffs. You need a token in order to be able to use the API"
 group: price
 countries: ["ES"]
+protocols: [http]
+cloud: true
 params:
   - name: securitytoken
+    mask: true
     description:
       generic: "Esios personal Security token"
     help:

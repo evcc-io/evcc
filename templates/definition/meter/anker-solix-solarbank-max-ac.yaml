@@ -13,6 +13,7 @@ requirements:
     en: |
       The Modbus TCP interface must be enabled in the Anker app.
       evcc controls the backup SoC: the current SoC while holding, `minsoc` in normal operation and `maxsoc` while charging. A backup SoC set in the Anker app is overwritten.
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -23,10 +24,13 @@ params:
   - name: maxacpower
     deprecated: true
   - preset: battery-params
-  - name: maxchargepower
+  - name: minsoc+set
+  - name: maxsoc+set
+  - name: maxchargepower+set
     default: 2500
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     default: 800
+  - name: gridchargepower+set
   - name: watchdog
     default: 60s
 render: |
@@ -180,7 +184,7 @@ render: |
                     type: writesingle
                     encoding: uint16
               - source: const
-                value: {{ .maxchargepower }}
+                value: {{ include "gridchargepower-setpoint" . }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -221,4 +225,5 @@ render: |
                     type: writemultiple
                     encoding: int32
   {{- include "battery-params" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

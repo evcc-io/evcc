@@ -2,7 +2,7 @@ import { computed, reactive } from "vue";
 import type { State } from "./types/evcc";
 import { convertToUiLoadpoints } from "./uiLoadpoints";
 import { useDebouncedComputed } from "./utils/useDebouncedComputed";
-import { expandForecast } from "./utils/forecast";
+import { expandForecast, withSolarDetails } from "./utils/forecast";
 import settings from "./settings";
 
 function setProperty(obj: object, props: string[], value: any) {
@@ -46,7 +46,10 @@ const uiLoadpoints = useDebouncedComputed(
 
 // derived forecast with slots expanded to objects with unix milliseconds; lazy,
 // only computed while a forecast consumer is mounted
-const uiForecast = computed(() => expandForecast(state.forecast));
+const uiForecastSeries = computed(() => expandForecast(state.forecast));
+const uiForecast = computed(() =>
+  withSolarDetails(uiForecastSeries.value, state.forecast?.solarDetails)
+);
 
 export interface Store {
   state: State; // raw state from websocket
@@ -77,7 +80,8 @@ const store: Store = {
     console.log("resetting state");
     // reset to initial state
     Object.keys(initialState).forEach(function (k) {
-      if (k === "offline") return;
+      // connection state, only changed by explicit server messages
+      if (k === "offline" || k === "apiReady") return;
 
       // @ts-expect-error no-explicit-any
       if (Array.isArray(initialState[k])) {

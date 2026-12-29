@@ -35,6 +35,24 @@ test.describe("demo mode", async () => {
     await expect(page.getByTestId("loadpoint").nth(2)).toContainText("Heat pump");
   });
 
+  test("pv systems and consumers", async ({ page }) => {
+    await page.getByTestId("energyflow").click();
+
+    await page.getByTestId("energyflow-entry-production").click();
+    await expect(page.getByTestId("energyflow-entry-production-0")).toContainText("South roof");
+    await expect(page.getByTestId("energyflow-entry-production-1")).toContainText("Garage roof");
+    await expect(page.getByTestId("energyflow-entry-production-2")).toContainText("Balcony");
+
+    await page.getByTestId("energyflow-entry-home").click();
+    await expect(page.getByTestId("energyflow-entry-consumer")).toContainText([
+      "Dishwasher",
+      "Dryer",
+      "E-bike",
+      "Fridge",
+      "Washing machine",
+    ]);
+  });
+
   test("auth is locked", async ({ page }) => {
     await openMoreMenu(page);
     await page.getByRole("link", { name: "Configuration" }).click();

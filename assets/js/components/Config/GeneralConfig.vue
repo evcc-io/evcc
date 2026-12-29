@@ -4,9 +4,15 @@
 			test-id="generalconfig-site"
 			:label="$t('config.general.site')"
 			:text="siteStatus"
+			:badge-class="siteBadgeClass"
+			:badge-title="$t('config.site.timezone.notice')"
 			@edit="openModal('site')"
 		/>
-		<SiteModal @changed="$emit('site-changed')" />
+		<SiteModal
+			:timezone="timezone"
+			:timezone-configured="timezoneConfigured"
+			@changed="$emit('site-changed')"
+		/>
 
 		<GeneralConfigEntry
 			test-id="generalconfig-security"
@@ -34,16 +40,9 @@
 			:label="$t('config.sponsor.title')"
 			:text="sponsorStatus.title"
 			:text-class="sponsorStatus.textClass"
+			:badge-class="sponsorStatus.badgeClass"
 			@edit="openModal('sponsor')"
-		>
-			<template #text-prefix>
-				<span
-					v-if="sponsorStatus.badgeClass"
-					class="d-inline-block me-1 p-1 rounded-circle"
-					:class="sponsorStatus.badgeClass"
-				></span>
-			</template>
-		</GeneralConfigEntry>
+		/>
 
 		<GeneralConfigEntry
 			test-id="generalconfig-network"
@@ -67,6 +66,7 @@ import GeneralConfigEntry from "./GeneralConfigEntry.vue";
 import { openModal } from "@/configModal";
 import store from "@/store";
 import formatter from "@/mixins/formatter";
+import { timeZoneMissing } from "@/utils/time";
 
 export default {
 	name: "GeneralConfig",
@@ -75,6 +75,9 @@ export default {
 	props: {
 		sponsorError: Boolean,
 		experimental: Boolean,
+		// time zone in use and the saved one
+		timezone: String,
+		timezoneConfigured: String,
 	},
 	emits: ["site-changed"],
 	computed: {
@@ -83,6 +86,9 @@ export default {
 		},
 		siteStatus() {
 			return store.state?.siteTitle || "---";
+		},
+		siteBadgeClass() {
+			return timeZoneMissing(this.timezoneConfigured, this.timezone) ? "bg-warning" : "";
 		},
 		telemetryEnabled() {
 			return store.state?.telemetry === true;

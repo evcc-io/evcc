@@ -29,16 +29,20 @@ import (
 	"github.com/evcc-io/evcc/util/sponsor"
 )
 
+// https://library.e.abb.com/public/982c2befa2734d259e66d76fa4a7ba77/ABB_Terra_AC_Charger_ModbusCommunication_v1.11.pdf
+
 // ABB charger implementation
 type ABB struct {
-	conn *modbus.Connection
-	curr uint32
+	log        *util.Logger
+	conn       *modbus.Connection
+	curr       uint32
+	noReadback bool
 }
 
 const (
 	abbRegSerial     = 0x4000 // Serial Number 4 unsigned RO available
 	abbRegFirmware   = 0x4004 // Firmware version 2 unsigned RO available
-	abbRegMaxRated   = 0x4006 // Max rated current 2 unsigned RO available
+	abbRegMaxRated   = 0x4006 // User settable max current 2 unsigned RO available
 	abbRegErrorCode  = 0x4008 // Error Code 2 unsigned RO available
 	abbRegSocketLock = 0x400A // Socket Lock State 2 unsigned RO available
 	abbRegStatus     = 0x400C // Charging state 2 unsigned RO available
@@ -47,8 +51,11 @@ const (
 	abbRegVoltages   = 0x4016 // Voltage phases 6 0.1 V unsigned RO available
 	abbRegPower      = 0x401C // Active power 2 1 W unsigned RO available
 	abbRegEnergy     = 0x401E // Energy delivered in charging session 2 1 Wh unsigned RO available
+	abbRegTimeout    = 0x4020 // Communication timeout 1 1 s unsigned RO
+	abbRegReadback   = 0x4022 // Charging current limit set by Modbus 2 0.001 A unsigned RO
+	abbRegFallback   = 0x4024 // Fallback limit 1 1 A unsigned RO
 	abbRegSetCurrent = 0x4100 // Set charging current limit 2 0.001 A unsigned WO available
-	// abbRegSession    = 0x4105 // Start/Stop Charging Session 1 unsigned WO available
+	// abbRegSession    = 0x4105 // Start/Stop Charging Session 1 unsigned WO available 0=start, 1=stop
 	// abbRegPhases     = 0x4102 // Set charging phase 1 unsigned WO Not supported
 )
 
@@ -84,6 +91,7 @@ func NewABB(ctx context.Context, settings modbus.Settings) (api.Charger, error) 
 	conn.Logger(log.TRACE)
 
 	wb := &ABB{
+		log:  log,
 		conn: conn,
 		curr: 6000, // assume min current
 	}
@@ -141,14 +149,51 @@ func (wb *ABB) Status() (api.ChargeStatus, error) {
 	}
 }
 
-// Enabled implements the api.Charger interface
-func (wb *ABB) Enabled() (bool, error) {
-	b, err := wb.conn.ReadHoldingRegisters(abbRegGetCurrent, 2)
-	if err != nil {
-		return false, err
+var _ api.StatusReasoner = (*ABB)(nil)
+
+// StatusReason implements the api.StatusReasoner interface
+func (wb *ABB) StatusReason() (api.Reason, error) {
+	s, err := wb.status()
+	if err != nil || s != 1 {
+		return api.ReasonUnknown, err
 	}
 
-	return binary.BigEndian.Uint32(b) != 0, nil
+	// B1 (no PWM) is also reported while the effective limit pauses charging
+	limit, err := wb.readCurrent(abbRegGetCurrent)
+	if err != nil || limit < 6000 {
+		return api.ReasonUnknown, err
+	}
+
+	return api.ReasonWaitingForAuthorization, nil
+}
+
+// Enabled implements the api.Charger interface
+func (wb *ABB) Enabled() (bool, error) {
+	if !wb.noReadback {
+		curr, err := wb.readCurrent(abbRegReadback)
+		if err == nil {
+			return curr != 0, nil
+		}
+		if !modbus.IsException(err) {
+			return false, err
+		}
+
+		wb.log.DEBUG.Println("current limit readback not supported, using effective limit")
+		wb.noReadback = true
+	}
+
+	curr, err := wb.readCurrent(abbRegGetCurrent)
+	return curr != 0, err
+}
+
+// readCurrent reads a current register in mA
+func (wb *ABB) readCurrent(reg uint16) (uint32, error) {
+	b, err := wb.conn.ReadHoldingRegisters(reg, 2)
+	if err != nil {
+		return 0, err
+	}
+
+	return binary.BigEndian.Uint32(b), nil
 }
 
 // Enable implements the api.Charger interface
@@ -270,7 +315,10 @@ func (wb *ABB) Diagnose() {
 		fmt.Printf("\tFirmware:\t%d.%d.%d\n", b[0], b[1], b[2])
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(abbRegMaxRated, 2); err == nil {
-		fmt.Printf("\tMax rated current:\t%dmA\n", binary.BigEndian.Uint32(b))
+		fmt.Printf("\tMax current (user setting):\t%dmA\n", binary.BigEndian.Uint32(b))
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(abbRegReadback, 2); err == nil {
+		fmt.Printf("\tCurrent limit set by Modbus:\t%dmA\n", binary.BigEndian.Uint32(b))
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(abbRegGetCurrent, 2); err == nil {
 		fmt.Printf("\tCharging current limit:\t%dmA\n", binary.BigEndian.Uint32(b))
@@ -280,6 +328,12 @@ func (wb *ABB) Diagnose() {
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(abbRegStatus, 2); err == nil {
 		fmt.Printf("\tStatus:\t%x\n", b)
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(abbRegTimeout, 1); err == nil {
+		fmt.Printf("\tCommunication timeout:\t%ds\n", binary.BigEndian.Uint16(b))
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(abbRegFallback, 1); err == nil {
+		fmt.Printf("\tFallback limit:\t%dA\n", binary.BigEndian.Uint16(b))
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(abbRegErrorCode, 2); err == nil {
 		fmt.Printf("\tError code:\t%x\n", binary.BigEndian.Uint32(b))

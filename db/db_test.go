@@ -2,6 +2,8 @@ package db
 
 import (
 	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -182,4 +184,32 @@ func TestUnitMigrateConstraint(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("AutoMigrate deadlocked")
 	}
+}
+
+func TestUnitBackupFailureClosesTarget(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs /dev/fd")
+	}
+
+	require.NoError(t, NewInstance("sqlite", filepath.Join(t.TempDir(), "evcc.db")))
+	require.NoError(t, Instance.Exec("CREATE TABLE t (v TEXT)").Error)
+
+	// not a database, so copying fails after the target is opened
+	target := filepath.Join(t.TempDir(), "backup.db")
+	require.NoError(t, os.WriteFile(target, make([]byte, 4096), 0o600))
+
+	openFiles := func() int {
+		entries, err := os.ReadDir("/dev/fd")
+		require.NoError(t, err)
+		return len(entries)
+	}
+
+	// first call fills the connection pool
+	require.Error(t, Backup(t.Context(), target))
+	before := openFiles()
+
+	for range 5 {
+		require.Error(t, Backup(t.Context(), target))
+	}
+	assert.LessOrEqual(t, openFiles(), before)
 }

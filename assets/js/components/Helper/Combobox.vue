@@ -91,6 +91,9 @@
 				<span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
 				{{ $t("config.combobox.searching") }}
 			</div>
+			<div v-if="$slots['footer']" class="dropdown-item-text small text-muted py-2 footer">
+				<slot name="footer" />
+			</div>
 		</div>
 		<div role="status" class="visually-hidden">{{ status }}</div>
 	</div>
@@ -127,6 +130,8 @@ export default defineComponent({
 		disabled: Boolean,
 		invalid: Boolean,
 		loading: Boolean,
+		// options are search results for the typed text already
+		remote: Boolean,
 	},
 	emits: ["update:modelValue"],
 	data() {
@@ -146,7 +151,7 @@ export default defineComponent({
 		},
 		filteredOptions(): ServiceOption[] {
 			const query = this.modelValue?.toLowerCase();
-			if (!this.filtering || !query) return this.options;
+			if (this.remote || !this.filtering || !query) return this.options;
 			return this.options.filter(({ value, label, hint }) =>
 				[value, label, hint].some((text) => text?.toLowerCase().includes(query))
 			);
@@ -276,7 +281,8 @@ export default defineComponent({
 	flex-shrink: 0;
 	max-width: 50%;
 }
-.searching {
+.searching,
+.footer {
 	border-top: var(--bs-dropdown-border-width) solid var(--bs-dropdown-divider-bg);
 }
 .group + .group {

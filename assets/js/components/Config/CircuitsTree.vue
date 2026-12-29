@@ -1,5 +1,5 @@
 <template>
-	<div data-testid="circuit-node" class="circuit-branch position-relative">
+	<TreeBranch data-testid="circuit-node">
 		<DragDropList
 			:values="assignedValues"
 			transfer
@@ -16,7 +16,7 @@
 			<div class="d-flex align-items-stretch row-spacing">
 				<div
 					:data-circuit="circuitsTree?.name"
-					class="assignment-circuit border rounded d-flex flex-grow-1 min-w-0 align-items-center px-2"
+					class="tree-parent border rounded d-flex flex-grow-1 min-w-0 align-items-center px-2"
 					:class="{ 'assignment-target': isCandidate, 'assignment-hover': isHoverTarget }"
 				>
 					<button
@@ -60,7 +60,7 @@
 					'assignment-flash': flashId !== undefined && lp.id === flashId,
 					'assignment-dragged': draggedId !== undefined && lp.id === draggedId,
 				}"
-				class="assigned-row position-relative py-0"
+				class="tree-item assigned-row py-0"
 				@activate="$emit('select', lp.id)"
 			>
 				<span class="d-flex align-items-center gap-2 min-w-0">
@@ -71,41 +71,30 @@
 			</DragDropItem>
 		</DragDropList>
 
-		<CircuitsTree
-			v-for="child in circuitsTree?.children"
-			:key="child.name"
-			class="child-circuit"
-			:circuits-tree="child"
-			:gridMeter="gridMeter"
-			:loadpoints="loadpoints"
-			:selected-id="selectedId"
-			:dragged-id="draggedId"
-			:hover-target="hoverTarget"
-			:pending="pending"
-			:flash-id="flashId"
-			:active-loadpoint="activeLoadpoint"
-			@select="$emit('select', $event)"
-			@assign="$emit('assign', $event)"
-			@transfer="$emit('transfer', $event)"
-			@hover="$emit('hover', $event)"
-			@dragstart="$emit('dragstart', $event)"
-			@dragend="$emit('dragend')"
-		/>
+		<TreeItem v-for="child in circuitsTree?.children" :key="child.name" branch>
+			<CircuitsTree
+				:circuits-tree="child"
+				:gridMeter="gridMeter"
+				:loadpoints="loadpoints"
+				:selected-id="selectedId"
+				:dragged-id="draggedId"
+				:hover-target="hoverTarget"
+				:pending="pending"
+				:flash-id="flashId"
+				:active-loadpoint="activeLoadpoint"
+				@select="$emit('select', $event)"
+				@assign="$emit('assign', $event)"
+				@transfer="$emit('transfer', $event)"
+				@hover="$emit('hover', $event)"
+				@dragstart="$emit('dragstart', $event)"
+				@dragend="$emit('dragend')"
+			/>
+		</TreeItem>
 
-		<div class="d-flex align-items-stretch row-spacing branch-action position-relative">
-			<button
-				type="button"
-				class="d-flex btn btn-sm btn-outline-secondary border-0 align-items-center gap-2 evcc-gray"
-				data-testid="circuit-add-sub"
-				tabindex="0"
-				@click="addSub"
-			>
-				<AddIcon :size="ICON_SIZE.XS" class="flex-shrink-0" />
-
-				{{ $t("config.circuits.addSubCircuit") }}
-			</button>
-		</div>
-	</div>
+		<TreeAction data-testid="circuit-add-sub" @click="addSub">
+			{{ $t("config.circuits.addSubCircuit") }}
+		</TreeAction>
+	</TreeBranch>
 </template>
 
 <script lang="ts">
@@ -113,18 +102,28 @@ import type { PropType } from "vue";
 import DeviceCardEditIcon from "./DeviceCardEditIcon.vue";
 import DragDropList from "../Helper/DragDropList.vue";
 import DragDropItem from "../Helper/DragDropItem.vue";
+import TreeBranch from "../Helper/TreeBranch.vue";
+import TreeItem from "../Helper/TreeItem.vue";
+import TreeAction from "../Helper/TreeAction.vue";
 import Heatpump from "../VehicleIcon/Heatpump.vue";
 import "@h2d2/shopicons/es/regular/cablecharge";
-import AddIcon from "../MaterialIcon/Add.vue";
 import formatter from "@/mixins/formatter.ts";
 import { openModal } from "@/configModal.ts";
 import type { ConfigCircuitNode, CircuitAssignmentLoadpoint } from "@/utils/circuits.ts";
-import { ICON_SIZE, type ConfigMeter } from "@/types/evcc";
+import type { ConfigMeter } from "@/types/evcc";
 
 export default {
 	name: "CircuitsTree",
 	mixins: [formatter],
-	components: { DeviceCardEditIcon, AddIcon, DragDropList, DragDropItem, Heatpump },
+	components: {
+		DeviceCardEditIcon,
+		DragDropList,
+		DragDropItem,
+		Heatpump,
+		TreeBranch,
+		TreeItem,
+		TreeAction,
+	},
 	emits: ["select", "assign", "transfer", "hover", "dragstart", "dragend"],
 	props: {
 		circuitsTree: {
@@ -159,9 +158,6 @@ export default {
 		editCircuit() {
 			openModal("circuit", { id: this.circuitsTree?.id });
 		},
-	},
-	data() {
-		return { ICON_SIZE };
 	},
 	computed: {
 		assignedLoadpoints(): CircuitAssignmentLoadpoint[] {
@@ -216,45 +212,7 @@ export default {
 	margin-bottom: 8px;
 }
 
-.assignment-circuit {
-	min-height: 42px;
-}
 .assigned-row {
-	margin-left: 22px;
 	min-height: 40px;
-}
-.circuit-branch::before {
-	content: "";
-	position: absolute;
-	left: 10px;
-	top: 42px;
-	bottom: 16px;
-	border-left: 1px solid var(--evcc-gray-25);
-	pointer-events: none;
-}
-.child-circuit,
-.branch-action {
-	margin-left: 22px;
-}
-.assigned-row::after,
-.child-circuit::after,
-.branch-action::after {
-	content: "";
-	position: absolute;
-	left: -12px;
-	width: 12px;
-	border-top: 1px solid var(--evcc-gray-25);
-	pointer-events: none;
-}
-.assigned-row::after,
-.branch-action::after {
-	top: 50%;
-}
-.child-circuit::after {
-	top: 21px;
-}
-.branch-action {
-	min-height: 32px;
-	margin-bottom: 0;
 }
 </style>

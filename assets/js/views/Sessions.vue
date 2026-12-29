@@ -3,7 +3,7 @@
 		<TopHeader :title="$t('sessions.title')" :notifications="notifications" />
 		<div class="row">
 			<main class="col-12">
-				<PeriodHeader>
+				<PeriodHeader :loading="loading">
 					<template #period>
 						<PeriodSelector
 							:period="period"
@@ -13,8 +13,8 @@
 					</template>
 					<template v-if="showDateNavigator" #navigator>
 						<DateNavigator
-							:month="month"
-							:year="year"
+							:month="shownMonth"
+							:year="shownYear"
 							:startDate="startDate"
 							:showMonth="showMonthNavigation"
 							:showYear="showYearNavigation"
@@ -23,7 +23,7 @@
 					</template>
 				</PeriodHeader>
 
-				<div class="d-flex gap-3 mb-5 justify-content-between flex-wrap pt-1">
+				<div class="d-flex gap-3 mb-4 justify-content-between flex-wrap pt-1">
 					<IconSelectGroup>
 						<template v-for="largeScreen in [true, false]">
 							<IconSelectItem
@@ -144,7 +144,9 @@
 				</div>
 
 				<Card v-if="showTable" :title="$t('sessions.overview')" edge-to-edge class="mb-4">
+					<div v-if="loading" class="skeleton-chart py-5"></div>
 					<SessionTable
+						v-else
 						:sessions="currentSessions"
 						:vehicleFilter="vehicleFilter"
 						:loadpointFilter="loadpointFilter"
@@ -211,6 +213,7 @@ import { TYPES, GROUPS, PERIODS, type Session } from "../components/Sessions/typ
 import { defineComponent, type PropType } from "vue";
 import { CURRENCY, type Notification } from "@/types/evcc";
 import vehicleList from "@/utils/vehicleList";
+import { dateParts } from "@/utils/time";
 
 export default defineComponent({
 	name: "Sessions",
@@ -239,8 +242,8 @@ export default defineComponent({
 	mixins: [formatter],
 	props: {
 		notifications: Array as PropType<Notification[]>,
-		month: { type: Number, default: () => new Date().getMonth() + 1 },
-		year: { type: Number, default: () => new Date().getFullYear() },
+		month: Number,
+		year: Number,
 		period: { type: String as PropType<PERIODS>, default: PERIODS.MONTH },
 		loadpointFilter: { type: String, default: "" },
 		vehicleFilter: { type: String, default: "" },
@@ -249,6 +252,8 @@ export default defineComponent({
 	data() {
 		return {
 			sessions: [] as Session[],
+			// until the first response: no totals, no "no data"
+			loading: true,
 			selectedType: (settings.sessionsType || TYPES.SOLAR) as TYPES,
 			selectedGroup: (settings.sessionsGroup || GROUPS.NONE) as GROUPS,
 			selectedSessionId: undefined as number | undefined,
@@ -261,6 +266,13 @@ export default defineComponent({
 		return { title: this.$t("sessions.title") };
 	},
 	computed: {
+		// computed, the time zone arrives after the page is created
+		shownMonth(): number {
+			return this.month ?? dateParts(new Date()).month + 1;
+		},
+		shownYear(): number {
+			return this.year ?? dateParts(new Date()).year;
+		},
 		selectedGroupWithoutNone() {
 			return this.selectedGroup !== this.groups.NONE ? this.selectedGroup : undefined;
 		},
@@ -274,6 +286,7 @@ export default defineComponent({
 			return this.activeType === TYPES.SOLAR ? this.energyTitle : this.costTitle;
 		},
 		historySubTitle() {
+			if (this.loading) return "";
 			if (this.activeType === TYPES.SOLAR) {
 				return this.energySubTitle;
 			}
@@ -448,14 +461,12 @@ export default defineComponent({
 		},
 		currentSessions() {
 			return this.sessionsWithDefaults.filter((session) => {
-				const date = new Date(session.created);
+				const { year, month } = dateParts(new Date(session.created));
 				switch (this.period) {
 					case PERIODS.MONTH:
-						return (
-							date.getFullYear() === this.year && date.getMonth() + 1 === this.month
-						);
+						return year === this.shownYear && month + 1 === this.shownMonth;
 					case PERIODS.YEAR:
-						return date.getFullYear() === this.year;
+						return year === this.shownYear;
 					case PERIODS.TOTAL:
 						return true;
 					default:
@@ -474,9 +485,7 @@ export default defineComponent({
 			return this.sessions.find((s) => s.id == this.selectedSessionId);
 		},
 		monthName() {
-			const date = new Date();
-			date.setMonth(this.month - 1, 1);
-			return this.fmtMonth(date, false);
+			return this.fmtMonthByIndex(this.shownMonth - 1, "long");
 		},
 		deviceColors(): DeviceColors {
 			return deviceColorMap(store.state.deviceColors);
@@ -569,8 +578,8 @@ export default defineComponent({
 	},
 	methods: {
 		changePeriod(newPeriod: PERIODS) {
-			let month: number | undefined = this.month;
-			let year: number | undefined = this.year;
+			let month: number | undefined = this.shownMonth;
+			let year: number | undefined = this.shownYear;
 			let period: PERIODS | undefined = newPeriod;
 			switch (period) {
 				case PERIODS.TOTAL:
@@ -586,12 +595,16 @@ export default defineComponent({
 			this.$router.push({ query: { ...this.$route.query, period, month, year } });
 		},
 		async loadSessions() {
-			const response = await api.get("sessions");
-			// ensure sessions are sorted by created date
-			const sortedSessions = response.data?.sort((a: Session, b: Session) => {
-				return new Date(a.created).getTime() - new Date(b.created).getTime();
-			});
-			this.sessions = sortedSessions;
+			try {
+				const response = await api.get("sessions");
+				// ensure sessions are sorted by created date
+				const sortedSessions = response.data?.sort((a: Session, b: Session) => {
+					return new Date(a.created).getTime() - new Date(b.created).getTime();
+				});
+				this.sessions = sortedSessions;
+			} finally {
+				this.loading = false;
+			}
 		},
 		showDetails(sessionId: number) {
 			this.selectedSessionId = sessionId;
@@ -603,10 +616,10 @@ export default defineComponent({
 		downloadHref() {
 			const params = new URLSearchParams({ lang: this.$i18n?.locale });
 			if (this.period === PERIODS.MONTH || this.period === PERIODS.YEAR) {
-				params.append("year", this.year.toString());
+				params.append("year", this.shownYear.toString());
 			}
 			if (this.period === PERIODS.MONTH) {
-				params.append("month", this.month.toString());
+				params.append("month", this.shownMonth.toString());
 			}
 			return `./api/sessions?${params.toString()}`;
 		},

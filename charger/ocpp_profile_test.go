@@ -8,7 +8,6 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/charger/ocpp"
-	"github.com/evcc-io/evcc/util/sponsor"
 	"github.com/evcc-io/evcc/util/templates"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/core"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/smartcharging"
@@ -116,7 +115,6 @@ func (h *ocppProfileHandler) OnSetChargingProfile(req *smartcharging.SetCharging
 
 func (suite *ocppTestSuite) TestTransactionProfiles() {
 	t := suite.T()
-	sponsor.SetSubjectForTest(t, "test")
 
 	id := suite.stationID("tx-profile")
 	cp, _, stop := suite.startChargePoint(id, 1)
@@ -215,7 +213,6 @@ func (suite *ocppTestSuite) TestTransactionProfiles() {
 
 func (suite *ocppTestSuite) TestDefaultProfiles() {
 	t := suite.T()
-	sponsor.SetSubjectForTest(t, "test")
 	for _, value := range []string{"", "TxDefaultProfile"} {
 		id := suite.stationID("default-profile-" + value)
 		cp, _, _ := suite.startChargePoint(id, 1)
@@ -239,4 +236,39 @@ func (suite *ocppTestSuite) TestDefaultProfiles() {
 		assert.Equal(t, types.ChargingProfilePurposeTxDefaultProfile, profile.ChargingProfilePurpose)
 		assert.Zero(t, profile.TransactionId)
 	}
+}
+
+func (suite *ocppTestSuite) TestRebootReappliesProfile() {
+	t := suite.T()
+
+	id := suite.stationID("reboot-profile")
+	cp, _, _ := suite.startChargePoint(id, 1)
+	h := &ocppProfileHandler{profiles: make(chan *smartcharging.SetChargingProfileRequest, 16)}
+	cp.SetSmartChargingHandler(h)
+	require.NoError(t, cp.Start(ocppTestUrl))
+	charger, err := NewOCPPFromConfig(t.Context(), map[string]any{"stationid": id, "connecttimeout": ocppTestConnectTimeout.String()})
+	require.NoError(t, err)
+
+	// no profile sent yet, nothing to restore
+	_, err = cp.BootNotification("model", "vendor")
+	require.NoError(t, err)
+	_, err = charger.Status()
+	require.NoError(t, err)
+	require.Empty(t, h.profiles)
+
+	require.NoError(t, charger.Enable(false))
+	require.Len(t, h.profiles, 1)
+	<-h.profiles
+
+	_, err = cp.BootNotification("model", "vendor")
+	require.NoError(t, err)
+	_, err = charger.Status()
+	require.NoError(t, err)
+	require.Len(t, h.profiles, 1)
+	profile := (<-h.profiles).ChargingProfile
+	assert.Equal(t, 0.0, profile.ChargingSchedule.ChargingSchedulePeriod[0].Limit)
+
+	_, err = charger.Status()
+	require.NoError(t, err)
+	require.Empty(t, h.profiles)
 }

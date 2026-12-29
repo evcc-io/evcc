@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"uuid"
 
@@ -71,6 +72,37 @@ func NewIdentity(log *util.Logger, config Config) *Identity {
 	}
 
 	return v
+}
+
+var (
+	mu         sync.Mutex
+	identities = make(map[string]*Identity)
+)
+
+// LoginIdentity returns the logged-in identity of the account. Vehicles of the same
+// account share it, since the CCI refresh token is single-use (#36245).
+func LoginIdentity(log *util.Logger, config Config, user, password, language, brand string) (*Identity, error) {
+	// serialise instance handling
+	mu.Lock()
+	defer mu.Unlock()
+
+	// same spelling as the persisted token, a changed password logs in again
+	key := strings.Join([]string{config.URI, brand, user, password}, ".")
+
+	// reuse identity instance
+	if v := identities[key]; v != nil {
+		return v, nil
+	}
+
+	v := NewIdentity(log, config)
+	if err := v.Login(user, password, language, brand); err != nil {
+		return nil, err
+	}
+
+	// add instance
+	identities[key] = v
+
+	return v, nil
 }
 
 func (v *Identity) getDeviceID() (string, error) {
@@ -187,7 +219,7 @@ func (v *Identity) Login(user, password, language, brand string) error {
 	// CCI-capable brands (EU Kia/Hyundai/Genesis) additionally accept the
 	// account password, as generating a legacy refresh_token is WAF-blocked
 	if err != nil && v.config.CCI != nil {
-		refresher = v.refreshCCI
+		refresher = v.cciRefresher(password)
 		token, err = v.loginCCI(password)
 	}
 

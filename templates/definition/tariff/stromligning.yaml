@@ -8,6 +8,8 @@ requirements:
     en: "Requires an API key from [stromligning.dk](https://stromligning.dk/api/docs/). Prices are in DKK/kWh and include the applicable taxes and grid fees. Production prices exclude VAT and include production tariff deductions, but not electricity company fees. Commercial use requires permission from Strømligning."
 group: price
 countries: ["DK"]
+protocols: [http]
+cloud: true
 params:
   - name: apikey
     required: true
@@ -51,7 +53,7 @@ render: |
   {{ include "base" . }}
   forecast:
     source: http
-    uri: https://stromligning.dk/api/prices{{ if eq .pricetype "production" }}/production{{ end }}?supplierId={{ .supplierid | unquote | urlEncode }}{{ if .customergroupid }}&customerGroupId={{ .customergroupid | unquote | urlEncode }}{{ end }}{{ if eq .pricetype "consumption" }}&productId={{ .productid | unquote | urlEncode }}{{ if .agreementstart }}&agreementStart={{ .agreementstart | unquote | urlEncode }}{{ end }}{{ end }}&lean=true
+    uri: https://stromligning.dk/api/prices{{ if eq .pricetype "production" }}/production{{ end }}?supplierId={{ .supplierid | unquote | urlEncode }}{{ if .customergroupid }}&customerGroupId={{ .customergroupid | unquote | urlEncode }}{{ end }}{{ if eq .pricetype "consumption" }}&productId={{ .productid | unquote | urlEncode }}{{ if .agreementstart }}&agreementStart={{ .agreementstart | unquote | urlEncode }}{{ end }}{{ end }}&forecast=true&lean=true
     auth:
       type: bearer
       token: {{ .apikey }}
@@ -62,5 +64,6 @@ render: |
           (if .resolution == "15m" then 900
            elif .resolution == "1h" then 3600
            else error("unsupported price resolution: \(.resolution)") end) | todate,
-        value: (.price | if type == "number" then . else error("invalid price") end)
+        value: (.price | if type == "number" then . else error("invalid price") end),
+        estimate: (.forecast == true)
       } ] | tostring

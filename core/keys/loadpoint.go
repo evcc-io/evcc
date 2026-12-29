@@ -10,6 +10,7 @@ const (
 	AlwaysCharge      = "alwaysCharge"     // smart mode: charge continuously at least at min power (off/on/once)
 	Charger           = "charger"          // charger ref
 	Meter             = "meter"            // meter ref
+	TempSensor        = "tempSensor"       // temp sensor ref
 	Circuit           = "circuit"          // circuit ref
 	DefaultVehicle    = "vehicle"          // default vehicle ref
 	Priority          = "priority"         // priority
@@ -120,4 +121,5 @@ const (
 	VehicleLimitSoc        = "vehicleLimitSoc"        // vehicle api soc limit
 	VehicleClimaterActive  = "vehicleClimaterActive"  // vehicle climater active
 	VehicleWelcomeActive   = "vehicleWelcomeActive"   // vehicle might need welcome charge
+	ChargeGradient         = "chargeGradient"         // learned vehicle energy per soc percent
 )

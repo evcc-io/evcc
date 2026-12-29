@@ -25,8 +25,8 @@ func SurplusFlexible(lp API) bool {
 
 // PlanGoal is a vehicle plan's soc goal and finish time
 type PlanGoal struct {
-	Time time.Time
-	Soc  int
+	Time time.Time `json:"time"`
+	Soc  int       `json:"soc"`
 }
 
 // API is the external loadpoint API
@@ -50,6 +50,10 @@ type API interface {
 	GetMeterRef() string
 	// SetMeterRef sets the loadpoint meter
 	SetMeterRef(string)
+	// GetTempSensorRef returns the loadpoint temp sensor
+	GetTempSensorRef() string
+	// SetTempSensorRef sets the loadpoint temp sensor
+	SetTempSensorRef(string)
 	// GetCircuitRef returns the loadpoint circuit
 	GetCircuitRef() string
 	// SetCircuitRef sets the loadpoint circuit
@@ -132,6 +136,8 @@ type API interface {
 	EffectiveMinPower() float64
 	// EffectiveMaxPower returns the max charging power taking active phases into account
 	EffectiveMaxPower() float64
+	// PlanMaxPower returns the max charging power assumed for plan durations
+	PlanMaxPower() float64
 	// PvChargeStarting reports a PV loadpoint claiming surplus but not yet drawing it
 	PvChargeStarting() bool
 	// EffectivePlanStrategy returns the effective plan strategy

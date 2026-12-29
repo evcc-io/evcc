@@ -16,9 +16,6 @@ import (
 // forcing a fresh read on the next cycle.
 const cacheTTL = 2 * time.Second
 
-// readTimeout bounds the wait for a response
-const readTimeout = 2 * time.Second
-
 // cache de-duplicates block reads across all AA55UDP instances so multiple
 // sources covering the same (host, block) share one UDP exchange per cycle.
 var cache = modbus.NewCache(cacheTTL)
@@ -43,6 +40,7 @@ type AA55UDP struct {
 	scale    float64
 	cacheKey string        // precomputed cache key (remoteAddr/pdu); empty disables caching
 	delay    time.Duration // minimum gap between sends to the inverter (0 disables)
+	timeout  time.Duration // response read timeout
 
 	// write mode (set by NewSetter)
 	id       byte
@@ -90,7 +88,7 @@ func buildReadConfig(id int, register, count uint16, block *modbus.Block) (readC
 
 // New constructs an AA55UDP from a high-level configuration. The register count
 // and decoder are derived from reg; the read mode is resolved from block.
-func New(log *util.Logger, conn *net.UDPConn, id int, reg modbus.Register, block *modbus.Block, scale float64, delay time.Duration) (*AA55UDP, error) {
+func New(log *util.Logger, conn *net.UDPConn, id int, reg modbus.Register, block *modbus.Block, scale float64, delay time.Duration, timeout time.Duration) (*AA55UDP, error) {
 	count, err := reg.Length()
 	if err != nil {
 		return nil, err
@@ -104,14 +102,15 @@ func New(log *util.Logger, conn *net.UDPConn, id int, reg modbus.Register, block
 		return nil, err
 	}
 	ap := &AA55UDP{
-		log:    log,
-		conn:   conn,
-		decode: decode,
-		length: int(count) * 2,
-		scale:  scale,
-		delay:  delay,
-		pdu:    cfg.pdu,
-		offset: cfg.offset,
+		log:     log,
+		conn:    conn,
+		decode:  decode,
+		length:  int(count) * 2,
+		scale:   scale,
+		delay:   delay,
+		timeout: timeout,
+		pdu:     cfg.pdu,
+		offset:  cfg.offset,
 	}
 	if cfg.useCache {
 		ap.cacheKey = conn.RemoteAddr().String() + "/" + string(cfg.pdu)
@@ -121,7 +120,7 @@ func New(log *util.Logger, conn *net.UDPConn, id int, reg modbus.Register, block
 
 // NewSetter constructs a write-mode AA55UDP for a single holding register.
 // The register type must be a write type (writesingle/writemultiple).
-func NewSetter(log *util.Logger, conn *net.UDPConn, id int, reg modbus.Register, scale float64, delay time.Duration) (*AA55UDP, error) {
+func NewSetter(log *util.Logger, conn *net.UDPConn, id int, reg modbus.Register, scale float64, delay time.Duration, timeout time.Duration) (*AA55UDP, error) {
 	if id < 0 || id > 255 {
 		return nil, fmt.Errorf("id must be 0-255, got %d", id)
 	}
@@ -133,6 +132,7 @@ func NewSetter(log *util.Logger, conn *net.UDPConn, id int, reg modbus.Register,
 		conn:     conn,
 		scale:    scale,
 		delay:    delay,
+		timeout:  timeout,
 		id:       byte(id),
 		reg:      reg,
 		writable: true,
@@ -276,7 +276,7 @@ func (p *AA55UDP) sendRecv(packet []byte) ([]byte, error) {
 		return nil, fmt.Errorf("write: %w", err)
 	}
 
-	if err := p.conn.SetReadDeadline(time.Now().Add(readTimeout)); err != nil {
+	if err := p.conn.SetReadDeadline(time.Now().Add(p.timeout)); err != nil {
 		return nil, fmt.Errorf("deadline: %w", err)
 	}
 

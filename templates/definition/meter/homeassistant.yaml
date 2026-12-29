@@ -9,6 +9,7 @@ requirements:
 auth:
   type: homeassistant
   params: [uri, insecure]
+protocols: [http]
 params:
   - name: usage
     choice: ["grid", "pv", "battery", "aux", "charge"]
@@ -207,6 +208,8 @@ params:
   - name: insecure
   - name: maxacpower
   - preset: battery-params
+  - name: gridchargeexempt
+  - name: gridchargepower
 render: |
   type: homeassistant
   uri: {{ .uri }}
@@ -249,6 +252,8 @@ render: |
   maxsoc: {{ .maxsoc }} # %
   {{- end }}
   {{- include "battery-power" . }}
+  gridchargeexempt: {{ .gridchargeexempt }}
+  gridchargepower: {{ .gridchargepower }} # W
   modeHoldCharge: {{ .modeHoldCharge }}
   modeDischarge: {{ .modeDischarge }}
   {{- end }}

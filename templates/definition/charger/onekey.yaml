@@ -20,6 +20,7 @@ requirements:
       device's energy manager must run in SG Ready mode with evcc selected
       as the SG Ready source. When evcc runs on the OneKey device itself the
       broker is `localhost`.
+protocols: [mqtt]
 params:
   - preset: mqtt
   - name: timeout
@@ -32,8 +33,10 @@ params:
     description:
       de: Basis-Topic des OneKey-Geräts
       en: Base topic of the OneKey device
+  - name: dimpower
 render: |
   type: sgready
+  dimpower: {{ .dimpower }}
   setmode:
     source: mqtt
     {{- include "mqtt" . | indent 2 }}

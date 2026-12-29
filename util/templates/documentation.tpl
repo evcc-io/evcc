@@ -64,8 +64,15 @@ product:
 {{- if .ProductGroup }}
   group: {{ .ProductGroup }}
 {{- end }}
+{{- if .Link }}
+link: {{ .Link }}
+{{- end }}
 {{- if .Capabilities }}
 capabilities: ["{{ join "\", \"" .Capabilities }}"]
+{{- end }}
+protocols: [{{ join ", " .Protocols }}]
+{{- if .Cloud }}
+cloud: true
 {{- end }}
 {{- if .Countries }}
 countries: ["{{ join "\", \"" .Countries }}"]
@@ -110,7 +117,7 @@ render:
 {{- end }}
 params:
   {{- range .Params }}
-  {{- if and (not (eq .Name "usage")) (not .IsDeprecated) }}
+  {{- if and (not (eq .Name "usage")) (not .IsDeprecated) (not .Readonly) }}
   - name: {{ .Name | quote }}
     example: {{ .Example | quote }}
     default: {{ .Default | quote }}

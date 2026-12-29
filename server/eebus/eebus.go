@@ -115,10 +115,23 @@ var (
 	started  func() error // memoized service start; set in NewServer, runs once
 )
 
+// ErrDisabled is returned if the service has been disabled using --disable-eebus
+var ErrDisabled = errors.New("eebus service disabled")
+
+var disabled bool
+
+// Disable prevents using the service, Instance returns ErrDisabled
+func Disable() {
+	disabled = true
+}
+
 // Instance returns the eebus server, starting the service once on first call
 // (OCPP pattern). Returns an error if eebus is unconfigured or start fails.
 func Instance() (*EEBus, error) {
 	if instance == nil {
+		if disabled {
+			return nil, ErrDisabled
+		}
 		return nil, errors.New("eebus not configured")
 	}
 	if err := started(); err != nil {
@@ -205,9 +218,12 @@ func NewServer(other Config) (*EEBus, error) {
 		return nil, err
 	}
 
+	id := deviceIdentity(serial)
+
 	configuration, err := eebusapi.NewConfiguration(
-		BrandName, BrandName, Model, serial,
+		id.vendor, id.brand, id.model, id.serial,
 		[]shipapi.DeviceCategoryType{shipapi.DeviceCategoryTypeEnergyManagementSystem},
+		// EMS: CS LPC states Contractual, not Power, Consumption Nominal Max ([LPC-TS-039] [LPC-TS-040])
 		model.DeviceTypeTypeEnergyManagementSystem,
 		[]model.EntityTypeType{model.EntityTypeTypeCEM},
 		cc.Port, certificate, time.Second*4,
@@ -293,6 +309,7 @@ func NewServer(other Config) (*EEBus, error) {
 	{
 		// CEM entity for connected SMGW
 		// LPC/LPP use a 60s heartbeat timeout, but some EVSE devices have then issues when not set to 4s right now even though they should not connect to this one anyway
+		// spine-go sends the CS heartbeat every 4s-2s, within 60s ([LPC-TS-007] [LPP-TS-007])
 		localEntity := spine.NewEntityLocal(localDevice, model.EntityTypeTypeCEM, []model.AddressEntityType{2}, time.Second*4)
 		localDevice.AddEntity(localEntity)
 
@@ -477,6 +494,27 @@ func (c *EEBus) HasDevices(ski string) bool {
 	return len(c.clientsFor(ski)) > 0
 }
 
+// HasUseCases reports whether the remote with given ski announced any use case.
+// An empty ski refers to the device paired via the SHIP Pairing Service.
+func (c *EEBus) HasUseCases(ski string) bool {
+	ski = shiputil.NormalizeSKI(ski)
+
+	c.mux.Lock()
+	defer c.mux.Unlock()
+
+	for _, remote := range c.service.LocalDevice().RemoteDevices() {
+		rs := remote.Ski()
+		if rs != ski && (ski != pairedSki || !c.isPaired(rs)) {
+			continue
+		}
+		if len(remote.UseCases()) > 0 {
+			return true
+		}
+	}
+
+	return false
+}
+
 // RegisterDevice subscribes a device to the remote service with given ski.
 // An empty ski subscribes to the device paired via the SHIP Pairing Service.
 func (c *EEBus) RegisterDevice(ski, ip string, device Device) error {
@@ -541,29 +579,21 @@ func (c *EEBus) replayUseCases(ski string, device Device) {
 	}
 }
 
-func (c *EEBus) UnregisterDevice(ski string, device Device) {
+// ReleaseDevice removes the device but keeps the ski trusted until restart or unpairing,
+// so a failed setup or config UI device test does not break the remote's pairing
+func (c *EEBus) ReleaseDevice(ski string, device Device) {
 	ski = shiputil.NormalizeSKI(ski)
-	c.log.TRACE.Printf("unregistering ski: %s", ski)
+	c.log.TRACE.Printf("releasing ski: %s", ski)
 
 	c.mux.Lock()
-	if idx := slices.Index(c.clients[ski], device); idx != -1 {
+	defer c.mux.Unlock()
+
+	if idx := slices.Index(c.clients[ski], device); idx >= 0 {
 		c.clients[ski] = slices.Delete(c.clients[ski], idx, idx+1)
-
-		if len(c.clients[ski]) == 0 {
-			delete(c.clients, ski)
-
-			// Tear down the SHIP session after releasing the mutex: ship-go's CloseConnection
-			// on a non-Complete state synchronously invokes HandleConnectionClosed,
-			// which calls back into evcc's connect(ski, false) — and that needs to
-			// acquire c.mux. Holding c.mux across this cross-layer call would
-			// deadlock the same goroutine on its own non-reentrant mutex. See #28942.
-			// The paired device stays trusted until unpaired.
-			if ski != pairedSki {
-				defer c.service.UnregisterRemoteService(shipapi.NewServiceIdentity(ski, "", ""))
-			}
-		}
 	}
-	c.mux.Unlock()
+	if len(c.clients[ski]) == 0 {
+		delete(c.clients, ski)
+	}
 }
 
 func (c *EEBus) CustomerEnergyManagement() *CustomerEnergyManagement {

@@ -188,6 +188,8 @@ func deviceOther(class templates.Class, id int) (map[string]any, error) {
 		return deviceOtherFromHandler(name, config.Tariffs())
 	case templates.Messenger:
 		return deviceOtherFromHandler(name, config.Messengers())
+	case templates.TempSensor:
+		return deviceOtherFromHandler(name, config.TempSensors())
 	}
 	return nil, errors.New("unsupported class: " + class.String())
 }
@@ -341,6 +343,24 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 			makeResult("capacity", val, err)
 		} else if dev, ok := instance.(api.Vehicle); ok {
 			makeResult("capacity", dev.Capacity(), nil)
+		}
+	})
+
+	// ratings are optional, a missing one must not fail validation
+	wg.Go(func() {
+		if dev, ok := api.Cap[api.MaxACPowerGetter](instance); ok {
+			if val := dev.MaxACPower(); val > 0 {
+				makeResult("maxACPower", val, nil)
+			}
+		}
+	})
+
+	wg.Go(func() {
+		if dev, ok := api.Cap[api.BatteryPowerLimiter](instance); ok {
+			if charge, discharge, err := dev.GetPowerLimits(); err == nil {
+				makeResult("maxChargePower", charge, nil)
+				makeResult("maxDischargePower", discharge, nil)
+			}
 		}
 	})
 
@@ -635,6 +655,13 @@ func valueHasCriticalSource(class templates.Class, v any) bool {
 			}
 			if s, ok := val.(string); ok && strings.EqualFold(k, "type") && strings.EqualFold(s, typeTemplate) {
 				template = true
+			}
+		}
+		// nested typed configs may embed yaml, which is resolved on instantiation
+		if _, ok := t["yaml"].(string); ok {
+			typ, other, err := config.CustomDevice("", t)
+			if err != nil || typedHasCriticalSource(class, typ, other) {
+				return true
 			}
 		}
 		// nested typed configs like tariffs or messengers; the renderer accepts the type key
