@@ -16,7 +16,6 @@ const (
 	Messaging           = "messaging"
 	MessagingEvents     = "messagingEvents"
 	ModbusProxy         = "modbusproxy"
-	ModbusCertificate   = "modbusCertificate" // tls client certificate
 	Ocpp                = "ocpp"
 	OcppForwarder       = "ocppforwarder"
 	Tariffs             = "tariffs"

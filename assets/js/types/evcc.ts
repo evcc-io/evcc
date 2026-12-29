@@ -313,8 +313,6 @@ export interface State {
   remote?: Remote;
   /** Modbus proxy configuration. */
   modbusproxy?: ModbusProxy[] | null;
-  /** Client certificate for Modbus devices with TLS. */
-  modbusCertificate?: Certificate;
   /** Messaging services configuration. Structure depends on configuration. */
   messaging?: GenericConfigStatus;
   /** Configured notification messages per event type. */

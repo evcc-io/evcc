@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -13,9 +14,6 @@ import (
 	"time"
 
 	"github.com/enbility/ship-go/cert"
-	"github.com/evcc-io/evcc/core/keys"
-	"github.com/evcc-io/evcc/db/settings"
-	"github.com/evcc-io/evcc/util/certificate"
 	gridx "github.com/grid-x/modbus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -150,13 +148,10 @@ func TestTLSVerify(t *testing.T) {
 	require.NotContains(t, err.Error(), "certificate")
 }
 
-// TestTLSClientCertificate ensures the configured certificate is presented, and none without configuration
+// TestTLSClientCertificate ensures a client certificate is only presented by the connection it is configured for
 func TestTLSClientCertificate(t *testing.T) {
-	t.Cleanup(func() { _ = settings.Delete(keys.ModbusCertificate) })
-
-	seen := make(chan [][]byte, 1)
-
 	srv := httptest.NewUnstartedServer(nil)
+	seen := make(chan [][]byte, 1)
 	srv.TLS = &tls.Config{
 		MaxVersion: tls.VersionTLS12,
 		ClientAuth: tls.RequestClientCert,
@@ -166,52 +161,68 @@ func TestTLSClientCertificate(t *testing.T) {
 		},
 	}
 
+	newCertificate := func() (tls.Certificate, Settings) {
+		c, err := cert.CreateCertificate("", "evcc", "DE", "evcc")
+		require.NoError(t, err)
+		key, err := x509.MarshalPKCS8PrivateKey(c.PrivateKey)
+		require.NoError(t, err)
+
+		return c, Settings{
+			URI: srv.Listener.Addr().String(), ID: 1, TLS: true, Insecure: true,
+			ClientCert: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Certificate[0]})),
+			ClientKey:  string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key})),
+		}
+	}
+
+	client, with := newCertificate()
+	other, withOther := newCertificate()
+
 	// announce an unrelated CA
-	ca, err := cert.CreateCertificate("", "ca", "DE", "ca")
-	require.NoError(t, err)
-	leaf, err := x509.ParseCertificate(ca.Certificate[0])
+	ca, err := x509.ParseCertificate(other.Certificate[0])
 	require.NoError(t, err)
 	srv.TLS.ClientCAs = x509.NewCertPool()
-	srv.TLS.ClientCAs.AddCert(leaf)
+	srv.TLS.ClientCAs.AddCert(ca)
 
 	srv.StartTLS()
 	defer srv.Close()
 
-	connect := func() [][]byte {
-		ctx, cancel := context.WithCancel(t.Context())
-		conn, err := Settings{URI: srv.Listener.Addr().String(), ID: 1, TLS: true, Insecure: true}.Connection(ctx)
+	without := with
+	without.ClientCert, without.ClientKey = "", ""
+
+	// all connections share the uri
+	for _, tc := range []struct {
+		cfg  Settings
+		want [][]byte
+	}{
+		{without, nil},
+		{with, client.Certificate},
+		{withOther, other.Certificate},
+	} {
+		conn, err := tc.cfg.Connection(t.Context())
 		require.NoError(t, err)
-
 		require.NoError(t, conn.physical.Connection.(*meters.TCP).Handler.Connect())
-		cancel()
 
-		// next call must dial again
-		require.Eventually(t, func() bool {
-			mu.Lock()
-			defer mu.Unlock()
-			return len(connections) == 0
-		}, time.Second, time.Millisecond)
-
+		var got [][]byte
 		select {
-		case certs := <-seen:
-			return certs
+		case got = <-seen:
 		default:
-			return nil
 		}
+		require.ElementsMatch(t, tc.want, got)
 	}
 
-	require.Empty(t, connect())
+	mismatch := with
+	mismatch.ClientKey = withOther.ClientKey
+	_, err = mismatch.Connection(t.Context())
+	require.Error(t, err)
 
-	client, err := cert.CreateCertificate("", "client", "DE", "client")
-	require.NoError(t, err)
-	key, err := x509.MarshalPKCS8PrivateKey(client.PrivateKey)
-	require.NoError(t, err)
-	require.NoError(t, settings.SetJson(keys.ModbusCertificate, certificate.Certificate{
-		Public:  string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: client.Certificate[0]})),
-		Private: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key})),
-	}))
+	noTLS := with
+	noTLS.TLS, noTLS.Insecure = false, false
+	_, err = noTLS.Connection(t.Context())
+	require.Error(t, err)
 
-	require.Equal(t, client.Certificate, connect())
+	b, err := json.Marshal(with)
+	require.NoError(t, err)
+	require.NotContains(t, string(b), "BEGIN", "not published with the proxy settings")
 }
 
 func TestIsException(t *testing.T) {

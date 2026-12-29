@@ -146,7 +146,13 @@ func mapTemplateConfig(class templates.Class, conf map[string]any, fun func(p te
 	}
 
 	return filterValidTemplateParams(&tmpl, lo.MapValues(conf, func(val any, key string) any {
-		if i, p := tmpl.ParamByName(key); i >= 0 {
+		i, p := tmpl.ParamByName(key)
+		if i < 0 {
+			// modbus params are not part of the template
+			i, p = templates.ModbusParamByName(key)
+		}
+
+		if i >= 0 {
 			val = fun(p, key, val)
 		}
 

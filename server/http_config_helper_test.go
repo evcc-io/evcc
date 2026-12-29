@@ -269,6 +269,23 @@ func TestMergeMaskedFiltersBehavior(t *testing.T) {
 	assert.NotContains(t, result, "outdatedField")
 }
 
+func TestModbusClientKeyMasked(t *testing.T) {
+	old := map[string]any{"template": "sunspec-inverter", "host": "foo", "clientcert": "cert", "clientkey": "key"}
+
+	res, err := sanitizeMasked(templates.Meter, old, false)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"template": "sunspec-inverter", "host": "foo", "clientcert": "cert", "clientkey": masked}, res)
+
+	merged, err := mergeMasked(templates.Meter, res, old)
+	require.NoError(t, err)
+	assert.Equal(t, old, merged)
+
+	res, err = sanitizeMasked(templates.Meter, old, true)
+	require.NoError(t, err)
+	assert.Equal(t, masked, res["clientcert"])
+	assert.Equal(t, masked, res["clientkey"])
+}
+
 func TestConfigHasCriticalPlugin(t *testing.T) {
 	tc := []struct {
 		name string

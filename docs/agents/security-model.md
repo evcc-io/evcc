@@ -22,9 +22,9 @@ key would sit next to the data, readable by the same user.
 
 - **Database.** The `configs` table holds device, vehicle and tariff
   configuration including passwords and tokens. The `settings` table holds
-  service settings (MQTT, InfluxDB, messaging), OAuth tokens, the sponsor token,
-  the JWT signing secret and the Modbus TLS client key. `evcc.db-wal` and
-  `evcc.db-shm` next to the database carry the same data.
+  service settings (MQTT, InfluxDB, messaging), OAuth tokens, the sponsor token
+  and the JWT signing secret. `evcc.db-wal` and `evcc.db-shm` next to the
+  database carry the same data.
 - **`evcc.yaml`.** Optional config file with the same kind of secrets.
 
 Admin password and API key are the exception, they are stored as bcrypt hashes.

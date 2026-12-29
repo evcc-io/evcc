@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/evcc-io/evcc/util"
-	"github.com/evcc-io/evcc/util/certificate"
 	"github.com/evcc-io/evcc/util/machine"
 )
 
@@ -37,7 +36,10 @@ func deviceIdentity(shipID string) identity {
 // used as common name in cert generation
 var DeviceCode = util.Getenv("EEBUS_DEVICE_CODE", "EVCC_HEMS_01")
 
-type Certificate = certificate.Certificate
+type Certificate struct {
+	Public  string `json:"public"`
+	Private string `json:"private"`
+}
 
 type Config struct {
 	URI_        string      `mapstructure:"uri" json:"uri,omitempty"` // TODO deprecated
