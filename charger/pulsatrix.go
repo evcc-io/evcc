@@ -69,6 +69,7 @@ const (
 
 // pulsatrix charger implementation
 type Pulsatrix struct {
+	ctx                        context.Context // device lifetime
 	log                        *util.Logger
 	mu                         sync.RWMutex
 	conn                       *websocket.Conn
@@ -76,8 +77,7 @@ type Pulsatrix struct {
 	uri                        string
 	enabled                    int32 // atomic for thread-safe access
 	data                       *util.Monitor[pulsatrixData]
-	cancel                     context.CancelFunc // for graceful shutdown
-	wg                         sync.WaitGroup     // for goroutine synchronization
+	cancel                     context.CancelFunc // stops the routines of the current connection
 	consecutiveReadErrors      int32              // atomic counter
 	consecutiveHeartbeatErrors int32              // atomic counter
 }
@@ -92,11 +92,11 @@ type pulsatrixData struct {
 }
 
 func init() {
-	registry.Add("pulsatrix", NewPulsatrixFromConfig)
+	registry.AddCtx("pulsatrix", NewPulsatrixFromConfig)
 }
 
 // NewPulsatrixFromConfig creates a pulsatrix charger from generic config
-func NewPulsatrixFromConfig(other map[string]any) (api.Charger, error) {
+func NewPulsatrixFromConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
 	var cc struct {
 		Host string
 	}
@@ -105,17 +105,18 @@ func NewPulsatrixFromConfig(other map[string]any) (api.Charger, error) {
 		return nil, err
 	}
 
-	return NewPulsatrix(cc.Host)
+	return NewPulsatrix(ctx, cc.Host)
 }
 
 // NewPulsatrix creates pulsatrix charger
-func NewPulsatrix(hostname string) (*Pulsatrix, error) {
+func NewPulsatrix(ctx context.Context, hostname string) (*Pulsatrix, error) {
 	// check sponsor authorization early (fail fast)
 	if !sponsor.IsAuthorized() {
 		return nil, api.ErrSponsorRequired
 	}
 
 	wb := &Pulsatrix{
+		ctx:      ctx,
 		log:      util.NewLogger("pulsatrix"),
 		hostname: hostname,
 		uri:      fmt.Sprintf("ws://%s/api/ws", hostname),
@@ -131,36 +132,40 @@ func NewPulsatrix(hostname string) (*Pulsatrix, error) {
 
 // connect connects to a pulsatrix SECC via websocket
 func (c *Pulsatrix) connect() error {
-	ctx, cancel := context.WithTimeout(context.Background(), request.Timeout)
-	defer cancel()
+	dialCtx, dialCancel := context.WithTimeout(c.ctx, request.Timeout)
+	defer dialCancel()
 
-	conn, _, err := websocket.Dial(ctx, c.uri, &websocket.DialOptions{
+	conn, _, err := websocket.Dial(dialCtx, c.uri, &websocket.DialOptions{
 		CompressionMode: websocket.CompressionDisabled,
 	})
 	if err != nil {
 		return fmt.Errorf("websocket dial to pulsatrix SECC at %s failed: %w", c.hostname, err)
 	}
 
+	ctx, cancel := context.WithCancel(c.ctx)
+
 	c.mu.Lock()
+	// stop routines of the existing connection, otherwise they reconnect again
+	if c.cancel != nil {
+		c.cancel()
+	}
+	c.cancel = cancel
 	// close existing connection if present
 	if c.conn != nil {
 		c.conn.Close(websocket.StatusNormalClosure, "replacing connection")
 	}
 	c.conn = conn
-
-	// create context for shutdown handling
-	ctx, c.cancel = context.WithCancel(context.Background())
 	c.mu.Unlock()
 
 	// sync with retry mechanism
 	if err := c.sync(); err != nil {
+		cancel()
 		conn.Close(websocket.StatusInternalError, "sync failed")
 		return fmt.Errorf("sync failed: %w", err)
 	}
 
 	// start background routines
-	c.wg.Add(2)
-	go c.reader(ctx)
+	go c.reader(ctx, conn)
 	go c.heartbeat(ctx)
 
 	// reset error counters on successful connection
@@ -206,29 +211,26 @@ func (c *Pulsatrix) reconnect() {
 		return err
 	}
 
-	if err := backoff.Retry(operation, bo); err != nil {
-		// should never be reached with MaxElapsedTime = 0
-		c.log.ERROR.Printf("unexpected backoff failure: %v", err)
+	if err := backoff.Retry(operation, backoff.WithContext(bo, c.ctx)); err != nil {
+		c.log.DEBUG.Printf("reconnect stopped: %v", err)
 	}
 }
 
 // reader runs a loop that reads messages from the websocket
-func (c *Pulsatrix) reader(ctx context.Context) {
-	defer c.wg.Done()
+func (c *Pulsatrix) reader(ctx context.Context, conn *websocket.Conn) {
 	defer func() {
+		conn.Close(websocket.StatusNormalClosure, "websocket reader shutting down")
+
 		c.mu.Lock()
-		if c.conn != nil {
-			c.conn.Close(websocket.StatusNormalClosure, "websocket reader shutting down")
+		if c.conn == conn {
 			c.conn = nil
 		}
 		c.mu.Unlock()
 
-		// only reconnect if not explicitly stopped
+		// only reconnect if not stopped or replaced
 		select {
 		case <-ctx.Done():
-			return // shutdown requested
-		default:
-			time.Sleep(time.Second)
+		case <-time.After(time.Second):
 			go c.reconnect()
 		}
 	}()
@@ -242,7 +244,7 @@ func (c *Pulsatrix) reader(ctx context.Context) {
 		}
 
 		readCtx, cancel := context.WithTimeout(ctx, request.Timeout)
-		messageType, message, err := c.getConn().Read(readCtx)
+		messageType, message, err := conn.Read(readCtx)
 		cancel()
 
 		if err != nil {
@@ -286,7 +288,7 @@ func (c *Pulsatrix) write(message string) error {
 		return fmt.Errorf("websocket not connected to pulsatrix SECC at %s", c.hostname)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), request.Timeout)
+	ctx, cancel := context.WithTimeout(c.ctx, request.Timeout)
 	defer cancel()
 
 	if err := conn.Write(ctx, websocket.MessageText, []byte(message)); err != nil {
@@ -326,8 +328,6 @@ func (c *Pulsatrix) parseMessage(messageType websocket.MessageType, message []by
 
 // heartbeat sends a heartbeat to the pulsatrix SECC to keep remote control active
 func (c *Pulsatrix) heartbeat(ctx context.Context) {
-	defer c.wg.Done()
-
 	for tick := time.NewTicker(heartbeatInterval); ; {
 		select {
 		case <-ctx.Done():
@@ -348,27 +348,6 @@ func (c *Pulsatrix) heartbeat(ctx context.Context) {
 				atomic.StoreInt32(&c.consecutiveHeartbeatErrors, 0)
 			}
 		}
-	}
-}
-
-// Shutdown gracefully closes the connection and stops all goroutines
-func (c *Pulsatrix) Shutdown() error {
-	if c.cancel != nil {
-		c.cancel()
-	}
-
-	// wait for all goroutines to finish
-	done := make(chan struct{})
-	go func() {
-		c.wg.Wait()
-		close(done)
-	}()
-
-	select {
-	case <-done:
-		return nil
-	case <-time.After(30 * time.Second):
-		return fmt.Errorf("shutdown timeout")
 	}
 }
 
