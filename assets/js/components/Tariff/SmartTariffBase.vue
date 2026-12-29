@@ -45,7 +45,7 @@
 					</div>
 				</div>
 				<div
-					v-if="applyToAllVisible"
+					v-if="limitSaved"
 					class="col-sm-8 offset-sm-4 offset-lg-0 col-lg-4 d-flex align-items-baseline"
 				>
 					<div class="text-primary">{{ $t("smartCost.saved") }}</div>
@@ -159,12 +159,18 @@ export default defineComponent({
 	data() {
 		return {
 			selectedLimit: null as number | null,
+			// last limit sent to the server
+			requestedLimit: null as number | null,
 			activeIndex: null as number | null,
 			applyToAllVisible: false,
 			active: false,
 		};
 	},
 	computed: {
+		// currentLimit follows with a delay and may be changed by other clients
+		limitSaved(): boolean {
+			return this.applyToAllVisible && this.currentLimit === this.requestedLimit;
+		},
 		rates(): Rate[] {
 			if (this.tariff?.length) {
 				return this.tariff.map((slot: any) => ({
@@ -379,11 +385,14 @@ export default defineComponent({
 		},
 		saveLimit(limit: number) {
 			this.$emit("save-limit", limit, this.active);
-			if (this.applyAll && this.active) {
+			if (!this.active) return;
+			this.requestedLimit = limit;
+			if (this.applyAll) {
 				this.applyToAllVisible = true;
 			}
 		},
 		resetLimit() {
+			this.requestedLimit = null;
 			this.$emit("delete-limit");
 			if (this.applyAll) {
 				this.applyToAllVisible = true;
