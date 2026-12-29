@@ -177,7 +177,7 @@ test.describe("site location", () => {
     await expect(country).toHaveValue("PT");
     await expect(timezone).toHaveValue("");
 
-    await pick("Graben", "Wien");
+    await country.selectOption("AT");
     await expect(timezone).toHaveValue("Europe/Vienna");
     await country.selectOption("FR");
     await expect(timezone).toHaveValue("Europe/Paris");

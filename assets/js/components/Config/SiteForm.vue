@@ -216,7 +216,7 @@ export default defineComponent({
 			country: "",
 			// IANA name, empty follows the system
 			timezone: "",
-			// taken from the country, not chosen by the user
+			// follows the country, also while it has no safe guess
 			timezonePrefilled: false,
 			gridConnection: GRID_CONNECTION.THREE_PHASE_FOUR_WIRE,
 			// coordinates or an address to search for
@@ -482,7 +482,7 @@ export default defineComponent({
 			const browser = browserTimeZone();
 			const single = zones.length === 1 ? zones[0]! : "";
 			this.timezone = browser && zones.includes(browser) ? browser : single;
-			this.timezonePrefilled = !!this.timezone;
+			this.timezonePrefilled = true;
 		},
 		async save() {
 			if (this.timezoneInvalid) {
