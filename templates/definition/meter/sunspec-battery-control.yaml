@@ -16,13 +16,15 @@ params:
   - name: minsoc+set
     default:
       source: sunspec
-      value: 802:SoCMin
+      value: 802:SoCMin # not SoCRsvMin, battery control writes it via limitsoc
+      nan: true # not implemented is no error
   - name: maxsoc+set
     default:
       source: sunspec
       value:
         - 802:SocRsvMax
         - 802:SoCMax
+      nan: true
 render: |
   {{- if eq .usage "battery" }}
   type: custom
@@ -39,25 +41,7 @@ render: |
     {{- include "modbus" . | indent 2 }}
     value: 802:SoCRsvMin
   {{- include "battery-capacity" . }}
-  {{- if gt (int .minsoc) 0 }}
-  minsoc: {{ .minsoc }} # %
-  {{- else }}
-  minsoc: # not SoCRsvMin, battery control writes it via limitsoc
-    source: sunspec
-    {{- include "modbus" . | indent 2 }}
-    value: 802:SoCMin
-    nan: true
-  {{- end }}
-  {{- if gt (int .maxsoc) 0 }}
-  maxsoc: {{ .maxsoc }} # %
-  {{- else }}
-  maxsoc: # 100 if not provided by the device
-    source: sunspec
-    {{- include "modbus" . | indent 2 }}
-    value:
-      - 802:SocRsvMax
-      - 802:SoCMax
-    nan: true
-  {{- end }}
+  minsoc: {{ .minsoc:default }}
+  maxsoc: {{ .maxsoc:default }}
   {{- include "battery-power" . }}
   {{- end }}
