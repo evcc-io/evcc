@@ -363,3 +363,28 @@ func TestBatteryPowerLimitsWithDefault(t *testing.T) {
 	// device without rating
 	require.Nil(t, batteryPowerLimits{}.withDefault(0).Decorator())
 }
+
+func TestBatterySocLimitsDefault(t *testing.T) {
+	for _, tc := range []struct {
+		limits   batterySocLimits
+		min, max float64
+	}{
+		{batterySocLimits{}, 0, 100},
+		{batterySocLimits{MaxSoc: 100}, 0, 100},
+		{batterySocLimits{MinSoc: 20}, 20, 100},
+		{batterySocLimits{MinSoc: 20, MaxSoc: 95}, 20, 95},
+	} {
+		minSoc, maxSoc, err := tc.limits.Decorator()()
+		require.NoError(t, err)
+		require.Equal(t, tc.min, minSoc)
+		require.Equal(t, tc.max, maxSoc)
+
+		var limit float64
+		ctrl := tc.limits.LimitController(nil, func(soc float64) error {
+			limit = soc
+			return nil
+		})
+		require.NoError(t, ctrl(api.BatteryCharge))
+		require.Equal(t, tc.max, limit)
+	}
+}
