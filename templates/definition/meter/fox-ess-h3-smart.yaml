@@ -30,7 +30,19 @@ params:
       en: Battery max charge current in A, written back when leaving holdcharge mode. Inverter default is 50 A for H3-Pro/Smart.
       de: Maximaler Batterieladestrom in A, wird beim Verlassen der Ladesperre zurückgeschrieben. Werkseinstellung 50 A bei H3-Pro/Smart.
   - name: minsoc
-    default: 10
+    default:
+      source: modbus
+      register:
+        address: 46611 # Minimum SoC On-Grid
+        type: holding
+        decode: uint16
+  - name: maxsoc
+    default:
+      source: modbus
+      register:
+        address: 46610 # Maximum SoC
+        type: holding
+        decode: uint16
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -325,6 +337,9 @@ render: |
                 address: 46608 # Battery max discharge current
                 type: writesingle
                 encoding: uint16
-  {{- include "battery-params" . }}
+  {{- include "battery-capacity" . }}
+  minsoc: {{ .minsoc:default }}
+  maxsoc: {{ .maxsoc:default }}
+  {{- include "battery-power" . }}
   gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

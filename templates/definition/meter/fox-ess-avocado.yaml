@@ -27,11 +27,19 @@ params:
   - name: capacity
     default: 2.11 # kWh
   - name: minsoc
-    default: 10
-    required: true
+    default:
+      source: modbus
+      register:
+        address: 46609 # Minimum SOC
+        type: holding
+        decode: uint16
   - name: maxsoc
-    default: 100
-    required: true
+    default:
+      source: modbus
+      register:
+        address: 46610 # Maximum SOC
+        type: holding
+        decode: uint16
   - name: maxchargepower+set
     default: 1200
     required: true
@@ -276,6 +284,9 @@ render: |
                 address: 46003 # Remote Active Power
                 type: writemultiple
                 encoding: int32
-  {{- include "battery-params" . }}
+  {{- include "battery-capacity" . }}
+  minsoc: {{ .minsoc:default }}
+  maxsoc: {{ .maxsoc:default }}
+  {{- include "battery-power" . }}
   gridchargepower: {{ .gridchargepower }} # W
   {{- end }}
