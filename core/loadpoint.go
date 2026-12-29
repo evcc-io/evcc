@@ -140,6 +140,7 @@ type Loadpoint struct {
 	mode                api.ChargeMode
 	alwaysCharge        api.AlwaysCharge // smart mode: charge continuously at least at min power
 	enabled             bool             // Charger enabled state
+	enabledUnknown      bool             // Charger enabled state could not be read since startup
 	phases              int              // Charger enabled phases, guarded by mutex
 	measuredPhases      int              // Charger physically measured phases
 	offeredCurrent      float64          // Charger current limit
@@ -924,6 +925,7 @@ func (lp *Loadpoint) Prepare(site site.API, uiChan chan<- util.Param, pushChan c
 			_ = lp.setLimit(lp.effectiveMinCurrent())
 		}
 	} else {
+		lp.enabledUnknown = true
 		lp.log.ERROR.Printf("charger enabled: %v", err)
 	}
 
@@ -952,6 +954,7 @@ func (lp *Loadpoint) syncCharger() error {
 	if err != nil {
 		return fmt.Errorf("charger enabled: %w", err)
 	}
+	lp.enabledUnknown = false
 
 	shouldBeConsistent := lp.shouldBeConsistent()
 
@@ -1186,11 +1189,13 @@ func (lp *Loadpoint) setLimit(current float64) error {
 // The offer is raised only if below min current, since that would stop charging.
 func (lp *Loadpoint) keepWithinLimits() error {
 	if !lp.enabled {
-		if lp.chargePower <= standbyPower {
+		// a continuous device draws power in normal operation, i.e. while disabled
+		if !lp.enabledUnknown || lp.chargePower <= standbyPower || lp.chargerHasFeature(api.Continuous) {
 			return nil
 		}
-		// drawing power without evcc knowing, i.e. the state could not be read after a restart
+		// drawing power, hence enabled before the restart
 		lp.enabled = true
+		lp.enabledUnknown = false
 	}
 
 	var current float64 // zero disables
@@ -2730,9 +2735,19 @@ func (lp *Loadpoint) Update(sitePower *float64, batteryPower float64, consumptio
 
 	// §14a
 	if dimmer, ok := api.Cap[api.Dimmer](lp.charger); ok {
+		// once the limit is lifted, control resumes even if the device cannot confirm its release
+		released := dim != nil && !dim.dimActive(dimmer)
+		if released {
+			lp.dimApplied = dimState{}
+		}
+
 		dimmed, err := dimmer.Dimmed()
 		if err != nil {
 			if errors.Is(err, api.ErrNotAvailable) {
+				goto NO_DIM
+			}
+			if released {
+				lp.log.ERROR.Printf("dimmed: %v", err)
 				goto NO_DIM
 			}
 			// reducing the offer could cancel an applied dim
@@ -2750,6 +2765,10 @@ func (lp *Loadpoint) Update(sitePower *float64, batteryPower float64, consumptio
 			if active != dimmed || active && lp.dimApplied != *dim {
 				limit := dim.limit(dimmer)
 				if err := dimmer.Dim(active, limit); err != nil {
+					if released {
+						lp.log.ERROR.Printf("dim: %v", err)
+						goto NO_DIM
+					}
 					if !dimmed {
 						err = errors.Join(err, lp.keepWithinLimits())
 					}

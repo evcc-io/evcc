@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -96,12 +97,13 @@ func TestPartlyFailingCharger(t *testing.T) {
 		{"enabled", 3, 22, false, func(c *faultyCharger, _ *Loadpoint) { c.enabledErr = fail }},
 		{"enabled since restart", 3, 22, false, func(c *faultyCharger, lp *Loadpoint) {
 			c.enabledErr = fail
-			lp.enabled, lp.offeredCurrent = false, 0
+			lp.enabled, lp.enabledUnknown, lp.offeredCurrent = false, true, 0
 		}},
 		{"max current", 3, 22, false, func(c *faultyCharger, _ *Loadpoint) { c.currentErr = fail }},
 		{"charge meter", 3, 22, false, func(c *faultyCharger, _ *Loadpoint) { c.powerErr = fail }},
 		{"dimmed", 3, 22, false, func(c *faultyCharger, _ *Loadpoint) { c.dimmedErr = fail }},
 		{"dim", 3, 22, true, func(c *faultyCharger, _ *Loadpoint) { c.dimErr = fail }},
+		{"release dim", 3, 22, false, func(c *faultyCharger, _ *Loadpoint) { c.dimmed, c.dimErr = true, fail }},
 		{"switch to 1p", 3, 22, false, func(c *faultyCharger, lp *Loadpoint) {
 			c.phaseErr = fail
 			require.NoError(t, lp.SetPhasesConfigured(1))
@@ -192,4 +194,103 @@ func TestPartlyFailingChargerKeepsState(t *testing.T) {
 	lp.mode = api.ModeOff
 	update(&dimState{active: true})
 	assert.True(t, charger.dimmed)
+}
+
+// heatpump draws power in normal operation, i.e. while disabled
+type heatpump struct {
+	faultyCharger
+	commands int
+}
+
+func (c *heatpump) Features() []api.Feature        { return []api.Feature{api.Continuous} }
+func (c *heatpump) CurrentPower() (float64, error) { return 1500, nil }
+
+func (c *heatpump) Enable(enable bool) error {
+	c.commands++
+	return c.faultyCharger.Enable(enable)
+}
+
+func (c *heatpump) MaxCurrent(current int64) error {
+	c.commands++
+	return c.faultyCharger.MaxCurrent(current)
+}
+
+// failures must not take over a heat pump in normal operation
+func TestPartlyFailingHeatpumpKeepsNormalOperation(t *testing.T) {
+	fail := errors.New("failure")
+
+	for _, tc := range []struct {
+		name      string
+		sitePower *float64
+		dim       bool
+		inject    func(*heatpump)
+	}{
+		{"grid meter", nil, false, func(*heatpump) {}},
+		{"status", new(0.0), false, func(c *heatpump) { c.statusErr = fail }},
+		{"enabled", new(0.0), false, func(c *heatpump) { c.enabledErr = fail }},
+		{"dim", new(0.0), true, func(c *heatpump) { c.dimErr = api.ErrNotAvailable }},
+		{"dimmed", new(0.0), true, func(c *heatpump) { c.dimmed, c.dimmedErr, c.enabledErr = true, fail, fail }},
+	} {
+		for _, restart := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/restart %t", tc.name, restart), func(t *testing.T) {
+				charger := new(heatpump)
+				if restart {
+					tc.inject(charger)
+				}
+
+				lp := meterlessLoadpoint(charger, nil, api.StatusNone, 0)
+				lp.enabled = false
+				lp.chargeMeter = newChargeMeter(charger)
+				lp.chargeRater, lp.chargeTimer = &Null{}, &Null{}
+				lp.mode = api.ModeOff
+				attachListeners(t, lp)
+
+				if !restart {
+					lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, &dimState{})
+					charger.commands = 0
+					tc.inject(charger)
+				}
+
+				for _, mode := range []api.ChargeMode{api.ModeOff, api.ModeSmart} {
+					lp.SetMode(mode)
+					lp.UpdateChargePowerAndCurrents()
+					lp.Update(tc.sitePower, 0, nil, nil, false, false, 0, nil, nil, &dimState{active: tc.dim})
+				}
+				assert.Zero(t, charger.commands)
+			})
+		}
+	}
+}
+
+// once the limit is lifted, the device is controlled even if its release fails
+func TestControlResumesWithoutDimRelease(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		inject func(*faultyCharger)
+	}{
+		{"release fails", func(c *faultyCharger) { c.dimErr = errors.New("failure") }},
+		{"state unreadable", func(c *faultyCharger) { c.dimmedErr = errors.New("failure") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			charger := &faultyCharger{phases: 3}
+			lp := meterlessLoadpoint(charger, nil, api.StatusB, 0)
+			lp.chargeRater, lp.chargeTimer = &Null{}, &Null{}
+			lp.phases, lp.phasesConfigured = 3, 3
+			lp.mode = api.ModeNow
+			attachListeners(t, lp)
+
+			update := func(dim bool) {
+				lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, &dimState{active: dim})
+			}
+
+			update(true)
+			require.True(t, charger.dimmed)
+			require.False(t, charger.enabled)
+
+			tc.inject(charger)
+			update(false)
+			assert.True(t, charger.enabled)
+			assert.Equal(t, int64(16), charger.current)
+		})
+	}
 }
