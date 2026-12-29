@@ -157,6 +157,24 @@ func TestUnmodelledCharging(t *testing.T) {
 	}
 }
 
+func TestMinSocBatteryHold(t *testing.T) {
+	enableAutomatic(t)
+	rate := api.Rate{Start: time.Now(), End: time.Now().Add(time.Hour), Value: 1}
+
+	for _, automatic := range []bool{false, true} {
+		lp := NewLoadpoint(util.NewLogger("foo"), nil)
+		lp.site = &mockSite{automatic: automatic}
+		lp.vehicle = modelledVehicle(gomock.NewController(t))
+		lp.status = api.StatusC
+		lp.mode = api.ModeSmart
+		lp.minSoc = 20
+		lp.vehicleSoc = 7
+
+		site := &Site{log: util.NewLogger("foo"), loadpoints: []*Loadpoint{lp}}
+		assert.True(t, site.unmodelledCharging(rate), "loadpoints automatic: %v", automatic)
+	}
+}
+
 func TestSupportedBatteryMode(t *testing.T) {
 	all := []api.BatteryMode{api.BatteryNormal, api.BatteryHoldDischarge, api.BatteryCharge, api.BatteryHoldCharge, api.BatteryDischarge}
 	basic := []api.BatteryMode{api.BatteryNormal, api.BatteryHoldDischarge, api.BatteryCharge}

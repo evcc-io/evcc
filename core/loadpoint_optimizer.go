@@ -114,6 +114,14 @@ func (lp *Loadpoint) optimizerControlled() bool {
 	return v != nil && v.Capacity() > 0
 }
 
+// minSocCharging indicates forced charging below min soc, which the optimizer request does not model
+func (lp *Loadpoint) minSocCharging() bool {
+	lp.RLock()
+	defer lp.RUnlock()
+
+	return lp.minSocNotReached()
+}
+
 // fixedDemandModelled indicates that optimizerRequest contains the charging as fixed vehicle
 // demand (mode now, smart cost limit, planner schedule) even if the optimizer does not control
 // the loadpoint. Min soc charging follows evcc's own timing, which the request does not model.
