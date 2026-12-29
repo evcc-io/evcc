@@ -373,6 +373,29 @@ func TestBatterySocLimitsFallback(t *testing.T) {
 	require.Error(t, ctrl(api.BatteryCharge))
 }
 
+func TestBatterySocLimitsMaxSocZero(t *testing.T) {
+	for _, maxSoc := range []any{nil, 0, map[string]any{"source": "const", "value": "0"}} {
+		cc := batterySocLimitsCtx{MinSoc: 10, MaxSoc: maxSoc}
+
+		limits, err := cc.Decorator(t.Context())
+		require.NoError(t, err)
+
+		minSoc, res, err := limits()
+		require.NoError(t, err)
+		require.Equal(t, 10.0, minSoc)
+		require.Equal(t, 100.0, res)
+
+		var limit float64
+		ctrl, err := cc.LimitController(t.Context(), nil, func(soc float64) error {
+			limit = soc
+			return nil
+		})
+		require.NoError(t, err)
+		require.NoError(t, ctrl(api.BatteryCharge))
+		require.Equal(t, 100.0, limit)
+	}
+}
+
 func TestBatteryPowerLimitsWithDefault(t *testing.T) {
 	for _, tc := range []struct {
 		name                     string
