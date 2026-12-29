@@ -100,7 +100,7 @@ test.describe("modbus fields", async () => {
     await modal.getByLabel("Client certificate").fill(certificate.public);
     await modal.getByLabel("Private key").fill("invalid");
     await modal.getByRole("button", { name: "Validate & save" }).click();
-    await expect(modal.getByText("invalid modbus configuration: client certificate")).toBeVisible();
+    await expect(modal.getByText("invalid client certificate")).toBeVisible();
 
     await modal.getByLabel("Private key").fill(certificate.private);
     await modal.getByRole("button", { name: "Validate & save" }).click();
