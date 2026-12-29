@@ -1007,7 +1007,7 @@ modbus:
       help:
         de: PEM-Format, nur mit TLS-Verschlüsselung und falls das Gerät eines verlangt
         en: PEM format, only with TLS encryption and if the device requires it
-      private: true
+      mask: true
       advanced: true
     - name: clientkey
       description:

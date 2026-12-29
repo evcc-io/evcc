@@ -274,16 +274,16 @@ func TestModbusClientKeyMasked(t *testing.T) {
 
 	res, err := sanitizeMasked(templates.Meter, old, false)
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"template": "sunspec-inverter", "host": "foo", "clientcert": "cert", "clientkey": masked}, res)
+	assert.Equal(t, map[string]any{"template": "sunspec-inverter", "host": "foo", "clientcert": masked, "clientkey": masked}, res)
 
 	merged, err := mergeMasked(templates.Meter, res, old)
 	require.NoError(t, err)
 	assert.Equal(t, old, merged)
 
-	res, err = sanitizeMasked(templates.Meter, old, true)
+	// removed key is not shown as present
+	res, err = sanitizeMasked(templates.Meter, map[string]any{"template": "sunspec-inverter", "clientkey": ""}, false)
 	require.NoError(t, err)
-	assert.Equal(t, masked, res["clientcert"])
-	assert.Equal(t, masked, res["clientkey"])
+	assert.Empty(t, res["clientkey"])
 }
 
 func TestConfigHasCriticalPlugin(t *testing.T) {

@@ -109,7 +109,19 @@ test.describe("modbus fields", async () => {
 
     modal = await openMeterModal(page, "TLS Test");
     await modal.getByRole("button", { name: "Show advanced settings" }).click();
-    await expect(modal.getByLabel("Client certificate")).toHaveValue(/BEGIN CERTIFICATE/);
+    await expect(modal.getByLabel("Client certificate")).toHaveValue("***");
     await expect(modal.getByLabel("Private key")).toHaveValue("***");
+
+    // remove
+    await modal.getByLabel("Client certificate").clear();
+    await modal.getByLabel("Private key").clear();
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await modal.getByRole("button", { name: "Save anyway" }).click();
+    await expectModalHidden(modal);
+
+    modal = await openMeterModal(page, "TLS Test");
+    await modal.getByRole("button", { name: "Show advanced settings" }).click();
+    await expect(modal.getByLabel("Client certificate")).toHaveValue("");
+    await expect(modal.getByLabel("Private key")).toHaveValue("");
   });
 });

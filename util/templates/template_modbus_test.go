@@ -74,7 +74,7 @@ func TestModbusTemplateClientCertificate(t *testing.T) {
 
 	values := map[string]any{
 		"modbus": "tcpip", "host": "192.168.0.8", "tls": true,
-		"clientcert": "-----BEGIN CERTIFICATE-----\nfoo\n", "clientkey": "-----BEGIN PRIVATE KEY-----\nbar\n",
+		"clientcert": "subject=O = \"Foo\\bar\"\n-----BEGIN CERTIFICATE-----\nfoo\n", "clientkey": "-----BEGIN PRIVATE KEY-----\nbar\n",
 	}
 
 	b, _, err := tmpl.RenderResult(Charger, RenderModeInstance, values)
@@ -84,6 +84,12 @@ func TestModbusTemplateClientCertificate(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal(b, &res))
 	assert.Equal(t, values["clientcert"], res["clientcert"])
 	assert.Equal(t, values["clientkey"], res["clientkey"])
+
+	// incomplete configuration must not be dropped silently
+	delete(values, "clientcert")
+	b, _, err = tmpl.RenderResult(Charger, RenderModeInstance, values)
+	require.NoError(t, err)
+	assert.Contains(t, string(b), "clientkey:")
 }
 
 // TestModbusTemplateZeroID verifies that a template-specific modbus id of 0

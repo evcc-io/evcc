@@ -163,7 +163,7 @@ func mapTemplateConfig(class templates.Class, conf map[string]any, fun func(p te
 // sanitizeMasked replaces masked and private configuration properties with the `***` placeholder
 func sanitizeMasked(class templates.Class, conf map[string]any, hidePrivate bool) (map[string]any, error) {
 	return mapTemplateConfig(class, conf, func(p templates.Param, _ string, v any) any {
-		if p.IsMasked() || hidePrivate && p.IsPrivate() {
+		if v != "" && (p.IsMasked() || hidePrivate && p.IsPrivate()) {
 			return masked
 		}
 		return v

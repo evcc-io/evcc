@@ -22,7 +22,7 @@ tls: true
 {{- if .insecure }}
 insecure: true
 {{- end }}
-{{- if .clientcert }}
+{{- if or .clientcert .clientkey }}
 clientcert: {{ .clientcert }}
 clientkey: {{ .clientkey }}
 {{- end }}
