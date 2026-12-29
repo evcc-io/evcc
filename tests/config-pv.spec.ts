@@ -84,6 +84,7 @@ test.describe("pv meter", async () => {
     await meterModal.getByLabel("Title").fill("Broken PV");
     await meterModal.getByLabel("Manufacturer").selectOption("SunSpec Inverter");
     await meterModal.getByLabel("IP address or hostname").fill("127.0.0.1");
+    await meterModal.getByLabel("Port").fill("1");
     await meterModal.getByRole("button", { name: "Validate & save" }).click();
 
     // wait for validation to complete and check failure
