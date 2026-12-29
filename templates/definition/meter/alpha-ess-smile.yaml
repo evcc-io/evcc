@@ -79,6 +79,25 @@ render: |
       type: holding
       decode: int16
     scale: 0.1
+  voltages:
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 20 # 0x14 Voltage of A phase
+      type: holding
+      decode: int16
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 21 # 0x15 Voltage of B phase
+      type: holding
+      decode: int16
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 22 # 0x16 Voltage of C phase
+      type: holding
+      decode: int16
   {{- end }}
   {{- if eq .usage "pv" }}
   power:
