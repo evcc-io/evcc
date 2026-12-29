@@ -112,6 +112,7 @@
 import "@h2d2/shopicons/es/regular/lightning";
 import "@h2d2/shopicons/es/regular/adjust";
 import api from "@/api";
+import sequential from "@/utils/sequential";
 import Mode from "./Mode.vue";
 import VehicleComponent from "../Vehicles/Vehicle.vue";
 import Phases from "./Phases.vue";
@@ -139,6 +140,8 @@ import type {
 	PlanStrategy,
 	LoadpointSuggestion,
 } from "@/types/evcc";
+
+const enqueueLimitSoc = sequential();
 
 export default defineComponent({
 	name: "Loadpoint",
@@ -283,6 +286,9 @@ export default defineComponent({
 			pvRemainingInterpolated: this.pvRemaining,
 			chargeDurationInterpolated: this.chargeDuration,
 			chargeRemainingDurationInterpolated: this.chargeRemainingDuration,
+			// limit set by the user, shown until the server state follows
+			pendingLimitSoc: undefined as number | undefined,
+			limitSocSaves: 0,
 		};
 	},
 	computed: {
@@ -327,7 +333,10 @@ export default defineComponent({
 			return this.collectProps(SettingsModal);
 		},
 		vehicleProps() {
-			return this.collectProps(VehicleComponent);
+			return {
+				...this.collectProps(VehicleComponent),
+				effectiveLimitSoc: this.pendingLimitSoc ?? this.effectiveLimitSoc,
+			};
 		},
 		showChargingIndicator() {
 			return this.charging && this.chargePower > 0;
@@ -356,6 +365,10 @@ export default defineComponent({
 		},
 	},
 	watch: {
+		effectiveLimitSoc() {
+			// may still be the result of an earlier change
+			if (!this.limitSocSaves) this.pendingLimitSoc = undefined;
+		},
 		phaseRemaining() {
 			this.phaseRemainingInterpolated = this.phaseRemaining;
 		},
@@ -401,8 +414,18 @@ export default defineComponent({
 		setAlwaysCharge(value: ALWAYS_CHARGE) {
 			api.post(this.apiPath("alwayscharge") + "/" + value);
 		},
-		setLimitSoc(soc: number) {
-			api.post(this.apiPath("limitsoc") + "/" + soc);
+		async setLimitSoc(soc: number) {
+			const url = this.apiPath("limitsoc") + "/" + soc;
+			this.pendingLimitSoc = soc;
+			this.limitSocSaves++;
+			try {
+				await enqueueLimitSoc(() => api.post(url));
+				this.limitSocSaves--;
+			} catch (e) {
+				console.error(e);
+				this.limitSocSaves--;
+				if (!this.limitSocSaves) this.pendingLimitSoc = undefined;
+			}
 		},
 		setLimitEnergy(kWh: number) {
 			api.post(this.apiPath("limitenergy") + "/" + kWh);

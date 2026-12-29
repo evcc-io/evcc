@@ -176,11 +176,14 @@ import "@h2d2/shopicons/es/regular/lightning";
 import { defineComponent, type PropType } from "vue";
 import formatter from "@/mixins/formatter";
 import api from "@/api";
+import sequential from "@/utils/sequential";
 import type { Battery } from "@/types/evcc";
 import Card from "../Helper/Card.vue";
 import ConfirmModal from "../Helper/ConfirmModal.vue";
 import InlineSocSelect from "./InlineSocSelect.vue";
 import OptimizerAuto from "../MaterialIcon/OptimizerAuto.vue";
+
+const enqueue = sequential();
 
 // Battery usage controls: surplus priority, charging buffer and discharge switches.
 export default defineComponent({
@@ -322,7 +325,7 @@ export default defineComponent({
 		async savePrioritySoc(soc: number) {
 			this.selectedPrioritySoc = soc;
 			try {
-				await api.post(`prioritysoc/${encodeURIComponent(soc)}`);
+				await enqueue(() => api.post(`prioritysoc/${encodeURIComponent(soc)}`));
 			} catch (err) {
 				console.error(err);
 			}
@@ -330,14 +333,14 @@ export default defineComponent({
 		async saveBufferSoc(soc: number) {
 			this.selectedBufferSoc = soc;
 			try {
-				await api.post(`buffersoc/${encodeURIComponent(soc)}`);
+				await enqueue(() => api.post(`buffersoc/${encodeURIComponent(soc)}`));
 			} catch (err) {
 				console.error(err);
 			}
 		},
 		async saveBufferStartSoc(soc: number) {
 			try {
-				await api.post(`bufferstartsoc/${encodeURIComponent(soc)}`);
+				await enqueue(() => api.post(`bufferstartsoc/${encodeURIComponent(soc)}`));
 			} catch (err) {
 				console.error(err);
 			}

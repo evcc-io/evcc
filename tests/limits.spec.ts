@@ -55,6 +55,59 @@ test.describe("limitSoc", async () => {
     await expect(combobox.getByRole("option", { name: "42%" })).toHaveCount(1);
   });
 
+  test("dragged back while the first change is saved", async ({ page }) => {
+    await page.route("**/api/loadpoints/1/limitsoc/60", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue();
+    });
+    await page.request.post("/api/loadpoints/1/limitsoc/80");
+    await page.goto("/");
+
+    const slider = page.getByRole("slider");
+    const value = page.getByTestId("limit-soc-value");
+    await expect(slider).toHaveValue("80");
+    const drag = async (from: number, to: number) => {
+      const { x, y, width, height } = (await slider.boundingBox())!;
+      await page.mouse.move(x + (width * from) / 100, y + height / 2);
+      await page.mouse.down();
+      await page.mouse.move(x + (width * to) / 100, y + height / 2, { steps: 5 });
+      await page.mouse.up();
+    };
+
+    const saved = Promise.all([
+      page.waitForResponse("**/api/loadpoints/1/limitsoc/60"),
+      page.waitForResponse("**/api/loadpoints/1/limitsoc/80"),
+    ]);
+    await drag(80, 60);
+    await expect(value).toHaveText("60%");
+    await drag(60, 80);
+    await expect(value).toHaveText("80%");
+    await saved;
+    await expect(value).toHaveText("80%");
+
+    await page.reload();
+    await expect(value).toHaveText("80%");
+  });
+
+  test("returns to the saved value after a failed change", async ({ page }) => {
+    await page.route("**/api/loadpoints/1/limitsoc/60", (route) => route.fulfill({ status: 500 }));
+    await page.goto("/");
+
+    const combobox = page.getByTestId("limit-soc").getByRole("combobox");
+    await expect(combobox).toHaveValue("100");
+    const failed = page.waitForResponse("**/api/loadpoints/1/limitsoc/60");
+    await combobox.selectOption("60%");
+    await failed;
+    await expect(combobox).toHaveValue("100");
+
+    // later changes are saved
+    const saved = page.waitForResponse("**/api/loadpoints/1/limitsoc/50");
+    await combobox.selectOption("50%");
+    await saved;
+    await page.reload();
+    await expect(combobox).toHaveValue("50");
+  });
+
   test("can be set even if vehicle isn't connected yet", async ({ page }) => {
     await page.goto(simulatorUrl());
     await page.getByTestId("loadpoint0").getByText("A (disconnected)").click();
