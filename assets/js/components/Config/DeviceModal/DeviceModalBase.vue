@@ -449,6 +449,8 @@ export default defineComponent({
 			serviceValuesTimer: null as Timeout | null,
 			// params whose service announced more values
 			serviceLoading: {} as Record<string, boolean>,
+			// last auto-applied service value by param
+			autoFilled: {} as Record<string, string>,
 			adminPasswordValue: "",
 			adminPasswordRequired: false,
 			adminPasswordInvalid: false,
@@ -820,6 +822,7 @@ export default defineComponent({
 		reset() {
 			this.values = { ...this.initialValues } as DeviceValues;
 			this.savedConfig = {};
+			this.autoFilled = {};
 			this.test = initialTestState();
 			this.resetAuthStatus();
 			this.rebaseline();
@@ -847,6 +850,7 @@ export default defineComponent({
 				const device = await this.device.load(this.id!);
 				this.values = device.config;
 				this.savedConfig = { ...device.config };
+				this.autoFilled = {};
 				// convert structure to flat list
 				// TODO: adjust GET response to match POST/PUT formats
 				this.values.type = device.type;
@@ -1130,22 +1134,28 @@ export default defineComponent({
 			if (this.serviceValuesTimer) {
 				clearTimeout(this.serviceValuesTimer);
 			}
-			this.serviceValuesTimer = setTimeout(async () => {
+			const timer = setTimeout(async () => {
 				const loading: Record<string, boolean> = {};
+				let retryAfter = 0;
 				// Fetch only visible params to prevent premature auth instance creation
-				this.serviceValues = await fetchServiceValues(
+				const serviceValues = await fetchServiceValues(
 					this.deviceType,
 					this.serviceParams,
 					{ ...this.modbusDefaults, ...this.values, template: this.templateName },
 					(name, seconds) => {
 						loading[name] = true;
-						this.retryServiceValues(seconds);
+						retryAfter = seconds;
 					}
 				);
+				// outdated, a newer update is on its way
+				if (this.serviceValuesTimer !== timer) return;
+				this.serviceValues = serviceValues;
 				this.serviceLoading = loading;
 				// values may have been reloaded since the last fetch
-				Object.keys(this.serviceValues).forEach((name) => this.applyServiceDefault(name));
+				this.serviceParams.forEach((p) => this.applyServiceDefault(p.Name));
+				if (retryAfter) this.retryServiceValues(retryAfter);
 			}, 500);
+			this.serviceValuesTimer = timer;
 		},
 		retryServiceValues(seconds: number) {
 			if (!this.isModalVisible) return;
@@ -1155,20 +1165,33 @@ export default defineComponent({
 			this.serviceValuesTimer = setTimeout(this.updateServiceValues, seconds * 1000);
 		},
 		applyServiceDefault(paramName: string) {
-			// Auto-apply single service value when field is empty and required
-			const values = serviceDefaults(this.serviceValues[paramName]);
 			const param = this.templateParams.find((p) => p.Name === paramName);
+			if (!param?.Required && !param?.Readonly) return;
+
+			const options = this.serviceValues[paramName] ?? [];
+			const previous = this.autoFilled[paramName];
+			// still valid, an empty field was cleared by the user
+			const offered = options.some((o) => (typeof o === "string" ? o : o.value) === previous);
+			if (offered && !param.Readonly) return;
+
+			const current = this.values[paramName];
+			const untouched = previous !== undefined && current === previous;
+			const defaults = serviceDefaults(options);
 			// single service value only, readonly fields always mirror it
-			if (
-				values.length === 1 &&
-				(param?.Readonly || (!this.values[paramName] && param?.Required))
-			) {
-				// debounced auto-fill must not mark a clean form dirty
-				const wasClean = !this.dirty;
-				this.values[paramName] = values[0];
-				if (wasClean) {
-					this.rebaseline();
-				}
+			const fill = defaults.length === 1 && (param.Readonly || !current || untouched);
+			// without a new value, remove the one of the previous connection
+			if (!fill && !untouched) return;
+
+			// debounced auto-fill must not mark a clean form dirty
+			const wasClean = !this.dirty;
+			if (fill) {
+				this.values[paramName] = this.autoFilled[paramName] = defaults[0]!;
+			} else {
+				delete this.values[paramName];
+				delete this.autoFilled[paramName];
+			}
+			if (wasClean) {
+				this.rebaseline();
 			}
 		},
 	},

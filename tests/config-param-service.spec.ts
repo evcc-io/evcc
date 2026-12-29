@@ -109,6 +109,11 @@ test.describe("config param service", async () => {
     await clearButton.click();
     await expect(clearButton).not.toBeVisible();
     await expect(valueField).toHaveValue("");
+
+    // stays empty after service values are updated
+    await meterModal.getByLabel("Country").fill("germany");
+    await expectDatalistOptions(meterModal.getByLabel("City"), ["berlin", "munich", "hamburg"]);
+    await expect(valueField).toHaveValue("");
   });
 });
 
