@@ -342,7 +342,7 @@ func (m *batterySocLimitsCtx) getters(ctx context.Context) (func() (float64, err
 
 // Decorator returns an api.BatterySocLimiter decorator. Each limit may be a
 // static number or a float plugin config.
-// A limit that cannot be read does not restrict the battery, reading is retried.
+// A limit the device has no value for does not restrict the battery, read errors are returned.
 func (m *batterySocLimitsCtx) Decorator(ctx context.Context) (func() (float64, float64, error), error) {
 	minG, maxG, err := m.getters(ctx)
 	if err != nil {
@@ -351,21 +351,19 @@ func (m *batterySocLimitsCtx) Decorator(ctx context.Context) (func() (float64, f
 
 	log := util.ContextLoggerWithDefault(ctx, util.NewLogger("battery"))
 
-	limit := func(name string, get func() (float64, error), fallback float64) float64 {
-		if get == nil {
-			return fallback
-		}
-		v, err := get()
-		if err != nil {
+	limit := func(name string, get func() (float64, error), fallback float64) (float64, error) {
+		v, err := floatOr0(get)
+		if errors.Is(err, plugin.ErrNoValue) {
 			log.WARN.Printf("%s: %v, using %.0f%%", name, err, fallback)
-			return fallback
+			return fallback, nil
 		}
-		return v
+		return v, err
 	}
 
-	return func() (float64, float64, error) {
-		return limit("minsoc", minG, 0), limit("maxsoc", maxG, 100), nil
-	}, nil
+	return floatPair(
+		func() (float64, error) { return limit("minsoc", minG, 0) },
+		func() (float64, error) { return limit("maxsoc", maxG, 100) },
+	), nil
 }
 
 // LimitController returns an api.BatteryController decorator

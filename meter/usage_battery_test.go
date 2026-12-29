@@ -362,6 +362,19 @@ func TestBatterySocLimitsFallback(t *testing.T) {
 		require.Equal(t, tc.max, maxSoc)
 	}
 
+	// read errors are returned
+	failing := map[string]any{"source": "default", "default": map[string]any{"source": "error", "error": "ErrNotAvailable"}}
+	for _, cc := range []batterySocLimitsCtx{
+		{MinSoc: failing, MaxSoc: 90},
+		{MinSoc: 10, MaxSoc: failing},
+	} {
+		limits, err := cc.Decorator(t.Context())
+		require.NoError(t, err)
+
+		_, _, err = limits()
+		require.ErrorIs(t, err, api.ErrNotAvailable)
+	}
+
 	// an unavailable limit must not be written to the device
 	cc := batterySocLimitsCtx{MinSoc: unavailable, MaxSoc: unavailable}
 	ctrl, err := cc.LimitController(t.Context(), nil, func(float64) error {
