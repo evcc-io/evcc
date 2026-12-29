@@ -993,6 +993,11 @@ export default {
 		},
 	},
 	watch: {
+		loadpointType(type, previous) {
+			// type step is replaced by the form, GenericModal only focuses on open
+			if (!type || previous || !this.isNew) return;
+			this.$nextTick(() => document.getElementById("loadpointParamTitle")?.focus());
+		},
 		isModalVisible(visible) {
 			if (visible) {
 				if (this.values?.id !== this.id) {
