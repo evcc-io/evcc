@@ -357,7 +357,7 @@ func (m *batterySocLimitsCtx) Decorator(ctx context.Context) (func() (float64, f
 		}
 		v, err := get()
 		if err != nil {
-			log.DEBUG.Printf("%s: %v, using %.0f%%", name, err, fallback)
+			log.WARN.Printf("%s: %v, using %.0f%%", name, err, fallback)
 			return fallback
 		}
 		return v
