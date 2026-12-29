@@ -1584,6 +1584,9 @@ func TestHoldWorthwhilePriceAtShortfall(t *testing.T) {
 	ts := optimizer.TimeSeries{Dt: dt, PN: []float32{0.26, 0.26, 0.26, 0.35}}
 	assert.True(t, holdWorthwhile(req, res, ts, 1, 0, 0), "short at higher price")
 
+	ts = optimizer.TimeSeries{Dt: dt, PN: []float32{0.000319158, 0.00031915802, 0.00031915802, 0.00031915802}}
+	assert.False(t, holdWorthwhile(req, res, ts, 1, 0, 0), "float32 rounding difference")
+
 	// discharge losses widen the reserve: 1000 + 4000 W * 5 min / 0.75 = 1444 Wh
 	res.StateOfCharge[3] = 1400
 	assert.False(t, holdWorthwhile(req, res, ts, 1, 0, 0), "1400 Wh above the lossless reserve")

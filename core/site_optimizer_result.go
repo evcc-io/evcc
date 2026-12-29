@@ -1,6 +1,7 @@
 package core
 
 import (
+	"math"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -123,11 +124,19 @@ func holdWorthwhile(req optimizer.BatteryConfig, res optimizer.BatteryResult, ts
 		}
 
 		if res.StateOfCharge[i] <= reserve {
-			return ts.PN[i] > ts.PN[slot]
+			return priceHigher(ts.PN[i], ts.PN[slot])
 		}
 	}
 
 	return false
+}
+
+// priceTolerance is the relative price difference ignored as float32 rounding noise
+const priceTolerance = 1e-4
+
+// priceHigher reports whether price a exceeds b by more than rounding noise
+func priceHigher(a, b float32) bool {
+	return float64(a-b) > priceTolerance*max(math.Abs(float64(a)), math.Abs(float64(b)))
 }
 
 // optimizerPlan is a loadpoint's charging schedule from the last solve
