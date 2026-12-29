@@ -306,9 +306,7 @@ func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*met
 			opts = append(opts, gridx.WithTLSConfig(&tls.Config{
 				InsecureSkipVerify: cfg.Insecure,
 				// not Certificates: those are withheld if the device announces CAs that did not sign them
-				GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
-					return clientCertificate()
-				},
+				GetClientCertificate: clientCertificate,
 			}))
 		}
 

@@ -24,6 +24,7 @@ import (
 	"github.com/evcc-io/evcc/server/service"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/auth"
+	"github.com/evcc-io/evcc/util/certificate"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/telemetry"
 	"github.com/evcc-io/evcc/util/templates"
@@ -493,9 +494,8 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 			routes["delete"+key] = route{Method: "DELETE", Pattern: "/" + key, HandlerFunc: settingsDeleteJsonHandler(key, pub, fun())}
 		}
 
-		// modbus client certificate is validated and applies to new connections
 		routes["updatemodbuscertificate"] = route{Method: "POST", Pattern: "/modbuscertificate", HandlerFunc: updateModbusCertificateHandler(pub)}
-		routes["deletemodbuscertificate"] = route{Method: "DELETE", Pattern: "/modbuscertificate", HandlerFunc: deleteModbusCertificateHandler(pub)}
+		routes["deletemodbuscertificate"] = route{Method: "DELETE", Pattern: "/modbuscertificate", HandlerFunc: settingsDeleteJsonHandler(keys.ModbusCertificate, pub, certificate.Certificate{})}
 
 		// ocpp forwarder rules apply at runtime and republish via the ocpp package
 		routes["updateocppforwarder"] = route{Method: "POST", Pattern: "/ocppforwarder", HandlerFunc: updateOcppForwarderHandler}

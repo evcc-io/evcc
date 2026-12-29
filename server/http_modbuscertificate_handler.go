@@ -49,20 +49,6 @@ func updateModbusCertificateHandler(pub publisher) http.HandlerFunc {
 	}
 }
 
-func deleteModbusCertificateHandler(pub publisher) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if err := settings.Delete(keys.ModbusCertificate); err != nil {
-			jsonError(w, http.StatusInternalServerError, err)
-			return
-		}
-		setConfigDirty()
-
-		pub(keys.ModbusCertificate, certificate.Certificate{})
-
-		jsonWrite(w, true)
-	}
-}
-
 // onlyCertificates drops everything but the certificates from PEM data
 func onlyCertificates(s string) string {
 	var res []byte

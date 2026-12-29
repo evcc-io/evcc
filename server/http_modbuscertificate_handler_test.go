@@ -43,7 +43,7 @@ func TestModbusCertificate(t *testing.T) {
 		return certificate.Certificate{Public: public, Private: private}
 	}
 
-	update, remove := updateModbusCertificateHandler(pub), deleteModbusCertificateHandler(pub)
+	update, remove := updateModbusCertificateHandler(pub), settingsDeleteJsonHandler(keys.ModbusCertificate, pub, certificate.Certificate{})
 
 	first, other := newCertificate(), newCertificate()
 

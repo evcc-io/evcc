@@ -11,7 +11,7 @@ import (
 )
 
 // clientCertificate returns the configured client certificate, or an empty one if there is none
-func clientCertificate() (*tls.Certificate, error) {
+func clientCertificate(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
 	var cc certificate.Certificate
 
 	err := settings.Json(keys.ModbusCertificate, &cc)
