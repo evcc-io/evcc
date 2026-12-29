@@ -369,8 +369,6 @@ func TestBatterySocLimitsDefault(t *testing.T) {
 		limits   batterySocLimits
 		min, max float64
 	}{
-		{batterySocLimits{}, 0, 100},
-		{batterySocLimits{MaxSoc: 100}, 0, 100},
 		{batterySocLimits{MinSoc: 20}, 20, 100},
 		{batterySocLimits{MinSoc: 20, MaxSoc: 95}, 20, 95},
 	} {
@@ -387,4 +385,8 @@ func TestBatterySocLimitsDefault(t *testing.T) {
 		require.NoError(t, ctrl(api.BatteryCharge))
 		require.Equal(t, tc.max, limit)
 	}
+
+	// neutral defaults are no limits
+	require.Nil(t, (&batterySocLimits{}).Decorator())
+	require.Nil(t, (&batterySocLimits{MaxSoc: 100}).Decorator())
 }

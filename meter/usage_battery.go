@@ -236,8 +236,12 @@ type batterySocLimits struct {
 
 // var _ api.BatterySocLimiter = (*batterySocLimits)(nil)
 
-// Decorator returns an api.BatterySocLimiter decorator
+// Decorator returns an api.BatterySocLimiter decorator. The neutral defaults
+// (0/0 or 0/100) mean no limits configured.
 func (m *batterySocLimits) Decorator() func() (float64, float64, error) {
+	if m.MinSoc == 0 && m.maxSoc() == 100 {
+		return nil
+	}
 	return func() (float64, float64, error) {
 		return m.MinSoc, m.maxSoc(), nil
 	}
