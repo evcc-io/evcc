@@ -339,6 +339,40 @@ func TestBatterySocLimits(t *testing.T) {
 	}
 }
 
+func TestBatterySocLimitsFallback(t *testing.T) {
+	// the default source has no value if the reading is zero
+	unavailable := map[string]any{"source": "default", "default": map[string]any{"source": "const", "value": "0"}}
+
+	for _, tc := range []struct {
+		minSoc, maxSoc any
+		min, max       float64
+	}{
+		{10, unavailable, 10, 100},
+		{unavailable, 90, 0, 90},
+		{unavailable, unavailable, 0, 100},
+	} {
+		cc := batterySocLimitsCtx{MinSoc: tc.minSoc, MaxSoc: tc.maxSoc}
+
+		limits, err := cc.Decorator(t.Context())
+		require.NoError(t, err)
+
+		minSoc, maxSoc, err := limits()
+		require.NoError(t, err)
+		require.Equal(t, tc.min, minSoc)
+		require.Equal(t, tc.max, maxSoc)
+	}
+
+	// an unavailable limit must not be written to the device
+	cc := batterySocLimitsCtx{MinSoc: unavailable, MaxSoc: unavailable}
+	ctrl, err := cc.LimitController(t.Context(), nil, func(float64) error {
+		t.Error("unexpected write")
+		return nil
+	})
+	require.NoError(t, err)
+	require.Error(t, ctrl(api.BatteryNormal))
+	require.Error(t, ctrl(api.BatteryCharge))
+}
+
 func TestBatteryPowerLimitsWithDefault(t *testing.T) {
 	for _, tc := range []struct {
 		name                     string
