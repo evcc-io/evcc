@@ -41,10 +41,11 @@ params:
     service: modbus/read?address=1557&type=holding&encoding=float32s&{modbus}
   - name: maxsoc
     service: modbus/read?address=1559&type=holding&encoding=float32s&{modbus}
-  - name: maxchargepower
+  - name: maxchargepower+set
     service: modbus/read?address=1565&type=holding&encoding=float32s&resulttype=int&{modbus}
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     service: modbus/read?address=1567&type=holding&encoding=float32s&resulttype=int&{modbus}
+  - name: gridchargepower+set
   - name: watchdog
     default: 30s
 render: |
@@ -86,11 +87,11 @@ render: |
               address: 1571 # Maximum battery DC-discharge power [W]
               type: writemultiple
               encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
-      {{- if .maxchargepower }}
+      {{- if include "gridchargepower-setpoint" . }}
       - case: 3 # charge
         set:
           source: const
-          value: -{{ .maxchargepower }} # W
+          value: -{{ include "gridchargepower-setpoint" . }} # W
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -124,3 +125,4 @@ render: |
               encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
       {{- end }}
   {{- include "battery-params" . }}
+  gridchargepower: {{ .gridchargepower }} # W
