@@ -8,18 +8,20 @@ capabilities: ["battery-control"]
 caveats:
   - description:
       de: |
-        Nur ein System kann und darf die Anlage steuern! Wechselrichter und Batterien der MDC-Clients nicht zusätzlich einrichten, die Anlagenwerte enthalten sie bereits.
+        Nur ein System kann und darf die Anlage steuern! Batterien der MDC-Clients nicht zusätzlich einrichten, die Anlagenwerte enthalten sie bereits. Wechselrichter einzeln als PV-Erzeuger einrichten.
       en: |
-        Only a single system may control the plant! Do not add inverters or batteries of MDC clients separately, the plant values already include them.
+        Only a single system may control the plant! Do not add batteries of MDC clients separately, the plant values already include them. Add the inverters individually as PV meters.
+    link: https://github.com/evcc-io/evcc/wiki/Kostal-Plenticore#multi-device-control-mdc
 requirements:
   description:
     de: |
       Für PLENTICORE G3 Wechselrichter im Geräteverbund (Multi Device Control) mit der Rolle MDC-Host. Anlagenwerte ab Software 3.06.10, Steuerung ab 3.07.00. Für die aktive Batteriesteuerung muss am Host die externe Batteriesteuerung über Modbus mit dem Handwerkerzugang aktiviert sein. Der Watchdog muss passend zum Fallback-Timeout der Anlage (Standard 30s) eingestellt werden.
     en: |
       For PLENTICORE G3 inverters in a device group (Multi Device Control) with the MDC host role. Plant values from software 3.06.10, control from 3.07.00. For active battery control, external battery control via Modbus must be activated on the host using installer access. The watchdog must match the plant's fallback timeout (default 30s).
+protocols: [modbus]
 params:
   - name: usage
-    choice: ["pv", "battery"]
+    choice: ["battery"]
   - name: modbus
     choice: ["tcpip"]
     id: 71
@@ -46,17 +48,6 @@ params:
   - name: watchdog
     default: 30s
 render: |
-  {{- if eq .usage "pv" }}
-  type: custom
-  power:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 1551 # Plant total PV power (sum) [W]
-      type: holding
-      encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
-  {{- end }}
-  {{- if eq .usage "battery" }}
   type: custom
   power:
     source: modbus
@@ -133,4 +124,3 @@ render: |
               encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
       {{- end }}
   {{- include "battery-params" . }}
-  {{- end }}
