@@ -459,6 +459,42 @@ test.describe("repeating", async () => {
     await expect(modal.getByTestId("plan-entry").first()).not.toContainText("#1");
   });
 
+  test("remove plan keeps weekdays of the following plan", async ({ page }) => {
+    const vehicle = "vehicleSocCapacity";
+    const res = await page.request.post(`/api/vehicles/${vehicle}/plan/repeating`, {
+      data: [
+        { weekdays: [1, 2], time: "07:00", soc: 80, active: false },
+        { weekdays: [4, 5], time: "09:00", soc: 60, active: false },
+      ],
+    });
+    expect(res.ok()).toBe(true);
+
+    await page.goto("/");
+    const lp1 = page.getByTestId("loadpoint").first();
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
+    await lp1.getByTestId("charging-plan-button").click();
+    const modal = page.getByTestId("charging-plan-modal");
+    const plans = modal.getByTestId("plan-entry");
+    await expect(plans).toHaveCount(3);
+
+    await plans.nth(1).getByRole("button", { name: "Remove" }).click();
+    await expect(plans).toHaveCount(2);
+    await expect(plans.nth(1).getByTestId("repeating-plan-time")).toHaveValue("09:00");
+
+    const days = plans.nth(1).getByTestId("repeating-plan-weekdays");
+    await days.getByRole("button").click();
+    await days.getByRole("checkbox", { name: "Wednesday" }).check();
+    await expect(days.getByRole("button")).toHaveText("Wed – Fri");
+    await expect
+      .poll(async () => {
+        const state = await (await page.request.get("/api/state")).json();
+        return state.vehicles[vehicle].repeatingPlans.map((p: { weekdays: number[] }) =>
+          [...p.weekdays].sort()
+        );
+      })
+      .toEqual([[3, 4, 5]]);
+  });
+
   test("preview static and repeating plan", async ({ page }) => {
     await page.goto("/");
 
