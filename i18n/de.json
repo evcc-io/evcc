@@ -849,7 +849,6 @@
       "timeoutHint": "Optionale maximale Wartezeit auf eine Antwort des Geräts."
     },
     "modbuscertificate": {
-      "create": "Zertifikat erstellen",
       "description": "Manche Modbus-Geräte mit TLS-Verschlüsselung akzeptieren nur Clients, die sich mit einem Zertifikat ausweisen. evcc verwendet dieses Zertifikat für alle diese Geräte.",
       "private": "Privater Schlüssel",
       "privateHelp": "PEM-Format, ohne Passwort.",
@@ -857,8 +856,7 @@
       "publicHelp": "PEM-Format.",
       "removeConfirm": "Geräte, die dieses Zertifikat kennen, lehnen evcc ab, bis sie neu gekoppelt werden. Bist du sicher?",
       "replaceHint": "Geräte können sich dieses Zertifikat merken. Wenn du es ersetzt, musst du sie neu koppeln.",
-      "title": "Modbus-Zertifikat",
-      "upload": "Oder eigenes Zertifikat verwenden"
+      "title": "Modbus-Zertifikat"
     },
     "modbusproxy": {
       "add": "Proxy-Verbindung hinzufügen",

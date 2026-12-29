@@ -494,7 +494,6 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 		}
 
 		// modbus client certificate is validated and applies to new connections
-		routes["createmodbuscertificate"] = route{Method: "POST", Pattern: "/modbuscertificate/create", HandlerFunc: createModbusCertificateHandler(pub)}
 		routes["updatemodbuscertificate"] = route{Method: "POST", Pattern: "/modbuscertificate", HandlerFunc: updateModbusCertificateHandler(pub)}
 		routes["deletemodbuscertificate"] = route{Method: "DELETE", Pattern: "/modbuscertificate", HandlerFunc: deleteModbusCertificateHandler(pub)}
 

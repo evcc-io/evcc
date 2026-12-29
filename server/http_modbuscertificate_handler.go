@@ -3,33 +3,13 @@ package server
 import (
 	"crypto/tls"
 	"encoding/json"
-	"errors"
+	"encoding/pem"
 	"net/http"
 
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util/certificate"
-	"github.com/evcc-io/evcc/util/modbus"
 )
-
-// createModbusCertificateHandler creates a self-signed client certificate
-func createModbusCertificateHandler(pub publisher) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		// devices pin the key on first contact, never replace an existing one
-		if settings.Exists(keys.ModbusCertificate) {
-			jsonError(w, http.StatusBadRequest, errors.New("certificate already exists"))
-			return
-		}
-
-		cc, err := modbus.CreateCertificate()
-		if err != nil {
-			jsonError(w, http.StatusInternalServerError, err)
-			return
-		}
-
-		saveModbusCertificate(w, pub, cc)
-	}
-}
 
 // updateModbusCertificateHandler stores an uploaded client certificate
 func updateModbusCertificateHandler(pub publisher) http.HandlerFunc {
@@ -54,7 +34,18 @@ func updateModbusCertificateHandler(pub publisher) http.HandlerFunc {
 			return
 		}
 
-		saveModbusCertificate(w, pub, cc)
+		// public is published, a combined file may contain the private key
+		cc.Public = onlyCertificates(cc.Public)
+
+		if err := settings.SetJson(keys.ModbusCertificate, cc); err != nil {
+			jsonError(w, http.StatusInternalServerError, err)
+			return
+		}
+		setConfigDirty()
+
+		pub(keys.ModbusCertificate, cc)
+
+		jsonWrite(w, true)
 	}
 }
 
@@ -66,25 +57,19 @@ func deleteModbusCertificateHandler(pub publisher) http.HandlerFunc {
 		}
 		setConfigDirty()
 
-		pub(keys.ModbusCertificate, nil)
+		pub(keys.ModbusCertificate, certificate.Certificate{})
 
 		jsonWrite(w, true)
 	}
 }
 
-func saveModbusCertificate(w http.ResponseWriter, pub publisher, cc certificate.Certificate) {
-	err := settings.SetJson(keys.ModbusCertificate, cc)
-	if err == nil {
-		// don't risk losing a key that devices are about to pin
-		err = settings.Persist()
+// onlyCertificates drops everything but the certificates from PEM data
+func onlyCertificates(s string) string {
+	var res []byte
+	for block, rest := pem.Decode([]byte(s)); block != nil; block, rest = pem.Decode(rest) {
+		if block.Type == "CERTIFICATE" {
+			res = append(res, pem.EncodeToMemory(block)...)
+		}
 	}
-	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err)
-		return
-	}
-	setConfigDirty()
-
-	pub(keys.ModbusCertificate, cc)
-
-	jsonWrite(w, true)
+	return string(res)
 }

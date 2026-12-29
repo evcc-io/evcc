@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/enbility/ship-go/cert"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util/certificate"
@@ -29,17 +28,4 @@ func clientCertificate() (*tls.Certificate, error) {
 	}
 
 	return &res, nil
-}
-
-// CreateCertificate returns a new self-signed client certificate
-func CreateCertificate() (certificate.Certificate, error) {
-	var res certificate.Certificate
-
-	c, err := cert.CreateCertificate("", "evcc", "DE", "evcc")
-	if err != nil {
-		return res, err
-	}
-
-	res.Public, res.Private, err = certificate.GetX509KeyPair(c)
-	return res, err
 }

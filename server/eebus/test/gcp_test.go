@@ -19,7 +19,6 @@ import (
 	"github.com/evcc-io/evcc/core/types"
 	server "github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
-	certutil "github.com/evcc-io/evcc/util/certificate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -103,7 +102,7 @@ func TestGridConnectionPoint(t *testing.T) {
 	certificate, err := cert.CreateCertificate("Demo", "Demo", "DE", "Demo-GCP-01")
 	require.NoError(t, err)
 
-	public, private, err := certutil.GetX509KeyPair(certificate)
+	public, private, err := server.GetX509KeyPair(certificate)
 	require.NoError(t, err)
 
 	_, err = server.NewServer(server.Config{

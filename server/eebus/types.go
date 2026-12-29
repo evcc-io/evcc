@@ -87,7 +87,7 @@ func DefaultConfig(conf *Config) (*Config, error) {
 		return nil, err
 	}
 
-	public, private, err := certificate.GetX509KeyPair(cert)
+	public, private, err := GetX509KeyPair(cert)
 	if err != nil {
 		return nil, err
 	}

@@ -1421,7 +1421,7 @@ export default defineComponent({
 			return { configured: { value: false } };
 		},
 		modbuscertificateTags(): DeviceTags {
-			return { configured: { value: !!store.state?.modbusCertificate } };
+			return { configured: { value: !!store.state?.modbusCertificate?.public } };
 		},
 		circuitsTags(): DeviceTags {
 			if (this.circuitsRoot) return {};

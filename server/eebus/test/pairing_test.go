@@ -15,7 +15,6 @@ import (
 	"github.com/evcc-io/evcc/db/settings"
 	hems "github.com/evcc-io/evcc/hems/eebus"
 	server "github.com/evcc-io/evcc/server/eebus"
-	certutil "github.com/evcc-io/evcc/util/certificate"
 	"github.com/evcc-io/evcc/util/test"
 	"github.com/stretchr/testify/require"
 )
@@ -121,7 +120,7 @@ func TestShipPairing(t *testing.T) {
 	certificate, err := cert.CreateCertificate("Demo", "Demo", "DE", "Demo-Pairing-01")
 	require.NoError(t, err, "certificate")
 
-	public, private, err := certutil.GetX509KeyPair(certificate)
+	public, private, err := server.GetX509KeyPair(certificate)
 	require.NoError(t, err, "decode certificate")
 
 	secret, err := server.CreatePairingSecret()

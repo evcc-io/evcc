@@ -9,8 +9,8 @@ import (
 
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/db/settings"
+	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util/certificate"
-	"github.com/evcc-io/evcc/util/modbus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -35,28 +35,41 @@ func TestModbusCertificate(t *testing.T) {
 		return res
 	}
 
-	create, update, remove := createModbusCertificateHandler(pub), updateModbusCertificateHandler(pub), deleteModbusCertificateHandler(pub)
+	newCertificate := func() certificate.Certificate {
+		c, err := eebus.CreateCertificate()
+		require.NoError(t, err)
+		public, private, err := eebus.GetX509KeyPair(c)
+		require.NoError(t, err)
+		return certificate.Certificate{Public: public, Private: private}
+	}
 
-	require.Equal(t, http.StatusOK, call(create, certificate.Certificate{}))
-	created := stored()
-	assert.Equal(t, created, published)
-	assert.Equal(t, certificate.Certificate{Public: created.Public, Private: masked}, created.Redacted())
+	update, remove := updateModbusCertificateHandler(pub), deleteModbusCertificateHandler(pub)
 
-	assert.Equal(t, http.StatusBadRequest, call(create, certificate.Certificate{}), "never replaced by creating")
-	assert.Equal(t, http.StatusOK, call(update, certificate.Certificate{Public: created.Public, Private: masked}), "mask keeps the key")
-	assert.Equal(t, created, stored())
+	first, other := newCertificate(), newCertificate()
 
-	other, err := modbus.CreateCertificate()
-	require.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, call(update, certificate.Certificate{Public: first.Public, Private: masked}), "no stored key")
+	assert.Equal(t, http.StatusOK, call(update, first))
+	assert.Equal(t, first, stored())
+	assert.Equal(t, first, published)
+	assert.Equal(t, certificate.Certificate{Public: first.Public, Private: masked}, first.Redacted())
+
+	assert.Equal(t, http.StatusOK, call(update, certificate.Certificate{Public: first.Public, Private: masked}), "mask keeps the key")
+	assert.Equal(t, first, stored())
 
 	assert.Equal(t, http.StatusBadRequest, call(update, certificate.Certificate{Public: other.Public, Private: masked}), "key does not match")
 	assert.Equal(t, http.StatusBadRequest, call(update, certificate.Certificate{Public: "foo", Private: "bar"}), "invalid")
-	assert.Equal(t, created, stored())
+	assert.Equal(t, first, stored())
 
 	assert.Equal(t, http.StatusOK, call(update, other))
 	assert.Equal(t, other, stored())
 
+	combined := certificate.Certificate{Public: other.Private + other.Public + first.Public, Private: other.Private}
+	assert.Equal(t, http.StatusBadRequest, call(update, certificate.Certificate{Public: first.Private, Private: first.Private}), "no certificate")
+	assert.Equal(t, http.StatusOK, call(update, combined))
+	assert.Equal(t, certificate.Certificate{Public: other.Public + first.Public, Private: other.Private}, published, "private key is not published")
+	assert.Equal(t, published, stored())
+
 	assert.Equal(t, http.StatusOK, call(remove, certificate.Certificate{}))
 	assert.False(t, settings.Exists(keys.ModbusCertificate))
-	assert.Nil(t, published)
+	assert.Equal(t, certificate.Certificate{}, published)
 }

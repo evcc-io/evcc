@@ -6316,13 +6316,8 @@
             }
           },
           "modbusCertificate": {
-            "description": "Client certificate for Modbus devices with TLS.",
-            "nullable": true,
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/Certificate"
-              }
-            ]
+            "$ref": "#/components/schemas/Certificate",
+            "description": "Client certificate for Modbus devices with TLS."
           },
           "messaging": {
             "$ref": "#/components/schemas/GenericConfigStatus",

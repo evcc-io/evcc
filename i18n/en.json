@@ -849,7 +849,6 @@
       "timeoutHint": "Optional maximum time to wait for a device response."
     },
     "modbuscertificate": {
-      "create": "Create certificate",
       "description": "Some Modbus devices with TLS encryption only accept clients that identify themselves with a certificate. evcc uses this certificate for all of these devices.",
       "private": "Private key",
       "privateHelp": "PEM format, without password.",
@@ -857,8 +856,7 @@
       "publicHelp": "PEM format.",
       "removeConfirm": "Devices that know this certificate will reject evcc until they are paired again. Are you sure?",
       "replaceHint": "Devices may remember this certificate. If you replace it, you'll need to pair them again.",
-      "title": "Modbus Certificate",
-      "upload": "Or use your own certificate"
+      "title": "Modbus Certificate"
     },
     "modbusproxy": {
       "add": "Add proxy connection",

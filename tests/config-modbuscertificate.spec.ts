@@ -1,3 +1,5 @@
+import fs from "fs";
+import { parse } from "yaml";
 import { test, expect } from "@playwright/test";
 import { start, stop, baseUrl, restart } from "./evcc";
 import { expectModalHidden, expectModalVisible } from "./utils";
@@ -8,7 +10,9 @@ test.afterEach(async () => {
   await stop();
 });
 
-test("modbus certificate: create, reject invalid, remove", async ({ page }) => {
+const { certificate } = parse(fs.readFileSync("tests/config-eebus.evcc.yaml", "utf8")).eebus;
+
+test("modbus certificate: reject invalid, upload, remove", async ({ page }) => {
   await start();
   await page.goto("/#/config");
 
@@ -16,7 +20,6 @@ test("modbus certificate: create, reject invalid, remove", async ({ page }) => {
   const modal = page.getByTestId("modbuscertificate-modal");
   const edit = card.getByRole("button", { name: "edit" });
 
-  // nothing is created automatically
   await expect(card).toContainText(["Configured", "no"].join(""));
 
   // upload is validated
@@ -28,7 +31,9 @@ test("modbus certificate: create, reject invalid, remove", async ({ page }) => {
   await modal.getByRole("button", { name: "Save" }).click();
   await expect(modal.getByText("failed to find any PEM data")).toBeVisible();
 
-  await modal.getByRole("button", { name: "Create certificate" }).click();
+  await modal.getByLabel("Public certificate").fill(certificate.public);
+  await modal.getByLabel("Private key").fill(certificate.private);
+  await modal.getByRole("button", { name: "Save" }).click();
   await expectModalHidden(modal);
   await expect(card).toContainText(["Configured", "yes"].join(""));
 
@@ -37,7 +42,6 @@ test("modbus certificate: create, reject invalid, remove", async ({ page }) => {
 
   await edit.click();
   await expectModalVisible(modal);
-  await expect(modal.getByRole("button", { name: "Create certificate" })).toHaveCount(0);
   await expect(modal.getByLabel("Public certificate")).toHaveValue(/BEGIN CERTIFICATE/);
   await expect(modal.getByLabel("Private key")).toHaveValue("***");
 

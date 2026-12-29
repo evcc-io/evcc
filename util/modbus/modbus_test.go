@@ -14,8 +14,8 @@ import (
 
 	"github.com/enbility/ship-go/cert"
 	"github.com/evcc-io/evcc/core/keys"
-	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/db/settings"
+	"github.com/evcc-io/evcc/util/certificate"
 	gridx "github.com/grid-x/modbus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -152,11 +152,7 @@ func TestTLSVerify(t *testing.T) {
 
 // TestTLSClientCertificate ensures the configured certificate is presented, and none without configuration
 func TestTLSClientCertificate(t *testing.T) {
-	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
-	t.Cleanup(func() {
-		_ = settings.Delete(keys.ModbusCertificate)
-		db.Instance = nil
-	})
+	t.Cleanup(func() { _ = settings.Delete(keys.ModbusCertificate) })
 
 	seen := make(chan [][]byte, 1)
 
@@ -205,14 +201,17 @@ func TestTLSClientCertificate(t *testing.T) {
 	}
 
 	require.Empty(t, connect())
-	require.False(t, settings.Exists(keys.ModbusCertificate), "never created implicitly")
 
-	cc, err := CreateCertificate()
+	client, err := cert.CreateCertificate("", "client", "DE", "client")
 	require.NoError(t, err)
-	require.NoError(t, settings.SetJson(keys.ModbusCertificate, cc))
+	key, err := x509.MarshalPKCS8PrivateKey(client.PrivateKey)
+	require.NoError(t, err)
+	require.NoError(t, settings.SetJson(keys.ModbusCertificate, certificate.Certificate{
+		Public:  string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: client.Certificate[0]})),
+		Private: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key})),
+	}))
 
-	block, _ := pem.Decode([]byte(cc.Public))
-	require.Equal(t, [][]byte{block.Bytes}, connect())
+	require.Equal(t, client.Certificate, connect())
 }
 
 func TestIsException(t *testing.T) {

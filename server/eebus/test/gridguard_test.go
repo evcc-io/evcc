@@ -8,7 +8,6 @@ import (
 	"github.com/evcc-io/evcc/hems/eebus"
 	hems "github.com/evcc-io/evcc/hems/eebus"
 	server "github.com/evcc-io/evcc/server/eebus"
-	certutil "github.com/evcc-io/evcc/util/certificate"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,7 +22,7 @@ func TestControlBoxGridGuardHeartbeat(t *testing.T) {
 	certificate, err := cert.CreateCertificate("Demo", "Demo", "DE", "Demo-GridGuard-01")
 	require.NoError(t, err, "certificate")
 
-	public, private, err := certutil.GetX509KeyPair(certificate)
+	public, private, err := server.GetX509KeyPair(certificate)
 	require.NoError(t, err, "decode certificate")
 
 	_, err = server.NewServer(server.Config{
