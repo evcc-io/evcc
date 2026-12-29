@@ -93,14 +93,14 @@ export default defineComponent({
 					name: this.$t("config.modbus.encryptionValueNone"),
 				},
 				{
-					id: "modbusEncryptionTls",
-					value: "tls",
-					name: this.$t("config.modbus.encryptionValueTls"),
-				},
-				{
 					id: "modbusEncryptionVerified",
 					value: "verified",
 					name: this.$t("config.modbus.encryptionValueVerified"),
+				},
+				{
+					id: "modbusEncryptionTls",
+					value: "tls",
+					name: this.$t("config.modbus.encryptionValueTls"),
 				},
 			];
 		},
