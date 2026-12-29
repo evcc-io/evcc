@@ -19,13 +19,7 @@ params:
       de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
       en: Read from the device if available. Only set if the device does not report a value.
   - name: minsoc+sunspec
-    help:
-      de: ... Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: ... Read from the device if available. Only set if the device does not report a value.
   - name: maxsoc+sunspec
-    help:
-      de: ... Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: ... Read from the device if available. Only set if the device does not report a value.
   - name: maxchargepower+sunspec
     help:
       de: ... Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
@@ -172,7 +166,8 @@ render: |
       - 713:SoC
       - 124:ChaState
   capacity: {{ .capacity:default }}
-  {{- include "sunspec-minmaxsoc" . }}
+  minsoc: {{ .minsoc:default }}
+  maxsoc: {{ .maxsoc:default }}
   maxchargepower: {{ .maxchargepower:default }}
   maxdischargepower: {{ .maxdischargepower:default }}
   {{- end }}

@@ -39,9 +39,11 @@ params:
       value:
         - 802:SoCRsvMin
         - 124:MinRsvPct
+      nan: true # not implemented is no error
   - name: maxsoc+sunspec
     default:
       source: sunspec
       value:
         - 802:SocRsvMax
         - 802:SoCMax
+      nan: true

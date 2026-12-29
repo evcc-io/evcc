@@ -54,7 +54,7 @@ render: |
     value: 802:SoCMin
     nan: true
   {{- end }}
-  {{- if and (gt (int .maxsoc) 0) (lt (int .maxsoc) 100) }}
+  {{- if gt (int .maxsoc) 0 }}
   maxsoc: {{ .maxsoc }} # %
   {{- else }}
   maxsoc: # 100 if not provided by the device

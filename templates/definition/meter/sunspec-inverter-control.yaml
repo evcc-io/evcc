@@ -15,13 +15,7 @@ params:
   - name: maxchargerate
   - preset: battery-params
   - name: minsoc+sunspec
-    help:
-      de: ... Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: ... Read from the device if available. Only set if the device does not report a value.
   - name: maxsoc+sunspec
-    help:
-      de: ... Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: ... Read from the device if available. Only set if the device does not report a value.
   - name: watchdog
     default: 60s
 render: |
@@ -126,6 +120,7 @@ render: |
               {{- include "modbus" . | indent 12 }}
               value: 124:0:InWRte
   {{- include "battery-capacity" . }}
-  {{- include "sunspec-minmaxsoc" . }}
+  minsoc: {{ .minsoc:default }}
+  maxsoc: {{ .maxsoc:default }}
   {{- include "battery-power" . }}
   {{- end }}
