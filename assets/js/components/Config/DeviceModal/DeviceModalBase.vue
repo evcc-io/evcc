@@ -898,15 +898,17 @@ export default defineComponent({
 		},
 		async loadTemplate() {
 			this.template = null;
-			if (!this.templateName || this.showYamlInput) return;
+			const { templateName } = this;
+			if (!templateName || this.showYamlInput) return;
 			this.loadingTemplate = true;
 			try {
-				this.template = await this.device.loadTemplate(
-					this.templateName,
-					this.$i18n?.locale
-				);
-				this.applyDefaults();
-				this.checkAuthStatus();
+				const template = await this.device.loadTemplate(templateName, this.$i18n?.locale);
+				// another template may have been selected in the meantime
+				if (templateName === this.templateName) {
+					this.template = template;
+					this.applyDefaults();
+					this.checkAuthStatus();
+				}
 			} catch (e) {
 				console.error(e);
 			}
