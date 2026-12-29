@@ -338,8 +338,8 @@ render: |
                 type: writesingle
                 encoding: uint16
   {{- include "battery-capacity" . }}
-  minsoc: {{ .minsoc:default }} # device limit, a configured value overrides it
-  maxsoc: {{ .maxsoc:default }} # device limit, a configured value overrides it
+  minsoc: {{ .minsoc:default }}
+  maxsoc: {{ .maxsoc:default }}
   {{- include "battery-power" . }}
   gridchargepower: {{ .gridchargepower }} # W
   {{- end }}
