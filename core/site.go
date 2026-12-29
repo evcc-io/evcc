@@ -844,7 +844,8 @@ func (site *Site) updateBatteryMeters() {
 		}
 
 		if bpl, ok := api.Cap[api.BatteryPowerLimiter](meter); ok && maxDischargePower >= 0 {
-			empty := mm[i].Soc != nil && mm[i].MinSoc != nil && *mm[i].Soc <= *mm[i].MinSoc
+			// without min soc the battery is empty at 0%
+			empty := mm[i].Soc != nil && *mm[i].Soc <= lo.FromPtr(mm[i].MinSoc)
 
 			if !empty {
 				_, discharge, err := bpl.GetPowerLimits()

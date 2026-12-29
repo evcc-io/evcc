@@ -57,6 +57,7 @@ func TestHttpGet(t *testing.T) {
 			var res []service.Option
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &res))
 			assert.Equal(t, tc.res, res)
+			assert.Equal(t, len(res) > 0, w.Header().Get("Cache-Control") != "", "cache results only")
 		})
 	}
 }

@@ -131,9 +131,11 @@ params:
       de: GLN des Netzbetreibers (nur Dänemark)
       en: Grid company GLN (Denmark only)
     help:
-      de: "13-stellige GLN-Nummer des dänischen Netzbetreibers, nur für die Preisarten net_*. Liste: [elpriser.org/tariffer](https://elpriser.org/tariffer)"
-      en: "13-digit GLN number of your Danish grid company, only for the net_* price types. List: [elpriser.org/tariffer](https://elpriser.org/tariffer)"
+      de: "Netzbetreiber aus der Liste wählen oder dessen 13-stellige GLN-Nummer eingeben, nur für die Preisarten net_*. Siehe auch [elpriser.org/tariffer](https://elpriser.org/tariffer)"
+      en: "Select your grid company from the list or enter its 13-digit GLN number, only for the net_* price types. See also [elpriser.org/tariffer](https://elpriser.org/tariffer)"
     example: "5790000705689"
+    # household grid tariffs, the companies use different names for them
+    service: 'http/get?uri=https://api.energidataservice.dk/dataset/DatahubPricelist?start=now-P1Y%26limit=0%26columns=ChargeOwner,GLN_Number%26filter=%7B"ChargeType":["D03"],"Note":["Nettarif%2520C","Nettarif%2520C%2520time","C-Kunde%2520Nettarif","Nettarif%2520fra%25200-100000%2520kWh"]%7D&jq=[.records[]|select(.ChargeOwner)]|unique_by(.GLN_Number)|sort_by(.ChargeOwner)&value=.GLN_Number&label=.ChargeOwner'
   - name: currency
     type: choice
     default: local

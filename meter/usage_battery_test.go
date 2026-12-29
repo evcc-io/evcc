@@ -339,6 +339,76 @@ func TestBatterySocLimits(t *testing.T) {
 	}
 }
 
+func TestBatterySocLimitsFallback(t *testing.T) {
+	// the default source has no value if the reading is zero
+	unavailable := map[string]any{"source": "default", "default": map[string]any{"source": "const", "value": "0"}}
+
+	for _, tc := range []struct {
+		minSoc, maxSoc any
+		min, max       float64
+	}{
+		{10, unavailable, 10, 100},
+		{unavailable, 90, 0, 90},
+		{unavailable, unavailable, 0, 100},
+	} {
+		cc := batterySocLimitsCtx{MinSoc: tc.minSoc, MaxSoc: tc.maxSoc}
+
+		limits, err := cc.Decorator(t.Context())
+		require.NoError(t, err)
+
+		minSoc, maxSoc, err := limits()
+		require.NoError(t, err)
+		require.Equal(t, tc.min, minSoc)
+		require.Equal(t, tc.max, maxSoc)
+	}
+
+	// read errors are returned
+	failing := map[string]any{"source": "default", "default": map[string]any{"source": "error", "error": "ErrNotAvailable"}}
+	for _, cc := range []batterySocLimitsCtx{
+		{MinSoc: failing, MaxSoc: 90},
+		{MinSoc: 10, MaxSoc: failing},
+	} {
+		limits, err := cc.Decorator(t.Context())
+		require.NoError(t, err)
+
+		_, _, err = limits()
+		require.ErrorIs(t, err, api.ErrNotAvailable)
+	}
+
+	// an unavailable limit must not be written to the device
+	cc := batterySocLimitsCtx{MinSoc: unavailable, MaxSoc: unavailable}
+	ctrl, err := cc.LimitController(t.Context(), nil, func(float64) error {
+		t.Error("unexpected write")
+		return nil
+	})
+	require.NoError(t, err)
+	require.Error(t, ctrl(api.BatteryNormal))
+	require.Error(t, ctrl(api.BatteryCharge))
+}
+
+func TestBatterySocLimitsMaxSocZero(t *testing.T) {
+	for _, maxSoc := range []any{nil, 0, map[string]any{"source": "const", "value": "0"}} {
+		cc := batterySocLimitsCtx{MinSoc: 10, MaxSoc: maxSoc}
+
+		limits, err := cc.Decorator(t.Context())
+		require.NoError(t, err)
+
+		minSoc, res, err := limits()
+		require.NoError(t, err)
+		require.Equal(t, 10.0, minSoc)
+		require.Equal(t, 100.0, res)
+
+		var limit float64
+		ctrl, err := cc.LimitController(t.Context(), nil, func(soc float64) error {
+			limit = soc
+			return nil
+		})
+		require.NoError(t, err)
+		require.NoError(t, ctrl(api.BatteryCharge))
+		require.Equal(t, 100.0, limit)
+	}
+}
+
 func TestBatteryPowerLimitsWithDefault(t *testing.T) {
 	for _, tc := range []struct {
 		name                     string
@@ -362,4 +432,31 @@ func TestBatteryPowerLimitsWithDefault(t *testing.T) {
 
 	// device without rating
 	require.Nil(t, batteryPowerLimits{}.withDefault(0).Decorator())
+}
+
+func TestBatterySocLimitsDefault(t *testing.T) {
+	for _, tc := range []struct {
+		limits   batterySocLimits
+		min, max float64
+	}{
+		{batterySocLimits{MinSoc: 20}, 20, 100},
+		{batterySocLimits{MinSoc: 20, MaxSoc: 95}, 20, 95},
+	} {
+		minSoc, maxSoc, err := tc.limits.Decorator()()
+		require.NoError(t, err)
+		require.Equal(t, tc.min, minSoc)
+		require.Equal(t, tc.max, maxSoc)
+
+		var limit float64
+		ctrl := tc.limits.LimitController(nil, func(soc float64) error {
+			limit = soc
+			return nil
+		})
+		require.NoError(t, ctrl(api.BatteryCharge))
+		require.Equal(t, tc.max, limit)
+	}
+
+	// neutral defaults are no limits
+	require.Nil(t, (&batterySocLimits{}).Decorator())
+	require.Nil(t, (&batterySocLimits{MaxSoc: 100}).Decorator())
 }
