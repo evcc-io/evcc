@@ -334,9 +334,9 @@ func batteryDeviceGridChargePower(dev config.Device[api.Meter]) (float64, error)
 
 // batterySocLimitReached reports whether the battery has reached the soc bound
 // that should stop the requested mode: the max soc when charging, or the min
-// soc reserve when discharging to grid. A configured limit of 0 disables the
-// respective check (max is also disabled at 100). Soc and limits come from the
-// cycle's measurement so the device is not read again.
+// soc reserve when discharging to grid. A max soc of 0 means no limit is
+// configured. Soc and limits come from the cycle's measurement so the device
+// is not read again.
 func (site *Site) batterySocLimitReached(dev config.Device[api.Meter], m types.Measurement, discharge bool) (bool, error) {
 	if _, ok := api.Cap[api.BatterySocLimiter](dev.Instance()); !ok {
 		return false, nil
@@ -356,7 +356,7 @@ func (site *Site) batterySocLimitReached(dev config.Device[api.Meter], m types.M
 		return false, nil
 	}
 
-	if soc >= maxSoc {
+	if maxSoc > 0 && soc >= maxSoc {
 		site.log.DEBUG.Printf("battery %s: limit soc reached (%.0f >= %.0f)", deviceTitleOrName(dev), soc, maxSoc)
 		return true, nil
 	}

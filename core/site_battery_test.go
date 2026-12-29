@@ -630,6 +630,29 @@ func TestBatteryModeNotAvailable(t *testing.T) {
 	assert.Equal(t, []string{"bat:charge", "bat:charge"}, writes)
 }
 
+func TestBatterySocLimitReached(t *testing.T) {
+	for _, tc := range []struct {
+		soc, minSoc, maxSoc float64
+		discharge, expected bool
+	}{
+		{99, 0, 100, false, false},
+		{100, 0, 100, false, true},
+		{50, 20, 0, false, false}, // max soc not configured
+		{1, 0, 100, true, false},
+		{0, 0, 100, true, true},
+	} {
+		t.Logf("%+v", tc)
+
+		var writes []string
+		dev := batteryWriteMock(gomock.NewController(t), "bat", &writes, func(api.BatteryMode) error { return nil })
+		site := &Site{log: util.NewLogger("foo")}
+
+		res, err := site.batterySocLimitReached(dev, batteryMeasurement(tc.soc, tc.minSoc, tc.maxSoc), tc.discharge)
+		assert.NoError(t, err)
+		assert.Equal(t, tc.expected, res)
+	}
+}
+
 // TestBatteryHoldAtSocLimit guards that a battery held at its soc limit does not resume
 // when the soc fluctuates around the limit
 func TestBatteryHoldAtSocLimit(t *testing.T) {
