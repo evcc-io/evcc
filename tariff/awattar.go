@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -24,10 +25,10 @@ type Awattar struct {
 var _ api.Tariff = (*Awattar)(nil)
 
 func init() {
-	registry.Add("awattar", NewAwattarFromConfig)
+	registry.AddCtx("awattar", NewAwattarFromConfig)
 }
 
-func NewAwattarFromConfig(other map[string]any) (api.Tariff, error) {
+func NewAwattarFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	cc := struct {
 		embed  `mapstructure:",squash"`
 		Region string
@@ -50,15 +51,15 @@ func NewAwattarFromConfig(other map[string]any) (api.Tariff, error) {
 		data:  util.NewMonitor[api.Rates](2 * time.Hour),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *Awattar) run(done chan error) {
+func (t *Awattar) run(ctx context.Context, done chan error) {
 	var once sync.Once
 
 	client := request.NewHelper(t.log)
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		var res awattar.Prices
 
 		// Awattar publishes prices for next day around 13:00 CET/CEST, so up to 35h of price data are available
@@ -69,7 +70,7 @@ func (t *Awattar) run(done chan error) {
 
 		if err := backoff.Retry(func() error {
 			return backoffPermanentError(client.GetJSON(uri, &res))
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}
