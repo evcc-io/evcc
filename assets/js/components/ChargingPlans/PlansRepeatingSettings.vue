@@ -63,16 +63,13 @@ export default defineComponent({
 		},
 	},
 	watch: {
-		// plans have no id, keep each row with its plan when another one is removed
+		// plans have no id, keep each row with its plan when another one is removed or comes back
 		plans(newPlans: RepeatingPlan[], oldPlans: RepeatingPlan[]) {
-			const removed = oldPlans.length - newPlans.length;
-			if (removed > 0) {
-				const index = oldPlans.findIndex((plan, i) => !deepEqual(plan, newPlans[i]));
-				this.rowIds.splice(index, removed);
-			}
-			while (this.rowIds.length < newPlans.length) {
-				this.rowIds.push(nextRowId++);
-			}
+			const longer = newPlans.length > oldPlans.length ? newPlans : oldPlans;
+			const index = longer.findIndex((_, i) => !deepEqual(oldPlans[i], newPlans[i]));
+			const removed = Math.max(oldPlans.length - newPlans.length, 0);
+			const addedIds = newPlans.slice(oldPlans.length).map(() => nextRowId++);
+			this.rowIds.splice(index, removed, ...addedIds);
 		},
 	},
 	methods: {

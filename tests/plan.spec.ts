@@ -500,6 +500,28 @@ test.describe("repeating", async () => {
     await expect.poll(() => savedWeekdays(page)).toEqual([[3, 4, 5]]);
   });
 
+  test("removed plan that comes back keeps its weekdays", async ({ page }) => {
+    const seed = [
+      { weekdays: [6], time: "07:00", soc: 80, active: false },
+      { weekdays: [1, 2], time: "08:00", soc: 80, active: false },
+      { weekdays: [4, 5], time: "09:00", soc: 60, active: false },
+    ];
+    await seedPlans(page, seed);
+    const plans = await openPlans(page);
+    await expect(plans).toHaveCount(4);
+
+    await plans.nth(2).getByRole("button", { name: "Remove" }).click();
+    await expect(plans).toHaveCount(3);
+    await seedPlans(page, seed);
+    await expect(plans).toHaveCount(4);
+    await expect(plans.nth(2).getByTestId("repeating-plan-time")).toHaveValue("08:00");
+
+    const days = plans.nth(2).getByTestId("repeating-plan-weekdays");
+    await days.getByRole("button").click();
+    await days.getByRole("checkbox", { name: "Wednesday" }).check();
+    await expect.poll(() => savedWeekdays(page)).toEqual([[6], [1, 2, 3], [4, 5]]);
+  });
+
   test("remove plan keeps unsaved changes with their plan", async ({ page }) => {
     await seedPlans(page, [
       { weekdays: [6], time: "07:00", soc: 80, active: false },
