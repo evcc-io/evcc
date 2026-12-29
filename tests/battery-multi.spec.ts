@@ -135,6 +135,7 @@ test.describe("battery page with multiple batteries", async () => {
     const range = limit.getByTestId("price-range");
     await expect(range).toContainText("6.0 – 28.0 ct");
     await limit.getByRole("combobox").selectOption("0.28");
+    await expect(range).not.toContainText("6.0 –");
     await expect(range).toContainText("28.0 ct");
 
     // switch and limit survive a reload
