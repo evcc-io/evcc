@@ -714,6 +714,8 @@ export default {
 			thresholdsExpanded: false,
 			autoCreate: false,
 			autoCreateInProgress: false,
+			// number of the newest load request, older responses are outdated
+			loadRequest: 0,
 			tab: "solar",
 		};
 	},
@@ -1039,10 +1041,10 @@ export default {
 		},
 		async loadConfiguration() {
 			const { id } = this;
+			const request = ++this.loadRequest;
 			try {
 				const res = await api.get(`config/loadpoints/${id}`);
-				// late response: another loadpoint is open or this one is already loaded
-				if (id !== this.id || id === this.values.id) return;
+				if (id !== this.id || request !== this.loadRequest) return;
 				this.values = deepClone(res.data);
 				this.thresholdsExpanded = this.thresholdsSet;
 				this.updatePhases();
@@ -1096,6 +1098,9 @@ export default {
 					id: res.data?.id,
 					type: this.loadpointType || undefined,
 				});
+				// the form already holds the created values, no need to load them
+				this.values.id = res.data?.id;
+				this.rebaseline();
 				this.autoCreateInProgress = false;
 			} catch (e) {
 				this.autoCreate = false;

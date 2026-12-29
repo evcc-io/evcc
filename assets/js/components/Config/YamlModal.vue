@@ -92,6 +92,8 @@ export default {
 			saving: false,
 			// an editor without the stored content must not be saved
 			loaded: false,
+			// number of the newest load request, older responses are outdated
+			loadRequest: 0,
 			error: "",
 			errorLine: undefined,
 			yaml: "",
@@ -137,17 +139,16 @@ export default {
 			this.modalVisible = false;
 		},
 		async load() {
+			const request = ++this.loadRequest;
 			try {
 				const { data } = await api.get(this.endpoint);
-				// late response of a previous opening
-				if (this.loaded) return;
+				if (request !== this.loadRequest) return;
 				this.loaded = true;
-				this.error = "";
 				this.serverYaml = data;
 				this.yaml = data || this.defaultYaml;
 			} catch (e) {
 				console.error(e);
-				if (!this.loaded) this.error = e.message;
+				if (request === this.loadRequest) this.error = e.message;
 			}
 		},
 		async save() {

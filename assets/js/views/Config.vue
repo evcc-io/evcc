@@ -803,6 +803,12 @@ import AuthProvidersCard from "../components/Config/AuthProvidersCard.vue";
 import CircuitModal from "@/components/Config/CircuitModal.vue";
 import CircuitsLegacyModal from "@/components/Config/CircuitsLegacyModal.vue";
 
+type SiteRef = Exclude<keyof SiteConfig, "title">;
+
+// meters used elsewhere (e.g. by a charging point) are not part of the site
+const isSiteRef = (type?: string): type is SiteRef =>
+	["grid", "pv", "battery", "aux", "ext", "consumer"].includes(type ?? "");
+
 export default defineComponent({
 	name: "Config",
 	components: {
@@ -895,6 +901,8 @@ export default defineComponent({
 			circuits: [] as ConfigCircuit[],
 			hemsDevices: [] as ConfigHems[],
 			tariffs: [] as any[], // ConfigTariff[] - tariff device entities
+			// last change of the stored site and tariff references
+			refsChange: Promise.resolve() as Promise<void>,
 			tariffRefs: {
 				grid: "",
 				feedIn: "",
@@ -1706,65 +1714,55 @@ export default defineComponent({
 				.map((name) => this.meters.find((m) => m.name === name))
 				.filter((m): m is ConfigMeter => m !== undefined);
 		},
-		async meterChanged(result: ModalResult) {
-			// the api replaces complete lists, always extend the stored references
-			if (result.action !== "updated") {
+		// one change after another: the api replaces complete lists, so each change
+		// has to start from the references the previous one has stored
+		changeRefs(change: () => Promise<void>): Promise<void> {
+			const result = this.refsChange.then(change);
+			this.refsChange = result.catch(() => {});
+			return result;
+		},
+		addSiteRef(key: SiteRef, name: string): Promise<void> {
+			return this.changeRefs(async () => {
 				await this.loadSite();
-			}
-
-			// Added: update site config
-			if (result.action === "added") {
-				const type = result.type as MeterType;
-				const name = result.name!;
-
-				switch (type) {
-					case "grid":
-						this.site.grid = name;
-						this.saveSite(type);
-						break;
-					case "pv":
-						if (!this.site.pv) this.site.pv = [];
-						this.site.pv.push(name);
-						this.saveSite(type);
-						break;
-					case "battery":
-						if (!this.site.battery) this.site.battery = [];
-						this.site.battery.push(name);
-						this.saveSite(type);
-						break;
-					case "aux":
-						if (!this.site.aux) this.site.aux = [];
-						this.site.aux.push(name);
-						this.saveSite(type);
-						break;
-					case "ext":
-						if (!this.site.ext) this.site.ext = [];
-						this.site.ext.push(name);
-						this.saveSite(type);
-						break;
-					case "consumer":
-						if (!this.site.consumer) this.site.consumer = [];
-						this.site.consumer.push(name);
-						this.saveSite("consumer");
-						break;
+				if (key === "grid") {
+					this.site.grid = name;
+				} else {
+					this.site[key] = [...(this.site[key] || []), name];
 				}
-			}
-
-			// Converted: move ext meter to consumer (history is reconciled on restart)
-			if (result.action === "converted") {
-				const name = this.meters.find((m) => m.id === result.id)?.name;
-				if (name) {
-					const ext = (this.site.ext || []).filter((n) => n !== name);
-					const consumer = [...(this.site.consumer || []), name];
-					await api.put("/config/site", { ext, consumer });
-					await this.loadSite();
+				await this.saveSite(key);
+			});
+		},
+		async meterChanged(result: ModalResult) {
+			try {
+				// Added: update site config
+				if (result.action === "added" && isSiteRef(result.type)) {
+					await this.addSiteRef(result.type, result.name!);
 				}
-			}
 
-			// Reload meters and update UI
-			await this.loadMeters();
-			await this.loadDirty();
-			this.updateValues();
+				// Converted: move ext meter to consumer (history is reconciled on restart)
+				if (result.action === "converted") {
+					const name = this.meters.find((m) => m.id === result.id)?.name;
+					if (name) {
+						await this.changeRefs(async () => {
+							await this.loadSite();
+							const ext = (this.site.ext || []).filter((n) => n !== name);
+							const consumer = [...(this.site.consumer || []), name];
+							await api.put("/config/site", { ext, consumer });
+							await this.loadSite();
+						});
+					}
+				}
+
+				// Removed: reload site config
+				if (result.action === "removed") {
+					await this.changeRefs(this.loadSite);
+				}
+			} finally {
+				// Reload meters and update UI
+				await this.loadMeters();
+				await this.loadDirty();
+				this.updateValues();
+			}
 		},
 		async chargerChanged() {
 			await this.loadChargers();
@@ -1795,25 +1793,29 @@ export default defineComponent({
 			this.loadDirty();
 		},
 		async tariffChanged(result: ModalResult) {
-			if (result.action === "added") {
-				// the api replaces all references, always extend the stored ones
-				await this.loadTariffRefs();
-				const usage = result.type as TariffType;
-				const name = result.name!;
-				if (usage === "solar") {
-					this.tariffRefs.solar.push(name);
-				} else {
-					this.tariffRefs[usage] = name;
+			try {
+				if (result.action === "added") {
+					await this.changeRefs(async () => {
+						await this.loadTariffRefs();
+						const usage = result.type as TariffType;
+						const name = result.name!;
+						if (usage === "solar") {
+							this.tariffRefs.solar.push(name);
+						} else {
+							this.tariffRefs[usage] = name;
+						}
+						await api.put("/config/tariff", this.tariffRefs);
+					});
 				}
-				await api.put("/config/tariff", this.tariffRefs);
+				if (result.action === "removed") {
+					await this.changeRefs(this.loadTariffRefs);
+				}
+			} finally {
+				await this.loadTariffs();
+				await this.changeRefs(this.loadTariffRefs);
+				await this.loadDirty();
+				this.updateValues();
 			}
-			if (result.action === "removed") {
-				await this.loadTariffRefs();
-			}
-			await this.loadTariffs();
-			await this.loadTariffRefs();
-			await this.loadDirty();
-			this.updateValues();
 		},
 		// nested tariffs belong to their parent and get no usage of their own
 		async subTariffChanged() {
@@ -1854,16 +1856,18 @@ export default defineComponent({
 			);
 		},
 		async curtailerChanged(result: ModalResult) {
-			if (result.action !== "updated") {
-				await this.loadSite();
+			try {
+				if (result.action === "added" && result.name) {
+					await this.addSiteRef("curtail", result.name);
+				}
+				if (result.action === "removed") {
+					await this.changeRefs(this.loadSite);
+				}
+			} finally {
+				await this.loadCurtailers();
+				await this.loadDirty();
+				this.updateValues();
 			}
-			if (result.action === "added" && result.name) {
-				this.site.curtail = [...(this.site.curtail || []), result.name];
-				await this.saveSite("curtail");
-			}
-			await this.loadCurtailers();
-			await this.loadDirty();
-			this.updateValues();
 		},
 		siteChanged() {
 			this.loadDirty();

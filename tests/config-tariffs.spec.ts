@@ -6,6 +6,7 @@ import {
   editorClear,
   editorPaste,
   holdRequest,
+  holdResponse,
 } from "./utils";
 
 const CONFIG_WITH_TARIFFS = "config-with-tariffs.evcc.yaml";
@@ -402,6 +403,31 @@ grid:
     await expect(page.getByTestId("tariff-grid")).toBeVisible();
     await expect(page.getByTestId("tariff-solar")).toHaveCount(2);
     await load.release();
+  });
+
+  test("late response keeps second new tariff", async ({ page }) => {
+    await start();
+    const loaded = page.waitForResponse(/config\/dirty$/);
+    await page.goto("/#/config");
+    await loaded;
+    const modal = page.getByTestId("tariff-modal");
+    const add = async (name: string) => {
+      await page.getByRole("button", { name: "Add tariff" }).click();
+      await modal.getByRole("button", { name }).click();
+      await modal.getByLabel("Price").fill("30");
+      await modal.getByRole("button", { name: "Validate & save" }).click();
+      await expectModalHidden(modal);
+    };
+    const load = await holdResponse(page, "GET", /config\/tariff$/);
+    await add("Add grid import tariff");
+    await load.arrived;
+    await add("Add grid export tariff");
+    await load.release();
+    await expect(page.getByTestId("tariff-grid")).toBeVisible();
+    await expect(page.getByTestId("tariff-feedIn")).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("tariff-grid")).toBeVisible();
+    await expect(page.getByTestId("tariff-feedIn")).toBeVisible();
   });
 
   test("currency change", async ({ page }) => {

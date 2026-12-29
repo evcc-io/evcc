@@ -454,8 +454,8 @@ export default defineComponent({
 			adminPasswordInvalid: false,
 			coveredByNested: false,
 			savedConfig: {} as Record<string, any>,
-			// device shown since the modal was opened
-			loadedId: undefined as number | undefined,
+			// number of the newest load request, older responses are outdated
+			loadRequest: 0,
 		};
 	},
 	computed: {
@@ -694,10 +694,9 @@ export default defineComponent({
 				this.reset();
 				this.test = initialTestState();
 				this.succeeded = false;
-				this.loadedId = undefined;
 				this.loadProducts();
 				if (this.id !== undefined) {
-					this.loadConfiguration().then(() => this.restoreStash());
+					this.loadConfiguration();
 				} else {
 					// For new devices, apply defaults immediately (e.g., default icons based on meter type)
 					this.applyDefaults();
@@ -847,11 +846,11 @@ export default defineComponent({
 		},
 		async loadConfiguration() {
 			const { id } = this;
+			const request = ++this.loadRequest;
+			const outdated = () => id !== this.id || request !== this.loadRequest;
 			try {
 				const device = await this.device.load(id!);
-				// late response: another device is open or this one was reopened and is already loaded
-				if (id !== this.id || id === this.loadedId) return;
-				this.loadedId = id;
+				if (outdated()) return;
 				this.values = device.config;
 				this.savedConfig = { ...device.config };
 				// convert structure to flat list
@@ -878,7 +877,9 @@ export default defineComponent({
 				this.checkAuthStatus();
 			} catch (e) {
 				console.error(e);
+				if (outdated()) return;
 			}
+			this.restoreStash();
 		},
 		applyDefaults() {
 			// late-arriving defaults must not mark a clean form dirty

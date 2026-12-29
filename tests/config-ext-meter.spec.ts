@@ -6,6 +6,7 @@ import {
   expectModalHidden,
   expectModalVisible,
   holdRequest,
+  holdResponse,
 } from "./utils";
 
 const CONFIG_GRID_ONLY = "config-grid-only.evcc.yaml";
@@ -63,9 +64,26 @@ test.describe("ext meter", async () => {
     await createAdditionalMeter(page, "Pool pump", "500");
     await failed;
     await page.unrouteAll({ behavior: "ignoreErrors" });
+
+    // next change is not affected
+    await createAdditionalMeter(page, "Sauna", "500");
+    await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Sauna"]);
     await page.reload();
-    await expect(page.getByTestId("ext")).toHaveCount(1);
-    await expect(page.getByTestId("ext")).toContainText("Heat pump");
+    await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Sauna"]);
+  });
+
+  test("late response keeps second new meter", async ({ page }) => {
+    const loaded = page.waitForResponse(/config\/dirty$/);
+    await page.goto("/#/config");
+    await loaded;
+    const load = await holdResponse(page, "GET", /config\/site$/);
+    await createAdditionalMeter(page, "Heat pump", "1000");
+    await load.arrived;
+    await createAdditionalMeter(page, "Pool pump", "500");
+    await load.release();
+    await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Pool pump"]);
+    await page.reload();
+    await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Pool pump"]);
   });
 
   test("template-based ext meter", async ({ page }) => {

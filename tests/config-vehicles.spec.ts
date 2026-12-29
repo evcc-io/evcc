@@ -6,6 +6,7 @@ import {
   expectModalHidden,
   expectModalVisible,
   holdRequest,
+  holdResponse,
 } from "./utils";
 
 const CONFIG_WITH_VEHICLE = "config-with-vehicle.evcc.yaml";
@@ -128,27 +129,37 @@ test.describe("vehicles", async () => {
     await expect(vehicle).toContainText("Blue Car");
   });
 
-  test("late response is used if the reload failed", async ({ page }) => {
+  test("older response does not replace saved values", async ({ page }) => {
     await start();
     const data = { type: "template", template: "offline", title: "Green Car" };
     expect((await page.request.post("/api/config/devices/vehicle", { data })).ok()).toBe(true);
     const modal = page.getByTestId("vehicle-modal");
-    const edit = page.getByTestId("vehicle").getByRole("button", { name: "edit" });
+    const title = modal.getByLabel("Title");
+    const vehicle = page.getByTestId("vehicle");
+    const edit = vehicle.getByRole("button", { name: "edit" });
     const path = /config\/devices\/vehicle\/\d+$/;
-    const load = await holdRequest(page, "GET", path);
+    const older = await holdResponse(page, "GET", path);
     await page.goto("/#/config");
 
     await edit.click();
-    await load.arrived;
+    await older.arrived;
     await modal.getByRole("button", { name: "Close" }).click();
     await expectModalHidden(modal);
 
-    await page.route(path, (route) => route.fulfill({ status: 500 }), { times: 1 });
-    const failed = page.waitForResponse((res) => res.status() === 500);
     await edit.click();
-    await failed;
-    await load.release();
-    await expect(modal.getByLabel("Title")).toHaveValue("Green Car");
+    await expect(title).toHaveValue("Green Car");
+    await title.fill("Blue Car");
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    await expect(vehicle).toContainText("Blue Car");
+
+    // dialog loads twice when opened
+    const newer = await holdResponse(page, "GET", path, 2);
+    await edit.click();
+    await newer.arrived;
+    await older.release();
+    await newer.release();
+    await expect(title).toHaveValue("Blue Car");
   });
 
   test("prevent accidental dismiss with unsaved changes", async ({ page }) => {
