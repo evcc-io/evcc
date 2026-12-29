@@ -102,18 +102,8 @@ render: |
   {{ include "features" . }}
   forecast:
     source: http
-    uri: https://api.spotforecast.eu/v1/forecast?zone={{ .zone }}&resolution=PT15M&unit=EUR/kWh&quantiles=false
+    uri: https://api.spotforecast.eu/v1/integrations/evcc?zone={{ .zone }}
     cache: 1m
     auth:
       type: bearer
       token: {{ .apikey }}
-    jq: |
-      [.points[]
-        | (.start | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime) as $start
-        | {
-          start: .start,
-          end: ($start + 900 | strftime("%Y-%m-%dT%H:%M:%SZ")),
-          value: .value,
-          estimate: (.origin == "forecast")
-        }
-      ] | tostring
