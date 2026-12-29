@@ -79,14 +79,6 @@ params:
       en: Digital input number for the W4 signal (Dimmer for controllable loads), counting from 1 (first input = 1)
       de: Nummer des Digitaleingangs für das W4-Signal (Dimmen der steuerbaren Verbrauchseinrichtungen), gezählt ab 1 (erster Eingang = 1)
   - name: productionnominalmax
-    type: float
-    unit: Wp
-    description:
-      en: Installed generator power
-      de: Installierte Generatorleistung
-    help:
-      en: Rated generator/module power of the installation (reference value according to § 9 EEG).
-      de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach § 9 EEG).
   - name: maxproductionpower
     deprecated: true
   - name: w3input

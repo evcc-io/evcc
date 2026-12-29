@@ -25,15 +25,10 @@ params:
       en: Power limit applied to the root circuit while the limit is active. Required if an input is assigned to W4.
       de: Leistungsbegrenzung des Hauptstromkreises während die Limitierung aktiv ist. Erforderlich, wenn ein Eingang W4 zugeordnet ist.
   - name: productionnominalmax
-    type: float
-    unit: Wp
     example: 10000
-    description:
-      en: Installed generator power
-      de: Installierte Generatorleistung
     help:
-      en: Rated generator/module power of the installation (reference value according to § 9 EEG). Required if an input is assigned to W3, S1 or S2.
-      de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach § 9 EEG). Erforderlich, wenn ein Eingang W3, S1 oder S2 zugeordnet ist.
+      en: ... Required if an input is assigned to W3, S1 or S2.
+      de: ... Erforderlich, wenn ein Eingang W3, S1 oder S2 zugeordnet ist.
   - name: di1function
     type: choice
     choice: [w4, w3, s1, s2, unused]
