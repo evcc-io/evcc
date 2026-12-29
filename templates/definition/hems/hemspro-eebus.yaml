@@ -11,15 +11,6 @@ params:
       en: SKI of the FNN control box (shown in its web interface)
       de: SKI der FNN-Steuerbox (im Webinterface der Steuerbox einsehbar)
   - name: consumptionnominalmax
-    type: float
-    unit: W
-    advanced: true
-    description:
-      en: Max. consumption power (grid connection)
-      de: Max. Bezugsleistung (Netzanschluss)
-    help:
-      en: Contractual maximum power of the grid connection point reported to the control box. This is the connection capacity agreed with the grid operator, NOT the minimum consumption power (Pmin) of the control box.
-      de: Vertragliche Gesamtmaximalleistung des Netzanschlusspunkts, die der Steuerbox gemeldet wird. Dies ist die mit dem Netzbetreiber vereinbarte Anschlusskapazität, NICHT die SteuVE-Mindestleistung (Pmin).
   - name: failsafeconsumptionpower
     required: true
   - name: productionnominalmax
