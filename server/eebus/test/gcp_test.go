@@ -108,7 +108,7 @@ func TestGridConnectionPoint(t *testing.T) {
 
 	_, err = server.NewServer(server.Config{
 		Port:        freePort(t),
-		Certificate: certutil.Certificate{Public: public, Private: private},
+		Certificate: server.Certificate{Public: public, Private: private},
 	})
 	require.NoError(t, err)
 

@@ -33,7 +33,7 @@ func TestEEBus(t *testing.T) {
 
 	_, err = server.NewServer(server.Config{
 		Port: freePort(t),
-		Certificate: certutil.Certificate{
+		Certificate: server.Certificate{
 			Public:  public,
 			Private: private,
 		},

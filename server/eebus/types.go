@@ -37,13 +37,15 @@ func deviceIdentity(shipID string) identity {
 // used as common name in cert generation
 var DeviceCode = util.Getenv("EEBUS_DEVICE_CODE", "EVCC_HEMS_01")
 
+type Certificate = certificate.Certificate
+
 type Config struct {
-	URI_        string                  `mapstructure:"uri" json:"uri,omitempty"` // TODO deprecated
-	Port        int                     `json:"port"`
-	ShipID      string                  `json:"shipid"`
-	Interfaces  []string                `json:"interfaces,omitempty"`
-	Certificate certificate.Certificate `json:"certificate"`
-	Secret      string                  `json:"secret,omitempty"` // hex SHIP pairing secret
+	URI_        string      `mapstructure:"uri" json:"uri,omitempty"` // TODO deprecated
+	Port        int         `json:"port"`
+	ShipID      string      `json:"shipid"`
+	Interfaces  []string    `json:"interfaces,omitempty"`
+	Certificate Certificate `json:"certificate"`
+	Secret      string      `json:"secret,omitempty"` // hex SHIP pairing secret
 }
 
 // IsConfigured returns true if the EEbus server is configured
@@ -58,7 +60,7 @@ func (c Config) Redacted() any {
 		Port:       c.Port,
 		ShipID:     c.ShipID,
 		Interfaces: c.Interfaces,
-		Certificate: certificate.Certificate{
+		Certificate: Certificate{
 			Public:  c.Certificate.Public,
 			Private: util.Masked(c.Certificate.Private),
 		},
@@ -105,7 +107,7 @@ func DefaultConfig(conf *Config) (*Config, error) {
 		Port:   port,
 		ShipID: createShipID(),
 		Secret: secret,
-		Certificate: certificate.Certificate{
+		Certificate: Certificate{
 			Public:  public,
 			Private: private,
 		},

@@ -130,7 +130,7 @@ func TestShipPairing(t *testing.T) {
 	conf := server.Config{
 		Port:   freePort(t),
 		Secret: secret,
-		Certificate: certutil.Certificate{
+		Certificate: server.Certificate{
 			Public:  public,
 			Private: private,
 		},
