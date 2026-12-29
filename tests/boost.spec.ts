@@ -97,10 +97,12 @@ test.describe("boost", async () => {
 
     // enable "Prevent discharge in fast mode"
     await page.goto("/#/battery");
+    // networkidle returns at once if the page was idle before, navigating would abort the request
+    const saved = page.waitForResponse("**/api/batterydischargecontrol/true");
     await page
       .getByLabel("Prevent home battery discharge in fast mode and during planned charging.")
       .check();
-    await page.waitForLoadState("networkidle");
+    await saved;
     await page.goto("/");
 
     // LP2: switch to fast mode → triggers global battery holddischarge
