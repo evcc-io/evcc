@@ -23,7 +23,12 @@ func QueryContext(ctx context.Context, query *gojq.Query, input []byte) (any, er
 		return j, err
 	}
 
-	iter := query.RunWithContext(ctx, j)
+	code, err := gojq.Compile(query, options...)
+	if err != nil {
+		return nil, fmt.Errorf("jq: %w", err)
+	}
+
+	iter := code.RunWithContext(ctx, j)
 
 	v, ok := iter.Next()
 	if !ok {

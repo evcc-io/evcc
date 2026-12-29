@@ -134,6 +134,7 @@ func TestValidateUnsupported(t *testing.T) {
 		`[now` + strings.Repeat(` | gmtime | .[]`, 3) + `]`, `[now | localtime[]]`, `[now | strftime("%F") | strptime("%F") | .[]]`,
 		`gmtime`, `gmtime | length`, `(gmtime | .) | mktime`, `(. // gmtime) | mktime`, `gmtime | (mktime, .)`, `gmtime[0] | mktime`, `map(gmtime)`,
 		`strptime(.a) | mktime`, `gmtime | strftime(.a)`,
+		`min_window(.a)`, `max_window(. | length)`, `min_window({a: .})`, `.` + strings.Repeat(` | min_window(1)`, maxCopies/2+1),
 		`strftime(.a)`, `strftime("%999d")`, `strftime("%F" + "")`, `strftime(1)`, `strflocaltime("%_9d")`, `strptime(.a)`,
 		`strftime("` + strings.Repeat("a", maxFormat+1) + `")`, `.` + strings.Repeat(` | gmtime | mktime`, maxCopies/4+1),
 		`map_values(.) | map_values(.)`, `[.[] | map_values(.)]`, `map_values([.])`, `map_values({a: .}) | .`, `map_values(. + .)`, `map_values(., .)`,
@@ -163,7 +164,7 @@ func TestValidateUnsupported(t *testing.T) {
 func TestValidateMemory(t *testing.T) {
 	var sb strings.Builder
 	for i := range 2000 {
-		fmt.Fprintf(&sb, `{"a": [%d, "abc", {"b": [1, 2, 3]}], "c": "def"},`, i)
+		fmt.Fprintf(&sb, `{"a": [%d, "abc", {"b": [1, 2, 3]}], "c": "def", "w": [[0, 1, 2]]},`, i)
 	}
 	input := []byte("[" + sb.String() + "[]]")
 
@@ -193,6 +194,11 @@ func TestValidateMemory(t *testing.T) {
 		`.` + strings.Repeat(` | select(.[0:2000] | add | (. // 1))`, maxCopies),
 		`.` + strings.Repeat(` | select(any | (. // 1))`, maxCopies),
 	}
+
+	queries = append(queries,
+		`{`+strings.Repeat(`a: [.[] | .w? | min_window(1)], `, maxCopies/3-1)+`b: 1}`,
+		`[.[] | .w?`+strings.Repeat(` | select(min_window(1))`, maxCopies/2)+`]`,
+	)
 
 	// results of repeated functions are kept by select
 	for _, f := range []string{

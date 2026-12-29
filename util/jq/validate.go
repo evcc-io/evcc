@@ -17,7 +17,7 @@ var functions = map[string]int{
 	"arrays/0": 0, "objects/0": 0, "iterables/0": 0, "scalars/0": 0,
 	"first/0": 0, "last/0": 0, "min/0": 0, "max/0": 0,
 	"round/0": 0, "floor/0": 0, "ceil/0": 0, "trunc/0": 0, "abs/0": 0, "sqrt/0": 0,
-	"now/0": 0, "tonumber/0": 0, "toboolean/0": 0,
+	"now/0": 0, "avg/0": 0, "tonumber/0": 0, "toboolean/0": 0,
 	"mktime/0": 0, "gmtime/0": 4, "localtime/0": 4, "strptime/1": 4, "strftime/1": 4, "strflocaltime/1": 4,
 	"fromdate/0": 4, "fromdateiso8601/0": 4,
 	"has/1": 0, "startswith/1": 0, "endswith/1": 0, "contains/1": 0,
@@ -25,6 +25,7 @@ var functions = map[string]int{
 	"add/0": 1, "any/0": 1, "all/0": 1,
 	"sort/0": 1, "unique/0": 1, "reverse/0": 1, "flatten/0": 1, "keys/0": 1, "del/1": 1,
 	"ascii_downcase/0": 1, "ascii_upcase/0": 1, "todate/0": 1, "todateiso8601/0": 1,
+	"min_window/1": 2, "max_window/1": 2,
 	"min_by/1": 1, "max_by/1": 1, "sort_by/1": 1, "unique_by/1": 1,
 }
 
