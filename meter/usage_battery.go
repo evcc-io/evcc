@@ -239,12 +239,17 @@ type batterySocLimits struct {
 // Decorator returns an api.BatterySocLimiter decorator. The neutral defaults
 // (0/0 or 0/100) mean no limits configured.
 func (m *batterySocLimits) Decorator() func() (float64, float64, error) {
-	if m.MinSoc == 0 && (m.MaxSoc == 0 || m.MaxSoc == 100) {
+	if m.MinSoc == 0 && m.maxSoc() == 100 {
 		return nil
 	}
 	return func() (float64, float64, error) {
-		return m.MinSoc, m.MaxSoc, nil
+		return m.MinSoc, m.maxSoc(), nil
 	}
+}
+
+// maxSoc returns the max soc, 100 if not configured
+func (m *batterySocLimits) maxSoc() float64 {
+	return cmp.Or(m.MaxSoc, 100)
 }
 
 // batteryModesSocLimit are the modes implementable via soc limit
@@ -301,7 +306,7 @@ func (m *batterySocLimits) LimitController(socG func() (float64, error), limitSo
 			return limitSocS(min(100, max(soc, m.MinSoc)))
 
 		case api.BatteryCharge:
-			return limitSocS(m.MaxSoc)
+			return limitSocS(m.maxSoc())
 
 		// BatteryHoldCharge implementable via limit soc
 		default:
