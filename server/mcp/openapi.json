@@ -6315,6 +6315,15 @@
               "$ref": "#/components/schemas/ModbusProxy"
             }
           },
+          "modbusCertificate": {
+            "description": "Client certificate for Modbus devices with TLS.",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Certificate"
+              }
+            ]
+          },
           "messaging": {
             "$ref": "#/components/schemas/GenericConfigStatus",
             "description": "Messaging services configuration. Structure depends on configuration."

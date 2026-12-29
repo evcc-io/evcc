@@ -23,9 +23,6 @@ const (
 	Udp
 
 	CoilOn uint16 = 0xFF00
-
-	// tlsTimeout is the default timeout with TLS, embedded devices take several seconds for the handshake
-	tlsTimeout = 15 * time.Second
 )
 
 // Settings contains the ModBus TCP settings
@@ -317,9 +314,6 @@ func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*met
 
 		// use retry outside of grid-x/modbus: recovery timeouts stay 0, same handler for plain and tls
 		handler := gridx.NewTCPClientHandler(uri, opts...)
-		if cfg.TLS {
-			handler.Timeout = tlsTimeout
-		}
 		conn := &meters.TCP{Client: gridx.NewClient(handler), Handler: handler}
 
 		return registeredConnection(ctx, key, proto, conn)

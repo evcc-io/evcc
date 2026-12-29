@@ -493,6 +493,11 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 			routes["delete"+key] = route{Method: "DELETE", Pattern: "/" + key, HandlerFunc: settingsDeleteJsonHandler(key, pub, fun())}
 		}
 
+		// modbus client certificate is validated and applies to new connections
+		routes["createmodbuscertificate"] = route{Method: "POST", Pattern: "/modbuscertificate/create", HandlerFunc: createModbusCertificateHandler(pub)}
+		routes["updatemodbuscertificate"] = route{Method: "POST", Pattern: "/modbuscertificate", HandlerFunc: updateModbusCertificateHandler(pub)}
+		routes["deletemodbuscertificate"] = route{Method: "DELETE", Pattern: "/modbuscertificate", HandlerFunc: deleteModbusCertificateHandler(pub)}
+
 		// ocpp forwarder rules apply at runtime and republish via the ocpp package
 		routes["updateocppforwarder"] = route{Method: "POST", Pattern: "/ocppforwarder", HandlerFunc: updateOcppForwarderHandler}
 

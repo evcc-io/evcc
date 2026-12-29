@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 	"time"
 
 	"github.com/enbility/ship-go/cert"
+	"github.com/evcc-io/evcc/core/keys"
+	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/db/settings"
 	gridx "github.com/grid-x/modbus"
 	"github.com/stretchr/testify/assert"
@@ -147,19 +150,22 @@ func TestTLSVerify(t *testing.T) {
 	require.NotContains(t, err.Error(), "certificate")
 }
 
-// TestTLSClientCertificate ensures devices that pin the client key see the same certificate on every connection
+// TestTLSClientCertificate ensures the configured certificate is presented, and none without configuration
 func TestTLSClientCertificate(t *testing.T) {
-	require.NoError(t, settings.Delete(certificateSetting))
-	t.Cleanup(func() { _ = settings.Delete(certificateSetting) })
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	t.Cleanup(func() {
+		_ = settings.Delete(keys.ModbusCertificate)
+		db.Instance = nil
+	})
 
-	seen := make(chan []byte, 2)
+	seen := make(chan [][]byte, 1)
 
 	srv := httptest.NewUnstartedServer(nil)
 	srv.TLS = &tls.Config{
 		MaxVersion: tls.VersionTLS12,
-		ClientAuth: tls.RequireAnyClientCert,
+		ClientAuth: tls.RequestClientCert,
 		VerifyPeerCertificate: func(certs [][]byte, _ [][]*x509.Certificate) error {
-			seen <- certs[0]
+			seen <- certs
 			return nil
 		},
 	}
@@ -175,38 +181,38 @@ func TestTLSClientCertificate(t *testing.T) {
 	srv.StartTLS()
 	defer srv.Close()
 
-	var certs [2][]byte
-	for i := range certs {
+	connect := func() [][]byte {
 		ctx, cancel := context.WithCancel(t.Context())
 		conn, err := Settings{URI: srv.Listener.Addr().String(), ID: 1, TLS: true, Insecure: true}.Connection(ctx)
 		require.NoError(t, err)
+
 		require.NoError(t, conn.physical.Connection.(*meters.TCP).Handler.Connect())
-		certs[i] = <-seen
 		cancel()
 
-		// next iteration must dial again
+		// next call must dial again
 		require.Eventually(t, func() bool {
 			mu.Lock()
 			defer mu.Unlock()
 			return len(connections) == 0
 		}, time.Second, time.Millisecond)
+
+		select {
+		case certs := <-seen:
+			return certs
+		default:
+			return nil
+		}
 	}
 
-	require.Equal(t, certs[0], certs[1])
-	require.True(t, settings.Exists(certificateSetting))
-}
+	require.Empty(t, connect())
+	require.False(t, settings.Exists(keys.ModbusCertificate), "never created implicitly")
 
-// TestInvalidClientCertificate ensures an existing key is never replaced
-func TestInvalidClientCertificate(t *testing.T) {
-	settings.SetString(certificateSetting, "invalid")
-	t.Cleanup(func() { _ = settings.Delete(certificateSetting) })
-
-	_, err := clientCertificate()
-	require.Error(t, err)
-
-	s, err := settings.String(certificateSetting)
+	cc, err := CreateCertificate()
 	require.NoError(t, err)
-	require.Equal(t, "invalid", s)
+	require.NoError(t, settings.SetJson(keys.ModbusCertificate, cc))
+
+	block, _ := pem.Decode([]byte(cc.Public))
+	require.Equal(t, [][]byte{block.Bytes}, connect())
 }
 
 func TestIsException(t *testing.T) {

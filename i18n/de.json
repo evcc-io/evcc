@@ -829,6 +829,7 @@
       "device": "Gerätename",
       "deviceHint": "Beispiel: /dev/ttyUSB0",
       "encryption": "Verschlüsselung",
+      "encryptionHintClientCertificate": "Verlangt das Gerät ein Clientzertifikat, richte es unter „Modbus-Zertifikat“ ein.",
       "encryptionHintNone": "Unverschlüsselte Verbindung. Standard bei den meisten Geräten.",
       "encryptionHintTls": "Verschlüsselte Verbindung. Akzeptiert jedes Gerätezertifikat, auch selbstsignierte.",
       "encryptionHintVerified": "Verschlüsselte Verbindung. Das Gerätezertifikat muss vom System als vertrauenswürdig eingestuft sein.",
@@ -846,6 +847,18 @@
       "protocolValueTcp": "TCP",
       "timeout": "Zeitüberschreitung",
       "timeoutHint": "Optionale maximale Wartezeit auf eine Antwort des Geräts."
+    },
+    "modbuscertificate": {
+      "create": "Zertifikat erstellen",
+      "description": "Manche Modbus-Geräte mit TLS-Verschlüsselung akzeptieren nur Clients, die sich mit einem Zertifikat ausweisen. evcc verwendet dieses Zertifikat für alle diese Geräte.",
+      "private": "Privater Schlüssel",
+      "privateHelp": "PEM-Format, ohne Passwort.",
+      "public": "Öffentliches Zertifikat",
+      "publicHelp": "PEM-Format.",
+      "removeConfirm": "Geräte, die dieses Zertifikat kennen, lehnen evcc ab, bis sie neu gekoppelt werden. Bist du sicher?",
+      "replaceHint": "Geräte können sich dieses Zertifikat merken. Wenn du es ersetzt, musst du sie neu koppeln.",
+      "title": "Modbus-Zertifikat",
+      "upload": "Oder eigenes Zertifikat verwenden"
     },
     "modbusproxy": {
       "add": "Proxy-Verbindung hinzufügen",

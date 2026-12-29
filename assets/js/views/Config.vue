@@ -429,6 +429,18 @@
 							</template>
 						</DeviceCard>
 						<DeviceCard
+							:title="$t('config.modbuscertificate.title')"
+							editable
+							:unconfigured="isUnconfigured(modbuscertificateTags)"
+							data-testid="modbuscertificate"
+							@edit="openModal('modbuscertificate')"
+						>
+							<template #icon><KeyIcon /></template>
+							<template #tags>
+								<DeviceTags :tags="modbuscertificateTags" />
+							</template>
+						</DeviceCard>
+						<DeviceCard
 							:title="$t('config.remote.title')"
 							editable
 							:unconfigured="isUnconfigured(remoteTags)"
@@ -629,6 +641,7 @@
 				<ExperimentalModal :experimental="experimental" />
 				<RemoteModal :remote="remote" :is-sponsor="isSponsor" :site-title="siteTitle" />
 				<ModbusProxyModal :is-sponsor="isSponsor" @changed="loadDirty" />
+				<ModbusCertificateModal @changed="loadDirty" />
 				<CircuitsLegacyModal
 					:grid-meter="gridMeter"
 					:ext-meters="extMeters"
@@ -717,6 +730,8 @@ import MeterModal from "../components/Config/MeterModal.vue";
 import MeterCard from "../components/Config/MeterCard.vue";
 import { createDeviceUtils } from "../components/Config/DeviceModal";
 import configModal, { buildQuery, openModal, type ModalResult } from "@/configModal";
+import KeyIcon from "../components/MaterialIcon/Key.vue";
+import ModbusCertificateModal from "../components/Config/ModbusCertificateModal.vue";
 import ModbusProxyIcon from "../components/MaterialIcon/ModbusProxy.vue";
 import ModbusProxyModal from "../components/Config/ModbusProxyModal.vue";
 import MqttIcon from "../components/MaterialIcon/Mqtt.vue";
@@ -840,6 +855,8 @@ export default defineComponent({
 		MeterCard,
 		LoadpointModal,
 		LoadpointIcon,
+		KeyIcon,
+		ModbusCertificateModal,
 		ModbusProxyIcon,
 		ModbusProxyModal,
 		MqttIcon,
@@ -979,6 +996,7 @@ export default defineComponent({
 				circuits: this.circuitsTags,
 				hems: this.hemsTags,
 				modbusproxy: this.modbusproxyTags,
+				modbuscertificate: this.modbuscertificateTags,
 				remote: this.remoteTags,
 				optimizer: this.optimizerTags,
 			};
@@ -1401,6 +1419,9 @@ export default defineComponent({
 				return { amount: { value: config.length } };
 			}
 			return { configured: { value: false } };
+		},
+		modbuscertificateTags(): DeviceTags {
+			return { configured: { value: !!store.state?.modbusCertificate } };
 		},
 		circuitsTags(): DeviceTags {
 			if (this.circuitsRoot) return {};

@@ -110,7 +110,10 @@ export default defineComponent({
 				tls: this.$t("config.modbus.encryptionHintTls"),
 				verified: this.$t("config.modbus.encryptionHintVerified"),
 			};
-			return hints[this.encryption];
+			const hint = hints[this.encryption];
+			return this.tls
+				? `${hint} ${this.$t("config.modbus.encryptionHintClientCertificate")}`
+				: hint;
 		},
 	},
 	methods: {
