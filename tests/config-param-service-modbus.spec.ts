@@ -60,6 +60,21 @@ test.describe("modbus service expansion", async () => {
     await expect(meterModal.getByLabel("Test value")).toHaveValue("");
   });
 
+  test("value is removed if the new connection fails", async ({ page }) => {
+    const meterModal = await openMeterModal(page);
+
+    await meterModal.getByLabel("Register address").fill("100");
+    await meterModal.getByLabel("IP address or hostname").fill("192.168.1.1");
+    await expect(meterModal.getByLabel("Test value")).toHaveValue("100,id:2,tcp");
+
+    await page.route("**/api/config/service/demo/modbus*", (route) =>
+      route.fulfill({ status: 500 })
+    );
+    await meterModal.getByLabel("Modbus ID").fill("3");
+    await meterModal.getByLabel("Modbus ID").blur();
+    await expect(meterModal.getByLabel("Test value")).toHaveValue("");
+  });
+
   test("typed value survives connection change", async ({ page }) => {
     const meterModal = await openMeterModal(page);
     const value = meterModal.getByLabel("Test value");
