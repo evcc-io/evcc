@@ -108,6 +108,32 @@ maxacpower:
 	assert.NotContains(t, p.DefaultFrom, "id")
 }
 
+// TestParamPluginDefaultInherited ensures that a non-zero shared default does not prevent reading the device
+func TestParamPluginDefaultInherited(t *testing.T) {
+	tmpl, err := fromBytes([]byte(`
+template: foo
+protocols: []
+params:
+- preset: battery-params
+- name: maxsoc
+  default: {source: const, value: 90}
+render: |
+  maxsoc: {{ .maxsoc:default }}
+`))
+	require.NoError(t, err)
+
+	for value, expect := range map[any]string{nil: "0", 80: "80"} {
+		values := make(map[string]any)
+		if value != nil {
+			values["maxsoc"] = value
+		}
+
+		b, _, err := tmpl.RenderResult(Meter, RenderModeInstance, values)
+		require.NoError(t, err)
+		assert.YAMLEq(t, "maxsoc: {source: default, value: "+expect+", default: {source: const, value: 90}}", string(b))
+	}
+}
+
 func TestParamDefaultRequires(t *testing.T) {
 	tmpl, err := fromBytes([]byte(`
 template: foo
