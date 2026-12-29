@@ -161,6 +161,7 @@ import StaticLimitSetting from "./StaticLimitSetting.vue";
 import DayStrip, { type Day } from "../Helper/DayStrip.vue";
 import formatter from "../../mixins/formatter";
 import { getModal, openModal, replaceModal } from "@/configModal";
+import { dateParts, daysInMonth, fromParts } from "@/utils/time";
 
 // selector value for the relay variant; both variants save as type custom
 const RELAY_OPTION = "relay";
@@ -260,12 +261,12 @@ export default defineComponent({
 			return this.peakDayPowers.findIndex((power) => (power ?? 0) > this.serverPeakLimit) + 1;
 		},
 		peakDays(): Day[] {
-			const now = new Date();
-			const count = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+			const now = dateParts(new Date());
+			const count = daysInMonth(now.year, now.month + 1);
 			return Array.from({ length: count }, (_, i): Day => {
 				const day = i + 1;
 				const date = this.monthDate(day);
-				if (day > now.getDate()) return { date, state: "none" };
+				if (day > now.day) return { date, state: "none" };
 				const to = this.energyDay(day);
 				const power = this.peakDayPowers[i];
 				// no complete slot recorded, unknown rather than below the limit
@@ -299,14 +300,14 @@ export default defineComponent({
 			openModal("circuits");
 		},
 		monthDate(day: number): Date {
-			const now = new Date();
-			return new Date(now.getFullYear(), now.getMonth(), day);
+			const now = dateParts(new Date());
+			return fromParts(now.year, now.month, day);
 		},
 		energyDay(day: number) {
-			const now = new Date();
+			const now = dateParts(new Date());
 			return {
 				path: "/energy",
-				query: { year: now.getFullYear(), month: now.getMonth() + 1, day },
+				query: { year: now.year, month: now.month + 1, day },
 				hash: "#energy-grid",
 			};
 		},
