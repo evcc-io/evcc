@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/stretchr/testify/assert"
@@ -120,5 +121,37 @@ func TestBatteryMaxDischargePowerWithMinSoc(t *testing.T) {
 	site.updateBatteryMeters()
 	if res := site.GetBatteryMaxDischargePower(); assert.NotNil(t, res) {
 		assert.Equal(t, 0.0, *res)
+	}
+}
+
+func TestBatteryMaxDischargePowerWithoutSocLimits(t *testing.T) {
+	for _, tc := range []struct {
+		soc, expected float64
+	}{
+		{0, 0},
+		{1, 2000},
+	} {
+		// battery without api.BatterySocLimiter
+		m := struct {
+			api.Meter
+			api.Battery
+			api.BatteryPowerLimiter
+		}{
+			&mockMeter{},
+			implement.Battery(func() (float64, error) { return tc.soc, nil }),
+			&mockBatteryPowerLimiter{discharge: 2000},
+		}
+
+		site := &Site{
+			log: util.NewLogger("foo"),
+			batteryMeters: []config.Device[api.Meter]{
+				config.NewStaticDevice[api.Meter](config.Named{Name: "bat"}, m),
+			},
+		}
+
+		site.updateBatteryMeters()
+		if res := site.GetBatteryMaxDischargePower(); assert.NotNil(t, res) {
+			assert.Equal(t, tc.expected, *res, "soc %.0f", tc.soc)
+		}
 	}
 }
