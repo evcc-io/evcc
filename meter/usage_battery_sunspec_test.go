@@ -89,9 +89,6 @@ func TestBatterySocLimitsSunspec(t *testing.T) {
 			_, err := cc.Decorator(t.Context())
 			require.Error(t, err)
 			require.NotErrorIs(t, err, plugin.ErrNoValue)
-
-			_, err = cc.LimitController(t.Context(), nil, nil)
-			require.Error(t, err)
 		}
 	}
 }

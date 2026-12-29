@@ -322,20 +322,21 @@ type batterySocLimitsCtx struct {
 // var _ api.BatterySocLimiter = (*batterySocLimitsCtx)(nil)
 
 func (m *batterySocLimitsCtx) getters(ctx context.Context) (func() (float64, error), func() (float64, error), error) {
-	minG, err := resolveFloat(ctx, m.MinSoc)
-	if errors.Is(err, plugin.ErrNoValue) {
-		// not all devices provide the reserve, other errors must not end up as limit 0
-		util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).DEBUG.Printf("minsoc: %v", err)
-		minG, err = nil, nil
+	resolve := func(name string, v any) (func() (float64, error), error) {
+		get, err := resolveFloat(ctx, v)
+		if errors.Is(err, plugin.ErrNoValue) {
+			// not all devices provide the limit
+			util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).DEBUG.Printf("%s: %v", name, err)
+			return nil, nil
+		}
+		return get, err
 	}
+
+	minG, err := resolve("minsoc", m.MinSoc)
 	if err != nil {
 		return nil, nil, err
 	}
-	maxG, err := resolveFloat(ctx, m.MaxSoc)
-	if errors.Is(err, plugin.ErrNoValue) {
-		util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).DEBUG.Printf("maxsoc: %v", err)
-		maxG, err = nil, nil
-	}
+	maxG, err := resolve("maxsoc", m.MaxSoc)
 	if err != nil {
 		return nil, nil, err
 	}

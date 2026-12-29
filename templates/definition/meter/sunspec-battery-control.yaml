@@ -17,18 +17,12 @@ params:
     default:
       source: sunspec
       value: 802:SoCMin
-    help:
-      de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert oder eine höhere Grenze gelten soll. Die Batteriesteuerung schreibt diesen Wert auch in das Gerät.
-      en: Read from the device if available. Only set if the device does not report a value or a higher limit should apply. Battery control also writes this value to the device.
   - name: maxsoc+set
     default:
       source: sunspec
       value:
         - 802:SocRsvMax
         - 802:SoCMax
-    help:
-      de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert oder eine niedrigere Grenze gelten soll. Die Batteriesteuerung schreibt diesen Wert beim Netzladen auch in das Gerät.
-      en: Read from the device if available. Only set if the device does not report a value or a lower limit should apply. Battery control also writes this value to the device during grid charging.
 render: |
   {{- if eq .usage "battery" }}
   type: custom
