@@ -51,6 +51,7 @@ type reading struct {
 	updated time.Time
 	value   float64
 	loads   []float64
+	phases  []int // only for currents
 }
 
 func init() {
@@ -307,8 +308,8 @@ func (c *Circuit) updateLoadpoints(loadpoints []api.CircuitLoad) {
 	}
 }
 
-// loadpointLoads returns the power and current of each charging loadpoint in this circuit and its children
-func (c *Circuit) loadpointLoads(loadpoints []api.CircuitLoad) (powers, currents []float64) {
+// loadpointLoads returns the power, current and phases of each loadpoint in this circuit and its children
+func (c *Circuit) loadpointLoads(loadpoints []api.CircuitLoad) (powers, currents []float64, phases []int) {
 	for _, lp := range loadpoints {
 		for lc := lp.GetCircuit(); lc != nil; lc = lc.GetParent() {
 			if lc != c {
@@ -323,22 +324,27 @@ func (c *Circuit) loadpointLoads(loadpoints []api.CircuitLoad) (powers, currents
 
 			powers = append(powers, power)
 			currents = append(currents, current)
+			phases = append(phases, lp.ActivePhases())
 			break
 		}
 	}
 
-	return powers, currents
+	return powers, currents, phases
 }
 
 // changes returns by how much the loadpoints increased and decreased their load since the reading,
 // and the decrease all of them have in common
-func (r reading) changes(loads []float64) (up, down, common float64) {
+func (r reading) changes(loads []float64, phases []int) (up, down, common float64) {
 	for i, delta := range loads {
 		if i < len(r.loads) {
 			delta -= r.loads[i]
 		}
 
 		decrease := max(0, -delta)
+		// a lower current on more phases adds load to the other phases
+		if i < len(r.phases) && phases[i] > r.phases[i] {
+			decrease = 0
+		}
 		if i == 0 {
 			common = decrease
 		}
@@ -361,12 +367,12 @@ func (c *Circuit) estimatePower(loads []float64) float64 {
 		return math.MaxFloat64
 	}
 
-	up, down, _ := c.powerReading.changes(loads)
+	up, down, _ := c.powerReading.changes(loads, nil)
 	return c.powerReading.value + up - down
 }
 
 // estimateCurrent returns the current while the meter fails, or an overload after the timeout
-func (c *Circuit) estimateCurrent(loads []float64, maxCurrent float64) float64 {
+func (c *Circuit) estimateCurrent(loads []float64, phases []int, maxCurrent float64) float64 {
 	if c.expired(c.currentReading) {
 		return math.MaxFloat64
 	}
@@ -379,20 +385,20 @@ func (c *Circuit) estimateCurrent(loads []float64, maxCurrent float64) float64 {
 
 	// loadpoints may be on different phases: a decrease clears an overload,
 	// but only creates headroom as far as it applies to all of them
-	up, down, common := c.currentReading.changes(loads)
+	up, down, common := c.currentReading.changes(loads, phases)
 	return max(value-down, full-common) + up
 }
 
 func (c *Circuit) updateMeters(loadpoints []api.CircuitLoad, maxCurrent float64) error {
-	powers, currents := c.loadpointLoads(loadpoints)
+	powers, currents, phases := c.loadpointLoads(loadpoints)
 
 	if f, err := backoff.RetryWithData(c.meter.CurrentPower, modbus.Backoff()); err == nil {
 		c.power = f
-		c.powerReading = reading{time.Now(), f, powers}
+		c.powerReading = reading{time.Now(), f, powers, nil}
 	} else {
 		c.power = c.estimatePower(powers)
 		if _, ok := api.Cap[api.PhaseCurrents](c.meter); ok {
-			c.current = c.estimateCurrent(currents, maxCurrent)
+			c.current = c.estimateCurrent(currents, phases, maxCurrent)
 		}
 		return fmt.Errorf("circuit power: %w", err)
 	}
@@ -404,7 +410,7 @@ func (c *Circuit) updateMeters(loadpoints []api.CircuitLoad, maxCurrent float64)
 			i1, i2, i3, err = phaseMeter.Currents()
 			return err
 		}, modbus.Backoff()); err != nil {
-			c.current = c.estimateCurrent(currents, maxCurrent)
+			c.current = c.estimateCurrent(currents, phases, maxCurrent)
 			return fmt.Errorf("circuit currents: %w", err)
 		}
 
@@ -419,7 +425,7 @@ func (c *Circuit) updateMeters(loadpoints []api.CircuitLoad, maxCurrent float64)
 		}
 
 		c.current = max(util.SignFromPower(i1, p1), util.SignFromPower(i2, p2), util.SignFromPower(i3, p3))
-		c.currentReading = reading{time.Now(), c.current, currents}
+		c.currentReading = reading{time.Now(), c.current, currents, phases}
 
 		return powersErr
 	}

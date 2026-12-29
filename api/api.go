@@ -294,6 +294,7 @@ type CircuitMeasurements interface {
 // CircuitLoad represents a loadpoint attached to a circuit
 type CircuitLoad interface {
 	CircuitMeasurements
+	ActivePhases() int
 	GetCircuit() Circuit
 }
 

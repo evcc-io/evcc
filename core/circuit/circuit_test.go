@@ -266,11 +266,13 @@ func TestCircuitPowerFailureTimeout(t *testing.T) {
 type circuitLoad struct {
 	circuit        api.Circuit
 	power, current float64
+	phases         int
 }
 
 func (l *circuitLoad) GetCircuit() api.Circuit     { return l.circuit }
 func (l *circuitLoad) GetChargePower() float64     { return l.power }
 func (l *circuitLoad) GetMaxPhaseCurrent() float64 { return l.current }
+func (l *circuitLoad) ActivePhases() int           { return l.phases }
 
 // TestCircuitMeterFailureEstimate verifies the load while the meter fails
 func TestCircuitMeterFailureEstimate(t *testing.T) {
@@ -314,7 +316,7 @@ func TestCircuitMeterFailureEstimate(t *testing.T) {
 
 			lp1, lp2 := &circuitLoad{circuit: c}, &circuitLoad{circuit: child}
 			// not in the circuit
-			lps := []api.CircuitLoad{lp1, lp2, &circuitLoad{other, 2300, 10}, &circuitLoad{nil, 2300, 10}}
+			lps := []api.CircuitLoad{lp1, lp2, &circuitLoad{other, 2300, 10, 1}, &circuitLoad{nil, 2300, 10, 1}}
 
 			set := func(l loads) {
 				lp1.power, lp1.current = 230*l[0], l[0]
@@ -359,4 +361,39 @@ func TestCircuitMeterFailureReservedOffer(t *testing.T) {
 	m.MockMeter.EXPECT().CurrentPower().Return(0.0, backoff.Permanent(errors.New("offline")))
 	require.Error(t, c.Update([]api.CircuitLoad{lp}))
 	assert.Equal(t, 16.0, c.GetMaxPhaseCurrent())
+}
+
+// TestCircuitMeterFailurePhaseSwitch verifies that a lower current on more phases does not count as decrease
+func TestCircuitMeterFailurePhaseSwitch(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		power, current float64
+		phases         int
+		expected       float64
+	}{
+		{"same phases", 1380, 6, 1, 10},
+		{"more phases", 4140, 6, 3, 20},
+		{"more phases, not charging yet", 0, 6, 3, 20},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			m := struct {
+				*api.MockMeter
+				*api.MockPhaseCurrents
+			}{api.NewMockMeter(ctrl), api.NewMockPhaseCurrents(ctrl)}
+			c, err := New(util.NewLogger("foo"), "main", 20, 0, m, time.Minute)
+			require.NoError(t, err)
+
+			lp := &circuitLoad{circuit: c, power: 3680, current: 16, phases: 1}
+			m.MockMeter.EXPECT().CurrentPower().Return(8280.0, nil)
+			m.MockPhaseCurrents.EXPECT().Currents().Return(16.0, 20.0, 0.0, nil)
+			require.NoError(t, c.Update([]api.CircuitLoad{lp}))
+
+			lp.power, lp.current, lp.phases = tc.power, tc.current, tc.phases
+			m.MockMeter.EXPECT().CurrentPower().Return(0.0, backoff.Permanent(errors.New("offline")))
+			require.Error(t, c.Update([]api.CircuitLoad{lp}))
+			assert.Equal(t, tc.expected, c.GetMaxPhaseCurrent())
+		})
+	}
 }
