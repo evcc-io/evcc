@@ -239,7 +239,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 				})
 
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngSocMax, floatVal(batterySocLimits.MaxSoc/100))
+					return m.conn.Write(rct.PowerMngSocMax, floatVal(batterySocLimits.maxSoc()/100))
 				})
 
 				writes = append(writes, func() error {
@@ -248,7 +248,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 
 			case api.BatteryHoldDischarge:
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngSocMax, floatVal(batterySocLimits.MaxSoc/100))
+					return m.conn.Write(rct.PowerMngSocMax, floatVal(batterySocLimits.maxSoc()/100))
 				})
 
 				writes = append(writes, func() error {
