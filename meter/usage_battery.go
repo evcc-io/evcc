@@ -351,18 +351,25 @@ func (m *batterySocLimitsCtx) Decorator(ctx context.Context) (func() (float64, f
 
 	log := util.ContextLoggerWithDefault(ctx, util.NewLogger("battery"))
 
-	limit := func(name string, get func() (float64, error), fallback float64) (float64, error) {
-		v, err := floatOr0(get)
-		if errors.Is(err, plugin.ErrNoValue) {
-			log.WARN.Printf("%s: %v, using %.0f%%", name, err, fallback)
-			return fallback, nil
-		}
-		return v, err
-	}
+	var warn sync.Once
 
 	return floatPair(
-		func() (float64, error) { return limit("minsoc", minG, 0) },
-		func() (float64, error) { return limit("maxsoc", maxG, 100) },
+		func() (float64, error) {
+			v, err := floatOr0(minG)
+			if errors.Is(err, plugin.ErrNoValue) {
+				// 0 is a valid min soc
+				return 0, nil
+			}
+			return v, err
+		},
+		func() (float64, error) {
+			v, err := maxG()
+			if errors.Is(err, plugin.ErrNoValue) {
+				warn.Do(func() { log.WARN.Printf("maxsoc: %v, using 100%%", err) })
+				return 100, nil
+			}
+			return v, err
+		},
 	), nil
 }
 
