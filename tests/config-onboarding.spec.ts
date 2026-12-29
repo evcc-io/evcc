@@ -296,10 +296,17 @@ test.describe("existing configuration", async () => {
     await expect(
       checklist.getByTestId("checklist-heater").getByRole("button", { name: "Add" })
     ).toBeVisible();
+    const saved = page.waitForResponse("**/api/config/onboarding");
     await checklist.getByRole("button", { name: "Dismiss all" }).click();
     await expect(checklist).not.toBeVisible();
+    await saved;
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Configuration" })).toBeVisible();
+    // collapsed rows stay in the DOM, a missing checklist would only mean not loaded yet
+    await expect(
+      checklist
+        .getByTestId("checklist-heater")
+        .getByRole("button", { name: "Dismissed", includeHidden: true })
+    ).toHaveCount(1);
     await expect(checklist).not.toBeVisible();
   });
 

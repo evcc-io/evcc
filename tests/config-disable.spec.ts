@@ -45,6 +45,8 @@ async function toggleLoadpointDisable(page: Page, index: number, action: "Disabl
   await expectModalVisible(lpModal);
   await lpModal.getByRole("button", { name: action }).click();
   await expectModalHidden(lpModal);
+  // modal closes before the save is done
+  await expect(disabledBadge(target)).toHaveCount(action === "Disable" ? 1 : 0);
 }
 
 test.describe("disable / enable", async () => {

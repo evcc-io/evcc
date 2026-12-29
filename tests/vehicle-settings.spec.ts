@@ -51,6 +51,14 @@ function vehicleRow(modal: Locator, title: string) {
   return modal.getByRole("group", { name: title });
 }
 
+async function selectAndSave(select: Locator, option: string) {
+  const saved = select
+    .page()
+    .waitForResponse(/\/api\/vehicles\/[^/]+\/(mode|alwayscharge|minsoc|limitsoc)\//);
+  await select.selectOption(option);
+  await saved;
+}
+
 async function closeModal(page: Page) {
   const modal = page.getByTestId("vehicle-settings-modal");
   await modal.getByRole("button", { name: "Close" }).click();
@@ -103,10 +111,9 @@ test.describe("minSoc", async () => {
     const minSoc = vehicleRow(modal, "blauer e-Golf").getByRole("combobox", {
       name: "Minimum charge",
     });
-    await minSoc.selectOption("20");
+    await selectAndSave(minSoc, "20");
     await expect(minSoc).toHaveValue("20");
     await closeModal(page);
-    await page.waitForLoadState("networkidle");
 
     await restart(simulatorConfig());
     await page.reload();
@@ -151,10 +158,9 @@ test.describe("limitSoc", async () => {
     });
     await expect(limitSoc).toHaveValue("100");
     await expect(limitSoc.getByRole("option", { name: "none" })).toHaveCount(0);
-    await limitSoc.selectOption("80");
+    await selectAndSave(limitSoc, "80");
     await closeModal(page);
     await expect(page.getByTestId("limit-soc-value")).toContainText("80%");
-    await page.waitForLoadState("networkidle");
 
     await restart(simulatorConfig());
     await page.reload();
@@ -185,17 +191,19 @@ test.describe("minSoc and limitSoc", async () => {
 test.describe("default mode", async () => {
   async function setDefaultMode(page: Page, title: string, option: string) {
     const modal = await openVehicleSettings(page);
-    await vehicleRow(modal, title)
-      .getByRole("combobox", { name: "Default mode" })
-      .selectOption(option);
+    await selectAndSave(
+      vehicleRow(modal, title).getByRole("combobox", { name: "Default mode" }),
+      option
+    );
     await closeModal(page);
   }
 
   async function setAlwaysCharge(page: Page, title: string, option: string) {
     const modal = await openVehicleSettings(page);
-    await vehicleRow(modal, title)
-      .getByRole("combobox", { name: "Always charge" })
-      .selectOption(option);
+    await selectAndSave(
+      vehicleRow(modal, title).getByRole("combobox", { name: "Always charge" }),
+      option
+    );
     await closeModal(page);
   }
 
@@ -204,7 +212,6 @@ test.describe("default mode", async () => {
 
     await setDefaultMode(page, "blauer e-Golf", "Fast");
     await setAlwaysCharge(page, "grüner Honda e", "On");
-    await page.waitForLoadState("networkidle");
 
     await restart(simulatorConfig());
     await page.reload();

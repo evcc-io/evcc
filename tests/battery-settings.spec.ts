@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import { start, stop, baseUrl } from "./evcc";
 
 test.use({ baseURL: baseUrl() });
@@ -28,14 +28,20 @@ test.describe("battery settings", async () => {
     const buffer = page.getByTestId("battery-buffer");
     const bufferSoc = buffer.getByRole("combobox").first();
 
-    await prioritySoc.selectOption("50");
+    const selectAndSave = async (select: Locator, value: string, setting: string) => {
+      const saved = page.waitForResponse(`**/api/${setting}/${value}`);
+      await select.selectOption(value);
+      await saved;
+    };
+
+    await selectAndSave(prioritySoc, "50", "prioritysoc");
     await expect(prioritySoc).toHaveValue("50");
 
-    await bufferSoc.selectOption("80");
+    await selectAndSave(bufferSoc, "80", "buffersoc");
     await expect(bufferSoc).toHaveValue("80");
 
     const bufferStart = buffer.getByRole("combobox").last();
-    await bufferStart.selectOption("90");
+    await selectAndSave(bufferStart, "90", "bufferstartsoc");
     await expect(bufferStart).toHaveValue("90");
 
     // persisted

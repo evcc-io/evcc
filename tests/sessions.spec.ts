@@ -459,23 +459,31 @@ test.describe("session details", async () => {
     const modal = page.getByTestId("session-details");
     await expectModalVisible(modal);
 
+    const selectAndSave = async (label: string, option: string) => {
+      const saved = page.waitForResponse(
+        (res) => /\/api\/session\/\d+$/.test(res.url()) && res.request().method() === "PUT"
+      );
+      await modal.getByLabel(label).selectOption(option);
+      await saved;
+    };
+
     // select guest vehicle
-    await modal.getByLabel("Vehicle").selectOption("Guest vehicle");
+    await selectAndSave("Vehicle", "Guest vehicle");
     await modal.getByRole("button", { name: "Close" }).click();
     await expectModalHidden(modal);
 
-    page.reload();
+    await page.reload();
     await page.getByTestId("sessions-entry").nth(0).click();
     await expectModalVisible(modal);
     await expect(modal.getByLabel("Vehicle")).toHaveValue("");
 
     // edit carport and select known vehicle
-    await modal.getByLabel("Charging point").selectOption("Carport");
-    await modal.getByLabel("Vehicle").selectOption("blauer e-Golf");
+    await selectAndSave("Charging point", "Carport");
+    await selectAndSave("Vehicle", "blauer e-Golf");
     await modal.getByRole("button", { name: "Close" }).click();
     await expectModalHidden(modal);
 
-    page.reload();
+    await page.reload();
     await page.getByTestId("sessions-entry").nth(0).click();
     await expectModalVisible(modal);
     await expect(modal.getByLabel("Charging point")).toHaveValue("Carport");
