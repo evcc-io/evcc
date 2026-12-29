@@ -108,6 +108,31 @@ test.describe("limitSoc", async () => {
     await expect(combobox).toHaveValue("50");
   });
 
+  test("change by another client during a save", async ({ page }) => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/loadpoints/1/limitsoc/60", async (route) => {
+      const response = await route.fetch();
+      await released;
+      await route.fulfill({ response });
+    });
+    await page.goto("/");
+
+    const combobox = page.getByTestId("limit-soc").getByRole("combobox");
+    const limit = async () => {
+      const state = await (await page.request.get("/api/state")).json();
+      return state.loadpoints[0].effectiveLimitSoc;
+    };
+    await expect(combobox).toHaveValue("100");
+    await combobox.selectOption("60%");
+    await expect.poll(limit).toBe(60);
+    await page.request.post("/api/loadpoints/1/limitsoc/90");
+
+    await expect(combobox).toHaveValue("90");
+    release();
+    await expect(combobox).toHaveValue("90");
+  });
+
   test("can be set even if vehicle isn't connected yet", async ({ page }) => {
     await page.goto(simulatorUrl());
     await page.getByTestId("loadpoint0").getByText("A (disconnected)").click();

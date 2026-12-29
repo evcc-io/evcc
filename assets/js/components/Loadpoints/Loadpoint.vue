@@ -289,6 +289,8 @@ export default defineComponent({
 			// limit set by the user, shown until the server state follows
 			pendingLimitSoc: undefined as number | undefined,
 			limitSocSaves: 0,
+			// values of the running saves
+			sentLimitSocs: [] as number[],
 		};
 	},
 	computed: {
@@ -365,9 +367,11 @@ export default defineComponent({
 		},
 	},
 	watch: {
-		effectiveLimitSoc() {
-			// may still be the result of an earlier change
-			if (!this.limitSocSaves) this.pendingLimitSoc = undefined;
+		effectiveLimitSoc(soc: number) {
+			// may still be the result of an earlier change, other values come from other clients
+			if (!this.limitSocSaves || !this.sentLimitSocs.includes(soc)) {
+				this.pendingLimitSoc = undefined;
+			}
 		},
 		phaseRemaining() {
 			this.phaseRemainingInterpolated = this.phaseRemaining;
@@ -417,6 +421,8 @@ export default defineComponent({
 		async setLimitSoc(soc: number) {
 			const url = this.apiPath("limitsoc") + "/" + soc;
 			this.pendingLimitSoc = soc;
+			if (!this.limitSocSaves) this.sentLimitSocs = [];
+			this.sentLimitSocs.push(soc);
 			this.limitSocSaves++;
 			try {
 				await enqueueLimitSoc(() => api.post(url));

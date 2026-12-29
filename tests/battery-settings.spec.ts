@@ -106,7 +106,7 @@ test.describe("battery settings", async () => {
 
     const saved = Promise.all([
       page.waitForResponse("**/api/buffersoc/80"),
-      page.waitForResponse("**/api/buffersoc/70"),
+      page.waitForResponse("**/api/prioritysoc/70"),
     ]);
     await prioritySoc.selectOption("80");
     await prioritySoc.selectOption("70");
@@ -114,7 +114,61 @@ test.describe("battery settings", async () => {
 
     // persisted
     await page.reload();
-    await expect(bufferSoc).toHaveValue("70");
+    await expect(prioritySoc).toHaveValue("70");
+    await expect(bufferSoc).toHaveValue("80");
+  });
+
+  test("last buffer wins while the start value is raised", async ({ page }) => {
+    for (const path of ["prioritysoc/50", "buffersoc/50", "bufferstartsoc/60"]) {
+      await expect(await page.request.post(`/api/${path}`)).toBeOK();
+    }
+    await page.route(/\/api\/buffer(start)?soc\//, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await route.continue();
+    });
+    await page.goto("/#/battery");
+
+    const buffer = page.getByTestId("battery-buffer").getByRole("combobox");
+    await expect(buffer.first()).toHaveValue("50");
+    await expect(buffer.last()).toHaveValue("60");
+
+    const saved = Promise.all([
+      page.waitForResponse("**/api/buffersoc/80"),
+      page.waitForResponse("**/api/buffersoc/70"),
+    ]);
+    await buffer.first().selectOption("80");
+    await buffer.first().selectOption("70");
+    for (const response of await saved) expect(response.status()).toBe(200);
+
+    // persisted
+    await page.reload();
+    await expect(buffer.first()).toHaveValue("70");
+    await expect(buffer.last()).toHaveValue("80");
+  });
+
+  test("returns to the saved values after a failed change", async ({ page }) => {
+    for (const path of ["prioritysoc/50", "buffersoc/50", "bufferstartsoc/60"]) {
+      await expect(await page.request.post(`/api/${path}`)).toBeOK();
+    }
+    await page.route("**/api/bufferstartsoc/80", (route) => route.fulfill({ status: 500 }));
+    await page.goto("/#/battery");
+
+    const prioritySoc = page.getByTestId("battery-priority").getByRole("combobox");
+    const buffer = page.getByTestId("battery-buffer").getByRole("combobox");
+    await expect(buffer.first()).toHaveValue("50");
+    await expect(buffer.last()).toHaveValue("60");
+
+    // buffer is rejected without the higher start value
+    const rejected = page.waitForResponse("**/api/buffersoc/80");
+    await prioritySoc.selectOption("80");
+    expect((await rejected).status()).toBe(400);
+    await expect(buffer.first()).toHaveValue("50");
+    await expect(buffer.last()).toHaveValue("60");
+
+    // later changes build on the saved values
+    const saved = page.waitForResponse("**/api/buffersoc/60");
+    await prioritySoc.selectOption("60");
+    expect((await saved).status()).toBe(200);
   });
 
   test("grid charging", async ({ page }) => {

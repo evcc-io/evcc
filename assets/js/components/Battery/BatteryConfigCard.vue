@@ -183,6 +183,7 @@ import ConfirmModal from "../Helper/ConfirmModal.vue";
 import InlineSocSelect from "./InlineSocSelect.vue";
 import OptimizerAuto from "../MaterialIcon/OptimizerAuto.vue";
 
+// queue right away, a later choice must not overtake an earlier one
 const enqueue = sequential();
 
 // Battery usage controls: surplus priority, charging buffer and discharge switches.
@@ -296,10 +297,10 @@ export default defineComponent({
 	methods: {
 		async changePrioritySoc($event: Event) {
 			const soc = parseInt(($event.target as HTMLInputElement).value, 10);
-			if (soc > (this.bufferSoc || 100)) {
+			if (soc > this.selectedBufferSoc) {
 				// server rejects a buffer above the start value, so raise that first
-				if (soc > this.bufferStartSoc && this.bufferStartSoc > 0) {
-					await this.setBufferStartSoc(soc);
+				if (soc > this.selectedBufferStartSoc && this.selectedBufferStartSoc > 0) {
+					this.setBufferStartSoc(soc);
 				}
 				await this.saveBufferSoc(soc);
 			} else {
@@ -312,9 +313,9 @@ export default defineComponent({
 		async changeBufferSoc($event: Event) {
 			const soc = parseInt(($event.target as HTMLInputElement).value, 10);
 			if (soc === 100) {
-				await this.setBufferStartSoc(0);
+				this.setBufferStartSoc(0);
 			} else if (soc > this.selectedBufferStartSoc && this.selectedBufferStartSoc > 0) {
-				await this.setBufferStartSoc(soc);
+				this.setBufferStartSoc(soc);
 			}
 			await this.saveBufferSoc(soc);
 		},
@@ -328,6 +329,7 @@ export default defineComponent({
 				await enqueue(() => api.post(`prioritysoc/${encodeURIComponent(soc)}`));
 			} catch (err) {
 				console.error(err);
+				if (this.selectedPrioritySoc === soc) this.selectedPrioritySoc = this.prioritySoc;
 			}
 		},
 		async saveBufferSoc(soc: number) {
@@ -336,6 +338,7 @@ export default defineComponent({
 				await enqueue(() => api.post(`buffersoc/${encodeURIComponent(soc)}`));
 			} catch (err) {
 				console.error(err);
+				if (this.selectedBufferSoc === soc) this.selectedBufferSoc = this.bufferSoc || 100;
 			}
 		},
 		async saveBufferStartSoc(soc: number) {
@@ -343,6 +346,9 @@ export default defineComponent({
 				await enqueue(() => api.post(`bufferstartsoc/${encodeURIComponent(soc)}`));
 			} catch (err) {
 				console.error(err);
+				if (this.selectedBufferStartSoc === soc) {
+					this.selectedBufferStartSoc = this.bufferStartSoc;
+				}
 			}
 		},
 		async changeDischargeControl(e: Event) {
