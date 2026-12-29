@@ -2,8 +2,9 @@ package templates
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 
@@ -12,6 +13,11 @@ import (
 
 //go:embed defaults.yaml
 var defaults []byte
+
+// additional params, e.g. shared by the templates of a vendor
+//
+//go:embed defaults-*.yaml
+var defaultsFS embed.FS
 
 type configDefaults struct {
 	Params  []Param // Default values for common parameters
@@ -39,6 +45,10 @@ func (c *configDefaults) Load() {
 	dec.KnownFields(true)
 
 	if err := dec.Decode(&c); err != nil {
+		panic("failed to parse config defaults: " + err.Error())
+	}
+
+	if err := c.loadParams(defaultsFS); err != nil {
 		panic("failed to parse config defaults: " + err.Error())
 	}
 
@@ -72,6 +82,35 @@ func (c *configDefaults) Load() {
 			}
 		}
 	}
+}
+
+// loadParams appends the params of the additional defaults files
+func (c *configDefaults) loadParams(fsys fs.FS) error {
+	files, err := fs.Glob(fsys, "defaults-*.yaml")
+	if err != nil {
+		return err
+	}
+
+	for _, file := range files {
+		b, err := fs.ReadFile(fsys, file)
+		if err != nil {
+			return err
+		}
+
+		var res struct{ Params []Param }
+		if err := yaml.Load(b, &res, yaml.WithKnownFields()); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+
+		for _, p := range res.Params {
+			if i, _ := c.ParamByName(p.Name); i >= 0 {
+				return fmt.Errorf("%s: duplicate param: %s", file, p.Name)
+			}
+			c.Params = append(c.Params, p)
+		}
+	}
+
+	return nil
 }
 
 // resolveOverride applies the override referenced by a suffixed name like `maxchargepower+set`

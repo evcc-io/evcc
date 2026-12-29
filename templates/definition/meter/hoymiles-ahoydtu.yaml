@@ -36,9 +36,9 @@ render: |
     jq: .ch[0][6]
     cache: {{ .cache }}
   maxacpower: # nameplate rating by part number, 0 until the inverter reported its hardware info, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxacpower }}
-    fallback:
+    default:
       source: http
       uri: http://{{ .host }}/api/inverter/id/{{ .id }}
       jq: .max_pwr

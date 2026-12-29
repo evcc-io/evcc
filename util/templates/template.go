@@ -513,6 +513,13 @@ func (t *Template) RenderResult(class Class, renderMode int, other map[string]an
 					s = p.yamlQuote(formatValue(val))
 				}
 
+				// validate numeric values, otherwise templates calculate with zero
+				if s != "" {
+					if err := p.validateType(s); err != nil {
+						return nil, nil, fmt.Errorf("%s: %w", p.Name, err)
+					}
+				}
+
 				// validate required fields from yaml
 				if p.IsRequired() && !p.Readonly && p.IsZero(s) && (renderMode == RenderModeUnitTest || renderMode == RenderModeInstance && !testing.Testing()) {
 					// validate required per usage
@@ -546,8 +553,12 @@ func (t *Template) RenderResult(class Class, renderMode int, other map[string]an
 		base = baseTmpl
 	}
 
-	tmpl, err := FuncMap(template.Must(base.Clone())).Parse(t.Render)
+	tmpl, err := FuncMap(template.Must(base.Clone())).Parse(t.resolveDefaultNames())
 	if err != nil {
+		return nil, res, err
+	}
+
+	if err := t.addDefaultValues(tmpl, res); err != nil {
 		return nil, res, err
 	}
 
