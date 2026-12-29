@@ -69,9 +69,7 @@ params:
 render: |
   type: eebus
   ski: {{ .ski }}
-  {{- if .consumptionnominalmax }}
   contractualconsumptionnominalmax: {{ .consumptionnominalmax }}
-  {{- end }}
   failsafeconsumptionactivepowerlimit: {{ .failsafeconsumptionpower }}
   productionnominalmax: {{ .productionnominalmax }}
   failsafeproductionactivepowerlimit: {{ float64 .failsafeproductionpower }}
