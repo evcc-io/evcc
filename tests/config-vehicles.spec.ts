@@ -1,6 +1,12 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { start, stop, restart, baseUrl } from "./evcc";
-import { editorClear, editorPaste, expectModalHidden, expectModalVisible } from "./utils";
+import {
+  editorClear,
+  editorPaste,
+  expectModalHidden,
+  expectModalVisible,
+  holdRequest,
+} from "./utils";
 
 const CONFIG_WITH_VEHICLE = "config-with-vehicle.evcc.yaml";
 
@@ -334,5 +340,172 @@ soc:
     await page.reload();
 
     await expect(page.getByTestId("vehicle")).toHaveCount(0);
+  });
+});
+
+test.describe("close while saving", async () => {
+  const addVehicle = async (page: Page, title: string) => {
+    await page.getByTestId("add-vehicle").click();
+    const modal = page.getByTestId("vehicle-modal");
+    await expectModalVisible(modal);
+    await modal.getByLabel("Manufacturer").selectOption(GENERIC_VEHICLE);
+    await modal.getByLabel("Title").fill(title);
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+  };
+
+  const updates = (page: Page) => {
+    const titles: string[] = [];
+    page.on("request", (req) => {
+      if (req.method() === "PUT" && req.url().includes("/config/devices/vehicle/")) {
+        titles.push(req.postDataJSON().title);
+      }
+    });
+    return titles;
+  };
+
+  test("late validation does not save next device", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const modal = page.getByTestId("vehicle-modal");
+    const vehicles = page.getByTestId("vehicle");
+    await addVehicle(page, "Green Car");
+    await expectModalHidden(modal);
+    await addVehicle(page, "Yellow Van");
+    await expectModalHidden(modal);
+    await expect(vehicles).toHaveCount(2);
+
+    const saved = updates(page);
+    const validation = await holdRequest(page, "POST", /config\/test\/vehicle/);
+    await vehicles.nth(0).getByRole("button", { name: "edit" }).click();
+    await expect(modal.getByLabel("Title")).toHaveValue("Green Car");
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await validation.arrived;
+    await modal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(modal);
+
+    await vehicles.nth(1).getByRole("button", { name: "edit" }).click();
+    await expect(modal.getByLabel("Title")).toHaveValue("Yellow Van");
+    await modal.getByLabel("Title").fill("Unfinished");
+    await validation.release();
+    await modal.getByLabel("Title").fill("Blue Van");
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    await expect(vehicles).toContainText(["Green Car", "Blue Van"]);
+    expect(saved).toEqual(["Blue Van"]);
+  });
+
+  test("late validation does not save same device", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const modal = page.getByTestId("vehicle-modal");
+    const edit = page.getByTestId("vehicle").getByRole("button", { name: "edit" });
+    await addVehicle(page, "Green Car");
+    await expectModalHidden(modal);
+
+    const saved = updates(page);
+    const validation = await holdRequest(page, "POST", /config\/test\/vehicle/);
+    await edit.click();
+    await modal.getByLabel("Title").fill("Discarded");
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await validation.arrived;
+    await modal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(modal);
+
+    await edit.click();
+    await expect(modal.getByLabel("Title")).toHaveValue("Green Car");
+    await modal.getByLabel("Title").fill("Unfinished");
+    await validation.release();
+    await modal.getByLabel("Title").fill("Blue Car");
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    expect(saved).toEqual(["Blue Car"]);
+  });
+
+  test("cancelled device is not created", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const modal = page.getByTestId("vehicle-modal");
+    const validation = await holdRequest(page, "POST", /config\/test\/vehicle/);
+    await addVehicle(page, "Green Car");
+    await validation.arrived;
+    await modal.getByRole("button", { name: "Cancel" }).click();
+    await expectModalHidden(modal);
+    await validation.release();
+
+    await addVehicle(page, "Yellow Van");
+    await expectModalHidden(modal);
+    await expect(page.getByTestId("vehicle")).toHaveCount(1);
+    await expect(page.getByTestId("vehicle")).toContainText("Yellow Van");
+  });
+
+  test("values edited during validation are validated again", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const modal = page.getByTestId("vehicle-modal");
+    await page.getByTestId("add-vehicle").click();
+    await expectModalVisible(modal);
+    await modal.getByLabel("Manufacturer").selectOption(GENERIC_VEHICLE);
+    await modal.getByLabel("Title").fill("Green Car");
+
+    const validation = await holdRequest(page, "POST", /config\/test\/vehicle/);
+    await modal.getByRole("link", { name: "validate" }).click();
+    await validation.arrived;
+    await modal.getByLabel("Title").fill("Blue Car");
+    await validation.release();
+    const retest = page.waitForRequest((req) => req.url().includes("/config/test/vehicle"));
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    expect((await retest).postDataJSON().title).toBe("Blue Car");
+    await expectModalHidden(modal);
+    await expect(page.getByTestId("vehicle")).toContainText("Blue Car");
+  });
+
+  test("failed save keeps values", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const modal = page.getByTestId("vehicle-modal");
+    page.on("dialog", (dialog) => dialog.accept());
+    let failures = 1;
+    await page.route("**/api/config/devices/vehicle*", (route) =>
+      route.request().method() === "POST" && failures-- > 0
+        ? route.fulfill({ status: 400, json: { error: "failed" } })
+        : route.fallback()
+    );
+    await page.getByTestId("add-vehicle").click();
+    await expectModalVisible(modal);
+    await modal.getByLabel("Manufacturer").selectOption(GENERIC_VEHICLE);
+    await modal.getByLabel("Title").fill("Green Car");
+    const failed = page.waitForResponse((res) => res.status() === 400);
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await failed;
+    await expect(modal.getByLabel("Title")).toHaveValue("Green Car");
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    await expect(page.getByTestId("vehicle")).toContainText("Green Car");
+  });
+
+  test("late save keeps other modal open", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const network = page.getByTestId("network-modal");
+    const save = await holdRequest(page, "POST", /config\/network$/);
+    await page.getByTestId("generalconfig-network").getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(network);
+    await network.getByLabel("External URL").fill("https://evcc.example.org");
+    await network.getByRole("button", { name: "Save" }).click();
+    await save.arrived;
+    await network.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(network);
+
+    const modal = page.getByTestId("vehicle-modal");
+    await page.getByTestId("add-vehicle").click();
+    await expectModalVisible(modal);
+    await modal.getByLabel("Manufacturer").selectOption(GENERIC_VEHICLE);
+    const reloaded = page.waitForResponse("**/api/config/dirty");
+    await save.release();
+    await reloaded;
+    await modal.getByLabel("Title").fill("Green Car");
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    await expect(page.getByTestId("vehicle")).toContainText("Green Car");
   });
 });

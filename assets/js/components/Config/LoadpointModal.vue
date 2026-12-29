@@ -625,7 +625,14 @@ import NewDeviceButton from "./NewDeviceButton.vue";
 import InvalidReferenceAlert from "./InvalidReferenceAlert.vue";
 import CreateFlowStatus from "./CreateFlowStatus.vue";
 import { handleError, customChargerName, createDeviceUtils } from "./DeviceModal";
-import { getModal, openModal, replaceModal, closeModal } from "@/configModal";
+import {
+	getModal,
+	openModal,
+	replaceModal,
+	closeModal,
+	topModal,
+	type ModalEntry,
+} from "@/configModal";
 import {
 	CHARGE_MODE,
 	GRID_CONNECTION,
@@ -714,6 +721,7 @@ export default {
 			thresholdsExpanded: false,
 			autoCreate: false,
 			autoCreateInProgress: false,
+			autoCreateSent: false,
 			tab: "solar",
 		};
 	},
@@ -1044,26 +1052,29 @@ export default {
 				console.error(e);
 			}
 		},
-		async emitChanged(action: "added" | "updated" | "removed") {
+		// entry: stack entry the request was started from, a new one after closing or reopening
+		async emitChanged(action: "added" | "updated" | "removed", entry?: ModalEntry) {
 			const result = { action };
-			await closeModal(result);
+			if (topModal() === entry) await closeModal(result);
 			this.$emit("changed", result);
 		},
 		async update() {
+			const entry = topModal();
 			this.saving = true;
 			try {
 				const values = deepClone(this.values);
 				await api.put(`config/loadpoints/${this.id}`, values);
-				this.emitChanged("updated");
+				this.emitChanged("updated", entry);
 			} catch (e) {
 				handleError(e, "update failed");
 			}
 			this.saving = false;
 		},
 		async remove() {
+			const entry = topModal();
 			try {
 				await api.delete(`config/loadpoints/${this.id}`);
-				this.emitChanged("removed");
+				this.emitChanged("removed", entry);
 			} catch (e) {
 				console.error(e);
 				alert("delete failed");
@@ -1075,15 +1086,26 @@ export default {
 			await closeModal();
 		},
 		async create() {
+			const entry = topModal();
+			const closed = () => topModal() !== entry;
 			this.autoCreate = true;
 			this.autoCreateInProgress = true;
+			this.autoCreateSent = false;
 			await sleep(1000); // ux pause
+			for (let i = 0; !this.chargerStatus && !closed() && i < 100; i++) {
+				await sleep(50);
+			}
+			if (closed()) return;
+			const { values } = this;
+			this.autoCreateSent = true;
 			try {
-				for (let i = 0; !this.chargerStatus && i < 100; i++) {
-					await sleep(50);
-				}
-				const res = await api.post("config/loadpoints", this.values);
+				const res = await api.post("config/loadpoints", values);
 				this.$emit("changed", { action: "added" });
+				if (closed()) {
+					// already created, don't offer the values for another new loadpoint
+					if (this.values === values) this.reset();
+					return;
+				}
 				// edit mode of the newly loadpoint
 				replaceModal("loadpoint", {
 					id: res.data?.id,
@@ -1091,8 +1113,10 @@ export default {
 				});
 				this.autoCreateInProgress = false;
 			} catch (e) {
-				this.autoCreate = false;
-				this.autoCreateInProgress = false;
+				if (this.values === values) {
+					this.autoCreate = false;
+					this.autoCreateInProgress = false;
+				}
 				handleError(e, "create failed");
 			}
 		},
@@ -1105,6 +1129,11 @@ export default {
 		},
 		onClose() {
 			this.isModalVisible = false;
+			// closed before the create request: treat it like any other dismissed loadpoint
+			if (this.autoCreateInProgress && !this.autoCreateSent) {
+				this.autoCreate = false;
+				this.autoCreateInProgress = false;
+			}
 		},
 		async onDismiss() {
 			// closeModal already cleared the route id, so check values.id, not isNew

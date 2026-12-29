@@ -295,7 +295,7 @@
 import { defineComponent, type PropType } from "vue";
 import GenericModal from "../../Helper/GenericModal.vue";
 import DeviceInfoButton from "./DeviceInfoButton.vue";
-import { closeModal, isNestedIn, getModal } from "@/configModal";
+import { closeModal, isNestedIn, isTopModal, getModal, type ModalResult } from "@/configModal";
 import { remember } from "@/onboarding";
 import ErrorMessage from "../../Helper/ErrorMessage.vue";
 import PropertyEntry from "../PropertyEntry.vue";
@@ -445,6 +445,10 @@ export default defineComponent({
 			values: { ...this.initialValues } as DeviceValues,
 			baseline: JSON.stringify({ ...this.initialValues }),
 			test: initialTestState(),
+			// payload of the running test
+			testedData: "",
+			// changes on close, tells whether a late response still belongs to the open device
+			session: 0,
 			serviceValues: {} as Record<string, ServiceValue[]>,
 			serviceValuesTimer: null as Timeout | null,
 			// params whose service announced more values
@@ -783,7 +787,9 @@ export default defineComponent({
 			handler() {
 				// a prior test result no longer matches the edited config:
 				// revert "Save anyway" back to "Validate & save"
-				if (this.test.isError || this.test.isSuccess) {
+				const { isError, isSuccess, isRunning } = this.test;
+				const outdated = isRunning && JSON.stringify(this.apiData) !== this.testedData;
+				if (isError || isSuccess || outdated) {
 					this.test = initialTestState();
 				}
 				this.adminPasswordRequired = false;
@@ -964,15 +970,8 @@ export default defineComponent({
 			await submitAuthChallenge(this.auth, this.challengeAnswer);
 		},
 		async create(force = false) {
-			if (this.test.isUnknown && !force) {
-				const success = await performTest(
-					this.test,
-					this.testDevice,
-					this.$refs["form"] as HTMLFormElement
-				);
-				if (!success) {
-					return;
-				}
+			if (this.test.isUnknown && !force && !(await this.runTest())) {
+				return;
 			}
 
 			// persist selected template product
@@ -980,33 +979,51 @@ export default defineComponent({
 				this.values.deviceProduct = (this.$refs["templateSelect"] as any).getProductName();
 			}
 
+			// the modal may show another device once the response arrives
+			const { session, stashKey, productName, template, apiData } = this;
+			const type = this.name && getModal(this.name)?.type;
 			this.saving = true;
 			try {
-				const res = await this.device.create(this.apiData, force, this.adminPasswordValue);
-				this.applyAdminPasswordState(res.status);
-				if (res.status === ADMIN_PASSWORD_REQUIRED) {
-					this.saving = false;
-					return;
-				}
-				this.saving = false;
-				this.succeeded = true;
-				popAuthValues(this.stashKey);
-				remember(this.deviceType, this.productName, this.template, this.apiData);
+				const res = await this.device.create(apiData, force, this.adminPasswordValue);
+				this.applySaveState(session, res.status);
+				if (res.status === ADMIN_PASSWORD_REQUIRED) return;
+				popAuthValues(stashKey);
+				remember(this.deviceType, productName, template, apiData);
 				await sleep(500);
-				this.$emit("added", res.data.name);
-				await closeModal({ action: "added", name: res.data.name });
+				this.$emit("added", res.data.name, type);
+				await this.closeSession(session, { action: "added", name: res.data.name });
 			} catch (e) {
-				this.saving = false;
+				if (session === this.session) this.saving = false;
 				handleError(e, "create failed");
 			}
 		},
 		async testManually() {
-			await performTest(this.test, this.testDevice, this.$refs["form"] as HTMLFormElement);
+			await this.runTest();
+		},
+		// true if the test passed and still matches the open device and its values
+		async runTest(): Promise<boolean> {
+			const { test } = this;
+			this.testedData = JSON.stringify(this.apiData);
+			const form = this.$refs["form"] as HTMLFormElement;
+			const success = await performTest(test, this.testDevice, form);
+			return success && test === this.test;
 		},
 		async testDevice() {
+			const { test } = this;
 			const res = await this.device.test(this.id, this.apiData, this.adminPasswordValue);
-			this.applyAdminPasswordState(res.status);
+			if (test === this.test) this.applyAdminPasswordState(res.status);
 			return res;
+		},
+		applySaveState(session: number, status: number) {
+			if (session !== this.session) return;
+			this.applyAdminPasswordState(status);
+			this.saving = false;
+			this.succeeded = status !== ADMIN_PASSWORD_REQUIRED;
+		},
+		async closeSession(session: number, result: ModalResult) {
+			if (session === this.session && this.name && isTopModal(this.name)) {
+				await closeModal(result);
+			}
 		},
 		// reveal the admin password field when required, flag it invalid if a password was already sent
 		applyAdminPasswordState(status: number) {
@@ -1015,16 +1032,10 @@ export default defineComponent({
 				status === ADMIN_PASSWORD_REQUIRED && !!this.adminPasswordValue;
 		},
 		async update(force = false) {
-			if (this.test.isUnknown && !force) {
-				const success = await performTest(
-					this.test,
-					this.testDevice,
-					this.$refs["form"] as HTMLFormElement
-				);
-				if (!success) {
-					return;
-				}
+			if (this.test.isUnknown && !force && !(await this.runTest())) {
+				return;
 			}
+			const { session, stashKey } = this;
 			this.saving = true;
 			try {
 				const res = await this.device.update(
@@ -1033,31 +1044,27 @@ export default defineComponent({
 					force,
 					this.adminPasswordValue
 				);
-				this.applyAdminPasswordState(res.status);
-				if (res.status === ADMIN_PASSWORD_REQUIRED) {
-					this.saving = false;
-					return;
-				}
-				this.saving = false;
-				this.succeeded = true;
-				popAuthValues(this.stashKey);
+				this.applySaveState(session, res.status);
+				if (res.status === ADMIN_PASSWORD_REQUIRED) return;
+				popAuthValues(stashKey);
 				await sleep(500);
 				this.$emit("updated");
-				await closeModal({ action: "updated" });
+				await this.closeSession(session, { action: "updated" });
 			} catch (e) {
-				this.saving = false;
+				if (session === this.session) this.saving = false;
 				console.error("update failed", e);
 				handleError(e, "update failed");
 			}
 		},
 		async remove() {
+			const { session } = this;
 			try {
 				await this.device.remove(this.id!);
 				this.$emit("removed");
 				if (this.keepOpenOnRemove) {
 					return;
 				}
-				await closeModal({ action: "removed" });
+				await this.closeSession(session, { action: "removed" });
 			} catch (e) {
 				handleError(e, "remove failed");
 			}
@@ -1081,9 +1088,15 @@ export default defineComponent({
 		handleClose() {
 			this.$emit("close");
 			this.isModalVisible = false;
-			if (!this.succeeded && !(this.name && isNestedIn(this.name))) {
+			// a test that is still running must not save anything
+			if (this.test.isRunning) this.test = initialTestState();
+			if (this.name && isNestedIn(this.name)) return;
+			// a device that is being saved keeps its nested devices
+			if (!this.succeeded && !this.saving) {
 				this.removeUnsavedDevices();
 			}
+			this.session++;
+			this.saving = false;
 		},
 		async removeUnsavedDevices() {
 			for (const param of this.templateParams) {
