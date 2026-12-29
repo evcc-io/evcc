@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { start, stop, restart, baseUrl } from "./evcc";
 import {
   expectModalVisible,
@@ -22,6 +22,15 @@ test.describe.configure({ mode: "parallel" });
 test.afterEach(async () => {
   await stop();
 });
+
+async function createLoadpoints(page: Page, titles: string[]) {
+  for (const title of titles) {
+    const charger = { type: "template", template: "demo-charger", status: "A" };
+    const res = await page.request.post("/api/config/devices/charger", { data: charger });
+    const data = { title, charger: (await res.json()).name, phasesConfigured: 3 };
+    expect((await page.request.post("/api/config/loadpoints", { data })).ok()).toBe(true);
+  }
+}
 
 test.describe("charging loadpoint", async () => {
   test("create, update and delete", async ({ page }) => {
@@ -166,12 +175,7 @@ test.describe("charging loadpoint", async () => {
 
   test("late response of closed loadpoint is ignored", async ({ page }) => {
     await start();
-    for (const title of ["Carport", "Garage"]) {
-      const charger = { type: "template", template: "demo-charger", status: "A" };
-      const res = await page.request.post("/api/config/devices/charger", { data: charger });
-      const data = { title, charger: (await res.json()).name, phasesConfigured: 3 };
-      expect((await page.request.post("/api/config/loadpoints", { data })).ok()).toBe(true);
-    }
+    await createLoadpoints(page, ["Carport", "Garage"]);
     const lpModal = page.getByTestId("loadpoint-modal");
     const title = lpModal.getByLabel("Title");
     const loadpoints = page.getByTestId("loadpoint");
@@ -193,12 +197,7 @@ test.describe("charging loadpoint", async () => {
 
   test("late response of closed loadpoint is ignored by new one", async ({ page }) => {
     await start();
-    for (const title of ["Carport"]) {
-      const charger = { type: "template", template: "demo-charger", status: "A" };
-      const res = await page.request.post("/api/config/devices/charger", { data: charger });
-      const data = { title, charger: (await res.json()).name, phasesConfigured: 3 };
-      expect((await page.request.post("/api/config/loadpoints", { data })).ok()).toBe(true);
-    }
+    await createLoadpoints(page, ["Carport"]);
     const lpModal = page.getByTestId("loadpoint-modal");
     const title = lpModal.getByLabel("Title");
     const loadpoints = page.getByTestId("loadpoint");
@@ -222,12 +221,7 @@ test.describe("charging loadpoint", async () => {
 
   test("late response keeps input of reopened loadpoint", async ({ page }) => {
     await start();
-    for (const title of ["Carport"]) {
-      const charger = { type: "template", template: "demo-charger", status: "A" };
-      const res = await page.request.post("/api/config/devices/charger", { data: charger });
-      const data = { title, charger: (await res.json()).name, phasesConfigured: 3 };
-      expect((await page.request.post("/api/config/loadpoints", { data })).ok()).toBe(true);
-    }
+    await createLoadpoints(page, ["Carport"]);
     const lpModal = page.getByTestId("loadpoint-modal");
     const title = lpModal.getByLabel("Title");
     const loadpoints = page.getByTestId("loadpoint");
@@ -250,12 +244,7 @@ test.describe("charging loadpoint", async () => {
 
   test("no save after failed load", async ({ page }) => {
     await start();
-    for (const title of ["Carport"]) {
-      const charger = { type: "template", template: "demo-charger", status: "A" };
-      const res = await page.request.post("/api/config/devices/charger", { data: charger });
-      const data = { title, charger: (await res.json()).name, phasesConfigured: 3 };
-      expect((await page.request.post("/api/config/loadpoints", { data })).ok()).toBe(true);
-    }
+    await createLoadpoints(page, ["Carport"]);
     const lpModal = page.getByTestId("loadpoint-modal");
     const title = lpModal.getByLabel("Title");
     const loadpoints = page.getByTestId("loadpoint");
