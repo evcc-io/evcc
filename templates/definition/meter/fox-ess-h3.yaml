@@ -23,8 +23,20 @@ params:
   - name: capacity
     advanced: true
   - name: minsoc
+    default:
+      source: modbus
+      register:
+        address: 41011 # Minimum SoC On-Grid
+        type: holding
+        decode: uint16
     advanced: true
   - name: maxsoc
+    default:
+      source: modbus
+      register:
+        address: 41010 # Maximum SoC
+        type: holding
+        decode: uint16
     advanced: true
 render: |
   type: custom
@@ -166,5 +178,8 @@ render: |
                 address: 41008 # Battery max discharge current
                 type: writesingle
                 encoding: uint16
-  {{- include "battery-params" . }}
+  {{- include "battery-capacity" . }}
+  minsoc: {{ .minsoc:default }}
+  maxsoc: {{ .maxsoc:default }}
+  {{- include "battery-power" . }}
   {{- end }}
