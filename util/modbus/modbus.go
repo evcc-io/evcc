@@ -23,6 +23,9 @@ const (
 	Udp
 
 	CoilOn uint16 = 0xFF00
+
+	// tlsTimeout is the default timeout with TLS, embedded devices take several seconds for the handshake
+	tlsTimeout = 15 * time.Second
 )
 
 // Settings contains the ModBus TCP settings
@@ -303,11 +306,20 @@ func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*met
 				key += "+insecure"
 			}
 			// #nosec G402 -- opt-in for devices with self-signed certificates
-			opts = append(opts, gridx.WithTLSConfig(&tls.Config{InsecureSkipVerify: cfg.Insecure}))
+			opts = append(opts, gridx.WithTLSConfig(&tls.Config{
+				InsecureSkipVerify: cfg.Insecure,
+				// not Certificates: those are withheld if the device announces CAs that did not sign them
+				GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+					return clientCertificate()
+				},
+			}))
 		}
 
 		// use retry outside of grid-x/modbus: recovery timeouts stay 0, same handler for plain and tls
 		handler := gridx.NewTCPClientHandler(uri, opts...)
+		if cfg.TLS {
+			handler.Timeout = tlsTimeout
+		}
 		conn := &meters.TCP{Client: gridx.NewClient(handler), Handler: handler}
 
 		return registeredConnection(ctx, key, proto, conn)

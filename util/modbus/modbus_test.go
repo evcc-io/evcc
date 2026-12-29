@@ -2,6 +2,8 @@ package modbus
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net/http/httptest"
@@ -9,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/enbility/ship-go/cert"
+	"github.com/evcc-io/evcc/db/settings"
 	gridx "github.com/grid-x/modbus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -141,6 +145,68 @@ func TestTLSVerify(t *testing.T) {
 	_, err = conn.ReadHoldingRegisters(0, 1)
 	require.Error(t, err) // not a modbus server
 	require.NotContains(t, err.Error(), "certificate")
+}
+
+// TestTLSClientCertificate ensures devices that pin the client key see the same certificate on every connection
+func TestTLSClientCertificate(t *testing.T) {
+	require.NoError(t, settings.Delete(certificateSetting))
+	t.Cleanup(func() { _ = settings.Delete(certificateSetting) })
+
+	seen := make(chan []byte, 2)
+
+	srv := httptest.NewUnstartedServer(nil)
+	srv.TLS = &tls.Config{
+		MaxVersion: tls.VersionTLS12,
+		ClientAuth: tls.RequireAnyClientCert,
+		VerifyPeerCertificate: func(certs [][]byte, _ [][]*x509.Certificate) error {
+			seen <- certs[0]
+			return nil
+		},
+	}
+
+	// announce an unrelated CA
+	ca, err := cert.CreateCertificate("", "ca", "DE", "ca")
+	require.NoError(t, err)
+	leaf, err := x509.ParseCertificate(ca.Certificate[0])
+	require.NoError(t, err)
+	srv.TLS.ClientCAs = x509.NewCertPool()
+	srv.TLS.ClientCAs.AddCert(leaf)
+
+	srv.StartTLS()
+	defer srv.Close()
+
+	var certs [2][]byte
+	for i := range certs {
+		ctx, cancel := context.WithCancel(t.Context())
+		conn, err := Settings{URI: srv.Listener.Addr().String(), ID: 1, TLS: true, Insecure: true}.Connection(ctx)
+		require.NoError(t, err)
+		require.NoError(t, conn.physical.Connection.(*meters.TCP).Handler.Connect())
+		certs[i] = <-seen
+		cancel()
+
+		// next iteration must dial again
+		require.Eventually(t, func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			return len(connections) == 0
+		}, time.Second, time.Millisecond)
+	}
+
+	require.Equal(t, certs[0], certs[1])
+	require.True(t, settings.Exists(certificateSetting))
+}
+
+// TestInvalidClientCertificate ensures an existing key is never replaced
+func TestInvalidClientCertificate(t *testing.T) {
+	settings.SetString(certificateSetting, "invalid")
+	t.Cleanup(func() { _ = settings.Delete(certificateSetting) })
+
+	_, err := clientCertificate()
+	require.Error(t, err)
+
+	s, err := settings.String(certificateSetting)
+	require.NoError(t, err)
+	require.Equal(t, "invalid", s)
 }
 
 func TestIsException(t *testing.T) {
