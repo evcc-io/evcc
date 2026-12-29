@@ -56,6 +56,7 @@
 
 <script lang="ts">
 import Dropdown from "bootstrap/js/dist/dropdown";
+import deepEqual from "@/utils/deepEqual";
 import { defineComponent, type PropType } from "vue";
 import type { SelectOption } from "@/types/evcc";
 
@@ -69,17 +70,12 @@ export default defineComponent({
 		isTopLevel: Boolean,
 	},
 	emits: ["open", "update:modelValue"],
+	data() {
+		return {
+			internalValue: [...this.modelValue],
+		};
+	},
 	computed: {
-		internalValue: {
-			get(): (string | number)[] {
-				return [...this.modelValue].filter((value) =>
-					this.options.some((option) => option.value === value)
-				);
-			},
-			set(value: (string | number)[]) {
-				this.$emit("update:modelValue", value);
-			},
-		},
 		allOptionsSelected() {
 			return this.internalValue.length === this.options.length;
 		},
@@ -90,11 +86,18 @@ export default defineComponent({
 	watch: {
 		options: {
 			immediate: true,
-			handler() {
+			handler(newOptions: SelectOption<string>[]) {
+				this.internalValue = this.internalValue.filter((value) =>
+					newOptions.some((option) => option.value === value)
+				);
 				this.$nextTick(() => {
 					Dropdown.getOrCreateInstance(this.$refs["dropdown"] as HTMLElement).update();
 				});
 			},
+		},
+		internalValue(newValue, oldValue) {
+			if (deepEqual(newValue, oldValue)) return;
+			this.$emit("update:modelValue", newValue);
 		},
 	},
 	mounted() {
