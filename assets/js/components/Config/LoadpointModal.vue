@@ -625,7 +625,7 @@ import NewDeviceButton from "./NewDeviceButton.vue";
 import InvalidReferenceAlert from "./InvalidReferenceAlert.vue";
 import CreateFlowStatus from "./CreateFlowStatus.vue";
 import { handleError, customChargerName, createDeviceUtils } from "./DeviceModal";
-import { getModal, openModal, replaceModal, closeModal } from "@/configModal";
+import configModal, { getModal, openModal, replaceModal, closeModal } from "@/configModal";
 import {
 	CHARGE_MODE,
 	GRID_CONNECTION,
@@ -708,6 +708,7 @@ export default {
 	data() {
 		return {
 			isModalVisible: false,
+			valuesOutdated: false,
 			saving: false,
 			values: deepClone(defaultValues) as ConfigLoadpoint,
 			baseline: JSON.stringify(defaultValues),
@@ -720,6 +721,10 @@ export default {
 	computed: {
 		id(): number | undefined {
 			return getModal("loadpoint")?.id;
+		},
+		// stays true while a nested modal (charger, meter, ...) covers this one
+		isInStack(): boolean {
+			return configModal.stack.some(({ name }) => name === "loadpoint");
 		},
 		defaultDemandPredictor(): DemandPredictor {
 			return this.chargerStatus?.demandPredictor?.value ?? "daily";
@@ -995,14 +1000,19 @@ export default {
 	watch: {
 		isModalVisible(visible) {
 			if (visible) {
-				if (this.values?.id !== this.id) {
-					// loadpoint changed
+				const outdated = this.valuesOutdated && !this.isNew;
+				this.valuesOutdated = false;
+				if (outdated || this.values?.id !== this.id) {
 					this.reset();
 					if (this.id) {
 						this.loadConfiguration();
 					}
 				}
 			}
+		},
+		isInStack(inStack) {
+			// loadpoint may be changed elsewhere once closed, nested modals keep unsaved input
+			if (!inStack) this.valuesOutdated = true;
 		},
 		id(newId) {
 			// replaceModal swaps the id in place (after create) without a remount
@@ -1116,7 +1126,6 @@ export default {
 				this.reset();
 				return;
 			}
-			// keep values so reopening the same loadpoint stays populated
 			this.autoCreate = false;
 			this.autoCreateInProgress = false;
 		},

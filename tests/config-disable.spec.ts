@@ -99,6 +99,32 @@ test.describe("disable / enable", async () => {
     await expect(disabledBadge(target)).toHaveCount(0);
   });
 
+  test("saving a loadpoint keeps its disabled state", async ({ page }) => {
+    autoAcceptDialogs(page);
+    await start();
+    await page.goto("/#/config");
+    await createLoadpoint(page, "Carport");
+
+    const target = page.getByTestId("loadpoint");
+    const lpModal = page.getByTestId("loadpoint-modal");
+
+    for (const [action, opposite] of [
+      ["Disable", "Enable"],
+      ["Enable", "Disable"],
+    ] as const) {
+      await toggleLoadpointDisable(page, 0, action);
+      await expect(disabledBadge(target)).toHaveCount(action === "Disable" ? 1 : 0);
+
+      await target.getByRole("button", { name: "edit" }).click();
+      await expectModalVisible(lpModal);
+      await expect(lpModal.getByLabel("Title")).toHaveValue("Carport");
+      await expect(lpModal.getByRole("button", { name: opposite, exact: true })).toBeVisible();
+      await lpModal.getByRole("button", { name: "Save" }).click();
+      await expectModalHidden(lpModal);
+      await expect(disabledBadge(target)).toHaveCount(action === "Disable" ? 1 : 0);
+    }
+  });
+
   test("grid meter", async ({ page }) => {
     autoAcceptDialogs(page);
     await start();
