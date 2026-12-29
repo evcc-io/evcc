@@ -1707,6 +1707,11 @@ export default defineComponent({
 				.filter((m): m is ConfigMeter => m !== undefined);
 		},
 		async meterChanged(result: ModalResult) {
+			// the api replaces complete lists, always extend the stored references
+			if (result.action !== "updated") {
+				await this.loadSite();
+			}
+
 			// Added: update site config
 			if (result.action === "added") {
 				const type = result.type as MeterType;
@@ -1756,11 +1761,6 @@ export default defineComponent({
 				}
 			}
 
-			// Removed: reload site config
-			if (result.action === "removed") {
-				await this.loadSite();
-			}
-
 			// Reload meters and update UI
 			await this.loadMeters();
 			await this.loadDirty();
@@ -1796,6 +1796,8 @@ export default defineComponent({
 		},
 		async tariffChanged(result: ModalResult) {
 			if (result.action === "added") {
+				// the api replaces all references, always extend the stored ones
+				await this.loadTariffRefs();
 				const usage = result.type as TariffType;
 				const name = result.name!;
 				if (usage === "solar") {
@@ -1852,12 +1854,12 @@ export default defineComponent({
 			);
 		},
 		async curtailerChanged(result: ModalResult) {
+			if (result.action !== "updated") {
+				await this.loadSite();
+			}
 			if (result.action === "added" && result.name) {
 				this.site.curtail = [...(this.site.curtail || []), result.name];
 				await this.saveSite("curtail");
-			}
-			if (result.action === "removed") {
-				await this.loadSite();
 			}
 			await this.loadCurtailers();
 			await this.loadDirty();

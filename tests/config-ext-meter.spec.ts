@@ -1,6 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 import { start, stop, restart, baseUrl } from "./evcc";
-import { editorClear, editorPaste, expectModalHidden, expectModalVisible } from "./utils";
+import {
+  editorClear,
+  editorPaste,
+  expectModalHidden,
+  expectModalVisible,
+  holdRequest,
+} from "./utils";
 
 const CONFIG_GRID_ONLY = "config-grid-only.evcc.yaml";
 const CONFIG_BASICS = "basics.evcc.yaml";
@@ -26,6 +32,40 @@ test.describe("ext meter", async () => {
   });
   test.afterEach(async () => {
     await stop();
+  });
+
+  test("add before page is loaded", async ({ page }) => {
+    await page.goto("/#/config");
+    await createAdditionalMeter(page, "Heat pump", "1000");
+    await expect(page.getByTestId("ext")).toHaveCount(1);
+
+    // first request of the page
+    const load = await holdRequest(page, "GET", /config\/devices\/vehicle$/);
+    await page.reload();
+    await load.arrived;
+    await createAdditionalMeter(page, "Pool pump", "500");
+    await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Pool pump"]);
+    await load.release();
+  });
+
+  test("existing meters survive failed load", async ({ page }) => {
+    await page.goto("/#/config");
+    await createAdditionalMeter(page, "Heat pump", "1000");
+    await expect(page.getByTestId("ext")).toHaveCount(1);
+
+    const load = await holdRequest(page, "GET", /config\/devices\/vehicle$/);
+    await page.reload();
+    await load.arrived;
+    await page.route("**/api/config/site", (route) =>
+      route.request().method() === "GET" ? route.fulfill({ status: 500 }) : route.fallback()
+    );
+    const failed = page.waitForResponse((res) => res.status() === 500);
+    await createAdditionalMeter(page, "Pool pump", "500");
+    await failed;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.reload();
+    await expect(page.getByTestId("ext")).toHaveCount(1);
+    await expect(page.getByTestId("ext")).toContainText("Heat pump");
   });
 
   test("template-based ext meter", async ({ page }) => {

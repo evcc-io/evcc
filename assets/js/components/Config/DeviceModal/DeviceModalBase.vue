@@ -454,6 +454,8 @@ export default defineComponent({
 			adminPasswordInvalid: false,
 			coveredByNested: false,
 			savedConfig: {} as Record<string, any>,
+			// device shown since the modal was opened
+			loadedId: undefined as number | undefined,
 		};
 	},
 	computed: {
@@ -692,6 +694,7 @@ export default defineComponent({
 				this.reset();
 				this.test = initialTestState();
 				this.succeeded = false;
+				this.loadedId = undefined;
 				this.loadProducts();
 				if (this.id !== undefined) {
 					this.loadConfiguration().then(() => this.restoreStash());
@@ -843,8 +846,12 @@ export default defineComponent({
 			this.baseline = JSON.stringify(this.values);
 		},
 		async loadConfiguration() {
+			const { id } = this;
 			try {
-				const device = await this.device.load(this.id!);
+				const device = await this.device.load(id!);
+				// late response: another device is open or this one was reopened and is already loaded
+				if (id !== this.id || id === this.loadedId) return;
+				this.loadedId = id;
 				this.values = device.config;
 				this.savedConfig = { ...device.config };
 				// convert structure to flat list

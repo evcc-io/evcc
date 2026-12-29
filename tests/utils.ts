@@ -1,4 +1,4 @@
-import { expect, type Page, type Locator } from "@playwright/test";
+import { expect, type Page, type Locator, type Request } from "@playwright/test";
 
 export async function openMoreMenu(page: Page): Promise<Locator> {
   const moreButton = page.getByTestId("tab-more");
@@ -15,6 +15,32 @@ export async function expectModalVisible(modal: Locator): Promise<void> {
 export async function expectModalHidden(modal: Locator): Promise<void> {
   await expect(modal).not.toBeVisible();
   await expect(modal).toHaveAttribute("aria-hidden", "true");
+}
+
+// Holds the first matching request back until release() is called, which resolves once it is answered.
+export async function holdRequest(page: Page, method: string, path: RegExp) {
+  let request: Request | undefined;
+  let open = () => {};
+  let hit = () => {};
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  const arrived = new Promise<void>((resolve) => (hit = resolve));
+  await page.route("**/api/**", async (route) => {
+    const req = route.request();
+    if (!request && req.method() === method && path.test(new URL(req.url()).pathname)) {
+      request = req;
+      hit();
+      await gate;
+    }
+    await route.fallback();
+  });
+  return {
+    arrived,
+    async release() {
+      const finished = page.waitForEvent("requestfinished", (req) => req === request);
+      open();
+      await finished;
+    },
+  };
 }
 
 export async function skipOnboarding(page: Page): Promise<void> {

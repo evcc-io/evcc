@@ -1,6 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { start, stop, restart, baseUrl } from "./evcc";
-import { editorClear, editorPaste, expectModalHidden, expectModalVisible } from "./utils";
+import {
+  editorClear,
+  editorPaste,
+  expectModalHidden,
+  expectModalVisible,
+  holdRequest,
+} from "./utils";
 
 const CONFIG_WITH_VEHICLE = "config-with-vehicle.evcc.yaml";
 
@@ -70,6 +76,79 @@ test.describe("vehicles", async () => {
     await expectModalHidden(vehicleModal);
 
     await expect(page.getByTestId("vehicle")).toHaveCount(0);
+  });
+
+  test("late response of closed vehicle is ignored", async ({ page }) => {
+    await start();
+    for (const title of ["Green Car", "Yellow Van"]) {
+      const data = { type: "template", template: "offline", title };
+      expect((await page.request.post("/api/config/devices/vehicle", { data })).ok()).toBe(true);
+    }
+    const modal = page.getByTestId("vehicle-modal");
+    const title = modal.getByLabel("Title");
+    const vehicles = page.getByTestId("vehicle");
+    const load = await holdRequest(page, "GET", /config\/devices\/vehicle\/\d+$/);
+    await page.goto("/#/config");
+    await expect(vehicles).toHaveCount(2);
+
+    await vehicles.nth(0).getByRole("button", { name: "edit" }).click();
+    await load.arrived;
+    await modal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(modal);
+
+    await vehicles.nth(1).getByRole("button", { name: "edit" }).click();
+    await expect(title).toHaveValue("Yellow Van");
+    await load.release();
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    await expect(vehicles).toContainText(["Green Car", "Yellow Van"]);
+  });
+
+  test("late response keeps input of reopened vehicle", async ({ page }) => {
+    await start();
+    const data = { type: "template", template: "offline", title: "Green Car" };
+    expect((await page.request.post("/api/config/devices/vehicle", { data })).ok()).toBe(true);
+    const modal = page.getByTestId("vehicle-modal");
+    const title = modal.getByLabel("Title");
+    const vehicle = page.getByTestId("vehicle");
+    const load = await holdRequest(page, "GET", /config\/devices\/vehicle\/\d+$/);
+    await page.goto("/#/config");
+
+    await vehicle.getByRole("button", { name: "edit" }).click();
+    await load.arrived;
+    await modal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(modal);
+
+    await vehicle.getByRole("button", { name: "edit" }).click();
+    await expect(title).toHaveValue("Green Car");
+    await title.fill("Blue Car");
+    await load.release();
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    await expect(vehicle).toContainText("Blue Car");
+  });
+
+  test("late response is used if the reload failed", async ({ page }) => {
+    await start();
+    const data = { type: "template", template: "offline", title: "Green Car" };
+    expect((await page.request.post("/api/config/devices/vehicle", { data })).ok()).toBe(true);
+    const modal = page.getByTestId("vehicle-modal");
+    const edit = page.getByTestId("vehicle").getByRole("button", { name: "edit" });
+    const path = /config\/devices\/vehicle\/\d+$/;
+    const load = await holdRequest(page, "GET", path);
+    await page.goto("/#/config");
+
+    await edit.click();
+    await load.arrived;
+    await modal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(modal);
+
+    await page.route(path, (route) => route.fulfill({ status: 500 }), { times: 1 });
+    const failed = page.waitForResponse((res) => res.status() === 500);
+    await edit.click();
+    await failed;
+    await load.release();
+    await expect(modal.getByLabel("Title")).toHaveValue("Green Car");
   });
 
   test("prevent accidental dismiss with unsaved changes", async ({ page }) => {

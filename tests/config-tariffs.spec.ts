@@ -1,6 +1,12 @@
 import { test, expect, type Locator } from "@playwright/test";
 import { start, stop, restart, baseUrl } from "./evcc";
-import { expectModalHidden, expectModalVisible, editorClear, editorPaste } from "./utils";
+import {
+  expectModalHidden,
+  expectModalVisible,
+  editorClear,
+  editorPaste,
+  holdRequest,
+} from "./utils";
 
 const CONFIG_WITH_TARIFFS = "config-with-tariffs.evcc.yaml";
 const CONFIG_TARIFFS_LEGACY = "tariffs-legacy.sql";
@@ -86,6 +92,49 @@ grid:
     await expect(page.getByTestId("tariffs-legacy")).toContainText(
       ["Grid import price", "12.3 ct."].join("")
     );
+  });
+
+  test("yaml is not saved before it is loaded", async ({ page }) => {
+    await start(undefined, CONFIG_TARIFFS_LEGACY);
+    const load = await holdRequest(page, "GET", /config\/tariffs$/);
+    await page.goto("/#/config");
+    await page.getByTestId("tariffs-legacy").getByRole("button", { name: "edit" }).click();
+    const modal = page.getByTestId("tariffs-legacy-modal");
+    const save = modal.getByRole("button", { name: "Save" });
+    await expectModalVisible(modal);
+    await load.arrived;
+    await expect(save).toBeDisabled();
+    await expect(modal.getByTestId("yaml-editor")).toHaveCount(0);
+
+    await load.release();
+    await expect(modal.getByTestId("yaml-editor")).toContainText("currency: EUR");
+    await expect(save).toBeDisabled();
+  });
+
+  test("yaml is not saved after a failed load", async ({ page }) => {
+    await start(undefined, CONFIG_TARIFFS_LEGACY);
+    await page.route("**/api/config/tariffs", (route) => route.fulfill({ status: 500 }), {
+      times: 1,
+    });
+    await page.goto("/#/config");
+    const edit = page.getByTestId("tariffs-legacy").getByRole("button", { name: "edit" });
+    await edit.click();
+    const modal = page.getByTestId("tariffs-legacy-modal");
+    const save = modal.getByRole("button", { name: "Save" });
+    await expect(modal.getByTestId("error")).toBeVisible();
+    await expect(save).toBeDisabled();
+    await modal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(modal);
+
+    // works again on next open
+    await edit.click();
+    const editor = modal.getByTestId("yaml-editor");
+    await expect(modal.getByTestId("error")).not.toBeVisible();
+    await expect(editor).toContainText("currency: EUR");
+    await editorClear(editor);
+    await editorPaste(editor, page, "currency: CHF");
+    await save.click();
+    await expectModalHidden(modal);
   });
 
   test("tariffs from evcc.yaml", async ({ page }) => {
@@ -323,6 +372,36 @@ grid:
     await page.reload();
     await expect(addTariff).toBeVisible();
     await expect(addForecast).toBeVisible();
+  });
+
+  test("add before page is loaded", async ({ page }) => {
+    await start();
+    const refs: Record<string, string> = {};
+    for (const [usage, template] of [
+      ["grid", "demo-dynamic-grid"],
+      ["solar", "demo-solar-forecast"],
+    ] as const) {
+      const data = { type: "template", template };
+      const res = await page.request.post("/api/config/devices/tariff", { data });
+      refs[usage] = (await res.json()).name;
+    }
+    const data = { grid: refs["grid"], solar: [refs["solar"]] };
+    expect((await page.request.put("/api/config/tariff", { data })).ok()).toBe(true);
+
+    // first request of the page
+    const load = await holdRequest(page, "GET", /config\/devices\/vehicle$/);
+    await page.goto("/#/config");
+    await load.arrived;
+    const modal = page.getByTestId("tariff-modal");
+    await page.getByRole("button", { name: "Add forecast" }).click();
+    await modal.getByRole("button", { name: "Add solar forecast" }).click();
+    await modal.getByLabel("Title").fill("Second roof");
+    await modal.getByLabel("Provider").selectOption("Demo PV Forecast");
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    await expect(page.getByTestId("tariff-grid")).toBeVisible();
+    await expect(page.getByTestId("tariff-solar")).toHaveCount(2);
+    await load.release();
   });
 
   test("currency change", async ({ page }) => {

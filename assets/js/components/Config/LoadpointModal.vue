@@ -593,7 +593,7 @@
 						}}
 					</button>
 				</div>
-				<button type="submit" class="btn btn-primary" :disabled="saving">
+				<button type="submit" class="btn btn-primary" :disabled="saving || !loaded">
 					<span
 						v-if="saving"
 						class="spinner-border spinner-border-sm"
@@ -816,6 +816,10 @@ export default {
 		selectedType(): LoadpointType | undefined {
 			return getModal("loadpoint")?.type as LoadpointType | undefined;
 		},
+		// false while the values of an existing loadpoint are missing
+		loaded(): boolean {
+			return this.values.id === this.id;
+		},
 		modalTitle() {
 			if (this.autoCreate && !this.autoCreateInProgress) {
 				return this.$t(`config.loadpoint.createdTitle.${this.loadpointType}`);
@@ -1034,8 +1038,11 @@ export default {
 			this.baseline = JSON.stringify(this.values);
 		},
 		async loadConfiguration() {
+			const { id } = this;
 			try {
-				const res = await api.get(`config/loadpoints/${this.id}`);
+				const res = await api.get(`config/loadpoints/${id}`);
+				// late response: another loadpoint is open or this one is already loaded
+				if (id !== this.id || id === this.values.id) return;
 				this.values = deepClone(res.data);
 				this.thresholdsExpanded = this.thresholdsSet;
 				this.updatePhases();

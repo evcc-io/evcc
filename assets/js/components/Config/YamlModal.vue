@@ -23,7 +23,7 @@
 					v-model="yaml"
 					:errorLine="errorLine"
 					:removeKey="removeKey"
-					:hidden="!modalVisible"
+					:hidden="!modalVisible || !loaded"
 				/>
 			</div>
 			<slot name="extra" />
@@ -46,7 +46,7 @@
 					v-if="!disableSave"
 					type="submit"
 					class="btn btn-primary"
-					:disabled="saving || nothingChanged"
+					:disabled="saving || nothingChanged || !loaded"
 					@click.prevent="save"
 				>
 					<span
@@ -90,6 +90,8 @@ export default {
 	data() {
 		return {
 			saving: false,
+			// an editor without the stored content must not be saved
+			loaded: false,
 			error: "",
 			errorLine: undefined,
 			yaml: "",
@@ -119,6 +121,7 @@ export default {
 			this.serverYaml = "";
 			this.error = "";
 			this.saving = false;
+			this.loaded = false;
 			this.errorLine = undefined;
 			// keep adminPassword across reopens (like BaseDeviceModal), cleared on reload
 			this.adminPasswordRequired = false;
@@ -136,10 +139,15 @@ export default {
 		async load() {
 			try {
 				const { data } = await api.get(this.endpoint);
+				// late response of a previous opening
+				if (this.loaded) return;
+				this.loaded = true;
+				this.error = "";
 				this.serverYaml = data;
 				this.yaml = data || this.defaultYaml;
 			} catch (e) {
 				console.error(e);
+				if (!this.loaded) this.error = e.message;
 			}
 		},
 		async save() {
