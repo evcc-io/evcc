@@ -71,6 +71,24 @@ test.describe("battery settings", async () => {
     await expect(buffer.last()).toHaveValue("80");
   });
 
+  test("buffer 100% disables battery-supported charging", async ({ page }) => {
+    await page.goto("/#/battery");
+
+    const buffer = page.getByTestId("battery-buffer");
+    const bufferSoc = buffer.getByRole("combobox").first();
+
+    await expect(bufferSoc).toHaveValue("100");
+    await expect(buffer).toContainText("not used for the charging points");
+    await expect(buffer.getByRole("combobox")).toHaveCount(1);
+
+    await bufferSoc.selectOption("80");
+    await expect(buffer).toContainText("Start solar charging automatically");
+    await expect(buffer.getByRole("combobox")).toHaveCount(2);
+
+    await bufferSoc.selectOption("100");
+    await expect(buffer).toContainText("not used for the charging points");
+  });
+
   test("last priority wins over slow earlier request", async ({ page }) => {
     for (const path of ["prioritysoc/50", "buffersoc/50"]) {
       await expect(await page.request.post(`/api/${path}`)).toBeOK();
@@ -97,24 +115,6 @@ test.describe("battery settings", async () => {
     // persisted
     await page.reload();
     await expect(bufferSoc).toHaveValue("70");
-  });
-
-  test("buffer 100% disables battery-supported charging", async ({ page }) => {
-    await page.goto("/#/battery");
-
-    const buffer = page.getByTestId("battery-buffer");
-    const bufferSoc = buffer.getByRole("combobox").first();
-
-    await expect(bufferSoc).toHaveValue("100");
-    await expect(buffer).toContainText("not used for the charging points");
-    await expect(buffer.getByRole("combobox")).toHaveCount(1);
-
-    await bufferSoc.selectOption("80");
-    await expect(buffer).toContainText("Start solar charging automatically");
-    await expect(buffer.getByRole("combobox")).toHaveCount(2);
-
-    await bufferSoc.selectOption("100");
-    await expect(buffer).toContainText("not used for the charging points");
   });
 
   test("grid charging", async ({ page }) => {
