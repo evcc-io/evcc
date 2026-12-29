@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -481,39 +482,60 @@ func (suite *ocppTestSuite) TestEvBoxExcludedMeasurands() {
 	suite.False(c.cp.HasMeasurement(types.MeasurandVoltage))
 }
 
-// TestReconnectDuringSetup verifies that setup is completed if the charger drops the connection meanwhile
+// TestReconnectDuringSetup verifies that setup is repeated once if the charger drops the connection meanwhile
 func (suite *ocppTestSuite) TestReconnectDuringSetup() {
-	for _, action := range []string{core.GetConfigurationFeatureName, core.ChangeConfigurationFeatureName} {
-		suite.Run(action, func() {
-			id := suite.stationID("test-reconnect-" + action)
+	for _, tc := range []struct {
+		name     string
+		action   string // unanswered request when the connection drops
+		drops    int
+		detected bool // measurands detected
+	}{
+		{"configuration", core.GetConfigurationFeatureName, 1, true},
+		{"measurands", core.ChangeConfigurationFeatureName, 1, true},
+		{"every setup", core.ChangeConfigurationFeatureName, 2, false},
+	} {
+		suite.Run(tc.name, func() {
+			id := suite.stationID("test-reconnect-" + strings.ReplaceAll(tc.name, " ", "-"))
 
-			cp, ocppjClient, _ := suite.startChargePoint(id, 1)
-			reconnected, _, _ := suite.startChargePoint(id, 1)
+			next, _, _ := suite.startChargePoint(id, 1)
+			restarted := make(chan error, tc.drops)
 
-			var dropped atomic.Bool
-			restarted := make(chan error, 1)
+			for range tc.drops {
+				cp, ocppjClient, _ := suite.startChargePoint(id, 1)
+				reconnect := next
 
-			handler := ocppjClient.GetRequestHandler()
-			ocppjClient.SetRequestHandler(func(request ocppapi.Request, requestId string, act string) {
-				if act == action && dropped.CompareAndSwap(false, true) {
+				var dropped atomic.Bool
+
+				handler := ocppjClient.GetRequestHandler()
+				ocppjClient.SetRequestHandler(func(request ocppapi.Request, requestId string, action string) {
+					if action != tc.action {
+						handler(request, requestId, action)
+						return
+					}
+
 					// drop the connection without answering
-					go func() {
-						time.Sleep(100 * time.Millisecond)
-						cp.Stop()
-						time.Sleep(500 * time.Millisecond)
-						restarted <- reconnected.Start(ocppTestUrl)
-					}()
-					return
-				}
-				handler(request, requestId, act)
-			})
+					if dropped.CompareAndSwap(false, true) {
+						go func() {
+							time.Sleep(100 * time.Millisecond)
+							cp.Stop()
+							time.Sleep(500 * time.Millisecond)
+							restarted <- reconnect.Start(ocppTestUrl)
+						}()
+					}
+				})
 
-			suite.Require().NoError(cp.Start(ocppTestUrl))
+				next = cp
+			}
+
+			suite.Require().NoError(next.Start(ocppTestUrl))
 
 			c, err := NewOCPP(suite.T().Context(), id, 1, "", "", 0, false, false, false, false, false, ocppTestConnectTimeout)
 			suite.Require().NoError(err)
-			suite.Require().NoError(<-restarted)
-			suite.True(c.cp.HasMeasurement(types.MeasurandCurrentImport), "measurands detected after reconnect")
+			suite.Equal(tc.detected, c.cp.HasMeasurement(types.MeasurandCurrentImport))
+
+			for range tc.drops {
+				suite.Require().NoError(<-restarted)
+			}
 		})
 	}
 }
