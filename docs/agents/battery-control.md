@@ -16,7 +16,7 @@ Purpose of the battery params in meter templates, who reads them, and which valu
 
 `minsoc`, `maxsoc`, `maxchargepower` and `maxdischargepower` are getters first. They describe the system, the power limits are not setpoints for grid charging. Go interfaces: `api.BatteryPowerLimiter` (both values, or none if one is missing), `api.BatteryGridChargeLimiter`, `api.BatteryGridChargeExempt`.
 
-If the device provides its SoC limits, declare them as `default` and render `{{ .minsoc:default }}` and `{{ .maxsoc:default }}`. If neither user nor device provide a value, `minsoc` is 0 and `maxsoc` is 100. Templates with `limitsoc` read the register directly instead: the `default` plugin rejects 0, so `normal` would fail without a minimum. Never read a register that the template writes via `limitsoc`, otherwise the last written limit becomes the new minimum.
+If the device provides its SoC limits, declare them as `default` and render `{{ .minsoc:default }}` and `{{ .maxsoc:default }}`. If neither user nor device provide a value, `minsoc` is 0 and `maxsoc` is 100.
 
 ## Writing the values to the device
 
