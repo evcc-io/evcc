@@ -36,15 +36,15 @@ params:
     advanced: true
   - preset: battery-params
   - name: capacity
-    service: modbus/read?address=1563&type=holding&encoding=float32s&scale=0.001&{modbus}
+    service: modbus/read?address=1563&type=holding&encoding=float32&wordorder={endianness}&scale=0.001&{modbus}
   - name: minsoc
-    service: modbus/read?address=1557&type=holding&encoding=float32s&{modbus}
+    service: modbus/read?address=1557&type=holding&encoding=float32&wordorder={endianness}&{modbus}
   - name: maxsoc
-    service: modbus/read?address=1559&type=holding&encoding=float32s&{modbus}
+    service: modbus/read?address=1559&type=holding&encoding=float32&wordorder={endianness}&{modbus}
   - name: maxchargepower+set
-    service: modbus/read?address=1565&type=holding&encoding=float32s&resulttype=int&{modbus}
+    service: modbus/read?address=1565&type=holding&encoding=float32&wordorder={endianness}&resulttype=int&{modbus}
   - name: maxdischargepower+set
-    service: modbus/read?address=1567&type=holding&encoding=float32s&resulttype=int&{modbus}
+    service: modbus/read?address=1567&type=holding&encoding=float32&wordorder={endianness}&resulttype=int&{modbus}
   - name: gridchargepower+set
   - name: watchdog
     default: 30s
