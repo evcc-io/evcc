@@ -189,6 +189,7 @@ export default {
 			if (this.confirmRemove && !window.confirm(this.confirmRemove)) {
 				return;
 			}
+			const entry = topModal();
 			this.removing = true;
 			this.error = "";
 			try {
@@ -197,7 +198,7 @@ export default {
 				});
 				if (res.status === 200) {
 					this.$emit("changed");
-					this.$refs.modal.close();
+					if (topModal() === entry) this.$refs.modal.close();
 				}
 				if (res.status === 400) {
 					this.error = res.data.error;

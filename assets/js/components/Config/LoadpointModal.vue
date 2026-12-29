@@ -1101,11 +1101,7 @@ export default {
 			try {
 				const res = await api.post("config/loadpoints", values);
 				this.$emit("changed", { action: "added" });
-				if (closed()) {
-					// already created, don't offer the values for another new loadpoint
-					if (this.values === values) this.reset();
-					return;
-				}
+				if (closed()) return;
 				// edit mode of the newly loadpoint
 				replaceModal("loadpoint", {
 					id: res.data?.id,
@@ -1129,8 +1125,12 @@ export default {
 		},
 		onClose() {
 			this.isModalVisible = false;
-			// closed before the create request: treat it like any other dismissed loadpoint
-			if (this.autoCreateInProgress && !this.autoCreateSent) {
+			if (!this.autoCreateInProgress) return;
+			if (this.autoCreateSent) {
+				// already created, don't offer the values for another new loadpoint
+				this.reset();
+			} else {
+				// treat it like any other dismissed loadpoint
 				this.autoCreate = false;
 				this.autoCreateInProgress = false;
 			}

@@ -1288,6 +1288,7 @@
     "validation": {
       "failed": "fehlgeschlagen",
       "label": "Status",
+      "outdated": "Werte wurden während der Prüfung geändert. Bitte erneut prüfen.",
       "running": "prüfe …",
       "success": "erfolgreich",
       "unknown": "unbekannt",

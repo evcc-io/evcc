@@ -264,6 +264,7 @@
 					:can-disable="canDisable"
 					:test-state="test"
 					:is-saving="saving"
+					:is-loading="loadingTemplate"
 					:is-succeeded="succeeded"
 					:is-new="isNew"
 					:sponsor-token-required="sponsorTokenRequired"
@@ -788,8 +789,13 @@ export default defineComponent({
 				// a prior test result no longer matches the edited config:
 				// revert "Save anyway" back to "Validate & save"
 				const { isError, isSuccess, isRunning } = this.test;
-				const outdated = isRunning && JSON.stringify(this.apiData) !== this.testedData;
-				if (isError || isSuccess || outdated) {
+				if (isRunning) {
+					if (JSON.stringify(this.apiData) !== this.testedData) {
+						// nothing gets saved, tell why
+						const error = this.$t("config.validation.outdated");
+						this.test = { ...initialTestState(), error };
+					}
+				} else if (isError || isSuccess) {
 					this.test = initialTestState();
 				}
 				this.adminPasswordRequired = false;

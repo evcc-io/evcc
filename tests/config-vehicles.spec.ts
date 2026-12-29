@@ -452,11 +452,31 @@ test.describe("close while saving", async () => {
     await validation.arrived;
     await modal.getByLabel("Title").fill("Blue Car");
     await validation.release();
+    await expect(modal.getByTestId("test-result")).toContainText("Values changed");
     const retest = page.waitForRequest((req) => req.url().includes("/config/test/vehicle"));
     await modal.getByRole("button", { name: "Validate & save" }).click();
     expect((await retest).postDataJSON().title).toBe("Blue Car");
     await expectModalHidden(modal);
     await expect(page.getByTestId("vehicle")).toContainText("Blue Car");
+  });
+
+  test("late template does not cancel the save", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const modal = page.getByTestId("meter-modal");
+    await page.getByRole("button", { name: "Add solar or battery" }).click();
+    await modal.getByRole("button", { name: "Add battery meter" }).click();
+    await modal.getByLabel("Title").fill("Demo Battery");
+    const template = await holdRequest(page, "GET", /config\/templates\/meter/);
+    await modal.getByLabel("Manufacturer").selectOption("Demo battery");
+    await template.arrived;
+    const save = modal.getByRole("button", { name: /^validat/i });
+    const click = save.click();
+    await expect(save).toBeDisabled();
+    await template.release();
+    await click;
+    await expectModalHidden(modal);
+    await expect(page.getByTestId("battery")).toContainText("Demo Battery");
   });
 
   test("failed save keeps values", async ({ page }) => {

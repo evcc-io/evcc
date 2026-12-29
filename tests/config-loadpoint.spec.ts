@@ -935,6 +935,29 @@ test.describe("close while saving", async () => {
     await expect(lpModal.getByRole("button", { name: "Add charger" })).toBeVisible();
   });
 
+  test("new loadpoint during creation starts empty and keeps input", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const lpModal = page.getByTestId("loadpoint-modal");
+    const title = lpModal.getByLabel("Title");
+    const loadpoints = page.getByTestId("loadpoint");
+
+    const create = await holdRequest(page, "POST", /config\/loadpoints$/);
+    await newLoadpoint(page, "Garage");
+    await addDemoCharger(page);
+    await create.arrived;
+    await lpModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(lpModal);
+
+    await newLoadpoint(page, "Carport");
+    await create.release();
+    await expect(loadpoints).toHaveCount(1);
+    await expect(title).toHaveValue("Carport");
+    await addDemoCharger(page);
+    await finishLoadpoint(page);
+    await expect(loadpoints).toContainText(["Garage", "Carport"]);
+  });
+
   test("reopened loadpoint stays open", async ({ page }) => {
     await start();
     await addLoadpoint(page, "Carport");

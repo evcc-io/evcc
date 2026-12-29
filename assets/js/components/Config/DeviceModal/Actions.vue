@@ -45,7 +45,13 @@
 				type="submit"
 				class="ms-auto flex-shrink-0 text-nowrap"
 				:class="buttonClass"
-				:disabled="testState.isRunning || isSaving || isSucceeded || sponsorTokenRequired"
+				:disabled="
+					testState.isRunning ||
+					isLoading ||
+					isSaving ||
+					isSucceeded ||
+					sponsorTokenRequired
+				"
 				tabindex="0"
 				@click.prevent="handleSave"
 			>
@@ -92,6 +98,7 @@ export default defineComponent({
 			default: {},
 		},
 		isSaving: Boolean as PropType<boolean>,
+		isLoading: Boolean as PropType<boolean>,
 		isSucceeded: Boolean as PropType<boolean>,
 		sponsorTokenRequired: Boolean as PropType<boolean>,
 		currency: String as PropType<CURRENCY>,
