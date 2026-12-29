@@ -293,11 +293,6 @@ func (p *Param) OverwriteProperties(withParam Param) {
 	p.Description.inherit(withParam.Description)
 	p.Help.inherit(withParam.Help)
 
-	// an inherited default like maxsoc 100 would count as configured and prevent reading the device
-	if p.DefaultFrom != nil && withParam.Default != "" {
-		withParam.Default = "0"
-	}
-
 	if err := mergo.Merge(p, &withParam); err != nil {
 		panic(err)
 	}
