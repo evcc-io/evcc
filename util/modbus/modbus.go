@@ -320,7 +320,7 @@ func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*met
 			if cfg.ClientCert != "" || cfg.ClientKey != "" {
 				cert, err := tls.X509KeyPair([]byte(cfg.ClientCert), []byte(cfg.ClientKey))
 				if err != nil {
-					return nil, fmt.Errorf("invalid modbus configuration: client certificate: %w", err)
+					return nil, fmt.Errorf("invalid client certificate: %w", err)
 				}
 
 				// not Certificates: those are withheld if the device announces CAs that did not sign them
