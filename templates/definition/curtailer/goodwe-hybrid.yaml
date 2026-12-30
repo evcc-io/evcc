@@ -12,6 +12,12 @@ params:
     baudrate: 9600
     id: 247
   - name: maxacpower
+    default:
+      source: modbus
+      register:
+        address: 35001 # Rated power, W
+        type: holding
+        decode: uint16
 render: |
   type: custom
   # GoodWe only has a single, global feed-in limit for the whole system (registers 47509/47510),
@@ -61,13 +67,4 @@ render: |
       address: 47510 # Feed-in power limit, W
       type: holding
       decode: uint16
-  nominalpower: # read from the device unless configured
-    source: default
-    value: {{ .maxacpower }}
-    default:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 35001 # Rated power, W
-        type: holding
-        decode: uint16
+  nominalpower: {{ .maxacpower:default }}
