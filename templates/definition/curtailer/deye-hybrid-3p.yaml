@@ -52,9 +52,9 @@ render: |
     scale: 10 # 10 W units to W
     {{- end }}
   nominalpower: # read from the device unless configured
-    source: fallback
+    source: default
     value: {{ .maxacpower }}
-    fallback:
+    default:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
