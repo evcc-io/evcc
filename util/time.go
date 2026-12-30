@@ -1,6 +1,7 @@
 package util
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -8,6 +9,24 @@ import (
 	"strings"
 	"time"
 )
+
+// WaitTicks waits for the interval before each yield until ctx is done
+func WaitTicks(ctx context.Context, interval time.Duration) func(yield func() bool) {
+	return func(yield func() bool) {
+		for tick := time.Tick(interval); ; {
+			select {
+			case <-tick:
+			case <-ctx.Done():
+				return
+			}
+
+			// both may be ready
+			if ctx.Err() != nil || !yield() {
+				return
+			}
+		}
+	}
+}
 
 // wallClock returns the time of day on the given date.
 // A skipped time moves forward, a repeated one takes the first pass.

@@ -213,13 +213,7 @@ func NewKeba(ctx context.Context, embed embed, settings modbus.TcpSettings) (*Ke
 func (wb *Keba) heartbeat(ctx context.Context, u uint32) {
 	timeout := time.Duration(u) * time.Second / 2
 
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, timeout) {
 		if _, err := wb.conn.WriteSingleRegister(kebaRegWriteFailsafeTimeout, uint16(u)); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}
