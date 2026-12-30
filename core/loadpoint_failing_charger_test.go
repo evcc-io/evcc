@@ -10,6 +10,7 @@ import (
 	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/circuit"
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -97,7 +98,7 @@ func TestPartlyFailingCharger(t *testing.T) {
 		{"enabled", 3, 22, false, func(c *faultyCharger, _ *Loadpoint) { c.enabledErr = fail }},
 		{"enabled since restart", 3, 22, false, func(c *faultyCharger, lp *Loadpoint) {
 			c.enabledErr = fail
-			lp.enabled, lp.enabledUnknown, lp.offeredCurrent = false, true, 0
+			lp.enabled, lp.offeredCurrent = false, 0
 		}},
 		{"max current", 3, 22, false, func(c *faultyCharger, _ *Loadpoint) { c.currentErr = fail }},
 		{"charge meter", 3, 22, false, func(c *faultyCharger, _ *Loadpoint) { c.powerErr = fail }},
@@ -263,6 +264,34 @@ func TestPartlyFailingHeatpumpKeepsNormalOperation(t *testing.T) {
 	}
 }
 
+// standbyCharger draws some power while disabled
+type standbyCharger struct {
+	faultyCharger
+	commands int
+}
+
+func (c *standbyCharger) CurrentPower() (float64, error) { return 15, nil }
+
+func (c *standbyCharger) MaxCurrent(current int64) error {
+	c.commands++
+	return c.faultyCharger.MaxCurrent(current)
+}
+
+// standby power must not be taken for charging
+func TestStandbyPowerKeepsChargerDisabled(t *testing.T) {
+	charger := new(standbyCharger)
+	lp := meterlessLoadpoint(charger, nil, api.StatusB, 0)
+	lp.chargeMeter = newChargeMeter(charger)
+	lp.chargeRater, lp.chargeTimer = &Null{}, &Null{}
+	lp.mode = api.ModeNow
+	attachListeners(t, lp)
+
+	lp.UpdateChargePowerAndCurrents()
+	lp.Update(nil, 0, nil, nil, false, false, 0, nil, nil, nil)
+	assert.Zero(t, charger.commands)
+	assert.False(t, lp.enabled)
+}
+
 // once the limit is lifted, the device is controlled even if its release fails
 func TestControlResumesWithoutDimRelease(t *testing.T) {
 	for _, tc := range []struct {
@@ -292,6 +321,21 @@ func TestControlResumesWithoutDimRelease(t *testing.T) {
 			update(false)
 			assert.True(t, charger.enabled)
 			assert.Equal(t, int64(16), charger.current)
+
+			// enabling has cleared the dim on the device
+			charger.dimmedErr, charger.dimErr = nil, nil
+			uiChan := make(chan util.Param, 1000)
+			lp.uiChan = uiChan
+			update(false)
+			close(uiChan)
+
+			var dimmed any
+			for p := range uiChan {
+				if p.Key == keys.Dimmed {
+					dimmed = p.Val
+				}
+			}
+			assert.Equal(t, false, dimmed)
 		})
 	}
 }

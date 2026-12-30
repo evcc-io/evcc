@@ -140,7 +140,6 @@ type Loadpoint struct {
 	mode                api.ChargeMode
 	alwaysCharge        api.AlwaysCharge // smart mode: charge continuously at least at min power
 	enabled             bool             // Charger enabled state
-	enabledUnknown      bool             // Charger enabled state could not be read since startup
 	phases              int              // Charger enabled phases, guarded by mutex
 	measuredPhases      int              // Charger physically measured phases
 	offeredCurrent      float64          // Charger current limit
@@ -925,7 +924,6 @@ func (lp *Loadpoint) Prepare(site site.API, uiChan chan<- util.Param, pushChan c
 			_ = lp.setLimit(lp.effectiveMinCurrent())
 		}
 	} else {
-		lp.enabledUnknown = true
 		lp.log.ERROR.Printf("charger enabled: %v", err)
 	}
 
@@ -954,7 +952,6 @@ func (lp *Loadpoint) syncCharger() error {
 	if err != nil {
 		return fmt.Errorf("charger enabled: %w", err)
 	}
-	lp.enabledUnknown = false
 
 	shouldBeConsistent := lp.shouldBeConsistent()
 
@@ -1189,13 +1186,16 @@ func (lp *Loadpoint) setLimit(current float64) error {
 // The offer is raised only if below min current, since that would stop charging.
 func (lp *Loadpoint) keepWithinLimits() error {
 	if !lp.enabled {
-		// a continuous device draws power in normal operation, i.e. while disabled
-		if !lp.enabledUnknown || lp.chargePower <= standbyPower || lp.chargerHasFeature(api.Continuous) {
+		// not charging, i.e. standby power only
+		if status := lp.GetStatus(); status == api.StatusA || status == api.StatusB {
 			return nil
 		}
-		// drawing power, hence enabled before the restart
+		// a continuous device draws power in normal operation, i.e. while disabled
+		if lp.chargePower <= standbyPower || !lp.shouldBeConsistent() || lp.chargerHasFeature(api.Continuous) {
+			return nil
+		}
+		// drawing power, hence enabled, e.g. before a restart
 		lp.enabled = true
-		lp.enabledUnknown = false
 	}
 
 	var current float64 // zero disables
@@ -2756,6 +2756,7 @@ func (lp *Loadpoint) Update(sitePower *float64, batteryPower float64, consumptio
 			lp.log.ERROR.Printf("dimmed: %v", err)
 			return
 		}
+		lp.publish(keys.Dimmed, dimmed)
 
 		if dim != nil {
 			active := dim.dimActive(dimmer)
