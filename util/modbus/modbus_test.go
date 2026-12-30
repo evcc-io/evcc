@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/enbility/ship-go/cert"
+	"github.com/evcc-io/ship-go/cert"
 	gridx "github.com/grid-x/modbus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
