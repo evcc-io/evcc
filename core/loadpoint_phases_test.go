@@ -181,6 +181,43 @@ func TestActivePhasesMeasured(t *testing.T) {
 	require.Equal(t, 1, lp.ActivePhases())
 }
 
+// a 3p guest scaled down to 1p must be able to return to 3p
+func TestObservedPhases(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	vehicle := api.NewMockVehicle(ctrl)
+	vehicle.EXPECT().Phases().Return(1).AnyTimes()
+	vehicle.EXPECT().GetTitle().Return("small car").AnyTimes()
+	vehicle.EXPECT().Icon().Return("").AnyTimes()
+	vehicle.EXPECT().Capacity().Return(0.0).AnyTimes()
+	vehicle.EXPECT().Features().Return(nil).AnyTimes()
+	vehicle.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+
+	lp := NewLoadpoint(util.NewLogger("foo"), nil)
+	lp.charger = struct {
+		*api.MockCharger
+		*api.MockPhaseSwitcher
+	}{
+		api.NewMockCharger(ctrl), api.NewMockPhaseSwitcher(ctrl),
+	}
+	lp.vehicle, lp.defaultVehicle = vehicle, vehicle
+	lp.phases = 3
+	lp.status = api.StatusC
+	require.Equal(t, 1, lp.MaxActivePhases())
+
+	lp.chargeCurrents = []float64{16, 16, 16}
+	lp.phasesFromChargeCurrents()
+	require.Equal(t, 3, lp.MaxActivePhases())
+
+	lp.SetPhases(1)
+	lp.chargeCurrents = []float64{16, 0, 0}
+	lp.phasesFromChargeCurrents()
+	require.Equal(t, 1, lp.ActivePhases())
+	require.Equal(t, 3, lp.MaxActivePhases())
+
+	lp.evVehicleDisconnectHandler()
+	require.Equal(t, 1, lp.MaxActivePhases())
+}
+
 // 1p3p charger pinned to 3p must report the 3p minimum power
 func TestEffectiveMinPowerFixedPhases(t *testing.T) {
 	for configured, expected := range map[int]float64{0: 1380, 1: 1380, 3: 4140} {
