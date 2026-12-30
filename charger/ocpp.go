@@ -302,20 +302,19 @@ func (c *OCPP) phasesExceeded(status core.ChargePointStatus) bool {
 	phases := c.lp.ActivePhases()
 	if phases == c.profilePhases || c.lp.GetMaxPhaseCurrent() <= offered+1 {
 		c.exceededSince = time.Time{}
-		return false
-	}
-
-	if c.exceededSince.IsZero() {
+	} else if c.exceededSince.IsZero() {
 		c.exceededSince = time.Now()
 	}
 
 	// status updates may follow within seconds, wait for new meter values
-	if time.Since(c.exceededSince) < c.meterInterval+10*time.Second {
-		return false
+	exceeded := !c.exceededSince.IsZero() && time.Since(c.exceededSince) >= c.meterInterval+10*time.Second
+
+	// a corrected limit is too low once the vehicle uses more phases
+	if exceeded || c.exceededPhases > 0 && phases > c.exceededPhases {
+		c.exceededPhases = phases
 	}
 
-	c.exceededPhases = phases
-	return true
+	return c.exceededPhases > 0 && c.exceededPhases != c.profilePhases
 }
 
 var _ api.StatusReasoner = (*OCPP)(nil)

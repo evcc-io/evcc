@@ -349,6 +349,13 @@ func (suite *ocppTestSuite) TestPowerLimitSinglePhaseVehicle() {
 	require.NoError(t, c.MaxCurrent(10))
 	expect(2300)
 
+	// the vehicle uses more phases, repeated until accepted
+	active, current = 3, 3
+	h.reject.Store(true)
+	expect(6900)
+	expect(6900)
+	expect()
+
 	// next vehicle
 	_, err = cp.StatusNotification(1, core.NoError, core.ChargePointStatusAvailable)
 	require.NoError(t, err)
