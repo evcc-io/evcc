@@ -606,6 +606,9 @@ params:
     description:
       en: Latitude
       de: Breitengrad
+    help:
+      en: Suggested from the location in the site settings
+      de: Vorschlag aus der Position in den Standorteinstellungen
     type: float
     example: 55.7351
     service: location/lat
@@ -614,6 +617,9 @@ params:
     description:
       en: Longitude
       de: Längengrad
+    help:
+      en: Suggested from the location in the site settings
+      de: Vorschlag aus der Position in den Standorteinstellungen
     type: float
     example: 9.1275
     service: location/lon

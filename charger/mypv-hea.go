@@ -121,13 +121,7 @@ func NewMyPvHea(ctx context.Context, name string, settings modbus.TcpSettings, t
 
 // heartbeat rewrites the active relay mask so the device does not fall back to idle
 func (wb *MyPvHea) heartbeat(ctx context.Context, interval time.Duration) {
-	for tick := time.Tick(interval); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, interval) {
 		if mask := uint16(wb.mask.Load()); mask != 0 {
 			if err := wb.setRelays(mask); err != nil {
 				wb.log.ERROR.Println("heartbeat:", err)
