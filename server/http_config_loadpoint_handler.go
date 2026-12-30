@@ -112,8 +112,7 @@ func loadpointConfig(dev config.Device[loadpoint.API]) (loadpointFullConfig, err
 		id      int
 		disable bool
 	)
-	configurable, ok := dev.(config.ConfigurableDevice[loadpoint.API])
-	if ok {
+	if configurable, ok := dev.(config.ConfigurableDevice[loadpoint.API]); ok {
 		id = configurable.ID()
 		disable = configurable.Properties().Disable
 	}
@@ -148,15 +147,6 @@ func loadpointConfig(dev config.Device[loadpoint.API]) (loadpointFullConfig, err
 		Disable:       disable,
 		StaticConfig:  getLoadpointStaticConfig(lp),
 		DynamicConfig: getLoadpointDynamicConfig(lp),
-	}
-
-	// the live instance keeps its references until restart, return the stored ones
-	if ok {
-		var static loadpoint.StaticConfig
-		if err := mapstructure.Decode(dev.Config().Other, &static); err != nil {
-			return loadpointFullConfig{}, err
-		}
-		res.StaticConfig = static
 	}
 
 	return res, nil
