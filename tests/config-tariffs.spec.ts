@@ -430,6 +430,35 @@ grid:
     await expect(page.getByTestId("tariff-feedIn")).toBeVisible();
   });
 
+  test("new tariff is assigned if another one is deleted meanwhile", async ({ page }) => {
+    await start();
+    const tariff = { type: "template", template: "demo-solar-forecast" };
+    const res = await page.request.post("/api/config/devices/tariff", { data: tariff });
+    const data = { solar: [(await res.json()).name] };
+    expect((await page.request.put("/api/config/tariff", { data })).ok()).toBe(true);
+    const dirty = page.waitForResponse(/config\/dirty$/);
+    await page.goto("/#/config");
+    await dirty;
+
+    const modal = page.getByTestId("tariff-modal");
+    const solar = page.getByTestId("tariff-solar");
+    const load = await holdResponse(page, "GET", /config\/tariff$/);
+    await page.getByRole("button", { name: "Add forecast" }).click();
+    await modal.getByRole("button", { name: "Add solar forecast" }).click();
+    await modal.getByLabel("Title").fill("Second roof");
+    await modal.getByLabel("Provider").selectOption("Demo PV Forecast");
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    await load.arrived;
+    await deleteTariff(modal, solar, 0);
+    await load.release();
+    await expect(solar).toContainText(["Second roof"]);
+    await expect(page.getByText(/PUT .*config\/tariff/)).toHaveCount(0);
+    await page.reload();
+    await expect(solar).toHaveCount(1);
+    await expect(solar).toContainText("Second roof");
+  });
+
   test("currency change", async ({ page }) => {
     await start();
     await page.goto("/#/config");

@@ -1721,15 +1721,25 @@ export default defineComponent({
 			this.refsChange = result.catch(() => {});
 			return result;
 		},
+		// body: loads the stored references and returns the changed ones
+		async putRefs(path: string, body: () => Promise<object>) {
+			const validateStatus = (code: number) => [200, 202, 400].includes(code);
+			const { status } = await api.put(path, await body(), { validateStatus });
+			// rejected if a referenced device was deleted after loading, try again without it
+			if (status === 400) await api.put(path, await body());
+		},
 		addSiteRef(key: SiteRef, name: string): Promise<void> {
 			return this.changeRefs(async () => {
+				await this.putRefs("/config/site", async () => {
+					await this.loadSite();
+					if (key === "grid") {
+						this.site.grid = name;
+					} else {
+						this.site[key] = [...(this.site[key] || []), name];
+					}
+					return { [key]: this.site[key] };
+				});
 				await this.loadSite();
-				if (key === "grid") {
-					this.site.grid = name;
-				} else {
-					this.site[key] = [...(this.site[key] || []), name];
-				}
-				await this.saveSite(key);
 			});
 		},
 		async meterChanged(result: ModalResult) {
@@ -1744,10 +1754,12 @@ export default defineComponent({
 					const name = this.meters.find((m) => m.id === result.id)?.name;
 					if (name) {
 						await this.changeRefs(async () => {
-							await this.loadSite();
-							const ext = (this.site.ext || []).filter((n) => n !== name);
-							const consumer = [...(this.site.consumer || []), name];
-							await api.put("/config/site", { ext, consumer });
+							await this.putRefs("/config/site", async () => {
+								await this.loadSite();
+								const ext = (this.site.ext || []).filter((n) => n !== name);
+								const consumer = [...(this.site.consumer || []), name];
+								return { ext, consumer };
+							});
 							await this.loadSite();
 						});
 					}
@@ -1795,17 +1807,19 @@ export default defineComponent({
 		async tariffChanged(result: ModalResult) {
 			try {
 				if (result.action === "added") {
-					await this.changeRefs(async () => {
-						await this.loadTariffRefs();
-						const usage = result.type as TariffType;
-						const name = result.name!;
-						if (usage === "solar") {
-							this.tariffRefs.solar.push(name);
-						} else {
-							this.tariffRefs[usage] = name;
-						}
-						await api.put("/config/tariff", this.tariffRefs);
-					});
+					const usage = result.type as TariffType;
+					const name = result.name!;
+					await this.changeRefs(() =>
+						this.putRefs("/config/tariff", async () => {
+							await this.loadTariffRefs();
+							if (usage === "solar") {
+								this.tariffRefs.solar.push(name);
+							} else {
+								this.tariffRefs[usage] = name;
+							}
+							return this.tariffRefs;
+						})
+					);
 				}
 				if (result.action === "removed") {
 					await this.changeRefs(this.loadTariffRefs);
@@ -1871,13 +1885,6 @@ export default defineComponent({
 		},
 		siteChanged() {
 			this.loadDirty();
-		},
-		async saveSite(key: keyof SiteConfig) {
-			const body = key ? { [key]: this.site[key] } : this.site;
-			await api.put("/config/site", body);
-			await this.loadSite();
-			await this.loadDirty();
-			this.updateValues();
 		},
 		todo() {
 			alert("not implemented yet");

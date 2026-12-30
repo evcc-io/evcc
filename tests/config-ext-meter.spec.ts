@@ -86,6 +86,41 @@ test.describe("ext meter", async () => {
     await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Pool pump"]);
   });
 
+  test("new meter is assigned if another one is deleted meanwhile", async ({ page }) => {
+    await page.goto("/#/config");
+    await createAdditionalMeter(page, "Heat pump", "1000");
+    const ext = page.getByTestId("ext");
+    await expect(ext).toHaveCount(1);
+    const dirty = page.waitForResponse(/config\/dirty$/);
+    await page.reload();
+    await dirty;
+
+    const load = await holdResponse(page, "GET", /config\/site$/);
+    await createAdditionalMeter(page, "Pool pump", "500");
+    await load.arrived;
+    await ext.first().getByRole("button", { name: "edit" }).click();
+    const modal = page.getByTestId("meter-modal");
+    await modal.getByRole("button", { name: "Delete" }).click();
+    await expectModalHidden(modal);
+    await load.release();
+    await expect(ext).toContainText(["Pool pump"]);
+    await expect(page.getByText(/PUT .*config\/site/)).toHaveCount(0);
+    await page.reload();
+    await expect(ext).toHaveCount(1);
+    await expect(ext).toContainText("Pool pump");
+  });
+
+  test("rejected assignment is reported", async ({ page }) => {
+    await page.goto("/#/config");
+    await page.route("**/api/config/site", (route) =>
+      route.request().method() === "PUT"
+        ? route.fulfill({ status: 400, json: { error: "rejected" } })
+        : route.fallback()
+    );
+    await createAdditionalMeter(page, "Heat pump", "1000");
+    await expect(page.getByText(/PUT .*config\/site/)).toHaveCount(1);
+  });
+
   test("template-based ext meter", async ({ page }) => {
     await page.goto("/#/config");
     await expect(page.getByTestId("ext")).toHaveCount(0);
@@ -142,7 +177,7 @@ test.describe("ext meter", async () => {
     await restart(CONFIG_GRID_ONLY);
     await page.reload();
     await expect(page.getByTestId("ext")).toHaveCount(0);
-    await expect(page.getByTestId("fatal-error")).not.toBeVisible();
+    await expect(page.getByTestId("notification-icon")).not.toBeVisible();
   });
 
   test("convert charge ext meter to consumer", async ({ page }) => {
@@ -173,7 +208,7 @@ test.describe("ext meter", async () => {
     await expect(page.getByTestId("ext")).toHaveCount(0);
     await expect(page.getByTestId("consumer")).toHaveCount(1);
     await expect(page.getByTestId("consumer")).toContainText("Fridge");
-    await expect(page.getByTestId("fatal-error")).not.toBeVisible();
+    await expect(page.getByTestId("notification-icon")).not.toBeVisible();
   });
 
   test("convert option hidden for non-charge ext meter", async ({ page }) => {
