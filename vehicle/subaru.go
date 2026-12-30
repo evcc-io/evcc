@@ -1,5 +1,7 @@
 package vehicle
 
+// upstream: https://github.com/G-Two/subarulink subarulink
+
 import (
 	"fmt"
 	"time"

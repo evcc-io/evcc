@@ -13,7 +13,7 @@ import (
 )
 
 // https://github.com/bimmerconnected/bimmer_connected
-// https://github.com/TA2k/ioBroker.bmw
+// upstream: https://github.com/TA2k/ioBroker.bmw main.js
 
 // API is an api.Vehicle implementation for BMW cars
 type API struct {

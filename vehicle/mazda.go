@@ -11,7 +11,7 @@ import (
 	mazda "github.com/tah78/mazda-go"
 )
 
-// https://github.com/fano0001/home-assistant-mazda-6e
+// upstream: https://github.com/fano0001/home-assistant-mazda-6e custom_components
 
 // Mazda is an api.Vehicle implementation for the Mazda 6e and CX-6e. Both models
 // share the app backend. Login happens in the ui via evcc's provider auth.
