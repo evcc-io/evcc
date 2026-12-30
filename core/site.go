@@ -1659,38 +1659,25 @@ func (site *Site) loopLoadpoints(next chan<- updater) {
 }
 
 // updateAfterStartup updates all loadpoints once, the control loop would let them wait for their turn.
-// It returns false if stopped.
-func (site *Site) updateAfterStartup(stopC <-chan struct{}) bool {
+// Without site power they can only reduce or stop: vehicles take time to draw a new offer,
+// until then a circuit would grant its headroom to each loadpoint.
+func (site *Site) updateAfterStartup(stopC <-chan struct{}) {
 	// errors have already been logged by the first update
 	consumption, _ := site.tariffRates(api.TariffUsagePlanner)
 	feedin, _ := site.tariffRates(api.TariffUsageFeedIn)
 
-	for _, lp := range startupOrder(site.activeLoadpoints()) {
+	for _, lp := range site.activeLoadpoints() {
 		select {
 		case <-stopC:
-			return false
 		default:
-		}
-
-		// vehicles take time to draw a new offer, until then the circuit would grant its headroom to each loadpoint
-		if lp.GetCircuit() != nil {
 			lp.Update(nil, 0, consumption, feedin, false, false, 0, nil, nil, site.dimState)
-			continue
-		}
-
-		site.update(lp)
-	}
-
-	// requests queued meanwhile would offer the same headroom again, in a circuit they wait for their turn
-	for range len(site.lpUpdateChan) {
-		if lp := <-site.lpUpdateChan; lp.GetCircuit() != nil {
-			lp.dequeued()
-		} else {
-			site.lpUpdateChan <- lp
 		}
 	}
 
-	return true
+	// requests queued meanwhile would offer the same headroom again
+	for len(site.lpUpdateChan) > 0 {
+		(<-site.lpUpdateChan).dequeued()
+	}
 }
 
 // Run is the main control loop. It reacts to trigger events by
@@ -1710,9 +1697,7 @@ func (site *Site) Run(stopC chan struct{}, interval time.Duration) {
 
 	site.update(<-loadpointChan) // start immediately
 
-	if !site.updateAfterStartup(stopC) {
-		return
-	}
+	site.updateAfterStartup(stopC)
 
 	for tick := time.Tick(interval); ; {
 		select {
