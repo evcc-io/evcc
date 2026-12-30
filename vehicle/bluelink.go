@@ -1,5 +1,7 @@
 package vehicle
 
+// upstream: https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api hyundai_kia_connect_api
+
 import (
 	"fmt"
 	"strings"
@@ -11,7 +13,7 @@ import (
 	"github.com/evcc-io/evcc/vehicle/bluelink"
 )
 
-// https://github.com/Hacksore/bluelinky
+// upstream: https://github.com/Hacksore/bluelinky src
 // https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api/pull/353/files
 
 // Bluelink is an api.Vehicle implementation

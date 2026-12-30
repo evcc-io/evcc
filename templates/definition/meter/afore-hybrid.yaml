@@ -30,6 +30,9 @@ render: |
       address: 535 # Pgrid (S32, W, positive = import)
       type: input
       decode: int32
+    block: # 529-536
+      register: 529
+      count: 8
   currents:
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -59,18 +62,27 @@ render: |
       address: 529 # Pgrid R (S32, W)
       type: input
       decode: int32
+    block: # 529-536
+      register: 529
+      count: 8
   - source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
       address: 531 # Pgrid S (S32, W)
       type: input
       decode: int32
+    block: # 529-536
+      register: 529
+      count: 8
   - source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
       address: 533 # Pgrid T (S32, W)
       type: input
       decode: int32
+    block: # 529-536
+      register: 529
+      count: 8
   energy:
     source: modbus
     {{- include "modbus" . | indent 2 }}
