@@ -65,8 +65,7 @@ type Vestel struct {
 	conn    *modbus.Connection
 	enabled bool
 	current uint16
-	phases  int  // last written, 0 if unknown
-	only1p  bool // charger reports a single-phase installation
+	phases  int // last written, 0 if unknown
 }
 
 func init() {
@@ -194,7 +193,7 @@ func (wb *Vestel) Enable(enable bool) error {
 		u = wb.current
 
 		// a soft reset re-initializes the phase register without switching, only a write applies it.
-		// Must not prevent charging.
+		// Must not prevent charging: 3p is rejected if the charger is configured as 1p.
 		if wb.phases > 0 {
 			if err := wb.phases1p3p(wb.phases); err != nil {
 				wb.log.WARN.Printf("confirm %dp: %v", wb.phases, err)
@@ -326,27 +325,12 @@ func (wb *Vestel) Voltages() (float64, float64, float64, error) {
 
 // phases1p3p implements the api.PhaseSwitcher interface
 func (wb *Vestel) phases1p3p(phases int) error {
-	if phases == 3 {
-		b, err := wb.conn.ReadInputRegisters(vestelRegNumberPhases, 1)
-		if err != nil {
-			return err
-		}
-
-		only1p := binary.BigEndian.Uint16(b) == 0
-		if only1p && !wb.only1p {
-			wb.log.WARN.Println("charger reports single-phase installation and will not switch to 3p, check current limiter settings in the charger's web interface")
-		}
-		wb.only1p = only1p
+	_, err := wb.conn.WriteSingleRegister(vestelRegPhasesSwitch, uint16((phases-1)>>1))
+	if err == nil {
+		wb.phases = phases
 	}
 
-	// a refused 3p must not prevent charging, measured phases tell the actual state
-	if _, err := wb.conn.WriteSingleRegister(vestelRegPhasesSwitch, uint16((phases-1)>>1)); err != nil && (phases == 1 || !wb.only1p) {
-		return err
-	}
-
-	wb.phases = phases
-
-	return nil
+	return err
 }
 
 // Identify implements the api.Identifier interface
