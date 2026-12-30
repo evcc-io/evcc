@@ -87,7 +87,7 @@ func WriteFailsafeConsumptionLimit(ctx context.Context, log *util.Logger, uc uca
 
 	bo := backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(limitTimeout))
 	if err := backoff.Retry(func() error {
-		_, err := uc.WriteFailsafeConsumptionActivePowerLimit(entity, power, nil)
+		_, err := uc.WriteFailsafeConsumptionActivePowerLimit(entity, power)
 		return err
 	}, backoff.WithContext(bo, ctx)); err != nil && ctx.Err() == nil {
 		log.WARN.Printf("failsafe consumption limit: %v", err)

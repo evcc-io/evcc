@@ -132,10 +132,8 @@ func TestLPC_FailsafeLimit(t *testing.T) {
 	lpc.EXPECT().WriteConsumptionLimit(entity, mock.Anything, mock.Anything).Run(ackWrite).Return(new(model.MsgCounterType), nil)
 	lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCFailsafe).Return(true)
 	lpc.EXPECT().
-		WriteFailsafeConsumptionActivePowerLimit(entity, 4200.0, mock.Anything).
-		Run(func(_ spineapi.EntityRemoteInterface, value float64, _ func(model.ResultDataType, model.MsgCounterType)) {
-			written <- value
-		}).
+		WriteFailsafeConsumptionActivePowerLimit(entity, 4200.0).
+		Run(func(_ spineapi.EntityRemoteInterface, value float64) { written <- value }).
 		Return(new(model.MsgCounterType), nil)
 
 	c.UseCaseEvent(nil, entity, eglpc.UseCaseSupportUpdate)

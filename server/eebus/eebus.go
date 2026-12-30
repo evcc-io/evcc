@@ -16,6 +16,7 @@ import (
 	"github.com/evcc-io/eebus-go/usecases/cem/evcc"
 	"github.com/evcc-io/eebus-go/usecases/cem/evcem"
 	"github.com/evcc-io/eebus-go/usecases/cem/evsecc"
+	"github.com/evcc-io/eebus-go/usecases/cem/evsoc"
 	"github.com/evcc-io/eebus-go/usecases/cem/ohpcf"
 	"github.com/evcc-io/eebus-go/usecases/cem/opev"
 	"github.com/evcc-io/eebus-go/usecases/cem/oscev"
@@ -23,7 +24,6 @@ import (
 	cslpp "github.com/evcc-io/eebus-go/usecases/cs/lpp"
 	eglpc "github.com/evcc-io/eebus-go/usecases/eg/lpc"
 	eglpp "github.com/evcc-io/eebus-go/usecases/eg/lpp"
-	"github.com/evcc-io/eebus-go/usecases/ma/evsoc"
 	"github.com/evcc-io/eebus-go/usecases/ma/mdt"
 	"github.com/evcc-io/eebus-go/usecases/ma/mgcp"
 	"github.com/evcc-io/eebus-go/usecases/ma/mpc"
@@ -46,7 +46,7 @@ type CustomerEnergyManagement struct {
 	EvseCC ucapi.CemEVSECCInterface
 	EvCC   ucapi.CemEVCCInterface
 	EvCem  ucapi.CemEVCEMInterface
-	EvSoc  ucapi.MaEVSOCInterface
+	EvSoc  ucapi.CemEVSOCInterface
 	OpEV   ucapi.CemOPEVInterface
 	OscEV  ucapi.CemOSCEVInterface
 	OHPCF  ucapi.CemOHPCFInterface
@@ -315,8 +315,8 @@ func NewServer(other Config) (*EEBus, error) {
 
 		// controllable system
 		c.cs = ControllableSystem{
-			CsLPCInterface: csplc.NewLPC(localEntity, c.ucCallback, true),
-			CsLPPInterface: cslpp.NewLPP(localEntity, c.ucCallback, true),
+			CsLPCInterface: csplc.NewLPC(localEntity, c.ucCallback),
+			CsLPPInterface: cslpp.NewLPP(localEntity, c.ucCallback),
 		}
 	}
 
