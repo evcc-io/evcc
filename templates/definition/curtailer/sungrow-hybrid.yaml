@@ -35,8 +35,8 @@ params:
       de: Verwende percent, wenn die Firmware Schreibzugriffe auf das Wattregister ablehnt und das Prozentregister unterstützt.
       en: Use percent if the firmware rejects writes to the watt register and supports the ratio register.
     type: choice
-    choice: ["watt", "percent"]
-    default: watt
+    choice: ["power", "percent"]
+    default: power
     advanced: true
 render: |
   type: custom
