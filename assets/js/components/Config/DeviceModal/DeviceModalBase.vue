@@ -1188,6 +1188,10 @@ export default defineComponent({
 				if (wasClean) {
 					this.rebaseline();
 				}
+				// not an edit, must not drop a running validation
+				if (this.test.isRunning) {
+					this.testedData = JSON.stringify(this.apiData);
+				}
 			}
 		},
 	},
