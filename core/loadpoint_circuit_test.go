@@ -178,64 +178,45 @@ func TestSetLimitCircuitKeepsMinCurrent(t *testing.T) {
 	}
 }
 
-// chargingMeter draws slightly less than the charger offers, plus home load
+// chargingMeter measures the charger's offer plus home load
 type chargingMeter struct {
 	offered, home float64
 	err           error
 }
 
-func (m *chargingMeter) current() float64 {
-	return m.home + max(0, m.offered-0.7)
-}
-
 func (m *chargingMeter) CurrentPower() (float64, error) {
-	return 230 * m.current(), m.err
+	return 230 * (m.offered + m.home), m.err
 }
 
 func (m *chargingMeter) Currents() (float64, float64, float64, error) {
-	return m.current(), 0, 0, m.err
+	return m.offered + m.home, 0, 0, m.err
 }
 
-// while the circuit meter fails the last reading must not be applied repeatedly
+// while the circuit meter fails the same headroom must not be granted in every cycle
 func TestSetLimitCircuitMeterFailure(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		home     float64
-		expected float64
-	}{
-		{"within limit", 0, 16},
-		{"full circuit", 4.7, 15},
-		{"overload is reduced once", 10, 10},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
+	charge := &chargingMeter{offered: 6}
+	meter := &chargingMeter{offered: 6, home: 10}
 
-			charge := &chargingMeter{offered: 16}
-			meter := &chargingMeter{offered: 16, home: tc.home}
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, meter, time.Hour)
+	require.NoError(t, err)
 
-			c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, meter, time.Hour)
-			require.NoError(t, err)
+	chg := api.NewMockCharger(gomock.NewController(t))
+	chg.EXPECT().MaxCurrent(gomock.Any()).DoAndReturn(func(current int64) error {
+		charge.offered = float64(current)
+		return nil
+	}).AnyTimes()
 
-			chg := api.NewMockCharger(ctrl)
-			chg.EXPECT().MaxCurrent(gomock.Any()).DoAndReturn(func(current int64) error {
-				charge.offered = float64(current)
-				return nil
-			}).AnyTimes()
+	lp := meterlessLoadpoint(chg, c, api.StatusC, 6)
+	lp.chargeMeter = newChargeMeter(charge)
 
-			lp := meterlessLoadpoint(chg, c, api.StatusC, 16)
-			lp.chargeMeter = newChargeMeter(charge)
+	siteCycle(t, c, lp)
+	meter.err = backoff.Permanent(errors.New("offline"))
 
-			siteCycle(t, c, lp)
-			meter.err = backoff.Permanent(errors.New("offline"))
-
-			for range 6 {
-				require.NoError(t, lp.setLimit(16))
-				lp.UpdateChargePowerAndCurrents()
-				require.Error(t, c.Update([]api.CircuitLoad{lp}))
-			}
-
-			assert.True(t, lp.enabled)
-			assert.Equal(t, tc.expected, lp.offeredCurrent)
-		})
+	for range 3 {
+		require.NoError(t, lp.setLimit(16))
+		lp.UpdateChargePowerAndCurrents()
+		require.Error(t, c.Update([]api.CircuitLoad{lp}))
 	}
+
+	assert.Equal(t, 10.0, lp.offeredCurrent)
 }
