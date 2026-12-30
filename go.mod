@@ -14,7 +14,7 @@ require (
 	github.com/WulfgarW/sensonet v0.0.9
 	github.com/andig/go-powerwall v0.3.0
 	github.com/andig/gosunspec v0.0.0-20261216172703-ad107c3b3d3a
-	github.com/andig/mbserver v0.0.0-20261230221344-0ecb6c5ee54e
+	github.com/andig/mbserver v0.0.0-20261230222149-41b2e348da64
 	github.com/asaskevich/EventBus v0.0.0-20200907212545-49d423059eef
 	github.com/basgys/goxml2json v1.1.0
 	github.com/benbjohnson/clock v1.3.5
