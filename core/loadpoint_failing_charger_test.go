@@ -165,6 +165,7 @@ func TestPartlyFailingCharger(t *testing.T) {
 					assert.LessOrEqual(t, current, 32.0)
 					assert.LessOrEqual(t, power, 32*690.0)
 				}
+				assert.Equal(t, lp.GetChargePower(), lp.UpdateChargePowerAndCurrents())
 			})
 		}
 	}

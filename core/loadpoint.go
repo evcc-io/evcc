@@ -2266,17 +2266,16 @@ func (lp *Loadpoint) UpdateChargePowerAndCurrents() float64 {
 			lp.log.WARN.Printf("charge power must not be negative: %.0f", power)
 		}
 	} else {
-		power = 0
 		lp.log.ERROR.Printf("charge power: %v", err)
 
 		// the last reading may be outdated, assume the offered power
-		var offered float64
+		power = 0
 		if lp.charging() {
-			offered = grid.CurrentToPower(lp.offeredCurrent, lp.ActivePhases())
+			power = grid.CurrentToPower(lp.offeredCurrent, lp.ActivePhases())
 		}
 
 		lp.Lock()
-		lp.chargePower = offered
+		lp.chargePower = power
 		lp.Unlock()
 	}
 
