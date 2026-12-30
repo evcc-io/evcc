@@ -118,13 +118,7 @@ func NewEgo(ctx context.Context, embed *embed, settings modbus.TcpSettings) (api
 }
 
 func (wb *Ego) heartbeat(ctx context.Context, timeout time.Duration) {
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, timeout) {
 		if power := int16(atomic.LoadUint32(&wb.power)); power > 0 {
 			enabled, err := wb.Enabled()
 			if err == nil && enabled {
