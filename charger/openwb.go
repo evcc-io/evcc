@@ -164,13 +164,7 @@ func NewOpenWB(ctx context.Context, log *util.Logger, mqttconf mqtt.Config, id i
 	}
 
 	go func() {
-		for tick := time.Tick(openwb.HeartbeatInterval); ; {
-			select {
-			case <-tick:
-			case <-ctx.Done():
-				return
-			}
-
+		for range util.WaitTicks(ctx, openwb.HeartbeatInterval) {
 			if err := heartbeatS(1); err != nil {
 				log.ERROR.Printf("heartbeat: %v", err)
 			}

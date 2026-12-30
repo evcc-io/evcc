@@ -34,12 +34,13 @@ func bo(ctx context.Context) backoff.BackOff {
 // ticks yields immediately and then at every interval until ctx is done
 func ticks(ctx context.Context, interval time.Duration) func(yield func() bool) {
 	return func(yield func() bool) {
-		tick := time.Tick(interval)
+		if ctx.Err() != nil || !yield() {
+			return
+		}
 
-		for ctx.Err() == nil && yield() {
-			select {
-			case <-tick:
-			case <-ctx.Done():
+		for range util.WaitTicks(ctx, interval) {
+			if !yield() {
+				return
 			}
 		}
 	}

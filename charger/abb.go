@@ -103,13 +103,7 @@ func NewABB(ctx context.Context, settings modbus.Settings) (api.Charger, error) 
 }
 
 func (wb *ABB) heartbeat(ctx context.Context) {
-	for tick := time.Tick(30 * time.Second); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, 30*time.Second) {
 		if _, err := wb.status(); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}
