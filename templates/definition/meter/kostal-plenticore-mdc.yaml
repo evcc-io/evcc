@@ -36,7 +36,14 @@ params:
     advanced: true
   - preset: battery-params
   - name: capacity
-    service: modbus/read?address=1563&type=holding&encoding=float32&wordorder={endianness}&scale=0.001&{modbus}
+    default:
+      source: modbus
+      register:
+        address: 1563 # Battery work capacity, sum of all batteries (Wh)
+        type: holding
+        decode: float32{{ if ne .endianness "big" }}s{{ end }}
+      scale: 0.001 # Wh to kWh
+    advanced: true
   - name: minsoc
     service: modbus/read?address=1557&type=holding&encoding=float32&wordorder={endianness}&{modbus}
   - name: maxsoc
@@ -124,5 +131,7 @@ render: |
               type: writemultiple
               encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
       {{- end }}
-  {{- include "battery-params" . }}
+  capacity: {{ .capacity:default }}
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "battery-power" . }}
   gridchargepower: {{ .gridchargepower }} # W
