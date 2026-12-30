@@ -708,6 +708,9 @@ func (wb *BenderCC) Diagnose() {
 	if !wb.proto15 {
 		return
 	}
+	if b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesHemsMode, 1); err == nil {
+		fmt.Printf("\tHEMS Mode:\t%d\n", binary.BigEndian.Uint16(b))
+	}
 	if b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesPowerLimitMin, 2); err == nil {
 		fmt.Printf("\tPower Limit Range:\t%d-%d W\n", binary.BigEndian.Uint16(b), binary.BigEndian.Uint16(b[2:]))
 	}
