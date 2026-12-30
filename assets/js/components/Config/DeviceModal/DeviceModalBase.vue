@@ -943,9 +943,12 @@ export default defineComponent({
 			const { type } = this.template.Auth;
 			// include the template name so the backend can resolve masked fields
 			const values = { ...this.authValues, template: this.templateName };
-			this.checkedAuthValues = JSON.stringify(this.authValues);
+			const checkedAuthValues = JSON.stringify(this.authValues);
+			this.checkedAuthValues = checkedAuthValues;
 			this.auth.loading = true;
 			const result = await this.device.checkAuth(type, values, this.id);
+			// edited while checking, the result no longer applies
+			if (JSON.stringify(this.authValues) !== checkedAuthValues) return;
 			this.auth.loading = false;
 			if (result.success) {
 				// login already exists
