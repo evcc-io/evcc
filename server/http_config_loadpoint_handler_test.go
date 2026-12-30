@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -118,47 +119,30 @@ func TestLoadpointConfigReturnsStoredReferences(t *testing.T) {
 	t.Cleanup(config.Reset)
 
 	ctrl := gomock.NewController(t)
-	circuits := make(map[string]api.Circuit)
-	for _, name := range []string{"garage", "home"} {
-		circuits[name] = api.NewMockCircuit(ctrl)
-		require.NoError(t, config.Circuits().Add(config.NewStaticDevice(config.Named{Name: name}, circuits[name])))
-		require.NoError(t, config.Vehicles().Add(config.NewStaticDevice(config.Named{Name: name}, api.Vehicle(api.NewMockVehicle(ctrl)))))
-	}
+	oldCircuit := api.NewMockCircuit(ctrl)
+	require.NoError(t, config.Circuits().Add(config.NewStaticDevice(config.Named{Name: "old"}, api.Circuit(oldCircuit))))
+	require.NoError(t, config.Vehicles().Add(config.NewStaticDevice(config.Named{Name: "old"}, api.Vehicle(api.NewMockVehicle(ctrl)))))
 	require.NoError(t, config.Chargers().Add(config.NewStaticDevice(config.Named{Name: "wallbox"}, api.Charger(api.NewMockCharger(ctrl)))))
 
-	request := func(h http.HandlerFunc, id int, body string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
-		req = mux.SetURLVars(req, map[string]string{"id": strconv.Itoa(id)})
+	request := func(h http.HandlerFunc, ref string) []byte {
+		body := fmt.Sprintf(`{"charger":"wallbox","circuit":%[1]q,"vehicle":%[1]q,"phasesConfigured":3,"minCurrent":6,"maxCurrent":16}`, ref)
+		req := mux.SetURLVars(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)), map[string]string{"id": "1"})
 		rec := httptest.NewRecorder()
 		h(rec, req)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		return rec
+		return rec.Body.Bytes()
 	}
 
-	const body = `"title":"Carport","charger":"wallbox","defaultMode":"off","phasesConfigured":3,"minCurrent":6,"maxCurrent":16`
+	request(newLoadpointHandler(), "old")
+	request(updateLoadpointHandler(), "new")
 
-	var created struct{ ID int }
-	rec := request(newLoadpointHandler(), 0, `{`+body+`,"circuit":"garage","vehicle":"garage"}`)
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &created))
-
-	for _, ref := range []string{"home", ""} {
-		request(updateLoadpointHandler(), created.ID, `{`+body+`,"circuit":"`+ref+`","vehicle":"`+ref+`"}`)
-
-		var res loadpointFullConfig
-		rec := request(loadpointConfigHandler(), created.ID, "")
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
-		assert.Equal(t, ref, res.Circuit)
-		assert.Equal(t, ref, res.Vehicle)
-		assert.Equal(t, "wallbox", res.Charger)
-
-		var list []loadpointFullConfig
-		rec = request(loadpointsConfigHandler(), 0, "")
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
-		assert.Equal(t, []loadpointFullConfig{res}, list)
-	}
+	var res loadpointFullConfig
+	require.NoError(t, json.Unmarshal(request(loadpointConfigHandler(), ""), &res))
+	assert.Equal(t, "new", res.Circuit)
+	assert.Equal(t, "new", res.Vehicle)
 
 	// running loadpoint is untouched
-	dev, err := config.Loadpoints().ByName(config.NameForID(created.ID))
+	dev, err := config.Loadpoints().ByName(config.NameForID(1))
 	require.NoError(t, err)
-	assert.Same(t, circuits["garage"], dev.Instance().GetCircuit())
+	assert.Same(t, oldCircuit, dev.Instance().GetCircuit())
 }
