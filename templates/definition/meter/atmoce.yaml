@@ -489,53 +489,27 @@ render: |
     source: convert
     convert: bool2int
     set:
-      source: watchdog
-      timeout: {{ .watchdog }}
-      reset: 0
-      set:
-        source: ifelse
-        if:
-          source: sequence
-          set:
-            - source: const
-              value: 1 # Remote Communication
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60301 # Energy Storage Communication Control Mode
-                  type: writemultiple
-                  decode: uint16
-            - source: const
-              value: 0 # Set grid import limit to 0W
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60326 # Grid Maximum Import Power (kW * 1000)
-                  type: writemultiple
-                  encoding: uint32
-        else:
-          source: sequence
-          set:
-            - source: const
-              value: 0xFFFFFFFF # No limit
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60326 # Grid Maximum Import Power (kW * 1000)
-                  type: writemultiple
-                  encoding: uint32
-            - source: const
-              value: 0 # Local control
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60301 # Energy Storage Communication Control Mode
-                  type: writemultiple
-                  decode: uint16
+      source: ifelse
+      if:
+        source: const
+        value: 0 # Set grid import limit to 0W
+        set:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 60326 # Grid Maximum Import Power (kW * 1000)
+            type: writemultiple
+            encoding: uint32
+      else:
+        source: const
+        value: 0xFFFFFFFF # No limit
+        set:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 60326 # Grid Maximum Import Power (kW * 1000)
+            type: writemultiple
+            encoding: uint32
   dimmed:
     source: go
     in:
@@ -548,16 +522,7 @@ render: |
             address: 60326 # Grid Maximum Import Power (kW * 1000)
             type: holding
             decode: uint32
-      - name: controlmode
-        type: int
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 60301 # Energy Storage Communication Control Mode
-            type: holding
-            decode: uint16
-    script: limit == 0 && controlmode == 1
+    script: limit == 0
   {{- end }}
   {{- include "battery-minmaxsoc" . }}
   {{- end }}
