@@ -884,7 +884,6 @@ export default defineComponent({
 			meters: [] as ConfigMeter[],
 			tempSensors: [] as ConfigTempSensor[],
 			loadpoints: [] as ConfigLoadpoint[],
-			circuitAssignments: {} as Record<number, string | null>,
 			circuitAssignmentPending: false,
 			circuitAssignmentError: "",
 			circuitAssignmentRevision: 0,
@@ -937,10 +936,7 @@ export default defineComponent({
 				id: lp.id,
 				name: lp.name,
 				title: lp.title,
-				circuit:
-					lp.id !== undefined && lp.id in this.circuitAssignments
-						? this.circuitAssignments[lp.id]
-						: lp.circuit || null,
+				circuit: lp.circuit || null,
 				editable: lp.id !== undefined && !lp.disable,
 				heating: this.deviceValues.charger[lp.charger]?.heating?.value === true,
 			}));
@@ -1559,8 +1555,7 @@ export default defineComponent({
 			try {
 				const { data } = await api.get(`config/loadpoints/${id}`);
 				await api.put(`config/loadpoints/${id}`, { ...data, circuit: circuit ?? "" });
-				// Live static references remain unchanged until restart
-				this.circuitAssignments[id] = circuit;
+				await this.loadLoadpoints();
 				this.circuitAssignmentFlash = circuit === null ? undefined : id;
 				this.circuitAssignmentRevision++;
 				await this.loadDirty();

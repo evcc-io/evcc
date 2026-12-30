@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"slices"
 	"sync"
 	"time"
@@ -21,10 +22,10 @@ type SmartEnergy struct {
 var _ api.Tariff = (*SmartEnergy)(nil)
 
 func init() {
-	registry.Add("smartenergy", NewSmartEnergyFromConfig)
+	registry.AddCtx("smartenergy", NewSmartEnergyFromConfig)
 }
 
-func NewSmartEnergyFromConfig(other map[string]any) (api.Tariff, error) {
+func NewSmartEnergyFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		embed `mapstructure:",squash"`
 	}
@@ -43,19 +44,19 @@ func NewSmartEnergyFromConfig(other map[string]any) (api.Tariff, error) {
 		data:  util.NewMonitor[api.Rates](2 * time.Hour),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *SmartEnergy) run(done chan error) {
+func (t *SmartEnergy) run(ctx context.Context, done chan error) {
 	var once sync.Once
 	client := request.NewHelper(t.log)
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		var res smartenergy.Prices
 
 		if err := backoff.Retry(func() error {
 			return backoffPermanentError(client.GetJSON(smartenergy.URI, &res))
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

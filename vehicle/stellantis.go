@@ -13,7 +13,7 @@ import (
 	stellantis "github.com/fwelvering/stellantis-ssdp"
 )
 
-// https://github.com/hass-uconnect/py-stellantis-ssdp
+// upstream: https://github.com/hass-uconnect/py-stellantis-ssdp
 
 func init() {
 	registry.Add("stellantis", NewStellantisFromConfig)

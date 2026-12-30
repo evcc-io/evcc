@@ -606,13 +606,7 @@ func (wb *FoxESSEVC) applySetpoint(val uint16) error {
 // last EMS command only for the duration of the command validity window (foxRegTimeValidity, §2.34)
 // and reverts to its max supported power once it expires, so the interval must be shorter than that window.
 func (wb *FoxESSEVC) heartbeat(ctx context.Context, interval time.Duration) {
-	for tick := time.Tick(interval); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, interval) {
 		active := wb.vehiclePhases()
 
 		wb.mu.Lock()
