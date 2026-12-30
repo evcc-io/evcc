@@ -299,18 +299,20 @@ func (c *OCPP) phasesExceeded(status core.ChargePointStatus) bool {
 		return false
 	}
 
+	// a station converting the limit at low grid voltage exceeds the offer slightly
 	phases := c.lp.ActivePhases()
-	if phases == c.profilePhases || c.lp.GetMaxPhaseCurrent() <= offered+1 {
+	if phases >= c.profilePhases || c.lp.GetMaxPhaseCurrent() <= 1.1*offered+1 {
 		c.exceededSince = time.Time{}
 	} else if c.exceededSince.IsZero() {
 		c.exceededSince = time.Now()
 	}
 
-	// status updates may follow within seconds, wait for new meter values
-	exceeded := !c.exceededSince.IsZero() && time.Since(c.exceededSince) >= c.meterInterval+10*time.Second
+	// wait until meter values from before a lower offer have expired
+	exceeded := !c.exceededSince.IsZero() && time.Since(c.exceededSince) >= max(c.meterInterval+10*time.Second, ocpp.Timeout)
 
 	// a corrected limit is too low once the vehicle uses more phases
-	if exceeded || c.exceededPhases > 0 && phases > c.exceededPhases {
+	if phases != c.exceededPhases && (exceeded || c.exceededPhases > 0 && phases > c.exceededPhases) {
+		c.log.DEBUG.Printf("correcting power limit: %dp -> %dp", c.profilePhases, phases)
 		c.exceededPhases = phases
 	}
 
@@ -531,6 +533,7 @@ func (c *OCPP) MaxCurrentMillis(current float64) error {
 func (c *OCPP) phases1p3p(phases int) error {
 	c.phases = phases
 	c.exceededPhases = 0
+	c.exceededSince = time.Time{}
 
 	enabled, err := c.Enabled()
 	if err != nil {

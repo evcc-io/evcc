@@ -320,6 +320,12 @@ func (suite *ocppTestSuite) TestPowerLimitSinglePhaseVehicle() {
 	active, current = 1, 16
 	expect()
 
+	// station converts the limit at 207 V
+	current = 17.8
+	expect()
+	assert.True(t, c.exceededSince.IsZero())
+	current = 16
+
 	// the vehicle or its meter follow a lower offer late
 	require.NoError(t, c.MaxCurrent(8))
 	expect(5520)
