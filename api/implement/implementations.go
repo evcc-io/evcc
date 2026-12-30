@@ -326,6 +326,21 @@ func (i *iMeterEnergy) TotalEnergy() (float64, error) {
 	return i.meterEnergy0()
 }
 
+func MeterPeakPower(meterPeakPower0 func() (float64, error)) api.MeterPeakPower {
+	if meterPeakPower0 == nil {
+		return nil
+	}
+	return &iMeterPeakPower{meterPeakPower0}
+}
+
+type iMeterPeakPower struct {
+	meterPeakPower0 func() (float64, error)
+}
+
+func (i *iMeterPeakPower) PeakPower() (float64, error) {
+	return i.meterPeakPower0()
+}
+
 func MeterReturnEnergy(meterReturnEnergy0 func() (float64, error)) api.MeterReturnEnergy {
 	if meterReturnEnergy0 == nil {
 		return nil

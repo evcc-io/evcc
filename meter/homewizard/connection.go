@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/transport"
@@ -115,6 +116,18 @@ func (c *Connection) TotalEnergy() (float64, error) {
 		return res.TotalPowerExportT1kWh + res.TotalPowerExportT2kWh + res.TotalPowerExportT3kWh + res.TotalPowerExportT4kWh, err
 	}
 	return res.TotalPowerImportT1kWh + res.TotalPowerImportT2kWh + res.TotalPowerImportT3kWh + res.TotalPowerImportT4kWh, err
+}
+
+// PeakPower implements the api.MeterPeakPower interface
+func (c *Connection) PeakPower() (float64, error) {
+	res, err := c.dataG.Get()
+	if err != nil {
+		return 0, err
+	}
+	if res.MontlyPowerPeakW == nil {
+		return 0, api.ErrNotAvailable
+	}
+	return *res.MontlyPowerPeakW, nil
 }
 
 // Currents implements the api.PhaseCurrents interface

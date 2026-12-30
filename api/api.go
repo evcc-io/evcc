@@ -25,6 +25,12 @@ type MeterReturnEnergy interface {
 	ReturnEnergy() (float64, error)
 }
 
+// MeterPeakPower provides the meter's own peak demand for the current
+// billing period in W, as reported by the device rather than derived by evcc.
+type MeterPeakPower interface {
+	PeakPower() (float64, error)
+}
+
 // PhaseCurrents provides per-phase current A
 type PhaseCurrents interface {
 	Currents() (float64, float64, float64, error)

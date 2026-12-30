@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"slices"
 	"time"
 
@@ -32,6 +33,20 @@ func (site *Site) updateGridPeak() {
 			power := *v * 1e3 / tariff.SlotDuration.Hours()
 			days[i] = &power
 			peak = max(peak, power)
+		}
+	}
+
+	// a meter that reports its own billing-grade peak is the authoritative
+	// source for the month's headline figure; evcc's own slot accumulation
+	// above still backs the daily breakdown, which such a meter does not
+	// provide
+	if site.gridMeter != nil {
+		if m, ok := api.Cap[api.MeterPeakPower](site.gridMeter.Instance()); ok {
+			if meterPeak, err := m.PeakPower(); err == nil {
+				peak = meterPeak
+			} else if !errors.Is(err, api.ErrNotAvailable) {
+				site.log.ERROR.Printf("grid peak: %v", err)
+			}
 		}
 	}
 
