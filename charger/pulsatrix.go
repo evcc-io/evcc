@@ -137,7 +137,7 @@ func (c *Pulsatrix) connect(ctx context.Context) error {
 		CompressionMode: websocket.CompressionDisabled,
 	})
 	if err != nil {
-		return fmt.Errorf("websocket dial to pulsatrix SECC at %s failed: %w", c.hostname, err)
+		return fmt.Errorf("websocket dial to %s failed: %w", c.hostname, err)
 	}
 
 	c.setConn(conn)
@@ -150,7 +150,7 @@ func (c *Pulsatrix) connect(ctx context.Context) error {
 
 	atomic.StoreInt32(&c.consecutiveHeartbeatErrors, 0)
 
-	c.log.INFO.Printf("connected to pulsatrix SECC at %s", c.hostname)
+	c.log.INFO.Printf("connected to %s", c.hostname)
 	return nil
 }
 
@@ -163,7 +163,7 @@ func (c *Pulsatrix) run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		c.log.TRACE.Printf("websocket read error on pulsatrix SECC at %s: %v", c.hostname, err)
+		c.log.TRACE.Printf("websocket read error on %s: %v", c.hostname, err)
 
 		select {
 		case <-ctx.Done():
@@ -191,7 +191,7 @@ func (c *Pulsatrix) reconnect(ctx context.Context) error {
 	return backoff.Retry(func() error {
 		err := c.connect(ctx)
 		if err != nil && time.Since(lastErrorLog) >= errorLogInterval {
-			c.log.ERROR.Printf("reconnect to pulsatrix SECC at %s still failing: %v", c.hostname, err)
+			c.log.ERROR.Printf("reconnect to %s still failing: %v", c.hostname, err)
 			lastErrorLog = time.Now()
 		}
 		return err
@@ -237,14 +237,14 @@ func (c *Pulsatrix) getConn() *websocket.Conn {
 func (c *Pulsatrix) write(message string) error {
 	conn := c.getConn()
 	if conn == nil {
-		return fmt.Errorf("websocket not connected to pulsatrix SECC at %s", c.hostname)
+		return fmt.Errorf("websocket not connected to %s", c.hostname)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), request.Timeout)
 	defer cancel()
 
 	if err := conn.Write(ctx, websocket.MessageText, []byte(message)); err != nil {
-		c.log.WARN.Printf("write to pulsatrix SECC at %s failed: %v - trying reconnect", c.hostname, err)
+		c.log.WARN.Printf("write to %s failed: %v - trying reconnect", c.hostname, err)
 		conn.CloseNow() // makes run reconnect
 		return err
 	}
@@ -292,7 +292,7 @@ func (c *Pulsatrix) heartbeat(ctx context.Context) {
 
 				// warn only after consecutive failures
 				if consecutiveErrors >= maxRetries {
-					c.log.WARN.Printf("heartbeat with pulsatrix SECC at %s failed %d times consecutively: %v",
+					c.log.WARN.Printf("heartbeat with %s failed %d times consecutively: %v",
 						c.hostname, consecutiveErrors, err)
 				}
 			} else {
