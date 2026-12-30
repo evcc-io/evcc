@@ -150,9 +150,14 @@ func (lp *Loadpoint) maxActivePhases() int {
 	return min(expect(vehicle), expect(physical), expect(measured), expect(charger))
 }
 
+// getVehiclePhases returns the configured vehicle phases, or 3 if the vehicle was observed to use more
 func (lp *Loadpoint) getVehiclePhases() int {
 	if v := lp.GetVehicle(); v != nil {
-		return v.Phases()
+		phases := v.Phases()
+		if phases > 0 && lp.observed3p {
+			return 3
+		}
+		return phases
 	}
 
 	return 0
