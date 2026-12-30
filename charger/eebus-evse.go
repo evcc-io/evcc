@@ -7,18 +7,18 @@ import (
 	"sync"
 	"time"
 
-	eebusapi "github.com/enbility/eebus-go/api"
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	"github.com/enbility/eebus-go/usecases/cem/evcc"
-	"github.com/enbility/eebus-go/usecases/cem/evcem"
-	spineapi "github.com/enbility/spine-go/api"
-	"github.com/enbility/spine-go/model"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	"github.com/evcc-io/eebus-go/usecases/cem/evcc"
+	"github.com/evcc-io/eebus-go/usecases/cem/evcem"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/grid"
+	spineapi "github.com/evcc-io/spine-go/api"
+	"github.com/evcc-io/spine-go/model"
 	"github.com/samber/lo"
 )
 
@@ -42,8 +42,6 @@ type EEBus struct {
 
 	lastIdentification []string // last non-empty vehicle identification
 	chargedKWh         float64  // last session energy, kept until the next session reports
-
-	comStandard model.DeviceConfigurationKeyValueStringType // last known communication standard
 
 	enabled   bool
 	reconnect bool
@@ -163,20 +161,6 @@ func (c *EEBus) UseCaseEvent(device spineapi.DeviceRemoteInterface, entity spine
 	case evcc.EvConnected:
 		c.ev = entity
 		c.reconnect = true
-		c.comStandard = evcc.EVCCCommunicationStandardUnknown
-
-	case evcc.DataUpdateCommunicationStandard:
-		comStandard, err := c.cem.EvCC.CommunicationStandard(entity)
-		if err != nil {
-			return
-		}
-
-		// the pause limit differs between standards, so the limit must be written again
-		if isISO15118(c.comStandard) && comStandard == model.DeviceConfigurationKeyValueStringTypeIEC61851 {
-			c.log.WARN.Printf("vehicle communication fell back from %s to %s", c.comStandard, comStandard)
-			c.reconnect = true
-		}
-		c.comStandard = comStandard
 
 	case evcc.EvDisconnected:
 		c.ev = nil
@@ -192,11 +176,6 @@ func (c *EEBus) UseCaseEvent(device spineapi.DeviceRemoteInterface, entity spine
 		// acknowledge limit change
 		c.limitUpdated = time.Time{}
 	}
-}
-
-func isISO15118(comStandard model.DeviceConfigurationKeyValueStringType) bool {
-	return comStandard == model.DeviceConfigurationKeyValueStringTypeISO151182ED1 ||
-		comStandard == model.DeviceConfigurationKeyValueStringTypeISO151182ED2
 }
 
 func (c *EEBus) isEvConnected() (spineapi.EntityRemoteInterface, bool) {
@@ -647,7 +626,8 @@ func (c *EEBus) minMax() (minMax, error) {
 	switch comStandard, err := c.cem.EvCC.CommunicationStandard(evEntity); {
 	case err != nil:
 		return zero, eebus.WrapError(err)
-	case !isISO15118(comStandard):
+	case comStandard != model.DeviceConfigurationKeyValueStringTypeISO151182ED1 &&
+		comStandard != model.DeviceConfigurationKeyValueStringTypeISO151182ED2:
 		return zero, api.ErrNotAvailable
 	}
 
