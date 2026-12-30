@@ -384,7 +384,7 @@ func newDeviceHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 		}
 
 		var conf *config.Config
-		ctx, cancel, done := startDeviceTimeout(class)
+		ctx, cancel, done := startDeviceTimeout()
 
 		force := r.URL.Query().Get("force") == "true"
 
@@ -492,7 +492,7 @@ func updateDeviceHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 			return
 		}
 
-		ctx, cancel, done := startDeviceTimeout(class)
+		ctx, cancel, done := startDeviceTimeout()
 
 		force := r.URL.Query().Get("force") == "true"
 
@@ -922,7 +922,7 @@ func testConfigHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 		}
 
 		var instance any
-		ctx, cancel, done := startDeviceTimeout(class)
+		ctx, cancel, done := startDeviceTimeout()
 
 		switch class {
 		case templates.Charger:

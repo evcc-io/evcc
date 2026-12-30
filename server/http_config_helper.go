@@ -206,21 +206,13 @@ func deviceOtherFromHandler[T any](name string, h config.Handler[T]) (map[string
 // headroom for ship-go's connection backoff plus the SHIP handshake.
 const deviceTestTimeout = 15 * time.Second
 
-// tariffTestTimeout allows for slow tariff APIs. It must stay below the http server's WriteTimeout.
-const tariffTestTimeout = 25 * time.Second
-
-func startDeviceTimeout(class templates.Class) (context.Context, context.CancelFunc, chan struct{}) {
+func startDeviceTimeout() (context.Context, context.CancelFunc, chan struct{}) {
 	done := make(chan struct{})
 	ctx, cancel := context.WithCancel(context.Background())
 
-	timeout := deviceTestTimeout
-	if class == templates.Tariff {
-		timeout = tariffTestTimeout
-	}
-
 	go func() {
 		select {
-		case <-time.After(timeout):
+		case <-time.After(deviceTestTimeout):
 			// timeout - cancel context
 			cancel()
 		case <-done:
