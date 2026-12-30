@@ -593,7 +593,6 @@ func TestEEBusCommunicationStandardFallback(t *testing.T) {
 	eebus, opev, oscev, evEntity := newTestEEBus(t)
 	evcc := mocks.NewCemEVCCInterface(t)
 	eebus.cem.EvCC = evcc
-	eebus.current = 6
 
 	evcc.EXPECT().EVConnected(evEntity).Return(true)
 	evcc.EXPECT().ChargeState(evEntity).Return(ucapi.EVChargeStateTypePaused, nil)
@@ -602,20 +601,16 @@ func TestEEBusCommunicationStandardFallback(t *testing.T) {
 	opev.EXPECT().CurrentLimits(evEntity).Return(opevLimits3p(6, 16, 0))
 	oscev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(false)
 
-	var writes int
 	opev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
 		return len(limits) == 3 && limits[0].IsActive && limits[0].Value == 0
-	}), mock.Anything).Run(func(entity spineapi.EntityRemoteInterface, limits []ucapi.LoadLimitsPhase, cb func(model.ResultDataType, model.MsgCounterType)) {
-		writes++
-		ackWrite(entity, limits, cb)
-	}).Return(nil, nil)
+	}), mock.Anything).Run(ackWrite).Return(nil, nil)
 
-	status := func(expected int) {
+	status := func(writes int) {
 		t.Helper()
 		res, err := eebus.Status()
 		require.NoError(t, err)
 		assert.Equal(t, api.StatusB, res)
-		assert.Equal(t, expected, writes)
+		opev.AssertNumberOfCalls(t, "WriteLoadControlLimits", writes)
 	}
 
 	update := func(standard model.DeviceConfigurationKeyValueStringType) {
