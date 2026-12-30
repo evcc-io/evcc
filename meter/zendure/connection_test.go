@@ -35,4 +35,13 @@ func TestHandler(t *testing.T) {
 
 		assert.Equal(t, Data{SolarInputPower: 125, Sn: "serial"}, res)
 	}
+	{
+		// zero replaces the previous value, missing values are kept
+		conn.handler(`{"electricLevel":50,"sn":"serial"}`)
+		conn.handler(`{"solarInputPower":0,"sn":"serial"}`)
+		res, err := conn.data.Get()
+		assert.NoError(t, err)
+
+		assert.Equal(t, Data{ElectricLevel: 50, Sn: "serial"}, res)
+	}
 }
