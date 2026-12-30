@@ -718,6 +718,8 @@ export interface Loadpoint {
   connected: boolean;
   /** Duration since the vehicle was connected, in seconds. */
   connectedDuration: number;
+  /** Device is dimmed because of an external limit. */
+  dimmed?: boolean;
   /** Loadpoint is disabled via configuration. */
   disabled?: boolean;
   /** Delay before charging stops in smart mode, in seconds. */

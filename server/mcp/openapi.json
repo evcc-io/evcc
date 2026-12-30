@@ -4135,6 +4135,10 @@
             "description": "Duration since the vehicle was connected, in seconds.",
             "type": "number"
           },
+          "dimmed": {
+            "description": "Device is dimmed because of an external limit.",
+            "type": "boolean"
+          },
           "disabled": {
             "description": "Loadpoint is disabled via configuration.",
             "type": "boolean"
