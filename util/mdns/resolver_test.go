@@ -133,6 +133,22 @@ func TestResolver(t *testing.T) {
 	assert.Equal(t, before, queries.Load())
 }
 
+func TestResolverSilentDNS(t *testing.T) {
+	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer pc.Close()
+
+	r := &resolver{
+		cache: make(map[string]entry),
+		lookup: func(dnsmessage.Name) []netip.Addr {
+			return []netip.Addr{netip.MustParseAddr("192.0.2.1")}
+		},
+	}
+
+	res := exchange(t, r, pc.LocalAddr().String(), "wallbox.local.", dnsmessage.TypeA)
+	assert.Len(t, res.Answers, 1)
+}
+
 func TestParse(t *testing.T) {
 	name := dnsmessage.MustNewName("wallbox.local.")
 

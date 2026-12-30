@@ -121,23 +121,21 @@ func (c *conn) Read(b []byte) (int, error) {
 		mdns <- reply(msg, c.resolver.resolve(msg.Questions[0].Name))
 	}()
 
-	select {
-	case res := <-dns:
-		if res.err == nil && hasAnswer(res.data) {
-			return copy(b, res.data), nil
+	var res result
+	for range 2 {
+		select {
+		case res = <-dns:
+			if res.err == nil && hasAnswer(res.data) {
+				return copy(b, res.data), nil
+			}
+		case data := <-mdns:
+			if data != nil {
+				return copy(b, data), nil
+			}
 		}
-		if data := <-mdns; data != nil {
-			return copy(b, data), nil
-		}
-		return copy(b, res.data), res.err
-
-	case data := <-mdns:
-		if data != nil {
-			return copy(b, data), nil
-		}
-		res := <-dns
-		return copy(b, res.data), res.err
 	}
+
+	return copy(b, res.data), res.err
 }
 
 // localQuery returns the parsed message if it asks for the address of a .local name
@@ -148,11 +146,8 @@ func localQuery(b []byte) *dnsmessage.Message {
 	}
 
 	q := msg.Questions[0]
-	if q.Type != dnsmessage.TypeA && q.Type != dnsmessage.TypeAAAA {
-		return nil
-	}
-
-	if !strings.HasSuffix(strings.ToLower(q.Name.String()), ".local.") {
+	if q.Type != dnsmessage.TypeA && q.Type != dnsmessage.TypeAAAA ||
+		!strings.HasSuffix(strings.ToLower(q.Name.String()), ".local.") {
 		return nil
 	}
 
@@ -166,23 +161,16 @@ func hasAnswer(b []byte) bool {
 
 // reply creates the DNS response, or nil if the host was not found.
 // AAAA is answered without addresses since only IPv4 is queried.
-func reply(query dnsmessage.Message, addrs []netip.Addr) []byte {
+func reply(msg dnsmessage.Message, addrs []netip.Addr) []byte {
 	if len(addrs) == 0 {
 		return nil
 	}
 
-	q := query.Questions[0]
-	msg := dnsmessage.Message{
-		Header: dnsmessage.Header{
-			ID:                 query.ID,
-			Response:           true,
-			RecursionDesired:   query.RecursionDesired,
-			RecursionAvailable: true,
-		},
-		Questions: query.Questions,
-	}
+	msg.Response = true
+	msg.RecursionAvailable = true // otherwise ignored by Go's resolver if there are no answers
+	msg.Additionals = nil
 
-	if q.Type == dnsmessage.TypeA {
+	if q := msg.Questions[0]; q.Type == dnsmessage.TypeA {
 		for _, addr := range addrs {
 			msg.Answers = append(msg.Answers, dnsmessage.Resource{
 				Header: dnsmessage.ResourceHeader{Name: q.Name, Class: q.Class},
