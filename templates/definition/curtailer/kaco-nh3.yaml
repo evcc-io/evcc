@@ -44,24 +44,11 @@ render: |
             source: sunspec
             {{- include "modbus" . | indent 10 }}
             value: 704:WMaxLimPctEna
+  curtailenabled:
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    value: 704:WMaxLimPctEna
   curtailed:
-    source: go
-    in:
-      - name: enabled
-        type: bool
-        config:
-          source: sunspec
-          {{- include "modbus" . | indent 8 }}
-          value: 704:WMaxLimPctEna
-      - name: percent
-        type: float
-        config:
-          source: sunspec
-          {{- include "modbus" . | indent 8 }}
-          value: 704:WMaxLimPct
-    script: |
-      result := 100
-      if enabled {
-        result = int(percent)
-      }
-      result
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    value: 704:WMaxLimPct
