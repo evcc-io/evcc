@@ -44,23 +44,12 @@ params:
     help:
       de: Der Wechselrichter hat einen vierten PV-Eingang (STPHxx-70, Hybrid X 20 bis 30)
       en: The inverter has a fourth PV input (STPHxx-70, Hybrid X 20 to 30)
-  - name: maxacpower
-    service: modbus/read?address=30203&type=holding&encoding=uint32nan&{modbus}
-    fallback: true
+  - name: maxacpower+sma
   - preset: battery-params
-  - name: capacity
-    service: modbus/read?address=40187&type=holding&encoding=uint32nan&scale=0.001&resulttype=float&{modbus}
-    fallback: true
+  - name: capacity+sma
     advanced: true
-  - name: maxchargepower
-    service: modbus/read?address=40189&type=holding&encoding=uint32nan&{modbus}
-    fallback: true
-    help:
-      en: Also limits the grid power while charging from grid. Set this to what your house connection can supply.
-      de: Begrenzt auch den Netzbezug beim Laden aus dem Netz. Auf einen Wert setzen, den der Hausanschluss liefern kann.
-  - name: maxdischargepower
-    service: modbus/read?address=40191&type=holding&encoding=uint32nan&{modbus}
-    fallback: true
+  - name: maxchargepower+sma
+  - name: maxdischargepower+sma
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -127,30 +116,23 @@ render: |
       - source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
-          address: 30773 # SMA Modbus Profile: DcMs.Watt [0]
+          address: 30775 # SMA Modbus Profile: GridMs.TotW, AC power of the inverter
           type: holding
           decode: int32nan
       - source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
-          address: 30961 # SMA Modbus Profile: DcMs.Watt [1]
+          address: 31393 # SMA Modbus Profile: BatChrg.CurBatCha, battery charge power is not AC output, add it back
           type: holding
-          decode: int32nan
+          decode: uint32nan
       - source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
-          address: 30967 # SMA Modbus Profile: DcMs.Watt [2]
+          address: 31395 # SMA Modbus Profile: BatDsch.CurBatDsch, battery discharge power is part of AC output, subtract it
           type: holding
-          decode: int32nan
-    {{- if .mppt4 }}
-      - source: modbus
-        {{- include "modbus" . | indent 6 }}
-        register:
-          address: 30973 # SMA Modbus Profile: DcMs.Watt [3]
-          type: holding
-          decode: int32nan
-    {{- end }}
-  {{- include "sma-maxacpower" . }}
+          decode: uint32nan
+        scale: -1
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -262,10 +244,9 @@ render: |
           - name: charge
             type: float
             config:
-              source: fallback
+              source: default
               value: {{ with .maxchargepower }}{{ . }}{{ end }} # configured value overrides the rating
-              fallback:
-                {{- include "sma-rating-charge" . | indent 16 }}
+              default: {{ .maxchargepower:default }}
           - name: rated
             type: float
             config:
@@ -285,7 +266,8 @@ render: |
                 address: 41431 # WCtlComCfg.WSptMax - active power limit at the AC terminals, negative while consuming
                 type: writemultiple
                 decode: int32
-  {{- include "sma-capacity" . }}
+  capacity: {{ .capacity:default }}
   {{- include "battery-minmaxsoc" . }}
-  {{- include "sma-battery-power" . }}
+  maxchargepower: {{ .maxchargepower:default }}
+  maxdischargepower: {{ .maxdischargepower:default }}
   {{- end }}
