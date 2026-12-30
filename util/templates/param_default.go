@@ -75,8 +75,8 @@ func (t *Template) resolveDefaultRequires() error {
 			p.Requires = append(p.Requires, ParamModbus)
 		}
 
-		for _, action := range actionRegex.FindAllString(string(b), -1) {
-			for _, m := range fieldRegex.FindAllStringSubmatch(action, -1) {
+		for action := range actionRegex.AllString(string(b)) {
+			for m := range fieldRegex.AllStringSubmatch(action) {
 				if j, dep := t.ParamByName(m[1]); j >= 0 && dep.IsRequired() && !slices.Contains(p.Requires, dep.Name) {
 					p.Requires = append(p.Requires, dep.Name)
 				}

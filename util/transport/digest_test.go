@@ -26,7 +26,7 @@ var reDigestParam = regexp.MustCompile(`(\w+)=(?:"([^"]*)"|([^,\s]+))`)
 
 func digestParams(auth string) map[string]string {
 	res := make(map[string]string)
-	for _, m := range reDigestParam.FindAllStringSubmatch(auth, -1) {
+	for m := range reDigestParam.AllStringSubmatch(auth) {
 		if m[2] != "" {
 			res[m[1]] = m[2]
 		} else {
