@@ -1,34 +1,34 @@
 ## required attributes
 # feed-in limit in percent of nominal production power (0..100, 100 = uncurtailed)
-curtail: # set feed-in limit
+curtailpct: # set feed-in limit
   source: js
   script: console.log(curtail)
-curtailed: # current feed-in limit
+curtailedpct: # current feed-in limit
   source: const
   value: 100
 
 ## alternative examples
 
-#curtail:
+#curtailpct:
 #  source: http
 #  uri: http://inverter.local/api/limit?percent={{ .curtail }}
 #  method: POST
-#curtailed:
+#curtailedpct:
 #  source: http
 #  uri: http://inverter.local/api/limit
 #  jq: .percent
 
-#curtail:
+#curtailpct:
 #  source: modbus
 #  uri: 192.168.179.200:502
 #  id: 1
 #  register: { type: writesingle, address: 40016, encoding: uint16 }
-#curtailed:
+#curtailedpct:
 #  source: error
 #  error: ErrNotAvailable
 
 ## devices with a separate enable switch for the limit
-#curtailenabled: # limit is enabled, otherwise uncurtailed
+#curtailed: # limit is enabled, otherwise uncurtailed
 #  source: modbus
 #  uri: 192.168.179.200:502
 #  id: 1

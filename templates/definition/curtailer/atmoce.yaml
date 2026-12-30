@@ -21,7 +21,7 @@ params:
         decode: uint32
 render: |
   type: custom
-  curtail: # releases the limit at 100 %, below the limit is written by curtailpower
+  curtailpct: # releases the limit at 100 %, below the limit is written by curtailpower
     source: switch
     switch:
       - case: 100 # No curtailment

@@ -18,13 +18,13 @@ import (
 var ErrMissingNominalPower = errors.New("curtailpower requires nominalpower")
 
 // Curtailer configures EEG §9 curtailment, either as percent of nominal power or as power limit.
-// With curtailPower the limit is written in W below 100 %, curtail then only enables or disables it.
+// With curtailPower the limit is written in W below 100 %, curtailPct then only enables or disables it.
 type Curtailer struct {
-	Curtail        *plugin.Config // optional, percent setter
-	Curtailed      *plugin.Config // optional, percent getter
+	CurtailPct     *plugin.Config // optional, percent setter
+	CurtailedPct   *plugin.Config // optional, percent getter
 	CurtailPower   *plugin.Config // optional, power limit setter in W
 	CurtailedPower *plugin.Config // optional, power limit getter in W, negative or at least nominal power is uncurtailed
-	CurtailEnabled *plugin.Config // optional, limit getter is only read while true, uncurtailed otherwise
+	Curtailed      *plugin.Config // optional, limit getter is only read while true, uncurtailed otherwise
 	NominalPower   any            // optional, static W value or float plugin
 }
 
@@ -34,14 +34,14 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 	func() (int64, error),
 	error,
 ) {
-	curtailS, err := cc.Curtail.IntSetter(ctx, "curtail")
+	curtailS, err := cc.CurtailPct.IntSetter(ctx, "curtail")
 	if err != nil {
-		return nil, nil, fmt.Errorf("curtail: %w", err)
+		return nil, nil, fmt.Errorf("curtailpct: %w", err)
 	}
 
-	curtailedG, err := cc.Curtailed.IntGetter(ctx)
+	curtailedG, err := cc.CurtailedPct.IntGetter(ctx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("curtailed: %w", err)
+		return nil, nil, fmt.Errorf("curtailedpct: %w", err)
 	}
 
 	powerS, err := cc.CurtailPower.FloatSetter(ctx, "curtailPower")
@@ -55,20 +55,20 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 	}
 
 	if curtailedG != nil && poweredG != nil {
-		return nil, nil, errors.New("must have either curtailed or curtailedpower")
+		return nil, nil, errors.New("must have either curtailedpct or curtailedpower")
 	}
 
-	enabledG, err := cc.CurtailEnabled.BoolGetter(ctx)
+	enabledG, err := cc.Curtailed.BoolGetter(ctx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("curtailenabled: %w", err)
+		return nil, nil, fmt.Errorf("curtailed: %w", err)
 	}
 
 	if enabledG != nil && curtailedG == nil && poweredG == nil {
-		return nil, nil, errors.New("curtailenabled requires curtailed or curtailedpower")
+		return nil, nil, errors.New("curtailed requires curtailedpct or curtailedpower")
 	}
 
 	if (curtailS == nil && powerS == nil) != (curtailedG == nil && poweredG == nil) {
-		return nil, nil, errors.New("must have curtail and curtailed or none of both")
+		return nil, nil, errors.New("must have curtailpct and curtailedpct or none of both")
 	}
 
 	if powerS == nil && poweredG == nil {

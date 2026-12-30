@@ -22,7 +22,7 @@ render: |
   type: custom
   # GoodWe only has a single, global feed-in limit for the whole system (registers 47509/47510),
   # there is no per-string curtailment.
-  curtail: # enables the feed-in limit below 100 %
+  curtailpct: # enables the feed-in limit below 100 %
     source: switch
     switch:
     - case: 100 # uncurtailed
@@ -53,7 +53,7 @@ render: |
       address: 47510 # Feed-in power limit, W
       type: writesingle
       encoding: uint16
-  curtailenabled:
+  curtailed:
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:

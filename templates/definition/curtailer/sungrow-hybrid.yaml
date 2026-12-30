@@ -46,7 +46,7 @@ render: |
   #   13087 (doc 13088) feed-in limitation ratio, 0.1 %, missing on older firmware (e.g. SH4.0RS)
   # Order matters: the switch must be set BEFORE the value (see sungrow-inverter).
   {{- if eq .limitmode "percent" }}
-  curtail:
+  curtailpct:
     source: sequence
     set:
       - source: switch
@@ -79,7 +79,7 @@ render: |
           type: writesingle
           decode: uint16
         scale: 10 # % to 0.1 %
-  curtailed:
+  curtailedpct:
     source: go
     in:
       - name: ena
@@ -110,7 +110,7 @@ render: |
       }
       percent
   {{- else }}
-  curtail: # disables the limitation at 100 %, below it is enabled together with the value
+  curtailpct: # disables the limitation at 100 %, below it is enabled together with the value
     source: switch
     switch:
       - case: 100

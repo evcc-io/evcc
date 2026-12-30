@@ -18,10 +18,15 @@ func init() {
 func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.Curtailer, error) {
 	cc := struct {
 		measurement.Curtailer `mapstructure:",squash"`
+		Curtail               any // renamed
 	}{}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
 		return nil, err
+	}
+
+	if cc.Curtail != nil {
+		return nil, errors.New("curtail and curtailed have been renamed to curtailpct and curtailedpct")
 	}
 
 	curtailS, curtailedG, err := cc.Curtailer.Configure(ctx)
@@ -30,7 +35,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.C
 	}
 
 	if curtailS == nil {
-		return nil, errors.New("missing curtail")
+		return nil, errors.New("missing curtailpct or curtailpower")
 	}
 
 	return implement.Curtailer(

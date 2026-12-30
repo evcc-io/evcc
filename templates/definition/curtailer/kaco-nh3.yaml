@@ -21,7 +21,7 @@ params:
     id: 3
 render: |
   type: custom
-  curtail:
+  curtailpct:
     source: sequence
     set:
       - source: sunspec
@@ -44,11 +44,11 @@ render: |
             source: sunspec
             {{- include "modbus" . | indent 10 }}
             value: 704:WMaxLimPctEna
-  curtailenabled:
+  curtailed:
     source: sunspec
     {{- include "modbus" . | indent 2 }}
     value: 704:WMaxLimPctEna
-  curtailed:
+  curtailedpct:
     source: sunspec
     {{- include "modbus" . | indent 2 }}
     value: 704:WMaxLimPct

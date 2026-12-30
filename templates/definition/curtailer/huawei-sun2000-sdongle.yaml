@@ -21,7 +21,7 @@ params:
     timeout: 5s
 render: |
   type: custom
-  curtail:
+  curtailpct:
     source: sequence
     set:
     # allowed feed-in power as percent of nominal (0-100 %)
@@ -56,7 +56,7 @@ render: |
             address: 47415 # Active power control mode
             type: writesingle
             encoding: uint16
-  curtailed:
+  curtailedpct:
     source: go
     in:
     - name: mode

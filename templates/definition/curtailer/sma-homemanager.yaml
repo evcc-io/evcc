@@ -17,13 +17,13 @@ params:
       de: Der ModbusTCP Server muss aktiviert sein.
 render: |
   type: custom
-  curtail:
+  curtailpct:
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
       address: 40016 # Wirkleistungssollwert P, in % der maximalen Wirkleistung (PMAX) der PV-Anlage
       type: writesingle
       encoding: uint16
-  curtailed:
+  curtailedpct:
     source: error
     error: ErrNotAvailable
