@@ -379,15 +379,9 @@ func (c *EEBus) writeCurrentLimitData(evEntity spineapi.EntityRemoteInterface, c
 		limits = append(limits, limit)
 	}
 
-	// always set overload protection limits (obligation)
-	if err := eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
-		return c.cem.OpEV.WriteLoadControlLimits(evEntity, limits, cb)
-	}); err != nil {
+	if err := c.writeLimits(evEntity, limits, c.oscevLimits(evEntity, current)); err != nil {
 		return err
 	}
-
-	// additionally set self-consumption recommendation limits if available
-	c.writeOscevLimits(evEntity, current)
 
 	c.mux.Lock()
 	defer c.mux.Unlock()
@@ -397,22 +391,42 @@ func (c *EEBus) writeCurrentLimitData(evEntity spineapi.EntityRemoteInterface, c
 	return nil
 }
 
-// writeOscevLimits writes OSCEV recommendation limits if the use case is available.
+// writeLimits writes the obligation limits together with the recommendation limits, if any.
+// Separate writes could revert the obligation to a stale value (#37618).
+func (c *EEBus) writeLimits(evEntity spineapi.EntityRemoteInterface, obligations, recommendations []ucapi.LoadLimitsPhase) error {
+	if len(recommendations) > 0 {
+		err := eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
+			return c.cem.OpEV.WriteLoadControlLimitsWithRecommendations(evEntity, obligations, recommendations, cb)
+		})
+		if err == nil {
+			return nil
+		}
+
+		// recommendations are optional and must not prevent the obligation
+		c.log.DEBUG.Println("failed to write combined limits, retrying without OSCEV:", err)
+	}
+
+	return eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
+		return c.cem.OpEV.WriteLoadControlLimits(evEntity, obligations, cb)
+	})
+}
+
+// oscevLimits returns the OSCEV recommendation limits, or nil if the use case is not available.
 // An active recommendation triggers the EV to charge with surplus energy.
 // An inactive recommendation is equivalent to no recommendation existing.
-func (c *EEBus) writeOscevLimits(evEntity spineapi.EntityRemoteInterface, current float64) {
+func (c *EEBus) oscevLimits(evEntity spineapi.EntityRemoteInterface, current float64) []ucapi.LoadLimitsPhase {
 	if !c.cem.OscEV.IsScenarioAvailableAtEntity(evEntity, eebus.OSCEVRecommendationLimit) {
-		return
+		return nil
 	}
 
 	// OSCEV requires recommendation limits to be available
 	if _, err := c.cem.OscEV.LoadControlLimits(evEntity); err != nil {
-		return
+		return nil
 	}
 
 	minLimits, maxLimits, err := limitValues(c.cem.OscEV.CurrentLimits(evEntity))
 	if err != nil {
-		return
+		return nil
 	}
 
 	numPhases := activePhases(minLimits, maxLimits)
@@ -434,11 +448,7 @@ func (c *EEBus) writeOscevLimits(evEntity spineapi.EntityRemoteInterface, curren
 		limits = append(limits, limit)
 	}
 
-	if err := eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
-		return c.cem.OscEV.WriteLoadControlLimits(evEntity, limits, cb)
-	}); err != nil {
-		c.log.DEBUG.Println("failed to write OSCEV limits:", err)
-	}
+	return limits
 }
 
 // MaxCurrent implements the api.Charger interface
