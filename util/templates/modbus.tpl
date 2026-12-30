@@ -22,6 +22,10 @@ tls: true
 {{- if .insecure }}
 insecure: true
 {{- end }}
+{{- if or .clientcert .clientkey }}
+clientcert: {{ .clientcert }}
+clientkey: {{ .clientkey }}
+{{- end }}
 {{- end }}
 {{- else if or (eq .modbus "udp") .udp }}
 # Modbus UDP

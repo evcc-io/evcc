@@ -48,6 +48,9 @@ render: |
       address: 18 # 0x12 Total energy consumed from grid (Grid)
       type: holding
       decode: uint32
+    block: # 16-25
+      register: 16
+      count: 10
     scale: 0.01
   returnenergy:
     source: modbus
@@ -56,6 +59,9 @@ render: |
       address: 16 # 0x10 Total energy feed to grid (Grid)
       type: holding
       decode: uint32
+    block: # 16-25
+      register: 16
+      count: 10
     scale: 0.01
   currents:
   - source: modbus
@@ -64,6 +70,9 @@ render: |
       address: 23 # 0x17 Current of A phase
       type: holding
       decode: int16
+    block: # 16-25
+      register: 16
+      count: 10
     scale: 0.1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -71,6 +80,9 @@ render: |
       address: 24 # 0x18 Current of B phase
       type: holding
       decode: int16
+    block: # 16-25
+      register: 16
+      count: 10
     scale: 0.1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -78,7 +90,38 @@ render: |
       address: 25 # 0x19 Current of C phase
       type: holding
       decode: int16
+    block: # 16-25
+      register: 16
+      count: 10
     scale: 0.1
+  voltages:
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 20 # 0x14 Voltage of A phase
+      type: holding
+      decode: int16
+    block: # 16-25
+      register: 16
+      count: 10
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 21 # 0x15 Voltage of B phase
+      type: holding
+      decode: int16
+    block: # 16-25
+      register: 16
+      count: 10
+  - source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 22 # 0x16 Voltage of C phase
+      type: holding
+      decode: int16
+    block: # 16-25
+      register: 16
+      count: 10
   {{- end }}
   {{- if eq .usage "pv" }}
   power:

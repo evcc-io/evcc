@@ -75,10 +75,9 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.T
 	}
 
 	if forecastG != nil {
-		done := make(chan error)
-		go t.run(forecastG, done, cc.Interval)
-
-		if err := <-done; err != nil {
+		if err := waitForUpdate(ctx, func(done chan error) {
+			t.run(ctx, forecastG, done, cc.Interval)
+		}); err != nil {
 			return nil, err
 		}
 	}
@@ -86,10 +85,10 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.T
 	return t, nil
 }
 
-func (t *Tariff) run(forecastG func() (string, error), done chan error, interval time.Duration) {
+func (t *Tariff) run(ctx context.Context, forecastG func() (string, error), done chan error, interval time.Duration) {
 	var once sync.Once
 
-	for tick := time.Tick(interval); ; <-tick {
+	for range ticks(ctx, interval) {
 		var data api.Rates
 		if err := backoff.Retry(func() error {
 			s, err := forecastG()
@@ -108,7 +107,7 @@ func (t *Tariff) run(forecastG func() (string, error), done chan error, interval
 				}
 			}
 			return nil
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

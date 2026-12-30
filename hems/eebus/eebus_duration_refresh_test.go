@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	ucapi "github.com/enbility/eebus-go/usecases/api"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
 	"github.com/stretchr/testify/require"
 )
 

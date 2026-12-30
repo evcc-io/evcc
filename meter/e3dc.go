@@ -107,13 +107,13 @@ func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32
 		return err
 	}
 
-	implement.May(m, implement.BatterySocLimiter(batterySocLimits))
 	implement.May(m, implement.MaxACPowerGetter(maxacpower))
 
 	if usage == templates.UsageBattery {
 		implement.May(m, implement.BatteryCapacity(capacity))
-		implement.Has(m, implement.BatteryPowerLimiter(m.powerLimits(batteryPowerLimits, maxacpower)))
 		implement.Has(m, implement.Battery(m.batterySoc))
+		implement.May(m, implement.BatterySocLimiter(batterySocLimits))
+		implement.Has(m, implement.BatteryPowerLimiter(m.powerLimits(batteryPowerLimits, maxacpower)))
 		implement.Has(m, implement.BatteryController(m.getBatteryModes, m.setBatteryMode))
 	}
 

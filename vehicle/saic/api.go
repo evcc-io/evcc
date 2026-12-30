@@ -1,5 +1,7 @@
 package saic
 
+// upstream: https://github.com/SAIC-iSmart-API/saic-python-mqtt-gateway
+
 import (
 	"encoding/json"
 	"fmt"

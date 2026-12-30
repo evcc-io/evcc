@@ -250,6 +250,9 @@ func (site *Site) batteryChargeHeadroom(chargePower float64) bool {
 		return true
 	}
 
+	// the circuit also takes over the load the batteries cover until they start charging
+	chargePower += max(0, site.state().battery.Power)
+
 	// a loadpoint switching phases pauses and resumes at a different current, measured headroom is not available
 	for _, lp := range site.activeLoadpoints() {
 		if !lp.phaseSwitchCompleted() {

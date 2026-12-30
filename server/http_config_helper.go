@@ -146,7 +146,13 @@ func mapTemplateConfig(class templates.Class, conf map[string]any, fun func(p te
 	}
 
 	return filterValidTemplateParams(&tmpl, lo.MapValues(conf, func(val any, key string) any {
-		if i, p := tmpl.ParamByName(key); i >= 0 {
+		i, p := tmpl.ParamByName(key)
+		if i < 0 {
+			// modbus params are not part of the template
+			i, p = templates.ModbusParamByName(key)
+		}
+
+		if i >= 0 {
 			val = fun(p, key, val)
 		}
 
@@ -157,7 +163,7 @@ func mapTemplateConfig(class templates.Class, conf map[string]any, fun func(p te
 // sanitizeMasked replaces masked and private configuration properties with the `***` placeholder
 func sanitizeMasked(class templates.Class, conf map[string]any, hidePrivate bool) (map[string]any, error) {
 	return mapTemplateConfig(class, conf, func(p templates.Param, _ string, v any) any {
-		if p.IsMasked() || hidePrivate && p.IsPrivate() {
+		if v != "" && (p.IsMasked() || hidePrivate && p.IsPrivate()) {
 			return masked
 		}
 		return v

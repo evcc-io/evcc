@@ -10,7 +10,7 @@ import (
 	"github.com/evcc-io/evcc/vehicle/fiat"
 )
 
-// https://github.com/TA2k/ioBroker.fiat
+// upstream: https://github.com/TA2k/ioBroker.fiat main.js
 
 // Fiat is an api.Vehicle implementation for Fiat cars
 type Fiat struct {

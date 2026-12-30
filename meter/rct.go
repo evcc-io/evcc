@@ -127,13 +127,21 @@ func RCTConnection(ctx context.Context, uri string, timeout time.Duration) (*rct
 		return conn, nil
 	}
 
+	// the shared connection outlives the device creating it, ctx only aborts connecting
+	connCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, cancel)
+
 	log := util.NewLogger("rct")
-	conn, err := rct.NewConnection(ctx, uri, rct.WithErrorCallback(func(err error) {
+	conn, err := rct.NewConnection(connCtx, uri, rct.WithErrorCallback(func(err error) {
 		if err != nil {
 			log.ERROR.Println(err)
 		}
 	}), rct.WithLogger(log.TRACE.Printf), rct.WithTimeout(timeout))
+	if !stop() && err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 
@@ -247,7 +255,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 				})
 
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngSocMax, floatVal(batterySocLimits.MaxSoc/100))
+					return m.conn.Write(rct.PowerMngSocMax, floatVal(batterySocLimits.maxSoc()/100))
 				})
 
 				writes = append(writes, func() error {
@@ -256,7 +264,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 
 			case api.BatteryHoldDischarge:
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngSocMax, floatVal(batterySocLimits.MaxSoc/100))
+					return m.conn.Write(rct.PowerMngSocMax, floatVal(batterySocLimits.maxSoc()/100))
 				})
 
 				writes = append(writes, func() error {

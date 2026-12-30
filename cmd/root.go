@@ -29,6 +29,7 @@ import (
 	"github.com/evcc-io/evcc/ui"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/auth"
+	"github.com/evcc-io/evcc/util/mdns"
 	"github.com/evcc-io/evcc/util/pipe"
 	"github.com/evcc-io/evcc/util/sponsor"
 	"github.com/evcc-io/evcc/util/telemetry"
@@ -153,6 +154,9 @@ func initConfig() {
 
 // Execute adds all child commands to the root command and sets flags appropriately.
 func Execute() {
+	// resolve .local hostnames
+	mdns.Register()
+
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Println(err)
 		os.Exit(1)

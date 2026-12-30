@@ -13,7 +13,7 @@ import (
 	"github.com/evcc-io/evcc/vehicle/jlr"
 )
 
-// https://github.com/ardevd/jlrpy
+// upstream: https://github.com/ardevd/jlrpy
 
 // JLR is an api.Vehicle implementation for Jaguar LandRover cars
 type JLR struct {

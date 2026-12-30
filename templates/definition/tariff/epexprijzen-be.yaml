@@ -17,31 +17,7 @@ params:
       en: Energy provider
       de: Energieversorger
     type: choice
-    choice:
-      [
-        "bolt",
-        "dots-energy",
-        "ebem",
-        "ecofix",
-        "ecopower",
-        "eneco",
-        "energiebe",
-        "energy-knights",
-        "energyvision",
-        "engie",
-        "evident-energie",
-        "frank-energie",
-        "hoa-energy",
-        "luminus",
-        "mega",
-        "octaplus",
-        "power2you",
-        "servolt-energie",
-        "smappee-smiles",
-        "totalenergies",
-        "trevion",
-        "wase-wind",
-      ]
+    service: 'http/get?uri=https://epexprijzen.be/api/v1/providers&jq=[.providers[]|select(.id)]|map({id:.id,name:[.name,(select(.product)|"("%2B.product?%2B")")]|join(" ")})|sort_by(.name|ascii_upcase)&value=.id&label=.name'
     required: true
   - name: region
     example: vlaanderen

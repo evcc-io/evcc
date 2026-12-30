@@ -1,5 +1,7 @@
 package vwidentity
 
+// upstream: https://github.com/TA2k/ioBroker.vw-connect main.js,lib
+
 import (
 	"bytes"
 	"encoding/json"
