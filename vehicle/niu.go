@@ -1,5 +1,8 @@
 package vehicle
 
+// upstream: https://github.com/marcelwestrahome/home-assistant-niu-component custom_components/niu
+// upstream: https://github.com/gablau/niu-cloud-connector index.js
+
 import (
 	"crypto/md5"
 	"encoding/hex"

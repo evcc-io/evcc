@@ -1,5 +1,7 @@
 package charger
 
+// upstream: https://github.com/snaptec/openWB
+
 import (
 	"context"
 	"fmt"
