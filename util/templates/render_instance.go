@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/evcc-io/evcc/util"
 	"go.yaml.in/yaml/v4"
@@ -29,6 +30,10 @@ func RenderInstance(class Class, other map[string]any) (*Instance, error) {
 	tmpl, err := ByName(class, cc.Template)
 	if err != nil {
 		return nil, err
+	}
+
+	if tmpl.Deprecated {
+		util.NewLogger("template").WARN.Printf("%s template '%s' is deprecated, check for a replacement", strings.ToLower(class.String()), cc.Template)
 	}
 
 	b, _, err := tmpl.RenderResult(class, RenderModeInstance, other)
