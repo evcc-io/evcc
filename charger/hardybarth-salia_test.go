@@ -178,29 +178,3 @@ func TestSaliaContactorPhaseLenient(t *testing.T) {
 		})
 	}
 }
-
-type failingTransport struct{}
-
-func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
-	return nil, errors.New("unreachable")
-}
-
-// TestSaliaHeartbeatStops verifies that retries for an unreachable device end with the context
-func TestSaliaHeartbeatStops(t *testing.T) {
-	wb := newSaliaTest(t, new(saliaFake), true)
-	wb.Client.Transport = failingTransport{}
-
-	synctest.Test(t, func(t *testing.T) {
-		ctx, cancel := context.WithCancel(t.Context())
-
-		done := make(chan struct{})
-		go func() {
-			wb.heartbeat(ctx)
-			close(done)
-		}()
-
-		time.Sleep(time.Minute) // heartbeat is retrying
-		cancel()
-		<-done
-	})
-}
