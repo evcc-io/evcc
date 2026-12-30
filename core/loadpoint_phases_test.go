@@ -911,11 +911,11 @@ func TestUpdatePhaseSwitchNotAvailable(t *testing.T) {
 	attachListeners(t, lp)
 
 	// first cycle attempts the switch, gets api.ErrNotAvailable, adopts 3p
-	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil)
 	require.Equal(t, 3, lp.GetPhases(), "configured phases should be adopted")
 
 	// second cycle must not attempt the switch again (Phases1p3p .Times(1))
-	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
+	lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil)
 	require.Equal(t, 3, lp.GetPhases())
 }
 
@@ -986,7 +986,7 @@ func TestWelcomeChargePhases(t *testing.T) {
 
 			attachListeners(t, lp)
 
-			lp.Update(tc.sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
+			lp.Update(&tc.sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
 			require.Equal(t, tc.expected, lp.GetPhases())
 		})
 	}

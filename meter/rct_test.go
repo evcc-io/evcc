@@ -1,7 +1,12 @@
 package meter
 
 import (
+	"context"
+	"encoding/binary"
+	"math"
+	"net"
 	"testing"
+	"time"
 
 	"github.com/evcc-io/rct"
 	"github.com/stretchr/testify/assert"
@@ -73,4 +78,53 @@ func TestRCTSocStrategyToRestore(t *testing.T) {
 	s, err = m.socStrategyToRestore(current(rct.SOCTargetConstant))
 	require.NoError(t, err)
 	assert.Nil(t, s)
+}
+
+// TestRCTConnectionOutlivesContext verifies the shared connection stays usable
+// after the device that created it is gone, e.g. after testing a config.
+func TestRCTConnectionOutlivesContext(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = l.Close() })
+
+	go func() {
+		conn, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+
+		var rdb rct.DatagramBuilder
+		rdb.Build(&rct.Datagram{
+			Cmd:  rct.Response,
+			Id:   rct.BatterySoC,
+			Data: binary.BigEndian.AppendUint32(nil, math.Float32bits(0.5)),
+		})
+
+		// answer each request
+		buf := make([]byte, 1024)
+		for {
+			if _, err := conn.Read(buf); err != nil {
+				return
+			}
+			if _, err := conn.Write(rdb.Bytes()); err != nil {
+				return
+			}
+		}
+	}()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	first, err := RCTConnection(ctx, l.Addr().String(), time.Second)
+	require.NoError(t, err)
+
+	cancel()
+	time.Sleep(100 * time.Millisecond) // connection routines observe ctx
+
+	second, err := RCTConnection(t.Context(), l.Addr().String(), time.Second)
+	require.NoError(t, err)
+	require.Same(t, first, second)
+
+	soc, err := queryRCT(rct.BatterySoC, second.QueryFloat32)
+	require.NoError(t, err)
+	assert.Equal(t, float32(0.5), soc)
 }

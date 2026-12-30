@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -33,17 +34,17 @@ type planningHorizon struct {
 var _ api.Tariff = (*OctopusDe)(nil)
 
 func init() {
-	registry.Add("octopus-de", NewOctopusDeFromConfig)
+	registry.AddCtx("octopus-de", NewOctopusDeFromConfig)
 }
 
 // NewOctopusDeFromConfig creates the tariff provider from the given config map, and runs it.
-func NewOctopusDeFromConfig(other map[string]any) (api.Tariff, error) {
+func NewOctopusDeFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	t, err := buildOctopusDeFromConfig(other)
 	if err != nil {
 		return nil, err
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
 // buildOctopusDeFromConfig creates the Tariff provider from the given config map.
@@ -94,10 +95,10 @@ func buildOctopusDeFromConfig(other map[string]any) (*OctopusDe, error) {
 	return t, nil
 }
 
-func (t *OctopusDe) run(done chan error) {
+func (t *OctopusDe) run(ctx context.Context, done chan error) {
 	var once sync.Once
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		var rates []RatePeriod
 
 		if err := backoff.Retry(func() error {
@@ -110,7 +111,7 @@ func (t *OctopusDe) run(done chan error) {
 			}
 			rates, err = ratesForAgreement(agr, time.Now())
 			return backoffPermanentError(err)
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

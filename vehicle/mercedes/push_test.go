@@ -78,6 +78,12 @@ func TestPushHeaders(t *testing.T) {
 			assert.Equal(t, "token", headers.Get("Authorization"))
 			assert.Equal(t, "4.20.1", headers.Get("Ris-Sdk-Version"))
 			assert.NotEmpty(t, headers.Get("X-Applicationname"))
+			assert.Equal(t, "PROTO", headers.Get("Output-Format"))
+
+			session := headers.Get("X-Sessionid")
+			assert.NotEmpty(t, session)
+			assert.Equal(t, session, headers.Get("App-Session-Id"))
+			assert.NotEqual(t, session, pushHeaders("token", region).Get("X-Sessionid"), "known session gets no full update")
 		})
 	}
 }

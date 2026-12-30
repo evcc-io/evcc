@@ -201,10 +201,28 @@ test.describe("circuit", async () => {
     await handle.dragTo(circuit("Home"));
     await expect(rowIn("Home")).toBeVisible();
 
+    // change in loadpoint dialog before restart
+    await modal.getByRole("button", { name: "Close" }).last().click();
+    await expectModalHidden(modal);
+    const lpModal = page.getByTestId("loadpoint-modal");
+    await page
+      .getByTestId("loadpoint")
+      .filter({ hasText: "Wallbox left" })
+      .getByRole("button", { name: "edit" })
+      .click();
+    await expectModalVisible(lpModal);
+    await expect(lpModal.getByLabel("Circuit")).toHaveValue("db:8");
+    await lpModal.getByLabel("Circuit").selectOption({ label: "Corner" });
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+    await page.getByTestId("circuits").getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(modal);
+    await expect(rowIn("Corner")).toBeVisible();
+
     await restart(CONFIG_FAST);
     await page.reload();
     await expectModalVisible(modal);
-    await expect(rowIn("Home")).toBeVisible();
+    await expect(rowIn("Corner")).toBeVisible();
   });
 
   test("via config ui", async ({ page }) => {

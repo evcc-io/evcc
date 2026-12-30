@@ -12,28 +12,20 @@ params:
   - name: modbus
     choice: ["tcpip", "rs485"]
     id: 1
-  - name: maxacpower
-    service: sunspec/read?value=120:WRtg,702:WMaxRtg&{modbus}
-    fallback: true
+  - name: maxacpower+sunspec
   - preset: battery-params
-  - name: capacity
-    service: sunspec/read?value=802:WHRtg,713:WHRtg,120:WHRtg&scale=0.001&resulttype=float&{modbus}
-    fallback: true
+  - name: capacity+sunspec
     help:
       de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
       en: Read from the device if available. Only set if the device does not report a value.
-  - name: maxchargepower
-    service: sunspec/read?value=802:WChaRteMax,702:WChaRteMaxRtg,120:MaxChaRte,124:WChaMax,120:WRtg,702:WMaxRtg&{modbus}
-    fallback: true
+  - name: maxchargepower+sunspec
     help:
-      de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: Read from the device if available. Only set if the device does not report a value.
-  - name: maxdischargepower
-    service: sunspec/read?value=802:WDisChaRteMax,702:WDisChaRteMaxRtg,120:MaxDisChaRte,120:WRtg,702:WMaxRtg&{modbus}
-    fallback: true
+      de: ... Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: ... Read from the device if available. Only set if the device does not report a value.
+  - name: maxdischargepower+sunspec
     help:
-      de: Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
-      en: Read from the device if available. Only set if the device does not report a value.
+      de: ... Wird vom Gerät gelesen, falls verfügbar. Nur angeben, wenn das Gerät keinen Wert liefert.
+      en: ... Read from the device if available. Only set if the device does not report a value.
 render: |
   type: custom
   # sunspec model 203 (int+sf)/ 213 (float) meter
@@ -139,7 +131,7 @@ render: |
         {{- include "modbus" . | indent 6 }}
         value: 160:2:DCWH # mppt 2
         scale: 0.001
-  {{- include "sunspec-maxacpower" . }}
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -171,7 +163,8 @@ render: |
       - 802:SoC
       - 713:SoC
       - 124:ChaState
-  {{- include "sunspec-capacity" . }}
+  capacity: {{ .capacity:default }}
   {{- include "battery-minmaxsoc" . }}
-  {{- include "sunspec-battery-power" . }}
+  maxchargepower: {{ .maxchargepower:default }}
+  maxdischargepower: {{ .maxdischargepower:default }}
   {{- end }}

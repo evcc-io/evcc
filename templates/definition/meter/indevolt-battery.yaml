@@ -43,11 +43,17 @@ params:
   - name: cache
     default: 5s
   - preset: battery-params
-  - name: maxchargepower
+  - name: minsoc+set
+  - name: maxsoc+set
+  - name: maxchargepower+set
     default: 2400
     help:
-      en: Maximum charge power (W). Valid range 50-3000, depending on your device.
-      de: Maximale Ladeleistung (W). Gültiger Bereich 50-3000, abhängig von Ihrem Gerät.
+      en: ... Valid range 50-3000, depending on your device.
+      de: ... Gültiger Bereich 50-3000, abhängig von Ihrem Gerät.
+  - name: gridchargepower+set
+    help:
+      en: ... Valid range 50-3000, depending on your device.
+      de: ... Gültiger Bereich 50-3000, abhängig von Ihrem Gerät.
 render: |
   {{- define "auth" }}
   {{- if .user }}
@@ -154,10 +160,11 @@ render: |
               jq: if type == "object" and .result == true then . else error("write rejected") end
             # Step 3: Set State Setting to Charging (47015=1), additionally adjusting power and SOC to valid values, which is required by the API
             - source: http
-              uri: "http://{{ .host }}:8080/rpc/Indevolt.SetData?config={\"f\":16,\"t\":47015,\"v\":[1,{{ .maxchargepower }},{{ .maxsoc }}]}"
+              uri: "http://{{ .host }}:8080/rpc/Indevolt.SetData?config={\"f\":16,\"t\":47015,\"v\":[1,{{ include "gridchargepower-setpoint" . }},{{ .maxsoc }}]}"
               method: POST
               {{- include "auth" . | indent 14 }}
               jq: if type == "object" and .result == true then . else error("write rejected") end
     
   {{- include "battery-params" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

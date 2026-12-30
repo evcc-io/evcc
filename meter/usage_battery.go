@@ -239,12 +239,17 @@ type batterySocLimits struct {
 // Decorator returns an api.BatterySocLimiter decorator. The neutral defaults
 // (0/0 or 0/100) mean no limits configured.
 func (m *batterySocLimits) Decorator() func() (float64, float64, error) {
-	if m.MinSoc == 0 && (m.MaxSoc == 0 || m.MaxSoc == 100) {
+	if m.MinSoc == 0 && m.maxSoc() == 100 {
 		return nil
 	}
 	return func() (float64, float64, error) {
-		return m.MinSoc, m.MaxSoc, nil
+		return m.MinSoc, m.maxSoc(), nil
 	}
+}
+
+// maxSoc returns the max soc, 100 if not configured
+func (m *batterySocLimits) maxSoc() float64 {
+	return cmp.Or(m.MaxSoc, 100)
 }
 
 // batteryModesSocLimit are the modes implementable via soc limit
@@ -301,7 +306,7 @@ func (m *batterySocLimits) LimitController(socG func() (float64, error), limitSo
 			return limitSocS(min(100, max(soc, m.MinSoc)))
 
 		case api.BatteryCharge:
-			return limitSocS(m.MaxSoc)
+			return limitSocS(m.maxSoc())
 
 		// BatteryHoldCharge implementable via limit soc
 		default:
@@ -325,20 +330,47 @@ func (m *batterySocLimitsCtx) getters(ctx context.Context) (func() (float64, err
 	if err != nil {
 		return nil, nil, err
 	}
-	return minG, maxG, nil
+	// a max soc of 0 means no limit
+	return minG, func() (float64, error) {
+		v, err := floatOr0(maxG)
+		if err != nil {
+			return 0, err
+		}
+		return cmp.Or(v, 100), nil
+	}, nil
 }
 
 // Decorator returns an api.BatterySocLimiter decorator. Each limit may be a
-// static number or a float plugin config; both unset means not configured.
+// static number or a float plugin config.
+// A limit the device has no value for does not restrict the battery, read errors are returned.
 func (m *batterySocLimitsCtx) Decorator(ctx context.Context) (func() (float64, float64, error), error) {
 	minG, maxG, err := m.getters(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if minG == nil && maxG == nil {
-		return nil, nil
-	}
-	return floatPair(minG, maxG), nil
+
+	log := util.ContextLoggerWithDefault(ctx, util.NewLogger("battery"))
+
+	var warn sync.Once
+
+	return floatPair(
+		func() (float64, error) {
+			v, err := floatOr0(minG)
+			if errors.Is(err, plugin.ErrNoValue) {
+				// 0 is a valid min soc
+				return 0, nil
+			}
+			return v, err
+		},
+		func() (float64, error) {
+			v, err := maxG()
+			if errors.Is(err, plugin.ErrNoValue) {
+				warn.Do(func() { log.WARN.Printf("maxsoc: %v, using 100%%", err) })
+				return 100, nil
+			}
+			return v, err
+		},
+	), nil
 }
 
 // LimitController returns an api.BatteryController decorator
@@ -368,7 +400,7 @@ func (m *batterySocLimitsCtx) LimitController(ctx context.Context, socG func() (
 			return limitSocS(min(100, max(soc, minSoc)))
 
 		case api.BatteryCharge:
-			maxSoc, err := floatOr0(maxG)
+			maxSoc, err := maxG()
 			if err != nil {
 				return err
 			}

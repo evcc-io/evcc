@@ -12,6 +12,7 @@ import { expectModalVisible, expectModalHidden, addDemoCharger, newLoadpoint } f
 const CONFIG_FAST = "fast.evcc.yaml";
 
 test.use({ baseURL: baseUrl() });
+test.describe.configure({ mode: "parallel" });
 
 test.afterEach(async () => {
   await stop();

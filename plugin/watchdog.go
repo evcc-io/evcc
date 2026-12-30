@@ -70,14 +70,9 @@ func (o *watchdogPlugin) IntKeys() ([]int64, error) {
 }
 
 func (o *watchdogPlugin) wdt(ctx context.Context, set func() error) {
-	for tick := time.Tick(o.timeout / 2); ; {
-		select {
-		case <-tick:
-			if err := set(); err != nil {
-				o.log.ERROR.Println(err)
-			}
-		case <-ctx.Done():
-			return
+	for range util.WaitTicks(ctx, o.timeout/2) {
+		if err := set(); err != nil {
+			o.log.ERROR.Println(err)
 		}
 	}
 }
