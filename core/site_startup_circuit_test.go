@@ -125,7 +125,7 @@ func testStartupSharesCircuit(t *testing.T, mode api.ChargeMode, identified, req
 	}
 
 	site.update(site.loadpoints[0])
-	site.updateAfterStartup(nil)
+	assert.True(t, site.updateAfterStartup(nil))
 	assert.Empty(t, site.lpUpdateChan)
 
 	var offered float64
@@ -136,4 +136,33 @@ func testStartupSharesCircuit(t *testing.T, mode api.ChargeMode, identified, req
 	}
 	assert.Positive(t, offered)
 	assert.LessOrEqual(t, offered, limit)
+}
+
+func TestStartupKeepsRequestWithoutCircuit(t *testing.T) {
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 63, 0, nil, time.Minute)
+	require.NoError(t, err)
+
+	site := NewSite()
+	site.tariffs = new(tariff.Tariffs)
+	site.lpUpdateChan = make(chan *Loadpoint, 2)
+
+	for _, circuit := range []api.Circuit{c, nil} {
+		lp := meterlessLoadpoint(new(drawingCharger), circuit, api.StatusNone, 0)
+		lp.lpChan = site.lpUpdateChan
+		lp.RequestUpdate()
+	}
+
+	assert.True(t, site.updateAfterStartup(nil))
+	require.Len(t, site.lpUpdateChan, 1)
+	assert.Nil(t, (<-site.lpUpdateChan).GetCircuit())
+}
+
+func TestStartupStopped(t *testing.T) {
+	site := NewSite()
+	site.tariffs = new(tariff.Tariffs)
+	site.loadpoints = []*Loadpoint{meterlessLoadpoint(new(drawingCharger), nil, api.StatusNone, 0)}
+
+	stopC := make(chan struct{})
+	close(stopC)
+	assert.False(t, site.updateAfterStartup(stopC))
 }
