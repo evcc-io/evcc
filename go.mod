@@ -27,7 +27,7 @@ require (
 	github.com/denisbrodbeck/machineid v1.0.1
 	github.com/dylanmei/iso8601 v0.1.0
 	github.com/eclipse/paho.golang v0.24.0
-	github.com/evcc-io/eebus-go v1.0.2-0.20261230123052-cd5956e95668
+	github.com/evcc-io/eebus-go v1.0.2-0.20261230154059-0f301b020dfe
 	github.com/evcc-io/openapi-mcp v0.7.0
 	github.com/evcc-io/optimizer v0.0.0-20261223171458-cf86ebb821c0
 	github.com/evcc-io/rct v0.3.0
