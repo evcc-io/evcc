@@ -110,13 +110,7 @@ func NewAlfen(ctx context.Context, settings modbus.TcpSettings) (api.Charger, er
 }
 
 func (wb *Alfen) heartbeat(ctx context.Context) {
-	for tick := time.Tick(25 * time.Second); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, 25*time.Second) {
 		wb.mu.Lock()
 		var curr float64
 		if wb.enabled {

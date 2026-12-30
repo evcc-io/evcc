@@ -151,13 +151,7 @@ func NewDelta(ctx context.Context, settings modbus.Settings, connector uint16) (
 }
 
 func (wb *Delta) heartbeat(ctx context.Context, timeout time.Duration) {
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, timeout) {
 		wb.mu.Lock()
 		var curr float64
 		if wb.enabled {

@@ -280,25 +280,20 @@ func (c *Pulsatrix) parseMessage(messageType websocket.MessageType, message []by
 
 // heartbeat sends a heartbeat to the pulsatrix SECC to keep remote control active
 func (c *Pulsatrix) heartbeat(ctx context.Context) {
-	for tick := time.NewTicker(heartbeatInterval); ; {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-			enabled := atomic.LoadInt32(&c.enabled) != 0
-			if err := c.Enable(enabled); err != nil {
-				atomic.AddInt32(&c.consecutiveHeartbeatErrors, 1)
-				consecutiveErrors := atomic.LoadInt32(&c.consecutiveHeartbeatErrors)
+	for range util.WaitTicks(ctx, heartbeatInterval) {
+		enabled := atomic.LoadInt32(&c.enabled) != 0
+		if err := c.Enable(enabled); err != nil {
+			atomic.AddInt32(&c.consecutiveHeartbeatErrors, 1)
+			consecutiveErrors := atomic.LoadInt32(&c.consecutiveHeartbeatErrors)
 
-				// warn only after consecutive failures
-				if consecutiveErrors >= maxRetries {
-					c.log.WARN.Printf("heartbeat with %s failed %d times consecutively: %v",
-						c.hostname, consecutiveErrors, err)
-				}
-			} else {
-				// reset error counter after successful heartbeat
-				atomic.StoreInt32(&c.consecutiveHeartbeatErrors, 0)
+			// warn only after consecutive failures
+			if consecutiveErrors >= maxRetries {
+				c.log.WARN.Printf("heartbeat with %s failed %d times consecutively: %v",
+					c.hostname, consecutiveErrors, err)
 			}
+		} else {
+			// reset error counter after successful heartbeat
+			atomic.StoreInt32(&c.consecutiveHeartbeatErrors, 0)
 		}
 	}
 }
