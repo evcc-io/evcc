@@ -10,12 +10,15 @@ export default {
   },
 } as Meta<typeof BatteryStatusCards>;
 
+// page container and pull-out as in the battery view
 const Template: StoryFn<typeof BatteryStatusCards> = (args) => ({
   components: { BatteryStatusCards },
   setup() {
     return { args };
   },
-  template: '<div class="p-4"><BatteryStatusCards v-bind="args" /></div>',
+  template: `<div class="container px-4 py-4">
+    <BatteryStatusCards class="box-pull-out" v-bind="args" />
+  </div>`,
 });
 
 function device(overrides: Partial<BatteryMeter>): BatteryMeter {
@@ -106,3 +109,51 @@ export const SocOnly = Template.bind({});
 SocOnly.args = {
   battery: battery([device({ title: "Battery", soc: 55, power: 300, capacity: 0 })]),
 };
+
+// stored energy values are site-wide: a single battery shows them itself, several
+// batteries only on the combined card
+const values = { pvShare: 0.64, price: 0.213, co2: 380 };
+const single = Single.args.battery!;
+const singleForecast = WithForecast.args.battery!;
+const multiple = Multiple.args.battery!;
+const multipleForecast = MultipleWithForecast.args.battery!;
+const three: Battery = {
+  ...battery([
+    device({ title: "Sungrow", soc: 76, power: 800, capacity: 13.5 }),
+    device({ title: "Anker", soc: 40, power: -1200, capacity: 7.5 }),
+    device({ title: "BYD", soc: 55, power: 0, capacity: 0, id: 3 }),
+  ]),
+  soc: 61,
+};
+
+const Gallery = (variants: { caption: string; args: object }[]) => () => ({
+  components: { BatteryStatusCards },
+  setup() {
+    return { variants };
+  },
+  template: `<div class="container px-4 py-4 d-flex flex-column gap-4">
+    <div v-for="v in variants" :key="v.caption">
+      <div class="small text-muted mb-1">{{ v.caption }}</div>
+      <BatteryStatusCards class="box-pull-out" v-bind="v.args" />
+    </div>
+  </div>`,
+});
+
+export const StoredEnergySingle = Gallery([
+  { caption: "all values", args: { battery: { ...single, ...values } } },
+  { caption: "with optimizer card", args: { battery: { ...singleForecast, ...values } } },
+  { caption: "no price or CO₂ data", args: { battery: { ...single, pvShare: 0.64 } } },
+  { caption: "capacity missing", args: { battery: { ...SocOnly.args.battery!, ...values } } },
+  { caption: "empty stock, no values", args: { battery: single } },
+]);
+
+export const StoredEnergyMultiple = Gallery([
+  { caption: "all values", args: { battery: { ...multiple, ...values } } },
+  { caption: "with forecast", args: { battery: { ...multipleForecast, ...values } } },
+  { caption: "no price or CO₂ data", args: { battery: { ...multiple, pvShare: 0.64 } } },
+  {
+    caption: "three batteries, one without capacity",
+    args: { battery: { ...three, ...values } },
+  },
+  { caption: "empty stock, no values", args: { battery: multiple } },
+]);

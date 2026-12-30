@@ -2,16 +2,27 @@ package sma
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/evcc-io/evcc/util"
 	"gitlab.com/bboehmke/sunny"
+	"golang.org/x/sync/singleflight"
 )
 
-const udpTimeout = 10 * time.Second
+const (
+	udpTimeout = 10 * time.Second
+	readTTL    = time.Minute // avoids a login per read
+)
+
+type readEntry struct {
+	values    map[sunny.ValueID]any
+	timestamp time.Time
+}
 
 // map of created discover instances
 var (
@@ -45,6 +56,7 @@ func GetDiscoverer(iface string) (*Discoverer, error) {
 			log:     log,
 			conn:    conn,
 			devices: make(map[uint32]*Device),
+			reads:   make(map[string]readEntry),
 		}
 
 		go discoverer.run()
@@ -59,16 +71,20 @@ type Discoverer struct {
 	log     *util.Logger
 	conn    *sunny.Connection
 	devices map[uint32]*Device
+	reads   map[string]readEntry
+	group   singleflight.Group
 	mux     sync.RWMutex
 	done    atomic.Uint32
 }
 
-func (d *Discoverer) createDevice(device *sunny.Device) *Device {
-	return &Device{
+func (d *Discoverer) createDevice(device *sunny.Device, password string) *Device {
+	dev := &Device{
 		Device: device,
 		log:    d.log,
 		values: util.NewMonitor[map[sunny.ValueID]any](udpTimeout),
 	}
+	dev.password.Store(password)
+	return dev
 }
 
 func (d *Discoverer) addDevice(device *sunny.Device) {
@@ -76,7 +92,7 @@ func (d *Discoverer) addDevice(device *sunny.Device) {
 	defer d.mux.Unlock()
 
 	if _, ok := d.devices[device.SerialNumber()]; !ok {
-		d.devices[device.SerialNumber()] = d.createDevice(device)
+		d.devices[device.SerialNumber()] = d.createDevice(device, "")
 	} else {
 		device.Close()
 	}
@@ -150,7 +166,73 @@ func (d *Discoverer) DeviceByIP(ip, password string) (*Device, error) {
 		return nil, fmt.Errorf("failed to get device: %w", err)
 	}
 
-	dev := d.createDevice(device)
+	dev := d.createDevice(device, password)
 	d.devices[device.SerialNumber()] = dev
 	return dev, err
+}
+
+// ReadValues reads all values without changing the password of a configured device.
+// Values of a polled device are reused. A masked password only works for those.
+func (d *Discoverer) ReadValues(uri, password string) (map[sunny.ValueID]any, error) {
+	addr, err := net.ResolveIPAddr("ip", uri)
+	if err != nil {
+		return nil, err
+	}
+
+	masked := password == util.RedactReplacement
+
+	if device := d.polledDevice(addr.IP); device != nil && (masked || device.password.Load() == password) {
+		return device.Values()
+	}
+
+	if masked {
+		return nil, errors.New("password required")
+	}
+
+	// parallel reads share one login, as each logout may end the session of the others
+	key := addr.IP.String() + "\x00" + password
+
+	res, err, _ := d.group.Do(key, func() (any, error) {
+		d.mux.RLock()
+		entry, ok := d.reads[key]
+		d.mux.RUnlock()
+		if ok && time.Since(entry.timestamp) < readTTL {
+			return entry.values, nil
+		}
+
+		device, err := d.conn.NewDevice(addr.IP.String(), password)
+		if err != nil {
+			return nil, err
+		}
+		defer device.Close()
+
+		values, err := device.GetValues()
+		if err != nil {
+			return nil, err
+		}
+
+		d.mux.Lock()
+		d.reads[key] = readEntry{values: values, timestamp: time.Now()}
+		d.mux.Unlock()
+
+		return values, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return res.(map[sunny.ValueID]any), nil
+}
+
+func (d *Discoverer) polledDevice(ip net.IP) *Device {
+	d.mux.RLock()
+	defer d.mux.RUnlock()
+
+	for _, device := range d.devices {
+		if device.Address().IP.Equal(ip) && device.polled() {
+			return device
+		}
+	}
+
+	return nil
 }

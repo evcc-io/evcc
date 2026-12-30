@@ -13,7 +13,6 @@ import (
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/templates"
-	"github.com/sirupsen/logrus"
 	"github.com/spali/go-rscp/rscp"
 	"github.com/spf13/cast"
 )
@@ -85,8 +84,7 @@ var e3dcOnce sync.Once
 func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32, externalPower bool, capacity func() (float64, error), maxacpower func() float64, batterySocLimits, batteryPowerLimits func() (float64, float64, error)) (api.Meter, error) {
 	e3dcOnce.Do(func() {
 		log := util.NewLogger("e3dc")
-		rscp.Log.SetLevel(logrus.DebugLevel)
-		rscp.Log.SetOutput(log.TRACE.Writer())
+		util.RouteLogrus(rscp.Log, log)
 	})
 
 	conn, err := rscp.NewClient(cfg)
@@ -108,13 +106,13 @@ func NewE3dc(cfg rscp.ClientConfig, usage templates.Usage, dischargeLimit uint32
 		return err
 	}
 
-	implement.May(m, implement.BatterySocLimiter(batterySocLimits))
-	implement.May(m, implement.BatteryPowerLimiter(batteryPowerLimits))
 	implement.May(m, implement.MaxACPowerGetter(maxacpower))
 
 	if usage == templates.UsageBattery {
 		implement.May(m, implement.BatteryCapacity(capacity))
 		implement.Has(m, implement.Battery(m.batterySoc))
+		implement.May(m, implement.BatterySocLimiter(batterySocLimits))
+		implement.May(m, implement.BatteryPowerLimiter(batteryPowerLimits))
 		implement.Has(m, implement.BatteryController(m.getBatteryModes, m.setBatteryMode))
 	}
 

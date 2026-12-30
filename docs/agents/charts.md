@@ -31,6 +31,8 @@ Presentation:
 
 - Value axes sit on the right for bar and history charts.
 - Axis units stay short (kg, g/kWh, W).
-- Entities sort alphabetically so colors and order stay stable across periods.
+- Entities sort alphabetically so colors and order stay stable across periods. The consumption stack follows its legend instead: read from the top, others first, then the largest down to the smallest.
 - Polar charts round only outer corners; ticks render under the segments.
 - Bar charts do not animate.
+- Energy page cards start with bars. The second view is the pattern where one hue shows (grid, production, battery, a single entity) and the treemap where several entities have a color each (consumption, charging, heating).
+- Stacked bars on the Energy page: hovering a segment fades the other entities. A click opens the slot in month and year view. In the day view it focuses the entity, a second click shows all again. The pointer is a hand wherever a click acts.

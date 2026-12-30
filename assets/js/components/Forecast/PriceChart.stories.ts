@@ -88,13 +88,14 @@ export const Overview: StoryFn<typeof PriceChart> = () => ({
         feedin: feedin?.(),
       })),
       currency: CURRENCY.EUR,
+      startDate: new Date(start()),
       endDate: new Date(start() + HOURS * HOUR),
     };
   },
   template: `<div class="p-4">
     <div v-for="c in charts" :key="c.name" class="mb-4">
       <h6 class="mb-0">{{ c.name }}</h6>
-      <PriceChart :grid="c.grid" :feedin="c.feedin" :currency="currency" :chart-width="1800" :end-date="endDate" />
+      <PriceChart :grid="c.grid" :feedin="c.feedin" :currency="currency" :chart-width="1800" :start-date="startDate" :end-date="endDate" />
     </div>
   </div>`,
 });

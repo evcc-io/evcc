@@ -1,0 +1,66 @@
+template: edf-ejp
+link: https://jourtempo.fr/ejp/
+products:
+  - brand: EDF
+    description:
+      generic: EJP
+requirements:
+  description:
+    en: "EDF EJP (Effacement Jours de Pointe): 22 peak days between 1 November and 31 March, announced the day before. On an EJP day the peak price applies from 07:00 to 01:00 the next day (Europe/Paris), the normal price at all other times. Enter the prices from your EDF price list. EJP days come from the free Jour Tempo API (no key), which follows EDF's published calendar."
+    de: "EDF EJP (Effacement Jours de Pointe): 22 Spitzentage zwischen 1. November und 31. März, am Vortag angekündigt. An einem EJP-Tag gilt der Spitzenpreis von 07:00 bis 01:00 Uhr am Folgetag (Europe/Paris), sonst der Normalpreis. Preise aus der aktuellen EDF-Preisliste eintragen. Die EJP-Tage stammen aus der kostenlosen Jour-Tempo-API (ohne Schlüssel), die dem veröffentlichten EDF-Kalender folgt."
+  evcc: ["skiptest"]
+group: price
+countries: ["FR"]
+protocols: [http]
+cloud: true
+params:
+  - name: normal
+    type: pricePerKWh
+    required: true
+    description:
+      en: Normal hours
+      de: Normalzeit
+    help:
+      en: "All hours outside EJP peak periods"
+      de: "Alle Stunden außerhalb der EJP-Spitzenzeiten"
+  - name: peak
+    type: pricePerKWh
+    required: true
+    description:
+      en: EJP peak hours
+      de: EJP-Spitzenzeit
+    help:
+      generic: "07:00 – 01:00"
+  - preset: tariff-base
+  - preset: tariff-features
+render: |
+  type: custom
+  features: ["cacheable"]
+  {{ include "base" . }}
+  {{ include "features" . }}
+  forecast:
+    source: http
+    # yesterday to the day after tomorrow (UTC dates): EJP days confirmed by EDF (usually announced 13:00-15:00 the day before);
+    # outside the November-March season every day is a normal day; an unconfirmed in-season day is left out
+    # an EJP peak period runs from 07:00 to 01:00 the next day, Europe/Paris
+    uri: https://jourtempo.fr/api/v1/ejp.json
+    jq: |
+      def wday($y; $md): ($y + "-" + $md | strptime("%Y-%m-%d") | mktime | gmtime | .[6]);
+      def offset:
+        (.[0:4]) as $y | (.[5:7] | tonumber) as $m | (.[8:10] | tonumber) as $d
+        | if ($m > 3 and $m < 10)
+            or ($m == 3 and $d >= 31 - wday($y; "03-31"))
+            or ($m == 10 and $d < 31 - wday($y; "10-31"))
+          then 2 else 1 end;
+      def utc($h): . as $s | ($s | strptime("%Y-%m-%d") | mktime) + ($h - ($s | offset)) * 3600;
+      def next: strptime("%Y-%m-%d") | mktime + 86400 | todate | .[0:10];
+      def season: (.[5:7] | tonumber) as $m | ($m >= 11 or $m <= 3);
+      . as $api
+      | [ (now - 86400), now, (now + 86400), (now + 172800) | todate | .[0:10] ] | unique
+      | [ .[] as $d
+          | (($api.jours // {})[$d] // {}).ejp as $e
+          | if $e == true or $e == false or ($d | season | not) then
+              { start: ($d | utc(1) | todate), end: ($d | utc(7) | todate), value: {{ .normal }} },
+              { start: ($d | utc(7) | todate), end: ($d | next | utc(1) | todate), value: (if $e == true then {{ .peak }} else {{ .normal }} end) }
+            else empty end
+        ] | tostring

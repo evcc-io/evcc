@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -30,17 +31,17 @@ type Octopus struct {
 var _ api.Tariff = (*Octopus)(nil)
 
 func init() {
-	registry.Add("octopusenergy", NewOctopusFromConfig)
+	registry.AddCtx("octopusenergy", NewOctopusFromConfig)
 }
 
 // NewOctopusFromConfig creates the tariff provider from the given config map, and runs it.
-func NewOctopusFromConfig(other map[string]any) (api.Tariff, error) {
+func NewOctopusFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	t, err := buildOctopusFromConfig(other)
 	if err != nil {
 		return nil, err
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
 // buildOctopusFromConfig creates the Tariff provider from the given config map.
@@ -123,7 +124,7 @@ func buildOctopusFromConfig(other map[string]any) (*Octopus, error) {
 	return t, nil
 }
 
-func (t *Octopus) run(done chan error) {
+func (t *Octopus) run(ctx context.Context, done chan error) {
 	var once sync.Once
 	client := request.NewHelper(t.log)
 
@@ -150,12 +151,12 @@ func (t *Octopus) run(done chan error) {
 	}
 
 	// TODO tick every 15 minutes if GraphQL is available to poll for Intelligent slots.
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		var res octoRest.UnitRates
 
 		if err := backoff.Retry(func() error {
 			return backoffPermanentError(client.GetJSON(restQueryUri, &res))
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

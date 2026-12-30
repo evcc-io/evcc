@@ -3,6 +3,12 @@ import { is12hFormat } from "@/units";
 import { CURRENCY, GRID_CONNECTION } from "../types/evcc";
 import settings from "@/settings";
 import type { DateFormat } from "@/settings";
+import { DAY_MS, HOUR_MS, dayKey, startOfDay, timeKey, timeZone, dateParts } from "@/utils/time";
+
+// dates render in the instance time zone unless options name another one
+function dateTimeFormat(locale: string | undefined, options: Intl.DateTimeFormatOptions) {
+  return new Intl.DateTimeFormat(locale, { timeZone: timeZone(), ...options });
+}
 
 // Extract a single part in date context, where names can differ from their
 // standalone forms (German "So.", "Jan." vs "So", "Jan").
@@ -12,7 +18,7 @@ function datePart(
   type: Intl.DateTimeFormatPartTypes
 ): string {
   return (
-    new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" })
+    dateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" })
       .formatToParts(date)
       .find((part) => part.type === type)?.value ?? ""
   );
@@ -27,14 +33,14 @@ function formatDayMonth(
   fmt: DateFormat,
   year = false
 ): string {
-  if (fmt === "ymd") return isoDate(date);
+  if (fmt === "ymd") return dayKey(date);
   const orderLocale = fmt === "mdy" ? "en-US" : "en-GB";
   const month = datePart(date, locale, "month");
   // some locales (e.g. Czech) use numeric months in date context
   const name = /\p{L}/u.test(month)
     ? month
-    : new Intl.DateTimeFormat(locale, { month: "short" }).format(date);
-  return new Intl.DateTimeFormat(orderLocale, {
+    : dateTimeFormat(locale, { month: "short" }).format(date);
+  return dateTimeFormat(orderLocale, {
     month: "short",
     day: "numeric",
     year: year ? "numeric" : undefined,
@@ -42,13 +48,6 @@ function formatDayMonth(
     .formatToParts(date)
     .map((part) => (part.type === "month" ? name : part.value))
     .join("");
-}
-
-// local-time ISO date, Intl cannot produce this reliably across locales
-function isoDate(date: Date): string {
-  const mm = String(date.getMonth() + 1).padStart(2, "0");
-  const dd = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${mm}-${dd}`;
 }
 
 const CURRENCY_SYMBOLS: Record<CURRENCY, string> = {
@@ -209,13 +208,13 @@ export default defineComponent({
       }).format(value);
     },
     fmtCo2Short(gramms = 0) {
-      return `${this.fmtNumber(gramms, 0)} g`;
+      return `${this.fmtNumber(gramms, 0)}\u00a0g`;
     },
     fmtCo2Medium(gramms = 0) {
-      return `${this.fmtNumber(gramms, 0)} g/kWh`;
+      return `${this.fmtNumber(gramms, 0)}\u00a0g/kWh`;
     },
     fmtCo2Long(gramms = 0) {
-      return `${this.fmtNumber(gramms, 0)} gCO₂e/kWh`;
+      return `${this.fmtNumber(gramms, 0)}\u00a0gCO₂e/kWh`;
     },
     fmtNumberToLocale(val: number, pad = 0) {
       return val.toLocaleString(this.$i18n?.locale).padStart(pad, "0");
@@ -270,31 +269,25 @@ export default defineComponent({
       return new Intl.DurationFormat(this.$i18n?.locale, { style: "long" }).format(parts);
     },
     fmtDayString(date: Date) {
-      const YY = `${date.getFullYear()}`;
-      const MM = `${date.getMonth() + 1}`.padStart(2, "0");
-      const DD = `${date.getDate()}`.padStart(2, "0");
-      return `${YY}-${MM}-${DD}`;
+      return dayKey(date);
     },
     fmtTimeString(date: Date) {
-      const HH = `${date.getHours()}`.padStart(2, "0");
-      const mm = `${date.getMinutes()}`.padStart(2, "0");
-      return `${HH}:${mm}`;
+      return timeKey(date);
     },
     isToday(date: Date) {
-      const today = new Date();
-      return today.toDateString() === date.toDateString();
+      return dayKey(new Date()) === dayKey(date);
     },
     weekdayPrefix(date: Date) {
       if (this.isToday(date)) {
         return "";
       }
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         weekday: "short",
       }).format(date);
     },
     hourShort(date: Date) {
       // keep only hour and AM/PM; drops locale noise like "Uhr" (de), "h" (fr) and leading zeros
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         hour: "numeric",
         hour12: is12hFormat(),
       })
@@ -304,18 +297,18 @@ export default defineComponent({
         .join(" ");
     },
     weekdayShort(date: Date) {
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         weekday: "short",
       }).format(date);
     },
     weekdayLong(date: Date) {
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         weekday: "long",
       }).format(date);
     },
     fmtAbsoluteDate(date: Date) {
       const weekday = this.weekdayPrefix(date);
-      const hour = new Intl.DateTimeFormat(this.$i18n?.locale, {
+      const hour = dateTimeFormat(this.$i18n?.locale, {
         hour: "numeric",
         minute: "numeric",
         hour12: is12hFormat(),
@@ -325,8 +318,9 @@ export default defineComponent({
     },
     // "gestern"/"heute"/"morgen" within one day of now, null otherwise
     relativeDayName(date: Date) {
-      const startOfDay = (d: Date) => new Date(d).setHours(0, 0, 0, 0);
-      const days = Math.round((startOfDay(date) - startOfDay(new Date())) / 86400000);
+      const days = Math.round(
+        (startOfDay(date).getTime() - startOfDay(new Date()).getTime()) / DAY_MS
+      );
       if (Math.abs(days) > 1) return null;
       return new Intl.RelativeTimeFormat(this.$i18n?.locale, { numeric: "auto" }).format(
         days,
@@ -340,7 +334,7 @@ export default defineComponent({
       return `${day ?? this.weekdayLong(date)} ${time}`;
     },
     fmtHourMinute(date: Date) {
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         hour: "numeric",
         minute: "numeric",
         hour12: is12hFormat(),
@@ -351,7 +345,7 @@ export default defineComponent({
       const fmt = this.dateFormat;
       if (!fmt) {
         // auto: single Intl call preserves locale-native separators (e.g. German "So., 15. Jan.,")
-        return new Intl.DateTimeFormat(locale, {
+        return dateTimeFormat(locale, {
           weekday: "short",
           month: "short",
           day: "numeric",
@@ -361,7 +355,7 @@ export default defineComponent({
           hour12: is12hFormat(),
         }).format(date);
       }
-      const time = new Intl.DateTimeFormat(locale, {
+      const time = dateTimeFormat(locale, {
         hour: "numeric",
         minute: "numeric",
         hour12: is12hFormat(),
@@ -372,10 +366,10 @@ export default defineComponent({
     // weekday + day of month + time, for lists within a known month
     fmtWeekdayDayTime(date: Date) {
       const weekday = datePart(date, this.$i18n?.locale, "weekday");
-      return `${weekday} ${date.getDate()}, ${this.fmtHourMinute(date)}`;
+      return `${weekday} ${dateParts(date).day}, ${this.fmtHourMinute(date)}`;
     },
     fmtWeekdayTime(date: Date) {
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         weekday: "short",
         hour: "numeric",
         minute: "numeric",
@@ -383,13 +377,13 @@ export default defineComponent({
       }).format(date);
     },
     fmtMonthYear(date: Date) {
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         month: "long",
         year: "numeric",
       }).format(date);
     },
     fmtMonth(date: Date, short: boolean) {
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         month: short ? "short" : "long",
       }).format(date);
     },
@@ -397,7 +391,7 @@ export default defineComponent({
       const locale = this.$i18n?.locale;
       const fmt = this.dateFormat;
       if (!fmt) {
-        return new Intl.DateTimeFormat(locale, {
+        return dateTimeFormat(locale, {
           weekday: "short",
           day: "numeric",
           month: "short",
@@ -407,7 +401,7 @@ export default defineComponent({
       return `${weekday} ${formatDayMonth(date, locale, fmt)}`.trim();
     },
     fmtDayMonthYear(date: Date) {
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         weekday: "short",
         day: "numeric",
         month: "short",
@@ -415,13 +409,13 @@ export default defineComponent({
       }).format(date);
     },
     fmtDayMonthShort(date: Date) {
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         day: "numeric",
         month: "short",
       }).format(date);
     },
     fmtMonthNarrow(date: Date) {
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         month: "narrow",
       }).format(date);
     },
@@ -458,13 +452,34 @@ export default defineComponent({
     fmtCurrencySymbol(currency = CURRENCY.EUR) {
       return CURRENCY_SYMBOLS[currency] || currency;
     },
+    // older browsers have no Intl.DisplayNames
     fmtCurrencyName(currency: CURRENCY) {
-      return (
-        new Intl.DisplayNames(this.$i18n?.locale, { type: "currency" }).of(currency) || currency
-      );
+      try {
+        return (
+          new Intl.DisplayNames(this.$i18n?.locale, { type: "currency" }).of(currency) || currency
+        );
+      } catch {
+        return currency;
+      }
+    },
+    // "Central European Time", empty where the browser does not know this name style
+    fmtTimeZoneName(timeZone: string) {
+      try {
+        return (
+          dateTimeFormat(this.$i18n?.locale, { timeZone, timeZoneName: "longGeneric" })
+            .formatToParts(new Date())
+            .find(({ type }) => type === "timeZoneName")?.value ?? ""
+        );
+      } catch {
+        return "";
+      }
     },
     fmtCountryName(country: string) {
-      return new Intl.DisplayNames(this.$i18n?.locale, { type: "region" }).of(country) || country;
+      try {
+        return new Intl.DisplayNames(this.$i18n?.locale, { type: "region" }).of(country) || country;
+      } catch {
+        return country;
+      }
     },
     fmtPricePerKWh(
       amout = 0,
@@ -483,7 +498,7 @@ export default defineComponent({
         maximumFractionDigits,
       }).format(value);
       if (withUnit) {
-        return `${price} ${this.pricePerKWhUnit(currency, short)}`;
+        return `${price}\u00a0${this.pricePerKWhUnit(currency, short)}`;
       }
       return price;
     },
@@ -491,9 +506,6 @@ export default defineComponent({
     fmtPriceRange(lo: number, hi: number, currency = CURRENCY.EUR, short = false) {
       if (lo === hi) return this.fmtPricePerKWh(lo, currency, short);
       return `${this.fmtPricePerKWh(lo, currency, short, false)} – ${this.fmtPricePerKWh(hi, currency, short)}`;
-    },
-    timezone() {
-      return Intl?.DateTimeFormat?.().resolvedOptions?.().timeZone || "UTC";
     },
     pricePerKWhUnit(currency = CURRENCY.EUR, short = false) {
       const unit = this.energyPriceSubunit(currency) || CURRENCY_SYMBOLS[currency] || currency;
@@ -504,8 +516,8 @@ export default defineComponent({
     },
     fmtTimeAgo(elapsed: number) {
       const units = {
-        day: 24 * 60 * 60 * 1000,
-        hour: 60 * 60 * 1000,
+        day: DAY_MS,
+        hour: HOUR_MS,
         minute: 60 * 1000,
         second: 1000,
       };
@@ -554,14 +566,16 @@ export default defineComponent({
     fmtWeekdayByIndex(index: number, format: Intl.DateTimeFormatOptions["weekday"]) {
       // June 7, 2021 is Monday (index 1), June 6 is Sunday (index 0)
       const day = index === 0 ? 6 : 6 + index;
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         weekday: format,
-      }).format(new Date(2021, 5, day)); // local date avoids UTC timezone day shift
+        timeZone: "UTC", // fixed date, no zone may shift the day
+      }).format(new Date(Date.UTC(2021, 5, day)));
     },
     fmtMonthByIndex(index: number, format: Intl.DateTimeFormatOptions["month"]) {
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         month: format,
-      }).format(new Date(2021, index, 1)); // local date avoids UTC timezone day shift
+        timeZone: "UTC", // fixed date, no zone may shift the month
+      }).format(new Date(Date.UTC(2021, index, 1)));
     },
     getWeekdaysList(
       format: Intl.DateTimeFormatOptions["weekday"]
@@ -639,13 +653,12 @@ export default defineComponent({
     // format a HH:MM to proper formatted time
     fmtTimeStr(timeStr: string): string {
       const [hour, minute] = timeStr.split(":").map((s) => parseInt(s, 10));
-      const date = new Date(2021, 0, 1);
-      date.setHours(hour!, minute!);
-      return new Intl.DateTimeFormat(this.$i18n?.locale, {
+      return dateTimeFormat(this.$i18n?.locale, {
         hour: "numeric",
         minute: "2-digit",
         hour12: is12hFormat(),
-      }).format(date);
+        timeZone: "UTC", // wall clock time without a date
+      }).format(new Date(Date.UTC(2021, 0, 1, hour!, minute!)));
     },
     // format a HH:MM-HH:MM to proper formatted range
     fmtTimeRange(timeRange: string): string {

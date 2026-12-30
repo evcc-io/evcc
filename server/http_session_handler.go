@@ -7,7 +7,8 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"strings"
+	"strconv"
+	"time"
 
 	"github.com/evcc-io/evcc/core/session"
 	"github.com/evcc-io/evcc/db"
@@ -57,31 +58,43 @@ func sessionHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var (
-		res  session.Sessions
-		cond []string
-		args []any
-	)
+	var res session.Sessions
 
-	push := func(field, val string) {
-		cond = append(cond, field)
-		args = append(args, val)
-	}
+	tx := db.Instance.Where("charged_kwh>=0.05")
 
 	filename := "session"
 	if year := r.URL.Query().Get("year"); year != "" {
-		filename += "-" + year
-		push("STRFTIME('%Y', created, 'localtime') LIKE ?", year)
-
-		if month := fmt.Sprintf("%02s", r.URL.Query().Get("month")); month != "00" {
-			filename += "-" + month
-			push("STRFTIME('%m', created, 'localtime') LIKE ?", month)
+		y, err := strconv.Atoi(year)
+		if err != nil || y <= 2000 {
+			jsonError(w, http.StatusBadRequest, fmt.Errorf("invalid year: %s", year))
+			return
 		}
+
+		filename += "-" + strconv.Itoa(y)
+		from := time.Date(y, 1, 1, 0, 0, 0, 0, time.Local)
+		to := from.AddDate(1, 0, 0)
+
+		if month := r.URL.Query().Get("month"); month != "" {
+			m, err := strconv.Atoi(month)
+			if err != nil || m < 1 || m > 12 {
+				jsonError(w, http.StatusBadRequest, fmt.Errorf("invalid month: %s", month))
+				return
+			}
+
+			filename += fmt.Sprintf("-%02d", m)
+			from = time.Date(y, time.Month(m), 1, 0, 0, 0, 0, time.Local)
+			to = from.AddDate(0, 1, 0)
+		}
+
+		// created is stored as text with its utc offset, compare instants
+		tx = tx.Where("unixepoch(created) >= ? AND unixepoch(created) < ?", from.Unix(), to.Unix())
+	} else if r.URL.Query().Get("month") != "" {
+		jsonError(w, http.StatusBadRequest, errors.New("month requires year"))
+		return
 	}
 
 	// TODO support other databases than Sqlite
-	query := strings.Join(append([]string{"charged_kwh>=0.05"}, cond...), " AND ")
-	if txn := db.Instance.Where(query, args...).Order("created DESC").Find(&res); txn.Error != nil {
+	if txn := tx.Order("unixepoch(created) DESC, id DESC").Find(&res); txn.Error != nil {
 		jsonError(w, http.StatusInternalServerError, txn.Error)
 		return
 	}

@@ -96,7 +96,7 @@ export default defineComponent({
 			const used = (f: Flow) => f.to === "home" || f.to === "loadpoint";
 			const production = this.ring("production", this.$t("energy.flow.pv"), this.production, [
 				{
-					label: this.$t("main.energyflow.selfConsumption"),
+					label: this.$t("energy.flow.directUse"),
 					color: groupColor("pv"),
 					value: this.sum((f) => f.from === "pv" && used(f)),
 				},
@@ -114,7 +114,7 @@ export default defineComponent({
 			]);
 			const consumption = this.ring(
 				"consumption",
-				this.$t("energy.flow.home"),
+				this.$t("energy.flow.totalConsumption"),
 				this.consumption,
 				(["pv", "battery", "grid"] as const).map((from) => ({
 					label: this.$t(`energy.sources.${from}`),

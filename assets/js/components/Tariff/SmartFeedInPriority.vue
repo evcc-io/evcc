@@ -40,6 +40,8 @@ export default defineComponent({
 		currency: String as PropType<CURRENCY>,
 		loadpointId: String,
 		isLoadpoint: Boolean,
+		alwaysChargeActive: Boolean,
+		heating: Boolean,
 		multipleLoadpoints: Boolean,
 		possible: Boolean,
 		disabledHint: String,
@@ -49,13 +51,31 @@ export default defineComponent({
 		formId(): string {
 			return `smartFeedInPriority-${this.loadpointId || "battery"}`;
 		},
+		description(): string {
+			if (!this.isLoadpoint) {
+				return this.$t("smartFeedInPriority.batteryDescription");
+			}
+			const suffix = this.heating ? "Heating" : "";
+			if (this.alwaysChargeActive) {
+				return this.$t(`smartFeedInPriority.descriptionAlwaysCharge${suffix}`);
+			}
+			return this.$t(`smartFeedInPriority.description${suffix}`);
+		},
+		hoursLabel(): string {
+			if (!this.isLoadpoint) {
+				return this.$t("smartFeedInPriority.activeHoursLabel");
+			}
+			return this.alwaysChargeActive
+				? this.$t("smartFeedInPriority.reducedHoursLabel")
+				: this.$t("smartFeedInPriority.pausedHoursLabel");
+		},
 		labels() {
 			const t = (key: string) => this.$t(`smartFeedInPriority.${key}`);
 			return {
 				title: this.isLoadpoint ? t("title") : "",
-				description: this.isLoadpoint ? t("description") : t("batteryDescription"),
+				description: this.description,
 				limitLabel: t("priceLimit"),
-				activeHoursLabel: t("activeHoursLabel"),
+				activeHoursLabel: this.hoursLabel,
 				currentPriceLabel: t("priceLabel"),
 				resetWarningKey: "smartFeedInPriority.resetWarning",
 			};

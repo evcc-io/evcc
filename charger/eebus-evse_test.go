@@ -43,7 +43,7 @@ func TestEEBusNoCurrents(t *testing.T) {
 	eebus.limitUpdated = time.Date(2024, 9, 16, 15, 4, 45, 0, time.UTC)
 	eebus.UseCaseEvent(nil, evEntity, evcemuc.DataUpdateCurrentPerPhase)
 
-	evcem.EXPECT().CurrentPerPhase(evEntity).Return([]float64{10.5, 10.5, 10.5}, nil).Once()
+	evcem.EXPECT().CurrentPerPhase(evEntity).Return(phases(10.5, 10.5, 10.5), nil).Once()
 
 	l1, l2, l3, err := eebus.currents()
 	require.NoError(t, err)
@@ -55,7 +55,7 @@ func TestEEBusNoCurrents(t *testing.T) {
 	eebus.limitUpdated = time.Date(2024, 9, 16, 15, 5, 9, 0, time.UTC)
 	eebus.UseCaseEvent(nil, evEntity, evcemuc.DataUpdateCurrentPerPhase)
 
-	evcem.EXPECT().CurrentPerPhase(evEntity).Return([]float64{6.6, 6.6, 6.6}, nil).Once()
+	evcem.EXPECT().CurrentPerPhase(evEntity).Return(phases(6.6, 6.6, 6.6), nil).Once()
 
 	l1, l2, l3, err = eebus.currents()
 	require.NoError(t, err)
@@ -67,7 +67,7 @@ func TestEEBusNoCurrents(t *testing.T) {
 	eebus.limitUpdated = time.Date(2024, 9, 16, 15, 5, 39, 0, time.UTC)
 	eebus.UseCaseEvent(nil, evEntity, evcemuc.DataUpdateCurrentPerPhase)
 
-	evcem.EXPECT().CurrentPerPhase(evEntity).Return([]float64{10.4, 10.5, 10.4}, nil).Once()
+	evcem.EXPECT().CurrentPerPhase(evEntity).Return(phases(10.4, 10.5, 10.4), nil).Once()
 
 	l1, l2, l3, err = eebus.currents()
 	require.NoError(t, err)
@@ -79,7 +79,7 @@ func TestEEBusNoCurrents(t *testing.T) {
 	eebus.limitUpdated = time.Date(2024, 9, 16, 15, 6, 9, 0, time.UTC)
 	eebus.UseCaseEvent(nil, evEntity, evcemuc.DataUpdateCurrentPerPhase)
 
-	evcem.EXPECT().CurrentPerPhase(evEntity).Return([]float64{10.4, 10.4, 10.4}, nil).Once()
+	evcem.EXPECT().CurrentPerPhase(evEntity).Return(phases(10.4, 10.4, 10.4), nil).Once()
 
 	l1, l2, l3, err = eebus.currents()
 	require.NoError(t, err)
@@ -99,7 +99,7 @@ func TestEEBusNoCurrents(t *testing.T) {
 	// now we got a measurement again
 	eebus.UseCaseEvent(nil, evEntity, evcemuc.DataUpdateCurrentPerPhase)
 
-	evcem.EXPECT().CurrentPerPhase(evEntity).Return([]float64{10.4, 10.4, 10.4}, nil).Once()
+	evcem.EXPECT().CurrentPerPhase(evEntity).Return(phases(10.4, 10.4, 10.4), nil).Once()
 
 	l1, l2, l3, err = eebus.currents()
 	require.NoError(t, err)
@@ -129,8 +129,8 @@ func newTestEEBus(t *testing.T) (*EEBus, *mocks.CemOPEVInterface, *mocks.CemOSCE
 }
 
 // 3-phase limits helper
-func opevLimits3p(min, max, def float64) ([]float64, []float64, []float64, error) {
-	return []float64{min, min, min}, []float64{max, max, max}, []float64{def, def, def}, nil
+func opevLimits3p(min, max, def float64) (map[model.ElectricalConnectionPhaseNameType]float64, map[model.ElectricalConnectionPhaseNameType]float64, map[model.ElectricalConnectionPhaseNameType]float64, error) {
+	return phases(min, min, min), phases(max, max, max), phases(def, def, def), nil
 }
 
 // ackWrite makes a mocked WriteLoadControlLimits invoke its result callback with a
@@ -204,6 +204,20 @@ func TestWriteCurrentLimitData_AtMax(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// a failed write must be reported so it gets retried
+func TestMaxCurrentMillis_WriteError(t *testing.T) {
+	eebus, opev, _, evEntity := newTestEEBus(t)
+	evcc := mocks.NewCemEVCCInterface(t)
+	eebus.cem.EvCC = evcc
+	eebus.current = 6
+
+	evcc.EXPECT().EVConnected(evEntity).Return(true)
+	opev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(false)
+
+	require.ErrorIs(t, eebus.maxCurrentMillis(10), api.ErrNotAvailable)
+	assert.Equal(t, 6.0, eebus.current)
+}
+
 func TestWriteCurrentLimitData_Disable(t *testing.T) {
 	eebus, opev, oscev, evEntity := newTestEEBus(t)
 	_ = eebus
@@ -235,7 +249,7 @@ func TestWriteCurrentLimitData_DisableWhenMaxLimitsZero(t *testing.T) {
 	// When EVSE reports max limit as 0 (e.g. idle before charging starts)
 	// disabling (0A) must still produce an active obligation limit
 	opev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
-	opev.EXPECT().CurrentLimits(evEntity).Return([]float64{6}, []float64{0}, []float64{0}, nil)
+	opev.EXPECT().CurrentLimits(evEntity).Return(phases(6), phases(0), phases(0), nil)
 	opev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
 		return len(limits) == 1 && limits[0].IsActive && limits[0].Value == 0
 	}), mock.Anything).Run(ackWrite).Return(nil, nil)
@@ -278,7 +292,7 @@ func TestWriteCurrentLimitData_SinglePhaseAutoDetect(t *testing.T) {
 
 	// OPEV available with 1 phase limit (e.g. EVBox Livo / North America 1-phase)
 	opev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
-	opev.EXPECT().CurrentLimits(evEntity).Return([]float64{6}, []float64{48}, []float64{0}, nil)
+	opev.EXPECT().CurrentLimits(evEntity).Return(phases(6), phases(48), phases(0), nil)
 	opev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
 		return len(limits) == 1 && limits[0].Phase == ucapi.PhaseNameMapping[0] && limits[0].IsActive && limits[0].Value == 10
 	}), mock.Anything).Run(ackWrite).Return(nil, nil)
@@ -294,7 +308,7 @@ func TestWriteCurrentLimitData_PartialLimitsAutoDetect(t *testing.T) {
 
 	// OPEV returns minLimits with 1 phase and empty maxLimits
 	opev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
-	opev.EXPECT().CurrentLimits(evEntity).Return([]float64{6}, nil, nil, nil)
+	opev.EXPECT().CurrentLimits(evEntity).Return(phases(6), nil, nil, nil)
 	opev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
 		return len(limits) == 1 && limits[0].Phase == ucapi.PhaseNameMapping[0] && limits[0].IsActive && limits[0].Value == 10
 	}), mock.Anything).Run(ackWrite).Return(nil, nil)
@@ -320,7 +334,7 @@ func TestEnabledAlwaysReadsOpev(t *testing.T) {
 	}
 
 	evcc.EXPECT().EVConnected(evEntity).Return(true)
-	opev.EXPECT().CurrentLimits(evEntity).Return([]float64{6, 6, 6}, []float64{16, 16, 16}, []float64{0, 0, 0}, nil)
+	opev.EXPECT().CurrentLimits(evEntity).Return(phases(6, 6, 6), phases(16, 16, 16), phases(0, 0, 0), nil)
 	opev.EXPECT().LoadControlLimits(evEntity).Return([]ucapi.LoadLimitsPhase{
 		{Phase: model.ElectricalConnectionPhaseNameTypeA, IsActive: true, Value: 10},
 		{Phase: model.ElectricalConnectionPhaseNameTypeB, IsActive: true, Value: 10},
@@ -348,7 +362,7 @@ func TestEnabledSinglePhaseLingeringThreePhaseLimits(t *testing.T) {
 
 	evcc.EXPECT().EVConnected(evEntity).Return(true)
 	// EVSE reports single-phase limits
-	opev.EXPECT().CurrentLimits(evEntity).Return([]float64{6}, []float64{32}, []float64{0}, nil)
+	opev.EXPECT().CurrentLimits(evEntity).Return(phases(6), phases(32), phases(0), nil)
 	// EVSE table retains lingering 16A limits on phases B and C from an earlier 3-phase write
 	opev.EXPECT().LoadControlLimits(evEntity).Return([]ucapi.LoadLimitsPhase{
 		{Phase: model.ElectricalConnectionPhaseNameTypeA, IsActive: true, Value: 0},
@@ -466,8 +480,8 @@ func TestEEBusIsCharging(t *testing.T) {
 
 				evcc.EXPECT().EVConnected(evEntity).Return(true)
 				evcem.EXPECT().IsScenarioAvailableAtEntity(evEntity, mock.Anything).Return(true)
-				evcem.EXPECT().PowerPerPhase(evEntity).Return(m.powers, nil)
-				opev.EXPECT().CurrentLimits(evEntity).Return(limitsMin, limitsMax, limitsDefault, nil)
+				evcem.EXPECT().PowerPerPhase(evEntity).Return(phases(m.powers...), nil)
+				opev.EXPECT().CurrentLimits(evEntity).Return(phases(limitsMin...), phases(limitsMax...), phases(limitsDefault...), nil)
 
 				require.Equal(t, m.charging, eebus.isCharging(evEntity))
 
@@ -493,7 +507,7 @@ func TestEEBusCurrentPower(t *testing.T) {
 
 	evcc.EXPECT().EVConnected(evEntity).Return(true)
 	evcem.EXPECT().IsScenarioAvailableAtEntity(evEntity, mock.Anything).Return(true)
-	evcem.EXPECT().PowerPerPhase(evEntity).Return([]float64{600, 600, 600}, nil)
+	evcem.EXPECT().PowerPerPhase(evEntity).Return(phases(600, 600, 600), nil)
 
 	power, err := eebus.currentPower()
 	require.NoError(t, err)
@@ -517,7 +531,7 @@ func TestEEBusCurrentPower_Elli(t *testing.T) {
 	evcc.EXPECT().EVConnected(evEntity).Return(true)
 	evcem.EXPECT().IsScenarioAvailableAtEntity(evEntity, mock.Anything).Return(true)
 	evcem.EXPECT().PowerPerPhase(evEntity).Return(nil, errors.New("error"))
-	evcem.EXPECT().CurrentPerPhase(evEntity).Return([]float64{5.8, 5.8, 5.8}, nil)
+	evcem.EXPECT().CurrentPerPhase(evEntity).Return(phases(5.8, 5.8, 5.8), nil)
 
 	power, err := eebus.currentPower()
 	require.NoError(t, err)
@@ -569,6 +583,64 @@ func TestEEBusMinMaxCommunicationStandard(t *testing.T) {
 	}
 }
 
+// the pause limit must be written again when the EV falls back from ISO15118 to IEC61851 (#37618)
+func TestEEBusCommunicationStandardFallback(t *testing.T) {
+	const (
+		iec = model.DeviceConfigurationKeyValueStringTypeIEC61851
+		iso = model.DeviceConfigurationKeyValueStringTypeISO151182ED2
+	)
+
+	eebus, opev, oscev, evEntity := newTestEEBus(t)
+	evcc := mocks.NewCemEVCCInterface(t)
+	eebus.cem.EvCC = evcc
+
+	evcc.EXPECT().EVConnected(evEntity).Return(true)
+	evcc.EXPECT().ChargeState(evEntity).Return(ucapi.EVChargeStateTypePaused, nil)
+
+	opev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
+	opev.EXPECT().CurrentLimits(evEntity).Return(opevLimits3p(6, 16, 0))
+	oscev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(false)
+
+	opev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
+		return len(limits) == 3 && limits[0].IsActive && limits[0].Value == 0
+	}), mock.Anything).Run(ackWrite).Return(nil, nil)
+
+	status := func(writes int) {
+		t.Helper()
+		res, err := eebus.Status()
+		require.NoError(t, err)
+		assert.Equal(t, api.StatusB, res)
+		opev.AssertNumberOfCalls(t, "WriteLoadControlLimits", writes)
+	}
+
+	update := func(standard model.DeviceConfigurationKeyValueStringType) {
+		evcc.EXPECT().CommunicationStandard(evEntity).Return(standard, nil).Once()
+		eebus.UseCaseEvent(nil, evEntity, evccuc.DataUpdateCommunicationStandard)
+	}
+
+	// initial limit after connect
+	eebus.UseCaseEvent(nil, evEntity, evccuc.EvConnected)
+	update(iec)
+	status(1)
+
+	// upgrade to ISO15118 does not write again
+	update(iso)
+	status(1)
+
+	// fallback writes once
+	update(iec)
+	status(2)
+	status(2)
+
+	// a new session does not inherit the previous standard
+	update(iso)
+	eebus.UseCaseEvent(nil, evEntity, evccuc.EvDisconnected)
+	eebus.UseCaseEvent(nil, evEntity, evccuc.EvConnected)
+	status(3)
+	update(iec)
+	status(3)
+}
+
 // some devices (e.g. Porsche PMCC) report the identification only briefly during the
 // connection handshake and withdraw it again before the loadpoint ever polls it
 // (#33457). The value must be captured from the update event and survive until
@@ -613,4 +685,41 @@ func TestEEBusIdentify(t *testing.T) {
 	ids, err = eebus.Identify()
 	require.NoError(t, err)
 	assert.Nil(t, ids)
+}
+
+func phases(v ...float64) map[model.ElectricalConnectionPhaseNameType]float64 {
+	res := make(map[model.ElectricalConnectionPhaseNameType]float64, len(v))
+	for i, f := range v {
+		res[ucapi.PhaseNameMapping[i]] = f
+	}
+	return res
+}
+
+func TestEEBusChargedEnergyAfterDisconnect(t *testing.T) {
+	evcc := mocks.NewCemEVCCInterface(t)
+	evcem := mocks.NewCemEVCEMInterface(t)
+
+	evEntity := spinemocks.NewEntityRemoteInterface(t)
+	eebus := &EEBus{
+		cem: &eebus.CustomerEnergyManagement{
+			EvCC:  evcc,
+			EvCem: evcem,
+		},
+		ev:  evEntity,
+		log: util.NewLogger("test"),
+	}
+
+	evcc.EXPECT().EVConnected(evEntity).Return(true).Once()
+	evcem.EXPECT().IsScenarioAvailableAtEntity(evEntity, mock.Anything).Return(true).Once()
+	evcem.EXPECT().EnergyCharged(evEntity).Return(8500, nil).Once()
+
+	f, err := eebus.chargedEnergy()
+	require.NoError(t, err)
+	assert.Equal(t, 8.5, f)
+
+	evcc.EXPECT().EVConnected(evEntity).Return(false).Once()
+
+	f, err = eebus.chargedEnergy()
+	require.NoError(t, err)
+	assert.Equal(t, 8.5, f, "last session energy after disconnect")
 }

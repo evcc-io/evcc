@@ -3,6 +3,7 @@ package sma
 import (
 	"maps"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -14,9 +15,26 @@ import (
 type Device struct {
 	*sunny.Device
 
-	log    *util.Logger
-	values *util.Monitor[map[sunny.ValueID]any]
-	once   sync.Once
+	log      *util.Logger
+	values   *util.Monitor[map[sunny.ValueID]any]
+	password atomic.Value
+	once     sync.Once
+}
+
+// SetPassword sets the password for device communication
+func (d *Device) SetPassword(password string) {
+	d.password.Store(password)
+	d.Device.SetPassword(password)
+}
+
+// polled returns true if values have been received
+func (d *Device) polled() bool {
+	select {
+	case <-d.values.Done():
+		return true
+	default:
+		return false
+	}
 }
 
 // Run starts the receive loop once per device

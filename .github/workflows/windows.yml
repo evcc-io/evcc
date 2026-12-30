@@ -1,0 +1,52 @@
+name: Windows Build
+
+permissions: {}
+
+on:
+  pull_request:
+    paths:
+      - "Makefile"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - ".node-version"
+      - ".github/workflows/windows.yml"
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Windows Build
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'windows-latest' || 'depot-windows-latest' }}
+    timeout-minutes: 45
+
+    concurrency:
+      group: windows-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+
+    permissions:
+      contents: read
+
+    defaults:
+      run:
+        shell: bash # Git Bash, the usual shell for make on Windows
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version-file: ".node-version"
+          cache: true
+
+      - name: Install
+        run: make install-ui
+
+      - name: Build
+        run: make

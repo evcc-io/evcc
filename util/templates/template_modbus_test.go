@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v4"
 )
 
 var renderModeNames = map[int]string{
@@ -30,6 +31,65 @@ func TestModbusTemplateDefaultID(t *testing.T) {
 			assert.Equal(t, "255", values["id"], "template-specific modbus id must be applied")
 		})
 	}
+}
+
+// TestModbusTemplateTLS verifies tls and insecure are only rendered for Modbus TCP,
+// and insecure only together with tls.
+func TestModbusTemplateTLS(t *testing.T) {
+	for _, tc := range []struct {
+		modbus        string
+		tls, insecure bool
+		want          []string
+		not           []string
+	}{
+		{"tcpip", false, false, nil, []string{"tls:", "insecure:"}},
+		{"tcpip", true, false, []string{"tls: true"}, []string{"insecure:"}},
+		{"tcpip", true, true, []string{"tls: true", "insecure: true"}, nil},
+		{"tcpip", false, true, nil, []string{"tls:", "insecure:"}},
+		{"rs485tcpip", true, true, nil, []string{"tls:", "insecure:"}},
+		{"rs485serial", true, true, nil, []string{"tls:", "insecure:"}},
+	} {
+		tmpl, err := ByName(Charger, "sungrow")
+		require.NoError(t, err)
+
+		b, _, err := tmpl.RenderResult(Charger, RenderModeInstance, map[string]any{
+			"modbus": tc.modbus, "host": "192.168.0.8", "device": "/dev/ttyUSB0",
+			"tls": tc.tls, "insecure": tc.insecure,
+		})
+		require.NoError(t, err)
+
+		for _, s := range tc.want {
+			assert.Contains(t, string(b), s, tc)
+		}
+		for _, s := range tc.not {
+			assert.NotContains(t, string(b), s, tc)
+		}
+	}
+}
+
+// TestModbusTemplateClientCertificate verifies the PEM data survives rendering
+func TestModbusTemplateClientCertificate(t *testing.T) {
+	tmpl, err := ByName(Charger, "sungrow")
+	require.NoError(t, err)
+
+	values := map[string]any{
+		"modbus": "tcpip", "host": "192.168.0.8", "tls": true,
+		"clientcert": "subject=O = \"Foo\\bar\"\n-----BEGIN CERTIFICATE-----\nfoo\n", "clientkey": "-----BEGIN PRIVATE KEY-----\nbar\n",
+	}
+
+	b, _, err := tmpl.RenderResult(Charger, RenderModeInstance, values)
+	require.NoError(t, err)
+
+	var res map[string]any
+	require.NoError(t, yaml.Unmarshal(b, &res))
+	assert.Equal(t, values["clientcert"], res["clientcert"])
+	assert.Equal(t, values["clientkey"], res["clientkey"])
+
+	// incomplete configuration must not be dropped silently
+	delete(values, "clientcert")
+	b, _, err = tmpl.RenderResult(Charger, RenderModeInstance, values)
+	require.NoError(t, err)
+	assert.Contains(t, string(b), "clientkey:")
 }
 
 // TestModbusTemplateZeroID verifies that a template-specific modbus id of 0

@@ -1,6 +1,7 @@
 package templates
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -272,6 +273,44 @@ func TestValidatePattern(t *testing.T) {
 	}
 }
 
+func TestValidateNumber(t *testing.T) {
+	tmpl := &Template{
+		Params: []Param{
+			{Name: "int", Type: TypeInt},
+			{Name: "float", Type: TypeFloat},
+			{Name: "string"},
+		},
+	}
+
+	tests := []struct {
+		param string
+		value any
+		valid bool
+	}{
+		{"int", 50, true},
+		{"int", "50", true},
+		{"int", "", true},
+		{"int", "50 A", false},
+		{"float", 1.5, true},
+		{"float", "1.5", true},
+		{"float", "50", true},
+		{"float", "1,5", false},
+		{"float", "1.5 kWh", false},
+		{"string", "50 A", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%s=%v", tt.param, tt.value), func(t *testing.T) {
+			_, _, err := tmpl.RenderResult(Meter, RenderModeInstance, map[string]any{tt.param: tt.value})
+			if tt.valid {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "is not a valid "+tt.param)
+			}
+		})
+	}
+}
+
 // bool params are passed to the template as real booleans so templates can use
 // `{{ if .param }}` instead of comparing against the string "true"
 func TestBoolParamRendersAsBool(t *testing.T) {
@@ -306,6 +345,7 @@ func TestBoolParamRendersAsBool(t *testing.T) {
 func TestValidateBoolParam(t *testing.T) {
 	tmpl := func(def, example string) *Template {
 		return &Template{
+			Protocols: []Protocol{},
 			Params: []Param{{
 				Name: "flag", Type: TypeBool, Default: def, Example: example,
 				Description: TextLanguage{DE: "Schalter", EN: "Flag"},
@@ -380,6 +420,7 @@ func TestAllTemplatesRenderWithBoolParams(t *testing.T) {
 func TestValidateDeviceParam(t *testing.T) {
 	tmpl := func(class string) *Template {
 		return &Template{
+			Protocols: []Protocol{},
 			Params: []Param{{
 				Name: "boost", Type: TypeDevice, Class: class, Usage: "switch",
 				Description: TextLanguage{DE: "Relais", EN: "Relay"},

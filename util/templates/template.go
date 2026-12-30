@@ -12,6 +12,7 @@ import (
 	"text/template"
 
 	"github.com/Masterminds/sprig/v3"
+	"github.com/samber/lo"
 	"github.com/spf13/cast"
 )
 
@@ -25,6 +26,8 @@ type Template struct {
 	Link         string         `json:",omitempty"` // integration provider link, can be overridden per product
 	Products     []Product      `json:",omitempty"` // list of products this template is compatible with
 	Capabilities []Capability   `json:"-"`
+	Protocols    []Protocol     `json:",omitempty"` // communication protocols, main one first. Empty list means no communication
+	Cloud        bool           `json:",omitempty"` // requires a vendor or third-party internet service
 	Countries    []CountryCode  `json:",omitempty"` // list of countries supported by this template
 	Requirements Requirements   `json:",omitempty"`
 	Caveats      []Caveat       `json:",omitempty"` // known device limitations
@@ -82,6 +85,18 @@ func (t *Template) SortRequiredParamsFirst() error {
 
 // validate the template (only rudimentary for now)
 func (t *Template) Validate() error {
+	return t.validate(false)
+}
+
+func (t *Template) validate(optionalProtocols bool) error {
+	// an explicit empty list means no communication
+	if !optionalProtocols && t.Protocols == nil && !t.Deprecated {
+		return fmt.Errorf("missing protocols, use [] for no communication or a list of: %s", strings.Join(ProtocolStrings(), ", "))
+	}
+	if len(lo.Uniq(t.Protocols)) != len(t.Protocols) {
+		return fmt.Errorf("duplicate protocol: %v", t.Protocols)
+	}
+
 	for _, c := range t.Countries {
 		if !c.IsValid() {
 			return fmt.Errorf("invalid country code: '%s'", c)
@@ -120,6 +135,14 @@ func (t *Template) Validate() error {
 
 		if p.Description.String("en") == "" || p.Description.String("de") == "" {
 			return fmt.Errorf("param %s: description can't be empty", p.Name)
+		}
+
+		for _, text := range []TextLanguage{p.Description, p.Help} {
+			for _, s := range []string{text.Generic, text.DE, text.EN} {
+				if strings.HasPrefix(s, inheritPrefix) {
+					return fmt.Errorf("param %s: no text to append to: '%s'", p.Name, s)
+				}
+			}
 		}
 
 		// bool params are rendered as real booleans, so anything but true/false
@@ -168,6 +191,17 @@ func (t *Template) Validate() error {
 					return fmt.Errorf("param %s: pattern example %q is invalid: pattern=%q", p.Name, example, p.Pattern.Regex)
 				}
 			}
+		}
+	}
+
+	return nil
+}
+
+// ResolveOverrides replaces suffixed params like `maxchargepower+set` by their base param
+func (t *Template) ResolveOverrides() error {
+	for i := range t.Params {
+		if err := ConfigDefaults.resolveOverride(&t.Params[i]); err != nil {
+			return err
 		}
 	}
 
@@ -479,8 +513,15 @@ func (t *Template) RenderResult(class Class, renderMode int, other map[string]an
 					s = p.yamlQuote(formatValue(val))
 				}
 
+				// validate numeric values, otherwise templates calculate with zero
+				if s != "" {
+					if err := p.validateType(s); err != nil {
+						return nil, nil, fmt.Errorf("%s: %w", p.Name, err)
+					}
+				}
+
 				// validate required fields from yaml
-				if p.IsRequired() && p.IsZero(s) && (renderMode == RenderModeUnitTest || renderMode == RenderModeInstance && !testing.Testing()) {
+				if p.IsRequired() && !p.Readonly && p.IsZero(s) && (renderMode == RenderModeUnitTest || renderMode == RenderModeInstance && !testing.Testing()) {
 					// validate required per usage
 					if len(p.Usages) == 0 || slices.Contains(p.Usages, usage) {
 						return nil, nil, fmt.Errorf("missing required `%s`", p.Name)
@@ -512,8 +553,12 @@ func (t *Template) RenderResult(class Class, renderMode int, other map[string]an
 		base = baseTmpl
 	}
 
-	tmpl, err := FuncMap(template.Must(base.Clone())).Parse(t.Render)
+	tmpl, err := FuncMap(template.Must(base.Clone())).Parse(t.resolveDefaultNames())
 	if err != nil {
+		return nil, res, err
+	}
+
+	if err := t.addDefaultValues(tmpl, res); err != nil {
 		return nil, res, err
 	}
 

@@ -2,14 +2,22 @@ package templates
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
+	"fmt"
+	"io/fs"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v4"
 )
 
 //go:embed defaults.yaml
 var defaults []byte
+
+// additional params, e.g. shared by the templates of a vendor
+//
+//go:embed defaults-*.yaml
+var defaultsFS embed.FS
 
 type configDefaults struct {
 	Params  []Param // Default values for common parameters
@@ -40,6 +48,10 @@ func (c *configDefaults) Load() {
 		panic("failed to parse config defaults: " + err.Error())
 	}
 
+	if err := c.loadParams(defaultsFS); err != nil {
+		panic("failed to parse config defaults: " + err.Error())
+	}
+
 	// inherit shared param properties into modbus definitions, except examples
 	// which would render into every modbus template
 	for i, p := range c.Modbus.Definitions {
@@ -48,6 +60,14 @@ func (c *configDefaults) Load() {
 			p.OverwriteProperties(def)
 			p.Example = example
 			c.Modbus.Definitions[i] = p
+		}
+	}
+
+	for name, preset := range c.Presets {
+		for i := range preset {
+			if err := c.resolveOverride(&preset[i]); err != nil {
+				panic(fmt.Sprintf("failed to parse config defaults: preset %s: %v", name, err))
+			}
 		}
 	}
 
@@ -62,6 +82,54 @@ func (c *configDefaults) Load() {
 			}
 		}
 	}
+}
+
+// loadParams appends the params of the additional defaults files
+func (c *configDefaults) loadParams(fsys fs.FS) error {
+	files, err := fs.Glob(fsys, "defaults-*.yaml")
+	if err != nil {
+		return err
+	}
+
+	for _, file := range files {
+		b, err := fs.ReadFile(fsys, file)
+		if err != nil {
+			return err
+		}
+
+		var res struct{ Params []Param }
+		if err := yaml.Load(b, &res, yaml.WithKnownFields()); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+
+		for _, p := range res.Params {
+			if i, _ := c.ParamByName(p.Name); i >= 0 {
+				return fmt.Errorf("%s: duplicate param: %s", file, p.Name)
+			}
+			c.Params = append(c.Params, p)
+		}
+	}
+
+	return nil
+}
+
+// resolveOverride applies the override referenced by a suffixed name like `maxchargepower+set`
+// and renames the param to its base name. Explicit param properties take precedence.
+func (c *configDefaults) resolveOverride(p *Param) error {
+	base, _, ok := strings.Cut(p.Name, "+")
+	if !ok {
+		return nil
+	}
+
+	i, override := c.ParamByName(strings.ToLower(p.Name))
+	if i == -1 {
+		return fmt.Errorf("could not find param override definition: %s", p.Name)
+	}
+
+	p.OverwriteProperties(override)
+	p.Name = base
+
+	return nil
 }
 
 // return the param with the given name

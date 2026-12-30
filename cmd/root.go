@@ -29,6 +29,7 @@ import (
 	"github.com/evcc-io/evcc/ui"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/auth"
+	"github.com/evcc-io/evcc/util/mdns"
 	"github.com/evcc-io/evcc/util/pipe"
 	"github.com/evcc-io/evcc/util/sponsor"
 	"github.com/evcc-io/evcc/util/telemetry"
@@ -54,6 +55,9 @@ var (
 	ignoreEmpty   = ""                                      // ignore empty keys
 	ignoreLogs    = []string{"log"}                         // ignore log messages, including warn/error
 	ignoreMqtt    = []string{"log", "auth", "releaseNotes"} // excessive size may crash certain brokers
+
+	// disabled network services
+	disableEEBus, disableOcpp, disableSemp bool
 
 	viper *vpr.Viper
 
@@ -107,6 +111,11 @@ func init() {
 	rootCmd.Flags().Bool(flagDisableOnboarding, false, flagDisableOnboardingDescription)
 	rootCmd.Flags().Bool(flagDemoMode, false, flagDemoModeDescription)
 
+	// network services, flags default to environment variables
+	rootCmd.Flags().BoolVar(&disableEEBus, flagDisableEEBus, envBool("EVCC_DISABLE_EEBUS"), flagDisableEEBusDescription)
+	rootCmd.Flags().BoolVar(&disableOcpp, flagDisableOcpp, envBool("EVCC_DISABLE_OCPP"), flagDisableOcppDescription)
+	rootCmd.Flags().BoolVar(&disableSemp, flagDisableSemp, envBool("EVCC_DISABLE_SEMP"), flagDisableSempDescription)
+
 	// UI customization, flags default to environment variables
 	rootCmd.Flags().StringVar(&customization.Css, flagCustomCss, os.Getenv("EVCC_CUSTOM_CSS"), flagCustomCssDescription)
 	rootCmd.Flags().StringVar(&customization.LogoLight, flagCustomLogoLight, os.Getenv("EVCC_CUSTOM_LOGO_LIGHT"), flagCustomLogoLightDescription)
@@ -117,6 +126,8 @@ func init() {
 	rootCmd.Flags().StringVar(&customization.Email, flagCustomEmail, os.Getenv("EVCC_CUSTOM_EMAIL"), flagCustomEmailDescription)
 	rootCmd.Flags().StringVar(&customization.Phone, flagCustomPhone, os.Getenv("EVCC_CUSTOM_PHONE"), flagCustomPhoneDescription)
 	rootCmd.Flags().StringVar(&customization.Theme, flagCustomTheme, os.Getenv("EVCC_CUSTOM_THEME"), flagCustomThemeDescription)
+	rootCmd.Flags().StringVar(&customization.ExtPort, flagCustomExtPort, os.Getenv("EVCC_CUSTOM_EXT_PORT"), flagCustomExtPortDescription)
+	rootCmd.Flags().StringVar(&customization.ExtTitle, flagCustomExtTitle, os.Getenv("EVCC_CUSTOM_EXT_TITLE"), flagCustomExtTitleDescription)
 }
 
 // initConfig reads in config file and ENV variables if set
@@ -143,6 +154,9 @@ func initConfig() {
 
 // Execute adds all child commands to the root command and sets flags appropriately.
 func Execute() {
+	// resolve .local hostnames
+	mdns.Register()
+
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Println(err)
 		os.Exit(1)
@@ -202,6 +216,11 @@ func runRoot(cmd *cobra.Command, args []string) {
 		err = configureEnvironment(cmd, &conf)
 	}
 
+	// reset the energy rollup after a time zone change
+	if err == nil {
+		err = wrapErrorWithClass(ClassDatabase, metrics.LoadDaily())
+	}
+
 	// configure plugin external url
 	if err == nil {
 		// network configuration complete, start dependent services like HomeAssistant discovery
@@ -217,7 +236,9 @@ func runRoot(cmd *cobra.Command, args []string) {
 	// so a misconfigured instance serves only the offline UI)
 	if err == nil {
 		cs, ocppErr := ocpp.Instance()
-		if ocppErr != nil {
+		if errors.Is(ocppErr, ocpp.ErrDisabled) {
+			log.INFO.Println(ocppErr)
+		} else if ocppErr != nil {
 			log.ERROR.Println("ocpp:", ocppErr)
 		} else {
 			cs.SetUpdated(func() {
@@ -243,7 +264,9 @@ func runRoot(cmd *cobra.Command, args []string) {
 			log.INFO.Printf("OCPP forwarder:    %d rule(s) active", len(ocpp.ForwarderRules()))
 		}
 
-		if _, eebusErr := eebus.Instance(); eebusErr != nil {
+		if _, eebusErr := eebus.Instance(); errors.Is(eebusErr, eebus.ErrDisabled) {
+			log.INFO.Println(eebusErr)
+		} else if eebusErr != nil {
 			log.ERROR.Println("eebus:", eebusErr)
 		}
 	}
@@ -275,6 +298,9 @@ func runRoot(cmd *cobra.Command, args []string) {
 	remoteAccess := remote.New(util.Getenv("EVCC_REMOTE_ACCESS", "api.evcc.cloud"), httpd.Router(), valueChan)
 
 	// signal ui listening
+	// time zone first, the ui needs it before it renders any time
+	valueChan <- util.Param{Key: keys.Timezone, Val: util.Timezone()}
+	valueChan <- util.Param{Key: keys.TimezoneConfigured, Val: configuredTimezone()}
 	valueChan <- util.Param{Key: keys.StartupCompleted, Val: false}
 	valueChan <- util.Param{Key: keys.ApiReady, Val: false}
 
@@ -346,8 +372,8 @@ func runRoot(cmd *cobra.Command, args []string) {
 
 	// signal devices initialized
 	valueChan <- util.Param{Key: keys.StartupCompleted, Val: true}
-	// show onboarding UI
-	valueChan <- util.Param{Key: keys.SetupRequired, Val: site == nil || !site.IsConfigured()}
+	// show onboarding UI, a failed startup is no fresh installation
+	valueChan <- util.Param{Key: keys.SetupRequired, Val: err == nil && !site.IsConfigured()}
 	onboarding := server.OnboardingSettings()
 	if ok, _ := cmd.Flags().GetBool(flagDisableOnboarding); ok {
 		onboarding.Done = true
@@ -406,6 +432,13 @@ func runRoot(cmd *cobra.Command, args []string) {
 		}
 	}
 
+	// publish grid meter via EEBus
+	if srv, eebusErr := eebus.Instance(); err == nil && eebusErr == nil {
+		if err := configureGridConnectionPoint(srv, site, tee, conf.Interval); err != nil {
+			log.ERROR.Println("eebus grid connection point:", err)
+		}
+	}
+
 	// all device skis are registered, unknown ones may now be denied
 	eebus.ConfigComplete()
 
@@ -437,6 +470,7 @@ func runRoot(cmd *cobra.Command, args []string) {
 		YamlSource: yamlSource.eebus,
 	}}
 	valueChan <- util.Param{Key: keys.Shm, Val: conf.SHM}
+	valueChan <- util.Param{Key: keys.DisabledServices, Val: disabledServices()}
 	valueChan <- util.Param{Key: keys.Influx, Val: conf.Influx}
 	valueChan <- util.Param{Key: keys.Interval, Val: conf.Interval}
 	valueChan <- util.Param{Key: keys.Messaging, Val: globalconfig.ConfigStatus{
@@ -480,9 +514,12 @@ func runRoot(cmd *cobra.Command, args []string) {
 	valueChan <- util.Param{Key: keys.Config, Val: viper.ConfigFileUsed()}
 	valueChan <- util.Param{Key: keys.Database, Val: db.FilePath()}
 	valueChan <- util.Param{Key: keys.System, Val: util.System()}
-	valueChan <- util.Param{Key: keys.Timezone, Val: time.Now().Format("MST -07:00")}
+	// mqtt and influx subscribed after the time zone was published above and get no replay
+	valueChan <- util.Param{Key: keys.Timezone, Val: util.Timezone()}
+	valueChan <- util.Param{Key: keys.TimezoneConfigured, Val: configuredTimezone()}
 	valueChan <- util.Param{Key: keys.Experimental, Val: isExperimental()}
 	valueChan <- util.Param{Key: keys.Optimizer, Val: isOptimizer()}
+	valueChan <- util.Param{Key: keys.OptimizerSelfHosted, Val: core.OptimizerSelfHosted()}
 	valueChan <- util.Param{Key: keys.OptimizerAutomatic, Val: core.OptimizerAutomatic()}
 	valueChan <- util.Param{Key: keys.Mcp, Val: isMcp()}
 

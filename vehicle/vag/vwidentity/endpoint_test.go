@@ -47,7 +47,8 @@ func TestSubmitCredentialsLegacy(t *testing.T) {
 	}</script>`
 
 	rec := &recorder{bodies: []string{credentials, ""}}
-	resp, err := SubmitCredentials(&http.Client{Transport: rec}, []byte(signin), "user", "pass")
+	page, _ := url.Parse(BaseURL + "/signin-service/v1/signin/client")
+	resp, err := SubmitCredentials(&http.Client{Transport: rec}, page, []byte(signin), "user", "pass")
 	require.NoError(t, err)
 	resp.Body.Close()
 
@@ -62,12 +63,22 @@ func TestSubmitCredentialsUniversal(t *testing.T) {
 	signin := `<form method="POST"><input type="hidden" name="state" value="s1"></form>`
 
 	rec := &recorder{bodies: []string{""}}
-	resp, err := SubmitCredentials(&http.Client{Transport: rec}, []byte(signin), "user", "pass")
+	// identity kit 2.0 serves the universal login from its own host
+	page, _ := url.Parse("https://group.identity.vwgroup.io/u/login?state=s1")
+	resp, err := SubmitCredentials(&http.Client{Transport: rec}, page, []byte(signin), "user", "pass")
 	require.NoError(t, err)
 	resp.Body.Close()
 
 	require.Len(t, rec.posts, 1)
-	assert.Equal(t, BaseURL+"/u/login?state=s1", rec.posts[0].url)
+	assert.Equal(t, "https://group.identity.vwgroup.io/u/login?state=s1", rec.posts[0].url)
+
+	// credentials never go to other hosts
+	for _, uri := range []string{"https://example.org/u/login", "https://other.vwgroup.io/u/login", "http://identity.vwgroup.io/u/login"} {
+		page, _ := url.Parse(uri)
+		_, err := SubmitCredentials(&http.Client{Transport: rec}, page, []byte(signin), "user", "pass")
+		assert.Error(t, err, uri)
+	}
+	require.Len(t, rec.posts, 1)
 	assert.Equal(t, url.Values{"state": {"s1"}, "username": {"user"}, "password": {"pass"}}, rec.posts[0].form)
 }
 

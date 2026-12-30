@@ -42,12 +42,15 @@ type Amperfied struct {
 }
 
 const (
+	ampRegLayoutVersion      = 4    // Input
 	ampRegChargingState      = 5    // Input
 	ampRegCurrents           = 6    // Input 6,7,8
 	ampRegTemperature        = 9    // Input
 	ampRegVoltages           = 10   // Input 10,11,12
+	ampRegExternLock         = 13   // Input
 	ampRegPower              = 14   // Input
 	ampRegEnergy             = 17   // Input
+	ampRegHwCurrentLimits    = 100  // Input 100,101: max, min in whole amperes
 	ampRegTimeoutConfig      = 257  // Holding
 	ampRegRemoteLock         = 259  // Holding
 	ampRegAmpsConfig         = 261  // Holding
@@ -109,6 +112,13 @@ func NewAmperfied(ctx context.Context, settings modbus.TcpSettings, phases bool)
 		go wb.heartbeat(ctx, time.Duration(u)*time.Millisecond/2)
 	}
 
+	// hardware switch setting, read once
+	if minCurrent, maxCurrent, err := wb.currentLimits(); err == nil && maxCurrent > 0 {
+		implement.Has(wb, implement.CurrentLimiter(func() (float64, float64, error) {
+			return minCurrent, maxCurrent, nil
+		}))
+	}
+
 	if phases {
 		implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3p))
 		implement.Has(wb, implement.PhaseGetter(wb.getPhases))
@@ -118,13 +128,7 @@ func NewAmperfied(ctx context.Context, settings modbus.TcpSettings, phases bool)
 }
 
 func (wb *Amperfied) heartbeat(ctx context.Context, timeout time.Duration) {
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, timeout) {
 		if _, err := wb.Status(); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}
@@ -243,6 +247,16 @@ func (wb *Amperfied) MaxCurrentMillis(current float64) error {
 	return err
 }
 
+// currentLimits reads the hardware min and max current
+func (wb *Amperfied) currentLimits() (float64, float64, error) {
+	b, err := wb.conn.ReadInputRegisters(ampRegHwCurrentLimits, 2)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	return float64(binary.BigEndian.Uint16(b[2:])), float64(binary.BigEndian.Uint16(b)), nil
+}
+
 var _ api.Meter = (*Amperfied)(nil)
 
 // CurrentPower implements the api.Meter interface
@@ -312,11 +326,21 @@ var _ api.Diagnosis = (*Amperfied)(nil)
 
 // Diagnose implements the api.Diagnosis interface
 func (wb *Amperfied) Diagnose() {
+	if b, err := wb.conn.ReadInputRegisters(ampRegLayoutVersion, 1); err == nil {
+		u := binary.BigEndian.Uint16(b)
+		fmt.Printf("Layout Version:\t%d.%d.%d\n", u>>8, u>>4&0xf, u&0xf)
+	}
 	if b, err := wb.conn.ReadInputRegisters(ampRegTemperature, 1); err == nil {
 		fmt.Printf("Temperature:\t%.1fC\n", float64(int16(binary.BigEndian.Uint16(b)))/10)
 	}
+	if minCurrent, maxCurrent, err := wb.currentLimits(); err == nil {
+		fmt.Printf("HW Current:\t%.0f-%.0fA\n", minCurrent, maxCurrent)
+	}
 	if b, err := wb.conn.ReadHoldingRegisters(ampRegTimeoutConfig, 1); err == nil {
 		fmt.Printf("Timeout:\t%d\n", binary.BigEndian.Uint16(b))
+	}
+	if b, err := wb.conn.ReadInputRegisters(ampRegExternLock, 1); err == nil {
+		fmt.Printf("Extern Lock:\t%d\n", binary.BigEndian.Uint16(b))
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(ampRegRemoteLock, 1); err == nil {
 		fmt.Printf("Remote Lock:\t%d\n", binary.BigEndian.Uint16(b))

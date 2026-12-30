@@ -8,6 +8,8 @@ import (
 	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
 
@@ -276,4 +278,106 @@ func TestTailEnergyDeferredBaseline(t *testing.T) {
 	if f, err := cr.ChargedEnergy(); f < 19.999 || f > 20.001 || err != nil {
 		t.Errorf("energy: %.3f %v", f, err)
 	}
+}
+
+func TestEnableEnergy(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	mm := api.NewMockMeter(ctrl)
+	me := api.NewMockMeterEnergy(ctrl)
+
+	type EnergyDecorator struct {
+		api.Meter
+		api.MeterEnergy
+	}
+
+	cr := NewChargeRater(util.NewLogger("foo"), &EnergyDecorator{Meter: mm, MeterEnergy: me})
+	clck := clock.NewMock()
+	cr.clck = clck
+
+	energy := func(expected float64) {
+		t.Helper()
+		f, err := cr.ChargedEnergy()
+		require.NoError(t, err)
+		assert.InDelta(t, expected, f, 1e-6)
+	}
+
+	stop := func(f float64) {
+		// ChargedEnergy reads the meter again for tail energy
+		me.EXPECT().TotalEnergy().Return(f, nil).Times(2)
+		cr.StopCharge()
+	}
+
+	me.EXPECT().TotalEnergy().Return(100.0, nil)
+	cr.StartCharge(false)
+
+	// charging starts before the status update detects it
+	me.EXPECT().TotalEnergy().Return(100.1, nil)
+	cr.EnableCharge()
+
+	clck.Add(2 * time.Minute)
+	me.EXPECT().TotalEnergy().Return(100.4, nil)
+	cr.StartCharge(true)
+
+	stop(101.0)
+	energy(0.9)
+
+	// enable within tail window adds the tail energy
+	clck.Add(30 * time.Second)
+	me.EXPECT().TotalEnergy().Return(101.2, nil)
+	cr.EnableCharge()
+
+	me.EXPECT().TotalEnergy().Return(101.3, nil)
+	cr.StartCharge(true)
+
+	stop(101.5)
+	energy(1.4)
+
+	// later start without enable uses its own reading, standby is excluded
+	clck.Add(maxTailDuration + time.Second)
+	me.EXPECT().TotalEnergy().Return(102.0, nil)
+	cr.StartCharge(true)
+
+	stop(102.5)
+	energy(1.9)
+
+	// enable long before charging starts is ignored
+	clck.Add(maxTailDuration + time.Second)
+	me.EXPECT().TotalEnergy().Return(103.0, nil)
+	cr.EnableCharge()
+
+	clck.Add(maxStartDelay + time.Second)
+	me.EXPECT().TotalEnergy().Return(103.5, nil)
+	cr.StartCharge(true)
+
+	stop(104.0)
+	energy(2.4)
+
+	// reset drops the energy since enable
+	clck.Add(maxTailDuration + time.Second)
+	me.EXPECT().TotalEnergy().Return(104.5, nil)
+	cr.EnableCharge()
+
+	me.EXPECT().TotalEnergy().Return(104.8, nil)
+	cr.ResetCharge()
+
+	me.EXPECT().TotalEnergy().Return(105.0, nil)
+	cr.StartCharge(true)
+
+	stop(105.2)
+	energy(0.4)
+
+	// plug-in and charging detected in the same status update keep the enable reading
+	clck.Add(maxTailDuration + time.Second)
+	me.EXPECT().TotalEnergy().Return(106.0, nil)
+	cr.EnableCharge()
+
+	me.EXPECT().TotalEnergy().Return(106.1, nil)
+	cr.StartCharge(false)
+
+	me.EXPECT().TotalEnergy().Return(106.2, nil)
+	cr.StartCharge(true)
+
+	stop(106.5)
+	energy(0.5)
 }

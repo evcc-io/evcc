@@ -10,7 +10,10 @@ requirements:
     en: "Nordpool spot prices in day-ahead market for all markets in the Nordpool region."
   evcc: ["skiptest"]
 group: price
-countries: ["EU"]
+countries:
+  ["AT", "BE", "BG", "DE", "DK", "EE", "FI", "FR", "LT", "LU", "LV", "NL", "NO", "PL", "RO", "SE"]
+protocols: [http]
+cloud: true
 params:
   - name: region
     example: GER
@@ -22,6 +25,7 @@ params:
         "LV",
         "AT",
         "BE",
+        "BG",
         "FR",
         "GER",
         "NL",
@@ -60,7 +64,7 @@ render: |
         config:
           source: http
           uri: https://dataportal-api.nordpoolgroup.com/api/DayAheadPrices?market=DayAhead&date={{ `{{ now.Local | date "2006-01-02" }}` }}&deliveryArea={{ .region }}&currency={{ .currency }}
-          cache: 1h
+          cache: 1m
           jq: |
             [ .multiAreaEntries.[] | 
               {
@@ -74,7 +78,7 @@ render: |
         config:
           source: http
           uri: https://dataportal-api.nordpoolgroup.com/api/DayAheadPrices?market=DayAhead&date={{ `{{ addDate (now.Local) 0 0 1 | date "2006-01-02" }}` }}&deliveryArea={{ .region }}&currency={{ .currency }}
-          cache: 1h
+          cache: 1m
           allowempty: true
           jq: |
             [ .multiAreaEntries.[] | 
