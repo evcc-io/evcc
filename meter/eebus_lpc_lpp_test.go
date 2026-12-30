@@ -7,17 +7,17 @@ import (
 	"testing"
 	"time"
 
-	eebusapi "github.com/enbility/eebus-go/api"
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	eglpc "github.com/enbility/eebus-go/usecases/eg/lpc"
-	eglpp "github.com/enbility/eebus-go/usecases/eg/lpp"
-	egmocks "github.com/enbility/eebus-go/usecases/mocks"
-	spineapi "github.com/enbility/spine-go/api"
-	spinemocks "github.com/enbility/spine-go/mocks"
-	"github.com/enbility/spine-go/model"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	eglpc "github.com/evcc-io/eebus-go/usecases/eg/lpc"
+	eglpp "github.com/evcc-io/eebus-go/usecases/eg/lpp"
+	egmocks "github.com/evcc-io/eebus-go/usecases/mocks"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
+	spineapi "github.com/evcc-io/spine-go/api"
+	spinemocks "github.com/evcc-io/spine-go/mocks"
+	"github.com/evcc-io/spine-go/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -132,8 +132,10 @@ func TestLPC_FailsafeLimit(t *testing.T) {
 	lpc.EXPECT().WriteConsumptionLimit(entity, mock.Anything, mock.Anything).Run(ackWrite).Return(new(model.MsgCounterType), nil)
 	lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCFailsafe).Return(true)
 	lpc.EXPECT().
-		WriteFailsafeConsumptionActivePowerLimit(entity, 4200.0).
-		Run(func(_ spineapi.EntityRemoteInterface, value float64) { written <- value }).
+		WriteFailsafeConsumptionActivePowerLimit(entity, 4200.0, mock.Anything).
+		Run(func(_ spineapi.EntityRemoteInterface, value float64, _ func(model.ResultDataType, model.MsgCounterType)) {
+			written <- value
+		}).
 		Return(new(model.MsgCounterType), nil)
 
 	c.UseCaseEvent(nil, entity, eglpc.UseCaseSupportUpdate)

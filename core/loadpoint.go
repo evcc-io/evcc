@@ -2653,8 +2653,9 @@ func (lp *Loadpoint) phaseSwitchCompleted() bool {
 	return lp.clock.Since(lp.phasesSwitched) > phaseSwitchDuration
 }
 
-// Update is the main control function. It reevaluates meters and charger state
-func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effPrice, effCo2 *float64, dim *dimState) {
+// Update is the main control function. It reevaluates meters and charger state.
+// A nil sitePower signals missing grid power, charging is then kept within its limits, but not started.
+func (lp *Loadpoint) Update(sitePower *float64, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effPrice, effCo2 *float64, dim *dimState) {
 	// hold battery boost when SOC drops below the limit: stop draining the battery, but
 	// keep the vehicle prioritised over recharging it (via sitePower priorityAdjustment)
 	// until the vehicle disconnects or the limit is relaxed (see SetBatteryBoostLimit).
@@ -2685,7 +2686,10 @@ func (lp *Loadpoint) Update(sitePower, batteryPower float64, consumption, feedin
 	lp.updateChargeVoltages()
 	lp.phasesFromChargeCurrents()
 
-	lp.energyMetrics.SetEnvironment(autarky, effPrice, effCo2)
+	// the source shares are unknown without site power, keep the last ones
+	if sitePower != nil {
+		lp.energyMetrics.SetEnvironment(autarky, effPrice, effCo2)
+	}
 
 	// update ChargeRater here to make sure initial meter update is caught
 	lp.bus.Publish(evChargeCurrent, lp.offeredCurrent)
@@ -2774,6 +2778,26 @@ NO_DIM:
 		return
 	}
 
+	// without grid power there is no surplus to control against, only reduce or stop charging.
+	// The offer is raised only if below min current, since that would stop charging.
+	if sitePower == nil {
+		if lp.enabled {
+			var current float64 // zero disables
+			if lp.connected() && (lp.welcomeActive() || lp.GetMode() != api.ModeOff) {
+				current = min(max(lp.offeredCurrent, lp.effectiveMinCurrent()), lp.effectiveMaxCurrent())
+			}
+			if err := lp.setLimit(current); err != nil {
+				lp.log.ERROR.Println(err)
+			}
+		}
+
+		// the connect event is not repeated, postpone a welcome charge that is not running
+		if lp.welcomeActive() && !lp.enabled {
+			lp.welcomeUntil = lp.clock.Now().Add(welcomeChargeDuration)
+		}
+		return
+	}
+
 	mode := lp.GetMode()
 	lp.publish(keys.Mode, mode)
 	lp.publish(keys.OptimizerControlled, lp.optimizerControlled())
@@ -2826,7 +2850,7 @@ NO_DIM:
 	case lp.welcomeActive():
 		// start on the phases the surplus allows, unless fast charging follows
 		if mode != api.ModeNow && !minSocNotReached && !plannerActive {
-			lp.scalePhasesToSurplus(sitePower, batteryPower)
+			lp.scalePhasesToSurplus(*sitePower, batteryPower)
 		}
 		err = lp.setLimit(lp.effectiveMinCurrent())
 
@@ -2905,11 +2929,11 @@ NO_DIM:
 			batteryBuffered, batteryStart = false, false
 		}
 
-		targetCurrent := lp.pvMaxCurrent(sitePower, batteryPower, batteryBuffered, batteryStart)
+		targetCurrent := lp.pvMaxCurrent(*sitePower, batteryPower, batteryBuffered, batteryStart)
 
 		if targetCurrent == 0 && lp.vehicleClimateActive() {
 			// climater keep-alive starts on the phases pv charging would start on
-			lp.scalePhasesToSurplus(sitePower, batteryPower)
+			lp.scalePhasesToSurplus(*sitePower, batteryPower)
 			targetCurrent = lp.effectiveMinCurrent()
 		}
 

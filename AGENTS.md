@@ -38,6 +38,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 | [SMA EV Charger](docs/agents/sma-ev-charger.md)               | SMA EV Charger/eCharger (REST, SEMP, Modbus), shared codes, release/lock     |
 | [OCPP Forwarder](docs/agents/ocpp-forwarder.md)               | OCPP proxy/forwarder (sidecar relay to upstream OCPP server, read-only mode) |
 | [Tesla Fleet](docs/agents/tesla-fleet.md)                     | Tesla Fleet API onboarding, signing key, public paths, no-remote-access use  |
+| [Battery Control](docs/agents/battery-control.md)             | Battery params (max/grid charge power, SoC), battery modes, `+set` help      |
 | [Plugin System](docs/agents/plugin-system.md)                 | Plugin layer (HTTP, MQTT, Modbus, SunSpec, JS)                               |
 | [Web UI & API](docs/agents/web-ui-api.md)                     | REST API, WebSocket, Vue frontend, authentication                            |
 | [API Security](docs/agents/api-security.md)                   | Auth modes, JWT/API key/session, two-tier checks, credential storage         |
@@ -56,6 +57,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - **SMA EV Charger/eCharger work** — sma-ev-charger + hardware-integrations
 - **Tesla vehicle work** — tesla-fleet + provider-auth
 - **Meter implementation** — hardware-integrations + plugin-system
+- **Battery meter or battery control** — battery-control + hardware-integrations + plugin-system
 - **Vehicle implementation** — hardware-integrations
 - **UI/frontend work** — web-ui-api
 - **Chart work (ECharts, axes, tooltips)** — charts + web-ui-api
@@ -318,6 +320,15 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Handle concurrent operations safely with Go's concurrency primitives
 - Implement proper caching strategies and connection pooling
 - Avoid blocking operations in main application loop
+
+## Issues and Log Files
+
+When you report a bug or add findings to an issue, always post the full log, not only your analysis of it. Maintainers need the raw log to verify the analysis.
+
+- Post the complete, contiguous log from evcc startup until after the problem, with level `trace` for the affected device. Excerpts, tables and summaries may accompany the log but never replace it.
+- Post it with the issue, do not just offer to provide it later. If it is too long for the issue text, attach it as a file. If you cannot attach files, ask the user to do it before you submit the issue.
+- Remove passwords, tokens and personal data. Replace only these values and keep all lines.
+- If no full log exists, say so explicitly. Mark conclusions the log does not prove as assumptions.
 
 ## Pull Request Descriptions
 

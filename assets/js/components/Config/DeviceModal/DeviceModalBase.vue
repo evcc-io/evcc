@@ -232,6 +232,8 @@
 										v-model:timeout="values['timeout']"
 										v-model:tls="values['tls']"
 										v-model:insecure="values['insecure']"
+										v-model:clientcert="values['clientcert']"
+										v-model:clientkey="values['clientkey']"
 										:show-tls="values['modbus'] === 'tcpip'"
 										component-id="device"
 									/>
@@ -1134,6 +1136,7 @@ export default defineComponent({
 				const loading: Record<string, boolean> = {};
 				// Fetch only visible params to prevent premature auth instance creation
 				this.serviceValues = await fetchServiceValues(
+					this.deviceType,
 					this.serviceParams,
 					{ ...this.modbusDefaults, ...this.values, template: this.templateName },
 					(name, seconds) => {

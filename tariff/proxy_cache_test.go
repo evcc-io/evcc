@@ -34,6 +34,12 @@ func TestCachedFallback(t *testing.T) {
 		Updated: now.Add(-time.Hour),
 	}))
 
+	// context done: retrying is impossible, startup fails despite cache
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = NewCachedFromConfig(ctx, "test-retry", other)
+	require.Error(t, err)
+
 	res, err := NewCachedFromConfig(context.TODO(), "test-retry", other)
 	require.NoError(t, err)
 

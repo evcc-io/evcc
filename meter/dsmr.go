@@ -138,6 +138,8 @@ func newDsmr(ctx context.Context, log *util.Logger, dial func() (io.ReadCloser, 
 		return m, nil
 	case <-time.After(timeout):
 		return nil, os.ErrDeadlineExceeded
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 }
 

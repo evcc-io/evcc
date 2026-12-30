@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -36,7 +37,7 @@ type Ostrom struct {
 var _ api.Tariff = (*Ostrom)(nil)
 
 func init() {
-	registry.Add("ostrom", NewOstromFromConfig)
+	registry.AddCtx("ostrom", NewOstromFromConfig)
 }
 
 // Search for a contract in list of contracts
@@ -58,7 +59,7 @@ func ensureContractEx(cid int64, contracts []ostrom.Contract) (ostrom.Contract, 
 	return zero, errors.New("cannot find contract")
 }
 
-func NewOstromFromConfig(other map[string]any) (api.Tariff, error) {
+func NewOstromFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	cc := struct {
 		ClientId     string
 		ClientSecret string
@@ -109,18 +110,18 @@ func NewOstromFromConfig(other map[string]any) (api.Tariff, error) {
 		return nil, err
 	}
 
-	done := make(chan error)
+	run := t.run
 	if tariffType == api.TariffTypePriceStatic {
 		t.cityId, err = t.getCityId()
 		if err != nil {
 			return nil, err
 		}
-		go t.runStatic(done)
-	} else {
-		go t.run(done)
+		run = t.runStatic
 	}
 
-	if err := <-done; err != nil {
+	if err := waitForUpdate(ctx, func(done chan error) {
+		run(ctx, done)
+	}); err != nil {
 		return nil, err
 	}
 
@@ -164,13 +165,13 @@ func (t *Ostrom) getCityId() (int, error) {
 	return city[0].Id, nil
 }
 
-func (t *Ostrom) getFixedPrice() (float64, error) {
+func (t *Ostrom) getFixedPrice(ctx context.Context) (float64, error) {
 	var tariffs ostrom.Tariffs
 
 	uri := fmt.Sprintf("%s?usage=1000&cityId=%d", ostrom.URI_GET_STATIC_PRICE, t.cityId)
 	if err := backoff.Retry(func() error {
 		return backoffPermanentError(t.GetJSON(uri, &tariffs))
-	}, bo()); err != nil {
+	}, bo(ctx)); err != nil {
 		return 0, err
 	}
 
@@ -201,11 +202,11 @@ func (t *Ostrom) refreshToken() (*oauth2.Token, error) {
 // This function is used to calculate the prices for the Simplay Fair tarrifs
 // using the price given in the configuration
 // Unfortunately, the API does not allow to query the price for these yet.
-func (t *Ostrom) runStatic(done chan error) {
+func (t *Ostrom) runStatic(ctx context.Context, done chan error) {
 	var once sync.Once
 
-	for tick := time.Tick(time.Hour); ; <-tick {
-		price, err := t.getFixedPrice()
+	for range ticks(ctx, time.Hour) {
+		price, err := t.getFixedPrice(ctx)
 		if err != nil {
 			if reportError(&once, done, err) {
 				return
@@ -231,10 +232,10 @@ func (t *Ostrom) runStatic(done chan error) {
 
 // This function calls th ostrom API to query the
 // dynamic prices
-func (t *Ostrom) run(done chan error) {
+func (t *Ostrom) run(ctx context.Context, done chan error) {
 	var once sync.Once
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		var res ostrom.Prices
 
 		start := now.BeginningOfDay()
@@ -250,7 +251,7 @@ func (t *Ostrom) run(done chan error) {
 		uri := t.apiUri(fmt.Sprintf("/spot-prices?%s", params.Encode()))
 		if err := backoff.Retry(func() error {
 			return backoffPermanentError(t.GetJSON(uri, &res))
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

@@ -25,10 +25,10 @@ type Tibber struct {
 var _ api.Tariff = (*Tibber)(nil)
 
 func init() {
-	registry.Add("tibber", NewTibberFromConfig)
+	registry.AddCtx("tibber", NewTibberFromConfig)
 }
 
-func NewTibberFromConfig(other map[string]any) (api.Tariff, error) {
+func NewTibberFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		embed  `mapstructure:",squash"`
 		Token  string
@@ -66,17 +66,17 @@ func NewTibberFromConfig(other map[string]any) (api.Tariff, error) {
 		t.homeID = home.ID
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *Tibber) run(done chan error) {
+func (t *Tibber) run(ctx context.Context, done chan error) {
 	var once sync.Once
 
 	v := map[string]any{
 		"id": graphql.ID(t.homeID),
 	}
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		var res struct {
 			Viewer struct {
 				Home struct {
@@ -91,7 +91,7 @@ func (t *Tibber) run(done chan error) {
 			ctx, cancel := context.WithTimeout(context.Background(), request.Timeout)
 			defer cancel()
 			return t.client.Query(ctx, &res, v)
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

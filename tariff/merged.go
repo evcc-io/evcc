@@ -68,6 +68,11 @@ func newOrWrapped(ctx context.Context, cc Typed) (api.Tariff, error) {
 		return nil, err
 	}
 
+	// the wrapper cannot retry once ctx is done
+	if ctx.Err() != nil {
+		return nil, err
+	}
+
 	util.NewLogger("merged").WARN.Printf("tariff not available: %v", err)
 	return NewWrapper(ctx, cc.Type, cc.Other, err), nil
 }
