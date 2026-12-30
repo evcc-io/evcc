@@ -60,7 +60,6 @@ const (
 	dataTimeout       = 15 * time.Second
 	heartbeatInterval = 3 * time.Minute
 	maxRetries        = 3
-	syncRetries       = 3
 	backoffInitial    = 2 * time.Second
 	backoffMax        = 30 * time.Second
 	backoffMultiplier = 1.5
@@ -69,7 +68,6 @@ const (
 
 // pulsatrix charger implementation
 type Pulsatrix struct {
-	ctx                        context.Context // device lifetime
 	log                        *util.Logger
 	mu                         sync.RWMutex
 	conn                       *websocket.Conn
@@ -77,9 +75,7 @@ type Pulsatrix struct {
 	uri                        string
 	enabled                    int32 // atomic for thread-safe access
 	data                       *util.Monitor[pulsatrixData]
-	cancel                     context.CancelFunc // stops the routines of the current connection
-	consecutiveReadErrors      int32              // atomic counter
-	consecutiveHeartbeatErrors int32              // atomic counter
+	consecutiveHeartbeatErrors int32 // atomic counter
 }
 
 type pulsatrixData struct {
@@ -116,162 +112,118 @@ func NewPulsatrix(ctx context.Context, hostname string) (*Pulsatrix, error) {
 	}
 
 	wb := &Pulsatrix{
-		ctx:      ctx,
 		log:      util.NewLogger("pulsatrix"),
 		hostname: hostname,
 		uri:      fmt.Sprintf("ws://%s/api/ws", hostname),
 		data:     util.NewMonitor[pulsatrixData](dataTimeout),
 	}
 
-	if err := wb.connect(); err != nil {
+	if err := wb.connect(ctx); err != nil {
 		return nil, fmt.Errorf("initial connection failed: %w", err)
 	}
+
+	go wb.run(ctx)
+	go wb.heartbeat(ctx)
 
 	return wb, nil
 }
 
 // connect connects to a pulsatrix SECC via websocket
-func (c *Pulsatrix) connect() error {
-	dialCtx, dialCancel := context.WithTimeout(c.ctx, request.Timeout)
-	defer dialCancel()
+func (c *Pulsatrix) connect(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, request.Timeout)
+	defer cancel()
 
-	conn, _, err := websocket.Dial(dialCtx, c.uri, &websocket.DialOptions{
+	conn, _, err := websocket.Dial(ctx, c.uri, &websocket.DialOptions{
 		CompressionMode: websocket.CompressionDisabled,
 	})
 	if err != nil {
 		return fmt.Errorf("websocket dial to pulsatrix SECC at %s failed: %w", c.hostname, err)
 	}
 
-	ctx, cancel := context.WithCancel(c.ctx)
+	c.setConn(conn)
 
-	c.mu.Lock()
-	// stop routines of the existing connection, otherwise they reconnect again
-	if c.cancel != nil {
-		c.cancel()
-	}
-	c.cancel = cancel
-	// close existing connection if present
-	if c.conn != nil {
-		c.conn.Close(websocket.StatusNormalClosure, "replacing connection")
-	}
-	c.conn = conn
-	c.mu.Unlock()
-
-	// sync with retry mechanism
-	if err := c.sync(); err != nil {
-		cancel()
-		conn.Close(websocket.StatusInternalError, "sync failed")
+	// sync enabled state
+	if err := c.Enable(false); err != nil {
+		c.setConn(nil)
 		return fmt.Errorf("sync failed: %w", err)
 	}
 
-	// start background routines
-	go c.reader(ctx, conn)
-	go c.heartbeat(ctx)
-
-	// reset error counters on successful connection
-	atomic.StoreInt32(&c.consecutiveReadErrors, 0)
 	atomic.StoreInt32(&c.consecutiveHeartbeatErrors, 0)
 
 	c.log.INFO.Printf("connected to pulsatrix SECC at %s", c.hostname)
 	return nil
 }
 
-// sync attempts synchronization with retry mechanism
-func (c *Pulsatrix) sync() error {
-	for i := range syncRetries {
-		if err := c.Enable(false); err == nil {
-			return nil
+// run reads from the connection and reconnects when it fails, until ctx is done
+func (c *Pulsatrix) run(ctx context.Context) {
+	for {
+		err := c.read(ctx)
+		c.setConn(nil)
+
+		if ctx.Err() != nil {
+			return
 		}
-		if i < syncRetries-1 {
-			time.Sleep(time.Second)
+		c.log.TRACE.Printf("websocket read error on pulsatrix SECC at %s: %v", c.hostname, err)
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+
+		if err := c.reconnect(ctx); err != nil {
+			c.log.DEBUG.Printf("reconnect stopped: %v", err)
+			return
 		}
 	}
-	return fmt.Errorf("sync with pulsatrix SECC at %s failed after %d attempts", c.hostname, syncRetries)
 }
 
-// reconnect reconnects to a pulsatrix SECC websocket
-func (c *Pulsatrix) reconnect() {
+// reconnect retries connecting to the pulsatrix SECC until ctx is done
+func (c *Pulsatrix) reconnect(ctx context.Context) error {
 	bo := backoff.NewExponentialBackOff(
 		backoff.WithInitialInterval(backoffInitial),
 		backoff.WithMaxInterval(backoffMax),
 		backoff.WithMultiplier(backoffMultiplier),
+		backoff.WithMaxElapsedTime(0), // no time limit
 	)
-	bo.MaxElapsedTime = 0 // 0 means no time limit - retry indefinitely
 
 	var lastErrorLog time.Time
-	operation := func() error {
-		err := c.connect()
-		if err != nil {
-			// log error every errorLogInterval
-			if time.Since(lastErrorLog) >= errorLogInterval {
-				c.log.ERROR.Printf("reconnect to pulsatrix SECC at %s still failing: %v", c.hostname, err)
-				lastErrorLog = time.Now()
-			}
+	return backoff.Retry(func() error {
+		err := c.connect(ctx)
+		if err != nil && time.Since(lastErrorLog) >= errorLogInterval {
+			c.log.ERROR.Printf("reconnect to pulsatrix SECC at %s still failing: %v", c.hostname, err)
+			lastErrorLog = time.Now()
 		}
 		return err
-	}
-
-	if err := backoff.Retry(operation, backoff.WithContext(bo, c.ctx)); err != nil {
-		c.log.DEBUG.Printf("reconnect stopped: %v", err)
-	}
+	}, backoff.WithContext(bo, ctx))
 }
 
-// reader runs a loop that reads messages from the websocket
-func (c *Pulsatrix) reader(ctx context.Context, conn *websocket.Conn) {
-	defer func() {
-		conn.Close(websocket.StatusNormalClosure, "websocket reader shutting down")
-
-		c.mu.Lock()
-		if c.conn == conn {
-			c.conn = nil
-		}
-		c.mu.Unlock()
-
-		// only reconnect if not stopped or replaced
-		select {
-		case <-ctx.Done():
-		case <-time.After(time.Second):
-			go c.reconnect()
-		}
-	}()
+// read processes messages from the websocket until reading fails
+func (c *Pulsatrix) read(ctx context.Context) error {
+	conn := c.getConn()
 
 	for {
-		// check for context cancellation
-		select {
-		case <-ctx.Done():
-			return
-		default:
-		}
-
 		readCtx, cancel := context.WithTimeout(ctx, request.Timeout)
 		messageType, message, err := conn.Read(readCtx)
 		cancel()
 
 		if err != nil {
-			// check if context was cancelled (graceful shutdown)
-			if ctx.Err() != nil {
-				return
-			}
-
-			atomic.AddInt32(&c.consecutiveReadErrors, 1)
-			consecutiveErrors := atomic.LoadInt32(&c.consecutiveReadErrors)
-
-			// warn only after consecutive errors
-			if consecutiveErrors >= maxRetries {
-				c.log.WARN.Printf("websocket read on pulsatrix SECC at %s failed %d times consecutively: %v",
-					c.hostname, consecutiveErrors, err)
-			} else {
-				c.log.TRACE.Printf("websocket read error on pulsatrix SECC at %s (attempt %d of %d): %v",
-					c.hostname, consecutiveErrors, maxRetries, err)
-			}
-			return // trigger defer reconnect
+			return err
 		}
-
-		// reset error counter after successful read
-		atomic.StoreInt32(&c.consecutiveReadErrors, 0)
 
 		c.parseMessage(messageType, message)
 	}
+}
+
+// setConn closes the current connection and replaces it
+func (c *Pulsatrix) setConn(conn *websocket.Conn) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.conn != nil {
+		c.conn.CloseNow()
+	}
+	c.conn = conn
 }
 
 // getConn returns the current connection in a thread-safe manner
@@ -288,12 +240,12 @@ func (c *Pulsatrix) write(message string) error {
 		return fmt.Errorf("websocket not connected to pulsatrix SECC at %s", c.hostname)
 	}
 
-	ctx, cancel := context.WithTimeout(c.ctx, request.Timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), request.Timeout)
 	defer cancel()
 
 	if err := conn.Write(ctx, websocket.MessageText, []byte(message)); err != nil {
 		c.log.WARN.Printf("write to pulsatrix SECC at %s failed: %v - trying reconnect", c.hostname, err)
-		go c.reconnect() // async reconnect
+		conn.CloseNow() // makes run reconnect
 		return err
 	}
 	return nil

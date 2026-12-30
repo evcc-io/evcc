@@ -72,9 +72,13 @@ func TestPulsatrixReconnectsOnce(t *testing.T) {
 	(<-connC).CloseNow()
 	require.Eventually(t, func() bool { return accepted.Load() == 2 && active.Load() == 1 }, 5*time.Second, 10*time.Millisecond)
 
-	// connection replaced, e.g. after a failed write
-	time.Sleep(500 * time.Millisecond) // automatic reconnect has finished
-	require.NoError(t, wb.connect())
+	// connection closed locally, as done after a failed write
+	require.Eventually(t, func() bool { return wb.Enable(true) == nil }, time.Second, 10*time.Millisecond)
+	wb.getConn().CloseNow()
+	require.Error(t, wb.Enable(true))
+	require.Eventually(t, func() bool { return accepted.Load() == 3 && active.Load() == 1 }, 5*time.Second, 10*time.Millisecond)
+
+	// longer than the reconnect delay
 	time.Sleep(1500 * time.Millisecond)
 	assert.Equal(t, int32(3), accepted.Load())
 	assert.Equal(t, int32(1), active.Load())
