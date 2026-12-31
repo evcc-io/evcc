@@ -647,7 +647,7 @@ func typedHasCriticalSource(class templates.Class, typ string, other map[string]
 // renderedHasCriticalSource fails closed: a template we cannot render to verify
 // may still be force-saved and instantiated later
 func renderedHasCriticalSource(class templates.Class, other map[string]any) bool {
-	instance, err := templates.RenderInstance(class, other)
+	instance, err := templates.RenderInstance(context.Background(), class, other)
 	return err != nil || typedHasCriticalSource(class, instance.Type, instance.Other)
 }
 
