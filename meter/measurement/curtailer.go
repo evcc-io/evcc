@@ -22,7 +22,7 @@ type Curtailer struct {
 	CurtailedPercent *plugin.Config // optional, percent getter
 	CurtailPower     *plugin.Config // optional, power limit setter in W
 	CurtailedPower   *plugin.Config // optional, power limit getter in W, negative or at least nominal power is uncurtailed
-	CurtailEnabled   *plugin.Config // optional, limit getter is only read while true, uncurtailed otherwise
+	CurtailEnabled   *plugin.Config // optional, denotes active curtailment
 	NominalPower     any            // optional, W reference of 100 % as number or plugin, required with power based limits
 }
 
