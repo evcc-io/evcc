@@ -316,6 +316,7 @@ import { reportValidityInModal } from "../utils/reportValidityInModal";
 import { initialAuthState, prepareAuthLogin, submitAuthChallenge } from "../utils/authProvider";
 import { popAuthValues, stashAuthValues } from "@/utils/authStash";
 import AdminPasswordPrompt from "@/components/Auth/AdminPasswordPrompt.vue";
+import deepEqual from "@/utils/deepEqual";
 import sleep from "@/utils/sleep";
 import { ConfigType } from "@/types/evcc";
 import type { DeviceType, ServiceValue, Timeout } from "@/types/evcc";
@@ -439,7 +440,7 @@ export default defineComponent({
 			template: null as Template | null,
 			saving: false,
 			auth: initialAuthState(),
-			checkedAuthValues: "",
+			checkedAuthValues: null as Record<string, any> | null,
 			challengeAnswer: "",
 			succeeded: false,
 			loadingTemplate: false,
@@ -922,6 +923,7 @@ export default defineComponent({
 			this.rebaseline();
 		},
 		resetAuthStatus() {
+			this.checkedAuthValues = null;
 			this.auth = initialAuthState();
 		},
 		async checkAuthStatus() {
@@ -943,12 +945,12 @@ export default defineComponent({
 			const { type } = this.template.Auth;
 			// include the template name so the backend can resolve masked fields
 			const values = { ...this.authValues, template: this.templateName };
-			const checkedAuthValues = JSON.stringify(this.authValues);
-			this.checkedAuthValues = checkedAuthValues;
+			const checkedAuthValues = { ...this.authValues };
 			this.auth.loading = true;
 			const result = await this.device.checkAuth(type, values, this.id);
 			// edited while checking, the result no longer applies
-			if (JSON.stringify(this.authValues) !== checkedAuthValues) return;
+			if (!deepEqual(this.authValues, checkedAuthValues)) return;
+			this.checkedAuthValues = checkedAuthValues;
 			this.auth.loading = false;
 			if (result.success) {
 				// login already exists
@@ -963,7 +965,13 @@ export default defineComponent({
 		},
 		// auth values remain editable after the login, a failed check leads back to step 1
 		async verifyChangedAuth(): Promise<boolean> {
-			if (this.template?.Auth && JSON.stringify(this.authValues) !== this.checkedAuthValues) {
+			if (this.template?.Auth && !deepEqual(this.authValues, this.checkedAuthValues)) {
+				if (
+					this.$refs["form"] &&
+					!reportValidityInModal(this.$refs["form"] as HTMLFormElement)
+				) {
+					return false;
+				}
 				await this.checkAuthStatus();
 			}
 			return !this.authRequired;
