@@ -381,31 +381,6 @@ render: |
       set:
         source: sequence
         set:
-        {{- range $program := list 1 2 3 4 5 6 }}
-        - source: go
-          in:
-          - name: chargesource
-            type: int
-            config:
-              source: modbus
-              {{- include "modbus" $ | indent 12 }}
-              register:
-                address: {{ add 171 $program }} # Program 1-6 charge source
-                type: holding
-                decode: uint16
-          script: |
-            chargesource &^ 1 // disable grid, keep generator and sell
-          out:
-          - name: chargesource
-            type: int
-            config:
-              source: modbus
-              {{- include "modbus" $ | indent 12 }}
-              register:
-                address: {{ add 171 $program }} # Program 1-6 charge source
-                type: writemultiple
-                decode: uint16
-        {{- end }}
         - source: const
           value: 0x00FF # Week, enable TOU
           set:
