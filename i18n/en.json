@@ -474,6 +474,7 @@
       "showAdvancedSettings": "Show advanced settings",
       "site": "Site",
       "telemetry": "Telemetry",
+      "templateDeprecated": "This integration is outdated. Please delete it and add a current one.",
       "templateLoading": "Loading...",
       "title": "Title",
       "typeDeprecated": "The type '{type}' is outdated and will be removed in a future version. Please check the changelog and recreate this device.",

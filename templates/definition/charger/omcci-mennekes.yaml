@@ -40,8 +40,8 @@ products:
 capabilities: ["dim"]
 requirements:
   description:
-    de: Die Konfigurationsoption 'Externes Energiemanagement' muss aktiviert sein.
-    en: The configuration option 'External Energy Management' must be enabled.
+    de: Die Konfigurationsoption 'Externes Energiemanagement' muss aktiviert sein. Neben der Schnittstelle Modbus TCP muss im Webinterface des Ladepunkts auch der Schalter 'Energiemanagementsystem aktivieren' eingeschaltet sein.
+    en: The configuration option 'External Energy Management' must be enabled. Besides selecting Modbus TCP, the switch 'Energiemanagementsystem aktivieren' must be turned on in the charger's web interface.
   evcc: ["sponsorship"]
 discovery:
   mac: ["E0AEB2", "7C70BC8"]

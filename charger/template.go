@@ -12,7 +12,7 @@ func init() {
 }
 
 func NewFromTemplateConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
-	instance, err := templates.RenderInstance(templates.Charger, other)
+	instance, err := templates.RenderInstance(ctx, templates.Charger, other)
 	if err != nil {
 		return nil, err
 	}

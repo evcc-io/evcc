@@ -37,7 +37,7 @@ func TestCurtailPowerWithSwitch(t *testing.T) {
 		"curtailpct":     map[string]any{"source": "go", "vm": "switch", "script": "curtail"},
 		"curtailpower":   map[string]any{"source": "go", "vm": "switch", "script": "curtailPower"},
 		"curtailedpower": map[string]any{"source": "const", "value": "2500"},
-		"nominalpower":   5000,
+		"nominalpower":   map[string]any{"source": "const", "value": "5000"},
 	})
 
 	set, get, err := cc.Configure(context.TODO())
@@ -61,7 +61,7 @@ func TestCurtailPowerWithoutSwitch(t *testing.T) {
 	cc := curtailer(t, map[string]any{
 		"curtailpower":   map[string]any{"source": "go", "vm": "noswitch", "script": "curtailPower"},
 		"curtailedpower": map[string]any{"source": "const", "value": "0"},
-		"nominalpower":   int64(4000),
+		"nominalpower":   map[string]any{"source": "const", "value": "4000"},
 	})
 
 	set, _, err := cc.Configure(context.TODO())
@@ -109,12 +109,23 @@ func TestCurtailPowerNominal(t *testing.T) {
 	cc := curtailer(t, base)
 	_, _, err := cc.Configure(context.TODO())
 	require.ErrorIs(t, err, ErrMissingNominalPower)
+}
 
-	// static reference that is not positive
-	cc = curtailer(t, base)
-	cc.NominalPower = 0
-	_, _, err = cc.Configure(context.TODO())
-	require.ErrorIs(t, err, ErrMissingNominalPower)
+func TestCurtailPowerNominalNumber(t *testing.T) {
+	for _, nominal := range []any{5000, int64(5000), 5000.0, "5000", map[string]any{"source": "const", "value": 5000}} {
+		cc := curtailer(t, map[string]any{
+			"curtailpower":   map[string]any{"source": "go", "script": "curtailPower"},
+			"curtailedpower": map[string]any{"source": "const", "value": "2500"},
+			"nominalpower":   nominal,
+		})
+
+		_, get, err := cc.Configure(context.TODO())
+		require.NoError(t, err)
+
+		percent, err := get()
+		require.NoError(t, err)
+		assert.Equal(t, int64(50), percent, "%T", nominal)
+	}
 }
 
 func TestCurtailPowerNominalUnavailable(t *testing.T) {
@@ -138,7 +149,7 @@ func TestCurtailPowerNominalUnavailable(t *testing.T) {
 	assert.Equal(t, 0.0, read(t, "unavailable", "curtailPower"))
 
 	// releasing without enable switch needs the reference
-	require.ErrorIs(t, set(100), ErrMissingNominalPower)
+	require.ErrorContains(t, set(100), ErrMissingNominalPower.Error())
 
 	// intermediate limits cannot be converted, the state counts as unavailable
 	_, err = get()
@@ -174,7 +185,7 @@ func TestCurtailedPowerInvalid(t *testing.T) {
 		cc := curtailer(t, map[string]any{
 			"curtailpower":   map[string]any{"source": "go", "script": "curtailPower"},
 			"curtailedpower": map[string]any{"source": "const", "value": value},
-			"nominalpower":   5000,
+			"nominalpower":   map[string]any{"source": "const", "value": "5000"},
 		})
 
 		_, get, err := cc.Configure(context.TODO())
@@ -189,7 +200,7 @@ func TestCurtailPowerImplement(t *testing.T) {
 	cc := curtailer(t, map[string]any{
 		"curtailpower":   map[string]any{"source": "go", "script": "curtailPower"},
 		"curtailedpower": map[string]any{"source": "const", "value": "2500"},
-		"nominalpower":   5000,
+		"nominalpower":   map[string]any{"source": "const", "value": "5000"},
 	})
 
 	caps := implement.New()
@@ -208,7 +219,7 @@ func TestCurtailerExclusiveGetters(t *testing.T) {
 		"curtailpct":     map[string]any{"source": "go", "script": "curtail"},
 		"curtailedpct":   map[string]any{"source": "const", "value": "100"},
 		"curtailedpower": map[string]any{"source": "const", "value": "0"},
-		"nominalpower":   5000,
+		"nominalpower":   map[string]any{"source": "const", "value": "5000"},
 	})
 	_, _, err := cc.Configure(context.TODO())
 	require.Error(t, err)
@@ -230,7 +241,7 @@ func TestCurtailed(t *testing.T) {
 			other := map[string]any{
 				"curtailpct":   map[string]any{"source": "go", "script": "curtail"},
 				"curtailed":    map[string]any{"source": "const", "value": tc.enabled},
-				"nominalpower": 5000,
+				"nominalpower": map[string]any{"source": "const", "value": "5000"},
 			}
 			maps.Copy(other, tc.other)
 

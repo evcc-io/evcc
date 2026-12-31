@@ -68,8 +68,8 @@ themselves, evaluated per request (`util.ReplaceFormatted`: sprig, `addDate`,
 Devices that take a percentage use `curtailpct` (setter) and `curtailedpct` (getter), the
 setter value is available to scripts and templates as `curtail`.
 Devices that take a power limit use `curtailpower` (setter, W) and `curtailedpower`
-(getter, W) instead of converting in the template. The reference is `nominalpower`,
-for meters it defaults to `maxacpower`.
+(getter, W) instead of converting in the template. The reference is `nominalpower`
+(number or getter, W), which templates have to pass explicitly.
 
 - `curtailpower` is written below 100 %. With `curtailpct` configured as well, `curtailpct`
   only switches the device limit on or off (`case: 100`), otherwise 100 % writes the
@@ -77,8 +77,8 @@ for meters it defaults to `maxacpower`.
 - `curtailedpower` returns a negative value while the device limit is off, any value
   at or above the nominal power also reads as 100 %
 - `curtailed` (bool getter) is optional: while false the state is 100 % without reading the limit
-- Without a static nominal power the meter offers no curtailment. A plugin rating is
-  read on use, so a device that reports it late is curtailed once the rating is available
+- Without `nominalpower` the device fails to start.
+  It is read on use, use the `default` plugin to keep a rating read from the device
 - 0 % needs no nominal power. If the rating cannot be read, partial curtailment falls back
   to 0 W (curtailing more than requested is compliant), releasing without `curtailpct` fails
 
