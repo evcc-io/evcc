@@ -20,6 +20,7 @@ package charger
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
 	"math"
 	"sync"
 	"time"
@@ -94,7 +95,7 @@ func NewAlfen(ctx context.Context, settings modbus.TcpSettings) (api.Charger, er
 	// adopt charger state, otherwise heartbeat would disable an enabled charger
 	b, err := wb.conn.ReadHoldingRegisters(alfenRegAmpsConfig, 2)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("current limit: %w", err)
 	}
 	if curr := math.Float32frombits(binary.BigEndian.Uint32(b)); curr > 0 {
 		wb.curr = float64(curr)
