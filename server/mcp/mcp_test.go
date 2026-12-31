@@ -20,21 +20,29 @@ func TestToolParameterDescriptions(t *testing.T) {
 	require.NoError(t, json.Unmarshal(spec, &doc))
 	require.NoError(t, openapi3.NewLoader().ResolveRefsIn(doc, nil))
 
-	ops := openapi2mcp.ExtractOpenAPIOperations(doc)
-
 	byID := make(map[string]openapi2mcp.OpenAPIOperation)
-	for _, op := range ops {
+	for _, op := range openapi2mcp.ExtractOpenAPIOperations(doc) {
 		byID[op.OperationID] = op
 	}
 
-	for _, opID := range []string{"updateSession", "deleteSession"} {
-		schema := openapi2mcp.BuildInputSchema(byID[opID].Parameters, byID[opID].RequestBody)
-		assert.NotContains(t, schema.Properties["id"].Description, "Loadpoint", opID)
+	tc := []struct {
+		operationID string
+		param       string
+		description string
+	}{
+		{"updateSession", "id", "Session id, as returned by GET /sessions"},
+		{"deleteSession", "id", "Session id, as returned by GET /sessions"},
+		{"setLoadpointBatteryBoost", "enable", "Enable (true) or disable (false)."},
+		{"setBatteryDischargeControl", "enable", "Enable (true) or disable (false)."},
+		{"setBatteryGridDischarge", "enable", "Enable (true) or disable (false)."},
+		{"setSolarAdjusted", "enable", "Enable (true) or disable (false)."},
 	}
 
-	for _, opID := range []string{"setLoadpointBatteryBoost", "setBatteryDischargeControl", "setBatteryGridDischarge", "setSolarAdjusted"} {
-		schema := openapi2mcp.BuildInputSchema(byID[opID].Parameters, byID[opID].RequestBody)
-		assert.NotContains(t, schema.Properties["enable"].Description, "Charging mode", opID)
+	for _, tc := range tc {
+		t.Run(tc.operationID, func(t *testing.T) {
+			schema := openapi2mcp.BuildInputSchema(byID[tc.operationID].Parameters, byID[tc.operationID].RequestBody)
+			assert.Equal(t, tc.description, schema.Properties[tc.param].Description)
+		})
 	}
 }
 

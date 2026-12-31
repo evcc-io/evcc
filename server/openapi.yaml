@@ -2094,7 +2094,7 @@ components:
         type: object
         properties:
           id:
-            $ref: "#/components/schemas/Id"
+            $ref: "#/components/schemas/SessionId"
           created:
             $ref: "#/components/schemas/Timestamp"
           finished:
