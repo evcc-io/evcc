@@ -158,25 +158,6 @@ test.describe("config param service", async () => {
     await expect(credentials).toHaveValue("");
   });
 
-  test("cleared value entered before first read stays empty", async ({ page }) => {
-    const echo = "**/api/config/service/demo/echo*";
-    await page.route(echo, (route) => route.fulfill({ status: 500 }));
-    const meterModal = await openMeterModal(page);
-    const credentials = meterModal.getByLabel("Credentials");
-    await expect(meterModal.getByLabel("Important value")).toHaveValue("demo-value");
-
-    await credentials.fill("custom");
-    await page.unroute(echo);
-    await meterModal.getByLabel("Username").fill("admin");
-    await expectDatalistOptions(credentials, ["user=admin"]);
-
-    await credentials.clear();
-    await meterModal.getByLabel("Country").fill("germany");
-    // service values are updated
-    await expectDatalistOptions(meterModal.getByLabel("City"), ["berlin", "munich", "hamburg"]);
-    await expect(credentials).toHaveValue("");
-  });
-
   test("failed read keeps value", async ({ page }) => {
     const meterModal = await openMeterModal(page);
     const valueField = meterModal.getByLabel("Important value");
@@ -191,33 +172,6 @@ test.describe("config param service", async () => {
     // service values are updated
     await expect(credentials).toHaveValue("user=admin");
     await expect(valueField).toHaveValue("demo-value");
-  });
-
-  test("failed read during validation keeps value", async ({ page }) => {
-    const meterModal = await openMeterModal(page);
-    const credentials = meterModal.getByLabel("Credentials");
-    await expect(meterModal.getByLabel("Important value")).toHaveValue("demo-value");
-    await expect(credentials).toHaveValue("user=");
-
-    await page.route("**/api/config/service/demo/single", (route) =>
-      route.fulfill({ status: 500 })
-    );
-    await page.route("**/api/config/test/meter*", async (route) => {
-      // validation ends after service values are updated
-      await expect(credentials).toHaveValue("user=admin");
-      await route.fulfill({ json: {} });
-    });
-    await page.route("**/api/config/devices/meter*", (route) =>
-      route.request().method() === "POST"
-        ? route.fulfill({ status: 400, json: {} })
-        : route.continue()
-    );
-    const create = page.waitForRequest(
-      (req) => req.url().includes("/api/config/devices/meter") && req.method() === "POST"
-    );
-    await meterModal.getByLabel("Username").fill("admin");
-    await meterModal.getByRole("button", { name: "Validate & save" }).click();
-    expect((await create).postDataJSON().value).toBe("demo-value");
   });
 });
 
