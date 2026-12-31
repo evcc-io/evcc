@@ -82,10 +82,10 @@ func TestNewIdentityCredentialChange(t *testing.T) {
 	assert.Equal(t, "right-token", token.AccessToken)
 	assert.Equal(t, []string{"wrong-secret", "right-secret"}, gotSecrets)
 
-	require.Equal(t, first, second)
-	require.Equal(t, second, newIdentity(log, "kia", "id", "right-secret", srv.URL))
+	// same credentials share the source
+	require.Same(t, second, newIdentity(log, "kia", "id", "right-secret", srv.URL))
 
-	entry, ok := identities["kia.id"]
-	require.True(t, ok)
-	assert.Equal(t, "right-secret", entry.id.clientSecret)
+	// a wrong secret is rejected although a valid token exists
+	_, err = newIdentity(log, "kia", "id", "wrong-secret", srv.URL).Token()
+	require.Error(t, err)
 }
