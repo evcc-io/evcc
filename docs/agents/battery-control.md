@@ -7,14 +7,17 @@ Purpose of the battery params in meter templates, who reads them, and which valu
 | Param | Purpose | Read by |
 | ----- | ------- | ------- |
 | `capacity` | Usable capacity (kWh) | optimizer, UI |
-| `minsoc`, `maxsoc` | SoC range of the battery in normal operation | optimizer, `limitsoc` |
+| `minsoc` | SoC at which the inverter stops discharging on its own. Determines the energy that is still available | optimizer, smart mode (battery counts as empty), `limitsoc` |
+| `maxsoc` | SoC at which the inverter stops charging on its own. Determines the energy that can still be charged | optimizer, grid charging (stops at this SoC), `limitsoc` |
 | `maxchargepower` | System limit in normal operation: most power the battery can charge with, from any source | optimizer (`CMax`), load management only if `gridchargepower` is not configured |
 | `maxdischargepower` | System limit in normal operation: most power the battery can discharge with. Defaults to `maxacpower` and is capped at it | optimizer (`DMax`), smart mode (battery share of vehicle charging) |
 | `maxacpower` | AC rating of the inverter, default and cap for `maxdischargepower`. Read from the device where possible | `maxdischargepower`, pv (excess DC) |
 | `gridchargepower` | Power used for forced charging from grid. Optional, defaults to `maxchargepower` | load management (headroom before grid charging starts), optimizer (`CMaxImp`) |
 | `gridchargeexempt` | Inverter limits its own grid import, load management does not hold back grid charging | load management |
 
-`maxchargepower` and `maxdischargepower` are getters first. They describe the system and are not setpoints for grid charging. Go interfaces: `api.BatteryPowerLimiter` (both values, 0 if unknown), `api.BatteryGridChargeLimiter`, `api.BatteryGridChargeExempt`.
+`minsoc`, `maxsoc`, `maxchargepower` and `maxdischargepower` are getters first. They describe the system, the power limits are not setpoints for grid charging. Go interfaces: `api.BatteryPowerLimiter` (both values, 0 if unknown), `api.BatteryGridChargeLimiter`, `api.BatteryGridChargeExempt`.
+
+If the device provides its SoC limits, declare them as `default` and render `{{ .minsoc:default }}` and `{{ .maxsoc:default }}`. If neither user nor device provide a value, `minsoc` is 0 and `maxsoc` is 100.
 
 ### Discharge limit and AC rating
 

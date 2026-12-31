@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -46,7 +47,7 @@ func runToken(cmd *cobra.Command, args []string) {
 
 		isTemplate := strings.ToLower(vehicleConf.Type) == "template"
 		if isTemplate {
-			instance, err := templates.RenderInstance(templates.Vehicle, vehicleConf.Other)
+			instance, err := templates.RenderInstance(context.Background(), templates.Vehicle, vehicleConf.Other)
 			if err != nil {
 				log.FATAL.Fatalf("rendering template failed: %v", err)
 			}
