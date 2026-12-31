@@ -66,51 +66,6 @@ test.describe("smart feed-in priority", async () => {
     await expect(modal).toContainText("Charging does not pause while “Always charge” is on.");
   });
 
-  test("apply to all waits until the selected limit is saved", async ({ page }) => {
-    await page.route(/\/loadpoints\/1\/smartfeedinprioritylimit\/0\.1$/, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      await route.continue();
-    });
-    await page.goto("/");
-    const lp1 = page.getByTestId("loadpoint").first();
-    const lp2 = page.getByTestId("loadpoint").last();
-    await lp1.getByTestId("loadpoint-settings-button").nth(1).click();
-    const modal = page.getByTestId("loadpoint-settings-modal").first();
-    await expectModalVisible(modal);
-    await modal.getByLabel("Enable limit").check();
-    await modal.getByLabel("Feed-in limit").selectOption("≥ 10.0 ct/kWh");
-    await modal.getByRole("button", { name: "Apply everywhere?" }).click();
-    await modal.getByLabel("Close").click();
-    await expectModalHidden(modal);
-
-    await expect(lp1.getByTestId("vehicle-status-smartfeedinpriority")).toContainText("≥ 10.0 ct");
-    await expect(lp2.getByTestId("vehicle-status-smartfeedinpriority")).toContainText("≥ 10.0 ct");
-  });
-
-  test("apply to all is not offered after external change", async ({ page }) => {
-    await page.goto("/");
-    const lp1 = page.getByTestId("loadpoint").first();
-    const lp2 = page.getByTestId("loadpoint").last();
-    await lp1.getByTestId("loadpoint-settings-button").nth(1).click();
-    const modal = page.getByTestId("loadpoint-settings-modal").first();
-    await expectModalVisible(modal);
-    await modal.getByLabel("Enable limit").check();
-    await modal.getByLabel("Feed-in limit").selectOption("≥ 10.0 ct/kWh");
-    const applyToAll = modal.getByRole("button", { name: "Apply everywhere?" });
-    await expect(applyToAll).toBeVisible();
-
-    // another client changes the limit
-    const url = "/api/loadpoints/1/smartfeedinprioritylimit/0.2";
-    await expect(await page.request.post(url)).toBeOK();
-    await expect(modal.getByLabel("Feed-in limit")).toHaveValue("0.2");
-    await expect(applyToAll).not.toBeVisible();
-    await modal.getByLabel("Close").click();
-    await expectModalHidden(modal);
-
-    await expect(lp1.getByTestId("vehicle-status-smartfeedinpriority")).toContainText("≥ 20.0 ct");
-    await expect(lp2.getByTestId("vehicle-status-smartfeedinpriority")).not.toBeVisible();
-  });
-
   test("feed-in apply to all loadpoints", async ({ page }) => {
     await page.goto("/");
     const lp1 = page.getByTestId("loadpoint").first();

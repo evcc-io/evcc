@@ -24,12 +24,9 @@
 import { defineComponent, type PropType } from "vue";
 import SmartTariffBase from "./SmartTariffBase.vue";
 import api from "@/api";
-import sequential from "@/utils/sequential";
 import settings from "@/settings";
 import { type CURRENCY } from "@/types/evcc";
 import { setLoadpointLastSmartFeedInPriorityLimit } from "@/uiLoadpoints";
-
-const enqueue = sequential();
 
 export default defineComponent({
 	name: "SmartFeedInPriority",
@@ -102,7 +99,7 @@ export default defineComponent({
 				? `loadpoints/${this.loadpointId}/smartfeedinprioritylimit`
 				: "batterygriddischargelimit";
 
-			await enqueue(() => api.post(`${url}/${encodeURIComponent(limit)}`));
+			await api.post(`${url}/${encodeURIComponent(limit)}`);
 		},
 		saveLastLimit(limit: number) {
 			if (this.isLoadpoint) {
@@ -119,15 +116,13 @@ export default defineComponent({
 				? `loadpoints/${this.loadpointId}/smartfeedinprioritylimit`
 				: "batterygriddischargelimit";
 
-			await enqueue(() => api.delete(url));
+			await api.delete(url);
 		},
 		async applyToAll(selectedLimit: number | null) {
 			if (selectedLimit === null) {
-				await enqueue(() => api.delete("smartfeedinprioritylimit"));
+				await api.delete("smartfeedinprioritylimit");
 			} else {
-				await enqueue(() =>
-					api.post(`smartfeedinprioritylimit/${encodeURIComponent(selectedLimit)}`)
-				);
+				await api.post(`smartfeedinprioritylimit/${encodeURIComponent(selectedLimit)}`);
 			}
 		},
 	},
