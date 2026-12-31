@@ -1553,6 +1553,12 @@ func TestCurrentSlotSuggestionHoldWorthwhile(t *testing.T) {
 	ts.PN[2] = 0.26
 	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, ts, 1, 0, 0, 0, 0.25, 0, 0).Action, "discharge at same price")
 
+	// a float32 rounding step between otherwise identical prices must not count as higher
+	ts.PN[0], ts.PN[1] = 0.00031999996, 0.00031999996
+	ts.PN[2] = 0.00032
+	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, ts, 1, 0, 0, 0, 0.25, 0, 0).Action, "discharge at a rounding-noise price difference")
+	ts.PN[0], ts.PN[1], ts.PN[2] = 0.26, 0.26, 0.29
+
 	// battery fills up before its next discharge: kept energy only displaces pv
 	ts.PN[2] = 0.29
 	res.StateOfCharge[1] = 9000

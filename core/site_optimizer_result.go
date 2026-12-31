@@ -18,6 +18,23 @@ type batteryResult struct {
 // suggestionThreshold ignores numerical noise in power comparisons (W)
 const suggestionThreshold = 50
 
+// priceTolerance ignores a relative price difference below this, so a float32 rounding
+// step between otherwise identical tariff prices does not count as a real difference
+const priceTolerance = 1e-4
+
+// priceHigher reports whether a is higher than b by more than priceTolerance
+func priceHigher(a, b float32) bool {
+	scale := max(abs32(a), abs32(b))
+	return scale > 0 && (a-b)/scale > priceTolerance
+}
+
+func abs32(f float32) float32 {
+	if f < 0 {
+		return -f
+	}
+	return f
+}
+
 // advisory actions for a loadpoint/vehicle slot; battery actions use api.BatteryMode
 const (
 	actionStop   = "stop"
@@ -123,7 +140,7 @@ func holdWorthwhile(req optimizer.BatteryConfig, res optimizer.BatteryResult, ts
 		}
 
 		if res.StateOfCharge[i] <= reserve {
-			return ts.PN[i] > ts.PN[slot]
+			return priceHigher(ts.PN[i], ts.PN[slot])
 		}
 	}
 
