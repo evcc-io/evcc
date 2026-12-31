@@ -336,6 +336,7 @@ import {
 	type ModbusParam,
 	type ModbusCapability,
 	type ApiData,
+	type AutoFilled,
 	applyDefaultsFromTemplate,
 	createDeviceUtils,
 	createServiceEndpoints,
@@ -458,8 +459,7 @@ export default defineComponent({
 			serviceValuesTimer: null as Timeout | null,
 			// params whose service announced more values
 			serviceLoading: {} as Record<string, boolean>,
-			// last evaluated request by param, and the value auto-applied from it
-			autoFilled: {} as Record<string, { value?: string; request: string }>,
+			autoFilled: {} as Record<string, AutoFilled>,
 			adminPasswordValue: "",
 			adminPasswordRequired: false,
 			adminPasswordInvalid: false,
@@ -533,6 +533,19 @@ export default defineComponent({
 			// modbus host is not a regular param
 			const host = { Name: "host", Service: "network/hosts?template={template}" };
 			return [...this.visibleParams, host as TemplateParam];
+		},
+		serviceRequests(): Record<string, string> {
+			const values = {
+				...this.modbusDefaults,
+				...this.values,
+				template: this.templateName,
+			};
+			return Object.fromEntries(
+				createServiceEndpoints(this.serviceParams).map(({ name, url }) => [
+					name,
+					url(values),
+				])
+			);
 		},
 		modbus(): ModbusParam | undefined {
 			const params = this.template?.Params || [];
@@ -804,9 +817,13 @@ export default defineComponent({
 				}
 				this.adminPasswordRequired = false;
 				this.adminPasswordInvalid = false;
+				this.trackAutoFilled();
 				this.updateServiceValues();
 			},
 			deep: true,
+		},
+		serviceParams() {
+			this.trackAutoFilled();
 		},
 		adminPasswordValue() {
 			this.adminPasswordInvalid = false;
@@ -1187,16 +1204,11 @@ export default defineComponent({
 				const loading: Record<string, boolean> = {};
 				let retryAfter = 0;
 				// Fetch only visible params to prevent premature auth instance creation
-				const params = this.serviceParams;
-				const values = {
-					...this.modbusDefaults,
-					...this.values,
-					template: this.templateName,
-				};
+				const requests = this.serviceRequests;
 				const serviceValues = await fetchServiceValues(
 					this.deviceType,
-					params,
-					values,
+					this.serviceParams,
+					{ ...this.modbusDefaults, ...this.values, template: this.templateName },
 					(name, seconds) => {
 						loading[name] = true;
 						retryAfter = seconds;
@@ -1207,8 +1219,8 @@ export default defineComponent({
 				this.serviceValues = serviceValues;
 				this.serviceLoading = loading;
 				// values may have been reloaded since the last fetch
-				createServiceEndpoints(params).forEach(({ name, url }) =>
-					this.applyServiceDefault(name, url(values))
+				Object.entries(requests).forEach(([name, request]) =>
+					this.applyServiceDefault(name, request)
 				);
 				if (retryAfter) this.retryServiceValues(retryAfter);
 			}, 500);
@@ -1221,38 +1233,40 @@ export default defineComponent({
 			}
 			this.serviceValuesTimer = setTimeout(this.updateServiceValues, seconds * 1000);
 		},
+		// runs on every edit, so an outdated value can't be saved while the new read is pending
+		trackAutoFilled() {
+			Object.entries(this.serviceRequests).forEach(([name, request]) => {
+				const current = this.values[name];
+				const previous = this.autoFilled[name];
+				if (previous?.value && previous.value === current) {
+					if (previous.request === request) return;
+					delete this.values[name];
+					delete this.autoFilled[name];
+				} else if (current) {
+					this.autoFilled[name] = { request };
+				} else if (previous) {
+					// cleared by the user, stays empty until the request changes
+					this.autoFilled[name] = { request: previous.request };
+				}
+			});
+		},
 		applyServiceDefault(paramName: string, request: string) {
+			// Auto-apply single service value when field is empty and required
+			const values = serviceDefaults(this.serviceValues[paramName]);
 			const param = this.templateParams.find((p) => p.Name === paramName);
-			if (!param?.Required && !param?.Readonly) return;
-
-			const previous = this.autoFilled[paramName];
-			// same source, a failed or changing read must not touch the field
-			if (previous?.request === request && !param.Readonly) return;
-
-			const current = this.values[paramName];
-			const untouched = !!previous && current === previous.value;
-			const defaults = serviceDefaults(this.serviceValues[paramName]);
+			const canFill =
+				param?.Required &&
+				!this.values[paramName] &&
+				this.autoFilled[paramName]?.request !== request;
 			// single service value only, readonly fields always mirror it
-			const fill = defaults.length === 1 && (param.Readonly || !current || untouched);
-			// clearing a typed or saved value must not trigger the auto-fill
-			if (!fill && current && !untouched) {
-				this.autoFilled[paramName] = { request };
-				return;
-			}
-			// without a new value, remove the one of the previous connection
-			if (!fill && (!untouched || previous.request === request)) return;
-
-			// debounced auto-fill must not mark a clean form dirty
-			const wasClean = !this.dirty;
-			if (fill) {
-				this.values[paramName] = defaults[0];
-				this.autoFilled[paramName] = { value: defaults[0]!, request };
-			} else {
-				delete this.values[paramName];
-				delete this.autoFilled[paramName];
-			}
-			if (wasClean) {
-				this.rebaseline();
+			if (values.length === 1 && (param?.Readonly || canFill)) {
+				// debounced auto-fill must not mark a clean form dirty
+				const wasClean = !this.dirty;
+				this.values[paramName] = values[0];
+				this.autoFilled[paramName] = { request, value: values[0] };
+				if (wasClean) {
+					this.rebaseline();
+				}
 			}
 		},
 	},

@@ -158,6 +158,29 @@ test.describe("config param service", async () => {
     await expect(credentials).toHaveValue("");
   });
 
+  test("value cleared before first read stays empty", async ({ page }) => {
+    const meterModal = await openMeterModal(page);
+    const credentials = meterModal.getByLabel("Credentials");
+    await credentials.fill("custom");
+    await credentials.clear();
+    await meterModal.getByLabel("Country").fill("germany");
+    // service values are updated
+    await expectDatalistOptions(meterModal.getByLabel("City"), ["berlin", "munich", "hamburg"]);
+    await expect(credentials).toHaveValue("");
+  });
+
+  test("retyped value is kept", async ({ page }) => {
+    const meterModal = await openMeterModal(page);
+    const credentials = meterModal.getByLabel("Credentials");
+    await expect(credentials).toHaveValue("user=");
+
+    await credentials.clear();
+    await credentials.fill("user=");
+    await meterModal.getByLabel("Username").fill("admin");
+    await expectDatalistOptions(credentials, ["user=admin"]);
+    await expect(credentials).toHaveValue("user=");
+  });
+
   test("failed read keeps value", async ({ page }) => {
     const meterModal = await openMeterModal(page);
     const valueField = meterModal.getByLabel("Important value");
