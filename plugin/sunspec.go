@@ -123,15 +123,25 @@ func NewModbusSunspecFromConfig(ctx context.Context, other map[string]any) (Plug
 	device.mu.Lock()
 	defer device.mu.Unlock()
 
-	var found []modbus.SunSpecOperation
+	var (
+		found   []modbus.SunSpecOperation
+		readErr error
+	)
 	for _, op := range ops {
-		if _, _, err := device.QueryPointAny(conn, op.Model, op.Block, op.Point); err == nil {
+		block, _, err := device.QueryPointAny(conn, op.Model, op.Block, op.Point)
+		if err == nil {
 			found = append(found, op)
+		} else if block != nil && !errors.Is(err, sunspec.ErrNoSuchPoint) {
+			// the block exists but could not be read
+			readErr = fmt.Errorf("model %d block %d point %s: %w", op.Model, op.Block, op.Point, err)
 		}
 	}
 
 	if len(found) == 0 {
-		return nil, fmt.Errorf("sunspec model not found: %v", ops)
+		if readErr != nil {
+			return nil, readErr
+		}
+		return nil, fmt.Errorf("sunspec model not found: %v: %w", ops, ErrNoValue)
 	}
 
 	mb.op, mb.alt = found[0], found[1:]
