@@ -1,4 +1,5 @@
 template: demo-meter
+curtailer: demo-curtailer
 group: generic
 products:
   - description:

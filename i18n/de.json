@@ -240,6 +240,7 @@
     "curtailer": {
       "description": "Gerät, das die Einspeisung auf Anforderung des Netzbetreibers begrenzt (§ 9 EEG). Viele Wechselrichter unterstützen dies direkt über ihre PV-Zähler-Konfiguration. Eine separate Konfiguration ist nur bei manchen Herstellern oder Anlagen mit mehreren Wechselrichtern nötig.",
       "generic": "Generische Integrationen",
+      "missing": "Einspeisebegrenzung benötigt ein eigenes Gerät",
       "specific": "Spezifische Integrationen",
       "template": "Hersteller",
       "title": "Einspeisebegrenzung",

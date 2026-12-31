@@ -1,4 +1,5 @@
 template: huawei-sun2000-inverter
+curtailer: huawei-sun2000-sdongle
 covers: ["huawei-dongle"]
 products:
   - brand: Huawei

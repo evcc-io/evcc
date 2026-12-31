@@ -1,5 +1,6 @@
 # upstream: https://github.com/davidrapan/ha-solarman custom_components/solarman/inverter_definitions
 template: deye-hybrid-3p
+curtailer: deye-hybrid-3p
 covers: ["deye-hybrid", "deye-hybrid-hp3"]
 products:
   - brand: Deye

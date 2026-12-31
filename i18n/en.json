@@ -240,6 +240,7 @@
     "curtailer": {
       "description": "Device that limits grid export on request of the grid operator (§ 9 EEG). Many solar inverters support this directly via their solar meter configuration. A separate configuration is only needed for some manufacturers or multi-inverter systems.",
       "generic": "Generic integrations",
+      "missing": "Curtailment needs a separate device",
       "specific": "Specific integrations",
       "template": "Manufacturer",
       "title": "Curtailment",

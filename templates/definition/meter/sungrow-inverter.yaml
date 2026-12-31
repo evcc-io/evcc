@@ -1,4 +1,5 @@
 template: sungrow-inverter
+curtailer: sungrow-inverter
 products:
   - brand: Sungrow
     description:

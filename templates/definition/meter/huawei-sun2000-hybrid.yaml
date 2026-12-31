@@ -1,4 +1,5 @@
 template: huawei-sun2000-hybrid
+curtailer: huawei-sun2000-sdongle
 covers: ["huawei-sun2000", "huawei-dongle-powersensor", "huawei-sun2000-rs485"]
 products:
   - brand: Huawei

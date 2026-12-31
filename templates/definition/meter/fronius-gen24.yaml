@@ -1,4 +1,5 @@
 template: fronius-gen24
+curtailer: fronius
 products:
   - brand: Fronius
     description:

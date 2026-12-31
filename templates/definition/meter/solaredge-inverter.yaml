@@ -1,4 +1,5 @@
 template: solaredge-inverter
+curtailer: solaredge-inverter
 products:
   - brand: SolarEdge
     description:

@@ -1,4 +1,5 @@
 template: solplanet-modbus
+curtailer: solplanet-modbus
 products:
   - brand: Solplanet
     description:
