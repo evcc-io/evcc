@@ -18,7 +18,6 @@ const tokenExpiry = 3600
 type identity struct {
 	*request.Helper
 	brand, clientID, clientSecret string
-	uri                           string
 }
 
 var (
@@ -29,10 +28,6 @@ var (
 // NewIdentity returns the personal-token source shared by all vehicles of an api key, a new token revokes the previous one
 // https://document.pleos.ai/en/api-reference/vehicle-data-api/getting-started/for-private-users/authorization
 func NewIdentity(log *util.Logger, brand, clientID, clientSecret string) oauth2.TokenSource {
-	return newIdentity(log, brand, clientID, clientSecret, BaseURL+"/auth/personal-token")
-}
-
-func newIdentity(log *util.Logger, brand, clientID, clientSecret, uri string) oauth2.TokenSource {
 	mu.Lock()
 	defer mu.Unlock()
 
@@ -47,7 +42,6 @@ func newIdentity(log *util.Logger, brand, clientID, clientSecret, uri string) oa
 		brand:        brand,
 		clientID:     clientID,
 		clientSecret: clientSecret,
-		uri:          uri,
 	}
 
 	ts := oauth2.ReuseTokenSource(nil, oauth.Redacted(log, v))
@@ -66,7 +60,7 @@ func (v *identity) Token() (*oauth2.Token, error) {
 		ClientSecret: v.clientSecret,
 	}
 
-	req, _ := request.New(http.MethodPost, v.uri, request.MarshalJSON(data), map[string]string{
+	req, _ := request.New(http.MethodPost, BaseURL+"/auth/personal-token", request.MarshalJSON(data), map[string]string{
 		"Content-Type": request.JSONContent,
 		"Accept":       request.JSONContent,
 		"Brand":        v.brand,
