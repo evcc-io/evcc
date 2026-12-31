@@ -173,8 +173,8 @@ func (site *Site) requiredBatteryMode(batteryGridChargeActive, batteryGridDischa
 
 // unmodelledCharging reports a loadpoint charging at full power that the battery
 // suggestion does not account for: a heater, a vehicle the request cannot model
-// (see vehicleModelled), or min soc or plan-at-goal charging, which follows
-// evcc's own timing regardless of the automatic level (see fixedDemandModelled).
+// (see vehicleModelled), or min SoC or plan-at-goal charging, which follows
+// evcc's own timing regardless of automatic level (see fixedDemandModelled).
 // Like dischargeControlActive this includes charging on the smart cost limit,
 // which is what keeps such a loadpoint running at cheap prices.
 func (site *Site) unmodelledCharging(rate api.Rate) bool {

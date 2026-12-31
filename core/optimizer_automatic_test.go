@@ -667,11 +667,8 @@ func TestBatteryModeFixedDemandModelled(t *testing.T) {
 	}
 }
 
-// TestBatteryModeMinSocHeldInFullMode guards that min soc charging holds the
-// battery in full automatic mode the same way it already does in battery-only
-// mode (#35306): optimizerControlled alone must not skip past
-// fixedDemandModelled in unmodelledCharging, or a vehicle forced below min
-// soc charges straight from the battery with no suggestion accounting for it (#37588)
+// TestBatteryModeMinSocHeldInFullMode guards that min SoC charging holds the
+// battery in full automatic mode the same way it already does in battery-only mode.
 func TestBatteryModeMinSocHeldInFullMode(t *testing.T) {
 	enableAutomatic(t) // OptimizerAutomaticFull
 
