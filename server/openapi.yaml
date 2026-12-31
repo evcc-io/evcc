@@ -836,9 +836,9 @@ paths:
     post:
       operationId: setSolarAdjusted
       summary: Adjust solar forecast
-      description: "Adjust the solar forecast to real production data of the current day."
+      description: "Adjust the solar forecast to real production data of the past weeks."
       tags:
-        - experimental
+        - tariffs
       parameters:
         - $ref: "#/components/parameters/enable"
       responses:
