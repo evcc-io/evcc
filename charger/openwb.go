@@ -1,6 +1,9 @@
 package charger
 
+// upstream: https://github.com/snaptec/openWB
+
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -15,7 +18,7 @@ import (
 )
 
 func init() {
-	registry.Add("openwb", NewOpenWBFromConfig)
+	registry.AddCtx("openwb", NewOpenWBFromConfig)
 }
 
 // OpenWB configures generic charger and charge meter for an openWB loadpoint
@@ -33,7 +36,7 @@ type OpenWB struct {
 }
 
 // NewOpenWBFromConfig creates a new configurable charger
-func NewOpenWBFromConfig(other map[string]any) (api.Charger, error) {
+func NewOpenWBFromConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
 	cc := struct {
 		mqtt.Config    `mapstructure:",squash"`
 		Topic          string
@@ -52,11 +55,11 @@ func NewOpenWBFromConfig(other map[string]any) (api.Charger, error) {
 
 	log := util.NewLogger("openwb")
 
-	return NewOpenWB(log, cc.Config, cc.ID, cc.Topic, cc.Phases1p3p, cc.DC, cc.Timeout)
+	return NewOpenWB(ctx, log, cc.Config, cc.ID, cc.Topic, cc.Phases1p3p, cc.DC, cc.Timeout)
 }
 
 // NewOpenWB creates a new configurable charger
-func NewOpenWB(log *util.Logger, mqttconf mqtt.Config, id int, topic string, p1p3, dc bool, timeout time.Duration) (api.Charger, error) {
+func NewOpenWB(ctx context.Context, log *util.Logger, mqttconf mqtt.Config, id int, topic string, p1p3, dc bool, timeout time.Duration) (api.Charger, error) {
 	client, err := mqtt.RegisteredClientOrDefault(log, mqttconf)
 	if err != nil {
 		return nil, err
@@ -74,7 +77,7 @@ func NewOpenWB(log *util.Logger, mqttconf mqtt.Config, id int, topic string, p1p
 	}
 
 	// check if loadpoint configured
-	configured, err := plugin.NewMqtt(log, client, fmt.Sprintf("%s/lp/%d/%s", topic, id, openwb.ConfiguredTopic), timeout).BoolGetter()
+	configured, err := plugin.NewMqtt(log, client, fmt.Sprintf("%s/lp/%d/%s", topic, id, openwb.ConfiguredTopic), timeout).WithContext(ctx).BoolGetter()
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +166,7 @@ func NewOpenWB(log *util.Logger, mqttconf mqtt.Config, id int, topic string, p1p
 	}
 
 	go func() {
-		for range time.Tick(openwb.HeartbeatInterval) {
+		for range util.WaitTicks(ctx, openwb.HeartbeatInterval) {
 			if err := heartbeatS(1); err != nil {
 				log.ERROR.Printf("heartbeat: %v", err)
 			}

@@ -37,9 +37,9 @@ render: |
   {{- end }}
   {{- if eq .usage "pv" }}
   maxacpower: # nameplate rating, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxacpower }}
-    fallback:
+    default:
       source: http
       uri: http://{{ .host }}/measurements.xml
       jq: .root.Device.attrNominalPower | tonumber

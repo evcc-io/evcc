@@ -291,15 +291,16 @@ export default defineComponent({
 		},
 	},
 	methods: {
-		changePrioritySoc($event: Event) {
+		async changePrioritySoc($event: Event) {
 			const soc = parseInt(($event.target as HTMLInputElement).value, 10);
 			if (soc > (this.bufferSoc || 100)) {
-				this.saveBufferSoc(soc);
+				// server rejects a buffer above the start value, so raise that first
 				if (soc > this.bufferStartSoc && this.bufferStartSoc > 0) {
-					this.setBufferStartSoc(soc);
+					await this.setBufferStartSoc(soc);
 				}
+				await this.saveBufferSoc(soc);
 			} else {
-				this.savePrioritySoc(soc);
+				await this.savePrioritySoc(soc);
 			}
 		},
 		changeBufferStart($event: Event) {

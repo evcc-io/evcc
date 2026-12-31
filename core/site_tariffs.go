@@ -193,8 +193,11 @@ func (site *Site) publishTariffs(pvShareHome, batteryShareHome, pvShareLoadpoint
 	site.persistTariffs()
 }
 
-// publishForecast publishes the forecasts, the solar forecast adjusted if enabled
 func (site *Site) publishForecast() {
+	// the update loop must not overwrite a toggled adjustment with a stale forecast
+	site.forecastMu.Lock()
+	defer site.forecastMu.Unlock()
+
 	fc := forecast{
 		Co2:         forecastRates(tariff.Rates(site.GetTariff(api.TariffUsageCo2))),
 		FeedIn:      forecastRates(tariff.Rates(site.GetTariff(api.TariffUsageFeedIn))),
@@ -281,7 +284,7 @@ func solarDays(solar api.Rates, ts time.Time) []dailyDetails {
 	return res
 }
 
-// collectSolarForecast records the raw forecast of the current slot, which the nowcast compares against
+// collectSolarForecast records the raw forecast of the current slot, which the solar scale and the nowcast are based on
 func (site *Site) collectSolarForecast(solar api.Rates) {
 	if err := site.collectors[metrics.Forecast].SetEnergy(forecastSlotEnergy(solar, time.Now())); err != nil {
 		site.log.ERROR.Printf("solar forecast collector: %v", err)

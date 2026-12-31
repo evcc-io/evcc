@@ -526,6 +526,7 @@ export interface Entity<C = never> {
   id: number;
   config: Config | C;
   deviceDisable?: boolean;
+  deprecated?: boolean;
 }
 
 export enum ConfigType {

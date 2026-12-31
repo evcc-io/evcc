@@ -18,7 +18,7 @@
 			v-if="badge"
 			class="position-absolute top-0 start-100 translate-middle p-2 rounded-circle bg-warning"
 		>
-			<span class="visually-hidden">new</span>
+			<span class="visually-hidden">{{ $t("general.warning") }}</span>
 		</span>
 		<shopicon-regular-adjust size="s"></shopicon-regular-adjust>
 	</button>

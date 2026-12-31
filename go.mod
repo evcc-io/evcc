@@ -3,7 +3,7 @@ module github.com/evcc-io/evcc
 go 1.27.5
 
 require (
-	dario.cat/mergo v1.0.2
+	dario.cat/mergo v1.1.0
 	filippo.io/age v1.4.0
 	github.com/404GamerNotFound/solarman-go v0.4.0
 	github.com/AlecAivazis/survey/v2 v2.3.7
@@ -13,7 +13,7 @@ require (
 	github.com/PuerkitoBio/goquery v1.14.0
 	github.com/WulfgarW/sensonet v0.0.9
 	github.com/andig/go-powerwall v0.3.0
-	github.com/andig/gosunspec v0.0.0-20260705113727-6d585e133512
+	github.com/andig/gosunspec v0.0.0-20261216172703-ad107c3b3d3a
 	github.com/andig/mbserver v0.0.0-20261012132218-a196e033ec39
 	github.com/asaskevich/EventBus v0.0.0-20200907212545-49d423059eef
 	github.com/basgys/goxml2json v1.1.0
@@ -21,25 +21,25 @@ require (
 	github.com/cenkalti/backoff/v4 v4.3.0
 	github.com/cli/browser v1.3.0
 	github.com/cloudfoundry/jibber_jabber v0.0.0-20151120183258-bcc4c8345a21
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.17
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/d2r2/go-i2c v0.0.0-20191123181816-73a8a799d6bc
 	github.com/denisbrodbeck/machineid v1.0.1
 	github.com/dylanmei/iso8601 v0.1.0
 	github.com/eclipse/paho.golang v0.24.0
-	github.com/enbility/eebus-go v0.8.0
-	github.com/enbility/ship-go v0.7.0
-	github.com/enbility/spine-go v0.8.0
+	github.com/evcc-io/eebus-go v1.0.2-0.20261230154059-0f301b020dfe
 	github.com/evcc-io/openapi-mcp v0.7.0
-	github.com/evcc-io/optimizer v0.0.0-20261223171458-cf86ebb821c0
+	github.com/evcc-io/optimizer v0.0.0-20261227215619-9d9eb297f80b
 	github.com/evcc-io/rct v0.3.0
+	github.com/evcc-io/ship-go v1.0.0
+	github.com/evcc-io/spine-go v1.0.2-0.20261213203508-d993f03f0a8b
 	github.com/fatih/structs v1.1.0
 	github.com/fwelvering/stellantis-ssdp v0.1.2
-	github.com/getkin/kin-openapi v0.153.0
+	github.com/getkin/kin-openapi v0.154.0
 	github.com/go-http-utils/etag v0.0.0-20161124023236-513ea8f21eb1
 	github.com/go-playground/validator/v10 v10.30.6
-	github.com/go-telegram/bot v1.31.1
-	github.com/go-viper/mapstructure/v2 v2.5.0
+	github.com/go-telegram/bot v1.33.0
+	github.com/go-viper/mapstructure/v2 v2.6.0
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/gokrazy/updater v0.0.0-20261116075426-e284d6734437
 	github.com/golang-jwt/jwt/v5 v5.4.0
@@ -52,12 +52,12 @@ require (
 	github.com/grid-x/modbus v1.5.1
 	github.com/hashicorp/go-version v1.9.0
 	github.com/hashicorp/yamux v0.1.2
-	github.com/hasura/go-graphql-client v0.16.0
+	github.com/hasura/go-graphql-client v0.16.2
 	github.com/holoplot/go-evdev v0.0.0-20260909133534-d873ed210bda
 	github.com/icholy/digest v1.2.1
 	github.com/influxdata/influxdb-client-go/v2 v2.14.0
 	github.com/insomniacslk/tapo v1.2.0
-	github.com/itchyny/gojq v0.12.20
+	github.com/itchyny/gojq v0.12.21
 	github.com/jarcoal/httpmock v1.4.2
 	github.com/jeremywohl/flatten v1.0.1
 	github.com/jinzhu/now v1.1.5
@@ -72,15 +72,15 @@ require (
 	github.com/lunixbochs/struc v0.0.0-20241101090106-8d528fa2c543
 	github.com/mabunixda/wattpilot v1.8.5
 	github.com/mitchellh/go-homedir v1.1.0
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/muka/go-bluetooth v0.0.0-20240701044517-04c4f09c514e
-	github.com/nicholas-fedor/shoutrrr v0.25.1
+	github.com/nicholas-fedor/shoutrrr v0.29.0
 	github.com/nicksnyder/go-i18n/v2 v2.7.0
 	github.com/olekukonko/tablewriter v1.1.5
 	github.com/philippseith/signalr v0.11.0
 	github.com/prometheus-community/pro-bing v0.9.1
 	github.com/prometheus/client_golang v1.25.0
-	github.com/prometheus/common v0.74.0
+	github.com/prometheus/common v0.75.0
 	github.com/robertkrimen/otto v0.5.1
 	github.com/samber/lo v1.53.0
 	github.com/sandrolain/httpcache v1.4.4
@@ -88,8 +88,8 @@ require (
 	github.com/sirupsen/logrus v1.10.2
 	github.com/skratchdot/open-golang v0.0.0-20200116055534-eef842397966
 	github.com/smallnest/chanx v1.2.0
-	github.com/spali/go-rscp v0.2.3
-	github.com/spf13/cast v1.10.0
+	github.com/spali/go-rscp v0.2.4
+	github.com/spf13/cast v1.11.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/jwalterweatherman v1.1.0
 	github.com/spf13/viper v1.21.0
@@ -105,15 +105,15 @@ require (
 	go.bug.st/serial v1.8.0
 	go.uber.org/mock v0.6.0
 	go.yaml.in/yaml/v4 v4.0.0
-	golang.org/x/crypto v0.59.0
-	golang.org/x/crypto/x509roots/fallback v0.0.0-20261202032733-168022f7de66
-	golang.org/x/exp v0.0.0-20261201173642-769317750722
-	golang.org/x/net v0.63.0
+	golang.org/x/crypto v0.62.0
+	golang.org/x/crypto/x509roots/fallback v0.0.0-20261222204925-9fdfd382df7f
+	golang.org/x/exp v0.0.0-20261221221335-b60be12c2001
+	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
-	golang.org/x/text v0.44.0
-	golang.org/x/tools v0.53.1-0.20261126161324-9b1bd87ef490
-	google.golang.org/grpc v1.85.0
+	golang.org/x/text v0.45.0
+	golang.org/x/tools v0.54.0
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	gorm.io/gorm v1.31.2
 	modernc.org/sqlite v1.64.0
@@ -145,7 +145,7 @@ require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/eclipse/paho.mqtt.golang v1.5.2 // indirect
 	github.com/enbility/go-avahi v1.1.0 // indirect
-	github.com/enbility/zeroconf/v3 v3.0.0 // indirect
+	github.com/evcc-io/zeroconf/v3 v3.1.0 // indirect
 	github.com/fatih/color v1.18.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
@@ -193,6 +193,8 @@ require (
 	github.com/modern-go/reflect2 v1.0.2 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
+	github.com/nicholas-fedor/mqtt-client v0.2.0 // indirect
+	github.com/nicholas-fedor/mqtt-client/websocket v0.1.1 // indirect
 	github.com/oapi-codegen/runtime v1.9.1 // indirect
 	github.com/olekukonko/cat v0.0.0-20250911104152-50322a0618f6 // indirect
 	github.com/olekukonko/errors v1.2.0 // indirect
@@ -223,7 +225,7 @@ require (
 	github.com/spali/go-slicereader v0.0.1 // indirect
 	github.com/spf13/afero v1.15.0 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
-	github.com/stretchr/objx v0.8.0 // indirect
+	github.com/stretchr/objx v0.9.0 // indirect
 	github.com/subosito/gotenv v1.6.0 // indirect
 	github.com/teivah/onecontext v1.3.0 // indirect
 	github.com/tiendc/go-deepcopy v1.7.2 // indirect
@@ -232,15 +234,16 @@ require (
 	github.com/xuri/efp v0.0.3-0.20260924042702-217b81952dec // indirect
 	github.com/xuri/nfp v0.0.2-0.20250530014748-2ddeb826f9a9 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
+	github.com/yuin/goldmark/v2 v2.2.1 // indirect
 	gitlab.com/c0b/go-ordered-json v0.0.0-20201030195603-febf46534d5a // indirect
 	go.opencensus.io v0.24.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/crypto/openpgp v0.1.0-deprecated // indirect
-	golang.org/x/mod v0.43.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
+	golang.org/x/mod v0.44.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20260921155816-b14227669459 // indirect
 	gopkg.in/go-playground/validator.v9 v9.30.0 // indirect
 	gopkg.in/sourcemap.v1 v1.0.5 // indirect
 	k8s.io/klog/v2 v2.90.1 // indirect
@@ -265,9 +268,5 @@ tool (
 replace github.com/grid-x/modbus => github.com/evcc-io/modbus v0.0.0-20250501165638-8b6f1fbdb7ea
 
 replace github.com/lorenzodonini/ocpp-go => github.com/evcc-io/ocpp-go v0.0.0-20260812074841-a8aa5fef8a9e
-
-replace github.com/enbility/spine-go => github.com/andig/spine-go v0.7.1-0.20261130230853-fbddb744aaa2
-
-replace github.com/enbility/eebus-go => github.com/andig/eebus-go v0.7.1-0.20261130230853-d7357e5e38b1
 
 replace github.com/itchyny/gojq => github.com/evcc-io/gojq v0.12.22-0.20261223110101-a9048937bfeb

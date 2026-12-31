@@ -99,12 +99,13 @@ test.describe("loadpoint settings", async () => {
 
 test.describe("network requests", async () => {
   test("no failed requests", async ({ page }) => {
-    await page.waitForLoadState("networkidle");
+    // leave the page first, a reload would abort its pending requests and count them as failed
+    await page.goto("about:blank");
 
     const failedRequests: string[] = [];
     page.on("requestfailed", (request) => failedRequests.push(request.url()));
 
-    await page.reload();
+    await page.goto("/");
     await page.waitForLoadState("networkidle");
 
     expect(failedRequests).toHaveLength(0);

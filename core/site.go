@@ -135,6 +135,8 @@ type Site struct {
 
 	solarCurtailed atomic.Pointer[time.Time] // last curtailment seen, its production says nothing
 
+	forecastMu sync.Mutex // serializes forecast publishing
+
 	homeExclusion *homeExclusion // home profile day exclusion of the current day, guarded by optimizerMu
 }
 
@@ -853,7 +855,8 @@ func (site *Site) updateBatteryMeters() {
 		}
 
 		if bpl, ok := api.Cap[api.BatteryPowerLimiter](meter); ok && maxDischargePower >= 0 {
-			empty := mm[i].Soc != nil && mm[i].MinSoc != nil && *mm[i].Soc <= *mm[i].MinSoc
+			// without min soc the battery is empty at 0%
+			empty := mm[i].Soc != nil && *mm[i].Soc <= lo.FromPtr(mm[i].MinSoc)
 
 			if !empty {
 				_, discharge, err := bpl.GetPowerLimits()

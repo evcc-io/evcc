@@ -85,8 +85,8 @@
     "ts-json-schema-generator": "^2.10.0",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
-    "vite-plus": "1.11.1",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0",
     "vue-hot-reload-api": "^2.3.4",
     "vue-tsc": "3.4.4",
     "wait-on": "^9.5.1",
@@ -99,7 +99,7 @@
       "editorconfig": "^4.0.1",
       "glob": "^14.0.2"
     },
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
     "storybook": {
       "vite-plus": "$vite-plus"
     }

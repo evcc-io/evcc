@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -90,6 +91,7 @@ func NewRCTFromConfig(ctx context.Context, other map[string]any) (api.Meter, err
 		batteryPowerLimits `mapstructure:",squash"`
 		pvMaxACPower       `mapstructure:",squash"`
 		Uri, Usage         string
+		GridChargePower    float64
 		Capacity           float64
 		Capacity2          float64
 		ExternalPower      bool
@@ -114,7 +116,7 @@ func NewRCTFromConfig(ctx context.Context, other map[string]any) (api.Meter, err
 		return nil, errors.New("missing usage")
 	}
 
-	return NewRCT(ctx, cc.Uri, cc.Usage, cc.batterySocLimits, cc.batteryPowerLimits, cc.Cache, cc.ExternalPower, cc.Capacity, cc.Capacity2, cc.pvMaxACPower.Decorator())
+	return NewRCT(ctx, cc.Uri, cc.Usage, cc.batterySocLimits, cc.batteryPowerLimits, cc.GridChargePower, cc.Cache, cc.ExternalPower, cc.Capacity, cc.Capacity2, cc.pvMaxACPower.Decorator())
 }
 
 // RCTConnection returns the shared connection to the RCT device at uri
@@ -126,13 +128,21 @@ func RCTConnection(ctx context.Context, uri string, timeout time.Duration) (*rct
 		return conn, nil
 	}
 
+	// the shared connection outlives the device creating it, ctx only aborts connecting
+	connCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, cancel)
+
 	log := util.NewLogger("rct")
-	conn, err := rct.NewConnection(ctx, uri, rct.WithErrorCallback(func(err error) {
+	conn, err := rct.NewConnection(connCtx, uri, rct.WithErrorCallback(func(err error) {
 		if err != nil {
 			log.ERROR.Println(err)
 		}
 	}), rct.WithLogger(log.TRACE.Printf), rct.WithTimeout(timeout))
+	if !stop() && err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 
@@ -141,7 +151,7 @@ func RCTConnection(ctx context.Context, uri string, timeout time.Duration) (*rct
 }
 
 // NewRCT creates an RCT meter
-func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocLimits, batteryPowerLimits batteryPowerLimits, cache time.Duration, externalPower bool, capacity, capacity2 float64, maxACPower func() float64) (api.Meter, error) {
+func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocLimits, batteryPowerLimits batteryPowerLimits, gridChargePower float64, cache time.Duration, externalPower bool, capacity, capacity2 float64, maxACPower func() float64) (api.Meter, error) {
 	conn, err := RCTConnection(ctx, uri, cache)
 	if err != nil {
 		return nil, err
@@ -187,6 +197,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 		implement.Has(m, implement.Battery(batterySoc))
 		implement.May(m, implement.BatterySocLimiter(batterySocLimits.Decorator()))
 		implement.May(m, implement.BatteryPowerLimiter(batteryPowerLimits.Decorator()))
+		implement.May(m, implement.BatteryGridChargeLimiter(staticFloat(gridChargePower)))
 
 		if capacity != 0 {
 			implement.Has(m, implement.BatteryCapacity(func() (float64, error) { return capacity + capacity2, nil }))
@@ -236,7 +247,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 				})
 
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngSocMax, floatVal(batterySocLimits.MaxSoc/100))
+					return m.conn.Write(rct.PowerMngSocMax, floatVal(batterySocLimits.maxSoc()/100))
 				})
 
 				writes = append(writes, func() error {
@@ -245,7 +256,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 
 			case api.BatteryHoldDischarge:
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngSocMax, floatVal(batterySocLimits.MaxSoc/100))
+					return m.conn.Write(rct.PowerMngSocMax, floatVal(batterySocLimits.maxSoc()/100))
 				})
 
 				writes = append(writes, func() error {
@@ -269,7 +280,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 				})
 
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngBatteryPowerExternW, floatVal(-batteryPowerLimits.MaxChargePower))
+					return m.conn.Write(rct.PowerMngBatteryPowerExternW, floatVal(-cmp.Or(gridChargePower, batteryPowerLimits.MaxChargePower)))
 				})
 
 				writes = append(writes, func() error {

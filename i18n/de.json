@@ -474,6 +474,7 @@
       "showAdvancedSettings": "Erweiterte Einstellungen anzeigen",
       "site": "Standort",
       "telemetry": "Telemetrie",
+      "templateDeprecated": "Diese Integration ist veraltet. Bitte löschen und eine aktuelle anlegen.",
       "templateLoading": "Lade …",
       "title": "Titel",
       "typeDeprecated": "Der Typ '{type}' ist veraltet und wird in einer zukünftigen Version entfernt. Bitte Changelog prüfen und Gerät neu anlegen.",
@@ -818,6 +819,10 @@
     },
     "modbus": {
       "baudrate": "Baudrate",
+      "clientCert": "Clientzertifikat",
+      "clientCertHint": "Nur nötig, wenn das Gerät eines verlangt. PEM-Format.",
+      "clientKey": "Privater Schlüssel",
+      "clientKeyHint": "Gehört zum Clientzertifikat. PEM-Format, ohne Passwort.",
       "comset": "ComSet",
       "connection": "Modbus Verbindung",
       "connectionHintSerial": "Das Gerät ist direkt über RS485 (oder USB-zu-RS485 Adapter) angeschlossen.",

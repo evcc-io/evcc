@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -25,10 +26,10 @@ type GrünStromIndex struct {
 var _ api.Tariff = (*GrünStromIndex)(nil)
 
 func init() {
-	registry.Add("grünstromindex", NewGrünStromIndexFromConfig)
+	registry.AddCtx("grünstromindex", NewGrünStromIndexFromConfig)
 }
 
-func NewGrünStromIndexFromConfig(other map[string]any) (api.Tariff, error) {
+func NewGrünStromIndexFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		Zip   string
 		Token string
@@ -52,19 +53,19 @@ func NewGrünStromIndexFromConfig(other map[string]any) (api.Tariff, error) {
 		Source: corrently.TokenSource(log, &oauth2.Token{AccessToken: cc.Token}),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *GrünStromIndex) run(done chan error) {
+func (t *GrünStromIndex) run(ctx context.Context, done chan error) {
 	var once sync.Once
 	uri := fmt.Sprintf("https://api.corrently.io/v2.0/gsi/prediction?zip=%s", t.zip)
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		var res corrently.Forecast
 
 		err := backoff.Retry(func() error {
 			return backoffPermanentError(t.GetJSON(uri, &res))
-		}, bo())
+		}, bo(ctx))
 
 		if err == nil && res.Err {
 			if s, ok := res.Message.(string); ok {
