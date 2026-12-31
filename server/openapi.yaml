@@ -948,7 +948,7 @@ paths:
           $ref: "#/components/responses/NumberResult"
   /session/{id}:
     parameters:
-      - $ref: "#/components/parameters/id"
+      - $ref: "#/components/parameters/sessionId"
     put:
       operationId: updateSession
       summary: Update charging session
@@ -2463,9 +2463,18 @@ components:
       required: true
       schema:
         type: number
+    sessionId:
+      name: id
+      description: Session id (from GET /sessions)
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+        example: 1
     enable:
       name: enable
-      description: "Charging mode."
+      description: Enable (true) or disable (false)
       in: path
       required: true
       schema:
