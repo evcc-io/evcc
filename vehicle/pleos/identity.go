@@ -18,22 +18,31 @@ const tokenExpiry = 3600
 type identity struct {
 	*request.Helper
 	brand, clientID, clientSecret string
+	uri                           string
+}
+
+// identityEntry caches the token source together with the credentials it was created for
+type identityEntry struct {
+	clientSecret string
+	ts           oauth2.TokenSource
 }
 
 var (
 	mu         sync.Mutex
-	identities = make(map[string]oauth2.TokenSource)
+	identities = make(map[string]identityEntry) // by brand.clientID
 )
 
 // NewIdentity returns the personal-token source shared by all vehicles of an api key, a new token revokes the previous one
+// A cached identity is only reused when the clientSecret still matches; otherwise it is replaced with an identity
+// created from the new credentials so that failed logins or rotated secrets are not stuck for the process lifetime
 // https://document.pleos.ai/en/api-reference/vehicle-data-api/getting-started/for-private-users/authorization
 func NewIdentity(log *util.Logger, brand, clientID, clientSecret string) oauth2.TokenSource {
 	mu.Lock()
 	defer mu.Unlock()
 
 	subject := brand + "." + clientID
-	if ts, ok := identities[subject]; ok {
-		return ts
+	if entry, ok := identities[subject]; ok && entry.clientSecret == clientSecret {
+		return entry.ts
 	}
 
 	v := &identity{
@@ -41,10 +50,11 @@ func NewIdentity(log *util.Logger, brand, clientID, clientSecret string) oauth2.
 		brand:        brand,
 		clientID:     clientID,
 		clientSecret: clientSecret,
+		uri:          BaseURL + "/auth/personal-token",
 	}
 
 	ts := oauth2.ReuseTokenSource(nil, oauth.Redacted(log, v))
-	identities[subject] = ts
+	identities[subject] = identityEntry{clientSecret: clientSecret, ts: ts}
 
 	return ts
 }
@@ -59,7 +69,7 @@ func (v *identity) Token() (*oauth2.Token, error) {
 		ClientSecret: v.clientSecret,
 	}
 
-	req, _ := request.New(http.MethodPost, BaseURL+"/auth/personal-token", request.MarshalJSON(data), map[string]string{
+	req, _ := request.New(http.MethodPost, v.uri, request.MarshalJSON(data), map[string]string{
 		"Content-Type": request.JSONContent,
 		"Accept":       request.JSONContent,
 		"Brand":        v.brand,
