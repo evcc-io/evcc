@@ -283,11 +283,11 @@ func TestCurtailPowerReleaseRetried(t *testing.T) {
 
 func TestCurtailEnable(t *testing.T) {
 	for _, tc := range []struct {
-		name, limit string
-		expected    float64
+		name, limit         string
+		curtailed, released float64
 	}{
-		{"curtailpower", "curtailPower", 3000},
-		{"curtailpercent", "curtail", 60},
+		{"curtailpower", "curtailPower", 3000, 3000}, // the power limit is left as is
+		{"curtailpercent", "curtail", 60, 100},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			vm := "enable-" + tc.name
@@ -302,12 +302,11 @@ func TestCurtailEnable(t *testing.T) {
 			require.NoError(t, err)
 
 			require.NoError(t, set(60))
-			assert.Equal(t, tc.expected, read(t, vm, "limit"))
+			assert.Equal(t, tc.curtailed, read(t, vm, "limit"))
 			assert.Equal(t, 1.0, read(t, vm+"-switch", "enabled"))
 
-			// the limit is left as is
 			require.NoError(t, set(100))
-			assert.Equal(t, tc.expected, read(t, vm, "limit"))
+			assert.Equal(t, tc.released, read(t, vm, "limit"))
 			assert.Equal(t, 0.0, read(t, vm+"-switch", "enabled"))
 		})
 	}

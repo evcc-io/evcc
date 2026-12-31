@@ -11,40 +11,21 @@ params:
     id: 1
 render: |
   type: custom
+  curtail:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 4000 # 44001 active power control function
+      type: writesingle
+      encoding: uint16
   curtailpercent: # allowed feed-in power as percent of nominal
-    source: sequence
-    set:
-      - source: modbus
-        {{- include "modbus" . | indent 6 }}
-        register:
-          address: 5402 # 45403 active power set (%Pn * 100)
-          type: writesingle
-          encoding: uint16
-        scale: 100
-      # active power control: disabled at 100% (unlimited), enabled while curtailed
-      - source: switch
-        switch:
-          - case: 100 # uncurtailed
-            set:
-              source: const
-              value: 0
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 4000 # 44001 active power control function
-                  type: writesingle
-                  encoding: uint16
-        default:
-          source: const
-          value: 1
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 4000
-              type: writesingle
-              encoding: uint16
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 5402 # 45403 active power set (%Pn * 100)
+      type: writesingle
+      encoding: uint16
+    scale: 100
   curtailedpercent: # the power limit only applies while active power control is enabled
     source: go
     in:

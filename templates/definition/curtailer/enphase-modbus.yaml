@@ -13,29 +13,14 @@ params:
     id: 1
 render: |
   type: custom
+  curtail:
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    value: 704:WMaxLimPctEna
   curtailpercent:
-    source: sequence
-    set:
-      - source: sunspec
-        {{- include "modbus" . | indent 6 }}
-        value: 704:WMaxLimPct
-      - source: switch
-        switch:
-          - case: 100 # Uncurtailed
-            set:
-              source: const
-              value: 0 # Limit disabled
-              set:
-                source: sunspec
-                {{- include "modbus" . | indent 14 }}
-                value: 704:WMaxLimPctEna
-        default:
-          source: const
-          value: 1 # Limit enabled
-          set:
-            source: sunspec
-            {{- include "modbus" . | indent 10 }}
-            value: 704:WMaxLimPctEna
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    value: 704:WMaxLimPct
   curtailed:
     source: sunspec
     {{- include "modbus" . | indent 2 }}

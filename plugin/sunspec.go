@@ -378,6 +378,22 @@ func (m *ModbusSunspec) IntSetter(_ string) (func(int64) error, error) {
 	}, nil
 }
 
+var _ BoolSetter = (*ModbusSunspec)(nil)
+
+// BoolSetter writes 1 for true and 0 for false
+func (m *ModbusSunspec) BoolSetter(param string) (func(bool) error, error) {
+	set, err := m.IntSetter(param)
+
+	return func(val bool) error {
+		var ival int64
+		if val {
+			ival = 1
+		}
+
+		return set(ival)
+	}, err
+}
+
 // sunspecDeviceTree scans the device tree, retrying when detection fails without a
 // connection error: some devices answer the first requests late or out of order,
 // e.g. with stale responses after idle

@@ -71,9 +71,10 @@ Devices that take a power limit use `curtailpower` (setter, W) and `curtailedpow
 (getter, W) instead of converting in the template. The reference is `nominalpower`
 (number or getter, W), which templates have to pass explicitly.
 
-- `curtail` (bool setter) is optional and enables the limit: below 100 % the limit is written
-  first, then enabled, at 100 % it is only disabled. Devices that need another order use a
-  `sequence` in the limit setter instead
+- `curtail` (bool setter) is optional and switches the limit: below 100 % the limit is written
+  first, then enabled. At 100 % it is disabled, `curtailpercent` still writes 100 before that,
+  `curtailpower` is not written. Devices that need another order use a `sequence` in the limit
+  setter instead
 - `curtailpower` is written below 100 %. Without `curtail`, 100 % writes the nominal power,
   or calls `curtailpercent` if configured as well (e.g. to write a "no limit" value)
 - `curtailedpower` returns a negative value while the device limit is off, any value
