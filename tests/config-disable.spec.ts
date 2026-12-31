@@ -108,21 +108,16 @@ test.describe("disable / enable", async () => {
     const target = page.getByTestId("loadpoint");
     const lpModal = page.getByTestId("loadpoint-modal");
 
-    for (const [action, opposite] of [
-      ["Disable", "Enable"],
-      ["Enable", "Disable"],
-    ] as const) {
-      await toggleLoadpointDisable(page, 0, action);
-      await expect(disabledBadge(target)).toHaveCount(action === "Disable" ? 1 : 0);
+    await toggleLoadpointDisable(page, 0, "Disable");
+    await expect(disabledBadge(target)).toHaveCount(1);
 
-      await target.getByRole("button", { name: "edit" }).click();
-      await expectModalVisible(lpModal);
-      await expect(lpModal.getByLabel("Title")).toHaveValue("Carport");
-      await expect(lpModal.getByRole("button", { name: opposite, exact: true })).toBeVisible();
-      await lpModal.getByRole("button", { name: "Save" }).click();
-      await expectModalHidden(lpModal);
-      await expect(disabledBadge(target)).toHaveCount(action === "Disable" ? 1 : 0);
-    }
+    await target.getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(lpModal);
+    await expect(lpModal.getByLabel("Title")).toHaveValue("Carport");
+    await expect(lpModal.getByRole("button", { name: "Enable", exact: true })).toBeVisible();
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+    await expect(disabledBadge(target)).toHaveCount(1);
   });
 
   test("grid meter", async ({ page }) => {

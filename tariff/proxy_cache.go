@@ -67,8 +67,8 @@ func NewCachedFromConfig(ctx context.Context, typ string, other map[string]any) 
 	if _, err := p.cacheGet(); err != nil {
 		// attempt to create a new instance
 		if err := p.createInstance(); err != nil {
-			// if no usable cached data available, return error
-			if !p.usableCache() {
+			// if no usable cached data available or retrying is pointless as ctx is done, return error
+			if ctx.Err() != nil || !p.usableCache() {
 				return nil, err
 			}
 

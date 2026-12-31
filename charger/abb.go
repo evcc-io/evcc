@@ -97,15 +97,17 @@ func NewABB(ctx context.Context, settings modbus.Settings) (api.Charger, error) 
 	}
 
 	// keep-alive
-	go func() {
-		for range time.Tick(30 * time.Second) {
-			if _, err := wb.status(); err != nil {
-				log.ERROR.Println("heartbeat:", err)
-			}
-		}
-	}()
+	go wb.heartbeat(ctx)
 
 	return wb, nil
+}
+
+func (wb *ABB) heartbeat(ctx context.Context) {
+	for range util.WaitTicks(ctx, 30*time.Second) {
+		if _, err := wb.status(); err != nil {
+			wb.log.ERROR.Println("heartbeat:", err)
+		}
+	}
 }
 
 func (wb *ABB) status() (byte, error) {

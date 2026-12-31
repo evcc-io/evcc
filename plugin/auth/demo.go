@@ -24,6 +24,7 @@ type demo struct {
 	method      string
 	redirectUri string
 	password    string
+	pending     bool // captcha challenge outstanding
 	onlineC     chan<- bool
 }
 
@@ -34,7 +35,6 @@ var demoInstance *demo
 // "code" a vendor login page whose code the user pastes back.
 type challengeDemo struct {
 	*demo
-	pending bool // captcha challenge outstanding
 }
 
 const demoCode = "demo-token" // issued by the simulator's mock login page
@@ -71,6 +71,11 @@ func NewDemo(server, method, redirectUri, secret, password string) (oauth2.Token
 
 	// reuse instance (similar to oauth.go getInstance pattern)
 	if demoInstance != nil {
+		if demoInstance.password != password {
+			demoInstance.pending = false
+			_ = demoInstance.Logout()
+		}
+
 		// update existing instance with new values
 		demoInstance.server = server
 		demoInstance.method = method

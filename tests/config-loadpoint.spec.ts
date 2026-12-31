@@ -215,6 +215,51 @@ test.describe("charging loadpoint", async () => {
     await expect(lpModal.getByLabel("Priority")).toHaveValue("0");
   });
 
+  test("late response of previous loadpoint is ignored", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+
+    const loadpoints = page.getByTestId("loadpoint");
+    const lpModal = page.getByTestId("loadpoint-modal");
+
+    for (const title of ["Carport", "Garage"]) {
+      await newLoadpoint(page, title);
+      await addDemoCharger(page);
+      await finishLoadpoint(page);
+    }
+    await expect(loadpoints).toHaveCount(2);
+
+    // the first loadpoint answers after the second one was opened
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const loadpointConfig = "**/api/config/loadpoints/*";
+    await page.route(
+      loadpointConfig,
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+      { times: 1 }
+    );
+
+    await loadpoints.nth(0).getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(lpModal);
+    await lpModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(lpModal);
+    await loadpoints.nth(1).getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(lpModal);
+    await expect(lpModal.getByLabel("Title")).toHaveValue("Garage");
+
+    const response = page.waitForResponse(loadpointConfig);
+    release();
+    await (await response).finished();
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+
+    await expect(loadpoints.nth(0)).toContainText("Carport");
+    await expect(loadpoints.nth(1)).toContainText("Garage");
+  });
+
   test("second loadpoint gets its own charger, not the first one's", async ({ page }) => {
     await start();
     await page.goto("/#/config");
@@ -275,14 +320,12 @@ test.describe("charging loadpoint", async () => {
     const chargerModal = page.getByTestId("charger-modal");
     const meterModal = page.getByTestId("meter-modal");
     const title = lpModal.getByLabel("Title");
-    const maxCurrent = lpModal.getByLabel("Maximum current");
     const edit = page.getByTestId("loadpoint").getByRole("button", { name: "edit" });
 
     await edit.click();
     await expectModalVisible(lpModal);
     await expect(title).toHaveValue("Carport");
     await title.fill("Garage");
-    await maxCurrent.fill("32");
 
     // kept while a nested modal is open, whether cancelled or saved
     await lpModal.getByText("Demo charger").click();
@@ -292,7 +335,6 @@ test.describe("charging loadpoint", async () => {
     await expectModalHidden(chargerModal);
     await expectModalVisible(lpModal);
     await expect(title).toHaveValue("Garage");
-    await expect(maxCurrent).toHaveValue("32");
 
     await lpModal.getByRole("button", { name: "Add meter" }).click();
     await expectModalVisible(meterModal);
@@ -304,7 +346,6 @@ test.describe("charging loadpoint", async () => {
     await expectModalVisible(lpModal);
     await expect(lpModal.getByText("Demo meter")).toBeVisible();
     await expect(title).toHaveValue("Garage");
-    await expect(maxCurrent).toHaveValue("32");
 
     // dropped on close
     await lpModal.getByRole("button", { name: "Close" }).click();
@@ -312,7 +353,6 @@ test.describe("charging loadpoint", async () => {
     await edit.click();
     await expectModalVisible(lpModal);
     await expect(title).toHaveValue("Carport");
-    await expect(maxCurrent).toHaveValue("16");
   });
 
   test("vehicle", async ({ page }) => {

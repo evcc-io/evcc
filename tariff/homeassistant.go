@@ -26,10 +26,10 @@ type HomeAssistant struct {
 var _ api.Tariff = (*HomeAssistant)(nil)
 
 func init() {
-	registry.Add("homeassistant", NewHomeAssistantFromConfig)
+	registry.AddCtx("homeassistant", NewHomeAssistantFromConfig)
 }
 
-func NewHomeAssistantFromConfig(other map[string]any) (api.Tariff, error) {
+func NewHomeAssistantFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	cc := struct {
 		homeassistant.Config `mapstructure:",squash"`
 		Interval             time.Duration
@@ -54,20 +54,19 @@ func NewHomeAssistantFromConfig(other map[string]any) (api.Tariff, error) {
 		data: util.NewMonitor[api.Rates](2 * cc.Interval),
 	}
 
-	done := make(chan error)
-	go t.run(cc.Interval, done)
-
-	if err := <-done; err != nil {
+	if err := waitForUpdate(ctx, func(done chan error) {
+		t.run(ctx, cc.Interval, done)
+	}); err != nil {
 		return nil, err
 	}
 
 	return t, nil
 }
 
-func (t *HomeAssistant) run(interval time.Duration, done chan error) {
+func (t *HomeAssistant) run(ctx context.Context, interval time.Duration, done chan error) {
 	var once sync.Once
 
-	for ; true; <-time.Tick(interval) {
+	for range ticks(ctx, interval) {
 		var data api.Rates
 
 		if err := backoff.Retry(func() error {
@@ -84,7 +83,7 @@ func (t *HomeAssistant) run(interval time.Duration, done chan error) {
 			// cover full days, the optimizer horizon ends with the shortest series
 			data = zeroFill(data, beginningOfDay(), now.With(data[len(data)-1].Start).BeginningOfDay().AddDate(0, 0, 1))
 			return nil
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

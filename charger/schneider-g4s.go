@@ -127,13 +127,7 @@ func NewSchneiderG4S(ctx context.Context, settings modbus.TcpSettings) (api.Char
 }
 
 func (wb *SchneiderG4S) heartbeat(ctx context.Context, timeout time.Duration) {
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, timeout) {
 		if _, err := wb.conn.WriteSingleRegister(schneiderG4SRegLifebit, 1); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}

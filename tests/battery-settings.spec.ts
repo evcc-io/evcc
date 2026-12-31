@@ -45,6 +45,32 @@ test.describe("battery settings", async () => {
     await expect(bufferStart).toHaveValue("90");
   });
 
+  test("priority above buffer raises buffer and start", async ({ page }) => {
+    for (const path of ["prioritysoc/50", "buffersoc/50", "bufferstartsoc/60"]) {
+      await expect(await page.request.post(`/api/${path}`)).toBeOK();
+    }
+    await page.route("**/api/bufferstartsoc/80", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await route.continue();
+    });
+    await page.goto("/#/battery");
+
+    const prioritySoc = page.getByTestId("battery-priority").getByRole("combobox");
+    const buffer = page.getByTestId("battery-buffer").getByRole("combobox");
+    await expect(prioritySoc).toHaveValue("50");
+    await expect(buffer.first()).toHaveValue("50");
+    await expect(buffer.last()).toHaveValue("60");
+
+    await prioritySoc.selectOption("80");
+    await expect(buffer.first()).toHaveValue("80");
+    await expect(buffer.last()).toHaveValue("80");
+
+    // persisted
+    await page.reload();
+    await expect(buffer.first()).toHaveValue("80");
+    await expect(buffer.last()).toHaveValue("80");
+  });
+
   test("buffer 100% disables battery-supported charging", async ({ page }) => {
     await page.goto("/#/battery");
 

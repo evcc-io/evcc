@@ -161,21 +161,15 @@ func NewSalia(ctx context.Context, uri, user, password string, cache time.Durati
 }
 
 func (wb *Salia) heartbeat(ctx context.Context) {
-	bo := backoff.NewExponentialBackOff(
+	bo := backoff.WithContext(backoff.NewExponentialBackOff(
 		backoff.WithInitialInterval(5*time.Second),
 		backoff.WithMaxInterval(time.Minute),
-		backoff.WithMaxElapsedTime(0))
+		backoff.WithMaxElapsedTime(0)), ctx)
 
-	for tick := time.Tick(30 * time.Second); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, 30*time.Second) {
 		if err := backoff.Retry(func() error {
 			return wb.post(salia.HeartBeat, "alive")
-		}, bo); err != nil {
+		}, bo); err != nil && ctx.Err() == nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}
 	}

@@ -11,7 +11,7 @@ requirements:
   evcc: ["skiptest"]
 group: price
 countries:
-  ["AT", "BE", "DE", "DK", "EE", "FI", "FR", "LT", "LU", "LV", "NL", "NO", "PL", "RO", "SE"]
+  ["AT", "BE", "BG", "DE", "DK", "EE", "FI", "FR", "LT", "LU", "LV", "NL", "NO", "PL", "RO", "SE"]
 protocols: [http]
 cloud: true
 params:
@@ -25,6 +25,7 @@ params:
         "LV",
         "AT",
         "BE",
+        "BG",
         "FR",
         "GER",
         "NL",
