@@ -676,6 +676,12 @@ export default defineComponent({
 					.map((p: TemplateParam) => [p.Name, this.values[p.Name]])
 			);
 		},
+		authKey(): string {
+			return JSON.stringify([this.id, this.templateName, this.authValues]);
+		},
+		serviceKey(): string {
+			return JSON.stringify([this.templateName, this.values]);
+		},
 	},
 	watch: {
 		isModalVisible(visible) {
@@ -694,7 +700,7 @@ export default defineComponent({
 				this.succeeded = false;
 				this.loadProducts();
 				if (this.id !== undefined) {
-					this.loadConfiguration().then(() => this.restoreStash());
+					this.loadConfiguration();
 				} else {
 					// For new devices, apply defaults immediately (e.g., default icons based on meter type)
 					this.applyDefaults();
@@ -843,8 +849,11 @@ export default defineComponent({
 			this.baseline = JSON.stringify(this.values);
 		},
 		async loadConfiguration() {
+			const { id } = this;
 			try {
-				const device = await this.device.load(this.id!);
+				const device = await this.device.load(id!);
+				// another device may have been opened in the meantime
+				if (id !== this.id) return;
 				this.values = device.config;
 				this.savedConfig = { ...device.config };
 				// convert structure to flat list
@@ -868,6 +877,7 @@ export default defineComponent({
 					this.onConfigurationLoaded(this.values);
 				}
 				this.rebaseline();
+				this.restoreStash();
 				this.checkAuthStatus();
 			} catch (e) {
 				console.error(e);
@@ -890,25 +900,29 @@ export default defineComponent({
 			if (!this.isModalVisible) {
 				return;
 			}
+			const { usage } = this;
 			try {
-				this.products = await this.device.loadProducts(this.$i18n?.locale, this.usage);
+				const products = await this.device.loadProducts(this.$i18n?.locale, usage);
+				// another usage may have been selected in the meantime
+				if (usage !== this.usage) return;
+				this.products = products;
 			} catch (e) {
 				console.error(e);
 			}
 		},
 		async loadTemplate() {
 			this.template = null;
+			this.loadingTemplate = false;
 			const { templateName } = this;
 			if (!templateName || this.showYamlInput) return;
 			this.loadingTemplate = true;
 			try {
 				const template = await this.device.loadTemplate(templateName, this.$i18n?.locale);
 				// another template may have been selected in the meantime
-				if (templateName === this.templateName) {
-					this.template = template;
-					this.applyDefaults();
-					this.checkAuthStatus();
-				}
+				if (templateName !== this.templateName) return;
+				this.template = template;
+				this.applyDefaults();
+				this.checkAuthStatus();
 			} catch (e) {
 				console.error(e);
 			}
@@ -944,8 +958,11 @@ export default defineComponent({
 			const { type } = this.template.Auth;
 			// include the template name so the backend can resolve masked fields
 			const values = { ...this.authValues, template: this.templateName };
+			const { authKey } = this;
 			this.auth.loading = true;
 			const result = await this.device.checkAuth(type, values, this.id);
+			// device, template or credentials may have changed in the meantime
+			if (authKey !== this.authKey) return;
 			this.auth.loading = false;
 			if (result.success) {
 				// login already exists
@@ -1133,17 +1150,22 @@ export default defineComponent({
 				clearTimeout(this.serviceValuesTimer);
 			}
 			this.serviceValuesTimer = setTimeout(async () => {
+				const { serviceKey } = this;
 				const loading: Record<string, boolean> = {};
 				// Fetch only visible params to prevent premature auth instance creation
-				this.serviceValues = await fetchServiceValues(
+				const serviceValues = await fetchServiceValues(
 					this.deviceType,
 					this.serviceParams,
 					{ ...this.modbusDefaults, ...this.values, template: this.templateName },
 					(name, seconds) => {
+						if (serviceKey !== this.serviceKey) return;
 						loading[name] = true;
 						this.retryServiceValues(seconds);
 					}
 				);
+				// changed input has already scheduled its own request
+				if (serviceKey !== this.serviceKey) return;
+				this.serviceValues = serviceValues;
 				this.serviceLoading = loading;
 				// values may have been reloaded since the last fetch
 				Object.keys(this.serviceValues).forEach((name) => this.applyServiceDefault(name));

@@ -277,6 +277,47 @@ test.describe("provider auth oauth", async () => {
     await expect(meterModal).not.toContainText("redirectUri must start with http:// or https://");
   });
 
+  test("late auth status of previous input is ignored", async ({ page }) => {
+    let logins = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("/providerauth/login")) logins++;
+    });
+
+    // only the first auth check is slow
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const authCheck = "**/api/config/auth";
+    await page.route(
+      authCheck,
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+      { times: 1 }
+    );
+
+    await page.goto("/#/config");
+    await page.getByRole("button", { name: "Add grid meter" }).click();
+    const meterModal = page.getByTestId("meter-modal");
+    await expectModalVisible(meterModal);
+    await meterModal.getByLabel("Manufacturer").selectOption("Auth Demo Meter");
+    await meterModal.getByLabel("Server").fill(simulatorUrl());
+    await meterModal.getByLabel("Redirect URI").fill(getRedirectUri(page.url()));
+    await meterModal.getByLabel("Authentication Method").selectOption("redirect");
+    await meterModal.getByLabel("Secret").fill(secret);
+    const prepare = meterModal.getByRole("button", { name: "Prepare connection" });
+    await prepare.click();
+    await meterModal.getByLabel("Authentication Method").selectOption("device-code");
+
+    const response = page.waitForResponse(authCheck);
+    release();
+    await (await response).finished();
+    await prepare.click();
+
+    await expect(meterModal.getByLabel("Authentication Code")).toHaveValue("12AB345");
+    expect(logins).toBe(1);
+  });
+
   test("user denies authorization shows error banner", async ({ page }) => {
     await page.goto("/#/config");
 

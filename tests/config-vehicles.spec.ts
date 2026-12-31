@@ -14,6 +14,50 @@ test.afterEach(async () => {
 const GENERIC_VEHICLE = "Generic vehicle (without API)";
 
 test.describe("vehicles", async () => {
+  test("late response of previous vehicle is ignored", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+
+    const vehicles = page.getByTestId("vehicle");
+    const vehicleModal = page.getByTestId("vehicle-modal");
+
+    for (const title of ["Green Car", "Yellow Van"]) {
+      await page.getByTestId("add-vehicle").click();
+      await expectModalVisible(vehicleModal);
+      await vehicleModal.getByLabel("Manufacturer").selectOption(GENERIC_VEHICLE);
+      await vehicleModal.getByLabel("Title").fill(title);
+      await vehicleModal.getByRole("button", { name: "Validate & save" }).click();
+      await expectModalHidden(vehicleModal);
+    }
+    await expect(vehicles).toHaveCount(2);
+
+    // the first vehicle answers after the second one was opened
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const firstVehicle = "**/api/config/devices/vehicle/1";
+    await page.route(firstVehicle, async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    await vehicles.nth(0).getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(vehicleModal);
+    await vehicleModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(vehicleModal);
+    await vehicles.nth(1).getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(vehicleModal);
+    await expect(vehicleModal.getByLabel("Title")).toHaveValue("Yellow Van");
+
+    const response = page.waitForResponse(firstVehicle);
+    release();
+    await (await response).finished();
+    await vehicleModal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(vehicleModal);
+
+    await expect(vehicles.nth(0)).toContainText("Green Car");
+    await expect(vehicles.nth(1)).toContainText("Yellow Van");
+  });
+
   test("create, edit and delete vehicles", async ({ page }) => {
     await start();
 

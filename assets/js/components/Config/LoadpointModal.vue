@@ -1034,8 +1034,11 @@ export default {
 			this.baseline = JSON.stringify(this.values);
 		},
 		async loadConfiguration() {
+			const { id } = this;
 			try {
-				const res = await api.get(`config/loadpoints/${this.id}`);
+				const res = await api.get(`config/loadpoints/${id}`);
+				// another loadpoint may have been opened in the meantime
+				if (id !== this.id) return;
 				this.values = deepClone(res.data);
 				this.thresholdsExpanded = this.thresholdsSet;
 				this.updatePhases();
