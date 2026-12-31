@@ -18,15 +18,10 @@ func init() {
 func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.Curtailer, error) {
 	var cc struct {
 		measurement.Curtailer `mapstructure:",squash"`
-		Curtail               any // renamed
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
 		return nil, err
-	}
-
-	if cc.Curtail != nil {
-		return nil, errors.New("curtail and curtailed have been renamed to curtailpercent and curtailedpercent")
 	}
 
 	curtailS, curtailedG, err := cc.Curtailer.Configure(ctx)

@@ -28,6 +28,11 @@ curtailedpercent: # current feed-in limit
 #  error: ErrNotAvailable
 
 ## devices with a separate enable switch for the limit
+#curtail: # enable limit, written after the limit, disabled at 100 %
+#  source: modbus
+#  uri: 192.168.179.200:502
+#  id: 1
+#  register: { type: writesingle, address: 40015, encoding: uint16 }
 #curtailed: # limit is enabled, otherwise uncurtailed
 #  source: modbus
 #  uri: 192.168.179.200:502

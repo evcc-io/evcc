@@ -7,6 +7,7 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
+	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -278,4 +279,87 @@ func TestCurtailPowerReleaseRetried(t *testing.T) {
 	err = set(100)
 	require.Error(t, err)
 	require.NotErrorIs(t, err, api.ErrNotAvailable)
+}
+
+func TestCurtailEnable(t *testing.T) {
+	for _, tc := range []struct {
+		name, limit string
+		expected    float64
+	}{
+		{"curtailpower", "curtailPower", 3000},
+		{"curtailpercent", "curtail", 60},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			vm := "enable-" + tc.name
+			cc := curtailer(t, map[string]any{
+				tc.name:          map[string]any{"source": "go", "vm": vm, "script": "limit := float64(" + tc.limit + "); limit"},
+				"curtail":        map[string]any{"source": "go", "vm": vm + "-switch", "script": "enabled := 0; if curtail { enabled = 1 }; enabled"},
+				"curtailedpower": map[string]any{"source": "const", "value": "2500"},
+				"nominalpower":   5000,
+			})
+
+			set, _, err := cc.Configure(context.TODO())
+			require.NoError(t, err)
+
+			require.NoError(t, set(60))
+			assert.Equal(t, tc.expected, read(t, vm, "limit"))
+			assert.Equal(t, 1.0, read(t, vm+"-switch", "enabled"))
+
+			// the limit is left as is
+			require.NoError(t, set(100))
+			assert.Equal(t, tc.expected, read(t, vm, "limit"))
+			assert.Equal(t, 0.0, read(t, vm+"-switch", "enabled"))
+		})
+	}
+}
+
+func TestCurtailEnableFailedLimit(t *testing.T) {
+	cc := curtailer(t, map[string]any{
+		"curtailpower":   map[string]any{"source": "go", "script": `panic("write failed")`},
+		"curtail":        map[string]any{"source": "go", "vm": "failed", "script": "written := 1; written"},
+		"curtailedpower": map[string]any{"source": "const", "value": "2500"},
+		"nominalpower":   5000,
+	})
+
+	set, _, err := cc.Configure(context.TODO())
+	require.NoError(t, err)
+	require.ErrorContains(t, set(60), "write failed")
+
+	g, err := (&plugin.Config{Source: "go", Other: map[string]any{"vm": "failed", "script": "float64(written)"}}).FloatGetter(context.TODO())
+	require.NoError(t, err)
+	_, err = g()
+	require.Error(t, err, "limit must not be enabled")
+}
+
+func TestCurtailEnableUnavailableNominal(t *testing.T) {
+	cc := curtailer(t, map[string]any{
+		"curtailpower":   map[string]any{"source": "go", "vm": "unavailable", "script": "limit := curtailPower; limit"},
+		"curtail":        map[string]any{"source": "go", "vm": "unavailable-switch", "script": "enabled := 0; if curtail { enabled = 1 }; enabled"},
+		"curtailedpower": map[string]any{"source": "const", "value": "2500"},
+		"nominalpower":   map[string]any{"source": "error", "error": "ErrNotAvailable"},
+	})
+
+	set, _, err := cc.Configure(context.TODO())
+	require.NoError(t, err)
+
+	// falls back to an enabled limit of 0 W
+	require.Error(t, set(60))
+	assert.Equal(t, 0.0, read(t, "unavailable", "limit"))
+	assert.Equal(t, 1.0, read(t, "unavailable-switch", "enabled"))
+
+	// releasing needs no reference
+	require.NoError(t, set(100))
+	assert.Equal(t, 0.0, read(t, "unavailable-switch", "enabled"))
+}
+
+func TestCurtailEnableRequiresLimit(t *testing.T) {
+	src := map[string]any{"source": "go", "script": "curtail"}
+
+	cc := curtailer(t, map[string]any{"curtail": src, "curtailed": map[string]any{"source": "const", "value": "100"}})
+	_, _, err := cc.Configure(context.TODO())
+	require.ErrorIs(t, err, ErrCurtailRenamed)
+
+	cc = curtailer(t, map[string]any{"curtail": src, "curtailpercent": src, "curtailpower": src})
+	_, _, err = cc.Configure(context.TODO())
+	require.ErrorContains(t, err, "either curtailpercent or curtailpower")
 }
