@@ -93,6 +93,9 @@ func httpGet(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// the form refetches on every change, avoid running into rate limits
+	w.Header().Set("Cache-Control", "private, max-age=60")
+
 	slice, ok := val.([]any)
 	if !ok {
 		slice = []any{val}

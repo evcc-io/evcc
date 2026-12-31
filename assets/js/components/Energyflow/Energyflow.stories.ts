@@ -61,9 +61,7 @@ GridAndPV.args = {
   pv: [{ power: 5000 }, { power: 2300 }],
   forecast: {
     solar: {
-      today: { energy: 1000, complete: true },
-      tomorrow: { energy: 1000, complete: false },
-      dayAfterTomorrow: { energy: 1000, complete: false },
+      days: [{ energy: 1000, complete: true }],
     },
   },
 } as any;

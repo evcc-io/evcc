@@ -280,13 +280,14 @@ func TestSunspecSetupError(t *testing.T) {
 		name             string
 		value            string
 		failFrom, failTo int
-		ok, notAvailable bool
+		err              string
+		notAvailable     bool
 	}{
-		{name: "present", value: "203:W", ok: true},
-		{name: "absent model", value: "201:W", notAvailable: true},
-		{name: "unknown point", value: "203:Foo"},
-		{name: "read failure", value: "203:W", failFrom: data, failTo: data + int(regs[header+1])},
-		{name: "partial tree", value: "203:W", failFrom: header, failTo: len(regs)},
+		{name: "present", value: "203:W"},
+		{name: "absent model", value: "201:W", err: "sunspec model not found", notAvailable: true},
+		{name: "unknown point", value: "203:Foo", err: "sunspec model not found"},
+		{name: "read failure", value: "203:W", err: "illegal data address", failFrom: data, failTo: data + int(regs[header+1])},
+		{name: "partial tree", value: "203:W", err: "sunspec model not found", failFrom: header, failTo: len(regs)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l, err := net.Listen("tcp", "localhost:0")
@@ -306,12 +307,12 @@ func TestSunspecSetupError(t *testing.T) {
 					"value": []string{tc.value},
 				})
 
-				if tc.ok {
+				if tc.err == "" {
 					require.NoError(t, err, run)
 					continue
 				}
 
-				require.ErrorContains(t, err, "sunspec model not found", run)
+				require.ErrorContains(t, err, tc.err, run)
 				assert.Equal(t, tc.notAvailable, errors.Is(err, api.ErrNotAvailable), run)
 			}
 		})

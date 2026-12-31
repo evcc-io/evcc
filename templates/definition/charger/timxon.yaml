@@ -1,0 +1,36 @@
+template: timxon
+products:
+  - brand: TIMXON
+    description:
+      generic: A0
+  - brand: TIMXON
+    description:
+      generic: D0
+  - brand: TIMXON
+    description:
+      generic: E0
+  - brand: TIMXON
+    description:
+      generic: E1
+  - brand: TIMXON
+    description:
+      generic: G0
+  - brand: TIMXON
+    description:
+      generic: H0
+capabilities: ["rfid", "meter", "dim"]
+requirements:
+  evcc: ["sponsorship"]
+  description:
+    de: An der Ladestation muss der Lademodus RFID oder Plug & Charge eingestellt sein. Die Firmware muss das Laden bei 0 A pausieren können, ohne die Transaktion zu beenden. Bisher nur mit Modell A0 und Firmware V2.2.5-beta8 geprüft.
+    en: The charge mode of the charger must be set to RFID or Plug & Charge. The firmware must be able to pause charging at 0 A without ending the transaction. So far only verified with model A0 and firmware V2.2.5-beta8.
+protocols: [modbus]
+params:
+  - name: modbus
+    choice: ["tcpip"]
+    id: 255
+  - name: connector
+render: |
+  type: timxon
+  {{- include "modbus" . }}
+  connector: {{ .connector }}

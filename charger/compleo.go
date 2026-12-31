@@ -122,13 +122,7 @@ func NewCompleo(ctx context.Context, settings modbus.TcpSettings, connector uint
 }
 
 func (wb *Compleo) heartbeat(ctx context.Context, log *util.Logger, timeout time.Duration) {
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, timeout) {
 		if _, err := wb.status(); err != nil {
 			log.ERROR.Println("heartbeat:", err)
 		}

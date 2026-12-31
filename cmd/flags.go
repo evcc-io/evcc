@@ -16,7 +16,7 @@ const (
 	flagHeadersDescription = "Log headers"
 
 	flagDemoMode            = "demo"
-	flagDemoModeDescription = "Enter demo mode. Disables auth, config ui and restart"
+	flagDemoModeDescription = "Enter demo mode. Disables auth, config ui and restart. Data is kept in memory unless --database is specified"
 
 	flagIgnoreDatabase            = "ignore-db"
 	flagIgnoreDatabaseDescription = "Run command ignoring service database"

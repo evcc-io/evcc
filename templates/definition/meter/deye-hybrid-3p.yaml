@@ -1,3 +1,4 @@
+# upstream: https://github.com/davidrapan/ha-solarman custom_components/solarman/inverter_definitions
 template: deye-hybrid-3p
 covers: ["deye-hybrid", "deye-hybrid-hp3"]
 products:
@@ -17,11 +18,18 @@ params:
     baudrate: 9600
     id: 1
   - name: maxacpower
-    service: modbus/read?address=20&type=holding&encoding=uint32s&scale=0.1&resulttype=int&{modbus}
-    fallback: true
+    default:
+      source: modbus
+      register:
+        address: 20 # "Rated power" (low word, high word at 21)
+        type: holding
+        decode: uint32s
+      scale: 0.1
   - name: storageunit
     choice: ["1", "2"]
   - preset: battery-params
+  - name: minsoc+set
+  - name: maxsoc+set
   - name: batterytype
     choice: ["lv", "hv"]
     required: true
@@ -38,9 +46,6 @@ params:
     required: true
     default: 100
     advanced: true
-    description:
-      en: Max Discharge Current
-      de: Max Entladestrom
     help:
       en: |
         Maximum battery discharge current in Amperes (A) for normal mode. Typical range 50-350A depending on battery capacity.
@@ -49,6 +54,9 @@ params:
         Maximaler Batterieentladestrom in Ampere (A) für Normalmodus. Typischer Bereich 50-350A abhängig von Batteriekapazität.
         Leistungsberechnung: P(W) = Strom(A) x Spannung(V). Beispiel mit 48V Batterie: 100A x 48V = 4800W (4,8kW).
   - name: gridchargecurrent
+    unit: A
+    type: int
+    usages: ["battery"]
     required: true
     default: 60
     advanced: true
@@ -280,17 +288,7 @@ render: |
       scale: 0.1
       {{- end }}
     {{- end }}
-  maxacpower: # nameplate rating, a configured value overrides it
-    source: fallback
-    value: {{ .maxacpower }}
-    fallback:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 20 # "Rated power" (low word, high word at 21)
-        type: holding
-        decode: uint32s
-      scale: 0.1
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -364,15 +362,6 @@ render: |
             source: modbus
             {{- include "modbus" . | indent 10 }}
             register:
-              address: 127 # Battery Grid Charging Start (set to minsoc)
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
               address: 166 # Program 1 SOC
               type: writemultiple
               decode: uint16
@@ -419,24 +408,6 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 171 # Program 6 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: 1 # enabled
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 130 # Battery Grid Charging
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: 0x00FF # Week, enable TOU
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 146 # Time of Use
               type: writemultiple
               decode: uint16
         - source: const
@@ -458,15 +429,6 @@ render: |
             source: modbus
             {{- include "modbus" . | indent 10 }}
             register:
-              address: 127 # Battery Grid Charging Start (set to minsoc)
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
               address: 166 # Program 1 SOC
               type: writemultiple
               decode: uint16
@@ -513,15 +475,6 @@ render: |
             {{- include "modbus" . | indent 10 }}
             register:
               address: 171 # Program 6 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: 0x00FF # Week, enable TOU
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 146 # Time of Use
               type: writemultiple
               decode: uint16
         - source: const
@@ -546,15 +499,42 @@ render: |
               address: 128 # Battery Grid Charging Current
               type: writemultiple
               decode: uint16
+        {{- range $program := list 1 2 3 4 5 6 }}
         - source: const
-          value: {{ .maxsoc }}
+          value: {{ $.maxsoc }}
           set:
             source: modbus
-            {{- include "modbus" . | indent 10 }}
+            {{- include "modbus" $ | indent 10 }}
             register:
-              address: 127 # Battery Grid Charging Start (SOC target)
+              address: {{ add 165 $program }} # Program 1-6 SOC
               type: writemultiple
               decode: uint16
+        {{- end }}
+        {{- range $program := list 1 2 3 4 5 6 }}
+        - source: go
+          in:
+          - name: chargesource
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" $ | indent 12 }}
+              register:
+                address: {{ add 171 $program }} # Program 1-6 charge source
+                type: holding
+                decode: uint16
+          script: |
+            chargesource | 1 // enable grid, keep generator and sell
+          out:
+          - name: chargesource
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" $ | indent 12 }}
+              register:
+                address: {{ add 171 $program }} # Program 1-6 charge source
+                type: writemultiple
+                decode: uint16
+        {{- end }}
         - source: const
           value: 1 # enabled
           set:
@@ -565,7 +545,7 @@ render: |
               type: writemultiple
               decode: uint16
         - source: const
-          value: 0x0000 # Disabled, ignore TOU schedule
+          value: 0x00FF # Week, enable TOU
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}

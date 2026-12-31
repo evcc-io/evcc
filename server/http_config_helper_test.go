@@ -269,6 +269,23 @@ func TestMergeMaskedFiltersBehavior(t *testing.T) {
 	assert.NotContains(t, result, "outdatedField")
 }
 
+func TestModbusClientKeyMasked(t *testing.T) {
+	old := map[string]any{"template": "sunspec-inverter", "host": "foo", "clientcert": "cert", "clientkey": "key"}
+
+	res, err := sanitizeMasked(templates.Meter, old, false)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"template": "sunspec-inverter", "host": "foo", "clientcert": masked, "clientkey": masked}, res)
+
+	merged, err := mergeMasked(templates.Meter, res, old)
+	require.NoError(t, err)
+	assert.Equal(t, old, merged)
+
+	// removed key is not shown as present
+	res, err = sanitizeMasked(templates.Meter, map[string]any{"template": "sunspec-inverter", "clientkey": ""}, false)
+	require.NoError(t, err)
+	assert.Empty(t, res["clientkey"])
+}
+
 func TestConfigHasCriticalPlugin(t *testing.T) {
 	tc := []struct {
 		name string
@@ -371,6 +388,11 @@ func TestConfigHasCriticalPluginGlobalYamlTemplate(t *testing.T) {
 		yaml  string
 	}{
 		{templates.Tariff, "grid:\n  type: template\n  template: amber\n  token: x\n  siteid: x\n  tax: " + strconv.Quote("1\nx:\n  source: script\n")},
+		// embedded yaml is resolved at startup
+		{templates.Tariff, "grid:\n  type: custom\n  yaml: " + strconv.Quote("price:\n  source: script\n")},
+		{templates.Tariff, "solar:\n- type: custom\n  yaml: " + strconv.Quote("yaml: "+strconv.Quote("price:\n  source: script\n"))},
+		{templates.Tariff, "grid:\n  type: custom\n  yaml: " + strconv.Quote("? [x]\n: y\n")},
+		{templates.Circuit, "- name: main\n  type: custom\n  yaml: " + strconv.Quote("meter:\n  source: script\n")},
 		{templates.Circuit, "- name: main\n  Type: Template\n  template: static\n  maxcurrent: " + strconv.Quote("16\nx:\n  source: script\n")},
 	}
 
@@ -378,6 +400,7 @@ func TestConfigHasCriticalPluginGlobalYamlTemplate(t *testing.T) {
 		assert.True(t, configHasCriticalPlugin(tc.class, configReq{Yaml: tc.yaml}), tc.yaml)
 	}
 
+	assert.False(t, configHasCriticalPlugin(templates.Tariff, configReq{Yaml: "grid:\n  type: custom\n  yaml: " + strconv.Quote("price:\n  source: const\n  value: 0.3\n")}))
 	assert.False(t, configHasCriticalPlugin(templates.Circuit, configReq{Yaml: "- name: main\n  type: template\n  template: static\n  maxcurrent: 16"}))
 }
 

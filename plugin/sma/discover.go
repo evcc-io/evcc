@@ -11,9 +11,18 @@ import (
 
 	"github.com/evcc-io/evcc/util"
 	"gitlab.com/bboehmke/sunny"
+	"golang.org/x/sync/singleflight"
 )
 
-const udpTimeout = 10 * time.Second
+const (
+	udpTimeout = 10 * time.Second
+	readTTL    = time.Minute // avoids a login per read
+)
+
+type readEntry struct {
+	values    map[sunny.ValueID]any
+	timestamp time.Time
+}
 
 // map of created discover instances
 var (
@@ -47,6 +56,7 @@ func GetDiscoverer(iface string) (*Discoverer, error) {
 			log:     log,
 			conn:    conn,
 			devices: make(map[uint32]*Device),
+			reads:   make(map[string]readEntry),
 		}
 
 		go discoverer.run()
@@ -61,6 +71,8 @@ type Discoverer struct {
 	log     *util.Logger
 	conn    *sunny.Connection
 	devices map[uint32]*Device
+	reads   map[string]readEntry
+	group   singleflight.Group
 	mux     sync.RWMutex
 	done    atomic.Uint32
 }
@@ -177,13 +189,39 @@ func (d *Discoverer) ReadValues(uri, password string) (map[sunny.ValueID]any, er
 		return nil, errors.New("password required")
 	}
 
-	device, err := d.conn.NewDevice(addr.IP.String(), password)
+	// parallel reads share one login, as each logout may end the session of the others
+	key := addr.IP.String() + "\x00" + password
+
+	res, err, _ := d.group.Do(key, func() (any, error) {
+		d.mux.RLock()
+		entry, ok := d.reads[key]
+		d.mux.RUnlock()
+		if ok && time.Since(entry.timestamp) < readTTL {
+			return entry.values, nil
+		}
+
+		device, err := d.conn.NewDevice(addr.IP.String(), password)
+		if err != nil {
+			return nil, err
+		}
+		defer device.Close()
+
+		values, err := device.GetValues()
+		if err != nil {
+			return nil, err
+		}
+
+		d.mux.Lock()
+		d.reads[key] = readEntry{values: values, timestamp: time.Now()}
+		d.mux.Unlock()
+
+		return values, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer device.Close()
 
-	return device.GetValues()
+	return res.(map[sunny.ValueID]any), nil
 }
 
 func (d *Discoverer) polledDevice(ip net.IP) *Device {

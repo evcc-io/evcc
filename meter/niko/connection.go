@@ -147,16 +147,8 @@ func (c *Connection) refresh() {
 }
 
 func (c *Connection) run(ctx context.Context) {
-	ticker := time.NewTicker(refreshInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			c.refresh()
-		}
+	for range util.WaitTicks(ctx, refreshInterval) {
+		c.refresh()
 	}
 }
 
