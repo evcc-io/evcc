@@ -16,9 +16,9 @@ func init() {
 
 // NewConfigurableFromConfig creates a curtailer from config
 func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.Curtailer, error) {
-	cc := struct {
+	var cc struct {
 		measurement.Curtailer `mapstructure:",squash"`
-	}{}
+	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
 		return nil, err
@@ -30,7 +30,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.C
 	}
 
 	if curtailS == nil {
-		return nil, errors.New("missing curtail")
+		return nil, errors.New("missing curtailpercent or curtailpower")
 	}
 
 	return implement.Curtailer(

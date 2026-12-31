@@ -22,7 +22,7 @@ params:
     default: 60s
 render: |
   type: custom
-  curtail:
+  curtailpercent:
     source: watchdog
     timeout: {{ .watchdog }} # re-write at timeout/2 before the inverter revert timer (RvrtTms) expires
     reset: 100 # uncurtailed
@@ -52,12 +52,12 @@ render: |
               {{- include "modbus-connection" . | indent 12 }}
               id: 1
               value: 123:WMaxLim_Ena
-  curtailenabled:
+  curtailed:
     source: sunspec
     {{- include "modbus-connection" . | indent 2 }}
     id: 1
     value: 123:WMaxLim_Ena
-  curtailed:
+  curtailedpercent:
     source: sunspec
     {{- include "modbus-connection" . | indent 2 }}
     id: 1

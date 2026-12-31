@@ -15,15 +15,20 @@ import (
 // ErrMissingNominalPower is returned when a power based curtailment has no nominal power to refer to
 var ErrMissingNominalPower = errors.New("curtailpower requires nominalpower")
 
+// ErrCurtailRenamed is returned if curtail or curtailed, which were the percent keys before, are used on their own
+var ErrCurtailRenamed = errors.New("curtail and curtailed only switch the limit on or off, the percent keys have been renamed to curtailpercent and curtailedpercent")
+
 // Curtailer configures EEG §9 curtailment, either as percent of nominal power or as power limit.
-// With curtailPower the limit is written in W below 100 %, curtail then only enables or disables it.
+// With curtail the limit is enabled once written and disabled at 100 %, where no power limit is written.
+// Without it, curtailPercent releases the power limit at 100 % if both are configured.
 type Curtailer struct {
-	Curtail        *plugin.Config // optional, percent setter
-	Curtailed      *plugin.Config // optional, percent getter
-	CurtailPower   *plugin.Config // optional, power limit setter in W
-	CurtailedPower *plugin.Config // optional, power limit getter in W, negative or at least nominal power is uncurtailed
-	CurtailEnabled *plugin.Config // optional, limit getter is only read while true, uncurtailed otherwise
-	NominalPower   any            // optional, W reference of 100 % as number or plugin, required with power based limits
+	CurtailPercent   *plugin.Config // optional, percent setter
+	CurtailedPercent *plugin.Config // optional, percent getter
+	CurtailPower     *plugin.Config // optional, power limit setter in W
+	CurtailedPower   *plugin.Config // optional, power limit getter in W, negative or at least nominal power is uncurtailed
+	Curtail          *plugin.Config // optional, bool setter, enables or disables the limit
+	Curtailed        *plugin.Config // optional, bool getter, denotes active limit
+	NominalPower     any            // optional, W reference of 100 % as number or plugin, required with power based limits
 }
 
 // Configure returns the percent setter and getter
@@ -32,14 +37,29 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 	func() (int64, error),
 	error,
 ) {
-	curtailS, err := cc.Curtail.IntSetter(ctx, "curtail")
+	if cc.Curtail != nil && cc.CurtailPercent == nil && cc.CurtailPower == nil ||
+		cc.Curtailed != nil && cc.CurtailedPercent == nil && cc.CurtailedPower == nil {
+		return nil, nil, ErrCurtailRenamed
+	}
+	if cc.Curtail != nil && cc.CurtailPercent != nil && cc.CurtailPower != nil {
+		return nil, nil, errors.New("curtail requires either curtailpercent or curtailpower")
+	}
+
+	enableS, err := cc.Curtail.BoolSetter(ctx, "curtail")
 	if err != nil {
 		return nil, nil, fmt.Errorf("curtail: %w", err)
 	}
 
-	curtailedG, err := cc.Curtailed.IntGetter(ctx)
+	curtailS, err := cc.CurtailPercent.IntSetter(ctx, "curtail")
 	if err != nil {
-		return nil, nil, fmt.Errorf("curtailed: %w", err)
+		return nil, nil, fmt.Errorf("curtailpercent: %w", err)
+	}
+
+	curtailS = withEnable(enableS, curtailS)
+
+	curtailedG, err := cc.CurtailedPercent.IntGetter(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("curtailedpercent: %w", err)
 	}
 
 	powerS, err := cc.CurtailPower.FloatSetter(ctx, "curtailPower")
@@ -53,20 +73,21 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 	}
 
 	if curtailedG != nil && poweredG != nil {
-		return nil, nil, errors.New("must have either curtailed or curtailedpower")
+		return nil, nil, errors.New("must have either curtailedpercent or curtailedpower")
 	}
 
-	enabledG, err := cc.CurtailEnabled.BoolGetter(ctx)
+	enabledG, err := cc.Curtailed.BoolGetter(ctx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("curtailenabled: %w", err)
+		return nil, nil, fmt.Errorf("curtailed: %w", err)
 	}
 
-	if enabledG != nil && curtailedG == nil && poweredG == nil {
-		return nil, nil, errors.New("curtailenabled requires curtailed or curtailedpower")
+	hasSetter := curtailS != nil || powerS != nil
+	hasGetter := curtailedG != nil || poweredG != nil
+	if hasSetter && !hasGetter {
+		return nil, nil, errors.New("missing curtailedpercent or curtailedpower")
 	}
-
-	if (curtailS == nil && powerS == nil) != (curtailedG == nil && poweredG == nil) {
-		return nil, nil, errors.New("must have curtail and curtailed or none of both")
+	if hasGetter && !hasSetter {
+		return nil, nil, errors.New("missing curtailpercent or curtailpower")
 	}
 
 	if powerS == nil && poweredG == nil {
@@ -114,6 +135,11 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 	setPercent := curtailS
 	if powerS != nil {
 		setPercent = func(percent int64) error {
+			// disabling needs no reference
+			if percent >= 100 && enableS != nil {
+				return enableS(false)
+			}
+
 			var fallback error
 
 			// without enable switch the limit at 100 % is the nominal power
@@ -128,6 +154,11 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 					fallback = fmt.Errorf("curtailed to 0 W: %w", err)
 				}
 				if err := powerS(power); err != nil {
+					return err
+				}
+			}
+			if enableS != nil {
+				if err := enableS(true); err != nil {
 					return err
 				}
 			}
@@ -166,6 +197,20 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 	}
 
 	return setPercent, withEnabled(enabledG, getPercent), nil
+}
+
+// withEnable writes the limit first, then enables it below 100 % and disables it otherwise
+func withEnable(enableS func(bool) error, setPercent func(int64) error) func(int64) error {
+	if enableS == nil || setPercent == nil {
+		return setPercent
+	}
+
+	return func(percent int64) error {
+		if err := setPercent(percent); err != nil {
+			return err
+		}
+		return enableS(percent < 100)
+	}
 }
 
 // withEnabled reports 100 % without reading the limit while the limitation is disabled
