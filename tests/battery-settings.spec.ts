@@ -61,9 +61,9 @@ test.describe("battery settings", async () => {
     await expect(buffer.first()).toHaveValue("50");
     await expect(buffer.last()).toHaveValue("60");
 
-    const saved = page.waitForResponse("**/api/buffersoc/80");
     await prioritySoc.selectOption("80");
-    expect((await saved).status()).toBe(200);
+    await expect(buffer.first()).toHaveValue("80");
+    await expect(buffer.last()).toHaveValue("80");
 
     // persisted
     await page.reload();
