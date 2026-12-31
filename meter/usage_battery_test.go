@@ -1,9 +1,11 @@
 package meter
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
@@ -404,6 +406,26 @@ func TestBatterySocLimitsFallback(t *testing.T) {
 	require.NoError(t, err)
 	require.ErrorIs(t, ctrl(api.BatteryNormal), api.ErrNotAvailable)
 	require.ErrorIs(t, ctrl(api.BatteryCharge), api.ErrNotAvailable)
+}
+
+func TestBatterySocLimitsWarnOnce(t *testing.T) {
+	unavailable := map[string]any{"source": "default", "default": map[string]any{"source": "const", "value": "0"}}
+
+	log := util.NewLogger("soc-limits-warn-once")
+	var out bytes.Buffer
+	log.WARN.SetOutput(&out)
+	ctx := util.WithLogger(t.Context(), log)
+
+	cc := batterySocLimitsCtx{MinSoc: unavailable, MaxSoc: unavailable}
+	limits, err := cc.Decorator(ctx)
+	require.NoError(t, err)
+	ctrl, err := cc.LimitController(ctx, nil, func(float64) error { return nil })
+	require.NoError(t, err)
+
+	_, _, err = limits()
+	require.NoError(t, err)
+	require.NoError(t, ctrl(api.BatteryCharge))
+	require.Equal(t, 1, strings.Count(out.String(), "maxsoc"))
 }
 
 func TestBatterySocLimitsMaxSocZero(t *testing.T) {
