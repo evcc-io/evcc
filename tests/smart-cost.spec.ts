@@ -38,7 +38,7 @@ test.describe("smart cost limit", async () => {
   });
   test("price below limit", async ({ page }) => {
     await page.goto("/");
-    await page.getByTestId("loadpoint-settings-button").nth(1).click();
+    await page.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal");
     await expectModalVisible(modal);
     await modal.getByLabel("Enable limit").check();
@@ -51,7 +51,7 @@ test.describe("smart cost limit", async () => {
   });
   test("price above limit", async ({ page }) => {
     await page.goto("/");
-    await page.getByTestId("loadpoint-settings-button").nth(1).click();
+    await page.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal");
     await expectModalVisible(modal);
     await modal.getByLabel("Enable limit").check();
@@ -64,7 +64,7 @@ test.describe("smart cost limit", async () => {
 
     // Reload to force a fresh mount of the loadpoint components
     await page.reload();
-    await page.getByTestId("loadpoint-settings-button").nth(1).click();
+    await page.getByRole("button", { name: "Settings" }).click();
     await expectModalVisible(modal);
     await expect(modal.getByLabel("Enable limit")).toBeChecked();
     await expect(modal.getByLabel("Price limit")).toContainText("≤ 0.0 ct/kWh");
