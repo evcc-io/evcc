@@ -225,7 +225,7 @@ func TestCurtailerExclusiveGetters(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestCurtailed(t *testing.T) {
+func TestCurtailEnabled(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		other   map[string]any
@@ -240,7 +240,7 @@ func TestCurtailed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			other := map[string]any{
 				"curtailpercent": map[string]any{"source": "go", "script": "curtail"},
-				"curtailed":      map[string]any{"source": "const", "value": tc.enabled},
+				"curtailenabled": map[string]any{"source": "const", "value": tc.enabled},
 				"nominalpower":   map[string]any{"source": "const", "value": "5000"},
 			}
 			maps.Copy(other, tc.other)
@@ -256,10 +256,10 @@ func TestCurtailed(t *testing.T) {
 	}
 }
 
-func TestCurtailedRequiresGetter(t *testing.T) {
+func TestCurtailEnabledRequiresGetter(t *testing.T) {
 	cc := curtailer(t, map[string]any{
 		"curtailpercent": map[string]any{"source": "go", "script": "curtail"},
-		"curtailed":      map[string]any{"source": "const", "value": "true"},
+		"curtailenabled": map[string]any{"source": "const", "value": "true"},
 	})
 	_, _, err := cc.Configure(context.TODO())
 	require.Error(t, err)
