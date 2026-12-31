@@ -71,20 +71,18 @@ Devices that take a power limit use `curtailpower` (setter, W) and `curtailedpow
 (getter, W) instead of converting in the template. The reference is `nominalpower`
 (number or getter, W), which templates have to pass explicitly.
 
+- Each side takes exactly one limit key, percent or power
 - `curtail` (bool setter) is optional and switches the limit: below 100 % the limit is written
-  first, then enabled. At 100 % it is disabled, `curtailpercent` still writes 100 before that,
-  `curtailpower` is not written. Devices that need another order use a `sequence` in the limit
-  setter instead
-- `curtailpower` is written below 100 %. Without `curtail`, 100 % writes the nominal power,
-  or calls `curtailpercent` if configured as well (e.g. to write a "no limit" value)
+  first, then enabled. At 100 % it is only disabled and the limit is left as is, so the getter
+  must report the disabled state, e.g. using `curtailed`. Devices that need another order use a
+  `sequence` in the limit setter instead. Without `curtail`, 100 % is written as limit
 - `curtailedpower` returns a negative value while the device limit is off, any value
   at or above the nominal power also reads as 100 %
 - `curtailed` (bool getter) is optional: while false the state is 100 % without reading the limit
 - Without `nominalpower` the device fails to start.
   It is read on use, use the `default` plugin to keep a rating read from the device
-- If the rating cannot be read, partial curtailment falls back to 0 W (curtailing more than
-  requested is compliant), 0 % and releasing need no rating. Without `curtail` or `curtailpercent`
-  the limit could not be released again, so nothing is written and the request is retried
+- If the rating cannot be read, no power limit is written and the request is retried.
+  Disabling the limit using `curtail` needs no rating
 
 ## Param Suggestions and Discovery
 

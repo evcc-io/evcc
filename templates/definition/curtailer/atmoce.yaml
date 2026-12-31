@@ -21,22 +21,23 @@ params:
         decode: uint32
 render: |
   type: custom
-  curtailpercent: # releases the limit at 100 %, below the limit is written by curtailpower
-    source: switch
-    switch:
-      - case: 100 # No curtailment
-        set:
-          source: const
-          value: 0xFFFFFFFF # No limit
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-              type: writemultiple
-              encoding: uint32
-    default:
+  curtail: # the limit is active once written, disabling writes "no limit"
+    source: ifelse
+    if:
       source: sequence # nothing to enable
+    else:
+      source: convert
+      convert: bool2int
+      set:
+        source: const
+        value: 0xFFFFFFFF # No limit
+        set:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+            type: writemultiple
+            encoding: uint32
   curtailpower:
     source: modbus
     {{- include "modbus" . | indent 2 }}

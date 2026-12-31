@@ -26,31 +26,18 @@ render: |
       type: writesingle
       encoding: uint16
     scale: 100
-  curtailedpercent: # the power limit only applies while active power control is enabled
-    source: go
-    in:
-      - name: ena
-        type: int
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 4000
-            type: holding
-            decode: uint16
-      - name: percent
-        type: int
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 5402
-            type: holding
-            decode: uint16
-          scale: 0.01
-    script: |
-      res := 100
-      if ena != 0 && percent > 0 && percent < 100 {
-        res = percent
-      }
-      res
+  curtailed:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 4000 # 44001 active power control function
+      type: holding
+      decode: uint16
+  curtailedpercent:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 5402 # 45403 active power set (%Pn * 100)
+      type: holding
+      decode: uint16
+    scale: 0.01

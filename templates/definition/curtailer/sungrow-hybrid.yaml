@@ -110,22 +110,23 @@ render: |
       }
       percent
   {{- else }}
-  curtailpercent: # disables the limitation at 100 %, below it is enabled together with the value
-    source: switch
-    switch:
-      - case: 100
+  curtail: # below 100 % the limitation is enabled by curtailpower, before the value
+    source: ifelse
+    if:
+      source: sequence
+    else:
+      source: convert
+      convert: bool2int
+      set:
+        source: const
+        value: 85 # 0x55 - disable limitation
         set:
-          source: const
-          value: 85 # 0x55 - disable limitation
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 13086 # Feed-in Limitation switch (doc 13087)
-              type: writesingle
-              decode: uint16
-    default:
-      source: sequence # enabled by curtailpower
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 13086 # Feed-in Limitation switch (doc 13087)
+            type: writesingle
+            decode: uint16
   curtailpower:
     source: sequence
     set:

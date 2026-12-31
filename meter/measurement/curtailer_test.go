@@ -33,32 +33,7 @@ func read(t *testing.T, vm, name string) float64 {
 	return v
 }
 
-func TestCurtailPowerWithSwitch(t *testing.T) {
-	cc := curtailer(t, map[string]any{
-		"curtailpercent": map[string]any{"source": "go", "vm": "switch", "script": "curtail"},
-		"curtailpower":   map[string]any{"source": "go", "vm": "switch", "script": "curtailPower"},
-		"curtailedpower": map[string]any{"source": "const", "value": "2500"},
-		"nominalpower":   map[string]any{"source": "const", "value": "5000"},
-	})
-
-	set, get, err := cc.Configure(context.TODO())
-	require.NoError(t, err)
-
-	require.NoError(t, set(60))
-	assert.Equal(t, 3000.0, read(t, "switch", "curtailPower"))
-	assert.Equal(t, 60.0, read(t, "switch", "curtail"))
-
-	// the switch disables the limit, the power limit is left as is
-	require.NoError(t, set(100))
-	assert.Equal(t, 3000.0, read(t, "switch", "curtailPower"))
-	assert.Equal(t, 100.0, read(t, "switch", "curtail"))
-
-	percent, err := get()
-	require.NoError(t, err)
-	assert.Equal(t, int64(50), percent)
-}
-
-func TestCurtailPowerWithoutSwitch(t *testing.T) {
+func TestCurtailPower(t *testing.T) {
 	cc := curtailer(t, map[string]any{
 		"curtailpower":   map[string]any{"source": "go", "vm": "noswitch", "script": "curtailPower"},
 		"curtailedpower": map[string]any{"source": "const", "value": "0"},
@@ -70,6 +45,9 @@ func TestCurtailPowerWithoutSwitch(t *testing.T) {
 
 	require.NoError(t, set(100))
 	assert.Equal(t, 4000.0, read(t, "noswitch", "curtailPower"))
+
+	require.NoError(t, set(60))
+	assert.Equal(t, 2400.0, read(t, "noswitch", "curtailPower"))
 
 	require.NoError(t, set(0))
 	assert.Equal(t, 0.0, read(t, "noswitch", "curtailPower"))
@@ -129,36 +107,8 @@ func TestCurtailPowerNominalNumber(t *testing.T) {
 	}
 }
 
+// nothing must be written until the reference is known
 func TestCurtailPowerNominalUnavailable(t *testing.T) {
-	cc := curtailer(t, map[string]any{
-		"curtailpercent": map[string]any{"source": "go", "vm": "unavailable", "script": "curtail"},
-		"curtailpower":   map[string]any{"source": "go", "vm": "unavailable", "script": "curtailPower"},
-		"curtailedpower": map[string]any{"source": "const", "value": "2500"},
-		"nominalpower":   map[string]any{"source": "go", "script": "0.0"},
-	})
-
-	set, get, err := cc.Configure(context.TODO())
-	require.NoError(t, err)
-
-	// partial curtailment falls back to 0 W and reports an error to be retried
-	err = set(70)
-	require.Error(t, err)
-	require.NotErrorIs(t, err, api.ErrNotAvailable)
-	assert.Equal(t, 0.0, read(t, "unavailable", "curtailPower"))
-
-	// 0 % and releasing need no reference
-	require.NoError(t, set(0))
-	require.NoError(t, set(100))
-	assert.Equal(t, 100.0, read(t, "unavailable", "curtail"))
-
-	// intermediate limits cannot be converted, the state counts as unavailable
-	_, err = get()
-	require.ErrorIs(t, err, ErrMissingNominalPower)
-	require.ErrorIs(t, err, api.ErrNotAvailable)
-}
-
-// without switch a limit could not be released again, i.e. nothing must be written until the reference is known
-func TestCurtailPowerNominalUnavailableWithoutSwitch(t *testing.T) {
 	const vm = "stuck"
 	cc := curtailer(t, map[string]any{
 		"curtailpower":   map[string]any{"source": "go", "vm": vm, "script": "written = curtailPower; written"},
@@ -175,8 +125,13 @@ func TestCurtailPowerNominalUnavailableWithoutSwitch(t *testing.T) {
 	}
 	run("rating := 0.0; written := -1.0; written")
 
-	set, _, err := cc.Configure(context.TODO())
+	set, get, err := cc.Configure(context.TODO())
 	require.NoError(t, err)
+
+	// an unreadable state must not block the setter
+	_, err = get()
+	require.ErrorIs(t, err, ErrMissingNominalPower)
+	require.ErrorIs(t, err, api.ErrNotAvailable)
 
 	for _, percent := range []int64{70, 0, 100} {
 		err := set(percent)
@@ -190,29 +145,6 @@ func TestCurtailPowerNominalUnavailableWithoutSwitch(t *testing.T) {
 	for percent, power := range map[int64]float64{70: 2800, 0: 0, 100: 4000} {
 		require.NoError(t, set(percent))
 		assert.Equal(t, power, read(t, vm, "written"), "%d %%", percent)
-	}
-}
-
-func TestCurtailedPowerWithoutNominal(t *testing.T) {
-	for _, tc := range []struct {
-		power   string
-		percent int64
-	}{
-		{"0", 0},
-		{"-1", 100},
-	} {
-		cc := curtailer(t, map[string]any{
-			"curtailpower":   map[string]any{"source": "go", "script": "curtailPower"},
-			"curtailedpower": map[string]any{"source": "const", "value": tc.power},
-			"nominalpower":   map[string]any{"source": "go", "script": "0.0"},
-		})
-
-		_, get, err := cc.Configure(context.TODO())
-		require.NoError(t, err)
-
-		percent, err := get()
-		require.NoError(t, err)
-		assert.Equal(t, tc.percent, percent, tc.power)
 	}
 }
 
@@ -318,11 +250,11 @@ func TestCurtailPowerReleaseRetried(t *testing.T) {
 
 func TestCurtailEnable(t *testing.T) {
 	for _, tc := range []struct {
-		name, limit         string
-		curtailed, released float64
+		name, limit string
+		curtailed   float64
 	}{
-		{"curtailpower", "curtailPower", 3000, 3000}, // the power limit is left as is
-		{"curtailpercent", "curtail", 60, 100},
+		{"curtailpower", "curtailPower", 3000},
+		{"curtailpercent", "curtail", 60},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			vm := "enable-" + tc.name
@@ -340,8 +272,9 @@ func TestCurtailEnable(t *testing.T) {
 			assert.Equal(t, tc.curtailed, read(t, vm, "limit"))
 			assert.Equal(t, 1.0, read(t, vm+"-switch", "enabled"))
 
+			// the limit is left as is
 			require.NoError(t, set(100))
-			assert.Equal(t, tc.released, read(t, vm, "limit"))
+			assert.Equal(t, tc.curtailed, read(t, vm, "limit"))
 			assert.Equal(t, 0.0, read(t, vm+"-switch", "enabled"))
 		})
 	}
@@ -376,10 +309,10 @@ func TestCurtailEnableUnavailableNominal(t *testing.T) {
 	set, _, err := cc.Configure(context.TODO())
 	require.NoError(t, err)
 
-	// falls back to an enabled limit of 0 W
-	require.Error(t, set(60))
-	assert.Equal(t, 0.0, read(t, "unavailable", "limit"))
-	assert.Equal(t, 1.0, read(t, "unavailable-switch", "enabled"))
+	// neither written nor enabled, must be retried
+	err = set(60)
+	require.ErrorContains(t, err, "nominal power")
+	require.NotErrorIs(t, err, api.ErrNotAvailable)
 
 	// releasing needs no reference
 	require.NoError(t, set(100))
@@ -395,15 +328,15 @@ func TestCurtailEnableRequiresLimit(t *testing.T) {
 
 	cc = curtailer(t, map[string]any{"curtail": src, "curtailpercent": src, "curtailpower": src})
 	_, _, err = cc.Configure(context.TODO())
-	require.ErrorContains(t, err, "either curtailpercent or curtailpower")
+	require.ErrorContains(t, err, "must have either curtailpercent or curtailpower")
 }
 
 func TestCurtailerIncomplete(t *testing.T) {
 	for key, missing := range map[string]string{
-		"curtailpercent":   "missing curtailedpercent or curtailedpower",
-		"curtailpower":     "missing curtailedpercent or curtailedpower",
-		"curtailedpercent": "missing curtailpercent or curtailpower",
-		"curtailedpower":   "missing curtailpercent or curtailpower",
+		"curtailpercent":   "must have either curtailedpercent or curtailedpower",
+		"curtailpower":     "must have either curtailedpercent or curtailedpower",
+		"curtailedpercent": "must have either curtailpercent or curtailpower",
+		"curtailedpower":   "must have either curtailpercent or curtailpower",
 	} {
 		cc := curtailer(t, map[string]any{key: map[string]any{"source": "go", "script": "1"}, "nominalpower": 5000})
 		_, _, err := cc.Configure(context.TODO())

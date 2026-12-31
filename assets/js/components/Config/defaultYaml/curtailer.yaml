@@ -28,7 +28,7 @@ curtailedpercent: # current feed-in limit
 #  error: ErrNotAvailable
 
 ## devices with a separate enable switch for the limit
-#curtail: # enable limit, written after the limit, disabled at 100 %
+#curtail: # enable limit, written after the limit, only disabled at 100 %
 #  source: modbus
 #  uri: 192.168.179.200:502
 #  id: 1
@@ -40,7 +40,7 @@ curtailedpercent: # current feed-in limit
 #  register: { type: holding, address: 40015, decode: uint16 }
 
 ## devices with a power limit in W instead of percent
-#curtailpower: # set feed-in limit in W, written below 100 %
+#curtailpower: # set feed-in limit in W, at 100 % only written without curtail
 #  source: js
 #  script: console.log(curtailPower)
 #curtailedpower: # current feed-in limit in W, negative = uncurtailed
