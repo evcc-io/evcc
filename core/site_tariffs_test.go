@@ -271,7 +271,7 @@ func TestSolarAdjustedPublish(t *testing.T) {
 	s.solarScaleCached = func() (float64, error) { return 0.5, nil }
 
 	// starts in the future, so the energy does not depend on the time of the run
-	start := time.Now().Add(time.Hour).Truncate(time.Hour)
+	start := time.Now().Add(2 * time.Hour).Truncate(time.Hour)
 	rates := api.Rates{
 		{Start: start, End: start.Add(time.Hour), Value: 1000},
 		{Start: start.Add(time.Hour), End: start.Add(2 * time.Hour), Value: 1000},

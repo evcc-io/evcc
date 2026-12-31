@@ -191,8 +191,11 @@ func (site *Site) publishTariffs(pvShareHome, batteryShareHome, pvShareLoadpoint
 	site.persistTariffs()
 }
 
-// publishForecast publishes the forecasts, the solar forecast adjusted if enabled
 func (site *Site) publishForecast() {
+	// the update loop must not overwrite a toggled adjustment with a stale forecast
+	site.forecastMu.Lock()
+	defer site.forecastMu.Unlock()
+
 	fc := forecast{
 		Co2:         forecastRates(tariff.Rates(site.GetTariff(api.TariffUsageCo2))),
 		FeedIn:      forecastRates(tariff.Rates(site.GetTariff(api.TariffUsageFeedIn))),
@@ -295,7 +298,6 @@ func (site *Site) collectSolarForecast(solar api.Rates) {
 	}
 }
 
-// scaleSolar returns a scaled copy of the solar forecast
 func scaleSolar(solar api.Rates, scale float64) api.Rates {
 	return lo.Map(solar, func(r api.Rate, _ int) api.Rate {
 		r.Value *= scale
