@@ -97,7 +97,7 @@ test.describe("config param service", async () => {
     const response = page.waitForResponse(germanCities);
     release();
     await (await response).finished();
-    await city.fill("ly");
+    await city.click();
     await expectDatalistOptions(city, ["paris", "lyon", "marseille"]);
   });
 

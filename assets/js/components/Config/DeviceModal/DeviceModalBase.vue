@@ -462,6 +462,8 @@ export default defineComponent({
 			adminPasswordInvalid: false,
 			coveredByNested: false,
 			savedConfig: {} as Record<string, any>,
+			configRequest: 0,
+			authRequest: 0,
 		};
 	},
 	computed: {
@@ -688,7 +690,7 @@ export default defineComponent({
 			return JSON.stringify([this.id, this.templateName, this.authValues]);
 		},
 		serviceKey(): string {
-			return JSON.stringify([this.templateName, this.values]);
+			return JSON.stringify([this.templateName, this.values, this.authRequired]);
 		},
 	},
 	watch: {
@@ -858,10 +860,12 @@ export default defineComponent({
 		},
 		async loadConfiguration() {
 			const { id } = this;
+			const request = ++this.configRequest;
+			// the modal may have been reopened in the meantime
+			const isStale = () => id !== this.id || request !== this.configRequest;
 			try {
 				const device = await this.device.load(id!);
-				// another device may have been opened in the meantime
-				if (id !== this.id) return;
+				if (isStale()) return;
 				this.values = device.config;
 				this.savedConfig = { ...device.config };
 				// convert structure to flat list
@@ -885,11 +889,12 @@ export default defineComponent({
 					this.onConfigurationLoaded(this.values);
 				}
 				this.rebaseline();
-				this.restoreStash();
-				this.checkAuthStatus();
 			} catch (e) {
 				console.error(e);
 			}
+			if (isStale()) return;
+			this.restoreStash();
+			this.checkAuthStatus();
 		},
 		applyDefaults() {
 			// late-arriving defaults must not mark a clean form dirty
@@ -968,10 +973,11 @@ export default defineComponent({
 			// include the template name so the backend can resolve masked fields
 			const values = { ...this.authValues, template: this.templateName };
 			const { authKey } = this;
+			const request = ++this.authRequest;
 			this.auth.loading = true;
 			const result = await this.device.checkAuth(type, values, this.id);
-			// device, template or credentials may have changed in the meantime
-			if (authKey !== this.authKey) return;
+			// input may have changed or a newer check started in the meantime
+			if (authKey !== this.authKey || request !== this.authRequest) return;
 			this.checkedAuthValues = { ...this.authValues };
 			this.auth.loading = false;
 			if (result.success) {

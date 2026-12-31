@@ -708,6 +708,7 @@ export default {
 	data() {
 		return {
 			isModalVisible: false,
+			configRequest: 0,
 			saving: false,
 			values: deepClone(defaultValues) as ConfigLoadpoint,
 			baseline: JSON.stringify(defaultValues),
@@ -1035,10 +1036,11 @@ export default {
 		},
 		async loadConfiguration() {
 			const { id } = this;
+			const request = ++this.configRequest;
 			try {
 				const res = await api.get(`config/loadpoints/${id}`);
-				// another loadpoint may have been opened in the meantime
-				if (id !== this.id) return;
+				// the modal may have been reopened in the meantime
+				if (id !== this.id || request !== this.configRequest) return;
 				this.values = deepClone(res.data);
 				this.thresholdsExpanded = this.thresholdsSet;
 				this.updatePhases();
