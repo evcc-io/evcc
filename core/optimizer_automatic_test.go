@@ -667,6 +667,46 @@ func TestBatteryModeFixedDemandModelled(t *testing.T) {
 	}
 }
 
+// TestBatteryModeMinSocHeldInFullMode guards that min soc charging holds the
+// battery in full automatic mode the same way it already does in battery-only
+// mode (#35306): optimizerControlled alone must not skip past
+// fixedDemandModelled in unmodelledCharging, or a vehicle forced below min
+// soc charges straight from the battery with no suggestion accounting for it (#37588)
+func TestBatteryModeMinSocHeldInFullMode(t *testing.T) {
+	enableAutomatic(t) // OptimizerAutomaticFull
+
+	ctrl := gomock.NewController(t)
+	rate := api.Rate{Start: time.Now(), End: time.Now().Add(time.Hour), Value: 1.15}
+
+	for _, tc := range []struct {
+		name       string
+		vehicleSoc float64
+		res        api.BatteryMode
+	}{
+		{"min soc not reached", 7, api.BatteryHoldDischarge},
+		{"min soc reached, optimizer controls", 50, api.BatteryDischarge},
+	} {
+		lp := NewLoadpoint(util.NewLogger("foo"), nil)
+		lp.status = api.StatusC
+		lp.mode = api.ModeSmart
+		lp.vehicle = modelledVehicle(ctrl)
+		lp.vehicleSoc = tc.vehicleSoc
+		lp.minSoc = 20
+
+		site := &Site{
+			log:           util.NewLogger("foo"),
+			batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{Name: "bat"}, api.Meter(nil))},
+			loadpoints:    []*Loadpoint{lp},
+		}
+		lp.site = site // optimizerControlled needs a site to read AutomaticLoadpoints from
+		site.setSuggestions(map[string]types.Suggestion{
+			batteryKey("bat"): {Action: api.BatteryDischarge.String()},
+		})
+
+		assert.Equal(t, tc.res, site.requiredBatteryMode(false, false, rate), tc.name)
+	}
+}
+
 func TestBatteryGridChargeLimitUnavailable(t *testing.T) {
 	enableAutomatic(t)
 
