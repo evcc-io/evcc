@@ -122,13 +122,7 @@ func NewAnkerSolixV1(ctx context.Context, settings modbus.Settings) (*AnkerSolix
 }
 
 func (wb *AnkerSolixV1) heartbeat(ctx context.Context, interval time.Duration) {
-	for tick := time.Tick(interval); ; {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick:
-		}
-
+	for range util.WaitTicks(ctx, interval) {
 		if _, err := wb.status(); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}

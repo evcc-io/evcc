@@ -2,6 +2,7 @@ package tariff
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"slices"
@@ -29,10 +30,10 @@ type Entsoe struct {
 var _ api.Tariff = (*Entsoe)(nil)
 
 func init() {
-	registry.Add("entsoe", NewEntsoeFromConfig)
+	registry.AddCtx("entsoe", NewEntsoeFromConfig)
 }
 
-func NewEntsoeFromConfig(other map[string]any) (api.Tariff, error) {
+func NewEntsoeFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		embed         `mapstructure:",squash"`
 		Securitytoken string
@@ -71,6 +72,9 @@ func NewEntsoeFromConfig(other map[string]any) (api.Tariff, error) {
 		data:   util.NewMonitor[api.Rates](2 * time.Hour),
 	}
 
+	// the API regularly takes around 20s to respond
+	t.Client.Timeout = time.Minute
+
 	// Wrap the client with a decorator that adds the security token to each request.
 	t.Client.Transport = &transport.Decorator{
 		Base: t.Client.Transport,
@@ -79,14 +83,14 @@ func NewEntsoeFromConfig(other map[string]any) (api.Tariff, error) {
 		}),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *Entsoe) run(done chan error) {
+func (t *Entsoe) run(ctx context.Context, done chan error) {
 	var once sync.Once
 
 	// Data updated by ESO every half hour, but we only need data every hour to stay current.
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		var tr entsoe.PublicationMarketDocument
 
 		if err := backoff.Retry(func() error {
@@ -124,7 +128,7 @@ func (t *Entsoe) run(done chan error) {
 			default:
 				return backoff.Permanent(errors.New("invalid document name: " + doc.XMLName.Local))
 			}
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

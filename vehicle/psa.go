@@ -1,5 +1,7 @@
 package vehicle
 
+// upstream: https://github.com/flobz/psa_car_controller psa_car_controller
+
 import (
 	"strings"
 	"time"
@@ -10,7 +12,7 @@ import (
 	"github.com/evcc-io/evcc/vehicle/psa"
 )
 
-// https://github.com/TA2k/ioBroker.psa
+// upstream: https://github.com/TA2k/ioBroker.psa main.js
 
 func init() {
 	registry.Add("citroen", func(other map[string]any) (api.Vehicle, error) {

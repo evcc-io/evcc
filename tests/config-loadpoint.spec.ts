@@ -215,6 +215,51 @@ test.describe("charging loadpoint", async () => {
     await expect(lpModal.getByLabel("Priority")).toHaveValue("0");
   });
 
+  test("late response of previous loadpoint is ignored", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+
+    const loadpoints = page.getByTestId("loadpoint");
+    const lpModal = page.getByTestId("loadpoint-modal");
+
+    for (const title of ["Carport", "Garage"]) {
+      await newLoadpoint(page, title);
+      await addDemoCharger(page);
+      await finishLoadpoint(page);
+    }
+    await expect(loadpoints).toHaveCount(2);
+
+    // the first loadpoint answers after the second one was opened
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const loadpointConfig = "**/api/config/loadpoints/*";
+    await page.route(
+      loadpointConfig,
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+      { times: 1 }
+    );
+
+    await loadpoints.nth(0).getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(lpModal);
+    await lpModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(lpModal);
+    await loadpoints.nth(1).getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(lpModal);
+    await expect(lpModal.getByLabel("Title")).toHaveValue("Garage");
+
+    const response = page.waitForResponse(loadpointConfig);
+    release();
+    await (await response).finished();
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+
+    await expect(loadpoints.nth(0)).toContainText("Carport");
+    await expect(loadpoints.nth(1)).toContainText("Garage");
+  });
+
   test("second loadpoint gets its own charger, not the first one's", async ({ page }) => {
     await start();
     await page.goto("/#/config");

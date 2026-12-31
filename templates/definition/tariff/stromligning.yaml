@@ -32,6 +32,7 @@ params:
     example: radius_c
     description:
       generic: Grid supplier ID
+    service: http/get?uri=https://stromligning.dk/api/suppliers&jq=sort_by(.name)&value=.id&label=.name
   - name: customergroupid
     example: C_egenproducent
     description:
