@@ -102,6 +102,15 @@ func (lp *Loadpoint) activePhases() int {
 	return active
 }
 
+// circuitPowerPhases returns the phase count for converting a circuit's power limit to current.
+// A phase mismatch must not let the conversion understate the real current, so it takes the
+// higher of the expected active and the actually measured phases from one synchronized read.
+func (lp *Loadpoint) circuitPowerPhases() int {
+	lp.Lock()
+	defer lp.Unlock()
+	return max(lp.activePhases(), lp.getMeasuredPhases())
+}
+
 // MinActivePhases returns the minimum number of active phases for the loadpoint.
 func (lp *Loadpoint) MinActivePhases() int {
 	lp.RLock()

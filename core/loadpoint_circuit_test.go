@@ -126,7 +126,7 @@ func TestSetLimitMeterlessBothCharging(t *testing.T) {
 }
 
 // a charger that reports 3p measured current for a 1p-configured vehicle must not let
-// the circuit's power check understate the real power (#37642)
+// the circuit's power check understate the real power
 func TestSetLimitUsesMeasuredPhasesForCircuitPower(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
@@ -162,7 +162,8 @@ func TestSetLimitUsesMeasuredPhasesForCircuitPower(t *testing.T) {
 	assert.Equal(t, 11040.0, c.GetChargePower())
 
 	charger.EXPECT().MaxCurrent(gomock.Any()).DoAndReturn(func(current int64) error {
-		assert.LessOrEqual(t, current, int64(12), "circuit must reduce current to stay within the 8000W power limit at 3p")
+		// 8000W / (3 * 230V) = 11.59A, truncated to 11A
+		assert.Equal(t, int64(11), current, "circuit must reduce current to stay within the 8000W power limit at 3p")
 		return nil
 	})
 
