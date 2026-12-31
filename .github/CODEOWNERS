@@ -252,7 +252,6 @@
 /templates/definition/tariff/electricitymaps.yaml @Starquake
 /templates/definition/tariff/energinet-co2.yaml @HolgerMiara
 /templates/definition/tariff/energinet-price.yaml @HolgerMiara
-/templates/definition/tariff/energinet.yaml @Starquake
 /templates/definition/tariff/energy-charts-api.yaml @Starquake
 /templates/definition/tariff/energyforecast.yaml @StefanSchoof @moritzmair
 /templates/definition/tariff/energypriceforecast-co2.yaml @RenatusRo

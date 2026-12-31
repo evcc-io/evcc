@@ -12,7 +12,7 @@ func init() {
 }
 
 func NewFromTemplateConfig(ctx context.Context, other map[string]any) (api.Curtailer, error) {
-	instance, err := templates.RenderInstance(templates.Curtailer, other)
+	instance, err := templates.RenderInstance(ctx, templates.Curtailer, other)
 	if err != nil {
 		return nil, err
 	}

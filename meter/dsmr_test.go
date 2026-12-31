@@ -516,3 +516,16 @@ func TestDsmrPhaseGating(t *testing.T) {
 	_, ok = api.Cap[api.PhasePowers](m)
 	require.False(t, ok, "PhasePowers must not be offered without per-phase power")
 }
+
+func TestDsmrSetupStopsWithContext(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer l.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+
+	// connects but never sends a frame
+	_, err = NewDsmr(ctx, l.Addr().String(), time.Minute)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+}

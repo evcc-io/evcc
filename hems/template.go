@@ -13,7 +13,7 @@ func init() {
 }
 
 func NewHemsFromTemplateConfig(ctx context.Context, other map[string]any, site site.API) (hems.API, error) {
-	instance, err := templates.RenderInstance(templates.Hems, other)
+	instance, err := templates.RenderInstance(ctx, templates.Hems, other)
 	if err != nil {
 		return nil, err
 	}
