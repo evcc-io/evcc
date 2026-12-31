@@ -41,4 +41,6 @@ curtailed: # current feed-in limit
 #curtailedpower: # current feed-in limit in W, negative = uncurtailed
 #  source: const
 #  value: -1
-#nominalpower: 10000 # reference for 100 % in W
+#nominalpower: # reference for 100 % in W
+#  source: const
+#  value: 10000

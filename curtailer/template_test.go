@@ -8,8 +8,7 @@ import (
 )
 
 var acceptable = []string{
-	"connect: connection refused",        // sunspec connects on creation
-	"curtailpower requires nominalpower", // the nominal power defaults to 0 in unit tests
+	"connect: connection refused", // sunspec connects on creation
 }
 
 func TestTemplates(t *testing.T) {

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
-	"sync"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
@@ -25,7 +23,7 @@ type Curtailer struct {
 	CurtailPower   *plugin.Config // optional, power limit setter in W
 	CurtailedPower *plugin.Config // optional, power limit getter in W, negative or at least nominal power is uncurtailed
 	CurtailEnabled *plugin.Config // optional, limit getter is only read while true, uncurtailed otherwise
-	NominalPower   any            // optional, static W value or float plugin
+	NominalPower   *plugin.Config // optional, W reference of 100 %, required with power based limits
 }
 
 // Configure returns the percent setter and getter
@@ -75,12 +73,20 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 		return curtailS, withEnabled(enabledG, curtailedG), nil
 	}
 
-	nominalG, err := cc.nominalPower(ctx)
+	ratingG, err := cc.NominalPower.FloatGetter(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("nominalpower: %w", err)
 	}
-	if nominalG == nil {
+	if ratingG == nil {
 		return nil, nil, ErrMissingNominalPower
+	}
+
+	nominalG := func() (float64, error) {
+		v, err := ratingG()
+		if err == nil && (v <= 0 || !isFinite(v)) {
+			err = ErrMissingNominalPower
+		}
+		return v, err
 	}
 
 	log := util.ContextLoggerWithDefault(ctx, util.NewLogger("curtail"))
@@ -94,37 +100,27 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 
 		nominal, err := nominalG()
 		if err != nil {
-			return 0, err
+			// not wrapped, ErrNotAvailable would prevent the retry
+			return 0, fmt.Errorf("nominal power: %v", err)
 		}
 		return nominal * float64(percent) / 100, nil
 	}
 
 	setPercent := curtailS
 	if powerS != nil {
-		// the power limit and the enable switch are written as one update
-		var mu sync.Mutex
-
 		setPercent = func(percent int64) error {
-			mu.Lock()
-			defer mu.Unlock()
-
-			// below 100 % an unavailable reference falls back to 0 W, curtailing more than
-			// requested is compliant. The error is not ErrNotAvailable so the request is retried.
 			var fallback error
 
 			// without enable switch the limit at 100 % is the nominal power
 			if percent < 100 || curtailS == nil {
 				power, err := limit(percent)
 				if err != nil {
-					// releasing must be retried, so it must not count as not available
-					if percent >= 100 && errors.Is(err, api.ErrNotAvailable) {
-						return fmt.Errorf("nominal power: %v", err)
-					}
 					if percent >= 100 {
 						return err
 					}
+					// curtailing more than requested is compliant
 					log.WARN.Printf("curtailing to 0 W: %v", err)
-					fallback = fmt.Errorf("curtailed to 0 W: %v", err)
+					fallback = fmt.Errorf("curtailed to 0 W: %w", err)
 				}
 				if err := powerS(power); err != nil {
 					return err
@@ -187,73 +183,6 @@ func withEnabled(enabledG func() (bool, error), getPercent func() (int64, error)
 
 func isFinite(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
-}
-
-// nominalPower resolves the nominal power. A static value that is not positive means none.
-// A plugin is read on use and its first valid reading is kept, the rating is static.
-func (cc *Curtailer) nominalPower(ctx context.Context) (func() (float64, error), error) {
-	var static float64
-
-	switch v := cc.NominalPower.(type) {
-	case nil:
-		return nil, nil
-	case int:
-		static = float64(v)
-	case int64:
-		static = float64(v)
-	case float64:
-		static = v
-	case string:
-		f, err := strconv.ParseFloat(v, 64)
-		if err != nil {
-			return nil, err
-		}
-		static = f
-	default:
-		var cfg plugin.Config
-		if err := util.DecodeOther(v, &cfg); err != nil {
-			return nil, err
-		}
-		get, err := cfg.FloatGetter(ctx)
-		if err != nil {
-			return nil, err
-		}
-		return keepRating(get), nil
-	}
-
-	if static <= 0 || !isFinite(static) {
-		return nil, nil
-	}
-
-	return func() (float64, error) { return static, nil }, nil
-}
-
-// keepRating keeps the first valid reading, failed or invalid readings are retried
-func keepRating(get func() (float64, error)) func() (float64, error) {
-	var (
-		mu  sync.Mutex
-		val float64
-	)
-
-	return func() (float64, error) {
-		mu.Lock()
-		defer mu.Unlock()
-
-		if val > 0 {
-			return val, nil
-		}
-
-		v, err := get()
-		if err != nil {
-			return 0, err
-		}
-		if v <= 0 || !isFinite(v) {
-			return 0, ErrMissingNominalPower
-		}
-
-		val = v
-		return val, nil
-	}
 }
 
 // Implement adds the curtailer capability. A power based curtailment without nominal power is skipped.
