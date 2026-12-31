@@ -5,7 +5,7 @@
 		:name="tariff.name"
 		:editable="!!tariff.id"
 		:error="hasError"
-		:warning="!!tariff.deprecated"
+		:badge="!!tariff.deprecated"
 		:disabled="!!tariff.deviceDisable"
 		:data-testid="`tariff-${tariffType}`"
 		@edit="$emit('edit', tariffType, tariff.id)"
