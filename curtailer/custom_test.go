@@ -11,8 +11,8 @@ func TestCustomRenamedKeys(t *testing.T) {
 	getter := map[string]any{"source": "const", "value": "100"}
 
 	_, err := NewConfigurableFromConfig(t.Context(), map[string]any{"curtail": setter, "curtailed": getter})
-	require.ErrorContains(t, err, "renamed to curtailpct and curtailedpct")
+	require.ErrorContains(t, err, "renamed to curtailpercent and curtailedpercent")
 
-	_, err = NewConfigurableFromConfig(t.Context(), map[string]any{"curtailpct": setter, "curtailedpct": getter})
+	_, err = NewConfigurableFromConfig(t.Context(), map[string]any{"curtailpercent": setter, "curtailedpercent": getter})
 	require.NoError(t, err)
 }

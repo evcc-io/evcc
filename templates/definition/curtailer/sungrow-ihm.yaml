@@ -22,7 +22,7 @@ params:
     port: 502
 render: |
   type: custom
-  curtailpct:
+  curtailpercent:
     # the iHM rejects ratio writes while feed-in limitation is disabled, so the ratio
     # must only be written after feed-in limitation has been enabled
     source: switch
@@ -58,7 +58,7 @@ render: |
           type: writesingle
           decode: int16
         scale: 10
-  curtailedpct: # the limitation ratio only applies while the feed-in limitation is enabled
+  curtailedpercent: # the limitation ratio only applies while the feed-in limitation is enabled
     source: go
     in:
     - name: ena

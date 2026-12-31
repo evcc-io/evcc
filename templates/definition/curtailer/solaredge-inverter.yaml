@@ -15,7 +15,7 @@ params:
     port: 1502
 render: |
   type: custom
-  curtailpct:
+  curtailpercent:
     source: sequence
     set:
       - source: modbus
@@ -33,7 +33,7 @@ render: |
             address: 61696 # Commit Power Control Settings
             type: writesingle
             encoding: uint16
-  curtailedpct:
+  curtailedpercent:
     source: calc
     min:
       - source: modbus

@@ -26,7 +26,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.C
 	}
 
 	if cc.Curtail != nil {
-		return nil, errors.New("curtail and curtailed have been renamed to curtailpct and curtailedpct")
+		return nil, errors.New("curtail and curtailed have been renamed to curtailpercent and curtailedpercent")
 	}
 
 	curtailS, curtailedG, err := cc.Curtailer.Configure(ctx)
@@ -35,7 +35,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.C
 	}
 
 	if curtailS == nil {
-		return nil, errors.New("missing curtailpct or curtailpower")
+		return nil, errors.New("missing curtailpercent or curtailpower")
 	}
 
 	return implement.Curtailer(

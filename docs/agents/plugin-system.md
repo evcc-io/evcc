@@ -65,13 +65,13 @@ themselves, evaluated per request (`util.ReplaceFormatted`: sprig, `addDate`,
 ### Curtailment
 
 `meter/measurement/curtailer.go` exposes `api.Curtailer` (percent of nominal power).
-Devices that take a percentage use `curtailpct` (setter) and `curtailedpct` (getter), the
+Devices that take a percentage use `curtailpercent` (setter) and `curtailedpercent` (getter), the
 setter value is available to scripts and templates as `curtail`.
 Devices that take a power limit use `curtailpower` (setter, W) and `curtailedpower`
 (getter, W) instead of converting in the template. The reference is `nominalpower`
 (number or getter, W), which templates have to pass explicitly.
 
-- `curtailpower` is written below 100 %. With `curtailpct` configured as well, `curtailpct`
+- `curtailpower` is written below 100 %. With `curtailpercent` configured as well, `curtailpercent`
   only switches the device limit on or off (`case: 100`), otherwise 100 % writes the
   nominal power
 - `curtailedpower` returns a negative value while the device limit is off, any value
@@ -80,7 +80,7 @@ Devices that take a power limit use `curtailpower` (setter, W) and `curtailedpow
 - Without `nominalpower` the device fails to start.
   It is read on use, use the `default` plugin to keep a rating read from the device
 - 0 % needs no nominal power. If the rating cannot be read, partial curtailment falls back
-  to 0 W (curtailing more than requested is compliant), releasing without `curtailpct` fails
+  to 0 W (curtailing more than requested is compliant), releasing without `curtailpercent` fails
 
 ## Param Suggestions and Discovery
 

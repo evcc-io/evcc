@@ -16,7 +16,7 @@ params:
     id: 0
 render: |
   type: custom
-  curtailpct:
+  curtailpercent:
     source: sequence
     set:
     # allowed feed-in power as percent of nominal (0-100 %)
@@ -51,7 +51,7 @@ render: |
             address: 40100 # Power control mode at grid connection point
             type: writesingle
             encoding: uint16
-  curtailedpct:
+  curtailedpercent:
     source: go
     in:
     - name: mode
