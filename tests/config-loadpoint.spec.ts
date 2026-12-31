@@ -673,7 +673,7 @@ test.describe("heating loadpoint", async () => {
     // set min temperature on main screen (stored in loadpoint device config)
     await page.goto("/");
     const settingsModal = page.getByTestId("loadpoint-settings-modal").first();
-    await page.getByTestId("loadpoint-settings-button").last().click();
+    await page.getByRole("button", { name: "Settings" }).click();
     await expectModalVisible(settingsModal);
     await settingsModal.getByLabel("Min. temperature").selectOption("50.0°C");
     await settingsModal.getByRole("button", { name: "Close" }).click();
@@ -682,7 +682,7 @@ test.describe("heating loadpoint", async () => {
     // min temperature survives restart
     await restart();
     await page.reload();
-    await page.getByTestId("loadpoint-settings-button").last().click();
+    await page.getByRole("button", { name: "Settings" }).click();
     await expectModalVisible(settingsModal);
     await expect(settingsModal.getByLabel("Min. temperature")).toHaveValue("50");
     await settingsModal.getByRole("button", { name: "Close" }).click();
@@ -695,7 +695,7 @@ test.describe("heating loadpoint", async () => {
     await lpModal.getByRole("button", { name: "Save" }).click();
     await expectModalHidden(lpModal);
     await page.goto("/");
-    await page.getByTestId("loadpoint-settings-button").last().click();
+    await page.getByRole("button", { name: "Settings" }).click();
     await expectModalVisible(settingsModal);
     await expect(settingsModal.getByLabel("Min. temperature")).toHaveValue("50");
     await settingsModal.getByRole("button", { name: "Close" }).click();
