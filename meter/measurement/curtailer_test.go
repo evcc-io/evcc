@@ -111,6 +111,23 @@ func TestCurtailPowerNominal(t *testing.T) {
 	require.ErrorIs(t, err, ErrMissingNominalPower)
 }
 
+func TestCurtailPowerNominalNumber(t *testing.T) {
+	for _, nominal := range []any{5000, int64(5000), 5000.0, "5000", map[string]any{"source": "const", "value": 5000}} {
+		cc := curtailer(t, map[string]any{
+			"curtailpower":   map[string]any{"source": "go", "script": "curtailPower"},
+			"curtailedpower": map[string]any{"source": "const", "value": "2500"},
+			"nominalpower":   nominal,
+		})
+
+		_, get, err := cc.Configure(context.TODO())
+		require.NoError(t, err)
+
+		percent, err := get()
+		require.NoError(t, err)
+		assert.Equal(t, int64(50), percent, "%T", nominal)
+	}
+}
+
 func TestCurtailPowerNominalUnavailable(t *testing.T) {
 	cc := curtailer(t, map[string]any{
 		"curtailpower":   map[string]any{"source": "go", "vm": "unavailable", "script": "curtailPower"},

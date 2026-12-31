@@ -23,7 +23,7 @@ type Curtailer struct {
 	CurtailPower   *plugin.Config // optional, power limit setter in W
 	CurtailedPower *plugin.Config // optional, power limit getter in W, negative or at least nominal power is uncurtailed
 	CurtailEnabled *plugin.Config // optional, limit getter is only read while true, uncurtailed otherwise
-	NominalPower   *plugin.Config // optional, W reference of 100 %, required with power based limits
+	NominalPower   any            // optional, W reference of 100 % as number or plugin, required with power based limits
 }
 
 // Configure returns the percent setter and getter
@@ -73,7 +73,12 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 		return curtailS, withEnabled(enabledG, curtailedG), nil
 	}
 
-	ratingG, err := cc.NominalPower.FloatGetter(ctx)
+	nominalPower, err := cc.nominalPower()
+	if err != nil {
+		return nil, nil, fmt.Errorf("nominalpower: %w", err)
+	}
+
+	ratingG, err := nominalPower.FloatGetter(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("nominalpower: %w", err)
 	}
@@ -183,6 +188,20 @@ func withEnabled(enabledG func() (bool, error), getPercent func() (int64, error)
 
 func isFinite(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+// nominalPower returns the plugin config, a plain number is a const
+func (cc *Curtailer) nominalPower() (*plugin.Config, error) {
+	switch v := cc.NominalPower.(type) {
+	case nil:
+		return nil, nil
+	case int, int64, float64, string:
+		return &plugin.Config{Source: "const", Other: map[string]any{"value": v}}, nil
+	default:
+		var res plugin.Config
+		err := util.DecodeOther(v, &res)
+		return &res, err
+	}
 }
 
 // Implement adds the curtailer capability. A power based curtailment without nominal power is skipped.

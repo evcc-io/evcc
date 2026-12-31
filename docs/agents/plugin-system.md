@@ -67,7 +67,7 @@ themselves, evaluated per request (`util.ReplaceFormatted`: sprig, `addDate`,
 `meter/measurement/curtailer.go` exposes `api.Curtailer` (percent of nominal power).
 Devices that take a power limit use `curtailpower` (setter, W) and `curtailedpower`
 (getter, W) instead of converting in the template. The reference is `nominalpower`
-(getter, W), which templates have to pass explicitly.
+(number or getter, W), which templates have to pass explicitly.
 
 - `curtailpower` is written below 100 %. With `curtail` configured as well, `curtail`
   only switches the device limit on or off (`case: 100`), otherwise 100 % writes the
