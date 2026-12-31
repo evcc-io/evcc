@@ -67,7 +67,7 @@
 				:id="`${idPrefix}Country`"
 				v-model="country"
 				class="form-select"
-				@change="timezonePrefilled && prefillTimezone()"
+				@change="onCountryChange"
 			>
 				<option value="">---</option>
 				<template v-if="browserCountry">
@@ -474,6 +474,9 @@ export default defineComponent({
 			if (!country || !COUNTRIES.includes(country)) return;
 			this.country = country;
 			this.prefillTimezone();
+		},
+		onCountryChange() {
+			if (this.timezonePrefilled) this.prefillTimezone();
 		},
 		prefillTimezone() {
 			if (this.timezone && !this.timezonePrefilled) return;
