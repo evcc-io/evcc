@@ -25,6 +25,7 @@ params:
         - 802:SocRsvMax
         - 802:SoCMax
       nan: true
+      nonzero: true # 0 is no valid upper limit, try the next point
 render: |
   {{- if eq .usage "battery" }}
   type: custom
