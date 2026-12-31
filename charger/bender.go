@@ -220,7 +220,11 @@ func NewBenderCC(ctx context.Context, settings modbus.TcpSettings, cache time.Du
 		if wb.proto15 {
 			wb.regCurr, wb.regPower = bendRegMennekesCurrentLimit10, bendRegMennekesPowerLimit
 
-			if b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesHemsMode, 1); err == nil && binary.BigEndian.Uint16(b) == 1 {
+			b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesHemsMode, 1)
+			if err != nil {
+				return nil, fmt.Errorf("energy management mode: %w", err)
+			}
+			if binary.BigEndian.Uint16(b) == 1 {
 				return nil, errors.New("energy management is read only, charger will ignore limits: turn on 'Energiemanagementsystem aktivieren' in the charger's web interface")
 			}
 		}
