@@ -45,7 +45,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 	}
 
 	if cc.Curtail != nil || cc.Curtailed != nil {
-		return nil, errors.New("curtail and curtailed have moved to a curtailer device")
+		return nil, errors.New("curtail and curtailed have moved to a curtailer device as curtailpercent and curtailedpercent")
 	}
 
 	// default soc limits (nil-preset avoids mapstructure coercing plugin config into the default's type)
