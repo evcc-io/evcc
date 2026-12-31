@@ -105,30 +105,64 @@ func TestBatterySocLimitsSunspec(t *testing.T) {
 	}
 }
 
-// TestSunspecBatteryControlMaxSocZero ensures that SoCMax is used if SocRsvMax is 0
-func TestSunspecBatteryControlMaxSocZero(t *testing.T) {
-	h, addr := serveSunspec(t)
+// TestSunspecBatteryControlSocLimits ensures that battery control writes the configured
+// limits or else the limits of the device, never the reserve it has written before
+func TestSunspecBatteryControlSocLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		minSoc, maxSoc int    // configured
+		rsvMax         uint16 // SocRsvMax
+		min, max       float64
+	}{
+		{"device", 0, 0, 90, 10, 90},
+		{"zero reserve max", 0, 0, 0, 10, 95},
+		{"configured", 20, 80, 90, 20, 80},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, addr := serveSunspec(t)
 
-	off := bytes.Index(h.slab, []byte{0x03, 0x22, 0, 62}) + 4 // model 802, length 62
-	require.Greater(t, off, 4)
-	binary.BigEndian.PutUint16(h.slab[off+2*5:], 90) // SoCMax
-	binary.BigEndian.PutUint16(h.slab[off+2*7:], 0)  // SocRsvMax
+			off := bytes.Index(h.slab, []byte{0x03, 0x22, 0, 62}) + 4 // model 802, length 62
+			require.Greater(t, off, 4)
+			for reg, val := range map[int]uint16{
+				5: 95, // SoCMax
+				6: 10, // SoCMin
+				7: tc.rsvMax,
+				8: 30, // SoCRsvMin, the previous reserve
+			} {
+				binary.BigEndian.PutUint16(h.slab[off+2*reg:], val)
+			}
 
-	tmpl, err := templates.ByName(templates.Meter, "sunspec-battery-control")
-	require.NoError(t, err)
-	host, port, err := net.SplitHostPort(addr)
-	require.NoError(t, err)
-	b, _, err := tmpl.RenderResult(templates.Meter, templates.RenderModeInstance, map[string]any{
-		"usage": "battery", "modbus": "tcpip", "host": host, "port": port, "id": 1,
-	})
-	require.NoError(t, err)
+			tmpl, err := templates.ByName(templates.Meter, "sunspec-battery-control")
+			require.NoError(t, err)
+			host, port, err := net.SplitHostPort(addr)
+			require.NoError(t, err)
+			b, _, err := tmpl.RenderResult(templates.Meter, templates.RenderModeInstance, map[string]any{
+				"usage": "battery", "modbus": "tcpip", "host": host, "port": port, "id": 1,
+				"minsoc": tc.minSoc, "maxsoc": tc.maxSoc,
+			})
+			require.NoError(t, err)
 
-	var conf map[string]any
-	require.NoError(t, yaml.Unmarshal(b, &conf))
-	cc := batterySocLimitsCtx{MinSoc: conf["minsoc"], MaxSoc: conf["maxsoc"]}
-	limits, err := cc.Decorator(t.Context())
-	require.NoError(t, err)
-	_, maxSoc, err := limits()
-	require.NoError(t, err)
-	require.Equal(t, 90.0, maxSoc)
+			var conf map[string]any
+			require.NoError(t, yaml.Unmarshal(b, &conf))
+			cc := batterySocLimitsCtx{MinSoc: conf["minsoc"], MaxSoc: conf["maxsoc"]}
+
+			limits, err := cc.Decorator(t.Context())
+			require.NoError(t, err)
+			minSoc, maxSoc, err := limits()
+			require.NoError(t, err)
+			require.Equal(t, tc.min, minSoc)
+			require.Equal(t, tc.max, maxSoc)
+
+			var written float64
+			ctrl, err := cc.LimitController(t.Context(), nil, func(soc float64) error {
+				written = soc
+				return nil
+			})
+			require.NoError(t, err)
+			require.NoError(t, ctrl(api.BatteryNormal))
+			require.Equal(t, tc.min, written)
+			require.NoError(t, ctrl(api.BatteryCharge))
+			require.Equal(t, tc.max, written)
+		})
+	}
 }
