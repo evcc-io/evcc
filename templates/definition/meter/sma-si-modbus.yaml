@@ -21,7 +21,7 @@ params:
   - preset: battery-params
   - name: capacity+sma
     advanced: true
-  - name: minsoc+sma
+  - name: minsoc+sma-si
   - name: maxchargepower+sma
   - name: maxdischargepower+sma
   - name: gridchargepower+set
