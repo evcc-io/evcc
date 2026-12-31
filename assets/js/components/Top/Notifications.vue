@@ -61,8 +61,7 @@
 											<router-link
 												:to="logLink(msg.area)"
 												class="text-muted"
-												>{{ areaLabel(msg) }}</router-link
-											>:
+												>{{ areaLabel(msg) }}</router-link>:
 										</template>
 										{{ line }}
 									</span>

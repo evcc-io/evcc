@@ -6,9 +6,22 @@ products:
 capabilities: ["mA", "1p3p", "meter"]
 requirements:
   description:
-    de: Zählerwerte benötigen Firmware 0.25 oder neuer.
-    en: Meter values require firmware 0.25 or later.
+    de: |
+      Zählerwerte benötigen Firmware 0.25 oder neuer.
+
+      Firmware neuer als 0.25 verlangt eine verschlüsselte Verbindung: Port 802, TLS (ohne Prüfung, das Zertifikat der Wallbox ist selbstsigniert) und ein eigenes Clientzertifikat. Über Port 502 sind dann nur noch Gerätedaten wie die Seriennummer lesbar.
+
+      Die Wallbox merkt sich den Schlüssel des ersten Clients und lehnt andere ab. Das Koppeln ist 60 Minuten nach dem Einschalten möglich. Zum Zurücksetzen den RFID-Master-Tag 15 bis 20 Sekunden an den Leser halten, während nicht geladen wird.
+    en: |
+      Meter values require firmware 0.25 or later.
+
+      Firmware newer than 0.25 requires an encrypted connection: port 802, TLS (without verification, the certificate of the wallbox is self-signed) and a client certificate of your own. Port 502 then only provides device data like the serial number.
+
+      The wallbox remembers the key of the first client and rejects others. Pairing is possible for 60 minutes after power-up. To reset it, hold the RFID master tag to the reader for 15 to 20 seconds while not charging.
   evcc: ["sponsorship"]
+discovery:
+  mdns: ["_modbus._tcp:EV11*"]
+  hostname: ["EV11-3-*"]
 protocols: [modbus]
 params:
   - name: modbus

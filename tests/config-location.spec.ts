@@ -91,7 +91,7 @@ test.describe("site location", () => {
 
     await modal.getByRole("button", { name: "Show on map" }).click();
     await expect(map).toBeVisible();
-    expect(requests.length).toBeGreaterThan(0);
+    await expect.poll(() => requests.length).toBeGreaterThan(0);
 
     // remove
     await modal.getByLabel("Location").fill("");

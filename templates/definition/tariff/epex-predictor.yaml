@@ -10,7 +10,7 @@ requirements:
     en: EPEX spot price predictions from epexpredictor.batzill.com
   evcc: ["skiptest"]
 group: price
-countries: ["DE", "AT", "NL", "BE", "SE", "DK"]
+countries: ["DE", "AT", "BE", "FR", "NL", "SE", "DK", "ES", "PT"]
 protocols: [http]
 cloud: true
 params:
@@ -23,7 +23,7 @@ params:
   - name: region
     example: DE
     type: choice
-    choice: ["DE", "AT", "NL", "BE", "SE1", "SE2", "SE3", "SE4", "DK1", "DK2"]
+    service: http/get?uri={uri}/openapi.json&jq=.components.schemas.PriceRegionName.enum&value=.
     required: true
   - preset: tariff-base
   - preset: tariff-features

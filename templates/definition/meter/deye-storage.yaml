@@ -69,24 +69,36 @@ render: |
         address: 186 # "PV1 input power"
         type: holding
         decode: uint16
+      block: # 186-189
+        register: 186
+        count: 4
     - source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
         address: 187 # "PV2 input power"
         type: holding
         decode: uint16
+      block: # 186-189
+        register: 186
+        count: 4
     - source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
         address: 188 # "PV3 input power"
         type: holding
         decode: uint16
+      block: # 186-189
+        register: 186
+        count: 4
     - source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
         address: 189 # "PV4 input power"
         type: holding
         decode: uint16
+      block: # 186-189
+        register: 186
+        count: 4
   energy:
     source: modbus
     {{- include "modbus" . | indent 2 }}

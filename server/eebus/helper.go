@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/cenkalti/backoff/v4"
-	eebusapi "github.com/enbility/eebus-go/api"
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	spineapi "github.com/enbility/spine-go/api"
-	"github.com/enbility/spine-go/model"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
+	spineapi "github.com/evcc-io/spine-go/api"
+	"github.com/evcc-io/spine-go/model"
 )
 
 // PhaseValues returns the values of the phases present, in phase order
@@ -87,7 +87,7 @@ func WriteFailsafeConsumptionLimit(ctx context.Context, log *util.Logger, uc uca
 
 	bo := backoff.NewExponentialBackOff(backoff.WithMaxElapsedTime(limitTimeout))
 	if err := backoff.Retry(func() error {
-		_, err := uc.WriteFailsafeConsumptionActivePowerLimit(entity, power)
+		_, err := uc.WriteFailsafeConsumptionActivePowerLimit(entity, power, nil)
 		return err
 	}, backoff.WithContext(bo, ctx)); err != nil && ctx.Err() == nil {
 		log.WARN.Printf("failsafe consumption limit: %v", err)

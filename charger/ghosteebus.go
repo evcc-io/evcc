@@ -7,13 +7,13 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/charger/ghostone"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/transport"
+	"github.com/evcc-io/spine-go/model"
 )
 
 // GhostEEBus charger implementation combining EEBus protocol for EV communication

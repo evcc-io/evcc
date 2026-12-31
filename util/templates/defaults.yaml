@@ -606,6 +606,9 @@ params:
     description:
       en: Latitude
       de: Breitengrad
+    help:
+      en: Suggested from the location in the site settings
+      de: Vorschlag aus der Position in den Standorteinstellungen
     type: float
     example: 55.7351
     service: location/lat
@@ -614,6 +617,9 @@ params:
     description:
       en: Longitude
       de: Längengrad
+    help:
+      en: Suggested from the location in the site settings
+      de: Vorschlag aus der Position in den Standorteinstellungen
     type: float
     example: 9.1275
     service: location/lon
@@ -1000,6 +1006,24 @@ modbus:
         en: Only with TLS encryption
       type: bool
       advanced: true
+    - name: clientcert
+      description:
+        de: Clientzertifikat
+        en: Client certificate
+      help:
+        de: PEM-Format, nur mit TLS-Verschlüsselung und falls das Gerät eines verlangt
+        en: PEM format, only with TLS encryption and if the device requires it
+      mask: true
+      advanced: true
+    - name: clientkey
+      description:
+        de: Privater Schlüssel des Clientzertifikats
+        en: Private key of the client certificate
+      help:
+        de: PEM-Format, ohne Passwort
+        en: PEM format, without password
+      mask: true
+      advanced: true
   types:
     rs485serial:
       description:
@@ -1033,6 +1057,8 @@ modbus:
           default: 502
         - name: tls
         - name: insecure
+        - name: clientcert
+        - name: clientkey
         - name: delay
         - name: timeout
     udp:

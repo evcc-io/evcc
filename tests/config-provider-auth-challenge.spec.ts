@@ -110,6 +110,29 @@ test.describe("provider auth challenge", async () => {
     await expect(providers.getByRole("button", { name: "disconnect" })).toBeVisible();
   });
 
+  test("password changed after login", async ({ page }) => {
+    const vehicleModal = await openStepOne(page, "challenge");
+    await vehicleModal.getByLabel("Password").fill("topsecret");
+    await vehicleModal.getByRole("button", { name: "Prepare connection" }).click();
+    const captcha = vehicleModal.getByLabel("Enter the characters shown in the image.");
+    await captcha.fill("1234");
+    await vehicleModal.getByRole("button", { name: "Continue" }).click();
+    await vehicleModal.getByLabel("Title").fill("Demo Car");
+
+    // wrong password leads back to step 1
+    await vehicleModal.getByLabel("Password").fill("wrong");
+    await vehicleModal.getByRole("button", { name: "Validate & save" }).click();
+    await expect(vehicleModal).toContainText("invalid credentials");
+    await expect(vehicleModal.getByLabel("Title")).not.toBeVisible();
+
+    await vehicleModal.getByLabel("Password").fill("topsecret");
+    await vehicleModal.getByRole("button", { name: "Prepare connection" }).click();
+    await captcha.fill("1234");
+    await vehicleModal.getByRole("button", { name: "Continue" }).click();
+    await expect(vehicleModal.getByLabel("Title")).toHaveValue("Demo Car");
+    await saveVehicle(page, vehicleModal);
+  });
+
   test("link and pasted code", async ({ page }) => {
     const vehicleModal = await openStepOne(page, "code");
     // credentials are not used by the code flow but the template requires them
