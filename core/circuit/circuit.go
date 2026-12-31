@@ -33,6 +33,7 @@ type Circuit struct {
 	maxPower      float64                 // max allowed power
 	getMaxCurrent func() (float64, error) // dynamic max allowed current
 	getMaxPower   func() (float64, error) // dynamic max allowed power
+	phases        int                     // phases of the connection, for converting a prospective charge power to current
 
 	current float64
 	power   float64
@@ -59,8 +60,10 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.C
 		MaxPower      float64        // the max allowed power
 		GetMaxCurrent *plugin.Config // dynamic max allowed current
 		GetMaxPower   *plugin.Config // dynamic max allowed power
+		Phases        int            // phases of the connection, 1 or 3
 		Timeout       time.Duration  // timeout between meter updates
 	}{
+		Phases:  3,
 		Timeout: time.Minute,
 	}
 
@@ -69,6 +72,10 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.C
 
 	if err := util.DecodeOther(other, &cc); err != nil {
 		return nil, err
+	}
+
+	if cc.Phases != 1 && cc.Phases != 3 {
+		return nil, fmt.Errorf("invalid phases: %d", cc.Phases)
 	}
 
 	var meter api.Meter
@@ -86,6 +93,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.C
 	if err != nil {
 		return nil, err
 	}
+	circuit.phases = cc.Phases
 
 	circuit.getMaxPower, err = cc.GetMaxPower.FloatGetter(ctx)
 	if err != nil {
@@ -121,6 +129,7 @@ func New(log *util.Logger, title string, maxCurrent, maxPower float64, meter api
 		maxPower:   maxPower,
 		meter:      meter,
 		timeout:    timeout,
+		phases:     3,
 	}
 
 	if maxPower == 0 {
@@ -271,6 +280,11 @@ func (c *Circuit) GetMaxCurrent() float64 {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.maxCurrent
+}
+
+// Phases returns the connection's phase count, for converting a prospective charge power to current
+func (c *Circuit) Phases() int {
+	return c.phases
 }
 
 // SetMaxCurrent sets the max current

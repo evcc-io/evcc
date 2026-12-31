@@ -1801,19 +1801,24 @@ func TestReapplySuggestionsExpireAfterOutage(t *testing.T) {
 func TestCircuitMaxImport(t *testing.T) {
 	for _, tc := range []struct {
 		power, current, expected float64
+		phases                   int
 	}{
-		{0, 0, 0},
-		{10000, 0, 10000},
-		{0, 20, 13800},
-		{10000, 20, 10000},
-		{20000, 20, 13800},
+		{0, 0, 0, 3},
+		{10000, 0, 10000, 3},
+		{0, 20, 13800, 3},
+		{10000, 20, 10000, 3},
+		{20000, 20, 13800, 3},
+		// a single-phase connection converts current at its actual phase count, not three
+		{0, 20, 4600, 1},
+		{10000, 50, 10000, 1},
 	} {
 		ctrl := gomock.NewController(t)
 		c := api.NewMockCircuit(ctrl)
 		c.EXPECT().EffectiveMaxPower().Return(tc.power)
 		c.EXPECT().GetMaxCurrent().Return(tc.current)
+		c.EXPECT().Phases().Return(tc.phases).AnyTimes()
 
-		assert.Equal(t, tc.expected, circuitMaxImport(c), "power %.0f current %.0f", tc.power, tc.current)
+		assert.Equal(t, tc.expected, circuitMaxImport(c), "power %.0f current %.0f phases %d", tc.power, tc.current, tc.phases)
 	}
 }
 
