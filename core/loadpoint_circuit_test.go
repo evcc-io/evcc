@@ -125,6 +125,50 @@ func TestSetLimitMeterlessBothCharging(t *testing.T) {
 	assert.Equal(t, 0.0, lp2.offeredCurrent)
 }
 
+// a charger that reports 3p measured current for a 1p-configured vehicle must not let
+// the circuit's power check understate the real power (#37642)
+func TestSetLimitUsesMeasuredPhasesForCircuitPower(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 0, 8000, nil, 0)
+	require.NoError(t, err)
+
+	vehicle := api.NewMockVehicle(ctrl)
+	vehicle.EXPECT().Phases().Return(1).AnyTimes()
+	vehicle.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+
+	charger := api.NewMockCharger(ctrl)
+
+	lp := &Loadpoint{
+		log:            util.NewLogger("lp"),
+		bus:            evbus.New(),
+		clock:          clock.New(),
+		charger:        charger,
+		vehicle:        vehicle,
+		circuit:        c,
+		wakeUpTimer:    NewTimer(),
+		minCurrent:     6,
+		maxCurrent:     16,
+		phases:         3,
+		measuredPhases: 3,
+		status:         api.StatusC,
+		enabled:        true,
+		offeredCurrent: 16,
+		chargePower:    11040, // 16A on 3p, same as a 1p-vehicle would wrongly calculate for 16A on 1p would be 3680W
+		chargeCurrents: []float64{16, 16, 16},
+	}
+
+	require.NoError(t, c.Update([]api.CircuitLoad{lp}))
+	assert.Equal(t, 11040.0, c.GetChargePower())
+
+	charger.EXPECT().MaxCurrent(gomock.Any()).DoAndReturn(func(current int64) error {
+		assert.LessOrEqual(t, current, int64(12), "circuit must reduce current to stay within the 8000W power limit at 3p")
+		return nil
+	})
+
+	require.NoError(t, lp.setLimit(16))
+}
+
 // A charging loadpoint measuring below its offer on a full circuit keeps its min current
 func TestSetLimitCircuitKeepsMinCurrent(t *testing.T) {
 	for _, tc := range []struct {

@@ -1085,7 +1085,9 @@ func (lp *Loadpoint) setLimit(current float64) error {
 	if lp.circuit != nil {
 		currentLimit := lp.circuit.ValidateCurrent(lp.actualMaxChargeCurrent(), current)
 
-		activePhases := lp.ActivePhases()
+		// a vehicle or charger phase setting below what is actually measured must not
+		// let the circuit convert the real current to a lower, understated power
+		activePhases := max(lp.ActivePhases(), lp.GetMeasuredPhases())
 		requestedPower := grid.CurrentToPower(current, activePhases)
 		powerLimit := lp.circuit.ValidatePower(lp.chargePower, requestedPower)
 
