@@ -78,6 +78,7 @@ const CURRENCY_SYMBOLS: Record<CURRENCY, string> = {
   UAH: "₴",
   RUB: "₽",
   KZT: "₸",
+  XPF: "F",
 };
 
 // list of currencies where energy price should be displayed in subunits (factor 100)
@@ -98,6 +99,7 @@ const ENERGY_PRICE_IN_SUBUNIT: Partial<Record<CURRENCY, string>> = {
   ZAR: "c", // South African cent
   TRY: "krş", // Türkiye kuruş
   BYN: "к.", // Belarusian kapeyka
+  XPF: "c",  // Francs Pacifique
 };
 
 export enum POWER_UNIT {

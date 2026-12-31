@@ -618,6 +618,7 @@ components:
         - UAH
         - RUB
         - KZT
+        - XPF
     DeviceColorEntry:
       description: Color assigned to a device for consistent UI display.
       type: object
