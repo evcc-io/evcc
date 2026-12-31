@@ -15,8 +15,8 @@ import (
 // ErrMissingNominalPower is returned when a power based curtailment has no nominal power to refer to
 var ErrMissingNominalPower = errors.New("curtailpower requires nominalpower")
 
-// ErrCurtailRenamed is returned for configurations from before curtail became the enable switch
-var ErrCurtailRenamed = errors.New("curtail requires curtailpercent or curtailpower: the percent keys curtail and curtailed have been renamed to curtailpercent and curtailedpercent")
+// ErrCurtailRenamed is returned if the switch keys, which were the percent keys before, are used without a limit
+var ErrCurtailRenamed = errors.New("curtail and curtailed require a limit in percent or W, the percent keys have been renamed to curtailpercent and curtailedpercent")
 
 // Curtailer configures EEG §9 curtailment, either as percent of nominal power or as power limit.
 // With curtail the limit is written below 100 % only, then enabled, and disabled at 100 %.
@@ -37,7 +37,8 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 	func() (int64, error),
 	error,
 ) {
-	if cc.Curtail != nil && cc.CurtailPercent == nil && cc.CurtailPower == nil {
+	if cc.Curtail != nil && cc.CurtailPercent == nil && cc.CurtailPower == nil ||
+		cc.Curtailed != nil && cc.CurtailedPercent == nil && cc.CurtailedPower == nil {
 		return nil, nil, ErrCurtailRenamed
 	}
 	if cc.Curtail != nil && cc.CurtailPercent != nil && cc.CurtailPower != nil {
@@ -82,12 +83,13 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 		return nil, nil, fmt.Errorf("curtailed: %w", err)
 	}
 
-	if enabledG != nil && curtailedG == nil && poweredG == nil {
-		return nil, nil, errors.New("curtailed requires curtailedpercent or curtailedpower")
+	hasSetter := curtailS != nil || powerS != nil
+	hasGetter := curtailedG != nil || poweredG != nil
+	if hasSetter && !hasGetter {
+		return nil, nil, errors.New("missing curtailedpercent or curtailedpower")
 	}
-
-	if (curtailS == nil && powerS == nil) != (curtailedG == nil && poweredG == nil) {
-		return nil, nil, errors.New("must have curtailpercent and curtailedpercent or none of both")
+	if hasGetter && !hasSetter {
+		return nil, nil, errors.New("missing curtailpercent or curtailpower")
 	}
 
 	if powerS == nil && poweredG == nil {

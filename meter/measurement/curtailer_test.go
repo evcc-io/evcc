@@ -363,3 +363,16 @@ func TestCurtailEnableRequiresLimit(t *testing.T) {
 	_, _, err = cc.Configure(context.TODO())
 	require.ErrorContains(t, err, "either curtailpercent or curtailpower")
 }
+
+func TestCurtailerIncomplete(t *testing.T) {
+	for key, missing := range map[string]string{
+		"curtailpercent":   "missing curtailedpercent or curtailedpower",
+		"curtailpower":     "missing curtailedpercent or curtailedpower",
+		"curtailedpercent": "missing curtailpercent or curtailpower",
+		"curtailedpower":   "missing curtailpercent or curtailpower",
+	} {
+		cc := curtailer(t, map[string]any{key: map[string]any{"source": "go", "script": "1"}, "nominalpower": 5000})
+		_, _, err := cc.Configure(context.TODO())
+		require.EqualError(t, err, missing, key)
+	}
+}
