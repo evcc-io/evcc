@@ -252,7 +252,7 @@ render: |
   batterymode:
     source: watchdog
     timeout: {{ .watchdog }}
-    reset: [ 1, 2, 4 ] # To keep charge (3) and discharge (5) modes active and not allow battery to revert 60310 to 2
+    reset: 1 # To keep (hold)charge and (hold)discharge modes active and not allow battery to revert 60310 to 2
     set:
       source: switch
       switch:
