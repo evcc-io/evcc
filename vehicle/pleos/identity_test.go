@@ -39,32 +39,53 @@ func TestIdentityToken(t *testing.T) {
 	token, err := v.Token()
 	require.NoError(t, err)
 
-	// credentials are sent using the API's field and header names
 	assert.Equal(t, "id", gotBody["clientId"])
 	assert.Equal(t, "secret", gotBody["clientSecret"])
-
 	assert.Equal(t, "secret-token", token.AccessToken)
 	assert.Equal(t, "Bearer", token.TokenType)
 
-	// expiry is defaulted to one hour when the response carries none
-	assert.WithinDuration(t, time.Now().Add(tokenExpiry*time.Second), token.Expiry, time.Minute)
+	assert.WithinDuration(t, time.Now().Add(tokenExpiry*time.Second), token.Expiry, time.Second)
 }
 
-// TestNewIdentity ensures a failed login attempt or rotated secret is not stuck in the cached identity
-func TestNewIdentity(t *testing.T) {
+func TestNewIdentityCredentialChange(t *testing.T) {
+	var gotSecrets []string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		gotSecrets = append(gotSecrets, body["clientSecret"])
+
+		if body["clientSecret"] != "right-secret" {
+			http.Error(w, "", http.StatusBadRequest)
+			return
+		}
+
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": map[string]any{
+				"accessToken": "right-token",
+				"tokenType":   "Bearer",
+			},
+		})
+	}))
+	defer srv.Close()
+
 	log := util.NewLogger("test")
 
-	first := NewIdentity(log, "kia", "id", "wrong-secret")
+	first := newIdentity(log, "kia", "id", "wrong-secret", srv.URL)
+	_, err := first.Token()
+	require.Error(t, err)
 
-	// identical credentials return the shared token source
-	require.Equal(t, first, NewIdentity(log, "kia", "id", "wrong-secret"))
+	second := newIdentity(log, "kia", "id", "right-secret", srv.URL)
+	token, err := second.Token()
+	require.NoError(t, err)
 
-	// changed credentials must not reuse the cached token source
-	second := NewIdentity(log, "kia", "id", "right-secret")
-	require.NotEqual(t, first, second)
+	assert.Equal(t, "right-token", token.AccessToken)
+	assert.Equal(t, []string{"wrong-secret", "right-secret"}, gotSecrets)
 
-	// the cache holds the credentials the token source was created for
+	require.Equal(t, first, second)
+	require.Equal(t, second, newIdentity(log, "kia", "id", "right-secret", srv.URL))
+
 	entry, ok := identities["kia.id"]
 	require.True(t, ok)
-	assert.Equal(t, "right-secret", entry.clientSecret)
+	assert.Equal(t, "right-secret", entry.id.clientSecret)
 }

@@ -17,14 +17,19 @@ const tokenExpiry = 3600
 
 type identity struct {
 	*request.Helper
-	brand, clientID, clientSecret string
-	uri                           string
+	brand, clientID string
+
+	// secretMu guards clientSecret, the only field written while the identity is in use
+	secretMu     sync.Mutex
+	clientSecret string
+	uri          string
 }
 
-// identityEntry caches the token source together with the credentials it was created for
+// identityEntry keeps the identity next to the shared token source; existing vehicles
+// keep using the same source when the credentials are adopted in place
 type identityEntry struct {
-	clientSecret string
-	ts           oauth2.TokenSource
+	id *identity
+	ts oauth2.TokenSource
 }
 
 var (
@@ -33,15 +38,19 @@ var (
 )
 
 // NewIdentity returns the personal-token source shared by all vehicles of an api key, a new token revokes the previous one
-// A cached identity is only reused when the clientSecret still matches; otherwise it is replaced with an identity
-// created from the new credentials so that failed logins or rotated secrets are not stuck for the process lifetime
+// Credentials changed by configuration are adopted in place, so failed logins or rotated secrets recover with the next token request
 // https://document.pleos.ai/en/api-reference/vehicle-data-api/getting-started/for-private-users/authorization
 func NewIdentity(log *util.Logger, brand, clientID, clientSecret string) oauth2.TokenSource {
+	return newIdentity(log, brand, clientID, clientSecret, BaseURL+"/auth/personal-token")
+}
+
+func newIdentity(log *util.Logger, brand, clientID, clientSecret, uri string) oauth2.TokenSource {
 	mu.Lock()
 	defer mu.Unlock()
 
 	subject := brand + "." + clientID
-	if entry, ok := identities[subject]; ok && entry.clientSecret == clientSecret {
+	if entry, ok := identities[subject]; ok {
+		entry.id.updateSecret(clientSecret)
 		return entry.ts
 	}
 
@@ -50,23 +59,36 @@ func NewIdentity(log *util.Logger, brand, clientID, clientSecret string) oauth2.
 		brand:        brand,
 		clientID:     clientID,
 		clientSecret: clientSecret,
-		uri:          BaseURL + "/auth/personal-token",
+		uri:          uri,
 	}
 
 	ts := oauth2.ReuseTokenSource(nil, oauth.Redacted(log, v))
-	identities[subject] = identityEntry{clientSecret: clientSecret, ts: ts}
+	identities[subject] = identityEntry{id: v, ts: ts}
 
 	return ts
 }
 
+// updateSecret adopts rotated or corrected credentials; the token issued before
+// remains valid until the shared token source's next regular re-login
+func (v *identity) updateSecret(clientSecret string) {
+	v.secretMu.Lock()
+	defer v.secretMu.Unlock()
+
+	v.clientSecret = clientSecret
+}
+
 // Token implements oauth2.TokenSource
 func (v *identity) Token() (*oauth2.Token, error) {
+	v.secretMu.Lock()
+	clientSecret := v.clientSecret
+	v.secretMu.Unlock()
+
 	data := struct {
 		ClientID     string `json:"clientId"`
 		ClientSecret string `json:"clientSecret"`
 	}{
 		ClientID:     v.clientID,
-		ClientSecret: v.clientSecret,
+		ClientSecret: clientSecret,
 	}
 
 	req, _ := request.New(http.MethodPost, v.uri, request.MarshalJSON(data), map[string]string{
