@@ -117,9 +117,6 @@ params:
     type: choice
     choice: ["1", "2", "3"]
   - name: phases+circuit # a circuit's own connection, not a vehicle's or charger's
-    description:
-      de: Phasenanzahl
-      en: Phase count
     help:
       de: Phasenanzahl des Anschlusses dieses Stromkreises. Wird genutzt, um eine geplante Ladeleistung in Strom umzurechnen.
       en: Phase count of this circuit's connection. Used to convert a planned charge power to current.
