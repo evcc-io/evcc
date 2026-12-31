@@ -14,6 +14,9 @@ params:
     id: 1
   - preset: battery-params
   - name: minsoc+set
+    help:
+      de: ... Ohne Angabe gilt das Minimum des Herstellers. Eine am Gerät eingestellte Reserve wird überschrieben.
+      en: ... If empty, the manufacturer minimum is used. A reserve configured on the device is overwritten.
     default:
       source: sunspec
       value: 802:SoCMin # not SoCRsvMin, battery control writes it via limitsoc
