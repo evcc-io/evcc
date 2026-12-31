@@ -1511,7 +1511,7 @@ export interface EnergyByDay {
 export interface SolarDetails {
   /** Correction factor applied to the forecast based on past production. */
   scale?: number;
-  /** Expected production per day, starting today. */
+  /** Expected production per day, starting today. Adjusted to real production data if enabled. */
   days?: EnergyByDay[];
 }
 
