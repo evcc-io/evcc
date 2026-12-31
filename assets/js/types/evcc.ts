@@ -333,7 +333,7 @@ export interface State {
   batteryDischargeControl?: boolean;
   /** Home battery is allowed to discharge to the grid (experimental). */
   batteryGridDischarge?: boolean;
-  /** Solar forecast is adjusted to real production data (experimental). */
+  /** Solar forecast is adjusted to real production data. */
   solarAdjusted?: boolean;
   /** Price or emission limit for charging the home battery from grid. */
   batteryGridChargeLimit?: number | null;
@@ -1521,7 +1521,7 @@ export interface Forecast {
   grid?: ForecastSlot[];
   /** CO₂ emission forecast in g/kWh per time slot. */
   co2?: ForecastSlot[];
-  /** Solar production forecast. Expected power over time. */
+  /** Solar production forecast. Expected power over time. Adjusted to real production data if enabled. */
   solar?: TimeseriesEntry[];
   /** Solar production forecast per day. */
   solarDetails?: SolarDetails;

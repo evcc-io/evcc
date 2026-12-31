@@ -32,7 +32,7 @@
 					edge-to-edge
 					class="box-pull-out mb-4"
 				>
-					<template v-if="showSolarAdjust" #actions>
+					<template #actions>
 						<div class="form-check form-switch mb-0 text-nowrap">
 							<input
 								id="solarForecastAdjust"
@@ -241,9 +241,6 @@ export default defineComponent({
 		currency() {
 			return store.state?.currency;
 		},
-		experimental() {
-			return store.state?.experimental;
-		},
 		solarAdjusted() {
 			return store.state?.solarAdjusted;
 		},
@@ -260,9 +257,6 @@ export default defineComponent({
 				return isStaticTariff(this.forecast.feedin);
 			}
 			return true;
-		},
-		showSolarAdjust() {
-			return !!this.forecast.solar && this.experimental;
 		},
 		solar() {
 			return this.forecast.solar;
