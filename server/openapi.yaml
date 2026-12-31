@@ -948,7 +948,7 @@ paths:
           $ref: "#/components/responses/NumberResult"
   /session/{id}:
     parameters:
-      - $ref: "#/components/parameters/id"
+      - $ref: "#/components/parameters/sessionId"
     put:
       operationId: updateSession
       summary: Update charging session
@@ -2211,6 +2211,11 @@ components:
       type: integer
       example: 1
       minimum: 1
+    SessionId:
+      description: Session id, as returned by GET /sessions.
+      type: integer
+      example: 1
+      minimum: 1
     LoadpointName:
       externalDocs:
         url: https://docs.evcc.io/en/reference/configuration/loadpoints#title
@@ -2347,6 +2352,13 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Id"
+    sessionId:
+      name: id
+      description: Session id, as returned by GET /sessions
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/SessionId"
     phases:
       name: phases
       description: "Number of phases. (0: auto, 1: 1-phase, 3: 3-phase)"
@@ -2465,7 +2477,7 @@ components:
         type: number
     enable:
       name: enable
-      description: "Charging mode."
+      description: "Enable (true) or disable (false)."
       in: path
       required: true
       schema:
