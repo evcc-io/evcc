@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 
@@ -11,7 +12,7 @@ import (
 
 // SMA provider
 type SMA struct {
-	device *sma.Device
+	values func() (map[sunny.ValueID]any, error)
 	value  sunny.ValueID
 	scale  float64
 }
@@ -46,16 +47,18 @@ func NewSMAFromConfig(other map[string]any) (Plugin, error) {
 	}
 	switch {
 	case cc.URI != "":
-		o.device, err = discoverer.DeviceByIP(cc.URI, cc.Password)
-		if err != nil {
-			return nil, err
+		// does not change the password of a configured device, an empty password is the default
+		password := cmp.Or(cc.Password, "0000")
+		o.values = func() (map[sunny.ValueID]any, error) {
+			return discoverer.ReadValues(cc.URI, password)
 		}
 
 	case cc.Serial > 0:
-		o.device = discoverer.DeviceBySerial(cc.Serial, cc.Password)
-		if o.device == nil {
+		device := discoverer.DeviceBySerial(cc.Serial, cc.Password)
+		if device == nil {
 			return nil, fmt.Errorf("device not found: %d", cc.Serial)
 		}
+		o.values = device.Values
 
 	default:
 		return nil, errors.New("missing uri or serial")
@@ -71,7 +74,7 @@ var _ FloatGetter = (*SMA)(nil)
 // FloatGetter creates handler for float64
 func (p *SMA) FloatGetter() (func() (float64, error), error) {
 	return func() (float64, error) {
-		values, err := p.device.Values()
+		values, err := p.values()
 		if err != nil {
 			return 0, err
 		}

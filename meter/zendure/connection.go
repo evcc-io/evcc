@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"dario.cat/mergo"
 	"github.com/evcc-io/evcc/plugin/mqtt"
 	"github.com/evcc-io/evcc/util"
 )
@@ -75,7 +74,8 @@ func (c *Connection) handler(data string) {
 	}
 
 	c.data.SetFunc(func(v Data) Data {
-		if err := mergo.Merge(&v, res.Data, mergo.WithOverride); err != nil {
+		// messages are partial, update only the values they contain, including zeros
+		if err := json.Unmarshal([]byte(data), &v); err != nil {
 			c.log.ERROR.Println(err)
 		}
 

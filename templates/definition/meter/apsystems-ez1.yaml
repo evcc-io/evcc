@@ -24,9 +24,9 @@ render: |
     uri: http://{{ .host }}:8050/getOutputData
     jq: .data.te1+.data.te2
   maxacpower: # nameplate rating, getMaxPower would be the user limit, a configured value overrides it
-    source: fallback
+    source: default
     value: {{ .maxacpower }}
-    fallback:
+    default:
       source: http
       uri: http://{{ .host }}:8050/getDeviceInfo
       jq: .data.maxPower | tonumber

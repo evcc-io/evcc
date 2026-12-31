@@ -2,6 +2,7 @@ package modbus
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -29,25 +30,29 @@ const (
 // RTU field is included for compatibility with modbus.tpl which renders rtu: false for TCP
 // TODO remove RTU field (https://github.com/evcc-io/evcc/issues/3360)
 type TcpSettings struct {
-	URI      string
-	ID       uint8
-	RTU      *bool `mapstructure:"rtu"`
-	TLS      bool  `mapstructure:"tls"`
-	Insecure bool
-	Delay    time.Duration
-	Timeout  time.Duration
+	URI        string
+	ID         uint8
+	RTU        *bool `mapstructure:"rtu"`
+	TLS        bool  `mapstructure:"tls"`
+	Insecure   bool
+	ClientCert string
+	ClientKey  string
+	Delay      time.Duration
+	Timeout    time.Duration
 }
 
 // Connection creates a modbus TCP connection from the settings
 func (s TcpSettings) Connection(ctx context.Context) (*Connection, error) {
 	settings := Settings{
-		ID:       s.ID,
-		URI:      s.URI,
-		RTU:      s.RTU,
-		TLS:      s.TLS,
-		Insecure: s.Insecure,
-		Delay:    s.Delay,
-		Timeout:  s.Timeout,
+		ID:         s.ID,
+		URI:        s.URI,
+		RTU:        s.RTU,
+		TLS:        s.TLS,
+		Insecure:   s.Insecure,
+		ClientCert: s.ClientCert,
+		ClientKey:  s.ClientKey,
+		Delay:      s.Delay,
+		Timeout:    s.Timeout,
 	}
 
 	return settings.Connection(ctx, Tcp)
@@ -55,18 +60,20 @@ func (s TcpSettings) Connection(ctx context.Context) (*Connection, error) {
 
 // Settings contains the ModBus settings
 type Settings struct {
-	ID        uint8         `json:"id,omitempty" yaml:",omitempty"`
-	SubDevice int           `json:"subdevice,omitempty" yaml:",omitempty"`
-	URI       string        `json:"uri,omitempty" yaml:",omitempty"`
-	Device    string        `json:"device,omitempty" yaml:",omitempty"`
-	Comset    string        `json:"comset,omitempty" yaml:",omitempty"`
-	Baudrate  int           `json:"baudrate,omitempty" yaml:",omitempty"`
-	UDP       bool          `json:"udp,omitempty" yaml:",omitempty"`
-	RTU       *bool         `json:"rtu,omitempty" yaml:",omitempty"`
-	TLS       bool          `json:"tls,omitempty" yaml:",omitempty"`
-	Insecure  bool          `json:"insecure,omitempty" yaml:",omitempty"`
-	Delay     time.Duration `json:"delay,omitempty" yaml:",omitempty"`
-	Timeout   time.Duration `json:"timeout,omitempty" yaml:",omitempty"`
+	ID         uint8         `json:"id,omitempty" yaml:",omitempty"`
+	SubDevice  int           `json:"subdevice,omitempty" yaml:",omitempty"`
+	URI        string        `json:"uri,omitempty" yaml:",omitempty"`
+	Device     string        `json:"device,omitempty" yaml:",omitempty"`
+	Comset     string        `json:"comset,omitempty" yaml:",omitempty"`
+	Baudrate   int           `json:"baudrate,omitempty" yaml:",omitempty"`
+	UDP        bool          `json:"udp,omitempty" yaml:",omitempty"`
+	RTU        *bool         `json:"rtu,omitempty" yaml:",omitempty"`
+	TLS        bool          `json:"tls,omitempty" yaml:",omitempty"`
+	Insecure   bool          `json:"insecure,omitempty" yaml:",omitempty"`
+	ClientCert string        `json:"-" yaml:",omitempty"` // not published with the modbus proxy settings
+	ClientKey  string        `json:"-" yaml:",omitempty"`
+	Delay      time.Duration `json:"delay,omitempty" yaml:",omitempty"`
+	Timeout    time.Duration `json:"timeout,omitempty" yaml:",omitempty"`
 }
 
 // Connection creates a modbus connection from the settings, applying delay and timeout.
@@ -251,6 +258,10 @@ func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*met
 		return nil, errors.New("invalid modbus configuration: insecure requires tls")
 	}
 
+	if (cfg.ClientCert != "" || cfg.ClientKey != "") && !cfg.TLS {
+		return nil, errors.New("invalid modbus configuration: client certificate requires tls")
+	}
+
 	if cfg.Device != "" {
 		switch strings.ToUpper(cfg.Comset) {
 		case "8N1", "8E1", "8N2":
@@ -302,8 +313,24 @@ func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*met
 			if cfg.Insecure {
 				key += "+insecure"
 			}
+
 			// #nosec G402 -- opt-in for devices with self-signed certificates
-			opts = append(opts, gridx.WithTLSConfig(&tls.Config{InsecureSkipVerify: cfg.Insecure}))
+			tlsConfig := &tls.Config{InsecureSkipVerify: cfg.Insecure}
+
+			if cfg.ClientCert != "" || cfg.ClientKey != "" {
+				cert, err := tls.X509KeyPair([]byte(cfg.ClientCert), []byte(cfg.ClientKey))
+				if err != nil {
+					return nil, fmt.Errorf("invalid client certificate: %w", err)
+				}
+
+				// not Certificates: those are withheld if the device announces CAs that did not sign them
+				tlsConfig.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+					return &cert, nil
+				}
+				key += fmt.Sprintf("+%x", sha256.Sum256(cert.Certificate[0]))
+			}
+
+			opts = append(opts, gridx.WithTLSConfig(tlsConfig))
 		}
 
 		// use retry outside of grid-x/modbus: recovery timeouts stay 0, same handler for plain and tls

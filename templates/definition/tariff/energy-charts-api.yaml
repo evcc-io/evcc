@@ -56,8 +56,9 @@ render: |
     uri: https://api.energy-charts.info/price?bzn={{ .bzn }}&end={{ `{{ addDate now 0 0 1 | date "2006-01-02" }}` }}
     cache: 1h
     jq: |
-      [.unix_seconds, .price] | transpose | map({
-        "start": .[0] | todate,
-        "end":   .[0]+900 | todate,
-        "value": .[1]/1000
-      }) | tostring
+      [.unix_seconds, .price] | transpose
+      | until(.[-1][1] != null; if length == 0 then error("no prices") else .[:-1] end)
+      | [foreach .[] as [$ts, $price] (null; if $price != null then {value: ($price/1000)} elif . then .estimate = true else . end; select(. != null) | {
+        "start": $ts | todate,
+        "end":   $ts+900 | todate
+      } + .)] | tostring

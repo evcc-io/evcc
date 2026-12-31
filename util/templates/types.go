@@ -30,18 +30,20 @@ const (
 	ModbusKeyTCPIP       = "tcpip"
 	ModbusKeyUDP         = "udp"
 
-	ModbusParamId       = "id"
-	ModbusParamDevice   = "device"
-	ModbusParamBaudrate = "baudrate"
-	ModbusParamComset   = "comset"
-	ModbusParamURI      = "uri"
-	ModbusParamHost     = "host"
-	ModbusParamPort     = "port"
-	ModbusParamRTU      = "rtu"
-	ModbusParamTLS      = "tls"
-	ModbusParamInsecure = "insecure"
-	ModbusParamDelay    = "delay"
-	ModbusParamTimeout  = "timeout"
+	ModbusParamId         = "id"
+	ModbusParamDevice     = "device"
+	ModbusParamBaudrate   = "baudrate"
+	ModbusParamComset     = "comset"
+	ModbusParamURI        = "uri"
+	ModbusParamHost       = "host"
+	ModbusParamPort       = "port"
+	ModbusParamRTU        = "rtu"
+	ModbusParamTLS        = "tls"
+	ModbusParamInsecure   = "insecure"
+	ModbusParamClientCert = "clientcert"
+	ModbusParamClientKey  = "clientkey"
+	ModbusParamDelay      = "delay"
+	ModbusParamTimeout    = "timeout"
 )
 
 const (
@@ -57,7 +59,8 @@ var (
 	ModbusParams = []string{
 		ModbusParamId, ModbusParamDevice, ModbusParamBaudrate, ModbusParamComset,
 		ModbusParamURI, ModbusParamHost, ModbusParamPort, ModbusParamRTU,
-		ModbusParamTLS, ModbusParamInsecure, ModbusParamDelay, ModbusParamTimeout,
+		ModbusParamTLS, ModbusParamInsecure, ModbusParamClientCert, ModbusParamClientKey,
+		ModbusParamDelay, ModbusParamTimeout,
 	}
 
 	ModbusConnectionTypes = []string{
@@ -242,6 +245,10 @@ type Param struct {
 	Fallback    bool         `json:",omitempty"` // an empty value is read from the device at runtime, the service provides the same value
 	Pattern     *Pattern     `json:",omitempty"` // regex pattern and examples for input validation
 
+	// plugin config reading an empty value from the device, set by a `default` mapping
+	DefaultFrom map[string]any `yaml:"-" json:"-"`
+	Requires    []string       `yaml:"-" json:",omitempty"` // required params DefaultFrom depends on, set when loading the template
+
 	// TODO move somewhere else should not be part of the param definition
 	Baudrate int    `json:",omitempty"` // device specific default for modbus RS485 baudrate
 	Comset   string `json:",omitempty"` // device specific default for modbus RS485 comset
@@ -289,6 +296,11 @@ func (p *Param) OverwriteProperties(withParam Param) {
 	p.Description.inherit(withParam.Description)
 	p.Help.inherit(withParam.Help)
 
+	// an inherited default like maxsoc 100 would count as configured and prevent reading the device
+	if p.DefaultFrom != nil && withParam.Default != "" {
+		withParam.Default = "0"
+	}
+
 	if err := mergo.Merge(p, &withParam); err != nil {
 		panic(err)
 	}
@@ -335,6 +347,21 @@ func (p *Param) IsZero(s string) bool {
 }
 
 // yamlQuote quotes strings for yaml if they would otherwise by modified by the unmarshaler
+// validateType checks that the value of a numeric param is a number
+func (p *Param) validateType(value string) error {
+	var err error
+	switch p.Type {
+	case TypeInt:
+		_, err = cast.ToInt64E(value)
+	case TypeFloat:
+		_, err = cast.ToFloat64E(value)
+	}
+	if err != nil {
+		return fmt.Errorf("%s is not a valid %s", value, strings.ToLower(p.Type.String()))
+	}
+	return nil
+}
+
 func (p *Param) yamlQuote(value string) string {
 	if p.Type != TypeString {
 		return value

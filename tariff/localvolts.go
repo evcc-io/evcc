@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -37,10 +38,10 @@ type LocalVolts struct {
 var _ api.Tariff = (*LocalVolts)(nil)
 
 func init() {
-	registry.Add("localvolts", NewLocalVoltsFromConfig)
+	registry.AddCtx("localvolts", NewLocalVoltsFromConfig)
 }
 
-func NewLocalVoltsFromConfig(other map[string]any) (api.Tariff, error) {
+func NewLocalVoltsFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		embed   `mapstructure:",squash"`
 		ApiKey  string
@@ -88,18 +89,18 @@ func NewLocalVoltsFromConfig(other map[string]any) (api.Tariff, error) {
 		}),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *LocalVolts) run(done chan error) {
+func (t *LocalVolts) run(ctx context.Context, done chan error) {
 	var once sync.Once
 
-	for tick := time.Tick(time.Minute); ; <-tick {
+	for range ticks(ctx, time.Minute) {
 		var res []localVoltsInterval
 
 		if err := backoff.Retry(func() error {
 			return backoffPermanentError(t.GetJSON(t.uri, &res))
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

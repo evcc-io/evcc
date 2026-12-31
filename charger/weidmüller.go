@@ -159,13 +159,7 @@ func (wb *Weidmüller) heartbeat(ctx context.Context, timeout time.Duration) {
 	binary.BigEndian.PutUint16(b[0:], wmTimeout&0xffff)
 	binary.BigEndian.PutUint16(b[2:], wmTimeout>>16)
 
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, timeout) {
 		if _, err := wb.conn.WriteMultipleRegisters(wmRegTimeout, 2, b); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}

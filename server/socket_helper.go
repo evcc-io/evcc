@@ -36,8 +36,9 @@ func socketEncode(key string, pval any) string {
 		err error
 	)
 
-	// unwrap slices
-	if rv := reflect.ValueOf(pval); pval != nil && rv.Kind() == reflect.Slice && !rv.IsNil() {
+	// unwrap slices unless they marshal themselves
+	_, marshaler := pval.(json.Marshaler)
+	if rv := reflect.ValueOf(pval); pval != nil && !marshaler && rv.Kind() == reflect.Slice && !rv.IsNil() {
 		val, err = encodeSliceAsString(pval)
 	} else {
 		val, err = encodeAsString(pval)
