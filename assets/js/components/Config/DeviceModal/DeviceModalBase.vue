@@ -57,6 +57,10 @@
 					{{ $t("config.general.typeDeprecated", { type: values.type }) }}
 				</p>
 
+				<div v-if="template?.Deprecated" class="alert alert-warning my-4" role="alert">
+					{{ $t("config.general.templateDeprecated") }}
+				</div>
+
 				<YamlEntry
 					v-if="showYamlInput"
 					v-model="values.yaml"
