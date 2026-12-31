@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { start, stop, baseUrl } from "./evcc";
-import { expectModalVisible } from "./utils";
+import { expectModalVisible, expectDatalistOptions } from "./utils";
 
 test.use({ baseURL: baseUrl() });
 
@@ -87,7 +87,7 @@ test.describe("modbus service expansion", async () => {
     await meterModal.getByLabel("Modbus ID").fill("3");
     await meterModal.getByLabel("Modbus ID").blur();
     // new value has arrived and is only offered
-    await expect(meterModal.locator("option[value='100,id:3,tcp']")).toHaveCount(1);
+    await expectDatalistOptions(value, ["100,id:3,tcp"]);
     await expect(value).toHaveValue("custom");
   });
 

@@ -458,8 +458,8 @@ export default defineComponent({
 			serviceValuesTimer: null as Timeout | null,
 			// params whose service announced more values
 			serviceLoading: {} as Record<string, boolean>,
-			// last auto-applied service value by param and the request it came from
-			autoFilled: {} as Record<string, { value: string; request: string }>,
+			// last evaluated request by param, and the value auto-applied from it
+			autoFilled: {} as Record<string, { value?: string; request: string }>,
 			adminPasswordValue: "",
 			adminPasswordRequired: false,
 			adminPasswordInvalid: false,
@@ -1234,6 +1234,11 @@ export default defineComponent({
 			const defaults = serviceDefaults(this.serviceValues[paramName]);
 			// single service value only, readonly fields always mirror it
 			const fill = defaults.length === 1 && (param.Readonly || !current || untouched);
+			// clearing a typed or saved value must not trigger the auto-fill
+			if (!fill && current && !untouched) {
+				this.autoFilled[paramName] = { request };
+				return;
+			}
 			// without a new value, remove the one of the previous connection
 			if (!fill && (!untouched || previous.request === request)) return;
 

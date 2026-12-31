@@ -142,6 +142,41 @@ test.describe("config param service", async () => {
     await expect(valueField).toHaveValue("");
   });
 
+  test("cleared typed value stays empty", async ({ page }) => {
+    const meterModal = await openMeterModal(page);
+    const credentials = meterModal.getByLabel("Credentials");
+    await expect(credentials).toHaveValue("user=");
+
+    await credentials.fill("custom");
+    await meterModal.getByLabel("Username").fill("admin");
+    await expectDatalistOptions(credentials, ["user=admin"]);
+
+    await credentials.clear();
+    await meterModal.getByLabel("Country").fill("germany");
+    // service values are updated
+    await expectDatalistOptions(meterModal.getByLabel("City"), ["berlin", "munich", "hamburg"]);
+    await expect(credentials).toHaveValue("");
+  });
+
+  test("cleared value entered before first read stays empty", async ({ page }) => {
+    const echo = "**/api/config/service/demo/echo*";
+    await page.route(echo, (route) => route.fulfill({ status: 500 }));
+    const meterModal = await openMeterModal(page);
+    const credentials = meterModal.getByLabel("Credentials");
+    await expect(meterModal.getByLabel("Important value")).toHaveValue("demo-value");
+
+    await credentials.fill("custom");
+    await page.unroute(echo);
+    await meterModal.getByLabel("Username").fill("admin");
+    await expectDatalistOptions(credentials, ["user=admin"]);
+
+    await credentials.clear();
+    await meterModal.getByLabel("Country").fill("germany");
+    // service values are updated
+    await expectDatalistOptions(meterModal.getByLabel("City"), ["berlin", "munich", "hamburg"]);
+    await expect(credentials).toHaveValue("");
+  });
+
   test("failed read keeps value", async ({ page }) => {
     const meterModal = await openMeterModal(page);
     const valueField = meterModal.getByLabel("Important value");
