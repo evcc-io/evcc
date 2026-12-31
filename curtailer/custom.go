@@ -30,7 +30,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.C
 	}
 
 	if curtailS == nil {
-		return nil, errors.New("missing curtailpercent or curtailpower")
+		return nil, errors.New("missing curtail")
 	}
 
 	return implement.Curtailer(

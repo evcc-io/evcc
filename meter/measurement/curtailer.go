@@ -16,14 +16,14 @@ import (
 var ErrMissingNominalPower = errors.New("curtailpower requires nominalpower")
 
 // Curtailer configures EEG §9 curtailment, either as percent of nominal power or as power limit.
-// With curtailPower the limit is written in W below 100 %, curtailPercent then only enables or disables it.
+// With curtailPower the limit is written in W below 100 %, curtail then only enables or disables it.
 type Curtailer struct {
-	CurtailPercent   *plugin.Config // optional, percent setter
-	CurtailedPercent *plugin.Config // optional, percent getter
-	CurtailPower     *plugin.Config // optional, power limit setter in W
-	CurtailedPower   *plugin.Config // optional, power limit getter in W, negative or at least nominal power is uncurtailed
-	CurtailEnabled   *plugin.Config // optional, limit getter is only read while true, uncurtailed otherwise
-	NominalPower     any            // optional, W reference of 100 % as number or plugin, required with power based limits
+	Curtail        *plugin.Config // optional, percent setter
+	Curtailed      *plugin.Config // optional, percent getter
+	CurtailPower   *plugin.Config // optional, power limit setter in W
+	CurtailedPower *plugin.Config // optional, power limit getter in W, negative or at least nominal power is uncurtailed
+	CurtailEnabled *plugin.Config // optional, limit getter is only read while true, uncurtailed otherwise
+	NominalPower   any            // optional, W reference of 100 % as number or plugin, required with power based limits
 }
 
 // Configure returns the percent setter and getter
@@ -32,14 +32,14 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 	func() (int64, error),
 	error,
 ) {
-	curtailS, err := cc.CurtailPercent.IntSetter(ctx, "curtailPercent")
+	curtailS, err := cc.Curtail.IntSetter(ctx, "curtail")
 	if err != nil {
-		return nil, nil, fmt.Errorf("curtailpercent: %w", err)
+		return nil, nil, fmt.Errorf("curtail: %w", err)
 	}
 
-	curtailedG, err := cc.CurtailedPercent.IntGetter(ctx)
+	curtailedG, err := cc.Curtailed.IntGetter(ctx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("curtailedpercent: %w", err)
+		return nil, nil, fmt.Errorf("curtailed: %w", err)
 	}
 
 	powerS, err := cc.CurtailPower.FloatSetter(ctx, "curtailPower")
@@ -53,7 +53,7 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 	}
 
 	if curtailedG != nil && poweredG != nil {
-		return nil, nil, errors.New("must have either curtailedpercent or curtailedpower")
+		return nil, nil, errors.New("must have either curtailed or curtailedpower")
 	}
 
 	enabledG, err := cc.CurtailEnabled.BoolGetter(ctx)
@@ -62,11 +62,11 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 	}
 
 	if enabledG != nil && curtailedG == nil && poweredG == nil {
-		return nil, nil, errors.New("curtailenabled requires curtailedpercent or curtailedpower")
+		return nil, nil, errors.New("curtailenabled requires curtailed or curtailedpower")
 	}
 
 	if (curtailS == nil && powerS == nil) != (curtailedG == nil && poweredG == nil) {
-		return nil, nil, errors.New("must have both limit setter and getter or none of both")
+		return nil, nil, errors.New("must have curtail and curtailed or none of both")
 	}
 
 	if powerS == nil && poweredG == nil {

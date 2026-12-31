@@ -11,7 +11,7 @@ params:
     id: 1
 render: |
   type: custom
-  curtailpercent: # allowed feed-in power as percent of nominal
+  curtail: # allowed feed-in power as percent of nominal
     source: sequence
     set:
       - source: modbus
@@ -45,7 +45,7 @@ render: |
               address: 4000
               type: writesingle
               encoding: uint16
-  curtailedpercent: # the power limit only applies while active power control is enabled
+  curtailed: # the power limit only applies while active power control is enabled
     source: go
     in:
       - name: ena

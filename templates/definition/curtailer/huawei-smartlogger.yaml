@@ -16,7 +16,7 @@ params:
     id: 0
 render: |
   type: custom
-  curtailpercent:
+  curtail:
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:
@@ -24,7 +24,7 @@ render: |
       type: writesingle
       encoding: int16
     scale: 10
-  curtailedpercent:
+  curtailed:
     source: go
     in:
     - name: limit

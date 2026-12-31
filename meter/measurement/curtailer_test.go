@@ -23,9 +23,9 @@ func curtailer(t *testing.T, other map[string]any) Curtailer {
 func read(t *testing.T, vm, name string) float64 {
 	t.Helper()
 	cc := curtailer(t, map[string]any{
-		"curtailedpercent": map[string]any{"source": "go", "vm": vm, "script": "float64(" + name + ")"},
+		"curtailed": map[string]any{"source": "go", "vm": vm, "script": "float64(" + name + ")"},
 	})
-	g, err := cc.CurtailedPercent.FloatGetter(context.TODO())
+	g, err := cc.Curtailed.FloatGetter(context.TODO())
 	require.NoError(t, err)
 	v, err := g()
 	require.NoError(t, err)
@@ -34,7 +34,7 @@ func read(t *testing.T, vm, name string) float64 {
 
 func TestCurtailPowerWithSwitch(t *testing.T) {
 	cc := curtailer(t, map[string]any{
-		"curtailpercent": map[string]any{"source": "go", "vm": "switch", "script": "curtailPercent"},
+		"curtail":        map[string]any{"source": "go", "vm": "switch", "script": "curtail"},
 		"curtailpower":   map[string]any{"source": "go", "vm": "switch", "script": "curtailPower"},
 		"curtailedpower": map[string]any{"source": "const", "value": "2500"},
 		"nominalpower":   map[string]any{"source": "const", "value": "5000"},
@@ -45,12 +45,12 @@ func TestCurtailPowerWithSwitch(t *testing.T) {
 
 	require.NoError(t, set(60))
 	assert.Equal(t, 3000.0, read(t, "switch", "curtailPower"))
-	assert.Equal(t, 60.0, read(t, "switch", "curtailPercent"))
+	assert.Equal(t, 60.0, read(t, "switch", "curtail"))
 
 	// the switch disables the limit, the power limit is left as is
 	require.NoError(t, set(100))
 	assert.Equal(t, 3000.0, read(t, "switch", "curtailPower"))
-	assert.Equal(t, 100.0, read(t, "switch", "curtailPercent"))
+	assert.Equal(t, 100.0, read(t, "switch", "curtail"))
 
 	percent, err := get()
 	require.NoError(t, err)
@@ -216,10 +216,10 @@ func TestCurtailPowerImplement(t *testing.T) {
 
 func TestCurtailerExclusiveGetters(t *testing.T) {
 	cc := curtailer(t, map[string]any{
-		"curtailpercent":   map[string]any{"source": "go", "script": "curtailPercent"},
-		"curtailedpercent": map[string]any{"source": "const", "value": "100"},
-		"curtailedpower":   map[string]any{"source": "const", "value": "0"},
-		"nominalpower":     map[string]any{"source": "const", "value": "5000"},
+		"curtail":        map[string]any{"source": "go", "script": "curtail"},
+		"curtailed":      map[string]any{"source": "const", "value": "100"},
+		"curtailedpower": map[string]any{"source": "const", "value": "0"},
+		"nominalpower":   map[string]any{"source": "const", "value": "5000"},
 	})
 	_, _, err := cc.Configure(context.TODO())
 	require.Error(t, err)
@@ -232,14 +232,14 @@ func TestCurtailEnabled(t *testing.T) {
 		enabled string
 		percent int64
 	}{
-		{"percent disabled", map[string]any{"curtailedpercent": map[string]any{"source": "const", "value": "60"}}, "false", 100},
-		{"percent enabled", map[string]any{"curtailedpercent": map[string]any{"source": "const", "value": "60"}}, "true", 60},
+		{"percent disabled", map[string]any{"curtailed": map[string]any{"source": "const", "value": "60"}}, "false", 100},
+		{"percent enabled", map[string]any{"curtailed": map[string]any{"source": "const", "value": "60"}}, "true", 60},
 		{"power disabled", map[string]any{"curtailedpower": map[string]any{"source": "const", "value": "3000"}}, "false", 100},
 		{"power enabled", map[string]any{"curtailedpower": map[string]any{"source": "const", "value": "3000"}}, "true", 60},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			other := map[string]any{
-				"curtailpercent": map[string]any{"source": "go", "script": "curtailPercent"},
+				"curtail":        map[string]any{"source": "go", "script": "curtail"},
 				"curtailenabled": map[string]any{"source": "const", "value": tc.enabled},
 				"nominalpower":   map[string]any{"source": "const", "value": "5000"},
 			}
@@ -258,7 +258,7 @@ func TestCurtailEnabled(t *testing.T) {
 
 func TestCurtailEnabledRequiresGetter(t *testing.T) {
 	cc := curtailer(t, map[string]any{
-		"curtailpercent": map[string]any{"source": "go", "script": "curtailPercent"},
+		"curtail":        map[string]any{"source": "go", "script": "curtail"},
 		"curtailenabled": map[string]any{"source": "const", "value": "true"},
 	})
 	_, _, err := cc.Configure(context.TODO())

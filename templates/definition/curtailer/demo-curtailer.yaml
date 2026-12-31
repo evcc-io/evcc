@@ -11,12 +11,12 @@ requirements:
 protocols: []
 render: |
   type: custom
-  curtailpercent:
+  curtail:
     source: js
     vm: shared
     script: |
-      demoCurtailed = curtailPercent;
-  curtailedpercent:
+      demoCurtailed = curtail;
+  curtailed:
     source: js
     vm: shared
     script: |
