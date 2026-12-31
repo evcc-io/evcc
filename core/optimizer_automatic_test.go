@@ -1169,7 +1169,7 @@ func TestOptimizerLateChargingHold(t *testing.T) {
 		// window started
 		{2 * time.Hour, time.Hour, api.AlwaysChargeOff, false, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		{2 * time.Hour, time.Hour, api.AlwaysChargeOn, false, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
-		// with an active optimizer suggestion, its own view of the battery wins (#34606):
+		// with an active optimizer suggestion, its own view of the battery wins:
 		// a battery above its start level does not release the hold
 		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOff, true, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
 	}

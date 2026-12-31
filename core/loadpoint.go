@@ -2809,7 +2809,7 @@ NO_DIM:
 	// A stalled optimizer has no suggestion and releases the planner again.
 	suggestion := lp.activeSuggestion()
 	// a battery above its configured start level is released for charging, unless the
-	// optimizer already has its own, more holistic view of the battery's use (#34606)
+	// optimizer already has its own, more holistic view of the battery's use
 	lateChargingHold := lp.lateChargingHold() && !(suggestion == nil && batteryStart)
 	var planGap bool
 	if suggestion != nil {
