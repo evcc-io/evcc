@@ -204,7 +204,7 @@ func (cc *Curtailer) nominalPower() (*plugin.Config, error) {
 	}
 }
 
-// Implement adds the curtailer capability. A power based curtailment without nominal power is skipped.
+// Implement adds the curtailer capability
 func (cc *Curtailer) Implement(ctx context.Context, i implement.Caps) error {
 	setPercent, getPercent, err := cc.Configure(ctx)
 	if err != nil {
