@@ -21,6 +21,7 @@ export type Product = {
 };
 
 export type Template = {
+  Deprecated?: boolean;
   Params: TemplateParam[];
   Protocols?: string[];
   Link?: string;

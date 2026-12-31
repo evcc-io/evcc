@@ -474,6 +474,7 @@
       "showAdvancedSettings": "Erweiterte Einstellungen anzeigen",
       "site": "Standort",
       "telemetry": "Telemetrie",
+      "templateDeprecated": "Diese Integration ist veraltet und wird nicht mehr gepflegt. Bitte prüfen, ob für das Gerät eine neuere verfügbar ist.",
       "templateLoading": "Lade …",
       "title": "Titel",
       "typeDeprecated": "Der Typ '{type}' ist veraltet und wird in einer zukünftigen Version entfernt. Bitte Changelog prüfen und Gerät neu anlegen.",

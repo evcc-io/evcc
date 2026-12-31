@@ -5,6 +5,7 @@
 		:name="meter.name"
 		:editable="!!meter.id"
 		:error="hasError"
+		:warning="!!meter.deprecated"
 		:disabled="!!meter.deviceDisable"
 		:banner="banner"
 		:data-testid="meterType"

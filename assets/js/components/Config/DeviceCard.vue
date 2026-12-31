@@ -4,7 +4,7 @@
 		:class="{
 			'round-box': !unconfigured,
 			'round-box--error': error,
-			'round-box--warning': warning,
+			'round-box--warning': warning && !error,
 			'root--unconfigured': unconfigured,
 			'root--with-tags': $slots.tags,
 		}"
