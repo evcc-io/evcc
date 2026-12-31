@@ -1154,20 +1154,24 @@ func TestOptimizerLateChargingHold(t *testing.T) {
 		precondition time.Duration
 		ahead        time.Duration // until the plan time
 		ac           api.AlwaysCharge
+		batteryStart bool
 		expect       func(h *api.MockCharger)
 	}{
 		// 5kWh take 1.4h at 3680W, all of it fits the window
-		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOff, false, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
 		// always charge is not held back
-		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
-		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOnce, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOn, false, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOnce, false, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		// the window only covers part of it, the optimizer charges the rest
-		{time.Hour, 4 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{time.Hour, 4 * time.Hour, api.AlwaysChargeOff, false, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		// no late charging
-		{0, 4 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{0, 4 * time.Hour, api.AlwaysChargeOff, false, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 		// window started
-		{2 * time.Hour, time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
-		{2 * time.Hour, time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, time.Hour, api.AlwaysChargeOff, false, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, time.Hour, api.AlwaysChargeOn, false, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		// with an active optimizer suggestion, its own view of the battery wins (#34606):
+		// a battery above its start level does not release the hold
+		{2 * time.Hour, 4 * time.Hour, api.AlwaysChargeOff, true, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
 	}
 
 	for _, tc := range tc {
@@ -1183,7 +1187,7 @@ func TestOptimizerLateChargingHold(t *testing.T) {
 		lp.setSuggestion(&full)
 
 		tc.expect(charger)
-		lp.Update(new(2000.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+		lp.Update(new(2000.0), 0, nil, nil, false, tc.batteryStart, 0, nil, nil, nil)
 
 		ctrl.Finish()
 	}
@@ -1207,13 +1211,16 @@ func TestLateChargingHoldPlanner(t *testing.T) {
 	tc := []struct {
 		precondition time.Duration
 		ac           api.AlwaysCharge
+		batteryStart bool
 		expect       func(h *api.MockCharger)
 	}{
-		{2 * time.Hour, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
+		{2 * time.Hour, api.AlwaysChargeOff, false, func(h *api.MockCharger) { h.EXPECT().Enable(false) }},
 		// always charge is not held back, it follows surplus
-		{2 * time.Hour, api.AlwaysChargeOn, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
-		{2 * time.Hour, api.AlwaysChargeOnce, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
-		{0, api.AlwaysChargeOff, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, api.AlwaysChargeOn, false, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{2 * time.Hour, api.AlwaysChargeOnce, false, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		{0, api.AlwaysChargeOff, false, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
+		// a battery above its start level releases the hold too, without optimizer
+		{2 * time.Hour, api.AlwaysChargeOff, true, func(h *api.MockCharger) { h.EXPECT().MaxCurrent(int64(maxA)) }},
 	}
 
 	for _, tc := range tc {
@@ -1227,7 +1234,7 @@ func TestLateChargingHoldPlanner(t *testing.T) {
 		lp.planStrategy = api.PlanStrategy{Precondition: tc.precondition}
 
 		tc.expect(charger)
-		lp.Update(new(-5000.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+		lp.Update(new(-5000.0), 0, nil, nil, false, tc.batteryStart, 0, nil, nil, nil)
 
 		ctrl.Finish()
 	}

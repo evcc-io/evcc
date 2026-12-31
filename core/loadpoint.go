@@ -2808,7 +2808,9 @@ NO_DIM:
 	// the optimizer schedules the plan itself, the planner only backstops it.
 	// A stalled optimizer has no suggestion and releases the planner again.
 	suggestion := lp.activeSuggestion()
-	lateChargingHold := lp.lateChargingHold()
+	// a battery above its configured start level is released for charging, unless the
+	// optimizer already has its own, more holistic view of the battery's use (#34606)
+	lateChargingHold := lp.lateChargingHold() && !(suggestion == nil && batteryStart)
 	var planGap bool
 	if suggestion != nil {
 		gap := !lateChargingHold && lp.optimizerPlanGap()
