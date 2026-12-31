@@ -82,8 +82,9 @@ Devices that take a power limit use `curtailpower` (setter, W) and `curtailedpow
 - `curtailed` (bool getter) is optional: while false the state is 100 % without reading the limit
 - Without `nominalpower` the device fails to start.
   It is read on use, use the `default` plugin to keep a rating read from the device
-- 0 % needs no nominal power. If the rating cannot be read, partial curtailment falls back
-  to 0 W (curtailing more than requested is compliant), releasing without `curtail` or `curtailpercent` fails
+- If the rating cannot be read, partial curtailment falls back to 0 W (curtailing more than
+  requested is compliant), 0 % and releasing need no rating. Without `curtail` or `curtailpercent`
+  the limit could not be released again, so nothing is written and the request is retried
 
 ## Param Suggestions and Discovery
 

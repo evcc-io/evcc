@@ -131,6 +131,7 @@ func TestCurtailPowerNominalNumber(t *testing.T) {
 
 func TestCurtailPowerNominalUnavailable(t *testing.T) {
 	cc := curtailer(t, map[string]any{
+		"curtailpercent": map[string]any{"source": "go", "vm": "unavailable", "script": "curtail"},
 		"curtailpower":   map[string]any{"source": "go", "vm": "unavailable", "script": "curtailPower"},
 		"curtailedpower": map[string]any{"source": "const", "value": "2500"},
 		"nominalpower":   map[string]any{"source": "go", "script": "0.0"},
@@ -145,17 +146,51 @@ func TestCurtailPowerNominalUnavailable(t *testing.T) {
 	require.NotErrorIs(t, err, api.ErrNotAvailable)
 	assert.Equal(t, 0.0, read(t, "unavailable", "curtailPower"))
 
-	// 0 % needs no reference
+	// 0 % and releasing need no reference
 	require.NoError(t, set(0))
-	assert.Equal(t, 0.0, read(t, "unavailable", "curtailPower"))
-
-	// releasing without enable switch needs the reference
-	require.ErrorContains(t, set(100), ErrMissingNominalPower.Error())
+	require.NoError(t, set(100))
+	assert.Equal(t, 100.0, read(t, "unavailable", "curtail"))
 
 	// intermediate limits cannot be converted, the state counts as unavailable
 	_, err = get()
 	require.ErrorIs(t, err, ErrMissingNominalPower)
 	require.ErrorIs(t, err, api.ErrNotAvailable)
+}
+
+// without switch a limit could not be released again, i.e. nothing must be written until the reference is known
+func TestCurtailPowerNominalUnavailableWithoutSwitch(t *testing.T) {
+	const vm = "stuck"
+	cc := curtailer(t, map[string]any{
+		"curtailpower":   map[string]any{"source": "go", "vm": vm, "script": "written = curtailPower; written"},
+		"curtailedpower": map[string]any{"source": "const", "value": "2500"},
+		"nominalpower":   map[string]any{"source": "go", "vm": vm, "script": "rating"},
+	})
+
+	run := func(script string) {
+		t.Helper()
+		g, err := (&plugin.Config{Source: "go", Other: map[string]any{"vm": vm, "script": script}}).FloatGetter(context.TODO())
+		require.NoError(t, err)
+		_, err = g()
+		require.NoError(t, err)
+	}
+	run("rating := 0.0; written := -1.0; written")
+
+	set, _, err := cc.Configure(context.TODO())
+	require.NoError(t, err)
+
+	for _, percent := range []int64{70, 0, 100} {
+		err := set(percent)
+		require.ErrorContains(t, err, ErrMissingNominalPower.Error())
+		require.NotErrorIs(t, err, api.ErrNotAvailable, "must be retried")
+		assert.Equal(t, -1.0, read(t, vm, "written"), "%d %%", percent)
+	}
+
+	// applied once the rating is readable
+	run("rating = 4000.0; rating")
+	for percent, power := range map[int64]float64{70: 2800, 0: 0, 100: 4000} {
+		require.NoError(t, set(percent))
+		assert.Equal(t, power, read(t, vm, "written"), "%d %%", percent)
+	}
 }
 
 func TestCurtailedPowerWithoutNominal(t *testing.T) {

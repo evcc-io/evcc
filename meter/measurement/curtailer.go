@@ -117,10 +117,13 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 
 	log := util.ContextLoggerWithDefault(ctx, util.NewLogger("curtail"))
 
-	// limit converts percent to W, 0 % needs no reference
+	// without switch the limit is only released by writing the nominal power
+	hasRelease := enableS != nil || curtailS != nil
+
+	// limit converts percent to W, 0 % needs no reference if it can be released without
 	limit := func(percent int64) (float64, error) {
 		percent = max(min(percent, 100), 0)
-		if percent == 0 {
+		if percent == 0 && hasRelease {
 			return 0, nil
 		}
 
@@ -146,7 +149,8 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 			if percent < 100 || curtailS == nil {
 				power, err := limit(percent)
 				if err != nil {
-					if percent >= 100 {
+					// a limit that cannot be released must not be written
+					if !hasRelease {
 						return err
 					}
 					// curtailing more than requested is compliant
