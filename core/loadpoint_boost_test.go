@@ -22,10 +22,15 @@ type mockSite struct {
 	automatic         bool
 	batterySoc        float64
 	prioritySoc       float64
+	loadpointInterval time.Duration
 }
 
 func (m *mockSite) GetBatterySoc() float64 {
 	return m.batterySoc
+}
+
+func (m *mockSite) LoadpointInterval() time.Duration {
+	return m.loadpointInterval
 }
 
 func (m *mockSite) GetPrioritySoc() float64 {

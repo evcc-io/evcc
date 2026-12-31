@@ -147,12 +147,40 @@ func (lp *Loadpoint) activeSuggestion() *types.Suggestion {
 	lp.RLock()
 	defer lp.RUnlock()
 
-	// a stalled optimizer must not keep the loadpoint gated
-	if lp.suggestion == nil || lp.clock.Since(lp.suggestionUpdated) > suggestionMaxAge {
+	if lp.suggestion == nil {
 		return nil
 	}
 
+	// a stalled optimizer must not keep the loadpoint gated
+	if age := lp.clock.Since(lp.suggestionUpdated); age > suggestionMaxAge {
+		lp.log.DEBUG.Printf("optimizer: ignoring suggestion, last updated %v ago", age.Round(time.Second))
+		return nil
+	}
+
+	// stop still follows measured surplus, nil would also bring back the battery buffer and the planner,
+	// which are disabled while the optimizer is in control
+	if lp.plannedChargeTooShort() {
+		lp.log.DEBUG.Println("optimizer: planned charge too short to start")
+		return &types.Suggestion{Action: actionStop}
+	}
+
 	return lp.suggestion
+}
+
+// plannedChargeTooShort checks if the charge would end within the disable delay (no mutex). The optimizer does not
+// know the delay, and its first slot may last only seconds and hold a charge too small for a full slot.
+func (lp *Loadpoint) plannedChargeTooShort() bool {
+	suggestsCharging := lp.suggestion.Action == actionCharge
+	wouldStartCharging := suggestsCharging && !lp.enabled
+	if !wouldStartCharging {
+		return false
+	}
+
+	plannedDuration := lp.optimizerPlan.chargeEnd.Sub(lp.clock.Now())
+	// a started charge cannot stop before the loadpoint's next update
+	minDuration := max(lp.Disable.Delay, lp.site.LoadpointInterval())
+
+	return plannedDuration < minDuration
 }
 
 // lateChargingHold returns true while all the plan goal still needs is reserved for late charging.

@@ -1971,3 +1971,68 @@ func TestCurrentRatesOutdated(t *testing.T) {
 	failed.EXPECT().Rates().Return(rr, errors.New("foo"))
 	assert.Empty(t, currentRates(failed))
 }
+
+func TestPlannedChargeEnd(t *testing.T) {
+	start := time.Date(2025, 1, 1, 12, 14, 36, 0, time.UTC)
+	boundary := start.Add(24 * time.Second)
+
+	short := api.Rate{Start: start, End: boundary}
+	slot := func(i int) api.Rate {
+		start := boundary.Add(time.Duration(i) * tariff.SlotDuration)
+		return api.Rate{Start: start, End: start.Add(tariff.SlotDuration)}
+	}
+
+	for _, tc := range []struct {
+		name     string
+		rates    api.Rates
+		expected time.Time
+	}{
+		{"no charge", nil, time.Time{}},
+		{"charge starts later", api.Rates{slot(0), slot(1)}, time.Time{}},
+		{"short slot only", api.Rates{short}, boundary},
+		{"continues in the next slots", api.Rates{short, slot(0), slot(1)}, slot(1).End},
+		{"stops at the first pause", api.Rates{short, slot(0), slot(2)}, slot(0).End},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, plannedChargeEnd(tc.rates, start))
+		})
+	}
+}
+
+// TestOptimizerChargeEndWithoutGoal covers a loadpoint without plan goal: it has no plan, but knows when the charge ends
+func TestOptimizerChargeEndWithoutGoal(t *testing.T) {
+	lp := NewLoadpoint(util.NewLogger("foo"), nil)
+	site := &Site{loadpoints: []*Loadpoint{lp}}
+
+	// the first slot is rounded to seconds and starts after a fast solve completes
+	boundary := time.Date(2025, 1, 1, 12, 15, 0, 0, time.UTC)
+	completed := boundary.Add(-24*time.Second - 600*time.Millisecond)
+	dt := timeSteps(2, completed)
+	schedule := optimizerSchedule{timestamps: asTimestamps(dt, completed), dt: dt}
+
+	site.applyOptimizerResult(optimizerSolve{
+		req: optimizer.OptimizationInput{
+			TimeSeries: optimizer.TimeSeries{Dt: dt, PN: []float32{0.3, 0.3}},
+			Batteries:  []optimizer.BatteryConfig{{}},
+		},
+		details: requestDetails{
+			Timestamps:     schedule.timestamps,
+			BatteryDetails: []batteryDetail{{Type: batteryTypeVehicle, loadpoint: new(int), controllable: true}},
+		},
+		res: optimizer.OptimizationResult{
+			Batteries: []optimizer.BatteryResult{{ChargingPower: []float32{37, 0}, DischargingPower: []float32{0, 0}}},
+		},
+		schedule:  schedule,
+		completed: completed,
+	}, completed)
+
+	assert.Equal(t, boundary, lp.optimizerPlan.chargeEnd)
+	assert.Empty(t, lp.optimizerPlan.rates)
+}
+
+func TestLoadpointInterval(t *testing.T) {
+	lp := NewLoadpoint(util.NewLogger("foo"), nil)
+	site := &Site{loadpoints: []*Loadpoint{lp, nil, lp}, interval: 30 * time.Second}
+
+	assert.Equal(t, time.Minute, site.LoadpointInterval(), "disabled loadpoints don't count")
+}

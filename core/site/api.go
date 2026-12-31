@@ -2,6 +2,7 @@ package site
 
 import (
 	"iter"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/loadpoint"
@@ -18,6 +19,8 @@ type API interface {
 
 	Loadpoints() []loadpoint.API
 	ActiveLoadpoints() iter.Seq2[int, loadpoint.API]
+	// LoadpointInterval returns the time between two regular updates of the same loadpoint
+	LoadpointInterval() time.Duration
 	Vehicles() Vehicles
 	Optimize()
 	// Automatic returns true if the optimizer controls the home battery instead of only advising
