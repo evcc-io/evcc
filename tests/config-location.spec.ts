@@ -40,12 +40,21 @@ const TILE = Buffer.from(
   "base64"
 );
 
+const VIENNA = {
+  geometry: { type: "Point", coordinates: [16.3695, 48.2089] },
+  properties: { street: "Graben", city: "Wien", country: "Austria", countrycode: "AT" },
+};
+const LISBON = {
+  geometry: { type: "Point", coordinates: [-9.1393, 38.7139] },
+  properties: { street: "Rossio", city: "Lisboa", country: "Portugal", countrycode: "PT" },
+};
+
 // search and map never reach the real services, the requests are collected
-async function mockServices(page: Page) {
+async function mockServices(page: Page, places: object = PLACES) {
   const requests: string[] = [];
   await page.route("https://photon.komoot.io/**", (route) => {
     requests.push(route.request().url());
-    return route.fulfill({ json: PLACES });
+    return route.fulfill({ json: places });
   });
   await page.route("https://tile.openstreetmap.org/**", (route) => {
     requests.push(route.request().url());
@@ -147,6 +156,37 @@ test.describe("site location", () => {
     await modal.getByLabel("Location").fill("Unter den Linden");
     await expect(modal.getByText("Network Error")).toBeVisible();
     await expect(modal.getByRole("option", { name: "Unter den Linden 77" })).toHaveCount(0);
+  });
+
+  test("time zone follows the country until chosen", async ({ page }) => {
+    await mockServices(page, { features: [VIENNA, LISBON] });
+    const modal = await openSiteModal(page);
+    const country = modal.getByLabel("Country");
+    const timezone = modal.getByLabel("Time zone");
+    const pick = async (street: string, city: string) => {
+      await modal.getByLabel("Location").fill(street);
+      await modal.getByRole("option", { name: `${street}, ${city}` }).click();
+    };
+
+    await pick("Graben", "Wien");
+    await expect(country).toHaveValue("AT");
+    await expect(timezone).toHaveValue("Europe/Vienna");
+
+    // several time zones, none is a safe guess
+    await pick("Rossio", "Lisboa");
+    await expect(country).toHaveValue("PT");
+    await expect(timezone).toHaveValue("");
+
+    await country.selectOption("AT");
+    await expect(timezone).toHaveValue("Europe/Vienna");
+    await country.selectOption("FR");
+    await expect(timezone).toHaveValue("Europe/Paris");
+
+    // chosen by the user
+    await timezone.fill("Europe/Madrid");
+    await pick("Rossio", "Lisboa");
+    await expect(country).toHaveValue("PT");
+    await expect(timezone).toHaveValue("Europe/Madrid");
   });
 
   test.describe("browser in the country", () => {

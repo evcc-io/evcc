@@ -47,6 +47,7 @@ Some devices need the limits written back, because a mode changes a limit regist
 - Only restore a limit that another mode changes. A device that leaves its limits alone needs neither value written
 - Every mode has to work from every other mode. Do not rely on `normal` being applied in between
 - `discharge` is forced discharge to grid. It is only used if the user enables grid discharge
+- `limitsoc` writes `minsoc` in `normal`. Never read `minsoc` from the register that `limitsoc` writes, otherwise the last written limit becomes the new minimum. If neither user nor device provide a value, `limitsoc` writes 0 for `minsoc` and 100 for `maxsoc`
 - Without a separate setpoint register, `charge` writes `gridchargepower` to the charge limit (SolarEdge Hybrid). All other modes that allow charging must restore `maxchargepower`
 
 ### Grid charge power in `charge`

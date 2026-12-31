@@ -22,14 +22,15 @@ import (
 
 // ModbusSunspec implements modbus RTU and TCP access
 type ModbusSunspec struct {
-	log    *util.Logger
-	conn   *modbus.Connection
-	device *sunspecDevice
-	op     modbus.SunSpecOperation
-	alt    []modbus.SunSpecOperation // read if op is not implemented, never written
-	scale  float64
-	mask   uint64
-	nan    bool
+	log     *util.Logger
+	conn    *modbus.Connection
+	device  *sunspecDevice
+	op      modbus.SunSpecOperation
+	alt     []modbus.SunSpecOperation // read if op is not implemented, never written
+	scale   float64
+	mask    uint64
+	nan     bool
+	nonzero bool
 }
 
 func init() {
@@ -44,6 +45,7 @@ func NewModbusSunspecFromConfig(ctx context.Context, other map[string]any) (Plug
 		Scale           float64
 		BitMask         string
 		Nan             bool // report the not-implemented sentinel as 0, like the modbus *nan encodings
+		NonZero         bool // treat 0 as not implemented, for points where 0 is no valid value
 		ConnectDelay    time.Duration
 	}{
 		Scale: 1,
@@ -112,12 +114,13 @@ func NewModbusSunspecFromConfig(ctx context.Context, other map[string]any) (Plug
 	}
 
 	mb := &ModbusSunspec{
-		log:    log,
-		conn:   conn,
-		device: device,
-		scale:  cc.Scale,
-		mask:   mask,
-		nan:    cc.Nan,
+		log:     log,
+		conn:    conn,
+		device:  device,
+		scale:   cc.Scale,
+		mask:    mask,
+		nan:     cc.Nan,
+		nonzero: cc.NonZero,
 	}
 
 	device.mu.Lock()
@@ -193,6 +196,10 @@ func (m *ModbusSunspec) queryPoint(op modbus.SunSpecOperation) (float64, error) 
 	}
 
 	m.log.TRACE.Printf("model %d block %d point %s: %v", op.Model, op.Block, op.Point, res)
+
+	if m.nonzero && res == 0 {
+		return 0, fmt.Errorf("model %d block %d point %s: %w", op.Model, op.Block, op.Point, meters.ErrNaN)
+	}
 
 	return res, nil
 }

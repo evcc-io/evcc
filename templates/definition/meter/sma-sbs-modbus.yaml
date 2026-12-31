@@ -21,6 +21,7 @@ params:
   - preset: battery-params
   - name: capacity+sma
     advanced: true
+  - name: minsoc+sma
   - name: maxchargepower+sma
   - name: maxdischargepower+sma-set
   - name: gridchargepower+set
@@ -194,7 +195,8 @@ render: |
                 type: writemultiple
                 decode: uint32
   capacity: {{ .capacity:default }}
-  {{- include "battery-minmaxsoc" . }}
+  minsoc: {{ .minsoc:default }}
+  maxsoc: {{ .maxsoc }} # %
   maxchargepower: {{ .maxchargepower:default }}
   maxdischargepower: {{ .maxdischargepower:default }}
   gridchargepower: {{ .gridchargepower }} # W

@@ -1,4 +1,4 @@
-# nameplate ratings read from the device, extends defaults.yaml
+# nameplate ratings and limits read from the device, extends defaults.yaml
 params:
   - name: maxacpower+sma
     default:
@@ -15,6 +15,20 @@ params:
         type: holding
         decode: uint32nan
       scale: 0.001 # Wh to kWh
+  - name: minsoc+sma
+    default:
+      source: modbus
+      register:
+        address: 40723 # SMA Modbus Profile: BatUsDm.BckDmMin, SoC at which the inverter stops discharging (%)
+        type: holding
+        decode: uint32nan
+  - name: minsoc+sma-si # ranges are stacked, the device calculates the seasonal limit
+    default:
+      source: modbus
+      register:
+        address: 31009 # SMA Modbus Profile: BatUsDm.SelfCsmpDmLim, lower discharge limit of the self-consumption range (%)
+        type: holding
+        decode: uint32nan
   - name: maxchargepower+sma # battery control writes the value to the device
     help:
       en: ... Battery control also writes this value to the device, as charge limit or for grid charging if no grid charge power is configured.

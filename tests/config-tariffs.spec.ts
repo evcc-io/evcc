@@ -426,6 +426,34 @@ grid:
     await expect(tariffGrid).toContainText(["Forecast", "10.0 – 30.0 ct"].join(""));
   });
 
+  test("late response of previous template is ignored", async ({ page }) => {
+    await start();
+
+    // the preselected fixed price template answers after the one picked by the user
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const fixedTemplate = /config\/templates\/tariff\?.*name=fixed(&|$)/;
+    await page.route(fixedTemplate, async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    await page.goto("/#/config");
+    const modal = page.getByTestId("tariff-modal");
+    await page.getByRole("button", { name: "Add tariff" }).click();
+    await expectModalVisible(modal);
+    await modal.getByRole("button", { name: "Add grid import tariff" }).click();
+    await modal.getByLabel("Provider").selectOption("Time-based Tariff");
+    await expect(modal.getByLabel("Default price")).toBeVisible();
+
+    const response = page.waitForResponse(fixedTemplate);
+    release();
+    await (await response).finished();
+    await modal.getByRole("button", { name: "Add zone" }).click();
+    await expect(modal.getByTestId("property-zone")).toHaveCount(1);
+    await expect(modal.getByLabel("Default price")).toBeVisible();
+  });
+
   test("charges zones", async ({ page }) => {
     await start();
     await page.goto("/#/config");

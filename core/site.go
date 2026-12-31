@@ -130,6 +130,8 @@ type Site struct {
 
 	solarScaleCached func() (float64, error) // util.Cached wrapper around querySolarScale
 
+	forecastMu sync.Mutex // serializes forecast publishing
+
 	homeExclusion *homeExclusion // home profile day exclusion of the current day, guarded by optimizerMu
 }
 
