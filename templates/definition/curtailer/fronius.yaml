@@ -52,7 +52,7 @@ render: |
               {{- include "modbus-connection" . | indent 12 }}
               id: 1
               value: 123:WMaxLim_Ena
-  curtailenabled:
+  curtailed:
     source: sunspec
     {{- include "modbus-connection" . | indent 2 }}
     id: 1

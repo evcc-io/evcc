@@ -53,7 +53,7 @@ render: |
       address: 47510 # Feed-in power limit, W
       type: writesingle
       encoding: uint16
-  curtailenabled:
+  curtailed:
     source: modbus
     {{- include "modbus" . | indent 2 }}
     register:

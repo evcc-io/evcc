@@ -28,7 +28,7 @@ curtailedpercent: # current feed-in limit
 #  error: ErrNotAvailable
 
 ## devices with a separate enable switch for the limit
-#curtailenabled: # limit is enabled, otherwise uncurtailed
+#curtailed: # limit is enabled, otherwise uncurtailed
 #  source: modbus
 #  uri: 192.168.179.200:502
 #  id: 1

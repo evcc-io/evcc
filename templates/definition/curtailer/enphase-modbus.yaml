@@ -36,7 +36,7 @@ render: |
             source: sunspec
             {{- include "modbus" . | indent 10 }}
             value: 704:WMaxLimPctEna
-  curtailenabled:
+  curtailed:
     source: sunspec
     {{- include "modbus" . | indent 2 }}
     value: 704:WMaxLimPctEna

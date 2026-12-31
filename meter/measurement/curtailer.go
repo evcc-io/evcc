@@ -22,7 +22,7 @@ type Curtailer struct {
 	CurtailedPercent *plugin.Config // optional, percent getter
 	CurtailPower     *plugin.Config // optional, power limit setter in W
 	CurtailedPower   *plugin.Config // optional, power limit getter in W, negative or at least nominal power is uncurtailed
-	CurtailEnabled   *plugin.Config // optional, denotes active curtailment
+	Curtailed        *plugin.Config // optional, denotes active curtailment
 	NominalPower     any            // optional, W reference of 100 % as number or plugin, required with power based limits
 }
 
@@ -56,13 +56,13 @@ func (cc *Curtailer) Configure(ctx context.Context) (
 		return nil, nil, errors.New("must have either curtailedpercent or curtailedpower")
 	}
 
-	enabledG, err := cc.CurtailEnabled.BoolGetter(ctx)
+	enabledG, err := cc.Curtailed.BoolGetter(ctx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("curtailenabled: %w", err)
+		return nil, nil, fmt.Errorf("curtailed: %w", err)
 	}
 
 	if enabledG != nil && curtailedG == nil && poweredG == nil {
-		return nil, nil, errors.New("curtailenabled requires curtailedpercent or curtailedpower")
+		return nil, nil, errors.New("curtailed requires curtailedpercent or curtailedpower")
 	}
 
 	if (curtailS == nil && powerS == nil) != (curtailedG == nil && poweredG == nil) {
