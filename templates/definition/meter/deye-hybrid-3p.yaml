@@ -349,7 +349,7 @@ render: |
     block: # 588-625
       register: 588
       count: 38
-  limitsoc: # program SOC, a discharge current limit would also block backup
+  limitsoc: # program SoC, a discharge current limit would also block backup
     source: convert
     convert: float2int
     set:
@@ -359,7 +359,7 @@ render: |
       - source: modbus
         {{- include "modbus" $ | indent 6 }}
         register:
-          address: {{ add 165 $program }} # Program 1-6 SOC
+          address: {{ add 165 $program }} # Program 1-6 SoC
           type: writemultiple
           decode: uint16
       {{- end }}
