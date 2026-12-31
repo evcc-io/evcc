@@ -1907,7 +1907,7 @@ components:
           description: Correction factor applied to the forecast based on past production.
           type: number
         days:
-          description: Expected production per day, starting today.
+          description: Expected production per day, starting today. Adjusted to real production data if enabled.
           type: array
           items:
             $ref: "#/components/schemas/EnergyByDay"
