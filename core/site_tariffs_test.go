@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"maps"
 	"testing"
 	"time"
 
@@ -294,10 +295,7 @@ func TestSolarAdjustedPublish(t *testing.T) {
 	} {
 		s.SetSolarAdjusted(tc.adjusted)
 
-		fc := make(map[string]any)
-		for key, val := range s.published()[keys.Forecast].(util.Sharder).AllShards() {
-			fc[key] = val
-		}
+		fc := maps.Collect(s.published()[keys.Forecast].(util.Sharder).AllShards())
 
 		assert.Equal(t, 1000*tc.scale, fc["solar"].(timeseries)[0].Value)
 
