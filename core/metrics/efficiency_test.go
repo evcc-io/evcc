@@ -141,6 +141,23 @@ func TestStockCeiling(t *testing.T) {
 
 	_, ok = eff.ceiling(end.Add(time.Hour).Unix())
 	assert.False(t, ok, "battery in use without a slot")
+
+	_, ok = eff.ceiling(end.AddDate(0, 0, 61).Unix())
+	assert.False(t, ok, "no battery in use")
+}
+
+func TestUsable(t *testing.T) {
+	var ww []socWindow
+	for i := range efficiencyMinWindows {
+		c, d := float64(i%4), float64(i%3)
+		ww = append(ww, socWindow{charged: c, discharged: d, soc: 9*c - 10*d})
+	}
+	assert.InDelta(t, 0.1, usable(ww), 1e-9)
+
+	for i := range ww {
+		ww[i].soc = 11*ww[i].charged - 10*ww[i].discharged
+	}
+	assert.Zero(t, usable(ww), "above 100% round trip")
 }
 
 func TestBatStockCeil(t *testing.T) {

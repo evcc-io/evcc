@@ -118,9 +118,10 @@ func roundTrip(ww []socWindow) float64 {
 	return min(a/b, batteryEfficiency)
 }
 
-// usable is the energy a battery delivers per soc percent, 1/b of the fit, 0 without a fit
+// usable is the energy a battery delivers per soc percent, 1/b of the fit. 0 without
+// a fit or above 100% round trip, where the counters are off.
 func usable(ww []socWindow) float64 {
-	if _, b, ok := fit(ww); ok {
+	if a, b, ok := fit(ww); ok && a <= b {
 		return 1 / b
 	}
 	return 0
@@ -150,6 +151,7 @@ type stockEfficiency struct {
 	day, next int64                // bounds of the cached day
 	eta       float64
 	perSoc    []float64 // per battery, kWh per soc percent of the cached day
+	inUse     []bool    // per battery, with windows in the days before the cached day
 }
 
 // newStockEfficiency loads what the days of [from, to) need
@@ -210,6 +212,7 @@ func (e *stockEfficiency) at(ts int64) float64 {
 	day := dayStart(time.Unix(ts, 0))
 	e.day, e.next, e.eta = day.Unix(), nextDay(day).Unix(), batteryEfficiency
 	e.perSoc = make([]float64, len(e.windows))
+	e.inUse = make([]bool, len(e.windows))
 	from := day.AddDate(0, 0, -efficiencyDays).Unix()
 
 	var sum, total float64
@@ -226,6 +229,7 @@ func (e *stockEfficiency) at(ts int64) float64 {
 		sum += roundTrip(ww) * charged
 		total += charged
 		e.perSoc[i] = usable(ww)
+		e.inUse[i] = len(ww) > 0
 	}
 
 	if total > 0 {
@@ -243,13 +247,13 @@ func (e *stockEfficiency) ceiling(ts int64) (float64, bool) {
 	var inUse bool
 	for i, socs := range e.socs {
 		soc, ok := socs[ts]
-		if !ok && e.perSoc[i] == 0 {
-			continue // not in use
+		if !ok && !e.inUse[i] {
+			continue
 		}
 		if soc == nil || e.perSoc[i] == 0 {
 			return 0, false
 		}
-		res += max(0, *soc) * e.perSoc[i]
+		res += min(100, max(0, *soc)) * e.perSoc[i]
 		inUse = true
 	}
 
