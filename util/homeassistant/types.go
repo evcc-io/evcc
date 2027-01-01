@@ -2,7 +2,6 @@ package homeassistant
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -21,22 +20,9 @@ type StateResponse struct {
 	} `json:"attributes"`
 }
 
-// unsupportedPerEnergyUnits would be off by a factor since rates are expected in main currency unit or grams
-var unsupportedPerEnergyUnits = []string{"", "ct", "c", "cent", "cents", "¢", "p", "Rp", "öre", "øre", "kg"}
-
-func unsupportedPerEnergyUnit(unit string) bool {
-	return slices.ContainsFunc(unsupportedPerEnergyUnits, func(s string) bool {
-		return strings.EqualFold(s, unit)
-	}) || strings.HasPrefix(strings.ToLower(unit), "kgco2")
-}
-
 func (state StateResponse) scale() (float64, error) {
-	// price or CO2 per energy, scaled to per kWh
-	if unit, energy, ok := strings.Cut(state.Attributes.UnitOfMeasurement, "/"); ok && strings.HasSuffix(energy, "Wh") {
-		if unsupportedPerEnergyUnit(unit) {
-			return 0, fmt.Errorf("invalid unit '%s', use main currency unit or grams", state.Attributes.UnitOfMeasurement)
-		}
-
+	// per energy (e.g. price), scaled to per kWh, numerator passed through as is
+	if _, energy, ok := strings.Cut(state.Attributes.UnitOfMeasurement, "/"); ok && strings.HasSuffix(energy, "Wh") {
 		switch energy {
 		case "Wh":
 			return 1e3, nil
