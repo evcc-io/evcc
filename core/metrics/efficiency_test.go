@@ -1,0 +1,117 @@
+package metrics
+
+import (
+	"testing"
+	"time"
+
+	"github.com/evcc-io/evcc/db"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// persistBattery stores days of a 10 kWh battery that charges by day and discharges
+// by night, both in the evening. skip leaves slots out.
+func persistBattery(t *testing.T, e entity, start time.Time, days int, etaC, etaD float64, skip func(ts time.Time) bool) {
+	t.Helper()
+
+	const capacity = 10.0
+	content := capacity / 2
+
+	for i := range days * 96 {
+		ts := start.Add(time.Duration(i) * 15 * time.Minute)
+		day, hour := i/96, i%96/4
+
+		var charged, discharged float64
+		if hour >= 8 && hour < 17 {
+			charged = 0.1 + 0.02*float64(day%5)
+		}
+		if hour < 8 || hour >= 16 {
+			discharged = 0.05 + 0.01*float64(day%3)
+		}
+
+		// full or empty
+		next := content + charged*etaC - discharged/etaD
+		if next < 0 || next > capacity {
+			charged, discharged, next = 0, 0, content
+		}
+
+		if skip == nil || !skip(ts) {
+			require.NoError(t, persist(e, ts, charged, discharged, new(content/capacity*100), false))
+		}
+		content = next
+	}
+}
+
+func TestRoundTripEfficiency(t *testing.T) {
+	start := time.Date(2026, 5, 1, 0, 0, 0, 0, time.Local)
+	end := start.AddDate(0, 0, 20)
+
+	for _, tc := range []struct {
+		name       string
+		days       int
+		etaC, etaD float64
+		skip       func(ts time.Time) bool
+		want       float64
+	}{
+		{"fit", 20, 0.95, 0.9, nil, 0.855},
+		{"capacity off, same round trip", 20, 0.855, 1, nil, 0.855},
+		{"daily gap", 20, 0.95, 0.9, func(ts time.Time) bool { return ts.Hour() == 3 && ts.Minute() == 0 }, 0.855},
+		{"too little data", 9, 0.95, 0.9, nil, 0},
+		{"implausible", 20, 1, 1, nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+			require.NoError(t, SetupSchema())
+
+			c, err := NewCollector(Battery, "bat", "")
+			require.NoError(t, err)
+			persistBattery(t, c.entity, start, tc.days, tc.etaC, tc.etaD, tc.skip)
+
+			got, ok, err := c.RoundTripEfficiency(end.Add(time.Hour))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want > 0, ok)
+			if ok {
+				assert.InDelta(t, tc.want, got, 0.005)
+			}
+		})
+	}
+}
+
+// recovered slots hold the energy of a downtime, their window is dropped
+func TestSocWindowsRecovered(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	e, err := createEntity(Battery, "bat", "")
+	require.NoError(t, err)
+
+	start := time.Date(2026, 5, 1, 0, 0, 0, 0, time.Local)
+	for i := range 3 * 24 {
+		ts := start.Add(time.Duration(i) * 15 * time.Minute)
+		require.NoError(t, persist(e, ts, 1, 0, new(float64(i)), i == 30))
+	}
+
+	ww, err := socWindows(e.Id, start, start.AddDate(0, 0, 1))
+	require.NoError(t, err)
+	require.Len(t, ww, 2)
+	assert.Equal(t, socWindow{end: start.Add(6 * time.Hour).Unix(), charged: 24, soc: 24}, ww[0])
+	assert.Equal(t, socWindow{end: start.Add(6*time.Hour + 31*15*time.Minute).Unix(), charged: 24, soc: 24}, ww[1])
+}
+
+// the stock follows the metered efficiency once there is enough history
+func TestStockEfficiency(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	e, err := createEntity(Battery, "bat", "")
+	require.NoError(t, err)
+
+	start := time.Date(2026, 5, 1, 0, 0, 0, 0, time.Local)
+	end := start.AddDate(0, 0, 20)
+	persistBattery(t, e, start, 20, 0.95, 0.9, nil)
+
+	eff, err := newStockEfficiency(start, end.AddDate(0, 0, 1))
+	require.NoError(t, err)
+	assert.InDelta(t, batteryEfficiency, eff.at(start.AddDate(0, 0, 5).Unix()), 1e-9)
+	assert.InDelta(t, 0.855, eff.at(end.Add(time.Hour).Unix()), 0.005)
+}

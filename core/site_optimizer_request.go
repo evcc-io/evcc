@@ -520,6 +520,14 @@ func etaC(bat *optimizer.BatteryConfig) float32 {
 	return eta
 }
 
+// etaD returns the discharging efficiency the optimizer applies to the battery
+func etaD(bat *optimizer.BatteryConfig) float32 {
+	if bat.EtaD > 0 {
+		return bat.EtaD
+	}
+	return eta
+}
+
 // clearDemandWhenFull zeroes the charge demand from the slot the accumulated energy fills the
 // vehicle. The optimizer drops the demand at s_max anyway, but pays two binaries per slot to
 // detect it, so slots that cannot bind are worth not asking about. Losses are accounted for.
@@ -551,6 +559,16 @@ func (site *Site) batteryRequest(dev config.Device[api.Meter], b types.Measureme
 		// PA:       pa,
 	}
 	bat.SMax = max(bat.SInitial, float32(*b.Capacity*1e3)) // Wh, narrowed by soc limits below
+
+	// metered round trip efficiency, split evenly: the metrics cannot tell the directions apart
+	if c, ok := site.collectors[dev.Config().Name]; ok {
+		if roundTrip, ok, err := c.RoundTripEfficiency(time.Now()); err != nil {
+			site.log.ERROR.Printf("battery %s efficiency: %v", deviceTitleOrName(dev), err)
+		} else if ok {
+			bat.EtaC = float32(math.Sqrt(roundTrip))
+			bat.EtaD = bat.EtaC
+		}
+	}
 
 	instance := dev.Instance()
 

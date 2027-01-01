@@ -226,8 +226,8 @@ func TestBatStock(t *testing.T) {
 
 	var stock batStock
 	// charged from grid at 0.5 and from pv at 0.1: 2 kWh for 0.6
-	stock.charge(slot(0), Grid, 1)
-	stock.charge(slot(0), PV, 1)
+	stock.charge(slot(0), Grid, 1, batteryEfficiency)
+	stock.charge(slot(0), PV, 1, batteryEfficiency)
 	assert.Equal(t, batStock{Energy: 2, Cost: 0.6, Priced: 2, Pv: 1}, stock)
 
 	// half of it out at the average 0.3
@@ -253,8 +253,8 @@ func TestBatStock(t *testing.T) {
 	assert.InDelta(t, 1, s.batPv, 1e-9)
 
 	// energy charged without a price does not dilute the average
-	stock.charge(flowSlot{}, Grid, 1)
-	stock.charge(slot(0), Grid, 1)
+	stock.charge(flowSlot{}, Grid, 1, batteryEfficiency)
+	stock.charge(slot(0), Grid, 1, batteryEfficiency)
 	s = slot(2)
 	stock.discharge(&s)
 	assert.InDelta(t, 0.25, s.batCost, 1e-9)
@@ -272,8 +272,8 @@ func TestBatStockCo2(t *testing.T) {
 
 	var stock batStock
 	// 1 kWh from the grid at 400 g and 1 kWh from pv: 200 g/kWh
-	stock.charge(slot(0, &co2), Grid, 1)
-	stock.charge(slot(0, &co2), PV, 1)
+	stock.charge(slot(0, &co2), Grid, 1, batteryEfficiency)
+	stock.charge(slot(0, &co2), PV, 1, batteryEfficiency)
 
 	s := slot(1, &co2)
 	stock.discharge(&s)
@@ -287,15 +287,15 @@ func TestBatStockCo2(t *testing.T) {
 	assert.Equal(t, batStock{}, stock)
 
 	// grid energy without a co2 value does not dilute the average
-	stock.charge(slot(0, nil), Grid, 1)
-	stock.charge(slot(0, &co2), Grid, 1)
+	stock.charge(slot(0, nil), Grid, 1, batteryEfficiency)
+	stock.charge(slot(0, &co2), Grid, 1, batteryEfficiency)
 	s = slot(2, &co2)
 	stock.discharge(&s)
 	assert.InDelta(t, 400, s.batCo2, 1e-9)
 
 	// neither does pv: without any co2 value the stock knows none
-	stock.charge(slot(0, nil), Grid, 1)
-	stock.charge(slot(0, nil), PV, 1)
+	stock.charge(slot(0, nil), Grid, 1, batteryEfficiency)
+	stock.charge(slot(0, nil), PV, 1, batteryEfficiency)
 	assert.Zero(t, stock.Co2Known)
 }
 
@@ -307,7 +307,7 @@ func TestBatStockEfficiency(t *testing.T) {
 	slot := flowSlot{Grid: &grid, FeedIn: &feedIn, Co2: &co2}
 
 	var stock batStock
-	stock.charge(slot, Grid, 2)
+	stock.charge(slot, Grid, 2, batteryEfficiency)
 	assert.InDelta(t, 1.8, stock.Energy, 1e-9)
 
 	s := flowSlot{BatOut: 1.8, Grid: &grid, FeedIn: &feedIn, Co2: &co2}
