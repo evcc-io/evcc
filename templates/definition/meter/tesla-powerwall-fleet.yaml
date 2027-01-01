@@ -56,6 +56,7 @@ params:
     help:
       de: ... Wird im Normalbetrieb als Backup-Reserve genutzt.
       en: ... Used as backup reserve in normal operation.
+  - name: gridchargepower
   - name: maxsoc
     deprecated: true
   - name: maxchargepower
@@ -75,3 +76,4 @@ render: |
     refresh: {{ .refreshToken }}
   siteId: {{ .siteId }}
   minsoc: {{ .minsoc }}
+  gridchargepower: {{ .gridchargepower }} # W

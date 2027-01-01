@@ -31,6 +31,7 @@ type powerWallConfig struct {
 	MaxSoc_                    any     `mapstructure:"maxsoc"`            // TODO deprecated
 	MaxChargePower_            any     `mapstructure:"maxchargepower"`    // TODO deprecated
 	MaxDischargePower_         any     `mapstructure:"maxdischargepower"` // TODO deprecated
+	GridChargePower            float64
 }
 
 func defaultPowerWallConfig() powerWallConfig {
@@ -138,6 +139,8 @@ func newPowerWall(log *util.Logger, cc powerWallConfig) (*PowerWall, error) {
 				return status.MaxApparentPower, status.MaxApparentPower, nil
 			}))
 		}
+
+		implement.May(m, implement.BatteryGridChargeLimiter(staticFloat(cc.GridChargePower)))
 	}
 
 	return m, nil
