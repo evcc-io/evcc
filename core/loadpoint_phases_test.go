@@ -613,7 +613,6 @@ func TestScalePhasesIfAvailable(t *testing.T) {
 // suppress it, and the phase count is left unchanged.
 func TestScalePhasesNotAvailable(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	plainCharger := api.NewMockCharger(ctrl)
 	phaseCharger := api.NewMockPhaseSwitcher(ctrl)
@@ -645,7 +644,6 @@ func TestScalePhasesNotAvailable(t *testing.T) {
 // switching, so the 1p current is not offered on 3 phases (issue #34450).
 func TestScalePhasesUpMinCurrent(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	plainCharger := api.NewMockCharger(ctrl)
 	phaseCharger := api.NewMockPhaseSwitcher(ctrl)
@@ -871,7 +869,6 @@ func TestFastChargingCircuitBasedPhaseScaling(t *testing.T) {
 func TestUpdatePhaseSwitchNotAvailable(t *testing.T) {
 	clock := clock.NewMock()
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	plainCharger := api.NewMockCharger(ctrl)
 	phaseCharger := api.NewMockPhaseSwitcher(ctrl)

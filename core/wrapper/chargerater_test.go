@@ -61,7 +61,6 @@ func TestNoMeter(t *testing.T) {
 
 func TestWrappedMeter(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	mm := api.NewMockMeter(ctrl)
 	me := api.NewMockMeterEnergy(ctrl)
@@ -122,7 +121,6 @@ func TestWrappedMeter(t *testing.T) {
 // (which would cause the lifetime register to be reported as session energy).
 func TestDeferredBaseline(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	mm := api.NewMockMeter(ctrl)
 	me := api.NewMockMeterEnergy(ctrl)
@@ -176,7 +174,6 @@ func TestDeferredBaseline(t *testing.T) {
 
 func TestTailEnergy(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	mm := api.NewMockMeter(ctrl)
 	me := api.NewMockMeterEnergy(ctrl)
@@ -240,7 +237,6 @@ func TestTailEnergy(t *testing.T) {
 
 func TestTailEnergyDeferredBaseline(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	mm := api.NewMockMeter(ctrl)
 	me := api.NewMockMeterEnergy(ctrl)

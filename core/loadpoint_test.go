@@ -493,7 +493,8 @@ func cacheExpecter(t *testing.T, lp *Loadpoint) (*util.ParamCache, func(key stri
 	go cache.Run(paramC)
 
 	expect := func(key string, val any) {
-		time.Sleep(100 * time.Millisecond) // wait for cache to catch up
+		// unbuffered, hence accepted only after all previous values are cached
+		paramC <- util.Param{Val: util.Snapshot(func([]util.Param) {})}
 
 		p := cache.Get(key)
 		assert.Equal(t, val, p.Val, key)
