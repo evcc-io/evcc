@@ -504,4 +504,54 @@ grid:
     await expect(zones).toHaveCount(1);
     await expect(zones.first()).toContainText(["-2.5 ct", "00:00 – 06:00"].join(""));
   });
+
+  test("remove zone above the edited zone", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+
+    const modal = page.getByTestId("tariff-modal");
+    await page.getByRole("button", { name: "Add tariff" }).click();
+    await expectModalVisible(modal);
+    await modal.getByRole("button", { name: "Add grid import tariff" }).click();
+
+    const zones = modal.getByTestId("property-zone");
+    const weekdays = modal.getByRole("button", { name: "Weekdays" });
+    const price = modal.getByLabel("Price", { exact: true });
+    const saveZone = modal.getByRole("button", { name: "Save", exact: true });
+
+    // form of the preselected provider is loaded
+    await expect(price).toBeVisible();
+    await modal.getByLabel("Provider").selectOption("Time-based Tariff");
+
+    for (const [value, day] of [
+      ["10", "Monday"],
+      ["11", "Tuesday"],
+      ["12", "Thursday"],
+    ] as const) {
+      await modal.getByRole("button", { name: "Add zone" }).click();
+      await price.fill(value);
+      await weekdays.click();
+      await modal.getByRole("checkbox", { name: day }).check();
+      await weekdays.click();
+      await saveZone.click();
+    }
+    await expect(zones).toHaveCount(3);
+
+    // edit second zone, remove first
+    await zones.nth(1).getByRole("button", { name: "edit" }).click();
+    await expect(price).toHaveValue("11");
+    await zones.nth(0).getByRole("button", { name: "Remove zone" }).click();
+    await expect(zones).toHaveCount(2);
+
+    // still editing the same zone
+    await expect(price).toHaveValue("11");
+    await weekdays.click();
+    await modal.getByRole("checkbox", { name: "Wednesday" }).check();
+    await weekdays.click();
+    await saveZone.click();
+    await expect(zones.nth(0)).toContainText("11.0 ct");
+    await expect(zones.nth(0)).toContainText("Tue, Wed");
+    await expect(zones.nth(1)).toContainText("12.0 ct");
+    await expect(zones.nth(1)).toContainText("Thu");
+  });
 });
