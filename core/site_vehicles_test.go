@@ -74,4 +74,8 @@ func TestPublishVehicleEfficiency(t *testing.T) {
 	eff := efficiency()
 	require.NotNil(t, eff)
 	assert.InDelta(t, 0.8, *eff, 0.02)
+
+	// the last learned value is published, not an earlier one
+	learned, _ := vehicle.Settings(log, v).ChargeGradient().Get().Efficiency(10e3)
+	assert.Equal(t, learned, *eff)
 }

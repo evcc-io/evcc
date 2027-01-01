@@ -2546,7 +2546,8 @@ func (lp *Loadpoint) publishSocAndRange() {
 	}
 
 	if socEstimator != nil {
-		capacity := socEstimator.VirtualCapacity()
+		gradient := vehicle.Settings(lp.log, v).ChargeGradient()
+		prev := gradient.Get()
 
 		// nil soc extrapolates from charged energy while vehicle api is unavailable;
 		// don't overwrite a known soc while a freshly created estimator returns 0
@@ -2555,8 +2556,7 @@ func (lp *Loadpoint) publishSocAndRange() {
 			lp.log.DEBUG.Printf("vehicle soc (estimator): %.0f%%", soc)
 		}
 
-		// publish the newly learned charge efficiency
-		if socEstimator.VirtualCapacity() != capacity && vehicle.Publish != nil {
+		if gradient.Get() != prev && vehicle.Publish != nil {
 			vehicle.Publish()
 		}
 	} else if socR != nil {
