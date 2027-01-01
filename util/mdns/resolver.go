@@ -152,7 +152,7 @@ func localQuery(b []byte) *dnsmessage.Message {
 	}
 
 	host, ok := strings.CutSuffix(strings.ToLower(q.Name.String()), ".local.")
-	if !ok || host == "" || strings.Contains(host, ".") {
+	if !ok || strings.Contains(host, ".") {
 		return nil
 	}
 

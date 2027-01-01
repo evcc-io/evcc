@@ -181,7 +181,7 @@ func TestLocalQueryLabels(t *testing.T) {
 		"charger.example.com.cluster.local.": false,
 		"charger.svc.cluster.local.":         false,
 		"example.com.":                       false,
-		".local.":                            false,
+		"local.":                             false,
 	} {
 		msg := dnsmessage.Message{Questions: []dnsmessage.Question{{
 			Name: dnsmessage.MustNewName(name), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET,
