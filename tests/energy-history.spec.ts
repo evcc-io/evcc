@@ -72,9 +72,9 @@ test.describe("api", () => {
   });
 });
 
-// the period's data is shown, a day without sources has no overview to wait for
+// any card of the period, a day without sources has no overview to wait for
 async function loaded(page: Page): Promise<void> {
-  await expect(page.locator('main [aria-busy="false"]')).toBeVisible();
+  await expect(page.getByRole("region").first()).toBeVisible();
 }
 
 async function gotoDay(page: Page, year: number, month: number, day: number): Promise<void> {
