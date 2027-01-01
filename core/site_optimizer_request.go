@@ -887,7 +887,7 @@ func asTimestamps(dt []int, now time.Time) []time.Time {
 const defaultCoarseSlotsAfter = 48 * time.Hour
 
 // coarseSlotsAfter returns where the request switches to clock hour slots. A self-hosted optimizer
-// may move it with OPTIMIZER_COARSEN_AFTER in hours, 0 keeps quarter hour slots for the full horizon.
+// may move it with OPTIMIZER_COARSEN_AFTER in hours, 0 never switches.
 func coarseSlotsAfter(hosted bool) (time.Duration, error) {
 	v := os.Getenv("OPTIMIZER_COARSEN_AFTER")
 	if hosted || v == "" {
