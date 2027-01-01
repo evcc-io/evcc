@@ -55,7 +55,7 @@ func (lp *Loadpoint) nextActivePlan(maxPower float64, plans []plan) *plan {
 		return i.Start.Compare(j.Start)
 	})
 
-	vehicleSoc := lp.vehicleSoc
+	vehicleSoc := lp.GetSoc()
 	if chargedSoc, ok := lp.unsampledSoc(lp.getVehicleAndSocEstimator()); ok {
 		vehicleSoc = chargedSoc
 	}

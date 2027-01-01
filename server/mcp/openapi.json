@@ -4840,6 +4840,10 @@
             "description": "Maximum soc (charge limit) in % as configured on the device.",
             "type": "number"
           },
+          "efficiency": {
+            "description": "Round trip efficiency (0-1) that battery price and optimizer calculate with: metered, at most 0.9, or the default 0.9.",
+            "type": "number"
+          },
           "suggestion": {
             "$ref": "#/components/schemas/BatterySuggestion",
             "description": "Battery optimizer suggestion."
@@ -5779,6 +5783,10 @@
           },
           "capacity": {
             "description": "Usable battery capacity in kWh.",
+            "type": "number"
+          },
+          "efficiency": {
+            "description": "Learned charge efficiency, 0.9 means 90%. Above 1 if the configured capacity is too high, missing until learned.",
             "type": "number"
           },
           "phases": {
