@@ -84,9 +84,10 @@ func TestSocWindowsRecovered(t *testing.T) {
 	require.NoError(t, err)
 
 	start := time.Date(2026, 5, 1, 0, 0, 0, 0, time.Local)
-	for i := range 3 * 24 {
+	// slot 30 is inside a window, slot 79 would close one
+	for i := range 4 * 24 {
 		ts := start.Add(time.Duration(i) * 15 * time.Minute)
-		require.NoError(t, persist(e, ts, 1, 0, new(float64(i)), i == 30))
+		require.NoError(t, persist(e, ts, 1, 0, new(float64(i)), i == 30 || i == 79))
 	}
 
 	ww, err := socWindows(e.Id, start, start.AddDate(0, 0, 1))

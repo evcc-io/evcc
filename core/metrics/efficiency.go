@@ -53,8 +53,8 @@ func socWindows(meter int, from, to time.Time) ([]socWindow, error) {
 			return nil, err
 		}
 
-		// a gap drops the window
-		open = open && ts == prev+slotSeconds
+		// a gap drops the window, a recovered slot reads its soc after the downtime
+		open = open && ts == prev+slotSeconds && origin == slotMeasured
 		prev = ts
 
 		// the soc is read at the start of the slot
