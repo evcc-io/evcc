@@ -756,16 +756,19 @@ func TestCoarsenHorizonShortFirstSlot(t *testing.T) {
 	minLen := 1 + 4*4
 
 	for _, tc := range []struct {
-		name  string
-		goal  bool
-		after time.Duration
-		dt0   int
-		gt0   float32
-		len   int
+		name   string
+		goal   bool
+		demand []float32
+		after  time.Duration
+		dt0    int
+		gt0    float32
+		len    int
 	}{
-		{"joins the next", false, defaultCoarseSlotsAfter, 924, 20, minLen - 1},
-		{"without coarsening", false, 0, 924, 20, minLen - 1},
-		{"goal keeps its slot", true, 0, 24, 10, minLen},
+		{"joins the next", false, nil, defaultCoarseSlotsAfter, 924, 20, minLen - 1},
+		{"without coarsening", false, nil, 0, 924, 20, minLen - 1},
+		{"goal keeps its slot", true, nil, 0, 24, 10, minLen},
+		{"ending demand keeps its slot", false, []float32{5, 0}, 0, 24, 10, minLen},
+		{"continuing demand joins the next", false, []float32{5, 5}, 0, 924, 20, minLen - 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dt := timeSteps(minLen, now)
@@ -774,9 +777,11 @@ func TestCoarsenHorizonShortFirstSlot(t *testing.T) {
 			if tc.goal {
 				goal[0] = 1000
 			}
+			demand := make([]float32, minLen)
+			copy(demand, tc.demand)
 			req := optimizer.OptimizationInput{
 				TimeSeries: optimizer.TimeSeries{Dt: dt, Gt: series(10), Ft: series(20), PN: series(0.3), PE: series(0.1)},
-				Batteries:  []optimizer.BatteryConfig{{SGoal: goal}},
+				Batteries:  []optimizer.BatteryConfig{{SGoal: goal, PDemand: demand}},
 			}
 			details := requestDetails{Timestamps: asTimestamps(dt, now)}
 

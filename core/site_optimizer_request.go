@@ -907,7 +907,8 @@ const minFirstSlot = 2 * time.Minute
 
 // coarsenHorizon joins a short first slot with the next and merges the quarter hour slots beyond after
 // (0: none) into clock hours. Quarter slots bridge to the first full hour, and a plan goal or cap ends its
-// slot so it keeps its time. Energies are summed, prices averaged by duration.
+// slot so it keeps its time, as does a demand ending with the first slot. Energies are summed, prices
+// averaged by duration.
 func coarsenHorizon(req *optimizer.OptimizationInput, details *requestDetails, after time.Duration) {
 	dt, ts := req.TimeSeries.Dt, details.Timestamps
 
@@ -917,12 +918,16 @@ func coarsenHorizon(req *optimizer.OptimizationInput, details *requestDetails, a
 		})
 	}
 
+	demandEnds := slices.ContainsFunc(req.Batteries, func(b optimizer.BatteryConfig) bool {
+		return len(b.PDemand) > 1 && b.PDemand[0] > 0 && b.PDemand[1] == 0
+	})
+
 	// first slot index of every output slot; hourly latches at the first full hour past the boundary
 	starts := make([]int, 0, len(dt))
 	coarse := ts[0].Add(after)
 	var hourly bool
 	for i := range dt {
-		if i == 1 && time.Duration(dt[0])*time.Second < minFirstSlot && !goalEnds(0) {
+		if i == 1 && time.Duration(dt[0])*time.Second < minFirstSlot && !goalEnds(0) && !demandEnds {
 			continue
 		}
 		if hourly && ts[i].Minute() != 0 && !goalEnds(i-1) {
