@@ -14,7 +14,6 @@
 					:id="id"
 					:staticPlan="staticPlan"
 					:repeatingPlans="repeatingPlans"
-					:editedRepeatingPlans="editedRepeatingPlans"
 					:effectiveLimitSoc="loadpoint?.effectiveLimitSoc"
 					:effectivePlanTime="loadpoint?.effectivePlanTime ?? undefined"
 					:effectivePlanSoc="loadpoint?.effectivePlanSoc"
@@ -80,7 +79,6 @@ export default defineComponent({
 			isModalVisible: false,
 			id: undefined as string | number | undefined,
 			lastRepeatingPlansSave: Promise.resolve() as Promise<unknown>,
-			savingRepeatingPlans: null as { vehicle?: string; plans: RepeatingPlan[] } | null,
 		};
 	},
 	computed: {
@@ -132,12 +130,6 @@ export default defineComponent({
 			}
 			return [];
 		},
-		editedRepeatingPlans(): RepeatingPlan[] {
-			const saving = this.savingRepeatingPlans;
-			return saving && saving.vehicle === this.vehicle?.name
-				? saving.plans
-				: this.repeatingPlans;
-		},
 	},
 	methods: {
 		open(loadpointId?: string | number) {
@@ -174,15 +166,7 @@ export default defineComponent({
 
 			// every save sends the full list, so wait for the previous one to keep edit order
 			const previousSave = this.lastRepeatingPlansSave;
-			const currentSave = previousSave.then(save, save); // also after a failed save
-			this.lastRepeatingPlansSave = currentSave;
-
-			// next edit builds on this one until the last save is done
-			this.savingRepeatingPlans = { vehicle: this.vehicle?.name, plans };
-			const done = () => {
-				if (this.lastRepeatingPlansSave === currentSave) this.savingRepeatingPlans = null;
-			};
-			currentSave.then(done, done);
+			this.lastRepeatingPlansSave = previousSave.then(save, save); // also after a failed save
 		},
 		updatePlanStrategy(strategy: PlanStrategy): void {
 			if (this.loadpoint?.socBasedPlanning) {

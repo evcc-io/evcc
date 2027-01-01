@@ -70,6 +70,7 @@
 				@mousedown="changeLimitSocStart"
 				@touchstart="changeLimitSocStart"
 				@input="movedLimitSoc"
+				@change="saveLimitSoc"
 				@mouseup="changeLimitSocEnd"
 				@touchend="changeLimitSocEnd"
 			/>
@@ -112,7 +113,6 @@ export default defineComponent({
 			interactionStartScreenY: null,
 			tooltip: null as Tooltip | null,
 			dragging: false,
-			dragStartLimitSoc: 0,
 		};
 	},
 	computed: {
@@ -312,16 +312,13 @@ export default defineComponent({
 		},
 		changeLimitSocStart(e: Event) {
 			this.dragging = true;
-			this.dragStartLimitSoc = this.visibleLimitSoc;
 			e.stopPropagation();
 		},
-		changeLimitSocEnd(e: Event) {
+		changeLimitSocEnd() {
 			this.dragging = false;
-			const value = parseInt((e.target as HTMLInputElement).value, 10);
-			// effectiveLimitSoc follows an earlier change with a delay
-			if (value !== this.effectiveLimitSoc || value !== this.dragStartLimitSoc) {
-				this.$emit("limit-soc-updated", value);
-			}
+		},
+		saveLimitSoc(e: Event) {
+			this.$emit("limit-soc-updated", parseInt((e.target as HTMLInputElement).value, 10));
 		},
 		movedLimitSoc(e: Event) {
 			const value = parseInt((e.target as HTMLInputElement).value, 10);
