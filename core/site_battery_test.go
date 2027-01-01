@@ -138,19 +138,22 @@ func TestUnmodelledCharging(t *testing.T) {
 		status   api.ChargeStatus
 		mode     api.ChargeMode
 		limit    *float64
+		plan     bool
 		expected bool
 	}{
-		{"smart cost active", api.StatusC, api.ModeSmart, &above, true},
-		{"smart cost inactive", api.StatusC, api.ModeSmart, &below, false},
-		{"no limit", api.StatusC, api.ModeSmart, nil, false},
-		{"fast charging", api.StatusC, api.ModeNow, nil, true},
-		{"limit configured but pv mode", api.StatusC, api.ModePV, &above, false},
-		{"smart cost active but not charging", api.StatusB, api.ModeSmart, &above, false},
+		{"smart cost active", api.StatusC, api.ModeSmart, &above, false, true},
+		{"smart cost inactive", api.StatusC, api.ModeSmart, &below, false, false},
+		{"no limit", api.StatusC, api.ModeSmart, nil, false, false},
+		{"mode now", api.StatusC, api.ModeNow, nil, false, false},
+		{"plan", api.StatusC, api.ModeSmart, nil, true, true},
+		{"limit configured but pv mode", api.StatusC, api.ModePV, &above, false, false},
+		{"smart cost active but not charging", api.StatusB, api.ModeSmart, &above, false, false},
 	} {
 		lp := NewLoadpoint(util.NewLogger("foo"), nil)
 		lp.status = tc.status
 		lp.mode = tc.mode
 		lp.smartCostLimit = tc.limit
+		lp.planActive = tc.plan
 
 		site := &Site{log: util.NewLogger("foo"), loadpoints: []*Loadpoint{lp}}
 		assert.Equal(t, tc.expected, site.unmodelledCharging(rate), tc.name)
