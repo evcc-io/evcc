@@ -78,6 +78,23 @@ func TestTotalPriceLastZoneWins(t *testing.T) {
 	assert.InDelta(t, 0.20+0.10, e.totalPrice(0.20, ts), 1e-9)
 }
 
+func TestTotalPriceStandardZoneWithoutTimes(t *testing.T) {
+	e := embed{
+		Charges: 0.02,
+		ChargesZones_: []chargesZoneConfig{
+			{Charges: 0.09},
+			{Charges: 0.18, Hours: "17-20"},
+			{Charges: 0.03, Hours: "0-6"},
+		},
+	}
+	require.NoError(t, e.init())
+
+	for hour, zone := range map[int]float64{3: 0.03, 12: 0.09, 18: 0.18} {
+		ts := time.Date(2026, 1, 15, hour, 0, 0, 0, time.Local)
+		assert.InDelta(t, 0.20+0.02+zone, e.totalPrice(0.20, ts), 1e-9, "hour %d", hour)
+	}
+}
+
 func TestEffectiveChargesMonthFilter(t *testing.T) {
 	e := embed{
 		Charges: 0.20,

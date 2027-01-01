@@ -469,9 +469,9 @@ grid:
 
     // expand advanced settings to reveal charges + chargesZones
     await modal.getByRole("button", { name: "Advanced" }).click();
-    await expect(modal.getByText("Charges zones")).toBeVisible();
+    await expect(modal.getByText("Time-based charges")).toBeVisible();
 
-    // base charge applies when no zone matches
+    // base charge always applies
     await modal.getByLabel("Charge").fill("20");
 
     // chargesZones uses the "Charge" label override (not "Price"). Negative
