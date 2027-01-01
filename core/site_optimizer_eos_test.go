@@ -1,6 +1,8 @@
 package core
 
 import (
+	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"testing"
@@ -113,6 +115,88 @@ func TestEosOptimize(t *testing.T) {
 			t.Logf("%s grid %5.0f/%5.0f  vehicle +%5.0f soc %6.0f  battery +%4.0f -%4.0f soc %5.0f", ts[i].Local().Format("15:04"),
 				res.GridImport[i], res.GridExport[i], vehicle.ChargingPower[i], vehicle.StateOfCharge[i],
 				battery.ChargingPower[i], battery.DischargingPower[i], battery.StateOfCharge[i])
+		}
+	}
+}
+
+// TestEosReplay plans the request of a running evcc with EOS and compares both plans, e.g.
+// curl 'http://evcc:7070/api/state?jq=.evopt' -o evopt.json; EOS_REPLAY=evopt.json EOS_URI=http://127.0.0.1:8503
+func TestEosReplay(t *testing.T) {
+	uri, file := eosURI(), os.Getenv("EOS_REPLAY")
+	if uri == "" || file == "" {
+		t.Skip("EOS_URI or EOS_REPLAY not set")
+	}
+
+	b, err := os.ReadFile(file)
+	require.NoError(t, err)
+
+	var snap optimizerResult
+	require.NoError(t, json.Unmarshal(b, &snap))
+	req, details, evcc := snap.Req, snap.Details, snap.Res
+	dt := req.TimeSeries.Dt
+
+	// the details do not carry the loadpoint
+	for i, d := range details.BatteryDetails {
+		if d.Type != batteryTypeBattery {
+			details.BatteryDetails[i].loadpoint = &i
+		}
+	}
+
+	// EOS plans from the running slot on: move the request by whole slots
+	shift := time.Now().Truncate(15 * time.Minute).Sub(details.Timestamps[0].Truncate(15 * time.Minute))
+	for i := range details.Timestamps {
+		details.Timestamps[i] = details.Timestamps[i].Add(shift)
+	}
+
+	client := request.NewHelper(util.NewLogger("eos"))
+	client.Timeout = 5 * time.Minute
+
+	eos, err := eosOptimize(client, uri, req, details)
+	require.NoError(t, err)
+
+	// compare the quarter hour slots that EOS plans
+	n := 1
+	for n < len(dt) && dt[n] == 900 {
+		n++
+	}
+	n = n / 4 * 4
+
+	summary := func(name string, res optimizer.OptimizationResult) {
+		var cost, imp, exp float64
+		for i := range n {
+			imp += float64(res.GridImport[i])
+			exp += float64(res.GridExport[i])
+			cost += float64(res.GridImport[i]*req.TimeSeries.PN[i] - res.GridExport[i]*req.TimeSeries.PE[i])
+		}
+		t.Logf("%-5s %d slots: import %6.0f Wh, export %6.0f Wh, cost %6.3f", name, n, imp, exp, cost)
+
+		for i, bat := range res.Batteries {
+			var charge, discharge float64
+			for j := range n {
+				charge += float64(bat.ChargingPower[j])
+				discharge += float64(bat.DischargingPower[j])
+			}
+			end := float64(bat.StateOfCharge[n-1])
+			cost -= end * float64(req.Batteries[i].PA)
+			t.Logf("      %-20s charge %6.0f Wh, discharge %6.0f Wh, soc %6.0f -> %6.0f Wh", details.BatteryDetails[i].Title, charge, discharge, req.Batteries[i].SInitial, end)
+		}
+		t.Logf("      cost less value of stored energy %6.3f", cost)
+	}
+
+	summary("evcc", evcc)
+	summary("eos", eos)
+
+	if os.Getenv("EOS_DEBUG") != "" {
+		for i := range n {
+			line := fmt.Sprintf("%s pv %4.0f load %4.0f price %.3f |", details.Timestamps[i].Local().Format("02 15:04"), req.TimeSeries.Ft[i], req.TimeSeries.Gt[i], req.TimeSeries.PN[i]*1e3)
+			for _, res := range []optimizer.OptimizationResult{evcc, eos} {
+				line += fmt.Sprintf(" grid %5.0f/%4.0f", res.GridImport[i], res.GridExport[i])
+				for _, bat := range res.Batteries {
+					line += fmt.Sprintf(" %+5.0f (%5.0f)", bat.ChargingPower[i]-bat.DischargingPower[i], bat.StateOfCharge[i])
+				}
+				line += " |"
+			}
+			t.Log(line)
 		}
 	}
 }

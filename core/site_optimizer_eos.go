@@ -118,7 +118,8 @@ func eosOptimize(client *request.Helper, uri string, req optimizer.OptimizationI
 		soc[id] = min(max(100*float64(b.SInitial)/capacity[i], 0), 100)
 
 		if d.loadpoint != nil {
-			// shortcut: fixed demand (p_demand) and all but the last goal are not passed on, EOS has one target and one deadline
+			// shortcut: EOS has one target and one deadline, so only the last goal is passed on, and fixed
+			// demand (p_demand) as the energy to reach by its last slot when there is no goal
 			ev := map[string]any{
 				"device_id":       id,
 				"battery_profile": "generic-ev",
@@ -130,10 +131,21 @@ func eosOptimize(client *request.Helper, uri string, req optimizer.OptimizationI
 				"min_soc_percentage": 0,
 				"max_soc_percentage": pct(b.SMax),
 			}
+			target := func(j int, wh float32) {
+				ev["min_soc_percentage"] = min(pct(wh), pct(b.SMax))
+				ev["min_soc_deadline_datetime"] = details.Timestamps[j].Add(time.Duration(dt[j]) * time.Second).Format(time.RFC3339)
+			}
+
+			var demand float32
+			for j := range min(n, len(b.PDemand)) {
+				if b.PDemand[j] > 0 {
+					demand += b.PDemand[j]
+					target(j, b.SInitial+demand*etaC(&b))
+				}
+			}
 			for j := min(n, len(b.SGoal)) - 1; j >= 0; j-- {
 				if b.SGoal[j] > 0 {
-					ev["min_soc_percentage"] = min(pct(b.SGoal[j]), pct(b.SMax))
-					ev["min_soc_deadline_datetime"] = details.Timestamps[j].Add(time.Duration(dt[j]) * time.Second).Format(time.RFC3339)
+					target(j, b.SGoal[j])
 					break
 				}
 			}
