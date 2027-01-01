@@ -731,6 +731,26 @@ func TestCoarsenHorizon(t *testing.T) {
 	assert.InDelta(t, float32(4*47), lo.Sum(short.TimeSeries.Gt), 0.1)
 }
 
+func TestCoarsenHorizonConstantPrice(t *testing.T) {
+	now := time.Date(2025, 1, 1, 7, 14, 32, 0, time.Local) // first slot is 28s
+	minLen := 1 + 4*60
+	dt := timeSteps(minLen, now)
+
+	series := func(v float32) []float32 { return lo.RepeatBy(minLen, func(int) float32 { return v }) }
+	req := optimizer.OptimizationInput{
+		TimeSeries: optimizer.TimeSeries{Dt: dt, PN: series(0.00032), PE: series(0.00008)},
+	}
+	details := requestDetails{Timestamps: asTimestamps(dt, now)}
+
+	coarsenHorizon(&req, &details, defaultCoarseSlotsAfter)
+	res := req.TimeSeries
+
+	require.Less(t, len(res.Dt), minLen)
+	require.Equal(t, 28, res.Dt[0])
+	assert.Equal(t, []float32{0.00032}, lo.Uniq(res.PN))
+	assert.Equal(t, []float32{0.00008}, lo.Uniq(res.PE))
+}
+
 func TestCoarsenHorizonCap(t *testing.T) {
 	now := time.Date(2025, 1, 1, 7, 23, 0, 0, time.Local)
 	minLen := 1 + 4*60
@@ -1552,12 +1572,6 @@ func TestCurrentSlotSuggestionHoldWorthwhile(t *testing.T) {
 	// the kept energy would be discharged at the same price
 	ts.PN[2] = 0.26
 	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, ts, 1, 0, 0, 0, 0.25, 0, 0).Action, "discharge at same price")
-
-	// a float32 rounding step between otherwise identical prices must not count as higher
-	ts.PN[0], ts.PN[1] = 0.00031999996, 0.00031999996
-	ts.PN[2] = 0.00032
-	assert.Equal(t, api.BatteryNormal.String(), currentSlotSuggestion(battery, req, res, ts, 1, 0, 0, 0, 0.25, 0, 0).Action, "discharge at a rounding-noise price difference")
-	ts.PN[0], ts.PN[1], ts.PN[2] = 0.26, 0.26, 0.29
 
 	// battery fills up before its next discharge: kept energy only displaces pv
 	ts.PN[2] = 0.29

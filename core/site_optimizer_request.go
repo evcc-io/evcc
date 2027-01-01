@@ -923,11 +923,11 @@ func coarsenHorizon(req *optimizer.OptimizationInput, details *requestDetails, a
 	}
 	mean := func(v []float32) []float32 {
 		return lo.Map(starts, func(s, g int) float32 {
-			var weighted float32
+			var weighted float64 // float32 would return equal prices unequal
 			for i := s; i < ends[g]; i++ {
-				weighted += v[i] * float32(dt[i])
+				weighted += float64(v[i]) * float64(dt[i])
 			}
-			return weighted / float32(coarseDt[g])
+			return float32(weighted / float64(coarseDt[g]))
 		})
 	}
 
