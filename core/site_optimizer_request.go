@@ -306,9 +306,7 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 	if err != nil {
 		site.log.WARN.Println("optimizer:", err)
 	}
-	if after > 0 {
-		coarsenHorizon(&req, &details, after)
-	}
+	coarsenHorizon(&req, &details, after)
 
 	return req, details, nil
 }
@@ -904,9 +902,12 @@ func coarseSlotsAfter(hosted bool) (time.Duration, error) {
 	return time.Duration(h) * time.Hour, nil
 }
 
-// coarsenHorizon merges the quarter hour slots beyond after into clock hours. Quarter slots bridge
-// to the first full hour, and a plan goal or cap ends its slot so it keeps its time. Energies
-// are summed, prices averaged by duration.
+// minFirstSlot is the shortest first slot sent on its own, a minimum charge power fits a few Wh in a shorter one
+const minFirstSlot = 5 * time.Minute
+
+// coarsenHorizon joins a short first slot with the next and merges the quarter hour slots beyond after
+// (0: none) into clock hours. Quarter slots bridge to the first full hour, and a plan goal or cap ends its
+// slot so it keeps its time. Energies are summed, prices averaged by duration.
 func coarsenHorizon(req *optimizer.OptimizationInput, details *requestDetails, after time.Duration) {
 	dt, ts := req.TimeSeries.Dt, details.Timestamps
 
@@ -921,11 +922,14 @@ func coarsenHorizon(req *optimizer.OptimizationInput, details *requestDetails, a
 	coarse := ts[0].Add(after)
 	var hourly bool
 	for i := range dt {
+		if i == 1 && time.Duration(dt[0])*time.Second < minFirstSlot && !goalEnds(0) {
+			continue
+		}
 		if hourly && ts[i].Minute() != 0 && !goalEnds(i-1) {
 			continue
 		}
 		starts = append(starts, i)
-		hourly = hourly || (!ts[i].Before(coarse) && ts[i].Minute() == 0)
+		hourly = hourly || (after > 0 && !ts[i].Before(coarse) && ts[i].Minute() == 0)
 	}
 	if len(starts) == len(dt) {
 		return
