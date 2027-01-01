@@ -38,6 +38,22 @@ func (n *Null) ChargeDuration() (time.Duration, error) {
 	return 0, nil
 }
 
+// newTestLoadpoint returns a loadpoint with mock clock, null meters and default current limits
+func newTestLoadpoint(charger api.Charger) *Loadpoint {
+	return &Loadpoint{
+		log:         util.NewLogger("foo"),
+		bus:         evbus.New(),
+		clock:       clock.NewMock(),
+		charger:     charger,
+		chargeMeter: newChargeMeter(&Null{}),
+		chargeRater: &Null{},
+		chargeTimer: &Null{},
+		wakeUpTimer: NewTimer(),
+		minCurrent:  minA,
+		maxCurrent:  maxA,
+	}
+}
+
 func attachListeners(t *testing.T, lp *Loadpoint) {
 	t.Helper()
 
@@ -123,21 +139,11 @@ func TestUpdatePowerZero(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		charger := api.NewMockCharger(ctrl)
 
-		lp := &Loadpoint{
-			log:         util.NewLogger("foo"),
-			bus:         evbus.New(),
-			clock:       clock,
-			charger:     charger,
-			chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-			chargeRater: &Null{},                 // silence nil panics
-			chargeTimer: &Null{},                 // silence nil panics
-			wakeUpTimer: NewTimer(),
-			minCurrent:  minA,
-			maxCurrent:  maxA,
-			phases:      1,
-			solarShare:  1,
-			status:      tc.status, // no status change
-		}
+		lp := newTestLoadpoint(charger)
+		lp.clock = clock
+		lp.phases = 1
+		lp.solarShare = 1
+		lp.status = tc.status // no status change
 
 		attachListeners(t, lp)
 
@@ -360,28 +366,17 @@ func TestDisableAndEnableAtTargetSoc(t *testing.T) {
 
 	socEstimator := soc.NewEstimator(util.NewLogger("foo"), vehicle)
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		charger:     charger,
-		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-		chargeRater: &Null{},                 // silence nil panics
-		chargeTimer: &Null{},                 // silence nil panics
-		progress:    NewProgress(0, 10),      // silence nil panics
-		wakeUpTimer: NewTimer(),              // silence nil panics
-		// coordinator:   coordinator.NewDummy(), // silence nil panics
-		minCurrent:   minA,
-		maxCurrent:   maxA,
-		vehicle:      vehicle,      // needed for targetSoc check
-		socEstimator: socEstimator, // instead of vehicle: vehicle,
-		mode:         api.ModeNow,
-		limitSoc:     90, // session limit
-		Soc: loadpoint.SocConfig{
-			Poll: loadpoint.PollConfig{
-				Mode:     loadpoint.PollConnected, // allow polling when connected
-				Interval: pollInterval,
-			},
+	lp := newTestLoadpoint(charger)
+	lp.clock = clock
+	lp.progress = NewProgress(0, 10) // silence nil panics
+	lp.vehicle = vehicle             // needed for targetSoc check
+	lp.socEstimator = socEstimator   // instead of vehicle: vehicle,
+	lp.mode = api.ModeNow
+	lp.limitSoc = 90 // session limit
+	lp.Soc = loadpoint.SocConfig{
+		Poll: loadpoint.PollConfig{
+			Mode:     loadpoint.PollConnected, // allow polling when connected
+			Interval: pollInterval,
 		},
 	}
 
@@ -439,21 +434,11 @@ func TestSetModeAndSocAtDisconnect(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	charger := api.NewMockCharger(ctrl)
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		settings:    settings.NewDatabaseSettingsAdapter("foo"),
-		charger:     charger,
-		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-		chargeRater: &Null{},                 // silence nil panics
-		chargeTimer: &Null{},                 // silence nil panics
-		wakeUpTimer: NewTimer(),
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		status:      api.StatusC,
-		DefaultMode: api.ModeOff, // default mode
-	}
+	lp := newTestLoadpoint(charger)
+	lp.clock = clock
+	lp.settings = settings.NewDatabaseSettingsAdapter("foo")
+	lp.status = api.StatusC
+	lp.DefaultMode = api.ModeOff // default mode
 
 	attachListeners(t, lp)
 
@@ -523,19 +508,10 @@ func TestChargedEnergyAtDisconnect(t *testing.T) {
 	charger := api.NewMockCharger(ctrl)
 	rater := api.NewMockChargeRater(ctrl)
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		charger:     charger,
-		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-		chargeRater: rater,
-		chargeTimer: &Null{}, // silence nil panics
-		wakeUpTimer: NewTimer(),
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		status:      api.StatusC,
-	}
+	lp := newTestLoadpoint(charger)
+	lp.clock = clock
+	lp.chargeRater = rater
+	lp.status = api.StatusC
 
 	attachListeners(t, lp)
 
@@ -869,18 +845,8 @@ func TestConnectionDurationDropDetection(t *testing.T) {
 	ch.EXPECT().Enabled().AnyTimes().Return(true, nil)
 	ch.EXPECT().MaxCurrent(int64(minA)).Return(nil)
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		charger:     charger,
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-		chargeRater: &Null{},                 // silence nil panics
-		chargeTimer: &Null{},                 // silence nil panics
-		wakeUpTimer: NewTimer(),              // silence nil panics
-	}
+	lp := newTestLoadpoint(charger)
+	lp.clock = clock
 
 	attachListeners(t, lp)
 
@@ -917,18 +883,8 @@ func TestWelcomeChargeExpires(t *testing.T) {
 		api.WelcomeCharge,
 	})
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		charger:     charger,
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-		chargeRater: &Null{},                 // silence nil panics
-		chargeTimer: &Null{},                 // silence nil panics
-		wakeUpTimer: NewTimer(),              // silence nil panics
-	}
+	lp := newTestLoadpoint(charger)
+	lp.clock = clock
 
 	attachListeners(t, lp)
 

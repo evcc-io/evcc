@@ -36,21 +36,12 @@ func TestPublishSocAndRange(t *testing.T) {
 	expectVehiclePublish(vehicle)
 
 	log := util.NewLogger("foo")
-	lp := &Loadpoint{
-		log:          log,
-		bus:          evbus.New(),
-		clock:        clck,
-		charger:      charger,
-		vehicle:      vehicle,
-		chargeMeter:  newChargeMeter(&Null{}), // silence nil panics
-		chargeRater:  &Null{},                 // silence nil panics
-		chargeTimer:  &Null{},                 // silence nil panics
-		socEstimator: soc.NewEstimator(log, vehicle),
-		minCurrent:   minA,
-		maxCurrent:   maxA,
-		phases:       1,
-		mode:         api.ModeNow,
-	}
+	lp := newTestLoadpoint(charger)
+	lp.clock = clck
+	lp.vehicle = vehicle
+	lp.socEstimator = soc.NewEstimator(log, vehicle)
+	lp.phases = 1
+	lp.mode = api.ModeNow
 
 	// populate channels
 	assert.Empty(t, lp.socUpdated)
@@ -195,21 +186,12 @@ func TestPublishSocAndRangeVehiclesAndChargers(t *testing.T) {
 	}
 
 	for _, tc := range tc {
-		lp := &Loadpoint{
-			log:         log,
-			bus:         evbus.New(),
-			clock:       clck,
-			charger:     tc.charger,
-			vehicle:     tc.vehicle,
-			chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-			chargeRater: &Null{},                 // silence nil panics
-			chargeTimer: &Null{},                 // silence nil panics
-			minCurrent:  minA,
-			maxCurrent:  maxA,
-			phases:      1,
-			status:      api.StatusC,
-			mode:        api.ModeNow,
-		}
+		lp := newTestLoadpoint(tc.charger)
+		lp.clock = clck
+		lp.vehicle = tc.vehicle
+		lp.phases = 1
+		lp.status = api.StatusC
+		lp.mode = api.ModeNow
 
 		// populate channels
 		test := func(t *testing.T) {
@@ -286,24 +268,14 @@ func TestPublishSocAndRangeEnergyLimit(t *testing.T) {
 	vehicle.EXPECT().Features().Return([]api.Feature{api.Offline}).AnyTimes()
 
 	log := util.NewLogger("foo")
-	lp := &Loadpoint{
-		log:          log,
-		bus:          evbus.New(),
-		clock:        clock.NewMock(),
-		charger:      api.NewMockCharger(ctrl),
-		vehicle:      vehicle,
-		chargeMeter:  newChargeMeter(&Null{}), // silence nil panics
-		chargeRater:  &Null{},                 // silence nil panics
-		chargeTimer:  &Null{},                 // silence nil panics
-		socEstimator: soc.NewEstimator(log, vehicle),
-		minCurrent:   minA,
-		maxCurrent:   maxA,
-		phases:       1,
-		status:       api.StatusC,
-		mode:         api.ModeNow,
-		limitEnergy:  2,   // kWh
-		chargePower:  900, // W
-	}
+	lp := newTestLoadpoint(api.NewMockCharger(ctrl))
+	lp.vehicle = vehicle
+	lp.socEstimator = soc.NewEstimator(log, vehicle)
+	lp.phases = 1
+	lp.status = api.StatusC
+	lp.mode = api.ModeNow
+	lp.limitEnergy = 2   // kWh
+	lp.chargePower = 900 // W
 	lp.energyMetrics.totalKWh = 1.1
 
 	lp.publishSocAndRange()
@@ -771,20 +743,10 @@ func TestReconnectVehicle(t *testing.T) {
 			charger := api.NewMockCharger(ctrl)
 			charger.EXPECT().Status().Return(api.StatusB, nil).AnyTimes()
 
-			lp := &Loadpoint{
-				log:         util.NewLogger("foo"),
-				bus:         evbus.New(),
-				clock:       clck,
-				charger:     charger,
-				chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-				chargeRater: &Null{},                 // silence nil panics
-				chargeTimer: &Null{},                 // silence nil panics
-				wakeUpTimer: NewTimer(),
-				minCurrent:  minA,
-				maxCurrent:  maxA,
-				phases:      1,
-				mode:        api.ModeNow,
-			}
+			lp := newTestLoadpoint(charger)
+			lp.clock = clck
+			lp.phases = 1
+			lp.mode = api.ModeNow
 
 			lp.coordinator = coordinator.NewAdapter(lp, coordinator.New(util.NewLogger("foo"), []api.Vehicle{vehicle}))
 

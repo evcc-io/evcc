@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	evbus "github.com/asaskevich/EventBus"
 	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/keys"
@@ -66,22 +65,11 @@ func automaticLoadpoint(t *testing.T, ac api.AlwaysCharge, automatic bool) (*Loa
 	ctrl := gomock.NewController(t)
 	charger := api.NewMockCharger(ctrl)
 
-	lp := &Loadpoint{
-		log:          util.NewLogger("foo"),
-		bus:          evbus.New(),
-		clock:        clock.NewMock(),
-		charger:      charger,
-		chargeMeter:  newChargeMeter(&Null{}),
-		chargeRater:  &Null{},
-		chargeTimer:  &Null{},
-		wakeUpTimer:  NewTimer(),
-		minCurrent:   minA,
-		maxCurrent:   maxA,
-		phases:       1,
-		status:       api.StatusC,
-		mode:         api.ModeSmart,
-		alwaysCharge: ac,
-	}
+	lp := newTestLoadpoint(charger)
+	lp.phases = 1
+	lp.status = api.StatusC
+	lp.mode = api.ModeSmart
+	lp.alwaysCharge = ac
 
 	// only vehicles with known capacity can be modelled by the optimizer
 	lp.vehicle = modelledVehicle(ctrl)
