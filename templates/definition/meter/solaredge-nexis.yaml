@@ -62,22 +62,14 @@ params:
     fallback: true
 render: |
   {{- define "solaredge-nexis-link" -}}
-  {{- $address := add .base .offset -}}
   source: modbus
   {{- include "modbus" .config }}
   register:
-    address: {{ $address }}
+    address: {{ add .base .offset }}
     type: holding
     encoding: {{ .encoding }}
-  {{- if eq .offset 0x74 }}
-  {{- /* Share the same power reading between the PV and battery meters. */}}
-  block:
-    register: {{ $address }}
-    count: 2
-  {{- end }}
   {{- end }}
   type: custom
-  {{- $links := list 0xE100 0xE200 }}
   {{- if eq .usage "grid" }}
   power:
     source: sunspec
@@ -151,21 +143,16 @@ render: |
   {{- end }}
   {{- if eq .usage "pv" }}
   power:
-    source: calc
-    add:
-      - source: sunspec
-        {{- include "modbus" . | indent 6 }}
-        subdevice: 0
-        value:
-          - 101:DCW
-          - 103:DCW
-      {{- /* DC power includes all Battery Links. An unused link reads N/A and counts as 0. */}}
-      {{- range $links }}
-      - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" 0x74 "encoding" "float32nans") | indent 6 | trim }} # Instantaneous Power
-      {{- end }}
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0xE02D # PV Power Estimate (W)
+      type: holding
+      encoding: float32nans
   maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}
+  {{- $links := list 0xE100 0xE200 }}
   {{- $base := index $links (sub (int (or .storageunit 1)) 1) }}
   power:
     {{- include "solaredge-nexis-link" (dict "config" . "base" $base "offset" 0x74 "encoding" "float32nans") | nindent 2 }} # Instantaneous Power
