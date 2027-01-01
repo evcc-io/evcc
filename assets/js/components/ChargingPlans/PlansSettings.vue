@@ -28,7 +28,7 @@
 					<ChargingPlansRepeatingSettings
 						:id="id"
 						:rangePerSoc="rangePerSoc"
-						:plans="repeatingPlans"
+						:plans="editedRepeatingPlans"
 						@updated="updateRepeatingPlans"
 					/>
 				</div>
@@ -100,6 +100,8 @@ export default defineComponent({
 		id: [String, Number],
 		staticPlan: Object as PropType<StaticPlan>,
 		repeatingPlans: { type: Array as PropType<RepeatingPlan[]>, default: () => [] },
+		// includes edits that are still being saved
+		editedRepeatingPlans: { type: Array as PropType<RepeatingPlan[]>, default: () => [] },
 		effectiveLimitSoc: Number,
 		effectivePlanTime: String,
 		effectivePlanSoc: Number,

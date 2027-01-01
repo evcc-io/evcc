@@ -1,6 +1,12 @@
 import { test, expect, devices, type Page, type Locator } from "@playwright/test";
 import { start, stop, baseUrl, restart, SERVER_TZ } from "./evcc";
-import { addDemoCharger, expectModalHidden, finishLoadpoint, newLoadpoint } from "./utils";
+import {
+  addDemoCharger,
+  expectModalHidden,
+  finishLoadpoint,
+  holdRequests,
+  newLoadpoint,
+} from "./utils";
 
 test.use({ baseURL: baseUrl() });
 test.describe.configure({ mode: "parallel" });
@@ -457,6 +463,40 @@ test.describe("repeating", async () => {
     await modal.getByTestId("plan-entry").last().getByRole("button", { name: "Remove" }).click();
     await expect(modal.getByTestId("plan-entry")).toHaveCount(1);
     await expect(modal.getByTestId("plan-entry").first()).not.toContainText("#1");
+  });
+
+  test("activate two plans while the first is saved", async ({ page }) => {
+    await page.goto("/");
+
+    const lp1 = page.getByTestId("loadpoint").first();
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
+    const openPlans = lp1.getByTestId("charging-plan").getByRole("button");
+    await openPlans.click();
+
+    const modal = page.getByTestId("charging-plan-modal");
+    const addPlan = modal.getByRole("button", { name: "Add repeating plan" });
+    const plan2 = modal.getByTestId("plan-entry").nth(1).getByRole("switch");
+    const plan3 = modal.getByTestId("plan-entry").nth(2).getByRole("switch");
+    await addPlan.click();
+    await addPlan.click();
+
+    const release = await holdRequests(page, "**/plan/repeating");
+    const bothSaved = page.waitForResponse((res) => {
+      const plans: { active: boolean }[] = res.request().postDataJSON() ?? [];
+      return res.url().endsWith("/plan/repeating") && plans.every((plan) => plan.active);
+    });
+    await plan2.click();
+    await plan3.click();
+    await expect(plan2).toBeChecked();
+    await expect(plan3).toBeChecked();
+    release();
+    await bothSaved;
+
+    // persisted
+    await page.reload();
+    await openPlans.click();
+    await expect(plan2).toBeChecked();
+    await expect(plan3).toBeChecked();
   });
 
   test("preview static and repeating plan", async ({ page }) => {

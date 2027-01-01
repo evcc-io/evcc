@@ -199,3 +199,14 @@ export async function expectAppEvent(page: Page): Promise<unknown> {
     .toBe(true);
   return page.evaluate(() => (window as unknown as AppState).__appEvent);
 }
+
+// simulates a slow connection, matching requests wait until released
+export async function holdRequests(page: Page, url: string): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(url, async (route) => {
+    await released;
+    await route.continue();
+  });
+  return release;
+}

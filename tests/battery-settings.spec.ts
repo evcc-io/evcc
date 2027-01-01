@@ -1,17 +1,19 @@
 import { test, expect } from "@playwright/test";
 import { start, stop, baseUrl } from "./evcc";
+import { holdRequests } from "./utils";
 
 test.use({ baseURL: baseUrl() });
 test.describe.configure({ mode: "parallel" });
 
-test.beforeEach(async () => {
-  await start("battery-settings.evcc.yaml");
-});
 test.afterEach(async () => {
   await stop();
 });
 
 test.describe("battery settings", async () => {
+  test.beforeEach(async () => {
+    await start("battery-settings.evcc.yaml");
+  });
+
   test("battery view", async ({ page }) => {
     await page.goto("/#/battery");
 
@@ -43,32 +45,6 @@ test.describe("battery settings", async () => {
     await expect(prioritySoc).toHaveValue("50");
     await expect(bufferSoc).toHaveValue("80");
     await expect(bufferStart).toHaveValue("90");
-  });
-
-  test("priority above buffer raises buffer and start", async ({ page }) => {
-    for (const path of ["prioritysoc/50", "buffersoc/50", "bufferstartsoc/60"]) {
-      await expect(await page.request.post(`/api/${path}`)).toBeOK();
-    }
-    await page.route("**/api/bufferstartsoc/80", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      await route.continue();
-    });
-    await page.goto("/#/battery");
-
-    const prioritySoc = page.getByTestId("battery-priority").getByRole("combobox");
-    const buffer = page.getByTestId("battery-buffer").getByRole("combobox");
-    await expect(prioritySoc).toHaveValue("50");
-    await expect(buffer.first()).toHaveValue("50");
-    await expect(buffer.last()).toHaveValue("60");
-
-    await prioritySoc.selectOption("80");
-    await expect(buffer.first()).toHaveValue("80");
-    await expect(buffer.last()).toHaveValue("80");
-
-    // persisted
-    await page.reload();
-    await expect(buffer.first()).toHaveValue("80");
-    await expect(buffer.last()).toHaveValue("80");
   });
 
   test("buffer 100% disables battery-supported charging", async ({ page }) => {
@@ -190,5 +166,33 @@ test.describe("battery settings", async () => {
     await page.getByTestId("energyflow").click();
     await expect(discharge).toContainText("Battery (discharge locked)");
     await expect(charge).toContainText("Battery charging");
+  });
+});
+
+test.describe("battery settings with buffer", async () => {
+  test.beforeEach(async () => {
+    await start("battery-settings.evcc.yaml", "battery-settings.sql");
+  });
+
+  test("priority above buffer raises buffer and start", async ({ page }) => {
+    const release = await holdRequests(page, "**/api/bufferstartsoc/80");
+    await page.goto("/#/battery");
+
+    const priority = page.getByTestId("battery-priority").getByRole("combobox");
+    const buffer = page.getByTestId("battery-buffer").getByRole("combobox");
+    await expect(priority).toHaveValue("50");
+    await expect(buffer.first()).toHaveValue("50");
+    await expect(buffer.last()).toHaveValue("60");
+
+    const bufferSaved = page.waitForResponse("**/api/buffersoc/80");
+    await priority.selectOption("80");
+    await expect(buffer.last()).toHaveValue("80");
+    release();
+    await bufferSaved;
+
+    // persisted
+    await page.reload();
+    await expect(buffer.first()).toHaveValue("80");
+    await expect(buffer.last()).toHaveValue("80");
   });
 });
