@@ -175,19 +175,22 @@ func TestParse(t *testing.T) {
 }
 
 func TestLocalQueryLabels(t *testing.T) {
-	for name, want := range map[string]bool{
-		"wallbox.local.":                     true,
-		"Wallbox.LOCAL.":                     true,
-		"charger.example.com.cluster.local.": false,
-		"charger.svc.cluster.local.":         false,
-		"example.com.":                       false,
-		"local.":                             false,
+	for _, tc := range []struct {
+		name string
+		want bool
+	}{
+		{"wallbox.local.", true},
+		{"Wallbox.LOCAL.", true},
+		{"charger.example.com.cluster.local.", false},
+		{"charger.svc.cluster.local.", false},
+		{"example.com.", false},
+		{"local.", false},
 	} {
 		msg := dnsmessage.Message{Questions: []dnsmessage.Question{{
-			Name: dnsmessage.MustNewName(name), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET,
+			Name: dnsmessage.MustNewName(tc.name), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET,
 		}}}
 		b, err := msg.Pack()
 		require.NoError(t, err)
-		assert.Equal(t, want, localQuery(b) != nil, name)
+		assert.Equal(t, tc.want, localQuery(b) != nil, tc.name)
 	}
 }
