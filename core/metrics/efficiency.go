@@ -11,10 +11,8 @@ const (
 	efficiencyWindow     = 6 * 3600 // seconds between the soc readings of a window
 	efficiencyMinWindows = 40       // 10 days of complete windows
 
-	// plausible round trip efficiencies. A higher one is metered on the DC side,
-	// without the inverter losses, or the counters are off.
+	// a lower round trip efficiency is not plausible, the counters are off
 	minRoundTrip = 0.5
-	maxRoundTrip = 0.9
 )
 
 // socWindow is the metered energy of a battery between two soc readings
@@ -84,10 +82,11 @@ func socWindows(meter int, from, to time.Time) ([]socWindow, error) {
 }
 
 // roundTrip fits soc change = a*charged - b*discharged over the windows, a/b is the round trip
-// efficiency, whatever the capacity. False without enough or plausible data.
-func roundTrip(ww []socWindow) (float64, bool) {
+// efficiency, whatever the capacity. batteryEfficiency without enough or plausible data. It is
+// also the limit: a higher fit is metered on the DC side, without the inverter losses.
+func roundTrip(ww []socWindow) float64 {
 	if len(ww) < efficiencyMinWindows {
-		return 0, false
+		return batteryEfficiency
 	}
 
 	var cc, dd, cd, cs, ds float64
@@ -102,22 +101,23 @@ func roundTrip(ww []socWindow) (float64, bool) {
 	// least squares, both share the determinant
 	a := cs*dd - cd*ds
 	b := cd*cs - cc*ds
-	res := a / b
+	if a <= 0 || b <= 0 || a/b < minRoundTrip {
+		return batteryEfficiency
+	}
 
-	return res, a > 0 && b > 0 && res >= minRoundTrip && res <= maxRoundTrip
+	return min(a/b, batteryEfficiency)
 }
 
 // RoundTripEfficiency returns the battery's round trip efficiency as metered over the
-// days before the day of now, false without enough or plausible data
-func (c *Collector) RoundTripEfficiency(now time.Time) (float64, bool, error) {
+// days before the day of now, the default with an error
+func (c *Collector) RoundTripEfficiency(now time.Time) (float64, error) {
 	day := dayStart(now)
 	ww, err := socWindows(c.entity.Id, day.AddDate(0, 0, -efficiencyDays), day)
 	if err != nil {
-		return 0, false, err
+		return batteryEfficiency, err
 	}
 
-	res, ok := roundTrip(ww)
-	return res, ok, nil
+	return roundTrip(ww), nil
 }
 
 // stockEfficiency is the efficiency of the battery stock per local day: the round trip
@@ -147,7 +147,7 @@ func newStockEfficiency(from, to time.Time) (*stockEfficiency, error) {
 	return res, nil
 }
 
-// at returns the efficiency of the day of ts, batteryEfficiency for batteries without a fit
+// at returns the efficiency of the day of ts
 func (e *stockEfficiency) at(ts int64) float64 {
 	if ts >= e.day && ts < e.next {
 		return e.eta
@@ -168,11 +168,7 @@ func (e *stockEfficiency) at(ts int64) float64 {
 			}
 		}
 
-		eta, ok := roundTrip(ww)
-		if !ok {
-			eta = batteryEfficiency
-		}
-		sum += eta * charged
+		sum += roundTrip(ww) * charged
 		total += charged
 	}
 

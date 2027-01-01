@@ -60,8 +60,9 @@
 						<td>{{ formatPower(battery.d_max) }}</td>
 						<td>
 							<div>{{ formatEfficiency(battery) }}</div>
-							<div class="text-muted small">
-								{{ battery.eta_c || battery.eta_d ? "measured" : "default" }}
+							<div v-if="battery.eta_c && battery.eta_d" class="text-muted small">
+								{{ fmtPercentage(battery.eta_c * battery.eta_d * 100, 1) }} round
+								trip
 							</div>
 						</td>
 						<td>

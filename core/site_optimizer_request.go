@@ -560,14 +560,14 @@ func (site *Site) batteryRequest(dev config.Device[api.Meter], b types.Measureme
 	}
 	bat.SMax = max(bat.SInitial, float32(*b.Capacity*1e3)) // Wh, narrowed by soc limits below
 
-	// metered round trip efficiency, split evenly: the metrics cannot tell the directions apart
+	// round trip efficiency of the battery stock, split evenly: the metrics cannot tell the directions apart
 	if c, ok := site.collectors[dev.Config().Name]; ok {
-		if roundTrip, ok, err := c.RoundTripEfficiency(time.Now()); err != nil {
+		roundTrip, err := c.RoundTripEfficiency(time.Now())
+		if err != nil {
 			site.log.ERROR.Printf("battery %s efficiency: %v", deviceTitleOrName(dev), err)
-		} else if ok {
-			bat.EtaC = float32(math.Sqrt(roundTrip))
-			bat.EtaD = bat.EtaC
 		}
+		bat.EtaC = float32(math.Sqrt(roundTrip))
+		bat.EtaD = bat.EtaC
 	}
 
 	instance := dev.Instance()

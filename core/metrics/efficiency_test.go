@@ -56,8 +56,9 @@ func TestRoundTripEfficiency(t *testing.T) {
 		{"fit", 20, 0.95, 0.9, nil, 0.855},
 		{"capacity off, same round trip", 20, 0.855, 1, nil, 0.855},
 		{"daily gap", 20, 0.95, 0.9, func(ts time.Time) bool { return ts.Hour() == 3 && ts.Minute() == 0 }, 0.855},
-		{"too little data", 9, 0.95, 0.9, nil, 0},
-		{"implausible", 20, 1, 1, nil, 0},
+		{"too little data", 9, 0.95, 0.9, nil, batteryEfficiency},
+		{"above the limit", 20, 1, 1, nil, batteryEfficiency},
+		{"implausible", 20, 0.7, 0.6, nil, batteryEfficiency},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			require.NoError(t, db.NewInstance("sqlite", ":memory:"))
@@ -67,12 +68,9 @@ func TestRoundTripEfficiency(t *testing.T) {
 			require.NoError(t, err)
 			persistBattery(t, c.entity, start, tc.days, tc.etaC, tc.etaD, tc.skip)
 
-			got, ok, err := c.RoundTripEfficiency(end.Add(time.Hour))
+			got, err := c.RoundTripEfficiency(end.Add(time.Hour))
 			require.NoError(t, err)
-			assert.Equal(t, tc.want > 0, ok)
-			if ok {
-				assert.InDelta(t, tc.want, got, 0.005)
-			}
+			assert.InDelta(t, tc.want, got, 0.005)
 		})
 	}
 }
