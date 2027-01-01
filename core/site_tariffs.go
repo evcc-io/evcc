@@ -305,6 +305,29 @@ func scaleSolar(solar api.Rates, scale float64) api.Rates {
 	})
 }
 
+// SolarSurplus returns the forecast solar power (W) exceeding the typical home consumption
+// shortcut: ignores other loadpoints and a battery below priority soc, upgrade if plans defer too much
+func (site *Site) SolarSurplus() api.Rates {
+	solar, err := solarRatesToEnergy(currentRates(site.GetTariff(api.TariffUsageSolar)))
+	if err != nil || len(solar) == 0 {
+		return nil
+	}
+
+	profile, err := site.homeProfileCached()
+	if err != nil {
+		return nil
+	}
+
+	scale := site.effectiveSolarScale()
+
+	return lo.Map(solar, func(r api.Rate, _ int) api.Rate {
+		start := r.Start.Local()
+		home := profile[(start.Hour()*60+start.Minute())/15] * 1e3 * slotsPerHour
+		r.Value = r.Value*scale/r.End.Sub(r.Start).Hours() - home
+		return r
+	})
+}
+
 // effectiveSolarScale returns the scale used to adjust the published solar forecast
 // and the optimizer's solar input if forecast adjustment is enabled, 1 otherwise.
 func (site *Site) effectiveSolarScale() float64 {

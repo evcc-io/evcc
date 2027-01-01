@@ -12,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/metrics"
+	"github.com/evcc-io/evcc/core/planner"
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/core/vehicle"
 	"github.com/evcc-io/evcc/hems/hems"
@@ -1153,6 +1154,9 @@ func applyPlannerPlan(lp loadpoint.API, demand []float32, bat *optimizer.Battery
 
 	strategy := lp.EffectivePlanStrategy()
 	plan := lp.GetPlan(ts, required, strategy.Precondition, strategy.Continuous)
+
+	// the plan leaves out what surplus is expected to charge
+	energy *= min(1, planner.Duration(plan).Seconds()/required.Seconds())
 
 	now := time.Now()
 	planned := planDemand(plan, energy/float64(etaC(bat)), now, minLen)

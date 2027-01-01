@@ -177,7 +177,46 @@ func (lp *Loadpoint) GetPlan(targetTime time.Time, requiredDuration, preconditio
 	lp.log.TRACE.Printf("plan: creating plan with continuous=%v, precondition=%s, duration=%v, target=%v",
 		continuous, pc, requiredDuration.Round(time.Second), targetTime.Round(time.Second).Local())
 
+	// late charging holds surplus back, nothing to wait for
+	if precondition <= 0 {
+		if surplus := lp.surplusDuration(targetTime, requiredDuration); surplus > 0 {
+			lp.log.TRACE.Printf("plan: forecast surplus covers %v", surplus.Round(time.Second))
+			requiredDuration -= surplus
+		}
+	}
+
 	return lp.planner.Plan(requiredDuration, precondition, targetTime, continuous)
+}
+
+// surplusDuration returns the part of the required duration that forecast surplus covers.
+// Only surplus before the latest start counts, so the goal is still met from grid if the sun fails.
+func (lp *Loadpoint) surplusDuration(targetTime time.Time, requiredDuration time.Duration) time.Duration {
+	if lp.site == nil || lp.GetMode() != api.ModeSmart {
+		return 0
+	}
+
+	// surplus charging stops at the limit
+	if goal, socBased := lp.GetPlanGoal(); socBased && int(goal) > lp.EffectiveLimitSoc() {
+		return 0
+	}
+
+	now, latestStart := lp.clock.Now(), targetTime.Add(-requiredDuration)
+	minPower, maxPower := lp.EffectiveMinPower(), lp.PlanMaxPower()
+
+	var res time.Duration
+	for _, r := range lp.site.SolarSurplus() {
+		if r.Start.Before(now) {
+			r.Start = now
+		}
+		if r.End.After(latestStart) {
+			r.End = latestStart
+		}
+		if r.Value >= minPower && r.Start.Before(r.End) {
+			res += time.Duration(float64(r.End.Sub(r.Start)) * min(1, r.Value/maxPower))
+		}
+	}
+
+	return min(res, requiredDuration)
 }
 
 // EffectivePlan returns the charging plan in effect. While in control the

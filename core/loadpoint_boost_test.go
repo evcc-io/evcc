@@ -22,6 +22,11 @@ type mockSite struct {
 	automatic         bool
 	batterySoc        float64
 	prioritySoc       float64
+	surplus           api.Rates
+}
+
+func (m *mockSite) SolarSurplus() api.Rates {
+	return m.surplus
 }
 
 func (m *mockSite) GetBatterySoc() float64 {
