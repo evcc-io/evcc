@@ -1,6 +1,9 @@
 template: homeassistant-price
 products:
   - brand: Home Assistant
+    description:
+      en: Price entity
+      de: Preisentität
 group: price
 requirements:
   description:
