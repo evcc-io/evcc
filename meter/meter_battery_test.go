@@ -12,12 +12,12 @@ import (
 // the reserve soc is written first, then the mode
 func TestBatteryLimitSocWithBatteryMode(t *testing.T) {
 	// VMs are shared by name for the process lifetime, reset the log for repeated runs
-	vm, err := javascript.RegisteredVM("compose", "")
+	vm, err := javascript.RegisteredVM(t.Name(), "")
 	require.NoError(t, err)
 	require.NoError(t, vm.Set("log", ""))
 
 	js := func(script string) map[string]any {
-		return map[string]any{"source": "js", "vm": "compose", "script": script}
+		return map[string]any{"source": "js", "vm": t.Name(), "script": script}
 	}
 
 	m, err := NewConfigurableFromConfig(t.Context(), map[string]any{
