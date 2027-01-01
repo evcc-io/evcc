@@ -153,6 +153,7 @@ jobs:
           token: ${{ secrets.RELEASE_DEPLOY_TOKEN }}
 
       - name: Cherry-pick
+        id: pick
         env:
           BRANCH: ${{ steps.pr.outputs.branch }}
           SHA: ${{ steps.pr.outputs.sha }}
@@ -175,6 +176,7 @@ jobs:
           # a retry after a partial failure finds the branch of the previous
           # attempt, the cherry-pick is reproducible so it is safe to replace
           git push --force origin "$BRANCH"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Create pull request
         id: create
@@ -210,14 +212,29 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASE_DEPLOY_TOKEN }}
           URL: ${{ steps.create.outputs.url }}
+          HEAD: ${{ steps.pick.outputs.head }}
+          ACTOR: ${{ github.event.comment.user.login }}
         run: |
+          # the command is open to members and collaborators, merging into a
+          # release branch is not
+          role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" --jq .role_name)
+          if [ "$role" != admin ] && [ "$role" != maintain ]; then
+            echo "::error::$ACTOR has role $role, merging needs admin or maintain"
+            exit 1
+          fi
+
           # checks register a few seconds after the pull request opens, watching
           # before that fails with "no checks reported"
           until [ "$(gh pr view "$URL" --json statusCheckRollup --jq '.statusCheckRollup | length')" -gt 0 ]; do
             sleep 5
           done
+          # the second pass covers checks that registered after the first ones
+          # turned green, e.g. jobs waiting on others
           gh pr checks "$URL" --watch --fail-fast
-          gh pr merge "$URL" --squash
+          sleep 30
+          gh pr checks "$URL" --watch --fail-fast
+          # refuse a head that changed since the cherry-pick
+          gh pr merge "$URL" --squash --match-head-commit "$HEAD"
 
       - name: Comment result
         if: always()
