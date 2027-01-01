@@ -1211,8 +1211,8 @@ func configureMessengers(confMessaging *globalconfig.Messaging, confEvents *glob
 	return messageChan, nil
 }
 
-func tariffInstance(name string, conf config.Typed) (api.Tariff, error) {
-	ctx := util.WithLogger(context.TODO(), util.NewLogger(name))
+func tariffInstance(log *util.Logger, name string, conf config.Typed) (api.Tariff, error) {
+	ctx := util.WithLogger(context.TODO(), log)
 
 	typ, other, err := config.CustomDevice(conf.Type, conf.Other)
 	if err != nil {
@@ -1244,7 +1244,7 @@ func configureSolarTariff(conf []config.Typed, t *api.Tariff) error {
 			}
 
 			name := fmt.Sprintf("%s-%s-%d", api.TariffUsageSolar, tariff.Name(conf), i)
-			res, err := tariffInstance(name, conf)
+			res, err := tariffInstance(util.NewLogger(name), name, conf)
 			if err != nil {
 				return &DeviceError{name, err}
 			}
@@ -1264,7 +1264,7 @@ func configureSolarTariff(conf []config.Typed, t *api.Tariff) error {
 
 func configureTariff(conf config.Typed, deviceName string, target *api.Tariff) error {
 	if conf.Type != "" {
-		instance, err := tariffInstance("tariff", conf)
+		instance, err := tariffInstance(util.NewLogger("tariff"), "tariff", conf)
 		if err != nil {
 			return err
 		}
@@ -1366,7 +1366,7 @@ func configureTariffs(conf *globalconfig.Tariffs, names ...string) (*tariff.Tari
 				var instance api.Tariff
 				if !conf.Disable {
 					var err error
-					instance, err = tariffInstance(cc.Name, config.Typed{Type: cc.Type, Other: cc.Other})
+					instance, err = tariffInstance(loggerForConfig(&conf), cc.Name, config.Typed{Type: cc.Type, Other: cc.Other})
 					if err != nil {
 						return err
 					}

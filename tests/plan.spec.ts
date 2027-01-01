@@ -459,35 +459,6 @@ test.describe("repeating", async () => {
     await expect(modal.getByTestId("plan-entry").first()).not.toContainText("#1");
   });
 
-  test("activate two plans while the first is saved", async ({ page }) => {
-    const url = "/api/vehicles/vehicleSocCapacity/plan/repeating";
-    const plan = { weekdays: [1, 2], time: "07:00", soc: 80, active: false };
-    await expect(await page.request.post(url, { data: [plan, plan] })).toBeOK();
-    let saves = 0;
-    await page.route(`**${url}`, async (route) => {
-      if (!saves++) await new Promise((resolve) => setTimeout(resolve, 1000));
-      await route.continue();
-    });
-    await page.goto("/");
-
-    const lp1 = page.getByTestId("loadpoint").first();
-    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
-    await lp1.getByTestId("charging-plan").getByRole("button", { name: "none" }).click();
-    const active = page.getByTestId("charging-plan-modal").getByTestId("repeating-plan-active");
-    await expect(active).toHaveCount(2);
-
-    const saved = page.waitForResponse((res) => res.url().endsWith(url) && saves === 2);
-    await active.first().click();
-    await active.last().click();
-    expect((await saved).status()).toBe(200);
-    await expect(active.first()).toBeChecked();
-    await expect(active.last()).toBeChecked();
-
-    const state = await (await page.request.get("/api/state")).json();
-    const { repeatingPlans } = state.vehicles.vehicleSocCapacity;
-    expect(repeatingPlans.map((p: { active: boolean }) => p.active)).toEqual([true, true]);
-  });
-
   test("preview static and repeating plan", async ({ page }) => {
     await page.goto("/");
 

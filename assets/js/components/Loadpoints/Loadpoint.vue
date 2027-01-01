@@ -18,6 +18,7 @@
 				<LoadpointSettingsButton
 					:class="expandLoadpointHeader ? 'd-lg-block d-xl-none' : ''"
 					class="d-block d-sm-none"
+					:aria-label="settingsLabel"
 					@click="openSettingsModal"
 				/>
 			</div>
@@ -32,6 +33,7 @@
 					:id="id"
 					:class="expandLoadpointHeader ? 'd-lg-none d-xl-block' : ''"
 					class="d-none d-sm-block ms-2"
+					:aria-label="settingsLabel"
 					@click="openSettingsModal"
 				/>
 			</div>
@@ -112,7 +114,6 @@
 import "@h2d2/shopicons/es/regular/lightning";
 import "@h2d2/shopicons/es/regular/adjust";
 import api from "@/api";
-import sequential from "@/utils/sequential";
 import Mode from "./Mode.vue";
 import VehicleComponent from "../Vehicles/Vehicle.vue";
 import Phases from "./Phases.vue";
@@ -140,8 +141,6 @@ import type {
 	PlanStrategy,
 	LoadpointSuggestion,
 } from "@/types/evcc";
-
-const enqueueLimitSoc = sequential();
 
 export default defineComponent({
 	name: "Loadpoint",
@@ -286,11 +285,6 @@ export default defineComponent({
 			pvRemainingInterpolated: this.pvRemaining,
 			chargeDurationInterpolated: this.chargeDuration,
 			chargeRemainingDurationInterpolated: this.chargeRemainingDuration,
-			// limit set by the user, shown until the server state follows
-			pendingLimitSoc: undefined as number | undefined,
-			limitSocSaves: 0,
-			// values of the running saves
-			sentLimitSocs: [] as number[],
 		};
 	},
 	computed: {
@@ -302,6 +296,9 @@ export default defineComponent({
 		},
 		vehicleTitle() {
 			return this.vehicle?.title;
+		},
+		settingsLabel() {
+			return this.$t("main.loadpointSettings.title", [this.loadpointTitle]);
 		},
 		loadpointTitle() {
 			return this.title || this.$t("main.loadpoint.fallbackName");
@@ -335,10 +332,7 @@ export default defineComponent({
 			return this.collectProps(SettingsModal);
 		},
 		vehicleProps() {
-			return {
-				...this.collectProps(VehicleComponent),
-				effectiveLimitSoc: this.pendingLimitSoc ?? this.effectiveLimitSoc,
-			};
+			return this.collectProps(VehicleComponent);
 		},
 		showChargingIndicator() {
 			return this.charging && this.chargePower > 0;
@@ -367,12 +361,6 @@ export default defineComponent({
 		},
 	},
 	watch: {
-		effectiveLimitSoc(soc: number) {
-			// may still be the result of an earlier change, other values come from other clients
-			if (!this.limitSocSaves || !this.sentLimitSocs.includes(soc)) {
-				this.pendingLimitSoc = undefined;
-			}
-		},
 		phaseRemaining() {
 			this.phaseRemainingInterpolated = this.phaseRemaining;
 		},
@@ -418,20 +406,8 @@ export default defineComponent({
 		setAlwaysCharge(value: ALWAYS_CHARGE) {
 			api.post(this.apiPath("alwayscharge") + "/" + value);
 		},
-		async setLimitSoc(soc: number) {
-			const url = this.apiPath("limitsoc") + "/" + soc;
-			this.pendingLimitSoc = soc;
-			if (!this.limitSocSaves) this.sentLimitSocs = [];
-			this.sentLimitSocs.push(soc);
-			this.limitSocSaves++;
-			try {
-				await enqueueLimitSoc(() => api.post(url));
-				this.limitSocSaves--;
-			} catch (e) {
-				console.error(e);
-				this.limitSocSaves--;
-				if (!this.limitSocSaves) this.pendingLimitSoc = undefined;
-			}
+		setLimitSoc(soc: number) {
+			api.post(this.apiPath("limitsoc") + "/" + soc);
 		},
 		setLimitEnergy(kWh: number) {
 			api.post(this.apiPath("limitenergy") + "/" + kWh);

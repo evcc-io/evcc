@@ -30,7 +30,7 @@
 							v-model.number="selectedLimit"
 							class="form-select form-select-sm"
 							:class="{ disabled: !active }"
-							:disabled="!!disabledHint"
+							:disabled="!!disabledHint || togglePending"
 							:aria-label="limitLabel"
 							@change="changeLimit"
 						>
@@ -45,7 +45,7 @@
 					</div>
 				</div>
 				<div
-					v-if="limitSaved"
+					v-if="applyToAllVisible"
 					class="col-sm-8 offset-sm-4 offset-lg-0 col-lg-4 d-flex align-items-baseline"
 				>
 					<div class="text-primary">{{ $t("smartCost.saved") }}</div>
@@ -159,17 +159,15 @@ export default defineComponent({
 	data() {
 		return {
 			selectedLimit: null as number | null,
-			// last limit sent to the server
-			requestedLimit: null as number | null,
 			activeIndex: null as number | null,
 			applyToAllVisible: false,
 			active: false,
 		};
 	},
 	computed: {
-		// currentLimit follows with a delay and may be changed by other clients
-		limitSaved(): boolean {
-			return this.applyToAllVisible && this.currentLimit === this.requestedLimit;
+		// server has not confirmed the toggle yet, a limit sent now could be overtaken
+		togglePending(): boolean {
+			return this.active !== (this.currentLimit !== null);
 		},
 		rates(): Rate[] {
 			if (this.tariff?.length) {
@@ -385,21 +383,18 @@ export default defineComponent({
 		},
 		saveLimit(limit: number) {
 			this.$emit("save-limit", limit, this.active);
-			if (!this.active) return;
-			this.requestedLimit = limit;
-			if (this.applyAll) {
+			if (this.applyAll && this.active) {
 				this.applyToAllVisible = true;
 			}
 		},
 		resetLimit() {
-			this.requestedLimit = null;
 			this.$emit("delete-limit");
 			if (this.applyAll) {
 				this.applyToAllVisible = true;
 			}
 		},
 		applyToAll() {
-			this.$emit("apply-to-all", this.currentLimit);
+			this.$emit("apply-to-all", this.active ? this.selectedLimit : null);
 			this.applyToAllVisible = false;
 		},
 	},

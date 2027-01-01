@@ -1,5 +1,7 @@
 package vehicle
 
+// upstream: https://github.com/pytoyoda/pytoyoda pytoyoda
+
 import (
 	"fmt"
 	"time"

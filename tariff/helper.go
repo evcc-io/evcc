@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -23,11 +24,26 @@ func Name(conf config.Typed) string {
 	return conf.Type
 }
 
-func bo() backoff.BackOff {
-	return backoff.NewExponentialBackOff(
+func bo(ctx context.Context) backoff.BackOff {
+	return backoff.WithContext(backoff.NewExponentialBackOff(
 		backoff.WithInitialInterval(time.Second),
 		backoff.WithMaxElapsedTime(time.Minute),
-	)
+	), ctx)
+}
+
+// ticks yields immediately and then at every interval until ctx is done
+func ticks(ctx context.Context, interval time.Duration) func(yield func() bool) {
+	return func(yield func() bool) {
+		if ctx.Err() != nil || !yield() {
+			return
+		}
+
+		for range util.WaitTicks(ctx, interval) {
+			if !yield() {
+				return
+			}
+		}
+	}
 }
 
 // backoffPermanentError returns a permanent error in case of HTTP errors except 429
@@ -85,20 +101,33 @@ func beginningOfDay() time.Time {
 
 type runnable[T any] interface {
 	*T
-	run(done chan error)
+	run(ctx context.Context, done chan error)
 }
 
 // https://groups.google.com/g/golang-nuts/c/1cl9v_hPYHk
-// runOrError invokes t.run(chan error) and waits for the channel to return
-func runOrError[T any, I runnable[T]](t I) (*T, error) {
-	done := make(chan error)
-	go t.run(done)
-
-	if err := <-done; err != nil {
+// runOrError invokes t.run and waits for its first update
+func runOrError[T any, I runnable[T]](ctx context.Context, t I) (*T, error) {
+	if err := waitForUpdate(ctx, func(done chan error) {
+		t.run(ctx, done)
+	}); err != nil {
 		return nil, err
 	}
 
 	return t, nil
+}
+
+// waitForUpdate starts run in the background and waits until it reports its first update or ctx is done
+func waitForUpdate(ctx context.Context, run func(done chan error)) error {
+	// buffered to not block run when reporting after ctx is done
+	done := make(chan error, 1)
+	go run(done)
+
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return api.ErrTimeout
+	}
 }
 
 // reportError reports the first error to done via once and returns true when

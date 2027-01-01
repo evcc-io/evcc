@@ -176,15 +176,11 @@ import "@h2d2/shopicons/es/regular/lightning";
 import { defineComponent, type PropType } from "vue";
 import formatter from "@/mixins/formatter";
 import api from "@/api";
-import sequential from "@/utils/sequential";
 import type { Battery } from "@/types/evcc";
 import Card from "../Helper/Card.vue";
 import ConfirmModal from "../Helper/ConfirmModal.vue";
 import InlineSocSelect from "./InlineSocSelect.vue";
 import OptimizerAuto from "../MaterialIcon/OptimizerAuto.vue";
-
-// queue right away, a later choice must not overtake an earlier one
-const enqueue = sequential();
 
 // Battery usage controls: surplus priority, charging buffer and discharge switches.
 export default defineComponent({
@@ -297,10 +293,10 @@ export default defineComponent({
 	methods: {
 		async changePrioritySoc($event: Event) {
 			const soc = parseInt(($event.target as HTMLInputElement).value, 10);
-			if (soc > this.selectedBufferSoc) {
+			if (soc > (this.bufferSoc || 100)) {
 				// server rejects a buffer above the start value, so raise that first
-				if (soc > this.selectedBufferStartSoc && this.selectedBufferStartSoc > 0) {
-					this.setBufferStartSoc(soc);
+				if (soc > this.bufferStartSoc && this.bufferStartSoc > 0) {
+					await this.setBufferStartSoc(soc);
 				}
 				await this.saveBufferSoc(soc);
 			} else {
@@ -313,9 +309,9 @@ export default defineComponent({
 		async changeBufferSoc($event: Event) {
 			const soc = parseInt(($event.target as HTMLInputElement).value, 10);
 			if (soc === 100) {
-				this.setBufferStartSoc(0);
+				await this.setBufferStartSoc(0);
 			} else if (soc > this.selectedBufferStartSoc && this.selectedBufferStartSoc > 0) {
-				this.setBufferStartSoc(soc);
+				await this.setBufferStartSoc(soc);
 			}
 			await this.saveBufferSoc(soc);
 		},
@@ -326,29 +322,24 @@ export default defineComponent({
 		async savePrioritySoc(soc: number) {
 			this.selectedPrioritySoc = soc;
 			try {
-				await enqueue(() => api.post(`prioritysoc/${encodeURIComponent(soc)}`));
+				await api.post(`prioritysoc/${encodeURIComponent(soc)}`);
 			} catch (err) {
 				console.error(err);
-				if (this.selectedPrioritySoc === soc) this.selectedPrioritySoc = this.prioritySoc;
 			}
 		},
 		async saveBufferSoc(soc: number) {
 			this.selectedBufferSoc = soc;
 			try {
-				await enqueue(() => api.post(`buffersoc/${encodeURIComponent(soc)}`));
+				await api.post(`buffersoc/${encodeURIComponent(soc)}`);
 			} catch (err) {
 				console.error(err);
-				if (this.selectedBufferSoc === soc) this.selectedBufferSoc = this.bufferSoc || 100;
 			}
 		},
 		async saveBufferStartSoc(soc: number) {
 			try {
-				await enqueue(() => api.post(`bufferstartsoc/${encodeURIComponent(soc)}`));
+				await api.post(`bufferstartsoc/${encodeURIComponent(soc)}`);
 			} catch (err) {
 				console.error(err);
-				if (this.selectedBufferStartSoc === soc) {
-					this.selectedBufferStartSoc = this.bufferStartSoc;
-				}
 			}
 		},
 		async changeDischargeControl(e: Event) {

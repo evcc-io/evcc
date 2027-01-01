@@ -42,6 +42,13 @@ func redactableParams() []string {
 		}
 	}
 
+	// modbus params are not part of the templates
+	for _, p := range templates.ConfigDefaults.Modbus.Definitions {
+		if p.IsMasked() || p.IsPrivate() {
+			params = append(params, strings.ToLower(p.Name))
+		}
+	}
+
 	return lo.Uniq(params)
 }
 

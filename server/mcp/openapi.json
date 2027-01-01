@@ -1386,9 +1386,9 @@
       "post": {
         "operationId": "setSolarAdjusted",
         "summary": "Adjust solar forecast",
-        "description": "Adjust the solar forecast to real production data of the current day.",
+        "description": "Adjust the solar forecast to real production data of the past weeks.",
         "tags": [
-          "experimental"
+          "tariffs"
         ],
         "parameters": [
           {
@@ -1570,7 +1570,7 @@
     "/session/{id}": {
       "parameters": [
         {
-          "$ref": "#/components/parameters/id"
+          "$ref": "#/components/parameters/sessionId"
         }
       ],
       "put": {
@@ -3404,7 +3404,7 @@
           "type": "object",
           "properties": {
             "id": {
-              "$ref": "#/components/schemas/Id"
+              "$ref": "#/components/schemas/SessionId"
             },
             "created": {
               "$ref": "#/components/schemas/Timestamp"
@@ -3569,6 +3569,12 @@
       },
       "Id": {
         "description": "Loadpoint index starting at 1.",
+        "type": "integer",
+        "example": 1,
+        "minimum": 1
+      },
+      "SessionId": {
+        "description": "Session id, as returned by GET /sessions.",
         "type": "integer",
         "example": 1,
         "minimum": 1
@@ -4585,7 +4591,7 @@
             "type": "number"
           },
           "days": {
-            "description": "Expected production per day, starting today.",
+            "description": "Expected production per day, starting today. Adjusted to real production data if enabled.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/EnergyByDay"
@@ -4612,7 +4618,7 @@
             }
           },
           "solar": {
-            "description": "Solar production forecast. Expected power over time.",
+            "description": "Solar production forecast. Expected power over time. Adjusted to real production data if enabled.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TimeseriesEntry"
@@ -6364,7 +6370,7 @@
             "type": "boolean"
           },
           "solarAdjusted": {
-            "description": "Solar forecast is adjusted to real production data (experimental).",
+            "description": "Solar forecast is adjusted to real production data.",
             "type": "boolean"
           },
           "batteryGridChargeLimit": {
@@ -6545,6 +6551,15 @@
           "$ref": "#/components/schemas/Id"
         }
       },
+      "sessionId": {
+        "name": "id",
+        "description": "Session id, as returned by GET /sessions",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/SessionId"
+        }
+      },
       "phases": {
         "name": "phases",
         "description": "Number of phases. (0: auto, 1: 1-phase, 3: 3-phase)",
@@ -6697,7 +6712,7 @@
       },
       "enable": {
         "name": "enable",
-        "description": "Charging mode.",
+        "description": "Enable (true) or disable (false).",
         "in": "path",
         "required": true,
         "schema": {

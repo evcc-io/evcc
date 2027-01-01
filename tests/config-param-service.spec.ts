@@ -75,6 +75,32 @@ test.describe("config param service", async () => {
     await expectDatalistOptions(city, []);
   });
 
+  test("late response of previous input is ignored", async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const germanCities = "**/api/config/service/demo/germany/city";
+    await page.route(germanCities, async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    const meterModal = await openMeterModal(page);
+    const country = meterModal.getByLabel("Country");
+    const city = meterModal.getByLabel("City");
+
+    const request = page.waitForRequest(germanCities);
+    await country.fill("germany");
+    await request;
+    await country.fill("france");
+    await expectDatalistOptions(city, ["paris", "lyon", "marseille"]);
+
+    const response = page.waitForResponse(germanCities);
+    release();
+    await (await response).finished();
+    await city.click();
+    await expectDatalistOptions(city, ["paris", "lyon", "marseille"]);
+  });
+
   test("optional placeholders", async ({ page }) => {
     const meterModal = await openMeterModal(page);
     const credentials = meterModal.getByLabel("Credentials");

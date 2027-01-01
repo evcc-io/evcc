@@ -14,7 +14,6 @@
 					:id="id"
 					:staticPlan="staticPlan"
 					:repeatingPlans="repeatingPlans"
-					:editedRepeatingPlans="editedRepeatingPlans"
 					:effectiveLimitSoc="loadpoint?.effectiveLimitSoc"
 					:effectivePlanTime="loadpoint?.effectivePlanTime ?? undefined"
 					:effectivePlanSoc="loadpoint?.effectivePlanSoc"
@@ -49,7 +48,6 @@ import { defineComponent, type PropType } from "vue";
 import GenericModal from "../Helper/GenericModal.vue";
 import PlansSettings from "./PlansSettings.vue";
 import api from "@/api";
-import sequential from "@/utils/sequential";
 import type {
 	CURRENCY,
 	UiForecast,
@@ -62,9 +60,6 @@ import type {
 	UiLoadpoint,
 	Vehicle,
 } from "@/types/evcc";
-
-// every save sends the full list, so keep edit order
-const enqueueRepeatingPlans = sequential();
 
 export default defineComponent({
 	name: "ChargingPlanModal",
@@ -83,11 +78,7 @@ export default defineComponent({
 		return {
 			isModalVisible: false,
 			id: undefined as string | number | undefined,
-			// plans edited by the user, used until the server state follows
-			pendingRepeatingPlans: undefined as
-				| { vehicle?: string; plans: RepeatingPlan[] }
-				| undefined,
-			repeatingPlansSaves: 0,
+			lastRepeatingPlansSave: Promise.resolve() as Promise<unknown>,
 		};
 	},
 	computed: {
@@ -139,18 +130,6 @@ export default defineComponent({
 			}
 			return [];
 		},
-		editedRepeatingPlans(): RepeatingPlan[] {
-			const pending = this.pendingRepeatingPlans;
-			return pending && pending.vehicle === this.vehicle?.name
-				? pending.plans
-				: this.repeatingPlans;
-		},
-	},
-	watch: {
-		repeatingPlans() {
-			// may still be the result of an earlier edit
-			if (!this.repeatingPlansSaves) this.pendingRepeatingPlans = undefined;
-		},
 	},
 	methods: {
 		open(loadpointId?: string | number) {
@@ -181,18 +160,13 @@ export default defineComponent({
 				api.delete(`${this.apiLoadpoint}plan/energy`);
 			}
 		},
-		async updateRepeatingPlans(plans: RepeatingPlan[]): Promise<void> {
+		updateRepeatingPlans(plans: RepeatingPlan[]): void {
 			const url = `${this.apiVehicle}plan/repeating`;
-			this.pendingRepeatingPlans = { vehicle: this.vehicle?.name, plans };
-			this.repeatingPlansSaves++;
-			try {
-				await enqueueRepeatingPlans(() => api.post(url, plans));
-				this.repeatingPlansSaves--;
-			} catch (e) {
-				console.error(e);
-				this.repeatingPlansSaves--;
-				if (!this.repeatingPlansSaves) this.pendingRepeatingPlans = undefined;
-			}
+			const save = () => api.post(url, plans);
+
+			// every save sends the full list, so wait for the previous one to keep edit order
+			const previousSave = this.lastRepeatingPlansSave;
+			this.lastRepeatingPlansSave = previousSave.then(save, save); // also after a failed save
 		},
 		updatePlanStrategy(strategy: PlanStrategy): void {
 			if (this.loadpoint?.socBasedPlanning) {

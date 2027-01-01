@@ -105,13 +105,7 @@ func NewRaedian(ctx context.Context, settings modbus.Settings) (*Raedian, error)
 }
 
 func (wb *Raedian) heartbeat(ctx context.Context) {
-	for tick := time.Tick(30 * time.Second); ; {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick:
-		}
-
+	for range util.WaitTicks(ctx, 30*time.Second) {
 		if _, err := wb.state(); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}

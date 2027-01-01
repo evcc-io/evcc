@@ -24,7 +24,7 @@ test.describe("boost", async () => {
     const boostButton = lp.getByTestId("battery-boost-button");
     await expect(boostButton).not.toBeVisible();
     await lp.getByTestId("mode").getByRole("button", { name: "Smart", exact: true }).click();
-    await lp.getByTestId("loadpoint-settings-button").last().click();
+    await lp.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal").first();
     await expectModalVisible(modal);
     await modal.getByLabel("Battery Boost").selectOption("20 %");
@@ -49,7 +49,7 @@ test.describe("boost", async () => {
     const lp = page.getByTestId("loadpoint").first();
     const boostButton = lp.getByTestId("battery-boost-button");
     await lp.getByTestId("mode").getByRole("button", { name: "Smart", exact: true }).click();
-    await lp.getByTestId("loadpoint-settings-button").last().click();
+    await lp.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal").first();
     await expectModalVisible(modal);
     await modal.getByLabel("Battery Boost").selectOption("90 %");
@@ -68,7 +68,7 @@ test.describe("boost", async () => {
     const boostButton = lp.getByTestId("battery-boost-button");
     // set a boost limit in solar mode so the boost button appears
     await lp.getByTestId("mode").getByRole("button", { name: "Smart", exact: true }).click();
-    await lp.getByTestId("loadpoint-settings-button").last().click();
+    await lp.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal").first();
     await expectModalVisible(modal);
     await modal.getByLabel("Battery Boost").selectOption("20 %");
@@ -88,7 +88,7 @@ test.describe("boost", async () => {
     // LP1: set solar mode, configure boost limit
     const lp1 = page.getByTestId("loadpoint").first();
     await lp1.getByTestId("mode").getByRole("button", { name: "Smart", exact: true }).click();
-    await lp1.getByTestId("loadpoint-settings-button").last().click();
+    await lp1.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal").first();
     await expectModalVisible(modal);
     await modal.getByLabel("Battery Boost").selectOption("0 %");
@@ -137,7 +137,7 @@ test.describe("boost", async () => {
     await expect(boostButton).not.toBeVisible();
 
     // visible after setting limit
-    await lp.getByTestId("loadpoint-settings-button").last().click();
+    await lp.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal").last();
     await expectModalVisible(modal);
     await modal.getByLabel("Battery Boost").selectOption("50 %");

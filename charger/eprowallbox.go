@@ -84,13 +84,7 @@ func NewEProWallbox(ctx context.Context, settings modbus.Settings) (api.Charger,
 }
 
 func (wb *EProWallbox) heartbeat(ctx context.Context) {
-	for tick := time.Tick(10 * time.Second); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, 10*time.Second) {
 		b := make([]byte, 2)
 		binary.BigEndian.PutUint16(b, 0x5555)
 		if _, err := wb.conn.WriteMultipleRegisters(eproRegResetWatchdog, 1, b); err != nil {
