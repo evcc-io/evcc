@@ -152,7 +152,10 @@ func (wb *Victron) Status() (api.ChargeStatus, error) {
 	switch u {
 	case 0, 1, 2, 3:
 		return api.ChargeStatusString(string('A' + rune(u)))
-	case 5, 6, 21:
+	case 4, 5, 6, 7, // waiting for sun, RFID, start, low soc
+		20, 21, // charging limit, start charging
+		22, 23, // switching to 3p, 1p
+		24: // stop charging
 		return api.StatusB, nil
 	default:
 		return api.StatusNone, fmt.Errorf("invalid status: %d", u)
