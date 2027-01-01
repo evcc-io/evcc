@@ -144,6 +144,13 @@ func (b *batStock) charge(s flowSlot, from string, energy, eta float64) {
 	}
 }
 
+// ceil scales the stock down to the energy the batteries hold
+func (b *batStock) ceil(limit float64) {
+	if b.Energy > limit {
+		b.scale(limit / b.Energy)
+	}
+}
+
 func (b *batStock) scale(f float64) {
 	b.Energy *= f
 	b.Cost *= f
@@ -439,6 +446,9 @@ func stockAt(ts time.Time) (batStock, error) {
 		return batStock{}, err
 	}
 	for _, s := range slots {
+		if limit, ok := eff.ceiling(s.Ts); ok {
+			stock.ceil(limit)
+		}
 		stock.discharge(&s)
 		attribute(s, func(from, to string, energy float64) {
 			if to == Battery {
@@ -544,6 +554,9 @@ func accumulateSlots(from, to time.Time, stock batStock, each func(ts int64, sou
 		// counters) stays out of the cost model on both sides.
 		var consumption, gridToConsumption, batteryToConsumption float64
 		var homeSink, lpSink [3]float64 // per flowSources entry
+		if limit, ok := eff.ceiling(s.Ts); ok {
+			acc.Battery.ceil(limit)
+		}
 		acc.Battery.discharge(&s)
 		attribute(s, func(from, to string, energy float64) {
 			i, j := slices.Index(flowSources, from), slices.Index(flowSinks, to)
