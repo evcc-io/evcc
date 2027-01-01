@@ -11,6 +11,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/hems/config"
+	"github.com/evcc-io/evcc/hems/failsafe"
 	"github.com/evcc-io/evcc/hems/smartgrid"
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
@@ -103,17 +104,23 @@ func NewFnn(site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, 
 		s1:                   s1G,
 		s2:                   s2G,
 		w3:                   w3G,
-		w4:                   w4G,
-		productionPercent:    100,
 		interval:             interval,
 	}
 
-	// read the relays once synchronously so limits are valid as soon as NewFnn returns
-	if err := c.runCurtail(); err != nil {
-		return nil, err
+	// the dim limit applies until W4 is read
+	if w4G != nil {
+		c.w4 = failsafe.NewInput(c.log, w4G)
+		c.consumptionLimit = &maxDimPower
 	}
-	if err := c.runDim(); err != nil {
-		return nil, err
+
+	// read the relays once synchronously so limits are valid as soon as NewFnn returns.
+	// An unreadable relay does not fail the start, Run keeps polling. The first error
+	// ends the pass since the first read of a relay may block until its timeout.
+	if c.startErr = c.runDim(); c.startErr == nil {
+		c.startErr = c.runCurtail()
+	}
+	if c.startErr != nil {
+		c.log.ERROR.Println(c.startErr)
 	}
 
 	return c, nil
@@ -126,7 +133,8 @@ type Fnn struct {
 
 	site        site.API
 	s1, s2, w3  func() (bool, error)
-	w4          func() (bool, error)
+	w4          *failsafe.Input
+	startErr    error
 	publishFunc func()
 
 	maxDimPower          float64
@@ -136,7 +144,7 @@ type Fnn struct {
 	smartgridProductionID  uint
 
 	consumptionLimit  *float64
-	productionPercent int // allowed feed-in percent (0..100), 100 = uncurtailed
+	productionPercent *int // allowed feed-in percent (0..100), 100 = uncurtailed, nil = not read yet
 
 	interval time.Duration
 }
@@ -147,14 +155,19 @@ func (c *Fnn) SetUpdated(f func()) {
 	c.publishFunc = f
 }
 
+// Wait reports to the device test whether the relays were readable on start
+func (c *Fnn) Wait(context.Context) error {
+	return c.startErr
+}
+
 // Run starts the FNN control loop. NewFnn already ran the first pass.
 func (c *Fnn) Run() {
 	for range time.Tick(c.interval) {
-		if err := c.runCurtail(); err != nil {
+		if err := c.runDim(); err != nil {
 			c.log.ERROR.Println(err)
 		}
 
-		if err := c.runDim(); err != nil {
+		if err := c.runCurtail(); err != nil {
 			c.log.ERROR.Println(err)
 		}
 
@@ -170,7 +183,7 @@ func (c *Fnn) curtailConfigured() bool {
 }
 
 // runCurtail applies the lowest active level of W3, S2 and S1.
-// No-op if no curtail input is configured.
+// No-op if no curtail input is configured. The previous level is retained if reading fails.
 func (c *Fnn) runCurtail() error {
 	if !c.curtailConfigured() {
 		return nil
@@ -205,14 +218,14 @@ func (c *Fnn) runCurtail() error {
 }
 
 // runDim evaluates the dimming rule and applies the dim limit.
-// No-op if dim input is not configured.
+// No-op if dim input is not configured. The dim limit applies as failsafe if reading keeps failing.
 func (c *Fnn) runDim() error {
 	if c.w4 == nil {
 		return nil
 	}
 
-	active, err := c.w4()
-	if err != nil {
+	active, err := c.w4.Get()
+	if err != nil && !active {
 		return err
 	}
 
@@ -221,7 +234,7 @@ func (c *Fnn) runDim() error {
 		limit = c.maxDimPower
 	}
 
-	return c.setConsumptionLimit(limit)
+	return errors.Join(err, c.setConsumptionLimit(limit))
 }
 
 // setProductionLimit applies the curtailment limit.
@@ -230,7 +243,7 @@ func (c *Fnn) setProductionLimit(percent int) error {
 	defer c.mu.Unlock()
 
 	active := percent < 100
-	c.productionPercent = percent
+	c.productionPercent = &percent
 
 	limit := 0.0
 	if active {
@@ -273,7 +286,11 @@ func (c *Fnn) CurtailedPercent() *int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	return new(c.productionPercent)
+	if c.productionPercent == nil {
+		return nil
+	}
+
+	return new(*c.productionPercent)
 }
 
 // MaxConsumptionPower implements api.HEMS.
@@ -298,9 +315,12 @@ func (c *Fnn) MaxProductionPower() *float64 {
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.productionPercent >= 100 {
+	if c.productionPercent == nil {
+		return nil
+	}
+	if *c.productionPercent >= 100 {
 		return new(0.0)
 	}
 
-	return new(float64(c.productionPercent) / 100 * c.productionNominalMax)
+	return new(float64(*c.productionPercent) / 100 * c.productionNominalMax)
 }

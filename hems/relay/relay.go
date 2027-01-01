@@ -11,6 +11,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/hems/config"
+	"github.com/evcc-io/evcc/hems/failsafe"
 	"github.com/evcc-io/evcc/hems/smartgrid"
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
@@ -25,8 +26,9 @@ type Relay struct {
 	log *util.Logger
 
 	site        site.API
-	w1          func() (bool, error)
+	w1          *failsafe.Input
 	passthrough func(bool) error
+	startErr    error
 	publishFunc func()
 
 	smartgridID uint
@@ -66,12 +68,15 @@ func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*R
 
 // NewRelay creates Relay HEMS
 func NewRelay(site site.API, w1 func() (bool, error), passthrough func(bool) error, maxPower float64, interval time.Duration) (*Relay, error) {
+	log := util.NewLogger("relay")
+
 	c := &Relay{
-		log:         util.NewLogger("relay"),
+		log:         log,
 		site:        site,
 		passthrough: passthrough,
 		maxPower:    maxPower,
-		w1:          w1,
+		w1:          failsafe.NewInput(log, w1),
+		limit:       &maxPower, // applies until the relay is read
 		interval:    interval,
 	}
 
@@ -82,9 +87,10 @@ func NewRelay(site site.API, w1 func() (bool, error), passthrough func(bool) err
 		return nil, fmt.Errorf("invalid power limit: %.0fW", maxPower)
 	}
 
-	// read the relay once synchronously so the limit is valid as soon as NewRelay returns
-	if err := c.run(); err != nil {
-		return nil, err
+	// read the relay once synchronously so the limit is valid as soon as NewRelay returns.
+	// An unreadable relay does not fail the start, Run keeps polling it.
+	if c.startErr = c.run(); c.startErr != nil {
+		c.log.ERROR.Println(c.startErr)
 	}
 
 	return c, nil
@@ -94,6 +100,11 @@ func (c *Relay) SetUpdated(f func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.publishFunc = f
+}
+
+// Wait reports to the device test whether the relay was readable on start
+func (c *Relay) Wait(context.Context) error {
+	return c.startErr
 }
 
 // Run starts the relay control loop. NewRelay already ran the first pass.
@@ -109,10 +120,11 @@ func (c *Relay) Run() {
 	}
 }
 
+// run applies the relay state. The limit applies as failsafe if reading keeps failing.
 func (c *Relay) run() error {
-	active, err := c.w1()
-	if err != nil {
-		return err
+	active, readErr := c.w1.Get()
+	if readErr != nil && !active {
+		return readErr
 	}
 
 	var limit float64
@@ -121,14 +133,14 @@ func (c *Relay) run() error {
 	}
 
 	if err := c.setConsumptionLimit(limit); err != nil {
-		return err
+		return errors.Join(readErr, err)
 	}
 
 	if err := smartgrid.UpdateSession(&c.smartgridID, smartgrid.Dim, c.site.GetGridPower(), limit, active); err != nil {
-		return fmt.Errorf("smartgrid session: %v", err)
+		return errors.Join(readErr, fmt.Errorf("smartgrid session: %v", err))
 	}
 
-	return nil
+	return readErr
 }
 
 func (c *Relay) setConsumptionLimit(limit float64) error {
