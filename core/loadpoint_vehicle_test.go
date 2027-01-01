@@ -830,9 +830,6 @@ func TestVehicleChangedDuringSocPoll(t *testing.T) {
 
 	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewMemorySettings())
 	lp.charger = api.NewMockCharger(ctrl)
-	lp.chargeMeter = newChargeMeter(&Null{}) // silence nil panics
-	lp.chargeRater = &Null{}                 // silence nil panics
-	lp.chargeTimer = &Null{}                 // silence nil panics
 	lp.status = api.StatusB
 	lp.vehicle = prev
 
