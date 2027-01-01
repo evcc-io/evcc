@@ -903,7 +903,7 @@ func coarseSlotsAfter(hosted bool) (time.Duration, error) {
 }
 
 // minFirstSlot is the shortest first slot sent on its own, a minimum charge power fits a few Wh in a shorter one
-const minFirstSlot = 3 * time.Minute
+const minFirstSlot = 2 * time.Minute
 
 // coarsenHorizon joins a short first slot with the next and merges the quarter hour slots beyond after
 // (0: none) into clock hours. Quarter slots bridge to the first full hour, and a plan goal or cap ends its
