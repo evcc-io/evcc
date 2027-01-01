@@ -41,8 +41,8 @@ github.com/andig/go-powerwall v0.3.0 h1:6g50+8xEwxrnzoSaPsxNRpc2fld8gARk0X78NEex
 github.com/andig/go-powerwall v0.3.0/go.mod h1:Xk09mD+7RTCuuHMX5RxlqgEUeh9oZdIX0rL0qiY6l/4=
 github.com/andig/gosunspec v0.0.0-20261216172703-ad107c3b3d3a h1:ZZkxlzic1TuChqLHbO3OaIgbM2E0fJFZEZY2vrT+ttE=
 github.com/andig/gosunspec v0.0.0-20261216172703-ad107c3b3d3a/go.mod h1:c6P6szcR+ROkqZruOR4f6qbDKFjZX6OitPpj+yJ/r8k=
-github.com/andig/mbserver v0.0.0-20261012132218-a196e033ec39 h1:iQDM/EaY5WvFF7e314NvUhwb8D1J0N/fGzBwSGSizpw=
-github.com/andig/mbserver v0.0.0-20261012132218-a196e033ec39/go.mod h1:4VtYzTm//oUipwvO3yh0g/udTE7pYJM+U/kyAuFDsgM=
+github.com/andig/mbserver v0.0.0-20261230222149-41b2e348da64 h1:8+8BdkN0mW3cXKqs+sw2+eTPQlDY8Ql3OZnPvoinEnE=
+github.com/andig/mbserver v0.0.0-20261230222149-41b2e348da64/go.mod h1:4VtYzTm//oUipwvO3yh0g/udTE7pYJM+U/kyAuFDsgM=
 github.com/andybalholm/cascadia v1.3.5 h1:RLjq12WJy58dN6eCIQrz0bAGZkztHWsEPFxP53Y7Ms8=
 github.com/andybalholm/cascadia v1.3.5/go.mod h1:BLRmbRjpEtNKieZOCCvYj4RqN+KRA41GBe/5O+G93kM=
 github.com/antihax/optional v1.0.0 h1:xK2lYat7ZLaVVcIuj82J8kIro4V6kDe0AUDFboUCwcg=
@@ -138,8 +138,8 @@ github.com/evcc-io/ocpp-go v0.0.0-20260812074841-a8aa5fef8a9e h1:NHimNp7oIn4YERn
 github.com/evcc-io/ocpp-go v0.0.0-20260812074841-a8aa5fef8a9e/go.mod h1:2kcukDdhui4u730VfnYVWuwzDLgw+mBRGDir/QAyBhg=
 github.com/evcc-io/openapi-mcp v0.7.0 h1:rC61GDilIUvkherCZ5mzkYY4ifodkR+oARuc31tZmS0=
 github.com/evcc-io/openapi-mcp v0.7.0/go.mod h1:0oKQp0E+Spw+cYswRmCO9QvZlm40e4mufQapCaVwm6U=
-github.com/evcc-io/optimizer v0.0.0-20261227215619-9d9eb297f80b h1:2p0JpBxSdm95KaKTWMa0ILMZaWiwSeI0glvoQlZEJcM=
-github.com/evcc-io/optimizer v0.0.0-20261227215619-9d9eb297f80b/go.mod h1:xpgtmxTi0OUd3PBFwSz6KaA8/CZln9bpiEmN5RBzg1I=
+github.com/evcc-io/optimizer v0.0.0-20270101124653-75ba928c3d13 h1:0QKlXtYrRsSq1TFaTa8qNkbhvNTkru6Dw3HETbZ6aOk=
+github.com/evcc-io/optimizer v0.0.0-20270101124653-75ba928c3d13/go.mod h1:xpgtmxTi0OUd3PBFwSz6KaA8/CZln9bpiEmN5RBzg1I=
 github.com/evcc-io/rct v0.3.0 h1:BZ0QCG72G1AcOk+RXE/vbJ4O7n0zA5ka3zntClzcYBI=
 github.com/evcc-io/rct v0.3.0/go.mod h1:n6MTBU36QOadGlxxiADu86VaT5l0eYdbmFBHF14AD/s=
 github.com/evcc-io/ship-go v1.0.0 h1:9mV0vlvSsaewQ2yDjWbJRmJ7Ex5If7TbV0WCFyrroE0=
