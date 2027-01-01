@@ -261,10 +261,20 @@ jobs:
 
                The `bug` label qualifies a pull request for backport into a bugfix
                release, so be reluctant with it. A fix-looking diff or body is not
-               enough. Apply `bug` ONLY when the body references an issue
-               (`fixes #N`, `closes #N`, `#N`) whose type is Bug; check with
+               enough. Apply `bug` ONLY when the body closes an issue with a GitHub
+               closing keyword (any form of fix, close or resolve: `fix #N`,
+               `fixes #N`, `closed #N`, ...) whose type is Bug; check with
                `gh api repos/${{ github.repository }}/issues/N --jq '.type.name'`.
-               No referenced issue, or a referenced issue without type Bug: no `bug`.
+               No closed issue, an issue that is only mentioned (`refs #N`,
+               `follows up on #N`, `reverts #N`), or an issue without type Bug: no `bug`.
+
+               The `enhancement` label is for new evcc functionality. A pull request
+               that only adds or extends a single device, vehicle or tariff integration
+               is covered by its area label alone.
+
+               An area label needs the pull request to be about that area as the
+               label's description states it. Touching a file of the area while
+               changing something else is not enough.
 
             Do NOT post a comment, modify any code, or push anything. Labeling is the
             only action for pull requests.
