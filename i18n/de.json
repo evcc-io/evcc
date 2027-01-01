@@ -1315,6 +1315,12 @@
       "discharge": "Entladung",
       "discharged": "Entladen"
     },
+    "chart": {
+      "cost": "Kosten",
+      "credit": "Gutschrift",
+      "currency": "Währung",
+      "energy": "Energie"
+    },
     "consumers": {
       "chart": {
         "bars": "Balken",

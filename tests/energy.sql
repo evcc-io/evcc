@@ -89,11 +89,12 @@ INSERT INTO `meters` VALUES (1, 1791712800, 1, 0);
 INSERT INTO `meters` VALUES (3, 1791712800, 1, 0);
 INSERT INTO `meters` VALUES (2, 1791712800, 0, 2);
 
--- tariffs for all four slots: grid 0.30 (night 0.25 / 0.35), feed-in 0.10, co2 400 g/kWh
+-- tariffs for the priced slots: grid 0.30 (night 0.25 / 0.35), feed-in 0.10, co2 400 g/kWh
 INSERT INTO `tariffs` VALUES (1789466400, 0.3, 0.1, 400, NULL);
 INSERT INTO `tariffs` VALUES (1789467300, 0.3, 0.1, 400, NULL);
 INSERT INTO `tariffs` VALUES (1789502400, 0.25, 0.1, 400, NULL);
 INSERT INTO `tariffs` VALUES (1789503300, 0.35, 0.1, 400, NULL);
+INSERT INTO `tariffs` VALUES (1789552800, 0.3, 0.1, 400, NULL);
 
 -- battery soc on 2026-09-15: charging at noon, discharging at night
 ALTER TABLE `meters` ADD COLUMN `soc_temp` real;

@@ -8,7 +8,10 @@
 				'stat--inline': inline,
 			}"
 		>
-			<div v-if="label" class="label text-uppercase">{{ label }}</div>
+			<div v-if="label" class="label">
+				<span class="text-uppercase">{{ label }}</span>
+				<span v-if="unit">&nbsp;{{ unit }}</span>
+			</div>
 			<div v-if="pending" class="value"><span class="skeleton-value"></span></div>
 			<div v-else-if="format" class="value fw-bold text-truncate tabular" :class="valueClass">
 				<AnimatedNumber :to="number" :format="format" />
@@ -32,6 +35,7 @@ export default defineComponent({
 	components: { AnimatedNumber },
 	props: {
 		label: String,
+		unit: String,
 		number: { type: Number, default: 0 },
 		format: Function as PropType<(n: number) => string>,
 		sub: String,

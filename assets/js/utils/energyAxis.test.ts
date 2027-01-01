@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vite-plus/test";
 import { POWER_UNIT } from "../mixins/formatter";
-import { axisScale, energyAxisScale, niceCeil } from "./energyAxis";
+import {
+  autoRangeExtent,
+  axisScale,
+  energyAxisScale,
+  moneyAxisLimit,
+  niceCeil,
+} from "./energyAxis";
 
 describe("niceCeil", () => {
   test("rounds up to nice numbers", () => {
@@ -37,5 +43,21 @@ describe("energyAxisScale", () => {
   test("larger peaks use kW without decimals", () => {
     expect(energyAxisScale(3500)).toEqual({ unit: POWER_UNIT.KW, digits: 0, limit: 4000 });
     expect(energyAxisScale(15500)).toEqual({ unit: POWER_UNIT.KW, digits: 0, limit: 20000 });
+  });
+});
+
+describe("moneyAxisLimit", () => {
+  test("ceils to a nice amount, cents below 1", () => {
+    expect(moneyAxisLimit(0)).toBe(1);
+    expect(moneyAxisLimit(0.15)).toBe(0.2);
+    expect(moneyAxisLimit(0.6)).toBe(0.6);
+    expect(moneyAxisLimit(1.2)).toBe(2);
+    expect(moneyAxisLimit(15.5)).toBe(20);
+  });
+});
+
+describe("autoRangeExtent", () => {
+  test("matches the overview ticks of an asymmetric day", () => {
+    expect(autoRangeExtent(0.468, 7.344)).toEqual({ min: -9, max: 3 });
   });
 });

@@ -22,6 +22,7 @@ test("both grid entities count as one grid", async ({ page }) => {
   // no tariff, no prices in the chart
   await expect(grid).not.toContainText("Import price");
   await expect(grid.getByTestId("energy-stat-gridImport")).toContainText("4.0 kWh");
+  await expect(page.getByTitle("Currency")).toHaveCount(0);
   // neither production nor battery: no overview
   await expect(page.getByRole("region", { name: "Summary" })).toHaveCount(0);
 

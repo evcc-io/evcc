@@ -20,7 +20,7 @@ type Flow struct {
 	From         string  `json:"from"`
 	To           string  `json:"to"`
 	Energy       float64 `json:"energy"`                 // kWh
-	Cost         float64 `json:"cost,omitempty"`         // home and loadpoint only
+	Cost         float64 `json:"cost,omitempty"`         // home and loadpoint on the period, every sink on a bucket
 	PricedEnergy float64 `json:"pricedEnergy,omitempty"` // kWh with a price
 	PvEnergy     float64 `json:"pvEnergy,omitempty"`     // kWh from pv, directly or via the battery, home and loadpoint only
 }
@@ -56,8 +56,9 @@ type FlowCo2 struct {
 
 // FlowBucket is the source to sink energy attribution of one bucket of a period
 type FlowBucket struct {
-	Start time.Time `json:"start"`
-	Flows []Flow    `json:"flows"`
+	Start    time.Time     `json:"start"`
+	Flows    []Flow        `json:"flows"`
+	Entities []EntityFlows `json:"entities,omitempty"`
 }
 
 // FlowResult is the source to sink energy attribution of a period.
@@ -486,12 +487,12 @@ var (
 // accumulate attributes the energy of [from,to) from sources to sinks per
 // 15min slot, starting with the given battery stock.
 func accumulate(from, to time.Time, stock batStock) (*flowAcc, error) {
-	return accumulateSlots(from, to, stock, nil)
+	return accumulateSlots(from, to, stock, nil, nil)
 }
 
 // accumulateSlots is accumulate, also reporting every flow of a slot by its
-// flowSources and flowSinks index
-func accumulateSlots(from, to time.Time, stock batStock, each func(ts int64, source, sink int, energy float64)) (*flowAcc, error) {
+// flowSources and flowSinks index, and each consumer or loadpoint's share of that slot
+func accumulateSlots(from, to time.Time, stock batStock, each func(ts int64, source, sink int, energy, cost, priced float64), eachEntity func(ts int64, id int, part flowEntity)) (*flowAcc, error) {
 	// consumers and loadpoints are priced individually
 	var ents []entity
 	if err := db.Instance.Select(`id, "group"`).Where(`"group" IN ?`, []string{Consumer, Loadpoint}).Find(&ents).Error; err != nil {
@@ -538,12 +539,16 @@ func accumulateSlots(from, to time.Time, stock batStock, each func(ts int64, sou
 		acc.Battery.discharge(&s)
 		attribute(s, func(from, to string, energy float64) {
 			i, j := slices.Index(flowSources, from), slices.Index(flowSinks, to)
+			c, p := s.price(from, energy)
 			if each != nil {
-				each(s.Ts, i, j, energy)
+				each(s.Ts, i, j, energy, c, p)
 			}
 			f := &acc.Flows[i][j]
 			if to != Home && to != Loadpoint {
+				// stored for the buckets, the period result keeps cost on home and loadpoint
 				f.Energy += energy
+				f.Cost += c
+				f.Priced += p
 				if to == Battery {
 					acc.Battery.charge(s, from, energy)
 				}
@@ -566,14 +571,24 @@ func accumulateSlots(from, to time.Time, stock batStock, each func(ts int64, sou
 
 		var tracked float64
 		for _, se := range slotEntities {
+			var part flowEntity
 			if se.Group == Loadpoint {
-				se.share(s, se.energy, lpSink, s.Loadpoint)
+				part.share(s, se.energy, lpSink, s.Loadpoint)
 			} else {
-				se.share(s, se.energy, homeSink, s.Home)
+				part.share(s, se.energy, homeSink, s.Home)
 				tracked += se.energy
 			}
+			se.merge(&part)
+			if eachEntity != nil {
+				eachEntity(s.Ts, se.Id, part)
+			}
 		}
-		acc.Others.share(s, max(0, s.Home-tracked), homeSink, s.Home)
+		var others flowEntity
+		others.share(s, max(0, s.Home-tracked), homeSink, s.Home)
+		acc.Others.merge(&others)
+		if eachEntity != nil {
+			eachEntity(s.Ts, 0, others)
+		}
 
 		if s.Grid != nil {
 			acc.Cost.Import += s.GridIn * *s.Grid
@@ -629,27 +644,16 @@ func (a *flowAcc) result() (FlowResult, error) {
 	for i, from := range flowSources {
 		for j, to := range flowSinks {
 			if f := a.Flows[i][j]; roundEnergy(f.Energy) > 0 {
-				res.Flows = append(res.Flows, Flow{From: from, To: to, Energy: roundEnergy(f.Energy), Cost: f.Cost, PricedEnergy: f.Priced, PvEnergy: roundEnergy(f.Pv)})
+				flow := Flow{From: from, To: to, Energy: roundEnergy(f.Energy)}
+				if to == Home || to == Loadpoint {
+					flow.Cost, flow.PricedEnergy, flow.PvEnergy = f.Cost, f.Priced, roundEnergy(f.Pv)
+				}
+				res.Flows = append(res.Flows, flow)
 			}
 		}
 	}
 
-	for _, e := range list {
-		sink := Home
-		if e.Group == Loadpoint {
-			sink = Loadpoint
-		}
-		ef := EntityFlows{Group: e.Group, Title: e.Title, Virtual: e == &others}
-		for i, from := range flowSources {
-			f := e.Flows[i]
-			if energy := roundEnergy(f.Energy); energy > 0 {
-				ef.Flows = append(ef.Flows, Flow{From: from, To: sink, Energy: energy, Cost: f.Cost, PricedEnergy: f.Priced, PvEnergy: roundEnergy(f.Pv)})
-			}
-		}
-		if len(ef.Flows) > 0 {
-			res.Entities = append(res.Entities, ef)
-		}
-	}
+	res.Entities = entityFlowsOf(list, &others)
 
 	if a.CostSlots > 0 {
 		cost := a.Cost
@@ -668,6 +672,56 @@ func (a *flowAcc) result() (FlowResult, error) {
 	return res, nil
 }
 
+// entityFlowsOf names the priced consumers and loadpoints, others last
+func entityFlowsOf(list []*flowEntity, others *flowEntity) []EntityFlows {
+	var res []EntityFlows
+	for _, e := range list {
+		sink := Home
+		if e.Group == Loadpoint {
+			sink = Loadpoint
+		}
+		ef := EntityFlows{Group: e.Group, Title: e.Title, Virtual: e == others}
+		for i, from := range flowSources {
+			f := e.Flows[i]
+			if energy := roundEnergy(f.Energy); energy > 0 {
+				ef.Flows = append(ef.Flows, Flow{From: from, To: sink, Energy: energy, Cost: f.Cost, PricedEnergy: f.Priced, PvEnergy: roundEnergy(f.Pv)})
+			}
+		}
+		if len(ef.Flows) > 0 {
+			res = append(res, ef)
+		}
+	}
+	return res
+}
+
+func pricedEntities() ([]entity, error) {
+	var ents []entity
+	err := db.Instance.Select(`id, "group", COALESCE(NULLIF(title,''), name) AS title`).
+		Where(`"group" IN ?`, []string{Consumer, Loadpoint}).Order(`"group", title`).Find(&ents).Error
+	return ents, err
+}
+
+// namedEntities merges meters that share a title and names the result
+func (a *flowAcc) namedEntities(ents []entity) []EntityFlows {
+	byTitle := make(map[[2]string]*flowEntity)
+	list := make([]*flowEntity, 0, len(ents)+1)
+	for _, e := range ents {
+		key := [2]string{e.Group, e.Title}
+		if byTitle[key] == nil {
+			byTitle[key] = &flowEntity{entity: e}
+			list = append(list, byTitle[key])
+		}
+		if f := a.Entities[e.Id]; f != nil {
+			byTitle[key].merge(f)
+		}
+	}
+
+	others := a.Others
+	others.Group = Consumer
+	list = append(list, &others)
+	return entityFlowsOf(list, &others)
+}
+
 // QueryFlow attributes the energy of [from,to) from sources to sinks per 15min
 // slot and sums the result. Zero bounds are open ended.
 func QueryFlow(from, to time.Time) (FlowResult, error) {
@@ -679,8 +733,9 @@ func QueryFlow(from, to time.Time) (FlowResult, error) {
 }
 
 // QueryFlowBuckets attributes the energy of [from,to) per bucket of the
-// aggregate. Days and months read the rolled up days, shorter buckets the slots.
-// Buckets without a flow are left out. Zero bounds are open ended.
+// aggregate, with the cost of every flow. Days and months read the rolled up
+// days, shorter buckets the slots. Buckets without a flow are left out. Zero
+// bounds are open ended.
 func QueryFlowBuckets(from, to time.Time, aggregate string) ([]FlowBucket, error) {
 	bucketStart, ok := aggregateStarts[aggregate]
 	if !ok {
@@ -692,15 +747,42 @@ func QueryFlowBuckets(from, to time.Time, aggregate string) ([]FlowBucket, error
 		return nil, err
 	}
 
-	sums := make(map[int64]*[3][4]float64)
-	add := func(ts int64, source, sink int, energy float64) {
+	type bucketAcc struct {
+		flows    [3][4]flowSum
+		entities map[int]*flowEntity
+		others   flowEntity
+	}
+	sums := make(map[int64]*bucketAcc)
+	bucket := func(ts int64) *bucketAcc {
 		start := bucketStart(time.Unix(ts, 0)).Unix()
 		if sums[start] == nil {
-			sums[start] = new([3][4]float64)
+			sums[start] = &bucketAcc{entities: make(map[int]*flowEntity)}
 		}
-		sums[start][source][sink] += energy
+		return sums[start]
+	}
+	add := func(ts int64, source, sink int, energy, cost, priced float64) {
+		f := &bucket(ts).flows[source][sink]
+		f.Energy += energy
+		f.Cost += cost
+		f.Priced += priced
+	}
+	addEntity := func(ts int64, id int, part flowEntity) {
+		b := bucket(ts)
+		if id == 0 {
+			b.others.merge(&part)
+			return
+		}
+		if b.entities[id] == nil {
+			b.entities[id] = new(flowEntity)
+		}
+		b.entities[id].merge(&part)
 	}
 
+	ents, err := pricedEntities()
+	if err != nil {
+		return nil, err
+	}
+	named := make(map[int64][]EntityFlows)
 	if aggregate == "day" || aggregate == "month" {
 		for _, b := range buckets(from, to, aggregate) {
 			acc, err := dailyFlow(time.Unix(b[0], 0), time.Unix(b[1], 0))
@@ -709,12 +791,23 @@ func QueryFlowBuckets(from, to time.Time, aggregate string) ([]FlowBucket, error
 			}
 			for i, row := range acc.Flows {
 				for j, f := range row {
-					add(b[0], i, j, f.Energy)
+					add(b[0], i, j, f.Energy, f.Cost, f.Priced)
 				}
 			}
+			named[bucketStart(time.Unix(b[0], 0)).Unix()] = acc.namedEntities(ents)
 		}
-	} else if _, err := accumulateSlots(from, to, batStock{}, add); err != nil {
-		return nil, err
+	} else {
+		stock, err := stockAt(from)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = accumulateSlots(from, to, stock, add, addEntity); err != nil {
+			return nil, err
+		}
+		for start, b := range sums {
+			acc := &flowAcc{Entities: b.entities, Others: b.others}
+			named[start] = acc.namedEntities(ents)
+		}
 	}
 
 	var res []FlowBucket
@@ -722,13 +815,14 @@ func QueryFlowBuckets(from, to time.Time, aggregate string) ([]FlowBucket, error
 		var flows []Flow
 		for i, from := range flowSources {
 			for j, to := range flowSinks {
-				if energy := roundEnergy(sums[start][i][j]); energy > 0 {
-					flows = append(flows, Flow{From: from, To: to, Energy: energy})
+				f := sums[start].flows[i][j]
+				if energy := roundEnergy(f.Energy); energy > 0 {
+					flows = append(flows, Flow{From: from, To: to, Energy: energy, Cost: f.Cost, PricedEnergy: f.Priced})
 				}
 			}
 		}
 		if len(flows) > 0 {
-			res = append(res, FlowBucket{Start: time.Unix(start, 0), Flows: flows})
+			res = append(res, FlowBucket{Start: time.Unix(start, 0), Flows: flows, Entities: named[start]})
 		}
 	}
 	return res, nil

@@ -7,6 +7,14 @@ import {
   type FlowSource,
 } from "./types";
 
+export function pricedSinkCost(
+  flows: Flow[],
+  ...sinks: FlowSink[]
+): { cost: number; energy: number } | undefined {
+  const { cost, energy } = sinkCost(flows, ...sinks);
+  return energy ? { cost, energy } : undefined;
+}
+
 export function sumEnergy(
   series: { data: { energy: number; returnEnergy: number }[] },
   key: "energy" | "returnEnergy" = "energy"
@@ -15,14 +23,28 @@ export function sumEnergy(
 }
 
 // several series as one, slot by slot
-export function sumSeries<T extends { start: string; energy: number; returnEnergy: number }>(
-  list: { data: T[] }[]
-): T[] {
+export function sumSeries<
+  T extends {
+    start: string;
+    energy: number;
+    returnEnergy: number;
+    cost?: number;
+    returnCost?: number;
+  },
+>(list: { data: T[] }[]): T[] {
   const slots = new Map<string, T>();
   for (const slot of list.flatMap((s) => s.data)) {
-    const sum = slots.get(slot.start) ?? { ...slot, energy: 0, returnEnergy: 0 };
+    const sum = slots.get(slot.start) ?? {
+      ...slot,
+      energy: 0,
+      returnEnergy: 0,
+      cost: undefined,
+      returnCost: undefined,
+    };
     sum.energy += slot.energy;
     sum.returnEnergy += slot.returnEnergy;
+    if (slot.cost != null) sum.cost = (sum.cost ?? 0) + slot.cost;
+    if (slot.returnCost != null) sum.returnCost = (sum.returnCost ?? 0) + slot.returnCost;
     slots.set(slot.start, sum);
   }
   return [...slots.values()].sort((a, b) => a.start.localeCompare(b.start));
@@ -70,6 +92,7 @@ export function splitLoadpointFlows(
       const key = `${f.from}-${to}`;
       const sum = sums.get(key) ?? { from: f.from, to, energy: 0 };
       sum.energy += f.energy;
+      if (f.cost != null) sum.cost = (sum.cost ?? 0) + f.cost;
       sums.set(key, sum);
     }
   }

@@ -3,7 +3,7 @@
 		<div
 			v-for="tile in layout"
 			:key="tile.key"
-			v-tooltip="`${tile.name}: ${fmtKWh(tile.value)}`"
+			v-tooltip="`${tile.name}: ${fmtTile(tile)}`"
 			class="tile position-absolute d-flex flex-column justify-content-center align-items-center overflow-hidden text-center"
 			:class="{
 				'tile--label': tile.width >= 56 && tile.height >= 36,
@@ -24,7 +24,7 @@
 			}"
 		>
 			<span class="fw-bold text-truncate mw-100 px-1">{{ tile.name }}</span>
-			<span class="text-truncate mw-100 px-1">{{ fmtKWh(tile.value) }}</span>
+			<span class="text-truncate mw-100 px-1">{{ fmtTile(tile) }}</span>
 		</div>
 	</div>
 </template>
@@ -32,6 +32,7 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
 import formatter from "@/mixins/formatter";
+import { CURRENCY } from "@/types/evcc";
 import type { TreemapTile } from "./types";
 import { squarify, type TreemapRect } from "./treemap";
 
@@ -49,6 +50,8 @@ export default defineComponent({
 	props: {
 		tiles: { type: Array as PropType<TreemapTile[]>, default: () => [] },
 		selected: { type: String as PropType<string | null>, default: null },
+		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
+		currencyMode: Boolean,
 	},
 	emits: ["select"],
 	data() {
@@ -56,7 +59,13 @@ export default defineComponent({
 	},
 	computed: {
 		sorted(): TreemapTile[] {
-			return this.tiles.filter((t) => t.value > 0).sort((a, b) => b.value - a.value);
+			return this.tiles
+				.map((t) => ({
+					...t,
+					value: this.currencyMode ? Math.abs(t.cost ?? 0) : t.value,
+				}))
+				.filter((t) => t.value > 0)
+				.sort((a, b) => b.value - a.value);
 		},
 		layout(): (TreemapTile & TreemapRect & { radius: string })[] {
 			const rects = squarify(
@@ -97,6 +106,11 @@ export default defineComponent({
 		this.observer?.disconnect();
 	},
 	methods: {
+		fmtTile(tile: TreemapTile): string {
+			return this.currencyMode
+				? this.fmtMoneyWithSymbol(tile.cost ?? 0, this.currency)
+				: this.fmtKWh(tile.value);
+		},
 		measure() {
 			const root = this.$refs["root"] as HTMLElement | undefined;
 			if (!root) return;

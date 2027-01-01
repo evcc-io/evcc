@@ -492,3 +492,54 @@ func TestQueryFlowBuckets(t *testing.T) {
 	_, err := QueryFlowBuckets(at(1, 0), at(31, 0), "week")
 	assert.ErrorIs(t, err, ErrInvalidAggregate)
 }
+
+func TestQueryFlowBucketCosts(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	entities := make(map[string]entity)
+	for _, group := range []string{PV, Grid, Battery, Home, Loadpoint} {
+		e := entity{Name: group, Group: group}
+		require.NoError(t, db.Instance.FirstOrCreate(&e, entity{Name: group}).Error)
+		entities[group] = e
+	}
+
+	at := time.Date(2026, 11, 1, 12, 0, 0, 0, time.Local)
+	energy := func(group string, energy, returnEnergy float64) {
+		require.NoError(t, persist(entities[group], at, energy, returnEnergy, nil, false))
+	}
+	energy(PV, 10, 0)
+	energy(Home, 4, 0)
+	energy(Loadpoint, 2, 0)
+	energy(Battery, 2, 0)
+	energy(Grid, 0, 2)
+	grid, feedin := 0.3, 0.1
+	require.NoError(t, PersistTariffs(at, &grid, &feedin, nil, nil))
+
+	check := func(t *testing.T, aggregate string) {
+		t.Helper()
+		buckets, err := QueryFlowBuckets(at, at.Add(15*time.Minute), aggregate)
+		require.NoError(t, err)
+		require.Len(t, buckets, 1)
+		cost := map[string]Flow{}
+		for _, f := range buckets[0].Flows {
+			cost[f.From+">"+f.To] = f
+		}
+		assert.InDelta(t, 0.4, cost["pv>home"].Cost, 1e-9)
+		assert.InDelta(t, 0.2, cost["pv>loadpoint"].Cost, 1e-9)
+		assert.InDelta(t, 0.2, cost["pv>battery"].Cost, 1e-9)
+		assert.InDelta(t, 0.2, cost["pv>export"].Cost, 1e-9)
+		require.Len(t, buckets[0].Entities, 2)
+		byGroup := map[string]EntityFlows{}
+		for _, e := range buckets[0].Entities {
+			byGroup[e.Group] = e
+		}
+		assert.InDelta(t, 0.2, byGroup[Loadpoint].Flows[0].Cost, 1e-9)
+		assert.InDelta(t, 0.4, byGroup[Consumer].Flows[0].Cost, 1e-9)
+		assert.True(t, byGroup[Consumer].Virtual)
+	}
+
+	check(t, "15m")
+	require.NoError(t, rollupDays(at.Add(48*time.Hour)))
+	check(t, "day")
+}

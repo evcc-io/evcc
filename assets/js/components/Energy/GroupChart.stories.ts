@@ -107,3 +107,56 @@ export const PricePanelDay: StoryFn<Args> = (args) => ({
   `,
 });
 PricePanelDay.args = { currency: CURRENCY.EUR };
+
+// a year of grid import and export as money, including a negative import price in spring
+const currencySeries = [
+  {
+    title: "Grid",
+    group: "grid",
+    data: months.map((i) => {
+      const energy = 250 + 200 * Math.cos((i / 12) * 2 * Math.PI);
+      const returnEnergy = 40 + 80 * Math.sin((i / 12) * 2 * Math.PI) ** 2;
+      const price = i >= 2 && i <= 4 ? -0.05 : 0.28;
+      return {
+        start: new Date(2026, i, 1).toISOString(),
+        end: new Date(2026, i + 1, 1).toISOString(),
+        energy,
+        returnEnergy,
+        cost: energy * price,
+        pricedEnergy: energy,
+        returnCost: returnEnergy * 0.08,
+        pricedReturnEnergy: returnEnergy,
+      };
+    }),
+  },
+];
+
+export const CurrencyBars: StoryFn<Args> = (args) => ({
+  components: { GroupChart },
+  setup() {
+    const avg = months.map((i) => (i >= 2 && i <= 4 ? -0.05 : 0.28));
+    const feedin = months.map(() => 0.08);
+    const cost = currencySeries[0]!.data.map((slot) => slot.cost ?? null);
+    const revenue = currencySeries[0]!.data.map((slot) => slot.returnCost ?? null);
+    return {
+      args,
+      series: currencySeries,
+      from,
+      to,
+      period: PERIODS.YEAR,
+      color: groupColor("grid"),
+      prices: {
+        import: { avg, lo: avg, hi: avg, cost },
+        feedin: { avg: feedin, lo: feedin, hi: feedin, cost: revenue },
+      },
+    };
+  },
+  template: `
+    <div class="p-4">
+      <GroupChart class="border" group="grid" :color="color" :series="series" :period="period"
+        :from="from" :to="to" :prices="prices" :currency="args.currency" currency-mode
+        upper-label="Import" lower-label="Export" />
+    </div>
+  `,
+});
+CurrencyBars.args = { currency: CURRENCY.EUR };

@@ -279,7 +279,8 @@ test.describe("consumption breakdown", () => {
     const consumption = card(page, "consumer");
     await expect(consumption).toContainText("1.6 kWh");
     await expect(consumption).toContainText("0.32 €");
-    await expect(consumption).toContainText("ø 20.0 ct");
+    await expect(consumption.getByTestId("energy-stat-cost")).toContainText("ø Cost /kWh");
+    await expect(consumption.getByTestId("energy-stat-cost")).toContainText("20.0 ct");
 
     // legend rows: each at its own price, not the house average
     const kitchen = consumption.getByRole("button", { name: "Kitchen 400 Wh 0.04 €" });
@@ -293,18 +294,18 @@ test.describe("consumption breakdown", () => {
     await kitchen.click();
     await expect(detail.getByRole("heading", { name: "Kitchen" })).toBeVisible();
     await expect(detail).toContainText("0.04 €");
-    await expect(detail).toContainText("ø 10.0 ct");
+    await expect(detail.getByTestId("energy-stat-cost")).toContainText("10.0 ct");
     await expectSource(page, detail.getByRole("button", { name: "Sources" }), "Solar", "100%");
 
     await office.click();
     await expect(detail.getByRole("heading", { name: "Office" })).toBeVisible();
     await expect(detail).toContainText("0.12 €");
-    await expect(detail).toContainText("ø 30.0 ct");
+    await expect(detail.getByTestId("energy-stat-cost")).toContainText("30.0 ct");
     await expectSource(page, detail.getByRole("button", { name: "Sources" }), "Grid", "100%");
 
     await others.click();
     await expect(detail.getByRole("heading", { name: "Others" })).toBeVisible();
-    await expect(detail).toContainText("ø 20.0 ct");
+    await expect(detail.getByTestId("energy-stat-cost")).toContainText("20.0 ct");
     await expectSource(page, detail.getByRole("button", { name: "Sources" }), "Solar", "50%");
   });
   test("day bar segment opens its consumer, its bar closes", async ({ page }) => {

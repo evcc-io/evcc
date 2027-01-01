@@ -18,13 +18,15 @@ Presentation:
 - Tick labels are plain numbers without a unit suffix.
 - The unit appears once as a small label above the axis ("W", "kW", "Wh", "kWh") where the layout has headroom. Forecast charts omit the label and rely on the tooltip for units.
 - Bidirectional charts (charge and discharge, import and export) keep their automatic range and adopt only unit and decimals.
+- Overview and usage keep that automatic range in energy mode. Currency mode draws costs above the zero line and feed-in below it on overview, usage and grid. A chart whose values sit only on one side of zero is drawn positive.
+- Currency ticks use two decimals below 10, three below 0.10 and four below 0.01 so small slot amounts stay distinct.
 
 ## Tooltips
 
 - One shared look for all charts: a heading with the time or category, rows with name and value, no color swatches.
 - Tooltip values carry their unit and pick it per value (auto W/kW), independent of the axis unit.
-- Energy page: a header row names the columns, rows are entities. The name column appears only with more than one row, several entities add a Total.
-- Energy page values are energy in every period. The day view adds a "ø Power" column where there is one energy column, and charge or temperature for a single entity. Two directions (battery, grid) get two energy columns and no power column. The grid with tariff lists quantities as rows and adds "ø Power" as one of them.
+- Energy page: a header row names the columns, rows are entities. The name column appears only with more than one row, several entities add a Total. Rows follow the stack from top to bottom. Overview, usage and grid legends use the same order.
+- Energy page values are energy in every period. The day view adds a "ø Power" column where there is one energy column, and charge or temperature for a single entity. Two directions (battery, grid) get one row per direction and no power column. The grid with tariff lists quantities as rows and adds "ø Power" as one of them. The page header switches energy and currency. In currency mode the same rows show money instead of energy, on every chart that has a price, with the same sign as the bar. Overview, usage and grid legends, and the grid stats, use that same sign. Additional meters stay in energy.
 - Energy column labels come from `energy.direction.<group>` via `energyLabel` in `assets/js/components/Energy/groups.ts`.
 
 ## Layout
