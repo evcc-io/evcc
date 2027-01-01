@@ -89,9 +89,16 @@ func TestTotalPriceStandardZoneWithoutTimes(t *testing.T) {
 	}
 	require.NoError(t, e.init())
 
-	for hour, zone := range map[int]float64{3: 0.03, 12: 0.09, 18: 0.18} {
-		ts := time.Date(2026, 1, 15, hour, 0, 0, 0, time.Local)
-		assert.InDelta(t, 0.20+0.02+zone, e.totalPrice(0.20, ts), 1e-9, "hour %d", hour)
+	for _, tc := range []struct {
+		hour int
+		zone float64
+	}{
+		{3, 0.03},
+		{12, 0.09},
+		{18, 0.18},
+	} {
+		ts := time.Date(2026, 1, 15, tc.hour, 0, 0, 0, time.Local)
+		assert.InDelta(t, 0.20+0.02+tc.zone, e.totalPrice(0.20, ts), 1e-9, "hour %d", tc.hour)
 	}
 }
 
