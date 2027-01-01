@@ -5,7 +5,7 @@ group: price
 requirements:
   description:
     en: Uses the current price from a Home Assistant entity, for grid import or feed-in. Only the current price is known, there is no price forecast for planning. For dynamic tariffs, prefer a provider with a price forecast.
-    de: Verwendet den aktuellen Preis aus einer Home Assistant Entität, für Netzbezug oder Einspeisung. Nur der aktuelle Preis ist bekannt, es gibt keine Preisprognose für die Planung. Für dynamische Tarife besser einen Anbieter mit Preisprognose verwenden.
+    de: Verwendet den aktuellen Preis aus einer Home Assistant Entität, für Netzbezug oder Einspeisung. Nur der aktuelle Preis ist bekannt, es gibt keine Preisvorhersage für die Planung. Für dynamische Tarife besser einen Anbieter mit Preisvorhersage verwenden.
 auth:
   type: homeassistant
   params: [uri, insecure]
