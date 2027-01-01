@@ -820,3 +820,25 @@ func TestReconnectVehicle(t *testing.T) {
 		})
 	}
 }
+
+func TestVehicleChangedDuringSocPoll(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	prev, next := api.NewMockVehicle(ctrl), api.NewMockVehicle(ctrl)
+	expectVehiclePublish(prev)
+	expectVehiclePublish(next)
+
+	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewMemorySettings())
+	lp.charger = api.NewMockCharger(ctrl)
+	lp.status = api.StatusB
+	lp.vehicle = prev
+
+	prev.EXPECT().Soc().DoAndReturn(func() (float64, error) {
+		lp.SetVehicle(next)
+		return 80, nil
+	})
+	lp.publishSocAndRange()
+
+	assert.Zero(t, lp.GetSoc(), "soc of previous vehicle must be dropped")
+	assert.True(t, lp.vehicleSocPollAllowed(), "new vehicle must be polled")
+}

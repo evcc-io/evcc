@@ -137,7 +137,7 @@ func (lp *Loadpoint) estimatedPlanDuration(goal, maxPower float64) time.Duration
 			}
 			return estimator.RemainingChargeDuration(goal, maxPower)
 		case v != nil:
-			return soc.RemainingChargeDuration(goal, maxPower, lp.vehicleSoc, v.Capacity())
+			return soc.RemainingChargeDuration(goal, maxPower, lp.GetSoc(), v.Capacity())
 		default:
 			// vehicle removed concurrently, goal is a SoC and must not be read as energy
 			return 0
