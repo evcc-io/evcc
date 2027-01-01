@@ -457,18 +457,12 @@ test.describe("session details", async () => {
     await page.goto("/#/sessions?year=2023&month=5");
     await page.getByTestId("sessions-entry").nth(0).click();
     const modal = page.getByTestId("session-details");
+    const entry = page.getByTestId("sessions-entry").nth(0);
     await expectModalVisible(modal);
 
-    const selectAndSave = async (label: string, option: string) => {
-      const saved = page.waitForResponse(
-        (res) => /\/api\/session\/\d+$/.test(res.url()) && res.request().method() === "PUT"
-      );
-      await modal.getByLabel(label).selectOption(option);
-      await saved;
-    };
-
     // select guest vehicle
-    await selectAndSave("Vehicle", "Guest vehicle");
+    await modal.getByLabel("Vehicle").selectOption("Guest vehicle");
+    await expect(entry).not.toContainText("Model 3");
     await modal.getByRole("button", { name: "Close" }).click();
     await expectModalHidden(modal);
 
@@ -478,8 +472,10 @@ test.describe("session details", async () => {
     await expect(modal.getByLabel("Vehicle")).toHaveValue("");
 
     // edit carport and select known vehicle
-    await selectAndSave("Charging point", "Carport");
-    await selectAndSave("Vehicle", "blauer e-Golf");
+    await modal.getByLabel("Charging point").selectOption("Carport");
+    await expect(entry).toContainText("Carport");
+    await modal.getByLabel("Vehicle").selectOption("blauer e-Golf");
+    await expect(entry).toContainText("blauer e-Golf");
     await modal.getByRole("button", { name: "Close" }).click();
     await expectModalHidden(modal);
 
@@ -516,7 +512,7 @@ test.describe("session details", async () => {
 
     // item removed
     await expect(page.getByTestId("sessions-entry")).toHaveCount(3);
-    page.reload();
+    await page.reload();
     await expect(page.getByTestId("sessions-entry")).toHaveCount(3);
   });
 });

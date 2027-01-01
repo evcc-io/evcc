@@ -51,12 +51,9 @@ function vehicleRow(modal: Locator, title: string) {
   return modal.getByRole("group", { name: title });
 }
 
-async function selectAndSave(select: Locator, option: string) {
-  const saved = select
-    .page()
-    .waitForResponse(/\/api\/vehicles\/[^/]+\/(mode|alwayscharge|minsoc|limitsoc)\//);
-  await select.selectOption(option);
-  await saved;
+// the select changes immediately, its visible label once the value is saved
+async function expectSaved(row: Locator, label: string) {
+  await expect(row.getByText(label, { exact: true }).filter({ visible: true })).toBeVisible();
 }
 
 async function closeModal(page: Page) {
@@ -111,8 +108,8 @@ test.describe("minSoc", async () => {
     const minSoc = vehicleRow(modal, "blauer e-Golf").getByRole("combobox", {
       name: "Minimum charge",
     });
-    await selectAndSave(minSoc, "20");
-    await expect(minSoc).toHaveValue("20");
+    await minSoc.selectOption("20");
+    await expectSaved(vehicleRow(modal, "blauer e-Golf"), "20%");
     await closeModal(page);
 
     await restart(simulatorConfig());
@@ -158,7 +155,7 @@ test.describe("limitSoc", async () => {
     });
     await expect(limitSoc).toHaveValue("100");
     await expect(limitSoc.getByRole("option", { name: "none" })).toHaveCount(0);
-    await selectAndSave(limitSoc, "80");
+    await limitSoc.selectOption("80");
     await closeModal(page);
     await expect(page.getByTestId("limit-soc-value")).toContainText("80%");
 
@@ -191,19 +188,17 @@ test.describe("minSoc and limitSoc", async () => {
 test.describe("default mode", async () => {
   async function setDefaultMode(page: Page, title: string, option: string) {
     const modal = await openVehicleSettings(page);
-    await selectAndSave(
-      vehicleRow(modal, title).getByRole("combobox", { name: "Default mode" }),
-      option
-    );
+    const row = vehicleRow(modal, title);
+    await row.getByRole("combobox", { name: "Default mode" }).selectOption(option);
+    await expectSaved(row, option);
     await closeModal(page);
   }
 
   async function setAlwaysCharge(page: Page, title: string, option: string) {
     const modal = await openVehicleSettings(page);
-    await selectAndSave(
-      vehicleRow(modal, title).getByRole("combobox", { name: "Always charge" }),
-      option
-    );
+    const row = vehicleRow(modal, title);
+    await row.getByRole("combobox", { name: "Always charge" }).selectOption(option);
+    await expectSaved(row, option);
     await closeModal(page);
   }
 

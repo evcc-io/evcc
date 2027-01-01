@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { start, stop, baseUrl } from "./evcc";
 
 test.use({ baseURL: baseUrl() });
@@ -28,24 +28,25 @@ test.describe("battery settings", async () => {
     const buffer = page.getByTestId("battery-buffer");
     const bufferSoc = buffer.getByRole("combobox").first();
 
-    const selectAndSave = async (select: Locator, value: string, setting: string) => {
-      const saved = page.waitForResponse(`**/api/${setting}/${value}`);
-      await select.selectOption(value);
-      await saved;
+    // shows saved values, a reload could abort the save
+    const reopenView = async () => {
+      await page.getByRole("link", { name: "Charge" }).click();
+      await expect(page.getByTestId("energyflow")).toBeVisible();
+      await page.goto("/#/battery");
     };
 
-    await selectAndSave(prioritySoc, "50", "prioritysoc");
+    await prioritySoc.selectOption("50");
     await expect(prioritySoc).toHaveValue("50");
 
-    await selectAndSave(bufferSoc, "80", "buffersoc");
+    await bufferSoc.selectOption("80");
     await expect(bufferSoc).toHaveValue("80");
 
     const bufferStart = buffer.getByRole("combobox").last();
-    await selectAndSave(bufferStart, "90", "bufferstartsoc");
+    await bufferStart.selectOption("90");
     await expect(bufferStart).toHaveValue("90");
 
     // persisted
-    await page.reload();
+    await reopenView();
     await expect(prioritySoc).toHaveValue("50");
     await expect(bufferSoc).toHaveValue("80");
     await expect(bufferStart).toHaveValue("90");
@@ -54,7 +55,7 @@ test.describe("battery settings", async () => {
     await prioritySoc.selectOption("95");
     await expect(bufferSoc).toHaveValue("95");
     await expect(bufferStart).toHaveValue("95");
-    await page.reload();
+    await reopenView();
     await expect(bufferSoc).toHaveValue("95");
     await expect(bufferStart).toHaveValue("95");
   });

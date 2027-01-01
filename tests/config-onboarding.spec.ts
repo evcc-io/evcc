@@ -296,18 +296,14 @@ test.describe("existing configuration", async () => {
     await expect(
       checklist.getByTestId("checklist-heater").getByRole("button", { name: "Add" })
     ).toBeVisible();
-    const saved = page.waitForResponse("**/api/config/onboarding");
     await checklist.getByRole("button", { name: "Dismiss all" }).click();
     await expect(checklist).not.toBeVisible();
-    await saved;
-    await page.reload();
-    // collapsed rows stay in the DOM, a missing checklist would only mean not loaded yet
-    await expect(
-      checklist
-        .getByTestId("checklist-heater")
-        .getByRole("button", { name: "Dismissed", includeHidden: true })
-    ).toHaveCount(1);
-    await expect(checklist).not.toBeVisible();
+
+    // second tab shows the saved state, a reload could abort the save
+    const tab = await page.context().newPage();
+    await tab.goto("/#/config");
+    await expect(tab.getByTestId("checklist-heater")).toContainText("Dismissed");
+    await expect(tab.getByTestId("setup-checklist")).not.toBeVisible();
   });
 
   test("yaml tariffs", async ({ page }) => {
