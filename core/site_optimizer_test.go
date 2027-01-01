@@ -1936,6 +1936,7 @@ func TestOptimizerSelfHosted(t *testing.T) {
 func TestOptimizerAuth(t *testing.T) {
 	sponsor.SetToken("secret-token")
 	t.Cleanup(func() { sponsor.SetToken("") })
+	t.Setenv("EOS_URI", "http://localhost:8503") // the evcc plan for comparison still needs the token
 
 	for _, tc := range []struct {
 		env, target, want string

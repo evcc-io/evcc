@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
 
+	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	optimizer "github.com/evcc-io/optimizer/client"
@@ -18,6 +21,99 @@ import (
 func TestEosSeries(t *testing.T) {
 	// 5 of 15 minutes left in the first slot, 2 slots since midnight
 	assert.Equal(t, []float64{300, 300, 300, 200}, eosSeries([]float32{100, 200}, 2, 1.0/3))
+}
+
+// TestOptimizerCompare verifies that the EOS plan is applied and the evcc plan published for comparison
+func TestOptimizerCompare(t *testing.T) {
+	start := time.Now().Truncate(tariff.SlotDuration)
+	dt := []int{900, 900, 900, 900}
+
+	req := optimizer.OptimizationInput{
+		TimeSeries: optimizer.TimeSeries{
+			Dt: dt,
+			Gt: make([]float32, len(dt)),
+			Ft: make([]float32, len(dt)),
+			PN: make([]float32, len(dt)),
+			PE: make([]float32, len(dt)),
+		},
+		Batteries: []optimizer.BatteryConfig{{CMax: 5000, DMax: 5000, SCapacity: 10e3, SInitial: 5e3, SMax: 10e3}},
+	}
+	details := requestDetails{
+		Timestamps:     asTimestamps(dt, start),
+		BatteryDetails: []batteryDetail{{Type: batteryTypeBattery, Name: "home"}},
+	}
+
+	for _, tc := range []struct {
+		name              string
+		eos               bool // EOS_URI set
+		evccOk, eosOk     bool
+		applied, compared string // import of the first slot by published key, empty = not published
+		backend           string
+	}{
+		{name: "evcc only", evccOk: true, applied: "100"},
+		{name: "evcc only failed"},
+		{name: "both", eos: true, evccOk: true, eosOk: true, applied: "200", compared: "100", backend: "eos"},
+		{name: "evcc failed", eos: true, eosOk: true, applied: "200", backend: "eos"},
+		{name: "eos failed", eos: true, evccOk: true, compared: "100"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			evcc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if !tc.evccOk {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(optimizer.OptimizationResult{
+					Status:     optimizer.Optimal,
+					GridImport: []float32{100, 0, 0, 0},
+					Batteries:  make([]optimizer.BatteryResult, 1),
+				})
+			}))
+			defer evcc.Close()
+			t.Setenv("OPTIMIZER_URI", evcc.URL)
+
+			eos := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if !tc.eosOk {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				fmt.Fprintf(w, `{"solution":{"data":{%q:{"grid_consumption_energy_wh":200}}}}`, start.Format(time.RFC3339))
+			}))
+			defer eos.Close()
+			t.Setenv("EOS_URI", "")
+			if tc.eos {
+				t.Setenv("EOS_URI", eos.URL)
+			}
+			clear(eosConfig)
+
+			valueChan := make(chan util.Param, 32)
+			site := &Site{log: util.NewLogger("foo"), valueChan: valueChan}
+
+			err := site.optimizerSolveRequest(req, details, 0)
+			assert.Equal(t, tc.applied != "", err == nil, err)
+			close(valueChan)
+
+			published := make(map[string]optimizerResult)
+			for p := range valueChan {
+				if res, ok := p.Val.(optimizerResult); ok {
+					published[p.Key] = res
+				}
+			}
+
+			for key, want := range map[string]string{"evopt": tc.applied, "evopt-compare": tc.compared} {
+				res, ok := published[key]
+				require.Equal(t, want != "", ok, key)
+				if ok {
+					assert.Equal(t, want, fmt.Sprint(res.Res.GridImport[0]), key)
+				}
+			}
+
+			assert.Equal(t, tc.backend, published["evopt"].Backend)
+			if tc.compared != "" {
+				assert.Equal(t, "evcc", published["evopt-compare"].Backend)
+			}
+		})
+	}
 }
 
 // TestEosOptimize plans against a running EOS, e.g. EOS_URI=http://127.0.0.1:8503
