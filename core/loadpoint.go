@@ -717,7 +717,7 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	// the previous session's SoC must not satisfy limits on the next connection
 	// skip for integrated devices: their SoC comes from the charger and the "disconnect" is the socket switching off
 	if !lp.chargerHasFeature(api.IntegratedDevice) {
-		lp.setVehicleSoc(0)
+		lp.SetVehicleSoc(0)
 		lp.publish(keys.VehicleSoc, 0.0)
 	}
 
@@ -2548,11 +2548,11 @@ func (lp *Loadpoint) publishSocAndRange() {
 		// nil soc extrapolates from charged energy while vehicle api is unavailable;
 		// don't overwrite a known soc while a freshly created estimator returns 0
 		if soc := socEstimator.Soc(socR, lp.GetChargedEnergy()); socR != nil || soc > 0 {
-			lp.setVehicleSoc(soc)
+			lp.SetVehicleSoc(soc)
 			lp.log.DEBUG.Printf("vehicle soc (estimator): %.0f%%", soc)
 		}
 	} else if socR != nil {
-		lp.setVehicleSoc(*socR)
+		lp.SetVehicleSoc(*socR)
 	}
 	vehicleSoc := lp.GetSoc()
 	lp.publish(keys.VehicleSoc, vehicleSoc)

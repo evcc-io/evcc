@@ -270,7 +270,7 @@ func (lp *Loadpoint) unpublishVehicleIdentity() {
 
 // unpublishVehicle resets published vehicle data
 func (lp *Loadpoint) unpublishVehicle() {
-	lp.setVehicleSoc(0)
+	lp.SetVehicleSoc(0)
 	lp.vehicleRange = 0
 
 	lp.publish(keys.VehicleClimaterActive, nil)

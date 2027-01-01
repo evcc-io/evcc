@@ -1006,7 +1006,8 @@ func (lp *Loadpoint) GetSoc() float64 {
 	return lp.vehicleSoc
 }
 
-func (lp *Loadpoint) setVehicleSoc(soc float64) {
+// SetVehicleSoc sets the vehicle soc in %
+func (lp *Loadpoint) SetVehicleSoc(soc float64) {
 	lp.vmu.Lock()
 	defer lp.vmu.Unlock()
 
