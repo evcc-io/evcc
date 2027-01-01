@@ -1,5 +1,6 @@
 maxcurrent: 63 # 63A main circuit breaker (optional)
 maxpower: 30000 # 30kW (optional)
+#phases: 1 # single-phase connection, default is 3 (optional)
 
 ## dynamic limits via plugins (optional, override the static values above)
 

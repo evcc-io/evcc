@@ -2,6 +2,7 @@
 #  title: Main Circuit # used in the UI
 #  maxcurrent: 63 # 63A main circuit breaker (optional)
 #  maxPower: 30000 # 30kW (optional)
+#  phases: 3 # phases of the connection, 1 or 3, default is 3 (optional)
 #  meter: grid # associated meter to monitor the power consumption (optional)
 #  parent: # no parent, this is the root circuit
 #- name: garage # unique name, used as reference, e.g. to associate loadpoints
