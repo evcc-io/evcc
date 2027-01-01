@@ -261,8 +261,9 @@ jobs:
 
                The `bug` label qualifies a pull request for backport into a bugfix
                release, so be reluctant with it. A fix-looking diff or body is not
-               enough. Apply `bug` ONLY when the body closes an issue
-               (`fixes #N`, `closes #N`, `resolves #N`) whose type is Bug; check with
+               enough. Apply `bug` ONLY when the body closes an issue with a GitHub
+               closing keyword (any form of fix, close or resolve: `fix #N`,
+               `fixes #N`, `closed #N`, ...) whose type is Bug; check with
                `gh api repos/${{ github.repository }}/issues/N --jq '.type.name'`.
                No closed issue, an issue that is only mentioned (`refs #N`,
                `follows up on #N`, `reverts #N`), or an issue without type Bug: no `bug`.
