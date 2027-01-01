@@ -60,3 +60,52 @@ func TestPlanForecastSurplus(t *testing.T) {
 		})
 	}
 }
+
+func TestPlanForecastSurplusLimit(t *testing.T) {
+	lp := newUnsampledSocLoadpoint(t)
+	lp.vehicle.(*api.MockVehicle).EXPECT().OnIdentified().AnyTimes()
+	lp.vehicle.(*api.MockVehicle).EXPECT().Phases().AnyTimes()
+	lp.status = api.StatusA // use vehicleSoc
+	lp.vehicleSoc = 40
+	lp.limitSoc = 50
+	lp.mode = api.ModeSmart
+	lp.minCurrent, lp.maxCurrent, lp.phases = minA, maxA, 1
+
+	clck := clock.NewMock()
+	lp.clock = clck
+	lp.planner = planner.New(lp.log, nil)
+	lp.site = &mockSite{surplus: api.Rates{{Start: clck.Now(), End: clck.Now().Add(20 * time.Hour), Value: 230 * maxA}}}
+
+	maxPower := lp.PlanMaxPower()
+	toLimit := lp.GetPlanRequiredDuration(50, maxPower)
+	required := lp.GetPlanRequiredDuration(80, maxPower)
+
+	// surplus charges up to the limit, the rest is left to the plan
+	plan := lp.GetPlan(clck.Now().Add(24*time.Hour), required, 0, false)
+	assert.InDelta(t, (required - toLimit).Seconds(), planner.Duration(plan).Seconds(), 1)
+}
+
+func TestPlanForecastSurplusKeepsRunningSlot(t *testing.T) {
+	clck := clock.NewMock()
+
+	lp := NewLoadpoint(util.NewLogger("foo"), nil)
+	lp.clock = clck
+	lp.status = api.StatusC
+	lp.mode = api.ModeSmart
+	lp.minCurrent, lp.maxCurrent, lp.phases = minA, maxA, 1
+	lp.planner = planner.New(lp.log, nil)
+	lp.site = &mockSite{surplus: api.Rates{{Start: clck.Now(), End: clck.Now().Add(20 * time.Hour), Value: 230 * maxA}}}
+	lp.planTime = clck.Now().Add(24 * time.Hour)
+	lp.planEnergy = 10
+
+	// surplus covers the goal, no slot is running
+	assert.False(t, lp.plannerActive())
+
+	// a running slot is finished
+	lp.planActive = true
+	lp.planSlotEnd = clck.Now().Add(10 * time.Minute)
+	assert.True(t, lp.plannerActive())
+
+	clck.Add(10 * time.Minute)
+	assert.False(t, lp.plannerActive())
+}

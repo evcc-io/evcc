@@ -195,16 +195,11 @@ func (lp *Loadpoint) surplusDuration(targetTime time.Time, requiredDuration time
 		return 0
 	}
 
-	// surplus charging stops at the limit
-	if goal, socBased := lp.GetPlanGoal(); socBased && int(goal) > lp.EffectiveLimitSoc() {
-		return 0
-	}
-
 	now, latestStart := lp.clock.Now(), targetTime.Add(-requiredDuration)
 	minPower, maxPower := lp.EffectiveMinPower(), lp.PlanMaxPower()
 
 	var res time.Duration
-	for _, r := range lp.site.SolarSurplus() {
+	for _, r := range lp.site.SolarSurplus(lp) {
 		if r.Start.Before(now) {
 			r.Start = now
 		}
@@ -214,6 +209,14 @@ func (lp *Loadpoint) surplusDuration(targetTime time.Time, requiredDuration time
 		if r.Value >= minPower && r.Start.Before(r.End) {
 			res += time.Duration(float64(r.End.Sub(r.Start)) * min(1, r.Value/maxPower))
 		}
+	}
+
+	// surplus charging stops at the limit
+	if lp.SocBasedPlanning() {
+		res = min(res, lp.GetPlanRequiredDuration(float64(lp.EffectiveLimitSoc()), maxPower))
+	} else if limit := lp.GetLimitEnergy(); limit > 0 {
+		remaining := max(0, limit*1e3-lp.GetChargedEnergy()) // Wh
+		res = min(res, time.Duration(remaining/maxPower*float64(time.Hour)))
 	}
 
 	return min(res, requiredDuration)
@@ -295,6 +298,11 @@ func (lp *Loadpoint) plannerActive() (active bool) {
 
 	plan, power, optimized := lp.EffectivePlan(planTime, requiredDuration, strategy)
 	if plan == nil {
+		// don't stop an already running slot once forecast surplus covers the rest
+		if lp.planActive && lp.clock.Now().Before(lp.planSlotEnd) && requiredDuration > strategy.Precondition {
+			lp.log.DEBUG.Printf("plan: continuing until end of slot at %s", lp.planSlotEnd.Round(time.Second).Local())
+			return true
+		}
 		lp.log.DEBUG.Println("!! plan: plan nil")
 		return false
 	}

@@ -112,8 +112,8 @@ type API interface {
 	GetSolarAdjusted() bool
 	// SetSolarAdjusted sets if the solar forecast is adjusted to real production data
 	SetSolarAdjusted(bool)
-	// SolarSurplus returns the forecast solar power (W) exceeding the typical home consumption
-	SolarSurplus() api.Rates
+	// SolarSurplus returns the forecast solar power (W) left for the loadpoint
+	SolarSurplus(loadpoint.API) api.Rates
 
 	//
 	// battery control

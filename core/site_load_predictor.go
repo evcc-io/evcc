@@ -102,6 +102,9 @@ func applyHomeLevel(slots []float64, k float64) {
 
 // homeDayExclusion returns the excluded days for ts' day, cached once the previous day has settled
 func (site *Site) homeDayExclusion(col *metrics.Collector, ts time.Time) ([]string, error) {
+	site.homeExclusionMu.Lock()
+	defer site.homeExclusionMu.Unlock()
+
 	bod := now.With(ts).BeginningOfDay()
 	if ex := site.homeExclusion; ex != nil && ex.day.Equal(bod) {
 		return ex.exclude, nil

@@ -6,6 +6,7 @@ import (
 
 	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/settings"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/util"
@@ -25,7 +26,7 @@ type mockSite struct {
 	surplus           api.Rates
 }
 
-func (m *mockSite) SolarSurplus() api.Rates {
+func (m *mockSite) SolarSurplus(loadpoint.API) api.Rates {
 	return m.surplus
 }
 
