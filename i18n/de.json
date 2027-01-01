@@ -1997,7 +1997,7 @@
       "suggestionStartTooltip": "Der Optimizer empfiehlt, jetzt zu laden.",
       "suggestionStopTooltip": "Der Optimizer empfiehlt, das Laden zu pausieren.",
       "targetChargeActive": "Ladeplan aktiv. Geschätztes Ende in {duration}.",
-      "targetChargePlanned": "Ladeplan startet in\n{duration}.",
+      "targetChargePlanned": "Ladeplan startet in {duration}.",
       "targetChargeWaitForVehicle": "Ladeplan bereit. Warte auf Fahrzeug …",
       "vehicleLimit": "Fahrzeuglimit",
       "vehicleLimitReached": "Fahrzeuglimit erreicht.",

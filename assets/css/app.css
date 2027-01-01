@@ -747,9 +747,6 @@ input::-webkit-datetime-edit {
 .tooltip-table {
 	--bs-tooltip-max-width: none;
 }
-.tooltip-pre {
-	--bs-tooltip-max-width: calc(100vw - 1.5rem);
-}
 .dark .tooltip {
 	--bs-tooltip-bg: var(--bs-white);
 	--bs-tooltip-color: var(--bs-gray-deep);

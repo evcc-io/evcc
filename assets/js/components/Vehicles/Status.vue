@@ -439,7 +439,11 @@ export default defineComponent({
 					content: this.planProjectedStart
 						? this.fmtAbsoluteDate(new Date(this.planProjectedStart))
 						: "",
-					tooltipContent: this.planStartTooltip(),
+					tooltipContent: t("targetChargePlanned", {
+						duration: this.planProjectedStart
+							? this.fmtDurationToTime(new Date(this.planProjectedStart))
+							: "",
+					}),
 					iconComponent: PlanStartIcon,
 					testId: "vehicle-status-planstart",
 					clickable: true,
@@ -465,16 +469,6 @@ export default defineComponent({
 		if (this.statusTimeout) clearTimeout(this.statusTimeout);
 	},
 	methods: {
-		planStartTooltip() {
-			const duration = this.planProjectedStart
-				? this.fmtDurationToTime(new Date(this.planProjectedStart))
-				: "";
-			const text = this.$t("main.vehicleStatus.targetChargePlanned", { duration });
-			if (!duration || text.includes("\n")) return text;
-			const index = text.lastIndexOf(duration);
-			if (index <= 0) return text;
-			return `${text.slice(0, index).trimEnd()}\n${text.slice(index)}`;
-		},
 		translateStatus(key: string) {
 			// priority: continuous > heating > vehicle (default)
 			if (this.continuous) {

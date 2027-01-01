@@ -21,11 +21,6 @@
 import { defineComponent } from "vue";
 import Tooltip from "bootstrap/js/dist/tooltip";
 
-interface StatusItemData {
-	tooltip: Tooltip | null;
-	tooltipMultiline: boolean;
-}
-
 export default defineComponent({
 	name: "StatusItem",
 	props: {
@@ -37,10 +32,9 @@ export default defineComponent({
 		tabular: { type: Boolean, default: false },
 	},
 	emits: ["click"],
-	data(): StatusItemData {
+	data() {
 		return {
-			tooltip: null,
-			tooltipMultiline: false,
+			tooltip: null as Tooltip | null,
 		};
 	},
 	computed: {
@@ -66,18 +60,6 @@ export default defineComponent({
 			this.tooltip?.hide();
 			this.$emit("click");
 		},
-		tooltipContentNode(text: string) {
-			const root = document.createElement("span");
-			const lines = text.split("\n");
-			lines.forEach((line, index) => {
-				if (index) root.append(document.createElement("br"));
-				const span = document.createElement("span");
-				if (index === lines.length - 1) span.className = "text-nowrap";
-				span.textContent = line;
-				root.append(span);
-			});
-			return root;
-		},
 		updateTooltip() {
 			if (!this.tooltipContent || !this.$el) {
 				if (this.tooltip) {
@@ -87,27 +69,14 @@ export default defineComponent({
 				return;
 			}
 
-			const multiline = this.tooltipContent.includes("\n");
-			if (this.tooltip && this.tooltipMultiline !== multiline) {
-				this.tooltip.dispose();
-				this.tooltip = null;
-			}
-
 			if (!this.tooltip) {
 				this.tooltip = new Tooltip(this.$el, {
 					title: " ",
 					trigger: "hover",
-					html: multiline,
-					customClass: multiline ? "tooltip-pre" : "",
 				});
-				this.tooltipMultiline = multiline;
 			}
 
-			this.tooltip.setContent({
-				".tooltip-inner": multiline
-					? this.tooltipContentNode(this.tooltipContent)
-					: this.tooltipContent,
-			});
+			this.tooltip.setContent({ ".tooltip-inner": this.tooltipContent });
 		},
 	},
 });
