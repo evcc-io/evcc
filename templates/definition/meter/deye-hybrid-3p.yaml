@@ -81,10 +81,10 @@ params:
     help:
       en: |
         Enables battery mode discharge, which sells battery energy to the grid down to the minimum SoC. This value is written to the inverter as export power limit and stays there in all modes.
-        The other battery modes then set the work mode to "Zero Export to CT". Leave empty if the inverter uses a different work mode.
+        The other battery modes then set the work mode to "Zero Export to CT" and turn off selling in all six time of use programs. Leave empty if the inverter uses a different work mode.
       de: |
         Aktiviert den Batteriemodus Entladen, der Batterieenergie bis zum minimalen Ladestand ins Netz verkauft. Dieser Wert wird als Limit der Einspeiseleistung in den Wechselrichter geschrieben und bleibt dort in allen Modi stehen.
-        Die anderen Batteriemodi setzen dann den Arbeitsmodus auf "Zero Export to CT". Leer lassen, wenn der Wechselrichter einen anderen Arbeitsmodus verwendet.
+        Die anderen Batteriemodi setzen dann den Arbeitsmodus auf "Zero Export to CT" und schalten den Verkauf in allen sechs Time-of-Use-Programmen aus. Leer lassen, wenn der Wechselrichter einen anderen Arbeitsmodus verwendet.
   - name: gridpeakshaving
     type: bool
     usages: ["battery"]
