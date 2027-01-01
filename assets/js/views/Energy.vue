@@ -60,6 +60,7 @@
 						:currency="currency"
 					/>
 					<Card
+						v-if="showOverview"
 						:title="overviewTitle"
 						edge-to-edge
 						class="box-pull-out mb-4"
@@ -657,6 +658,10 @@ export default defineComponent({
 		},
 		showSummary(): boolean {
 			return this.cold ? this.framePv || this.frameBattery : this.hasSummary;
+		},
+		// production and withdrawal: a period with consumption only has neither
+		showOverview(): boolean {
+			return this.cold || this.hasSummary || this.hasGrid;
 		},
 		summaryHasBattery(): boolean {
 			return this.cold ? this.frameBattery : this.batteries.length > 0;

@@ -54,6 +54,7 @@ params:
       en: Value of PW_CONTROL_SECRET. Required for battery control, omit for read-only use.
       de: Wert von PW_CONTROL_SECRET. Für Batteriesteuerung nötig, weglassen für reinen Lesezugriff.
   - preset: battery-params
+  - name: gridchargepower
   - name: minsoc+set
   - name: maxsoc+set
 render: |
@@ -171,6 +172,7 @@ render: |
         | map(select(. != null and . > 0))) as $v
       | if ($v | length) > 0 then ($v | min) else empty end
   {{- end }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- if .controlSecret }}
   batterymode:
     source: switch

@@ -129,6 +129,17 @@ jobs:
           prompt: |
             /code-review:code-review ${{ github.repository }}/pull/${{ needs.gate.outputs.number }} --comment
 
+            If the PR touches templates/definition, also check .github/CODEOWNERS
+            against the rules in its header: the PR author must be listed for each
+            added or changed template unless the header excludes them, entries of
+            renamed templates must be moved and those of deleted ones removed.
+            Templates without an eligible owner need no entry. Report a missing
+            update as an issue, with the exact lines to add or remove.
+
+            Also check the PR description against "Pull Request Descriptions" in
+            AGENTS.md, except for PRs opened by bots. Report headlines, testing
+            sections, test plans, checklists and test results as a single issue.
+
             Only post a PR comment if you find issues. If the review is clean with
             no findings, do not post any comment - skip the "No issues found"
             summary and stop silently.
