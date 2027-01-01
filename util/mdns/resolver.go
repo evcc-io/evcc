@@ -37,7 +37,7 @@ func Register() {
 	net.DefaultResolver.Dial = r.dial
 }
 
-// dial connects to the DNS server and intercepts queries for .local names
+// dial connects to the DNS server and intercepts queries for single-label .local names
 func (r *resolver) dial(ctx context.Context, network, address string) (net.Conn, error) {
 	var d net.Dialer
 	c, err := d.DialContext(ctx, network, address)
