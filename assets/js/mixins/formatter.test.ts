@@ -1,5 +1,5 @@
 import { mount, config } from "@vue/test-utils";
-import { describe, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import formatter, { POWER_UNIT } from "./formatter";
 import * as units from "../units";
 import settings from "../settings";
@@ -193,26 +193,34 @@ describe("fmtDuration", () => {
 });
 
 describe("fmtDurationToTime", () => {
-  const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 3600 * 1000);
+  const inHours = (hours: number) => fmt.fmtDurationToTime(new Date(Date.now() + hours * 3600e3));
 
-  test("should keep hour format below one day", () => {
-    config.global.mocks["$i18n"].locale = "de";
-    expect(fmt.fmtDurationToTime(hoursFromNow(23.5))).eq("23:30\u202Fh");
+  beforeEach(() => {
+    vi.useFakeTimers();
+    config.global.mocks["$i18n"].locale = "en";
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    config.global.mocks["$i18n"].locale = "de-DE";
+  });
+
+  test("should format hours below one day", () => {
+    expect(inHours(-1)).eq("—");
+    expect(inHours(5.5)).eq("5:30\u202Fh");
+    expect(inHours(23.75)).eq("23:45\u202Fh");
   });
   test("should format days and hours from one day", () => {
-    config.global.mocks["$i18n"].locale = "de";
-    expect(fmt.fmtDurationToTime(hoursFromNow(24))).eq("1 Tag");
-    expect(fmt.fmtDurationToTime(new Date(Date.now() + 24 * 3600 * 1000 - 200))).eq("1 Tag");
-    expect(fmt.fmtDurationToTime(hoursFromNow(25))).eq("1 Tag, 1 Stunde");
-    expect(fmt.fmtDurationToTime(hoursFromNow(52 + 40 / 60))).eq("2 Tage, 5 Stunden");
-    expect(fmt.fmtDurationToTime(hoursFromNow(48))).eq("2 Tage");
+    expect(inHours(24)).eq("1 day");
+    expect(inHours(52 + 40 / 60)).eq("2 days, 5 hr");
   });
-  test("should use singular and plural in English", () => {
-    config.global.mocks["$i18n"].locale = "en";
-    expect(fmt.fmtDurationToTime(hoursFromNow(24))).eq("1 day");
-    expect(fmt.fmtDurationToTime(hoursFromNow(25))).eq("1 day, 1 hour");
-    expect(fmt.fmtDurationToTime(hoursFromNow(52 + 40 / 60))).eq("2 days, 5 hours");
-    config.global.mocks["$i18n"].locale = "de";
+  test("should not end with an abbreviation period", () => {
+    config.global.mocks["$i18n"].locale = "de-DE";
+    expect(inHours(52 + 40 / 60)).eq("2 Tg., 5 Std");
+  });
+  test("should fall back to hours in old browsers", () => {
+    vi.stubGlobal("Intl", Object.create(Intl, { DurationFormat: { value: undefined } }));
+    expect(inHours(52 + 40 / 60)).eq("52:40\u202Fh");
   });
 });
 

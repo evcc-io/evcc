@@ -220,22 +220,16 @@ export default defineComponent({
       return val.toLocaleString(this.$i18n?.locale).padStart(pad, "0");
     },
     fmtDurationToTime(date: Date) {
-      const seconds = (date.getTime() - Date.now()) / 1000;
-      // switch once the hour display would round up to 24:00
-      if (Math.round(seconds) >= 24 * 3600) {
-        return this.fmtDurationDaysHours(seconds);
-      }
-      return this.fmtDuration(seconds, true, "h");
-    },
-    fmtDurationDaysHours(seconds: number) {
-      const totalHours = Math.round(seconds / 3600);
-      const days = Math.floor(totalHours / 24);
-      const hours = totalHours % 24;
+      const diff = date.getTime() - new Date().getTime();
       // @ts-expect-error - Intl.DurationFormat is a new API not yet in TS types
-      if (!Intl.DurationFormat) {
-        return hours ? `${days}\u202Fd ${hours}\u202Fh` : `${days}\u202Fd`;
+      if (diff >= DAY_MS && Intl.DurationFormat) {
+        const hours = Math.round(diff / HOUR_MS);
+        const parts = { days: Math.floor(hours / 24), hours: hours % 24 };
+        // long units would need inflection within a sentence ("in 2 Tagen"),
+        // the period of a short one ("5 Std.") would double the one ending the sentence
+        return this.fmtDurationParts(parts, "short").replace(/\.$/, "");
       }
-      return this.fmtDurationParts(hours ? { days, hours } : { days });
+      return this.fmtDuration(diff / 1000, true, "h");
     },
     fmtDurationNs(duration = 0, withUnit = true, minUnit = "s") {
       return this.fmtDuration(duration / 1e9, withUnit, minUnit);
@@ -278,9 +272,9 @@ export default defineComponent({
       const formatter = new Intl.DurationFormat(this.$i18n?.locale, { style });
       return formatter.format({ minutes, hours });
     },
-    fmtDurationParts(parts: Record<string, number>) {
+    fmtDurationParts(parts: Record<string, number>, style: "short" | "long" = "long") {
       // @ts-expect-error - Intl.DurationFormat is a new API not yet in TS types
-      return new Intl.DurationFormat(this.$i18n?.locale, { style: "long" }).format(parts);
+      return new Intl.DurationFormat(this.$i18n?.locale, { style }).format(parts);
     },
     fmtDayString(date: Date) {
       return dayKey(date);
