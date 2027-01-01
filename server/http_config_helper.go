@@ -555,7 +555,12 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 				valueKey = "price"
 			}
 
-			if err == nil && len(rates) > 0 {
+			if err != nil {
+				makeResult(valueKey, nil, err)
+				return
+			}
+
+			if len(rates) > 0 {
 				// Get current rate value
 				if rate, err := rates.At(time.Now()); err == nil {
 					makeResult(valueKey, rate.Value, nil)
