@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
@@ -257,7 +258,75 @@ func TestCircuitPowerFailureTimeout(t *testing.T) {
 	require.ErrorContains(t, c.Update(nil), "circuit power")
 	assert.Equal(t, 16.0, c.ValidateCurrent(0, 16), "within timeout")
 
-	c.currentUpdated = time.Now().Add(-2 * time.Minute)
+	c.currentReading.updated = time.Now().Add(-2 * time.Minute)
 	require.ErrorContains(t, c.Update(nil), "circuit power")
 	assert.Equal(t, 0.0, c.ValidateCurrent(0, 16), "beyond timeout")
+}
+
+type circuitLoad struct {
+	circuit        api.Circuit
+	power, current float64
+}
+
+func (l *circuitLoad) GetCircuit() api.Circuit     { return l.circuit }
+func (l *circuitLoad) GetChargePower() float64     { return l.power }
+func (l *circuitLoad) GetMaxPhaseCurrent() float64 { return l.current }
+
+// TestCircuitMeterFailureIncrease verifies that loadpoint increases are added while the meter fails
+func TestCircuitMeterFailureIncrease(t *testing.T) {
+	type load struct{ power, current float64 }
+
+	for _, tc := range []struct {
+		name           string
+		before, after  [2]load
+		power, current float64
+	}{
+		{"unchanged", [2]load{{2300, 10}, {}}, [2]load{{2300, 10}, {}}, 5000, 16},
+		{"increase", [2]load{{2300, 10}, {}}, [2]load{{3220, 14}, {}}, 5920, 20},
+		{"increase by the other loadpoint", [2]load{{2300, 10}, {}}, [2]load{{2300, 10}, {1380, 6}}, 6380, 22},
+		{"decrease is ignored", [2]load{{2300, 10}, {1380, 6}}, [2]load{{1380, 6}, {}}, 5000, 16},
+		{"decrease does not offset an increase", [2]load{{2300, 10}, {1380, 6}}, [2]load{{3220, 14}, {}}, 5920, 20},
+		// the meter does not see an offer that is not drawn yet
+		{"reserved offer is drawn", [2]load{{0, 10}, {}}, [2]load{{2300, 10}, {}}, 7300, 26},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			log := util.NewLogger("foo")
+
+			m := struct {
+				*api.MockMeter
+				*api.MockPhaseCurrents
+			}{api.NewMockMeter(ctrl), api.NewMockPhaseCurrents(ctrl)}
+
+			c, err := New(log, "main", 20, 0, m, time.Minute)
+			require.NoError(t, err)
+			child, err := New(log, "child", 0, 0, nil, time.Minute)
+			require.NoError(t, err)
+			require.NoError(t, child.setParent(c))
+
+			lp1, lp2, other := &circuitLoad{circuit: c}, &circuitLoad{circuit: child}, new(circuitLoad)
+			lps := []api.CircuitLoad{other, lp1, lp2}
+
+			set := func(l [2]load) {
+				lp1.power, lp1.current = l[0].power, l[0].current
+				lp2.power, lp2.current = l[1].power, l[1].current
+			}
+
+			set(tc.before)
+			m.MockMeter.EXPECT().CurrentPower().Return(5000.0, nil)
+			m.MockPhaseCurrents.EXPECT().Currents().Return(16.0, 0.0, 0.0, nil)
+			require.NoError(t, c.Update(lps))
+
+			set(tc.after)
+			other.power, other.current = 2300, 10
+			m.MockMeter.EXPECT().CurrentPower().Return(0.0, backoff.Permanent(errors.New("offline"))).AnyTimes()
+
+			// does not add up
+			for range 3 {
+				require.Error(t, c.Update(lps))
+				assert.Equal(t, tc.power, c.GetChargePower())
+				assert.Equal(t, tc.current, c.GetMaxPhaseCurrent())
+			}
+		})
+	}
 }

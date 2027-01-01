@@ -1,10 +1,13 @@
 package core
 
 import (
+	"errors"
 	"testing"
+	"time"
 
 	evbus "github.com/asaskevich/EventBus"
 	"github.com/benbjohnson/clock"
+	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/circuit"
 	"github.com/evcc-io/evcc/core/wrapper"
@@ -173,4 +176,47 @@ func TestSetLimitCircuitKeepsMinCurrent(t *testing.T) {
 			require.Equal(t, !tc.disable, lp.enabled)
 		})
 	}
+}
+
+// chargingMeter measures the charger's offer plus home load
+type chargingMeter struct {
+	offered, home float64
+	err           error
+}
+
+func (m *chargingMeter) CurrentPower() (float64, error) {
+	return 230 * (m.offered + m.home), m.err
+}
+
+func (m *chargingMeter) Currents() (float64, float64, float64, error) {
+	return m.offered + m.home, 0, 0, m.err
+}
+
+// while the circuit meter fails the same headroom must not be granted in every cycle
+func TestSetLimitCircuitMeterFailure(t *testing.T) {
+	charge := &chargingMeter{offered: 6}
+	meter := &chargingMeter{offered: 6, home: 10}
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, meter, time.Hour)
+	require.NoError(t, err)
+
+	chg := api.NewMockCharger(gomock.NewController(t))
+	chg.EXPECT().MaxCurrent(gomock.Any()).DoAndReturn(func(current int64) error {
+		charge.offered = float64(current)
+		return nil
+	}).AnyTimes()
+
+	lp := meterlessLoadpoint(chg, c, api.StatusC, 6)
+	lp.chargeMeter = newChargeMeter(charge)
+
+	siteCycle(t, c, lp)
+	meter.err = backoff.Permanent(errors.New("offline"))
+
+	for range 3 {
+		require.NoError(t, lp.setLimit(16))
+		lp.UpdateChargePowerAndCurrents()
+		require.Error(t, c.Update([]api.CircuitLoad{lp}))
+	}
+
+	assert.Equal(t, 10.0, lp.offeredCurrent)
 }
