@@ -195,16 +195,19 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 		for _, limit := range []struct {
 			register rct.Identifier
 			percent  *float64
+			fallback float64
 		}{
-			{rct.BatterySoCTargetMin, &batterySocLimits.MinSoc},
-			{rct.PowerMngSocMax, &batterySocLimits.MaxSoc},
+			{rct.BatterySoCTargetMin, &batterySocLimits.MinSoc, 20},
+			{rct.PowerMngSocMax, &batterySocLimits.MaxSoc, 95},
 		} {
 			if *limit.percent != 0 {
 				continue
 			}
 			if soc, err := m.queryFloat(limit.register); err != nil {
 				return nil, fmt.Errorf("read %v: %w", limit.register, err)
-			} else if !math.IsNaN(soc) {
+			} else if math.IsNaN(soc) {
+				*limit.percent = limit.fallback
+			} else {
 				*limit.percent = soc * 100
 			}
 		}
