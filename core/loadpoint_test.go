@@ -38,7 +38,6 @@ func (n *Null) ChargeDuration() (time.Duration, error) {
 	return 0, nil
 }
 
-// newTestLoadpoint returns a loadpoint with mock clock, null meters and default current limits
 func newTestLoadpoint(charger api.Charger) *Loadpoint {
 	return &Loadpoint{
 		log:         util.NewLogger("foo"),
