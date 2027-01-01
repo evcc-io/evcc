@@ -82,7 +82,7 @@ func socWindows(meter int, from, to time.Time) ([]socWindow, error) {
 }
 
 // fit fits soc change = a*charged - b*discharged over the windows by least squares,
-// ok with enough and plausible data
+// ok with enough data and both directions moving the soc as expected
 func fit(ww []socWindow) (float64, float64, bool) {
 	if len(ww) < efficiencyMinWindows {
 		return 0, 0, false
@@ -103,7 +103,7 @@ func fit(ww []socWindow) (float64, float64, bool) {
 	}
 	a := (cs*dd - cd*ds) / det
 	b := (cd*cs - cc*ds) / det
-	return a, b, a > 0 && b > 0 && a/b >= minRoundTrip
+	return a, b, a > 0 && b > 0
 }
 
 // roundTrip is a/b of the fit, the round trip efficiency whatever the capacity.
@@ -111,7 +111,7 @@ func fit(ww []socWindow) (float64, float64, bool) {
 // higher fit is metered on the DC side, without the inverter losses.
 func roundTrip(ww []socWindow) float64 {
 	a, b, ok := fit(ww)
-	if !ok {
+	if !ok || a/b < minRoundTrip {
 		return batteryEfficiency
 	}
 

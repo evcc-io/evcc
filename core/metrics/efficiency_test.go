@@ -158,6 +158,44 @@ func TestUsable(t *testing.T) {
 		ww[i].soc = 11*ww[i].charged - 10*ww[i].discharged
 	}
 	assert.Zero(t, usable(ww), "above 100% round trip")
+
+	for i := range ww {
+		ww[i].soc = 4*ww[i].charged - 10*ww[i].discharged
+	}
+	assert.InDelta(t, 0.1, usable(ww), 1e-9, "below the plausible round trip")
+	assert.Equal(t, batteryEfficiency, roundTrip(ww))
+}
+
+// a round trip far below the default piles up energy unless the ceiling applies
+func TestStockFollowsCeiling(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	pv, err := createEntity(PV, "pv", "")
+	require.NoError(t, err)
+	bat, err := createEntity(Battery, "bat", "")
+	require.NoError(t, err)
+
+	start := time.Date(2026, 5, 1, 0, 0, 0, 0, time.Local)
+	end := start.AddDate(0, 0, 20)
+	persistBattery(t, bat, start, 20, 0.7, 0.6, nil)
+	for ts := start; ts.Before(end); ts = ts.Add(15 * time.Minute) {
+		require.NoError(t, persist(pv, ts, 1, 0, nil, false))
+	}
+
+	eff, err := newStockEfficiency(start, end)
+	require.NoError(t, err)
+	limit, ok := eff.ceiling(end.Add(-15 * time.Minute).Unix())
+	require.True(t, ok)
+
+	// the last slot discharges less than 0.1 kWh
+	stock, err := stockAt(end)
+	require.NoError(t, err)
+	assert.InDelta(t, limit, stock.Energy, 0.1)
+
+	acc, err := accumulate(start, end, batStock{})
+	require.NoError(t, err)
+	assert.InDelta(t, limit, acc.Battery.Energy, 0.1)
 }
 
 func TestBatStockCeil(t *testing.T) {
