@@ -57,6 +57,10 @@
 					{{ $t("config.general.typeDeprecated", { type: values.type }) }}
 				</p>
 
+				<div v-if="template?.Deprecated" class="alert alert-warning my-4" role="alert">
+					{{ $t("config.general.templateDeprecated") }}
+				</div>
+
 				<YamlEntry
 					v-if="showYamlInput"
 					v-model="values.yaml"
@@ -318,6 +322,7 @@ import { reportValidityInModal } from "../utils/reportValidityInModal";
 import { initialAuthState, prepareAuthLogin, submitAuthChallenge } from "../utils/authProvider";
 import { popAuthValues, stashAuthValues } from "@/utils/authStash";
 import AdminPasswordPrompt from "@/components/Auth/AdminPasswordPrompt.vue";
+import deepEqual from "@/utils/deepEqual";
 import sleep from "@/utils/sleep";
 import { ConfigType } from "@/types/evcc";
 import type { DeviceType, ServiceValue, Timeout } from "@/types/evcc";
@@ -331,8 +336,10 @@ import {
 	type ModbusParam,
 	type ModbusCapability,
 	type ApiData,
+	type AutoFilled,
 	applyDefaultsFromTemplate,
 	createDeviceUtils,
+	createServiceEndpoints,
 	fetchServiceValues,
 	serviceDefaults,
 	ADMIN_PASSWORD_REQUIRED,
@@ -441,6 +448,7 @@ export default defineComponent({
 			template: null as Template | null,
 			saving: false,
 			auth: initialAuthState(),
+			checkedAuthValues: null as Record<string, any> | null,
 			challengeAnswer: "",
 			succeeded: false,
 			loadingTemplate: false,
@@ -451,11 +459,14 @@ export default defineComponent({
 			serviceValuesTimer: null as Timeout | null,
 			// params whose service announced more values
 			serviceLoading: {} as Record<string, boolean>,
+			autoFilled: {} as Record<string, AutoFilled>,
 			adminPasswordValue: "",
 			adminPasswordRequired: false,
 			adminPasswordInvalid: false,
 			coveredByNested: false,
 			savedConfig: {} as Record<string, any>,
+			configRequest: 0,
+			authRequest: 0,
 		};
 	},
 	computed: {
@@ -522,6 +533,19 @@ export default defineComponent({
 			// modbus host is not a regular param
 			const host = { Name: "host", Service: "network/hosts?template={template}" };
 			return [...this.visibleParams, host as TemplateParam];
+		},
+		serviceRequests(): Record<string, string> {
+			const values = {
+				...this.modbusDefaults,
+				...this.values,
+				template: this.templateName,
+			};
+			return Object.fromEntries(
+				createServiceEndpoints(this.serviceParams).map(({ name, url }) => [
+					name,
+					url(values),
+				])
+			);
 		},
 		modbus(): ModbusParam | undefined {
 			const params = this.template?.Params || [];
@@ -678,6 +702,9 @@ export default defineComponent({
 					.map((p: TemplateParam) => [p.Name, this.values[p.Name]])
 			);
 		},
+		authKey(): string {
+			return JSON.stringify([this.id, this.templateName, this.authValues]);
+		},
 	},
 	watch: {
 		isModalVisible(visible) {
@@ -696,7 +723,7 @@ export default defineComponent({
 				this.succeeded = false;
 				this.loadProducts();
 				if (this.id !== undefined) {
-					this.loadConfiguration().then(() => this.restoreStash());
+					this.loadConfiguration();
 				} else {
 					// For new devices, apply defaults immediately (e.g., default icons based on meter type)
 					this.applyDefaults();
@@ -790,9 +817,13 @@ export default defineComponent({
 				}
 				this.adminPasswordRequired = false;
 				this.adminPasswordInvalid = false;
+				this.trackAutoFilled();
 				this.updateServiceValues();
 			},
 			deep: true,
+		},
+		serviceParams() {
+			this.trackAutoFilled();
 		},
 		adminPasswordValue() {
 			this.adminPasswordInvalid = false;
@@ -822,6 +853,7 @@ export default defineComponent({
 		reset() {
 			this.values = { ...this.initialValues } as DeviceValues;
 			this.savedConfig = {};
+			this.autoFilled = {};
 			this.test = initialTestState();
 			this.resetAuthStatus();
 			this.rebaseline();
@@ -845,10 +877,16 @@ export default defineComponent({
 			this.baseline = JSON.stringify(this.values);
 		},
 		async loadConfiguration() {
+			const { id } = this;
+			const request = ++this.configRequest;
+			// the modal may have been reopened in the meantime
+			const isStale = () => id !== this.id || request !== this.configRequest;
 			try {
-				const device = await this.device.load(this.id!);
+				const device = await this.device.load(id!);
+				if (isStale()) return;
 				this.values = device.config;
 				this.savedConfig = { ...device.config };
+				this.autoFilled = {};
 				// convert structure to flat list
 				// TODO: adjust GET response to match POST/PUT formats
 				this.values.type = device.type;
@@ -870,10 +908,12 @@ export default defineComponent({
 					this.onConfigurationLoaded(this.values);
 				}
 				this.rebaseline();
-				this.checkAuthStatus();
 			} catch (e) {
 				console.error(e);
 			}
+			if (isStale()) return;
+			this.restoreStash();
+			this.checkAuthStatus();
 		},
 		applyDefaults() {
 			// late-arriving defaults must not mark a clean form dirty
@@ -892,21 +932,27 @@ export default defineComponent({
 			if (!this.isModalVisible) {
 				return;
 			}
+			const { usage } = this;
 			try {
-				this.products = await this.device.loadProducts(this.$i18n?.locale, this.usage);
+				const products = await this.device.loadProducts(this.$i18n?.locale, usage);
+				// another usage may have been selected in the meantime
+				if (usage !== this.usage) return;
+				this.products = products;
 			} catch (e) {
 				console.error(e);
 			}
 		},
 		async loadTemplate() {
 			this.template = null;
-			if (!this.templateName || this.showYamlInput) return;
+			this.loadingTemplate = false;
+			const { templateName } = this;
+			if (!templateName || this.showYamlInput) return;
 			this.loadingTemplate = true;
 			try {
-				this.template = await this.device.loadTemplate(
-					this.templateName,
-					this.$i18n?.locale
-				);
+				const template = await this.device.loadTemplate(templateName, this.$i18n?.locale);
+				// another template may have been selected in the meantime
+				if (templateName !== this.templateName) return;
+				this.template = template;
 				this.applyDefaults();
 				this.checkAuthStatus();
 			} catch (e) {
@@ -923,6 +969,7 @@ export default defineComponent({
 			this.rebaseline();
 		},
 		resetAuthStatus() {
+			this.checkedAuthValues = null;
 			this.auth = initialAuthState();
 		},
 		async checkAuthStatus() {
@@ -944,8 +991,13 @@ export default defineComponent({
 			const { type } = this.template.Auth;
 			// include the template name so the backend can resolve masked fields
 			const values = { ...this.authValues, template: this.templateName };
+			const { authKey } = this;
+			const request = ++this.authRequest;
 			this.auth.loading = true;
 			const result = await this.device.checkAuth(type, values, this.id);
+			// input may have changed or a newer check started in the meantime
+			if (authKey !== this.authKey || request !== this.authRequest) return;
+			this.checkedAuthValues = { ...this.authValues };
 			this.auth.loading = false;
 			if (result.success) {
 				// login already exists
@@ -958,6 +1010,19 @@ export default defineComponent({
 				this.auth.error = result.error ?? "unknown error";
 			}
 		},
+		// auth values remain editable after the login, a failed check leads back to step 1
+		async verifyChangedAuth(): Promise<boolean> {
+			if (this.template?.Auth && !deepEqual(this.authValues, this.checkedAuthValues)) {
+				if (
+					this.$refs["form"] &&
+					!reportValidityInModal(this.$refs["form"] as HTMLFormElement)
+				) {
+					return false;
+				}
+				await this.checkAuthStatus();
+			}
+			return !this.authRequired;
+		},
 		async prepareAuthLogin(authId: string) {
 			await prepareAuthLogin(this.auth, authId);
 		},
@@ -967,6 +1032,7 @@ export default defineComponent({
 		},
 		async create(force = false) {
 			if (this.test.isUnknown && !force) {
+				if (!(await this.verifyChangedAuth())) return;
 				const success = await performTest(
 					this.test,
 					this.testDevice,
@@ -1003,6 +1069,7 @@ export default defineComponent({
 			}
 		},
 		async testManually() {
+			if (!(await this.verifyChangedAuth())) return;
 			await performTest(this.test, this.testDevice, this.$refs["form"] as HTMLFormElement);
 		},
 		async testDevice() {
@@ -1018,6 +1085,7 @@ export default defineComponent({
 		},
 		async update(force = false) {
 			if (this.test.isUnknown && !force) {
+				if (!(await this.verifyChangedAuth())) return;
 				const success = await performTest(
 					this.test,
 					this.testDevice,
@@ -1132,22 +1200,31 @@ export default defineComponent({
 			if (this.serviceValuesTimer) {
 				clearTimeout(this.serviceValuesTimer);
 			}
-			this.serviceValuesTimer = setTimeout(async () => {
+			const timer = setTimeout(async () => {
 				const loading: Record<string, boolean> = {};
+				let retryAfter = 0;
 				// Fetch only visible params to prevent premature auth instance creation
-				this.serviceValues = await fetchServiceValues(
+				const requests = this.serviceRequests;
+				const serviceValues = await fetchServiceValues(
 					this.deviceType,
 					this.serviceParams,
 					{ ...this.modbusDefaults, ...this.values, template: this.templateName },
 					(name, seconds) => {
 						loading[name] = true;
-						this.retryServiceValues(seconds);
+						retryAfter = seconds;
 					}
 				);
+				// outdated, a newer update is on its way
+				if (this.serviceValuesTimer !== timer) return;
+				this.serviceValues = serviceValues;
 				this.serviceLoading = loading;
 				// values may have been reloaded since the last fetch
-				Object.keys(this.serviceValues).forEach((name) => this.applyServiceDefault(name));
+				Object.entries(requests).forEach(([name, request]) =>
+					this.applyServiceDefault(name, request)
+				);
+				if (retryAfter) this.retryServiceValues(retryAfter);
 			}, 500);
+			this.serviceValuesTimer = timer;
 		},
 		retryServiceValues(seconds: number) {
 			if (!this.isModalVisible) return;
@@ -1156,18 +1233,37 @@ export default defineComponent({
 			}
 			this.serviceValuesTimer = setTimeout(this.updateServiceValues, seconds * 1000);
 		},
-		applyServiceDefault(paramName: string) {
+		// runs on every edit, so an outdated value can't be saved while the new read is pending
+		trackAutoFilled() {
+			Object.entries(this.serviceRequests).forEach(([name, request]) => {
+				const current = this.values[name];
+				const previous = this.autoFilled[name];
+				if (previous?.value && previous.value === current) {
+					if (previous.request === request) return;
+					delete this.values[name];
+					delete this.autoFilled[name];
+				} else if (current) {
+					this.autoFilled[name] = { request };
+				} else if (previous) {
+					// cleared by the user, stays empty until the request changes
+					this.autoFilled[name] = { request: previous.request };
+				}
+			});
+		},
+		applyServiceDefault(paramName: string, request: string) {
 			// Auto-apply single service value when field is empty and required
 			const values = serviceDefaults(this.serviceValues[paramName]);
 			const param = this.templateParams.find((p) => p.Name === paramName);
+			const canFill =
+				param?.Required &&
+				!this.values[paramName] &&
+				this.autoFilled[paramName]?.request !== request;
 			// single service value only, readonly fields always mirror it
-			if (
-				values.length === 1 &&
-				(param?.Readonly || (!this.values[paramName] && param?.Required))
-			) {
+			if (values.length === 1 && (param?.Readonly || canFill)) {
 				// debounced auto-fill must not mark a clean form dirty
 				const wasClean = !this.dirty;
 				this.values[paramName] = values[0];
+				this.autoFilled[paramName] = { request, value: values[0] };
 				if (wasClean) {
 					this.rebaseline();
 				}

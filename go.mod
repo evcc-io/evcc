@@ -14,7 +14,7 @@ require (
 	github.com/WulfgarW/sensonet v0.0.9
 	github.com/andig/go-powerwall v0.3.0
 	github.com/andig/gosunspec v0.0.0-20261216172703-ad107c3b3d3a
-	github.com/andig/mbserver v0.0.0-20261012132218-a196e033ec39
+	github.com/andig/mbserver v0.0.0-20261230222149-41b2e348da64
 	github.com/asaskevich/EventBus v0.0.0-20200907212545-49d423059eef
 	github.com/basgys/goxml2json v1.1.0
 	github.com/benbjohnson/clock v1.3.5
@@ -29,7 +29,7 @@ require (
 	github.com/eclipse/paho.golang v0.24.0
 	github.com/evcc-io/eebus-go v1.0.2-0.20261230154059-0f301b020dfe
 	github.com/evcc-io/openapi-mcp v0.7.0
-	github.com/evcc-io/optimizer v0.0.0-20261227215619-9d9eb297f80b
+	github.com/evcc-io/optimizer v0.0.0-20270101124653-75ba928c3d13
 	github.com/evcc-io/rct v0.3.0
 	github.com/evcc-io/ship-go v1.0.0
 	github.com/evcc-io/spine-go v1.0.2-0.20261213203508-d993f03f0a8b
@@ -57,7 +57,7 @@ require (
 	github.com/icholy/digest v1.2.1
 	github.com/influxdata/influxdb-client-go/v2 v2.14.0
 	github.com/insomniacslk/tapo v1.2.0
-	github.com/itchyny/gojq v0.12.21
+	github.com/itchyny/gojq v0.12.22
 	github.com/jarcoal/httpmock v1.4.2
 	github.com/jeremywohl/flatten v1.0.1
 	github.com/jinzhu/now v1.1.5

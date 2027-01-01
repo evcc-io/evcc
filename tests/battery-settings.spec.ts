@@ -43,6 +43,14 @@ test.describe("battery settings", async () => {
     await expect(prioritySoc).toHaveValue("50");
     await expect(bufferSoc).toHaveValue("80");
     await expect(bufferStart).toHaveValue("90");
+
+    // priority above buffer raises buffer and start
+    await prioritySoc.selectOption("95");
+    await expect(bufferSoc).toHaveValue("95");
+    await expect(bufferStart).toHaveValue("95");
+    await page.reload();
+    await expect(bufferSoc).toHaveValue("95");
+    await expect(bufferStart).toHaveValue("95");
   });
 
   test("buffer 100% disables battery-supported charging", async ({ page }) => {

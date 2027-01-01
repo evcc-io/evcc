@@ -339,8 +339,6 @@ export default defineComponent({
 	mixins: [formatter, collector],
 	props: {
 		gridConfigured: Boolean,
-		experimental: Boolean,
-		solarAdjusted: Boolean,
 		gridPower: { type: Number, default: 0 },
 		homePower: { type: Number, default: 0 },
 		pvConfigured: Boolean,
@@ -547,10 +545,7 @@ export default defineComponent({
 			if (!this.forecast?.solar) {
 				return undefined;
 			}
-			const { scale } = this.forecast.solar;
-			const factor = this.experimental && this.solarAdjusted && scale ? scale : 1;
-			const energy = this.forecast.solar.days?.[0]?.energy || 0;
-			return energy * factor;
+			return this.forecast.solar.days?.[0]?.energy || 0;
 		},
 		solarForecastIcon() {
 			return this.solarForecastExists ? "forecast" : undefined;

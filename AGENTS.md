@@ -123,6 +123,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Default to no comment. Only add one for a non-obvious constraint, invariant, workaround, or surprising behavior. Keep it to one line, two if necessary
 - Skip refs to the current task, PR, issue, or caller ("added for X flow", "see #1234"). Git history covers that
 - Exception: Go exported identifiers follow godoc convention. Short `// FuncName does X` summary starting with the identifier name
+- Exception: in device templates, name the register, and its unit if it has one, after a Modbus address (`address: 0xE02D # PV Power Estimate (W)`). Bare addresses are not self-documenting
 
 ## Go Coding Standards
 
@@ -345,13 +346,14 @@ Structure PR descriptions in this order. No headlines. Be concise.
    - [ ] item b
    ```
 
-Avoid file paths, line numbers, or code listings reproduced from the diff. Include a code snippet only when it conveys the contract (event shape, API signature) more clearly than prose. No testing checklists, no co-author footers.
+Avoid file paths, line numbers, or code listings reproduced from the diff. Include a code snippet only when it conveys the contract (event shape, API signature) more clearly than prose. No testing section, test plan, checklist or test results, no co-author footers.
 
 Never state that `go build`, `go vet`, `go test -race`, or `gofmt` pass (or any "all checks/tests green" phrasing). These are non-negotiable givens that must already be fulfilled, not noteworthy results.
 
 ## Pull Request CI and Reviews
 
 - After opening or updating a pull request, watch CI until every check has finished. Work is not done while checks are still running. Fix failures on the same branch and keep watching until the run is green.
+- Keep `.github/CODEOWNERS` in sync when a pull request adds, renames, deletes or changes device templates, following the rules in its header. Add the pull request author as owner in the same pull request unless the header excludes them, and flag a missing update when reviewing.
 - Do not argue with automated review bots such as Sourcery. Either implement the suggestion or resolve the thread. No rebuttal comments.
 
 ## AI Attribution

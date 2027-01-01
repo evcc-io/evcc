@@ -37,7 +37,7 @@ func Register() {
 	net.DefaultResolver.Dial = r.dial
 }
 
-// dial connects to the DNS server and intercepts queries for .local names
+// dial connects to the DNS server and intercepts queries for single-label .local names
 func (r *resolver) dial(ctx context.Context, network, address string) (net.Conn, error) {
 	var d net.Dialer
 	c, err := d.DialContext(ctx, network, address)
@@ -138,7 +138,8 @@ func (c *conn) Read(b []byte) (int, error) {
 	return copy(b, res.data), res.err
 }
 
-// localQuery returns the parsed message if it asks for the address of a .local name
+// localQuery returns the parsed message if it asks for the address of a single-label .local name.
+// Multi-label names are search domain expansions (host.example.com.cluster.local.) and must not wait for mDNS.
 func localQuery(b []byte) *dnsmessage.Message {
 	var msg dnsmessage.Message
 	if err := msg.Unpack(b); err != nil || len(msg.Questions) != 1 {
@@ -146,8 +147,12 @@ func localQuery(b []byte) *dnsmessage.Message {
 	}
 
 	q := msg.Questions[0]
-	if q.Type != dnsmessage.TypeA && q.Type != dnsmessage.TypeAAAA ||
-		!strings.HasSuffix(strings.ToLower(q.Name.String()), ".local.") {
+	if q.Type != dnsmessage.TypeA && q.Type != dnsmessage.TypeAAAA {
+		return nil
+	}
+
+	host, ok := strings.CutSuffix(strings.ToLower(q.Name.String()), ".local.")
+	if !ok || strings.Contains(host, ".") {
 		return nil
 	}
 

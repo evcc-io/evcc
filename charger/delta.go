@@ -117,7 +117,7 @@ func NewDelta(ctx context.Context, settings modbus.Settings, connector uint16) (
 	wb := &Delta{
 		log:  log,
 		conn: conn,
-		curr: 6000, // assume min current
+		curr: 6, // assume min current
 	}
 
 	wb.base = connector * 1000
@@ -130,6 +130,11 @@ func NewDelta(ctx context.Context, settings modbus.Settings, connector uint16) (
 	if _, err := wb.conn.ReadInputRegisters(wb.base+deltaRegEvseChargerState, 1); err == nil {
 		wb.statusG = wb.statusDelta
 		wb.statusReasonG = wb.statusReasonDelta
+	}
+
+	// adopt charger state, otherwise heartbeat would disable an enabled charger
+	if wb.enabled, err = wb.Enabled(); err != nil {
+		return nil, fmt.Errorf("enabled: %w", err)
 	}
 
 	b, err := wb.conn.ReadHoldingRegisters(deltaRegCommunicationTimeoutEnabled, 1)
