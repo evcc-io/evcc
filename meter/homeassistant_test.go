@@ -15,7 +15,6 @@ func TestHomeAssistantBatteryModes(t *testing.T) {
 	conf := func(hold, charge string) map[string]any {
 		return map[string]any{
 			"uri":        "http://localhost",
-			"token":      "foo",
 			"power":      "sensor.power",
 			"soc":        "sensor.soc",
 			"modeNormal": "script.normal",

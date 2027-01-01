@@ -2,6 +2,7 @@ package meter
 
 import (
 	"context"
+	"crypto/rand"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
@@ -15,8 +16,10 @@ import (
 func TestBatteryLimitSocWithBatteryMode(t *testing.T) {
 	ctx := context.TODO()
 
+	// VMs are shared by name for the process lifetime
+	vm := rand.Text()
 	js := func(script string) map[string]any {
-		return map[string]any{"source": "js", "vm": "compose", "script": script}
+		return map[string]any{"source": "js", "vm": vm, "script": script}
 	}
 
 	m, err := NewConfigurableFromConfig(ctx, map[string]any{
