@@ -131,30 +131,30 @@ func (sm *SMA) CurrentPower() (float64, error) {
 		switch sm.usage {
 		case "grid":
 			// grid: import minus export (consumption positive)
-			return sma.AsFloat(values[sma.GridPowerImport]) - sma.AsFloat(values[sma.GridPowerExport]), err
+			return values[sma.GridPowerImport] - values[sma.GridPowerExport], err
 		case "pv":
 			if sm.dc {
 				for _, id := range []sma.Value{sma.PvPower, sma.PvGenPower} {
 					if p, ok := values[id]; ok {
-						return sma.AsFloat(p), err
+						return p, err
 					}
 				}
 				// some hybrids (e.g. STP SE) don't provide PvPower, only per-string DC power
-				return sma.AsFloat(values[sma.DcPower]), err
+				return values[sma.DcPower], err
 			}
 		case "battery":
 			if sm.dc {
 				discharge, okDischarge := values[sma.BatteryDischargePower]
 				charge, okCharge := values[sma.BatteryChargePower]
 				if okDischarge && okCharge {
-					return sma.AsFloat(discharge) - sma.AsFloat(charge), err
+					return discharge - charge, err
 				}
-				return sma.AsFloat(values[sma.BatteryVoltage]) * sma.AsFloat(values[sma.BatteryCurrent]), err
+				return values[sma.BatteryVoltage] * values[sma.BatteryCurrent], err
 			}
 		}
 	}
 
-	return sm.scale * (sma.AsFloat(values[sma.ActivePowerPlus]) - sma.AsFloat(values[sma.ActivePowerMinus])), err
+	return sm.scale * (values[sma.ActivePowerPlus] - values[sma.ActivePowerMinus]), err
 }
 
 var _ api.MeterEnergy = (*SMA)(nil)
@@ -228,7 +228,7 @@ func (sm *SMA) Voltages() (float64, float64, float64, error) {
 
 	var res [3]float64
 	for i, id := range []sma.Value{sma.VoltageL1, sma.VoltageL2, sma.VoltageL3} {
-		res[i] = sma.AsFloat(values[id])
+		res[i] = values[id]
 	}
 
 	return res[0], res[1], res[2], err
@@ -240,14 +240,14 @@ func (sm *SMA) currents() (float64, float64, float64, error) {
 
 	var powers [3]float64
 	for i, id := range []sma.Value{sma.ActivePowerMinusL1, sma.ActivePowerMinusL2, sma.ActivePowerMinusL3} {
-		if p := sma.AsFloat(values[id]); p > 0 {
+		if p := values[id]; p > 0 {
 			powers[i] = -p
 		}
 	}
 
 	var res [3]float64
 	for i, id := range []sma.Value{sma.CurrentL1, sma.CurrentL2, sma.CurrentL3} {
-		res[i] = util.SignFromPower(sma.AsFloat(values[id]), powers[i])
+		res[i] = util.SignFromPower(values[id], powers[i])
 	}
 
 	return sm.scale * res[0], sm.scale * res[1], sm.scale * res[2], err
@@ -259,10 +259,10 @@ func (sm *SMA) powers() (float64, float64, float64, error) {
 
 	var res [3]float64
 	for i, id := range []sma.Value{sma.ActivePowerPlusL1, sma.ActivePowerPlusL2, sma.ActivePowerPlusL3} {
-		res[i] = sma.AsFloat(values[id])
+		res[i] = values[id]
 	}
 	for i, id := range []sma.Value{sma.ActivePowerMinusL1, sma.ActivePowerMinusL2, sma.ActivePowerMinusL3} {
-		res[i] -= sma.AsFloat(values[id])
+		res[i] -= values[id]
 	}
 
 	return sm.scale * res[0], sm.scale * res[1], sm.scale * res[2], err
@@ -275,7 +275,7 @@ func (sm *SMA) maxACPower() float64 {
 		return 0
 	}
 
-	return sma.AsFloat(values[sma.ActivePowerMax])
+	return values[sma.ActivePowerMax]
 }
 
 // deviceCapacity returns the rated battery capacity reported by the device, nil if not available
@@ -312,7 +312,7 @@ func (sm *SMA) soc() (float64, error) {
 		return 0, api.ErrNotAvailable
 	}
 
-	return sma.AsFloat(soc), nil
+	return soc, nil
 }
 
 var _ api.Diagnosis = (*SMA)(nil)
@@ -328,11 +328,7 @@ func (sm *SMA) Diagnose() {
 
 	if values, err := sm.device.Values(); err == nil {
 		for _, id := range slices.Sorted(maps.Keys(values)) {
-			format := "  %s:\t%v %s\n"
-			if _, ok := values[id].(float64); ok {
-				format = "  %s:\t%.3f %s\n"
-			}
-			fmt.Fprintf(w, format, id, values[id], id.Unit())
+			fmt.Fprintf(w, "  %s:\t%.3f %s\n", id, values[id], id.Unit())
 		}
 	}
 

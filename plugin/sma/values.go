@@ -169,7 +169,6 @@ var inverterValues = []inverterValue{
 	{"DeviceStatus", 0x5180, 0x2148, 0, 1, ""},
 	{"DeviceGridRelay", 0x5180, 0x4164, 0, 1, ""},
 	{"DeviceTemperature", 0x5200, 0x2377, 0, 0.01, "°C"},
-	{"DeviceName", 0x5800, 0x821E, 0, 1, ""},
 	{"DeviceClass", 0x5800, 0x821F, 0, 1, ""},
 	{"DeviceType", 0x5800, 0x8220, 0, 1, ""},
 	{"SoftwareVersion", 0x5800, 0x8234, 0, 1, ""},
@@ -284,13 +283,11 @@ type lriKey struct {
 	object, lri uint16
 }
 
-// decodeRecord returns the numeric or text value, false if the device has no valid reading
-func decodeRecord(r proto.Record, factor float64) (any, bool) {
+// decodeRecord returns the numeric value, false if the device has no valid reading
+func decodeRecord(r proto.Record, factor float64) (float64, bool) {
 	switch r.Kind {
 	case proto.KindU32, proto.KindS32, proto.KindU64:
 		return float64(r.Value) * factor, r.Valid
-	case proto.KindString:
-		return r.Text, true
 	case proto.KindTags:
 		for _, t := range r.Tags {
 			if t.Active {
@@ -298,15 +295,15 @@ func decodeRecord(r proto.Record, factor float64) (any, bool) {
 			}
 		}
 		// report explicitly, otherwise the previous status would be kept
-		return float64(noStatus), true
+		return noStatus, true
 	}
 
-	return nil, false
+	return 0, false
 }
 
 // convertRecords converts inverter records to values, omitting those without valid reading
-func convertRecords(records map[lriKey][]proto.Record) map[Value]any {
-	res := make(map[Value]any)
+func convertRecords(records map[lriKey][]proto.Record) map[Value]float64 {
+	res := make(map[Value]float64)
 
 	for _, def := range inverterValues {
 		if _, ok := res[def.value]; ok {
@@ -352,8 +349,8 @@ func convertRecords(records map[lriKey][]proto.Record) map[Value]any {
 }
 
 // convertTelegram converts an energy meter telegram to values
-func convertTelegram(t speedwire.Telegram) map[Value]any {
-	res := make(map[Value]any, len(t.Values))
+func convertTelegram(t speedwire.Telegram) map[Value]float64 {
+	res := make(map[Value]float64, len(t.Values))
 
 	for o, v := range t.Values {
 		if def, ok := meterValues[o]; ok {

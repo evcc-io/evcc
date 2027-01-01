@@ -17,11 +17,12 @@ import (
 const (
 	udpTimeout      = 10 * time.Second
 	discoverTimeout = 3 * time.Second
-	readTTL         = time.Minute // avoids a login per read
+	identifyTimeout = 6 * time.Second // Home Managers without multicast are only heard every 5s
+	readTTL         = time.Minute     // avoids a login per read
 )
 
 type readEntry struct {
-	values    map[Value]any
+	values    map[Value]float64
 	timestamp time.Time
 }
 
@@ -136,28 +137,46 @@ func (d *Discoverer) DeviceByIP(uri, password string) (*Device, error) {
 		return nil, err
 	}
 
-	d.mux.Lock()
-	defer d.mux.Unlock()
-
-	for _, device := range d.devices {
-		if device.Addr.IP.Equal(addr.IP) {
-			device.SetPassword(password)
-			return device, nil
-		}
+	if device := d.getByIP(addr.IP, password); device != nil {
+		return device, nil
 	}
 
-	device, err := d.identify(addr.IP)
+	// not locked, unreachable devices must not delay the others
+	info, err := d.identify(addr.IP)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get device: %w", err)
 	}
 
-	dev := newDevice(d.log, d.conn, device, password)
-	d.devices[device.ID.Serial] = dev
-	return dev, nil
+	d.mux.Lock()
+	defer d.mux.Unlock()
+
+	// added in the meantime
+	if device, ok := d.devices[info.ID.Serial]; ok {
+		device.SetPassword(password)
+		return device, nil
+	}
+
+	device := newDevice(d.log, d.conn, info, password)
+	d.devices[info.ID.Serial] = device
+	return device, nil
+}
+
+func (d *Discoverer) getByIP(ip net.IP, password string) *Device {
+	d.mux.RLock()
+	defer d.mux.RUnlock()
+
+	for _, device := range d.devices {
+		if device.Addr.IP.Equal(ip) {
+			device.SetPassword(password)
+			return device
+		}
+	}
+
+	return nil
 }
 
 func (d *Discoverer) identify(ip net.IP) (speedwire.Device, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), discoverTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), identifyTimeout)
 	defer cancel()
 
 	return d.conn.Identify(ctx, ip.String())
@@ -165,7 +184,7 @@ func (d *Discoverer) identify(ip net.IP) (speedwire.Device, error) {
 
 // ReadValues reads all values without changing the password of a configured device.
 // Values of a polled device are reused. A masked password only works for those.
-func (d *Discoverer) ReadValues(uri, password string) (map[Value]any, error) {
+func (d *Discoverer) ReadValues(uri, password string) (map[Value]float64, error) {
 	addr, err := net.ResolveIPAddr("ip4", uri)
 	if err != nil {
 		return nil, err
@@ -215,7 +234,7 @@ func (d *Discoverer) ReadValues(uri, password string) (map[Value]any, error) {
 		return nil, err
 	}
 
-	return res.(map[Value]any), nil
+	return res.(map[Value]float64), nil
 }
 
 func (d *Discoverer) polledDevice(ip net.IP) *Device {

@@ -28,7 +28,7 @@ type Device struct {
 
 	log    *util.Logger
 	conn   *speedwire.Conn
-	values *util.Monitor[map[Value]any]
+	values *util.Monitor[map[Value]float64]
 	once   sync.Once
 
 	mu       sync.Mutex
@@ -41,7 +41,7 @@ func newDevice(log *util.Logger, conn *speedwire.Conn, device speedwire.Device, 
 		Device:   device,
 		log:      log,
 		conn:     conn,
-		values:   util.NewMonitor[map[Value]any](udpTimeout),
+		values:   util.NewMonitor[map[Value]float64](udpTimeout),
 		password: password,
 	}
 }
@@ -121,7 +121,7 @@ func (d *Device) run() {
 func (d *Device) UpdateValues() error {
 	res, err := d.readValues()
 	if err == nil {
-		d.values.SetFunc(func(state map[Value]any) map[Value]any {
+		d.values.SetFunc(func(state map[Value]float64) map[Value]float64 {
 			if state == nil {
 				return res
 			}
@@ -135,16 +135,16 @@ func (d *Device) UpdateValues() error {
 }
 
 // Values returns the most recent values
-func (d *Device) Values() (map[Value]any, error) {
-	var res map[Value]any
-	err := d.values.GetFunc(func(state map[Value]any) {
+func (d *Device) Values() (map[Value]float64, error) {
+	var res map[Value]float64
+	err := d.values.GetFunc(func(state map[Value]float64) {
 		res = maps.Clone(state)
 	})
 
 	return res, err
 }
 
-func (d *Device) readValues() (map[Value]any, error) {
+func (d *Device) readValues() (map[Value]float64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
 	defer cancel()
 
@@ -156,17 +156,17 @@ func (d *Device) readValues() (map[Value]any, error) {
 }
 
 // readTelegram waits for the next telegram of the energy meter
-func (d *Device) readTelegram(ctx context.Context) (map[Value]any, error) {
+func (d *Device) readTelegram(ctx context.Context) (map[Value]float64, error) {
 	for t := range d.conn.EnergyMeters(ctx) {
 		if t.Source.Equal(d.Addr.IP) {
 			return convertTelegram(t), nil
 		}
 	}
 
-	return nil, fmt.Errorf("energy meter %s: %w", d.Addr.IP, api.ErrTimeout)
+	return nil, fmt.Errorf("no telegrams received from energy meter %s, check multicast: %w", d.Addr.IP, api.ErrTimeout)
 }
 
-func (d *Device) readInverter(ctx context.Context) (map[Value]any, error) {
+func (d *Device) readInverter(ctx context.Context) (map[Value]float64, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
@@ -237,25 +237,12 @@ func (d *Device) openSession(ctx context.Context) error {
 	return err
 }
 
-// AsFloat converts a value to float64, missing values are zero
-func AsFloat(value any) float64 {
-	switch v := value.(type) {
-	case float64:
-		return v
-	case nil:
-		return 0
-	default:
-		util.NewLogger("sma").WARN.Printf("unknown value type: %T", value)
-		return 0
-	}
-}
-
 // AsEnergy converts an energy counter, reporting a counter without valid reading as unavailable instead of zero
-func AsEnergy(values map[Value]any, id Value) (float64, error) {
+func AsEnergy(values map[Value]float64, id Value) (float64, error) {
 	v, ok := values[id]
 	if !ok {
 		return 0, api.ErrNotAvailable
 	}
 
-	return AsFloat(v), nil
+	return v, nil
 }

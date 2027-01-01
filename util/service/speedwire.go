@@ -75,5 +75,5 @@ func speedwireRead(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	jsonWrite(w, []string{toString(query.Scale*sma.AsFloat(value), query.ResultType)})
+	jsonWrite(w, []string{toString(query.Scale*value, query.ResultType)})
 }

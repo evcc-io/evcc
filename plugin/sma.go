@@ -11,7 +11,7 @@ import (
 
 // SMA provider
 type SMA struct {
-	values func() (map[sma.Value]any, error)
+	values func() (map[sma.Value]float64, error)
 	value  sma.Value
 	scale  float64
 }
@@ -48,7 +48,7 @@ func NewSMAFromConfig(other map[string]any) (Plugin, error) {
 	case cc.URI != "":
 		// does not change the password of a configured device, an empty password is the default
 		password := cmp.Or(cc.Password, "0000")
-		o.values = func() (map[sma.Value]any, error) {
+		o.values = func() (map[sma.Value]float64, error) {
 			return discoverer.ReadValues(cc.URI, password)
 		}
 
@@ -83,7 +83,7 @@ func (p *SMA) FloatGetter() (func() (float64, error), error) {
 			return f * p.scale, err
 		}
 
-		return sma.AsFloat(values[p.value]) * p.scale, nil
+		return values[p.value] * p.scale, nil
 	}, nil
 }
 

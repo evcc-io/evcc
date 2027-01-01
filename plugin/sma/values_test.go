@@ -50,12 +50,11 @@ func TestConvertRecords(t *testing.T) {
 		{0x5100, 0x4651}: {num(1, 3000)}, // alternative only
 		{0x5400, 0x2601}: {{Class: 1, Kind: proto.KindU64, Value: 5000, Valid: true}},
 		{0x5380, 0x251E}: {num(1, 100), num(2, 200), num(7, 50), {Class: 3, Kind: proto.KindU32}},
-		{0x5800, 0x821E}: {{Class: 1, Kind: proto.KindString, Text: "name"}},
 		{0x5180, 0x4164}: {{Class: 1, Kind: proto.KindTags}}, // no information
 		{0x5800, 0x8220}: {{Class: 1, Kind: proto.KindTags, Tags: []proto.Tag{{ID: 1}, {ID: 2, Active: true}}}},
 	})
 
-	assert.Equal(t, map[Value]any{
+	assert.Equal(t, map[Value]float64{
 		ActivePowerPlus:       1234.0,
 		CurrentL1:             2.0,
 		CurrentL2:             3.0,
@@ -64,7 +63,6 @@ func TestConvertRecords(t *testing.T) {
 		"PowerS1":             100.0,
 		"PowerS2":             200.0,
 		DcPower:               350.0,
-		"DeviceName":          "name",
 		"DeviceGridRelay":     16777213.0,
 		"DeviceType":          2.0,
 	}, res)
