@@ -100,8 +100,7 @@ test.describe("boost", async () => {
     await page
       .getByLabel("Prevent home battery discharge in fast mode and during planned charging.")
       .check();
-    await page.waitForLoadState("networkidle");
-    await page.goto("/");
+    await page.goto("/#/");
 
     // LP2: switch to fast mode → triggers global battery holddischarge
     const lp2 = page.getByTestId("loadpoint").nth(1);
