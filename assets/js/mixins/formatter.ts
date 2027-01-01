@@ -99,7 +99,6 @@ const ENERGY_PRICE_IN_SUBUNIT: Partial<Record<CURRENCY, string>> = {
   ZAR: "c", // South African cent
   TRY: "krş", // Türkiye kuruş
   BYN: "к.", // Belarusian kapeyka
-  XPF: "c",  // Francs Pacifique
 };
 
 export enum POWER_UNIT {
