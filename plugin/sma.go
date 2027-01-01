@@ -7,13 +7,12 @@ import (
 
 	"github.com/evcc-io/evcc/plugin/sma"
 	"github.com/evcc-io/evcc/util"
-	"gitlab.com/bboehmke/sunny"
 )
 
 // SMA provider
 type SMA struct {
-	values func() (map[sunny.ValueID]any, error)
-	value  sunny.ValueID
+	values func() (map[sma.Value]any, error)
+	value  sma.Value
 	scale  float64
 }
 
@@ -49,7 +48,7 @@ func NewSMAFromConfig(other map[string]any) (Plugin, error) {
 	case cc.URI != "":
 		// does not change the password of a configured device, an empty password is the default
 		password := cmp.Or(cc.Password, "0000")
-		o.values = func() (map[sunny.ValueID]any, error) {
+		o.values = func() (map[sma.Value]any, error) {
 			return discoverer.ReadValues(cc.URI, password)
 		}
 
@@ -64,7 +63,7 @@ func NewSMAFromConfig(other map[string]any) (Plugin, error) {
 		return nil, errors.New("missing uri or serial")
 	}
 
-	o.value, err = sunny.ValueIDString(cc.Value)
+	o.value, err = sma.ParseValue(cc.Value)
 
 	return o, err
 }
@@ -79,7 +78,7 @@ func (p *SMA) FloatGetter() (func() (float64, error), error) {
 			return 0, err
 		}
 
-		if sunny.GetValueInfo(p.value).Type == "energy" {
+		if p.value.IsEnergy() {
 			f, err := sma.AsEnergy(values, p.value)
 			return f * p.scale, err
 		}

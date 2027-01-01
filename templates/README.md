@@ -539,7 +539,7 @@ Values are shown as suggestions, not strict selections - users can always enter 
 
 - **SMA Speedwire**
 
-  `speedwire/read?uri={host}&password={password}&value=BatteryCapacity&scale=0.001`: Reads a value from an SMA device. `value` is a value name of the [sunny](https://gitlab.com/bboehmke/sunny) library.
+  `speedwire/read?uri={host}&password={password}&value=BatteryCapacity&scale=0.001`: Reads a value from an SMA device. `value` is a value name from `plugin/sma/values.go`.
 
 - **Home Assistant**
 

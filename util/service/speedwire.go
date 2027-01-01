@@ -9,7 +9,6 @@ import (
 	"github.com/evcc-io/evcc/plugin/sma"
 	"github.com/evcc-io/evcc/server/service"
 	"github.com/evcc-io/evcc/util"
-	"gitlab.com/bboehmke/sunny"
 )
 
 // SpeedwireQuery combines SMA Speedwire connection, value and additional parameters
@@ -17,7 +16,7 @@ type SpeedwireQuery struct {
 	URI        string
 	Password   string
 	Interface  string
-	Value      string  // sunny value name, e.g. BatteryCapacity
+	Value      string  // value name, e.g. BatteryCapacity
 	Scale      float64 // scaling factor
 	ResultType string  // type cast (int, float, string)
 }
@@ -51,7 +50,7 @@ func speedwireRead(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	id, err := sunny.ValueIDString(query.Value)
+	id, err := sma.ParseValue(query.Value)
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err)
 		return

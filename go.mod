@@ -32,6 +32,7 @@ require (
 	github.com/evcc-io/optimizer v0.0.0-20270101124653-75ba928c3d13
 	github.com/evcc-io/rct v0.3.0
 	github.com/evcc-io/ship-go v1.0.0
+	github.com/evcc-io/speedwire v0.0.0-20270101212921-793868303de5
 	github.com/evcc-io/spine-go v1.0.2-0.20261213203508-d993f03f0a8b
 	github.com/fatih/structs v1.1.0
 	github.com/fwelvering/stellantis-ssdp v0.1.2
@@ -101,7 +102,6 @@ require (
 	github.com/volkszaehler/mbmd v0.0.0-20261012103919-af19f17edbe0
 	github.com/warthog618/go-gpiocdev v0.10.0
 	github.com/xuri/excelize/v2 v2.11.1
-	gitlab.com/bboehmke/sunny v0.17.2-0.20261125173945-8e6cafb06be9
 	go.bug.st/serial v1.8.0
 	go.uber.org/mock v0.6.0
 	go.yaml.in/yaml/v4 v4.0.0

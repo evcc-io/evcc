@@ -3,15 +3,15 @@ package meter
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
-	"sort"
+	"slices"
 	"text/tabwriter"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/plugin/sma"
 	"github.com/evcc-io/evcc/util"
-	"gitlab.com/bboehmke/sunny"
 )
 
 // SMA supporting SMA Home Manager 2.0, SMA Energy Meter 30 and SMA inverter
@@ -131,30 +131,30 @@ func (sm *SMA) CurrentPower() (float64, error) {
 		switch sm.usage {
 		case "grid":
 			// grid: import minus export (consumption positive)
-			return sma.AsFloat(values[sunny.GridPowerImport]) - sma.AsFloat(values[sunny.GridPowerExport]), err
+			return sma.AsFloat(values[sma.GridPowerImport]) - sma.AsFloat(values[sma.GridPowerExport]), err
 		case "pv":
 			if sm.dc {
-				for _, id := range []sunny.ValueID{sunny.PvPower, sunny.PvGenPower} {
+				for _, id := range []sma.Value{sma.PvPower, sma.PvGenPower} {
 					if p, ok := values[id]; ok {
 						return sma.AsFloat(p), err
 					}
 				}
 				// some hybrids (e.g. STP SE) don't provide PvPower, only per-string DC power
-				return sma.AsFloat(values[sunny.DcPower]), err
+				return sma.AsFloat(values[sma.DcPower]), err
 			}
 		case "battery":
 			if sm.dc {
-				discharge, okDischarge := values[sunny.BatteryDischargePower]
-				charge, okCharge := values[sunny.BatteryChargePower]
+				discharge, okDischarge := values[sma.BatteryDischargePower]
+				charge, okCharge := values[sma.BatteryChargePower]
 				if okDischarge && okCharge {
 					return sma.AsFloat(discharge) - sma.AsFloat(charge), err
 				}
-				return sma.AsFloat(values[sunny.BatteryVoltage]) * sma.AsFloat(values[sunny.BatteryCurrent]), err
+				return sma.AsFloat(values[sma.BatteryVoltage]) * sma.AsFloat(values[sma.BatteryCurrent]), err
 			}
 		}
 	}
 
-	return sm.scale * (sma.AsFloat(values[sunny.ActivePowerPlus]) - sma.AsFloat(values[sunny.ActivePowerMinus])), err
+	return sm.scale * (sma.AsFloat(values[sma.ActivePowerPlus]) - sma.AsFloat(values[sma.ActivePowerMinus])), err
 }
 
 var _ api.MeterEnergy = (*SMA)(nil)
@@ -169,24 +169,24 @@ func (sm *SMA) TotalEnergy() (float64, error) {
 	if !sm.device.IsEnergyMeter() {
 		switch sm.usage {
 		case "grid":
-			return sma.AsEnergy(values, sunny.GridEnergyImportKWh)
+			return sma.AsEnergy(values, sma.GridEnergyImportKWh)
 		case "pv":
 			if sm.dc {
-				if _, ok := values[sunny.PvEnergyTotalKWh]; !ok {
-					return sma.AsEnergy(values, sunny.PvGenEnergyKWh)
+				if _, ok := values[sma.PvEnergyTotalKWh]; !ok {
+					return sma.AsEnergy(values, sma.PvGenEnergyKWh)
 				}
-				return sma.AsEnergy(values, sunny.PvEnergyTotalKWh)
+				return sma.AsEnergy(values, sma.PvEnergyTotalKWh)
 			}
 		case "battery":
 			if sm.dc {
-				return sma.AsEnergy(values, sunny.BatteryEnergyDischargeKWh)
+				return sma.AsEnergy(values, sma.BatteryEnergyDischargeKWh)
 			}
 		}
 	}
 
-	id := sunny.ActiveEnergyPlus
+	id := sma.ActiveEnergyPlus
 	if sm.scale < 0 {
-		id = sunny.ActiveEnergyMinus
+		id = sma.ActiveEnergyMinus
 	}
 
 	f, err := sma.AsEnergy(values, id)
@@ -203,17 +203,17 @@ func (sm *SMA) returnEnergy() (float64, error) {
 	if !sm.device.IsEnergyMeter() {
 		switch sm.usage {
 		case "grid":
-			return sma.AsEnergy(values, sunny.GridEnergyExportKWh)
+			return sma.AsEnergy(values, sma.GridEnergyExportKWh)
 		case "battery":
 			if sm.dc {
-				return sma.AsEnergy(values, sunny.BatteryEnergyChargeKWh)
+				return sma.AsEnergy(values, sma.BatteryEnergyChargeKWh)
 			}
 		}
 	}
 
-	id := sunny.ActiveEnergyMinus
+	id := sma.ActiveEnergyMinus
 	if sm.scale < 0 {
-		id = sunny.ActiveEnergyPlus
+		id = sma.ActiveEnergyPlus
 	}
 
 	f, err := sma.AsEnergy(values, id)
@@ -227,7 +227,7 @@ func (sm *SMA) Voltages() (float64, float64, float64, error) {
 	values, err := sm.device.Values()
 
 	var res [3]float64
-	for i, id := range []sunny.ValueID{sunny.VoltageL1, sunny.VoltageL2, sunny.VoltageL3} {
+	for i, id := range []sma.Value{sma.VoltageL1, sma.VoltageL2, sma.VoltageL3} {
 		res[i] = sma.AsFloat(values[id])
 	}
 
@@ -239,14 +239,14 @@ func (sm *SMA) currents() (float64, float64, float64, error) {
 	values, err := sm.device.Values()
 
 	var powers [3]float64
-	for i, id := range []sunny.ValueID{sunny.ActivePowerMinusL1, sunny.ActivePowerMinusL2, sunny.ActivePowerMinusL3} {
+	for i, id := range []sma.Value{sma.ActivePowerMinusL1, sma.ActivePowerMinusL2, sma.ActivePowerMinusL3} {
 		if p := sma.AsFloat(values[id]); p > 0 {
 			powers[i] = -p
 		}
 	}
 
 	var res [3]float64
-	for i, id := range []sunny.ValueID{sunny.CurrentL1, sunny.CurrentL2, sunny.CurrentL3} {
+	for i, id := range []sma.Value{sma.CurrentL1, sma.CurrentL2, sma.CurrentL3} {
 		res[i] = util.SignFromPower(sma.AsFloat(values[id]), powers[i])
 	}
 
@@ -258,10 +258,10 @@ func (sm *SMA) powers() (float64, float64, float64, error) {
 	values, err := sm.device.Values()
 
 	var res [3]float64
-	for i, id := range []sunny.ValueID{sunny.ActivePowerPlusL1, sunny.ActivePowerPlusL2, sunny.ActivePowerPlusL3} {
+	for i, id := range []sma.Value{sma.ActivePowerPlusL1, sma.ActivePowerPlusL2, sma.ActivePowerPlusL3} {
 		res[i] = sma.AsFloat(values[id])
 	}
-	for i, id := range []sunny.ValueID{sunny.ActivePowerMinusL1, sunny.ActivePowerMinusL2, sunny.ActivePowerMinusL3} {
+	for i, id := range []sma.Value{sma.ActivePowerMinusL1, sma.ActivePowerMinusL2, sma.ActivePowerMinusL3} {
 		res[i] -= sma.AsFloat(values[id])
 	}
 
@@ -275,7 +275,7 @@ func (sm *SMA) maxACPower() float64 {
 		return 0
 	}
 
-	return sma.AsFloat(values[sunny.ActivePowerMax])
+	return sma.AsFloat(values[sma.ActivePowerMax])
 }
 
 // deviceCapacity returns the rated battery capacity reported by the device, nil if not available
@@ -285,7 +285,7 @@ func (sm *SMA) deviceCapacity() func() (float64, error) {
 		return nil
 	}
 
-	if _, ok := values[sunny.BatteryCapacity]; !ok {
+	if _, ok := values[sma.BatteryCapacity]; !ok {
 		return nil
 	}
 
@@ -295,7 +295,7 @@ func (sm *SMA) deviceCapacity() func() (float64, error) {
 			return 0, err
 		}
 
-		wh, err := sma.AsEnergy(values, sunny.BatteryCapacity)
+		wh, err := sma.AsEnergy(values, sma.BatteryCapacity)
 		return wh / 1e3, err
 	}
 }
@@ -307,7 +307,7 @@ func (sm *SMA) soc() (float64, error) {
 		return 0, err
 	}
 
-	soc, ok := values[sunny.BatteryCharge]
+	soc, ok := values[sma.BatteryCharge]
 	if !ok {
 		return 0, api.ErrNotAvailable
 	}
@@ -327,22 +327,12 @@ func (sm *SMA) Diagnose() {
 	fmt.Fprintln(w)
 
 	if values, err := sm.device.Values(); err == nil {
-		ids := make([]sunny.ValueID, 0, len(values))
-		for k := range values {
-			ids = append(ids, k)
-		}
-
-		sort.Slice(ids, func(i, j int) bool {
-			return ids[i].String() < ids[j].String()
-		})
-
-		for _, id := range ids {
-			switch values[id].(type) {
-			case float64:
-				fmt.Fprintf(w, "  %s:\t%f %s\n", id.String(), values[id], sunny.GetValueInfo(id).Unit)
-			default:
-				fmt.Fprintf(w, "  %s:\t%v %s\n", id.String(), values[id], sunny.GetValueInfo(id).Unit)
+		for _, id := range slices.Sorted(maps.Keys(values)) {
+			format := "  %s:\t%v %s\n"
+			if _, ok := values[id].(float64); ok {
+				format = "  %s:\t%.3f %s\n"
 			}
+			fmt.Fprintf(w, format, id, values[id], id.Unit())
 		}
 	}
 
