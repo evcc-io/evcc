@@ -798,7 +798,7 @@ func TestReconnectVehicle(t *testing.T) {
 			// vehicle not updated yet
 			vehicle.MockChargeState.EXPECT().Status().Return(api.StatusA, nil)
 
-			lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+			updateLoadpoint(lp, 0)
 			ctrl.Finish()
 
 			// detection started
@@ -812,7 +812,7 @@ func TestReconnectVehicle(t *testing.T) {
 			// vehicle not updated yet
 			vehicle.MockChargeState.EXPECT().Status().Return(api.StatusB, nil)
 
-			lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+			updateLoadpoint(lp, 0)
 			ctrl.Finish()
 
 			// vehicle detected

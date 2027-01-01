@@ -162,7 +162,7 @@ func TestOptimizerGate(t *testing.T) {
 		if tc.buffered {
 			lp.Update(new(1972.0), 1737, nil, nil, true, true, 0, nil, nil, nil)
 		} else {
-			lp.Update(new(2000.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+			updateLoadpoint(lp, 2000)
 		}
 
 		ctrl.Finish()
@@ -187,7 +187,7 @@ func TestOptimizerSurplusRegime(t *testing.T) {
 	// surplus dip: the loadpoint steps down to min current while the disable
 	// timer runs instead of disabling right away
 	charger.EXPECT().MaxCurrent(int64(minA))
-	lp.Update(new(4000.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, 4000)
 
 	assert.False(t, lp.pvTimer.Equal(elapsed), "pv timer must not stay elapsed")
 	assert.False(t, lp.pvTimer.IsZero(), "pv disable timer must be running")
@@ -253,7 +253,7 @@ func TestOptimizerPartialSurplusRegime(t *testing.T) {
 		if tc.expect != nil {
 			tc.expect(charger)
 		}
-		lp.Update(&tc.sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
+		updateLoadpoint(lp, tc.sitePower)
 
 		ctrl.Finish()
 	}
@@ -314,7 +314,7 @@ func TestOptimizerPartialSurplusCustomThresholds(t *testing.T) {
 		if tc.expect != nil {
 			tc.expect(charger)
 		}
-		lp.Update(&tc.sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
+		updateLoadpoint(lp, tc.sitePower)
 
 		ctrl.Finish()
 	}
@@ -378,7 +378,7 @@ func TestOptimizerFullPowerPvExport(t *testing.T) {
 
 	// measured: 1094W grid import feeds the vehicle
 	charger.EXPECT().MaxCurrent(int64(maxA - 5))
-	lp.Update(new(1094.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, 1094)
 
 	assert.False(t, lp.pvTimer.Equal(elapsed), "pv timer must not be elapsed by a pv-covered plan")
 
@@ -493,7 +493,7 @@ func TestOptimizerGateInactive(t *testing.T) {
 	assert.Nil(t, lp.activeSuggestion())
 
 	// pv is balanced at zero site power, a gated loadpoint would go to max current
-	lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, 0)
 
 	ctrl.Finish()
 }
@@ -508,7 +508,7 @@ func TestOptimizerGateStale(t *testing.T) {
 
 	assert.Nil(t, lp.activeSuggestion())
 
-	lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, 0)
 
 	ctrl.Finish()
 }
@@ -971,7 +971,7 @@ func TestOptimizerPlanGapPower(t *testing.T) {
 	})
 
 	charger.EXPECT().MaxCurrent(int64(12))
-	lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, 0)
 
 	assert.True(t, lp.planActive)
 
@@ -998,7 +998,7 @@ func TestOptimizerPlanAboveLimit(t *testing.T) {
 	})
 
 	charger.EXPECT().MaxCurrent(int64(maxA))
-	lp.Update(new(2000.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, 2000)
 
 	assert.True(t, lp.planActive)
 	assert.True(t, lp.planSlotEnd.IsZero())
@@ -1183,7 +1183,7 @@ func TestOptimizerLateChargingHold(t *testing.T) {
 		lp.setSuggestion(&full)
 
 		tc.expect(charger)
-		lp.Update(new(2000.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+		updateLoadpoint(lp, 2000)
 
 		ctrl.Finish()
 	}
@@ -1227,7 +1227,7 @@ func TestLateChargingHoldPlanner(t *testing.T) {
 		lp.planStrategy = api.PlanStrategy{Precondition: tc.precondition}
 
 		tc.expect(charger)
-		lp.Update(new(-5000.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+		updateLoadpoint(lp, -5000)
 
 		ctrl.Finish()
 	}
