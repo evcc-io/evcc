@@ -183,8 +183,7 @@ func (site *Site) unmodelledCharging(rate api.Rate) bool {
 			continue
 		}
 
-		forced := lp.IsFastChargingActive() && lp.GetMode() != api.ModeNow
-		if lp.GetStatus() == api.StatusC && (site.smartCostActive(lp, rate) || forced) {
+		if lp.GetStatus() == api.StatusC && (site.smartCostActive(lp, rate) || lp.forcedCharging()) {
 			return true
 		}
 	}
