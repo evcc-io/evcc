@@ -304,7 +304,7 @@
 /templates/definition/meter/tasmota-3p.yaml @thierolm
 /templates/definition/meter/tasmota-sml.yaml @thierolm
 /templates/definition/meter/tasmota.yaml @thierolm
-/templates/definition/meter/tesla-powerwall-fleet.yaml @GrimmiMeloni @mfuchs1984
+/templates/definition/meter/tesla-powerwall-fleet.yaml @GrimmiMeloni @mfuchs1984 @erikgieseler
 /templates/definition/meter/tesla-powerwall-pypowerwall-server.yaml @erikgieseler
 /templates/definition/meter/tesla-powerwall.yaml @GrimmiMeloni @mfuchs1984
 /templates/definition/meter/tplink.yaml @CiNcH83 @thierolm
