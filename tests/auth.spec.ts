@@ -201,11 +201,8 @@ test("session edit requires login", async ({ page, request }) => {
   await expectModalHidden(login);
   await expectModalVisible(modal);
 
-  const saved = page.waitForResponse(
-    (res) => /\/api\/session\/\d+$/.test(res.url()) && res.request().method() === "PUT"
-  );
   await modal.getByLabel("Charging point").selectOption("Carport");
-  await saved;
+  await expect(page.getByTestId("sessions-entry").nth(0)).toContainText("Carport");
   await page.reload();
   await page.getByTestId("sessions-entry").nth(0).click();
   await expect(modal.getByLabel("Charging point")).toHaveValue("Carport");
