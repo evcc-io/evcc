@@ -221,19 +221,20 @@ export default defineComponent({
     },
     fmtDurationToTime(date: Date) {
       const seconds = (date.getTime() - Date.now()) / 1000;
-      if (seconds >= 24 * 3600) {
+      // switch once the hour display would round up to 24:00
+      if (Math.round(seconds) >= 24 * 3600) {
         return this.fmtDurationDaysHours(seconds);
       }
       return this.fmtDuration(seconds, true, "h");
     },
     fmtDurationDaysHours(seconds: number) {
-      // @ts-expect-error - Intl.DurationFormat is a new API not yet in TS types
-      if (!Intl.DurationFormat) {
-        return this.fmtDuration(seconds, true, "h");
-      }
       const totalHours = Math.round(seconds / 3600);
       const days = Math.floor(totalHours / 24);
       const hours = totalHours % 24;
+      // @ts-expect-error - Intl.DurationFormat is a new API not yet in TS types
+      if (!Intl.DurationFormat) {
+        return hours ? `${days}\u202Fd ${hours}\u202Fh` : `${days}\u202Fd`;
+      }
       return this.fmtDurationParts(hours ? { days, hours } : { days });
     },
     fmtDurationNs(duration = 0, withUnit = true, minUnit = "s") {

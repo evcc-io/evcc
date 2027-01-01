@@ -202,6 +202,7 @@ describe("fmtDurationToTime", () => {
   test("should format days and hours from one day", () => {
     config.global.mocks["$i18n"].locale = "de";
     expect(fmt.fmtDurationToTime(hoursFromNow(24))).eq("1 Tag");
+    expect(fmt.fmtDurationToTime(new Date(Date.now() + 24 * 3600 * 1000 - 200))).eq("1 Tag");
     expect(fmt.fmtDurationToTime(hoursFromNow(25))).eq("1 Tag, 1 Stunde");
     expect(fmt.fmtDurationToTime(hoursFromNow(52 + 40 / 60))).eq("2 Tage, 5 Stunden");
     expect(fmt.fmtDurationToTime(hoursFromNow(48))).eq("2 Tage");

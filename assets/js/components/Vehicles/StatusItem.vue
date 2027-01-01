@@ -21,6 +21,11 @@
 import { defineComponent } from "vue";
 import Tooltip from "bootstrap/js/dist/tooltip";
 
+interface StatusItemData {
+	tooltip: Tooltip | null;
+	tooltipMultiline: boolean;
+}
+
 export default defineComponent({
 	name: "StatusItem",
 	props: {
@@ -32,9 +37,9 @@ export default defineComponent({
 		tabular: { type: Boolean, default: false },
 	},
 	emits: ["click"],
-	data() {
+	data(): StatusItemData {
 		return {
-			tooltip: null as Tooltip | null,
+			tooltip: null,
 			tooltipMultiline: false,
 		};
 	},
@@ -63,10 +68,11 @@ export default defineComponent({
 		},
 		tooltipContentNode(text: string) {
 			const root = document.createElement("span");
-			text.split("\n").forEach((line, index) => {
+			const lines = text.split("\n");
+			lines.forEach((line, index) => {
 				if (index) root.append(document.createElement("br"));
 				const span = document.createElement("span");
-				span.className = "text-nowrap";
+				if (index === lines.length - 1) span.className = "text-nowrap";
 				span.textContent = line;
 				root.append(span);
 			});
