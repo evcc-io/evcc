@@ -23,6 +23,7 @@ type Measurement struct {
 	Soc           *float64    `json:"soc,omitempty"`
 	MinSoc        *float64    `json:"minSoc,omitempty"` // battery soc limits
 	MaxSoc        *float64    `json:"maxSoc,omitempty"`
+	Efficiency    *float64    `json:"efficiency,omitempty"` // battery round trip efficiency
 	Controllable  *bool       `json:"controllable,omitempty"`
 	Modes         []string    `json:"modes,omitempty"`
 	Suggestion    *Suggestion `json:"suggestion,omitempty"`

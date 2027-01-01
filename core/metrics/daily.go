@@ -50,7 +50,7 @@ type flowDay struct {
 
 // flowVersion is the version of what a day sums up to. Raise it with every
 // change to the attribution, the pricing or the fields of flowAcc.
-const flowVersion = 1
+const flowVersion = 2
 
 func (flowDay) TableName() string {
 	return "meters_flows_daily"

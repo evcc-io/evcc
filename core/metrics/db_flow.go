@@ -120,16 +120,16 @@ type batStock struct {
 	Pv       float64 `json:"s,omitempty"` // kWh charged from pv
 }
 
-// batteryEfficiency is the share of the charged energy a discharge gets back.
+// batteryEfficiency is the share of the charged energy a discharge gets back, unless metered.
 // Charged energy keeps its full cost and CO2, so a kWh out is dearer than a kWh in.
 var batteryEfficiency = 0.9
 
-func (b *batStock) charge(s flowSlot, from string, energy float64) {
+func (b *batStock) charge(s flowSlot, from string, energy, eta float64) {
 	c, p := s.price(from, energy)
-	stored := energy * batteryEfficiency
+	stored := energy * eta
 	b.Energy += stored
 	b.Cost += c
-	b.Priced += p * batteryEfficiency
+	b.Priced += p * eta
 
 	switch {
 	case from == Grid && s.Co2 != nil:
@@ -434,11 +434,15 @@ func stockAt(ts time.Time) (batStock, error) {
 	if err != nil {
 		return batStock{}, err
 	}
+	eff, err := newStockEfficiency(from, ts)
+	if err != nil {
+		return batStock{}, err
+	}
 	for _, s := range slots {
 		stock.discharge(&s)
 		attribute(s, func(from, to string, energy float64) {
 			if to == Battery {
-				stock.charge(s, from, energy)
+				stock.charge(s, from, energy, eff.at(s.Ts))
 			}
 		})
 	}
@@ -521,6 +525,11 @@ func accumulateSlots(from, to time.Time, stock batStock, each func(ts int64, sou
 		return nil, err
 	}
 
+	eff, err := newStockEfficiency(from, to)
+	if err != nil {
+		return nil, err
+	}
+
 	for _, s := range slots {
 		// the slot's loadpoints add up to their sink
 		slotEntities := perSlot[s.Ts]
@@ -545,7 +554,7 @@ func accumulateSlots(from, to time.Time, stock batStock, each func(ts int64, sou
 			if to != Home && to != Loadpoint {
 				f.Energy += energy
 				if to == Battery {
-					acc.Battery.charge(s, from, energy)
+					acc.Battery.charge(s, from, energy, eff.at(s.Ts))
 				}
 				return
 			}
