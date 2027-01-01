@@ -131,8 +131,7 @@ func formulaBody(formula string) (string, error) {
 	return formula[:start] + "return float64(" + formula[start:end] + ")" + formula[end:], nil
 }
 
-// effectiveCharges resolves the charge for ts in local time: the default charge
-// plus the charge of the matching zone, later zones win.
+// effectiveCharges resolves the charge for ts in local time; later zones win.
 func (t *embed) effectiveCharges(ts time.Time) float64 {
 	if len(t.chargesZones) == 0 {
 		return t.Charges

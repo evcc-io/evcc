@@ -27,7 +27,6 @@ func TestTotalPriceMatchingZone(t *testing.T) {
 	}
 	require.NoError(t, e.init())
 
-	// the zone adds to the default charge
 	ts := time.Date(2026, 1, 15, 2, 0, 0, 0, time.Local)
 	got := e.totalPrice(0.20, ts)
 	assert.InDelta(t, 0.20+0.50+0.10, got, 1e-9)

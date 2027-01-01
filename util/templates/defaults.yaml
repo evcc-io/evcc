@@ -743,7 +743,7 @@ presets:
         de: Aufschlagszonen
       help:
         de: Zeitabhängige Aufschläge, die zum Standardaufschlag hinzukommen.
-        en: Time-based grid fees that add to the default charge.
+        en: Time-based grid fees that add to the default surcharge.
     - name: tax
       type: float
       advanced: true
