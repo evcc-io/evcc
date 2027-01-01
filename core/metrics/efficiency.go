@@ -244,7 +244,7 @@ func (e *stockEfficiency) ceiling(ts int64) (float64, bool) {
 	e.at(ts)
 
 	var res float64
-	var inUse bool
+	var bounded bool
 	for i, socs := range e.socs {
 		soc, ok := socs[ts]
 		if !ok && !e.inUse[i] {
@@ -254,8 +254,8 @@ func (e *stockEfficiency) ceiling(ts int64) (float64, bool) {
 			return 0, false
 		}
 		res += min(100, max(0, *soc)) * e.perSoc[i]
-		inUse = true
+		bounded = true
 	}
 
-	return res, inUse
+	return res, bounded
 }
