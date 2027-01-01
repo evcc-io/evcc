@@ -166,6 +166,25 @@ func TestUsable(t *testing.T) {
 	assert.Equal(t, batteryEfficiency, roundTrip(ww))
 }
 
+// the newest windows lift the ceiling after an upgrade, they do not lower it
+func TestUsableCapacityChange(t *testing.T) {
+	windows := func(n int, capacity float64) []socWindow {
+		var ww []socWindow
+		for i := range n {
+			c, d := float64(i%4), float64(i%3)
+			ww = append(ww, socWindow{charged: c, discharged: d, soc: (90*c - 100*d) / capacity})
+		}
+		return ww
+	}
+
+	small, large := windows(200, 5), windows(efficiencyMinWindows, 10)
+	assert.InDelta(t, 0.1, usable(append(small, large...)), 1e-9, "upgrade")
+	assert.Less(t, usable(append(small, large[1:]...)), 0.1, "one window short")
+
+	small, large = windows(efficiencyMinWindows, 5), windows(200, 10)
+	assert.Greater(t, usable(append(large, small...)), 0.05, "downgrade")
+}
+
 // a round trip far below the default piles up energy unless the ceiling applies
 func TestStockFollowsCeiling(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))

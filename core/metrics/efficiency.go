@@ -118,13 +118,17 @@ func roundTrip(ww []socWindow) float64 {
 	return min(a/b, batteryEfficiency)
 }
 
-// usable is the energy a battery delivers per soc percent, 1/b of the fit. 0 without
+// usable is the energy a battery delivers per soc percent, 1/b of the fit. The larger of all
+// and the newest windows, as all of them lag for weeks after a capacity upgrade. 0 without
 // a fit or above 100% round trip, where the counters are off.
 func usable(ww []socWindow) float64 {
-	if a, b, ok := fit(ww); ok && a <= b {
-		return 1 / b
+	var res float64
+	for _, ww := range [][]socWindow{ww, ww[max(0, len(ww)-efficiencyMinWindows):]} {
+		if a, b, ok := fit(ww); ok && a <= b {
+			res = max(res, 1/b)
+		}
 	}
-	return 0
+	return res
 }
 
 // RoundTripEfficiency returns the battery's round trip efficiency as metered over the
