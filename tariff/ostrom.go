@@ -244,7 +244,7 @@ func (t *Ostrom) run(ctx context.Context, done chan error) {
 		params := url.Values{
 			"startDate":  {start.Format("2006-01-02T15:04:05.000Z07:00")},
 			"endDate":    {end.Format("2006-01-02T15:04:05.000Z07:00")},
-			"resolution": {"HOUR"},
+			"resolution": {"QUARTER_HOUR"},
 			"zip":        {t.zip},
 		}
 
@@ -259,12 +259,12 @@ func (t *Ostrom) run(ctx context.Context, done chan error) {
 			continue
 		}
 
-		data := make(api.Rates, 0, 48)
+		data := make(api.Rates, 0, 192)
 		for _, val := range res.Data {
 			ts := val.StartTimestamp.Local()
 			data = append(data, api.Rate{
 				Start: ts,
-				End:   ts.Add(time.Hour),
+				End:   ts.Add(15 * time.Minute),
 				Value: (val.Marketprice + val.AdditionalCost) / 100.0, // Both values include VAT
 			})
 		}
