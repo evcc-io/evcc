@@ -30,7 +30,7 @@ params:
       de: Preisentität
       en: Price Entity
     required: true
-    service: homeassistant/entities?uri={uri}&insecure={insecure}&domain=sensor,input_number
+    service: homeassistant/entities?uri={uri}&insecure={insecure}&domain=sensor,number,input_number
     example: sensor.electricity_price
     help:
       en: Entity ID for the current price per kWh in the currency set in evcc (e.g. 0.30, not 30 ct).
