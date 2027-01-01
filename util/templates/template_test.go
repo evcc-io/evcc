@@ -1,6 +1,7 @@
 package templates
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -267,6 +268,44 @@ func TestValidatePattern(t *testing.T) {
 			} else {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), "does not match required pattern")
+			}
+		})
+	}
+}
+
+func TestValidateNumber(t *testing.T) {
+	tmpl := &Template{
+		Params: []Param{
+			{Name: "int", Type: TypeInt},
+			{Name: "float", Type: TypeFloat},
+			{Name: "string"},
+		},
+	}
+
+	tests := []struct {
+		param string
+		value any
+		valid bool
+	}{
+		{"int", 50, true},
+		{"int", "50", true},
+		{"int", "", true},
+		{"int", "50 A", false},
+		{"float", 1.5, true},
+		{"float", "1.5", true},
+		{"float", "50", true},
+		{"float", "1,5", false},
+		{"float", "1.5 kWh", false},
+		{"string", "50 A", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%s=%v", tt.param, tt.value), func(t *testing.T) {
+			_, _, err := tmpl.RenderResult(Meter, RenderModeInstance, map[string]any{tt.param: tt.value})
+			if tt.valid {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "is not a valid "+tt.param)
 			}
 		})
 	}

@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/AlecAivazis/survey/v2"
@@ -31,14 +32,33 @@ func psaToken(brand string) (*oauth2.Token, error) {
 
 	var code string
 	prompt_code := &survey.Input{
-		Message: "Please enter your authorization code:",
+		Message: "Please enter your authorization code or redirect url:",
 	}
 	if err := survey.AskOne(prompt_code, &code, survey.WithValidator(survey.Required)); err != nil {
 		return nil, err
+	}
+
+	code = psaAuthCode(code)
+	if len(code) != 36 {
+		fmt.Printf("Warning: authorization code has unexpected length %d (expected 36)\n", len(code))
 	}
 
 	client := request.NewClient(util.NewLogger(brand))
 	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, client)
 
 	return oc.Exchange(ctx, code, oauth2.VerifierOption(cv))
+}
+
+// psaAuthCode extracts the authorization code from user input, which
+// may be the code itself or the full mymap://oauth2redirect/...?code=... url
+func psaAuthCode(s string) string {
+	s = strings.TrimSpace(s)
+
+	if u, err := url.Parse(s); err == nil {
+		if code := u.Query().Get("code"); code != "" {
+			return code
+		}
+	}
+
+	return s
 }

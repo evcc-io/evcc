@@ -10,30 +10,30 @@ import (
 	"time"
 
 	"dario.cat/mergo"
-	eebusapi "github.com/enbility/eebus-go/api"
-	service "github.com/enbility/eebus-go/service"
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	"github.com/enbility/eebus-go/usecases/cem/evcc"
-	"github.com/enbility/eebus-go/usecases/cem/evcem"
-	"github.com/enbility/eebus-go/usecases/cem/evsecc"
-	"github.com/enbility/eebus-go/usecases/cem/evsoc"
-	"github.com/enbility/eebus-go/usecases/cem/ohpcf"
-	"github.com/enbility/eebus-go/usecases/cem/opev"
-	"github.com/enbility/eebus-go/usecases/cem/oscev"
-	csplc "github.com/enbility/eebus-go/usecases/cs/lpc"
-	cslpp "github.com/enbility/eebus-go/usecases/cs/lpp"
-	eglpc "github.com/enbility/eebus-go/usecases/eg/lpc"
-	eglpp "github.com/enbility/eebus-go/usecases/eg/lpp"
-	"github.com/enbility/eebus-go/usecases/ma/mdt"
-	"github.com/enbility/eebus-go/usecases/ma/mgcp"
-	"github.com/enbility/eebus-go/usecases/ma/mpc"
-	shipapi "github.com/enbility/ship-go/api"
-	"github.com/enbility/ship-go/mdns"
-	shiputil "github.com/enbility/ship-go/util"
-	spineapi "github.com/enbility/spine-go/api"
-	"github.com/enbility/spine-go/model"
-	"github.com/enbility/spine-go/spine"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	service "github.com/evcc-io/eebus-go/service"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	"github.com/evcc-io/eebus-go/usecases/cem/evcc"
+	"github.com/evcc-io/eebus-go/usecases/cem/evcem"
+	"github.com/evcc-io/eebus-go/usecases/cem/evsecc"
+	"github.com/evcc-io/eebus-go/usecases/cem/ohpcf"
+	"github.com/evcc-io/eebus-go/usecases/cem/opev"
+	"github.com/evcc-io/eebus-go/usecases/cem/oscev"
+	csplc "github.com/evcc-io/eebus-go/usecases/cs/lpc"
+	cslpp "github.com/evcc-io/eebus-go/usecases/cs/lpp"
+	eglpc "github.com/evcc-io/eebus-go/usecases/eg/lpc"
+	eglpp "github.com/evcc-io/eebus-go/usecases/eg/lpp"
+	"github.com/evcc-io/eebus-go/usecases/ma/evsoc"
+	"github.com/evcc-io/eebus-go/usecases/ma/mdt"
+	"github.com/evcc-io/eebus-go/usecases/ma/mgcp"
+	"github.com/evcc-io/eebus-go/usecases/ma/mpc"
 	"github.com/evcc-io/evcc/util"
+	shipapi "github.com/evcc-io/ship-go/api"
+	"github.com/evcc-io/ship-go/mdns"
+	shiputil "github.com/evcc-io/ship-go/util"
+	spineapi "github.com/evcc-io/spine-go/api"
+	"github.com/evcc-io/spine-go/model"
+	"github.com/evcc-io/spine-go/spine"
 )
 
 type Device interface {
@@ -46,7 +46,7 @@ type CustomerEnergyManagement struct {
 	EvseCC ucapi.CemEVSECCInterface
 	EvCC   ucapi.CemEVCCInterface
 	EvCem  ucapi.CemEVCEMInterface
-	EvSoc  ucapi.CemEVSOCInterface
+	EvSoc  ucapi.MaEVSOCInterface
 	OpEV   ucapi.CemOPEVInterface
 	OscEV  ucapi.CemOSCEVInterface
 	OHPCF  ucapi.CemOHPCFInterface
@@ -315,8 +315,8 @@ func NewServer(other Config) (*EEBus, error) {
 
 		// controllable system
 		c.cs = ControllableSystem{
-			CsLPCInterface: csplc.NewLPC(localEntity, c.ucCallback),
-			CsLPPInterface: cslpp.NewLPP(localEntity, c.ucCallback),
+			CsLPCInterface: csplc.NewLPC(localEntity, c.ucCallback, true),
+			CsLPPInterface: cslpp.NewLPP(localEntity, c.ucCallback, true),
 		}
 	}
 

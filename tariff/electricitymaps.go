@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -37,10 +38,10 @@ type CarbonIntensitySlot struct {
 var _ api.Tariff = (*ElectricityMaps)(nil)
 
 func init() {
-	registry.Add("electricitymaps", NewElectricityMapsFromConfig)
+	registry.AddCtx("electricitymaps", NewElectricityMapsFromConfig)
 }
 
-func NewElectricityMapsFromConfig(other map[string]any) (api.Tariff, error) {
+func NewElectricityMapsFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	cc := struct {
 		Uri   string
 		Token string
@@ -70,20 +71,20 @@ func NewElectricityMapsFromConfig(other map[string]any) (api.Tariff, error) {
 		}),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *ElectricityMaps) run(done chan error) {
+func (t *ElectricityMaps) run(ctx context.Context, done chan error) {
 	var once sync.Once
 
 	uri := fmt.Sprintf("%s/carbon-intensity/forecast?zone=%s", t.uri, t.zone)
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		var res CarbonIntensity
 
 		if err := backoff.Retry(func() error {
 			return backoffPermanentError(t.GetJSON(uri, &res))
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if res.Error != "" {
 				err = errors.New(res.Error)
 			}

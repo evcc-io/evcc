@@ -19,7 +19,7 @@ test.describe("smart cost reset warning", async () => {
 
     await page.goto("/");
     const loadpoint = page.getByTestId("loadpoint").first();
-    await loadpoint.getByTestId("loadpoint-settings-button").last().click();
+    await loadpoint.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal").first();
     await expect(modal).toBeVisible();
 

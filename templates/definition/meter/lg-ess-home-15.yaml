@@ -28,6 +28,8 @@ params:
       en: ID of the LG ESS HOME inverter.
       de: Nummer des LG ESS HOME Wechselrichters.
   - preset: battery-params
+  - name: minsoc+set
+  - name: maxsoc+set
 render: |
   type: lgess15
   usage: {{ .usage }}

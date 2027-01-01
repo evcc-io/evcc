@@ -50,12 +50,12 @@ params:
     help:
       en: optional product identifier of the energy site, use to override autodetection
       de: optionale Product ID dieser Energy Site, zum Übersteuern der automatischen Erkennung
-  - name: minsoc
+  - name: minsoc+set
     default: 20
     advanced: true
     help:
-      de: Backup-Reserve, die evcc im Normalbetrieb wiederherstellt
-      en: Backup reserve evcc restores in normal operation
+      de: ... Wird im Normalbetrieb als Backup-Reserve genutzt.
+      en: ... Used as backup reserve in normal operation.
   - name: maxsoc
     deprecated: true
   - name: maxchargepower

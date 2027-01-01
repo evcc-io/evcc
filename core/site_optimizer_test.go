@@ -733,6 +733,26 @@ func TestCoarsenHorizon(t *testing.T) {
 	assert.InDelta(t, float32(4*47), lo.Sum(short.TimeSeries.Gt), 0.1)
 }
 
+func TestCoarsenHorizonConstantPrice(t *testing.T) {
+	now := time.Date(2025, 1, 1, 7, 14, 32, 0, time.Local) // first slot is 28s
+	minLen := 1 + 4*60
+	dt := timeSteps(minLen, now)
+
+	series := func(v float32) []float32 { return lo.RepeatBy(minLen, func(int) float32 { return v }) }
+	req := optimizer.OptimizationInput{
+		TimeSeries: optimizer.TimeSeries{Dt: dt, PN: series(0.00032), PE: series(0.00008)},
+	}
+	details := requestDetails{Timestamps: asTimestamps(dt, now)}
+
+	coarsenHorizon(&req, &details, defaultCoarseSlotsAfter)
+	res := req.TimeSeries
+
+	require.Less(t, len(res.Dt), minLen)
+	require.Equal(t, 28, res.Dt[0])
+	assert.Equal(t, []float32{0.00032}, lo.Uniq(res.PN))
+	assert.Equal(t, []float32{0.00008}, lo.Uniq(res.PE))
+}
+
 func TestCoarsenHorizonCap(t *testing.T) {
 	now := time.Date(2025, 1, 1, 7, 23, 0, 0, time.Local)
 	minLen := 1 + 4*60
@@ -1317,7 +1337,10 @@ func TestOptimizerChargingStrategy(t *testing.T) {
 }
 
 func TestEndOfHorizonValue(t *testing.T) {
-	const eta = 0.9
+	const (
+		eta   = 0.9
+		later = 0.4
+	)
 
 	for _, tc := range []struct {
 		name      string
@@ -1325,14 +1348,43 @@ func TestEndOfHorizonValue(t *testing.T) {
 		canExport bool
 		want      float32
 	}{
-		{"battery, export below import", 0.3, 0.08, true, 0.3 * eta * 0.99},
-		{"battery, export above import", 0.3, 0.33, true, 0.33 / eta * 1.01},
+		{"battery, export below import", 0.3, 0.08, true, later * eta * 0.99},
+		{"battery, export above later", 0.3, 0.45, true, 0.45 / eta * 1.01},
 		{"vehicle, export below import", 0.3, 0.08, false, 0.3 * eta * 0.99},
 		{"vehicle, export above import", 0.3, 0.33, false, 0.3 * eta * 0.99},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := endOfHorizonValue([]float32{tc.pN, 2 * tc.pN}, []float32{tc.pE, 2 * tc.pE}, eta, tc.canExport)
+			got := endOfHorizonValue([]float32{tc.pN, 2 * tc.pN}, []float32{tc.pE, 2 * tc.pE}, later, eta, tc.canExport)
 			assert.InDelta(t, tc.want, got, 1e-6)
+		})
+	}
+}
+
+func TestPriceBeyondHorizon(t *testing.T) {
+	const day = 96
+
+	// one price per day: 0.1, 0.2, 0.3, with a peak in the last quarter of the day
+	grid := make(api.Rates, 3*day)
+	for i := range grid {
+		grid[i].Value = float64(1+i/day) / 10
+		if i%day >= day*3/4 {
+			grid[i].Value++
+		}
+	}
+
+	for _, tc := range []struct {
+		name   string
+		known  int
+		minLen int
+		want   float32
+	}{
+		{"short horizon, nothing beyond", 80, 80, 0.1e-3},
+		{"last day of the horizon", 2 * day, 2 * day, 0.2e-3},
+		{"day after the horizon", 3 * day, day, 0.2e-3},
+		{"less than a day beyond", day + 80, day, 0.2e-3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.InDelta(t, tc.want, priceBeyondHorizon(grid[:tc.known], tc.minLen), 1e-9)
 		})
 	}
 }
@@ -1954,4 +2006,22 @@ func TestOptimizerAuth(t *testing.T) {
 		optimizerAuth(req)
 		assert.Equal(t, tc.want, req.Header.Get("Authorization"), tc.target)
 	}
+}
+
+func TestCurrentRatesOutdated(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	now := time.Now()
+	rr := api.Rates{
+		{Start: now.Add(-time.Hour), End: now.Add(-time.Minute), Value: 1},
+		{Start: now.Add(-time.Minute), End: now.Add(time.Hour), Value: 2},
+	}
+
+	outdated := api.NewMockTariff(ctrl)
+	outdated.EXPECT().Rates().Return(rr, api.ErrOutdated)
+	assert.Equal(t, rr[1:], currentRates(outdated), "outdated rates still usable")
+
+	failed := api.NewMockTariff(ctrl)
+	failed.EXPECT().Rates().Return(rr, errors.New("foo"))
+	assert.Empty(t, currentRates(failed))
 }

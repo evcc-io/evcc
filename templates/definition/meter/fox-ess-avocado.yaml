@@ -27,17 +27,26 @@ params:
   - name: capacity
     default: 2.11 # kWh
   - name: minsoc
-    default: 10
-    required: true
+    default:
+      source: modbus
+      register:
+        address: 46609 # Minimum SOC
+        type: holding
+        decode: uint16
   - name: maxsoc
-    default: 100
-    required: true
-  - name: maxchargepower
+    default:
+      source: modbus
+      register:
+        address: 46610 # Maximum SOC
+        type: holding
+        decode: uint16
+  - name: maxchargepower+set
     default: 1200
     required: true
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     default: 800
     required: true
+  - name: gridchargepower+set
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -182,24 +191,6 @@ render: |
                 address: 46001 # Remote Control Mode
                 type: writesingle
                 encoding: uint16
-          - source: const
-            value: {{ .minsoc }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 46609 # Minimum SOC
-                type: writesingle
-                encoding: uint16
-          - source: const
-            value: {{ .maxsoc }}
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 46610 # Maximum SOC
-                type: writesingle
-                encoding: uint16
       - case: 2 # holddischarge - stop battery discharge
         set:
           source: sequence
@@ -254,7 +245,7 @@ render: |
                 type: writesingle
                 encoding: uint16
           - source: const
-            value: {{ .maxchargepower }}
+            value: {{ include "gridchargepower-setpoint" . }}
             set:
               source: modbus
               {{- include "modbus" . | indent 12 }}
@@ -293,5 +284,9 @@ render: |
                 address: 46003 # Remote Active Power
                 type: writemultiple
                 encoding: int32
-  {{- include "battery-params" . }}
+  {{- include "battery-capacity" . }}
+  minsoc: {{ .minsoc:default }}
+  maxsoc: {{ .maxsoc:default }}
+  {{- include "battery-power" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

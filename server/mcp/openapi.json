@@ -1386,9 +1386,9 @@
       "post": {
         "operationId": "setSolarAdjusted",
         "summary": "Adjust solar forecast",
-        "description": "Adjust the solar forecast to real production data of the current day.",
+        "description": "Adjust the solar forecast to real production data of the past weeks.",
         "tags": [
-          "experimental"
+          "tariffs"
         ],
         "parameters": [
           {
@@ -1570,7 +1570,7 @@
     "/session/{id}": {
       "parameters": [
         {
-          "$ref": "#/components/parameters/id"
+          "$ref": "#/components/parameters/sessionId"
         }
       ],
       "put": {
@@ -3404,7 +3404,7 @@
           "type": "object",
           "properties": {
             "id": {
-              "$ref": "#/components/schemas/Id"
+              "$ref": "#/components/schemas/SessionId"
             },
             "created": {
               "$ref": "#/components/schemas/Timestamp"
@@ -3569,6 +3569,12 @@
       },
       "Id": {
         "description": "Loadpoint index starting at 1.",
+        "type": "integer",
+        "example": 1,
+        "minimum": 1
+      },
+      "SessionId": {
+        "description": "Session id, as returned by GET /sessions.",
         "type": "integer",
         "example": 1,
         "minimum": 1
@@ -4544,24 +4550,6 @@
           }
         ]
       },
-      "EnergyByDay": {
-        "description": "Expected solar production energy of a day.",
-        "type": "object",
-        "properties": {
-          "energy": {
-            "description": "Expected production energy in kWh.",
-            "type": "number"
-          },
-          "complete": {
-            "description": "Forecast data covers the whole day.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "energy",
-          "complete"
-        ]
-      },
       "TimeseriesEntry": {
         "description": "A forecast value at a point in time as [ts, val] array. ts is unix seconds, val is power in W.",
         "type": "array",
@@ -4571,31 +4559,42 @@
         "minItems": 2,
         "maxItems": 2
       },
+      "EnergyByDay": {
+        "description": "Expected solar production energy of a day.",
+        "type": "object",
+        "properties": {
+          "ts": {
+            "description": "Start of the day in unix seconds.",
+            "type": "number"
+          },
+          "energy": {
+            "description": "Expected production energy in Wh. Today counts from now on.",
+            "type": "number"
+          },
+          "complete": {
+            "description": "Forecast data reaches the end of the day.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ts",
+          "energy",
+          "complete"
+        ]
+      },
       "SolarDetails": {
-        "description": "Solar production forecast.",
+        "description": "Solar production forecast per day.",
         "type": "object",
         "properties": {
           "scale": {
             "description": "Correction factor applied to the forecast based on past production.",
             "type": "number"
           },
-          "today": {
-            "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production today."
-          },
-          "tomorrow": {
-            "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production tomorrow."
-          },
-          "dayAfterTomorrow": {
-            "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production the day after tomorrow."
-          },
-          "timeseries": {
-            "description": "Expected production power over time.",
+          "days": {
+            "description": "Expected production per day, starting today. Adjusted to real production data if enabled.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TimeseriesEntry"
+              "$ref": "#/components/schemas/EnergyByDay"
             }
           }
         }
@@ -4619,8 +4618,15 @@
             }
           },
           "solar": {
+            "description": "Solar production forecast. Expected power over time. Adjusted to real production data if enabled.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeseriesEntry"
+            }
+          },
+          "solarDetails": {
             "$ref": "#/components/schemas/SolarDetails",
-            "description": "Solar production forecast."
+            "description": "Solar production forecast per day."
           },
           "planner": {
             "description": "Charging cost forecast used by the plan optimizer per time slot.",
@@ -6364,7 +6370,7 @@
             "type": "boolean"
           },
           "solarAdjusted": {
-            "description": "Solar forecast is adjusted to real production data (experimental).",
+            "description": "Solar forecast is adjusted to real production data.",
             "type": "boolean"
           },
           "batteryGridChargeLimit": {
@@ -6545,6 +6551,15 @@
           "$ref": "#/components/schemas/Id"
         }
       },
+      "sessionId": {
+        "name": "id",
+        "description": "Session id, as returned by GET /sessions",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/SessionId"
+        }
+      },
       "phases": {
         "name": "phases",
         "description": "Number of phases. (0: auto, 1: 1-phase, 3: 3-phase)",
@@ -6697,7 +6712,7 @@
       },
       "enable": {
         "name": "enable",
-        "description": "Charging mode.",
+        "description": "Enable (true) or disable (false).",
         "in": "path",
         "required": true,
         "schema": {

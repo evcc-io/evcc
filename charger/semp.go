@@ -172,17 +172,12 @@ func NewSEMP(ctx context.Context, uri, deviceID string, cache time.Duration) (ap
 
 // heartbeat ensures that device control updates are sent at least once per minute
 func (wb *SEMP) heartbeat(ctx context.Context) {
-	for tick := time.NewTicker(time.Second); ; {
-		select {
-		case <-tick.C:
-			// Check if we need to send an update
-			if time.Since(wb.conn.Updated()) >= time.Minute {
-				if err := wb.conn.SendDeviceControl(wb.deviceID, wb.calcPower(wb.enabled, wb.current, wb.phases)); err != nil {
-					wb.log.ERROR.Printf("heartbeat: failed to send update: %v", err)
-				}
+	for range util.WaitTicks(ctx, time.Second) {
+		// Check if we need to send an update
+		if time.Since(wb.conn.Updated()) >= time.Minute {
+			if err := wb.conn.SendDeviceControl(wb.deviceID, wb.calcPower(wb.enabled, wb.current, wb.phases)); err != nil {
+				wb.log.ERROR.Printf("heartbeat: failed to send update: %v", err)
 			}
-		case <-ctx.Done():
-			return
 		}
 	}
 }

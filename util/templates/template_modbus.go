@@ -11,6 +11,15 @@ import (
 //go:embed modbus.tpl
 var modbusTmpl string
 
+// ModbusParamByName returns the definition of a modbus parameter
+func ModbusParamByName(name string) (int, Param) {
+	defs := ConfigDefaults.Modbus.Definitions
+	if i := slices.IndexFunc(defs, func(p Param) bool { return p.Name == name }); i >= 0 {
+		return i, defs[i]
+	}
+	return -1, Param{}
+}
+
 // ModbusParams adds the modbus parameters' default values
 func (t *Template) ModbusParams(modbusType string, values map[string]any) {
 	if len(t.ModbusChoices()) == 0 {

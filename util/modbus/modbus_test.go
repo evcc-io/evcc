@@ -2,13 +2,19 @@ package modbus
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/evcc-io/ship-go/cert"
 	gridx "github.com/grid-x/modbus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -102,6 +108,8 @@ func TestSettingsProtocol(t *testing.T) {
 		res Protocol
 	}{
 		{Settings{UDP: true}, Udp},
+		{Settings{UDP: true, RTU: new(false)}, UdpMBAP},
+		{Settings{UDP: true, RTU: new(true)}, Udp},
 		{Settings{RTU: new(true)}, Rtu},
 		{Settings{Device: "foo"}, Rtu},
 		{Settings{URI: "foo"}, Tcp},
@@ -111,6 +119,79 @@ func TestSettingsProtocol(t *testing.T) {
 	for _, tc := range tc {
 		require.Equal(t, tc.res, tc.Protocol(), tc)
 	}
+}
+
+func TestMBAPOverUDP(t *testing.T) {
+	server, err := net.ListenPacket("udp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer server.Close()
+
+	requests := make(chan []byte, 1)
+	go func() {
+		request := make([]byte, mbapUDPMaxSize)
+		n, addr, err := server.ReadFrom(request)
+		if err != nil {
+			return
+		}
+		request = request[:n]
+		requests <- request
+
+		response := append([]byte(nil), request[:7]...)
+		response = append(response, 3, 2, 0x12, 0x34)
+		response[4] = 0
+		response[5] = 5
+		_, _ = server.WriteTo(response, addr)
+	}()
+
+	conn, err := NewConnection(t.Context(), server.LocalAddr().String(), "", "", 0, UdpMBAP, 1)
+	require.NoError(t, err)
+
+	registers, err := conn.ReadHoldingRegisters(0x3034, 1)
+	require.NoError(t, err)
+	assert.Equal(t, []byte{0x12, 0x34}, registers)
+
+	request := <-requests
+	require.Len(t, request, 12)
+	assert.Equal(t, []byte{0, 0}, request[2:4], "expected MBAP protocol identifier")
+	assert.Equal(t, byte(1), request[6], "expected unit id")
+	assert.Equal(t, byte(3), request[7], "expected holding-register function code")
+	assert.Equal(t, []byte{0x30, 0x34}, request[8:10], "expected register address")
+}
+
+func TestMBAPOverUDPSkipsInvalidDatagrams(t *testing.T) {
+	server, err := net.ListenPacket("udp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer server.Close()
+
+	go func() {
+		request := make([]byte, mbapUDPMaxSize)
+		n, addr, err := server.ReadFrom(request)
+		if err != nil {
+			return
+		}
+		request = request[:n]
+
+		response := append([]byte(nil), request[:7]...)
+		response = append(response, 3, 2, 0x12, 0x34)
+		response[4], response[5] = 0, 5
+
+		stale := append([]byte(nil), response...)
+		stale[1]++
+
+		short := append([]byte(nil), response[:len(response)-1]...)
+
+		_, _ = server.WriteTo(response[:3], addr)
+		_, _ = server.WriteTo(stale, addr)
+		_, _ = server.WriteTo(short, addr)
+		_, _ = server.WriteTo(response, addr)
+	}()
+
+	conn, err := NewConnection(t.Context(), server.LocalAddr().String(), "", "", 0, UdpMBAP, 1)
+	require.NoError(t, err)
+
+	registers, err := conn.ReadHoldingRegisters(0x3034, 1)
+	require.NoError(t, err)
+	assert.Equal(t, []byte{0x12, 0x34}, registers)
 }
 
 func TestTLSSettings(t *testing.T) {
@@ -141,6 +222,83 @@ func TestTLSVerify(t *testing.T) {
 	_, err = conn.ReadHoldingRegisters(0, 1)
 	require.Error(t, err) // not a modbus server
 	require.NotContains(t, err.Error(), "certificate")
+}
+
+// TestTLSClientCertificate ensures a client certificate is only presented by the connection it is configured for
+func TestTLSClientCertificate(t *testing.T) {
+	srv := httptest.NewUnstartedServer(nil)
+	seen := make(chan [][]byte, 1)
+	srv.TLS = &tls.Config{
+		MaxVersion: tls.VersionTLS12,
+		ClientAuth: tls.RequestClientCert,
+		VerifyPeerCertificate: func(certs [][]byte, _ [][]*x509.Certificate) error {
+			seen <- certs
+			return nil
+		},
+	}
+
+	newCertificate := func() (tls.Certificate, Settings) {
+		c, err := cert.CreateCertificate("", "evcc", "DE", "evcc")
+		require.NoError(t, err)
+		key, err := x509.MarshalPKCS8PrivateKey(c.PrivateKey)
+		require.NoError(t, err)
+
+		return c, Settings{
+			URI: srv.Listener.Addr().String(), ID: 1, TLS: true, Insecure: true,
+			ClientCert: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Certificate[0]})),
+			ClientKey:  string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key})),
+		}
+	}
+
+	client, with := newCertificate()
+	other, withOther := newCertificate()
+
+	// announce an unrelated CA
+	ca, err := x509.ParseCertificate(other.Certificate[0])
+	require.NoError(t, err)
+	srv.TLS.ClientCAs = x509.NewCertPool()
+	srv.TLS.ClientCAs.AddCert(ca)
+
+	srv.StartTLS()
+	defer srv.Close()
+
+	without := with
+	without.ClientCert, without.ClientKey = "", ""
+
+	// all connections share the uri
+	for _, tc := range []struct {
+		cfg  Settings
+		want [][]byte
+	}{
+		{without, nil},
+		{with, client.Certificate},
+		{withOther, other.Certificate},
+	} {
+		conn, err := tc.cfg.Connection(t.Context())
+		require.NoError(t, err)
+		require.NoError(t, conn.physical.Connection.(*meters.TCP).Handler.Connect())
+
+		var got [][]byte
+		select {
+		case got = <-seen:
+		default:
+		}
+		require.ElementsMatch(t, tc.want, got)
+	}
+
+	mismatch := with
+	mismatch.ClientKey = withOther.ClientKey
+	_, err = mismatch.Connection(t.Context())
+	require.Error(t, err)
+
+	noTLS := with
+	noTLS.TLS, noTLS.Insecure = false, false
+	_, err = noTLS.Connection(t.Context())
+	require.Error(t, err)
+
+	b, err := json.Marshal(with)
+	require.NoError(t, err)
+	require.NotContains(t, string(b), "BEGIN", "not published with the proxy settings")
 }
 
 func TestIsException(t *testing.T) {

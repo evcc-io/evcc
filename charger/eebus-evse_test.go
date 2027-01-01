@@ -5,16 +5,16 @@ import (
 	"testing"
 	"time"
 
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	evccuc "github.com/enbility/eebus-go/usecases/cem/evcc"
-	evcemuc "github.com/enbility/eebus-go/usecases/cem/evcem"
-	"github.com/enbility/eebus-go/usecases/mocks"
-	spineapi "github.com/enbility/spine-go/api"
-	spinemocks "github.com/enbility/spine-go/mocks"
-	"github.com/enbility/spine-go/model"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	evccuc "github.com/evcc-io/eebus-go/usecases/cem/evcc"
+	evcemuc "github.com/evcc-io/eebus-go/usecases/cem/evcem"
+	"github.com/evcc-io/eebus-go/usecases/mocks"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
+	spineapi "github.com/evcc-io/spine-go/api"
+	spinemocks "github.com/evcc-io/spine-go/mocks"
+	"github.com/evcc-io/spine-go/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -139,6 +139,11 @@ func ackWrite(_ spineapi.EntityRemoteInterface, _ []ucapi.LoadLimitsPhase, resul
 	resultCB(model.ResultDataType{}, model.MsgCounterType(0))
 }
 
+// ackCombinedWrite is ackWrite for WriteLoadControlLimitsWithRecommendations
+func ackCombinedWrite(_ spineapi.EntityRemoteInterface, _, _ []ucapi.LoadLimitsPhase, resultCB func(model.ResultDataType, model.MsgCounterType)) {
+	resultCB(model.ResultDataType{}, model.MsgCounterType(0))
+}
+
 func TestWriteCurrentLimitData_OpevOnly(t *testing.T) {
 	eebus, opev, oscev, evEntity := newTestEEBus(t)
 	_ = eebus
@@ -163,18 +168,17 @@ func TestWriteCurrentLimitData_OpevAndOscev(t *testing.T) {
 	// Both available, current = 10A (between min and max)
 	opev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
 	opev.EXPECT().CurrentLimits(evEntity).Return(opevLimits3p(6, 16, 0))
-	opev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
-		// OPEV: active at 10A (below max of 16)
-		return len(limits) == 3 && limits[0].IsActive && limits[0].Value == 10
-	}), mock.Anything).Run(ackWrite).Return(nil, nil)
 
 	oscev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
 	oscev.EXPECT().LoadControlLimits(evEntity).Return([]ucapi.LoadLimitsPhase{}, nil)
 	oscev.EXPECT().CurrentLimits(evEntity).Return(opevLimits3p(2, 16, 0))
-	oscev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
+	opev.EXPECT().WriteLoadControlLimitsWithRecommendations(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
+		// OPEV: active at 10A (below max of 16)
+		return len(limits) == 3 && limits[0].IsActive && limits[0].Value == 10
+	}), mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
 		// OSCEV: active at 10A (>= min of 2, recommendation to charge)
 		return len(limits) == 3 && limits[0].IsActive && limits[0].Value == 10
-	}), mock.Anything).Run(ackWrite).Return(nil, nil)
+	}), mock.Anything).Run(ackCombinedWrite).Return(nil, nil)
 
 	err := eebus.writeCurrentLimitData(evEntity, 10)
 	require.NoError(t, err)
@@ -187,18 +191,17 @@ func TestWriteCurrentLimitData_AtMax(t *testing.T) {
 	// Current equals max limit
 	opev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
 	opev.EXPECT().CurrentLimits(evEntity).Return(opevLimits3p(6, 16, 0))
-	opev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
-		// OPEV: inactive at max (no restriction needed)
-		return len(limits) == 3 && !limits[0].IsActive && limits[0].Value == 16
-	}), mock.Anything).Run(ackWrite).Return(nil, nil)
 
 	oscev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
 	oscev.EXPECT().LoadControlLimits(evEntity).Return([]ucapi.LoadLimitsPhase{}, nil)
 	oscev.EXPECT().CurrentLimits(evEntity).Return(opevLimits3p(2, 16, 0))
-	oscev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
+	opev.EXPECT().WriteLoadControlLimitsWithRecommendations(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
+		// OPEV: inactive at max (no restriction needed)
+		return len(limits) == 3 && !limits[0].IsActive && limits[0].Value == 16
+	}), mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
 		// OSCEV: active at 16A (>= min, recommend charging)
 		return len(limits) == 3 && limits[0].IsActive && limits[0].Value == 16
-	}), mock.Anything).Run(ackWrite).Return(nil, nil)
+	}), mock.Anything).Run(ackCombinedWrite).Return(nil, nil)
 
 	err := eebus.writeCurrentLimitData(evEntity, 16)
 	require.NoError(t, err)
@@ -225,18 +228,17 @@ func TestWriteCurrentLimitData_Disable(t *testing.T) {
 	// Current = 0 (disable charging)
 	opev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
 	opev.EXPECT().CurrentLimits(evEntity).Return(opevLimits3p(6, 16, 0))
-	opev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
-		// OPEV: active at 0A (hard stop)
-		return len(limits) == 3 && limits[0].IsActive && limits[0].Value == 0
-	}), mock.Anything).Run(ackWrite).Return(nil, nil)
 
 	oscev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
 	oscev.EXPECT().LoadControlLimits(evEntity).Return([]ucapi.LoadLimitsPhase{}, nil)
 	oscev.EXPECT().CurrentLimits(evEntity).Return(opevLimits3p(2, 16, 0))
-	oscev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
+	opev.EXPECT().WriteLoadControlLimitsWithRecommendations(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
+		// OPEV: active at 0A (hard stop)
+		return len(limits) == 3 && limits[0].IsActive && limits[0].Value == 0
+	}), mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
 		// OSCEV: inactive at 0A (no recommendation, < min)
 		return len(limits) == 3 && !limits[0].IsActive && limits[0].Value == 0
-	}), mock.Anything).Run(ackWrite).Return(nil, nil)
+	}), mock.Anything).Run(ackCombinedWrite).Return(nil, nil)
 
 	err := eebus.writeCurrentLimitData(evEntity, 0)
 	require.NoError(t, err)
@@ -275,6 +277,27 @@ func TestWriteCurrentLimitData_OscevNoLimitData(t *testing.T) {
 
 	err := eebus.writeCurrentLimitData(evEntity, 10)
 	require.NoError(t, err)
+}
+
+// a charger rejecting the recommendation must still receive the obligation
+func TestWriteCurrentLimitData_CombinedRejected(t *testing.T) {
+	eebus, opev, oscev, evEntity := newTestEEBus(t)
+
+	opev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
+	opev.EXPECT().CurrentLimits(evEntity).Return(opevLimits3p(6, 16, 0))
+	oscev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
+	oscev.EXPECT().LoadControlLimits(evEntity).Return([]ucapi.LoadLimitsPhase{}, nil)
+	oscev.EXPECT().CurrentLimits(evEntity).Return(opevLimits3p(2, 16, 0))
+
+	opev.EXPECT().WriteLoadControlLimitsWithRecommendations(evEntity, mock.Anything, mock.Anything, mock.Anything).
+		Run(func(_ spineapi.EntityRemoteInterface, _, _ []ucapi.LoadLimitsPhase, resultCB func(model.ResultDataType, model.MsgCounterType)) {
+			resultCB(model.ResultDataType{ErrorNumber: new(model.ErrorNumberTypeCommandRejected)}, model.MsgCounterType(0))
+		}).Return(nil, nil).Once()
+	opev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
+		return len(limits) == 3 && limits[0].IsActive && limits[0].Value == 10
+	}), mock.Anything).Run(ackWrite).Return(nil, nil).Once()
+
+	require.NoError(t, eebus.writeCurrentLimitData(evEntity, 10))
 }
 
 func TestWriteCurrentLimitData_OpevNotAvailable(t *testing.T) {
@@ -581,6 +604,64 @@ func TestEEBusMinMaxCommunicationStandard(t *testing.T) {
 			}
 		})
 	}
+}
+
+// the pause limit must be written again when the EV falls back from ISO15118 to IEC61851 (#37618)
+func TestEEBusCommunicationStandardFallback(t *testing.T) {
+	const (
+		iec = model.DeviceConfigurationKeyValueStringTypeIEC61851
+		iso = model.DeviceConfigurationKeyValueStringTypeISO151182ED2
+	)
+
+	eebus, opev, oscev, evEntity := newTestEEBus(t)
+	evcc := mocks.NewCemEVCCInterface(t)
+	eebus.cem.EvCC = evcc
+
+	evcc.EXPECT().EVConnected(evEntity).Return(true)
+	evcc.EXPECT().ChargeState(evEntity).Return(ucapi.EVChargeStateTypePaused, nil)
+
+	opev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(true)
+	opev.EXPECT().CurrentLimits(evEntity).Return(opevLimits3p(6, 16, 0))
+	oscev.EXPECT().IsScenarioAvailableAtEntity(evEntity, uint(1)).Return(false)
+
+	opev.EXPECT().WriteLoadControlLimits(evEntity, mock.MatchedBy(func(limits []ucapi.LoadLimitsPhase) bool {
+		return len(limits) == 3 && limits[0].IsActive && limits[0].Value == 0
+	}), mock.Anything).Run(ackWrite).Return(nil, nil)
+
+	status := func(writes int) {
+		t.Helper()
+		res, err := eebus.Status()
+		require.NoError(t, err)
+		assert.Equal(t, api.StatusB, res)
+		opev.AssertNumberOfCalls(t, "WriteLoadControlLimits", writes)
+	}
+
+	update := func(standard model.DeviceConfigurationKeyValueStringType) {
+		evcc.EXPECT().CommunicationStandard(evEntity).Return(standard, nil).Once()
+		eebus.UseCaseEvent(nil, evEntity, evccuc.DataUpdateCommunicationStandard)
+	}
+
+	// initial limit after connect
+	eebus.UseCaseEvent(nil, evEntity, evccuc.EvConnected)
+	update(iec)
+	status(1)
+
+	// upgrade to ISO15118 does not write again
+	update(iso)
+	status(1)
+
+	// fallback writes once
+	update(iec)
+	status(2)
+	status(2)
+
+	// a new session does not inherit the previous standard
+	update(iso)
+	eebus.UseCaseEvent(nil, evEntity, evccuc.EvDisconnected)
+	eebus.UseCaseEvent(nil, evEntity, evccuc.EvConnected)
+	status(3)
+	update(iec)
+	status(3)
 }
 
 // some devices (e.g. Porsche PMCC) report the identification only briefly during the

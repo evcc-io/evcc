@@ -1,5 +1,7 @@
 package porsche
 
+// upstream: https://github.com/CJNE/pyporscheconnectapi
+
 import "golang.org/x/oauth2"
 
 // Porsche Connect "PPA" app backend, as used by the official My Porsche app.

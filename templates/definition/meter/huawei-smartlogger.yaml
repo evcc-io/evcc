@@ -29,6 +29,9 @@ render: |
       address: 32278 # Active power
       type: holding
       decode: int32
+    block: # 32272-32279
+      register: 32272
+      count: 8
     scale: 1
   energy:
     source: modbus
@@ -53,6 +56,9 @@ render: |
       address: 32272 # Huawei phase A grid current
       type: holding
       decode: int32
+    block: # 32272-32279
+      register: 32272
+      count: 8
     scale: 0.1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -60,6 +66,9 @@ render: |
       address: 32274 # Huawei phase B grid current
       type: holding
       decode: int32
+    block: # 32272-32279
+      register: 32272
+      count: 8
     scale: 0.1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -67,6 +76,9 @@ render: |
       address: 32276 # Huawei phase C grid current
       type: holding
       decode: int32
+    block: # 32272-32279
+      register: 32272
+      count: 8
     scale: 0.1
   {{- end }}
   {{- if eq .usage "pv" }}
