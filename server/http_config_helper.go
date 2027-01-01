@@ -556,10 +556,7 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 			}
 
 			if err != nil {
-				// forecast not loaded yet is transient, not a configuration error
-				if !errors.Is(err, api.ErrOutdated) {
-					makeResult(valueKey, nil, err)
-				}
+				makeResult(valueKey, nil, err)
 				return
 			}
 
