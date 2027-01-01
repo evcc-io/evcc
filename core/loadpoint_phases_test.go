@@ -884,29 +884,19 @@ func TestUpdatePhaseSwitchNotAvailable(t *testing.T) {
 	// charger cannot switch phases - and must only be asked once
 	phaseCharger.EXPECT().Phases1p3p(3).Return(api.ErrNotAvailable).Times(1)
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		chargeMeter: newChargeMeter(&Null{}),
-		chargeRater: &Null{},
-		chargeTimer: &Null{},
-		progress:    NewProgress(0, 10),
-		wakeUpTimer: NewTimer(),
-		mode:        api.ModeNow,
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		status:      api.StatusC,
-		charger: struct {
-			*api.MockCharger
-			*api.MockPhaseSwitcher
-		}{
-			plainCharger,
-			phaseCharger,
-		},
-		phasesConfigured: 3, // fixed 3p
-		phases:           0, // unknown
-	}
+	lp := newTestLoadpoint(struct {
+		*api.MockCharger
+		*api.MockPhaseSwitcher
+	}{
+		plainCharger,
+		phaseCharger,
+	})
+	lp.clock = clock
+	lp.progress = NewProgress(0, 10)
+	lp.mode = api.ModeNow
+	lp.status = api.StatusC
+	lp.phasesConfigured = 3 // fixed 3p
+	lp.phases = 0           // unknown
 
 	attachListeners(t, lp)
 
@@ -959,30 +949,20 @@ func TestWelcomeChargePhases(t *testing.T) {
 			)
 			gomock.InOrder(calls...)
 
-			lp := &Loadpoint{
-				log:         util.NewLogger("foo"),
-				bus:         evbus.New(),
-				clock:       clock,
-				chargeMeter: newChargeMeter(&Null{}),
-				chargeRater: &Null{},
-				chargeTimer: &Null{},
-				progress:    NewProgress(0, 10),
-				wakeUpTimer: NewTimer(),
-				mode:        tc.mode,
-				minCurrent:  minA,
-				maxCurrent:  maxA,
-				status:      api.StatusB,
-				charger: struct {
-					*api.MockCharger
-					*api.MockPhaseSwitcher
-				}{
-					plainCharger,
-					phaseCharger,
-				},
-				phasesConfigured: tc.configured,
-				phases:           tc.phases,
-				welcomeUntil:     clock.Now().Add(welcomeChargeDuration),
-			}
+			lp := newTestLoadpoint(struct {
+				*api.MockCharger
+				*api.MockPhaseSwitcher
+			}{
+				plainCharger,
+				phaseCharger,
+			})
+			lp.clock = clock
+			lp.progress = NewProgress(0, 10)
+			lp.mode = tc.mode
+			lp.status = api.StatusB
+			lp.phasesConfigured = tc.configured
+			lp.phases = tc.phases
+			lp.welcomeUntil = clock.Now().Add(welcomeChargeDuration)
 
 			attachListeners(t, lp)
 
