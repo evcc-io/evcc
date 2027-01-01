@@ -27,9 +27,10 @@ func TestTotalPriceMatchingZone(t *testing.T) {
 	}
 	require.NoError(t, e.init())
 
+	// the zone adds to the default charge
 	ts := time.Date(2026, 1, 15, 2, 0, 0, 0, time.Local)
 	got := e.totalPrice(0.20, ts)
-	assert.InDelta(t, 0.20+0.10, got, 1e-9)
+	assert.InDelta(t, 0.20+0.50+0.10, got, 1e-9)
 }
 
 func TestTotalPriceNonMatchingZone(t *testing.T) {
@@ -57,7 +58,7 @@ func TestTotalPriceNegativeChargesZone(t *testing.T) {
 
 	ts := time.Date(2026, 1, 15, 11, 0, 0, 0, time.Local)
 	got := e.totalPrice(0.20, ts)
-	assert.InDelta(t, 0.20-0.05, got, 1e-9)
+	assert.InDelta(t, 0.20+0.10-0.05, got, 1e-9)
 }
 
 func TestTotalPriceLastZoneWins(t *testing.T) {
@@ -89,7 +90,7 @@ func TestEffectiveChargesMonthFilter(t *testing.T) {
 
 	// February, in window: zone applies
 	ts := time.Date(2026, 2, 15, 3, 0, 0, 0, time.Local)
-	assert.InDelta(t, 0.05, e.effectiveCharges(ts), 1e-9)
+	assert.InDelta(t, 0.20+0.05, e.effectiveCharges(ts), 1e-9)
 
 	// June, in hour window but month does not match: fallback
 	ts = time.Date(2026, 6, 15, 3, 0, 0, 0, time.Local)
@@ -106,9 +107,9 @@ func TestTotalPriceFormulaSeesResolvedCharges(t *testing.T) {
 	}
 	require.NoError(t, e.init())
 
-	// In zone: charges resolves to 0.30
+	// In zone: charges resolves to 0.10 + 0.30
 	ts := time.Date(2026, 1, 15, 11, 0, 0, 0, time.Local)
-	assert.InDelta(t, (0.20+0.30)*2, e.totalPrice(0.20, ts), 1e-9)
+	assert.InDelta(t, (0.20+0.10+0.30)*2, e.totalPrice(0.20, ts), 1e-9)
 
 	// Out of zone: falls back to base 0.10
 	ts = time.Date(2026, 1, 15, 14, 0, 0, 0, time.Local)

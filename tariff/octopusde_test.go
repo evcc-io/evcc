@@ -302,12 +302,12 @@ func TestOctopusDeConfigParse_TariffBase(t *testing.T) {
 	assert.Equal(t, 0.01, tariff.Charges)
 	require.Len(t, tariff.chargesZones, 2)
 
-	// zones are parsed with their hours and charges, default charges apply outside
+	// zones are parsed with their hours and charges, on top of the default charges
 	at := func(hour int) time.Time {
 		return time.Date(2026, 1, 15, hour, 0, 0, 0, time.Local)
 	}
-	assert.Equal(t, -0.0858, tariff.effectiveCharges(at(3)))
-	assert.Equal(t, 0.0612, tariff.effectiveCharges(at(16)))
+	assert.InDelta(t, 0.01-0.0858, tariff.effectiveCharges(at(3)), 1e-9)
+	assert.InDelta(t, 0.01+0.0612, tariff.effectiveCharges(at(16)), 1e-9)
 	assert.Equal(t, 0.01, tariff.effectiveCharges(at(10)))
 
 	config["chargesZones"] = []any{
