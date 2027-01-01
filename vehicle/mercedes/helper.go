@@ -34,12 +34,12 @@ const (
 	BffUriNORAM                = "https://bff.amap-prod.mobilesdk.mercedes-benz.com"
 	WidgetUriNORAM             = "https://widget.amap-prod.mobilesdk.mercedes-benz.com"
 	IdUri                      = "https://id.mercedes-benz.com"
-	RisApplicationVersionEMEA  = "1.65.1 (3174)"
-	RisSdkVersionEMEA          = "4.4.2"
-	RisApplicationVersionAPAC  = "1.65.0"
-	RisSdkVersionAPAC          = "4.4.2"
-	RisApplicationVersionNORAM = "3.65.1"
-	RisSdkVersionNORAM         = "4.4.2"
+	RisApplicationVersionEMEA  = "1.73.0"
+	RisSdkVersionEMEA          = "4.20.1"
+	RisApplicationVersionAPAC  = "1.71.0"
+	RisSdkVersionAPAC          = "4.20.1"
+	RisApplicationVersionNORAM = "3.71.0"
+	RisSdkVersionNORAM         = "4.20.1"
 	RisOsVersion               = "26.3"
 	RisOsName                  = "ios"
 	XApplicationNameEMEA       = "mycar-store-ece"
@@ -47,6 +47,8 @@ const (
 	XApplicationNameNORAM      = "mycar-store-us"
 	UserAgent                  = "MyCar/%s (com.daimler.ris.mercedesme.%s.ios; %s %s) Alamofire/5.4.0"
 	UserAgentAPAC              = "mycar-store-ap v%s, %s %s, SDK %s"
+	PushUserAgentEMEA          = "Mercedes-Benz/3044 CFNetwork/3860.400.22 Darwin/25.3.0"
+	PushUserAgentNORAM         = "mycar-store-us v%s, %s %s, SDK %s"
 	Locale                     = "en-GB"
 	CountryCode                = "EN"
 )
@@ -113,4 +115,16 @@ func mbheaders(includeAuthServerHeader bool, region string) map[string]string {
 	}
 
 	return headers
+}
+
+// defaultHeaders adds headers unless the request already defines them
+func defaultHeaders(headers map[string]string) func(*http.Request) error {
+	return func(req *http.Request) error {
+		for k, v := range headers {
+			if req.Header.Get(k) == "" {
+				req.Header.Set(k, v)
+			}
+		}
+		return nil
+	}
 }

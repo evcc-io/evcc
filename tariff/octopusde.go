@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -19,6 +20,7 @@ import (
 var ErrAuthFailed = krakengql.ErrAuthFailed
 
 type OctopusDe struct {
+	*embed
 	log       *util.Logger
 	gqlClient *krakengql.Client
 	data      *util.Monitor[api.Rates]
@@ -32,23 +34,24 @@ type planningHorizon struct {
 var _ api.Tariff = (*OctopusDe)(nil)
 
 func init() {
-	registry.Add("octopus-de", NewOctopusDeFromConfig)
+	registry.AddCtx("octopus-de", NewOctopusDeFromConfig)
 }
 
 // NewOctopusDeFromConfig creates the tariff provider from the given config map, and runs it.
-func NewOctopusDeFromConfig(other map[string]any) (api.Tariff, error) {
+func NewOctopusDeFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	t, err := buildOctopusDeFromConfig(other)
 	if err != nil {
 		return nil, err
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
 // buildOctopusDeFromConfig creates the Tariff provider from the given config map.
 // Split out to allow for testing.
 func buildOctopusDeFromConfig(other map[string]any) (*OctopusDe, error) {
 	var cc struct {
+		embed         `mapstructure:",squash"`
 		Email         string
 		Password      string
 		AccountNumber string
@@ -70,6 +73,10 @@ func buildOctopusDeFromConfig(other map[string]any) (*OctopusDe, error) {
 		return nil, errors.New("missing account number")
 	}
 
+	if err := cc.init(); err != nil {
+		return nil, err
+	}
+
 	log := util.NewLogger("octopus-de").Redact(cc.Email, cc.Password)
 
 	// Create GraphQL client
@@ -79,6 +86,7 @@ func buildOctopusDeFromConfig(other map[string]any) (*OctopusDe, error) {
 	}
 
 	t := &OctopusDe{
+		embed:     &cc.embed,
 		log:       log,
 		gqlClient: gqlClient,
 		data:      util.NewMonitor[api.Rates](2 * time.Hour),
@@ -87,10 +95,10 @@ func buildOctopusDeFromConfig(other map[string]any) (*OctopusDe, error) {
 	return t, nil
 }
 
-func (t *OctopusDe) run(done chan error) {
+func (t *OctopusDe) run(ctx context.Context, done chan error) {
 	var once sync.Once
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		var rates []RatePeriod
 
 		if err := backoff.Retry(func() error {
@@ -103,7 +111,7 @@ func (t *OctopusDe) run(done chan error) {
 			}
 			rates, err = ratesForAgreement(agr, time.Now())
 			return backoffPermanentError(err)
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}
@@ -112,21 +120,31 @@ func (t *OctopusDe) run(done chan error) {
 			continue
 		}
 
-		data := make(api.Rates, 0, len(rates))
-		for _, r := range rates {
-			ar := api.Rate{
-				Start: r.ValidFrom,
-				End:   r.ValidTo,
-				// Convert from cents per kWh to € per kWh (divide by 100)
-				// Use gross price (including tax) as that's what the customer pays
-				Value: r.GrossUnitRateCentsPerKwh / 100,
-			}
-			data = append(data, ar)
-		}
-
-		mergeRates(t.data, data)
+		mergeRates(t.data, t.toRates(rates))
 		once.Do(func() { close(done) })
 	}
+}
+
+// toRates converts rate periods into 15 minute api.Rates, applying configured charges, charges zones, tax and formula.
+// Periods are always split into slots since the resulting price may change within long periods (simple and
+// time-of-use tariffs). Period boundaries are expected to be slot-aligned (see computeHorizon).
+func (t *OctopusDe) toRates(periods []RatePeriod) api.Rates {
+	var data api.Rates
+	for _, r := range periods {
+		// Convert from cents per kWh to € per kWh (divide by 100)
+		// Use gross price (including tax) as that's what the customer pays
+		price := r.GrossUnitRateCentsPerKwh / 100
+
+		for start := r.ValidFrom; start.Before(r.ValidTo); start = start.Add(SlotDuration) {
+			data = append(data, api.Rate{
+				Start: start,
+				End:   start.Add(SlotDuration),
+				Value: t.totalPrice(price, start),
+			})
+		}
+	}
+
+	return data
 }
 
 // Rates implements the api.Tariff interface
@@ -248,8 +266,9 @@ func simpleRates(info krakengql.SimpleProductUnitRateInformation, horizon planni
 
 // computeHorizon returns the planning window, capped by the validity of the agreement.
 func computeHorizon(now time.Time, agreement krakengql.Agreement, planDays int) (planningHorizon, error) {
-	start := now
-	end := now.AddDate(0, 0, planDays)
+	// align the horizon with slot boundaries so that all rate periods start on a slot
+	start := now.Truncate(SlotDuration)
+	end := start.AddDate(0, 0, planDays)
 
 	// Validate agreement overlaps with planning horizon
 	if agreement.ValidFrom.After(end) || (!agreement.ValidTo.IsZero() && agreement.ValidTo.Before(start)) {

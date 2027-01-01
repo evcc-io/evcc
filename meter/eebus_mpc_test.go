@@ -6,12 +6,14 @@ package meter
 import (
 	"testing"
 
-	mpcmocks "github.com/enbility/eebus-go/usecases/mocks"
-	spineapi "github.com/enbility/spine-go/api"
-	spinemocks "github.com/enbility/spine-go/mocks"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	"github.com/evcc-io/eebus-go/usecases/ma/mpc"
+	mpcmocks "github.com/evcc-io/eebus-go/usecases/mocks"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
+	spineapi "github.com/evcc-io/spine-go/api"
+	spinemocks "github.com/evcc-io/spine-go/mocks"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -102,7 +104,7 @@ func TestMPC_SCE3_ActiveACCurrent(t *testing.T) {
 	t.Run("ATC_SCE3_PT_MAActiveACCurrent_001_003_005", func(t *testing.T) {
 		c, mm, entity := newMPCMeter(t)
 		mm.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.MPCCurrentPerPhase).Return(true)
-		mm.EXPECT().CurrentPerPhase(entity).Return([]float64{5.1, 5.2, 5.3}, nil)
+		mm.EXPECT().CurrentPerPhase(entity).Return(phases(5.1, 5.2, 5.3), nil)
 
 		l1, l2, l3, err := c.Currents()
 		require.NoError(t, err)
@@ -129,7 +131,7 @@ func TestMPC_SCE4_ACVoltage(t *testing.T) {
 	t.Run("ATC_SCE4_PT_MAACVoltage", func(t *testing.T) {
 		c, mm, entity := newMPCMeter(t)
 		mm.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.MPCVoltagePerPhase).Return(true)
-		mm.EXPECT().VoltagePerPhase(entity).Return([]float64{230.0, 230.5, 229.5}, nil)
+		mm.EXPECT().VoltagePerPhase(entity).Return(phases(230.0, 230.5, 229.5), nil)
 
 		u1, u2, u3, err := c.Voltages()
 		require.NoError(t, err)
@@ -163,4 +165,36 @@ func TestMPCNonCoverage(t *testing.T) {
 			t.Skip("not applicable: evcc meter does not expose this MPC data point")
 		})
 	}
+}
+
+// a device may remove and re-add its entities while connected (#36631): the removal
+// drops the cached entity, so the re-added instance replaces the stale one.
+func TestMPCEntityReAdded(t *testing.T) {
+	c, uc, stale := newMPCMeter(t)
+	c.ma = &eebus.MonitoringAppliance{MaMPCInterface: uc}
+	c.connector = eebus.NewConnector()
+
+	fresh := spinemocks.NewEntityRemoteInterface(t)
+	sibling := spinemocks.NewEntityRemoteInterface(t)
+
+	listed := func(entities ...spineapi.EntityRemoteInterface) {
+		var res []eebusapi.RemoteEntityScenarios
+		for _, e := range entities {
+			res = append(res, eebusapi.RemoteEntityScenarios{Entity: e})
+		}
+		uc.EXPECT().RemoteEntitiesScenarios().Return(res).Once()
+	}
+
+	// removal of another entity keeps the cached one
+	listed(stale)
+	c.UseCaseEvent(nil, sibling, mpc.UseCaseSupportUpdate)
+	assert.Same(t, stale, c.maEntity)
+
+	listed()
+	c.UseCaseEvent(nil, stale, mpc.UseCaseSupportUpdate)
+	assert.Nil(t, c.maEntity)
+
+	listed(fresh)
+	c.UseCaseEvent(nil, fresh, mpc.UseCaseSupportUpdate)
+	assert.Same(t, fresh, c.maEntity)
 }

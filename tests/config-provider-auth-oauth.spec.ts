@@ -4,6 +4,7 @@ import { expectModalVisible, expectModalHidden } from "./utils";
 import { simulatorUrl, startSimulator, stopSimulator } from "./simulator";
 
 test.use({ baseURL: baseUrl() });
+test.describe.configure({ mode: "parallel" });
 
 const secret = "topsecret";
 
@@ -51,6 +52,13 @@ test.describe("provider auth oauth", async () => {
     await expect(meterModal.getByLabel("Power")).not.toBeVisible();
     await expect(meterModal.getByRole("button", { name: "Validate & save" })).not.toBeVisible();
     await expect(meterModal.getByRole("button", { name: "Save" })).not.toBeVisible();
+
+    // readonly param filled from service, copy only
+    const callback = meterModal.getByLabel("Callback URL");
+    await expect(callback).toHaveValue(/\/providerauth\/callback$/);
+    await expect(callback).toHaveAttribute("readonly", "");
+    await expect(meterModal.getByRole("link", { name: "Copy" })).toBeVisible();
+
     await meterModal.getByLabel("Server").fill(simulatorUrl());
     await meterModal.getByLabel("Redirect URI").fill(getRedirectUri(page.url()));
     await meterModal.getByLabel("Authentication Method").selectOption("redirect");
@@ -80,21 +88,15 @@ test.describe("provider auth oauth", async () => {
     await expect(successBanner).toContainText("Authorization Successful");
     await expect(successBanner).toContainText("Demo Auth is now connected and ready to use");
 
-    // modal reopens automatically after auth; continue configuration
+    // modal reopens with the entered values restored, auth is complete
     await expectModalVisible(meterModal);
-    await meterModal.getByLabel("Manufacturer").selectOption("Auth Demo Meter");
+    await expect(meterModal.getByLabel("Server")).toHaveValue(simulatorUrl());
+    await expect(meterModal.getByLabel("Authentication Method")).toHaveValue("redirect");
+    await expect(meterModal.getByRole("button", { name: "Prepare connection" })).not.toBeVisible();
+    // copy field of the login step moves to advanced
+    await expect(meterModal.getByLabel("Callback URL")).not.toBeVisible();
 
-    // step 2: show regular device form - auth is complete, fill in server details again
-    await meterModal.getByLabel("Server").fill(simulatorUrl());
-    await meterModal.getByLabel("Redirect URI").fill(getRedirectUri(page.url()));
-    await meterModal.getByLabel("Authentication Method").selectOption("redirect");
-    await meterModal.getByLabel("Secret").fill(secret);
-
-    // Even though auth is already done, still need to click prepare connection to proceed to device fields
-    await meterModal.getByRole("button", { name: "Prepare connection" }).click();
-    await page.waitForTimeout(500);
-
-    // Now the Power field should be visible since auth is already complete
+    // step 2: regular device form
     await expect(meterModal.getByLabel("Power")).toBeVisible();
     await meterModal.getByLabel("Power").fill("5000");
     await expect(meterModal.getByRole("button", { name: "Validate & save" })).toBeVisible();
@@ -107,6 +109,10 @@ test.describe("provider auth oauth", async () => {
     await expect(page.getByTestId("grid")).toBeVisible();
     await expect(page.getByTestId("grid")).toContainText("Grid meter");
     await expect(page.getByTestId("grid")).toContainText(["Power", "5.0 kW"].join(""));
+
+    // readonly params are not persisted
+    const [meter] = await (await page.request.get("/api/config/devices/meter")).json();
+    expect(meter.config).not.toHaveProperty("callback");
 
     // re-open meter for editing
     await page.getByTestId("grid").getByRole("button", { name: "edit" }).click();
@@ -167,6 +173,29 @@ test.describe("provider auth oauth", async () => {
     // modal reopens automatically and success banner is shown
     await expectModalVisible(meterModal);
     await expect(page.getByTestId("auth-success-banner")).toBeVisible();
+  });
+
+  test("remote access requirement links to the remote access modal", async ({ page }) => {
+    await page.goto("/#/config");
+    await page.getByRole("button", { name: "Add grid meter" }).click();
+    const meterModal = page.getByTestId("meter-modal");
+    await expectModalVisible(meterModal);
+    await meterModal.getByLabel("Manufacturer").selectOption("Auth Demo Meter");
+
+    const hint = meterModal.getByTestId("remote-access-required");
+    await expect(hint).toContainText("This device requires Remote Access.");
+    await hint.getByRole("button", { name: "Enable Remote Access." }).click();
+
+    const remoteModal = page.getByTestId("remote-modal");
+    await expectModalVisible(remoteModal);
+    await expectModalHidden(meterModal);
+
+    await expect(remoteModal.getByTestId("sponsor-token-required")).toBeVisible();
+
+    await remoteModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(remoteModal);
+    await expectModalVisible(meterModal);
+    await expect(hint).toBeVisible();
   });
 
   test("advanced auth field is hidden until expanded", async ({ page }) => {
@@ -246,6 +275,91 @@ test.describe("provider auth oauth", async () => {
     // clear error on input change
     await meterModal.getByLabel("Redirect URI").fill(getRedirectUri(page.url()));
     await expect(meterModal).not.toContainText("redirectUri must start with http:// or https://");
+  });
+
+  test("late auth status of previous input is ignored", async ({ page }) => {
+    let logins = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("/providerauth/login")) logins++;
+    });
+
+    // only the first auth check is slow
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const authCheck = "**/api/config/auth";
+    await page.route(
+      authCheck,
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+      { times: 1 }
+    );
+
+    await page.goto("/#/config");
+    await page.getByRole("button", { name: "Add grid meter" }).click();
+    const meterModal = page.getByTestId("meter-modal");
+    await expectModalVisible(meterModal);
+    await meterModal.getByLabel("Manufacturer").selectOption("Auth Demo Meter");
+    await meterModal.getByLabel("Server").fill(simulatorUrl());
+    await meterModal.getByLabel("Redirect URI").fill(getRedirectUri(page.url()));
+    await meterModal.getByLabel("Authentication Method").selectOption("redirect");
+    await meterModal.getByLabel("Secret").fill(secret);
+    const prepare = meterModal.getByRole("button", { name: "Prepare connection" });
+    await prepare.click();
+    await meterModal.getByLabel("Authentication Method").selectOption("device-code");
+
+    const response = page.waitForResponse(authCheck);
+    release();
+    await (await response).finished();
+    await prepare.click();
+
+    await expect(meterModal.getByLabel("Authentication Code")).toHaveValue("12AB345");
+    expect(logins).toBe(1);
+  });
+
+  test("late auth status of older check is ignored", async ({ page }) => {
+    let logins = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("/providerauth/login")) logins++;
+    });
+
+    // only the first auth check is slow
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const authCheck = "**/api/config/auth";
+    await page.route(
+      authCheck,
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+      { times: 1 }
+    );
+
+    await page.goto("/#/config");
+    await page.getByRole("button", { name: "Add grid meter" }).click();
+    const meterModal = page.getByTestId("meter-modal");
+    await expectModalVisible(meterModal);
+    await meterModal.getByLabel("Manufacturer").selectOption("Auth Demo Meter");
+    await meterModal.getByLabel("Server").fill(simulatorUrl());
+    await meterModal.getByLabel("Redirect URI").fill(getRedirectUri(page.url()));
+    await meterModal.getByLabel("Authentication Method").selectOption("redirect");
+    await meterModal.getByLabel("Secret").fill(secret);
+    const request = page.waitForRequest(authCheck);
+    await meterModal.getByRole("button", { name: "Prepare connection" }).click();
+    await request;
+
+    // returning to the tab checks again
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(meterModal.getByRole("link", { name: "Connect to localhost" })).toBeVisible();
+
+    const response = page.waitForResponse(authCheck);
+    release();
+    await (await response).finished();
+    await meterModal.getByLabel("Server").click();
+
+    expect(logins).toBe(1);
   });
 
   test("user denies authorization shows error banner", async ({ page }) => {

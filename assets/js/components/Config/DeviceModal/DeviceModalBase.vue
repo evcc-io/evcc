@@ -8,6 +8,7 @@
 		:config-modal-name="name"
 		:prevent-dismiss="dirty"
 		@open="handleOpen"
+		@opened="focusRequestedField"
 		@close="handleClose"
 		@visibilitychange="handleVisibilityChange"
 	>
@@ -56,6 +57,10 @@
 					{{ $t("config.general.typeDeprecated", { type: values.type }) }}
 				</p>
 
+				<div v-if="template?.Deprecated" class="alert alert-warning my-4" role="alert">
+					{{ $t("config.general.templateDeprecated") }}
+				</div>
+
 				<YamlEntry
 					v-if="showYamlInput"
 					v-model="values.yaml"
@@ -65,15 +70,36 @@
 
 				<div v-else>
 					<p v-if="loadingTemplate">{{ $t("config.general.templateLoading") }}</p>
-					<SponsorTokenRequired v-if="sponsorshipTemplate" :is-sponsor="isSponsor" />
+					<i18n-t
+						v-if="disabledService"
+						:keypath="`config.${disabledService}.disabled`"
+						tag="div"
+						class="alert alert-warning my-4"
+						role="alert"
+						scope="global"
+					>
+						<template #flag>
+							<code>--disable-{{ disabledService }}</code>
+						</template>
+					</i18n-t>
+					<SponsorTokenRequired
+						v-if="sponsorshipTemplate && !serviceUnavailable"
+						:is-sponsor="isSponsor"
+					/>
+					<RemoteAccessRequired v-if="remoteAccessRequired && !serviceUnavailable" />
 					<div v-if="nestingUnsupported" class="alert alert-warning my-4" role="alert">
 						{{ $t("config.deviceRef.noNesting") }}
 					</div>
-					<slot name="template-description">
-						<Markdown v-if="description" :markdown="description" class="my-4" />
+					<slot v-if="!serviceUnavailable" name="template-description">
+						<Markdown
+							v-if="description && (authRequired || !template?.Auth)"
+							:markdown="description"
+							class="my-4"
+						/>
 					</slot>
 
-					<div v-if="authRequired">
+					<div v-if="serviceUnavailable"></div>
+					<div v-else-if="authRequired">
 						<PropertyEntry
 							v-for="param in authNormalParams"
 							:id="`${idPrefix}Param${param.Name}`"
@@ -163,6 +189,7 @@
 								:provider-url="auth.providerUrl ?? undefined"
 								:loading="auth.loading"
 								@prepare="checkAuthStatus"
+								@external-click="stashValues"
 							/>
 						</div>
 					</div>
@@ -180,7 +207,7 @@
 								v-model:baudrate="values['baudrate']"
 								v-model:comset="values['comset']"
 								component-id="device"
-								:defaultId="modbus.ID ? Number(modbus.ID) : undefined"
+								:defaultId="modbusDefaultId"
 								:defaultComset="modbus.Comset"
 								:defaultBaudrate="modbus.Baudrate"
 								:defaultPort="modbus.Port"
@@ -201,12 +228,17 @@
 								:currency="currency"
 							/>
 
-							<PropertyCollapsible>
+							<PropertyCollapsible :expanded="focusAdvanced">
 								<template v-if="advancedParams.length || modbus" #advanced>
 									<ModbusAdvanced
 										v-if="modbus"
 										v-model:delay="values['delay']"
 										v-model:timeout="values['timeout']"
+										v-model:tls="values['tls']"
+										v-model:insecure="values['insecure']"
+										v-model:clientcert="values['clientcert']"
+										v-model:clientkey="values['clientkey']"
+										:show-tls="values['modbus'] === 'tcpip'"
 										component-id="device"
 									/>
 									<PropertyEntry
@@ -279,6 +311,7 @@ import ModbusAdvanced from "./ModbusAdvanced.vue";
 import DeviceModalActions from "./Actions.vue";
 import Markdown from "../Markdown.vue";
 import SponsorTokenRequired from "./SponsorTokenRequired.vue";
+import RemoteAccessRequired from "./RemoteAccessRequired.vue";
 import TemplateSelector, { type TemplateGroup } from "./TemplateSelector.vue";
 import YamlEntry from "./YamlEntry.vue";
 import AuthCodeDisplay from "../AuthCodeDisplay.vue";
@@ -287,7 +320,9 @@ import AuthConnectButton from "../AuthConnectButton.vue";
 import { initialTestState, performTest } from "../utils/test";
 import { reportValidityInModal } from "../utils/reportValidityInModal";
 import { initialAuthState, prepareAuthLogin, submitAuthChallenge } from "../utils/authProvider";
+import { popAuthValues, stashAuthValues } from "@/utils/authStash";
 import AdminPasswordPrompt from "@/components/Auth/AdminPasswordPrompt.vue";
+import deepEqual from "@/utils/deepEqual";
 import sleep from "@/utils/sleep";
 import { ConfigType } from "@/types/evcc";
 import type { DeviceType, ServiceValue, Timeout } from "@/types/evcc";
@@ -301,13 +336,14 @@ import {
 	type ModbusParam,
 	type ModbusCapability,
 	type ApiData,
+	type AutoFilled,
 	applyDefaultsFromTemplate,
 	createDeviceUtils,
+	createServiceEndpoints,
 	fetchServiceValues,
 	serviceDefaults,
 	ADMIN_PASSWORD_REQUIRED,
 } from "./index";
-import deepEqual from "@/utils/deepEqual";
 
 const CUSTOM_FIELDS = ["modbus"];
 
@@ -324,6 +360,7 @@ export default defineComponent({
 		DeviceModalActions,
 		Markdown,
 		SponsorTokenRequired,
+		RemoteAccessRequired,
 		TemplateSelector,
 		YamlEntry,
 		AuthCodeDisplay,
@@ -336,6 +373,8 @@ export default defineComponent({
 		id: Number as PropType<number | undefined>,
 		name: String,
 		isSponsor: Boolean,
+		remoteEnabled: Boolean,
+		disabledServices: { type: Array as PropType<string[]>, default: () => [] },
 		// Computed/derived props that must be provided by parent
 		modalTitle: { type: String, required: true },
 		initialValues: { type: Object as PropType<DeviceValues>, required: true },
@@ -409,6 +448,7 @@ export default defineComponent({
 			template: null as Template | null,
 			saving: false,
 			auth: initialAuthState(),
+			checkedAuthValues: null as Record<string, any> | null,
 			challengeAnswer: "",
 			succeeded: false,
 			loadingTemplate: false,
@@ -419,11 +459,14 @@ export default defineComponent({
 			serviceValuesTimer: null as Timeout | null,
 			// params whose service announced more values
 			serviceLoading: {} as Record<string, boolean>,
+			autoFilled: {} as Record<string, AutoFilled>,
 			adminPasswordValue: "",
 			adminPasswordRequired: false,
 			adminPasswordInvalid: false,
 			coveredByNested: false,
 			savedConfig: {} as Record<string, any>,
+			configRequest: 0,
+			authRequest: 0,
 		};
 	},
 	computed: {
@@ -471,10 +514,16 @@ export default defineComponent({
 			return this.authParams.filter((p: TemplateParam) => p.Advanced || p.Deprecated);
 		},
 		normalParams() {
-			return this.templateParams.filter((p) => !p.Advanced && !p.Deprecated);
+			return this.templateParams.filter((p) => !this.isAdvancedParam(p));
 		},
 		advancedParams() {
-			return this.templateParams.filter((p) => p.Advanced || p.Deprecated);
+			return this.templateParams.filter((p) => this.isAdvancedParam(p));
+		},
+		focusParam(): string | undefined {
+			return this.name ? getModal(this.name)?.focus : undefined;
+		},
+		focusAdvanced(): boolean {
+			return this.advancedParams.some((p) => p.Name === this.focusParam);
 		},
 		visibleParams() {
 			return this.authRequired ? this.authParams : this.templateParams;
@@ -485,6 +534,19 @@ export default defineComponent({
 			const host = { Name: "host", Service: "network/hosts?template={template}" };
 			return [...this.visibleParams, host as TemplateParam];
 		},
+		serviceRequests(): Record<string, string> {
+			const values = {
+				...this.modbusDefaults,
+				...this.values,
+				template: this.templateName,
+			};
+			return Object.fromEntries(
+				createServiceEndpoints(this.serviceParams).map(({ name, url }) => [
+					name,
+					url(values),
+				])
+			);
+		},
 		modbus(): ModbusParam | undefined {
 			const params = this.template?.Params || [];
 			return (params as ModbusParam[]).find((p) => p.Name === "modbus");
@@ -492,9 +554,14 @@ export default defineComponent({
 		modbusCapabilities() {
 			return (this.modbus?.Choice || []) as ModbusCapability[];
 		},
+		modbusDefaultId(): number | undefined {
+			if (!this.modbus) return undefined;
+			// a default of 0 is omitted by the api
+			return Number(this.modbus.ID ?? 0);
+		},
 		modbusDefaults() {
 			return {
-				id: this.modbus?.ID,
+				id: this.modbusDefaultId,
 				comset: this.modbus?.Comset,
 				baudrate: this.modbus?.Baudrate,
 				port: this.modbus?.Port,
@@ -522,11 +589,22 @@ export default defineComponent({
 			}
 		},
 		sponsorshipTemplate(): boolean {
-			const requirements = this.template?.Requirements as any;
+			const requirements = this.template?.Requirements;
 			return !!requirements?.EVCC?.includes("sponsorship");
 		},
 		sponsorTokenRequired(): boolean {
 			return this.sponsorshipTemplate && !this.isSponsor;
+		},
+		remoteAccessRequired(): boolean {
+			const requirements = this.template?.Requirements;
+			return !!requirements?.EVCC?.includes("remoteaccess") && !this.remoteEnabled;
+		},
+		disabledService(): string | undefined {
+			return this.template?.Protocols?.find((p) => this.disabledServices.includes(p));
+		},
+		// existing devices stay editable so they can be removed
+		serviceUnavailable(): boolean {
+			return !!this.disabledService && this.isNew;
 		},
 		apiData(): ApiData {
 			let data: ApiData = {
@@ -549,6 +627,10 @@ export default defineComponent({
 				delete data["modbus"];
 			}
 
+			for (const p of this.templateParams.filter((p) => p.Readonly)) {
+				delete data[p.Name];
+			}
+
 			// Allow parent to transform API data
 			if (this.transformApiData) {
 				data = this.transformApiData(data, this.values);
@@ -558,6 +640,9 @@ export default defineComponent({
 		},
 		isNew() {
 			return this.id === undefined;
+		},
+		stashKey(): string {
+			return `${this.deviceType}:${this.id ?? "new"}`;
 		},
 		isDeletable() {
 			return !this.isNew && !this.hideDelete;
@@ -580,7 +665,7 @@ export default defineComponent({
 		},
 		showActions() {
 			// explicitly hide template fields (ocpp step 1)
-			if (this.hideTemplateFields || this.nestingUnsupported) {
+			if (this.hideTemplateFields || this.nestingUnsupported || this.serviceUnavailable) {
 				return false;
 			}
 			// yaml input type
@@ -606,23 +691,19 @@ export default defineComponent({
 			return this.template?.Auth && !this.auth.ok;
 		},
 		authValuesMissing() {
-			const authParamNames: string[] = this.template?.Auth?.params ?? [];
-			return (
-				authParamNames.length > 0 &&
-				this.templateParams
-					.filter((p: TemplateParam) => authParamNames.includes(p.Name) && p.Required)
-					.some((p: TemplateParam) => !this.values[p.Name])
-			);
+			return this.authParams
+				.filter((p: TemplateParam) => p.Required && !p.Readonly)
+				.some((p: TemplateParam) => !this.values[p.Name]);
 		},
 		authValues() {
-			const params = this.template?.Auth?.params ?? [];
-			return params.reduce(
-				(acc, param) => {
-					acc[param] = this.values[param];
-					return acc;
-				},
-				{} as Record<string, any>
+			return Object.fromEntries(
+				this.authParams
+					.filter((p: TemplateParam) => !p.Readonly)
+					.map((p: TemplateParam) => [p.Name, this.values[p.Name]])
 			);
+		},
+		authKey(): string {
+			return JSON.stringify([this.id, this.templateName, this.authValues]);
 		},
 	},
 	watch: {
@@ -631,6 +712,8 @@ export default defineComponent({
 				if (this.coveredByNested) {
 					// was just hidden by a nested modal, it wasn't actually reopened
 					this.coveredByNested = false;
+					// the nested modal may have changed service results, e.g. enabled remote access
+					this.updateServiceValues();
 					return;
 				}
 				this.templateName =
@@ -644,6 +727,7 @@ export default defineComponent({
 				} else {
 					// For new devices, apply defaults immediately (e.g., default icons based on meter type)
 					this.applyDefaults();
+					this.restoreStash();
 				}
 			} else {
 				// check whether we were just hidden (child modal open) or actually closed
@@ -669,6 +753,9 @@ export default defineComponent({
 				this.templateName = null;
 				this.succeeded = false;
 			}
+		},
+		template() {
+			this.$nextTick(this.focusRequestedField);
 		},
 		templateName(newValue, oldValue) {
 			// Sync back to parent if using externalTemplate
@@ -730,9 +817,13 @@ export default defineComponent({
 				}
 				this.adminPasswordRequired = false;
 				this.adminPasswordInvalid = false;
+				this.trackAutoFilled();
 				this.updateServiceValues();
 			},
 			deep: true,
+		},
+		serviceParams() {
+			this.trackAutoFilled();
 		},
 		adminPasswordValue() {
 			this.adminPasswordInvalid = false;
@@ -757,35 +848,45 @@ export default defineComponent({
 			// outdated errors must not persist while typing
 			this.auth.error = null;
 		},
-		serviceValues: {
-			handler(newValue, oldValue) {
-				// Apply defaults only for specific params whose service values changed
-				Object.keys(newValue).forEach((paramName) => {
-					if (!deepEqual(newValue[paramName], oldValue[paramName])) {
-						this.applyServiceDefault(paramName);
-					}
-				});
-			},
-			deep: true,
-		},
 	},
 	methods: {
 		reset() {
 			this.values = { ...this.initialValues } as DeviceValues;
 			this.savedConfig = {};
+			this.autoFilled = {};
 			this.test = initialTestState();
 			this.resetAuthStatus();
 			this.rebaseline();
 			this.$emit("reset");
 		},
+		// the provider login may return in a new tab, keep the entered values across it
+		stashValues() {
+			stashAuthValues(this.stashKey, this.templateName, this.values);
+		},
+		restoreStash() {
+			const stash = popAuthValues(this.stashKey);
+			if (!stash) return;
+			this.templateName = stash.templateName;
+			this.values = { ...stash.values } as DeviceValues;
+		},
+		// copy fields of the login step are only kept for reference afterwards
+		isAdvancedParam(p: TemplateParam): boolean {
+			return !!(p.Advanced || p.Deprecated || (p.Readonly && this.authParams.includes(p)));
+		},
 		rebaseline() {
 			this.baseline = JSON.stringify(this.values);
 		},
 		async loadConfiguration() {
+			const { id } = this;
+			const request = ++this.configRequest;
+			// the modal may have been reopened in the meantime
+			const isStale = () => id !== this.id || request !== this.configRequest;
 			try {
-				const device = await this.device.load(this.id!);
+				const device = await this.device.load(id!);
+				if (isStale()) return;
 				this.values = device.config;
 				this.savedConfig = { ...device.config };
+				this.autoFilled = {};
 				// convert structure to flat list
 				// TODO: adjust GET response to match POST/PUT formats
 				this.values.type = device.type;
@@ -807,15 +908,17 @@ export default defineComponent({
 					this.onConfigurationLoaded(this.values);
 				}
 				this.rebaseline();
-				this.checkAuthStatus();
 			} catch (e) {
 				console.error(e);
 			}
+			if (isStale()) return;
+			this.restoreStash();
+			this.checkAuthStatus();
 		},
 		applyDefaults() {
 			// late-arriving defaults must not mark a clean form dirty
 			const wasClean = !this.dirty;
-			applyDefaultsFromTemplate(this.template, this.values);
+			applyDefaultsFromTemplate(this.templateParams, this.values);
 
 			// Allow parent to apply custom defaults
 			if (this.applyCustomDefaults) {
@@ -829,21 +932,27 @@ export default defineComponent({
 			if (!this.isModalVisible) {
 				return;
 			}
+			const { usage } = this;
 			try {
-				this.products = await this.device.loadProducts(this.$i18n?.locale, this.usage);
+				const products = await this.device.loadProducts(this.$i18n?.locale, usage);
+				// another usage may have been selected in the meantime
+				if (usage !== this.usage) return;
+				this.products = products;
 			} catch (e) {
 				console.error(e);
 			}
 		},
 		async loadTemplate() {
 			this.template = null;
-			if (!this.templateName || this.showYamlInput) return;
+			this.loadingTemplate = false;
+			const { templateName } = this;
+			if (!templateName || this.showYamlInput) return;
 			this.loadingTemplate = true;
 			try {
-				this.template = await this.device.loadTemplate(
-					this.templateName,
-					this.$i18n?.locale
-				);
+				const template = await this.device.loadTemplate(templateName, this.$i18n?.locale);
+				// another template may have been selected in the meantime
+				if (templateName !== this.templateName) return;
+				this.template = template;
 				this.applyDefaults();
 				this.checkAuthStatus();
 			} catch (e) {
@@ -860,6 +969,7 @@ export default defineComponent({
 			this.rebaseline();
 		},
 		resetAuthStatus() {
+			this.checkedAuthValues = null;
 			this.auth = initialAuthState();
 		},
 		async checkAuthStatus() {
@@ -881,8 +991,13 @@ export default defineComponent({
 			const { type } = this.template.Auth;
 			// include the template name so the backend can resolve masked fields
 			const values = { ...this.authValues, template: this.templateName };
+			const { authKey } = this;
+			const request = ++this.authRequest;
 			this.auth.loading = true;
 			const result = await this.device.checkAuth(type, values, this.id);
+			// input may have changed or a newer check started in the meantime
+			if (authKey !== this.authKey || request !== this.authRequest) return;
+			this.checkedAuthValues = { ...this.authValues };
 			this.auth.loading = false;
 			if (result.success) {
 				// login already exists
@@ -895,6 +1010,19 @@ export default defineComponent({
 				this.auth.error = result.error ?? "unknown error";
 			}
 		},
+		// auth values remain editable after the login, a failed check leads back to step 1
+		async verifyChangedAuth(): Promise<boolean> {
+			if (this.template?.Auth && !deepEqual(this.authValues, this.checkedAuthValues)) {
+				if (
+					this.$refs["form"] &&
+					!reportValidityInModal(this.$refs["form"] as HTMLFormElement)
+				) {
+					return false;
+				}
+				await this.checkAuthStatus();
+			}
+			return !this.authRequired;
+		},
 		async prepareAuthLogin(authId: string) {
 			await prepareAuthLogin(this.auth, authId);
 		},
@@ -904,6 +1032,7 @@ export default defineComponent({
 		},
 		async create(force = false) {
 			if (this.test.isUnknown && !force) {
+				if (!(await this.verifyChangedAuth())) return;
 				const success = await performTest(
 					this.test,
 					this.testDevice,
@@ -929,6 +1058,7 @@ export default defineComponent({
 				}
 				this.saving = false;
 				this.succeeded = true;
+				popAuthValues(this.stashKey);
 				remember(this.deviceType, this.productName, this.template, this.apiData);
 				await sleep(500);
 				this.$emit("added", res.data.name);
@@ -939,6 +1069,7 @@ export default defineComponent({
 			}
 		},
 		async testManually() {
+			if (!(await this.verifyChangedAuth())) return;
 			await performTest(this.test, this.testDevice, this.$refs["form"] as HTMLFormElement);
 		},
 		async testDevice() {
@@ -954,6 +1085,7 @@ export default defineComponent({
 		},
 		async update(force = false) {
 			if (this.test.isUnknown && !force) {
+				if (!(await this.verifyChangedAuth())) return;
 				const success = await performTest(
 					this.test,
 					this.testDevice,
@@ -978,6 +1110,7 @@ export default defineComponent({
 				}
 				this.saving = false;
 				this.succeeded = true;
+				popAuthValues(this.stashKey);
 				await sleep(500);
 				this.$emit("updated");
 				await closeModal({ action: "updated" });
@@ -1003,6 +1136,11 @@ export default defineComponent({
 			if (this.id === undefined) return;
 			this.$emit("disable", { id: this.id, disable });
 			await closeModal();
+		},
+		// bootstrap moves focus to the modal once it is shown, so this runs again on opened
+		focusRequestedField() {
+			if (!this.focusParam || !this.isModalVisible) return;
+			document.getElementById(`${this.idPrefix}Param${this.focusParam}`)?.focus();
 		},
 		handleOpen() {
 			this.isModalVisible = true;
@@ -1062,19 +1200,31 @@ export default defineComponent({
 			if (this.serviceValuesTimer) {
 				clearTimeout(this.serviceValuesTimer);
 			}
-			this.serviceValuesTimer = setTimeout(async () => {
+			const timer = setTimeout(async () => {
 				const loading: Record<string, boolean> = {};
+				let retryAfter = 0;
 				// Fetch only visible params to prevent premature auth instance creation
-				this.serviceValues = await fetchServiceValues(
+				const requests = this.serviceRequests;
+				const serviceValues = await fetchServiceValues(
+					this.deviceType,
 					this.serviceParams,
 					{ ...this.modbusDefaults, ...this.values, template: this.templateName },
 					(name, seconds) => {
 						loading[name] = true;
-						this.retryServiceValues(seconds);
+						retryAfter = seconds;
 					}
 				);
+				// outdated, a newer update is on its way
+				if (this.serviceValuesTimer !== timer) return;
+				this.serviceValues = serviceValues;
 				this.serviceLoading = loading;
+				// values may have been reloaded since the last fetch
+				Object.entries(requests).forEach(([name, request]) =>
+					this.applyServiceDefault(name, request)
+				);
+				if (retryAfter) this.retryServiceValues(retryAfter);
 			}, 500);
+			this.serviceValuesTimer = timer;
 		},
 		retryServiceValues(seconds: number) {
 			if (!this.isModalVisible) return;
@@ -1083,15 +1233,37 @@ export default defineComponent({
 			}
 			this.serviceValuesTimer = setTimeout(this.updateServiceValues, seconds * 1000);
 		},
-		applyServiceDefault(paramName: string) {
+		// runs on every edit, so an outdated value can't be saved while the new read is pending
+		trackAutoFilled() {
+			Object.entries(this.serviceRequests).forEach(([name, request]) => {
+				const current = this.values[name];
+				const previous = this.autoFilled[name];
+				if (previous?.value && previous.value === current) {
+					if (previous.request === request) return;
+					delete this.values[name];
+					delete this.autoFilled[name];
+				} else if (current) {
+					this.autoFilled[name] = { request };
+				} else if (previous) {
+					// cleared by the user, stays empty until the request changes
+					this.autoFilled[name] = { request: previous.request };
+				}
+			});
+		},
+		applyServiceDefault(paramName: string, request: string) {
 			// Auto-apply single service value when field is empty and required
 			const values = serviceDefaults(this.serviceValues[paramName]);
 			const param = this.templateParams.find((p) => p.Name === paramName);
-			// Only auto-apply if exactly one value is returned, field is empty, and field is required
-			if (values.length === 1 && !this.values[paramName] && param?.Required) {
+			const canFill =
+				param?.Required &&
+				!this.values[paramName] &&
+				this.autoFilled[paramName]?.request !== request;
+			// single service value only, readonly fields always mirror it
+			if (values.length === 1 && (param?.Readonly || canFill)) {
 				// debounced auto-fill must not mark a clean form dirty
 				const wasClean = !this.dirty;
 				this.values[paramName] = values[0];
+				this.autoFilled[paramName] = { request, value: values[0] };
 				if (wasClean) {
 					this.rebaseline();
 				}

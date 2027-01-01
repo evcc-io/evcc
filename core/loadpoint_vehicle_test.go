@@ -75,6 +75,52 @@ func TestPublishSocAndRange(t *testing.T) {
 	}
 }
 
+func TestSocPending(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	clck := clock.NewMock()
+
+	vehicle := api.NewMockVehicle(ctrl)
+	expectVehiclePublish(vehicle)
+
+	log := util.NewLogger("foo")
+	lp := &Loadpoint{
+		log:           log,
+		bus:           evbus.New(),
+		clock:         clck,
+		charger:       api.NewMockCharger(ctrl),
+		vehicle:       vehicle,
+		chargeMeter:   newChargeMeter(&Null{}), // silence nil panics
+		chargeRater:   &Null{},                 // silence nil panics
+		chargeTimer:   &Null{},                 // silence nil panics
+		socEstimator:  soc.NewEstimator(log, vehicle),
+		status:        api.StatusB,
+		connectedTime: clck.Now(),
+	}
+
+	assert.True(t, lp.isSocPending())
+
+	// async api keeps pending
+	vehicle.EXPECT().Soc().Return(0.0, api.ErrMustRetry)
+	lp.publishSocAndRange()
+	assert.True(t, lp.isSocPending())
+
+	// failed read clears pending, soc stays unknown
+	vehicle.EXPECT().Soc().Return(0.0, errors.New("foo"))
+	lp.publishSocAndRange()
+	assert.False(t, lp.isSocPending())
+
+	// api never answers: pending expires
+	lp.socUpdated = time.Time{}
+	assert.True(t, lp.isSocPending())
+	clck.Add(socPendingTimeout)
+	assert.False(t, lp.isSocPending())
+
+	// disconnected
+	lp.connectedTime = clck.Now()
+	lp.status = api.StatusA
+	assert.False(t, lp.isSocPending())
+}
+
 func TestPublishSocAndRangeVehiclesAndChargers(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	clck := clock.NewMock()
@@ -177,7 +223,7 @@ func TestPublishSocAndRangeVehiclesAndChargers(t *testing.T) {
 			if tc.soc > 0 {
 				d := time.Duration((1 - tc.soc/100) * float64(time.Hour))
 				t.Log("d", d)
-				assert.True(t, d < lp.GetPlanRequiredDuration(100, 10e3, true))
+				assert.True(t, d < lp.GetPlanRequiredDuration(100, 10e3))
 			}
 		}
 
@@ -186,6 +232,47 @@ func TestPublishSocAndRangeVehiclesAndChargers(t *testing.T) {
 		lp.socEstimator = soc.NewEstimator(log, tc.vehicle)
 		t.Run(tc.name+" w/estimator", test)
 	}
+}
+
+// limitSocCharger is a minimal heating charger with static temperature and limit temperature.
+type limitSocCharger struct {
+	integratedDeviceCharger
+	limitCalled bool
+}
+
+func (c *limitSocCharger) Soc() (float64, error) { return 40, nil }
+func (c *limitSocCharger) GetLimitSoc() (int64, error) {
+	c.limitCalled = true
+	return 55, nil
+}
+
+// TestPublishSocAndRangeTempSensor ensures a loadpoint temp sensor overrides the
+// charger temperature while the charger's limit temperature is still used.
+func TestPublishSocAndRangeTempSensor(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	tempSensor := api.NewMockBattery(ctrl)
+	tempSensor.EXPECT().Soc().Return(48.0, nil).AnyTimes()
+
+	charger := new(limitSocCharger)
+
+	lp := &Loadpoint{
+		log:         util.NewLogger("foo"),
+		bus:         evbus.New(),
+		clock:       clock.NewMock(),
+		charger:     charger,
+		tempSensor:  tempSensor,
+		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
+		chargeRater: &Null{},                 // silence nil panics
+		chargeTimer: &Null{},                 // silence nil panics
+		status:      api.StatusC,
+		mode:        api.ModeNow,
+	}
+
+	lp.publishSocAndRange()
+
+	assert.Equal(t, 48.0, lp.vehicleSoc, "temp sensor must override charger temperature")
+	assert.True(t, charger.limitCalled, "charger limit temperature must still be used")
 }
 
 // https://github.com/evcc-io/evcc/issues/33627
@@ -711,7 +798,7 @@ func TestReconnectVehicle(t *testing.T) {
 			// vehicle not updated yet
 			vehicle.MockChargeState.EXPECT().Status().Return(api.StatusA, nil)
 
-			lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
+			lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil)
 			ctrl.Finish()
 
 			// detection started
@@ -725,7 +812,7 @@ func TestReconnectVehicle(t *testing.T) {
 			// vehicle not updated yet
 			vehicle.MockChargeState.EXPECT().Status().Return(api.StatusB, nil)
 
-			lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
+			lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil)
 			ctrl.Finish()
 
 			// vehicle detected
@@ -734,16 +821,27 @@ func TestReconnectVehicle(t *testing.T) {
 	}
 }
 
-func TestSetVehicleSocForReplacedVehicle(t *testing.T) {
+func TestVehicleChangedDuringSocPoll(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
-	lp := NewLoadpoint(util.NewLogger("foo"), nil)
-	prev, active := api.NewMockVehicle(ctrl), api.NewMockVehicle(ctrl)
-	lp.vehicle = active
+	prev, next := api.NewMockVehicle(ctrl), api.NewMockVehicle(ctrl)
+	expectVehiclePublish(prev)
+	expectVehiclePublish(next)
 
-	lp.setVehicleSocFor(prev, 80)
-	assert.Zero(t, lp.GetSoc(), "stale poll of replaced vehicle must be dropped")
+	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewMemorySettings())
+	lp.charger = api.NewMockCharger(ctrl)
+	lp.chargeMeter = newChargeMeter(&Null{}) // silence nil panics
+	lp.chargeRater = &Null{}                 // silence nil panics
+	lp.chargeTimer = &Null{}                 // silence nil panics
+	lp.status = api.StatusB
+	lp.vehicle = prev
 
-	lp.setVehicleSocFor(active, 50)
-	assert.Equal(t, 50.0, lp.GetSoc())
+	prev.EXPECT().Soc().DoAndReturn(func() (float64, error) {
+		lp.SetVehicle(next)
+		return 80, nil
+	})
+	lp.publishSocAndRange()
+
+	assert.Zero(t, lp.GetSoc(), "soc of previous vehicle must be dropped")
+	assert.True(t, lp.vehicleSocPollAllowed(), "new vehicle must be polled")
 }

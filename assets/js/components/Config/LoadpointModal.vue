@@ -80,7 +80,7 @@
 			<FormRow
 				v-if="charger || !isNew"
 				id="loadpointParamMeter"
-				class="mb-6"
+				:class="{ 'mb-6': !chargerIsHeating }"
 				:label="$t('config.loadpoint.energyMeterLabel')"
 				:help="values.meter ? $t('config.loadpoint.energyMeterHelp') : undefined"
 				optional
@@ -101,6 +101,32 @@
 				>
 					<shopicon-regular-plus size="s" class="flex-shrink-0"></shopicon-regular-plus>
 					{{ $t("config.loadpoint.addMeter") }}
+				</button>
+			</FormRow>
+			<FormRow
+				v-if="chargerIsHeating"
+				id="loadpointParamTempSensor"
+				class="mb-6"
+				:label="$t('config.loadpoint.tempSensorLabel')"
+				:help="values.tempSensor ? $t('config.loadpoint.tempSensorHelp') : undefined"
+				optional
+			>
+				<DeviceRefBox
+					v-if="values.tempSensor"
+					compact
+					:title="tempSensorTitle"
+					:error="hasDeviceError('tempsensor', values.tempSensor)"
+					@edit="editTempSensor"
+				/>
+				<button
+					v-else
+					type="button"
+					class="d-flex btn btn-sm btn-outline-secondary border-0 align-items-center gap-2 evcc-gray"
+					tabindex="0"
+					@click="editTempSensor"
+				>
+					<shopicon-regular-plus size="s" class="flex-shrink-0"></shopicon-regular-plus>
+					{{ $t("config.loadpoint.addTempSensor") }}
 				</button>
 			</FormRow>
 
@@ -599,7 +625,7 @@ import NewDeviceButton from "./NewDeviceButton.vue";
 import InvalidReferenceAlert from "./InvalidReferenceAlert.vue";
 import CreateFlowStatus from "./CreateFlowStatus.vue";
 import { handleError, customChargerName, createDeviceUtils } from "./DeviceModal";
-import { getModal, openModal, replaceModal, closeModal } from "@/configModal";
+import { getModal, isNestedIn, openModal, replaceModal, closeModal } from "@/configModal";
 import {
 	CHARGE_MODE,
 	GRID_CONNECTION,
@@ -608,6 +634,7 @@ import {
 	type LoadpointType,
 	type ConfigCharger,
 	type ConfigMeter,
+	type ConfigTempSensor,
 	type VehicleOption,
 	type ConfigCircuit,
 	type ConfigLoadpoint,
@@ -644,6 +671,7 @@ const defaultValues = {
 	charger: "",
 	circuit: "",
 	meter: "",
+	tempSensor: "",
 } as ConfigLoadpoint;
 
 export default {
@@ -666,6 +694,7 @@ export default {
 		chargers: { type: Array as PropType<ConfigCharger[]>, default: () => [] },
 		chargerValues: { type: Object, default: () => {} },
 		meters: { type: Array as PropType<ConfigMeter[]>, default: () => [] },
+		tempSensors: { type: Array as PropType<ConfigTempSensor[]>, default: () => [] },
 		circuits: { type: Array as PropType<ConfigCircuit[]>, default: () => [] },
 		hasDeviceError: {
 			type: Function as PropType<(type: DeviceType, name: string) => boolean>,
@@ -679,6 +708,8 @@ export default {
 	data() {
 		return {
 			isModalVisible: false,
+			coveredByNested: false,
+			configRequest: 0,
 			saving: false,
 			values: deepClone(defaultValues) as ConfigLoadpoint,
 			baseline: JSON.stringify(defaultValues),
@@ -850,6 +881,16 @@ export default {
 				this.$t("config.general.customOption");
 			return title;
 		},
+		tempSensorTitle() {
+			const name = this.values.tempSensor;
+			if (!name) return "";
+			const tempSensor = this.tempSensors.find((t) => t.name === name);
+			return (
+				tempSensor?.deviceProduct ||
+				tempSensor?.config?.template ||
+				this.$t("config.general.customOption")
+			);
+		},
 		isDeletable() {
 			return !this.isNew;
 		},
@@ -956,13 +997,16 @@ export default {
 	watch: {
 		isModalVisible(visible) {
 			if (visible) {
-				if (this.values?.id !== this.id) {
-					// loadpoint changed
+				const reopened = !this.isNew && !this.coveredByNested;
+				if (reopened || this.values?.id !== this.id) {
 					this.reset();
 					if (this.id) {
 						this.loadConfiguration();
 					}
 				}
+			} else {
+				// nested modals keep unsaved input, once closed the loadpoint may change elsewhere
+				this.coveredByNested = isNestedIn("loadpoint");
 			}
 		},
 		id(newId) {
@@ -995,8 +1039,12 @@ export default {
 			this.baseline = JSON.stringify(this.values);
 		},
 		async loadConfiguration() {
+			const { id } = this;
+			const request = ++this.configRequest;
 			try {
-				const res = await api.get(`config/loadpoints/${this.id}`);
+				const res = await api.get(`config/loadpoints/${id}`);
+				// the modal may have been reopened in the meantime
+				if (id !== this.id || request !== this.configRequest) return;
 				this.values = deepClone(res.data);
 				this.thresholdsExpanded = this.thresholdsSet;
 				this.updatePhases();
@@ -1072,11 +1120,11 @@ export default {
 			if (!this.values.id && !this.autoCreate) {
 				await this.cleanupDevice("charger", this.values.charger, this.chargers);
 				await this.cleanupDevice("meter", this.values.meter, this.meters);
+				await this.cleanupDevice("tempsensor", this.values.tempSensor, this.tempSensors);
 				this.$emit("dismissed");
 				this.reset();
 				return;
 			}
-			// keep values so reopening the same loadpoint stays populated
 			this.autoCreate = false;
 			this.autoCreateInProgress = false;
 		},
@@ -1118,6 +1166,15 @@ export default {
 				this.values.meter = result.name;
 			} else if (result.action === "removed") {
 				this.values.meter = "";
+			}
+		},
+		async editTempSensor() {
+			const tempSensor = this.tempSensors.find((t) => t.name === this.values.tempSensor);
+			const result = await openModal("tempsensor", { id: tempSensor?.id });
+			if (result.action === "added" && result.name) {
+				this.values.tempSensor = result.name;
+			} else if (result.action === "removed") {
+				this.values.tempSensor = "";
 			}
 		},
 		updatePhases() {

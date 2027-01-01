@@ -334,7 +334,8 @@ func (c *Easee) ProductUpdate(i json.RawMessage) {
 	c.mux.Lock()
 	defer c.mux.Unlock()
 
-	if prevTime, ok := c.obsTime[res.ID]; ok && prevTime.After(res.Timestamp) {
+	prevTime, seen := c.obsTime[res.ID]
+	if seen && prevTime.After(res.Timestamp) {
 		// received observation is outdated, ignoring
 		return
 	}
@@ -407,6 +408,10 @@ func (c *Easee) ProductUpdate(i json.RawMessage) {
 			c.totalEnergy = data.MeterValueStop
 		}
 		if data.ID != c.sessionStart.ID {
+			break
+		}
+		// a reconnect replays the last completed session, which may predate the connected vehicle
+		if seen && prevTime.Equal(res.Timestamp) {
 			break
 		}
 		c.sessionEnergy = data.EnergyKwh
@@ -748,6 +753,14 @@ var _ api.PhaseSwitcher = (*Easee)(nil)
 
 // Phases1p3p implements the api.PhaseSwitcher interface
 func (c *Easee) Phases1p3p(phases int) error {
+	if err := c.writePhases(phases); err != nil || c.circuit != 0 {
+		return err
+	}
+	// Disable charging so the new phase mode takes effect when the loadpoint re-enables it.
+	return c.Enable(false)
+}
+
+func (c *Easee) writePhases(phases int) error {
 	var err error
 	if c.circuit != 0 {
 		// circuit level
@@ -800,8 +813,6 @@ func (c *Easee) Phases1p3p(phases int) error {
 				return err
 			}
 		}
-		// disable charger to activate changed settings (loadpoint will reenable it)
-		err = c.Enable(false)
 	}
 
 	return err

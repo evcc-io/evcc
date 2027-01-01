@@ -23,6 +23,7 @@ type VehicleData struct {
 		} `json:"charge_state"`
 		ClimateState struct {
 			IsPreconditioning bool `json:"is_preconditioning"`
+			BatteryHeater     bool `json:"battery_heater"`
 		} `json:"climate_state"`
 		DriveState struct {
 			Latitude  float64 `json:"latitude"`

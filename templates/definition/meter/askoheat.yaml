@@ -4,11 +4,13 @@ products:
     description:
       generic: ASKOHEAT+
 group: heating
+protocols: [modbus]
 params:
   - name: usage
     choice: ["aux"]
   - name: modbus
     choice: ["tcpip"]
+    id: 1
 render: |
   type: custom
   power:

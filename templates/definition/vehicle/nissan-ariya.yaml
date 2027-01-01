@@ -6,6 +6,8 @@ products:
   - brand: Nissan
     description:
       generic: Micra
+protocols: [http]
+cloud: true
 params:
   - preset: vehicle-base
   - preset: vehicle-online
@@ -21,7 +23,7 @@ params:
     example: 5m
 render: |
   type: nissan
-  version: v2
+  version: v3
   {{ include "base" . }}
   expiry: {{ .expiry }}
   {{ include "features" . }}

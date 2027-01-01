@@ -604,17 +604,17 @@ func (mr *MockAPIMockRecorder) GetPlanRemainingEnergy() *gomock.Call {
 }
 
 // GetPlanRequiredDuration mocks base method.
-func (m *MockAPI) GetPlanRequiredDuration(goal, maxPower float64, socBased bool) time.Duration {
+func (m *MockAPI) GetPlanRequiredDuration(goal, maxPower float64) time.Duration {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetPlanRequiredDuration", goal, maxPower, socBased)
+	ret := m.ctrl.Call(m, "GetPlanRequiredDuration", goal, maxPower)
 	ret0, _ := ret[0].(time.Duration)
 	return ret0
 }
 
 // GetPlanRequiredDuration indicates an expected call of GetPlanRequiredDuration.
-func (mr *MockAPIMockRecorder) GetPlanRequiredDuration(goal, maxPower, socBased any) *gomock.Call {
+func (mr *MockAPIMockRecorder) GetPlanRequiredDuration(goal, maxPower any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPlanRequiredDuration", reflect.TypeOf((*MockAPI)(nil).GetPlanRequiredDuration), goal, maxPower, socBased)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPlanRequiredDuration", reflect.TypeOf((*MockAPI)(nil).GetPlanRequiredDuration), goal, maxPower)
 }
 
 // GetPlanStrategy mocks base method.
@@ -771,6 +771,20 @@ func (mr *MockAPIMockRecorder) GetStatus() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetStatus", reflect.TypeOf((*MockAPI)(nil).GetStatus))
 }
 
+// GetTempSensorRef mocks base method.
+func (m *MockAPI) GetTempSensorRef() string {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetTempSensorRef")
+	ret0, _ := ret[0].(string)
+	return ret0
+}
+
+// GetTempSensorRef indicates an expected call of GetTempSensorRef.
+func (mr *MockAPIMockRecorder) GetTempSensorRef() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTempSensorRef", reflect.TypeOf((*MockAPI)(nil).GetTempSensorRef))
+}
+
 // GetThresholds mocks base method.
 func (m *MockAPI) GetThresholds() ThresholdsConfig {
 	m.ctrl.T.Helper()
@@ -853,6 +867,20 @@ func (m *MockAPI) IsFastChargingActive() bool {
 func (mr *MockAPIMockRecorder) IsFastChargingActive() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IsFastChargingActive", reflect.TypeOf((*MockAPI)(nil).IsFastChargingActive))
+}
+
+// PlanMaxPower mocks base method.
+func (m *MockAPI) PlanMaxPower() float64 {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PlanMaxPower")
+	ret0, _ := ret[0].(float64)
+	return ret0
+}
+
+// PlanMaxPower indicates an expected call of PlanMaxPower.
+func (mr *MockAPIMockRecorder) PlanMaxPower() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PlanMaxPower", reflect.TypeOf((*MockAPI)(nil).PlanMaxPower))
 }
 
 // PublishEffectiveValues mocks base method.
@@ -1233,6 +1261,18 @@ func (m *MockAPI) SetSolarShare(share float64) {
 func (mr *MockAPIMockRecorder) SetSolarShare(share any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetSolarShare", reflect.TypeOf((*MockAPI)(nil).SetSolarShare), share)
+}
+
+// SetTempSensorRef mocks base method.
+func (m *MockAPI) SetTempSensorRef(arg0 string) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "SetTempSensorRef", arg0)
+}
+
+// SetTempSensorRef indicates an expected call of SetTempSensorRef.
+func (mr *MockAPIMockRecorder) SetTempSensorRef(arg0 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetTempSensorRef", reflect.TypeOf((*MockAPI)(nil).SetTempSensorRef), arg0)
 }
 
 // SetThresholds mocks base method.

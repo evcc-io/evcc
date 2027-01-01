@@ -90,7 +90,7 @@ func (w *influxSuite) TestSlice() {
 // only set numeric fields are written, so adding a field does not change the points
 func (w *influxSuite) TestMeasurement() {
 	w.WriteParam(util.Param{Key: "battery", Val: types.Measurement{
-		Power: 1, Soc: new(10.0),
+		ID: 5, Power: 1, Soc: new(10.0),
 		Title: "home", Controllable: new(true), Modes: []string{"normal", "discharge"},
 	}})
 	w.Equal([]*write.Point{

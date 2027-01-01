@@ -6,6 +6,8 @@ requirements:
   evcc: ["skiptest"]
 group: price
 countries: ["AT"]
+protocols: [http]
+cloud: true
 params:
   - name: contractid
     example: ffffffff-4444-6666-2222-aaaaaabbbbbb
@@ -34,6 +36,7 @@ render: |
   forecast:
     source: http
     uri: https://i.spottyenergie.at/api/prices/{{ .pricetype }}/{{ unquote .contractid }}
+    cache: 1m
     jq: |
       [ .[] | {
         start: .from,

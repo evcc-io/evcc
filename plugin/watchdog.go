@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -43,6 +44,11 @@ func NewWatchDogFromConfig(ctx context.Context, other map[string]any) (Plugin, e
 		return nil, err
 	}
 
+	// time.Tick(0) returns a nil channel, so the watchdog would never rewrite
+	if cc.Timeout < 2*time.Nanosecond {
+		return nil, errors.New("timeout is required")
+	}
+
 	o := &watchdogPlugin{
 		ctx:      ctx,
 		log:      util.ContextLoggerWithDefault(ctx, util.NewLogger("watchdog")),
@@ -64,14 +70,9 @@ func (o *watchdogPlugin) IntKeys() ([]int64, error) {
 }
 
 func (o *watchdogPlugin) wdt(ctx context.Context, set func() error) {
-	for tick := time.Tick(o.timeout / 2); ; {
-		select {
-		case <-tick:
-			if err := set(); err != nil {
-				o.log.ERROR.Println(err)
-			}
-		case <-ctx.Done():
-			return
+	for range util.WaitTicks(ctx, o.timeout/2) {
+		if err := set(); err != nil {
+			o.log.ERROR.Println(err)
 		}
 	}
 }

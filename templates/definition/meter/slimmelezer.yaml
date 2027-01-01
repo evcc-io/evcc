@@ -9,11 +9,13 @@ products:
   - brand: Smartstuff
     description:
       generic: P1 Dongle
+protocols: [http]
 params:
   - name: usage
     choice: ["grid"]
   - name: host
   - name: scale
+    type: float
     example: 1 | 10 | 100 | 1000
     default: 1000
     required: true

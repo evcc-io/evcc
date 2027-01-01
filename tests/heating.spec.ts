@@ -33,6 +33,22 @@ test.describe("loadpoint", async () => {
   });
 });
 
+test.describe("energyflow", async () => {
+  test("heating entry", async ({ page }) => {
+    await page.getByTestId("energyflow").click();
+    await expect(page.getByTestId("energyflow-entry-charging")).toHaveCount(0);
+
+    const heating = page.getByTestId("energyflow-entry-heating");
+    await expect(heating).toContainText("Heaters");
+    await expect(heating).toContainText("1.3 kW");
+
+    // heaters pick their own unit
+    await heating.getByRole("button", { name: "Heaters" }).click();
+    await expect(heating).toContainText("500 W");
+    await expect(heating).toContainText("800 W");
+  });
+});
+
 test.describe("integrated device", async () => {
   test("switch device modes without always charge option", async ({ page }) => {
     const lp = page.getByTestId("loadpoint").first();
@@ -55,7 +71,7 @@ test.describe("integrated device", async () => {
 
   test("min temperature", async ({ page }) => {
     const lp = page.getByTestId("loadpoint").first();
-    await lp.getByTestId("loadpoint-settings-button").last().click();
+    await lp.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal").first();
     await expectModalVisible(modal);
     const minTemp = modal.getByLabel("Min. temperature");
@@ -69,7 +85,7 @@ test.describe("integrated device", async () => {
 
     await page.reload();
     await expect(lp.getByTestId("vehicle-status-minsoc")).toContainText("50.0°C");
-    await lp.getByTestId("loadpoint-settings-button").last().click();
+    await lp.getByRole("button", { name: "Settings" }).click();
     await expectModalVisible(modal);
     await expect(modal.getByLabel("Min. temperature")).toHaveValue("50");
     await modal.getByRole("button", { name: "Close" }).click();
@@ -79,14 +95,14 @@ test.describe("integrated device", async () => {
     await restart(CONFIG);
     await page.reload();
     await expect(lp.getByTestId("vehicle-status-minsoc")).toContainText("50.0°C");
-    await lp.getByTestId("loadpoint-settings-button").last().click();
+    await lp.getByRole("button", { name: "Settings" }).click();
     await expectModalVisible(modal);
     await expect(modal.getByLabel("Min. temperature")).toHaveValue("50");
   });
 
   test("min current and phases but no max current for switch device", async ({ page }) => {
     const lp = page.getByTestId("loadpoint").first();
-    await lp.getByTestId("loadpoint-settings-button").last().click();
+    await lp.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal").first();
     await expectModalVisible(modal);
     // min current and phases feed the solar switch-on threshold and stay

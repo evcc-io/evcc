@@ -14,8 +14,11 @@ requirements:
   description:
     de: |
       Die aktive Batteriesteuerung überschreibt die Wechselrichter Einstellungen "Allow grid charging" und "Battery Reserve SOC".
+      In der SolisCloud App muss die Funktion "Solis AI" / "Smart Strategy" vollständig deaktiviert sein (nicht nur auf "Self-Use" oder Standard gestellt), da die Cloud sonst die lokale Steuerung regelmäßig zurücksetzt.
     en: |
       Active battery control overrides the inverter settings "Allow grid charging" and "Battery Reserve SOC".
+      In the SolisCloud app, the "Solis AI" / "Smart Strategy" feature must be turned off completely (setting it to "Self-Use" or standard is not sufficient), otherwise the cloud periodically resets local control.
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -27,9 +30,9 @@ params:
   - preset: battery-params
   # active battery control writes these into the inverter's Battery Reserve SOC
   # register, so they must reflect the values actually configured on the device
-  - name: minsoc
+  - name: minsoc+set
     required: true
-  - name: maxsoc
+  - name: maxsoc+set
     required: true
 render: |
   type: custom
@@ -41,6 +44,9 @@ render: |
       address: 33263 # Meter total active power
       type: input
       decode: int32nan
+    block: # 33256-33264
+      register: 33256
+      count: 9
     scale: -1
   energy:
     source: modbus
@@ -71,6 +77,9 @@ render: |
       address: 33256 # Meter ac current C
       type: input
       decode: uint16
+    block: # 33256-33264
+      register: 33256
+      count: 9
     scale: 0.01
   powers:
   - source: modbus
@@ -79,6 +88,9 @@ render: |
       address: 33257 # Meter active power A
       type: input
       decode: int32
+    block: # 33256-33264
+      register: 33256
+      count: 9
     scale: -1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -86,6 +98,9 @@ render: |
       address: 33259 # Meter active power B
       type: input
       decode: int32
+    block: # 33256-33264
+      register: 33256
+      count: 9
     scale: -1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -93,6 +108,9 @@ render: |
       address: 33261 # Meter active power C
       type: input
       decode: int32
+    block: # 33256-33264
+      register: 33256
+      count: 9
     scale: -1
   {{- end }}
   {{- if eq .usage "pv" }}
@@ -141,7 +159,7 @@ render: |
       address: 33139 # Battery capacity SOC
       type: input
       decode: uint16
-  # reserve soc per mode: normal minsoc, hold current soc, charge maxsoc
+  # reserve soc per mode: normal minsoc, holddischarge current soc, charge maxsoc
   limitsoc:
     source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -163,7 +181,7 @@ render: |
             address: 43110
             type: writesingle
             decode: uint16
-    - case: 2  # hold
+    - case: 2  # holddischarge
       set:
         source: const
         value: 17 # Bits 0+4: Self Use (1) + Battery Reserve (16)

@@ -40,6 +40,11 @@ password: secretpass123`,
 			redacted: []string{"P1_abc"},
 		},
 		{
+			name:     "redact masked template credentials",
+			input:    "tokenid: abc1\nsecretkey: abc2\nregistration: abc3\nproxyToken: abc4\nvccapikey: abc5\nakey: abc6\nsecuritytoken: abc7\nuniquetoken: abc8\nuri: abc9\naccesskey: abc10\nsmsCode: abc11",
+			redacted: []string{"abc"},
+		},
+		{
 			name: "redact multiple sensitive fields",
 			input: `config:
   lat: 52.520008
@@ -102,4 +107,9 @@ func TestMap(t *testing.T) {
 	for _, field := range sensitiveFields {
 		assert.Equal(t, "*****", result[field], "%s should be redacted", field)
 	}
+}
+
+func TestModbusClientKey(t *testing.T) {
+	res := String("clientcert: foo\nclientkey: |\n  bar\ntls: true")
+	assert.Equal(t, "clientcert: *****\nclientkey: *****\ntls: true", res)
 }

@@ -4,6 +4,7 @@ products:
     description:
       generic: TL-X(H) Hybrid Inverter
 capabilities: ["battery-control"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -13,6 +14,7 @@ params:
     id: 1
   - name: maxacpower
   - preset: battery-params
+  - name: gridchargeexempt
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -146,7 +148,7 @@ render: |
               address: 3049
               type: writemultiple
               decode: uint16
-    - case: 2 # hold -> enable "battery first" and disable "ac charge"
+    - case: 2 # holddischarge -> enable "battery first" and disable "ac charge"
       set:
         source: sequence
         set:
@@ -193,4 +195,5 @@ render: |
               type: writemultiple
               decode: uint16
   {{- include "battery-params" . }}
+  gridchargeexempt: {{ .gridchargeexempt }}
   {{- end }}

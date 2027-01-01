@@ -45,6 +45,40 @@ func TestEnergyProfileWeekday(t *testing.T) {
 	}
 }
 
+func TestEnergyProfileLocalSlots(t *testing.T) {
+	local := time.Local
+	t.Cleanup(func() { time.Local = local })
+
+	var err error
+	time.Local, err = time.LoadLocation("Asia/Kathmandu")
+	require.NoError(t, err)
+
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	e := entity{Id: 2, Name: "pv1", Group: PV}
+	require.NoError(t, db.Instance.Create(&e).Error)
+
+	// a tuesday and a wednesday, energy is the slot of the local day
+	day := time.Date(2026, 3, 10, 0, 0, 0, 0, time.Local)
+	for slot := range 2 * 96 {
+		ts := day.Add(time.Duration(slot) * tariff.SlotDuration)
+		require.NoError(t, persist(e, ts, float64(slot%96), 0, nil, false))
+	}
+
+	for _, weekday := range []*int{nil, new(int(time.Tuesday))} {
+		res, err := energyProfileFiltered(e, day, weekday, 0)
+		require.NoError(t, err)
+
+		for i, v := range res {
+			require.Equal(t, float64(i), v, "slot %d", i)
+		}
+	}
+
+	_, err = energyProfileFiltered(e, day, new(int(time.Monday)), 0)
+	require.ErrorIs(t, err, ErrIncomplete)
+}
+
 func TestEnergyProfileTemperatureBinned(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 	require.NoError(t, SetupSchema())

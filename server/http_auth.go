@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"mime"
 	"net/http"
 	"strings"
 	"time"
@@ -252,7 +253,7 @@ func requireCriticalConfigAuth(w http.ResponseWriter, r *http.Request, authObjec
 	if key := apiKeyFromRequest(r); key != "" && authObject.ValidateApiKey(key) {
 		return true
 	}
-	if !authObject.IsAdminPasswordValid(r.Header.Get("X-Admin-Password")) {
+	if !authObject.IsAdminPasswordValid(headerPassword(r, "X-Admin-Password")) {
 		jsonError(w, http.StatusPreconditionRequired, errors.New("admin password required"))
 		return false
 	}
@@ -288,7 +289,7 @@ func ensureDbAuth(authObject auth.Auth) mux.MiddlewareFunc {
 				return
 			}
 
-			if !authObject.IsAdminPasswordValid(r.Header.Get("X-Admin-Password")) {
+			if !authObject.IsAdminPasswordValid(headerPassword(r, "X-Admin-Password")) {
 				http.Error(w, "Unauthorized", http.StatusUnauthorized)
 				return
 			}
@@ -296,4 +297,14 @@ func ensureDbAuth(authObject auth.Auth) mux.MiddlewareFunc {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// headerPassword returns the password from a request header.
+// Clients send non-ASCII passwords as RFC 2047 encoded word, header values carry nothing else reliably.
+func headerPassword(r *http.Request, name string) string {
+	value := r.Header.Get(name)
+	if decoded, err := new(mime.WordDecoder).DecodeHeader(value); err == nil {
+		return decoded
+	}
+	return value
 }

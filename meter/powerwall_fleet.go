@@ -41,9 +41,7 @@ func NewPowerWallFleetFromConfig(other map[string]any) (api.Meter, error) {
 		cc.Password,
 		cc.Credentials.ID,
 		cc.Credentials.Secret,
-		cc.Tokens.Access,
-		cc.Tokens.Refresh,
-	)
+	).Redact(cc.Tokens.Secrets()...)
 	m, err := newPowerWall(log, cc.powerWallConfig)
 	if err != nil {
 		return nil, err
@@ -63,7 +61,7 @@ func NewPowerWallFleetFromConfig(other map[string]any) (api.Meter, error) {
 	modes := batteryModesSocLimit
 	if info.Components.DisallowChargeFromGridWithSolarInstalled {
 		log.INFO.Println("grid charging not allowed by site configuration")
-		modes = implement.BatteryModes(api.BatteryNormal, api.BatteryHold)
+		modes = implement.BatteryModes(api.BatteryNormal, api.BatteryHoldDischarge)
 	}
 
 	// charge mode raises the reserve to full, normal mode restores the configured minimum

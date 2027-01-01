@@ -102,12 +102,7 @@ func NewSungrow(ctx context.Context, settings modbus.Settings) (api.Charger, err
 }
 
 func (wb *Sungrow) heartbeat(ctx context.Context) {
-	for tick := time.Tick(30 * time.Second); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
+	for range util.WaitTicks(ctx, 30*time.Second) {
 		if _, err := wb.conn.ReadInputRegisters(sgRegState, 1); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}

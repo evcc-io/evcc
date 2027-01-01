@@ -50,7 +50,7 @@ func NewTasmotaFromConfig(other map[string]any) (api.Charger, error) {
 
 // NewTasmota creates Tasmota charger
 func NewTasmota(embed embed, uri, user, password, usage string, channels []int, standbypower float64, cache time.Duration) (api.Charger, error) {
-	conn, err := tasmota.NewConnection(uri, user, password, channels, cache)
+	conn, err := tasmota.NewConnection(uri, user, password, tasmota.DefaultSML, channels, cache)
 	if err != nil {
 		return nil, err
 	}

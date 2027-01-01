@@ -8,11 +8,13 @@ products:
     description:
       generic: Venus D
 capabilities: ["battery-control"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["pv", "battery"]
   - name: modbus
     choice: ["rs485", "tcpip"]
+    id: 1
     baudrate: 115200
     comset: 8N1
   - preset: battery-params
@@ -25,13 +27,14 @@ params:
     default: 11
   - name: maxsoc
     default: 100
-  - name: maxchargepower
+  - name: maxchargepower+set
     required: true
     help:
-      de: Für erzwungenes Laden des Speichers. Venus A 1200 W, Venus D 2200 W
-      en: For forced charging of the battery. Venus A 1200 W, Venus D 2200 W
-  - name: maxdischargepower
+      de: ... Venus A 1200 W, Venus D 2200 W
+      en: ... Venus A 1200 W, Venus D 2200 W
+  - name: maxdischargepower+set
     required: true
+  - name: gridchargepower+set
   - name: work_mode_normal
     default: 1
     advanced: true
@@ -53,6 +56,9 @@ render: |
         address: 30037 # MPPT1 power (W)
         type: holding
         decode: uint16
+      block: # 30037-30040
+        register: 30037
+        count: 4
       scale: 0.1
     - source: modbus
       {{- include "modbus" . | indent 4 }}
@@ -60,6 +66,9 @@ render: |
         address: 30038 # MPPT2 power (W)
         type: holding
         decode: uint16
+      block: # 30037-30040
+        register: 30037
+        count: 4
       scale: 0.1
     - source: modbus
       {{- include "modbus" . | indent 4 }}
@@ -67,6 +76,9 @@ render: |
         address: 30039 # MPPT3 power (W)
         type: holding
         decode: uint16
+      block: # 30037-30040
+        register: 30037
+        count: 4
       scale: 0.1
     - source: modbus
       {{- include "modbus" . | indent 4 }}
@@ -74,6 +86,9 @@ render: |
         address: 30040 # MPPT4 power (W)
         type: holding
         decode: uint16
+      block: # 30037-30040
+        register: 30037
+        count: 4
       scale: 0.1
   {{- end }}
   {{- if eq .usage "battery" }}
@@ -95,6 +110,9 @@ render: |
         address: 30037 # MPPT1 power (W)
         type: holding
         decode: uint16
+      block: # 30037-30040
+        register: 30037
+        count: 4
       scale: -0.1
     - source: modbus
       {{- include "modbus" . | indent 4 }}
@@ -102,6 +120,9 @@ render: |
         address: 30038 # MPPT2 power (W)
         type: holding
         decode: uint16
+      block: # 30037-30040
+        register: 30037
+        count: 4
       scale: -0.1
     - source: modbus
       {{- include "modbus" . | indent 4 }}
@@ -109,6 +130,9 @@ render: |
         address: 30039 # MPPT3 power (W)
         type: holding
         decode: uint16
+      block: # 30037-30040
+        register: 30037
+        count: 4
       scale: -0.1
     - source: modbus
       {{- include "modbus" . | indent 4 }}
@@ -116,6 +140,9 @@ render: |
         address: 30040 # MPPT4 power (W)
         type: holding
         decode: uint16
+      block: # 30037-30040
+        register: 30037
+        count: 4
       scale: -0.1
   energy:
     source: modbus
@@ -134,4 +161,5 @@ render: |
       decode: uint16
   {{- include "marstek-batterymode" . }}
   {{- include "battery-params" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

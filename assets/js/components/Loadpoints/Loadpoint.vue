@@ -18,6 +18,7 @@
 				<LoadpointSettingsButton
 					:class="expandLoadpointHeader ? 'd-lg-block d-xl-none' : ''"
 					class="d-block d-sm-none"
+					:aria-label="settingsLabel"
 					@click="openSettingsModal"
 				/>
 			</div>
@@ -32,6 +33,7 @@
 					:id="id"
 					:class="expandLoadpointHeader ? 'd-lg-none d-xl-block' : ''"
 					class="d-none d-sm-block ms-2"
+					:aria-label="settingsLabel"
 					@click="openSettingsModal"
 				/>
 			</div>
@@ -132,6 +134,7 @@ import type {
 	Timeout,
 	Vehicle,
 	UiForecast,
+	PeriodStats,
 	SMART_COST_TYPE,
 	BATTERY_MODE,
 	LoadpointUi,
@@ -223,8 +226,8 @@ export default defineComponent({
 		chargePower: { type: Number, default: 0 },
 		chargedEnergy: { type: Number, default: 0 },
 		todayEnergy: { type: Number, default: 0 },
-		last24hEnergy: Number,
-		last7dEnergy: Number,
+		last24h: Object as PropType<PeriodStats>,
+		last7d: Object as PropType<PeriodStats>,
 		chargeRemainingDuration: { type: Number, default: 0 },
 
 		// other information
@@ -293,6 +296,9 @@ export default defineComponent({
 		},
 		vehicleTitle() {
 			return this.vehicle?.title;
+		},
+		settingsLabel() {
+			return this.$t("main.loadpointSettings.title", [this.loadpointTitle]);
 		},
 		loadpointTitle() {
 			return this.title || this.$t("main.loadpoint.fallbackName");

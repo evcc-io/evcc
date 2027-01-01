@@ -98,7 +98,7 @@ func TestResolveBrand(t *testing.T) {
 	_, ok := resolveBrand("nope")
 	assert.False(t, ok)
 
-	// IsBrand drives the cloud server's brand -> drivesomethinggreater routing
+	// IsBrand drives the cloud server's brand -> vwgroup-datahub routing
 	for _, name := range []string{"audi", "Volkswagen", "seat", "CUPRA", "skoda"} {
 		assert.True(t, IsBrand(name), "%q is a VW group brand", name)
 	}
@@ -216,6 +216,14 @@ func TestSocBatteryStateReportField(t *testing.T) {
 	soc, err := testProvider(data).Soc()
 	require.NoError(t, err)
 	assert.Equal(t, 36.0, soc)
+}
+
+func TestSocNestedHvBatteryLevelField(t *testing.T) {
+	data := []point{{Key: "162c2a75-edf4-3990-b8ed-7c600b3dbc40", Name: FieldHvBatteryLevelNested, Value: "70.0"}}
+
+	soc, err := testProvider(data).Soc()
+	require.NoError(t, err)
+	assert.Equal(t, 70.0, soc)
 }
 
 func TestOdometerMileageKey(t *testing.T) {

@@ -56,7 +56,7 @@ batterymode:
             address: 42000 # RS485 Control Mode = Disabled
             type: writesingle
             decode: uint16
-  - case: 2 # hold -> no discharging, charging allowed
+  - case: 2 # holddischarge -> no discharging, charging allowed
     set:
       source: sequence
       set:
@@ -114,9 +114,9 @@ batterymode:
     set:
       source: sequence
       set:
-      # Restore Max Charge Power
+      # Set Max Charge Power, may be 0 after holdcharge
       - source: const
-        value: {{ .maxchargepower }}
+        value: {{ include "gridchargepower-setpoint" . }}
         set:
           source: modbus
           {{- include "modbus" . | indent 10 }}
@@ -146,7 +146,7 @@ batterymode:
             decode: uint16
       # Set Forcible Charge Power
       - source: const
-        value: {{ .maxchargepower }}
+        value: {{ include "gridchargepower-setpoint" . }}
         set:
           source: modbus
           {{- include "modbus" . | indent 10 }}

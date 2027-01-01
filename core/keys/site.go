@@ -1,15 +1,16 @@
 package keys
 
 const (
+	AutarkyHome           = "autarkyHome"
+	AutarkyLoadpoints     = "autarkyLoadpoints"
 	Aux                   = "aux"
 	AuxPower              = "auxPower"
 	Circuits              = "circuits"
 	Consumers             = "consumers"
 	Country               = "country"
+	Location              = "location"
 	Currency              = "currency"
 	Ext                   = "ext"
-	GreenShareHome        = "greenShareHome"
-	GreenShareLoadpoints  = "greenShareLoadpoints"
 	GridConfigured        = "gridConfigured"
 	GridConnection        = "gridConnection"
 	Grid                  = "grid"
@@ -58,15 +59,24 @@ const (
 	BufferStartSoc             = "bufferStartSoc"
 
 	// grid settings
-	GridExportLimit = "gridExportLimit"
+	GridExportLimit  = "gridExportLimit"
+	GridPeak         = "gridPeak"
+	GridPeakDays     = "gridPeakDays"
+	GridPeakBaseline = "gridPeakBaseline"
+	GridPeakTarget   = "gridPeakTarget"
 
 	// forecast settings
 	SolarAdjusted     = "solarAdjusted"
 	ProfilePercentile = "profilePercentile"
+	MetricsDailyTZ    = "metricsDailyTZ" // time zone of the daily energy rollup
+
+	// metrics
+	MetricsFillVersion = "metricsFillVersion"
 
 	// optimizer
 	OptimizerChargingStrategy   = "optimizerChargingStrategy"
 	OptimizerChargingStrategies = "optimizerChargingStrategies"
+	OptimizerRiskProfile        = "optimizerRiskProfile"
 
 	// battery status
 	Battery     = "battery"

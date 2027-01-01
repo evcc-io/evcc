@@ -37,6 +37,8 @@ func NewHomeAssistantFromConfig(ctx context.Context, other map[string]any) (api.
 		batteryCapacity     `mapstructure:",squash"`
 		batterySocLimitsCtx `mapstructure:",squash"`
 		batteryPowerLimits  `mapstructure:",squash"`
+		GridChargeExempt    bool // optional, inverter limits its own grid import
+		GridChargePower     float64
 
 		// battery mode control - optional script entities per mode
 		ModeNormal     string
@@ -98,13 +100,17 @@ func NewHomeAssistantFromConfig(ctx context.Context, other map[string]any) (api.
 		implement.May(m, implement.BatteryCapacity(cc.batteryCapacity.Decorator()))
 		implement.May(m, implement.BatterySocLimiter(socLimiter))
 		implement.May(m, implement.BatteryPowerLimiter(cc.batteryPowerLimits.Decorator()))
+		if cc.GridChargeExempt {
+			implement.Has(m, implement.BatteryGridChargeExempt(func() bool { return true }))
+		}
+		implement.May(m, implement.BatteryGridChargeLimiter(staticFloat(cc.GridChargePower)))
 
 		modes := map[api.BatteryMode]string{
-			api.BatteryNormal:     cc.ModeNormal,
-			api.BatteryHold:       cc.ModeHold,
-			api.BatteryCharge:     cc.ModeCharge,
-			api.BatteryHoldCharge: cc.ModeHoldCharge,
-			api.BatteryDischarge:  cc.ModeDischarge,
+			api.BatteryNormal:        cc.ModeNormal,
+			api.BatteryHoldDischarge: cc.ModeHold,
+			api.BatteryCharge:        cc.ModeCharge,
+			api.BatteryHoldCharge:    cc.ModeHoldCharge,
+			api.BatteryDischarge:     cc.ModeDischarge,
 		}
 
 		// an unconfigured mode is not supported

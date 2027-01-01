@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/enbility/eebus-go/usecases/eg/lpc"
-	shipapi "github.com/enbility/ship-go/api"
-	"github.com/enbility/ship-go/cert"
+	"github.com/evcc-io/eebus-go/usecases/eg/lpc"
 	"github.com/evcc-io/evcc/db/settings"
 	hems "github.com/evcc-io/evcc/hems/eebus"
 	server "github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util/test"
+	shipapi "github.com/evcc-io/ship-go/api"
+	"github.com/evcc-io/ship-go/cert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,7 +23,7 @@ import (
 func freePort(t *testing.T) int {
 	t.Helper()
 
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	l, err := net.Listen("tcp", ":0") // same wildcard address the hub binds
 	require.NoError(t, err)
 	defer l.Close()
 

@@ -1,13 +1,13 @@
 package meter
 
 import (
-	eebusapi "github.com/enbility/eebus-go/api"
-	"github.com/enbility/eebus-go/usecases/eg/lpc"
-	"github.com/enbility/eebus-go/usecases/eg/lpp"
-	"github.com/enbility/eebus-go/usecases/ma/mgcp"
-	"github.com/enbility/eebus-go/usecases/ma/mpc"
-	spineapi "github.com/enbility/spine-go/api"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	"github.com/evcc-io/eebus-go/usecases/eg/lpc"
+	"github.com/evcc-io/eebus-go/usecases/eg/lpp"
+	"github.com/evcc-io/eebus-go/usecases/ma/mgcp"
+	"github.com/evcc-io/eebus-go/usecases/ma/mpc"
 	"github.com/evcc-io/evcc/server/eebus"
+	spineapi "github.com/evcc-io/spine-go/api"
 )
 
 var _ eebus.Device = (*EEBus)(nil)
@@ -41,16 +41,27 @@ func (c *EEBus) UseCaseEvent(_ spineapi.DeviceRemoteInterface, entity spineapi.E
 
 	switch event {
 	// Monitoring Appliance
-	case mpc.UseCaseSupportUpdate, mgcp.UseCaseSupportUpdate:
-		c.maUseCaseSupportUpdate(entity)
+	case mpc.UseCaseSupportUpdate:
+		if !eebus.EntityRemoved(c.ma.MaMPCInterface, &c.mu, &c.maEntity, entity) {
+			c.maUseCaseSupportUpdate(entity)
+		}
+
+	case mgcp.UseCaseSupportUpdate:
+		if !eebus.EntityRemoved(c.ma.MaMGCPInterface, &c.mu, &c.maEntity, entity) {
+			c.maUseCaseSupportUpdate(entity)
+		}
 
 	// Energy Guard - LPC
 	case lpc.UseCaseSupportUpdate:
-		c.egLpcUseCaseSupportUpdate(entity)
+		if !eebus.EntityRemoved(c.eg.EgLPCInterface, &c.mu, &c.egLpcEntity, entity) {
+			c.egLpcUseCaseSupportUpdate(entity)
+		}
 
 	// Energy Guard - LPP
 	case lpp.UseCaseSupportUpdate:
-		c.egLppUseCaseSupportUpdate(entity)
+		if !eebus.EntityRemoved(c.eg.EgLPPInterface, &c.mu, &c.egLppEntity, entity) {
+			c.egLppUseCaseSupportUpdate(entity)
+		}
 	}
 }
 
@@ -85,7 +96,10 @@ func (c *EEBus) egLpcUseCaseSupportUpdate(entity spineapi.EntityRemoteInterface)
 		c.egLpcEntity = entity
 
 		// [LPC-913]: state the limit to the newly available CS
-		go eebus.AssertLimit(c.ctx, c.log, func() error { return c.dim(c.lastDimmed()) })
+		go func() {
+			eebus.AssertLimit(c.ctx, c.log, c.restateDim)
+			eebus.WriteFailsafeConsumptionLimit(c.ctx, c.log, c.eg.EgLPCInterface, entity, c.dimPower)
+		}()
 	}
 }
 

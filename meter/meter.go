@@ -20,26 +20,32 @@ func init() {
 // NewConfigurableFromConfig creates a new meter from config
 func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.Meter, error) {
 	var cc struct {
-		measurement.Energy    `mapstructure:",squash"` // energy optional
-		measurement.Phases    `mapstructure:",squash"` // optional
-		measurement.Dimmer    `mapstructure:",squash"` // optional
-		measurement.Curtailer `mapstructure:",squash"` // optional
+		measurement.Energy `mapstructure:",squash"` // energy optional
+		measurement.Phases `mapstructure:",squash"` // optional
+		measurement.Dimmer `mapstructure:",squash"` // optional
+		Curtail, Curtailed any                      // moved to curtailer devices
 
 		// pv
 		pvMaxACPowerCtx `mapstructure:",squash"`
 
 		// battery
-		batteryCapacityCtx    `mapstructure:",squash"`
-		batterySocLimitsCtx   `mapstructure:",squash"`
-		batteryPowerLimitsCtx `mapstructure:",squash"`
-		Soc                   *plugin.Config // optional
-		LimitSoc              *plugin.Config // optional
-		BatteryMode           *plugin.Config // optional
-		BatteryModes          []string       // optional, modes supported by batteryMode if it cannot report them itself
+		batteryCapacityCtx        `mapstructure:",squash"`
+		batterySocLimitsCtx       `mapstructure:",squash"`
+		batteryPowerLimitsCtx     `mapstructure:",squash"`
+		batteryGridChargePowerCtx `mapstructure:",squash"`
+		Soc                       *plugin.Config // optional
+		LimitSoc                  *plugin.Config // optional
+		BatteryMode               *plugin.Config // optional
+		BatteryModes              []string       // optional, modes supported by batteryMode if it cannot report them itself
+		GridChargeExempt          bool           // optional, inverter limits its own grid import
 	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
 		return nil, err
+	}
+
+	if cc.Curtail != nil || cc.Curtailed != nil {
+		return nil, errors.New("curtail and curtailed have moved to a curtailer device")
 	}
 
 	// default soc limits (nil-preset avoids mapstructure coercing plugin config into the default's type)
@@ -59,11 +65,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 	implement.May(m, implement.MeterEnergy(energyG))
 	implement.May(m, implement.MeterReturnEnergy(returnG))
 
-	// dim/curtail
 	if err := cc.Dimmer.Implement(ctx, m); err != nil {
-		return nil, err
-	}
-	if err := cc.Curtailer.Implement(ctx, m); err != nil {
 		return nil, err
 	}
 
@@ -89,12 +91,21 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 			return nil, err
 		}
 
+		gridChargeLimiter, err := cc.batteryGridChargePowerCtx.Decorator(ctx)
+		if err != nil {
+			return nil, err
+		}
+
 		implement.Has(m, implement.Battery(socG))
 		implement.May(m, implement.BatteryCapacity(capacity))
 		implement.May(m, implement.BatterySocLimiter(socLimiter))
 		implement.May(m, implement.BatteryPowerLimiter(powerLimiter))
+		if cc.GridChargeExempt {
+			implement.Has(m, implement.BatteryGridChargeExempt(func() bool { return true }))
+		}
+		implement.May(m, implement.BatteryGridChargeLimiter(gridChargeLimiter))
 
-		// limitSoc expresses normal/hold/charge through the reserve soc (hold uses the live soc),
+		// limitSoc expresses normal/holddischarge/charge through the reserve soc (holddischarge uses the live soc),
 		// batteryMode switches the device's operating mode. Configured together the limit is written first.
 		var limitController func(api.BatteryMode) error
 		if cc.LimitSoc != nil {

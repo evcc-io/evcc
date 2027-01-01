@@ -3,6 +3,7 @@ package tariff
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -58,11 +59,11 @@ type Rate struct {
 var _ api.Tariff = (*Pun)(nil)
 
 func init() {
-	registry.Add("pun", NewPunFromConfig)
+	registry.AddCtx("pun", NewPunFromConfig)
 	romeLocation, _ = time.LoadLocation("Europe/Rome")
 }
 
-func NewPunFromConfig(other map[string]any) (api.Tariff, error) {
+func NewPunFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		embed `mapstructure:",squash"`
 		Zone  string
@@ -90,18 +91,18 @@ func NewPunFromConfig(other map[string]any) (api.Tariff, error) {
 		data:  util.NewMonitor[api.Rates](2 * time.Hour),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *Pun) run(done chan error) {
+func (t *Pun) run(ctx context.Context, done chan error) {
 	var once sync.Once
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		// get today data
 		today, err := backoff.RetryWithData(func() (api.Rates, error) {
 			res, err := t.getData(time.Now())
 			return res, backoffPermanentError(err)
-		}, bo())
+		}, bo(ctx))
 		if err != nil {
 			if reportError(&once, done, err) {
 				return
@@ -117,7 +118,7 @@ func (t *Pun) run(done chan error) {
 				return res, backoff.Permanent(err)
 			}
 			return res, backoffPermanentError(err)
-		}, bo())
+		}, bo(ctx))
 		if err != nil && !errors.Is(err, ErrPunDataNotAvailable) {
 			if reportError(&once, done, err) {
 				return

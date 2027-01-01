@@ -7,18 +7,18 @@ import (
 	"sync"
 	"time"
 
-	eebusapi "github.com/enbility/eebus-go/api"
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	"github.com/enbility/eebus-go/usecases/cem/evcc"
-	"github.com/enbility/eebus-go/usecases/cem/evcem"
-	spineapi "github.com/enbility/spine-go/api"
-	"github.com/enbility/spine-go/model"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	"github.com/evcc-io/eebus-go/usecases/cem/evcc"
+	"github.com/evcc-io/eebus-go/usecases/cem/evcem"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/grid"
+	spineapi "github.com/evcc-io/spine-go/api"
+	"github.com/evcc-io/spine-go/model"
 	"github.com/samber/lo"
 )
 
@@ -41,6 +41,9 @@ type EEBus struct {
 	limitUpdated time.Time // time of last limit change
 
 	lastIdentification []string // last non-empty vehicle identification
+	chargedKWh         float64  // last session energy, kept until the next session reports
+
+	comStandard model.DeviceConfigurationKeyValueStringType // last known communication standard
 
 	enabled   bool
 	reconnect bool
@@ -101,15 +104,12 @@ func newEEBus(ctx context.Context, ski, ip string, coarseCurrent bool) (*EEBus, 
 	}
 
 	if err := c.connector.Wait(ctx); err != nil {
-		inst.UnregisterDevice(ski, c)
+		inst.ReleaseDevice(ski, c)
 		return nil, err
 	}
 
-	// unregister device when context is cancelled (e.g. UI config validation)
-	go func() {
-		<-ctx.Done()
-		inst.UnregisterDevice(ski, c)
-	}()
+	// release device when context is cancelled (e.g. UI config validation)
+	context.AfterFunc(ctx, func() { inst.ReleaseDevice(ski, c) })
 
 	return c, nil
 }
@@ -163,6 +163,20 @@ func (c *EEBus) UseCaseEvent(device spineapi.DeviceRemoteInterface, entity spine
 	case evcc.EvConnected:
 		c.ev = entity
 		c.reconnect = true
+		c.comStandard = evcc.EVCCCommunicationStandardUnknown
+
+	case evcc.DataUpdateCommunicationStandard:
+		comStandard, err := c.cem.EvCC.CommunicationStandard(entity)
+		if err != nil {
+			return
+		}
+
+		// the pause limit differs between standards, so the limit must be written again
+		if isISO15118(c.comStandard) && comStandard == model.DeviceConfigurationKeyValueStringTypeIEC61851 {
+			c.log.WARN.Printf("vehicle communication fell back from %s to %s", c.comStandard, comStandard)
+			c.reconnect = true
+		}
+		c.comStandard = comStandard
 
 	case evcc.EvDisconnected:
 		c.ev = nil
@@ -178,6 +192,11 @@ func (c *EEBus) UseCaseEvent(device spineapi.DeviceRemoteInterface, entity spine
 		// acknowledge limit change
 		c.limitUpdated = time.Time{}
 	}
+}
+
+func isISO15118(comStandard model.DeviceConfigurationKeyValueStringType) bool {
+	return comStandard == model.DeviceConfigurationKeyValueStringTypeISO151182ED1 ||
+		comStandard == model.DeviceConfigurationKeyValueStringTypeISO151182ED2
 }
 
 func (c *EEBus) isEvConnected() (spineapi.EntityRemoteInterface, bool) {
@@ -210,7 +229,7 @@ func (c *EEBus) isCharging(evEntity spineapi.EntityRemoteInterface) bool {
 	}
 
 	if c.lp == nil {
-		limitsMin, _, _, err := c.cem.OpEV.CurrentLimits(evEntity)
+		limitsMin, _, err := limitValues(c.cem.OpEV.CurrentLimits(evEntity))
 		if err != nil || len(limitsMin) == 0 {
 			// sometimes a min limit is not provided by the EVSE, and we can't take it from the loadpoint
 			return false
@@ -286,7 +305,7 @@ func (c *EEBus) Enabled() (bool, error) {
 		return c.enabled, nil
 	}
 
-	minLimits, maxLimits, _, _ := c.cem.OpEV.CurrentLimits(evEntity)
+	minLimits, maxLimits, _ := limitValues(c.cem.OpEV.CurrentLimits(evEntity))
 	numPhases := min(len(limits), activePhases(minLimits, maxLimits))
 
 	for _, limit := range limits[:numPhases] {
@@ -333,6 +352,10 @@ func (c *EEBus) Enable(enable bool) error {
 	return err
 }
 
+func limitValues(minLimits, maxLimits, _ map[model.ElectricalConnectionPhaseNameType]float64, err error) ([]float64, []float64, error) {
+	return eebus.PhaseValues(minLimits), eebus.PhaseValues(maxLimits), err
+}
+
 func activePhases(limitSlices ...[]float64) int {
 	phases := len(ucapi.PhaseNameMapping)
 	for _, limits := range limitSlices {
@@ -350,7 +373,7 @@ func (c *EEBus) writeCurrentLimitData(evEntity spineapi.EntityRemoteInterface, c
 		return api.ErrNotAvailable
 	}
 
-	minLimits, maxLimits, _, err := c.cem.OpEV.CurrentLimits(evEntity)
+	minLimits, maxLimits, err := limitValues(c.cem.OpEV.CurrentLimits(evEntity))
 	if err != nil {
 		c.log.DEBUG.Println("no limits from the EVSE are provided:", err)
 	}
@@ -377,15 +400,9 @@ func (c *EEBus) writeCurrentLimitData(evEntity spineapi.EntityRemoteInterface, c
 		limits = append(limits, limit)
 	}
 
-	// always set overload protection limits (obligation)
-	if err := eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
-		return c.cem.OpEV.WriteLoadControlLimits(evEntity, limits, cb)
-	}); err != nil {
+	if err := c.writeLimits(evEntity, limits, c.oscevLimits(evEntity, current)); err != nil {
 		return err
 	}
-
-	// additionally set self-consumption recommendation limits if available
-	c.writeOscevLimits(evEntity, current)
 
 	c.mux.Lock()
 	defer c.mux.Unlock()
@@ -395,22 +412,42 @@ func (c *EEBus) writeCurrentLimitData(evEntity spineapi.EntityRemoteInterface, c
 	return nil
 }
 
-// writeOscevLimits writes OSCEV recommendation limits if the use case is available.
+// writeLimits writes the obligation limits together with the recommendation limits, if any.
+// Separate writes could revert the obligation to a stale value (#37618).
+func (c *EEBus) writeLimits(evEntity spineapi.EntityRemoteInterface, obligations, recommendations []ucapi.LoadLimitsPhase) error {
+	if len(recommendations) > 0 {
+		err := eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
+			return c.cem.OpEV.WriteLoadControlLimitsWithRecommendations(evEntity, obligations, recommendations, cb)
+		})
+		if err == nil {
+			return nil
+		}
+
+		// recommendations are optional and must not prevent the obligation
+		c.log.DEBUG.Println("failed to write combined limits, retrying without OSCEV:", err)
+	}
+
+	return eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
+		return c.cem.OpEV.WriteLoadControlLimits(evEntity, obligations, cb)
+	})
+}
+
+// oscevLimits returns the OSCEV recommendation limits, or nil if the use case is not available.
 // An active recommendation triggers the EV to charge with surplus energy.
 // An inactive recommendation is equivalent to no recommendation existing.
-func (c *EEBus) writeOscevLimits(evEntity spineapi.EntityRemoteInterface, current float64) {
+func (c *EEBus) oscevLimits(evEntity spineapi.EntityRemoteInterface, current float64) []ucapi.LoadLimitsPhase {
 	if !c.cem.OscEV.IsScenarioAvailableAtEntity(evEntity, eebus.OSCEVRecommendationLimit) {
-		return
+		return nil
 	}
 
 	// OSCEV requires recommendation limits to be available
 	if _, err := c.cem.OscEV.LoadControlLimits(evEntity); err != nil {
-		return
+		return nil
 	}
 
-	minLimits, maxLimits, _, err := c.cem.OscEV.CurrentLimits(evEntity)
+	minLimits, maxLimits, err := limitValues(c.cem.OscEV.CurrentLimits(evEntity))
 	if err != nil {
-		return
+		return nil
 	}
 
 	numPhases := activePhases(minLimits, maxLimits)
@@ -432,11 +469,7 @@ func (c *EEBus) writeOscevLimits(evEntity spineapi.EntityRemoteInterface, curren
 		limits = append(limits, limit)
 	}
 
-	if err := eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
-		return c.cem.OscEV.WriteLoadControlLimits(evEntity, limits, cb)
-	}); err != nil {
-		c.log.DEBUG.Println("failed to write OSCEV limits:", err)
-	}
+	return limits
 }
 
 // MaxCurrent implements the api.Charger interface
@@ -457,7 +490,7 @@ func (c *EEBus) maxCurrentMillis(current float64) error {
 		c.current = current
 	}
 
-	return nil
+	return err
 }
 
 // CurrentPower implements the api.Meter interface
@@ -472,7 +505,7 @@ func (c *EEBus) currentPower() (float64, error) {
 	if c.cem.EvCem.IsScenarioAvailableAtEntity(evEntity, eebus.EVCEMPowerTotal) {
 		// is power data available for real? Elli Gen1 says it supports it, but doesn't provide any data
 		if powerData, err := c.cem.EvCem.PowerPerPhase(evEntity); err == nil {
-			powers = powerData
+			powers = eebus.PhaseValues(powerData)
 		}
 	}
 
@@ -498,7 +531,10 @@ func (c *EEBus) currentPower() (float64, error) {
 func (c *EEBus) chargedEnergy() (float64, error) {
 	evEntity, ok := c.isEvConnected()
 	if !ok {
-		return 0, nil
+		// the loadpoint reads the session energy once more after disconnect
+		c.mux.RLock()
+		defer c.mux.RUnlock()
+		return c.chargedKWh, nil
 	}
 
 	if !c.cem.EvCem.IsScenarioAvailableAtEntity(evEntity, eebus.EVCEMEnergy) {
@@ -510,7 +546,11 @@ func (c *EEBus) chargedEnergy() (float64, error) {
 		return 0, api.ErrNotAvailable
 	}
 
-	return energy / 1e3, nil
+	c.mux.Lock()
+	defer c.mux.Unlock()
+	c.chargedKWh = energy / 1e3
+
+	return c.chargedKWh, nil
 }
 
 // Currents implements the api.PhaseCurrents interface
@@ -542,12 +582,7 @@ func (c *EEBus) currents() (float64, float64, float64, error) {
 		return 0, 0, 0, eebus.WrapError(err)
 	}
 
-	// fill phases
-	for len(res) < 3 {
-		res = append(res, 0)
-	}
-
-	return res[0], res[1], res[2], nil
+	return res[model.ElectricalConnectionPhaseNameTypeA], res[model.ElectricalConnectionPhaseNameTypeB], res[model.ElectricalConnectionPhaseNameTypeC], nil
 }
 
 var _ api.Identifier = (*EEBus)(nil)
@@ -622,12 +657,11 @@ func (c *EEBus) minMax() (minMax, error) {
 	switch comStandard, err := c.cem.EvCC.CommunicationStandard(evEntity); {
 	case err != nil:
 		return zero, eebus.WrapError(err)
-	case comStandard != model.DeviceConfigurationKeyValueStringTypeISO151182ED1 &&
-		comStandard != model.DeviceConfigurationKeyValueStringTypeISO151182ED2:
+	case !isISO15118(comStandard):
 		return zero, api.ErrNotAvailable
 	}
 
-	minLimits, maxLimits, _, err := c.cem.OpEV.CurrentLimits(evEntity)
+	minLimits, maxLimits, err := limitValues(c.cem.OpEV.CurrentLimits(evEntity))
 	if err != nil {
 		return zero, eebus.WrapError(err)
 	}

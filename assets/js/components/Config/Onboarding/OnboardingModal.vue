@@ -110,7 +110,13 @@
 					<!-- site -->
 					<template v-else-if="step === 'site'">
 						<p>{{ $t("onboarding.site.description") }}</p>
-						<SiteForm compact id-prefix="onboardingSite" @saved="next" />
+						<SiteForm
+							compact
+							id-prefix="onboardingSite"
+							:active-timezone="timezone"
+							:timezone-configured="timezoneConfigured"
+							@saved="next"
+						/>
 					</template>
 
 					<!-- battery, pv, grid, charging point or heater -->
@@ -303,6 +309,8 @@ export default defineComponent({
 		// live readings per device type and name, one is shown per row as proof of life
 		deviceValues: { type: Object as PropType<DeviceValues>, default: () => ({}) },
 		authDisabled: Boolean,
+		timezone: String,
+		timezoneConfigured: String,
 	},
 	data() {
 		return {

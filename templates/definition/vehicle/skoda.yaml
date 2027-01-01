@@ -1,9 +1,12 @@
 template: skoda
+deprecated: true
 covers: ["enyaq"]
 products:
   - brand: Škoda
     description:
       generic: MyŠkoda
+protocols: [http]
+cloud: true
 params:
   - preset: vehicle-base
   - name: welcomecharge

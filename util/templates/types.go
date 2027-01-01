@@ -20,24 +20,32 @@ const (
 
 	HemsTypeSMA = "sma"
 
+	inheritPrefix = "..." // text prefix, appends to the inherited text instead of replacing it
+
 	ModbusChoiceRS485    = "rs485"
 	ModbusChoiceTCPIP    = "tcpip"
 	ModbusChoiceUDP      = "udp"
+	ModbusChoiceUDPMBAP  = "udpmbap"
 	ModbusKeyRS485Serial = "rs485serial"
 	ModbusKeyRS485TCPIP  = "rs485tcpip"
 	ModbusKeyTCPIP       = "tcpip"
 	ModbusKeyUDP         = "udp"
+	ModbusKeyUDPMBAP     = "udpmbap"
 
-	ModbusParamId       = "id"
-	ModbusParamDevice   = "device"
-	ModbusParamBaudrate = "baudrate"
-	ModbusParamComset   = "comset"
-	ModbusParamURI      = "uri"
-	ModbusParamHost     = "host"
-	ModbusParamPort     = "port"
-	ModbusParamRTU      = "rtu"
-	ModbusParamDelay    = "delay"
-	ModbusParamTimeout  = "timeout"
+	ModbusParamId         = "id"
+	ModbusParamDevice     = "device"
+	ModbusParamBaudrate   = "baudrate"
+	ModbusParamComset     = "comset"
+	ModbusParamURI        = "uri"
+	ModbusParamHost       = "host"
+	ModbusParamPort       = "port"
+	ModbusParamRTU        = "rtu"
+	ModbusParamTLS        = "tls"
+	ModbusParamInsecure   = "insecure"
+	ModbusParamClientCert = "clientcert"
+	ModbusParamClientKey  = "clientkey"
+	ModbusParamDelay      = "delay"
+	ModbusParamTimeout    = "timeout"
 )
 
 const (
@@ -47,26 +55,28 @@ const (
 )
 
 var (
-	ValidModbusChoices = []string{ModbusChoiceRS485, ModbusChoiceTCPIP, ModbusChoiceUDP}
+	ValidModbusChoices = []string{ModbusChoiceRS485, ModbusChoiceTCPIP, ModbusChoiceUDP, ModbusChoiceUDPMBAP}
 
 	// ModbusParams contains all field names used by modbus templates
 	ModbusParams = []string{
 		ModbusParamId, ModbusParamDevice, ModbusParamBaudrate, ModbusParamComset,
 		ModbusParamURI, ModbusParamHost, ModbusParamPort, ModbusParamRTU,
+		ModbusParamTLS, ModbusParamInsecure, ModbusParamClientCert, ModbusParamClientKey,
 		ModbusParamDelay, ModbusParamTimeout,
 	}
 
 	ModbusConnectionTypes = []string{
-		ModbusKeyTCPIP, ModbusKeyUDP, ModbusKeyRS485Serial, ModbusKeyRS485TCPIP,
+		ModbusKeyTCPIP, ModbusKeyUDP, ModbusKeyUDPMBAP, ModbusKeyRS485Serial, ModbusKeyRS485TCPIP,
 	}
 )
 
 const (
-	RequirementSponsorship = "sponsorship" // Sponsorship is required
-	RequirementSkipTest    = "skiptest"    // Template should be rendered but not tested
+	RequirementSponsorship  = "sponsorship"  // Sponsorship is required
+	RequirementSkipTest     = "skiptest"     // Template should be rendered but not tested
+	RequirementRemoteAccess = "remoteaccess" // Remote access must be enabled, e.g. for public callback endpoints
 )
 
-var ValidRequirements = []string{RequirementSponsorship, RequirementSkipTest}
+var ValidRequirements = []string{RequirementSponsorship, RequirementSkipTest, RequirementRemoteAccess}
 
 var predefinedTemplateProperties = slices.Concat(
 	[]string{"type", "template", "name"}, ModbusParams, ModbusConnectionTypes,
@@ -206,6 +216,7 @@ func (c Caveat) MarshalJSON() ([]byte, error) {
 // 2. in defaults.yaml presets: can ne referenced in 1 and some values set here can be overwritten in 1. See OverwriteProperties method
 // 3. in defaults.yaml modbus section: are referenced in 1 by a `name:modbus` param entry. Some values here can be overwritten in 1.
 // 4. in defaults.yaml param section: defaults for some params
+// 5. in defaults.yaml param section with name suffix, e.g. `maxchargepower+set`: overrides some properties of 4. when referenced by that name in 1. or 2.
 // Generelle Reihenfolge der Werte (außer Description, Default, Type):
 // 1. defaults.yaml param section
 // 2. defaults.yaml presets
@@ -221,6 +232,7 @@ type Param struct {
 	Private     bool         `json:",omitempty"` // value should be redacted in bug reports, e.g. email, locations, ...
 	Advanced    bool         `json:",omitempty"` // cli if the user does not need to be asked. Requires a "Default" to be defined.
 	Deprecated  bool         `json:",omitempty"` // if the parameter is deprecated and thus should not be presented in the cli or docs
+	Readonly    bool         `json:",omitempty"` // display-only service value for copying, never part of the config
 	Default     string       `json:",omitempty"` // default value if no user value is provided in the configuration
 	Example     string       `json:",omitempty"` // cli example value
 	Value       string       `json:"-"`          // user provided value via cli configuration
@@ -232,7 +244,12 @@ type Param struct {
 	Class       string       `json:",omitempty"` // device class for Type "device", e.g. "charger"
 	Usage       string       `json:",omitempty"` // usage context the referenced device is configured for, e.g. "switch"
 	Service     string       `json:",omitempty"` // defines a service to provide choices
+	Fallback    bool         `json:",omitempty"` // an empty value is read from the device at runtime, the service provides the same value
 	Pattern     *Pattern     `json:",omitempty"` // regex pattern and examples for input validation
+
+	// plugin config reading an empty value from the device, set by a `default` mapping
+	DefaultFrom map[string]any `yaml:"-" json:"-"`
+	Requires    []string       `yaml:"-" json:",omitempty"` // required params DefaultFrom depends on, set when loading the template
 
 	// TODO move somewhere else should not be part of the param definition
 	Baudrate int    `json:",omitempty"` // device specific default for modbus RS485 baudrate
@@ -263,8 +280,29 @@ func (p *Param) DefaultValue(renderMode int) any {
 	return p.Default
 }
 
+// inherit replaces a leading `...` by the inherited text
+func (t *TextLanguage) inherit(from TextLanguage) {
+	replace := func(text *string, from string) {
+		if rest, ok := strings.CutPrefix(*text, inheritPrefix); ok && from != "" {
+			*text = from + rest
+		}
+	}
+
+	replace(&t.Generic, from.Generic)
+	replace(&t.DE, from.DE)
+	replace(&t.EN, from.EN)
+}
+
 // OverwriteProperties merges properties from parameter definition
 func (p *Param) OverwriteProperties(withParam Param) {
+	p.Description.inherit(withParam.Description)
+	p.Help.inherit(withParam.Help)
+
+	// an inherited default like maxsoc 100 would count as configured and prevent reading the device
+	if p.DefaultFrom != nil && withParam.Default != "" {
+		withParam.Default = "0"
+	}
+
 	if err := mergo.Merge(p, &withParam); err != nil {
 		panic(err)
 	}
@@ -311,6 +349,21 @@ func (p *Param) IsZero(s string) bool {
 }
 
 // yamlQuote quotes strings for yaml if they would otherwise by modified by the unmarshaler
+// validateType checks that the value of a numeric param is a number
+func (p *Param) validateType(value string) error {
+	var err error
+	switch p.Type {
+	case TypeInt:
+		_, err = cast.ToInt64E(value)
+	case TypeFloat:
+		_, err = cast.ToFloat64E(value)
+	}
+	if err != nil {
+		return fmt.Errorf("%s is not a valid %s", value, strings.ToLower(p.Type.String()))
+	}
+	return nil
+}
+
 func (p *Param) yamlQuote(value string) string {
 	if p.Type != TypeString {
 		return value

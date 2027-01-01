@@ -1,7 +1,9 @@
 package circuit
 
 import (
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
@@ -149,14 +151,20 @@ func TestHEMSConsumptionClamp(t *testing.T) {
 		name      string
 		maxPower  float64
 		hemsLimit float64
+		peakLimit float64
 		request   float64
 		want      float64
 	}{
-		{"no hems, no max", 0, 0, 9000, 9000},
-		{"no hems, max set", 5000, 0, 9000, 5000},
-		{"hems below max", 5000, 4200, 9000, 4200},
-		{"hems above max", 5000, 9000, 9000, 5000},
-		{"hems but no user max", 0, 4200, 9000, 4200},
+		{"no hems, no max", 0, 0, 0, 9000, 9000},
+		{"no hems, max set", 5000, 0, 0, 9000, 5000},
+		{"hems below max", 5000, 4200, 0, 9000, 4200},
+		{"hems above max", 5000, 9000, 0, 9000, 5000},
+		{"hems but no user max", 0, 4200, 0, 9000, 4200},
+		{"peak below max", 5000, 0, 3000, 9000, 3000},
+		{"peak above max", 5000, 0, 7000, 9000, 5000},
+		{"peak but no user max", 0, 0, 3000, 9000, 3000},
+		{"peak below hems", 5000, 4200, 3000, 9000, 3000},
+		{"hems below peak", 5000, 4200, 4500, 9000, 4200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, err := New(log, "root", 0, tc.maxPower, nil, 0)
@@ -168,8 +176,88 @@ func TestHEMSConsumptionClamp(t *testing.T) {
 				hems.EXPECT().MaxConsumptionPower().Return(&tc.hemsLimit).AnyTimes()
 				c.hems = hems
 			}
+			if tc.peakLimit > 0 {
+				ctrl := gomock.NewController(t)
+				peak := api.NewMockConsumptionLimiter(ctrl)
+				peak.EXPECT().MaxConsumptionPower().Return(&tc.peakLimit).AnyTimes()
+				c.SetPeakLimiter(peak, nil)
+			}
 
 			assert.Equal(t, tc.want, c.ValidatePower(0, tc.request))
 		})
 	}
+}
+
+// TestCircuitSlotBudget verifies that the slot budget caps load management but not planning
+func TestCircuitSlotBudget(t *testing.T) {
+	c, err := New(util.NewLogger("foo"), "root", 0, 0, nil, 0)
+	require.NoError(t, err)
+
+	ctrl := gomock.NewController(t)
+	peak := api.NewMockConsumptionLimiter(ctrl)
+	peak.EXPECT().MaxConsumptionPower().Return(new(8000.0)).AnyTimes()
+	slot := api.NewMockConsumptionLimiter(ctrl)
+	slot.EXPECT().MaxConsumptionPower().Return(new(6000.0)).AnyTimes()
+	c.SetPeakLimiter(peak, slot)
+
+	assert.Equal(t, 8000.0, c.EffectiveMaxPower())
+	assert.Equal(t, 6000.0, c.ValidatePower(0, 9000))
+}
+
+type failingPowers struct{}
+
+func (failingPowers) Powers() (float64, float64, float64, error) {
+	return 0, 0, 0, errors.New("powers failed")
+}
+
+// TestCircuitPowersFailure verifies that failing phase powers fall back to unsigned currents
+// and that a failing child does not leave its parent stale
+func TestCircuitPowersFailure(t *testing.T) {
+	log := util.NewLogger("foo")
+	ctrl := gomock.NewController(t)
+
+	pm := api.NewMockMeter(ctrl)
+	pc, err := New(log, "parent", 0, 0, pm, time.Minute)
+	require.NoError(t, err)
+
+	cm := struct {
+		*api.MockMeter
+		*api.MockPhaseCurrents
+		failingPowers
+	}{api.NewMockMeter(ctrl), api.NewMockPhaseCurrents(ctrl), failingPowers{}}
+	c, err := New(log, "child", 16, 0, cm, time.Minute)
+	require.NoError(t, err)
+	c.setParent(pc)
+
+	pm.EXPECT().CurrentPower().Return(1000.0, nil)
+	cm.MockMeter.EXPECT().CurrentPower().Return(0.0, nil)
+	cm.MockPhaseCurrents.EXPECT().Currents().Return(2.0, 5.0, 1.0, nil)
+
+	require.ErrorContains(t, pc.Update(nil), "circuit powers")
+	assert.Equal(t, 5.0, c.GetMaxPhaseCurrent(), "unsigned current")
+	assert.Equal(t, 1000.0, pc.GetChargePower(), "parent updated")
+}
+
+func TestCircuitPowerFailureTimeout(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	cm := struct {
+		*api.MockMeter
+		*api.MockPhaseCurrents
+	}{api.NewMockMeter(ctrl), api.NewMockPhaseCurrents(ctrl)}
+	c, err := New(util.NewLogger("foo"), "circuit", 16, 0, cm, time.Minute)
+	require.NoError(t, err)
+
+	cm.MockMeter.EXPECT().CurrentPower().Return(0.0, nil)
+	cm.MockPhaseCurrents.EXPECT().Currents().Return(0.0, 0.0, 0.0, nil)
+	require.NoError(t, c.Update(nil))
+
+	cm.MockMeter.EXPECT().CurrentPower().Return(0.0, errors.New("offline")).AnyTimes()
+
+	require.ErrorContains(t, c.Update(nil), "circuit power")
+	assert.Equal(t, 16.0, c.ValidateCurrent(0, 16), "within timeout")
+
+	c.currentUpdated = time.Now().Add(-2 * time.Minute)
+	require.ErrorContains(t, c.Update(nil), "circuit power")
+	assert.Equal(t, 0.0, c.ValidateCurrent(0, 16), "beyond timeout")
 }

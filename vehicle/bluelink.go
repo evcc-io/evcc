@@ -1,22 +1,26 @@
 package vehicle
 
+// upstream: https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api hyundai_kia_connect_api
+
 import (
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/vehicle/bluelink"
 )
 
-// https://github.com/Hacksore/bluelinky
+// upstream: https://github.com/Hacksore/bluelinky src
 // https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api/pull/353/files
 
 // Bluelink is an api.Vehicle implementation
 type Bluelink struct {
 	*embed
 	*bluelink.Provider
+	implement.Caps
 }
 
 func init() {
@@ -157,7 +161,7 @@ func newBluelinkFromConfig(brand string, other map[string]any, settings bluelink
 	cc := struct {
 		embed          `mapstructure:",squash"`
 		User, Password string
-		VIN            string
+		VIN, PIN       string
 		Language       string
 		Region         string
 		Expiry         time.Duration
@@ -172,10 +176,9 @@ func newBluelinkFromConfig(brand string, other map[string]any, settings bluelink
 		return nil, err
 	}
 
-	log := util.NewLogger(brand).Redact(cc.User, cc.Password, cc.VIN)
-	identity := bluelink.NewIdentity(log, settings)
-
-	if err := identity.Login(cc.User, cc.Password, cc.Language, brand); err != nil {
+	log := util.NewLogger(brand).Redact(cc.User, cc.Password, cc.VIN, cc.PIN)
+	identity, err := bluelink.LoginIdentity(log, settings, cc.User, cc.Password, cc.Language, brand)
+	if err != nil {
 		return nil, err
 	}
 
@@ -194,6 +197,14 @@ func newBluelinkFromConfig(brand string, other map[string]any, settings bluelink
 	v := &Bluelink{
 		embed:    &cc.embed,
 		Provider: bluelink.NewProvider(api, vehicle, cc.Cache),
+		Caps:     implement.New(),
+	}
+
+	// CCS2 vehicles need the PIN for start/stop
+	if cc.PIN != "" || vehicle.CcuCCS2ProtocolSupport == 0 {
+		implement.Has(v, implement.ChargeController(func(enable bool) error {
+			return api.ChargeEnable(identity, vehicle, cc.PIN, enable)
+		}))
 	}
 
 	// Try to fetch battery capacity from vehicle if the user didn't provide one in the configuration
