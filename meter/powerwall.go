@@ -3,6 +3,7 @@ package meter
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -140,7 +141,9 @@ func newPowerWall(log *util.Logger, cc powerWallConfig) (*PowerWall, error) {
 			}))
 		}
 
-		implement.May(m, implement.BatteryGridChargeLimiter(staticFloat(cc.GridChargePower)))
+		if power := cc.GridChargePower; power > 0 && !math.IsNaN(power) && !math.IsInf(power, 0) {
+			implement.Has(m, implement.BatteryGridChargeLimiter(staticFloat(power)))
+		}
 	}
 
 	return m, nil
