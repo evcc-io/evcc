@@ -1,5 +1,9 @@
 package legacy
 
+// upstream: https://github.com/pypolestar/pypolestar
+// upstream: https://github.com/pypolestar/polestar_api custom_components
+// upstream: https://github.com/TA2k/ioBroker.polestar main.js
+
 import (
 	"context"
 	"fmt"

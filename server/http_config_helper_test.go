@@ -104,6 +104,18 @@ func TestInstanceRatings(t *testing.T) {
 	require.Empty(t, testInstance(t.Context(), ratedMeter{limitsErr: errors.New("no value")}))
 }
 
+type failingTariff struct{}
+
+func (t failingTariff) Rates() (api.Rates, error) { return nil, errors.New("connection refused") }
+
+func (t failingTariff) Type() api.TariffType { return api.TariffTypePriceDynamic }
+
+func TestInstanceTariffError(t *testing.T) {
+	require.Equal(t, map[string]testResult{
+		"price": {Error: "connection refused"},
+	}, testInstance(t.Context(), failingTariff{}))
+}
+
 func TestInstanceAsleep(t *testing.T) {
 	res := testInstance(context.Background(), asleepVehicle{})
 	assert.Equal(t, testResult{Value: 0.0, Asleep: true}, res["soc"])
@@ -267,6 +279,23 @@ func TestMergeMaskedFiltersBehavior(t *testing.T) {
 	assert.Equal(t, 200.0, result["power"])
 	assert.Equal(t, "demo-meter", result["template"])
 	assert.NotContains(t, result, "outdatedField")
+}
+
+func TestModbusClientKeyMasked(t *testing.T) {
+	old := map[string]any{"template": "sunspec-inverter", "host": "foo", "clientcert": "cert", "clientkey": "key"}
+
+	res, err := sanitizeMasked(templates.Meter, old, false)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"template": "sunspec-inverter", "host": "foo", "clientcert": masked, "clientkey": masked}, res)
+
+	merged, err := mergeMasked(templates.Meter, res, old)
+	require.NoError(t, err)
+	assert.Equal(t, old, merged)
+
+	// removed key is not shown as present
+	res, err = sanitizeMasked(templates.Meter, map[string]any{"template": "sunspec-inverter", "clientkey": ""}, false)
+	require.NoError(t, err)
+	assert.Empty(t, res["clientkey"])
 }
 
 func TestConfigHasCriticalPlugin(t *testing.T) {

@@ -22,12 +22,21 @@ tls: true
 {{- if .insecure }}
 insecure: true
 {{- end }}
+{{- if or .clientcert .clientkey }}
+clientcert: {{ .clientcert }}
+clientkey: {{ .clientkey }}
+{{- end }}
 {{- end }}
 {{- else if or (eq .modbus "udp") .udp }}
-# Modbus UDP
+# Modbus UDP with RTU framing
 uri: {{ joinHostPort .host .port }}
 udp: true
 rtu: true
+{{- else if or (eq .modbus "udpmbap") .udpmbap }}
+# Modbus UDP with MBAP framing, not RTU over UDP
+uri: {{ joinHostPort .host .port }}
+udp: true
+rtu: false
 {{- else }}
 # configuration error - should not happen
 modbusConnectionTypeNotDefined: {{ .modbus }}

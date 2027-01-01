@@ -130,6 +130,8 @@ type Site struct {
 
 	solarScaleCached func() (float64, error) // util.Cached wrapper around querySolarScale
 
+	forecastMu sync.Mutex // serializes forecast publishing
+
 	homeExclusion *homeExclusion // home profile day exclusion of the current day, guarded by optimizerMu
 }
 
@@ -864,6 +866,15 @@ func (site *Site) updateBatteryMeters() {
 		mm[i].Controllable = new(controllable)
 		if controllable {
 			mm[i].Modes = lo.Map(ctrl.BatteryModes(), func(m api.BatteryMode, _ int) string { return m.String() })
+		}
+
+		// round trip efficiency the battery stock and the optimizer calculate with
+		if c, ok := site.collectors[dev.Config().Name]; ok {
+			eff, err := c.RoundTripEfficiency(time.Now())
+			if err != nil {
+				site.log.ERROR.Printf("battery %d efficiency: %v", i+1, err)
+			}
+			mm[i].Efficiency = new(eff)
 		}
 	}
 

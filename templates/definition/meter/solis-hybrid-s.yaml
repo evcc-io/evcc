@@ -44,6 +44,9 @@ render: |
       address: 33263 # Meter total active power
       type: input
       decode: int32nan
+    block: # 33256-33264
+      register: 33256
+      count: 9
     scale: -1
   energy:
     source: modbus
@@ -74,6 +77,9 @@ render: |
       address: 33256 # Meter ac current C
       type: input
       decode: uint16
+    block: # 33256-33264
+      register: 33256
+      count: 9
     scale: 0.01
   powers:
   - source: modbus
@@ -82,6 +88,9 @@ render: |
       address: 33257 # Meter active power A
       type: input
       decode: int32
+    block: # 33256-33264
+      register: 33256
+      count: 9
     scale: -1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -89,6 +98,9 @@ render: |
       address: 33259 # Meter active power B
       type: input
       decode: int32
+    block: # 33256-33264
+      register: 33256
+      count: 9
     scale: -1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -96,6 +108,9 @@ render: |
       address: 33261 # Meter active power C
       type: input
       decode: int32
+    block: # 33256-33264
+      register: 33256
+      count: 9
     scale: -1
   {{- end }}
   {{- if eq .usage "pv" }}

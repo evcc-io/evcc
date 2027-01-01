@@ -12,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/templates"
 	"github.com/gorilla/mux"
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -107,6 +108,29 @@ func TestDeviceConfigMapCustomYamlRedacted(t *testing.T) {
 		assert.Contains(t, conf["yaml"], "password: "+want)
 		assert.Contains(t, conf["yaml"], "maxPower: 2760")
 		assert.Equal(t, want, conf["password"])
+	}
+}
+
+func TestDeviceConfigMapDeprecated(t *testing.T) {
+	deprecated, ok := lo.Find(templates.ByClass(templates.Vehicle, templates.WithDeprecated()), func(t templates.Template) bool {
+		return t.Deprecated
+	})
+	require.True(t, ok)
+
+	for name, want := range map[string]any{
+		deprecated.Template: true,
+		"offline":           nil,
+		"does-not-exist":    nil,
+	} {
+		dev := config.NewStaticDevice[api.Vehicle](config.Named{
+			Name:  "car",
+			Type:  typeTemplate,
+			Other: map[string]any{"template": name},
+		}, nil)
+
+		dc, err := deviceConfigMap(templates.Vehicle, dev, false)
+		require.NoError(t, err)
+		assert.Equal(t, want, dc["deprecated"], name)
 	}
 }
 

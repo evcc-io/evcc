@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -36,13 +37,13 @@ type Stekker struct {
 var _ api.Tariff = (*Stekker)(nil)
 
 func init() {
-	registry.Add("stekker", NewStekkerFromConfig)
+	registry.AddCtx("stekker", NewStekkerFromConfig)
 }
 
 const stekkerURI = "https://stekker.app/epex-forecast"
 
 // NewStekkerFromConfig creates provider from config
-func NewStekkerFromConfig(other map[string]any) (api.Tariff, error) {
+func NewStekkerFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		embed  `mapstructure:",squash"`
 		Region string
@@ -79,14 +80,14 @@ func NewStekkerFromConfig(other map[string]any) (api.Tariff, error) {
 		data:     util.NewMonitor[api.Rates](2 * time.Hour),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *Stekker) run(done chan error) {
+func (t *Stekker) run(ctx context.Context, done chan error) {
 	var once sync.Once
 	client := request.NewHelper(t.log)
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		url := fmt.Sprintf("%s?advanced_view=&region=%s&unit=MWh", stekkerURI, t.region)
 		resp, err := client.Get(url)
 		if err != nil {

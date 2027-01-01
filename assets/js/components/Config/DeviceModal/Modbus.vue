@@ -80,41 +80,26 @@
 		</FormRow>
 		<FormRow
 			v-if="showProtocolOptions"
-			:id="formId('modbusTcp')"
+			:id="formId(protocolOptions[0]?.id ?? 'modbusTcp')"
 			:label="$t('config.modbus.protocol')"
-			:help="
-				protocol === 'tcp'
-					? $t('config.modbus.protocolHintTcp')
-					: $t('config.modbus.protocolHintRtu')
-			"
+			:help="protocolHint"
 		>
 			<div class="btn-group" role="group">
-				<input
-					:id="formId('modbusTcp')"
-					v-model="protocol"
-					type="radio"
-					class="btn-check"
-					:name="formId('modbusProtocol')"
-					value="tcp"
-					tabindex="0"
-					autocomplete="off"
-				/>
-				<label class="btn btn-outline-primary" :for="formId('modbusTcp')">
-					{{ $t("config.modbus.protocolValueTcp") }}
-				</label>
-				<input
-					:id="formId('modbusRtu')"
-					v-model="protocol"
-					type="radio"
-					class="btn-check"
-					:name="formId('modbusProtocol')"
-					value="rtu"
-					tabindex="0"
-					autocomplete="off"
-				/>
-				<label class="btn btn-outline-primary" :for="formId('modbusRtu')">
-					{{ $t("config.modbus.protocolValueRtu") }}
-				</label>
+				<template v-for="option in protocolOptions" :key="option.value">
+					<input
+						:id="formId(option.id)"
+						v-model="protocol"
+						type="radio"
+						class="btn-check"
+						:name="formId('modbusProtocol')"
+						:value="option.value"
+						tabindex="0"
+						autocomplete="off"
+					/>
+					<label class="btn btn-outline-primary" :for="formId(option.id)">
+						{{ option.label }}
+					</label>
+				</template>
 			</div>
 		</FormRow>
 	</div>
@@ -235,17 +220,61 @@ export default defineComponent({
 			if (this.connection === MODBUS_CONNECTION.SERIAL) {
 				return MODBUS_TYPE.RS485_SERIAL;
 			}
-			return this.protocol === MODBUS_PROTOCOL.RTU
-				? MODBUS_TYPE.RS485_TCPIP
-				: MODBUS_TYPE.TCPIP;
+			switch (this.protocol) {
+				case MODBUS_PROTOCOL.RTU:
+					return MODBUS_TYPE.RS485_TCPIP;
+				case MODBUS_PROTOCOL.UDP:
+					return MODBUS_TYPE.UDP_MBAP;
+				case MODBUS_PROTOCOL.RTU_UDP:
+					return MODBUS_TYPE.UDP;
+				default:
+					return MODBUS_TYPE.TCPIP;
+			}
 		},
 		showConnectionOptions() {
 			return this.capabilities.includes("rs485");
 		},
+		protocolOptions(): { value: MODBUS_PROTOCOL; id: string; label: string; hint: string }[] {
+			const caps = this.capabilities;
+			const options = [
+				{
+					value: MODBUS_PROTOCOL.TCP,
+					id: "modbusTcp",
+					available: caps.includes("tcpip") || caps.includes("rs485"),
+					label: this.$t("config.modbus.protocolValueTcp"),
+					hint: this.$t("config.modbus.protocolHintTcp"),
+				},
+				{
+					value: MODBUS_PROTOCOL.RTU,
+					id: "modbusRtu",
+					available: caps.includes("rs485"),
+					label: this.$t("config.modbus.protocolValueRtu"),
+					hint: this.$t("config.modbus.protocolHintRtu"),
+				},
+				{
+					value: MODBUS_PROTOCOL.UDP,
+					id: "modbusUdp",
+					available: caps.includes("udpmbap"),
+					label: this.$t("config.modbus.protocolValueUdp"),
+					hint: this.$t("config.modbus.protocolHintUdp"),
+				},
+				{
+					value: MODBUS_PROTOCOL.RTU_UDP,
+					id: "modbusRtuUdp",
+					available: caps.includes("udp"),
+					label: this.$t("config.modbus.protocolValueRtuUdp"),
+					hint: this.$t("config.modbus.protocolHintRtuUdp"),
+				},
+			];
+			return options
+				.filter((o) => o.available)
+				.map(({ value, id, label, hint }) => ({ value, id, label, hint }));
+		},
+		protocolHint(): string {
+			return this.protocolOptions.find((o) => o.value === this.protocol)?.hint ?? "";
+		},
 		showProtocolOptions() {
-			return (
-				this.connection === MODBUS_CONNECTION.TCPIP && this.capabilities.includes("rs485")
-			);
+			return this.connection === MODBUS_CONNECTION.TCPIP && this.protocolOptions.length > 1;
 		},
 		comsetOptions() {
 			return Object.values(MODBUS_COMSET).map((v) => {
@@ -304,9 +333,17 @@ export default defineComponent({
 	},
 	methods: {
 		setProtocolByCapabilities(capabilities: ModbusCapability[]) {
-			this.protocol = capabilities.includes("tcpip")
-				? MODBUS_PROTOCOL.TCP
-				: MODBUS_PROTOCOL.RTU;
+			if (capabilities.includes("tcpip")) {
+				this.protocol = MODBUS_PROTOCOL.TCP;
+			} else if (capabilities.includes("rs485")) {
+				this.protocol = MODBUS_PROTOCOL.RTU;
+			} else if (capabilities.includes("udpmbap")) {
+				this.protocol = MODBUS_PROTOCOL.UDP;
+			} else if (capabilities.includes("udp")) {
+				this.protocol = MODBUS_PROTOCOL.RTU_UDP;
+			} else {
+				this.protocol = MODBUS_PROTOCOL.RTU;
+			}
 		},
 		setConnectionAndProtocolByModbus(newModbus?: MODBUS_TYPE, oldModbus?: MODBUS_TYPE) {
 			switch (newModbus) {
@@ -321,6 +358,14 @@ export default defineComponent({
 				case MODBUS_TYPE.TCPIP:
 					this.connection = MODBUS_CONNECTION.TCPIP;
 					this.protocol = MODBUS_PROTOCOL.TCP;
+					break;
+				case MODBUS_TYPE.UDP_MBAP:
+					this.connection = MODBUS_CONNECTION.TCPIP;
+					this.protocol = MODBUS_PROTOCOL.UDP;
+					break;
+				case MODBUS_TYPE.UDP:
+					this.connection = MODBUS_CONNECTION.TCPIP;
+					this.protocol = MODBUS_PROTOCOL.RTU_UDP;
 					break;
 			}
 

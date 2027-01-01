@@ -25,23 +25,27 @@ const (
 	ModbusChoiceRS485    = "rs485"
 	ModbusChoiceTCPIP    = "tcpip"
 	ModbusChoiceUDP      = "udp"
+	ModbusChoiceUDPMBAP  = "udpmbap"
 	ModbusKeyRS485Serial = "rs485serial"
 	ModbusKeyRS485TCPIP  = "rs485tcpip"
 	ModbusKeyTCPIP       = "tcpip"
 	ModbusKeyUDP         = "udp"
+	ModbusKeyUDPMBAP     = "udpmbap"
 
-	ModbusParamId       = "id"
-	ModbusParamDevice   = "device"
-	ModbusParamBaudrate = "baudrate"
-	ModbusParamComset   = "comset"
-	ModbusParamURI      = "uri"
-	ModbusParamHost     = "host"
-	ModbusParamPort     = "port"
-	ModbusParamRTU      = "rtu"
-	ModbusParamTLS      = "tls"
-	ModbusParamInsecure = "insecure"
-	ModbusParamDelay    = "delay"
-	ModbusParamTimeout  = "timeout"
+	ModbusParamId         = "id"
+	ModbusParamDevice     = "device"
+	ModbusParamBaudrate   = "baudrate"
+	ModbusParamComset     = "comset"
+	ModbusParamURI        = "uri"
+	ModbusParamHost       = "host"
+	ModbusParamPort       = "port"
+	ModbusParamRTU        = "rtu"
+	ModbusParamTLS        = "tls"
+	ModbusParamInsecure   = "insecure"
+	ModbusParamClientCert = "clientcert"
+	ModbusParamClientKey  = "clientkey"
+	ModbusParamDelay      = "delay"
+	ModbusParamTimeout    = "timeout"
 )
 
 const (
@@ -51,17 +55,18 @@ const (
 )
 
 var (
-	ValidModbusChoices = []string{ModbusChoiceRS485, ModbusChoiceTCPIP, ModbusChoiceUDP}
+	ValidModbusChoices = []string{ModbusChoiceRS485, ModbusChoiceTCPIP, ModbusChoiceUDP, ModbusChoiceUDPMBAP}
 
 	// ModbusParams contains all field names used by modbus templates
 	ModbusParams = []string{
 		ModbusParamId, ModbusParamDevice, ModbusParamBaudrate, ModbusParamComset,
 		ModbusParamURI, ModbusParamHost, ModbusParamPort, ModbusParamRTU,
-		ModbusParamTLS, ModbusParamInsecure, ModbusParamDelay, ModbusParamTimeout,
+		ModbusParamTLS, ModbusParamInsecure, ModbusParamClientCert, ModbusParamClientKey,
+		ModbusParamDelay, ModbusParamTimeout,
 	}
 
 	ModbusConnectionTypes = []string{
-		ModbusKeyTCPIP, ModbusKeyUDP, ModbusKeyRS485Serial, ModbusKeyRS485TCPIP,
+		ModbusKeyTCPIP, ModbusKeyUDP, ModbusKeyUDPMBAP, ModbusKeyRS485Serial, ModbusKeyRS485TCPIP,
 	}
 )
 

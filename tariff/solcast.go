@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -27,10 +28,10 @@ type Solcast struct {
 var _ api.Tariff = (*Solcast)(nil)
 
 func init() {
-	registry.Add("solcast", NewSolcastFromConfig)
+	registry.AddCtx("solcast", NewSolcastFromConfig)
 }
 
-func NewSolcastFromConfig(other map[string]any) (api.Tariff, error) {
+func NewSolcastFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	cc := struct {
 		Site     string
 		Token    string
@@ -64,20 +65,19 @@ func NewSolcastFromConfig(other map[string]any) (api.Tariff, error) {
 
 	t.Client.Transport = transport.BearerAuth(cc.Token, t.Client.Transport)
 
-	done := make(chan error)
-	go t.run(cc.Interval, done)
-
-	if err := <-done; err != nil {
+	if err := waitForUpdate(ctx, func(done chan error) {
+		t.run(ctx, cc.Interval, done)
+	}); err != nil {
 		return nil, err
 	}
 
 	return t, nil
 }
 
-func (t *Solcast) run(interval time.Duration, done chan error) {
+func (t *Solcast) run(ctx context.Context, interval time.Duration, done chan error) {
 	var once sync.Once
 
-	for ; true; <-time.Tick(interval) {
+	for range ticks(ctx, interval) {
 		if !t.fromTo.IsActive(time.Now().Hour()) {
 			// keep cached forecast alive while fetching is paused
 			mergeRatesAfter(t.data, nil, beginningOfDay())
@@ -90,7 +90,7 @@ func (t *Solcast) run(interval time.Duration, done chan error) {
 		if err := backoff.Retry(func() error {
 			uri := fmt.Sprintf("https://api.solcast.com.au/rooftop_sites/%s/forecasts?period=PT30M&format=json&hours=96", t.site)
 			return backoffPermanentError(t.GetJSON(uri, &res))
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

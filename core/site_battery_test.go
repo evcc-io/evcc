@@ -1005,6 +1005,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		limitErr     bool            // charge power limit getter fails
 		validated    float64         // circuit headroom granted for the start request
 		circuitPower float64         // circuit power (limit 10 kW)
+		discharge    float64         // battery power before the start
 		maxCurrent   float64         // circuit current limit, 0 = none
 		current      float64         // circuit current
 		meterless    bool            // circuit power sums loadpoints only
@@ -1022,6 +1023,8 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 		{name: "start without headroom without meter", mode: api.BatteryNormal, chargeLimit: 5000, validated: 3000, meterless: true, expect: api.BatteryCharge, expectApply: true},
 		{name: "no start with unknown power", mode: api.BatteryNormal, expect: hold, expectApply: true},
 		{name: "no start with zero charge limit", mode: api.BatteryNormal, zeroLimit: true, expect: hold, expectApply: true},
+		{name: "start without headroom for the load the battery covers", mode: api.BatteryNormal, chargeLimit: 5000, discharge: 3000, validated: 6000, expect: hold, expectApply: true},
+		{name: "start with headroom for the load the battery covers", mode: api.BatteryNormal, chargeLimit: 5000, discharge: 3000, validated: 8000, expect: api.BatteryCharge, expectApply: true},
 		{name: "restart needs headroom", mode: hold, chargeLimit: 4000, validated: 2000, expect: hold, expectApply: true},
 		{name: "no restart with unknown power when over power", mode: hold, circuitPower: 12000, expect: hold, expectApply: true},
 		{name: "stop when over power", mode: api.BatteryCharge, circuitPower: 12000, expect: hold, expectApply: true},
@@ -1096,7 +1099,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 			}
 
 			if power := cmp.Or(tc.gridCharge, tc.chargeLimit); power > 0 {
-				circuit.EXPECT().ValidatePower(0.0, power).Return(tc.validated).AnyTimes()
+				circuit.EXPECT().ValidatePower(0.0, power+tc.discharge).Return(tc.validated).AnyTimes()
 			}
 
 			site := &Site{
@@ -1105,6 +1108,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 				circuit:       circuit,
 				batteryMode:   tc.mode,
 			}
+			site.battery.Power = tc.discharge
 
 			if tc.switched > 0 {
 				clk := clock.NewMock()

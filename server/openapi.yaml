@@ -836,9 +836,9 @@ paths:
     post:
       operationId: setSolarAdjusted
       summary: Adjust solar forecast
-      description: "Adjust the solar forecast to real production data of the current day."
+      description: "Adjust the solar forecast to real production data of the past weeks."
       tags:
-        - experimental
+        - tariffs
       parameters:
         - $ref: "#/components/parameters/enable"
       responses:
@@ -948,7 +948,7 @@ paths:
           $ref: "#/components/responses/NumberResult"
   /session/{id}:
     parameters:
-      - $ref: "#/components/parameters/id"
+      - $ref: "#/components/parameters/sessionId"
     put:
       operationId: updateSession
       summary: Update charging session
@@ -2094,7 +2094,7 @@ components:
         type: object
         properties:
           id:
-            $ref: "#/components/schemas/Id"
+            $ref: "#/components/schemas/SessionId"
           created:
             $ref: "#/components/schemas/Timestamp"
           finished:
@@ -2208,6 +2208,11 @@ components:
       example: 60
     Id:
       description: Loadpoint index starting at 1.
+      type: integer
+      example: 1
+      minimum: 1
+    SessionId:
+      description: Session id, as returned by GET /sessions.
       type: integer
       example: 1
       minimum: 1
@@ -2347,6 +2352,13 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Id"
+    sessionId:
+      name: id
+      description: Session id, as returned by GET /sessions
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/SessionId"
     phases:
       name: phases
       description: "Number of phases. (0: auto, 1: 1-phase, 3: 3-phase)"
@@ -2465,7 +2477,7 @@ components:
         type: number
     enable:
       name: enable
-      description: "Charging mode."
+      description: "Enable (true) or disable (false)."
       in: path
       required: true
       schema:

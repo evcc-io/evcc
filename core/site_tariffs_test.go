@@ -2,14 +2,18 @@ package core
 
 import (
 	"encoding/json"
+	"maps"
 	"testing"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/tariff"
+	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func TestForecastSlotEnergy(t *testing.T) {
@@ -259,4 +263,51 @@ func TestSolarDaysDST(t *testing.T) {
 		assert.InDelta(t, tc.hours*1000, days[0].Energy, 1e-6, tc.day)
 		assert.Equal(t, tc.day.AddDate(0, 0, 1).Unix(), days[1].Timestamp)
 	}
+}
+
+func TestSolarAdjustedPublish(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	s := newDeleteTestSite(t, ctrl)
+	s.solarScaleCached = func() (float64, error) { return 0.5, nil }
+
+	// starts in the future, so the energy does not depend on the time of the run
+	start := time.Now().Add(2 * time.Hour).Truncate(time.Hour)
+	rates := api.Rates{
+		{Start: start, End: start.Add(time.Hour), Value: 1000},
+		{Start: start.Add(time.Hour), End: start.Add(2 * time.Hour), Value: 1000},
+	}
+	solar := api.NewMockTariff(ctrl)
+	solar.EXPECT().Type().Return(api.TariffTypeSolar).AnyTimes()
+	solar.EXPECT().Rates().Return(rates, nil).AnyTimes()
+	s.tariffs = &tariff.Tariffs{Solar: solar}
+
+	var raw float64
+	for _, r := range solarDays(rates, time.Now()) {
+		raw += r.Energy
+	}
+
+	for _, tc := range []struct {
+		adjusted bool
+		scale    float64
+	}{
+		{true, 0.5},
+		{false, 1},
+	} {
+		s.SetSolarAdjusted(tc.adjusted)
+
+		fc := maps.Collect(s.published()[keys.Forecast].(util.Sharder).AllShards())
+
+		assert.Equal(t, 1000*tc.scale, fc["solar"].(timeseries)[0].Value)
+
+		details := fc["solarDetails"].(*solarDetails)
+		assert.Equal(t, 0.5, details.Scale)
+
+		var energy float64
+		for _, d := range details.Days {
+			energy += d.Energy
+		}
+		assert.InDelta(t, raw*tc.scale, energy, 1e-6)
+	}
+
+	assert.Equal(t, 1000.0, rates[0].Value, "raw forecast unchanged")
 }
