@@ -20,7 +20,6 @@ async function drag(slider: Locator, from: number, to: number) {
   await mouse.down();
   await mouse.move(x + (width * to) / 100, y + height / 2, { steps: 5 });
   await mouse.up();
-  await expect(slider).toHaveValue(`${to}`);
 }
 
 async function expectSaved(page: Page, value: string) {
@@ -35,9 +34,19 @@ test.describe("limit slider", async () => {
   test("drag and quickly drag back", async ({ page }) => {
     const slider = page.getByRole("slider");
     await drag(slider, 100, 60);
+    await expect(slider).toHaveValue("60");
     await drag(slider, 60, 100);
+    await expect(slider).toHaveValue("100");
 
     await expectSaved(page, "100");
+  });
+
+  test("drag below minimum", async ({ page }) => {
+    const slider = page.getByRole("slider");
+    await drag(slider, 100, 0);
+    await expect(slider).toHaveValue("5");
+
+    await expectSaved(page, "5");
   });
 
   test("arrow keys", async ({ page }) => {

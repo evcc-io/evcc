@@ -326,7 +326,8 @@ export default defineComponent({
 			const minLimit = this.heating ? this.lowerBound : 5;
 			if (value < minLimit) {
 				(e.target as HTMLInputElement).value = minLimit.toString();
-				this.selectedLimitSoc = value;
+				this.selectedLimitSoc = minLimit;
+				this.$emit("limit-soc-drag", minLimit);
 				e.preventDefault();
 				return false;
 			}

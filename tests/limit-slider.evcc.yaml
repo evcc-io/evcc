@@ -48,4 +48,4 @@ vehicles:
     capacity: 50
     soc:
       source: const
-      value: 20
+      value: 2
