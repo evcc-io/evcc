@@ -1,5 +1,5 @@
 <template>
-	<div v-for="(plan, index) in plans" :key="rowIds[index]" data-testid="plan-entry">
+	<div v-for="(plan, index) in plans" :key="`${plans.length}-${index}`" data-testid="plan-entry">
 		<div>
 			<ChargingPlanRepeatingSettings
 				:showHeader="index === 0"
@@ -38,8 +38,6 @@ const DEFAULT_WEEKDAYS = [1, 2, 3, 4, 5];
 const DEFAULT_TARGET_TIME = "07:00";
 const DEFAULT_TARGET_SOC = 80;
 
-let nextRowId = 0;
-
 export default defineComponent({
 	name: "ChargingPlansRepeatingSettings",
 	components: {
@@ -52,24 +50,9 @@ export default defineComponent({
 		plans: { type: Array as PropType<RepeatingPlan[]>, default: () => [] },
 	},
 	emits: ["updated"],
-	data() {
-		return {
-			rowIds: this.plans.map(() => nextRowId++),
-		};
-	},
 	computed: {
 		formIdPrefix() {
 			return `chargingplan-lp${this.id}`;
-		},
-	},
-	watch: {
-		// plans have no id, keep each row with its plan when another one is removed or comes back
-		plans(newPlans: RepeatingPlan[], oldPlans: RepeatingPlan[]) {
-			const longer = newPlans.length > oldPlans.length ? newPlans : oldPlans;
-			const index = longer.findIndex((_, i) => !deepEqual(oldPlans[i], newPlans[i]));
-			const removed = Math.max(oldPlans.length - newPlans.length, 0);
-			const addedIds = newPlans.slice(oldPlans.length).map(() => nextRowId++);
-			this.rowIds.splice(index, removed, ...addedIds);
 		},
 	},
 	methods: {
