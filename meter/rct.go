@@ -165,11 +165,12 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 	}
 
 	// external energy counter may be invalid, without total the power is integrated
-	var total float64
-	if externalPower {
-		total, _ = m.totalEnergy()
+	validEnergy := true
+	if externalPower && m.usage == "pv" {
+		f, err := m.queryFloat(rct.TotalExternalEnergyWh)
+		validEnergy = err == nil && f >= 0 && !math.IsInf(f, 0)
 	}
-	if total >= 0 && !math.IsInf(total, 0) {
+	if validEnergy {
 		implement.Has(m, implement.MeterEnergy(m.totalEnergy))
 	}
 
