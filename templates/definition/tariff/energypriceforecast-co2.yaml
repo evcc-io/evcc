@@ -6,8 +6,8 @@ products:
       generic: CO₂
 requirements:
   description:
-    de: "5 Tage Prognose [energypriceforecast.eu](https://energypriceforecast.eu/de/evcc-strompreis-co2-prognose/)"
-    en: "5 days prognosis [energypriceforecast.eu](https://energypriceforecast.eu/en/evcc-electricity-price-co2-forecast/)"
+    de: "Prognose bis zu 9 Tage [energypriceforecast.eu](https://energypriceforecast.eu/de/evcc-strompreis-co2-prognose/)"
+    en: "Forecast of up to 9 days [energypriceforecast.eu](https://energypriceforecast.eu/en/evcc-electricity-price-co2-forecast/)"
   evcc: ["skiptest"]
 group: co2
 countries:
@@ -31,9 +31,14 @@ countries:
     "PT",
     "GR",
     "BG",
+    "HU",
     "SI",
     "HR",
     "GB",
+    "EE",
+    "LV",
+    "LT",
+    "IE",
   ]
 protocols: [http]
 cloud: true
@@ -76,23 +81,23 @@ params:
         "PT",
         "GR",
         "BG",
+        "HU",
         "SI",
         "HR",
         "GB",
+        "EE",
+        "LV",
+        "LT",
+        "IE",
       ]
     required: true
   - name: horizon
-    default: 120
     type: int
-    unit: h
-    description:
-      en: Forecast horizon
-      de: Prognosehorizont
-    required: true
+    deprecated: true
 render: |
   type: custom
   features: ["cacheable"]
   tariff: co2
   forecast:
     source: http
-    uri: https://api.energypriceforecast.eu/api/v1/evcc/tariff?country={{.region}}&type=co2&hours={{.horizon}}
+    uri: https://api.energypriceforecast.eu/api/v2/evcc/tariff?country={{.region}}&type=co2
