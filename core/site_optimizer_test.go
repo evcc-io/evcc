@@ -760,10 +760,12 @@ func TestCoarsenHorizonShortFirstSlot(t *testing.T) {
 		goal  bool
 		after time.Duration
 		dt0   int
+		gt0   float32
+		len   int
 	}{
-		{"joins the next", false, defaultCoarseSlotsAfter, 924},
-		{"without coarsening", false, 0, 924},
-		{"goal keeps its slot", true, 0, 24},
+		{"joins the next", false, defaultCoarseSlotsAfter, 924, 20, minLen - 1},
+		{"without coarsening", false, 0, 924, 20, minLen - 1},
+		{"goal keeps its slot", true, 0, 24, 10, minLen},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dt := timeSteps(minLen, now)
@@ -783,7 +785,10 @@ func TestCoarsenHorizonShortFirstSlot(t *testing.T) {
 
 			assert.Equal(t, tc.dt0, res.Dt[0])
 			assert.Equal(t, now, details.Timestamps[0])
-			assert.Len(t, details.Timestamps, len(res.Dt))
+			require.Len(t, res.Dt, tc.len)
+			assert.Len(t, details.Timestamps, tc.len)
+			require.Len(t, res.Gt, tc.len)
+			assert.Equal(t, tc.gt0, res.Gt[0])
 			assert.InDelta(t, float32(10*minLen), lo.Sum(res.Gt), 0.01)
 			assert.Equal(t, []float32{0.3}, lo.Uniq(res.PN))
 		})
