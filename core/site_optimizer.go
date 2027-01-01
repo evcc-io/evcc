@@ -315,6 +315,7 @@ type optimizerState struct {
 	suggestionActions map[string]string           // last notified actionable action by device key
 	lastSolve         *optimizerSolve             // last successful solve, reapplied to newer slots by the control cycle
 	result            *optimizerResult            // last published plan, explained on request
+	curtailUntil      time.Time                   // end of the slot the plan curtails export in
 
 	explainMu sync.Mutex   // serializes explain requests
 	explained explainCache // last explanation, guarded by explainMu

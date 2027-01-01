@@ -1,6 +1,8 @@
 package core
 
 import (
+	"time"
+
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/messenger"
@@ -111,6 +113,7 @@ func (site *Site) clearSuggestions() {
 	site.Lock()
 	site.optimizer.suggestionActions = nil
 	site.optimizer.lastSolve = nil
+	site.optimizer.curtailUntil = time.Time{}
 	site.Unlock()
 }
 

@@ -16,6 +16,7 @@ params:
     id: 0
 render: |
   type: custom
+  features: ["exportlimit"]
   curtail:
     source: sequence
     set:

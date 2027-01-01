@@ -270,3 +270,5 @@ replace github.com/grid-x/modbus => github.com/evcc-io/modbus v0.0.0-20250501165
 replace github.com/lorenzodonini/ocpp-go => github.com/evcc-io/ocpp-go v0.0.0-20260812074841-a8aa5fef8a9e
 
 replace github.com/itchyny/gojq => github.com/evcc-io/gojq v0.12.22-0.20261223110101-a9048937bfeb
+
+replace github.com/evcc-io/optimizer => github.com/Schimi1983/optimizer v0.0.0-20261224085602-5e087783d80e

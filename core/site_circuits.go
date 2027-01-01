@@ -252,6 +252,7 @@ type dimApplied struct {
 
 // curtailable is a named curtailment device
 type curtailable struct {
+	key  string
 	name string
 	api.Curtailer
 }
@@ -262,7 +263,7 @@ func (site *Site) curtailables() []curtailable {
 
 	for _, dev := range site.curtailers {
 		if dev.Instance() != nil {
-			res = append(res, curtailable{deviceTitleOrName(dev), dev.Instance()})
+			res = append(res, curtailable{dev.Config().Name, deviceTitleOrName(dev), dev.Instance()})
 		}
 	}
 
@@ -279,8 +280,15 @@ func (site *Site) curtailPV(percent *int) error {
 	// invalidate until successfully applied
 	site.curtailPercent = nil
 
+	held := exportCurtailRestore.Get()
+
 	var errs error
 	for _, m := range site.curtailables() {
+		// the optimizer holds it at zero export and hands it back at the HEMS percent
+		if _, ok := held[m.key]; ok {
+			continue
+		}
+
 		// unreadable state: apply unconditionally
 		curtailed, err := backoff.RetryWithData(m.CurtailedPercent, modbus.Backoff())
 		if err != nil && !errors.Is(err, api.ErrNotAvailable) {

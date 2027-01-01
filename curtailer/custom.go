@@ -14,10 +14,24 @@ func init() {
 	registry.AddCtx(api.Custom, NewConfigurableFromConfig)
 }
 
+// Curtailer is a configurable curtailment device
+type Curtailer struct {
+	api.Curtailer
+	features []api.Feature
+}
+
+var _ api.FeatureDescriber = (*Curtailer)(nil)
+
+// Features implements the api.FeatureDescriber interface
+func (c *Curtailer) Features() []api.Feature {
+	return c.features
+}
+
 // NewConfigurableFromConfig creates a curtailer from config
 func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.Curtailer, error) {
 	cc := struct {
 		measurement.Curtailer `mapstructure:",squash"`
+		Features              []api.Feature
 	}{}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
@@ -33,7 +47,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.C
 		return nil, errors.New("missing curtail")
 	}
 
-	return implement.Curtailer(
+	res := implement.Curtailer(
 		func() (int, error) {
 			percent, err := curtailedG()
 			return int(percent), err
@@ -41,5 +55,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.C
 		func(percent int) error {
 			return curtailS(int64(percent))
 		},
-	), nil
+	)
+
+	return &Curtailer{Curtailer: res, features: cc.Features}, nil
 }

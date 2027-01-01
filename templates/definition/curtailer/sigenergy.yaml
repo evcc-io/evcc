@@ -29,6 +29,7 @@ params:
     required: true
 render: |
   type: custom
+  features: ["exportlimit"]
   # EEG feed-in curtailment via the plant's grid point export limitation
   #   40038 [Grid Point] Maximum export limitation, U32, kW with gain 1000 (raw value W),
   #   takes effect regardless of the EMS operating mode, needs the grid sensor; 0xFFFFFFFF reads as not set
