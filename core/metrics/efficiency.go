@@ -81,12 +81,11 @@ func socWindows(meter int, from, to time.Time) ([]socWindow, error) {
 	return res, rows.Err()
 }
 
-// roundTrip fits soc change = a*charged - b*discharged over the windows, a/b is the round trip
-// efficiency, whatever the capacity. batteryEfficiency without enough or plausible data. It is
-// also the limit: a higher fit is metered on the DC side, without the inverter losses.
-func roundTrip(ww []socWindow) float64 {
+// fit fits soc change = a*charged - b*discharged over the windows by least squares,
+// ok with enough and plausible data
+func fit(ww []socWindow) (float64, float64, bool) {
 	if len(ww) < efficiencyMinWindows {
-		return batteryEfficiency
+		return 0, 0, false
 	}
 
 	var cc, dd, cd, cs, ds float64
@@ -98,14 +97,33 @@ func roundTrip(ww []socWindow) float64 {
 		ds += w.discharged * w.soc
 	}
 
-	// least squares, both share the determinant
-	a := cs*dd - cd*ds
-	b := cd*cs - cc*ds
-	if a <= 0 || b <= 0 || a/b < minRoundTrip {
+	det := cc*dd - cd*cd
+	if det <= 0 {
+		return 0, 0, false
+	}
+	a := (cs*dd - cd*ds) / det
+	b := (cd*cs - cc*ds) / det
+	return a, b, a > 0 && b > 0 && a/b >= minRoundTrip
+}
+
+// roundTrip is a/b of the fit, the round trip efficiency whatever the capacity.
+// batteryEfficiency without enough or plausible data. It is also the limit: a
+// higher fit is metered on the DC side, without the inverter losses.
+func roundTrip(ww []socWindow) float64 {
+	a, b, ok := fit(ww)
+	if !ok {
 		return batteryEfficiency
 	}
 
 	return min(a/b, batteryEfficiency)
+}
+
+// usable is the energy a battery delivers per soc percent, 1/b of the fit, 0 without a fit
+func usable(ww []socWindow) float64 {
+	if _, b, ok := fit(ww); ok {
+		return 1 / b
+	}
+	return 0
 }
 
 // RoundTripEfficiency returns the battery's round trip efficiency as metered over the
@@ -124,11 +142,14 @@ func (c *Collector) RoundTripEfficiency(now time.Time) (float64, error) {
 }
 
 // stockEfficiency is the efficiency of the battery stock per local day: the round trip
-// efficiency of the batteries over the days before, weighted by their charged energy
+// efficiency of the batteries over the days before, weighted by their charged energy.
+// It also bounds the stock by the energy the batteries hold at their soc.
 type stockEfficiency struct {
-	windows   [][]socWindow // per battery
-	day, next int64         // bounds of the cached day
+	windows   [][]socWindow        // per battery
+	socs      []map[int64]*float64 // per battery and slot, nil without a measured soc
+	day, next int64                // bounds of the cached day
 	eta       float64
+	perSoc    []float64 // per battery, kWh per soc percent of the cached day
 }
 
 // newStockEfficiency loads what the days of [from, to) need
@@ -144,10 +165,40 @@ func newStockEfficiency(from, to time.Time) (*stockEfficiency, error) {
 		if err != nil {
 			return nil, err
 		}
+		socs, err := slotSocs(id, from, to)
+		if err != nil {
+			return nil, err
+		}
 		res.windows = append(res.windows, ww)
+		res.socs = append(res.socs, socs)
 	}
 
 	return res, nil
+}
+
+// slotSocs returns the soc of the battery's slots in [from, to), nil where it has none.
+// A recovered slot reads its soc after the downtime.
+func slotSocs(meter int, from, to time.Time) (map[int64]*float64, error) {
+	rows, err := db.Instance.Table("meters").
+		Select("ts, CASE WHEN COALESCE(recovered, 0) = ? THEN soc_temp END", slotMeasured).
+		Where("meter = ? AND ts >= ? AND ts < ?", meter, from.Unix(), to.Unix()).
+		Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	res := make(map[int64]*float64)
+	for rows.Next() {
+		var ts int64
+		var soc *float64
+		if err := rows.Scan(&ts, &soc); err != nil {
+			return nil, err
+		}
+		res[ts] = soc
+	}
+
+	return res, rows.Err()
 }
 
 // at returns the efficiency of the day of ts
@@ -158,10 +209,11 @@ func (e *stockEfficiency) at(ts int64) float64 {
 
 	day := dayStart(time.Unix(ts, 0))
 	e.day, e.next, e.eta = day.Unix(), nextDay(day).Unix(), batteryEfficiency
+	e.perSoc = make([]float64, len(e.windows))
 	from := day.AddDate(0, 0, -efficiencyDays).Unix()
 
 	var sum, total float64
-	for _, all := range e.windows {
+	for i, all := range e.windows {
 		var ww []socWindow
 		var charged float64
 		for _, w := range all {
@@ -173,10 +225,33 @@ func (e *stockEfficiency) at(ts int64) float64 {
 
 		sum += roundTrip(ww) * charged
 		total += charged
+		e.perSoc[i] = usable(ww)
 	}
 
 	if total > 0 {
 		e.eta = sum / total
 	}
 	return e.eta
+}
+
+// ceiling is the energy the batteries hold at the start of the slot ts, from their soc.
+// There is none unless each battery in use has a fit and a soc in the slot.
+func (e *stockEfficiency) ceiling(ts int64) (float64, bool) {
+	e.at(ts)
+
+	var res float64
+	var inUse bool
+	for i, socs := range e.socs {
+		soc, ok := socs[ts]
+		if !ok && e.perSoc[i] == 0 {
+			continue // not in use
+		}
+		if soc == nil || e.perSoc[i] == 0 {
+			return 0, false
+		}
+		res += max(0, *soc) * e.perSoc[i]
+		inUse = true
+	}
+
+	return res, inUse
 }

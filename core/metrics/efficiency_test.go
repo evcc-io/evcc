@@ -114,3 +114,40 @@ func TestStockEfficiency(t *testing.T) {
 	assert.InDelta(t, batteryEfficiency, eff.at(start.AddDate(0, 0, 5).Unix()), 1e-9)
 	assert.InDelta(t, 0.855, eff.at(end.Add(time.Hour).Unix()), 0.005)
 }
+
+// the stock ceiling is the soc times the energy delivered per soc percent
+func TestStockCeiling(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, SetupSchema())
+
+	e, err := createEntity(Battery, "bat", "")
+	require.NoError(t, err)
+
+	start := time.Date(2026, 5, 1, 0, 0, 0, 0, time.Local)
+	end := start.AddDate(0, 0, 20)
+	persistBattery(t, e, start, 20, 0.95, 0.9, nil)
+
+	eff, err := newStockEfficiency(start, end.AddDate(0, 0, 1))
+	require.NoError(t, err)
+
+	// 10 kWh delivered at 90% discharge efficiency
+	ts := start.AddDate(0, 0, 19).Add(12 * time.Hour).Unix()
+	limit, ok := eff.ceiling(ts)
+	require.True(t, ok)
+	assert.InDelta(t, *eff.socs[0][ts]*0.09, limit, 0.005)
+
+	_, ok = eff.ceiling(start.AddDate(0, 0, 5).Unix())
+	assert.False(t, ok, "no fit yet")
+
+	_, ok = eff.ceiling(end.Add(time.Hour).Unix())
+	assert.False(t, ok, "battery in use without a slot")
+}
+
+func TestBatStockCeil(t *testing.T) {
+	s := batStock{Energy: 10, Cost: 3, Priced: 10, Co2: 2000, Co2Known: 10, Pv: 5}
+	s.ceil(20)
+	assert.Equal(t, 10.0, s.Energy)
+
+	s.ceil(5)
+	assert.Equal(t, batStock{Energy: 5, Cost: 1.5, Priced: 5, Co2: 1000, Co2Known: 5, Pv: 2.5}, s)
+}
