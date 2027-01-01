@@ -87,19 +87,19 @@ func (lp *Loadpoint) ActivePhases() int {
 // activePhases returns the number of expectedly active phases for the meter.
 // If unknown for 1p3p chargers during startup it will assume 3p.
 func (lp *Loadpoint) activePhases() int {
-	physical := lp.phases
-	vehicle := lp.getVehiclePhases()
-	measured := lp.getMeasuredPhases()
-	charger := lp.getChargerPhysicalPhases()
-
-	active := min(expect(vehicle), expect(physical), expect(measured), expect(charger))
+	active := lp.expectedActivePhases()
 
 	// sanity check - we should not assume less active phases than actually measured
-	if measured > 0 && active < measured {
-		lp.log.WARN.Printf("phase mismatch between %dp measured for %dp vehicle and %dp charger", measured, vehicle, physical)
+	if measured := lp.getMeasuredPhases(); measured > 0 && active < measured {
+		lp.log.WARN.Printf("phase mismatch between %dp measured for %dp vehicle and %dp charger", measured, lp.getVehiclePhases(), lp.phases)
 	}
 
 	return active
+}
+
+// expectedActivePhases returns the number of expectedly active phases without logging phase mismatches
+func (lp *Loadpoint) expectedActivePhases() int {
+	return min(expect(lp.getVehiclePhases()), expect(lp.phases), expect(lp.getMeasuredPhases()), expect(lp.getChargerPhysicalPhases()))
 }
 
 // MinActivePhases returns the minimum number of active phases for the loadpoint.

@@ -177,67 +177,185 @@ func (lp *Loadpoint) SocBasedPlanning() bool {
 	return lp.socBasedPlanning()
 }
 
-// effectiveMinCurrent returns the effective min current
-func (lp *Loadpoint) effectiveMinCurrent() float64 {
-	minCurrent := lp.getMinCurrent()
+// currentLimits holds the effective min and max current per number of active phases
+type currentLimits struct {
+	min, max [3]float64
+}
 
-	if c, ok := api.Cap[api.CurrentLimiter](lp.charger); ok {
-		if res, _, err := c.GetMinMaxCurrent(); err == nil && res > 0 {
-			minCurrent = res
-		}
-	}
+// limitIndex maps active phases to the limits index, unknown phases count as 3p
+func limitIndex(phases int) int {
+	return min(max(expect(phases), 1), 3) - 1
+}
 
-	// power-limited chargers (e.g. EEBus OHPCF heat pump) report their demand in
-	// W; convert to per-phase current so the PV enable gate covers it
-	if c, ok := api.Cap[api.PowerLimiter](lp.charger); ok {
-		if res, _, err := c.GetMinMaxPower(); err == nil && res > 0 {
-			minCurrent = grid.PowerToCurrent(res, lp.minActivePhases())
-		}
+// minCurrent returns the effective min current for the given active phases
+func (l currentLimits) minCurrent(phases int) float64 {
+	return l.min[limitIndex(phases)]
+}
+
+// maxCurrent returns the effective max current for the given active phases
+func (l currentLimits) maxCurrent(phases int) float64 {
+	return l.max[limitIndex(phases)]
+}
+
+// uniformCurrentLimits returns limits that do not depend on the active phases
+func uniformCurrentLimits(minCurrent, maxCurrent float64) currentLimits {
+	return currentLimits{
+		min: [3]float64{minCurrent, minCurrent, minCurrent},
+		max: [3]float64{maxCurrent, maxCurrent, maxCurrent},
 	}
+}
+
+// effectiveCurrentLimits returns the effective min and max current for 1, 2 and 3 active phases
+func (lp *Loadpoint) effectiveCurrentLimits() currentLimits {
+	lpMin, lpMax := lp.getMinCurrent(), lp.getMaxCurrent()
+	var vehicleMin, vehicleMax, chargerMin, chargerMax float64
 
 	if v := lp.GetVehicle(); v != nil {
 		if res, ok := v.OnIdentified().GetMinCurrent(); ok {
-			minCurrent = max(minCurrent, res)
+			vehicleMin = res
 		}
-	}
-
-	// With whole-amp steps, setLimit would truncate a fractional offer below the minimum.
-	if lp.charger != nil && lp.coarseCurrent() {
-		return math.Ceil(minCurrent)
-	}
-
-	return minCurrent
-}
-
-// effectiveMaxCurrent returns the effective max current
-func (lp *Loadpoint) effectiveMaxCurrent() float64 {
-	maxCurrent := lp.getMaxCurrent()
-
-	if v := lp.GetVehicle(); v != nil {
-		if res, ok := v.OnIdentified().GetMaxCurrent(); ok && res > 0 {
-			maxCurrent = min(maxCurrent, res)
+		if res, ok := v.OnIdentified().GetMaxCurrent(); ok {
+			vehicleMax = res
 		}
 	}
 
 	if c, ok := api.Cap[api.CurrentLimiter](lp.charger); ok {
-		if _, res, err := c.GetMinMaxCurrent(); err == nil && res > 0 {
-			maxCurrent = min(maxCurrent, res)
+		if minCurrent, maxCurrent, err := c.GetMinMaxCurrent(); err == nil {
+			chargerMin, chargerMax = validLimit(minCurrent), validLimit(maxCurrent)
 		}
 	}
 
+	// power-limited chargers (e.g. EEBus OHPCF heat pump) report their demand in W
+	var minPower, maxPower float64
 	if c, ok := api.Cap[api.PowerLimiter](lp.charger); ok {
-		if _, res, err := c.GetMinMaxPower(); err == nil && res > 0 {
-			powerMax := grid.PowerToCurrent(res, lp.maxActivePhases())
-			// match effectiveMinCurrent's rounding so a fixed power request
-			// (min == max) doesn't yield min > max on coarse chargers (#31549)
-			if lp.coarseCurrent() {
-				powerMax = math.Ceil(powerMax)
-			}
-			maxCurrent = min(maxCurrent, powerMax)
+		if minP, maxP, err := c.GetMinMaxPower(); err == nil {
+			minPower, maxPower = validLimit(minP), validLimit(maxP)
 		}
 	}
 
-	return maxCurrent
+	phaseCurrentLimiter, hasPhaseCurrentLimiter := api.Cap[api.PhaseCurrentLimiter](lp.charger)
+	phasePowerLimiter, hasPhasePowerLimiter := api.Cap[api.PhasePowerLimiter](lp.charger)
+
+	coarse := lp.charger != nil && lp.coarseCurrent()
+
+	// coarse chargers truncate to full amps in setLimit, so round currents derived from power up
+	// to keep the enable gate reachable and a fixed power request (min == max) consistent (#31549)
+	derived := func(power float64, phases int) float64 {
+		current := grid.PowerToCurrent(power, phases)
+		if coarse {
+			return math.Ceil(current)
+		}
+		return current
+	}
+
+	var res currentLimits
+	for i := range res.min {
+		phases := i + 1
+		phaseMin, phaseMax := chargerMin, chargerMax
+
+		// combine further limits: the highest min and the lowest max win
+		combine := func(minCurrent, maxCurrent float64) {
+			if minCurrent > 0 {
+				phaseMin = max(phaseMin, minCurrent)
+			}
+			if maxCurrent > 0 {
+				phaseMax = minPositive(phaseMax, maxCurrent)
+			}
+		}
+
+		if hasPhaseCurrentLimiter {
+			if minCurrent, maxCurrent, err := phaseCurrentLimiter.GetPhaseMinMaxCurrent(phases); err == nil {
+				combine(validLimit(minCurrent), validLimit(maxCurrent))
+			}
+		}
+
+		if hasPhasePowerLimiter {
+			if minP, maxP, err := phasePowerLimiter.GetPhaseMinMaxPower(phases); err == nil {
+				combine(derived(validLimit(minP), phases), derived(validLimit(maxP), phases))
+			}
+		}
+
+		combine(derived(minPower, phases), derived(maxPower, phases))
+
+		switch {
+		case max(vehicleMin, phaseMin) == 0:
+			res.min[i] = lpMin
+		case phaseMin > 0:
+			res.min[i] = max(vehicleMin, phaseMin)
+		default:
+			res.min[i] = max(vehicleMin, lpMin)
+		}
+
+		// with whole-amp steps, setLimit would truncate a fractional offer below the minimum
+		if coarse {
+			res.min[i] = math.Ceil(res.min[i])
+		}
+
+		res.max[i] = lpMax
+		for _, limit := range []float64{vehicleMax, phaseMax} {
+			if limit > 0 {
+				res.max[i] = min(res.max[i], limit)
+			}
+		}
+	}
+
+	return res
+}
+
+// validLimit returns a charger limit, or 0 (unset) for non-positive, NaN and infinite values
+func validLimit(v float64) float64 {
+	if v > 0 && !math.IsInf(v, 1) {
+		return v
+	}
+	return 0
+}
+
+// minPositive returns the smaller of both values, ignoring unset (non-positive) values
+func minPositive(a, b float64) float64 {
+	switch {
+	case b <= 0:
+		return a
+	case a <= 0:
+		return b
+	default:
+		return min(a, b)
+	}
+}
+
+// limitPhases returns the active phases the current limits apply to.
+// Non-switching chargers keep the maximum active phases.
+func (lp *Loadpoint) limitPhases() int {
+	if lp.hasPhaseSwitching() {
+		return lp.expectedActivePhases()
+	}
+	return lp.maxActivePhases()
+}
+
+// uniform reports whether the limits do not depend on the active phases
+func (l currentLimits) uniform() bool {
+	return l.min[0] == l.min[1] && l.min[1] == l.min[2] && l.max[0] == l.max[1] && l.max[1] == l.max[2]
+}
+
+// activeCurrentLimits returns the effective min and max current for the active phases
+func (lp *Loadpoint) activeCurrentLimits() (float64, float64) {
+	limits := lp.effectiveCurrentLimits()
+	if limits.uniform() {
+		return limits.min[0], limits.max[0]
+	}
+	phases := lp.limitPhases()
+	return limits.minCurrent(phases), limits.maxCurrent(phases)
+}
+
+// effectiveMinCurrent returns the effective min current for the active phases
+func (lp *Loadpoint) effectiveMinCurrent() float64 {
+	res, _ := lp.activeCurrentLimits()
+	return res
+}
+
+// effectiveMaxCurrent returns the effective max current for the active phases
+func (lp *Loadpoint) effectiveMaxCurrent() float64 {
+	_, res := lp.activeCurrentLimits()
+	return res
 }
 
 // EffectiveMinSoc returns the effective min soc (heating: min temperature)
@@ -292,7 +410,8 @@ func (lp *Loadpoint) EffectiveStepPower() float64 {
 func (lp *Loadpoint) EffectiveMinPower() float64 {
 	lp.RLock()
 	defer lp.RUnlock()
-	return grid.CurrentToPower(lp.effectiveMinCurrent(), lp.minActivePhases())
+	phases := lp.minActivePhases()
+	return grid.CurrentToPower(lp.effectiveCurrentLimits().minCurrent(phases), phases)
 }
 
 // EffectiveMaxPower returns the effective max power taking vehicle capabilities,
@@ -324,7 +443,8 @@ func (lp *Loadpoint) planMaxPower() float64 {
 
 // effectiveMaxPower returns the effective max power taking vehicle capabilities and phase scaling into account
 func (lp *Loadpoint) effectiveMaxPower() float64 {
-	res := grid.CurrentToPower(lp.effectiveMaxCurrent(), lp.maxActivePhases())
+	phases := lp.maxActivePhases()
+	res := grid.CurrentToPower(lp.effectiveCurrentLimits().maxCurrent(phases), phases)
 	if lp.vehicle != nil {
 		if maxPower, ok := lp.vehicle.OnIdentified().GetMaxPower(); ok {
 			return min(maxPower, res)

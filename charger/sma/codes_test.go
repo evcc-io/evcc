@@ -83,3 +83,25 @@ func TestPhases(t *testing.T) {
 		assert.Equal(t, tc.result, l.Phases(tc.power, tc.phases), "%+v", tc)
 	}
 }
+
+func TestPhaseMinMaxPower(t *testing.T) {
+	l := Limits{MinCurrent: 6, Voltage: 230}
+
+	for _, tc := range []struct {
+		phases             int
+		switchable         bool
+		minPower, maxPower float64
+		lo, hi             float64
+	}{
+		{1, true, 1380, 11000, 1380, 4278},
+		{3, true, 1380, 11000, 4347, 11000},
+		{1, true, 0, 0, 1380, 4278},
+		{3, true, 0, 0, 4347, 0},
+		{1, false, 1380, 7360, 1380, 7360},
+		{3, true, 1380, 4000, 0, 0},
+	} {
+		lo, hi := l.PhaseMinMaxPower(tc.phases, tc.switchable, tc.minPower, tc.maxPower)
+		assert.Equal(t, tc.lo, lo, "%+v", tc)
+		assert.Equal(t, tc.hi, hi, "%+v", tc)
+	}
+}
