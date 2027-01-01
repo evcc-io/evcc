@@ -353,7 +353,7 @@ Never state that `go build`, `go vet`, `go test -race`, or `gofmt` pass (or any 
 ## Pull Request CI and Reviews
 
 - After opening or updating a pull request, watch CI until every check has finished. Work is not done while checks are still running. Fix failures on the same branch and keep watching until the run is green.
-- Keep `.github/CODEOWNERS` in sync when a pull request adds, renames, deletes or changes device templates, following the rules in its header. Add the pull request author as owner in the same pull request, and flag a missing update when reviewing.
+- Keep `.github/CODEOWNERS` in sync when a pull request adds, renames, deletes or changes device templates, following the rules in its header. Add the pull request author as owner in the same pull request unless the header excludes them, and flag a missing update when reviewing.
 - Do not argue with automated review bots such as Sourcery. Either implement the suggestion or resolve the thread. No rebuttal comments.
 
 ## AI Attribution
