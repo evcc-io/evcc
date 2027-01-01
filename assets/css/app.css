@@ -744,7 +744,8 @@ input::-webkit-datetime-edit {
 }
 
 /* v-tooltip rows: as wide as the table needs */
-.tooltip-table {
+.tooltip-table,
+.tooltip-pre {
 	--bs-tooltip-max-width: none;
 }
 .dark .tooltip {

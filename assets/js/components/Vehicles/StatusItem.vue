@@ -35,6 +35,7 @@ export default defineComponent({
 	data() {
 		return {
 			tooltip: null as Tooltip | null,
+			tooltipMultiline: false,
 		};
 	},
 	computed: {
@@ -60,6 +61,17 @@ export default defineComponent({
 			this.tooltip?.hide();
 			this.$emit("click");
 		},
+		tooltipContentNode(text: string) {
+			const root = document.createElement("span");
+			text.split("\n").forEach((line, index) => {
+				if (index) root.append(document.createElement("br"));
+				const span = document.createElement("span");
+				span.className = "text-nowrap";
+				span.textContent = line;
+				root.append(span);
+			});
+			return root;
+		},
 		updateTooltip() {
 			if (!this.tooltipContent || !this.$el) {
 				if (this.tooltip) {
@@ -69,14 +81,27 @@ export default defineComponent({
 				return;
 			}
 
+			const multiline = this.tooltipContent.includes("\n");
+			if (this.tooltip && this.tooltipMultiline !== multiline) {
+				this.tooltip.dispose();
+				this.tooltip = null;
+			}
+
 			if (!this.tooltip) {
 				this.tooltip = new Tooltip(this.$el, {
 					title: " ",
 					trigger: "hover",
+					html: multiline,
+					customClass: multiline ? "tooltip-pre" : "",
 				});
+				this.tooltipMultiline = multiline;
 			}
 
-			this.tooltip.setContent({ ".tooltip-inner": this.tooltipContent });
+			this.tooltip.setContent({
+				".tooltip-inner": multiline
+					? this.tooltipContentNode(this.tooltipContent)
+					: this.tooltipContent,
+			});
 		},
 	},
 });

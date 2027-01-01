@@ -192,6 +192,29 @@ describe("fmtDuration", () => {
   });
 });
 
+describe("fmtDurationToTime", () => {
+  const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 3600 * 1000);
+
+  test("should keep hour format below one day", () => {
+    config.global.mocks["$i18n"].locale = "de";
+    expect(fmt.fmtDurationToTime(hoursFromNow(23.5))).eq("23:30\u202Fh");
+  });
+  test("should format days and hours from one day", () => {
+    config.global.mocks["$i18n"].locale = "de";
+    expect(fmt.fmtDurationToTime(hoursFromNow(24))).eq("1 Tag");
+    expect(fmt.fmtDurationToTime(hoursFromNow(25))).eq("1 Tag, 1 Stunde");
+    expect(fmt.fmtDurationToTime(hoursFromNow(52 + 40 / 60))).eq("2 Tage, 5 Stunden");
+    expect(fmt.fmtDurationToTime(hoursFromNow(48))).eq("2 Tage");
+  });
+  test("should use singular and plural in English", () => {
+    config.global.mocks["$i18n"].locale = "en";
+    expect(fmt.fmtDurationToTime(hoursFromNow(24))).eq("1 day");
+    expect(fmt.fmtDurationToTime(hoursFromNow(25))).eq("1 day, 1 hour");
+    expect(fmt.fmtDurationToTime(hoursFromNow(52 + 40 / 60))).eq("2 days, 5 hours");
+    config.global.mocks["$i18n"].locale = "de";
+  });
+});
+
 describe("getWeekdaysList", () => {
   test("should return the correct weekday-order", () => {
     expect(fmt.getWeekdaysList("long")).toEqual([
