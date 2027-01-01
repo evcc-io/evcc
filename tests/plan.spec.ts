@@ -682,6 +682,7 @@ test.describe("plan strategy", async () => {
     const strategy = modal.getByTestId("plan-strategy");
     const toggle = strategy.getByRole("button");
     const lateCharging = modal.getByLabel("Late Charging");
+    await expect(toggle).toContainText("none");
     await toggle.click();
     await expect(modal.getByLabel("Optimization")).toBeDisabled();
     await expect(modal.getByLabel("Optimization")).toHaveText("none");
@@ -695,7 +696,7 @@ test.describe("plan strategy", async () => {
     await toggle.click();
     await lateCharging.selectOption("no");
     await toggle.click();
-    await expect(toggle).not.toContainText("right before departure");
+    await expect(toggle).toContainText("none");
   });
 
   test("co2 tariff: cleanest instead of cheapest", async ({ page }) => {

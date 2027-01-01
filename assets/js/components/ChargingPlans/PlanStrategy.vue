@@ -172,7 +172,10 @@ export default defineComponent({
 				: this.continuous
 					? "continuous"
 					: this.cheapestKey;
-			const parts = [this.$t(`main.chargingPlan.optimization.${optimization}`)];
+			const parts: string[] = [];
+			if (!this.disabled) {
+				parts.push(this.$t(`main.chargingPlan.optimization.${optimization}`));
+			}
 			if (this.precondition) {
 				parts.push(
 					this.$t("main.chargingPlan.precondition.summary", {
@@ -180,7 +183,7 @@ export default defineComponent({
 					})
 				);
 			}
-			return parts.join(", ");
+			return parts.join(", ") || this.$t("general.none");
 		},
 		optimizationDescription(): string {
 			if (this.disabled) {
