@@ -73,7 +73,6 @@ func TestSession(t *testing.T) {
 	clock := clock.NewMock()
 
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	mm := api.NewMockMeter(ctrl)
 	me := api.NewMockMeterEnergy(ctrl)
@@ -231,7 +230,6 @@ func TestResetHeatingSession(t *testing.T) {
 	clock := clock.NewMock()
 
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	cc := api.NewMockCharger(ctrl)
 	fd := api.NewMockFeatureDescriber(ctrl)
