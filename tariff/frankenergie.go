@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -52,10 +53,10 @@ type frankEnergieResponse struct {
 var _ api.Tariff = (*FrankEnergie)(nil)
 
 func init() {
-	registry.Add("frank-energie", NewFrankEnergieFromConfig)
+	registry.AddCtx("frank-energie", NewFrankEnergieFromConfig)
 }
 
-func NewFrankEnergieFromConfig(other map[string]any) (api.Tariff, error) {
+func NewFrankEnergieFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		embed           `mapstructure:",squash"`
 		TariffDirection string
@@ -91,14 +92,14 @@ func NewFrankEnergieFromConfig(other map[string]any) (api.Tariff, error) {
 		data:   util.NewMonitor[api.Rates](2 * time.Hour),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *FrankEnergie) run(done chan error) {
+func (t *FrankEnergie) run(ctx context.Context, done chan error) {
 	var once sync.Once
 	client := request.NewHelper(t.log)
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		today := time.Now().In(t.loc)
 
 		var prices []frankEnergiePrice
@@ -106,7 +107,7 @@ func (t *FrankEnergie) run(done chan error) {
 			var err error
 			prices, err = t.prices(client, today)
 			return backoffPermanentError(err)
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

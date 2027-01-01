@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import axios from "axios";
-import { start, stop, restart, baseUrl } from "./evcc";
+import { start, stop, restart, baseUrl, SERVER_TZ } from "./evcc";
 import {
   expectModalVisible,
   expectModalHidden,
@@ -237,13 +237,12 @@ maxconsumptionpower:
     await expect(section.getByText("Saved.")).toBeVisible();
 
     // status and one strip day per day of month
-    const now = new Date();
-    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: SERVER_TZ });
+    const [year, month, day] = today.split("-").map(Number);
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
     // a fresh instance has no data for the past days of the month
     await expect(section).toContainText(
-      now.getDate() > 1
-        ? "Some days this month have no data."
-        : "All days this month are below the limit."
+      day > 1 ? "Some days this month have no data." : "All days this month are below the limit."
     );
     await expect(section.getByRole("listitem")).toHaveCount(daysInMonth);
 
@@ -269,6 +268,38 @@ maxconsumptionpower:
     await expectModalVisible(hemsModal);
     await expect(input).toHaveValue("8");
   });
+
+  // moments when the browser is already or still in another month than the server
+  for (const { name, timezoneId, now } of [
+    { name: "east", timezoneId: "Pacific/Auckland", now: "2027-01-31T12:00:00Z" },
+    { name: "west", timezoneId: "America/Los_Angeles", now: "2027-01-01T00:00:00Z" },
+  ]) {
+    test.describe("peak days", () => {
+      test.use({ timezoneId });
+
+      test(`browser ${name} of server`, async ({ page }) => {
+        await start("hems-grid.evcc.yaml");
+        await page.request.post("/api/gridpeakbaseline/8000");
+        await page.clock.setFixedTime(new Date(now));
+        await page.goto("/#/config");
+        await enableExperimental(page);
+
+        await page.getByTestId("hems").getByRole("button", { name: "edit" }).click();
+        const hemsModal = page.getByTestId("hems-modal");
+        await expectModalVisible(hemsModal);
+        await hemsModal.getByRole("link", { name: "Static limits" }).click();
+
+        const days = hemsModal.getByTestId("grid-peak-limit").getByRole("listitem");
+        await expect(days).toHaveCount(31);
+        await expect(days.first()).toHaveAttribute("aria-label", /^Jan 1\b/);
+        await expect(days.last()).toHaveAttribute("aria-label", /^Jan 31\b/);
+        await expect(days.first()).toHaveAttribute(
+          "href",
+          "#/energy?year=2027&month=1&day=1#energy-grid"
+        );
+      });
+    });
+  }
 
   test("user-defined relay drives external limit without circuits", async ({ page }) => {
     const GRID_CONFIG = "hems-grid.evcc.yaml";
@@ -425,7 +456,7 @@ w4:${signalSource("w4")}`
     };
     const hems = page.getByTestId("hems");
     const hint = page.getByTestId("circuits").getByTestId("device-banner");
-    const pvBanner = page.getByTestId("pv").getByTestId("device-banner");
+    const curtailerBanner = page.getByTestId("curtailer").getByTestId("device-banner");
 
     // no signals: no limits
     await page.goto("/#/config");
@@ -438,7 +469,7 @@ w4:${signalSource("w4")}`
     await setSignal("w4", true);
     await expect(hems).toContainText(["Consumption limit", "4.2 kW"].join(""));
     await expect(hint).toHaveText("Consumption limited");
-    await expect(pvBanner).not.toBeVisible();
+    await expect(curtailerBanner).not.toBeVisible();
 
     // main screen shows the warning
     await page.goto("/#/");
@@ -452,7 +483,7 @@ w4:${signalSource("w4")}`
     await expect(hint).not.toBeVisible();
     // device status is polled, reload for a fresh value
     await page.reload();
-    await expect(pvBanner).toHaveText("Production limited");
+    await expect(curtailerBanner).toHaveText("Production limited");
 
     // partial curtailment (S1): 60% of 10 kW
     await setSignal("w3", false);
@@ -476,7 +507,7 @@ w4:${signalSource("w4")}`
     await setSignal("s2", false);
     await expect(hint).not.toBeVisible();
     await page.reload();
-    await expect(pvBanner).not.toBeVisible();
+    await expect(curtailerBanner).not.toBeVisible();
     await expect(hems).toContainText(
       ["Consumption limited", "no", "Grid export limit", "no"].join("")
     );
@@ -517,7 +548,7 @@ w3:
     await page.goto("/#/config");
 
     await expect(page.getByTestId("hems")).toContainText(["Grid export limit", "0.0 kW"].join(""));
-    await expect(page.getByTestId("pv").getByTestId("device-banner")).toHaveText(
+    await expect(page.getByTestId("curtailer").getByTestId("device-banner")).toHaveText(
       "Production limited"
     );
   });

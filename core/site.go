@@ -47,7 +47,7 @@ const standbyPower = 10 // consider less than 10W as charger in standby
 // updater abstracts the Loadpoint implementation for testing
 type updater interface {
 	loadpoint.API
-	Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effectivePrice, effectiveCo2 *float64, dim *dimState)
+	Update(sitePower *float64, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effectivePrice, effectiveCo2 *float64, dim *dimState)
 	activeSuggestion() *types.Suggestion
 }
 
@@ -129,6 +129,8 @@ type Site struct {
 	optimizer optimizerState // optimizer runs, cached results and suggestions
 
 	solarScaleCached func() (float64, error) // util.Cached wrapper around querySolarScale
+
+	forecastMu sync.Mutex // serializes forecast publishing
 
 	homeExclusion *homeExclusion // home profile day exclusion of the current day, guarded by optimizerMu
 }
@@ -393,13 +395,7 @@ func (site *Site) Boot(log *util.Logger, loadpoints []*Loadpoint, tariffs *tarif
 	}
 
 	// revert battery mode on shutdown
-	shutdown.Register(func() {
-		if mode := site.GetBatteryMode(); batteryModeModified(mode) {
-			if err := site.applyBatteryMode(api.BatteryNormal); err != nil {
-				site.log.ERROR.Println("battery mode:", err)
-			}
-		}
-	})
+	shutdown.Register(site.revertBatteryMode)
 
 	return nil
 }
@@ -823,7 +819,7 @@ func (site *Site) updateBatteryMeters() {
 				if bc, ok := api.Cap[api.BatteryCapacity](meter); ok {
 					if capacity, err := bc.Capacity(); err == nil {
 						mm[i].Capacity = new(capacity)
-					} else {
+					} else if !errors.Is(err, api.ErrNotAvailable) {
 						site.log.ERROR.Printf("battery %d capacity: %v", i+1, err)
 					}
 				}
@@ -850,7 +846,8 @@ func (site *Site) updateBatteryMeters() {
 		}
 
 		if bpl, ok := api.Cap[api.BatteryPowerLimiter](meter); ok && maxDischargePower >= 0 {
-			empty := mm[i].Soc != nil && mm[i].MinSoc != nil && *mm[i].Soc <= *mm[i].MinSoc
+			// without min soc the battery is empty at 0%
+			empty := mm[i].Soc != nil && *mm[i].Soc <= lo.FromPtr(mm[i].MinSoc)
 
 			if !empty {
 				_, discharge, err := bpl.GetPowerLimits()
@@ -1431,6 +1428,8 @@ func (site *Site) update(lp updater) {
 
 	if err == nil {
 		site.updatePower(lp, state, totalChargePower, consumption, feedin)
+	} else if lp != nil {
+		lp.Update(nil, 0, consumption, feedin, false, false, 0, nil, nil, site.dimState)
 	}
 
 	// re-evaluate against the updated loadpoint state
@@ -1481,7 +1480,7 @@ func (site *Site) updatePower(lp updater, state siteState, totalChargePower floa
 	// TODO
 	if lp != nil {
 		lp.Update(
-			site.loadpointSitePower(lp, res), state.battery.Power, consumption, feedin, res.batteryBuffered, res.batteryStart,
+			new(site.loadpointSitePower(lp, res)), state.battery.Power, consumption, feedin, res.batteryBuffered, res.batteryStart,
 			autarkyLoadpoints,
 			site.effectivePrice(pvShareLoadpoints, batteryShareLoadpoints, state.battery.Price),
 			site.effectiveCo2(pvShareLoadpoints, batteryShareLoadpoints, state.battery.Co2),

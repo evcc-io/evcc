@@ -1,11 +1,13 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -97,7 +99,7 @@ type runner struct {
 	res error
 }
 
-func (r *runner) run(done chan error) {
+func (r *runner) run(ctx context.Context, done chan error) {
 	if r.res == nil {
 		close(done)
 	} else {
@@ -107,12 +109,12 @@ func (r *runner) run(done chan error) {
 
 func TestRunOrQError(t *testing.T) {
 	{
-		res, err := runOrError(&runner{nil})
+		res, err := runOrError(t.Context(), &runner{nil})
 		require.NoError(t, err)
 		require.NotNil(t, res)
 	}
 	{
-		res, err := runOrError(&runner{errors.New("foo")})
+		res, err := runOrError(t.Context(), &runner{errors.New("foo")})
 		require.Error(t, err)
 		require.Nil(t, res)
 	}
@@ -126,11 +128,11 @@ type leakRunner struct {
 	exited chan struct{}
 }
 
-func (r *leakRunner) run(done chan error) {
+func (r *leakRunner) run(ctx context.Context, done chan error) {
 	defer close(r.exited)
 
 	var once sync.Once
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		if reportError(&once, done, errors.New("initial failure (e.g. HTTP 429)")) {
 			return
 		}
@@ -145,7 +147,7 @@ func (r *leakRunner) run(done chan error) {
 func TestRunOrErrorStopsGoroutineOnStartupFailure(t *testing.T) {
 	r := &leakRunner{exited: make(chan struct{})}
 
-	res, err := runOrError(r)
+	res, err := runOrError(t.Context(), r)
 	require.Error(t, err, "startup failure must be propagated")
 	require.Nil(t, res, "tariff must not be returned when startup fails")
 
@@ -155,6 +157,64 @@ func TestRunOrErrorStopsGoroutineOnStartupFailure(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("run goroutine still alive after startup failure (goroutine leak)")
 	}
+}
+
+// retryRunner fails with a retryable error until ctx is done
+type retryRunner struct {
+	exited chan struct{}
+}
+
+func (r *retryRunner) run(ctx context.Context, done chan error) {
+	defer close(r.exited)
+
+	var once sync.Once
+	for range ticks(ctx, time.Hour) {
+		if err := backoff.Retry(func() error {
+			return errors.New("timeout")
+		}, bo(ctx)); err != nil && reportError(&once, done, err) {
+			return
+		}
+	}
+}
+
+// pollRunner starts successfully and polls until ctx is done
+type pollRunner struct {
+	exited chan struct{}
+}
+
+func (r *pollRunner) run(ctx context.Context, done chan error) {
+	defer close(r.exited)
+
+	var once sync.Once
+	for range ticks(ctx, time.Hour) {
+		once.Do(func() { close(done) })
+	}
+}
+
+func TestRunOrErrorContext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+
+		r := &retryRunner{exited: make(chan struct{})}
+		start := time.Now()
+
+		_, err := runOrError(ctx, r)
+		require.ErrorIs(t, err, api.ErrTimeout)
+		assert.Equal(t, 5*time.Second, time.Since(start))
+		<-r.exited
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+
+		r := &pollRunner{exited: make(chan struct{})}
+		_, err := runOrError(ctx, r)
+		require.NoError(t, err)
+
+		cancel()
+		<-r.exited
+	})
 }
 
 func TestBackoffPermanentError(t *testing.T) {

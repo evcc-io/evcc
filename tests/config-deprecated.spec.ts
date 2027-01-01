@@ -40,6 +40,7 @@ test.describe("deprecated template", async () => {
     await expectModalVisible(meterModal);
     await expect(meterModal.getByLabel("Manufacturer")).toHaveValue("Old Meter");
     await expect(meterModal.getByLabel("Power")).toHaveValue("5000");
+    await expect(meterModal.getByRole("alert")).toContainText("This integration is outdated");
     await meterModal.getByRole("button", { name: "Save" }).click();
     await expectModalHidden(meterModal);
 

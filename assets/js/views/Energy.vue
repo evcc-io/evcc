@@ -447,7 +447,6 @@ import LoadpointIcon from "../components/MaterialIcon/Loadpoint.vue";
 import SankeyIcon from "../components/MaterialIcon/Sankey.vue";
 import PlugIcon from "../components/MaterialIcon/Plug.vue";
 import { groupColor } from "../components/Energy/groups";
-import { adjustedSolar } from "@/utils/forecast";
 import { SLOT_MS, daysInMonth, fromParts, dateParts } from "@/utils/time";
 import StatRow from "../components/Energy/StatRow.vue";
 import GridStats from "../components/Energy/GridStats.vue";
@@ -1351,12 +1350,11 @@ export default defineComponent({
 			return this.effectivePeriod === PERIODS.DAY && this.isToday(this.from);
 		},
 		solar(): UiSolarDetails | undefined {
-			const solar = store.uiForecast.value.solar;
-			return store.state.solarAdjusted ? adjustedSolar(solar) : solar;
+			return store.uiForecast.value.solar;
 		},
 		// forecast energies are Wh
 		remainingForecast(): number | undefined {
-			const today = this.solar?.today;
+			const today = this.solar?.days?.[0];
 			return today ? today.energy / 1e3 : undefined;
 		},
 		// production split into what was used and what went to the grid
@@ -1427,14 +1425,18 @@ export default defineComponent({
 				});
 			} else if (this.forecastTotal > 0) {
 				// absolute error per bucket, so misses in both directions do not cancel out
-				const error = (this.forecastDeviation || []).reduce(
+				const deviation = this.forecastDeviation || [];
+				const error = deviation.reduce(
 					(acc, s) => acc + (s ? Math.abs(s[0] - s[1]) : 0),
 					0
 				);
+				// overlap of both curves relative to their union, so too much and too little weigh the same
+				const produced = deviation.reduce((acc, s) => acc + (s ? s[1] : 0), 0);
+				const total = this.forecastTotal + produced;
 				list.push({
 					key: "forecast",
 					label: this.$t("energy.group.forecast"),
-					number: this.ratio(1 - error / this.forecastTotal),
+					number: this.ratio((total - error) / (total + error)),
 					format: (v: number) => this.fmtPercentage(v),
 					sub: this.$t("energy.production.accuracy"),
 				});

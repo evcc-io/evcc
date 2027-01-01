@@ -1386,9 +1386,9 @@
       "post": {
         "operationId": "setSolarAdjusted",
         "summary": "Adjust solar forecast",
-        "description": "Adjust the solar forecast to real production data of the current day.",
+        "description": "Adjust the solar forecast to real production data of the past weeks.",
         "tags": [
-          "experimental"
+          "tariffs"
         ],
         "parameters": [
           {
@@ -1570,7 +1570,7 @@
     "/session/{id}": {
       "parameters": [
         {
-          "$ref": "#/components/parameters/id"
+          "$ref": "#/components/parameters/sessionId"
         }
       ],
       "put": {
@@ -2641,7 +2641,7 @@
       "get": {
         "operationId": "downloadBackup",
         "summary": "Download database backup",
-        "description": "Downloads the SQLite database as a backup file. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt.",
+        "description": "Downloads the SQLite database as a backup file. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. With the X-Backup-Password header the file is encrypted in age format (.db.age).",
         "tags": [
           "db"
         ],
@@ -2656,11 +2656,14 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/adminPassword"
+          },
+          {
+            "$ref": "#/components/parameters/backupPassword"
           }
         ],
         "responses": {
           "200": {
-            "description": "SQLite database file",
+            "description": "SQLite database file, age encrypted if a backup password was given",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -2680,7 +2683,7 @@
       "post": {
         "operationId": "restoreBackup",
         "summary": "Restore database backup",
-        "description": "Restores the database from a previously downloaded backup file. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. The instance restarts after a successful restore.",
+        "description": "Restores the database from a previously downloaded backup file. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. Encrypted backups need the X-Backup-Password header. The instance restarts after a successful restore.",
         "tags": [
           "db"
         ],
@@ -2695,6 +2698,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/adminPassword"
+          },
+          {
+            "$ref": "#/components/parameters/backupPassword"
           }
         ],
         "requestBody": {
@@ -2710,7 +2716,7 @@
                   "file": {
                     "type": "string",
                     "format": "binary",
-                    "description": "SQLite database backup file"
+                    "description": "SQLite database backup file, plain or age encrypted"
                   }
                 }
               }
@@ -2726,6 +2732,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "description": "Backup password missing or wrong"
           }
         }
       }
@@ -3395,7 +3404,7 @@
           "type": "object",
           "properties": {
             "id": {
-              "$ref": "#/components/schemas/Id"
+              "$ref": "#/components/schemas/SessionId"
             },
             "created": {
               "$ref": "#/components/schemas/Timestamp"
@@ -3560,6 +3569,12 @@
       },
       "Id": {
         "description": "Loadpoint index starting at 1.",
+        "type": "integer",
+        "example": 1,
+        "minimum": 1
+      },
+      "SessionId": {
+        "description": "Session id, as returned by GET /sessions.",
         "type": "integer",
         "example": 1,
         "minimum": 1
@@ -3858,7 +3873,8 @@
         "enum": [
           "unknown",
           "waitingforauthorization",
-          "disconnectrequired"
+          "disconnectrequired",
+          "waitingforcharger"
         ]
       },
       "PhaseAction": {
@@ -4534,24 +4550,6 @@
           }
         ]
       },
-      "EnergyByDay": {
-        "description": "Expected solar production energy of a day.",
-        "type": "object",
-        "properties": {
-          "energy": {
-            "description": "Expected production energy in kWh.",
-            "type": "number"
-          },
-          "complete": {
-            "description": "Forecast data covers the whole day.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "energy",
-          "complete"
-        ]
-      },
       "TimeseriesEntry": {
         "description": "A forecast value at a point in time as [ts, val] array. ts is unix seconds, val is power in W.",
         "type": "array",
@@ -4561,31 +4559,42 @@
         "minItems": 2,
         "maxItems": 2
       },
+      "EnergyByDay": {
+        "description": "Expected solar production energy of a day.",
+        "type": "object",
+        "properties": {
+          "ts": {
+            "description": "Start of the day in unix seconds.",
+            "type": "number"
+          },
+          "energy": {
+            "description": "Expected production energy in Wh. Today counts from now on.",
+            "type": "number"
+          },
+          "complete": {
+            "description": "Forecast data reaches the end of the day.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ts",
+          "energy",
+          "complete"
+        ]
+      },
       "SolarDetails": {
-        "description": "Solar production forecast.",
+        "description": "Solar production forecast per day.",
         "type": "object",
         "properties": {
           "scale": {
             "description": "Correction factor applied to the forecast based on past production.",
             "type": "number"
           },
-          "today": {
-            "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production today."
-          },
-          "tomorrow": {
-            "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production tomorrow."
-          },
-          "dayAfterTomorrow": {
-            "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production the day after tomorrow."
-          },
-          "timeseries": {
-            "description": "Expected production power over time.",
+          "days": {
+            "description": "Expected production per day, starting today. Adjusted to real production data if enabled.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TimeseriesEntry"
+              "$ref": "#/components/schemas/EnergyByDay"
             }
           }
         }
@@ -4609,8 +4618,15 @@
             }
           },
           "solar": {
+            "description": "Solar production forecast. Expected power over time. Adjusted to real production data if enabled.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeseriesEntry"
+            }
+          },
+          "solarDetails": {
             "$ref": "#/components/schemas/SolarDetails",
-            "description": "Solar production forecast."
+            "description": "Solar production forecast per day."
           },
           "planner": {
             "description": "Charging cost forecast used by the plan optimizer per time slot.",
@@ -6354,7 +6370,7 @@
             "type": "boolean"
           },
           "solarAdjusted": {
-            "description": "Solar forecast is adjusted to real production data (experimental).",
+            "description": "Solar forecast is adjusted to real production data.",
             "type": "boolean"
           },
           "batteryGridChargeLimit": {
@@ -6417,6 +6433,13 @@
           "authDisabled": {
             "description": "Authentication is disabled.",
             "type": "boolean"
+          },
+          "disabledServices": {
+            "description": "Network services disabled by flag or environment variable.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "config": {
             "description": "Path of the evcc configuration file.",
@@ -6506,7 +6529,15 @@
       "adminPassword": {
         "name": "X-Admin-Password",
         "in": "header",
-        "description": "Admin password (required for session auth, not needed for API key)",
+        "description": "Admin password (required for session auth, not needed for API key). Non-ASCII passwords can be sent as RFC 2047 encoded word.",
+        "schema": {
+          "$ref": "#/components/schemas/Password"
+        }
+      },
+      "backupPassword": {
+        "name": "X-Backup-Password",
+        "in": "header",
+        "description": "Password that encrypts or decrypts the backup file. Non-ASCII passwords can be sent as RFC 2047 encoded word.",
         "schema": {
           "$ref": "#/components/schemas/Password"
         }
@@ -6518,6 +6549,15 @@
         "required": true,
         "schema": {
           "$ref": "#/components/schemas/Id"
+        }
+      },
+      "sessionId": {
+        "name": "id",
+        "description": "Session id, as returned by GET /sessions",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/SessionId"
         }
       },
       "phases": {
@@ -6672,7 +6712,7 @@
       },
       "enable": {
         "name": "enable",
-        "description": "Charging mode.",
+        "description": "Enable (true) or disable (false).",
         "in": "path",
         "required": true,
         "schema": {

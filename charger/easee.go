@@ -753,6 +753,14 @@ var _ api.PhaseSwitcher = (*Easee)(nil)
 
 // Phases1p3p implements the api.PhaseSwitcher interface
 func (c *Easee) Phases1p3p(phases int) error {
+	if err := c.writePhases(phases); err != nil || c.circuit != 0 {
+		return err
+	}
+	// Disable charging so the new phase mode takes effect when the loadpoint re-enables it.
+	return c.Enable(false)
+}
+
+func (c *Easee) writePhases(phases int) error {
 	var err error
 	if c.circuit != 0 {
 		// circuit level
@@ -805,8 +813,6 @@ func (c *Easee) Phases1p3p(phases int) error {
 				return err
 			}
 		}
-		// disable charger to activate changed settings (loadpoint will reenable it)
-		err = c.Enable(false)
 	}
 
 	return err

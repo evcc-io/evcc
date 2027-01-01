@@ -30,6 +30,12 @@ type BoolGetter   func() (bool, error)
 
 Plugins support chained transforms: `scale`, `offset`, `lookup`, `regex`.
 
+HTTP setters run the response through the configured pipeline and propagate
+errors. To reject unsuccessful JSON acknowledgements, use a `jq` expression such
+as `if type == "object" and .result == true then . else error("write rejected") end`.
+Returning `false` alone does not fail a write. A configured JSON transform also
+rejects empty or non-JSON responses; setters without transforms still accept them.
+
 ## Template-Based Device Configuration
 
 Devices can be defined entirely via YAML templates using plugins:
@@ -63,6 +69,43 @@ and `discovery` sections in `templates/README.md` for the contract. Handlers
 register in `init()` via `service.Register` (`server/service/registry.go`),
 object responses use `service.Option` (`util/service/helper.go`) and render as
 `Helper/Combobox.vue`.
+
+For values the device can report itself (nameplate ratings, power limits),
+keep the param optional and declare the read once as plugin config in the
+param's `default`. `render` uses it as `{{ .<param>:default }}`, the UI shows
+the device value below the field, see `default` from device in
+`templates/README.md`. Speedwire params use `source: sma` with `uri: "{{ .host }}"`,
+their `render` keeps the plain value as `type: sma` reads the device itself.
+
+`default` returns `value` if set and non-zero, otherwise reads the
+`default` source once (failures and zero readings retry). A real 0 can't be configured.
+It has no `scale`: `value` and the reading must both be in the native unit (W, kWh),
+so scale the reading in the `default` source:
+
+```yaml
+maxchargepower:
+  source: default
+  value: {{ .maxchargepower }} # W
+  default:
+    source: modbus # device maximum
+    scale: 100 # 0.1 kW to W
+```
+
+`write` is a setter that writes the value read from `get` to `set` and ignores
+the value passed in, e.g. to write a limit when switching the battery mode.
+The write fails without writing if `get` fails, e.g. no `value` and the `default`
+source can't be read. `scale` of the `set` source converts the native unit to
+the register unit. For a fixed value use `const` with `set` instead:
+
+```yaml
+- source: write
+  get: {{ .maxchargepower:default }} # W
+  set:
+    source: modbus # limit register
+    scale: 0.1 # W to 0.01 kW
+```
+
+`get` is read with the type of the setter, integer setters get a rounded value.
 
 Local network discovery lives in `util/discovery` (mDNS, SSDP, neighbor table,
 reverse DNS; no raw sockets, no port scans) and feeds `network/hosts`,

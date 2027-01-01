@@ -1,5 +1,7 @@
 package vehicle
 
+// upstream: https://github.com/ReneNulschDE/mbapi2020 custom_components
+
 import (
 	"time"
 
@@ -46,7 +48,7 @@ func NewMercedesFromConfig(other map[string]any) (api.Vehicle, error) {
 		cc.User = cc.Account_
 	}
 
-	log := util.NewLogger("mercedes").Redact(cc.Tokens.Access, cc.Tokens.Refresh)
+	log := util.NewLogger("mercedes").Redact(cc.Tokens.Secrets()...)
 	identity, err := mercedes.NewIdentity(log, token, cc.User, cc.Region)
 	if err != nil {
 		return nil, err

@@ -1,5 +1,8 @@
 package vehicle
 
+// upstream: https://github.com/Hacksore/bluelinky src
+// upstream: https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api hyundai_kia_connect_api
+
 import (
 	"errors"
 	"fmt"

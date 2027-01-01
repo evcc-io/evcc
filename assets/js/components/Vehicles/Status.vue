@@ -64,6 +64,7 @@ import { defineComponent, type PropType } from "vue";
 import {
 	ALWAYS_CHARGE,
 	CHARGE_MODE,
+	CHARGER_STATUS_REASON,
 	SMART_COST_TYPE,
 	type CURRENCY,
 	type LoadpointSuggestion,
@@ -93,9 +94,6 @@ import WelcomeIcon from "../MaterialIcon/Welcome.vue";
 import SunPauseIcon from "../MaterialIcon/SunPause.vue";
 
 import StatusItem from "./StatusItem.vue";
-
-const REASON_AUTH = "waitingforauthorization";
-const REASON_DISCONNECT = "disconnectrequired";
 
 export default defineComponent({
 	name: "VehicleStatus",
@@ -234,7 +232,10 @@ export default defineComponent({
 
 			if (this.enabled && !this.charging) {
 				if (this.vehicleLimitReached) return t("finished");
-				if (this.chargerStatusReason === REASON_AUTH) return t("waitForAuthorization");
+				if (this.chargerStatusReason === CHARGER_STATUS_REASON.WAITING_FOR_AUTHORIZATION)
+					return t("waitForAuthorization");
+				if (this.chargerStatusReason === CHARGER_STATUS_REASON.WAITING_FOR_CHARGER)
+					return t("waitForCharger");
 				return t("waitForVehicle");
 			}
 
@@ -339,14 +340,19 @@ export default defineComponent({
 				},
 				{
 					id: "awaitingAuthorization",
-					visible: !this.heating && this.chargerStatusReason === REASON_AUTH,
+					visible:
+						!this.heating &&
+						this.chargerStatusReason ===
+							CHARGER_STATUS_REASON.WAITING_FOR_AUTHORIZATION,
 					tooltipContent: t("awaitingAuthorization"),
 					iconComponent: RfidWaitIcon,
 					testId: "vehicle-status-awaiting-authorization",
 				},
 				{
 					id: "disconnectRequired",
-					visible: !this.heating && this.chargerStatusReason === REASON_DISCONNECT,
+					visible:
+						!this.heating &&
+						this.chargerStatusReason === CHARGER_STATUS_REASON.DISCONNECT_REQUIRED,
 					tooltipContent: t("disconnectRequired"),
 					iconComponent: ReconnectIcon,
 					itemClass: "text-warning",

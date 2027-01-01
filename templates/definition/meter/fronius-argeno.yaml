@@ -20,8 +20,9 @@ params:
   - name: modbus
     choice: ["tcpip"]
     id: 1
-  - name: maxacpower
-    deprecated: true # read from nameplate
+  - name: maxacpower+sunspec
+    default:
+      id: 1 # inverter
 render: |
   type: custom
   # Fronius Argeno: AC output via SunSpec inverter model 113 (float, primary)
@@ -42,4 +43,4 @@ render: |
       - 113:WH
       - 103:WH
     scale: 0.001
-  {{- include "sunspec-maxacpower-tcp" . }}
+  maxacpower: {{ .maxacpower:default }}

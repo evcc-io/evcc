@@ -479,8 +479,8 @@
       "csv": {
         "created": "Vytvořeno",
         "finished": "Hotovo",
-        "gridpower": "Síťový výkon (kW)",
-        "limitpower": "Limit (kW)",
+        "gridpower": "Síťový výkon (W)",
+        "limitpower": "Limit (W)",
         "type": "Typ"
       },
       "customOption": "Uživatelem definovaná integrace",

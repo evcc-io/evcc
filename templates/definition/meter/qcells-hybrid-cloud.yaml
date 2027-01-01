@@ -28,6 +28,7 @@ params:
     default: EU
   - name: tokenid
     required: true
+    mask: true
     description:
       generic: QcellsCloud TokenID
     help:

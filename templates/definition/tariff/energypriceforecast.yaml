@@ -31,6 +31,9 @@ countries:
     "PT",
     "GR",
     "BG",
+    "HU",
+    "SI",
+    "HR",
     "GB",
   ]
 protocols: [http]
@@ -74,6 +77,9 @@ params:
         "PT",
         "GR",
         "BG",
+        "HU",
+        "SI",
+        "HR",
         "GB",
       ]
     help:
@@ -106,6 +112,7 @@ render: |
   forecast:
     source: http
     uri: https://api.energypriceforecast.eu/api/v1/evcc/tariff?country={{.region}}&type=grid&currency={{.currency}}&hours={{.horizon}}{{ if .average }}&resolution=hourly{{ end }}
+    cache: 1m
     {{ if .apikey }}
     auth:
       type: bearer

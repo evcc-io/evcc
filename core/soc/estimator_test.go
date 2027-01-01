@@ -60,7 +60,7 @@ func TestSocEstimation(t *testing.T) {
 		{5001, 50.0, 100.0, 10000},
 		{0, 20.0, 20.0, 10000},
 		{1000, 30.0, 30.0, 10000},
-		{1000, 50.0, 50.0, 8500}, // cap virtual capacity minimum to physical capacity
+		{3550, 60.0, 60.0, 8875}, // 85 Wh/% over 30% adds to the 100 Wh/% learned before, which counts as 10%
 	}
 
 	for _, tc := range tc {
@@ -80,6 +80,64 @@ func TestSocEstimation(t *testing.T) {
 
 		assert.Equal(t, remainingDuration, ce.RemainingChargeDuration(targetSoc, chargePower), "remaining duration")
 	}
+}
+
+type gradientStore struct{ Gradient }
+
+func (s *gradientStore) Get() Gradient { return s.Gradient }
+
+func (s *gradientStore) Set(g Gradient) error {
+	s.Gradient = g
+	return nil
+}
+
+func TestGradientLearning(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	vehicle := api.NewMockVehicle(ctrl)
+	vehicle.EXPECT().Capacity().Return(8.5).AnyTimes() // default 100 Wh/%
+
+	store := new(gradientStore)
+	ce := NewEstimator(util.NewLogger("foo"), vehicle).WithStore(store)
+
+	// charges a session with the given gradient from 20% via an anchor at 21%
+	charge := func(perSoc, socDiff float64) {
+		ce.Reset()
+		for _, s := range []struct{ soc, energy float64 }{{20, 0}, {21, perSoc}, {21 + socDiff, perSoc * (1 + socDiff)}} {
+			ce.Soc(&s.soc, s.energy)
+		}
+	}
+
+	// sessions count with their soc increase, the default with 10%
+	charge(120, 40)
+	assert.Equal(t, Gradient{Energy: 1000 + 4800, Soc: 50}, store.Gradient)
+	charge(120, 40)
+	assert.Equal(t, Gradient{Energy: 1000 + 9600, Soc: 90}, store.Gradient)
+
+	// the restored gradient starts the next session
+	ce.Reset()
+	assert.InDelta(t, 10600.0/90*100, ce.VirtualCapacity(), 1e-9)
+
+	// sums stay bounded, so older sessions fade
+	for range 20 {
+		charge(110, 80)
+	}
+	assert.InDelta(t, maxSoc, store.Soc, 1e-9)
+	assert.InDelta(t, 110, store.Energy/store.Soc, 0.01)
+
+	// the running session outweighs the learned gradient, the stored value keeps its full weight
+	charge(130, 20)
+	assert.InDelta(t, 123.33*100, ce.VirtualCapacity(), 1)
+	assert.InDelta(t, 111.82, store.Energy/store.Soc, 0.01)
+
+	// an implausible measurement is not learned
+	before := store.Gradient
+	charge(1000, 40)
+	assert.Equal(t, before, store.Gradient)
+
+	// a learned gradient above the configured capacity is used, not clamped
+	*store = gradientStore{Gradient{Energy: 8000, Soc: 100}} // 80 Wh/%, efficiency 106%
+	ce.Reset()
+	assert.Equal(t, 8000.0, ce.VirtualCapacity())
 }
 
 func TestMissingSoc(t *testing.T) {
