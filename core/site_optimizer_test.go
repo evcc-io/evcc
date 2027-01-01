@@ -1341,10 +1341,13 @@ func TestEndOfHorizonValue(t *testing.T) {
 func TestPriceBeyondHorizon(t *testing.T) {
 	const day = 96
 
-	// one price per day: 0.1, 0.2, 0.3
+	// one price per day: 0.1, 0.2, 0.3, with a peak in the last quarter of the day
 	grid := make(api.Rates, 3*day)
 	for i := range grid {
 		grid[i].Value = float64(1+i/day) / 10
+		if i%day >= day*3/4 {
+			grid[i].Value++
+		}
 	}
 
 	for _, tc := range []struct {
@@ -1353,10 +1356,10 @@ func TestPriceBeyondHorizon(t *testing.T) {
 		minLen int
 		want   float32
 	}{
-		{"short horizon, nothing beyond", 48, 48, 0.1e-3},
+		{"short horizon, nothing beyond", 80, 80, 0.1e-3},
 		{"last day of the horizon", 2 * day, 2 * day, 0.2e-3},
 		{"day after the horizon", 3 * day, day, 0.2e-3},
-		{"less than a day beyond", day + 60, day, 0.2e-3},
+		{"less than a day beyond", day + 80, day, 0.2e-3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.InDelta(t, tc.want, priceBeyondHorizon(grid[:tc.known], tc.minLen), 1e-9)
