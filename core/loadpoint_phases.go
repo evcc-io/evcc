@@ -97,10 +97,6 @@ func (lp *Loadpoint) activePhases() int {
 	// sanity check - we should not assume less active phases than actually measured
 	if measured > 0 && active < measured {
 		lp.log.WARN.Printf("phase mismatch between %dp measured for %dp vehicle and %dp charger", measured, vehicle, physical)
-		// two conductors may be a single phase vehicle without neutral
-		if measured == 3 {
-			return measured
-		}
 	}
 
 	return active
@@ -150,14 +146,10 @@ func (lp *Loadpoint) maxActivePhases() int {
 	return min(expect(vehicle), expect(physical), expect(measured), expect(charger))
 }
 
-// getVehiclePhases returns the configured vehicle phases, or 3 if the vehicle was observed to use more
+// getVehiclePhases returns the configured vehicle phases, or the observed phases if the vehicle uses more
 func (lp *Loadpoint) getVehiclePhases() int {
-	if v := lp.GetVehicle(); v != nil {
-		phases := v.Phases()
-		if phases > 0 && lp.observed3p {
-			return 3
-		}
-		return phases
+	if v := lp.GetVehicle(); v != nil && v.Phases() > 0 {
+		return max(v.Phases(), lp.observedPhases)
 	}
 
 	return 0

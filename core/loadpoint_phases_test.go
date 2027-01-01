@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -165,57 +166,69 @@ func TestMinActivePhases(t *testing.T) {
 	}
 }
 
-// a guest charges on 3p while the default vehicle uses 1p
-func TestActivePhasesMeasured(t *testing.T) {
-	vehicle := api.NewMockVehicle(gomock.NewController(t))
-	vehicle.EXPECT().Phases().Return(1).AnyTimes()
-
-	lp := &Loadpoint{log: util.NewLogger("foo"), vehicle: vehicle, phases: 3}
-	require.Equal(t, 1, lp.ActivePhases())
-
-	lp.measuredPhases = 3
-	require.Equal(t, 3, lp.ActivePhases())
-
-	// two conductors may be a single phase vehicle without neutral
-	lp.measuredPhases = 2
-	require.Equal(t, 1, lp.ActivePhases())
-}
-
-// a 3p guest scaled down to 1p must be able to return to 3p
+// a 2p/3p guest scaled down to 1p in pv mode must be able to scale up again
 func TestObservedPhases(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	vehicle := api.NewMockVehicle(ctrl)
-	vehicle.EXPECT().Phases().Return(1).AnyTimes()
-	vehicle.EXPECT().GetTitle().Return("small car").AnyTimes()
-	vehicle.EXPECT().Icon().Return("").AnyTimes()
-	vehicle.EXPECT().Capacity().Return(0.0).AnyTimes()
-	vehicle.EXPECT().Features().Return(nil).AnyTimes()
-	vehicle.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+	for phases, currents := range map[int][]float64{
+		2: {6, 6, 0},
+		3: {6, 6, 6},
+	} {
+		t.Run(fmt.Sprintf("%dp", phases), func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			clock := clock.NewMock()
+			clock.Add(time.Hour)
 
-	lp := NewLoadpoint(util.NewLogger("foo"), nil)
-	lp.charger = struct {
-		*api.MockCharger
-		*api.MockPhaseSwitcher
-	}{
-		api.NewMockCharger(ctrl), api.NewMockPhaseSwitcher(ctrl),
+			vehicle := api.NewMockVehicle(ctrl)
+			vehicle.EXPECT().Phases().Return(1).AnyTimes()
+			vehicle.EXPECT().GetTitle().Return("small car").AnyTimes()
+			vehicle.EXPECT().Icon().Return("").AnyTimes()
+			vehicle.EXPECT().Capacity().Return(0.0).AnyTimes()
+			vehicle.EXPECT().Features().Return(nil).AnyTimes()
+			vehicle.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+
+			charger := api.NewMockCharger(ctrl)
+			charger.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()
+			switcher := api.NewMockPhaseSwitcher(ctrl)
+
+			lp := NewLoadpoint(util.NewLogger("foo"), nil)
+			lp.clock = clock
+			lp.wakeUpTimer = NewTimer()
+			lp.charger = struct {
+				*api.MockCharger
+				*api.MockPhaseSwitcher
+			}{
+				charger, switcher,
+			}
+			lp.vehicle, lp.defaultVehicle = vehicle, vehicle
+			lp.status = api.StatusC
+			lp.enabled = true
+			lp.phases = 3
+
+			scale := func(currents []float64, sitePower float64, active int) {
+				lp.chargeCurrents = currents
+				lp.chargePower = grid.CurrentsToPower(currents[0], currents[1], currents[2])
+				lp.phasesFromChargeCurrents()
+				require.Equal(t, active, lp.ActivePhases())
+
+				// start and elapse phase timer
+				lp.pvScalePhases(sitePower, 0, minA, maxA, true)
+				clock.Add(time.Hour)
+				lp.pvScalePhases(sitePower, 0, minA, maxA, true)
+				clock.Add(time.Hour)
+			}
+
+			switcher.EXPECT().Phases1p3p(1).Return(nil)
+			scale(currents, 1000, phases)
+			require.Equal(t, 1, lp.ActivePhases())
+			require.Equal(t, phases, lp.MaxActivePhases())
+
+			switcher.EXPECT().Phases1p3p(3).Return(nil)
+			scale([]float64{maxA, 0, 0}, -4000, 1)
+			require.Equal(t, 3, lp.GetPhases())
+
+			lp.evVehicleDisconnectHandler()
+			require.Equal(t, 1, lp.MaxActivePhases())
+		})
 	}
-	lp.vehicle, lp.defaultVehicle = vehicle, vehicle
-	lp.phases = 3
-	lp.status = api.StatusC
-	require.Equal(t, 1, lp.MaxActivePhases())
-
-	lp.chargeCurrents = []float64{16, 16, 16}
-	lp.phasesFromChargeCurrents()
-	require.Equal(t, 3, lp.MaxActivePhases())
-
-	lp.SetPhases(1)
-	lp.chargeCurrents = []float64{16, 0, 0}
-	lp.phasesFromChargeCurrents()
-	require.Equal(t, 1, lp.ActivePhases())
-	require.Equal(t, 3, lp.MaxActivePhases())
-
-	lp.evVehicleDisconnectHandler()
-	require.Equal(t, 1, lp.MaxActivePhases())
 }
 
 // 1p3p charger pinned to 3p must report the 3p minimum power
