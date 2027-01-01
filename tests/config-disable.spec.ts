@@ -407,6 +407,7 @@ test.describe("disabled loadpoint behavior", async () => {
 
     // disable middle loadpoint
     await toggleLoadpointDisable(page, 1, "Disable");
+    await expect(disabledBadge(page.getByTestId("loadpoint").nth(1))).toBeVisible();
     await restart();
 
     // main ui hides disabled loadpoint

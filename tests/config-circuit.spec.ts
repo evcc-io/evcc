@@ -179,27 +179,32 @@ test.describe("circuit", async () => {
         .getByRole("listitem", { name: "Wallbox left" });
     const circuit = (title: string) =>
       modal.getByRole("button", { name: `Circuit ${title}`, exact: true });
+    const expectMovedTo = async (list: string) => {
+      await expect(rowIn(list)).toBeVisible();
+      // input is ignored until the assignment is completed
+      await expect(circuit("Home")).toBeEnabled();
+    };
 
     // keyboard: select, remove via pool
     await expect(rowIn("Garage")).toBeVisible();
     await row.press("Enter");
     await expect(row).toHaveAttribute("aria-selected", "true");
     await pool.press("Space");
-    await expect(rowIn("Not assigned")).toBeVisible();
+    await expectMovedTo("Not assigned");
 
     // click: select, assign
     await row.click();
     await circuit("Home").click();
-    await expect(rowIn("Home")).toBeVisible();
+    await expectMovedTo("Home");
 
     // drag
     const handle = row.getByTestId("drag-handle");
     await handle.dragTo(circuit("Corner"));
-    await expect(rowIn("Corner")).toBeVisible();
+    await expectMovedTo("Corner");
     await handle.dragTo(pool);
-    await expect(rowIn("Not assigned")).toBeVisible();
+    await expectMovedTo("Not assigned");
     await handle.dragTo(circuit("Home"));
-    await expect(rowIn("Home")).toBeVisible();
+    await expectMovedTo("Home");
 
     // change in loadpoint dialog before restart
     await modal.getByRole("button", { name: "Close" }).last().click();
