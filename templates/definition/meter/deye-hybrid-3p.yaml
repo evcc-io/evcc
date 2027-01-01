@@ -70,6 +70,31 @@ params:
       de: |
         Maximaler Batterieladestrom in Ampere (A) aus dem Netz für Lademodus. Typischer Bereich 30-350A abhängig von Batterie- und Wechselrichterkapazität.
         Leistungsberechnung: P(W) = Strom(A) x Spannung(V). Beispiel mit 48V Batterie: 60A x 48V = 2880W (2,9kW).
+  - name: gridsellpower
+    unit: W
+    type: int
+    usages: ["battery"]
+    advanced: true
+    description:
+      en: Grid sell power
+      de: Netzverkaufsleistung
+    help:
+      en: |
+        Enables battery mode discharge, which sells battery energy to the grid down to the minimum SoC. This value is written to the inverter as export power limit and stays there in all modes.
+        The other battery modes then set the work mode to "Zero Export to CT". Leave empty if the inverter uses a different work mode.
+      de: |
+        Aktiviert den Batteriemodus Entladen, der Batterieenergie bis zum minimalen Ladestand ins Netz verkauft. Dieser Wert wird als Limit der Einspeiseleistung in den Wechselrichter geschrieben und bleibt dort in allen Modi stehen.
+        Die anderen Batteriemodi setzen dann den Arbeitsmodus auf "Zero Export to CT". Leer lassen, wenn der Wechselrichter einen anderen Arbeitsmodus verwendet.
+  - name: gridpeakshaving
+    type: bool
+    usages: ["battery"]
+    advanced: true
+    description:
+      en: Grid peak shaving is enabled on the inverter
+      de: Grid Peak Shaving ist am Wechselrichter aktiviert
+    help:
+      en: Grid peak shaving can prevent selling to the grid. If enabled, battery mode discharge turns it off and the other modes turn it on again. Only used if a grid sell power is configured.
+      de: Grid Peak Shaving kann den Verkauf ins Netz verhindern. Wenn aktiviert, schaltet der Batteriemodus Entladen es aus und die anderen Modi wieder ein. Wird nur verwendet, wenn eine Netzverkaufsleistung konfiguriert ist.
   - name: includegenport
     type: bool
     advanced: true
@@ -93,6 +118,69 @@ params:
       en: |
         After a firmware update of the high voltage inverter, some register values have changed their scaling factor. If your inverter has firmware version 1098 or newer, you need to enable this option to get correct values.
 render: |
+  {{- define "deye-stop-selling" }}
+        {{- if .gridsellpower }}
+        - source: const
+          value: 2 # Zero Export to CT
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 142 # Work Mode
+              type: writemultiple
+              decode: uint16
+        {{- range $program := list 1 2 3 4 5 6 }}
+        - source: go
+          in:
+          - name: chargesource
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" $ | indent 12 }}
+              register:
+                address: {{ add 171 $program }} # Program 1-6 charge source
+                type: holding
+                decode: uint16
+          script: |
+            chargesource &^ 32 // disable sell, keep grid and generator
+          out:
+          - name: chargesource
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" $ | indent 12 }}
+              register:
+                address: {{ add 171 $program }} # Program 1-6 charge source
+                type: writemultiple
+                decode: uint16
+        {{- end }}
+        {{- if .gridpeakshaving }}
+        - source: go
+          in:
+          - name: control
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 178 # Control Board Special Functions
+                type: holding
+                decode: uint16
+          script: |
+            control | 16 // enable grid peak shaving, keep other functions
+          out:
+          - name: control
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 178 # Control Board Special Functions
+                type: writemultiple
+                decode: uint16
+        {{- end }}
+        {{- end }}
+  {{- end }}
   type: custom
   {{- if eq .usage "grid" }}
   power:
@@ -356,6 +444,7 @@ render: |
       set:
         source: sequence
         set:
+        {{- include "deye-stop-selling" . }}
         - source: const
           value: {{ .minsoc }}
           set:
@@ -423,6 +512,7 @@ render: |
       set:
         source: sequence
         set:
+        {{- include "deye-stop-selling" . }}
         - source: const
           value: {{ .minsoc }}
           set:
@@ -490,6 +580,7 @@ render: |
       set:
         source: sequence
         set:
+        {{- include "deye-stop-selling" . }}
         - source: const
           value: {{ .gridchargecurrent }}
           set:
@@ -562,5 +653,108 @@ render: |
               address: 109 # Battery Max Discharging Current
               type: writemultiple
               decode: uint16
+    {{- if .gridsellpower }}
+    - case: 5 # discharge - sell to grid
+      set:
+        source: sequence
+        set:
+        {{- range $program := list 1 2 3 4 5 6 }}
+        - source: const
+          value: {{ $.minsoc }}
+          set:
+            source: modbus
+            {{- include "modbus" $ | indent 10 }}
+            register:
+              address: {{ add 165 $program }} # Program 1-6 SOC
+              type: writemultiple
+              decode: uint16
+        {{- end }}
+        {{- range $program := list 1 2 3 4 5 6 }}
+        - source: go
+          in:
+          - name: chargesource
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" $ | indent 12 }}
+              register:
+                address: {{ add 171 $program }} # Program 1-6 charge source
+                type: holding
+                decode: uint16
+          script: |
+            chargesource | 32 // enable sell, keep grid and generator
+          out:
+          - name: chargesource
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" $ | indent 12 }}
+              register:
+                address: {{ add 171 $program }} # Program 1-6 charge source
+                type: writemultiple
+                decode: uint16
+        {{- end }}
+        - source: const
+          value: {{ if eq .batterytype "hv" }}{{ div .gridsellpower 10 }}{{ else }}{{ .gridsellpower }}{{ end }}
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 143 # Max Sell Power (lv: 1 W, hv: 10 W)
+              type: writemultiple
+              decode: uint16
+        - source: const
+          value: 0 # Selling First
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 142 # Work Mode
+              type: writemultiple
+              decode: uint16
+        {{- if .gridpeakshaving }}
+        - source: go
+          in:
+          - name: control
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 178 # Control Board Special Functions
+                type: holding
+                decode: uint16
+          script: |
+            control &^ 16 // disable grid peak shaving, keep other functions
+          out:
+          - name: control
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 178 # Control Board Special Functions
+                type: writemultiple
+                decode: uint16
+        {{- end }}
+        - source: const
+          value: 0x00FF # Week, enable TOU
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 146 # Time of Use
+              type: writemultiple
+              decode: uint16
+        - source: const
+          value: {{ .maxdischargecurrent }}
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 109 # Battery Max Discharging Current
+              type: writemultiple
+              decode: uint16
+    {{- end }}
   {{- include "battery-params" . }}
   {{- end }}
