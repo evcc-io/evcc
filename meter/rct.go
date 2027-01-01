@@ -102,8 +102,7 @@ func NewRCTFromConfig(ctx context.Context, other map[string]any) (api.Meter, err
 			MaxSoc: 95,
 		},
 		batteryPowerLimits: batteryPowerLimits{
-			MaxChargePower:    10000,
-			MaxDischargePower: 10000,
+			MaxChargePower: 10000,
 		},
 		Cache: 30 * time.Second,
 	}
@@ -164,6 +163,15 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 		externalPower: externalPower,
 	}
 
+	if m.usage != "grid" && maxACPower == nil {
+		// read once, retrying a value the device does not provide would block each update
+		if v, err := positiveFloat(func() (float64, error) { return m.queryFloat(rct.InverterMaxACPowerW) })(); err == nil {
+			maxACPower = func() float64 { return v }
+		} else {
+			util.NewLogger("rct").WARN.Printf("maxacpower: %v", err)
+		}
+	}
+
 	implement.Has(m, implement.MeterEnergy(m.totalEnergy))
 
 	if usage != "pv" {
@@ -196,7 +204,7 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 
 		implement.Has(m, implement.Battery(batterySoc))
 		implement.May(m, implement.BatterySocLimiter(batterySocLimits.Decorator()))
-		implement.May(m, implement.BatteryPowerLimiter(batteryPowerLimits.Decorator()))
+		implement.May(m, implement.BatteryPowerLimiter(batteryPowerLimits.Decorator(maxACPower)))
 		implement.May(m, implement.BatteryGridChargeLimiter(staticFloat(gridChargePower)))
 
 		if capacity != 0 {
@@ -307,8 +315,16 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 				})
 
 			case api.BatteryDischarge:
+				power := batteryPowerLimits.MaxDischargePower
+				if power == 0 && maxACPower != nil {
+					power = maxACPower()
+				}
+				if power == 0 {
+					return errors.New("missing maxdischargepower")
+				}
+
 				writes = append(writes, func() error {
-					return m.conn.Write(rct.PowerMngBatteryPowerExternW, floatVal(batteryPowerLimits.MaxDischargePower))
+					return m.conn.Write(rct.PowerMngBatteryPowerExternW, floatVal(power))
 				})
 
 				writes = append(writes, func() error {

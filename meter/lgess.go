@@ -74,7 +74,7 @@ func NewLgEss(uri, usage, registration, password string, cache time.Duration, ba
 	}
 
 	implement.May(m, implement.BatteryCapacity(batteryCapacity.Decorator()))
-	implement.May(m, implement.BatteryPowerLimiter(batteryPowerLimits.Decorator()))
+	implement.May(m, implement.BatteryPowerLimiter(batteryPowerLimits.Decorator(nil)))
 
 	if usage == "battery" {
 		implement.Has(m, implement.Battery(m.batterySoc))

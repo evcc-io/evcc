@@ -44,6 +44,8 @@ render: |
         address: 0x4005 # PV2 power
         type: holding
         decode: int16
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- if eq .usage "battery" }}

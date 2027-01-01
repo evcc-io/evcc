@@ -75,8 +75,10 @@ render: |
   password: {{ .password }}
   key: {{ .key }}
   {{- if eq .usage "pv" }}
-  maxacpower: {{ .maxacpower }} # W
   externalpower: {{ .externalpower }}
+  {{- end }}
+  {{- if ne .usage "grid" }}
+  maxacpower: {{ .maxacpower }} # W
   {{- end }}
   {{- if eq .usage "battery" }}
   dischargelimit: {{ .dischargelimit }}

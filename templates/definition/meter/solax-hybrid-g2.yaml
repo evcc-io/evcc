@@ -77,6 +77,8 @@ render: |
       type: input
       decode: uint32s
     scale: 0.1
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }} # W
   {{- end }}
   {{- if eq .usage "battery" }}

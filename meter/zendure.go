@@ -49,12 +49,18 @@ func NewZendureFromConfig(other map[string]any) (api.Meter, error) {
 		conn:  conn,
 	}
 
+	maxACPower := m.maxACPower()
+
+	if cc.Usage == "pv" {
+		implement.Has(m, implement.MaxACPowerGetter(maxACPower))
+	}
+
 	// decorate battery
 	if cc.Usage == "battery" {
 		implement.Has(m, implement.Battery(m.soc))
 		implement.May(m, implement.BatteryCapacity(cc.batteryCapacity.Decorator()))
 		implement.May(m, implement.BatterySocLimiter(cc.batterySocLimits.Decorator()))
-		implement.May(m, implement.BatteryPowerLimiter(cc.batteryPowerLimits.Decorator()))
+		implement.May(m, implement.BatteryPowerLimiter(cc.batteryPowerLimits.Decorator(maxACPower)))
 	}
 
 	return m, nil
@@ -74,6 +80,19 @@ func (c *Zendure) CurrentPower() (float64, error) {
 		return float64(res.PackInputPower) - float64(res.OutputPackPower), nil
 	default:
 		return 0, fmt.Errorf("invalid usage: %s", c.usage)
+	}
+}
+
+// maxACPower returns the inverter output limit, zero until it was received
+func (c *Zendure) maxACPower() func() float64 {
+	get := keep(positiveFloat(func() (float64, error) {
+		res, err := c.conn.Data()
+		return float64(res.InverseMaxPower), err
+	}), false)
+
+	return func() float64 {
+		v, _ := get()
+		return v
 	}
 }
 

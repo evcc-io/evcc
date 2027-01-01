@@ -33,8 +33,6 @@ params:
     advanced: true
   - name: maxchargepower
     default: 1200
-  - name: maxdischargepower
-    default: 800
   - name: timeout
 render: |
   type: zendure

@@ -1092,6 +1092,28 @@ func TestBatteryRequestGridChargePower(t *testing.T) {
 	assert.Equal(t, float32(5000), req.CMaxImp)
 }
 
+// TestBatteryRequestPowerLimits ensures an unknown limit keeps the default without hiding the other one
+func TestBatteryRequestPowerLimits(t *testing.T) {
+	site := &Site{log: util.NewLogger("foo")}
+	capacity, soc := 10.0, 50.0
+
+	for _, tc := range []struct {
+		charge, discharge float64
+		cMax, dMax        float32
+	}{
+		{0, 0, batteryPower, batteryPower},
+		{3000, 0, 3000, batteryPower},
+		{0, 4000, batteryPower, 4000},
+		{3000, 4000, 3000, 4000},
+	} {
+		dev := config.NewStaticDevice(config.Named{}, api.Meter(&mockBatteryPowerLimiter{charge: tc.charge, discharge: tc.discharge}))
+		req, _ := site.batteryRequest(dev, types.Measurement{Capacity: &capacity, Soc: &soc}, nil, 8, 15*time.Minute)
+
+		assert.Equal(t, tc.cMax, req.CMax)
+		assert.Equal(t, tc.dMax, req.DMax)
+	}
+}
+
 // TestBatteryRequestGridChargeFixed ensures grid charging is planned on/off if forced charging draws a known power
 func TestBatteryRequestGridChargeFixed(t *testing.T) {
 	charge := []api.BatteryMode{api.BatteryNormal, api.BatteryCharge}

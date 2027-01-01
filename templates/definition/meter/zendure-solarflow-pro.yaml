@@ -9,7 +9,11 @@ params:
     choice: ["pv"]
   - name: host
   - name: maxacpower
-    default: 800 # W
+    default:
+      source: http
+      uri: http://{{ .host }}/properties/report
+      jq: .properties.inverseMaxPower # inverter limit
+      cache: "{{ .cache }}"
   - name: cache
     default: 1s
 render: |
@@ -19,4 +23,4 @@ render: |
     uri: http://{{ .host }}/properties/report
     jq: .properties.solarInputPower
     cache: {{ .cache }}
-  maxacpower: {{ .maxacpower }}
+  maxacpower: {{ .maxacpower:default }}

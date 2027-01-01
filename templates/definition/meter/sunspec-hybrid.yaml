@@ -133,6 +133,8 @@ render: |
         {{- include "modbus" . | indent 6 }}
         value: 160:2:DCWH # mppt 2
         scale: 0.001
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}

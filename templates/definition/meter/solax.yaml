@@ -132,6 +132,8 @@ render: |
     {{- else }}
     scale: 0.1
     {{- end }}
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }} # W
   {{- end }}
   {{- if eq .usage "battery" }}

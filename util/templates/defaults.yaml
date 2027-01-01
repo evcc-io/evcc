@@ -84,7 +84,7 @@ params:
     default: 0
     example: 5000
     type: float
-    usages: ["pv", "curtailer"]
+    usages: ["pv", "battery", "curtailer"]
     advanced: true
   - name: dimpower
     unit: W
@@ -488,8 +488,8 @@ params:
       en: Maximum discharge power
       de: Maximale Entladeleistung
     help:
-      en: Highest power the battery system can discharge with. The optimizer plans with discharging up to this power. Smart mode assumes the battery supplies at most this power to vehicle charging.
-      de: Höchste Leistung, mit der das Batteriesystem entladen kann. Der Optimizer plant mit Entladen bis zu dieser Leistung. Der Smart-Modus geht davon aus, dass die Batterie höchstens diese Leistung zum Fahrzeugladen beisteuert.
+      en: Highest power the battery system can discharge with. The optimizer plans with discharging up to this power. Smart mode assumes the battery supplies at most this power to vehicle charging. If the maximum AC power of the inverter is known, it is the default and the upper limit.
+      de: Höchste Leistung, mit der das Batteriesystem entladen kann. Der Optimizer plant mit Entladen bis zu dieser Leistung. Der Smart-Modus geht davon aus, dass die Batterie höchstens diese Leistung zum Fahrzeugladen beisteuert. Ist die maximale AC-Leistung des Wechselrichters bekannt, ist sie Standardwert und Obergrenze.
     advanced: true
   - name: maxdischargepower+set # battery control writes the value to the device as discharge limit or for discharging to grid
     help:

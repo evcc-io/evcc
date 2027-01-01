@@ -163,6 +163,8 @@ render: |
       {{- range $links }}
       - {{ include "solaredge-nexis-link" (dict "config" $ "base" . "offset" 0x74 "encoding" "float32nans") | indent 6 | trim }} # Instantaneous Power
       {{- end }}
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}

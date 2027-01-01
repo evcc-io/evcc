@@ -41,6 +41,8 @@ render: |
       type: input
       decode: int32s
   # energy removed: register 150 (Produzierte PV-Energie) only resolves whole kWh (#32324)
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- if eq .usage "battery" }}

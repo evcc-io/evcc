@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -550,11 +551,11 @@ func (site *Site) batteryRequest(dev config.Device[api.Meter], b types.Measureme
 		bat.DischargeToGrid = site.GetBatteryGridDischarge() && slices.Contains(modes, api.BatteryDischarge)
 	}
 
-	// a failed limit read keeps the defaults: a 0 limit would model a battery that never moves
+	// a failed read or unknown limit keeps the default: a 0 limit would model a battery that never moves
 	if m, ok := api.Cap[api.BatteryPowerLimiter](instance); ok {
 		if charge, discharge, err := m.GetPowerLimits(); err == nil {
-			bat.CMax = float32(charge)
-			bat.DMax = float32(discharge)
+			bat.CMax = cmp.Or(float32(charge), bat.CMax)
+			bat.DMax = cmp.Or(float32(discharge), bat.DMax)
 		} else {
 			site.log.WARN.Printf("optimizer: battery %s power limits: %v", deviceTitleOrName(dev), err)
 		}

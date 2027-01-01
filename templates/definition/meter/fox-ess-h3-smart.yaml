@@ -137,6 +137,8 @@ render: |
       block: # 39279-39290
         register: 39279
         count: 12
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- if eq .usage "battery" }}

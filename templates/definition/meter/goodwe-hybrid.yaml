@@ -43,8 +43,6 @@ params:
   - preset: battery-params
   - name: maxchargepower+set
     default: 10000
-  - name: maxdischargepower
-    default: 10000
   - name: gridchargepower+set
   - name: minsoc
     default: 10
@@ -233,6 +231,8 @@ render: |
       type: holding
       decode: uint32nan
     scale: 0.1
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}

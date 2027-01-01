@@ -86,7 +86,7 @@ func NewEcoFlowFromConfig(other map[string]any) (api.Meter, error) {
 		}
 	}
 
-	return NewEcoFlow(cc.AccessKey, cc.SecretKey, serials, cc.Usage, uri, cc.Power, cc.Soc, cc.Cache, cc.batteryCapacity.Decorator(), cc.batterySocLimits, cc.batteryPowerLimits.Decorator())
+	return NewEcoFlow(cc.AccessKey, cc.SecretKey, serials, cc.Usage, uri, cc.Power, cc.Soc, cc.Cache, cc.batteryCapacity.Decorator(), cc.batterySocLimits, cc.batteryPowerLimits.Decorator(nil))
 }
 
 // NewEcoFlow constructs the EcoFlow struct

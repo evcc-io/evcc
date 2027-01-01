@@ -50,7 +50,7 @@ type BatteryCapacity interface {
 	Capacity() (float64, error)
 }
 
-// BatteryPowerLimiter provides max AC charge- and discharge power in W
+// BatteryPowerLimiter provides max AC charge- and discharge power in W, zero means unknown
 type BatteryPowerLimiter interface {
 	GetPowerLimits() (charge, discharge float64, err error)
 }

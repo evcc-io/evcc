@@ -160,6 +160,8 @@ render: |
       type: holding
       encoding: float64
     scale: 0.001 # Wh -> kWh
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }} # W
   {{- end }}
   {{- if eq .usage "battery" }}

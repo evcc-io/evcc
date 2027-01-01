@@ -175,6 +175,8 @@ render: |
         address: 850 # DC pv power
         type: input
         decode: uint16
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- if eq .usage "battery" }}

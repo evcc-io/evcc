@@ -68,6 +68,8 @@ render: |
     scale: -1
   {{- end }}
   {{- if eq .usage "pv" }}
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }} # W
   {{- end }}
   {{- if eq .usage "battery" }}

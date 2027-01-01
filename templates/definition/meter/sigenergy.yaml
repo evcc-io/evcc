@@ -55,6 +55,20 @@ params:
   - preset: battery-params
   - name: minsoc+set
   - name: maxsoc+set
+  - name: maxchargepower
+    default:
+      source: modbus
+      register:
+        address: 30550 # [ESS] Rated charge power, W (per inverter)
+        type: holding
+        decode: uint32
+  - name: maxdischargepower
+    default:
+      source: modbus
+      register:
+        address: 30552 # [ESS] Rated discharge power, W (per inverter)
+        type: holding
+        decode: uint32
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -212,6 +226,8 @@ render: |
       decode: uint64
     scale: 0.01
   {{- end }}
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }} # W
   {{- end }}
   {{- if eq .usage "battery" }}
@@ -263,5 +279,8 @@ render: |
         type: writesingle
         decode: uint16
       scale: 10
-  {{- include "battery-params" . }}
+  {{- include "battery-capacity" . }}
+  {{- include "battery-minmaxsoc" . }}
+  maxchargepower: {{ .maxchargepower:default }}
+  maxdischargepower: {{ .maxdischargepower:default }}
   {{- end }}

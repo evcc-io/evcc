@@ -49,7 +49,7 @@ render: |
   dc: true
   uri: {{ .host }} # IP address or hostname
   password: {{ .password }} # optional
-  {{- if and (eq .usage "pv") .maxacpower }}
+  {{- if and (ne .usage "grid") .maxacpower }}
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- if eq .usage "battery" }}

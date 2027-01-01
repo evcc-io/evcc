@@ -108,12 +108,11 @@ func TestBatteryPowerLimitsPluginError(t *testing.T) {
 			"uri":    "http://127.0.0.1:1",
 		},
 	}, &cc))
-	g, err := cc.Decorator(context.TODO())
-	require.NoError(t, err)
+	g := cc.Decorator(context.TODO(), nil)
 	require.NotNil(t, g)
 
 	// a failed read must surface as error, not as a 0 limit
-	_, _, err = g()
+	_, _, err := g()
 	require.Error(t, err)
 }
 
@@ -123,8 +122,7 @@ func TestBatteryPowerLimitsUnavailable(t *testing.T) {
 		"maxchargepower":    map[string]any{"source": "invalid"},
 		"maxdischargepower": map[string]any{"source": "invalid"},
 	}, &cc))
-	g, err := cc.Decorator(context.TODO())
-	require.NoError(t, err)
+	g := cc.Decorator(context.TODO(), nil)
 	require.Nil(t, g)
 }
 
@@ -451,29 +449,58 @@ func TestBatterySocLimitsMaxSocZero(t *testing.T) {
 	}
 }
 
-func TestBatteryPowerLimitsWithDefault(t *testing.T) {
+func TestBatteryPowerLimits(t *testing.T) {
 	for _, tc := range []struct {
-		name                     string
-		limits                   batteryPowerLimits
-		power, charge, discharge float64
+		name                        string
+		maxCharge, maxDischarge, ac float64
+		charge, discharge           float64 // 0 means unknown
 	}{
-		{"unset", batteryPowerLimits{}, 3680, 3680, 3680},
-		{"partial", batteryPowerLimits{MaxChargePower: 2000}, 3680, 2000, 3680},
-		{"configured", batteryPowerLimits{MaxChargePower: 2000, MaxDischargePower: 5000}, 3680, 2000, 5000},
+		{"charge only", 2000, 0, 0, 2000, 0},
+		{"discharge only", 0, 5000, 0, 0, 5000},
+		{"both", 2000, 5000, 0, 2000, 5000},
+		{"ac only", 0, 0, 3680, 0, 3680},
+		{"discharge defaults to ac", 2000, 0, 3680, 2000, 3680},
+		{"discharge below ac", 2000, 3000, 3680, 2000, 3000},
+		{"discharge capped at ac, charge is not", 6000, 5000, 3680, 6000, 3680},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			get := tc.limits.withDefault(tc.power).Decorator()
-			require.NotNil(t, get)
+			ac := func() float64 { return tc.ac }
 
-			charge, discharge, err := get()
-			require.NoError(t, err)
-			require.Equal(t, tc.charge, charge)
-			require.Equal(t, tc.discharge, discharge)
+			for _, get := range []func() (float64, float64, error){
+				(&batteryPowerLimits{tc.maxCharge, tc.maxDischarge}).Decorator(ac),
+				(&batteryPowerLimitsCtx{tc.maxCharge, tc.maxDischarge}).Decorator(t.Context(), ac),
+			} {
+				charge, discharge, err := get()
+				require.NoError(t, err)
+				require.Equal(t, tc.charge, charge)
+				require.Equal(t, tc.discharge, discharge)
+			}
 		})
 	}
 
-	// device without rating
-	require.Nil(t, batteryPowerLimits{}.withDefault(0).Decorator())
+	require.Nil(t, (&batteryPowerLimits{}).Decorator(nil))
+	require.Nil(t, (&batteryPowerLimitsCtx{}).Decorator(t.Context(), nil))
+}
+
+func TestBatteryPowerLimitsNoRating(t *testing.T) {
+	noRating := map[string]any{
+		"source":  "default",
+		"default": map[string]any{"source": "const", "value": "0"},
+	}
+
+	// a limit the device does not report must not hide the other one
+	for _, tc := range []struct {
+		charge, discharge       any
+		maxCharge, maxDischarge float64
+	}{
+		{5000, noRating, 5000, 0},
+		{noRating, 3000, 0, 3000},
+	} {
+		charge, discharge, err := (&batteryPowerLimitsCtx{tc.charge, tc.discharge}).Decorator(t.Context(), nil)()
+		require.NoError(t, err)
+		require.Equal(t, tc.maxCharge, charge)
+		require.Equal(t, tc.maxDischarge, discharge)
+	}
 }
 
 func TestBatterySocLimitsDefault(t *testing.T) {

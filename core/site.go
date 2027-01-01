@@ -853,6 +853,8 @@ func (site *Site) updateBatteryMeters() {
 				_, discharge, err := bpl.GetPowerLimits()
 				if err != nil {
 					site.log.ERROR.Printf("battery %d power limits: %v", i+1, err)
+				}
+				if err != nil || discharge <= 0 {
 					maxDischargePower = -1 // unknown limit disables the cap
 				} else {
 					maxDischargePower += discharge

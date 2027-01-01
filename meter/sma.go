@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -93,6 +94,10 @@ func NewSMA(uri, password, iface string, serial uint32, scale float64, usage str
 	isInverter := !sm.device.IsEnergyMeter()
 	isHybridInverter := isInverter && dc
 
+	if isInverter && maxACPower == nil {
+		maxACPower = sm.maxACPower
+	}
+
 	if isInverter && usage == "battery" {
 		implement.Has(sm, implement.Battery(sm.soc))
 		if capacity == nil {
@@ -101,13 +106,11 @@ func NewSMA(uri, password, iface string, serial uint32, scale float64, usage str
 		implement.May(sm, implement.BatteryCapacity(capacity))
 		implement.May(sm, implement.BatterySocLimiter(batterySocLimits))
 		// the battery converter ratings require installer login
-		implement.May(sm, implement.BatteryPowerLimiter(powerLimits.withDefault(sm.maxACPower()).Decorator()))
+		powerLimits.MaxChargePower = cmp.Or(powerLimits.MaxChargePower, maxACPower())
+		implement.May(sm, implement.BatteryPowerLimiter(powerLimits.Decorator(maxACPower)))
 	}
 
 	if isInverter && usage == "pv" {
-		if maxACPower == nil {
-			maxACPower = sm.maxACPower
-		}
 		implement.Has(sm, implement.MaxACPowerGetter(maxACPower))
 	}
 

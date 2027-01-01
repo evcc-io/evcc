@@ -50,6 +50,8 @@ render: |
         address: 12 # PV4 power
         type: holding
         decode: uint16
+  {{- end }}
+  {{- if ne .usage "grid" }}
   maxacpower: {{ .maxacpower }}
   {{- end }}
   {{- if eq .usage "battery" }}

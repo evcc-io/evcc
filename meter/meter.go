@@ -86,10 +86,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 			return nil, err
 		}
 
-		powerLimiter, err := cc.batteryPowerLimitsCtx.Decorator(ctx)
-		if err != nil {
-			return nil, err
-		}
+		powerLimiter := cc.batteryPowerLimitsCtx.Decorator(ctx, cc.pvMaxACPowerCtx.Decorator(ctx))
 
 		gridChargeLimiter, err := cc.batteryGridChargePowerCtx.Decorator(ctx)
 		if err != nil {
