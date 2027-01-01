@@ -166,9 +166,9 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 
 	totalEnergy := m.totalEnergy
 	if m.externalPower {
-		total, err := totalEnergy()
+		total, _ := totalEnergy()
 		invalidTotal := total < 0 || math.IsNaN(total) || math.IsInf(total, 0)
-		if err == nil && invalidTotal {
+		if invalidTotal {
 			log := util.NewLogger("rct")
 			log.WARN.Printf("invalid PV total %.6g kWh, using power integration", total)
 			totalEnergy = nil
