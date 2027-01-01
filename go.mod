@@ -30,7 +30,7 @@ require (
 	github.com/evcc-io/eebus-go v1.0.2-0.20261230154059-0f301b020dfe
 	github.com/evcc-io/openapi-mcp v0.7.0
 	github.com/evcc-io/optimizer v0.0.0-20261227215619-9d9eb297f80b
-	github.com/evcc-io/rct v0.3.0
+	github.com/evcc-io/rct v0.3.1-0.20261228143353-3be763a2be8e
 	github.com/evcc-io/ship-go v1.0.0
 	github.com/evcc-io/spine-go v1.0.2-0.20261213203508-d993f03f0a8b
 	github.com/fatih/structs v1.1.0

@@ -32,9 +32,8 @@ params:
   - name: maxdischargepower+set
   - name: gridchargepower+set
   - name: minsoc+set
-    default: 7
   - name: maxsoc+set
-    default: 97
+    default: 0
   - name: capacity2
     unit: kWh
     description:
