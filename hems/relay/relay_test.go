@@ -9,7 +9,6 @@ import (
 
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/db"
-	"github.com/evcc-io/evcc/hems/failsafe"
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -101,7 +100,11 @@ func TestUnreadable(t *testing.T) {
 			assert.ErrorIs(t, c.run(), readErr)
 			assert.Equal(t, new(active), hems.Dimmed(c))
 
-			time.Sleep(failsafe.Timeout)
+			time.Sleep(2 * time.Minute)
+			assert.ErrorIs(t, c.run(), readErr)
+			assert.Equal(t, new(active), hems.Dimmed(c))
+
+			time.Sleep(time.Second)
 			assert.ErrorIs(t, c.run(), readErr)
 			assert.Equal(t, new(true), hems.Dimmed(c))
 

@@ -11,7 +11,6 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/hems/config"
-	"github.com/evcc-io/evcc/hems/failsafe"
 	"github.com/evcc-io/evcc/hems/smartgrid"
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
@@ -104,20 +103,16 @@ func NewFnn(site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, 
 		s1:                   s1G,
 		s2:                   s2G,
 		w3:                   w3G,
+		w4:                   w4G,
+		dim:                  util.NewValue[bool](2 * time.Minute), // as the missing heartbeat of the EEBus HEMS
+		consumptionLimit:     &maxDimPower,                         // applies until W4 is read
 		interval:             interval,
 	}
 
-	// the dim limit applies until W4 is read
-	if w4G != nil {
-		c.w4 = failsafe.NewInput(c.log, w4G)
-		c.consumptionLimit = &maxDimPower
-	}
-
-	// read the relays once synchronously so limits are valid as soon as NewFnn returns.
-	// An unreadable relay does not fail the start, Run keeps polling. The first error
-	// ends the pass since the first read of a relay may block until its timeout.
-	if c.startErr = c.runDim(); c.startErr == nil {
-		c.startErr = c.runCurtail()
+	// read the relays once so limits are valid as soon as NewFnn returns, unreadable ones don't fail
+	// the start. The first error ends the pass since a first read may block until its timeout.
+	if c.startErr = c.readDim(); c.startErr == nil {
+		c.startErr = errors.Join(c.applyDim(), c.runCurtail())
 	}
 	if c.startErr != nil {
 		c.log.ERROR.Println(c.startErr)
@@ -131,11 +126,12 @@ type Fnn struct {
 	mu  sync.Mutex
 	log *util.Logger
 
-	site        site.API
-	s1, s2, w3  func() (bool, error)
-	w4          *failsafe.Input
-	startErr    error
-	publishFunc func()
+	site           site.API
+	s1, s2, w3, w4 func() (bool, error)
+	dim            *util.Value[bool] // last W4 reading
+	failsafe       bool
+	startErr       error
+	publishFunc    func()
 
 	maxDimPower          float64
 	productionNominalMax float64
@@ -218,23 +214,48 @@ func (c *Fnn) runCurtail() error {
 }
 
 // runDim evaluates the dimming rule and applies the dim limit.
-// No-op if dim input is not configured. The dim limit applies as failsafe if reading keeps failing.
+// No-op if dim input is not configured.
 func (c *Fnn) runDim() error {
+	return errors.Join(c.readDim(), c.applyDim())
+}
+
+// readDim updates the last W4 reading.
+func (c *Fnn) readDim() error {
 	if c.w4 == nil {
 		return nil
 	}
 
-	active, err := c.w4.Get()
-	if err != nil && !active {
-		return err
+	active, err := c.w4()
+	if err == nil {
+		c.dim.Set(active)
+	}
+
+	return err
+}
+
+// applyDim applies the last W4 reading, or the dim limit as failsafe once it has expired.
+func (c *Fnn) applyDim() error {
+	if c.w4 == nil {
+		return nil
+	}
+
+	active, err := c.dim.Get()
+
+	if expired := err != nil; expired != c.failsafe {
+		c.failsafe = expired
+		if expired {
+			c.log.WARN.Println("w4 not readable- entering failsafe mode")
+		} else {
+			c.log.DEBUG.Println("w4 readable- leaving failsafe mode")
+		}
 	}
 
 	limit := 0.0
-	if active {
+	if active || c.failsafe {
 		limit = c.maxDimPower
 	}
 
-	return errors.Join(err, c.setConsumptionLimit(limit))
+	return c.setConsumptionLimit(limit)
 }
 
 // setProductionLimit applies the curtailment limit.

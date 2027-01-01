@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/db"
-	"github.com/evcc-io/evcc/hems/failsafe"
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -102,8 +101,17 @@ func TestUnreadable(t *testing.T) {
 			assert.Equal(t, new(false), hems.Dimmed(fnn))
 			assert.Equal(t, percent, fnn.CurtailedPercent())
 
-			time.Sleep(failsafe.Timeout)
+			// a reading restarts the timeout
+			time.Sleep(2 * time.Minute)
+			w4.err = nil
+			_ = run(fnn)
+			w4.err = errors.New("w4")
 
+			time.Sleep(2 * time.Minute)
+			assert.Error(t, run(fnn))
+			assert.Equal(t, new(false), hems.Dimmed(fnn))
+
+			time.Sleep(time.Second)
 			assert.Error(t, run(fnn))
 			assert.Equal(t, new(4200.0), fnn.MaxConsumptionPower())
 			assert.Equal(t, percent, fnn.CurtailedPercent())
