@@ -11,6 +11,7 @@ import (
 	"github.com/evcc-io/evcc/cmd/shutdown"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/speedwire"
+	"github.com/evcc-io/speedwire/measurement"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -22,7 +23,7 @@ const (
 )
 
 type readEntry struct {
-	values    map[Value]float64
+	values    map[measurement.Value]float64
 	timestamp time.Time
 }
 
@@ -184,7 +185,7 @@ func (d *Discoverer) identify(ip net.IP) (speedwire.Device, error) {
 
 // ReadValues reads all values without changing the password of a configured device.
 // Values of a polled device are reused. A masked password only works for those.
-func (d *Discoverer) ReadValues(uri, password string) (map[Value]float64, error) {
+func (d *Discoverer) ReadValues(uri, password string) (map[measurement.Value]float64, error) {
 	addr, err := net.ResolveIPAddr("ip4", uri)
 	if err != nil {
 		return nil, err
@@ -234,7 +235,7 @@ func (d *Discoverer) ReadValues(uri, password string) (map[Value]float64, error)
 		return nil, err
 	}
 
-	return res.(map[Value]float64), nil
+	return res.(map[measurement.Value]float64), nil
 }
 
 func (d *Discoverer) polledDevice(ip net.IP) *Device {

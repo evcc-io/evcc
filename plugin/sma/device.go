@@ -12,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/speedwire"
+	"github.com/evcc-io/speedwire/measurement"
 	"github.com/evcc-io/speedwire/proto"
 )
 
@@ -28,12 +29,20 @@ type Device struct {
 
 	log    *util.Logger
 	conn   *speedwire.Conn
-	values *util.Monitor[map[Value]float64]
+	values *util.Monitor[map[measurement.Value]float64]
 	once   sync.Once
 
 	mu       sync.Mutex
 	client   *speedwire.Client // session, nil if not logged in
 	password string
+	last     readResult
+}
+
+// readResult is the outcome of the most recent inverter read
+type readResult struct {
+	values map[measurement.Value]float64
+	err    error
+	time   time.Time
 }
 
 func newDevice(log *util.Logger, conn *speedwire.Conn, device speedwire.Device, password string) *Device {
@@ -41,7 +50,7 @@ func newDevice(log *util.Logger, conn *speedwire.Conn, device speedwire.Device, 
 		Device:   device,
 		log:      log,
 		conn:     conn,
-		values:   util.NewMonitor[map[Value]float64](udpTimeout),
+		values:   util.NewMonitor[map[measurement.Value]float64](udpTimeout),
 		password: password,
 	}
 }
@@ -68,6 +77,7 @@ func (d *Device) SetPassword(password string) {
 
 	if d.password != password {
 		d.password = password
+		d.last = readResult{}
 		d.closeSession()
 	}
 }
@@ -121,7 +131,7 @@ func (d *Device) run() {
 func (d *Device) UpdateValues() error {
 	res, err := d.readValues()
 	if err == nil {
-		d.values.SetFunc(func(state map[Value]float64) map[Value]float64 {
+		d.values.SetFunc(func(state map[measurement.Value]float64) map[measurement.Value]float64 {
 			if state == nil {
 				return res
 			}
@@ -135,40 +145,56 @@ func (d *Device) UpdateValues() error {
 }
 
 // Values returns the most recent values
-func (d *Device) Values() (map[Value]float64, error) {
-	var res map[Value]float64
-	err := d.values.GetFunc(func(state map[Value]float64) {
+func (d *Device) Values() (map[measurement.Value]float64, error) {
+	var res map[measurement.Value]float64
+	err := d.values.GetFunc(func(state map[measurement.Value]float64) {
 		res = maps.Clone(state)
 	})
 
 	return res, err
 }
 
-func (d *Device) readValues() (map[Value]float64, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
-	defer cancel()
-
+func (d *Device) readValues() (map[measurement.Value]float64, error) {
 	if d.EnergyMeter {
-		return d.readTelegram(ctx)
+		return d.readTelegram()
 	}
 
-	return d.readInverter(ctx)
+	return d.readInverter()
 }
 
 // readTelegram waits for the next telegram of the energy meter
-func (d *Device) readTelegram(ctx context.Context) (map[Value]float64, error) {
+func (d *Device) readTelegram() (map[measurement.Value]float64, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
+	defer cancel()
+
 	for t := range d.conn.EnergyMeters(ctx) {
 		if t.Source.Equal(d.Addr.IP) {
-			return convertTelegram(t), nil
+			return measurement.FromTelegram(t), nil
 		}
 	}
 
 	return nil, fmt.Errorf("no telegrams received from energy meter %s, check multicast: %w", d.Addr.IP, api.ErrTimeout)
 }
 
-func (d *Device) readInverter(ctx context.Context) (map[Value]float64, error) {
+func (d *Device) readInverter() (map[measurement.Value]float64, error) {
+	start := time.Now()
+
 	d.mu.Lock()
 	defer d.mu.Unlock()
+
+	// unless read by another meter of the same device while waiting
+	if !d.last.time.After(start) {
+		values, err := d.readRequests()
+		d.last = readResult{values, err, time.Now()}
+	}
+
+	return maps.Clone(d.last.values), d.last.err
+}
+
+// readRequests reads all requests within a session
+func (d *Device) readRequests() (map[measurement.Value]float64, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
+	defer cancel()
 
 	if err := d.openSession(ctx); err != nil {
 		return nil, fmt.Errorf("%s: %w", d.Addr.IP, err)
@@ -179,27 +205,35 @@ func (d *Device) readInverter(ctx context.Context) (map[Value]float64, error) {
 		lastErr  error
 	)
 
-	records := make(map[lriKey][]proto.Record)
+	records := make(map[measurement.Key][]proto.Record)
 
-	for _, r := range requests {
+	for _, r := range measurement.Requests {
 		reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
-		res, err := d.client.Read(reqCtx, r.object, uint32(r.first)<<8, uint32(r.last)<<8|0xFF)
+		res, err := d.client.Read(reqCtx, r.Object, uint32(r.First)<<8, uint32(r.Last)<<8|0xFF)
 		cancel()
 
 		// devices don't support all ranges
 		if err != nil {
 			lastErr = err
-			d.log.TRACE.Printf("%s: %04X:%04X: %v", d.Addr.IP, r.object, r.first, err)
+			d.log.TRACE.Printf("%s: %04X:%04X: %v", d.Addr.IP, r.Object, r.First, err)
 
-			if errors.Is(err, speedwire.ErrLoginFailed) || errors.Is(err, speedwire.ErrLoginRequired) || ctx.Err() != nil {
-				break
+			// don't pass off a partial update as complete
+			if errors.Is(err, speedwire.ErrLoginFailed) || errors.Is(err, speedwire.ErrLoginRequired) {
+				d.closeSession()
+				return nil, fmt.Errorf("%s: login lost: %w", d.Addr.IP, err)
+			}
+			if ctx.Err() != nil {
+				if !answered {
+					d.closeSession()
+				}
+				return nil, fmt.Errorf("%s: incomplete update: %w", d.Addr.IP, err)
 			}
 			continue
 		}
 
 		answered = true
 		for _, rec := range res {
-			key := lriKey{r.object, rec.LRI}
+			key := measurement.Key{Object: r.Object, LRI: rec.LRI}
 			records[key] = append(records[key], rec)
 		}
 	}
@@ -209,7 +243,7 @@ func (d *Device) readInverter(ctx context.Context) (map[Value]float64, error) {
 		return nil, fmt.Errorf("%s: %w", d.Addr.IP, lastErr)
 	}
 
-	return convertRecords(records), nil
+	return measurement.FromRecords(records), nil
 }
 
 // openSession logs in unless there already is a session, which the client renews on its own
@@ -238,7 +272,7 @@ func (d *Device) openSession(ctx context.Context) error {
 }
 
 // AsEnergy converts an energy counter, reporting a counter without valid reading as unavailable instead of zero
-func AsEnergy(values map[Value]float64, id Value) (float64, error) {
+func AsEnergy(values map[measurement.Value]float64, id measurement.Value) (float64, error) {
 	v, ok := values[id]
 	if !ok {
 		return 0, api.ErrNotAvailable

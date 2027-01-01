@@ -9,6 +9,7 @@ import (
 	"github.com/evcc-io/evcc/plugin/sma"
 	"github.com/evcc-io/evcc/server/service"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/speedwire/measurement"
 )
 
 // SpeedwireQuery combines SMA Speedwire connection, value and additional parameters
@@ -50,7 +51,7 @@ func speedwireRead(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	id, err := sma.ParseValue(query.Value)
+	id, err := measurement.ParseValue(query.Value)
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err)
 		return

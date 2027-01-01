@@ -7,12 +7,13 @@ import (
 
 	"github.com/evcc-io/evcc/plugin/sma"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/speedwire/measurement"
 )
 
 // SMA provider
 type SMA struct {
-	values func() (map[sma.Value]float64, error)
-	value  sma.Value
+	values func() (map[measurement.Value]float64, error)
+	value  measurement.Value
 	scale  float64
 }
 
@@ -48,7 +49,7 @@ func NewSMAFromConfig(other map[string]any) (Plugin, error) {
 	case cc.URI != "":
 		// does not change the password of a configured device, an empty password is the default
 		password := cmp.Or(cc.Password, "0000")
-		o.values = func() (map[sma.Value]float64, error) {
+		o.values = func() (map[measurement.Value]float64, error) {
 			return discoverer.ReadValues(cc.URI, password)
 		}
 
@@ -63,7 +64,7 @@ func NewSMAFromConfig(other map[string]any) (Plugin, error) {
 		return nil, errors.New("missing uri or serial")
 	}
 
-	o.value, err = sma.ParseValue(cc.Value)
+	o.value, err = measurement.ParseValue(cc.Value)
 
 	return o, err
 }

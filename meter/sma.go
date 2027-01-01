@@ -12,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/plugin/sma"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/speedwire/measurement"
 )
 
 // SMA supporting SMA Home Manager 2.0, SMA Energy Meter 30 and SMA inverter
@@ -131,30 +132,30 @@ func (sm *SMA) CurrentPower() (float64, error) {
 		switch sm.usage {
 		case "grid":
 			// grid: import minus export (consumption positive)
-			return values[sma.GridPowerImport] - values[sma.GridPowerExport], err
+			return values[measurement.GridPowerImport] - values[measurement.GridPowerExport], err
 		case "pv":
 			if sm.dc {
-				for _, id := range []sma.Value{sma.PvPower, sma.PvGenPower} {
+				for _, id := range []measurement.Value{measurement.PvPower, measurement.PvGenPower} {
 					if p, ok := values[id]; ok {
 						return p, err
 					}
 				}
 				// some hybrids (e.g. STP SE) don't provide PvPower, only per-string DC power
-				return values[sma.DcPower], err
+				return values[measurement.DcPower], err
 			}
 		case "battery":
 			if sm.dc {
-				discharge, okDischarge := values[sma.BatteryDischargePower]
-				charge, okCharge := values[sma.BatteryChargePower]
+				discharge, okDischarge := values[measurement.BatteryDischargePower]
+				charge, okCharge := values[measurement.BatteryChargePower]
 				if okDischarge && okCharge {
 					return discharge - charge, err
 				}
-				return values[sma.BatteryVoltage] * values[sma.BatteryCurrent], err
+				return values[measurement.BatteryVoltage] * values[measurement.BatteryCurrent], err
 			}
 		}
 	}
 
-	return sm.scale * (values[sma.ActivePowerPlus] - values[sma.ActivePowerMinus]), err
+	return sm.scale * (values[measurement.ActivePowerPlus] - values[measurement.ActivePowerMinus]), err
 }
 
 var _ api.MeterEnergy = (*SMA)(nil)
@@ -169,24 +170,24 @@ func (sm *SMA) TotalEnergy() (float64, error) {
 	if !sm.device.IsEnergyMeter() {
 		switch sm.usage {
 		case "grid":
-			return sma.AsEnergy(values, sma.GridEnergyImportKWh)
+			return sma.AsEnergy(values, measurement.GridEnergyImportKWh)
 		case "pv":
 			if sm.dc {
-				if _, ok := values[sma.PvEnergyTotalKWh]; !ok {
-					return sma.AsEnergy(values, sma.PvGenEnergyKWh)
+				if _, ok := values[measurement.PvEnergyTotalKWh]; !ok {
+					return sma.AsEnergy(values, measurement.PvGenEnergyKWh)
 				}
-				return sma.AsEnergy(values, sma.PvEnergyTotalKWh)
+				return sma.AsEnergy(values, measurement.PvEnergyTotalKWh)
 			}
 		case "battery":
 			if sm.dc {
-				return sma.AsEnergy(values, sma.BatteryEnergyDischargeKWh)
+				return sma.AsEnergy(values, measurement.BatteryEnergyDischargeKWh)
 			}
 		}
 	}
 
-	id := sma.ActiveEnergyPlus
+	id := measurement.ActiveEnergyPlus
 	if sm.scale < 0 {
-		id = sma.ActiveEnergyMinus
+		id = measurement.ActiveEnergyMinus
 	}
 
 	f, err := sma.AsEnergy(values, id)
@@ -203,17 +204,17 @@ func (sm *SMA) returnEnergy() (float64, error) {
 	if !sm.device.IsEnergyMeter() {
 		switch sm.usage {
 		case "grid":
-			return sma.AsEnergy(values, sma.GridEnergyExportKWh)
+			return sma.AsEnergy(values, measurement.GridEnergyExportKWh)
 		case "battery":
 			if sm.dc {
-				return sma.AsEnergy(values, sma.BatteryEnergyChargeKWh)
+				return sma.AsEnergy(values, measurement.BatteryEnergyChargeKWh)
 			}
 		}
 	}
 
-	id := sma.ActiveEnergyMinus
+	id := measurement.ActiveEnergyMinus
 	if sm.scale < 0 {
-		id = sma.ActiveEnergyPlus
+		id = measurement.ActiveEnergyPlus
 	}
 
 	f, err := sma.AsEnergy(values, id)
@@ -227,7 +228,7 @@ func (sm *SMA) Voltages() (float64, float64, float64, error) {
 	values, err := sm.device.Values()
 
 	var res [3]float64
-	for i, id := range []sma.Value{sma.VoltageL1, sma.VoltageL2, sma.VoltageL3} {
+	for i, id := range []measurement.Value{measurement.VoltageL1, measurement.VoltageL2, measurement.VoltageL3} {
 		res[i] = values[id]
 	}
 
@@ -239,14 +240,14 @@ func (sm *SMA) currents() (float64, float64, float64, error) {
 	values, err := sm.device.Values()
 
 	var powers [3]float64
-	for i, id := range []sma.Value{sma.ActivePowerMinusL1, sma.ActivePowerMinusL2, sma.ActivePowerMinusL3} {
+	for i, id := range []measurement.Value{measurement.ActivePowerMinusL1, measurement.ActivePowerMinusL2, measurement.ActivePowerMinusL3} {
 		if p := values[id]; p > 0 {
 			powers[i] = -p
 		}
 	}
 
 	var res [3]float64
-	for i, id := range []sma.Value{sma.CurrentL1, sma.CurrentL2, sma.CurrentL3} {
+	for i, id := range []measurement.Value{measurement.CurrentL1, measurement.CurrentL2, measurement.CurrentL3} {
 		res[i] = util.SignFromPower(values[id], powers[i])
 	}
 
@@ -258,10 +259,10 @@ func (sm *SMA) powers() (float64, float64, float64, error) {
 	values, err := sm.device.Values()
 
 	var res [3]float64
-	for i, id := range []sma.Value{sma.ActivePowerPlusL1, sma.ActivePowerPlusL2, sma.ActivePowerPlusL3} {
+	for i, id := range []measurement.Value{measurement.ActivePowerPlusL1, measurement.ActivePowerPlusL2, measurement.ActivePowerPlusL3} {
 		res[i] = values[id]
 	}
-	for i, id := range []sma.Value{sma.ActivePowerMinusL1, sma.ActivePowerMinusL2, sma.ActivePowerMinusL3} {
+	for i, id := range []measurement.Value{measurement.ActivePowerMinusL1, measurement.ActivePowerMinusL2, measurement.ActivePowerMinusL3} {
 		res[i] -= values[id]
 	}
 
@@ -275,7 +276,7 @@ func (sm *SMA) maxACPower() float64 {
 		return 0
 	}
 
-	return values[sma.ActivePowerMax]
+	return values[measurement.ActivePowerMax]
 }
 
 // deviceCapacity returns the rated battery capacity reported by the device, nil if not available
@@ -285,7 +286,7 @@ func (sm *SMA) deviceCapacity() func() (float64, error) {
 		return nil
 	}
 
-	if _, ok := values[sma.BatteryCapacity]; !ok {
+	if _, ok := values[measurement.BatteryCapacity]; !ok {
 		return nil
 	}
 
@@ -295,7 +296,7 @@ func (sm *SMA) deviceCapacity() func() (float64, error) {
 			return 0, err
 		}
 
-		wh, err := sma.AsEnergy(values, sma.BatteryCapacity)
+		wh, err := sma.AsEnergy(values, measurement.BatteryCapacity)
 		return wh / 1e3, err
 	}
 }
@@ -307,7 +308,7 @@ func (sm *SMA) soc() (float64, error) {
 		return 0, err
 	}
 
-	soc, ok := values[sma.BatteryCharge]
+	soc, ok := values[measurement.BatteryCharge]
 	if !ok {
 		return 0, api.ErrNotAvailable
 	}
