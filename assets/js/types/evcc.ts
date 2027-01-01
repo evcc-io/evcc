@@ -1453,6 +1453,8 @@ export interface Vehicle {
   features?: string[];
   /** Usable battery capacity in kWh. */
   capacity?: number;
+  /** Learned charge efficiency, 0.9 means 90%. Above 1 if the configured capacity is too high, missing until learned. */
+  efficiency?: number;
   /** Maximum number of phases supported by the vehicle. Zero means unknown. */
   phases?: number;
   /** Vehicle icon name for UI display. */

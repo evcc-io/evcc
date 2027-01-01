@@ -24,6 +24,7 @@ import (
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/core/soc"
 	"github.com/evcc-io/evcc/core/types"
+	"github.com/evcc-io/evcc/core/vehicle"
 	"github.com/evcc-io/evcc/core/wrapper"
 	"github.com/evcc-io/evcc/messenger"
 	"github.com/evcc-io/evcc/util"
@@ -2545,11 +2546,18 @@ func (lp *Loadpoint) publishSocAndRange() {
 	}
 
 	if socEstimator != nil {
+		gradient := vehicle.Settings(lp.log, v).ChargeGradient()
+		prev := gradient.Get()
+
 		// nil soc extrapolates from charged energy while vehicle api is unavailable;
 		// don't overwrite a known soc while a freshly created estimator returns 0
 		if soc := socEstimator.Soc(socR, lp.GetChargedEnergy()); socR != nil || soc > 0 {
 			lp.setSoc(soc)
 			lp.log.DEBUG.Printf("vehicle soc (estimator): %.0f%%", soc)
+		}
+
+		if gradient.Get() != prev && vehicle.Publish != nil {
+			vehicle.Publish()
 		}
 	} else if socR != nil {
 		lp.setSoc(*socR)
