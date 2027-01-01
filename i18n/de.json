@@ -68,6 +68,7 @@
         "noCountry": "Kein Land konfiguriert. Lege es unter {link} fest.",
         "title": "Netzeinspeisung aus der Batterie"
       },
+      "gridDischargeSolarOnly": "Nur Solarstrom einspeisen: Hausbatterie nie aus dem Netz laden.",
       "optimizerControlledHint": "Für {loadpoints} deaktiviert. Der {optimizer} entscheidet stattdessen.",
       "priority": "Hausbatterie hat Vorrang, solange sie unter {soc} liegt. Dann erhalten die Ladepunkte den Überschuss.",
       "priorityNone": "Sonnenüberschuss geht direkt an die Ladepunkte. Setze einen Wert über {soc}, um die Hausbatterie zu bevorzugen.",
@@ -89,6 +90,7 @@
     }
   },
   "batterySettings": {
+    "gridChargeSolarOnly": "Deaktiviert, weil nur Solarstrom aus der Hausbatterie eingespeist werden darf.",
     "gridChargeTab": "Netzladen",
     "gridDischargeTab": "Netzentladen",
     "modalTitle": "Hausbatterie",

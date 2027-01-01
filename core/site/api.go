@@ -119,8 +119,8 @@ type API interface {
 
 	GetBatteryDischargeControl() bool
 	SetBatteryDischargeControl(bool) error
-	GetBatteryGridDischarge() bool
-	SetBatteryGridDischarge(bool) error
+	GetBatteryGridDischarge() api.BatteryGridDischarge
+	SetBatteryGridDischarge(api.BatteryGridDischarge) error
 
 	//
 	// battery control external

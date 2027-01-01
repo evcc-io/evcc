@@ -117,9 +117,19 @@ test.describe("battery page with multiple batteries", async () => {
 
     await gridDischarge.click();
     await expectModalVisible(confirmModal);
+    await expect(confirmModal.getByLabel("Export solar energy only")).toBeChecked();
     await confirmModal.getByRole("button", { name: "Enable anyway" }).click();
     await expectModalHidden(confirmModal);
     await expect(gridDischarge).toBeChecked();
+
+    // solar only blocks grid charging until switched off
+    const solarOnly = page.getByRole("switch", { name: "Export solar energy only" });
+    const gridCharge = page.getByTestId("battery-grid-charge-limit");
+    await expect(solarOnly).toBeChecked();
+    await expect(gridCharge).toContainText("only solar energy may be exported");
+    await solarOnly.click();
+    await expect(solarOnly).not.toBeChecked();
+    await expect(gridCharge.getByRole("combobox")).toBeVisible();
 
     // the card carries a working limit control, not just its heading
     await expect(limit).toBeVisible();

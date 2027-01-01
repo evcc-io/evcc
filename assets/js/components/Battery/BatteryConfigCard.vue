@@ -126,7 +126,7 @@
 			<div v-if="gridDischargeVisible" class="form-check form-switch mt-2">
 				<input
 					id="batteryGridDischarge"
-					:checked="batteryGridDischarge"
+					:checked="gridDischargeEnabled"
 					class="form-check-input"
 					type="checkbox"
 					role="switch"
@@ -134,6 +134,22 @@
 				/>
 				<label class="form-check-label" for="batteryGridDischarge">
 					{{ $t("battery.config.gridDischarge") }} 🧪
+				</label>
+			</div>
+			<div
+				v-if="gridDischargeVisible && gridDischargeEnabled"
+				class="switch-indent form-check form-switch mt-2"
+			>
+				<input
+					id="batteryGridDischargeSolar"
+					:checked="gridDischargeSolar"
+					class="form-check-input"
+					type="checkbox"
+					role="switch"
+					@change="changeGridDischargeSolar"
+				/>
+				<label class="form-check-label" for="batteryGridDischargeSolar">
+					{{ $t("battery.config.gridDischargeSolarOnly") }} 🧪
 				</label>
 			</div>
 			<ConfirmModal
@@ -165,6 +181,17 @@
 						</router-link>
 					</template>
 				</i18n-t>
+				<div class="form-check">
+					<input
+						id="gridDischargeConfirmSolarOnly"
+						v-model="confirmSolarOnly"
+						class="form-check-input"
+						type="checkbox"
+					/>
+					<label class="form-check-label" for="gridDischargeConfirmSolarOnly">
+						{{ $t("battery.config.gridDischargeSolarOnly") }}
+					</label>
+				</div>
 			</ConfirmModal>
 		</template>
 	</Card>
@@ -176,7 +203,7 @@ import "@h2d2/shopicons/es/regular/lightning";
 import { defineComponent, type PropType } from "vue";
 import formatter from "@/mixins/formatter";
 import api from "@/api";
-import type { Battery } from "@/types/evcc";
+import { BATTERY_GRID_DISCHARGE, type Battery } from "@/types/evcc";
 import Card from "../Helper/Card.vue";
 import ConfirmModal from "../Helper/ConfirmModal.vue";
 import InlineSocSelect from "./InlineSocSelect.vue";
@@ -192,7 +219,7 @@ export default defineComponent({
 		prioritySoc: { type: Number, default: 0 },
 		bufferStartSoc: { type: Number, default: 0 },
 		batteryDischargeControl: Boolean,
-		batteryGridDischarge: Boolean,
+		batteryGridDischarge: String as PropType<BATTERY_GRID_DISCHARGE>,
 		battery: { type: Object as PropType<Battery> },
 		experimental: Boolean,
 		optimizerAutomatic: Boolean,
@@ -207,6 +234,7 @@ export default defineComponent({
 			selectedBufferSoc: 100,
 			selectedPrioritySoc: 0,
 			selectedBufferStartSoc: 0,
+			confirmSolarOnly: true,
 		};
 	},
 	computed: {
@@ -215,7 +243,15 @@ export default defineComponent({
 			const supported = (this.battery?.devices ?? []).some((d) =>
 				d.modes?.includes("discharge")
 			);
-			return this.experimental && (supported || this.batteryGridDischarge);
+			return this.experimental && (supported || this.gridDischargeEnabled);
+		},
+		gridDischargeSolar(): boolean {
+			return this.batteryGridDischarge === BATTERY_GRID_DISCHARGE.SOLAR;
+		},
+		gridDischargeEnabled(): boolean {
+			return (
+				this.gridDischargeSolar || this.batteryGridDischarge === BATTERY_GRID_DISCHARGE.ON
+			);
 		},
 		controlledTitleList(): string {
 			return new Intl.ListFormat(this.$i18n?.locale).format(this.optimizerControlledTitles);
@@ -353,12 +389,23 @@ export default defineComponent({
 		},
 		async changeGridDischarge(e: Event) {
 			const target = e.target as HTMLInputElement;
+			const { ON, OFF } = BATTERY_GRID_DISCHARGE;
 			try {
-				if (!(await this.postGridDischarge(target.checked))) {
-					target.checked = this.batteryGridDischarge; // cancelled, revert to stay in sync with state
+				if (!(await this.postGridDischarge(target.checked ? ON : OFF))) {
+					target.checked = this.gridDischargeEnabled; // cancelled, revert to stay in sync with state
 				}
 			} catch (err) {
-				target.checked = this.batteryGridDischarge;
+				target.checked = this.gridDischargeEnabled;
+				console.error(err);
+			}
+		},
+		async changeGridDischargeSolar(e: Event) {
+			const target = e.target as HTMLInputElement;
+			const { ON, SOLAR } = BATTERY_GRID_DISCHARGE;
+			try {
+				await this.postGridDischarge(target.checked ? SOLAR : ON);
+			} catch (err) {
+				target.checked = this.gridDischargeSolar;
 				console.error(err);
 			}
 		},
@@ -366,18 +413,20 @@ export default defineComponent({
 			this.gridDischargeConfirmModal?.close();
 		},
 		// 428 asks for confirmation, then the request is repeated with force
-		async postGridDischarge(enable: boolean, force = false): Promise<boolean> {
-			const res = await api.post(`batterygriddischarge/${enable}`, null, {
+		async postGridDischarge(mode: BATTERY_GRID_DISCHARGE, force = false): Promise<boolean> {
+			const res = await api.post(`batterygriddischarge/${mode}`, null, {
 				params: force ? { force } : undefined,
 				validateStatus: (status) => status === 428 || (status >= 200 && status < 300),
 			});
 			if (res.status !== 428) {
 				return true;
 			}
+			this.confirmSolarOnly = true;
 			if (!(await this.gridDischargeConfirmModal?.confirm())) {
 				return false;
 			}
-			return this.postGridDischarge(enable, true);
+			const { ON, SOLAR } = BATTERY_GRID_DISCHARGE;
+			return this.postGridDischarge(this.confirmSolarOnly ? SOLAR : ON, true);
 		},
 		getBufferStartName(value: number) {
 			const key = value === 0 ? "never" : value === 100 ? "full" : "above";
@@ -396,5 +445,8 @@ export default defineComponent({
 /* matches .form-switch padding so the note aligns with the label text */
 .switch-indent {
 	padding-left: 2.5rem;
+}
+.switch-indent.form-switch {
+	padding-left: 5rem;
 }
 </style>

@@ -181,18 +181,22 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/BooleanResult"
-  /batterygriddischarge/{enable}:
+  /batterygriddischarge/{mode}:
     post:
       operationId: setBatteryGridDischarge
       summary: Control battery grid discharge
-      description: "Allow the home battery to discharge to the grid. Enabling may require `force=true` to confirm country-specific grid export restrictions."
+      description: "Allow the home battery to discharge to the grid. With `solar` the home battery is not charged from the grid, an external battery mode takes precedence. Enabling may require `force=true` to confirm country-specific grid export restrictions."
       externalDocs:
         url: https://docs.evcc.io/en/features/battery
       tags:
         - battery
         - experimental
       parameters:
-        - $ref: "#/components/parameters/enable"
+        - name: mode
+          in: path
+          required: true
+          schema:
+            $ref: "./openapi.state.yaml#/components/schemas/BatteryGridDischarge"
         - name: force
           in: query
           description: Confirm country-specific grid export restrictions
@@ -200,7 +204,11 @@ paths:
             type: boolean
       responses:
         "200":
-          $ref: "#/components/responses/BooleanResult"
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "./openapi.state.yaml#/components/schemas/BatteryGridDischarge"
         "428":
           description: Confirmation required
   /batterygridchargelimit:

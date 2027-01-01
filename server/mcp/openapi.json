@@ -283,11 +283,11 @@
         }
       }
     },
-    "/batterygriddischarge/{enable}": {
+    "/batterygriddischarge/{mode}": {
       "post": {
         "operationId": "setBatteryGridDischarge",
         "summary": "Control battery grid discharge",
-        "description": "Allow the home battery to discharge to the grid. Enabling may require `force=true` to confirm country-specific grid export restrictions.",
+        "description": "Allow the home battery to discharge to the grid. With `solar` the home battery is not charged from the grid, an external battery mode takes precedence. Enabling may require `force=true` to confirm country-specific grid export restrictions.",
         "externalDocs": {
           "url": "https://docs.evcc.io/en/features/battery"
         },
@@ -297,7 +297,12 @@
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/enable"
+            "name": "mode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BatteryGridDischarge"
+            }
           },
           {
             "name": "force",
@@ -310,7 +315,14 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/BooleanResult"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatteryGridDischarge"
+                }
+              }
+            }
           },
           "428": {
             "description": "Confirmation required"
@@ -3711,6 +3723,15 @@
         "type": "string",
         "example": "blauer e-Golf"
       },
+      "BatteryGridDischarge": {
+        "description": "Home battery discharge to the grid. With solar the home battery is not charged from the grid.",
+        "type": "string",
+        "enum": [
+          "off",
+          "on",
+          "solar"
+        ]
+      },
       "BatteryMode": {
         "description": "Battery operation mode.",
         "type": "string",
@@ -6366,8 +6387,8 @@
             "type": "boolean"
           },
           "batteryGridDischarge": {
-            "description": "Home battery is allowed to discharge to the grid (experimental).",
-            "type": "boolean"
+            "$ref": "#/components/schemas/BatteryGridDischarge",
+            "description": "Home battery discharge to the grid (experimental)."
           },
           "solarAdjusted": {
             "description": "Solar forecast is adjusted to real production data.",

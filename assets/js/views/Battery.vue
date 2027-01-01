@@ -36,9 +36,13 @@
 					<Card
 						v-if="gridChargeVisible"
 						class="box-pull-out"
+						data-testid="battery-grid-charge-limit"
 						:title="$t('batterySettings.gridChargeTab')"
 					>
-						<SmartCostLimit v-bind="smartCostLimitProps" />
+						<p v-if="gridChargeBlocked" class="text-muted mb-0">
+							{{ $t("batterySettings.gridChargeSolarOnly") }}
+						</p>
+						<SmartCostLimit v-else v-bind="smartCostLimitProps" />
 					</Card>
 
 					<Card
@@ -63,7 +67,13 @@ import { defineComponent } from "vue";
 import store from "@/store";
 import settings from "@/settings";
 import api from "@/api";
-import { BATTERY_MODE, CURRENCY, OPTIMIZER_AUTOMATIC, type BatteryMeter } from "@/types/evcc";
+import {
+	BATTERY_GRID_DISCHARGE,
+	BATTERY_MODE,
+	CURRENCY,
+	OPTIMIZER_AUTOMATIC,
+	type BatteryMeter,
+} from "@/types/evcc";
 import Header from "../components/Top/Header.vue";
 import Card from "../components/Helper/Card.vue";
 import SmartCostLimit from "../components/Tariff/SmartCostLimit.vue";
@@ -157,6 +167,10 @@ export default defineComponent({
 		gridChargeVisible(): boolean {
 			return this.gridChargePossible || this.gridChargeLimit !== null;
 		},
+		// only solar energy may be discharged to grid, a set limit is ignored
+		gridChargeBlocked(): boolean {
+			return this.state.batteryGridDischarge === BATTERY_GRID_DISCHARGE.SOLAR;
+		},
 		gridChargeTariff() {
 			return store.uiForecast.value.planner;
 		},
@@ -184,7 +198,9 @@ export default defineComponent({
 		// requires opt-in; a set limit stays visible so it can be removed
 		gridDischargeVisible(): boolean {
 			return (
-				!!this.state.batteryGridDischarge &&
+				[BATTERY_GRID_DISCHARGE.ON, BATTERY_GRID_DISCHARGE.SOLAR].includes(
+					this.state.batteryGridDischarge as BATTERY_GRID_DISCHARGE
+				) &&
 				(this.gridDischargePossible || this.gridDischargeLimit !== null)
 			);
 		},

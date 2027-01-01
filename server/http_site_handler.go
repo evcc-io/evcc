@@ -269,9 +269,10 @@ var gridDischargeRestricted = []string{"DE", "FR", "US", "AT", "PL"}
 
 // batteryGridDischargeHandler updates battery grid discharge. Enabling requires force=true unless the country rules it out.
 func batteryGridDischargeHandler(site site.API) http.HandlerFunc {
-	set := boolHandler(site.SetBatteryGridDischarge, site.GetBatteryGridDischarge)
+	set := handler(api.BatteryGridDischargeString, site.SetBatteryGridDischarge, site.GetBatteryGridDischarge)
 	return func(w http.ResponseWriter, r *http.Request) {
-		if v, _ := strconv.ParseBool(mux.Vars(r)["value"]); v && r.URL.Query().Get("force") != "true" {
+		// changing the mode while enabled needs no further confirmation
+		if v, _ := api.BatteryGridDischargeString(mux.Vars(r)["value"]); v.Enabled() && !site.GetBatteryGridDischarge().Enabled() && r.URL.Query().Get("force") != "true" {
 			if c := site.GetCountry(); c == "" || slices.Contains(gridDischargeRestricted, c) {
 				jsonError(w, http.StatusPreconditionRequired, errors.New("confirmation required, use force=true"))
 				return

@@ -1025,7 +1025,7 @@ func TestBatteryRequestGridModes(t *testing.T) {
 		}))
 	}
 
-	site := &Site{log: util.NewLogger("foo"), batteryGridDischarge: true}
+	site := &Site{log: util.NewLogger("foo"), batteryGridDischarge: api.BatteryGridDischargeOn}
 	capacity, soc := 10.0, 50.0
 	m := types.Measurement{Capacity: &capacity, Soc: &soc}
 
@@ -1037,8 +1037,20 @@ func TestBatteryRequestGridModes(t *testing.T) {
 	assert.False(t, req.ChargeFromGrid)
 	assert.True(t, req.DischargeToGrid)
 
-	site.batteryGridDischarge = false
-	req, _ = site.batteryRequest(newBatteryDevice(t, api.BatteryNormal, api.BatteryDischarge), m, nil, 8, 15*time.Minute)
+	limit := 0.5
+	site.batteryGridChargeLimit = &limit
+	site.batteryGridDischarge = api.BatteryGridDischargeSolar
+	rates := api.Rates{{Value: 0.1}, {Value: 1}}
+	charging := newBatteryDevice(t, api.BatteryNormal, api.BatteryCharge, api.BatteryDischarge)
+	req, _ = site.batteryRequest(charging, m, rates, 2, 15*time.Minute)
+	assert.False(t, req.ChargeFromGrid, "solar only must prevent grid charging")
+	assert.Nil(t, req.PDemand, "solar only must ignore the grid charge limit")
+	assert.True(t, req.DischargeToGrid)
+
+	site.batteryGridDischarge = api.BatteryGridDischargeOff
+	req, _ = site.batteryRequest(charging, m, rates, 2, 15*time.Minute)
+	assert.True(t, req.ChargeFromGrid, "grid charging is allowed without grid discharge")
+	assert.NotNil(t, req.PDemand)
 	assert.False(t, req.DischargeToGrid, "grid discharge requires the opt-in")
 }
 
