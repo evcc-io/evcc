@@ -2,7 +2,9 @@ package meter
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
@@ -17,34 +19,41 @@ func init() {
 
 // NewConfigurableFromConfig creates a new meter from config
 func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.Meter, error) {
-	cc := struct {
-		measurement.Energy    `mapstructure:",squash"` // energy optional
-		measurement.Phases    `mapstructure:",squash"` // optional
-		measurement.Dimmer    `mapstructure:",squash"` // optional
-		measurement.Curtailer `mapstructure:",squash"` // optional
+	var cc struct {
+		measurement.Energy `mapstructure:",squash"` // energy optional
+		measurement.Phases `mapstructure:",squash"` // optional
+		measurement.Dimmer `mapstructure:",squash"` // optional
+		Curtail, Curtailed any                      // moved to curtailer devices
 
 		// pv
 		pvMaxACPowerCtx `mapstructure:",squash"`
 
 		// battery
-		batteryCapacityCtx    `mapstructure:",squash"`
-		batterySocLimitsCtx   `mapstructure:",squash"`
-		batteryPowerLimitsCtx `mapstructure:",squash"`
-		Soc                   *plugin.Config // optional
-		LimitSoc              *plugin.Config // optional
-		BatteryMode           *plugin.Config // optional
-	}{}
+		batteryCapacityCtx        `mapstructure:",squash"`
+		batterySocLimitsCtx       `mapstructure:",squash"`
+		batteryPowerLimitsCtx     `mapstructure:",squash"`
+		batteryGridChargePowerCtx `mapstructure:",squash"`
+		Soc                       *plugin.Config // optional
+		LimitSoc                  *plugin.Config // optional
+		BatteryMode               *plugin.Config // optional
+		BatteryModes              []string       // optional, modes supported by batteryMode if it cannot report them itself
+		GridChargeExempt          bool           // optional, inverter limits its own grid import
+	}
 
 	if err := util.DecodeOther(other, &cc); err != nil {
 		return nil, err
 	}
 
+	if cc.Curtail != nil || cc.Curtailed != nil {
+		return nil, errors.New("curtail and curtailed have moved to a curtailer device")
+	}
+
 	// default soc limits (nil-preset avoids mapstructure coercing plugin config into the default's type)
 	if cc.batterySocLimitsCtx.MinSoc == nil {
-		cc.batterySocLimitsCtx.MinSoc = 20
+		cc.batterySocLimitsCtx.MinSoc = 0
 	}
 	if cc.batterySocLimitsCtx.MaxSoc == nil {
-		cc.batterySocLimitsCtx.MaxSoc = 95
+		cc.batterySocLimitsCtx.MaxSoc = 100
 	}
 
 	powerG, energyG, returnG, err := cc.Energy.Configure(ctx)
@@ -56,11 +65,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 	implement.May(m, implement.MeterEnergy(energyG))
 	implement.May(m, implement.MeterReturnEnergy(returnG))
 
-	// dim/curtail
 	if err := cc.Dimmer.Implement(ctx, m); err != nil {
-		return nil, err
-	}
-	if err := cc.Curtailer.Implement(ctx, m); err != nil {
 		return nil, err
 	}
 
@@ -86,34 +91,65 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 			return nil, err
 		}
 
+		gridChargeLimiter, err := cc.batteryGridChargePowerCtx.Decorator(ctx)
+		if err != nil {
+			return nil, err
+		}
+
 		implement.Has(m, implement.Battery(socG))
 		implement.May(m, implement.BatteryCapacity(capacity))
 		implement.May(m, implement.BatterySocLimiter(socLimiter))
 		implement.May(m, implement.BatteryPowerLimiter(powerLimiter))
+		if cc.GridChargeExempt {
+			implement.Has(m, implement.BatteryGridChargeExempt(func() bool { return true }))
+		}
+		implement.May(m, implement.BatteryGridChargeLimiter(gridChargeLimiter))
 
-		switch {
-		case cc.Soc != nil && cc.LimitSoc != nil:
+		// limitSoc expresses normal/holddischarge/charge through the reserve soc (holddischarge uses the live soc),
+		// batteryMode switches the device's operating mode. Configured together the limit is written first.
+		var limitController func(api.BatteryMode) error
+		if cc.LimitSoc != nil {
 			limitSocS, err := cc.LimitSoc.FloatSetter(ctx, "limitSoc")
 			if err != nil {
 				return nil, fmt.Errorf("battery limit soc: %w", err)
 			}
 
-			limitController, err := cc.batterySocLimitsCtx.LimitController(ctx, socG, limitSocS)
-			if err != nil {
+			if limitController, err = cc.batterySocLimitsCtx.LimitController(ctx, socG, limitSocS); err != nil {
 				return nil, err
 			}
+		}
 
-			implement.Has(m, implement.BatteryController(limitController))
-
+		switch {
 		case cc.BatteryMode != nil:
-			modeS, err := cc.BatteryMode.IntSetter(ctx, "batteryMode")
+			modeS, keys, err := cc.BatteryMode.IntSetterKeys(ctx, "batteryMode")
 			if err != nil {
 				return nil, fmt.Errorf("battery mode: %w", err)
 			}
 
-			implement.Has(m, implement.BatteryController(func(mode api.BatteryMode) error {
+			// the keys the setter switches on are the modes the battery supports,
+			// a setter that cannot report them must declare its modes
+			var modes []api.BatteryMode
+			if keys != nil {
+				modes = batteryModes(keys)
+			} else if modes, err = declaredBatteryModes(cc.BatteryModes); err != nil {
+				return nil, fmt.Errorf("battery modes: %w", err)
+			}
+
+			if len(modes) == 0 {
+				return nil, errors.New("battery mode: no supported modes, add batteryModes")
+			}
+
+			implement.Has(m, implement.BatteryController(implement.BatteryModes(modes...), func(mode api.BatteryMode) error {
+				if limitController != nil && slices.Contains(batteryModesSocLimit(), mode) {
+					if err := limitController(mode); err != nil {
+						return err
+					}
+				}
 				return modeS(int64(mode))
 			}))
+
+		case limitController != nil:
+			implement.Has(m, implement.BatteryController(batteryModesSocLimit, limitController))
 		}
 
 		return m, nil

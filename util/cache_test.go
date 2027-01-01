@@ -128,3 +128,25 @@ func TestRetryWithBackoff(t *testing.T) {
 		assert.Equal(t, tt.functionCalled, functionCalled)
 	}
 }
+
+func TestValueAge(t *testing.T) {
+	clock := clock.NewMock()
+	v := NewValue[int](time.Minute).WithClock(clock)
+
+	_, err := v.Get()
+	assert.ErrorIs(t, err, api.ErrTimeout)
+	assert.Greater(t, v.Age(), time.Minute)
+
+	v.Set(1)
+	clock.Add(time.Minute)
+
+	val, err := v.Get()
+	assert.NoError(t, err)
+	assert.Equal(t, 1, val)
+	assert.Equal(t, time.Minute, v.Age())
+
+	clock.Add(time.Second)
+
+	_, err = v.Get()
+	assert.ErrorIs(t, err, api.ErrTimeout)
+}

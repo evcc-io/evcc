@@ -6,11 +6,13 @@ products:
   - brand: ORNO
     description:
       generic: OR-WE-526
+protocols: [modbus]
 params:
   - name: usage
     choice: ["pv", "charge"]
   - name: modbus
     choice: ["rs485"]
+    id: 1
 render: |
   type: mbmd
   {{- include "modbus" . }}

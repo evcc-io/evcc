@@ -1,26 +1,29 @@
 package eebus
 
 import (
+	"os"
 	"testing"
 	"time"
 
-	"github.com/enbility/eebus-go/api"
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	"github.com/enbility/eebus-go/usecases/eg/lpc"
-	"github.com/enbility/ship-go/cert"
-	"github.com/enbility/spine-go/model"
+	"github.com/evcc-io/eebus-go/api"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	"github.com/evcc-io/eebus-go/usecases/eg/lpc"
 	"github.com/evcc-io/evcc/hems/eebus"
 	hems "github.com/evcc-io/evcc/hems/eebus"
 	server "github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/ship-go/cert"
+	"github.com/evcc-io/spine-go/model"
 	"github.com/stretchr/testify/require"
 )
 
-const remotePort = 9001
+func TestMain(m *testing.M) {
+	// Configure logging before service goroutines can access the shared loggers.
+	util.LogLevel("error", map[string]string{"eebus": "trace"})
+	os.Exit(m.Run())
+}
 
 func TestEEBus(t *testing.T) {
-	util.LogLevel("error", map[string]string{"eebus": "trace"})
-
 	certificate, err := cert.CreateCertificate("Demo", "Demo", "DE", "Demo-Server-01")
 	require.NoError(t, err, "certificate")
 
@@ -28,6 +31,7 @@ func TestEEBus(t *testing.T) {
 	require.NoError(t, err, "decode certificate")
 
 	_, err = server.NewServer(server.Config{
+		Port: freePort(t),
 		Certificate: server.Certificate{
 			Public:  public,
 			Private: private,
@@ -38,10 +42,11 @@ func TestEEBus(t *testing.T) {
 
 	inst, err := server.Instance()
 	require.NoError(t, err, "instance")
+	defer inst.Shutdown()
 
 	require.NotEmpty(t, inst.Ski(), "server ski")
 
-	box, err := createControlbox(t.Context(), inst.Ski(), remotePort)
+	box, err := createControlbox(t.Context(), inst.Ski(), freePort(t))
 	require.NoError(t, err, "controlbox")
 
 	eventC := make(chan api.EventType, 16)

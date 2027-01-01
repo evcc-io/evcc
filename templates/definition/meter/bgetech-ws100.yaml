@@ -4,11 +4,13 @@ products:
   - brand: B+GE-TECH
     description:
       generic: WS100
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "charge"]
   - name: modbus
     choice: ["rs485"]
+    id: 1
     baudrate: 1200
 render: |
   type: custom

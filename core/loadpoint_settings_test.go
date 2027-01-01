@@ -17,8 +17,6 @@ import (
 // restored into a fresh loadpoint sharing the same store.
 func TestSettingsRoundtrip(t *testing.T) {
 	store := settings.NewMemorySettings()
-	uiChan, pushChan, lpChan := createChannels(t)
-
 	planTime := time.Now().Add(4 * time.Hour).Round(time.Second)
 	smartCost := 0.25
 	feedInPriority := 0.15
@@ -41,9 +39,9 @@ func TestSettingsRoundtrip(t *testing.T) {
 	// write
 	lp := NewLoadpoint(util.NewLogger("foo"), store)
 	lp.charger = charger
-	lp.Prepare(new(Site), uiChan, pushChan, lpChan)
+	lp.Prepare(new(Site), nil, nil, nil)
 
-	lp.SetMode(api.ModePV)
+	lp.SetMode(api.ModeSmart)
 	lp.SetPriority(3)
 	require.NoError(t, lp.SetMinCurrent(8))
 	require.NoError(t, lp.SetMaxCurrent(12))
@@ -61,9 +59,9 @@ func TestSettingsRoundtrip(t *testing.T) {
 	// read back into a fresh loadpoint
 	restored := NewLoadpoint(util.NewLogger("bar"), store)
 	restored.charger = charger
-	restored.Prepare(new(Site), uiChan, pushChan, lpChan)
+	restored.Prepare(new(Site), nil, nil, nil)
 
-	assert.Equal(t, api.ModePV, restored.GetMode())
+	assert.Equal(t, api.ModeSmart, restored.GetMode())
 	assert.Equal(t, 3, restored.GetPriority())
 	assert.Equal(t, 8.0, restored.GetMinCurrent())
 	assert.Equal(t, 12.0, restored.GetMaxCurrent())

@@ -2,6 +2,8 @@ package modbus
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/util"
+	gridx "github.com/grid-x/modbus"
 	"github.com/volkszaehler/mbmd/meters"
 )
 
@@ -19,6 +22,7 @@ const (
 	Rtu
 	Ascii
 	Udp
+	UdpMBAP
 
 	CoilOn uint16 = 0xFF00
 )
@@ -27,21 +31,29 @@ const (
 // RTU field is included for compatibility with modbus.tpl which renders rtu: false for TCP
 // TODO remove RTU field (https://github.com/evcc-io/evcc/issues/3360)
 type TcpSettings struct {
-	URI     string
-	ID      uint8
-	RTU     *bool `mapstructure:"rtu"`
-	Delay   time.Duration
-	Timeout time.Duration
+	URI        string
+	ID         uint8
+	RTU        *bool `mapstructure:"rtu"`
+	TLS        bool  `mapstructure:"tls"`
+	Insecure   bool
+	ClientCert string
+	ClientKey  string
+	Delay      time.Duration
+	Timeout    time.Duration
 }
 
 // Connection creates a modbus TCP connection from the settings
 func (s TcpSettings) Connection(ctx context.Context) (*Connection, error) {
 	settings := Settings{
-		ID:      s.ID,
-		URI:     s.URI,
-		RTU:     s.RTU,
-		Delay:   s.Delay,
-		Timeout: s.Timeout,
+		ID:         s.ID,
+		URI:        s.URI,
+		RTU:        s.RTU,
+		TLS:        s.TLS,
+		Insecure:   s.Insecure,
+		ClientCert: s.ClientCert,
+		ClientKey:  s.ClientKey,
+		Delay:      s.Delay,
+		Timeout:    s.Timeout,
 	}
 
 	return settings.Connection(ctx, Tcp)
@@ -49,16 +61,20 @@ func (s TcpSettings) Connection(ctx context.Context) (*Connection, error) {
 
 // Settings contains the ModBus settings
 type Settings struct {
-	ID        uint8         `json:"id,omitempty" yaml:",omitempty"`
-	SubDevice int           `json:"subdevice,omitempty" yaml:",omitempty"`
-	URI       string        `json:"uri,omitempty" yaml:",omitempty"`
-	Device    string        `json:"device,omitempty" yaml:",omitempty"`
-	Comset    string        `json:"comset,omitempty" yaml:",omitempty"`
-	Baudrate  int           `json:"baudrate,omitempty" yaml:",omitempty"`
-	UDP       bool          `json:"udp,omitempty" yaml:",omitempty"`
-	RTU       *bool         `json:"rtu,omitempty" yaml:",omitempty"`
-	Delay     time.Duration `json:"delay,omitempty" yaml:",omitempty"`
-	Timeout   time.Duration `json:"timeout,omitempty" yaml:",omitempty"`
+	ID         uint8         `json:"id,omitempty" yaml:",omitempty"`
+	SubDevice  int           `json:"subdevice,omitempty" yaml:",omitempty"`
+	URI        string        `json:"uri,omitempty" yaml:",omitempty"`
+	Device     string        `json:"device,omitempty" yaml:",omitempty"`
+	Comset     string        `json:"comset,omitempty" yaml:",omitempty"`
+	Baudrate   int           `json:"baudrate,omitempty" yaml:",omitempty"`
+	UDP        bool          `json:"udp,omitempty" yaml:",omitempty"`
+	RTU        *bool         `json:"rtu,omitempty" yaml:",omitempty"`
+	TLS        bool          `json:"tls,omitempty" yaml:",omitempty"`
+	Insecure   bool          `json:"insecure,omitempty" yaml:",omitempty"`
+	ClientCert string        `json:"-" yaml:",omitempty"` // not published with the modbus proxy settings
+	ClientKey  string        `json:"-" yaml:",omitempty"`
+	Delay      time.Duration `json:"delay,omitempty" yaml:",omitempty"`
+	Timeout    time.Duration `json:"timeout,omitempty" yaml:",omitempty"`
 }
 
 // Connection creates a modbus connection from the settings, applying delay and timeout.
@@ -69,7 +85,7 @@ func (s Settings) Connection(ctx context.Context, proto ...Protocol) (*Connectio
 		p = proto[0]
 	}
 
-	conn, err := NewConnection(ctx, s.URI, s.Device, s.Comset, s.Baudrate, p, s.ID)
+	conn, err := newConnection(ctx, p, s)
 	if err != nil {
 		return nil, err
 	}
@@ -83,6 +99,8 @@ func (s Settings) Connection(ctx context.Context, proto ...Protocol) (*Connectio
 // Protocol identifies the wire format from the RTU setting
 func (s Settings) Protocol() Protocol {
 	switch {
+	case s.UDP && s.RTU != nil && !*s.RTU:
+		return UdpMBAP
 	case s.UDP:
 		return Udp
 	case s.Device != "" || s.RTU != nil && *s.RTU:
@@ -182,14 +200,12 @@ func registeredConnection(ctx context.Context, key string, proto Protocol, newCo
 		}
 
 		conn.refs++
+		context.AfterFunc(ctx, func() { unregisterConnection(key) })
 
 		return conn, nil
 	}
 
-	go func() {
-		<-ctx.Done()
-		unregisterConnection(key)
-	}()
+	context.AfterFunc(ctx, func() { unregisterConnection(key) })
 
 	connection := &meterConnection{
 		Connection: newConn,
@@ -205,19 +221,26 @@ func registeredConnection(ctx context.Context, key string, proto Protocol, newCo
 
 // NewConnection creates physical modbus device from config
 func NewConnection(ctx context.Context, uri, device, comset string, baudrate int, proto Protocol, slaveID uint8) (*Connection, error) {
-	conn, err := physicalConnection(ctx, proto, Settings{
+	return newConnection(ctx, proto, Settings{
+		ID:       slaveID,
 		URI:      uri,
 		Device:   device,
 		Comset:   comset,
 		Baudrate: baudrate,
 	})
+}
+
+// newConnection creates a physical modbus device from the full settings,
+// preserving fields (such as TLS) that the scalar NewConnection signature drops.
+func newConnection(ctx context.Context, proto Protocol, cfg Settings) (*Connection, error) {
+	conn, err := physicalConnection(ctx, proto, cfg)
 	if err != nil {
 		return nil, err
 	}
 
 	res := &Connection{
-		slaveID:    slaveID,
-		Connection: conn.Clone(slaveID),
+		slaveID:    cfg.ID,
+		Connection: conn.Clone(cfg.ID),
 		logger:     conn.logger,
 		physical:   conn,
 	}
@@ -228,6 +251,18 @@ func NewConnection(ctx context.Context, uri, device, comset string, baudrate int
 func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*meterConnection, error) {
 	if (cfg.Device != "") == (cfg.URI != "") {
 		return nil, errors.New("invalid modbus configuration: must have either uri or device")
+	}
+
+	if cfg.TLS && proto != Tcp {
+		return nil, errors.New("invalid modbus configuration: tls is only supported for Modbus TCP")
+	}
+
+	if cfg.Insecure && !cfg.TLS {
+		return nil, errors.New("invalid modbus configuration: insecure requires tls")
+	}
+
+	if (cfg.ClientCert != "" || cfg.ClientKey != "") && !cfg.TLS {
+		return nil, errors.New("invalid modbus configuration: client certificate requires tls")
 	}
 
 	if cfg.Device != "" {
@@ -257,6 +292,9 @@ func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*met
 	case Udp:
 		return registeredConnection(ctx, uri, proto, meters.NewRTUOverUDP(uri))
 
+	case UdpMBAP:
+		return registeredConnection(ctx, uri, proto, newMBAPOverUDP(uri))
+
 	case Rtu:
 		// use retry outside of grid-x/modbus
 		conn := meters.NewRTUOverTCP(uri)
@@ -274,11 +312,37 @@ func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*met
 		return registeredConnection(ctx, uri, proto, conn)
 
 	default:
-		// use retry outside of grid-x/modbus
-		conn := meters.NewTCP(uri)
-		conn.Handler.LinkRecoveryTimeout = 0
-		conn.Handler.ProtocolRecoveryTimeout = 0
+		key := uri
+		var opts []gridx.TCPClientHandlerOption
+		if cfg.TLS {
+			key += "+tls"
+			if cfg.Insecure {
+				key += "+insecure"
+			}
 
-		return registeredConnection(ctx, uri, proto, conn)
+			// #nosec G402 -- opt-in for devices with self-signed certificates
+			tlsConfig := &tls.Config{InsecureSkipVerify: cfg.Insecure}
+
+			if cfg.ClientCert != "" || cfg.ClientKey != "" {
+				cert, err := tls.X509KeyPair([]byte(cfg.ClientCert), []byte(cfg.ClientKey))
+				if err != nil {
+					return nil, fmt.Errorf("invalid client certificate: %w", err)
+				}
+
+				// not Certificates: those are withheld if the device announces CAs that did not sign them
+				tlsConfig.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+					return &cert, nil
+				}
+				key += fmt.Sprintf("+%x", sha256.Sum256(cert.Certificate[0]))
+			}
+
+			opts = append(opts, gridx.WithTLSConfig(tlsConfig))
+		}
+
+		// use retry outside of grid-x/modbus: recovery timeouts stay 0, same handler for plain and tls
+		handler := gridx.NewTCPClientHandler(uri, opts...)
+		conn := &meters.TCP{Client: gridx.NewClient(handler), Handler: handler}
+
+		return registeredConnection(ctx, key, proto, conn)
 	}
 }

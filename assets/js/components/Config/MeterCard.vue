@@ -5,6 +5,7 @@
 		:name="meter.name"
 		:editable="!!meter.id"
 		:error="hasError"
+		:badge="!!meter.deprecated"
 		:disabled="!!meter.deviceDisable"
 		:banner="banner"
 		:data-testid="meterType"
@@ -16,7 +17,7 @@
 			<component :is="iconComponent" v-else />
 		</template>
 		<template #tags>
-			<DeviceTags :tags="tags" />
+			<DeviceTags :tags="tags" :usage="meterType" />
 		</template>
 	</DeviceCard>
 </template>

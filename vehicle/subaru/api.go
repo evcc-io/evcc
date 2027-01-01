@@ -23,15 +23,14 @@ const (
 	VehicleGuidPath          = "v2/vehicle/guid"
 	RemoteElectricStatusPath = "v1/vehicle/electric/status"
 	ApiKey                   = "tTZipv6liF74PwMfk9Ed68AQ0bISswwf3iHQdqcF"
-	ClientRefKey             = "2.19.0"
+	AppVersion               = "3.5.0"
 	channel                  = "ONEAPP"
 )
 
 type API struct {
 	*request.Helper
-	log       *util.Logger
-	identity  *Identity
-	clientRef string
+	log      *util.Logger
+	identity *Identity
 }
 
 func NewAPI(log *util.Logger, identity *Identity) *API {
@@ -48,17 +47,19 @@ func NewAPI(log *util.Logger, identity *Identity) *API {
 		Base:   v.Transport,
 	}
 
-	h := hmac.New(sha256.New, []byte(ClientRefKey))
+	h := hmac.New(sha256.New, []byte(AppVersion))
 	h.Write([]byte(v.identity.uuid))
-	v.clientRef = hex.EncodeToString(h.Sum(nil))
+	clientRef := hex.EncodeToString(h.Sum(nil))
 
 	headers := map[string]string{
 		"Accept":       request.JSONContent,
 		"x-guid":       v.identity.uuid,
 		"x-api-key":    ApiKey,
-		"x-client-ref": v.clientRef,
-		"x-appversion": ClientRefKey,
+		"x-client-ref": clientRef,
+		"x-appversion": AppVersion,
 		"X-Appbrand":   "S",
+		"x-brand":      "S",
+		"x-osname":     "Android",
 		"x-channel":    channel,
 	}
 

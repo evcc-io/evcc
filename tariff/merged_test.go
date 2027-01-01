@@ -1,12 +1,15 @@
 package tariff
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -166,4 +169,111 @@ func TestMergedGapBetweenPrimaryAndSecondary(t *testing.T) {
 
 	// Secondary should be ignored since it would create a gap
 	assert.Equal(t, primaryRates, rates)
+}
+
+func TestMergedFromConfigReferences(t *testing.T) {
+	// current 15m slots pass NewFromConfig unwrapped
+	now := time.Now().Truncate(SlotDuration)
+
+	primary := &mockTariff{typ: api.TariffTypePriceForecast, rates: api.Rates{
+		{Start: now, End: now.Add(SlotDuration), Value: 0.10},
+	}}
+	secondary := &mockTariff{typ: api.TariffTypePriceForecast, rates: api.Rates{
+		{Start: now.Add(SlotDuration), End: now.Add(2 * SlotDuration), Value: 0.20},
+	}}
+
+	config.Reset()
+	t.Cleanup(config.Reset)
+	require.NoError(t, config.Tariffs().Add(config.NewStaticDevice[api.Tariff](config.Named{Name: "db:1"}, primary)))
+	require.NoError(t, config.Tariffs().Add(config.NewStaticDevice[api.Tariff](config.Named{Name: "db:2"}, secondary)))
+
+	tariff, err := NewMergedFromConfig(context.Background(), map[string]any{
+		"primary":   map[string]any{"type": "device", "name": "db:1"},
+		"secondary": map[string]any{"type": "device", "name": "db:2"},
+	})
+	require.NoError(t, err)
+
+	rates, err := tariff.Rates()
+	require.NoError(t, err)
+	assert.Equal(t, api.Rates{
+		{Start: now, End: now.Add(SlotDuration), Value: 0.10},
+		{Start: now.Add(SlotDuration), End: now.Add(2 * SlotDuration), Value: 0.20},
+	}, rates)
+
+	_, err = NewMergedFromConfig(context.Background(), map[string]any{
+		"primary":   map[string]any{"type": "device", "name": "db:1"},
+		"secondary": map[string]any{"type": "device", "name": "db:3"},
+	})
+	assert.ErrorIs(t, err, config.ErrNotFound)
+}
+
+func TestMergedContextDone(t *testing.T) {
+	t.Cleanup(func() { retryable.setErr(nil) })
+	retryable.setErr(errors.New("unavailable"))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := NewMergedFromConfig(ctx, map[string]any{
+		"primary":   map[string]any{"type": "test-retry"},
+		"secondary": map[string]any{"type": "test-retry"},
+	})
+	require.Error(t, err)
+}
+
+func TestMergedPrimaryUnavailableAtStartup(t *testing.T) {
+	now := time.Now().Truncate(SlotDuration)
+	secondaryRates := api.Rates{{Start: now, End: now.Add(SlotDuration), Value: 0.20}}
+
+	t.Cleanup(func() { retryable.setErr(nil) })
+
+	config.Reset()
+	t.Cleanup(config.Reset)
+	wrapper := NewWrapper(context.Background(), "test-retry", nil, errors.New("unavailable"))
+	require.NoError(t, config.Tariffs().Add(config.NewStaticDevice(config.Named{Name: "db:1"}, wrapper)))
+	require.NoError(t, config.Tariffs().Add(config.NewStaticDevice[api.Tariff](config.Named{Name: "db:2"}, &mockTariff{
+		typ: api.TariffTypePriceForecast, rates: secondaryRates,
+	})))
+
+	for name, primary := range map[string]map[string]any{
+		"device": {"type": "device", "name": "db:1"},
+		"inline": {"type": "test-retry"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			retryable.setErr(errors.New("unavailable"))
+
+			tariff, err := NewMergedFromConfig(context.Background(), map[string]any{
+				"primary":   primary,
+				"secondary": map[string]any{"type": "device", "name": "db:2"},
+			})
+			require.NoError(t, err)
+			assert.Equal(t, api.TariffTypePriceForecast, tariff.Type())
+
+			rates, err := tariff.Rates()
+			require.NoError(t, err)
+			assert.Equal(t, secondaryRates, rates)
+
+			// primary is used once available
+			retryable.setErr(nil)
+			w, ok := tariff.(*Merged).primary.(*Wrapper)
+			if !ok {
+				w = wrapper.(*Wrapper) // referenced device
+			}
+			w.retriedAt = time.Time{}
+
+			rates, err = tariff.Rates()
+			require.NoError(t, err)
+			require.NotEmpty(t, rates)
+			assert.Equal(t, 1.0, rates[0].Value)
+		})
+	}
+}
+
+func TestMergedCompatibleTariffTypes(t *testing.T) {
+	assert.True(t, compatibleTariffTypes(0, api.TariffTypeCo2))
+	assert.True(t, compatibleTariffTypes(api.TariffTypeCo2, 0))
+	assert.True(t, compatibleTariffTypes(api.TariffTypePriceForecast, api.TariffTypePriceStatic))
+	assert.True(t, compatibleTariffTypes(api.TariffTypeCo2, api.TariffTypeCo2))
+	assert.False(t, compatibleTariffTypes(api.TariffTypeCo2, api.TariffTypePriceForecast))
+	assert.False(t, compatibleTariffTypes(api.TariffTypeSolar, api.TariffTypeTemperature))
 }

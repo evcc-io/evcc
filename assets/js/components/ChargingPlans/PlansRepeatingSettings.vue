@@ -174,7 +174,7 @@
 		</div>
 	</div>
 
-	<div v-for="(plan, index) in plans" :key="index" data-testid="plan-entry">
+	<div v-for="(plan, index) in plans" :key="`${plans.length}-${index}`" data-testid="plan-entry">
 		<div>
 			<ChargingPlanRepeatingSettings
 				:showHeader="index === 0"
@@ -210,6 +210,7 @@ import deepEqual from "@/utils/deepEqual";
 import formatter from "@/mixins/formatter";
 import api from "@/api";
 import settings, { type PausePreset } from "@/settings";
+import { addDays, dateParts, DAY_MS, fromKeys, fromParts, HOUR_MS, startOfDay } from "@/utils/time";
 import { defineComponent, type PropType } from "vue";
 import type { RepeatingPlan, Vehicle } from "@/types/evcc";
 
@@ -264,13 +265,13 @@ export default defineComponent({
 				return "";
 			}
 			const now = new Date();
-			const startOfToday = new Date(now).setHours(0, 0, 0, 0);
-			const startOfTarget = new Date(date).setHours(0, 0, 0, 0);
-			const daysDiff = Math.round((startOfTarget - startOfToday) / 86400000);
+			const startOfToday = startOfDay(now).getTime();
+			const startOfTarget = startOfDay(date).getTime();
+			const daysDiff = Math.round((startOfTarget - startOfToday) / DAY_MS);
 
 			let formatted: string;
 			if (daysDiff > 7) {
-				const isSameYear = date.getFullYear() === now.getFullYear();
+				const isSameYear = dateParts(date).year === dateParts(now).year;
 				const datePart = isSameYear ? this.fmtDayMonth(date) : this.fmtDayMonthYear(date);
 				const timePart = this.fmtHourMinute(date);
 				formatted = `${datePart} ${timePart}`;
@@ -314,8 +315,7 @@ export default defineComponent({
 	methods: {
 		deepEqual,
 		initCustomPickerDefaults(): void {
-			const tomorrow = new Date();
-			tomorrow.setDate(tomorrow.getDate() + 1);
+			const tomorrow = addDays(new Date(), 1);
 			this.customDate = this.fmtDayString(tomorrow);
 			this.customTime = "10:00";
 		},
@@ -327,26 +327,8 @@ export default defineComponent({
 		},
 		parseCustomDateTime(): Date | null {
 			if (!this.customDate || !this.customTime) return null;
-			const dateParts = this.customDate.split("-").map(Number);
-			const timeParts = this.customTime.split(":").map(Number);
-			if (dateParts.length < 3 || timeParts.length < 2) return null;
-			const [year, month, day] = dateParts;
-			const [hours, minutes] = timeParts;
-			if (
-				year === undefined ||
-				month === undefined ||
-				day === undefined ||
-				hours === undefined ||
-				minutes === undefined ||
-				isNaN(year) ||
-				isNaN(month) ||
-				isNaN(day) ||
-				isNaN(hours) ||
-				isNaN(minutes)
-			) {
-				return null;
-			}
-			return new Date(year, month - 1, day, hours, minutes, 0, 0);
+			const date = fromKeys(this.customDate, this.customTime);
+			return isNaN(date.getTime()) ? null : date;
 		},
 		closeDropdown(): void {
 			const el = (this.$refs as Record<string, any>)["pauseDropdown"];
@@ -358,41 +340,27 @@ export default defineComponent({
 		},
 		getPresetDate(preset: PausePreset): Date {
 			const now = new Date();
+			const { year, month, day } = dateParts(now);
+			const currentDay = new Date(Date.UTC(year, month, day)).getUTCDay(); // 0 = Sun, 5 = Fri
 			switch (preset) {
-				case "tomorrow": {
-					const d = new Date(now);
-					d.setDate(d.getDate() + 1);
-					d.setHours(10, 0, 0, 0);
-					return d;
-				}
+				case "tomorrow":
+					return fromParts(year, month, day + 1, 10, 0, 0);
 				case "friday": {
-					const d = new Date(now);
-					const currentDay = now.getDay(); // 0 = Sun, 5 = Fri
 					const daysUntilFriday = (5 - currentDay + 7) % 7;
-					d.setDate(now.getDate() + daysUntilFriday);
-					d.setHours(18, 0, 0, 0);
-					if (d.getTime() <= now.getTime()) {
-						d.setDate(d.getDate() + 7);
-					}
-					return d;
+					const d = fromParts(year, month, day + daysUntilFriday, 18, 0, 0);
+					return d.getTime() <= now.getTime() ? addDays(d, 7) : d;
 				}
 				case "sunday": {
-					const d = new Date(now);
-					const currentDay = now.getDay(); // 0 = Sun
 					const daysUntilSunday = (0 - currentDay + 7) % 7;
-					d.setDate(now.getDate() + daysUntilSunday);
-					d.setHours(18, 0, 0, 0);
-					if (d.getTime() <= now.getTime()) {
-						d.setDate(d.getDate() + 7);
-					}
-					return d;
+					const d = fromParts(year, month, day + daysUntilSunday, 18, 0, 0);
+					return d.getTime() <= now.getTime() ? addDays(d, 7) : d;
 				}
 				case "24h":
-					return new Date(now.getTime() + 24 * 3600 * 1000);
+					return new Date(now.getTime() + 24 * HOUR_MS);
 				case "48h":
-					return new Date(now.getTime() + 48 * 3600 * 1000);
+					return new Date(now.getTime() + 48 * HOUR_MS);
 				case "7d":
-					return new Date(now.getTime() + 7 * 24 * 3600 * 1000);
+					return new Date(now.getTime() + 7 * DAY_MS);
 			}
 		},
 		async pausePreset(preset: PausePreset): Promise<void> {
@@ -445,7 +413,6 @@ export default defineComponent({
 				time: DEFAULT_TARGET_TIME,
 				soc: DEFAULT_TARGET_SOC,
 				active: false,
-				tz: this.timezone(),
 			};
 
 			// update the plan without storing non-applied changes from other plans

@@ -73,6 +73,65 @@ products:
 
 `group` is used to group switchable sockets and generic device support (e.g. SunSpec) templates.
 
+## `protocols`
+
+`protocols` lists how evcc communicates with the device or service, main protocol first. It is mandatory for every non-deprecated template, loading fails otherwise. Templates added via the `--template` flag are exempt.
+
+**Possible values**:
+
+- `modbus`: Modbus TCP, RTU, SunSpec
+- `http`: REST or other HTTP API
+- `websocket`: WebSocket API
+- `mqtt`: MQTT via broker
+- `ocpp`: OCPP, the device connects to evcc
+- `eebus`: EEBus
+- `other`: any other protocol, e.g. vendor TCP or UDP protocols (SMA Speedwire, E3/DC RSCP, Solarman), DSMR, SMTP
+
+**Rules**:
+
+- Templates without any communication (e.g. demo devices, fixed tariffs) declare an empty list: `protocols: []`. Omitting the key is an error.
+- If an integration uses several protocols, list all of them and put the one that carries the main data first.
+- A protocol wrapped in another one is tagged by the outer protocol only. Example: Modbus frames inside Solarman are `other`.
+
+**Example**:
+
+```yaml
+template: go-e-v3
+protocols: [http]
+```
+
+```yaml
+template: tinkerforge-warp-ws
+protocols: [websocket, http] # state via WebSocket, commands via HTTP
+```
+
+## `cloud`
+
+`cloud: true` marks templates where evcc opens a connection to a vendor or third-party service on the internet and does not work without it. The default configuration and typical usage count, not what is technically possible. The default is `false`.
+
+**Cloud**:
+
+- Vendor APIs: `easee`, `zaptec`, `viessmann`, most vehicles
+- Online data: dynamic tariffs, solar and CO2 forecasts
+- Vendor MQTT brokers: `cardata`, `zendure-hyper`
+- Messaging: `telegram`, `pushover`, `email`. Also `ntfy`, which defaults to the public `ntfy.sh` although it can be self-hosted
+- Local device that additionally needs the vendor cloud: `tesla-powerwall-fleet`
+
+**Not cloud**:
+
+- Devices reached in the local network, whatever the protocol
+- OCPP: the charger connects to evcc, evcc opens no outbound connection
+- Local bridges that talk to a cloud themselves: `teslamate`, `homeassistant`, `mg2mqtt`
+- Cloud account needed for setup only: `tuya` (one-time local key retrieval)
+
+**Example**:
+
+```yaml
+template: easee
+protocols: [websocket, http]
+cloud: true
+```
+
 ## `capabilities`
 
 `capabilities` provides an option to define special capabilities of the device as a list of strings.
@@ -121,6 +180,7 @@ products:
 **Possible Values**:
 
 - `sponsorship`: If the device requires a sponsorship token
+- `remoteaccess`: If the device needs this instance publicly reachable over https, e.g. for an OAuth callback or a file the vendor fetches. Shows a hint linking to the remote access setup, saving is not blocked
 - `eebus`: If the device is accessed via the EEBus protocol and thus requires the corresponding setup
 - `mqtt`: If the device a MQTT setup
 
@@ -158,6 +218,8 @@ en: |
 
 It is a list, so a device can have multiple caveats. Each entry has a language-specific `description` (`de`, `en`) and a `link`.
 
+Like `capabilities`, `caveats` can be set at template level (applies to every product) or product level (under a `products` entry, applies to that product only). Template-level caveats are appended to each product's own list, so do not repeat a template-level caveat on a product.
+
 Guidelines:
 
 - Add **one entry per distinct problem** (e.g. "unreliable meter" and "occasional reboots" are two entries); don't list the same problem twice.
@@ -176,6 +238,42 @@ caveats:
     link: https://github.com/evcc-io/evcc/issues/21708
 ```
 
+**Example** (caveat for one product only):
+
+```yaml
+template: demo-charger
+products:
+  - brand: Demo
+    description:
+      generic: Basic
+  - brand: Demo
+    description:
+      generic: Plus
+    caveats:
+      - description:
+          de: Phasenumschaltung deaktiviert sich gelegentlich von selbst.
+          en: Phase switching occasionally disables itself.
+        link: https://github.com/evcc-io/evcc/issues/21708
+```
+
+## `discovery`
+
+`discovery` describes how the devices of a template can be recognized in the local network. The host suggestions mark matching hosts and use them for auto-fill. Any single hit is a match.
+
+```yaml
+discovery:
+  mdns: ["_shelly._tcp", "_http._tcp:shelly*"] # service type in the announced spelling, optional instance name pattern after the colon
+  hostname: ["shelly*"] # pattern for any DNS or mDNS name of the host, domain is ignored, case-insensitive
+  mac: ["8400EC"] # hardware address prefix, 6 to 9 upper case hex digits
+```
+
+Guidelines:
+
+- Only add hints verified against the IEEE registry (`mac`), the vendor's documentation, or a real device. A registered prefix does not guarantee that the devices use it, many products contain third-party network modules.
+- Hostname patterns must be specific to the vendor. Patterns like `hs*` match unrelated devices.
+- ESP-based devices (Shelly, Tasmota, OpenDTU) share the Espressif prefixes. Use `mdns` or `hostname` for them.
+- The "Network discovery" modal on the config page (experimental) shows how configured devices appear in the network and is the source for new hints.
+
 ## `auth`
 
 `auth` defines OAuth authentication configuration for devices that require user authorization. When specified, the UI OAuth flow and token management are handled automatically. The auth endpoint is called when all required parameters are filled and is re-called on every parameter change.
@@ -184,7 +282,7 @@ caveats:
 
 `type` specifies the OAuth provider type. This must reference a dedicated OAuth implementation.
 
-**Available types**: `homeassistant`, `ford-connect`, `viessmann`, `cardata`, `volvo-connected`
+**Available types**: `homeassistant`, `ford-connect`, `viessmann`, `cardata`, `volvo-connected`, `tesla`
 
 ### `params`
 
@@ -285,15 +383,24 @@ auth:
 - `string`: for string values (default)
 - `bool`: for `true` and `false` values
 - `choice`: for a selection from predefined options (defined in `choice` property)
-- `chargemodes`: for a selection of charge modes (`Off`, `Now`, `MinPV`, `PV`), including `None` which results in the param not being set
+- `chargemodes`: for a selection of charge modes (`Off`, `Smart`, `Now`), including `None` which results in the param not being set
 - `duration`: for duration values (e.g., `5m`, `1h30m`, `10s`)
 - `float`: for floating point numbers
 - `int`: for integer values
 - `list`: for a list of strings (newline-separated in textarea), e.g., used for defining a list of `identifiers` for vehicles
+- `device`: for a reference to another configured device by name (requires `class`, see below). The UI creates the referenced device from within the form, deletes it together with the referencing device, and renders the value as the device name
 
 ### `choice`
 
 `choice` defines the list of possible values when `type: choice` is used. The user can select one value from this list via a dropdown.
+
+### `class`
+
+`class` defines the device class (`charger`, `meter`, `tariff`) of the referenced device when `type: device` is used.
+
+### `usage`
+
+`usage` sets the context the nested device modal opens with for `type: device` params, e.g. `switch` for a charger that only offers switchable sockets, or `grid` for a tariff. If omitted, the context of the referencing device is inherited (e.g. a `merged` grid tariff references grid tariffs).
 
 **Format**: Array of strings
 
@@ -315,6 +422,40 @@ auth:
 
 `advanced: true` marks a parameter as advanced. Advanced parameters are hidden by default in the UI and can be expanded by the user. Mostly used for non-required params that are meant for users with advanced needs and knowledge.
 
+### `readonly`
+
+`readonly: true` marks a display-only parameter whose value comes from its `service`, e.g. a value the user copies into another system. It is shown with a copy button, never saved in the device config and not validated as required. Templates with an `auth` block list it in `auth.params` to show it in the login step. After the login it moves to the advanced section.
+
+### `default` from device
+
+`default` also accepts a plugin config that reads the value from the device, if the user leaves the parameter empty. It is declared once and used by both the form and `render`:
+
+```yaml
+params:
+  - name: maxacpower
+    default:
+      source: modbus
+      register:
+        address: 30075
+        type: holding
+        decode: uint32
+render: |
+  maxacpower: {{ .maxacpower:default }}
+```
+
+- The value `<param>:default` is a plugin config in a single line. It provides the configured value or else the device value, see the `default` plugin
+- The connection is added automatically for `modbus` and `sunspec` sources if the template has a `modbus` parameter
+- A fixed `id` in the plugin config replaces the configured one, e.g. if the inverter has another id than its grid meter
+- Defaults shared by several templates are suffixed definitions in `defaults.yaml` or a separate `defaults-*.yaml`, e.g. `- name: maxacpower+sunspec`
+- Values may reference other parameters, e.g. `address: 0xE{{ .storageunit }}44`
+- Other connections are declared in the plugin config, e.g. `source: sma` with `uri: "{{ .host }}"` and `password: "{{ .password }}"` for SMA Speedwire
+- The form reads the value once the connection and all required parameters referenced in the plugin config are filled
+- It implies `fallback: true` and cannot be combined with `service`
+
+### `fallback`
+
+`fallback: true` marks an optional parameter whose empty value is read from the device at runtime, usually via the `default` plugin. Its `service` must provide the same value. Do not set it if an empty value means something else, e.g. no limit. The form shows the device value below the field, so the parameter needs no `help` saying so. Do not combine it with `required`.
+
 ### `help`
 
 `help` expects language specific help texts via `generic` (language independent), `de`, `en`
@@ -325,19 +466,53 @@ auth:
 
 **Format**: `service-name/endpoint` or `service-name/endpoint?param1={param1}&param2={param2}`
 
-Parameters from other params can be referenced using `{param-name}` syntax, which will be replaced with the user's input for that parameter. The endpoint will only be called once the user has entered values for all referenced parameters. The endpoint is called every time a referenced parameter value changes.
+Built-in `auth/origin` and `auth/redirecturi` return the url and OAuth callback url of this instance. With `?public` they return the public https origin (remote access, or an https external url) and nothing if there is none.
+
+Parameters from other params can be referenced using `{param-name}` syntax, which will be replaced with the user's input for that parameter. `{template}` is the name of the selected template. The endpoint is only called once all referenced required parameters have a value. Referenced optional parameters, e.g. `user` or `password`, are replaced with an empty string while empty, so the service must handle missing values. The endpoint is called every time a referenced parameter value changes.
+
+**Response formats**:
+
+Service endpoints return either an array of strings (e.g., `["value1", "value2"]`) or an array of objects with context:
+
+```json
+[
+  {
+    "value": "192.168.1.10",
+    "label": "inverter.local",
+    "hint": "SMA",
+    "match": true,
+    "used": false
+  }
+]
+```
+
+- `value`: written to the field (required)
+- `label`: secondary line below the value
+- `hint`: shown on the right, e.g. a brand
+- `match`: the entry fits the current context, listed in a separate group on top
+- `used`: the entry is already taken by another device, listed last
+
+A service that is still collecting data answers with the `Retry-After` header (seconds). The UI shows a searching indicator and fetches again after that time.
 
 **UI behaviour**:
 
-Service endpoints must return an array of strings (e.g., `["value1", "value2"]`). These values are shown as suggestions, not strict selections - users can always enter custom text values. The UI handles service responses differently based on the parameter configuration and response content:
+Values are shown as suggestions, not strict selections - users can always enter custom text values. The UI handles service responses differently based on the parameter configuration and response content:
 
-- **Auto-fill (prepopulation)**: If the service returns exactly **one** value, the parameter is **required**, and the field is currently **empty**, the value will be automatically filled into the field.
+- **Auto-fill (prepopulation)**: If the service returns exactly **one** value (or exactly one unused `match` for object responses), the parameter is **required**, and the field is currently **empty**, the value will be automatically filled into the field. If the service request changes, e.g. because of another host, the auto-filled value is removed, and filled again if the new response contains exactly one value. Values entered by the user or loaded from a saved device are never replaced. A field cleared by the user stays empty until the service request changes.
 
-- **Dropdown suggestions**: In all other cases (multiple values, non-required parameter, or field already has a value), the returned values are shown as a dropdown/datalist for the user to select from or ignore.
+- **Device value**: If the parameter sets `fallback: true` and the service returns exactly **one** non-zero value, it is shown below the field as device value. The field stays empty and gets no suggestions, nothing is saved unless the user enters a value.
+
+- **Dropdown suggestions**: In all other cases (multiple values, non-required parameter, or field already has a value), the returned values are shown as a datalist (strings) or a combobox with grouping (objects) for the user to select from or ignore.
 
 - **Empty response**: If the service returns an empty array or no data, the field remains a regular text input.
 
 **Available services**:
+
+- **Network**
+
+  `network/hosts?template={template}`: Lists the hosts of the local network found by mDNS, SSDP and the neighbor table of the operating system, with hostname and vendor. Hosts matching the template's `discovery` hints are marked. The `host` param uses it by default.
+
+  `EVCC_DISCOVERY_HOSTS` replaces the scan with a static list, e.g. where the network is not reachable: `[{"ip": "192.168.1.10", "mac": "00:15:BB:12:34:56", "hostname": "sma3009876543"}]`. An empty list `[]` disables discovery.
 
 - **Hardware**
 
@@ -346,6 +521,8 @@ Service endpoints must return an array of strings (e.g., `["value1", "value2"]`)
 - **Modbus**
 
   `modbus/read?...`: Reads a value from a modbus register (for validation/testing)
+
+  `wordorder=little` reads 32 bit encodings with swapped words, same as the `s` suffix (`float32s`). Use it if the word order is a template parameter: `encoding=float32&wordorder={endianness}`.
 
   The `modbus` service supports a special `{modbus}` parameter that will be automatically expanded to the appropriate connection parameters based on the user's modbus configuration:
 
@@ -360,6 +537,10 @@ Service endpoints must return an array of strings (e.g., `["value1", "value2"]`)
   # modbus/read?address=100&type=holding&device=/dev/ttyUSB0&baudrate=9600&id=1
   ```
 
+- **SMA Speedwire**
+
+  `speedwire/read?uri={host}&password={password}&value=BatteryCapacity&scale=0.001`: Reads a value from an SMA device. `value` is a value name of the [sunny](https://gitlab.com/bboehmke/sunny) library.
+
 - **Home Assistant**
 
   `homeassistant/instances`: Auto-discovers Home Assistant instances on the network
@@ -369,3 +550,9 @@ Service endpoints must return an array of strings (e.g., `["value1", "value2"]`)
 ## `render`
 
 `render` contains the internal device configuration. All `param` `name` values can be used as a template variable, e.g. `{{ .host }}` for a param named `host`. The content is a go template, so all of go template feature can be used, e.g. `{{- if ... }}` statements, etc.
+
+`render` is evaluated once when the device is configured. Plugin fields like the HTTP `uri` and `body` are go templates themselves and are evaluated on every request (sprig functions plus `addDate` and `timeRound`). Time-dependent expressions must be deferred to request time by wrapping them in a raw string, otherwise `now` freezes at config time:
+
+```yaml
+uri: https://example.org/forecast?from={{ `{{ now | date "2006-01-02" }}` }}&to={{ `{{ addDate now 0 0 5 | date "2006-01-02" }}` }}
+```

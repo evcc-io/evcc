@@ -12,6 +12,7 @@ products:
   - brand: Sunsynk
     description:
       generic: Micro inverter
+protocols: [modbus]
 params:
   - name: usage
     choice: ["pv"]
@@ -20,6 +21,14 @@ params:
     baudrate: 9600
     id: 1
     advanced: true
+  - name: maxacpower
+    default:
+      source: modbus
+      register:
+        address: 16 # "Device rated power"
+        type: holding
+        decode: uint32s
+      scale: 0.1
 render: |
   type: custom
   {{- if eq .usage "pv" }}
@@ -39,4 +48,5 @@ render: |
       type: holding
       decode: uint32s
     scale: 0.1
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}

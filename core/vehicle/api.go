@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/soc"
 )
 
 //go:generate go tool mockgen -package vehicle -destination mock.go -mock_names API=MockAPI github.com/evcc-io/evcc/core/vehicle API
@@ -19,6 +20,10 @@ type API interface {
 	GetMode() api.ChargeMode
 	// SetMode sets the charge mode
 	SetMode(api.ChargeMode)
+	// GetAlwaysCharge returns the always charge state applied on identification, empty if unset
+	GetAlwaysCharge() api.AlwaysCharge
+	// SetAlwaysCharge sets the always charge state applied on identification, empty clears it
+	SetAlwaysCharge(api.AlwaysCharge)
 
 	// GetMinSoc returns the min soc
 	GetMinSoc() int
@@ -48,4 +53,7 @@ type API interface {
 	GetPausedUntil() time.Time
 	// SetPausedUntil sets the repeating plans pause timestamp
 	SetPausedUntil(time.Time) error
+
+	// ChargeGradient returns the store of the learned charge gradient
+	ChargeGradient() soc.GradientStore
 }

@@ -20,10 +20,18 @@ type API interface {
 	ActiveLoadpoints() iter.Seq2[int, loadpoint.API]
 	Vehicles() Vehicles
 	Optimize()
+	// Automatic returns true if the optimizer controls the home battery instead of only advising
+	Automatic() bool
+	// AutomaticLoadpoints returns true if the optimizer controls the loadpoints as well
+	AutomaticLoadpoints() bool
 
 	// Meta
 	GetTitle() string
 	SetTitle(string)
+	GetCountry() string
+	SetCountry(string)
+	GetGridConnection() string
+	SetGridConnection(string)
 
 	// Config
 	GetGridMeterRef() string
@@ -61,11 +69,19 @@ type API interface {
 	GetBatteryGridChargeLimit() *float64
 	// SetBatteryGridChargeLimit sets the grid charge limit
 	SetBatteryGridChargeLimit(limit *float64) error
+	// GetBatteryGridDischargeLimit get the grid discharge (feed-in) limit
+	GetBatteryGridDischargeLimit() *float64
+	// SetBatteryGridDischargeLimit sets the grid discharge (feed-in) limit
+	SetBatteryGridDischargeLimit(limit *float64) error
 
 	// GetOptimizerChargingStrategy gets the optimizer grid charging strategy
 	GetOptimizerChargingStrategy() string
 	// SetOptimizerChargingStrategy sets the optimizer grid charging strategy
 	SetOptimizerChargingStrategy(strategy string) error
+	// GetOptimizerRiskProfile gets the forecast uncertainty the optimizer hedges against, nil = none
+	GetOptimizerRiskProfile() *api.RiskProfile
+	// SetOptimizerRiskProfile sets the forecast uncertainty the optimizer hedges against, nil = none
+	SetOptimizerRiskProfile(profile *api.RiskProfile) error
 
 	//
 	// power and energy
@@ -76,6 +92,10 @@ type API interface {
 	SetResidualPower(float64) error
 	GetGridExportLimit() float64
 	SetGridExportLimit(float64) error
+	GetGridPeakBaseline() float64
+	SetGridPeakBaseline(float64) error
+	GetProfilePercentile() *float64
+	SetProfilePercentile(*float64) error
 
 	//
 	// tariffs and costs

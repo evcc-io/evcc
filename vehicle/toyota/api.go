@@ -21,10 +21,10 @@ const (
 	AuthenticationPath               = "json/realms/root/realms/tme/authenticate?authIndexType=service&authIndexValue=oneapp"
 	AuthorizationPath                = "oauth2/realms/root/realms/tme/authorize?client_id=oneapp&scope=openid+profile+write&response_type=code&redirect_uri=com.toyota.oneapp:/oauth2Callback&code_challenge=plain&code_challenge_method=plain"
 	VehicleGuidPath                  = "v2/vehicle/guid"
-	RemoteElectricStatusPath         = "v1/global/remote/electric/status"
+	RemoteElectricStatusPath         = "v1/vehicle/electric/status"
 	RemoteElectricRealtimeStatusPath = "v1/global/remote/electric/realtime-status"
 	apiKey                           = "tTZipv6liF74PwMfk9Ed68AQ0bISswwf3iHQdqcF"
-	clientRefKey                     = "3e0b15f6c9c87fbd"
+	appVersion                       = "2.26.2" // MyToyota app version; Toyota rejects outdated versions, also used as x-client-ref HMAC key
 	channel                          = "ONEAPP" // Required x-channel header value for Toyota OneApp API
 )
 
@@ -44,7 +44,7 @@ func NewAPI(log *util.Logger, identity *Identity, brandCode string) *API {
 	v.Timeout = 120 * time.Second
 
 	// create HMAC digest for x-client-ref header
-	h := hmac.New(sha256.New, []byte(clientRefKey))
+	h := hmac.New(sha256.New, []byte(appVersion))
 	h.Write([]byte(v.identity.uuid))
 	clientRef := hex.EncodeToString(h.Sum(nil))
 
@@ -55,9 +55,11 @@ func NewAPI(log *util.Logger, identity *Identity, brandCode string) *API {
 			"x-guid":       v.identity.uuid,
 			"x-api-key":    apiKey,
 			"x-client-ref": clientRef,
-			"x-appversion": clientRefKey,
+			"x-appversion": appVersion,
 			"x-channel":    channel,
 			"X-Appbrand":   brandCode,
+			"x-brand":      brandCode,
+			"x-osname":     "Android",
 		}),
 		Base: &oauth2.Transport{
 			Source: identity,

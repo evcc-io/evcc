@@ -27,6 +27,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/evcc-io/evcc/util/modbus"
 	"github.com/evcc-io/evcc/util/sponsor"
 )
@@ -117,13 +118,7 @@ func NewEgo(ctx context.Context, embed *embed, settings modbus.TcpSettings) (api
 }
 
 func (wb *Ego) heartbeat(ctx context.Context, timeout time.Duration) {
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, timeout) {
 		if power := int16(atomic.LoadUint32(&wb.power)); power > 0 {
 			enabled, err := wb.Enabled()
 			if err == nil && enabled {
@@ -201,14 +196,14 @@ var _ api.ChargerEx = (*Ego)(nil)
 func (wb *Ego) MaxCurrentMillis(current float64) error {
 	phases := 1
 	if wb.lp != nil {
-		if p := wb.lp.GetPhases(); p != 0 {
+		if p := wb.lp.ActivePhases(); p != 0 {
 			phases = p
 		}
 	}
 
 	// Calculate power from current
 	// E.G.O. Smart Heater works in manual mode with specific power values
-	power := int16(voltage * current * float64(phases))
+	power := int16(grid.CurrentToPower(current, phases))
 
 	err := wb.setPower(power)
 	if err == nil {

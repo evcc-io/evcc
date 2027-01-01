@@ -49,7 +49,7 @@ func TestClearDemandWhenFull(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expected, clearDemandWhenFull(tc.demand, tc.headroom))
+			assert.Equal(t, tc.expected, clearDemandWhenFull(tc.demand, tc.headroom, eta))
 		})
 	}
 }
@@ -61,6 +61,6 @@ func TestClearDemandWhenFullKeepsLength(t *testing.T) {
 		demand[i] = 345
 	}
 
-	assert.Len(t, clearDemandWhenFull(demand, 1000), len(demand))
-	assert.Len(t, clearDemandWhenFull(demand, 0), len(demand))
+	assert.Len(t, clearDemandWhenFull(demand, 1000, eta), len(demand))
+	assert.Len(t, clearDemandWhenFull(demand, 0, eta), len(demand))
 }

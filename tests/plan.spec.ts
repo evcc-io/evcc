@@ -1,5 +1,6 @@
 import { test, expect, devices, type Page, type Locator } from "@playwright/test";
-import { start, stop, baseUrl, restart } from "./evcc";
+import { start, stop, baseUrl, restart, SERVER_TZ } from "./evcc";
+import { addDemoCharger, expectModalHidden, finishLoadpoint, newLoadpoint } from "./utils";
 
 test.use({ baseURL: baseUrl() });
 test.describe.configure({ mode: "parallel" });
@@ -19,10 +20,19 @@ test.afterEach(async () => {
   await stop();
 });
 
+// weekday as the ui shows it, in the time zone of the server
 function getWeekday(offset = 1, style: "long" | "short" = "long") {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  return date.toLocaleDateString("en-US", { weekday: style });
+  // calendar days, a day with a daylight saving change is not 24 hours long
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: SERVER_TZ });
+  const [year, month, day] = today.split("-").map(Number);
+  const date = new Date(Date.UTC(year!, month! - 1, day! + offset, 12));
+  return date.toLocaleDateString("en-US", { weekday: style, timeZone: "UTC" });
+}
+
+// wait for the websocket update, the plan modal depends on the vehicle's SoC/capacity
+async function selectVehicle(lp: Locator, title: string) {
+  await lp.getByTestId("change-vehicle").getByRole("combobox").selectOption(title);
+  await expect(lp.getByTestId("vehicle-name")).toHaveText(title);
 }
 
 async function setAndVerifyPlan(
@@ -64,17 +74,13 @@ test.describe("basic functionality", async () => {
 
     const lp1 = await page.getByTestId("loadpoint").first();
 
-    // change vehicle
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await expect(lp1.getByTestId("plan-marker")).not.toBeVisible();
     await expect(lp1.getByText("Loadpoint", { exact: true })).toBeVisible();
 
     await lp1.getByTestId("limit-soc").getByRole("combobox").selectOption("90%");
-    await lp1.getByRole("button", { name: "Solar", exact: true }).click();
+    await lp1.getByRole("button", { name: "Smart", exact: true }).click();
     await lp1.getByTestId("charging-plan").getByRole("button", { name: "none" }).click();
 
     await page.getByTestId("static-plan-day").selectOption({ index: 1 });
@@ -152,6 +158,35 @@ test.describe("vehicle variations", async () => {
       await energySelect.selectOption("70");
       await expect(energySelect).toHaveValue("70");
     });
+
+    test("plan date beyond the day dropdown range stays selected", async ({ page }) => {
+      await page.goto("/");
+      const lp1 = await page.getByTestId("loadpoint").first();
+
+      // verify guest vehicle
+      await expect(lp1.getByTestId("vehicle-name")).toHaveText("Guest vehicle");
+
+      // plan in 2050, beyond the 7 days the day dropdown offers. Noon UTC is the
+      // same calendar day in all time zones the ui could bucket it in.
+      const day = "2050-09-04";
+      const response = await page.request.post(
+        `/api/loadpoints/1/plan/energy/25/${day}T12:00:00.000Z`
+      );
+      expect(response.status()).toBe(200);
+
+      // verify plan is shown
+      const plan = await lp1.getByTestId("charging-plan");
+      await expect(plan).toContainText("25 kWh");
+
+      // open modal and verify dropdown
+      await plan.getByRole("button").click();
+      const modal = await page.getByTestId("charging-plan-modal").first();
+      const daySelect = modal.getByTestId("static-plan-day");
+      await expect(daySelect).toBeVisible();
+
+      // the out of range day is offered and selected, not silently dropped
+      await expect(daySelect).toHaveValue(day);
+    });
   });
 
   test.describe("vehicle no soc no capacity", async () => {
@@ -160,11 +195,7 @@ test.describe("vehicle variations", async () => {
 
       const lp1 = await page.getByTestId("loadpoint").first();
 
-      // change vehicle
-      await lp1
-        .getByTestId("change-vehicle")
-        .locator("select")
-        .selectOption("Vehicle no SoC no Capacity");
+      await selectVehicle(lp1, "Vehicle no SoC no Capacity");
 
       // kWh based limit
       await lp1.getByTestId("limit-energy").getByRole("combobox").selectOption("50 kWh");
@@ -183,11 +214,7 @@ test.describe("vehicle variations", async () => {
 
       const lp1 = await page.getByTestId("loadpoint").first();
 
-      // change vehicle
-      await lp1
-        .getByTestId("change-vehicle")
-        .locator("select")
-        .selectOption("Vehicle no SoC with Capacity");
+      await selectVehicle(lp1, "Vehicle no SoC with Capacity");
 
       // kWh based limit
       await lp1.getByTestId("limit-energy").getByRole("combobox").selectOption("50 kWh (+50%)");
@@ -206,11 +233,7 @@ test.describe("vehicle variations", async () => {
 
       const lp1 = await page.getByTestId("loadpoint").first();
 
-      // change vehicle
-      await lp1
-        .getByTestId("change-vehicle")
-        .locator("select")
-        .selectOption("Vehicle with SoC no Capacity");
+      await selectVehicle(lp1, "Vehicle with SoC no Capacity");
 
       // soc based limit
       await lp1.getByTestId("limit-soc").getByRole("combobox").selectOption("80%");
@@ -229,11 +252,7 @@ test.describe("vehicle variations", async () => {
 
       const lp1 = await page.getByTestId("loadpoint").first();
 
-      // change vehicle
-      await lp1
-        .getByTestId("change-vehicle")
-        .locator("select")
-        .selectOption("Vehicle with SoC with Capacity");
+      await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
       // soc based limit
       await lp1.getByTestId("limit-soc").getByRole("combobox").selectOption("80%");
@@ -248,10 +267,7 @@ test.describe("vehicle variations", async () => {
     test("non-standard soc values are visible in dropdown", async ({ page }) => {
       await page.goto("/");
       const lp1 = await page.getByTestId("loadpoint").first();
-      await lp1
-        .getByTestId("change-vehicle")
-        .locator("select")
-        .selectOption("Vehicle with SoC with Capacity");
+      await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
       // create plan with non-standard SoC value via API
       const response = await page.request.post(
@@ -301,11 +317,7 @@ test.describe("vehicle variations", async () => {
 
       const lp2 = await page.getByTestId("loadpoint").last();
 
-      // change vehicle
-      await lp2
-        .getByTestId("change-vehicle")
-        .locator("select")
-        .selectOption("Vehicle no SoC with Capacity");
+      await selectVehicle(lp2, "Vehicle no SoC with Capacity");
 
       // soc based limit
       await lp2.getByTestId("limit-soc").getByRole("combobox").selectOption("80%");
@@ -339,8 +351,7 @@ test.describe("preview", async () => {
 
       const lp1 = await page.getByTestId("loadpoint").first();
 
-      // change vehicle
-      await lp1.getByTestId("change-vehicle").locator("select").selectOption(c.vehicle);
+      await selectVehicle(lp1, c.vehicle);
 
       await lp1.getByTestId("charging-plan").getByRole("button", { name: "none" }).click();
 
@@ -392,11 +403,7 @@ test.describe("warnings", async () => {
 
     const lp1 = await page.getByTestId("loadpoint").first();
 
-    // change vehicle
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Massive Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Massive Capacity");
 
     await lp1.getByTestId("charging-plan").getByRole("button", { name: "none" }).click();
 
@@ -410,23 +417,19 @@ test.describe("warnings", async () => {
 
     const lp1 = await page.getByTestId("loadpoint").first();
 
-    // change vehicle
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await lp1.getByTestId("charging-plan").getByRole("button", { name: "none" }).click();
 
     await expect(page.getByTestId("plan-entry-warnings")).not.toBeVisible();
 
     await page.getByTestId("static-plan-day").selectOption({ index: 0 });
-    await page.getByTestId("static-plan-time").fill("00:01");
+    // start of today is never in the future, 00:01 is during the first minute of the day
+    await page.getByTestId("static-plan-time").fill("00:00");
 
     await expect(page.getByTestId("plan-entry-warnings")).toContainText(
       "Pick a time in the future, Marty."
     );
-    await page.getByTestId("static-plan-time").fill("00:01");
   });
 });
 
@@ -435,10 +438,7 @@ test.describe("repeating", async () => {
     await page.goto("/");
 
     const lp1 = await page.getByTestId("loadpoint").first();
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await lp1.getByTestId("charging-plan").getByRole("button", { name: "none" }).click();
     const modal = await page.getByTestId("charging-plan-modal");
@@ -459,14 +459,122 @@ test.describe("repeating", async () => {
     await expect(modal.getByTestId("plan-entry").first()).not.toContainText("#1");
   });
 
+  test("remove plan keeps weekdays of the following plan", async ({ page }) => {
+    await page.goto("/");
+
+    const lp1 = page.getByTestId("loadpoint").first();
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
+    await lp1.getByTestId("charging-plan-button").click();
+    const modal = page.getByTestId("charging-plan-modal");
+    const plans = modal.getByTestId("plan-entry");
+    const days = plans.nth(1).getByTestId("repeating-plan-weekdays");
+
+    await modal.getByRole("button", { name: "Add repeating plan" }).click();
+    await expect(plans).toHaveCount(2);
+    await modal.getByRole("button", { name: "Add repeating plan" }).click();
+    await expect(plans).toHaveCount(3);
+
+    // change first repeating plan, then remove it
+    await days.getByRole("button").click();
+    await days.getByRole("checkbox", { name: "Monday" }).uncheck();
+    await expect(days.getByRole("button")).toHaveText("Tue – Fri");
+    await days.getByRole("button").click(); // close
+    await plans.nth(1).getByRole("button", { name: "Remove" }).click();
+    await expect(plans).toHaveCount(2);
+
+    await expect(days.getByRole("button")).toHaveText("Mon – Fri");
+    await days.getByRole("button").click();
+    await days.getByRole("checkbox", { name: "Friday" }).uncheck();
+    await expect(days.getByRole("button")).toHaveText("Mon – Thu");
+  });
+
+  test("vehicle change shows weekdays of the new vehicle", async ({ page, context }) => {
+    await page.goto("/");
+
+    const lp1 = page.getByTestId("loadpoint").first();
+    const modal = page.getByTestId("charging-plan-modal");
+    const plans = modal.getByTestId("plan-entry");
+    const days = plans.nth(1).getByTestId("repeating-plan-weekdays");
+
+    // other vehicle without monday
+    await selectVehicle(lp1, "Vehicle with SoC with Massive Capacity");
+    await lp1.getByTestId("charging-plan-button").click();
+    await modal.getByRole("button", { name: "Add repeating plan" }).click();
+    await expect(plans).toHaveCount(2);
+    await days.getByRole("button").click();
+    await days.getByRole("checkbox", { name: "Monday" }).uncheck();
+    await expect(days.getByRole("button")).toHaveText("Tue – Fri");
+    await days.getByRole("button").click(); // close
+    await modal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(modal);
+
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
+    await lp1.getByTestId("charging-plan-button").click();
+    await modal.getByRole("button", { name: "Add repeating plan" }).click();
+    await expect(plans).toHaveCount(2);
+    await expect(days.getByRole("button")).toHaveText("Mon – Fri");
+
+    // change vehicle in another tab while the dialog is open
+    const otherTab = await context.newPage();
+    await otherTab.goto("/");
+    await selectVehicle(
+      otherTab.getByTestId("loadpoint").first(),
+      "Vehicle with SoC with Massive Capacity"
+    );
+
+    await expect(days.getByRole("button")).toHaveText("Tue – Fri");
+    await days.getByRole("button").click();
+    await days.getByRole("checkbox", { name: "Friday" }).uncheck();
+    await expect(days.getByRole("button")).toHaveText("Tue – Thu");
+  });
+
+  test("quick weekday clicks are all saved", async ({ page }) => {
+    let received = "";
+    page.on("websocket", (ws) => {
+      ws.on("framereceived", ({ payload }) => {
+        received += payload.toString();
+      });
+    });
+    await page.goto("/");
+
+    const lp1 = page.getByTestId("loadpoint").first();
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
+    await lp1.getByTestId("charging-plan-button").click();
+    const modal = page.getByTestId("charging-plan-modal");
+    const plans = modal.getByTestId("plan-entry");
+    await modal.getByRole("button", { name: "Add repeating plan" }).click();
+    await expect(plans).toHaveCount(2);
+
+    // hold back saves
+    const saves: (() => void)[] = [];
+    await page.route("**/plan/repeating", async (route) => {
+      await new Promise<void>((resolve) => saves.push(resolve));
+      await route.continue();
+    });
+
+    const days = plans.nth(1).getByTestId("repeating-plan-weekdays");
+    await days.getByRole("button").click();
+    await days.getByRole("checkbox", { name: "Monday" }).click();
+    await days.getByRole("checkbox", { name: "Tuesday" }).click();
+    await expect.poll(() => saves.length).toBe(1);
+
+    // state without monday only arrives after the click on tuesday
+    saves[0]!();
+    await expect.poll(() => received.includes('"weekdays":[2,3,4,5]')).toBe(true);
+    await days.getByRole("checkbox", { name: "Wednesday" }).click();
+
+    await expect.poll(() => saves.length).toBe(2);
+    saves[1]!();
+    await expect.poll(() => saves.length).toBe(3);
+    saves[2]!();
+    await expect.poll(() => received.includes('"weekdays":[4,5]')).toBe(true);
+  });
+
   test("preview static and repeating plan", async ({ page }) => {
     await page.goto("/");
 
     const lp1 = await page.getByTestId("loadpoint").first();
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await lp1.getByTestId("charging-plan").getByRole("button", { name: "none" }).click();
     const modal = await page.getByTestId("charging-plan-modal");
@@ -487,7 +595,6 @@ test.describe("repeating", async () => {
     await modal.getByTestId("repeating-plan-time").fill("11:11");
 
     // with multiple plans, preview shows first plan
-    await page.waitForLoadState("networkidle");
     await expect(modal.getByTestId("plan-preview-title")).toHaveText("Preview plan: #1");
     await expect(modal.getByTestId("target-text")).toContainText("09:00");
 
@@ -512,10 +619,7 @@ test.describe("repeating", async () => {
     await page.goto("/");
 
     const lp1 = await page.getByTestId("loadpoint").first();
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await lp1.getByTestId("charging-plan").getByRole("button", { name: "none" }).click();
     const modal = await page.getByTestId("charging-plan-modal");
@@ -548,7 +652,6 @@ test.describe("repeating", async () => {
     // activate
     await modal.getByTestId("repeating-plan-time").fill("09:22");
     await modal.getByTestId("repeating-plan-active").click();
-    await page.waitForLoadState("networkidle");
 
     // specific weekday and time
     await expect(modal.getByTestId("plan-preview-title")).toHaveText("Next plan: #2");
@@ -562,10 +665,7 @@ test.describe("repeating", async () => {
     const tomorrow = getWeekday(1);
 
     const lp1 = await page.getByTestId("loadpoint").first();
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await lp1.getByTestId("charging-plan").getByRole("button", { name: "none" }).click();
     const modal = await page.getByTestId("charging-plan-modal");
@@ -640,10 +740,7 @@ test.describe("repeating", async () => {
     const tomorrowShort = getWeekday(1, "short");
 
     let lp1 = await page.getByTestId("loadpoint").first();
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await lp1.getByTestId("charging-plan").getByRole("button", { name: "none" }).click();
     const modal = await page.getByTestId("charging-plan-modal").first();
@@ -671,10 +768,7 @@ test.describe("repeating", async () => {
     await page.goto("/");
 
     lp1 = await page.getByTestId("loadpoint").first();
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await lp1
       .getByTestId("charging-plan")
@@ -730,6 +824,24 @@ test.describe("plan strategy", async () => {
     await expect(modal.getByTestId("plan-strategy")).toContainText("cleanest uninterrupted series");
   });
 
+  test("late charging everything: optimization disabled", async ({ page }) => {
+    await page.goto("/");
+    const lp1 = await page.getByTestId("loadpoint").first();
+    await lp1.getByTestId("charging-plan").getByRole("button", { name: "none" }).click();
+    const modal = page.getByTestId("charging-plan-modal");
+    const strategy = modal.getByTestId("plan-strategy");
+    await strategy.getByRole("button", { name: "cheapest" }).click();
+
+    await modal.getByLabel("Late Charging").selectOption("everything");
+    await expect(modal.getByLabel("Optimization")).toBeDisabled();
+    await expect(modal.getByLabel("Optimization")).toHaveText("none");
+    await expect(strategy).toContainText("All charging happens right before departure.");
+
+    await modal.getByLabel("Late Charging").selectOption("no");
+    await expect(modal.getByLabel("Optimization")).toBeEnabled();
+    await expect(strategy).toContainText("cheapest slots");
+  });
+
   test("visible and functional on mobile", async ({ page }) => {
     await page.goto("/");
 
@@ -737,10 +849,7 @@ test.describe("plan strategy", async () => {
     await page.setViewportSize(mobile);
 
     const lp1 = await page.getByTestId("loadpoint").first();
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await lp1.getByTestId("charging-plan").getByRole("button", { name: "none" }).click();
 
@@ -764,6 +873,41 @@ test.describe("plan strategy", async () => {
     await expect(modal.getByLabel("Optimization")).toHaveValue("true");
     await expect(modal.getByLabel("Late Charging")).toHaveValue("3600");
   });
+
+  test("ui loadpoint keeps late charging", async ({ page }) => {
+    const lp = page.getByTestId("loadpoint").last();
+    const planButton = lp.getByTestId("charging-plan").getByRole("button", { name: "none" });
+    const modal = page.getByTestId("charging-plan-modal");
+    const lpModal = page.getByTestId("loadpoint-modal");
+
+    await page.goto("/#/config");
+    await newLoadpoint(page, "Garage");
+    await addDemoCharger(page);
+    await finishLoadpoint(page);
+    await restart(CONFIG);
+
+    // guest vehicle: energy plan, strategy is stored with the loadpoint
+    await page.goto("/");
+    await planButton.click();
+    await modal.getByRole("button", { name: "Strategy" }).click();
+    await modal.getByLabel("Late Charging").selectOption("1 hour");
+    await modal.getByRole("button", { name: "Strategy" }).click();
+    await expect(modal.getByText("1 hour before")).toBeVisible();
+    await modal.getByRole("button", { name: "Close", exact: true }).click();
+    await expectModalHidden(modal);
+
+    // save loadpoint config and restart
+    await page.goto("/#/config");
+    await lp.getByRole("button", { name: "edit" }).click();
+    await expect(lpModal.getByLabel("Title")).toHaveValue("Garage");
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+    await restart(CONFIG);
+
+    await page.goto("/");
+    await planButton.click();
+    await expect(modal.getByText("1 hour before")).toBeVisible();
+  });
 });
 
 test.describe("pause repeating plans", async () => {
@@ -771,10 +915,7 @@ test.describe("pause repeating plans", async () => {
     await page.goto("/");
 
     const lp1 = await page.getByTestId("loadpoint").first();
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await lp1.getByTestId("charging-plan-button").click();
     const modal = await page.getByTestId("charging-plan-modal").first();
@@ -825,10 +966,7 @@ test.describe("pause repeating plans", async () => {
     await page.goto("/");
 
     const lp1 = await page.getByTestId("loadpoint").first();
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await lp1.getByTestId("charging-plan-button").click();
     const modal = await page.getByTestId("charging-plan-modal").first();
@@ -868,10 +1006,7 @@ test.describe("pause repeating plans", async () => {
     await page.goto("/");
 
     const lp1 = await page.getByTestId("loadpoint").first();
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     const tomorrow = getWeekday(1);
     const tomorrowShort = getWeekday(1, "short");
@@ -941,10 +1076,7 @@ test.describe("pause repeating plans", async () => {
     await page.goto("/");
 
     const lp1 = await page.getByTestId("loadpoint").first();
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await lp1.getByTestId("charging-plan-button").click();
     const modal = await page.getByTestId("charging-plan-modal").first();
@@ -1006,10 +1138,7 @@ test.describe("pause repeating plans", async () => {
     const lp1 = await page.getByTestId("loadpoint").first();
 
     // 1. On the main dashboard, select Vehicle 1 ("Vehicle with SoC with Capacity") on the loadpoint
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     // 2. Open the charging plan modal for Vehicle 1
     await lp1.getByTestId("charging-plan-button").click();
@@ -1046,10 +1175,7 @@ test.describe("pause repeating plans", async () => {
     await expect(modal).not.toBeVisible();
 
     // 6. On the main dashboard loadpoint, switch the vehicle dropdown to Vehicle 2 ("Vehicle with SoC with Massive Capacity")
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Massive Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Massive Capacity");
 
     // 7. Open the charging plan modal for Vehicle 2
     await lp1.getByTestId("charging-plan-button").click();
@@ -1092,10 +1218,7 @@ test.describe("pause repeating plans", async () => {
     await expect(modal).not.toBeVisible();
 
     // 13. Switch back to Vehicle 1 on the loadpoint
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     // 14. Open the plan modal, verify Vehicle 1 is still paused, and click Resume
     await lp1.getByTestId("charging-plan-button").click();
@@ -1117,10 +1240,7 @@ test.describe("pause repeating plans", async () => {
     await expect(modal).not.toBeVisible();
 
     // 16. Switch back to Vehicle 2, open the plan modal, and verify Vehicle 2 remains paused
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Massive Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Massive Capacity");
 
     await lp1.getByTestId("charging-plan-button").click();
     await expect(modal).toBeVisible();
@@ -1137,10 +1257,7 @@ test.describe("pause repeating plans", async () => {
     await page.goto("/");
 
     const lp1 = await page.getByTestId("loadpoint").first();
-    await lp1
-      .getByTestId("change-vehicle")
-      .locator("select")
-      .selectOption("Vehicle with SoC with Capacity");
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
 
     await lp1.getByTestId("charging-plan-button").click();
     const modal = page.getByTestId("charging-plan-modal").first();

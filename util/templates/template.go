@@ -4,6 +4,7 @@ import (
 	"bytes"
 	_ "embed"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,22 +12,26 @@ import (
 	"text/template"
 
 	"github.com/Masterminds/sprig/v3"
+	"github.com/samber/lo"
 	"github.com/spf13/cast"
 )
 
 // Template describes is a proxy device for use with cli and automated testing
 type Template struct {
 	Template     string
-	Deprecated   bool           `json:"-"`
+	Deprecated   bool           `json:",omitempty"`
 	Auth         map[string]any `json:",omitempty"` // OAuth parameters (if required)
 	Group        string         `json:",omitempty"` // the group this template belongs to, references groupList entries
 	Covers       []string       `json:",omitempty"` // list of covered outdated template names
 	Link         string         `json:",omitempty"` // integration provider link, can be overridden per product
 	Products     []Product      `json:",omitempty"` // list of products this template is compatible with
 	Capabilities []Capability   `json:"-"`
+	Protocols    []Protocol     `json:",omitempty"` // communication protocols, main one first. Empty list means no communication
+	Cloud        bool           `json:",omitempty"` // requires a vendor or third-party internet service
 	Countries    []CountryCode  `json:",omitempty"` // list of countries supported by this template
 	Requirements Requirements   `json:",omitempty"`
 	Caveats      []Caveat       `json:",omitempty"` // known device limitations
+	Discovery    Discovery      `json:"-"`          // local network discovery hints
 	Params       []Param        `json:",omitempty"`
 	Render       string         `json:"-"` // rendering template
 }
@@ -50,9 +55,6 @@ func (t *Template) UpdateModbusParamsWithDefaults() error {
 		return nil
 	}
 
-	if modbusParam.ID == 0 {
-		modbusParam.ID = cast.ToInt(ConfigDefaults.ModbusDefault(ModbusParamId))
-	}
 	if modbusParam.Baudrate == 0 {
 		modbusParam.Baudrate = cast.ToInt(ConfigDefaults.ModbusDefault(ModbusParamBaudrate))
 	}
@@ -83,6 +85,18 @@ func (t *Template) SortRequiredParamsFirst() error {
 
 // validate the template (only rudimentary for now)
 func (t *Template) Validate() error {
+	return t.validate(false)
+}
+
+func (t *Template) validate(optionalProtocols bool) error {
+	// an explicit empty list means no communication
+	if !optionalProtocols && t.Protocols == nil && !t.Deprecated {
+		return fmt.Errorf("missing protocols, use [] for no communication or a list of: %s", strings.Join(ProtocolStrings(), ", "))
+	}
+	if len(lo.Uniq(t.Protocols)) != len(t.Protocols) {
+		return fmt.Errorf("duplicate protocol: %v", t.Protocols)
+	}
+
 	for _, c := range t.Countries {
 		if !c.IsValid() {
 			return fmt.Errorf("invalid country code: '%s'", c)
@@ -97,6 +111,10 @@ func (t *Template) Validate() error {
 		if l != "" && !strings.HasPrefix(l, "https://") {
 			return fmt.Errorf("invalid link: '%s'", l)
 		}
+	}
+
+	if err := t.Discovery.validate(); err != nil {
+		return err
 	}
 
 	for _, r := range t.Requirements.EVCC {
@@ -119,6 +137,14 @@ func (t *Template) Validate() error {
 			return fmt.Errorf("param %s: description can't be empty", p.Name)
 		}
 
+		for _, text := range []TextLanguage{p.Description, p.Help} {
+			for _, s := range []string{text.Generic, text.DE, text.EN} {
+				if strings.HasPrefix(s, inheritPrefix) {
+					return fmt.Errorf("param %s: no text to append to: '%s'", p.Name, s)
+				}
+			}
+		}
+
 		// bool params are rendered as real booleans, so anything but true/false
 		// would render differently than it appears in the ui. the example is the
 		// default in docs and unit test mode, see Param.DefaultValue.
@@ -128,6 +154,12 @@ func (t *Template) Validate() error {
 			}
 			if v := p.Example; v != "" && v != "true" && v != "false" {
 				return fmt.Errorf("param %s: bool example must be true or false, got '%s'", p.Name, v)
+			}
+		}
+
+		if p.Type == TypeDevice {
+			if _, err := ClassString(p.Class); err != nil {
+				return fmt.Errorf("param %s: device param needs a valid class, got '%s'", p.Name, p.Class)
 			}
 		}
 
@@ -159,6 +191,17 @@ func (t *Template) Validate() error {
 					return fmt.Errorf("param %s: pattern example %q is invalid: pattern=%q", p.Name, example, p.Pattern.Regex)
 				}
 			}
+		}
+	}
+
+	return nil
+}
+
+// ResolveOverrides replaces suffixed params like `maxchargepower+set` by their base param
+func (t *Template) ResolveOverrides() error {
+	for i := range t.Params {
+		if err := ConfigDefaults.resolveOverride(&t.Params[i]); err != nil {
+			return err
 		}
 	}
 
@@ -248,6 +291,43 @@ func (t *Template) ParamByName(name string) (int, Param) {
 		}
 	}
 	return -1, Param{}
+}
+
+// dropStaleKeys removes keys that differ only in case from a param's current spelling
+// if that spelling is present, e.g. keys left over from a renamed param in stored configs
+func (t *Template) dropStaleKeys(other map[string]any) map[string]any {
+	res := maps.Clone(other)
+	for key := range other {
+		if i, p := t.ParamByName(key); i > -1 && key != p.Name {
+			if _, ok := other[p.Name]; ok {
+				delete(res, key)
+			}
+		}
+	}
+	return res
+}
+
+// ValidateUsages ensures that usage-restricted params can match a usage of the template.
+// Templates without usage param use the class name as usage.
+func (t *Template) ValidateUsages(class Class) error {
+	usages := t.Usages()
+	if len(usages) == 0 {
+		usages = []string{class.String()}
+	}
+
+	for _, p := range t.Params {
+		if p.IsDeprecated() || len(p.Usages) == 0 {
+			continue
+		}
+
+		if !slices.ContainsFunc(p.Usages, func(u string) bool {
+			return slices.Contains(usages, u)
+		}) {
+			return fmt.Errorf("param %s: usages %v do not match template usages %v", p.Name, p.Usages, usages)
+		}
+	}
+
+	return nil
 }
 
 // Usages returns the list of supported usages
@@ -350,11 +430,14 @@ func formatValue(val any) string {
 // RenderResult renders the result template to instantiate the proxy
 func (t *Template) RenderResult(class Class, renderMode int, other map[string]any) ([]byte, map[string]any, error) {
 	values := t.Defaults(renderMode)
-	if err := mergeMaps(other, values); err != nil {
+	if err := mergeMaps(t.dropStaleKeys(other), values); err != nil {
 		return nil, values, err
 	}
 
 	t.ModbusValues(renderMode, values)
+
+	// modbus params take part in validation like the template's own params
+	t.ModbusParams("", values)
 
 	res := make(map[string]any)
 
@@ -364,6 +447,11 @@ func (t *Template) RenderResult(class Class, renderMode int, other map[string]an
 			usage = strings.ToLower(cast.ToString(v))
 			break
 		}
+	}
+
+	// classes without usage param (e.g. curtailer) match param usages by class name
+	if usage == "" {
+		usage = class.String()
 	}
 
 	// TODO this is an utterly horrible hack
@@ -425,8 +513,15 @@ func (t *Template) RenderResult(class Class, renderMode int, other map[string]an
 					s = p.yamlQuote(formatValue(val))
 				}
 
+				// validate numeric values, otherwise templates calculate with zero
+				if s != "" {
+					if err := p.validateType(s); err != nil {
+						return nil, nil, fmt.Errorf("%s: %w", p.Name, err)
+					}
+				}
+
 				// validate required fields from yaml
-				if p.IsRequired() && p.IsZero(s) && (renderMode == RenderModeUnitTest || renderMode == RenderModeInstance && !testing.Testing()) {
+				if p.IsRequired() && !p.Readonly && p.IsZero(s) && (renderMode == RenderModeUnitTest || renderMode == RenderModeInstance && !testing.Testing()) {
 					// validate required per usage
 					if len(p.Usages) == 0 || slices.Contains(p.Usages, usage) {
 						return nil, nil, fmt.Errorf("missing required `%s`", p.Name)
@@ -458,8 +553,12 @@ func (t *Template) RenderResult(class Class, renderMode int, other map[string]an
 		base = baseTmpl
 	}
 
-	tmpl, err := FuncMap(template.Must(base.Clone())).Parse(t.Render)
+	tmpl, err := FuncMap(template.Must(base.Clone())).Parse(t.resolveDefaultNames())
 	if err != nil {
+		return nil, res, err
+	}
+
+	if err := t.addDefaultValues(tmpl, res); err != nil {
 		return nil, res, err
 	}
 
@@ -467,4 +566,26 @@ func (t *Template) RenderResult(class Class, renderMode int, other map[string]an
 	err = tmpl.Execute(out, res)
 
 	return bytes.TrimSpace(out.Bytes()), res, err
+}
+
+// DeviceRefs returns the names of other devices referenced by device params, keyed by class
+func (t *Template) DeviceRefs(values map[string]any) map[Class][]string {
+	res := make(map[Class][]string)
+
+	for _, p := range t.Params {
+		if p.Type != TypeDevice {
+			continue
+		}
+
+		class, err := ClassString(p.Class)
+		if err != nil {
+			continue
+		}
+
+		if name, ok := values[p.Name].(string); ok && name != "" {
+			res[class] = append(res[class], name)
+		}
+	}
+
+	return res
 }

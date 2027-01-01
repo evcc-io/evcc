@@ -55,9 +55,12 @@ func testAuth(tmpl Template) error {
 
 	params := make(map[string]any)
 	for _, p := range cc.Params {
-		if _, param := tmpl.ParamByName(p); param.Type == TypeBool {
+		_, param := tmpl.ParamByName(p)
+		switch {
+		case param.Readonly:
+		case param.Type == TypeBool:
 			params[p] = true
-		} else {
+		default:
 			params[p] = "foo"
 		}
 	}
@@ -75,7 +78,14 @@ func testAuth(tmpl Template) error {
 func TestClass(t *testing.T, class Class, instantiate func(t *testing.T, values map[string]any)) {
 	t.Parallel()
 
+	// templates sharing one modbus connection serialize on its lock and largest delay
+	port := 20000
+
 	for _, tmpl := range ByClass(class, WithDeprecated()) {
+		if err := tmpl.ValidateUsages(class); err != nil {
+			t.Error(tmpl.Template+":", err)
+		}
+
 		// set default values for all params
 		values := tmpl.Defaults(RenderModeUnitTest)
 
@@ -85,12 +95,17 @@ func TestClass(t *testing.T, class Class, instantiate func(t *testing.T, values 
 			// we only test one modbus setup
 			if slices.Contains(modbusChoices, ModbusChoiceTCPIP) {
 				values[ModbusKeyTCPIP] = true
+			} else if slices.Contains(modbusChoices, ModbusChoiceUDPMBAP) {
+				values[ModbusKeyUDPMBAP] = true
 			} else if slices.Contains(modbusChoices, ModbusChoiceUDP) {
 				values[ModbusKeyUDP] = true
 			} else {
 				values[ModbusKeyRS485TCPIP] = true
 			}
 			tmpl.ModbusValues(RenderModeUnitTest, values)
+
+			port++
+			values[ModbusParamPort] = port
 		}
 
 		// set the template value which is needed for rendering

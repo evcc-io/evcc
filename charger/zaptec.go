@@ -150,10 +150,31 @@ func NewZaptec(ctx context.Context, user, password, id string, priority bool, pa
 		return nil, err
 	}
 
+	// in stand-alone mode the charger keeps the current limit set in the Zaptec app
+	// and silently ignores current and phase updates from the API
+	res, err := c.statusG.Get()
+	if err != nil {
+		return nil, err
+	}
+
+	if res.ObservationByID(zaptec.IsStandAlone).Bool() {
+		return nil, errors.New("charger is in stand-alone mode: current and phase settings are ignored, disable stand-alone mode in the Zaptec app")
+	}
+
 	inst, err := c.installation()
 
 	switch {
-	case c.version != zaptec.ZaptecGo2:
+	// with passive: true evcc exercises no power control beyond on/off: no current
+	// control, and no phase switching. the latter is two quite different writes:
+	// maxChargePhases on the charger (Go 1/Pro), or threeToOnePhaseSwitchCurrent
+	// on the installation (Go 2)
+	case c.passive:
+		c.log.WARN.Println("phase switching not available: passive mode")
+
+	case c.version == zaptec.ZaptecGo:
+		// no 1p3p
+
+	case c.version == zaptec.ZaptecPro:
 		implement.Has(c, implement.PhaseSwitcher(c.phases1p3p))
 
 	case err != nil:
@@ -192,11 +213,14 @@ func (c *Zaptec) detectVersion() (int, error) {
 		}
 	}
 
-	if capabilities.ProductVariant == "Go2" {
+	switch {
+	case capabilities.ProductVariant == "Go2":
 		return zaptec.ZaptecGo2, nil
+	case capabilities.ProductVariant == "ProMID" || capabilities.DeviceType == "Pro":
+		return zaptec.ZaptecPro, nil
+	default:
+		return zaptec.ZaptecGo, nil
 	}
-
-	return zaptec.ZaptecGo1_Pro, nil
 }
 
 func (c *Zaptec) chargers() ([]zaptec.Charger, error) {
@@ -267,8 +291,9 @@ func (c *Zaptec) Enable(enable bool) error {
 
 	err := c.DoJSON(req, &res)
 
-	// ignore 528: Charging is not Paused nor Scheduled; Resume command cannot be sent
-	if err == nil || res.Code == 528 {
+	// ignore 528 (Go 2) and 520 (Pro): command rejected as it would not change the charger state,
+	// e.g. "Charging is not Paused nor Scheduled; Resume command cannot be sent"
+	if err == nil || res.Code == 520 || res.Code == 528 {
 		c.enabled = enable
 		c.statusG.Reset()
 		return nil
@@ -359,17 +384,25 @@ func (c *Zaptec) ConnectionDuration() (time.Duration, error) {
 		return 0, err
 	}
 
+	// forget the session on real disconnect, otherwise the first identifier of the next plug-in counts as a swap
+	if mode, err := res.ObservationByID(zaptec.ChargerOperationMode).Int(); err == nil && mode == zaptec.OpModeDisconnected {
+		c.session = ""
+		c.sessionStart = time.Time{}
+	}
+
 	var session string
 	if o := res.ObservationByID(zaptec.SessionIdentifier); o != nil {
 		session = o.ValueAsString
 	}
 
-	if session != c.session {
+	// an empty identifier carries no swap information: the observation may be missing
+	// from a single state response or the session may have ended while still plugged in
+	if session != "" && session != c.session {
 		c.session = session
 		c.sessionStart = time.Now()
 	}
 
-	if session == "" {
+	if c.sessionStart.IsZero() {
 		return 0, nil
 	}
 
@@ -406,7 +439,7 @@ func (c *Zaptec) phases1p3p(phases int) error {
 		return err
 	}
 
-	if c.version == zaptec.ZaptecGo1_Pro {
+	if c.version == zaptec.ZaptecPro {
 		// adjust the current by +/- 0.1A; otherwise, the phase change will not happen
 		current, err := res.ObservationByID(zaptec.ChargerMaxCurrent).Float64()
 		if err != nil {
@@ -440,7 +473,7 @@ func (c *Zaptec) phases1p3p(phases int) error {
 }
 
 func (c *Zaptec) switchPhases(phases int) error {
-	if c.version == zaptec.ZaptecGo1_Pro {
+	if c.version == zaptec.ZaptecPro {
 		data := zaptec.Update{
 			MaxChargePhases: &phases,
 		}

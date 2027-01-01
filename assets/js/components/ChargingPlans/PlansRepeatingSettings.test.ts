@@ -27,7 +27,6 @@ const dummyPlans: RepeatingPlan[] = [
     time: "07:00",
     soc: 80,
     active: true,
-    tz: "Europe/Berlin",
   },
 ];
 

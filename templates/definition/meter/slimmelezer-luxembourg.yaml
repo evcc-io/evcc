@@ -7,6 +7,7 @@ requirements:
   description:
     de: Slimmelezer-Geräte in Luxemburg verwenden für verschiedene Sensoren andere Namen.
     en: Slimmelezer devices use different sensor names in Luxembourg.
+protocols: [http]
 params:
   - name: usage
     choice: ["grid"]
@@ -39,6 +40,12 @@ render: |
       jq: .value
       scale: -1000
   energy:
+    source: http
+    uri: http://{{ .host }}/sensor/{{ if eq .firmware ">=2026.1" }}Energy Consumed Luxembourg{{ else }}energy_consumed_luxembourg{{ end }}
+    headers:
+    - content-type: application/json
+    jq: .value
+  returnenergy:
     source: http
     uri: http://{{ .host }}/sensor/{{ if eq .firmware ">=2026.1" }}Energy Produced Luxembourg{{ else }}energy_produced_luxembourg{{ end }}
     headers:

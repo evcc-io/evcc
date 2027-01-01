@@ -21,8 +21,10 @@ type vehicleStruct struct {
 	Title          string              `json:"title"`
 	Icon           string              `json:"icon,omitempty"`
 	Capacity       float64             `json:"capacity,omitempty"`
+	Efficiency     *float64            `json:"efficiency,omitempty"`
 	Phases         int                 `json:"phases,omitempty"`
 	Mode           api.ChargeMode      `json:"mode,omitempty"`
+	AlwaysCharge   api.AlwaysCharge    `json:"alwaysCharge,omitempty"`
 	MinSoc         int                 `json:"minSoc,omitempty"`
 	LimitSoc       int                 `json:"limitSoc,omitempty"`
 	MinCurrent     float64             `json:"minCurrent,omitempty"`
@@ -56,6 +58,11 @@ func (site *Site) publishVehicles() {
 			}
 		}
 
+		var efficiency *float64
+		if eff, ok := v.ChargeGradient().Get().Efficiency(instance.Capacity() * 1e3); ok {
+			efficiency = &eff
+		}
+
 		var pausedUntil *time.Time
 		if ts := v.GetPausedUntil(); !ts.IsZero() {
 			pausedUntil = &ts
@@ -65,8 +72,10 @@ func (site *Site) publishVehicles() {
 			Title:          instance.GetTitle(),
 			Icon:           instance.Icon(),
 			Capacity:       instance.Capacity(),
+			Efficiency:     efficiency,
 			Phases:         instance.Phases(),
 			Mode:           v.GetMode(),
+			AlwaysCharge:   v.GetAlwaysCharge(),
 			MinSoc:         v.GetMinSoc(),
 			LimitSoc:       v.GetLimitSoc(),
 			MinCurrent:     ac.MinCurrent,

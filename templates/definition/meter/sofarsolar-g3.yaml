@@ -17,6 +17,7 @@ requirements:
     de: Zu den Details wie man den Wechselrichter verbindet siehe die Sofar Solar Installations Anleitung von [homeassistant-solax-modbus.readthedocs.io](https://homeassistant-solax-modbus.readthedocs.io/en/latest/sofar-installation/).
     en: For more details on how to establish a connection to the inverter see the Sofar Solar installation doc at [homeassistant-solax-modbus.readthedocs.io](https://homeassistant-solax-modbus.readthedocs.io/en/latest/sofar-installation/).
 capabilities: ["battery-control"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -33,8 +34,8 @@ params:
       en: In case of a BTS storage not the address of a BTS 5K battery module, but the storage tower (BTS 5K-BDU control unit with 1-4 BTS 5K modules).
   - name: defaultmode
     help:
-      de: Gültige Werte sind 0 (Eigenbedarfsmodus), 1 (Nutzungszeitmodus), 2 (Zeitmodus), 4 (Peak-shaving Modus)
-      en: Valid values are 0 (self use), 1 (time of use), 2 (timing mode), 4 (peak-shaving mode)
+      de: ... Gültige Werte sind 0 (Eigenbedarfsmodus), 1 (Nutzungszeitmodus), 2 (Zeitmodus), 4 (Peak-shaving Modus)
+      en: ... Valid values are 0 (self use), 1 (time of use), 2 (timing mode), 4 (peak-shaving mode)
     default: 0 # self use
   - name: externalpower
     type: bool
@@ -46,7 +47,22 @@ params:
       en: Includes all connected external sources, like the power generation of cascaded inverters, into the PV power calculation.
     advanced: true
     usages: ["pv"]
+  - name: slave
+    type: bool
+    description:
+      de: Slave-Wechselrichter
+      en: Slave inverter
+    help:
+      de: Wechselrichter läuft als Slave in einem Master/Slave-Verbund. Die Batterie folgt dem Master und wird nicht direkt gesteuert.
+      en: Inverter runs as slave in a master/slave setup. The battery follows the master and is not controlled directly.
+    advanced: true
+    usages: ["battery"]
   - preset: battery-params
+  - name: maxchargepower+set
+    required: true
+  - name: maxdischargepower+set
+    required: true
+  - name: gridchargepower+set
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -210,6 +226,11 @@ render: |
       {{- end }}
       type: holding
       decode: uint16
+  {{- if not .slave }}
+  {{- $charge := .maxchargepower | int }}
+  {{- $gridcharge := include "gridchargepower-setpoint" . | int }}
+  {{- /* float literals: 2^32 as int (or sprig int64 string) overflows/zeroes on 32-bit, float64 converts to int64 */}}
+  {{- $discharge := mod (sub 4294967296.0 (.maxdischargepower | int)) 4294967296.0 }}
   batterymode:
     source: switch
     switch:
@@ -227,7 +248,7 @@ render: |
               address: 0x1110
               type: writemultiple
               decode: int16
-    - case: 2 # hold
+    - case: 2 # holddischarge
       set:
         source: sequence
         set:
@@ -247,7 +268,7 @@ render: |
           convert: int2bytes
           set:
             source: const
-            value: '0x00000000_00000000_7FFFFFFF'
+            value: '{{ printf "0x00000000_00000000_%08X" $charge }}' # battery max power
             set:
               source: ignore
               error: "modbus: response data size '18' does not match count '4'"
@@ -278,7 +299,7 @@ render: |
           convert: int2bytes
           set:
             source: const
-            value: '0x00000000_7FFFFFFF_7FFFFFFF'
+            value: '{{ printf "0x00000000_%08X_%08X" $gridcharge $gridcharge }}' # battery min/max power
             set:
               source: ignore
               error: "modbus: response data size '18' does not match count '4'"
@@ -289,8 +310,69 @@ render: |
                   address: 0x1187
                   type: writemultiple
                   decode: bytes
-    default:
-      source: error
-      error: ErrNotAvailable
+    - case: 4 # holdcharge
+      set:
+        source: sequence
+        set:
+        - source: const
+          value: 3 # passive
+          set:
+            source: ignore
+            error: "modbus: response data size '18' does not match count '4'"
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 0x1110
+                type: writemultiple
+                decode: int16
+        - source: convert
+          convert: int2bytes
+          set:
+            source: const
+            value: '{{ printf "0x00000000_%08X_00000000" $discharge }}' # battery min power, negative int32, max 0
+            set:
+              source: ignore
+              error: "modbus: response data size '18' does not match count '4'"
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 0x1187
+                  type: writemultiple
+                  decode: bytes
+    - case: 5 # discharge
+      set:
+        source: sequence
+        set:
+        - source: const
+          value: 3 # passive
+          set:
+            source: ignore
+            error: "modbus: response data size '18' does not match count '4'"
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 0x1110
+                type: writemultiple
+                decode: int16
+        - source: convert
+          convert: int2bytes
+          set:
+            source: const
+            value: '{{ printf "0x00000000_%08X_%08X" $discharge $discharge }}' # battery min/max power, negative int32
+            set:
+              source: ignore
+              error: "modbus: response data size '18' does not match count '4'"
+              set:
+                source: modbus
+                {{- include "modbus" . | indent 14 }}
+                register:
+                  address: 0x1187
+                  type: writemultiple
+                  decode: bytes
+  {{- end }}
   {{- include "battery-params" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

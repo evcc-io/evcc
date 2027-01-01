@@ -1,6 +1,7 @@
 import axios, { type AxiosResponse } from "axios";
-import { openLoginModal } from "./components/Auth/auth";
+import { interruptWithLogin } from "./components/Auth/auth";
 import restart from "./restart";
+import { encodeHeaderValue } from "./utils/header";
 
 const { protocol, hostname, port, pathname } = window.location;
 
@@ -35,9 +36,14 @@ const errorInterceptor = (error: any) => {
     return Promise.reject(error);
   }
 
+  // proxy/tunnel errors, backend unreachable, no toast
+  if ([502, 503, 504].includes(error.response?.status)) {
+    return Promise.reject(error);
+  }
+
   // handle unauthorized errors
   if (error.response?.status === 401) {
-    openLoginModal();
+    interruptWithLogin();
     return Promise.reject(error);
   }
 
@@ -54,6 +60,13 @@ const errorInterceptor = (error: any) => {
   return Promise.reject(error);
 };
 api.interceptors.response.use((response) => response, errorInterceptor);
+api.interceptors.request.use((config) => {
+  for (const name of ["X-Admin-Password", "X-Backup-Password"]) {
+    const value = config.headers.get(name);
+    if (typeof value === "string") config.headers.set(name, encodeHeaderValue(value));
+  }
+  return config;
+});
 
 export default api;
 

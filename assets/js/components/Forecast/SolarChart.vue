@@ -14,6 +14,8 @@ import {
 	forecastGrid,
 	forecastXAxes,
 	forecastYAxis,
+	hoverDot,
+	lineDefaults,
 } from "./echarts";
 import colors, { lighterColor } from "@/colors";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
@@ -27,7 +29,6 @@ export default defineComponent({
 	mixins: [formatter, chartMixin],
 	props: {
 		solar: { type: Object as PropType<UiSolarDetails> },
-		rawSolar: { type: Object as PropType<UiSolarDetails> },
 	},
 	computed: {
 		entries(): UiTimeseriesEntry[] {
@@ -37,10 +38,8 @@ export default defineComponent({
 		},
 		combinedMax(): number {
 			let max = 0;
-			for (const src of [this.solar, this.rawSolar]) {
-				for (const e of src?.timeseries || []) {
-					if (e.val > max) max = e.val;
-				}
+			for (const e of this.solar?.timeseries || []) {
+				if (e.val > max) max = e.val;
 			}
 			return max;
 		},
@@ -49,12 +48,7 @@ export default defineComponent({
 		},
 		markPoints(): { coord: [number, number]; value: string }[] {
 			const points: { coord: [number, number]; value: string }[] = [];
-			const days = [
-				{ energy: this.solar?.today?.energy, day: 0 },
-				{ energy: this.solar?.tomorrow?.energy, day: 1 },
-				{ energy: this.solar?.dayAfterTomorrow?.energy, day: 2 },
-			];
-			for (const { energy, day } of days) {
+			for (const [day, { energy }] of (this.solar?.days || []).entries()) {
 				const idx = highestSlotIndexByDay(this.entries, day);
 				if (idx >= 0 && this.entries[idx] && energy) {
 					const entry = this.entries[idx]!;
@@ -82,7 +76,7 @@ export default defineComponent({
 						snapThreshold: 50,
 						lineStyle: { color: "transparent" },
 					},
-					...tooltipStyle(selfColor, () => this.chart),
+					...tooltipStyle(selfColor),
 					formatter: (params: { value: [string, number] }[]) => {
 						const p = params[0];
 						if (!p) return "";
@@ -113,18 +107,9 @@ export default defineComponent({
 						type: "line",
 						data,
 						smooth: true,
-						symbol: "circle",
-						symbolSize: 6,
-						showSymbol: false,
-						lineStyle: { color: selfColor, width: 3 },
+						...hoverDot(selfColor),
+						lineStyle: { color: selfColor, ...lineDefaults },
 						areaStyle: { color: lighterColor(selfColor) },
-						emphasis: {
-							disabled: false,
-							scale: false,
-							lineStyle: { color: selfColor, width: 3 },
-							areaStyle: { color: lighterColor(selfColor) },
-							itemStyle: { color: selfColor, borderColor: selfColor, borderWidth: 2 },
-						},
 						markPoint: markPointLabel(
 							selfColor,
 							this.tooltipVisible ? [] : this.markPoints,

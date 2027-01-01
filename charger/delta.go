@@ -27,6 +27,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/evcc-io/evcc/util/modbus"
 	"github.com/evcc-io/evcc/util/sponsor"
 	"github.com/volkszaehler/mbmd/encoding"
@@ -116,7 +117,7 @@ func NewDelta(ctx context.Context, settings modbus.Settings, connector uint16) (
 	wb := &Delta{
 		log:  log,
 		conn: conn,
-		curr: 6000, // assume min current
+		curr: 6, // assume min current
 	}
 
 	wb.base = connector * 1000
@@ -129,6 +130,11 @@ func NewDelta(ctx context.Context, settings modbus.Settings, connector uint16) (
 	if _, err := wb.conn.ReadInputRegisters(wb.base+deltaRegEvseChargerState, 1); err == nil {
 		wb.statusG = wb.statusDelta
 		wb.statusReasonG = wb.statusReasonDelta
+	}
+
+	// adopt charger state, otherwise heartbeat would disable an enabled charger
+	if wb.enabled, err = wb.Enabled(); err != nil {
+		return nil, fmt.Errorf("enabled: %w", err)
 	}
 
 	b, err := wb.conn.ReadHoldingRegisters(deltaRegCommunicationTimeoutEnabled, 1)
@@ -150,13 +156,7 @@ func NewDelta(ctx context.Context, settings modbus.Settings, connector uint16) (
 }
 
 func (wb *Delta) heartbeat(ctx context.Context, timeout time.Duration) {
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, timeout) {
 		wb.mu.Lock()
 		var curr float64
 		if wb.enabled {
@@ -309,7 +309,7 @@ func (wb *Delta) setCurrent(current float64) error {
 	}
 
 	b := make([]byte, 4)
-	encoding.PutUint32(b, uint32(math.Trunc(230.0*current*float64(activePhases))))
+	encoding.PutUint32(b, uint32(math.Trunc(grid.CurrentToPower(current, activePhases))))
 
 	_, err := wb.conn.WriteMultipleRegisters(wb.base+deltaRegEvseChargingPowerLimit, 2, b)
 

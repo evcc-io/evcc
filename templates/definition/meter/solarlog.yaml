@@ -10,12 +10,13 @@ requirements:
     en: |
       We recommend to use this device for grid power values only, if no other device is available providing this data.
       If you have a home battery installed, please do not use this device at all for grid power values.
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv"]
-  - name: host
-  - name: port
-    default: 502
+  - name: modbus
+    choice: ["tcpip"]
+    id: 1
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -23,16 +24,14 @@ render: |
     source: calc
     add:
     - source: modbus
-      uri: {{ joinHostPort .host .port }}
-      id: 1
+      {{- include "modbus" . | indent 4 }}
       register:
         address: 3502 # Pac
         type: input
         decode: uint32s
       scale: -1
     - source: modbus
-      uri: {{ joinHostPort .host .port }}
-      id: 1
+      {{- include "modbus" . | indent 4 }}
       register:
         address: 3518 # Pac consumption
         type: input
@@ -41,16 +40,14 @@ render: |
   {{- if eq .usage "pv" }}
   power:
     source: modbus
-    uri: {{ joinHostPort .host .port }}
-    id: 1
+    {{- include "modbus" . | indent 2 }}
     register:
       address: 3502 # Pac
       type: input
       decode: uint32s
   energy:
     source: modbus
-    uri: {{ joinHostPort .host .port }}
-    id: 1
+    {{- include "modbus" . | indent 2 }}
     register:
       address: 3516 # total yield
       type: input

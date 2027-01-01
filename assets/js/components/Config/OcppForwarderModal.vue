@@ -7,7 +7,8 @@
 		state-key="ocppforwarder.config"
 		no-buttons
 		:transform-read-values="transformReadValues"
-		:transform-write-values="transformWriteValues"
+		:transform-write-values="rulesWith"
+		@open="open"
 		@changed="$emit('changed')"
 	>
 		<template
@@ -21,20 +22,36 @@
 				save: (close?: boolean) => void;
 			}"
 		>
-			<p v-if="ruleExists" class="mb-3" data-testid="ocppforwarder-status">
+			<p v-if="exists" data-testid="ocppforwarder-status">
 				{{ $t("config.ocppforwarder.status") }}:
-				<span :class="connectionConnected ? 'text-success' : 'text-danger'">{{
-					connectionLabel
-				}}</span>
+				<span :class="connected(values) ? 'text-success' : 'text-danger'">
+					{{ statusLabel(values) }}
+				</span>
 			</p>
 			<div
-				v-if="sessionError"
+				v-if="sessionError(values)"
 				class="alert alert-danger"
 				role="alert"
 				data-testid="ocppforwarder-error"
 			>
-				{{ sessionError }}
+				{{ sessionError(values) }}
 			</div>
+			<FormRow
+				id="ocppforwarderMode"
+				:label="$t('config.ocppforwarder.mode.label')"
+				:help="$t(`config.ocppforwarder.mode.help.${values.mode}`)"
+			>
+				<select id="ocppforwarderMode" v-model="values.mode" class="form-select">
+					<option
+						v-for="option in modeOptions"
+						:key="option.value"
+						:value="option.value"
+						:disabled="option.disabled"
+					>
+						{{ option.label }}
+					</option>
+				</select>
+			</FormRow>
 			<FormRow
 				id="ocppforwarderUpstreamUrl"
 				:label="$t('config.ocppforwarder.upstreamUrl')"
@@ -92,30 +109,13 @@
 					v-model="values.upstreamStationId"
 					type="text"
 					class="form-control"
-					:placeholder="targetStationId"
+					:placeholder="values.stationId"
 					spellcheck="false"
 					autocomplete="off"
 				/>
 			</FormRow>
 			<PropertyCollapsible>
 				<template #advanced>
-					<FormRow
-						id="ocppforwarderReadOnly"
-						:label="$t('config.ocppforwarder.readOnly.label')"
-						:help="getReadOnlyHelp(values.readOnly)"
-					>
-						<div class="d-flex">
-							<input
-								id="ocppforwarderReadOnly"
-								v-model="values.readOnly"
-								class="form-check-input"
-								type="checkbox"
-							/>
-							<label class="form-check-label ms-2" for="ocppforwarderReadOnly">
-								{{ $t("config.ocppforwarder.readOnly.check") }}
-							</label>
-						</div>
-					</FormRow>
 					<FormRow
 						id="ocppforwarderInsecure"
 						:label="$t('config.ocppforwarder.labelInsecure')"
@@ -154,11 +154,11 @@
 						{{ $t("config.general.cancel") }}
 					</button>
 					<button
-						v-if="ruleExists"
+						v-if="exists"
 						type="button"
 						class="btn btn-link text-danger"
 						:disabled="removing"
-						@click="removeRule"
+						@click="remove"
 					>
 						{{ $t("config.general.remove") }}
 					</button>
@@ -191,8 +191,10 @@ import JsonModal from "./JsonModal.vue";
 import FormRow from "./FormRow.vue";
 import PropertyCollapsible from "./PropertyCollapsible.vue";
 import PropertyCertField from "./PropertyCertField.vue";
+import { OCPP_FORWARDER_MODE } from "@/types/evcc";
 import type { OcppForwarderRule, OcppForwarderSession } from "@/types/evcc";
 import { getModal, closeModal } from "@/configModal";
+import { forwardingSession } from "@/utils/ocpp";
 import api from "@/api";
 import store from "@/store";
 
@@ -201,69 +203,81 @@ export default defineComponent({
 	components: { JsonModal, FormRow, PropertyCollapsible, PropertyCertField },
 	emits: ["changed"],
 	data() {
-		return { removing: false };
+		return { index: 0, removing: false };
 	},
 	computed: {
-		// station id the modal is editing, carried via the config modal stack
-		targetStationId(): string {
+		// station the modal is editing, carried via the config modal stack
+		stationId(): string {
 			return getModal("ocppforwarder")?.station || "";
 		},
 		rules(): OcppForwarderRule[] {
 			return store.state?.ocppforwarder?.config || [];
 		},
-		ruleExists(): boolean {
-			return this.rules.some((r) => r.stationId === this.targetStationId);
+		stationRules(): OcppForwarderRule[] {
+			return this.rules.filter((r) => r.stationId === this.stationId);
 		},
-		session(): OcppForwarderSession | undefined {
-			return store.state?.ocppforwarder?.status?.find(
-				(s) => s.chargerId === this.targetStationId
+		sessions(): OcppForwarderSession[] {
+			return store.state?.ocppforwarder?.status || [];
+		},
+		exists(): boolean {
+			return this.index < this.stationRules.length;
+		},
+		// a station has one forwarding above reporting at most
+		aboveReportTaken(): boolean {
+			return this.stationRules.some(
+				(r, i) => i !== this.index && r.mode !== OCPP_FORWARDER_MODE.REPORT
 			);
 		},
-		sessionError(): string | undefined {
-			return this.session?.error;
+		modeOptions(): { value: OCPP_FORWARDER_MODE; label: string; disabled: boolean }[] {
+			const modes = [
+				OCPP_FORWARDER_MODE.REPORT,
+				OCPP_FORWARDER_MODE.AUTHORIZE,
+				OCPP_FORWARDER_MODE.CONTROL,
+			];
+			return modes.map((value) => ({
+				value,
+				label: this.$t(`config.ocppforwarder.mode.${value}`),
+				disabled: this.aboveReportTaken && value !== OCPP_FORWARDER_MODE.REPORT,
+			}));
 		},
-		connectionConnected(): boolean {
-			return !!this.session?.upstreamConnected;
+	},
+	methods: {
+		// a new forwarding takes the position after the station's last one
+		open() {
+			this.index = getModal("ocppforwarder")?.id ?? this.stationRules.length;
 		},
-		connectionLabel(): string {
+		connected(rule: OcppForwarderRule): boolean {
+			return !!forwardingSession(rule, this.sessions)?.upstreamConnected;
+		},
+		sessionError(rule: OcppForwarderRule): string | undefined {
+			return forwardingSession(rule, this.sessions)?.error;
+		},
+		statusLabel(rule: OcppForwarderRule): string {
 			return this.$t(
-				this.connectionConnected
+				this.connected(rule)
 					? "config.ocpp.status.connected"
 					: "config.ocpp.status.configured"
 			);
 		},
-	},
-	methods: {
-		getReadOnlyHelp(readOnly?: boolean): string {
-			return this.$t(`config.ocppforwarder.readOnly.help.${readOnly ? "true" : "false"}`);
+		transformReadValues(): OcppForwarderRule {
+			return (
+				this.stationRules[this.index] || {
+					stationId: this.stationId,
+					upstreamUrl: "",
+					mode: OCPP_FORWARDER_MODE.REPORT,
+				}
+			);
 		},
-		// pick the rule for the target station, or seed a new one prefilled with the station id
-		transformReadValues(rules: OcppForwarderRule[]): OcppForwarderRule {
-			const list = Array.isArray(rules) ? rules : [];
-			const existing = list.find((r) => r.stationId === this.targetStationId);
-			return existing
-				? { ...existing }
-				: {
-						stationId: this.targetStationId,
-						upstreamUrl: "",
-					};
+		// the complete rule list with this forwarding replaced, added or left out
+		rulesWith(rule?: OcppForwarderRule): OcppForwarderRule[] {
+			const own = [...this.stationRules];
+			own.splice(this.index, 1, ...(rule ? [rule] : []));
+			return [...this.rules.filter((r) => r.stationId !== this.stationId), ...own];
 		},
-		// merge the edited rule back into the complete set that gets persisted
-		transformWriteValues(rule: OcppForwarderRule): OcppForwarderRule[] {
-			const list = this.rules.map((r) => ({ ...r }));
-			const index = list.findIndex((r) => r.stationId === rule.stationId);
-			if (index >= 0) {
-				list[index] = rule;
-			} else {
-				list.push(rule);
-			}
-			return list;
-		},
-		async removeRule() {
+		async remove() {
 			this.removing = true;
 			try {
-				const list = this.rules.filter((r) => r.stationId !== this.targetStationId);
-				const res = await api.post("/config/ocppforwarder", list, {
+				const res = await api.post("/config/ocppforwarder", this.rulesWith(), {
 					validateStatus: (code: number) => [200, 202, 400].includes(code),
 				});
 				if (res.status === 200 || res.status === 202) {

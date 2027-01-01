@@ -15,6 +15,15 @@ CREATE TABLE `meters` (
 );
 CREATE UNIQUE INDEX `meters_meter_ts` ON `meters`(`meter`, `ts`);
 
+CREATE TABLE `tariffs` (
+  `ts` integer,
+  `grid` real,
+  `feedin` real,
+  `co2` real,
+  `temperature` real
+);
+CREATE UNIQUE INDEX `idx_tariffs_timestamp` ON `tariffs`(`ts`);
+
 -- entities (name = stable id, title = display label)
 -- home is a virtual entity; evcc resets its title to "home" on boot
 INSERT INTO `entities` (id, `group`, name, title) VALUES (1, 'home', 'home', 'home');
@@ -31,6 +40,8 @@ INSERT INTO `entities` (id, `group`, name, title) VALUES (11, 'meter', 'submeter
 -- leftover from a swapped grid meter device ref
 INSERT INTO `entities` (id, `group`, name, title) VALUES (12, 'grid', 'db:2', 'db:2');
 INSERT INTO `entities` (id, `group`, name, title) VALUES (13, 'meter', 'feedin', 'Feed-in meter');
+INSERT INTO `entities` (id, `group`, name, title) VALUES (14, 'loadpoint', 'carport', 'Carport');
+INSERT INTO `entities` (id, `group`, name, title) VALUES (15, 'loadpoint', 'garage', 'Garage');
 
 -- =====================================================================
 -- API test data: 2026-03-24/25 (existing). Used by the JSON-shape tests.
@@ -113,6 +124,11 @@ INSERT INTO `meters` VALUES (6, 1775556000, 0.075, 0);
 INSERT INTO `meters` VALUES (6, 1775556900, 0.075, 0);
 INSERT INTO `meters` VALUES (6, 1775557800, 0.075, 0);
 INSERT INTO `meters` VALUES (6, 1775558700, 0.075, 0);
+-- solar covers the house that hour, so the consumers have a source
+INSERT INTO `meters` VALUES (4, 1775556000, 0.25, 0);
+INSERT INTO `meters` VALUES (4, 1775556900, 0.25, 0);
+INSERT INTO `meters` VALUES (4, 1775557800, 0.25, 0);
+INSERT INTO `meters` VALUES (4, 1775558700, 0.25, 0);
 
 -- 2026-05-02 → multi-entity PV with stacked peak 7.2 kW. Two PV entities
 -- (east + west) plus a forecast overlay. axisPeak comes from the stacked
@@ -220,3 +236,33 @@ INSERT INTO `meters` VALUES (13, 1776074400, 0, 0.3);
 INSERT INTO `meters` VALUES (13, 1776075300, 0, 0.3);
 INSERT INTO `meters` VALUES (13, 1776076200, 0, 0.3);
 INSERT INTO `meters` VALUES (13, 1776077100, 0, 0.3);
+
+-- 2026-04-14 → consumers priced by their own slots. Solar covers home at noon
+-- (12:00, 12:15 CEST) when Kitchen runs, grid at night (20:00, 20:15) when
+-- Office runs. Grid 0.30, feed-in 0.10 all day: Kitchen 10 ct, Office 30 ct,
+-- Others (half and half) 20 ct, the house average 20 ct.
+INSERT INTO `meters` VALUES (4, 1776160800, 0.4, 0);
+INSERT INTO `meters` VALUES (4, 1776161700, 0.4, 0);
+INSERT INTO `meters` VALUES (1, 1776160800, 0.4, 0);
+INSERT INTO `meters` VALUES (1, 1776161700, 0.4, 0);
+INSERT INTO `meters` VALUES (5, 1776160800, 0.2, 0);
+INSERT INTO `meters` VALUES (5, 1776161700, 0.2, 0);
+INSERT INTO `meters` VALUES (2, 1776189600, 0.4, 0);
+INSERT INTO `meters` VALUES (2, 1776190500, 0.4, 0);
+INSERT INTO `meters` VALUES (1, 1776189600, 0.4, 0);
+INSERT INTO `meters` VALUES (1, 1776190500, 0.4, 0);
+INSERT INTO `meters` VALUES (6, 1776189600, 0.2, 0);
+INSERT INTO `meters` VALUES (6, 1776190500, 0.2, 0);
+INSERT INTO `tariffs` VALUES (1776160800, 0.3, 0.1, NULL, NULL);
+INSERT INTO `tariffs` VALUES (1776161700, 0.3, 0.1, NULL, NULL);
+INSERT INTO `tariffs` VALUES (1776189600, 0.3, 0.1, NULL, NULL);
+INSERT INTO `tariffs` VALUES (1776190500, 0.3, 0.1, NULL, NULL);
+
+-- 2026-04-15 → two loadpoints charging from the grid at noon (12:00, 12:15 CEST):
+-- Carport 0.4 kWh, Garage 0.2 kWh.
+INSERT INTO `meters` VALUES (2, 1776247200, 0.3, 0);
+INSERT INTO `meters` VALUES (2, 1776248100, 0.3, 0);
+INSERT INTO `meters` VALUES (14, 1776247200, 0.2, 0);
+INSERT INTO `meters` VALUES (14, 1776248100, 0.2, 0);
+INSERT INTO `meters` VALUES (15, 1776247200, 0.1, 0);
+INSERT INTO `meters` VALUES (15, 1776248100, 0.1, 0);

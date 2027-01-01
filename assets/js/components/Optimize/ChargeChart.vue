@@ -9,41 +9,60 @@
 import { defineComponent, type PropType } from "vue";
 import {
 	axisNameStyle,
+	boundaryAxis,
 	FONT_FAMILY,
 	forecastYAxis,
+	lineCasing,
 	tooltipStyle,
 	tooltipTable,
 	type TooltipRow,
+	lineDefaults,
 } from "../Forecast/echarts";
-import type { EvoptData } from "./TimeSeriesDataTable.vue";
-import type { BatteryDetail, DeviceColors } from "@/types/evcc";
+import type { BatteryDetail, DemandDetail, DeviceColors } from "@/types/evcc";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
-import echartsChart from "@/mixins/echartsChart";
+import slotChart from "./slotChart";
 import colors from "@/colors";
 import { energyAxisScale, type EnergyAxisScale } from "@/utils/energyAxis";
 import LegendList from "../Sessions/LegendList.vue";
 import type { Legend } from "../Sessions/types";
-import { slotTimes, slotXAxis, formatSlotRange, whToKW, loadpointTitle } from "./chart";
+import {
+	slotXAxis,
+	splitSlots,
+	dayBoundarySeries,
+	formatSlotRange,
+	whToKW,
+	loadpointTitle,
+	demandTitle,
+	transientHoverDot,
+} from "./chart";
 
 const GRID_LABEL = "Grid Power";
 const SOLAR_LABEL = "Solar Forecast";
 
+// one stacked bar series, data in kW
+interface StackEntry {
+	label: string;
+	color: string;
+	data: number[];
+	id?: string;
+}
+
 export default defineComponent({
 	name: "ChargeChart",
 	components: { LegendList },
-	mixins: [formatter, echartsChart],
+	mixins: [formatter, slotChart],
 	props: {
-		evopt: {
-			type: Object as PropType<EvoptData>,
-			required: true,
-		},
 		batteryDetails: {
 			type: Array as PropType<BatteryDetail[]>,
 			required: true,
 		},
-		timestamp: {
-			type: String,
-			default: "",
+		demandDetails: {
+			type: Array as PropType<DemandDetail[]>,
+			default: () => [],
+		},
+		demandColors: {
+			type: Array as PropType<string[]>,
+			default: () => [],
 		},
 		batteryColors: {
 			type: Array as PropType<string[]>,
@@ -53,26 +72,32 @@ export default defineComponent({
 	},
 	computed: {
 		consumptionLabel(): string {
-			return this.$t("main.history.group.consumer");
+			return this.$t("energy.group.consumer");
 		},
 		consumptionColor(): string {
 			return colors.muted || "";
 		},
-		// stack and legend order: loadpoints first, then batteries
-		entryOrder(): number[] {
-			const batteries: number[] = [];
-			const vehicles: number[] = [];
-			this.batteryDetails.forEach((d, i) =>
-				(d.type === "battery" ? batteries : vehicles).push(i)
-			);
-			return [...vehicles, ...batteries];
-		},
-		times(): number[] {
-			return slotTimes(this.timestamp, this.evopt.req.time_series.dt);
+		// stack order from the zero line: fixed loads first (consumption, unmodelled, heating),
+		// flexible ones outer (charging loadpoints, home batteries)
+		stackEntries(): StackEntry[] {
+			// the summed gt when there is no breakdown
+			const details: DemandDetail[] = this.demandDetails.length
+				? this.demandDetails
+				: [{ type: "home", values: this.evopt.req.time_series.gt }];
+			return [
+				...details.map((d, i) => ({
+					label: demandTitle(d, this.consumptionLabel),
+					color: this.demandColors[i] || this.consumptionColor,
+					data: this.split(d.values).map(this.toKW),
+					id: d.title ? loadpointTitle(d) : undefined,
+				})),
+				...this.batteryEntries("vehicle"),
+				...this.batteryEntries("battery"),
+			];
 		},
 		gridPower(): number[] {
-			const gridImport = this.evopt.res.grid_import || [];
-			const gridExport = this.evopt.res.grid_export || [];
+			const gridImport = this.split(this.evopt.res.grid_import || []);
+			const gridExport = this.split(this.evopt.res.grid_export || []);
 			return gridImport.map((imp, i) => {
 				const importKW = this.toKW(imp, i);
 				const exportKW = this.toKW(gridExport[i] || 0, i);
@@ -88,56 +113,43 @@ export default defineComponent({
 			return energyAxisScale(peak * 1000);
 		},
 		chartSeries(): Record<string, unknown>[] {
+			const grid = {
+				name: GRID_LABEL,
+				type: "line",
+				z: 4,
+				data: this.gridPower,
+				smooth: 0.2,
+				...transientHoverDot(colors.grid || ""),
+				lineStyle: { color: colors.grid || "", ...lineDefaults },
+			};
+			const solar = {
+				name: SOLAR_LABEL,
+				type: "line",
+				z: 4,
+				data: this.split(this.evopt.req.time_series.ft).map(this.toKW),
+				smooth: 0.2,
+				...transientHoverDot(colors.forecast || ""),
+				lineStyle: { color: colors.forecast || "", ...lineDefaults },
+			};
 			const series: Record<string, unknown>[] = [
-				{
-					name: GRID_LABEL,
-					type: "line",
-					z: 4,
-					data: this.gridPower,
-					showSymbol: false,
-					smooth: 0.2,
-					lineStyle: { color: colors.grid || "", width: 2 },
-					itemStyle: { color: colors.grid || "" },
-					emphasis: { disabled: true },
-				},
-				{
-					name: SOLAR_LABEL,
-					type: "line",
-					z: 4,
-					data: this.evopt.req.time_series.ft.map(this.toKW),
-					showSymbol: false,
-					smooth: 0.2,
-					lineStyle: { color: colors.self || "", width: 3 },
-					itemStyle: { color: colors.self || "" },
-					emphasis: { disabled: true },
-				},
-				{
-					name: this.consumptionLabel,
+				dayBoundarySeries(this.times),
+				lineCasing(grid, 3),
+				grid,
+				lineCasing(solar, 3),
+				solar,
+				...this.stackEntries.map((e) => ({
+					name: e.label,
 					type: "bar",
 					stack: "charge",
-					data: this.evopt.req.time_series.gt.map(this.toKW),
-					itemStyle: { color: this.consumptionColor },
+					// one path per series instead of an svg element per slot. Stacking works in
+					// large mode despite the outdated TODO in echarts' barGrid layout
+					large: true,
+					largeThreshold: 0,
+					data: e.data,
+					itemStyle: { color: e.color },
 					emphasis: { disabled: true },
-				},
+				})),
 			];
-			this.entryOrder.forEach((index) => {
-				const battery = this.evopt.res.batteries[index];
-				if (!battery) return;
-				// charging positive, discharging negative; one of both is always zero
-				const power = battery.charging_power.map((charging, i) => {
-					const chargingKW = this.toKW(charging, i);
-					const dischargingKW = this.toKW(battery.discharging_power[i] || 0, i);
-					return chargingKW > 0 ? chargingKW : -dischargingKW;
-				});
-				series.push({
-					name: this.getBatteryTitle(index),
-					type: "bar",
-					stack: "charge",
-					data: power,
-					itemStyle: { color: this.batteryColors[index] },
-					emphasis: { disabled: true },
-				});
-			});
 			return series;
 		},
 		chartOption(): Record<string, unknown> {
@@ -151,15 +163,15 @@ export default defineComponent({
 						type: "line",
 						lineStyle: { color: colors.muted || "", opacity: 0.4 },
 					},
-					// no chart anchor: category-axis values are scalars, convertToPixel
-					// would choke on them; follow the pointer instead
 					...tooltipStyle(colors.text || ""),
 					formatter: this.tooltipFormatter,
 				},
-				xAxis: slotXAxis(this.times, this.weekdayShort),
+				xAxis: [slotXAxis(this.times, this.weekdayShort), boundaryAxis(this.times.length)],
 				yAxis: forecastYAxis({
 					min: undefined,
 					position: "right",
+					// the day boundary value axis contains 0, keep the axis on the right
+					axisLine: { show: false, onZero: false },
 					splitNumber: 5,
 					name: this.axisScale.unit,
 					...axisNameStyle(),
@@ -175,48 +187,58 @@ export default defineComponent({
 		legends(): Legend[] {
 			const legends: Legend[] = [
 				{ label: GRID_LABEL, color: colors.grid || "", value: "", type: "line" },
-				{ label: SOLAR_LABEL, color: colors.self || "", value: "", type: "line" },
-				{
-					label: this.consumptionLabel,
-					color: this.consumptionColor,
+				{ label: SOLAR_LABEL, color: colors.forecast || "", value: "", type: "line" },
+				...this.stackEntries.map((e) => ({
+					label: e.label,
+					color: e.color,
 					value: "",
-					type: "area",
-				},
+					type: "area" as const,
+					id: e.id,
+				})),
 			];
-			this.entryOrder.forEach((i) => {
-				const detail = this.batteryDetails[i];
-				if (!detail) return;
-				legends.push({
-					label: this.getBatteryTitle(i),
-					color: this.batteryColors[i] || "",
-					value: "",
-					type: "area",
-					id: detail.type === "vehicle" ? loadpointTitle(detail) : undefined,
-				});
-			});
 			return legends;
 		},
 	},
 	methods: {
+		split(values: number[]): number[] {
+			return splitSlots(values, this.parents);
+		},
 		toKW(wh: number, index: number): number {
-			return whToKW(wh, this.evopt.req.time_series.dt[index] || 0);
+			return whToKW(wh, this.dt[index] || 0);
 		},
 		formatValue(value: number): string {
 			return this.fmtW(value * 1000, POWER_UNIT.AUTO);
 		},
-		getBatteryTitle(index: number): string {
-			const detail = this.batteryDetails[index];
-			return detail ? detail.title || detail.name : `Battery ${index + 1}`;
+		batteryEntries(type: BatteryDetail["type"]): StackEntry[] {
+			return this.batteryDetails.flatMap((detail, index) => {
+				const battery = this.evopt.res.batteries[index];
+				if (detail.type !== type || !battery) return [];
+				// charging positive, discharging negative; one of both is always zero
+				const discharging = this.split(battery.discharging_power);
+				const data = this.split(battery.charging_power).map((charging, i) => {
+					const chargingKW = this.toKW(charging, i);
+					const dischargingKW = this.toKW(discharging[i] || 0, i);
+					return chargingKW > 0 ? chargingKW : -dischargingKW;
+				});
+				return [
+					{
+						label: detail.title || detail.name,
+						color: this.batteryColors[index] || "",
+						data,
+						id: type === "vehicle" ? loadpointTitle(detail) : undefined,
+					},
+				];
+			});
 		},
 		tooltipFormatter(
 			params: { dataIndex: number; seriesName?: string; value?: number }[]
 		): string {
 			const arr = Array.isArray(params) ? params : [params];
 			if (!arr.length) return "";
-			const dt = this.evopt.req.time_series.dt;
-			const head = formatSlotRange(this.times, dt, arr[0]!.dataIndex);
+			const head = formatSlotRange(this.times, this.dt, arr[0]!.dataIndex);
 			const rows: TooltipRow[] = arr
 				.filter((p) => p.value != null && !Number.isNaN(p.value))
+				.filter((p) => !p.seriesName?.endsWith("-casing"))
 				.map((p) => {
 					const value = p.value as number;
 					if (p.seriesName === GRID_LABEL) {

@@ -3,6 +3,7 @@ package charger
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strings"
@@ -22,6 +23,8 @@ type VehicleApi struct {
 	geofenceEnabled        bool
 	lat, lon, radius       float64
 	cacheRefreshExpectedAt time.Time
+	vehicle                api.Vehicle
+	status                 api.ChargeStatus // last status reported by the awake vehicle
 }
 
 func init() {
@@ -54,21 +57,23 @@ func NewVehicleApiFromConfig(other map[string]any) (api.Charger, error) {
 }
 
 // asleep maps a vehicle api's sleeping response to api.ErrAsleep so the loadpoint
-// can trigger the existing wake-up logic. Proxies like TeslaBleHttpProxy answer
-// HTTP 503 with a json body stating the reason.
+// can trigger the existing wake-up logic.
 func asleep(err error) error {
 	var se *request.StatusError
-	if !errors.As(err, &se) || !se.HasStatus(http.StatusServiceUnavailable) {
+	if !errors.As(err, &se) || !se.HasStatus(http.StatusServiceUnavailable, http.StatusRequestTimeout) {
 		return err
 	}
 
 	var res struct {
+		Error    string
 		Response struct {
 			Reason string
 		}
 	}
 
-	if json.Unmarshal(se.Body(), &res) == nil && strings.Contains(strings.ToLower(res.Response.Reason), "sleep") {
+	if json.Unmarshal(se.Body(), &res) == nil &&
+		(se.HasStatus(http.StatusServiceUnavailable) && strings.Contains(strings.ToLower(res.Response.Reason), "sleep") ||
+			se.HasStatus(http.StatusRequestTimeout) && strings.Contains(res.Error, "vehicle unavailable")) {
 		return api.ErrAsleep
 	}
 
@@ -88,10 +93,23 @@ func (c *VehicleApi) isVehicleAtHome(vehicle api.Vehicle) (bool, error) {
 
 	lat, lon, err := v.Position()
 	if err != nil {
+		if errors.Is(err, api.ErrNotAvailable) {
+			return false, fmt.Errorf("geofence: vehicle position %w", err)
+		}
 		return false, asleep(err)
 	}
 
 	return c.distance(lat, lon) <= c.radius, nil
+}
+
+// asleepStatus is the status reported while the vehicle sleeps: a vehicle last seen
+// disconnected stays disconnected (plugging in wakes it), otherwise report connected
+// so the loadpoint wakes it
+func (c *VehicleApi) asleepStatus() api.ChargeStatus {
+	if c.status == api.StatusA {
+		return api.StatusA
+	}
+	return api.StatusB
 }
 
 // Status implements the api.Charger interface
@@ -105,13 +123,17 @@ func (c *VehicleApi) Status() (api.ChargeStatus, error) {
 		return api.StatusA, nil // No vehicle = disconnected
 	}
 
+	// forget the status of a previous vehicle
+	if vehicle != c.vehicle {
+		c.vehicle, c.status = vehicle, api.StatusNone
+	}
+
 	// Check if vehicle is at the charger (trying to use geofencing)
 	atHome, err := c.isVehicleAtHome(vehicle)
 	if err != nil {
-		// position unknown while asleep: report connected so the loadpoint wakes the
-		// vehicle, the geofence is re-evaluated once it responds again
+		// position unknown while asleep, the geofence is re-evaluated once it responds again
 		if errors.Is(err, api.ErrAsleep) {
-			return api.StatusB, nil
+			return c.asleepStatus(), nil
 		}
 		return api.StatusA, err
 	}
@@ -135,16 +157,17 @@ func (c *VehicleApi) Status() (api.ChargeStatus, error) {
 
 	status, err := v.Status()
 	if err != nil {
-		// asleep: report connected so the loadpoint's setLimit path can wake the vehicle
 		if errors.Is(asleep(err), api.ErrAsleep) {
-			return api.StatusB, nil
+			return c.asleepStatus(), nil
 		}
 		return api.StatusNone, err
 	}
 
 	if status == api.StatusA || !atHome {
-		return api.StatusA, nil
+		status = api.StatusA
 	}
+
+	c.status = status
 
 	return status, nil
 }

@@ -20,7 +20,7 @@ func yamlQuote(value string) string {
 
 	// quote multi-line strings with "" and convert line breaks to literal \n
 	if strings.Contains(value, "\n") {
-		return `"` + strings.ReplaceAll(value, "\n", "\\n") + `"`
+		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(value) + `"`
 	}
 
 	input := fmt.Sprintf("key: %s", value)

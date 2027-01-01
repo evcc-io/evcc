@@ -17,12 +17,14 @@ import {
 	tooltipStyle,
 	tooltipTable,
 	type TooltipRow,
+	lineDefaults,
 } from "./echarts";
 import echartsChart from "@/mixins/echartsChart";
 import formatter from "@/mixins/formatter";
 import colors, { dimColor } from "@/colors";
 import LegendList from "./LegendList.vue";
 import type { Legend, PERIODS, Session } from "./types.ts";
+import { dateParts } from "@/utils/time";
 
 interface Dataset {
 	label: string;
@@ -57,8 +59,8 @@ export default defineComponent({
 				return { labels: [], datasets: [] };
 			}
 
-			const firstYear = this.firstDay.getFullYear();
-			const lastYear = this.lastDay.getFullYear();
+			const firstYear = dateParts(this.firstDay).year;
+			const lastYear = dateParts(this.lastDay).year;
 
 			const result: Record<string, Record<string, { self: number; grid: number }>> = {};
 
@@ -77,9 +79,9 @@ export default defineComponent({
 
 			// Populate with actual data
 			this.sessions.forEach((session) => {
-				const date = new Date(session.created);
-				const year = `${date.getFullYear()}`;
-				const month = `${date.getMonth() + 1}`;
+				const date = dateParts(new Date(session.created));
+				const year = `${date.year}`;
+				const month = `${date.month + 1}`;
 
 				const charged = session.chargedEnergy;
 				const self = (charged / 100) * session.solarPercentage;
@@ -109,7 +111,7 @@ export default defineComponent({
 			});
 
 			const labels = Object.keys(result[firstYear] || {}).map((month) =>
-				this.fmtMonth(new Date(firstYear, parseInt(month) - 1, 1), true)
+				this.fmtMonthByIndex(parseInt(month) - 1, "short")
 			);
 
 			return {
@@ -199,7 +201,7 @@ export default defineComponent({
 						data: datasets.map((dataset) => ({
 							name: dataset.label,
 							value: dataset.data,
-							lineStyle: { color: dataset.borderColor, width: 4 },
+							lineStyle: { color: dataset.borderColor, ...lineDefaults },
 							itemStyle: { color: dataset.borderColor },
 							areaStyle:
 								singleYear && dataset.borderColor

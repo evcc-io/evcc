@@ -24,4 +24,11 @@ test.describe("fatal", async () => {
     await expect(offline.getByRole("button", { name: "Restart" })).toBeVisible();
     await stop(instance);
   });
+  test("no setup wizard", async ({ page }) => {
+    const instance = await start("fatal-db.evcc.yaml", null, ["--disable-auth"]);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Startup Error" })).toBeVisible();
+    await expect(page.getByTestId("onboarding-modal")).not.toBeVisible();
+    await stop(instance);
+  });
 });

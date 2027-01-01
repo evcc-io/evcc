@@ -47,48 +47,65 @@ clean::
 install::
 	go install tool
 
-install-ui::
-	vp install
+# prefer the repo-local vp, fall back to global. Windows: run it via sh, cmd.exe can't run the local path
+VP ?= $(if $(wildcard node_modules/.bin/vp),$(if $(filter Windows_NT,$(OS)),sh )node_modules/.bin/vp,vp)
 
-ui::
-	vp run build
+# verify vp is Vite+ before running ui tasks
+check-vp::
+	@command -v $(VP) >/dev/null || { echo "vp not found, run 'npm ci' or see https://viteplus.dev/guide/#install-vp" >&2; exit 1; }
+	@$(VP) --version 2>/dev/null | grep -q '^vp v' || { echo "$(VP) is not Vite+, run 'npm ci' or see https://viteplus.dev/guide/#install-vp" >&2; exit 1; }
+
+install-ui:: check-vp
+	$(VP) install
+
+ui:: check-vp
+	$(VP) run build
 
 assets::
 	go generate ./...
 
-openapi::
-	vp run openapi
+openapi:: check-vp
+	$(VP) run openapi
+
+# update the embedded IEEE vendor registry, the registry rejects the Go http client
+oui-update::
+	cd util/discovery && \
+	curl -sSfL --remote-name-all https://standards-oui.ieee.org/oui/oui.csv https://standards-oui.ieee.org/oui28/mam.csv https://standards-oui.ieee.org/oui36/oui36.csv && \
+	go run oui_generate.go oui.csv mam.csv oui36.csv && \
+	rm oui.csv mam.csv oui36.csv
+	@echo "Registry updated. Ask an agent to review the template discovery hints, see docs/agents/discovery-hints.md"
 
 docs::
 	go generate github.com/evcc-io/evcc/util/templates/...
 
 lint::
 	golangci-lint run
-	go tool modernize -test -c 0 -stringsbuilder=false -omitzero=false ./...
 
 modernize:
-	go tool modernize -test -fix -stringsbuilder=false -omitzero=false ./...
+	golangci-lint run --enable-only modernize --fix
 
-lint-ui::
-	vp run lint
+lint-ui:: check-vp
+	$(VP) run lint
 
 license::
-	go run github.com/google/go-licenses/v2@latest check \
+	go tool go-licenses check \
 	--ignore github.com/evcc-io/evcc/node_modules \
 	--ignore github.com/cespare/xxhash \
 	--ignore github.com/coder/websocket \
 	--ignore github.com/cronokirby/saferith \
+	--ignore filippo.io/nistec \
 	--ignore github.com/modern-go/reflect2 \
 	--ignore github.com/prometheus/client_golang \
+	--ignore github.com/segmentio/asm \
 	--ignore golang.org/x \
 	--allowed_licenses=MIT,Apache-2.0,BSD-0-Clause,BSD-2-Clause,BSD-3-Clause,ISC,LGPL-2.1,EPL-2.0,MPL-2.0 \
 	./...
 
-license-ui::
-	vp run license
+license-ui:: check-vp
+	$(VP) run license
 
-test-ui::
-	vp run test
+test-ui:: check-vp
+	$(VP) run test
 
 test::
 	@echo "Running testsuite"

@@ -1,0 +1,69 @@
+template: vwgroup-datahub
+covers: ["drivesomethinggreater"]
+deprecated: true
+products:
+  - brand: Volkswagen
+    description:
+      generic: EU Data Act
+  - brand: Audi
+    description:
+      generic: EU Data Act
+  - brand: Škoda
+    description:
+      generic: EU Data Act
+  - brand: Seat
+    description:
+      generic: EU Data Act
+  - brand: Cupra
+    description:
+      generic: EU Data Act
+requirements:
+  description:
+    de: |
+      Nutzt die im Rahmen des EU Data Act bereitgestellten Fahrzeugdaten über das
+      [VW-Konzern-Portal](https://eu-data-act.vwgroup-datahub.com). Die Anmeldung
+      erfolgt mit den Zugangsdaten der jeweiligen Marken-App (We Connect, myAudi,
+      MyŠkoda, SEAT/CUPRA Connect).
+
+      Voraussetzung (einmalig im Browser): im Portal anmelden, die Einwilligung
+      bestätigen, das Fahrzeug verknüpfen und eine fortlaufende Datenanfrage
+      (alle 15 Minuten) aktivieren. Ohne diese Aktivierung liefert das Portal
+      keine Daten. Die Daten werden ca. alle 15 Minuten im Portal bereitgestellt.
+    en: |
+      Uses the vehicle data provided under the EU Data Act through the [VW group
+      portal](https://eu-data-act.vwgroup-datahub.com). Log in with the credentials
+      of the respective brand app (We Connect, myAudi, MyŠkoda, SEAT/CUPRA Connect).
+
+      Prerequisite (one-time, in a browser): log in to the portal, confirm the
+      consent screen, link the vehicle and enable a continuous data request
+      (every 15 minutes). Without this activation the portal returns no data.
+      Data is provided on the portal roughly every 15 minutes.
+params:
+  - preset: vehicle-base
+  - name: brand
+    type: choice
+    choice: ["Volkswagen", "Audi", "Skoda", "Seat", "Cupra"]
+    required: true
+    description:
+      de: Marke
+      en: Brand
+  - name: coarsecurrent
+    advanced: true
+    deprecated: true
+  - name: welcomecharge
+    advanced: true
+    deprecated: true
+  - name: streaming
+    deprecated: true
+  - preset: vehicle-online
+render: |
+  type: vwgroup-datahub
+  brand: {{ .brand }}
+  {{- if eq .brand "Cupra" }}
+  sockeys:
+    - ac1108b1-b8cc-3db9-a663-03d387e42223 # battery_level_HV.value, battery_state_report.soc lags
+  limitkeys:
+    - b3b04f31-b10e-38aa-b8ad-c0da7c06caea # settings.target_soc, the other key is always 100
+  {{- end }}
+  {{ include "base" . }}
+  {{ include "features" (merge (dict "basefeatures" (list "streaming")) .) }}
