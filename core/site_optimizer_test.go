@@ -1315,7 +1315,10 @@ func TestOptimizerChargingStrategy(t *testing.T) {
 }
 
 func TestEndOfHorizonValue(t *testing.T) {
-	const eta = 0.9
+	const (
+		eta   = 0.9
+		later = 0.4
+	)
 
 	for _, tc := range []struct {
 		name      string
@@ -1323,14 +1326,40 @@ func TestEndOfHorizonValue(t *testing.T) {
 		canExport bool
 		want      float32
 	}{
-		{"battery, export below import", 0.3, 0.08, true, 0.3 * eta * 0.99},
-		{"battery, export above import", 0.3, 0.33, true, 0.33 / eta * 1.01},
+		{"battery, export below import", 0.3, 0.08, true, later * eta * 0.99},
+		{"battery, export above later", 0.3, 0.45, true, 0.45 / eta * 1.01},
 		{"vehicle, export below import", 0.3, 0.08, false, 0.3 * eta * 0.99},
 		{"vehicle, export above import", 0.3, 0.33, false, 0.3 * eta * 0.99},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := endOfHorizonValue([]float32{tc.pN, 2 * tc.pN}, []float32{tc.pE, 2 * tc.pE}, eta, tc.canExport)
+			got := endOfHorizonValue([]float32{tc.pN, 2 * tc.pN}, []float32{tc.pE, 2 * tc.pE}, later, eta, tc.canExport)
 			assert.InDelta(t, tc.want, got, 1e-6)
+		})
+	}
+}
+
+func TestPriceBeyondHorizon(t *testing.T) {
+	const day = 96
+
+	// one price per day: 0.1, 0.2, 0.3
+	grid := make(api.Rates, 3*day)
+	for i := range grid {
+		grid[i].Value = float64(1+i/day) / 10
+	}
+
+	for _, tc := range []struct {
+		name   string
+		known  int
+		minLen int
+		want   float32
+	}{
+		{"short horizon, nothing beyond", 48, 48, 0.1e-3},
+		{"last day of the horizon", 2 * day, 2 * day, 0.2e-3},
+		{"day after the horizon", 3 * day, day, 0.2e-3},
+		{"less than a day beyond", day + 60, day, 0.2e-3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.InDelta(t, tc.want, priceBeyondHorizon(grid[:tc.known], tc.minLen), 1e-9)
 		})
 	}
 }

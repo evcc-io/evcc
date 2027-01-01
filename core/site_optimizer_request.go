@@ -48,14 +48,24 @@ type demandDetail struct {
 	Values []float32  `json:"values"`
 }
 
-// endOfHorizonValue is the Wh value of energy left in storage at the end of the horizon, floored
-// at pE/eta for storage that can export: charging surplus only stores eta Wh per Wh
-func endOfHorizonValue(pN, pE []float32, eta float32, canExport bool) float32 {
-	pa := lo.Min(pN) * eta * 0.99
-	if canExport {
-		pa = max(pa, lo.Min(pE)/eta*1.01)
+// endOfHorizonValue is the Wh value of energy left in storage at the end of the horizon. A home battery
+// replaces import at the later price, floored at pE/eta: charging surplus only stores eta Wh per Wh
+func endOfHorizonValue(pN, pE []float32, later, eta float32, canExport bool) float32 {
+	if !canExport {
+		// below the lowest price, a vehicle must not charge from grid without demand
+		return lo.Min(pN) * eta * 0.99
 	}
-	return pa
+	return max(later*eta*0.99, lo.Min(pE)/eta*1.01)
+}
+
+// priceBeyondHorizon estimates the grid price per Wh after the horizon: the median of the last
+// known day, which reaches up to a day past the horizon
+func priceBeyondHorizon(grid api.Rates, minLen int) float32 {
+	day := int(24 * slotsPerHour)
+	end := min(len(grid), minLen+day)
+	values := lo.Map(grid[max(0, end-day):end], func(r api.Rate, _ int) float64 { return r.Value })
+	median, _ := percentileOf(values, 0.5, 1)
+	return float32(median * 0.001)
 }
 
 // optimizerBattery pairs a battery request entry with its device detail
@@ -266,9 +276,10 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 		capDemandAtImportLimit(batteries, req.TimeSeries.Gt, req.TimeSeries.Ft, dt, req.Grid.PMaxImp)
 	}
 
+	later := priceBeyondHorizon(grid, minLen)
 	for _, b := range batteries {
 		// vehicles cannot export
-		b.cfg.PA = endOfHorizonValue(req.TimeSeries.PN, req.TimeSeries.PE, etaC(&b.cfg), b.detail.loadpoint == nil)
+		b.cfg.PA = endOfHorizonValue(req.TimeSeries.PN, req.TimeSeries.PE, later, etaC(&b.cfg), b.detail.loadpoint == nil)
 		req.Batteries = append(req.Batteries, b.cfg)
 		details.BatteryDetails = append(details.BatteryDetails, b.detail)
 	}
