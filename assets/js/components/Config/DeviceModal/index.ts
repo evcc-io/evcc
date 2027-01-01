@@ -76,6 +76,12 @@ export type TemplateParam = {
   Usage?: string; // context the nested device modal opens with, e.g. "heating"
 };
 
+// value is only set while the field still holds what the service returned
+export interface AutoFilled {
+  request: string;
+  value?: string;
+}
+
 export type ParamService = {
   name: string;
   service: string;
