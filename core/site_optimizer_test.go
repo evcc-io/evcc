@@ -1027,10 +1027,12 @@ func TestBatteryRequestGridModes(t *testing.T) {
 
 	site := &Site{log: util.NewLogger("foo"), batteryGridDischarge: true}
 	capacity, soc := 10.0, 50.0
-	m := types.Measurement{Capacity: &capacity, Soc: &soc}
+	m := types.Measurement{Capacity: &capacity, Soc: &soc, Efficiency: new(0.81)}
 
 	req, _ := site.batteryRequest(newBatteryDevice(t, api.BatteryNormal, api.BatteryHoldDischarge, api.BatteryCharge), m, nil, 8, 15*time.Minute)
 	assert.True(t, req.ChargeFromGrid)
+	assert.InDelta(t, 0.9, req.EtaC, 1e-6, "round trip efficiency is split evenly")
+	assert.InDelta(t, 0.9, req.EtaD, 1e-6)
 	assert.False(t, req.DischargeToGrid, "grid discharge opt-in must not apply to a battery without discharge mode")
 
 	req, _ = site.batteryRequest(newBatteryDevice(t, api.BatteryNormal, api.BatteryDischarge), m, nil, 8, 15*time.Minute)

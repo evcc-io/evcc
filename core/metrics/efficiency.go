@@ -109,15 +109,18 @@ func roundTrip(ww []socWindow) float64 {
 }
 
 // RoundTripEfficiency returns the battery's round trip efficiency as metered over the
-// days before the day of now, the default with an error
+// days before the day of now, the default with an error. Read from the database once a day.
 func (c *Collector) RoundTripEfficiency(now time.Time) (float64, error) {
 	day := dayStart(now)
-	ww, err := socWindows(c.entity.Id, day.AddDate(0, 0, -efficiencyDays), day)
-	if err != nil {
-		return batteryEfficiency, err
+	if !day.Equal(c.etaDay) {
+		ww, err := socWindows(c.entity.Id, day.AddDate(0, 0, -efficiencyDays), day)
+		if err != nil {
+			return batteryEfficiency, err
+		}
+		c.etaDay, c.eta = day, roundTrip(ww)
 	}
 
-	return roundTrip(ww), nil
+	return c.eta, nil
 }
 
 // stockEfficiency is the efficiency of the battery stock per local day: the round trip
