@@ -123,6 +123,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Default to no comment. Only add one for a non-obvious constraint, invariant, workaround, or surprising behavior. Keep it to one line, two if necessary
 - Skip refs to the current task, PR, issue, or caller ("added for X flow", "see #1234"). Git history covers that
 - Exception: Go exported identifiers follow godoc convention. Short `// FuncName does X` summary starting with the identifier name
+- Exception: in device templates, name the register, and its unit if it has one, after a Modbus address (`address: 0xE02D # PV Power Estimate (W)`). Bare addresses are not self-documenting
 
 ## Go Coding Standards
 
