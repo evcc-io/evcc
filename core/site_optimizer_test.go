@@ -296,11 +296,16 @@ func TestApplyPlannerPlanEfficiency(t *testing.T) {
 	lp.EXPECT().PlanMaxPower().Return(11040.0).AnyTimes()
 	lp.EXPECT().GetPlanRequiredDuration(4.0, 11040.0).Return(30 * time.Minute).AnyTimes()
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{}).AnyTimes()
-	lp.EXPECT().GetPlan(planTime, 30*time.Minute, time.Duration(0), false).Return(api.Rates{{Start: eos, End: planTime}}).AnyTimes()
+	plan := lp.EXPECT().GetPlan(planTime, 30*time.Minute, time.Duration(0), false).Return(api.Rates{{Start: eos, End: planTime}})
 
 	// 4 kWh stored take 5 kWh from the grid
 	demand, _ := applyPlannerPlan(lp, nil, &optimizer.BatteryConfig{EtaC: 0.8}, 4)
 	assert.InDeltaSlice(t, []float32{0, 2500, 2500, 0}, demand, 1)
+
+	// forecast surplus covers half of it
+	lp.EXPECT().GetPlan(planTime, 30*time.Minute, time.Duration(0), false).Return(api.Rates{{Start: eos.Add(tariff.SlotDuration), End: planTime}}).After(plan)
+	demand, _ = applyPlannerPlan(lp, nil, &optimizer.BatteryConfig{EtaC: 0.8}, 4)
+	assert.InDeltaSlice(t, []float32{0, 0, 2500, 0}, demand, 1)
 }
 
 // TestLoadpointRequestLatePlan guards that a vehicle following its planner is not charged ahead of late charging

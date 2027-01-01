@@ -109,3 +109,19 @@ func TestPlanForecastSurplusKeepsRunningSlot(t *testing.T) {
 	clck.Add(10 * time.Minute)
 	assert.False(t, lp.plannerActive())
 }
+
+func TestPlanForecastSurplusLimitEnergy(t *testing.T) {
+	clck := clock.NewMock()
+	maxPower := 230.0 * maxA
+
+	lp := &Loadpoint{
+		log: util.NewLogger("foo"), clock: clck, mode: api.ModeSmart,
+		minCurrent: minA, maxCurrent: maxA, phases: 1,
+		limitEnergy: 2 * maxPower / 1e3, // 2h
+		site:        &mockSite{surplus: api.Rates{{Start: clck.Now(), End: clck.Now().Add(20 * time.Hour), Value: maxPower}}},
+		planner:     planner.New(util.NewLogger("foo"), nil),
+	}
+
+	plan := lp.GetPlan(clck.Now().Add(24*time.Hour), 5*time.Hour, 0, false)
+	assert.Equal(t, 3*time.Hour, planner.Duration(plan).Round(time.Second))
+}

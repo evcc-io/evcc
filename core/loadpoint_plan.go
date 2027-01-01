@@ -211,12 +211,15 @@ func (lp *Loadpoint) surplusDuration(targetTime time.Time, requiredDuration time
 		}
 	}
 
+	lp.RLock()
+	remaining, limited := lp.remainingLimitEnergy()
+	lp.RUnlock()
+
 	// surplus charging stops at the limit
-	if lp.SocBasedPlanning() {
+	if limited {
+		res = min(res, time.Duration(remaining*1e3/maxPower*float64(time.Hour)))
+	} else if lp.SocBasedPlanning() {
 		res = min(res, lp.GetPlanRequiredDuration(float64(lp.EffectiveLimitSoc()), maxPower))
-	} else if limit := lp.GetLimitEnergy(); limit > 0 {
-		remaining := max(0, limit*1e3-lp.GetChargedEnergy()) // Wh
-		res = min(res, time.Duration(remaining/maxPower*float64(time.Hour)))
 	}
 
 	return min(res, requiredDuration)

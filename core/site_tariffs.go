@@ -320,13 +320,8 @@ func (site *Site) SolarSurplus(lp loadpoint.API) api.Rates {
 		return nil
 	}
 
-	batteryEnergy, ok := site.batteryPriorityEnergy()
-	if !ok {
-		return nil
-	}
-
 	energy, power := site.otherLoadpointsDemand(lp)
-	energy += batteryEnergy
+	energy += site.batteryPriorityEnergy()
 
 	scale := site.effectiveSolarScale()
 	now := time.Now()
@@ -348,21 +343,21 @@ func (site *Site) SolarSurplus(lp loadpoint.API) api.Rates {
 	})
 }
 
-// batteryPriorityEnergy returns the energy (Wh) the home battery takes before the loadpoints, false if unknown
-func (site *Site) batteryPriorityEnergy() (float64, bool) {
+// batteryPriorityEnergy returns the energy (Wh) the home battery takes before the loadpoints, infinite if unknown
+func (site *Site) batteryPriorityEnergy() float64 {
 	battery := site.state().battery
 
 	missing := site.GetPrioritySoc() - battery.Soc
-	if len(battery.Devices) == 0 || missing <= 0 {
-		return 0, true
+	if missing <= 0 {
+		return 0
 	}
 
 	// without all capacities the total is not an energy
 	if lo.SomeBy(battery.Devices, func(m types.Measurement) bool { return m.Capacity == nil || *m.Capacity <= 0 }) {
-		return 0, false
+		return math.Inf(1)
 	}
 
-	return socToWh(battery.Capacity, missing), true
+	return socToWh(battery.Capacity, missing)
 }
 
 // otherLoadpointsDemand returns the energy (Wh) other loadpoints charge before or along with the given one,

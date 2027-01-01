@@ -51,7 +51,7 @@ func TestSolarSurplus(t *testing.T) {
 		other    *Loadpoint
 		expected float64 // kWh
 	}{
-		{"alone", types.BatteryState{}, nil, 16},
+		{"alone, priority soc without battery", types.BatteryState{}, nil, 16},
 		{"battery at priority soc", battery(50, new(10.0)), nil, 16},
 		{"battery below priority soc", battery(20, new(10.0)), nil, 13},
 		{"battery without capacity", battery(20, nil), nil, 0},
