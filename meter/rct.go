@@ -164,7 +164,17 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 		externalPower: externalPower,
 	}
 
-	implement.Has(m, implement.MeterEnergy(m.totalEnergy))
+	totalEnergy := m.totalEnergy
+	if m.externalPower {
+		total, err := totalEnergy()
+		invalidTotal := total < 0 || math.IsNaN(total) || math.IsInf(total, 0)
+		if err == nil && invalidTotal {
+			log := util.NewLogger("rct")
+			log.WARN.Printf("invalid PV total %.6g kWh, using power integration", total)
+			totalEnergy = nil
+		}
+	}
+	implement.May(m, implement.MeterEnergy(totalEnergy))
 
 	if usage != "pv" {
 		implement.Has(m, implement.MeterReturnEnergy(m.returnEnergy))
