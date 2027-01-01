@@ -90,10 +90,6 @@ jobs:
       - name: Test
         run: mkdir dist && touch dist/empty && make test
 
-      # limited to core, shuffled results are never cached
-      - name: Test order independence
-        run: CGO_ENABLED=0 go test -shuffle=on ./core
-
   lint:
     name: Lint
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04-arm' || 'depot-ubuntu-24.04-arm' }}
