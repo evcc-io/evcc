@@ -998,7 +998,7 @@ func TestNextVehiclePlanClockStepNTPCorrection(t *testing.T) {
 	})
 
 	t.Run("Rapid clock oscillations evaluate consistently without state corruption", func(t *testing.T) {
-		for i := 0; i < 20; i++ {
+		for i := range 20 {
 			if i%2 == 0 {
 				clk.Set(time.Date(2026, 8, 17, 3, 0, 0, 0, time.UTC))
 				ts, soc, id := lp.nextVehiclePlan()
