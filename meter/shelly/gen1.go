@@ -159,6 +159,11 @@ func (c *gen1) HasPhases() bool {
 	return false
 }
 
+// HasSinglePhase reports whether the device provides current and voltage of a single phase. Gen1 exposes none.
+func (c *gen1) HasSinglePhase() bool {
+	return false
+}
+
 // IsThreePhase reports whether the device is a three-phase energy meter.
 func (c *gen1) IsThreePhase() bool {
 	res, err := c.status.Get()

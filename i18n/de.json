@@ -357,6 +357,7 @@
         }
       },
       "vehicleLimitSoc": "Fahrzeuglimit",
+      "voltage": "Spannung",
       "yes": "Ja"
     },
     "deviceValueChargeStatus": {

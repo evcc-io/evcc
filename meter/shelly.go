@@ -71,6 +71,11 @@ func NewShellyFromConfig(other map[string]any) (api.Meter, error) {
 		implement.Has(c, implement.PhasePowers(phases.Powers))
 	}
 
+	if phase, ok := c.conn.Generation.(shelly.SinglePhase); ok && c.conn.HasSinglePhase() {
+		implement.Has(c, implement.MeterCurrent(phase.Current))
+		implement.Has(c, implement.MeterVoltage(phase.Voltage))
+	}
+
 	return c, nil
 }
 

@@ -294,64 +294,44 @@ func (c *gen2) ReturnEnergy() (float64, error) {
 	}
 }
 
+// Current implements the api.MeterCurrent interface
+func (c *gen2) Current() (float64, error) {
+	if c.hasEM1Endpoint() {
+		res, err := c.em1status()
+		return res.Current, err
+	}
+
+	res, err := c.switchstatus.Get()
+	return res.Current, err
+}
+
+// Voltage implements the api.MeterVoltage interface
+func (c *gen2) Voltage() (float64, error) {
+	if c.hasEM1Endpoint() {
+		res, err := c.em1status()
+		return res.Voltage, err
+	}
+
+	res, err := c.switchstatus.Get()
+	return lo.FromPtr(res.Voltage), err
+}
+
 // Currents implements the api.PhaseCurrents interface
 func (c *gen2) Currents() (float64, float64, float64, error) {
-	switch {
-	case c.hasEM1Endpoint():
-		res, err := c.em1status()
-		return res.Current, 0, 0, err
-
-	case c.hasEMEndpoint():
-		res, err := c.emstatus()
-		return res.ACurrent, res.BCurrent, res.CCurrent, err
-
-	case c.hasSwitchEndpoint():
-		res, err := c.switchstatus.Get()
-		return res.Current, 0, 0, err
-
-	default:
-		return 0, 0, 0, fmt.Errorf("unknown shelly model: %s", c.model)
-	}
+	res, err := c.emstatus()
+	return res.ACurrent, res.BCurrent, res.CCurrent, err
 }
 
 // Voltages implements the api.PhaseVoltages interface
 func (c *gen2) Voltages() (float64, float64, float64, error) {
-	switch {
-	case c.hasEM1Endpoint():
-		res, err := c.em1status()
-		return res.Voltage, 0, 0, err
-
-	case c.hasEMEndpoint():
-		res, err := c.emstatus()
-		return res.AVoltage, res.BVoltage, res.CVoltage, err
-
-	case c.hasSwitchEndpoint():
-		res, err := c.switchstatus.Get()
-		return lo.FromPtr(res.Voltage), 0, 0, err
-
-	default:
-		return 0, 0, 0, fmt.Errorf("unknown shelly model: %s", c.model)
-	}
+	res, err := c.emstatus()
+	return res.AVoltage, res.BVoltage, res.CVoltage, err
 }
 
 // Powers implements the api.PhasePowers interface
 func (c *gen2) Powers() (float64, float64, float64, error) {
-	switch {
-	case c.hasEM1Endpoint():
-		res, err := c.em1status()
-		return res.ActPower, 0, 0, err
-
-	case c.hasEMEndpoint():
-		res, err := c.emstatus()
-		return res.AActPower, res.BActPower, res.CActPower, err
-
-	case c.hasSwitchEndpoint():
-		res, err := c.switchstatus.Get()
-		return res.Apower, 0, 0, err
-
-	default:
-		return 0, 0, 0, fmt.Errorf("unknown shelly model: %s", c.model)
-	}
+	res, err := c.emstatus()
+	return res.AActPower, res.BActPower, res.CActPower, err
 }
 
 // Gen2+ models using Switch.GetStatus endpoint https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Switch#switchgetstatus-example
@@ -391,12 +371,19 @@ func (c *gen2) HasReturnEnergy() bool {
 	}
 }
 
-// HasPhases reports whether the device provides phase readings.
-// Plain switches (Plus 1, Pro 3) omit voltage entirely, so the (cached) status decides.
+// HasPhases reports whether the device provides per-phase readings
 func (c *gen2) HasPhases() bool {
+	return c.hasEMEndpoint() && !c.hasEM1Endpoint()
+}
+
+// HasSinglePhase reports whether the device provides current and voltage of a single phase.
+// Plain switches (Plus 1, Pro 3) omit voltage entirely, so the (cached) status decides.
+func (c *gen2) HasSinglePhase() bool {
 	switch {
-	case c.hasEM1Endpoint(), c.hasEMEndpoint():
+	case c.hasEM1Endpoint():
 		return true
+	case c.hasEMEndpoint():
+		return false
 	case c.hasSwitchEndpoint():
 		res, err := c.switchstatus.Get()
 		return err == nil && res.Voltage != nil

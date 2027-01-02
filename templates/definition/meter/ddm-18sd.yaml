@@ -16,3 +16,5 @@ render: |
   model: ddm
   power: Power
   energy: Sum
+  current: Current
+  voltage: Voltage

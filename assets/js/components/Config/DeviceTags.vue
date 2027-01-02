@@ -278,6 +278,8 @@ export default {
 				case "current":
 				case "maxCurrent":
 					return `${this.fmtNumber(value, 1)} A`;
+				case "voltage":
+					return `${this.fmtNumber(value, 0)} V`;
 				case "curtailed":
 					// devices report the allowed feed-in percent, the hems a plain flag
 					return typeof value === "number"

@@ -36,3 +36,19 @@ render: |
       type: holding
       decode: int32
     scale: 0.01
+  current:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0x0102 # Current
+      type: holding
+      decode: int32
+    scale: 0.001
+  voltage:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0x0100 # Voltage
+      type: holding
+      decode: uint32
+    scale: 0.001

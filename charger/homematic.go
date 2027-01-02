@@ -4,12 +4,14 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/meter/homematic"
 	"github.com/evcc-io/evcc/util"
 )
 
 // Homematic CCU charger implementation
 type CCU struct {
+	implement.Caps
 	conn *homematic.Connection
 	*switchSocket
 }
@@ -49,10 +51,16 @@ func NewCCU(embed embed, uri, deviceid, meterid, switchid, user, password string
 	}
 
 	c := &CCU{
+		Caps: implement.New(),
 		conn: conn,
 	}
 
 	c.switchSocket = NewSwitchSocket(&embed, c.Enabled, c.conn.CurrentPower, standbypower)
+
+	if conn.HasSinglePhase() {
+		implement.Has(c, implement.MeterCurrent(conn.Current))
+		implement.Has(c, implement.MeterVoltage(conn.Voltage))
+	}
 
 	return c, nil
 }

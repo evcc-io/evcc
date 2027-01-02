@@ -106,7 +106,7 @@ func NewStagedHeaterFromConfig(ctx context.Context, other map[string]any) (api.C
 	return NewStagedHeater(&cc.embed, relays, cc.StepPower)
 }
 
-// NewStagedHeater creates a staged heater from its stage relays. Power, energy and phase
+// NewStagedHeater creates a staged heater from its stage relays. Power, energy and
 // currents are provided if all relays provide them.
 func NewStagedHeater(embed *embed, relays []api.Charger, stepPower float64) (*StagedHeater, error) {
 	if len(relays) < 1 || len(relays) > 3 {
@@ -157,12 +157,9 @@ func NewStagedHeater(embed *embed, relays []api.Charger, stepPower float64) (*St
 	}
 
 	// stage 1-3 is phase L1-L3
-	if meters, ok := stageCaps[api.PhaseCurrents](relays); ok {
+	if currents, ok := stageCurrents(relays); ok {
 		implement.Has(wb, implement.PhaseCurrents(func() (float64, float64, float64, error) {
-			res, err := wb.readings(func(i int) (float64, error) {
-				l1, l2, l3, err := meters[i].Currents()
-				return l1 + l2 + l3, err
-			}, grid.PowerToCurrent(stepPower, 1))
+			res, err := wb.readings(func(i int) (float64, error) { return currents[i]() }, grid.PowerToCurrent(stepPower, 1))
 			return res[0], res[1], res[2], err
 		}))
 	}
@@ -179,6 +176,24 @@ func stageCaps[T any](relays []api.Charger) ([]T, bool) {
 			return nil, false
 		}
 		res = append(res, c)
+	}
+	return res, true
+}
+
+// stageCurrents returns the total current getters of all relays, or false if any relay lacks currents
+func stageCurrents(relays []api.Charger) ([]func() (float64, error), bool) {
+	res := make([]func() (float64, error), 0, len(relays))
+	for _, r := range relays {
+		if m, ok := api.Cap[api.PhaseCurrents](r); ok {
+			res = append(res, func() (float64, error) {
+				l1, l2, l3, err := m.Currents()
+				return l1 + l2 + l3, err
+			})
+		} else if m, ok := api.Cap[api.MeterCurrent](r); ok {
+			res = append(res, m.Current)
+		} else {
+			return nil, false
+		}
 	}
 	return res, true
 }

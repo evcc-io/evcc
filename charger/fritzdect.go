@@ -2,6 +2,7 @@ package charger
 
 import (
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/meter/fritz"
 	"github.com/evcc-io/evcc/meter/fritz/aha"
 	"github.com/evcc-io/evcc/meter/fritz/smarthome"
@@ -14,6 +15,7 @@ import (
 
 // FritzDECT charger implementation
 type FritzDECT struct {
+	implement.Caps
 	conn fritz.Switch
 	*switchSocket
 }
@@ -57,10 +59,19 @@ func NewFritzDECT(embed embed, uri, ain, user, password string, standbypower flo
 	}
 
 	c := &FritzDECT{
+		Caps: implement.New(),
 		conn: conn,
 	}
 
 	c.switchSocket = NewSwitchSocket(&embed, c.Enabled, c.conn.CurrentPower, standbypower)
+
+	// an unplugged device must not prevent startup
+	if conn, ok := conn.(*smarthome.Connection); ok {
+		if singlePhase, err := conn.HasSinglePhase(); err == nil && singlePhase {
+			implement.Has(c, implement.MeterCurrent(conn.Current))
+			implement.Has(c, implement.MeterVoltage(conn.Voltage))
+		}
+	}
 
 	return c, nil
 }

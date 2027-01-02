@@ -4,12 +4,14 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/meter/homewizard"
 	"github.com/evcc-io/evcc/util"
 )
 
 // HomeWizard meter implementation
 type HomeWizard struct {
+	implement.Caps
 	conn *homewizard.Connection
 }
 
@@ -43,7 +45,22 @@ func NewHomeWizard(uri string, usage string, cache time.Duration) (*HomeWizard, 
 	}
 
 	c := &HomeWizard{
+		Caps: implement.New(),
 		conn: conn,
+	}
+
+	singlePhase, err := conn.IsSinglePhase()
+	if err != nil {
+		return nil, err
+	}
+
+	if singlePhase {
+		implement.Has(c, implement.MeterCurrent(conn.Current))
+		implement.Has(c, implement.MeterVoltage(conn.Voltage))
+	} else {
+		implement.Has(c, implement.PhaseCurrents(conn.Currents))
+		implement.Has(c, implement.PhaseVoltages(conn.Voltages))
+		implement.Has(c, implement.PhasePowers(conn.Powers))
 	}
 
 	return c, nil
@@ -61,25 +78,4 @@ var _ api.MeterEnergy = (*HomeWizard)(nil)
 // TotalEnergy implements the api.MeterEnergy interface
 func (c *HomeWizard) TotalEnergy() (float64, error) {
 	return c.conn.TotalEnergy()
-}
-
-var _ api.PhaseCurrents = (*HomeWizard)(nil)
-
-// Currents implements the api.PhaseCurrents interface
-func (c *HomeWizard) Currents() (float64, float64, float64, error) {
-	return c.conn.Currents()
-}
-
-var _ api.PhasePowers = (*HomeWizard)(nil)
-
-// Powers implements the api.PhasePowers interface
-func (c *HomeWizard) Powers() (float64, float64, float64, error) {
-	return c.conn.Powers()
-}
-
-var _ api.PhaseVoltages = (*HomeWizard)(nil)
-
-// Voltages implements the api.PhaseVoltages interface
-func (c *HomeWizard) Voltages() (float64, float64, float64, error) {
-	return c.conn.Voltages()
 }

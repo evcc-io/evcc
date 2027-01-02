@@ -78,3 +78,17 @@ var _ api.MeterEnergy = (*HomeWizard)(nil)
 func (c *HomeWizard) TotalEnergy() (float64, error) {
 	return c.conn.TotalEnergy()
 }
+
+var _ api.MeterCurrent = (*HomeWizard)(nil)
+
+// Current implements the api.MeterCurrent interface
+func (c *HomeWizard) Current() (float64, error) {
+	return c.conn.Current()
+}
+
+var _ api.MeterVoltage = (*HomeWizard)(nil)
+
+// Voltage implements the api.MeterVoltage interface
+func (c *HomeWizard) Voltage() (float64, error) {
+	return c.conn.Voltage()
+}

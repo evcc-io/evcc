@@ -4,12 +4,14 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/meter/homematic"
 	"github.com/evcc-io/evcc/util"
 )
 
 // Homematic CCU meter implementation
 type CCU struct {
+	implement.Caps
 	conn  *homematic.Connection
 	usage string
 }
@@ -48,8 +50,14 @@ func NewCCU(uri, deviceid, meterid, switchid, user, password, usage string, cach
 	}
 
 	m := &CCU{
+		Caps:  implement.New(),
 		conn:  conn,
 		usage: usage,
+	}
+
+	if conn.HasSinglePhase() {
+		implement.Has(m, implement.MeterCurrent(conn.Current))
+		implement.Has(m, implement.MeterVoltage(conn.Voltage))
 	}
 
 	return m, nil

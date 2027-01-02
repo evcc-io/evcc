@@ -30,6 +30,11 @@ type phaseMeter struct{ bidirectionalMeter }
 func (phaseMeter) Currents() (float64, float64, float64, error) { return 0, 0, 0, nil }
 func (phaseMeter) Voltages() (float64, float64, float64, error) { return 0, 0, 0, nil }
 
+type singlePhaseMeter struct{ bidirectionalMeter }
+
+func (singlePhaseMeter) Current() (float64, error) { return 0, nil }
+func (singlePhaseMeter) Voltage() (float64, error) { return 0, nil }
+
 func TestGcpScenarios(t *testing.T) {
 	for _, tc := range []struct {
 		name                   string
@@ -40,6 +45,7 @@ func TestGcpScenarios(t *testing.T) {
 		{"import only", energyMeter{}, false, false, false},
 		{"both directions", bidirectionalMeter{}, false, false, true},
 		{"phases", phaseMeter{}, true, true, true},
+		{"single phase", singlePhaseMeter{}, true, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			currents, voltages, ok := gcpScenarios(tc.meter)

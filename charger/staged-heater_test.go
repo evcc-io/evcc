@@ -444,3 +444,28 @@ func currentsOf(c any) api.PhaseCurrents {
 	m, _ := api.Cap[api.PhaseCurrents](c)
 	return m
 }
+
+// singlePhaseRelay is a relay that measures a single phase only
+type singlePhaseRelay struct {
+	switchOnly
+	amps float64
+}
+
+func (r singlePhaseRelay) Current() (float64, error) { return r.amps, nil }
+
+func TestStagedHeaterSinglePhaseRelays(t *testing.T) {
+	fakes := threeRelays()
+	fakes[2].amps = 6.6
+
+	// single phase and phase current relays can be mixed
+	wb, err := NewStagedHeater(&embed{}, []api.Charger{
+		singlePhaseRelay{switchOnly{fakes[0]}, 6.5},
+		singlePhaseRelay{switchOnly{fakes[1]}, 0},
+		fakes[2],
+	}, 1500)
+	require.NoError(t, err)
+
+	l1, l2, l3, err := currentsOf(wb).Currents()
+	require.NoError(t, err)
+	assert.Equal(t, []float64{6.5, 0, 6.6}, []float64{l1, l2, l3})
+}

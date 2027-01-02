@@ -59,6 +59,18 @@ func NewMovingAverageFromConfig(ctx context.Context, other map[string]any) (api.
 		batterySoc = m.Soc
 	}
 
+	// decorate single phase current reading
+	var current func() (float64, error)
+	if m, ok := api.Cap[api.MeterCurrent](m); ok {
+		current = m.Current
+	}
+
+	// decorate single phase voltage reading
+	var voltage func() (float64, error)
+	if m, ok := api.Cap[api.MeterVoltage](m); ok {
+		voltage = m.Voltage
+	}
+
 	// decorate currents reading
 	var currents func() (float64, float64, float64, error)
 	if m, ok := api.Cap[api.PhaseCurrents](m); ok {
@@ -86,6 +98,8 @@ func NewMovingAverageFromConfig(ctx context.Context, other map[string]any) (api.
 		return meter, nil
 	}
 
+	implement.May(meter, implement.MeterCurrent(current))
+	implement.May(meter, implement.MeterVoltage(voltage))
 	implement.May(meter, implement.PhaseCurrents(currents))
 	implement.May(meter, implement.PhaseVoltages(voltages))
 	implement.May(meter, implement.PhasePowers(powers))

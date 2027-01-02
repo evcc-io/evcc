@@ -54,6 +54,7 @@ Where `ChargeState` provides `Status() (ChargeStatus, error)` (A/B/C) and
 - `PhaseSwitcher` — `Phases1p3p(int)` to switch 1p/3p
 - `Meter` / `MeterEnergy` — built-in power/energy measurement
 - `PhaseCurrents` / `PhaseVoltages` — per-phase readings
+- `MeterCurrent` / `MeterVoltage` — readings of a device that measures a single phase only, never `(x, 0, 0)` phase readings
 - `ChargeRater` — `ChargedEnergy()` for session energy
 - `ChargeTimer` — `ChargeDuration()` for session time
 - `Identifier` — `Identify()` for RFID/vehicle identification

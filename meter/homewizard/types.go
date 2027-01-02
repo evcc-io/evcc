@@ -37,3 +37,12 @@ type DataResponse struct {
 	ActiveVoltageL2V      *float64 `json:"active_voltage_l2_v"`
 	ActiveVoltageL3V      *float64 `json:"active_voltage_l3_v"`
 }
+
+// singlePhase reports whether only a single phase is measured. 1p kWh meters and sockets report
+// totals without phase index, P1 meters on a 1p connection report L1 only.
+func (r DataResponse) singlePhase() bool {
+	if r.ActiveCurrentL1A != nil {
+		return r.ActiveCurrentL2A == nil && r.ActiveCurrentL3A == nil
+	}
+	return r.ActiveVoltageV != 0
+}

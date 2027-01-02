@@ -129,8 +129,8 @@ func New(log *util.Logger, title string, maxCurrent, maxPower float64, meter api
 
 	if maxCurrent == 0 {
 		c.log.DEBUG.Printf("validation of max phase current disabled")
-	} else if meter != nil && !api.HasCap[api.PhaseCurrents](meter) {
-		return nil, errors.New("meter does not support phase currents")
+	} else if meter != nil && !hasCurrent(meter) {
+		return nil, errors.New("meter does not support currents")
 	}
 
 	return c, nil
@@ -305,13 +305,18 @@ func (c *Circuit) overloadOnError(t time.Time, val *float64) {
 	}
 }
 
+// hasCurrent returns true if the meter provides phase currents or a single phase current
+func hasCurrent(meter api.Meter) bool {
+	return api.HasCap[api.PhaseCurrents](meter) || api.HasCap[api.MeterCurrent](meter)
+}
+
 func (c *Circuit) updateMeters() error {
 	if f, err := backoff.RetryWithData(c.meter.CurrentPower, modbus.Backoff()); err == nil {
 		c.power = f
 		c.powerUpdated = time.Now()
 	} else {
 		c.overloadOnError(c.powerUpdated, &c.power)
-		if _, ok := api.Cap[api.PhaseCurrents](c.meter); ok {
+		if hasCurrent(c.meter) {
 			c.overloadOnError(c.currentUpdated, &c.current)
 		}
 		return fmt.Errorf("circuit power: %w", err)
@@ -342,6 +347,21 @@ func (c *Circuit) updateMeters() error {
 		c.currentUpdated = time.Now()
 
 		return powersErr
+	}
+
+	if m, ok := api.Cap[api.MeterCurrent](c.meter); ok {
+		current, err := backoff.RetryWithData(m.Current, modbus.Backoff())
+		if err != nil {
+			c.overloadOnError(c.currentUpdated, &c.current)
+			return fmt.Errorf("circuit current: %w", err)
+		}
+
+		// devices differ in signing the current, power has the sign matching the meter usage
+		c.current = math.Abs(current)
+		if c.power < 0 {
+			c.current = -c.current
+		}
+		c.currentUpdated = time.Now()
 	}
 
 	return nil

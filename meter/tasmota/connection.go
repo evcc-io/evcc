@@ -329,6 +329,39 @@ func (c *Connection) Currents() (float64, float64, float64, error) {
 	return c.getPhaseValues(s.StatusSNS.Energy.Current)
 }
 
+// HasSinglePhase reports whether a single channel provides current and voltage.
+// The voltage may read zero while the relay is off.
+func (c *Connection) HasSinglePhase() bool {
+	s, err := c.statusSnsG.Get()
+	return err == nil && len(c.channels) == 1 && s.StatusSNS.SML.PowerCurr == nil &&
+		len(s.StatusSNS.Energy.Current) > 0 && len(s.StatusSNS.Energy.Voltage) > 0
+}
+
+// Current implements the api.MeterCurrent interface
+func (c *Connection) Current() (float64, error) {
+	s, err := c.statusSnsG.Get()
+	if err != nil {
+		return 0, err
+	}
+
+	return s.StatusSNS.Energy.Current.Value(c.channels[0])
+}
+
+// Voltage implements the api.MeterVoltage interface
+func (c *Connection) Voltage() (float64, error) {
+	s, err := c.statusSnsG.Get()
+	if err != nil {
+		return 0, err
+	}
+
+	// multi-channel devices share a single voltage reading
+	if u := s.StatusSNS.Energy.Voltage; len(u) == 1 {
+		return u[0], nil
+	}
+
+	return s.StatusSNS.Energy.Voltage.Value(c.channels[0])
+}
+
 // getPhaseValues returns 3 sequential phase values
 func (c *Connection) getPhaseValues(all Channels) (float64, float64, float64, error) {
 	var res [3]float64

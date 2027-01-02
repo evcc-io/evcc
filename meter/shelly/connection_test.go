@@ -59,6 +59,7 @@ func TestNakedSwitchConnection(t *testing.T) {
 	assert.False(t, conn.IsReversed())
 	assert.False(t, conn.HasReturnEnergy())
 	assert.False(t, conn.HasPhases(), "naked switch has no phase readings")
+	assert.False(t, conn.HasSinglePhase(), "naked switch has no single phase readings")
 
 	enabled, err := conn.Enabled()
 	require.NoError(t, err)
@@ -111,11 +112,12 @@ func TestPlugConnection(t *testing.T) {
 
 	assert.False(t, conn.IsReversed())
 	assert.False(t, conn.HasReturnEnergy(), "plug has no return register")
-	assert.True(t, conn.HasPhases())
+	assert.True(t, conn.HasSinglePhase())
+	assert.False(t, conn.HasPhases())
 
-	u1, _, _, err := conn.Generation.(Phases).Voltages()
+	u, err := conn.Generation.(SinglePhase).Voltage()
 	require.NoError(t, err)
-	assert.Equal(t, 240.8, u1)
+	assert.Equal(t, 240.8, u)
 
 	total, err := conn.TotalEnergy()
 	require.NoError(t, err)
