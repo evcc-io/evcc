@@ -45,14 +45,13 @@ func (site *Site) updateCircuits() {
 func (site *Site) applyHemsLimits() {
 	h := site.GetHEMS()
 	if h == nil {
-		// release the limits of a HEMS removed at runtime
-		if site.hemsApplied {
+		// release the limits a HEMS removed at runtime has stated
+		if site.dimState != nil || site.curtailPercent != nil {
 			site.releaseHemsLimits()
 		}
 		return
 	}
 
-	site.hemsApplied = true
 	site.dimState = site.hemsDimState(h)
 
 	var wg sync.WaitGroup

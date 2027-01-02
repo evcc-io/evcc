@@ -100,7 +100,6 @@ func TestReleaseHemsLimits(t *testing.T) {
 	assert.Nil(t, s.dimState)
 
 	// HEMS removed while dimmed
-	s.hemsApplied = true
 	s.dimState = &dimState{active: true}
 
 	dimmer.EXPECT().Dimmed().Return(true, nil)
