@@ -210,6 +210,11 @@ func (site *Site) batterySuggestionMode() (api.BatteryMode, bool) {
 			return api.BatteryNormal, true
 		}
 
+		// the plan may be older than the grid discharge mode, normal mode still charges from solar
+		if mode == api.BatteryCharge && !site.batteryGridChargeAllowed() {
+			return api.BatteryNormal, true
+		}
+
 		return mode, true
 	}
 

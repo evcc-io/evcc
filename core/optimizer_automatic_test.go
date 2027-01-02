@@ -609,6 +609,33 @@ func TestBatteryModeUnmodelledCharging(t *testing.T) {
 	}
 }
 
+// TestBatteryModeSolarOnlyOutdatedPlan guards that a grid charge suggestion planned before
+// switching to solar only is not applied
+func TestBatteryModeSolarOnlyOutdatedPlan(t *testing.T) {
+	enableAutomatic(t)
+
+	for _, tc := range []struct {
+		gridDischarge api.BatteryGridDischarge
+		current, res  api.BatteryMode
+	}{
+		{api.BatteryGridDischargeOn, api.BatteryNormal, api.BatteryCharge},
+		{api.BatteryGridDischargeSolar, api.BatteryNormal, api.BatteryUnknown}, // not started
+		{api.BatteryGridDischargeSolar, api.BatteryCharge, api.BatteryNormal},  // stopped
+	} {
+		site := &Site{
+			log:                  util.NewLogger("foo"),
+			batteryMeters:        []config.Device[api.Meter]{config.NewStaticDevice(config.Named{Name: "bat"}, api.Meter(nil))},
+			batteryGridDischarge: tc.gridDischarge,
+			batteryMode:          tc.current,
+		}
+		site.setSuggestions(map[string]types.Suggestion{
+			batteryKey("bat"): {Action: api.BatteryCharge.String()},
+		})
+
+		assert.Equal(t, tc.res, site.requiredBatteryMode(false, false, api.Rate{}), "%s from %s", tc.gridDischarge, tc.current)
+	}
+}
+
 // TestBatteryModeFixedDemandModelled guards that a vehicle whose smart cost or fast charging
 // is fixed demand in the optimizer request does not hold the battery in battery-only mode,
 // while plan and min soc charging still do (#35337)
