@@ -1956,10 +1956,10 @@ export default defineComponent({
 				this.deviceError("meter", loadpoint.meter),
 				this.deviceError("tempsensor", loadpoint.tempSensor),
 				this.deviceError("loadpoint", loadpoint.name),
+				this.loadpointCircuitInvalid(loadpoint)
+					? this.$t("config.loadpoint.circuitInvalid")
+					: "",
 			].filter(Boolean);
-			if (!errors.length && this.loadpointCircuitInvalid(loadpoint)) {
-				return this.$t("config.loadpoint.circuitInvalid");
-			}
 			return errors.join("\n");
 		},
 		loadpointDeprecated({ charger, meter, tempSensor }: ConfigLoadpoint): boolean {
