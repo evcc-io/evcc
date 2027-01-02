@@ -48,11 +48,13 @@ func TestPlanLoadManagement(t *testing.T) {
 				planner:    planner.New(log, nil),
 			}
 
-			plan := lp.GetPlan(at(24), required, 0, false)
-			assert.Equal(t, tc.expected, planner.Duration(plan).Round(time.Second))
+			for _, continuous := range []bool{false, true} {
+				plan := lp.GetPlan(at(24), required, 0, continuous)
+				assert.Equal(t, tc.expected, planner.Duration(plan).Round(time.Second))
 
-			lost := throttledDuration(plan, tc.available, lp.EffectiveMinPower(), lp.PlanMaxPower())
-			assert.GreaterOrEqual(t, planner.Duration(plan)-lost, required)
+				lost := throttledDuration(plan, tc.available, lp.EffectiveMinPower(), lp.PlanMaxPower())
+				assert.GreaterOrEqual(t, planner.Duration(plan)-lost, required)
+			}
 		})
 	}
 }

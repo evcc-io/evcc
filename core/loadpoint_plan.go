@@ -197,7 +197,8 @@ func (lp *Loadpoint) planWithin(available api.Rates, targetTime time.Time, requi
 	}
 
 	plan := lp.planner.Plan(requiredDuration, precondition, targetTime, continuous)
-	// plan longer for what load management is expected to throttle
+
+	// plan longer for what load management is expected to throttle, as far as rates are known
 	minPower, maxPower := lp.EffectiveMinPower(), lp.PlanMaxPower()
 	if throttledDuration(plan, available, minPower, maxPower) <= 0 {
 		return plan
@@ -205,7 +206,8 @@ func (lp *Loadpoint) planWithin(available api.Rates, targetTime time.Time, requi
 
 	extend := func(slots int) time.Duration { return time.Duration(slots) * tariff.SlotDuration }
 
-	// the whole horizon's throttling covers any plan, find the shortest sufficient extension
+	// the whole horizon's throttling covers any plan, find a sufficient extension:
+	// the shortest one, except for continuous plans that move to another window
 	limit := int(throttledDuration(available, available, minPower, maxPower)/tariff.SlotDuration) + 1
 	slots := sort.Search(limit, func(i int) bool {
 		plan := lp.planner.Plan(requiredDuration+extend(i), precondition, targetTime, continuous)
