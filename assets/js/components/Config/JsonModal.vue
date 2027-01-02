@@ -20,7 +20,7 @@
 			<span v-if="errorMessage" class="d-block">{{ errorMessage }}</span>
 			{{ error }}
 		</p>
-		<form ref="form" class="container mx-0 px-0" @submit.prevent="save">
+		<form ref="form" class="container mx-0 px-0" @submit.prevent="save()">
 			<slot :values="values" :changes="!nothingChanged" :save="save"></slot>
 
 			<div
@@ -74,7 +74,8 @@
 	</GenericModal>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent, useTemplateRef, type PropType } from "vue";
 import GenericModal from "../Helper/GenericModal.vue";
 import api from "@/api";
 import { docsPrefix } from "@/i18n";
@@ -82,7 +83,17 @@ import store from "@/store";
 import deepClone from "@/utils/deepClone";
 import { closeModal } from "@/configModal";
 
-export default {
+type FormValues = object | string;
+
+interface JsonModalData {
+	saving: boolean;
+	removing: boolean;
+	error: string;
+	values: FormValues;
+	serverValues: FormValues;
+}
+
+export default defineComponent({
 	name: "JsonModal",
 	components: { GenericModal },
 	props: {
@@ -90,7 +101,7 @@ export default {
 		description: String,
 		errorMessage: String,
 		docs: String,
-		endpoint: String,
+		endpoint: { type: String, required: true },
 		disableCancel: Boolean,
 		disableRemove: Boolean,
 		disableSave: Boolean,
@@ -99,14 +110,17 @@ export default {
 		transformReadValues: Function,
 		transformWriteValues: Function,
 		stateKey: String,
-		saveMethod: { type: String, default: "post" },
+		saveMethod: { type: String as PropType<"post" | "put" | "patch">, default: "post" },
 		storeValuesInArray: Boolean,
 		size: { type: String },
 		confirmRemove: String,
 		name: String,
 	},
 	emits: ["changed", "open"],
-	data() {
+	setup() {
+		return { modal: useTemplateRef<InstanceType<typeof GenericModal>>("modal") };
+	},
+	data(): JsonModalData {
 		return {
 			saving: false,
 			removing: false,
@@ -126,7 +140,7 @@ export default {
 	methods: {
 		reset() {
 			this.saving = false;
-			this.deleting = false;
+			this.removing = false;
 			this.error = "";
 			this.values = "";
 			this.serverValues = "";
@@ -140,7 +154,10 @@ export default {
 			if (this.stateKey) {
 				// Support nested keys like "eebus.config"
 				const keys = this.stateKey.split(".");
-				this.serverValues = keys.reduce((obj, key) => obj?.[key], store.state);
+				this.serverValues = keys.reduce<unknown>(
+					(obj, key) => (obj as Record<string, unknown> | undefined)?.[key],
+					store.state
+				) as FormValues;
 			} else {
 				this.serverValues = store.state;
 			}
@@ -193,7 +210,7 @@ export default {
 				});
 				if (res.status === 200) {
 					this.$emit("changed");
-					this.$refs.modal.close();
+					this.modal?.close();
 				}
 				if (res.status === 400) {
 					this.error = res.data.error;
@@ -203,10 +220,10 @@ export default {
 			}
 			this.removing = false;
 		},
-		trimValues(values) {
+		trimValues(values: FormValues): FormValues {
 			if (Array.isArray(values)) {
 				for (let index = 0; index < values.length; index++) {
-					values[index] = this.trimValues(values[index]);
+					values[index] = this.trimValues(values[index] as FormValues);
 				}
 				return values;
 			} else {
@@ -219,7 +236,7 @@ export default {
 			}
 		},
 	},
-};
+});
 </script>
 <style scoped>
 .container {

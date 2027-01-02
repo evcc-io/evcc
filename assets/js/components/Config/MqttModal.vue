@@ -83,15 +83,16 @@
 	</JsonModal>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent } from "vue";
 import JsonModal from "./JsonModal.vue";
 import FormRow from "./FormRow.vue";
 import PropertyCollapsible from "./PropertyCollapsible.vue";
 import PropertyCertField from "./PropertyCertField.vue";
 
-export default {
+export default defineComponent({
 	name: "MqttModal",
 	components: { FormRow, JsonModal, PropertyCollapsible, PropertyCertField },
 	emits: ["changed"],
-};
+});
 </script>

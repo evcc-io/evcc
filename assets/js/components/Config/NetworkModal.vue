@@ -75,16 +75,19 @@
 	</JsonModal>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent } from "vue";
 import JsonModal from "./JsonModal.vue";
 import FormRow from "./FormRow.vue";
+import type { Network } from "@/types/evcc";
 
-export default {
+export default defineComponent({
 	name: "NetworkModal",
 	components: { FormRow, JsonModal },
 	emits: ["changed"],
 	methods: {
-		urlPathWarning(url) {
+		urlPathWarning(url?: string) {
+			if (!url) return undefined;
 			try {
 				if (new URL(url).pathname > "/") {
 					return this.$t("config.network.warningUrlPath");
@@ -92,14 +95,14 @@ export default {
 			} catch {
 				// ignore
 			}
-			return null;
+			return undefined;
 		},
-		transformWriteValues(values) {
+		transformWriteValues(values: Network) {
 			const payload = { ...values };
 			delete payload.internalUrl;
 
 			return payload;
 		},
 	},
-};
+});
 </script>
