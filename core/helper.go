@@ -63,11 +63,15 @@ func circuitMaxPower(circuit api.Circuit) float64 {
 }
 
 // circuitChainMaxPower returns the lowest power limit incl. HEMS limit along the circuit chain, 0 if none is set.
-// An active 0W limit is temporary and cannot be planned with.
+// An active 0W limit is temporary and cannot be planned with, the configured limit applies instead.
 func circuitChainMaxPower(circuit api.Circuit) float64 {
 	var res float64
 	for c := circuit; c != nil; c = c.GetParent() {
-		if p := c.EffectiveMaxPower(); p != nil && *p > 0 && (res == 0 || *p < res) {
+		p := c.EffectiveMaxPower()
+		if p != nil && *p == 0 {
+			p = new(c.GetMaxPower())
+		}
+		if p != nil && *p > 0 && (res == 0 || *p < res) {
 			res = *p
 		}
 	}

@@ -93,11 +93,12 @@ func assertProductionLimit(t *testing.T, c *EEBus, active bool) {
 	assert.Equal(t, active, *percent < 100)
 }
 
-// TestEEBusNoLimitContract verifies api.HEMS's "nil = limiting undefined" contract:
-// nil until the controlbox/EnergyGuard first connects, then nil = no limit.
+// TestEEBusNoLimitContract verifies api.HEMS's "nil = no statement" contract:
+// Dimmed is nil until the controlbox/EnergyGuard first connects, then false.
 func TestEEBusNoLimitContract(t *testing.T) {
 	c := newTestEEBus(t)
 
+	require.Nil(t, c.Dimmed())
 	require.Nil(t, c.MaxConsumptionPower())
 	require.Nil(t, c.MaxProductionPower())
 

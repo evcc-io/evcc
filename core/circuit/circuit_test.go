@@ -158,6 +158,7 @@ func TestHEMSConsumptionClamp(t *testing.T) {
 	}{
 		{"not dimmed, no max", 0, nil, 0, 9000, 9000},
 		{"not dimmed, max set", 5000, nil, 0, 9000, 5000},
+		{"negative dynamic max", -1000, nil, 0, 9000, 0},
 		{"hems below max", 5000, new(4200.0), 0, 9000, 4200},
 		{"hems above max", 5000, new(9000.0), 0, 9000, 5000},
 		{"hems but no user max", 0, new(4200.0), 0, 9000, 4200},

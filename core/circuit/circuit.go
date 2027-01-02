@@ -123,7 +123,7 @@ func New(log *util.Logger, title string, maxCurrent, maxPower float64, meter api
 		timeout:    timeout,
 	}
 
-	if maxPower <= 0 {
+	if maxPower == 0 {
 		c.log.DEBUG.Printf("validation of max power disabled")
 	}
 
@@ -204,9 +204,8 @@ func (c *Circuit) GetMaxPower() float64 {
 	return c.maxPower
 }
 
-// EffectiveMaxPower returns the configured max power clamped by the HEMS
-// consumption limit and the grid import peak target, nil if unlimited. Only the root circuit
-// applies these clamps; non-root callers walk up the parent chain via ValidatePower.
+// EffectiveMaxPower returns the max power clamped by HEMS limit and grid peak target, nil if unlimited.
+// Only the root circuit applies these clamps; non-root callers walk up the parent chain via ValidatePower.
 func (c *Circuit) EffectiveMaxPower() *float64 {
 	c.mu.RLock()
 	limiters := []api.ConsumptionLimiter{c.hems, c.peak}
@@ -230,7 +229,7 @@ func (c *Circuit) limitedMaxPower(limiters []api.ConsumptionLimiter) *float64 {
 	var res *float64
 
 	// unconfigured max power means unlimited
-	if maxPower := c.GetMaxPower(); maxPower > 0 {
+	if maxPower := c.GetMaxPower(); maxPower != 0 {
 		res = &maxPower
 	}
 
