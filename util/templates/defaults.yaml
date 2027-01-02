@@ -739,11 +739,11 @@ presets:
       type: zones
       advanced: true
       description:
-        en: Charges zones
-        de: Aufschlagszonen
+        en: Time-based charges
+        de: Zeitabhängige Aufschläge
       help:
-        de: Zeitabhängige Aufschläge, die zum Standardaufschlag hinzukommen.
-        en: Time-based grid fees that add to the default surcharge.
+        de: Kommen in ihrem Zeitraum zum Aufschlag hinzu, z. B. Netzentgelte nach §14a.
+        en: Added to the charge during their hours, e.g. time-based grid fees.
     - name: tax
       type: float
       advanced: true
