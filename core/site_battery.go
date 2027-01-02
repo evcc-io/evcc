@@ -176,13 +176,14 @@ func (site *Site) requiredBatteryMode(batteryGridChargeActive, batteryGridDischa
 // (see vehicleModelled), or min soc charging while only the
 // battery is automatic. Like dischargeControlActive this includes charging on the
 // smart cost limit, which is what keeps such a loadpoint running at cheap prices.
+// Mode now does not count: a manual boost at any price may use the battery.
 func (site *Site) unmodelledCharging(rate api.Rate) bool {
 	for _, lp := range site.activeLoadpoints() {
 		if lp.optimizerControlled() || lp.fixedDemandModelled() {
 			continue
 		}
 
-		if lp.GetStatus() == api.StatusC && (site.smartCostActive(lp, rate) || lp.IsFastChargingActive()) {
+		if lp.GetStatus() == api.StatusC && (site.smartCostActive(lp, rate) || lp.forcedCharging()) {
 			return true
 		}
 	}

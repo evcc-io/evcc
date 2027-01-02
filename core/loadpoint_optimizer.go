@@ -137,6 +137,13 @@ func (lp *Loadpoint) fixedDemandModelled() bool {
 	return !(lp.planActive && continues) && !lp.minSocNotReached()
 }
 
+// forcedCharging reports plan or min soc charging, mode now is a manual boost
+func (lp *Loadpoint) forcedCharging() bool {
+	lp.RLock()
+	defer lp.RUnlock()
+	return lp.mode != api.ModeNow && (lp.planActive || lp.minSocNotReached())
+}
+
 // activeSuggestion returns the optimizer's start/stop decision for the current slot,
 // nil if the optimizer does not control this loadpoint
 func (lp *Loadpoint) activeSuggestion() *types.Suggestion {
