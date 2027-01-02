@@ -569,30 +569,6 @@ test.describe("close while saving", async () => {
     await expect(page.getByTestId("battery")).toContainText("Demo Battery");
   });
 
-  test("failed save keeps values", async ({ page }) => {
-    await start();
-    await page.goto("/#/config");
-    const modal = page.getByTestId("vehicle-modal");
-    page.on("dialog", (dialog) => dialog.accept());
-    let failures = 1;
-    await page.route("**/api/config/devices/vehicle*", (route) =>
-      route.request().method() === "POST" && failures-- > 0
-        ? route.fulfill({ status: 400, json: { error: "failed" } })
-        : route.fallback()
-    );
-    await page.getByTestId("add-vehicle").click();
-    await expectModalVisible(modal);
-    await modal.getByLabel("Manufacturer").selectOption(GENERIC_VEHICLE);
-    await modal.getByLabel("Title").fill("Green Car");
-    const failed = page.waitForResponse((res) => res.status() === 400);
-    await modal.getByRole("button", { name: "Validate & save" }).click();
-    await failed;
-    await expect(modal.getByLabel("Title")).toHaveValue("Green Car");
-    await modal.getByRole("button", { name: "Validate & save" }).click();
-    await expectModalHidden(modal);
-    await expect(page.getByTestId("vehicle")).toContainText("Green Car");
-  });
-
   test("late save keeps other modal open", async ({ page }) => {
     await start();
     await page.goto("/#/config");

@@ -1146,14 +1146,15 @@ export default {
 			}
 		},
 		async onDismiss() {
-			// closeModal already cleared the route id, so check values.id, not isNew
-			if (!this.values.id && !this.autoCreate) {
-				await this.cleanupDevice("charger", this.values.charger, this.chargers);
-				await this.cleanupDevice("meter", this.values.meter, this.meters);
-				await this.cleanupDevice("tempsensor", this.values.tempSensor, this.tempSensors);
-				this.$emit("dismissed");
-			}
+			// another loadpoint may be opened during the cleanup
+			const { values, autoCreate } = this;
 			this.reset();
+			// closeModal already cleared the route id, so check values.id, not isNew
+			if (values.id || autoCreate) return;
+			await this.cleanupDevice("charger", values.charger, this.chargers);
+			await this.cleanupDevice("meter", values.meter, this.meters);
+			await this.cleanupDevice("tempsensor", values.tempSensor, this.tempSensors);
+			this.$emit("dismissed");
 		},
 		async cleanupDevice(type: DeviceType, name: string, list: { name: string; id: number }[]) {
 			const id = list.find((d) => d.name === name)?.id;

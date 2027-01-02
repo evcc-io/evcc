@@ -1008,23 +1008,37 @@ test.describe("close while saving", async () => {
     await expect(loadpoints).toContainText(["Driveway", "Garage"]);
   });
 
-  test("next new loadpoint starts empty", async ({ page }) => {
+  test("late cleanup keeps other loadpoint", async ({ page }) => {
     await start();
     await page.goto("/#/config");
     const lpModal = page.getByTestId("loadpoint-modal");
-    const create = await holdRequest(page, "POST", /config\/loadpoints$/);
+    const title = lpModal.getByLabel("Title");
+    const loadpoints = page.getByTestId("loadpoint");
+    await newLoadpoint(page, "Carport");
+    await addDemoCharger(page);
+    await addDemoMeter(page);
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+
+    // dismissed before creation, its charger is removed
+    const status = await holdRequest(page, "GET", /devices\/charger\/[^/]+\/status$/);
+    const cleanup = await holdRequest(page, "DELETE", /config\/devices\/charger\/\d+$/);
     await newLoadpoint(page, "Garage");
     await addDemoCharger(page);
-    await create.arrived;
+    await status.arrived;
     await lpModal.getByRole("button", { name: "Close" }).click();
-    await expectModalHidden(lpModal);
-    await create.release();
-    await expect(page.getByTestId("loadpoint")).toHaveCount(1);
+    await cleanup.arrived;
 
-    await page.getByRole("button", { name: "Add charging point or heater" }).click();
-    await lpModal.getByRole("button", { name: "Add charging point" }).click();
-    await expect(lpModal.getByLabel("Title")).toHaveValue("");
-    await expect(lpModal.getByRole("button", { name: "Add charger" })).toBeVisible();
+    await loadpoints.getByRole("button", { name: "edit" }).click();
+    await expect(title).toHaveValue("Carport");
+    await title.fill("Driveway");
+    const reloaded = page.waitForResponse(/config\/devices\/tempsensor$/);
+    await cleanup.release();
+    await reloaded;
+    await expect(title).toHaveValue("Driveway");
+    const meters = await page.request.get("/api/config/devices/meter");
+    expect(await meters.json()).toHaveLength(1);
+    await status.release();
   });
 
   test("new loadpoint during creation starts empty and keeps input", async ({ page }) => {
