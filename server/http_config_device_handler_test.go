@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 type deleteCircuitTestSite struct {
@@ -131,6 +133,52 @@ func TestDeviceConfigMapDeprecated(t *testing.T) {
 		dc, err := deviceConfigMap(templates.Vehicle, dev, false)
 		require.NoError(t, err)
 		assert.Equal(t, want, dc["deprecated"], name)
+	}
+}
+
+func TestDeviceActiveStatus(t *testing.T) {
+	config.Reset()
+	t.Cleanup(config.Reset)
+
+	meter := api.NewMockMeter(gomock.NewController(t))
+	meter.EXPECT().CurrentPower().Return(1e3, nil).AnyTimes()
+
+	for i, tc := range []struct {
+		name     string
+		instance api.Meter
+		disable  bool
+		active   bool
+		key      string
+		value    any
+	}{
+		{"running", meter, false, true, "power", 1e3},
+		{"disabled", nil, true, false, "status", "disabled"},
+		{"failed", nil, false, false, "status", "failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dev := config.NewConfigurableDevice(&config.Config{
+				ID:         i + 1,
+				Class:      templates.Meter,
+				Properties: config.Properties{Type: "custom", Disable: tc.disable},
+			}, tc.instance, nil)
+			require.NoError(t, config.Meters().Add(dev))
+
+			dc, err := deviceConfigMap(templates.Meter, dev, false)
+			require.NoError(t, err)
+			assert.Equal(t, tc.active, dc["active"])
+
+			req := mux.SetURLVars(httptest.NewRequest(http.MethodGet, "/", nil), map[string]string{
+				"class": "meter", "name": dev.Config().Name,
+			})
+			rec := httptest.NewRecorder()
+			deviceStatusHandler(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code)
+
+			var res map[string]testResult
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
+			assert.Equal(t, tc.value, res[tc.key].Value)
+			assert.Equal(t, tc.name == "failed", res[tc.key].Error != "")
+		})
 	}
 }
 

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -113,7 +112,8 @@ func deviceConfigMap[T any](class templates.Class, dev config.Device[T], hidePri
 	conf := dev.Config()
 
 	dc := map[string]any{
-		"name": conf.Name,
+		"name":   conf.Name,
+		"active": any(dev.Instance()) != nil,
 	}
 	if conf.Type != "" {
 		dc["type"] = conf.Type
@@ -258,22 +258,24 @@ func deviceConfigHandler(w http.ResponseWriter, r *http.Request) {
 	jsonWrite(w, res)
 }
 
-func deviceStatus[T comparable](name string, h config.Handler[T]) (T, error) {
-	var zero T
-
+func deviceStatus[T any](ctx context.Context, name string, h config.Handler[T]) (map[string]testResult, error) {
 	dev, err := h.ByName(name)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
 
-	instance := dev.Instance()
-
-	// check if device instance is nil (https://github.com/golang/go/issues/46320#issuecomment-965970859)
-	if rv := reflect.ValueOf(&instance); rv.Elem().IsZero() || rv.Elem().IsNil() {
-		return zero, fmt.Errorf("instance %s not initialized", name)
+	if instance := dev.Instance(); any(instance) != nil {
+		return testInstance(ctx, instance), nil
 	}
 
-	return instance, nil
+	if configurable, ok := dev.(config.ConfigurableDevice[T]); ok && configurable.Properties().Disable {
+		return map[string]testResult{"status": {Value: "disabled"}}, nil
+	}
+
+	return map[string]testResult{"status": {
+		Value: "failed",
+		Error: fmt.Sprintf("instance %s not initialized", name),
+	}}, nil
 }
 
 // deviceStatusHandler returns the device test status by class
@@ -288,33 +290,37 @@ func deviceStatusHandler(w http.ResponseWriter, r *http.Request) {
 
 	name := vars["name"]
 
-	var instance any
+	// bound the value-probe phase so a blocking getter cannot stall the response
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+
+	var res map[string]testResult
 
 	switch class {
 	case templates.Meter:
-		instance, err = deviceStatus(name, config.Meters())
+		res, err = deviceStatus(ctx, name, config.Meters())
 
 	case templates.Charger:
-		instance, err = deviceStatus(name, config.Chargers())
+		res, err = deviceStatus(ctx, name, config.Chargers())
 
 	case templates.Vehicle:
-		instance, err = deviceStatus(name, config.Vehicles())
+		res, err = deviceStatus(ctx, name, config.Vehicles())
 
 	case templates.Curtailer:
-		instance, err = deviceStatus(name, config.Curtailers())
+		res, err = deviceStatus(ctx, name, config.Curtailers())
 
 	case templates.TempSensor:
-		instance, err = deviceStatus(name, config.TempSensors())
+		res, err = deviceStatus(ctx, name, config.TempSensors())
 
 	case templates.Circuit, templates.Hems:
 		// live values are published with the site state
 		err = api.ErrNotAvailable
 
 	case templates.Tariff:
-		instance, err = deviceStatus(name, config.Tariffs())
+		res, err = deviceStatus(ctx, name, config.Tariffs())
 
 	case templates.Messenger:
-		instance, err = deviceStatus(name, config.Messengers())
+		res, err = deviceStatus(ctx, name, config.Messengers())
 	}
 
 	if err != nil {
@@ -326,11 +332,7 @@ func deviceStatusHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// bound the value-probe phase so a blocking getter cannot stall the response
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	defer cancel()
-
-	jsonWrite(w, testInstance(ctx, instance))
+	jsonWrite(w, res)
 }
 
 func newDevice[T any](ctx context.Context, cancel context.CancelFunc, class templates.Class, req configReq, newFromConf newFromConfFunc[T], h config.Handler[T], force bool) (*config.Config, error) {
