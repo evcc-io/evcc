@@ -4,7 +4,7 @@
 		:title="cardTitle"
 		:name="meter.name"
 		:editable="!!meter.id"
-		:error="hasError"
+		:error="error"
 		:badge="!!meter.deprecated"
 		:disabled="!!meter.deviceDisable"
 		:banner="banner"
@@ -45,9 +45,8 @@ export default {
 			validator: (value) =>
 				["grid", "pv", "battery", "aux", "ext", "consumer"].includes(value),
 		},
-		hasError: {
-			type: Boolean,
-			default: false,
+		error: {
+			type: String,
 		},
 		title: {
 			type: String,

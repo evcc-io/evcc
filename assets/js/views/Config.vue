@@ -90,7 +90,7 @@
 							:title="vehicle.config?.title || vehicle.name"
 							:name="vehicle.name"
 							:editable="vehicle.id >= 0"
-							:error="hasDeviceError('vehicle', vehicle.name)"
+							:error="deviceError('vehicle', vehicle.name)"
 							:badge="!!vehicle.deprecated"
 							:disabled="!!vehicle.deviceDisable"
 							data-testid="vehicle"
@@ -119,7 +119,7 @@
 							:key="meter.name"
 							:meter="meter"
 							:meter-type="meterType"
-							:has-error="hasDeviceError('meter', meter.name)"
+							:error="deviceError('meter', meter.name)"
 							:tags="deviceTags('meter', meter.name)"
 							@edit="(type, id) => openModal('meter', { type, id })"
 							@enable="handleDisable('meter', meter.id, false)"
@@ -139,7 +139,7 @@
 							:meter="gridMeter"
 							:title="$t('config.grid.title')"
 							meter-type="grid"
-							:has-error="hasDeviceError('meter', gridMeter.name)"
+							:error="deviceError('meter', gridMeter.name)"
 							:tags="deviceTags('meter', gridMeter.name)"
 							@edit="(type, id) => openModal('meter', { type, id })"
 							@enable="handleDisable('meter', gridMeter.id, false)"
@@ -157,7 +157,7 @@
 							:name="curtailer.name"
 							:title="curtailerTitle(curtailer)"
 							:editable="!!curtailer.id"
-							:error="hasDeviceError('curtailer', curtailer.name)"
+							:error="deviceError('curtailer', curtailer.name)"
 							:badge="!!curtailer.deprecated"
 							:disabled="!!curtailer.deviceDisable"
 							:banner="curtailmentBanner('curtailer', curtailer.name)"
@@ -188,7 +188,7 @@
 							:key="meter.name"
 							:meter="meter"
 							meter-type="pv"
-							:has-error="hasDeviceError('meter', meter.name)"
+							:error="deviceError('meter', meter.name)"
 							:tags="deviceTags('meter', meter.name)"
 							@edit="(type, id) => openModal('meter', { type, id })"
 							@enable="handleDisable('meter', meter.id, false)"
@@ -198,7 +198,7 @@
 							:key="meter.name"
 							:meter="meter"
 							meter-type="battery"
-							:has-error="hasDeviceError('meter', meter.name)"
+							:error="deviceError('meter', meter.name)"
 							:tags="deviceTags('meter', meter.name)"
 							@edit="(type, id) => openModal('meter', { type, id })"
 							@enable="handleDisable('meter', meter.id, false)"
@@ -217,7 +217,7 @@
 							:key="meter.name"
 							:meter="meter"
 							meter-type="ext"
-							:has-error="hasDeviceError('meter', meter.name)"
+							:error="deviceError('meter', meter.name)"
 							:tags="deviceTags('meter', meter.name)"
 							@edit="(type, id) => openModal('meter', { type, id })"
 							@enable="handleDisable('meter', meter.id, false)"
@@ -236,7 +236,7 @@
 							:title="$t('config.tariff.title')"
 							:editable="tariffsYamlSource === 'db'"
 							:unconfigured="isUnconfigured(tariffTags)"
-							:error="hasClassError('tariff')"
+							:error="classError('tariff')"
 							:badge="tariffsYamlSource === 'db'"
 							data-testid="tariffs-legacy"
 							:currency="currency"
@@ -255,7 +255,7 @@
 							v-if="gridTariff"
 							:tariff="gridTariff"
 							tariff-type="grid"
-							:has-error="hasDeviceError('tariff', gridTariff.name)"
+							:error="deviceError('tariff', gridTariff.name)"
 							:tags="deviceTags('tariff', gridTariff.name)"
 							:currency="currency"
 							@edit="openModal('tariff', { type: 'grid', id: gridTariff.id })"
@@ -265,7 +265,7 @@
 							v-if="feedInTariff"
 							:tariff="feedInTariff"
 							tariff-type="feedIn"
-							:has-error="hasDeviceError('tariff', feedInTariff.name)"
+							:error="deviceError('tariff', feedInTariff.name)"
 							:tags="deviceTags('tariff', feedInTariff.name)"
 							:currency="currency"
 							@edit="openModal('tariff', { type: 'feedIn', id: feedInTariff.id })"
@@ -280,7 +280,7 @@
 							v-if="co2Tariff"
 							:tariff="co2Tariff"
 							tariff-type="co2"
-							:has-error="hasDeviceError('tariff', co2Tariff.name)"
+							:error="deviceError('tariff', co2Tariff.name)"
 							:tags="deviceTags('tariff', co2Tariff.name)"
 							@edit="openModal('tariff', { type: 'co2', id: co2Tariff.id })"
 							@enable="handleDisable('tariff', co2Tariff.id, false)"
@@ -290,7 +290,7 @@
 							:key="tariff.name"
 							:tariff="tariff"
 							tariff-type="solar"
-							:has-error="hasDeviceError('tariff', tariff.name)"
+							:error="deviceError('tariff', tariff.name)"
 							:tags="deviceTags('tariff', tariff.name)"
 							:currency="currency"
 							@edit="openModal('tariff', { type: 'solar', id: tariff.id })"
@@ -300,7 +300,7 @@
 							v-if="temperatureTariff"
 							:tariff="temperatureTariff"
 							tariff-type="temperature"
-							:has-error="hasDeviceError('tariff', temperatureTariff.name)"
+							:error="deviceError('tariff', temperatureTariff.name)"
 							:tags="deviceTags('tariff', temperatureTariff.name)"
 							@edit="
 								openModal('tariff', {
@@ -314,7 +314,7 @@
 							v-if="plannerTariff"
 							:tariff="plannerTariff"
 							tariff-type="planner"
-							:has-error="hasDeviceError('tariff', plannerTariff.name)"
+							:error="deviceError('tariff', plannerTariff.name)"
 							:tags="deviceTags('tariff', plannerTariff.name)"
 							:currency="currency"
 							@edit="openModal('tariff', { type: 'planner', id: plannerTariff.id })"
@@ -338,7 +338,7 @@
 						<DeviceCard
 							:title="$t('config.mqtt.title')"
 							editable
-							:error="hasClassError('mqtt')"
+							:error="classError('mqtt')"
 							:unconfigured="isUnconfigured(mqttTags)"
 							data-testid="mqtt"
 							@edit="openModal('mqtt')"
@@ -351,7 +351,7 @@
 						<DeviceCard
 							:title="$t('config.messaging.title')"
 							:editable="messagingYamlSource !== 'file'"
-							:error="hasClassError('messenger')"
+							:error="classError('messenger')"
 							:unconfigured="isUnconfigured(messagingTags)"
 							:badge="messagingYamlSource === 'db'"
 							data-testid="messaging"
@@ -365,7 +365,7 @@
 						<DeviceCard
 							:title="$t('config.influx.title')"
 							editable
-							:error="hasClassError('influx')"
+							:error="classError('influx')"
 							:unconfigured="isUnconfigured(influxTags)"
 							data-testid="influx"
 							@edit="openModal('influx')"
@@ -378,7 +378,7 @@
 						<DeviceCard
 							:title="`${$t('config.circuits.title')}`"
 							:editable="circuitsYamlSource !== 'file'"
-							:error="hasClassError('circuit')"
+							:error="classError('circuit')"
 							:unconfigured="isUnconfigured(circuitsTags)"
 							:banner="
 								hemsDimmed && circuitsRoot
@@ -409,7 +409,7 @@
 						<DeviceCard
 							:title="$t('config.hems.title')"
 							editable
-							:error="hasClassError('hems')"
+							:error="classError('hems')"
 							:unconfigured="isUnconfigured(hemsTags)"
 							data-testid="hems"
 							@edit="openModal('hems')"
@@ -423,7 +423,7 @@
 						<DeviceCard
 							:title="$t('config.modbusproxy.title')"
 							editable
-							:error="hasClassError('modbusproxy')"
+							:error="classError('modbusproxy')"
 							:unconfigured="isUnconfigured(modbusproxyTags)"
 							data-testid="modbusproxy"
 							@edit="openModal('modbusproxy')"
@@ -466,7 +466,7 @@
 						<DeviceCard
 							:title="$t('config.ocpp.title')"
 							editable
-							:error="hasClassError('ocpp')"
+							:error="classError('ocpp')"
 							:unavailable="serviceDisabled('ocpp')"
 							data-testid="ocpp"
 							@edit="openModal('ocpp')"
@@ -476,7 +476,7 @@
 						<DeviceCard
 							:title="$t('config.shm.cardTitle')"
 							editable
-							:error="hasClassError('shm')"
+							:error="classError('shm')"
 							:unavailable="serviceDisabled('shm')"
 							data-testid="shm"
 							@edit="openModal('shm')"
@@ -486,7 +486,7 @@
 						<DeviceCard
 							:title="$t('config.eebus.title')"
 							editable
-							:error="hasClassError('eebus')"
+							:error="classError('eebus')"
 							:unavailable="serviceDisabled('eebus')"
 							data-testid="eebus"
 							@edit="openModal('eebus')"
@@ -1950,14 +1950,17 @@ export default defineComponent({
 			return { ...chargerTags, ...meterTags, ...tempSensorTags };
 		},
 		openModal,
-		loadpointError(loadpoint: ConfigLoadpoint): boolean {
-			return (
-				this.hasDeviceError("loadpoint", loadpoint.name) ||
-				this.hasDeviceError("charger", loadpoint.charger) ||
-				this.hasDeviceError("meter", loadpoint.meter) ||
-				this.hasDeviceError("tempsensor", loadpoint.tempSensor) ||
-				this.loadpointCircuitInvalid(loadpoint)
-			);
+		loadpointError(loadpoint: ConfigLoadpoint): string {
+			const errors = [
+				this.deviceError("charger", loadpoint.charger),
+				this.deviceError("meter", loadpoint.meter),
+				this.deviceError("tempsensor", loadpoint.tempSensor),
+				this.deviceError("loadpoint", loadpoint.name),
+			].filter(Boolean);
+			if (!errors.length && this.loadpointCircuitInvalid(loadpoint)) {
+				return this.$t("config.loadpoint.circuitInvalid");
+			}
+			return errors.join("\n");
 		},
 		loadpointDeprecated({ charger, meter, tempSensor }: ConfigLoadpoint): boolean {
 			const uses = (devices: Omit<Entity, "type">[], name: string) =>
@@ -1974,14 +1977,26 @@ export default defineComponent({
 			const { circuit } = loadpoint;
 			return !!circuit && !this.circuits.some((c) => c.name === circuit);
 		},
-		hasDeviceError(type: DeviceType, name?: string) {
-			if (!name) return false;
+		deviceError(type: DeviceType, name?: string): string {
+			if (!name) return "";
 			const fatals = store.state?.fatal || [];
-			return fatals.some((fatal) => fatal.class === type && fatal.device === name);
+			return fatals
+				.filter((fatal) => fatal.class === type && fatal.device === name)
+				.map((fatal) => fatal.error)
+				.join("\n");
 		},
-		hasClassError(className: string) {
+		classError(className: string): string {
 			const fatals = store.state?.fatal || [];
-			return fatals.some((fatal) => fatal.class === className);
+			return fatals
+				.filter((fatal) => fatal.class === className)
+				.map((fatal) => fatal.error)
+				.join("\n");
+		},
+		hasDeviceError(type: DeviceType, name?: string): boolean {
+			return !!this.deviceError(type, name);
+		},
+		hasClassError(className: string): boolean {
+			return !!this.classError(className);
 		},
 		chargerIcon(chargerName: string) {
 			const charger = this.chargers.find((c) => c.name === chargerName);

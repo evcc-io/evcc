@@ -4,7 +4,7 @@
 		:title="cardTitle"
 		:name="tariff.name"
 		:editable="!!tariff.id"
-		:error="hasError"
+		:error="error"
 		:badge="!!tariff.deprecated"
 		:disabled="!!tariff.deviceDisable"
 		:data-testid="`tariff-${tariffType}`"
@@ -52,7 +52,7 @@ export default {
 	props: {
 		tariff: { type: Object as PropType<ConfigTariff>, required: true },
 		tariffType: { type: String as PropType<TariffType>, required: true },
-		hasError: { type: Boolean, default: false },
+		error: String,
 		title: String,
 		tags: { type: Object, default: () => ({}) },
 		currency: { type: String as PropType<CURRENCY> },
