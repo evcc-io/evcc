@@ -27,20 +27,26 @@ params:
       en: "Enphase Battery Type (AC or IQ)"
       de: "Enphase Batterietyp (AC oder IQ)"
     help:
-      en: "Select 'iq' for new Enphase IQ Batteries. Leave at default 'ac' for older generation AC Batteries."
-      de: "Wähle 'iq' falls die neuere 'IQ Battery' Generation installiert ist. Standardeinstellung 'ac' für die ältere 'AC Battery' Generation."
+      en: |
+        Select 'iq' for new Enphase IQ Batteries. Leave at default 'ac' for older generation AC Batteries.
+
+        Battery control (IQ Battery only):
+        - Uses an undocumented gateway API, tested with firmware D8.3.6005 and D8.3.6022.
+        - Charging from the grid must be enabled in the Enphase app. Otherwise the charge mode only uses solar power.
+        - With an all-day charging schedule in the Enphase app the battery charges from the grid on its own. A short schedule, e.g. Sunday 11:00 to 11:05 pm, avoids this.
+        - The battery reserve set in the Enphase app still applies.
+        - If evcc stops unexpectedly, the last mode stays active, even after evcc has restarted, until evcc sets a new one.
+      de: |
+        Wähle 'iq' falls die neuere 'IQ Battery' Generation installiert ist. Standardeinstellung 'ac' für die ältere 'AC Battery' Generation.
+
+        Batteriesteuerung (nur IQ Battery):
+        - Nutzt eine nicht dokumentierte Schnittstelle des Gateways, getestet mit Firmware D8.3.6005 und D8.3.6022.
+        - Das Laden aus dem Netz muss in der Enphase-App aktiviert sein. Sonst nutzt der Lademodus nur Solarstrom.
+        - Mit einem ganztägigen Ladezeitplan in der Enphase-App lädt die Batterie von selbst aus dem Netz. Ein kurzer Zeitplan, z. B. sonntags 23:00 bis 23:05 Uhr, vermeidet das.
+        - Die in der Enphase-App eingestellte Batteriereserve gilt weiterhin.
+        - Wird evcc unerwartet beendet, bleibt der letzte Modus auch nach einem Neustart von evcc aktiv, bis evcc einen neuen setzt.
     default: ac
     choice: ["ac", "iq"]
-    advanced: true
-    usages: ["battery"]
-  - name: batterycontrol
-    description:
-      en: Battery control
-      de: Batteriesteuerung
-    help:
-      en: "IQ Battery only. Uses an undocumented gateway API, tested with firmware D8.3.6005 and D8.3.6022. Grid charging must be allowed in the Enphase settings, and the battery reserve still applies. If evcc stops unexpectedly, the last mode stays active until evcc sets a new one."
-      de: "Nur IQ Battery. Nutzt eine nicht dokumentierte Schnittstelle des Gateways, getestet mit Firmware D8.3.6005 und D8.3.6022. Laden aus dem Netz muss in den Enphase-Einstellungen erlaubt sein, die Batteriereserve gilt weiterhin. Wird evcc unerwartet beendet, bleibt der letzte Modus aktiv, bis evcc einen neuen setzt."
-    type: bool
     advanced: true
     usages: ["battery"]
   - preset: battery-params
@@ -261,7 +267,7 @@ render: |
     cache: {{ .cache }}
     timeout: {{ .timeout }}
     jq: '[.[].devices[] | select(.percentFull != null) | .percentFull] | add / length'
-  {{- if and (eq .battery_type "iq") .batterycontrol }}
+  {{- if eq .battery_type "iq" }}
   batterymodes: [normal, holddischarge, charge, holdcharge, discharge]
   batterymode:
     source: watchdog # a gateway restart drops the override
