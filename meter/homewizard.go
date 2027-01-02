@@ -4,12 +4,18 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/meter/homewizard"
 	"github.com/evcc-io/evcc/util"
 )
 
+// productTypeP1Meter is the product_type HomeWizard's P1 Meter reports; only
+// that product exposes a billing-grade peak, read from the DSO's own meter.
+const productTypeP1Meter = "HWE-P1"
+
 // HomeWizard meter implementation
 type HomeWizard struct {
+	implement.Caps
 	conn *homewizard.Connection
 }
 
@@ -43,7 +49,12 @@ func NewHomeWizard(uri string, usage string, cache time.Duration) (*HomeWizard, 
 	}
 
 	c := &HomeWizard{
+		Caps: implement.New(),
 		conn: conn,
+	}
+
+	if conn.ProductType == productTypeP1Meter {
+		implement.Has(c, implement.MeterPeakPower(conn.PeakPower))
 	}
 
 	return c, nil

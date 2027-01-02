@@ -36,4 +36,7 @@ type DataResponse struct {
 	ActiveVoltageL1V      *float64 `json:"active_voltage_l1_v"`
 	ActiveVoltageL2V      *float64 `json:"active_voltage_l2_v"`
 	ActiveVoltageL3V      *float64 `json:"active_voltage_l3_v"`
+	// MontlyPowerPeakW is misspelled on the wire (documented as such, not a
+	// typo here), and only present on P1 Meters.
+	MontlyPowerPeakW *float64 `json:"montly_power_peak_w"`
 }

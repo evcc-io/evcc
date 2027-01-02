@@ -92,5 +92,20 @@ func TestUnmarshalP1DataResponse(t *testing.T) {
 		assert.Equal(t, float64(-0.092), *res.ActiveCurrentL1A)
 		assert.Equal(t, float64(0.252), *res.ActiveCurrentL2A)
 		assert.Equal(t, float64(0.747), *res.ActiveCurrentL3A)
+		assert.Nil(t, res.MontlyPowerPeakW, "older firmware capture, field not present")
+	}
+}
+
+// Test homewizard P1 Meter response with the monthly power peak (Belgian
+// capacity tariff) fields present
+// https://api-documentation.homewizard.com/docs/v1/measurement/#monthly-power-peak
+func TestUnmarshalP1DataResponseWithMonthlyPeak(t *testing.T) {
+	{
+		var res DataResponse
+		jsonstr := `{"active_power_w":1203.000,"active_power_average_w":1111.000,"montly_power_peak_w":2670.000,"montly_power_peak_timestamp":261201080010}`
+		require.NoError(t, json.Unmarshal([]byte(jsonstr), &res))
+
+		require.NotNil(t, res.MontlyPowerPeakW)
+		assert.Equal(t, float64(2670), *res.MontlyPowerPeakW)
 	}
 }
