@@ -1,6 +1,7 @@
 package goodwe
 
 import (
+	"context"
 	"encoding/binary"
 	"maps"
 	"net"
@@ -27,7 +28,7 @@ func Instance(log *util.Logger) (*Server, error) {
 
 	instance = &Server{
 		log:       log,
-		inverters: make(map[string]*util.Monitor[Inverter]),
+		inverters: make(map[string]*inverter),
 	}
 
 	addr, err := net.ResolveUDPAddr("udp", "0.0.0.0:8899")
@@ -46,18 +47,38 @@ func Instance(log *util.Logger) (*Server, error) {
 	return instance, nil
 }
 
-func (m *Server) AddInverter(ip string, timeout time.Duration) *util.Monitor[Inverter] {
+// Inverter returns the shared inverter for ip. It is polled until the last context using it is done
+func (m *Server) Inverter(ctx context.Context, ip string, timeout time.Duration) *util.Monitor[Inverter] {
 	mu.Lock()
 	defer mu.Unlock()
-	monitor := util.NewMonitor[Inverter](timeout)
-	m.inverters[ip] = monitor
-	return monitor
+
+	inv, ok := m.inverters[ip]
+	if !ok {
+		inv = &inverter{monitor: util.NewMonitor[Inverter](timeout)}
+		m.inverters[ip] = inv
+	}
+	inv.users++
+
+	context.AfterFunc(ctx, func() {
+		mu.Lock()
+		defer mu.Unlock()
+
+		if inv.users--; inv.users == 0 {
+			delete(m.inverters, ip)
+		}
+	})
+
+	return inv.monitor
 }
 
-func (m *Server) GetInverter(ip string) *util.Monitor[Inverter] {
+func (m *Server) monitor(ip string) *util.Monitor[Inverter] {
 	mu.RLock()
 	defer mu.RUnlock()
-	return m.inverters[ip]
+
+	if inv, ok := m.inverters[ip]; ok {
+		return inv.monitor
+	}
+	return nil
 }
 
 func (m *Server) readData() {
@@ -69,6 +90,11 @@ func (m *Server) readData() {
 		mu.RLock()
 		ips := slices.Collect(maps.Keys(m.inverters))
 		mu.RUnlock()
+
+		if len(ips) == 0 {
+			time.Sleep(time.Second)
+			continue
+		}
 
 		for _, ip := range ips {
 			if err := backoff.Retry(func() error {
@@ -99,7 +125,7 @@ func (m *Server) listen() {
 		m.log.TRACE.Printf("recv %s: % X", addr, buf[:n])
 
 		ip := addr.IP.String()
-		monitor := m.GetInverter(ip)
+		monitor := m.monitor(ip)
 		if monitor == nil {
 			m.log.ERROR.Println("unknown inverter:", ip)
 			continue
