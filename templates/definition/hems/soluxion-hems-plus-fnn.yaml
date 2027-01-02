@@ -81,15 +81,7 @@ params:
       en: "On: normally closed contact (fail-safe), the input is inverted. Off: normally open contact."
       de: "An: Ruhestrom (Öffner, eigensicher), der Eingang wird invertiert. Aus: Arbeitsstrom (Schließer)."
   - name: productionnominalmax
-    type: float
-    unit: Wp
     example: 10000
-    description:
-      en: Installed generator power
-      de: Installierte Generatorleistung
-    help:
-      en: Rated generator/module power of the installation (reference value according to § 9 EEG). Required for W3, S1 and S2.
-      de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach § 9 EEG). Erforderlich für W3, S1 und S2.
   - name: broker
     default: 127.0.0.1:1883
     advanced: true

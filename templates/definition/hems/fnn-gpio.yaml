@@ -24,14 +24,6 @@ params:
       en: Input pin for the W4 signal (Dimmer for controllable loads)
       de: Eingangspin für das W4-Signal (Dimmen der steuerbaren Verbrauchseinrichtungen)
   - name: productionnominalmax
-    type: float
-    unit: Wp
-    description:
-      en: Installed generator power
-      de: Installierte Generatorleistung
-    help:
-      en: Rated generator/module power of the installation (reference value according to § 9 EEG).
-      de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach § 9 EEG).
   - name: maxproductionpower
     deprecated: true
   - name: w3pin

@@ -23,15 +23,7 @@ params:
     id: 1
     port: 1502
   - name: productionnominalmax
-    type: float
-    unit: Wp
     required: true
-    description:
-      en: Installed generator power
-      de: Installierte Generatorleistung
-    help:
-      en: Rated generator/module power of the installation (reference value according to § 9 EEG).
-      de: Gesamtnennleistung bzw. Modul- oder Generatorleistung der Anlage (Bezugsgröße nach § 9 EEG).
 render: |
   type: custom
   curtail:
