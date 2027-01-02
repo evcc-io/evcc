@@ -92,14 +92,7 @@ func (lp *Loadpoint) activePhases() int {
 	measured := lp.getMeasuredPhases()
 	charger := lp.getChargerPhysicalPhases()
 
-	active := min(expect(vehicle), expect(physical), expect(measured), expect(charger))
-
-	// sanity check - we should not assume less active phases than actually measured
-	if measured > 0 && active < measured {
-		lp.log.WARN.Printf("phase mismatch between %dp measured for %dp vehicle and %dp charger", measured, vehicle, physical)
-	}
-
-	return active
+	return min(expect(vehicle), expect(physical), expect(measured), expect(charger))
 }
 
 // MinActivePhases returns the minimum number of active phases for the loadpoint.

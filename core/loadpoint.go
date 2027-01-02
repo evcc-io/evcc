@@ -2320,8 +2320,9 @@ func (lp *Loadpoint) phasesFromChargeCurrents() {
 		if phases >= 1 {
 			lp.Lock()
 			lp.measuredPhases = phases
-			if vehicle := lp.getVehiclePhases(); vehicle > 0 && vehicle < phases {
-				lp.log.WARN.Printf("phase mismatch between %dp measured for %dp vehicle", phases, vehicle)
+			// sanity check - we should not assume less active phases than actually measured
+			if lp.activePhases() < phases {
+				lp.log.WARN.Printf("phase mismatch between %dp measured for %dp vehicle and %dp charger", phases, lp.getVehiclePhases(), lp.phases)
 			}
 			lp.observedPhases = max(lp.observedPhases, phases)
 			lp.Unlock()
