@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -194,6 +195,48 @@ func (d *Device) Values() (map[measurement.Value]float64, error) {
 	return res, err
 }
 
+// ValuesFor returns the most recent values including the given one. Datapoints not part of the update are read from the device
+func (d *Device) ValuesFor(value measurement.Value) (map[measurement.Value]float64, error) {
+	// energy meters don't answer requests
+	if r, ok := value.Request(); ok && !d.EnergyMeter && !slices.Contains(measurement.Requests, r) {
+		return d.readRequest(r)
+	}
+
+	return d.Values()
+}
+
+func (d *Device) readRequest(r measurement.Request) (map[measurement.Value]float64, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
+	defer cancel()
+
+	if err := d.openSession(ctx); err != nil {
+		return nil, fmt.Errorf("%s: %w", d.Addr.IP, err)
+	}
+
+	res, err := d.client.Read(ctx, r.Object, uint32(r.First)<<8, uint32(r.Last)<<8|0xFF)
+	if err != nil {
+		if errors.Is(err, speedwire.ErrLoginFailed) || errors.Is(err, speedwire.ErrLoginRequired) {
+			d.closeSession()
+		}
+		return nil, fmt.Errorf("%s: %04X:%04X: %w", d.Addr.IP, r.Object, r.First, err)
+	}
+
+	records := make(map[measurement.Key][]proto.Record)
+	addRecords(records, r, res)
+
+	return measurement.FromRecords(records), nil
+}
+
+func addRecords(records map[measurement.Key][]proto.Record, r measurement.Request, res []proto.Record) {
+	for _, rec := range res {
+		key := measurement.Key{Object: r.Object, LRI: rec.LRI}
+		records[key] = append(records[key], rec)
+	}
+}
+
 func (d *Device) readValues() (map[measurement.Value]float64, error) {
 	if d.EnergyMeter {
 		return d.readTelegram()
@@ -272,10 +315,7 @@ func (d *Device) readRequests() (map[measurement.Value]float64, error) {
 		}
 
 		answered = true
-		for _, rec := range res {
-			key := measurement.Key{Object: r.Object, LRI: rec.LRI}
-			records[key] = append(records[key], rec)
-		}
+		addRecords(records, r, res)
 	}
 
 	if !answered {

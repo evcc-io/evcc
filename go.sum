@@ -144,8 +144,8 @@ github.com/evcc-io/rct v0.3.1-0.20261228143353-3be763a2be8e h1:Ydoiu15+u4MZafxYp
 github.com/evcc-io/rct v0.3.1-0.20261228143353-3be763a2be8e/go.mod h1:n6MTBU36QOadGlxxiADu86VaT5l0eYdbmFBHF14AD/s=
 github.com/evcc-io/ship-go v1.0.0 h1:9mV0vlvSsaewQ2yDjWbJRmJ7Ex5If7TbV0WCFyrroE0=
 github.com/evcc-io/ship-go v1.0.0/go.mod h1:gvgJ9IiW8bVO6z5CAi4nRbgKnzZCeNOAlUECriso4n4=
-github.com/evcc-io/speedwire v0.0.0-20270102115926-518f58fa5e7f h1:iNA2IzuvD2rnbFDl4JGFaYOjW8THB71nWCCzq5o3E4Y=
-github.com/evcc-io/speedwire v0.0.0-20270102115926-518f58fa5e7f/go.mod h1:2feOexuXNJnRlCHPyWSh+avlQH2u0FUdUnaDLlnZwIE=
+github.com/evcc-io/speedwire v0.0.0-20270102190711-16e2debf577e h1:LrFcBRiwwt6PyUkcKqor3kwE8LLz1JpZaRYiqYF+Fow=
+github.com/evcc-io/speedwire v0.0.0-20270102190711-16e2debf577e/go.mod h1:2feOexuXNJnRlCHPyWSh+avlQH2u0FUdUnaDLlnZwIE=
 github.com/evcc-io/spine-go v1.0.2-0.20261213203508-d993f03f0a8b h1:lA5RN3mASD8HRg1yFzeSYw2dLukIU24e9wKigceTZmg=
 github.com/evcc-io/spine-go v1.0.2-0.20261213203508-d993f03f0a8b/go.mod h1:6sxErBwVXaBvqXdj90VhsWkmec5iUJAevRY6jJPAkV4=
 github.com/evcc-io/zeroconf/v3 v3.1.0 h1:TSWenv/sdHuXq8bp7oyWIU6ZatP+Jv7TPNjUbiw+lkY=

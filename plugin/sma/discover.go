@@ -74,6 +74,7 @@ type Discoverer struct {
 	reads   map[string]readEntry
 	group   singleflight.Group
 	mux     sync.RWMutex
+	readMux sync.Mutex    // a logout may end the session of parallel reads
 	done    chan struct{} // closed when discovery has finished
 }
 
@@ -183,9 +184,9 @@ func (d *Discoverer) identify(ip net.IP) (speedwire.Device, error) {
 	return d.conn.Identify(ctx, ip.String())
 }
 
-// ReadValues reads all values without changing the password of a configured device.
+// ReadValues reads values including the given one without changing the password of a configured device.
 // Values of a polled device are reused. A masked password only works for those.
-func (d *Discoverer) ReadValues(uri, password string) (map[measurement.Value]float64, error) {
+func (d *Discoverer) ReadValues(uri, password string, value measurement.Value) (map[measurement.Value]float64, error) {
 	addr, err := net.ResolveIPAddr("ip4", uri)
 	if err != nil {
 		return nil, err
@@ -194,15 +195,21 @@ func (d *Discoverer) ReadValues(uri, password string) (map[measurement.Value]flo
 	masked := password == util.RedactReplacement
 
 	if device := d.polledDevice(addr.IP); device != nil && (masked || device.hasPassword(password)) {
-		return device.Values()
+		return device.ValuesFor(value)
 	}
 
 	if masked {
 		return nil, errors.New("password required")
 	}
 
-	// parallel reads share one login, as each logout may end the session of the others
+	// parallel reads share one login
 	key := addr.IP.String() + "\x00" + password
+
+	// an SMA datapoint only needs a single request
+	request, single := value.Request()
+	if single {
+		key += fmt.Sprintf("\x00%04X:%04X", request.Object, request.First)
+	}
 
 	res, err, _ := d.group.Do(key, func() (any, error) {
 		d.mux.RLock()
@@ -217,10 +224,18 @@ func (d *Discoverer) ReadValues(uri, password string) (map[measurement.Value]flo
 			return nil, err
 		}
 
+		d.readMux.Lock()
+		defer d.readMux.Unlock()
+
 		device := newDevice(d.log, d.conn, info, password)
 		defer device.Close()
 
-		values, err := device.readValues()
+		var values map[measurement.Value]float64
+		if single && !info.EnergyMeter {
+			values, err = device.readRequest(request)
+		} else {
+			values, err = device.readValues()
+		}
 		if err != nil {
 			return nil, err
 		}
