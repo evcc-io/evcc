@@ -39,7 +39,7 @@ func init() {
 
 // NewOctopusDeFromConfig creates the tariff provider from the given config map, and runs it.
 func NewOctopusDeFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
-	t, err := buildOctopusDeFromConfig(other)
+	t, err := buildOctopusDeFromConfig(ctx, other)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +49,7 @@ func NewOctopusDeFromConfig(ctx context.Context, other map[string]any) (api.Tari
 
 // buildOctopusDeFromConfig creates the Tariff provider from the given config map.
 // Split out to allow for testing.
-func buildOctopusDeFromConfig(other map[string]any) (*OctopusDe, error) {
+func buildOctopusDeFromConfig(ctx context.Context, other map[string]any) (*OctopusDe, error) {
 	var cc struct {
 		embed         `mapstructure:",squash"`
 		Email         string
@@ -77,7 +77,7 @@ func buildOctopusDeFromConfig(other map[string]any) (*OctopusDe, error) {
 		return nil, err
 	}
 
-	log := util.NewLogger("octopus-de").Redact(cc.Email, cc.Password)
+	log := util.LoggerFromContext(ctx, "octopus-de").Redact(cc.Email, cc.Password)
 
 	// Create GraphQL client
 	gqlClient, err := krakengql.NewClient(log, krakengql.BaseURI, cc.Email, cc.Password, cc.AccountNumber)

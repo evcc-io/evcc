@@ -1,6 +1,7 @@
 package vehicle
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -16,7 +17,7 @@ import (
 // upstream: https://github.com/hass-uconnect/py-stellantis-ssdp
 
 func init() {
-	registry.Add("stellantis", NewStellantisFromConfig)
+	registry.AddCtx("stellantis", NewStellantisFromConfig)
 }
 
 // Stellantis is an api.Vehicle implementation for cars of the Stellantis "2.0" apps
@@ -49,7 +50,7 @@ func (stellantisStore) Save(key string, v any) error {
 }
 
 // NewStellantisFromConfig creates a new vehicle
-func NewStellantisFromConfig(other map[string]any) (api.Vehicle, error) {
+func NewStellantisFromConfig(ctx context.Context, other map[string]any) (api.Vehicle, error) {
 	cc := struct {
 		embed    `mapstructure:",squash"`
 		Brand    string
@@ -77,7 +78,7 @@ func NewStellantisFromConfig(other map[string]any) (api.Vehicle, error) {
 		return nil, err
 	}
 
-	log := util.NewLogger("stellantis-"+strings.ToLower(cc.Brand)).Redact(cc.User, cc.Password, cc.VIN, cc.PIN, cc.SMSCode)
+	log := util.LoggerFromContext(ctx, "stellantis-"+strings.ToLower(cc.Brand)).Redact(cc.User, cc.Password, cc.VIN, cc.PIN, cc.SMSCode)
 
 	lib := stellantis.Config{
 		Client: request.NewClient(log),

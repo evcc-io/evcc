@@ -70,7 +70,7 @@ func NewLocalVoltsFromConfig(ctx context.Context, other map[string]any) (api.Tar
 		return nil, err
 	}
 
-	log := util.NewLogger("localvolts").Redact(cc.ApiKey)
+	log := util.LoggerFromContext(ctx, "localvolts").Redact(cc.ApiKey)
 
 	t := &LocalVolts{
 		embed:   &cc.embed,

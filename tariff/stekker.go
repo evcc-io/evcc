@@ -76,7 +76,7 @@ func NewStekkerFromConfig(ctx context.Context, other map[string]any) (api.Tariff
 		embed:    &cc.embed,
 		region:   cc.Region,
 		interval: interval,
-		log:      util.NewLogger("stekker"),
+		log:      util.LoggerFromContext(ctx, "stekker"),
 		data:     util.NewMonitor[api.Rates](2 * time.Hour),
 	}
 

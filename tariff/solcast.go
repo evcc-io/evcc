@@ -53,7 +53,7 @@ func NewSolcastFromConfig(ctx context.Context, other map[string]any) (api.Tariff
 		return nil, errors.New("missing token")
 	}
 
-	log := util.NewLogger("solcast").Redact(cc.Token)
+	log := util.LoggerFromContext(ctx, "solcast").Redact(cc.Token)
 
 	t := &Solcast{
 		log:    log,

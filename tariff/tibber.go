@@ -47,7 +47,7 @@ func NewTibberFromConfig(ctx context.Context, other map[string]any) (api.Tariff,
 		return nil, err
 	}
 
-	log := util.NewLogger("tibber").Redact(cc.Token, cc.HomeID)
+	log := util.LoggerFromContext(ctx, "tibber").Redact(cc.Token, cc.HomeID)
 
 	t := &Tibber{
 		embed:  &cc.embed,

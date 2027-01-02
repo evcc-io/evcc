@@ -287,7 +287,9 @@ NEXT:
 func validateStaticCircuits(children []config.Named) error {
 	return validateCircuitConfigs(
 		children,
-		func(cc config.Named) (config.Named, *util.Logger) { return cc, util.NewLogger(cc.Name) },
+		func(cc config.Named) (config.Named, *util.Logger) {
+			return cc, loggerForDevice(cc.Name, "circuit", cc.Other)
+		},
 		func(cc config.Named, instance api.Circuit) config.Device[api.Circuit] {
 			return config.NewStaticDevice(cc, instance)
 		},
@@ -297,7 +299,9 @@ func validateStaticCircuits(children []config.Named) error {
 func validateConfigurableCircuits(children []config.Config) error {
 	return validateCircuitConfigs(
 		children,
-		func(cc config.Config) (config.Named, *util.Logger) { return cc.Named(), loggerForConfig(&cc) },
+		func(cc config.Config) (config.Named, *util.Logger) {
+			return cc.Named(), loggerForConfig(&cc, "circuit")
+		},
 		func(cc config.Config, instance api.Circuit) config.Device[api.Circuit] {
 			return config.NewConfigurableDevice(&cc, instance)
 		},
@@ -307,7 +311,7 @@ func validateConfigurableCircuits(children []config.Config) error {
 type newFromConfFunc[T any] func(context.Context, string, map[string]any) (T, error)
 
 func staticInstance[T any](typ string, cc config.Named, newFromConf newFromConfFunc[T], h config.Handler[T]) error {
-	ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), util.NewLogger(cc.Name)))
+	ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), loggerForDevice(cc.Name, typ, cc.Other)))
 
 	instance, err := newFromConf(ctx, cc.Type, cc.Other)
 	if err != nil {
@@ -329,17 +333,26 @@ func staticInstance[T any](typ string, cc config.Named, newFromConf newFromConfF
 }
 
 // loggerForConfig creates a logger with sensible name for (custom) configurable device
-func loggerForConfig(conf *config.Config) *util.Logger {
-	res := conf.Named().Name
-	if t := conf.Title; t != "" && t != res {
-		res += "-" + t
+func loggerForConfig(conf *config.Config, typ string) *util.Logger {
+	log := util.NewLogger(conf.LogArea()).With(util.ComponentKey, typ)
+	if conf.Title != "" {
+		log = log.With(util.TitleKey, conf.Title)
 	}
-	return util.NewLogger(res)
+	return log
+}
+
+// loggerForDevice creates a logger with device kind and title attributes
+func loggerForDevice(name, typ string, other map[string]any) *util.Logger {
+	log := util.NewLogger(name).With(util.ComponentKey, typ)
+	if t, ok := other["title"].(string); ok && t != "" {
+		log = log.With(util.TitleKey, t)
+	}
+	return log
 }
 
 func configurableInstance[T any](typ string, conf *config.Config, newFromConf newFromConfFunc[T], h config.Handler[T]) error {
 	cc := conf.Named()
-	ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), loggerForConfig(conf)))
+	ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), loggerForConfig(conf, typ)))
 
 	typ, other, err := config.CustomDevice(cc.Type, cc.Other)
 	if err != nil {
@@ -483,7 +496,7 @@ func configureChargers(static []config.Named, names ...string) error {
 }
 
 func vehicleInstance(cc config.Named) (api.Vehicle, error) {
-	ctx := util.WithLogger(shutdown.Context(), util.NewLogger(cc.Name))
+	ctx := util.WithLogger(shutdown.Context(), loggerForDevice(cc.Name, "vehicle", cc.Other))
 
 	typ, other, err := config.CustomDevice(cc.Type, cc.Other)
 
@@ -1238,7 +1251,7 @@ func configureSolarTariff(conf []config.Typed, t *api.Tariff) error {
 			}
 
 			name := fmt.Sprintf("%s-%s-%d", api.TariffUsageSolar, tariff.Name(conf), i)
-			res, err := tariffInstance(util.NewLogger(name), name, conf)
+			res, err := tariffInstance(loggerForDevice(name, "tariff", conf.Other), name, conf)
 			if err != nil {
 				return &DeviceError{name, err}
 			}
@@ -1258,7 +1271,7 @@ func configureSolarTariff(conf []config.Typed, t *api.Tariff) error {
 
 func configureTariff(conf config.Typed, deviceName string, target *api.Tariff) error {
 	if conf.Type != "" {
-		instance, err := tariffInstance(util.NewLogger("tariff"), "tariff", conf)
+		instance, err := tariffInstance(loggerForDevice("tariff", "tariff", conf.Other), "tariff", conf)
 		if err != nil {
 			return err
 		}
@@ -1360,7 +1373,7 @@ func configureTariffs(conf *globalconfig.Tariffs, names ...string) (*tariff.Tari
 				var instance api.Tariff
 				if !conf.Disable {
 					var err error
-					instance, err = tariffInstance(loggerForConfig(&conf), cc.Name, config.Typed{Type: cc.Type, Other: cc.Other})
+					instance, err = tariffInstance(loggerForConfig(&conf, "tariff"), cc.Name, config.Typed{Type: cc.Type, Other: cc.Other})
 					if err != nil {
 						return err
 					}

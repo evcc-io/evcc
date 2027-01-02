@@ -52,7 +52,7 @@ func TestPCElectricStatus(t *testing.T) {
 			srv := httptest.NewTestServer(t, mux)
 			srv.Start()
 
-			wb, err := NewPCElectric(srv.URL, tc.slave, "")
+			wb, err := NewPCElectric(t.Context(), srv.URL, tc.slave, "")
 			require.NoError(t, err)
 
 			status, err := wb.Status()

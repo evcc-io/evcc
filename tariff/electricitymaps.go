@@ -54,7 +54,7 @@ func NewElectricityMapsFromConfig(ctx context.Context, other map[string]any) (ap
 		return nil, err
 	}
 
-	log := util.NewLogger("em").Redact(cc.Token)
+	log := util.LoggerFromContext(ctx, "em").Redact(cc.Token)
 
 	t := &ElectricityMaps{
 		log:    log,

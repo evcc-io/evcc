@@ -112,7 +112,7 @@ func NewPulsatrix(ctx context.Context, hostname string) (*Pulsatrix, error) {
 	}
 
 	wb := &Pulsatrix{
-		log:      util.NewLogger("pulsatrix"),
+		log:      util.LoggerFromContext(ctx, "pulsatrix"),
 		hostname: hostname,
 		uri:      fmt.Sprintf("ws://%s/api/ws", hostname),
 		data:     util.NewMonitor[pulsatrixData](dataTimeout),

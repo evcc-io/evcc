@@ -291,6 +291,8 @@
 						<slot name="after-test" :values="values"></slot>
 					</template>
 				</DeviceModalActions>
+
+				<DeviceLog v-if="id && isModalVisible" :id="id" :device-type="deviceType" />
 			</template>
 		</form>
 		<slot name="post-content" :values="values"></slot>
@@ -309,6 +311,7 @@ import PropertyCollapsible from "../PropertyCollapsible.vue";
 import Modbus from "./Modbus.vue";
 import ModbusAdvanced from "./ModbusAdvanced.vue";
 import DeviceModalActions from "./Actions.vue";
+import DeviceLog from "../DeviceLog.vue";
 import Markdown from "../Markdown.vue";
 import SponsorTokenRequired from "./SponsorTokenRequired.vue";
 import RemoteAccessRequired from "./RemoteAccessRequired.vue";
@@ -358,6 +361,7 @@ export default defineComponent({
 		Modbus,
 		ModbusAdvanced,
 		DeviceModalActions,
+		DeviceLog,
 		Markdown,
 		SponsorTokenRequired,
 		RemoteAccessRequired,

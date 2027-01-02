@@ -42,7 +42,7 @@ func NewNgesoFromConfig(ctx context.Context, other map[string]any) (api.Tariff, 
 	}
 
 	t := &Ngeso{
-		log:            util.NewLogger("ngeso"),
+		log:            util.LoggerFromContext(ctx, "ngeso"),
 		regionId:       cc.Region,
 		regionPostcode: cc.Postcode,
 		data:           util.NewMonitor[api.Rates](2 * time.Hour),

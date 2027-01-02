@@ -53,7 +53,7 @@ func NewOpenWBFromConfig(ctx context.Context, other map[string]any) (api.Charger
 		return nil, err
 	}
 
-	log := util.NewLogger("openwb")
+	log := util.LoggerFromContext(ctx, "openwb")
 
 	return NewOpenWB(ctx, log, cc.Config, cc.ID, cc.Topic, cc.Phases1p3p, cc.DC, cc.Timeout)
 }

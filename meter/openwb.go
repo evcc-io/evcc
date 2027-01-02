@@ -37,7 +37,7 @@ func NewOpenWBFromConfig(ctx context.Context, other map[string]any) (api.Meter, 
 		return nil, err
 	}
 
-	log := util.NewLogger("openwb")
+	log := util.LoggerFromContext(ctx, "openwb")
 
 	client, err := mqtt.RegisteredClientOrDefault(log, cc.Config)
 	if err != nil {

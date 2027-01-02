@@ -167,7 +167,7 @@ func NewABLevcc(ctx context.Context, uri, device string, addr uint8, timeout tim
 	}
 
 	wb := &ABLevcc{
-		log:     util.NewLogger("abl-evcc"),
+		log:     util.LoggerFromContext(ctx, "abl-evcc"),
 		uri:     uri,
 		device:  device,
 		timeout: timeout,

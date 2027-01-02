@@ -86,7 +86,7 @@ func NewFrankEnergieFromConfig(ctx context.Context, other map[string]any) (api.T
 
 	t := &FrankEnergie{
 		embed:  &cc.embed,
-		log:    util.NewLogger("frank-energie"),
+		log:    util.LoggerFromContext(ctx, "frank-energie"),
 		export: export,
 		loc:    loc,
 		data:   util.NewMonitor[api.Rates](2 * time.Hour),

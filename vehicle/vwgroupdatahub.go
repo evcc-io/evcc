@@ -1,6 +1,7 @@
 package vehicle
 
 import (
+	"context"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -18,12 +19,12 @@ type VWGroupDatahub struct {
 }
 
 func init() {
-	registry.Add("vwgroup-datahub", NewVWGroupDatahubFromConfig)
-	registry.Add("drivesomethinggreater", NewVWGroupDatahubFromConfig) // deprecated
+	registry.AddCtx("vwgroup-datahub", NewVWGroupDatahubFromConfig)
+	registry.AddCtx("drivesomethinggreater", NewVWGroupDatahubFromConfig) // deprecated
 }
 
 // NewVWGroupDatahubFromConfig creates a new vehicle
-func NewVWGroupDatahubFromConfig(other map[string]any) (api.Vehicle, error) {
+func NewVWGroupDatahubFromConfig(ctx context.Context, other map[string]any) (api.Vehicle, error) {
 	cc := struct {
 		embed                      `mapstructure:",squash"`
 		Brand, User, Password, VIN string
@@ -46,7 +47,7 @@ func NewVWGroupDatahubFromConfig(other map[string]any) (api.Vehicle, error) {
 		embed: &cc.embed,
 	}
 
-	log := util.NewLogger("dsg").Redact(cc.User, cc.Password, cc.VIN)
+	log := util.LoggerFromContext(ctx, "dsg").Redact(cc.User, cc.Password, cc.VIN)
 
 	api, err := eudataact.NewAPI(log, cc.Brand, cc.User, cc.Password)
 	if err != nil {

@@ -46,7 +46,7 @@ func NewAwattarFromConfig(ctx context.Context, other map[string]any) (api.Tariff
 
 	t := &Awattar{
 		embed: &cc.embed,
-		log:   util.NewLogger("awattar"),
+		log:   util.LoggerFromContext(ctx, "awattar"),
 		uri:   fmt.Sprintf(awattar.RegionURI, strings.ToLower(cc.Region)),
 		data:  util.NewMonitor[api.Rates](2 * time.Hour),
 	}

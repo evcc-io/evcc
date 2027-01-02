@@ -48,7 +48,7 @@ func NewVolvoConnectedFromConfig(ctx context.Context, other map[string]any) (api
 		return nil, err
 	}
 
-	log := util.NewLogger("volvo-connected").Redact(cc.VIN, cc.Credentials.ID, cc.Credentials.Secret, cc.VccApiKey)
+	log := util.LoggerFromContext(ctx, "volvo-connected").Redact(cc.VIN, cc.Credentials.ID, cc.Credentials.Secret, cc.VccApiKey)
 
 	connect := func(location bool) (*VolvoConnected, error) {
 		oc := connected.OAuthConfig(cc.Credentials.ID, cc.Credentials.Secret, cc.RedirectUri, location)

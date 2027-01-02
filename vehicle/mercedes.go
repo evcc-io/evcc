@@ -3,6 +3,7 @@ package vehicle
 // upstream: https://github.com/ReneNulschDE/mbapi2020 custom_components
 
 import (
+	"context"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -18,11 +19,11 @@ type Mercedes struct {
 }
 
 func init() {
-	registry.Add("mercedes", NewMercedesFromConfig)
+	registry.AddCtx("mercedes", NewMercedesFromConfig)
 }
 
 // NewMercedesFromConfig creates a new vehicle
-func NewMercedesFromConfig(other map[string]any) (api.Vehicle, error) {
+func NewMercedesFromConfig(ctx context.Context, other map[string]any) (api.Vehicle, error) {
 	cc := struct {
 		embed    `mapstructure:",squash"`
 		Tokens   oauth.Tokens
@@ -48,7 +49,7 @@ func NewMercedesFromConfig(other map[string]any) (api.Vehicle, error) {
 		cc.User = cc.Account_
 	}
 
-	log := util.NewLogger("mercedes").Redact(cc.Tokens.Secrets()...)
+	log := util.LoggerFromContext(ctx, "mercedes").Redact(cc.Tokens.Secrets()...)
 	identity, err := mercedes.NewIdentity(log, token, cc.User, cc.Region)
 	if err != nil {
 		return nil, err

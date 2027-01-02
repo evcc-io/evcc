@@ -39,7 +39,7 @@ func RenderInstance(ctx context.Context, class Class, other map[string]any) (*In
 			device += " '" + cc.Title + "'"
 		}
 		// other devices carry their title in the context logger
-		log := util.ContextLoggerWithDefault(ctx, util.NewLogger("template"))
+		log := util.PluginLoggerFromContext(ctx, "template")
 		log.WARN.Printf("%s: template '%s' is deprecated and may not contain the latest fixes, check for a replacement", device, cc.Template)
 	}
 

@@ -86,8 +86,8 @@ func NewPrachtAlpha(ctx context.Context, settings modbus.Settings, connector uin
 		return nil, api.ErrSponsorRequired
 	}
 
-	log := util.NewLogger("pracht")
-	conn.Logger(log.TRACE)
+	log := util.LoggerFromContext(ctx, "pracht")
+	conn.Logger(log)
 
 	// values other than 1 and 2 are accepted for compatibility
 	if connector > 1 {

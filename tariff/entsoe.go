@@ -61,7 +61,7 @@ func NewEntsoeFromConfig(ctx context.Context, other map[string]any) (api.Tariff,
 		return nil, err
 	}
 
-	log := util.NewLogger("entsoe").Redact(cc.Securitytoken)
+	log := util.LoggerFromContext(ctx, "entsoe").Redact(cc.Securitytoken)
 
 	t := &Entsoe{
 		log:    log,

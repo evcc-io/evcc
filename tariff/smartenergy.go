@@ -40,7 +40,7 @@ func NewSmartEnergyFromConfig(ctx context.Context, other map[string]any) (api.Ta
 
 	t := &SmartEnergy{
 		embed: &cc.embed,
-		log:   util.NewLogger("smartenergy"),
+		log:   util.LoggerFromContext(ctx, "smartenergy"),
 		data:  util.NewMonitor[api.Rates](2 * time.Hour),
 	}
 

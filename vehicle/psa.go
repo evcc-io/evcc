@@ -3,6 +3,7 @@ package vehicle
 // upstream: https://github.com/flobz/psa_car_controller psa_car_controller
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -15,20 +16,20 @@ import (
 // upstream: https://github.com/TA2k/ioBroker.psa main.js
 
 func init() {
-	registry.Add("citroen", func(other map[string]any) (api.Vehicle, error) {
-		return newPSA("citroen", "clientsB2CCitroen", other)
+	registry.AddCtx("citroen", func(ctx context.Context, other map[string]any) (api.Vehicle, error) {
+		return newPSA(ctx, "citroen", "clientsB2CCitroen", other)
 	})
-	registry.Add("ds", func(other map[string]any) (api.Vehicle, error) {
-		return newPSA("ds", "clientsB2CDS", other)
+	registry.AddCtx("ds", func(ctx context.Context, other map[string]any) (api.Vehicle, error) {
+		return newPSA(ctx, "ds", "clientsB2CDS", other)
 	})
-	registry.Add("opel", func(other map[string]any) (api.Vehicle, error) {
-		return newPSA("opel", "clientsB2COpel", other)
+	registry.AddCtx("opel", func(ctx context.Context, other map[string]any) (api.Vehicle, error) {
+		return newPSA(ctx, "opel", "clientsB2COpel", other)
 	})
-	registry.Add("peugeot", func(other map[string]any) (api.Vehicle, error) {
-		return newPSA("peugeot", "clientsB2CPeugeot", other)
+	registry.AddCtx("peugeot", func(ctx context.Context, other map[string]any) (api.Vehicle, error) {
+		return newPSA(ctx, "peugeot", "clientsB2CPeugeot", other)
 	})
-	registry.Add("vauxhall", func(other map[string]any) (api.Vehicle, error) {
-		return newPSA("vauxhall", "clientsB2CVauxhall", other)
+	registry.AddCtx("vauxhall", func(ctx context.Context, other map[string]any) (api.Vehicle, error) {
+		return newPSA(ctx, "vauxhall", "clientsB2CVauxhall", other)
 	})
 }
 
@@ -39,7 +40,7 @@ type PSA struct {
 }
 
 // newPSA creates a new vehicle
-func newPSA(brand, realm string, other map[string]any) (api.Vehicle, error) {
+func newPSA(ctx context.Context, brand, realm string, other map[string]any) (api.Vehicle, error) {
 	cc := struct {
 		embed    `mapstructure:",squash"`
 		VIN      string
@@ -69,7 +70,7 @@ func newPSA(brand, realm string, other map[string]any) (api.Vehicle, error) {
 		embed: &cc.embed,
 	}
 
-	log := util.NewLogger(brand)
+	log := util.LoggerFromContext(ctx, brand)
 	log.Redact(cc.User).Redact(cc.Tokens.Secrets()...)
 
 	oc := psa.Oauth2Config(brand, strings.ToLower(cc.Country))

@@ -78,7 +78,7 @@ func NewOstromFromConfig(ctx context.Context, other map[string]any) (api.Tariff,
 	}
 
 	basic := transport.BasicAuthHeader(cc.ClientId, cc.ClientSecret)
-	log := util.NewLogger("ostrom").Redact(basic)
+	log := util.LoggerFromContext(ctx, "ostrom").Redact(basic)
 
 	t := &Ostrom{
 		log:    log,

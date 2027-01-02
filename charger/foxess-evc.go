@@ -228,8 +228,8 @@ func NewFoxESSEVC(ctx context.Context, settings modbus.TcpSettings, connector ui
 		return nil, api.ErrSponsorRequired
 	}
 
-	log := util.NewLogger("foxess-evc")
-	conn.Logger(log.TRACE)
+	log := util.LoggerFromContext(ctx, "foxess-evc")
+	conn.Logger(log)
 	conn.Timeout(foxTimeout)
 
 	wb := &FoxESSEVC{

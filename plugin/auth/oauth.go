@@ -95,7 +95,7 @@ func NewOAuth(ctx context.Context, name, device string, oc *oauth2.Config, opts 
 		return instance, nil
 	}
 
-	log := util.ContextLoggerWithDefault(ctx, util.NewLogger("oauth-"+hash))
+	log := util.PluginLoggerFromContext(ctx, "oauth-"+hash)
 
 	// instance is shared and must outlive the device that created it
 	ctx = context.WithoutCancel(ctx)

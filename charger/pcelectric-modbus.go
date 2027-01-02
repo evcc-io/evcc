@@ -97,8 +97,8 @@ func NewPCElectricModbus(ctx context.Context, settings modbus.TcpSettings) (api.
 		return nil, api.ErrSponsorRequired
 	}
 
-	log := util.NewLogger("pcelectric")
-	conn.Logger(log.TRACE)
+	log := util.LoggerFromContext(ctx, "pcelectric")
+	conn.Logger(log)
 
 	wb := &PCElectricModbus{
 		Caps:    implement.New(),

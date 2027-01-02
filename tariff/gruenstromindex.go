@@ -39,7 +39,7 @@ func NewGrünStromIndexFromConfig(ctx context.Context, other map[string]any) (ap
 		return nil, err
 	}
 
-	log := util.NewLogger("gsi").Redact(cc.Zip, cc.Token)
+	log := util.LoggerFromContext(ctx, "gsi").Redact(cc.Zip, cc.Token)
 
 	t := &GrünStromIndex{
 		log:    log,

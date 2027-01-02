@@ -37,7 +37,7 @@ func TestGoEV1(t *testing.T) {
 	srv := httptest.NewTestServer(t, new(handler))
 	srv.Start()
 
-	wb, err := newGoEFromConfig(false, map[string]any{"uri": srv.URL})
+	wb, err := newGoEFromConfig(t.Context(), false, map[string]any{"uri": srv.URL})
 	if err != nil {
 		t.Error(err)
 	}
@@ -65,7 +65,7 @@ func TestGoEV2(t *testing.T) {
 	srv.Start()
 	h.expect("/api/status?filter=alw")
 
-	wb, err := newGoEFromConfig(false, map[string]any{"uri": srv.URL, "cache": "0s"})
+	wb, err := newGoEFromConfig(t.Context(), false, map[string]any{"uri": srv.URL, "cache": "0s"})
 	if err != nil {
 		t.Error(err)
 	}
