@@ -196,6 +196,7 @@ type hemsTestSite struct {
 	hems *api.HEMS
 }
 
+func (s hemsTestSite) GetHEMS() api.HEMS     { return *s.hems }
 func (s hemsTestSite) SetHEMS(hems api.HEMS) { *s.hems = hems }
 func (s hemsTestSite) Publish(string, any)   {}
 

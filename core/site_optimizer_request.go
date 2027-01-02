@@ -208,7 +208,7 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 
 	// soft grid feed-in cap from active HEMS curtailment (e.g. German 70% rule)
 	// wins over the static limit while active
-	h := site.getHEMS()
+	h := site.GetHEMS()
 	if curtailed := hems.Curtailed(h); curtailed != nil && *curtailed {
 		if pMaxExp := h.MaxProductionPower(); pMaxExp != nil {
 			req.Grid.PMaxExp = float32(*pMaxExp)

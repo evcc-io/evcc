@@ -430,7 +430,8 @@ func newDeviceHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 			conf, err = newDevice(ctx, class, req, tempsensor.NewFromConfig, config.TempSensors(), force)
 
 		case templates.Hems:
-			if existing, _ := config.ConfigurationByClass(templates.Hems); existing != nil {
+			// a HEMS attached without a device config comes from evcc.yaml
+			if existing, _ := config.ConfigurationByClass(templates.Hems); existing != nil || site.GetHEMS() != nil {
 				err = errors.New("hems already configured")
 			} else {
 				conf, err = newDevice(ctx, class, req, newHemsFactory(site), config.Hems(), force)

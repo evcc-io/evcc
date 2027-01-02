@@ -281,8 +281,8 @@ func (site *Site) GetCircuit() api.Circuit {
 	return site.circuit
 }
 
-// getHEMS returns the HEMS, which is replaced or removed at runtime
-func (site *Site) getHEMS() api.HEMS {
+// GetHEMS returns the HEMS, which is replaced or removed at runtime
+func (site *Site) GetHEMS() api.HEMS {
 	site.RLock()
 	defer site.RUnlock()
 	return site.hems

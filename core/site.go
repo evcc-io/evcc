@@ -85,6 +85,7 @@ type Site struct {
 
 	// last applied HEMS state, nil until applied or after a failed attempt
 	dimmed         *dimApplied
+	hemsApplied    bool // HEMS limits were applied and need release when the HEMS is removed
 	curtailPercent *int
 
 	// battery settings
