@@ -4,12 +4,18 @@ site:
   title: Sessions
   meters:
     grid: grid
+    pv: pv1
 
 meters:
   - name: grid
     type: template
     template: demo-meter
     power: 200
+  - name: pv1
+    type: template
+    template: demo-meter
+    usage: pv
+    power: 100
 
 loadpoints:
   - title: Carport
