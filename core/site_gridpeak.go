@@ -59,9 +59,9 @@ func (site *Site) updateGridPeak() {
 		if m, ok := api.Cap[api.MeterDemandPower](site.gridMeter.Instance()); ok {
 			if v, err := m.DemandPower(); err != nil {
 				site.log.ERROR.Printf("grid peak: %v", err)
-			} else {
-				now := time.Now()
-				slotEnergy, elapsed, slotValid = v*tariff.SlotDuration.Hours(), now.Sub(now.Truncate(tariff.SlotDuration)), true
+			} else if d := time.Since(time.Now().Truncate(tariff.SlotDuration)); d >= time.Minute {
+				// at the start of a slot the meter may still report the previous one
+				slotEnergy, elapsed, slotValid = v*tariff.SlotDuration.Hours(), d, true
 			}
 		}
 	}

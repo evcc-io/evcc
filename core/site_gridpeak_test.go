@@ -2,6 +2,7 @@ package core
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -115,9 +116,16 @@ func TestGridPeakFromMeter(t *testing.T) {
 	assert.Equal(t, 5000.0, site.GetGridPeakTarget())
 	assert.Equal(t, 5000.0, site.getGridPeakLimit(), "unused slot")
 
-	// the running slot has imported the target's energy already
-	meter.demand = 5000
-	site.updateGridPeak()
-	assert.Equal(t, 5000.0, site.GetGridPeakTarget())
-	assert.Equal(t, 1.0, site.getGridPeakLimit(), "exhausted slot")
+	// the clock starts at a slot boundary
+	synctest.Test(t, func(t *testing.T) {
+		meter.demand = 5000
+		site.updateGridPeak()
+		assert.Equal(t, 5000.0, site.getGridPeakLimit(), "demand of the previous slot")
+
+		// the running slot has imported the target's energy already
+		time.Sleep(time.Minute)
+		site.updateGridPeak()
+		assert.Equal(t, 5000.0, site.GetGridPeakTarget())
+		assert.Equal(t, 1.0, site.getGridPeakLimit(), "exhausted slot")
+	})
 }
