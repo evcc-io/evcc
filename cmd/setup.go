@@ -377,7 +377,22 @@ func configureMeters(static []config.Named, names ...string) error {
 func configureClass[T any](class templates.Class, newFromConf newFromConfFunc[T], h config.Handler[T], static []config.Named, names ...string) error {
 	typ := class.String()
 
-	var eg errgroup.Group
+	var (
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		errs []error
+	)
+
+	// report all failed devices, not only the first
+	run := func(fn func() error) {
+		wg.Go(func() {
+			if err := fn(); err != nil {
+				mu.Lock()
+				errs = append(errs, err)
+				mu.Unlock()
+			}
+		})
+	}
 
 	for i, cc := range static {
 		if cc.Name == "" {
@@ -393,7 +408,7 @@ func configureClass[T any](class templates.Class, newFromConf newFromConfFunc[T]
 			log.WARN.Printf("create %s %d: %v", typ, i+1, err)
 		}
 
-		eg.Go(func() error {
+		run(func() error {
 			return staticInstance(typ, cc, newFromConf, h)
 		})
 	}
@@ -405,7 +420,7 @@ func configureClass[T any](class templates.Class, newFromConf newFromConfFunc[T]
 	}
 
 	for _, conf := range configurable {
-		eg.Go(func() error {
+		run(func() error {
 			// always skip unreferenced db devices
 			if !slices.Contains(names, conf.Named().Name) {
 				return nil
@@ -415,7 +430,9 @@ func configureClass[T any](class templates.Class, newFromConf newFromConfFunc[T]
 		})
 	}
 
-	return eg.Wait()
+	wg.Wait()
+
+	return joinErrors(errs...)
 }
 
 // staticRefs returns the names of devices a static device references via `type: device`
@@ -1597,19 +1614,24 @@ func newLoadpoint(idx int, name string, other map[string]any, settingsFn func(*u
 }
 
 func configureLoadpoints(conf globalconfig.All) error {
+	var errs []error
+
 	for id, cc := range conf.Loadpoints {
 		idx := id + 1
 		cc.Name = "lp-" + strconv.Itoa(idx)
 
-		instance, err := newLoadpoint(idx, cc.Name, cc.Other, func(*util.Logger) coresettings.Settings {
+		// register a failed loadpoint without instance to keep indexes aligned with config order
+		var instance loadpoint.API
+		if lp, err := newLoadpoint(idx, cc.Name, cc.Other, func(*util.Logger) coresettings.Settings {
 			return coresettings.NewDatabaseSettingsAdapter(fmt.Sprintf("lp%d.", idx))
-		})
-		if err != nil {
-			return &DeviceError{cc.Name, err}
+		}); err != nil {
+			errs = append(errs, &DeviceError{cc.Name, err})
+		} else {
+			instance = lp
 		}
 
-		if err := config.Loadpoints().Add(config.NewStaticDevice(cc, loadpoint.API(instance))); err != nil {
-			return &DeviceError{cc.Name, err}
+		if err := config.Loadpoints().Add(config.NewStaticDevice(cc, instance)); err != nil {
+			errs = append(errs, &DeviceError{cc.Name, err})
 		}
 	}
 
@@ -1625,7 +1647,7 @@ func configureLoadpoints(conf globalconfig.All) error {
 
 		dynamic, static, err := loadpoint.SplitConfig(cc.Other)
 		if err != nil {
-			return &DeviceError{cc.Name, err}
+			err = &DeviceError{cc.Name, err}
 		}
 
 		// start in the configured default mode, or restore the last mode from settings if none is set.
@@ -1638,8 +1660,9 @@ func configureLoadpoints(conf globalconfig.All) error {
 			static["mode"] = dynamic.DefaultMode
 		}
 
+		// a loadpoint with invalid config is registered without instance to keep indexes aligned
 		var instance loadpoint.API
-		if !conf.Disable {
+		if err == nil && !conf.Disable {
 			lp, e := newLoadpoint(idx, cc.Name, static, func(log *util.Logger) coresettings.Settings {
 				return coresettings.NewConfigSettingsAdapter(log, &conf)
 			})
@@ -1670,11 +1693,11 @@ func configureLoadpoints(conf globalconfig.All) error {
 		}
 
 		if err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
 
-	return nil
+	return joinErrors(errs...)
 }
 
 // configureAuth handles routing for devices. For now only api.AuthProvider related routes

@@ -119,38 +119,34 @@ func loadpointConfig(dev config.Device[loadpoint.API]) (loadpointFullConfig, err
 		disable = configurable.Properties().Disable
 	}
 
+	res := loadpointFullConfig{
+		ID:      id,
+		Name:    dev.Config().Name,
+		Disable: disable,
+	}
+
 	lp := dev.Instance()
 
-	// disabled loadpoint has no live instance; decode static config from the database instead
+	// disabled or failed loadpoint has no live instance; decode the stored config instead
 	if lp == nil {
 		dynamic, staticMap, err := loadpoint.SplitConfig(dev.Config().Other)
 		if err != nil {
-			return loadpointFullConfig{}, err
+			return res, err
 		}
 
 		// non-strict: runtime settings (mode, ...) are persisted alongside the config
-		var static loadpoint.StaticConfig
-		if err := mapstructure.Decode(staticMap, &static); err != nil {
-			return loadpointFullConfig{}, err
+		if err := mapstructure.Decode(staticMap, &res.StaticConfig); err != nil {
+			return res, err
 		}
 
-		return loadpointFullConfig{
-			ID:            id,
-			Name:          dev.Config().Name,
-			Disable:       disable,
-			StaticConfig:  static,
-			DynamicConfig: dynamic,
-		}, nil
+		res.DynamicConfig = dynamic
+
+		return res, nil
 	}
 
-	res := loadpointFullConfig{
-		ID:            id,
-		Name:          dev.Config().Name,
-		Disable:       disable,
-		Active:        true,
-		StaticConfig:  getLoadpointStaticConfig(lp),
-		DynamicConfig: getLoadpointDynamicConfig(lp),
-	}
+	res.Active = true
+	res.StaticConfig = getLoadpointStaticConfig(lp)
+	res.DynamicConfig = getLoadpointDynamicConfig(lp)
 
 	return res, nil
 }
@@ -162,12 +158,8 @@ func loadpointsConfigHandler() http.HandlerFunc {
 
 		res := make([]loadpointFullConfig, 0, len(devices))
 		for _, dev := range devices {
-			c, err := loadpointConfig(dev)
-			if err != nil {
-				jsonError(w, http.StatusBadRequest, err)
-				return
-			}
-
+			// list a loadpoint with undecodable config by id and name only
+			c, _ := loadpointConfig(dev)
 			res = append(res, c)
 		}
 
