@@ -62,18 +62,13 @@ func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*R
 		return nil, err
 	}
 
-	c, err := NewRelay(site, limitG, passthroughS, cc.MaxPower, cc.Interval)
-	if err != nil {
-		return nil, err
-	}
-	c.ctx = ctx
-
-	return c, nil
+	return NewRelay(ctx, site, limitG, passthroughS, cc.MaxPower, cc.Interval)
 }
 
 // NewRelay creates Relay HEMS
-func NewRelay(site site.API, w1 func() (bool, error), passthrough func(bool) error, maxPower float64, interval time.Duration) (*Relay, error) {
+func NewRelay(ctx context.Context, site site.API, w1 func() (bool, error), passthrough func(bool) error, maxPower float64, interval time.Duration) (*Relay, error) {
 	c := &Relay{
+		ctx:         ctx,
 		log:         util.NewLogger("relay"),
 		site:        site,
 		passthrough: passthrough,

@@ -67,17 +67,11 @@ func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*C
 		return nil, fmt.Errorf("curtailed percent: %w", err)
 	}
 
-	c, err := NewCustom(site, maxConsumptionPowerG, curtailedPercentG, math.Abs(cc.ProductionNominalMax), cc.Interval)
-	if err != nil {
-		return nil, err
-	}
-	c.ctx = ctx
-
-	return c, nil
+	return NewCustom(ctx, site, maxConsumptionPowerG, curtailedPercentG, math.Abs(cc.ProductionNominalMax), cc.Interval)
 }
 
 // NewCustom creates a custom HEMS.
-func NewCustom(site site.API, maxConsumptionPower func() (float64, error), curtailedPercent func() (int64, error), productionNominalMax float64, interval time.Duration) (*Custom, error) {
+func NewCustom(ctx context.Context, site site.API, maxConsumptionPower func() (float64, error), curtailedPercent func() (int64, error), productionNominalMax float64, interval time.Duration) (*Custom, error) {
 	if maxConsumptionPower == nil && curtailedPercent == nil {
 		return nil, errors.New("must have either maxconsumptionpower or curtailedpercent")
 	}
@@ -87,6 +81,7 @@ func NewCustom(site site.API, maxConsumptionPower func() (float64, error), curta
 	}
 
 	c := &Custom{
+		ctx:                  ctx,
 		log:                  util.NewLogger("custom"),
 		site:                 site,
 		maxConsumptionPower:  maxConsumptionPower,

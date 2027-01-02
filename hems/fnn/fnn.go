@@ -79,16 +79,10 @@ func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*F
 		productionNominalMax = math.Abs(cc.ProductionNominalMax)
 	}
 
-	c, err := NewFnn(site, math.Abs(cc.MaxDimPower), productionNominalMax, w3G, s1G, s2G, w4G, cc.Interval)
-	if err != nil {
-		return nil, err
-	}
-	c.ctx = ctx
-
-	return c, nil
+	return NewFnn(ctx, site, math.Abs(cc.MaxDimPower), productionNominalMax, w3G, s1G, s2G, w4G, cc.Interval)
 }
 
-func NewFnn(site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, s2G, w4G func() (bool, error), interval time.Duration) (*Fnn, error) {
+func NewFnn(ctx context.Context, site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, s2G, w4G func() (bool, error), interval time.Duration) (*Fnn, error) {
 	if w4G != nil && maxDimPower == 0 {
 		return nil, errors.New("cannot have w4 without power limit")
 	}
@@ -102,6 +96,7 @@ func NewFnn(site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, 
 	}
 
 	c := &Fnn{
+		ctx:                  ctx,
 		log:                  util.NewLogger("fnn"),
 		site:                 site,
 		maxDimPower:          maxDimPower,
