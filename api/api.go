@@ -310,6 +310,7 @@ type Circuit interface {
 	GetMaxPower() float64
 	EffectiveMaxPower() float64
 	GetMaxCurrent() float64
+	Phases() int
 	SetMaxPower(float64)
 	SetMaxCurrent(float64)
 	Update([]CircuitLoad) error

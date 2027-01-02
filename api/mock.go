@@ -1062,6 +1062,20 @@ func (mr *MockCircuitMockRecorder) HasMeter() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasMeter", reflect.TypeOf((*MockCircuit)(nil).HasMeter))
 }
 
+// Phases mocks base method.
+func (m *MockCircuit) Phases() int {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Phases")
+	ret0, _ := ret[0].(int)
+	return ret0
+}
+
+// Phases indicates an expected call of Phases.
+func (mr *MockCircuitMockRecorder) Phases() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Phases", reflect.TypeOf((*MockCircuit)(nil).Phases))
+}
+
 // RegisterChild mocks base method.
 func (m *MockCircuit) RegisterChild(child Circuit) {
 	m.ctrl.T.Helper()

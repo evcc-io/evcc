@@ -264,3 +264,16 @@ func TestCircuitPowerFailureTimeout(t *testing.T) {
 		assert.Equal(t, 0.0, c.ValidateCurrent(0, 16), "beyond timeout")
 	})
 }
+
+func TestCircuitPhasesConfig(t *testing.T) {
+	c, err := New(util.NewLogger("foo"), "root", 0, 0, nil, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 3, c.Phases(), "defaults to three phases")
+
+	single, err := NewConfigurableFromConfig(t.Context(), map[string]any{"phases": 1})
+	require.NoError(t, err)
+	assert.Equal(t, 1, single.Phases())
+
+	_, err = NewConfigurableFromConfig(t.Context(), map[string]any{"phases": 2})
+	assert.Error(t, err, "rejects a phase count other than 1 or 3")
+}

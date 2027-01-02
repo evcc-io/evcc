@@ -459,11 +459,12 @@ func (site *Site) loadpointRequest(lp loadpoint.API, minLen int, firstSlotDurati
 	return bat, detail
 }
 
-// circuitMaxImport returns the circuit's import limit from max power incl. HEMS limit and three-phase max current, 0 if unlimited
+// circuitMaxImport returns the circuit's import limit from max power incl. HEMS limit and max current
+// converted at the circuit's phase count, 0 if unlimited
 func circuitMaxImport(c api.Circuit) float64 {
 	res := c.EffectiveMaxPower()
 	if current := c.GetMaxCurrent(); current > 0 {
-		if power := grid.CurrentToPower(current, 3); res <= 0 || power < res {
+		if power := grid.CurrentToPower(current, c.Phases()); res <= 0 || power < res {
 			res = power
 		}
 	}

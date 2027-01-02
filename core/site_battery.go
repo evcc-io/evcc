@@ -266,8 +266,9 @@ func (site *Site) batteryChargeHeadroom(chargePower float64) bool {
 		return false
 	}
 
-	// assumes three-phase charging, battery phases are unknown
-	chargeCurrent := grid.PowerToCurrent(chargePower, 3)
+	// spreads evenly across the circuit's phases, a single-phase battery on a
+	// multi-phase connection is not modelled
+	chargeCurrent := grid.PowerToCurrent(chargePower, site.circuit.Phases())
 	if available := site.circuit.ValidateCurrent(0, chargeCurrent); available < chargeCurrent {
 		site.log.DEBUG.Printf("battery mode: circuit headroom %.3gA < %.3gA, don't start charging", available, chargeCurrent)
 		return false

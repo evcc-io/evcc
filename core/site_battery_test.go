@@ -366,6 +366,7 @@ func TestBatteryModeFailedWrite(t *testing.T) {
 	circuit.EXPECT().GetChargePower().DoAndReturn(func() float64 { return power }).AnyTimes()
 	circuit.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
 	circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
+	circuit.EXPECT().Phases().Return(3).AnyTimes()
 	circuit.EXPECT().ValidatePower(0.0, gomock.Any()).DoAndReturn(func(_, p float64) float64 { return min(p, headroom) }).AnyTimes()
 	circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, c float64) float64 { return c }).AnyTimes()
 
@@ -435,6 +436,7 @@ func TestBatteryPendingHeadroom(t *testing.T) {
 		circuit.EXPECT().GetChargePower().Return(0.0).AnyTimes()
 		circuit.EXPECT().GetMaxCurrent().Return(0.0).AnyTimes()
 		circuit.EXPECT().GetMaxPhaseCurrent().Return(0.0).AnyTimes()
+		circuit.EXPECT().Phases().Return(3).AnyTimes()
 		circuit.EXPECT().ValidatePower(0.0, gomock.Any()).DoAndReturn(func(_, p float64) float64 { return min(p, headroom) }).AnyTimes()
 		circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, c float64) float64 { return c }).AnyTimes()
 
@@ -1074,6 +1076,7 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 			circuit.EXPECT().HasMeter().Return(!tc.meterless).AnyTimes()
 			circuit.EXPECT().GetMaxCurrent().Return(tc.maxCurrent).AnyTimes()
 			circuit.EXPECT().GetMaxPhaseCurrent().Return(tc.current).AnyTimes()
+			circuit.EXPECT().Phases().Return(3).AnyTimes()
 			circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, new float64) float64 {
 				if tc.maxCurrent == 0 {
 					return new
@@ -1126,6 +1129,33 @@ func TestBatteryGridChargeCircuit(t *testing.T) {
 
 			ctrl.Finish()
 		})
+	}
+}
+
+// TestBatteryChargeHeadroomPhases guards that the headroom check converts a prospective charge
+// power to current at the circuit's own phase count instead of always assuming three phases.
+func TestBatteryChargeHeadroomPhases(t *testing.T) {
+	for _, tc := range []struct {
+		phases          int
+		expectedCurrent float64
+	}{
+		{3, 14.49},
+		{1, 43.48},
+	} {
+		ctrl := gomock.NewController(t)
+
+		var current float64
+		circuit := api.NewMockCircuit(ctrl)
+		circuit.EXPECT().Phases().Return(tc.phases).AnyTimes()
+		circuit.EXPECT().ValidatePower(0.0, 10000.0).Return(10000.0)
+		circuit.EXPECT().ValidateCurrent(0.0, gomock.Any()).DoAndReturn(func(_, new float64) float64 {
+			current = new
+			return new
+		})
+
+		site := &Site{log: util.NewLogger("foo"), circuit: circuit}
+		assert.True(t, site.batteryChargeHeadroom(10000), "phases %d", tc.phases)
+		assert.InDelta(t, tc.expectedCurrent, current, 0.01, "phases %d", tc.phases)
 	}
 }
 

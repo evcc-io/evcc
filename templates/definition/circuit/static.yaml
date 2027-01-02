@@ -21,9 +21,12 @@ params:
     description:
       de: Übergeordneter Stromkreis
       en: Parent circuit
+  - name: phases+circuit
+    default: "3"
 render: |
   type: custom
   maxcurrent: {{ .maxcurrent }}
   maxpower: {{ .maxpower }}
   meter: {{ .meter }}
   parent: {{ .parent }}
+  phases: {{ .phases }}
