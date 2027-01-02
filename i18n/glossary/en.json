@@ -159,6 +159,10 @@
         "description": "Tariff for energy fed into the grid, i.e. the remuneration. Builds on the grid export term; one word for both is fine if the language has no distinction.",
         "other": "grid export tariff"
     },
+    "gridFee": {
+        "description": "Fee charged by the grid operator for using the distribution network, e.g. under a capacity or time-of-use tariff.",
+        "other": "grid fee"
+    },
     "gridImport": {
         "description": "Energy taken from the grid. Short label import inside a grid card.",
         "other": "grid import"

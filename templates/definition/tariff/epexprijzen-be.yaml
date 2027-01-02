@@ -5,8 +5,8 @@ products:
 requirements:
   evcc: ["skiptest"]
   description:
-    en: Current energy prices in Belgium. Prices include energy tax and provider charge by default. When 'tax' or 'charges' are configured, the included amounts are automatically subtracted to avoid double-counting. Set 'grid-operator' to add the distribution network tariff.
-    de: Aktuelle Energiepreise in Belgien. Preise enthalten standardmäßig Energiesteuer und Anbietergebühr. Wenn 'tax' oder 'charges' konfiguriert sind, werden die enthaltenen Beträge automatisch abgezogen, um Doppelzählungen zu vermeiden. Mit 'grid-operator' wird der Netztarif hinzugefügt.
+    en: Current energy prices in Belgium. Prices include energy tax and provider charge by default. When 'tax' or 'charges' are configured, the included amounts are automatically subtracted to avoid double-counting. Set 'grid-operator' to add the grid fee.
+    de: Aktuelle Energiepreise in Belgien. Preise enthalten standardmäßig Energiesteuer und Anbietergebühr. Wenn 'tax' oder 'charges' konfiguriert sind, werden die enthaltenen Beträge automatisch abgezogen, um Doppelzählungen zu vermeiden. Mit 'grid-operator' wird das Netzentgelt hinzugefügt.
 group: price
 countries: ["BE"]
 protocols: [http]
@@ -39,8 +39,8 @@ params:
       en: Grid operator
       de: Netzbetreiber
     help:
-      en: Adds the distribution network tariff to the price. Flanders ("fluvius-*", one of 8 former zones), Brussels ("sibelga"), Wallonia ("aieg", "aiesh", "ores", "resa", "rew"). Leave unset for the price without network costs.
-      de: Fügt den Netztarif zum Preis hinzu. Flandern ("fluvius-*", eine von 8 früheren Zonen), Brüssel ("sibelga"), Wallonien ("aieg", "aiesh", "ores", "resa", "rew"). Leer lassen für den Preis ohne Netzkosten.
+      en: Adds the grid fee to the price. Flanders ("fluvius-*", one of 8 former zones), Brussels ("sibelga"), Wallonia ("aieg", "aiesh", "ores", "resa", "rew"). Leave unset for the price without network costs.
+      de: Fügt das Netzentgelt zum Preis hinzu. Flandern ("fluvius-*", eine von 8 früheren Zonen), Brüssel ("sibelga"), Wallonien ("aieg", "aiesh", "ores", "resa", "rew"). Leer lassen für den Preis ohne Netzkosten.
     type: choice
     choice:
       [
@@ -63,8 +63,8 @@ params:
     advanced: true
   - name: grid-tariff
     description:
-      en: Grid import tariff
-      de: Netzbezugstarif
+      en: Grid fee tariff
+      de: Netzentgelttarif
     help:
       en: Only "aieg", "aiesh", "ores", "resa" and "rew" offer "impact", and Fluvius zones offer "single" only. An unsupported combination is sent as "single" instead of failing the request.
       de: Nur "aieg", "aiesh", "ores", "resa" und "rew" bieten "impact" an, Fluvius-Zonen nur "single". Eine nicht unterstützte Kombination wird als "single" gesendet, statt die Anfrage fehlschlagen zu lassen.

@@ -39,6 +39,7 @@
     "grid": "Netz",
     "gridExport": "Einspeisung",
     "gridExportTariff": "Einspeisevergütung",
+    "gridFee": "Netzentgelt",
     "gridImport": "Netzbezug",
     "gridImportPeak": "Netzbezugsspitze",
     "gridImportTariff": "Netzbezugstarif",
