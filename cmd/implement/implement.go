@@ -81,6 +81,7 @@ func generate(out io.Writer) error {
 		reflect.TypeFor[api.Identifier](),
 		reflect.TypeFor[api.MaxACPowerGetter](),
 		reflect.TypeFor[api.Meter](),
+		reflect.TypeFor[api.MeterDemandPower](),
 		reflect.TypeFor[api.MeterEnergy](),
 		reflect.TypeFor[api.MeterPeakPower](),
 		reflect.TypeFor[api.MeterReturnEnergy](),

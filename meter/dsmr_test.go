@@ -514,6 +514,12 @@ func TestDsmrPeakPower(t *testing.T) {
 	require.NoError(t, err)
 	require.InDelta(t, 2589, p, 1e-6)
 
+	dp, ok := api.Cap[api.MeterDemandPower](newTestDsmr(map[string]string{obis.PowerImportDemand: "00.381"}))
+	require.True(t, ok, "MeterDemandPower expected")
+	d, err := dp.DemandPower()
+	require.NoError(t, err)
+	require.InDelta(t, 381, d, 1e-6)
+
 	require.False(t, api.HasCap[api.MeterPeakPower](newTestDsmr(map[string]string{obis.PowerImport: "00.330"})))
 }
 
