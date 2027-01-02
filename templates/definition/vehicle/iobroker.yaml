@@ -188,7 +188,7 @@ render: |
       uri: {{ $.uri }}/rest-api/v1/state/{{ $id }}/plain?extraPlain=true
       cache: {{ $.cache }}
       quote: true
-      jq: 'ascii_upcase as $s | if {{ toJson $c }} | index($s) then 67 elif {{ toJson $b }} | index($s) then 66 elif {{ toJson $a }} | index($s) then 65 else error("unknown status " + $s) end'
+      jq: 'ascii_upcase | gsub("\\s"; "") as $s | if {{ toJson $c }} | index($s) then 67 elif {{ toJson $b }} | index($s) then 66 elif {{ toJson $a }} | index($s) then 65 else error("unknown status " + $s) end'
       {{- if $.user }}
       auth:
         type: basic
