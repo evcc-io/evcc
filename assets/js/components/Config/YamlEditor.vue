@@ -4,12 +4,15 @@
 	</div>
 </template>
 
-<script>
-export default {
+<script lang="ts">
+import { defineComponent, markRaw } from "vue";
+import type { EditorController } from "./codemirror";
+
+export default defineComponent({
 	name: "YamlEditor",
 	props: {
 		modelValue: String,
-		errorLine: Number,
+		errorLine: { type: [Number, null], default: null },
 		removeKey: String,
 		disabled: Boolean,
 	},
@@ -17,36 +20,36 @@ export default {
 	data() {
 		return {
 			loading: true,
+			editor: null as EditorController | null,
+			destroyed: false,
 		};
 	},
 	watch: {
-		modelValue(value) {
+		modelValue(value: string | undefined) {
 			this.editor?.setDoc(value || "");
 		},
-		errorLine(line) {
+		errorLine(line: number | null) {
 			this.editor?.setErrorLine(line || null);
 		},
-		disabled(value) {
+		disabled(value: boolean) {
 			this.editor?.setReadOnly(value);
 		},
 	},
-	created() {
-		// kept off the reactive data() so Vue doesn't proxy the EditorView
-		this.editor = null;
-		this.destroyed = false;
-	},
 	async mounted() {
 		const { createEditor } = await import("./codemirror");
-		// component may have been torn down while the chunk loaded
-		if (this.destroyed || !this.$refs.host) return;
+		const host = this.$refs["host"];
+		if (this.destroyed || !(host instanceof HTMLElement)) return;
 
-		this.editor = createEditor({
-			parent: this.$refs.host,
-			doc: this.modelValue || "",
-			readOnly: this.disabled,
-			onChange: (value) => this.$emit("update:modelValue", value),
-			getRemoveKey: () => this.removeKey,
-		});
+		// CodeMirror's EditorView must stay outside Vue's reactivity.
+		this.editor = markRaw(
+			createEditor({
+				parent: host,
+				doc: this.modelValue || "",
+				readOnly: this.disabled,
+				onChange: (value) => this.$emit("update:modelValue", value),
+				getRemoveKey: () => this.removeKey,
+			})
+		);
 		this.loading = false;
 
 		if (this.errorLine) this.editor.setErrorLine(this.errorLine);
@@ -55,7 +58,7 @@ export default {
 		this.destroyed = true;
 		this.editor?.destroy();
 	},
-};
+});
 </script>
 
 <style scoped>

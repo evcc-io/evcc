@@ -62,7 +62,8 @@
 	</GenericModal>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent } from "vue";
 import GenericModal from "../Helper/GenericModal.vue";
 import ErrorMessage from "../Helper/ErrorMessage.vue";
 import AdminPasswordPrompt from "@/components/Auth/AdminPasswordPrompt.vue";
@@ -71,15 +72,20 @@ import { docsPrefix } from "@/i18n";
 import YamlEditorContainer from "./YamlEditorContainer.vue";
 import { ADMIN_PASSWORD_REQUIRED } from "./DeviceModal/index";
 
-export default {
+interface YamlValidationError {
+	error: string;
+	line?: number;
+}
+
+export default defineComponent({
 	name: "YamlModal",
 	components: { GenericModal, ErrorMessage, YamlEditorContainer, AdminPasswordPrompt },
 	props: {
 		title: String,
 		description: String,
 		docs: String,
-		endpoint: String,
-		defaultYaml: String,
+		endpoint: { type: String, required: true },
+		defaultYaml: { type: String, required: true },
 		removeKey: String,
 		size: { type: String, default: "xl" },
 		noYamlEditor: Boolean,
@@ -91,7 +97,7 @@ export default {
 		return {
 			saving: false,
 			error: "",
-			errorLine: undefined,
+			errorLine: undefined as number | undefined,
 			yaml: "",
 			serverYaml: "",
 			modalVisible: false,
@@ -135,7 +141,7 @@ export default {
 		},
 		async load() {
 			try {
-				const { data } = await api.get(this.endpoint);
+				const { data } = await api.get<string>(this.endpoint);
 				this.serverYaml = data;
 				this.yaml = data || this.defaultYaml;
 			} catch (e) {
@@ -148,7 +154,7 @@ export default {
 			this.errorLine = undefined;
 			try {
 				const data = this.yaml === this.defaultYaml ? "" : this.yaml;
-				const res = await api.post(this.endpoint, data, {
+				const res = await api.post<YamlValidationError>(this.endpoint, data, {
 					headers: this.adminPassword ? { "X-Admin-Password": this.adminPassword } : {},
 					validateStatus: (code) => [200, 400, ADMIN_PASSWORD_REQUIRED].includes(code),
 				});
@@ -160,7 +166,7 @@ export default {
 				}
 				if (res.status === 200) {
 					this.$emit("changed");
-					this.$refs.modal.close();
+					(this.$refs["modal"] as unknown as InstanceType<typeof GenericModal>).close();
 				}
 				if (res.status === 400) {
 					this.error = res.data.error;
@@ -172,7 +178,7 @@ export default {
 			this.saving = false;
 		},
 	},
-};
+});
 </script>
 <style scoped>
 .container {
