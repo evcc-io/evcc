@@ -5,27 +5,43 @@
 			<rect class="body" x="3" y="8" width="38" height="97" rx="6" />
 			<defs>
 				<clipPath :id="clipId">
-					<rect :x="INNER_X" :y="INNER_Y" :width="INNER_W" :height="INNER_H" rx="3" />
+					<rect
+						:x="INNER_X"
+						:y="INNER_Y"
+						:width="INNER_W"
+						:height="INNER_H"
+						:rx="INNER_RADIUS"
+					/>
+				</clipPath>
+				<clipPath :id="topClipId">
+					<rect
+						class="fill-clip"
+						:x="INNER_X"
+						:y="INNER_BOTTOM - fillHeight"
+						:width="INNER_W"
+						:height="topHeight"
+					/>
 				</clipPath>
 			</defs>
 			<g :clip-path="`url(#${clipId})`">
 				<rect
-					v-if="gridHeight > 0"
+					v-if="gridHeight > 0 && pvHeight > 0"
 					class="grid-fill"
 					:x="INNER_X"
 					:y="INNER_BOTTOM - gridHeight"
 					:width="INNER_W"
 					:height="gridHeight"
 				/>
-				<rect
-					v-if="pvHeight > 0"
-					class="pv-fill"
-					:class="{ 'solid-fill': !levels.mix }"
-					:x="INNER_X"
-					:y="INNER_BOTTOM - fillHeight"
-					:width="INNER_W"
-					:height="pvHeight"
-				/>
+				<g v-if="topHeight > 0" :clip-path="`url(#${topClipId})`">
+					<rect
+						:class="topFillClass"
+						:x="INNER_X"
+						:y="INNER_BOTTOM - fillHeight"
+						:width="INNER_W"
+						:height="topHeight + INNER_RADIUS"
+						:rx="INNER_RADIUS"
+					/>
+				</g>
 			</g>
 		</svg>
 		<span class="status-icon">
@@ -77,6 +93,7 @@ const INNER_Y = 14;
 const INNER_W = 28;
 const INNER_H = 86;
 const INNER_BOTTOM = INNER_Y + INNER_H;
+const INNER_RADIUS = 3;
 
 const LOCKED_MODES: BATTERY_MODE[] = [
 	BATTERY_MODE.HOLDDISCHARGE,
@@ -113,7 +130,9 @@ export default defineComponent({
 			INNER_W,
 			INNER_H,
 			INNER_BOTTOM,
+			INNER_RADIUS,
 			clipId: `battery-fill-${++nextClipId}`,
+			topClipId: `battery-fill-top-${nextClipId}`,
 		};
 	},
 	computed: {
@@ -128,6 +147,13 @@ export default defineComponent({
 		},
 		pvHeight(): number {
 			return INNER_H * this.levels.pv;
+		},
+		topHeight(): number {
+			return this.pvHeight > 0 ? this.pvHeight : this.gridHeight;
+		},
+		topFillClass(): string | Record<string, boolean> {
+			if (this.pvHeight <= 0) return "grid-fill";
+			return { "pv-fill": true, "solid-fill": !this.levels.mix };
 		},
 		isLocked(): boolean {
 			return LOCKED_MODES.includes(this.mode as BATTERY_MODE);
@@ -189,12 +215,13 @@ export default defineComponent({
 }
 .grid-fill {
 	fill: var(--evcc-grid);
-	transition:
-		y var(--evcc-transition-medium) ease,
-		height var(--evcc-transition-medium) ease;
 }
 .pv-fill {
 	fill: var(--evcc-pv);
+}
+.grid-fill,
+.pv-fill,
+.fill-clip {
 	transition:
 		y var(--evcc-transition-medium) ease,
 		height var(--evcc-transition-medium) ease;
@@ -219,7 +246,17 @@ export default defineComponent({
 	transition:
 		opacity var(--evcc-transition-medium) ease,
 		transform var(--evcc-transition-medium) ease;
-	filter: drop-shadow(0 0 1.5px var(--evcc-box));
+}
+.layer :deep(path),
+.layer :deep(circle) {
+	stroke: var(--bs-white);
+	stroke-width: 1.75;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+	paint-order: stroke fill;
+}
+.layer :deep(circle) {
+	stroke-width: 1;
 }
 .layer--active {
 	opacity: 1;
