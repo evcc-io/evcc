@@ -1,6 +1,6 @@
 <template>
 	<Card data-testid="battery-status-card">
-		<div class="layout" :class="{ 'layout--stored': hasStored, 'layout--wide': wide }">
+		<div class="layout">
 			<div class="identity">
 				<BatteryFill
 					class="identity__fill"
@@ -20,13 +20,13 @@
 				</div>
 			</div>
 
-			<div class="values">
+			<div class="metrics" :class="{ 'metrics--stored': hasStored, 'metrics--wide': wide }">
 				<LabelAndValue
+					class="metrics__energy"
 					:label="$t('battery.card.energy')"
 					:value="energyKWh"
 					:valueFmt="energyFmt"
 					:extraValue="energySub"
-					align="start"
 				>
 					<template v-if="!hasCapacity" #default>
 						<div class="text-warning">{{ $t("battery.card.capacityMissing") }}</div>
@@ -37,42 +37,41 @@
 				</LabelAndValue>
 
 				<LabelAndValue
-					class="text-end"
+					class="metrics__power"
 					:label="$t('battery.card.power')"
 					:value="powerValue"
 					:extraValue="powerState"
-					align="end"
 				/>
-			</div>
 
-			<div v-if="hasStored" class="values stored">
-				<LabelAndValue
-					:label="$t('battery.card.price')"
-					:value="priceValue"
-					:extraValue="$t('battery.card.perKWh')"
-					align="start"
-				>
-					<template v-if="!priceValue" #default>
-						<div class="text-muted small">{{ $t("energy.stat.noPrice") }}</div>
-						<router-link to="/config#tariffs" class="small">
-							{{ $t("battery.card.configure") }}
-						</router-link>
-					</template>
-				</LabelAndValue>
-				<LabelAndValue
-					class="text-end"
-					:label="$t('battery.card.co2')"
-					:value="co2Value"
-					:extraValue="$t('battery.card.perKWh')"
-					align="end"
-				>
-					<template v-if="!co2Value" #default>
-						<div class="text-muted small">{{ $t("energy.stat.noCo2") }}</div>
-						<router-link to="/config#tariffs" class="small">
-							{{ $t("battery.card.configure") }}
-						</router-link>
-					</template>
-				</LabelAndValue>
+				<template v-if="hasStored">
+					<div class="metrics__rule" aria-hidden="true" />
+					<LabelAndValue
+						class="metrics__price"
+						:label="$t('battery.card.price')"
+						:value="priceValue"
+						:extraValue="$t('battery.card.perKWh')"
+					>
+						<template v-if="!priceValue" #default>
+							<div class="text-muted small">{{ $t("energy.stat.noPrice") }}</div>
+							<router-link to="/config#tariffs" class="small">
+								{{ $t("battery.card.configure") }}
+							</router-link>
+						</template>
+					</LabelAndValue>
+					<LabelAndValue
+						class="metrics__co2"
+						:label="$t('battery.card.co2')"
+						:value="co2Value"
+						:extraValue="$t('battery.card.perKWh')"
+					>
+						<template v-if="!co2Value" #default>
+							<div class="text-muted small">{{ $t("energy.stat.noCo2") }}</div>
+							<router-link to="/config#tariffs" class="small">
+								{{ $t("battery.card.configure") }}
+							</router-link>
+						</template>
+					</LabelAndValue>
+				</template>
 			</div>
 		</div>
 
@@ -210,7 +209,6 @@ export default defineComponent({
 .layout {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
-	column-gap: 1rem;
 	align-items: stretch;
 }
 .identity {
@@ -221,9 +219,6 @@ export default defineComponent({
 	gap: 0.25rem;
 	width: 6.25rem;
 	min-width: 0;
-}
-.layout--stored .identity {
-	grid-row: 1 / span 2;
 }
 .identity__fill {
 	flex: 1 1 auto;
@@ -252,48 +247,70 @@ export default defineComponent({
 	text-align: center;
 	white-space: nowrap;
 }
-.values {
+.metrics {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, max-content));
-	justify-content: center;
+	grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+	justify-items: center;
 	align-items: start;
-	column-gap: 1.25rem;
-	padding-inline: 0.5rem;
+	min-width: 0;
 }
-.stored {
-	margin-top: 1rem;
-	padding-top: 1rem;
+.metrics__energy {
+	grid-column: 2;
+	grid-row: 1;
+}
+.metrics__power {
+	grid-column: 4;
+	grid-row: 1;
+}
+.metrics__rule {
+	grid-column: 2 / 5;
+	grid-row: 2;
+	justify-self: stretch;
+	width: 100%;
+	margin-block: 1rem;
 	border-top: 1px solid var(--bs-border-color);
 }
-@media (--sm-and-up) {
-	.values {
-		column-gap: 2.5rem;
-		padding-inline: 1.5rem;
-	}
+.metrics__price {
+	grid-column: 2;
+	grid-row: 3;
+}
+.metrics__co2 {
+	grid-column: 4;
+	grid-row: 3;
 }
 @media (--lg-and-up) {
 	/* card gap plus both card paddings, lines up with two device cards below */
-	.layout--wide {
-		grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
-		column-gap: 1.5rem;
+	.metrics--wide.metrics--stored {
+		grid-template-columns:
+			minmax(0, 1fr) max-content minmax(0, 1fr) max-content minmax(0, 1fr)
+			auto
+			minmax(0, 1fr) max-content minmax(0, 1fr) max-content minmax(0, 1fr);
 	}
-	.layout--wide .identity {
+	.metrics--wide.metrics--stored .metrics__rule {
+		grid-column: 6;
 		grid-row: 1;
-	}
-	.layout--wide .stored {
-		margin-top: 0;
-		padding-top: 0;
-		padding-left: 1.5rem;
-		padding-right: 1.5rem;
+		justify-self: stretch;
+		align-self: stretch;
+		width: auto;
+		margin-block: 0;
 		border-top: 0;
 		border-left: 1px solid var(--bs-border-color);
 	}
+	.metrics--wide.metrics--stored .metrics__price {
+		grid-column: 8;
+		grid-row: 1;
+	}
+	.metrics--wide.metrics--stored .metrics__co2 {
+		grid-column: 10;
+		grid-row: 1;
+	}
 }
-.values :deep(.root) {
+.metrics :deep(.root) {
 	margin-bottom: 0;
 	min-width: 0;
+	text-align: center;
 }
-.values :deep(.value) {
+.metrics :deep(.value) {
 	white-space: nowrap;
 }
 </style>
