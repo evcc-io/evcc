@@ -3,12 +3,14 @@ package cardata
 import (
 	"context"
 	"encoding/json"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	pluginmqtt "github.com/evcc-io/evcc/plugin/mqtt"
 	"github.com/evcc-io/evcc/util"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,7 +36,7 @@ func recv(t *testing.T, ch <-chan StreamingMessage) StreamingMessage {
 }
 
 func TestMqttMultiSubscribe(t *testing.T) {
-	conn := NewMqttConnector(context.TODO(), util.NewLogger("foo"), t.Name(), nil)
+	conn := NewMqttConnector(util.NewLogger("foo"), t.Name(), nil)
 
 	// loadpoint and config page subscribing to the same vehicle, vin entered in mixed case
 	ch1 := conn.Subscribe("wba12345")
@@ -69,7 +71,7 @@ func TestBrokerConnector(t *testing.T) {
 	require.NotSame(t, conn, NewBrokerConnector(context.TODO(), util.NewLogger("foo"), other, "bmw/raw/+"), "credentials share connector")
 
 	// a bmw connector using the broker url as client id must not share the entry
-	require.NotSame(t, conn, NewMqttConnector(context.TODO(), util.NewLogger("foo"), t.Name(), nil))
+	require.NotSame(t, conn, NewMqttConnector(util.NewLogger("foo"), t.Name(), nil))
 
 	ch := conn.Subscribe("wba12345")
 	empty := conn.Subscribe("")
@@ -100,7 +102,7 @@ func TestBrokerConnector(t *testing.T) {
 }
 
 func TestMqttUnboundedQueue(t *testing.T) {
-	conn := NewMqttConnector(context.TODO(), util.NewLogger("foo"), t.Name(), nil)
+	conn := NewMqttConnector(util.NewLogger("foo"), t.Name(), nil)
 
 	ch := conn.Subscribe("WBA12345")
 
@@ -119,22 +121,36 @@ func TestMqttUnboundedQueue(t *testing.T) {
 	require.Equal(t, 100, count)
 }
 
-func TestConnectorReleasedWithLastUser(t *testing.T) {
+func TestConnectorStopsWithLastSubscriber(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		log := util.NewLogger("foo")
+		var running, started atomic.Int32
+		v := connector(util.NewLogger("foo"), t.Name(), func(v *MqttConnector) {
+			v.run = func(ctx context.Context) {
+				started.Add(1)
+				assert.EqualValues(t, 1, running.Add(1), "connections must not overlap")
+				<-ctx.Done()
+				time.Sleep(time.Second) // disconnecting
+				running.Add(-1)
+			}
+		})
 
-		ctx1, cancel1 := context.WithCancel(t.Context())
-		ctx2, cancel2 := context.WithCancel(t.Context())
-
-		conn := NewMqttConnector(ctx1, log, t.Name(), nil)
-		require.Same(t, conn, NewMqttConnector(ctx2, log, t.Name(), nil))
-
-		cancel1()
 		synctest.Wait()
-		require.Same(t, conn, NewMqttConnector(ctx2, log, t.Name(), nil), "still in use")
+		require.Zero(t, started.Load(), "no subscriber")
 
-		cancel2()
+		sub1, sub2 := v.Subscribe("vin1"), v.Subscribe("vin2")
+		v.Unsubscribe("vin1", sub1)
 		synctest.Wait()
-		require.NotSame(t, conn, NewMqttConnector(t.Context(), log, t.Name(), nil))
+		require.EqualValues(t, 1, running.Load(), "still in use")
+
+		// resubscribe while the previous connection is disconnecting
+		v.Unsubscribe("vin2", sub2)
+		sub1 = v.Subscribe("vin1")
+		time.Sleep(2 * time.Second)
+		require.EqualValues(t, 2, started.Load())
+		require.EqualValues(t, 1, running.Load())
+
+		v.Unsubscribe("vin1", sub1)
+		time.Sleep(2 * time.Second)
+		require.Zero(t, running.Load())
 	})
 }

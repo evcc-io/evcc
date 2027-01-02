@@ -16,7 +16,7 @@ func TestCardataStreaming(t *testing.T) {
 
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "at",
-	}), NewMqttConnector(ctx, util.NewLogger("foo"), "client", nil), "vin", time.Hour)
+	}), NewMqttConnector(util.NewLogger("foo"), "client", nil), "vin", time.Hour)
 
 	// prevent container panic
 	p.updated = time.Now()
@@ -73,7 +73,7 @@ func TestBrokerStreaming(t *testing.T) {
 func TestStreamingTimestamps(t *testing.T) {
 	ctx := t.Context()
 
-	conn := NewMqttConnector(ctx, util.NewLogger("foo"), t.Name(), nil)
+	conn := NewMqttConnector(util.NewLogger("foo"), t.Name(), nil)
 
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "at",
@@ -118,7 +118,7 @@ func TestSocFallback(t *testing.T) {
 
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "at",
-	}), NewMqttConnector(ctx, util.NewLogger("foo"), "client", nil), "vin", time.Hour)
+	}), NewMqttConnector(util.NewLogger("foo"), "client", nil), "vin", time.Hour)
 
 	// prevent container panic
 	p.updated = time.Now()
@@ -175,7 +175,7 @@ func TestRangeFallback(t *testing.T) {
 
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "at",
-	}), NewMqttConnector(ctx, util.NewLogger("foo"), "client", nil), "vin", time.Hour)
+	}), NewMqttConnector(util.NewLogger("foo"), "client", nil), "vin", time.Hour)
 
 	// prevent container panic
 	p.updated = time.Now()
@@ -232,7 +232,7 @@ func TestStatusFallback(t *testing.T) {
 
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "at",
-	}), NewMqttConnector(ctx, util.NewLogger("foo"), "client", nil), "vin", time.Hour)
+	}), NewMqttConnector(util.NewLogger("foo"), "client", nil), "vin", time.Hour)
 
 	// prevent container panic
 	p.updated = time.Now()
@@ -336,7 +336,7 @@ func TestNeueKlasseFallback(t *testing.T) {
 
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "token",
-	}), NewMqttConnector(ctx, util.NewLogger("foo"), "client", nil), "vin", time.Hour)
+	}), NewMqttConnector(util.NewLogger("foo"), "client", nil), "vin", time.Hour)
 
 	// prevent container panic
 	p.updated = time.Now()

@@ -20,12 +20,15 @@ import (
 	"golang.org/x/oauth2"
 )
 
+// MqttConnector is the shared streaming connection of a BMW account or local broker topic.
+// The BMW stream is connected while at least one vehicle is subscribed.
 type MqttConnector struct {
 	mu            sync.RWMutex
 	log           *util.Logger
 	subscriptions map[string][]subscription
-	users         int
+	run           func(context.Context) // nil if not controlled by subscriptions
 	cancel        context.CancelFunc
+	done          chan struct{}
 }
 
 // subscription connects the handler to a single receiver through an unbounded queue
@@ -74,10 +77,12 @@ var (
 	mqttConnections = make(map[string]*MqttConnector)
 )
 
-// NewMqttConnector returns the shared connector for the client id. It runs until the last context using it is done
-func NewMqttConnector(ctx context.Context, log *util.Logger, clientID string, ts oauth2.TokenSource) *MqttConnector {
-	return connector(ctx, log, clientID, func(ctx context.Context, v *MqttConnector) {
-		pluginmqtt.RunWithToken(ctx, log, ts, v.runMqtt)
+// NewMqttConnector returns the shared connector for the client id
+func NewMqttConnector(log *util.Logger, clientID string, ts oauth2.TokenSource) *MqttConnector {
+	return connector(log, clientID, func(v *MqttConnector) {
+		if !testing.Testing() {
+			v.run = func(ctx context.Context) { pluginmqtt.RunWithToken(ctx, log, ts, v.runMqtt) }
+		}
 	})
 }
 
@@ -85,45 +90,52 @@ func NewMqttConnector(ctx context.Context, log *util.Logger, clientID string, ts
 func NewBrokerConnector(ctx context.Context, log *util.Logger, cc pluginmqtt.Config, topic string) *MqttConnector {
 	// prefix keeps broker connectors apart from BMW connectors keyed by client id
 	key := fmt.Sprintf("broker:%s.%s:%s:%s", cc.Broker, cc.User, cc.Password, topic)
-	return connector(ctx, log, key, func(ctx context.Context, v *MqttConnector) { v.runBroker(ctx, cc, topic) })
+	return connector(log, key, func(v *MqttConnector) {
+		if !testing.Testing() {
+			go v.runBroker(ctx, cc, topic)
+		}
+	})
 }
 
-// connector returns the shared connector for key, starting run for a new one.
-// run is stopped when the last context using the connector is done
-func connector(ctx context.Context, log *util.Logger, key string, run func(context.Context, *MqttConnector)) *MqttConnector {
+// connector returns the shared connector for key, calling setup for a new one
+func connector(log *util.Logger, key string, setup func(*MqttConnector)) *MqttConnector {
 	mqttMu.Lock()
 	defer mqttMu.Unlock()
 
-	v, ok := mqttConnections[key]
-	if !ok {
-		// shared connector must outlive the device that created it
-		runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-
-		v = &MqttConnector{
-			log:           log,
-			subscriptions: make(map[string][]subscription),
-			cancel:        cancel,
-		}
-
-		if !testing.Testing() {
-			go run(runCtx, v)
-		}
-
-		mqttConnections[key] = v
+	if conn, ok := mqttConnections[key]; ok {
+		return conn
 	}
-	v.users++
 
-	context.AfterFunc(ctx, func() {
-		mqttMu.Lock()
-		defer mqttMu.Unlock()
+	v := &MqttConnector{
+		log:           log,
+		subscriptions: make(map[string][]subscription),
+	}
+	setup(v)
 
-		if v.users--; v.users == 0 {
-			v.cancel()
-			delete(mqttConnections, key)
-		}
-	})
+	mqttConnections[key] = v
 
 	return v
+}
+
+// start runs the connection, must be called with lock held
+func (v *MqttConnector) start() {
+	ctx, cancel := context.WithCancel(context.Background())
+	v.cancel = cancel
+
+	prev := v.done
+	done := make(chan struct{})
+	v.done = done
+
+	go func() {
+		defer close(done)
+
+		// BMW allows a single connection, wait for a stopped one to disconnect
+		if prev != nil {
+			<-prev
+		}
+
+		v.run(ctx)
+	}()
 }
 
 // runBroker retries until the broker is first reached, the mqtt client reconnects and resubscribes on its own afterwards
@@ -157,6 +169,10 @@ func (v *MqttConnector) Subscribe(vin string) <-chan StreamingMessage {
 	v.subscriptions[vin] = append(v.subscriptions[vin], sub)
 	v.log.DEBUG.Printf("mqtt subscribe: %s (%d active subscribers)", vin, len(v.subscriptions[vin]))
 
+	if v.run != nil && v.cancel == nil {
+		v.start()
+	}
+
 	return sub.out
 }
 
@@ -180,6 +196,11 @@ func (v *MqttConnector) Unsubscribe(vin string, ch <-chan StreamingMessage) {
 		delete(v.subscriptions, vin)
 	} else {
 		v.subscriptions[vin] = subs
+	}
+
+	if len(v.subscriptions) == 0 && v.cancel != nil {
+		v.cancel()
+		v.cancel = nil
 	}
 }
 
