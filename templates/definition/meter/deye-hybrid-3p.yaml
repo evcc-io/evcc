@@ -510,10 +510,10 @@ render: |
               type: writemultiple
               decode: uint16
         {{- end }}
-        {{- range $program := list 1 2 3 4 5 6 }}
         - source: go
           in:
-          - name: chargesource
+          {{- range $program := list 1 2 3 4 5 6 }}
+          - name: chargesource{{ $program }}
             type: int
             config:
               source: modbus
@@ -522,19 +522,27 @@ render: |
                 address: {{ add 171 $program }} # Program 1-6 charge source
                 type: holding
                 decode: uint16
+              block: # 172-177
+                register: 172
+                count: 6
+          {{- end }}
           script: |
-            chargesource | 1 // enable grid, keep generator and sell
+            // single request, separate writes are acknowledged but not always stored
+            res := []byte{}
+            for _, v := range []int{chargesource1, chargesource2, chargesource3, chargesource4, chargesource5, chargesource6} {
+              res = append(res, byte(v>>8), byte(v)|1) // enable grid, keep generator and sell
+            }
+            res
           out:
           - name: chargesource
-            type: int
+            type: bytes
             config:
               source: modbus
-              {{- include "modbus" $ | indent 12 }}
+              {{- include "modbus" . | indent 12 }}
               register:
-                address: {{ add 171 $program }} # Program 1-6 charge source
+                address: 172 # Program 1-6 charge source
                 type: writemultiple
                 decode: uint16
-        {{- end }}
         - source: const
           value: 1 # enabled
           set:

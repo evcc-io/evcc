@@ -115,6 +115,16 @@ func configureOutputs(ctx context.Context, outConfig []transformationConfig) ([]
 				return ff(v.(string))
 			}
 
+		case "bytes":
+			ff, err := cc.Config.BytesSetter(ctx, cc.Name)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", cc.Name, err)
+			}
+
+			f = func(v any) error {
+				return ff(v.([]byte))
+			}
+
 		default:
 			return nil, fmt.Errorf("%s: invalid type %s", cc.Name, cc.Type)
 		}
@@ -167,7 +177,7 @@ func normalizeValue(val any) (any, error) {
 		return int64(v), nil
 	case float32:
 		return float64(v), nil
-	case int64, float64, bool, string:
+	case int64, float64, bool, string, []byte:
 		return v, nil
 	default:
 		return nil, fmt.Errorf("type not supported: %T", val)
