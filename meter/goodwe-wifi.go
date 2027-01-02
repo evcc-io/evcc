@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"context"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -17,12 +18,12 @@ type goodWeWiFi struct {
 }
 
 func init() {
-	registry.Add("goodwe-wifi", NewGoodWeWifiFromConfig)
+	registry.AddCtx("goodwe-wifi", NewGoodWeWifiFromConfig)
 }
 
 // TODO deprecated
 
-func NewGoodWeWifiFromConfig(other map[string]any) (api.Meter, error) {
+func NewGoodWeWifiFromConfig(ctx context.Context, other map[string]any) (api.Meter, error) {
 	cc := struct {
 		batteryCapacity `mapstructure:",squash"`
 		URI, Usage      string
@@ -35,19 +36,16 @@ func NewGoodWeWifiFromConfig(other map[string]any) (api.Meter, error) {
 		return nil, err
 	}
 
-	return NewGoodWeWiFi(cc.URI, cc.Usage, cc.batteryCapacity.Decorator(), cc.Timeout)
+	return NewGoodWeWiFi(ctx, cc.URI, cc.Usage, cc.batteryCapacity.Decorator(), cc.Timeout)
 }
 
-func NewGoodWeWiFi(uri, usage string, capacity func() (float64, error), timeout time.Duration) (api.Meter, error) {
+func NewGoodWeWiFi(ctx context.Context, uri, usage string, capacity func() (float64, error), timeout time.Duration) (api.Meter, error) {
 	instance, err := goodwe.Instance(util.NewLogger("goodwe-wifi"))
 	if err != nil {
 		return nil, err
 	}
 
-	inverter := instance.GetInverter(uri)
-	if inverter == nil {
-		inverter = instance.AddInverter(uri, timeout)
-	}
+	inverter := instance.Inverter(ctx, uri, timeout)
 
 	res := &goodWeWiFi{
 		Caps:     implement.New(),

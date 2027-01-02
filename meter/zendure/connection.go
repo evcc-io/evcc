@@ -1,13 +1,13 @@
 package zendure
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"strconv"
 	"sync"
 	"time"
 
-	"dario.cat/mergo"
 	"github.com/evcc-io/evcc/plugin/mqtt"
 	"github.com/evcc-io/evcc/util"
 )
@@ -21,14 +21,18 @@ type Connection struct {
 	log    *util.Logger
 	data   *util.Monitor[Data]
 	serial string
+	users  int
+	close  func() error
 }
 
-func NewConnection(region, account, serial string, timeout time.Duration) (*Connection, error) {
+// NewConnection returns the shared connection of the device. It is closed when the last context using it is done
+func NewConnection(ctx context.Context, region, account, serial string, timeout time.Duration) (*Connection, error) {
 	mu.Lock()
 	defer mu.Unlock()
 
 	key := account + serial
 	if conn, ok := connections[key]; ok {
+		conn.use(ctx, key)
 		return conn, nil
 	}
 
@@ -51,16 +55,43 @@ func NewConnection(region, account, serial string, timeout time.Duration) (*Conn
 		log:    log,
 		data:   util.NewMonitor[Data](timeout),
 		serial: serial,
+		close:  client.Close,
 	}
 
 	topic := res.Data.AppKey + "/#"
-	if err := client.Listen(topic, conn.handler); err != nil {
+	if err := client.Listen(context.Background(), topic, conn.handler); err != nil {
+		_ = client.Close()
 		return nil, err
 	}
 
 	connections[key] = conn
+	conn.use(ctx, key)
 
 	return conn, nil
+}
+
+// use counts a user of the connection until ctx is done, must be called with lock held
+func (c *Connection) use(ctx context.Context, key string) {
+	c.users++
+
+	context.AfterFunc(ctx, func() {
+		mu.Lock()
+		c.users--
+		last := c.users == 0
+		if last {
+			delete(connections, key)
+		}
+		mu.Unlock()
+
+		if !last {
+			return
+		}
+
+		// disconnect outside the lock, it waits for the broker
+		if err := c.close(); err != nil {
+			c.log.DEBUG.Printf("disconnect: %v", err)
+		}
+	})
 }
 
 func (c *Connection) handler(data string) {
@@ -75,7 +106,8 @@ func (c *Connection) handler(data string) {
 	}
 
 	c.data.SetFunc(func(v Data) Data {
-		if err := mergo.Merge(&v, res.Data, mergo.WithOverride); err != nil {
+		// messages are partial, update only the values they contain, including zeros
+		if err := json.Unmarshal([]byte(data), &v); err != nil {
 			c.log.ERROR.Println(err)
 		}
 

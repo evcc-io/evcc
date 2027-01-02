@@ -5,6 +5,7 @@
 		:name="tariff.name"
 		:editable="!!tariff.id"
 		:error="hasError"
+		:badge="!!tariff.deprecated"
 		:disabled="!!tariff.deviceDisable"
 		:data-testid="`tariff-${tariffType}`"
 		@edit="$emit('edit', tariffType, tariff.id)"
@@ -36,6 +37,7 @@ type ConfigTariff = {
 	name: string;
 	deviceTitle?: string;
 	deviceDisable?: boolean;
+	deprecated?: boolean;
 	config?: {
 		template?: string;
 	};

@@ -207,6 +207,20 @@ func TestMergedFromConfigReferences(t *testing.T) {
 	assert.ErrorIs(t, err, config.ErrNotFound)
 }
 
+func TestMergedContextDone(t *testing.T) {
+	t.Cleanup(func() { retryable.setErr(nil) })
+	retryable.setErr(errors.New("unavailable"))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := NewMergedFromConfig(ctx, map[string]any{
+		"primary":   map[string]any{"type": "test-retry"},
+		"secondary": map[string]any{"type": "test-retry"},
+	})
+	require.Error(t, err)
+}
+
 func TestMergedPrimaryUnavailableAtStartup(t *testing.T) {
 	now := time.Now().Truncate(SlotDuration)
 	secondaryRates := api.Rates{{Start: now, End: now.Add(SlotDuration), Value: 0.20}}

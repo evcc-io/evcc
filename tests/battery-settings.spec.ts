@@ -28,6 +28,13 @@ test.describe("battery settings", async () => {
     const buffer = page.getByTestId("battery-buffer");
     const bufferSoc = buffer.getByRole("combobox").first();
 
+    // shows saved values, a reload could abort the save
+    const reopenView = async () => {
+      await page.getByRole("link", { name: "Charge" }).click();
+      await expect(page.getByTestId("energyflow")).toBeVisible();
+      await page.goto("/#/battery");
+    };
+
     await prioritySoc.selectOption("50");
     await expect(prioritySoc).toHaveValue("50");
 
@@ -39,10 +46,18 @@ test.describe("battery settings", async () => {
     await expect(bufferStart).toHaveValue("90");
 
     // persisted
-    await page.reload();
+    await reopenView();
     await expect(prioritySoc).toHaveValue("50");
     await expect(bufferSoc).toHaveValue("80");
     await expect(bufferStart).toHaveValue("90");
+
+    // priority above buffer raises buffer and start
+    await prioritySoc.selectOption("95");
+    await expect(bufferSoc).toHaveValue("95");
+    await expect(bufferStart).toHaveValue("95");
+    await reopenView();
+    await expect(bufferSoc).toHaveValue("95");
+    await expect(bufferStart).toHaveValue("95");
   });
 
   test("buffer 100% disables battery-supported charging", async ({ page }) => {

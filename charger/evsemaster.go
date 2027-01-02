@@ -1,5 +1,7 @@
 package charger
 
+// upstream: https://github.com/johnwoo-nl/emproto
+
 // LICENSE
 
 // Copyright (c) evcc.io (andig, naltatis, premultiply)

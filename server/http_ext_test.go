@@ -2,7 +2,6 @@ package server
 
 import (
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -233,11 +232,11 @@ func TestExtProxyTimeouts(t *testing.T) {
 	srv.ReadTimeout = timeout
 	srv.WriteTimeout = timeout
 
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-
-	go srv.Serve(l)
-	t.Cleanup(func() { srv.Close() })
+	// unlike http.Server, closing waits for the connections: they read time.Local, which other tests modify
+	ts := httptest.NewUnstartedServer(nil)
+	ts.Config = srv.Server
+	ts.Start()
+	t.Cleanup(ts.Close)
 
 	pr, pw := io.Pipe()
 	go func() {
@@ -246,7 +245,7 @@ func TestExtProxyTimeouts(t *testing.T) {
 		pw.Close()
 	}()
 
-	resp, err := http.Post("http://"+l.Addr().String()+"/ext/upload", "application/octet-stream", pr)
+	resp, err := http.Post(ts.URL+"/ext/upload", "application/octet-stream", pr)
 	require.NoError(t, err)
 	defer resp.Body.Close()
 

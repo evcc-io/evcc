@@ -41,11 +41,13 @@ By default the optimizer plans on the forecasts as they are. A risk profile make
 
 ### Measured value blending
 
-The solar forecast and the base load profile are anchored to the current situation
-using the last completed 15min metrics slot, decaying linearly over 4 slots:
+The base load profile is anchored to the current situation using the last completed 15min metrics slot:
+the measured home consumption replaces the first slot and decays linearly into the profile over 4 slots.
 
-- base load: the measured home consumption replaces the first slot and decays into the profile
-- solar: the scale factor measured production/forecasted production is applied to the first slot and decays towards 1
+### Solar forecast adjustment
+
+If forecast adjustment is enabled, the solar forecast is multiplied by the long-term scale, the median produced/forecasted ratio of the last 30 days.
+The published solar forecast (`forecast.solar` and the daily energies) carries the same adjusted values as the optimizer input. Toggling the adjustment republishes it right away.
 
 ### End of forecast commercial value
 

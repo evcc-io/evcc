@@ -118,3 +118,43 @@ func TestConnectProtocolRejected(t *testing.T) {
 	require.ErrorContains(t, err, "may not support MQTT 5")
 	<-done
 }
+
+// a listener is removed with its context, other listeners of the topic stay
+func TestListenReleasedWithContext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// connection manager without connection
+		m := &Client{
+			log:      util.NewLogger("foo"),
+			client:   new(autopaho.ConnectionManager),
+			router:   paho.NewStandardRouter(),
+			listener: make(map[string][]*func(string)),
+		}
+
+		var got []string
+		listen := func(name string) context.CancelFunc {
+			ctx, cancel := context.WithCancel(t.Context())
+			require.True(t, connectionLost(m.Listen(ctx, "topic", func(string) { got = append(got, name) })))
+			return cancel
+		}
+		received := func() []string {
+			got = nil
+			m.router.Route((&paho.Publish{Topic: "topic", Payload: []byte("1"), Properties: new(paho.PublishProperties)}).Packet())
+			return got
+		}
+
+		cancel1, cancel2 := listen("1"), listen("2")
+		require.Equal(t, []string{"1", "2"}, received())
+
+		cancel1()
+		synctest.Wait()
+		require.Equal(t, []string{"2"}, received())
+
+		cancel2()
+		synctest.Wait()
+		require.Empty(t, received())
+
+		// the topic can be used again and calls the listener once
+		defer listen("3")()
+		require.Equal(t, []string{"3"}, received())
+	})
+}

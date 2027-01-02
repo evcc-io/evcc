@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/coder/websocket"
 	"github.com/evcc-io/evcc/db/settings"
@@ -64,6 +65,20 @@ func pushHeaders(token, region string) http.Header {
 	headers := http.Header{"Authorization": {token}}
 	for k, val := range mbheaders(false, region) {
 		headers.Set(k, val)
+	}
+
+	// a known session only gets changes instead of the full update
+	session := strings.ToUpper(uuid.New().String())
+	headers.Set("X-Sessionid", session)
+	headers.Set("App-Session-Id", session)
+	headers.Set("Output-Format", "PROTO")
+
+	// the app uses a different user agent for the push api
+	switch region {
+	case "EMEA":
+		headers.Set("User-Agent", PushUserAgentEMEA)
+	case "NORAM":
+		headers.Set("User-Agent", fmt.Sprintf(PushUserAgentNORAM, RisApplicationVersionNORAM, RisOsName, RisOsVersion, RisSdkVersionNORAM))
 	}
 
 	return headers

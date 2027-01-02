@@ -1,0 +1,119 @@
+template: spotforecast
+link: https://spotforecast.eu
+products:
+  - brand: spotforecast.eu
+    description:
+      generic: Day-ahead prices plus a 7-day forecast
+requirements:
+  description:
+    de: |
+      Abgerechnete Day-ahead-Preise (Quelle: ENTSO-E Transparency Platform) plus eine Vorhersage bis zu 7 Tage im Voraus, stets in EUR. Der Dienst ist aktuell kostenlos. Etwaige künftige Gebühren würden rechtzeitig vorher angekündigt.
+    en: |
+      Settled day-ahead prices (source: ENTSO-E Transparency Platform) plus a forecast up to 7 days ahead, always in EUR regardless of the selected bidding zone's local currency. The service is currently free. Any future charges would be announced well in advance.
+  evcc: ["skiptest"]
+group: price
+countries:
+  [
+    "AL",
+    "AT",
+    "BE",
+    "BG",
+    "CZ",
+    "DE",
+    "DK",
+    "EE",
+    "ES",
+    "FI",
+    "FR",
+    "GR",
+    "HR",
+    "HU",
+    "IT",
+    "LT",
+    "LV",
+    "MK",
+    "NL",
+    "PL",
+    "PT",
+    "RO",
+    "RS",
+    "SE",
+    "SI",
+    "SK",
+    "XK",
+  ]
+protocols: [http]
+cloud: true
+params:
+  - name: apikey
+    required: true
+    help:
+      en: "Get a free key at [spotforecast.eu](https://spotforecast.eu)"
+      de: "Kostenlosen Schlüssel unter [spotforecast.eu](https://spotforecast.eu) erstellen"
+  - name: zone
+    type: choice
+    required: true
+    description:
+      en: Bidding zone
+      de: Gebotszone
+    choice:
+      [
+        "AL",
+        "AT",
+        "BE",
+        "BG",
+        "CZ",
+        "DE",
+        "DK1",
+        "DK2",
+        "EE",
+        "ES",
+        "FI",
+        "FR",
+        "GR",
+        "HR",
+        "HU",
+        "IT-CALA",
+        "IT-CNOR",
+        "IT-CSUD",
+        "IT-NORD",
+        "IT-SARD",
+        "IT-SICI",
+        "IT-SUD",
+        "LT",
+        "LV",
+        "MK",
+        "NL",
+        "PL",
+        "PT",
+        "RO",
+        "RS",
+        "SE3",
+        "SE4",
+        "SI",
+        "SK",
+        "XK",
+      ]
+  - preset: tariff-base
+  - preset: tariff-features
+render: |
+  type: custom
+  {{ include "base" . }}
+  {{ include "features" . }}
+  forecast:
+    source: http
+    uri: https://api.spotforecast.eu/v1/forecast?zone={{ .zone }}&resolution=PT15M&unit=EUR/kWh&quantiles=false
+    cache: 1m
+    auth:
+      type: bearer
+      token: {{ .apikey }}
+    jq: |
+      [.points[]
+        | (.start | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime) as $start
+        | {
+          start: .start,
+          end: ($start + 900 | strftime("%Y-%m-%dT%H:%M:%SZ")),
+          value: .value,
+          estimate: (.origin == "forecast")
+        }
+      ] | tostring

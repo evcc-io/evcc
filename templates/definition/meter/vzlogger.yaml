@@ -16,6 +16,7 @@ params:
       de: Die vzlogger Kanal uuid für die Leistung
       en: The vzlogger channel uuid for power
   - name: scale
+    type: float
     advanced: true
     default: 1
     description:
@@ -41,6 +42,7 @@ params:
       de: Die vzlogger Kanal uuid für den Einspeisezählerstand (OBIS Code 2.8.0)
       en: The vzlogger channel uuid for the return meter reading (OBIS Code 2.8.0)
   - name: energyscale
+    type: float
     advanced: true
     default: 0.001
     description:

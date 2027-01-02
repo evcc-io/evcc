@@ -39,8 +39,12 @@ params:
   - name: timeout
     deprecated: true
   - name: maxacpower
-    service: modbus/read?address=30075&type=holding&encoding=uint32&{modbus}
-    fallback: true
+    default:
+      source: modbus
+      register:
+        address: 30075 # Maximum active power Pmax (W)
+        type: holding
+        decode: uint32
   - name: curtailpercent
     description:
       de: Wirkleistungsbegrenzung in Prozent
@@ -63,15 +67,29 @@ params:
       de: AC-Laden bleibt aktiv (außer bei einer aktiven Leistungsreduzierung) zum Laden des Speichers aus anderen AC Quellen für Wechselrichterkaskaden. Verhindert u.U. den Standby mit älteren Firmware-Versionen.
   - preset: battery-params
   - name: capacity
-    service: modbus/read?address=37758&type=holding&encoding=uint32&scale=0.001&{modbus}
-    fallback: true
+    default:
+      source: modbus
+      register:
+        address: 37758 # Rated ESS capacity (Wh)
+        type: holding
+        decode: uint32
+      scale: 0.001 # Wh to kWh
     advanced: true
-  - name: maxchargepower
-    service: modbus/read?address=37046&type=holding&encoding=uint32&{modbus}
-    fallback: true
-  - name: maxdischargepower
-    service: modbus/read?address=37048&type=holding&encoding=uint32&{modbus}
-    fallback: true
+  - name: maxchargepower+set
+    default:
+      source: modbus
+      register:
+        address: 37046 # [ESS] Maximum charge power (RO)
+        type: holding
+        decode: uint32
+  - name: maxdischargepower+set
+    default:
+      source: modbus
+      register:
+        address: 37048 # [ESS] Maximum discharge power (RO)
+        type: holding
+        decode: uint32
+  - name: gridchargepower+set
   - name: minsoc
     service: modbus/read?address=47082&type=holding&encoding=uint16&scale=0.1&{modbus}
   - name: maxsoc
@@ -224,16 +242,31 @@ render: |
       type: holding
       decode: uint32nan
     scale: 0.01
-  maxacpower: # nameplate rating, a configured value overrides it
-    source: fallback
-    value: {{ .maxacpower }}
-    fallback:
+  maxacpower: {{ .maxacpower:default }} # nameplate rating, a configured value overrides it
+  {{- end }}
+  {{- define "write-maxchargepower" }}
+  # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
+  - source: write
+    get: {{ .maxchargepower:default }}
+    set:
       source: modbus
       {{- include "modbus" . | indent 4 }}
       register:
-        address: 30075 # Maximum active power Pmax (W)
-        type: holding
-        decode: uint32
+        address: 47075 # Max. Charge Power
+        type: writemultiple
+        encoding: uint32
+  {{- end }}
+  {{- define "write-maxdischargepower" }}
+  # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
+  - source: write
+    get: {{ .maxdischargepower:default }}
+    set:
+      source: modbus
+      {{- include "modbus" . | indent 4 }}
+      register:
+        address: 47077 # Max. Discharge Power
+        type: writemultiple
+        encoding: uint32
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
@@ -338,61 +371,13 @@ render: |
             set:
               source: sequence
               set:
-              # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
-              - source: fallback
-                value: {{ .maxchargepower }} # configured value overrides the rating
-                fallback:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 37046 # [ESS] Maximum charge power (RO)
-                    type: holding
-                    decode: uint32
-                set:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 47075 # Max. Charge Power
-                    type: writemultiple
-                    encoding: uint32
-              # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
-              - source: fallback
-                value: {{ .maxdischargepower }} # configured value overrides the rating
-                fallback:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 37048 # [ESS] Maximum discharge power (RO)
-                    type: holding
-                    decode: uint32
-                set:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 47077 # Max. Discharge Power
-                    type: writemultiple
-                    encoding: uint32
+              {{- include "write-maxchargepower" . | indent 12 }}
+              {{- include "write-maxdischargepower" . | indent 12 }}
           - case: 2 # holddischarge
             set:
               source: sequence
               set:
-              # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
-              - source: fallback
-                value: {{ .maxchargepower }} # configured value overrides the rating
-                fallback:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 37046 # [ESS] Maximum charge power (RO)
-                    type: holding
-                    decode: uint32
-                set:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 47075 # Max. Charge Power
-                    type: writemultiple
-                    encoding: uint32
+              {{- include "write-maxchargepower" . | indent 12 }}
               - source: const
                 value: 0 # W Discharge Power
                 set:
@@ -406,16 +391,9 @@ render: |
             set:
               source: sequence
               set:
-              # write the configured limit or the rated max (37046) to 47075, which rejects values above the rating
-              - source: fallback
-                value: {{ .maxchargepower }} # configured value overrides the rating
-                fallback:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 37046 # [ESS] Maximum charge power (RO)
-                    type: holding
-                    decode: uint32
+              # write the grid charge power or the rated max (37046) to 47075, which rejects values above the rating
+              - source: write
+                get: {{ include "gridchargepower-source" . }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -423,16 +401,9 @@ render: |
                     address: 47075 # Max. Charge Power
                     type: writemultiple
                     encoding: uint32
-              # write the configured limit or the rated max (37046), avoiding a stale out-of-range value
-              - source: fallback
-                value: {{ .maxchargepower }} # configured value overrides the rating
-                fallback:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 37046 # [ESS] Maximum charge power (RO)
-                    type: holding
-                    decode: uint32
+              # write the grid charge power, the configured limit or the rated max (37046), avoiding a stale out-of-range value
+              - source: write
+                get: {{ include "gridchargepower-source" . }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -471,54 +442,15 @@ render: |
                     address: 47075 # Max. Charge Power
                     type: writemultiple
                     encoding: uint32
-              # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
-              - source: fallback
-                value: {{ .maxdischargepower }} # configured value overrides the rating
-                fallback:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 37048 # [ESS] Maximum discharge power (RO)
-                    type: holding
-                    decode: uint32
-                set:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 47077 # Max. Discharge Power
-                    type: writemultiple
-                    encoding: uint32
+              {{- include "write-maxdischargepower" . | indent 12 }}
           - case: 5 # discharge
             set:
               source: sequence
               set:
-              # write the configured limit or the rated max (37048) to 47077, which rejects values above the rating
-              - source: fallback
-                value: {{ .maxdischargepower }} # configured value overrides the rating
-                fallback:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 37048 # [ESS] Maximum discharge power (RO)
-                    type: holding
-                    decode: uint32
-                set:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 47077 # Max. Discharge Power
-                    type: writemultiple
-                    encoding: uint32
+              {{- include "write-maxdischargepower" . | indent 12 }}
               # write the configured limit or the rated max (37048), avoiding a stale out-of-range value
-              - source: fallback
-                value: {{ .maxdischargepower }} # configured value overrides the rating
-                fallback:
-                  source: modbus
-                  {{- include "modbus" . | indent 16 }}
-                  register:
-                    address: 37048 # [ESS] Maximum discharge power (RO)
-                    type: holding
-                    decode: uint32
+              - source: write
+                get: {{ .maxdischargepower:default }}
                 set:
                   source: modbus
                   {{- include "modbus" . | indent 16 }}
@@ -586,36 +518,9 @@ render: |
                 address: 47100 # Forcible charge/discharge
                 type: writesingle
                 encoding: uint16
-  capacity: # nameplate rating, a configured value overrides it
-    source: fallback
-    value: {{ .capacity }}
-    fallback:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 37758 # Rated ESS capacity (Wh)
-        type: holding
-        decode: uint32
-      scale: 0.001 # Wh to kWh
+  capacity: {{ .capacity:default }} # nameplate rating, a configured value overrides it
   {{- include "battery-minmaxsoc" . }}
-  maxchargepower: # nameplate rating, a configured value overrides it
-    source: fallback
-    value: {{ .maxchargepower }}
-    fallback:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 37046 # [ESS] Maximum charge power (RO)
-        type: holding
-        decode: uint32
-  maxdischargepower: # nameplate rating, a configured value overrides it
-    source: fallback
-    value: {{ .maxdischargepower }}
-    fallback:
-      source: modbus
-      {{- include "modbus" . | indent 4 }}
-      register:
-        address: 37048 # [ESS] Maximum discharge power (RO)
-        type: holding
-        decode: uint32
+  maxchargepower: {{ .maxchargepower:default }} # nameplate rating, a configured value overrides it
+  maxdischargepower: {{ .maxdischargepower:default }} # nameplate rating, a configured value overrides it
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

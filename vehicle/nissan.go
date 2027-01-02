@@ -1,5 +1,7 @@
 package vehicle
 
+// upstream: https://github.com/TA2k/ioBroker.nissan main.js
+
 import (
 	"fmt"
 	"time"
@@ -13,7 +15,7 @@ import (
 //   https://github.com/Tobiaswk/dartnissanconnect
 //   https://github.com/mitchellrj/kamereon-python
 //   https://gitlab.com/tobiaswkjeldsen/carwingsflutter
-//   https://github.com/dan-r/HomeAssistant-NissanConnect
+// upstream: https://github.com/dan-r/HomeAssistant-NissanConnect custom_components
 
 // Nissan is an api.Vehicle implementation for Nissan cars
 type Nissan struct {
