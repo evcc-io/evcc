@@ -179,11 +179,7 @@ func TestObservedPhases(t *testing.T) {
 
 			vehicle := api.NewMockVehicle(ctrl)
 			vehicle.EXPECT().Phases().Return(1).AnyTimes()
-			vehicle.EXPECT().GetTitle().Return("small car").AnyTimes()
-			vehicle.EXPECT().Icon().Return("").AnyTimes()
-			vehicle.EXPECT().Capacity().Return(0.0).AnyTimes()
-			vehicle.EXPECT().Features().Return(nil).AnyTimes()
-			vehicle.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+			expectVehiclePublish(vehicle)
 
 			charger := api.NewMockCharger(ctrl)
 			charger.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()

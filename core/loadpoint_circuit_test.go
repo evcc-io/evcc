@@ -146,28 +146,16 @@ func TestSetLimitCircuitMeasuredPhases(t *testing.T) {
 
 			vehicle := api.NewMockVehicle(ctrl)
 			vehicle.EXPECT().Phases().Return(1).AnyTimes()
-			vehicle.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+			vehicle.EXPECT().OnIdentified().AnyTimes()
 
 			charger := api.NewMockCharger(ctrl)
 			charger.EXPECT().MaxCurrent(tc.expected).Return(nil)
 
-			lp := &Loadpoint{
-				log:            util.NewLogger("lp"),
-				bus:            evbus.New(),
-				clock:          clock.New(),
-				charger:        charger,
-				vehicle:        vehicle,
-				circuit:        c,
-				wakeUpTimer:    NewTimer(),
-				minCurrent:     6,
-				maxCurrent:     16,
-				phases:         3,
-				status:         api.StatusC,
-				enabled:        true,
-				offeredCurrent: 16,
-				chargePower:    grid.CurrentToPower(16, tc.phases),
-				chargeCurrents: tc.currents,
-			}
+			lp := meterlessLoadpoint(charger, c, api.StatusC, 16)
+			lp.vehicle = vehicle
+			lp.phases = 3
+			lp.chargePower = grid.CurrentToPower(16, tc.phases)
+			lp.chargeCurrents = tc.currents
 
 			lp.phasesFromChargeCurrents()
 			require.NoError(t, c.Update([]api.CircuitLoad{lp}))
