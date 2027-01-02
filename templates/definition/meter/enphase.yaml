@@ -28,23 +28,17 @@ params:
       de: "Enphase Batterietyp (AC oder IQ)"
     help:
       en: |
-        Select 'iq' for new Enphase IQ Batteries. Leave at default 'ac' for older generation AC Batteries.
+        Select 'iq' for the newer IQ Battery, 'ac' for the older AC Battery.
 
-        Battery control (IQ Battery only):
-        - Uses an undocumented gateway API, tested with firmware D8.3.6005 and D8.3.6022.
-        - Charging from the grid must be enabled in the Enphase app. Otherwise the charge mode only uses solar power.
-        - With an all-day charging schedule in the Enphase app the battery charges from the grid on its own. A short schedule, e.g. Sunday 11:00 to 11:05 pm, avoids this.
-        - The battery reserve set in the Enphase app still applies.
-        - If evcc stops unexpectedly, the last mode stays active, even after evcc has restarted, until evcc sets a new one.
+        Battery control (IQ Battery only, tested with firmware D8.3.6022):
+        - Grid charging must be enabled in the Enphase app, otherwise only solar power is used. Choose a short schedule there (e.g. Sunday 11:00 to 11:05 pm), with an all-day one the battery charges on its own.
+        - If evcc stops unexpectedly, the last mode stays active until evcc sets a new one.
       de: |
-        Wähle 'iq' falls die neuere 'IQ Battery' Generation installiert ist. Standardeinstellung 'ac' für die ältere 'AC Battery' Generation.
+        Wähle 'iq' für die neuere IQ Battery, 'ac' für die ältere AC Battery.
 
-        Batteriesteuerung (nur IQ Battery):
-        - Nutzt eine nicht dokumentierte Schnittstelle des Gateways, getestet mit Firmware D8.3.6005 und D8.3.6022.
-        - Das Laden aus dem Netz muss in der Enphase-App aktiviert sein. Sonst nutzt der Lademodus nur Solarstrom.
-        - Mit einem ganztägigen Ladezeitplan in der Enphase-App lädt die Batterie von selbst aus dem Netz. Ein kurzer Zeitplan, z. B. sonntags 23:00 bis 23:05 Uhr, vermeidet das.
-        - Die in der Enphase-App eingestellte Batteriereserve gilt weiterhin.
-        - Wird evcc unerwartet beendet, bleibt der letzte Modus auch nach einem Neustart von evcc aktiv, bis evcc einen neuen setzt.
+        Batteriesteuerung (nur IQ Battery, getestet mit Firmware D8.3.6022):
+        - Netzladen muss in der Enphase-App aktiviert sein, sonst wird nur mit Solarstrom geladen. Dort einen kurzen Zeitplan wählen (z. B. sonntags 23:00 bis 23:05 Uhr), bei einem ganztägigen lädt die Batterie von selbst.
+        - Endet evcc unerwartet, bleibt der letzte Modus aktiv, bis evcc einen neuen setzt.
     default: ac
     choice: ["ac", "iq"]
     advanced: true
