@@ -58,6 +58,13 @@
 							@scroll="onChartScroll"
 						/>
 					</div>
+					<div
+						v-if="solarNotice"
+						class="d-flex align-items-start gap-2 small text-muted my-2"
+					>
+						<shopicon-regular-exclamationtriangle size="s" class="flex-shrink-0" />
+						<span>{{ solarNotice }}</span>
+					</div>
 					<SolarDetails :solar="solar" />
 				</Card>
 
@@ -145,6 +152,7 @@ import PriceChart from "../components/Forecast/PriceChart.vue";
 import GridDetails from "../components/Forecast/GridDetails.vue";
 import ValueChart, { type ValueChartType } from "../components/Forecast/ValueChart.vue";
 import ValueDetails from "../components/Forecast/ValueDetails.vue";
+import "@h2d2/shopicons/es/regular/exclamationtriangle";
 import formatter from "@/mixins/formatter";
 import minuteTicker from "@/mixins/minuteTicker";
 import api from "@/api";
@@ -265,6 +273,15 @@ export default defineComponent({
 			const scale = this.forecast.solar?.scale || 1;
 			const percentDiff = scale * 100 - 100;
 			return this.fmtPercentage(percentDiff, 0, true);
+		},
+		// explains a strong short-term correction, empty otherwise
+		solarNotice(): string {
+			const solar = this.forecast.solar;
+			if (!this.solarAdjusted || !solar) return "";
+			if (solar.nowcast !== undefined && solar.nowcast < (solar.scale || 1) / 2) {
+				return this.$t("forecast.solarNoticeNowcast");
+			}
+			return "";
 		},
 		solarAdjustTextShort(): string {
 			return `${this.$t("forecast.solarAdjustShort")} (${this.solarAdjustPercent})`;

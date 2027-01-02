@@ -8,9 +8,12 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/keys"
+	"github.com/evcc-io/evcc/core/metrics"
 	"github.com/evcc-io/evcc/core/types"
+	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -150,6 +153,182 @@ func TestPercentileOf(t *testing.T) {
 		p90, _ := percentileOf(ratios, 0.9, solarScaleMinSamples)
 		assert.Less(t, p50, p90)
 	})
+}
+
+func TestNowcastScale(t *testing.T) {
+	now := time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC)
+	eod := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+	scale := nowcastScale(0.7, solarNowcastResult{ratio: 0.1, ok: true}, now)
+
+	tc := []struct {
+		name  string
+		start time.Time
+		want  float64
+	}{
+		{"current slot", now, 0.1},
+		{"since the full hour", now.Add(-45 * time.Minute), 0.1},
+		{"half way", now.Add(solarNowcastHorizon / 2), 0.4},
+		{"horizon", now.Add(solarNowcastHorizon), 0.7},
+		{"tomorrow", eod.Add(time.Hour), 0.7},
+	}
+	for _, tc := range tc {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.InDelta(t, tc.want, scale(tc.start), 1e-9)
+		})
+	}
+
+	assert.InDelta(t, 0.7, nowcastScale(0.7, solarNowcastResult{}, now)(now), 1e-9, "no nowcast")
+}
+
+func TestNowcastScaleStableWithinSlot(t *testing.T) {
+	slot := time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC)
+	nowcast := solarNowcastResult{ratio: 0.1, ok: true}
+
+	first := nowcastScale(0.7, nowcast, slot)
+	last := nowcastScale(0.7, nowcast, slot.Add(tariff.SlotDuration-time.Second))
+
+	for i := range 12 {
+		start := slot.Add(time.Duration(i) * tariff.SlotDuration)
+		assert.Equal(t, first(start), last(start), "slot %d", i)
+	}
+}
+
+func TestScaleSolar(t *testing.T) {
+	start := time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC)
+	solar := api.Rates{{Start: start, Value: 1000}, {Start: start.Add(time.Hour), Value: 1000}}
+
+	got := scaleSolar(solar, func(ts time.Time) float64 {
+		if ts.Equal(start) {
+			return 0.1
+		}
+		return 0.5
+	})
+
+	assert.Equal(t, []float64{100, 500}, []float64{got[0].Value, got[1].Value})
+	assert.Equal(t, 1000.0, solar[0].Value, "input unchanged")
+}
+
+func TestSolarNowcastFromSlots(t *testing.T) {
+	from := time.Date(2026, 11, 28, 13, 0, 0, 0, time.UTC)
+	slots := func(n int, energy float64) []metrics.SlotEnergy {
+		res := make([]metrics.SlotEnergy, n)
+		for i := range res {
+			res[i] = metrics.SlotEnergy{Start: from.Add(time.Duration(i) * tariff.SlotDuration), Energy: energy}
+		}
+		return res
+	}
+	fcst := slots(4, 1)
+
+	t.Run("all meters complete", func(t *testing.T) {
+		res := solarNowcastFromSlots(fcst, [][]metrics.SlotEnergy{slots(4, 0.1), slots(4, 0.1)}, 1)
+		require.True(t, res.ok)
+		assert.InDelta(t, 0.2, res.ratio, 1e-9)
+	})
+
+	t.Run("meter reports zero", func(t *testing.T) {
+		res := solarNowcastFromSlots(fcst, [][]metrics.SlotEnergy{slots(4, 0.1), slots(4, 0)}, 1)
+		require.True(t, res.ok)
+		assert.InDelta(t, 0.1, res.ratio, 1e-9)
+	})
+
+	t.Run("meter without slots", func(t *testing.T) {
+		res := solarNowcastFromSlots(fcst, [][]metrics.SlotEnergy{slots(4, 0.1), nil}, 1)
+		assert.False(t, res.ok)
+	})
+
+	t.Run("meter with a gap", func(t *testing.T) {
+		res := solarNowcastFromSlots(fcst, [][]metrics.SlotEnergy{slots(4, 0.1), slots(3, 0.1)}, 1)
+		assert.False(t, res.ok)
+	})
+
+	t.Run("forecast incomplete", func(t *testing.T) {
+		assert.False(t, solarNowcastFromSlots(slots(3, 1), [][]metrics.SlotEnergy{slots(4, 0.1)}, 1).ok)
+	})
+
+	t.Run("no pv meter", func(t *testing.T) {
+		assert.False(t, solarNowcastFromSlots(fcst, nil, 1).ok)
+	})
+}
+
+func TestQuerySolarNowcast(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, metrics.SetupSchema())
+
+	collectors := make(map[string]*metrics.Collector)
+	for _, e := range []struct{ group, name string }{
+		{metrics.PV, "pv1"}, {metrics.PV, "pv2"}, {metrics.Forecast, metrics.Forecast},
+	} {
+		c, err := metrics.NewCollector(e.group, e.name, "same title")
+		require.NoError(t, err)
+		collectors[e.name] = c
+	}
+
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.Local)
+	for i := range solarNowcastSlots {
+		ts := solarNowcastStart(now).Add(time.Duration(i) * tariff.SlotDuration)
+		require.NoError(t, db.Instance.Exec(
+			`INSERT INTO meters (meter, ts, energy, return_energy)
+			SELECT id, ?, CASE "group" WHEN ? THEN 1.0 ELSE 0.25 END, 0 FROM entities WHERE name IN ?`,
+			ts.Unix(), metrics.Forecast, []string{"pv1", "pv2", metrics.Forecast},
+		).Error)
+	}
+
+	meter := func(name string) config.Device[api.Meter] {
+		return config.NewStaticDevice(config.Named{Name: name}, api.Meter(nil))
+	}
+	site := &Site{
+		log:        util.NewLogger("foo"),
+		collectors: collectors,
+		pvMeters:   []config.Device[api.Meter]{meter("pv1"), meter("pv2")},
+	}
+
+	res := site.querySolarNowcast(now)
+	require.True(t, res.ok)
+	assert.InDelta(t, 0.5, res.ratio, 1e-9)
+}
+
+func TestSolarCurtailmentExportLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		limit, grid float64
+		want        bool
+	}{
+		{"no limit", 0, -5000, false},
+		{"below limit", 5000, -4000, false},
+		{"at limit", 5000, -4900, true},
+		{"import", 5000, 4900, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			site := &Site{gridExportLimit: tc.limit, siteState: siteState{gridPower: tc.grid}}
+			assert.Equal(t, tc.want, site.solarCurtailment())
+		})
+	}
+}
+
+func TestNowcastRatio(t *testing.T) {
+	tc := []struct {
+		name            string
+		pv, fcst, limit float64
+		want            float64
+		wantOk          bool
+	}{
+		{"night", 0, 0, 1, 0, false},
+		{"too little forecast", 0.01, 0.2, 1, 0, false},
+		{"snow", 0.02, 1.5, 1, 0.02 / 1.5, true},
+		{"on forecast", 1.5, 1.5, 1, 1, true},
+		{"above forecast capped", 2.5, 1.5, 1, 1, true},
+		{"zero production", 0, 1, 1, 0, true},
+		// the nowcast only lowers the forecast below the long-term scale
+		{"capped at long-term scale", 1.5, 1.5, 0.7, 0.7, true},
+		{"capped at long-term scale above 1", 2.4, 1.5, 1.5, 1.5, true},
+	}
+	for _, tc := range tc {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := nowcastRatio(tc.pv, tc.fcst, tc.limit)
+			assert.Equal(t, tc.wantOk, ok)
+			assert.InDelta(t, tc.want, got, 1e-9)
+		})
+	}
 }
 
 func TestSourceShares(t *testing.T) {

@@ -49,6 +49,10 @@ the measured home consumption replaces the first slot and decays linearly into t
 If forecast adjustment is enabled, the solar forecast is multiplied by the long-term scale, the median produced/forecasted ratio of the last 30 days.
 The published solar forecast (`forecast.solar` and the daily energies) carries the same adjusted values as the optimizer input. Toggling the adjustment republishes it right away.
 
+### Solar nowcast
+
+With forecast adjustment enabled, the produced/forecasted solar ratio of the last hour replaces the long-term scale for the next slots of today. It fades linearly back to the long-term scale over the following 2 hours, counted from the start of the current slot so the published forecast changes once per slot. Replays against measured production showed a longer fade to predict worse than the long-term scale, as fog lifts and low sun or shading dips recover. This catches what forecast models miss, like snow on the modules or low stratus. The ratio is capped at the long-term scale, so the nowcast only ever lowers the forecast: a forecast that is too low in general is up to the long-term scale. It is skipped while the forecast in that hour is negligible (night), when pv metering data of the hour is missing, and during curtailment or while the hour still includes it. A failed meter read is stored as zero production, so a pv meter that cannot be reached lowers the nowcast. Curtailment means an active HEMS limit, or export of at least 95% of the configured grid export limit.
+
 ### End of forecast commercial value
 
 Use minimum of energy consumption cost.
