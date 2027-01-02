@@ -13,6 +13,7 @@ import (
 	"github.com/evcc-io/evcc/core/soc"
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
 )
@@ -433,7 +434,7 @@ func TestDefaultVehicle(t *testing.T) {
 
 	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
 	lp.DefaultMode = api.ModeOff // ondisconnect
-	lp.defaultVehicle = dflt
+	lp.defaultVehicle = config.NewStaticDevice[api.Vehicle](config.Named{}, dflt)
 
 	// populate channels
 	title := func(v api.Vehicle) string {
@@ -569,7 +570,7 @@ func TestDisconnectClearsSoc(t *testing.T) {
 	expectVehiclePublish(vehicle)
 
 	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
-	lp.defaultVehicle = vehicle
+	lp.defaultVehicle = config.NewStaticDevice[api.Vehicle](config.Named{}, vehicle)
 
 	lp.setActiveVehicle(vehicle)
 	lp.vehicleSoc = 75.1
@@ -803,4 +804,16 @@ func TestVehicleChangedDuringSocPoll(t *testing.T) {
 
 	assert.Zero(t, lp.GetSoc(), "soc of previous vehicle must be dropped")
 	assert.True(t, lp.vehicleSocPollAllowed(), "new vehicle must be polled")
+}
+
+func TestDefaultVehicleDisabledAtRuntime(t *testing.T) {
+	vehicle := api.NewMockVehicle(gomock.NewController(t))
+
+	lp := new(Loadpoint)
+	lp.defaultVehicle = config.NewConfigurableDevice[api.Vehicle](new(config.Config), vehicle)
+	assert.Same(t, vehicle, lp.getDefaultVehicle())
+
+	// disabled at runtime keeps the instance
+	lp.defaultVehicle = config.NewConfigurableDevice[api.Vehicle](&config.Config{Properties: config.Properties{Disable: true}}, vehicle)
+	assert.Nil(t, lp.getDefaultVehicle())
 }

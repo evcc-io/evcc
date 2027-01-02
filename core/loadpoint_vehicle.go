@@ -314,14 +314,22 @@ func (lp *Loadpoint) vehicleUnidentified() bool {
 	return true
 }
 
+// getDefaultVehicle resolves the default vehicle per use to follow runtime updates
+func (lp *Loadpoint) getDefaultVehicle() api.Vehicle {
+	if lp.defaultVehicle == nil {
+		return nil
+	}
+	return vehicleInstance(lp.defaultVehicle)
+}
+
 // vehicleDefaultOrDetect will assign and update default vehicle or start detection
 func (lp *Loadpoint) vehicleDefaultOrDetect() {
-	if lp.defaultVehicle != nil {
+	if v := lp.getDefaultVehicle(); v != nil {
 		// Always call setActiveVehicle even if defaultVehicle is already active.
 		// This ensures a fresh SOC estimator is created on each vehicle connect,
 		// which resets the estimator's initial values for the new charging session.
 		// setActiveVehicle is safe to call repeatedly - it only logs when vehicle actually changes.
-		lp.setActiveVehicle(lp.defaultVehicle)
+		lp.setActiveVehicle(v)
 	} else if len(lp.coordinatedVehicles()) > 0 && lp.connected() {
 		lp.startVehicleDetection()
 	}
