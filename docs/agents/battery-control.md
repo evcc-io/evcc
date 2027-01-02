@@ -21,7 +21,7 @@ If the device provides its SoC limits, declare them as `default` and render `{{ 
 
 `capacity` is the static nominal capacity. A plugin is read once and then cached, so it cannot follow aging. `soh` is read continuously and covers that. It can exceed 100%, e.g. for new batteries, and is not capped.
 
-If a device exceptionally provides the usable capacity as `capacity`, do not provide `soh` as well, otherwise aging counts twice. This applies to SolarEdge Hybrid (max energy), SolarEdge Nexis (available energy) and Tesla Powerwall (full pack energy). Go interface: `api.BatteryHealth`. The conversion happens once in `updateBatteryMeters`, `Measurement.Capacity` is always the usable capacity.
+If a device exceptionally provides the usable capacity as `capacity`, do not provide `soh` as well, otherwise aging counts twice. This applies to SolarEdge Nexis (available energy) and Tesla Powerwall (full pack energy). Go interface: `api.BatteryHealth`. The conversion happens once in `updateBatteryMeters`, `Measurement.Capacity` is always the usable capacity.
 
 ## Writing the values to the device
 
