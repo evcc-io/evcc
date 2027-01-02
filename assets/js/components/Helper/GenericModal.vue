@@ -49,6 +49,7 @@ import {
 	onModalHide,
 	onModalHidden,
 	getModalFade,
+	getModal,
 } from "@/configModal";
 
 export default defineComponent({
@@ -74,8 +75,15 @@ export default defineComponent({
 		preventDismiss() {
 			this.applyDismissProtection();
 		},
+		// type picked after opening: the form replaces the focused choice button
+		modalType(type, previous) {
+			if (type && !previous && this.isModalVisible) this.focusFirst();
+		},
 	},
 	computed: {
+		modalType(): string | undefined {
+			return this.configModalName && getModal(this.configModalName)?.type;
+		},
 		sizeClass() {
 			return this.size ? `modal-${this.size}` : "";
 		},
@@ -125,21 +133,23 @@ export default defineComponent({
 		},
 		handleShown() {
 			this.$emit("opened");
-			if (this.autofocus) {
-				this.$nextTick(() => {
-					const modalBody = this.$refs["modalBody"];
-					// don't steal focus if user already interacts with the modal content
-					if (modalBody?.contains(document.activeElement)) {
-						return;
-					}
-					const firstInput = modalBody?.querySelector("input, select, button");
-					if (firstInput instanceof HTMLElement) {
-						firstInput.focus();
-					}
-				});
-			}
+			this.focusFirst();
 			// bootstrap removes the attribute on show, Vue only rewrites it on state change
 			(this.$refs["modal"] as HTMLElement)?.setAttribute("aria-hidden", "false");
+		},
+		focusFirst() {
+			if (!this.autofocus) return;
+			this.$nextTick(() => {
+				const modalBody = this.$refs["modalBody"];
+				// don't steal focus if user already interacts with the modal content
+				if (modalBody?.contains(document.activeElement)) {
+					return;
+				}
+				const firstInput = modalBody?.querySelector("input, select, button");
+				if (firstInput instanceof HTMLElement) {
+					firstInput.focus();
+				}
+			});
 		},
 		handleHide() {
 			this.$emit("close");

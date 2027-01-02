@@ -23,6 +23,17 @@ test.afterEach(async () => {
 });
 
 test.describe("charging loadpoint", async () => {
+  test("focus title after choosing type", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+
+    const lpModal = page.getByTestId("loadpoint-modal");
+    await page.getByRole("button", { name: "Add charging point or heater" }).click();
+    await expectModalVisible(lpModal);
+    await lpModal.getByRole("button", { name: "Add charging point" }).click();
+    await expect(lpModal.getByLabel("Title")).toBeFocused();
+  });
+
   test("create, update and delete", async ({ page }) => {
     await start();
 

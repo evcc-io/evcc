@@ -25,6 +25,7 @@ test.describe("battery meter", async () => {
     const meterModal = page.getByTestId("meter-modal");
     await expectModalVisible(meterModal);
     await meterModal.getByRole("button", { name: "Add battery meter" }).click();
+    await expect(meterModal.getByLabel("Title")).toBeFocused();
     await meterModal.getByLabel("Title").fill("Demo Battery");
     await meterModal.getByLabel("Manufacturer").selectOption("Demo battery");
     await meterModal.getByLabel("Power").fill("4000");
