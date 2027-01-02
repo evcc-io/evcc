@@ -90,6 +90,16 @@ func (l *Listener) Subscribe(addr string, c chan<- UDPMsg) {
 	l.clients[addr] = c
 }
 
+// Unsubscribe removes the subscription unless a newer subscriber replaced it
+func (l *Listener) Unsubscribe(addr string, c chan<- UDPMsg) {
+	l.mux.Lock()
+	defer l.mux.Unlock()
+
+	if l.clients[addr] == c {
+		delete(l.clients, addr)
+	}
+}
+
 func (l *Listener) listen() {
 	b := make([]byte, udpBufferSize)
 

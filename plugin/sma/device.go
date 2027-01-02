@@ -30,7 +30,10 @@ type Device struct {
 	log    *util.Logger
 	conn   *speedwire.Conn
 	values *util.Monitor[map[measurement.Value]float64]
-	once   sync.Once
+
+	usersMu sync.Mutex // separate, mu is held while reading
+	users   int
+	stop    chan struct{}
 
 	mu       sync.Mutex
 	client   *speedwire.Client // session, nil if not logged in
@@ -104,8 +107,16 @@ func (d *Device) closeSession() {
 	}
 }
 
-// polled returns true if values have been received
+// polled returns true if the device is in use and values have been received
 func (d *Device) polled() bool {
+	d.usersMu.Lock()
+	users := d.users
+	d.usersMu.Unlock()
+
+	if users == 0 {
+		return false
+	}
+
 	select {
 	case <-d.values.Done():
 		return true
@@ -114,15 +125,43 @@ func (d *Device) polled() bool {
 	}
 }
 
-// Run starts the receive loop once per device
-func (d *Device) Run() {
-	d.once.Do(d.run)
+// Run starts the receive loop once per device. The loop ends when the last context using the device is done
+func (d *Device) Run(ctx context.Context) {
+	d.usersMu.Lock()
+	defer d.usersMu.Unlock()
+
+	if d.users++; d.users == 1 {
+		d.stop = make(chan struct{})
+		go d.run(d.stop)
+	}
+
+	context.AfterFunc(ctx, d.release)
 }
 
-func (d *Device) run() {
-	for range time.Tick(updateInterval) {
-		if err := d.UpdateValues(); err != nil {
-			d.log.ERROR.Println(err)
+func (d *Device) release() {
+	d.usersMu.Lock()
+	defer d.usersMu.Unlock()
+
+	if d.users--; d.users == 0 {
+		close(d.stop)
+	}
+}
+
+func (d *Device) run(stop <-chan struct{}) {
+	// devices only allow for a limited number of sessions
+	defer d.Close()
+
+	tick := time.NewTicker(updateInterval)
+	defer tick.Stop()
+
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+			if err := d.UpdateValues(); err != nil {
+				d.log.ERROR.Println(err)
+			}
 		}
 	}
 }

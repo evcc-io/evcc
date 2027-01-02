@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,11 +19,11 @@ type SMA struct {
 }
 
 func init() {
-	registry.Add("sma", NewSMAFromConfig)
+	registry.AddCtx("sma", NewSMAFromConfig)
 }
 
 // NewSMAFromConfig creates SMA provider
-func NewSMAFromConfig(other map[string]any) (Plugin, error) {
+func NewSMAFromConfig(ctx context.Context, other map[string]any) (Plugin, error) {
 	cc := struct {
 		URI, Password, Interface string
 		Serial                   uint32
@@ -58,6 +59,8 @@ func NewSMAFromConfig(other map[string]any) (Plugin, error) {
 		if device == nil {
 			return nil, fmt.Errorf("device not found: %d", cc.Serial)
 		}
+		// keep the shared device polled while the plugin uses it
+		device.Run(ctx)
 		o.values = device.Values
 
 	default:

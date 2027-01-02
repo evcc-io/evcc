@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	pluginmqtt "github.com/evcc-io/evcc/plugin/mqtt"
@@ -116,4 +117,24 @@ func TestMqttUnboundedQueue(t *testing.T) {
 		count++
 	}
 	require.Equal(t, 100, count)
+}
+
+func TestConnectorReleasedWithLastUser(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log := util.NewLogger("foo")
+
+		ctx1, cancel1 := context.WithCancel(t.Context())
+		ctx2, cancel2 := context.WithCancel(t.Context())
+
+		conn := NewMqttConnector(ctx1, log, t.Name(), nil)
+		require.Same(t, conn, NewMqttConnector(ctx2, log, t.Name(), nil))
+
+		cancel1()
+		synctest.Wait()
+		require.Same(t, conn, NewMqttConnector(ctx2, log, t.Name(), nil), "still in use")
+
+		cancel2()
+		synctest.Wait()
+		require.NotSame(t, conn, NewMqttConnector(t.Context(), log, t.Name(), nil))
+	})
 }

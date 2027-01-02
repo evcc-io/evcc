@@ -160,6 +160,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Use `testing` package with `testify/assert` and `testify/require`
 - Table-driven tests with struct definitions for multiple cases
 - Use `gomock` for interface mocking, `go:generate mockgen` for generation
+- Reuse existing test helpers in the package (e.g. `meterlessLoadpoint`, `expectVehiclePublish` in `core`) before writing new setup or mocks
 - Test both success and failure scenarios, use `require` for setup, `assert` for tests
 - Use `go:generate` for code generation, regenerate after interface/enum changes
 - Never manually edit generated files

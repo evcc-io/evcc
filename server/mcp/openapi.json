@@ -1659,8 +1659,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
-              ]
+                "json",
+                "csv",
+                "xlsx"
+              ],
+              "default": "json"
             }
           },
           {
@@ -1713,8 +1716,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
-              ]
+                "json",
+                "csv",
+                "xlsx"
+              ],
+              "default": "json"
             }
           },
           {

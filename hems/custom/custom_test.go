@@ -70,9 +70,9 @@ func TestInvalidPluginValues(t *testing.T) {
 }
 
 func TestConfigValidation(t *testing.T) {
-	_, err := NewCustom(nil, nil, nil, 0, 0)
+	_, err := NewCustom(t.Context(), nil, nil, nil, 0, 0)
 	assert.Error(t, err)
 
-	_, err = NewCustom(nil, nil, func() (int64, error) { return 100, nil }, 0, 0)
+	_, err = NewCustom(t.Context(), nil, nil, func() (int64, error) { return 100, nil }, 0, 0)
 	assert.Error(t, err)
 }
