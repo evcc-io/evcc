@@ -230,11 +230,49 @@ func TestAmperfiedPhasesIgnoredWhileNotCharging(t *testing.T) {
 	assert.Equal(t, 1, phases)
 	assert.Equal(t, []uint16{1, 1}, h.written(ampRegPhaseSwitchControl))
 
-	// actual phases are reported if the charger fails to switch while charging
+	// charger confirms the switch
+	wb.switchDuration = 0
+	h.setInput(ampRegPhaseSwitchState, 1)
+	phases, err = wb.getPhases()
+	require.NoError(t, err)
+	assert.Equal(t, 1, phases)
+	assert.False(t, wb.switchPending)
+}
+
+func TestAmperfiedPhasesIgnoredWhileCharging(t *testing.T) {
+	wb, h := ampTestCharger(t, 7, 60, 3)
+
+	require.NoError(t, wb.phases1p3p(1))
+
+	// not repeated within the phase-switch duration
+	phases, err := wb.getPhases()
+	require.NoError(t, err)
+	assert.Equal(t, 1, phases)
+	assert.Equal(t, []uint16{1}, h.written(ampRegPhaseSwitchControl))
+
+	for i := 2; i <= ampPhaseSwitchAttempts; i++ {
+		wb.switchDuration = 0
+		phases, err := wb.getPhases()
+		require.NoError(t, err)
+		assert.Equal(t, 1, phases)
+		assert.Len(t, h.written(ampRegPhaseSwitchControl), i)
+	}
+
+	// actual phases are reported once attempts are exhausted
 	wb.switchDuration = 0
 	phases, err = wb.getPhases()
 	require.NoError(t, err)
 	assert.Equal(t, 3, phases)
+	assert.Len(t, h.written(ampRegPhaseSwitchControl), ampPhaseSwitchAttempts)
+}
+
+func TestAmperfiedPhasesChangedDuringSwitch(t *testing.T) {
+	wb, h := ampTestCharger(t, 5, 60, 3)
+
+	// latched command must be overridden although the charger still reports 3p
+	require.NoError(t, wb.phases1p3p(1))
+	require.NoError(t, wb.phases1p3p(3))
+	assert.Equal(t, []uint16{1, 3}, h.written(ampRegPhaseSwitchControl))
 }
 
 func TestAmperfiedPhasesIgnoredRetryOnEnable(t *testing.T) {

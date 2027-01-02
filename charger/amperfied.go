@@ -42,8 +42,8 @@ type Amperfied struct {
 
 	switchStart    time.Time
 	switchDuration time.Duration
-	switchPending  bool // phase switch deferred until the charger accepts it
-	switchRetry    bool // command was sent while not charging and may have been ignored
+	switchPending  bool // requested phases not yet confirmed by the charger
+	switchAttempts int  // commands sent for the pending switch
 }
 
 const (
@@ -66,6 +66,9 @@ const (
 	ampRegPhaseSwitchState       = 5001 // Input
 	ampRegRfidUID                = 2002 // Input
 )
+
+// ampPhaseSwitchAttempts limits the commands per phase switch, as the charger ignores some of them
+const ampPhaseSwitchAttempts = 4
 
 func init() {
 	registry.AddCtx("amperfied", NewAmperfiedFromConfig)
@@ -244,9 +247,7 @@ func (wb *Amperfied) Enable(enable bool) error {
 
 	if enable {
 		// enabling gives an ignored command another chance before charging starts
-		if wb.switchPending {
-			wb.switchRetry = false
-		}
+		wb.switchAttempts = 0
 
 		if err := wb.applyPendingPhases(); err != nil {
 			wb.log.WARN.Printf("deferred phase switch: %v", err)
@@ -420,7 +421,7 @@ func (wb *Amperfied) WakeUp() error {
 
 // phases1p3p implements the api.PhaseSwitcher interface
 func (wb *Amperfied) phases1p3p(phases int) error {
-	accepted, charging, err := wb.phaseSwitchAccepted()
+	accepted, _, err := wb.phaseSwitchAccepted()
 	if err != nil {
 		return err
 	}
@@ -428,17 +429,22 @@ func (wb *Amperfied) phases1p3p(phases int) error {
 	// the charger discards switch commands while disabled, keep it for the next enable
 	if !accepted {
 		wb.log.DEBUG.Printf("phase switch to %dp deferred until charger is enabled", phases)
-		wb.phases = phases
-		wb.switchPending = true
-		wb.switchRetry = false
-		return nil
+	} else if err := wb.switchPhases(phases); err != nil {
+		return err
 	}
 
-	return wb.switchPhases(phases, charging)
+	wb.phases = phases
+	wb.switchPending = true
+	wb.switchAttempts = 0
+	if accepted {
+		wb.switchAttempts = 1
+	}
+
+	return nil
 }
 
 // switchPhases commands the phase switch
-func (wb *Amperfied) switchPhases(phases int, charging bool) error {
+func (wb *Amperfied) switchPhases(phases int) error {
 	b, err := wb.conn.ReadHoldingRegisters(ampRegPhaseSwitchDuration, 1)
 	if err != nil {
 		return fmt.Errorf("phase-switch duration: %w", err)
@@ -448,9 +454,6 @@ func (wb *Amperfied) switchPhases(phases int, charging bool) error {
 		return err
 	}
 
-	wb.phases = phases
-	wb.switchPending = false
-	wb.switchRetry = !charging
 	wb.switchStart = time.Now()
 	wb.switchDuration = time.Duration(binary.BigEndian.Uint16(b)) * time.Second
 
@@ -480,15 +483,11 @@ func (wb *Amperfied) phaseSwitchAccepted() (accepted, charging bool, err error) 
 	return accepted, accepted && s >= 6, nil
 }
 
-// applyPendingPhases executes a deferred phase switch once the charger accepts it
+// applyPendingPhases sends the pending phase switch until the charger confirms the phases
 func (wb *Amperfied) applyPendingPhases() error {
-	if !wb.switchPending {
+	// give the charger time to execute the previous command
+	if !wb.switchPending || wb.switchAttempts > 0 && wb.switchCommanded() {
 		return nil
-	}
-
-	accepted, charging, err := wb.phaseSwitchAccepted()
-	if err != nil || !accepted || wb.switchRetry && !charging {
-		return err
 	}
 
 	b, err := wb.conn.ReadInputRegisters(ampRegPhaseSwitchState, 1)
@@ -498,15 +497,34 @@ func (wb *Amperfied) applyPendingPhases() error {
 
 	switch int(binary.BigEndian.Uint16(b)) {
 	case 0:
-		// charger is already switching
+		// charger is switching
 		return nil
 	case wb.phases:
 		wb.switchPending = false
-		wb.switchRetry = false
 		return nil
-	default:
-		return wb.switchPhases(wb.phases, charging)
 	}
+
+	// without charging, repeating an ignored command has no effect
+	accepted, charging, err := wb.phaseSwitchAccepted()
+	if err != nil || !accepted || wb.switchAttempts > 0 && !charging {
+		return err
+	}
+
+	// give up and report the actual phases
+	if wb.switchAttempts >= ampPhaseSwitchAttempts {
+		wb.log.DEBUG.Printf("phase switch to %dp not executed after %d attempts", wb.phases, wb.switchAttempts)
+		wb.switchPending = false
+		return nil
+	}
+
+	if err := wb.switchPhases(wb.phases); err != nil {
+		return err
+	}
+
+	wb.switchAttempts++
+	wb.log.DEBUG.Printf("phase switch to %dp sent, attempt %d", wb.phases, wb.switchAttempts)
+
+	return nil
 }
 
 // switchCommanded returns true while the charger may not yet have started the commanded switch
@@ -542,7 +560,7 @@ func (wb *Amperfied) getPhases() (int, error) {
 	}
 
 	// charger still reports the previous phases until it executes the switch
-	if wb.switchPending || wb.switchCommanded() {
+	if wb.switchPending {
 		return wb.phases, nil
 	}
 
@@ -552,17 +570,7 @@ func (wb *Amperfied) getPhases() (int, error) {
 	}
 
 	phases := int(binary.BigEndian.Uint16(b))
-
-	switch {
-	case phases == 0:
-		return wb.phases, nil
-
-	case phases == wb.phases:
-		wb.switchRetry = false
-
-	case wb.switchRetry:
-		wb.log.DEBUG.Printf("phase switch to %dp not executed, retry when charging", wb.phases)
-		wb.switchPending = true
+	if phases == 0 {
 		return wb.phases, nil
 	}
 
