@@ -259,10 +259,14 @@ func (site *Site) Boot(log *util.Logger, loadpoints []*Loadpoint, tariffs *tarif
 			}
 
 			// NOTE: this requires stopSession to respect async access
-			shutdown.Register(func() {
+			finalize := sync.OnceFunc(func() {
 				lp.finalizeSessionEnergy()
 				lp.stopSession()
 			})
+
+			// on shutdown, finalize while the devices are still alive
+			shutdown.Register(finalize)
+			shutdown.AfterFunc(lp.ctx, finalize)
 		}
 	}
 
@@ -1638,6 +1642,8 @@ func (site *Site) Prepare(valueChan chan<- util.Param, pushChan chan<- messenger
 				case ev := <-lpPushChan:
 					ev.Loadpoint = &id
 					site.pushEvent(ev)
+				case <-lp.ctx.Done():
+					return
 				}
 			}
 		}(id)

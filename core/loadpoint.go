@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -87,8 +88,9 @@ type Task = func()
 // Loadpoint is responsible for controlling charge depending on
 // Soc needs and power availability.
 type Loadpoint struct {
-	clock    clock.Clock // mockable time
-	bus      evbus.Bus   // event bus
+	ctx      context.Context // ends when the loadpoint is removed
+	clock    clock.Clock     // mockable time
+	bus      evbus.Bus       // event bus
 	site     site.API
 	pushChan chan<- messenger.Event // notifications
 	uiChan   chan<- util.Param      // client push messages
@@ -216,8 +218,10 @@ type Loadpoint struct {
 }
 
 // NewLoadpointFromConfig creates a new loadpoint
-func NewLoadpointFromConfig(log *util.Logger, settings settings.Settings, collector *metrics.Collector, other map[string]any) (*Loadpoint, error) {
+func NewLoadpointFromConfig(ctx context.Context, log *util.Logger, settings settings.Settings, collector *metrics.Collector, other map[string]any) (*Loadpoint, error) {
 	lp := NewLoadpoint(log, settings)
+	lp.ctx = ctx
+
 	if err := util.DecodeOther(other, lp); err != nil {
 		return lp, err
 	}
@@ -367,6 +371,7 @@ func NewLoadpoint(log *util.Logger, settings settings.Settings) *Loadpoint {
 	bus := evbus.New()
 
 	lp := &Loadpoint{
+		ctx:               context.Background(),
 		log:               log,      // logger
 		settings:          settings, // settings
 		clock:             clock,    // mockable time
@@ -575,7 +580,11 @@ func (lp *Loadpoint) pushEvent(event string) {
 	if lp.pushChan == nil {
 		return
 	}
-	lp.pushChan <- messenger.Event{Event: event}
+
+	select {
+	case lp.pushChan <- messenger.Event{Event: event}:
+	case <-lp.ctx.Done(): // receiver has ended
+	}
 }
 
 // maybePushVehicleConnect sends a deferred connect notification once vehicle
@@ -601,7 +610,10 @@ func (lp *Loadpoint) publish(key string, val any) {
 		return
 	}
 
-	lp.uiChan <- util.Param{Key: key, Val: val}
+	select {
+	case lp.uiChan <- util.Param{Key: key, Val: val}:
+	case <-lp.ctx.Done(): // receiver has ended
+	}
 }
 
 // evChargeStartHandler sends external start event

@@ -111,7 +111,7 @@ func TestLegacyDefaultModeSeedsAlwaysCharge(t *testing.T) {
 
 	dbSettings := settings.NewDatabaseSettingsAdapter("seed.")
 	create := func() *Loadpoint {
-		lp, err := NewLoadpointFromConfig(util.NewLogger("foo"), dbSettings, nil, map[string]any{
+		lp, err := NewLoadpointFromConfig(t.Context(), util.NewLogger("foo"), dbSettings, nil, map[string]any{
 			"charger": "seed-charger",
 			"mode":    "minpv",
 		})

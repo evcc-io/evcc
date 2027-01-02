@@ -226,25 +226,33 @@ func newLoadpointHandler() http.HandlerFunc {
 
 		settings := coresettings.NewConfigSettingsAdapter(log, &conf)
 
-		instance, err := core.NewLoadpointFromConfig(log, settings, nil, static)
+		ctx, cancel, done := startDeviceTimeout()
+
+		instance, err := core.NewLoadpointFromConfig(ctx, log, settings, nil, static)
 		if err != nil {
+			cancel()
 			conf.Delete()
 			jsonError(w, http.StatusBadRequest, err)
 			return
 		}
 
-		dev := config.NewConfigurableDevice[loadpoint.API](&conf, instance, nil)
+		dev := config.NewConfigurableDevice[loadpoint.API](&conf, instance, cancel)
 		if err := dynamic.Apply(instance); err != nil {
+			cancel()
 			conf.Delete()
 			jsonError(w, errorStatus(err), err)
 			return
 		}
 
 		if err := h.Add(dev); err != nil {
+			cancel()
 			conf.Delete()
 			jsonError(w, http.StatusBadRequest, err)
 			return
 		}
+
+		// prevent context from being cancelled
+		close(done)
 
 		setConfigDirty()
 
