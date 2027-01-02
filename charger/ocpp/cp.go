@@ -19,14 +19,14 @@ type CP struct {
 	mu          sync.RWMutex
 	cs          *CS // central system this charge point is registered with
 	log         *util.Logger
-	onceConnect sync.Once
 	onceMonitor sync.Once
 
 	id string
 
 	connected bool
-	bootTimer *time.Timer // timeout for BootNotification wait after WebSocket connect
-	connectC  chan struct{}
+	bootTimer *time.Timer   // timeout for BootNotification wait after WebSocket connect
+	connectC  chan struct{} // closed while connected
+	drops     int           // number of lost connections
 	meterC    chan struct{}
 
 	// configuration properties
@@ -54,7 +54,7 @@ func NewChargePoint(log *util.Logger, cs *CS, id string) *CP {
 
 		connectors: make(map[int]*Connector),
 
-		connectC:                 make(chan struct{}, 1),
+		connectC:                 make(chan struct{}),
 		meterC:                   make(chan struct{}, 1),
 		bootNotificationRequestC: make(chan *core.BootNotificationRequest, 1),
 
@@ -153,12 +153,15 @@ func (cp *CP) setConnected(connect bool) bool {
 	changed := cp.connected != connect
 	cp.connected = connect
 
-	if connect {
-		cp.onceConnect.Do(func() {
-			close(cp.connectC)
-		})
-	} else {
+	switch {
+	case connect && changed:
+		close(cp.connectC)
+	case !connect:
 		cp.stopBootTimer()
+		if changed {
+			cp.connectC = make(chan struct{})
+			cp.drops++
+		}
 	}
 
 	return changed
@@ -249,8 +252,21 @@ func (cp *CP) Connected() bool {
 	return cp.connected
 }
 
+// HasConnected returns a channel that is closed once the charge point is connected.
+// It must be requested again after the connection was lost.
 func (cp *CP) HasConnected() <-chan struct{} {
+	cp.mu.RLock()
+	defer cp.mu.RUnlock()
+
 	return cp.connectC
+}
+
+// Drops returns the number of lost connections
+func (cp *CP) Drops() int {
+	cp.mu.RLock()
+	defer cp.mu.RUnlock()
+
+	return cp.drops
 }
 
 // MonitorReboot ensures the given function runs only once per CP instance.

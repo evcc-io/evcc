@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -479,6 +480,64 @@ func (suite *ocppTestSuite) TestEvBoxExcludedMeasurands() {
 	suite.True(c.cp.HasMeasurement(types.MeasurandCurrentImport))
 	suite.False(c.cp.HasMeasurement(types.MeasurandCurrentOffered))
 	suite.False(c.cp.HasMeasurement(types.MeasurandVoltage))
+}
+
+// TestReconnectDuringSetup verifies that setup is repeated once if the charger drops the connection meanwhile
+func (suite *ocppTestSuite) TestReconnectDuringSetup() {
+	for _, tc := range []struct {
+		name     string
+		action   string // unanswered request when the connection drops
+		drops    int
+		detected bool // measurands detected
+	}{
+		{"configuration", core.GetConfigurationFeatureName, 1, true},
+		{"measurands", core.ChangeConfigurationFeatureName, 1, true},
+		{"every setup", core.ChangeConfigurationFeatureName, 2, false},
+	} {
+		suite.Run(tc.name, func() {
+			id := suite.stationID("test-reconnect-" + strings.ReplaceAll(tc.name, " ", "-"))
+
+			next, _, _ := suite.startChargePoint(id, 1)
+			restarted := make(chan error, tc.drops)
+
+			for range tc.drops {
+				cp, ocppjClient, _ := suite.startChargePoint(id, 1)
+				reconnect := next
+
+				var dropped atomic.Bool
+
+				handler := ocppjClient.GetRequestHandler()
+				ocppjClient.SetRequestHandler(func(request ocppapi.Request, requestId string, action string) {
+					if action != tc.action {
+						handler(request, requestId, action)
+						return
+					}
+
+					// drop the connection without answering
+					if dropped.CompareAndSwap(false, true) {
+						go func() {
+							time.Sleep(100 * time.Millisecond)
+							cp.Stop()
+							time.Sleep(500 * time.Millisecond)
+							restarted <- reconnect.Start(ocppTestUrl)
+						}()
+					}
+				})
+
+				next = cp
+			}
+
+			suite.Require().NoError(next.Start(ocppTestUrl))
+
+			c, err := NewOCPP(suite.T().Context(), id, 1, "", "", 0, false, false, false, false, false, ocppTestConnectTimeout)
+			suite.Require().NoError(err)
+			suite.Equal(tc.detected, c.cp.HasMeasurement(types.MeasurandCurrentImport))
+
+			for range tc.drops {
+				suite.Require().NoError(<-restarted)
+			}
+		})
+	}
 }
 
 func (suite *ocppTestSuite) TestSessionEnergyRegister() {

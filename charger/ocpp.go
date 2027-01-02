@@ -169,17 +169,31 @@ func NewOCPP(ctx context.Context,
 			return ocpp.NewChargePoint(log, cs, id)
 		},
 		func(cp *ocpp.CP) error {
-			log.DEBUG.Printf("waiting for chargepoint: %v", connectTimeout)
+			// repeat only once and then accept the result, some chargers may drop the connection on every setup
+			var err error
+			for range 2 {
+				// before waiting, to not miss a drop right after the connection was established
+				drops := cp.Drops()
 
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(connectTimeout):
-				return api.ErrTimeout
-			case <-cp.HasConnected():
+				log.DEBUG.Printf("waiting for chargepoint: %v", connectTimeout)
+
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(connectTimeout):
+					return api.ErrTimeout
+				case <-cp.HasConnected():
+				}
+
+				err = cp.Setup(ctx, meterValues, meterInterval, forcePowerCtrl, noChangeAvailability)
+				if cp.Drops() == drops {
+					return err
+				}
+
+				log.WARN.Println("connection lost during setup")
 			}
 
-			return cp.Setup(ctx, meterValues, meterInterval, forcePowerCtrl, noChangeAvailability)
+			return err
 		},
 	)
 	if err != nil {
