@@ -1964,22 +1964,23 @@ func (lp *Loadpoint) customThresholds() bool {
 	return lp.Enable.Threshold != 0 || lp.Disable.Threshold != 0
 }
 
-// effectiveSolarShare returns the solar share. Below prioritySoc a discharging battery
-// must not cover the non-solar part of the min power, so all of it must be surplus.
+// effectiveSolarShare returns the solar share. Below prioritySoc all of the min power must be
+// surplus, the battery would cover the rest. An optimizer charge may slow its charging, though.
 func (lp *Loadpoint) effectiveSolarShare(batteryPower float64) float64 {
-	belowPrioritySoc := batteryPower > 0 && lp.GetBatteryBoost() == boostDisabled &&
-		lp.site.GetBatterySoc() < lp.site.GetPrioritySoc()
-
-	if s := lp.activeSuggestion(); s != nil {
-		if share := lp.surplusShare(s); share > 0 && !belowPrioritySoc {
-			return share
-		}
-		return 1
-	}
 	share := lp.GetSolarShare()
-	if share < 1 && belowPrioritySoc {
+
+	s := lp.activeSuggestion()
+	if s != nil {
+		if share = lp.surplusShare(s); share == 0 {
+			return 1
+		}
+	}
+
+	if share < 1 && (s == nil || batteryPower > 0) && lp.GetBatteryBoost() == boostDisabled &&
+		lp.site.GetBatterySoc() < lp.site.GetPrioritySoc() {
 		return 1
 	}
+
 	return share
 }
 
