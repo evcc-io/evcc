@@ -1187,6 +1187,30 @@ func (lp *Loadpoint) setLimit(current float64) error {
 	return nil
 }
 
+// keepWithinLimits reduces or stops charging, but does not start or raise it.
+// The offer is raised only if below min current, since that would stop charging.
+func (lp *Loadpoint) keepWithinLimits() error {
+	if !lp.enabled {
+		// not charging, i.e. standby power only
+		if status := lp.GetStatus(); status == api.StatusA || status == api.StatusB {
+			return nil
+		}
+		// a continuous device draws power in normal operation, i.e. while disabled
+		if lp.chargePower <= standbyPower || !lp.shouldBeConsistent() || lp.chargerHasFeature(api.Continuous) {
+			return nil
+		}
+		// drawing power, hence enabled, e.g. before a restart
+		lp.enabled = true
+	}
+
+	var current float64 // zero disables
+	if lp.GetStatus() != api.StatusA && (lp.welcomeActive() || lp.GetMode() != api.ModeOff) {
+		current = min(max(lp.offeredCurrent, lp.effectiveMinCurrent()), lp.effectiveMaxCurrent())
+	}
+
+	return lp.setLimit(current)
+}
+
 // connected returns the EVs connection state
 func (lp *Loadpoint) connected() bool {
 	status := lp.GetStatus()
@@ -1602,7 +1626,7 @@ func (lp *Loadpoint) fastCharging() error {
 	}
 
 	if err != nil {
-		return err
+		return errors.Join(err, lp.keepWithinLimits())
 	}
 
 	return lp.setLimit(lp.effectiveMaxCurrent())
@@ -1686,7 +1710,7 @@ func (lp *Loadpoint) minCharging() error {
 		// ignore api.ErrNotAvailable: the phase switch could not be performed
 		// right now, continue with the current phase configuration
 		if err := lp.scalePhasesIfAvailable(1); err != nil && !errors.Is(err, api.ErrNotAvailable) {
-			return err
+			return errors.Join(err, lp.keepWithinLimits())
 		}
 	}
 
@@ -2247,8 +2271,17 @@ func (lp *Loadpoint) UpdateChargePowerAndCurrents() float64 {
 			lp.log.WARN.Printf("charge power must not be negative: %.0f", power)
 		}
 	} else {
-		power = 0
 		lp.log.ERROR.Printf("charge power: %v", err)
+
+		// the last reading may be outdated, assume the offered power
+		power = 0
+		if lp.charging() {
+			power = grid.CurrentToPower(lp.offeredCurrent, lp.ActivePhases())
+		}
+
+		lp.Lock()
+		lp.chargePower = power
+		lp.Unlock()
 	}
 
 	// update charge currents
@@ -2724,14 +2757,29 @@ func (lp *Loadpoint) Update(sitePower *float64, batteryPower float64, consumptio
 
 	// §14a
 	if dimmer, ok := api.Cap[api.Dimmer](lp.charger); ok {
+		// once the limit is lifted, control resumes even if the device cannot confirm its release
+		released := dim != nil && !dim.dimActive(dimmer)
+		if released {
+			lp.dimApplied = dimState{}
+		}
+
 		dimmed, err := dimmer.Dimmed()
 		if err != nil {
 			if errors.Is(err, api.ErrNotAvailable) {
 				goto NO_DIM
 			}
+			if released {
+				lp.log.ERROR.Printf("dimmed: %v", err)
+				goto NO_DIM
+			}
+			// reducing the offer could cancel an applied dim
+			if !lp.dimApplied.active {
+				err = errors.Join(err, lp.keepWithinLimits())
+			}
 			lp.log.ERROR.Printf("dimmed: %v", err)
 			return
 		}
+		lp.publish(keys.Dimmed, dimmed)
 
 		if dim != nil {
 			active := dim.dimActive(dimmer)
@@ -2740,6 +2788,13 @@ func (lp *Loadpoint) Update(sitePower *float64, batteryPower float64, consumptio
 			if active != dimmed || active && lp.dimApplied != *dim {
 				limit := dim.limit(dimmer)
 				if err := dimmer.Dim(active, limit); err != nil {
+					if released {
+						lp.log.ERROR.Printf("dim: %v", err)
+						goto NO_DIM
+					}
+					if !dimmed {
+						err = errors.Join(err, lp.keepWithinLimits())
+					}
 					lp.log.ERROR.Printf("dim: %v", err)
 					return
 				}
@@ -2759,7 +2814,7 @@ NO_DIM:
 	// read and publish status
 	err := lp.updateChargerStatus()
 	if err != nil {
-		lp.log.ERROR.Println(err)
+		lp.log.ERROR.Println(errors.Join(err, lp.keepWithinLimits()))
 		return
 	}
 
@@ -2797,21 +2852,14 @@ NO_DIM:
 
 	// sync settings with charger
 	if err := lp.syncCharger(); err != nil {
-		lp.log.ERROR.Println(err)
+		lp.log.ERROR.Println(errors.Join(err, lp.keepWithinLimits()))
 		return
 	}
 
-	// without grid power there is no surplus to control against, only reduce or stop charging.
-	// The offer is raised only if below min current, since that would stop charging.
+	// without grid power there is no surplus to control against
 	if sitePower == nil {
-		if lp.enabled {
-			var current float64 // zero disables
-			if lp.connected() && (lp.welcomeActive() || lp.GetMode() != api.ModeOff) {
-				current = min(max(lp.offeredCurrent, lp.effectiveMinCurrent()), lp.effectiveMaxCurrent())
-			}
-			if err := lp.setLimit(current); err != nil {
-				lp.log.ERROR.Println(err)
-			}
+		if err := lp.keepWithinLimits(); err != nil {
+			lp.log.ERROR.Println(err)
 		}
 
 		// the connect event is not repeated, postpone a welcome charge that is not running
@@ -2865,6 +2913,7 @@ NO_DIM:
 
 		// the welcome charge must not miss its connect cycle on the new phases (#34853)
 		if err != nil || !lp.welcomeActive() {
+			err = errors.Join(err, lp.keepWithinLimits())
 			break
 		}
 		fallthrough
