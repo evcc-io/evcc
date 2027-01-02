@@ -3,7 +3,11 @@ products:
   - brand: Enphase
     description:
       generic: IQ Gateway
+capabilities: ["battery-control"]
 requirements:
+  description:
+    de: Aktive Batteriesteuerung ist nur mit der IQ Battery möglich, nicht mit der älteren AC Battery.
+    en: Active battery control is only available for the IQ Battery, not for the older AC Battery.
 discovery:
   mdns: ["_enphase-envoy._tcp"]
   mac: ["001DC0"]
@@ -23,8 +27,18 @@ params:
       en: "Enphase Battery Type (AC or IQ)"
       de: "Enphase Batterietyp (AC oder IQ)"
     help:
-      en: "Select 'iq' for new Enphase IQ Batteries. Leave at default 'ac' for older generation AC Batteries."
-      de: "Wähle 'iq' falls die neuere 'IQ Battery' Generation installiert ist. Standardeinstellung 'ac' für die ältere 'AC Battery' Generation."
+      en: |
+        Select 'iq' for new Enphase IQ Batteries. Leave at default 'ac' for older generation AC Batteries.
+
+        Battery control (IQ Battery only):
+        - Grid charging must be enabled in the Enphase app, otherwise only solar power is used. Choose a short schedule there (e.g. Sunday 11:00 to 11:05 pm), with an all-day one the battery charges on its own.
+        - If evcc stops unexpectedly, the last mode stays active until evcc sets a new one.
+      de: |
+        Wähle 'iq' falls die neuere 'IQ Battery' Generation installiert ist. Standardeinstellung 'ac' für die ältere 'AC Battery' Generation.
+
+        Batteriesteuerung (nur IQ Battery):
+        - Netzladen muss in der Enphase-App aktiviert sein, sonst wird nur mit Solarstrom geladen. Dort einen kurzen Zeitplan wählen (z. B. sonntags 23:00 bis 23:05 Uhr), bei einem ganztägigen lädt die Batterie von selbst.
+        - Endet evcc unerwartet, bleibt der letzte Modus aktiv, bis evcc einen neuen setzt.
     default: ac
     choice: ["ac", "iq"]
     advanced: true
@@ -247,5 +261,34 @@ render: |
     cache: {{ .cache }}
     timeout: {{ .timeout }}
     jq: '[.[].devices[] | select(.percentFull != null) | .percentFull] | add / length'
+  {{- if eq .battery_type "iq" }}
+  batterymodes: [normal, holddischarge, charge, holdcharge, discharge]
+  batterymode:
+    source: watchdog # a gateway restart drops the override
+    timeout: 10m
+    reset: 1
+    set:
+      source: map
+      values:
+        1: -1 # normal: no override
+        2: 4 # holddischarge: No Discharge
+        3: 2 # charge: Charge From Grid
+        4: 5 # holdcharge: Discharge to Load
+        5: 3 # discharge: Discharge to Grid
+      set:
+        source: http
+        uri: {{ .schema }}://{{ .host }}/ivp/sc/sched
+        method: POST
+        headers:
+          content-type: application/json
+        {{- if .token }}
+        auth:
+          type: bearer
+          token: {{ .token }}
+        insecure: true
+        {{- end }}
+        timeout: {{ .timeout }}
+        body: '{"acb_debug_mode": ${batteryMode}}'
+  {{- end }}
   {{- include "battery-params" . }}
   {{- end }}
