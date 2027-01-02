@@ -54,6 +54,10 @@ params:
       en: Value of PW_CONTROL_SECRET. Required for battery control, omit for read-only use.
       de: Wert von PW_CONTROL_SECRET. Für Batteriesteuerung nötig, weglassen für reinen Lesezugriff.
   - preset: battery-params
+  - name: capacity
+    description:
+      de: Nutzbare Kapazität
+      en: Usable capacity
   - name: gridchargepower
   - name: minsoc+set
   - name: maxsoc+set

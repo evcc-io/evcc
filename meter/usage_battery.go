@@ -54,6 +54,34 @@ func (m *batteryCapacityCtx) Decorator(ctx context.Context) (func() (float64, er
 	}, nil
 }
 
+type batteryHealthCtx struct {
+	Soh any // static % value or float plugin
+}
+
+// var _ api.BatteryHealth = (*batteryHealthCtx)(nil)
+
+// Decorator returns an api.BatteryHealth decorator. Unlike the capacity it is read
+// continuously, a later failure keeps the last value. Nil means not configured.
+func (m *batteryHealthCtx) Decorator(ctx context.Context) func() (float64, error) {
+	get, err := resolveFloatOpt(ctx, m.Soh, true)
+	if err != nil {
+		// templates always request it, but most devices do not have it
+		util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).DEBUG.Printf("soh: %v", err)
+		return nil
+	}
+	if get == nil {
+		return nil
+	}
+
+	return func() (float64, error) {
+		v, err := get()
+		if errors.Is(err, errRatingUnavailable) {
+			return 0, api.ErrNotAvailable
+		}
+		return v, err
+	}
+}
+
 // keep serves the last successful read when get fails: the settings are semi-static,
 // so a transient failure must not change them. Only a value never read errors.
 // With once the first successful read is final and get is not called again.

@@ -45,7 +45,7 @@ params:
     default:
       source: modbus
       register:
-        address: 0xE{{ .storageunit }}7E # Max Energy (Wh), updated for aging
+        address: 0xE{{ .storageunit }}42 # Rated Energy (Wh)
         type: holding
         decode: float32nans
       scale: 0.001 # Wh to kWh
@@ -350,7 +350,14 @@ render: |
           {{- include "write-maxdischargepower" . | indent 8 }}
   gridchargepower: {{ .gridchargepower }} # W
   {{- end }}
-  capacity: {{ .capacity:default }} # a configured value overrides it
+  capacity: {{ .capacity:default }} # nameplate rating, a configured value overrides it
+  soh:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 0xE{{ .storageunit }}82 # State of Health (%)
+      type: holding
+      decode: float32nans
   {{- if gt (int .minsoc) 0 }}
   minsoc: {{ .minsoc }} # %
   {{- else }}

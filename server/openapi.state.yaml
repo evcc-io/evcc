@@ -365,7 +365,7 @@ components:
           description: Current battery power in W. Positive means discharging, negative means charging.
           type: number
         capacity:
-          description: Total battery capacity in kWh.
+          description: Total usable battery capacity in kWh.
           type: number
         soc:
           description: Charge level in %. Weighted by capacity across all batteries.
@@ -476,7 +476,7 @@ components:
           items:
             type: string
         capacity:
-          description: Battery capacity in kWh. Zero when not specified.
+          description: Usable battery capacity in kWh, adjusted by battery health if the device reports it. Zero when not specified.
           type: number
         minSoc:
           description: Minimum soc (reserve) in % as configured on the device.

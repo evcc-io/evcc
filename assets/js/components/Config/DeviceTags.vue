@@ -79,7 +79,7 @@ const PHASE_TAGS = ["phaseCurrents", "phaseVoltages", "phasePowers"];
 const FORECAST_TAGS = ["priceRates", "co2Rates", "solarRates", "temperatureRates"];
 
 // display order, remaining tags follow in backend order
-const FIRST_TAGS = ["power", "soc", "capacity", "energy", "returnEnergy", "chargeStatus"];
+const FIRST_TAGS = ["power", "soc", "capacity", "soh", "energy", "returnEnergy", "chargeStatus"];
 
 export default {
 	name: "DeviceTags",
@@ -248,6 +248,7 @@ export default {
 				case "chargedEnergy":
 					return this.fmtWh(value * 1e3, POWER_UNIT.AUTO);
 				case "soc":
+				case "soh":
 				case "vehicleLimitSoc":
 					return this.fmtPercentage(value, 1);
 				case "temp":

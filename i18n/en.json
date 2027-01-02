@@ -320,6 +320,7 @@
       "returnEnergy": "Energy (reverse)",
       "singlePhase": "Single phase",
       "soc": "Charge",
+      "soh": "Battery health",
       "solarForecast": "Solar forecast",
       "switchDevice": "Current control",
       "temp": "Temperature",

@@ -40,6 +40,10 @@ render: |
     source: sunspec
     {{- include "modbus" . | indent 2 }}
     value: 802:SoC
+  soh:
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    value: 802:SoH
   limitsoc: # model 802
     source: sunspec
     {{- include "modbus" . | indent 2 }}

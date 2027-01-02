@@ -50,7 +50,7 @@ params:
       en: |
         Firmware 01.01.00.28.15 and higher allows for correct holddischarge/holdcharge functionality and dimming.
         Older versions only support holddischarge function without (dis)charge.
-  - name: capacity
+  - name: capacity+battery
     default:
       source: modbus
       register:

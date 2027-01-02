@@ -502,3 +502,46 @@ func TestBatterySocLimitsDefault(t *testing.T) {
 	require.Nil(t, (&batterySocLimits{}).Decorator())
 	require.Nil(t, (&batterySocLimits{MaxSoc: 100}).Decorator())
 }
+
+func TestBatteryHealth(t *testing.T) {
+	decorate := func(soh any) func() (float64, error) {
+		return (&batteryHealthCtx{Soh: soh}).Decorator(t.Context())
+	}
+
+	require.Nil(t, decorate(nil), "not configured")
+	require.Nil(t, decorate(map[string]any{"source": "invalid"}), "not supported by the device")
+
+	g := decorate(map[string]any{"source": "const", "value": "87.5"})
+	require.NotNil(t, g)
+	v, err := g()
+	require.NoError(t, err)
+	require.Equal(t, 87.5, v)
+
+	g = decorate(map[string]any{"source": "const", "value": "0"})
+	require.NotNil(t, g)
+	_, err = g()
+	require.ErrorIs(t, err, api.ErrNotAvailable)
+
+	// unlike the capacity it is not read only once
+	g = decorate(map[string]any{"source": "js", "script": "var soh = (typeof soh === 'undefined' ? 91 : soh) - 1; soh"})
+	require.NotNil(t, g)
+	for _, want := range []float64{90, 89} {
+		v, err := g()
+		require.NoError(t, err)
+		require.Equal(t, want, v)
+	}
+}
+
+func TestMeterBatteryHealth(t *testing.T) {
+	konst := func(v string) map[string]any { return map[string]any{"source": "const", "value": v} }
+
+	for _, soh := range []map[string]any{nil, konst("90")} {
+		conf := map[string]any{"power": konst("0"), "soc": konst("50"), "capacity": 10}
+		if soh != nil {
+			conf["soh"] = soh
+		}
+		m, err := NewConfigurableFromConfig(t.Context(), conf)
+		require.NoError(t, err)
+		require.Equal(t, soh != nil, api.HasCap[api.BatteryHealth](m))
+	}
+}

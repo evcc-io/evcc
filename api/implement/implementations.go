@@ -86,6 +86,21 @@ func (i *iBatteryGridChargeLimiter) GetGridChargePower() (float64, error) {
 	return i.batteryGridChargeLimiter0()
 }
 
+func BatteryHealth(batteryHealth0 func() (float64, error)) api.BatteryHealth {
+	if batteryHealth0 == nil {
+		return nil
+	}
+	return &iBatteryHealth{batteryHealth0}
+}
+
+type iBatteryHealth struct {
+	batteryHealth0 func() (float64, error)
+}
+
+func (i *iBatteryHealth) Soh() (float64, error) {
+	return i.batteryHealth0()
+}
+
 func BatteryPowerLimiter(batteryPowerLimiter0 func() (float64, float64, error)) api.BatteryPowerLimiter {
 	if batteryPowerLimiter0 == nil {
 		return nil

@@ -367,6 +367,15 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 		}
 	})
 
+	// optional, a missing value must not fail validation
+	wg.Go(func() {
+		if dev, ok := api.Cap[api.BatteryHealth](instance); ok {
+			if val, err := dev.Soh(); err == nil && val > 0 {
+				makeResult("soh", val, nil)
+			}
+		}
+	})
+
 	// ratings are optional, a missing one must not fail validation
 	wg.Go(func() {
 		if dev, ok := api.Cap[api.MaxACPowerGetter](instance); ok {

@@ -578,10 +578,11 @@ func (site *Site) DumpConfig() {
 			battery := dev.Instance()
 			isBattery := api.HasCap[api.Battery](battery)
 			hasCapacity := api.HasCap[api.BatteryCapacity](battery)
+			hasHealth := api.HasCap[api.BatteryHealth](battery)
 
 			site.log.INFO.Println(
 				meterCapabilities(fmt.Sprintf("battery %d", i+1), battery),
-				fmt.Sprintf("soc %s capacity %s", presence[isBattery], presence[hasCapacity]),
+				fmt.Sprintf("soc %s capacity %s soh %s", presence[isBattery], presence[hasCapacity], presence[hasHealth]),
 			)
 		}
 	}
@@ -797,6 +798,35 @@ func (site *Site) updatePvMeters() {
 	}
 }
 
+// usableCapacity adjusts the nominal battery capacity by the state of health, if available.
+// A failed read keeps the last known usable capacity.
+func (site *Site) usableCapacity(i int, meter api.Meter, capacity float64, prev *float64) *float64 {
+	m, ok := api.Cap[api.BatteryHealth](meter)
+	if !ok {
+		return &capacity
+	}
+
+	soh, err := m.Soh()
+	if err != nil {
+		if errors.Is(err, api.ErrNotAvailable) {
+			return &capacity
+		}
+		site.log.ERROR.Printf("battery %d soh: %v", i+1, err)
+		if prev != nil {
+			return prev
+		}
+		return &capacity
+	}
+
+	if math.IsNaN(soh) || math.IsInf(soh, 0) || soh <= 0 {
+		site.log.DEBUG.Printf("battery %d soh: ignoring invalid value %v", i+1, soh)
+		return &capacity
+	}
+
+	// may exceed 100%, e.g. new batteries with more than their nominal capacity
+	return new(capacity * soh / 100)
+}
+
 // updateBatteryMeters updates battery meters
 func (site *Site) updateBatteryMeters() {
 	if len(site.batteryMeters) == 0 {
@@ -818,7 +848,11 @@ func (site *Site) updateBatteryMeters() {
 
 				if bc, ok := api.Cap[api.BatteryCapacity](meter); ok {
 					if capacity, err := bc.Capacity(); err == nil {
-						mm[i].Capacity = new(capacity)
+						var prevCapacity *float64
+						if i < len(prev) {
+							prevCapacity = prev[i].Capacity
+						}
+						mm[i].Capacity = site.usableCapacity(i, meter, capacity, prevCapacity)
 					} else if !errors.Is(err, api.ErrNotAvailable) {
 						site.log.ERROR.Printf("battery %d capacity: %v", i+1, err)
 					}

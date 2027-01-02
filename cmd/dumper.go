@@ -175,6 +175,14 @@ func (d *dumper) Dump(name string, v any) {
 		fmt.Fprintf(w, "Capacity:\t%.1fkWh\t\t\n", v.Capacity())
 	}
 
+	if bh, ok := api.Cap[api.BatteryHealth](v); ok {
+		if soh, err := bh.Soh(); err != nil {
+			fmt.Fprintf(w, "Soh:\t%v\t\t\n", err)
+		} else {
+			fmt.Fprintf(w, "Soh:\t%.0f%%\t\t\n", soh)
+		}
+	}
+
 	if v, ok := api.Cap[api.BatterySocLimiter](v); ok {
 		if min, max, err := v.GetSocLimits(); err != nil {
 			fmt.Fprintf(w, "Soc limits:\t%v\t\t\n", err)

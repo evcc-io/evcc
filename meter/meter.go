@@ -30,6 +30,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 
 		// battery
 		batteryCapacityCtx        `mapstructure:",squash"`
+		batteryHealthCtx          `mapstructure:",squash"`
 		batterySocLimitsCtx       `mapstructure:",squash"`
 		batteryPowerLimitsCtx     `mapstructure:",squash"`
 		batteryGridChargePowerCtx `mapstructure:",squash"`
@@ -98,6 +99,7 @@ func NewConfigurableFromConfig(ctx context.Context, other map[string]any) (api.M
 
 		implement.Has(m, implement.Battery(socG))
 		implement.May(m, implement.BatteryCapacity(capacity))
+		implement.May(m, implement.BatteryHealth(cc.batteryHealthCtx.Decorator(ctx)))
 		implement.May(m, implement.BatterySocLimiter(socLimiter))
 		implement.May(m, implement.BatteryPowerLimiter(powerLimiter))
 		if cc.GridChargeExempt {

@@ -35,6 +35,9 @@ params:
       en: Each Battery Link is a separate battery storage unit.
   - preset: battery-params
   - name: capacity
+    description:
+      de: Nutzbare Kapazität
+      en: Usable capacity
     default:
       source: modbus
       register:
