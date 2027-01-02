@@ -40,7 +40,7 @@ func TestDeleteCircuitWithPendingLoadpointRef(t *testing.T) {
 			addCircuit := func() (int, string) {
 				conf, err := config.AddConfig(templates.Circuit, map[string]any{})
 				require.NoError(t, err)
-				require.NoError(t, config.Circuits().Add(config.NewConfigurableDevice[api.Circuit](&conf, api.NewMockCircuit(ctrl))))
+				require.NoError(t, config.Circuits().Add(config.NewConfigurableDevice[api.Circuit](&conf, api.NewMockCircuit(ctrl), nil)))
 				return conf.ID, config.NameForID(conf.ID)
 			}
 			oldID, oldRef := addCircuit()
@@ -54,7 +54,7 @@ func TestDeleteCircuitWithPendingLoadpointRef(t *testing.T) {
 			log := util.NewLogger("lp")
 			lp, err := core.NewLoadpointFromConfig(log, coresettings.NewConfigSettingsAdapter(log, &conf), nil, refs)
 			require.NoError(t, err)
-			require.NoError(t, config.Loadpoints().Add(config.NewConfigurableDevice[loadpoint.API](&conf, lp)))
+			require.NoError(t, config.Loadpoints().Add(config.NewConfigurableDevice[loadpoint.API](&conf, lp, nil)))
 
 			call := func(h http.HandlerFunc, method string, vars map[string]string, body []byte) []byte {
 				req := mux.SetURLVars(httptest.NewRequest(method, "/", bytes.NewReader(body)), vars)
