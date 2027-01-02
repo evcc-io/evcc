@@ -1635,14 +1635,14 @@ export default defineComponent({
 			await this.loadVehicles();
 			await this.loadMeters();
 			await this.loadTempSensors();
-			await this.loadSite();
+			await this.changeRefs(this.loadSite);
 			await this.loadChargers();
 			await this.loadCircuits();
 			await this.loadLoadpoints();
 			await this.loadMessengers();
 			await this.loadCurtailers();
 			await this.loadTariffs();
-			await this.loadTariffRefs();
+			await this.changeRefs(this.loadTariffRefs);
 			await this.loadHems();
 			await this.loadDirty();
 			await this.updateValues();
@@ -1733,19 +1733,19 @@ export default defineComponent({
 			// rejected if a referenced device was deleted after loading, try again without it
 			if (status === 400) await api.put(path, await body());
 		},
-		addSiteRef(key: SiteRef, name: string): Promise<void> {
+		changeSite(change: (site: SiteConfig) => Partial<SiteConfig>): Promise<void> {
 			return this.changeRefs(async () => {
 				await this.putRefs("/config/site", async () => {
 					await this.loadSite();
-					if (key === "grid") {
-						this.site.grid = name;
-					} else {
-						this.site[key] = [...(this.site[key] || []), name];
-					}
-					return { [key]: this.site[key] };
+					return change(this.site);
 				});
 				await this.loadSite();
 			});
+		},
+		addSiteRef(key: SiteRef, name: string): Promise<void> {
+			return this.changeSite((site) => ({
+				[key]: key === "grid" ? name : [...(site[key] || []), name],
+			}));
 		},
 		async meterChanged(result: ModalResult) {
 			try {
@@ -1758,15 +1758,10 @@ export default defineComponent({
 				if (result.action === "converted") {
 					const name = this.meters.find((m) => m.id === result.id)?.name;
 					if (name) {
-						await this.changeRefs(async () => {
-							await this.putRefs("/config/site", async () => {
-								await this.loadSite();
-								const ext = (this.site.ext || []).filter((n) => n !== name);
-								const consumer = [...(this.site.consumer || []), name];
-								return { ext, consumer };
-							});
-							await this.loadSite();
-						});
+						await this.changeSite(({ ext, consumer }) => ({
+							ext: (ext || []).filter((n) => n !== name),
+							consumer: [...(consumer || []), name],
+						}));
 					}
 				}
 

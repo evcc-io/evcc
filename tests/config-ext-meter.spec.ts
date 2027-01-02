@@ -177,7 +177,7 @@ test.describe("ext meter", async () => {
     await restart(CONFIG_GRID_ONLY);
     await page.reload();
     await expect(page.getByTestId("ext")).toHaveCount(0);
-    await expect(page.getByTestId("notification-icon")).not.toBeVisible();
+    await expect(page.getByTestId("fatal-error")).not.toBeVisible();
   });
 
   test("convert charge ext meter to consumer", async ({ page }) => {
@@ -208,7 +208,7 @@ test.describe("ext meter", async () => {
     await expect(page.getByTestId("ext")).toHaveCount(0);
     await expect(page.getByTestId("consumer")).toHaveCount(1);
     await expect(page.getByTestId("consumer")).toContainText("Fridge");
-    await expect(page.getByTestId("notification-icon")).not.toBeVisible();
+    await expect(page.getByTestId("fatal-error")).not.toBeVisible();
   });
 
   test("convert option hidden for non-charge ext meter", async ({ page }) => {
