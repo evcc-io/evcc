@@ -1,5 +1,5 @@
 <template>
-	<div v-if="$slots.advanced || $slots.more">
+	<div v-if="$slots['advanced'] || $slots['more']">
 		<button
 			class="btn btn-link btn-sm text-gray px-0 border-0 d-flex align-items-center mb-2"
 			:class="open ? 'text-primary' : ''"
@@ -16,7 +16,7 @@
 			<div class="collapsible-content ring-space">
 				<div v-if="rendered" class="pt-2">
 					<slot name="advanced"></slot>
-					<hr v-if="$slots.advanced && $slots.more" class="my-5" />
+					<hr v-if="$slots['advanced'] && $slots['more']" class="my-5" />
 					<slot name="more"></slot>
 				</div>
 			</div>
@@ -24,10 +24,11 @@
 	</div>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent } from "vue";
 import DropdownIcon from "../MaterialIcon/Dropdown.vue";
 
-export default {
+export default defineComponent({
 	name: "PropertyCollapsible",
 	components: { DropdownIcon },
 	props: {
@@ -50,11 +51,11 @@ export default {
 			this.open = !this.open;
 		},
 		// unmount after collapse so hidden fields don't stay in the form
-		onTransitionEnd(e) {
+		onTransitionEnd(e: TransitionEvent) {
 			if (e.target === e.currentTarget && !this.open) this.rendered = false;
 		},
 	},
-};
+});
 </script>
 <style scoped>
 .icon {

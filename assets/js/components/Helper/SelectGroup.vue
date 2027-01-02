@@ -3,7 +3,7 @@
 		<button
 			v-for="(option, i) in options"
 			:id="i === 0 ? id : undefined"
-			:key="option.value"
+			:key="typeof option.value === 'boolean' ? `boolean:${option.value}` : option.value"
 			type="button"
 			role="radio"
 			:aria-checked="optionSelected(option)"
@@ -24,11 +24,13 @@
 import type { SelectOption } from "@/types/evcc";
 import { defineComponent, type PropType } from "vue";
 
+type Option = SelectOption<string | number | boolean>;
+
 export default defineComponent({
 	name: "SelectGroup",
 	props: {
 		id: String,
-		options: Array as PropType<SelectOption<string | number>[]>,
+		options: Array as PropType<Option[]>,
 		modelValue: [Number, String, Boolean, null],
 		equalWidth: Boolean,
 		large: Boolean,
@@ -37,13 +39,13 @@ export default defineComponent({
 	},
 	emits: ["update:modelValue"],
 	methods: {
-		optionSelected(option: SelectOption<string | number>) {
+		optionSelected(option: Option) {
 			return (
 				option.value === this.modelValue ||
 				(this.modelValue === null && option.value === "")
 			);
 		},
-		optionLabel(option: SelectOption<string | number>) {
+		optionLabel(option: Option) {
 			return this.ariaLabel ? `${this.ariaLabel}: ${option.name}` : option.name;
 		},
 	},

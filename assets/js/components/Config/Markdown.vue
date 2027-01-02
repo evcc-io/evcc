@@ -3,10 +3,11 @@
 	<div class="root" v-html="compiledMarkdown"></div>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent } from "vue";
 import { marked } from "marked";
 
-export default {
+export default defineComponent({
 	name: "MarkdownRenderer",
 	props: {
 		markdown: String,
@@ -18,7 +19,7 @@ export default {
 			return html.replace(/<a href=/g, '<a target="_blank" rel="noopener noreferrer" href=');
 		},
 	},
-};
+});
 </script>
 <style scoped>
 .root {

@@ -20,8 +20,9 @@
 	</div>
 </template>
 
-<script>
-export default {
+<script lang="ts">
+import { defineComponent } from "vue";
+export default defineComponent({
 	name: "PropertyCertField",
 	props: {
 		id: String,
@@ -34,23 +35,24 @@ export default {
 			get() {
 				return this.modelValue;
 			},
-			set(value) {
+			set(value: string | undefined) {
 				this.$emit("update:modelValue", value);
 			},
 		},
 	},
 	methods: {
 		openFilePicker() {
-			this.$refs.fileInput.click();
+			(this.$refs["fileInput"] as HTMLInputElement).click();
 		},
-		readFile(event) {
-			const file = event.target.files[0];
+		readFile(event: Event) {
+			const file = (event.target as HTMLInputElement).files?.[0];
+			if (!file) return;
 			const reader = new FileReader();
-			reader.onload = (e) => {
-				this.value = e.target.result;
+			reader.onload = () => {
+				if (typeof reader.result === "string") this.value = reader.result;
 			};
 			reader.readAsText(file);
 		},
 	},
-};
+});
 </script>
