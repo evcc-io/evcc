@@ -33,3 +33,18 @@ params:
         - 120:MaxDisChaRte
         - 120:WRtg # inverter AC rating as last resort
         - 702:WMaxRtg
+  - name: minsoc+sunspec
+    default:
+      source: sunspec
+      value:
+        - 802:SoCRsvMin
+        - 124:MinRsvPct
+      nan: true # not implemented is no error
+  - name: maxsoc+sunspec
+    default:
+      source: sunspec
+      value:
+        - 802:SocRsvMax
+        - 802:SoCMax
+      nan: true
+      nonzero: true # 0 is no valid upper limit, try the next point

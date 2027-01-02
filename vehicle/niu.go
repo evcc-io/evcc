@@ -1,5 +1,8 @@
 package vehicle
 
+// upstream: https://github.com/marcelwestrahome/home-assistant-niu-component custom_components/niu
+// upstream: https://github.com/gablau/niu-cloud-connector index.js
+
 import (
 	"crypto/md5"
 	"encoding/hex"
@@ -110,7 +113,8 @@ func (v *Niu) newRequest(method, uri string, body io.Reader) (*http.Request, err
 	}
 	req, err := request.New(method, uri, body, map[string]string{
 		"Accept-Language": "en-US",
-		"Content-Type":    "application/x-www-form-urlencoded",
+		"Content-Type":    request.JSONContent,
+		"User-Agent":      niu.UserAgent,
 		"token":           v.token.AccessToken,
 	})
 	return req, err
@@ -121,15 +125,15 @@ func (v *Niu) get(uri string) (*http.Request, error) {
 }
 
 func (v *Niu) post(uri string) (*http.Request, error) {
-	data := url.Values{"sn": {v.serial}}
-	return v.newRequest(http.MethodPost, uri, strings.NewReader(data.Encode()))
+	data := map[string]string{"sn": v.serial}
+	return v.newRequest(http.MethodPost, uri, request.MarshalJSON(data))
 }
 
 // batteryAPI provides battery api response
 func (v *Niu) batteryAPI() (niu.Response, error) {
 	var res niu.Response
 
-	req, err := v.get(niu.ApiURI + "/v3/motor_data/index_info?sn=" + v.serial)
+	req, err := v.get(niu.ApiURI + "/v5/scooter/motor_data/index_info?sn=" + v.serial)
 	if err == nil {
 		err = v.DoJSON(req, &res)
 	}
@@ -176,7 +180,7 @@ var _ api.VehicleOdometer = (*Niu)(nil)
 func (v *Niu) Odometer() (float64, error) {
 	var res niu.Response
 
-	req, err := v.post(niu.ApiURI + "/motoinfo/overallTally")
+	req, err := v.post(niu.ApiURI + "/v5/motor/overallTally")
 	if err == nil {
 		err = v.DoJSON(req, &res)
 	}

@@ -11,7 +11,7 @@ test.afterEach(async () => {
 
 async function openSettingsModal(page: Page) {
   await page.goto("/");
-  await page.getByTestId("loadpoint-settings-button").nth(1).click();
+  await page.getByRole("button", { name: "Settings" }).click();
   const modal = page.getByTestId("loadpoint-settings-modal");
   await expectModalVisible(modal);
   return modal;

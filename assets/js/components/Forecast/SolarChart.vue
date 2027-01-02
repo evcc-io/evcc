@@ -29,7 +29,6 @@ export default defineComponent({
 	mixins: [formatter, chartMixin],
 	props: {
 		solar: { type: Object as PropType<UiSolarDetails> },
-		rawSolar: { type: Object as PropType<UiSolarDetails> },
 	},
 	computed: {
 		entries(): UiTimeseriesEntry[] {
@@ -39,10 +38,8 @@ export default defineComponent({
 		},
 		combinedMax(): number {
 			let max = 0;
-			for (const src of [this.solar, this.rawSolar]) {
-				for (const e of src?.timeseries || []) {
-					if (e.val > max) max = e.val;
-				}
+			for (const e of this.solar?.timeseries || []) {
+				if (e.val > max) max = e.val;
 			}
 			return max;
 		},

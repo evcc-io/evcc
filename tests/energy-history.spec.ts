@@ -72,14 +72,19 @@ test.describe("api", () => {
   });
 });
 
+// any card of the period, a day without sources has no overview to wait for
+async function loaded(page: Page): Promise<void> {
+  await expect(page.getByRole("region").first()).toBeVisible();
+}
+
 async function gotoDay(page: Page, year: number, month: number, day: number): Promise<void> {
   await page.goto(`/#/energy?period=day&year=${year}&month=${month}&day=${day}`);
-  await expect(page.getByRole("region", { name: "Overview" })).toBeVisible();
+  await loaded(page);
 }
 
 async function gotoMonth(page: Page, year: number, month: number): Promise<void> {
   await page.goto(`/#/energy?period=month&year=${year}&month=${month}`);
-  await expect(page.getByRole("region", { name: "Overview" })).toBeVisible();
+  await loaded(page);
 }
 
 const CARDS: Record<string, string> = {
@@ -380,6 +385,8 @@ test.describe("additional meters", () => {
     await expect(additional).toContainText("Submeter");
     await expect(additional).toContainText("1.2 kWh");
     await expect(additional.getByText("Others", { exact: true })).toBeHidden();
+    // neither grid, production nor battery: no overview
+    await expect(page.getByRole("region", { name: "Overview" })).toHaveCount(0);
   });
 
   // 2026-04-10: same meter with export. Negatives flip the axis to symmetric.

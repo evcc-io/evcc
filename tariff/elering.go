@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -26,10 +27,10 @@ type Elering struct {
 var _ api.Tariff = (*Elering)(nil)
 
 func init() {
-	registry.Add("elering", NewEleringFromConfig)
+	registry.AddCtx("elering", NewEleringFromConfig)
 }
 
-func NewEleringFromConfig(other map[string]any) (api.Tariff, error) {
+func NewEleringFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		embed  `mapstructure:",squash"`
 		Region string
@@ -54,14 +55,14 @@ func NewEleringFromConfig(other map[string]any) (api.Tariff, error) {
 		data:   util.NewMonitor[api.Rates](2 * time.Hour),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *Elering) run(done chan error) {
+func (t *Elering) run(ctx context.Context, done chan error) {
 	var once sync.Once
 	client := request.NewHelper(t.log)
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		var res elering.NpsPrice
 
 		ts := time.Now().Truncate(time.Hour)
@@ -71,7 +72,7 @@ func (t *Elering) run(done chan error) {
 
 		if err := backoff.Retry(func() error {
 			return backoffPermanentError(client.GetJSON(uri, &res))
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

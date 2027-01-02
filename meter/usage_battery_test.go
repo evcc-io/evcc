@@ -1,9 +1,11 @@
 package meter
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
@@ -375,15 +377,55 @@ func TestBatterySocLimitsFallback(t *testing.T) {
 		require.ErrorIs(t, err, api.ErrNotAvailable)
 	}
 
-	// an unavailable limit must not be written to the device
+	// an unavailable limit is written as 0 or 100, normal mode must be able to end a hold
+	var written float64
 	cc := batterySocLimitsCtx{MinSoc: unavailable, MaxSoc: unavailable}
-	ctrl, err := cc.LimitController(t.Context(), nil, func(float64) error {
+	ctrl, err := cc.LimitController(t.Context(), func() (float64, error) { return 60, nil }, func(soc float64) error {
+		written = soc
+		return nil
+	})
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		mode     api.BatteryMode
+		expected float64
+	}{
+		{api.BatteryHoldDischarge, 60},
+		{api.BatteryNormal, 0},
+		{api.BatteryCharge, 100},
+	} {
+		require.NoError(t, ctrl(tc.mode))
+		require.Equal(t, tc.expected, written)
+	}
+
+	// read errors must not write to the device
+	cc = batterySocLimitsCtx{MinSoc: failing, MaxSoc: failing}
+	ctrl, err = cc.LimitController(t.Context(), nil, func(float64) error {
 		t.Error("unexpected write")
 		return nil
 	})
 	require.NoError(t, err)
-	require.Error(t, ctrl(api.BatteryNormal))
-	require.Error(t, ctrl(api.BatteryCharge))
+	require.ErrorIs(t, ctrl(api.BatteryNormal), api.ErrNotAvailable)
+	require.ErrorIs(t, ctrl(api.BatteryCharge), api.ErrNotAvailable)
+}
+
+func TestBatterySocLimitsWarnOnce(t *testing.T) {
+	unavailable := map[string]any{"source": "default", "default": map[string]any{"source": "const", "value": "0"}}
+
+	log := util.NewLogger("soc-limits-warn-once")
+	var out bytes.Buffer
+	log.WARN.SetOutput(&out)
+	ctx := util.WithLogger(t.Context(), log)
+
+	cc := batterySocLimitsCtx{MinSoc: unavailable, MaxSoc: unavailable}
+	limits, err := cc.Decorator(ctx)
+	require.NoError(t, err)
+	ctrl, err := cc.LimitController(ctx, nil, func(float64) error { return nil })
+	require.NoError(t, err)
+
+	_, _, err = limits()
+	require.NoError(t, err)
+	require.NoError(t, ctrl(api.BatteryCharge))
+	require.Equal(t, 1, strings.Count(out.String(), "maxsoc"))
 }
 
 func TestBatterySocLimitsMaxSocZero(t *testing.T) {

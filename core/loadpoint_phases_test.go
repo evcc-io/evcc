@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -162,6 +163,67 @@ func TestMinActivePhases(t *testing.T) {
 			require.Equal(t, expectedPhases, lp.minActivePhases(), "expected min active phases")
 			ctrl.Finish()
 		}
+	}
+}
+
+// a 2p/3p guest scaled down to 1p in pv mode must be able to scale up again
+func TestObservedPhases(t *testing.T) {
+	for phases, currents := range map[int][]float64{
+		2: {6, 6, 0},
+		3: {6, 6, 6},
+	} {
+		t.Run(fmt.Sprintf("%dp", phases), func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			clock := clock.NewMock()
+			clock.Add(time.Hour)
+
+			vehicle := api.NewMockVehicle(ctrl)
+			vehicle.EXPECT().Phases().Return(1).AnyTimes()
+			expectVehiclePublish(vehicle)
+
+			charger := api.NewMockCharger(ctrl)
+			charger.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()
+			switcher := api.NewMockPhaseSwitcher(ctrl)
+
+			lp := NewLoadpoint(util.NewLogger("foo"), nil)
+			lp.clock = clock
+			lp.wakeUpTimer = NewTimer()
+			lp.charger = struct {
+				*api.MockCharger
+				*api.MockPhaseSwitcher
+			}{
+				charger, switcher,
+			}
+			lp.vehicle, lp.defaultVehicle = vehicle, vehicle
+			lp.status = api.StatusC
+			lp.enabled = true
+			lp.phases = 3
+
+			scale := func(currents []float64, sitePower float64, active int) {
+				lp.chargeCurrents = currents
+				lp.chargePower = grid.CurrentsToPower(currents[0], currents[1], currents[2])
+				lp.phasesFromChargeCurrents()
+				require.Equal(t, active, lp.ActivePhases())
+
+				// start and elapse phase timer
+				lp.pvScalePhases(sitePower, 0, minA, maxA, true)
+				clock.Add(time.Hour)
+				lp.pvScalePhases(sitePower, 0, minA, maxA, true)
+				clock.Add(time.Hour)
+			}
+
+			switcher.EXPECT().Phases1p3p(1).Return(nil)
+			scale(currents, 1000, phases)
+			require.Equal(t, 1, lp.ActivePhases())
+			require.Equal(t, phases, lp.MaxActivePhases())
+
+			switcher.EXPECT().Phases1p3p(3).Return(nil)
+			scale([]float64{maxA, 0, 0}, -4000, 1)
+			require.Equal(t, 3, lp.GetPhases())
+
+			lp.evVehicleDisconnectHandler()
+			require.Equal(t, 1, lp.MaxActivePhases())
+		})
 	}
 }
 
@@ -613,7 +675,6 @@ func TestScalePhasesIfAvailable(t *testing.T) {
 // suppress it, and the phase count is left unchanged.
 func TestScalePhasesNotAvailable(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	plainCharger := api.NewMockCharger(ctrl)
 	phaseCharger := api.NewMockPhaseSwitcher(ctrl)
@@ -645,7 +706,6 @@ func TestScalePhasesNotAvailable(t *testing.T) {
 // switching, so the 1p current is not offered on 3 phases (issue #34450).
 func TestScalePhasesUpMinCurrent(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	plainCharger := api.NewMockCharger(ctrl)
 	phaseCharger := api.NewMockPhaseSwitcher(ctrl)
@@ -871,7 +931,6 @@ func TestFastChargingCircuitBasedPhaseScaling(t *testing.T) {
 func TestUpdatePhaseSwitchNotAvailable(t *testing.T) {
 	clock := clock.NewMock()
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	plainCharger := api.NewMockCharger(ctrl)
 	phaseCharger := api.NewMockPhaseSwitcher(ctrl)
@@ -884,38 +943,28 @@ func TestUpdatePhaseSwitchNotAvailable(t *testing.T) {
 	// charger cannot switch phases - and must only be asked once
 	phaseCharger.EXPECT().Phases1p3p(3).Return(api.ErrNotAvailable).Times(1)
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		chargeMeter: newChargeMeter(&Null{}),
-		chargeRater: &Null{},
-		chargeTimer: &Null{},
-		progress:    NewProgress(0, 10),
-		wakeUpTimer: NewTimer(),
-		mode:        api.ModeNow,
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		status:      api.StatusC,
-		charger: struct {
-			*api.MockCharger
-			*api.MockPhaseSwitcher
-		}{
-			plainCharger,
-			phaseCharger,
-		},
-		phasesConfigured: 3, // fixed 3p
-		phases:           0, // unknown
-	}
+	lp := newTestLoadpoint(struct {
+		*api.MockCharger
+		*api.MockPhaseSwitcher
+	}{
+		plainCharger,
+		phaseCharger,
+	})
+	lp.clock = clock
+	lp.progress = NewProgress(0, 10)
+	lp.mode = api.ModeNow
+	lp.status = api.StatusC
+	lp.phasesConfigured = 3 // fixed 3p
+	lp.phases = 0           // unknown
 
 	attachListeners(t, lp)
 
 	// first cycle attempts the switch, gets api.ErrNotAvailable, adopts 3p
-	lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, 0)
 	require.Equal(t, 3, lp.GetPhases(), "configured phases should be adopted")
 
 	// second cycle must not attempt the switch again (Phases1p3p .Times(1))
-	lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, 0)
 	require.Equal(t, 3, lp.GetPhases())
 }
 
@@ -959,34 +1008,24 @@ func TestWelcomeChargePhases(t *testing.T) {
 			)
 			gomock.InOrder(calls...)
 
-			lp := &Loadpoint{
-				log:         util.NewLogger("foo"),
-				bus:         evbus.New(),
-				clock:       clock,
-				chargeMeter: newChargeMeter(&Null{}),
-				chargeRater: &Null{},
-				chargeTimer: &Null{},
-				progress:    NewProgress(0, 10),
-				wakeUpTimer: NewTimer(),
-				mode:        tc.mode,
-				minCurrent:  minA,
-				maxCurrent:  maxA,
-				status:      api.StatusB,
-				charger: struct {
-					*api.MockCharger
-					*api.MockPhaseSwitcher
-				}{
-					plainCharger,
-					phaseCharger,
-				},
-				phasesConfigured: tc.configured,
-				phases:           tc.phases,
-				welcomeUntil:     clock.Now().Add(welcomeChargeDuration),
-			}
+			lp := newTestLoadpoint(struct {
+				*api.MockCharger
+				*api.MockPhaseSwitcher
+			}{
+				plainCharger,
+				phaseCharger,
+			})
+			lp.clock = clock
+			lp.progress = NewProgress(0, 10)
+			lp.mode = tc.mode
+			lp.status = api.StatusB
+			lp.phasesConfigured = tc.configured
+			lp.phases = tc.phases
+			lp.welcomeUntil = clock.Now().Add(welcomeChargeDuration)
 
 			attachListeners(t, lp)
 
-			lp.Update(&tc.sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
+			updateLoadpoint(lp, tc.sitePower)
 			require.Equal(t, tc.expected, lp.GetPhases())
 		})
 	}

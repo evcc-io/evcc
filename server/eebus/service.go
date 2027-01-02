@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	shipapi "github.com/enbility/ship-go/api"
 	"github.com/evcc-io/evcc/server/service"
+	shipapi "github.com/evcc-io/ship-go/api"
 )
 
 func init() {

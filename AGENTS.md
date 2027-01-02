@@ -123,6 +123,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Default to no comment. Only add one for a non-obvious constraint, invariant, workaround, or surprising behavior. Keep it to one line, two if necessary
 - Skip refs to the current task, PR, issue, or caller ("added for X flow", "see #1234"). Git history covers that
 - Exception: Go exported identifiers follow godoc convention. Short `// FuncName does X` summary starting with the identifier name
+- Exception: in device templates, name the register, and its unit if it has one, after a Modbus address (`address: 0xE02D # PV Power Estimate (W)`). Bare addresses are not self-documenting
 
 ## Go Coding Standards
 
@@ -159,6 +160,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Use `testing` package with `testify/assert` and `testify/require`
 - Table-driven tests with struct definitions for multiple cases
 - Use `gomock` for interface mocking, `go:generate mockgen` for generation
+- Reuse existing test helpers in the package (e.g. `meterlessLoadpoint`, `expectVehiclePublish` in `core`) before writing new setup or mocks
 - Test both success and failure scenarios, use `require` for setup, `assert` for tests
 - Use `go:generate` for code generation, regenerate after interface/enum changes
 - Never manually edit generated files
@@ -321,6 +323,15 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Implement proper caching strategies and connection pooling
 - Avoid blocking operations in main application loop
 
+## Issues and Log Files
+
+When you report a bug or add findings to an issue, always post the full log, not only your analysis of it. Maintainers need the raw log to verify the analysis.
+
+- Post the complete, contiguous log from evcc startup until after the problem, with level `trace` for the affected device. Excerpts, tables and summaries may accompany the log but never replace it.
+- Post it with the issue, do not just offer to provide it later. If it is too long for the issue text, attach it as a file. If you cannot attach files, ask the user to do it before you submit the issue.
+- Remove passwords, tokens and personal data. Replace only these values and keep all lines.
+- If no full log exists, say so explicitly. Mark conclusions the log does not prove as assumptions.
+
 ## Pull Request Descriptions
 
 Structure PR descriptions in this order. No headlines. Be concise.
@@ -336,13 +347,14 @@ Structure PR descriptions in this order. No headlines. Be concise.
    - [ ] item b
    ```
 
-Avoid file paths, line numbers, or code listings reproduced from the diff. Include a code snippet only when it conveys the contract (event shape, API signature) more clearly than prose. No testing checklists, no co-author footers.
+Avoid file paths, line numbers, or code listings reproduced from the diff. Include a code snippet only when it conveys the contract (event shape, API signature) more clearly than prose. No testing section, test plan, checklist or test results, no co-author footers.
 
 Never state that `go build`, `go vet`, `go test -race`, or `gofmt` pass (or any "all checks/tests green" phrasing). These are non-negotiable givens that must already be fulfilled, not noteworthy results.
 
 ## Pull Request CI and Reviews
 
 - After opening or updating a pull request, watch CI until every check has finished. Work is not done while checks are still running. Fix failures on the same branch and keep watching until the run is green.
+- Keep `.github/CODEOWNERS` in sync when a pull request adds, renames, deletes or changes device templates, following the rules in its header. Add the pull request author as owner in the same pull request unless the header excludes them, and flag a missing update when reviewing.
 - Do not argue with automated review bots such as Sourcery. Either implement the suggestion or resolve the thread. No rebuttal comments.
 
 ## AI Attribution

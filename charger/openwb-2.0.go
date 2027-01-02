@@ -1,5 +1,7 @@
 package charger
 
+// upstream: https://github.com/openWB/core packages/modules
+
 import (
 	"context"
 	"encoding/binary"

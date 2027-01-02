@@ -7,13 +7,16 @@ Purpose of the battery params in meter templates, who reads them, and which valu
 | Param | Purpose | Read by |
 | ----- | ------- | ------- |
 | `capacity` | Usable capacity (kWh) | optimizer, UI |
-| `minsoc`, `maxsoc` | SoC range of the battery in normal operation | optimizer, `limitsoc` |
+| `minsoc` | SoC at which the inverter stops discharging on its own. Determines the energy that is still available | optimizer, smart mode (battery counts as empty), `limitsoc` |
+| `maxsoc` | SoC at which the inverter stops charging on its own. Determines the energy that can still be charged | optimizer, grid charging (stops at this SoC), `limitsoc` |
 | `maxchargepower` | System limit in normal operation: most power the battery can charge with, from any source | optimizer (`CMax`), load management only if `gridchargepower` is not configured |
 | `maxdischargepower` | System limit in normal operation: most power the battery can discharge with | optimizer (`DMax`), smart mode (battery share of vehicle charging) |
 | `gridchargepower` | Power used for forced charging from grid. Optional, defaults to `maxchargepower` | load management (headroom before grid charging starts), optimizer (`CMaxImp`) |
 | `gridchargeexempt` | Inverter limits its own grid import, load management does not hold back grid charging | load management |
 
-`maxchargepower` and `maxdischargepower` are getters first. They describe the system and are not setpoints for grid charging. Go interfaces: `api.BatteryPowerLimiter` (both values, or none if one is missing), `api.BatteryGridChargeLimiter`, `api.BatteryGridChargeExempt`.
+`minsoc`, `maxsoc`, `maxchargepower` and `maxdischargepower` are getters first. They describe the system, the power limits are not setpoints for grid charging. Go interfaces: `api.BatteryPowerLimiter` (both values, or none if one is missing), `api.BatteryGridChargeLimiter`, `api.BatteryGridChargeExempt`.
+
+If the device provides its SoC limits, declare them as `default` and render `{{ .minsoc:default }}` and `{{ .maxsoc:default }}`. If neither user nor device provide a value, `minsoc` is 0 and `maxsoc` is 100.
 
 ## Writing the values to the device
 
@@ -30,6 +33,7 @@ Some devices need the limits written back, because a mode changes a limit regist
 - Only restore a limit that another mode changes. A device that leaves its limits alone needs neither value written
 - Every mode has to work from every other mode. Do not rely on `normal` being applied in between
 - `discharge` is forced discharge to grid. It is only used if the user enables grid discharge
+- `limitsoc` writes `minsoc` in `normal`. Never read `minsoc` from the register that `limitsoc` writes, otherwise the last written limit becomes the new minimum. If neither user nor device provide a value, `limitsoc` writes 0 for `minsoc` and 100 for `maxsoc`
 - Without a separate setpoint register, `charge` writes `gridchargepower` to the charge limit (SolarEdge Hybrid). All other modes that allow charging must restore `maxchargepower`
 
 ### Grid charge power in `charge`

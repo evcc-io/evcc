@@ -1,12 +1,35 @@
 package util
 
 import (
+	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestWaitTicks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		start := time.Now()
+
+		var got []time.Duration
+		for range WaitTicks(ctx, time.Minute) {
+			got = append(got, time.Since(start))
+			if len(got) == 2 {
+				cancel()
+			}
+		}
+
+		// waits first, ends with ctx
+		assert.Equal(t, []time.Duration{time.Minute, 2 * time.Minute}, got)
+		assert.Equal(t, 2*time.Minute, time.Since(start))
+	})
+}
 
 func TestNextOccurrences(t *testing.T) {
 	everyDay := []int{0, 1, 2, 3, 4, 5, 6}

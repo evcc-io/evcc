@@ -10,7 +10,7 @@ import (
 	"github.com/evcc-io/evcc/vehicle/skoda/service"
 )
 
-// https://gitlab.com/prior99/skoda
+// upstream: https://gitlab.com/prior99/skoda
 
 // Skoda is an api.Vehicle implementation for Skoda cars
 type Skoda struct {
