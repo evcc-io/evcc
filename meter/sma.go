@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"text/tabwriter"
 
 	"github.com/evcc-io/evcc/api"
@@ -329,7 +330,7 @@ func (sm *SMA) Diagnose() {
 
 	if values, err := sm.device.Values(); err == nil {
 		for _, id := range slices.Sorted(maps.Keys(values)) {
-			fmt.Fprintf(w, "  %s:\t%.3f %s\n", id, values[id], id.Unit())
+			fmt.Fprintf(w, "  %s:\t%s %s\n", id, strconv.FormatFloat(values[id], 'f', -1, 64), id.Unit())
 		}
 	}
 
