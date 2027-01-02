@@ -126,6 +126,7 @@ type Site struct {
 	batteryModeExternalTimer time.Time                  // Battery mode timer for external control
 	batteryModeApplied       map[string]api.BatteryMode // Battery mode last applied per battery meter
 
+	interval  time.Duration  // control loop interval
 	optimizer optimizerState // optimizer runs, cached results and suggestions
 
 	solarScaleCached func() (float64, error) // util.Cached wrapper around querySolarScale
@@ -1675,6 +1676,8 @@ func (site *Site) Run(stopC chan struct{}, interval time.Duration) {
 	if max := 30 * time.Second; interval < max {
 		site.log.INFO.Printf("interval <%.0fs can lead to unexpected behavior, see https://docs.evcc.io/docs/reference/configuration/interval", max.Seconds())
 	}
+
+	site.interval = interval
 
 	loadpointChan := make(chan updater)
 	if site.IsConfigured() {

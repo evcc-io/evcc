@@ -264,6 +264,12 @@ func (site *Site) activeLoadpoints() []*Loadpoint {
 	return lo.Filter(site.loadpoints, func(lp *Loadpoint, _ int) bool { return lp != nil })
 }
 
+// LoadpointInterval returns the time between two regular updates of the same loadpoint.
+// The control loop updates one loadpoint per interval.
+func (site *Site) LoadpointInterval() time.Duration {
+	return site.interval * time.Duration(len(site.activeLoadpoints()))
+}
+
 // loadpointsAsCircuitDevices returns the loadpoints as circuit devices
 func (site *Site) loadpointsAsCircuitDevices() []api.CircuitLoad {
 	return lo.Map(site.activeLoadpoints(), func(lp *Loadpoint, _ int) api.CircuitLoad { return lp })

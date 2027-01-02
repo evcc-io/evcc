@@ -134,6 +134,21 @@ func holdWorthwhile(req optimizer.BatteryConfig, res optimizer.BatteryResult, ts
 type optimizerPlan struct {
 	rates  api.Rates // charging slots valued at the grid import price
 	energy []float64 // charge energy per slot, Wh
+
+	chargeEnd time.Time // end of the charge planned for now, across slots without a pause, zero if none
+}
+
+// plannedChargeEnd returns when the charge planned from start first pauses, zero if there is none
+func plannedChargeEnd(rates api.Rates, start time.Time) time.Time {
+	var end time.Time
+	for _, slot := range rates {
+		if !slot.Start.Equal(start) {
+			break
+		}
+		end = slot.End
+		start = slot.End // next slot must follow without a pause
+	}
+	return end
 }
 
 // loadpointPlan extracts the remaining charging slots of a battery result
@@ -243,10 +258,14 @@ func (site *Site) applyOptimizerResult(solve optimizerSolve, now time.Time) {
 			// the schedule is gated by the suggestion, so it needs no clearing.
 			// Without the plan goal in the model its slots are no plan.
 			if detail.loadpoint != nil {
+				charging := loadpointPlan(batRes, req.TimeSeries.PN, schedule, now)
+
 				var plan optimizerPlan
 				if batReq.SGoal != nil {
-					plan = loadpointPlan(batRes, req.TimeSeries.PN, schedule, now)
+					plan = charging
 				}
+				plan.chargeEnd = plannedChargeEnd(charging.rates, schedule.timestamps[slot])
+
 				site.loadpoints[*detail.loadpoint].setOptimizerPlan(plan)
 			}
 		}

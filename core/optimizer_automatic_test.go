@@ -435,6 +435,7 @@ func TestOptimizerPrioritySoc(t *testing.T) {
 			lp := NewLoadpoint(util.NewLogger("foo"), nil)
 			lp.site = &mockSite{automatic: tc.automatic}
 			lp.vehicle = modelledVehicle(gomock.NewController(t))
+			lp.enabled = true
 			lp.setSuggestion(&types.Suggestion{Action: tc.action, BatteryCharge: tc.batCharge})
 
 			site := &Site{log: util.NewLogger("foo")}
@@ -461,6 +462,7 @@ func TestOptimizerFlexibility(t *testing.T) {
 		lp := NewLoadpoint(util.NewLogger("foo"), nil)
 		lp.mode = api.ModeSmart
 		lp.status = api.StatusC
+		lp.enabled = true
 		lp.chargePower = 2700
 		lp.phases = 1
 		lp.vehicle = modelledVehicle(gomock.NewController(t))
@@ -1218,5 +1220,84 @@ func TestLateChargingHoldPlanner(t *testing.T) {
 		updateLoadpoint(lp, -5000)
 
 		ctrl.Finish()
+	}
+}
+
+// TestOptimizerShortCharge covers a planned charge shorter than the disable delay: it is not
+// started, but does not stop a running charge
+func TestOptimizerShortCharge(t *testing.T) {
+	enableAutomatic(t)
+
+	const (
+		delay    = 10 * time.Minute
+		interval = time.Minute
+	)
+
+	for _, tc := range []struct {
+		name     string
+		enabled  bool
+		delay    time.Duration
+		duration time.Duration
+		action   string
+	}{
+		{"short", false, delay, 24 * time.Second, actionStop},
+		{"short, already charging", true, delay, 24 * time.Second, actionCharge},
+		{"just below delay", false, delay, delay - time.Second, actionStop},
+		{"as long as delay", false, delay, delay, actionCharge},
+		{"no delay, below loadpoint interval", false, 0, interval - time.Second, actionStop},
+		{"no delay, as long as loadpoint interval", false, 0, interval, actionCharge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lp, charger, _ := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+			charger.Status() // no update here
+			charger.Enabled()
+
+			lp.enabled = tc.enabled
+			lp.Disable.Delay = tc.delay
+			lp.site = &mockSite{automatic: true, loadpointInterval: interval}
+			lp.setSuggestion(&types.Suggestion{Action: actionCharge, Charge: 3680, BatteryDischarge: 3680})
+			lp.setOptimizerPlan(optimizerPlan{chargeEnd: lp.clock.Now().Add(tc.duration)})
+
+			assert.Equal(t, tc.action, lp.activeSuggestion().Action)
+		})
+	}
+}
+
+// TestOptimizerShortChargeUpdate covers the control loop: only a charge that is long enough
+// enables the charger
+func TestOptimizerShortChargeUpdate(t *testing.T) {
+	enableAutomatic(t)
+
+	for _, tc := range []struct {
+		duration time.Duration
+		enable   bool
+	}{
+		{24 * time.Second, false},
+		{24*time.Second + tariff.SlotDuration, true},
+	} {
+		t.Run(tc.duration.String(), func(t *testing.T) {
+			lp, charger, _ := automaticLoadpoint(t, api.AlwaysChargeOff, true)
+
+			// automaticLoadpoint creates an enabled charger, override it
+			charger.Status()
+			charger.Enabled()
+			charger.EXPECT().Status().Return(api.StatusB, nil)
+			charger.EXPECT().Enabled().Return(false, nil)
+			lp.status = api.StatusB
+			lp.enabled = false
+
+			lp.clock.(*clock.Mock).Add(time.Hour)
+			lp.Disable.Delay = 10 * time.Minute
+			lp.setSuggestion(&types.Suggestion{Action: actionCharge, Charge: 3680, BatteryDischarge: 3680})
+			lp.setOptimizerPlan(optimizerPlan{chargeEnd: lp.clock.Now().Add(tc.duration)})
+
+			if tc.enable {
+				charger.EXPECT().MaxCurrent(int64(maxA))
+				charger.EXPECT().Enable(true)
+			}
+
+			lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+			assert.Equal(t, tc.enable, lp.enabled)
+		})
 	}
 }
