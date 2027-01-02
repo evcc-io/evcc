@@ -617,3 +617,66 @@ func TestSetLimitCircuitGrantFluctuates(t *testing.T) {
 	_, reserved := c.Reserved(0)
 	assert.Zero(t, reserved)
 }
+
+// An update that fails before setting a limit does not leave a stale demand
+func TestUpdateCircuitStaleDemand(t *testing.T) {
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	chg := api.NewMockCharger(gomock.NewController(t))
+	lp := meterlessLoadpoint(chg, c, api.StatusB, 0)
+	lp.chargeRater, lp.chargeTimer = &Null{}, &Null{}
+	attachListeners(t, lp)
+
+	c.SetDemand(lp, api.CircuitDemand{Rank: 1, Phases: 1, Grant: grid.CurrentToPower(10, 1)})
+	_, reserved := c.Reserved(0)
+	require.Positive(t, reserved)
+
+	chg.EXPECT().Status().Return(api.StatusNone, errors.New("offline"))
+	lp.Update(nil, 0, nil, nil, false, false, 0, nil, nil, nil)
+
+	_, reserved = c.Reserved(0)
+	assert.Zero(t, reserved)
+}
+
+// A vehicle that left its offer unused asks for its full request again once it draws more or its rank changes
+func TestSetLimitCircuitDeclinedLifted(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		enabled  bool
+		drawn    float64
+		declined float64 // drawn when it left its offer unused
+		ranked   int
+		reserved float64
+	}{
+		{"unchanged", true, 8, 8, rankFixed, 0},
+		{"draws more", true, 10, 8, rankFixed, 6}, // the denied request
+		{"paused", false, 0, 0, rankFixed, 0},
+		{"paused, rank changed", false, 0, 0, rankFlexible, 16},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := circuit.New(util.NewLogger("circuit"), "main", 16+tc.drawn, 0, nil, 0)
+			require.NoError(t, err)
+
+			flex := meterlessLoadpoint(nil, c, api.StatusC, 16)
+
+			lp := meterlessLoadpoint(nil, c, api.StatusB, 0)
+			lp.mode = api.ModeNow
+			lp.enabled = tc.enabled
+			lp.chargeCurrents = []float64{tc.drawn, 0, 0}
+			if tc.enabled {
+				lp.status = api.StatusC
+				lp.offeredCurrent = 10
+			}
+			lp.circuitDeclined, lp.circuitDrawn, lp.circuitRanked = true, tc.declined, tc.ranked
+
+			require.NoError(t, c.Update([]api.CircuitLoad{flex, lp}))
+			c.SetDemand(flex, api.CircuitDemand{Phases: 1})
+
+			lp.setCircuitDemand(rankFixed, 16, tc.drawn, tc.drawn)
+
+			_, reserved := c.Reserved(rankFlexible)
+			assert.InDelta(t, tc.reserved, reserved, 1e-6)
+		})
+	}
+}
