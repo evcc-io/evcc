@@ -1,6 +1,7 @@
 package zendure
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"strconv"
@@ -53,7 +54,7 @@ func NewConnection(region, account, serial string, timeout time.Duration) (*Conn
 	}
 
 	topic := res.Data.AppKey + "/#"
-	if err := client.Listen(topic, conn.handler); err != nil {
+	if err := client.Listen(context.Background(), topic, conn.handler); err != nil {
 		return nil, err
 	}
 

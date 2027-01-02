@@ -120,7 +120,7 @@ func (v *MqttConnector) runBroker(ctx context.Context, cc pluginmqtt.Config, top
 	}
 
 	// listener stays registered and is resubscribed on reconnect, so retrying would duplicate it
-	if err := client.Listen(topic, v.brokerHandler); err != nil {
+	if err := client.Listen(ctx, topic, v.brokerHandler); err != nil {
 		v.log.ERROR.Println(err)
 	}
 }
