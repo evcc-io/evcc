@@ -92,7 +92,7 @@ func (site *Site) publishVehicles() {
 
 // vehicleInstance returns the device instance, a vehicle disabled at runtime keeps one but must not be used
 func vehicleInstance(dev config.Device[api.Vehicle]) api.Vehicle {
-	if c, ok := dev.(config.ConfigurableDevice[api.Vehicle]); ok && c.Properties().Disable {
+	if deviceProperties(dev).Disable {
 		return nil
 	}
 	return dev.Instance()
