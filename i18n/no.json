@@ -1567,6 +1567,8 @@
         "disabledDescription": "Krever en dynamisk tariff eller CO₂-prognose.",
         "label": "Optimalisering"
       },
+      "pause": "Pause",
+      "pausedUntil": "Pauset til {time}",
       "planNumber": "Plan {number}",
       "precondition": {
         "description": "Flytter en del av ladingen rett før avreise: varmt batteri, kortere tid med høyt ladenivå.",
@@ -1577,9 +1579,17 @@
         "summary": "{precondition} før",
         "summaryAll": "rett før avreise"
       },
+      "preset24h": "+24 timer",
+      "preset48h": "+48 timer",
+      "preset7d": "+7 dager",
+      "presetCustom": "Egendefinert dato/tid…",
+      "presetFriday": "Til fredag 18:00",
+      "presetSunday": "Til søndag 18:00",
+      "presetTomorrow": "Til i morgen 10:00",
       "remove": "Fjern",
       "repeating": "gjentagende",
       "repeatingPlans": "Gjentatte planer",
+      "resume": "Gjenoppta",
       "selectAll": "Velg alt",
       "strategy": {
         "label": "Strategi"

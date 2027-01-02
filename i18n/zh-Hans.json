@@ -1560,6 +1560,8 @@
         "disabledDescription": "需要动态费率或 CO₂ 预测。",
         "label": "优化"
       },
+      "pause": "暂停",
+      "pausedUntil": "已暂停至 {time}",
       "planNumber": "计划 {number}",
       "precondition": {
         "description": "将部分充电移至出发前进行：电池温暖，高电量停留时间更短。",
@@ -1570,9 +1572,17 @@
         "summary": "提前 {precondition}",
         "summaryAll": "出发前"
       },
+      "preset24h": "+24小时",
+      "preset48h": "+48小时",
+      "preset7d": "+7天",
+      "presetCustom": "自定义日期/时间…",
+      "presetFriday": "至周五 18:00",
+      "presetSunday": "至周日 18:00",
+      "presetTomorrow": "至明天 10:00",
       "remove": "移除",
       "repeating": "重复",
       "repeatingPlans": "重复计划",
+      "resume": "恢复",
       "selectAll": "全选",
       "strategy": {
         "label": "策略"

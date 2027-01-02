@@ -1572,6 +1572,8 @@
         "disabledDescription": "市場連動型料金プランまたはCO₂予測が必要です。",
         "label": "最適化"
       },
+      "pause": "一時停止",
+      "pausedUntil": "{time}まで一時停止",
       "planNumber": "プラン {number}",
       "precondition": {
         "description": "充電の一部を出発直前に移動します。バッテリーが温まり、高い充電レベルでの滞在時間が短くなります。",
@@ -1582,9 +1584,17 @@
         "summary": "{precondition}前",
         "summaryAll": "出発直前"
       },
+      "preset24h": "+24時間",
+      "preset48h": "+48時間",
+      "preset7d": "+7日間",
+      "presetCustom": "カスタム日時…",
+      "presetFriday": "金曜日 18:00まで",
+      "presetSunday": "日曜日 18:00まで",
+      "presetTomorrow": "明日 10:00まで",
       "remove": "削除",
       "repeating": "繰り返し",
       "repeatingPlans": "繰り返しプラン",
+      "resume": "再開",
       "selectAll": "すべて選択",
       "strategy": {
         "label": "戦略"

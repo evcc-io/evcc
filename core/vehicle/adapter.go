@@ -236,6 +236,35 @@ func (v *adapter) SetPlanStrategy(planStrategy api.PlanStrategy) error {
 	return nil
 }
 
+// GetPausedUntil returns the repeating plans pause timestamp
+func (v *adapter) GetPausedUntil() time.Time {
+	var ts time.Time
+	if v, err := settings.Time(v.key() + keys.PausedUntil); err == nil {
+		ts = v
+	}
+	return ts
+}
+
+// SetPausedUntil sets the repeating plans pause timestamp
+func (v *adapter) SetPausedUntil(ts time.Time) error {
+	if !ts.IsZero() && ts.Before(time.Now()) {
+		return errors.New("timestamp is in the past")
+	}
+
+	if ts.IsZero() {
+		v.log.DEBUG.Printf("clear %s repeating plans pause", v.name)
+	} else {
+		v.log.DEBUG.Printf("pause %s repeating plans until: %v", v.name, ts.Round(time.Second).Local())
+	}
+
+	settings.SetTime(v.key()+keys.PausedUntil, ts)
+
+	v.publish()
+	v.updatePlan()
+
+	return nil
+}
+
 // ChargeGradient returns the store of the learned charge gradient
 func (v *adapter) ChargeGradient() soc.GradientStore {
 	return settings.Value[soc.Gradient](v.key() + keys.ChargeGradient)

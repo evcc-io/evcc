@@ -1562,6 +1562,8 @@
         "disabledDescription": "Изисква динамична тарифа или CO₂ прогноза.",
         "label": "Оптимизация"
       },
+      "pause": "Пауза",
+      "pausedUntil": "На пауза до {time}",
       "planNumber": "План {number}",
       "precondition": {
         "description": "Премества част от зареждането точно преди тръгване: топла батерия, по-малко време при високо ниво на заряд.",
@@ -1572,9 +1574,17 @@
         "summary": "{precondition} преди",
         "summaryAll": "точно преди тръгване"
       },
+      "preset24h": "+24 часа",
+      "preset48h": "+48 часа",
+      "preset7d": "+7 дни",
+      "presetCustom": "Потребителска дата/час…",
+      "presetFriday": "До петък 18:00",
+      "presetSunday": "До неделя 18:00",
+      "presetTomorrow": "До утре 10:00",
       "remove": "Премахване",
       "repeating": "повтарящ се",
       "repeatingPlans": "Повтарящи се планове",
+      "resume": "Възобновяване",
       "selectAll": "Изберете всички",
       "strategy": {
         "label": "Стратегия"

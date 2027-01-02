@@ -1565,6 +1565,8 @@
         "disabledDescription": "Потрібен динамічний тариф або прогноз CO₂.",
         "label": "Оптимізація"
       },
+      "pause": "Пауза",
+      "pausedUntil": "Призупинено до {time}",
       "planNumber": "План {number}",
       "precondition": {
         "description": "Переносить частину заряджання на час безпосередньо перед від'їздом: тепла батарея, менше часу з високим рівнем заряду.",
@@ -1575,9 +1577,17 @@
         "summary": "за {precondition} до від'їзду",
         "summaryAll": "безпосередньо перед від'їздом"
       },
+      "preset24h": "+24 години",
+      "preset48h": "+48 годин",
+      "preset7d": "+7 днів",
+      "presetCustom": "Власна дата/час…",
+      "presetFriday": "До п'ятниці 18:00",
+      "presetSunday": "До неділі 18:00",
+      "presetTomorrow": "До завтра 10:00",
       "remove": "Yсувати",
       "repeating": "повторення",
       "repeatingPlans": "Повторювані плани",
+      "resume": "Відновити",
       "selectAll": "Вибрати все",
       "strategy": {
         "label": "Стратегія"

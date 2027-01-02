@@ -1649,6 +1649,8 @@
         "label": "Optimizacija",
         "optimizerDescription": "{optimizer} parenka pigiausius laiko intervalus. Dėl to gali būti keli įjungimai ir išjungimai."
       },
+      "pause": "Pristabdyti",
+      "pausedUntil": "Pristabdyta iki {time}",
       "planNumber": "Planas {number}",
       "precondition": {
         "description": "Dalis įkrovimo perkeliama prieš pat išvykstant: pašyla baterija, trumpiau būna su aukštu įkrovimo lygiu.",
@@ -1659,9 +1661,17 @@
         "summary": "{precondition} prieš",
         "summaryAll": "prieš pat išvykimą"
       },
+      "preset24h": "+24 val.",
+      "preset48h": "+48 val.",
+      "preset7d": "+7 d.",
+      "presetCustom": "Pasirinktinė data/laikas…",
+      "presetFriday": "Iki penktadienio 18:00",
+      "presetSunday": "Iki sekmadienio 18:00",
+      "presetTomorrow": "Iki rytojaus 10:00",
       "remove": "Pašalinti",
       "repeating": "kartojasi",
       "repeatingPlans": "Pasikartojantys planai",
+      "resume": "Tęsti",
       "selectAll": "Pasirinkti visus",
       "strategy": {
         "label": "Strategija",

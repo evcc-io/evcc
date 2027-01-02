@@ -89,20 +89,26 @@ func (lp *Loadpoint) nextVehiclePlan() (time.Time, int, int) {
 
 // vehiclePlans returns the static plan and each occurrence of active repeating plans within the given days
 func (lp *Loadpoint) vehiclePlans(v api.Vehicle, days int) []plan {
+	settings := vehicle.Settings(lp.log, v)
 	var plans []plan
 
 	// static plan
-	if planTime, soc := vehicle.Settings(lp.log, v).GetPlanSoc(); soc != 0 {
+	if planTime, soc := settings.GetPlanSoc(); soc != 0 {
 		plans = append(plans, plan{Id: 1, Soc: soc, End: planTime})
 	}
 
 	// repeating plans
-	for index, rp := range vehicle.Settings(lp.log, v).GetRepeatingPlans() {
+	from := lp.clock.Now()
+	if pausedUntil := settings.GetPausedUntil(); !pausedUntil.IsZero() && from.Before(pausedUntil) {
+		from = pausedUntil.Add(time.Nanosecond).In(from.Location())
+	}
+
+	for index, rp := range settings.GetRepeatingPlans() {
 		if !rp.Active || len(rp.Weekdays) == 0 {
 			continue
 		}
 
-		times, err := util.NextOccurrences(lp.clock.Now(), rp.Weekdays, rp.Time, days)
+		times, err := util.NextOccurrences(from, rp.Weekdays, rp.Time, days)
 		if err != nil {
 			lp.log.DEBUG.Printf("invalid repeating plan: weekdays=%v, time=%s, error=%v", rp.Weekdays, rp.Time, err)
 			continue

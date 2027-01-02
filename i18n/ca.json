@@ -1626,6 +1626,8 @@
         "label": "Optimització",
         "optimizerDescription": "{optimizer} selecciona el tram més econòmic. Pot produir diverses arrencades i parades."
       },
+      "pause": "Pausa",
+      "pausedUntil": "En pausa fins a {time}",
       "planNumber": "Pla {number}",
       "precondition": {
         "description": "Mou part de la càrrega just abans de la sortida: bateria calenta, menys temps amb nivell de càrrega alt.",
@@ -1636,9 +1638,17 @@
         "summary": "{precondition} abans",
         "summaryAll": "just abans de la sortida"
       },
+      "preset24h": "+24 hores",
+      "preset48h": "+48 hores",
+      "preset7d": "+7 dies",
+      "presetCustom": "Data/hora personalitzada…",
+      "presetFriday": "Fins divendres 18:00",
+      "presetSunday": "Fins diumenge 18:00",
+      "presetTomorrow": "Fins demà 10:00",
       "remove": "Elimina",
       "repeating": "repetitiu",
       "repeatingPlans": "Plans repetitius",
+      "resume": "Reprèn",
       "selectAll": "Selecciona-ho tot",
       "strategy": {
         "label": "Estratègia"

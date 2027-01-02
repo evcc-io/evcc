@@ -1571,6 +1571,8 @@
         "disabledDescription": "Wymaga taryfy dynamicznej lub prognozy CO₂.",
         "label": "Optymalizacja"
       },
+      "pause": "Wstrzymaj",
+      "pausedUntil": "Wstrzymano do {time}",
       "planNumber": "Plan {number}",
       "precondition": {
         "description": "Przenosi część ładowania tuż przed odjazd: ciepły akumulator, krótszy czas przy wysokim poziomie naładowania.",
@@ -1581,9 +1583,17 @@
         "summary": "{precondition} przed odjazdem",
         "summaryAll": "tuż przed odjazdem"
       },
+      "preset24h": "+24 godziny",
+      "preset48h": "+48 godzin",
+      "preset7d": "+7 dni",
+      "presetCustom": "Własna data/godzina…",
+      "presetFriday": "Do piątku 18:00",
+      "presetSunday": "Do niedzieli 18:00",
+      "presetTomorrow": "Do jutra 10:00",
       "remove": "Wymaż",
       "repeating": "powtórzenie",
       "repeatingPlans": "Powtarzające się plany",
+      "resume": "Wznów",
       "selectAll": "Wybierz wszystko",
       "strategy": {
         "label": "Strategia"

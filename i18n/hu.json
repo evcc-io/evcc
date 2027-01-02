@@ -1560,6 +1560,8 @@
         "disabledDescription": "Dinamikus tarifát vagy CO₂ előrejelzést igényel.",
         "label": "Optimalizálás"
       },
+      "pause": "Szünet",
+      "pausedUntil": "Szüneteltetve eddig: {time}",
       "planNumber": "Terv {number}",
       "precondition": {
         "description": "A töltés egy részét közvetlenül indulás elé helyezi: meleg akkumulátor, kevesebb idő magas töltöttségi szinten.",
@@ -1570,9 +1572,17 @@
         "summary": "{precondition} előtte",
         "summaryAll": "közvetlenül indulás előtt"
       },
+      "preset24h": "+24 óra",
+      "preset48h": "+48 óra",
+      "preset7d": "+7 nap",
+      "presetCustom": "Egyéni dátum/idő…",
+      "presetFriday": "Péntek 18:00-ig",
+      "presetSunday": "Vasárnap 18:00-ig",
+      "presetTomorrow": "Holnap 10:00-ig",
       "remove": "Törlés",
       "repeating": "ismétlődő",
       "repeatingPlans": "Ismétlődő tervek",
+      "resume": "Folytatás",
       "selectAll": "Összes kiválasztása",
       "strategy": {
         "label": "Stratégia"

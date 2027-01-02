@@ -1644,6 +1644,8 @@
         "label": "Optimizasyon",
         "optimizerDescription": "{optimizer} en ucuz zaman dilimlerini seçer. Birden fazla başlatma ve durdurmaya neden olabilir."
       },
+      "pause": "Duraklat",
+      "pausedUntil": "{time} tarihine kadar duraklatıldı",
       "planNumber": "Plan {number}",
       "precondition": {
         "description": "Doldurmanın bir kısmını kalkıştan hemen önceye kaydırır: ılık batarya, yüksek doluluk seviyesinde daha az süre.",
@@ -1654,9 +1656,17 @@
         "summary": "{precondition} önce",
         "summaryAll": "kalkıştan hemen önce"
       },
+      "preset24h": "+24 saat",
+      "preset48h": "+48 saat",
+      "preset7d": "+7 gün",
+      "presetCustom": "Özel tarih/saat…",
+      "presetFriday": "Cuma 18:00'e kadar",
+      "presetSunday": "Pazar 18:00'e kadar",
+      "presetTomorrow": "Yarına kadar 10:00",
       "remove": "Kaldır",
       "repeating": "“tekrarlanan”",
       "repeatingPlans": "“Tekrarlanan planlar”",
+      "resume": "Sürdür",
       "selectAll": "“Tümünü seç”",
       "strategy": {
         "label": "Strateji",

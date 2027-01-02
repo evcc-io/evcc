@@ -1730,6 +1730,8 @@
         "label": "Optimierung",
         "optimizerDescription": "Der {optimizer} wählt immer die günstigsten Zeitfenster, auch mit Unterbrechungen. Für kontinuierliches Laden die automatische Steuerung auf „Hausbatterie“ beschränken."
       },
+      "pause": "Pause",
+      "pausedUntil": "Pausiert bis {time}",
       "planNumber": "Plan {number}",
       "precondition": {
         "description": "Verlagert einen Teil des Ladens direkt vor die Abfahrt: warme Batterie, weniger Zeit mit hohem Ladestand.",
@@ -1740,9 +1742,17 @@
         "summary": "{precondition} vorher",
         "summaryAll": "direkt vor der Abfahrt"
       },
+      "preset24h": "+24 Stunden",
+      "preset48h": "+48 Stunden",
+      "preset7d": "+7 Tage",
+      "presetCustom": "Benutzerdefiniert…",
+      "presetFriday": "Bis Freitag 18:00",
+      "presetSunday": "Bis Sonntag 18:00",
+      "presetTomorrow": "Bis morgen 10:00",
       "remove": "Entfernen",
       "repeating": "wiederholend",
       "repeatingPlans": "Wiederholende Pläne",
+      "resume": "Fortsetzen",
       "selectAll": "Alle wählen",
       "strategy": {
         "label": "Strategie"

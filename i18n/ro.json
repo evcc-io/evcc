@@ -1555,6 +1555,8 @@
         "disabledDescription": "Necesită un tarif dinamic sau o prognoză CO₂.",
         "label": "Optimizare"
       },
+      "pause": "Pauză",
+      "pausedUntil": "În pauză până la {time}",
       "planNumber": "Planul {number}",
       "precondition": {
         "description": "Mută o parte din încărcare chiar înainte de plecare: baterie caldă, mai puțin timp la un nivel de încărcare ridicat.",
@@ -1565,9 +1567,17 @@
         "summary": "{precondition} înainte",
         "summaryAll": "chiar înainte de plecare"
       },
+      "preset24h": "+24 ore",
+      "preset48h": "+48 ore",
+      "preset7d": "+7 zile",
+      "presetCustom": "Dată/oră personalizată…",
+      "presetFriday": "Până vineri 18:00",
+      "presetSunday": "Până duminică 18:00",
+      "presetTomorrow": "Până mâine 10:00",
       "remove": "Elimina",
       "repeating": "repetând",
       "repeatingPlans": "Planuri repetitive",
+      "resume": "Reia",
       "selectAll": "Selectați tot",
       "strategy": {
         "label": "Strategie"

@@ -1652,6 +1652,8 @@
         "label": "Optimering",
         "optimizerDescription": "{optimizer} väljer tider med lägst pris. Laddningen kan starta och stanna flera gånger."
       },
+      "pause": "Pausa",
+      "pausedUntil": "Pausad till {time}",
       "planNumber": "Plan {number}",
       "precondition": {
         "description": "En del av laddningen flyttas till strax före avfärd. Det ger ett varmt batteri vid avfärd och kortare tid med hög laddnivå.",
@@ -1662,9 +1664,17 @@
         "summary": "{precondition} före",
         "summaryAll": "strax före avfärd"
       },
+      "preset24h": "+24 timmar",
+      "preset48h": "+48 timmar",
+      "preset7d": "+7 dagar",
+      "presetCustom": "Anpassat datum/tid…",
+      "presetFriday": "Till fredag 18:00",
+      "presetSunday": "Till söndag 18:00",
+      "presetTomorrow": "Till i morgon 10:00",
       "remove": "Ta bort",
       "repeating": "återkommande",
       "repeatingPlans": "Återkommande planer",
+      "resume": "Återuppta",
       "selectAll": "Välj alla",
       "strategy": {
         "label": "Strategi",

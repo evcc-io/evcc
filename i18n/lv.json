@@ -1657,6 +1657,8 @@
         "label": "Optimizācija",
         "optimizerDescription": "{optimizer} izvēlas lētākos laika logus. Rezultātā var būt vairākas palaišanas un apstāšanās."
       },
+      "pause": "Pauzēt",
+      "pausedUntil": "Pauzēts līdz {time}",
       "planNumber": "Plāns {number}",
       "precondition": {
         "description": "Daļa no uzlādes tiek veikta tieši pirms izbraukšanas: siltāks akumulators, mazāk laika ar augstu uzlādes līmeni.",
@@ -1667,9 +1669,17 @@
         "summary": "{precondition} pirms",
         "summaryAll": "tieši pirms izbraukšanas"
       },
+      "preset24h": "+24 stundas",
+      "preset48h": "+48 stundas",
+      "preset7d": "+7 dienas",
+      "presetCustom": "Pielāgots datums/laiks…",
+      "presetFriday": "Līdz piektdienai 18:00",
+      "presetSunday": "Līdz svētdienai 18:00",
+      "presetTomorrow": "Līdz rītdienai 10:00",
       "remove": "Noņemt",
       "repeating": "atkārtojošs",
       "repeatingPlans": "Atkārtojošie plāni",
+      "resume": "Atsākt",
       "selectAll": "Izvēlēties visus",
       "strategy": {
         "label": "Stratēģija",
