@@ -10,6 +10,7 @@ export interface ModalEntry {
   station?: string;
   parent?: number;
   focus?: string;
+  loadpoint?: number;
 }
 
 export type ModalParams = Omit<ModalEntry, "name">;
@@ -154,6 +155,7 @@ export function parseKey(key: string): Omit<ModalEntry, "id"> {
     if (paramKey === "station") entry.station = paramValue;
     if (paramKey === "parent") entry.parent = parseInt(paramValue, 10);
     if (paramKey === "focus") entry.focus = paramValue;
+    if (paramKey === "loadpoint") entry.loadpoint = parseInt(paramValue, 10);
   }
   return entry;
 }
@@ -202,6 +204,8 @@ export function buildQuery(stack: ModalEntry[]): Record<string, string> {
       params.push(`station:${entry.station}`);
     } else if (entry.parent) {
       params.push(`parent:${entry.parent}`);
+    } else if (entry.loadpoint !== undefined) {
+      params.push(`loadpoint:${entry.loadpoint}`);
     }
     if (entry.focus) params.push(`focus:${entry.focus}`);
     const key = params.length ? `${entry.name}[${params.join(";")}]` : entry.name;
@@ -271,6 +275,7 @@ function toEntry(name: string, params?: ModalParams): ModalEntry {
   if (params?.station) entry.station = params.station;
   if (params?.parent) entry.parent = params.parent;
   if (params?.focus) entry.focus = params.focus;
+  if (params?.loadpoint !== undefined) entry.loadpoint = params.loadpoint;
   return entry;
 }
 

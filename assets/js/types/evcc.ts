@@ -183,6 +183,8 @@ export interface State {
   telemetry?: boolean;
   /** Experimental UI features are enabled. */
   experimental?: boolean;
+  /** OCPP Report master switch is enabled. */
+  ocppReportEnabled?: boolean;
   /** Initial setup is required. */
   setupRequired?: boolean;
   /** Setup wizard and checklist state. */
@@ -374,6 +376,8 @@ export interface State {
   ocpp?: Ocpp;
   /** OCPP forwarder rules and upstream connection status. */
   ocppforwarder?: OcppForwarder;
+  /** OCPP report rules and upstream connection status. */
+  ocppreport?: OcppReport;
   /** Battery optimizer is enabled. */
   optimizer?: boolean;
   /** Optimizer uses a custom OPTIMIZER_URI instead of optimizer.evcc.io. */
@@ -456,6 +460,47 @@ export interface OcppForwarderSession {
   upstreamStationId?: string;
   /** What the upstream backend may do. */
   mode: OCPP_FORWARDER_MODE;
+  /** Connection to the upstream backend is established. */
+  upstreamConnected: boolean;
+  /** Last connection error. */
+  error?: string;
+}
+
+/** A rule reporting a loadpoint's charging sessions to an upstream OCPP
+ * backend (evcc-io/evcc#32989). One-way: evcc never accepts remote control
+ * from the upstream. */
+export interface OcppReportRule {
+  /** Index of the loadpoint to report; identifies the rule. */
+  loadpointId: number;
+  /** Title of the loadpoint to report, display only. */
+  loadpointTitle: string;
+  /** URL of the upstream OCPP backend. */
+  upstreamUrl: string;
+  /** Station id presented to the upstream backend. */
+  stationId?: string;
+  /** ID tag presented to the upstream backend for Authorize/StartTransaction. */
+  idTag?: string;
+  /** Username for upstream authentication. */
+  username?: string;
+  /** Password for upstream authentication. Redacted. */
+  password?: string;
+  /** Skip TLS certificate verification. */
+  insecure?: boolean;
+  /** CA certificate for TLS connections. */
+  caCert?: string;
+}
+
+/** OCPP report rules and upstream connection status. */
+export interface OcppReport extends ConfigStatus<OcppReportRule[], OcppReportSession[]> {}
+
+/** Connection status of an OCPP report rule. */
+export interface OcppReportSession {
+  /** Index of the loadpoint. */
+  loadpointId: number;
+  /** Loadpoint title, display only. */
+  loadpointTitle: string;
+  /** URL of the upstream OCPP backend. */
+  upstreamUrl: string;
   /** Connection to the upstream backend is established. */
   upstreamConnected: boolean;
   /** Last connection error. */
