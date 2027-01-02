@@ -323,6 +323,7 @@
 /templates/definition/meter/zendure-solarflow-battery.yaml @igotsoul
 /templates/definition/meter/zendure-solarflow-pro.yaml @404GamerNotFound @svenger87
 /templates/definition/tariff/aew.yaml @SchumacherFM
+/templates/definition/tariff/akkudoktor.yaml @nename0
 /templates/definition/tariff/amber.yaml @FrankvdAa @ross-w
 /templates/definition/tariff/api-akkudoktor-de.yaml @Glopix @RenatusRo
 /templates/definition/tariff/bkw.yaml @saimonsez
