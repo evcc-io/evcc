@@ -31,25 +31,30 @@
 	</div>
 </template>
 
-<script>
+<script lang="ts">
 import "bootstrap/js/dist/dropdown";
-import { defineComponent } from "vue";
+import { defineComponent, type ComponentObjectPropsOptions } from "vue";
 import { handleDownloadClick } from "@/utils/native";
+
+interface DownloadButtonProps {
+	label: string;
+	href: string;
+}
 
 export default defineComponent({
 	name: "DownloadButton",
 	props: {
 		label: { type: String, required: true },
 		href: { type: String, required: true },
-	},
+	} satisfies ComponentObjectPropsOptions<DownloadButtonProps>,
 	computed: {
 		formats() {
-			return ["xlsx", "csv", "json"];
+			return ["xlsx", "csv", "json"] as const;
 		},
 	},
 	methods: {
 		handleDownloadClick,
-		hrefFor(format) {
+		hrefFor(format: "xlsx" | "csv" | "json") {
 			return `${this.href}${this.href.includes("?") ? "&" : "?"}format=${format}`;
 		},
 	},
