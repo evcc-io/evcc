@@ -24,6 +24,8 @@ type MqttConnector struct {
 	mu            sync.RWMutex
 	log           *util.Logger
 	subscriptions map[string][]subscription
+	users         int
+	cancel        context.CancelFunc
 }
 
 // subscription connects the handler to a single receiver through an unbounded queue
@@ -72,36 +74,54 @@ var (
 	mqttConnections = make(map[string]*MqttConnector)
 )
 
+// NewMqttConnector returns the shared connector for the client id. It runs until the last context using it is done
 func NewMqttConnector(ctx context.Context, log *util.Logger, clientID string, ts oauth2.TokenSource) *MqttConnector {
-	return connector(log, clientID, func(v *MqttConnector) { pluginmqtt.RunWithToken(ctx, log, ts, v.runMqtt) })
+	return connector(ctx, log, clientID, func(ctx context.Context, v *MqttConnector) {
+		pluginmqtt.RunWithToken(ctx, log, ts, v.runMqtt)
+	})
 }
 
 // NewBrokerConnector creates a connector that reads the unmodified CarData stream from a local broker
 func NewBrokerConnector(ctx context.Context, log *util.Logger, cc pluginmqtt.Config, topic string) *MqttConnector {
 	// prefix keeps broker connectors apart from BMW connectors keyed by client id
 	key := fmt.Sprintf("broker:%s.%s:%s:%s", cc.Broker, cc.User, cc.Password, topic)
-	return connector(log, key, func(v *MqttConnector) { v.runBroker(ctx, cc, topic) })
+	return connector(ctx, log, key, func(ctx context.Context, v *MqttConnector) { v.runBroker(ctx, cc, topic) })
 }
 
-// connector returns the shared connector for key, starting run for a new one
-func connector(log *util.Logger, key string, run func(*MqttConnector)) *MqttConnector {
+// connector returns the shared connector for key, starting run for a new one.
+// run is stopped when the last context using the connector is done
+func connector(ctx context.Context, log *util.Logger, key string, run func(context.Context, *MqttConnector)) *MqttConnector {
 	mqttMu.Lock()
 	defer mqttMu.Unlock()
 
-	if conn, ok := mqttConnections[key]; ok {
-		return conn
-	}
+	v, ok := mqttConnections[key]
+	if !ok {
+		// shared connector must outlive the device that created it
+		runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 
-	v := &MqttConnector{
-		log:           log,
-		subscriptions: make(map[string][]subscription),
-	}
+		v = &MqttConnector{
+			log:           log,
+			subscriptions: make(map[string][]subscription),
+			cancel:        cancel,
+		}
 
-	if !testing.Testing() {
-		go run(v)
-	}
+		if !testing.Testing() {
+			go run(runCtx, v)
+		}
 
-	mqttConnections[key] = v
+		mqttConnections[key] = v
+	}
+	v.users++
+
+	context.AfterFunc(ctx, func() {
+		mqttMu.Lock()
+		defer mqttMu.Unlock()
+
+		if v.users--; v.users == 0 {
+			v.cancel()
+			delete(mqttConnections, key)
+		}
+	})
 
 	return v
 }

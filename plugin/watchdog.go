@@ -22,7 +22,7 @@ type watchdogPlugin struct {
 	set      Config
 	timeout  time.Duration
 	deferred bool
-	cancel   func()
+	cancel   context.CancelFunc
 	clock    clock.Clock
 }
 

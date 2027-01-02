@@ -236,7 +236,7 @@ NEXT:
 			return fmt.Errorf("cannot decode custom circuit '%s': %w", cc.Name, err)
 		}
 
-		ctx, cancel := context.WithCancel(util.WithLogger(context.TODO(), log))
+		ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), log))
 
 		instance, err := circuit.NewFromConfig(ctx, typ, other)
 		if err != nil {
@@ -308,7 +308,7 @@ func validateConfigurableCircuits(children []config.Config) error {
 type newFromConfFunc[T any] func(context.Context, string, map[string]any) (T, error)
 
 func staticInstance[T any](typ string, cc config.Named, newFromConf newFromConfFunc[T], h config.Handler[T]) error {
-	ctx, cancel := context.WithCancel(util.WithLogger(context.TODO(), util.NewLogger(cc.Name)))
+	ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), util.NewLogger(cc.Name)))
 
 	instance, err := newFromConf(ctx, cc.Type, cc.Other)
 	if err != nil {
@@ -340,7 +340,7 @@ func loggerForConfig(conf *config.Config) *util.Logger {
 
 func configurableInstance[T any](typ string, conf *config.Config, newFromConf newFromConfFunc[T], h config.Handler[T]) error {
 	cc := conf.Named()
-	ctx, cancel := context.WithCancel(util.WithLogger(context.TODO(), loggerForConfig(conf)))
+	ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), loggerForConfig(conf)))
 
 	typ, other, err := config.CustomDevice(cc.Type, cc.Other)
 	if err != nil {
@@ -536,7 +536,7 @@ func configureVehicles(static []config.Named, names ...string) error {
 		}
 
 		eg.Go(func() error {
-			instance, err := vehicleInstance(context.TODO(), cc)
+			instance, err := vehicleInstance(shutdown.Context(), cc)
 			if err != nil {
 				return fmt.Errorf("cannot create vehicle '%s': %w", cc.Name, err)
 			}
@@ -585,7 +585,7 @@ func configureVehicles(static []config.Named, names ...string) error {
 			var cancel context.CancelFunc
 			if !conf.Disable {
 				var ctx context.Context
-				ctx, cancel = context.WithCancel(context.TODO())
+				ctx, cancel = context.WithCancel(shutdown.Context())
 
 				var err error
 				instance, err = vehicleInstance(ctx, cc)
@@ -903,7 +903,7 @@ func configureHEMS(conf *globalconfig.Hems, site *core.Site) (hemsapi.API, error
 			return nil, fmt.Errorf("cannot decode custom hems '%s': %w", conf.Type, err)
 		}
 
-		instance, err := hems.NewFromConfig(context.TODO(), typ, other, site)
+		instance, err := hems.NewFromConfig(shutdown.Context(), typ, other, site)
 		if err != nil {
 			return nil, fmt.Errorf("failed configuring hems: %w", err)
 		}
@@ -950,7 +950,7 @@ func configureDbHems(site *core.Site) (hemsapi.API, error) {
 
 	cc := dev.Named()
 
-	ctx, cancel := context.WithCancel(context.TODO())
+	ctx, cancel := context.WithCancel(shutdown.Context())
 
 	var instance hemsapi.API
 	typ, other, err := config.CustomDevice(cc.Type, cc.Other)
@@ -1209,12 +1209,6 @@ func configureMessengers(confMessaging *globalconfig.Messaging, confEvents *glob
 		return messageChan, fmt.Errorf("failed configuring push services: %w", err)
 	}
 
-	for _, dev := range config.Messengers().Devices() {
-		if inst := dev.Instance(); inst != nil {
-			messageHub.Add(inst)
-		}
-	}
-
 	go messageHub.Run(messageChan)
 
 	return messageChan, nil
@@ -1253,7 +1247,7 @@ func configureSolarTariff(conf []config.Typed, t *api.Tariff) error {
 			}
 
 			name := fmt.Sprintf("%s-%s-%d", api.TariffUsageSolar, tariff.Name(conf), i)
-			res, err := tariffInstance(context.TODO(), util.NewLogger(name), name, conf)
+			res, err := tariffInstance(shutdown.Context(), util.NewLogger(name), name, conf)
 			if err != nil {
 				return &DeviceError{name, err}
 			}
@@ -1273,7 +1267,7 @@ func configureSolarTariff(conf []config.Typed, t *api.Tariff) error {
 
 func configureTariff(conf config.Typed, deviceName string, target *api.Tariff) error {
 	if conf.Type != "" {
-		instance, err := tariffInstance(context.TODO(), util.NewLogger("tariff"), "tariff", conf)
+		instance, err := tariffInstance(shutdown.Context(), util.NewLogger("tariff"), "tariff", conf)
 		if err != nil {
 			return err
 		}
@@ -1376,7 +1370,7 @@ func configureTariffs(conf *globalconfig.Tariffs, names ...string) (*tariff.Tari
 				var cancel context.CancelFunc
 				if !conf.Disable {
 					var ctx context.Context
-					ctx, cancel = context.WithCancel(context.TODO())
+					ctx, cancel = context.WithCancel(shutdown.Context())
 
 					var err error
 					instance, err = tariffInstance(ctx, loggerForConfig(&conf), cc.Name, config.Typed{Type: cc.Type, Other: cc.Other})
