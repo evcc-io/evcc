@@ -955,6 +955,7 @@ func TestPVSolarShare(t *testing.T) {
 		lp := &Loadpoint{
 			log:            util.NewLogger("foo"),
 			clock:          clock.NewMock(),
+			site:           &mockSite{},
 			charger:        api.NewMockCharger(ctrl),
 			minCurrent:     minA,
 			maxCurrent:     maxA,
@@ -1016,8 +1017,8 @@ func TestPVSolarShare(t *testing.T) {
 		"disable threshold should apply despite solar share")
 }
 
-// TestPVSolarSharePrioritySoc verifies that below prioritySoc a discharging battery
-// does not cover the non-solar part of the min power (#34332)
+// TestPVSolarSharePrioritySoc verifies that below prioritySoc the battery does not cover the
+// non-solar part of the min power, by discharging or by charging less
 func TestPVSolarSharePrioritySoc(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
@@ -1046,9 +1047,17 @@ func TestPVSolarSharePrioritySoc(t *testing.T) {
 	assert.Equal(t, 0.0, newLp(false, 50).pvMaxCurrent(-minPower/2, 1000, false, false),
 		"must not enable while battery discharges below prioritySoc")
 
-	// a charging battery or one above prioritySoc keeps the allowance
-	assert.Equal(t, minA, newLp(true, 50).pvMaxCurrent(minPower/2-100, -1000, false, false),
-		"must not disable while battery charges")
+	// so does a charging one, its charge power is hidden from site power
+	assert.Equal(t, 0.0, newLp(true, 50).pvMaxCurrent(100, -1000, false, false),
+		"should disable while battery charges below prioritySoc")
+	assert.Equal(t, 0.0, newLp(true, 50).pvMaxCurrent(100, 0, false, false),
+		"should disable while battery idles below prioritySoc")
+	assert.Equal(t, 0.0, newLp(false, 50).pvMaxCurrent(-minPower/2, -1000, false, false),
+		"must not enable on partial surplus while battery charges below prioritySoc")
+	assert.Equal(t, minA, newLp(true, 50).pvMaxCurrent(-100, -1000, false, false),
+		"must not disable on surplus the battery leaves")
+
+	// a battery above prioritySoc keeps the allowance
 	assert.Equal(t, minA, newLp(true, 90).pvMaxCurrent(minPower/2-100, 1000, false, false),
 		"must not disable above prioritySoc")
 	assert.Equal(t, minA, newLp(false, 90).pvMaxCurrent(-minPower/2, 1000, false, false),
@@ -1069,6 +1078,16 @@ func TestPVSolarSharePrioritySoc(t *testing.T) {
 		"should enable on full surplus under optimizer")
 	assert.Equal(t, 0.0, optimizerLp(true).pvMaxCurrent(100, 0, false, false),
 		"should disable on grid import under optimizer")
+
+	// a charge the optimizer plans keeps its forecast share while the battery charges
+	planned := optimizerLp(true)
+	planned.site = &mockSite{automatic: true, batterySoc: 50, prioritySoc: 80}
+	planned.setSuggestion(&types.Suggestion{Action: actionCharge, Charge: minPower, Grid: minPower / 2})
+	assert.Equal(t, minA, planned.pvMaxCurrent(100, -1000, false, false),
+		"must not disable a planned charge while battery charges below prioritySoc")
+	planned.resetPVTimer()
+	assert.Equal(t, 0.0, planned.pvMaxCurrent(100, 1000, false, false),
+		"should disable a planned charge while battery discharges below prioritySoc")
 }
 
 // TestWelcomeChargeNoBatterySupport verifies that bufferSoc does not sustain a session
