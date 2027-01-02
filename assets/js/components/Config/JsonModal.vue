@@ -200,7 +200,7 @@ export default {
 					this.$emit("changed");
 					if (topModal() === entry) this.$refs.modal.close();
 				}
-				if (res.status === 400) {
+				if (res.status === 400 && topModal() === entry) {
 					this.error = res.data.error;
 				}
 			} catch (e) {

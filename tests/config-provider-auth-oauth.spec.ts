@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { start, stop, restart, baseUrl } from "./evcc";
-import { expectModalVisible, expectModalHidden } from "./utils";
+import { expectModalVisible, expectModalHidden, holdRequest } from "./utils";
 import { simulatorUrl, startSimulator, stopSimulator } from "./simulator";
 
 test.use({ baseURL: baseUrl() });
@@ -360,6 +360,35 @@ test.describe("provider auth oauth", async () => {
     await meterModal.getByLabel("Server").click();
 
     expect(logins).toBe(1);
+  });
+
+  test("closed during login check is not saved", async ({ page }) => {
+    await page.goto("/#/config");
+    await page.getByRole("button", { name: "Add grid meter" }).click();
+    const meterModal = page.getByTestId("meter-modal");
+    await expectModalVisible(meterModal);
+    await meterModal.getByLabel("Manufacturer").selectOption("Auth Demo Meter");
+    await meterModal.getByLabel("Server").fill(simulatorUrl());
+    await meterModal.getByLabel("Redirect URI").fill(getRedirectUri(page.url()));
+    await meterModal.getByLabel("Authentication Method").selectOption("redirect");
+    await meterModal.getByLabel("Secret").fill(secret);
+    await page.route("**/api/config/auth", (route) => route.fulfill({ status: 204 }));
+    await meterModal.getByRole("button", { name: "Prepare connection" }).click();
+    await expect(meterModal.getByLabel("Power")).toBeVisible();
+
+    let tests = 0;
+    page.on("request", (req) => {
+      if (req.url().includes("/config/test/meter")) tests++;
+    });
+    const check = await holdRequest(page, "POST", /config\/auth$/);
+    await meterModal.getByLabel("Secret").fill("changed");
+    await meterModal.getByRole("button", { name: "Validate & save" }).click();
+    await check.arrived;
+    await meterModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(meterModal);
+    await check.release();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(tests).toBe(0);
   });
 
   test("user denies authorization shows error banner", async ({ page }) => {

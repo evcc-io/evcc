@@ -278,7 +278,7 @@
 					:usage="tagsUsage"
 					@save="handleSave"
 					@remove="handleRemove"
-					@test="testManually"
+					@test="runTest"
 					@disable="handleDisable"
 				>
 					<template #before-test>
@@ -788,6 +788,7 @@ export default defineComponent({
 			const isYamlInput = this.isYamlInputTypeByValue(newValue as ConfigType);
 			if (isYamlInput) {
 				this.template = null;
+				this.loadingTemplate = false;
 			} else {
 				this.loadTemplate();
 			}
@@ -1069,9 +1070,6 @@ export default defineComponent({
 				if (session === this.session) this.saving = false;
 				handleError(e, "create failed");
 			}
-		},
-		async testManually() {
-			await this.runTest();
 		},
 		// true if the test passed and still matches the open device and its values
 		async runTest(): Promise<boolean> {

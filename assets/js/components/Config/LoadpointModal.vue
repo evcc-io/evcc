@@ -1152,11 +1152,8 @@ export default {
 				await this.cleanupDevice("meter", this.values.meter, this.meters);
 				await this.cleanupDevice("tempsensor", this.values.tempSensor, this.tempSensors);
 				this.$emit("dismissed");
-				this.reset();
-				return;
 			}
-			this.autoCreate = false;
-			this.autoCreateInProgress = false;
+			this.reset();
 		},
 		async cleanupDevice(type: DeviceType, name: string, list: { name: string; id: number }[]) {
 			const id = list.find((d) => d.name === name)?.id;
