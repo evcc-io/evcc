@@ -107,7 +107,7 @@ func NewOAuth(ctx context.Context, name, device string, oc *oauth2.Config, opts 
 	o := &OAuth{
 		oc:      oc,
 		log:     log,
-		ctx:     context.WithoutCancel(ctx), // shared instance outlives the creating device
+		ctx:     ctx,
 		subject: subject,
 		name:    name,
 		redact:  log.RotatingSlot(),
