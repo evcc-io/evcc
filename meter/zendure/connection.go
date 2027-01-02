@@ -76,13 +76,18 @@ func (c *Connection) use(ctx context.Context, key string) {
 
 	context.AfterFunc(ctx, func() {
 		mu.Lock()
-		defer mu.Unlock()
+		c.users--
+		last := c.users == 0
+		if last {
+			delete(connections, key)
+		}
+		mu.Unlock()
 
-		if c.users--; c.users > 0 {
+		if !last {
 			return
 		}
 
-		delete(connections, key)
+		// disconnect outside the lock, it waits for the broker
 		if err := c.close(); err != nil {
 			c.log.DEBUG.Printf("disconnect: %v", err)
 		}
