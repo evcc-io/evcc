@@ -426,6 +426,11 @@ func stateHandler(cache *util.ParamCache) http.HandlerFunc {
 				return
 			}
 
+			if err := jq.Validate(query); err != nil {
+				jsonError(w, http.StatusBadRequest, err)
+				return
+			}
+
 			b, err := json.Marshal(res)
 			if err != nil {
 				jsonError(w, http.StatusBadRequest, err)
