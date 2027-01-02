@@ -43,7 +43,8 @@ func (site *Site) updateCircuits() {
 
 // applyHemsLimits applies the HEMS dim and curtail state to the site's devices
 func (site *Site) applyHemsLimits() {
-	if site.hems == nil {
+	h := site.getHEMS()
+	if h == nil {
 		return
 	}
 
@@ -60,8 +61,8 @@ func (site *Site) applyHemsLimits() {
 	})
 
 	wg.Go(func() {
-		if hems.Curtailed(site.hems) != nil {
-			if err := site.curtailPV(site.hems.CurtailedPercent()); err != nil {
+		if hems.Curtailed(h) != nil {
+			if err := site.curtailPV(h.CurtailedPercent()); err != nil {
 				site.log.ERROR.Println(err)
 			}
 		}
@@ -161,7 +162,9 @@ func (site *Site) dimmers() []api.Dimmer {
 // hemsDimState returns the HEMS dim decision. If the configured dim powers exceed
 // the HEMS limit, all dimmers fall back to 0W.
 func (site *Site) hemsDimState() *dimState {
-	dim := hems.Dimmed(site.hems)
+	h := site.getHEMS()
+
+	dim := hems.Dimmed(h)
 	if dim == nil {
 		return nil
 	}
@@ -171,7 +174,7 @@ func (site *Site) hemsDimState() *dimState {
 		return res
 	}
 
-	limit := site.hems.MaxConsumptionPower()
+	limit := h.MaxConsumptionPower()
 	if limit == nil {
 		return res
 	}

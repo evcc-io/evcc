@@ -281,6 +281,13 @@ func (site *Site) GetCircuit() api.Circuit {
 	return site.circuit
 }
 
+// getHEMS returns the HEMS, which is replaced or removed at runtime
+func (site *Site) getHEMS() api.HEMS {
+	site.RLock()
+	defer site.RUnlock()
+	return site.hems
+}
+
 // SetHEMS attaches the configured HEMS to the site and the root circuit
 func (site *Site) SetHEMS(hems api.HEMS) {
 	site.Lock()

@@ -72,13 +72,13 @@ func (site *Site) updateBatteryMode(batteryGridChargeActive, batteryGridDischarg
 	batteryMode := site.requiredBatteryMode(batteryGridChargeActive, batteryGridDischargeActive, rate)
 
 	// put battery into holddischarge mode when charging is active and HEMS dimmed
-	if dimmed := hems.Dimmed(site.hems); site.fromTo(batteryMode, api.BatteryCharge) && dimmed != nil && *dimmed {
+	if dimmed := hems.Dimmed(site.getHEMS()); site.fromTo(batteryMode, api.BatteryCharge) && dimmed != nil && *dimmed {
 		site.log.DEBUG.Println("battery mode: HEMS dimmed")
 		batteryMode = api.BatteryHoldDischarge
 	}
 
 	// stop discharging to grid when HEMS curtailed production, but keep self-consumption
-	if curtailed := hems.Curtailed(site.hems); site.fromTo(batteryMode, api.BatteryDischarge) && curtailed != nil && *curtailed {
+	if curtailed := hems.Curtailed(site.getHEMS()); site.fromTo(batteryMode, api.BatteryDischarge) && curtailed != nil && *curtailed {
 		site.log.DEBUG.Println("battery mode: HEMS curtailed")
 		batteryMode = api.BatteryNormal
 	}

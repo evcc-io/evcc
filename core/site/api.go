@@ -51,6 +51,7 @@ type API interface {
 
 	// circuits
 	GetCircuit() api.Circuit
+	SetHEMS(api.HEMS)
 
 	//
 	// battery

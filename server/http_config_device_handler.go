@@ -359,6 +359,22 @@ func newHemsFactory(site site.API) newFromConfFunc[hemsapi.API] {
 	}
 }
 
+// applyHems attaches the registered HEMS instance to the site and starts it
+func applyHems(site site.API, id int) {
+	dev, err := config.Hems().ByName(config.NameForID(id))
+	if err != nil {
+		return
+	}
+
+	instance := dev.Instance()
+	site.SetHEMS(instance)
+
+	// force-saved broken config has no instance
+	if instance != nil {
+		go instance.Run()
+	}
+}
+
 // HemsStatus returns the publish payload for the configured flag.
 func HemsStatus(configured bool) globalconfig.ConfigStatus {
 	return globalconfig.ConfigStatus{
@@ -439,6 +455,7 @@ func newDeviceHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 		setConfigDirty()
 
 		if class == templates.Hems {
+			applyHems(site, conf.ID)
 			site.Publish(keys.Hems, HemsStatus(true))
 		}
 
@@ -541,6 +558,10 @@ func updateDeviceHandler(site site.API, authObject auth.Auth) http.HandlerFunc {
 
 		// prevent context from being cancelled
 		close(done)
+
+		if class == templates.Hems {
+			applyHems(site, id)
+		}
 
 		res := struct {
 			ID int `json:"id"`
@@ -862,6 +883,7 @@ func deleteDeviceHandler(site site.API) func(w http.ResponseWriter, r *http.Requ
 		}
 
 		if class == templates.Hems {
+			site.SetHEMS(nil)
 			site.Publish(keys.Hems, HemsStatus(false))
 		}
 

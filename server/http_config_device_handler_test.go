@@ -5,10 +5,12 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/db"
+	hemsapi "github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/templates"
 	"github.com/gorilla/mux"
@@ -187,4 +189,47 @@ func TestDeleteDeviceRefs(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotContains(t, stored.Data, "boost")
 	})
+}
+
+type hemsTestSite struct {
+	deleteCircuitTestSite
+	hems *api.HEMS
+}
+
+func (s hemsTestSite) SetHEMS(hems api.HEMS) { *s.hems = hems }
+func (s hemsTestSite) Publish(string, any)   {}
+
+type testHems struct {
+	api.HEMS
+	run chan struct{}
+}
+
+func (h testHems) Run() { close(h.run) }
+
+func TestHemsRuntime(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	config.Reset()
+
+	conf, err := config.AddConfig(templates.Hems, map[string]any{}, config.WithProperties(config.Properties{Type: "custom"}))
+	require.NoError(t, err)
+
+	instance := testHems{run: make(chan struct{})}
+	require.NoError(t, config.Hems().Add(config.NewConfigurableDevice[hemsapi.API](&conf, instance)))
+
+	site := hemsTestSite{hems: new(api.HEMS)}
+
+	applyHems(site, conf.ID)
+	assert.Equal(t, api.HEMS(instance), *site.hems)
+	select {
+	case <-instance.run:
+	case <-time.After(time.Second):
+		t.Fatal("hems not started")
+	}
+
+	req := httptest.NewRequest(http.MethodDelete, "/", nil)
+	req = mux.SetURLVars(req, map[string]string{"class": "hems", "id": strconv.Itoa(conf.ID)})
+	rec := httptest.NewRecorder()
+	deleteDeviceHandler(site)(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Nil(t, *site.hems)
 }
