@@ -31,7 +31,7 @@
 	</div>
 </template>
 
-<script>
+<script lang="ts">
 import "bootstrap/js/dist/dropdown";
 import { defineComponent } from "vue";
 import { handleDownloadClick } from "@/utils/native";
@@ -44,12 +44,12 @@ export default defineComponent({
 	},
 	computed: {
 		formats() {
-			return ["xlsx", "csv", "json"];
+			return ["xlsx", "csv", "json"] as const;
 		},
 	},
 	methods: {
 		handleDownloadClick,
-		hrefFor(format) {
+		hrefFor(format: "xlsx" | "csv" | "json") {
 			return `${this.href}${this.href.includes("?") ? "&" : "?"}format=${format}`;
 		},
 	},
