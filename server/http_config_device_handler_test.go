@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -214,8 +215,9 @@ func TestHemsRuntime(t *testing.T) {
 	conf, err := config.AddConfig(templates.Hems, map[string]any{}, config.WithProperties(config.Properties{Type: "custom"}))
 	require.NoError(t, err)
 
+	ctx, cancel := context.WithCancel(t.Context())
 	instance := testHems{run: make(chan struct{})}
-	require.NoError(t, config.Hems().Add(config.NewConfigurableDevice[hemsapi.API](&conf, instance)))
+	require.NoError(t, config.Hems().Add(config.NewConfigurableDevice[hemsapi.API](&conf, instance, cancel)))
 
 	site := hemsTestSite{hems: new(api.HEMS)}
 
@@ -227,10 +229,21 @@ func TestHemsRuntime(t *testing.T) {
 		t.Fatal("hems not started")
 	}
 
+	// update stops the previous instance
+	ctx2, cancel2 := context.WithCancel(t.Context())
+	updated := testHems{run: make(chan struct{})}
+	factory := func(context.Context, string, map[string]any) (hemsapi.API, error) { return updated, nil }
+	require.NoError(t, updateDevice(ctx2, cancel2, conf.ID, templates.Hems, configReq{Yaml: "foo: bar"}, factory, config.Hems(), false))
+	applyHems(site, conf.ID)
+	require.Error(t, ctx.Err(), "updated hems not stopped")
+	require.NoError(t, ctx2.Err())
+	assert.Equal(t, api.HEMS(updated), *site.hems)
+
 	req := httptest.NewRequest(http.MethodDelete, "/", nil)
 	req = mux.SetURLVars(req, map[string]string{"class": "hems", "id": strconv.Itoa(conf.ID)})
 	rec := httptest.NewRecorder()
 	deleteDeviceHandler(site)(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Nil(t, *site.hems)
+	require.Error(t, ctx2.Err(), "deleted hems not stopped")
 }
