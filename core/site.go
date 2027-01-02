@@ -1638,6 +1638,8 @@ func (site *Site) Prepare(valueChan chan<- util.Param, pushChan chan<- messenger
 				case ev := <-lpPushChan:
 					ev.Loadpoint = &id
 					site.pushEvent(ev)
+				case <-lp.ctx.Done():
+					return
 				}
 			}
 		}(id)

@@ -10,8 +10,10 @@ import (
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/db"
+	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/templates"
 	"github.com/gorilla/mux"
@@ -165,4 +167,29 @@ func TestLoadpointConfigReturnsStoredReferences(t *testing.T) {
 	dev, err := config.Loadpoints().ByName(config.NameForID(1))
 	require.NoError(t, err)
 	assert.Same(t, oldCircuit, dev.Instance().GetCircuit())
+}
+
+func TestDeleteLoadpointEndsContext(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	config.Reset()
+	t.Cleanup(config.Reset)
+
+	charger := api.NewMockCharger(gomock.NewController(t))
+	charger.EXPECT().Enabled().Return(false, nil)
+	require.NoError(t, config.Chargers().Add(config.NewStaticDevice(config.Named{Name: "wallbox"}, api.Charger(charger))))
+
+	request := func(h http.HandlerFunc) {
+		body := `{"charger":"wallbox","phasesConfigured":3,"minCurrent":6,"maxCurrent":16}`
+		req := mux.SetURLVars(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)), map[string]string{"id": "1"})
+		rec := httptest.NewRecorder()
+		h(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+
+	request(newLoadpointHandler())
+	instance := config.Loadpoints().Devices()[0].Instance()
+	request(deleteLoadpointHandler(deleteCircuitTestSite{}))
+
+	// nobody receives, publishing blocks unless the context has ended
+	instance.(*core.Loadpoint).Prepare(new(core.Site), make(chan util.Param), nil, nil)
 }

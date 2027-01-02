@@ -1597,7 +1597,7 @@ func configureSite(conf map[string]any, loadpoints []*core.Loadpoint, tariffs *t
 	return site, nil
 }
 
-func newLoadpoint(idx int, name string, other map[string]any, settingsFn func(*util.Logger) coresettings.Settings) (*core.Loadpoint, error) {
+func newLoadpoint(ctx context.Context, idx int, name string, other map[string]any, settingsFn func(*util.Logger) coresettings.Settings) (*core.Loadpoint, error) {
 	log := util.NewLoggerWithLoadpoint("lp-"+strconv.Itoa(idx), idx)
 
 	collector, err := metrics.NewCollector(metrics.Loadpoint, name, "")
@@ -1605,7 +1605,7 @@ func newLoadpoint(idx int, name string, other map[string]any, settingsFn func(*u
 		return nil, err
 	}
 
-	lp, err := core.NewLoadpointFromConfig(log, settingsFn(log), collector, other)
+	lp, err := core.NewLoadpointFromConfig(ctx, log, settingsFn(log), collector, other)
 	if err != nil {
 		return lp, err
 	}
@@ -1622,7 +1622,7 @@ func configureLoadpoints(conf globalconfig.All) error {
 
 		// register a failed loadpoint without instance to keep indexes aligned with config order
 		var instance loadpoint.API
-		if lp, err := newLoadpoint(idx, cc.Name, cc.Other, func(*util.Logger) coresettings.Settings {
+		if lp, err := newLoadpoint(shutdown.Context(), idx, cc.Name, cc.Other, func(*util.Logger) coresettings.Settings {
 			return coresettings.NewDatabaseSettingsAdapter(fmt.Sprintf("lp%d.", idx))
 		}); err != nil {
 			errs = append(errs, &DeviceError{cc.Name, err})
@@ -1662,20 +1662,30 @@ func configureLoadpoints(conf globalconfig.All) error {
 
 		// a loadpoint with invalid config is registered without instance to keep indexes aligned
 		var instance loadpoint.API
+		var cancel context.CancelFunc
 		if err == nil && !conf.Disable {
-			lp, e := newLoadpoint(idx, cc.Name, static, func(log *util.Logger) coresettings.Settings {
+			var ctx context.Context
+			ctx, cancel = context.WithCancel(shutdown.Context())
+
+			lp, e := newLoadpoint(ctx, idx, cc.Name, static, func(log *util.Logger) coresettings.Settings {
 				return coresettings.NewConfigSettingsAdapter(log, &conf)
 			})
 			if e != nil {
+				cancel()
 				err = &DeviceError{cc.Name, e}
 			} else {
 				instance = lp
 			}
 		}
 
-		dev := config.NewConfigurableDevice(&conf, instance, nil)
-		if e := config.Loadpoints().Add(dev); e != nil && err == nil {
-			err = &DeviceError{cc.Name, e}
+		dev := config.NewConfigurableDevice(&conf, instance, cancel)
+		if e := config.Loadpoints().Add(dev); e != nil {
+			if cancel != nil {
+				cancel()
+			}
+			if err == nil {
+				err = &DeviceError{cc.Name, e}
+			}
 		}
 
 		if instance != nil {

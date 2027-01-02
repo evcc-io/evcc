@@ -52,7 +52,7 @@ func TestDeleteCircuitWithPendingLoadpointRef(t *testing.T) {
 			conf, err := config.AddConfig(templates.Loadpoint, refs)
 			require.NoError(t, err)
 			log := util.NewLogger("lp")
-			lp, err := core.NewLoadpointFromConfig(log, coresettings.NewConfigSettingsAdapter(log, &conf), nil, refs)
+			lp, err := core.NewLoadpointFromConfig(t.Context(), log, coresettings.NewConfigSettingsAdapter(log, &conf), nil, refs)
 			require.NoError(t, err)
 			require.NoError(t, config.Loadpoints().Add(config.NewConfigurableDevice[loadpoint.API](&conf, lp, nil)))
 

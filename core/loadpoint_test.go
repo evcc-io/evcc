@@ -477,6 +477,7 @@ func cacheExpecter(t *testing.T, lp *Loadpoint) (*util.ParamCache, func(key stri
 	// attach cache for verifying values
 	paramC := make(chan util.Param)
 	lp.uiChan = paramC
+	lp.ctx = t.Context()
 
 	cache := util.NewParamCache()
 	go cache.Run(paramC)
@@ -1286,7 +1287,7 @@ func TestNewLoadpointFromConfigDisabledVehicle(t *testing.T) {
 	require.NoError(t, config.Vehicles().Add(config.NewStaticDevice(config.Named{Name: "vehicle"}, vehicle)))
 	require.NoError(t, config.Chargers().Add(config.NewStaticDevice(config.Named{Name: "charger"}, api.Charger(api.NewMockCharger(ctrl)))))
 
-	lp, err := NewLoadpointFromConfig(util.NewLogger("foo"), nil, nil, map[string]any{
+	lp, err := NewLoadpointFromConfig(t.Context(), util.NewLogger("foo"), nil, nil, map[string]any{
 		"charger": "charger",
 		"vehicle": "vehicle",
 	})
@@ -1304,14 +1305,14 @@ func TestNewLoadpointFromConfigDemandPredictor(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	require.NoError(t, config.Chargers().Add(config.NewStaticDevice(config.Named{Name: "charger"}, api.Charger(api.NewMockCharger(ctrl)))))
 
-	lp, err := NewLoadpointFromConfig(util.NewLogger("foo"), nil, nil, map[string]any{
+	lp, err := NewLoadpointFromConfig(t.Context(), util.NewLogger("foo"), nil, nil, map[string]any{
 		"charger":         "charger",
 		"demandPredictor": "weekday",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "weekday", lp.GetDemandPredictor())
 
-	_, err = NewLoadpointFromConfig(util.NewLogger("foo"), nil, nil, map[string]any{
+	_, err = NewLoadpointFromConfig(t.Context(), util.NewLogger("foo"), nil, nil, map[string]any{
 		"charger":         "charger",
 		"demandPredictor": "monthly",
 	})
