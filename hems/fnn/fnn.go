@@ -79,7 +79,13 @@ func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*F
 		productionNominalMax = math.Abs(cc.ProductionNominalMax)
 	}
 
-	return NewFnn(site, math.Abs(cc.MaxDimPower), productionNominalMax, w3G, s1G, s2G, w4G, cc.Interval)
+	c, err := NewFnn(site, math.Abs(cc.MaxDimPower), productionNominalMax, w3G, s1G, s2G, w4G, cc.Interval)
+	if err != nil {
+		return nil, err
+	}
+	c.ctx = ctx
+
+	return c, nil
 }
 
 func NewFnn(site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, s2G, w4G func() (bool, error), interval time.Duration) (*Fnn, error) {
@@ -122,6 +128,7 @@ func NewFnn(site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, 
 // Fnn implements the FNN HEMS logic for curtailment and dimming.
 type Fnn struct {
 	mu  sync.Mutex
+	ctx context.Context
 	log *util.Logger
 
 	site        site.API
@@ -149,7 +156,7 @@ func (c *Fnn) SetUpdated(f func()) {
 
 // Run starts the FNN control loop. NewFnn already ran the first pass.
 func (c *Fnn) Run() {
-	for range time.Tick(c.interval) {
+	for range util.WaitTicks(c.ctx, c.interval) {
 		if err := c.runCurtail(); err != nil {
 			c.log.ERROR.Println(err)
 		}

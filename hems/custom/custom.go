@@ -23,6 +23,7 @@ func init() {
 // Custom implements a plugin-configurable HEMS.
 type Custom struct {
 	mu  sync.Mutex
+	ctx context.Context
 	log *util.Logger
 
 	site        site.API
@@ -66,7 +67,13 @@ func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*C
 		return nil, fmt.Errorf("curtailed percent: %w", err)
 	}
 
-	return NewCustom(site, maxConsumptionPowerG, curtailedPercentG, math.Abs(cc.ProductionNominalMax), cc.Interval)
+	c, err := NewCustom(site, maxConsumptionPowerG, curtailedPercentG, math.Abs(cc.ProductionNominalMax), cc.Interval)
+	if err != nil {
+		return nil, err
+	}
+	c.ctx = ctx
+
+	return c, nil
 }
 
 // NewCustom creates a custom HEMS.
@@ -105,7 +112,7 @@ func (c *Custom) SetUpdated(f func()) {
 
 // Run starts the control loop. NewCustom already ran the first pass.
 func (c *Custom) Run() {
-	for range time.Tick(c.interval) {
+	for range util.WaitTicks(c.ctx, c.interval) {
 		if err := c.run(); err != nil {
 			c.log.ERROR.Println(err)
 		}
