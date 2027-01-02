@@ -74,6 +74,9 @@ params:
         address: 60029 # Rated Energy Storage Power (kW * 1000)
         type: holding
         decode: uint32
+  - name: watchdog
+    default: 30s
+    usages: ["battery"]
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -247,216 +250,247 @@ render: |
       count: 7
     scale: 1
   batterymode:
-    source: switch
-    switch:
-      - case: 1 # normal
-        set:
-          source: sequence
+    source: watchdog
+    timeout: {{ .watchdog }}
+    reset: 1 # To keep (hold)charge and (hold)discharge modes active and not allow battery to revert 60310 to 2
+    set:
+      source: switch
+      switch:
+        - case: 1 # normal
           set:
-            - source: const
-              value: 2
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60310 # Energy Storage Forced Charging/Discharging (0 = Forced charging, 1 = Forced discharging, 2 = Exit forced charging/discharging, 99 = Pause)
-                  type: writemultiple
-                  decode: uint16
-            {{- if eq .firmware ">=01.01.00.28.15" }}
-            - source: const
-              value: 0xFFFFFFFF # No limit
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60318 # Energy Storage Maximum Charging Power (kW * 1000)
-                  type: writemultiple
-                  decode: uint32
-            - source: const
-              value: 0xFFFFFFFF # No limit
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60320 # Energy Storage Maximum Discharging Power (kW * 1000)
-                  type: writemultiple
-                  decode: uint32
-            {{- end }}
-      - case: 2 # holddischarge -> No discharging
-        set:
-          source: sequence
+            source: sequence
+            set:
+              - source: const
+                value: 0
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60312 # Energy Storage Forced Charging/Discharging Target SOC (%)
+                    type: writemultiple
+                    decode: uint16
+              - source: const
+                value: 2 # Exit forced charging/discharging
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60310 # Energy Storage Forced Charging/Discharging
+                    type: writemultiple
+                    decode: uint16
+              {{- if ne .firmware "<01.01.00.28.15" }}
+              - source: const
+                value: 0xFFFFFFFF # No limit
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60318 # Energy Storage Maximum Charging Power (kW * 1000)
+                    type: writemultiple
+                    decode: uint32
+              - source: const
+                value: 0xFFFFFFFF # No limit
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60320 # Energy Storage Maximum Discharging Power (kW * 1000)
+                    type: writemultiple
+                    decode: uint32
+              {{- end }}
+        - case: 2 # holddischarge -> No discharging
           set:
-            - source: const
-              value: {{ if eq .firmware "<01.01.00.28.15" }}99{{ else }}2{{ end }}
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60310 # Energy Storage Forced Charging/Discharging (0 = Forced charging, 1 = Forced discharging, 2 = Exit forced charging/discharging, 99 = Pause)
-                  type: writemultiple
-                  decode: uint16
-            {{- if eq .firmware ">=01.01.00.28.15" }}
-            - source: const
-              value: 0xFFFFFFFF # No limit
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60318 # Energy Storage Maximum Charging Power (kW * 1000)
-                  type: writemultiple
-                  decode: uint32
-            - source: const
-              value: 0 # Set discharge limit to 0W
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60320 # Energy Storage Maximum Discharging Power (kW * 1000)
-                  type: writemultiple
-                  decode: uint32
-            {{- end }}
-      - case: 3 # charge -> Enable grid charging with maximum target soc (will be stopped by evcc)
-        set:
-          source: sequence
+            source: sequence
+            set:
+              - source: const
+                value: 0
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60312 # Energy Storage Forced Charging/Discharging Target SOC (%)
+                    type: writemultiple
+                    decode: uint16
+              - source: const
+                value: {{ if eq .firmware "<01.01.00.28.15" }}99 # Pause{{ else }}4 # Self-consumption{{ end }}
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60310 # Energy Storage Forced Charging/Discharging
+                    type: writemultiple
+                    decode: uint16
+              {{- if ne .firmware "<01.01.00.28.15" }}
+              - source: const
+                value: 0xFFFFFFFF # No limit
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60318 # Energy Storage Maximum Charging Power (kW * 1000)
+                    type: writemultiple
+                    decode: uint32
+              - source: const
+                value: 0 # Set discharge limit to 0W
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60320 # Energy Storage Maximum Discharging Power (kW * 1000)
+                    type: writemultiple
+                    decode: uint32
+              {{- end }}
+        - case: 3 # charge -> Enable grid charging with maximum target soc (will be stopped by evcc)
           set:
-            - source: const
-              value: {{ .maxsoc }}
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60312 # Energy Storage Forced Charging/Discharging Target SOC (%)
-                  type: writemultiple
-                  decode: uint16
-            - source: const
-              value: 0
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60311 # Energy Storage Forced Charging/Discharging Mode (0 = Target SOC, 1 = Charging/discharging duration)
-                  type: writemultiple
-                  decode: uint16
-            - source: const
-              value: 0
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60310 # Energy Storage Forced Charging/Discharging (0 = Forced charging, 1 = Forced discharging, 2 = Exit forced charging/discharging, 99 = Pause)
-                  type: writemultiple
-                  decode: uint16
-            {{- if eq .firmware ">=01.01.00.28.15" }}
-            - source: const
-              value: 0xFFFFFFFF # No limit
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60318 # Energy Storage Maximum Charging Power (kW * 1000)
-                  type: writemultiple
-                  decode: uint32
-            - source: const
-              value: 0xFFFFFFFF # No limit
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60320 # Energy Storage Maximum Discharging Power (kW * 1000)
-                  type: writemultiple
-                  decode: uint32
-            {{- end }}
-      - case: 4 # holdcharge -> No charging
-        set:
-          source: sequence
+            source: sequence
+            set:
+              - source: const
+                value: {{ .maxsoc }}
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60312 # Energy Storage Forced Charging/Discharging Target SOC (%)
+                    type: writemultiple
+                    decode: uint16
+              - source: const
+                value: 0 # Target SOC
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60311 # Energy Storage Forced Charging/Discharging Mode
+                    type: writemultiple
+                    decode: uint16
+              - source: const
+                value: 0 # Forced charging
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60310 # Energy Storage Forced Charging/Discharging
+                    type: writemultiple
+                    decode: uint16
+              {{- if ne .firmware "<01.01.00.28.15" }}
+              - source: const
+                value: 0xFFFFFFFF # No limit
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60318 # Energy Storage Maximum Charging Power (kW * 1000)
+                    type: writemultiple
+                    decode: uint32
+              - source: const
+                value: 0 # Set discharge limit to 0W
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60320 # Energy Storage Maximum Discharging Power (kW * 1000)
+                    type: writemultiple
+                    decode: uint32
+              {{- end }}
+        - case: 4 # holdcharge -> No charging
           set:
-            - source: const
-              value: {{ if eq .firmware "<01.01.00.28.15" }}99{{ else }}2{{ end }}
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60310 # Energy Storage Forced Charging/Discharging (0 = Forced charging, 1 = Forced discharging, 2 = Exit forced charging/discharging, 99 = Pause)
-                  type: writemultiple
-                  decode: uint16
-            {{- if eq .firmware ">=01.01.00.28.15" }}
-            - source: const
-              value: 0 # Set charge limit to 0W
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60318 # Energy Storage Maximum Charging Power (kW * 1000)
-                  type: writemultiple
-                  decode: uint32
-            - source: const
-              value: 0xFFFFFFFF # No limit
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60320 # Energy Storage Maximum Discharging Power (kW * 1000)
-                  type: writemultiple
-                  decode: uint32
-            {{- end }}
-      - case: 5 # discharge -> Enable grid discharging with minimum target soc (will be stopped by evcc)
-        set:
-          source: sequence
+            source: sequence
+            set:
+              - source: const
+                value: 0
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60312 # Energy Storage Forced Charging/Discharging Target SOC (%)
+                    type: writemultiple
+                    decode: uint16
+              - source: const
+                value: {{ if eq .firmware "<01.01.00.28.15" }}99 # Pause{{ else }}4 # Self-consumption{{ end }}
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60310 # Energy Storage Forced Charging/Discharging
+                    type: writemultiple
+                    decode: uint16
+              {{- if ne .firmware "<01.01.00.28.15" }}
+              - source: const
+                value: 0 # Set charge limit to 0W
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60318 # Energy Storage Maximum Charging Power (kW * 1000)
+                    type: writemultiple
+                    decode: uint32
+              - source: const
+                value: 0xFFFFFFFF # No limit
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60320 # Energy Storage Maximum Discharging Power (kW * 1000)
+                    type: writemultiple
+                    decode: uint32
+              {{- end }}
+        - case: 5 # discharge -> Enable grid discharging with minimum target soc (will be stopped by evcc)
           set:
-            - source: const
-              value: {{ .minsoc }}
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60312 # Energy Storage Forced Charging/Discharging Target SOC (%)
-                  type: writemultiple
-                  decode: uint16
-            - source: const
-              value: 0
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60311 # Energy Storage Forced Charging/Discharging Mode (0 = Target SOC, 1 = Charging/discharging duration)
-                  type: writemultiple
-                  decode: uint16
-            - source: const
-              value: 1
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60310 # Energy Storage Forced Charging/Discharging (0 = Forced charging, 1 = Forced discharging, 2 = Exit forced charging/discharging, 99 = Pause)
-                  type: writemultiple
-                  decode: uint16
-            {{- if eq .firmware ">=01.01.00.28.15" }}
-            - source: const
-              value: 0xFFFFFFFF # No limit
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60318 # Energy Storage Maximum Charging Power (kW * 1000)
-                  type: writemultiple
-                  decode: uint32
-            - source: const
-              value: 0xFFFFFFFF # No limit
-              set:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 60320 # Energy Storage Maximum Discharging Power (kW * 1000)
-                  type: writemultiple
-                  decode: uint32
-            {{- end }}
-  {{- if not ( eq .firmware "<01.01.00.28.15" ) }}
+            source: sequence
+            set:
+              - source: const
+                value: {{ .minsoc }}
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60312 # Energy Storage Forced Charging/Discharging Target SOC (%)
+                    type: writemultiple
+                    decode: uint16
+              - source: const
+                value: 0 # Target SOC
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60311 # Energy Storage Forced Charging/Discharging Mode
+                    type: writemultiple
+                    decode: uint16
+              - source: const
+                value: 1 # Forced discharging
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60310 # Energy Storage Forced Charging/Discharging
+                    type: writemultiple
+                    decode: uint16
+              {{- if ne .firmware "<01.01.00.28.15" }}
+              - source: const
+                value: 0 # Set charge limit to 0W
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60318 # Energy Storage Maximum Charging Power (kW * 1000)
+                    type: writemultiple
+                    decode: uint32
+              - source: const
+                value: 0xFFFFFFFF # No limit
+                set:
+                  source: modbus
+                  {{- include "modbus" . | indent 16 }}
+                  register:
+                    address: 60320 # Energy Storage Maximum Discharging Power (kW * 1000)
+                    type: writemultiple
+                    decode: uint32
+              {{- end }}
+  {{- if ne .firmware "<01.01.00.28.15" }}
   dim:
-    source: ifelse
-    if:
-      source: convert
-      convert: bool2int
-      set:
+    source: convert
+    convert: bool2int
+    set:
+      source: ifelse
+      if:
         source: const
         value: 0 # Set grid import limit to 0W
         set:
@@ -466,10 +500,7 @@ render: |
             address: 60326 # Grid Maximum Import Power (kW * 1000)
             type: writemultiple
             encoding: uint32
-    else:
-      source: convert
-      convert: bool2int
-      set:
+      else:
         source: const
         value: 0xFFFFFFFF # No limit
         set:
