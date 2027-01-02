@@ -199,4 +199,4 @@ render: |
   maxsoc: {{ .maxsoc }} # %
   maxchargepower: {{ .maxchargepower:default }}
   maxdischargepower: {{ .maxdischargepower:default }}
-  gridchargepower: {{ .gridchargepower }} # W
+  gridchargepower: {{ include "gridchargepower-source" . }}
