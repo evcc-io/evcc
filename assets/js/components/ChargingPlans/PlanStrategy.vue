@@ -76,17 +76,6 @@
 							</label>
 							<div class="col-7 col-lg-12">
 								<select
-									v-if="preconditionDisabled"
-									:id="formId('precondition')"
-									class="form-select"
-									disabled
-								>
-									<option>
-										{{ $t("main.chargingPlan.precondition.optionAll") }}
-									</option>
-								</select>
-								<select
-									v-else
 									:id="formId('precondition')"
 									v-model="localPrecondition"
 									class="form-select"
@@ -106,11 +95,7 @@
 							</div>
 						</div>
 						<div class="small text-muted mt-1">
-							{{
-								$t(
-									`main.chargingPlan.precondition.${preconditionDisabled ? "disabledDescription" : "description"}`
-								)
-							}}
+							{{ $t("main.chargingPlan.precondition.description") }}
 						</div>
 					</div>
 				</div>
@@ -153,12 +138,8 @@ export default defineComponent({
 	},
 	computed: {
 		disabled(): boolean {
-			// options only make sense with a dynamic planner tariff
+			// optimization only makes sense with a dynamic planner tariff
 			return !this.smartCostType || this.smartCostType === SMART_COST_TYPE.PRICE_STATIC;
-		},
-		preconditionDisabled(): boolean {
-			// the optimizer holds charge back for late charging without a dynamic tariff too
-			return this.disabled && !this.optimizerControlled;
 		},
 		isCo2(): boolean {
 			return this.smartCostType === SMART_COST_TYPE.CO2;
@@ -183,7 +164,7 @@ export default defineComponent({
 			return undefined;
 		},
 		summary(): string {
-			if (this.preconditionDisabled || this.precondition >= EVERYTHING) {
+			if (this.precondition >= EVERYTHING) {
 				return this.$t("main.chargingPlan.precondition.summaryAll");
 			}
 			const optimization = this.optimizerControlled
@@ -191,7 +172,10 @@ export default defineComponent({
 				: this.continuous
 					? "continuous"
 					: this.cheapestKey;
-			const parts = [this.$t(`main.chargingPlan.optimization.${optimization}`)];
+			const parts: string[] = [];
+			if (!this.disabled) {
+				parts.push(this.$t(`main.chargingPlan.optimization.${optimization}`));
+			}
 			if (this.precondition) {
 				parts.push(
 					this.$t("main.chargingPlan.precondition.summary", {
@@ -199,7 +183,7 @@ export default defineComponent({
 					})
 				);
 			}
-			return parts.join(", ");
+			return parts.join(", ") || this.$t("general.none");
 		},
 		optimizationDescription(): string {
 			if (this.disabled) {

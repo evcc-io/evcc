@@ -782,7 +782,7 @@ test.describe("repeating", async () => {
 });
 
 test.describe("plan strategy", async () => {
-  test("no dynamic tariff: options disabled", async ({ page }) => {
+  test("no dynamic tariff: only late charging selectable", async ({ page }) => {
     await restart(CONFIG_NO_TARIFF);
     await page.goto("/");
     const lp1 = await page.getByTestId("loadpoint").first();
@@ -791,13 +791,23 @@ test.describe("plan strategy", async () => {
     await expect(modal.getByTestId("static-plan-active")).toBeVisible();
 
     const strategy = modal.getByTestId("plan-strategy");
-    await expect(strategy).toContainText("right before departure");
-    await strategy.getByRole("button").click();
+    const toggle = strategy.getByRole("button");
+    const lateCharging = modal.getByLabel("Late Charging");
+    await expect(toggle).toContainText("none");
+    await toggle.click();
     await expect(modal.getByLabel("Optimization")).toBeDisabled();
     await expect(modal.getByLabel("Optimization")).toHaveText("none");
-    await expect(modal.getByLabel("Late Charging")).toBeDisabled();
-    await expect(modal.getByLabel("Late Charging")).toHaveText("everything");
     await expect(strategy).toContainText("Requires a dynamic tariff or CO₂ forecast.");
+    await expect(lateCharging.getByRole("option", { selected: true })).toHaveText("no");
+
+    await lateCharging.selectOption("everything");
+    await toggle.click();
+    await expect(toggle).toContainText("right before departure");
+
+    await toggle.click();
+    await lateCharging.selectOption("no");
+    await toggle.click();
+    await expect(toggle).toContainText("none");
   });
 
   test("co2 tariff: cleanest instead of cheapest", async ({ page }) => {
