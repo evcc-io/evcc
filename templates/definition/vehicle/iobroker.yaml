@@ -3,7 +3,6 @@ products:
   - brand: ioBroker
 group: generic
 requirements:
-  evcc: ["skiptest"]
   description:
     de: |
       Auf der verwendeten ioBroker Instanz muss der `rest-api` adapter (nicht `simple-api`) als Extension eines Web-Adapters installiert sein.
@@ -117,15 +116,6 @@ params:
       en: Preconditioning
     type: string
     advanced: true
-  - name: finishTime
-    description:
-      de: Geschätztes Ladeende
-      en: Estimated finish time
-    type: string
-    advanced: true
-    help:
-      en: Datapoint holding a timestamp, duration or remaining seconds
-      de: Datenpunkt mit Zeitstempel, Dauer oder verbleibenden Sekunden
   - name: chargeEnable
     description:
       de: Laden starten/stoppen
@@ -268,20 +258,6 @@ render: |
     headers:
       - accept: text/plain;charset=UTF-8
     uri: {{ .uri }}/rest-api/v1/state/{{ .climater }}/plain?extraPlain=true
-    cache: {{ .cache }}
-    {{- if .user }}
-    auth:
-      type: basic
-      user: {{ .user }}
-      password: {{ .password }}
-    {{- end }}
-  {{- end }}
-  {{- if .finishTime }}
-  finishtime:
-    source: http
-    headers:
-      - accept: text/plain;charset=UTF-8
-    uri: {{ .uri }}/rest-api/v1/state/{{ .finishTime }}/plain?extraPlain=true
     cache: {{ .cache }}
     {{- if .user }}
     auth:
