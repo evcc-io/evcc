@@ -226,7 +226,7 @@ func unthrottledDuration(plan, available api.Rates, minPower, maxPower float64) 
 			}
 
 			var share float64
-			if r.Value >= minPower {
+			if r.Value > 0 && r.Value >= minPower {
 				share = r.Value / maxPower
 			}
 
