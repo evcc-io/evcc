@@ -86,7 +86,7 @@ func TestReplace(t *testing.T) {
 	c.acquire(lp, v1)
 
 	// owner takes over the new instance
-	lp.EXPECT().SetVehicle(v3)
+	lp.EXPECT().ReplaceVehicle(v3)
 	c.Replace(v1, v3)
 
 	assert.True(t, slices.Equal([]api.Vehicle{v3, v2}, c.GetVehicles(false)))

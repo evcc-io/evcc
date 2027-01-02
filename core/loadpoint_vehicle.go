@@ -142,13 +142,41 @@ func (lp *Loadpoint) getVehicleAndSocEstimator() (api.Vehicle, *soc.Estimator) {
 	return lp.vehicle, lp.socEstimator
 }
 
+// newSocEstimator creates the SoC estimator of a vehicle, nil if not estimated
+func (lp *Loadpoint) newSocEstimator(v api.Vehicle) *soc.Estimator {
+	if v == nil || v.Capacity() <= 0 || (lp.Soc.Estimate != nil && !*lp.Soc.Estimate) {
+		return nil
+	}
+	return soc.NewEstimator(lp.log, v).WithStore(vehicle.Settings(lp.log, v).ChargeGradient())
+}
+
+// ReplaceVehicle swaps the instance of the active vehicle after a config update.
+// Mode, always charge and soc of the session are kept.
+func (lp *Loadpoint) ReplaceVehicle(v api.Vehicle) {
+	estimator := lp.newSocEstimator(v)
+
+	lp.vmu.Lock()
+	lp.vehicle = v
+	lp.socEstimator = estimator
+	lp.vmu.Unlock()
+
+	lp.publish(keys.VehicleName, vehicle.Settings(lp.log, v).Name())
+	lp.publish(keys.VehicleTitle, v.GetTitle())
+	lp.publish(keys.PhasesActive, lp.ActivePhases())
+
+	// capacity and limits may have changed
+	lp.triggerOptimizer()
+	lp.PublishEffectiveValues()
+
+	lp.updateSession(func(session *session.Session) {
+		session.Vehicle = v.GetTitle()
+	})
+}
+
 // setActiveVehicle assigns the active vehicle, configures its SoC estimator and adds an odometer task
 func (lp *Loadpoint) setActiveVehicle(v api.Vehicle) {
 	// always start a fresh estimator, also when re-assigning the same vehicle
-	var estimator *soc.Estimator
-	if v != nil && v.Capacity() > 0 && (lp.Soc.Estimate == nil || *lp.Soc.Estimate) {
-		estimator = soc.NewEstimator(lp.log, v).WithStore(vehicle.Settings(lp.log, v).ChargeGradient())
-	}
+	estimator := lp.newSocEstimator(v)
 
 	lp.vmu.Lock()
 

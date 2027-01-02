@@ -814,3 +814,22 @@ func TestDefaultVehicleDisabledAtRuntime(t *testing.T) {
 	lp.defaultVehicle = config.NewConfigurableDevice[api.Vehicle](&config.Config{Properties: config.Properties{Disable: true}}, vehicle, nil)
 	assert.Nil(t, lp.getDefaultVehicle())
 }
+
+func TestReplaceVehicleKeepsSession(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	v1, v2 := api.NewMockVehicle(ctrl), api.NewMockVehicle(ctrl)
+	expectVehiclePublish(v1)
+	expectVehiclePublish(v2)
+
+	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
+	lp.setActiveVehicle(v1)
+	assert.NoError(t, lp.SetAlwaysCharge(api.AlwaysChargeOnce))
+	lp.vehicleSoc = 42
+
+	lp.ReplaceVehicle(v2)
+
+	assert.Same(t, v2, lp.GetVehicle())
+	assert.Equal(t, api.AlwaysChargeOnce, lp.GetAlwaysCharge())
+	assert.Equal(t, 42.0, lp.vehicleSoc)
+}

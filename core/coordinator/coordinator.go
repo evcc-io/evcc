@@ -101,15 +101,13 @@ func (c *Coordinator) Replace(old, vehicle api.Vehicle) {
 	}
 
 	if o, ok := c.tracked[old]; ok {
-		// keep the vehicle reserved for its owner until SetVehicle has run
 		c.tracked[vehicle] = o
 		delete(c.tracked, old)
 
-		// defer call to SetVehicle to avoid deadlock on c.mu
-		defer o.SetVehicle(vehicle)
+		// the owner keeps its session state, call unlocked
+		defer o.ReplaceVehicle(vehicle)
 	}
 
-	// unlock before deferred SetVehicle executes as this will round-trip back here
 	c.mu.Unlock()
 }
 
