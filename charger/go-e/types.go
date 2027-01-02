@@ -46,6 +46,10 @@ func (g *StatusResponse) AccessControl() bool {
 	return false
 }
 
+func (g *StatusResponse) Waiting() bool {
+	return false
+}
+
 func (g *StatusResponse) CurrentPower() float64 {
 	if len(g.Nrg) == 16 {
 		return g.Nrg[11] * 10

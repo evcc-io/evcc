@@ -244,6 +244,18 @@ func (wb *Nexblue) Status() (api.ChargeStatus, error) {
 	}
 }
 
+var _ api.StatusReasoner = (*Nexblue)(nil)
+
+// StatusReason implements the api.StatusReasoner interface
+func (wb *Nexblue) StatusReason() (api.Reason, error) {
+	res, err := wb.statusG.Get()
+	if err != nil || res.ChargingState != 6 { // Delayed
+		return api.ReasonUnknown, err
+	}
+
+	return waitingForCharger(wb)
+}
+
 // Enabled implements the api.Charger interface
 func (wb *Nexblue) Enabled() (bool, error) {
 	return verifyEnabled(wb, wb.enabled)

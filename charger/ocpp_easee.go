@@ -117,6 +117,21 @@ func (c *easeeOCPP) Enabled() (bool, error) {
 	return c.OCPP.Enabled()
 }
 
+// StatusReason implements the api.StatusReasoner interface.
+func (c *easeeOCPP) StatusReason() (api.Reason, error) {
+	res, err := c.OCPP.StatusReason()
+	if err != nil || res != api.ReasonUnknown {
+		return res, err
+	}
+
+	// Easee delays charging by several minutes when starting at 6 A.
+	if status, err := c.conn.Status(); err != nil || status != core.ChargePointStatusSuspendedEVSE {
+		return api.ReasonUnknown, err
+	}
+
+	return waitingForCharger(c)
+}
+
 var _ api.PhaseGetter = (*easeeOCPP)(nil)
 
 func (c *easeeOCPP) GetPhases() (int, error) {

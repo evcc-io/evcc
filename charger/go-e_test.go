@@ -103,6 +103,10 @@ func TestGoEV2(t *testing.T) {
 	}{
 		{`{"modelStatus":2}`, api.ReasonWaitingForAuthorization},
 		{`{"modelStatus":3}`, api.ReasonUnknown},
+		{`{"modelStatus":4}`, api.ReasonUnknown},
+		{`{"modelStatus":23}`, api.ReasonWaitingForCharger},
+		{`{"modelStatus":24}`, api.ReasonWaitingForCharger},
+		{`{"modelStatus":29}`, api.ReasonWaitingForCharger},
 		{`{}`, api.ReasonUnknown},
 	} {
 		h.body = tc.body

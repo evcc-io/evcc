@@ -131,11 +131,14 @@ func (c *GoE) statusReason() (api.Reason, error) {
 		return api.ReasonUnknown, err
 	}
 
-	if resp.AccessControl() {
+	switch {
+	case resp.AccessControl():
 		return api.ReasonWaitingForAuthorization, nil
+	case resp.Waiting():
+		return api.ReasonWaitingForCharger, nil
+	default:
+		return api.ReasonUnknown, nil
 	}
-
-	return api.ReasonUnknown, nil
 }
 
 // Enabled implements the api.Charger interface

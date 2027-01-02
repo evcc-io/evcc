@@ -33,6 +33,10 @@ const (
 	ModeDeauthenticating       int = 8
 )
 
+// ReasonLimitedBySchedule is the ReasonForNoCurrent value observed during the load balancing delay when starting at 6 A.
+// The vendor documents it as "current limited by schedule".
+const ReasonLimitedBySchedule = 76
+
 // Charger is the charger type
 type Charger struct {
 	ID   string

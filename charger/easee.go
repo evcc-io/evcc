@@ -850,6 +850,10 @@ func (c *Easee) StatusReason() (api.Reason, error) {
 	switch c.opMode {
 	case easee.ModeAwaitingAuthentication:
 		return api.ReasonWaitingForAuthorization, nil
+	case easee.ModeAwaitingStart:
+		if c.enabled && c.reasonForNoCurrent == easee.ReasonLimitedBySchedule {
+			return api.ReasonWaitingForCharger, nil
+		}
 	}
 	return api.ReasonUnknown, nil
 }

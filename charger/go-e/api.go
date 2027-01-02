@@ -17,6 +17,7 @@ type Response interface {
 	Status() int
 	Enabled() bool
 	AccessControl() bool
+	Waiting() bool
 	CurrentPower() float64
 	ChargedEnergy() float64
 	TotalEnergy() float64
