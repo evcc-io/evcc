@@ -12,12 +12,12 @@ let server: Server;
 test.beforeEach(async () => {
   broker = await Aedes.createBroker();
   server = createServer(broker.handle);
-  process.env["EVCC_VEHICLE_RETRY_INTERVAL"] = "1s";
+  process.env["EVCC_DEVICE_RETRY_INTERVAL"] = "1s";
   await start(simulatorConfig("./tests/vehicle-retry.evcc.yaml"));
 });
 
 test.afterEach(async () => {
-  delete process.env["EVCC_VEHICLE_RETRY_INTERVAL"];
+  delete process.env["EVCC_DEVICE_RETRY_INTERVAL"];
   await stop();
   await new Promise<void>((resolve) => broker.close(() => server.close(() => resolve())));
 });

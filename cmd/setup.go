@@ -321,11 +321,50 @@ func staticInstance[T any](typ string, cc config.Named, newFromConf newFromConfF
 		}
 	}()
 
-	if e := h.Add(config.NewStaticDevice(cc, instance)); e != nil && err == nil {
+	dev := config.NewStaticDevice(cc, instance)
+	if e := h.Add(dev); e != nil && err == nil {
 		err = &DeviceError{cc.Name, e}
+	} else if e == nil && err != nil {
+		config.RetryDevice(shutdown.Context(), h, dev, retryInstance(util.NewLogger(cc.Name), newFromConf, false))
 	}
 
 	return err
+}
+
+// retryInstance creates the instance of a device that failed at startup, custom applies to configurable devices
+func retryInstance[T any](log *util.Logger, newFromConf newFromConfFunc[T], custom bool) func(config.Named) (T, error) {
+	return func(cc config.Named) (T, error) {
+		var zero T
+
+		typ, other := cc.Type, cc.Other
+		if custom {
+			var err error
+			if typ, other, err = config.CustomDevice(cc.Type, cc.Other); err != nil {
+				log.WARN.Printf("creating %s failed: %v", cc.Name, err)
+				return zero, err
+			}
+		}
+
+		ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), log))
+
+		instance, err := newFromConf(ctx, typ, other)
+
+		// ctx lives for the device lifetime- only release it on failure
+		defer func() {
+			if err != nil {
+				cancel()
+			}
+		}()
+
+		if err != nil {
+			log.WARN.Printf("creating %s failed: %v", cc.Name, err)
+			return zero, err
+		}
+
+		log.INFO.Printf("%s available", cc.Name)
+
+		return instance, nil
+	}
 }
 
 // loggerForConfig creates a logger with sensible name for (custom) configurable device
@@ -361,8 +400,11 @@ func configurableInstance[T any](typ string, conf *config.Config, newFromConf ne
 		}
 	}
 
-	if e := h.Add(config.NewConfigurableDevice(conf, instance)); e != nil && err == nil {
+	dev := config.NewConfigurableDevice(conf, instance)
+	if e := h.Add(dev); e != nil && err == nil {
 		err = &DeviceError{cc.Name, e}
+	} else if e == nil && err != nil {
+		config.RetryDevice(shutdown.Context(), h, dev, retryInstance(loggerForConfig(conf), newFromConf, true))
 	}
 
 	return err
@@ -1206,14 +1248,24 @@ func configureMessengers(confMessaging *globalconfig.Messaging, confEvents *glob
 }
 
 func tariffInstance(log *util.Logger, name string, conf config.Typed) (api.Tariff, error) {
-	ctx := util.WithLogger(shutdown.Context(), log)
+	parent := util.WithLogger(shutdown.Context(), log)
 
 	typ, other, err := config.CustomDevice(conf.Type, conf.Other)
 	if err != nil {
 		return nil, fmt.Errorf("cannot decode custom tariff '%s': %w", name, err)
 	}
 
+	ctx, cancel := context.WithCancel(parent)
+
 	instance, err := tariff.NewFromConfig(ctx, typ, other)
+
+	// a failed attempt must not leave retries of nested tariffs behind
+	defer func() {
+		if err != nil {
+			cancel()
+		}
+	}()
+
 	if err != nil {
 		if _, ok := errors.AsType[*util.ConfigError](err); ok {
 			return nil, err
@@ -1221,7 +1273,7 @@ func tariffInstance(log *util.Logger, name string, conf config.Typed) (api.Tarif
 
 		// wrap non-config tariff errors to prevent fatals
 		log.ERROR.Printf("creating tariff %s failed: %v", name, err)
-		instance = tariff.NewWrapper(ctx, typ, other, err)
+		instance = tariff.NewWrapper(parent, typ, other, err)
 	}
 
 	return instance, nil

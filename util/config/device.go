@@ -18,6 +18,7 @@ type ConfigurableDevice[T any] interface {
 var _ Device[any] = (*staticDevice[any])(nil)
 
 type staticDevice[T any] struct {
+	mu       sync.Mutex
 	config   Named
 	instance T
 }
@@ -34,7 +35,15 @@ func (d *staticDevice[T]) Config() Named {
 }
 
 func (d *staticDevice[T]) Instance() T {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	return d.instance
+}
+
+func (d *staticDevice[T]) setInstance(instance T) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.instance = instance
 }
 
 var _ ConfigurableDevice[any] = (*configurableDevice[any])(nil)
@@ -62,6 +71,12 @@ func (d *configurableDevice[T]) Instance() T {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.instance
+}
+
+func (d *configurableDevice[T]) setInstance(instance T) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.instance = instance
 }
 
 func (d *configurableDevice[T]) ID() int {

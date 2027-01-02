@@ -51,9 +51,7 @@ func TestCachedFallback(t *testing.T) {
 	// tariff becomes available: wrapper retry creates it, live rates served and cached
 	retryable.setErr(nil)
 	w := res.(*cachingProxy).tariff.(*Wrapper)
-	w.mu.Lock()
-	w.retriedAt = time.Time{}
-	w.mu.Unlock()
+	require.NoError(t, w.create())
 
 	live, err := res.Rates()
 	require.NoError(t, err)

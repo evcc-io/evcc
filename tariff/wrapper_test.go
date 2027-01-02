@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/util/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -62,41 +65,66 @@ func init() {
 }
 
 func TestWrapperRetry(t *testing.T) {
-	retryable.setErr(errors.New("unavailable"))
+	synctest.Test(t, func(t *testing.T) {
+		retryable.setErr(errors.New("unavailable"))
 
-	_, err := NewFromConfig(context.TODO(), "test-retry", nil)
-	require.Error(t, err)
+		_, err := NewFromConfig(t.Context(), "test-retry", nil)
+		require.Error(t, err)
 
-	res := NewWrapper(context.TODO(), "test-retry", nil, err)
-	w := res.(*Wrapper)
+		res := NewWrapper(t.Context(), "test-retry", nil, err)
+		w := res.(*Wrapper)
 
-	// creation has just failed: no immediate retry
-	assert.False(t, w.retriedAt.IsZero())
-	created := retryable.created()
+		// creation has just failed: no immediate retry
+		created := retryable.created()
 
-	_, err = res.Rates()
-	require.ErrorContains(t, err, "tariff not available")
-	assert.Equal(t, api.TariffType(0), res.Type())
-	assert.Equal(t, created, retryable.created())
+		_, err = res.Rates()
+		require.ErrorContains(t, err, "tariff not available")
+		assert.Equal(t, api.TariffType(0), res.Type())
+		assert.Equal(t, created, retryable.created())
 
-	// tariff becomes available but retry interval not elapsed: still unavailable
-	retryable.setErr(nil)
-	_, err = res.Rates()
-	require.Error(t, err)
+		// tariff becomes available but retry interval not elapsed: still unavailable
+		retryable.setErr(nil)
+		_, err = res.Rates()
+		require.Error(t, err)
 
-	// retry interval elapsed: next call creates the tariff
-	w.mu.Lock()
-	w.retriedAt = time.Time{}
-	w.mu.Unlock()
+		// retry interval elapsed: tariff is created
+		time.Sleep(config.RetryInterval)
+		synctest.Wait()
 
-	rr, err := res.Rates()
-	require.NoError(t, err)
-	assert.Len(t, rr, 1)
-	assert.Equal(t, api.TariffTypePriceForecast, res.Type())
+		rr, err := res.Rates()
+		require.NoError(t, err)
+		assert.Len(t, rr, 1)
+		assert.Equal(t, api.TariffTypePriceForecast, res.Type())
 
-	// tariff fails at runtime: error passed through, no re-creation
-	retryable.setErr(api.ErrOutdated)
-	_, err = res.Rates()
-	require.ErrorIs(t, err, api.ErrOutdated)
-	assert.Same(t, retryable, w.tariff)
+		// tariff fails at runtime: error passed through, no re-creation
+		retryable.setErr(api.ErrOutdated)
+		_, err = res.Rates()
+		require.ErrorIs(t, err, api.ErrOutdated)
+
+		time.Sleep(config.RetryInterval)
+		synctest.Wait()
+		assert.Equal(t, created+1, retryable.created())
+		assert.Same(t, retryable, w.tariff)
+	})
+}
+
+var nestedCtx atomic.Value
+
+func init() {
+	registry.AddCtx("test-nested", func(ctx context.Context, _ map[string]any) (api.Tariff, error) {
+		nestedCtx.Store(ctx)
+		return nil, errors.New("unavailable")
+	})
+}
+
+func TestWrapperRetryReleasesFailedAttempt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		NewWrapper(t.Context(), "test-nested", nil, errors.New("unavailable"))
+
+		time.Sleep(config.RetryInterval)
+		synctest.Wait()
+
+		// retries of nested tariffs end with the failed attempt
+		require.Error(t, nestedCtx.Load().(context.Context).Err())
+	})
 }
