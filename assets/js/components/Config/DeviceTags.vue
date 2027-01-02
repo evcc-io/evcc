@@ -248,8 +248,8 @@ export default defineComponent({
 			if (value === null || value === undefined) {
 				return "";
 			}
-			// Device values use the numeric unit associated with their backend tag name.
-			const numericValue = value as number;
+			const numericValue =
+				typeof value === "number" && Number.isFinite(value) ? value : undefined;
 			switch (name) {
 				case "power":
 				case "maxPower":
@@ -263,22 +263,28 @@ export default defineComponent({
 				case "curtailLimit":
 				case "exportLimit":
 				case "peakLimit":
-					return this.fmtW(numericValue, POWER_UNIT.AUTO);
+					return numericValue === undefined
+						? ""
+						: this.fmtW(numericValue, POWER_UNIT.AUTO);
 				case "energy":
 				case "returnEnergy":
 				case "capacity":
 				case "chargedEnergy":
-					return this.fmtWh(numericValue * 1e3, POWER_UNIT.AUTO);
+					return numericValue === undefined
+						? ""
+						: this.fmtWh(numericValue * 1e3, POWER_UNIT.AUTO);
 				case "soc":
 				case "vehicleLimitSoc":
-					return this.fmtPercentage(numericValue, 1);
+					return numericValue === undefined ? "" : this.fmtPercentage(numericValue, 1);
 				case "temp":
 				case "heaterTempLimit":
 				case "outdoorTemp":
-					return this.fmtTemperature(numericValue);
+					return numericValue === undefined ? "" : this.fmtTemperature(numericValue);
 				case "odometer":
 				case "range":
-					return `${this.fmtNumber(distanceValue(numericValue), 0)} ${distanceUnit()}`;
+					return numericValue === undefined
+						? ""
+						: `${this.fmtNumber(distanceValue(numericValue), 0)} ${distanceUnit()}`;
 				case "chargeStatus": {
 					// like the loadpoint status: continuous devices may run without being enabled
 					const enabled = this.tags?.["enabled"]?.value;
@@ -292,25 +298,34 @@ export default defineComponent({
 				case "price":
 				case "gridPrice":
 				case "feedinPrice":
-					return this.fmtPricePerKWh(numericValue, this.currency, true);
+					return numericValue === undefined
+						? ""
+						: this.fmtPricePerKWh(numericValue, this.currency, true);
 				case "co2":
-					return this.fmtCo2Short(numericValue);
+					return numericValue === undefined ? "" : this.fmtCo2Short(numericValue);
 				case "powerRange": {
-					const [min, max] = value as [number, number];
+					if (!Array.isArray(value)) return "";
+					const [min, max] = value;
+					if (!Number.isFinite(min) || !Number.isFinite(max)) return "";
 					return `${this.fmtW(min)} / ${this.fmtW(max)}`;
 				}
 				case "currentRange": {
-					const [min, max] = value as [number, number];
+					if (!Array.isArray(value)) return "";
+					const [min, max] = value;
+					if (!Number.isFinite(min) || !Number.isFinite(max)) return "";
 					return `${this.fmtNumber(min, 1)} A / ${this.fmtNumber(max, 1)} A`;
 				}
 				case "current":
 				case "maxCurrent":
-					return `${this.fmtNumber(numericValue, 1)} A`;
+					return numericValue === undefined ? "" : `${this.fmtNumber(numericValue, 1)} A`;
 				case "curtailed":
 					// devices report the allowed feed-in percent, the hems a plain flag
-					return typeof value === "number"
-						? this.fmtPercentage(value, 0)
-						: this.$t(`config.deviceValue.${value ? "yes" : "no"}`);
+					if (typeof value === "number") {
+						return numericValue === undefined
+							? ""
+							: this.fmtPercentage(numericValue, 0);
+					}
+					return this.$t(`config.deviceValue.${value ? "yes" : "no"}`);
 				case "controllable":
 				case "curtailable":
 				case "phases1p3p":

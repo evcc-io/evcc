@@ -95,32 +95,45 @@ export default defineComponent({
 			return this.tagsMinHeight ? { minHeight: `${this.tagsMinHeight}px` } : undefined;
 		},
 	},
+	watch: {
+		id: "observeTagHeight",
+	},
 	mounted() {
-		const id = this.id;
-		if (!id) return;
-		const cached = settings.cardHeights[id];
-		if (cached > 0) {
-			this.tagsMinHeight = cached;
-		}
-		// Cache tag heights to reduce layout shift. Hold cached min-height
-		// until async data fills the space, then save and release.
-		this.$nextTick(() => {
-			const el = this.$refs["tagsContainer"] as HTMLElement | undefined;
-			const content = this.$refs["tagsContent"] as HTMLElement | undefined;
-			if (!el || !content) return;
-			const minContentHeight = 10;
-			const check = () => {
-				if (content.offsetHeight <= minContentHeight) return;
-				// measure natural height without cached min-height
+		this.observeTagHeight();
+	},
+	methods: {
+		async observeTagHeight() {
+			this.resizeObserver?.disconnect();
+			this.resizeObserver = null;
+			const id = this.id;
+			const cached = id ? settings.cardHeights[id] : 0;
+			this.tagsMinHeight = cached > 0 ? cached : null;
+			if (!id) return;
+
+			// Hold cached min-height until async data fills the space.
+			await this.$nextTick();
+			if (this.id !== id || this.resizeObserver) return;
+			const el = this.$refs["tagsContainer"];
+			const content = this.$refs["tagsContent"];
+			if (!(el instanceof HTMLElement) || !(content instanceof HTMLElement)) return;
+
+			const observer = new ResizeObserver(() => {
+				if (
+					this.resizeObserver !== observer ||
+					this.id !== id ||
+					content.offsetHeight <= 10
+				) {
+					return;
+				}
 				el.style.minHeight = "";
 				settings.cardHeights[id] = Math.round(el.getBoundingClientRect().height);
 				this.tagsMinHeight = null;
-				this.resizeObserver?.disconnect();
+				observer.disconnect();
 				this.resizeObserver = null;
-			};
-			this.resizeObserver = new ResizeObserver(check);
-			this.resizeObserver.observe(content);
-		});
+			});
+			this.resizeObserver = observer;
+			observer.observe(content);
+		},
 	},
 	unmounted() {
 		this.resizeObserver?.disconnect();
