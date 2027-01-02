@@ -86,16 +86,15 @@ func TestReplace(t *testing.T) {
 	c.acquire(lp, v1)
 
 	// owner takes over the new instance
-	lp.EXPECT().SetVehicle(v3).Do(func(v api.Vehicle) {
-		c.acquire(lp, v)
-	})
+	lp.EXPECT().SetVehicle(v3)
 	c.Replace(v1, v3)
 
 	assert.True(t, slices.Equal([]api.Vehicle{v3, v2}, c.GetVehicles(false)))
 	assert.Nil(t, c.Owner(v1))
 	assert.Same(t, lp, c.Owner(v3))
 
-	// missing old instance adds the vehicle
+	// missing old instance adds the vehicle once
+	c.Replace(nil, v1)
 	c.Replace(nil, v1)
 	assert.True(t, slices.Equal([]api.Vehicle{v3, v2, v1}, c.GetVehicles(false)))
 

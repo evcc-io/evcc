@@ -102,10 +102,12 @@ func (site *Site) updateVehicles(op config.Operation, dev config.Device[api.Vehi
 		site.coordinator.Delete(vehicle)
 
 	case config.OpUpdate:
-		// dev carries the replaced instance
-		if cur, err := config.Vehicles().ByName(dev.Config().Name); err == nil {
-			site.coordinator.Replace(vehicle, cur.Instance())
+		// dev carries the replaced instance, a device deleted meanwhile has no current one
+		var current api.Vehicle
+		if d, err := config.Vehicles().ByName(dev.Config().Name); err == nil {
+			current = d.Instance()
 		}
+		site.coordinator.Replace(vehicle, current)
 	}
 
 	// TODO remove vehicle from mqtt

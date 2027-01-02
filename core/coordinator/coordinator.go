@@ -96,15 +96,18 @@ func (c *Coordinator) Replace(old, vehicle api.Vehicle) {
 
 	if i := slices.Index(c.vehicles, old); i >= 0 {
 		c.vehicles[i] = vehicle
-	} else {
+	} else if !slices.Contains(c.vehicles, vehicle) {
 		c.vehicles = append(c.vehicles, vehicle)
 	}
 
 	if o, ok := c.tracked[old]; ok {
+		// keep the vehicle reserved for its owner until SetVehicle has run
+		c.tracked[vehicle] = o
+		delete(c.tracked, old)
+
 		// defer call to SetVehicle to avoid deadlock on c.mu
 		defer o.SetVehicle(vehicle)
 	}
-	delete(c.tracked, old)
 
 	// unlock before deferred SetVehicle executes as this will round-trip back here
 	c.mu.Unlock()
