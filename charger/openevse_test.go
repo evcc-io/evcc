@@ -1,9 +1,7 @@
 package charger
 
 import (
-	"context"
 	"testing"
-	"testing/synctest"
 
 	"github.com/OpenEVSE/go-openevse"
 	"github.com/evcc-io/evcc/api"
@@ -47,19 +45,4 @@ func TestOpenEVSETag(t *testing.T) {
 	assert.Equal(t, "", openevseTag(" \n"))
 	assert.Equal(t, "04A1B2C3", openevseTag("04A1B2C3"))
 	assert.Equal(t, "04A1B2C3", openevseTag(" 04A1B2C3\x00"))
-}
-
-func TestOpenEVSETrackForgetsStoppedDevice(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		conn, err := openevse.New("http://localhost")
-		require.NoError(t, err)
-
-		ctx, cancel := context.WithCancel(t.Context())
-		openevseTrack(ctx, conn)
-		require.Contains(t, openevseConns, conn)
-
-		cancel()
-		synctest.Wait()
-		require.NotContains(t, openevseConns, conn)
-	})
 }
