@@ -18,6 +18,7 @@ type Operation string
 const (
 	OpAdd    Operation = "add"
 	OpDelete Operation = "del"
+	OpUpdate Operation = "update" // dev carries the replaced instance, read the current one by name
 )
 
 var ErrNotFound = errors.New("not found")

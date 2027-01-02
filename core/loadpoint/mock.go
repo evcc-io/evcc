@@ -909,6 +909,18 @@ func (mr *MockAPIMockRecorder) PvChargeStarting() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PvChargeStarting", reflect.TypeOf((*MockAPI)(nil).PvChargeStarting))
 }
 
+// ReplaceVehicle mocks base method.
+func (m *MockAPI) ReplaceVehicle(vehicle api.Vehicle) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "ReplaceVehicle", vehicle)
+}
+
+// ReplaceVehicle indicates an expected call of ReplaceVehicle.
+func (mr *MockAPIMockRecorder) ReplaceVehicle(vehicle any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceVehicle", reflect.TypeOf((*MockAPI)(nil).ReplaceVehicle), vehicle)
+}
+
 // RequestUpdate mocks base method.
 func (m *MockAPI) RequestUpdate() {
 	m.ctrl.T.Helper()

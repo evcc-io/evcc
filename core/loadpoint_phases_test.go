@@ -12,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/grid"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -194,7 +195,7 @@ func TestObservedPhases(t *testing.T) {
 			}{
 				charger, switcher,
 			}
-			lp.vehicle, lp.defaultVehicle = vehicle, vehicle
+			lp.vehicle, lp.defaultVehicle = vehicle, config.NewStaticDevice[api.Vehicle](config.Named{}, vehicle)
 			lp.status = api.StatusC
 			lp.enabled = true
 			lp.phases = 3
