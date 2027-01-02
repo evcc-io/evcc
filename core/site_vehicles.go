@@ -104,7 +104,7 @@ func (site *Site) updateVehicles(op config.Operation, dev config.Device[api.Vehi
 
 	switch op {
 	case config.OpAdd:
-		// disabled vehicles have no instance
+		// a forced create has no instance
 		if vehicle != nil {
 			site.coordinator.Add(vehicle)
 		}
