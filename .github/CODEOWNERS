@@ -14,6 +14,7 @@
 /templates/definition/charger/askoheat.yaml @Hobby-Student
 /templates/definition/charger/bender-cc.yaml @GoGoTec @benesolar @mfuchs1984
 /templates/definition/charger/cfos.yaml @Tavik @VolkerK62
+/templates/definition/charger/ctc-extra-dhw.yaml @jonohr
 /templates/definition/charger/dadapower.yaml @DerArtem
 /templates/definition/charger/daheimladen-pro.yaml @VolkerK62
 /templates/definition/charger/daheimladen.yaml @DerAndereAndi @VolkerK62
@@ -168,6 +169,7 @@
 /templates/definition/meter/cg-em24_e1.yaml @guido4096
 /templates/definition/meter/chint-ech-hybrid.yaml @Wolle141
 /templates/definition/meter/cozify.yaml @VolkerK62
+/templates/definition/meter/ctc-bms.yaml @jonohr
 /templates/definition/meter/danfoss-triplelynx-tlx.yaml @PanterSoft
 /templates/definition/meter/demo-battery.yaml @Maschga @RenatusRo
 /templates/definition/meter/demo-meter.yaml @Maschga

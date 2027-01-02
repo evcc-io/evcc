@@ -10,11 +10,11 @@ requirements:
     en: |
       Tested with EcoZenith i250 and EcoAir 406 via a Modbus TCP-to-RTU gateway. For other controllers, verify the required [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf) registers and scaling first.
 
-      Select one component per meter. Immersion heater power uses 62168 (FC03, 0.1 kW). The compressor estimate requires the legacy FC04 block 641–650 with current (645, 0.1 A) and relay state (650, bit 0), balanced phase currents and a calibrated effective power factor.
+      Select one component per meter. Immersion heater power uses 62168 (FC03, 0.1 kW). The compressor estimate requires the [legacy FC04 block 641–650](https://github.com/Walkramis/CTC-EcoHeat400---Homeassistant/blob/main/CTC%20modbus%20parameter%20list.pdf#page=6) with current (645, 0.1 A) and relay state (650, bit 0 observed on the i250), balanced phase currents and a calibrated effective power factor.
     de: |
       Getestet mit EcoZenith i250 und EcoAir 406 über ein Modbus-TCP-zu-RTU-Gateway. Bei anderen Reglern zuerst die benötigten [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf)-Register und Skalierungsfaktoren prüfen.
 
-      Pro Zähler eine Komponente wählen. Die Heizstableistung nutzt 62168 (FC03, 0,1 kW). Die Schätzung der Verdichterleistung erfordert den älteren FC04-Block 641–650 mit Strom (645, 0,1 A) und Relaisstatus (650, Bit 0), symmetrische Phasenströme und einen kalibrierten effektiven Leistungsfaktor.
+      Pro Zähler eine Komponente wählen. Die Heizstableistung nutzt 62168 (FC03, 0,1 kW). Die Schätzung der Verdichterleistung erfordert den [älteren FC04-Block 641–650](https://github.com/Walkramis/CTC-EcoHeat400---Homeassistant/blob/main/CTC%20modbus%20parameter%20list.pdf#page=6) mit Strom (645, 0,1 A) und Relaisstatus (650, Bit 0 am i250 beobachtet), symmetrische Phasenströme und einen kalibrierten effektiven Leistungsfaktor.
 protocols: [modbus]
 params:
   - name: usage
@@ -56,22 +56,17 @@ params:
 render: |
   type: custom
   power:
+  {{- if eq .component "heater" }}
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 62168
+      type: holding
+      encoding: int16
+    scale: 100
+  {{- else }}
     source: js
     in:
-  {{- if eq .component "heater" }}
-      - name: heater
-        type: int
-        config:
-          source: modbus
-          {{- include "modbus" . | indent 8 }}
-          register:
-            address: 62168
-            type: holding
-            encoding: int16
-    script: |
-      if (heater < 0 || heater === 32767) throw new Error("Invalid heater power");
-      heater * 100
-  {{- else }}
   {{- $pf := float64 .powerfactor }}
   {{- if not (and (gt $pf 0.0) (le $pf 1.0)) }}
   {{- fail "Set effective power factor for the compressor (0 < powerfactor <= 1)" }}
