@@ -31,6 +31,7 @@
 /templates/definition/charger/elli-charger-connect.yaml @DerAndereAndi @martinknechtel
 /templates/definition/charger/elli-charger-pro.yaml @DerAndereAndi
 /templates/definition/charger/em2go-home.yaml @dniakamal
+/templates/definition/charger/em2go.yaml @webalexeu
 /templates/definition/charger/emsesp.yaml @Tihmann @diddip21 @lamemate @stefanriegel @steilerDev
 /templates/definition/charger/eprowallbox.yaml @tigger
 /templates/definition/charger/evbox-livo.yaml @jomach @swestland85

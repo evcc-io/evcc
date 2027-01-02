@@ -36,11 +36,12 @@ import (
 // Em2Go charger implementation
 type Em2Go struct {
 	implement.Caps
-	log        *util.Logger
-	conn       *modbus.Connection
-	current    uint16
-	workaround bool
-	phases     int
+	log           *util.Logger
+	conn          *modbus.Connection
+	current       uint16
+	workaround    bool
+	phases        int
+	resendCurrent bool
 }
 
 const (
@@ -177,7 +178,20 @@ func (wb *Em2Go) Status() (api.ChargeStatus, error) {
 		return api.StatusNone, err
 	}
 
-	switch binary.BigEndian.Uint16(b) {
+	status := binary.BigEndian.Uint16(b)
+
+	// the charger only applies a current limit written once it has reached status C;
+	// a limit written right after the enable command is read back correctly but not
+	// followed, and reaching status C can take tens of seconds after enabling
+	if wb.resendCurrent && status == 4 {
+		if err := wb.setCurrent(wb.current); err != nil {
+			wb.log.ERROR.Println("resend current limit:", err)
+		} else {
+			wb.resendCurrent = false
+		}
+	}
+
+	switch status {
 	case 1: //Standby
 		return api.StatusA, nil
 	case
@@ -214,24 +228,23 @@ func (wb *Em2Go) Enable(enable bool) error {
 		return err
 	}
 
-	// re-set 1p if required
-	if wb.workaround && enable {
-		if wb.phases == 1 {
-			binary.BigEndian.PutUint16(b, uint16(wb.phases))
-			if _, err := wb.conn.WriteMultipleRegisters(em2GoRegPhases, 1, b); err != nil {
-				return err
-			}
-		}
-
-		// send default current
-		return wb.setCurrent(wb.current)
-	}
-
 	// experimental workaround for EM2GO home FW 1.4
 	// https://github.com/evcc-io/evcc/discussions/25940#discussioncomment-15221487
 	if !enable {
+		wb.resendCurrent = false
 		return wb.setCurrent(0)
 	}
+
+	// re-set 1p if required
+	if wb.workaround && wb.phases == 1 {
+		binary.BigEndian.PutUint16(b, uint16(wb.phases))
+		if _, err := wb.conn.WriteMultipleRegisters(em2GoRegPhases, 1, b); err != nil {
+			return err
+		}
+	}
+
+	// the current limit is re-sent by Status() once the charger reaches status C
+	wb.resendCurrent = true
 
 	return nil
 }

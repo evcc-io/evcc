@@ -3,6 +3,27 @@ products:
   - brand: EM2GO
     description:
       generic: Pro Power (OCPP/ONC)
+  - brand: EM2GO
+    description:
+      generic: EM011AC1OCPP
+  - brand: EM2GO
+    description:
+      generic: EM011AC1ONC
+  - brand: EM2GO
+    description:
+      generic: EM011AS0ONC
+  - brand: EM2GO
+    description:
+      generic: EM022AC1OCPP
+  - brand: EM2GO
+    description:
+      generic: EM022AC1ONC
+  - brand: EM2GO
+    description:
+      generic: EM022AS0OCPP
+  - brand: EM2GO
+    description:
+      generic: EM022AS0ONC
 capabilities: ["mA", "meter", "dim"]
 requirements:
   description:
