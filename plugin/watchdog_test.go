@@ -1,10 +1,12 @@
 package plugin
 
 import (
+	"context"
 	"errors"
 	"math/rand/v2"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -15,6 +17,7 @@ import (
 
 func TestWatchdogSetterConcurrency(t *testing.T) {
 	p := &watchdogPlugin{
+		ctx:     t.Context(),
 		log:     util.NewLogger("foo"),
 		timeout: 10 * time.Nanosecond,
 		clock:   clock.New(),
@@ -56,6 +59,7 @@ func TestWatchdogDeferredUpdate(t *testing.T) {
 	timeout := 60 * time.Second
 	c := clock.NewMock()
 	p := &watchdogPlugin{
+		ctx:      t.Context(),
 		log:      util.NewLogger("test"),
 		timeout:  timeout,
 		deferred: true,
@@ -101,6 +105,7 @@ func TestWatchdogCancelPendingDeferredUpdate(t *testing.T) {
 	timeout := 60 * time.Second
 	c := clock.NewMock()
 	p := &watchdogPlugin{
+		ctx:      t.Context(),
 		log:      util.NewLogger("test"),
 		timeout:  timeout,
 		deferred: true,
@@ -147,6 +152,7 @@ func TestWatchdogDelayBackwardCompatibility(t *testing.T) {
 	// Expected: All updates immediate
 
 	p := &watchdogPlugin{
+		ctx:      t.Context(),
 		log:      util.NewLogger("test"),
 		timeout:  60 * time.Second,
 		deferred: false, // explicitly false
@@ -178,6 +184,7 @@ func TestWatchdogResetStopsInflightTick(t *testing.T) {
 	// must not re-assert the old value after the reset value was written.
 	for iter := range 200 {
 		p := &watchdogPlugin{
+			ctx:     t.Context(),
 			log:     util.NewLogger("test"),
 			timeout: 2 * time.Millisecond,
 			clock:   clock.New(),
@@ -230,4 +237,35 @@ func TestNewWatchDogFromConfigTimeout(t *testing.T) {
 			require.Equal(t, time.Second, p.(*watchdogPlugin).timeout)
 		})
 	}
+}
+
+func TestWatchdogStopsWithContext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+
+		p := &watchdogPlugin{
+			ctx:     ctx,
+			log:     util.NewLogger("test"),
+			timeout: time.Minute,
+			clock:   clock.New(),
+		}
+
+		var calls atomic.Int32
+		set := p.setter(func(int) error {
+			calls.Add(1)
+			return nil
+		}, nil)
+
+		require.NoError(t, set(1))
+		time.Sleep(p.timeout)
+		synctest.Wait()
+		require.Greater(t, calls.Load(), int32(1), "watchdog rewrites")
+
+		cancel()
+		n := calls.Load()
+
+		time.Sleep(10 * p.timeout)
+		synctest.Wait()
+		require.Equal(t, n, calls.Load(), "watchdog stopped")
+	})
 }
