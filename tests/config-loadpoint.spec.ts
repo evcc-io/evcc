@@ -63,6 +63,7 @@ test.describe("charging loadpoint", async () => {
     await expect(lpModal).toContainText("“Solar Carport” was created and uses sensible defaults.");
 
     await lpModal.getByRole("link", { name: "Advanced configuration" }).click();
+    await expect(lpModal.getByLabel("Title")).toBeFocused();
     await expect(lpModal.getByLabel("Title")).toHaveValue("Solar Carport");
     await expect(lpModal.getByLabel("Title")).not.toHaveAttribute("placeholder");
     // verify defaults

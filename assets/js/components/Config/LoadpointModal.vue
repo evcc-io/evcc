@@ -1021,8 +1021,19 @@ export default {
 		chargerIsSinglePhase() {
 			this.updatePhases();
 		},
+		// create status and form replace the focused element
+		autoCreate() {
+			this.focusFirst();
+		},
+		autoCreateInProgress() {
+			this.focusFirst();
+		},
 	},
 	methods: {
+		focusFirst() {
+			if (!this.isModalVisible) return;
+			(this.$refs["modal"] as unknown as InstanceType<typeof GenericModal>).focusFirst();
+		},
 		resetThresholds() {
 			this.values.thresholds.enable.threshold = 0;
 			this.values.thresholds.disable.threshold = 0;
