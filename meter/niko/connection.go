@@ -70,7 +70,7 @@ func NewConnection(ctx context.Context, host, user, token, uuid string) (*Connec
 	}
 
 	for _, topic := range []string{TopicRsp, TopicEvt} {
-		if err := client.Listen(topic, c.handle); err != nil {
+		if err := client.Listen(ctx, topic, c.handle); err != nil {
 			return nil, err
 		}
 	}
