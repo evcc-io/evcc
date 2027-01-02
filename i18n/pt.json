@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Capacidade insuficiente.",
       "charging": "carregando",
+      "co2": "⌀ CO₂",
+      "configure": "Configurar agora",
       "discharging": "descarregando",
       "energy": "Energia",
       "gridCharge": "carga da rede",
@@ -41,7 +44,10 @@
       "holdCharge": "carga bloqueada",
       "holdDischarge": "descarga bloqueada",
       "ofTotal": "de {total}",
+      "perKWh": "por kWh",
       "power": "Potência",
+      "price": "Preço ⌀",
+      "pvShare": "Solar",
       "soc": "Carregar"
     },
     "combined": "Combinado",
@@ -179,8 +185,9 @@
       "meterNone": "Sem contador",
       "meterSelectionHelpDedicatedMeter": "Adicione um contador já existente a este circuito abaixo.",
       "meterSelectionHelpGridMeter": "Utiliza o contador de rede já existente na sua instalação.",
-      "meterSelectionHelpNoMeter": "É utilizada a soma de todos os pontos de carregamento.",
+      "meterSelectionHelpNoMeter": "Sem um medidor, a carga é calculada como a soma de todos os pontos de carregamento, aquecedores e subcircuitos atribuídos.",
       "meterSelectionLabel": "Seleção do contador",
+      "meterSelectionWarningNoMeter": "O consumo da casa não está incluído, pelo que os limites podem ser excedidos. Recomenda-se vivamente a utilização de um contador no circuito principal.",
       "parentCircuit": "Circuito principal",
       "template": "Circuito",
       "titleAdd": "Adicionar circuito",
@@ -191,7 +198,7 @@
       "addMainCircuit": "Adicionar circuito raiz",
       "addSubCircuit": "Adicionar circuito secundário",
       "assignHere": "Atribuir aqui",
-      "assignmentFailed": "Não foi possível salvar a tarefa. Tente novamente.",
+      "assignmentFailed": "Não foi possível guardar a atribuição. Tente novamente.",
       "description": "Garante que a soma de todos os pontos de carregamento e aquecedores conectados a um circuito não exceda os limites de potência e corrente configurados. Os circuitos podem ser aninhados para criar uma hierarquia.",
       "destination": "Circuito {title}",
       "dragHint": "Arraste para um circuito ou toque para selecionar.",
@@ -202,8 +209,10 @@
       "meterGrid": "Rede",
       "moveHere": "Mover para cá",
       "notAssigned": "Não atribuído",
+      "peakLimit": "Limite de pico da rede",
+      "restartRequired": "É necessário reiniciar.",
       "selectAssign": "Toque em um circuito para atribuir {title}.",
-      "selectMove": "Toque no circuito para mover {title}, ou na piscina para removê-lo.",
+      "selectMove": "Toque num circuito para mover {title}, ou na área de não atribuídos para o remover.",
       "title": "Gestão de Cargas",
       "usableMeters": "Referências dos contadores utilizáveis"
     },
@@ -257,7 +266,7 @@
       "amount": "Quantidade",
       "asleep": "em repouso",
       "broker": "Broker",
-      "bucket": "Bucket",
+      "bucket": "Bucket / Banco de Dados",
       "capacity": "Capacidade",
       "chargeStatus": "Estado",
       "chargeStatusA": "Desligado",
@@ -291,13 +300,17 @@
       "identifier": "Identificador RFID",
       "loginBlocked": "Limite de login atingido",
       "max": "max",
+      "maxACPower": "Potência AC máxima",
+      "maxChargePower": "Potência máxima de carga",
       "maxCurrent": "Corrente máxima",
+      "maxDischargePower": "Potência máxima de descarga",
       "maxPower": "Potência máxima",
       "messengers": "Serviços",
       "no": "não",
       "odometer": "Quilometragem",
       "org": "Organização",
       "outdoorTemp": "Temperatura exterior",
+      "peakLimit": "Limite de pico da rede",
       "phaseCurrents": "Corrente",
       "phasePowers": "Energia",
       "phaseVoltages": "Voltagem",
@@ -376,6 +389,7 @@
       "configuredDevices": "Dispositivos configurados",
       "description": "Configuração que permite o evcc comunicar com outros dispositivos compatíveis com EEBUS, como carregadores ou unidades de controlo do operador de rede. Toda a inicialização e geração de certificados é feita automaticamente na primeira inicialização.",
       "descriptionAdvanced": "Não são necessárias alterações. Somente altere se souber realmente o que está a fazer. Se mudar quer o SHIP-id ou os certificados, terá que emparelhar novamente os seus dispositivos.",
+      "disabled": "O EEBUS está desativado ({flag}). Os dispositivos não se podem ligar.",
       "interfaces": "Interfaces",
       "interfacesHelp": "Limitar as interfaces que o EEBUS pode usar para evitar problemas de comunicação. Deixar em branco para usar todas as interfaces. Um entrada por linha.",
       "noConfiguredDevices": "Não existem dispositivos configurados pela SKI.",
@@ -407,6 +421,8 @@
     "form": {
       "danger": "Perigo",
       "deprecated": "descontinuado",
+      "deviceValue": "Valor do dispositivo",
+      "deviceValueHint": "utilizado se vazio",
       "durationUnit": "Unidade de tempo para {label}",
       "example": "Exemplo",
       "optional": "opcional"
@@ -421,6 +437,7 @@
       "change": "Alterar",
       "clear": "Apagar",
       "close": "Fechar",
+      "configured": "Configurado",
       "confirmDisable": "Desativar este dispositivo? Será ignorado após o próximo reinício.",
       "confirmEnable": "Ativar novamente este dispositivo?",
       "confirmSave": "Existem modificações não guardadas. Guardar agora?",
@@ -433,6 +450,8 @@
       "disable": "Desativar",
       "disabled": "desativado",
       "dismiss": "Ignorar",
+      "dismissAll": "Rejeitar tudo",
+      "dismissed": "Rejeitado",
       "docsLink": "Ver documentação.",
       "dragHandle": "Arrastar",
       "dragItem": "Arrastável: {title}",
@@ -473,6 +492,8 @@
     },
     "hems": {
       "changeConfirm": "A configuração atual será removida. Deseja continuar?",
+      "countryHint": "Podem estar disponíveis mais funcionalidades, dependendo da sua localização.",
+      "countryHintLink": "Definir país",
       "csv": {
         "created": "Criado",
         "finished": "Terminado",
@@ -492,6 +513,16 @@
       "integrations": "Integrações",
       "lastEvent": "Mais recente {timeAgo}.",
       "noEvents": "Ainda não há eventos registados.",
+      "peakLimit": "Pico de importação da rede",
+      "peakLimitBelow": "Todos os dias deste mês estão abaixo do limite.",
+      "peakLimitCircuitHint": "É necessário configurar a gestão de cargas.",
+      "peakLimitCircuitHintLink": "Configurar",
+      "peakLimitDayMax": "máx. {power}",
+      "peakLimitDescription": "Nas tarifas baseadas na potência, parte da tarifa de rede depende da importação da rede mais elevada do mês num período de 15 minutos. A potência dos pontos de carregamento e aquecedores é reduzida para ficar abaixo deste valor. Se este for excedido, o novo pico passa a ser o limite até ao fim do mês, uma vez que será faturado de qualquer forma. O modo rápido ignora o limite e aceita um pico mais elevado.",
+      "peakLimitExceeded": "O limite foi excedido este mês.",
+      "peakLimitExceededDetail": "Em {date}, o limite foi excedido pela primeira vez. Foi aumentado para {power} até ao fim do mês.",
+      "peakLimitHint": "Limita a potência de carregamento e aquecimento para evitar picos da rede.",
+      "peakLimitIncomplete": "Alguns dias deste mês não têm dados.",
       "recordedEvents": "Eventos registados",
       "staticLimits": "Limites estáticos",
       "template": "Integração",
@@ -508,7 +539,7 @@
     "influx": {
       "description": "Escreve dados de carregamento e outras métricas no InfluxDB. Use o Grafana ou outras ferramentas para visualizar os dados.",
       "descriptionToken": "Verifique a documentação do InfluxDB para aprender a criar uma. https://docs.influxdata.com/influxdb/v2/admin/",
-      "labelBucket": "Bucket",
+      "labelBucket": "Bucket / Banco de dados",
       "labelCheckInsecure": "Permitir certificados auto-assinados",
       "labelDatabase": "Base de dados",
       "labelInsecure": "Validação do Certificado",
@@ -519,7 +550,7 @@
       "labelUser": "Nome do utilizador",
       "title": "InfluxDB",
       "v1Support": "Necessita apoio para o InfluxDB 1.x?",
-      "v2Support": "Voltar ao InfluxDB 2.x"
+      "v2Support": "Voltar ao InfluxDB 2+"
     },
     "loadpoint": {
       "addCharger": {
@@ -527,6 +558,7 @@
         "heating": "Adicionar dispositivo de aquecimento"
       },
       "addMeter": "Adicionar contador",
+      "addTempSensor": "Adicionar sensor de temperatura",
       "advancedConfig": "Configuração avançada",
       "cancel": "Cancelar",
       "chargerError": {
@@ -621,15 +653,17 @@
       "save": "Guardar",
       "solarShareReset": "Omitir os limites",
       "solarTitle": "Comportamento do excedente solar",
+      "tempSensorHelp": "Sensor externo. Substitui a temperatura indicada pelo dispositivo.",
+      "tempSensorLabel": "Sensor de temperatura dedicado",
       "temperatureRangeHelp": "Intervalo de visualização da barra de temperatura. Não afeta o controlo.",
       "temperatureRangeTitle": "Intervalo de temperatura",
       "thresholdDisableDelayHelp": "Para quando não houver excedente suficiente para {delay}.",
-      "thresholdDisableDelayLabel": "Desativar atraso",
+      "thresholdDisableDelayLabel": "Atraso de desativação",
       "thresholdDisableHelpInvalid": "Por favor utilize um valor positivo.",
       "thresholdDisableHelpPositive": "Para quando mais de {power} for usado da rede por {delay}.",
       "thresholdDisableLabel": "Desativar a energia da Rede",
       "thresholdEnableDelayHelp": "Inicia quando houver excedente suficiente para {delay}.",
-      "thresholdEnableDelayLabel": "Ativar atraso",
+      "thresholdEnableDelayLabel": "Atraso de ativação",
       "thresholdEnableHelpInvalid": "Por favor utilize um valor negativo.",
       "thresholdEnableHelpNegative": "Inicia quando {surplus} excedente estiver disponível por {delay}.",
       "thresholdEnableLabel": "Ativar a energia da Rede",
@@ -802,13 +836,19 @@
       "delayHint": "Tempo de espera opcional antes de cada acesso ao registo. Necessário apenas para dispositivos lentos.",
       "device": "Nome do dispositivo",
       "deviceHint": "Exemplo: /dev/ttyUSB0",
+      "encryption": "Encriptação",
+      "encryptionHintNone": "Ligação não encriptada. Utilizada pela maioria dos dispositivos.",
+      "encryptionHintTls": "Ligação encriptada. Aceita qualquer certificado do dispositivo, incluindo autoassinados.",
+      "encryptionHintVerified": "Ligação encriptada. O certificado do dispositivo tem de ser considerado fidedigno pelo sistema.",
+      "encryptionValueNone": "Nenhuma",
+      "encryptionValueVerified": "TLS, verificado",
       "host": "Endereço IP ou hostname",
       "hostHint": "Exemplo: 192.0.2.2",
       "id": "Modbus ID",
       "port": "Porta",
       "protocol": "Protocolo Modbus",
       "protocolHintRtu": "Ligação através de adaptador RS485 / Ethernet sem tradução de protocolo.",
-      "protocolHintTcp": "O dispositivo tem suporte LAN/WIFI nativo ou está ligado a um adaptador RS485 / Ethernet com tradução de protocolo.",
+      "protocolHintTcp": "O dispositivo possui suporte nativo para LAN/WiFi ou está conectado através de um adaptador RS485 para Ethernet com tradução de protocolo.",
       "protocolValueRtu": "RTU",
       "protocolValueTcp": "TCP",
       "timeout": "Tempo limite",
@@ -866,8 +906,15 @@
       "warningUrlPath": "A URL normalmente não precisa de um caminho. Tem a certeza de que está correto?"
     },
     "ocpp": {
+      "addForwarding": "Adicionar encaminhamento",
+      "disabled": "O servidor OCPP está desativado ({flag}). Os carregadores não se podem ligar.",
+      "forwardingStatus": {
+        "connected": "Conectado",
+        "connecting": "Conectando",
+        "waiting": "Aguardando a estação"
+      },
       "noChargers": "Não foram detectados carregadores OCPP.",
-      "stations": "Identificadores de estação",
+      "stations": "Carregadores OCPP",
       "stationsHelp": "Carregadores OCPP configurados e detetados. Para além do controlo local, é possível reencaminhar mensagens para um servidor externo (por exemplo, para efeitos de faturação).",
       "status": {
         "configured": "Não conectado",
@@ -875,15 +922,27 @@
         "unknown": "Desconhecido"
       },
       "title": "Servidor OCPP",
+      "unassigned": "Não atribuído",
       "url": "URL do Servidor",
       "urlHelp": "Copie este URL para a configuração do seu carregador. Consulte o manual do fabricante para obter mais detalhes. O carregador deve anexar automaticamente o seu identificador único (ID da estação) ao URL. Em casos raros, pode ser necessário especificar manualmente o identificador. Exemplo: `{url}`"
     },
     "ocppforwarder": {
-      "description": "Encaminhar as mensagens OCPP deste carregador para um servidor externo (plataforma de faturação, DSO, etc.), para além do evcc.",
+      "description": "Encaminhe as mensagens OCPP deste carregador para um servidor externo, por exemplo, uma plataforma de faturamento ou um serviço de relatórios.",
       "editTitle": "Redirecionamento OCPP",
       "labelCaCert": "Certificado do servidor (CA)",
       "labelCheckInsecure": "Permitir certificados autoassinados",
       "labelInsecure": "Validação do certificado",
+      "mode": {
+        "authorize": "Autorizar",
+        "control": "Controlar",
+        "help": {
+          "authorize": "Para faturação com cartões de carregamento (RFID). O servidor aprova e regista cada sessão de carregamento. Não pode enviar comandos para o carregador.",
+          "control": "Para operadores que gerenciam o carregador remotamente. O servidor aprova e registra as sessões de carregamento e pode enviar comandos como iniciar, parar ou alterar configurações. Esses comandos podem entrar em conflito com o controle de carregamento local.",
+          "report": "Para estatísticas e relatórios. O servidor recebe todos os dados de carregamento, mas não pode aprovar carregamentos nem enviar comandos."
+        },
+        "label": "Acesso",
+        "report": "Relatório"
+      },
       "password": "Password",
       "passwordHelp": "Para a autenticação HTTP básica no servidor upstream.",
       "status": "Estado",
@@ -971,12 +1030,15 @@
       "manualLogin": "Ou inicie sessão manualmente em {url} no seu navegador utilizando estas credenciais:",
       "noClients": "Ainda não há clientes. Ninguém pode ligar-se ainda.",
       "password": "Palavra-passe",
-      "passwordOnce": "Esta palavra-passe é apresentada apenas uma vez. Leia o código QR ou copie-a agora. Não poderá voltar a vê-la.",
+      "passwordOnce": "Esta palavra-passe é apresentada apenas uma vez. Leia o código QR, copie-o ou imprime-o agora. Não poderá voltar a vê-lo.",
+      "print": "Imprimir / PDF",
       "privacy": "Ao ativar esta funcionalidade, concorda com os nossos {0}.",
       "privacyLink": "política de privacidade",
       "qrInstall": "Instale a aplicação evcc para {ios} ou {android}.",
       "qrScan": "Digitalize o código com a câmara do seu smartphone para se ligar. Clique nele, se já estiver a utilizar o seu smartphone.",
       "removeClient": "Remover cliente",
+      "required": "Este dispositivo requer acesso remoto.",
+      "requiredEnable": "Habilitar acesso remoto.",
       "title": "Acesso remoto",
       "url": "URL pública",
       "username": "Nome de utilizador"
@@ -1029,14 +1091,32 @@
         "3p3w": "3 × {voltage} V sem neutro (3P3W)",
         "3p4w": "{voltage}/{lineVoltage} V com neutro (3P4W)",
         "description": {
-          "3p3w": "Rede sem condutor neutro. Corrente elétrica na Noruega e em algumas regiões da Bélgica.",
+          "3p3w": "Rede sem condutor neutro. Comum na Noruega e em algumas regiões da Bélgica.",
           "3p4w": "Rede elétrica mais comum com condutor neutro."
         },
         "label": "Conexão à rede"
       },
+      "location": {
+        "description": "Deteta qual o veículo que está em casa. Sugestão para tarifas e previsões. Pesquisa de endereços por {provider}.",
+        "label": "Localização",
+        "map": "Mapa",
+        "placeholder": "Endereço ou coordenadas",
+        "radius": "Os veículos num raio de {distance} são considerados em casa.",
+        "showMap": "Ver no mapa",
+        "unresolved": "Escolha uma sugestão ou introduza coordenadas."
+      },
       "siteTitle": {
         "description": "Exibido no ecrã principal e no separador do navegador.",
         "label": "Título"
+      },
+      "timezone": {
+        "description": "Todos os horários são exibidos e programados neste fuso horário, em todos os dispositivos.",
+        "invalid": "Fuso horário desconhecido.",
+        "label": "Fuso horário",
+        "notice": "Fuso horário não definido",
+        "system": "Fuso horário do sistema ({timezone})",
+        "systemUnknown": "Fuso horário do sistema",
+        "warning": "Ainda não configurado. Selecione o fuso horário do seu site e guarde."
       },
       "title": "Localização"
     },
@@ -1077,8 +1157,15 @@
           "confirmationButton": "Descarregar cópia de segurança",
           "confirmationText": "Descarregar o ficheiro da base de dados.",
           "description": "Faça uma cópia de segurança dos seus dados para um ficheiro. Este ficheiro pode ser utilizado para restaurar os seus dados em caso de falha do sistema.",
+          "encrypt": "Encriptar cópia de segurança",
+          "encryptAdminPassword": "Protegida com a sua palavra-passe de administrador. Precisa desta palavra-passe para restaurar a cópia de segurança.",
+          "encryptBackupPassword": "Protegida com a palavra-passe abaixo. Precisa desta palavra-passe para restaurar a cópia de segurança.",
+          "encryptDisabled": "O ficheiro contém as suas palavras-passe e tokens de acesso em formato legível.",
           "title": "Cópia de segurança"
         },
+        "backupPassword": "Palavra-passe da cópia de segurança",
+        "backupPasswordRepeat": "Repetir palavra-passe",
+        "backupPasswordSpaces": "A palavra-passe não pode começar nem terminar com um espaço.",
         "cancel": "Cancelar",
         "description": "Efetuar cópias de segurança, restaurar e repor os seus dados. Útil se pretender transferir os seus dados para outro sistema.",
         "note": "Nota: Todas as ações acima afetam apenas os dados da sua base de dados. O ficheiro de configuração evcc.yaml permanece inalterado.",
@@ -1097,6 +1184,8 @@
         },
         "restore": {
           "action": "Restaurar...",
+          "backupPasswordHelp": "A cópia de segurança está encriptada. Introduza a palavra-passe utilizada quando foi criada.",
+          "backupPasswordInvalid": "A palavra-passe da cópia de segurança está incorreta.",
           "confirmationButton": "Restaurar e reiniciar",
           "confirmationText": "Isto irá substituir toda a sua base de dados. Certifique-se de que descarregou primeiro uma cópia de segurança.",
           "description": "Restaurar os seus dados a partir de um ficheiro de cópia de segurança. Isto irá substituir todos os seus dados actuais.",
@@ -1199,6 +1288,13 @@
       "description": "Configure a partilha de dados para ajudar a melhorar o evcc. A sua privacidade é importante para nós e a participação é totalmente opcional.",
       "title": "Telemetria"
     },
+    "tempsensor": {
+      "generic": "Integrações genéricas",
+      "specific": "Integrações específicas",
+      "template": "Fabricante",
+      "titleAdd": "Adicionar sensor de temperatura",
+      "titleEdit": "Editar sensor de temperatura"
+    },
     "title": {
       "description": "Exibido no menu principal e na barra do navegador.",
       "label": "Nome",
@@ -1224,8 +1320,10 @@
   },
   "energy": {
     "battery": {
-      "charged": "Carga",
-      "discharged": "Descarga"
+      "charge": "Carga",
+      "charged": "Carregado",
+      "discharge": "Descarga",
+      "discharged": "Descarregado"
     },
     "consumers": {
       "chart": {
@@ -1244,24 +1342,41 @@
     },
     "direction": {
       "battery": {
-        "energy": "carregado",
-        "returnEnergy": "descarregado"
+        "energy": "Carregado",
+        "returnEnergy": "Descarregado"
+      },
+      "consumer": {
+        "energy": "Consumido"
       },
       "grid": {
-        "energy": "importado",
-        "returnEnergy": "exportado"
+        "energy": "Importado",
+        "returnEnergy": "Exportado"
+      },
+      "heating": {
+        "energy": "Consumido"
+      },
+      "loadpoint": {
+        "energy": "Carregado"
       },
       "meter": {
         "energy": "Energia",
         "returnEnergy": "Energia (inversa)"
+      },
+      "pv": {
+        "energy": "Produzido"
       }
     },
-    "empty": "Não há dados de energia disponíveis para este período.",
+    "empty": {
+      "description": "Não há dados de energia para este período.",
+      "descriptionCurrent": "Ainda não há dados de energia. Os valores serão exibidos assim que as primeiras medições forem registradas.",
+      "showCurrent": "Mostrar período atual"
+    },
     "flow": {
       "battery": "Bateria",
       "batteryCharge": "Carga da bateria",
       "batteryDischarge": "Descarga da bateria",
       "charging": "Carregando",
+      "directUse": "Uso direto",
       "export": "Exportação prá rede",
       "grid": "Importação da rede",
       "heating": "Aquecimento",
@@ -1269,6 +1384,7 @@
       "overview": "Visão geral",
       "pv": "Produção",
       "title": "Fluxo de energia",
+      "totalConsumption": "Consumo total",
       "usage": "Uso",
       "withdrawal": "Cancelamento"
     },
@@ -1295,7 +1411,7 @@
     },
     "production": {
       "above": "{value} acima",
-      "accuracy": "Precisão da previsão",
+      "accuracy": "Precisão",
       "below": "{value} abaixo",
       "deviation": "Desvio",
       "expectedTomorrow": "esperado amanhã",
@@ -1307,8 +1423,9 @@
     },
     "socTemp": {
       "charged": "carregado",
-      "soc": "carga",
-      "temperature": "temperatura",
+      "power": "Potência",
+      "soc": "Carga",
+      "temperature": "Temperatura",
       "used": "usado"
     },
     "sources": {
@@ -1325,16 +1442,18 @@
       "total": "Total"
     },
     "stat": {
-      "autarky": "Autarquia",
+      "autarky": "Autossuficiência",
       "co2Saved": "CO₂ economizado",
-      "co2SavedTooltip": "Em comparação com a {energy} consumida da rede elétrica.",
+      "co2SavedTooltip": "Comparado com {energy} na intensidade média de CO₂ da rede neste período.",
       "configure": "Configure agora",
+      "fromGrid": "{value} da rede elétrica",
       "noCo2": "Sem dados de CO₂.",
       "noPrice": "Sem dados de preço.",
       "savings": "Poupança",
-      "savingsTooltip": "Em comparação com a compra da {energy} consumida da rede elétrica.",
+      "savingsTooltip": "Comparado com {energy} ao preço médio da rede elétrica neste período.",
       "versus": "{value} vs. {reference}"
     },
+    "summary": "Resumo",
     "title": "Energia"
   },
   "footer": {
@@ -1342,9 +1461,9 @@
       "greenEnergy": "Solar",
       "greenEnergySub1": "carregado com evcc",
       "greenEnergySub2": "desde Outubro de 2022",
-      "greenShare": "Parte solar",
-      "greenShareSub1": "energia fornecida por",
-      "greenShareSub2": "solar e bateria doméstica",
+      "greenShare": "Autossuficiência",
+      "greenShareSub1": "parte de",
+      "greenShareSub2": "energia autoproduzida",
       "power": "Energia de carga",
       "powerSub1": "{activeClients} de {totalClients} utilizadores",
       "powerSub2": "estão a carregar.",
@@ -1446,6 +1565,7 @@
     "price": {
       "average": "Média",
       "constant": "Preço",
+      "estimate": "estimativa",
       "lowestHour": "Horário mais barato",
       "range": "Intervalo"
     },
@@ -1477,6 +1597,7 @@
     "cancel": "Cancelar",
     "download": "Descarregar",
     "error": "Erro",
+    "loading": "Carregando",
     "none": "nenhum",
     "note": "Nota:",
     "warning": "Aviso"
@@ -1628,7 +1749,7 @@
         "continuousPriceDescription": "Seleciona a série de intervalos de tempo não interrompidos mais económica.",
         "disabledDescription": "Requer uma tarifa dinâmica ou uma previsão de CO₂.",
         "label": "Otimização",
-        "optimizerDescription": "O {optimizer} seleciona os slots mais baratos. Isso pode resultar em múltiplos inícios e paradas."
+        "optimizerDescription": "O {optimizer} escolhe sempre os períodos mais baratos, o que pode interromper o carregamento. Para um carregamento contínuo, limite o controlo automático a “Bateria doméstica”."
       },
       "planNumber": "Plano {number}",
       "precondition": {
@@ -1645,7 +1766,8 @@
       "repeatingPlans": "Repetição de planos",
       "selectAll": "Selecionar tudo",
       "strategy": {
-        "label": "Estratégia"
+        "label": "Estratégia",
+        "optimizerHint": "O {optimizer} ainda não leva em consideração a configuração de otimização e sempre escolhe os slots mais baratos. Limite o controle automático à \"Bateria doméstica\" se necessário."
       },
       "time": "Hora",
       "title": "Plano",
@@ -1671,8 +1793,9 @@
       "forecast": "Previsões",
       "forecastTooltip": "previsão: produção solar restante de hoje",
       "gridImport": "Importação da rede",
+      "heaters": "Aquecedor | Aquecedores",
       "homePower": "Consumo",
-      "loadpoints": "Carregador | Carregador | {count} Carregadores",
+      "loadpoints": "Carregador | Carregadores",
       "loadpointsLimit": "limite {limit}",
       "noEnergy": "Sem dados",
       "pv": "Sistema fotovoltaico",
@@ -1684,6 +1807,8 @@
     "heatingStatus": {
       "charging": "A aquecer…",
       "connected": "Standby.",
+      "feedinPriorityPausing": "O aquecimento foi interrompido para maximizar a injeção de energia na rede.",
+      "feedinPriorityReducing": "O aquecimento foi reduzido ao mínimo para maximizar a injeção de energia na rede.",
       "minTemp": "Aquecimento mínimo até {temp}.",
       "suggestionStartTooltip": "O otimizador recomenda que se ligue o aquecimento agora.",
       "suggestionStopTooltip": "O otimizador recomenda interromper o aquecimento.",
@@ -1699,18 +1824,22 @@
       "avgPrice": "Preço ⌀",
       "charged": "Carregado",
       "co2": "CO₂",
+      "consumed": "Consumido",
       "duration": "Duração",
       "emission": "Emissões",
       "fallbackName": "Posto de Carregamento",
       "finished": "Tempo de finalização",
       "last24hEnergy": "Últimas 24 horas",
+      "last24hShort": "24h",
       "last7dEnergy": "Últimos 7 dias",
+      "last7dShort": "7d",
       "phasesMismatch": "Estão ativas mais fases do que as configuradas. Verifique a configuração das fases.",
       "power": "Potência",
       "price": "Custo",
       "remaining": "Tempo restante",
       "remoteDisabledHard": "{source}: desativado",
       "remoteDisabledSoft": "{source}: carregamento PV adaptável desativado",
+      "session": "Sessão",
       "solar": "Solar",
       "todayEnergy": "Hoje"
     },
@@ -1884,6 +2013,7 @@
       "disconnected": "Desligado.",
       "feedinPriorityNextStart": "As taxas de alimentação elevadas começam em {duration}.",
       "feedinPriorityPausing": "Carregamento solar pausado para maximizar a alimentação.",
+      "feedinPriorityReducing": "A carga foi reduzida ao mínimo para maximizar a injeção de energia na rede.",
       "finished": "Concluído.",
       "minCharge": "Recarga mínima até {soc}.",
       "optimizerControlledTooltip": "Controlo automático. O otimizador inicia e para o carregamento.",
@@ -1899,6 +2029,7 @@
       "vehicleLimit": "Limite dos veículos",
       "vehicleLimitReached": "Limite de veículo atingido.",
       "waitForAuthorization": "Conectado. À espera de autorização…",
+      "waitForCharger": "Ligado. A aguardar carregador…",
       "waitForVehicle": "Pronto. A aguardar veículo…",
       "welcome": "Carga inicial curta para confirmar a ligação."
     },
@@ -1931,7 +2062,8 @@
       "dismiss": "Ignorar",
       "legacyTariffs": "Configuração tarifária velha em uso.",
       "progress": "{done} de {total} concluído",
-      "title": "Conclua a configuração"
+      "suggestions": "1 sugestão | {count} sugestões",
+      "title": "Sua configuração"
     },
     "control": {
       "description": "Comece com o primeiro. Mais poderão ser adicionados posteriormente na página de configuração.",
@@ -2019,7 +2151,7 @@
   },
   "sessions": {
     "addedRange": "Autonomia",
-    "avgPower": "Potência",
+    "avgPower": "Potência ⌀",
     "avgPrice": "Preço ⌀",
     "chargeDuration": "Duração",
     "chargedSoc": "Carga",
@@ -2135,7 +2267,7 @@
       "show": "Mostrar {title}"
     },
     "sponsorToken": {
-      "expires": "O seu token de Apoiante (Sponsor) expira em {inXDays}.",
+      "expires": "Seu token de patrocinador expira em {inXDays}.",
       "expiresUpdateUi": "{getNewToken} e atualize-o aqui.",
       "expiresUpdateYaml": "{getNewToken} e atualize-o no seu evcc.yaml.",
       "getNewToken": "Adquira um novo",
@@ -2185,8 +2317,13 @@
     "activeHoursLabel": "Tempo ativo",
     "batteryDescription": "Descarrega a bateria doméstica para a rede enquanto a tarifa de injeção for elevada.",
     "description": "Faz uma pausa no carregamento quando os preços são elevados para dar prioridade à alimentação rentável da rede.",
+    "descriptionAlwaysCharge": "Reduz o carregamento ao mínimo durante períodos de preços elevados para priorizar a injeção lucrativa na rede elétrica. O carregamento não é interrompido enquanto a opção \"Carregar sempre\" estiver ativada.",
+    "descriptionAlwaysChargeHeating": "Reduz o aquecimento ao mínimo durante períodos de preços elevados para priorizar a injeção lucrativa na rede elétrica. O aquecimento não é interrompido enquanto a opção \"Aquecimento constante\" estiver ativada.",
+    "descriptionHeating": "Suspende o aquecimento durante períodos de preços elevados para priorizar a injeção lucrativa na rede elétrica.",
+    "pausedHoursLabel": "Em pausa",
     "priceLabel": "Taxa de alimentação",
     "priceLimit": "Limite de alimentação",
+    "reducedHoursLabel": "Reduzido",
     "resetWarning": "Não está configurada uma tarifa de aquisição dinâmica. No entanto, existe ainda um limite de {limit}. Limpar a sua configuração?",
     "title": "Prioridade de alimentação"
   },

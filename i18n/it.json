@@ -33,7 +33,9 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Capacità mancante.",
       "charging": "ricarica",
+      "configure": "Configura ora",
       "discharging": "scarica",
       "energy": "Energia",
       "gridCharge": "Carica da rete",
@@ -42,6 +44,8 @@
       "holdDischarge": "Scarica inibita",
       "ofTotal": "di {total}",
       "power": "Potenza batteria",
+      "price": "⌀ Prezzo",
+      "pvShare": "Solare",
       "soc": "Carica"
     },
     "combined": "Combinata",
@@ -181,6 +185,7 @@
       "meterSelectionHelpGridMeter": "Utilizza il contatore di rete esistente della tua installazione.",
       "meterSelectionHelpNoMeter": "Viene utilizzata la somma di tutti i contatori di carica.",
       "meterSelectionLabel": "Selezione del contatore",
+      "meterSelectionWarningNoMeter": "Il consumo della casa non è incluso, quindi i limiti possono essere superati. Per il circuito principale si consiglia vivamente di usare un contatore.",
       "parentCircuit": "Circuito principale",
       "template": "Circuito",
       "titleAdd": "Aggiungi circuito",
@@ -202,6 +207,8 @@
       "meterGrid": "Rete",
       "moveHere": "Sposta qui",
       "notAssigned": "Non assegnato",
+      "peakLimit": "Limite picco di rete",
+      "restartRequired": "Riavvio necessario.",
       "selectAssign": "Tocca un circuito per assegnare {title}.",
       "selectMove": "Tocca un circuito per spostare {title} oppure l'area sottostante per rimuovere l'assegnazione.",
       "title": "Gestione del carico",
@@ -291,13 +298,17 @@
       "identifier": "Identificatore RFID",
       "loginBlocked": "Limite login raggiunto",
       "max": "max",
+      "maxACPower": "Potenza AC max.",
+      "maxChargePower": "Potenza di carica max.",
       "maxCurrent": "Corrente massima",
+      "maxDischargePower": "Potenza di scarica max.",
       "maxPower": "Potenza massima",
       "messengers": "Servizi",
       "no": "no",
       "odometer": "Chilometraggio",
       "org": "Organizzazione",
       "outdoorTemp": "Temperatura esterna",
+      "peakLimit": "Limite picco di rete",
       "phaseCurrents": "Corrente",
       "phasePowers": "Potenza",
       "phaseVoltages": "Voltaggio",
@@ -376,6 +387,7 @@
       "configuredDevices": "Dispositivi configurati",
       "description": "Configurazione che consente a evcc di comunicare con dispositivi compatibili con EEBus, come i caricabatterie o un'unità di controllo del gestore della rete. Tutte le inizializzazioni e la generazione dei certificati necessari vengono eseguite automaticamente al primo avvio.",
       "descriptionAdvanced": "Non sono necessarie modifiche. Apportate modifiche solo se sapete esattamente cosa state facendo. Se modificate lo SHIP-id o i certificati, dovrete associare nuovamente i dispositivi.",
+      "disabled": "EEBUS è disabilitato ({flag}). I dispositivi non possono connettersi.",
       "interfaces": "Interfacce",
       "interfacesHelp": "Limita le interfacce di rete che EEBus deve utilizzare per evitare problemi di comunicazione. Lascia il campo vuoto per utilizzare tutte le interfacce. Un solo valore per riga.",
       "noConfiguredDevices": "Nessun dispositivo configurato da SKI.",
@@ -407,6 +419,8 @@
     "form": {
       "danger": "Pericolo",
       "deprecated": "deprecato",
+      "deviceValue": "Valore del dispositivo",
+      "deviceValueHint": "usato se vuoto",
       "durationUnit": "Unità di tempo per {label}",
       "example": "Esempio",
       "optional": "facoltativo"
@@ -421,6 +435,7 @@
       "change": "Cambia",
       "clear": "Cancella",
       "close": "Chiudi",
+      "configured": "Configurato",
       "confirmDisable": "Vuoi disabilitare questo dispositivo? Verrà ignorato al prossimo riavvio.",
       "confirmEnable": "Vuoi abilitare di nuovo questo dispositivo?",
       "confirmSave": "Sono presenti modifiche non salvate. Salvare ora?",
@@ -433,6 +448,8 @@
       "disable": "Disabilita",
       "disabled": "disabilitato",
       "dismiss": "Ignora",
+      "dismissAll": "Ignora tutti",
+      "dismissed": "Ignorati",
       "docsLink": "Vedi la documentazione.",
       "dragHandle": "Maniglia di trascinamento",
       "dragItem": "Trascinabile: {title}",
@@ -473,6 +490,8 @@
     },
     "hems": {
       "changeConfirm": "La configurazione esistente sarà eliminata. Continuare?",
+      "countryHint": "A seconda della tua posizione potrebbero essere disponibili altre funzioni.",
+      "countryHintLink": "Imposta paese",
       "csv": {
         "created": "Creato",
         "finished": "Finito",
@@ -492,10 +511,19 @@
       "integrations": "Integrazioni",
       "lastEvent": "Più recente {timeAgo}.",
       "noEvents": "Nessun evento registrato finora.",
+      "peakLimit": "Picco di prelievo dalla rete",
+      "peakLimitBelow": "Tutti i giorni di questo mese sono sotto il limite.",
+      "peakLimitCircuitHint": "La gestione del carico deve essere configurata.",
+      "peakLimitCircuitHintLink": "Configura",
+      "peakLimitDescription": "Con le tariffe basate sulla potenza, parte degli oneri di rete dipende dal prelievo dalla rete più alto del mese, misurato su 15 minuti. Punti di ricarica e riscaldatori vengono ridotti per restare sotto questo valore. Se viene superato, il nuovo picco vale come limite fino alla fine del mese, poiché viene comunque fatturato. La modalità Veloce ignora il limite e accetta un picco più alto.",
+      "peakLimitExceeded": "Il limite è stato superato questo mese.",
+      "peakLimitExceededDetail": "Il limite è stato superato per la prima volta in data {date}. È stato aumentato a {power} fino alla fine del mese.",
+      "peakLimitHint": "Limita la potenza di carica e di riscaldamento per evitare picchi di prelievo dalla rete.",
+      "peakLimitIncomplete": "Per alcuni giorni di questo mese mancano i dati.",
       "recordedEvents": "Eventi registrati",
       "staticLimits": "Limiti statici",
       "template": "Integrazione",
-      "title": "Limite prelievo da rete",
+      "title": "Limite esterno",
       "type": {
         "custom": "Integrazioni definite dall'utente",
         "relay": "Integrazione definita dall'utente (relè)"
@@ -527,6 +555,7 @@
         "heating": "Aggiungi dispositivo di riscaldamento"
       },
       "addMeter": "Aggiungi contatore energetico dedicato",
+      "addTempSensor": "Aggiungi sensore di temperatura",
       "advancedConfig": "Configurazione avanzata",
       "cancel": "Annulla",
       "chargerError": {
@@ -567,7 +596,7 @@
           "description": "Media degli ultimi giorni. Per dispositivi con lo stesso schema ogni giorno.",
           "label": "Media giornaliera"
         },
-        "defaultGroup": "Dispositivo principale",
+        "defaultGroup": "Predefinito del dispositivo",
         "description": "Come l'ottimizzatore prevede la domanda dai consumi passati.",
         "label": "Profilo",
         "noTempTariff": "Richiede le previsioni della temperatura.",
@@ -591,7 +620,7 @@
       "maxCurrentHelp": "Deve essere maggiore della corrente minima.",
       "maxCurrentLabel": "Corrente massima",
       "maxTempHelp": "Deve essere maggiore della temperatura minima.",
-      "maxTempLabel": "Temperature massima",
+      "maxTempLabel": "Temperatura massima",
       "minCurrentHelp": "Scendere al di sotto dei 6A solo se si sa quello che si sta facendo.",
       "minCurrentLabel": "Corrente minima",
       "minTempLabel": "Temperatura minima",
@@ -621,6 +650,8 @@
       "save": "Salva",
       "solarShareReset": "Rimuovi soglie",
       "solarTitle": "Comportamento con surplus solare",
+      "tempSensorHelp": "Sensore esterno. Sostituisce la temperatura comunicata dal dispositivo.",
+      "tempSensorLabel": "Sensore di temperatura dedicato",
       "temperatureRangeHelp": "Intervallo di visualizzazione per la barra delle temperature. Non influisce sul controllo.",
       "temperatureRangeTitle": "Intervallo temperature",
       "thresholdDisableDelayHelp": "Si ferma quando il surplus non è sufficiente per {delay}.",
@@ -802,6 +833,12 @@
       "delayHint": "Tempo di attesa facoltativo prima di ogni accesso ai registri. Necessario solo per dispositivi lenti.",
       "device": "Nome del dispositivo",
       "deviceHint": "Esempio: /dev/ttyUSB0",
+      "encryption": "Crittografia",
+      "encryptionHintNone": "Connessione non crittografata. Usata dalla maggior parte dei dispositivi.",
+      "encryptionHintTls": "Connessione crittografata. Accetta qualsiasi certificato del dispositivo, anche self-signed.",
+      "encryptionHintVerified": "Connessione crittografata. Il certificato del dispositivo deve essere ritenuto attendibile dal sistema.",
+      "encryptionValueNone": "Nessuna",
+      "encryptionValueVerified": "TLS, verificato",
       "host": "Indirizzo IP o hostname",
       "hostHint": "Esempio: 192.0.2.2",
       "id": "Modbus ID",
@@ -866,6 +903,13 @@
       "warningUrlPath": "L'URL di solito non ha bisogno di un percorso. Sei sicuro che sia corretto?"
     },
     "ocpp": {
+      "addForwarding": "Aggiungi inoltro",
+      "disabled": "Il server OCPP è disabilitato ({flag}). I caricabatterie non possono connettersi.",
+      "forwardingStatus": {
+        "connected": "Connesso",
+        "connecting": "Connessione in corso",
+        "waiting": "In attesa della stazione"
+      },
       "noChargers": "Nessun caricatore OCPP rilevato.",
       "stations": "ID stazione",
       "stationsHelp": "Caricabatterie OCPP configurati e rilevati. Oltre al controllo locale, puoi inoltrare i messaggi a un server esterno (es. per la fatturazione).",
@@ -875,6 +919,7 @@
         "unknown": "Sconosciuto"
       },
       "title": "Server OCPP",
+      "unassigned": "Non assegnato",
       "url": "URL del server",
       "urlHelp": "Copia questo URL nella configurazione del caricabatterie. Per ulteriori dettagli, consulta il manuale del produttore. Il caricabatterie dovrebbe aggiungere automaticamente il proprio identificativo univoco (ID stazione) all'URL. In rari casi, potrebbe essere necessario specificare manualmente l'identificativo. Esempio: `{url}`"
     },
@@ -884,6 +929,16 @@
       "labelCaCert": "Certificato server (CA)",
       "labelCheckInsecure": "Permetti certificati self-signed",
       "labelInsecure": "Validazione certificato",
+      "mode": {
+        "authorize": "Autorizzazione",
+        "control": "Controllo",
+        "help": {
+          "authorize": "Per la fatturazione con tessere di ricarica (RFID). Il server approva ogni sessione di ricarica e la registra. Non può inviare comandi al caricabatterie.",
+          "control": "Per gli operatori che gestiscono il caricabatterie da remoto. Il server approva e registra le sessioni di ricarica e può inviare comandi come avvio, arresto o modifica delle impostazioni. I comandi possono entrare in conflitto con il controllo locale della ricarica.",
+          "report": "Per statistiche e report. Il server riceve tutti i dati di ricarica, ma non può approvare la ricarica né inviare comandi."
+        },
+        "label": "Accesso"
+      },
       "password": "Password",
       "passwordHelp": "Per l'autenticazione HTTP Basic verso il server upstream.",
       "status": "Stato",
@@ -978,6 +1033,8 @@
       "qrInstall": "Installa l'app di evcc per {ios} o {android}.",
       "qrScan": "Scansiona il codice con la fotocamera del tuo telefono per connetterti. Clickaci sopra, se stai già usando il tuo telefono.",
       "removeClient": "Rimuovi client",
+      "required": "Questo dispositivo richiede l'accesso remoto.",
+      "requiredEnable": "Abilita accesso remoto.",
       "title": "Accesso remoto",
       "url": "URL pubblico",
       "username": "Nome utente"
@@ -1035,9 +1092,27 @@
         },
         "label": "Connessione alla rete"
       },
+      "location": {
+        "description": "Rileva quale veicolo è a casa. Suggerita per tariffe e previsioni. Ricerca indirizzi tramite {provider}.",
+        "label": "Posizione",
+        "map": "Mappa",
+        "placeholder": "Indirizzo o coordinate",
+        "radius": "I veicoli entro {distance} sono considerati a casa.",
+        "showMap": "Mostra su mappa",
+        "unresolved": "Scegli un suggerimento o inserisci le coordinate."
+      },
       "siteTitle": {
         "description": "Visualizzato nella schermata principale e nella scheda del browser.",
         "label": "Titolo"
+      },
+      "timezone": {
+        "description": "Tutti gli orari vengono visualizzati e programmati in questo fuso orario, su ogni dispositivo.",
+        "invalid": "Fuso orario sconosciuto.",
+        "label": "Fuso orario",
+        "notice": "Fuso orario mancante",
+        "system": "Fuso orario di sistema ({timezone})",
+        "systemUnknown": "Fuso orario di sistema",
+        "warning": "Non ancora impostato. Seleziona il fuso orario del tuo sito e salva."
       },
       "title": "Sito"
     },
@@ -1078,8 +1153,15 @@
           "confirmationButton": "Scarica il backup",
           "confirmationText": "Scarica il file del database.",
           "description": "Eseguire il backup dei dati in un file. Questo file può essere utilizzato per ripristinare i dati in caso di guasto del sistema.",
+          "encrypt": "Crittografa backup",
+          "encryptAdminPassword": "Protetto con la tua password di amministratore. Questa password è necessaria per ripristinare il backup.",
+          "encryptBackupPassword": "Protetto con la password qui sotto. Questa password è necessaria per ripristinare il backup.",
+          "encryptDisabled": "Il file contiene le tue password e i token di accesso in forma leggibile.",
           "title": "Backup"
         },
+        "backupPassword": "Password del backup",
+        "backupPasswordRepeat": "Ripeti password",
+        "backupPasswordSpaces": "La password non può iniziare o finire con uno spazio.",
         "cancel": "Annulla",
         "description": "Esegui il backup, il ripristino e il reset dei tuoi dati. Utile se desideri trasferire i tuoi dati su un altro sistema.",
         "note": "Nota: tutte le azioni sopra indicate hanno effetto solo sui dati del database. Il file di configurazione evcc.yaml rimane invariato.",
@@ -1098,6 +1180,8 @@
         },
         "restore": {
           "action": "Ripristina...",
+          "backupPasswordHelp": "Il backup è crittografato. Inserisci la password usata al momento della creazione.",
+          "backupPasswordInvalid": "La password del backup non è corretta.",
           "confirmationButton": "Ripristina e riavvia",
           "confirmationText": "Questo sovrascriverà l'intero database. Assicurati di aver prima scaricato un backup.",
           "description": "Ripristina i tuoi dati da un file di backup. Questa operazione sovrascriverà tutti i tuoi dati attuali.",
@@ -1200,6 +1284,13 @@
       "description": "Configura la condivisione dei dati per contribuire a migliorare evcc. La tua privacy è importante per noi e la partecipazione è completamente facoltativa.",
       "title": "Telemetria"
     },
+    "tempsensor": {
+      "generic": "Integrazioni generiche",
+      "specific": "Integrazioni specifiche",
+      "template": "Produttore",
+      "titleAdd": "Aggiungi sensore di temperatura",
+      "titleEdit": "Modifica sensore di temperatura"
+    },
     "title": {
       "description": "Visualizzato nella schermata principale e nella scheda del browser.",
       "label": "Titolo",
@@ -1225,7 +1316,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Carica",
       "charged": "Caricati",
+      "discharge": "Scarica",
       "discharged": "Scaricati"
     },
     "consumers": {
@@ -1259,6 +1352,9 @@
       "meter": {
         "energy": "Energia",
         "returnEnergy": "Energia (inversa)"
+      },
+      "pv": {
+        "energy": "Prodotti"
       }
     },
     "empty": {
@@ -1271,6 +1367,7 @@
       "batteryCharge": "Carica della batteria",
       "batteryDischarge": "Scarica della batteria",
       "charging": "Ricarica",
+      "directUse": "Uso diretto",
       "export": "Immissione in rete",
       "grid": "Prelievo dalla rete",
       "heating": "Riscaldamento",
@@ -1278,6 +1375,7 @@
       "overview": "Riepilogo",
       "pv": "Produzione",
       "title": "Flusso di energia",
+      "totalConsumption": "Consumo totale",
       "usage": "Utilizzo",
       "withdrawal": "Prelievo"
     },
@@ -1642,7 +1740,7 @@
         "continuousPriceDescription": "Sceglie la serie continua di fasce più economica.",
         "disabledDescription": "Richiede una tariffa dinamica o una previsione di CO₂.",
         "label": "Ottimizzazione",
-        "optimizerDescription": "L'{optimizer} seleziona gli slot più economici. Potrebbe comportare avvii e arresti multipli."
+        "optimizerDescription": "L'{optimizer} sceglie sempre le fasce orarie più economiche, il che può interrompere la ricarica. Per una ricarica continua, limita il controllo automatico a \"Batteria domestica\"."
       },
       "planNumber": "Piano {number}",
       "precondition": {
@@ -1700,6 +1798,8 @@
     "heatingStatus": {
       "charging": "Scaldando…",
       "connected": "In attesa.",
+      "feedinPriorityPausing": "Riscaldamento sospeso per massimizzare l'immissione in rete.",
+      "feedinPriorityReducing": "Riscaldamento ridotto al minimo per massimizzare l'immissione in rete.",
       "minTemp": "Riscaldamento minimo fino a {temp}.",
       "suggestionStartTooltip": "L'ottimizzatore consiglia di riscaldare ora.",
       "suggestionStopTooltip": "L'ottimizzatore consiglia di sospendere il riscaldamento.",
@@ -1903,6 +2003,7 @@
       "disconnected": "Disconnesso.",
       "feedinPriorityNextStart": "Le tariffe elevate di immissione in rete iniziano in {duration}.",
       "feedinPriorityPausing": "Ricarica solare sospesa per massimizzare l'immissione in rete.",
+      "feedinPriorityReducing": "Ricarica ridotta al minimo per massimizzare l'immissione in rete.",
       "finished": "Finito.",
       "minCharge": "Ricarica minima a {soc}.",
       "optimizerControlledTooltip": "Controllo automatico. L'ottimizzatore avvia e interrompe la carica.",
@@ -1918,6 +2019,7 @@
       "vehicleLimit": "Limite del veicolo",
       "vehicleLimitReached": "Limite del veicolo raggiunto.",
       "waitForAuthorization": "Collegato. In attesa di autorizzazione…",
+      "waitForCharger": "Collegato. In attesa del caricabatterie…",
       "waitForVehicle": "Pronto. In attesa del veicolo…",
       "welcome": "Piccola carica iniziale per confermare la connessione."
     },
@@ -1950,6 +2052,7 @@
       "dismiss": "Chiudi",
       "legacyTariffs": "La configurazione delle tariffe in uso è obsoleta.",
       "progress": "{done} di {total} completato",
+      "suggestions": "1 suggerimento | {count} suggerimenti",
       "title": "Completa la configurazione"
     },
     "control": {
@@ -2204,8 +2307,13 @@
     "activeHoursLabel": "Tempo attivo",
     "batteryDescription": "Scarica la batteria di casa in rete finché la tariffa di immissione è alta.",
     "description": "Interrompe la ricarica durante i periodi di prezzi elevati per dare priorità all'immissione in rete redditizia.",
+    "descriptionAlwaysCharge": "Riduce la ricarica al minimo durante i periodi di prezzi elevati per dare priorità all'immissione in rete redditizia. La ricarica non si interrompe finché \"Carica sempre\" è attivo.",
+    "descriptionAlwaysChargeHeating": "Riduce il riscaldamento al minimo durante i periodi di prezzi elevati per dare priorità all'immissione in rete redditizia. Il riscaldamento non si interrompe finché \"Riscalda sempre\" è attivo.",
+    "descriptionHeating": "Interrompe il riscaldamento durante i periodi di prezzi elevati per dare priorità all'immissione in rete redditizia.",
+    "pausedHoursLabel": "In pausa",
     "priceLabel": "Tariffa di immissione",
     "priceLimit": "Limite di immissione",
+    "reducedHoursLabel": "Ridotto",
     "resetWarning": "Non è stata configurata alcuna tariffa di immissione dinamica. Tuttavia, esiste ancora un limite di {limit}. Vuoi ripulire la tua configurazione?",
     "title": "Priorità di immissione"
   },

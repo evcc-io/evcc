@@ -32,7 +32,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Kapasitet mangler.",
       "charging": "lader",
+      "co2": "⌀-CO₂",
+      "configure": "Konfigurer nå",
       "discharging": "utlader",
       "energy": "Energi",
       "gridCharge": "nettlading",
@@ -41,6 +44,8 @@
       "holdDischarge": "utlading låst",
       "ofTotal": "av {total}",
       "power": "Effekt",
+      "price": "⌀-pris",
+      "pvShare": "Solenergi",
       "soc": "Batterinivå"
     },
     "combined": "Samlet",
@@ -144,11 +149,13 @@
       "template": "Produsent",
       "titleAdd": {
         "charging": "Legg til lader",
-        "heating": "Legg til varmeapparat"
+        "heating": "Legg til varmeapparat",
+        "switch": "Legg til stikkontakt med bryter"
       },
       "titleEdit": {
         "charging": "Rediger lader",
-        "heating": "Rediger varmeapparat"
+        "heating": "Rediger varmeapparat",
+        "switch": "Rediger stikkontakt med bryter"
       },
       "type": {
         "custom": {
@@ -177,6 +184,7 @@
       "meterSelectionHelpGridMeter": "Bruker den eksisterende nettmåleren i installasjonen din.",
       "meterSelectionHelpNoMeter": "Summen av alle ladepunkter brukes.",
       "meterSelectionLabel": "Målervalg",
+      "meterSelectionWarningNoMeter": "Husforbruket er ikke inkludert, så grensene kan bli overskredet. Det anbefales sterkt å bruke en måler for rotkretsen.",
       "parentCircuit": "Overordnet krets",
       "template": "Krets",
       "titleAdd": "Legg til krets",
@@ -186,10 +194,22 @@
     "circuits": {
       "addMainCircuit": "Legg til hovedkrets",
       "addSubCircuit": "Legg til underkrets",
+      "assignHere": "Tildel her",
+      "assignmentFailed": "Kunne ikke lagre tildelingen. Prøv igjen.",
       "description": "Sikrer at summen av alle lastpunkter som er koblet til en krets, ikke overskrider de konfigurerte effekt- og strømgrensene. Kretser kan nestes for å danne en hierarki.",
+      "destination": "Krets {title}",
+      "dragHint": "Dra til en krets, eller trykk for å velge.",
+      "dropAssign": "Slipp for å tildele",
+      "dropRemove": "Slipp her for å fjerne fra kretsen.",
       "legacyWarning": "Ny kretskonfigurasjon tilgjengelig! Fjern og lagre konfigurasjonen din her for å bruke den nye veiledede prosessen.",
       "meterDedicated": "Måler",
       "meterGrid": "Nett",
+      "moveHere": "Flytt hit",
+      "notAssigned": "Ikke tildelt",
+      "peakLimit": "Effekttoppgrense",
+      "restartRequired": "Omstart kreves.",
+      "selectAssign": "Trykk på en krets for å tildele {title}.",
+      "selectMove": "Trykk på en krets for å flytte {title}, eller på poolen for å fjerne den.",
       "title": "Laststyring",
       "usableMeters": "Brukbare målerreferanser"
     },
@@ -228,6 +248,15 @@
       "title": "Begrensning",
       "titleAdd": "Legg til begrensningsenhet",
       "titleEdit": "Rediger begrensningsenhet"
+    },
+    "deviceRef": {
+      "add": {
+        "charger": "Legg til lader",
+        "meter": "Legg til måler",
+        "switch": "Legg til stikkontakt med bryter",
+        "tariff": "Legg til tariff"
+      },
+      "noNesting": "Nesting er begrenset til ett nivå. Velg et annet alternativ."
     },
     "deviceValue": {
       "activeClients": "Aktive tilkoblinger",
@@ -268,13 +297,17 @@
       "identifier": "RFID-Identifikator",
       "loginBlocked": "Innloggingsgrense nådd",
       "max": "maks",
+      "maxACPower": "Maks. AC-effekt",
+      "maxChargePower": "Maks. ladeeffekt",
       "maxCurrent": "Maks. strøm",
+      "maxDischargePower": "Maks. utladeeffekt",
       "maxPower": "Maks. effekt",
       "messengers": "Tjenester",
       "no": "nei",
       "odometer": "Kilometer teller",
       "org": "Organisasjon",
       "outdoorTemp": "Utetemperatur",
+      "peakLimit": "Effekttoppgrense",
       "phaseCurrents": "Strøm",
       "phasePowers": "Effekt",
       "phaseVoltages": "Spenning",
@@ -307,8 +340,13 @@
           "returnEnergy": "Utladet"
         },
         "consumer": {
+          "chargeStatusC": "oppvarming",
           "energy": "Forbrukt",
           "returnEnergy": "Produsert"
+        },
+        "continuous": {
+          "dimmed": "Dimmet",
+          "enabled": "Boostet"
         },
         "grid": {
           "energy": "Importert",
@@ -330,6 +368,7 @@
       "auxMeter": "Smart forbruker",
       "batteryStorage": "Batterilagring",
       "consumer": "Forbruker",
+      "extMeter": "Ekstra måler",
       "solarSystem": "Solsystem"
     },
     "editor": {
@@ -344,6 +383,7 @@
       "configuredDevices": "Konfigurerte enheter",
       "description": "Konfigurasjon som gjør det mulig for evcc å kommunisere med EEBus-kompatible enheter som ladere, eller en kontrollenhet fra nettselskapet ditt. All relevant initialisering og generering av sertifikater gjøres automatisk ved første oppstart.",
       "descriptionAdvanced": "Ingen endringer nødvendig. Bare gjør endringer dersom du virkelig vet hva du driver med. Hvis du endrer enten SHIP-iden eller sertifikatene må du pare enhetene dine på nytt.",
+      "disabled": "EEBUS er deaktivert ({flag}). Enheter kan ikke koble til.",
       "interfaces": "Grensesnitt",
       "interfacesHelp": "Begrens nettverksgrensesnittene EEBus bruker for å unngå kommunikasjonsproblemer. La feltet stå tomt for å bruke alle grensesnitt. Kun én oppføring per linje.",
       "noConfiguredDevices": "Ingen enheter konfigurert via SKI.",
@@ -375,6 +415,8 @@
     "form": {
       "danger": "Fare",
       "deprecated": "utdatert",
+      "deviceValue": "Enhetsverdi",
+      "deviceValueHint": "brukes hvis tomt",
       "durationUnit": "Tidsenhet for {label}",
       "example": "Eksempel",
       "optional": "valgfritt"
@@ -389,6 +431,7 @@
       "change": "Endring",
       "clear": "Tydelig",
       "close": "Lukk",
+      "configured": "Konfigurert",
       "confirmDisable": "Deaktivere denne enheten? Den blir ignorert etter neste omstart.",
       "confirmEnable": "Aktivere denne enheten igjen?",
       "confirmSave": "Du har ulagrede endringer. Lagre nå?",
@@ -401,6 +444,8 @@
       "disable": "Deaktiver",
       "disabled": "deaktivert",
       "dismiss": "Avvise",
+      "dismissAll": "Avvis alle",
+      "dismissed": "Avvist",
       "docsLink": "Se documentasjonen.",
       "dragHandle": "Dra i håndtaket",
       "dragItem": "Draggable: {title}",
@@ -441,6 +486,8 @@
     },
     "hems": {
       "changeConfirm": "Eksisterende konfigurasjon blir slettet. Fortsette?",
+      "countryHint": "Flere funksjoner kan være tilgjengelige avhengig av hvor du befinner deg.",
+      "countryHintLink": "Angi land",
       "csv": {
         "created": "Opprettet",
         "finished": "Ferdig",
@@ -460,6 +507,16 @@
       "integrations": "Integrasjoner",
       "lastEvent": "Siste {timeAgo}.",
       "noEvents": "Ingen hendelser registrert ennå.",
+      "peakLimit": "Effekttopp fra nettet",
+      "peakLimitBelow": "Alle dager denne måneden er under grensen.",
+      "peakLimitCircuitHint": "Laststyring må være konfigurert.",
+      "peakLimitCircuitHintLink": "Konfigurer",
+      "peakLimitDayMax": "maks. {power}",
+      "peakLimitDescription": "Med effektbaserte tariffer beregnes en del av nettleien ut fra månedens høyeste 15-minutters import fra nettet. Ladepunkter og varmeenheter reduseres for å holde seg under denne verdien. Når den overskrides, gjelder den nye toppen som grense ut måneden, siden den uansett blir fakturert. Modusen «Raskt» ignorerer grensen og godtar en høyere topp.",
+      "peakLimitExceeded": "Grensen ble overskredet denne måneden.",
+      "peakLimitExceededDetail": "Grensen ble {date} overskredet for første gang. Den er hevet til {power} ut måneden.",
+      "peakLimitHint": "Begrenser lade- og varmeeffekt for å unngå effekttopper fra nettet.",
+      "peakLimitIncomplete": "Noen dager denne måneden mangler data.",
       "recordedEvents": "Registrerte hendelser",
       "staticLimits": "Statiske grenser",
       "template": "Integrasjon",
@@ -495,6 +552,7 @@
         "heating": "Legg til varmeapparat"
       },
       "addMeter": "Legg til dedikert energimåler",
+      "addTempSensor": "Legg til temperatursensor",
       "advancedConfig": "Avansert konfigurasjon",
       "cancel": "Avbryt",
       "chargerError": {
@@ -530,6 +588,27 @@
       "defaultModeKeep": "behold som den er",
       "defaultModeLabel": "Standartmodus",
       "delete": "Slett",
+      "demandPredictor": {
+        "daily": {
+          "description": "Gjennomsnitt av de siste dagene. For enheter med samme mønster hver dag.",
+          "label": "Daglig gjennomsnitt"
+        },
+        "defaultGroup": "Enhetsstandard",
+        "description": "Hvordan optimalisereren forutsier behovet ut fra tidligere forbruk.",
+        "label": "Profil",
+        "noTempTariff": "Krever en temperaturprognose.",
+        "noTempTariffLink": "Legg til prognose",
+        "profilesGroup": "Profiler",
+        "temperature": {
+          "description": "Tidligere forbruk ved lignende utetemperaturer. For romoppvarming, som varmepumper.",
+          "label": "Temperatur"
+        },
+        "title": "Behovsprognose",
+        "weekday": {
+          "description": "Gjennomsnitt av samme ukedag. For enheter med ukentlig timeplan, som varmtvanns- eller bassengvarmere.",
+          "label": "Ukedag"
+        }
+      },
       "electricalSubtitle": "Hvis du er i tvil, spør elektrikeren din.",
       "electricalTitle": "Elektrisk",
       "energyMeterHelp": "Ekstra måler hvis laderen ikke har en integrert måler.",
@@ -568,15 +647,17 @@
       "save": "Lagre",
       "solarShareReset": "Fjern terskler",
       "solarTitle": "Oppførsel ved solkraftoverskudd",
+      "tempSensorHelp": "Ekstern sensor. Erstatter temperaturen som enheten rapporterer.",
+      "tempSensorLabel": "Egen temperatursensor",
       "temperatureRangeHelp": "Visningsområde for temperaturlinjen. Påvirker ikke styringen.",
       "temperatureRangeTitle": "Temperaturområde",
       "thresholdDisableDelayHelp": "Stopper når det ikke er nok overskudd i {delay}.",
-      "thresholdDisableDelayLabel": "Deaktiver forsinkelse",
+      "thresholdDisableDelayLabel": "Deaktiveringsforsinkelse",
       "thresholdDisableHelpInvalid": "Bruk en positiv verdi.",
       "thresholdDisableHelpPositive": "Stopp når mer enn {power} brukes fra strømnettet i {delay}.",
       "thresholdDisableLabel": "Deaktiver nettstrøm",
       "thresholdEnableDelayHelp": "Starter når det er nok overskudd i {delay}.",
-      "thresholdEnableDelayLabel": "Aktiver forsinkelse",
+      "thresholdEnableDelayLabel": "Aktiveringsforsinkelse",
       "thresholdEnableHelpInvalid": "Bruk en negativ verdi.",
       "thresholdEnableHelpNegative": "Start når {surplus} overskudd er tilgjengelig for {delay}.",
       "thresholdEnableLabel": "Aktiver nettstrøm",
@@ -749,10 +830,16 @@
       "delayHint": "Valgfri ventetid før hver registertilgang. Trengs bare for trege enheter.",
       "device": "Enhetsnavn",
       "deviceHint": "Eksempel: /dev/ttyUSB0",
+      "encryption": "Kryptering",
+      "encryptionHintNone": "Ukryptert tilkobling. Brukes av de fleste enheter.",
+      "encryptionHintTls": "Kryptert tilkobling. Godtar alle enhetssertifikater, også selvsignerte.",
+      "encryptionHintVerified": "Kryptert tilkobling. Systemet må ha tillit til enhetssertifikatet.",
+      "encryptionValueNone": "Ingen",
+      "encryptionValueVerified": "TLS, verifisert",
       "host": "IP-adresse eller vertsnavn",
       "hostHint": "Eksempel: 192.0.2.2",
       "id": "Modbus-ID",
-      "port": "Havn",
+      "port": "Port",
       "protocol": "Modbus-protokoll",
       "protocolHintRtu": "Tilkobling via en RS485 til Ethernet-adapter uten protokollkonvertering.",
       "protocolHintTcp": "Enheten har innebygd LAN/Wi-Fi-støtte eller er koblet til via en RS485 til Ethernet-adapter med protokollkonvertering.",
@@ -813,6 +900,13 @@
       "warningUrlPath": "URL-en trenger vanligvis ingen sti. Er du sikker på at dette er riktig?"
     },
     "ocpp": {
+      "addForwarding": "Legg til videresending",
+      "disabled": "OCPP-serveren er deaktivert ({flag}). Ladere kan ikke koble til.",
+      "forwardingStatus": {
+        "connected": "Tilkoblet",
+        "connecting": "Kobler til",
+        "waiting": "Venter på stasjon"
+      },
       "noChargers": "Ingen OCPP-ladere oppdaget.",
       "stations": "Stasjons-ID-er",
       "stationsHelp": "Konfigurerte og oppdagede OCPP-ladere. I tillegg til lokal styring kan du videresende meldinger til en ekstern server (f.eks. for fakturering).",
@@ -822,6 +916,7 @@
         "unknown": "Ukjent"
       },
       "title": "OCPP-server",
+      "unassigned": "Ikke tildelt",
       "url": "Server-URL",
       "urlHelp": "Kopier denne URL-adressen til laderen din. Se produsentens bruksanvisning for mer informasjon. Laderen skal automatisk legge til sin unike identifikator (stasjon-ID) til URL-adressen. I sjeldne tilfeller kan det hende du må angi identifikatoren manuelt. Eksempel: `{url}`"
     },
@@ -831,6 +926,17 @@
       "labelCaCert": "Server-sertifikat (CA)",
       "labelCheckInsecure": "Tillat selvsignerte sertifikater",
       "labelInsecure": "Sertifikatvalidering",
+      "mode": {
+        "authorize": "Autorisasjon",
+        "control": "Styring",
+        "help": {
+          "authorize": "For fakturering med ladekort (RFID). Serveren godkjenner og registrerer hver ladeøkt. Den kan ikke sende kommandoer til laderen.",
+          "control": "For operatører som fjernstyrer laderen. Serveren godkjenner og registrerer ladeøkter og kan sende kommandoer som start, stopp eller endring av innstillinger. Kommandoer kan komme i konflikt med den lokale ladestyringen.",
+          "report": "For statistikk og rapportering. Serveren mottar alle ladedata, men kan ikke godkjenne lading eller sende kommandoer."
+        },
+        "label": "Tilgang",
+        "report": "Rapportering"
+      },
       "password": "Passord",
       "passwordHelp": "For HTTP Basic Auth mot oppstrømsserveren.",
       "upstreamStationId": "Stasjons-ID",
@@ -918,11 +1024,14 @@
       "noClients": "Ingen klienter ennå. Ingen kan koble til ennå.",
       "password": "Passord",
       "passwordOnce": "Dette passordet vises bare én gang. Skann QR-koden eller kopier det nå. Du vil ikke kunne se det igjen.",
+      "print": "Skriv ut / PDF",
       "privacy": "Ved å aktivere denne funksjonen godtar du vår {0}.",
       "privacyLink": "personvernerklæring",
       "qrInstall": "Installer evcc-appen for {ios} eller {android}.",
       "qrScan": "Skann koden med telefonens kamera for å koble til. Klikk på den hvis du allerede bruker telefonen.",
       "removeClient": "Fjern klient",
+      "required": "Denne enheten krever fjerntilgang.",
+      "requiredEnable": "Aktiver fjerntilgang.",
       "title": "Fjerntilgang",
       "url": "Offentlig URL",
       "username": "Brukernavn"
@@ -980,9 +1089,27 @@
         },
         "label": "Nettilkobling"
       },
+      "location": {
+        "description": "Registrerer hvilket kjøretøy som er hjemme. Foreslås for tariffer og prognoser. Adressesøk fra {provider}.",
+        "label": "Lokasjon",
+        "map": "Kart",
+        "placeholder": "Adresse eller koordinater",
+        "radius": "Kjøretøy innenfor {distance} regnes som hjemme.",
+        "showMap": "Vis på kart",
+        "unresolved": "Velg et forslag eller skriv inn koordinater."
+      },
       "siteTitle": {
         "description": "Vises på hovedskjermen og i nettleserfanen.",
         "label": "Tittel"
+      },
+      "timezone": {
+        "description": "Alle tider vises og planlegges i denne tidssonen, på alle enheter.",
+        "invalid": "Ukjent tidssone.",
+        "label": "Tidssone",
+        "notice": "Tidssone ikke angitt",
+        "system": "Systemets tidssone ({timezone})",
+        "systemUnknown": "Systemets tidssone",
+        "warning": "Ikke angitt ennå. Velg tidssonen for anlegget ditt og lagre."
       },
       "title": "Anlegg"
     },
@@ -1023,8 +1150,15 @@
           "confirmationButton": "Last ned sikkerhetskopi",
           "confirmationText": "Last ned databasefilen.",
           "description": "Sikkerhetskopier dataene dine til en fil. Denne filen kan brukes til å gjenopprette dataene dine i tilfelle systemfeil.",
+          "encrypt": "Krypter sikkerhetskopi",
+          "encryptAdminPassword": "Beskyttet med administratorpassordet ditt. Du trenger dette passordet for å gjenopprette sikkerhetskopien.",
+          "encryptBackupPassword": "Beskyttet med passordet nedenfor. Du trenger dette passordet for å gjenopprette sikkerhetskopien.",
+          "encryptDisabled": "Filen inneholder passordene og tilgangstokenene dine i lesbar form.",
           "title": "Sikkerhetskopi"
         },
+        "backupPassword": "Passord for sikkerhetskopi",
+        "backupPasswordRepeat": "Gjenta passord",
+        "backupPasswordSpaces": "Passordet kan ikke begynne eller slutte med mellomrom.",
         "cancel": "Avbryt",
         "description": "Sikkerhetskopier, gjenopprett og tilbakestill dataene dine. Nyttig hvis du vil flytte dataene dine til et annet system.",
         "note": "Merk: Alle ovennevnte handlinger påvirker kun databasedataene dine. Konfigurasjonsfilen evcc.yaml forblir uendret.",
@@ -1043,6 +1177,8 @@
         },
         "restore": {
           "action": "Gjenopprett...",
+          "backupPasswordHelp": "Sikkerhetskopien er kryptert. Skriv inn passordet som ble brukt da den ble opprettet.",
+          "backupPasswordInvalid": "Passordet for sikkerhetskopien er feil.",
           "confirmationButton": "Gjenopprett og start på nytt",
           "confirmationText": "Dette vil overskrive hele databasen din. Sørg for at du har lastet ned en sikkerhetskopi først.",
           "description": "Gjenopprett dataene dine fra en sikkerhetskopifil. Dette vil overskrive alle dine nåværende data.",
@@ -1110,6 +1246,7 @@
       "template": "Leverandør",
       "title": "Tariffer og prognoser",
       "titleChoice": "Hva vil du legge til?",
+      "titleSub": "Undertariff",
       "type": {
         "co2": "CO₂-intensitet",
         "feedIn": "Eksportpris",
@@ -1144,6 +1281,13 @@
       "description": "Konfigurer datadeling for å bidra til å forbedre evcc. Vi tar personvernet ditt på alvor, og deltakelse er helt frivillig.",
       "title": "Telemetri"
     },
+    "tempsensor": {
+      "generic": "Generiske integrasjoner",
+      "specific": "Spesifikke integrasjoner",
+      "template": "Produsent",
+      "titleAdd": "Legg til temperatursensor",
+      "titleEdit": "Rediger temperatursensor"
+    },
     "title": {
       "description": "Vises på hovedskjermen og i nettleserfanen.",
       "label": "Tittel",
@@ -1169,7 +1313,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Lading",
       "charged": "Ladet",
+      "discharge": "Utlading",
       "discharged": "Utladet"
     },
     "consumers": {
@@ -1187,20 +1333,38 @@
         "energy": "ladet",
         "returnEnergy": "utladet"
       },
+      "consumer": {
+        "energy": "Forbrukt"
+      },
       "grid": {
+        "energy": "Importert",
         "returnEnergy": "Eksport"
+      },
+      "heating": {
+        "energy": "Forbrukt"
+      },
+      "loadpoint": {
+        "energy": "Oppladet"
       },
       "meter": {
         "energy": "Energi",
         "returnEnergy": "Energi (retur)"
+      },
+      "pv": {
+        "energy": "Produsert"
       }
     },
-    "empty": "Ingen energidata tilgjengelig for denne perioden.",
+    "empty": {
+      "description": "Ingen energidata for denne perioden.",
+      "descriptionCurrent": "Ingen energidata ennå. Verdier vises når de første målingene er registrert.",
+      "showCurrent": "Vis gjeldende periode"
+    },
     "flow": {
       "battery": "Batteri",
       "batteryCharge": "Batterilading",
       "batteryDischarge": "Batteriutlading",
       "charging": "Lading",
+      "directUse": "Direkte forbruk",
       "export": "Eksport til nett",
       "grid": "Import fra nett",
       "heating": "Oppvarming",
@@ -1208,6 +1372,7 @@
       "overview": "Oversikt",
       "pv": "Produksjon",
       "title": "Energiflyt",
+      "totalConsumption": "Totalt forbruk",
       "usage": "Bruk",
       "withdrawal": "Uttak"
     },
@@ -1245,6 +1410,7 @@
     },
     "socTemp": {
       "charged": "ladet",
+      "power": "Effekt",
       "soc": "ladenivå",
       "temperature": "temperatur",
       "used": "brukt"
@@ -1267,12 +1433,14 @@
       "co2Saved": "CO₂ spart",
       "co2SavedTooltip": "Sammenlignet med å hente de forbrukte {energy} fra nettet.",
       "configure": "Konfigurer nå",
+      "fromGrid": "{value} fra nett",
       "noCo2": "Ingen CO₂-data.",
       "noPrice": "Ingen prisdata.",
       "savings": "Besparelser",
       "savingsTooltip": "Sammenlignet med å kjøpe de forbrukte {energy} fra nettet.",
       "versus": "{value} mot {reference}"
     },
+    "summary": "Sammendrag",
     "title": "Energi"
   },
   "footer": {
@@ -1384,6 +1552,7 @@
     "price": {
       "average": "Gjennomsnitt",
       "constant": "Pris",
+      "estimate": "estimat",
       "lowestHour": "Billigste time",
       "range": "Rekkevidde"
     },
@@ -1415,6 +1584,7 @@
     "cancel": "Avbryt",
     "download": "Last ned",
     "error": "Feil",
+    "loading": "Laster",
     "none": "ingen",
     "note": "Merk:",
     "warning": "Advarsel"
@@ -1565,7 +1735,8 @@
         "continuousCo2Description": "Velger den reneste sammenhengende perioden.",
         "continuousPriceDescription": "Velger den billigste sammenhengende perioden.",
         "disabledDescription": "Krever en dynamisk tariff eller CO₂-prognose.",
-        "label": "Optimalisering"
+        "label": "Optimalisering",
+        "optimizerDescription": "Her velger {optimizer} alltid de billigste periodene, noe som kan gi avbrudd i ladingen. For kontinuerlig lading kan du begrense automatisk styring til «Hjemmebatteri»."
       },
       "planNumber": "Plan {number}",
       "precondition": {
@@ -1582,7 +1753,8 @@
       "repeatingPlans": "Gjentatte planer",
       "selectAll": "Velg alt",
       "strategy": {
-        "label": "Strategi"
+        "label": "Strategi",
+        "optimizerHint": "{optimizer} tar ikke hensyn til optimaliseringsinnstillingen ennå og velger alltid de billigste tidsrommene. Begrens automatisk styring til «Hjemmebatteri» hvis du trenger den."
       },
       "time": "Tid",
       "title": "Plan",
@@ -1608,6 +1780,7 @@
       "forecast": "Prognose",
       "forecastTooltip": "prognose: gjenværende solenergiproduksjon i dag",
       "gridImport": "Lysnettimport",
+      "heaters": "Varmeapparat | Varmeapparater",
       "homePower": "Forbruk",
       "loadpoints": "Lader| Lader | {count} ladere",
       "loadpointsLimit": "{limit} grense",
@@ -1620,7 +1793,9 @@
     },
     "heatingStatus": {
       "charging": "Oppvarming…",
-      "connected": "Vent.",
+      "connected": "Standby.",
+      "feedinPriorityPausing": "Oppvarming pauset for å maksimere innmatingen.",
+      "feedinPriorityReducing": "Oppvarming redusert til minimum for å maksimere innmatingen.",
       "minTemp": "Minimumsoppvarming til {temp}.",
       "suggestionStartTooltip": "Optimereren anbefaler oppvarming nå.",
       "suggestionStopTooltip": "Optimereren anbefaler å pause oppvarmingen.",
@@ -1636,11 +1811,13 @@
       "avgPrice": "⌀-pris",
       "charged": "Oppladet",
       "co2": "⌀-CO₂",
+      "consumed": "Forbrukt",
       "duration": "Varighet",
       "emission": "Utslipp",
       "fallbackName": "Ladepunkt",
       "finished": "Sluttid",
       "last24hEnergy": "Siste 24 t",
+      "last24hShort": "24t",
       "last7dEnergy": "Siste 7 dager",
       "phasesMismatch": "Flere faser aktive enn konfigurert. Kontroller fasekonfigurasjonen.",
       "power": "Effekt",
@@ -1648,6 +1825,7 @@
       "remaining": "Gjenværende",
       "remoteDisabledHard": "{source}: slått av",
       "remoteDisabledSoft": "{source}: slått av adaptiv solcellelading",
+      "session": "Økt",
       "solar": "Solenergi",
       "todayEnergy": "I dag"
     },
@@ -1818,6 +1996,7 @@
       "disconnected": "Frakoblet.",
       "feedinPriorityNextStart": "Høye innmatingspriser starter i {duration}.",
       "feedinPriorityPausing": "Solcellelading pauset for å maksimere innmatingen.",
+      "feedinPriorityReducing": "Lading redusert til minimum for å maksimere innmatingen.",
       "finished": "Ferdig.",
       "minCharge": "Minimumslading til {soc}.",
       "optimizerControlledTooltip": "Automatisk styring. Optimereren starter og stopper ladingen.",
@@ -1833,6 +2012,7 @@
       "vehicleLimit": "Kjøretøybegrensning",
       "vehicleLimitReached": "Kjøretøygrensen er nådd.",
       "waitForAuthorization": "Tilkoblet. Venter på autorisasjon…",
+      "waitForCharger": "Tilkoblet. Venter på lader…",
       "waitForVehicle": "Klar. Venter på kjøretøy…",
       "welcome": "Kort innledende ladning for å bekrefte tilkoblingen."
     },
@@ -1865,6 +2045,7 @@
       "dismiss": "Lukk",
       "legacyTariffs": "Eldre tariffkonfigurasjon er i bruk.",
       "progress": "{done} av {total} fullført",
+      "suggestions": "1 forslag | {count} forslag",
       "title": "Fullfør oppsettet"
     },
     "control": {
@@ -2119,8 +2300,13 @@
     "activeHoursLabel": "Pauset tid",
     "batteryDescription": "Utlader hjemmebatteriet til nettet mens innmatingsprisen er høy.",
     "description": "Pauser ladingen når prisene er høye for å prioritere lønnsom nettinnmating.",
+    "descriptionAlwaysCharge": "Reduserer ladingen til minimum når prisene er høye for å prioritere lønnsom nettinnmating. Ladingen pauses ikke mens «Lad alltid» er på.",
+    "descriptionAlwaysChargeHeating": "Reduserer oppvarmingen til minimum når prisene er høye for å prioritere lønnsom nettinnmating. Oppvarmingen pauses ikke mens «Varm alltid» er på.",
+    "descriptionHeating": "Pauser oppvarmingen når prisene er høye for å prioritere lønnsom nettinnmating.",
+    "pausedHoursLabel": "Pauset",
     "priceLabel": "Innmatingskurs",
     "priceLimit": "Innmatingsgrense",
+    "reducedHoursLabel": "Redusert",
     "resetWarning": "Det er ikke konfigurert noen dynamisk innmatingspris. Det er imidlertid fortsatt en grense på {limit}. Vil du rydde opp i konfigurasjonen din?",
     "title": "Innmatingsprioritet"
   },
