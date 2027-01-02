@@ -34,7 +34,7 @@ func TestPlanLoadManagement(t *testing.T) {
 		{"enough power", api.Rates{{Start: at(0), End: at(24), Value: maxPower}}, 4 * time.Hour},
 		{"half power in plan", api.Rates{{Start: at(20), End: at(24), Value: maxPower / 2}}, 6 * time.Hour},
 		{"below min power in plan", api.Rates{{Start: at(20), End: at(24), Value: 230*minA - 1}}, 8 * time.Hour},
-		{"half power throughout", api.Rates{{Start: at(0), End: at(24), Value: maxPower / 2}}, 7*time.Hour + 30*time.Minute},
+		{"half power throughout", api.Rates{{Start: at(0), End: at(24), Value: maxPower / 2}}, 8 * time.Hour},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lp := &Loadpoint{
@@ -50,6 +50,9 @@ func TestPlanLoadManagement(t *testing.T) {
 
 			plan := lp.GetPlan(at(24), required, 0, false)
 			assert.Equal(t, tc.expected, planner.Duration(plan).Round(time.Second))
+
+			lost := throttledDuration(plan, tc.available, lp.EffectiveMinPower(), lp.PlanMaxPower())
+			assert.GreaterOrEqual(t, planner.Duration(plan)-lost, required)
 		})
 	}
 }
@@ -108,6 +111,26 @@ func TestLoadManagementPower(t *testing.T) {
 		site := &Site{log: log, loadpoints: []*Loadpoint{lp}}
 		assert.Nil(t, site.LoadManagementPower(lp, until))
 	})
+}
+
+// TestPlanLoadManagementNoPower guards that a long time without power does not replan slot by slot
+func TestPlanLoadManagementNoPower(t *testing.T) {
+	log := util.NewLogger("foo")
+	start := time.Now()
+	target := start.Add(7 * 24 * time.Hour)
+
+	tariff := api.NewMockTariff(gomock.NewController(t))
+	tariff.EXPECT().Rates().MaxTimes(12).Return(nil, nil)
+
+	lp := &Loadpoint{
+		log: log, clock: clock.New(), mode: api.ModeSmart,
+		minCurrent: minA, maxCurrent: maxA, phases: 1,
+		site:    &mockSite{available: api.Rates{{Start: start.Add(-time.Hour), End: target}}},
+		planner: planner.New(log, tariff),
+	}
+
+	plan := lp.GetPlan(target, time.Minute, 0, false)
+	assert.Greater(t, planner.Duration(plan), target.Sub(start))
 }
 
 // TestPlanLoadManagementBeyondRates guards that time after the known rates is not mistaken for throttling
