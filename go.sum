@@ -144,6 +144,8 @@ github.com/evcc-io/rct v0.3.1-0.20261228143353-3be763a2be8e h1:Ydoiu15+u4MZafxYp
 github.com/evcc-io/rct v0.3.1-0.20261228143353-3be763a2be8e/go.mod h1:n6MTBU36QOadGlxxiADu86VaT5l0eYdbmFBHF14AD/s=
 github.com/evcc-io/ship-go v1.0.0 h1:9mV0vlvSsaewQ2yDjWbJRmJ7Ex5If7TbV0WCFyrroE0=
 github.com/evcc-io/ship-go v1.0.0/go.mod h1:gvgJ9IiW8bVO6z5CAi4nRbgKnzZCeNOAlUECriso4n4=
+github.com/evcc-io/speedwire v0.0.0-20270102213833-6356c847dc7c h1:OiyTIyf9hojwlVODfAwuHByQSrR8sc5RN/QTExCas/Q=
+github.com/evcc-io/speedwire v0.0.0-20270102213833-6356c847dc7c/go.mod h1:2feOexuXNJnRlCHPyWSh+avlQH2u0FUdUnaDLlnZwIE=
 github.com/evcc-io/spine-go v1.0.2-0.20261213203508-d993f03f0a8b h1:lA5RN3mASD8HRg1yFzeSYw2dLukIU24e9wKigceTZmg=
 github.com/evcc-io/spine-go v1.0.2-0.20261213203508-d993f03f0a8b/go.mod h1:6sxErBwVXaBvqXdj90VhsWkmec5iUJAevRY6jJPAkV4=
 github.com/evcc-io/zeroconf/v3 v3.1.0 h1:TSWenv/sdHuXq8bp7oyWIU6ZatP+Jv7TPNjUbiw+lkY=
@@ -597,8 +599,6 @@ github.com/yuin/goldmark v1.2.1/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9dec
 github.com/yuin/goldmark v1.4.13/go.mod h1:6yULJ656Px+3vBD8DxQVa3kxgyrAnzto9xy5taEt/CY=
 github.com/yuin/goldmark/v2 v2.2.1 h1:eMEwoRzgYbBlKWfk+lC0qdM60u/Vj8urUlXM0enygkk=
 github.com/yuin/goldmark/v2 v2.2.1/go.mod h1:G6M4/qOFtfn01/o14BU1UR2Lo5N3S9Qo7xCuz/sHjGQ=
-gitlab.com/bboehmke/sunny v0.17.2-0.20261125173945-8e6cafb06be9 h1:AaCblwb9kiY4itv04jccHEArIawMAr1RKN/epfJHFS8=
-gitlab.com/bboehmke/sunny v0.17.2-0.20261125173945-8e6cafb06be9/go.mod h1:+Rme+hPiAtKfS3Ri+bXmUG+eRRHsdxie3M9cTtCU5Hc=
 gitlab.com/c0b/go-ordered-json v0.0.0-20201030195603-febf46534d5a h1:DxppxFKRqJ8WD6oJ3+ZXKDY0iMONQDl5UTg2aTyHh8k=
 gitlab.com/c0b/go-ordered-json v0.0.0-20201030195603-febf46534d5a/go.mod h1:NREvu3a57BaK0R1+ztrEzHWiZAihohNLQ6trPxlIqZI=
 go.bug.st/serial v1.8.0 h1:ZtnmN8aYXtPlTghwSvDWPHKBHL9TM6oFDa+KpSn4SQE=

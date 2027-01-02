@@ -4,15 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
-	"sort"
+	"slices"
+	"strconv"
 	"text/tabwriter"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/plugin/sma"
 	"github.com/evcc-io/evcc/util"
-	"gitlab.com/bboehmke/sunny"
+	"github.com/evcc-io/speedwire/measurement"
 )
 
 // SMA supporting SMA Home Manager 2.0, SMA Energy Meter 30 and SMA inverter
@@ -84,12 +86,14 @@ func NewSMA(ctx context.Context, uri, password, iface string, serial uint32, sca
 	}
 
 	// call UpdateValues first to check if we get an error
-	if err := sm.device.UpdateValues(); err != nil {
+	// ratings don't change, they are only read once
+	values := sm.values()
+	if err := sm.device.UpdateValues(append(values, measurement.ActivePowerMax, measurement.BatteryCapacity)...); err != nil {
 		return nil, err
 	}
 
 	// start update loop manually to get values as fast as possible
-	sm.device.Run(ctx)
+	sm.device.Run(ctx, values...)
 
 	isInverter := !sm.device.IsEnergyMeter()
 	isHybridInverter := isInverter && dc
@@ -112,7 +116,10 @@ func NewSMA(ctx context.Context, uri, password, iface string, serial uint32, sca
 		implement.Has(sm, implement.MaxACPowerGetter(maxACPower))
 	}
 
-	if !isHybridInverter {
+	if isInverter && usage == "grid" {
+		implement.Has(sm, implement.PhaseCurrents(sm.gridCurrents))
+		implement.Has(sm, implement.PhasePowers(sm.gridPowers))
+	} else if !isHybridInverter {
 		implement.Has(sm, implement.PhaseCurrents(sm.currents))
 		implement.Has(sm, implement.PhasePowers(sm.powers))
 	}
@@ -124,6 +131,42 @@ func NewSMA(ctx context.Context, uri, password, iface string, serial uint32, sca
 	return sm, nil
 }
 
+// values returns the inverter values required by the usage
+func (sm *SMA) values() []measurement.Value {
+	res := []measurement.Value{measurement.VoltageL1, measurement.VoltageL2, measurement.VoltageL3}
+
+	if sm.usage == "grid" {
+		res = append(res, measurement.GridPowerImport, measurement.GridPowerExport, measurement.GridEnergyImportKWh, measurement.GridEnergyExportKWh)
+		for _, phase := range gridPhases {
+			res = append(res, "Metering.GridMs.A.phs"+phase, "Metering.GridMs.W.phs"+phase, "Metering.GridMs.WIn.phs"+phase)
+		}
+		return res
+	}
+
+	if sm.usage == "battery" {
+		// health is not used by evcc itself
+		res = append(res, measurement.BatteryCharge, measurement.BatteryHealth)
+	}
+
+	switch {
+	case sm.dc && sm.usage == "pv":
+		return append(res, measurement.PvPower, measurement.PvGenPower, measurement.DcPower, measurement.PvEnergyTotalKWh, measurement.PvGenEnergyKWh)
+	case sm.dc && sm.usage == "battery":
+		return append(res, measurement.BatteryDischargePower, measurement.BatteryChargePower, measurement.BatteryVoltage, measurement.BatteryCurrent,
+			measurement.BatteryEnergyDischargeKWh, measurement.BatteryEnergyChargeKWh)
+	}
+
+	res = append(res, measurement.ActivePowerPlus, measurement.ActivePowerPlusL1, measurement.ActivePowerPlusL2, measurement.ActivePowerPlusL3,
+		measurement.CurrentL1, measurement.CurrentL2, measurement.CurrentL3, measurement.ActiveEnergyPlusKWh)
+
+	// charged energy, pv inverters don't provide it
+	if sm.usage != "pv" || sm.scale < 0 {
+		res = append(res, measurement.ActiveEnergyMinusKWh)
+	}
+
+	return res
+}
+
 // CurrentPower implements the api.Meter interface
 func (sm *SMA) CurrentPower() (float64, error) {
 	values, err := sm.device.Values()
@@ -132,30 +175,30 @@ func (sm *SMA) CurrentPower() (float64, error) {
 		switch sm.usage {
 		case "grid":
 			// grid: import minus export (consumption positive)
-			return sma.AsFloat(values[sunny.GridPowerImport]) - sma.AsFloat(values[sunny.GridPowerExport]), err
+			return values[measurement.GridPowerImport] - values[measurement.GridPowerExport], err
 		case "pv":
 			if sm.dc {
-				for _, id := range []sunny.ValueID{sunny.PvPower, sunny.PvGenPower} {
+				for _, id := range []measurement.Value{measurement.PvPower, measurement.PvGenPower} {
 					if p, ok := values[id]; ok {
-						return sma.AsFloat(p), err
+						return p, err
 					}
 				}
 				// some hybrids (e.g. STP SE) don't provide PvPower, only per-string DC power
-				return sma.AsFloat(values[sunny.DcPower]), err
+				return values[measurement.DcPower], err
 			}
 		case "battery":
 			if sm.dc {
-				discharge, okDischarge := values[sunny.BatteryDischargePower]
-				charge, okCharge := values[sunny.BatteryChargePower]
+				discharge, okDischarge := values[measurement.BatteryDischargePower]
+				charge, okCharge := values[measurement.BatteryChargePower]
 				if okDischarge && okCharge {
-					return sma.AsFloat(discharge) - sma.AsFloat(charge), err
+					return discharge - charge, err
 				}
-				return sma.AsFloat(values[sunny.BatteryVoltage]) * sma.AsFloat(values[sunny.BatteryCurrent]), err
+				return values[measurement.BatteryVoltage] * values[measurement.BatteryCurrent], err
 			}
 		}
 	}
 
-	return sm.scale * (sma.AsFloat(values[sunny.ActivePowerPlus]) - sma.AsFloat(values[sunny.ActivePowerMinus])), err
+	return sm.scale * (values[measurement.ActivePowerPlus] - values[measurement.ActivePowerMinus]), err
 }
 
 var _ api.MeterEnergy = (*SMA)(nil)
@@ -170,28 +213,27 @@ func (sm *SMA) TotalEnergy() (float64, error) {
 	if !sm.device.IsEnergyMeter() {
 		switch sm.usage {
 		case "grid":
-			return sma.AsEnergy(values, sunny.GridEnergyImportKWh)
+			return sma.AsEnergy(values, measurement.GridEnergyImportKWh)
 		case "pv":
 			if sm.dc {
-				if _, ok := values[sunny.PvEnergyTotalKWh]; !ok {
-					return sma.AsEnergy(values, sunny.PvGenEnergyKWh)
+				if _, ok := values[measurement.PvEnergyTotalKWh]; !ok {
+					return sma.AsEnergy(values, measurement.PvGenEnergyKWh)
 				}
-				return sma.AsEnergy(values, sunny.PvEnergyTotalKWh)
+				return sma.AsEnergy(values, measurement.PvEnergyTotalKWh)
 			}
 		case "battery":
 			if sm.dc {
-				return sma.AsEnergy(values, sunny.BatteryEnergyDischargeKWh)
+				return sma.AsEnergy(values, measurement.BatteryEnergyDischargeKWh)
 			}
 		}
 	}
 
-	id := sunny.ActiveEnergyPlus
+	id := measurement.ActiveEnergyPlusKWh
 	if sm.scale < 0 {
-		id = sunny.ActiveEnergyMinus
+		id = measurement.ActiveEnergyMinusKWh
 	}
 
-	f, err := sma.AsEnergy(values, id)
-	return f / 3600000, err
+	return sma.AsEnergy(values, id)
 }
 
 // returnEnergy implements the api.MeterReturnEnergy interface
@@ -204,21 +246,20 @@ func (sm *SMA) returnEnergy() (float64, error) {
 	if !sm.device.IsEnergyMeter() {
 		switch sm.usage {
 		case "grid":
-			return sma.AsEnergy(values, sunny.GridEnergyExportKWh)
+			return sma.AsEnergy(values, measurement.GridEnergyExportKWh)
 		case "battery":
 			if sm.dc {
-				return sma.AsEnergy(values, sunny.BatteryEnergyChargeKWh)
+				return sma.AsEnergy(values, measurement.BatteryEnergyChargeKWh)
 			}
 		}
 	}
 
-	id := sunny.ActiveEnergyMinus
+	id := measurement.ActiveEnergyMinusKWh
 	if sm.scale < 0 {
-		id = sunny.ActiveEnergyPlus
+		id = measurement.ActiveEnergyPlusKWh
 	}
 
-	f, err := sma.AsEnergy(values, id)
-	return f / 3600000, err
+	return sma.AsEnergy(values, id)
 }
 
 var _ api.PhaseVoltages = (*SMA)(nil)
@@ -228,8 +269,8 @@ func (sm *SMA) Voltages() (float64, float64, float64, error) {
 	values, err := sm.device.Values()
 
 	var res [3]float64
-	for i, id := range []sunny.ValueID{sunny.VoltageL1, sunny.VoltageL2, sunny.VoltageL3} {
-		res[i] = sma.AsFloat(values[id])
+	for i, id := range []measurement.Value{measurement.VoltageL1, measurement.VoltageL2, measurement.VoltageL3} {
+		res[i] = values[id]
 	}
 
 	return res[0], res[1], res[2], err
@@ -240,15 +281,15 @@ func (sm *SMA) currents() (float64, float64, float64, error) {
 	values, err := sm.device.Values()
 
 	var powers [3]float64
-	for i, id := range []sunny.ValueID{sunny.ActivePowerMinusL1, sunny.ActivePowerMinusL2, sunny.ActivePowerMinusL3} {
-		if p := sma.AsFloat(values[id]); p > 0 {
+	for i, id := range []measurement.Value{measurement.ActivePowerMinusL1, measurement.ActivePowerMinusL2, measurement.ActivePowerMinusL3} {
+		if p := values[id]; p > 0 {
 			powers[i] = -p
 		}
 	}
 
 	var res [3]float64
-	for i, id := range []sunny.ValueID{sunny.CurrentL1, sunny.CurrentL2, sunny.CurrentL3} {
-		res[i] = util.SignFromPower(sma.AsFloat(values[id]), powers[i])
+	for i, id := range []measurement.Value{measurement.CurrentL1, measurement.CurrentL2, measurement.CurrentL3} {
+		res[i] = util.SignFromPower(values[id], powers[i])
 	}
 
 	return sm.scale * res[0], sm.scale * res[1], sm.scale * res[2], err
@@ -259,24 +300,80 @@ func (sm *SMA) powers() (float64, float64, float64, error) {
 	values, err := sm.device.Values()
 
 	var res [3]float64
-	for i, id := range []sunny.ValueID{sunny.ActivePowerPlusL1, sunny.ActivePowerPlusL2, sunny.ActivePowerPlusL3} {
-		res[i] = sma.AsFloat(values[id])
+	for i, id := range []measurement.Value{measurement.ActivePowerPlusL1, measurement.ActivePowerPlusL2, measurement.ActivePowerPlusL3} {
+		res[i] = values[id]
 	}
-	for i, id := range []sunny.ValueID{sunny.ActivePowerMinusL1, sunny.ActivePowerMinusL2, sunny.ActivePowerMinusL3} {
-		res[i] -= sma.AsFloat(values[id])
+	for i, id := range []measurement.Value{measurement.ActivePowerMinusL1, measurement.ActivePowerMinusL2, measurement.ActivePowerMinusL3} {
+		res[i] -= values[id]
 	}
 
 	return sm.scale * res[0], sm.scale * res[1], sm.scale * res[2], err
 }
 
+// gridCurrents implements the api.PhaseCurrents interface for the grid meter of an inverter
+func (sm *SMA) gridCurrents() (float64, float64, float64, error) {
+	values, err := sm.device.Values()
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	p1, p2, p3, err := gridPowers(values)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	var res [3]float64
+	for i, p := range []float64{p1, p2, p3} {
+		current, ok := values["Metering.GridMs.A.phs"+gridPhases[i]]
+		if !ok {
+			return 0, 0, 0, api.ErrNotAvailable
+		}
+		// unsigned
+		res[i] = util.SignFromPower(current, p)
+	}
+
+	return res[0], res[1], res[2], nil
+}
+
+// gridPowers implements the api.PhasePowers interface for the grid meter of an inverter
+func (sm *SMA) gridPowers() (float64, float64, float64, error) {
+	values, err := sm.device.Values()
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	return gridPowers(values)
+}
+
+// gridPhases are the suffixes of the SMA channel names
+var gridPhases = [3]measurement.Value{"A", "B", "C"}
+
+// gridPowers returns import minus export, not all inverters provide it per phase
+func gridPowers(values map[measurement.Value]float64) (float64, float64, float64, error) {
+	var res [3]float64
+	for i, phase := range gridPhases {
+		imp, okImp := values["Metering.GridMs.WIn.phs"+phase]
+		exp, okExp := values["Metering.GridMs.W.phs"+phase]
+		if !okImp || !okExp {
+			return 0, 0, 0, api.ErrNotAvailable
+		}
+		res[i] = imp - exp
+	}
+
+	return res[0], res[1], res[2], nil
+}
+
 // maxACPower returns the inverter's nominal max active power (LRI 0x411E)
 func (sm *SMA) maxACPower() float64 {
 	values, err := sm.device.Values()
+	if _, ok := values[measurement.ActivePowerMax]; err == nil && !ok {
+		values, err = sm.device.ValuesFor(measurement.ActivePowerMax)
+	}
 	if err != nil {
 		return 0
 	}
 
-	return sma.AsFloat(values[sunny.ActivePowerMax])
+	return values[measurement.ActivePowerMax]
 }
 
 // deviceCapacity returns the rated battery capacity reported by the device, nil if not available
@@ -286,7 +383,7 @@ func (sm *SMA) deviceCapacity() func() (float64, error) {
 		return nil
 	}
 
-	if _, ok := values[sunny.BatteryCapacity]; !ok {
+	if _, ok := values[measurement.BatteryCapacity]; !ok {
 		return nil
 	}
 
@@ -296,7 +393,7 @@ func (sm *SMA) deviceCapacity() func() (float64, error) {
 			return 0, err
 		}
 
-		wh, err := sma.AsEnergy(values, sunny.BatteryCapacity)
+		wh, err := sma.AsEnergy(values, measurement.BatteryCapacity)
 		return wh / 1e3, err
 	}
 }
@@ -308,12 +405,12 @@ func (sm *SMA) soc() (float64, error) {
 		return 0, err
 	}
 
-	soc, ok := values[sunny.BatteryCharge]
+	soc, ok := values[measurement.BatteryCharge]
 	if !ok {
 		return 0, api.ErrNotAvailable
 	}
 
-	return sma.AsFloat(soc), nil
+	return soc, nil
 }
 
 var _ api.Diagnosis = (*SMA)(nil)
@@ -327,23 +424,9 @@ func (sm *SMA) Diagnose() {
 	fmt.Fprintf(w, "  EnergyMeter:\t%v\n", sm.device.IsEnergyMeter())
 	fmt.Fprintln(w)
 
-	if values, err := sm.device.Values(); err == nil {
-		ids := make([]sunny.ValueID, 0, len(values))
-		for k := range values {
-			ids = append(ids, k)
-		}
-
-		sort.Slice(ids, func(i, j int) bool {
-			return ids[i].String() < ids[j].String()
-		})
-
-		for _, id := range ids {
-			switch values[id].(type) {
-			case float64:
-				fmt.Fprintf(w, "  %s:\t%f %s\n", id.String(), values[id], sunny.GetValueInfo(id).Unit)
-			default:
-				fmt.Fprintf(w, "  %s:\t%v %s\n", id.String(), values[id], sunny.GetValueInfo(id).Unit)
-			}
+	if values, err := sm.device.AllValues(); err == nil {
+		for _, id := range slices.Sorted(maps.Keys(values)) {
+			fmt.Fprintf(w, "  %s:\t%s %s\n", id, strconv.FormatFloat(values[id], 'f', -1, 64), id.Unit())
 		}
 	}
 

@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"net/http"
@@ -9,7 +10,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/util"
-	"gitlab.com/bboehmke/sunny"
+	"github.com/evcc-io/speedwire"
 )
 
 const Sma TaskType = "sma"
@@ -60,30 +61,42 @@ func (h *SMAHandler) httpAvailable(ip string) bool {
 	return true
 }
 
-func (h *SMAHandler) Test(log *util.Logger, in ResultDetails) (res []ResultDetails) {
+// discover finds all devices on first call
+func (h *SMAHandler) discover() ([]speedwire.Device, error) {
 	h.mux.Lock()
+	defer h.mux.Unlock()
 
 	if h.handled {
-		h.mux.Unlock()
-		return nil
+		return nil, nil
 	}
 
-	connection, err := sunny.NewConnection("")
+	conn, err := speedwire.Listen("")
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+
+	h.handled = true
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	return conn.Discover(ctx)
+}
+
+func (h *SMAHandler) Test(log *util.Logger, in ResultDetails) (res []ResultDetails) {
+	devices, err := h.discover()
 	if err != nil {
 		log.ERROR.Println("sma:", err)
 		return nil
 	}
 
-	devices := connection.SimpleDiscoverDevices(h.Password)
-	h.handled = true
-	h.mux.Unlock()
-
 	for _, device := range devices {
 		res = append(res, ResultDetails{
-			IP: device.Address().IP.String(),
+			IP: device.Addr.IP.String(),
 			SmaResult: &SmaResult{
-				Serial: strconv.FormatInt(int64(device.SerialNumber()), 10),
-				Http:   h.httpAvailable(device.Address().IP.String()),
+				Serial: strconv.FormatInt(int64(device.ID.Serial), 10),
+				Http:   h.httpAvailable(device.Addr.IP.String()),
 			},
 		})
 	}

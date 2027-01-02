@@ -8,13 +8,13 @@ import (
 
 	"github.com/evcc-io/evcc/plugin/sma"
 	"github.com/evcc-io/evcc/util"
-	"gitlab.com/bboehmke/sunny"
+	"github.com/evcc-io/speedwire/measurement"
 )
 
 // SMA provider
 type SMA struct {
-	values func() (map[sunny.ValueID]any, error)
-	value  sunny.ValueID
+	values func() (map[measurement.Value]float64, error)
+	value  measurement.Value
 	scale  float64
 }
 
@@ -38,20 +38,26 @@ func NewSMAFromConfig(ctx context.Context, other map[string]any) (Plugin, error)
 		return nil, err
 	}
 
+	value, err := measurement.ParseValue(cc.Value)
+	if err != nil {
+		return nil, err
+	}
+
 	discoverer, err := sma.GetDiscoverer(cc.Interface)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get discoverer failed: %w", err)
 	}
 
 	o := &SMA{
+		value: value,
 		scale: cc.Scale,
 	}
 	switch {
 	case cc.URI != "":
 		// does not change the password of a configured device, an empty password is the default
 		password := cmp.Or(cc.Password, "0000")
-		o.values = func() (map[sunny.ValueID]any, error) {
-			return discoverer.ReadValues(cc.URI, password)
+		o.values = func() (map[measurement.Value]float64, error) {
+			return discoverer.ReadValues(cc.URI, password, value)
 		}
 
 	case cc.Serial > 0:
@@ -61,15 +67,15 @@ func NewSMAFromConfig(ctx context.Context, other map[string]any) (Plugin, error)
 		}
 		// keep the shared device polled while the plugin uses it
 		device.Run(ctx)
-		o.values = device.Values
+		o.values = func() (map[measurement.Value]float64, error) {
+			return device.ValuesFor(value)
+		}
 
 	default:
 		return nil, errors.New("missing uri or serial")
 	}
 
-	o.value, err = sunny.ValueIDString(cc.Value)
-
-	return o, err
+	return o, nil
 }
 
 var _ FloatGetter = (*SMA)(nil)
@@ -82,12 +88,13 @@ func (p *SMA) FloatGetter() (func() (float64, error), error) {
 			return 0, err
 		}
 
-		if sunny.GetValueInfo(p.value).Type == "energy" {
+		// SMA datapoints differ between devices, don't report missing ones as zero
+		if _, ok := p.value.Datapoint(); ok || p.value.IsEnergy() {
 			f, err := sma.AsEnergy(values, p.value)
 			return f * p.scale, err
 		}
 
-		return sma.AsFloat(values[p.value]) * p.scale, nil
+		return values[p.value] * p.scale, nil
 	}, nil
 }
 
