@@ -12,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/api/globalconfig"
 	"github.com/evcc-io/evcc/core/vehicle"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 )
 
 // Event is a notification event
@@ -30,7 +31,6 @@ type Vehicles interface {
 // Hub subscribes to event notifications and sends them to client devices
 type Hub struct {
 	definitions globalconfig.MessagingEvents
-	sender      []api.Messenger
 	vehicles    Vehicles
 }
 
@@ -63,9 +63,19 @@ func NewHub(cc globalconfig.MessagingEvents, vv Vehicles) (*Hub, error) {
 	return h, nil
 }
 
-// Add adds a sender to the list of senders
-func (h *Hub) Add(sender api.Messenger) {
-	h.sender = append(h.sender, sender)
+// senders reads the registry per event to follow messengers added, updated or deleted at runtime
+func (h *Hub) senders() []api.Messenger {
+	var res []api.Messenger
+	for _, dev := range config.Messengers().Devices() {
+		// a messenger disabled at runtime keeps its instance
+		if c, ok := dev.(config.ConfigurableDevice[api.Messenger]); ok && c.Properties().Disable {
+			continue
+		}
+		if inst := dev.Instance(); inst != nil {
+			res = append(res, inst)
+		}
+	}
+	return res
 }
 
 // apply applies the event template to the content to produce the actual message
@@ -98,10 +108,12 @@ func (h *Hub) apply(ev Event, tmpl string) (string, error) {
 			attr["vehicleMinSoc"] = v.GetMinSoc()
 			attr["vehiclePlanTime"], attr["vehiclePlanSoc"] = v.GetPlanSoc()
 
-			instance := v.Instance()
-			attr["vehicleTitle"] = instance.GetTitle()
-			attr["vehicleIcon"] = instance.Icon()
-			attr["vehicleCapacity"] = instance.Capacity()
+			// a vehicle saved with a broken config has no instance
+			if instance := v.Instance(); instance != nil {
+				attr["vehicleTitle"] = instance.GetTitle()
+				attr["vehicleIcon"] = instance.Icon()
+				attr["vehicleCapacity"] = instance.Capacity()
+			}
 		}
 	}
 
@@ -116,7 +128,8 @@ func (h *Hub) Run(events <-chan Event) {
 	log := util.NewLogger("push")
 
 	for ev := range events {
-		if len(h.sender) == 0 {
+		senders := h.senders()
+		if len(senders) == 0 {
 			continue
 		}
 
@@ -141,7 +154,7 @@ func (h *Hub) Run(events <-chan Event) {
 			continue
 		}
 
-		for _, sender := range h.sender {
+		for _, sender := range senders {
 			go sender.Send(title, msg)
 		}
 	}

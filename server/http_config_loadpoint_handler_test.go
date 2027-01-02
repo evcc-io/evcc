@@ -35,7 +35,7 @@ func TestLoadpointConfigDisabledNilInstance(t *testing.T) {
 	}
 
 	var instance loadpoint.API // nil: disabled loadpoint has no live instance
-	dev := config.NewConfigurableDevice(&conf, instance)
+	dev := config.NewConfigurableDevice(&conf, instance, nil)
 
 	var res loadpointFullConfig
 	require.NotPanics(t, func() {
@@ -61,7 +61,7 @@ func TestDeleteLoadpointDisabledNilInstance(t *testing.T) {
 	require.NoError(t, err)
 
 	var instance loadpoint.API // nil: disabled loadpoint has no live instance
-	dev := config.NewConfigurableDevice(&conf, instance)
+	dev := config.NewConfigurableDevice(&conf, instance, nil)
 	require.NoError(t, config.Loadpoints().Add(dev))
 	t.Cleanup(func() { _ = config.Loadpoints().Delete(config.NameForID(conf.ID)) })
 
@@ -82,14 +82,14 @@ func TestDeleteLoadpointCascadesChargerRefs(t *testing.T) {
 
 	relay, err := config.AddConfig(templates.Charger, map[string]any{"template": "demo-switch"}, config.WithProperties(config.Properties{Type: "template"}))
 	require.NoError(t, err)
-	require.NoError(t, config.Chargers().Add(config.NewConfigurableDevice[api.Charger](&relay, nil)))
+	require.NoError(t, config.Chargers().Add(config.NewConfigurableDevice[api.Charger](&relay, nil, nil)))
 
 	charger, err := config.AddConfig(templates.Charger, map[string]any{
 		"template": "sgready-relays",
 		"boost":    config.NameForID(relay.ID),
 	}, config.WithProperties(config.Properties{Type: "template"}))
 	require.NoError(t, err)
-	require.NoError(t, config.Chargers().Add(config.NewConfigurableDevice[api.Charger](&charger, nil)))
+	require.NoError(t, config.Chargers().Add(config.NewConfigurableDevice[api.Charger](&charger, nil, nil)))
 
 	lpConf, err := config.AddConfig(templates.Loadpoint, map[string]any{"charger": config.NameForID(charger.ID), "title": "Heat pump"})
 	require.NoError(t, err)
@@ -98,7 +98,7 @@ func TestDeleteLoadpointCascadesChargerRefs(t *testing.T) {
 	lp.EXPECT().GetMeterRef().Return("").AnyTimes()
 	lp.EXPECT().GetTempSensorRef().Return("").AnyTimes()
 	lp.EXPECT().SetChargerRef("").AnyTimes()
-	require.NoError(t, config.Loadpoints().Add(config.NewConfigurableDevice[loadpoint.API](&lpConf, lp)))
+	require.NoError(t, config.Loadpoints().Add(config.NewConfigurableDevice[loadpoint.API](&lpConf, lp, nil)))
 
 	req := httptest.NewRequest(http.MethodDelete, "/", nil)
 	req = mux.SetURLVars(req, map[string]string{"id": strconv.Itoa(lpConf.ID)})

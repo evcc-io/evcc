@@ -209,7 +209,7 @@ func configureCircuits(conf *[]config.Named) error {
 }
 
 // validateCircuitConfigs validates circuit configurations with support for both static and configurable types
-func validateCircuitConfigs[T any](children []T, getConfigAndLogger func(T) (config.Named, *util.Logger), getDevice func(T, api.Circuit) config.Device[api.Circuit]) error {
+func validateCircuitConfigs[T any](children []T, getConfigAndLogger func(T) (config.Named, *util.Logger), getDevice func(T, api.Circuit, context.CancelFunc) config.Device[api.Circuit]) error {
 	// TODO check for circular references
 	var errs []error
 
@@ -236,10 +236,11 @@ NEXT:
 			return fmt.Errorf("cannot decode custom circuit '%s': %w", cc.Name, err)
 		}
 
-		ctx := util.WithLogger(context.TODO(), log)
+		ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), log))
 
 		instance, err := circuit.NewFromConfig(ctx, typ, other)
 		if err != nil {
+			cancel()
 			// register without instance so the broken circuit stays editable
 			errs = append(errs, &DeviceError{cc.Name, fmt.Errorf("cannot create circuit '%s': %w", cc.Name, err)})
 		} else if instance.GetTitle() == "" {
@@ -248,7 +249,7 @@ NEXT:
 			instance.SetTitle(strings.Title(cc.Name))
 		}
 
-		if err := config.Circuits().Add(getDevice(child, instance)); err != nil {
+		if err := config.Circuits().Add(getDevice(child, instance, cancel)); err != nil {
 			return err
 		}
 
@@ -288,7 +289,7 @@ func validateStaticCircuits(children []config.Named) error {
 	return validateCircuitConfigs(
 		children,
 		func(cc config.Named) (config.Named, *util.Logger) { return cc, util.NewLogger(cc.Name) },
-		func(cc config.Named, instance api.Circuit) config.Device[api.Circuit] {
+		func(cc config.Named, instance api.Circuit, _ context.CancelFunc) config.Device[api.Circuit] {
 			return config.NewStaticDevice(cc, instance)
 		},
 	)
@@ -298,8 +299,8 @@ func validateConfigurableCircuits(children []config.Config) error {
 	return validateCircuitConfigs(
 		children,
 		func(cc config.Config) (config.Named, *util.Logger) { return cc.Named(), loggerForConfig(&cc) },
-		func(cc config.Config, instance api.Circuit) config.Device[api.Circuit] {
-			return config.NewConfigurableDevice(&cc, instance)
+		func(cc config.Config, instance api.Circuit, cancel context.CancelFunc) config.Device[api.Circuit] {
+			return config.NewConfigurableDevice(&cc, instance, cancel)
 		},
 	)
 }
@@ -307,7 +308,7 @@ func validateConfigurableCircuits(children []config.Config) error {
 type newFromConfFunc[T any] func(context.Context, string, map[string]any) (T, error)
 
 func staticInstance[T any](typ string, cc config.Named, newFromConf newFromConfFunc[T], h config.Handler[T]) error {
-	ctx, cancel := context.WithCancel(util.WithLogger(context.TODO(), util.NewLogger(cc.Name)))
+	ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), util.NewLogger(cc.Name)))
 
 	instance, err := newFromConf(ctx, cc.Type, cc.Other)
 	if err != nil {
@@ -339,7 +340,7 @@ func loggerForConfig(conf *config.Config) *util.Logger {
 
 func configurableInstance[T any](typ string, conf *config.Config, newFromConf newFromConfFunc[T], h config.Handler[T]) error {
 	cc := conf.Named()
-	ctx, cancel := context.WithCancel(util.WithLogger(context.TODO(), loggerForConfig(conf)))
+	ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), loggerForConfig(conf)))
 
 	typ, other, err := config.CustomDevice(cc.Type, cc.Other)
 	if err != nil {
@@ -361,7 +362,7 @@ func configurableInstance[T any](typ string, conf *config.Config, newFromConf ne
 		}
 	}
 
-	if e := h.Add(config.NewConfigurableDevice(conf, instance)); e != nil && err == nil {
+	if e := h.Add(config.NewConfigurableDevice(conf, instance, cancel)); e != nil && err == nil {
 		err = &DeviceError{cc.Name, e}
 	}
 
@@ -482,8 +483,8 @@ func configureChargers(static []config.Named, names ...string) error {
 	return runOrdered(items)
 }
 
-func vehicleInstance(cc config.Named) (api.Vehicle, error) {
-	ctx := util.WithLogger(context.TODO(), util.NewLogger(cc.Name))
+func vehicleInstance(ctx context.Context, cc config.Named) (api.Vehicle, error) {
+	ctx = util.WithLogger(ctx, util.NewLogger(cc.Name))
 
 	typ, other, err := config.CustomDevice(cc.Type, cc.Other)
 
@@ -535,7 +536,7 @@ func configureVehicles(static []config.Named, names ...string) error {
 		}
 
 		eg.Go(func() error {
-			instance, err := vehicleInstance(cc)
+			instance, err := vehicleInstance(shutdown.Context(), cc)
 			if err != nil {
 				return fmt.Errorf("cannot create vehicle '%s': %w", cc.Name, err)
 			}
@@ -581,17 +582,22 @@ func configureVehicles(static []config.Named, names ...string) error {
 
 			// disabled vehicles are not instantiated
 			var instance api.Vehicle
+			var cancel context.CancelFunc
 			if !conf.Disable {
+				var ctx context.Context
+				ctx, cancel = context.WithCancel(shutdown.Context())
+
 				var err error
-				instance, err = vehicleInstance(cc)
+				instance, err = vehicleInstance(ctx, cc)
 				if err != nil {
+					cancel()
 					return &DeviceError{cc.Name, fmt.Errorf("cannot create vehicle '%s': %w", cc.Name, err)}
 				}
 			}
 
 			mu.Lock()
 			defer mu.Unlock()
-			devs2 = append(devs2, config.NewConfigurableDevice(&conf, instance))
+			devs2 = append(devs2, config.NewConfigurableDevice(&conf, instance, cancel))
 
 			return nil
 		})
@@ -897,7 +903,7 @@ func configureHEMS(conf *globalconfig.Hems, site *core.Site) (hemsapi.API, error
 			return nil, fmt.Errorf("cannot decode custom hems '%s': %w", conf.Type, err)
 		}
 
-		instance, err := hems.NewFromConfig(context.TODO(), typ, other, site)
+		instance, err := hems.NewFromConfig(shutdown.Context(), typ, other, site)
 		if err != nil {
 			return nil, fmt.Errorf("failed configuring hems: %w", err)
 		}
@@ -944,23 +950,26 @@ func configureDbHems(site *core.Site) (hemsapi.API, error) {
 
 	cc := dev.Named()
 
+	ctx, cancel := context.WithCancel(shutdown.Context())
+
 	var instance hemsapi.API
 	typ, other, err := config.CustomDevice(cc.Type, cc.Other)
 	if err != nil {
 		err = &DeviceError{cc.Name, fmt.Errorf("cannot decode custom %s '%s': %w", typ, cc.Name, err)}
 	} else {
-		instance, err = hems.NewFromConfig(context.TODO(), typ, other, site)
+		instance, err = hems.NewFromConfig(ctx, typ, other, site)
 		if err != nil {
 			err = &DeviceError{cc.Name, fmt.Errorf("cannot create %s '%s': %w", typ, cc.Name, err)}
 		}
 	}
 
 	// register device even on factory error so UI can edit/delete the broken config
-	if addErr := config.Hems().Add(config.NewConfigurableDevice(dev, instance)); addErr != nil && err == nil {
+	if addErr := config.Hems().Add(config.NewConfigurableDevice(dev, instance, cancel)); addErr != nil && err == nil {
 		err = &DeviceError{cc.Name, addErr}
 	}
 
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 
@@ -1200,19 +1209,13 @@ func configureMessengers(confMessaging *globalconfig.Messaging, confEvents *glob
 		return messageChan, fmt.Errorf("failed configuring push services: %w", err)
 	}
 
-	for _, dev := range config.Messengers().Devices() {
-		if inst := dev.Instance(); inst != nil {
-			messageHub.Add(inst)
-		}
-	}
-
 	go messageHub.Run(messageChan)
 
 	return messageChan, nil
 }
 
-func tariffInstance(log *util.Logger, name string, conf config.Typed) (api.Tariff, error) {
-	ctx := util.WithLogger(context.TODO(), log)
+func tariffInstance(ctx context.Context, log *util.Logger, name string, conf config.Typed) (api.Tariff, error) {
+	ctx = util.WithLogger(ctx, log)
 
 	typ, other, err := config.CustomDevice(conf.Type, conf.Other)
 	if err != nil {
@@ -1244,7 +1247,7 @@ func configureSolarTariff(conf []config.Typed, t *api.Tariff) error {
 			}
 
 			name := fmt.Sprintf("%s-%s-%d", api.TariffUsageSolar, tariff.Name(conf), i)
-			res, err := tariffInstance(util.NewLogger(name), name, conf)
+			res, err := tariffInstance(shutdown.Context(), util.NewLogger(name), name, conf)
 			if err != nil {
 				return &DeviceError{name, err}
 			}
@@ -1264,7 +1267,7 @@ func configureSolarTariff(conf []config.Typed, t *api.Tariff) error {
 
 func configureTariff(conf config.Typed, deviceName string, target *api.Tariff) error {
 	if conf.Type != "" {
-		instance, err := tariffInstance(util.NewLogger("tariff"), "tariff", conf)
+		instance, err := tariffInstance(shutdown.Context(), util.NewLogger("tariff"), "tariff", conf)
 		if err != nil {
 			return err
 		}
@@ -1364,15 +1367,20 @@ func configureTariffs(conf *globalconfig.Tariffs, names ...string) (*tariff.Tari
 			refs: config.DeviceRefs(templates.Tariff, cc)[templates.Tariff],
 			run: func() error {
 				var instance api.Tariff
+				var cancel context.CancelFunc
 				if !conf.Disable {
+					var ctx context.Context
+					ctx, cancel = context.WithCancel(shutdown.Context())
+
 					var err error
-					instance, err = tariffInstance(loggerForConfig(&conf), cc.Name, config.Typed{Type: cc.Type, Other: cc.Other})
+					instance, err = tariffInstance(ctx, loggerForConfig(&conf), cc.Name, config.Typed{Type: cc.Type, Other: cc.Other})
 					if err != nil {
+						cancel()
 						return &DeviceError{cc.Name, err}
 					}
 				}
 
-				if e := config.Tariffs().Add(config.NewConfigurableDevice(&conf, instance)); e != nil {
+				if e := config.Tariffs().Add(config.NewConfigurableDevice(&conf, instance, cancel)); e != nil {
 					return &DeviceError{cc.Name, e}
 				}
 
@@ -1642,7 +1650,7 @@ func configureLoadpoints(conf globalconfig.All) error {
 			}
 		}
 
-		dev := config.NewConfigurableDevice(&conf, instance)
+		dev := config.NewConfigurableDevice(&conf, instance, nil)
 		if e := config.Loadpoints().Add(dev); e != nil && err == nil {
 			err = &DeviceError{cc.Name, e}
 		}

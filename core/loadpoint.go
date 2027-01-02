@@ -159,12 +159,12 @@ type Loadpoint struct {
 	energyCounter   sessionCounter[float64]
 	durationCounter sessionCounter[time.Duration]
 
-	circuit        api.Circuit        // Circuit
-	chargeMeter    *chargeMeter       // Charger usage meter
-	tempSensor     api.Battery        // Temp sensor overriding charger temperature (heating devices)
-	chargeEnergy   *metrics.Collector // Charger usage collector
-	vehicle        api.Vehicle        // Currently active vehicle
-	defaultVehicle api.Vehicle        // Default vehicle (disables detection)
+	circuit        api.Circuit                // Circuit
+	chargeMeter    *chargeMeter               // Charger usage meter
+	tempSensor     api.Battery                // Temp sensor overriding charger temperature (heating devices)
+	chargeEnergy   *metrics.Collector         // Charger usage collector
+	vehicle        api.Vehicle                // Currently active vehicle
+	defaultVehicle config.Device[api.Vehicle] // Default vehicle (disables detection)
 	coordinator    coordinator.API
 	socEstimator   *soc.Estimator // guarded by vmu
 
@@ -287,8 +287,8 @@ func NewLoadpointFromConfig(log *util.Logger, settings settings.Settings, collec
 		if err != nil {
 			return lp, fmt.Errorf("default vehicle: %w", err)
 		}
-		lp.defaultVehicle = dev.Instance()
-		if lp.defaultVehicle == nil {
+		lp.defaultVehicle = dev
+		if lp.getDefaultVehicle() == nil {
 			// disabled vehicle
 			lp.log.DEBUG.Printf("default vehicle '%s' is disabled", lp.VehicleRef)
 		}
@@ -745,7 +745,7 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	}
 
 	// set default vehicle (may be nil)
-	lp.setActiveVehicle(lp.defaultVehicle)
+	lp.setActiveVehicle(lp.getDefaultVehicle())
 
 	// soc update reset
 	lp.socUpdated = time.Time{}
@@ -900,8 +900,8 @@ func (lp *Loadpoint) Prepare(site site.API, uiChan chan<- util.Param, pushChan c
 	lp.unpublishVehicle()
 
 	// assign and publish default vehicle
-	if lp.defaultVehicle != nil {
-		lp.setActiveVehicle(lp.defaultVehicle)
+	if v := lp.getDefaultVehicle(); v != nil {
+		lp.setActiveVehicle(v)
 	}
 
 	// reset detection state
@@ -1435,7 +1435,7 @@ func (lp *Loadpoint) getStatusChanges() ([]api.ChargeStatus, error) {
 
 // needsWelcomeCharge checks if either the charger or a vehicle requires a welcome charge
 func (lp *Loadpoint) needsWelcomeCharge() bool {
-	if lp.chargerHasFeature(api.WelcomeCharge) || hasFeature(lp.defaultVehicle, api.WelcomeCharge) {
+	if lp.chargerHasFeature(api.WelcomeCharge) || hasFeature(lp.getDefaultVehicle(), api.WelcomeCharge) {
 		return true
 	}
 

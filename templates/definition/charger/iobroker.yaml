@@ -5,7 +5,6 @@ products:
     description:
       generic: Charger
 requirements:
-  evcc: ["skiptest"]
   description:
     de: |
       Auf der verwendeten ioBroker Instanz muss der `rest-api` Adapter (nicht `simple-api`) installiert sein.
@@ -53,6 +52,7 @@ params:
       en: Charge status (A, B, C)
     type: string
     required: true
+    example: 0_userdata.0.wallbox.status
   - name: power
     description:
       de: Leistung
@@ -65,17 +65,21 @@ params:
       en: Enabled
     type: string
     required: true
+    example: 0_userdata.0.wallbox.enabled
   - name: enable
     description:
       de: Setze ladebereit
       en: Set enabled
     type: string
     required: true
-  - name: maxcurrent
+    example: 0_userdata.0.wallbox.enable
+  - name: setMaxCurrent
     description:
       de: Setze maximale Stromstärke
       en: Set maximum amperage
+    unit: A
     type: string
+    example: 0_userdata.0.wallbox.maxCurrent
   - name: maxcurrentmillis
     description:
       de: Setze maximale Stromstärke
@@ -91,6 +95,10 @@ params:
   - name: phases1p3p
     deprecated: true
     # legacy state id; a non-string type keeps defaults.yaml from turning it into bool
+    type: choice
+  - name: maxcurrent
+    deprecated: true
+    # legacy state id; a non-string type keeps defaults.yaml from turning it into int
     type: choice
 render: |
   {{- $apipath :="" -}}
@@ -146,7 +154,6 @@ render: |
     headers:
        - accept: text/plain;charset=UTF-8
     uri: {{ .uri }}{{ $apipath }}/v1/state/{{ .enable }}?value=${enable}    
-    cache: {{ .cache }}
     {{- if .user }}
     auth:
       type: basic
@@ -154,13 +161,12 @@ render: |
       password: {{ .password }}
     {{- end }}
   {{- end }}
-  {{- if .maxcurrent }}
+  {{- if or .setMaxCurrent .maxcurrent }}
   maxcurrent:
     source: http
     headers:
        - accept: text/plain;charset=UTF-8
-    uri: {{ .uri }}{{ $apipath }}/v1/state/{{ .maxcurrent }}?value=${maxcurrent}
-    cache: {{ .cache }}
+    uri: {{ .uri }}{{ $apipath }}/v1/state/{{ or .setMaxCurrent .maxcurrent }}?value=${maxcurrent}
     {{- if .user }}
     auth:
       type: basic
@@ -174,7 +180,6 @@ render: |
     headers:
        - accept: text/plain;charset=UTF-8
     uri: {{ .uri }}{{ $apipath }}/v1/state/{{ .maxcurrentmillis }}?value=${maxcurrentmillis}
-    cache: {{ .cache }}
     {{- if .user }}
     auth:
       type: basic
@@ -188,7 +193,6 @@ render: |
     headers:
        - accept: text/plain;charset=UTF-8
     uri: {{ .uri }}{{ $apipath }}/v1/state/{{ or .phaseswitch .phases1p3p }}?value=${phases}
-    cache: {{ .cache }}
     {{- if .user }}
     auth:
       type: basic
