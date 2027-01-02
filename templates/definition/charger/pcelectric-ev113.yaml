@@ -27,6 +27,8 @@ params:
   - name: modbus
     choice: ["tcpip"]
     id: 1
+    timeout: 15s # TLS handshake takes about 8s
 render: |
   type: pcelectric-modbus
   {{- include "modbus" . }}
+  tlscompat: true
