@@ -1,6 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 import { start, stop, restart, baseUrl } from "./evcc";
-import { editorClear, editorPaste, expectModalHidden, expectModalVisible } from "./utils";
+import {
+  editorClear,
+  editorPaste,
+  expectModalHidden,
+  expectModalVisible,
+  holdRequest,
+  holdResponse,
+} from "./utils";
 
 const CONFIG_GRID_ONLY = "config-grid-only.evcc.yaml";
 const CONFIG_BASICS = "basics.evcc.yaml";
@@ -26,6 +33,111 @@ test.describe("ext meter", async () => {
   });
   test.afterEach(async () => {
     await stop();
+  });
+
+  test("add before page is loaded", async ({ page }) => {
+    await page.goto("/#/config");
+    await createAdditionalMeter(page, "Heat pump", "1000");
+    await expect(page.getByTestId("ext")).toHaveCount(1);
+
+    // first request of the page
+    const load = await holdRequest(page, "GET", /config\/devices\/vehicle$/);
+    const assign = await holdRequest(page, "PUT", /config\/site$/);
+    await page.reload();
+    await load.arrived;
+    await createAdditionalMeter(page, "Pool pump", "500");
+    await assign.arrived;
+
+    // page does not wait for the assignment
+    const loaded = page.waitForResponse(/config\/dirty$/);
+    await load.release();
+    await loaded;
+    await assign.release();
+    await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Pool pump"]);
+  });
+
+  test("late page load keeps new meter", async ({ page }) => {
+    const load = await holdResponse(page, "GET", /config\/site$/);
+    await page.goto("/#/config");
+    await load.arrived;
+    await createAdditionalMeter(page, "Heat pump", "1000");
+    await expect(page.getByTestId("ext")).toHaveCount(1);
+    const loaded = page.waitForResponse(/config\/loadpoints$/);
+    await load.release();
+    await loaded;
+    await expect(page.getByTestId("ext")).toHaveCount(1);
+  });
+
+  test("existing meters survive failed load", async ({ page }) => {
+    await page.goto("/#/config");
+    await createAdditionalMeter(page, "Heat pump", "1000");
+    await expect(page.getByTestId("ext")).toHaveCount(1);
+
+    const load = await holdRequest(page, "GET", /config\/devices\/vehicle$/);
+    await page.reload();
+    await load.arrived;
+    await page.route("**/api/config/site", (route) =>
+      route.request().method() === "GET" ? route.fulfill({ status: 500 }) : route.fallback()
+    );
+    const failed = page.waitForResponse((res) => res.status() === 500);
+    await createAdditionalMeter(page, "Pool pump", "500");
+    await failed;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+
+    // next change is not affected
+    await createAdditionalMeter(page, "Sauna", "500");
+    await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Sauna"]);
+    await page.reload();
+    await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Sauna"]);
+  });
+
+  test("late response keeps second new meter", async ({ page }) => {
+    const loaded = page.waitForResponse(/config\/dirty$/);
+    await page.goto("/#/config");
+    await loaded;
+    const load = await holdResponse(page, "GET", /config\/site$/);
+    await createAdditionalMeter(page, "Heat pump", "1000");
+    await load.arrived;
+    await createAdditionalMeter(page, "Pool pump", "500");
+    await load.release();
+    await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Pool pump"]);
+    await page.reload();
+    await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Pool pump"]);
+  });
+
+  test("new meter is assigned if another one is deleted meanwhile", async ({ page }) => {
+    await page.goto("/#/config");
+    await createAdditionalMeter(page, "Heat pump", "1000");
+    const ext = page.getByTestId("ext");
+    await expect(ext).toHaveCount(1);
+    const dirty = page.waitForResponse(/config\/dirty$/);
+    await page.reload();
+    await dirty;
+
+    const load = await holdResponse(page, "GET", /config\/site$/);
+    await createAdditionalMeter(page, "Pool pump", "500");
+    await load.arrived;
+    await ext.first().getByRole("button", { name: "edit" }).click();
+    const modal = page.getByTestId("meter-modal");
+    await modal.getByRole("button", { name: "Delete" }).click();
+    await expectModalHidden(modal);
+    await load.release();
+    await expect(ext).toContainText(["Pool pump"]);
+    await expect(page.getByText(/PUT .*config\/site/)).toHaveCount(0);
+    await page.reload();
+    await expect(ext).toHaveCount(1);
+    await expect(ext).toContainText("Pool pump");
+  });
+
+  test("rejected assignment is reported", async ({ page }) => {
+    await page.goto("/#/config");
+    await page.route("**/api/config/site", (route) =>
+      route.request().method() === "PUT"
+        ? route.fulfill({ status: 400, json: { error: "rejected" } })
+        : route.fallback()
+    );
+    await createAdditionalMeter(page, "Heat pump", "1000");
+    await expect(page.getByText(/PUT .*config\/site/)).toHaveCount(1);
   });
 
   test("template-based ext meter", async ({ page }) => {

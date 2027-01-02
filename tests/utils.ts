@@ -1,4 +1,4 @@
-import { expect, type Page, type Locator } from "@playwright/test";
+import { expect, type Page, type Locator, type Request } from "@playwright/test";
 
 export async function openMoreMenu(page: Page): Promise<Locator> {
   const moreButton = page.getByTestId("tab-more");
@@ -15,6 +15,32 @@ export async function expectModalVisible(modal: Locator): Promise<void> {
 export async function expectModalHidden(modal: Locator): Promise<void> {
   await expect(modal).not.toBeVisible();
   await expect(modal).toHaveAttribute("aria-hidden", "true");
+}
+
+// Holds the first matching request back until release() is called, which resolves once it is answered.
+export async function holdRequest(page: Page, method: string, path: RegExp) {
+  let request: Request | undefined;
+  let open = () => {};
+  let hit = () => {};
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  const arrived = new Promise<void>((resolve) => (hit = resolve));
+  await page.route("**/api/**", async (route) => {
+    const req = route.request();
+    if (!request && req.method() === method && path.test(new URL(req.url()).pathname)) {
+      request = req;
+      hit();
+      await gate;
+    }
+    await route.fallback();
+  });
+  return {
+    arrived,
+    async release() {
+      const finished = page.waitForEvent("requestfinished", (req) => req === request);
+      open();
+      await finished;
+    },
+  };
 }
 
 export async function skipOnboarding(page: Page): Promise<void> {
@@ -194,4 +220,35 @@ export async function expectAppEvent(page: Page): Promise<unknown> {
     .poll(async () => page.evaluate(() => (window as unknown as AppState).__appEvent !== undefined))
     .toBe(true);
   return page.evaluate(() => (window as unknown as AppState).__appEvent);
+}
+
+// Holds the first matching response back from the page until release() is called.
+export async function holdResponse(page: Page, method: string, path: RegExp) {
+  let held = false;
+  let open = () => {};
+  let hit = () => {};
+  let done = () => {};
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  const arrived = new Promise<void>((resolve) => (hit = resolve));
+  const delivered = new Promise<void>((resolve) => (done = resolve));
+  await page.route("**/api/**", async (route) => {
+    const req = route.request();
+    if (held || req.method() !== method || !path.test(new URL(req.url()).pathname)) {
+      return route.fallback();
+    }
+    held = true;
+    const response = await route.fetch();
+    hit();
+    await gate;
+    await route.fulfill({ response });
+    await req.response();
+    done();
+  });
+  return {
+    arrived,
+    release() {
+      open();
+      return delivered;
+    },
+  };
 }

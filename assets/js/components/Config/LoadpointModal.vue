@@ -593,7 +593,7 @@
 						}}
 					</button>
 				</div>
-				<button type="submit" class="btn btn-primary" :disabled="saving">
+				<button type="submit" class="btn btn-primary" :disabled="saving || !loaded">
 					<span
 						v-if="saving"
 						class="spinner-border spinner-border-sm"
@@ -817,6 +817,10 @@ export default {
 		},
 		selectedType(): LoadpointType | undefined {
 			return getModal("loadpoint")?.type as LoadpointType | undefined;
+		},
+		// false while the values of an existing loadpoint are missing
+		loaded(): boolean {
+			return this.values.id === this.id;
 		},
 		modalTitle() {
 			if (this.autoCreate && !this.autoCreateInProgress) {
@@ -1098,6 +1102,9 @@ export default {
 					id: res.data?.id,
 					type: this.loadpointType || undefined,
 				});
+				// the form already holds the created values, no need to load them
+				this.values.id = res.data?.id;
+				this.rebaseline();
 				this.autoCreateInProgress = false;
 			} catch (e) {
 				this.autoCreate = false;

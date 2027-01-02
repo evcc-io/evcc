@@ -163,6 +163,61 @@ test.describe("charging loadpoint", async () => {
     await expect(page.getByTestId("loadpoint")).toHaveCount(0);
   });
 
+  test("no save after failed load", async ({ page }) => {
+    await start();
+    const charger = { type: "template", template: "demo-charger", status: "A" };
+    const res = await page.request.post("/api/config/devices/charger", { data: charger });
+    const data = { title: "Carport", charger: (await res.json()).name, phasesConfigured: 3 };
+    expect((await page.request.post("/api/config/loadpoints", { data })).ok()).toBe(true);
+    const lpModal = page.getByTestId("loadpoint-modal");
+    const title = lpModal.getByLabel("Title");
+    const loadpoints = page.getByTestId("loadpoint");
+    const path = /config\/loadpoints\/\d+$/;
+    await page.route(path, (route) => route.fulfill({ status: 500 }));
+    await page.goto("/#/config");
+
+    // values are missing, type is unknown
+    const edit = loadpoints.getByRole("button", { name: "edit" });
+    await edit.click();
+    await lpModal.getByRole("button", { name: "Add charging point" }).click();
+    await title.fill("Garage");
+    await lpModal.getByRole("button", { name: "edit" }).click();
+    const chargerModal = page.getByTestId("charger-modal");
+    await chargerModal.getByLabel("Manufacturer").selectOption("Demo charger");
+    await chargerModal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(chargerModal);
+    await expect(lpModal.getByRole("button", { name: "Save" })).toBeDisabled();
+    await lpModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(lpModal);
+
+    await page.unroute(path);
+    await edit.click();
+    await expect(title).toHaveValue("Carport");
+    await expect(lpModal.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  test("new loadpoint keeps its devices if later requests fail", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const lpModal = page.getByTestId("loadpoint-modal");
+    await page.route(/config\/(loadpoints\/\d+|site)$/, (route) =>
+      route.request().method() === "GET" ? route.fulfill({ status: 503 }) : route.fallback()
+    );
+    await newLoadpoint(page, "Carport");
+    await addDemoCharger(page);
+    await addDemoMeter(page);
+    await expect(lpModal.getByRole("button", { name: "Save" })).toBeEnabled();
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await restart();
+    await page.reload();
+    await page.getByTestId("loadpoint").getByRole("button", { name: "edit" }).click();
+    await expect(lpModal).toContainText("Demo charger");
+    await expect(lpModal).toContainText("Demo meter");
+  });
+
   test("priority", async ({ page }) => {
     await start(CONFIG_ONE_LP);
     await page.goto("/#/config");
