@@ -214,26 +214,23 @@ func (wb *Em2Go) Enable(enable bool) error {
 		return err
 	}
 
-	// re-set 1p if required
-	if wb.workaround && enable {
-		if wb.phases == 1 {
-			binary.BigEndian.PutUint16(b, uint16(wb.phases))
-			if _, err := wb.conn.WriteMultipleRegisters(em2GoRegPhases, 1, b); err != nil {
-				return err
-			}
-		}
-
-		// send default current
-		return wb.setCurrent(wb.current)
-	}
-
 	// experimental workaround for EM2GO home FW 1.4
 	// https://github.com/evcc-io/evcc/discussions/25940#discussioncomment-15221487
 	if !enable {
 		return wb.setCurrent(0)
 	}
 
-	return nil
+	// re-set 1p if required
+	if wb.workaround && wb.phases == 1 {
+		binary.BigEndian.PutUint16(b, uint16(wb.phases))
+		if _, err := wb.conn.WriteMultipleRegisters(em2GoRegPhases, 1, b); err != nil {
+			return err
+		}
+	}
+
+	// the charger only applies a current limit written while charging is already
+	// enabled, a limit written beforehand is read back correctly but not followed
+	return wb.setCurrent(wb.current)
 }
 
 func (wb *Em2Go) setCurrent(current uint16) error {
