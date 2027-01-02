@@ -69,13 +69,13 @@ func NewCardataFromConfig(ctx context.Context, other map[string]any) (api.Vehicl
 
 	var conn *cardata.MqttConnector
 	if cc.Broker != "" {
-		conn = cardata.NewBrokerConnector(ctx, log, mqtt.Config{
+		conn = cardata.NewBrokerConnector(log, mqtt.Config{
 			Broker:   cc.Broker,
 			User:     cc.User,
 			Password: cc.Password,
 		}, cc.Topic)
 	} else {
-		conn = cardata.NewMqttConnector(ctx, log, cc.ClientID, ts)
+		conn = cardata.NewMqttConnector(log, cc.ClientID, ts)
 	}
 
 	v.Provider = cardata.NewProvider(ctx, log, api, ts, conn, cc.VIN, cc.Cache)
