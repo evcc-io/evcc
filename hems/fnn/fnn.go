@@ -140,7 +140,7 @@ type Fnn struct {
 	smartgridProductionID  uint
 
 	consumptionLimit  *float64
-	productionPercent *int // allowed feed-in percent (0..100), 100 = uncurtailed, nil = not read yet
+	productionPercent *int // allowed feed-in percent (0..100), 100 = uncurtailed, nil = not configured or not read yet
 
 	interval time.Duration
 }
@@ -159,11 +159,11 @@ func (c *Fnn) Wait(context.Context) error {
 // Run starts the FNN control loop. NewFnn already ran the first pass.
 func (c *Fnn) Run() {
 	for range time.Tick(c.interval) {
-		if err := c.runDim(); err != nil {
+		if err := c.runCurtail(); err != nil {
 			c.log.ERROR.Println(err)
 		}
 
-		if err := c.runCurtail(); err != nil {
+		if err := c.runDim(); err != nil {
 			c.log.ERROR.Println(err)
 		}
 
@@ -300,18 +300,10 @@ var _ api.HEMS = (*Fnn)(nil)
 
 // CurtailedPercent implements api.HEMS, returning the allowed production percent.
 func (c *Fnn) CurtailedPercent() *int {
-	if !c.curtailConfigured() {
-		return nil
-	}
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if c.productionPercent == nil {
-		return nil
-	}
-
-	return new(*c.productionPercent)
+	return c.productionPercent
 }
 
 // MaxConsumptionPower implements api.HEMS.
@@ -330,18 +322,14 @@ func (c *Fnn) MaxConsumptionPower() *float64 {
 
 // MaxProductionPower implements api.HEMS.
 func (c *Fnn) MaxProductionPower() *float64 {
-	if !c.curtailConfigured() {
+	percent := c.CurtailedPercent()
+	if percent == nil {
 		return nil
 	}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.productionPercent == nil {
-		return nil
-	}
-	if *c.productionPercent >= 100 {
+	if *percent >= 100 {
 		return new(0.0)
 	}
 
-	return new(float64(*c.productionPercent) / 100 * c.productionNominalMax)
+	return new(float64(*percent) / 100 * c.productionNominalMax)
 }

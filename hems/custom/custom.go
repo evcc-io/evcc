@@ -38,7 +38,7 @@ type Custom struct {
 	smartgridConsumptionID uint
 	smartgridProductionID  uint
 
-	// nil until read
+	// nil if not configured or not read yet
 	consumptionLimit  *float64 // 0 = unlimited
 	productionPercent *int     // allowed feed-in percent (0..100), 100 = uncurtailed
 }
@@ -206,52 +206,30 @@ var _ api.HEMS = (*Custom)(nil)
 
 // CurtailedPercent implements api.HEMS, returning the allowed production percent.
 func (c *Custom) CurtailedPercent() *int {
-	if c.curtailedPercent == nil {
-		return nil
-	}
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if c.productionPercent == nil {
-		return nil
-	}
-
-	return new(*c.productionPercent)
+	return c.productionPercent
 }
 
 // MaxConsumptionPower implements api.HEMS, returning the active wattage cap.
 func (c *Custom) MaxConsumptionPower() *float64 {
-	if c.maxConsumptionPower == nil {
-		return nil
-	}
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if c.consumptionLimit == nil {
-		return nil
-	}
-
-	return new(*c.consumptionLimit)
+	return c.consumptionLimit
 }
 
 // MaxProductionPower implements api.HEMS.
 func (c *Custom) MaxProductionPower() *float64 {
-	if c.curtailedPercent == nil {
+	percent := c.CurtailedPercent()
+	if percent == nil {
 		return nil
 	}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if c.productionPercent == nil {
-		return nil
-	}
-
-	if *c.productionPercent >= 100 {
+	if *percent >= 100 {
 		return new(0.0)
 	}
 
-	return new(float64(*c.productionPercent) / 100 * c.productionNominalMax)
+	return new(float64(*percent) / 100 * c.productionNominalMax)
 }
