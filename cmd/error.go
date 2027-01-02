@@ -91,6 +91,29 @@ func (e ClassError) MarshalJSON() ([]byte, error) {
 	return json.Marshal(res)
 }
 
+// fatalErrors flattens joined errors into one entry per failed device
+func fatalErrors(err error) []error {
+	var res []error
+
+	if uw, ok := err.(interface{ Unwrap() []error }); ok {
+		for _, e := range uw.Unwrap() {
+			res = append(res, fatalErrors(e)...)
+		}
+		return res
+	}
+
+	if ce, ok := err.(*ClassError); ok {
+		if uw, ok := ce.err.(interface{ Unwrap() []error }); ok {
+			for _, e := range uw.Unwrap() {
+				res = append(res, fatalErrors(&ClassError{ce.Class, e})...)
+			}
+			return res
+		}
+	}
+
+	return []error{wrapFatalError(err)}
+}
+
 func wrapErrorWithClass(class Class, err error) error {
 	if err == nil {
 		return nil

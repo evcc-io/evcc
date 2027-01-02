@@ -583,11 +583,7 @@ func runRoot(cmd *cobra.Command, args []string) {
 	valueChan <- util.Param{Key: keys.ApiReady, Val: true}
 
 	if err != nil {
-		if uw, ok := err.(interface{ Unwrap() []error }); ok {
-			valueChan <- util.Param{Key: keys.Fatal, Val: uw.Unwrap()}
-		} else {
-			valueChan <- util.Param{Key: keys.Fatal, Val: []error{wrapFatalError(err)}}
-		}
+		valueChan <- util.Param{Key: keys.Fatal, Val: fatalErrors(err)}
 
 		// TODO stop reboot loop if user updates config (or show countdown in UI)
 		log.FATAL.Println(err)
