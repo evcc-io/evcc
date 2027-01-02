@@ -114,7 +114,7 @@ func NewWeidmüller(ctx context.Context, settings modbus.TcpSettings) (api.Charg
 	go wb.heartbeat(ctx, wmHeartbeatInterval)
 
 	// check presence of energy meter
-	if b, err := wb.conn.ReadHoldingRegisters(wmRegTotalEnergy, 2); err == nil && binary.BigEndian.Uint32(b) > 0 {
+	if b, err := wb.conn.ReadHoldingRegisters(wmRegTotalEnergy, 4); err == nil && encoding.Uint64LswFirst(b) > 0 {
 		implement.Has(wb, implement.MeterEnergy(wb.totalEnergy))
 	}
 
@@ -256,12 +256,14 @@ func (wb *Weidmüller) CurrentPower() (float64, error) {
 
 // TotalEnergy implements the api.MeterEnergy interface
 func (wb *Weidmüller) totalEnergy() (float64, error) {
-	b, err := wb.conn.ReadHoldingRegisters(wmRegTotalEnergy, 2)
+	b, err := wb.conn.ReadHoldingRegisters(wmRegTotalEnergy, 4)
 	if err != nil {
 		return 0, err
 	}
 
-	return float64(encoding.Uint32LswFirst(b)) / 1e3, err
+	// register name suggests Wh, but the device actually reports mWh, like the
+	// adjacent per-session energy register
+	return float64(encoding.Uint64LswFirst(b)) / 1e6, err
 }
 
 var _ api.PhaseCurrents = (*Weidmüller)(nil)
