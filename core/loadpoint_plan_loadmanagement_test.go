@@ -12,6 +12,7 @@ import (
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func TestPlanLoadManagement(t *testing.T) {
@@ -107,4 +108,25 @@ func TestLoadManagementPower(t *testing.T) {
 		site := &Site{log: log, loadpoints: []*Loadpoint{lp}}
 		assert.Nil(t, site.LoadManagementPower(lp, until))
 	})
+}
+
+// TestPlanLoadManagementBeyondRates guards that time after the known rates is not mistaken for throttling
+func TestPlanLoadManagementBeyondRates(t *testing.T) {
+	start := time.Now()
+	at := func(h int) time.Time { return start.Add(time.Duration(h) * time.Hour) }
+	log := util.NewLogger("foo")
+
+	ctrl := gomock.NewController(t)
+	tariff := api.NewMockTariff(ctrl)
+	tariff.EXPECT().Rates().AnyTimes().Return(api.Rates{{Start: at(0), End: at(12)}}, nil)
+
+	lp := &Loadpoint{
+		log: log, clock: clock.New(), mode: api.ModeSmart,
+		minCurrent: minA, maxCurrent: maxA, phases: 1,
+		site:    &mockSite{available: api.Rates{{Start: at(0), End: at(24), Value: 230 * maxA}}},
+		planner: planner.New(log, tariff),
+	}
+
+	assert.Empty(t, lp.GetPlan(at(24), 4*time.Hour, 0, false), "enough time after rates")
+	assert.Equal(t, time.Hour, planner.Duration(lp.GetPlan(at(15), 4*time.Hour, 0, false)), "partly after rates")
 }

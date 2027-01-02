@@ -196,7 +196,7 @@ func (lp *Loadpoint) GetPlan(targetTime time.Time, requiredDuration, preconditio
 
 		duration := requiredDuration
 		for range 3 {
-			missing := requiredDuration - unthrottledDuration(plan, available, minPower, maxPower)
+			missing := requiredDuration - duration + throttledDuration(plan, available, minPower, maxPower)
 			if missing <= 0 {
 				break
 			}
@@ -213,10 +213,10 @@ func (lp *Loadpoint) GetPlan(targetTime time.Time, requiredDuration, preconditio
 	return plan
 }
 
-// unthrottledDuration returns the plan's duration at max power once limited to the available power (W).
+// throttledDuration returns the duration at max power the plan loses when limited to the available power (W).
 // Power below min power does not charge.
-func unthrottledDuration(plan, available api.Rates, minPower, maxPower float64) time.Duration {
-	res := planner.Duration(plan)
+func throttledDuration(plan, available api.Rates, minPower, maxPower float64) time.Duration {
+	var res time.Duration
 
 	for _, slot := range plan {
 		for _, r := range available {
@@ -230,7 +230,7 @@ func unthrottledDuration(plan, available api.Rates, minPower, maxPower float64) 
 				share = r.Value / maxPower
 			}
 
-			res -= time.Duration(float64(overlap) * (1 - share))
+			res += time.Duration(float64(overlap) * (1 - share))
 		}
 	}
 
