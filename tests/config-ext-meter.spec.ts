@@ -42,11 +42,30 @@ test.describe("ext meter", async () => {
 
     // first request of the page
     const load = await holdRequest(page, "GET", /config\/devices\/vehicle$/);
+    const assign = await holdRequest(page, "PUT", /config\/site$/);
     await page.reload();
     await load.arrived;
     await createAdditionalMeter(page, "Pool pump", "500");
-    await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Pool pump"]);
+    await assign.arrived;
+
+    // page does not wait for the assignment
+    const loaded = page.waitForResponse(/config\/dirty$/);
     await load.release();
+    await loaded;
+    await assign.release();
+    await expect(page.getByTestId("ext")).toContainText(["Heat pump", "Pool pump"]);
+  });
+
+  test("late page load keeps new meter", async ({ page }) => {
+    const load = await holdResponse(page, "GET", /config\/site$/);
+    await page.goto("/#/config");
+    await load.arrived;
+    await createAdditionalMeter(page, "Heat pump", "1000");
+    await expect(page.getByTestId("ext")).toHaveCount(1);
+    const loaded = page.waitForResponse(/config\/loadpoints$/);
+    await load.release();
+    await loaded;
+    await expect(page.getByTestId("ext")).toHaveCount(1);
   });
 
   test("existing meters survive failed load", async ({ page }) => {

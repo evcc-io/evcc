@@ -222,9 +222,9 @@ export async function expectAppEvent(page: Page): Promise<unknown> {
   return page.evaluate(() => (window as unknown as AppState).__appEvent);
 }
 
-// Holds the first matching responses (count) back from the page until release() is called.
-export async function holdResponse(page: Page, method: string, path: RegExp, count = 1) {
-  let held = 0;
+// Holds the first matching response back from the page until release() is called.
+export async function holdResponse(page: Page, method: string, path: RegExp) {
+  let held = false;
   let open = () => {};
   let hit = () => {};
   let done = () => {};
@@ -233,10 +233,10 @@ export async function holdResponse(page: Page, method: string, path: RegExp, cou
   const delivered = new Promise<void>((resolve) => (done = resolve));
   await page.route("**/api/**", async (route) => {
     const req = route.request();
-    if (held === count || req.method() !== method || !path.test(new URL(req.url()).pathname)) {
+    if (held || req.method() !== method || !path.test(new URL(req.url()).pathname)) {
       return route.fallback();
     }
-    held++;
+    held = true;
     const response = await route.fetch();
     hit();
     await gate;

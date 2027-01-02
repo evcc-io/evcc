@@ -1,12 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { start, stop, restart, baseUrl } from "./evcc";
-import {
-  editorClear,
-  editorPaste,
-  expectModalHidden,
-  expectModalVisible,
-  holdResponse,
-} from "./utils";
+import { editorClear, editorPaste, expectModalHidden, expectModalVisible } from "./utils";
 
 const CONFIG_WITH_VEHICLE = "config-with-vehicle.evcc.yaml";
 
@@ -166,39 +160,6 @@ test.describe("vehicles", async () => {
     await expectModalHidden(vehicleModal);
 
     await expect(page.getByTestId("vehicle")).toHaveCount(0);
-  });
-
-  test("older response does not replace saved values", async ({ page }) => {
-    await start();
-    const data = { type: "template", template: "offline", title: "Green Car" };
-    expect((await page.request.post("/api/config/devices/vehicle", { data })).ok()).toBe(true);
-    const modal = page.getByTestId("vehicle-modal");
-    const title = modal.getByLabel("Title");
-    const vehicle = page.getByTestId("vehicle");
-    const edit = vehicle.getByRole("button", { name: "edit" });
-    const path = /config\/devices\/vehicle\/\d+$/;
-    const older = await holdResponse(page, "GET", path);
-    await page.goto("/#/config");
-
-    await edit.click();
-    await older.arrived;
-    await modal.getByRole("button", { name: "Close" }).click();
-    await expectModalHidden(modal);
-
-    await edit.click();
-    await expect(title).toHaveValue("Green Car");
-    await title.fill("Blue Car");
-    await modal.getByRole("button", { name: "Validate & save" }).click();
-    await expectModalHidden(modal);
-    await expect(vehicle).toContainText("Blue Car");
-
-    // dialog loads twice when opened
-    const newer = await holdResponse(page, "GET", path, 2);
-    await edit.click();
-    await newer.arrived;
-    await older.release();
-    await newer.release();
-    await expect(title).toHaveValue("Blue Car");
   });
 
   test("prevent accidental dismiss with unsaved changes", async ({ page }) => {

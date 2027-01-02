@@ -112,6 +112,29 @@ grid:
     await expect(save).toBeDisabled();
   });
 
+  test("late yaml response keeps input of reopened dialog", async ({ page }) => {
+    await start(undefined, CONFIG_TARIFFS_LEGACY);
+    const load = await holdRequest(page, "GET", /config\/tariffs$/);
+    await page.goto("/#/config");
+    const edit = page.getByTestId("tariffs-legacy").getByRole("button", { name: "edit" });
+    await edit.click();
+    const modal = page.getByTestId("tariffs-legacy-modal");
+    await load.arrived;
+    await modal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(modal);
+
+    await edit.click();
+    const editor = modal.getByTestId("yaml-editor");
+    await expect(editor).toContainText("currency: EUR");
+    await editorClear(editor);
+    await editorPaste(editor, page, "currency: CHF");
+    await load.release();
+    await modal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(modal);
+    await edit.click();
+    await expect(editor).toContainText("currency: CHF");
+  });
+
   test("yaml is not saved after a failed load", async ({ page }) => {
     await start(undefined, CONFIG_TARIFFS_LEGACY);
     await page.route("**/api/config/tariffs", (route) => route.fulfill({ status: 500 }), {

@@ -906,6 +906,9 @@ export default defineComponent({
 			tariffs: [] as any[], // ConfigTariff[] - tariff device entities
 			// last change of the stored site and tariff references
 			refsChange: Promise.resolve() as Promise<void>,
+			// number of the newest request, and of the one whose references are shown
+			refsRequest: 0,
+			refsShown: { site: 0, tariff: 0 },
 			tariffRefs: {
 				grid: "",
 				feedIn: "",
@@ -1635,14 +1638,14 @@ export default defineComponent({
 			await this.loadVehicles();
 			await this.loadMeters();
 			await this.loadTempSensors();
-			await this.changeRefs(this.loadSite);
+			await this.loadSite();
 			await this.loadChargers();
 			await this.loadCircuits();
 			await this.loadLoadpoints();
 			await this.loadMessengers();
 			await this.loadCurtailers();
 			await this.loadTariffs();
-			await this.changeRefs(this.loadTariffRefs);
+			await this.loadTariffRefs();
 			await this.loadHems();
 			await this.loadDirty();
 			await this.updateValues();
@@ -1686,17 +1689,23 @@ export default defineComponent({
 		async loadTariffs() {
 			this.tariffs = (await this.loadConfig("devices/tariff")) || [];
 		},
+		// undefined if missing or older than the references already shown
+		async loadRefs(path: "site" | "tariff") {
+			const request = ++this.refsRequest;
+			const data = await this.loadConfig(path);
+			if (request < this.refsShown[path]) return undefined;
+			this.refsShown[path] = request;
+			return data;
+		},
 		async loadTariffRefs() {
-			const response = await api.get("/config/tariff", {
-				validateStatus: (code: number) => [200, 404].includes(code),
-			});
-			if (response.status === 200) {
-				this.tariffRefs = response.data;
+			const data = await this.loadRefs("tariff");
+			if (data) {
+				this.tariffRefs = data;
 				if (!this.tariffRefs.solar) this.tariffRefs.solar = [];
 			}
 		},
 		async loadSite() {
-			const data = await this.loadConfig("site");
+			const data = await this.loadRefs("site");
 			if (data) {
 				this.site = data;
 			}
@@ -1767,7 +1776,7 @@ export default defineComponent({
 
 				// Removed: reload site config
 				if (result.action === "removed") {
-					await this.changeRefs(this.loadSite);
+					await this.loadSite();
 				}
 			} finally {
 				// Reload meters and update UI
@@ -1822,11 +1831,11 @@ export default defineComponent({
 					);
 				}
 				if (result.action === "removed") {
-					await this.changeRefs(this.loadTariffRefs);
+					await this.loadTariffRefs();
 				}
 			} finally {
 				await this.loadTariffs();
-				await this.changeRefs(this.loadTariffRefs);
+				await this.loadTariffRefs();
 				await this.loadDirty();
 				this.updateValues();
 			}
@@ -1875,7 +1884,7 @@ export default defineComponent({
 					await this.addSiteRef("curtail", result.name);
 				}
 				if (result.action === "removed") {
-					await this.changeRefs(this.loadSite);
+					await this.loadSite();
 				}
 			} finally {
 				await this.loadCurtailers();
