@@ -140,8 +140,8 @@ github.com/evcc-io/openapi-mcp v0.7.0 h1:rC61GDilIUvkherCZ5mzkYY4ifodkR+oARuc31t
 github.com/evcc-io/openapi-mcp v0.7.0/go.mod h1:0oKQp0E+Spw+cYswRmCO9QvZlm40e4mufQapCaVwm6U=
 github.com/evcc-io/optimizer v0.0.0-20270101124653-75ba928c3d13 h1:0QKlXtYrRsSq1TFaTa8qNkbhvNTkru6Dw3HETbZ6aOk=
 github.com/evcc-io/optimizer v0.0.0-20270101124653-75ba928c3d13/go.mod h1:xpgtmxTi0OUd3PBFwSz6KaA8/CZln9bpiEmN5RBzg1I=
-github.com/evcc-io/rct v0.3.0 h1:BZ0QCG72G1AcOk+RXE/vbJ4O7n0zA5ka3zntClzcYBI=
-github.com/evcc-io/rct v0.3.0/go.mod h1:n6MTBU36QOadGlxxiADu86VaT5l0eYdbmFBHF14AD/s=
+github.com/evcc-io/rct v0.3.1-0.20261228143353-3be763a2be8e h1:Ydoiu15+u4MZafxYpIycwPwzXBOjNqaAbY5ahlIQePU=
+github.com/evcc-io/rct v0.3.1-0.20261228143353-3be763a2be8e/go.mod h1:n6MTBU36QOadGlxxiADu86VaT5l0eYdbmFBHF14AD/s=
 github.com/evcc-io/ship-go v1.0.0 h1:9mV0vlvSsaewQ2yDjWbJRmJ7Ex5If7TbV0WCFyrroE0=
 github.com/evcc-io/ship-go v1.0.0/go.mod h1:gvgJ9IiW8bVO6z5CAi4nRbgKnzZCeNOAlUECriso4n4=
 github.com/evcc-io/speedwire v0.0.0-20270102115926-518f58fa5e7f h1:iNA2IzuvD2rnbFDl4JGFaYOjW8THB71nWCCzq5o3E4Y=

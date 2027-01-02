@@ -79,7 +79,7 @@ test.describe("modbus fields", async () => {
     await expect(modal.getByLabel("None")).toBeChecked();
     await expect(modal.getByText("Unencrypted connection.")).toBeVisible();
 
-    await modal.getByText("TLS", { exact: true }).click();
+    await modal.getByText("TLS, insecure").click();
     await expect(modal.getByText("Accepts any device certificate")).toBeVisible();
 
     // tcp only
@@ -90,9 +90,9 @@ test.describe("modbus fields", async () => {
   test("encryption persists", async ({ page }) => {
     let modal = await openMeterModal(page, "TLS Test");
     await modal.getByRole("button", { name: "Show advanced settings" }).click();
-    await expect(modal.getByLabel("TLS", { exact: true })).toBeChecked();
+    await expect(modal.getByLabel("TLS, insecure")).toBeChecked();
 
-    await modal.getByText("TLS, verified").click();
+    await modal.getByText("TLS", { exact: true }).click();
     await expect(modal.getByText("must be trusted by the system")).toBeVisible();
     await modal.getByRole("button", { name: "Validate & save" }).click();
     await modal.getByRole("button", { name: "Save anyway" }).click();
@@ -100,7 +100,7 @@ test.describe("modbus fields", async () => {
 
     modal = await openMeterModal(page, "TLS Test");
     await modal.getByRole("button", { name: "Show advanced settings" }).click();
-    await expect(modal.getByLabel("TLS, verified")).toBeChecked();
+    await expect(modal.getByLabel("TLS", { exact: true })).toBeChecked();
   });
 
   test("client certificate", async ({ page }) => {

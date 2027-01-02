@@ -86,6 +86,15 @@ func NewIdentity(log *util.Logger, token *oauth2.Token, account string, region s
 	// add instance
 	addInstance(account, v)
 
+	// keep the refresh token in use while the vehicle is not polled
+	go func() {
+		for range time.Tick(24 * time.Hour) {
+			if _, err := v.Token(); err != nil {
+				v.log.ERROR.Printf("token keep-alive: %v", err)
+			}
+		}
+	}()
+
 	return v, nil
 }
 

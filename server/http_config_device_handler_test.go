@@ -57,14 +57,14 @@ func TestDeleteCircuitMeter(t *testing.T) {
 			meterConfig, err := config.AddConfig(templates.Meter, map[string]any{"type": "custom"})
 			require.NoError(t, err)
 			var meterInstance api.Meter
-			require.NoError(t, config.Meters().Add(config.NewConfigurableDevice(&meterConfig, meterInstance)))
+			require.NoError(t, config.Meters().Add(config.NewConfigurableDevice(&meterConfig, meterInstance, nil)))
 
 			circuitConfig, err := config.AddConfig(templates.Circuit, map[string]any{
 				"meter": config.NameForID(meterConfig.ID),
 			})
 			require.NoError(t, err)
 			var circuitInstance api.Circuit
-			require.NoError(t, config.Circuits().Add(config.NewConfigurableDevice(&circuitConfig, circuitInstance)))
+			require.NoError(t, config.Circuits().Add(config.NewConfigurableDevice(&circuitConfig, circuitInstance, nil)))
 
 			gridMeterRef := ""
 			if tt.gridMeterRef {
@@ -98,7 +98,7 @@ func TestDeviceConfigMapCustomYamlRedacted(t *testing.T) {
 		Class:      templates.Charger,
 		Properties: config.Properties{Type: "custom"},
 		Data:       map[string]any{"yaml": yamlStr, "password": "secret123"},
-	}, nil)
+	}, nil, nil)
 
 	for hidePrivate, want := range map[bool]string{false: "secret123", true: "*****"} {
 		dc, err := deviceConfigMap(templates.Charger, dev, hidePrivate)
@@ -143,14 +143,14 @@ func TestDeleteDeviceRefs(t *testing.T) {
 
 		relay, err := config.AddConfig(templates.Charger, map[string]any{"template": "demo-switch"}, config.WithProperties(config.Properties{Type: "template"}))
 		require.NoError(t, err)
-		require.NoError(t, config.Chargers().Add(config.NewConfigurableDevice[api.Charger](&relay, nil)))
+		require.NoError(t, config.Chargers().Add(config.NewConfigurableDevice[api.Charger](&relay, nil, nil)))
 
 		parent, err = config.AddConfig(templates.Charger, map[string]any{
 			"template": "sgready-relays",
 			"boost":    config.NameForID(relay.ID),
 		}, config.WithProperties(config.Properties{Type: "template"}))
 		require.NoError(t, err)
-		require.NoError(t, config.Chargers().Add(config.NewConfigurableDevice[api.Charger](&parent, nil)))
+		require.NoError(t, config.Chargers().Add(config.NewConfigurableDevice[api.Charger](&parent, nil, nil)))
 
 		return relay, parent
 	}

@@ -233,7 +233,7 @@ func newLoadpointHandler() http.HandlerFunc {
 			return
 		}
 
-		dev := config.NewConfigurableDevice[loadpoint.API](&conf, instance)
+		dev := config.NewConfigurableDevice[loadpoint.API](&conf, instance, nil)
 		if err := dynamic.Apply(instance); err != nil {
 			conf.Delete()
 			jsonError(w, errorStatus(err), err)

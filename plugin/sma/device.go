@@ -33,7 +33,7 @@ type Device struct {
 
 	usersMu sync.Mutex // separate, mu is held while reading
 	users   int
-	stop    chan struct{}
+	cancel  context.CancelFunc
 
 	mu       sync.Mutex
 	client   *speedwire.Client // session, nil if not logged in
@@ -131,8 +131,9 @@ func (d *Device) Run(ctx context.Context) {
 	defer d.usersMu.Unlock()
 
 	if d.users++; d.users == 1 {
-		d.stop = make(chan struct{})
-		go d.run(d.stop)
+		runCtx, cancel := context.WithCancel(context.Background())
+		d.cancel = cancel
+		go d.run(runCtx)
 	}
 
 	context.AfterFunc(ctx, d.release)
@@ -143,11 +144,11 @@ func (d *Device) release() {
 	defer d.usersMu.Unlock()
 
 	if d.users--; d.users == 0 {
-		close(d.stop)
+		d.cancel()
 	}
 }
 
-func (d *Device) run(stop <-chan struct{}) {
+func (d *Device) run(ctx context.Context) {
 	// devices only allow for a limited number of sessions
 	defer d.Close()
 
@@ -156,7 +157,7 @@ func (d *Device) run(stop <-chan struct{}) {
 
 	for {
 		select {
-		case <-stop:
+		case <-ctx.Done():
 			return
 		case <-tick.C:
 			if err := d.UpdateValues(); err != nil {

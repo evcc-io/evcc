@@ -321,6 +321,20 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 	})
 
 	wg.Go(func() {
+		if dev, ok := api.Cap[api.MeterDemandPower](instance); ok {
+			val, err := dev.DemandPower()
+			makeResult("demandPower", val, err)
+		}
+	})
+
+	wg.Go(func() {
+		if dev, ok := api.Cap[api.MeterPeakPower](instance); ok {
+			val, err := dev.PeakPower()
+			makeResult("peakPower", val, err)
+		}
+	})
+
+	wg.Go(func() {
 		if dev, ok := api.Cap[api.Battery](instance); ok {
 			val, err := dev.Soc()
 			key := "soc"
