@@ -21,6 +21,7 @@ type vehicleStruct struct {
 	Title          string              `json:"title"`
 	Icon           string              `json:"icon,omitempty"`
 	Capacity       float64             `json:"capacity,omitempty"`
+	Efficiency     *float64            `json:"efficiency,omitempty"`
 	Phases         int                 `json:"phases,omitempty"`
 	Mode           api.ChargeMode      `json:"mode,omitempty"`
 	AlwaysCharge   api.AlwaysCharge    `json:"alwaysCharge,omitempty"`
@@ -56,10 +57,16 @@ func (site *Site) publishVehicles() {
 			}
 		}
 
+		var efficiency *float64
+		if eff, ok := v.ChargeGradient().Get().Efficiency(instance.Capacity() * 1e3); ok {
+			efficiency = &eff
+		}
+
 		res[v.Name()] = vehicleStruct{
 			Title:          instance.GetTitle(),
 			Icon:           instance.Icon(),
 			Capacity:       instance.Capacity(),
+			Efficiency:     efficiency,
 			Phases:         instance.Phases(),
 			Mode:           v.GetMode(),
 			AlwaysCharge:   v.GetAlwaysCharge(),
@@ -83,16 +90,35 @@ func (site *Site) publishVehicles() {
 	site.publish(keys.Vehicles, res)
 }
 
-// updateVehicles adds or removes a vehicle asynchronously
+// vehicleInstance returns the device instance, a vehicle disabled at runtime keeps one but must not be used
+func vehicleInstance(dev config.Device[api.Vehicle]) api.Vehicle {
+	if deviceProperties(dev).Disable {
+		return nil
+	}
+	return dev.Instance()
+}
+
+// updateVehicles adds, removes or replaces a vehicle asynchronously
 func (site *Site) updateVehicles(op config.Operation, dev config.Device[api.Vehicle]) {
 	vehicle := dev.Instance()
 
 	switch op {
 	case config.OpAdd:
-		site.coordinator.Add(vehicle)
+		// disabled vehicles have no instance
+		if vehicle != nil {
+			site.coordinator.Add(vehicle)
+		}
 
 	case config.OpDelete:
 		site.coordinator.Delete(vehicle)
+
+	case config.OpUpdate:
+		// dev carries the replaced instance, a device deleted meanwhile has no current one
+		var current api.Vehicle
+		if d, err := config.Vehicles().ByName(dev.Config().Name); err == nil {
+			current = vehicleInstance(d)
+		}
+		site.coordinator.Replace(vehicle, current)
 	}
 
 	// TODO remove vehicle from mqtt

@@ -295,6 +295,13 @@ func (p *HTTP) StringGetter() (func() (string, error), error) {
 
 		if err == nil && p.pipeline != nil {
 			b, err = p.pipeline.Process(b)
+
+			// the pipeline may map a successful response to a known error
+			if err == nil {
+				if err2 := knownErrors(b); err2 != nil {
+					err = err2
+				}
+			}
 		}
 
 		return string(b), err
@@ -312,8 +319,13 @@ func (p *HTTP) set(param string, val any) error {
 		return err
 	}
 
-	_, err = p.request(url, body)
-
+	b, err := p.request(url, body)
+	if err == nil && p.pipeline != nil {
+		b, err = p.pipeline.Process(b)
+		if err == nil {
+			err = knownErrors(b)
+		}
+	}
 	return err
 }
 

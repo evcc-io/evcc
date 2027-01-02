@@ -75,9 +75,9 @@ func NewProvider(api *kamereon.API, accountID, vin, model string, wakeupMode str
 			}
 			return err
 		},
-		position: func() (kamereon.Position, error) {
+		position: util.Cached(func() (kamereon.Position, error) {
 			return api.Position(accountID, vin)
-		},
+		}, cache),
 		chargeAction: chargeAction,
 	}
 	return impl

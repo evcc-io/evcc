@@ -19,6 +19,13 @@ params:
     choice: ["tcpip"]
     id: 2
   - preset: battery-params
+  - name: maxacpower
+    default:
+      source: modbus
+      register:
+        address: 30233 # Summierte Wechselrichteranschlussleistung, W
+        type: holding
+        decode: uint32nan
 render: |
   type: custom
   {{- if eq .usage "pv" }}
@@ -37,6 +44,7 @@ render: |
       type: holding
       decode: uint64nan
     scale: 0.001
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "grid" }}
   power:

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import axios from "axios";
-import { start, stop, restart, baseUrl } from "./evcc";
+import { start, stop, restart, baseUrl, SERVER_TZ } from "./evcc";
 import {
   expectModalVisible,
   expectModalHidden,
@@ -25,6 +25,10 @@ const CONFIG = "fast.evcc.yaml";
 
 async function addMainCircuit(page: Page, title: string) {
   await page.getByTestId("circuits").getByRole("button", { name: "edit" }).click();
+  await addRootCircuit(page, title);
+}
+
+async function addRootCircuit(page: Page, title: string) {
   const circuitsModal = page.getByTestId("circuits-modal");
   await expectModalVisible(circuitsModal);
   await circuitsModal.getByRole("button", { name: "Add root circuit" }).click();
@@ -164,7 +168,7 @@ maxconsumptionpower:
     // enable, set value, commit via Enter
     await toggle.click();
     await expect(input).toBeVisible();
-    await input.fill("7000");
+    await input.fill("7");
     await input.press("Enter");
     await expect(section.getByText("Saved.")).toBeVisible();
 
@@ -184,12 +188,118 @@ maxconsumptionpower:
     await expectModalVisible(hemsModal);
     await staticTab.click();
     await expect(toggle).toBeChecked();
-    await expect(input).toHaveValue("7000");
+    await expect(input).toHaveValue("7");
 
     // switch off removes limit, collapse is the feedback
     await toggle.click();
     await expect(input).not.toBeVisible();
+
+    // switch on restores the last value
+    await expect(toggle).toBeEnabled();
+    await toggle.click();
+    await expect(input).toHaveValue("7");
+    await expect(section.getByText("Saved.")).toBeVisible();
+    await hemsModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(hemsModal);
+    await expect(hemsCard).toContainText("7.0 kW");
   });
+
+  test("grid import peak", async ({ page }) => {
+    const GRID_CONFIG = "hems-grid.evcc.yaml";
+    await start(GRID_CONFIG);
+    await page.goto("/#/config");
+    await enableExperimental(page);
+
+    const hemsModal = page.getByTestId("hems-modal");
+    const section = hemsModal.getByTestId("grid-peak-limit");
+    const staticTab = hemsModal.getByRole("link", { name: "Static limits" });
+
+    // hidden without country, hint links to the site settings
+    await page.getByTestId("hems").getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(hemsModal);
+    await staticTab.click();
+    await expect(section).not.toBeVisible();
+    await hemsModal.getByRole("link", { name: "Set country" }).click();
+
+    const siteModal = page.getByTestId("site-modal");
+    await expectModalVisible(siteModal);
+    await siteModal.getByLabel("Country").selectOption("Austria");
+    await siteModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(siteModal);
+
+    await expectModalVisible(hemsModal);
+    await expect(hemsModal.getByRole("link", { name: "Set country" })).not.toBeVisible();
+    const toggle = section.getByRole("switch", { name: "Grid import peak" });
+    const input = section.getByRole("spinbutton", { name: "Grid import peak" });
+    await toggle.click();
+    await input.fill("8");
+    await input.press("Enter");
+    await expect(section.getByText("Saved.")).toBeVisible();
+
+    // status and one strip day per day of month
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: SERVER_TZ });
+    const [year, month, day] = today.split("-").map(Number);
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    // a fresh instance has no data for the past days of the month
+    await expect(section).toContainText(
+      day > 1 ? "Some days this month have no data." : "All days this month are below the limit."
+    );
+    await expect(section.getByRole("listitem")).toHaveCount(daysInMonth);
+
+    // without circuit, hint links to load management
+    const circuitHint = section.getByText("Load management must be configured.");
+    await expect(circuitHint).toBeVisible();
+    await section.getByRole("link", { name: "Configure" }).click();
+    await addRootCircuit(page, "Main");
+    await expectModalVisible(hemsModal);
+    await expect(circuitHint).not.toBeVisible();
+    await hemsModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(hemsModal);
+
+    // circuits card links to the setting, circuits need a restart
+    const circuitsCard = page.getByTestId("circuits");
+    await expect(circuitsCard).toContainText("Restart required");
+    await restart(GRID_CONFIG);
+    await page.goto("/#/config");
+    await expect(circuitsCard).not.toContainText("Restart required");
+    const peakLimit = page.getByTestId("circuit-peak-limit");
+    await expect(peakLimit).toContainText("Grid peak limit");
+    await peakLimit.getByRole("button", { name: "8.0 kW" }).click();
+    await expectModalVisible(hemsModal);
+    await expect(input).toHaveValue("8");
+  });
+
+  // moments when the browser is already or still in another month than the server
+  for (const { name, timezoneId, now } of [
+    { name: "east", timezoneId: "Pacific/Auckland", now: "2027-01-31T12:00:00Z" },
+    { name: "west", timezoneId: "America/Los_Angeles", now: "2027-01-01T00:00:00Z" },
+  ]) {
+    test.describe("peak days", () => {
+      test.use({ timezoneId });
+
+      test(`browser ${name} of server`, async ({ page }) => {
+        await start("hems-grid.evcc.yaml");
+        await page.request.post("/api/gridpeakbaseline/8000");
+        await page.clock.setFixedTime(new Date(now));
+        await page.goto("/#/config");
+        await enableExperimental(page);
+
+        await page.getByTestId("hems").getByRole("button", { name: "edit" }).click();
+        const hemsModal = page.getByTestId("hems-modal");
+        await expectModalVisible(hemsModal);
+        await hemsModal.getByRole("link", { name: "Static limits" }).click();
+
+        const days = hemsModal.getByTestId("grid-peak-limit").getByRole("listitem");
+        await expect(days).toHaveCount(31);
+        await expect(days.first()).toHaveAttribute("aria-label", /^Jan 1\b/);
+        await expect(days.last()).toHaveAttribute("aria-label", /^Jan 31\b/);
+        await expect(days.first()).toHaveAttribute(
+          "href",
+          "#/energy?year=2027&month=1&day=1#energy-grid"
+        );
+      });
+    });
+  }
 
   test("user-defined relay drives external limit without circuits", async ({ page }) => {
     const GRID_CONFIG = "hems-grid.evcc.yaml";
@@ -346,7 +456,7 @@ w4:${signalSource("w4")}`
     };
     const hems = page.getByTestId("hems");
     const hint = page.getByTestId("circuits").getByTestId("device-banner");
-    const pvBanner = page.getByTestId("pv").getByTestId("device-banner");
+    const curtailerBanner = page.getByTestId("curtailer").getByTestId("device-banner");
 
     // no signals: no limits
     await page.goto("/#/config");
@@ -359,7 +469,7 @@ w4:${signalSource("w4")}`
     await setSignal("w4", true);
     await expect(hems).toContainText(["Consumption limit", "4.2 kW"].join(""));
     await expect(hint).toHaveText("Consumption limited");
-    await expect(pvBanner).not.toBeVisible();
+    await expect(curtailerBanner).not.toBeVisible();
 
     // main screen shows the warning
     await page.goto("/#/");
@@ -373,7 +483,7 @@ w4:${signalSource("w4")}`
     await expect(hint).not.toBeVisible();
     // device status is polled, reload for a fresh value
     await page.reload();
-    await expect(pvBanner).toHaveText("Production limited");
+    await expect(curtailerBanner).toHaveText("Production limited");
 
     // partial curtailment (S1): 60% of 10 kW
     await setSignal("w3", false);
@@ -397,7 +507,7 @@ w4:${signalSource("w4")}`
     await setSignal("s2", false);
     await expect(hint).not.toBeVisible();
     await page.reload();
-    await expect(pvBanner).not.toBeVisible();
+    await expect(curtailerBanner).not.toBeVisible();
     await expect(hems).toContainText(
       ["Consumption limited", "no", "Grid export limit", "no"].join("")
     );
@@ -438,7 +548,7 @@ w3:
     await page.goto("/#/config");
 
     await expect(page.getByTestId("hems")).toContainText(["Grid export limit", "0.0 kW"].join(""));
-    await expect(page.getByTestId("pv").getByTestId("device-banner")).toHaveText(
+    await expect(page.getByTestId("curtailer").getByTestId("device-banner")).toHaveText(
       "Production limited"
     );
   });

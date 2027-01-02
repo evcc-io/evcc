@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { applyDefaultsFromTemplate, createServiceEndpoints, type TemplateParam } from "./index";
+import {
+  applyDefaultsFromTemplate,
+  createServiceEndpoints,
+  hasRequired,
+  type TemplateParam,
+} from "./index";
 
 const buildParam = (name: string, service?: string, required = false): TemplateParam => ({
   Name: name,
@@ -118,6 +123,28 @@ describe("createServiceEndpoints", () => {
   });
 });
 
+describe("hasRequired", () => {
+  it("waits for connection and referenced params", () => {
+    const param = { Name: "maxacpower", Requires: ["modbus", "key"] } as TemplateParam;
+    expect(hasRequired(param, { modbus: "tcpip", key: "foo" })).toBe(false);
+    expect(hasRequired(param, { host: "foo" })).toBe(false);
+    expect(hasRequired(param, { host: "foo", key: "foo" })).toBe(true);
+    expect(hasRequired(param, { device: "/dev/foo", key: "foo" })).toBe(true);
+  });
+
+  it("waits for the field of the selected connection", () => {
+    const param = { Name: "maxacpower", Requires: ["modbus"] } as TemplateParam;
+    expect(hasRequired(param, { modbus: "rs485serial", host: "foo" })).toBe(false);
+    expect(hasRequired(param, { modbus: "rs485serial", device: "/dev/foo" })).toBe(true);
+    expect(hasRequired(param, { modbus: "rs485tcpip", device: "/dev/foo" })).toBe(false);
+    expect(hasRequired(param, { modbus: "tcpip", host: "foo" })).toBe(true);
+  });
+
+  it("does not wait without requirements", () => {
+    expect(hasRequired({ Name: "maxacpower" } as TemplateParam, {})).toBe(true);
+  });
+});
+
 describe("applyDefaultsFromTemplate", () => {
   it("coerces string defaults of Bool params to booleans", () => {
     const params: TemplateParam[] = [
@@ -162,5 +189,19 @@ describe("applyDefaultsFromTemplate", () => {
     const values: Record<string, any> = {};
     applyDefaultsFromTemplate(params, values as any);
     expect(values["device_id"]).toBe("0");
+  });
+
+  it("keeps fallback params empty instead of zero", () => {
+    const params = [{ Name: "maxacpower", Default: "0", Fallback: true }] as TemplateParam[];
+    for (const [value, expected] of [
+      [undefined, undefined],
+      [0, undefined],
+      ["0", undefined],
+      [5000, 5000],
+    ]) {
+      const values: Record<string, any> = { maxacpower: value };
+      applyDefaultsFromTemplate(params, values as any);
+      expect(values["maxacpower"]).toBe(expected);
+    }
   });
 });

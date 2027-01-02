@@ -145,7 +145,7 @@ func (t *embed) effectiveCharges(ts time.Time) float64 {
 	zones := t.chargesZones.ForDayAndMonth(day, month)
 	for _, z := range slices.Backward(zones) {
 		if z.Hours.Contains(hm) {
-			return z.Price
+			return t.Charges + z.Price
 		}
 	}
 	return t.Charges

@@ -426,6 +426,36 @@ auth:
 
 `readonly: true` marks a display-only parameter whose value comes from its `service`, e.g. a value the user copies into another system. It is shown with a copy button, never saved in the device config and not validated as required. Templates with an `auth` block list it in `auth.params` to show it in the login step. After the login it moves to the advanced section.
 
+### `default` from device
+
+`default` also accepts a plugin config that reads the value from the device, if the user leaves the parameter empty. It is declared once and used by both the form and `render`:
+
+```yaml
+params:
+  - name: maxacpower
+    default:
+      source: modbus
+      register:
+        address: 30075
+        type: holding
+        decode: uint32
+render: |
+  maxacpower: {{ .maxacpower:default }}
+```
+
+- The value `<param>:default` is a plugin config in a single line. It provides the configured value or else the device value, see the `default` plugin
+- The connection is added automatically for `modbus` and `sunspec` sources if the template has a `modbus` parameter
+- A fixed `id` in the plugin config replaces the configured one, e.g. if the inverter has another id than its grid meter
+- Defaults shared by several templates are suffixed definitions in `defaults.yaml` or a separate `defaults-*.yaml`, e.g. `- name: maxacpower+sunspec`
+- Values may reference other parameters, e.g. `address: 0xE{{ .storageunit }}44`
+- Other connections are declared in the plugin config, e.g. `source: sma` with `uri: "{{ .host }}"` and `password: "{{ .password }}"` for SMA Speedwire
+- The form reads the value once the connection and all required parameters referenced in the plugin config are filled
+- It implies `fallback: true` and cannot be combined with `service`
+
+### `fallback`
+
+`fallback: true` marks an optional parameter whose empty value is read from the device at runtime, usually via the `default` plugin. Its `service` must provide the same value. Do not set it if an empty value means something else, e.g. no limit. The form shows the device value below the field, so the parameter needs no `help` saying so. Do not combine it with `required`.
+
 ### `help`
 
 `help` expects language specific help texts via `generic` (language independent), `de`, `en`
@@ -468,7 +498,9 @@ A service that is still collecting data answers with the `Retry-After` header (s
 
 Values are shown as suggestions, not strict selections - users can always enter custom text values. The UI handles service responses differently based on the parameter configuration and response content:
 
-- **Auto-fill (prepopulation)**: If the service returns exactly **one** value (or exactly one unused `match` for object responses), the parameter is **required**, and the field is currently **empty**, the value will be automatically filled into the field.
+- **Auto-fill (prepopulation)**: If the service returns exactly **one** value (or exactly one unused `match` for object responses), the parameter is **required**, and the field is currently **empty**, the value will be automatically filled into the field. If the service request changes, e.g. because of another host, the auto-filled value is removed, and filled again if the new response contains exactly one value. Values entered by the user or loaded from a saved device are never replaced. A field cleared by the user stays empty until the service request changes.
+
+- **Device value**: If the parameter sets `fallback: true` and the service returns exactly **one** non-zero value, it is shown below the field as device value. The field stays empty and gets no suggestions, nothing is saved unless the user enters a value.
 
 - **Dropdown suggestions**: In all other cases (multiple values, non-required parameter, or field already has a value), the returned values are shown as a datalist (strings) or a combobox with grouping (objects) for the user to select from or ignore.
 
@@ -489,6 +521,8 @@ Values are shown as suggestions, not strict selections - users can always enter 
 - **Modbus**
 
   `modbus/read?...`: Reads a value from a modbus register (for validation/testing)
+
+  `wordorder=little` reads 32 bit encodings with swapped words, same as the `s` suffix (`float32s`). Use it if the word order is a template parameter: `encoding=float32&wordorder={endianness}`.
 
   The `modbus` service supports a special `{modbus}` parameter that will be automatically expanded to the appropriate connection parameters based on the user's modbus configuration:
 

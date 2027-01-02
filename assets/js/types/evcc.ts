@@ -261,6 +261,14 @@ export interface State {
   residualPower?: number;
   /** Static grid export power limit in W used as optimizer constraint, 0 = disabled. An active HEMS curtailment takes precedence. */
   gridExportLimit?: number;
+  /** Highest 15-min average grid import of the current month in W. */
+  gridPeak?: number;
+  /** Highest 15-min average grid import per day of the current month in W, starting with the 1st. */
+  gridPeakDays?: (number | null)[];
+  /** Floor in W of the grid import peak target, 0 = disabled. */
+  gridPeakBaseline?: number;
+  /** Active grid import target in W from baseline and month's peak, 0 = none or suspended by fast charging. */
+  gridPeakTarget?: number;
   /** Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average. */
   profilePercentile?: number | null;
   /** Self-sufficiency of home consumption between 0 and 1, counting solar energy directly or via the home battery. */
@@ -325,7 +333,7 @@ export interface State {
   batteryDischargeControl?: boolean;
   /** Home battery is allowed to discharge to the grid (experimental). */
   batteryGridDischarge?: boolean;
-  /** Solar forecast is adjusted to real production data (experimental). */
+  /** Solar forecast is adjusted to real production data. */
   solarAdjusted?: boolean;
   /** Price or emission limit for charging the home battery from grid. */
   batteryGridChargeLimit?: number | null;
@@ -356,6 +364,8 @@ export interface State {
   statistics?: Statistics;
   /** Authentication is disabled. */
   authDisabled?: boolean;
+  /** Network services disabled by flag or environment variable. */
+  disabledServices?: string[];
   /** Path of the evcc configuration file. */
   config?: string;
   /** Path of the evcc database. */
@@ -366,6 +376,8 @@ export interface State {
   ocppforwarder?: OcppForwarder;
   /** Battery optimizer is enabled. */
   optimizer?: boolean;
+  /** Optimizer uses a custom OPTIMIZER_URI instead of optimizer.evcc.io. */
+  optimizerSelfHosted?: boolean;
   /** What the optimizer controls instead of only advising: nothing, the home battery, or battery and loadpoints. */
   optimizerAutomatic?: OPTIMIZER_AUTOMATIC;
   /** Selected battery optimizer charging strategy. */
@@ -514,6 +526,7 @@ export interface Entity<C = never> {
   id: number;
   config: Config | C;
   deviceDisable?: boolean;
+  deprecated?: boolean;
 }
 
 export enum ConfigType {
@@ -1010,6 +1023,7 @@ export enum CHARGER_STATUS_REASON {
   UNKNOWN = "unknown",
   WAITING_FOR_AUTHORIZATION = "waitingforauthorization",
   DISCONNECT_REQUIRED = "disconnectrequired",
+  WAITING_FOR_CHARGER = "waitingforcharger",
 }
 
 export enum LOADPOINT_TYPE {
@@ -1073,6 +1087,8 @@ export enum MODBUS_TYPE {
   RS485_SERIAL = "rs485serial",
   RS485_TCPIP = "rs485tcpip",
   TCPIP = "tcpip",
+  UDP = "udp",
+  UDP_MBAP = "udpmbap",
 }
 
 /** Serial communication parameters. */
@@ -1097,6 +1113,8 @@ export enum MODBUS_CONNECTION {
 export enum MODBUS_PROTOCOL {
   TCP = "tcp",
   RTU = "rtu",
+  UDP = "udp",
+  RTU_UDP = "rtuudp",
 }
 
 /** A TLS certificate key pair. */
@@ -1344,6 +1362,8 @@ export interface BatteryMeter extends Meter {
   minSoc?: number;
   /** Maximum soc (charge limit) in % as configured on the device. */
   maxSoc?: number;
+  /** Round trip efficiency (0-1) that battery price and optimizer calculate with: metered, at most 0.9, or the default 0.9. */
+  efficiency?: number;
   /** Battery optimizer suggestion. */
   suggestion?: BatterySuggestion;
 }
@@ -1435,6 +1455,8 @@ export interface Vehicle {
   features?: string[];
   /** Usable battery capacity in kWh. */
   capacity?: number;
+  /** Learned charge efficiency, 0.9 means 90%. Above 1 if the configured capacity is too high, missing until learned. */
+  efficiency?: number;
   /** Maximum number of phases supported by the vehicle. Zero means unknown. */
   phases?: number;
   /** Vehicle icon name for UI display. */
@@ -1485,24 +1507,20 @@ export type TimeseriesEntry = [number, number];
 
 /** Expected solar production energy of a day. */
 export interface EnergyByDay {
-  /** Expected production energy in kWh. */
+  /** Start of the day in unix seconds. */
+  ts: number;
+  /** Expected production energy in Wh. Today counts from now on. */
   energy: number;
-  /** Forecast data covers the whole day. */
+  /** Forecast data reaches the end of the day. */
   complete: boolean;
 }
 
-/** Solar production forecast. */
+/** Solar production forecast per day. */
 export interface SolarDetails {
   /** Correction factor applied to the forecast based on past production. */
   scale?: number;
-  /** Expected production today. */
-  today?: EnergyByDay;
-  /** Expected production tomorrow. */
-  tomorrow?: EnergyByDay;
-  /** Expected production the day after tomorrow. */
-  dayAfterTomorrow?: EnergyByDay;
-  /** Expected production power over time. */
-  timeseries?: TimeseriesEntry[];
+  /** Expected production per day, starting today. Adjusted to real production data if enabled. */
+  days?: EnergyByDay[];
 }
 
 /** Price, CO₂ and solar production forecasts. */
@@ -1511,8 +1529,10 @@ export interface Forecast {
   grid?: ForecastSlot[];
   /** CO₂ emission forecast in g/kWh per time slot. */
   co2?: ForecastSlot[];
-  /** Solar production forecast. */
-  solar?: SolarDetails;
+  /** Solar production forecast. Expected power over time. Adjusted to real production data if enabled. */
+  solar?: TimeseriesEntry[];
+  /** Solar production forecast per day. */
+  solarDetails?: SolarDetails;
   /** Charging cost forecast used by the plan optimizer per time slot. */
   planner?: ForecastSlot[];
   /** Grid export price forecast. Price per kWh in the configured currency per time slot. */
@@ -1536,7 +1556,7 @@ export interface UiForecastSlot {
   estimate?: boolean;
 }
 
-export interface UiSolarDetails extends Omit<SolarDetails, "timeseries"> {
+export interface UiSolarDetails extends SolarDetails {
   timeseries?: UiTimeseriesEntry[];
 }
 
@@ -1641,6 +1661,8 @@ export interface BatteryConfig {
   c_max: number; // Max charge power (W)
   d_max: number; // Max discharge power (W)
   p_a: number; // Energy value per Wh at end
+  eta_c?: number; // Charging efficiency (0-1), default from request
+  eta_d?: number; // Discharging efficiency (0-1), default from request
   charge_from_grid?: boolean; // Can charge from grid
   discharge_to_grid?: boolean; // Can discharge to grid
   p_demand?: number[]; // Min charge demand per step (Wh)

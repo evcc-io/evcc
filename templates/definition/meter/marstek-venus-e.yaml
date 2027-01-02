@@ -40,10 +40,11 @@ params:
     default: 11
   - name: maxsoc
     default: 100
-  - name: maxchargepower
+  - name: maxchargepower+set
     default: 2500
-  - name: maxdischargepower
+  - name: maxdischargepower+set
     default: 800
+  - name: gridchargepower+set
   - name: work_mode_normal
     default: 1
     advanced: true
@@ -104,3 +105,4 @@ render: |
     {{- end }}
   {{- include "marstek-batterymode" . }}
   {{- include "battery-params" . }}
+  gridchargepower: {{ .gridchargepower }} # W

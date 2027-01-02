@@ -775,3 +775,131 @@ func (suite *connTestSuite) TestErrorStatus() {
 		})
 	}
 }
+
+// Phoenix Contact with MeterValueSendTotalEnergy=false reports meter totals in
+// Start/StopTransaction but session-relative MeterValues
+func (suite *connTestSuite) TestSessionEnergyRegister() {
+	suite.cp.sessionEnergy.Store(true)
+
+	totalEnergy := func(expected float64, msg string) {
+		res, err := suite.conn.TotalEnergy()
+		suite.NoError(err)
+		suite.InDelta(expected, res, 1e-9, msg)
+	}
+
+	suite.meterValues(energySample("8628", types.ReadingContextTrigger))
+	_, err := suite.conn.TotalEnergy()
+	suite.ErrorIs(err, api.ErrNotAvailable, "relative register without meterStart")
+
+	suite.clock.Add(time.Second)
+	suite.startTransactionAt(suite.clock.Now(), 1788889)
+	totalEnergy(1788.889, "meterStart")
+
+	// added even within the margin of the detection
+	suite.clock.Add(time.Minute)
+	suite.meterValues(energySample("1788500", types.ReadingContextSamplePeriodic))
+	totalEnergy(3577.389, "register counted per transaction")
+}
+
+// Phoenix Contact reports the meter total as meterStart but counts MeterValues per transaction
+func (suite *connTestSuite) TestRelativeEnergyRegister() {
+	totalEnergy := func(expected float64, msg string) {
+		res, err := suite.conn.TotalEnergy()
+		suite.NoError(err)
+		suite.InDelta(expected, res, 1e-9, msg)
+	}
+
+	suite.meterValues(energySample("12264", types.ReadingContextTrigger))
+
+	suite.clock.Add(time.Second)
+	suite.startTransactionAt(suite.clock.Now(), 1788889)
+	totalEnergy(1788.889, "meterStart")
+
+	suite.clock.Add(time.Second)
+	suite.meterValues(energySample("0", types.ReadingContextTransactionBegin))
+	totalEnergy(1788.889, "zero")
+
+	suite.clock.Add(time.Minute)
+	suite.meterValues(energySample("840", types.ReadingContextSamplePeriodic))
+	totalEnergy(1789.729, "relative register")
+
+	_, err := suite.conn.OnStopTransaction(&core.StopTransactionRequest{MeterStop: 1789729})
+	suite.NoError(err)
+	totalEnergy(1789.729, "meterStop")
+
+	suite.clock.Add(time.Second)
+	suite.meterValues(energySample("840", types.ReadingContextTrigger))
+	totalEnergy(1789.729, "relative register after stop")
+
+	// next transaction starts a new offset
+	suite.clock.Add(time.Second)
+	suite.startTransactionAt(suite.clock.Now(), 1789729)
+	suite.clock.Add(time.Minute)
+	suite.meterValues(energySample("100", types.ReadingContextSamplePeriodic))
+	totalEnergy(1789.829, "next transaction")
+}
+
+func (suite *connTestSuite) TestAbsoluteEnergyRegisterRounding() {
+	suite.meterValues(energySample("1788889", types.ReadingContextTrigger))
+
+	suite.clock.Add(time.Second)
+	suite.startTransactionAt(suite.clock.Now(), 1788889)
+
+	suite.clock.Add(time.Minute)
+	sample := energySample("1788.88", types.ReadingContextSamplePeriodic)
+	sample.Unit = types.UnitOfMeasureKWh
+	suite.meterValues(sample)
+
+	res, err := suite.conn.TotalEnergy()
+	suite.NoError(err)
+	suite.Equal(1788.88, res, "rounded absolute register must not get an offset")
+}
+
+func (suite *connTestSuite) totalEnergy(expected float64, msg string) {
+	suite.T().Helper()
+	res, err := suite.conn.TotalEnergy()
+	suite.NoError(err)
+	suite.InDelta(expected, res, 1e-9, msg)
+}
+
+// a delayed sample older than meterStart must not switch to the session-relative interpretation
+func (suite *connTestSuite) TestStaleSampleKeepsAbsoluteEnergy() {
+	t0 := suite.clock.Now()
+	suite.meterValuesAt(t0, energySample("5000000", types.ReadingContextTrigger))
+
+	suite.startTransactionAt(t0.Add(2*time.Second), 5000000)
+	suite.meterValuesAt(t0.Add(time.Second), energySample("1000", types.ReadingContextSamplePeriodic))
+
+	suite.meterValuesAt(t0.Add(time.Minute), energySample("5010000", types.ReadingContextSamplePeriodic))
+	suite.totalEnergy(5010, "absolute register")
+}
+
+// a StartTransaction queued while offline still defines the transaction's baseline
+func (suite *connTestSuite) TestQueuedStartTransactionBaseline() {
+	t0 := suite.clock.Now()
+	suite.meterValuesAt(t0.Add(time.Second), energySample("1788900", types.ReadingContextTrigger))
+
+	suite.startTransactionAt(t0, 1788889)
+	suite.totalEnergy(1788.9, "newer register kept")
+
+	suite.meterValuesAt(t0.Add(time.Minute), energySample("840", types.ReadingContextSamplePeriodic))
+	suite.totalEnergy(1789.729, "relative register")
+}
+
+// session-relative phase registers are summed and meterStart is added once
+func (suite *connTestSuite) TestSessionEnergyPhaseRegisters() {
+	suite.cp.sessionEnergy.Store(true)
+
+	suite.startTransactionAt(suite.clock.Now(), 1788889)
+	suite.totalEnergy(1788.889, "meterStart")
+
+	phase := func(p types.Phase) types.SampledValue {
+		s := energySample("100", types.ReadingContextSamplePeriodic)
+		s.Phase = p
+		return s
+	}
+
+	suite.clock.Add(time.Minute)
+	suite.meterValues(phase(types.PhaseL1), phase(types.PhaseL2), phase(types.PhaseL3))
+	suite.totalEnergy(1789.189, "phase registers")
+}

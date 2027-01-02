@@ -23,8 +23,8 @@ params:
   - name: password
   - name: phases1p3p
     help:
-      de: Nur für modifizierte 3-Phasen-Controller, die `$G7` und `$S7` unterstützen
-      en: Only for modified 3-phase controllers that support `$G7` and `$S7`
+      de: ... Nur für modifizierte 3-Phasen-Controller, die `$G7` und `$S7` unterstützen
+      en: ... Only for modified 3-phase controllers that support `$G7` and `$S7`
     advanced: true
 render: |
   type: openevse

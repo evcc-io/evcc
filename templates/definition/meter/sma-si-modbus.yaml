@@ -19,9 +19,12 @@ params:
       en: ModbusTCP server needs to be enabled.
       de: Der ModbusTCP Server muss aktiviert sein.
   - preset: battery-params
-  - name: maxchargepower
-    default: 4200
-    required: true
+  - name: capacity+sma
+    advanced: true
+  - name: minsoc+sma-si
+  - name: maxchargepower+sma
+  - name: maxdischargepower+sma
+  - name: gridchargepower+set
   - name: watchdog
     default: 60s
   - name: chargepower
@@ -94,15 +97,7 @@ render: |
         set:
           source: sequence
           set:
-          - source: const
-            value: -{{ .maxchargepower }} # Wirkleistungsvorgabe
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 40149 # SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WSpt
-                type: writemultiple
-                decode: int32
+          {{- include "sma-rated-setpoint" (dict "ctx" . "rating" "charge" "address" 40149 "comment" "SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WSpt" "decode" "int32" "scale" "-1" "get" (include "gridchargepower-source" .)) | indent 8 }}
           - source: const
             value: 802 # aktiv (Act)
             set:
@@ -112,4 +107,9 @@ render: |
                 address: 40151 # SMA Modbus Profile: Inverter.WModCfg.WCtlComCfg.WCtlComAct
                 type: writemultiple
                 decode: uint32
-  {{- include "battery-params" . }}
+  capacity: {{ .capacity:default }}
+  minsoc: {{ .minsoc:default }}
+  maxsoc: {{ .maxsoc }} # %
+  maxchargepower: {{ .maxchargepower:default }}
+  maxdischargepower: {{ .maxdischargepower:default }}
+  gridchargepower: {{ .gridchargepower }} # W

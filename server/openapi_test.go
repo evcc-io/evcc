@@ -14,3 +14,13 @@ func TestOpenAPIValidation(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, doc.Validate(loader.Context))
 }
+
+func TestOpenAPIChargingSessionsId(t *testing.T) {
+	loader := openapi3.NewLoader()
+	loader.IsExternalRefsAllowed = true
+	doc, err := loader.LoadFromFile("openapi.yaml")
+	require.NoError(t, err)
+
+	id := doc.Components.Schemas["ChargingSessions"].Value.Items.Value.Properties["id"].Value
+	require.Equal(t, "Session id, as returned by GET /sessions.", id.Description)
+}

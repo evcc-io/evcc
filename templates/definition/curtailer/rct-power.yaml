@@ -1,0 +1,21 @@
+template: rct-power
+products:
+  - brand: RCT
+    description:
+      generic: Power
+requirements:
+  evcc: ["skiptest"]
+discovery:
+  hostname: ["rct-ps*"]
+protocols: [other]
+params:
+  - name: host
+  - name: port
+    default: 8899
+    required: true
+  - name: cache
+    default: 30s
+render: |
+  type: rct
+  uri: {{ joinHostPort .host .port }}
+  cache: {{ .cache }}

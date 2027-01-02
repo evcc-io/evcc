@@ -7,14 +7,15 @@ import (
 	"golang.org/x/oauth2"
 )
 
-//go:generate go tool mockgen -package api -destination mock.go github.com/evcc-io/evcc/api Charger,ChargeState,CurrentLimiter,PowerLimiter,CurrentGetter,PhaseSwitcher,PhaseGetter,FeatureDescriber,Identifier,Meter,MeterEnergy,MeterReturnEnergy,PhaseCurrents,Vehicle,ConnectionTimer,ChargeRater,Battery,BatteryController,BatterySocLimiter,Circuit,Dimmer,HEMS,Tariff
+//go:generate go tool mockgen -package api -destination mock.go github.com/evcc-io/evcc/api Charger,ChargeState,CurrentLimiter,PowerLimiter,CurrentGetter,PhaseSwitcher,PhaseGetter,FeatureDescriber,Identifier,Meter,MeterEnergy,MeterReturnEnergy,PhaseCurrents,Vehicle,ConnectionTimer,ChargeRater,Battery,BatteryController,BatterySocLimiter,Circuit,ConsumptionLimiter,Dimmer,HEMS,Tariff
 
 // Meter provides total active power in W
 type Meter interface {
 	CurrentPower() (float64, error)
 }
 
-// MeterEnergy provides total energy in kWh
+// MeterEnergy provides the meter's lifetime energy register in kWh.
+// It increases monotonically and never resets per session or transaction.
 type MeterEnergy interface {
 	TotalEnergy() (float64, error)
 }
@@ -22,6 +23,16 @@ type MeterEnergy interface {
 // MeterReturnEnergy provides total returned energy in kWh
 type MeterReturnEnergy interface {
 	ReturnEnergy() (float64, error)
+}
+
+// MeterDemandPower provides the energy imported in the running 15min interval as average power of the whole interval in W
+type MeterDemandPower interface {
+	DemandPower() (float64, error)
+}
+
+// MeterPeakPower provides the month's highest 15min average import power in W
+type MeterPeakPower interface {
+	PeakPower() (float64, error)
 }
 
 // PhaseCurrents provides per-phase current A
@@ -52,6 +63,16 @@ type BatteryCapacity interface {
 // BatteryPowerLimiter provides max AC charge- and discharge power in W
 type BatteryPowerLimiter interface {
 	GetPowerLimits() (charge, discharge float64, err error)
+}
+
+// BatteryGridChargeExempt marks a battery whose inverter limits its own grid import, exempting grid charging from load management
+type BatteryGridChargeExempt interface {
+	GridChargeExempt() bool
+}
+
+// BatteryGridChargeLimiter provides max AC grid charge power in W
+type BatteryGridChargeLimiter interface {
+	GetGridChargePower() (float64, error)
 }
 
 // BatterySocLimiter provides min/max battery soc in %
@@ -116,17 +137,20 @@ type Diagnosis interface {
 	Diagnose()
 }
 
-// ChargeTimer provides current charge cycle duration
+// ChargeTimer provides the charging time of the current transaction, excluding pauses.
+// The charger resets it at transaction start, like ChargeRater.
 type ChargeTimer interface {
 	ChargeDuration() (time.Duration, error)
 }
 
-// ConnectionTimer provides current connection duration
+// ConnectionTimer provides the time since vehicle connect or since transaction start, including pauses.
+// The charger resets it to zero on connect, a drop without disconnect is treated as reconnect.
 type ConnectionTimer interface {
 	ConnectionDuration() (time.Duration, error)
 }
 
-// ChargeRater provides charged energy amount in kWh
+// ChargeRater provides the energy charged in the current transaction in kWh.
+// The charger resets it at transaction start and keeps it until disconnect, see docs/agents/hardware-integrations.md.
 type ChargeRater interface {
 	ChargedEnergy() (float64, error)
 }
@@ -291,6 +315,7 @@ type Circuit interface {
 	GetParent() Circuit
 	RegisterChild(child Circuit)
 	SetHEMS(HEMS)
+	SetPeakLimiter(peak, slot ConsumptionLimiter)
 	HasMeter() bool
 	GetMaxPower() float64
 	EffectiveMaxPower() float64
@@ -302,12 +327,17 @@ type Circuit interface {
 	ValidatePower(old, new float64) float64
 }
 
+// ConsumptionLimiter supplies a grid consumption limit
+type ConsumptionLimiter interface {
+	MaxConsumptionPower() *float64 // nil = limiting undefined, else active limit (0 = none)
+}
+
 // HEMS exposes the runtime state of the home energy management system.
 type HEMS interface {
+	ConsumptionLimiter
 	SetUpdated(func())
-	CurtailedPercent() *int        // allowed feed-in percent of nominal production power (0..100), nil = no statement
-	MaxProductionPower() *float64  // nil = limiting undefined, else active limit
-	MaxConsumptionPower() *float64 // nil = limiting undefined, else active limit (0 = none)
+	CurtailedPercent() *int       // allowed feed-in percent of nominal production power (0..100), nil = no statement
+	MaxProductionPower() *float64 // nil = limiting undefined, else active limit
 }
 
 // Redactor is an interface to redact sensitive data

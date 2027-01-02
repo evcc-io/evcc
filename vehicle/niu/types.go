@@ -12,6 +12,9 @@ import (
 const (
 	AuthURI = "https://account-fk.niu.com"
 	ApiURI  = "https://app-api-fk.niu.com"
+
+	// UserAgent of the NIU app, the v5 api fails without it
+	UserAgent = "manager/4.10.4 (android; IN2020 11);lang=en-US;clientIdentifier=Overseas;timezone=UTC;model=IN2020;deviceName=IN2020;ostype=android"
 )
 
 // https://account-fk.niu.com/v3/api/oauth2/token?account=<NiuUser>&app_id=niu_8xt1afu6&grant_type=password&password=<MD5PasswordHash>&scope=base
@@ -50,7 +53,7 @@ func (t *Token) UnmarshalJSON(data []byte) error {
 }
 
 // Response is the Niu motor_data api response
-// https://app-api-fk.niu.com/v3/motor_data/index_info?sn=<ScooterSerialNumber>
+// https://app-api-fk.niu.com/v5/scooter/motor_data/index_info?sn=<ScooterSerialNumber>
 type Response struct {
 	Data struct {
 		IsCharging  int   `json:"isCharging,omitempty"`

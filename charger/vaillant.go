@@ -1,5 +1,7 @@
 package charger
 
+// upstream: https://github.com/signalkraft/myPyllant src
+
 // LICENSE
 
 // Copyright (c) evcc.io (andig, naltatis, premultiply)
@@ -102,7 +104,7 @@ func NewVaillantFromConfig(ctx context.Context, other map[string]any) (api.Charg
 	systemId := home.SystemID
 	heating := cc.HeatingSetpoint > 0
 
-	wwCancel := func() {}
+	var wwCancel context.CancelFunc = func() {}
 
 	res := &Vaillant{
 		log:      log,

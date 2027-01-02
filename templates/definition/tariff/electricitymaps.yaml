@@ -23,6 +23,7 @@ params:
     description:
       generic: Zone
     example: "DE"
+    service: http/get?uri=https://api.electricitymap.org/v3/zones&jq=to_entries&value=.key&label=.value.zoneName
     help:
       de: "siehe [api.electricitymap.org](https://api.electricitymap.org/v3/zones)"
       en: "see [api.electricitymap.org](https://api.electricitymap.org/v3/zones)"

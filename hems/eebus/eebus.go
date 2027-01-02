@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	ucapi "github.com/enbility/eebus-go/usecases/api"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/hems/config"
@@ -183,6 +183,9 @@ func NewEEBus(ctx context.Context, ski string, limits Limits, passthrough func(b
 	// as EMS the library states the Contractual, not the Power Production Nominal Max ([LPP-TS-039])
 	if err := c.cs.CsLPPInterface.SetProductionNominalMax(limits.ProductionNominalMax); err != nil {
 		c.log.ERROR.Println("CS LPP SetProductionNominalMax:", err)
+	}
+	if limits.ProductionNominalMax <= 0 {
+		c.log.WARN.Println("no production nominal max configured- production limits are declined")
 	}
 	if c.failsafeProductionLimit != nil && *c.failsafeProductionLimit >= 0 {
 		if err := c.cs.CsLPPInterface.SetFailsafeProductionActivePowerLimit(*c.failsafeProductionLimit, true); err != nil {

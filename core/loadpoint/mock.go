@@ -869,6 +869,20 @@ func (mr *MockAPIMockRecorder) IsFastChargingActive() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IsFastChargingActive", reflect.TypeOf((*MockAPI)(nil).IsFastChargingActive))
 }
 
+// PlanMaxPower mocks base method.
+func (m *MockAPI) PlanMaxPower() float64 {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PlanMaxPower")
+	ret0, _ := ret[0].(float64)
+	return ret0
+}
+
+// PlanMaxPower indicates an expected call of PlanMaxPower.
+func (mr *MockAPIMockRecorder) PlanMaxPower() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PlanMaxPower", reflect.TypeOf((*MockAPI)(nil).PlanMaxPower))
+}
+
 // PublishEffectiveValues mocks base method.
 func (m *MockAPI) PublishEffectiveValues() {
 	m.ctrl.T.Helper()
@@ -893,6 +907,18 @@ func (m *MockAPI) PvChargeStarting() bool {
 func (mr *MockAPIMockRecorder) PvChargeStarting() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PvChargeStarting", reflect.TypeOf((*MockAPI)(nil).PvChargeStarting))
+}
+
+// ReplaceVehicle mocks base method.
+func (m *MockAPI) ReplaceVehicle(vehicle api.Vehicle) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "ReplaceVehicle", vehicle)
+}
+
+// ReplaceVehicle indicates an expected call of ReplaceVehicle.
+func (mr *MockAPIMockRecorder) ReplaceVehicle(vehicle any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceVehicle", reflect.TypeOf((*MockAPI)(nil).ReplaceVehicle), vehicle)
 }
 
 // RequestUpdate mocks base method.

@@ -85,6 +85,32 @@ func (c *Coordinator) Delete(vehicle api.Vehicle) {
 	c.mu.Unlock()
 }
 
+// Replace swaps a vehicle instance and hands the new one to the owner of the old one
+func (c *Coordinator) Replace(old, vehicle api.Vehicle) {
+	if vehicle == nil {
+		c.Delete(old)
+		return
+	}
+
+	c.mu.Lock()
+
+	if i := slices.Index(c.vehicles, old); i >= 0 {
+		c.vehicles[i] = vehicle
+	} else if !slices.Contains(c.vehicles, vehicle) {
+		c.vehicles = append(c.vehicles, vehicle)
+	}
+
+	if o, ok := c.tracked[old]; ok {
+		c.tracked[vehicle] = o
+		delete(c.tracked, old)
+
+		// the owner keeps its session state, call unlocked
+		defer o.ReplaceVehicle(vehicle)
+	}
+
+	c.mu.Unlock()
+}
+
 func (c *Coordinator) acquire(owner loadpoint.API, vehicle api.Vehicle) {
 	c.mu.Lock()
 
@@ -136,6 +162,8 @@ func (c *Coordinator) identifyVehicleByStatus(available []api.Vehicle, lpStatus 
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
+	site := SiteLocation()
+
 	for _, vehicle := range available {
 		if vs, ok := api.Cap[api.ChargeState](vehicle); ok {
 			status, err := vs.Status()
@@ -150,6 +178,11 @@ func (c *Coordinator) identifyVehicleByStatus(available []api.Vehicle, lpStatus 
 
 			// vehicle is plugged or charging and has the same state as the charger, so it should be the right one
 			if status == api.StatusB || status == api.StatusC {
+				// plugged in somewhere else
+				if site != nil && c.away(vehicle, *site) {
+					continue
+				}
+
 				if status == lpStatus {
 					if exactMatch != nil {
 						c.log.WARN.Println("vehicle status: >1 matches, giving up")

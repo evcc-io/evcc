@@ -476,8 +476,8 @@
       "csv": {
         "created": "Luotu",
         "finished": "Valmis",
-        "gridpower": "Sähköverkon teho (kW)",
-        "limitpower": "Raja (kW)",
+        "gridpower": "Sähköverkon teho (W)",
+        "limitpower": "Raja (W)",
         "type": "Tyyppi"
       },
       "customOption": "Itsemääritelty integraatio",

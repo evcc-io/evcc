@@ -47,7 +47,7 @@ const standbyPower = 10 // consider less than 10W as charger in standby
 // updater abstracts the Loadpoint implementation for testing
 type updater interface {
 	loadpoint.API
-	Update(sitePower, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effectivePrice, effectiveCo2 *float64, dim *dimState)
+	Update(sitePower *float64, batteryPower float64, consumption, feedin api.Rates, batteryBuffered, batteryStart bool, autarky float64, effectivePrice, effectiveCo2 *float64, dim *dimState)
 	activeSuggestion() *types.Suggestion
 }
 
@@ -97,7 +97,10 @@ type Site struct {
 	batteryGridDischarge      bool     // allow battery discharge to grid (experimental)
 
 	// grid settings
-	gridExportLimit float64 // static grid export power limit in W, 0 = disabled
+	gridExportLimit  float64 // static grid export power limit in W, 0 = disabled
+	gridPeakBaseline float64 // grid import peak target floor in W, 0 = disabled
+	gridPeakTarget   float64 // grid import target from the month's peak in W, 0 = none
+	gridPeakLimit    float64 // target capped by the running slot's remaining budget in W, 0 = none
 
 	// forecast settings
 	solarAdjusted bool // adjust solar forecast to real production data
@@ -126,6 +129,8 @@ type Site struct {
 	optimizer optimizerState // optimizer runs, cached results and suggestions
 
 	solarScaleCached func() (float64, error) // util.Cached wrapper around querySolarScale
+
+	forecastMu sync.Mutex // serializes forecast publishing
 
 	homeExclusion *homeExclusion // home profile day exclusion of the current day, guarded by optimizerMu
 }
@@ -264,6 +269,7 @@ func (site *Site) Boot(log *util.Logger, loadpoints []*Loadpoint, tariffs *tarif
 	// circuit
 	if c := circuit.Root(); c != nil {
 		site.circuit = c
+		c.SetPeakLimiter(gridPeakLimiter(site.GetGridPeakTarget), gridPeakLimiter(site.getGridPeakLimit))
 	}
 
 	// grid meter
@@ -389,13 +395,7 @@ func (site *Site) Boot(log *util.Logger, loadpoints []*Loadpoint, tariffs *tarif
 	}
 
 	// revert battery mode on shutdown
-	shutdown.Register(func() {
-		if mode := site.GetBatteryMode(); batteryModeModified(mode) {
-			if err := site.applyBatteryMode(api.BatteryNormal); err != nil {
-				site.log.ERROR.Println("battery mode:", err)
-			}
-		}
-	})
+	shutdown.Register(site.revertBatteryMode)
 
 	return nil
 }
@@ -492,6 +492,11 @@ func (site *Site) restoreSettings() error {
 	}
 	if v, err := settings.Float(keys.GridExportLimit); err == nil {
 		if err := site.SetGridExportLimit(v); err != nil {
+			return err
+		}
+	}
+	if v, err := settings.Float(keys.GridPeakBaseline); err == nil {
+		if err := site.SetGridPeakBaseline(v); err != nil {
 			return err
 		}
 	}
@@ -814,7 +819,7 @@ func (site *Site) updateBatteryMeters() {
 				if bc, ok := api.Cap[api.BatteryCapacity](meter); ok {
 					if capacity, err := bc.Capacity(); err == nil {
 						mm[i].Capacity = new(capacity)
-					} else {
+					} else if !errors.Is(err, api.ErrNotAvailable) {
 						site.log.ERROR.Printf("battery %d capacity: %v", i+1, err)
 					}
 				}
@@ -841,7 +846,8 @@ func (site *Site) updateBatteryMeters() {
 		}
 
 		if bpl, ok := api.Cap[api.BatteryPowerLimiter](meter); ok && maxDischargePower >= 0 {
-			empty := mm[i].Soc != nil && mm[i].MinSoc != nil && *mm[i].Soc <= *mm[i].MinSoc
+			// without min soc the battery is empty at 0%
+			empty := mm[i].Soc != nil && *mm[i].Soc <= lo.FromPtr(mm[i].MinSoc)
 
 			if !empty {
 				_, discharge, err := bpl.GetPowerLimits()
@@ -860,6 +866,15 @@ func (site *Site) updateBatteryMeters() {
 		mm[i].Controllable = new(controllable)
 		if controllable {
 			mm[i].Modes = lo.Map(ctrl.BatteryModes(), func(m api.BatteryMode, _ int) string { return m.String() })
+		}
+
+		// round trip efficiency the battery stock and the optimizer calculate with
+		if c, ok := site.collectors[dev.Config().Name]; ok {
+			eff, err := c.RoundTripEfficiency(time.Now())
+			if err != nil {
+				site.log.ERROR.Printf("battery %d efficiency: %v", i+1, err)
+			}
+			mm[i].Efficiency = new(eff)
 		}
 	}
 
@@ -1145,6 +1160,9 @@ func (site *Site) updateMeters() (siteState, error) {
 }
 
 func optimizerEnabled() bool {
+	if !OptimizerSelfHosted() && !sponsor.IsAuthorized() {
+		return false
+	}
 	exp, _ := settings.Bool(keys.Experimental)
 	opt, _ := settings.Bool(keys.Optimizer)
 	return exp && opt
@@ -1174,7 +1192,7 @@ func OptimizerAutomatic() string {
 
 // Automatic returns true if the optimizer controls the home battery instead of only advising
 func (site *Site) Automatic() bool {
-	return OptimizerAutomatic() != OptimizerAutomaticOff && optimizerEnabled() && sponsor.IsAuthorized()
+	return OptimizerAutomatic() != OptimizerAutomaticOff && optimizerEnabled()
 }
 
 // AutomaticLoadpoints returns true if the optimizer controls the loadpoints as well
@@ -1382,13 +1400,16 @@ func (site *Site) update(lp updater) {
 	if err != nil {
 		site.log.ERROR.Println(err)
 	} else {
-		if sponsor.IsAuthorized() && optimizerEnabled() {
+		if optimizerEnabled() {
 			site.reapplySuggestions(time.Now())
 		} else {
 			// don't resurrect the pre-disable solve on re-enable
 			site.setLastOptimizerSolve(nil)
 		}
 	}
+
+	// after the meter update, so the grid collector holds this cycle's sample and its completed slot
+	site.updateGridPeak()
 
 	// smart grid charging
 	rate := site.currentRate(consumption)
@@ -1416,6 +1437,8 @@ func (site *Site) update(lp updater) {
 
 	if err == nil {
 		site.updatePower(lp, state, totalChargePower, consumption, feedin)
+	} else if lp != nil {
+		lp.Update(nil, 0, consumption, feedin, false, false, 0, nil, nil, site.dimState)
 	}
 
 	// re-evaluate against the updated loadpoint state
@@ -1466,7 +1489,7 @@ func (site *Site) updatePower(lp updater, state siteState, totalChargePower floa
 	// TODO
 	if lp != nil {
 		lp.Update(
-			site.loadpointSitePower(lp, res), state.battery.Power, consumption, feedin, res.batteryBuffered, res.batteryStart,
+			new(site.loadpointSitePower(lp, res)), state.battery.Power, consumption, feedin, res.batteryBuffered, res.batteryStart,
 			autarkyLoadpoints,
 			site.effectivePrice(pvShareLoadpoints, batteryShareLoadpoints, state.battery.Price),
 			site.effectiveCo2(pvShareLoadpoints, batteryShareLoadpoints, state.battery.Co2),
@@ -1527,6 +1550,7 @@ func (site *Site) prepare() {
 	site.publish(keys.SolarAdjusted, site.solarAdjusted)
 	site.publish(keys.ResidualPower, site.GetResidualPower())
 	site.publish(keys.GridExportLimit, site.GetGridExportLimit())
+	site.publish(keys.GridPeakBaseline, site.GetGridPeakBaseline())
 	site.publish(keys.ProfilePercentile, site.GetProfilePercentile())
 	site.publish(keys.OptimizerRiskProfile, site.GetOptimizerRiskProfile())
 	site.publish(keys.SmartCostAvailable, site.isDynamicTariff(api.TariffUsagePlanner))
@@ -1645,6 +1669,28 @@ func (site *Site) loopLoadpoints(next chan<- updater) {
 	}
 }
 
+// updateAfterStartup updates all loadpoints once, the control loop would let them wait for their turn.
+// Without site power they can only reduce or stop: vehicles take time to draw a new offer,
+// until then a circuit would grant its headroom to each loadpoint.
+func (site *Site) updateAfterStartup(stopC <-chan struct{}) {
+	// errors have already been logged by the first update
+	consumption, _ := site.tariffRates(api.TariffUsagePlanner)
+	feedin, _ := site.tariffRates(api.TariffUsageFeedIn)
+
+	for _, lp := range site.activeLoadpoints() {
+		select {
+		case <-stopC:
+		default:
+			lp.Update(nil, 0, consumption, feedin, false, false, 0, nil, nil, site.dimState)
+		}
+	}
+
+	// requests queued meanwhile would offer the same headroom again
+	for len(site.lpUpdateChan) > 0 {
+		(<-site.lpUpdateChan).dequeued()
+	}
+}
+
 // Run is the main control loop. It reacts to trigger events by
 // updating measurements and executing control logic.
 func (site *Site) Run(stopC chan struct{}, interval time.Duration) {
@@ -1657,18 +1703,12 @@ func (site *Site) Run(stopC chan struct{}, interval time.Duration) {
 		go site.loopLoadpoints(loadpointChan)
 	}
 
+	// limit the first loadpoint update already
+	site.updateGridPeak()
+
 	site.update(<-loadpointChan) // start immediately
 
-	// the loop below updates one loadpoint per interval, don't let the others wait for their turn after startup
-	for _, lp := range startupOrder(site.activeLoadpoints()) {
-		select {
-		case <-stopC:
-			return
-		default:
-		}
-
-		site.update(lp)
-	}
+	site.updateAfterStartup(stopC)
 
 	for tick := time.Tick(interval); ; {
 		select {

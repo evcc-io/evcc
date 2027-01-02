@@ -3,7 +3,6 @@ package cardata
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -14,19 +13,22 @@ import (
 
 	"github.com/cenkalti/backoff/v4"
 	"github.com/eclipse/paho.golang/autopaho"
-	"github.com/eclipse/paho.golang/packets"
 	"github.com/eclipse/paho.golang/paho"
-	"github.com/evcc-io/evcc/api"
 	pluginmqtt "github.com/evcc-io/evcc/plugin/mqtt"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"golang.org/x/oauth2"
 )
 
+// MqttConnector is the shared streaming connection of a BMW account or local broker topic.
+// It is connected while at least one vehicle is subscribed.
 type MqttConnector struct {
 	mu            sync.RWMutex
 	log           *util.Logger
 	subscriptions map[string][]subscription
+	run           func(context.Context, *MqttConnector)
+	cancel        context.CancelFunc
+	running       sync.Mutex
 }
 
 // subscription connects the handler to a single receiver through an unbounded queue
@@ -75,19 +77,28 @@ var (
 	mqttConnections = make(map[string]*MqttConnector)
 )
 
-func NewMqttConnector(ctx context.Context, log *util.Logger, clientID string, ts oauth2.TokenSource) *MqttConnector {
-	return connector(log, clientID, func(v *MqttConnector) { v.run(ctx, ts) })
+// NewMqttConnector returns the shared connector for the client id
+func NewMqttConnector(log *util.Logger, clientID string, ts oauth2.TokenSource) *MqttConnector {
+	return connector(log, clientID, func(ctx context.Context, v *MqttConnector) {
+		if !testing.Testing() {
+			pluginmqtt.RunWithToken(ctx, log, ts, v.runMqtt)
+		}
+	})
 }
 
 // NewBrokerConnector creates a connector that reads the unmodified CarData stream from a local broker
-func NewBrokerConnector(ctx context.Context, log *util.Logger, cc pluginmqtt.Config, topic string) *MqttConnector {
+func NewBrokerConnector(log *util.Logger, cc pluginmqtt.Config, topic string) *MqttConnector {
 	// prefix keeps broker connectors apart from BMW connectors keyed by client id
 	key := fmt.Sprintf("broker:%s.%s:%s:%s", cc.Broker, cc.User, cc.Password, topic)
-	return connector(log, key, func(v *MqttConnector) { v.runBroker(ctx, cc, topic) })
+	return connector(log, key, func(ctx context.Context, v *MqttConnector) {
+		if !testing.Testing() {
+			v.runBroker(ctx, cc, topic)
+		}
+	})
 }
 
-// connector returns the shared connector for key, starting run for a new one
-func connector(log *util.Logger, key string, run func(*MqttConnector)) *MqttConnector {
+// connector returns the shared connector for key
+func connector(log *util.Logger, key string, run func(context.Context, *MqttConnector)) *MqttConnector {
 	mqttMu.Lock()
 	defer mqttMu.Unlock()
 
@@ -98,15 +109,26 @@ func connector(log *util.Logger, key string, run func(*MqttConnector)) *MqttConn
 	v := &MqttConnector{
 		log:           log,
 		subscriptions: make(map[string][]subscription),
-	}
-
-	if !testing.Testing() {
-		go run(v)
+		run:           run,
 	}
 
 	mqttConnections[key] = v
 
 	return v
+}
+
+// start runs the connection, must be called with lock held
+func (v *MqttConnector) start() {
+	ctx, cancel := context.WithCancel(context.Background())
+	v.cancel = cancel
+
+	go func() {
+		// BMW allows a single connection, wait for a stopped one to disconnect
+		v.running.Lock()
+		defer v.running.Unlock()
+
+		v.run(ctx, v)
+	}()
 }
 
 // runBroker retries until the broker is first reached, the mqtt client reconnects and resubscribes on its own afterwards
@@ -123,7 +145,7 @@ func (v *MqttConnector) runBroker(ctx context.Context, cc pluginmqtt.Config, top
 	}
 
 	// listener stays registered and is resubscribed on reconnect, so retrying would duplicate it
-	if err := client.Listen(topic, v.brokerHandler); err != nil {
+	if err := client.Listen(ctx, topic, v.brokerHandler); err != nil {
 		v.log.ERROR.Println(err)
 	}
 }
@@ -139,6 +161,10 @@ func (v *MqttConnector) Subscribe(vin string) <-chan StreamingMessage {
 
 	v.subscriptions[vin] = append(v.subscriptions[vin], sub)
 	v.log.DEBUG.Printf("mqtt subscribe: %s (%d active subscribers)", vin, len(v.subscriptions[vin]))
+
+	if v.cancel == nil {
+		v.start()
+	}
 
 	return sub.out
 }
@@ -164,33 +190,10 @@ func (v *MqttConnector) Unsubscribe(vin string, ch <-chan StreamingMessage) {
 	} else {
 		v.subscriptions[vin] = subs
 	}
-}
 
-func (v *MqttConnector) run(ctx context.Context, ts oauth2.TokenSource) {
-	bo := backoff.NewExponentialBackOff(backoff.WithInitialInterval(time.Second), backoff.WithMaxInterval(time.Minute), backoff.WithMaxElapsedTime(0))
-
-	for ctx.Err() == nil {
-		time.Sleep(bo.NextBackOff())
-
-		token, err := ts.Token()
-		if err != nil {
-			if _, ok := errors.AsType[*api.ErrLoginRequired](err); !ok {
-				v.log.ERROR.Println(err)
-			}
-
-			continue
-		}
-
-		if err := v.runMqtt(ctx, token); err != nil {
-			v.log.ERROR.Println(err)
-
-			// don't reset backoff
-			if ce, ok := errors.AsType[*autopaho.ConnackError](err); ok && (ce.ReasonCode == packets.ConnackBadUsernameOrPassword || ce.ReasonCode == packets.ConnackNotAuthorized) {
-				continue
-			}
-		}
-
-		bo.Reset()
+	if len(v.subscriptions) == 0 && v.cancel != nil {
+		v.cancel()
+		v.cancel = nil
 	}
 }
 
@@ -209,7 +212,7 @@ func (v *MqttConnector) runMqtt(ctx context.Context, token *oauth2.Token) error 
 	topic := fmt.Sprintf("%s/+", gcid)
 	errC := make(chan error, 1)
 
-	client, err := pluginmqtt.Connect(ctx, autopaho.ClientConfig{
+	return pluginmqtt.Session(ctx, autopaho.ClientConfig{
 		ServerUrls:                    []*url.URL{u},
 		KeepAlive:                     30,
 		CleanStartOnInitialConnection: true,
@@ -238,21 +241,7 @@ func (v *MqttConnector) runMqtt(ctx context.Context, token *oauth2.Token) error 
 				v.handler(m.Topic, m.Payload)
 			}),
 		},
-	}, timeout)
-	if err != nil {
-		return fmt.Errorf("connect: %w", err)
-	}
-	defer func() { _ = client.Disconnect(context.Background()) }()
-
-	expired, cancel := context.WithDeadline(ctx, token.Expiry)
-	defer cancel()
-
-	select {
-	case err := <-errC:
-		return err
-	case <-expired.Done():
-		return nil
-	}
+	}, timeout, token.Expiry, errC)
 }
 
 func (v *MqttConnector) handler(topic string, payload []byte) {

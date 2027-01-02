@@ -383,6 +383,7 @@ func newTestDsmr(frame map[string]string) *Dsmr {
 		frame:   frame,
 	}
 	m.decorateEnergy()
+	m.decoratePeakPower()
 	m.decorateCurrents()
 	m.decorateVoltages()
 	m.decoratePowers()
@@ -501,6 +502,27 @@ func TestDsmrCombinedEnergy(t *testing.T) {
 	require.InDelta(t, 89.012, r, 1e-6)
 }
 
+// TestDsmrPeakPower reads the month's peak demand behind its timestamp group
+func TestDsmrPeakPower(t *testing.T) {
+	frame := parseFrame("0-0:1.0.0(200512135409S)\r\n1-0:1.6.0(200509134558S)(02.589*kW)\r\n1-0:1.7.0(00.330*kW)\r\n")
+	require.Equal(t, "200512135409S", frame["0-0:1.0.0"])
+	require.Equal(t, "00.330", frame[obis.PowerImport])
+
+	pp, ok := api.Cap[api.MeterPeakPower](newTestDsmr(frame))
+	require.True(t, ok, "MeterPeakPower expected")
+	p, err := pp.PeakPower()
+	require.NoError(t, err)
+	require.InDelta(t, 2589, p, 1e-6)
+
+	dp, ok := api.Cap[api.MeterDemandPower](newTestDsmr(map[string]string{obis.PowerImportDemand: "00.381"}))
+	require.True(t, ok, "MeterDemandPower expected")
+	d, err := dp.DemandPower()
+	require.NoError(t, err)
+	require.InDelta(t, 381, d, 1e-6)
+
+	require.False(t, api.HasCap[api.MeterPeakPower](newTestDsmr(map[string]string{obis.PowerImport: "00.330"})))
+}
+
 // TestDsmrPhaseGating verifies the three-phase capabilities are only offered
 // when all three phases are present, not for a partial (single-phase) frame.
 func TestDsmrPhaseGating(t *testing.T) {
@@ -515,4 +537,17 @@ func TestDsmrPhaseGating(t *testing.T) {
 	require.False(t, ok, "PhaseVoltages must not be offered with only L1")
 	_, ok = api.Cap[api.PhasePowers](m)
 	require.False(t, ok, "PhasePowers must not be offered without per-phase power")
+}
+
+func TestDsmrSetupStopsWithContext(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer l.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+
+	// connects but never sends a frame
+	_, err = NewDsmr(ctx, l.Addr().String(), time.Minute)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 }

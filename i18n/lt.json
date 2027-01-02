@@ -476,8 +476,8 @@
       "csv": {
         "created": "Sukurta",
         "finished": "Baigta",
-        "gridpower": "Tinklo Galia (kW)",
-        "limitpower": "Limitas (kW)",
+        "gridpower": "Tinklo Galia (W)",
+        "limitpower": "Limitas (W)",
         "type": "Tipas"
       },
       "customOption": "Vartotojo sukurta integracija",

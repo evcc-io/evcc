@@ -1,9 +1,12 @@
 package server
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
@@ -32,7 +35,7 @@ func TestLoadpointConfigDisabledNilInstance(t *testing.T) {
 	}
 
 	var instance loadpoint.API // nil: disabled loadpoint has no live instance
-	dev := config.NewConfigurableDevice(&conf, instance)
+	dev := config.NewConfigurableDevice(&conf, instance, nil)
 
 	var res loadpointFullConfig
 	require.NotPanics(t, func() {
@@ -58,7 +61,7 @@ func TestDeleteLoadpointDisabledNilInstance(t *testing.T) {
 	require.NoError(t, err)
 
 	var instance loadpoint.API // nil: disabled loadpoint has no live instance
-	dev := config.NewConfigurableDevice(&conf, instance)
+	dev := config.NewConfigurableDevice(&conf, instance, nil)
 	require.NoError(t, config.Loadpoints().Add(dev))
 	t.Cleanup(func() { _ = config.Loadpoints().Delete(config.NameForID(conf.ID)) })
 
@@ -79,14 +82,14 @@ func TestDeleteLoadpointCascadesChargerRefs(t *testing.T) {
 
 	relay, err := config.AddConfig(templates.Charger, map[string]any{"template": "demo-switch"}, config.WithProperties(config.Properties{Type: "template"}))
 	require.NoError(t, err)
-	require.NoError(t, config.Chargers().Add(config.NewConfigurableDevice[api.Charger](&relay, nil)))
+	require.NoError(t, config.Chargers().Add(config.NewConfigurableDevice[api.Charger](&relay, nil, nil)))
 
 	charger, err := config.AddConfig(templates.Charger, map[string]any{
 		"template": "sgready-relays",
 		"boost":    config.NameForID(relay.ID),
 	}, config.WithProperties(config.Properties{Type: "template"}))
 	require.NoError(t, err)
-	require.NoError(t, config.Chargers().Add(config.NewConfigurableDevice[api.Charger](&charger, nil)))
+	require.NoError(t, config.Chargers().Add(config.NewConfigurableDevice[api.Charger](&charger, nil, nil)))
 
 	lpConf, err := config.AddConfig(templates.Loadpoint, map[string]any{"charger": config.NameForID(charger.ID), "title": "Heat pump"})
 	require.NoError(t, err)
@@ -95,7 +98,7 @@ func TestDeleteLoadpointCascadesChargerRefs(t *testing.T) {
 	lp.EXPECT().GetMeterRef().Return("").AnyTimes()
 	lp.EXPECT().GetTempSensorRef().Return("").AnyTimes()
 	lp.EXPECT().SetChargerRef("").AnyTimes()
-	require.NoError(t, config.Loadpoints().Add(config.NewConfigurableDevice[loadpoint.API](&lpConf, lp)))
+	require.NoError(t, config.Loadpoints().Add(config.NewConfigurableDevice[loadpoint.API](&lpConf, lp, nil)))
 
 	req := httptest.NewRequest(http.MethodDelete, "/", nil)
 	req = mux.SetURLVars(req, map[string]string{"id": strconv.Itoa(lpConf.ID)})
@@ -107,4 +110,39 @@ func TestDeleteLoadpointCascadesChargerRefs(t *testing.T) {
 		_, err := config.Chargers().ByName(config.NameForID(id))
 		assert.ErrorIs(t, err, config.ErrNotFound)
 	}
+}
+
+// references take effect on restart, the config api returns what has been stored
+func TestLoadpointConfigReturnsStoredReferences(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	config.Reset()
+	t.Cleanup(config.Reset)
+
+	ctrl := gomock.NewController(t)
+	oldCircuit := api.NewMockCircuit(ctrl)
+	require.NoError(t, config.Circuits().Add(config.NewStaticDevice(config.Named{Name: "old"}, api.Circuit(oldCircuit))))
+	require.NoError(t, config.Vehicles().Add(config.NewStaticDevice(config.Named{Name: "old"}, api.Vehicle(api.NewMockVehicle(ctrl)))))
+	require.NoError(t, config.Chargers().Add(config.NewStaticDevice(config.Named{Name: "wallbox"}, api.Charger(api.NewMockCharger(ctrl)))))
+
+	request := func(h http.HandlerFunc, ref string) []byte {
+		body := fmt.Sprintf(`{"charger":"wallbox","circuit":%[1]q,"vehicle":%[1]q,"phasesConfigured":3,"minCurrent":6,"maxCurrent":16}`, ref)
+		req := mux.SetURLVars(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)), map[string]string{"id": "1"})
+		rec := httptest.NewRecorder()
+		h(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.Bytes()
+	}
+
+	request(newLoadpointHandler(), "old")
+	request(updateLoadpointHandler(), "new")
+
+	var res loadpointFullConfig
+	require.NoError(t, json.Unmarshal(request(loadpointConfigHandler(), ""), &res))
+	assert.Equal(t, "new", res.Circuit)
+	assert.Equal(t, "new", res.Vehicle)
+
+	// running loadpoint is untouched
+	dev, err := config.Loadpoints().ByName(config.NameForID(1))
+	require.NoError(t, err)
+	assert.Same(t, oldCircuit, dev.Instance().GetCircuit())
 }

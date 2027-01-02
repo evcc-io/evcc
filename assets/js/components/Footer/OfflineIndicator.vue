@@ -187,6 +187,13 @@ export default defineComponent({
 		opacity var(--evcc-transition-medium) ease-in,
 		padding-bottom var(--evcc-transition-fast) ease-in;
 }
+/* a sliding banner moves over controls while they are being clicked */
+@media (prefers-reduced-motion: reduce) {
+	.alert,
+	.alert.visible {
+		transition: none;
+	}
+}
 
 .fatal-icon {
 	transform-origin: 60% 40%;

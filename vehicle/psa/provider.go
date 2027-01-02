@@ -126,7 +126,7 @@ func (v *Provider) Position() (float64, float64, error) {
 	res, err := v.statusG()
 	if err == nil {
 		if coord := res.LastPosition.Geometry.Coordinates; len(coord) >= 2 {
-			return coord[0], coord[1], nil
+			return coord[1], coord[0], nil // geojson: lon, lat
 		}
 		return 0, 0, api.ErrNotAvailable
 	}

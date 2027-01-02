@@ -1,0 +1,47 @@
+template: homeassistant-price
+products:
+  - brand: Home Assistant
+    description:
+      en: Price entity
+      de: Preisentität
+group: price
+requirements:
+  description:
+    en: Uses the current price from a Home Assistant entity, for grid import or feed-in. Only the current price is known, there is no price forecast for planning. For dynamic tariffs, prefer a provider with a price forecast.
+    de: Verwendet den aktuellen Preis aus einer Home Assistant Entität, für Netzbezug oder Einspeisung. Nur der aktuelle Preis ist bekannt, es gibt keine Preisvorhersage für die Planung. Für dynamische Tarife besser einen Anbieter mit Preisvorhersage verwenden.
+auth:
+  type: homeassistant
+  params: [uri, insecure]
+protocols: [http]
+params:
+  - name: uri
+    description:
+      de: Home Assistant URI
+      en: Home Assistant URI
+    example: http://homeassistant.local:8123
+    help:
+      en: " " # overwrite default
+      de: " " # overwrite default
+    service: homeassistant/instances
+    required: true
+  - name: insecure
+  - name: price
+    description:
+      de: Preisentität
+      en: Price Entity
+    required: true
+    service: homeassistant/entities?uri={uri}&insecure={insecure}&domain=sensor,number,input_number
+    example: sensor.electricity_price
+    help:
+      en: Entity ID for the current price per kWh in the currency set in evcc (e.g. 0.30, not 30 ct).
+      de: Entitäts-ID für den aktuellen Preis pro kWh in der in evcc eingestellten Währung (z.B. 0.30, nicht 30 ct).
+  - preset: tariff-base
+render: |
+  type: custom
+  {{ include "base" . }}
+  price:
+    source: homeassistant
+    uri: {{ .uri }}
+    insecure: {{ .insecure }}
+    entity: {{ .price }}
+  cache: 1m

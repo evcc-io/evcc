@@ -11,21 +11,19 @@ import (
 	"time"
 )
 
-// brand holds the OIDC client id and state suffix for a VW group brand.
-// All brands share the same portal and endpoints and differ only in the
-// identity client id (see lib/euDataAct.js BRAND_CLIENT_IDS).
+// brand holds the portal's brand selection value for a VW group brand.
+// All brands share the same portal and endpoints, the portal picks the identity client.
 type brand struct {
-	clientID string
-	state    string
+	state string
 }
 
-// brands maps the configurable brand name to its identity parameters
+// brands maps the configurable brand name to its portal brand
 var brands = map[string]brand{
-	"Volkswagen": {"9b58543e-1c15-4193-91d5-8a14145bebb0@apps_vw-dilab_com", "VOLKSWAGEN_PASSENGER_CARS"},
-	"Audi":       {"cc29b87a-5e9a-4362-aecf-5adea6b01bbb@apps_vw-dilab_com", "AUDI"},
-	"Skoda":      {"3ea88bf9-1d4e-4a68-b3ad-4098c1f1d246@apps_vw-dilab_com", "SKODA"},
-	"Seat":       {"f85e5b69-e3b2-43aa-9c0d-1b7d0e0b576f@apps_vw-dilab_com", "SEAT"},
-	"Cupra":      {"f85e5b69-e3b2-43aa-9c0d-1b7d0e0b576f@apps_vw-dilab_com", "CUPRA"},
+	"Volkswagen": {"VOLKSWAGEN_PASSENGER_CARS"},
+	"Audi":       {"AUDI"},
+	"Skoda":      {"SKODA"},
+	"Seat":       {"SEAT"},
+	"Cupra":      {"CUPRA"},
 }
 
 // resolveBrand looks up a brand by name, case-insensitively
@@ -125,10 +123,11 @@ const (
 	FieldPlugState                    = "plug_state"
 
 	// soc
-	FieldSoc                 = "state_of_charge"
-	FieldHvBatteryLevelValue = "battery_level_HV.value"
-	FieldEnergyCurrent       = "energy_contents.current_energy_content.physical_value" // ID.4 reports no soc, derived from energy content
-	FieldEnergyMaximal       = "energy_contents.maximal_energy_content.physical_value"
+	FieldSoc                  = "state_of_charge"
+	FieldHvBatteryLevelValue  = "battery_level_HV.value"
+	FieldHvBatteryLevelNested = "battery_level_HV.battery_level_HV.value"               // only soc field in some datasets
+	FieldEnergyCurrent        = "energy_contents.current_energy_content.physical_value" // ID.4 reports no soc, derived from energy content
+	FieldEnergyMaximal        = "energy_contents.maximal_energy_content.physical_value"
 
 	// target soc
 	FieldTargetSoc           = "settings.target_soc"
@@ -142,7 +141,9 @@ const (
 	FieldRangeCombined       = "cruising_range_combined"
 	FieldRangePrimary        = "cruising_range_primary_engine"
 	FieldRangeSecondary      = "cruising_range_secondary_engine"
-	KeyRangeID3              = "0ca40e18-0564-3eda-bcc0-7aee9ef44f04" // VW ID.3 range
+	KeyRangeID3              = "0ca40e18-0564-3eda-bcc0-7aee9ef44f04"      // VW ID.3 range
+	FieldCruisingRange0      = "battery_state_report.cruising_ranges.[0]." // range, engine_type, unit
+	EngineTypeElectric       = "ENGINE_TYPE_TYPE_IS_ELECTRIC"
 	KeyBatteryStateReportSoc = "506cb83e-f99f-3af3-bbeb-0429b69a78d9" // current soc; other battery_state_report.soc keys hold the soc at charge start
 	KeyEnyaqSoc              = "0a18a053-b4b0-3db1-be44-a6c5dba629b1" // Skoda Enyaq soc
 

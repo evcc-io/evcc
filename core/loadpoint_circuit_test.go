@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"testing"
 
 	evbus "github.com/asaskevich/EventBus"
@@ -9,6 +10,7 @@ import (
 	"github.com/evcc-io/evcc/core/circuit"
 	"github.com/evcc-io/evcc/core/wrapper"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -123,6 +125,43 @@ func TestSetLimitMeterlessBothCharging(t *testing.T) {
 
 	require.NoError(t, lp2.setLimit(16))
 	assert.Equal(t, 0.0, lp2.offeredCurrent)
+}
+
+// A vehicle using more phases than configured must not exceed the circuit power limit
+func TestSetLimitCircuitMeasuredPhases(t *testing.T) {
+	for _, tc := range []struct {
+		phases   int
+		currents []float64
+		maxPower float64
+		expected int64
+	}{
+		{2, []float64{16, 16, 0}, 5000, 10},  // 5000W / (2 * 230V) = 10.9A
+		{3, []float64{16, 16, 16}, 8000, 11}, // 8000W / (3 * 230V) = 11.6A
+	} {
+		t.Run(fmt.Sprintf("%dp", tc.phases), func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			c, err := circuit.New(util.NewLogger("circuit"), "main", 0, tc.maxPower, nil, 0)
+			require.NoError(t, err)
+
+			vehicle := api.NewMockVehicle(ctrl)
+			vehicle.EXPECT().Phases().Return(1).AnyTimes()
+			vehicle.EXPECT().OnIdentified().AnyTimes()
+
+			charger := api.NewMockCharger(ctrl)
+			charger.EXPECT().MaxCurrent(tc.expected).Return(nil)
+
+			lp := meterlessLoadpoint(charger, c, api.StatusC, 16)
+			lp.vehicle = vehicle
+			lp.phases = 3
+			lp.chargePower = grid.CurrentToPower(16, tc.phases)
+			lp.chargeCurrents = tc.currents
+
+			lp.phasesFromChargeCurrents()
+			require.NoError(t, c.Update([]api.CircuitLoad{lp}))
+			require.NoError(t, lp.setLimit(16))
+		})
+	}
 }
 
 // A charging loadpoint measuring below its offer on a full circuit keeps its min current

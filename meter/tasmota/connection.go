@@ -1,6 +1,7 @@
 package tasmota
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -13,6 +14,9 @@ import (
 	"github.com/evcc-io/evcc/util/transport"
 )
 
+// DefaultSML is the default JSON group name of the SML readings
+const DefaultSML = "SML"
+
 // Connection is the Tasmota connection
 type Connection struct {
 	*request.Helper
@@ -22,8 +26,8 @@ type Connection struct {
 	statusStsG          util.Cacheable[StatusSTSResponse]
 }
 
-// NewConnection creates a Tasmota connection
-func NewConnection(uri, user, password string, channels []int, cache time.Duration) (*Connection, error) {
+// NewConnection creates a Tasmota connection. sml is the optional JSON group name of the SML readings.
+func NewConnection(uri, user, password, sml string, channels []int, cache time.Duration) (*Connection, error) {
 	if uri == "" {
 		return nil, errors.New("missing uri")
 	}
@@ -55,9 +59,7 @@ func NewConnection(uri, user, password string, channels []int, cache time.Durati
 	c.Client.Transport = request.NewTripper(log, transport.Insecure())
 
 	c.statusSnsG = util.ResettableCached(func() (StatusSNSResponse, error) {
-		var res StatusSNSResponse
-		err := c.cmd("Status 8", &res)
-		return res, err
+		return c.statusSns(sml)
 	}, cache)
 
 	c.statusStsG = util.ResettableCached(func() (StatusSTSResponse, error) {
@@ -67,6 +69,36 @@ func NewConnection(uri, user, password string, channels []int, cache time.Durati
 	}, cache)
 
 	return c, nil
+}
+
+// statusSns reads the sensor status, using the given group as SML readings
+func (c *Connection) statusSns(sml string) (StatusSNSResponse, error) {
+	var (
+		res StatusSNSResponse
+		raw struct {
+			StatusSNS map[string]json.RawMessage
+		}
+	)
+
+	if err := c.cmd("Status 8", &raw); err != nil {
+		return res, err
+	}
+
+	if sml != "" && sml != DefaultSML {
+		group, ok := raw.StatusSNS[sml]
+		if !ok {
+			return res, fmt.Errorf("missing sml group: %s", sml)
+		}
+		raw.StatusSNS[DefaultSML] = group
+	}
+
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return res, err
+	}
+
+	err = json.Unmarshal(b, &res)
+	return res, err
 }
 
 // cmd executes a Tasmota command, masking the password in returned errors

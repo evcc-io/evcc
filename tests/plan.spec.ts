@@ -459,6 +459,117 @@ test.describe("repeating", async () => {
     await expect(modal.getByTestId("plan-entry").first()).not.toContainText("#1");
   });
 
+  test("remove plan keeps weekdays of the following plan", async ({ page }) => {
+    await page.goto("/");
+
+    const lp1 = page.getByTestId("loadpoint").first();
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
+    await lp1.getByTestId("charging-plan-button").click();
+    const modal = page.getByTestId("charging-plan-modal");
+    const plans = modal.getByTestId("plan-entry");
+    const days = plans.nth(1).getByTestId("repeating-plan-weekdays");
+
+    await modal.getByRole("button", { name: "Add repeating plan" }).click();
+    await expect(plans).toHaveCount(2);
+    await modal.getByRole("button", { name: "Add repeating plan" }).click();
+    await expect(plans).toHaveCount(3);
+
+    // change first repeating plan, then remove it
+    await days.getByRole("button").click();
+    await days.getByRole("checkbox", { name: "Monday" }).uncheck();
+    await expect(days.getByRole("button")).toHaveText("Tue – Fri");
+    await days.getByRole("button").click(); // close
+    await plans.nth(1).getByRole("button", { name: "Remove" }).click();
+    await expect(plans).toHaveCount(2);
+
+    await expect(days.getByRole("button")).toHaveText("Mon – Fri");
+    await days.getByRole("button").click();
+    await days.getByRole("checkbox", { name: "Friday" }).uncheck();
+    await expect(days.getByRole("button")).toHaveText("Mon – Thu");
+  });
+
+  test("vehicle change shows weekdays of the new vehicle", async ({ page, context }) => {
+    await page.goto("/");
+
+    const lp1 = page.getByTestId("loadpoint").first();
+    const modal = page.getByTestId("charging-plan-modal");
+    const plans = modal.getByTestId("plan-entry");
+    const days = plans.nth(1).getByTestId("repeating-plan-weekdays");
+
+    // other vehicle without monday
+    await selectVehicle(lp1, "Vehicle with SoC with Massive Capacity");
+    await lp1.getByTestId("charging-plan-button").click();
+    await modal.getByRole("button", { name: "Add repeating plan" }).click();
+    await expect(plans).toHaveCount(2);
+    await days.getByRole("button").click();
+    await days.getByRole("checkbox", { name: "Monday" }).uncheck();
+    await expect(days.getByRole("button")).toHaveText("Tue – Fri");
+    await days.getByRole("button").click(); // close
+    await modal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(modal);
+
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
+    await lp1.getByTestId("charging-plan-button").click();
+    await modal.getByRole("button", { name: "Add repeating plan" }).click();
+    await expect(plans).toHaveCount(2);
+    await expect(days.getByRole("button")).toHaveText("Mon – Fri");
+
+    // change vehicle in another tab while the dialog is open
+    const otherTab = await context.newPage();
+    await otherTab.goto("/");
+    await selectVehicle(
+      otherTab.getByTestId("loadpoint").first(),
+      "Vehicle with SoC with Massive Capacity"
+    );
+
+    await expect(days.getByRole("button")).toHaveText("Tue – Fri");
+    await days.getByRole("button").click();
+    await days.getByRole("checkbox", { name: "Friday" }).uncheck();
+    await expect(days.getByRole("button")).toHaveText("Tue – Thu");
+  });
+
+  test("quick weekday clicks are all saved", async ({ page }) => {
+    let received = "";
+    page.on("websocket", (ws) => {
+      ws.on("framereceived", ({ payload }) => {
+        received += payload.toString();
+      });
+    });
+    await page.goto("/");
+
+    const lp1 = page.getByTestId("loadpoint").first();
+    await selectVehicle(lp1, "Vehicle with SoC with Capacity");
+    await lp1.getByTestId("charging-plan-button").click();
+    const modal = page.getByTestId("charging-plan-modal");
+    const plans = modal.getByTestId("plan-entry");
+    await modal.getByRole("button", { name: "Add repeating plan" }).click();
+    await expect(plans).toHaveCount(2);
+
+    // hold back saves
+    const saves: (() => void)[] = [];
+    await page.route("**/plan/repeating", async (route) => {
+      await new Promise<void>((resolve) => saves.push(resolve));
+      await route.continue();
+    });
+
+    const days = plans.nth(1).getByTestId("repeating-plan-weekdays");
+    await days.getByRole("button").click();
+    await days.getByRole("checkbox", { name: "Monday" }).click();
+    await days.getByRole("checkbox", { name: "Tuesday" }).click();
+    await expect.poll(() => saves.length).toBe(1);
+
+    // state without monday only arrives after the click on tuesday
+    saves[0]!();
+    await expect.poll(() => received.includes('"weekdays":[2,3,4,5]')).toBe(true);
+    await days.getByRole("checkbox", { name: "Wednesday" }).click();
+
+    await expect.poll(() => saves.length).toBe(2);
+    saves[1]!();
+    await expect.poll(() => saves.length).toBe(3);
+    saves[2]!();
+    await expect.poll(() => received.includes('"weekdays":[4,5]')).toBe(true);
+  });
+
   test("preview static and repeating plan", async ({ page }) => {
     await page.goto("/");
 

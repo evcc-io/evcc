@@ -70,7 +70,7 @@ func NewConnection(ctx context.Context, host, user, token, uuid string) (*Connec
 	}
 
 	for _, topic := range []string{TopicRsp, TopicEvt} {
-		if err := client.Listen(topic, c.handle); err != nil {
+		if err := client.Listen(ctx, topic, c.handle); err != nil {
 			return nil, err
 		}
 	}
@@ -147,16 +147,8 @@ func (c *Connection) refresh() {
 }
 
 func (c *Connection) run(ctx context.Context) {
-	ticker := time.NewTicker(refreshInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			c.refresh()
-		}
+	for range util.WaitTicks(ctx, refreshInterval) {
+		c.refresh()
 	}
 }
 

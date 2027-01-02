@@ -13,6 +13,7 @@ import (
 	"github.com/evcc-io/evcc/core/soc"
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
 )
@@ -36,21 +37,12 @@ func TestPublishSocAndRange(t *testing.T) {
 	expectVehiclePublish(vehicle)
 
 	log := util.NewLogger("foo")
-	lp := &Loadpoint{
-		log:          log,
-		bus:          evbus.New(),
-		clock:        clck,
-		charger:      charger,
-		vehicle:      vehicle,
-		chargeMeter:  newChargeMeter(&Null{}), // silence nil panics
-		chargeRater:  &Null{},                 // silence nil panics
-		chargeTimer:  &Null{},                 // silence nil panics
-		socEstimator: soc.NewEstimator(log, vehicle),
-		minCurrent:   minA,
-		maxCurrent:   maxA,
-		phases:       1,
-		mode:         api.ModeNow,
-	}
+	lp := newTestLoadpoint(charger)
+	lp.clock = clck
+	lp.vehicle = vehicle
+	lp.socEstimator = soc.NewEstimator(log, vehicle)
+	lp.phases = 1
+	lp.mode = api.ModeNow
 
 	// populate channels
 	assert.Empty(t, lp.socUpdated)
@@ -73,6 +65,52 @@ func TestPublishSocAndRange(t *testing.T) {
 		}
 		lp.publishSocAndRange()
 	}
+}
+
+func TestSocPending(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	clck := clock.NewMock()
+
+	vehicle := api.NewMockVehicle(ctrl)
+	expectVehiclePublish(vehicle)
+
+	log := util.NewLogger("foo")
+	lp := &Loadpoint{
+		log:           log,
+		bus:           evbus.New(),
+		clock:         clck,
+		charger:       api.NewMockCharger(ctrl),
+		vehicle:       vehicle,
+		chargeMeter:   newChargeMeter(&Null{}), // silence nil panics
+		chargeRater:   &Null{},                 // silence nil panics
+		chargeTimer:   &Null{},                 // silence nil panics
+		socEstimator:  soc.NewEstimator(log, vehicle),
+		status:        api.StatusB,
+		connectedTime: clck.Now(),
+	}
+
+	assert.True(t, lp.isSocPending())
+
+	// async api keeps pending
+	vehicle.EXPECT().Soc().Return(0.0, api.ErrMustRetry)
+	lp.publishSocAndRange()
+	assert.True(t, lp.isSocPending())
+
+	// failed read clears pending, soc stays unknown
+	vehicle.EXPECT().Soc().Return(0.0, errors.New("foo"))
+	lp.publishSocAndRange()
+	assert.False(t, lp.isSocPending())
+
+	// api never answers: pending expires
+	lp.socUpdated = time.Time{}
+	assert.True(t, lp.isSocPending())
+	clck.Add(socPendingTimeout)
+	assert.False(t, lp.isSocPending())
+
+	// disconnected
+	lp.connectedTime = clck.Now()
+	lp.status = api.StatusA
+	assert.False(t, lp.isSocPending())
 }
 
 func TestPublishSocAndRangeVehiclesAndChargers(t *testing.T) {
@@ -149,21 +187,12 @@ func TestPublishSocAndRangeVehiclesAndChargers(t *testing.T) {
 	}
 
 	for _, tc := range tc {
-		lp := &Loadpoint{
-			log:         log,
-			bus:         evbus.New(),
-			clock:       clck,
-			charger:     tc.charger,
-			vehicle:     tc.vehicle,
-			chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-			chargeRater: &Null{},                 // silence nil panics
-			chargeTimer: &Null{},                 // silence nil panics
-			minCurrent:  minA,
-			maxCurrent:  maxA,
-			phases:      1,
-			status:      api.StatusC,
-			mode:        api.ModeNow,
-		}
+		lp := newTestLoadpoint(tc.charger)
+		lp.clock = clck
+		lp.vehicle = tc.vehicle
+		lp.phases = 1
+		lp.status = api.StatusC
+		lp.mode = api.ModeNow
 
 		// populate channels
 		test := func(t *testing.T) {
@@ -240,24 +269,14 @@ func TestPublishSocAndRangeEnergyLimit(t *testing.T) {
 	vehicle.EXPECT().Features().Return([]api.Feature{api.Offline}).AnyTimes()
 
 	log := util.NewLogger("foo")
-	lp := &Loadpoint{
-		log:          log,
-		bus:          evbus.New(),
-		clock:        clock.NewMock(),
-		charger:      api.NewMockCharger(ctrl),
-		vehicle:      vehicle,
-		chargeMeter:  newChargeMeter(&Null{}), // silence nil panics
-		chargeRater:  &Null{},                 // silence nil panics
-		chargeTimer:  &Null{},                 // silence nil panics
-		socEstimator: soc.NewEstimator(log, vehicle),
-		minCurrent:   minA,
-		maxCurrent:   maxA,
-		phases:       1,
-		status:       api.StatusC,
-		mode:         api.ModeNow,
-		limitEnergy:  2,   // kWh
-		chargePower:  900, // W
-	}
+	lp := newTestLoadpoint(api.NewMockCharger(ctrl))
+	lp.vehicle = vehicle
+	lp.socEstimator = soc.NewEstimator(log, vehicle)
+	lp.phases = 1
+	lp.status = api.StatusC
+	lp.mode = api.ModeNow
+	lp.limitEnergy = 2   // kWh
+	lp.chargePower = 900 // W
 	lp.energyMetrics.totalKWh = 1.1
 
 	lp.publishSocAndRange()
@@ -415,7 +434,7 @@ func TestDefaultVehicle(t *testing.T) {
 
 	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
 	lp.DefaultMode = api.ModeOff // ondisconnect
-	lp.defaultVehicle = dflt
+	lp.defaultVehicle = config.NewStaticDevice[api.Vehicle](config.Named{}, dflt)
 
 	// populate channels
 	title := func(v api.Vehicle) string {
@@ -551,7 +570,7 @@ func TestDisconnectClearsSoc(t *testing.T) {
 	expectVehiclePublish(vehicle)
 
 	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
-	lp.defaultVehicle = vehicle
+	lp.defaultVehicle = config.NewStaticDevice[api.Vehicle](config.Named{}, vehicle)
 
 	lp.setActiveVehicle(vehicle)
 	lp.vehicleSoc = 75.1
@@ -725,20 +744,10 @@ func TestReconnectVehicle(t *testing.T) {
 			charger := api.NewMockCharger(ctrl)
 			charger.EXPECT().Status().Return(api.StatusB, nil).AnyTimes()
 
-			lp := &Loadpoint{
-				log:         util.NewLogger("foo"),
-				bus:         evbus.New(),
-				clock:       clck,
-				charger:     charger,
-				chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-				chargeRater: &Null{},                 // silence nil panics
-				chargeTimer: &Null{},                 // silence nil panics
-				wakeUpTimer: NewTimer(),
-				minCurrent:  minA,
-				maxCurrent:  maxA,
-				phases:      1,
-				mode:        api.ModeNow,
-			}
+			lp := newTestLoadpoint(charger)
+			lp.clock = clck
+			lp.phases = 1
+			lp.mode = api.ModeNow
 
 			lp.coordinator = coordinator.NewAdapter(lp, coordinator.New(util.NewLogger("foo"), []api.Vehicle{vehicle}))
 
@@ -752,7 +761,7 @@ func TestReconnectVehicle(t *testing.T) {
 			// vehicle not updated yet
 			vehicle.MockChargeState.EXPECT().Status().Return(api.StatusA, nil)
 
-			lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
+			updateLoadpoint(lp, 0)
 			ctrl.Finish()
 
 			// detection started
@@ -766,11 +775,61 @@ func TestReconnectVehicle(t *testing.T) {
 			// vehicle not updated yet
 			vehicle.MockChargeState.EXPECT().Status().Return(api.StatusB, nil)
 
-			lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
+			updateLoadpoint(lp, 0)
 			ctrl.Finish()
 
 			// vehicle detected
 			assert.Equal(t, vehicle, lp.vehicle, "vehicle should be detected")
 		})
 	}
+}
+
+func TestVehicleChangedDuringSocPoll(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	prev, next := api.NewMockVehicle(ctrl), api.NewMockVehicle(ctrl)
+	expectVehiclePublish(prev)
+	expectVehiclePublish(next)
+
+	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewMemorySettings())
+	lp.charger = api.NewMockCharger(ctrl)
+	lp.status = api.StatusB
+	lp.vehicle = prev
+
+	prev.EXPECT().Soc().DoAndReturn(func() (float64, error) {
+		lp.SetVehicle(next)
+		return 80, nil
+	})
+	lp.publishSocAndRange()
+
+	assert.Zero(t, lp.GetSoc(), "soc of previous vehicle must be dropped")
+	assert.True(t, lp.vehicleSocPollAllowed(), "new vehicle must be polled")
+}
+
+func TestDefaultVehicleDisabledAtRuntime(t *testing.T) {
+	vehicle := api.NewMockVehicle(gomock.NewController(t))
+
+	// disabled at runtime keeps the instance
+	lp := new(Loadpoint)
+	lp.defaultVehicle = config.NewConfigurableDevice[api.Vehicle](&config.Config{Properties: config.Properties{Disable: true}}, vehicle, nil)
+	assert.Nil(t, lp.getDefaultVehicle())
+}
+
+func TestReplaceVehicleKeepsSession(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	v1, v2 := api.NewMockVehicle(ctrl), api.NewMockVehicle(ctrl)
+	expectVehiclePublish(v1)
+	expectVehiclePublish(v2)
+
+	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewDatabaseSettingsAdapter("foo"))
+	lp.setActiveVehicle(v1)
+	assert.NoError(t, lp.SetAlwaysCharge(api.AlwaysChargeOnce))
+	lp.vehicleSoc = 42
+
+	lp.ReplaceVehicle(v2)
+
+	assert.Same(t, v2, lp.GetVehicle())
+	assert.Equal(t, api.AlwaysChargeOnce, lp.GetAlwaysCharge())
+	assert.Equal(t, 42.0, lp.vehicleSoc)
 }
