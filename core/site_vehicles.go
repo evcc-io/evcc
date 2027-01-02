@@ -92,14 +92,15 @@ func (site *Site) publishVehicles() {
 
 // updateVehicles adds or removes a vehicle asynchronously
 func (site *Site) updateVehicles(op config.Operation, dev config.Device[api.Vehicle]) {
-	vehicle := dev.Instance()
+	// disabled vehicles have no instance
+	if vehicle := dev.Instance(); vehicle != nil {
+		switch op {
+		case config.OpAdd:
+			site.coordinator.Add(vehicle)
 
-	switch op {
-	case config.OpAdd:
-		site.coordinator.Add(vehicle)
-
-	case config.OpDelete:
-		site.coordinator.Delete(vehicle)
+		case config.OpDelete:
+			site.coordinator.Delete(vehicle)
+		}
 	}
 
 	// TODO remove vehicle from mqtt
