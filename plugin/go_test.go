@@ -62,6 +62,24 @@ func TestGoIntParam(t *testing.T) {
 	assert.Equal(t, int64(1), v)
 }
 
+// a script can return bytes, e.g. to write several registers in one request
+func TestGoBytesOutput(t *testing.T) {
+	var got []byte
+	p := &Go{
+		vm:     &golang.VM{Interpreter: interp.New(interp.Options{})},
+		script: "res := []byte{}\nfor _, v := range []int{a, b} {\n\tres = append(res, byte(v>>8), byte(v)|1)\n}\nres",
+		in: []inputTransformation{
+			{name: "a", function: func() (any, error) { return int64(0x0120), nil }},
+			{name: "b", function: func() (any, error) { return int64(0), nil }},
+		},
+		out: []outputTransformation{{name: "out", function: func(v any) error { got = v.([]byte); return nil }}},
+		prg: make(map[string]*interp.Program),
+	}
+
+	require.NoError(t, p.handleSetter("mode", int64(3)))
+	assert.Equal(t, []byte{0x01, 0x21, 0x00, 0x01}, got)
+}
+
 // the script is compiled once and sees the current inputs on each invocation without growing the VM
 func TestGoCompileOnce(t *testing.T) {
 	var i int64
