@@ -29,6 +29,9 @@ func init() {
 }
 
 func Reset() {
+	// drop subscribers of the previous handlers
+	bus = evbus.New()
+
 	instance.meters = &handler[api.Meter]{topic: "meter"}
 	instance.chargers = &handler[api.Charger]{topic: "charger"}
 	instance.vehicles = &handler[api.Vehicle]{topic: "vehicle"}
