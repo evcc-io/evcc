@@ -59,14 +59,15 @@ params:
         "rew",
         "sibelga",
       ]
+    default: ""
     advanced: true
   - name: grid-tariff
     description:
-      en: Grid tariff
-      de: Netztarif
+      en: Grid import tariff
+      de: Netzbezugstarif
     help:
-      en: Only applies to "aieg", "aiesh", "ores", "resa", "rew" and "sibelga". Fluvius zones only ever bill a single rate and reject any other value.
-      de: Gilt nur für "aieg", "aiesh", "ores", "resa", "rew" und "sibelga". Fluvius-Zonen kennen nur einen Einzeltarif und lehnen jeden anderen Wert ab.
+      en: Only "aieg", "aiesh", "ores", "resa" and "rew" offer "impact", and Fluvius zones offer "single" only. An unsupported combination is sent as "single" instead of failing the request.
+      de: Nur "aieg", "aiesh", "ores", "resa" und "rew" bieten "impact" an, Fluvius-Zonen nur "single". Eine nicht unterstützte Kombination wird als "single" gesendet, statt die Anfrage fehlschlagen zu lassen.
     type: choice
     choice: ["single", "dual", "impact"]
     default: single
@@ -80,7 +81,7 @@ render: |
   {{ include "base" . }}
   forecast:
     source: http
-    uri: https://api.epexprijzen.be/v2/prices/{{ .provider }}/{{ index . "price-interval" }}?region={{ .region }}{{ if index . "grid-operator" }}&grid_operator={{ index . "grid-operator" }}{{ if and (index . "grid-tariff") (ne (index . "grid-tariff") "single") }}&grid_tariff={{ index . "grid-tariff" }}{{ end }}{{ end }}
+    uri: https://api.epexprijzen.be/v2/prices/{{ .provider }}/{{ index . "price-interval" }}?region={{ .region }}{{ $op := index . "grid-operator" }}{{ if $op }}&grid_operator={{ $op }}{{ $tariff := index . "grid-tariff" }}{{ if and $tariff (ne $tariff "single") (not (hasPrefix "fluvius-" $op)) (not (and (eq $op "sibelga") (eq $tariff "impact"))) }}&grid_tariff={{ $tariff }}{{ end }}{{ end }}
     jq: |
       . as $root |
       ({{ if index . "tax" }}($root.energy_tax // 0){{ else }}0{{ end }}) as $energy_tax |

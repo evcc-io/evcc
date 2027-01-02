@@ -175,6 +175,10 @@
         "description": "Meter at the grid connection point.",
         "other": "grid meter"
     },
+    "gridOperator": {
+        "description": "Company operating the local electricity distribution network (DSO), who bills the grid import tariff.",
+        "other": "grid operator"
+    },
     "guestVehicle": {
         "description": "Unknown vehicle at a charging point, not configured in evcc.",
         "other": "guest vehicle"
