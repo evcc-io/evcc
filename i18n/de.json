@@ -2019,6 +2019,7 @@
     "configurationError": "Fehler beim Starten. Überprüfe deine Konfiguration und starte neu.",
     "message": "Keine Verbindung zum Server.",
     "restart": "Neustart",
+    "restartIn": "Automatischer Neustart in {duration}.",
     "restartNeeded": "Erforderlich, um Änderungen zu übernehmen.",
     "restarting": "Server ist gleich wieder verfügbar.",
     "starting": "Server wird gestartet..."

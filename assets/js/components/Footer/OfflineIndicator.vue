@@ -61,6 +61,10 @@
 								{{ fatalText }}
 							</div>
 						</div>
+						<!-- keep screen readers from announcing every tick -->
+						<div v-if="restartSeconds > 0" aria-live="off">
+							{{ $t("offline.restartIn", { duration: fmtDuration(restartSeconds) }) }}
+						</div>
 					</div>
 				</div>
 				<div class="ms-auto d-flex align-items-center gap-3">
@@ -85,7 +89,8 @@ import CloudOffline from "../MaterialIcon/CloudOffline.vue";
 import RestartButton from "./RestartButton.vue";
 import restart, { performRestart, restartComplete } from "@/restart";
 import deepEqual from "@/utils/deepEqual";
-import type { FatalError } from "@/types/evcc";
+import formatter from "@/mixins/formatter";
+import type { FatalError, Timeout } from "@/types/evcc";
 
 export default defineComponent({
 	name: "OfflineIndicator",
@@ -93,13 +98,15 @@ export default defineComponent({
 		CloudOffline,
 		RestartButton,
 	},
+	mixins: [formatter],
 	props: {
 		offline: Boolean,
 		fatal: { type: Array as PropType<FatalError[]>, default: () => [] },
+		restartTime: String,
 		startupCompleted: Boolean,
 	},
 	data() {
-		return { dismissed: false };
+		return { dismissed: false, now: Date.now(), ticker: null as Timeout };
 	},
 	computed: {
 		restartNeeded() {
@@ -132,6 +139,14 @@ export default defineComponent({
 				!this.dismissed
 			);
 		},
+		showCountdown() {
+			return this.showError && !!this.restartTime;
+		},
+		restartSeconds() {
+			return this.restartTime
+				? Math.round((new Date(this.restartTime).getTime() - this.now) / 1000)
+				: 0;
+		},
 		fatalTexts() {
 			return this.fatal.map(({ error, class: errorClass }) =>
 				errorClass ? `${errorClass}: ${error}` : error
@@ -150,8 +165,30 @@ export default defineComponent({
 				this.dismissed = false;
 			}
 		},
+		showCountdown: {
+			immediate: true,
+			handler(show: boolean) {
+				this.stopTicker();
+				if (show) {
+					this.tick();
+					this.ticker = setInterval(this.tick, 1000);
+				}
+			},
+		},
+	},
+	unmounted() {
+		this.stopTicker();
 	},
 	methods: {
+		tick() {
+			this.now = Date.now();
+		},
+		stopTicker() {
+			if (this.ticker) {
+				clearInterval(this.ticker);
+				this.ticker = null;
+			}
+		},
 		restart() {
 			performRestart();
 		},

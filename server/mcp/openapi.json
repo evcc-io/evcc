@@ -6119,6 +6119,11 @@
               "$ref": "#/components/schemas/FatalError"
             }
           },
+          "restartTime": {
+            "description": "Time of the automatic restart after a fatal startup error.",
+            "type": "string",
+            "format": "date-time"
+          },
           "authProviders": {
             "$ref": "#/components/schemas/AuthProviders",
             "description": "Status of configured vehicle authentication providers, keyed by provider name."

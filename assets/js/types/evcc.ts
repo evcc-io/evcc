@@ -204,6 +204,11 @@ export interface State {
   country?: string;
   /** Fatal startup errors. */
   fatal?: FatalError[];
+  /**
+   * Time of the automatic restart after a fatal startup error.
+   * @format date-time
+   */
+  restartTime?: string;
   /** Status of configured vehicle authentication providers, keyed by provider name. */
   authProviders?: AuthProviders;
   /** @internal */
