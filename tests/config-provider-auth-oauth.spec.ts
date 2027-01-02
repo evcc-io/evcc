@@ -387,7 +387,8 @@ test.describe("provider auth oauth", async () => {
     await meterModal.getByRole("button", { name: "Close" }).click();
     await expectModalHidden(meterModal);
     await check.release();
-    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
+    await page.getByRole("button", { name: "Add grid meter" }).click();
+    await expectModalVisible(meterModal);
     expect(tests).toBe(0);
   });
 

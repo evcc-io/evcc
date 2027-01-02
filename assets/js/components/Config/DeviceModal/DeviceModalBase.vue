@@ -456,7 +456,7 @@ export default defineComponent({
 			values: { ...this.initialValues } as DeviceValues,
 			baseline: JSON.stringify({ ...this.initialValues }),
 			test: initialTestState(),
-			// payload of the running test
+			// payload of the running test, to notice edits made meanwhile
 			testedData: "",
 			// changes on close, tells whether a late response still belongs to the open device
 			session: 0,
