@@ -186,13 +186,12 @@ func (sm *SMA) TotalEnergy() (float64, error) {
 		}
 	}
 
-	id := measurement.ActiveEnergyPlus
+	id := measurement.ActiveEnergyPlusKWh
 	if sm.scale < 0 {
-		id = measurement.ActiveEnergyMinus
+		id = measurement.ActiveEnergyMinusKWh
 	}
 
-	f, err := sma.AsEnergy(values, id)
-	return f / 3600000, err
+	return sma.AsEnergy(values, id)
 }
 
 // returnEnergy implements the api.MeterReturnEnergy interface
@@ -213,13 +212,12 @@ func (sm *SMA) returnEnergy() (float64, error) {
 		}
 	}
 
-	id := measurement.ActiveEnergyMinus
+	id := measurement.ActiveEnergyMinusKWh
 	if sm.scale < 0 {
-		id = measurement.ActiveEnergyPlus
+		id = measurement.ActiveEnergyPlusKWh
 	}
 
-	f, err := sma.AsEnergy(values, id)
-	return f / 3600000, err
+	return sma.AsEnergy(values, id)
 }
 
 var _ api.PhaseVoltages = (*SMA)(nil)
