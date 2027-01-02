@@ -591,7 +591,7 @@ func configureVehicles(static []config.Named, names ...string) error {
 				instance, err = vehicleInstance(ctx, cc)
 				if err != nil {
 					cancel()
-					return fmt.Errorf("cannot create vehicle '%s': %w", cc.Name, err)
+					return &DeviceError{cc.Name, fmt.Errorf("cannot create vehicle '%s': %w", cc.Name, err)}
 				}
 			}
 
@@ -1376,7 +1376,7 @@ func configureTariffs(conf *globalconfig.Tariffs, names ...string) (*tariff.Tari
 					instance, err = tariffInstance(ctx, loggerForConfig(&conf), cc.Name, config.Typed{Type: cc.Type, Other: cc.Other})
 					if err != nil {
 						cancel()
-						return err
+						return &DeviceError{cc.Name, err}
 					}
 				}
 
