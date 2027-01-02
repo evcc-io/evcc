@@ -277,7 +277,7 @@ export default defineComponent({
 		// explains a strong short-term correction, empty otherwise
 		solarNotice(): string {
 			const solar = this.forecast.solar;
-			if (!this.showSolarAdjust || !this.solarAdjusted || !solar) return "";
+			if (!this.solarAdjusted || !solar) return "";
 			if (solar.nowcast !== undefined && solar.nowcast < (solar.scale || 1) / 2) {
 				return this.$t("forecast.solarNoticeNowcast");
 			}

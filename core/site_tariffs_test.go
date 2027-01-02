@@ -180,6 +180,19 @@ func TestNowcastScale(t *testing.T) {
 	assert.InDelta(t, 0.7, nowcastScale(0.7, solarNowcastResult{}, now)(now), 1e-9, "no nowcast")
 }
 
+func TestNowcastScaleStableWithinSlot(t *testing.T) {
+	slot := time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC)
+	nowcast := solarNowcastResult{ratio: 0.1, ok: true}
+
+	first := nowcastScale(0.7, nowcast, slot)
+	last := nowcastScale(0.7, nowcast, slot.Add(tariff.SlotDuration-time.Second))
+
+	for i := range 12 {
+		start := slot.Add(time.Duration(i) * tariff.SlotDuration)
+		assert.Equal(t, first(start), last(start), "slot %d", i)
+	}
+}
+
 func TestScaleSolar(t *testing.T) {
 	start := time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC)
 	solar := api.Rates{{Start: start, Value: 1000}, {Start: start.Add(time.Hour), Value: 1000}}
@@ -195,61 +208,59 @@ func TestScaleSolar(t *testing.T) {
 	assert.Equal(t, 1000.0, solar[0].Value, "input unchanged")
 }
 
-func TestSolarNowcastFromSeries(t *testing.T) {
+func TestSolarNowcastFromSlots(t *testing.T) {
 	from := time.Date(2026, 11, 28, 13, 0, 0, 0, time.UTC)
-	slots := func(n int, start time.Time, energy float64) []metrics.Slot {
-		res := make([]metrics.Slot, n)
+	slots := func(n int, energy float64) []metrics.SlotEnergy {
+		res := make([]metrics.SlotEnergy, n)
 		for i := range res {
-			res[i] = metrics.Slot{Start: start.Add(time.Duration(i) * tariff.SlotDuration), Energy: energy}
+			res[i] = metrics.SlotEnergy{Start: from.Add(time.Duration(i) * tariff.SlotDuration), Energy: energy}
 		}
 		return res
 	}
-	fcst := metrics.Series{Group: metrics.Forecast, Data: slots(4, from, 1)}
-	pv := func(title string, n int, energy float64) metrics.Series {
-		return metrics.Series{Title: title, Group: metrics.PV, Data: slots(n, from, energy)}
-	}
+	fcst := slots(4, 1)
 
 	t.Run("all meters complete", func(t *testing.T) {
-		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 4, 0.1), fcst}, 2, 1)
+		res := solarNowcastFromSlots(fcst, [][]metrics.SlotEnergy{slots(4, 0.1), slots(4, 0.1)}, 1)
 		require.True(t, res.ok)
 		assert.InDelta(t, 0.2, res.ratio, 1e-9)
 	})
 
 	t.Run("meter reports zero", func(t *testing.T) {
-		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 4, 0), fcst}, 2, 1)
+		res := solarNowcastFromSlots(fcst, [][]metrics.SlotEnergy{slots(4, 0.1), slots(4, 0)}, 1)
 		require.True(t, res.ok)
 		assert.InDelta(t, 0.1, res.ratio, 1e-9)
 	})
 
-	t.Run("meter without rows", func(t *testing.T) {
-		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), fcst}, 2, 1)
+	t.Run("meter without slots", func(t *testing.T) {
+		res := solarNowcastFromSlots(fcst, [][]metrics.SlotEnergy{slots(4, 0.1), nil}, 1)
 		assert.False(t, res.ok)
 	})
 
 	t.Run("meter with a gap", func(t *testing.T) {
-		res := solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), pv("B", 3, 0.1), fcst}, 2, 1)
+		res := solarNowcastFromSlots(fcst, [][]metrics.SlotEnergy{slots(4, 0.1), slots(3, 0.1)}, 1)
 		assert.False(t, res.ok)
 	})
 
 	t.Run("forecast incomplete", func(t *testing.T) {
-		short := metrics.Series{Group: metrics.Forecast, Data: slots(3, from, 1)}
-		assert.False(t, solarNowcastFromSeries([]metrics.Series{pv("A", 4, 0.1), short}, 1, 1).ok)
+		assert.False(t, solarNowcastFromSlots(slots(3, 1), [][]metrics.SlotEnergy{slots(4, 0.1)}, 1).ok)
 	})
 
 	t.Run("no pv meter", func(t *testing.T) {
-		assert.False(t, solarNowcastFromSeries([]metrics.Series{fcst}, 0, 1).ok)
+		assert.False(t, solarNowcastFromSlots(fcst, nil, 1).ok)
 	})
 }
 
-func TestQuerySolarNowcastSharedTitle(t *testing.T) {
+func TestQuerySolarNowcast(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 	require.NoError(t, metrics.SetupSchema())
 
+	collectors := make(map[string]*metrics.Collector)
 	for _, e := range []struct{ group, name string }{
 		{metrics.PV, "pv1"}, {metrics.PV, "pv2"}, {metrics.Forecast, metrics.Forecast},
 	} {
-		_, err := metrics.NewCollector(e.group, e.name, "same title")
+		c, err := metrics.NewCollector(e.group, e.name, "same title")
 		require.NoError(t, err)
+		collectors[e.name] = c
 	}
 
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.Local)
@@ -265,7 +276,11 @@ func TestQuerySolarNowcastSharedTitle(t *testing.T) {
 	meter := func(name string) config.Device[api.Meter] {
 		return config.NewStaticDevice(config.Named{Name: name}, api.Meter(nil))
 	}
-	site := &Site{log: util.NewLogger("foo"), pvMeters: []config.Device[api.Meter]{meter("pv1"), meter("pv2")}}
+	site := &Site{
+		log:        util.NewLogger("foo"),
+		collectors: collectors,
+		pvMeters:   []config.Device[api.Meter]{meter("pv1"), meter("pv2")},
+	}
 
 	res := site.querySolarNowcast(now)
 	require.True(t, res.ok)

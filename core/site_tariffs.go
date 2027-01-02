@@ -373,20 +373,25 @@ func (site *Site) querySolarNowcast(now time.Time) solarNowcastResult {
 	to := now.Truncate(tariff.SlotDuration)
 	from := solarNowcastStart(now)
 
-	// one query per meter, as meters sharing a title would be merged into one series
-	filters := []metrics.EnergyFilter{{Group: metrics.Forecast}}
-	for _, dev := range site.pvMeters {
-		filters = append(filters, metrics.EnergyFilter{Group: metrics.PV, Name: dev.Config().Name})
+	fcst, err := site.collectors[metrics.Forecast].SlotEnergies(from, to)
+	if err != nil {
+		site.log.ERROR.Printf("solar nowcast: %v", err)
+		return solarNowcastResult{}
 	}
 
-	var series []metrics.Series
-	for _, filter := range filters {
-		s, err := metrics.QueryEnergy(from, to, "15m", false, filter)
+	pv := make([][]metrics.SlotEnergy, 0, len(site.pvMeters))
+	for _, dev := range site.pvMeters {
+		c, ok := site.collectors[dev.Config().Name]
+		if !ok {
+			return solarNowcastResult{}
+		}
+
+		slots, err := c.SlotEnergies(from, to)
 		if err != nil {
 			site.log.ERROR.Printf("solar nowcast: %v", err)
 			return solarNowcastResult{}
 		}
-		series = append(series, s...)
+		pv = append(pv, slots)
 	}
 
 	// the nowcast only lowers the forecast, a forecast too low in general is up to the long-term scale
@@ -395,49 +400,39 @@ func (site *Site) querySolarNowcast(now time.Time) solarNowcastResult {
 		maxRatio = site.solarScale()
 	}
 
-	res := solarNowcastFromSeries(series, len(site.pvMeters), maxRatio)
+	res := solarNowcastFromSlots(fcst, pv, maxRatio)
 	if res.ok {
 		site.log.DEBUG.Printf("solar nowcast: ratio %.3f", res.ratio)
 	}
 	return res
 }
 
-// solarNowcastFromSeries compares produced and forecasted energy of the window. A meter
-// without data in a slot reads as zero production, so the ratio needs a row of every pv
-// meter and of the forecast in each slot.
-func solarNowcastFromSeries(series []metrics.Series, pvMeters int, maxRatio float64) solarNowcastResult {
-	type slot struct {
-		energy float64
-		meters int
-	}
-	pv := make(map[time.Time]slot)
-	fcst := make(map[time.Time]float64)
-	for _, s := range series {
-		switch s.Group {
-		case metrics.PV:
-			for _, d := range s.Data {
-				v := pv[d.Start]
-				pv[d.Start] = slot{v.energy + d.Energy, v.meters + 1}
-			}
-		case metrics.Forecast:
-			for _, d := range s.Data {
-				fcst[d.Start] += d.Energy
-			}
-		}
-	}
-
-	if pvMeters == 0 || len(fcst) != solarNowcastSlots {
+// solarNowcastFromSlots compares produced and forecasted energy of the window. A meter
+// without a slot reads as zero production, so the ratio needs a slot of every pv meter
+// for each forecast slot.
+func solarNowcastFromSlots(fcst []metrics.SlotEnergy, pv [][]metrics.SlotEnergy, maxRatio float64) solarNowcastResult {
+	if len(pv) == 0 || len(fcst) != solarNowcastSlots {
 		return solarNowcastResult{}
 	}
 
-	var pvWin, fcstWin float64
-	for start, f := range fcst {
-		p, ok := pv[start]
-		if !ok || p.meters != pvMeters {
-			return solarNowcastResult{}
+	byStart := make([]map[int64]float64, len(pv))
+	for i, slots := range pv {
+		byStart[i] = make(map[int64]float64, len(slots))
+		for _, s := range slots {
+			byStart[i][s.Start.Unix()] = s.Energy
 		}
-		pvWin += p.energy
-		fcstWin += f
+	}
+
+	var pvWin, fcstWin float64
+	for _, f := range fcst {
+		for _, m := range byStart {
+			e, ok := m[f.Start.Unix()]
+			if !ok {
+				return solarNowcastResult{}
+			}
+			pvWin += e
+		}
+		fcstWin += f.Energy
 	}
 
 	var res solarNowcastResult
@@ -464,11 +459,14 @@ func nowcastScale(longTerm float64, nowcast solarNowcastResult, now time.Time) f
 
 	eod := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
 
+	// the fade starts with the current slot so the published forecast only changes once per slot
+	slot := now.Truncate(tariff.SlotDuration)
+
 	return func(start time.Time) float64 {
 		if !start.Before(eod) {
 			return longTerm
 		}
-		w := 1 - float64(max(start.Sub(now), 0))/float64(solarNowcastHorizon)
+		w := 1 - float64(max(start.Sub(slot), 0))/float64(solarNowcastHorizon)
 		return longTerm + (nowcast.ratio-longTerm)*max(w, 0)
 	}
 }
