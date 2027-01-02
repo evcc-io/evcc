@@ -105,7 +105,8 @@ test.describe("fatal config handling", async () => {
     await expect(page.getByTestId("fatal-error")).toContainText(
       /loadpoint: .+? missing charge meter instance/
     );
-    await expect(page.getByTestId("loadpoint")).toBeVisible();
+    await expect(page.getByTestId("loadpoint")).toContainText("cannot create meter type 'shelly'");
+    await expect(page.getByTestId("loadpoint")).toContainText("missing charge meter instance");
 
     // open modal and delete meter
     await page.getByTestId("loadpoint").getByRole("button", { name: "edit" }).click();

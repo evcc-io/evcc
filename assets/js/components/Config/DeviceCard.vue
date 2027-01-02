@@ -26,6 +26,7 @@
 				@edit="$emit('edit')"
 			/>
 		</div>
+		<ErrorMessage :error="error" class="error-message mb-0" />
 		<template v-if="disabled || unavailable">
 			<hr class="mt-3 mb-0 divide" />
 			<div class="disabled-region">
@@ -62,17 +63,18 @@
 
 <script>
 import DeviceCardEditIcon from "./DeviceCardEditIcon.vue";
+import ErrorMessage from "../Helper/ErrorMessage.vue";
 import settings from "../../settings";
 
 export default {
 	name: "DeviceCard",
-	components: { DeviceCardEditIcon },
+	components: { DeviceCardEditIcon, ErrorMessage },
 	props: {
 		name: String,
 		id: String,
 		title: String,
 		editable: Boolean,
-		error: Boolean,
+		error: String,
 		unconfigured: Boolean,
 		warning: Boolean,
 		noEditButton: Boolean,
@@ -167,6 +169,9 @@ export default {
 		var(--evcc-gray-25) 10px,
 		var(--evcc-gray-25) 20px
 	);
+}
+.error-message {
+	white-space: pre-line;
 }
 .icon:empty {
 	display: none;
