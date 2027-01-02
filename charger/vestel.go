@@ -106,7 +106,8 @@ func NewVestel(ctx context.Context, settings modbus.TcpSettings) (api.Charger, e
 		current: 6,
 	}
 
-	if b, err := wb.conn.ReadInputRegisters(vestelRegNumberPhases, 1); err == nil && binary.BigEndian.Uint16(b) == 1 {
+	// don't rely on the number of phases: firmware may wrongly report 1p after a soft reset
+	if _, err := wb.conn.ReadHoldingRegisters(vestelRegPhasesSwitch, 1); err == nil {
 		// no api.PhaseGetter: the phase register may not match the phases actually used
 		implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3p))
 	}
