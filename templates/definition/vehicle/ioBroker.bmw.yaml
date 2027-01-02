@@ -88,10 +88,10 @@ render: |
     uri: {{ $states }}
     jq: |
       def v(k): .["bmw.{{ .id }}.{{ .vin }}.stream.vehicle." + k + ".value"].val | select(. != null and . != "");
-      # status: SP18/SP21, hvStatus: SP25
+      # hvStatus: fallback, combinedStatus: SP25
       ([v("drivetrain.electricEngine.charging.status"), v("drivetrain.electricEngine.charging.hvStatus")][0]) as $cs
       | ([v("body.chargingPort.status"), v("body.chargingPort.combinedStatus")][0]) as $port
-      | if $cs | IN("INITIALIZATION", "CHARGINGPAUSED", "CHARGINGENDED", "WAITING_FOR_CHARGING", "FINISHED_FULLY_CHARGED", "FINISHED_NOT_FULL") then "B"
+      | if $cs | IN("INITIALIZATION", "INITIALIZING", "CHARGINGPAUSED", "CHARGINGENDED", "WAITING_FOR_CHARGING", "FINISHED_FULLY_CHARGED", "FINISHED_NOT_FULL") then "B"
         elif $cs | IN("CHARGINGACTIVE", "CHARGING") then "C"
         elif $port == null then error("charging port status not available")
         elif $port == "CONNECTED" then "B"
