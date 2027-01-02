@@ -22,12 +22,14 @@
 	</DeviceCard>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent, type PropType } from "vue";
+import type { ConfigMeter, MeterType } from "@/types/evcc";
 import DeviceCard from "./DeviceCard.vue";
 import DeviceTags from "./DeviceTags.vue";
 import VehicleIcon from "../VehicleIcon";
 
-export default {
+export default defineComponent({
 	name: "MeterCard",
 	components: {
 		DeviceCard,
@@ -36,13 +38,13 @@ export default {
 	},
 	props: {
 		meter: {
-			type: Object,
+			type: Object as PropType<ConfigMeter>,
 			required: true,
 		},
 		meterType: {
-			type: String,
+			type: String as PropType<MeterType>,
 			required: true,
-			validator: (value) =>
+			validator: (value: MeterType) =>
 				["grid", "pv", "battery", "aux", "ext", "consumer"].includes(value),
 		},
 		hasError: {
@@ -75,7 +77,7 @@ export default {
 			return this.fallbackTitle;
 		},
 		fallbackTitle() {
-			const titleMap = {
+			const titleMap: Partial<Record<MeterType, string>> = {
 				grid: this.$t("config.grid.title"),
 				pv: this.$t("config.devices.solarSystem"),
 				battery: this.$t("config.devices.batteryStorage"),
@@ -89,7 +91,7 @@ export default {
 			return ["aux", "ext", "consumer"].includes(this.meterType);
 		},
 		iconComponent() {
-			const iconMap = {
+			const iconMap: Partial<Record<MeterType, string>> = {
 				grid: "shopicon-regular-powersupply",
 				pv: "shopicon-regular-sun",
 				battery: "shopicon-regular-batterythreequarters",
@@ -97,9 +99,13 @@ export default {
 			return iconMap[this.meterType];
 		},
 		iconName() {
-			const defaults = { aux: "smartconsumer", consumer: "generic", ext: "meter" };
-			return this.meter.deviceIcon || defaults[this.meterType] || null;
+			const defaults: Partial<Record<MeterType, string>> = {
+				aux: "smartconsumer",
+				consumer: "generic",
+				ext: "meter",
+			};
+			return this.meter.deviceIcon || defaults[this.meterType];
 		},
 	},
-};
+});
 </script>

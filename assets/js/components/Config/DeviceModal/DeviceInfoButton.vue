@@ -16,7 +16,7 @@
 	</div>
 </template>
 
-<script>
+<script lang="ts">
 import { defineComponent } from "vue";
 import "@h2d2/shopicons/es/regular/info";
 

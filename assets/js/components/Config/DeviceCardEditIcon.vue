@@ -10,7 +10,7 @@
 		data-bs-toggle="tooltip"
 		data-bs-html="true"
 		:title="tooltipTitle"
-		:aria-label="editable ? $t('config.main.edit') : null"
+		:aria-label="editable ? $t('config.main.edit') : undefined"
 		:disabled="!editable || noEditButton"
 		@click="edit"
 	>
@@ -24,11 +24,12 @@
 	</button>
 </template>
 
-<script>
+<script lang="ts">
 import "@h2d2/shopicons/es/regular/adjust";
+import { defineComponent } from "vue";
 import Tooltip from "bootstrap/js/dist/tooltip";
 
-export default {
+export default defineComponent({
 	name: "DeviceCardEditIcon",
 	props: {
 		editable: Boolean,
@@ -39,7 +40,7 @@ export default {
 	emits: ["edit"],
 	data() {
 		return {
-			tooltip: null,
+			tooltip: null as Tooltip | null,
 		};
 	},
 	computed: {
@@ -68,13 +69,14 @@ export default {
 		initTooltip() {
 			this.$nextTick(() => {
 				this.tooltip?.dispose();
-				if (this.$refs.tooltip && this.tooltipTitle) {
-					this.tooltip = new Tooltip(this.$refs.tooltip);
+				const element = this.$refs["tooltip"] as HTMLButtonElement | undefined;
+				if (element && this.tooltipTitle) {
+					this.tooltip = new Tooltip(element);
 				}
 			});
 		},
 	},
-};
+});
 </script>
 
 <style scoped>

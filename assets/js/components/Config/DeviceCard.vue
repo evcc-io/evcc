@@ -6,10 +6,10 @@
 			'round-box--error': error,
 			'round-box--warning': warning,
 			'root--unconfigured': unconfigured,
-			'root--with-tags': $slots.tags,
+			'root--with-tags': $slots['tags'],
 		}"
 	>
-		<div class="d-flex align-items-center" :class="{ 'mb-2': $slots.tags }">
+		<div class="d-flex align-items-center" :class="{ 'mb-2': $slots['tags'] }">
 			<div class="icon me-2">
 				<slot name="icon" />
 			</div>
@@ -44,7 +44,7 @@
 				</button>
 			</div>
 		</template>
-		<div v-else-if="$slots.tags" ref="tagsContainer" :style="tagsStyle">
+		<div v-else-if="$slots['tags']" ref="tagsContainer" :style="tagsStyle">
 			<hr class="my-3 divide" :class="{ 'border-warning': banner }" />
 			<div
 				v-if="banner"
@@ -60,11 +60,12 @@
 	</div>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent } from "vue";
 import DeviceCardEditIcon from "./DeviceCardEditIcon.vue";
 import settings from "../../settings";
 
-export default {
+export default defineComponent({
 	name: "DeviceCard",
 	components: { DeviceCardEditIcon },
 	props: {
@@ -85,8 +86,8 @@ export default {
 	emits: ["edit", "enable"],
 	data() {
 		return {
-			tagsMinHeight: null,
-			resizeObserver: null,
+			tagsMinHeight: null as number | null,
+			resizeObserver: null as ResizeObserver | null,
 		};
 	},
 	computed: {
@@ -95,23 +96,27 @@ export default {
 		},
 	},
 	mounted() {
-		if (!this.id) return;
-		const cached = settings.cardHeights[this.id];
+		const id = this.id;
+		if (!id) return;
+		const cached = settings.cardHeights[id];
 		if (cached > 0) {
 			this.tagsMinHeight = cached;
 		}
 		// Cache tag heights to reduce layout shift. Hold cached min-height
 		// until async data fills the space, then save and release.
 		this.$nextTick(() => {
-			const el = this.$refs.tagsContainer;
-			const content = this.$refs.tagsContent;
+			const el = this.$refs["tagsContainer"] as HTMLElement | undefined;
+			const content = this.$refs["tagsContent"] as HTMLElement | undefined;
 			if (!el || !content) return;
 			const minContentHeight = 10;
 			const check = () => {
 				if (content.offsetHeight <= minContentHeight) return;
 				// measure natural height without cached min-height
 				el.style.minHeight = "";
-				settings.cardHeights[this.id] = Math.round(el.getBoundingClientRect().height);
+				const currentId = this.id;
+				if (currentId) {
+					settings.cardHeights[currentId] = Math.round(el.getBoundingClientRect().height);
+				}
 				this.tagsMinHeight = null;
 				this.resizeObserver?.disconnect();
 				this.resizeObserver = null;
@@ -123,7 +128,7 @@ export default {
 	unmounted() {
 		this.resizeObserver?.disconnect();
 	},
-};
+});
 </script>
 
 <style scoped>
