@@ -3,14 +3,24 @@ package custom
 import (
 	"testing"
 
+	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+// stubSite implements site.API for testing, only GetGridPower is exercised.
+type stubSite struct {
+	site.API
+}
+
+func (s *stubSite) GetGridPower() float64 { return 0 }
 
 // TestConsumptionOnly verifies that a custom HEMS without curtailment plugin
 // makes no curtailment statement while dimming to the configured limit.
 func TestConsumptionOnly(t *testing.T) {
 	c := &Custom{
+		site:                &stubSite{},
 		maxConsumptionPower: func() (float64, error) { return 0, nil },
 		productionPercent:   100,
 	}
@@ -26,7 +36,8 @@ func TestConsumptionOnly(t *testing.T) {
 	assert.Equal(t, new(1e3), c.MaxConsumptionPower())
 	assert.Equal(t, new(true), hems.Dimmed(c))
 
-	c.setConsumptionLimit(0)
+	// plugin returning 0 means not limited
+	require.NoError(t, c.runDim())
 	assert.Nil(t, c.MaxConsumptionPower())
 	assert.Equal(t, new(false), hems.Dimmed(c))
 }
