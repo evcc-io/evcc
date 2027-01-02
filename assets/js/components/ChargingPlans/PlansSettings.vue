@@ -134,8 +134,8 @@ export default defineComponent({
 			activeTab: "time",
 			nextPlanId: 0,
 			planRequest: 0,
-			updatePlanPreviewDebounced: null as any as () => void,
-			updateActivePlanDebounced: null as any as () => void,
+			updatePlanPreviewDebounced: null as (() => void) | null,
+			updateActivePlanDebounced: null as (() => void) | null,
 		};
 	},
 	computed: {
@@ -148,7 +148,7 @@ export default defineComponent({
 		chargingPlanWarningsProps() {
 			return this.collectProps(Warnings);
 		},
-		chargingPlanPreviewProps(): any {
+		chargingPlanPreviewProps() {
 			const rates = (this.forecast?.planner || []).map(({ start, end, value }) => ({
 				start: new Date(start),
 				end: new Date(end),
@@ -157,9 +157,16 @@ export default defineComponent({
 			const { duration, plan, power, planTime, optimizer } = this.plan;
 			const targetTime = planTime ? new Date(planTime) : null;
 			const { currency, smartCostType } = this;
-			return rates
-				? { duration, plan, power, rates, targetTime, currency, smartCostType, optimizer }
-				: null;
+			return {
+				duration,
+				plan: plan ?? undefined,
+				power,
+				rates,
+				targetTime,
+				currency,
+				smartCostType,
+				optimizer,
+			};
 		},
 		alreadyReached(): boolean {
 			return this.plan.duration === 0;
@@ -227,9 +234,9 @@ export default defineComponent({
 	methods: {
 		updatePlanDebounced(): void {
 			if (this.noActivePlan) {
-				this.updatePlanPreviewDebounced();
+				this.updatePlanPreviewDebounced?.();
 			} else {
-				this.updateActivePlanDebounced();
+				this.updateActivePlanDebounced?.();
 			}
 		},
 		async updateActivePlan(): Promise<void> {
@@ -318,7 +325,7 @@ export default defineComponent({
 		},
 		previewStaticPlan(plan: StaticPlan): void {
 			this.staticPlanPreview = plan;
-			this.updatePlanPreviewDebounced();
+			this.updatePlanPreviewDebounced?.();
 		},
 		updatePlanStrategy(strategy: PlanStrategy): void {
 			this.$emit("plan-strategy-updated", strategy);

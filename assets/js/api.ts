@@ -8,7 +8,7 @@ const { protocol, hostname, port, pathname } = window.location;
 const base = protocol + "//" + hostname + (port ? ":" + port : "") + pathname;
 
 // override the way axios serializes arrays in query parameters (a=1&a=2&a=3 instead of a[]=1&a[]=2&a[]=3)
-function customParamsSerializer(params: { [key: string]: any }) {
+function customParamsSerializer(params: { [key: string]: unknown }) {
   return Object.keys(params)
     .filter((key) => params[key] !== null)
     .map((key) => {
@@ -16,7 +16,7 @@ function customParamsSerializer(params: { [key: string]: any }) {
       if (Array.isArray(value)) {
         return value.map((v) => `${encodeURIComponent(key)}=${encodeURIComponent(v)}`).join("&");
       }
-      return `${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+      return `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`;
     })
     .join("&");
 }
@@ -30,31 +30,33 @@ const api = axios.create({
   paramsSerializer: customParamsSerializer,
 });
 
-const errorInterceptor = (error: any) => {
+const errorInterceptor = (error: unknown) => {
+  const axiosError = axios.isAxiosError<{ error?: string }>(error) ? error : undefined;
+  const status = axiosError?.response?.status;
   // backend is expected to be unreachable during restart, don't alert
   if (restart.restarting) {
     return Promise.reject(error);
   }
 
   // proxy/tunnel errors, backend unreachable, no toast
-  if ([502, 503, 504].includes(error.response?.status)) {
+  if (status !== undefined && [502, 503, 504].includes(status)) {
     return Promise.reject(error);
   }
 
   // handle unauthorized errors
-  if (error.response?.status === 401) {
+  if (status === 401) {
     interruptWithLogin();
     return Promise.reject(error);
   }
 
-  const message = [`${error.message}.`];
-  if (error.response?.data?.error) {
-    message.push(`${error.response.data.error}.`);
+  const message = [`${error instanceof Error ? error.message : String(error)}.`];
+  if (axiosError?.response?.data?.error) {
+    message.push(`${axiosError.response.data.error}.`);
   }
-  if (error.config) {
-    const { baseURL, url, method } = error.config;
-    const fullUrl = error.request.responseURL || `${baseURL}${url}`;
-    message.push(`${method.toUpperCase()} ${fullUrl}`);
+  if (axiosError?.config) {
+    const { baseURL, url, method } = axiosError.config;
+    const fullUrl = axiosError.request?.responseURL || `${baseURL}${url}`;
+    message.push(`${method?.toUpperCase() || "GET"} ${fullUrl}`);
   }
   window.app.raise({ message });
   return Promise.reject(error);

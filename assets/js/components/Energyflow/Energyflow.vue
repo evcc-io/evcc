@@ -311,7 +311,7 @@
 
 <script lang="ts">
 import "@h2d2/shopicons/es/filled/square";
-import Visualization from "./Visualization.vue";
+import Visualization, { type EnergyflowLoadpoint } from "./Visualization.vue";
 import Entry from "./Entry.vue";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
 import AnimatedNumber from "../Helper/AnimatedNumber.vue";
@@ -326,7 +326,6 @@ import {
 	type Meter,
 	type CURRENCY,
 	type UiForecast,
-	type UiLoadpoint,
 } from "@/types/evcc";
 
 export default defineComponent({
@@ -347,7 +346,7 @@ export default defineComponent({
 		ext: { type: Array as PropType<Meter[]>, default: () => [] },
 		consumers: { type: Array as PropType<Meter[]>, default: () => [] },
 		pvPower: { type: Number, default: 0 },
-		loadpoints: { type: Array as PropType<UiLoadpoint[]>, default: () => [] },
+		loadpoints: { type: Array as PropType<EnergyflowLoadpoint[]>, default: () => [] },
 		batteryConfigured: { type: Boolean },
 		battery: { type: Object as PropType<Battery> },
 		batteryDischargeControl: { type: Boolean },

@@ -151,16 +151,16 @@ describe("applyDefaultsFromTemplate", () => {
       { ...buildParam("measurements"), Type: "Bool", Default: "false" },
       { ...buildParam("enabled"), Type: "Bool", Default: "true" },
     ];
-    const values: Record<string, any> = {};
-    applyDefaultsFromTemplate(params, values as any);
+    const values: Record<string, unknown> = {};
+    applyDefaultsFromTemplate(params, values);
     expect(values["measurements"]).toBe(false);
     expect(values["enabled"]).toBe(true);
   });
 
   it("initializes Bool params without default to false", () => {
     const params: TemplateParam[] = [{ ...buildParam("flag"), Type: "Bool" }];
-    const values: Record<string, any> = {};
-    applyDefaultsFromTemplate(params, values as any);
+    const values: Record<string, unknown> = {};
+    applyDefaultsFromTemplate(params, values);
     expect(values["flag"]).toBe(false);
   });
 
@@ -168,8 +168,8 @@ describe("applyDefaultsFromTemplate", () => {
     const params: TemplateParam[] = [
       { ...buildParam("phases1p3p"), Type: "Bool", Default: "true" },
     ];
-    const values: Record<string, any> = { phases1p3p: false };
-    applyDefaultsFromTemplate(params, values as any);
+    const values: Record<string, unknown> = { phases1p3p: false };
+    applyDefaultsFromTemplate(params, values);
     expect(values["phases1p3p"]).toBe(false);
   });
 
@@ -178,16 +178,16 @@ describe("applyDefaultsFromTemplate", () => {
       { ...buildParam("phases1p3p"), Type: "Bool", Default: "true" },
       { ...buildParam("heating"), Type: "Bool" },
     ];
-    const values: Record<string, any> = { phases1p3p: "false", heating: "true" };
-    applyDefaultsFromTemplate(params, values as any);
+    const values: Record<string, unknown> = { phases1p3p: "false", heating: "true" };
+    applyDefaultsFromTemplate(params, values);
     expect(values["phases1p3p"]).toBe(false);
     expect(values["heating"]).toBe(true);
   });
 
   it("applies plain defaults for other params", () => {
     const params = [{ ...buildParam("device_id"), Default: "0" }];
-    const values: Record<string, any> = {};
-    applyDefaultsFromTemplate(params, values as any);
+    const values: Record<string, unknown> = {};
+    applyDefaultsFromTemplate(params, values);
     expect(values["device_id"]).toBe("0");
   });
 
@@ -199,8 +199,8 @@ describe("applyDefaultsFromTemplate", () => {
       ["0", undefined],
       [5000, 5000],
     ]) {
-      const values: Record<string, any> = { maxacpower: value };
-      applyDefaultsFromTemplate(params, values as any);
+      const values: Record<string, unknown> = { maxacpower: value };
+      applyDefaultsFromTemplate(params, values);
       expect(values["maxacpower"]).toBe(expected);
     }
   });

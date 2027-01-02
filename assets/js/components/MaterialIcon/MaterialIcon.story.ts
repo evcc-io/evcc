@@ -1,14 +1,15 @@
+import type { Component } from "vue";
 import type { Meta, StoryFn } from "@storybook/vue3";
 import { ICON_SIZE } from "@/types/evcc";
 
 // Auto-discover all MaterialIcon components
-const iconModules = import.meta.glob("./*.vue", { eager: true });
-const iconComponents: Record<string, any> = {};
+const iconModules = import.meta.glob<Component>("./*.vue", { eager: true, import: "default" });
+const iconComponents: Record<string, Component> = {};
 const iconNames: string[] = [];
 
 Object.keys(iconModules).forEach((path) => {
   const iconName = path.replace("./", "").replace(".vue", "");
-  iconComponents[iconName] = (iconModules[path] as any).default;
+  iconComponents[iconName] = iconModules[path];
   iconNames.push(iconName);
 });
 

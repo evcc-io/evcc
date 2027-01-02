@@ -21,7 +21,7 @@ export interface Session {
 
 export interface Legend {
   label: string;
-  color: any;
+  color?: string | null;
   value: string | string[];
   type?: "area" | "line" | "hatched" | "outline";
   id?: string;

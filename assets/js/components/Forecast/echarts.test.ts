@@ -19,7 +19,7 @@ describe("forecastXAxes", () => {
       (d) => String(dateParts(d).hour),
       () => "day",
       6
-    ) as any[];
+    );
 
     // day lines at local midnight, the range edges stay hidden as min and max line
     expect(dayAxis.axisTick.customValues).toEqual([start, ...midnights, end]);
@@ -39,7 +39,7 @@ describe("forecastXAxes", () => {
     const start = Date.parse("2026-03-27T01:00:00Z"); // Thursday 23:00, skipped on Saturday
     const end = Date.parse("2026-03-31T01:00:00Z");
 
-    const [, dayAxis] = forecastXAxes(start, end, String, String) as any[];
+    const [, dayAxis] = forecastXAxes(start, end, String, String);
 
     const days: number[] = dayAxis.axisTick.customValues.slice(1, -1);
     expect(days.map((t) => new Date(t).toISOString())).toEqual([

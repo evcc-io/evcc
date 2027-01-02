@@ -1,5 +1,12 @@
-import type { DeviceType, MODBUS_COMSET, MeterTemplateUsage, ServiceValue } from "@/types/evcc";
+import type {
+  DeviceType,
+  MODBUS_COMSET,
+  MODBUS_TYPE,
+  MeterTemplateUsage,
+  ServiceValue,
+} from "@/types/evcc";
 import { ConfigType } from "@/types/evcc";
+import { isAxiosError } from "axios";
 import api from "@/api";
 import { extractPlaceholders, replacePlaceholders } from "@/utils/placeholder";
 
@@ -85,7 +92,7 @@ export interface AutoFilled {
 export type ParamService = {
   name: string;
   service: string;
-  url: (values: Record<string, any>) => string;
+  url: (values: Record<string, unknown>) => string;
 };
 
 export type ModbusCapability = "rs485" | "tcpip" | "udp" | "udpmbap";
@@ -96,6 +103,8 @@ export type ModbusParam = TemplateParam & {
   Baudrate?: number;
   Port?: number;
 };
+
+export type DeviceFieldValue = string | number | boolean | object | null | undefined;
 
 export type DeviceValues = {
   type: ConfigType;
@@ -110,7 +119,20 @@ export type DeviceValues = {
   heating?: boolean;
   integrateddevice?: boolean;
   stationid?: string;
-  [key: string]: any;
+  modbus?: MODBUS_TYPE;
+  id?: string | number;
+  host?: string;
+  port?: string | number;
+  device?: string;
+  baudrate?: string | number;
+  comset?: string;
+  delay?: string | number;
+  timeout?: string | number;
+  tls?: boolean;
+  insecure?: boolean;
+  clientcert?: string;
+  clientkey?: string;
+  [key: string]: DeviceFieldValue;
 };
 
 export type ApiData = {
@@ -120,7 +142,8 @@ export type ApiData = {
   title?: string;
   priority?: number;
   identifiers?: string[];
-  [key: string]: any;
+  template?: string | null;
+  [key: string]: unknown;
 };
 
 export type AuthCheckResponse = {
@@ -129,16 +152,19 @@ export type AuthCheckResponse = {
   authId?: string;
 };
 
-export function handleError(e: any, msg: string) {
+export function handleError(e: unknown, msg: string) {
   console.error(e);
   let message = msg;
-  const { error } = e.response.data || {};
+  const error = isAxiosError<{ error?: string }>(e) ? e.response?.data?.error : undefined;
   if (error) message += `: ${error}`;
   alert(message);
 }
 
 // only displayed params: hidden ones must not end up in the stored config
-export function applyDefaultsFromTemplate(params: TemplateParam[], values: DeviceValues) {
+export function applyDefaultsFromTemplate(
+  params: TemplateParam[],
+  values: Record<string, unknown>
+) {
   params.forEach((p) => {
     if (p.Type === "Bool") {
       // template defaults are strings, and configs stored before bool params
@@ -194,14 +220,16 @@ export function customChargerName(type: ConfigType, isHeating: boolean) {
 // TODO: align GET and PUT shapes — always nest device-specific values under
 // `config` and drop the artificial `device` prefix (deviceTitle → title, ...)
 // matching db structure. Once the API is symmetric this helper goes away.
-export function flattenDeviceConfig(dev: any): Record<string, any> {
+export function flattenDeviceConfig(
+  dev: Record<string, unknown> & { config?: Record<string, unknown> }
+): Record<string, unknown> {
   const { id, name, config, ...rest } = dev;
   const flat = { ...config, ...rest };
   // title/icon are extracted from yaml on GET for display only; writing them
   // back is rejected ("cannot mix yaml and other")
-  if (flat.yaml) {
-    delete flat.title;
-    delete flat.icon;
+  if (flat["yaml"]) {
+    delete flat["title"];
+    delete flat["icon"];
   }
   return flat;
 }
@@ -228,7 +256,7 @@ export const serviceDefaults = (values: ServiceValue[] = []): string[] =>
     .map((v) => (typeof v === "string" ? v : v.value));
 
 // Expand {modbus} to actual connection params based on values
-const expandModbus = (service: string, values: Record<string, any>): string => {
+const expandModbus = (service: string, values: Record<string, unknown>): string => {
   if (!service.includes("{modbus}")) return service;
 
   if (values["device"]) {
@@ -253,7 +281,7 @@ export const createServiceEndpoints = (params: TemplateParam[]): ParamService[] 
       const optional = extractPlaceholders(param.Service).filter((name) =>
         params.some((p) => p.Name === name && name !== "modbus" && !p.Required)
       );
-      const stringValues = (values: Record<string, any>): Record<string, string> =>
+      const stringValues = (values: Record<string, unknown>): Record<string, string> =>
         Object.entries(values).reduce(
           (acc, [key, val]) => {
             if (val !== undefined && val !== null && val !== "" && key !== "modbus")
@@ -266,7 +294,7 @@ export const createServiceEndpoints = (params: TemplateParam[]): ParamService[] 
       return {
         name: param.Name,
         service: param.Service,
-        url: (values: Record<string, any>) =>
+        url: (values: Record<string, unknown>) =>
           replacePlaceholders(expandModbus(param.Service!, values), stringValues(values)),
       } as ParamService;
     })
@@ -274,7 +302,7 @@ export const createServiceEndpoints = (params: TemplateParam[]): ParamService[] 
 };
 
 // the field of the selected modbus connection is filled, either one if none is selected
-const hasConnection = (values: Record<string, any>): boolean => {
+const hasConnection = (values: Record<string, unknown>): boolean => {
   switch (values["modbus"]) {
     case undefined:
     case "":
@@ -287,7 +315,7 @@ const hasConnection = (values: Record<string, any>): boolean => {
 };
 
 // all params needed for reading the plugin default are filled
-export const hasRequired = (param: TemplateParam, values: Record<string, any>): boolean =>
+export const hasRequired = (param: TemplateParam, values: Record<string, unknown>): boolean =>
   (param.Requires || []).every((name) =>
     name === "modbus" ? hasConnection(values) : values[name]
   );
@@ -336,7 +364,7 @@ export const fetchServiceValues = async (
 };
 
 export function createDeviceUtils(deviceType: DeviceType) {
-  function test(id: number | undefined, data: any, adminPassword = "") {
+  function test(id: number | undefined, data: ApiData, adminPassword = "") {
     let url = `config/test/${deviceType}`;
     if (id !== undefined) {
       url += `/merge/${id}`;
@@ -348,7 +376,7 @@ export function createDeviceUtils(deviceType: DeviceType) {
     return api.post(url, data, opts);
   }
 
-  function update(id: number, data: any, force = false, adminPassword = "") {
+  function update(id: number, data: ApiData, force = false, adminPassword = "") {
     const opts = {
       headers: adminPasswordHeader(adminPassword),
       validateStatus: allowAdminPasswordRequired,
@@ -374,7 +402,7 @@ export function createDeviceUtils(deviceType: DeviceType) {
     return response.data;
   }
 
-  function create(data: any, force = false, adminPassword = "") {
+  function create(data: ApiData, force = false, adminPassword = "") {
     const opts = {
       headers: adminPasswordHeader(adminPassword),
       validateStatus: allowAdminPasswordRequired,
@@ -407,7 +435,7 @@ export function createDeviceUtils(deviceType: DeviceType) {
 
   async function checkAuth(
     type: string,
-    values: Record<string, any>,
+    values: Record<string, unknown>,
     id?: number
   ): Promise<AuthCheckResponse> {
     const body = { type, ...values };
@@ -428,7 +456,7 @@ export function createDeviceUtils(deviceType: DeviceType) {
         return { success: false, error: data?.error, authId: data?.loginRequired };
       }
     } catch (error) {
-      return { success: false, error: (error as any).message };
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
     return { success: false, error: "unexpected error" };
   }

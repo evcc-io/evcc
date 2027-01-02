@@ -7,14 +7,14 @@ const TTL_MS = 10 * 60 * 1000;
 export type AuthStash = {
   key: string;
   templateName: string | null;
-  values: Record<string, any>;
+  values: Record<string, unknown>;
   ts: number;
 };
 
 export function stashAuthValues(
   key: string,
   templateName: string | null,
-  values: Record<string, any>
+  values: Record<string, unknown>
 ): void {
   try {
     const stash: AuthStash = { key, templateName, values, ts: Date.now() };

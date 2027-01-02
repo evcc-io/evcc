@@ -1,10 +1,10 @@
 /**
  * Custom JSON formatter that keeps arrays of primitive values on a single line
  */
-export function formatCompactJson(obj: any, indent: number = 2): string {
+export function formatCompactJson(obj: unknown, indent: number = 2): string {
   const spaces = " ".repeat(indent);
 
-  function stringify(value: any, depth: number): string {
+  function stringify(value: unknown, depth: number): string {
     const currentIndent = spaces.repeat(depth);
     const nextIndent = spaces.repeat(depth + 1);
 

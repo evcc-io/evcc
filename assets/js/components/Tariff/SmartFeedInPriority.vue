@@ -25,7 +25,7 @@ import { defineComponent, type PropType } from "vue";
 import SmartTariffBase from "./SmartTariffBase.vue";
 import api from "@/api";
 import settings from "@/settings";
-import { type CURRENCY } from "@/types/evcc";
+import type { CURRENCY, UiForecastSlot } from "@/types/evcc";
 import { setLoadpointLastSmartFeedInPriorityLimit } from "@/uiLoadpoints";
 
 export default defineComponent({
@@ -45,7 +45,7 @@ export default defineComponent({
 		multipleLoadpoints: Boolean,
 		possible: Boolean,
 		disabledHint: String,
-		tariff: Array,
+		tariff: Array as PropType<UiForecastSlot[]>,
 	},
 	computed: {
 		formId(): string {

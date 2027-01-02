@@ -448,7 +448,7 @@ export default defineComponent({
 			template: null as Template | null,
 			saving: false,
 			auth: initialAuthState(),
-			checkedAuthValues: null as Record<string, any> | null,
+			checkedAuthValues: null as Record<string, unknown> | null,
 			challengeAnswer: "",
 			succeeded: false,
 			loadingTemplate: false,
@@ -464,7 +464,7 @@ export default defineComponent({
 			adminPasswordRequired: false,
 			adminPasswordInvalid: false,
 			coveredByNested: false,
-			savedConfig: {} as Record<string, any>,
+			savedConfig: {} as Record<string, unknown>,
 			configRequest: 0,
 			authRequest: 0,
 		};
@@ -493,7 +493,7 @@ export default defineComponent({
 			const filtered = params.filter(
 				(p) =>
 					!this.customFields.includes(p.Name) &&
-					(p.Usages ? p.Usages.includes(this.deviceType as any) : true)
+					(p.Usages ? p.Usages.some((usage) => usage === this.deviceType) : true)
 			);
 
 			// Allow parent to customize parameter filtering (passes all params for full control)
@@ -767,7 +767,7 @@ export default defineComponent({
 			// YAML input types set values.type and values.yaml in handleTemplateChange callback
 			if (oldValue != null) {
 				if (this.preserveOnTemplateChange) {
-					const preserved: Record<string, any> = {};
+					const preserved: Record<string, DeviceValues[string]> = {};
 					this.preserveOnTemplateChange.forEach((field) => {
 						preserved[field] = this.values[field];
 					});
@@ -962,8 +962,9 @@ export default defineComponent({
 		},
 		// values of a device saved earlier in this session (e.g. hybrid inverter as battery, now as pv);
 		// template defaults only fill gaps, so this survives the template loading afterwards
-		async prefill(values: Record<string, any>) {
-			this.templateName = values["template"];
+		async prefill(values: Record<string, unknown>) {
+			const template = values["template"];
+			this.templateName = typeof template === "string" ? template : null;
 			await this.$nextTick(); // the template watcher resets the form first
 			Object.assign(this.values, values);
 			this.rebaseline();
@@ -1045,7 +1046,9 @@ export default defineComponent({
 
 			// persist selected template product
 			if (this.template && this.$refs["templateSelect"]) {
-				this.values.deviceProduct = (this.$refs["templateSelect"] as any).getProductName();
+				this.values.deviceProduct = (
+					this.$refs["templateSelect"] as unknown as InstanceType<typeof TemplateSelector>
+				).getProductName();
 			}
 
 			this.saving = true;

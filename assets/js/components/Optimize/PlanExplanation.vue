@@ -106,6 +106,7 @@
 </template>
 
 <script lang="ts">
+import { isAxiosError } from "axios";
 import { defineComponent, type PropType } from "vue";
 import Card from "../Helper/Card.vue";
 import MarkdownRenderer from "../Config/Markdown.vue";
@@ -176,8 +177,9 @@ export default defineComponent({
 				});
 				this.vote = vote;
 				this.voteSent = vote === "up" || !!this.voteComment;
-			} catch (e: any) {
-				this.voteError = e.response?.data?.error || e.message;
+			} catch (e) {
+				const data = isAxiosError<{ error?: string }>(e) ? e.response?.data : undefined;
+				this.voteError = data?.error || (e instanceof Error ? e.message : String(e));
 			}
 			this.voting = false;
 		},

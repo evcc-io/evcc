@@ -44,7 +44,7 @@ async function ensureAuth(to: RouteLocationNormalizedGeneric) {
 }
 
 // Custom stringifyQuery to keep brackets unencoded in URLs
-export function stringifyQuery(query?: Record<string, any>): string {
+export function stringifyQuery(query?: Record<string, unknown>): string {
   if (!query) return "";
   const parts: string[] = [];
   for (const key of Object.keys(query)) {
@@ -54,7 +54,7 @@ export function stringifyQuery(query?: Record<string, any>): string {
         parts.push(v ? `${key}=${encodeURIComponent(v)}` : key);
       }
     } else if (value) {
-      parts.push(`${key}=${encodeURIComponent(value)}`);
+      parts.push(`${key}=${encodeURIComponent(String(value))}`);
     } else {
       parts.push(key);
     }

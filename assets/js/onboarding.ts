@@ -90,7 +90,14 @@ export function remember(
   template: Template | null,
   values: ApiData
 ) {
-  if (deviceType !== "meter" || !template || !REUSE_USAGES.includes(values["usage"] ?? "")) return;
+  const templateName = values.template;
+  if (
+    deviceType !== "meter" ||
+    !template ||
+    !templateName ||
+    !REUSE_USAGES.includes(values.usage ?? "")
+  )
+    return;
   const usageSpecific = new Set(template.Params.filter((p) => p.Usages).map((p) => p.Name));
   const shared = Object.fromEntries(
     Object.entries(values).filter(([key]) => !usageSpecific.has(key))
@@ -99,7 +106,7 @@ export function remember(
   delete shared["deviceIcon"];
   sessionDevices.push({
     product,
-    template: values["template"],
+    template: templateName,
     usages: template.Params.find((p) => p.Name === "usage")?.Choice ?? [],
     values: shared,
   });

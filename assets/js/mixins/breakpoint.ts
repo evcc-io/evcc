@@ -1,3 +1,5 @@
+import { defineComponent } from "vue";
+
 export type Breakpoint = "xs" | "sm" | "md" | "lg" | "xl" | "xxl";
 
 // bootstrap breakpoints, value = last width still inside
@@ -21,7 +23,7 @@ function currentBreakpoint(): Breakpoint {
   return BREAKPOINTS.find(([, maxWidth]) => width <= maxWidth)![0];
 }
 
-export default {
+export default defineComponent({
   data() {
     return {
       // real value from the start: a later switch remounts the mobile layout
@@ -30,16 +32,14 @@ export default {
   },
   methods: {
     updateBreakpoint(): void {
-      (this as any).breakpoint = currentBreakpoint();
+      this.breakpoint = currentBreakpoint();
     },
   },
   mounted() {
-    const self = this as any;
-    self.updateBreakpoint();
-    window.addEventListener("resize", self.updateBreakpoint);
+    this.updateBreakpoint();
+    window.addEventListener("resize", this.updateBreakpoint);
   },
   beforeUnmount() {
-    const self = this as any;
-    window.removeEventListener("resize", self.updateBreakpoint);
+    window.removeEventListener("resize", this.updateBreakpoint);
   },
-};
+});

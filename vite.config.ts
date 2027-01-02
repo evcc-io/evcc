@@ -57,7 +57,7 @@ export default defineConfig({
           "no-unused-vars": ["error", { ignoreRestSiblings: true }],
           "vue/require-default-prop": "off",
           "vue/no-reserved-component-names": "off",
-          "typescript/no-explicit-any": "off",
+          "typescript/no-explicit-any": "error",
         },
         plugins: ["vue"],
         env: {

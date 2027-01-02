@@ -3,7 +3,7 @@ import { debounce } from "./debounce";
 
 export function useDebouncedComputed<T>(
   getter: () => T,
-  deps: () => any,
+  deps: () => unknown,
   delay: number = 100
 ): Ref<T> {
   const result = ref<T>();

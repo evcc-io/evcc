@@ -1,13 +1,13 @@
 import type { Meta, StoryFn } from "@storybook/vue3";
 import Energyflow from "./Energyflow.vue";
-import { CURRENCY } from "@/types/evcc";
+import { CURRENCY, type BatteryForecast, type BatteryMeter } from "@/types/evcc";
 
 export default {
   title: "Energyflow/Energyflow",
   component: Energyflow,
 } as Meta<typeof Energyflow>;
 
-const Template: StoryFn<typeof Energyflow> = (args: any) => ({
+const Template: StoryFn<typeof Energyflow> = (args) => ({
   components: { Energyflow },
   setup() {
     return { args };
@@ -24,32 +24,29 @@ GridAndPV.args = {
   homePower: 800,
   loadpoints: [
     {
+      id: "1",
       icon: "car",
       charging: true,
       displayTitle: "Garage",
       chargePower: 1000,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
     {
+      id: "2",
       icon: "bike",
       charging: true,
       displayTitle: "Garage",
       chargePower: 1000,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
     {
+      id: "3",
       icon: "car",
       charging: true,
       displayTitle: "Garage",
       chargePower: 2200,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
@@ -61,10 +58,10 @@ GridAndPV.args = {
   pv: [{ power: 5000 }, { power: 2300 }],
   forecast: {
     solar: {
-      days: [{ energy: 1000, complete: true }],
+      days: [{ ts: Math.floor(Date.now() / 1000), energy: 1000, complete: true }],
     },
   },
-} as any;
+};
 
 export const MixedGroupUnits = Template.bind({});
 MixedGroupUnits.args = {
@@ -80,17 +77,16 @@ MixedGroupUnits.args = {
   ],
   loadpoints: [
     {
+      id: "1",
       icon: "car",
       charging: true,
       displayTitle: "Garage",
       chargePower: 3970,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
   ],
-} as any;
+};
 
 export const LoadpointCharging = Template.bind({});
 LoadpointCharging.args = {
@@ -101,36 +97,29 @@ LoadpointCharging.args = {
   homePower: 800,
   loadpoints: [
     {
+      id: "1",
       icon: "heatpump",
       displayTitle: "Heizung",
       charging: false,
-      enabled: false,
-      connected: true,
       chargePower: 600,
-      vehicleName: "",
       vehicleSoc: 61.4,
-      chargerIcon: "heatpump",
       chargerFeatureHeating: true,
     },
     {
+      id: "2",
       icon: "car",
       displayTitle: "blue Honda",
       charging: true,
-      enabled: true,
-      connected: true,
       chargePower: 2800,
-      vehicleName: "honda",
       vehicleSoc: 42,
       chargerFeatureHeating: false,
     },
     {
+      id: "3",
       icon: "car",
       displayTitle: "white Lotus",
       charging: false,
-      enabled: false,
-      connected: false,
       chargePower: 0,
-      vehicleName: "lotus",
       vehicleSoc: 0,
       chargerFeatureHeating: false,
     },
@@ -138,7 +127,7 @@ LoadpointCharging.args = {
   tariffGrid: 0.25,
   currency: CURRENCY.EUR,
   pv: [],
-} as any;
+};
 
 function hoursFromNow(h: number): string {
   return new Date(Date.now() + h * 60 * 60 * 1000).toISOString();
@@ -151,7 +140,12 @@ const batteryBase = {
   homePower: 800,
 };
 
-const bat = (power: number, soc: number, forecast: any, devices: any[] = []) => ({
+const bat = (
+  power: number,
+  soc: number,
+  forecast: BatteryForecast,
+  devices: BatteryMeter[] = []
+) => ({
   power,
   soc,
   capacity: 10,
@@ -173,7 +167,7 @@ BatteryForecastDischarging.args = {
   gridPower: 500,
   homePower: 1800,
   battery: bat(1300, 62, { lowest: { soc: 0, time: hoursFromNow(0.4), limit: true } }),
-} as any;
+};
 
 export const BatteryForecastCharging = Template.bind({});
 BatteryForecastCharging.args = {
@@ -181,7 +175,7 @@ BatteryForecastCharging.args = {
   pvPower: 6000,
   gridPower: -1000,
   battery: bat(-4200, 45, { highest: { soc: 100, time: hoursFromNow(2.5), limit: true } }),
-} as any;
+};
 
 export const BatteryForecastBoth = Template.bind({});
 BatteryForecastBoth.args = {
@@ -192,7 +186,7 @@ BatteryForecastBoth.args = {
     highest: { soc: 100, time: hoursFromNow(2), limit: true },
     lowest: { soc: 0, time: hoursFromNow(36), limit: true },
   }),
-} as any;
+};
 
 export const BatteryForecastSocExtremes = Template.bind({});
 BatteryForecastSocExtremes.args = {
@@ -203,7 +197,7 @@ BatteryForecastSocExtremes.args = {
     highest: { soc: 100, time: hoursFromNow(20), limit: true },
     lowest: { soc: 34, time: hoursFromNow(8) },
   }),
-} as any;
+};
 
 export const BatteryForecastMulti = Template.bind({});
 BatteryForecastMulti.args = {
@@ -215,7 +209,7 @@ BatteryForecastMulti.args = {
     dev("Powerwall", -3500, 35),
     dev("BYD", -2500, 47),
   ]),
-} as any;
+};
 
 export const BatteryForecastGridChargeLimit = Template.bind({});
 BatteryForecastGridChargeLimit.args = {
@@ -226,7 +220,7 @@ BatteryForecastGridChargeLimit.args = {
   smartCostType: "price",
   currency: CURRENCY.EUR,
   battery: bat(-3700, 50, { highest: { soc: 100, time: hoursFromNow(1.5), limit: true } }),
-} as any;
+};
 
 export const BatteryAndGrid = Template.bind({});
 BatteryAndGrid.args = {
@@ -236,16 +230,19 @@ BatteryAndGrid.args = {
   pvPower: 0,
   gridPower: 1200,
   homePower: 2000,
-  batteryPower: 800,
-  batterySoc: 77,
   tariffGrid: 0.25,
   tariffFeedIn: 0.08,
   currency: CURRENCY.EUR,
-  battery: [
-    { soc: 44.999, capacity: 13.3, power: 350, controllable: true },
-    { soc: 82.3331, capacity: 21, power: 450, controllable: false },
-  ],
-} as any;
+  battery: {
+    power: 800,
+    soc: 77,
+    capacity: 34.3,
+    devices: [
+      { soc: 44.999, capacity: 13.3, power: 350, controllable: true },
+      { soc: 82.3331, capacity: 21, power: 450, controllable: false },
+    ],
+  },
+};
 
 export const BatteryCharging = Template.bind({});
 BatteryCharging.args = {
@@ -257,19 +254,17 @@ BatteryCharging.args = {
   homePower: 800,
   loadpoints: [
     {
+      id: "1",
       icon: "car",
       charging: true,
       displayTitle: "Garage",
       chargePower: 1400,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
   ],
-  batteryPower: -1500,
-  batterySoc: 75,
-} as any;
+  battery: { power: -1500, soc: 75, capacity: 10 },
+};
 
 export const GridPVAndBattery = Template.bind({});
 GridPVAndBattery.args = {
@@ -279,9 +274,8 @@ GridPVAndBattery.args = {
   pvPower: 1000,
   gridPower: 700,
   homePower: 3300,
-  batteryPower: 1500,
-  batterySoc: 30,
-} as any;
+  battery: { power: 1500, soc: 30, capacity: 10 },
+};
 
 export const BatteryThresholds = Template.bind({});
 BatteryThresholds.args = {
@@ -292,29 +286,26 @@ BatteryThresholds.args = {
   gridPower: -500,
   loadpoints: [
     {
+      id: "1",
       icon: "car",
       charging: true,
       displayTitle: "Garage",
       chargePower: 5000,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
     {
+      id: "2",
       icon: "bus",
       charging: true,
       displayTitle: "Garage",
       chargePower: 2500,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
   ],
-  batteryPower: -700,
-  batterySoc: 95,
-} as any;
+  battery: { power: -700, soc: 95, capacity: 10 },
+};
 
 export const PVThresholds = Template.bind({});
 PVThresholds.args = {
@@ -326,29 +317,26 @@ PVThresholds.args = {
   homePower: 1000,
   loadpoints: [
     {
+      id: "1",
       icon: "car",
       charging: true,
       displayTitle: "Garage",
       chargePower: 5000,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
     {
+      id: "2",
       icon: "car",
       charging: true,
       displayTitle: "Garage",
       chargePower: 1600,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
   ],
-  batteryPower: 800,
-  batterySoc: 76,
-} as any;
+  battery: { power: 800, soc: 76, capacity: 10 },
+};
 
 export const GridOnly = Template.bind({});
 GridOnly.args = {
@@ -360,49 +348,44 @@ GridOnly.args = {
   homePower: 1000,
   loadpoints: [
     {
+      id: "1",
       icon: "car",
       charging: true,
       displayTitle: "Garage",
       chargePower: 5500,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
     {
+      id: "2",
       icon: "car",
       charging: false,
       displayTitle: "Garage",
       chargePower: 0,
-      connected: false,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
     {
+      id: "3",
       icon: "car",
       charging: false,
       displayTitle: "Garage",
       chargePower: 0,
-      connected: false,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
     {
+      id: "4",
       icon: "car",
       charging: false,
       displayTitle: "Garage",
       chargePower: 0,
-      connected: false,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
   ],
-  batteryPower: 0,
-  batterySoc: 0,
-} as any;
+  battery: { power: 0, soc: 0, capacity: 10 },
+};
 
 export const LowPower = Template.bind({});
 LowPower.args = {
@@ -412,12 +395,11 @@ LowPower.args = {
   pvPower: 700,
   gridPower: -300,
   homePower: 300,
-  batteryPower: -100,
-  batterySoc: 55,
+  battery: { power: -100, soc: 55, capacity: 10 },
   tariffGrid: 0.25,
   tariffFeedIn: 0.08,
   currency: CURRENCY.EUR,
-} as any;
+};
 
 export const CO2 = Template.bind({});
 CO2.args = {
@@ -428,32 +410,29 @@ CO2.args = {
   homePower: 800,
   loadpoints: [
     {
+      id: "1",
       icon: "car",
       charging: true,
       displayTitle: "Garage",
       chargePower: 1000,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
     {
+      id: "2",
       icon: "car",
       charging: true,
       displayTitle: "Garage",
       chargePower: 1000,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
     {
+      id: "3",
       icon: "car",
       charging: true,
       displayTitle: "Garage",
       chargePower: 2200,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
@@ -464,7 +443,7 @@ CO2.args = {
   smartCostType: "co2",
   currency: CURRENCY.EUR,
   pv: [{ power: 5000 }, { power: 2300 }],
-} as any;
+};
 
 export const UnknownInput = Template.bind({});
 UnknownInput.args = {
@@ -474,17 +453,16 @@ UnknownInput.args = {
   gridPower: -2000,
   loadpoints: [
     {
+      id: "1",
       icon: "car",
       charging: true,
       displayTitle: "Garage",
       chargePower: 1000,
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
   ],
-} as any;
+};
 
 export const UnknownInputFill = Template.bind({});
 UnknownInputFill.args = {
@@ -493,9 +471,9 @@ UnknownInputFill.args = {
   batteryConfigured: true,
   pvPower: 500,
   gridPower: 0,
-  batteryPower: -1000,
+  battery: { power: -1000, soc: 0, capacity: 10 },
   loadpoints: [],
-} as any;
+};
 
 export const UnknownOutput = Template.bind({});
 UnknownOutput.args = {
@@ -505,17 +483,16 @@ UnknownOutput.args = {
   gridPower: -1000,
   loadpoints: [
     {
+      id: "1",
       chargePower: 1700,
       icon: "car",
       charging: true,
       displayTitle: "Garage",
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
   ],
-} as any;
+};
 
 export const UnknownOutputLessThan10Percent = Template.bind({});
 UnknownOutputLessThan10Percent.args = {
@@ -525,14 +502,13 @@ UnknownOutputLessThan10Percent.args = {
   gridPower: -1000,
   loadpoints: [
     {
+      id: "1",
       chargePower: 1800,
       icon: "car",
       charging: true,
       displayTitle: "Garage",
-      connected: true,
-      vehicleName: "",
       vehicleSoc: 50,
       chargerFeatureHeating: false,
     },
   ],
-} as any;
+};

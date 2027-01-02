@@ -1,6 +1,6 @@
 import type { Eebus } from "@/types/evcc";
 
-function sortedEntries(obj: object): [string, any][] {
+function sortedEntries(obj: object): [string, unknown][] {
   const firstKeys = ["id", "name", "type", "template"];
   return Object.entries(obj).sort(([a], [b]) => {
     const ai = firstKeys.indexOf(a);
@@ -13,7 +13,7 @@ function sortedEntries(obj: object): [string, any][] {
 }
 
 // recursively reorder keys so priority keys (e.g. template) stay first at every nesting level
-function sortedDeep(value: any): any {
+function sortedDeep(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(sortedDeep);
   }
@@ -23,7 +23,7 @@ function sortedDeep(value: any): any {
   return value;
 }
 
-export function formatJson(obj: any, expandKeys: string[] = []): string {
+export function formatJson(obj: unknown, expandKeys: string[] = []): string {
   if (!obj || typeof obj !== "object") {
     return JSON.stringify(obj, null, 2);
   }

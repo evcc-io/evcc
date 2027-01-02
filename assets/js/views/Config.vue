@@ -744,7 +744,7 @@ import restart, { performRestart } from "../restart";
 import SponsorModal from "../components/Config/SponsorModal.vue";
 import store from "../store";
 import TariffsLegacyModal from "../components/Config/TariffsLegacyModal.vue";
-import TariffCard from "../components/Config/TariffCard.vue";
+import TariffCard, { type ConfigTariff } from "../components/Config/TariffCard.vue";
 import TariffModal from "../components/Config/TariffModal.vue";
 import TelemetryModal from "../components/Config/TelemetryModal.vue";
 import ExperimentalModal from "../components/Config/ExperimentalModal.vue";
@@ -777,7 +777,7 @@ import type {
 import { ConfigType, CURRENCY } from "@/types/evcc";
 import { circuitTree, type CircuitNode, type CircuitAssignmentLoadpoint } from "@/utils/circuits";
 
-type DeviceValuesMap = Record<DeviceType, Record<string, any>>;
+type DeviceValuesMap = Record<DeviceType, Record<string, DeviceTags>>;
 
 // section slug (anchor/deep link) -> title i18n key, in display order
 const SECTION_TITLES: Record<string, string> = {
@@ -796,7 +796,7 @@ const SECTION_TITLES: Record<string, string> = {
 
 type DeviceTags = Record<
 	string,
-	{ value?: any; error?: boolean; warning?: boolean; muted?: boolean; options?: any }
+	{ value?: unknown; error?: boolean; warning?: boolean; muted?: boolean; options?: unknown }
 >;
 
 import BackupRestoreModal from "@/components/Config/BackupRestoreModal.vue";
@@ -902,7 +902,7 @@ export default defineComponent({
 			chargers: [] as ConfigCharger[],
 			circuits: [] as ConfigCircuit[],
 			hemsDevices: [] as ConfigHems[],
-			tariffs: [] as any[], // ConfigTariff[] - tariff device entities
+			tariffs: [] as ConfigTariff[],
 			tariffRefs: {
 				grid: "",
 				feedIn: "",
@@ -947,7 +947,7 @@ export default defineComponent({
 				title: lp.title,
 				circuit: lp.circuit || null,
 				editable: lp.id !== undefined && !lp.disable,
-				heating: this.deviceValues.charger[lp.charger]?.heating?.value === true,
+				heating: this.deviceValues.charger[lp.charger]?.["heating"]?.value === true,
 			}));
 		},
 		activeSlug(): string | undefined {
@@ -1223,7 +1223,9 @@ export default defineComponent({
 		},
 		solarTariffs() {
 			const names = this.tariffRefs?.solar || [];
-			return names.map((name) => this.tariffs.find((t) => t.name === name)).filter(Boolean);
+			return names
+				.map((name) => this.tariffs.find((t) => t.name === name))
+				.filter((tariff) => tariff !== undefined);
 		},
 		possibleTariffTypes(): TariffType[] {
 			const types: TariffType[] = [];
@@ -1441,7 +1443,9 @@ export default defineComponent({
 		messagingTags(): DeviceTags {
 			if (this.messagingUiConfigured) {
 				const events = store.state?.messagingEvents || [];
-				const enabledEvents = Object.values(events).filter((e: any) => !e.disabled).length;
+				const enabledEvents = Object.values(events).filter(
+					(event) => !event.disabled
+				).length;
 
 				const disabledMessengers = this.messengers.filter((m) => m.deviceDisable).length;
 				const messengerValue =
@@ -1916,9 +1920,9 @@ export default defineComponent({
 					tariff: this.tariffs,
 					curtailer: this.curtailers,
 					tempsensor: this.tempSensors,
-				} as Record<DeviceType, any[]>;
-				for (const type in devices) {
-					for (const device of devices[type as DeviceType]) {
+				};
+				for (const [type, devicesOfType] of Object.entries(devices)) {
+					for (const device of devicesOfType) {
 						if (device.deviceDisable) continue;
 						if (this.isComponentMounted && this.isPageVisible) {
 							await this.updateDeviceValue(type as DeviceType, device.name);
@@ -1986,14 +1990,15 @@ export default defineComponent({
 		chargerIcon(chargerName: string) {
 			const charger = this.chargers.find((c) => c.name === chargerName);
 
-			return charger?.config?.icon || this.deviceValues["charger"][chargerName]?.icon?.value;
+			const icon = this.deviceValues.charger[chargerName]?.["icon"]?.value;
+			return charger?.config?.icon || (typeof icon === "string" ? icon : undefined);
 		},
 		handleProviderAuthRequest(providerId: string) {
 			const header = this.$refs["header"] as InstanceType<typeof Header> | undefined;
 			header?.requestAuthProvider(providerId);
 		},
 	},
-}) as any;
+});
 </script>
 <style scoped>
 /* transition transforms must not make the page x-scrollable; clip on root so card shadows survive */

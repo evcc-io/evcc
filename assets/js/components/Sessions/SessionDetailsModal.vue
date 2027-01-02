@@ -287,12 +287,24 @@ export default defineComponent({
 	},
 	methods: {
 		openSessionDetailsModal() {
-			(this.$refs["confirmModal"] as any)?.close();
-			(this.$refs["modal"] as any)?.open();
+			(
+				this.$refs["confirmModal"] as unknown as
+					| InstanceType<typeof GenericModal>
+					| undefined
+			)?.close();
+			(
+				this.$refs["modal"] as unknown as InstanceType<typeof GenericModal> | undefined
+			)?.open();
 		},
 		openRemoveConfirmationModal() {
-			(this.$refs["modal"] as any)?.close();
-			(this.$refs["confirmModal"] as any)?.open();
+			(
+				this.$refs["modal"] as unknown as InstanceType<typeof GenericModal> | undefined
+			)?.close();
+			(
+				this.$refs["confirmModal"] as unknown as
+					| InstanceType<typeof GenericModal>
+					| undefined
+			)?.open();
 		},
 		formatKm(value: number) {
 			return `${this.fmtNumber(distanceValue(value), 0)} ${distanceUnit()}`;
@@ -339,7 +351,11 @@ export default defineComponent({
 		async removeSession() {
 			try {
 				await api.delete("session/" + this.session.id);
-				(this.$refs["confirmModal"] as any)?.close();
+				(
+					this.$refs["confirmModal"] as unknown as
+						| InstanceType<typeof GenericModal>
+						| undefined
+				)?.close();
 				this.$emit("session-changed");
 			} catch (err) {
 				console.error(err);

@@ -1,9 +1,11 @@
 import Loadpoints from "./Loadpoints.vue";
 import type { Meta, StoryFn } from "@storybook/vue3";
-import { CHARGE_MODE, CURRENCY, SMART_COST_TYPE } from "@/types/evcc";
+import { CHARGE_MODE, CURRENCY, SMART_COST_TYPE, type UiLoadpoint } from "@/types/evcc";
 
 // Create LoadpointCompact structure for the Loadpoints component
-const createLoadpoint = (opts: any = {}) => {
+const createLoadpoint = (
+  opts: Partial<UiLoadpoint> & { index?: number; power?: number; soc?: number } = {}
+) => {
   const base = {
     icon: "car",
     title: "Carport",
@@ -19,8 +21,7 @@ const createLoadpoint = (opts: any = {}) => {
     chargerFeatureHeating: false,
   };
   const result = { ...base, ...opts };
-  (result as any).id = result.index + 1;
-  return result;
+  return { ...result, id: String(result.index + 1) } as UiLoadpoint;
 };
 
 export default {

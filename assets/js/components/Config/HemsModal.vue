@@ -149,7 +149,7 @@ import { defineComponent, type PropType } from "vue";
 import "@h2d2/shopicons/es/regular/edit";
 import DeviceModalBase from "./DeviceModal/DeviceModalBase.vue";
 import { ConfigType, type YamlSource } from "@/types/evcc";
-import { type DeviceValues } from "./DeviceModal";
+import type { DeviceValues, Product } from "./DeviceModal";
 import { customTemplateOption, type TemplateGroup } from "./DeviceModal/TemplateSelector.vue";
 import customHemsYaml from "./defaultYaml/customHems.yaml?raw";
 import relayHemsYaml from "./defaultYaml/relayHems.yaml?raw";
@@ -215,7 +215,7 @@ export default defineComponent({
 			if (!created) return "";
 			const ms = new Date(created).getTime();
 			if (!Number.isFinite(ms)) return "";
-			return (this as any).fmtTimeAgo(ms - Date.now());
+			return this.fmtTimeAgo(ms - Date.now());
 		},
 		docsLink(): string {
 			return `${docsPrefix()}/external-limit`;
@@ -326,7 +326,7 @@ export default defineComponent({
 				console.error(e);
 			}
 		},
-		provideTemplateOptions(products: any[]): TemplateGroup[] {
+		provideTemplateOptions(products: Product[]): TemplateGroup[] {
 			if (this.fromYaml) {
 				return [];
 			}
@@ -367,7 +367,9 @@ export default defineComponent({
 			if (!window.confirm(this.$t("config.hems.changeConfirm"))) return;
 			this.changing = true;
 			try {
-				await (this.$refs["deviceModal"] as any).remove();
+				await (
+					this.$refs["deviceModal"] as unknown as InstanceType<typeof DeviceModalBase>
+				).remove();
 			} finally {
 				this.changing = false;
 			}

@@ -69,10 +69,12 @@ export default defineComponent({
 				// For input/textarea elements, also try setSelectionRange
 				if (targetEl["setSelectionRange"]) {
 					targetEl["setSelectionRange"](0, targetEl["value"].length);
-				} else if ((targetEl as any)["createTextRange"]) {
+				} else {
 					// IE fallback
-					const range = (targetEl as any)["createTextRange"]();
-					range.select();
+					const input = targetEl as typeof targetEl & {
+						createTextRange?: () => { select(): void };
+					};
+					input.createTextRange?.().select();
 				}
 
 				const successful = document.execCommand("copy");
@@ -104,7 +106,7 @@ export default defineComponent({
 			// Check if running as PWA (installed web app)
 			return (
 				window.matchMedia("(display-mode: standalone)").matches ||
-				(window.navigator as any).standalone === true || // iOS Safari
+				(navigator as Navigator & { standalone?: boolean }).standalone === true || // iOS Safari
 				document.referrer.includes("android-app://")
 			); // Android
 		},

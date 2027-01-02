@@ -31,7 +31,7 @@ function createSteamLog() {
   });
 }
 
-function log(...args: any[]) {
+function log(...args: unknown[]) {
   // uncomment for debugging
   if (LOG_ENABLED) {
     console.log(logPrefix(), ...args);

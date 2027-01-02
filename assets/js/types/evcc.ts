@@ -9,7 +9,12 @@ interface WebView {
 
 declare global {
   interface Window {
-    app: any;
+    app: {
+      raise: (message: NotificationInput) => void;
+      setOffline: () => void;
+      setOnline: () => void;
+      clear: () => void;
+    };
     evcc?: {
       version: string;
       commit: string;
@@ -1238,12 +1243,15 @@ export interface ModbusProxySettings {
   comset?: MODBUS_COMSET;
 }
 
+export type NotificationInput = Pick<Notification, "message"> &
+  Partial<Pick<Notification, "level" | "area" | "lp">>;
+
 export interface Notification {
-  message: string;
+  message: string | string[];
   time: Date;
   level: string;
   area?: string;
-  lp: number;
+  lp?: number;
   count: number;
 }
 

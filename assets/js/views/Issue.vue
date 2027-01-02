@@ -615,7 +615,7 @@ export default defineComponent({
 					.split("\n")
 					.filter((line: string) => line.trim() !== "")
 					.join("\n");
-			} catch (error: any) {
+			} catch (error) {
 				console.error("Failed to fetch config:", error);
 				this.sections.yamlConfig.content = "Failed to load configuration";
 			}
@@ -644,7 +644,7 @@ export default defineComponent({
 					"config/tariff",
 				];
 
-				const configs: any = {};
+				const configs: Record<string, unknown> = {};
 
 				for (const endpoint of endpoints) {
 					try {
@@ -686,7 +686,6 @@ export default defineComponent({
 					"gridExportLimit",
 					"ocpp",
 					"ocppforwarder",
-					"eebus",
 					"country",
 					"currency",
 				].forEach((key) => {
@@ -696,10 +695,10 @@ export default defineComponent({
 					}
 				});
 
-				if (configs.eebus) configs.eebus = redactEebus(configs.eebus);
+				const { eebus, remote } = store.state;
+				if (eebus) configs["eebus"] = redactEebus(eebus);
 
-				const { remote } = store.state;
-				if (remote) configs.remote = remote.config;
+				if (remote) configs["remote"] = remote.config;
 
 				this.sections.uiConfig.content = formatJson(configs, EXPAND_KEYS);
 			} catch (error) {
@@ -710,7 +709,7 @@ export default defineComponent({
 
 		async loadLogs() {
 			try {
-				const params: any = {
+				const params = {
 					level: this.logLevel,
 					count: this.logCount,
 					area: this.logAreas.length ? this.logAreas : null,

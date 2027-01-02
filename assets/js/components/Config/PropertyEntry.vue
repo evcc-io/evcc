@@ -36,15 +36,17 @@
 	</FormRow>
 </template>
 
-<script>
+<script lang="ts">
 /* oxlint-disable vue/prop-name-casing */
+import { defineComponent, type PropType } from "vue";
+import type { DeviceFieldValue } from "./DeviceModal";
 import FormRow from "./FormRow.vue";
 import PropertyField from "./PropertyField.vue";
 import CopyLink from "../Helper/CopyLink.vue";
 import formatter from "@/mixins/formatter";
 import { goDurationToUnit, goDurationUnit } from "@/utils/goDuration";
 
-export default {
+export default defineComponent({
 	name: "PropertyEntry",
 	components: { FormRow, PropertyField, CopyLink },
 	mixins: [formatter],
@@ -69,7 +71,7 @@ export default {
 		Fallback: Boolean,
 		serviceValues: Array,
 		serviceLoading: Boolean,
-		modelValue: [String, Number, Boolean, Object],
+		modelValue: [String, Number, Boolean, Object] as PropType<DeviceFieldValue>,
 		currency: { type: String, default: "EUR" },
 	},
 	emits: ["update:modelValue"],
@@ -78,7 +80,7 @@ export default {
 			get() {
 				return this.modelValue;
 			},
-			set(value) {
+			set(value: DeviceFieldValue) {
 				this.$emit("update:modelValue", value);
 			},
 		},
@@ -89,7 +91,7 @@ export default {
 		deviceValue() {
 			if (!this.Fallback || this.serviceValues?.length !== 1) return undefined;
 			const value = this.serviceValues[0];
-			const numeric = ["Int", "Float"].includes(this.Type);
+			const numeric = this.Type === "Int" || this.Type === "Float";
 			// same check as the backend: no finite, positive value means the device has none
 			if (numeric && !(Number.isFinite(Number(value)) && Number(value) > 0)) {
 				return undefined;
@@ -104,13 +106,14 @@ export default {
 		},
 		example() {
 			// device names are picked, not typed: the example only serves yaml docs
-			if (this.Type === "Device") return undefined;
+			if (this.Type === "Device" || !this.Example) return undefined;
 			// show duration example in its own unit, field unit is user-changeable
 			const unit = this.Type === "Duration" ? goDurationUnit(this.Example) : null;
 			if (!unit) return this.Example;
 			const value = goDurationToUnit(this.Example, unit);
+			if (value === null) return this.Example;
 			return `${value} ${this.fmtDurationUnit(value, unit)}`;
 		},
 	},
-};
+});
 </script>

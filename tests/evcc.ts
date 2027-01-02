@@ -52,7 +52,7 @@ function createSteamLog() {
   });
 }
 
-function log(...args: any[]) {
+function log(...args: unknown[]) {
   if (LOG_ENABLED) {
     console.log(logPrefix(), ...args);
   }

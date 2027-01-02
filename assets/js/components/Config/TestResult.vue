@@ -33,7 +33,7 @@
 		<hr v-if="hasResult" class="divider" />
 		<div v-if="hasResult" :class="{ 'opacity-25': isRunning }">
 			<DeviceTags
-				:tags="result as Record<string, any>"
+				:tags="result ?? undefined"
 				:currency="currency"
 				:usage="usage"
 				class="success-values"
@@ -56,7 +56,7 @@ export default defineComponent({
 		isSuccess: Boolean,
 		isError: Boolean,
 		isRunning: Boolean,
-		result: Object as PropType<Record<string, any> | null>,
+		result: Object as PropType<Record<string, unknown> | null>,
 		error: String as PropType<string | null>,
 		sponsorTokenRequired: Boolean,
 		currency: String as PropType<CURRENCY>,

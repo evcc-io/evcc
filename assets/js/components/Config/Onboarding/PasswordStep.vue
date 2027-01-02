@@ -43,6 +43,7 @@
 </template>
 
 <script lang="ts">
+import { isAxiosError } from "axios";
 import { defineComponent } from "vue";
 import ErrorMessage from "../../Helper/ErrorMessage.vue";
 import FormRow from "../../Helper/FormRow.vue";
@@ -79,8 +80,9 @@ export default defineComponent({
 				await api.put("/auth/password", { current: "", new: this.passwordNew });
 				await updateAuthStatus();
 				this.$emit("saved");
-			} catch (error: any) {
-				this.error = error.response?.data ?? error.message;
+			} catch (error) {
+				const data = isAxiosError<string>(error) ? error.response?.data : undefined;
+				this.error = data ?? (error instanceof Error ? error.message : String(error));
 				this.showValidation = false;
 			}
 		},
