@@ -57,6 +57,12 @@ type OCPP struct {
 	profileCurrent      float64
 	profileBoots        int // connector boot count when the profile was sent
 	transactionID       int
+	profilePhases       int     // phases the power limit was calculated for
+	prevCurrent         float64 // offer of the previous status update
+
+	meterInterval  time.Duration
+	exceededPhases int // phases in use when the vehicle exceeded the offer, 0 = not exceeded
+	exceededSince  time.Time
 }
 
 const defaultIdTag = "evcc" // RemoteStartTransaction only
@@ -209,6 +215,7 @@ func NewOCPP(ctx context.Context,
 		conn:                conn,
 		stackLevelZero:      stackLevelZero,
 		profileKindRelative: profileKindRelative,
+		meterInterval:       meterInterval,
 	}
 
 	if cp.HasRemoteTriggerFeature {
@@ -236,6 +243,10 @@ func (c *OCPP) Status() (api.ChargeStatus, error) {
 	}
 	// a rebooted charge point may have dropped the profile
 	reapply := c.profileSet && c.conn.BootCount() != c.profileBoots
+
+	if c.phasesExceeded(status) {
+		reapply = true
+	}
 
 	if c.txProfile {
 		transactionID, err := c.conn.TransactionID()
@@ -270,6 +281,42 @@ func (c *OCPP) Status() (api.ChargeStatus, error) {
 	default:
 		return api.StatusNone, fmt.Errorf("invalid status: %s", status)
 	}
+}
+
+// phasesExceeded checks if the vehicle draws more than offered since the station gives the entire power to fewer phases.
+// Only an actual excess counts, a three-phase vehicle may start on a single phase and would stop at the lower limit.
+func (c *OCPP) phasesExceeded(status core.ChargePointStatus) bool {
+	// the vehicle may still follow the previous offer
+	offered := max(c.profileCurrent, c.prevCurrent)
+	c.prevCurrent = c.profileCurrent
+
+	if status == core.ChargePointStatusAvailable {
+		c.exceededPhases = 0
+	}
+
+	if status == core.ChargePointStatusAvailable || c.lp == nil || c.profileCurrent == 0 || c.cp.ChargingRateUnit != types.ChargingRateUnitWatts {
+		c.exceededSince = time.Time{}
+		return false
+	}
+
+	// a station converting the limit at low grid voltage exceeds the offer slightly
+	phases := c.lp.ActivePhases()
+	if phases >= c.profilePhases || c.lp.GetMaxPhaseCurrent() <= 1.1*offered+1 {
+		c.exceededSince = time.Time{}
+	} else if c.exceededSince.IsZero() {
+		c.exceededSince = time.Now()
+	}
+
+	// wait until meter values from before a lower offer have expired
+	exceeded := !c.exceededSince.IsZero() && time.Since(c.exceededSince) >= max(c.meterInterval+10*time.Second, ocpp.Timeout)
+
+	// a corrected limit is too low once the vehicle uses more phases
+	if phases != c.exceededPhases && (exceeded || c.exceededPhases > 0 && phases > c.exceededPhases) {
+		c.log.DEBUG.Printf("correcting power limit: %dp -> %dp", c.profilePhases, phases)
+		c.exceededPhases = phases
+	}
+
+	return c.exceededPhases > 0 && c.exceededPhases != c.profilePhases
 }
 
 var _ api.StatusReasoner = (*OCPP)(nil)
@@ -378,14 +425,32 @@ func (c *OCPP) setCurrent(current float64) error {
 		}
 	}
 
+	var phases int
+	if c.cp.ChargingRateUnit == types.ChargingRateUnitWatts {
+		phases = c.powerPhases()
+	}
+
 	if err := c.conn.SetChargingProfileRequest(c.createChargingProfile(math.Trunc(10*current)/10, transactionID)); err != nil {
 		return fmt.Errorf("set charging profile: %w", err)
 	}
 	c.transactionID = transactionID
 	c.profileCurrent = current
+	c.profilePhases = phases
 	c.profileBoots = boots
 	c.profileSet = true
 	return nil
+}
+
+// powerPhases returns the phases for converting the current into a power limit.
+func (c *OCPP) powerPhases() int {
+	phases := cmp.Or(c.exceededPhases, c.phases)
+	// c.phases is only set via the phase switcher; fall back to the loadpoint's
+	// actually active phases so single-phase charging isn't billed as 3p power
+	if phases == 0 && c.lp != nil {
+		phases = c.lp.ActivePhases()
+	}
+	// OCPP assumes phases == 3 if not set
+	return cmp.Or(phases, 3)
 }
 
 // createChargingProfile returns the charging profile for the current transaction.
@@ -394,16 +459,7 @@ func (c *OCPP) createChargingProfile(current float64, transactionID int) *types.
 	period := types.NewChargingSchedulePeriod(0, current)
 
 	if c.cp.ChargingRateUnit == types.ChargingRateUnitWatts {
-		// c.phases is only set via the phase switcher; fall back to the loadpoint's
-		// actually active phases so single-phase charging isn't billed as 3p power
-		if phases == 0 && c.lp != nil {
-			phases = c.lp.ActivePhases()
-		}
-		// OCPP assumes phases == 3 if not set
-		if phases == 0 {
-			phases = 3
-		}
-		period = types.NewChargingSchedulePeriod(0, math.Trunc(grid.CurrentToPower(current, phases)))
+		period = types.NewChargingSchedulePeriod(0, math.Trunc(grid.CurrentToPower(current, c.powerPhases())))
 	} else {
 		// OCPP assumes phases == 3 if not set
 		if phases != 0 {
@@ -476,6 +532,8 @@ func (c *OCPP) MaxCurrentMillis(current float64) error {
 // phases1p3p implements the api.PhaseSwitcher interface
 func (c *OCPP) phases1p3p(phases int) error {
 	c.phases = phases
+	c.exceededPhases = 0
+	c.exceededSince = time.Time{}
 
 	enabled, err := c.Enabled()
 	if err != nil {

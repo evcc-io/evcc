@@ -8,12 +8,14 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/charger/ocpp"
+	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/util/templates"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/core"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/smartcharging"
 	"github.com/lorenzodonini/ocpp-go/ocpp1.6/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func TestOCPPChargingProfile(t *testing.T) {
@@ -271,4 +273,99 @@ func (suite *ocppTestSuite) TestRebootReappliesProfile() {
 	_, err = charger.Status()
 	require.NoError(t, err)
 	require.Empty(t, h.profiles)
+}
+
+// a station gives the entire power limit to a single phase vehicle
+func (suite *ocppTestSuite) TestPowerLimitSinglePhaseVehicle() {
+	t := suite.T()
+
+	id := suite.stationID("power-phases")
+	cp, _, _ := suite.startChargePoint(id, 1)
+	h := &ocppProfileHandler{profiles: make(chan *smartcharging.SetChargingProfileRequest, 16)}
+	cp.SetSmartChargingHandler(h)
+	require.NoError(t, cp.Start(ocppTestUrl))
+	charger, err := NewOCPPFromConfig(t.Context(), map[string]any{
+		"stationid": id, "forcepowerctrl": true, "connecttimeout": ocppTestConnectTimeout.String(),
+	})
+	require.NoError(t, err)
+
+	active, current := 3, 0.0
+	lp := loadpoint.NewMockAPI(gomock.NewController(t))
+	lp.EXPECT().ActivePhases().DoAndReturn(func() int { return active }).AnyTimes()
+	lp.EXPECT().GetMaxPhaseCurrent().DoAndReturn(func() float64 { return current }).AnyTimes()
+	c := charger.(*OCPP)
+	c.lp = lp
+
+	expect := func(powers ...float64) {
+		t.Helper()
+		_, err := c.Status()
+		require.NoError(t, err)
+		require.Len(t, h.profiles, len(powers))
+		for _, power := range powers {
+			assert.Equal(t, power, (<-h.profiles).ChargingProfile.ChargingSchedule.ChargingSchedulePeriod[0].Limit)
+		}
+	}
+	elapse := func() {
+		t.Helper()
+		require.False(t, c.exceededSince.IsZero())
+		c.exceededSince = c.exceededSince.Add(-time.Minute)
+	}
+
+	require.NoError(t, c.phases1p3p(3))
+	<-h.profiles
+	require.NoError(t, c.MaxCurrent(16))
+	expect(11040)
+
+	// a three-phase vehicle may start on a single phase
+	active, current = 1, 16
+	expect()
+
+	// station converts the limit at 207 V
+	current = 17.8
+	expect()
+	assert.True(t, c.exceededSince.IsZero())
+	current = 16
+
+	// the vehicle or its meter follow a lower offer late
+	require.NoError(t, c.MaxCurrent(8))
+	expect(5520)
+	expect()
+	current = 8
+	expect()
+	assert.True(t, c.exceededSince.IsZero())
+
+	// brief excess while starting on a single phase
+	current = 16
+	expect()
+	active, current = 3, 8
+	expect()
+	assert.True(t, c.exceededSince.IsZero())
+
+	// lasting excess, repeated until accepted
+	active, current = 1, 16
+	expect()
+	elapse()
+	h.reject.Store(true)
+	expect(1840)
+	expect(1840)
+	expect()
+
+	current = 8
+	expect()
+	require.NoError(t, c.MaxCurrent(10))
+	expect(2300)
+
+	// the vehicle uses more phases, repeated until accepted
+	active, current = 3, 3
+	h.reject.Store(true)
+	expect(6900)
+	expect(6900)
+	expect()
+
+	// next vehicle
+	_, err = cp.StatusNotification(1, core.NoError, core.ChargePointStatusAvailable)
+	require.NoError(t, err)
+	expect()
+	require.NoError(t, c.MaxCurrent(16))
+	expect(11040)
 }
