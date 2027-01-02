@@ -39,26 +39,36 @@ type Amperfied struct {
 	current uint16
 	phases  int
 	wakeup  bool
+
+	switchStart    time.Time
+	switchDuration time.Duration
+	switchPending  bool // requested phases not yet confirmed by the charger
+	switchAttempts int  // commands sent for the pending switch
 }
 
 const (
-	ampRegLayoutVersion      = 4    // Input
-	ampRegChargingState      = 5    // Input
-	ampRegCurrents           = 6    // Input 6,7,8
-	ampRegTemperature        = 9    // Input
-	ampRegVoltages           = 10   // Input 10,11,12
-	ampRegExternLock         = 13   // Input
-	ampRegPower              = 14   // Input
-	ampRegEnergy             = 17   // Input
-	ampRegHwCurrentLimits    = 100  // Input 100,101: max, min in whole amperes
-	ampRegTimeoutConfig      = 257  // Holding
-	ampRegRemoteLock         = 259  // Holding
-	ampRegAmpsConfig         = 261  // Holding
-	ampRegFailSafeConfig     = 262  // Holding
-	ampRegPhaseSwitchControl = 501  // Holding
-	ampRegPhaseSwitchState   = 5001 // Input
-	ampRegRfidUID            = 2002 // Input
+	ampRegLayoutVersion          = 4    // Input
+	ampRegChargingState          = 5    // Input
+	ampRegCurrents               = 6    // Input 6,7,8
+	ampRegTemperature            = 9    // Input
+	ampRegVoltages               = 10   // Input 10,11,12
+	ampRegExternLock             = 13   // Input
+	ampRegPower                  = 14   // Input
+	ampRegEnergy                 = 17   // Input
+	ampRegHwCurrentLimits        = 100  // Input 100,101: max, min in whole amperes
+	ampRegTimeoutConfig          = 257  // Holding
+	ampRegRemoteLock             = 259  // Holding
+	ampRegAmpsConfig             = 261  // Holding
+	ampRegFailSafeConfig         = 262  // Holding
+	ampRegPhaseSwitchControl     = 501  // Holding
+	ampRegPhaseSwitchDuration    = 503  // Holding
+	ampRegPhaseSwitchWaitingTime = 504  // Holding
+	ampRegPhaseSwitchState       = 5001 // Input
+	ampRegRfidUID                = 2002 // Input
 )
+
+// ampPhaseSwitchAttempts limits the commands per phase switch, as the charger ignores some of them
+const ampPhaseSwitchAttempts = 4
 
 func init() {
 	registry.AddCtx("amperfied", NewAmperfiedFromConfig)
@@ -120,6 +130,15 @@ func NewAmperfied(ctx context.Context, settings modbus.TcpSettings, phases bool)
 	}
 
 	if phases {
+		// disable wallbox-side phase-switch waiting time, evcc maintains its own timers
+		if b, err := wb.conn.ReadHoldingRegisters(ampRegPhaseSwitchWaitingTime, 1); err != nil {
+			log.WARN.Printf("phase-switch waiting time: %v", err)
+		} else if binary.BigEndian.Uint16(b) != 0 {
+			if err := wb.set(ampRegPhaseSwitchWaitingTime, 0); err != nil {
+				log.WARN.Printf("phase-switch waiting time: %v", err)
+			}
+		}
+
 		implement.Has(wb, implement.PhaseSwitcher(wb.phases1p3p))
 		implement.Has(wb, implement.PhaseGetter(wb.getPhases))
 	}
@@ -216,9 +235,20 @@ func (wb *Amperfied) Enable(enable bool) error {
 	b := make([]byte, 2)
 	binary.BigEndian.PutUint16(b, cur)
 
-	_, err := wb.conn.WriteMultipleRegisters(ampRegAmpsConfig, 1, b)
+	if _, err := wb.conn.WriteMultipleRegisters(ampRegAmpsConfig, 1, b); err != nil {
+		return err
+	}
 
-	return err
+	if enable {
+		// enabling gives an ignored command another chance before charging starts
+		wb.switchAttempts = 0
+
+		if err := wb.applyPendingPhases(); err != nil {
+			wb.log.WARN.Printf("deferred phase switch: %v", err)
+		}
+	}
+
+	return nil
 }
 
 // MaxCurrent implements the api.Charger interface
@@ -348,12 +378,30 @@ func (wb *Amperfied) Diagnose() {
 	if b, err := wb.conn.ReadHoldingRegisters(ampRegFailSafeConfig, 1); err == nil {
 		fmt.Printf("FailSafe:\t%d\n", binary.BigEndian.Uint16(b))
 	}
+	if b, err := wb.conn.ReadHoldingRegisters(ampRegAmpsConfig, 1); err == nil {
+		fmt.Printf("Amps Config:\t%d\n", binary.BigEndian.Uint16(b))
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(ampRegPhaseSwitchDuration, 1); err == nil {
+		fmt.Printf("Phase Switch Duration:\t%d\n", binary.BigEndian.Uint16(b))
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(ampRegPhaseSwitchWaitingTime, 1); err == nil {
+		fmt.Printf("Phase Switch Waiting Time:\t%d\n", binary.BigEndian.Uint16(b))
+	}
+	if b, err := wb.conn.ReadInputRegisters(ampRegPhaseSwitchState, 1); err == nil {
+		fmt.Printf("Phase Switch State:\t%d\n", binary.BigEndian.Uint16(b))
+	}
 }
 
 var _ api.Resurrector = (*Amperfied)(nil)
 
 // WakeUp implements the api.Resurrector interface
 func (wb *Amperfied) WakeUp() error {
+	// locking aborts an ongoing phase switch and the charger falls back to the previous phases
+	if wb.phaseSwitchInProgress() {
+		wb.log.DEBUG.Println("wake-up: skipped during phase switch")
+		return nil
+	}
+
 	// force status F by locking
 	if err := wb.set(ampRegRemoteLock, 0); err == nil {
 		// Takes at least ~10 sec to return to normal operation
@@ -367,17 +415,149 @@ func (wb *Amperfied) WakeUp() error {
 
 // phases1p3p implements the api.PhaseSwitcher interface
 func (wb *Amperfied) phases1p3p(phases int) error {
-	b := make([]byte, 2)
-	binary.BigEndian.PutUint16(b, uint16(phases))
+	accepted, _, err := wb.phaseSwitchAccepted()
+	if err != nil {
+		return err
+	}
+
+	// the charger discards switch commands while disabled, keep it for the next enable
+	if !accepted {
+		wb.log.DEBUG.Printf("phase switch to %dp deferred until charger is enabled", phases)
+	} else if err := wb.switchPhases(phases); err != nil {
+		return err
+	}
 
 	wb.phases = phases
+	wb.switchPending = true
+	wb.switchAttempts = 0
+	if accepted {
+		wb.switchAttempts = 1
+	}
 
-	_, err := wb.conn.WriteMultipleRegisters(ampRegPhaseSwitchControl, 1, b)
-	return err
+	return nil
+}
+
+// switchPhases commands the phase switch
+func (wb *Amperfied) switchPhases(phases int) error {
+	b, err := wb.conn.ReadHoldingRegisters(ampRegPhaseSwitchDuration, 1)
+	if err != nil {
+		return fmt.Errorf("phase-switch duration: %w", err)
+	}
+
+	if err := wb.set(ampRegPhaseSwitchControl, uint16(phases)); err != nil {
+		return err
+	}
+
+	wb.switchStart = time.Now()
+	wb.switchDuration = time.Duration(binary.BigEndian.Uint16(b)) * time.Second
+
+	return nil
+}
+
+// phaseSwitchAccepted returns if the charger accepts a phase switch command, which requires a
+// connected vehicle and an enabled charger. It is only executed reliably while charging.
+func (wb *Amperfied) phaseSwitchAccepted() (accepted, charging bool, err error) {
+	b, err := wb.conn.ReadInputRegisters(ampRegChargingState, 1)
+	if err != nil {
+		return false, false, err
+	}
+
+	// status B or C
+	s := binary.BigEndian.Uint16(b)
+	if s < 4 || s > 7 {
+		return false, false, nil
+	}
+
+	if b, err = wb.conn.ReadHoldingRegisters(ampRegAmpsConfig, 1); err != nil {
+		return false, false, err
+	}
+
+	accepted = binary.BigEndian.Uint16(b) != 0
+
+	return accepted, accepted && s >= 6, nil
+}
+
+// applyPendingPhases sends the pending phase switch until the charger confirms the phases
+func (wb *Amperfied) applyPendingPhases() error {
+	// give the charger time to execute the previous command
+	if !wb.switchPending || wb.switchAttempts > 0 && wb.switchCommanded() {
+		return nil
+	}
+
+	b, err := wb.conn.ReadInputRegisters(ampRegPhaseSwitchState, 1)
+	if err != nil {
+		return err
+	}
+
+	switch int(binary.BigEndian.Uint16(b)) {
+	case 0:
+		// charger is switching
+		return nil
+	case wb.phases:
+		wb.switchPending = false
+		return nil
+	}
+
+	// without charging, repeating an ignored command has no effect
+	accepted, charging, err := wb.phaseSwitchAccepted()
+	if err != nil || !accepted || wb.switchAttempts > 0 && !charging {
+		return err
+	}
+
+	// give up and report the actual phases
+	if wb.switchAttempts >= ampPhaseSwitchAttempts {
+		wb.log.DEBUG.Printf("phase switch to %dp not executed after %d attempts", wb.phases, wb.switchAttempts)
+		wb.switchPending = false
+		return nil
+	}
+
+	if err := wb.switchPhases(wb.phases); err != nil {
+		return err
+	}
+
+	wb.switchAttempts++
+	wb.log.DEBUG.Printf("phase switch to %dp sent, attempt %d", wb.phases, wb.switchAttempts)
+
+	return nil
+}
+
+// switchCommanded returns true while the charger may not yet have started the commanded switch
+func (wb *Amperfied) switchCommanded() bool {
+	return !wb.switchStart.IsZero() && time.Since(wb.switchStart) < wb.switchDuration
+}
+
+// phaseSwitchInProgress returns true while a phase switch is commanded or executed by the charger
+func (wb *Amperfied) phaseSwitchInProgress() bool {
+	if wb.switchStart.IsZero() {
+		return false
+	}
+
+	// charger may start switching well after the command, cover that gap
+	if wb.switchCommanded() {
+		return true
+	}
+
+	// unknown state must not risk aborting a switch
+	b, err := wb.conn.ReadInputRegisters(ampRegPhaseSwitchState, 1)
+	if err != nil {
+		wb.log.DEBUG.Printf("phase-switch state: %v", err)
+		return true
+	}
+
+	return binary.BigEndian.Uint16(b) == 0
 }
 
 // getPhases implements the api.PhaseGetter interface
 func (wb *Amperfied) getPhases() (int, error) {
+	if err := wb.applyPendingPhases(); err != nil {
+		return 0, err
+	}
+
+	// charger still reports the previous phases until it executes the switch
+	if wb.switchPending {
+		return wb.phases, nil
+	}
+
 	b, err := wb.conn.ReadInputRegisters(ampRegPhaseSwitchState, 1)
 	if err != nil {
 		return 0, err
