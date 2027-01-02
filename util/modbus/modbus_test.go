@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http/httptest"
 	"sync/atomic"
@@ -299,6 +301,32 @@ func TestTLSClientCertificate(t *testing.T) {
 	b, err := json.Marshal(with)
 	require.NoError(t, err)
 	require.NotContains(t, string(b), "BEGIN", "not published with the proxy settings")
+}
+
+// TestTLSCompat ensures the client hello fits into a single ethernet frame
+func TestTLSCompat(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer ln.Close()
+
+	for _, compat := range []bool{false, true} {
+		cfg := TcpSettings{URI: ln.Addr().String(), ID: 1, TLS: true, Insecure: true, TLSCompat: compat}
+		conn, err := cfg.Connection(t.Context())
+		require.NoError(t, err)
+
+		go func() { _ = conn.physical.Connection.(*meters.TCP).Handler.Connect() }()
+
+		c, err := ln.Accept()
+		require.NoError(t, err)
+
+		header := make([]byte, 5) // tls record: type, version, length
+		_, err = io.ReadFull(c, header)
+		require.NoError(t, err)
+		require.NoError(t, c.Close())
+
+		size := len(header) + int(binary.BigEndian.Uint16(header[3:]))
+		assert.Equal(t, compat, size < 1400, "compat %t: %d bytes", compat, size)
+	}
 }
 
 func TestIsException(t *testing.T) {
