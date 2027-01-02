@@ -104,7 +104,7 @@ func NewVaillantFromConfig(ctx context.Context, other map[string]any) (api.Charg
 	systemId := home.SystemID
 	heating := cc.HeatingSetpoint > 0
 
-	wwCancel := func() {}
+	var wwCancel context.CancelFunc = func() {}
 
 	res := &Vaillant{
 		log:      log,
