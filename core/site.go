@@ -128,11 +128,13 @@ type Site struct {
 
 	optimizer optimizerState // optimizer runs, cached results and suggestions
 
-	solarScaleCached func() (float64, error) // util.Cached wrapper around querySolarScale
+	solarScaleCached  func() (float64, error)      // util.Cached wrapper around querySolarScale
+	homeProfileCached func() (*[96]float64, error) // util.Cached wrapper around homeProfile
 
 	forecastMu sync.Mutex // serializes forecast publishing
 
-	homeExclusion *homeExclusion // home profile day exclusion of the current day, guarded by optimizerMu
+	homeExclusionMu sync.Mutex
+	homeExclusion   *homeExclusion // home profile day exclusion of the current day, guarded by homeExclusionMu
 }
 
 // siteState is the site's cached measurement state, updated once per meter cycle
@@ -415,6 +417,8 @@ func NewSite() *Site {
 		}
 		return scale, err
 	}, 24*time.Hour)
+
+	site.homeProfileCached = util.Cached(site.homeProfile, time.Hour)
 
 	return site
 }

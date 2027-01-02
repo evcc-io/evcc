@@ -8,7 +8,9 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/keys"
+	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/metrics"
+	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
 	"github.com/jinzhu/now"
@@ -303,6 +305,84 @@ func scaleSolar(solar api.Rates, scale float64) api.Rates {
 		r.Value *= scale
 		return r
 	})
+}
+
+// SolarSurplus returns the forecast solar power (W) left for the loadpoint after the typical home consumption,
+// the home battery up to priority soc and other loadpoints of at least the same priority
+func (site *Site) SolarSurplus(lp loadpoint.API) api.Rates {
+	solar, err := solarRatesToEnergy(currentRates(site.GetTariff(api.TariffUsageSolar)))
+	if err != nil || len(solar) == 0 {
+		return nil
+	}
+
+	profile, err := site.homeProfileCached()
+	if err != nil {
+		return nil
+	}
+
+	energy, power := site.otherLoadpointsDemand(lp)
+	energy += site.batteryPriorityEnergy()
+
+	scale := site.effectiveSolarScale()
+	now := time.Now()
+
+	return lo.Map(solar, func(r api.Rate, _ int) api.Rate {
+		start := r.Start.Local()
+		home := profile[(start.Hour()*60+start.Minute())/15] * 1e3 * slotsPerHour
+		r.Value = r.Value*scale/r.End.Sub(r.Start).Hours() - home - power
+
+		// the others take the earliest surplus
+		remaining := min(r.End.Sub(r.Start), r.End.Sub(now)).Hours()
+		if r.Value > 0 && remaining > 0 {
+			used := min(energy, r.Value*remaining)
+			energy -= used
+			r.Value -= used / remaining
+		}
+
+		return r
+	})
+}
+
+// batteryPriorityEnergy returns the energy (Wh) the home battery takes before the loadpoints, infinite if unknown
+func (site *Site) batteryPriorityEnergy() float64 {
+	battery := site.state().battery
+
+	missing := site.GetPrioritySoc() - battery.Soc
+	if missing <= 0 {
+		return 0
+	}
+
+	// without all capacities the total is not an energy
+	if lo.SomeBy(battery.Devices, func(m types.Measurement) bool { return m.Capacity == nil || *m.Capacity <= 0 }) {
+		return math.Inf(1)
+	}
+
+	return socToWh(battery.Capacity, missing)
+}
+
+// otherLoadpointsDemand returns the energy (Wh) other loadpoints charge before or along with the given one,
+// and the power (W) of those without known energy
+func (site *Site) otherLoadpointsDemand(lp loadpoint.API) (float64, float64) {
+	var energy, power float64
+
+	for _, other := range site.ActiveLoadpoints() {
+		if s := other.GetStatus(); other == lp || s != api.StatusB && s != api.StatusC || other.GetMode() == api.ModeOff {
+			continue
+		}
+
+		// lower priority yields, unless it charges regardless of surplus
+		if loadpoint.SurplusFlexible(other) && other.EffectivePriority() < lp.EffectivePriority() {
+			continue
+		}
+
+		if other.SocBasedPlanning() || other.GetLimitEnergy() > 0 {
+			energy += other.GetRemainingEnergy() * 1e3
+		} else {
+			power += other.EffectiveMaxPower()
+		}
+	}
+
+	return energy, power
 }
 
 // effectiveSolarScale returns the scale used to adjust the published solar forecast

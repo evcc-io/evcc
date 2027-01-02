@@ -6,6 +6,7 @@ import (
 
 	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/core/settings"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/util"
@@ -22,6 +23,11 @@ type mockSite struct {
 	automatic         bool
 	batterySoc        float64
 	prioritySoc       float64
+	surplus           api.Rates
+}
+
+func (m *mockSite) SolarSurplus(loadpoint.API) api.Rates {
+	return m.surplus
 }
 
 func (m *mockSite) GetBatterySoc() float64 {
