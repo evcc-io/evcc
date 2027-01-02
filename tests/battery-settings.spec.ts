@@ -28,6 +28,13 @@ test.describe("battery settings", async () => {
     const buffer = page.getByTestId("battery-buffer");
     const bufferSoc = buffer.getByRole("combobox").first();
 
+    // shows saved values, a reload could abort the save
+    const reopenView = async () => {
+      await page.getByRole("link", { name: "Charge" }).click();
+      await expect(page.getByTestId("energyflow")).toBeVisible();
+      await page.goto("/#/battery");
+    };
+
     await prioritySoc.selectOption("50");
     await expect(prioritySoc).toHaveValue("50");
 
@@ -39,36 +46,18 @@ test.describe("battery settings", async () => {
     await expect(bufferStart).toHaveValue("90");
 
     // persisted
-    await page.reload();
+    await reopenView();
     await expect(prioritySoc).toHaveValue("50");
     await expect(bufferSoc).toHaveValue("80");
     await expect(bufferStart).toHaveValue("90");
-  });
 
-  test("priority above buffer raises buffer and start", async ({ page }) => {
-    for (const path of ["prioritysoc/50", "buffersoc/50", "bufferstartsoc/60"]) {
-      await expect(await page.request.post(`/api/${path}`)).toBeOK();
-    }
-    await page.route("**/api/bufferstartsoc/80", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      await route.continue();
-    });
-    await page.goto("/#/battery");
-
-    const prioritySoc = page.getByTestId("battery-priority").getByRole("combobox");
-    const buffer = page.getByTestId("battery-buffer").getByRole("combobox");
-    await expect(prioritySoc).toHaveValue("50");
-    await expect(buffer.first()).toHaveValue("50");
-    await expect(buffer.last()).toHaveValue("60");
-
-    await prioritySoc.selectOption("80");
-    await expect(buffer.first()).toHaveValue("80");
-    await expect(buffer.last()).toHaveValue("80");
-
-    // persisted
-    await page.reload();
-    await expect(buffer.first()).toHaveValue("80");
-    await expect(buffer.last()).toHaveValue("80");
+    // priority above buffer raises buffer and start
+    await prioritySoc.selectOption("95");
+    await expect(bufferSoc).toHaveValue("95");
+    await expect(bufferStart).toHaveValue("95");
+    await reopenView();
+    await expect(bufferSoc).toHaveValue("95");
+    await expect(bufferStart).toHaveValue("95");
   });
 
   test("buffer 100% disables battery-supported charging", async ({ page }) => {

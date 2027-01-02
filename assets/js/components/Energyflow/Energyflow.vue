@@ -339,7 +339,6 @@ export default defineComponent({
 	mixins: [formatter, collector],
 	props: {
 		gridConfigured: Boolean,
-		experimental: Boolean,
 		gridPower: { type: Number, default: 0 },
 		homePower: { type: Number, default: 0 },
 		pvConfigured: Boolean,

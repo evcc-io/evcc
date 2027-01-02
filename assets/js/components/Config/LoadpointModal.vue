@@ -625,7 +625,7 @@ import NewDeviceButton from "./NewDeviceButton.vue";
 import InvalidReferenceAlert from "./InvalidReferenceAlert.vue";
 import CreateFlowStatus from "./CreateFlowStatus.vue";
 import { handleError, customChargerName, createDeviceUtils } from "./DeviceModal";
-import { getModal, openModal, replaceModal, closeModal } from "@/configModal";
+import { getModal, isNestedIn, openModal, replaceModal, closeModal } from "@/configModal";
 import {
 	CHARGE_MODE,
 	GRID_CONNECTION,
@@ -708,6 +708,7 @@ export default {
 	data() {
 		return {
 			isModalVisible: false,
+			coveredByNested: false,
 			configRequest: 0,
 			saving: false,
 			values: deepClone(defaultValues) as ConfigLoadpoint,
@@ -996,13 +997,16 @@ export default {
 	watch: {
 		isModalVisible(visible) {
 			if (visible) {
-				if (this.values?.id !== this.id) {
-					// loadpoint changed
+				const reopened = !this.isNew && !this.coveredByNested;
+				if (reopened || this.values?.id !== this.id) {
 					this.reset();
 					if (this.id) {
 						this.loadConfiguration();
 					}
 				}
+			} else {
+				// nested modals keep unsaved input, once closed the loadpoint may change elsewhere
+				this.coveredByNested = isNestedIn("loadpoint");
 			}
 		},
 		id(newId) {
@@ -1121,7 +1125,6 @@ export default {
 				this.reset();
 				return;
 			}
-			// keep values so reopening the same loadpoint stays populated
 			this.autoCreate = false;
 			this.autoCreateInProgress = false;
 		},

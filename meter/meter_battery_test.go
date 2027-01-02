@@ -1,31 +1,32 @@
 package meter
 
 import (
-	"context"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
-	"github.com/evcc-io/evcc/plugin"
-	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/plugin/javascript"
 	"github.com/stretchr/testify/require"
 )
 
 // TestBatteryLimitSocWithBatteryMode covers limitsoc and batterymode configured together:
 // the reserve soc is written first, then the mode
 func TestBatteryLimitSocWithBatteryMode(t *testing.T) {
-	ctx := context.TODO()
+	// VMs are shared by name for the process lifetime, reset the log for repeated runs
+	vm, err := javascript.RegisteredVM(t.Name(), "")
+	require.NoError(t, err)
+	require.NoError(t, vm.Set("log", ""))
 
 	js := func(script string) map[string]any {
-		return map[string]any{"source": "js", "vm": "compose", "script": script}
+		return map[string]any{"source": "js", "vm": t.Name(), "script": script}
 	}
 
-	m, err := NewConfigurableFromConfig(ctx, map[string]any{
+	m, err := NewConfigurableFromConfig(t.Context(), map[string]any{
 		"power":        map[string]any{"source": "const", "value": 0},
 		"soc":          map[string]any{"source": "const", "value": 42},
 		"minsoc":       10,
 		"maxsoc":       80,
-		"limitsoc":     js(`log = (typeof log === "undefined" ? "" : log) + "L" + limitSoc + ";"`),
-		"batterymode":  js(`log = (typeof log === "undefined" ? "" : log) + "M" + batteryMode + ";"`),
+		"limitsoc":     js(`log += "L" + limitSoc + ";"`),
+		"batterymode":  js(`log += "M" + batteryMode + ";"`),
 		"batterymodes": []string{"normal", "holddischarge", "charge", "holdcharge"},
 	})
 	require.NoError(t, err)
@@ -38,14 +39,9 @@ func TestBatteryLimitSocWithBatteryMode(t *testing.T) {
 		require.NoError(t, ctrl.SetBatteryMode(mode))
 	}
 
-	var cc plugin.Config
-	require.NoError(t, util.DecodeOther(js("log"), &cc))
-	logG, err := cc.StringGetter(ctx)
-	require.NoError(t, err)
-
-	log, err := logG()
+	log, err := vm.Get("log")
 	require.NoError(t, err)
 
 	// holdcharge is not expressible via limit soc, only the mode is written
-	require.Equal(t, "L10;M1;L42;M2;L80;M3;M4;", log)
+	require.Equal(t, "L10;M1;L42;M2;L80;M3;M4;", log.String())
 }

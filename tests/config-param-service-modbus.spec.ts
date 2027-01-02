@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { start, stop, baseUrl } from "./evcc";
-import { expectModalVisible } from "./utils";
+import { expectModalVisible, expectDatalistOptions } from "./utils";
 
 test.use({ baseURL: baseUrl() });
 
@@ -40,7 +40,6 @@ test.describe("modbus service expansion", async () => {
     await meterModal.getByLabel("Port").fill("502");
     await expect(meterModal.getByLabel("Test value")).toHaveValue("100,id:2,tcp");
 
-    await meterModal.getByLabel("Test value").clear();
     await meterModal.getByText("RS485").first().click();
 
     await meterModal.getByLabel("Modbus ID").fill("44");
@@ -48,6 +47,48 @@ test.describe("modbus service expansion", async () => {
     await meterModal.getByLabel("Baud rate").selectOption("9600");
     await meterModal.getByLabel("ComSet").selectOption("8N1");
     await expect(meterModal.getByLabel("Test value")).toHaveValue("100,id:44,serial");
+  });
+
+  test("value is removed with its connection", async ({ page }) => {
+    const meterModal = await openMeterModal(page);
+
+    await meterModal.getByLabel("Register address").fill("100");
+    await meterModal.getByLabel("IP address or hostname").fill("192.168.1.1");
+    await expect(meterModal.getByLabel("Test value")).toHaveValue("100,id:2,tcp");
+
+    await meterModal.getByLabel("IP address or hostname").clear();
+    await expect(meterModal.getByLabel("Test value")).toHaveValue("");
+  });
+
+  test("value is removed if the new connection fails", async ({ page }) => {
+    const meterModal = await openMeterModal(page);
+
+    await meterModal.getByLabel("Register address").fill("100");
+    await meterModal.getByLabel("IP address or hostname").fill("192.168.1.1");
+    await expect(meterModal.getByLabel("Test value")).toHaveValue("100,id:2,tcp");
+
+    await page.route("**/api/config/service/demo/modbus*", (route) =>
+      route.fulfill({ status: 500 })
+    );
+    await meterModal.getByLabel("Modbus ID").fill("3");
+    await meterModal.getByLabel("Modbus ID").blur();
+    await expect(meterModal.getByLabel("Test value")).toHaveValue("");
+  });
+
+  test("typed value survives connection change", async ({ page }) => {
+    const meterModal = await openMeterModal(page);
+    const value = meterModal.getByLabel("Test value");
+
+    await meterModal.getByLabel("Register address").fill("100");
+    await meterModal.getByLabel("IP address or hostname").fill("192.168.1.1");
+    await expect(value).toHaveValue("100,id:2,tcp");
+
+    await value.fill("custom");
+    await meterModal.getByLabel("Modbus ID").fill("3");
+    await meterModal.getByLabel("Modbus ID").blur();
+    // new value has arrived and is only offered
+    await expectDatalistOptions(value, ["100,id:3,tcp"]);
+    await expect(value).toHaveValue("custom");
   });
 
   test("no service call without connection params", async ({ page }) => {
