@@ -202,6 +202,7 @@
 /templates/definition/meter/sma-datamanager.yaml @poohnet
 /templates/definition/meter/sma-homemanager-modbus.yaml @frbehrens
 /templates/definition/meter/sma-homemanager.yaml @DerAndereAndi
+/templates/definition/meter/sma-hybrid-x.yaml @Reborn2
 /templates/definition/meter/sma-hybrid.yaml @JohannesRudolph @eckerse @frbehrens @mfuchs1984
 /templates/definition/meter/smartstuff-dsmr.yaml @hbourmorck
 /templates/definition/meter/sofarsolar-g3.yaml @Frintrop @VolkerK62 @cschlipf

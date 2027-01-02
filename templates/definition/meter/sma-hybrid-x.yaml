@@ -50,13 +50,14 @@ params:
     advanced: true
   - name: maxchargepower+sma
   - name: maxdischargepower+sma
+  - name: gridchargepower+set
 render: |
   type: custom
   {{- if eq .usage "grid" }}
-  {{- $_ := set . "id" 2 }} # grid connection point values are provided by the System Manager
   power:
     source: modbus
-    {{- include "modbus" . | indent 2 }}
+    {{- include "modbus-connection" . | indent 2 }}
+    id: 2
     register:
       address: 31249 # SMA Modbus Profile: Metering.PCCMs.PlntW, W, positive while feeding in
       type: holding
@@ -64,7 +65,8 @@ render: |
     scale: -1
   energy:
     source: modbus
-    {{- include "modbus" . | indent 2 }}
+    {{- include "modbus-connection" . | indent 2 }}
+    id: 2 # grid connection point values are provided by the System Manager
     register:
       address: 35417 # SMA Modbus Profile: Metering.PCCMs.PlntCsmpWh, Wh
       type: holding
@@ -72,7 +74,8 @@ render: |
     scale: 0.001
   returnenergy:
     source: modbus
-    {{- include "modbus" . | indent 2 }}
+    {{- include "modbus-connection" . | indent 2 }}
+    id: 2
     register:
       address: 35421 # SMA Modbus Profile: Metering.PCCMs.PlntWh, Wh
       type: holding
@@ -81,7 +84,8 @@ render: |
   powers:
   {{- range $address := list 31503 31505 31507 }} # SMA Modbus Profile: Metering.PCCMs.PlntW.phsA-C, W
   - source: modbus
-    {{- include "modbus" $ | indent 2 }}
+    {{- include "modbus-connection" $ | indent 2 }}
+    id: 2
     register:
       address: {{ $address }}
       type: holding
@@ -91,7 +95,8 @@ render: |
   currents:
   {{- range $address := list 31535 31537 31539 }} # SMA Modbus Profile: Metering.PCCMs.PlntA.phsA-C, mA
   - source: modbus
-    {{- include "modbus" $ | indent 2 }}
+    {{- include "modbus-connection" $ | indent 2 }}
+    id: 2
     register:
       address: {{ $address }}
       type: holding
@@ -101,7 +106,8 @@ render: |
   voltages:
   {{- range $address := list 31529 31531 31533 }} # SMA Modbus Profile: Metering.PCCMs.PlntPhV.phsA-C, 0.01 V
   - source: modbus
-    {{- include "modbus" $ | indent 2 }}
+    {{- include "modbus-connection" $ | indent 2 }}
+    id: 2
     register:
       address: {{ $address }}
       type: holding
@@ -116,22 +122,29 @@ render: |
       - source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
-          address: 30775 # SMA Modbus Profile: GridMs.TotW, AC power of the inverter
+          address: 30773 # SMA Modbus Profile: DcMs.Watt [0]
           type: holding
           decode: int32nan
       - source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
-          address: 31393 # SMA Modbus Profile: BatChrg.CurBatCha, battery charge power is not AC output, add it back
+          address: 30961 # SMA Modbus Profile: DcMs.Watt [1]
           type: holding
-          decode: uint32nan
+          decode: int32nan
       - source: modbus
         {{- include "modbus" . | indent 6 }}
         register:
-          address: 31395 # SMA Modbus Profile: BatDsch.CurBatDsch, battery discharge power is part of AC output, subtract it
+          address: 30967 # SMA Modbus Profile: DcMs.Watt [2]
           type: holding
-          decode: uint32nan
-        scale: -1
+          decode: int32nan
+    {{- if .mppt4 }}
+      - source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: 30973 # SMA Modbus Profile: DcMs.Watt [3]
+          type: holding
+          decode: int32nan
+    {{- end }}
   maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}
@@ -243,10 +256,7 @@ render: |
           in:
           - name: charge
             type: float
-            config:
-              source: default
-              value: {{ with .maxchargepower }}{{ . }}{{ end }} # configured value overrides the rating
-              default: {{ .maxchargepower:default }}
+            config: {{ include "gridchargepower-source" . }}
           - name: rated
             type: float
             config:
@@ -270,4 +280,5 @@ render: |
   {{- include "battery-minmaxsoc" . }}
   maxchargepower: {{ .maxchargepower:default }}
   maxdischargepower: {{ .maxdischargepower:default }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}
