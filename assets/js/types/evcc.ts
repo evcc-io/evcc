@@ -1296,7 +1296,7 @@ export interface BatteryForecastPoint {
 export interface Battery {
   /** Current battery power in W. Positive means discharging, negative means charging. */
   power: number;
-  /** Total battery capacity in kWh. */
+  /** Total usable battery capacity in kWh. */
   capacity: number;
   /** Charge level in %. Weighted by capacity across all batteries. */
   soc: number;
@@ -1356,8 +1356,10 @@ export interface BatteryMeter extends Meter {
   controllable: boolean;
   /** Battery modes supported by the device. */
   modes?: string[];
-  /** Battery capacity in kWh. Zero when not specified. */
+  /** Usable battery capacity in kWh, adjusted by battery health if the device reports it. Zero when not specified. */
   capacity: number;
+  /** Battery health in % of the nominal capacity. Can exceed 100 for new batteries. Only set if reported by the device. */
+  soh?: number;
   /** Minimum soc (reserve) in % as configured on the device. */
   minSoc?: number;
   /** Maximum soc (charge limit) in % as configured on the device. */

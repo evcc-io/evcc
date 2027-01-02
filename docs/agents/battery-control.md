@@ -6,7 +6,8 @@ Purpose of the battery params in meter templates, who reads them, and which valu
 
 | Param | Purpose | Read by |
 | ----- | ------- | ------- |
-| `capacity` | Usable capacity (kWh) | optimizer, UI |
+| `capacity` | Nominal capacity (kWh). Static, not read regularly | optimizer, UI |
+| `soh` | State of health (%), optional getter in `render`, not a user param. evcc uses `capacity * soh / 100` as usable capacity | optimizer, UI |
 | `minsoc` | SoC at which the inverter stops discharging on its own. Determines the energy that is still available | optimizer, smart mode (battery counts as empty), `limitsoc` |
 | `maxsoc` | SoC at which the inverter stops charging on its own. Determines the energy that can still be charged | optimizer, grid charging (stops at this SoC), `limitsoc` |
 | `maxchargepower` | System limit in normal operation: most power the battery can charge with, from any source | optimizer (`CMax`), load management only if `gridchargepower` is not configured |
@@ -17,6 +18,10 @@ Purpose of the battery params in meter templates, who reads them, and which valu
 `minsoc`, `maxsoc`, `maxchargepower` and `maxdischargepower` are getters first. They describe the system, the power limits are not setpoints for grid charging. Go interfaces: `api.BatteryPowerLimiter` (both values, or none if one is missing), `api.BatteryGridChargeLimiter`, `api.BatteryGridChargeExempt`.
 
 If the device provides its SoC limits, declare them as `default` and render `{{ .minsoc:default }}` and `{{ .maxsoc:default }}`. If neither user nor device provide a value, `minsoc` is 0 and `maxsoc` is 100.
+
+`capacity` is the static nominal capacity. A plugin is read once and then cached, so it cannot follow aging. `soh` is read continuously and covers that. It can exceed 100%, e.g. for new batteries, and is not capped.
+
+If a device exceptionally provides the usable capacity as `capacity`, do not provide `soh` as well, otherwise aging counts twice. This applies to SolarEdge Hybrid (max energy), SolarEdge Nexis (available energy) and Tesla Powerwall (full pack energy). Go interface: `api.BatteryHealth`. The conversion happens once in `updateBatteryMeters`, `Measurement.Capacity` is always the usable capacity.
 
 ## Writing the values to the device
 

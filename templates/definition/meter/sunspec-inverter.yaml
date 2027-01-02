@@ -200,6 +200,12 @@ render: |
       - 713:SoC
       - 124:ChaState
   capacity: {{ .capacity:default }}
+  soh:
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    value:
+      - 802:SoH
+      - 713:SoH
   minsoc: {{ .minsoc:default }}
   maxsoc: {{ .maxsoc:default }}
   maxchargepower: {{ .maxchargepower:default }}

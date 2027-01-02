@@ -13,6 +13,10 @@ params:
     choice: ["tcpip", "rs485"]
     id: 1
   - preset: battery-params
+  - name: capacity
+    description:
+      de: Nennkapazität
+      en: Nominal capacity
   - name: minsoc+set
     help:
       de: ... Ohne Angabe gilt das Minimum des Herstellers. Eine am Gerät eingestellte Reserve wird überschrieben.
@@ -40,6 +44,10 @@ render: |
     source: sunspec
     {{- include "modbus" . | indent 2 }}
     value: 802:SoC
+  soh:
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    value: 802:SoH
   limitsoc: # model 802
     source: sunspec
     {{- include "modbus" . | indent 2 }}

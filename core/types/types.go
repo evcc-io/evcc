@@ -20,6 +20,7 @@ type Measurement struct {
 	Voltages      []float64   `json:"voltages,omitempty"`
 	ExcessDCPower float64     `json:"excessdcpower,omitempty"`
 	Capacity      *float64    `json:"capacity,omitempty"`
+	Soh           *float64    `json:"soh,omitempty"` // battery state of health, already applied to capacity
 	Soc           *float64    `json:"soc,omitempty"`
 	MinSoc        *float64    `json:"minSoc,omitempty"` // battery soc limits
 	MaxSoc        *float64    `json:"maxSoc,omitempty"`

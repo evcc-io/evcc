@@ -578,10 +578,11 @@ func (site *Site) DumpConfig() {
 			battery := dev.Instance()
 			isBattery := api.HasCap[api.Battery](battery)
 			hasCapacity := api.HasCap[api.BatteryCapacity](battery)
+			hasHealth := api.HasCap[api.BatteryHealth](battery)
 
 			site.log.INFO.Println(
 				meterCapabilities(fmt.Sprintf("battery %d", i+1), battery),
-				fmt.Sprintf("soc %s capacity %s", presence[isBattery], presence[hasCapacity]),
+				fmt.Sprintf("soc %s capacity %s soh %s", presence[isBattery], presence[hasCapacity], presence[hasHealth]),
 			)
 		}
 	}
@@ -797,6 +798,40 @@ func (site *Site) updatePvMeters() {
 	}
 }
 
+// batterySoh returns the battery state of health in %, nil if not available.
+// A failed read keeps the last known value.
+func (site *Site) batterySoh(i int, meter api.Meter, prev *float64) *float64 {
+	m, ok := api.Cap[api.BatteryHealth](meter)
+	if !ok {
+		return nil
+	}
+
+	soh, err := m.Soh()
+	if err != nil {
+		if errors.Is(err, api.ErrNotAvailable) {
+			return nil
+		}
+		site.log.ERROR.Printf("battery %d soh: %v", i+1, err)
+		return prev
+	}
+
+	if math.IsNaN(soh) || math.IsInf(soh, 0) || soh <= 0 {
+		site.log.DEBUG.Printf("battery %d soh: ignoring invalid value %v", i+1, soh)
+		return nil
+	}
+
+	// may exceed 100%, e.g. new batteries with more than their nominal capacity
+	return new(soh)
+}
+
+// usableCapacity adjusts the nominal capacity by the state of health, if known
+func usableCapacity(capacity float64, soh *float64) float64 {
+	if soh == nil {
+		return capacity
+	}
+	return capacity * *soh / 100
+}
+
 // updateBatteryMeters updates battery meters
 func (site *Site) updateBatteryMeters() {
 	if len(site.batteryMeters) == 0 {
@@ -816,9 +851,15 @@ func (site *Site) updateBatteryMeters() {
 			if err == nil {
 				mm[i].Soc = new(batSoc)
 
+				var prevSoh *float64
+				if i < len(prev) {
+					prevSoh = prev[i].Soh
+				}
+				mm[i].Soh = site.batterySoh(i, meter, prevSoh)
+
 				if bc, ok := api.Cap[api.BatteryCapacity](meter); ok {
 					if capacity, err := bc.Capacity(); err == nil {
-						mm[i].Capacity = new(capacity)
+						mm[i].Capacity = new(usableCapacity(capacity, mm[i].Soh))
 					} else if !errors.Is(err, api.ErrNotAvailable) {
 						site.log.ERROR.Printf("battery %d capacity: %v", i+1, err)
 					}
@@ -828,9 +869,9 @@ func (site *Site) updateBatteryMeters() {
 			} else {
 				site.log.ERROR.Printf("battery %d soc: %v", i+1, err)
 
-				// keep the last known soc and capacity, a failed read would otherwise count as 0%
+				// keep the last known soc, soh and capacity, a failed read would otherwise count as 0%
 				if i < len(prev) && prev[i].Soc != nil {
-					mm[i].Soc, mm[i].Capacity = prev[i].Soc, prev[i].Capacity
+					mm[i].Soc, mm[i].Soh, mm[i].Capacity = prev[i].Soc, prev[i].Soh, prev[i].Capacity
 				}
 			}
 		}

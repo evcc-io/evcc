@@ -45,9 +45,16 @@ type Battery interface {
 	Soc() (float64, error)
 }
 
-// BatteryCapacity provides a capacity in kWh
+// BatteryCapacity provides the static nominal capacity in kWh.
+// A device that provides the usable capacity instead must not implement BatteryHealth.
 type BatteryCapacity interface {
 	Capacity() (float64, error)
+}
+
+// BatteryHealth provides the battery state of health in % of the nominal capacity.
+// May exceed 100%, e.g. for new batteries. Must not be implemented if Capacity is the usable capacity.
+type BatteryHealth interface {
+	Soh() (float64, error)
 }
 
 // BatteryPowerLimiter provides max AC charge- and discharge power in W

@@ -318,6 +318,7 @@
       "returnEnergy": "Energie (rückwärts)",
       "singlePhase": "Einphasig",
       "soc": "Ladestand",
+      "soh": "Batteriegesundheit",
       "solarForecast": "PV-Vorhersage",
       "switchDevice": "Stromregelung",
       "temp": "Temperatur",
