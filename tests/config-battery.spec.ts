@@ -64,7 +64,7 @@ test.describe("battery meter", async () => {
     await card.getByRole("link", { name: "Configure now" }).click();
     await expectModalVisible(meterModal);
     await expect(meterModal.getByLabel("Title")).toHaveValue("Demo Battery");
-    await expect(meterModal.getByLabel("Battery capacity")).toBeFocused();
+    await expect(meterModal.getByLabel("Nominal capacity")).toBeFocused();
 
     // delete #1
     await meterModal.getByRole("button", { name: "Delete" }).click();

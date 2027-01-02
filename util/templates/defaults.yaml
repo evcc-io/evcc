@@ -76,6 +76,10 @@ params:
     example: 50
     type: float
     usages: ["vehicle", "battery"]
+  - name: capacity+battery # home battery, evcc derives the usable capacity from the state of health
+    description:
+      de: Nennkapazität
+      en: Nominal capacity
   - name: maxacpower
     unit: W
     description:
@@ -921,14 +925,14 @@ presets:
         en: Don't accept values older than this value
 
   battery-params:
-    - name: capacity
+    - name: capacity+battery
     - name: minsoc
     - name: maxsoc
     - name: maxchargepower
     - name: maxdischargepower
 
   battery-capacity:
-    - name: capacity
+    - name: capacity+battery
 
   battery-minmaxsoc:
     - name: minsoc

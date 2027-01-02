@@ -13,10 +13,6 @@ params:
     choice: ["tcpip", "rs485"]
     id: 1
   - preset: battery-params
-  - name: capacity
-    description:
-      de: Nennkapazität
-      en: Nominal capacity
   - name: minsoc+set
     help:
       de: ... Ohne Angabe gilt das Minimum des Herstellers. Eine am Gerät eingestellte Reserve wird überschrieben.

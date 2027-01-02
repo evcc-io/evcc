@@ -38,8 +38,8 @@ params:
   - name: capacity2
     unit: kWh
     description:
-      de: Akkukapazität der zweiten Batterie
-      en: Battery capacity of the second battery
+      de: Nennkapazität der zweiten Batterie
+      en: Nominal capacity of the second battery
     example: 50
     type: float
     usages: ["battery"]

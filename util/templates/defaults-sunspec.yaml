@@ -7,9 +7,6 @@ params:
         - 120:WRtg
         - 702:WMaxRtg
   - name: capacity+sunspec
-    description:
-      de: Nennkapazität
-      en: Nominal capacity
     default:
       source: sunspec
       value:

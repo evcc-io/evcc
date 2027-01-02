@@ -42,9 +42,6 @@ params:
       en: With two batteries, add a separate device for each. Battery control for both runs through battery 1.
   - preset: battery-params
   - name: capacity
-    description:
-      de: Nennkapazität
-      en: Nominal capacity
     default:
       source: modbus
       register:
