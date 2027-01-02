@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -169,6 +170,16 @@ func (lp *Loadpoint) GetPlan(targetTime time.Time, requiredDuration, preconditio
 		return nil
 	}
 
+	var available api.Rates
+	if lp.site != nil {
+		available = lp.site.LoadManagementPower(lp, targetTime)
+	}
+
+	return lp.planWithin(available, targetTime, requiredDuration, precondition, continuous)
+}
+
+// planWithin creates a charging plan, longer for what load management is expected to throttle below the available power (W)
+func (lp *Loadpoint) planWithin(available api.Rates, targetTime time.Time, requiredDuration, precondition time.Duration, continuous bool) api.Rates {
 	pc := precondition.String()
 	if precondition >= 7*24*time.Hour {
 		pc = "everything" // 168h, UI sentinel for max
@@ -185,7 +196,51 @@ func (lp *Loadpoint) GetPlan(targetTime time.Time, requiredDuration, preconditio
 		}
 	}
 
-	return lp.planner.Plan(requiredDuration, precondition, targetTime, continuous)
+	plan := lp.planner.Plan(requiredDuration, precondition, targetTime, continuous)
+
+	// plan longer for what load management is expected to throttle, as far as rates are known
+	minPower, maxPower := lp.EffectiveMinPower(), lp.PlanMaxPower()
+	if throttledDuration(plan, available, minPower, maxPower) <= 0 {
+		return plan
+	}
+
+	extend := func(slots int) time.Duration { return time.Duration(slots) * tariff.SlotDuration }
+
+	// the whole horizon's throttling covers any plan, find a sufficient extension:
+	// the shortest one, except for continuous plans that move to another window
+	limit := int(throttledDuration(available, available, minPower, maxPower)/tariff.SlotDuration) + 1
+	slots := sort.Search(limit, func(i int) bool {
+		plan := lp.planner.Plan(requiredDuration+extend(i), precondition, targetTime, continuous)
+		return throttledDuration(plan, available, minPower, maxPower) <= extend(i)
+	})
+
+	lp.log.TRACE.Printf("plan: load management extends plan by %v", extend(slots))
+
+	return lp.planner.Plan(requiredDuration+extend(slots), precondition, targetTime, continuous)
+}
+
+// throttledDuration returns the duration at max power the plan loses when limited to the available power (W).
+// Power below min power does not charge.
+func throttledDuration(plan, available api.Rates, minPower, maxPower float64) time.Duration {
+	var res time.Duration
+
+	for _, slot := range plan {
+		for _, r := range available {
+			overlap := min(slot.End.UnixNano(), r.End.UnixNano()) - max(slot.Start.UnixNano(), r.Start.UnixNano())
+			if overlap <= 0 || r.Value >= maxPower {
+				continue
+			}
+
+			var share float64
+			if r.Value > 0 && r.Value >= minPower {
+				share = r.Value / maxPower
+			}
+
+			res += time.Duration(float64(overlap) * (1 - share))
+		}
+	}
+
+	return res
 }
 
 // surplusDuration returns the part of the required duration that forecast surplus covers.

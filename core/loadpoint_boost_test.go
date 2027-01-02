@@ -24,6 +24,11 @@ type mockSite struct {
 	batterySoc        float64
 	prioritySoc       float64
 	surplus           api.Rates
+	available         api.Rates
+}
+
+func (m *mockSite) LoadManagementPower(loadpoint.API, time.Time) api.Rates {
+	return m.available
 }
 
 func (m *mockSite) SolarSurplus(loadpoint.API) api.Rates {

@@ -2,6 +2,7 @@ package site
 
 import (
 	"iter"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/loadpoint"
@@ -114,6 +115,8 @@ type API interface {
 	SetSolarAdjusted(bool)
 	// SolarSurplus returns the forecast solar power (W) left for the loadpoint
 	SolarSurplus(loadpoint.API) api.Rates
+	// LoadManagementPower returns the power (W) the circuits leave for the loadpoint's plan until the given time
+	LoadManagementPower(loadpoint.API, time.Time) api.Rates
 
 	//
 	// battery control
