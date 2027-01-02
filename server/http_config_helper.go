@@ -15,6 +15,7 @@ import (
 
 	"dario.cat/mergo"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/cmd/shutdown"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
@@ -214,7 +215,7 @@ const deviceTestTimeout = 15 * time.Second
 
 func startDeviceTimeout() (context.Context, context.CancelFunc, chan struct{}) {
 	done := make(chan struct{})
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(shutdown.Context())
 
 	go func() {
 		select {
@@ -316,6 +317,20 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 		if dev, ok := api.Cap[api.MeterReturnEnergy](instance); ok {
 			val, err := dev.ReturnEnergy()
 			makeResult("returnEnergy", val, err)
+		}
+	})
+
+	wg.Go(func() {
+		if dev, ok := api.Cap[api.MeterDemandPower](instance); ok {
+			val, err := dev.DemandPower()
+			makeResult("demandPower", val, err)
+		}
+	})
+
+	wg.Go(func() {
+		if dev, ok := api.Cap[api.MeterPeakPower](instance); ok {
+			val, err := dev.PeakPower()
+			makeResult("peakPower", val, err)
 		}
 	})
 

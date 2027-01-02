@@ -49,7 +49,7 @@
 /templates/definition/charger/homewizard.yaml @thierolm
 /templates/definition/charger/idm.yaml @mathiasmora
 /templates/definition/charger/innogy-ebox.yaml @DerAndereAndi
-/templates/definition/charger/iobroker.yaml @kscholty
+/templates/definition/charger/iobroker.yaml @Schimi1983 @kscholty
 /templates/definition/charger/kathrein.yaml @Dodi1968 @TheMagnetar
 /templates/definition/charger/keba-modbus-p40.yaml @crazyfx1
 /templates/definition/charger/keba-modbus.yaml @VolkerK62 @breiti @crazyfx1
@@ -323,10 +323,11 @@
 /templates/definition/meter/zendure-solarflow-battery.yaml @igotsoul
 /templates/definition/meter/zendure-solarflow-pro.yaml @404GamerNotFound @svenger87
 /templates/definition/tariff/aew.yaml @SchumacherFM
+/templates/definition/tariff/akkudoktor.yaml @nename0
 /templates/definition/tariff/amber.yaml @FrankvdAa @ross-w
 /templates/definition/tariff/api-akkudoktor-de.yaml @Glopix @RenatusRo
 /templates/definition/tariff/bkw.yaml @saimonsez
-/templates/definition/tariff/ckw.yaml @spasdev
+/templates/definition/tariff/ckw.yaml @fe0ix @spasdev
 /templates/definition/tariff/demo-co2-forecast.yaml @Maschga @terrorobe @tilalx
 /templates/definition/tariff/demo-dynamic-grid.yaml @Maschga @tilalx
 /templates/definition/tariff/demo-solar-forecast.yaml @Maschga @terrorobe @tilalx
@@ -400,6 +401,7 @@
 /templates/definition/vehicle/hyundai-us.yaml @marcusb
 /templates/definition/vehicle/hyundai.yaml @RustyDust @TMA84 @VolkerK62 @aldasilva0
 /templates/definition/vehicle/ioBroker.bmw.yaml @Chris685 @StefanSchoof @marcelGoerentz
+/templates/definition/vehicle/iobroker.yaml @Chris685
 /templates/definition/vehicle/iso15118.yaml @DerAndereAndi @kaindl
 /templates/definition/vehicle/jeep-stellantis.yaml @fwelvering
 /templates/definition/vehicle/jlr-datahub.yaml @Wulflord81

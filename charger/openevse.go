@@ -97,9 +97,8 @@ func NewOpenEVSE(ctx context.Context, uri, user, password string, phases1p3p boo
 		implement.Has(c, implement.PhaseSwitcher(c.phases1p3p))
 	}
 
-	// evcc does not cancel a device's context on shutdown, so release the
-	// claim through the shutdown hooks instead
-	shutdown.Register(conn.Close)
+	// the client releases its claim when ctx ends, on shutdown wait for it
+	shutdown.AfterFunc(ctx, conn.Close)
 
 	return c, nil
 }

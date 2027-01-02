@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -16,11 +17,11 @@ import (
 )
 
 func init() {
-	registry.Add("openwb", NewOpenWBFromConfig)
+	registry.AddCtx("openwb", NewOpenWBFromConfig)
 }
 
 // NewOpenWBFromConfig creates a new configurable meter
-func NewOpenWBFromConfig(other map[string]any) (api.Meter, error) {
+func NewOpenWBFromConfig(ctx context.Context, other map[string]any) (api.Meter, error) {
 	cc := struct {
 		mqtt.Config     `mapstructure:",squash"`
 		Topic           string
@@ -44,14 +45,14 @@ func NewOpenWBFromConfig(other map[string]any) (api.Meter, error) {
 	}
 
 	// timeout handler
-	h, err := plugin.NewMqtt(log, client, fmt.Sprintf("%s/system/%s", cc.Topic, openwb.TimestampTopic), cc.Timeout).StringGetter()
+	h, err := plugin.NewMqtt(ctx, log, client, fmt.Sprintf("%s/system/%s", cc.Topic, openwb.TimestampTopic), cc.Timeout).StringGetter()
 	if err != nil {
 		return nil, err
 	}
 	to := plugin.NewTimeoutHandler(h)
 
 	mq := func(s string, args ...any) *plugin.Mqtt {
-		return plugin.NewMqtt(log, client, fmt.Sprintf(s, args...), 0)
+		return plugin.NewMqtt(ctx, log, client, fmt.Sprintf(s, args...), 0)
 	}
 
 	var power func() (float64, error)
@@ -79,7 +80,7 @@ func NewOpenWBFromConfig(other map[string]any) (api.Meter, error) {
 
 	case "pv":
 		// first pv
-		configuredG, err := plugin.NewMqtt(log, client, fmt.Sprintf("%s/pv/1/%s", cc.Topic, openwb.PvConfigured), cc.Timeout).BoolGetter()
+		configuredG, err := plugin.NewMqtt(ctx, log, client, fmt.Sprintf("%s/pv/1/%s", cc.Topic, openwb.PvConfigured), cc.Timeout).BoolGetter()
 		if err != nil {
 			return nil, err
 		}
@@ -102,7 +103,7 @@ func NewOpenWBFromConfig(other map[string]any) (api.Meter, error) {
 		}
 
 	case "battery":
-		configuredG, err := plugin.NewMqtt(log, client, fmt.Sprintf("%s/housebattery/%s", cc.Topic, openwb.BatteryConfigured), cc.Timeout).BoolGetter()
+		configuredG, err := plugin.NewMqtt(ctx, log, client, fmt.Sprintf("%s/housebattery/%s", cc.Topic, openwb.BatteryConfigured), cc.Timeout).BoolGetter()
 		if err != nil {
 			return nil, err
 		}

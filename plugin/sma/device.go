@@ -1,6 +1,7 @@
 package sma
 
 import (
+	"context"
 	"maps"
 	"sync"
 	"sync/atomic"
@@ -18,7 +19,10 @@ type Device struct {
 	log      *util.Logger
 	values   *util.Monitor[map[sunny.ValueID]any]
 	password atomic.Value
-	once     sync.Once
+
+	mu     sync.Mutex
+	users  int
+	cancel context.CancelFunc
 }
 
 // SetPassword sets the password for device communication
@@ -27,8 +31,16 @@ func (d *Device) SetPassword(password string) {
 	d.Device.SetPassword(password)
 }
 
-// polled returns true if values have been received
+// polled returns true if the device is in use and values have been received
 func (d *Device) polled() bool {
+	d.mu.Lock()
+	users := d.users
+	d.mu.Unlock()
+
+	if users == 0 {
+		return false
+	}
+
 	select {
 	case <-d.values.Done():
 		return true
@@ -37,15 +49,41 @@ func (d *Device) polled() bool {
 	}
 }
 
-// Run starts the receive loop once per device
-func (d *Device) Run() {
-	d.once.Do(d.run)
+// Run starts the receive loop once per device. The loop ends when the last context using the device is done
+func (d *Device) Run(ctx context.Context) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.users++; d.users == 1 {
+		runCtx, cancel := context.WithCancel(context.Background())
+		d.cancel = cancel
+		go d.run(runCtx)
+	}
+
+	context.AfterFunc(ctx, d.release)
 }
 
-func (d *Device) run() {
-	for range time.Tick(5 * time.Second) {
-		if err := d.UpdateValues(); err != nil {
-			d.log.ERROR.Println(err)
+func (d *Device) release() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.users--; d.users == 0 {
+		d.cancel()
+	}
+}
+
+func (d *Device) run(ctx context.Context) {
+	tick := time.NewTicker(5 * time.Second)
+	defer tick.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if err := d.UpdateValues(); err != nil {
+				d.log.ERROR.Println(err)
+			}
 		}
 	}
 }

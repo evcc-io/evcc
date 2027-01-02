@@ -1,6 +1,9 @@
 package config
 
-import "sync"
+import (
+	"context"
+	"sync"
+)
 
 type Device[T any] interface {
 	Config() Named
@@ -12,6 +15,7 @@ type ConfigurableDevice[T any] interface {
 	ID() int
 	Properties() Properties
 	Update(map[string]any, T, ...func(*Config)) error
+	Replace(map[string]any, T, context.CancelFunc, ...func(*Config)) error
 	Delete() error
 }
 
@@ -43,12 +47,15 @@ type configurableDevice[T any] struct {
 	mu       sync.Mutex
 	config   *Config
 	instance T
+	cancel   context.CancelFunc
 }
 
-func NewConfigurableDevice[T any](config *Config, instance T) ConfigurableDevice[T] {
+// NewConfigurableDevice creates a device. cancel ends the context of the instance and may be nil.
+func NewConfigurableDevice[T any](config *Config, instance T, cancel context.CancelFunc) ConfigurableDevice[T] {
 	return &configurableDevice[T]{
 		config:   config,
 		instance: instance,
+		cancel:   cancel,
 	}
 }
 
@@ -86,8 +93,40 @@ func (d *configurableDevice[T]) Update(config map[string]any, instance T, opt ..
 	return nil
 }
 
+// Replace updates the config and swaps the instance, stopping the previous one
+func (d *configurableDevice[T]) Replace(config map[string]any, instance T, cancel context.CancelFunc, opt ...func(*Config)) error {
+	d.mu.Lock()
+	if err := d.config.Update(config, opt...); err != nil {
+		d.mu.Unlock()
+		return err
+	}
+	d.stop()
+	old := d.instance
+	d.instance = instance
+	d.cancel = cancel
+	named := d.config.Named()
+	topic := d.config.Class.String()
+	d.mu.Unlock()
+
+	// publish unlocked with the replaced instance, subscribers read the device
+	bus.Publish(topic, OpUpdate, NewStaticDevice(named, old))
+	return nil
+}
+
+// Delete deletes the config and stops the instance
 func (d *configurableDevice[T]) Delete() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.config.Delete()
+	if err := d.config.Delete(); err != nil {
+		return err
+	}
+	d.stop()
+	return nil
+}
+
+func (d *configurableDevice[T]) stop() {
+	if d.cancel != nil {
+		d.cancel()
+		d.cancel = nil
+	}
 }

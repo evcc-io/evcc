@@ -70,6 +70,19 @@ func TestInstanceParallelProbes(t *testing.T) {
 	require.NotContains(t, res, "power", "blocking getter must be abandoned")
 }
 
+type peakMeter struct{}
+
+func (m peakMeter) DemandPower() (float64, error) { return 381, nil }
+
+func (m peakMeter) PeakPower() (float64, error) { return 2589, nil }
+
+func TestInstanceGridPeak(t *testing.T) {
+	require.Equal(t, map[string]testResult{
+		"demandPower": {Value: 381.0},
+		"peakPower":   {Value: 2589.0},
+	}, testInstance(t.Context(), peakMeter{}))
+}
+
 // asleepVehicle returns api.ErrAsleep from its getters.
 type asleepVehicle struct{}
 

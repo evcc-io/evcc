@@ -1291,7 +1291,7 @@ func TestNewLoadpointFromConfigDisabledVehicle(t *testing.T) {
 		"vehicle": "vehicle",
 	})
 	require.NoError(t, err)
-	require.Nil(t, lp.defaultVehicle)
+	require.Nil(t, lp.getDefaultVehicle())
 
 	// disabled vehicle is filtered from instances
 	require.Empty(t, config.Instances(config.Vehicles().Devices()))
