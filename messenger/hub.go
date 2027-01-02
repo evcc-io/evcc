@@ -8,6 +8,7 @@ import (
 	"text/template"
 
 	"github.com/Masterminds/sprig/v3"
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/globalconfig"
 	"github.com/evcc-io/evcc/core/vehicle"
 	"github.com/evcc-io/evcc/util"
@@ -62,6 +63,21 @@ func NewHub(cc globalconfig.MessagingEvents, vv Vehicles) (*Hub, error) {
 	return h, nil
 }
 
+// senders reads the registry per event to follow messengers added, updated or deleted at runtime
+func (h *Hub) senders() []api.Messenger {
+	var res []api.Messenger
+	for _, dev := range config.Messengers().Devices() {
+		// a messenger disabled at runtime keeps its instance
+		if c, ok := dev.(config.ConfigurableDevice[api.Messenger]); ok && c.Properties().Disable {
+			continue
+		}
+		if inst := dev.Instance(); inst != nil {
+			res = append(res, inst)
+		}
+	}
+	return res
+}
+
 // apply applies the event template to the content to produce the actual message
 func (h *Hub) apply(ev Event, tmpl string) (string, error) {
 	attr := make(map[string]any)
@@ -110,8 +126,7 @@ func (h *Hub) Run(events <-chan Event) {
 	log := util.NewLogger("push")
 
 	for ev := range events {
-		// read per event to follow messengers added, updated or deleted at runtime
-		senders := config.Instances(config.Messengers().Devices())
+		senders := h.senders()
 		if len(senders) == 0 {
 			continue
 		}

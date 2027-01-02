@@ -2,6 +2,7 @@ package messenger
 
 import (
 	"testing"
+	"testing/synctest"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/globalconfig"
@@ -14,29 +15,28 @@ type testMessenger chan string
 func (m testMessenger) Send(title, msg string) { m <- msg }
 
 func TestHubFollowsRegistry(t *testing.T) {
-	hub, err := NewHub(globalconfig.MessagingEvents{"start": {Msg: "started"}}, nil)
-	require.NoError(t, err)
+	synctest.Test(t, func(t *testing.T) {
+		hub, err := NewHub(globalconfig.MessagingEvents{"start": {Msg: "started"}}, nil)
+		require.NoError(t, err)
 
-	events := make(chan Event)
-	done := make(chan struct{})
-	go func() {
-		hub.Run(events)
-		close(done)
-	}()
+		events := make(chan Event)
+		go hub.Run(events)
+		synctest.Wait()
 
-	// added after the hub started
-	sent := make(testMessenger, 1)
-	dev := config.NewStaticDevice[api.Messenger](config.Named{Name: "test"}, sent)
-	require.NoError(t, config.Messengers().Add(dev))
+		// added after the hub started
+		sent := make(testMessenger, 1)
+		dev := config.NewStaticDevice[api.Messenger](config.Named{Name: "test"}, sent)
+		require.NoError(t, config.Messengers().Add(dev))
 
-	events <- Event{Event: "start"}
-	require.Equal(t, "started", <-sent)
+		events <- Event{Event: "start"}
+		require.Equal(t, "started", <-sent)
 
-	require.NoError(t, config.Messengers().Delete("test"))
+		require.NoError(t, config.Messengers().Delete("test"))
 
-	events <- Event{Event: "start"}
-	close(events)
-	<-done
+		events <- Event{Event: "start"}
+		close(events)
+		synctest.Wait()
 
-	require.Empty(t, sent)
+		require.Empty(t, sent)
+	})
 }
