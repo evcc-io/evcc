@@ -62,9 +62,9 @@ const loginRequest = async (
       state.ok = true;
     }
     return { success: true, data };
-  } catch (e: any) {
+  } catch (e) {
     console.error("login request failed", e);
-    state.error = e.message || "Unexpected login error";
+    state.error = (e instanceof Error && e.message) || "Unexpected login error";
     return { success: false, error: state.error };
   } finally {
     state.loading = false;
@@ -106,9 +106,12 @@ export const performAuthLogout = async (providerId: string) => {
     } else {
       return { success: false, error: data?.error || "Logout failed" };
     }
-  } catch (e: any) {
+  } catch (e) {
     console.error("performAuthLogout failed", e);
-    return { success: false, error: e.message || "Unexpected logout error" };
+    return {
+      success: false,
+      error: (e instanceof Error && e.message) || "Unexpected logout error",
+    };
   }
 };
 
@@ -134,9 +137,9 @@ export const prepareAuthRedirect = async (state: AuthState, authId: string) => {
     state.code = data.code || null;
     state.expiry = data.expiry ? new Date(data.expiry) : null;
     return { success: true, data };
-  } catch (e: any) {
+  } catch (e) {
     console.error("prepareAuthRedirect failed", e);
-    state.error = e.message || "Unexpected login error";
+    state.error = (e instanceof Error && e.message) || "Unexpected login error";
     return { success: false, error: state.error };
   } finally {
     state.loading = false;

@@ -123,6 +123,28 @@ import "@h2d2/shopicons/es/regular/home";
 import { defineComponent, type PropType } from "vue";
 import { BATTERY_MODE, type UiLoadpoint } from "@/types/evcc";
 
+export type EnergyflowLoadpoint = Pick<
+	UiLoadpoint,
+	| "id"
+	| "icon"
+	| "displayTitle"
+	| "chargePower"
+	| "charging"
+	| "chargerFeatureHeating"
+	| "vehicleSoc"
+>;
+
+type PowerLabel =
+	| "pvProduction"
+	| "batteryDischarge"
+	| "gridImport"
+	| "unknownImport"
+	| "homePower"
+	| "batteryCharge"
+	| "pvExport"
+	| "unknownOutput"
+	| "loadpoints";
+
 export default defineComponent({
 	name: "Visualization",
 	components: { BatteryIcon, LabelBar, AnimatedNumber, VehicleIcon, QuestionIcon },
@@ -132,7 +154,7 @@ export default defineComponent({
 		selfPv: { type: Number, default: 0 },
 		selfBattery: { type: Number, default: 0 },
 		pvExport: { type: Number, default: 0 },
-		loadpoints: { type: Array as PropType<UiLoadpoint[]>, default: () => [] },
+		loadpoints: { type: Array as PropType<EnergyflowLoadpoint[]>, default: () => [] },
 		batterySoc: { type: Number },
 		batteryCharge: { type: Number, default: 0 },
 		batteryDischarge: { type: Number, default: 0 },
@@ -227,8 +249,8 @@ export default defineComponent({
 		updateElementWidth() {
 			this.width = this.$refs["site_progress"]?.getBoundingClientRect().width ?? 0;
 		},
-		labelBarProps(position: string, name: string, val?: number) {
-			const value = val === undefined ? (this as any)[name] : val;
+		labelBarProps(position: string, name: PowerLabel, val?: number) {
+			const value = val ?? (name === "loadpoints" ? 0 : this[name]);
 			const space = this.powerLabelAvailableSpace(value);
 			return {
 				value,

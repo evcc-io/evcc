@@ -117,6 +117,7 @@ import formatter from "@/mixins/formatter";
 import TariffChart from "./TariffChart.vue";
 import OptimizerAuto from "../MaterialIcon/OptimizerAuto.vue";
 import { defineComponent, type PropType } from "vue";
+import type { UiForecastSlot } from "@/types/evcc";
 import { type CURRENCY, type Rate, type SelectOption, type Slot } from "@/types/evcc";
 import { generateRateSlots, calculateCostRange } from "@/utils/tariffSlots";
 
@@ -138,7 +139,7 @@ export default defineComponent({
 		applyAll: Boolean,
 		possible: Boolean,
 		disabledHint: String,
-		tariff: Array,
+		tariff: Array as PropType<UiForecastSlot[]>,
 		formId: String,
 		title: String,
 		description: String,
@@ -171,7 +172,7 @@ export default defineComponent({
 		},
 		rates(): Rate[] {
 			if (this.tariff?.length) {
-				return this.tariff.map((slot: any) => ({
+				return this.tariff.map((slot) => ({
 					start: new Date(slot.start),
 					end: new Date(slot.end),
 					value: slot.value,

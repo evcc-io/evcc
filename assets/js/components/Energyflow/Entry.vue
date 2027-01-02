@@ -145,7 +145,11 @@ export default defineComponent({
 		powerUnit(newVal, oldVal) {
 			// force update if unit changes but not the value
 			if (newVal !== oldVal) {
-				(this.$refs["powerNumber"] as any).forceUpdate();
+				(
+					this.$refs["powerNumber"] as unknown as
+						| InstanceType<typeof AnimatedNumber>
+						| undefined
+				)?.forceUpdate();
 			}
 		},
 	},
@@ -171,7 +175,7 @@ export default defineComponent({
 				this.detailsTooltip
 			);
 		},
-		updateTooltip(instance: Tooltip | null, ref: any, content?: string[]) {
+		updateTooltip(instance: Tooltip | null, ref: unknown, content?: string[]) {
 			if (!Array.isArray(content) || !content.length) {
 				if (instance) {
 					instance.dispose();
@@ -180,6 +184,7 @@ export default defineComponent({
 			}
 			let newInstance = instance;
 			if (!newInstance) {
+				if (!(ref instanceof Element)) return null;
 				newInstance = new Tooltip(ref, { html: true, title: " " });
 			}
 			const html = `<div class="text-end">${content.join("<br/>")}</div>`;

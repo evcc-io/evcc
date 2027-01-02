@@ -16,7 +16,7 @@ export function fmtEnergy(
   energy: number = 0,
   step: number,
   fmtWh: InstanceType<typeof formatter>["fmtWh"],
-  zeroText: any
+  zeroText: string
 ) {
   if (energy === 0) {
     return zeroText;

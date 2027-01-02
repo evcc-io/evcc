@@ -3,6 +3,7 @@ import type { Meta, StoryFn } from "@storybook/vue3";
 import {
   SMART_COST_TYPE,
   CHARGE_MODE,
+  CURRENCY,
   CHARGER_STATUS_REASON,
   PHASE_ACTION,
   PV_ACTION,
@@ -113,7 +114,7 @@ const baseState = {
   tariffGrid: 0.144,
   tariffCo2: 252,
   tariffFeedIn: 0.08,
-  currency: "EUR",
+  currency: CURRENCY.EUR,
   multipleLoadpoints: false,
   gridConfigured: true,
   pvConfigured: true,

@@ -161,7 +161,7 @@ export default defineComponent({
 		fullscreenAvailable: () => {
 			const isSupported = document.fullscreenEnabled;
 			const isPwa =
-				(navigator as any).standalone ||
+				(navigator as Navigator & { standalone?: boolean }).standalone ||
 				window.matchMedia("(display-mode: standalone)").matches;
 			return isSupported && !isPwa && !isApp();
 		},

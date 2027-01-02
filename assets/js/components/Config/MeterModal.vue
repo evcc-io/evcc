@@ -288,7 +288,7 @@ export default defineComponent({
 				(p) =>
 					!CUSTOM_FIELDS.includes(p.Name) &&
 					(p.Usages && this.templateUsage
-						? p.Usages.includes(this.templateUsage as any)
+						? p.Usages.some((usage) => usage === this.templateUsage)
 						: true)
 			);
 

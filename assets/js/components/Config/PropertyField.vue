@@ -219,7 +219,13 @@ export default {
 		deviceClass: String,
 		usage: String,
 		hasDeviceError: { type: Function, default: () => false },
-		modelValue: [String, Number, Boolean, Object],
+		modelValue:
+			/** @type {import("vue").PropType<import("./DeviceModal").DeviceFieldValue>} */ ([
+				String,
+				Number,
+				Boolean,
+				Object,
+			]),
 		label: String,
 		serviceValues: { type: Array, default: () => [] },
 		serviceLoading: Boolean,

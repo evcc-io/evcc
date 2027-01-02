@@ -1,31 +1,25 @@
 import { computed, reactive } from "vue";
-import type { State } from "./types/evcc";
+import type { NotificationInput, State } from "./types/evcc";
 import { convertToUiLoadpoints } from "./uiLoadpoints";
 import { useDebouncedComputed } from "./utils/useDebouncedComputed";
 import { expandForecast, withSolarDetails } from "./utils/forecast";
 import settings from "./settings";
 
-function setProperty(obj: object, props: string[], value: any) {
-  const prop = props.shift();
-  // @ts-expect-error no-explicit-any
-  if (!obj[prop]) {
-    // @ts-expect-error no-explicit-any
-    obj[prop] = {};
-  }
-
-  if (!props.length) {
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      // @ts-expect-error no-explicit-any
-      obj[prop] = { ...obj[prop], ...value };
+function setProperty(obj: Record<string, unknown>, [prop, ...rest]: string[], value: unknown) {
+  if (prop === undefined) return;
+  const current = obj[prop];
+  if (rest.length) {
+    if (current && typeof current === "object") {
+      setProperty(current as Record<string, unknown>, rest, value);
     } else {
-      // @ts-expect-error no-explicit-any
-      obj[prop] = value;
+      obj[prop] = {};
+      setProperty(obj[prop] as Record<string, unknown>, rest, value);
     }
-    return;
+  } else if (value && typeof value === "object" && !Array.isArray(value)) {
+    obj[prop] = { ...(current as object), ...value };
+  } else {
+    obj[prop] = value;
   }
-
-  // @ts-expect-error no-explicit-any
-  setProperty(obj[prop], props, value);
 }
 
 const initialState: State = {
@@ -56,7 +50,7 @@ export interface Store {
   uiLoadpoints: typeof uiLoadpoints;
   uiForecast: typeof uiForecast;
   offline(value: boolean): void;
-  update(msg: any): void;
+  update(msg: Record<string, unknown> & { log?: NotificationInput }): void;
   reset(): void;
 }
 
@@ -70,27 +64,21 @@ const store: Store = {
   update(msg) {
     Object.keys(msg).forEach(function (k) {
       if (k === "log") {
-        window.app.raise(msg[k]);
+        if (msg.log) window.app.raise(msg.log);
       } else {
-        setProperty(state, k.split("."), msg[k]);
+        setProperty(state as unknown as Record<string, unknown>, k.split("."), msg[k]);
       }
     });
   },
   reset() {
     console.log("resetting state");
     // reset to initial state
-    Object.keys(initialState).forEach(function (k) {
+    const values = state as unknown as Record<string, unknown>;
+    Object.entries(initialState).forEach(function ([k, value]) {
       // connection state, only changed by explicit server messages
       if (k === "offline" || k === "apiReady") return;
 
-      // @ts-expect-error no-explicit-any
-      if (Array.isArray(initialState[k])) {
-        // @ts-expect-error no-explicit-any
-        state[k] = [];
-      } else {
-        // @ts-expect-error no-explicit-any
-        state[k] = undefined;
-      }
+      values[k] = Array.isArray(value) ? [] : undefined;
     });
   },
 };

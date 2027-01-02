@@ -338,7 +338,7 @@ export function forecastXAxes(
         lineStyle: { color: colors.muted || "", type: "solid" },
       },
     },
-  ];
+  ] satisfies [object, object];
 }
 
 // hidden value axis aligned with the category bands (slot i spans i-0.5..i+0.5)

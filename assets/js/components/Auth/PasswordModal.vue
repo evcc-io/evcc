@@ -81,6 +81,7 @@
 </template>
 
 <script lang="ts">
+import { isAxiosError } from "axios";
 import GenericModal from "../Helper/GenericModal.vue";
 import ErrorMessage from "../Helper/ErrorMessage.vue";
 import FormRow from "../Helper/FormRow.vue";
@@ -149,10 +150,13 @@ export default defineComponent({
 				};
 				await api.put("/auth/password", data);
 				this.loading = false;
-				(this.$refs["modal"] as any)?.close();
-			} catch (error: any) {
+				(
+					this.$refs["modal"] as unknown as InstanceType<typeof GenericModal> | undefined
+				)?.close();
+			} catch (error) {
 				console.error(error);
-				this.error = error.response.data;
+				const data = isAxiosError<string>(error) ? error.response?.data : undefined;
+				this.error = data ?? (error instanceof Error ? error.message : String(error));
 				this.showValidation = false;
 			} finally {
 				this.loading = false;

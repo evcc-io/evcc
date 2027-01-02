@@ -24,8 +24,8 @@
 </template>
 
 <script lang="ts">
-import type { PHASES } from "@/types/evcc";
 import { defineComponent, type PropType } from "vue";
+
 const MIN_ACTIVE_CURRENT = 1;
 
 export default defineComponent({
@@ -33,7 +33,7 @@ export default defineComponent({
 	props: {
 		offeredCurrent: { type: Number, default: 0 },
 		chargeCurrents: { type: Array as PropType<number[]> },
-		phasesActive: { type: Number as PropType<PHASES> },
+		phasesActive: Number,
 		phasesConfigured: { type: Number, default: 3 },
 		minCurrent: { type: Number, default: 6 },
 		maxCurrent: { type: Number, default: 16 },

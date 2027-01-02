@@ -32,7 +32,7 @@ import type { TariffType, CURRENCY } from "@/types/evcc";
 import DeviceCard from "./DeviceCard.vue";
 import DeviceTags from "./DeviceTags.vue";
 
-type ConfigTariff = {
+export type ConfigTariff = {
 	id: number;
 	name: string;
 	deviceTitle?: string;

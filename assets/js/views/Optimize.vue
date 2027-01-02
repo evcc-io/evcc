@@ -158,6 +158,7 @@
 </template>
 
 <script lang="ts">
+import { isAxiosError } from "axios";
 import { defineComponent } from "vue";
 import Header from "../components/Top/Header.vue";
 import Card from "../components/Helper/Card.vue";
@@ -354,9 +355,10 @@ export default defineComponent({
 				await api.post("optimizer/explain", null, {
 					params: { lang: this.$i18n.locale },
 				});
-			} catch (e: any) {
+			} catch (e) {
 				// relay errors come back as 502, which the api client leaves to the caller
-				this.explainError = e.response?.data?.error || e.message;
+				const data = isAxiosError<{ error?: string }>(e) ? e.response?.data : undefined;
+				this.explainError = data?.error || (e instanceof Error ? e.message : String(e));
 			}
 			this.explaining = false;
 		},

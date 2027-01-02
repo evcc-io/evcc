@@ -5,7 +5,7 @@ const RECONNECT_DELAY = 2000;
 export class OcppClient {
   private ws: WebSocket | null = null;
   private messageId = 0;
-  private pendingCallbacks = new Map<string, (response: any) => void>();
+  private pendingCallbacks = new Map<string, (response: unknown) => void>();
   private connected = false;
   private stationId: string;
   private serverUrl: string;
@@ -51,8 +51,8 @@ export class OcppClient {
     });
 
     ws.on("message", (data: WebSocket.Data) => {
-      const message = JSON.parse(data.toString());
-      this.handleMessage(message);
+      const message: unknown = JSON.parse(data.toString());
+      if (Array.isArray(message)) this.handleMessage(message);
     });
 
     ws.on("error", (error) => {
@@ -72,12 +72,12 @@ export class OcppClient {
     });
   }
 
-  private handleMessage(message: any[]) {
-    const messageType = message[0];
+  private handleMessage(message: unknown[]) {
+    const [messageType, messageId] = message;
+    if (typeof messageId !== "string") return;
 
     // Handle CallResult (3) - response to our calls
     if (messageType === 3) {
-      const messageId = message[1];
       const payload = message[2];
       const callback = this.pendingCallbacks.get(messageId);
       if (callback) {
@@ -87,8 +87,8 @@ export class OcppClient {
     }
     // Handle Call (2) - requests from server
     else if (messageType === 2) {
-      const messageId = message[1];
       const action = message[2];
+      if (typeof action !== "string") return;
       const payload = message[3];
       console.log(`[OCPP Client] Received ${action}:`, payload);
 
@@ -97,8 +97,8 @@ export class OcppClient {
     }
   }
 
-  private handleServerRequest(messageId: string, action: string, payload: any) {
-    let response: any = {};
+  private handleServerRequest(messageId: string, action: string, payload: unknown) {
+    let response: Record<string, unknown> = {};
 
     switch (action) {
       case "GetConfiguration":
@@ -127,7 +127,11 @@ export class OcppClient {
         break;
       case "TriggerMessage":
         // actually send the requested message so evcc's setup wait completes
-        switch (payload.requestedMessage) {
+        switch (
+          payload && typeof payload === "object" && "requestedMessage" in payload
+            ? payload.requestedMessage
+            : undefined
+        ) {
           case "StatusNotification":
             this.statusNotification(1, "Available");
             break;
@@ -145,11 +149,10 @@ export class OcppClient {
     }
 
     // Send CallResult
-    const responseMessage = [3, messageId, response];
-    this.send(responseMessage);
+    this.send([3, messageId, response]);
   }
 
-  private send(message: any): void {
+  private send(message: [2, string, string, object] | [3, string, object]): void {
     if (this.ws && this.connected) {
       const data = JSON.stringify(message);
       console.log(`[OCPP Client] Sending:`, data);
@@ -157,16 +160,15 @@ export class OcppClient {
     }
   }
 
-  private async call(action: string, payload: any): Promise<any> {
+  private async call(action: string, payload: object): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const messageId = (++this.messageId).toString();
-      const message = [2, messageId, action, payload];
 
       // Setup callback for response
       this.pendingCallbacks.set(messageId, resolve);
 
       // Send message
-      this.send(message);
+      this.send([2, messageId, action, payload]);
 
       // Timeout after 10 seconds
       setTimeout(() => {
@@ -178,7 +180,7 @@ export class OcppClient {
     });
   }
 
-  async bootNotification(model = "Simulator", vendor = "evcc-test"): Promise<any> {
+  async bootNotification(model = "Simulator", vendor = "evcc-test"): Promise<unknown> {
     return this.call("BootNotification", {
       chargePointModel: model,
       chargePointVendor: vendor,
@@ -191,7 +193,7 @@ export class OcppClient {
     connectorId: number,
     status: string,
     errorCode = "NoError"
-  ): Promise<any> {
+  ): Promise<unknown> {
     return this.call("StatusNotification", {
       connectorId,
       status,
@@ -200,7 +202,7 @@ export class OcppClient {
     });
   }
 
-  async meterValues(connectorId: number, power: number, energy: number): Promise<any> {
+  async meterValues(connectorId: number, power: number, energy: number): Promise<unknown> {
     return this.call("MeterValues", {
       connectorId,
       meterValue: [

@@ -1,4 +1,4 @@
-import type { AxiosResponse } from "axios";
+import { isAxiosError, type AxiosResponse } from "axios";
 import sleep from "@/utils/sleep";
 import { ADMIN_PASSWORD_REQUIRED } from "../DeviceModal/index";
 import { reportValidityInModal } from "./reportValidityInModal";
@@ -8,7 +8,7 @@ export type TestState = {
   isSuccess: boolean;
   isError: boolean;
   isRunning: boolean;
-  result: Record<string, any> | null;
+  result: Record<string, unknown> | null;
   error: string | null;
   errorLine: number | null;
 };
@@ -27,7 +27,7 @@ const MIN_TEST_DURATION = 500;
 
 export const performTest = async (
   state: TestState,
-  api: () => Promise<AxiosResponse<any, any>>,
+  api: () => Promise<Pick<AxiosResponse<Record<string, unknown>>, "status" | "data">>,
   form: HTMLElement | undefined
 ) => {
   if (form && !reportValidityInModal(form as HTMLFormElement)) return false;
@@ -45,20 +45,20 @@ export const performTest = async (
     state.error = null;
     state.errorLine = null;
     for (const [key, value] of Object.entries(res.data)) {
-      const { error } = value as { error?: string };
-      if (error) {
+      if (value && typeof value === "object" && "error" in value && value.error) {
         state.isError = true;
-        state.error = `${key}: ${error}`;
+        state.error = `${key}: ${value.error}`;
         return false;
       }
     }
     state.isSuccess = true;
     state.result = res.data;
     return true;
-  } catch (e: any) {
+  } catch (e) {
     state.isError = true;
-    state.error = e.response?.data?.error || e.message;
-    state.errorLine = e.response?.data?.line || null;
+    const data = isAxiosError<{ error?: string; line?: number }>(e) ? e.response?.data : undefined;
+    state.error = data?.error || (e instanceof Error ? e.message : String(e));
+    state.errorLine = data?.line || null;
   } finally {
     const elapsed = Date.now() - startTime;
     const remainingTime = MIN_TEST_DURATION - elapsed;

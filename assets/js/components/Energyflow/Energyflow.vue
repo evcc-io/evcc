@@ -311,7 +311,7 @@
 
 <script lang="ts">
 import "@h2d2/shopicons/es/filled/square";
-import Visualization from "./Visualization.vue";
+import Visualization, { type EnergyflowLoadpoint } from "./Visualization.vue";
 import Entry from "./Entry.vue";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
 import AnimatedNumber from "../Helper/AnimatedNumber.vue";
@@ -326,7 +326,6 @@ import {
 	type Meter,
 	type CURRENCY,
 	type UiForecast,
-	type UiLoadpoint,
 } from "@/types/evcc";
 
 export default defineComponent({
@@ -347,11 +346,11 @@ export default defineComponent({
 		ext: { type: Array as PropType<Meter[]>, default: () => [] },
 		consumers: { type: Array as PropType<Meter[]>, default: () => [] },
 		pvPower: { type: Number, default: 0 },
-		loadpoints: { type: Array as PropType<UiLoadpoint[]>, default: () => [] },
+		loadpoints: { type: Array as PropType<EnergyflowLoadpoint[]>, default: () => [] },
 		batteryConfigured: { type: Boolean },
 		battery: { type: Object as PropType<Battery> },
 		batteryDischargeControl: { type: Boolean },
-		batteryGridChargeLimit: { type: Number },
+		batteryGridChargeLimit: { type: Number as PropType<number | null> },
 		batteryGridChargeActive: { type: Boolean },
 		batteryMode: { type: String as PropType<BATTERY_MODE> },
 		optimizerAutomatic: { type: String as PropType<OPTIMIZER_AUTOMATIC> },
@@ -530,13 +529,14 @@ export default defineComponent({
 			);
 		},
 		batteryGridChargeLimitFmt() {
-			if (!this.batteryGridChargeLimitSet) {
+			const limit = this.batteryGridChargeLimit;
+			if (!this.batteryGridChargeLimitSet || limit == null) {
 				return undefined;
 			}
 			if (this.smartCostCo2) {
-				return this.fmtCo2Short(this.batteryGridChargeLimit);
+				return this.fmtCo2Short(limit);
 			}
-			return this.fmtPricePerKWh(this.batteryGridChargeLimit, this.currency, true);
+			return this.fmtPricePerKWh(limit, this.currency, true);
 		},
 		solarForecastExists() {
 			return !!this.forecast?.solar;

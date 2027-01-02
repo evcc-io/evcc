@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { isAxiosError } from "axios";
 import api from "./api";
 
 const restart = reactive({
@@ -12,9 +13,9 @@ export async function performRestart() {
   restart.navigateHomeAfterRestart = false;
   try {
     await api.post("/system/shutdown");
-  } catch (e: any) {
+  } catch (e) {
     // connection may drop before response
-    if (e.response?.status < 500) {
+    if (isAxiosError(e) && e.response && e.response.status < 500) {
       restart.restarting = false;
       alert(`Unable to restart server. ${e}`);
     }

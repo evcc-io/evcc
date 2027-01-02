@@ -229,7 +229,9 @@ export default defineComponent({
 
 			const result = await performAuthLogout(this.providerId);
 			if (result.success) {
-				(this.$refs["modal"] as any)?.close();
+				(
+					this.$refs["modal"] as unknown as InstanceType<typeof GenericModal> | undefined
+				)?.close();
 			} else {
 				this.logoutError = result.error || this.$t("authProviders.logoutFailed");
 			}

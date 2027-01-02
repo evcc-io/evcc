@@ -10,7 +10,9 @@ afterAll(() => setTimeZone(undefined));
 
 // minimal $t/$te that walk en.json so tests assert on real English text
 const lookup = (key: string): string | undefined => {
-  const v = key.split(".").reduce<any>((o, k) => o?.[k], en);
+  const v = key
+    .split(".")
+    .reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], en);
   return typeof v === "string" ? v : undefined;
 };
 config.global.mocks["$t"] = (key: string) => lookup(key) ?? key;

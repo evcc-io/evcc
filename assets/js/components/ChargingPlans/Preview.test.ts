@@ -9,7 +9,7 @@ afterAll(() => setTimeZone(undefined));
 const hour = (date: Date) => dateParts(date).hour;
 
 config.global.mocks["$i18n"] = { locale: "de-DE" };
-config.global.mocks["$t"] = (a: any) => a;
+config.global.mocks["$t"] = (a: unknown) => a;
 
 describe("basics", () => {
   const DATE_START = new Date("2023-01-11T11:00:00+01:00");
