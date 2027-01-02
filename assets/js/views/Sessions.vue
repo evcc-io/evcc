@@ -151,6 +151,7 @@
 						:vehicleFilter="vehicleFilter"
 						:loadpointFilter="loadpointFilter"
 						:currency="currency"
+						:has-pv="hasPv"
 						@show-session="showDetails"
 					/>
 				</Card>
@@ -278,6 +279,9 @@ export default defineComponent({
 		},
 		currency() {
 			return store.state.currency || CURRENCY.EUR;
+		},
+		hasPv(): boolean {
+			return !!store.state.pv?.length;
 		},
 		energyTitle() {
 			return this.$t("sessions.chartTitle.energy");
