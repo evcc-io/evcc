@@ -45,3 +45,39 @@ func TestOptionalConfig(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Nil(t, s)
 }
+
+func TestConfigRange(t *testing.T) {
+	min, max := 0.0, 1000.0
+
+	c := Config{
+		Source: "default",
+		Other:  map[string]any{"value": "42"},
+		Range:  &NumericRange{Min: &min, Max: &max},
+	}
+
+	g, err := c.FloatGetter(t.Context())
+	assert.NoError(t, err)
+	v, err := g()
+	assert.NoError(t, err)
+	assert.Equal(t, 42.0, v)
+
+	i, err := c.IntGetter(t.Context())
+	assert.NoError(t, err)
+	iv, err := i()
+	assert.NoError(t, err)
+	assert.Equal(t, int64(42), iv)
+
+	c.Other["value"] = "100000"
+
+	g, err = c.FloatGetter(t.Context())
+	assert.NoError(t, err)
+	_, err = g()
+	assert.Error(t, err)
+
+	c.Other["value"] = "-1"
+
+	g, err = c.FloatGetter(t.Context())
+	assert.NoError(t, err)
+	_, err = g()
+	assert.Error(t, err)
+}

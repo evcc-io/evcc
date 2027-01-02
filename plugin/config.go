@@ -54,7 +54,24 @@ type (
 // Config is the general plugin config
 type Config struct {
 	Source string
+	Range  *NumericRange  // optional plausibility bound, any source
 	Other  map[string]any `mapstructure:",remain" yaml:",inline"`
+}
+
+// NumericRange restricts a numeric getter's result to a plausible range.
+// A value outside the range is treated like a failed read.
+type NumericRange struct {
+	Min, Max *float64
+}
+
+func (r *NumericRange) check(v float64) error {
+	if r.Min != nil && v < *r.Min {
+		return fmt.Errorf("value %.5g below minimum %.5g", v, *r.Min)
+	}
+	if r.Max != nil && v > *r.Max {
+		return fmt.Errorf("value %.5g above maximum %.5g", v, *r.Max)
+	}
+	return nil
 }
 
 func plugin[T any](typ string, ctx context.Context, config *Config) (T, error) {
@@ -92,7 +109,21 @@ func (c *Config) IntGetter(ctx context.Context) (func() (int64, error), error) {
 		return nil, err
 	}
 
-	return prov.IntGetter()
+	get, err := prov.IntGetter()
+	if err != nil || c.Range == nil {
+		return get, err
+	}
+
+	return func() (int64, error) {
+		v, err := get()
+		if err != nil {
+			return 0, err
+		}
+		if err := c.Range.check(float64(v)); err != nil {
+			return 0, err
+		}
+		return v, nil
+	}, nil
 }
 
 func (c *Config) FloatGetter(ctx context.Context) (func() (float64, error), error) {
@@ -101,7 +132,21 @@ func (c *Config) FloatGetter(ctx context.Context) (func() (float64, error), erro
 		return nil, err
 	}
 
-	return prov.FloatGetter()
+	get, err := prov.FloatGetter()
+	if err != nil || c.Range == nil {
+		return get, err
+	}
+
+	return func() (float64, error) {
+		v, err := get()
+		if err != nil {
+			return 0, err
+		}
+		if err := c.Range.check(v); err != nil {
+			return 0, err
+		}
+		return v, nil
+	}, nil
 }
 
 func (c *Config) StringGetter(ctx context.Context) (func() (string, error), error) {

@@ -36,6 +36,24 @@ as `if type == "object" and .result == true then . else error("write rejected") 
 Returning `false` alone does not fail a write. A configured JSON transform also
 rejects empty or non-JSON responses; setters without transforms still accept them.
 
+## Plausibility Range
+
+Any numeric getter, regardless of source, accepts an optional `range: { min, max }`
+on the plugin config (`plugin.Config.Range`). A value outside the range is treated
+like a failed read (error, not zero), e.g. to reject sentinel/overflow glitches on
+noisy transports:
+
+```yaml
+energy:
+  source: modbus
+  register: { address: 31104, type: holding, decode: uint32 }
+  scale: 0.1
+  range: { min: 0, max: 1000000 }
+```
+
+This is independent of the `valid` source (`plugin/valid.go`), which gates a
+reading on a separate boolean signal rather than bounding the value itself.
+
 ## Template-Based Device Configuration
 
 Devices can be defined entirely via YAML templates using plugins:
