@@ -205,8 +205,7 @@ func (d *Discoverer) ReadValues(uri, password string, value measurement.Value) (
 	// parallel reads share one login
 	key := addr.IP.String() + "\x00" + password
 
-	// an SMA datapoint only needs a single request
-	request, single := value.Request()
+	request, single := ownRequest(value)
 	if single {
 		key += fmt.Sprintf("\x00%04X:%04X", request.Object, request.First)
 	}

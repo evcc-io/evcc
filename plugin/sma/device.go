@@ -195,14 +195,40 @@ func (d *Device) Values() (map[measurement.Value]float64, error) {
 	return res, err
 }
 
-// ValuesFor returns the most recent values including the given one. Datapoints not part of the update are read from the device
+// ValuesFor returns the most recent values including the given one. Values not part of the update are read from the device
 func (d *Device) ValuesFor(value measurement.Value) (map[measurement.Value]float64, error) {
 	// energy meters don't answer requests
-	if r, ok := value.Request(); ok && !d.EnergyMeter && !slices.Contains(measurement.Requests, r) {
+	if r, ok := ownRequest(value); ok && !d.EnergyMeter {
 		return d.readRequest(r)
 	}
 
 	return d.Values()
+}
+
+// AllValues returns the most recent values including those not part of the update
+func (d *Device) AllValues() (map[measurement.Value]float64, error) {
+	res, err := d.Values()
+	if err != nil || d.EnergyMeter {
+		return res, err
+	}
+
+	for _, r := range measurement.ExtraRequests {
+		values, err := d.readRequest(r)
+		if err != nil {
+			// devices don't support all ranges
+			d.log.TRACE.Println(err)
+			continue
+		}
+		maps.Copy(res, values)
+	}
+
+	return res, nil
+}
+
+// ownRequest returns the request for a value that is not part of the update
+func ownRequest(value measurement.Value) (measurement.Request, bool) {
+	r, ok := value.Request()
+	return r, ok && !slices.Contains(measurement.Requests, r)
 }
 
 func (d *Device) readRequest(r measurement.Request) (map[measurement.Value]float64, error) {

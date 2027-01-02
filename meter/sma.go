@@ -114,7 +114,10 @@ func NewSMA(ctx context.Context, uri, password, iface string, serial uint32, sca
 		implement.Has(sm, implement.MaxACPowerGetter(maxACPower))
 	}
 
-	if !isHybridInverter {
+	if isInverter && usage == "grid" {
+		implement.Has(sm, implement.PhaseCurrents(sm.gridCurrents))
+		implement.Has(sm, implement.PhasePowers(sm.gridPowers))
+	} else if !isHybridInverter {
 		implement.Has(sm, implement.PhaseCurrents(sm.currents))
 		implement.Has(sm, implement.PhasePowers(sm.powers))
 	}
@@ -269,6 +272,59 @@ func (sm *SMA) powers() (float64, float64, float64, error) {
 	return sm.scale * res[0], sm.scale * res[1], sm.scale * res[2], err
 }
 
+// gridCurrents implements the api.PhaseCurrents interface for the grid meter of an inverter
+func (sm *SMA) gridCurrents() (float64, float64, float64, error) {
+	values, err := sm.device.Values()
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	p1, p2, p3, err := gridPowers(values)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	var res [3]float64
+	for i, p := range []float64{p1, p2, p3} {
+		current, ok := values["Metering.GridMs.A.phs"+gridPhases[i]]
+		if !ok {
+			return 0, 0, 0, api.ErrNotAvailable
+		}
+		// unsigned
+		res[i] = util.SignFromPower(current, p)
+	}
+
+	return res[0], res[1], res[2], nil
+}
+
+// gridPowers implements the api.PhasePowers interface for the grid meter of an inverter
+func (sm *SMA) gridPowers() (float64, float64, float64, error) {
+	values, err := sm.device.Values()
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	return gridPowers(values)
+}
+
+// gridPhases are the suffixes of the SMA channel names
+var gridPhases = [3]measurement.Value{"A", "B", "C"}
+
+// gridPowers returns import minus export, not all inverters provide it per phase
+func gridPowers(values map[measurement.Value]float64) (float64, float64, float64, error) {
+	var res [3]float64
+	for i, phase := range gridPhases {
+		imp, okImp := values["Metering.GridMs.WIn.phs"+phase]
+		exp, okExp := values["Metering.GridMs.W.phs"+phase]
+		if !okImp || !okExp {
+			return 0, 0, 0, api.ErrNotAvailable
+		}
+		res[i] = imp - exp
+	}
+
+	return res[0], res[1], res[2], nil
+}
+
 // maxACPower returns the inverter's nominal max active power (LRI 0x411E)
 func (sm *SMA) maxACPower() float64 {
 	values, err := sm.device.Values()
@@ -327,7 +383,7 @@ func (sm *SMA) Diagnose() {
 	fmt.Fprintf(w, "  EnergyMeter:\t%v\n", sm.device.IsEnergyMeter())
 	fmt.Fprintln(w)
 
-	if values, err := sm.device.Values(); err == nil {
+	if values, err := sm.device.AllValues(); err == nil {
 		for _, id := range slices.Sorted(maps.Keys(values)) {
 			fmt.Fprintf(w, "  %s:\t%s %s\n", id, strconv.FormatFloat(values[id], 'f', -1, 64), id.Unit())
 		}
