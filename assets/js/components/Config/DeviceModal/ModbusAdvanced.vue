@@ -89,7 +89,7 @@ import FormRow from "../FormRow.vue";
 import PropertyField from "../PropertyField.vue";
 import PropertyCertField from "../PropertyCertField.vue";
 
-type Encryption = "none" | "tls" | "verified";
+type Encryption = "none" | "tls" | "insecure";
 
 export default defineComponent({
 	name: "ModbusAdvanced",
@@ -116,11 +116,11 @@ export default defineComponent({
 		encryption: {
 			get(): Encryption {
 				if (!this.tls) return "none";
-				return this.insecure ? "tls" : "verified";
+				return this.insecure ? "insecure" : "tls";
 			},
 			set(value: Encryption) {
 				this.$emit("update:tls", value !== "none");
-				this.$emit("update:insecure", value === "tls");
+				this.$emit("update:insecure", value === "insecure");
 			},
 		},
 		encryptionOptions() {
@@ -131,14 +131,14 @@ export default defineComponent({
 					name: this.$t("config.modbus.encryptionValueNone"),
 				},
 				{
-					id: "modbusEncryptionVerified",
-					value: "verified",
-					name: this.$t("config.modbus.encryptionValueVerified"),
-				},
-				{
 					id: "modbusEncryptionTls",
 					value: "tls",
 					name: this.$t("config.modbus.encryptionValueTls"),
+				},
+				{
+					id: "modbusEncryptionInsecure",
+					value: "insecure",
+					name: this.$t("config.modbus.encryptionValueInsecure"),
 				},
 			];
 		},
@@ -146,7 +146,7 @@ export default defineComponent({
 			const hints: Record<Encryption, string> = {
 				none: this.$t("config.modbus.encryptionHintNone"),
 				tls: this.$t("config.modbus.encryptionHintTls"),
-				verified: this.$t("config.modbus.encryptionHintVerified"),
+				insecure: this.$t("config.modbus.encryptionHintInsecure"),
 			};
 			return hints[this.encryption];
 		},
