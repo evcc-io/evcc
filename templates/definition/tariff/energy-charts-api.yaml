@@ -11,7 +11,8 @@ requirements:
     en: "Day-ahead forecast of energy prices on the exchange. Provided by Fraunhofer ISE. No prior registration for [api.energy-charts.info](https://api.energy-charts.info/) necessary. Can be used for dynamic electricity tariffs, for example, where the supplier does not yet offer a price forecast on the customer interface. The API always returns prices in EUR/MWh, even for bidding zones with a different local currency (e.g. DK1, DK2, HU, NO2, PL, SE4). For these zones the exchange rate must be applied manually via the `formula` field (e.g. `price * 11.2`)."
   evcc: ["skiptest"]
 group: price
-countries: ["EU"]
+countries:
+  ["AT", "BE", "CH", "CZ", "DE", "DK", "FR", "HU", "IT", "LU", "NL", "NO", "PL", "SE", "SI"]
 protocols: [http]
 cloud: true
 params:
@@ -55,8 +56,9 @@ render: |
     uri: https://api.energy-charts.info/price?bzn={{ .bzn }}&end={{ `{{ addDate now 0 0 1 | date "2006-01-02" }}` }}
     cache: 1h
     jq: |
-      [.unix_seconds, .price] | transpose | map({
-        "start": .[0] | todate,
-        "end":   .[0]+900 | todate,
-        "value": .[1]/1000
-      }) | tostring
+      [.unix_seconds, .price] | transpose
+      | until(.[-1][1] != null; if length == 0 then error("no prices") else .[:-1] end)
+      | [foreach .[] as [$ts, $price] (null; if $price != null then {value: ($price/1000)} elif . then .estimate = true else . end; select(. != null) | {
+        "start": $ts | todate,
+        "end":   $ts+900 | todate
+      } + .)] | tostring

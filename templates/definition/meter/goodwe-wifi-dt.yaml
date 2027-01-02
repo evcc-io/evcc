@@ -12,17 +12,22 @@ params:
   - name: usage
     choice: ["pv"]
   - name: host
+  - name: timeout
+    default: 2s
+    advanced: true
 render: |
   type: custom
   power:
     source: aa55udp
     host: {{ .host }}
+    timeout: {{ .timeout }}
     register:
       address: 30127
       decode: int32
   energy:
     source: aa55udp
     host: {{ .host }}
+    timeout: {{ .timeout }}
     register:
       address: 30145
       decode: uint32

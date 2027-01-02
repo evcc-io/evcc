@@ -70,6 +70,7 @@
 				@mousedown="changeLimitSocStart"
 				@touchstart="changeLimitSocStart"
 				@input="movedLimitSoc"
+				@change="saveLimitSoc"
 				@mouseup="changeLimitSocEnd"
 				@touchend="changeLimitSocEnd"
 			/>
@@ -313,13 +314,11 @@ export default defineComponent({
 			this.dragging = true;
 			e.stopPropagation();
 		},
-		changeLimitSocEnd(e: Event) {
+		changeLimitSocEnd() {
 			this.dragging = false;
-			const value = parseInt((e.target as HTMLInputElement).value, 10);
-			// value changed
-			if (value !== this.effectiveLimitSoc) {
-				this.$emit("limit-soc-updated", value);
-			}
+		},
+		saveLimitSoc(e: Event) {
+			this.$emit("limit-soc-updated", parseInt((e.target as HTMLInputElement).value, 10));
 		},
 		movedLimitSoc(e: Event) {
 			const value = parseInt((e.target as HTMLInputElement).value, 10);
@@ -327,7 +326,8 @@ export default defineComponent({
 			const minLimit = this.heating ? this.lowerBound : 5;
 			if (value < minLimit) {
 				(e.target as HTMLInputElement).value = minLimit.toString();
-				this.selectedLimitSoc = value;
+				this.selectedLimitSoc = minLimit;
+				this.$emit("limit-soc-drag", minLimit);
 				e.preventDefault();
 				return false;
 			}

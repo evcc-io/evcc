@@ -120,6 +120,21 @@ components:
         gridExportLimit:
           description: Static grid export power limit in W used as optimizer constraint, 0 = disabled. An active HEMS curtailment takes precedence.
           type: number
+        gridPeak:
+          description: Highest 15-min average grid import of the current month in W.
+          type: number
+        gridPeakDays:
+          description: Highest 15-min average grid import per day of the current month in W, starting with the 1st.
+          type: array
+          items:
+            type: number
+            nullable: true
+        gridPeakBaseline:
+          description: Floor in W of the grid import peak target, 0 = disabled.
+          type: number
+        gridPeakTarget:
+          description: Active grid import target in W from baseline and month's peak, 0 = none or suspended by fast charging.
+          type: number
         profilePercentile:
           description: Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average.
           type: number
@@ -225,7 +240,7 @@ components:
           description: Home battery is allowed to discharge to the grid (experimental).
           type: boolean
         solarAdjusted:
-          description: Solar forecast is adjusted to real production data (experimental).
+          description: Solar forecast is adjusted to real production data.
           type: boolean
         batteryGridChargeLimit:
           description: Price or emission limit for charging the home battery from grid.
@@ -273,6 +288,11 @@ components:
         authDisabled:
           description: Authentication is disabled.
           type: boolean
+        disabledServices:
+          description: Network services disabled by flag or environment variable.
+          type: array
+          items:
+            type: string
         config:
           description: Path of the evcc configuration file.
           type: string
@@ -287,6 +307,9 @@ components:
           description: OCPP forwarder rules and upstream connection status.
         optimizer:
           description: Battery optimizer is enabled.
+          type: boolean
+        optimizerSelfHosted:
+          description: Optimizer uses a custom OPTIMIZER_URI instead of optimizer.evcc.io.
           type: boolean
         optimizerAutomatic:
           $ref: "#/components/schemas/OptimizerAutomatic"
@@ -461,6 +484,9 @@ components:
         maxSoc:
           description: Maximum soc (charge limit) in % as configured on the device.
           type: number
+        efficiency:
+          description: "Round trip efficiency (0-1) that battery price and optimizer calculate with: metered, at most 0.9, or the default 0.9."
+          type: number
         suggestion:
           $ref: "#/components/schemas/BatterySuggestion"
           description: Battery optimizer suggestion.
@@ -533,6 +559,7 @@ components:
         - unknown
         - waitingforauthorization
         - disconnectrequired
+        - waitingforcharger
     Circuit:
       description: A load management circuit limiting power and current of its assigned loadpoints.
       type: object
@@ -663,13 +690,17 @@ components:
       description: Expected solar production energy of a day.
       type: object
       properties:
+        ts:
+          description: Start of the day in unix seconds.
+          type: number
         energy:
-          description: Expected production energy in kWh.
+          description: Expected production energy in Wh. Today counts from now on.
           type: number
         complete:
-          description: Forecast data covers the whole day.
+          description: Forecast data reaches the end of the day.
           type: boolean
       required:
+        - ts
         - energy
         - complete
     FatalError:
@@ -702,8 +733,13 @@ components:
           items:
             $ref: "#/components/schemas/ForecastSlot"
         solar:
+          description: Solar production forecast. Expected power over time. Adjusted to real production data if enabled.
+          type: array
+          items:
+            $ref: "#/components/schemas/TimeseriesEntry"
+        solarDetails:
           $ref: "#/components/schemas/SolarDetails"
-          description: Solar production forecast.
+          description: Solar production forecast per day.
         planner:
           description: Charging cost forecast used by the plan optimizer per time slot.
           type: array
@@ -1867,26 +1903,17 @@ components:
         - priceforecast
         - pricestatic
     SolarDetails:
-      description: Solar production forecast.
+      description: Solar production forecast per day.
       type: object
       properties:
         scale:
           description: Correction factor applied to the forecast based on past production.
           type: number
-        today:
-          $ref: "#/components/schemas/EnergyByDay"
-          description: Expected production today.
-        tomorrow:
-          $ref: "#/components/schemas/EnergyByDay"
-          description: Expected production tomorrow.
-        dayAfterTomorrow:
-          $ref: "#/components/schemas/EnergyByDay"
-          description: Expected production the day after tomorrow.
-        timeseries:
-          description: Expected production power over time.
+        days:
+          description: Expected production per day, starting today. Adjusted to real production data if enabled.
           type: array
           items:
-            $ref: "#/components/schemas/TimeseriesEntry"
+            $ref: "#/components/schemas/EnergyByDay"
     Sponsor:
       description: Sponsorship status.
       type: object
@@ -2049,6 +2076,9 @@ components:
             type: string
         capacity:
           description: Usable battery capacity in kWh.
+          type: number
+        efficiency:
+          description: Learned charge efficiency, 0.9 means 90%. Above 1 if the configured capacity is too high, missing until learned.
           type: number
         phases:
           description: Maximum number of phases supported by the vehicle. Zero means unknown.

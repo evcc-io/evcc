@@ -30,7 +30,7 @@
 							v-model.number="selectedLimit"
 							class="form-select form-select-sm"
 							:class="{ disabled: !active }"
-							:disabled="!!disabledHint"
+							:disabled="!!disabledHint || togglePending"
 							:aria-label="limitLabel"
 							@change="changeLimit"
 						>
@@ -165,6 +165,10 @@ export default defineComponent({
 		};
 	},
 	computed: {
+		// server has not confirmed the toggle yet, a limit sent now could be overtaken
+		togglePending(): boolean {
+			return this.active !== (this.currentLimit !== null);
+		},
 		rates(): Rate[] {
 			if (this.tariff?.length) {
 				return this.tariff.map((slot: any) => ({
@@ -390,7 +394,7 @@ export default defineComponent({
 			}
 		},
 		applyToAll() {
-			this.$emit("apply-to-all", this.currentLimit);
+			this.$emit("apply-to-all", this.active ? this.selectedLimit : null);
 			this.applyToAllVisible = false;
 		},
 	},

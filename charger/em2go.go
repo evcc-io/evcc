@@ -136,14 +136,9 @@ func NewEm2Go(ctx context.Context, settings modbus.TcpSettings) (api.Charger, er
 // heartbeat keeps the Modbus connection alive to prevent the charger from
 // entering its failsafe state when the configured communication timeout expires.
 func (wb *Em2Go) heartbeat(ctx context.Context, interval time.Duration) {
-	for tick := time.Tick(interval); ; {
-		select {
-		case <-tick:
-			if _, err := wb.conn.ReadHoldingRegisters(em2GoRegSafeCurrent, 1); err != nil {
-				wb.log.ERROR.Println("heartbeat:", err)
-			}
-		case <-ctx.Done():
-			return
+	for range util.WaitTicks(ctx, interval) {
+		if _, err := wb.conn.ReadHoldingRegisters(em2GoRegSafeCurrent, 1); err != nil {
+			wb.log.ERROR.Println("heartbeat:", err)
 		}
 	}
 }

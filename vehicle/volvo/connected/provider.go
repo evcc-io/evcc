@@ -11,8 +11,9 @@ import (
 
 // Provider implements the vehicle api
 type Provider struct {
-	statusG func() (EnergyState, error)
-	odoG    func() (OdometerState, error)
+	statusG   func() (EnergyState, error)
+	odoG      func() (OdometerState, error)
+	locationG func() (LocationState, error)
 }
 
 func tokenGuard[T any](fun func(string) (T, error), ts oauth2.TokenSource, vin string) (T, error) {
@@ -32,6 +33,9 @@ func NewProvider(api *API, ts oauth2.TokenSource, vin string, cache time.Duratio
 		}, cache),
 		odoG: util.Cached(func() (OdometerState, error) {
 			return tokenGuard(api.OdometerState, ts, vin)
+		}, cache),
+		locationG: util.Cached(func() (LocationState, error) {
+			return tokenGuard(api.LocationState, ts, vin)
 		}, cache),
 	}
 	return impl
@@ -87,4 +91,19 @@ var _ api.VehicleOdometer = (*Provider)(nil)
 func (v *Provider) Odometer() (float64, error) {
 	res, err := v.odoG()
 	return float64(res.Data.Odometer.Value), err
+}
+
+// Location returns the vehicle position. It is not named Position since it requires the location:read scope.
+func (v *Provider) Location() (float64, float64, error) {
+	res, err := v.locationG()
+	if err != nil {
+		return 0, 0, err
+	}
+
+	geo := res.Data.Geometry
+	if geo.Type != "Point" || len(geo.Coordinates) < 2 {
+		return 0, 0, api.ErrNotAvailable
+	}
+
+	return geo.Coordinates[1], geo.Coordinates[0], nil
 }

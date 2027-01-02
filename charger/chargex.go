@@ -109,6 +109,11 @@ func NewChargeX(ctx context.Context, settings modbus.TcpSettings, connector uint
 		return nil, fmt.Errorf("failed to initialize charging mode: %w", err)
 	}
 
+	// adopt charger state, otherwise heartbeat would disable an enabled charger
+	if wb.enabled, err = wb.Enabled(); err != nil {
+		return nil, fmt.Errorf("enabled: %w", err)
+	}
+
 	// Read target timeout and start heartbeat to keep PAC_Target_Power fresh.
 	// Without periodic updates the charger reverts to PAC_Default_Power after
 	// the configured timeout (default 20 min, per Aqueduct Modbus spec §3.6.1).
@@ -124,12 +129,7 @@ func NewChargeX(ctx context.Context, settings modbus.TcpSettings, connector uint
 }
 
 func (wb *ChargeX) heartbeat(ctx context.Context, timeout time.Duration) {
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
+	for range util.WaitTicks(ctx, timeout) {
 		wb.mu.Lock()
 		var curr float64
 		if wb.enabled {

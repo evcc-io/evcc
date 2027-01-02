@@ -23,6 +23,7 @@ type Measurement struct {
 	Soc           *float64    `json:"soc,omitempty"`
 	MinSoc        *float64    `json:"minSoc,omitempty"` // battery soc limits
 	MaxSoc        *float64    `json:"maxSoc,omitempty"`
+	Efficiency    *float64    `json:"efficiency,omitempty"` // battery round trip efficiency
 	Controllable  *bool       `json:"controllable,omitempty"`
 	Modes         []string    `json:"modes,omitempty"`
 	Suggestion    *Suggestion `json:"suggestion,omitempty"`
@@ -74,4 +75,10 @@ type BatteryState struct {
 	Price        *float64         `json:"price,omitempty"`   // per kWh of the stored energy
 	Co2          *float64         `json:"co2,omitempty"`     // g/kWh of the stored energy
 	PvShare      *float64         `json:"pvShare,omitempty"` // pv share of the stored energy, 0 to 1
+}
+
+// Location is a geographic position in decimal degrees
+type Location struct {
+	Lat float64 `json:"lat"`
+	Lon float64 `json:"lon"`
 }

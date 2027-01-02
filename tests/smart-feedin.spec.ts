@@ -26,7 +26,7 @@ test.describe("smart feed-in priority", async () => {
     const lp = page.getByTestId("loadpoint").first();
 
     // set limit
-    await lp.getByTestId("loadpoint-settings-button").nth(1).click();
+    await lp.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal").first();
     await expectModalVisible(modal);
     await modal.getByLabel("Enable limit").check();
@@ -40,7 +40,7 @@ test.describe("smart feed-in priority", async () => {
     await expect(lp.getByTestId("vehicle-status-smartfeedinpriority")).toContainText("≥ 10.0 ct");
 
     // remove limit
-    await lp.getByTestId("loadpoint-settings-button").nth(1).click();
+    await lp.getByRole("button", { name: "Settings" }).click();
     await expectModalVisible(modal);
     await modal.getByLabel("Enable limit").uncheck();
     await modal.getByLabel("Close").click();
@@ -57,7 +57,7 @@ test.describe("smart feed-in priority", async () => {
     await lp.getByTestId("mode").getByRole("button", { name: "Always charge" }).click();
     await lp.getByTestId("always-charge-dropdown").getByRole("switch").check();
 
-    await lp.getByTestId("loadpoint-settings-button").nth(1).click();
+    await lp.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal").first();
     await expectModalVisible(modal);
     await modal.getByLabel("Enable limit").check();
@@ -70,7 +70,7 @@ test.describe("smart feed-in priority", async () => {
     await page.goto("/");
     const lp1 = page.getByTestId("loadpoint").first();
     const lp2 = page.getByTestId("loadpoint").last();
-    await lp1.getByTestId("loadpoint-settings-button").nth(1).click();
+    await lp1.getByRole("button", { name: "Settings" }).click();
     const modal1 = page.getByTestId("loadpoint-settings-modal").first();
     await expectModalVisible(modal1);
     await modal1.getByLabel("Enable limit").check();
@@ -87,7 +87,7 @@ test.describe("smart feed-in priority", async () => {
     await expect(lp2.getByTestId("vehicle-status-smartfeedinpriority")).toContainText("≥ 10.0 ct");
 
     // check lp2 setting
-    await lp2.getByTestId("loadpoint-settings-button").nth(1).click();
+    await lp2.getByRole("button", { name: "Settings" }).click();
     const modal2 = page.getByTestId("loadpoint-settings-modal").last();
     await expectModalVisible(modal2);
     await expect(modal2.getByLabel("Feed-in limit")).toHaveValue("0.1");

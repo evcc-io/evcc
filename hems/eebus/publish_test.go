@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	"github.com/enbility/eebus-go/usecases/mocks"
-	"github.com/enbility/spine-go/model"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	"github.com/evcc-io/eebus-go/usecases/mocks"
 	"github.com/evcc-io/evcc/server/eebus"
+	"github.com/evcc-io/spine-go/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -44,11 +44,12 @@ func newExpiredEEBus(t *testing.T) *EEBus {
 	return c
 }
 
-// expectLimitWrite serves one pending consumption limit write and expects its approval
+// expectLimitWrite serves one pending consumption limit write and expects its approval,
+// and the merged limit read by the following DataUpdateLimit
 func expectLimitWrite(lpc *mocks.CsLPCInterface) *mocks.CsLPCInterface_ApproveOrDenyConsumptionLimit_Call {
-	lpc.EXPECT().PendingConsumptionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{
-		1: {Value: 4000, IsActive: true, IsChangeable: true},
-	}).Once()
+	limit := ucapi.LoadLimit{Value: 4000, IsActive: true, IsChangeable: true}
+	lpc.EXPECT().PendingConsumptionLimits().Return(map[model.MsgCounterType]ucapi.LoadLimit{1: limit}).Once()
+	lpc.EXPECT().ConsumptionLimit().Return(limit, nil).Once()
 	return lpc.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), true, "")
 }
 
@@ -159,6 +160,7 @@ func TestPublish_FreshLimitBeforePublication(t *testing.T) {
 
 	c.consumptionWriteApprovalRequired()
 	c.publishLimitStates()
+	c.updateConsumptionLimit()
 
 	assert.True(t, c.consumptionLimit.IsActive)
 }
@@ -191,6 +193,7 @@ func TestPublish_FreshLimitDuringPublication(t *testing.T) {
 	time.Sleep(100 * time.Millisecond) // let the approval run if it is not serialized
 	close(release)
 	wg.Wait()
+	c.updateConsumptionLimit()
 
 	assert.True(t, c.consumptionLimit.IsActive)
 }

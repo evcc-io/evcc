@@ -195,6 +195,16 @@ TargetChargePlanned.args = {
   mode: CHARGE_MODE.SMART,
 };
 
+export const TargetChargePlannedDistant = Template.bind({});
+TargetChargePlannedDistant.args = {
+  ...baseState,
+  effectiveLimitSoc: 90,
+  effectivePlanSoc: 80,
+  socBasedPlanning: true,
+  effectivePlanTime: getFutureTime(58, 0),
+  planProjectedStart: getFutureTime(52, 40),
+};
+
 export const TargetChargeActive = Template.bind({});
 TargetChargeActive.args = {
   ...baseState,

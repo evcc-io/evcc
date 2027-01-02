@@ -10,6 +10,7 @@ import (
 func init() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /single", getSingle)
+	mux.HandleFunc("GET /negative", getNegative)
 	mux.HandleFunc("GET /country", getCountry)
 	mux.HandleFunc("GET /{country}/city", getCity)
 	mux.HandleFunc("GET /modbus", getModbus)
@@ -22,6 +23,10 @@ func init() {
 
 func getSingle(w http.ResponseWriter, req *http.Request) {
 	json.NewEncoder(w).Encode([]string{"demo-value"})
+}
+
+func getNegative(w http.ResponseWriter, req *http.Request) {
+	json.NewEncoder(w).Encode([]string{"-1"})
 }
 
 func getCountry(w http.ResponseWriter, req *http.Request) {

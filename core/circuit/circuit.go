@@ -10,7 +10,6 @@ import (
 
 	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
-	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
@@ -38,7 +37,9 @@ type Circuit struct {
 	current float64
 	power   float64
 
-	hems api.HEMS // only set on the root circuit, supplies the HEMS consumption cap
+	hems api.HEMS               // only set on the root circuit, supplies the HEMS consumption cap
+	peak api.ConsumptionLimiter // only set on the root circuit, supplies the grid import peak target
+	slot api.ConsumptionLimiter // only set on the root circuit, supplies the peak target capped by the running slot's budget
 
 	currentUpdated time.Time
 	powerUpdated   time.Time
@@ -204,26 +205,54 @@ func (c *Circuit) GetMaxPower() float64 {
 }
 
 // EffectiveMaxPower returns the configured max power clamped by the HEMS
-// consumption limit, nil if unlimited. Only the root circuit applies the HEMS
-// clamp; non-root callers walk up the parent chain via ValidatePower.
+// consumption limit and the grid import peak target, nil if unlimited. Only the root circuit
+// applies these clamps; non-root callers walk up the parent chain via ValidatePower.
 func (c *Circuit) EffectiveMaxPower() *float64 {
-	maxPower := c.GetMaxPower()
+	c.mu.RLock()
+	limiters := []api.ConsumptionLimiter{c.hems, c.peak}
+	c.mu.RUnlock()
 
-	if dimmed := hems.Dimmed(c.hems); dimmed != nil && *dimmed {
-		if limit := c.hems.MaxConsumptionPower(); limit != nil {
-			// unconfigured maxPower means unlimited, so the HEMS limit applies alone
-			if maxPower <= 0 {
-				return limit
-			}
-			return new(min(*limit, maxPower))
+	return c.limitedMaxPower(limiters)
+}
+
+// validateMaxPower returns the effective max power further capped by the running slot's budget.
+// The budget only applies to load management, planning keeps the steady EffectiveMaxPower.
+func (c *Circuit) validateMaxPower() *float64 {
+	c.mu.RLock()
+	limiters := []api.ConsumptionLimiter{c.hems, c.peak, c.slot}
+	c.mu.RUnlock()
+
+	return c.limitedMaxPower(limiters)
+}
+
+// limitedMaxPower returns the configured max power clamped by the limiters, nil if unlimited
+func (c *Circuit) limitedMaxPower(limiters []api.ConsumptionLimiter) *float64 {
+	var res *float64
+
+	// unconfigured max power means unlimited
+	if maxPower := c.GetMaxPower(); maxPower > 0 {
+		res = &maxPower
+	}
+
+	for _, l := range limiters {
+		if l == nil {
+			continue
+		}
+		if limit := l.MaxConsumptionPower(); limit != nil && (res == nil || *limit < *res) {
+			res = limit
 		}
 	}
 
-	if maxPower <= 0 {
-		return nil
-	}
+	return res
+}
 
-	return &maxPower
+// SetPeakLimiter attaches the grid import peak target and its cap by the running slot's budget.
+// Valid on root circuit only.
+func (c *Circuit) SetPeakLimiter(peak, slot api.ConsumptionLimiter) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.peak = peak
+	c.slot = slot
 }
 
 // SetMaxPower sets the max power
@@ -286,6 +315,9 @@ func (c *Circuit) updateMeters() error {
 		c.powerUpdated = time.Now()
 	} else {
 		c.overloadOnError(c.powerUpdated, &c.power)
+		if _, ok := api.Cap[api.PhaseCurrents](c.meter); ok {
+			c.overloadOnError(c.currentUpdated, &c.current)
+		}
 		return fmt.Errorf("circuit power: %w", err)
 	}
 
@@ -372,7 +404,7 @@ func (c *Circuit) GetMaxPhaseCurrent() float64 {
 
 // ValidatePower validates power request
 func (c *Circuit) ValidatePower(old, new float64) float64 {
-	if limit := c.EffectiveMaxPower(); limit != nil {
+	if limit := c.validateMaxPower(); limit != nil {
 		maxPower := *limit
 		delta := max(0, new-old)
 		potential := maxPower - c.power

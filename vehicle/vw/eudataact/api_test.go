@@ -9,41 +9,29 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/vehicle/vag/vwidentity"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestIsUserPage(t *testing.T) {
+func TestIsRedirectHost(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		uri  string
+		host string
 		want bool
 	}{
-		{"German", BaseURL + "/content/euda/de/de/user.html", true},
-		{"English", BaseURL + "/content/euda/gb/en/user.html", true},
-		{"query", BaseURL + "/content/euda/de/en/user.html?next=/error", true},
-		{"fragment", BaseURL + "/content/euda/fr/fr/user.html#profile", true},
-		{"error page", BaseURL + "/content/euda/de/de/error.html?next=user.html", false},
-		{"other content", BaseURL + "/content/other/de/de/user.html", false},
-		{"lookalike prefix", BaseURL + "/content/euda-other/de/de/user.html", false},
-		{"lookalike filename", BaseURL + "/content/euda/de/de/notuser.html", false},
-		{"extra segment", BaseURL + "/content/euda/de/de/user.html/extra", false},
-		{"trailing slash", BaseURL + "/content/euda/de/de/user.html/", false},
-		{"wrong host", "https://example.org/content/euda/de/de/user.html", false},
-		{"lookalike host", BaseURL + ".example.org/content/euda/de/de/user.html", false},
-		{"HTTP", "http://" + portalHost + "/content/euda/de/de/user.html", false},
-		{"relative", "/content/euda/de/de/user.html", false},
-		{"short", BaseURL + "/de/en/user.html", true},
-		{"short lookalike", BaseURL + "/de/en/notuser.html", false},
-		{"short extra segment", BaseURL + "/x/de/en/user.html", false},
+		{portalHost, true},
+		{"identity.vwgroup.io", true},
+		{"group.identity.vwgroup.io", true},
+		{"Group.Identity.VWGroup.io", true},
+		{"vwgroup.io.example.org", false},
+		{"evilvwgroup.io", false},
+		{"other.vwgroup.io", false},
+		{portalHost + ".example.org", false},
+		{"example.org", false},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			u, err := url.Parse(tc.uri)
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, isUserPage(u))
-		})
+		assert.Equal(t, tc.want, isRedirectHost(tc.host), tc.host)
 	}
 }
 
@@ -75,6 +63,9 @@ func TestLoginRedirects(t *testing.T) {
 		vehicles         = BaseURL + "/proxy_api/consent/me/vehicles"
 		auth0Marketing   = vwidentity.BaseURL + "/v2/login/ui/marketing-consent"
 		auth0Skip        = auth0Marketing + "/skip"
+		portalStart      = BaseURL + "/services/redirect/authentication"
+		portalRedirect   = BaseURL + "/content/euda/de/en/redirect.html"
+		authorize        = "https://group.identity.vwgroup.io/authorize"
 	)
 
 	for _, tc := range []struct {
@@ -105,9 +96,10 @@ func TestLoginRedirects(t *testing.T) {
 		{name: "required consent", landing: BaseURL + "/consent", wantErr: "open the portal and confirm consent"},
 		{name: "signin", landing: signin, wantErr: "open the portal and confirm consent"},
 		{name: "error page", landing: BaseURL + "/content/euda/de/de/error.html?next=user.html", wantErr: "open the portal and confirm consent"},
-		{name: "wrong filename", landing: BaseURL + "/content/euda/de/de/notuser.html", wantErr: "unexpected landing page"},
-		{name: "extra segment", landing: userPage + "/extra", wantErr: "unexpected landing page"},
-		{name: "wrong prefix", landing: BaseURL + "/content/other/de/de/user.html", wantErr: "unexpected landing page"},
+		{name: "details page", landing: BaseURL + "/de/de/user/details.html?vin=x"},
+		{name: "short user page", landing: BaseURL + "/de/en/user.html"},
+		{name: "page containing login", landing: BaseURL + "/de/en/user/login-history.html"},
+		{name: "brand selection", landing: BaseURL + "/content/euda/de/en/login.html", wantErr: "unexpected landing page /content/euda/de/en/login.html"},
 		{name: "wrong host", landing: "https://example.org/content/euda/de/de/user.html", wantErr: "unexpected login redirect host"},
 		{name: "insecure landing", landing: "http://" + portalHost + "/content/euda/de/de/user.html", wantErr: "unexpected landing page"},
 		{name: "unexpected redirect host", landing: "https://attacker.example/content/euda/de/de/user.html", wantErr: "unexpected login redirect host"},
@@ -115,13 +107,14 @@ func TestLoginRedirects(t *testing.T) {
 		{name: "auth0 country", auth0: vwidentity.BaseURL + "/v2/login/ui/country", wantErr: "open the portal and confirm consent"},
 		{name: "auth0 terms", auth0: vwidentity.BaseURL + "/v2/login/ui/terms-and-conditions", wantErr: "open the portal and confirm consent"},
 		{name: "auth0 consent", auth0: vwidentity.BaseURL + "/v2/login/ui/consent", wantErr: "open the portal and confirm consent"},
-		{name: "redirect loop", landing: portalCallback, wantErr: "stopped after 10 redirects"},
+		{name: "redirect loop", landing: portalCallback, wantErr: "stopped after 20 redirects"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var bodies []*loginTestBody
 			var requested []string
 			originalRedirectErr := errors.New("original redirect policy")
 			v := &API{
+				log:      util.NewLogger("test"),
 				brand:    brands["Audi"],
 				user:     "test@example.org",
 				password: "test-password",
@@ -142,7 +135,12 @@ func TestLoginRedirects(t *testing.T) {
 							Request:    req,
 						}
 						switch uri {
-						case vwidentity.Config.AuthURL:
+						case portalStart:
+							assert.Equal(t, "AUDI", req.URL.Query().Get("brand"))
+							assert.NotEmpty(t, req.Header.Get("Referer"))
+							resp.StatusCode = http.StatusFound
+							resp.Header.Set("Location", portalRedirect+"?"+url.Values{"redirect": {authorize + "?state=de__en__AUDI"}}.Encode())
+						case authorize:
 							resp.StatusCode = http.StatusFound
 							resp.Header.Set("Location", signin)
 						case signin:
@@ -199,7 +197,9 @@ func TestLoginRedirects(t *testing.T) {
 							assert.Equal(t, "test-token", cookie.Value)
 							body.Reader = strings.NewReader(`[]`)
 						default:
-							assert.False(t, isUserPage(req.URL), "user page must not be fetched")
+							if uri != portalRedirect {
+								assert.False(t, strings.HasSuffix(req.URL.Path, ".html"), "landing page must not be fetched")
+							}
 							assert.NotEqual(t, marketingPage, uri, "marketing page must not be fetched")
 						}
 						resp.Status = fmt.Sprintf("%d %s", resp.StatusCode, http.StatusText(resp.StatusCode))

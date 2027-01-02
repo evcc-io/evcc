@@ -26,6 +26,7 @@
 					</div>
 
 					<ChargingPlansRepeatingSettings
+						:key="vehicle?.name"
 						:id="id"
 						:rangePerSoc="rangePerSoc"
 						:plans="repeatingPlans"

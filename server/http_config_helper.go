@@ -146,7 +146,13 @@ func mapTemplateConfig(class templates.Class, conf map[string]any, fun func(p te
 	}
 
 	return filterValidTemplateParams(&tmpl, lo.MapValues(conf, func(val any, key string) any {
-		if i, p := tmpl.ParamByName(key); i >= 0 {
+		i, p := tmpl.ParamByName(key)
+		if i < 0 {
+			// modbus params are not part of the template
+			i, p = templates.ModbusParamByName(key)
+		}
+
+		if i >= 0 {
 			val = fun(p, key, val)
 		}
 
@@ -157,7 +163,7 @@ func mapTemplateConfig(class templates.Class, conf map[string]any, fun func(p te
 // sanitizeMasked replaces masked and private configuration properties with the `***` placeholder
 func sanitizeMasked(class templates.Class, conf map[string]any, hidePrivate bool) (map[string]any, error) {
 	return mapTemplateConfig(class, conf, func(p templates.Param, _ string, v any) any {
-		if p.IsMasked() || hidePrivate && p.IsPrivate() {
+		if v != "" && (p.IsMasked() || hidePrivate && p.IsPrivate()) {
 			return masked
 		}
 		return v
@@ -343,6 +349,24 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 			makeResult("capacity", val, err)
 		} else if dev, ok := instance.(api.Vehicle); ok {
 			makeResult("capacity", dev.Capacity(), nil)
+		}
+	})
+
+	// ratings are optional, a missing one must not fail validation
+	wg.Go(func() {
+		if dev, ok := api.Cap[api.MaxACPowerGetter](instance); ok {
+			if val := dev.MaxACPower(); val > 0 {
+				makeResult("maxACPower", val, nil)
+			}
+		}
+	})
+
+	wg.Go(func() {
+		if dev, ok := api.Cap[api.BatteryPowerLimiter](instance); ok {
+			if charge, discharge, err := dev.GetPowerLimits(); err == nil {
+				makeResult("maxChargePower", charge, nil)
+				makeResult("maxDischargePower", discharge, nil)
+			}
 		}
 	})
 
@@ -533,7 +557,12 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 				valueKey = "price"
 			}
 
-			if err == nil && len(rates) > 0 {
+			if err != nil {
+				makeResult(valueKey, nil, err)
+				return
+			}
+
+			if len(rates) > 0 {
 				// Get current rate value
 				if rate, err := rates.At(time.Now()); err == nil {
 					makeResult(valueKey, rate.Value, nil)
@@ -625,7 +654,7 @@ func typedHasCriticalSource(class templates.Class, typ string, other map[string]
 // renderedHasCriticalSource fails closed: a template we cannot render to verify
 // may still be force-saved and instantiated later
 func renderedHasCriticalSource(class templates.Class, other map[string]any) bool {
-	instance, err := templates.RenderInstance(class, other)
+	instance, err := templates.RenderInstance(context.Background(), class, other)
 	return err != nil || typedHasCriticalSource(class, instance.Type, instance.Other)
 }
 
@@ -639,6 +668,13 @@ func valueHasCriticalSource(class templates.Class, v any) bool {
 			}
 			if s, ok := val.(string); ok && strings.EqualFold(k, "type") && strings.EqualFold(s, typeTemplate) {
 				template = true
+			}
+		}
+		// nested typed configs may embed yaml, which is resolved on instantiation
+		if _, ok := t["yaml"].(string); ok {
+			typ, other, err := config.CustomDevice("", t)
+			if err != nil || typedHasCriticalSource(class, typ, other) {
+				return true
 			}
 		}
 		// nested typed configs like tariffs or messengers; the renderer accepts the type key

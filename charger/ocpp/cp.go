@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/evcc-io/evcc/util"
@@ -38,6 +39,7 @@ type CP struct {
 	IdTag                   string
 
 	meterValuesSample        string
+	sessionEnergy            atomic.Bool // energy register counts per transaction instead of meter total
 	bootNotificationRequestC chan *core.BootNotificationRequest
 	BootNotificationResult   *core.BootNotificationRequest
 

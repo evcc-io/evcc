@@ -56,6 +56,36 @@ func (i *iBatteryController) SetBatteryMode(p0 api.BatteryMode) error {
 	return i.batteryController1(p0)
 }
 
+func BatteryGridChargeExempt(batteryGridChargeExempt0 func() bool) api.BatteryGridChargeExempt {
+	if batteryGridChargeExempt0 == nil {
+		return nil
+	}
+	return &iBatteryGridChargeExempt{batteryGridChargeExempt0}
+}
+
+type iBatteryGridChargeExempt struct {
+	batteryGridChargeExempt0 func() bool
+}
+
+func (i *iBatteryGridChargeExempt) GridChargeExempt() bool {
+	return i.batteryGridChargeExempt0()
+}
+
+func BatteryGridChargeLimiter(batteryGridChargeLimiter0 func() (float64, error)) api.BatteryGridChargeLimiter {
+	if batteryGridChargeLimiter0 == nil {
+		return nil
+	}
+	return &iBatteryGridChargeLimiter{batteryGridChargeLimiter0}
+}
+
+type iBatteryGridChargeLimiter struct {
+	batteryGridChargeLimiter0 func() (float64, error)
+}
+
+func (i *iBatteryGridChargeLimiter) GetGridChargePower() (float64, error) {
+	return i.batteryGridChargeLimiter0()
+}
+
 func BatteryPowerLimiter(batteryPowerLimiter0 func() (float64, float64, error)) api.BatteryPowerLimiter {
 	if batteryPowerLimiter0 == nil {
 		return nil

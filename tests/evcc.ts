@@ -72,13 +72,14 @@ const DEFAULT_FLAGS = ["--disable-auth", "--disable-onboarding"];
 export async function start(
   config?: string,
   sqlDump?: string | null,
-  flags: string[] = DEFAULT_FLAGS
+  flags: string[] = DEFAULT_FLAGS,
+  env?: Record<string, string>
 ) {
   await _clean();
   if (sqlDump) {
     await _restoreDatabase(sqlDump);
   }
-  return await _start(config, flags);
+  return await _start(config, flags, env);
 }
 
 export async function stop(instance?: ChildProcess) {
@@ -102,7 +103,7 @@ async function _restoreDatabase(sqlDump: string) {
   execSync(`sqlite3 ${dbPath()} < tests/${sqlDump}`);
 }
 
-async function _start(config?: string, flags: string[] = []) {
+async function _start(config?: string, flags: string[] = [], env?: Record<string, string>) {
   const configArgs = config ? ["--config", config.includes("/") ? config : `tests/${config}`] : [];
   const port = workerPort();
   const ocpp = ocppPort();
@@ -119,6 +120,7 @@ async function _start(config?: string, flags: string[] = []) {
       // no network scan
       EVCC_DISCOVERY_HOSTS: "[]",
       ...process.env,
+      ...env,
       TZ: SERVER_TZ,
       EVCC_NETWORK_PORT: port.toString(),
       EVCC_OCPP_PORT: ocpp.toString(),

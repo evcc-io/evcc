@@ -5,16 +5,16 @@ import (
 	"testing"
 	"time"
 
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	"github.com/enbility/eebus-go/usecases/cs/lpc"
-	"github.com/enbility/eebus-go/usecases/cs/lpp"
-	"github.com/enbility/eebus-go/usecases/mocks"
-	"github.com/enbility/spine-go/model"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	"github.com/evcc-io/eebus-go/usecases/cs/lpc"
+	"github.com/evcc-io/eebus-go/usecases/cs/lpp"
+	"github.com/evcc-io/eebus-go/usecases/mocks"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/spine-go/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -365,6 +365,7 @@ func TestRun_LimitWriteTriggersRun(t *testing.T) {
 		1: {Value: 3000, IsActive: true},
 	})
 	cs.EXPECT().ApproveOrDenyConsumptionLimit(model.MsgCounterType(1), true, "").Once()
+	cs.EXPECT().ConsumptionLimit().Return(ucapi.LoadLimit{Value: 3000, IsActive: true}, nil).Once()
 
 	status := func() status {
 		c.mux.RLock()
@@ -378,6 +379,7 @@ func TestRun_LimitWriteTriggersRun(t *testing.T) {
 
 	c.updateHeartbeat()
 	c.UseCaseEvent(nil, nil, lpc.LimitWriteApprovalRequired)
+	c.UseCaseEvent(nil, nil, lpc.DataUpdateLimit)
 
 	require.Eventually(t, func() bool { return status() == StatusNormal }, time.Second, time.Millisecond)
 	assertConsumptionLimit(t, c, 3000)

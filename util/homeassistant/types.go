@@ -21,6 +21,20 @@ type StateResponse struct {
 }
 
 func (state StateResponse) scale() (float64, error) {
+	// per energy (e.g. price), scaled to per kWh, numerator passed through as is
+	if _, energy, ok := strings.Cut(state.Attributes.UnitOfMeasurement, "/"); ok && strings.HasSuffix(energy, "Wh") {
+		switch energy {
+		case "Wh":
+			return 1e3, nil
+		case "kWh":
+			return 1, nil
+		case "MWh":
+			return 1e-3, nil
+		default:
+			return 0, fmt.Errorf("invalid unit '%s'", state.Attributes.UnitOfMeasurement)
+		}
+	}
+
 	if unit, ok := strings.CutSuffix(state.Attributes.UnitOfMeasurement, "W"); ok {
 		switch unit {
 		case "":

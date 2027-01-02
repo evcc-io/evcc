@@ -127,7 +127,7 @@ test.describe("page", () => {
     await expect(grid).toContainText("Export price");
     await expect(grid).toContainText("10.0 ct/kWh");
 
-    // pv 4 kWh vs forecast 3.2 kWh, self-consumption 1 - 1/4
+    // pv 4 kWh vs forecast 3.2 kWh, self-consumption 1 - 1/4, accuracy 3.2/4
     const production = page.getByRole("region", { name: "Production" });
     await expect(production).toContainText("4.0 kWh");
     const forecastLegend = production.getByRole("button", { name: "Forecast 3.2 kWh" });
@@ -137,7 +137,7 @@ test.describe("page", () => {
     await expect(selfConsumed).toContainText("75%");
     const forecast = page.getByTestId("energy-stat-forecast");
     await expect(forecast).toContainText("Forecast");
-    await expect(forecast).toContainText("75%");
+    await expect(forecast).toContainText("80%");
     await expect(forecast).toContainText("accuracy");
     // tile and legend entry switch the gap view together
     await expect(forecast).toHaveAttribute("aria-pressed", "false");

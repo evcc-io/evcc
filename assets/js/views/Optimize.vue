@@ -4,7 +4,7 @@
 		:class="{ 'empty-container': !hasResult }"
 	>
 		<TopHeader title="Optimize Debug 🧪" />
-		<OptimizerModal :is-sponsor="isSponsor" />
+		<OptimizerModal :is-sponsor="isSponsor" :self-hosted="optimizerSelfHosted" />
 		<div v-if="!optimizer" class="flex-grow-1 d-flex">
 			<div class="empty-box d-flex flex-column p-5">
 				<p class="text-muted mb-4">The optimizer is disabled.</p>
@@ -108,6 +108,8 @@
 							:battery-details="evopt.details.batteryDetails"
 							:battery-colors="batteryColors"
 							:currency="currency"
+							:eta-c="evopt.req.eta_c"
+							:eta-d="evopt.req.eta_d"
 						/>
 					</Card>
 
@@ -229,6 +231,9 @@ export default defineComponent({
 		optimizer(): boolean {
 			return !!store.state.optimizer;
 		},
+		optimizerSelfHosted(): boolean {
+			return !!store.state.optimizerSelfHosted;
+		},
 		// a result from before the optimizer got disabled stays in the store
 		hasResult(): boolean {
 			return this.optimizer && !!this.evopt;
@@ -259,7 +264,7 @@ export default defineComponent({
 		batteryEfficiencySubtitle(): string {
 			const etaC = this.fmtPercentage((this.evopt?.req.eta_c || 1) * 100, 1);
 			const etaD = this.fmtPercentage((this.evopt?.req.eta_d || 1) * 100, 1);
-			return `${etaC} charge efficiency ・ ${etaD} discharge efficiency`;
+			return `${etaC} default charge efficiency ・ ${etaD} default discharge efficiency`;
 		},
 		deviceColors() {
 			return deviceColorMap(store.state.deviceColors);

@@ -200,8 +200,7 @@
 														href="#"
 														class="evcc-gray text-decoration-underline"
 														@click.prevent="navigateToTariffs"
-														>{{ $t("config.main.title") }}</a
-													>)
+														>{{ $t("config.main.title") }}</a>)
 												</div>
 												<div class="d-flex">
 													<span class="me-1"
@@ -216,8 +215,7 @@
 													>
 														(<span class="text-decoration-underline">{{
 															region.name
-														}}</span
-														>)
+														}}</span>)
 													</CustomSelect>
 												</div>
 											</td>

@@ -1362,13 +1362,33 @@
         }
       }
     },
+    "/gridpeakbaseline/{power}": {
+      "post": {
+        "operationId": "setGridPeakBaseline",
+        "summary": "Set grid peak baseline",
+        "description": "Set the floor in W of the grid import peak target in countries billing the monthly 15-min peak (AT, BE). The grid circuit limits import to the higher of this baseline and the month's peak so far. Fast charging accepts a higher peak. 0 disables the limit.",
+        "tags": [
+          "general"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/power"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/NumberResult"
+          }
+        }
+      }
+    },
     "/solaradjusted/{enable}": {
       "post": {
         "operationId": "setSolarAdjusted",
         "summary": "Adjust solar forecast",
-        "description": "Adjust the solar forecast to real production data of the current day.",
+        "description": "Adjust the solar forecast to real production data of the past weeks.",
         "tags": [
-          "experimental"
+          "tariffs"
         ],
         "parameters": [
           {
@@ -1434,7 +1454,7 @@
       "post": {
         "operationId": "setOptimizerAutomatic",
         "summary": "Set optimizer automatic level",
-        "description": "Let the optimizer directly control the home battery (`battery`) or home battery and loadpoints (`full`) instead of only advising (`off`). Requires a sponsor token.",
+        "description": "Let the optimizer directly control the home battery (`battery`) or home battery and loadpoints (`full`) instead of only advising (`off`). Requires a sponsor token when using optimizer.evcc.io.",
         "security": [
           {
             "cookieAuth": []
@@ -1550,7 +1570,7 @@
     "/session/{id}": {
       "parameters": [
         {
-          "$ref": "#/components/parameters/id"
+          "$ref": "#/components/parameters/sessionId"
         }
       ],
       "put": {
@@ -1870,6 +1890,84 @@
           },
           "400": {
             "description": "Invalid grid connection"
+          }
+        }
+      }
+    },
+    "/config/location": {
+      "get": {
+        "operationId": "getLocation",
+        "summary": "Get location",
+        "description": "Returns the site location. Null when not set.",
+        "tags": [
+          "general"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "nullable": true,
+                  "required": [
+                    "lat",
+                    "lon"
+                  ],
+                  "properties": {
+                    "lat": {
+                      "type": "number",
+                      "description": "Latitude in decimal degrees"
+                    },
+                    "lon": {
+                      "type": "number",
+                      "description": "Longitude in decimal degrees"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setLocation",
+        "summary": "Set location",
+        "description": "Set the site location. Used to tell which vehicle is at home. Null clears the setting.",
+        "tags": [
+          "general"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "nullable": true,
+                "required": [
+                  "lat",
+                  "lon"
+                ],
+                "properties": {
+                  "lat": {
+                    "type": "number",
+                    "description": "Latitude in decimal degrees"
+                  },
+                  "lon": {
+                    "type": "number",
+                    "description": "Longitude in decimal degrees"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BlankResponse"
+          },
+          "400": {
+            "description": "Invalid location"
           }
         }
       }
@@ -2543,7 +2641,7 @@
       "get": {
         "operationId": "downloadBackup",
         "summary": "Download database backup",
-        "description": "Downloads the SQLite database as a backup file. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt.",
+        "description": "Downloads the SQLite database as a backup file. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. With the X-Backup-Password header the file is encrypted in age format (.db.age).",
         "tags": [
           "db"
         ],
@@ -2558,11 +2656,14 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/adminPassword"
+          },
+          {
+            "$ref": "#/components/parameters/backupPassword"
           }
         ],
         "responses": {
           "200": {
-            "description": "SQLite database file",
+            "description": "SQLite database file, age encrypted if a backup password was given",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -2582,7 +2683,7 @@
       "post": {
         "operationId": "restoreBackup",
         "summary": "Restore database backup",
-        "description": "Restores the database from a previously downloaded backup file. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. The instance restarts after a successful restore.",
+        "description": "Restores the database from a previously downloaded backup file. Session users must supply the admin password in the X-Admin-Password header. API key holders via Bearer token are exempt. Encrypted backups need the X-Backup-Password header. The instance restarts after a successful restore.",
         "tags": [
           "db"
         ],
@@ -2597,6 +2698,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/adminPassword"
+          },
+          {
+            "$ref": "#/components/parameters/backupPassword"
           }
         ],
         "requestBody": {
@@ -2612,7 +2716,7 @@
                   "file": {
                     "type": "string",
                     "format": "binary",
-                    "description": "SQLite database backup file"
+                    "description": "SQLite database backup file, plain or age encrypted"
                   }
                 }
               }
@@ -2628,6 +2732,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "description": "Backup password missing or wrong"
           }
         }
       }
@@ -3297,7 +3404,7 @@
           "type": "object",
           "properties": {
             "id": {
-              "$ref": "#/components/schemas/Id"
+              "$ref": "#/components/schemas/SessionId"
             },
             "created": {
               "$ref": "#/components/schemas/Timestamp"
@@ -3462,6 +3569,12 @@
       },
       "Id": {
         "description": "Loadpoint index starting at 1.",
+        "type": "integer",
+        "example": 1,
+        "minimum": 1
+      },
+      "SessionId": {
+        "description": "Session id, as returned by GET /sessions.",
         "type": "integer",
         "example": 1,
         "minimum": 1
@@ -3760,7 +3873,8 @@
         "enum": [
           "unknown",
           "waitingforauthorization",
-          "disconnectrequired"
+          "disconnectrequired",
+          "waitingforcharger"
         ]
       },
       "PhaseAction": {
@@ -4436,24 +4550,6 @@
           }
         ]
       },
-      "EnergyByDay": {
-        "description": "Expected solar production energy of a day.",
-        "type": "object",
-        "properties": {
-          "energy": {
-            "description": "Expected production energy in kWh.",
-            "type": "number"
-          },
-          "complete": {
-            "description": "Forecast data covers the whole day.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "energy",
-          "complete"
-        ]
-      },
       "TimeseriesEntry": {
         "description": "A forecast value at a point in time as [ts, val] array. ts is unix seconds, val is power in W.",
         "type": "array",
@@ -4463,31 +4559,42 @@
         "minItems": 2,
         "maxItems": 2
       },
+      "EnergyByDay": {
+        "description": "Expected solar production energy of a day.",
+        "type": "object",
+        "properties": {
+          "ts": {
+            "description": "Start of the day in unix seconds.",
+            "type": "number"
+          },
+          "energy": {
+            "description": "Expected production energy in Wh. Today counts from now on.",
+            "type": "number"
+          },
+          "complete": {
+            "description": "Forecast data reaches the end of the day.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ts",
+          "energy",
+          "complete"
+        ]
+      },
       "SolarDetails": {
-        "description": "Solar production forecast.",
+        "description": "Solar production forecast per day.",
         "type": "object",
         "properties": {
           "scale": {
             "description": "Correction factor applied to the forecast based on past production.",
             "type": "number"
           },
-          "today": {
-            "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production today."
-          },
-          "tomorrow": {
-            "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production tomorrow."
-          },
-          "dayAfterTomorrow": {
-            "$ref": "#/components/schemas/EnergyByDay",
-            "description": "Expected production the day after tomorrow."
-          },
-          "timeseries": {
-            "description": "Expected production power over time.",
+          "days": {
+            "description": "Expected production per day, starting today. Adjusted to real production data if enabled.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TimeseriesEntry"
+              "$ref": "#/components/schemas/EnergyByDay"
             }
           }
         }
@@ -4511,8 +4618,15 @@
             }
           },
           "solar": {
+            "description": "Solar production forecast. Expected power over time. Adjusted to real production data if enabled.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeseriesEntry"
+            }
+          },
+          "solarDetails": {
             "$ref": "#/components/schemas/SolarDetails",
-            "description": "Solar production forecast."
+            "description": "Solar production forecast per day."
           },
           "planner": {
             "description": "Charging cost forecast used by the plan optimizer per time slot.",
@@ -4724,6 +4838,10 @@
           },
           "maxSoc": {
             "description": "Maximum soc (charge limit) in % as configured on the device.",
+            "type": "number"
+          },
+          "efficiency": {
+            "description": "Round trip efficiency (0-1) that battery price and optimizer calculate with: metered, at most 0.9, or the default 0.9.",
             "type": "number"
           },
           "suggestion": {
@@ -5667,6 +5785,10 @@
             "description": "Usable battery capacity in kWh.",
             "type": "number"
           },
+          "efficiency": {
+            "description": "Learned charge efficiency, 0.9 means 90%. Above 1 if the configured capacity is too high, missing until learned.",
+            "type": "number"
+          },
           "phases": {
             "description": "Maximum number of phases supported by the vehicle. Zero means unknown.",
             "type": "number"
@@ -6094,6 +6216,26 @@
             "description": "Static grid export power limit in W used as optimizer constraint, 0 = disabled. An active HEMS curtailment takes precedence.",
             "type": "number"
           },
+          "gridPeak": {
+            "description": "Highest 15-min average grid import of the current month in W.",
+            "type": "number"
+          },
+          "gridPeakDays": {
+            "description": "Highest 15-min average grid import per day of the current month in W, starting with the 1st.",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "nullable": true
+            }
+          },
+          "gridPeakBaseline": {
+            "description": "Floor in W of the grid import peak target, 0 = disabled.",
+            "type": "number"
+          },
+          "gridPeakTarget": {
+            "description": "Active grid import target in W from baseline and month's peak, 0 = none or suspended by fast charging.",
+            "type": "number"
+          },
           "profilePercentile": {
             "description": "Percentile of the historic energy profiles used for demand prediction in %, e.g. 50 = median. Null uses the average.",
             "type": "number",
@@ -6236,7 +6378,7 @@
             "type": "boolean"
           },
           "solarAdjusted": {
-            "description": "Solar forecast is adjusted to real production data (experimental).",
+            "description": "Solar forecast is adjusted to real production data.",
             "type": "boolean"
           },
           "batteryGridChargeLimit": {
@@ -6300,6 +6442,13 @@
             "description": "Authentication is disabled.",
             "type": "boolean"
           },
+          "disabledServices": {
+            "description": "Network services disabled by flag or environment variable.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "config": {
             "description": "Path of the evcc configuration file.",
             "type": "string"
@@ -6318,6 +6467,10 @@
           },
           "optimizer": {
             "description": "Battery optimizer is enabled.",
+            "type": "boolean"
+          },
+          "optimizerSelfHosted": {
+            "description": "Optimizer uses a custom OPTIMIZER_URI instead of optimizer.evcc.io.",
             "type": "boolean"
           },
           "optimizerAutomatic": {
@@ -6384,7 +6537,15 @@
       "adminPassword": {
         "name": "X-Admin-Password",
         "in": "header",
-        "description": "Admin password (required for session auth, not needed for API key)",
+        "description": "Admin password (required for session auth, not needed for API key). Non-ASCII passwords can be sent as RFC 2047 encoded word.",
+        "schema": {
+          "$ref": "#/components/schemas/Password"
+        }
+      },
+      "backupPassword": {
+        "name": "X-Backup-Password",
+        "in": "header",
+        "description": "Password that encrypts or decrypts the backup file. Non-ASCII passwords can be sent as RFC 2047 encoded word.",
         "schema": {
           "$ref": "#/components/schemas/Password"
         }
@@ -6396,6 +6557,15 @@
         "required": true,
         "schema": {
           "$ref": "#/components/schemas/Id"
+        }
+      },
+      "sessionId": {
+        "name": "id",
+        "description": "Session id, as returned by GET /sessions",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/SessionId"
         }
       },
       "phases": {
@@ -6550,7 +6720,7 @@
       },
       "enable": {
         "name": "enable",
-        "description": "Charging mode.",
+        "description": "Enable (true) or disable (false).",
         "in": "path",
         "required": true,
         "schema": {
