@@ -38,8 +38,7 @@ type Custom struct {
 	smartgridConsumptionID uint
 	smartgridProductionID  uint
 
-	// nil if not configured or not read yet
-	consumptionLimit  *float64 // 0 = unlimited
+	consumptionLimit  *float64 // 0 = unlimited, nil if not configured or not read yet
 	productionPercent *int     // allowed feed-in percent (0..100), 100 = uncurtailed
 }
 
