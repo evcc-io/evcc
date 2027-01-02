@@ -1,0 +1,76 @@
+template: epexprijzen-nl-v2
+link: https://epexprijzen.nl
+products:
+  - brand: epexprijzen.nl APIv2
+requirements:
+  evcc: ["skiptest"]
+  description:
+    en: Current energy prices in the Netherlands. Prices include energy tax and provider charge by default. When 'tax' or 'charges' are configured, the included amounts are automatically subtracted to avoid double-counting.
+    de: Aktuelle Energiepreise in den Niederlanden. Preise enthalten standardmäßig Energiesteuer und Anbietergebühr. Wenn 'tax' oder 'charges' konfiguriert sind, werden die enthaltenen Beträge automatisch abgezogen, um Doppelzählungen zu vermeiden.
+group: price
+countries: ["NL"]
+protocols: [http]
+cloud: true
+params:
+  - name: provider
+    description:
+      en: Energy provider
+      de: Energieversorger
+    type: choice
+    service: 'http/get?uri=https://api.epexprijzen.nl/v2/providers&jq=[.providers[]|select(has("id"))]|sort_by(.label|ascii_upcase)&value=.id&label=.label'
+    required: true
+  - name: price-interval
+    description:
+      en: Price interval
+      de: Preisintervall
+    type: choice
+    choice: ["hourly", "quarterly"]
+    default: quarterly
+    required: true
+  - preset: tariff-base
+  - name: interval
+    default: 1h
+    advanced: true
+  - name: tariffDirection
+    type: choice
+    choice: ["import", "export"]
+    default: import
+    required: true
+    description:
+      en: Tariff direction
+      de: Tarifrichtung
+    help:
+      en: "Use 'export' for the feed-in tariff."
+      de: "Verwende 'export' für den Einspeisetarif."
+render: |
+  type: custom
+  {{ include "base" . }}
+  forecast:
+    source: http
+    uri: https://api.epexprijzen.nl/v2/prices/{{ .provider }}/{{ index . "price-interval" }}
+    jq: |
+      . as $root |
+      (
+        ( {{ if eq .tariffDirection "import" }}"price"{{ else }}"feed_in"{{ end }} ) as $id |
+        ( {{ if index . "tax" }}($root.energy_tax // 0){{ else }}0{{ end }} ) as $today_energy_tax |
+        ( {{ if index . "tax" }}($root.tomorrow_energy_tax // 0){{ else }}0{{ end }} ) as $tomorrow_energy_tax |
+        ( {{ if index . "charges" }}($root.provider_charge // 0){{ else }}0{{ end }} ) as $today_provider_charge |
+        ( {{ if index . "charges" }}($root.tomorrow_provider_charge // 0){{ else }}0{{ end }} ) as $tomorrow_provider_charge |
+        ($root.today // [] | map(select(has($id)) | {
+          "start": .start,
+          "end": .end,
+          "value": (
+            .[$id] - $today_energy_tax - $today_provider_charge
+          )
+        }))
+        +
+        ($root.tomorrow // [] | map(select(has($id)) | {
+          "start": .start,
+          "end": .end,
+          "value": (
+            .[$id] - $tomorrow_energy_tax - $tomorrow_provider_charge
+          )
+        }))
+      ) | tostring
+    cache: 1h
+  interval: {{ .interval }}
