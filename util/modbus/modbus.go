@@ -36,6 +36,7 @@ type TcpSettings struct {
 	RTU        *bool `mapstructure:"rtu"`
 	TLS        bool  `mapstructure:"tls"`
 	Insecure   bool
+	TLSCompat  bool `mapstructure:"tlscompat"`
 	ClientCert string
 	ClientKey  string
 	Delay      time.Duration
@@ -50,6 +51,7 @@ func (s TcpSettings) Connection(ctx context.Context) (*Connection, error) {
 		RTU:        s.RTU,
 		TLS:        s.TLS,
 		Insecure:   s.Insecure,
+		TLSCompat:  s.TLSCompat,
 		ClientCert: s.ClientCert,
 		ClientKey:  s.ClientKey,
 		Delay:      s.Delay,
@@ -71,7 +73,8 @@ type Settings struct {
 	RTU        *bool         `json:"rtu,omitempty" yaml:",omitempty"`
 	TLS        bool          `json:"tls,omitempty" yaml:",omitempty"`
 	Insecure   bool          `json:"insecure,omitempty" yaml:",omitempty"`
-	ClientCert string        `json:"-" yaml:",omitempty"` // not published with the modbus proxy settings
+	TLSCompat  bool          `json:"tlscompat,omitempty" yaml:",omitempty"` // small client hello
+	ClientCert string        `json:"-" yaml:",omitempty"`                   // not published with the modbus proxy settings
 	ClientKey  string        `json:"-" yaml:",omitempty"`
 	Delay      time.Duration `json:"delay,omitempty" yaml:",omitempty"`
 	Timeout    time.Duration `json:"timeout,omitempty" yaml:",omitempty"`
@@ -322,6 +325,12 @@ func physicalConnection(ctx context.Context, proto Protocol, cfg Settings) (*met
 
 			// #nosec G402 -- opt-in for devices with self-signed certificates
 			tlsConfig := &tls.Config{InsecureSkipVerify: cfg.Insecure}
+
+			if cfg.TLSCompat {
+				// omit post-quantum key share, the large client hello is rejected by some devices
+				tlsConfig.CurvePreferences = []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384}
+				key += "+compat"
+			}
 
 			if cfg.ClientCert != "" || cfg.ClientKey != "" {
 				cert, err := tls.X509KeyPair([]byte(cfg.ClientCert), []byte(cfg.ClientKey))
