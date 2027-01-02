@@ -74,7 +74,7 @@ type Settings struct {
 	TLS        bool          `json:"tls,omitempty" yaml:",omitempty"`
 	Insecure   bool          `json:"insecure,omitempty" yaml:",omitempty"`
 	TLSCompat  bool          `json:"tlscompat,omitempty" yaml:",omitempty"` // small client hello
-	ClientCert string        `json:"-" yaml:",omitempty"`                   // not published with the modbus proxy settings
+	ClientCert string        `json:"-" yaml:",omitempty"`
 	ClientKey  string        `json:"-" yaml:",omitempty"`
 	Delay      time.Duration `json:"delay,omitempty" yaml:",omitempty"`
 	Timeout    time.Duration `json:"timeout,omitempty" yaml:",omitempty"`
