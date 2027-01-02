@@ -1297,6 +1297,7 @@
     "validation": {
       "failed": "failed",
       "label": "Status",
+      "outdated": "Values changed during validation. Please validate again.",
       "running": "validating…",
       "success": "successful",
       "unknown": "unknown",

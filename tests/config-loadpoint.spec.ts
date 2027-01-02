@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { start, stop, restart, baseUrl } from "./evcc";
 import {
   expectModalVisible,
@@ -11,6 +11,7 @@ import {
   addVehicle,
   newLoadpoint,
   finishLoadpoint,
+  holdRequest,
 } from "./utils";
 
 const CONFIG_ONE_LP = "config-one-lp.evcc.yaml";
@@ -943,5 +944,181 @@ test.describe("sponsor token", () => {
     const sponsorModal = page.getByTestId("sponsor-modal");
     await expectModalVisible(sponsorModal);
     await expect(sponsorModal.getByRole("heading")).toContainText("Sponsorship");
+  });
+});
+
+test.describe("close while saving", async () => {
+  const charger = { type: "template", template: "demo-charger", status: "C", power: 1000 };
+
+  const addLoadpoint = async (page: Page, title: string) => {
+    const res = await page.request.post("/api/config/devices/charger", { data: charger });
+    const data = { title, charger: (await res.json()).name, phasesConfigured: 3 };
+    expect((await page.request.post("/api/config/loadpoints", { data })).ok()).toBe(true);
+  };
+
+  test("before creation", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const lpModal = page.getByTestId("loadpoint-modal");
+    const loadpoints = page.getByTestId("loadpoint");
+
+    // creation waits for the charger status
+    const status = await holdRequest(page, "GET", /devices\/charger\/[^/]+\/status$/);
+    await newLoadpoint(page, "Garage");
+    await addDemoCharger(page);
+    await status.arrived;
+    const removed = page.waitForResponse((res) => res.request().method() === "DELETE");
+    await lpModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(lpModal);
+    await removed;
+    await status.release();
+
+    await newLoadpoint(page, "Carport");
+    await addDemoCharger(page);
+    await finishLoadpoint(page);
+    await expect(loadpoints).toHaveCount(1);
+    await expect(loadpoints).toContainText("Carport");
+    const chargers = await page.request.get("/api/config/devices/charger");
+    expect(await chargers.json()).toHaveLength(1);
+  });
+
+  test("during creation", async ({ page }) => {
+    await start();
+    await addLoadpoint(page, "Carport");
+    await page.goto("/#/config");
+    const lpModal = page.getByTestId("loadpoint-modal");
+    const loadpoints = page.getByTestId("loadpoint");
+
+    const create = await holdRequest(page, "POST", /config\/loadpoints$/);
+    await newLoadpoint(page, "Garage");
+    await addDemoCharger(page);
+    await create.arrived;
+    await lpModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(lpModal);
+
+    // other loadpoint stays open
+    await loadpoints.first().getByRole("button", { name: "edit" }).click();
+    await expect(lpModal.getByLabel("Title")).toHaveValue("Carport");
+    await lpModal.getByLabel("Title").fill("Driveway");
+    await create.release();
+    await expect(loadpoints).toHaveCount(2);
+    await expect(lpModal.getByLabel("Title")).toHaveValue("Driveway");
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+    await expect(loadpoints).toContainText(["Driveway", "Garage"]);
+  });
+
+  test("late cleanup keeps other loadpoint", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const lpModal = page.getByTestId("loadpoint-modal");
+    const title = lpModal.getByLabel("Title");
+    const loadpoints = page.getByTestId("loadpoint");
+    await newLoadpoint(page, "Carport");
+    await addDemoCharger(page);
+    await addDemoMeter(page);
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+
+    // dismissed before creation, its charger is removed
+    const status = await holdRequest(page, "GET", /devices\/charger\/[^/]+\/status$/);
+    const cleanup = await holdRequest(page, "DELETE", /config\/devices\/charger\/\d+$/);
+    await newLoadpoint(page, "Garage");
+    await addDemoCharger(page);
+    await status.arrived;
+    await lpModal.getByRole("button", { name: "Close" }).click();
+    await cleanup.arrived;
+
+    await loadpoints.getByRole("button", { name: "edit" }).click();
+    await expect(title).toHaveValue("Carport");
+    await title.fill("Driveway");
+    const reloaded = page.waitForResponse(/config\/devices\/tempsensor$/);
+    await cleanup.release();
+    await reloaded;
+    await expect(title).toHaveValue("Driveway");
+    const meters = await page.request.get("/api/config/devices/meter");
+    expect(await meters.json()).toHaveLength(1);
+    await status.release();
+  });
+
+  test("new loadpoint during creation starts empty and keeps input", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const lpModal = page.getByTestId("loadpoint-modal");
+    const title = lpModal.getByLabel("Title");
+    const loadpoints = page.getByTestId("loadpoint");
+
+    const create = await holdRequest(page, "POST", /config\/loadpoints$/);
+    await newLoadpoint(page, "Garage");
+    await addDemoCharger(page);
+    await create.arrived;
+    await lpModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(lpModal);
+
+    await newLoadpoint(page, "Carport");
+    await create.release();
+    await expect(loadpoints).toHaveCount(1);
+    await expect(title).toHaveValue("Carport");
+    await addDemoCharger(page);
+    await finishLoadpoint(page);
+    await expect(loadpoints).toContainText(["Garage", "Carport"]);
+  });
+
+  test("reopened loadpoint stays open", async ({ page }) => {
+    await start();
+    await addLoadpoint(page, "Carport");
+    await page.goto("/#/config");
+    const lpModal = page.getByTestId("loadpoint-modal");
+    const loadpoint = page.getByTestId("loadpoint");
+    const edit = loadpoint.getByRole("button", { name: "edit" });
+
+    const update = await holdRequest(page, "PUT", /config\/loadpoints\/\d+$/);
+    await edit.click();
+    await expect(lpModal.getByLabel("Title")).toHaveValue("Carport");
+    await lpModal.getByLabel("Title").fill("Garage");
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await update.arrived;
+    await lpModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(lpModal);
+
+    await edit.click();
+    await expectModalVisible(lpModal);
+    await expect(lpModal.getByLabel("Title")).not.toHaveValue("");
+    await lpModal.getByLabel("Title").fill("Driveway");
+    await update.release();
+    await expect(loadpoint).toContainText("Garage");
+    await expect(lpModal.getByLabel("Title")).toHaveValue("Driveway");
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+    await expect(loadpoint).toContainText("Driveway");
+  });
+
+  test("late meter keeps charger open", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const meterModal = page.getByTestId("meter-modal");
+    const chargerModal = page.getByTestId("charger-modal");
+    const lpModal = page.getByTestId("loadpoint-modal");
+
+    const create = await holdRequest(page, "POST", /config\/devices\/meter$/);
+    await page.getByRole("button", { name: "Add solar or battery" }).click();
+    await meterModal.getByRole("button", { name: "Add solar meter" }).click();
+    await meterModal.getByLabel("Title").fill("PV North");
+    await meterModal.getByLabel("Manufacturer").selectOption("Demo meter");
+    await meterModal.getByRole("button", { name: "Validate & save" }).click();
+    await create.arrived;
+    await meterModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(meterModal);
+
+    await newLoadpoint(page, "Garage");
+    await lpModal.getByRole("button", { name: "Add charger" }).click();
+    await expectModalVisible(chargerModal);
+    await chargerModal.getByLabel("Manufacturer").selectOption("Demo charger");
+    await create.release();
+    await expect(page.getByTestId("pv")).toContainText("PV North");
+    await chargerModal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(chargerModal);
+    await finishLoadpoint(page);
+    await expect(page.getByTestId("loadpoint")).toContainText("Garage");
   });
 });

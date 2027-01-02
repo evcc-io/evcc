@@ -21,7 +21,7 @@
 		:usage="templateUsage"
 		:tags-usage="selectedType"
 		:on-configuration-loaded="onConfigurationLoaded"
-		@added="(name) => emitChanged('added', name)"
+		@added="(name, type) => emitChanged('added', name, type)"
 		@updated="() => emitChanged('updated')"
 		@removed="() => emitChanged('removed')"
 		@disable="$emit('disable', $event)"
@@ -323,9 +323,12 @@ export default defineComponent({
 			// This triggers product reload via effectiveUsage computed property change
 			this.selectedTemplate = null;
 		},
-		async emitChanged(action: "added" | "updated" | "removed", name?: string) {
-			const type = this.selectedType;
-			const result = { action, name, type };
+		async emitChanged(
+			action: "added" | "updated" | "removed",
+			name?: string,
+			type?: MeterType
+		) {
+			const result = { action, name, type: type ?? this.selectedType };
 			this.$emit("changed", result);
 		},
 		async convertToConsumer() {

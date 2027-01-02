@@ -80,7 +80,7 @@ import api from "@/api";
 import { docsPrefix } from "@/i18n";
 import store from "@/store";
 import deepClone from "@/utils/deepClone";
-import { closeModal } from "@/configModal";
+import { closeModal, topModal } from "@/configModal";
 
 export default {
 	name: "JsonModal",
@@ -154,6 +154,8 @@ export default {
 			this.values = deepClone(this.serverValues);
 		},
 		async save(shouldClose = true) {
+			// a new entry once the modal was closed or reopened
+			const entry = topModal();
 			this.saving = true;
 			this.error = "";
 			try {
@@ -166,6 +168,7 @@ export default {
 				});
 				if (res.status === 200 || res.status === 202) {
 					this.$emit("changed");
+					if (topModal() !== entry) return;
 					if (shouldClose) {
 						await closeModal();
 					} else {
@@ -173,6 +176,7 @@ export default {
 						this.serverValues = deepClone(this.values);
 					}
 				}
+				if (topModal() !== entry) return;
 				if (res.status === 400) {
 					this.error = res.data.error;
 				}
@@ -185,6 +189,7 @@ export default {
 			if (this.confirmRemove && !window.confirm(this.confirmRemove)) {
 				return;
 			}
+			const entry = topModal();
 			this.removing = true;
 			this.error = "";
 			try {
@@ -193,9 +198,9 @@ export default {
 				});
 				if (res.status === 200) {
 					this.$emit("changed");
-					this.$refs.modal.close();
+					if (topModal() === entry) this.$refs.modal.close();
 				}
-				if (res.status === 400) {
+				if (res.status === 400 && topModal() === entry) {
 					this.error = res.data.error;
 				}
 			} catch (e) {

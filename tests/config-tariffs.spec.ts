@@ -1,6 +1,12 @@
 import { test, expect, type Locator } from "@playwright/test";
 import { start, stop, restart, baseUrl } from "./evcc";
-import { expectModalHidden, expectModalVisible, editorClear, editorPaste } from "./utils";
+import {
+  expectModalHidden,
+  expectModalVisible,
+  editorClear,
+  editorPaste,
+  holdRequest,
+} from "./utils";
 
 const CONFIG_WITH_TARIFFS = "config-with-tariffs.evcc.yaml";
 const CONFIG_TARIFFS_LEGACY = "tariffs-legacy.sql";
@@ -323,6 +329,22 @@ grid:
     await page.reload();
     await expect(addTariff).toBeVisible();
     await expect(addForecast).toBeVisible();
+  });
+
+  test("tariff closed while saving is assigned", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    const modal = page.getByTestId("tariff-modal");
+    await page.getByRole("button", { name: "Add tariff" }).click();
+    await modal.getByRole("button", { name: "Add grid import tariff" }).click();
+    await modal.getByLabel("Price").fill("30");
+    const create = await holdRequest(page, "POST", /config\/devices\/tariff$/);
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await create.arrived;
+    await modal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(modal);
+    await create.release();
+    await expect(page.getByTestId("tariff-grid")).toBeVisible();
   });
 
   test("currency change", async ({ page }) => {

@@ -256,8 +256,8 @@ export default defineComponent({
 			// the stack entry is the source of truth, nested forms read the type from it
 			replaceModal(this.name, { type });
 		},
-		handleAdded(name: string) {
-			this.$emit("changed", { action: "added", type: this.tariffType, name });
+		handleAdded(name: string, type: TariffType) {
+			this.$emit("changed", { action: "added", type, name });
 		},
 		handleUpdated() {
 			this.$emit("changed", { action: "updated", type: this.tariffType });
