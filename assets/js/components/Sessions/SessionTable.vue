@@ -187,6 +187,7 @@ export default defineComponent({
 		loadpointFilter: { type: String, default: "" },
 		vehicleFilter: { type: String, default: "" },
 		currency: { type: String as PropType<CURRENCY> },
+		hasPv: Boolean,
 	},
 	emits: ["show-session"],
 	data() {
@@ -291,6 +292,7 @@ export default defineComponent({
 			// only columns with values are shown
 			return columns.filter((column) => {
 				if (column.name === "energy") return true;
+				if (column.name === "solar" && !this.hasPv) return false;
 				return this.sessions.some((s) => column.value(s));
 			});
 		},
