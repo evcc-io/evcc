@@ -796,11 +796,14 @@ func configureBackup(conf *backup.Config, valueChan chan<- util.Param) {
 
 	// settings stored via UI take precedence over yaml
 	if settings.Exists(keys.Backup) {
-		if err := settings.Json(keys.Backup, conf); err != nil {
+		// replace, fields omitted in the stored settings must not keep their yaml value
+		var stored backup.Config
+		if err := settings.Json(keys.Backup, &stored); err != nil {
 			log.ERROR.Printf("backup: %v", err)
 			m.Fail(err)
 			return
 		}
+		*conf = stored
 	} else if conf.Configured() {
 		yamlSource.backup = globalconfig.YamlSourceFile
 	}
