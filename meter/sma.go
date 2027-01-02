@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -25,11 +26,11 @@ type SMA struct {
 }
 
 func init() {
-	registry.Add("sma", NewSMAFromConfig)
+	registry.AddCtx("sma", NewSMAFromConfig)
 }
 
 // NewSMAFromConfig creates an SMA meter from generic config
-func NewSMAFromConfig(other map[string]any) (api.Meter, error) {
+func NewSMAFromConfig(ctx context.Context, other map[string]any) (api.Meter, error) {
 	cc := struct {
 		batteryCapacity          `mapstructure:",squash"`
 		batteryPowerLimits       `mapstructure:",squash"`
@@ -49,11 +50,11 @@ func NewSMAFromConfig(other map[string]any) (api.Meter, error) {
 		return nil, err
 	}
 
-	return NewSMA(cc.URI, cc.Password, cc.Interface, cc.Serial, cc.Scale, cc.Usage, cc.DC, cc.batteryCapacity.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits, cc.pvMaxACPower.Decorator())
+	return NewSMA(ctx, cc.URI, cc.Password, cc.Interface, cc.Serial, cc.Scale, cc.Usage, cc.DC, cc.batteryCapacity.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits, cc.pvMaxACPower.Decorator())
 }
 
 // NewSMA creates an SMA meter
-func NewSMA(uri, password, iface string, serial uint32, scale float64, usage string, dc bool, capacity func() (float64, error), batterySocLimits func() (float64, float64, error), powerLimits batteryPowerLimits, maxACPower func() float64) (*SMA, error) {
+func NewSMA(ctx context.Context, uri, password, iface string, serial uint32, scale float64, usage string, dc bool, capacity func() (float64, error), batterySocLimits func() (float64, float64, error), powerLimits batteryPowerLimits, maxACPower func() float64) (*SMA, error) {
 	sm := &SMA{
 		Caps:  implement.New(),
 		uri:   uri,
@@ -88,7 +89,7 @@ func NewSMA(uri, password, iface string, serial uint32, scale float64, usage str
 	}
 
 	// start update loop manually to get values as fast as possible
-	go sm.device.Run()
+	sm.device.Run(ctx)
 
 	isInverter := !sm.device.IsEnergyMeter()
 	isHybridInverter := isInverter && dc
