@@ -210,6 +210,58 @@ test.describe("disable / enable", async () => {
     await expect(disabledBadge(pvCard)).toHaveCount(0);
   });
 
+  test("curtailer", async ({ page }) => {
+    autoAcceptDialogs(page);
+    await start();
+    await page.goto("/#/config");
+
+    const meterModal = page.getByTestId("meter-modal");
+    const curtailerModal = page.getByTestId("curtailer-modal");
+
+    // curtailers need a pv meter
+    await page.getByRole("button", { name: "Add solar or battery" }).click();
+    await expectModalVisible(meterModal);
+    await meterModal.getByRole("button", { name: "Add solar meter" }).click();
+    await meterModal.getByLabel("Manufacturer").selectOption("Demo meter");
+    await meterModal.getByLabel("Title").fill("PV");
+    await meterModal.getByLabel("Power").fill("0");
+    await meterModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(meterModal);
+
+    // add curtailer
+    await page.getByTestId("add-curtailer").click();
+    await expectModalVisible(curtailerModal);
+    await curtailerModal.getByLabel("Manufacturer").selectOption("Demo curtailment");
+    await curtailerModal.getByLabel("Title").fill("Limiter");
+    await curtailerModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(curtailerModal);
+
+    const card = page.getByTestId("curtailer");
+
+    // open modal, disable
+    await card.getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(curtailerModal);
+    await curtailerModal.getByRole("button", { name: "Disable" }).click();
+    await expectModalHidden(curtailerModal);
+    await expect(disabledBadge(card)).toBeVisible();
+
+    // restart, no fatal
+    await restart();
+    await page.reload();
+    await expectNoFatal(page);
+    await expect(disabledBadge(card)).toBeVisible();
+
+    // re-enable by clicking the disabled card
+    await disabledBadge(card).click();
+    await expect(disabledBadge(card)).toHaveCount(0);
+
+    // restart, no fatal
+    await restart();
+    await page.reload();
+    await expectNoFatal(page);
+    await expect(disabledBadge(card)).toHaveCount(0);
+  });
+
   test("grid tariff", async ({ page }) => {
     autoAcceptDialogs(page);
     await start();

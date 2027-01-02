@@ -810,10 +810,10 @@ func TestDefaultVehicleDisabledAtRuntime(t *testing.T) {
 	vehicle := api.NewMockVehicle(gomock.NewController(t))
 
 	lp := new(Loadpoint)
-	lp.defaultVehicle = config.NewConfigurableDevice[api.Vehicle](new(config.Config), vehicle)
+	lp.defaultVehicle = config.NewConfigurableDevice[api.Vehicle](new(config.Config), vehicle, nil)
 	assert.Same(t, vehicle, lp.getDefaultVehicle())
 
 	// disabled at runtime keeps the instance
-	lp.defaultVehicle = config.NewConfigurableDevice[api.Vehicle](&config.Config{Properties: config.Properties{Disable: true}}, vehicle)
+	lp.defaultVehicle = config.NewConfigurableDevice[api.Vehicle](&config.Config{Properties: config.Properties{Disable: true}}, vehicle, nil)
 	assert.Nil(t, lp.getDefaultVehicle())
 }

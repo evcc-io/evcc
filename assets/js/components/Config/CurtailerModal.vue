@@ -11,6 +11,7 @@
 		@added="(name) => $emit('changed', { action: 'added', name })"
 		@updated="$emit('changed', { action: 'updated' })"
 		@removed="$emit('changed', { action: 'removed' })"
+		@disable="$emit('disable', $event)"
 	>
 		<template #description>
 			<p class="mt-0 mb-4">{{ $t("config.curtailer.description") }}</p>
@@ -55,7 +56,7 @@ export default defineComponent({
 		FormRow,
 		PropertyField,
 	},
-	emits: ["changed"],
+	emits: ["changed", "disable"],
 	data() {
 		return {
 			initialValues,
