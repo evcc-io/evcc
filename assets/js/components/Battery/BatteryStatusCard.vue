@@ -15,7 +15,7 @@
 				<h3 class="value identity__soc m-0 fw-bold" :style="{ color }">
 					{{ fmtPercentage(soc) }}
 				</h3>
-				<div v-if="solarValue" class="identity__mix">
+				<div v-if="hasSolarShare" class="identity__mix">
 					{{ solarValue }} {{ $t("battery.card.pvShare") }}
 				</div>
 			</div>
@@ -141,6 +141,9 @@ export default defineComponent({
 		},
 		hasStored(): boolean {
 			return [this.price, this.co2, this.pvShare].some((v) => typeof v === "number");
+		},
+		hasSolarShare(): boolean {
+			return typeof this.pvShare === "number";
 		},
 		priceValue(): string | undefined {
 			const { price } = this;
