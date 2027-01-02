@@ -25,6 +25,11 @@ type MeterReturnEnergy interface {
 	ReturnEnergy() (float64, error)
 }
 
+// MeterPeakPower provides the month's highest 15min average import power in W
+type MeterPeakPower interface {
+	PeakPower() (float64, error)
+}
+
 // PhaseCurrents provides per-phase current A
 type PhaseCurrents interface {
 	Currents() (float64, float64, float64, error)

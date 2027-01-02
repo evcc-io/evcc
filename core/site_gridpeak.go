@@ -35,6 +35,17 @@ func (site *Site) updateGridPeak() {
 		}
 	}
 
+	// the grid meter's month peak is what gets billed, it also covers times without evcc
+	if site.gridMeter != nil {
+		if m, ok := api.Cap[api.MeterPeakPower](site.gridMeter.Instance()); ok {
+			if v, err := m.PeakPower(); err != nil {
+				site.log.ERROR.Printf("grid peak: %v", err)
+			} else {
+				peak = v
+			}
+		}
+	}
+
 	// fast charging accepts a higher peak
 	fast := slices.ContainsFunc(site.loadpoints, func(lp *Loadpoint) bool {
 		return lp != nil && lp.GetMode() == api.ModeNow

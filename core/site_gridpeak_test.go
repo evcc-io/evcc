@@ -11,6 +11,7 @@ import (
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -83,4 +84,28 @@ func TestGridPeakTarget(t *testing.T) {
 	require.NoError(t, site.SetGridPeakBaseline(0))
 	site.updateGridPeak()
 	assert.Equal(t, 0.0, site.GetGridPeakTarget())
+}
+
+type peakMeter struct {
+	api.Meter
+	peak float64
+}
+
+func (m *peakMeter) PeakPower() (float64, error) {
+	return m.peak, nil
+}
+
+func TestGridPeakFromMeter(t *testing.T) {
+	t.Cleanup(func() {
+		_ = settings.Delete(keys.GridPeakBaseline)
+	})
+
+	site := &Site{
+		log:       util.NewLogger("foo"),
+		gridMeter: config.NewStaticDevice(config.Named{Name: "grid"}, api.Meter(&peakMeter{peak: 5000})),
+	}
+
+	require.NoError(t, site.SetGridPeakBaseline(4000))
+	site.updateGridPeak()
+	assert.Equal(t, 5000.0, site.GetGridPeakTarget())
 }
