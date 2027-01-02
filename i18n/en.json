@@ -68,7 +68,11 @@
         "noCountry": "No country configured. Set it under {link}.",
         "title": "Grid export from battery"
       },
-      "gridDischargeSolarOnly": "Export solar energy only: never charge the home battery from the grid.",
+      "gridDischargeMode": {
+        "off": "Off",
+        "on": "Solar and grid energy",
+        "solar": "Solar energy only, never charge the home battery from the grid"
+      },
       "optimizerControlledHint": "Disabled for {loadpoints}. The {optimizer} decides instead.",
       "priority": "Home battery has priority while it is below {soc}. Then the charging points receive the surplus.",
       "priorityNone": "Solar surplus goes straight to the charging points. Set a value above {soc} to prioritize the home battery.",

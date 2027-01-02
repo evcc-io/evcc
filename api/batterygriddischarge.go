@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -13,6 +14,9 @@ const (
 	BatteryGridDischargeOn    BatteryGridDischarge = "on"
 	BatteryGridDischargeSolar BatteryGridDischarge = "solar" // battery is not charged from grid
 )
+
+// batteryGridDischargeLevels are ordered from least to most permissive
+var batteryGridDischargeLevels = []BatteryGridDischarge{BatteryGridDischargeOff, BatteryGridDischargeSolar, BatteryGridDischargeOn}
 
 // BatteryGridDischargeString converts string to BatteryGridDischarge, including the former boolean values
 func BatteryGridDischargeString(value string) (BatteryGridDischarge, error) {
@@ -33,4 +37,9 @@ func BatteryGridDischargeString(value string) (BatteryGridDischarge, error) {
 // Enabled returns if the battery may discharge to grid
 func (m BatteryGridDischarge) Enabled() bool {
 	return m == BatteryGridDischargeOn || m == BatteryGridDischargeSolar
+}
+
+// Exceeds returns if the mode is more permissive than the other mode
+func (m BatteryGridDischarge) Exceeds(other BatteryGridDischarge) bool {
+	return slices.Index(batteryGridDischargeLevels, m) > slices.Index(batteryGridDischargeLevels, other)
 }

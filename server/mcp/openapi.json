@@ -287,7 +287,7 @@
       "post": {
         "operationId": "setBatteryGridDischarge",
         "summary": "Control battery grid discharge",
-        "description": "Allow the home battery to discharge to the grid. With `solar` the home battery is not charged from the grid, an external battery mode takes precedence. Enabling may require `force=true` to confirm country-specific grid export restrictions.",
+        "description": "Allow the home battery to discharge to the grid. With `solar` the home battery is not charged from the grid, an external battery mode takes precedence. Switching to a more permissive mode (`off`, `solar`, `on`) may require `force=true` to confirm country-specific grid export restrictions.",
         "externalDocs": {
           "url": "https://docs.evcc.io/en/features/battery"
         },

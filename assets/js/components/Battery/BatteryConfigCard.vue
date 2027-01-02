@@ -123,34 +123,20 @@
 					</template>
 				</i18n-t>
 			</p>
-			<div v-if="gridDischargeVisible" class="form-check form-switch mt-2">
-				<input
-					id="batteryGridDischarge"
-					:checked="gridDischargeEnabled"
-					class="form-check-input"
-					type="checkbox"
-					role="switch"
-					@change="changeGridDischarge"
-				/>
-				<label class="form-check-label" for="batteryGridDischarge">
+			<div v-if="gridDischargeVisible" class="mt-3">
+				<label class="form-label" for="batteryGridDischarge">
 					{{ $t("battery.config.gridDischarge") }} 🧪
 				</label>
-			</div>
-			<div
-				v-if="gridDischargeVisible && gridDischargeEnabled"
-				class="switch-indent form-check form-switch mt-2"
-			>
-				<input
-					id="batteryGridDischargeSolar"
-					:checked="gridDischargeSolar"
-					class="form-check-input"
-					type="checkbox"
-					role="switch"
-					@change="changeGridDischargeSolar"
-				/>
-				<label class="form-check-label" for="batteryGridDischargeSolar">
-					{{ $t("battery.config.gridDischargeSolarOnly") }} 🧪
-				</label>
+				<select
+					id="batteryGridDischarge"
+					:value="gridDischargeMode"
+					class="form-select form-select-sm w-auto mw-100"
+					@change="changeGridDischarge"
+				>
+					<option v-for="mode in gridDischargeModes" :key="mode" :value="mode">
+						{{ $t(`battery.config.gridDischargeMode.${mode}`) }}
+					</option>
+				</select>
 			</div>
 			<ConfirmModal
 				id="gridDischargeConfirmModal"
@@ -181,17 +167,6 @@
 						</router-link>
 					</template>
 				</i18n-t>
-				<div class="form-check">
-					<input
-						id="gridDischargeConfirmSolarOnly"
-						v-model="confirmSolarOnly"
-						class="form-check-input"
-						type="checkbox"
-					/>
-					<label class="form-check-label" for="gridDischargeConfirmSolarOnly">
-						{{ $t("battery.config.gridDischargeSolarOnly") }}
-					</label>
-				</div>
 			</ConfirmModal>
 		</template>
 	</Card>
@@ -234,7 +209,6 @@ export default defineComponent({
 			selectedBufferSoc: 100,
 			selectedPrioritySoc: 0,
 			selectedBufferStartSoc: 0,
-			confirmSolarOnly: true,
 		};
 	},
 	computed: {
@@ -245,13 +219,16 @@ export default defineComponent({
 			);
 			return this.experimental && (supported || this.gridDischargeEnabled);
 		},
-		gridDischargeSolar(): boolean {
-			return this.batteryGridDischarge === BATTERY_GRID_DISCHARGE.SOLAR;
+		gridDischargeMode(): BATTERY_GRID_DISCHARGE {
+			return this.batteryGridDischarge ?? BATTERY_GRID_DISCHARGE.OFF;
 		},
 		gridDischargeEnabled(): boolean {
-			return (
-				this.gridDischargeSolar || this.batteryGridDischarge === BATTERY_GRID_DISCHARGE.ON
-			);
+			return this.gridDischargeMode !== BATTERY_GRID_DISCHARGE.OFF;
+		},
+		// least to most permissive
+		gridDischargeModes(): BATTERY_GRID_DISCHARGE[] {
+			const { OFF, SOLAR, ON } = BATTERY_GRID_DISCHARGE;
+			return [OFF, SOLAR, ON];
 		},
 		controlledTitleList(): string {
 			return new Intl.ListFormat(this.$i18n?.locale).format(this.optimizerControlledTitles);
@@ -388,24 +365,13 @@ export default defineComponent({
 			}
 		},
 		async changeGridDischarge(e: Event) {
-			const target = e.target as HTMLInputElement;
-			const { ON, OFF } = BATTERY_GRID_DISCHARGE;
+			const target = e.target as HTMLSelectElement;
 			try {
-				if (!(await this.postGridDischarge(target.checked ? ON : OFF))) {
-					target.checked = this.gridDischargeEnabled; // cancelled, revert to stay in sync with state
+				if (!(await this.postGridDischarge(target.value as BATTERY_GRID_DISCHARGE))) {
+					target.value = this.gridDischargeMode; // cancelled, revert to stay in sync with state
 				}
 			} catch (err) {
-				target.checked = this.gridDischargeEnabled;
-				console.error(err);
-			}
-		},
-		async changeGridDischargeSolar(e: Event) {
-			const target = e.target as HTMLInputElement;
-			const { ON, SOLAR } = BATTERY_GRID_DISCHARGE;
-			try {
-				await this.postGridDischarge(target.checked ? SOLAR : ON);
-			} catch (err) {
-				target.checked = this.gridDischargeSolar;
+				target.value = this.gridDischargeMode;
 				console.error(err);
 			}
 		},
@@ -421,12 +387,10 @@ export default defineComponent({
 			if (res.status !== 428) {
 				return true;
 			}
-			this.confirmSolarOnly = true;
 			if (!(await this.gridDischargeConfirmModal?.confirm())) {
 				return false;
 			}
-			const { ON, SOLAR } = BATTERY_GRID_DISCHARGE;
-			return this.postGridDischarge(this.confirmSolarOnly ? SOLAR : ON, true);
+			return this.postGridDischarge(mode, true);
 		},
 		getBufferStartName(value: number) {
 			const key = value === 0 ? "never" : value === 100 ? "full" : "above";
@@ -445,8 +409,5 @@ export default defineComponent({
 /* matches .form-switch padding so the note aligns with the label text */
 .switch-indent {
 	padding-left: 2.5rem;
-}
-.switch-indent.form-switch {
-	padding-left: 5rem;
 }
 </style>

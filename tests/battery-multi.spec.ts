@@ -96,39 +96,38 @@ test.describe("battery page with multiple batteries", async () => {
     await expect(discharge).toBeChecked();
   });
 
-  // the limit is inert while the experimental grid discharge switch is off, so its
-  // control only shows once the switch is on
-  test("battery config: grid discharge limit follows the grid discharge switch", async ({
-    page,
-  }) => {
+  // the limit is inert while the experimental grid discharge is off, so its
+  // control only shows once it is enabled
+  test("battery config: grid discharge limit follows the grid discharge mode", async ({ page }) => {
     await page.goto("/#/battery");
-    const gridDischarge = page.getByRole("switch", { name: /discharge to the grid/ });
+    const gridDischarge = page.getByRole("combobox", { name: /discharge to the grid/ });
     const limit = page.getByTestId("battery-grid-discharge-limit");
-    await expect(gridDischarge).not.toBeChecked();
+    const gridCharge = page.getByTestId("battery-grid-charge-limit");
+    await expect(gridDischarge).toHaveValue("off");
     await expect(limit).not.toBeVisible();
 
     // enabling asks for confirmation while no country is set, cancel keeps it off
     const confirmModal = page.getByTestId("grid-discharge-confirm-modal");
-    await gridDischarge.click();
+    await gridDischarge.selectOption("solar");
     await expectModalVisible(confirmModal);
     await confirmModal.getByRole("button", { name: "Cancel" }).click();
     await expectModalHidden(confirmModal);
-    await expect(gridDischarge).not.toBeChecked();
+    await expect(gridDischarge).toHaveValue("off");
 
-    await gridDischarge.click();
+    // solar blocks grid charging
+    await gridDischarge.selectOption("solar");
     await expectModalVisible(confirmModal);
-    await expect(confirmModal.getByLabel("Export solar energy only")).toBeChecked();
     await confirmModal.getByRole("button", { name: "Enable anyway" }).click();
     await expectModalHidden(confirmModal);
-    await expect(gridDischarge).toBeChecked();
-
-    // solar only blocks grid charging until switched off
-    const solarOnly = page.getByRole("switch", { name: "Export solar energy only" });
-    const gridCharge = page.getByTestId("battery-grid-charge-limit");
-    await expect(solarOnly).toBeChecked();
+    await expect(gridDischarge).toHaveValue("solar");
     await expect(gridCharge).toContainText("only solar energy may be exported");
-    await solarOnly.click();
-    await expect(solarOnly).not.toBeChecked();
+
+    // the more permissive mode asks again
+    await gridDischarge.selectOption("on");
+    await expectModalVisible(confirmModal);
+    await confirmModal.getByRole("button", { name: "Enable anyway" }).click();
+    await expectModalHidden(confirmModal);
+    await expect(gridDischarge).toHaveValue("on");
     await expect(gridCharge.getByRole("combobox")).toBeVisible();
 
     // the card carries a working limit control, not just its heading
@@ -147,9 +146,9 @@ test.describe("battery page with multiple batteries", async () => {
     await limit.getByRole("combobox").selectOption("0.28");
     await expect(range.getByText("28.0 ct", { exact: true })).toBeVisible();
 
-    // switch and limit survive a reload
+    // mode and limit survive a reload
     await page.reload();
-    await expect(gridDischarge).toBeChecked();
+    await expect(gridDischarge).toHaveValue("on");
     await expect(limit.getByRole("combobox")).toHaveValue("0.28");
   });
 });
