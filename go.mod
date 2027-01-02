@@ -32,7 +32,7 @@ require (
 	github.com/evcc-io/optimizer v0.0.0-20270101124653-75ba928c3d13
 	github.com/evcc-io/rct v0.3.1-0.20261228143353-3be763a2be8e
 	github.com/evcc-io/ship-go v1.0.0
-	github.com/evcc-io/speedwire v0.0.0-20270102192248-60acb762a3ca
+	github.com/evcc-io/speedwire v0.0.0-20270102213833-6356c847dc7c
 	github.com/evcc-io/spine-go v1.0.2-0.20261213203508-d993f03f0a8b
 	github.com/fatih/structs v1.1.0
 	github.com/fwelvering/stellantis-ssdp v0.1.2

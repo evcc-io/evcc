@@ -203,12 +203,8 @@ func (d *Discoverer) ReadValues(uri, password string, value measurement.Value) (
 	}
 
 	// parallel reads share one login
-	key := addr.IP.String() + "\x00" + password
-
-	request, single := ownRequest(value)
-	if single {
-		key += fmt.Sprintf("\x00%04X:%04X", request.Object, request.First)
-	}
+	requests := value.Requests()
+	key := fmt.Sprintf("%s\x00%s\x00%v", addr.IP, password, requests)
 
 	res, err, _ := d.group.Do(key, func() (any, error) {
 		d.mux.RLock()
@@ -229,12 +225,7 @@ func (d *Discoverer) ReadValues(uri, password string, value measurement.Value) (
 		device := newDevice(d.log, d.conn, info, password)
 		defer device.Close()
 
-		var values map[measurement.Value]float64
-		if single && !info.EnergyMeter {
-			values, err = device.readRequest(request)
-		} else {
-			values, err = device.readValues()
-		}
+		values, err := device.readValues(requests)
 		if err != nil {
 			return nil, err
 		}

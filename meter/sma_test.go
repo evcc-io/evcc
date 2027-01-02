@@ -27,3 +27,27 @@ func TestSMAGridPowers(t *testing.T) {
 	_, _, _, err = gridPowers(values)
 	assert.ErrorIs(t, err, api.ErrNotAvailable)
 }
+
+func TestSMAValues(t *testing.T) {
+	for _, tc := range []struct {
+		usage    string
+		dc       bool
+		requests int
+	}{
+		{"pv", false, 4},
+		{"battery", false, 7},
+		{"grid", false, 5},
+		{"pv", true, 7},
+		{"battery", true, 7},
+		{"grid", true, 5},
+	} {
+		requests := make(map[measurement.Request]struct{})
+		for _, v := range (&SMA{usage: tc.usage, dc: tc.dc, scale: 1}).values() {
+			assert.NotEmpty(t, v.Requests(), v)
+			for _, r := range v.Requests() {
+				requests[r] = struct{}{}
+			}
+		}
+		assert.Len(t, requests, tc.requests, tc)
+	}
+}

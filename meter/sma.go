@@ -86,12 +86,14 @@ func NewSMA(ctx context.Context, uri, password, iface string, serial uint32, sca
 	}
 
 	// call UpdateValues first to check if we get an error
-	if err := sm.device.UpdateValues(); err != nil {
+	// ratings don't change, they are only read once
+	values := sm.values()
+	if err := sm.device.UpdateValues(append(values, measurement.ActivePowerMax, measurement.BatteryCapacity)...); err != nil {
 		return nil, err
 	}
 
 	// start update loop manually to get values as fast as possible
-	sm.device.Run(ctx)
+	sm.device.Run(ctx, values...)
 
 	isInverter := !sm.device.IsEnergyMeter()
 	isHybridInverter := isInverter && dc
@@ -127,6 +129,42 @@ func NewSMA(ctx context.Context, uri, password, iface string, serial uint32, sca
 	}
 
 	return sm, nil
+}
+
+// values returns the inverter values required by the usage
+func (sm *SMA) values() []measurement.Value {
+	res := []measurement.Value{measurement.VoltageL1, measurement.VoltageL2, measurement.VoltageL3}
+
+	if sm.usage == "grid" {
+		res = append(res, measurement.GridPowerImport, measurement.GridPowerExport, measurement.GridEnergyImportKWh, measurement.GridEnergyExportKWh)
+		for _, phase := range gridPhases {
+			res = append(res, "Metering.GridMs.A.phs"+phase, "Metering.GridMs.W.phs"+phase, "Metering.GridMs.WIn.phs"+phase)
+		}
+		return res
+	}
+
+	if sm.usage == "battery" {
+		// health is not used by evcc itself
+		res = append(res, measurement.BatteryCharge, measurement.BatteryHealth)
+	}
+
+	switch {
+	case sm.dc && sm.usage == "pv":
+		return append(res, measurement.PvPower, measurement.PvGenPower, measurement.DcPower, measurement.PvEnergyTotalKWh, measurement.PvGenEnergyKWh)
+	case sm.dc && sm.usage == "battery":
+		return append(res, measurement.BatteryDischargePower, measurement.BatteryChargePower, measurement.BatteryVoltage, measurement.BatteryCurrent,
+			measurement.BatteryEnergyDischargeKWh, measurement.BatteryEnergyChargeKWh)
+	}
+
+	res = append(res, measurement.ActivePowerPlus, measurement.ActivePowerPlusL1, measurement.ActivePowerPlusL2, measurement.ActivePowerPlusL3,
+		measurement.CurrentL1, measurement.CurrentL2, measurement.CurrentL3, measurement.ActiveEnergyPlusKWh)
+
+	// charged energy, pv inverters don't provide it
+	if sm.usage != "pv" || sm.scale < 0 {
+		res = append(res, measurement.ActiveEnergyMinusKWh)
+	}
+
+	return res
 }
 
 // CurrentPower implements the api.Meter interface
@@ -328,6 +366,9 @@ func gridPowers(values map[measurement.Value]float64) (float64, float64, float64
 // maxACPower returns the inverter's nominal max active power (LRI 0x411E)
 func (sm *SMA) maxACPower() float64 {
 	values, err := sm.device.Values()
+	if _, ok := values[measurement.ActivePowerMax]; err == nil && !ok {
+		values, err = sm.device.ValuesFor(measurement.ActivePowerMax)
+	}
 	if err != nil {
 		return 0
 	}

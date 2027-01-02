@@ -32,8 +32,8 @@ type Device struct {
 	conn   *speedwire.Conn
 	values *util.Monitor[map[measurement.Value]float64]
 
-	usersMu sync.Mutex // separate, mu is held while reading
-	users   int
+	usersMu sync.Mutex                          // separate, mu is held while reading
+	users   map[*[]measurement.Request]struct{} // requests per user
 	cancel  context.CancelFunc
 
 	mu       sync.Mutex
@@ -44,9 +44,10 @@ type Device struct {
 
 // readResult is the outcome of the most recent inverter read
 type readResult struct {
-	values map[measurement.Value]float64
-	err    error
-	time   time.Time
+	requests []measurement.Request
+	values   map[measurement.Value]float64
+	err      error
+	time     time.Time
 }
 
 func newDevice(log *util.Logger, conn *speedwire.Conn, device speedwire.Device, password string) *Device {
@@ -54,6 +55,7 @@ func newDevice(log *util.Logger, conn *speedwire.Conn, device speedwire.Device, 
 		Device:   device,
 		log:      log,
 		conn:     conn,
+		users:    make(map[*[]measurement.Request]struct{}),
 		values:   util.NewMonitor[map[measurement.Value]float64](udpTimeout),
 		password: password,
 	}
@@ -111,7 +113,7 @@ func (d *Device) closeSession() {
 // polled returns true if the device is in use and values have been received
 func (d *Device) polled() bool {
 	d.usersMu.Lock()
-	users := d.users
+	users := len(d.users)
 	d.usersMu.Unlock()
 
 	if users == 0 {
@@ -126,27 +128,71 @@ func (d *Device) polled() bool {
 	}
 }
 
-// Run starts the receive loop once per device. The loop ends when the last context using the device is done
-func (d *Device) Run(ctx context.Context) {
+// Run starts the receive loop once per device. It updates the values of all users and ends when the last context using the device is done
+func (d *Device) Run(ctx context.Context, values ...measurement.Value) {
+	requests := requestsFor(values)
+
 	d.usersMu.Lock()
 	defer d.usersMu.Unlock()
 
-	if d.users++; d.users == 1 {
+	d.users[&requests] = struct{}{}
+
+	if len(d.users) == 1 {
 		runCtx, cancel := context.WithCancel(context.Background())
 		d.cancel = cancel
 		go d.run(runCtx)
 	}
 
-	context.AfterFunc(ctx, d.release)
+	context.AfterFunc(ctx, func() { d.release(&requests) })
 }
 
-func (d *Device) release() {
+func (d *Device) release(user *[]measurement.Request) {
 	d.usersMu.Lock()
 	defer d.usersMu.Unlock()
 
-	if d.users--; d.users == 0 {
+	delete(d.users, user)
+
+	if len(d.users) == 0 {
 		d.cancel()
 	}
+}
+
+// requests returns the requests of all users
+func (d *Device) requests() []measurement.Request {
+	d.usersMu.Lock()
+	defer d.usersMu.Unlock()
+
+	var res []measurement.Request
+	for r := range d.users {
+		res = union(res, *r)
+	}
+
+	return res
+}
+
+func requestsFor(values []measurement.Value) []measurement.Request {
+	var res []measurement.Request
+	for _, v := range values {
+		res = union(res, v.Requests())
+	}
+
+	return res
+}
+
+// union returns the requests of a followed by those only in b
+func union(a, b []measurement.Request) []measurement.Request {
+	res := slices.Clone(a)
+	for _, r := range b {
+		if !slices.Contains(res, r) {
+			res = append(res, r)
+		}
+	}
+
+	return res
+}
+
+func containsAll(a, b []measurement.Request) bool {
+	return len(union(a, b)) == len(a)
 }
 
 func (d *Device) run(ctx context.Context) {
@@ -168,9 +214,14 @@ func (d *Device) run(ctx context.Context) {
 	}
 }
 
-// UpdateValues reads all values from the device
-func (d *Device) UpdateValues() error {
-	res, err := d.readValues()
+// UpdateValues reads the given values and those of all users from the device
+func (d *Device) UpdateValues(values ...measurement.Value) error {
+	requests := union(d.requests(), requestsFor(values))
+	if len(requests) == 0 && !d.EnergyMeter {
+		return nil
+	}
+
+	res, err := d.readValues(requests)
 	if err == nil {
 		d.values.SetFunc(func(state map[measurement.Value]float64) map[measurement.Value]float64 {
 			if state == nil {
@@ -195,80 +246,29 @@ func (d *Device) Values() (map[measurement.Value]float64, error) {
 	return res, err
 }
 
-// ValuesFor returns the most recent values including the given one. Values not part of the update are read from the device
+// ValuesFor returns the most recent values including the given one. It is read from the device unless part of the update
 func (d *Device) ValuesFor(value measurement.Value) (map[measurement.Value]float64, error) {
+	requests := value.Requests()
+
 	// energy meters don't answer requests
-	if r, ok := ownRequest(value); ok && !d.EnergyMeter {
-		return d.readRequest(r)
+	if d.EnergyMeter || containsAll(d.requests(), requests) {
+		return d.Values()
 	}
 
-	return d.Values()
+	return d.readInverter(requests)
 }
 
-// AllValues returns the most recent values including those not part of the update
+// AllValues reads all values the device provides
 func (d *Device) AllValues() (map[measurement.Value]float64, error) {
-	res, err := d.Values()
-	if err != nil || d.EnergyMeter {
-		return res, err
-	}
-
-	for _, r := range measurement.ExtraRequests {
-		values, err := d.readRequest(r)
-		if err != nil {
-			// devices don't support all ranges
-			d.log.TRACE.Println(err)
-			continue
-		}
-		maps.Copy(res, values)
-	}
-
-	return res, nil
+	return d.readValues(measurement.Requests)
 }
 
-// ownRequest returns the request for a value that is not part of the update
-func ownRequest(value measurement.Value) (measurement.Request, bool) {
-	r, ok := value.Request()
-	return r, ok && !slices.Contains(measurement.Requests, r)
-}
-
-func (d *Device) readRequest(r measurement.Request) (map[measurement.Value]float64, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
-	defer cancel()
-
-	if err := d.openSession(ctx); err != nil {
-		return nil, fmt.Errorf("%s: %w", d.Addr.IP, err)
-	}
-
-	res, err := d.client.Read(ctx, r.Object, uint32(r.First)<<8, uint32(r.Last)<<8|0xFF)
-	if err != nil {
-		if errors.Is(err, speedwire.ErrLoginFailed) || errors.Is(err, speedwire.ErrLoginRequired) {
-			d.closeSession()
-		}
-		return nil, fmt.Errorf("%s: %04X:%04X: %w", d.Addr.IP, r.Object, r.First, err)
-	}
-
-	records := make(map[measurement.Key][]proto.Record)
-	addRecords(records, r, res)
-
-	return measurement.FromRecords(records), nil
-}
-
-func addRecords(records map[measurement.Key][]proto.Record, r measurement.Request, res []proto.Record) {
-	for _, rec := range res {
-		key := measurement.Key{Object: r.Object, LRI: rec.LRI}
-		records[key] = append(records[key], rec)
-	}
-}
-
-func (d *Device) readValues() (map[measurement.Value]float64, error) {
+func (d *Device) readValues(requests []measurement.Request) (map[measurement.Value]float64, error) {
 	if d.EnergyMeter {
 		return d.readTelegram()
 	}
 
-	return d.readInverter()
+	return d.readInverter(requests)
 }
 
 // readTelegram waits for the next telegram of the energy meter
@@ -285,23 +285,27 @@ func (d *Device) readTelegram() (map[measurement.Value]float64, error) {
 	return nil, fmt.Errorf("no telegrams received from energy meter %s, check multicast: %w", d.Addr.IP, api.ErrTimeout)
 }
 
-func (d *Device) readInverter() (map[measurement.Value]float64, error) {
+func (d *Device) readInverter(requests []measurement.Request) (map[measurement.Value]float64, error) {
+	if len(requests) == 0 {
+		return nil, api.ErrNotAvailable
+	}
+
 	start := time.Now()
 
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	// unless read by another meter of the same device while waiting
-	if !d.last.time.After(start) {
-		values, err := d.readRequests()
-		d.last = readResult{values, err, time.Now()}
+	// unless read by another meter of the same device while waiting, don't repeat a failed login
+	if !d.last.time.After(start) || !containsAll(d.last.requests, requests) && !errors.Is(d.last.err, speedwire.ErrLoginFailed) {
+		values, err := d.readRequests(requests)
+		d.last = readResult{requests, values, err, time.Now()}
 	}
 
 	return maps.Clone(d.last.values), d.last.err
 }
 
-// readRequests reads all requests within a session
-func (d *Device) readRequests() (map[measurement.Value]float64, error) {
+// readRequests reads the requests within a session
+func (d *Device) readRequests(requests []measurement.Request) (map[measurement.Value]float64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
 	defer cancel()
 
@@ -316,7 +320,7 @@ func (d *Device) readRequests() (map[measurement.Value]float64, error) {
 
 	records := make(map[measurement.Key][]proto.Record)
 
-	for _, r := range measurement.Requests {
+	for _, r := range requests {
 		reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
 		res, err := d.client.Read(reqCtx, r.Object, uint32(r.First)<<8, uint32(r.Last)<<8|0xFF)
 		cancel()
@@ -341,11 +345,16 @@ func (d *Device) readRequests() (map[measurement.Value]float64, error) {
 		}
 
 		answered = true
-		addRecords(records, r, res)
+		for _, rec := range res {
+			key := measurement.Key{Object: r.Object, LRI: rec.LRI}
+			records[key] = append(records[key], rec)
+		}
 	}
 
 	if !answered {
-		d.closeSession()
+		if !errors.Is(lastErr, speedwire.ErrUnknownObject) {
+			d.closeSession()
+		}
 		return nil, fmt.Errorf("%s: %w", d.Addr.IP, lastErr)
 	}
 
