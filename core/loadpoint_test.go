@@ -1018,7 +1018,7 @@ func TestPVSolarShare(t *testing.T) {
 }
 
 // TestPVSolarSharePrioritySoc verifies that below prioritySoc the battery does not cover the
-// non-solar part of the min power, by discharging (#34332) or by charging less (#37434)
+// non-solar part of the min power, by discharging or by charging less
 func TestPVSolarSharePrioritySoc(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
