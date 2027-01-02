@@ -1,5 +1,7 @@
 package tuya
 
+// upstream: https://github.com/jasonacox/tinytuya tinytuya
+
 // Tuya local LAN protocol (TCP port 6668), versions 3.3, 3.4 and 3.5.
 // Reference implementation: https://github.com/jasonacox/tinytuya
 

@@ -128,13 +128,21 @@ func RCTConnection(ctx context.Context, uri string, timeout time.Duration) (*rct
 		return conn, nil
 	}
 
+	// the shared connection outlives the device creating it, ctx only aborts connecting
+	connCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, cancel)
+
 	log := util.NewLogger("rct")
-	conn, err := rct.NewConnection(ctx, uri, rct.WithErrorCallback(func(err error) {
+	conn, err := rct.NewConnection(connCtx, uri, rct.WithErrorCallback(func(err error) {
 		if err != nil {
 			log.ERROR.Println(err)
 		}
 	}), rct.WithLogger(log.TRACE.Printf), rct.WithTimeout(timeout))
+	if !stop() && err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 
@@ -156,7 +164,15 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 		externalPower: externalPower,
 	}
 
-	implement.Has(m, implement.MeterEnergy(m.totalEnergy))
+	// external energy counter may be invalid, without total the power is integrated
+	validEnergy := true
+	if externalPower && m.usage == "pv" {
+		f, err := m.queryFloat(rct.TotalExternalEnergyWh)
+		validEnergy = err == nil && f >= 0 && !math.IsInf(f, 0)
+	}
+	if validEnergy {
+		implement.Has(m, implement.MeterEnergy(m.totalEnergy))
+	}
 
 	if usage != "pv" {
 		implement.Has(m, implement.MeterReturnEnergy(m.returnEnergy))

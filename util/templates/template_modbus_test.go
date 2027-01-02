@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v4"
 )
 
 var renderModeNames = map[int]string{
@@ -66,6 +67,31 @@ func TestModbusTemplateTLS(t *testing.T) {
 	}
 }
 
+// TestModbusTemplateClientCertificate verifies the PEM data survives rendering
+func TestModbusTemplateClientCertificate(t *testing.T) {
+	tmpl, err := ByName(Charger, "sungrow")
+	require.NoError(t, err)
+
+	values := map[string]any{
+		"modbus": "tcpip", "host": "192.168.0.8", "tls": true,
+		"clientcert": "subject=O = \"Foo\\bar\"\n-----BEGIN CERTIFICATE-----\nfoo\n", "clientkey": "-----BEGIN PRIVATE KEY-----\nbar\n",
+	}
+
+	b, _, err := tmpl.RenderResult(Charger, RenderModeInstance, values)
+	require.NoError(t, err)
+
+	var res map[string]any
+	require.NoError(t, yaml.Unmarshal(b, &res))
+	assert.Equal(t, values["clientcert"], res["clientcert"])
+	assert.Equal(t, values["clientkey"], res["clientkey"])
+
+	// incomplete configuration must not be dropped silently
+	delete(values, "clientcert")
+	b, _, err = tmpl.RenderResult(Charger, RenderModeInstance, values)
+	require.NoError(t, err)
+	assert.Contains(t, string(b), "clientkey:")
+}
+
 // TestModbusTemplateZeroID verifies that a template-specific modbus id of 0
 // is not replaced by the global default of 1.
 func TestModbusTemplateZeroID(t *testing.T) {
@@ -85,6 +111,31 @@ func TestModbusTemplateZeroID(t *testing.T) {
 			assert.NotContains(t, string(b), "id: 1")
 		})
 	}
+}
+
+func TestVictronVMUDPUsesMBAPFraming(t *testing.T) {
+	for _, mode := range []int{RenderModeInstance, RenderModeDocs, RenderModeUnitTest} {
+		t.Run(renderModeNames[mode], func(t *testing.T) {
+			tmpl, err := ByName(Meter, "victron-vm-3p75ct")
+			require.NoError(t, err)
+
+			rendered, _, err := tmpl.RenderResult(Meter, mode, map[string]any{
+				"usage": "grid",
+				"host":  "192.168.0.8",
+				"port":  502,
+			})
+			require.NoError(t, err)
+			assert.Contains(t, string(rendered), "udp: true")
+			assert.Contains(t, string(rendered), "rtu: false")
+		})
+	}
+
+	tmpl, err := ByName(Meter, "victron-vm-3p75ct")
+	require.NoError(t, err)
+	doc, err := tmpl.RenderDocumentation(tmpl.Products[0], "en")
+	require.NoError(t, err)
+	assert.Contains(t, string(doc), "Modbus UDP")
+	assert.Contains(t, string(doc), "This is not RTU over UDP")
 }
 
 // TestModbusTemplateUserIDOverridesTemplate ensures a user-supplied id wins
@@ -124,5 +175,38 @@ func TestWallbeTemplateCoveredByPhoenix(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, "255", values["id"])
 		})
+	}
+}
+
+// TestModbusTemplateUDPFraming covers both UDP choices: udp keeps RTU framing, udpmbap uses MBAP framing.
+func TestModbusTemplateUDPFraming(t *testing.T) {
+	for _, tc := range []struct {
+		choice, rtu string
+	}{
+		{ModbusChoiceUDP, "rtu: true"},
+		{ModbusChoiceUDPMBAP, "rtu: false"},
+	} {
+		for _, mode := range []int{RenderModeInstance, RenderModeDocs, RenderModeUnitTest} {
+			t.Run(tc.choice+"/"+renderModeNames[mode], func(t *testing.T) {
+				tmpl := &Template{
+					Products: []Product{{Brand: "Test"}},
+					Params:   []Param{{Name: ParamModbus, Choice: []string{tc.choice}}},
+					Render:   `{{- include "modbus" . }}`,
+				}
+				require.NoError(t, tmpl.UpdateParamsWithDefaults())
+
+				b, _, err := tmpl.RenderResult(Meter, mode, map[string]any{
+					"host": "192.0.2.1",
+					"port": 502,
+				})
+				require.NoError(t, err)
+				assert.Contains(t, string(b), "udp: true")
+				assert.Contains(t, string(b), tc.rtu)
+
+				doc, err := tmpl.RenderDocumentation(tmpl.Products[0], "en")
+				require.NoError(t, err)
+				assert.Contains(t, string(doc), "modbus: "+tc.choice)
+			})
+		}
 	}
 }

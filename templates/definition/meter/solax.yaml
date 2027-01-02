@@ -8,6 +8,10 @@ products:
     description:
       generic: Q.HOME ESS HYB-G3
 capabilities: ["battery-control"]
+requirements:
+  description:
+    de: Für die aktive Batteriesteuerung muss der Wechselrichter entsperrt sein ("Unlocked"). Im gesperrten Zustand lehnt er die Steuerbefehle ab.
+    en: Active battery control requires the inverter to be unlocked ("Unlocked"). While locked, it rejects the control commands.
 protocols: [modbus]
 params:
   - name: usage

@@ -84,7 +84,7 @@ test.describe("loadpoint settings", async () => {
     const minCurrentSelected = page.getByLabel("Min. current").locator("option:checked");
     const maxCurrentSelected = page.getByLabel("Max. current").locator("option:checked");
 
-    await page.getByTestId("loadpoint-settings-button").nth(1).click();
+    await page.getByRole("button", { name: "Settings" }).click();
     await expect(page.getByLabel("auto-switching")).not.toBeVisible();
     await expect(page.getByLabel("3 phase")).toBeChecked();
     await expect(page.getByLabel("1 phase")).not.toBeChecked();
@@ -99,12 +99,13 @@ test.describe("loadpoint settings", async () => {
 
 test.describe("network requests", async () => {
   test("no failed requests", async ({ page }) => {
-    await page.waitForLoadState("networkidle");
+    // leave the page first, a reload would abort its pending requests and count them as failed
+    await page.goto("about:blank");
 
     const failedRequests: string[] = [];
     page.on("requestfailed", (request) => failedRequests.push(request.url()));
 
-    await page.reload();
+    await page.goto("/");
     await page.waitForLoadState("networkidle");
 
     expect(failedRequests).toHaveLength(0);

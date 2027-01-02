@@ -71,7 +71,7 @@ test.describe("host suggestions", async () => {
     const modal = page.getByTestId("discovery-modal");
     await expectModalVisible(modal);
     const configured = modal.getByRole("textbox", { name: "Configured devices" });
-    expect(await configured.inputValue()).toContain('"devices": []');
+    await expect.poll(() => configured.inputValue()).toContain('"devices": []');
 
     await modal.getByRole("tab", { name: "All devices" }).click();
     const all = modal.getByRole("textbox", { name: "All devices" });

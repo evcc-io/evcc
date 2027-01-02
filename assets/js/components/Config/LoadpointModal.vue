@@ -625,7 +625,7 @@ import NewDeviceButton from "./NewDeviceButton.vue";
 import InvalidReferenceAlert from "./InvalidReferenceAlert.vue";
 import CreateFlowStatus from "./CreateFlowStatus.vue";
 import { handleError, customChargerName, createDeviceUtils } from "./DeviceModal";
-import { getModal, openModal, replaceModal, closeModal } from "@/configModal";
+import { getModal, isNestedIn, openModal, replaceModal, closeModal } from "@/configModal";
 import {
 	CHARGE_MODE,
 	GRID_CONNECTION,
@@ -708,14 +708,14 @@ export default {
 	data() {
 		return {
 			isModalVisible: false,
+			coveredByNested: false,
+			configRequest: 0,
 			saving: false,
 			values: deepClone(defaultValues) as ConfigLoadpoint,
 			baseline: JSON.stringify(defaultValues),
 			thresholdsExpanded: false,
 			autoCreate: false,
 			autoCreateInProgress: false,
-			// number of the newest load request, older responses are outdated
-			loadRequest: 0,
 			tab: "solar",
 		};
 	},
@@ -1001,13 +1001,16 @@ export default {
 	watch: {
 		isModalVisible(visible) {
 			if (visible) {
-				if (this.values?.id !== this.id) {
-					// loadpoint changed
+				const reopened = !this.isNew && !this.coveredByNested;
+				if (reopened || this.values?.id !== this.id) {
 					this.reset();
 					if (this.id) {
 						this.loadConfiguration();
 					}
 				}
+			} else {
+				// nested modals keep unsaved input, once closed the loadpoint may change elsewhere
+				this.coveredByNested = isNestedIn("loadpoint");
 			}
 		},
 		id(newId) {
@@ -1041,10 +1044,11 @@ export default {
 		},
 		async loadConfiguration() {
 			const { id } = this;
-			const request = ++this.loadRequest;
+			const request = ++this.configRequest;
 			try {
 				const res = await api.get(`config/loadpoints/${id}`);
-				if (id !== this.id || request !== this.loadRequest) return;
+				// the modal may have been reopened in the meantime
+				if (id !== this.id || request !== this.configRequest) return;
 				this.values = deepClone(res.data);
 				this.thresholdsExpanded = this.thresholdsSet;
 				this.updatePhases();
@@ -1128,7 +1132,6 @@ export default {
 				this.reset();
 				return;
 			}
-			// keep values so reopening the same loadpoint stays populated
 			this.autoCreate = false;
 			this.autoCreateInProgress = false;
 		},

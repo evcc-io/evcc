@@ -3,6 +3,7 @@ package psa
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/oauth"
@@ -50,6 +51,8 @@ func NewIdentity(log *util.Logger, brand, user string, oc *oauth2.Config, token 
 
 func (v *Identity) refreshToken(token *oauth2.Token) (*oauth2.Token, error) {
 	client := request.NewClient(v.log)
+	// refresh tokens are single-use: if the reply is lost, the stored token is no longer valid
+	client.Timeout = 30 * time.Second
 	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, client)
 
 	return v.oc.TokenSource(ctx, token).Token()

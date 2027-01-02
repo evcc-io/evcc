@@ -19,7 +19,7 @@ import (
 // Template describes is a proxy device for use with cli and automated testing
 type Template struct {
 	Template     string
-	Deprecated   bool           `json:"-"`
+	Deprecated   bool           `json:",omitempty"`
 	Auth         map[string]any `json:",omitempty"` // OAuth parameters (if required)
 	Group        string         `json:",omitempty"` // the group this template belongs to, references groupList entries
 	Covers       []string       `json:",omitempty"` // list of covered outdated template names

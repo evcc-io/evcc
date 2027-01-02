@@ -3,6 +3,7 @@ package meter
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ type powerWallConfig struct {
 	MaxSoc_                    any     `mapstructure:"maxsoc"`            // TODO deprecated
 	MaxChargePower_            any     `mapstructure:"maxchargepower"`    // TODO deprecated
 	MaxDischargePower_         any     `mapstructure:"maxdischargepower"` // TODO deprecated
+	GridChargePower            float64
 }
 
 func defaultPowerWallConfig() powerWallConfig {
@@ -137,6 +139,10 @@ func newPowerWall(log *util.Logger, cc powerWallConfig) (*PowerWall, error) {
 			implement.Has(m, implement.BatteryPowerLimiter(func() (float64, float64, error) {
 				return status.MaxApparentPower, status.MaxApparentPower, nil
 			}))
+		}
+
+		if power := cc.GridChargePower; power > 0 && !math.IsNaN(power) && !math.IsInf(power, 0) {
+			implement.Has(m, implement.BatteryGridChargeLimiter(staticFloat(power)))
 		}
 	}
 

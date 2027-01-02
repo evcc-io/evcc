@@ -331,6 +331,18 @@ func updateLoadpointHandler() http.HandlerFunc {
 
 		// dynamic; instance is nil for a disabled loadpoint, takes effect on next restart
 		if instance != nil {
+			// the cleanup of deleted devices relies on the live references
+			var refs loadpoint.StaticConfig
+			if err := mapstructure.Decode(other, &refs); err != nil {
+				jsonError(w, http.StatusBadRequest, err)
+				return
+			}
+			instance.SetChargerRef(refs.Charger)
+			instance.SetMeterRef(refs.Meter)
+			instance.SetCircuitRef(refs.Circuit)
+			instance.SetDefaultVehicleRef(refs.Vehicle)
+			instance.SetTempSensorRef(refs.TempSensor)
+
 			if err := dynamic.Apply(instance); err != nil {
 				jsonError(w, errorStatus(err), err)
 				return

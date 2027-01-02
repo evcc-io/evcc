@@ -128,13 +128,7 @@ func NewPulsares(ctx context.Context, settings modbus.Settings) (*Pulsares, erro
 }
 
 func (wb *Pulsares) heartbeat(ctx context.Context, timeout time.Duration) {
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, timeout) {
 		if _, err := wb.conn.ReadHoldingRegisters(pulsaresRegBackup, 1); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}

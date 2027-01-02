@@ -14,7 +14,7 @@ import (
 	"github.com/evcc-io/evcc/util/transport"
 )
 
-// https://github.com/TA2k/ioBroker.smart-eq
+// upstream: https://github.com/TA2k/ioBroker.smart-eq main.js
 
 type API struct {
 	*request.Helper

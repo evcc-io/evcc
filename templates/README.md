@@ -498,7 +498,7 @@ A service that is still collecting data answers with the `Retry-After` header (s
 
 Values are shown as suggestions, not strict selections - users can always enter custom text values. The UI handles service responses differently based on the parameter configuration and response content:
 
-- **Auto-fill (prepopulation)**: If the service returns exactly **one** value (or exactly one unused `match` for object responses), the parameter is **required**, and the field is currently **empty**, the value will be automatically filled into the field.
+- **Auto-fill (prepopulation)**: If the service returns exactly **one** value (or exactly one unused `match` for object responses), the parameter is **required**, and the field is currently **empty**, the value will be automatically filled into the field. If the service request changes, e.g. because of another host, the auto-filled value is removed, and filled again if the new response contains exactly one value. Values entered by the user or loaded from a saved device are never replaced. A field cleared by the user stays empty until the service request changes.
 
 - **Device value**: If the parameter sets `fallback: true` and the service returns exactly **one** non-zero value, it is shown below the field as device value. The field stays empty and gets no suggestions, nothing is saved unless the user enters a value.
 

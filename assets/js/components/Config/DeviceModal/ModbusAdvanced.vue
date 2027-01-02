@@ -53,27 +53,65 @@
 			</template>
 		</div>
 	</FormRow>
+	<template v-if="showTls && tls">
+		<FormRow
+			:id="formId('modbusClientCert')"
+			:label="$t('config.modbus.clientCert')"
+			:help="$t('config.modbus.clientCertHint')"
+			optional
+		>
+			<PropertyCertField
+				:id="formId('modbusClientCert')"
+				:model-value="clientcert"
+				:required="!!clientkey"
+				@update:model-value="(v) => $emit('update:clientcert', v)"
+			/>
+		</FormRow>
+		<FormRow
+			:id="formId('modbusClientKey')"
+			:label="$t('config.modbus.clientKey')"
+			:help="$t('config.modbus.clientKeyHint')"
+			optional
+		>
+			<PropertyCertField
+				:id="formId('modbusClientKey')"
+				:model-value="clientkey"
+				:required="!!clientcert"
+				@update:model-value="(v) => $emit('update:clientkey', v)"
+			/>
+		</FormRow>
+	</template>
 </template>
 
 <script lang="ts">
 import { defineComponent } from "vue";
 import FormRow from "../FormRow.vue";
 import PropertyField from "../PropertyField.vue";
+import PropertyCertField from "../PropertyCertField.vue";
 
 type Encryption = "none" | "tls" | "verified";
 
 export default defineComponent({
 	name: "ModbusAdvanced",
-	components: { FormRow, PropertyField },
+	components: { FormRow, PropertyField, PropertyCertField },
 	props: {
 		componentId: { type: String, required: true },
 		delay: [Number, String],
 		timeout: [Number, String],
 		tls: Boolean,
 		insecure: Boolean,
+		clientcert: String,
+		clientkey: String,
 		showTls: Boolean,
 	},
-	emits: ["update:delay", "update:timeout", "update:tls", "update:insecure"],
+	emits: [
+		"update:delay",
+		"update:timeout",
+		"update:tls",
+		"update:insecure",
+		"update:clientcert",
+		"update:clientkey",
+	],
 	computed: {
 		encryption: {
 			get(): Encryption {

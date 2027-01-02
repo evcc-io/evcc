@@ -60,6 +60,7 @@
 						:currency="currency"
 					/>
 					<Card
+						v-if="showOverview"
 						:title="overviewTitle"
 						edge-to-edge
 						class="box-pull-out mb-4"
@@ -447,7 +448,6 @@ import LoadpointIcon from "../components/MaterialIcon/Loadpoint.vue";
 import SankeyIcon from "../components/MaterialIcon/Sankey.vue";
 import PlugIcon from "../components/MaterialIcon/Plug.vue";
 import { groupColor } from "../components/Energy/groups";
-import { adjustedSolar } from "@/utils/forecast";
 import { SLOT_MS, daysInMonth, fromParts, dateParts } from "@/utils/time";
 import StatRow from "../components/Energy/StatRow.vue";
 import GridStats from "../components/Energy/GridStats.vue";
@@ -658,6 +658,10 @@ export default defineComponent({
 		},
 		showSummary(): boolean {
 			return this.cold ? this.framePv || this.frameBattery : this.hasSummary;
+		},
+		// production and withdrawal: a period with consumption only has neither
+		showOverview(): boolean {
+			return this.cold || this.hasSummary || this.hasGrid;
 		},
 		summaryHasBattery(): boolean {
 			return this.cold ? this.frameBattery : this.batteries.length > 0;
@@ -1351,8 +1355,7 @@ export default defineComponent({
 			return this.effectivePeriod === PERIODS.DAY && this.isToday(this.from);
 		},
 		solar(): UiSolarDetails | undefined {
-			const solar = store.uiForecast.value.solar;
-			return store.state.solarAdjusted ? adjustedSolar(solar) : solar;
+			return store.uiForecast.value.solar;
 		},
 		// forecast energies are Wh
 		remainingForecast(): number | undefined {
