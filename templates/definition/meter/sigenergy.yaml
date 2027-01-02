@@ -52,6 +52,20 @@ params:
       en: |
         Reads the power of an AC-coupled third-party inverter on the Sigen Energy Gateway (register 30194) instead of the Sigen inverter's PV power.
         Add the device as an additional PV meter. The Modbus ID is ignored (always 247).
+  - name: mppt
+    type: choice
+    choice: ["all", "mppt1", "mppt2", "mppt3", "mppt4"]
+    default: all
+    usages: ["pv"]
+    advanced: true
+    description:
+      de: PV MPPT
+      en: PV MPPT
+    help:
+      de: |
+        all = PV-Leistung (Register 31035), mppt1-4 = einzelner MPPT (Spannung × Strom, Register 31027-31034).
+      en: |
+        all = PV power (register 31035), mppt1-4 = individual MPPT (voltage × current, registers 31027-31034).
   - preset: battery-params
   - name: minsoc+set
   - name: maxsoc+set
@@ -185,6 +199,25 @@ render: |
         count: 6
   {{- end }}
   {{- if eq .usage "pv" }}
+  {{- if and .mppt (ne .mppt "all") }}
+  power:
+    source: calc
+    mul:
+      - source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: {{ add 31027 (mul 2 (sub (int (trimPrefix "mppt" .mppt)) 1)) }} # {{ .mppt }} voltage
+          type: holding
+          decode: int16
+        scale: 0.1
+      - source: modbus
+        {{- include "modbus" . | indent 6 }}
+        register:
+          address: {{ add 31028 (mul 2 (sub (int (trimPrefix "mppt" .mppt)) 1)) }} # {{ .mppt }} current
+          type: holding
+          decode: int16
+        scale: 0.01
+  {{- else }}
   power:
     source: modbus
     {{- if .extpower }}
@@ -213,6 +246,7 @@ render: |
     scale: 0.01
   {{- end }}
   maxacpower: {{ .maxacpower }} # W
+  {{- end }}
   {{- end }}
   {{- if eq .usage "battery" }}
   power:
