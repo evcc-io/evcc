@@ -80,17 +80,33 @@
 	</GenericModal>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent, useTemplateRef } from "vue";
 import GenericModal from "../Helper/GenericModal.vue";
 import FormRow from "./FormRow.vue";
 import store from "@/store";
 import api from "@/api";
 
-export default {
+interface ControlValues {
+	interval?: number | string;
+	residualPower?: number | string;
+}
+
+interface ControlModalData {
+	saving: boolean;
+	error: string;
+	values: ControlValues;
+	serverValues: ControlValues;
+}
+
+export default defineComponent({
 	name: "ControlModal",
 	components: { FormRow, GenericModal },
 	emits: ["changed"],
-	data() {
+	setup() {
+		return { modal: useTemplateRef<InstanceType<typeof GenericModal>>("modal") };
+	},
+	data(): ControlModalData {
 		return {
 			saving: false,
 			error: "",
@@ -120,12 +136,12 @@ export default {
 		async open() {
 			this.reset();
 		},
-		async saveValue(name) {
+		async saveValue(name: keyof ControlValues) {
 			let url = "";
 			if (name === "interval") {
-				url = `/config/interval/${encodeURIComponent(this.values.interval)}`;
+				url = `/config/interval/${encodeURIComponent(String(this.values.interval))}`;
 			} else if (name === "residualPower") {
-				url = `/residualpower/${encodeURIComponent(this.values.residualPower)}`;
+				url = `/residualpower/${encodeURIComponent(String(this.values.residualPower))}`;
 			}
 			await api.post(url);
 		},
@@ -140,14 +156,14 @@ export default {
 					await this.saveValue("residualPower");
 				}
 				this.$emit("changed");
-				this.$refs.modal.close();
+				this.modal?.close();
 			} catch (e) {
-				this.error = e.message;
+				this.error = e instanceof Error ? e.message : String(e);
 			}
 			this.saving = false;
 		},
 	},
-};
+});
 </script>
 <style scoped>
 .container {

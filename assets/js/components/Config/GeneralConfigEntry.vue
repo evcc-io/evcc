@@ -27,16 +27,18 @@
 				tabindex="0"
 				@click.prevent="$emit('edit')"
 			>
-				<EditIcon size="xs" />
+				<EditIcon :size="iconSize" />
 			</button>
 		</div>
 	</div>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent } from "vue";
 import EditIcon from "../MaterialIcon/Edit.vue";
+import { ICON_SIZE } from "@/types/evcc";
 
-export default {
+export default defineComponent({
 	name: "GeneralConfigEntry",
 	components: { EditIcon },
 	props: {
@@ -49,9 +51,12 @@ export default {
 	},
 	emits: ["edit"],
 	computed: {
+		iconSize() {
+			return ICON_SIZE.XS;
+		},
 		badgeRole() {
 			return this.badgeTitle ? "img" : undefined;
 		},
 	},
-};
+});
 </script>
