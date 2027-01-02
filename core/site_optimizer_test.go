@@ -746,9 +746,58 @@ func TestCoarsenHorizonConstantPrice(t *testing.T) {
 	res := req.TimeSeries
 
 	require.Less(t, len(res.Dt), minLen)
-	require.Equal(t, 28, res.Dt[0])
+	require.Equal(t, 28+900, res.Dt[0], "short first slot joins the next")
 	assert.Equal(t, []float32{0.00032}, lo.Uniq(res.PN))
 	assert.Equal(t, []float32{0.00008}, lo.Uniq(res.PE))
+}
+
+func TestCoarsenHorizonShortFirstSlot(t *testing.T) {
+	now := time.Date(2025, 1, 1, 12, 14, 36, 0, time.Local) // first slot is 24s
+	minLen := 1 + 4*4
+
+	for _, tc := range []struct {
+		name   string
+		goal   bool
+		demand []float32
+		after  time.Duration
+		dt0    int
+		gt0    float32
+		len    int
+	}{
+		{"joins the next", false, nil, defaultCoarseSlotsAfter, 924, 20, minLen - 1},
+		{"without coarsening", false, nil, 0, 924, 20, minLen - 1},
+		{"goal keeps its slot", true, nil, 0, 24, 10, minLen},
+		{"ending demand keeps its slot", false, []float32{5, 0}, 0, 24, 10, minLen},
+		{"continuing demand joins the next", false, []float32{5, 5}, 0, 924, 20, minLen - 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dt := timeSteps(minLen, now)
+			series := func(v float32) []float32 { return lo.RepeatBy(minLen, func(int) float32 { return v }) }
+			goal := make([]float32, minLen)
+			if tc.goal {
+				goal[0] = 1000
+			}
+			demand := make([]float32, minLen)
+			copy(demand, tc.demand)
+			req := optimizer.OptimizationInput{
+				TimeSeries: optimizer.TimeSeries{Dt: dt, Gt: series(10), Ft: series(20), PN: series(0.3), PE: series(0.1)},
+				Batteries:  []optimizer.BatteryConfig{{SGoal: goal, PDemand: demand}},
+			}
+			details := requestDetails{Timestamps: asTimestamps(dt, now)}
+
+			coarsenHorizon(&req, &details, tc.after)
+			res := req.TimeSeries
+
+			assert.Equal(t, tc.dt0, res.Dt[0])
+			assert.Equal(t, now, details.Timestamps[0])
+			require.Len(t, res.Dt, tc.len)
+			assert.Len(t, details.Timestamps, tc.len)
+			require.Len(t, res.Gt, tc.len)
+			assert.Equal(t, tc.gt0, res.Gt[0])
+			assert.InDelta(t, float32(10*minLen), lo.Sum(res.Gt), 0.01)
+			assert.Equal(t, []float32{0.3}, lo.Uniq(res.PN))
+		})
+	}
 }
 
 func TestCoarsenHorizonCap(t *testing.T) {

@@ -306,9 +306,7 @@ func (site *Site) optimizerRequest(battery []types.Measurement) (optimizer.Optim
 	if err != nil {
 		site.log.WARN.Println("optimizer:", err)
 	}
-	if after > 0 {
-		coarsenHorizon(&req, &details, after)
-	}
+	coarsenHorizon(&req, &details, after)
 
 	return req, details, nil
 }
@@ -889,7 +887,7 @@ func asTimestamps(dt []int, now time.Time) []time.Time {
 const defaultCoarseSlotsAfter = 48 * time.Hour
 
 // coarseSlotsAfter returns where the request switches to clock hour slots. A self-hosted optimizer
-// may move it with OPTIMIZER_COARSEN_AFTER in hours, 0 keeps quarter hour slots for the full horizon.
+// may move it with OPTIMIZER_COARSEN_AFTER in hours, 0 never switches.
 func coarseSlotsAfter(hosted bool) (time.Duration, error) {
 	v := os.Getenv("OPTIMIZER_COARSEN_AFTER")
 	if hosted || v == "" {
@@ -904,9 +902,13 @@ func coarseSlotsAfter(hosted bool) (time.Duration, error) {
 	return time.Duration(h) * time.Hour, nil
 }
 
-// coarsenHorizon merges the quarter hour slots beyond after into clock hours. Quarter slots bridge
-// to the first full hour, and a plan goal or cap ends its slot so it keeps its time. Energies
-// are summed, prices averaged by duration.
+// minFirstSlot is the shortest first slot sent on its own, a minimum charge power fits a few Wh in a shorter one
+const minFirstSlot = 2 * time.Minute
+
+// coarsenHorizon joins a short first slot with the next and merges the quarter hour slots beyond after
+// (0: none) into clock hours. Quarter slots bridge to the first full hour, and a plan goal or cap ends its
+// slot so it keeps its time, as does a demand ending with the first slot. Energies are summed, prices
+// averaged by duration.
 func coarsenHorizon(req *optimizer.OptimizationInput, details *requestDetails, after time.Duration) {
 	dt, ts := req.TimeSeries.Dt, details.Timestamps
 
@@ -916,16 +918,23 @@ func coarsenHorizon(req *optimizer.OptimizationInput, details *requestDetails, a
 		})
 	}
 
+	demandEnds := slices.ContainsFunc(req.Batteries, func(b optimizer.BatteryConfig) bool {
+		return len(b.PDemand) > 1 && b.PDemand[0] > 0 && b.PDemand[1] == 0
+	})
+
 	// first slot index of every output slot; hourly latches at the first full hour past the boundary
 	starts := make([]int, 0, len(dt))
 	coarse := ts[0].Add(after)
 	var hourly bool
 	for i := range dt {
+		if i == 1 && time.Duration(dt[0])*time.Second < minFirstSlot && !goalEnds(0) && !demandEnds {
+			continue
+		}
 		if hourly && ts[i].Minute() != 0 && !goalEnds(i-1) {
 			continue
 		}
 		starts = append(starts, i)
-		hourly = hourly || (!ts[i].Before(coarse) && ts[i].Minute() == 0)
+		hourly = hourly || (after > 0 && !ts[i].Before(coarse) && ts[i].Minute() == 0)
 	}
 	if len(starts) == len(dt) {
 		return
