@@ -4,12 +4,9 @@ import (
 	"context"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/evcc-io/evcc/api"
-	"github.com/evcc-io/evcc/cmd/shutdown"
 	"github.com/evcc-io/evcc/core/coordinator"
-	"github.com/evcc-io/evcc/core/session"
 	"github.com/evcc-io/evcc/core/settings"
 	"github.com/evcc-io/evcc/core/vehicle"
 	"github.com/evcc-io/evcc/db"
@@ -72,35 +69,4 @@ func TestLoadpointContextEndsPipe(t *testing.T) {
 		close(site.valueChan)
 		synctest.Wait()
 	})
-}
-
-func TestLoadpointContextFinalizesSession(t *testing.T) {
-	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
-	config.Reset()
-
-	ctx, cancel := context.WithCancel(shutdown.Context())
-	defer cancel()
-
-	rater := api.NewMockChargeRater(gomock.NewController(t))
-	rater.EXPECT().ChargedEnergy().Return(2.0, nil).Times(1)
-
-	lp := NewLoadpoint(util.NewLogger("foo"), settings.NewMemorySettings())
-	lp.ctx = ctx
-	lp.chargeRater = rater
-	lp.chargeMeter = newChargeMeter(nil)
-
-	require.NoError(t, NewSite().Boot(util.NewLogger("foo"), []*Loadpoint{lp}, new(tariff.Tariffs)))
-
-	lp.createSession()
-	lp.updateSession(sessionStart(lp))
-
-	finished := func() bool {
-		var res session.Session
-		require.NoError(t, db.Instance.First(&res).Error)
-		return !res.Finished.IsZero() && res.ChargedEnergy == 2
-	}
-	require.False(t, finished())
-
-	cancel()
-	require.Eventually(t, finished, 5*time.Second, 10*time.Millisecond)
 }

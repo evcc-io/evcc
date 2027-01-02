@@ -259,14 +259,10 @@ func (site *Site) Boot(log *util.Logger, loadpoints []*Loadpoint, tariffs *tarif
 			}
 
 			// NOTE: this requires stopSession to respect async access
-			finalize := sync.OnceFunc(func() {
+			shutdown.Register(func() {
 				lp.finalizeSessionEnergy()
 				lp.stopSession()
 			})
-
-			// on shutdown, finalize while the devices are still alive
-			shutdown.Register(finalize)
-			shutdown.AfterFunc(lp.ctx, finalize)
 		}
 	}
 
