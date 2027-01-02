@@ -567,14 +567,14 @@ func (site *Site) setBatteryDischargeControl(val bool) error {
 }
 
 // GetBatteryGridDischarge returns whether the battery may discharge to grid (experimental)
-func (site *Site) GetBatteryGridDischarge() bool {
+func (site *Site) GetBatteryGridDischarge() api.BatteryGridDischarge {
 	site.RLock()
 	defer site.RUnlock()
 	return site.batteryGridDischarge
 }
 
 // SetBatteryGridDischarge sets whether the battery may discharge to grid (experimental)
-func (site *Site) SetBatteryGridDischarge(val bool) error {
+func (site *Site) SetBatteryGridDischarge(val api.BatteryGridDischarge) error {
 	site.log.DEBUG.Println("set battery grid discharge:", val)
 
 	if !site.hasBatteryControl() {
@@ -585,7 +585,7 @@ func (site *Site) SetBatteryGridDischarge(val bool) error {
 	changed := site.batteryGridDischarge != val
 	if changed {
 		site.batteryGridDischarge = val
-		settings.SetBool(keys.BatteryGridDischarge, val)
+		settings.SetString(keys.BatteryGridDischarge, string(val))
 		site.publish(keys.BatteryGridDischarge, val)
 	}
 	site.Unlock()
@@ -595,7 +595,7 @@ func (site *Site) SetBatteryGridDischarge(val bool) error {
 		site.optimizerTrigger(true)
 
 		// drop the limit, it is meaningless without the opt-in
-		if !val {
+		if !val.Enabled() {
 			return site.SetBatteryGridDischargeLimit(nil)
 		}
 	}
@@ -692,7 +692,7 @@ func (site *Site) SetBatteryGridDischargeLimit(val *float64) error {
 	}
 
 	// a limit can only be set while the opt-in is on, so it can never outlive it
-	if val != nil && !site.GetBatteryGridDischarge() {
+	if val != nil && !site.GetBatteryGridDischarge().Enabled() {
 		return ErrBatteryGridDischargeNotAvailable
 	}
 

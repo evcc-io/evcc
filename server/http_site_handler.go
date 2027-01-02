@@ -267,11 +267,11 @@ func intHandler(set func(int) error, get func() int) http.HandlerFunc {
 // (DE: §19 EEG, FR: EDF OA, US: NEM 3.0, AT: OeMAG/DSO contracts, PL: art. 2 pt 27a RES Act)
 var gridDischargeRestricted = []string{"DE", "FR", "US", "AT", "PL"}
 
-// batteryGridDischargeHandler updates battery grid discharge. Enabling requires force=true unless the country rules it out.
+// batteryGridDischargeHandler updates battery grid discharge. A more permissive mode requires force=true unless the country rules it out.
 func batteryGridDischargeHandler(site site.API) http.HandlerFunc {
-	set := boolHandler(site.SetBatteryGridDischarge, site.GetBatteryGridDischarge)
+	set := handler(api.BatteryGridDischargeString, site.SetBatteryGridDischarge, site.GetBatteryGridDischarge)
 	return func(w http.ResponseWriter, r *http.Request) {
-		if v, _ := strconv.ParseBool(mux.Vars(r)["value"]); v && r.URL.Query().Get("force") != "true" {
+		if v, _ := api.BatteryGridDischargeString(mux.Vars(r)["value"]); v.Exceeds(site.GetBatteryGridDischarge()) && r.URL.Query().Get("force") != "true" {
 			if c := site.GetCountry(); c == "" || slices.Contains(gridDischargeRestricted, c) {
 				jsonError(w, http.StatusPreconditionRequired, errors.New("confirmation required, use force=true"))
 				return

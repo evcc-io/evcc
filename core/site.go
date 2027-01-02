@@ -88,13 +88,13 @@ type Site struct {
 	curtailPercent *int
 
 	// battery settings
-	prioritySoc               float64  // prefer battery up to this Soc
-	bufferSoc                 float64  // continue charging on battery above this Soc
-	bufferStartSoc            float64  // start charging on battery above this Soc
-	batteryDischargeControl   bool     // prevent battery discharge for fast and planned charging
-	batteryGridChargeLimit    *float64 // grid charging limit
-	batteryGridDischargeLimit *float64 // grid discharging (feed-in) limit
-	batteryGridDischarge      bool     // allow battery discharge to grid (experimental)
+	prioritySoc               float64                  // prefer battery up to this Soc
+	bufferSoc                 float64                  // continue charging on battery above this Soc
+	bufferStartSoc            float64                  // start charging on battery above this Soc
+	batteryDischargeControl   bool                     // prevent battery discharge for fast and planned charging
+	batteryGridChargeLimit    *float64                 // grid charging limit
+	batteryGridDischargeLimit *float64                 // grid discharging (feed-in) limit
+	batteryGridDischarge      api.BatteryGridDischarge // battery discharge to grid (experimental)
 
 	// grid settings
 	gridExportLimit  float64 // static grid export power limit in W, 0 = disabled
@@ -405,6 +405,8 @@ func NewSite() *Site {
 	site := &Site{
 		log:        util.NewLogger("site"),
 		collectors: make(map[string]*metrics.Collector),
+
+		batteryGridDischarge: api.BatteryGridDischargeOff,
 	}
 
 	// the result only depends on completed days, so it cannot change within a day
@@ -475,9 +477,12 @@ func (site *Site) restoreSettings() error {
 			return err
 		}
 	}
-	if v, err := settings.Bool(keys.BatteryGridDischarge); err == nil {
-		if err := site.SetBatteryGridDischarge(v); err != nil && !errors.Is(err, ErrBatteryControlNotAvailable) {
-			return err
+	if v, err := settings.String(keys.BatteryGridDischarge); err == nil {
+		// includes the former boolean setting
+		if mode, err := api.BatteryGridDischargeString(v); err == nil {
+			if err := site.SetBatteryGridDischarge(mode); err != nil && !errors.Is(err, ErrBatteryControlNotAvailable) {
+				return err
+			}
 		}
 	}
 	if v, err := settings.Float(keys.ResidualPower); err == nil {
@@ -502,7 +507,7 @@ func (site *Site) restoreSettings() error {
 	}
 	// restored after keys.BatteryGridDischarge above - a stored limit stays dormant
 	// while the opt-in is off
-	if v, err := settings.Float(keys.BatteryGridDischargeLimit); err == nil && site.GetBatteryGridDischarge() {
+	if v, err := settings.Float(keys.BatteryGridDischargeLimit); err == nil && site.GetBatteryGridDischarge().Enabled() {
 		if err := site.SetBatteryGridDischargeLimit(&v); err != nil && !errors.Is(err, ErrBatteryControlNotAvailable) {
 			return err
 		}
@@ -1420,7 +1425,7 @@ func (site *Site) update(lp updater) {
 
 	// grid discharge (feed-in arbitrage) uses the feed-in rate, not the grid rate
 	var batteryGridDischargeActive bool
-	if site.GetBatteryGridDischarge() {
+	if site.GetBatteryGridDischarge().Enabled() {
 		feedinRate, err := feedin.At(time.Now())
 		if feedin != nil && err != nil {
 			site.log.WARN.Printf("feed-in: no matching rate for: %s", time.Now().Format(time.RFC3339))

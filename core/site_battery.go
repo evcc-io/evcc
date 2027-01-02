@@ -210,6 +210,11 @@ func (site *Site) batterySuggestionMode() (api.BatteryMode, bool) {
 			return api.BatteryNormal, true
 		}
 
+		// the plan may be older than the grid discharge mode, normal mode still charges from solar
+		if mode == api.BatteryCharge && !site.batteryGridChargeAllowed() {
+			return api.BatteryNormal, true
+		}
+
 		return mode, true
 	}
 
@@ -542,7 +547,19 @@ func (site *Site) smartCostActive(lp loadpoint.API, rate api.Rate) bool {
 	return limit != nil && !rate.IsZero() && rate.Value <= *limit
 }
 
+// batteryGridChargeAllowed reports whether batteries may charge from grid. Applies to all
+// batteries, since the site mode is shared and one battery may discharge to grid for another.
+func (site *Site) batteryGridChargeAllowed() bool {
+	site.RLock()
+	defer site.RUnlock()
+	return site.batteryGridDischarge != api.BatteryGridDischargeSolar
+}
+
 func (site *Site) batteryGridChargeActive(rate api.Rate) bool {
+	if !site.batteryGridChargeAllowed() {
+		return false
+	}
+
 	limit := site.GetBatteryGridChargeLimit()
 	return limit != nil && !rate.IsZero() && rate.Value <= *limit
 }
@@ -550,7 +567,7 @@ func (site *Site) batteryGridChargeActive(rate api.Rate) bool {
 // batteryGridDischargeActive reports whether the feed-in rate has reached the
 // grid discharge limit; the opt-in gates both this and the optimizer's planning
 func (site *Site) batteryGridDischargeActive(rate api.Rate) bool {
-	if !site.GetBatteryGridDischarge() {
+	if !site.GetBatteryGridDischarge().Enabled() {
 		return false
 	}
 

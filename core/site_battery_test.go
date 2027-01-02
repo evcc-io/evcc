@@ -1195,8 +1195,29 @@ func TestBatteryGridDischargeActive(t *testing.T) {
 
 	assert.False(t, site.batteryGridDischargeActive(rate), "expected limit to be inert while grid discharge is disabled")
 
-	site.batteryGridDischarge = true
+	site.batteryGridDischarge = api.BatteryGridDischargeOn
 	assert.True(t, site.batteryGridDischargeActive(rate), "expected limit to act once grid discharge is enabled")
+}
+
+// TestBatteryGridChargeSolarOnly ensures the grid charge limit is inert while only
+// solar energy may be discharged to grid.
+func TestBatteryGridChargeSolarOnly(t *testing.T) {
+	limit := 0.2
+	rate := api.Rate{Start: time.Now(), Value: 0.1}
+
+	for mode, expected := range map[api.BatteryGridDischarge]bool{
+		api.BatteryGridDischargeOff:   true,
+		api.BatteryGridDischargeOn:    true,
+		api.BatteryGridDischargeSolar: false,
+	} {
+		site := &Site{
+			log:                    util.NewLogger("foo"),
+			batteryGridChargeLimit: &limit,
+			batteryGridDischarge:   mode,
+		}
+
+		assert.Equal(t, expected, site.batteryGridChargeActive(rate), mode)
+	}
 }
 
 // TestBatteryGridDischargeLimitRequiresOptIn ensures a limit cannot outlive the
@@ -1222,11 +1243,11 @@ func TestBatteryGridDischargeLimitRequiresOptIn(t *testing.T) {
 	assert.ErrorIs(t, site.SetBatteryGridDischargeLimit(&limit), ErrBatteryGridDischargeNotAvailable)
 	assert.Nil(t, site.GetBatteryGridDischargeLimit(), "expected limit to be refused while grid discharge is disabled")
 
-	assert.NoError(t, site.SetBatteryGridDischarge(true))
+	assert.NoError(t, site.SetBatteryGridDischarge(api.BatteryGridDischargeOn))
 	assert.NoError(t, site.SetBatteryGridDischargeLimit(&limit))
 	assert.Equal(t, &limit, site.GetBatteryGridDischargeLimit())
 
-	assert.NoError(t, site.SetBatteryGridDischarge(false))
+	assert.NoError(t, site.SetBatteryGridDischarge(api.BatteryGridDischargeOff))
 	assert.Nil(t, site.GetBatteryGridDischargeLimit(), "expected limit to be dropped with grid discharge")
 }
 

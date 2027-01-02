@@ -34,7 +34,6 @@ func TestToolParameterDescriptions(t *testing.T) {
 		{"deleteSession", "id", "Session id, as returned by GET /sessions"},
 		{"setLoadpointBatteryBoost", "enable", "Enable (true) or disable (false)."},
 		{"setBatteryDischargeControl", "enable", "Enable (true) or disable (false)."},
-		{"setBatteryGridDischarge", "enable", "Enable (true) or disable (false)."},
 		{"setSolarAdjusted", "enable", "Enable (true) or disable (false)."},
 	}
 

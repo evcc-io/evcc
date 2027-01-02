@@ -331,8 +331,8 @@ export interface State {
   bufferStartSoc?: number;
   /** Home battery discharge is prevented during fast charging and planned charging. */
   batteryDischargeControl?: boolean;
-  /** Home battery is allowed to discharge to the grid (experimental). */
-  batteryGridDischarge?: boolean;
+  /** Home battery discharge to the grid (experimental). */
+  batteryGridDischarge?: BATTERY_GRID_DISCHARGE;
   /** Solar forecast is adjusted to real production data. */
   solarAdjusted?: boolean;
   /** Price or emission limit for charging the home battery from grid. */
@@ -985,6 +985,13 @@ export enum ALWAYS_CHARGE {
   OFF = "off",
   ON = "on",
   ONCE = "once",
+}
+
+/** Home battery discharge to the grid. With solar the home battery is not charged from the grid. */
+export enum BATTERY_GRID_DISCHARGE {
+  OFF = "off",
+  ON = "on",
+  SOLAR = "solar",
 }
 
 /** Battery operation mode. */

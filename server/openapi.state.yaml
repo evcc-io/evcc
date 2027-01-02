@@ -237,8 +237,8 @@ components:
           description: Home battery discharge is prevented during fast charging and planned charging.
           type: boolean
         batteryGridDischarge:
-          description: Home battery is allowed to discharge to the grid (experimental).
-          type: boolean
+          $ref: "#/components/schemas/BatteryGridDischarge"
+          description: Home battery discharge to the grid (experimental).
         solarAdjusted:
           description: Solar forecast is adjusted to real production data.
           type: boolean
@@ -424,6 +424,13 @@ components:
       required:
         - soc
         - time
+    BatteryGridDischarge:
+      description: Home battery discharge to the grid. With solar the home battery is not charged from the grid.
+      type: string
+      enum:
+        - off
+        - on
+        - solar
     BatteryMeter:
       description: Measurement data of a single home battery meter.
       type: object

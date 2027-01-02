@@ -12,6 +12,7 @@ const RENAME: Record<string, string> = {
   CHARGE_MODE: "ChargeMode",
   OPTIMIZER_AUTOMATIC: "OptimizerAutomatic",
   ALWAYS_CHARGE: "AlwaysCharge",
+  BATTERY_GRID_DISCHARGE: "BatteryGridDischarge",
   BATTERY_MODE: "BatteryMode",
   CURRENCY: "Currency",
   CHARGER_STATUS_REASON: "ChargerStatusReason",

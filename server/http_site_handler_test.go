@@ -16,12 +16,15 @@ import (
 	"time"
 
 	"filippo.io/age"
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/keys"
+	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util/sponsor"
 	"github.com/gorilla/handlers"
+	"github.com/gorilla/mux"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -282,5 +285,53 @@ func TestJsonWriteLimited(t *testing.T) {
 				assert.Equal(t, tc.body, string(body))
 			}
 		})
+	}
+}
+
+type gridDischargeSite struct {
+	site.API
+	country string
+	mode    api.BatteryGridDischarge
+}
+
+func (s *gridDischargeSite) GetCountry() string                                { return s.country }
+func (s *gridDischargeSite) GetBatteryGridDischarge() api.BatteryGridDischarge { return s.mode }
+func (s *gridDischargeSite) SetBatteryGridDischarge(m api.BatteryGridDischarge) error {
+	s.mode = m
+	return nil
+}
+
+// TestBatteryGridDischargeConfirmation verifies that each more permissive mode needs confirmation
+func TestBatteryGridDischargeConfirmation(t *testing.T) {
+	const off, solar, on = api.BatteryGridDischargeOff, api.BatteryGridDischargeSolar, api.BatteryGridDischargeOn
+
+	for _, tc := range []struct {
+		country  string
+		from, to api.BatteryGridDischarge
+		query    string
+		status   int
+	}{
+		{"DE", off, solar, "", http.StatusPreconditionRequired},
+		{"DE", off, on, "", http.StatusPreconditionRequired},
+		{"DE", solar, on, "", http.StatusPreconditionRequired},
+		{"", solar, on, "", http.StatusPreconditionRequired},
+		{"DE", solar, on, "?force=true", http.StatusOK},
+		{"DE", on, solar, "", http.StatusOK},
+		{"DE", on, off, "", http.StatusOK},
+		{"DE", solar, off, "", http.StatusOK},
+		{"DE", on, on, "", http.StatusOK},
+		{"NL", off, on, "", http.StatusOK},
+	} {
+		s := &gridDischargeSite{country: tc.country, mode: tc.from}
+		req := mux.SetURLVars(httptest.NewRequest(http.MethodPost, "/"+tc.query, nil), map[string]string{"value": string(tc.to)})
+		w := httptest.NewRecorder()
+		batteryGridDischargeHandler(s)(w, req)
+
+		assert.Equal(t, tc.status, w.Code, tc)
+		if tc.status == http.StatusOK {
+			assert.Equal(t, tc.to, s.mode, tc)
+		} else {
+			assert.Equal(t, tc.from, s.mode, tc)
+		}
 	}
 }

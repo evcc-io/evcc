@@ -123,18 +123,20 @@
 					</template>
 				</i18n-t>
 			</p>
-			<div v-if="gridDischargeVisible" class="form-check form-switch mt-2">
-				<input
-					id="batteryGridDischarge"
-					:checked="batteryGridDischarge"
-					class="form-check-input"
-					type="checkbox"
-					role="switch"
-					@change="changeGridDischarge"
-				/>
-				<label class="form-check-label" for="batteryGridDischarge">
+			<div v-if="gridDischargeVisible" class="mt-3">
+				<label class="form-label" for="batteryGridDischarge">
 					{{ $t("battery.config.gridDischarge") }} 🧪
 				</label>
+				<select
+					id="batteryGridDischarge"
+					:value="gridDischargeMode"
+					class="form-select form-select-sm w-auto mw-100"
+					@change="changeGridDischarge"
+				>
+					<option v-for="mode in gridDischargeModes" :key="mode" :value="mode">
+						{{ $t(`battery.config.gridDischargeMode.${mode}`) }}
+					</option>
+				</select>
 			</div>
 			<ConfirmModal
 				id="gridDischargeConfirmModal"
@@ -176,7 +178,7 @@ import "@h2d2/shopicons/es/regular/lightning";
 import { defineComponent, type PropType } from "vue";
 import formatter from "@/mixins/formatter";
 import api from "@/api";
-import type { Battery } from "@/types/evcc";
+import { BATTERY_GRID_DISCHARGE, type Battery } from "@/types/evcc";
 import Card from "../Helper/Card.vue";
 import ConfirmModal from "../Helper/ConfirmModal.vue";
 import InlineSocSelect from "./InlineSocSelect.vue";
@@ -192,7 +194,7 @@ export default defineComponent({
 		prioritySoc: { type: Number, default: 0 },
 		bufferStartSoc: { type: Number, default: 0 },
 		batteryDischargeControl: Boolean,
-		batteryGridDischarge: Boolean,
+		batteryGridDischarge: String as PropType<BATTERY_GRID_DISCHARGE>,
 		battery: { type: Object as PropType<Battery> },
 		experimental: Boolean,
 		optimizerAutomatic: Boolean,
@@ -215,7 +217,18 @@ export default defineComponent({
 			const supported = (this.battery?.devices ?? []).some((d) =>
 				d.modes?.includes("discharge")
 			);
-			return this.experimental && (supported || this.batteryGridDischarge);
+			return this.experimental && (supported || this.gridDischargeEnabled);
+		},
+		gridDischargeMode(): BATTERY_GRID_DISCHARGE {
+			return this.batteryGridDischarge ?? BATTERY_GRID_DISCHARGE.OFF;
+		},
+		gridDischargeEnabled(): boolean {
+			return this.gridDischargeMode !== BATTERY_GRID_DISCHARGE.OFF;
+		},
+		// least to most permissive
+		gridDischargeModes(): BATTERY_GRID_DISCHARGE[] {
+			const { OFF, SOLAR, ON } = BATTERY_GRID_DISCHARGE;
+			return [OFF, SOLAR, ON];
 		},
 		controlledTitleList(): string {
 			return new Intl.ListFormat(this.$i18n?.locale).format(this.optimizerControlledTitles);
@@ -352,13 +365,13 @@ export default defineComponent({
 			}
 		},
 		async changeGridDischarge(e: Event) {
-			const target = e.target as HTMLInputElement;
+			const target = e.target as HTMLSelectElement;
 			try {
-				if (!(await this.postGridDischarge(target.checked))) {
-					target.checked = this.batteryGridDischarge; // cancelled, revert to stay in sync with state
+				if (!(await this.postGridDischarge(target.value as BATTERY_GRID_DISCHARGE))) {
+					target.value = this.gridDischargeMode; // cancelled, revert to stay in sync with state
 				}
 			} catch (err) {
-				target.checked = this.batteryGridDischarge;
+				target.value = this.gridDischargeMode;
 				console.error(err);
 			}
 		},
@@ -366,8 +379,8 @@ export default defineComponent({
 			this.gridDischargeConfirmModal?.close();
 		},
 		// 428 asks for confirmation, then the request is repeated with force
-		async postGridDischarge(enable: boolean, force = false): Promise<boolean> {
-			const res = await api.post(`batterygriddischarge/${enable}`, null, {
+		async postGridDischarge(mode: BATTERY_GRID_DISCHARGE, force = false): Promise<boolean> {
+			const res = await api.post(`batterygriddischarge/${mode}`, null, {
 				params: force ? { force } : undefined,
 				validateStatus: (status) => status === 428 || (status >= 200 && status < 300),
 			});
@@ -377,7 +390,7 @@ export default defineComponent({
 			if (!(await this.gridDischargeConfirmModal?.confirm())) {
 				return false;
 			}
-			return this.postGridDischarge(enable, true);
+			return this.postGridDischarge(mode, true);
 		},
 		getBufferStartName(value: number) {
 			const key = value === 0 ? "never" : value === 100 ? "full" : "above";
