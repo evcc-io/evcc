@@ -1,29 +1,32 @@
 <template>
 	<Card data-testid="battery-status-card">
-		<div :class="{ 'groups--wide': wide }">
-			<div class="values">
-				<LabelAndValue :label="title" :color="color" align="start">
-					<h3
-						class="value m-0 fw-bold d-flex align-items-center gap-2"
-						:style="{ color }"
-					>
-						<SocGauge
-							:soc="soc"
-							:color="color"
-							:power="power"
-							:mode="controllable ? batteryMode : undefined"
-						/>
-						{{ fmtPercentage(soc) }}
-					</h3>
-				</LabelAndValue>
+		<div class="layout">
+			<div class="identity">
+				<BatteryFill
+					class="identity__fill"
+					:soc="soc"
+					:pv-share="pvShare"
+					:power="power"
+					:mode="controllable ? batteryMode : undefined"
+				/>
+				<div class="identity__title text-truncate" :style="{ color }" :title="title">
+					{{ title }}
+				</div>
+				<h3 class="value identity__soc m-0 fw-bold" :style="{ color }">
+					{{ fmtPercentage(soc) }}
+				</h3>
+				<div v-if="hasSolarShare" class="identity__mix">
+					{{ solarValue }} {{ $t("battery.card.pvShare") }}
+				</div>
+			</div>
 
+			<div class="metrics" :class="{ 'metrics--stored': hasStored, 'metrics--wide': wide }">
 				<LabelAndValue
-					class="text-center"
+					class="metrics__energy"
 					:label="$t('battery.card.energy')"
 					:value="energyKWh"
 					:valueFmt="energyFmt"
 					:extraValue="energySub"
-					align="center"
 				>
 					<template v-if="!hasCapacity" #default>
 						<div class="text-warning">{{ $t("battery.card.capacityMissing") }}</div>
@@ -34,50 +37,41 @@
 				</LabelAndValue>
 
 				<LabelAndValue
-					class="text-end"
+					class="metrics__power"
 					:label="$t('battery.card.power')"
 					:value="powerValue"
 					:extraValue="powerState"
-					align="end"
 				/>
-			</div>
 
-			<div v-if="hasStored" class="values stored">
-				<LabelAndValue
-					:label="$t('battery.card.price')"
-					:value="priceValue"
-					:extraValue="$t('battery.card.perKWh')"
-					align="start"
-				>
-					<template v-if="!priceValue" #default>
-						<div class="text-muted small">{{ $t("energy.stat.noPrice") }}</div>
-						<router-link to="/config#tariffs" class="small">
-							{{ $t("battery.card.configure") }}
-						</router-link>
-					</template>
-				</LabelAndValue>
-				<LabelAndValue
-					class="text-center"
-					:label="$t('battery.card.co2')"
-					:value="co2Value"
-					:extraValue="$t('battery.card.perKWh')"
-					align="center"
-				>
-					<template v-if="!co2Value" #default>
-						<div class="text-muted small">{{ $t("energy.stat.noCo2") }}</div>
-						<router-link to="/config#tariffs" class="small">
-							{{ $t("battery.card.configure") }}
-						</router-link>
-					</template>
-				</LabelAndValue>
-				<LabelAndValue
-					v-if="solarValue"
-					class="text-end"
-					:label="$t('battery.card.pvShare')"
-					:value="solarValue"
-					:extraValue="solarEnergy"
-					align="end"
-				/>
+				<template v-if="hasStored">
+					<div class="metrics__rule" aria-hidden="true" />
+					<LabelAndValue
+						class="metrics__price"
+						:label="$t('battery.card.price')"
+						:value="priceValue"
+						:extraValue="$t('battery.card.perKWh')"
+					>
+						<template v-if="!priceValue" #default>
+							<div class="text-muted small">{{ $t("energy.stat.noPrice") }}</div>
+							<router-link to="/config#tariffs" class="small">
+								{{ $t("battery.card.configure") }}
+							</router-link>
+						</template>
+					</LabelAndValue>
+					<LabelAndValue
+						class="metrics__co2"
+						:label="$t('battery.card.co2')"
+						:value="co2Value"
+						:extraValue="$t('battery.card.perKWh')"
+					>
+						<template v-if="!co2Value" #default>
+							<div class="text-muted small">{{ $t("energy.stat.noCo2") }}</div>
+							<router-link to="/config#tariffs" class="small">
+								{{ $t("battery.card.configure") }}
+							</router-link>
+						</template>
+					</LabelAndValue>
+				</template>
 			</div>
 		</div>
 
@@ -97,13 +91,13 @@ import { buildQuery } from "@/configModal";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
 import Card from "../Helper/Card.vue";
 import LabelAndValue from "../Helper/LabelAndValue.vue";
-import SocGauge from "./SocGauge.vue";
+import BatteryFill from "./BatteryFill.vue";
 import OptimizerInfo from "./OptimizerInfo.vue";
 import { BATTERY_MODE, CURRENCY, type BatteryForecast, type BatterySuggestion } from "@/types/evcc";
 
 export default defineComponent({
 	name: "BatteryStatusCard",
-	components: { Card, LabelAndValue, SocGauge, OptimizerInfo },
+	components: { Card, LabelAndValue, BatteryFill, OptimizerInfo },
 	mixins: [formatter],
 	inheritAttrs: false,
 	props: {
@@ -148,6 +142,9 @@ export default defineComponent({
 		hasStored(): boolean {
 			return [this.price, this.co2, this.pvShare].some((v) => typeof v === "number");
 		},
+		hasSolarShare(): boolean {
+			return typeof this.pvShare === "number";
+		},
 		priceValue(): string | undefined {
 			const { price } = this;
 			return typeof price === "number"
@@ -160,12 +157,6 @@ export default defineComponent({
 		solarValue(): string | undefined {
 			const { pvShare } = this;
 			return typeof pvShare === "number" ? this.fmtPercentage(pvShare * 100) : undefined;
-		},
-		solarEnergy(): string | undefined {
-			const { pvShare } = this;
-			return typeof pvShare === "number" && this.hasCapacity
-				? this.energyFmt(pvShare * this.energyKWh)
-				: undefined;
 		},
 		powerValue(): string {
 			return this.fmtW(Math.abs(this.power), POWER_UNIT.AUTO);
@@ -218,40 +209,111 @@ export default defineComponent({
 .value {
 	font-size: 18px;
 }
-.values {
+.layout {
 	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	align-items: start;
-	gap: 0.5rem;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: stretch;
 }
-.stored {
-	margin-top: 1rem;
-	padding-top: 1rem;
+.identity {
+	grid-row: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.25rem;
+	width: 6.25rem;
+	min-width: 0;
+}
+.identity__fill {
+	flex: 1 1 auto;
+	height: auto;
+	min-height: 3.75rem;
+}
+.identity__title,
+.identity__soc,
+.identity__mix {
+	flex: 0 0 auto;
+}
+.identity__title {
+	max-width: 100%;
+	min-height: 1.2em;
+	text-transform: uppercase;
+	font-size: 14px;
+	line-height: 1.2;
+	text-align: center;
+}
+.identity__soc {
+	line-height: 1.2;
+}
+.identity__mix {
+	font-size: 12px;
+	line-height: 1.25;
+	text-align: center;
+	white-space: nowrap;
+}
+.metrics {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+	justify-items: center;
+	align-items: start;
+	min-width: 0;
+}
+.metrics__energy {
+	grid-column: 2;
+	grid-row: 1;
+}
+.metrics__power {
+	grid-column: 4;
+	grid-row: 1;
+}
+.metrics__rule {
+	grid-column: 2 / 5;
+	grid-row: 2;
+	justify-self: stretch;
+	width: 100%;
+	margin-block: 1rem;
 	border-top: 1px solid var(--bs-border-color);
+}
+.metrics__price {
+	grid-column: 2;
+	grid-row: 3;
+}
+.metrics__co2 {
+	grid-column: 4;
+	grid-row: 3;
 }
 @media (--lg-and-up) {
 	/* card gap plus both card paddings, lines up with two device cards below */
-	.groups--wide {
-		position: relative;
-		display: grid;
-		grid-auto-flow: column;
-		grid-auto-columns: 1fr;
-		gap: 4.5rem;
+	.metrics--wide.metrics--stored {
+		grid-template-columns:
+			minmax(0, 1fr) max-content minmax(0, 1fr) max-content minmax(0, 1fr)
+			auto
+			minmax(0, 1fr) max-content minmax(0, 1fr) max-content minmax(0, 1fr);
 	}
-	.groups--wide .stored {
-		margin-top: 0;
-		padding-top: 0;
+	.metrics--wide.metrics--stored .metrics__rule {
+		grid-column: 6;
+		grid-row: 1;
+		justify-self: stretch;
+		align-self: stretch;
+		width: auto;
+		margin-block: 0;
 		border-top: 0;
-	}
-	.groups--wide .stored::before {
-		content: "";
-		position: absolute;
-		inset: 0 auto 0 50%;
 		border-left: 1px solid var(--bs-border-color);
 	}
+	.metrics--wide.metrics--stored .metrics__price {
+		grid-column: 8;
+		grid-row: 1;
+	}
+	.metrics--wide.metrics--stored .metrics__co2 {
+		grid-column: 10;
+		grid-row: 1;
+	}
 }
-.values :deep(.root) {
+.metrics :deep(.root) {
 	margin-bottom: 0;
 	min-width: 0;
+	text-align: center;
+}
+.metrics :deep(.value) {
+	white-space: nowrap;
 }
 </style>
