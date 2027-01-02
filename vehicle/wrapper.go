@@ -4,26 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
 	corevehicle "github.com/evcc-io/evcc/core/vehicle"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 )
-
-// retryInterval is the minimum time between attempts to create an unavailable vehicle
-var retryInterval = 15 * time.Minute
-
-func init() {
-	// shorter interval for e2e tests
-	if d, err := time.ParseDuration(os.Getenv("EVCC_VEHICLE_RETRY_INTERVAL")); err == nil && d > 0 {
-		retryInterval = d
-	}
-}
 
 // Wrapper wraps an api.Vehicle that could not be created and retries creating it
 type Wrapper struct {
@@ -34,10 +23,8 @@ type Wrapper struct {
 	other  map[string]any
 	config map[string]any
 
-	vehicle   api.Vehicle
-	err       error
-	retry     bool
-	retriedAt time.Time // last creation attempt
+	vehicle api.Vehicle
+	err     error
 }
 
 var _ api.Delegator = (*Wrapper)(nil)
@@ -59,20 +46,19 @@ func NewWrapper(ctx context.Context, name, typ string, other map[string]any, err
 	}
 
 	v := &Wrapper{
-		embed:     cc.embed,
-		ctx:       ctx,
-		typ:       typ,
-		other:     other,
-		config:    cc.Other,
-		err:       fmt.Errorf("vehicle not available: %w", err),
-		retriedAt: time.Now(), // creation has just failed
+		embed:  cc.embed,
+		ctx:    ctx,
+		typ:    typ,
+		other:  other,
+		config: cc.Other,
+		err:    fmt.Errorf("vehicle not available: %w", err),
 	}
 
 	v.Features_ = append(v.Features_, api.Offline)
 
 	if _, ok := errors.AsType[*backoff.PermanentError](err); !ok {
-		v.retry = true
 		v.Features_ = append(v.Features_, api.Retryable)
+		config.Retry(ctx, v.create)
 	}
 	v.SetTitle(cc.Title_)
 
@@ -84,21 +70,14 @@ func (v *Wrapper) WrappedConfig() (string, map[string]any) {
 	return v.typ, v.config
 }
 
-// instance returns the vehicle once created. Creation is retried at most once per retryInterval.
-// The attempt runs in background since vehicle apis may block the control loop for minutes.
+// instance returns the vehicle once created
 func (v *Wrapper) instance() api.Vehicle {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-
-	if v.retry && v.vehicle == nil && time.Since(v.retriedAt) >= retryInterval {
-		v.retriedAt = time.Now()
-		go v.create()
-	}
-
 	return v.vehicle
 }
 
-func (v *Wrapper) create() {
+func (v *Wrapper) create() error {
 	vehicle, err := NewFromConfig(v.ctx, v.typ, v.other)
 	log := util.ContextLoggerWithDefault(v.ctx, util.NewLogger("vehicle"))
 
@@ -119,6 +98,8 @@ func (v *Wrapper) create() {
 	if err == nil && corevehicle.Publish != nil {
 		corevehicle.Publish()
 	}
+
+	return err
 }
 
 // Delegate implements the api.Delegator interface

@@ -321,11 +321,46 @@ func staticInstance[T any](typ string, cc config.Named, newFromConf newFromConfF
 		}
 	}()
 
-	if e := h.Add(config.NewStaticDevice(cc, instance)); e != nil && err == nil {
+	dev := config.NewStaticDevice(cc, instance)
+	if e := h.Add(dev); e != nil && err == nil {
 		err = &DeviceError{cc.Name, e}
+	} else if e == nil && err != nil {
+		config.RetryDevice(shutdown.Context(), h, dev, retryInstance(util.NewLogger(cc.Name), newFromConf))
 	}
 
 	return err
+}
+
+// retryInstance creates the instance of a device that failed at startup
+func retryInstance[T any](log *util.Logger, newFromConf newFromConfFunc[T]) func(config.Named) (T, error) {
+	return func(cc config.Named) (T, error) {
+		var zero T
+
+		typ, other, err := config.CustomDevice(cc.Type, cc.Other)
+		if err != nil {
+			return zero, err
+		}
+
+		ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), log))
+
+		instance, err := newFromConf(ctx, typ, other)
+
+		// ctx lives for the device lifetime- only release it on failure
+		defer func() {
+			if err != nil {
+				cancel()
+			}
+		}()
+
+		if err != nil {
+			log.WARN.Printf("creating %s failed: %v", cc.Name, err)
+			return zero, err
+		}
+
+		log.INFO.Printf("%s available", cc.Name)
+
+		return instance, nil
+	}
 }
 
 // loggerForConfig creates a logger with sensible name for (custom) configurable device
@@ -361,8 +396,11 @@ func configurableInstance[T any](typ string, conf *config.Config, newFromConf ne
 		}
 	}
 
-	if e := h.Add(config.NewConfigurableDevice(conf, instance)); e != nil && err == nil {
+	dev := config.NewConfigurableDevice(conf, instance)
+	if e := h.Add(dev); e != nil && err == nil {
 		err = &DeviceError{cc.Name, e}
+	} else if e == nil && err != nil {
+		config.RetryDevice(shutdown.Context(), h, dev, retryInstance(loggerForConfig(conf), newFromConf))
 	}
 
 	return err

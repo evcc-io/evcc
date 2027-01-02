@@ -259,7 +259,7 @@ func TestMergedPrimaryUnavailableAtStartup(t *testing.T) {
 			if !ok {
 				w = wrapper.(*Wrapper) // referenced device
 			}
-			w.retriedAt = time.Time{}
+			require.NoError(t, w.create())
 
 			rates, err = tariff.Rates()
 			require.NoError(t, err)
