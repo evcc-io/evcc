@@ -260,7 +260,7 @@
 /templates/definition/meter/shelly-pro-3em.yaml @VolkerK62 @thierolm @wimaha
 /templates/definition/meter/siemens-7kt1665.yaml @DerAndereAndi @JosefRick @kaindl
 /templates/definition/meter/siemens-junelight.yaml @deadrabbit87
-/templates/definition/meter/sigenergy.yaml @VolkerK62 @ZombieApps @lhw
+/templates/definition/meter/sigenergy.yaml @VolkerK62 @ZombieApps @lhw @computeralex92
 /templates/definition/meter/slimmelezer-luxembourg.yaml @mbedk @othi
 /templates/definition/meter/slimmelezer-v2.yaml @VolkerK62 @mbedk @toeklk
 /templates/definition/meter/slimmelezer.yaml @olafz @ronajon
