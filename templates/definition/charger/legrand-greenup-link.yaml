@@ -1,0 +1,118 @@
+template: legrand-greenup-link
+products:
+  - brand: Legrand
+    description:
+      generic: Green'Up Premium (Green'Up Link)
+capabilities: ["meter"]
+requirements:
+  description:
+    en: |
+      Requires the open-source [Green'Up Link](https://github.com/BolzaW/greenup-link) bridge (v2.3.0 or later) running on the official Legrand IP Communication Kit (ref. `059056`) or a Raspberry Pi connected to the Green'Up Premium ATmega2560 serial interface.
+      With stock firmware the station accepts at least 7 A (single-phase) or 13 A (three-phase). Set the loadpoint minimum current accordingly.
+    de: |
+      Erfordert die Open-Source-Bridge [Green'Up Link](https://github.com/BolzaW/greenup-link) (ab v2.3.0) auf dem offiziellen Legrand IP-Kommunikationskit (Ref. `059056`) oder einem Raspberry Pi an der seriellen Schnittstelle (ATmega2560) der Green'Up Premium.
+      Mit der Standard-Firmware akzeptiert die Ladestation mindestens 7 A (einphasig) bzw. 13 A (dreiphasig). Den minimalen Ladestrom des Ladepunkts entsprechend einstellen.
+protocols: [http]
+params:
+  - name: host
+  - name: port
+    default: 8080
+  - name: token
+    help:
+      en: Optional, if `http.api_token` is configured in `greenup.toml`
+      de: Optional, falls `http.api_token` in `greenup.toml` konfiguriert ist
+  - name: connector
+  - name: cache
+    default: 1s
+  - name: timeout
+    default: 10s
+    advanced: true
+render: |
+  type: custom
+  status:
+    source: http
+    uri: http://{{ unquote (joinHostPort .host .port) }}/api/connectors/{{ .connector }}
+    jq: .status.iec
+    cache: {{ .cache }}
+    timeout: {{ .timeout }}
+    {{- if .token }}
+    headers:
+      - Authorization: Bearer {{ .token }}
+    {{- end }}
+  enabled:
+    source: http
+    uri: http://{{ unquote (joinHostPort .host .port) }}/api/connectors/{{ .connector }}
+    jq: .control.charge_authorized
+    timeout: {{ .timeout }}
+    {{- if .token }}
+    headers:
+      - Authorization: Bearer {{ .token }}
+    {{- end }}
+  enable:
+    source: http
+    uri: http://{{ unquote (joinHostPort .host .port) }}/api/charge?side={{ .connector }}
+    method: POST
+    headers:
+      - Content-Type: application/json
+      {{- if .token }}
+      - Authorization: Bearer {{ .token }}
+      {{- end }}
+    body: '{"action": "{{ "{{if .enable}}enable{{else}}disable{{end}}" }}"}'
+    timeout: {{ .timeout }}
+  maxcurrent:
+    source: http
+    uri: http://{{ unquote (joinHostPort .host .port) }}/api/current/{{ "{{.maxcurrent}}" }}?side={{ .connector }}
+    method: POST
+    {{- if .token }}
+    headers:
+      - Authorization: Bearer {{ .token }}
+    {{- end }}
+    timeout: {{ .timeout }}
+  power:
+    source: http
+    uri: http://{{ unquote (joinHostPort .host .port) }}/api/connectors/{{ .connector }}
+    jq: .meter.power_w
+    cache: {{ .cache }}
+    timeout: {{ .timeout }}
+    {{- if .token }}
+    headers:
+      - Authorization: Bearer {{ .token }}
+    {{- end }}
+  energy:
+    source: http
+    uri: http://{{ unquote (joinHostPort .host .port) }}/api/connectors/{{ .connector }}
+    jq: .meter.lifetime_energy_kwh
+    cache: {{ .cache }}
+    timeout: {{ .timeout }}
+    {{- if .token }}
+    headers:
+      - Authorization: Bearer {{ .token }}
+    {{- end }}
+  currents:
+    - source: http
+      uri: http://{{ unquote (joinHostPort .host .port) }}/api/connectors/{{ .connector }}
+      jq: .meter.currents_a[0]
+      cache: {{ .cache }}
+      timeout: {{ .timeout }}
+      {{- if .token }}
+      headers:
+        - Authorization: Bearer {{ .token }}
+      {{- end }}
+    - source: http
+      uri: http://{{ unquote (joinHostPort .host .port) }}/api/connectors/{{ .connector }}
+      jq: .meter.currents_a[1]
+      cache: {{ .cache }}
+      timeout: {{ .timeout }}
+      {{- if .token }}
+      headers:
+        - Authorization: Bearer {{ .token }}
+      {{- end }}
+    - source: http
+      uri: http://{{ unquote (joinHostPort .host .port) }}/api/connectors/{{ .connector }}
+      jq: .meter.currents_a[2]
+      cache: {{ .cache }}
+      timeout: {{ .timeout }}
+      {{- if .token }}
+      headers:
+        - Authorization: Bearer {{ .token }}
+      {{- end }}

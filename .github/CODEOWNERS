@@ -55,6 +55,7 @@
 /templates/definition/charger/keba-modbus.yaml @VolkerK62 @breiti @crazyfx1
 /templates/definition/charger/kermi.yaml @diddip21
 /templates/definition/charger/lambda-zewotherm.yaml @anbie @fzahn @robinss04 @thecem
+/templates/definition/charger/legrand-greenup-link.yaml @BolzaW
 /templates/definition/charger/lektrico.yaml @tukutt
 /templates/definition/charger/lg-therma.yaml @maximilianadolf @revlat
 /templates/definition/charger/luxtronik.yaml @daniel309
