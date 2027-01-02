@@ -1639,8 +1639,7 @@ func configureLoadpoints(conf globalconfig.All) error {
 
 		dynamic, static, err := loadpoint.SplitConfig(cc.Other)
 		if err != nil {
-			errs = append(errs, &DeviceError{cc.Name, err})
-			continue
+			err = &DeviceError{cc.Name, err}
 		}
 
 		// start in the configured default mode, or restore the last mode from settings if none is set.
@@ -1653,8 +1652,9 @@ func configureLoadpoints(conf globalconfig.All) error {
 			static["mode"] = dynamic.DefaultMode
 		}
 
+		// a loadpoint with invalid config is registered without instance to keep indexes aligned
 		var instance loadpoint.API
-		if !conf.Disable {
+		if err == nil && !conf.Disable {
 			lp, e := newLoadpoint(idx, cc.Name, static, func(log *util.Logger) coresettings.Settings {
 				return coresettings.NewConfigSettingsAdapter(log, &conf)
 			})
