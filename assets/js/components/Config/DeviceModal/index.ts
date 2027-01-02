@@ -167,7 +167,7 @@ export function customChargerName(type: ConfigType, isHeating: boolean) {
 }
 
 // flattenDeviceConfig converts a GET /config/devices/:class/:id response
-// into the flat shape expected by POST/PUT/test (id and name are dropped).
+// into the flat shape expected by POST/PUT/test (id, name and active are dropped).
 //
 // GET (config = device-specific):
 //   {
@@ -195,7 +195,7 @@ export function customChargerName(type: ConfigType, isHeating: boolean) {
 // `config` and drop the artificial `device` prefix (deviceTitle → title, ...)
 // matching db structure. Once the API is symmetric this helper goes away.
 export function flattenDeviceConfig(dev: any): Record<string, any> {
-  const { id, name, config, ...rest } = dev;
+  const { id, name, active, config, ...rest } = dev;
   const flat = { ...config, ...rest };
   // title/icon are extracted from yaml on GET for display only; writing them
   // back is rejected ("cannot mix yaml and other")

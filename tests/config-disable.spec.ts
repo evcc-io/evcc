@@ -428,6 +428,10 @@ test.describe("disabled loadpoint behavior", async () => {
     await page.reload();
     await expect(page.getByTestId("fatal-error")).toBeVisible();
 
+    // card shows failed charger
+    const status = page.getByTestId("loadpoint").nth(1).getByTestId("device-tag-status");
+    await expect(status).toContainText("not running");
+
     // disable loadpoint with broken charger
     await toggleLoadpointDisable(page, 1, "Disable");
     await expect(disabledBadge(page.getByTestId("loadpoint").nth(1))).toBeVisible();

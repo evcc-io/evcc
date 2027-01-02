@@ -264,6 +264,11 @@ export default {
 						value === "C" && this.tags.continuous?.value && !enabled ? "B" : value;
 					return status ? this.deviceValueLabel(`chargeStatus${status}`) : "-";
 				}
+				case "status":
+					// device without live instance
+					return value === "disabled"
+						? this.$t("config.general.disabled")
+						: this.$t("config.deviceValue.notRunning");
 				case "switchDevice":
 					// switch device means no current control
 					return this.$t(`config.deviceValue.${value ? "no" : "yes"}`);

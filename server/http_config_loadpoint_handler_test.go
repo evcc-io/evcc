@@ -45,6 +45,7 @@ func TestLoadpointConfigDisabledNilInstance(t *testing.T) {
 	})
 
 	assert.True(t, res.Disable)
+	assert.False(t, res.Active)
 	assert.Equal(t, "wallbox", res.Charger)
 	assert.Equal(t, "lp-meter", res.Meter)
 }
@@ -145,7 +146,7 @@ func TestLoadpointConfigReturnsStoredReferences(t *testing.T) {
 	require.NoError(t, config.Chargers().Add(config.NewStaticDevice(config.Named{Name: "wallbox"}, api.Charger(api.NewMockCharger(ctrl)))))
 
 	request := func(h http.HandlerFunc, ref string) []byte {
-		body := fmt.Sprintf(`{"charger":"wallbox","circuit":%[1]q,"vehicle":%[1]q,"phasesConfigured":3,"minCurrent":6,"maxCurrent":16}`, ref)
+		body := fmt.Sprintf(`{"charger":"wallbox","circuit":%[1]q,"vehicle":%[1]q,"phasesConfigured":3,"minCurrent":6,"maxCurrent":16,"active":true}`, ref)
 		req := mux.SetURLVars(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)), map[string]string{"id": "1"})
 		rec := httptest.NewRecorder()
 		h(rec, req)
@@ -160,9 +161,11 @@ func TestLoadpointConfigReturnsStoredReferences(t *testing.T) {
 	require.NoError(t, json.Unmarshal(request(loadpointConfigHandler(), ""), &res))
 	assert.Equal(t, "new", res.Circuit)
 	assert.Equal(t, "new", res.Vehicle)
+	assert.True(t, res.Active)
 
 	// running loadpoint is untouched
 	dev, err := config.Loadpoints().ByName(config.NameForID(1))
 	require.NoError(t, err)
 	assert.Same(t, oldCircuit, dev.Instance().GetCircuit())
+	assert.NotContains(t, dev.Config().Other, "active", "read-only flag must not be stored")
 }

@@ -526,6 +526,7 @@ export interface Entity<C = never> {
   id: number;
   config: Config | C;
   deviceDisable?: boolean;
+  active?: boolean;
   deprecated?: boolean;
 }
 
@@ -590,6 +591,7 @@ export interface ConfigLoadpoint {
   id?: number;
   name?: string;
   disable?: boolean;
+  active?: boolean;
   charger: string;
   meter: string;
   tempSensor: string;

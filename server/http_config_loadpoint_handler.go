@@ -59,6 +59,7 @@ type loadpointFullConfig struct {
 	ID      int    `json:"id,omitempty"` // db row id
 	Name    string `json:"name"`         // either slice index (yaml) or db:<row id>
 	Disable bool   `json:"disable,omitempty"`
+	Active  bool   `json:"active"` // live instance present
 
 	// static config
 	loadpoint.StaticConfig
@@ -78,6 +79,7 @@ func loadpointSplitConfig(r io.Reader) (loadpoint.DynamicConfig, map[string]any,
 		disable = &v
 	}
 	delete(payload, "disable")
+	delete(payload, "active")
 	delete(payload, "id")
 	delete(payload, "name")
 
@@ -142,6 +144,7 @@ func loadpointConfig(dev config.Device[loadpoint.API]) (loadpointFullConfig, err
 		return res, nil
 	}
 
+	res.Active = true
 	res.StaticConfig = getLoadpointStaticConfig(lp)
 	res.DynamicConfig = getLoadpointDynamicConfig(lp)
 
