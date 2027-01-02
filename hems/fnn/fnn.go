@@ -110,13 +110,10 @@ func NewFnn(ctx context.Context, site site.API, maxDimPower, productionNominalMa
 		interval:             interval,
 	}
 
-	// read the relays once so limits are valid as soon as NewFnn returns, unreadable ones don't fail
-	// the start. The first error ends the pass since a first read may block until its timeout.
-	if c.startErr = c.readDim(); c.startErr == nil {
-		c.startErr = errors.Join(c.applyDim(), c.runCurtail())
-	}
-	if c.startErr != nil {
-		c.log.ERROR.Println(c.startErr)
+	// read the relays once so limits are valid as soon as NewFnn returns,
+	// unreadable ones don't fail the start
+	if err := c.Wait(ctx); err != nil {
+		c.log.ERROR.Println(err)
 	}
 
 	return c, nil
@@ -132,7 +129,6 @@ type Fnn struct {
 	s1, s2, w3, w4 func() (bool, error)
 	dim            *util.Value[bool] // last W4 reading
 	failsafe       bool
-	startErr       error
 	publishFunc    func()
 
 	maxDimPower          float64
@@ -153,9 +149,14 @@ func (c *Fnn) SetUpdated(f func()) {
 	c.publishFunc = f
 }
 
-// Wait reports to the device test whether the relays were readable on start
+// Wait reads the relays once, on start and to report them to the device test.
+// The first error ends the pass since a first read may block until its timeout.
 func (c *Fnn) Wait(context.Context) error {
-	return c.startErr
+	if err := c.readDim(); err != nil {
+		return err
+	}
+
+	return errors.Join(c.applyDim(), c.runCurtail())
 }
 
 // Run starts the FNN control loop. NewFnn already ran the first pass.

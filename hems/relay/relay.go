@@ -30,7 +30,6 @@ type Relay struct {
 	dim         *util.Value[bool] // last reading
 	failsafe    bool
 	passthrough func(bool) error
-	startErr    error
 	publishFunc func()
 
 	smartgridID uint
@@ -91,11 +90,8 @@ func NewRelay(ctx context.Context, site site.API, w1 func() (bool, error), passt
 
 	// read the relay once so the limit is valid as soon as NewRelay returns,
 	// an unreadable one doesn't fail the start
-	if c.startErr = c.read(); c.startErr == nil {
-		c.startErr = c.apply()
-	}
-	if c.startErr != nil {
-		c.log.ERROR.Println(c.startErr)
+	if err := c.Wait(ctx); err != nil {
+		c.log.ERROR.Println(err)
 	}
 
 	return c, nil
@@ -107,9 +103,13 @@ func (c *Relay) SetUpdated(f func()) {
 	c.publishFunc = f
 }
 
-// Wait reports to the device test whether the relay was readable on start
+// Wait reads the relay once, on start and to report it to the device test.
 func (c *Relay) Wait(context.Context) error {
-	return c.startErr
+	if err := c.read(); err != nil {
+		return err
+	}
+
+	return c.apply()
 }
 
 // Run starts the relay control loop. NewRelay already ran the first pass.

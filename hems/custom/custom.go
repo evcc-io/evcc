@@ -27,7 +27,6 @@ type Custom struct {
 	log *util.Logger
 
 	site        site.API
-	startErr    error
 	publishFunc func()
 
 	maxConsumptionPower func() (float64, error)
@@ -92,13 +91,10 @@ func NewCustom(ctx context.Context, site site.API, maxConsumptionPower func() (f
 		interval:             interval,
 	}
 
-	// read the plugins once so limits are valid as soon as NewCustom returns, unreadable ones don't fail
-	// the start. The first error ends the pass since a first read may block until its timeout.
-	if c.startErr = c.runDim(); c.startErr == nil {
-		c.startErr = c.runCurtail()
-	}
-	if c.startErr != nil {
-		c.log.ERROR.Println(c.startErr)
+	// read the plugins once so limits are valid as soon as NewCustom returns,
+	// unreadable ones don't fail the start
+	if err := c.Wait(ctx); err != nil {
+		c.log.ERROR.Println(err)
 	}
 
 	return c, nil
@@ -110,9 +106,14 @@ func (c *Custom) SetUpdated(f func()) {
 	c.publishFunc = f
 }
 
-// Wait reports to the device test whether the plugins were readable on start
+// Wait reads the plugins once, on start and to report them to the device test.
+// The first error ends the pass since a first read may block until its timeout.
 func (c *Custom) Wait(context.Context) error {
-	return c.startErr
+	if err := c.runDim(); err != nil {
+		return err
+	}
+
+	return c.runCurtail()
 }
 
 // Run starts the control loop. NewCustom already ran the first pass.

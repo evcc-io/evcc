@@ -83,6 +83,23 @@ func TestUnreadableOnStart(t *testing.T) {
 	assert.Equal(t, []bool{true, false}, passthrough)
 }
 
+// TestPassthroughError verifies that a failing passthrough does not fail the start
+// but is reported to the device test.
+func TestPassthroughError(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+
+	passthroughErr := errors.New("passthrough")
+
+	c, err := NewRelay(t.Context(), &stubSite{}, func() (bool, error) {
+		return false, nil
+	}, func(bool) error {
+		return passthroughErr
+	}, 4200, 0)
+	require.NoError(t, err)
+
+	assert.ErrorIs(t, c.Wait(t.Context()), passthroughErr)
+}
+
 // TestUnreadable verifies that a relay which is no longer readable keeps its state
 // until the timeout and applies the limit afterwards.
 func TestUnreadable(t *testing.T) {
