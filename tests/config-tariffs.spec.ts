@@ -123,6 +123,7 @@ grid:
     await addTariff.click();
     await expectModalVisible(modal);
     await modal.getByRole("button", { name: "Add grid import tariff" }).click();
+    await expect(modal.getByLabel("Provider")).toBeFocused();
     await modal.getByLabel("Provider").selectOption("Merged tariff");
 
     // nested tariffs inherit the grid type

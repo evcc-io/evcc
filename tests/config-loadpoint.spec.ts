@@ -23,6 +23,17 @@ test.afterEach(async () => {
 });
 
 test.describe("charging loadpoint", async () => {
+  test("focus title after choosing type", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+
+    const lpModal = page.getByTestId("loadpoint-modal");
+    await page.getByRole("button", { name: "Add charging point or heater" }).click();
+    await expectModalVisible(lpModal);
+    await lpModal.getByRole("button", { name: "Add charging point" }).click();
+    await expect(lpModal.getByLabel("Title")).toBeFocused();
+  });
+
   test("create, update and delete", async ({ page }) => {
     await start();
 
@@ -52,6 +63,7 @@ test.describe("charging loadpoint", async () => {
     await expect(lpModal).toContainText("“Solar Carport” was created and uses sensible defaults.");
 
     await lpModal.getByRole("link", { name: "Advanced configuration" }).click();
+    await expect(lpModal.getByLabel("Title")).toBeFocused();
     await expect(lpModal.getByLabel("Title")).toHaveValue("Solar Carport");
     await expect(lpModal.getByLabel("Title")).not.toHaveAttribute("placeholder");
     // verify defaults
