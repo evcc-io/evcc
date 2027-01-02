@@ -210,7 +210,7 @@ render: |
     register:
       address: 0xE{{ .storageunit }}84 # State of Energy (SOE)
       type: holding
-      decode: float32nans
+      decode: float32s # no *nans: the sentinel after comm restarts decodes negative, so the last soc is kept
   energy:
     source: modbus
     {{- include "modbus" . | indent 2 }}

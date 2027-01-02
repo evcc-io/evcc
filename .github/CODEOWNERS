@@ -273,7 +273,7 @@
 /templates/definition/meter/smartfox.yaml @alaingiller
 /templates/definition/meter/smartstuff-dsmr.yaml @hbourmorck
 /templates/definition/meter/sofarsolar-g3.yaml @Frintrop @VolkerK62 @cschlipf
-/templates/definition/meter/solaredge-hybrid.yaml @Cytron1980 @DerAndereAndi @MarkusGH @ben-bole @benesolar @djfanatix @panzerdev @puni2k @stefanpelz
+/templates/definition/meter/solaredge-hybrid.yaml @Cytron1980 @DerAndereAndi @Mafilo1 @MarkusGH @ben-bole @benesolar @djfanatix @panzerdev @puni2k @stefanpelz
 /templates/definition/meter/solaredge-inverter.yaml @DerAndereAndi @MarkusGH @djfanatix @ivoks
 /templates/definition/meter/solaredge-nexis.yaml @Clamenda
 /templates/definition/meter/solarlog.yaml @VolkerK62
