@@ -153,3 +153,28 @@ func TestPlanLoadManagementBeyondRates(t *testing.T) {
 	assert.Empty(t, lp.GetPlan(at(24), 4*time.Hour, 0, false), "enough time after rates")
 	assert.Equal(t, time.Hour, planner.Duration(lp.GetPlan(at(15), 4*time.Hour, 0, false)), "partly after rates")
 }
+
+// TestLoadManagementPowerPlansOnce guards that the effort does not grow exponentially with the loadpoints
+func TestLoadManagementPowerPlansOnce(t *testing.T) {
+	log := util.NewLogger("foo")
+	target := time.Now().Add(6 * time.Hour)
+
+	c, err := circuit.New(log, "main", 0, 200000, nil, 0)
+	require.NoError(t, err)
+
+	// each of the others plans once, nothing is throttled
+	const count = 10
+	tariff := api.NewMockTariff(gomock.NewController(t))
+	tariff.EXPECT().Rates().Times(count).Return(nil, nil)
+
+	site := &Site{log: log, circuit: c}
+	for range count + 1 {
+		site.loadpoints = append(site.loadpoints, &Loadpoint{
+			log: log, clock: clock.New(), circuit: c, site: site, status: api.StatusB, mode: api.ModeNow,
+			minCurrent: minA, maxCurrent: maxA, phases: 3,
+			planTime: target, planEnergy: 1, planner: planner.New(log, tariff),
+		})
+	}
+
+	site.LoadManagementPower(site.loadpoints[count], target)
+}

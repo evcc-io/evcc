@@ -175,6 +175,11 @@ func (lp *Loadpoint) GetPlan(targetTime time.Time, requiredDuration, preconditio
 		available = lp.site.LoadManagementPower(lp, targetTime)
 	}
 
+	return lp.planWithin(available, targetTime, requiredDuration, precondition, continuous)
+}
+
+// planWithin creates a charging plan, longer for what load management is expected to throttle below the available power (W)
+func (lp *Loadpoint) planWithin(available api.Rates, targetTime time.Time, requiredDuration, precondition time.Duration, continuous bool) api.Rates {
 	pc := precondition.String()
 	if precondition >= 7*24*time.Hour {
 		pc = "everything" // 168h, UI sentinel for max
