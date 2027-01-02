@@ -298,9 +298,12 @@ test.describe("existing configuration", async () => {
     ).toBeVisible();
     await checklist.getByRole("button", { name: "Dismiss all" }).click();
     await expect(checklist).not.toBeVisible();
-    await page.reload();
-    await expect(page.getByRole("heading", { name: "Configuration" })).toBeVisible();
-    await expect(checklist).not.toBeVisible();
+
+    // second tab shows the saved state, a reload could abort the save
+    const tab = await page.context().newPage();
+    await tab.goto("/#/config");
+    await expect(tab.getByTestId("checklist-heater")).toContainText("Dismissed");
+    await expect(tab.getByTestId("setup-checklist")).not.toBeVisible();
   });
 
   test("yaml tariffs", async ({ page }) => {

@@ -867,6 +867,15 @@ func (site *Site) updateBatteryMeters() {
 		if controllable {
 			mm[i].Modes = lo.Map(ctrl.BatteryModes(), func(m api.BatteryMode, _ int) string { return m.String() })
 		}
+
+		// round trip efficiency the battery stock and the optimizer calculate with
+		if c, ok := site.collectors[dev.Config().Name]; ok {
+			eff, err := c.RoundTripEfficiency(time.Now())
+			if err != nil {
+				site.log.ERROR.Printf("battery %d efficiency: %v", i+1, err)
+			}
+			mm[i].Efficiency = new(eff)
+		}
 	}
 
 	// retain the last known soc when all reads failed, so that a transient

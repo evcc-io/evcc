@@ -1,0 +1,51 @@
+interval: 0.1s
+
+site:
+  title: Slow Meter
+  meters:
+    grid: grid
+
+meters:
+  - name: grid
+    type: custom
+    power:
+      source: script
+      cmd: sh -c "sleep 1; echo 500"
+
+loadpoints:
+  - title: Carport
+    charger: charger
+    vehicle: car
+    mode: off
+
+chargers:
+  - name: charger
+    type: custom
+    enable:
+      source: js
+      vm: shared
+      script: |
+        enabled = enable
+    enabled:
+      source: js
+      vm: shared
+      script: |
+        var enabled = enabled || false
+        enabled
+    status:
+      source: js
+      script: |
+        "B"
+    maxcurrent:
+      source: js
+      script: |
+        16
+
+vehicles:
+  - name: car
+    type: custom
+    title: Car
+    capacity: 50
+    soc:
+      source: const
+      value: 2

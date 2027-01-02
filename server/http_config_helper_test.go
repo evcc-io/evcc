@@ -104,6 +104,18 @@ func TestInstanceRatings(t *testing.T) {
 	require.Empty(t, testInstance(t.Context(), ratedMeter{limitsErr: errors.New("no value")}))
 }
 
+type failingTariff struct{}
+
+func (t failingTariff) Rates() (api.Rates, error) { return nil, errors.New("connection refused") }
+
+func (t failingTariff) Type() api.TariffType { return api.TariffTypePriceDynamic }
+
+func TestInstanceTariffError(t *testing.T) {
+	require.Equal(t, map[string]testResult{
+		"price": {Error: "connection refused"},
+	}, testInstance(t.Context(), failingTariff{}))
+}
+
 func TestInstanceAsleep(t *testing.T) {
 	res := testInstance(context.Background(), asleepVehicle{})
 	assert.Equal(t, testResult{Value: 0.0, Asleep: true}, res["soc"])
