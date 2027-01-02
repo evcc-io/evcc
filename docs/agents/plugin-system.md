@@ -54,6 +54,11 @@ energy:
 This is independent of the `valid` source (`plugin/valid.go`), which gates a
 reading on a separate boolean signal rather than bounding the value itself.
 
+Put `range` on the actual reading source, not on a caching wrapper such as
+`default` (`plugin/default.go`): `default` locks in its first successful,
+non-zero read forever, so a range check above it would keep rejecting that
+same cached value instead of the getter ever recovering.
+
 ## Template-Based Device Configuration
 
 Devices can be defined entirely via YAML templates using plugins:
