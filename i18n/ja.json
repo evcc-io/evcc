@@ -33,7 +33,9 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "容量が未設定です。",
       "charging": "充電中",
+      "configure": "今すぐ設定",
       "discharging": "放電中",
       "energy": "エネルギー",
       "gridCharge": "系統充電中",
@@ -41,7 +43,10 @@
       "holdCharge": "充電制限中",
       "holdDischarge": "放電制限中",
       "ofTotal": "/ {total}",
+      "perKWh": "kWhあたり",
       "power": "出力",
+      "price": "⌀ 単価",
+      "pvShare": "太陽光",
       "soc": "充電残量"
     },
     "combined": "合計",
@@ -146,11 +151,13 @@
       "template": "メーカー",
       "titleAdd": {
         "charging": "充電器を追加",
-        "heating": "ヒーターを追加"
+        "heating": "ヒーターを追加",
+        "switch": "切り替え可能ソケットを追加"
       },
       "titleEdit": {
         "charging": "充電器を編集",
-        "heating": "ヒーターを編集"
+        "heating": "ヒーターを編集",
+        "switch": "切り替え可能ソケットを編集"
       },
       "type": {
         "custom": {
@@ -179,6 +186,7 @@
       "meterSelectionHelpGridMeter": "設備の既存の系統メーターを使用します。",
       "meterSelectionHelpNoMeter": "すべての充電ポイントの合計が使用されます。",
       "meterSelectionLabel": "メーターの選択",
+      "meterSelectionWarningNoMeter": "家庭の消費電力が含まれていないため、上限を超える可能性があります。ルート回路にはメーターの使用を強く推奨します。",
       "parentCircuit": "親回路",
       "template": "回路",
       "titleAdd": "回路を追加",
@@ -188,10 +196,22 @@
     "circuits": {
       "addMainCircuit": "主回路を追加",
       "addSubCircuit": "サブ回路を追加",
+      "assignHere": "ここに割り当て",
+      "assignmentFailed": "割り当てを保存できませんでした。もう一度お試しください。",
       "description": "同一回路内の全充電ポイントの合計が、設定された電力および電流の上限値を超えないように保護します。回路を入れ子状に組み合わせて、階層構造を作ることもできます。",
+      "destination": "回路 {title}",
+      "dragHint": "回路にドラッグするか、タップして選択してください。",
+      "dropAssign": "ドロップして割り当て",
+      "dropRemove": "ここにドロップすると回路から外れます。",
       "legacyWarning": "新しい回路設定が利用できるようになりました。現在の設定を削除して保存し直すことで、新しいガイド付き設定手順を利用できます。",
       "meterDedicated": "メーター",
       "meterGrid": "系統",
+      "moveHere": "ここに移動",
+      "notAssigned": "未割り当て",
+      "peakLimit": "買電ピーク上限",
+      "restartRequired": "再起動が必要です。",
+      "selectAssign": "{title} を割り当てる回路をタップしてください。",
+      "selectMove": "{title} を移動する回路をタップしてください。プールにタップすると割り当てを解除します。",
       "title": "負荷管理",
       "usableMeters": "利用可能なメーター参照"
     },
@@ -230,6 +250,15 @@
       "title": "出力制限",
       "titleAdd": "出力制限機器を追加",
       "titleEdit": "出力制限機器を編集"
+    },
+    "deviceRef": {
+      "add": {
+        "charger": "充電器を追加",
+        "meter": "メーターを追加",
+        "switch": "切り替え可能ソケットを追加",
+        "tariff": "料金プランを追加"
+      },
+      "noNesting": "入れ子にできるのは1階層までです。別の選択肢を選んでください。"
     },
     "deviceValue": {
       "activeClients": "アクティブなクライアント",
@@ -270,13 +299,17 @@
       "identifier": "RFID-識別子",
       "loginBlocked": "ログイン試行回数の上限に達しました",
       "max": "最大",
+      "maxACPower": "最大AC出力",
+      "maxChargePower": "最大充電電力",
       "maxCurrent": "最大電流",
+      "maxDischargePower": "最大放電電力",
       "maxPower": "最大出力",
       "messengers": "サービス",
       "no": "いいえ",
       "odometer": "オドメーター",
       "org": "組織",
       "outdoorTemp": "外気温",
+      "peakLimit": "買電ピーク上限",
       "phaseCurrents": "現在",
       "phasePowers": "出力",
       "phaseVoltages": "ボルテージ",
@@ -309,8 +342,16 @@
           "returnEnergy": "放電"
         },
         "consumer": {
+          "chargeStatusB": "スタンバイ",
+          "chargeStatusC": "加熱",
           "energy": "消費",
           "returnEnergy": "発電"
+        },
+        "continuous": {
+          "chargeStatusB": "通常",
+          "chargeStatusC": "ブースト",
+          "dimmed": "制限中",
+          "enabled": "ブースト中"
         },
         "grid": {
           "energy": "買電",
@@ -332,6 +373,7 @@
       "auxMeter": "スマート機器",
       "batteryStorage": "蓄電池",
       "consumer": "一般機器",
+      "extMeter": "追加メーター",
       "solarSystem": "太陽光発電システム"
     },
     "editor": {
@@ -346,6 +388,7 @@
       "configuredDevices": "設定済みデバイス",
       "description": "充電器や電力会社の制御装置など、EEBus互換デバイスとevccが通信するための設定です。必要な初期化や証明書の作成は、初回起動時にすべて自動で行われます。",
       "descriptionAdvanced": "通常、変更の必要はありません。内容を十分に理解している場合のみ変更を行ってください。SHIP-idまたは証明書のいずれかを変更すると、デバイスの再ペアリングが必要になります。",
+      "disabled": "EEBUSが無効になっています ({flag})。デバイスは接続できません。",
       "interfaces": "インターフェイス",
       "interfacesHelp": "通信トラブルを避けるため、EEBusが使用するネットワークインターフェイスを制限します。すべてのインターフェイスを使用する場合は、このフィールドを空白のままにしてください。1行に1項目ずつ入力します。",
       "noConfiguredDevices": "SKIで設定されたデバイスはありません。",
@@ -377,6 +420,8 @@
     "form": {
       "danger": "危険",
       "deprecated": "非推奨",
+      "deviceValue": "デバイスの値",
+      "deviceValueHint": "未入力時に使用",
       "durationUnit": "{label}の時間単位",
       "example": "例",
       "optional": "オプション"
@@ -391,6 +436,7 @@
       "change": "変更",
       "clear": "クリア",
       "close": "閉じる",
+      "configured": "設定済み",
       "confirmDisable": "このデバイスを無効にしますか？次回の再起動後は無視されます。",
       "confirmEnable": "このデバイスを再度有効にしますか？",
       "confirmSave": "保存されていない変更があります。保存しますか？",
@@ -403,6 +449,8 @@
       "disable": "無効化",
       "disabled": "無効",
       "dismiss": "無視",
+      "dismissAll": "すべて無視",
+      "dismissed": "無視済み",
       "docsLink": "ドキュメントを参照。",
       "dragHandle": "ドラッグハンドル",
       "dragItem": "ドラッグ可能: {title}",
@@ -443,6 +491,8 @@
     },
     "hems": {
       "changeConfirm": "既存の設定は削除されます。続行しますか？",
+      "countryHint": "地域によっては、さらに多くの機能を利用できる場合があります。",
+      "countryHintLink": "国を設定",
       "csv": {
         "created": "作成済み",
         "finished": "終了日時",
@@ -462,6 +512,16 @@
       "integrations": "統合",
       "lastEvent": "直近のイベントは {timeAgo} です。",
       "noEvents": "記録されたイベントはまだありません。",
+      "peakLimit": "買電ピーク",
+      "peakLimitBelow": "今月はすべての日で上限を下回っています。",
+      "peakLimitCircuitHint": "負荷管理の設定が必要です。",
+      "peakLimitCircuitHintLink": "設定する",
+      "peakLimitDayMax": "最大 {power}",
+      "peakLimitDescription": "容量ベースの料金プランでは、系統利用料金の一部が、その月で最も大きい15分間の買電電力に基づいて決まります。この値を下回るように、充電ポイントとヒーターの出力が抑制されます。一度超過すると、いずれにせよ請求対象となるため、新しいピークが月末まで上限として適用されます。高速モードは上限を無視し、より高いピークを許容します。",
+      "peakLimitExceeded": "今月、上限を超過しました。",
+      "peakLimitExceededDetail": "{date}に初めて上限を超過しました。月末まで上限が{power}に引き上げられています。",
+      "peakLimitHint": "買電ピークを避けるため、充電と加熱の電力を制限します。",
+      "peakLimitIncomplete": "今月はデータのない日があります。",
       "recordedEvents": "記録されたイベント",
       "staticLimits": "固定制限",
       "template": "統合",
@@ -497,6 +557,7 @@
         "heating": "ヒーターを追加"
       },
       "addMeter": "専用のエネルギーメーターを追加",
+      "addTempSensor": "温度センサーを追加",
       "advancedConfig": "詳細設定",
       "cancel": "取消",
       "chargerError": {
@@ -532,6 +593,27 @@
       "defaultModeKeep": "変更しない",
       "defaultModeLabel": "デフォルトモード",
       "delete": "削除",
+      "demandPredictor": {
+        "daily": {
+          "description": "直近数日間の平均です。毎日同じパターンで動作する機器向けです。",
+          "label": "日次平均"
+        },
+        "defaultGroup": "機器のデフォルト",
+        "description": "過去の消費量から最適化機能が需要を予測する方法です。",
+        "label": "プロファイル",
+        "noTempTariff": "気温予測が必要です。",
+        "noTempTariffLink": "予測を追加",
+        "profilesGroup": "プロファイル",
+        "temperature": {
+          "description": "外気温が近い時の過去の消費量です。ヒートポンプなど、室内暖房向けです。",
+          "label": "温度"
+        },
+        "title": "需要予測",
+        "weekday": {
+          "description": "同じ曜日の平均です。給湯器やプール用ヒーターなど、週単位のスケジュールで動作する機器向けです。",
+          "label": "曜日"
+        }
+      },
       "electricalSubtitle": "ご不明な点がある場合は、電気工事士にご相談ください。",
       "electricalTitle": "電気",
       "energyMeterHelp": "充電器にメーターが内蔵されていない場合の追加メーターです。",
@@ -570,6 +652,8 @@
       "save": "保存",
       "solarShareReset": "しきい値を削除",
       "solarTitle": "太陽光余剰時の動作",
+      "tempSensorHelp": "外部センサーです。デバイスから報告される温度の代わりに使用されます。",
+      "tempSensorLabel": "専用の温度センサー",
       "temperatureRangeHelp": "温度バーの表示範囲です。制御には影響しません。",
       "temperatureRangeTitle": "温度範囲",
       "thresholdDisableDelayHelp": "{delay}の間、余剰電力が不足すると停止します。",
@@ -751,6 +835,12 @@
       "delayHint": "各レジスタアクセス前の待機時間(任意)。低速なデバイスでのみ必要です。",
       "device": "デバイス名",
       "deviceHint": "例： /dev/ttyUSB0",
+      "encryption": "暗号化",
+      "encryptionHintNone": "暗号化されていない接続です。ほとんどのデバイスで使用されます。",
+      "encryptionHintTls": "暗号化された接続です。自己署名証明書を含む、すべてのデバイス証明書を受け入れます。",
+      "encryptionHintVerified": "暗号化された接続です。デバイス証明書がシステムに信頼されている必要があります。",
+      "encryptionValueNone": "なし",
+      "encryptionValueVerified": "TLS（検証あり）",
       "host": "IPアドレスもしくはホスト名",
       "hostHint": "例： 192.0.2.2",
       "id": "Modbus ID",
@@ -815,6 +905,13 @@
       "warningUrlPath": "通常URLにパスは必要ありません。これで間違いありませんか？"
     },
     "ocpp": {
+      "addForwarding": "転送を追加",
+      "disabled": "OCPPサーバーが無効になっています ({flag})。充電器は接続できません。",
+      "forwardingStatus": {
+        "connected": "接続済み",
+        "connecting": "接続処理中",
+        "waiting": "ステーションを待っています"
+      },
       "noChargers": "OCPP充電器は検出されませんでした。",
       "stations": "ステーションID",
       "stationsHelp": "設定済みおよび検出されたOCPP充電器です。ローカル制御に加えて、メッセージを外部サーバー(課金用など)へ転送できます。",
@@ -824,6 +921,7 @@
         "unknown": "不明"
       },
       "title": "OCPPサーバー",
+      "unassigned": "未割り当て",
       "url": "サーバーURL",
       "urlHelp": "このURLを充電器の設定にコピーしてください。詳細はメーカーマニュアルを確認してください。通常、充電器は固有の識別子(ステーションID)をURLに自動的に付加します。まれに、識別子を手動で指定する必要がある場合があります。 例: `{url}`"
     },
@@ -833,6 +931,17 @@
       "labelCaCert": "サーバー証明書 (CA)",
       "labelCheckInsecure": "自己署名証明書を許可",
       "labelInsecure": "証明書の検証",
+      "mode": {
+        "authorize": "認証",
+        "control": "制御",
+        "help": {
+          "authorize": "充電カード（RFID）による課金向けです。サーバーが各充電セッションを承認し、記録します。充電器にコマンドを送信することはできません。",
+          "control": "充電器を遠隔管理する事業者向けです。サーバーは充電セッションを承認・記録し、開始、停止、設定変更などのコマンドを送信できます。コマンドがローカルの充電制御と競合することがあります。",
+          "report": "統計とレポート向けです。サーバーはすべての充電データを受信しますが、充電の承認やコマンドの送信はできません。"
+        },
+        "label": "アクセス権",
+        "report": "レポート"
+      },
       "password": "パスワード",
       "passwordHelp": "上位サーバーへのHTTP Basic認証用。",
       "status": "ステータス",
@@ -921,11 +1030,14 @@
       "noClients": "クライアントがまだありません。まだ誰も接続できません。",
       "password": "パスワード",
       "passwordOnce": "このパスワードは一度しか表示されません。すぐにQRコードをスキャンするか、コピーして控えてください。再表示はできません。",
+      "print": "印刷 / PDF",
       "privacy": "この機能を有効にすると、{0}に同意したものとみなされます。",
       "privacyLink": "プライバシーポリシー",
       "qrInstall": "{ios} / {android} 用の evcc アプリをインストールしてください。",
       "qrScan": "スマートフォンのカメラでコードをスキャンして接続します。すでにスマートフォンで開いている場合は、ここをクリックしてください。",
-      "removeClient": "リモートクライアント",
+      "removeClient": "クライアントを削除",
+      "required": "このデバイスにはリモートアクセスが必要です。",
+      "requiredEnable": "リモートアクセスを有効にする。",
       "title": "リモートアクセス",
       "url": "外部公開 URL",
       "username": "ユーザー名"
@@ -983,9 +1095,27 @@
         },
         "label": "系統接続"
       },
+      "location": {
+        "description": "どの車両が自宅にあるかを検出します。料金プランと予測の設定時に候補として表示されます。住所検索: {provider}。",
+        "label": "位置情報",
+        "map": "地図",
+        "placeholder": "住所または座標",
+        "radius": "{distance}以内にある車両は自宅にあるとみなされます。",
+        "showMap": "地図で表示",
+        "unresolved": "候補を選択するか、座標を入力してください。"
+      },
       "siteTitle": {
         "description": "メイン画面とブラウザのタブに表示されます。",
         "label": "タイトル"
+      },
+      "timezone": {
+        "description": "すべてのデバイスで、時刻の表示とスケジュールにこのタイムゾーンが使用されます。",
+        "invalid": "不明なタイムゾーンです。",
+        "label": "タイムゾーン",
+        "notice": "タイムゾーン未設定",
+        "system": "システムのタイムゾーン ({timezone})",
+        "systemUnknown": "システムのタイムゾーン",
+        "warning": "まだ設定されていません。設置場所のタイムゾーンを選択して保存してください。"
       },
       "title": "サイト"
     },
@@ -1026,8 +1156,15 @@
           "confirmationButton": "バックアップをダウンロード",
           "confirmationText": "データベースファイルをダウンロードします。",
           "description": "データをファイルにバックアップします。システム障害が発生した場合は、このファイルを使ってデータを復元できます。",
+          "encrypt": "バックアップを暗号化",
+          "encryptAdminPassword": "管理者パスワードで保護されます。バックアップの復元にはこのパスワードが必要です。",
+          "encryptBackupPassword": "以下のパスワードで保護されます。バックアップの復元にはこのパスワードが必要です。",
+          "encryptDisabled": "ファイルには、パスワードとアクセストークンが読み取り可能な形式で含まれます。",
           "title": "バックアップ"
         },
+        "backupPassword": "バックアップのパスワード",
+        "backupPasswordRepeat": "パスワードを再入力",
+        "backupPasswordSpaces": "パスワードの先頭と末尾にスペースは使用できません。",
         "cancel": "取消",
         "description": "データのバックアップ、復元、リセットを行います。データを別のシステムに移行したい場合に便利です。",
         "note": "注意: 上記の操作はデータベース内のデータにのみ影響します。evcc.yaml 設定ファイルは変更されません。",
@@ -1046,6 +1183,8 @@
         },
         "restore": {
           "action": "復元...",
+          "backupPasswordHelp": "バックアップは暗号化されています。作成時に使用したパスワードを入力してください。",
+          "backupPasswordInvalid": "バックアップのパスワードが正しくありません。",
           "confirmationButton": "復元して再起動",
           "confirmationText": "これによりデータベース全体が上書きされます。必ず事前にバックアップをダウンロードしてください。",
           "description": "バックアップファイルからデータを復元します。これにより、現在のデータはすべて上書きされます。",
@@ -1087,7 +1226,7 @@
       "legacyWarning": "新しい料金プラン設定が利用できるようになりました。現在の設定を削除して保存し直すことで、新しい設定手順を利用できます。",
       "option": {
         "co2": "CO₂排出量予測を追加",
-        "feedIn": "買電単価を追加",
+        "feedIn": "売電単価を追加",
         "grid": "買電単価を追加",
         "planner": "充電プラン用予測を追加",
         "solar": "太陽光発電予測を追加",
@@ -1113,6 +1252,7 @@
       "template": "プロバイダー",
       "title": "料金プラン・予測",
       "titleChoice": "何を追加しますか？",
+      "titleSub": "サブ料金プラン",
       "type": {
         "co2": "CO₂排出量",
         "feedIn": "売電単価",
@@ -1147,6 +1287,13 @@
       "description": "evccの品質向上のため、データ共有の設定にご協力ください。プライバシーは最も重要であり、参加は完全に任意です。",
       "title": "データ共有"
     },
+    "tempsensor": {
+      "generic": "汎用統合",
+      "specific": "専用統合",
+      "template": "メーカー",
+      "titleAdd": "温度センサーを追加",
+      "titleEdit": "温度センサーを編集"
+    },
     "title": {
       "description": "メイン画面とブラウザのタブに表示されます。",
       "label": "タイトル",
@@ -1172,7 +1319,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "充電",
       "charged": "充電",
+      "discharge": "放電",
       "discharged": "放電"
     },
     "consumers": {
@@ -1190,21 +1339,38 @@
         "energy": "充電",
         "returnEnergy": "放電"
       },
+      "consumer": {
+        "energy": "消費量"
+      },
       "grid": {
         "energy": "買電",
         "returnEnergy": "売電"
       },
+      "heating": {
+        "energy": "消費量"
+      },
+      "loadpoint": {
+        "energy": "充電量"
+      },
       "meter": {
         "energy": "エネルギー",
         "returnEnergy": "エネルギー (逆方向)"
+      },
+      "pv": {
+        "energy": "発電量"
       }
     },
-    "empty": "この期間のエネルギーデータはありません。",
+    "empty": {
+      "description": "この期間のエネルギーデータはありません。",
+      "descriptionCurrent": "エネルギーデータはまだありません。最初の計測値が記録されると表示されます。",
+      "showCurrent": "今期を表示"
+    },
     "flow": {
       "battery": "蓄電池",
       "batteryCharge": "蓄電池充電",
       "batteryDischarge": "蓄電池放電",
       "charging": "充電",
+      "directUse": "直接消費",
       "export": "売電",
       "grid": "買電",
       "heating": "加熱",
@@ -1212,6 +1378,7 @@
       "overview": "概要",
       "pv": "発電",
       "title": "エネルギーフロー",
+      "totalConsumption": "総消費量",
       "usage": "使用量",
       "withdrawal": "消費"
     },
@@ -1250,6 +1417,7 @@
     },
     "socTemp": {
       "charged": "充電",
+      "power": "出力",
       "soc": "充電残量",
       "temperature": "温度",
       "used": "使用"
@@ -1272,12 +1440,14 @@
       "co2Saved": "CO₂削減量",
       "co2SavedTooltip": "消費した{energy}を系統から取得した場合との比較。",
       "configure": "今すぐ設定",
+      "fromGrid": "系統から {value}",
       "noCo2": "CO₂データなし。",
       "noPrice": "価格データなし。",
       "savings": "節約額",
       "savingsTooltip": "消費した{energy}を系統から購入した場合との比較。",
       "versus": "{value} 対 {reference}"
     },
+    "summary": "サマリー",
     "title": "エネルギー"
   },
   "footer": {
@@ -1389,6 +1559,7 @@
     "price": {
       "average": "平均",
       "constant": "料金",
+      "estimate": "推定",
       "lowestHour": "最安の時間",
       "range": "変動範囲"
     },
@@ -1420,6 +1591,7 @@
     "cancel": "取消",
     "download": "ダウンロード",
     "error": "エラー",
+    "loading": "読み込み中",
     "none": "なし",
     "note": "注意:",
     "warning": "警告"
@@ -1570,7 +1742,8 @@
         "continuousCo2Description": "最もクリーンな連続した時間帯を選択します。",
         "continuousPriceDescription": "最も安い連続した時間帯を選択します。",
         "disabledDescription": "市場連動型料金プランまたはCO₂予測が必要です。",
-        "label": "最適化"
+        "label": "最適化",
+        "optimizerDescription": "{optimizer}は常に最も安い時間帯を選択するため、充電が中断されることがあります。連続して充電するには、自動制御を「蓄電池」に限定してください。"
       },
       "planNumber": "プラン {number}",
       "precondition": {
@@ -1587,7 +1760,8 @@
       "repeatingPlans": "繰り返しプラン",
       "selectAll": "すべて選択",
       "strategy": {
-        "label": "戦略"
+        "label": "戦略",
+        "optimizerHint": "{optimizer}は最適化設定にまだ対応しておらず、常に最も安いスロットを選択します。必要な場合は、自動制御を「家庭用蓄電池」のみに制限してください。"
       },
       "time": "時間",
       "title": "プラン",
@@ -1613,6 +1787,7 @@
       "forecast": "予測",
       "forecastTooltip": "予測: 本日の残り太陽光発電量",
       "gridImport": "買電",
+      "heaters": "ヒーター | ヒーター",
       "homePower": "消費電力",
       "loadpoints": "充電器 | 充電器 | {count} 台の充電器",
       "loadpointsLimit": "{limit} に制限",
@@ -1626,6 +1801,8 @@
     "heatingStatus": {
       "charging": "加熱中…",
       "connected": "待機中。",
+      "feedinPriorityPausing": "売電を優先するため、加熱を一時停止しています。",
+      "feedinPriorityReducing": "売電を優先するため、加熱を最小限に抑えています。",
       "minTemp": "{temp}まで最低限の加熱中。",
       "suggestionStartTooltip": "最適化機能は今すぐ加熱することを推奨しています。",
       "suggestionStopTooltip": "最適化機能は加熱の一時停止を推奨しています。",
@@ -1641,18 +1818,22 @@
       "avgPrice": "⌀ 単価",
       "charged": "充電量",
       "co2": "⌀ CO₂",
+      "consumed": "消費量",
       "duration": "時間",
       "emission": "排出量",
       "fallbackName": "充電ポイント",
       "finished": "終了時刻",
       "last24hEnergy": "過去24時間",
+      "last24hShort": "24時間",
       "last7dEnergy": "過去7日間",
+      "last7dShort": "7日",
       "phasesMismatch": "設定よりも多くの相がアクティブです。相の設定を確認してください。",
       "power": "出力",
       "price": "コスト",
       "remaining": "残り時間",
       "remoteDisabledHard": "{source}: 停止",
       "remoteDisabledSoft": "{source}: アダプティブ太陽光充電を停止しました",
+      "session": "セッション",
       "solar": "太陽光",
       "todayEnergy": "今日"
     },
@@ -1825,6 +2006,7 @@
       "disconnected": "切断済み。",
       "feedinPriorityNextStart": "高売電単価の時間帯が {duration} 後に始まります。",
       "feedinPriorityPausing": "売電を優先するため、太陽光充電を一時停止しています。",
+      "feedinPriorityReducing": "売電を優先するため、充電を最小限に抑えています。",
       "finished": "充電完了。",
       "minCharge": "{soc} まで最低限の充電中。",
       "optimizerControlledTooltip": "自動制御。最適化機能が充電を開始・停止します。",
@@ -1840,6 +2022,7 @@
       "vehicleLimit": "車両側の制限",
       "vehicleLimitReached": "車両側の制限に達しました。",
       "waitForAuthorization": "接続済み。認証を待っています…",
+      "waitForCharger": "接続済み。充電器の応答を待っています…",
       "waitForVehicle": "準備完了。車両の応答を待っています…",
       "welcome": "接続確認のため、初期充電を行っています。"
     },
@@ -1872,6 +2055,7 @@
       "dismiss": "閉じる",
       "legacyTariffs": "旧形式の料金プラン設定を使用中です。",
       "progress": "{total}件中{done}件完了",
+      "suggestions": "{count}件の提案 | {count}件の提案",
       "title": "セットアップを完了する"
     },
     "control": {
@@ -2126,8 +2310,13 @@
     "activeHoursLabel": "ポーズタイム",
     "batteryDescription": "売電単価が高い間、蓄電池から系統へ放電します。",
     "description": "電気料金が高い時間帯は充電を一時停止し、利益の出る系統への売電を優先します。",
+    "descriptionAlwaysCharge": "電気料金が高い時間帯は充電を最小限に抑え、利益の出る系統への売電を優先します。「常に充電」がオンの間、充電は一時停止しません。",
+    "descriptionAlwaysChargeHeating": "電気料金が高い時間帯は加熱を最小限に抑え、利益の出る系統への売電を優先します。「常に加熱」がオンの間、加熱は一時停止しません。",
+    "descriptionHeating": "電気料金が高い時間帯は加熱を一時停止し、利益の出る系統への売電を優先します。",
+    "pausedHoursLabel": "一時停止",
     "priceLabel": "売電単価",
     "priceLimit": "売電制限単価",
+    "reducedHoursLabel": "抑制",
     "resetWarning": "市場連動型の売電プランが設定されていません。しかし、依然として {limit} の制限が残っています。設定をクリアしますか?",
     "title": "売電優先"
   },

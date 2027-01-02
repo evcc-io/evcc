@@ -9,7 +9,8 @@
     "buttonDisconnect": "Odłącz",
     "challenge": {
       "captcha": {
-        "label": "Wpisz znaki widoczne na obrazku."
+        "label": "Wpisz znaki widoczne na obrazku.",
+        "title": "Kod CAPTCHA"
       },
       "code": {
         "label": "Wklej kod lub adres strony, na którą nastąpiło przekierowanie.",
@@ -32,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Brak danych o pojemności.",
       "charging": "ładowanie",
+      "co2": "⌀ CO₂",
+      "configure": "Skonfiguruj teraz",
       "discharging": "rozładowywanie",
       "energy": "Energia",
       "gridCharge": "ładowanie sieciowe",
@@ -40,13 +44,16 @@
       "holdCharge": "ładowanie zablokowane",
       "holdDischarge": "rozładowywanie zablokowane",
       "ofTotal": "z {total}",
+      "perKWh": "na kWh",
       "power": "Moc",
-      "soc": "Poziom naładowania magazynu"
+      "price": "⌀ Cena",
+      "pvShare": "Słońce",
+      "soc": "Naładowanie"
     },
     "combined": "Łącznie",
     "config": {
-      "buffer": "Energia z domowego magazynu energii powyżej {soc} może być wykorzystana do zasilania punktów obciążenia i opóźnień w wyłączaniu w trybie solarnym. Automatyczne uruchamianie ładowania słonecznego {start}.",
-      "bufferNone": "Energia z domowego magazynu energii nie jest wykorzystywana do zasilania punktów obciążenia. Ustaw wartość poniżej {soc}, aby włączyć obsługę.",
+      "buffer": "Energia z domowego magazynu powyżej {soc} może wspierać punkty ładowania i opóźnia ich wyłączenie w trybie inteligentnym. Automatyczny start ładowania słonecznego {start}. Uwaga: „Zawsze ładuj” ignoruje to ustawienie.",
+      "bufferNone": "Energia z domowego magazynu nie jest używana dla punktów ładowania. Ustaw wartość poniżej {soc}, aby włączyć wsparcie w trybie inteligentnym. Uwaga: „Zawsze ładuj” ignoruje to ustawienie.",
       "bufferStart": {
         "above": "gdy magazyn energii ma powyżej {soc}",
         "full": "gdy magazyn energii jest pełen",
@@ -90,7 +97,7 @@
   },
   "colors": {
     "auto": "Automatycznie",
-    "hex": "Kolor Hex"
+    "hex": "Kolor (hex)"
   },
   "config": {
     "adminPassword": {
@@ -145,11 +152,13 @@
       "template": "Producent",
       "titleAdd": {
         "charging": "Dodaj ładowarkę",
-        "heating": "Dodaj podgrzewacz"
+        "heating": "Dodaj podgrzewacz",
+        "switch": "Dodaj gniazdko przełączalne"
       },
       "titleEdit": {
         "charging": "Edytuj ładowarkę",
-        "heating": "Edytuj podgrzewacz"
+        "heating": "Edytuj podgrzewacz",
+        "switch": "Edytuj gniazdko przełączalne"
       },
       "type": {
         "custom": {
@@ -178,6 +187,7 @@
       "meterSelectionHelpGridMeter": "Używa istniejącego licznika sieciowego Twojej instalacji.",
       "meterSelectionHelpNoMeter": "Używana jest suma wszystkich punktów ładowania.",
       "meterSelectionLabel": "Wybór licznika",
+      "meterSelectionWarningNoMeter": "Zużycie domu nie jest uwzględnione, więc limity mogą zostać przekroczone. Dla obwodu głównego zdecydowanie zalecane jest użycie licznika.",
       "parentCircuit": "Obwód nadrzędny",
       "template": "Obwód",
       "titleAdd": "Dodaj obwód",
@@ -187,10 +197,22 @@
     "circuits": {
       "addMainCircuit": "Dodaj obwód główny",
       "addSubCircuit": "Dodaj obwód podrzędny",
+      "assignHere": "Przypisz tutaj",
+      "assignmentFailed": "Nie udało się zapisać przypisania. Spróbuj ponownie.",
       "description": "Zapewnia, że suma wszystkich punktów odbioru energii podłączonych do obwodu nie przekracza skonfigurowanych limitów mocy i prądu. Obwody można zagnieżdżać, aby zbudować hierarchię.",
+      "destination": "Obwód {title}",
+      "dragHint": "Przeciągnij na obwód lub dotknij, aby wybrać.",
+      "dropAssign": "Upuść, aby przypisać",
+      "dropRemove": "Upuść tutaj, aby usunąć z obwodu.",
       "legacyWarning": "Dostępna jest nowa konfiguracja obwodów! Usuń i zapisz swoją konfigurację tutaj, aby skorzystać z nowego procesu.",
       "meterDedicated": "Licznik",
       "meterGrid": "Sieć",
+      "moveHere": "Przenieś tutaj",
+      "notAssigned": "Nieprzypisany",
+      "peakLimit": "Limit szczytu poboru",
+      "restartRequired": "Wymagane ponowne uruchomienie.",
+      "selectAssign": "Dotknij obwodu, aby przypisać {title}.",
+      "selectMove": "Dotknij obwodu, aby przenieść {title}, lub puli, aby usunąć.",
       "title": "Zarządzanie obciążeniem",
       "usableMeters": "Użyteczne odniesienia licznikowe"
     },
@@ -229,6 +251,15 @@
       "title": "Ograniczanie produkcji",
       "titleAdd": "Dodaj urządzenie ograniczające produkcję",
       "titleEdit": "Edytuj urządzenie ograniczające produkcję"
+    },
+    "deviceRef": {
+      "add": {
+        "charger": "Dodaj ładowarkę",
+        "meter": "Dodaj licznik",
+        "switch": "Dodaj gniazdko przełączalne",
+        "tariff": "Dodaj taryfę"
+      },
+      "noNesting": "Zagnieżdżanie jest ograniczone do jednego poziomu. Wybierz inną opcję."
     },
     "deviceValue": {
       "activeClients": "Aktywni klienci",
@@ -269,13 +300,17 @@
       "identifier": "Identyfikator RFID",
       "loginBlocked": "Osiągnięto limit logowań",
       "max": "maks",
+      "maxACPower": "Maks. moc AC",
+      "maxChargePower": "Maks. moc ładowania",
       "maxCurrent": "Maks. prąd",
+      "maxDischargePower": "Maks. moc rozładowania",
       "maxPower": "Maks. moc",
       "messengers": "Usługi",
       "no": "nie",
       "odometer": "Drogomierz",
       "org": "Organizacja",
       "outdoorTemp": "Temperatura na zewnątrz",
+      "peakLimit": "Limit szczytu poboru",
       "phaseCurrents": "Prąd",
       "phasePowers": "Moc",
       "phaseVoltages": "Napięcie",
@@ -308,8 +343,16 @@
           "returnEnergy": "Rozładowano"
         },
         "consumer": {
+          "chargeStatusB": "oczekuje",
+          "chargeStatusC": "grzeje",
           "energy": "Zużyto",
           "returnEnergy": "Wyprodukowano"
+        },
+        "continuous": {
+          "chargeStatusB": "normalnie",
+          "chargeStatusC": "turbo",
+          "dimmed": "Przyciemniony",
+          "enabled": "Wzmocniony"
         },
         "grid": {
           "energy": "Zaimportowano",
@@ -331,6 +374,7 @@
       "auxMeter": "Inteligentne urządzenie konsumujące",
       "batteryStorage": "Magazynowanie energii",
       "consumer": "Konsumenci",
+      "extMeter": "Dodatkowy licznik",
       "solarSystem": "System PV"
     },
     "editor": {
@@ -345,6 +389,7 @@
       "configuredDevices": "Skonfigurowane urządzenia",
       "description": "Konfiguracja umożliwiająca komunikację evcc z urządzeniami kompatybilnymi z EEBus, takimi jak ładowarki czy jednostka sterująca operatora sieci. Wszystkie niezbędne inicjalizacje i generowanie certyfikatów odbywają się automatycznie przy pierwszym uruchomieniu.",
       "descriptionAdvanced": "Nie są wymagane żadne zmiany. Wprowadzaj zmiany tylko wtedy, gdy naprawdę wiesz, co robisz. Jeśli zmienisz identyfikator SHIP lub certyfikaty, konieczne będzie ponowne sparowanie urządzeń.",
+      "disabled": "EEBUS jest wyłączony ({flag}). Urządzenia nie mogą się połączyć.",
       "interfaces": "Interfejsy",
       "interfacesHelp": "Ogranicz liczbę interfejsów sieciowych, z których EEBus powinien korzystać, aby uniknąć problemów komunikacyjnych. Pozostaw pole puste, aby korzystać ze wszystkich interfejsów. Jeden wpis na wiersz.",
       "noConfiguredDevices": "Brak urządzeń skonfigurowanych przez SKI.",
@@ -376,6 +421,8 @@
     "form": {
       "danger": "Niebezpieczeństwo",
       "deprecated": "przestarzałe",
+      "deviceValue": "Wartość z urządzenia",
+      "deviceValueHint": "używana, gdy pole jest puste",
       "durationUnit": "Jednostka czasu dla {label}",
       "example": "Przykład",
       "optional": "opcjonalnie"
@@ -390,6 +437,7 @@
       "change": "Zmień",
       "clear": "Wyraźne",
       "close": "Zamknij",
+      "configured": "Skonfigurowano",
       "confirmDisable": "Wyłączyć to urządzenie? Będzie ignorowane po następnym ponownym uruchomieniu.",
       "confirmEnable": "Ponownie włączyć to urządzenie?",
       "confirmSave": "Są niezachowane zmiany. Zapisać teraz?",
@@ -402,6 +450,8 @@
       "disable": "Wyłącz",
       "disabled": "wyłączone",
       "dismiss": "Odrzuć",
+      "dismissAll": "Odrzuć wszystko",
+      "dismissed": "Odrzucono",
       "docsLink": "Zobacz dokumentacje.",
       "dragHandle": "Uchwyt do przeciągania",
       "dragItem": "Przeciągalny: {title}",
@@ -442,6 +492,8 @@
     },
     "hems": {
       "changeConfirm": "Istniejąca konfiguracja zostanie usunięta. Kontynuować?",
+      "countryHint": "W zależności od lokalizacji mogą być dostępne dodatkowe funkcje.",
+      "countryHintLink": "Ustaw kraj",
       "csv": {
         "created": "Utworzono",
         "finished": "Gotowe",
@@ -461,6 +513,16 @@
       "integrations": "Integracje",
       "lastEvent": "Najnowsze {timeAgo}.",
       "noEvents": "Nie zarejestrowano jeszcze żadnych zdarzeń.",
+      "peakLimit": "Szczyt poboru z sieci",
+      "peakLimitBelow": "Wszystkie dni tego miesiąca są poniżej limitu.",
+      "peakLimitCircuitHint": "Zarządzanie obciążeniem musi być skonfigurowane.",
+      "peakLimitCircuitHintLink": "Skonfiguruj",
+      "peakLimitDayMax": "maks. {power}",
+      "peakLimitDescription": "W taryfach mocowych część opłaty sieciowej zależy od najwyższego 15-minutowego poboru z sieci w miesiącu. Moc punktów ładowania i urządzeń grzewczych jest ograniczana, aby pobór pozostał poniżej tej wartości. Po jej przekroczeniu nowy szczyt obowiązuje jako limit do końca miesiąca, ponieważ i tak zostanie naliczony. Tryb szybki ignoruje limit i dopuszcza wyższy szczyt.",
+      "peakLimitExceeded": "Limit został przekroczony w tym miesiącu.",
+      "peakLimitExceededDetail": "Limit został po raz pierwszy przekroczony {date}. Podniesiono go do {power} do końca miesiąca.",
+      "peakLimitHint": "Ogranicza moc ładowania i grzania, aby uniknąć szczytów poboru z sieci.",
+      "peakLimitIncomplete": "Dla niektórych dni tego miesiąca brak danych.",
       "recordedEvents": "Zarejestrowane zdarzenia",
       "staticLimits": "Limity statyczne",
       "template": "Integracja",
@@ -496,6 +558,7 @@
         "heating": "Dodaj podgrzewacz"
       },
       "addMeter": "Dodaj dedykowany licznik energii",
+      "addTempSensor": "Dodaj czujnik temperatury",
       "advancedConfig": "Konfiguracja zaawansowana",
       "cancel": "Anuluj",
       "chargerError": {
@@ -531,6 +594,27 @@
       "defaultModeKeep": "zostaw jak jest",
       "defaultModeLabel": "Tryb domyślny",
       "delete": "Usuń",
+      "demandPredictor": {
+        "daily": {
+          "description": "Średnia z ostatnich dni. Dla urządzeń o takim samym wzorcu każdego dnia.",
+          "label": "Średnia dzienna"
+        },
+        "defaultGroup": "Domyślne dla urządzenia",
+        "description": "Sposób, w jaki optymalizator przewiduje zapotrzebowanie na podstawie dotychczasowego zużycia.",
+        "label": "Profil",
+        "noTempTariff": "Wymaga prognozy temperatury.",
+        "noTempTariffLink": "Dodaj prognozę",
+        "profilesGroup": "Profile",
+        "temperature": {
+          "description": "Dotychczasowe zużycie przy podobnych temperaturach zewnętrznych. Do ogrzewania pomieszczeń, np. pomp ciepła.",
+          "label": "Temperatura"
+        },
+        "title": "Prognoza zapotrzebowania",
+        "weekday": {
+          "description": "Średnia z tego samego dnia tygodnia. Dla urządzeń pracujących według tygodniowego harmonogramu, np. podgrzewaczy wody lub basenu.",
+          "label": "Dzień tygodnia"
+        }
+      },
       "electricalSubtitle": "W razie wątpliwości skonsultuj się z elektrykiem.",
       "electricalTitle": "Elektryczny",
       "energyMeterHelp": "Dodatkowy miernik, jeśli ładowarka nie posiada wbudowanego miernika.",
@@ -569,15 +653,17 @@
       "save": "Zapisz",
       "solarShareReset": "Usuń progi",
       "solarTitle": "Zachowanie przy nadwyżce energii słonecznej",
+      "tempSensorHelp": "Czujnik zewnętrzny. Zastępuje temperaturę zgłaszaną przez urządzenie.",
+      "tempSensorLabel": "Dedykowany czujnik temperatury",
       "temperatureRangeHelp": "Zakres wyświetlania paska temperatury. Nie wpływa na sterowanie.",
       "temperatureRangeTitle": "Zakres temperatur",
       "thresholdDisableDelayHelp": "Zatrzymuje, gdy przez {delay} brakuje wystarczającej nadwyżki.",
-      "thresholdDisableDelayLabel": "Wyłącz opóźnienie",
+      "thresholdDisableDelayLabel": "Opóźnienie wyłączenia",
       "thresholdDisableHelpInvalid": "Proszę użyć wartości dodatniej.",
       "thresholdDisableHelpPositive": "Zatrzymaj, gdy z sieci zostanie zużyte więcej niż {power} przez {delay}.",
       "thresholdDisableLabel": "Wyłącz zasilanie z sieci",
       "thresholdEnableDelayHelp": "Uruchamia, gdy przez {delay} jest wystarczająca nadwyżka.",
-      "thresholdEnableDelayLabel": "Włącz opóźnienie",
+      "thresholdEnableDelayLabel": "Opóźnienie włączenia",
       "thresholdEnableHelpInvalid": "Proszę użyć wartości ujemnej.",
       "thresholdEnableHelpNegative": "Rozpocznij, gdy nadwyżka {surplus} będzie dostępna przez {delay}.",
       "thresholdEnableLabel": "Pozwól na zasilanie z sieci",
@@ -750,6 +836,12 @@
       "delayHint": "Opcjonalny czas oczekiwania przed każdym dostępem do rejestru. Potrzebny tylko dla wolnych urządzeń.",
       "device": "Nazwa urządzenia",
       "deviceHint": "Przykład: /dev/ttyUSB0",
+      "encryption": "Szyfrowanie",
+      "encryptionHintNone": "Połączenie nieszyfrowane. Używane przez większość urządzeń.",
+      "encryptionHintTls": "Połączenie szyfrowane. Akceptuje każdy certyfikat urządzenia, także samopodpisany.",
+      "encryptionHintVerified": "Połączenie szyfrowane. Certyfikat urządzenia musi być zaufany w systemie.",
+      "encryptionValueNone": "Brak",
+      "encryptionValueVerified": "TLS, z weryfikacją",
       "host": "Adres IP lub nazwa hosta",
       "hostHint": "Przykład: 192.0.2.2",
       "id": "ID Modbus",
@@ -814,6 +906,13 @@
       "warningUrlPath": "Adres URL zazwyczaj nie wymaga ścieżki. Czy napewno jest to poprawne?"
     },
     "ocpp": {
+      "addForwarding": "Dodaj przekazywanie",
+      "disabled": "Serwer OCPP jest wyłączony ({flag}). Ładowarki nie mogą się połączyć.",
+      "forwardingStatus": {
+        "connected": "Połączono",
+        "connecting": "Łączenie",
+        "waiting": "Oczekiwanie na stację"
+      },
       "noChargers": "Nie wykryto żadnych ładowarek OCPP.",
       "stations": "Identyfikatory stacji",
       "stationsHelp": "Skonfigurowane i wykryte ładowarki OCPP. Oprócz lokalnego sterowania możesz przekazywać wiadomości do zewnętrznego serwera (np. w celu rozliczeń).",
@@ -823,6 +922,7 @@
         "unknown": "Nieznany"
       },
       "title": "Serwer OCPP",
+      "unassigned": "Nieprzypisana",
       "url": "Adres URL serwera",
       "urlHelp": "Skopiuj ten adres URL do konfiguracji ładowarki. Szczegółowe informacje znajdziesz w instrukcji producenta. Ładowarka powinna automatycznie dodać swój unikalny identyfikator (station ID) do adresu URL. W rzadkich przypadkach może być konieczne ręczne podanie identyfikatora. Przykład: `{url}`"
     },
@@ -832,6 +932,17 @@
       "labelCaCert": "Certyfikat serwera (CA)",
       "labelCheckInsecure": "Zezwalaj na samopodpisane certyfikaty",
       "labelInsecure": "Weryfikacja certyfikatu",
+      "mode": {
+        "authorize": "Autoryzacja",
+        "control": "Sterowanie",
+        "help": {
+          "authorize": "Do rozliczeń za pomocą kart ładowania (RFID). Serwer zatwierdza i rejestruje każdą sesję ładowania. Nie może wysyłać poleceń do ładowarki.",
+          "control": "Dla operatorów, którzy zdalnie zarządzają ładowarką. Serwer zatwierdza i rejestruje sesje ładowania oraz może wysyłać polecenia, np. start, stop lub zmiany ustawień. Polecenia mogą kolidować z lokalnym sterowaniem ładowaniem.",
+          "report": "Do statystyk i raportowania. Serwer otrzymuje wszystkie dane ładowania, ale nie może zatwierdzać ładowania ani wysyłać poleceń."
+        },
+        "label": "Dostęp",
+        "report": "Raportowanie"
+      },
       "password": "Hasło",
       "passwordHelp": "Dla HTTP Basic Auth do serwera nadrzędnego.",
       "status": "Stan",
@@ -920,11 +1031,14 @@
       "noClients": "Brak klientów. Nikt nie może się jeszcze połączyć.",
       "password": "Hasło",
       "passwordOnce": "To hasło jest wyświetlane tylko raz. Zeskanuj kod QR lub skopiuj je teraz. Nie będzie można go zobaczyć ponownie.",
+      "print": "Drukuj / PDF",
       "privacy": "Włączając tę funkcję, akceptujesz naszą {0}.",
       "privacyLink": "politykę prywatności",
       "qrInstall": "Zainstaluj aplikację evcc na {ios} lub {android}.",
       "qrScan": "Zeskanuj kod aparatem telefonu, aby się połączyć. Kliknij go, jeśli już korzystasz z telefonu.",
       "removeClient": "Usuń klienta",
+      "required": "To urządzenie wymaga dostępu zdalnego.",
+      "requiredEnable": "Włącz dostęp zdalny.",
       "title": "Dostęp zdalny",
       "url": "Publiczny adres URL",
       "username": "Nazwa użytkownika"
@@ -982,9 +1096,27 @@
         },
         "label": "Przyłącze sieciowe"
       },
+      "location": {
+        "description": "Wykrywa, który pojazd jest w domu. Sugerowana dla taryf i prognoz. Wyszukiwanie adresów przez {provider}.",
+        "label": "Lokalizacja",
+        "map": "Mapa",
+        "placeholder": "Adres lub współrzędne",
+        "radius": "Pojazdy w promieniu {distance} są uznawane za będące w domu.",
+        "showMap": "Pokaż na mapie",
+        "unresolved": "Wybierz sugestię lub wprowadź współrzędne."
+      },
       "siteTitle": {
         "description": "Wyświetlany na ekranie głównym i w karcie przeglądarki.",
         "label": "Tytuł"
+      },
+      "timezone": {
+        "description": "Wszystkie godziny są wyświetlane i planowane w tej strefie czasowej, na każdym urządzeniu.",
+        "invalid": "Nieznana strefa czasowa.",
+        "label": "Strefa czasowa",
+        "notice": "Brak strefy czasowej",
+        "system": "Strefa czasowa systemu ({timezone})",
+        "systemUnknown": "Strefa czasowa systemu",
+        "warning": "Jeszcze nie ustawiono. Wybierz strefę czasową swojej instalacji i zapisz."
       },
       "title": "Instalacja"
     },
@@ -1025,8 +1157,15 @@
           "confirmationButton": "Pobierz kopię zapasową",
           "confirmationText": "Pobierz plik bazy danych.",
           "description": "Wykonaj kopię zapasową danych do pliku. Plik ten może posłużyć do przywrócenia danych w przypadku awarii systemu.",
+          "encrypt": "Zaszyfruj kopię zapasową",
+          "encryptAdminPassword": "Chroniona hasłem administratora. To hasło jest potrzebne do przywrócenia kopii zapasowej.",
+          "encryptBackupPassword": "Chroniona poniższym hasłem. To hasło jest potrzebne do przywrócenia kopii zapasowej.",
+          "encryptDisabled": "Plik zawiera twoje hasła i tokeny dostępu w czytelnej postaci.",
           "title": "Kopia zapasowa"
         },
+        "backupPassword": "Hasło kopii zapasowej",
+        "backupPasswordRepeat": "Powtórz hasło",
+        "backupPasswordSpaces": "Hasło nie może zaczynać się ani kończyć spacją.",
         "cancel": "Anuluj",
         "description": "Twórz kopie zapasowe, przywracaj i resetuj dane. Przydatne, jeśli chcesz przenieść dane do innego systemu.",
         "note": "Uwaga: Wszystkie powyższe działania mają wpływ wyłącznie na dane w bazie danych. Plik konfiguracyjny evcc.yaml pozostaje niezmieniony.",
@@ -1045,6 +1184,8 @@
         },
         "restore": {
           "action": "Przywróć...",
+          "backupPasswordHelp": "Kopia zapasowa jest zaszyfrowana. Wprowadź hasło użyte podczas jej tworzenia.",
+          "backupPasswordInvalid": "Hasło kopii zapasowej jest nieprawidłowe.",
           "confirmationButton": "Przywróć i uruchom ponownie",
           "confirmationText": "Spowoduje to nadpisanie całej bazy danych. Upewnij się, że najpierw pobrałeś kopię zapasową.",
           "description": "Przywróć dane z pliku kopii zapasowej. Spowoduje to nadpisanie wszystkich aktualnych danych.",
@@ -1112,6 +1253,7 @@
       "template": "Dostawca",
       "title": "Taryfy i Prognozy",
       "titleChoice": "Co zamierzasz dodać?",
+      "titleSub": "Taryfa podrzędna",
       "type": {
         "co2": "Intensywność CO₂",
         "feedIn": "Cena za zasilanie sieci",
@@ -1146,6 +1288,13 @@
       "description": "Skonfiguruj udostępnianie danych, aby pomóc ulepszyć evcc. Twoja prywatność jest dla nas ważna, a udział w programie jest całkowicie dobrowolny.",
       "title": "Telemetria"
     },
+    "tempsensor": {
+      "generic": "Integracje ogólne",
+      "specific": "Szczególne integracje",
+      "template": "Producent",
+      "titleAdd": "Dodaj czujnik temperatury",
+      "titleEdit": "Edytuj czujnik temperatury"
+    },
     "title": {
       "description": "Wyświetlane na ekranie głównym i w zakładce przeglądarki.",
       "label": "Tytuł",
@@ -1171,7 +1320,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Ładowanie",
       "charged": "Naładowano",
+      "discharge": "Rozładowanie",
       "discharged": "Rozładowano"
     },
     "consumers": {
@@ -1186,24 +1337,41 @@
     },
     "direction": {
       "battery": {
-        "energy": "naładowane",
-        "returnEnergy": "rozładowane"
+        "energy": "Naładowano",
+        "returnEnergy": "Rozładowano"
+      },
+      "consumer": {
+        "energy": "Zużyto"
       },
       "grid": {
-        "energy": "zaimportowane",
-        "returnEnergy": "wyeksportowane"
+        "energy": "Pobrano",
+        "returnEnergy": "Oddano"
+      },
+      "heating": {
+        "energy": "Zużyto"
+      },
+      "loadpoint": {
+        "energy": "Naładowano"
       },
       "meter": {
         "energy": "Energia",
         "returnEnergy": "Energia (zwrotna)"
+      },
+      "pv": {
+        "energy": "Wyprodukowano"
       }
     },
-    "empty": "Brak danych o energii dla tego zakresu czasu.",
+    "empty": {
+      "description": "Brak danych energetycznych dla tego okresu.",
+      "descriptionCurrent": "Brak jeszcze danych energetycznych. Wartości pojawią się po zapisaniu pierwszych pomiarów.",
+      "showCurrent": "Pokaż bieżący okres"
+    },
     "flow": {
       "battery": "Magazyn energii",
       "batteryCharge": "Ładowanie magazynu energii",
       "batteryDischarge": "Rozładowywanie magazynu energii",
       "charging": "Ładowanie",
+      "directUse": "Zużycie bezpośrednie",
       "export": "Eksport do sieci",
       "grid": "Import z sieci",
       "heating": "Grzanie",
@@ -1211,6 +1379,7 @@
       "overview": "Przegląd",
       "pv": "Produkcja",
       "title": "Przepływ energii",
+      "totalConsumption": "Całkowite zużycie",
       "usage": "Zużycie",
       "withdrawal": "Pobór"
     },
@@ -1220,10 +1389,10 @@
       "energy": "Energia",
       "export": "Eksport",
       "exportPrice": "Cena eksportu",
-      "import": "Pobór",
+      "import": "Import",
       "importPrice": "Cena importu",
       "price": "Cena",
-      "revenue": "Przychód z zasilenia sieci",
+      "revenue": "Przychód z eksportu",
       "title": "Sieć"
     },
     "group": {
@@ -1237,7 +1406,7 @@
     },
     "production": {
       "above": "{value} powyżej",
-      "accuracy": "Dokładność prognozy",
+      "accuracy": "dokładność",
       "below": "{value} poniżej",
       "deviation": "Odchylenie",
       "expectedTomorrow": "oczekiwane jutro",
@@ -1249,8 +1418,9 @@
     },
     "socTemp": {
       "charged": "naładowano",
-      "soc": "poziom naładowania",
-      "temperature": "temperatura",
+      "power": "Moc",
+      "soc": "Naładowanie",
+      "temperature": "Temperatura",
       "used": "zużyto"
     },
     "sources": {
@@ -1267,16 +1437,18 @@
       "total": "Razem"
     },
     "stat": {
-      "autarky": "Autarkia",
+      "autarky": "Samowystarczalność",
       "co2Saved": "Zaoszczędzone CO₂",
-      "co2SavedTooltip": "W porównaniu do pobrania zużytych {energy} z sieci.",
+      "co2SavedTooltip": "W porównaniu z {energy} przy średniej emisyjności CO₂ sieci w tym okresie.",
       "configure": "Skonfiguruj teraz",
+      "fromGrid": "{value} z sieci",
       "noCo2": "Brak danych CO₂.",
       "noPrice": "Brak danych o cenach.",
       "savings": "Oszczędności",
-      "savingsTooltip": "W porównaniu do zakupu zużytych {energy} z sieci.",
+      "savingsTooltip": "W porównaniu z {energy} po średniej cenie energii z sieci w tym okresie.",
       "versus": "{value} wobec {reference}"
     },
+    "summary": "Podsumowanie",
     "title": "Energia"
   },
   "footer": {
@@ -1284,9 +1456,9 @@
       "greenEnergy": "Energia słoneczna",
       "greenEnergySub1": "naładowany z evcc",
       "greenEnergySub2": "od października 2022",
-      "greenShare": "Energii słonecznej",
-      "greenShareSub1": "zasilanie jest dostarczone przez",
-      "greenShareSub2": "słońce i magazyn energii",
+      "greenShare": "Samowystarczalność",
+      "greenShareSub1": "udział",
+      "greenShareSub2": "energii własnej",
       "power": "Moc ładowania",
       "powerSub1": "{activeClients} z {totalClients} uczestników",
       "powerSub2": "ładuje się.",
@@ -1294,17 +1466,17 @@
     },
     "savings": {
       "co2Saved": "{value} zaoszczędziło",
-      "co2Title": "CO₂ Emisje",
+      "co2Title": "Emisje CO₂",
       "configurePriceCo2": "Dowiedz się, jak skonfigurować dane dotyczące cen i emisji CO₂.",
       "footerLong": "{percent} energii słonecznej",
       "footerShort": "{percent} słońce",
       "indicator": {
         "co2": "emisje CO₂",
-        "co2saved": "CO₂ zaoszczędzone",
+        "co2saved": "zaoszczędzone CO₂",
         "none": "brak",
         "price": "cena energii",
         "savings": "oszczędności",
-        "solar": "energii słonecznej"
+        "solar": "energia słoneczna"
       },
       "indicatorLabel": "Info w nagłówku",
       "modalTitle": "Przegląd energii ładowania",
@@ -1318,10 +1490,10 @@
         "thisYear": "ten rok",
         "total": "cały czas"
       },
-      "periodLabel": "Okres:",
+      "periodLabel": "Okres",
       "priceTitle": "Cena energii",
       "referenceGrid": "sieć",
-      "referenceLabel": "Dane referencyjne:",
+      "referenceLabel": "Dane referencyjne",
       "sessionInfo": "Oparte na zakończonych sesjach ładowania.",
       "tabTitle": "Moje dane"
     },
@@ -1344,7 +1516,7 @@
       "optInSponsorship": "Wymagany sponsoring."
     },
     "version": {
-      "availableLong": "dostępna nowa wersja",
+      "availableLong": "dostępna aktualizacja",
       "community": "społeczność evcc",
       "labelEmail": "E-mail",
       "labelPhone": "Telefon",
@@ -1378,7 +1550,7 @@
     },
     "empty": {
       "co2": "Zobacz, kiedy energia z sieci w Twoim regionie jest czysta. Plany ładowania będą optymalizowane pod kątem niskiej emisji i obliczą oszczędności CO₂.",
-      "price": "Skonfiguruj dynamiczną taryfę energii elektrycznej, aby automatycznie optymalizować plany ładowania i obliczać oszczędności.",
+      "price": "Skonfiguruj taryfę dynamiczną, aby automatycznie optymalizować plany ładowania i obliczać oszczędności.",
       "setup": "Skonfiguruj taryfy i prognozy",
       "solar": "Zobacz oczekiwaną produkcję energii słonecznej na dziś i kolejne dni. W przyszłości będzie też używana do automatycznej optymalizacji ładowania.",
       "temperature": "Zobacz oczekiwaną temperaturę zewnętrzną dla Twojej lokalizacji. Używana do przewidywania zapotrzebowania na ciepło."
@@ -1388,6 +1560,7 @@
     "price": {
       "average": "Średnia",
       "constant": "Cena",
+      "estimate": "szacunek",
       "lowestHour": "Najtańsza godzina",
       "range": "Zakres"
     },
@@ -1408,9 +1581,9 @@
       "range": "Zakres"
     },
     "type": {
-      "co2": "CO₂",
-      "price": "Cena",
-      "solar": "Słońce",
+      "co2": "Emisje CO₂",
+      "price": "Cena energii z sieci",
+      "solar": "Produkcja energii słonecznej",
       "temperature": "Temperatura zewnętrzna"
     }
   },
@@ -1419,6 +1592,7 @@
     "cancel": "Anuluj",
     "download": "Pobierz",
     "error": "Błąd",
+    "loading": "Wczytywanie",
     "none": "brak",
     "note": "Uwaga:",
     "warning": "Ostrzeżenie"
@@ -1438,7 +1612,7 @@
     "discussionsButton": "Dyskusje na GitHub'ie",
     "documentationButton": "Dokumentacja",
     "issueButton": "Zgłoś problem",
-    "issueDescription": "Znalazłeś dziwne lub niewłaściwe zachowanie?",
+    "issueDescription": "Coś działa dziwnie lub niewłaściwie?",
     "logsButton": "Pokaż logi",
     "logsDescription": "Sprawdź logi pod kątem błędów.",
     "modalTitle": "Potrzeba pomocy?",
@@ -1569,7 +1743,8 @@
         "continuousCo2Description": "Wybiera najczystszy nieprzerwany ciąg przedziałów.",
         "continuousPriceDescription": "Wybiera najtańszy nieprzerwany ciąg przedziałów.",
         "disabledDescription": "Wymaga taryfy dynamicznej lub prognozy CO₂.",
-        "label": "Optymalizacja"
+        "label": "Optymalizacja",
+        "optimizerDescription": "Najtańsze przedziały zawsze wybiera {optimizer}, co może powodować przerwy w ładowaniu. Aby ładować w sposób ciągły, ogranicz sterowanie automatyczne do „Magazyn energii”."
       },
       "planNumber": "Plan {number}",
       "precondition": {
@@ -1586,7 +1761,8 @@
       "repeatingPlans": "Powtarzające się plany",
       "selectAll": "Wybierz wszystko",
       "strategy": {
-        "label": "Strategia"
+        "label": "Strategia",
+        "optimizerHint": "{optimizer} nie uwzględnia jeszcze ustawienia optymalizacji i zawsze wybiera najtańsze przedziały czasowe. Ogranicz automatyczne sterowanie do „Domowego magazynu energii”, jeśli tego potrzebujesz."
       },
       "time": "Czas",
       "title": "Plan",
@@ -1595,9 +1771,9 @@
       "weekdays": "Dni"
     },
     "continuousStatus": {
-      "charging": "Boost aktywny.",
+      "charging": "Turbo aktywne.",
       "connected": "Normalna praca.",
-      "waitForVehicle": "Zażądano trybu boost…"
+      "waitForVehicle": "Zażądano trybu turbo…"
     },
     "energyflow": {
       "battery": "Akumulator",
@@ -1611,9 +1787,10 @@
       "batteryTooltip": "{energy} z {total} ({soc})",
       "forecast": "Prognoza",
       "forecastTooltip": "prognoza: pozostała na dziś produkcja energii słonecznej",
-      "gridImport": "Z sieci",
+      "gridImport": "Pobór z sieci",
+      "heaters": "Urządzenie grzewcze | Urządzenia grzewcze",
       "homePower": "Konsumpcja",
-      "loadpoints": "Odbiornik energii| Odbiornik energii | {count} odbiorniki energii",
+      "loadpoints": "Ładowarka | Ładowarki",
       "loadpointsLimit": "{limit} limit",
       "noEnergy": "Brak danych licznika energii",
       "pv": "Instalacja PV",
@@ -1625,6 +1802,8 @@
     "heatingStatus": {
       "charging": "Grzeje…",
       "connected": "Oczekuje.",
+      "feedinPriorityPausing": "Wstrzymano grzanie w celu zwiększenia zasilania sieci.",
+      "feedinPriorityReducing": "Ograniczono grzanie do minimum w celu zwiększenia zasilania sieci.",
       "minTemp": "Minimalne grzanie do {temp}.",
       "suggestionStartTooltip": "Optymalizator zaleca grzanie teraz.",
       "suggestionStopTooltip": "Optymalizator zaleca wstrzymanie grzania.",
@@ -1633,25 +1812,29 @@
     },
     "hemsWarning": {
       "consumption": "Konsumpcja",
-      "feedIn": "Do sieci",
+      "feedIn": "Eksport do sieci",
       "title": "Limit zewnętrzny aktywny"
     },
     "loadpoint": {
       "avgPrice": "⌀ Cena",
       "charged": "Zużyto",
       "co2": "⌀ CO₂",
+      "consumed": "Zużyto",
       "duration": "Czas trwania",
-      "emission": "Emisyjność",
+      "emission": "Emisje",
       "fallbackName": "Punkt odbioru energii",
       "finished": "Godzina zakończenia",
       "last24hEnergy": "Ostatnie 24h",
+      "last24hShort": "24 godz.",
       "last7dEnergy": "Ostatnie 7 dni",
+      "last7dShort": "7 dni",
       "phasesMismatch": "Aktywnych jest więcej faz niż skonfigurowano. Sprawdź konfigurację faz.",
       "power": "Moc",
       "price": "Koszt",
       "remaining": "Pozostało",
       "remoteDisabledHard": "{source}: wyłączone",
       "remoteDisabledSoft": "{source}: adaptacyjne ładowanie słonecznie wyłączone",
+      "session": "Sesja",
       "solar": "Słońce",
       "todayEnergy": "Dzisiaj"
     },
@@ -1661,7 +1844,7 @@
         "descriptionDisabled": "Wybierz limit umożliwiający przyspieszone ładowanie z domowego magazynu energii.",
         "disabled": "Wyłączone",
         "label": "Turbo ładowanie",
-        "mode": "Dostępne tylko w trybie słonce i min+słońce.",
+        "mode": "Dostępne tylko w trybie inteligentnym.",
         "once": "Turbo ładowanie aktywne dla tej sesji.",
         "stateActive": "Turbo ładowanie aktywne",
         "stateBelowLimit": "Magazyn energii zbyt rozładowany dla turbo ładowania",
@@ -1696,12 +1879,12 @@
       "solar": "Nadwyżka energii słonecznej",
       "solarShare": {
         "charging": {
-          "description": "Co najmniej {share} minimalnej mocy ładowania musi pochodzić z energii słonecznej.",
+          "description": "Co najmniej {share} minimalnej mocy ładowania musi być pokryte nadwyżką energii słonecznej.",
           "descriptionFull": "Ładowanie rozpoczyna się, gdy tylko nadwyżka pokryje minimalną moc ładowania.",
           "descriptionZero": "Ładowanie rozpoczyna się, gdy tylko dostępna jest jakakolwiek nadwyżka."
         },
         "heating": {
-          "description": "Co najmniej {share} minimalnej mocy grzania musi pochodzić z energii słonecznej.",
+          "description": "Co najmniej {share} minimalnej mocy grzania musi być pokryte nadwyżką energii słonecznej.",
           "descriptionFull": "Grzanie rozpoczyna się, gdy tylko nadwyżka pokryje minimalną moc grzania.",
           "descriptionZero": "Grzanie rozpoczyna się, gdy tylko dostępna jest jakakolwiek nadwyżka."
         },
@@ -1729,7 +1912,7 @@
     },
     "setup": {
       "description": "Dodaj swoje urządzenia, aby zobaczyć przepływ energii i zacząć ładować energią słoneczną.",
-      "start": "Rozpocznij",
+      "start": "Rozpocznij konfigurację",
       "title": "Witamy!"
     },
     "startConfiguration": "Zacznijmy konfigurację",
@@ -1767,7 +1950,7 @@
     },
     "targetChargePlan": {
       "chargeDuration": "Czas ładowania",
-      "co2Label": "CO₂ emisja ⌀",
+      "co2Label": "Emisje CO₂ ⌀",
       "optimizerHint": "Uwaga: ten plan został utworzony przez {optimizer}.",
       "priceLabel": "Cena energii",
       "timeRange": "{day} {range} h",
@@ -1794,7 +1977,7 @@
     "vehicleSettings": {
       "connectedTo": "podłączono do {0}",
       "description": "Te ustawienia domyślne są stosowane po podłączeniu pojazdu do punktu ładowania.",
-      "editHint": "Dodaj lub usuļ pojazdy w {0}.",
+      "editHint": "Pojazdy można edytować w {0}.",
       "keepAsIs": "Zostaw jak jest",
       "learnMore": "Dowiedz się więcej.",
       "limitSoc": "Domyślne ograniczenie",
@@ -1824,6 +2007,7 @@
       "disconnected": "Rozłączony.",
       "feedinPriorityNextStart": "Wysokie stawki za energię elektryczną dostarczaną do sieci zaczynają obowiązywać za {duration}.",
       "feedinPriorityPausing": "Wstrzymano ładowanie słoneczne w celu zwiększenia zasilania sieci.",
+      "feedinPriorityReducing": "Ograniczono ładowanie do minimum w celu zwiększenia zasilania sieci.",
       "finished": "Zakończone.",
       "minCharge": "Minimalne ładowanie do {soc}.",
       "optimizerControlledTooltip": "Sterowanie automatyczne. Optymalizator uruchamia i zatrzymuje ładowanie.",
@@ -1839,6 +2023,7 @@
       "vehicleLimit": "Limit pojazdu",
       "vehicleLimitReached": "Osiągnięto limit pojazdu.",
       "waitForAuthorization": "Połączony. Oczekiwanie na autoryzację…",
+      "waitForCharger": "Połączony. Oczekiwanie na ładowarkę…",
       "waitForVehicle": "Gotowe. Czekam na pojazd…",
       "welcome": "Krótkie ładowanie początkowe w celu potwierdzenia połączenia."
     },
@@ -1871,6 +2056,7 @@
       "dismiss": "Zamknij",
       "legacyTariffs": "Używana jest starsza konfiguracja taryf.",
       "progress": "{done} z {total} gotowe",
+      "suggestions": "1 sugestia | {count} sugestii",
       "title": "Dokończ konfigurację"
     },
     "control": {
@@ -1881,6 +2067,7 @@
     "done": {
       "close": "Do konfiguracji",
       "description": "Konfiguracja zostanie zastosowana po ponownym uruchomieniu. Potem poznaj funkcje. Pojazdy, taryfy i więcej możesz dodać w dowolnym momencie.",
+      "restart": "Uruchom ponownie",
       "title": "Wszystko gotowe"
     },
     "grid": {
@@ -1947,12 +2134,12 @@
     "date": "Okres",
     "delete": "Skasuj",
     "finished": "Zakończony",
-    "meter": "Licznik",
+    "meter": "Stan licznika",
     "meterstart": "Licznik początek",
     "meterstop": "Licznik koniec",
     "odometer": "Przebieg",
     "price": "Koszt",
-    "soc": "Poziom naładowania pojazdu",
+    "soc": "Naładowanie",
     "started": "Zaczęło się",
     "title": "Sesja ładowania"
   },
@@ -2046,6 +2233,7 @@
   },
   "settings": {
     "dateFormat": {
+      "auto": "Automatyczny",
       "dmy": "DD/MM/RRRR",
       "label": "Format daty",
       "mdy": "MM/DD/RRRR",
@@ -2107,10 +2295,10 @@
     "batteryDescription": "Ładuje domowy magazyn energii prądem z sieci.",
     "cheapTitle": "Tanie ładowanie z sieci",
     "cleanTitle": "Czyste ładowanie z sieci",
-    "co2Label": "Emisja CO₂",
+    "co2Label": "Emisje CO₂",
     "co2Limit": "Limit CO₂",
     "enable": "Włącz limit",
-    "loadpointDescription": "Umożliwia tymczasowe szybkie ładowanie w trybie solarnym.",
+    "loadpointDescription": "Umożliwia tymczasowe szybkie ładowanie w trybie inteligentnym.",
     "modalTitle": "Inteligentne ładowanie z sieci",
     "none": "nie ma",
     "priceLabel": "Cena energii",
@@ -2120,11 +2308,16 @@
     "saved": "Zapisano."
   },
   "smartFeedInPriority": {
-    "activeHoursLabel": "Czas wstrzymany",
+    "activeHoursLabel": "Czas aktywny",
     "batteryDescription": "Rozładowuje domowy magazyn energii do sieci, gdy taryfa za zasilenie sieci jest wysoka.",
     "description": "Wstrzymuje ładowanie w okresach wysokich cen, aby w pierwszej kolejności skupić się na opłacalnym zasileniu sieci.",
+    "descriptionAlwaysCharge": "Ogranicza ładowanie do minimum w okresach wysokich cen, aby w pierwszej kolejności skupić się na opłacalnym zasileniu sieci. Ładowanie nie jest wstrzymywane, gdy włączone jest „Zawsze ładuj”.",
+    "descriptionAlwaysChargeHeating": "Ogranicza grzanie do minimum w okresach wysokich cen, aby w pierwszej kolejności skupić się na opłacalnym zasileniu sieci. Grzanie nie jest wstrzymywane, gdy włączone jest „Zawsze grzej”.",
+    "descriptionHeating": "Wstrzymuje grzanie w okresach wysokich cen, aby w pierwszej kolejności skupić się na opłacalnym zasileniu sieci.",
+    "pausedHoursLabel": "Wstrzymane",
     "priceLabel": "Taryfa za zasilenie sieci",
     "priceLimit": "Limit zasilenia sieci",
+    "reducedHoursLabel": "Ograniczone",
     "resetWarning": "Nie skonfigurowano dynamicznej taryfy za zasilenie sieci. Nadal obowiązuje jednak jej limit {limit}. Czy chcesz wyczyścić konfigurację?",
     "title": "Priorytet zasilenia sieci"
   },

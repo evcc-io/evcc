@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Falta la capacitat.",
       "charging": "carregant",
+      "co2": "CO₂ ⌀",
+      "configure": "Configura ara",
       "discharging": "descarregant",
       "energy": "Energia",
       "gridCharge": "càrrega de xarxa",
@@ -42,6 +45,7 @@
       "holdDischarge": "descàrrega bloquejada",
       "ofTotal": "de {total}",
       "power": "Potència",
+      "price": "Preu ⌀",
       "soc": "Càrrega"
     },
     "combined": "Combinada",
@@ -181,6 +185,7 @@
       "meterSelectionHelpGridMeter": "Utilitza el comptador de xarxa existent de la vostra instal·lació.",
       "meterSelectionHelpNoMeter": "S’utilitza la suma de tots els punts de recàrrega.",
       "meterSelectionLabel": "Selecció del comptador",
+      "meterSelectionWarningNoMeter": "El consum de la llar no s’inclou, de manera que es poden superar els límits. Es recomana molt utilitzar un comptador per al circuit arrel.",
       "parentCircuit": "Circuit pare",
       "template": "Circuit",
       "titleAdd": "Afegeix circuit",
@@ -191,7 +196,7 @@
       "addMainCircuit": "Nou circuit principal",
       "addSubCircuit": "Afegeix subcircuit",
       "assignHere": "Assigna aquí",
-      "assignmentFailed": "No s'ha pogut salvar l'assignació. Si us plau prova-ho una altre vegada.",
+      "assignmentFailed": "No s’ha pogut desar l’assignació. Torneu-ho a provar.",
       "description": "Assegura que la suma de tots els punts de recàrrega connectats a un circuit no superi els límits de potència i corrent configurats. Els circuits es poden imbricar per a crear jerarquies.",
       "destination": "Circuit {title}",
       "dragHint": "Mou a un circuit, o prem per a seleccionar.",
@@ -202,6 +207,8 @@
       "meterGrid": "Xarxa",
       "moveHere": "Mou a aquí",
       "notAssigned": "Sense assignar",
+      "peakLimit": "Límit de pic de xarxa",
+      "restartRequired": "Cal reiniciar.",
       "selectAssign": "Prem un circuit per a assignar {title}.",
       "selectMove": "Prem un circuit per a moure {title}, o la reserva per a borrar-lo.",
       "title": "Gestió de càrregues",
@@ -291,13 +298,17 @@
       "identifier": "Identificador RFID",
       "loginBlocked": "Límit d’intents d’inici de sessió assolit",
       "max": "màxim",
+      "maxACPower": "Potència CA màxima",
+      "maxChargePower": "Potència de càrrega màxima",
       "maxCurrent": "Corrent màxima",
+      "maxDischargePower": "Potència de descàrrega màxima",
       "maxPower": "Potència màxima",
       "messengers": "Serveis",
       "no": "no",
       "odometer": "Comptaquilòmetres",
       "org": "Organització",
       "outdoorTemp": "Temperatura exterior",
+      "peakLimit": "Límit de pic de xarxa",
       "phaseCurrents": "Corrent",
       "phasePowers": "Potència",
       "phaseVoltages": "Voltatge",
@@ -376,6 +387,7 @@
       "configuredDevices": "Dispositius configurats",
       "description": "Configuració que permet a evcc comunicar-se amb dispositius compatibles amb EEBus, com carregadors o una unitat de control de l’operador de xarxa. Tota la inicialització i generació de certificats es realitza automàticament en el primer inici.",
       "descriptionAdvanced": "No cal fer cap canvi. Feu-ho només si sabeu realment què esteu fent. Si modifiqueu el SHIP-ID o els certificats, haureu de tornar a aparellar els dispositius.",
+      "disabled": "EEBUS està desactivat ({flag}). Els dispositius no es poden connectar.",
       "interfaces": "Interfícies",
       "interfacesHelp": "Limiteu les interfícies de xarxa que EEBus ha d’utilitzar per a evitar problemes de comunicació. Deixeu el camp en blanc per a utilitzar-les totes. Una entrada per línia.",
       "noConfiguredDevices": "Cap dispositiu configurat per SKI.",
@@ -407,6 +419,8 @@
     "form": {
       "danger": "Perill",
       "deprecated": "obsolet",
+      "deviceValue": "Valor del dispositiu",
+      "deviceValueHint": "s’utilitza si és buit",
       "durationUnit": "Unitat de temps de {label}",
       "example": "Exemple",
       "optional": "opcional"
@@ -421,6 +435,7 @@
       "change": "Canvia",
       "clear": "Neteja",
       "close": "Tanca",
+      "configured": "Configurat",
       "confirmDisable": "Voleu inhabilitar aquest dispositiu? S’ignorarà després del pròxim reinici.",
       "confirmEnable": "Voleu tornar a habilitar aquest dispositiu?",
       "confirmSave": "Hi ha canvis sense desar. Voleu desar-los ara?",
@@ -433,6 +448,8 @@
       "disable": "Inhabilita",
       "disabled": "inhabilitat",
       "dismiss": "Descarta",
+      "dismissAll": "Descarta-ho tot",
+      "dismissed": "Descartat",
       "docsLink": "Consulteu la documentació.",
       "dragHandle": "Nansa d’arrossegament",
       "dragItem": "Arrossegable: {title}",
@@ -473,6 +490,8 @@
     },
     "hems": {
       "changeConfirm": "La configuració existent se suprimirà. Voleu continuar?",
+      "countryHint": "Hi pot haver més funcions disponibles segons la vostra ubicació.",
+      "countryHintLink": "Estableix el país",
       "csv": {
         "created": "Creat",
         "finished": "Finalitzat",
@@ -481,7 +500,7 @@
         "type": "Tipus"
       },
       "customOption": "Integració definida per l’usuari",
-      "description": "El llindar de limitació real s’ha de configurar a cada inversor.",
+      "description": "Limitació de potència per part de sistemes externs (p. ex. §14a EnWG, interfície §9 EEG o un sistema de gestió energètica de nivell superior). Funciona conjuntament amb la gestió de càrregues. En alguns dispositius també es pot limitar la producció solar. El llindar de limitació real s’ha de configurar a cada inversor.",
       "download": "Descarregueu",
       "dynamicLimits": "Límits dinàmics",
       "eventsRecorded": "S’han registrat {count} esdeveniments de limitació de xarxa.",
@@ -492,6 +511,16 @@
       "integrations": "Integracions",
       "lastEvent": "Esdeveniment més recent: {timeAgo}.",
       "noEvents": "Encara no s’ha registrat cap esdeveniment.",
+      "peakLimit": "Pic d’importació de la xarxa",
+      "peakLimitBelow": "Tots els dies d’aquest mes estan per sota del límit.",
+      "peakLimitCircuitHint": "Cal configurar la gestió de càrregues.",
+      "peakLimitCircuitHintLink": "Configura",
+      "peakLimitDayMax": "màx. {power}",
+      "peakLimitDescription": "Amb les tarifes de capacitat, una part del peatge de xarxa es basa en la importació de la xarxa més alta del mes en 15 minuts. Els punts de recàrrega i els escalfadors es redueixen per a mantenir-se per sota d’aquest valor. Un cop superat, el nou pic s’aplica com a límit fins a final de mes, ja que es factura igualment. El mode ràpid ignora el límit i accepta un pic més alt.",
+      "peakLimitExceeded": "Aquest mes s’ha superat el límit.",
+      "peakLimitExceededDetail": "El dia {date} es va superar el límit per primera vegada. S’ha augmentat a {power} fins a final de mes.",
+      "peakLimitHint": "Limita la potència de càrrega i de calefacció per a evitar pics de xarxa.",
+      "peakLimitIncomplete": "Falten dades d’alguns dies d’aquest mes.",
       "recordedEvents": "Esdeveniments registrats",
       "staticLimits": "Límits estàtics",
       "template": "Integració",
@@ -527,6 +556,7 @@
         "heating": "Afegeix un dispositiu de calefacció"
       },
       "addMeter": "Afegeix un comptador d’energia dedicat",
+      "addTempSensor": "Afegeix sensor de temperatura",
       "advancedConfig": "Configuració avançada",
       "cancel": "Cancel·la",
       "chargerError": {
@@ -621,6 +651,8 @@
       "save": "Desa",
       "solarShareReset": "Elimineu els llindars",
       "solarTitle": "Comportament amb excedent solar",
+      "tempSensorHelp": "Sensor extern. Substitueix la temperatura indicada pel dispositiu.",
+      "tempSensorLabel": "Sensor de temperatura dedicat",
       "temperatureRangeHelp": "Interval de visualització de la barra de temperatura. No afecta el control.",
       "temperatureRangeTitle": "Interval de temperatura",
       "thresholdDisableDelayHelp": "S’atura quan no hi ha prou excedent durant {delay}.",
@@ -802,6 +834,12 @@
       "delayHint": "Temps d’espera opcional abans de cada accés als registres. Només cal per a dispositius lents.",
       "device": "Nom del dispositiu",
       "deviceHint": "Exemple: /dev/ttyUSB0",
+      "encryption": "Xifratge",
+      "encryptionHintNone": "Connexió sense xifrar. La utilitzen la majoria de dispositius.",
+      "encryptionHintTls": "Connexió xifrada. Accepta qualsevol certificat del dispositiu, inclosos els autosignats.",
+      "encryptionHintVerified": "Connexió xifrada. El sistema ha de confiar en el certificat del dispositiu.",
+      "encryptionValueNone": "Cap",
+      "encryptionValueVerified": "TLS, verificat",
       "host": "Adreça IP o nom de l’equip",
       "hostHint": "Exemple: 192.0.2.2",
       "id": "ID de Modbus",
@@ -866,6 +904,13 @@
       "warningUrlPath": "Normalment l’URL no necessita cap camí. Esteu segur que és correcte?"
     },
     "ocpp": {
+      "addForwarding": "Afegeix reenviament",
+      "disabled": "El servidor OCPP està desactivat ({flag}). Els carregadors no es poden connectar.",
+      "forwardingStatus": {
+        "connected": "Connectat",
+        "connecting": "S’està connectant",
+        "waiting": "Esperant l’estació"
+      },
       "noChargers": "No s’ha detectat cap carregador OCPP.",
       "stations": "ID d’estació",
       "stationsHelp": "Carregadors OCPP configurats i detectats. A més del control local, podeu reenviar missatges a un servidor extern (p. ex. per a facturació).",
@@ -875,6 +920,7 @@
         "unknown": "Desconegut"
       },
       "title": "Servidor OCPP",
+      "unassigned": "Sense assignar",
       "url": "URL del servidor",
       "urlHelp": "Copieu aquesta URL a la configuració del carregador. Consulteu el manual del fabricant per als detalls. S’espera que el carregador afegeixi automàticament el seu identificador únic (ID d’estació) a la URL. En casos rars, pot caldre afegir l’identificador manualment. Exemple: `{url}`"
     },
@@ -884,6 +930,16 @@
       "labelCaCert": "Certificat del servidor (CA)",
       "labelCheckInsecure": "Permet els certificats autosignats",
       "labelInsecure": "Validació de certificats",
+      "mode": {
+        "authorize": "Autorització",
+        "help": {
+          "authorize": "Per a la facturació amb targetes de càrrega (RFID). El servidor aprova cada sessió de càrrega i la registra. No pot enviar ordres al carregador.",
+          "control": "Per a operadors que gestionen el carregador a distància. El servidor aprova i registra les sessions de càrrega i pot enviar ordres com ara iniciar, aturar o canviar la configuració. Les ordres poden entrar en conflicte amb el control de càrrega local.",
+          "report": "Per a estadístiques i informes. El servidor rep totes les dades de càrrega, però no pot aprovar càrregues ni enviar ordres."
+        },
+        "label": "Accés",
+        "report": "Informes"
+      },
       "password": "Contrasenya",
       "passwordHelp": "Per a l’autenticació bàsica HTTP amb el servidor de destí.",
       "status": "Estat",
@@ -972,11 +1028,14 @@
       "noClients": "Encara no hi ha clients. Ningú no es pot connectar encara.",
       "password": "Contrasenya",
       "passwordOnce": "Aquesta contrasenya es mostra una sola vegada. Escanegeu el codi QR o copieu-la ara. No la tornareu a veure.",
+      "print": "Imprimeix / PDF",
       "privacy": "Habilitant aquesta funció, dones el consentiment a la nostra {0}.",
       "privacyLink": "Política de privacitat",
       "qrInstall": "Instal·leu l’app d’evcc per a {ios} o {android}.",
       "qrScan": "Escanegeu el codi amb la càmera del mòbil per a connectar-vos. Feu-hi clic si ja utilitzeu el mòbil.",
       "removeClient": "Elimina client",
+      "required": "Aquest dispositiu requereix l’accés remot.",
+      "requiredEnable": "Habilita l’accés remot.",
       "title": "Accés remot",
       "url": "URL pública",
       "username": "Nom d’usuari"
@@ -1034,9 +1093,27 @@
         },
         "label": "Connexió a la xarxa"
       },
+      "location": {
+        "description": "Detecta quin vehicle és a casa. Es proposa com a valor per a tarifes i previsions. Cerca d’adreces amb {provider}.",
+        "label": "Ubicació",
+        "map": "Mapa",
+        "placeholder": "Adreça o coordenades",
+        "radius": "Els vehicles a menys de {distance} es consideren a casa.",
+        "showMap": "Mostra al mapa",
+        "unresolved": "Trieu un suggeriment o introduïu coordenades."
+      },
       "siteTitle": {
         "description": "Es mostra a la pantalla principal i a la pestanya del navegador.",
         "label": "Títol"
+      },
+      "timezone": {
+        "description": "Totes les hores es mostren i es programen en aquest fus horari, a tots els dispositius.",
+        "invalid": "Fus horari desconegut.",
+        "label": "Fus horari",
+        "notice": "Fus horari no definit",
+        "system": "Fus horari del sistema ({timezone})",
+        "systemUnknown": "Fus horari del sistema",
+        "warning": "Encara no s’ha definit. Seleccioneu el fus horari de la vostra instal·lació i deseu-lo."
       },
       "title": "Instal·lació"
     },
@@ -1077,8 +1154,15 @@
           "confirmationButton": "Descarrega la còpia de seguretat",
           "confirmationText": "Descarregueu el fitxer de la base de dades.",
           "description": "Feu una còpia de seguretat de les vostres dades en un fitxer. Aquest fitxer es pot utilitzar per a restaurar les dades en cas de fallada del sistema.",
+          "encrypt": "Xifra la còpia de seguretat",
+          "encryptAdminPassword": "Protegida amb la vostra contrasenya d’administrador. Necessiteu aquesta contrasenya per a restaurar la còpia de seguretat.",
+          "encryptBackupPassword": "Protegida amb la contrasenya següent. Necessiteu aquesta contrasenya per a restaurar la còpia de seguretat.",
+          "encryptDisabled": "El fitxer conté les vostres contrasenyes i testimonis d’accés en format llegible.",
           "title": "Còpia de seguretat"
         },
+        "backupPassword": "Contrasenya de la còpia",
+        "backupPasswordRepeat": "Repetiu la contrasenya",
+        "backupPasswordSpaces": "La contrasenya no pot començar ni acabar amb un espai.",
         "cancel": "Cancel·la",
         "description": "Feu còpies de seguretat, restaureu-les i restabliu les vostres dades. Útil si voleu moure les dades a un altre sistema.",
         "note": "Nota: totes les accions anteriors només afecten les dades de la base de dades. El fitxer de configuració evcc.yaml no es modifica.",
@@ -1097,6 +1181,8 @@
         },
         "restore": {
           "action": "Restaura…",
+          "backupPasswordHelp": "La còpia de seguretat està xifrada. Introduïu la contrasenya que es va utilitzar en crear-la.",
+          "backupPasswordInvalid": "La contrasenya de la còpia és incorrecta.",
           "confirmationButton": "Restaura i reinicia",
           "confirmationText": "Se sobreescriurà completament la base de dades. Assegureu-vos d’haver descarregat abans una còpia de seguretat.",
           "description": "Restaureu les vostres dades des d’un fitxer de còpia de seguretat. Se sobreescriuran totes les dades actuals.",
@@ -1199,6 +1285,13 @@
       "description": "Configureu la compartició de dades per a ajudar a millorar evcc. La vostra privadesa és important per a nosaltres i la participació és completament opcional.",
       "title": "Telemetria"
     },
+    "tempsensor": {
+      "generic": "Integracions genèriques",
+      "specific": "Integracions específiques",
+      "template": "Fabricant",
+      "titleAdd": "Afegeix sensor de temperatura",
+      "titleEdit": "Edita sensor de temperatura"
+    },
     "title": {
       "description": "Es mostra a la pantalla principal i a la pestanya del navegador.",
       "label": "Títol",
@@ -1224,7 +1317,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Càrrega",
       "charged": "Carregat",
+      "discharge": "Descàrrega",
       "discharged": "Descarregat"
     },
     "consumers": {
@@ -1242,21 +1337,38 @@
         "energy": "carregada",
         "returnEnergy": "descarregada"
       },
+      "consumer": {
+        "energy": "Consumit"
+      },
       "grid": {
         "energy": "importada",
         "returnEnergy": "exportada"
       },
+      "heating": {
+        "energy": "Consumit"
+      },
+      "loadpoint": {
+        "energy": "Carregat"
+      },
       "meter": {
         "energy": "Energia",
         "returnEnergy": "Energia (inversa)"
+      },
+      "pv": {
+        "energy": "Produït"
       }
     },
-    "empty": "No hi ha dades d’energia per a aquest període.",
+    "empty": {
+      "description": "No hi ha dades d’energia per a aquest període.",
+      "descriptionCurrent": "Encara no hi ha dades d’energia. Els valors apareixeran quan es registrin les primeres mesures.",
+      "showCurrent": "Mostra el període actual"
+    },
     "flow": {
       "battery": "Bateria",
       "batteryCharge": "Càrrega de bateria",
       "batteryDischarge": "Descàrrega de bateria",
       "charging": "Carregant",
+      "directUse": "Ús directe",
       "export": "Exportació a la xarxa",
       "grid": "Importació de la xarxa",
       "heating": "Calefacció",
@@ -1264,6 +1376,7 @@
       "overview": "Resum",
       "pv": "Producció",
       "title": "Flux d’energia",
+      "totalConsumption": "Consum total",
       "usage": "Ús",
       "withdrawal": "Retirada"
     },
@@ -1302,6 +1415,7 @@
     },
     "socTemp": {
       "charged": "carregat",
+      "power": "Potència",
       "soc": "càrrega",
       "temperature": "temperatura",
       "used": "utilitzat"
@@ -1331,6 +1445,7 @@
       "savingsTooltip": "En comparació amb comprar a la xarxa els {energy} consumits.",
       "versus": "{value} vs. {reference}"
     },
+    "summary": "Resum",
     "title": "Energia"
   },
   "footer": {
@@ -1442,6 +1557,7 @@
     "price": {
       "average": "Mitjana",
       "constant": "Preu",
+      "estimate": "estimació",
       "lowestHour": "Hora més barata",
       "range": "Interval"
     },
@@ -1473,6 +1589,7 @@
     "cancel": "Cancel·la",
     "download": "Descarrega",
     "error": "Error",
+    "loading": "S’està carregant",
     "none": "cap",
     "note": "Nota:",
     "warning": "Avís"
@@ -1624,7 +1741,7 @@
         "continuousPriceDescription": "Selecciona la sèrie més barata i ininterrompuda de franges.",
         "disabledDescription": "Requereix d'una tarifa dinàmica o previsió de CO₂.",
         "label": "Optimització",
-        "optimizerDescription": "{optimizer} selecciona el tram més econòmic. Pot produir diverses arrencades i parades."
+        "optimizerDescription": "L’{optimizer} tria sempre els trams més econòmics, cosa que pot interrompre la càrrega. Per a una càrrega contínua, limiteu el control automàtic a «Bateria domèstica»."
       },
       "planNumber": "Pla {number}",
       "precondition": {
@@ -1641,7 +1758,8 @@
       "repeatingPlans": "Plans repetitius",
       "selectAll": "Selecciona-ho tot",
       "strategy": {
-        "label": "Estratègia"
+        "label": "Estratègia",
+        "optimizerHint": "L’{optimizer} encara no té en compte l’opció d’optimització i tria sempre les franges més barates. Limiteu el control automàtic a «Bateria domèstica» si ho necessiteu."
       },
       "time": "Hora",
       "title": "Pla",
@@ -1681,6 +1799,8 @@
     "heatingStatus": {
       "charging": "Escalfant…",
       "connected": "En espera.",
+      "feedinPriorityPausing": "Calefacció en pausa per a maximitzar la injecció.",
+      "feedinPriorityReducing": "Calefacció reduïda al mínim per a maximitzar la injecció.",
       "minTemp": "Calefacció mínima fins a {temp}.",
       "suggestionStartTooltip": "L’optimitzador recomana escalfar ara.",
       "suggestionStopTooltip": "L’optimitzador recomana aturar la calefacció.",
@@ -1886,6 +2006,7 @@
       "disconnected": "Desconnectat.",
       "feedinPriorityNextStart": "Les tarifes altes d’injecció comencen en {duration}.",
       "feedinPriorityPausing": "Càrrega solar en pausa per a maximitzar la injecció.",
+      "feedinPriorityReducing": "Càrrega reduïda al mínim per a maximitzar la injecció.",
       "finished": "Finalitzat.",
       "minCharge": "Càrrega mínima fins a {soc}.",
       "optimizerControlledTooltip": "Control automàtic. L’optimitzador inicia i atura la càrrega.",
@@ -1901,6 +2022,7 @@
       "vehicleLimit": "Límit del vehicle",
       "vehicleLimitReached": "Límit del vehicle assolit.",
       "waitForAuthorization": "Connectat. Esperant l’autorització…",
+      "waitForCharger": "Connectat. Esperant el carregador…",
       "waitForVehicle": "A punt per a carregar. Esperant vehicle…",
       "welcome": "Càrrega inicial breu per a confirmar la connexió."
     },
@@ -1933,6 +2055,7 @@
       "dismiss": "Descarta",
       "legacyTariffs": "S’utilitza la configuració de tarifes antiga.",
       "progress": "{done} de {total} fets",
+      "suggestions": "1 suggeriment | {count} suggeriments",
       "title": "Completeu la configuració"
     },
     "control": {
@@ -2187,8 +2310,13 @@
     "activeHoursLabel": "Temps en pausa",
     "batteryDescription": "Descarrega la bateria domèstica a la xarxa mentre la tarifa d’injecció és alta.",
     "description": "Posa en pausa la càrrega durant els preus alts per a prioritzar la injecció rendible a la xarxa.",
+    "descriptionAlwaysCharge": "Redueix la càrrega al mínim durant els preus alts per a prioritzar la injecció rendible a la xarxa. La càrrega no es posa en pausa mentre «Carrega sempre» estigui activat.",
+    "descriptionAlwaysChargeHeating": "Redueix la calefacció al mínim durant els preus alts per a prioritzar la injecció rendible a la xarxa. La calefacció no es posa en pausa mentre «Escalfa sempre» estigui activat.",
+    "descriptionHeating": "Posa en pausa la calefacció durant els preus alts per a prioritzar la injecció rendible a la xarxa.",
+    "pausedHoursLabel": "En pausa",
     "priceLabel": "Tarifa d’injecció",
     "priceLimit": "Límit d’injecció",
+    "reducedHoursLabel": "Reduïda",
     "resetWarning": "No hi ha cap tarifa dinàmica d’injecció configurada. Tanmateix, encara hi ha un límit de {limit}. Voleu netejar la configuració?",
     "title": "Prioritat d’injecció"
   },

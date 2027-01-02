@@ -2,7 +2,7 @@
   "authProviders": {
     "authCode": "Kod za autentifikaciju",
     "authCodeHelp": "Kopirajte ovaj kod i upotrijebite ga u sljedećem koraku. Važi {duration}.",
-    "authorizationFailed": "Oautorizacija nije uspjela",
+    "authorizationFailed": "Autorizacija nije uspjela",
     "authorizationRequired": "Potrebna autorizacija",
     "authorizationSuccessful": "Autorizacija uspješna",
     "buttonConnect": "Poveži se na {provider}",
@@ -32,7 +32,9 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Nedostaje kapacitet.",
       "charging": "punjenje",
+      "configure": "Konfiguriraj sada",
       "discharging": "pražnjenje",
       "energy": "Energija",
       "gridCharge": "punjenje iz mreže",
@@ -40,7 +42,10 @@
       "holdCharge": "punjenje zaključano",
       "holdDischarge": "pražnjenje zaključano",
       "ofTotal": "od {total}",
+      "perKWh": "po kWh",
       "power": "Snaga",
+      "price": "⌀ cijena",
+      "pvShare": "Solarno",
       "soc": "Razina baterije"
     },
     "combined": "Ukupno",
@@ -89,6 +94,7 @@
     "usageTab": "Upotreba baterije"
   },
   "colors": {
+    "auto": "Automatski",
     "hex": "Hex boja"
   },
   "config": {
@@ -144,11 +150,13 @@
       "template": "Proizvođač",
       "titleAdd": {
         "charging": "Dodaj punjač",
-        "heating": "Dodaj grijač"
+        "heating": "Dodaj grijač",
+        "switch": "Dodaj upravljivu utičnicu"
       },
       "titleEdit": {
         "charging": "Uredi punjač",
-        "heating": "Uredi grijač"
+        "heating": "Uredi grijač",
+        "switch": "Uredi upravljivu utičnicu"
       },
       "type": {
         "custom": {
@@ -177,6 +185,7 @@
       "meterSelectionHelpGridMeter": "Koristi postojeće brojilo mreže vaše instalacije.",
       "meterSelectionHelpNoMeter": "Koristi se zbroj svih mjesta punjenja.",
       "meterSelectionLabel": "Odabir brojila",
+      "meterSelectionWarningNoMeter": "Potrošnja kuće nije uključena pa se ograničenja mogu premašiti. Za korijenski strujni krug toplo se preporučuje korištenje brojila.",
       "parentCircuit": "Nadređeni strujni krug",
       "template": "Strujni krug",
       "titleAdd": "Dodaj strujni krug",
@@ -186,10 +195,22 @@
     "circuits": {
       "addMainCircuit": "Dodaj glavni krug",
       "addSubCircuit": "Dodaj podređeni strujni krug",
+      "assignHere": "Dodijeli ovdje",
+      "assignmentFailed": "Dodjela nije spremljena. Pokušajte ponovno.",
       "description": "Osigurava da zbroj svih točaka opterećenja povezanih na strujni krug ne premašuje konfigurirana ograničenja snage i struje. Strujni krugovi se mogu ugnijezditi kako bi se izgradila hijerarhija.",
+      "destination": "Strujni krug {title}",
+      "dragHint": "Povucite na strujni krug ili dodirnite za odabir.",
+      "dropAssign": "Ispusti za dodjelu",
+      "dropRemove": "Ispustite ovdje za uklanjanje iz strujnog kruga.",
       "legacyWarning": "Dostupna je nova konfiguracija strujnih krugova! Uklonite i spremite ovdje svoju konfiguraciju kako biste koristili novi vođeni postupak.",
       "meterDedicated": "Brojilo",
       "meterGrid": "Mreža",
+      "moveHere": "Premjesti ovdje",
+      "notAssigned": "Nije dodijeljeno",
+      "peakLimit": "Ograničenje vršnog uvoza",
+      "restartRequired": "Potrebno je ponovno pokretanje.",
+      "selectAssign": "Dodirnite strujni krug za dodjelu: {title}.",
+      "selectMove": "Dodirnite strujni krug za premještanje: {title}, ili skup za uklanjanje.",
       "title": "Upravljanje opterećenjem",
       "usableMeters": "Dostupne reference brojila"
     },
@@ -222,6 +243,15 @@
       "title": "Ograničenje proizvodnje",
       "titleAdd": "Dodaj uređaj za ograničenje",
       "titleEdit": "Uredi uređaj za ograničenje"
+    },
+    "deviceRef": {
+      "add": {
+        "charger": "Dodaj punjač",
+        "meter": "Dodaj brojilo",
+        "switch": "Dodaj upravljivu utičnicu",
+        "tariff": "Dodaj tarifu"
+      },
+      "noNesting": "Ugniježđivanje je ograničeno na jednu razinu. Odaberite drugu opciju."
     },
     "deviceValue": {
       "activeClients": "Aktivni klijenti",
@@ -262,13 +292,17 @@
       "identifier": "RFID-identifikator",
       "loginBlocked": "Dosegnut limit prijava",
       "max": "maks.",
+      "maxACPower": "Maks. AC snaga",
+      "maxChargePower": "Maks. snaga punjenja",
       "maxCurrent": "Maks. struja",
+      "maxDischargePower": "Maks. snaga pražnjenja",
       "maxPower": "Maks. snaga",
       "messengers": "Usluge",
       "no": "ne",
       "odometer": "Brojilo kilometara",
       "org": "Organizacija",
       "outdoorTemp": "Vanjska temperatura",
+      "peakLimit": "Ograničenje vršnog uvoza",
       "phaseCurrents": "Struja",
       "phasePowers": "Snaga",
       "phaseVoltages": "Napon",
@@ -301,8 +335,16 @@
           "returnEnergy": "Ispražnjeno"
         },
         "consumer": {
+          "chargeStatusB": "pripravnost",
+          "chargeStatusC": "grijanje",
           "energy": "Potrošeno",
           "returnEnergy": "Proizvedeno"
+        },
+        "continuous": {
+          "chargeStatusB": "normalno",
+          "chargeStatusC": "pojačano",
+          "dimmed": "Prigušeno",
+          "enabled": "Pojačano"
         },
         "grid": {
           "energy": "Uvezeno",
@@ -324,6 +366,7 @@
       "auxMeter": "Pametni potrošač",
       "batteryStorage": "Baterijski spremnik",
       "consumer": "Potrošač",
+      "extMeter": "Dodatno brojilo",
       "solarSystem": "Solarni sustav"
     },
     "editor": {
@@ -338,6 +381,7 @@
       "configuredDevices": "Konfigurirani uređaji",
       "description": "Postavke koje omogućuju evcc-u komunikaciju s drugim EEBus uređajima.",
       "descriptionAdvanced": "Promjene nisu potrebne. Mijenjajte postavke samo ako stvarno znate što radite. Ako promijenite SHIP-ID ili certifikate, morat ćete ponovno upariti svoje uređaje.",
+      "disabled": "EEBUS je onemogućen ({flag}). Uređaji se ne mogu povezati.",
       "interfaces": "Sučelja",
       "interfacesHelp": "Ograničite mrežna sučelja koja EEBus koristi kako biste izbjegli probleme u komunikaciji. Ostavite polje prazno za korištenje svih sučelja. Jedan unos po retku.",
       "noConfiguredDevices": "Nema uređaja konfiguriranih putem SKI-ja.",
@@ -366,6 +410,8 @@
     "form": {
       "danger": "Opasnost",
       "deprecated": "zastarjelo",
+      "deviceValue": "Vrijednost iz uređaja",
+      "deviceValueHint": "koristi se ako je prazno",
       "durationUnit": "Vremenska jedinica za {label}",
       "example": "Primjer",
       "optional": "neobavezno"
@@ -380,6 +426,7 @@
       "change": "Promijeni",
       "clear": "Očisti",
       "close": "Zatvori",
+      "configured": "Konfigurirano",
       "confirmDisable": "Onemogućiti ovaj uređaj? Bit će zanemaren nakon sljedećeg ponovnog pokretanja.",
       "confirmEnable": "Ponovno omogućiti ovaj uređaj?",
       "confirmSave": "Postoje promjene koje nisu spremljene. Spremiti sada?",
@@ -392,6 +439,8 @@
       "disable": "Onemogući",
       "disabled": "onemogućeno",
       "dismiss": "Odbaci",
+      "dismissAll": "Odbaci sve",
+      "dismissed": "Odbačeno",
       "docsLink": "Pogledaj dokumentaciju.",
       "dragHandle": "Ručka za povlačenje",
       "dragItem": "Povlačivo: {title}",
@@ -432,8 +481,10 @@
     },
     "hems": {
       "changeConfirm": "Postojeća konfiguracija bit će izbrisana. Nastaviti?",
+      "countryHint": "Ovisno o vašoj lokaciji mogu biti dostupne dodatne značajke.",
+      "countryHintLink": "Postavi državu",
       "csv": {
-        "created": "Created",
+        "created": "Stvoreno",
         "finished": "Završeno",
         "gridpower": "Mrežna snaga (W)",
         "limitpower": "Ograničenje (W)",
@@ -451,6 +502,16 @@
       "integrations": "Integracije",
       "lastEvent": "Najnoviji {timeAgo}",
       "noEvents": "Još nema zabilježenih događaja.",
+      "peakLimit": "Vršni uvoz iz mreže",
+      "peakLimitBelow": "Svi dani ovog mjeseca su ispod ograničenja.",
+      "peakLimitCircuitHint": "Upravljanje opterećenjem mora biti konfigurirano.",
+      "peakLimitCircuitHintLink": "Konfiguriraj",
+      "peakLimitDayMax": "maks. {power}",
+      "peakLimitDescription": "Kod tarifa prema vršnoj snazi dio mrežarine temelji se na najvećem 15-minutnom uvozu iz mreže u mjesecu. Točke punjenja i uređaji za grijanje ograničavaju se kako bi uvoz ostao ispod ove vrijednosti. Nakon prekoračenja novi vršni uvoz vrijedi kao ograničenje do kraja mjeseca jer se ionako naplaćuje. Način „Brzo” zanemaruje ograničenje i prihvaća veći vršni uvoz.",
+      "peakLimitExceeded": "Ograničenje je prekoračeno ovog mjeseca.",
+      "peakLimitExceededDetail": "Ograničenje je prvi put prekoračeno {date}. Povećano je na {power} do kraja mjeseca.",
+      "peakLimitHint": "Ograničava snagu punjenja i grijanja radi izbjegavanja vršnog uvoza iz mreže.",
+      "peakLimitIncomplete": "Za neke dane ovog mjeseca nema podataka.",
       "recordedEvents": "Zabilježeni događaji",
       "staticLimits": "Statični limiti",
       "template": "Integracija",
@@ -486,6 +547,7 @@
         "heating": "Dodaj grijač"
       },
       "addMeter": "Dodaj namjensko brojilo energije",
+      "addTempSensor": "Dodaj senzor temperature",
       "advancedConfig": "Napredna konfiguracija",
       "cancel": "Odustani",
       "chargerError": {
@@ -497,7 +559,7 @@
         "heating": "Grijač"
       },
       "circuitHelp": "Dodjela upravljanja opterećenjem kako bi se osiguralo da se ne prekorače ograničenja snage i struje.",
-      "circuitInvalid": "Kružni tok ne postoji",
+      "circuitInvalid": "Strujni krug ne postoji",
       "circuitLabel": "Strujni krug",
       "circuitUnassigned": "nedodijeljen",
       "created": "„{name}” je izrađeno i koristi razumne zadane postavke.",
@@ -521,6 +583,27 @@
       "defaultModeKeep": "zadrži kako jest",
       "defaultModeLabel": "Uobičajeni način",
       "delete": "Izbriši",
+      "demandPredictor": {
+        "daily": {
+          "description": "Prosjek posljednjih dana. Za uređaje s istim obrascem svaki dan.",
+          "label": "Dnevni prosjek"
+        },
+        "defaultGroup": "Zadano za uređaj",
+        "description": "Kako optimizator predviđa potražnju na temelju prošle potrošnje.",
+        "label": "Profil",
+        "noTempTariff": "Zahtijeva prognozu temperature.",
+        "noTempTariffLink": "Dodaj prognozu",
+        "profilesGroup": "Profili",
+        "temperature": {
+          "description": "Prošla potrošnja pri sličnim vanjskim temperaturama. Za grijanje prostora, poput toplinskih pumpi.",
+          "label": "Temperatura"
+        },
+        "title": "Prognoza potražnje",
+        "weekday": {
+          "description": "Prosjek istog dana u tjednu. Za uređaje s tjednim rasporedom, poput grijača vode ili bazena.",
+          "label": "Dan u tjednu"
+        }
+      },
       "electricalSubtitle": "Ako niste sigurni, pitajte električara.",
       "electricalTitle": "Elektrooprema",
       "energyMeterHelp": "Dodatno brojilo ukoliko punjač nema integrirano brojilo.",
@@ -559,6 +642,8 @@
       "save": "Spremi",
       "solarShareReset": "Uklonite pragove",
       "solarTitle": "Ponašanje pri solarnom višku",
+      "tempSensorHelp": "Vanjski senzor. Zamjenjuje temperaturu koju javlja uređaj.",
+      "tempSensorLabel": "Zaseban senzor temperature",
       "temperatureRangeHelp": "Raspon prikaza za traku temperature. Ne utječe na upravljanje.",
       "temperatureRangeTitle": "Raspon temperature",
       "thresholdDisableDelayHelp": "Zaustavlja se kada nema dovoljno viška tijekom {delay}.",
@@ -740,6 +825,12 @@
       "delayHint": "Neobavezno vrijeme čekanja prije svakog pristupa registru. Potrebno samo za spore uređaje.",
       "device": "Ime uređaja",
       "deviceHint": "Primjer: /dev/ttyUSB0",
+      "encryption": "Kriptiranje",
+      "encryptionHintNone": "Nekriptirana veza. Koristi je većina uređaja.",
+      "encryptionHintTls": "Kriptirana veza. Prihvaća svaki certifikat uređaja, uključujući samopotpisane.",
+      "encryptionHintVerified": "Kriptirana veza. Sustav mora smatrati certifikat uređaja pouzdanim.",
+      "encryptionValueNone": "Bez",
+      "encryptionValueVerified": "TLS, provjereno",
       "host": "IP adresa ili mrežno ime",
       "hostHint": "Primjer: 192.0.2.2",
       "id": "Modbus ID",
@@ -804,6 +895,13 @@
       "warningUrlPath": "URL obično ne treba putanju. Jeste li sigurni da je ovo ispravno?"
     },
     "ocpp": {
+      "addForwarding": "Dodaj prosljeđivanje",
+      "disabled": "OCPP poslužitelj je onemogućen ({flag}). Punjači se ne mogu povezati.",
+      "forwardingStatus": {
+        "connected": "Povezano",
+        "connecting": "Povezivanje",
+        "waiting": "Čeka se stanica"
+      },
       "noChargers": "Nisu otkriveni OCPP punjači.",
       "stations": "ID-ovi stanica",
       "stationsHelp": "Konfigurirani i otkriveni OCPP punjači. Osim lokalnog upravljanja, poruke možete proslijediti vanjskom poslužitelju (npr. za naplatu).",
@@ -813,6 +911,7 @@
         "unknown": "Neznano"
       },
       "title": "OCPP poslužitelj",
+      "unassigned": "Nedodijeljeno",
       "url": "URL poslužitelja",
       "urlHelp": "Kopirajte ovu URL adresu u konfiguraciju svog punjača. Provjerite priručnik proizvođača za detalje. Očekuje se da će punjač automatski dodati svoj jedinstveni identifikator (ID stanice) na URL. U rijetkim slučajevima možda ćete morati ručno navesti identifikator. Primjer: `{url}`"
     },
@@ -822,6 +921,17 @@
       "labelCaCert": "Certifikat poslužitelja (CA)",
       "labelCheckInsecure": "Dozvoli samopotpisane certifikate",
       "labelInsecure": "Provjera certifikata",
+      "mode": {
+        "authorize": "Autorizacija",
+        "control": "Upravljanje",
+        "help": {
+          "authorize": "Za naplatu karticama za punjenje (RFID). Poslužitelj odobrava i bilježi svaku sesiju punjenja. Ne može slati naredbe punjaču.",
+          "control": "Za operatere koji punjačem upravljaju na daljinu. Poslužitelj odobrava i bilježi sesije punjenja te može slati naredbe poput pokretanja, zaustavljanja ili promjene postavki. Naredbe mogu biti u sukobu s lokalnim upravljanjem punjenjem.",
+          "report": "Za statistiku i izvještavanje. Poslužitelj prima sve podatke o punjenju, ali ne može odobravati punjenje ni slati naredbe."
+        },
+        "label": "Pristup",
+        "report": "Izvještavanje"
+      },
       "password": "Lozinka",
       "passwordHelp": "Za HTTP Basic Auth prema nadređenom poslužitelju.",
       "status": "Stanje",
@@ -910,11 +1020,14 @@
       "noClients": "Još nema klijenata. Nitko se još ne može povezati.",
       "password": "Lozinka",
       "passwordOnce": "Ova lozinka prikazuje se samo jednom. Skenirajte QR kod ili je odmah kopirajte. Kasnije je više nećete moći vidjeti.",
+      "print": "Ispis / PDF",
       "privacy": "Omogućavanjem ove značajke prihvaćate naša {0}.",
       "privacyLink": "pravila o privatnosti",
       "qrInstall": "Instalirajte evcc aplikaciju za {ios} ili {android}.",
       "qrScan": "Skenirajte kod kamerom telefona za povezivanje. Kliknite ga ako već koristite telefon.",
       "removeClient": "Ukloni klijenta",
+      "required": "Ovaj uređaj zahtijeva udaljeni pristup.",
+      "requiredEnable": "Omogući udaljeni pristup.",
       "title": "Udaljeni pristup",
       "url": "Javni URL",
       "username": "Korisničko ime"
@@ -972,9 +1085,27 @@
         },
         "label": "Mrežni priključak"
       },
+      "location": {
+        "description": "Prepoznaje koje je vozilo kod kuće. Predlaže se za tarife i predviđanja. Pretraživanje adresa: {provider}.",
+        "label": "Položaj",
+        "map": "Karta",
+        "placeholder": "Adresa ili koordinate",
+        "radius": "Za vozila unutar {distance} smatra se da su kod kuće.",
+        "showMap": "Prikaži na karti",
+        "unresolved": "Odaberite prijedlog ili unesite koordinate."
+      },
       "siteTitle": {
         "description": "Prikazuje se na glavnom zaslonu i kartici preglednika.",
         "label": "Naslov"
+      },
+      "timezone": {
+        "description": "Sva se vremena prikazuju i planiraju u ovoj vremenskoj zoni, na svakom uređaju.",
+        "invalid": "Nepoznata vremenska zona.",
+        "label": "Vremenska zona",
+        "notice": "Nema vremenske zone",
+        "system": "Vremenska zona sustava ({timezone})",
+        "systemUnknown": "Vremenska zona sustava",
+        "warning": "Još nije postavljeno. Odaberite vremensku zonu svoje lokacije i spremite."
       },
       "title": "Lokacija"
     },
@@ -1015,8 +1146,15 @@
           "confirmationButton": "Preuzmite sigurnosnu kopiju",
           "confirmationText": "Preuzmi datoteku baze podataka.",
           "description": "Pohranite svoje podatke u datoteku. Ova datoteka se može koristiti za vraćanje podataka u slučaju kvara sustava.",
+          "encrypt": "Kriptiraj sigurnosnu kopiju",
+          "encryptAdminPassword": "Zaštićeno vašom administratorskom lozinkom. Ta vam je lozinka potrebna za obnovu sigurnosne kopije.",
+          "encryptBackupPassword": "Zaštićeno lozinkom u nastavku. Ta vam je lozinka potrebna za obnovu sigurnosne kopije.",
+          "encryptDisabled": "Datoteka sadrži vaše lozinke i pristupne tokene u čitljivom obliku.",
           "title": "Sigurnosna kopija"
         },
+        "backupPassword": "Lozinka sigurnosne kopije",
+        "backupPasswordRepeat": "Ponovite lozinku",
+        "backupPasswordSpaces": "Lozinka ne smije počinjati ni završavati razmakom.",
         "cancel": "Odustani",
         "description": "Izradite sigurnosnu kopiju, vratite ili resetirajte svoje podatke. Korisno ako želite premjestiti podatke na drugi sustav.",
         "note": "Napomena: Sve gore navedene radnje utječu samo na podatke u bazi. Konfiguracijska datoteka evcc.yaml ostaje nepromijenjena.",
@@ -1035,6 +1173,8 @@
         },
         "restore": {
           "action": "Obnova sustava...",
+          "backupPasswordHelp": "Sigurnosna kopija je kriptirana. Unesite lozinku koja je korištena pri njezinoj izradi.",
+          "backupPasswordInvalid": "Lozinka sigurnosne kopije nije ispravna.",
           "confirmationButton": "Obnova i ponovno pokretanje",
           "confirmationText": "Ovim ćete prepisati cijelu bazu podataka. Prije toga provjerite jeste li preuzeli sigurnosnu kopiju.",
           "description": "Obnovite svoje podatke iz datoteke sigurnosne kopije. Time ćete prepisati sve postojeće podatke.",
@@ -1102,6 +1242,7 @@
       "template": "Pružatelj",
       "title": "Tarife i prognoze",
       "titleChoice": "Što želite dodati?",
+      "titleSub": "Podtarifa",
       "type": {
         "co2": "CO₂ intenzitet",
         "feedIn": "Cijena predaje u mrežu",
@@ -1136,6 +1277,13 @@
       "description": "Konfigurirajte dijeljenje podataka kako biste poboljšali evcc. Vaša privatnost nam je važna i sudjelovanje je potpuno neobavezno.",
       "title": "Telemetrija"
     },
+    "tempsensor": {
+      "generic": "Opće integracije",
+      "specific": "Specifične integracije",
+      "template": "Proizvođač",
+      "titleAdd": "Dodaj senzor temperature",
+      "titleEdit": "Uredi senzor temperature"
+    },
     "title": {
       "description": "Prikazuje se na glavnom zaslonu i kartici preglednika.",
       "label": "Naslov",
@@ -1161,7 +1309,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Punjenje",
       "charged": "Napunjeno",
+      "discharge": "Pražnjenje",
       "discharged": "Ispražnjeno"
     },
     "consumers": {
@@ -1179,21 +1329,38 @@
         "energy": "napunjeno",
         "returnEnergy": "ispražnjeno"
       },
+      "consumer": {
+        "energy": "Potrošeno"
+      },
       "grid": {
         "energy": "Uvoz",
         "returnEnergy": "Izvoz"
       },
+      "heating": {
+        "energy": "Potrošeno"
+      },
+      "loadpoint": {
+        "energy": "Napunjeno"
+      },
       "meter": {
         "energy": "Energija",
         "returnEnergy": "Energija (povratna)"
+      },
+      "pv": {
+        "energy": "Proizvedeno"
       }
     },
-    "empty": "Nema podataka o energiji za ovo razdoblje.",
+    "empty": {
+      "description": "Nema podataka o energiji za ovo razdoblje.",
+      "descriptionCurrent": "Još nema podataka o energiji. Vrijednosti se pojavljuju nakon prvih zabilježenih mjerenja.",
+      "showCurrent": "Prikaži trenutno razdoblje"
+    },
     "flow": {
       "battery": "Baterija",
       "batteryCharge": "Punjenje baterije",
       "batteryDischarge": "Pražnjenje baterije",
       "charging": "Punjenje",
+      "directUse": "Izravna potrošnja",
       "export": "Izvoz u mrežu",
       "grid": "Uvoz iz mreže",
       "heating": "Grijanje",
@@ -1201,6 +1368,7 @@
       "overview": "Pregled",
       "pv": "Proizvodnja",
       "title": "Tok energije",
+      "totalConsumption": "Ukupna potrošnja",
       "usage": "Upotreba",
       "withdrawal": "Povlačenje"
     },
@@ -1238,6 +1406,7 @@
     },
     "socTemp": {
       "charged": "napunjeno",
+      "power": "Snaga",
       "soc": "napunjenost",
       "temperature": "temperatura",
       "used": "potrošeno"
@@ -1260,12 +1429,14 @@
       "co2Saved": "Ušteđeni CO₂",
       "co2SavedTooltip": "U usporedbi s preuzimanjem potrošenih {energy} iz mreže.",
       "configure": "Konfiguriraj sada",
+      "fromGrid": "{value} iz mreže",
       "noCo2": "Nema CO₂ podataka.",
       "noPrice": "Nema podataka o cijeni.",
       "savings": "Uštede",
       "savingsTooltip": "U usporedbi s kupnjom potrošenih {energy} iz mreže.",
       "versus": "{value} naspram {reference}"
     },
+    "summary": "Sažetak",
     "title": "Energija"
   },
   "footer": {
@@ -1377,6 +1548,7 @@
     "price": {
       "average": "Prosjek",
       "constant": "Cijena",
+      "estimate": "procjena",
       "lowestHour": "Najjeftiniji sati",
       "range": "Raspon"
     },
@@ -1408,6 +1580,7 @@
     "cancel": "Odustani",
     "download": "Preuzmi",
     "error": "Greška",
+    "loading": "Učitavanje",
     "none": "bez",
     "note": "Napomena:",
     "warning": "Upozorenje"
@@ -1558,7 +1731,8 @@
         "continuousCo2Description": "Odabire najčišći neprekinuti niz intervala.",
         "continuousPriceDescription": "Odabire najjeftiniji neprekinuti niz intervala.",
         "disabledDescription": "Zahtijeva dinamičku tarifu ili CO₂ prognozu.",
-        "label": "Optimizacija"
+        "label": "Optimizacija",
+        "optimizerDescription": "Najjeftinije intervale uvijek odabire {optimizer}, pa se punjenje može prekidati. Za neprekidno punjenje ograničite automatsko upravljanje na „Kućna baterija”."
       },
       "planNumber": "Plan {number}",
       "precondition": {
@@ -1575,7 +1749,8 @@
       "repeatingPlans": "Ponavljajući planovi",
       "selectAll": "Odaberi sve",
       "strategy": {
-        "label": "Strategija"
+        "label": "Strategija",
+        "optimizerHint": "{optimizer} još ne uzima u obzir postavku optimizacije i uvijek odabire najjeftinije termine. Ograničite automatsko upravljanje na „Kućna baterija” ako ga trebate."
       },
       "time": "Vrijeme",
       "title": "Plan",
@@ -1601,6 +1776,7 @@
       "forecast": "Prognoza",
       "forecastTooltip": "predviđanje: današnja preostala solarna proizvodnja",
       "gridImport": "Korištenje mreže",
+      "heaters": "Grijač | Grijači",
       "homePower": "Potrošnja",
       "loadpoints": "Punjač| Punjač | {count} punjača",
       "loadpointsLimit": "{limit} ograničenje",
@@ -1614,6 +1790,8 @@
     "heatingStatus": {
       "charging": "Grijanje…",
       "connected": "Mirovanje.",
+      "feedinPriorityPausing": "Grijanje je pauzirano radi maksimiziranja predaje u mrežu opskrbljivača.",
+      "feedinPriorityReducing": "Grijanje je smanjeno na minimum radi maksimiziranja predaje u mrežu opskrbljivača.",
       "minTemp": "Minimalno grijanje do {temp}.",
       "suggestionStartTooltip": "Optimizator preporučuje grijanje sada.",
       "suggestionStopTooltip": "Optimizator preporučuje pauziranje grijanja.",
@@ -1629,18 +1807,22 @@
       "avgPrice": "⌀ cijena",
       "charged": "Napunjeno",
       "co2": "⌀ CO₂",
+      "consumed": "Potrošeno",
       "duration": "Trajanje",
       "emission": "Emisija",
       "fallbackName": "Mjesto punjenja",
       "finished": "Vrijeme završetka",
       "last24hEnergy": "Zadnja 24 h",
+      "last24hShort": "24 h",
       "last7dEnergy": "Zadnjih 7 dana",
+      "last7dShort": "7 d",
       "phasesMismatch": "Aktivno je više faza nego što je konfigurirano. Provjerite konfiguraciju faza.",
       "power": "Snaga",
       "price": "Trošak",
       "remaining": "Preostalo vrijeme",
       "remoteDisabledHard": "{source}: isključeno",
       "remoteDisabledSoft": "{source}: adaptivno solarno punjenje isključeno",
+      "session": "Sesija",
       "solar": "Solarno",
       "todayEnergy": "Danas"
     },
@@ -1813,6 +1995,7 @@
       "disconnected": "Nepovezano.",
       "feedinPriorityNextStart": "Visoka tarifa predaje u mrežu opskrbljivača počinje za {duration}.",
       "feedinPriorityPausing": "Solarno punjenje je pauzirano radi maksimiziranja predaje u mrežu opskrbljivača.",
+      "feedinPriorityReducing": "Punjenje je smanjeno na minimum radi maksimiziranja predaje u mrežu opskrbljivača.",
       "finished": "Završeno.",
       "minCharge": "Minimalno punjenje do {soc}.",
       "optimizerControlledTooltip": "Automatsko upravljanje. Optimizator pokreće i zaustavlja punjenje.",
@@ -1828,6 +2011,7 @@
       "vehicleLimit": "Ograničenje za vozilo",
       "vehicleLimitReached": "Dosegnuto je ograničenje za vozilo.",
       "waitForAuthorization": "Priključeno. Čekanje na autorizaciju…",
+      "waitForCharger": "Povezano. Čeka se punjač…",
       "waitForVehicle": "Spremno. Čeka se vozilo …",
       "welcome": "Kratko početno punjenje kako bi se potvrdila povezanost."
     },
@@ -1860,6 +2044,7 @@
       "dismiss": "Odbaci",
       "legacyTariffs": "Koristi se stara konfiguracija tarifa.",
       "progress": "{done} od {total} završeno",
+      "suggestions": "1 prijedlog | {count} prijedloga",
       "title": "Dovršite postavljanje"
     },
     "control": {
@@ -1870,6 +2055,7 @@
     "done": {
       "close": "Idi na postavke",
       "description": "Ponovno pokretanje primjenjuje postavke. Zatim istražite značajke. Vozila, tarife i ostalo možete dodati u bilo kojem trenutku.",
+      "restart": "Ponovno pokreni",
       "title": "Spremni ste"
     },
     "grid": {
@@ -2113,8 +2299,13 @@
     "activeHoursLabel": "Vrijeme pauziranja",
     "batteryDescription": "Prazni kućnu bateriju u mrežu dok je tarifa predaje visoka.",
     "description": "Za vrijeme visokih cijena pauzira punjenje i daje prednost profitabilnoj predaji u mrežu opskrbljivača.",
+    "descriptionAlwaysCharge": "Za vrijeme visokih cijena smanjuje punjenje na minimum i daje prednost profitabilnoj predaji u mrežu opskrbljivača. Punjenje se ne pauzira dok je uključeno „Uvijek puni”.",
+    "descriptionAlwaysChargeHeating": "Za vrijeme visokih cijena smanjuje grijanje na minimum i daje prednost profitabilnoj predaji u mrežu opskrbljivača. Grijanje se ne pauzira dok je uključeno „Uvijek grij”.",
+    "descriptionHeating": "Za vrijeme visokih cijena pauzira grijanje i daje prednost profitabilnoj predaji u mrežu opskrbljivača.",
+    "pausedHoursLabel": "Pauzirano",
     "priceLabel": "Cijena predaje u mrežu opskrbljivača",
     "priceLimit": "Ograničenje predaje u mrežu opskrbljivača",
+    "reducedHoursLabel": "Smanjeno",
     "resetWarning": "Nije postavljena tarifa dinamičke predaje u mrežu opskrbljivača. Međutim još uvijek postoji ograničenje od {limit}. Očistiti konfiguraciju?",
     "title": "Prioritet predaje u mrežu opskrbljivača"
   },

@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Capaciteit ontbreekt.",
       "charging": "laadt op",
+      "co2": "⌀ CO₂",
+      "configure": "Nu configureren",
       "discharging": "ontlaadt",
       "energy": "Energie",
       "gridCharge": "laden met netstroom",
@@ -41,7 +44,10 @@
       "holdCharge": "opladen gesperd",
       "holdDischarge": "ontladen gesperd",
       "ofTotal": "van {total}",
+      "perKWh": "per kWh",
       "power": "Vermogen",
+      "price": "⌀ Prijs",
+      "pvShare": "PV",
       "soc": "Batterijniveau"
     },
     "combined": "Gecombineerd",
@@ -179,8 +185,9 @@
       "meterNone": "Geen meter",
       "meterSelectionHelpDedicatedMeter": "Voeg een bestaande meter toe aan dit circuit.",
       "meterSelectionHelpGridMeter": "Gebruikt de bestaande netmeter van uw installatie.",
-      "meterSelectionHelpNoMeter": "De som van alle laadpunten wordt gebruikt.",
+      "meterSelectionHelpNoMeter": "Zonder een meter, wordt de belasting berekend aan de hand van de som van alle laadpunten, verwarmers and onderliggende circuits.",
       "meterSelectionLabel": "Meterselectie",
+      "meterSelectionWarningNoMeter": "Het verbruik van de woning is niet inbegrepen, waardoor de limieten kunnen worden overschreden. Het is sterk aanbevolen om een meter te gebruiken voor het hoofdcircuit.",
       "parentCircuit": "Bovenliggend circuit",
       "template": "Circuit",
       "titleAdd": "Circuit toevoegen",
@@ -202,9 +209,11 @@
       "meterGrid": "Net",
       "moveHere": "Hierheen verplaatsen",
       "notAssigned": "Niet toegewezen",
+      "peakLimit": "Netpieklimiet",
+      "restartRequired": "Herstart nodig.",
       "selectAssign": "Tik op een circuit om {title} toe te wijzen.",
       "selectMove": "Tik op een circuit om {title} te verplaatsen, of de groep om te verwijderen.",
-      "title": "Load Balancing",
+      "title": "Load-balancing",
       "usableMeters": "Bruikbare meterreferenties"
     },
     "combobox": {
@@ -291,13 +300,17 @@
       "identifier": "RFID-Nummer",
       "loginBlocked": "Inloglimiet bereikt",
       "max": "max",
+      "maxACPower": "Max. AC-vermogen",
+      "maxChargePower": "Max. laadvermogen",
       "maxCurrent": "Max. stroomsterkte",
+      "maxDischargePower": "Max. ontlaadvermogen",
       "maxPower": "Max. vermogen",
       "messengers": "Diensten",
       "no": "nee",
       "odometer": "Kilometerstand",
       "org": "Organisatie",
       "outdoorTemp": "Buitentemperatuur",
+      "peakLimit": "Netpieklimiet",
       "phaseCurrents": "Stroom",
       "phasePowers": "Vermogen",
       "phaseVoltages": "Spanning",
@@ -376,6 +389,7 @@
       "configuredDevices": "Geconfigureerde apparaten",
       "description": "Configuratie waarmee evcc kan communiceren met EEBUS-compatibele apparaten zoals laders of apparatuur van je netbeheerder. Alle relevante initialisatie en het genereren van een certificaat wordt automatisch uitgevoerd bij de eerste start.",
       "descriptionAdvanced": "Geen wijzigingen nodig. Voer alleen wijzigingen door als je echt weet wat je doet. Als je de SHIP-ID of de certificaten wijzigt, moet u uw apparaten opnieuw koppelen.",
+      "disabled": "EEBUS is uitgeschakeld ({flag}). Apparaten kunnen niet verbinden.",
       "interfaces": "Interfaces",
       "interfacesHelp": "Beperk de netwerkinterfaces die EEBUS mag gebruiken om communicatieproblemen te voorkomen. Laat het veld leeg om alle interfaces te gebruiken. Eén invoer per regel.",
       "noConfiguredDevices": "Geen apparaten geconfigureerd via SKI.",
@@ -407,6 +421,8 @@
     "form": {
       "danger": "Pas op",
       "deprecated": "verouderd",
+      "deviceValue": "Apparaatwaarde",
+      "deviceValueHint": "wordt gebruikt indien leeg",
       "durationUnit": "tijdseenheid voor {label}",
       "example": "Voorbeeld",
       "optional": "optioneel"
@@ -476,6 +492,8 @@
     },
     "hems": {
       "changeConfirm": "Bestaande configuratie wordt verwijderd. Verdergaan?",
+      "countryHint": "Meerdere features kunnen beschikbaar zijn afhankelijk van uw locatie.",
+      "countryHintLink": "Land instellen",
       "csv": {
         "created": "Aangemaakt",
         "finished": "Voltooid",
@@ -484,7 +502,7 @@
         "type": "Type"
       },
       "customOption": "Gebruiker-gedefiniëerde integratie",
-      "description": "Vermogensbeperking door externe systemen (bijv. §14a EnWG, §9 EEG-interface of hoger niveau energiebeheersysteem). Werkt samen met de functie voor Load Balancing. Sommige meters ondersteunen ook curtailment van de zonne-energieopbrengst. Het curtailmentlimiet moet op elke omvormerconfiguratie ingesteld worden.",
+      "description": "Vermogensbeperking door externe systemen (bijv. §14a EnWG, §9 EEG-interface of hoger niveau energiebeheersysteem). Werkt samen met de functie voor load-balancing. Sommige meters ondersteunen ook curtailment van de zonne-energieopbrengst. Het curtailmentlimiet moet op elke omvormerconfiguratie ingesteld worden.",
       "download": "Download",
       "dynamicLimits": "Dynamische limieten",
       "eventsRecorded": "{count} gebeurtenissen met rasterbeperkingen geregistreerd.",
@@ -495,6 +513,16 @@
       "integrations": "integraties",
       "lastEvent": "Meest recent {timeAgo}.",
       "noEvents": "Er zijn nog geen gebeurtenissen opgeslagen.",
+      "peakLimit": "Netimportpiek",
+      "peakLimitBelow": "Alle dagen van deze maand liggen onder de limiet.",
+      "peakLimitCircuitHint": "Load-balancing moet geconfigureerd zijn.",
+      "peakLimitCircuitHintLink": "Configureren",
+      "peakLimitDayMax": "max. {power}",
+      "peakLimitDescription": "Bij capaciteitstarieven is een deel van de nettarieven gebaseerd op de 15 minuten hoogste elektriciteitsafname van het net in de maand. Het vermogen van laadpunten en verwarmers wordt verlaagd om onder deze waarde te blijven. Zodra deze waarde wordt overschreden, geldt de nieuwe piek als limiet voor de rest van de maand, aangezien deze hoe dan ook in rekening wordt gebracht. Snelle modus negeert deze limiet en staat een hogere piek toe.",
+      "peakLimitExceeded": "De limiet is deze maand overschreden.",
+      "peakLimitExceededDetail": "De limiet is voor het eerst overschreden op {date} en is verhoogd naar {power} tot het einde van de maand.",
+      "peakLimitHint": "Limiteert laad- en verwarmvermogen om netpieken te voorkomen.",
+      "peakLimitIncomplete": "Sommige dagen van deze maand hebben geen gegevens.",
       "recordedEvents": "Opgeslagen gebeurtenissen",
       "staticLimits": "Statische limieten",
       "template": "Integratie",
@@ -530,6 +558,7 @@
         "heating": "Verwarmingstoestel toevoegen"
       },
       "addMeter": "Meter toevoegen",
+      "addTempSensor": "Temperatuursensor toevoegen",
       "advancedConfig": "Geavanceerde configuratie",
       "cancel": "Annuleren",
       "chargerError": {
@@ -624,6 +653,8 @@
       "save": "Opslaan",
       "solarShareReset": "Drempelwaarden wissen",
       "solarTitle": "Gedrag bij overschot zonne-energie",
+      "tempSensorHelp": "Externe sensor. Vervangt de temperatuurwaarde gerapporteerd door het apparaat.",
+      "tempSensorLabel": "Toegewijde temperatuursensor",
       "temperatureRangeHelp": "Toont de range voor de temperatuurbalk. Heeft geen effect op de regeling.",
       "temperatureRangeTitle": "Tempartuurbereik",
       "thresholdDisableDelayHelp": "Stopt bij {delay} onvoldoende zonne-energie.",
@@ -683,7 +714,7 @@
       "welcomeBannerTitle": "Start met het configureren van uw systeem!"
     },
     "mcp": {
-      "description": "onthult een Model Context Protocol server, zodat AI assistenten zoals Claude de toestand van jouw systeem kunnen uitlezen en het laadproces controleren.",
+      "description": "Stelt een Model Context Protocol server beschikbaar, zodat AI assistenten zoals Claude de toestand van jouw systeem kunnen uitlezen en het laadproces beheren.",
       "exampleLabel": "voorbeeld: Claude CLI",
       "restartHint": "beschikbaar na herstart.",
       "title": "MCP server",
@@ -805,6 +836,13 @@
       "delayHint": "Optionele wachttijd voor elke registerraadpleging. Alleen nodig voor langzame apparaten.",
       "device": "Apparaatnaam",
       "deviceHint": "Voorbeeld: /dev/ttyUSB0",
+      "encryption": "Versleuteling",
+      "encryptionHintNone": "Onversleutelde verbinding. Gebruikt door de meeste apparaten.",
+      "encryptionHintTls": "Versleutelde verbinding. Accepteert alle apparaatcertificaten, incl. self-signed certificaten.",
+      "encryptionHintVerified": "Versleutelde verbinding. Het apparaatcertificaat moet vertrouwd worden door het systeem.",
+      "encryptionValueNone": "Geen",
+      "encryptionValueTls": "TLS",
+      "encryptionValueVerified": "TLS, geverifieerd",
       "host": "IP-adres of hostnaam",
       "hostHint": "Voorbeeld: 192.0.2.2",
       "id": "Modbus ID",
@@ -869,8 +907,15 @@
       "warningUrlPath": "De URL bevat doorgaans geen path. Weet u zeker dat dit juist is?"
     },
     "ocpp": {
+      "addForwarding": "Doorverwijzing toevoegen",
+      "disabled": "De OCPP server is uitgeschakeld ({flag}). Laders kunnen niet verbinden.",
+      "forwardingStatus": {
+        "connected": "Verbonden",
+        "connecting": "Bezig met verbinden",
+        "waiting": "Wachten op station"
+      },
       "noChargers": "Geen OCPP-laders gedetecteerd.",
-      "stations": "Laadstation IDs",
+      "stations": "OCPP Laders",
       "stationsHelp": "Geconfigureerde en gedeteceerde OCPP laders. Naast lokale controle, kunnen berichten ook worden doorgestuurd naar een externe server (bijv. voor facturatie).",
       "status": {
         "configured": "Niet verbonden",
@@ -878,15 +923,27 @@
         "unknown": "Onbekend"
       },
       "title": "OCPP-server",
+      "unassigned": "Niet toegekend",
       "url": "Server URL",
       "urlHelp": "Kopieer deze URL naar de configuratie van uw lader. Raadpleeg de handleiding van de fabrikant voor meer informatie. De lader voegt naar verwachting automatisch zijn unieke identificatiecode (station-ID) toe aan de URL. In zeldzame gevallen moet u de identificatiecode mogelijk handmatig ingeven. Voorbeeld: `{url}`"
     },
     "ocppforwarder": {
-      "description": "Stuur de berichten van de OCPP lader naar een exterene server (facturatie systeem, DSO, ERE inboeker, etc.) naast evcc.",
+      "description": "Stuur de berichten van de OCPP lader naar een externe server, bijv. een facturatiesysteem of rapportagedienst.",
       "editTitle": "OCPP Doorsturen",
       "labelCaCert": "Server certificaat (CA)",
       "labelCheckInsecure": "Sta zelf ondertekende (self-signed) certificaten toe",
       "labelInsecure": "Certificaat validatie",
+      "mode": {
+        "authorize": "Autoriseren",
+        "control": "Beheer",
+        "help": {
+          "authorize": "Voor facturatie middels laadpassen (RFID). De server keurt elke laadsessie goed en registreert deze. De server kan geen commando's naar de lader sturen.",
+          "control": "Voor exploitanten die de lader op afstand beheren. De server keurt laadsessies goed, legt deze vast en kan opdrachten versturen, zoals het starten of stoppen van een sessie of het wijzigen van instellingen. Deze opdrachten kunnen conflicteren met de lokale aansturing.",
+          "report": "Voor statistieken en rapportage. De server ontvangt alle laadgegevens, maar kan het laden niet goedkeuren en geen opdrachten versturen."
+        },
+        "label": "Toegang",
+        "report": "Rapporteren"
+      },
       "password": "Wachtwoord",
       "passwordHelp": "Voor HTTP Basic Auth in de upstream server.",
       "status": "Status",
@@ -898,26 +955,26 @@
       "usernameHelp": "Voor HTTP Basic Auth richting de upstream server."
     },
     "optimizer": {
-      "automatic": "Automatische aansturing",
+      "automatic": "Automatisch beheer",
       "automaticLevel": {
         "battery": {
           "description": "Beheert alleen de thuisbatterij.",
           "label": "Thuisbatterij",
-          "status": "{automatic} controleert de thuisbatterij."
+          "status": "{automatic} beheert de thuisbatterij."
         },
         "full": {
-          "description": "Controleert de thuisbatterij, start en stopt het laden van de wagen in slimme modus, vervangt prijs en CO₂ limieten en neemt de planningen over. Ongewijzigd: uit en snelle modus, verwarmingstoestellen, schakelbare stopcontacten, voertuigen met ongekende capaciteit.",
+          "description": "Beheert de thuisbatterij, start en stopt het laden van de wagen in slimme modus, vervangt prijs- en CO₂-limieten en neemt de planningen over. Ongewijzigd: uit en snelle modus, verwarmingstoestellen, schakelbare stopcontacten, voertuigen met ongekende capaciteit.",
           "label": "Thuisbatterij & laadpunten",
-          "status": "{automatic} controleert de thuisbatterij en laadpunten."
+          "status": "{automatic} beheert de thuisbatterij en laadpunten."
         },
         "off": {
-          "description": "De optimizer stelt alleen voor. Er wordt niets gecontroleerd.",
+          "description": "De optimizer stelt alleen voor. Er wordt niets beheerd.",
           "status": "{automatic} staat uit. De optimizer stelt alleen voor."
         }
       },
-      "controlled": "Uitgeschakeld door automatische controle. De {optimizer} beslist.",
-      "controls": "Controles",
-      "description": "Gebruikt zonne-energieprognoses, energieprijzen en je verbruikspatronen om de batterij en het opladen te plannen. Gegevens worden naar de evcc-optimalisatiedienst gestuurd.",
+      "controlled": "Uitgeschakeld door automatisch beheer. De {optimizer} beslist.",
+      "controls": "Beheert",
+      "description": "Gebruikt zonne-energieprognoses, energieprijzen en je verbruikspatronen om de batterij en het opladen te plannen.",
       "enable": "Activeer optimizer",
       "info": "Voor nieuwe installaties kan het tot 24 uur duren alvorens evcc voldoende data verzameld heeft.",
       "linkWord": "optimizer",
@@ -964,7 +1021,7 @@
       "deviceName": "Apparaat naam",
       "disconnected": "Niet verbonden",
       "done": "Klaar",
-      "enableLabel": "Toegang op afstand inschakelen",
+      "enableLabel": "Externe toegang inschakelen",
       "expiration": "Vervaldatum",
       "expirationNone": "Nooit",
       "expired": "verlopen",
@@ -981,7 +1038,9 @@
       "qrInstall": "Installeer de evcc app voor {ios} of {android}.",
       "qrScan": "Scan de code met de camera van je telefoon om te verbinden. Klik er op als je al je telefoon aan het gebruiken bent.",
       "removeClient": "Verwijder client",
-      "title": "Toegang op afstand",
+      "required": "Dit apparaat vereist Externe Toegang.",
+      "requiredEnable": "Externe Toegang inschakelen.",
+      "title": "Externe Toegang",
       "url": "Publieke URL",
       "username": "Gebruikersnaam"
     },
@@ -1038,9 +1097,27 @@
         },
         "label": "Netaansluiting"
       },
+      "location": {
+        "description": "Detecteert welk voertuig thuis aanwezig is. Aanbevolen voor tarieven en prognoses. Adreszoekopdracht via {provider}.",
+        "label": "locatie",
+        "map": "Kaart",
+        "placeholder": "Adres of coordinaten",
+        "radius": "Voertuigen binnen {distance} worden als thuis beschouwd.",
+        "showMap": "Toon op de kaart",
+        "unresolved": "kies een voorstel of voer de coordinaten in."
+      },
       "siteTitle": {
         "description": "Weergegeven op het hoofdscherm en in het browsertabblad.",
         "label": "Titel"
+      },
+      "timezone": {
+        "description": "Alle tijden worden getoond en gepland in deze tijdzone, op elk apparaat.",
+        "invalid": "Onbekende tijdzone.",
+        "label": "Tijdzone",
+        "notice": "Tijdzone niet geconfigureerd",
+        "system": "Tijdzone systeem ({timezone})",
+        "systemUnknown": "Tijdzone systeem",
+        "warning": "Nog niet geconfigureerd. Selecteer de tijdzone van jouw locatie en sla deze op."
       },
       "title": "Locatie"
     },
@@ -1079,10 +1156,17 @@
         "backup": {
           "action": "Download backup...",
           "confirmationButton": "Download backup",
-          "confirmationText": "Download het database bestand.",
-          "description": "Backup je data naar een bestand. Dit bestand kan gebruikt worden om je data te herstellen in geval van een systeemfout.",
+          "confirmationText": "Download een bestand met al jouw data.",
+          "description": "Sla al je data op in een bestand. Dit bestand bevat de wachtwoorden en toegangstokens van al jouw apparaten en diensten.",
+          "encrypt": "Backup versleutelen",
+          "encryptAdminPassword": "Beveiligd met je administrator wachtwoord. Dit wachtwoord is vereist voor het herstellen van de backup.",
+          "encryptBackupPassword": "Beveiligd met onderstaand wachtwoord. Dit wachtwoord is vereist voor het herstellen van de backup.",
+          "encryptDisabled": "Het bestand bevat je wachtwoorden en toegangstokens in leesbare vorm.",
           "title": "Backup"
         },
+        "backupPassword": "Backupwachtwoord",
+        "backupPasswordRepeat": "Herhaal wachtwoord",
+        "backupPasswordSpaces": "Wachtwoord mag niet beginnen of eindigen met een spatie.",
         "cancel": "Annuleer",
         "description": "Maak een back-up van uw gegevens, herstel ze en reset ze. Handig als u uw gegevens naar een ander systeem wilt verplaatsen.",
         "note": "Let op: alle bovenstaande acties hebben alleen impact op je databasedata. Het evcc.yaml configuratiebestand blijft onveranderd.",
@@ -1091,7 +1175,7 @@
           "confirmationButton": "Reset & herstart",
           "confirmationText": "Deze actie zal de geselecteerde data permanent verwijderen. Controleer of je eerst de backup gedownload hebt.",
           "description": "Heeft u problemen met de configuratie en wilt u opnieuw starten? Verwijder alle data en begin opnieuw.",
-          "remote": "Toegang op afstand",
+          "remote": "Externe toegang",
           "remoteDescription": "Verwijdert de configuratie en referenties.",
           "sessions": "Laadsessies",
           "sessionsDescription": "Verwijdert je laadsessie historie.",
@@ -1101,8 +1185,10 @@
         },
         "restore": {
           "action": "Herstel...",
+          "backupPasswordHelp": "De backup is versleuteld. Voer het wachtwoord in dat gebruikt is bij het maken van de backup.",
+          "backupPasswordInvalid": "Backupwachtwoord is incorrect.",
           "confirmationButton": "Herstel en herstart",
-          "confirmationText": "Dit zal de complete database overschrijven. Controleer eerst of u een backup heeft gedownload.",
+          "confirmationText": "Dit zal de complete database overschrijven.",
           "description": "Herstel uw data vanuit een backupbestand. Dit zal uw huidige data overschrijven.",
           "labelFile": "Backupbestand",
           "title": "Herstel"
@@ -1203,6 +1289,13 @@
       "description": "Het delen van je data helpt om evcc te verbeteren. Uw privacy is belangrijk voor ons en deelname is geheel optioneel.",
       "title": "Telemetrie"
     },
+    "tempsensor": {
+      "generic": "Algemene integraties",
+      "specific": "Specifieke integraties",
+      "template": "Fabrikant",
+      "titleAdd": "Temperatuursensor Toevoegen",
+      "titleEdit": "Temperatuursensor Wijzigen"
+    },
     "title": {
       "description": "Wordt weergegeven op het hoofdscherm en op het browsertabblad.",
       "label": "Titel",
@@ -1228,7 +1321,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Lading",
       "charged": "Geladen",
+      "discharge": "Ontlading",
       "discharged": "Ontladen"
     },
     "consumers": {
@@ -1272,15 +1367,16 @@
       }
     },
     "empty": {
-      "description": "Geen energiedata voor deze periode.",
-      "descriptionCurrent": "Nog geen energie data. Waarden verschijnen zodra de eerste metingen zijn opgeslagen.",
-      "showCurrent": "Bekijk huidige periode"
+      "description": "Geen energiegegevens voor deze periode.",
+      "descriptionCurrent": "Nog geen energiegegevens. Waarden verschijnen zodra de eerste metingen zijn opgeslagen.",
+      "showCurrent": "Toon huidige periode"
     },
     "flow": {
       "battery": "Batterij",
       "batteryCharge": "Batterijniveau",
       "batteryDischarge": "Batterij ontladen",
       "charging": "Laden",
+      "directUse": "Zelfconsumptie",
       "export": "Netinjectie",
       "grid": "Netafname",
       "heating": "Verwarming",
@@ -1288,6 +1384,7 @@
       "overview": "Overzicht",
       "pv": "Productie",
       "title": "Energiestroom",
+      "totalConsumption": "Totaalverbruik",
       "usage": "Verbruik",
       "withdrawal": "Afname"
     },
@@ -1347,16 +1444,16 @@
     "stat": {
       "autarky": "Zelfvoorziening",
       "co2Saved": "CO₂ bespaard",
-      "co2SavedTooltip": "Vergeleken met het afnemen van de verbruikte {energy} van het net.",
+      "co2SavedTooltip": "Vergeleken met {energy} bij de gemiddelde CO₂-intensiteit van het net in deze periode.",
       "configure": "Nu configureren",
       "fromGrid": "{value} van het net",
       "noCo2": "Geen CO₂-gegevens.",
       "noPrice": "Geen prijsgegevens.",
       "savings": "Besparing",
-      "savingsTooltip": "Vergeleken met het inkopen van de verbruikte {energy} van het net.",
+      "savingsTooltip": "Vergeleken met {energy} tegen de gemiddelde netprijs van deze periode.",
       "versus": "{value} vs. {reference}"
     },
-    "summary": "Samenvatting",
+    "summary": "Overzicht",
     "title": "Energie"
   },
   "footer": {
@@ -1364,9 +1461,9 @@
       "greenEnergy": "Zon",
       "greenEnergySub1": "geladen met evcc",
       "greenEnergySub2": "sinds oktober 2022",
-      "greenShare": "Aandeel zonne-energie",
-      "greenShareSub1": "stroom geleverd door",
-      "greenShareSub2": "zonne-energie en thuisbatterij",
+      "greenShare": "Zelfvoorzienendheid",
+      "greenShareSub1": "aandeel in",
+      "greenShareSub2": "zelf opgewekte energie",
       "power": "Laadvermogen",
       "powerSub1": "{activeClients} van {totalClients} deelnemers",
       "powerSub2": "laden.",
@@ -1710,6 +1807,8 @@
     "heatingStatus": {
       "charging": "Bezig met verwarmen…",
       "connected": "Stand-by.",
+      "feedinPriorityPausing": "Verwarming gepauzeerd om netexport te maximaliseren.",
+      "feedinPriorityReducing": "Verwarming tot minimum gereduceerd om netexport te maximaliseren.",
       "minTemp": "Minimale verwarming tot {temp}.",
       "suggestionStartTooltip": "De optimizer beveelt aan om nu te verwarmen.",
       "suggestionStopTooltip": "De optimizer beveelt aan om het verwarmen te pauzeren.",
@@ -1915,9 +2014,10 @@
       "disconnected": "Niet verbonden.",
       "feedinPriorityNextStart": "Hoge terugleververgoeding start over {duration}.",
       "feedinPriorityPausing": "Zonne opladen gepauzeerd om terugleveren te maximaliseren.",
+      "feedinPriorityReducing": "Laden tot minimum gereduceerd om netexport te maximaliseren.",
       "finished": "Beëindigd.",
       "minCharge": "Minimaal opladen naar {soc}.",
-      "optimizerControlledTooltip": "Automatische controle. De optimizer start en stopt het opladen.",
+      "optimizerControlledTooltip": "Automatisch beheer. De optimizer start en stopt het opladen.",
       "pvDisable": "Onvoldoende PV overschot. Laden wordt binnenkort gepauzeerd.",
       "pvEnable": "Voldoende PV overschot beschikbaar. Laden wordt binnenkort gestart.",
       "scale1p": "Wordt gereduceerd naar laden op 1 fase.",
@@ -1930,6 +2030,7 @@
       "vehicleLimit": "Voertuiglimiet",
       "vehicleLimitReached": "Voertuiglimiet bereikt.",
       "waitForAuthorization": "Verbonden. Wachten op autorisatie…",
+      "waitForCharger": "Verbonden. Wachten op lader…",
       "waitForVehicle": "Klaar. Wachten op voertuig…",
       "welcome": "Korte initiële laadsessie om de verbinding te controleren."
     },
@@ -1962,6 +2063,7 @@
       "dismiss": "Afwijzen",
       "legacyTariffs": "Er wordt een verouderde tariefconfiguratie gebruikt.",
       "progress": "{done} uit {total} voltooid",
+      "suggestions": "1 suggestie | {count} suggesties",
       "title": "Jouw configuratie"
     },
     "control": {
@@ -2216,8 +2318,13 @@
     "activeHoursLabel": "Actieve tijd",
     "batteryDescription": "Ontlaadt de thuis accu naar het net wanneer de teruglever verhouding hoog is.",
     "description": "Pauzeert het opladen als terugleveren aan het net veel oplevert.",
+    "descriptionAlwaysCharge": "Reduceert het laden tot een minimum tijdens hoge energieprijzen om prioriteit te geven aan winstgevende netexport. Het laden wordt niet gepauzeerd wanneer “Altijd laden” is geactiveerd.",
+    "descriptionAlwaysChargeHeating": "Reduceert het verwarmen tot een minimum tijdens hoge energieprijzen om prioriteit te geven aan winstgevende netexport. Het verwarmen wordt niet gepauzeerd wanneer “Altijd verwarmen” is geactiveerd.",
+    "descriptionHeating": "Pauzeert het verwarmen tijdens hoge energieprijzen om prioriteit te geven aan winstgevende netexport.",
+    "pausedHoursLabel": "Gepauzeerd",
     "priceLabel": "Teruglevertarief",
     "priceLimit": "Terugleverprijs limiet",
+    "reducedHoursLabel": "Gereduceerd",
     "resetWarning": "Er is geen dynamisch teruglevertarief ingesteld. Er is echter nog steeds een limiet van {limit}. Configuratie opschonen?",
     "title": "Teruglever prioriteit"
   },

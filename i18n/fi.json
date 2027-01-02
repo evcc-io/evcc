@@ -33,7 +33,10 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Varauskykytieto puuttuu.",
       "charging": "lataa",
+      "co2": "⌀ CO₂",
+      "configure": "Määritä nyt",
       "discharging": "käytetään",
       "energy": "Energia",
       "gridCharge": "lataus verkosta",
@@ -41,7 +44,10 @@
       "holdCharge": "lataus estetty",
       "holdDischarge": "purku estetty",
       "ofTotal": "{total}:sta",
+      "perKWh": "/kWh",
       "power": "Teho",
+      "price": "⌀ Hinta",
+      "pvShare": "Aurinkotuotanto",
       "soc": "Varaus"
     },
     "combined": "Yhdistetty",
@@ -179,8 +185,9 @@
       "meterNone": "Ei mittaria",
       "meterSelectionHelpDedicatedMeter": "Lisää olemassa oleva mittari alla määriteltyyn piiriin.",
       "meterSelectionHelpGridMeter": "Käyttää olemassa olevaa verkon syöttömittaria.",
-      "meterSelectionHelpNoMeter": "Käytetään kaikkien latauspisteiden yhteiskulutusta.",
+      "meterSelectionHelpNoMeter": "Ilman mittarointia, kuormituksena käytetään kaikkien latauspisteiden, lämmittimien ja alipiirien yhteiskulutusta.",
       "meterSelectionLabel": "Mittarin valinta",
+      "meterSelectionWarningNoMeter": "Talon kulutusta ei sisällytetty, joten rajat voivat ylittyä. Päävirtapiirille suositellaan painokkaasti mittarointia.",
       "parentCircuit": "Ylempi virtapiiri",
       "template": "Virtapiiri",
       "titleAdd": "Lisää virtapiiri",
@@ -202,6 +209,8 @@
       "meterGrid": "Sähköverkko",
       "moveHere": "Siirrä tähän",
       "notAssigned": "Ei liitetty",
+      "peakLimit": "Verkon huipputehoraja",
+      "restartRequired": "Vaaditaan uudelleenkäynnistys.",
       "selectAssign": "Napauta ryhmää liittääksesi {title}.",
       "selectMove": "Napauta ryhmää siirtääksesi kohteen {title} siihen tai ryhmittämättömiä poistaaksesi sen ryhmästä.",
       "title": "Kuormanhallinta",
@@ -291,13 +300,17 @@
       "identifier": "RFID-tunniste",
       "loginBlocked": "Sisäänkirjoitumisyritysten raja saavutettu",
       "max": "maksimi",
+      "maxACPower": "Maks. AC-teho",
+      "maxChargePower": "Maks. latausteho",
       "maxCurrent": "Maks. virta",
+      "maxDischargePower": "Maks. purkuteho",
       "maxPower": "Maks. teho",
       "messengers": "Palvelut",
       "no": "ei",
       "odometer": "Matkamittari",
       "org": "Organisaatio",
       "outdoorTemp": "Ulkolämpötila",
+      "peakLimit": "Verkon huipputehoraja",
       "phaseCurrents": "Virta",
       "phasePowers": "Teho",
       "phaseVoltages": "Jännite",
@@ -376,6 +389,7 @@
       "configuredDevices": "Määritellyt laitteet",
       "description": "Konfiguraatio, jonka avulla evcc voi kommunikoida muiden EEBUS-yhteensopivien laitteiden kanssa, kuten laturit tai sähköverkko-operaattorin hallintalaitteet. Kaikki tarvittavat yhteydenmuodostukset ja yhteyssertifikaatin luonti tehdään automaattisesti ensimmäisessä käynnistyksessä.",
       "descriptionAdvanced": "Muutoksia ei tarvita. Tee muutoksia näihin asetuksiin vain jos todella tiedät mitä olet tekemässä. Jos muutat SHIP-ID:tä tai sertifikaatteja sinun tulee parittaa laitteesi uudelleen.",
+      "disabled": "EEBUS on poistettu käytöstä ({flag}). Laitteet eivät voi muodostaa yhteyttä.",
       "interfaces": "Verkkoyhteydet",
       "interfacesHelp": "Rajaa verkkoyhteyksiä, joita EEBUS voi käyttää, jotta vältytään kommunikointiongelmilta. Jätä tyhjäksi käyttääksesi kaikki verkkoyhteyksiä. Yksi laite per rivi.",
       "noConfiguredDevices": "SKI-laitteita ei ole määritelty.",
@@ -407,6 +421,8 @@
     "form": {
       "danger": "Vaara",
       "deprecated": "vanhentunut",
+      "deviceValue": "Laitteen arvo",
+      "deviceValueHint": "käytetään, jos tyhjä",
       "durationUnit": "Aikayksikkö {label}:lle",
       "example": "Esimerkiksi",
       "optional": "valinnainen"
@@ -421,6 +437,7 @@
       "change": "Muuta",
       "clear": "Tyhjennä",
       "close": "Sulje",
+      "configured": "Määritetty",
       "confirmDisable": "Poista tämä laite käytöstä? Laitetta ei huomioida seuraavan käynnistyksen jälkeen.",
       "confirmEnable": "Ota laite uudelleen käyttöön?",
       "confirmSave": "Asetuksien muutoksia on tallentamatta. Tallennetaanko nyt heti?",
@@ -433,6 +450,8 @@
       "disable": "Poista käytöstä",
       "disabled": "ei käytössä",
       "dismiss": "Ohita",
+      "dismissAll": "Ohita kaikki",
+      "dismissed": "Ohitettu",
       "docsLink": "Katso dokumentaatio.",
       "dragHandle": "Kahva",
       "dragItem": "Raahattavissa: {title}",
@@ -473,6 +492,8 @@
     },
     "hems": {
       "changeConfirm": "Nykyinen määritys poistetaan. Jatka?",
+      "countryHint": "Riippuen asennuksen sijaintimaasta saatavana voi olla lisätoimintoja.",
+      "countryHintLink": "Määritä asennusmaa",
       "csv": {
         "created": "Luotu",
         "finished": "Valmis",
@@ -492,6 +513,16 @@
       "integrations": "Integraatiot",
       "lastEvent": "Viimeisin {timeAgo}.",
       "noEvents": "Ei vielä tallennettuja tapahtumia.",
+      "peakLimit": "Sähköverkon tuontihuippu",
+      "peakLimitBelow": "Kaikkina päivinä tässä kuussa ollaan alle rajan.",
+      "peakLimitCircuitHint": "Kuormituksenhallinta täytyy määrittää.",
+      "peakLimitCircuitHintLink": "Määritä",
+      "peakLimitDayMax": "max {power}",
+      "peakLimitDescription": "Tehomaksussa osa siirtomaksusta perustuu kuukauden korkeimman 15 minuutin kulutushuippuun. Latauspisteiden ja lämmittimien tehoa alennettaan pysymään tämän rajan alapuolella. Jos se ylittyy, uusi tehohuippu pätee loppukuun, koska laskutus perustuu jokatapauksessa sille. Välitön-tila ei huomioi rajaa ja voi ylittää tehohuippurajan.",
+      "peakLimitExceeded": "Raja ylitettiin tässä kuussa.",
+      "peakLimitExceededDetail": "Raja ylitettiin {date}. Sitä on nostettu {power}:een kuun loppuun asti.",
+      "peakLimitHint": "Rajoitettaa latausta ja lämmitystehoa välttääkseen tehohuiput.",
+      "peakLimitIncomplete": "Joiltakin tästä kuusta ei löydy kulutustietoja.",
       "recordedEvents": "Tallennetut tapahtumat",
       "staticLimits": "Kiinteät rajat",
       "template": "Integraatio",
@@ -508,7 +539,7 @@
     "influx": {
       "description": "Kirjoittaa kulutustiedot ja muut mittaukset InfluxDB:hen. Käytä Grafanaa tai muita työkaluja tietojen visualisointiin.",
       "descriptionToken": "Tarkista InfluxDB-dokumentaatiosta, kuinka voit luoda sellaisen. https://docs.influxdata.com/influxdb/v2/admin/",
-      "labelBucket": "Bucket",
+      "labelBucket": "Tietosäilö (Bucket)",
       "labelCheckInsecure": "Salli itse allekirjoitetut varmenteet",
       "labelDatabase": "Tietokanta",
       "labelInsecure": "Varmenteen vahvistaminen",
@@ -519,7 +550,7 @@
       "labelUser": "Käyttäjätunnus",
       "title": "InfluxDB",
       "v1Support": "Tarvitsetko tukea InfluxDB 1.x:lle?",
-      "v2Support": "Takaisin InfluxDB 2.x:ään"
+      "v2Support": "Takaisin InfluxDB 2+:ään"
     },
     "loadpoint": {
       "addCharger": {
@@ -527,6 +558,7 @@
         "heating": "Lisää lämmityslaite"
       },
       "addMeter": "Lisää mittari",
+      "addTempSensor": "Lisää lämpötila-anturi",
       "advancedConfig": "Lisäasetukset",
       "cancel": "Peruuta",
       "chargerError": {
@@ -577,7 +609,7 @@
           "description": "Mennyt kulutus on riippuvainen ulkolämpötilasta. Lämmityslaitteille, kuten lämpöpumpuille.",
           "label": "Lämpötila"
         },
-        "title": "Vaadi ennuste",
+        "title": "Kulutusennuste",
         "weekday": {
           "description": "Viikonpäivän keskiarvo. Laitteille, joilla on viikkoaikataulu, kuten mahdollisesti lämminvesivaraaja tai allaslämmitys.",
           "label": "Viikonpäivä"
@@ -621,6 +653,8 @@
       "save": "Tallenna",
       "solarShareReset": "Poista tehokynnykset",
       "solarTitle": "Ylijäämäisen aurinkotuotannon käyttö",
+      "tempSensorHelp": "Ulkoinen anturi. Korvaa laitteen antaman lämpötilan.",
+      "tempSensorLabel": "Erillinen lämpötila-anturi",
       "temperatureRangeHelp": "Näkymäasetus lämpötila-asteikolle. Ei vaikuta ohjaukseen.",
       "temperatureRangeTitle": "Lämpötila-alue",
       "thresholdDisableDelayHelp": "Pysähtyy, kun ei ole saatavilla tarpeeksi ylijäämää {delay} ajaksi.",
@@ -802,13 +836,19 @@
       "delayHint": "Valinnainen odotusaika ennen jokaista rekisterilukua. Tarvitaan vain hitaasti vastaaville laitteille.",
       "device": "Laitenimi",
       "deviceHint": "Esim. /dev/ttyUSB0",
+      "encryption": "Salaus",
+      "encryptionHintNone": "Salaamaton yhteys. Käytössä useimmissa laitteissa.",
+      "encryptionHintTls": "Salattu yhteys. Hyväksyy kaikki laitevarmenteet, myös itse allekirjoitetut.",
+      "encryptionHintVerified": "Salattu yhteys. Järjestelmän on luotettava laitteen varmenteeseen.",
+      "encryptionValueNone": "Ei salausta",
+      "encryptionValueVerified": "TLS, varmennettu",
       "host": "IP-osoite tai verkkotunnus",
       "hostHint": "Esim. 192.0.2.2",
       "id": "Modbus ID",
       "port": "Portti",
       "protocol": "Modbus-protokolla",
       "protocolHintRtu": "RS485-yhteys Ethernet-sovittimen kautta ilman protokollamuunnosta.",
-      "protocolHintTcp": "Laitteessa on sisäänrakennettu LAN/WiFi-tuki tai RS485-yhteydessä Ethernet-sovittimen kautta ilman protokollamuunnosta.",
+      "protocolHintTcp": "Laitteessa on sisäänrakennettu LAN/WiFi-tuki tai se on yhdistetty RS485–Ethernet-sovittimella, joka tekee protokollamuunnoksen.",
       "protocolValueRtu": "RTU",
       "protocolValueTcp": "TCP",
       "timeout": "Ei vastaa",
@@ -866,8 +906,15 @@
       "warningUrlPath": "URL ei yleensä sisällä polkua. Oletko varma, että asetus on oikein?"
     },
     "ocpp": {
+      "addForwarding": "Lisää välitys",
+      "disabled": "OCPP-palvelin on poistettu käytöstä ({flag}). Laturit eivät voi muodostaa yhteyttä.",
+      "forwardingStatus": {
+        "connected": "Yhdistetty",
+        "connecting": "Yhdistetään",
+        "waiting": "Odottaa asemaa"
+      },
       "noChargers": "Ei havaittu OCPP-latureita.",
-      "stations": "Asemien tunnisteet",
+      "stations": "OCPP-laturit",
       "stationsHelp": "Määritetyt ja tunnistetut OCPP-laturit. Paikallisen ohjauksen lisäksi voit välittää viestit ulkoiselle palvelimelle (esim. laskutuksen vuoksi).",
       "status": {
         "configured": "Ei yhteyttä",
@@ -875,15 +922,27 @@
         "unknown": "Tuntematon"
       },
       "title": "OCPP-palvelin",
+      "unassigned": "Määrittämätön",
       "url": "Palvelimen URL",
       "urlHelp": "Kopioi tämä URL laturisi asetuksiin. Tarkista laturivalmistajan ohjeista yksityiskohdat. Laturin odotetaan lisäävän URL-osoitteeseen yksilöllinen tunnus (aseman ID). Joissain harvoissa tapauksissa sinun täytyy käsin lisätä tämä tunnus. Esim: `{url}`"
     },
     "ocppforwarder": {
-      "description": "Välitä tämän laturin OCPP-viestit ulkoiselle palvelimelle (laskutusalusta, DSO, jne) evcc:n lisäksi.",
+      "description": "Välitä tämän laturin OCPP-viestit ulkoiselle palvelimelle, esimerkiksi laskutusalustalle tai tilastointipalveluun.",
       "editTitle": "OCPP-välitys",
       "labelCaCert": "Palvelimen varmenne (CA)",
       "labelCheckInsecure": "Salli itsemuodostetut varmenteet",
       "labelInsecure": "Varmenteen varmistus",
+      "mode": {
+        "authorize": "Valtuuta",
+        "control": "Ohjaus",
+        "help": {
+          "authorize": "Maksukorttilaskutusta (RFID) varten. Palvelin hyväksyy erikseen jokaisen latauksen ja tallentaa sen. Se ei voi kuitenkaan lähettää laturille ohjauskomentoja.",
+          "control": "Etähallittujen latureiden operaattoreita varten. Palvelin hyväksyy ja tallentaa lataustapahtumat, ja voi lähettää ohjauskomentoja, kuten aloita, pysäytä ja määritysmuutoksia. Nämä ohjauskomennot voivat olla paikallisen ohjauksen kanssa ristiriidassa.",
+          "report": "Tilastointia ja raportointia varten. Palvelin saa kaikki lataustiedot, mutta ei voi hyväksyä latauksia eikä lähettää ohjauskomentoja."
+        },
+        "label": "Käyttöoikeus",
+        "report": "Raportointi"
+      },
       "password": "Salasana",
       "passwordHelp": "HTTP-perus-autentikointia varten välitettävälle palvelimelle.",
       "status": "Tila",
@@ -972,11 +1031,14 @@
       "noClients": "Ei vielä etäyhteysasiakkaita. Kukaan ei vielä voi kirjautua etänä.",
       "password": "Salasana",
       "passwordOnce": "Tämä salasana näytetään vain kerran. Skannaa QR-koodi tai kopioi se, sillä et voi nähdä sitä enää uudelleen.",
+      "print": "Tulosta / PDF",
       "privacy": "Ottamalla tämän ominaisuuden käyttöön, hyväksyt {0}.",
       "privacyLink": "yksityisyyskäytäntömme",
       "qrInstall": "Asenna evcc-sovellus {ios}:sta tai {android}:sta.",
       "qrScan": "Skannaa koodi puhelimesi kameralla yhdistääksesi. Klikkaa linkkiä, jos jo käytät puhelimesi kameraa.",
       "removeClient": "Poista etäyhteysasiakas",
+      "required": "Tämä laite vaatii etäyhteyden.",
+      "requiredEnable": "Ota etäyhteys käyttöön.",
       "title": "Etäyhteys",
       "url": "Julkinen URL-osoite",
       "username": "Käyttäjätunnus"
@@ -1034,9 +1096,27 @@
         },
         "label": "Sähköverkkoliittymä"
       },
+      "location": {
+        "description": "Tunnistaa, mikä ajoneuvo on kotona. Käytetään ehdotuksena tariffeille ja ennusteille. Osoitehaku: {provider}.",
+        "label": "Sijainti",
+        "map": "Kartta",
+        "placeholder": "Osoite tai koordinaatit",
+        "radius": "Enintään {distance} päässä olevien ajoneuvojen katsotaan olevan kotona.",
+        "showMap": "Näytä kartalla",
+        "unresolved": "Valitse ehdotus tai syötä koordinaatit."
+      },
       "siteTitle": {
         "description": "Näytetään päänäkymässä ja selaimen välilehden otsikossa.",
         "label": "Otsikko"
+      },
+      "timezone": {
+        "description": "Kaikki ajat näytetään ja ajastetaan tässä aikavyöhykkeessä jokaisella laitteella.",
+        "invalid": "Tuntematon aikavyöhyke.",
+        "label": "Aikavyöhyke",
+        "notice": "Aikavyöhyke puuttuu",
+        "system": "Järjestelmän aikavyöhyke ({timezone})",
+        "systemUnknown": "Järjestelmän aikavyöhyke",
+        "warning": "Ei vielä asetettu. Valitse paikkasi aikavyöhyke ja tallenna."
       },
       "title": "Paikka"
     },
@@ -1077,8 +1157,15 @@
           "confirmationButton": "Lataa varmuuskopio",
           "confirmationText": "Lataa tietokantatiedosto.",
           "description": "Varmuuskopioi tietosi. Tätä tiedostoa voidaan käyttää palauttamaan tietosi järjestelmävirheen jälkeen.",
+          "encrypt": "Salaa varmuuskopio",
+          "encryptAdminPassword": "Suojattu pääkäyttäjän salasanallasi. Tarvitset tämän salasanan varmuuskopion palauttamiseen.",
+          "encryptBackupPassword": "Suojattu alla olevalla salasanalla. Tarvitset tämän salasanan varmuuskopion palauttamiseen.",
+          "encryptDisabled": "Tiedosto sisältää salasanasi ja käyttöoikeustunnuksesi luettavassa muodossa.",
           "title": "Varmuuskopio"
         },
+        "backupPassword": "Varmuuskopion salasana",
+        "backupPasswordRepeat": "Toista salasana",
+        "backupPasswordSpaces": "Salasana ei saa alkaa välilyönnillä eikä päättyä välilyöntiin.",
         "cancel": "Peruuta",
         "description": "Varmuuskopioi, palauta ja nollaa tietosi. Toiminnoista on hyötyä, jos haluat siirtää tietosi toiseen järjestelmään.",
         "note": "Huomioi: Kaikki ylläolevat toiminnut vaikuttavat vain tietokannassa oleviin tietoihin. evcc.yaml-tiedoston määrittelyt pysyvät muuttumattomina.",
@@ -1097,6 +1184,8 @@
         },
         "restore": {
           "action": "Palauta...",
+          "backupPasswordHelp": "Varmuuskopio on salattu. Syötä salasana, jota käytettiin sitä luotaessa.",
+          "backupPasswordInvalid": "Varmuuskopion salasana on väärin.",
           "confirmationButton": "Palauta ja uudelleenkäynnistä",
           "confirmationText": "Tämä ylikirjoittaa kaikki tietokannassa olevat tiedot. Varmista, että olet ensin ladannut tietojen varmuuskopion.",
           "description": "Palauta tietosi varmuuskopiotiedostosta. Tämä ylikirjoittaa kaikki tietosi.",
@@ -1199,6 +1288,13 @@
       "description": "Määritä tiedon jakamisesta ja auta parantamaan evcc:tä. Yksityisyytesi on meille tärkeää ja osallistuminen on vapaaehtoista.",
       "title": "Telemetria"
     },
+    "tempsensor": {
+      "generic": "Yleiset integraatiot",
+      "specific": "Erityisintegraatiot",
+      "template": "Valmistaja",
+      "titleAdd": "Lisää lämpötila-anturi",
+      "titleEdit": "Muokkaa lämpötila-anturia"
+    },
     "title": {
       "description": "Näytetään pääikkunassa ja selaimen välilehdessä.",
       "label": "Otsikko",
@@ -1224,7 +1320,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Lataus",
       "charged": "Ladattu",
+      "discharge": "Purku",
       "discharged": "Purettu"
     },
     "consumers": {
@@ -1242,21 +1340,38 @@
         "energy": "ladattu",
         "returnEnergy": "käytetty"
       },
+      "consumer": {
+        "energy": "Kulutettu"
+      },
       "grid": {
         "energy": "käytetty verkosta",
         "returnEnergy": "syötetty verkkoon"
       },
+      "heating": {
+        "energy": "Kulutettu"
+      },
+      "loadpoint": {
+        "energy": "Ladattu"
+      },
       "meter": {
         "energy": "Energia",
         "returnEnergy": "Energia (käänteinen)"
+      },
+      "pv": {
+        "energy": "Tuotettu"
       }
     },
-    "empty": "Ei energiatietoja saatavilla tähän aikasarjaan.",
+    "empty": {
+      "description": "Tälle ajanjaksolle ei ole energiatietoja.",
+      "descriptionCurrent": "Energiatietoja ei ole vielä. Arvot näkyvät, kun ensimmäiset mittaukset on tallennettu.",
+      "showCurrent": "Näytä nykyinen jakso"
+    },
     "flow": {
       "battery": "Akku",
       "batteryCharge": "Akun lataus",
       "batteryDischarge": "Akun purku",
       "charging": "Lataus",
+      "directUse": "Suora käyttö",
       "export": "Sähköverkkoon vienti",
       "grid": "Sähköverkon kulutus",
       "heating": "Lämmitys",
@@ -1264,6 +1379,7 @@
       "overview": "Yleisnäkymä",
       "pv": "Tuotanto",
       "title": "Energiavirta",
+      "totalConsumption": "Kokonaiskulutus",
       "usage": "Käyttö",
       "withdrawal": "Hankinta"
     },
@@ -1302,6 +1418,7 @@
     },
     "socTemp": {
       "charged": "ladattu",
+      "power": "Teho",
       "soc": "varaus",
       "temperature": "lämpötila",
       "used": "kulutettu"
@@ -1331,6 +1448,7 @@
       "savingsTooltip": "Verrattuna siihen, että kulutettu {energy} olisi ostettu sähköverkosta.",
       "versus": "{value} vrt. {reference}"
     },
+    "summary": "Yhteenveto",
     "title": "Energia"
   },
   "footer": {
@@ -1442,6 +1560,7 @@
     "price": {
       "average": "Keskimääräinen",
       "constant": "Hinta",
+      "estimate": "arvio",
       "lowestHour": "Edullisin tunti",
       "range": "Vaihteluväli"
     },
@@ -1473,6 +1592,7 @@
     "cancel": "Peruuta",
     "download": "Lataa",
     "error": "Virhe",
+    "loading": "Ladataan",
     "none": "ei mitään",
     "note": "Huomautus:",
     "warning": "Varoitus"
@@ -1624,7 +1744,7 @@
         "continuousPriceDescription": "Valitsee halvimman yhtenäisen aikajakson.",
         "disabledDescription": "Vaatii muuttuvan sähköhinnan tai CO₂-ennusteen.",
         "label": "Optimointi",
-        "optimizerDescription": "{optimizer} valitsee halvimmat hetket. Voi aiheuttaa useita aloituksia ja lopetuksia."
+        "optimizerDescription": "Halvimmat hetket valitsee aina {optimizer}, mikä voi keskeyttää latauksen. Jos haluat jatkuvan latauksen, rajaa automaattiohjaus vaihtoehtoon \"Kotiakku\"."
       },
       "planNumber": "Suunnitelma {number}",
       "precondition": {
@@ -1641,7 +1761,8 @@
       "repeatingPlans": "Toistuvat suunnitelmat",
       "selectAll": "Valitse kaikki",
       "strategy": {
-        "label": "Strategia"
+        "label": "Strategia",
+        "optimizerHint": "{optimizer} ei vielä huomioi optimointiasetusta ja valitsee aina halvimmat ajankohdat. Rajoita automaattinen ohjaus vaihtoehtoon “Kotiakku”, jos tarvitset sitä."
       },
       "time": "Aika",
       "title": "Suunnitelma",
@@ -1681,6 +1802,8 @@
     "heatingStatus": {
       "charging": "Lämmitys…",
       "connected": "Valmiustila.",
+      "feedinPriorityPausing": "Lämmitys tauolla, jotta sähkön myynti verkkoon voidaan maksimoida.",
+      "feedinPriorityReducing": "Lämmitys rajoitettu minimiin, jotta sähkön myynti verkkoon voidaan maksimoida.",
       "minTemp": "Vähimmäislämmitys {temp}:een.",
       "suggestionStartTooltip": "Optimoija suosittelee lämmitystä nyt.",
       "suggestionStopTooltip": "Optimoija suosittelee keskeyttämään lämmityksen.",
@@ -1875,7 +1998,7 @@
       "batteryBoostHold": "Akkukäyttö lukittu. Tehostusta ei saatavilla.",
       "charging": "Lataa…",
       "cheapEnergyCharging": "Edullista energiaa saatavilla.",
-      "cheapEnergyNextStart": "Energia on edullista {duration} ajan.",
+      "cheapEnergyNextStart": "Edullista energiaa {duration} kuluttua.",
       "cheapEnergySet": "Hintaraja asetettu.",
       "cleanEnergyCharging": "Puhdasta energiaa saatavilla.",
       "cleanEnergyNextStart": "Puhdasta energiaa {duration} kuluessa.",
@@ -1886,6 +2009,7 @@
       "disconnected": "Irroitettu.",
       "feedinPriorityNextStart": "Korkea tuotannon verkkoon myyntihinta alkaa {duration}.",
       "feedinPriorityPausing": "Aurinkoenergialataus tauolla, jotta sähkön myynti verkkoon voidaan maksimoida.",
+      "feedinPriorityReducing": "Lataus rajoitettu minimiin, jotta sähkön myynti verkkoon voidaan maksimoida.",
       "finished": "Valmis.",
       "minCharge": "Ladataan minimissään {soc}.",
       "optimizerControlledTooltip": "Automaattinen ohjaus. Optimoija käynnistää ja pysäyttää latauksen.",
@@ -1901,6 +2025,7 @@
       "vehicleLimit": "Ajoneuvon latausraja",
       "vehicleLimitReached": "Ajoneuvon raja saavutettu.",
       "waitForAuthorization": "Yhdistetty. Odottaa valtuutusta…",
+      "waitForCharger": "Yhdistetty. Odotetaan laturia…",
       "waitForVehicle": "Valmiina. Odotetaan ajoneuvoa…",
       "welcome": "Lyhyt aloitus lataus yhteyden vahvistamiseksi."
     },
@@ -1933,6 +2058,7 @@
       "dismiss": "Sulje",
       "legacyTariffs": "Vanhaa tariffimääritystä käytössä.",
       "progress": "{done}/{total} valmista",
+      "suggestions": "1 ehdotus | {count} ehdotusta",
       "title": "Viimeistele käyttöönotto"
     },
     "control": {
@@ -2187,8 +2313,13 @@
     "activeHoursLabel": "Aktiivinen aika",
     "batteryDescription": "Purkaa kotiakkua verkkoon, kun sähkön verkkoon myyntihinta on korkea.",
     "description": "Lataus tauotetaan korkean sähkön hinnan aikana, jotta voidaan priorisoida sähkön myyntiä verkkoon.",
+    "descriptionAlwaysCharge": "Lataus rajoitetaan minimiin korkean sähkön hinnan aikana, jotta voidaan priorisoida kannattavaa sähkön myyntiä verkkoon. Latausta ei tauoteta, kun \"Lataa aina\" on päällä.",
+    "descriptionAlwaysChargeHeating": "Lämmitys rajoitetaan minimiin korkean sähkön hinnan aikana, jotta voidaan priorisoida kannattavaa sähkön myyntiä verkkoon. Lämmitystä ei tauoteta, kun \"Lämmitä aina\" on päällä.",
+    "descriptionHeating": "Lämmitys tauotetaan korkean sähkön hinnan aikana, jotta voidaan priorisoida kannattavaa sähkön myyntiä verkkoon.",
+    "pausedHoursLabel": "Tauolla",
     "priceLabel": "Verkkoon myyntihinta",
     "priceLimit": "Verkkoon syöttö rajoite",
+    "reducedHoursLabel": "Rajoitettu",
     "resetWarning": "Dynaamista verkkoon myyntihintaa ei ole määritetty. Kuitenkin on määritetty raja {limit}. Siivotaanko määrityksiäsi?",
     "title": "Verkkoon myynnin priorisointi"
   },

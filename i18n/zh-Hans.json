@@ -33,7 +33,9 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "缺少容量。",
       "charging": "充电中",
+      "configure": "立即配置",
       "discharging": "放电中",
       "energy": "电能",
       "gridCharge": "电网充电中",
@@ -41,7 +43,10 @@
       "holdCharge": "充电已锁定",
       "holdDischarge": "放电已锁定",
       "ofTotal": "/ {total}",
+      "perKWh": "每 kWh",
       "power": "功率",
+      "price": "⌀ 电价",
+      "pvShare": "太阳能",
       "soc": "电池电量"
     },
     "combined": "合计",
@@ -146,11 +151,13 @@
       "template": "制造商",
       "titleAdd": {
         "charging": "添加充电桩",
-        "heating": "添加加热器"
+        "heating": "添加加热器",
+        "switch": "添加可切换插座"
       },
       "titleEdit": {
         "charging": "编辑充电桩",
-        "heating": "编辑加热设备"
+        "heating": "编辑加热设备",
+        "switch": "编辑可切换插座"
       },
       "type": {
         "custom": {
@@ -179,6 +186,7 @@
       "meterSelectionHelpGridMeter": "使用您安装中现有的电网计量表。",
       "meterSelectionHelpNoMeter": "使用所有充电点的总和。",
       "meterSelectionLabel": "计量表选择",
+      "meterSelectionWarningNoMeter": "未包含住宅耗电，因此可能超出限制。强烈建议为根电路使用计量表。",
       "parentCircuit": "上级电路",
       "template": "电路",
       "titleAdd": "添加电路",
@@ -188,10 +196,22 @@
     "circuits": {
       "addMainCircuit": "添加主电路",
       "addSubCircuit": "添加子电路",
+      "assignHere": "分配到此处",
+      "assignmentFailed": "无法保存分配。请重试。",
       "description": "确保连接到同一电路的所有充电点的总和不超过配置的功率和电流限制。电路可以嵌套以构建层级结构。",
+      "destination": "电路 {title}",
+      "dragHint": "拖到电路上，或点按选择。",
+      "dropAssign": "拖放以分配",
+      "dropRemove": "拖放到此处以从电路中移除。",
       "legacyWarning": "新的电路配置可用！在此移除并保存您的配置，以使用新的引导流程。",
       "meterDedicated": "计量表",
       "meterGrid": "电网",
+      "moveHere": "移动到此处",
+      "notAssigned": "未分配",
+      "peakLimit": "电网峰值限制",
+      "restartRequired": "需要重启。",
+      "selectAssign": "点按电路以分配 {title}。",
+      "selectMove": "点按电路以移动 {title}，或点按池以将其移除。",
       "title": "负载管理",
       "usableMeters": "可用的计量表引用"
     },
@@ -224,6 +244,15 @@
       "title": "限发",
       "titleAdd": "添加限发设备",
       "titleEdit": "编辑限发设备"
+    },
+    "deviceRef": {
+      "add": {
+        "charger": "添加充电桩",
+        "meter": "添加计量表",
+        "switch": "添加可切换插座",
+        "tariff": "添加费率"
+      },
+      "noNesting": "嵌套仅限一层。请选择其他选项。"
     },
     "deviceValue": {
       "activeClients": "活跃客户端",
@@ -264,13 +293,17 @@
       "identifier": "RFID 标识符",
       "loginBlocked": "已达登录次数上限",
       "max": "最大",
+      "maxACPower": "最大交流功率",
+      "maxChargePower": "最大充电功率",
       "maxCurrent": "最大电流",
+      "maxDischargePower": "最大放电功率",
       "maxPower": "最大功率",
       "messengers": "服务",
       "no": "否",
       "odometer": "里程表读数",
       "org": "组织",
       "outdoorTemp": "室外温度",
+      "peakLimit": "电网峰值限制",
       "phaseCurrents": "电流",
       "phasePowers": "功率",
       "phaseVoltages": "电压",
@@ -303,8 +336,16 @@
           "returnEnergy": "放电"
         },
         "consumer": {
+          "chargeStatusB": "待机",
+          "chargeStatusC": "加热中",
           "energy": "耗电",
           "returnEnergy": "发电"
+        },
+        "continuous": {
+          "chargeStatusB": "正常",
+          "chargeStatusC": "增强",
+          "dimmed": "已降功率",
+          "enabled": "已增强"
         },
         "grid": {
           "energy": "购电",
@@ -326,6 +367,7 @@
       "auxMeter": "智能耗电设备",
       "batteryStorage": "储能电池",
       "consumer": "耗电设备",
+      "extMeter": "额外计量表",
       "solarSystem": "太阳能系统"
     },
     "editor": {
@@ -340,6 +382,7 @@
       "configuredDevices": "已配置设备",
       "description": "此配置使 evcc 能够与其他 EEBus 设备通信。",
       "descriptionAdvanced": "无需更改。仅在您确实清楚自己在做什么时才进行更改。如果更改 SHIP-ID 或证书，您需要重新配对设备。",
+      "disabled": "EEBUS 已禁用 ({flag})。设备无法连接。",
       "interfaces": "网络接口",
       "interfacesHelp": "限制 EEBus 使用的网络接口，以避免通信问题。留空则使用所有接口。每行一个条目。",
       "noConfiguredDevices": "没有通过 SKI 配置的设备。",
@@ -369,6 +412,8 @@
     "form": {
       "danger": "危险",
       "deprecated": "已弃用",
+      "deviceValue": "设备值",
+      "deviceValueHint": "留空时使用",
       "durationUnit": "{label} 的时间单位",
       "example": "示例",
       "optional": "bucket"
@@ -383,6 +428,7 @@
       "change": "更改",
       "clear": "清除",
       "close": "关闭",
+      "configured": "已配置",
       "confirmDisable": "停用此设备？下次重启后将忽略该设备。",
       "confirmEnable": "重新启用此设备？",
       "confirmSave": "有未保存的更改。是否立即保存？",
@@ -395,6 +441,8 @@
       "disable": "停用",
       "disabled": "已停用",
       "dismiss": "忽略",
+      "dismissAll": "全部忽略",
+      "dismissed": "已忽略",
       "docsLink": "查看文档。",
       "dragHandle": "拖动手柄",
       "dragItem": "可拖动：{title}",
@@ -404,7 +452,7 @@
       "experimental": "实验性",
       "forceEnable": "仍然启用",
       "forceSave": "仍然保存",
-      "fromYamlHint": "evcc.yaml 中的设备不可编辑。",
+      "fromYamlHint": "注意：通过 evcc.yaml 配置。从文件中移除该条目后即可在此编辑。",
       "hideAdvancedSettings": "隐藏高级设置",
       "invalidFileSelected": "所选文件无效",
       "legacy": "旧版",
@@ -435,6 +483,8 @@
     },
     "hems": {
       "changeConfirm": "现有配置将被删除。是否继续？",
+      "countryHint": "根据您所在的位置，可能有更多功能可用。",
+      "countryHintLink": "设置国家",
       "csv": {
         "created": "创建时间",
         "finished": "结束时间",
@@ -454,6 +504,16 @@
       "integrations": "集成",
       "lastEvent": "最近一次：{timeAgo}。",
       "noEvents": "尚未记录任何事件。",
+      "peakLimit": "电网购电峰值",
+      "peakLimitBelow": "本月所有日期均低于限值。",
+      "peakLimitCircuitHint": "必须配置负载管理。",
+      "peakLimitCircuitHintLink": "配置",
+      "peakLimitDayMax": "最大 {power}",
+      "peakLimitDescription": "采用容量电价时，部分电网费用取决于当月最高的 15 分钟电网购电功率。充电点和加热器会降低功率，以保持低于此值。一旦超出，新的峰值将作为限值沿用至月底，因为该峰值无论如何都会计费。快速模式会忽略此限值，并接受更高的峰值。",
+      "peakLimitExceeded": "本月已超出限值。",
+      "peakLimitExceededDetail": "首次超出限值的日期为 {date}。限值已提高至 {power}，直至月底。",
+      "peakLimitHint": "限制充电和加热功率，以避免电网峰值。",
+      "peakLimitIncomplete": "本月部分日期没有数据。",
       "recordedEvents": "已记录事件",
       "staticLimits": "静态限制",
       "template": "集成",
@@ -489,6 +549,7 @@
         "heating": "添加加热设备"
       },
       "addMeter": "添加专用充电桩计量表",
+      "addTempSensor": "添加温度传感器",
       "advancedConfig": "高级配置",
       "cancel": "取消",
       "chargerError": {
@@ -524,6 +585,27 @@
       "defaultModeKeep": "保持不变",
       "defaultModeLabel": "默认模式",
       "delete": "删除",
+      "demandPredictor": {
+        "daily": {
+          "description": "近几天的平均值。适用于每天用电模式相同的设备。",
+          "label": "每日平均"
+        },
+        "defaultGroup": "设备默认",
+        "description": "优化器如何根据过往耗电量预测需求。",
+        "label": "曲线",
+        "noTempTariff": "需要气温预测。",
+        "noTempTariffLink": "添加预测",
+        "profilesGroup": "曲线",
+        "temperature": {
+          "description": "相似室外温度下的过往耗电量。适用于热泵等室内供暖设备。",
+          "label": "温度"
+        },
+        "title": "需求预测",
+        "weekday": {
+          "description": "同一星期几的平均值。适用于按周计划运行的设备，如热水器或泳池加热器。",
+          "label": "星期几"
+        }
+      },
       "electricalSubtitle": "如有疑问，请咨询电工。",
       "electricalTitle": "电气",
       "energyMeterHelp": "如果充电桩没有内置计量表，则需额外添加。",
@@ -562,6 +644,8 @@
       "save": "保存",
       "solarShareReset": "移除阈值",
       "solarTitle": "太阳能余电行为",
+      "tempSensorHelp": "外部传感器。替代设备报告的温度。",
+      "tempSensorLabel": "专用温度传感器",
       "temperatureRangeHelp": "温度条的显示范围。不影响控制。",
       "temperatureRangeTitle": "温度范围",
       "thresholdDisableDelayHelp": "余电不足 {delay} 时停止。",
@@ -743,6 +827,12 @@
       "delayHint": "每次访问寄存器前的可选等待时间。仅适用于响应较慢的设备。",
       "device": "设备名称",
       "deviceHint": "例如: /dev/ttyUSB0",
+      "encryption": "加密",
+      "encryptionHintNone": "未加密连接。大多数设备使用此方式。",
+      "encryptionHintTls": "加密连接。接受任何设备证书，包括自签名证书。",
+      "encryptionHintVerified": "加密连接。设备证书必须受系统信任。",
+      "encryptionValueNone": "无",
+      "encryptionValueVerified": "TLS，已验证",
       "host": "IP 地址或主机名",
       "hostHint": "例如: 192.0.2.2",
       "id": "Modbus ID",
@@ -807,6 +897,13 @@
       "warningUrlPath": "该 URL 通常不需要路径。确定正确吗？"
     },
     "ocpp": {
+      "addForwarding": "添加转发",
+      "disabled": "OCPP 服务器已禁用 ({flag})。充电桩无法连接。",
+      "forwardingStatus": {
+        "connected": "已连接",
+        "connecting": "正在连接",
+        "waiting": "等待充电桩"
+      },
       "noChargers": "未检测到 OCPP 充电桩。",
       "stations": "站点 ID",
       "stationsHelp": "已配置和检测到的 OCPP 充电桩。除本地控制外，您还可以将消息转发到外部服务器（例如用于计费）。",
@@ -816,6 +913,7 @@
         "unknown": "未知"
       },
       "title": "OCPP 服务器",
+      "unassigned": "未分配",
       "url": "服务器 URL",
       "urlHelp": "将此 URL 复制到充电桩的配置中。详情请参阅制造商手册。充电桩应会自动在 URL 后附加其唯一标识符（站点 ID）。在极少数情况下，您可能需要手动指定标识符。示例：`{url}`"
     },
@@ -825,6 +923,17 @@
       "labelCaCert": "服务器证书 (CA)",
       "labelCheckInsecure": "允许自签名证书",
       "labelInsecure": "证书验证",
+      "mode": {
+        "authorize": "授权",
+        "control": "控制",
+        "help": {
+          "authorize": "用于通过充电卡 (RFID) 计费。服务器批准并记录每次充电会话，但无法向充电桩发送命令。",
+          "control": "适用于远程管理充电桩的运营商。服务器批准并记录充电会话，还可以发送启动、停止或更改设置等命令。这些命令可能与本地充电控制冲突。",
+          "report": "用于统计和报告。服务器接收所有充电数据，但无法批准充电或发送命令。"
+        },
+        "label": "访问权限",
+        "report": "报告"
+      },
       "password": "密码",
       "passwordHelp": "用于上游服务器的 HTTP Basic Auth。",
       "status": "状态",
@@ -913,11 +1022,14 @@
       "noClients": "暂无客户端。目前无人可以连接。",
       "password": "密码",
       "passwordOnce": "此密码仅显示一次。请立即扫描二维码或复制。之后将无法再次查看。",
+      "print": "打印 / PDF",
       "privacy": "启用此功能即表示您同意我们的{0}。",
       "privacyLink": "隐私政策",
       "qrInstall": "安装适用于 {ios} 或 {android} 的 evcc 应用。",
       "qrScan": "用手机相机扫描二维码进行连接。如果您已在使用手机，请点击它。",
       "removeClient": "移除客户端",
+      "required": "此设备需要远程访问。",
+      "requiredEnable": "启用远程访问。",
       "title": "远程访问",
       "url": "公共 URL",
       "username": "用户名"
@@ -972,9 +1084,27 @@
         },
         "label": "电网连接"
       },
+      "location": {
+        "description": "检测哪辆车在家。为费率和预测提供建议值。地址搜索由 {provider} 提供。",
+        "label": "位置",
+        "map": "地图",
+        "placeholder": "地址或坐标",
+        "radius": "{distance} 范围内的车辆视为在家。",
+        "showMap": "在地图上显示",
+        "unresolved": "请选择一个建议或输入坐标。"
+      },
       "siteTitle": {
         "description": "显示在主屏幕和浏览器标签页上。",
         "label": "标题"
+      },
+      "timezone": {
+        "description": "在所有设备上，所有时间均按此时区显示和计划。",
+        "invalid": "未知时区。",
+        "label": "时区",
+        "notice": "未设置时区",
+        "system": "系统时区 ({timezone})",
+        "systemUnknown": "系统时区",
+        "warning": "尚未设置。请选择您所在地的时区并保存。"
       },
       "title": "站点"
     },
@@ -1015,8 +1145,15 @@
           "confirmationButton": "下载备份",
           "confirmationText": "下载数据库文件。",
           "description": "将数据备份到文件。系统故障时可使用此文件恢复数据。",
+          "encrypt": "加密备份",
+          "encryptAdminPassword": "受您的管理员密码保护。恢复备份时需要此密码。",
+          "encryptBackupPassword": "受下方密码保护。恢复备份时需要此密码。",
+          "encryptDisabled": "该文件以可读形式包含您的密码和访问令牌。",
           "title": "备份"
         },
+        "backupPassword": "备份密码",
+        "backupPasswordRepeat": "重复密码",
+        "backupPasswordSpaces": "密码不能以空格开头或结尾。",
         "cancel": "取消",
         "description": "备份、恢复和重置数据。适用于将数据迁移到另一个系统。",
         "note": "注意：以上所有操作仅影响数据库数据。evcc.yaml 配置文件保持不变。",
@@ -1035,6 +1172,8 @@
         },
         "restore": {
           "action": "恢复...",
+          "backupPasswordHelp": "备份已加密。请输入创建备份时使用的密码。",
+          "backupPasswordInvalid": "备份密码不正确。",
           "confirmationButton": "恢复并重启",
           "confirmationText": "这将覆盖整个数据库。请确保已先下载备份。",
           "description": "从备份文件恢复数据。这将覆盖所有当前数据。",
@@ -1102,6 +1241,7 @@
       "template": "提供商",
       "title": "费率与预测",
       "titleChoice": "您想添加什么？",
+      "titleSub": "子费率",
       "type": {
         "co2": "CO₂ 强度",
         "feedIn": "上网电价",
@@ -1136,6 +1276,13 @@
       "description": "配置数据分享以帮助改进 evcc。我们重视您的隐私，参与完全自愿。",
       "title": "遥测"
     },
+    "tempsensor": {
+      "generic": "通用集成",
+      "specific": "特定集成",
+      "template": "制造商",
+      "titleAdd": "添加温度传感器",
+      "titleEdit": "编辑温度传感器"
+    },
     "title": {
       "description": "显示在主屏幕和浏览器选项卡上。",
       "label": "标题",
@@ -1161,7 +1308,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "充电",
       "charged": "已充电",
+      "discharge": "放电",
       "discharged": "已放电"
     },
     "consumers": {
@@ -1179,21 +1328,38 @@
         "energy": "充电",
         "returnEnergy": "放电"
       },
+      "consumer": {
+        "energy": "已耗电量"
+      },
       "grid": {
         "energy": "购电",
         "returnEnergy": "上网"
       },
+      "heating": {
+        "energy": "已耗电量"
+      },
+      "loadpoint": {
+        "energy": "已充电量"
+      },
       "meter": {
         "energy": "电能",
         "returnEnergy": "电能（反向）"
+      },
+      "pv": {
+        "energy": "已发电量"
       }
     },
-    "empty": "此时间范围内无电能数据。",
+    "empty": {
+      "description": "此时段无能耗数据。",
+      "descriptionCurrent": "暂无能耗数据。记录首次测量后将显示数值。",
+      "showCurrent": "显示当前时段"
+    },
     "flow": {
       "battery": "电池",
       "batteryCharge": "电池充电",
       "batteryDischarge": "电池放电",
       "charging": "充电",
+      "directUse": "直接使用",
       "export": "输出到电网",
       "grid": "电网购电",
       "heating": "加热",
@@ -1201,6 +1367,7 @@
       "overview": "概览",
       "pv": "发电",
       "title": "能量流",
+      "totalConsumption": "总耗电量",
       "usage": "用电",
       "withdrawal": "取用"
     },
@@ -1238,6 +1405,7 @@
     },
     "socTemp": {
       "charged": "已充电",
+      "power": "功率",
       "soc": "电量",
       "temperature": "温度",
       "used": "已使用"
@@ -1260,12 +1428,14 @@
       "co2Saved": "CO₂ 减排",
       "co2SavedTooltip": "与从电网获取所消耗的 {energy} 相比。",
       "configure": "立即配置",
+      "fromGrid": "来自电网 {value}",
       "noCo2": "无 CO₂ 数据。",
       "noPrice": "无价格数据。",
       "savings": "节省",
       "savingsTooltip": "与从电网购买所消耗的 {energy} 相比。",
       "versus": "{value} 对比 {reference}"
     },
+    "summary": "摘要",
     "title": "能源"
   },
   "footer": {
@@ -1377,6 +1547,7 @@
     "price": {
       "average": "平均值",
       "constant": "价格",
+      "estimate": "估算",
       "lowestHour": "最便宜时段",
       "range": "范围"
     },
@@ -1408,6 +1579,7 @@
     "cancel": "取消",
     "download": "下载",
     "error": "错误",
+    "loading": "加载中",
     "none": "无",
     "note": "注意：",
     "warning": "警告"
@@ -1558,7 +1730,8 @@
         "continuousCo2Description": "选择最清洁的连续时段。",
         "continuousPriceDescription": "选择最便宜的连续时段。",
         "disabledDescription": "需要动态费率或 CO₂ 预测。",
-        "label": "优化"
+        "label": "优化",
+        "optimizerDescription": "{optimizer}始终选择最便宜的时段，充电可能因此中断。如需连续充电，请将自动控制限制为“住宅电池”。"
       },
       "planNumber": "计划 {number}",
       "precondition": {
@@ -1575,7 +1748,8 @@
       "repeatingPlans": "重复计划",
       "selectAll": "全选",
       "strategy": {
-        "label": "策略"
+        "label": "策略",
+        "optimizerHint": "{optimizer}尚未考虑优化设置，始终选择最便宜的时段。如需此设置，请将自动控制限制为“住宅电池”。"
       },
       "time": "时间",
       "title": "计划",
@@ -1601,6 +1775,7 @@
       "forecast": "预测",
       "forecastTooltip": "预测：今日剩余太阳能发电量",
       "gridImport": "电网用电",
+      "heaters": "加热器|加热器",
       "homePower": "住宅耗电",
       "loadpoints": "充电点 | {count} 个充电点 | {count} 个充电点",
       "loadpointsLimit": "{limit} 上限",
@@ -1614,6 +1789,8 @@
     "heatingStatus": {
       "charging": "加热中…",
       "connected": "待机。",
+      "feedinPriorityPausing": "加热已暂停，以最大化上网收益。",
+      "feedinPriorityReducing": "加热已降至最低，以最大化上网收益。",
       "minTemp": "最低加热至 {temp}。",
       "suggestionStartTooltip": "优化器建议立即加热。",
       "suggestionStopTooltip": "优化器建议暂停加热。",
@@ -1629,18 +1806,22 @@
       "avgPrice": "⌀ 电价",
       "charged": "已充电量",
       "co2": "⌀ CO₂",
+      "consumed": "已耗电量",
       "duration": "时长",
       "emission": "排放",
       "fallbackName": "充电点",
       "finished": "结束时间",
       "last24hEnergy": "过去 24 小时",
+      "last24hShort": "24 小时",
       "last7dEnergy": "过去 7 天",
+      "last7dShort": "7 天",
       "phasesMismatch": "激活的相数多于配置。请检查相数配置。",
       "power": "功率",
       "price": "成本",
       "remaining": "剩余时间",
       "remoteDisabledHard": "{source}：已关闭",
       "remoteDisabledSoft": "{source}：已关闭自适应太阳能充电",
+      "session": "会话",
       "solar": "太阳能",
       "todayEnergy": "今天"
     },
@@ -1813,6 +1994,7 @@
       "disconnected": "已断开连接。",
       "feedinPriorityNextStart": "高上网电价将于 {duration} 后开始。",
       "feedinPriorityPausing": "太阳能充电已暂停，以最大化上网收益。",
+      "feedinPriorityReducing": "充电已降至最低，以最大化上网收益。",
       "finished": "已完成。",
       "minCharge": "最低充电至 {soc}。",
       "optimizerControlledTooltip": "自动控制。优化器启停充电。",
@@ -1828,6 +2010,7 @@
       "vehicleLimit": "车辆充电上限",
       "vehicleLimitReached": "已达到车辆充电上限。",
       "waitForAuthorization": "已连接。等待授权…",
+      "waitForCharger": "已连接。等待充电桩…",
       "waitForVehicle": "准备就绪。等待车辆连接…",
       "welcome": "短暂初始充电以确认连接。"
     },
@@ -1860,6 +2043,7 @@
       "dismiss": "忽略",
       "legacyTariffs": "正在使用旧版电价配置。",
       "progress": "已完成 {done}/{total}",
+      "suggestions": "1 条建议|{count} 条建议",
       "title": "完成设置"
     },
     "control": {
@@ -2114,8 +2298,13 @@
     "activeHoursLabel": "生效时间",
     "batteryDescription": "在上网电价较高时将住宅电池电量放电至电网。",
     "description": "在高电价期间暂停充电，优先进行有收益的电网上网。",
+    "descriptionAlwaysCharge": "在高电价期间将充电降至最低，优先进行有收益的电网上网。“始终充电”开启时，充电不会暂停。",
+    "descriptionAlwaysChargeHeating": "在高电价期间将加热降至最低，优先进行有收益的电网上网。“始终加热”开启时，加热不会暂停。",
+    "descriptionHeating": "在高电价期间暂停加热，优先进行有收益的电网上网。",
+    "pausedHoursLabel": "已暂停",
     "priceLabel": "上网电价",
     "priceLimit": "上网上限",
+    "reducedHoursLabel": "已降低",
     "resetWarning": "未配置动态上网电价，但仍存在 {limit} 的上限。是否清理配置？",
     "title": "上网优先"
   },

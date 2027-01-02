@@ -76,5 +76,11 @@
     "vehicle": "vozidlo",
     "vehicleLimit": "limit vozidla",
     "vehicleRange": "dojezd",
-    "withdrawal": "odběr"
+    "withdrawal": "odběr",
+    "consumed": "spotřebováno",
+    "totalConsumption": "celková spotřeba",
+    "dimPower": "výkon při utlumení",
+    "directUse": "přímá spotřeba",
+    "capacityTariff": "kapacitní tarif",
+    "gridImportPeak": "špička odběru ze sítě"
 }

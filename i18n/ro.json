@@ -32,7 +32,9 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Lipsește capacitatea.",
       "charging": "încărcare",
+      "configure": "Configurați acum",
       "discharging": "descărcare",
       "energy": "Energie",
       "gridCharge": "încărcare din rețea",
@@ -40,7 +42,9 @@
       "holdCharge": "încărcare blocată",
       "holdDischarge": "descărcare blocată",
       "ofTotal": "din {total}",
+      "perKWh": "pe kWh",
       "power": "Putere",
+      "price": "⌀ Preț",
       "soc": "Nivel baterie"
     },
     "combined": "Combinat",
@@ -144,11 +148,13 @@
       "template": "Producător",
       "titleAdd": {
         "charging": "Adăugați încărcător",
-        "heating": "Adăugați încălzitor"
+        "heating": "Adăugați încălzitor",
+        "switch": "Adăugați priză comutabilă"
       },
       "titleEdit": {
         "charging": "Editare încărcător",
-        "heating": "Editare încălzitor"
+        "heating": "Editare încălzitor",
+        "switch": "Editați priza comutabilă"
       },
       "type": {
         "custom": {
@@ -177,6 +183,7 @@
       "meterSelectionHelpGridMeter": "Folosește contorul de rețea existent al instalației dvs.",
       "meterSelectionHelpNoMeter": "Se folosește suma tuturor punctelor de încărcare.",
       "meterSelectionLabel": "Selectare contor",
+      "meterSelectionWarningNoMeter": "Consumul casei nu este inclus, deci limitele pot fi depășite. Pentru circuitul rădăcină se recomandă insistent un contor.",
       "parentCircuit": "Circuit părinte",
       "titleAdd": "Adăugați circuit",
       "titleEdit": "Editați circuitul",
@@ -185,10 +192,21 @@
     "circuits": {
       "addMainCircuit": "Circuit principal nou",
       "addSubCircuit": "Adăugați subcircuit",
+      "assignHere": "Atribuiți aici",
+      "assignmentFailed": "Atribuirea nu a putut fi salvată. Încercați din nou.",
       "description": "Asigură că suma tuturor punctelor de încărcare conectate la un circuit nu depășește limitele de putere și curent configurate. Circuitele pot fi imbricate pentru a forma o ierarhie.",
+      "dragHint": "Trageți peste un circuit sau atingeți pentru a selecta.",
+      "dropAssign": "Eliberați pentru a atribui",
+      "dropRemove": "Eliberați aici pentru a elimina din circuit.",
       "legacyWarning": "Este disponibilă o nouă configurare a circuitelor! Eliminați și salvați configurația aici pentru a folosi noul proces ghidat.",
       "meterDedicated": "Contor",
       "meterGrid": "Rețea",
+      "moveHere": "Mutați aici",
+      "notAssigned": "Neatribuit",
+      "peakLimit": "Limită vârf rețea",
+      "restartRequired": "Este necesară repornirea.",
+      "selectAssign": "Atingeți un circuit pentru a atribui {title}.",
+      "selectMove": "Atingeți un circuit pentru a muta {title} sau grupul pentru a elimina.",
       "title": "Gestionarea încărcării",
       "usableMeters": "Referințe utile privind contoarele"
     },
@@ -227,6 +245,15 @@
       "title": "Limitare producție",
       "titleAdd": "Adăugați dispozitiv de limitare",
       "titleEdit": "Editați dispozitivul de limitare"
+    },
+    "deviceRef": {
+      "add": {
+        "charger": "Adăugați stație de încărcare",
+        "meter": "Adăugați contor",
+        "switch": "Adăugați priză comutabilă",
+        "tariff": "Adăugați tarif"
+      },
+      "noNesting": "Imbricarea este limitată la un nivel. Alegeți altă opțiune."
     },
     "deviceValue": {
       "activeClients": "Clienți activi",
@@ -267,13 +294,17 @@
       "identifier": "Identificator RFID",
       "loginBlocked": "Limită de autentificări atinsă",
       "max": "max",
+      "maxACPower": "Putere AC max.",
+      "maxChargePower": "Putere de încărcare max.",
       "maxCurrent": "Curent max.",
+      "maxDischargePower": "Putere de descărcare max.",
       "maxPower": "Putere max.",
       "messengers": "Servicii",
       "no": "nu",
       "odometer": "Kilometraj",
       "org": "Organizație",
       "outdoorTemp": "Temperatură exterioară",
+      "peakLimit": "Limită vârf rețea",
       "phaseCurrents": "Curent",
       "phasePowers": "Putere",
       "phaseVoltages": "Voltaj",
@@ -306,8 +337,14 @@
           "returnEnergy": "Descărcat"
         },
         "consumer": {
+          "chargeStatusB": "în așteptare",
+          "chargeStatusC": "încălzire",
           "energy": "Consumat",
           "returnEnergy": "Produs"
+        },
+        "continuous": {
+          "dimmed": "Redus",
+          "enabled": "Boost activ"
         },
         "grid": {
           "energy": "Importat",
@@ -329,6 +366,7 @@
       "auxMeter": "Consumator inteligent",
       "batteryStorage": "Stocarea bateriei",
       "consumer": "Consumator",
+      "extMeter": "Contor suplimentar",
       "solarSystem": "Sistemul solar"
     },
     "editor": {
@@ -343,6 +381,7 @@
       "configuredDevices": "Dispozitive configurate",
       "description": "Configurație care permite evcc să comunice cu dispozitive compatibile EEBus, cum ar fi încărcătoarele sau o unitate de control a operatorului de rețea. Toate inițializările relevante și generarea de certificate se fac automat la prima pornire.",
       "descriptionAdvanced": "Nu sunt necesare modificări. Efectuați modificările doar dacă știți cu adevărat ce faceți. Dacă schimbați fie SHIP-id-ul, fie certificatele, va trebui să vă asociați din nou dispozitivele.",
+      "disabled": "EEBUS este dezactivat ({flag}). Dispozitivele nu se pot conecta.",
       "interfaces": "Interfețe",
       "interfacesHelp": "Limitați interfețele de rețea pe care EEBus ar trebui să le utilizeze pentru a evita problemele de comunicare. Lăsați câmpul necompletat pentru a utiliza toate interfețele. O singură înregistrare pe linie.",
       "noConfiguredDevices": "Niciun dispozitiv configurat prin SKI.",
@@ -374,6 +413,8 @@
     "form": {
       "danger": "Pericol",
       "deprecated": "învechit",
+      "deviceValue": "Valoarea dispozitivului",
+      "deviceValueHint": "folosită dacă este gol",
       "durationUnit": "Unitate de timp pentru {label}",
       "example": "Exemplu",
       "optional": "opțional"
@@ -388,6 +429,7 @@
       "change": "Modifică",
       "clear": "Clar",
       "close": "Închide",
+      "configured": "Configurat",
       "confirmDisable": "Dezactivați acest dispozitiv? Va fi ignorat după următoarea repornire.",
       "confirmEnable": "Activați din nou acest dispozitiv?",
       "confirmSave": "Există modificări nesalvate. Salvați acum?",
@@ -400,6 +442,8 @@
       "disable": "Dezactivează",
       "disabled": "dezactivat",
       "dismiss": "Închide",
+      "dismissAll": "Ignorați tot",
+      "dismissed": "Ignorat",
       "docsLink": "Consultați documentația.",
       "dragHandle": "Mâner de tragere",
       "dragItem": "Draggable: {title}",
@@ -440,6 +484,8 @@
     },
     "hems": {
       "changeConfirm": "Configurația existentă va fi ștearsă. Continuați?",
+      "countryHint": "Pot fi disponibile mai multe funcții, în funcție de locația dvs.",
+      "countryHintLink": "Setați țara",
       "csv": {
         "created": "Creat",
         "finished": "Terminat",
@@ -459,6 +505,16 @@
       "integrations": "Integrări",
       "lastEvent": "Cel mai recent {timeAgo}.",
       "noEvents": "Niciun eveniment înregistrat încă.",
+      "peakLimit": "Vârf de import din rețea",
+      "peakLimitBelow": "Toate zilele din această lună sunt sub limită.",
+      "peakLimitCircuitHint": "Gestionarea încărcării trebuie să fie configurată.",
+      "peakLimitCircuitHintLink": "Configurați",
+      "peakLimitDayMax": "max. {power}",
+      "peakLimitDescription": "La tarifele de capacitate, o parte din taxa de rețea se bazează pe cel mai mare import din rețea pe 15 minute din lună. Punctele de încărcare și încălzitoarele sunt reduse pentru a rămâne sub această valoare. După o depășire, noul vârf devine limita până la sfârșitul lunii, deoarece este oricum facturat. Modul rapid ignoră limita și acceptă un vârf mai mare.",
+      "peakLimitExceeded": "Limita a fost depășită luna aceasta.",
+      "peakLimitExceededDetail": "Pe {date}, limita a fost depășită pentru prima dată. A fost ridicată la {power} până la sfârșitul lunii.",
+      "peakLimitHint": "Limitează puterea de încărcare și de încălzire pentru a evita vârfurile din rețea.",
+      "peakLimitIncomplete": "Pentru unele zile din această lună nu există date.",
       "recordedEvents": "Evenimente înregistrate",
       "staticLimits": "Limite statice",
       "template": "Integrare",
@@ -494,6 +550,7 @@
         "heating": "Adăugați încălzitor"
       },
       "addMeter": "Adăugați un contor de energie dedicat",
+      "addTempSensor": "Adăugați senzor de temperatură",
       "advancedConfig": "Configurare avansată",
       "cancel": "Anulează",
       "chargerError": {
@@ -529,6 +586,27 @@
       "defaultModeKeep": "păstrează neschimbat",
       "defaultModeLabel": "Mod implicit",
       "delete": "Șterge",
+      "demandPredictor": {
+        "daily": {
+          "description": "Media ultimelor zile. Pentru dispozitive cu același tipar în fiecare zi.",
+          "label": "Medie zilnică"
+        },
+        "defaultGroup": "Implicit dispozitiv",
+        "description": "Cum prezice optimizatorul necesarul pe baza consumului anterior.",
+        "label": "Profil",
+        "noTempTariff": "Necesită o prognoză de temperatură.",
+        "noTempTariffLink": "Adăugați prognoză",
+        "profilesGroup": "Profiluri",
+        "temperature": {
+          "description": "Consumul anterior la temperaturi exterioare similare. Pentru încălzirea spațiilor, de exemplu pompe de căldură.",
+          "label": "Temperatură"
+        },
+        "title": "Prognoză de necesar",
+        "weekday": {
+          "description": "Media aceleiași zile din săptămână. Pentru dispozitive cu program săptămânal, precum boilere sau încălzitoare de piscină.",
+          "label": "Zi din săptămână"
+        }
+      },
       "electricalSubtitle": "Dacă aveți dubii, adresați-vă electricianului dumneavoastră.",
       "electricalTitle": "Electric",
       "energyMeterHelp": "Contor suplimentar dacă încărcătorul nu are unul integrat.",
@@ -567,6 +645,8 @@
       "save": "Salvați",
       "solarShareReset": "Eliminați pragurile",
       "solarTitle": "Comportament la surplus solar",
+      "tempSensorHelp": "Senzor extern. Înlocuiește temperatura raportată de dispozitiv.",
+      "tempSensorLabel": "Senzor de temperatură dedicat",
       "temperatureRangeHelp": "Interval de afișare pentru bara de temperatură. Nu afectează controlul.",
       "temperatureRangeTitle": "Interval de temperatură",
       "thresholdDisableDelayHelp": "Se oprește când surplusul nu este suficient timp de {delay}.",
@@ -748,6 +828,12 @@
       "delayHint": "Timp de așteptare opțional înainte de fiecare acces la registru. Necesar doar pentru dispozitive lente.",
       "device": "Numele dispozitivului",
       "deviceHint": "Exemplu: /dev/ttyUSB0",
+      "encryption": "Criptare",
+      "encryptionHintNone": "Conexiune necriptată. Folosită de majoritatea dispozitivelor.",
+      "encryptionHintTls": "Conexiune criptată. Acceptă orice certificat al dispozitivului, inclusiv cele autosemnate.",
+      "encryptionHintVerified": "Conexiune criptată. Certificatul dispozitivului trebuie să fie considerat de încredere de către sistem.",
+      "encryptionValueNone": "Fără",
+      "encryptionValueVerified": "TLS, verificat",
       "host": "Adresă IP sau nume de gazdă",
       "hostHint": "Exemplu: 192.0.2.2",
       "id": "ID Modbus",
@@ -757,6 +843,7 @@
       "protocolHintTcp": "Dispozitivul are suport LAN/Wifi nativ sau este conectat printr-un adaptor RS485 la Ethernet cu traducere de protocol.",
       "protocolValueRtu": "RTU",
       "protocolValueTcp": "TCP",
+      "timeout": "Timp limită",
       "timeoutHint": "Timp maxim opțional de așteptare a răspunsului dispozitivului."
     },
     "modbusproxy": {
@@ -811,6 +898,13 @@
       "warningUrlPath": "De obicei, adresa URL nu necesită o cale. Ești sigur că este corectă?"
     },
     "ocpp": {
+      "addForwarding": "Adăugați redirecționare",
+      "disabled": "Serverul OCPP este dezactivat ({flag}). Încărcătoarele nu se pot conecta.",
+      "forwardingStatus": {
+        "connected": "Conectat",
+        "connecting": "Se conectează",
+        "waiting": "Se așteaptă stația"
+      },
       "noChargers": "Nu s-au detectat încărcătoare OCPP.",
       "stations": "ID-uri stații",
       "stationsHelp": "Încărcătoare OCPP configurate și detectate. Pe lângă controlul local, puteți redirecționa mesajele către un server extern (de ex. pentru facturare).",
@@ -820,7 +914,8 @@
         "unknown": "Necunoscut"
       },
       "title": "Server OCPP",
-      "url": "URL-ul serveruluiului",
+      "unassigned": "Neatribuit",
+      "url": "URL-ul serverului",
       "urlHelp": "Copiați această adresă URL în configurația încărcătorului. Consultați manualul producătorului pentru detalii. Încărcătorul ar trebui să adauge automat identificatorul său unic (ID stație) la adresa URL. În cazuri rare, poate fi necesar să specificați manual identificatorul. Exemplu: `{url}`"
     },
     "ocppforwarder": {
@@ -829,6 +924,16 @@
       "labelCaCert": "Certificat server (CA)",
       "labelCheckInsecure": "Permiteți certificatele autosemnate",
       "labelInsecure": "Validarea certificatului",
+      "mode": {
+        "authorize": "Autorizare",
+        "help": {
+          "authorize": "Pentru facturarea cu carduri de încărcare (RFID). Serverul aprobă fiecare sesiune de încărcare și o înregistrează. Nu poate trimite comenzi încărcătorului.",
+          "control": "Pentru operatorii care administrează încărcătorul de la distanță. Serverul aprobă și înregistrează sesiunile de încărcare și poate trimite comenzi precum pornirea, oprirea sau modificarea setărilor. Comenzile pot intra în conflict cu controlul local al încărcării.",
+          "report": "Pentru statistici și raportare. Serverul primește toate datele de încărcare, dar nu poate aproba încărcarea și nu poate trimite comenzi."
+        },
+        "label": "Acces",
+        "report": "Raportare"
+      },
       "password": "Parolă",
       "passwordHelp": "Pentru HTTP Basic Auth către serverul upstream.",
       "status": "Stare",
@@ -917,11 +1022,14 @@
       "noClients": "Încă nu există clienți. Nimeni nu se poate conecta încă.",
       "password": "Parolă",
       "passwordOnce": "Această parolă este afișată o singură dată. Scanați codul QR sau copiați-o acum. Nu o veți mai putea vedea.",
+      "print": "Tipărire / PDF",
       "privacy": "Prin activarea acestei funcții, sunteți de acord cu {0}.",
       "privacyLink": "politica de confidențialitate",
       "qrInstall": "Instalați aplicația evcc pentru {ios} sau {android}.",
       "qrScan": "Scanați codul cu camera telefonului pentru a vă conecta. Faceți clic pe el dacă folosiți deja telefonul.",
       "removeClient": "Eliminați clientul",
+      "required": "Acest dispozitiv necesită acces la distanță.",
+      "requiredEnable": "Activați accesul la distanță.",
       "title": "Acces la distanță",
       "url": "URL public",
       "username": "Nume de utilizator"
@@ -979,9 +1087,27 @@
         },
         "label": "Racord la rețea"
       },
+      "location": {
+        "description": "Detectează ce vehicul este acasă. Sugerată pentru tarife și prognoze. Căutare adrese prin {provider}.",
+        "label": "Poziție",
+        "map": "Hartă",
+        "placeholder": "Adresă sau coordonate",
+        "radius": "Vehiculele aflate la cel mult {distance} sunt considerate acasă.",
+        "showMap": "Arată pe hartă",
+        "unresolved": "Alegeți o sugestie sau introduceți coordonate."
+      },
       "siteTitle": {
         "description": "Afișat pe ecranul principal și în fila browserului.",
         "label": "Titlu"
+      },
+      "timezone": {
+        "description": "Toate orele sunt afișate și planificate în acest fus orar, pe orice dispozitiv.",
+        "invalid": "Fus orar necunoscut.",
+        "label": "Fus orar",
+        "notice": "Fus orar nesetat",
+        "system": "Fusul orar al sistemului ({timezone})",
+        "systemUnknown": "Fusul orar al sistemului",
+        "warning": "Nu este setat încă. Selectați fusul orar al locației dvs. și salvați."
       },
       "title": "Locație"
     },
@@ -1022,8 +1148,15 @@
           "confirmationButton": "Descărcați copia de rezervă",
           "confirmationText": "Descărcați fișierul bazei de date.",
           "description": "Faceți o copie de rezervă a datelor într-un fișier. Acest fișier poate fi utilizat pentru a restaura datele în cazul unei defecțiuni a sistemului.",
+          "encrypt": "Criptați copia de rezervă",
+          "encryptAdminPassword": "Protejată cu parola dvs. de administrator. Aveți nevoie de această parolă pentru a restaura copia de rezervă.",
+          "encryptBackupPassword": "Protejată cu parola de mai jos. Aveți nevoie de această parolă pentru a restaura copia de rezervă.",
+          "encryptDisabled": "Fișierul conține parolele și tokenurile dvs. de acces în formă lizibilă.",
           "title": "Copie de rezervă"
         },
+        "backupPassword": "Parola copiei de rezervă",
+        "backupPasswordRepeat": "Repetați parola",
+        "backupPasswordSpaces": "Parola nu trebuie să înceapă sau să se termine cu un spațiu.",
         "cancel": "Anulează",
         "description": "Copiați, restaurați și resetați datele. Util dacă doriți să mutați datele pe un alt sistem.",
         "note": "Notă: Toate acțiunile de mai sus afectează numai datele din baza de date. Fișierul de configurare evcc.yaml rămâne neschimbat.",
@@ -1042,6 +1175,8 @@
         },
         "restore": {
           "action": "Restabiliți...",
+          "backupPasswordHelp": "Copia de rezervă este criptată. Introduceți parola folosită la crearea ei.",
+          "backupPasswordInvalid": "Parola copiei de rezervă este incorectă.",
           "confirmationButton": "Restaurare și repornire",
           "confirmationText": "Aceasta va suprascrie întreaga bază de date. Asigurați-vă că ați descărcat mai întâi o copie de rezervă.",
           "description": "Restaurați datele dintr-un fișier de rezervă. Aceasta va suprascrie toate datele actuale.",
@@ -1059,7 +1194,7 @@
     },
     "tariff": {
       "addForecast": "Adauga prognoză",
-      "addTariff": "Adauga tafif",
+      "addTariff": "Adăugați tarif",
       "co2": {
         "description": "Prognoza intensității CO₂ pentru rețeaua electrică. Pentru încărcare optimizată din punct de vedere al CO₂ și calcularea economiilor de emisii.",
         "titleAdd": "Adauga prognoza CO₂",
@@ -1109,6 +1244,7 @@
       "template": "Furnizor",
       "title": "Tarife si prognoze",
       "titleChoice": "Ce vrei să adaugi?",
+      "titleSub": "Subtarif",
       "type": {
         "co2": "Intensitate CO₂",
         "feedIn": "Preț export in rețea",
@@ -1143,6 +1279,13 @@
       "description": "Configurați partajarea datelor pentru a contribui la îmbunătățirea evcc. Confidențialitatea dvs. este importantă pentru noi, iar participarea este complet opțională.",
       "title": "Telemetrie"
     },
+    "tempsensor": {
+      "generic": "Integrări generice",
+      "specific": "Integrări specifice",
+      "template": "Producător",
+      "titleAdd": "Adăugați senzor de temperatură",
+      "titleEdit": "Editați senzorul de temperatură"
+    },
     "title": {
       "description": "Afișat pe ecranul principal și în fila browserului.",
       "label": "Titlu",
@@ -1168,7 +1311,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Încărcare",
       "charged": "Încărcat",
+      "discharge": "Descărcare",
       "discharged": "Descărcat"
     },
     "consumers": {
@@ -1184,17 +1329,38 @@
         "energy": "încărcat",
         "returnEnergy": "descărcat"
       },
+      "consumer": {
+        "energy": "Consumat"
+      },
+      "grid": {
+        "energy": "Importat",
+        "returnEnergy": "Exportat"
+      },
+      "heating": {
+        "energy": "Consumat"
+      },
+      "loadpoint": {
+        "energy": "Încărcat"
+      },
       "meter": {
         "energy": "Energie",
         "returnEnergy": "Energie (invers)"
+      },
+      "pv": {
+        "energy": "Produs"
       }
     },
-    "empty": "Nu există date energetice pentru acest interval de timp.",
+    "empty": {
+      "description": "Nu există date energetice pentru această perioadă.",
+      "descriptionCurrent": "Încă nu există date energetice. Valorile apar după înregistrarea primelor măsurători.",
+      "showCurrent": "Perioada curentă"
+    },
     "flow": {
       "battery": "Baterie",
       "batteryCharge": "Încărcare baterie",
       "batteryDischarge": "Descărcare baterie",
       "charging": "Încărcare",
+      "directUse": "Consum direct",
       "export": "Export în rețea",
       "grid": "Import din rețea",
       "heating": "Încălzire",
@@ -1202,6 +1368,7 @@
       "overview": "Prezentare generală",
       "pv": "Producție",
       "title": "Flux de energie",
+      "totalConsumption": "Consum total",
       "usage": "Utilizare",
       "withdrawal": "Extragere"
     },
@@ -1237,6 +1404,7 @@
     },
     "socTemp": {
       "charged": "încărcat",
+      "power": "Putere",
       "soc": "încărcare",
       "temperature": "temperatură",
       "used": "folosit"
@@ -1256,12 +1424,14 @@
       "co2Saved": "CO₂ economisit",
       "co2SavedTooltip": "Comparativ cu preluarea din rețea a celor {energy} consumați.",
       "configure": "Configurați acum",
+      "fromGrid": "{value} din rețea",
       "noCo2": "Nu există date CO₂.",
       "noPrice": "Nu există date de preț.",
       "savings": "Economii",
       "savingsTooltip": "Comparativ cu cumpărarea din rețea a celor {energy} consumați.",
       "versus": "{value} față de {reference}"
     },
+    "summary": "Rezumat",
     "title": "Energie"
   },
   "footer": {
@@ -1372,6 +1542,7 @@
     "price": {
       "average": "Media",
       "constant": "Preț",
+      "estimate": "estimare",
       "lowestHour": "Cea mai ieftină oră",
       "range": "Gama"
     },
@@ -1403,6 +1574,7 @@
     "cancel": "Anulează",
     "download": "Descărcare",
     "error": "Eroare",
+    "loading": "Se încarcă",
     "none": "nimic",
     "note": "Notă:",
     "warning": "Avertisment"
@@ -1553,7 +1725,8 @@
         "continuousCo2Description": "Selectează cea mai curată serie neîntreruptă de intervale.",
         "continuousPriceDescription": "Selectează cea mai ieftină serie neîntreruptă de intervale.",
         "disabledDescription": "Necesită un tarif dinamic sau o prognoză CO₂.",
-        "label": "Optimizare"
+        "label": "Optimizare",
+        "optimizerDescription": "Intervalele cele mai ieftine sunt alese întotdeauna de {optimizer}, ceea ce poate întrerupe încărcarea. Pentru încărcare continuă, limitați controlul automat la „Baterie de acasă”."
       },
       "planNumber": "Planul {number}",
       "precondition": {
@@ -1570,7 +1743,8 @@
       "repeatingPlans": "Planuri repetitive",
       "selectAll": "Selectați tot",
       "strategy": {
-        "label": "Strategie"
+        "label": "Strategie",
+        "optimizerHint": "{optimizer} nu ține încă cont de setarea de optimizare și alege întotdeauna cele mai ieftine intervale. Limitați controlul automat la „Baterie casă” dacă este nevoie."
       },
       "time": "Timp",
       "title": "Plan",
@@ -1596,6 +1770,7 @@
       "forecast": "Prognoză",
       "forecastTooltip": "prognoză: producția solară rămasă astăzi",
       "gridImport": "Folosirea rețelei",
+      "heaters": "Încălzitor | Încălzitoare",
       "homePower": "Consum",
       "loadpoints": "Încarcator| Încarcator | {count} încarcatoare",
       "loadpointsLimit": "{limit} limită",
@@ -1609,6 +1784,8 @@
     "heatingStatus": {
       "charging": "Încălzire…",
       "connected": "Așteptați.",
+      "feedinPriorityPausing": "Încălzirea a fost întreruptă pentru a maximiza alimentarea.",
+      "feedinPriorityReducing": "Încălzirea a fost redusă la minimum pentru a maximiza alimentarea.",
       "minTemp": "Încălzire minimă până la {temp}.",
       "suggestionStartTooltip": "Optimizatorul recomandă încălzirea acum.",
       "suggestionStopTooltip": "Optimizatorul recomandă întreruperea încălzirii.",
@@ -1624,18 +1801,21 @@
       "avgPrice": "⌀ Pret",
       "charged": "Încărcat",
       "co2": "⌀ CO₂",
+      "consumed": "Consumat",
       "duration": "Durata",
       "emission": "Emisie",
       "fallbackName": "Punct de încărcare",
       "finished": "Ora de finalizare",
       "last24hEnergy": "Ultimele 24h",
       "last7dEnergy": "Ultimele 7 zile",
+      "last7dShort": "7z",
       "phasesMismatch": "Mai multe faze active decât cele configurate. Verificați configurația fazelor.",
       "power": "Putere",
       "price": "Σ Pret",
       "remaining": "Ramas",
       "remoteDisabledHard": "{source}: dezactivat",
       "remoteDisabledSoft": "{source}: incarcarea solar-adaptiva e oprita",
+      "session": "Sesiune",
       "solar": "Solar",
       "todayEnergy": "Astăzi"
     },
@@ -1806,6 +1986,7 @@
       "disconnected": "Deconectat.",
       "feedinPriorityNextStart": "Tarifele ridicate de alimentare încep în {duration}.",
       "feedinPriorityPausing": "Încărcarea solară a fost întreruptă pentru a maximiza alimentarea.",
+      "feedinPriorityReducing": "Încărcarea a fost redusă la minimum pentru a maximiza alimentarea.",
       "finished": "Gata.",
       "minCharge": "Încărcare minimă la {soc}.",
       "optimizerControlledTooltip": "Control automat. Optimizatorul pornește și oprește încărcarea.",
@@ -1821,6 +2002,7 @@
       "vehicleLimit": "Limita vehiculului",
       "vehicleLimitReached": "Limita de vehicule atinsă.",
       "waitForAuthorization": "Conectat. În așteptarea autorizării…",
+      "waitForCharger": "Conectat. Se așteaptă încărcătorul…",
       "waitForVehicle": "Pregătit. Aștept după vehicul…",
       "welcome": "Încărcare inițială scurtă pentru confirmarea conexiunii."
     },
@@ -1853,6 +2035,7 @@
       "dismiss": "Închideți",
       "legacyTariffs": "Se folosește configurația veche a tarifelor.",
       "progress": "{done} din {total} finalizate",
+      "suggestions": "1 sugestie | {count} sugestii",
       "title": "Finalizați configurarea"
     },
     "control": {
@@ -2107,8 +2290,13 @@
     "activeHoursLabel": "Timpul întrerupt",
     "batteryDescription": "Descarcă bateria de acasă în rețea cât timp tariful de injecție este ridicat.",
     "description": "Întrerupe încărcarea în perioadele cu prețuri ridicate pentru a prioritiza alimentarea profitabilă a rețelei.",
+    "descriptionAlwaysCharge": "Reduce încărcarea la minimum în perioadele cu prețuri ridicate pentru a prioritiza alimentarea profitabilă a rețelei. Încărcarea nu se întrerupe cât timp „Încarcă mereu” este activ.",
+    "descriptionAlwaysChargeHeating": "Reduce încălzirea la minimum în perioadele cu prețuri ridicate pentru a prioritiza alimentarea profitabilă a rețelei. Încălzirea nu se întrerupe cât timp „Încălzește mereu” este activ.",
+    "descriptionHeating": "Întrerupe încălzirea în perioadele cu prețuri ridicate pentru a prioritiza alimentarea profitabilă a rețelei.",
+    "pausedHoursLabel": "Întrerupt",
     "priceLabel": "Tariful de alimentare",
     "priceLimit": "Limită de alimentare",
+    "reducedHoursLabel": "Redus",
     "resetWarning": "Nu este configurată nicio tarifare dinamică pentru alimentarea cu energie electrică. Cu toate acestea, există încă o limită de {limit}. Doriți să curățați configurația?",
     "title": "Prioritate de alimentare"
   },

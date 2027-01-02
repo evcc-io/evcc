@@ -32,7 +32,9 @@
   },
   "battery": {
     "card": {
+      "capacityMissing": "Hiányzó kapacitás.",
       "charging": "töltés",
+      "configure": "Beállítás most",
       "discharging": "kisütés",
       "energy": "Energia",
       "gridCharge": "hálózati töltés",
@@ -40,7 +42,10 @@
       "holdCharge": "töltés zárolva",
       "holdDischarge": "kisütés zárolva",
       "ofTotal": "/ {total}",
+      "perKWh": "kWh-nként",
       "power": "Teljesítmény",
+      "price": "⌀ Ár",
+      "pvShare": "Nap",
       "soc": "Töltöttségi szint"
     },
     "combined": "Összesített",
@@ -144,11 +149,13 @@
       "template": "Gyártó",
       "titleAdd": {
         "charging": "Töltő Hozzáadása",
-        "heating": "Fűtőberendezés hozzáadása"
+        "heating": "Fűtőberendezés hozzáadása",
+        "switch": "Kapcsolható dugalj hozzáadása"
       },
       "titleEdit": {
         "charging": "Töltő Szerkesztése",
-        "heating": "Fűtőberendezés szerkesztése"
+        "heating": "Fűtőberendezés szerkesztése",
+        "switch": "Kapcsolható dugalj szerkesztése"
       },
       "type": {
         "custom": {
@@ -177,6 +184,7 @@
       "meterSelectionHelpGridMeter": "A rendszered meglévő hálózati mérőjét használja.",
       "meterSelectionHelpNoMeter": "Az összes töltőpont összege kerül felhasználásra.",
       "meterSelectionLabel": "Mérő kiválasztása",
+      "meterSelectionWarningNoMeter": "A ház fogyasztása nincs beleszámolva, ezért a korlátok túlléphetők. A gyökéráramkörhöz erősen ajánlott mérőt használni.",
       "parentCircuit": "Szülő áramkör",
       "template": "Áramkör",
       "titleAdd": "Áramkör hozzáadása",
@@ -186,10 +194,22 @@
     "circuits": {
       "addMainCircuit": "Fő áramkör hozzáadása",
       "addSubCircuit": "Alárendelt áramkör hozzáadása",
+      "assignHere": "Hozzárendelés ide",
+      "assignmentFailed": "A hozzárendelés mentése sikertelen. Próbáld újra.",
       "description": "Gondoskodik arról, hogy az áramkörhöz csatlakoztatott összes terhelési pont összege ne haladja meg a beállított teljesítmény- és áramkorlátokat. Az áramkörök egymásba ágyazhatók a hierarchia felépítéséhez.",
+      "destination": "{title} áramkör",
+      "dragHint": "Húzd egy áramkörre, vagy koppints a kiválasztáshoz.",
+      "dropAssign": "Ejtsd ide a hozzárendeléshez",
+      "dropRemove": "Ejtsd ide, hogy eltávolítsd az áramköréből.",
       "legacyWarning": "Új áramkör konfiguráció érhető el! Távolítsd el és mentsd el itt a konfigurációdat az új, vezetett folyamat használatához.",
       "meterDedicated": "Mérő",
       "meterGrid": "Hálózat",
+      "moveHere": "Áthelyezés ide",
+      "notAssigned": "Nincs hozzárendelve",
+      "peakLimit": "Hálózati csúcskorlát",
+      "restartRequired": "Újraindítás szükséges.",
+      "selectAssign": "Koppints egy áramkörre a(z) {title} hozzárendeléséhez.",
+      "selectMove": "Koppints egy áramkörre a(z) {title} áthelyezéséhez, vagy a készletre az eltávolításhoz.",
       "title": "Terhelés Menedzsment",
       "usableMeters": "Használható mérőreferenciák"
     },
@@ -222,6 +242,15 @@
       "title": "Lekorlátozás",
       "titleAdd": "Lekorlátozó eszköz hozzáadása",
       "titleEdit": "Lekorlátozó eszköz szerkesztése"
+    },
+    "deviceRef": {
+      "add": {
+        "charger": "Töltő hozzáadása",
+        "meter": "Mérő hozzáadása",
+        "switch": "Kapcsolható dugalj hozzáadása",
+        "tariff": "Tarifa hozzáadása"
+      },
+      "noNesting": "A beágyazás egy szintre korlátozott. Válassz másik lehetőséget."
     },
     "deviceValue": {
       "activeClients": "Aktív kliensek",
@@ -262,13 +291,17 @@
       "identifier": "RFID-Azonosító",
       "loginBlocked": "Bejelentkezési limit elérve",
       "max": "max.",
+      "maxACPower": "Max. AC-teljesítmény",
+      "maxChargePower": "Max. töltési teljesítmény",
       "maxCurrent": "Max. áram",
+      "maxDischargePower": "Max. kisütési teljesítmény",
       "maxPower": "Max. teljesítmény",
       "messengers": "Szolgáltatások",
       "no": "nem",
       "odometer": "Óraállás",
       "org": "Szervezet",
       "outdoorTemp": "Kültéri hőmérséklet",
+      "peakLimit": "Hálózati csúcskorlát",
       "phaseCurrents": "Áram",
       "phasePowers": "Teljesítmény",
       "phaseVoltages": "Feszültség",
@@ -301,8 +334,16 @@
           "returnEnergy": "Kisütve"
         },
         "consumer": {
+          "chargeStatusB": "készenlét",
+          "chargeStatusC": "fűtés",
           "energy": "Fogyasztott",
           "returnEnergy": "Termelt"
+        },
+        "continuous": {
+          "chargeStatusB": "normál",
+          "chargeStatusC": "rásegítés",
+          "dimmed": "Csökkentve",
+          "enabled": "Rásegítve"
         },
         "grid": {
           "energy": "Importált",
@@ -324,6 +365,7 @@
       "auxMeter": "Okos fogyasztó",
       "batteryStorage": "Akkumulátoros tároló",
       "consumer": "Fogyasztó",
+      "extMeter": "További mérő",
       "solarSystem": "Naperőmű"
     },
     "editor": {
@@ -338,6 +380,7 @@
       "configuredDevices": "Konfigurált eszközök",
       "description": "Konfiguráció ami engedélyezi az evcc-nek, hogy kommunikáljon más EEBus eszközökkel.",
       "descriptionAdvanced": "Nincs szükség módosításra. Csak akkor változtass, ha tényleg tudod, mit csinálsz. Ha a SHIP-ID-t vagy a tanúsítványokat módosítod, az eszközeidet újra párosítanod kell.",
+      "disabled": "Az EEBUS le van tiltva ({flag}). Az eszközök nem tudnak csatlakozni.",
       "interfaces": "Interfészek",
       "interfacesHelp": "Korlátozd az EEBus által használt hálózati interfészeket a kommunikációs problémák elkerülése érdekében. Hagyd üresen az összes interfész használatához. Soronként egy bejegyzés.",
       "noConfiguredDevices": "Nincs SKI alapján konfigurált eszköz.",
@@ -367,6 +410,8 @@
     "form": {
       "danger": "Veszély",
       "deprecated": "elavult",
+      "deviceValue": "Eszköz értéke",
+      "deviceValueHint": "üres mező esetén érvényes",
       "durationUnit": "Időegység: {label}",
       "example": "Példa",
       "optional": "opcionális"
@@ -381,6 +426,7 @@
       "change": "Módosítás",
       "clear": "Tiszta",
       "close": "Bezárás",
+      "configured": "Konfigurálva",
       "confirmDisable": "Letiltod ezt az eszközt? A következő újraindítás után figyelmen kívül lesz hagyva.",
       "confirmEnable": "Újra engedélyezed ezt az eszközt?",
       "confirmSave": "Vannak nem mentett módosítások. Mented most?",
@@ -393,6 +439,8 @@
       "disable": "Letiltás",
       "disabled": "letiltva",
       "dismiss": "Elvetés",
+      "dismissAll": "Összes elvetése",
+      "dismissed": "Elvetve",
       "docsLink": "Lásd a dokumentációt.",
       "dragHandle": "Húzógomb",
       "dragItem": "Húzható: {title}",
@@ -433,6 +481,8 @@
     },
     "hems": {
       "changeConfirm": "A meglévő konfiguráció törlődik. Folytatod?",
+      "countryHint": "A helyszíntől függően további funkciók is elérhetők lehetnek.",
+      "countryHintLink": "Ország beállítása",
       "csv": {
         "created": "Létrehozva",
         "finished": "Befejezett",
@@ -444,7 +494,7 @@
       "description": "Teljesítménykorlátozás külső rendszerekkel (pl. §14a EnWG, §9 EEG interfész vagy magasabb szintű energiagazdálkodási rendszer). A terheléskezelési funkcióval együtt működik.",
       "download": "Letöltés",
       "dynamicLimits": "Dinamikus korlátok",
-      "eventsRecorded": "{count} rácskorlátozási esemény rögzítve.",
+      "eventsRecorded": "{count} hálózati korlátozási esemény rögzítve.",
       "exportLimit": "Hálózati export korlát",
       "exportLimitDescription": "Az akkumulátor-optimalizáló figyelembe veszi ezt a korlátot a napenergia-veszteség elkerülése érdekében. Egy dinamikus korlát integráció aktív lekorlátozási jelzése elsőbbséget élvez.",
       "exportLimitHint": "Statikus betáplálási korlát a hálózati csatlakozási ponton.",
@@ -452,6 +502,16 @@
       "integrations": "Integrációk",
       "lastEvent": "Legutóbbi {timeAgo}.",
       "noEvents": "Még nincsenek rögzített események.",
+      "peakLimit": "Hálózati vételezési csúcs",
+      "peakLimitBelow": "Ebben a hónapban minden nap a korlát alatt van.",
+      "peakLimitCircuitHint": "A terheléskezelést be kell állítani.",
+      "peakLimitCircuitHintLink": "Beállítás",
+      "peakLimitDayMax": "max. {power}",
+      "peakLimitDescription": "Teljesítményalapú tarifáknál a hálózati díj egy része a hónap legmagasabb 15 perces hálózati vételezésétől függ. A töltőpontok és fűtőberendezések teljesítménye csökken, hogy a vételezés ez alatt az érték alatt maradjon. Túllépés után a hónap végéig az új csúcs lesz a korlát, mivel azt mindenképpen kiszámlázzák. A Gyors mód figyelmen kívül hagyja a korlátot, és elfogadja a magasabb csúcsot.",
+      "peakLimitExceeded": "Ebben a hónapban túllépték a korlátot.",
+      "peakLimitExceededDetail": "Az első túllépés ({date}) után a korlát új értéke a hónap végéig: {power}.",
+      "peakLimitHint": "Korlátozza a töltési és fűtési teljesítményt a hálózati csúcsok elkerülése érdekében.",
+      "peakLimitIncomplete": "Ebben a hónapban néhány naphoz nincs adat.",
       "recordedEvents": "Rögzített események",
       "staticLimits": "Statikus korlátok",
       "template": "Integráció",
@@ -487,6 +547,7 @@
         "heating": "Fűtőberendezés hozzáadása"
       },
       "addMeter": "Dedikált fogyasztásmérő hozzáadása",
+      "addTempSensor": "Hőmérséklet-érzékelő hozzáadása",
       "advancedConfig": "Speciális konfiguráció",
       "cancel": "Mégse",
       "chargerError": {
@@ -522,6 +583,27 @@
       "defaultModeKeep": "változatlan",
       "defaultModeLabel": "Alapértelmezett mód",
       "delete": "Törlés",
+      "demandPredictor": {
+        "daily": {
+          "description": "Az elmúlt napok átlaga. Minden nap azonos mintát követő eszközökhöz.",
+          "label": "Napi átlag"
+        },
+        "defaultGroup": "Eszköz alapértelmezése",
+        "description": "Hogyan becsüli az optimalizáló a keresletet a korábbi fogyasztásból.",
+        "label": "Profil",
+        "noTempTariff": "Hőmérséklet-előrejelzés szükséges.",
+        "noTempTariffLink": "Előrejelzés hozzáadása",
+        "profilesGroup": "Profilok",
+        "temperature": {
+          "description": "Korábbi fogyasztás hasonló külső hőmérsékleten. Helyiségfűtéshez, például hőszivattyúkhoz.",
+          "label": "Hőmérséklet"
+        },
+        "title": "Kereslet-előrejelzés",
+        "weekday": {
+          "description": "Ugyanazon hétköznap átlaga. Heti ütemezésű eszközökhöz, például vízmelegítőkhöz vagy medencefűtőkhöz.",
+          "label": "Hétköznap"
+        }
+      },
       "electricalSubtitle": "Ha kétséged van, kérdezd meg a villanyszerelődet.",
       "electricalTitle": "Elektromos",
       "energyMeterHelp": "További fogyasztásmérő, ha a töltő nem rendelkezik egy integrálttal.",
@@ -560,6 +642,8 @@
       "save": "Mentés",
       "solarShareReset": "Küszöbértékek eltávolítása",
       "solarTitle": "Napelemes többlet viselkedése",
+      "tempSensorHelp": "Külső érzékelő. Felváltja az eszköz által jelentett hőmérsékletet.",
+      "tempSensorLabel": "Dedikált hőmérséklet-érzékelő",
       "temperatureRangeHelp": "A hőmérsékletsáv megjelenítési tartománya. A vezérlést nem befolyásolja.",
       "temperatureRangeTitle": "Hőmérséklet-tartomány",
       "thresholdDisableDelayHelp": "Leáll, ha {delay} ideig nincs elég többlet.",
@@ -741,6 +825,12 @@
       "delayHint": "Opcionális várakozási idő minden regiszterhozzáférés előtt. Csak lassú eszközöknél szükséges.",
       "device": "Eszköz neve",
       "deviceHint": "Példa: /dev/ttyUSB0",
+      "encryption": "Titkosítás",
+      "encryptionHintNone": "Titkosítatlan kapcsolat. A legtöbb eszköz ezt használja.",
+      "encryptionHintTls": "Titkosított kapcsolat. Bármilyen eszköztanúsítványt elfogad, az önaláírtakat is.",
+      "encryptionHintVerified": "Titkosított kapcsolat. A rendszernek megbízhatónak kell tekintenie az eszköz tanúsítványát.",
+      "encryptionValueNone": "Nincs",
+      "encryptionValueVerified": "TLS, ellenőrzött",
       "host": "IP cím vagy hostnév",
       "hostHint": "Példa: 192.0.2.2",
       "id": "Modbus ID",
@@ -805,6 +895,13 @@
       "warningUrlPath": "Az URL-nek általában nincs szüksége útvonalra. Biztos, hogy ez helyes?"
     },
     "ocpp": {
+      "addForwarding": "Továbbítás hozzáadása",
+      "disabled": "Az OCPP szerver le van tiltva ({flag}). A töltők nem tudnak csatlakozni.",
+      "forwardingStatus": {
+        "connected": "Csatlakoztatva",
+        "connecting": "Csatlakozás",
+        "waiting": "Állomásra várakozás"
+      },
       "noChargers": "Nincs OCPP töltő észlelve.",
       "stations": "Állomás azonosítók",
       "stationsHelp": "Konfigurált és észlelt OCPP töltők. A helyi vezérlés mellett az üzeneteket egy külső szerverre is továbbíthatod (pl. számlázáshoz).",
@@ -814,6 +911,7 @@
         "unknown": "Ismeretlen"
       },
       "title": "OCPP szerver",
+      "unassigned": "Nincs hozzárendelve",
       "url": "Szerver URL",
       "urlHelp": "Másolja ezt az URL-címet a töltő konfigurációjába. A részleteket a gyártó kézikönyvében találja. A töltő várhatóan automatikusan hozzáfűzi egyedi azonosítóját (állomásazonosító) az URL-címhez. Ritka esetekben előfordulhat, hogy manuálisan kell megadnia az azonosítót. Példa: `{url}`"
     },
@@ -823,6 +921,17 @@
       "labelCaCert": "Szerver tanúsítvány (CA)",
       "labelCheckInsecure": "Önaláírt tanúsítványok engedélyezése",
       "labelInsecure": "Tanúsítvány hitelesítés",
+      "mode": {
+        "authorize": "Engedélyezés",
+        "control": "Vezérlés",
+        "help": {
+          "authorize": "Töltőkártyás (RFID) elszámoláshoz. A szerver minden töltési folyamatot engedélyez és rögzít. Parancsokat nem küldhet a töltőnek.",
+          "control": "A töltőt távolról kezelő üzemeltetőknek. A szerver engedélyezi és rögzíti a töltési folyamatokat, és parancsokat küldhet, például indítást, leállítást vagy beállításmódosítást. A parancsok ütközhetnek a helyi töltésvezérléssel.",
+          "report": "Statisztikákhoz és jelentésekhez. A szerver minden töltési adatot megkap, de nem engedélyezhet töltést, és nem küldhet parancsokat."
+        },
+        "label": "Hozzáférés",
+        "report": "Jelentés"
+      },
       "password": "Jelszó",
       "passwordHelp": "HTTP Basic Auth hitelesítéshez az upstream szerver felé.",
       "status": "Státusz",
@@ -911,11 +1020,14 @@
       "noClients": "Még nincsenek kliensek. Még senki sem tud csatlakozni.",
       "password": "Jelszó",
       "passwordOnce": "Ez a jelszó csak egyszer jelenik meg. Olvasd be a QR-kódot vagy másold ki most. Később nem fogod tudni újra megnézni.",
+      "print": "Nyomtatás / PDF",
       "privacy": "A funkció engedélyezésével elfogadod az {0}.",
       "privacyLink": "adatvédelmi irányelveinket",
       "qrInstall": "Telepítsd az evcc alkalmazást {ios} vagy {android} rendszerre.",
       "qrScan": "A csatlakozáshoz olvasd be a kódot a telefonod kamerájával. Ha már a telefonodat használod, kattints rá.",
       "removeClient": "Kliens eltávolítása",
+      "required": "Ehhez az eszközhöz távoli hozzáférés szükséges.",
+      "requiredEnable": "Távoli hozzáférés engedélyezése.",
       "title": "Távoli hozzáférés",
       "url": "Nyilvános URL",
       "username": "Felhasználónév"
@@ -973,9 +1085,27 @@
         },
         "label": "Hálózati csatlakozás"
       },
+      "location": {
+        "description": "Felismeri, melyik jármű van otthon. Javaslatként szolgál tarifákhoz és előrejelzésekhez. Címkeresés: {provider}.",
+        "label": "Helyszín",
+        "map": "Térkép",
+        "placeholder": "Cím vagy koordináták",
+        "radius": "Otthon lévőnek számítanak a járművek {distance} távolságon belül.",
+        "showMap": "Mutatás térképen",
+        "unresolved": "Válassz egy javaslatot, vagy adj meg koordinátákat."
+      },
       "siteTitle": {
         "description": "A főképernyőn és a böngészőfülön jelenik meg.",
         "label": "Megnevezés"
+      },
+      "timezone": {
+        "description": "Minden eszközön ebben az időzónában jelenik meg és ütemeződik minden időpont.",
+        "invalid": "Ismeretlen időzóna.",
+        "label": "Időzóna",
+        "notice": "Hiányzó időzóna",
+        "system": "Rendszer időzónája ({timezone})",
+        "systemUnknown": "Rendszer időzónája",
+        "warning": "Még nincs beállítva. Válaszd ki a telephelyed időzónáját, és mentsd el."
       },
       "title": "Telephely"
     },
@@ -1016,8 +1146,15 @@
           "confirmationButton": "Biztonsági mentés letöltése",
           "confirmationText": "Töltse le az adatbázis fájlt.",
           "description": "Készítsen biztonsági másolatot adatairól egy fájlba. Ez a fájl használható az adatok visszaállítására rendszerhiba esetén.",
+          "encrypt": "Biztonsági mentés titkosítása",
+          "encryptAdminPassword": "Az adminisztrátori jelszóval védve. A biztonsági mentés visszaállításához ez a jelszó szükséges.",
+          "encryptBackupPassword": "Az alábbi jelszóval védve. A biztonsági mentés visszaállításához ez a jelszó szükséges.",
+          "encryptDisabled": "A fájl olvasható formában tartalmazza a jelszavaidat és a hozzáférési tokenjeidet.",
           "title": "Biztonsági mentés"
         },
+        "backupPassword": "Biztonsági mentés jelszava",
+        "backupPasswordRepeat": "Jelszó ismétlése",
+        "backupPasswordSpaces": "A jelszó nem kezdődhet és nem végződhet szóközzel.",
         "cancel": "Mégse",
         "description": "Adatok biztonsági mentése, visszaállítása és alaphelyzetbe állítása. Hasznos, ha adatait egy másik rendszerre szeretné áthelyezni.",
         "note": "Megjegyzés: A fenti műveletek csak az adatbázis adatait érintik. Az evcc.yaml konfigurációs fájl változatlan marad.",
@@ -1036,6 +1173,8 @@
         },
         "restore": {
           "action": "Visszaállítás...",
+          "backupPasswordHelp": "A biztonsági mentés titkosított. A létrehozásakor használt jelszót kell megadni.",
+          "backupPasswordInvalid": "A biztonsági mentés jelszava helytelen.",
           "confirmationButton": "Visszaállítás & újraindítás",
           "confirmationText": "Ez felülírja a teljes adatbázist. Előtte győződjön meg róla, hogy letöltött egy biztonsági mentést.",
           "description": "Állítsa vissza adatait egy biztonsági mentésből. Ez felülírja az összes jelenlegi adatát.",
@@ -1103,6 +1242,7 @@
       "template": "Szolgáltató",
       "title": "Tarifák és előrejelzések",
       "titleChoice": "Mit szeretnél hozzáadni?",
+      "titleSub": "Altarifa",
       "type": {
         "co2": "CO₂-intenzitás",
         "feedIn": "Hálózati export ár",
@@ -1137,6 +1277,13 @@
       "description": "Az adatmegosztás konfigurálása az evcc fejlesztésének elősegítése érdekében. Az Ön adatainak védelme fontos számunkra, és a részvétel teljesen opcionális.",
       "title": "Telemetria"
     },
+    "tempsensor": {
+      "generic": "Általános integrációk",
+      "specific": "Specifikus integrációk",
+      "template": "Gyártó",
+      "titleAdd": "Hőmérséklet-érzékelő hozzáadása",
+      "titleEdit": "Hőmérséklet-érzékelő szerkesztése"
+    },
     "title": {
       "description": "Ez jelenik meg a főképernyőn és a böngésző címsorában.",
       "label": "Megnevezés",
@@ -1162,7 +1309,9 @@
   },
   "energy": {
     "battery": {
+      "charge": "Töltés",
       "charged": "Töltve",
+      "discharge": "Kisütés",
       "discharged": "Kisütve"
     },
     "consumers": {
@@ -1180,21 +1329,38 @@
         "energy": "töltve",
         "returnEnergy": "kisütve"
       },
+      "consumer": {
+        "energy": "Fogyasztva"
+      },
       "grid": {
         "energy": "Vételezés",
         "returnEnergy": "Betáplálás"
       },
+      "heating": {
+        "energy": "Fogyasztva"
+      },
+      "loadpoint": {
+        "energy": "Töltve"
+      },
       "meter": {
         "energy": "Energia",
         "returnEnergy": "Energia (visszirány)"
+      },
+      "pv": {
+        "energy": "Termelve"
       }
     },
-    "empty": "Nincs elérhető energiaadat ehhez az időszakhoz.",
+    "empty": {
+      "description": "Ebben az időszakban nincs energiaadat.",
+      "descriptionCurrent": "Még nincs energiaadat. Az értékek az első mérések rögzítése után jelennek meg.",
+      "showCurrent": "Aktuális időszak"
+    },
     "flow": {
       "battery": "Akkumulátor",
       "batteryCharge": "Akkumulátor töltés",
       "batteryDischarge": "Akkumulátor kisütés",
       "charging": "Töltés",
+      "directUse": "Közvetlen felhasználás",
       "export": "Hálózati export",
       "grid": "Hálózati import",
       "heating": "Fűtés",
@@ -1202,6 +1368,7 @@
       "overview": "Áttekintés",
       "pv": "Termelés",
       "title": "Energiaáramlás",
+      "totalConsumption": "Teljes fogyasztás",
       "usage": "Felhasználás",
       "withdrawal": "Elvétel"
     },
@@ -1239,6 +1406,7 @@
     },
     "socTemp": {
       "charged": "töltve",
+      "power": "Teljesítmény",
       "soc": "töltöttség",
       "temperature": "hőmérséklet",
       "used": "felhasználva"
@@ -1261,11 +1429,13 @@
       "co2Saved": "CO₂ megtakarítva",
       "co2SavedTooltip": "Ahhoz képest, mintha a fogyasztott {energy} energiát a hálózatból vételeznéd.",
       "configure": "Beállítás most",
+      "fromGrid": "{value} a hálózatból",
       "noCo2": "Nincs CO₂ adat.",
       "noPrice": "Nincs áradat.",
       "savings": "Megtakarítás",
       "savingsTooltip": "Ahhoz képest, mintha a fogyasztott {energy} energiát a hálózatból vásárolnád."
     },
+    "summary": "Összegzés",
     "title": "Energia"
   },
   "footer": {
@@ -1377,6 +1547,7 @@
     "price": {
       "average": "Átlag",
       "constant": "Ár",
+      "estimate": "becslés",
       "lowestHour": "Legolcsóbb óra",
       "range": "Tartomány"
     },
@@ -1408,6 +1579,7 @@
     "cancel": "Mégse",
     "download": "Letöltés",
     "error": "Hiba",
+    "loading": "Betöltés",
     "none": "nincs",
     "note": "Megjegyzés:",
     "warning": "Figyelmeztetés"
@@ -1558,7 +1730,8 @@
         "continuousCo2Description": "A legtisztább megszakítás nélküli időszakot választja.",
         "continuousPriceDescription": "A legolcsóbb megszakítás nélküli időszakot választja.",
         "disabledDescription": "Dinamikus tarifát vagy CO₂ előrejelzést igényel.",
-        "label": "Optimalizálás"
+        "label": "Optimalizálás",
+        "optimizerDescription": "Az {optimizer} mindig a legolcsóbb időszakokat választja, ami megszakíthatja a töltést. Folyamatos töltéshez korlátozd az automatikus vezérlést az „Akkumulátor” szintre."
       },
       "planNumber": "Terv {number}",
       "precondition": {
@@ -1601,6 +1774,7 @@
       "forecast": "Előrejelzés",
       "forecastTooltip": "előrejelzés: ma fennmaradó napenergia-termelés",
       "gridImport": "Hálózatból import",
+      "heaters": "Fűtő | Fűtők",
       "homePower": "Fogyasztás",
       "loadpoints": "Töltő| Töltő | {count} töltő",
       "loadpointsLimit": "{limit} limit",
@@ -1614,6 +1788,8 @@
     "heatingStatus": {
       "charging": "Fűtés…",
       "connected": "Készenlét.",
+      "feedinPriorityPausing": "A fűtés szünetel a betáplálás maximalizálása érdekében.",
+      "feedinPriorityReducing": "A fűtés minimumra csökkentve a betáplálás maximalizálása érdekében.",
       "minTemp": "Minimális fűtés {temp} értékig.",
       "suggestionStartTooltip": "Az optimalizáló a fűtés most történő indítását javasolja.",
       "suggestionStopTooltip": "Az optimalizáló a fűtés szüneteltetését javasolja.",
@@ -1629,18 +1805,22 @@
       "avgPrice": "⌀ Ár",
       "charged": "Töltve",
       "co2": "⌀ CO₂",
+      "consumed": "Fogyasztva",
       "duration": "Időtartam",
       "emission": "Emisszió",
       "fallbackName": "Töltőpont",
       "finished": "Befejezési idő",
       "last24hEnergy": "Utolsó 24 óra",
+      "last24hShort": "24ó",
       "last7dEnergy": "Utolsó 7 nap",
+      "last7dShort": "7n",
       "phasesMismatch": "Több fázis aktív, mint amennyi konfigurálva van. Ellenőrizd a fázis konfigurációt.",
       "power": "Teljesítmény",
       "price": "Költség",
       "remaining": "Hátralévő",
       "remoteDisabledHard": "{source}: kikapcsolva",
       "remoteDisabledSoft": "{source}: kikapcsolva, adaptív napelemes töltés",
+      "session": "Munkamenet",
       "solar": "Nap",
       "todayEnergy": "Ma"
     },
@@ -1802,10 +1982,10 @@
       "batteryBoostHold": "Akkumulátor zárolva. Rásegítés nem elérhető.",
       "charging": "Töltés…",
       "cheapEnergyCharging": "Olcsó energia elérhető.",
-      "cheapEnergyNextStart": "Olcsó energia {duration}.",
+      "cheapEnergyNextStart": "Olcsó energia {duration} múlva.",
       "cheapEnergySet": "Ár limit beállítva.",
       "cleanEnergyCharging": "Tiszta energia elérhető.",
-      "cleanEnergyNextStart": "Olcsó energia {duration}.",
+      "cleanEnergyNextStart": "Tiszta energia {duration} múlva.",
       "cleanEnergySet": "CO₂ limit beállítva.",
       "climating": "Elő-kondícionálás érzékelve.",
       "connected": "Csatlakoztatva.",
@@ -1813,6 +1993,7 @@
       "disconnected": "Lecsatlakoztatva.",
       "feedinPriorityNextStart": "A magas betáplálási árak {duration} múlva kezdődnek.",
       "feedinPriorityPausing": "A napelemes töltés szünetel a betáplálás maximalizálása érdekében.",
+      "feedinPriorityReducing": "A töltés minimumra csökkentve a betáplálás maximalizálása érdekében.",
       "finished": "Befejezve.",
       "minCharge": "Minimális töltés {soc}-ig.",
       "optimizerControlledTooltip": "Automatikus vezérlés. Az optimalizáló indítja és leállítja a töltést.",
@@ -1828,6 +2009,7 @@
       "vehicleLimit": "Járműkorlátozás",
       "vehicleLimitReached": "Jármű limit elérve.",
       "waitForAuthorization": "Csatlakoztatva. Hitelesítésre várakozás…",
+      "waitForCharger": "Csatlakoztatva. Töltőre várakozás…",
       "waitForVehicle": "Üzemkész. Járműre várakozás…",
       "welcome": "Rövid kezdeti töltés a csatlakozás megerősítéséhez."
     },
@@ -1860,6 +2042,7 @@
       "dismiss": "Bezárás",
       "legacyTariffs": "Régi tarifakonfiguráció van használatban.",
       "progress": "{done} / {total} kész",
+      "suggestions": "1 javaslat | {count} javaslat",
       "title": "Fejezd be a beállítást"
     },
     "control": {
@@ -2114,8 +2297,13 @@
     "activeHoursLabel": "Szüneteltetett idő",
     "batteryDescription": "Kisüti az otthoni akkumulátort a hálózatba, amíg a betáplálási ráta magas.",
     "description": "Magas árak esetén szünetelteti a töltést, hogy a nyereséges hálózati betáplálást részesítse előnyben.",
+    "descriptionAlwaysCharge": "Magas árak esetén minimumra csökkenti a töltést, hogy a nyereséges hálózati betáplálást részesítse előnyben. A töltés nem szünetel, amíg a „Mindig tölt” be van kapcsolva.",
+    "descriptionAlwaysChargeHeating": "Magas árak esetén minimumra csökkenti a fűtést, hogy a nyereséges hálózati betáplálást részesítse előnyben. A fűtés nem szünetel, amíg a „Mindig fűt” be van kapcsolva.",
+    "descriptionHeating": "Magas árak esetén szünetelteti a fűtést, hogy a nyereséges hálózati betáplálást részesítse előnyben.",
+    "pausedHoursLabel": "Szünetel",
     "priceLabel": "Betáplálási ráta",
     "priceLimit": "Betáplálási korlát",
+    "reducedHoursLabel": "Csökkentett",
     "resetWarning": "Nincs konfigurálva dinamikus betáplálási tarifa. Azonban továbbra is van egy korlát {limit}. Tisztítja a konfigurációt?",
     "title": "Betáplálási prioritás"
   },
