@@ -58,7 +58,7 @@ var (
 
 // NewOAuth creates the Fleet API token source for the public url of this instance. Login registers its host with Tesla first.
 func NewOAuth(ctx context.Context, clientID, clientSecret string) (oauth2.TokenSource, error) {
-	log := util.ContextLoggerWithDefault(ctx, util.NewLogger("tesla"))
+	log := util.LoggerFromContext(ctx, "tesla")
 
 	origin := network.PublicURL()
 	if origin == "" {

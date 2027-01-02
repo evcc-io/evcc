@@ -51,7 +51,7 @@ func NewSocketPluginFromConfig(ctx context.Context, other map[string]any) (Plugi
 		return nil, err
 	}
 
-	log := util.NewLogger("ws")
+	log := util.PluginLoggerFromContext(ctx, "ws")
 
 	url := util.DefaultScheme(cc.URI, "ws")
 	if url != cc.URI {

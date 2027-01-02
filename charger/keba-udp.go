@@ -73,7 +73,7 @@ func NewKebaUdpFromConfig(ctx context.Context, other map[string]any) (api.Charge
 
 // NewKebaUdp creates a new charger
 func NewKebaUdp(ctx context.Context, embed *embed, uri, serial string, rfid keba.RFID, timeout time.Duration) (*KebaUdp, error) {
-	log := util.NewLogger("keba")
+	log := util.LoggerFromContext(ctx, "keba")
 
 	instance, err := keba.Instance(log)
 	if err != nil {

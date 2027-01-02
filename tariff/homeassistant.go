@@ -41,7 +41,7 @@ func NewHomeAssistantFromConfig(ctx context.Context, other map[string]any) (api.
 		return nil, err
 	}
 
-	log := util.NewLogger("homeassistant")
+	log := util.LoggerFromContext(ctx, "homeassistant")
 
 	conn, err := cc.NewConnection(log)
 	if err != nil {

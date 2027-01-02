@@ -13,7 +13,6 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util/logstash"
-	jww "github.com/spf13/jwalterweatherman"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -59,7 +58,7 @@ func TestEcoflowLeaderChange(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	m, err := NewEcoFlow("key", "secret", []string{"A", "B", "C"}, "grid", srv.URL, "powGetSysGrid", "", true, time.Nanosecond, nil, batterySocLimits{}, nil)
+	m, err := NewEcoFlow(t.Context(), "key", "secret", []string{"A", "B", "C"}, "grid", srv.URL, "powGetSysGrid", "", true, time.Nanosecond, nil, batterySocLimits{}, nil)
 	require.NoError(t, err)
 
 	p, err := m.CurrentPower()
@@ -131,7 +130,7 @@ func TestEcoflowMainDevice(t *testing.T) {
 	t.Run("disabled", func(t *testing.T) {
 		lookups.Store(0)
 
-		m, err := NewEcoFlow("key", "secret", []string{"A"}, "grid", srv.URL, "sysEnergyStreamReport-gridPwr", "", false, time.Nanosecond, nil, batterySocLimits{}, nil)
+		m, err := NewEcoFlow(t.Context(), "key", "secret", []string{"A"}, "grid", srv.URL, "sysEnergyStreamReport-gridPwr", "", false, time.Nanosecond, nil, batterySocLimits{}, nil)
 		require.NoError(t, err)
 
 		p, err := m.CurrentPower()
@@ -144,7 +143,7 @@ func TestEcoflowMainDevice(t *testing.T) {
 	t.Run("main device", func(t *testing.T) {
 		lookups.Store(0)
 
-		m, err := NewEcoFlow("key", "secret", []string{"A"}, "battery", srv.URL, "powGetBpCms", "cmsBattSoc", true, time.Minute, nil, batterySocLimits{MinSoc: 20}, nil)
+		m, err := NewEcoFlow(t.Context(), "key", "secret", []string{"A"}, "battery", srv.URL, "powGetBpCms", "cmsBattSoc", true, time.Minute, nil, batterySocLimits{MinSoc: 20}, nil)
 		require.NoError(t, err)
 
 		// reads stay on the configured serial
@@ -170,7 +169,7 @@ func TestEcoflowMainDevice(t *testing.T) {
 		failing.Store(true)
 		defer failing.Store(false)
 
-		m, err := NewEcoFlow("key", "secret", []string{"A"}, "grid", srv.URL, "sysEnergyStreamReport-gridPwr", "", true, time.Nanosecond, nil, batterySocLimits{}, nil)
+		m, err := NewEcoFlow(t.Context(), "key", "secret", []string{"A"}, "grid", srv.URL, "sysEnergyStreamReport-gridPwr", "", true, time.Nanosecond, nil, batterySocLimits{}, nil)
 		require.NoError(t, err)
 
 		// falls back to the configured serial
@@ -182,7 +181,7 @@ func TestEcoflowMainDevice(t *testing.T) {
 		lookups.Store(0)
 		main.Store("B")
 
-		m, err := NewEcoFlow("key", "secret", []string{"A"}, "grid", srv.URL, "sysEnergyStreamReport-gridPwr", "", true, time.Nanosecond, nil, batterySocLimits{}, nil)
+		m, err := NewEcoFlow(t.Context(), "key", "secret", []string{"A"}, "grid", srv.URL, "sysEnergyStreamReport-gridPwr", "", true, time.Nanosecond, nil, batterySocLimits{}, nil)
 		require.NoError(t, err)
 		assert.Equal(t, "B", m.serial())
 
@@ -232,7 +231,7 @@ func TestEcoflowStream5000Control(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	m, err := NewEcoFlow("key", "secret", []string{"A"}, "battery", srv.URL, "sysEnergyStreamReport-bpPwr", "sysEnergyStreamReport-bpSoc", true, time.Minute, nil, batterySocLimits{MinSoc: 10, MaxSoc: 90}, nil)
+	m, err := NewEcoFlow(t.Context(), "key", "secret", []string{"A"}, "battery", srv.URL, "sysEnergyStreamReport-bpPwr", "sysEnergyStreamReport-bpSoc", true, time.Minute, nil, batterySocLimits{MinSoc: 10, MaxSoc: 90}, nil)
 	require.NoError(t, err)
 
 	ctrl, ok := api.Cap[api.BatteryController](m)
@@ -276,7 +275,7 @@ func TestEcoflowMainSerialNotTraced(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	m, err := NewEcoFlow("key", "secret", []string{configured}, "battery", srv.URL, "powGetBpCms", "cmsBattSoc", true, time.Minute, nil, batterySocLimits{}, nil)
+	m, err := NewEcoFlow(t.Context(), "key", "secret", []string{configured}, "battery", srv.URL, "powGetBpCms", "cmsBattSoc", true, time.Minute, nil, batterySocLimits{}, nil)
 	require.NoError(t, err)
 
 	require.Equal(t, main, m.serial())
@@ -284,9 +283,9 @@ func TestEcoflowMainSerialNotTraced(t *testing.T) {
 	require.NoError(t, err)
 
 	var traced bool
-	for _, line := range logstash.All([]string{"ecoflow"}, jww.LevelTrace, 0) {
-		assert.NotContains(t, line, main)
-		traced = traced || strings.Contains(line, srv.URL+"/iot-open/sign/device/quota")
+	for _, line := range logstash.All([]string{"ecoflow"}, logstash.LevelTrace, 0) {
+		assert.NotContains(t, line.String(), main)
+		traced = traced || strings.Contains(line.String(), srv.URL+"/iot-open/sign/device/quota")
 	}
 	assert.True(t, traced, "quota request not traced")
 }

@@ -87,7 +87,7 @@ func NewClient(log *util.Logger, broker, user, password, clientID string, qos by
 	}
 
 	mc := &Client{
-		log:      log,
+		log:      log.With(util.PluginKey, "mqtt"),
 		router:   paho.NewStandardRouter(),
 		broker:   u.String(),
 		Qos:      qos,

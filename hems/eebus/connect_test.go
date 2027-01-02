@@ -1,15 +1,14 @@
 package eebus
 
 import (
-	"bytes"
-	"io"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/evcc-io/eebus-go/usecases/mocks"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
-	jww "github.com/spf13/jwalterweatherman"
+	"github.com/evcc-io/evcc/util/logstash"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,17 +30,23 @@ func TestRun_ReleaseNamesSki(t *testing.T) {
 	c := newStartingEEBus(t)
 	c.ski = "abcd"
 
-	var warnings bytes.Buffer
-	c.log = &util.Logger{Notepad: jww.NewNotepad(jww.LevelWarn, jww.LevelWarn, io.Discard, &warnings, "", 0)}
+	c.log = util.NewLogger(t.Name())
+	warnings := func() []string {
+		var res []string
+		for _, e := range logstash.All([]string{t.Name()}, slog.LevelWarn, 0) {
+			res = append(res, e.Message)
+		}
+		return res
+	}
 
 	require.NoError(t, c.run())
 	require.NoError(t, c.run())
-	assert.Empty(t, warnings.String(), "no warning within 120s")
+	assert.Empty(t, warnings(), "no warning within 120s")
 
 	c.setStatusUpdated(time.Now().Add(-failsafeReleaseTimeout))
 	require.NoError(t, c.run())
 	require.Equal(t, StatusAutonomous, c.status())
 
 	require.NoError(t, c.run())
-	assert.Equal(t, "WARN LPC: no limit from energy guard abcd- releasing failsafe limit\nWARN LPP: no limit from energy guard abcd- releasing failsafe limit\n", warnings.String(), "a single warning per use case")
+	assert.Equal(t, []string{"LPC: no limit from energy guard abcd- releasing failsafe limit", "LPP: no limit from energy guard abcd- releasing failsafe limit"}, warnings(), "a single warning per use case")
 }

@@ -246,6 +246,11 @@
       "titleAdd": "Einspeisebegrenzung hinzufügen",
       "titleEdit": "Einspeisebegrenzung bearbeiten"
     },
+    "deviceLog": {
+      "empty": "Noch keine Logeinträge.",
+      "showAll": "Alle Einträge anzeigen",
+      "title": "Log"
+    },
     "deviceRef": {
       "add": {
         "charger": "Wallbox hinzufügen",

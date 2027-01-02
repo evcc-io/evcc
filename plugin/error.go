@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/evcc-io/evcc/util"
@@ -12,11 +13,11 @@ type errorPlugin struct {
 }
 
 func init() {
-	registry.Add("error", NewErrorFromConfig)
+	registry.AddCtx("error", NewErrorFromConfig)
 }
 
 // NewErrorFromConfig creates error provider
-func NewErrorFromConfig(other map[string]any) (Plugin, error) {
+func NewErrorFromConfig(ctx context.Context, other map[string]any) (Plugin, error) {
 	var cc struct {
 		Error string
 	}

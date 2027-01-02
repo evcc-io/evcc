@@ -88,7 +88,7 @@ func NewWarp2FromConfig(ctx context.Context, other map[string]any) (api.Charger,
 
 // NewWarp2 creates a new configurable charger
 func NewWarp2(ctx context.Context, mqttconf mqtt.Config, topic, emTopic string, timeout time.Duration) (*Warp2, error) {
-	log := util.NewLogger("warp")
+	log := util.LoggerFromContext(ctx, "warp")
 
 	client, err := mqtt.RegisteredClientOrDefault(log, mqttconf)
 	if err != nil {

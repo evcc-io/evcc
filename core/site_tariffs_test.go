@@ -183,7 +183,7 @@ func TestAutarky(t *testing.T) {
 
 func TestEffectivePriceAndCo2(t *testing.T) {
 	fixed := func(price float64) api.Tariff {
-		tf, err := tariff.NewFixedFromConfig(map[string]any{"price": price})
+		tf, err := tariff.NewFixedFromConfig(t.Context(), map[string]any{"price": price})
 		require.NoError(t, err)
 		return tf
 	}

@@ -1,15 +1,16 @@
 package meter
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"math"
 	"strings"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/logstash"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 )
@@ -411,10 +412,7 @@ func TestBatterySocLimitsFallback(t *testing.T) {
 func TestBatterySocLimitsWarnOnce(t *testing.T) {
 	unavailable := map[string]any{"source": "default", "default": map[string]any{"source": "const", "value": "0"}}
 
-	log := util.NewLogger("soc-limits-warn-once")
-	var out bytes.Buffer
-	log.WARN.SetOutput(&out)
-	ctx := util.WithLogger(t.Context(), log)
+	ctx := util.WithLogger(t.Context(), util.NewLogger(t.Name()))
 
 	cc := batterySocLimitsCtx{MinSoc: unavailable, MaxSoc: unavailable}
 	limits, err := cc.Decorator(ctx)
@@ -425,7 +423,13 @@ func TestBatterySocLimitsWarnOnce(t *testing.T) {
 	_, _, err = limits()
 	require.NoError(t, err)
 	require.NoError(t, ctrl(api.BatteryCharge))
-	require.Equal(t, 1, strings.Count(out.String(), "maxsoc"))
+	var warnings int
+	for _, e := range logstash.All([]string{t.Name()}, slog.LevelWarn, 0) {
+		if strings.Contains(e.Message, "maxsoc") {
+			warnings++
+		}
+	}
+	require.Equal(t, 1, warnings)
 }
 
 func TestBatterySocLimitsMaxSocZero(t *testing.T) {

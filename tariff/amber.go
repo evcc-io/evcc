@@ -56,7 +56,7 @@ func NewAmberFromConfig(ctx context.Context, other map[string]any) (api.Tariff, 
 		return nil, errors.New("missing channel")
 	}
 
-	log := util.NewLogger("amber").Redact(cc.Token)
+	log := util.LoggerFromContext(ctx, "amber").Redact(cc.Token)
 
 	t := &Amber{
 		embed:   &cc.embed,

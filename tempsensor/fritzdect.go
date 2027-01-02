@@ -1,6 +1,8 @@
 package tempsensor
 
 import (
+	"context"
+
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/meter/fritz"
@@ -10,11 +12,11 @@ import (
 )
 
 func init() {
-	registry.Add("fritzdect", NewFritzDECTFromConfig)
+	registry.AddCtx("fritzdect", NewFritzDECTFromConfig)
 }
 
 // NewFritzDECTFromConfig creates a fritzdect temp sensor from generic config
-func NewFritzDECTFromConfig(other map[string]any) (api.Battery, error) {
+func NewFritzDECTFromConfig(ctx context.Context, other map[string]any) (api.Battery, error) {
 	cc := fritz.Settings{
 		Unit: 1,
 	}

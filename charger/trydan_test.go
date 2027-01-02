@@ -42,7 +42,7 @@ func TestTrydanStatus(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := trydanTestServerWithBody(t, tc.json)
 
-			wb, err := NewTrydan(srv.URL, 0)
+			wb, err := NewTrydan(t.Context(), srv.URL, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -99,7 +99,7 @@ func TestTrydanPhaseMeasurementsUnavailable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := trydanTestServerWithBody(t, tc.json)
 
-			wb, err := NewTrydan(srv.URL, 0)
+			wb, err := NewTrydan(t.Context(), srv.URL, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -162,7 +162,7 @@ func TestTrydanDynamicControl(t *testing.T) {
 			}))
 			t.Cleanup(srv.Close)
 
-			_, err := NewTrydan(srv.URL, 0)
+			_, err := NewTrydan(t.Context(), srv.URL, 0)
 			require.NoError(t, err)
 
 			var want []string

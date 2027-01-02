@@ -130,8 +130,8 @@ func NewSmaModbus(ctx context.Context, settings modbus.Settings) (api.Charger, e
 		return nil, api.ErrSponsorRequired
 	}
 
-	log := util.NewLogger("sma-modbus")
-	conn.Logger(log.TRACE)
+	log := util.LoggerFromContext(ctx, "sma-modbus")
+	conn.Logger(log)
 
 	wb := &SmaModbus{
 		Caps:    implement.New(),

@@ -1,6 +1,7 @@
 package tempsensor
 
 import (
+	"context"
 	"errors"
 
 	"github.com/evcc-io/evcc/api"
@@ -10,11 +11,11 @@ import (
 )
 
 func init() {
-	registry.Add("homeassistant", NewHomeAssistantFromConfig)
+	registry.AddCtx("homeassistant", NewHomeAssistantFromConfig)
 }
 
 // NewHomeAssistantFromConfig creates a Home Assistant temp sensor from generic config
-func NewHomeAssistantFromConfig(other map[string]any) (api.Battery, error) {
+func NewHomeAssistantFromConfig(ctx context.Context, other map[string]any) (api.Battery, error) {
 	var cc struct {
 		homeassistant.Config `mapstructure:",squash"`
 		Temp                 string
@@ -28,7 +29,7 @@ func NewHomeAssistantFromConfig(other map[string]any) (api.Battery, error) {
 		return nil, errors.New("missing temp entity")
 	}
 
-	conn, err := cc.Config.NewConnection(util.NewLogger("ha-tempsensor"))
+	conn, err := cc.Config.NewConnection(util.LoggerFromContext(ctx, "ha-tempsensor"))
 	if err != nil {
 		return nil, err
 	}

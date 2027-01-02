@@ -58,7 +58,7 @@ func NewJLRDatahubFromConfig(ctx context.Context, other map[string]any) (api.Veh
 		cc.Features_ = append(cc.Features_, api.Streaming)
 	}
 
-	log := util.NewLogger("jlr-datahub").Redact(cc.ClientID, cc.AccountID, cc.User, cc.VIN)
+	log := util.LoggerFromContext(ctx, "jlr-datahub").Redact(cc.ClientID, cc.AccountID, cc.User, cc.VIN)
 
 	conn := datahub.NewConnector(log, cc.ClientID, key, cc.AccountID, cc.User)
 

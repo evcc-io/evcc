@@ -89,8 +89,8 @@ func NewSchneiderG4S(ctx context.Context, settings modbus.TcpSettings) (api.Char
 		return nil, err
 	}
 
-	log := util.NewLogger("schneider-g4s")
-	conn.Logger(log.TRACE)
+	log := util.LoggerFromContext(ctx, "schneider-g4s")
+	conn.Logger(log)
 
 	wb := &SchneiderG4S{
 		log:  log,

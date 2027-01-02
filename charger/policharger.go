@@ -91,8 +91,8 @@ func NewPolicharger(ctx context.Context, settings modbus.Settings) (api.Charger,
 		return nil, api.ErrSponsorRequired
 	}
 
-	log := util.NewLogger("policharger")
-	conn.Logger(log.TRACE)
+	log := util.LoggerFromContext(ctx, "policharger")
+	conn.Logger(log)
 
 	wb := &Policharger{
 		log:     log,

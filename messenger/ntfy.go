@@ -1,6 +1,7 @@
 package messenger
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -13,7 +14,7 @@ import (
 )
 
 func init() {
-	registry.Add("ntfy", NewNtfyFromConfig)
+	registry.AddCtx("ntfy", NewNtfyFromConfig)
 }
 
 // Ntfy implements the ntfy messaging aggregator
@@ -26,7 +27,7 @@ type Ntfy struct {
 }
 
 // NewNtfyFromConfig creates new Ntfy messenger
-func NewNtfyFromConfig(other map[string]any) (api.Messenger, error) {
+func NewNtfyFromConfig(ctx context.Context, other map[string]any) (api.Messenger, error) {
 	var cc struct {
 		URI       string
 		Priority  string
@@ -49,7 +50,7 @@ func NewNtfyFromConfig(other map[string]any) (api.Messenger, error) {
 
 	// credentials given in the uri itself
 	pass, _ := u.User.Password()
-	log := util.NewLogger("ntfy").Redact(pass, u.Query().Get("auth"))
+	log := util.LoggerFromContext(ctx, "ntfy").Redact(pass, u.Query().Get("auth"))
 
 	if cc.AuthToken != "" {
 		bearer := "Bearer " + cc.AuthToken

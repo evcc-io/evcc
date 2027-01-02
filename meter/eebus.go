@@ -122,7 +122,7 @@ func NewEEBus(ctx context.Context, ski, ip string, usage *templates.Usage, dimPo
 
 	c := &EEBus{
 		ctx:            ctx,
-		log:            util.NewLogger("eebus-" + useCase),
+		log:            util.LoggerFromContext(ctx, "eebus-"+useCase),
 		ma:             ma,
 		eg:             inst.EnergyGuard(),
 		mm:             mm,

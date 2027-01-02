@@ -219,7 +219,7 @@ func (m *batteryGridChargePowerCtx) Decorator(ctx context.Context) (func() (floa
 func resolveRating(ctx context.Context, name string, v any) func() (float64, error) {
 	get, err := resolveFloatOpt(ctx, v, true)
 	if err != nil {
-		util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).WARN.Printf("%s: %v", name, err)
+		util.LoggerFromContext(ctx, "battery").WARN.Printf("%s: %v", name, err)
 		return nil
 	}
 	return get
@@ -227,7 +227,7 @@ func resolveRating(ctx context.Context, name string, v any) func() (float64, err
 
 // warnPartialPowerLimits warns that a single power limit is ignored without the other
 func warnPartialPowerLimits(ctx context.Context) {
-	util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).WARN.Println("maxchargepower and maxdischargepower must both be configured, ignoring power limit")
+	util.LoggerFromContext(ctx, "battery").WARN.Println("maxchargepower and maxdischargepower must both be configured, ignoring power limit")
 }
 
 type batterySocLimits struct {
@@ -334,7 +334,7 @@ func (m *batterySocLimitsCtx) getters(ctx context.Context) (func() (float64, err
 		get, err := resolveFloat(ctx, v)
 		if errors.Is(err, plugin.ErrNoValue) {
 			// not all devices provide the limit
-			util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).DEBUG.Printf("%s: %v", name, err)
+			util.LoggerFromContext(ctx, "battery").DEBUG.Printf("%s: %v", name, err)
 			return nil, nil
 		}
 		return get, err
@@ -349,7 +349,7 @@ func (m *batterySocLimitsCtx) getters(ctx context.Context) (func() (float64, err
 		return nil, nil, err
 	}
 
-	log := util.ContextLoggerWithDefault(ctx, util.NewLogger("battery"))
+	log := util.LoggerFromContext(ctx, "battery")
 
 	var warn sync.Once
 

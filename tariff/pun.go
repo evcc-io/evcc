@@ -69,7 +69,7 @@ func NewPunFromConfig(ctx context.Context, other map[string]any) (api.Tariff, er
 		Zone  string
 	}
 
-	logger := util.NewLogger("pun")
+	logger := util.LoggerFromContext(ctx, "pun")
 
 	if err := util.DecodeOther(other, &cc); err != nil {
 		return nil, err

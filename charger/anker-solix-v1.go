@@ -99,8 +99,8 @@ func NewAnkerSolixV1(ctx context.Context, settings modbus.Settings) (*AnkerSolix
 		return nil, api.ErrSponsorRequired
 	}
 
-	log := util.NewLogger("anker-solix-v1")
-	conn.Logger(log.TRACE)
+	log := util.LoggerFromContext(ctx, "anker-solix-v1")
+	conn.Logger(log)
 
 	wb := &AnkerSolixV1{
 		log:  log,

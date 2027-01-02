@@ -17,7 +17,7 @@ func TestOctopusDeConfigParse(t *testing.T) {
 		"accountNumber": "A-12345678",
 	}
 
-	tariff, err := buildOctopusDeFromConfig(validConfig)
+	tariff, err := buildOctopusDeFromConfig(t.Context(), validConfig)
 	require.NoError(t, err)
 	require.NotNil(t, tariff)
 
@@ -25,7 +25,7 @@ func TestOctopusDeConfigParse(t *testing.T) {
 		"password":      "testpassword",
 		"accountNumber": "A-12345678",
 	}
-	_, err = buildOctopusDeFromConfig(missingEmailConfig)
+	_, err = buildOctopusDeFromConfig(t.Context(), missingEmailConfig)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "missing email")
 
@@ -33,7 +33,7 @@ func TestOctopusDeConfigParse(t *testing.T) {
 		"email":         "test@example.com",
 		"accountNumber": "A-12345678",
 	}
-	_, err = buildOctopusDeFromConfig(missingPasswordConfig)
+	_, err = buildOctopusDeFromConfig(t.Context(), missingPasswordConfig)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "missing password")
 
@@ -41,7 +41,7 @@ func TestOctopusDeConfigParse(t *testing.T) {
 		"email":    "test@example.com",
 		"password": "testpassword",
 	}
-	_, err = buildOctopusDeFromConfig(missingAccountNumberConfig)
+	_, err = buildOctopusDeFromConfig(t.Context(), missingAccountNumberConfig)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "missing account number")
 }
@@ -297,7 +297,7 @@ func TestOctopusDeConfigParse_TariffBase(t *testing.T) {
 		},
 	}
 
-	tariff, err := buildOctopusDeFromConfig(config)
+	tariff, err := buildOctopusDeFromConfig(t.Context(), config)
 	require.NoError(t, err)
 	assert.Equal(t, 0.01, tariff.Charges)
 	require.Len(t, tariff.chargesZones, 2)
@@ -313,7 +313,7 @@ func TestOctopusDeConfigParse_TariffBase(t *testing.T) {
 	config["chargesZones"] = []any{
 		map[string]any{"hours": "invalid", "charges": 0.1},
 	}
-	_, err = buildOctopusDeFromConfig(config)
+	_, err = buildOctopusDeFromConfig(t.Context(), config)
 	require.Error(t, err)
 }
 

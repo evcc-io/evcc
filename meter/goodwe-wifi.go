@@ -40,7 +40,7 @@ func NewGoodWeWifiFromConfig(ctx context.Context, other map[string]any) (api.Met
 }
 
 func NewGoodWeWiFi(ctx context.Context, uri, usage string, capacity func() (float64, error), timeout time.Duration) (api.Meter, error) {
-	instance, err := goodwe.Instance(util.NewLogger("goodwe-wifi"))
+	instance, err := goodwe.Instance(util.LoggerFromContext(ctx, "goodwe-wifi"))
 	if err != nil {
 		return nil, err
 	}

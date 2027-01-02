@@ -132,7 +132,7 @@ func RCTConnection(ctx context.Context, uri string, timeout time.Duration) (*rct
 	connCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	stop := context.AfterFunc(ctx, cancel)
 
-	log := util.NewLogger("rct")
+	log := util.LoggerFromContext(ctx, "rct")
 	conn, err := rct.NewConnection(connCtx, uri, rct.WithErrorCallback(func(err error) {
 		if err != nil {
 			log.ERROR.Println(err)

@@ -50,7 +50,7 @@ func NewEleringFromConfig(ctx context.Context, other map[string]any) (api.Tariff
 
 	t := &Elering{
 		embed:  &cc.embed,
-		log:    util.NewLogger("elering"),
+		log:    util.LoggerFromContext(ctx, "elering"),
 		region: strings.ToLower(cc.Region),
 		data:   util.NewMonitor[api.Rates](2 * time.Hour),
 	}

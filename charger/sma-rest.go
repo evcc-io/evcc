@@ -106,7 +106,7 @@ func NewSmaRestFromConfig(ctx context.Context, other map[string]any) (api.Charge
 
 // NewSmaRest creates an SMA EV Charger
 func NewSmaRest(ctx context.Context, uri, user, password string, cache time.Duration) (api.Charger, error) {
-	log := util.NewLogger("sma-rest").Redact(user, password)
+	log := util.LoggerFromContext(ctx, "sma-rest").Redact(user, password)
 
 	wb := &SmaRest{
 		Caps:    implement.New(),

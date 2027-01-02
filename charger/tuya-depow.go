@@ -163,7 +163,7 @@ func NewTuyaDepow(ctx context.Context, cc tuya.Config) (*TuyaDepow, error) {
 		return nil, api.ErrSponsorRequired
 	}
 
-	log := util.NewLogger("tuya-depow").Redact(cc.LocalKey)
+	log := util.LoggerFromContext(ctx, "tuya-depow").Redact(cc.LocalKey)
 
 	conn, dps, err := tuya.Dial(ctx, log, cc)
 	if err != nil {

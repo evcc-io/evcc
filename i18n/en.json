@@ -246,6 +246,11 @@
       "titleAdd": "Add Curtailment Device",
       "titleEdit": "Edit Curtailment Device"
     },
+    "deviceLog": {
+      "empty": "No log entries yet.",
+      "showAll": "Show all entries",
+      "title": "Log"
+    },
     "deviceRef": {
       "add": {
         "charger": "Add charger",

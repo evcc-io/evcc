@@ -48,7 +48,7 @@ func NewMergedFromConfig(ctx context.Context, other map[string]any) (api.Tariff,
 	}
 
 	t := &Merged{
-		log:       util.NewLogger("merged"),
+		log:       util.LoggerFromContext(ctx, "merged"),
 		primary:   primary,
 		secondary: secondary,
 	}
@@ -73,7 +73,7 @@ func newOrWrapped(ctx context.Context, cc Typed) (api.Tariff, error) {
 		return nil, err
 	}
 
-	util.NewLogger("merged").WARN.Printf("tariff not available: %v", err)
+	util.LoggerFromContext(ctx, "merged").WARN.Printf("tariff not available: %v", err)
 	return NewWrapper(ctx, cc.Type, cc.Other, err), nil
 }
 

@@ -110,8 +110,8 @@ func NewTimxon(ctx context.Context, settings modbus.TcpSettings, connector int) 
 		return nil, api.ErrSponsorRequired
 	}
 
-	log := util.NewLogger("timxon")
-	conn.Logger(log.TRACE)
+	log := util.LoggerFromContext(ctx, "timxon")
+	conn.Logger(log)
 
 	base := uint16(timxonCon1Base)
 	if connector == 2 {
