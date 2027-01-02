@@ -51,6 +51,26 @@ func TestLoadpointConfigDisabledNilInstance(t *testing.T) {
 	assert.Equal(t, "lp-meter", res.Meter)
 }
 
+// a failed loadpoint with undecodable config must not break the loadpoint list
+func TestLoadpointsConfigUndecodable(t *testing.T) {
+	var instance loadpoint.API // nil: failed loadpoint has no live instance
+	dev := config.NewStaticDevice(config.Named{
+		Name:  "lp-1",
+		Other: map[string]any{"charger": "wallbox", "priority": "abc"},
+	}, instance)
+	require.NoError(t, config.Loadpoints().Add(dev))
+	t.Cleanup(func() { _ = config.Loadpoints().Delete("lp-1") })
+
+	rec := httptest.NewRecorder()
+	loadpointsConfigHandler()(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var res []loadpointFullConfig
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
+	require.Len(t, res, 1)
+	assert.Equal(t, "lp-1", res[0].Name)
+}
+
 // TestDeleteLoadpointDisabledNilInstance ensures deleteLoadpointHandler does not
 // dereference a nil instance when deleting a disabled loadpoint.
 func TestDeleteLoadpointDisabledNilInstance(t *testing.T) {
