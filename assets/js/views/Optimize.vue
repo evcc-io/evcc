@@ -31,6 +31,14 @@
 			</div>
 		</div>
 		<Card v-else edge-to-edge class="box-pull-out mt-4 mb-4">
+			<SelectGroup
+				v-if="compareEvopt"
+				id="optimizerBackend"
+				class="mb-4"
+				:options="backendOptions"
+				:model-value="evopt.backend"
+				@update:model-value="setBackend"
+			/>
 			<OptimizeHeader
 				:updated="evopt?.updated"
 				:status="evopt?.res?.status"
@@ -161,6 +169,7 @@
 import { defineComponent } from "vue";
 import Header from "../components/Top/Header.vue";
 import Card from "../components/Helper/Card.vue";
+import SelectGroup from "../components/Helper/SelectGroup.vue";
 import OptimizeHeader from "../components/Optimize/OptimizeHeader.vue";
 import AutomaticModeStrip from "../components/Optimize/AutomaticModeStrip.vue";
 import OptimizerModal from "../components/Config/OptimizerModal.vue";
@@ -189,7 +198,9 @@ import {
 	OPTIMIZER_AUTOMATIC,
 	type BatteryDetail,
 	type DemandDetail,
+	type EvOpt,
 	type EvOptExplanation,
+	type SelectOption,
 } from "../types/evcc";
 
 export default defineComponent({
@@ -197,6 +208,7 @@ export default defineComponent({
 	components: {
 		TopHeader: Header,
 		Card,
+		SelectGroup,
 		OptimizeHeader,
 		BatteryConfigurationTable,
 		SocChart,
@@ -215,6 +227,7 @@ export default defineComponent({
 			explaining: false,
 			explainError: "",
 			hoverX: null as number | null,
+			backend: undefined as EvOpt["backend"],
 		};
 	},
 	head() {
@@ -225,8 +238,22 @@ export default defineComponent({
 		explained(): EvOptExplanation | undefined {
 			return store.state["evopt-explanation"];
 		},
-		evopt() {
+		appliedEvopt(): EvOpt | undefined {
 			return store.state.evopt;
+		},
+		compareEvopt(): EvOpt | undefined {
+			return store.state["evopt-compare"];
+		},
+		// the plan shown on the page
+		evopt(): EvOpt | undefined {
+			const compare = this.appliedEvopt && this.compareEvopt;
+			return compare && compare.backend === this.backend ? compare : this.appliedEvopt;
+		},
+		backendOptions(): SelectOption<string>[] {
+			return ["evcc", "eos"].map((value) => ({
+				value,
+				name: this.$t(`config.optimizer.backend.${value}`),
+			}));
 		},
 		optimizer(): boolean {
 			return !!store.state.optimizer;
@@ -327,7 +354,7 @@ export default defineComponent({
 		},
 	},
 	watch: {
-		"evopt.updated"() {
+		"appliedEvopt.updated"() {
 			// re-enable the refresh action once a fresh optimizer run lands
 			this.pending = false;
 		},
@@ -338,6 +365,9 @@ export default defineComponent({
 		},
 		setHoverX(x: number | null) {
 			this.hoverX = x;
+		},
+		setBackend(backend: EvOpt["backend"]) {
+			this.backend = backend;
 		},
 		optimizeNow() {
 			this.pending = true;

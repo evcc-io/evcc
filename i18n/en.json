@@ -973,6 +973,10 @@
           "status": "{automatic} is off. The optimizer only suggests."
         }
       },
+      "backend": {
+        "eos": "Akkudoktor EOS",
+        "evcc": "evcc optimizer"
+      },
       "controlled": "Disabled by automatic control. The {optimizer} decides instead.",
       "controls": "Controls",
       "linkWord": "optimizer",

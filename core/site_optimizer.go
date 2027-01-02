@@ -52,7 +52,8 @@ type optimizerResult struct {
 	Req     optimizer.OptimizationInput  `json:"req"`
 	Res     optimizer.OptimizationResult `json:"res"`
 	Details requestDetails               `json:"details"`
-	Hosted  bool                         `json:"hosted"` // explain needs the hosted optimizer
+	Hosted  bool                         `json:"hosted"`            // explain needs the hosted optimizer
+	Backend string                       `json:"backend,omitempty"` // evcc or eos, only set with EOS configured
 }
 
 var _ api.BytesMarshaler = (*optimizerResult)(nil)
@@ -137,12 +138,12 @@ func optimizerURI() string {
 
 // OptimizerSelfHosted reports whether evcc uses a custom OPTIMIZER_URI instead of optimizer.evcc.io.
 func OptimizerSelfHosted() bool {
-	return optimizerURI() != OPTIMIZER_URI
+	return eosURI() != "" || optimizerURI() != OPTIMIZER_URI
 }
 
 // optimizerAuth adds the sponsor token for optimizer.evcc.io only; a custom OPTIMIZER_URI must not receive it
 func optimizerAuth(req *http.Request) {
-	if !OptimizerSelfHosted() &&
+	if optimizerURI() == OPTIMIZER_URI &&
 		req.URL != nil &&
 		req.URL.Scheme == "https" &&
 		req.URL.Host == "optimizer.evcc.io" &&
@@ -248,12 +249,19 @@ func (site *Site) optimizerUpdate(battery []types.Measurement) error {
 		return nil // nothing to optimize
 	}
 
+	return site.optimizerSolveRequest(req, details, gap)
+}
+
+// evccOptimize plans with the evcc optimizer
+func (site *Site) evccOptimize(req optimizer.OptimizationInput) (optimizer.OptimizationResult, error) {
+	var res optimizer.OptimizationResult
+
 	httpClient := request.NewClient(site.log)
 	httpClient.Timeout = 90 * time.Second
 
 	apiClient, err := optimizer.NewClientWithResponses(optimizerURI(), optimizer.WithHTTPClient(httpClient))
 	if err != nil {
-		return err
+		return res, err
 	}
 
 	resp, err := apiClient.PostOptimizeChargeScheduleWithResponse(context.TODO(), req, func(_ context.Context, req *http.Request) error {
@@ -261,11 +269,56 @@ func (site *Site) optimizerUpdate(battery []types.Measurement) error {
 		return nil
 	})
 	if err != nil {
-		return err
+		return res, err
 	}
 
-	if resp.StatusCode() != http.StatusOK {
-		return apiError(resp)
+	// only set for a json response with status 200
+	if resp.JSON200 == nil {
+		return res, apiError(resp)
+	}
+
+	return *resp.JSON200, nil
+}
+
+// optimizerSolveRequest solves the request, publishes the plan and applies it. With EOS
+// configured its plan is applied and the evcc plan published for comparison.
+func (site *Site) optimizerSolveRequest(req optimizer.OptimizationInput, details requestDetails, gap time.Duration) error {
+	var (
+		res     optimizer.OptimizationResult
+		err     error
+		backend string
+	)
+
+	if uri := eosURI(); uri != "" {
+		var wg sync.WaitGroup
+		defer wg.Wait()
+
+		wg.Go(func() {
+			res, err := site.evccOptimize(req)
+			if err != nil {
+				site.log.ERROR.Println("optimizer: evcc plan for comparison:", err)
+				return
+			}
+
+			site.publish("evopt-compare", optimizerResult{
+				Updated: time.Now(),
+				Req:     req,
+				Res:     res,
+				Details: details,
+				Backend: "evcc",
+			})
+		})
+
+		client := request.NewHelper(site.log)
+		client.Timeout = 5 * time.Minute
+
+		backend = "eos"
+		res, err = eosOptimize(client, uri, req, details)
+	} else {
+		res, err = site.evccOptimize(req)
+	}
+	if err != nil {
+		return err
 	}
 
 	// publish before the status check so the optimizer page stays available
@@ -273,9 +326,10 @@ func (site *Site) optimizerUpdate(battery []types.Measurement) error {
 	result := optimizerResult{
 		Updated: time.Now(),
 		Req:     req,
-		Res:     *resp.JSON200,
+		Res:     res,
 		Details: details,
 		Hosted:  !OptimizerSelfHosted(),
+		Backend: backend,
 	}
 
 	site.Lock()
@@ -285,11 +339,11 @@ func (site *Site) optimizerUpdate(battery []types.Measurement) error {
 	site.publish("evopt", result)
 
 	// feasible results are usable, they are just not proven optimal
-	if status := resp.JSON200.Status; status != optimizer.Optimal && status != optimizer.Feasible {
+	if status := res.Status; status != optimizer.Optimal && status != optimizer.Feasible {
 		return errors.New(string(status))
 	}
 
-	if len(details.Timestamps) != len(req.TimeSeries.Dt) || len(req.Batteries) != len(resp.JSON200.Batteries) {
+	if len(details.Timestamps) != len(req.TimeSeries.Dt) || len(req.Batteries) != len(res.Batteries) {
 		return errors.New("inconsistent optimizer result dimensions")
 	}
 
@@ -299,7 +353,7 @@ func (site *Site) optimizerUpdate(battery []types.Measurement) error {
 		return errors.New("optimizer result expired")
 	}
 
-	site.applyOptimizerResult(optimizerSolve{req: req, details: details, res: *resp.JSON200, schedule: schedule, completed: now, gap: gap}, now)
+	site.applyOptimizerResult(optimizerSolve{req: req, details: details, res: res, schedule: schedule, completed: now, gap: gap}, now)
 
 	return nil
 }

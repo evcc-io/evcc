@@ -209,6 +209,8 @@ export interface State {
   /** @internal */
   evopt?: EvOpt;
   /** @internal */
+  "evopt-compare"?: EvOpt;
+  /** @internal */
   "evopt-explanation"?: EvOptExplanation;
   /** Running evcc version. */
   version?: string;
@@ -1634,6 +1636,7 @@ export interface EvOpt {
   res: OptimizationResult;
   details: OptimizationDetails;
   hosted: boolean;
+  backend?: "evcc" | "eos"; // only set with EOS configured
 }
 
 // last plan explanation, plan is the updated time of the explained plan
