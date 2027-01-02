@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -52,4 +53,16 @@ func TestSetOnlineNonBlocking(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("setOnline blocked while the online channel was not drained")
 	}
+}
+
+func TestOAuthOutlivesCreator(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+
+	ts, err := NewOAuth(ctx, "foo", "bar", &oauth2.Config{
+		ClientID: "outlive",
+	})
+	require.NoError(t, err)
+
+	cancel()
+	require.NoError(t, ts.ctx.Err(), "shared instance cancelled with its creator")
 }
